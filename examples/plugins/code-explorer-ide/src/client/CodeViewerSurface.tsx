@@ -102,6 +102,7 @@ export function CodeViewerSurface({
   const [wrapLines, setWrapLines] = useState(false);
   const [languageOverrides, setLanguageOverrides] = useState<Readonly<Record<string, string>>>({});
   const [dynamicRules, setDynamicRules] = useState<readonly DynamicLspLanguageRule[]>([]);
+  const [fileAssociations, setFileAssociations] = useState<Readonly<Record<string, string>>>({});
 
   useEffect(() => {
     const extApi = sdk.workbench?.editorExtensions;
@@ -129,6 +130,7 @@ export function CodeViewerSurface({
             });
           }
           setDynamicRules(nextRules);
+          setFileAssociations(res.data.fileAssociations ?? {});
         })
         .catch(() => {
           /* ignore transient extension snapshot errors */
@@ -720,7 +722,7 @@ export function CodeViewerSurface({
     filePath,
   );
   const canFindRefs = Boolean(sdk.workbench?.diagnostics && projectId && filePath && !filePath.startsWith('@external/'));
-  const inferredLanguage = filePath ? resolveMonacoLanguageId(filePath, content, { dynamicRules }) : inferLanguage(filePath);
+  const inferredLanguage = filePath ? resolveMonacoLanguageId(filePath, undefined, { dynamicRules, fileAssociations }) : inferLanguage(filePath);
   const langOverrideKey = filePath ? `${projectId ?? ''}:${filePath}` : '';
   const explicitLanguageOverride = langOverrideKey ? languageOverrides[langOverrideKey] : undefined;
   const language = explicitLanguageOverride ?? inferredLanguage;
@@ -1183,6 +1185,8 @@ export function CodeViewerSurface({
                 <LanguagePickerPopover
                   currentLanguage={language}
                   isOverridden={Boolean(explicitLanguageOverride)}
+                  filePath={filePath}
+                  fileAssociations={fileAssociations}
                   dynamicRules={dynamicRules}
                   onSelect={(nextLang) => {
                     if (!langOverrideKey) return;
@@ -1195,6 +1199,33 @@ export function CodeViewerSurface({
                       }
                       return next;
                     });
+                  }}
+                  onSetFileAssociation={async (pattern, nextLang) => {
+                    const extApi = sdk.workbench?.editorExtensions;
+                    if (!extApi?.setFileAssociation) return;
+                    const res = await extApi.setFileAssociation({
+                      pattern,
+                      languageId: nextLang,
+                      scope: 'global',
+                      projectId: projectId ?? null,
+                    });
+                    if (res.ok) {
+                      setFileAssociations(res.data);
+                      if (langOverrideKey) {
+                        setLanguageOverrides((prev) => {
+                          const next = { ...prev };
+                          delete next[langOverrideKey];
+                          return next;
+                        });
+                      }
+                      sdk.ui.toast({
+                        message: nextLang
+                          ? t('editor.languageAssociationSaved', { pattern, lang: nextLang })
+                          : t('editor.languageAssociationCleared', { pattern }),
+                        tone: 'success',
+                        durationMs: 2600,
+                      });
+                    }
                   }}
                 />
               )}

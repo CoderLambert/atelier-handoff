@@ -3728,3 +3728,35 @@
     transition: none;
   }
 }
+
+[data-plugin-id='community.code-explorer-ide'] .ce-lang-picker-footer {
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--ui-border, #e5e7eb);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-lang-picker-assoc {
+  width: 100%;
+  padding: 5px 8px;
+  border: 1px solid var(--ui-border, #e5e7eb);
+  border-radius: 4px;
+  background: var(--ui-muted-bg, rgba(128, 128, 128, 0.08));
+  color: var(--ui-foreground, #111827);
+  font-size: 11px;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-lang-picker-assoc:hover:not(:disabled) {
+  border-color: var(--ui-primary, #2563eb);
+  color: var(--ui-primary, #2563eb);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-lang-picker-assoc:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}

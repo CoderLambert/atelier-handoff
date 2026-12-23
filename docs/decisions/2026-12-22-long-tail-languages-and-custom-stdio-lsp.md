@@ -35,6 +35,6 @@
 - **自定义 LSP 回退**：删除或清空 `$ATELIER_DATA_DIR/editor-extensions/custom-lsp.json` 并在 `LspManager` 中跳过 `setCustomAdapters` 注入，内置 `BUILTIN_LSP_EXTENSIONS` 行为与既有协议完全不受影响。
 - **格式化兜底回退**：在 `server/http/lsp/routes.ts` 中移除外部 CLI 未命中后的 `lsp.formatDocument` 回退分支，即可恢复仅使用外部 CLI 格式化器的原行为。
 
-## 补充说明（分期边界）
+## 补充说明（Level 0 持久化关联闭环）
 
-- **Level 0 `fileAssociations` 分期落地**：一期已落地底部状态栏当前 Buffer 会话级语言切换器（`LanguagePickerPopover`，按 `projectId + filePath` 记忆）以及 `shared/` 层的 `fileAssociations` Schema 与 `resolveMonacoLanguageId` 覆盖解析；“将 `*.<ext>` 永久默认关联为此语言”的持久化 UI 入口与对应全局/项目配置写入路由顺延至二期按需补齐，不影响一期核心闭环。
+- **Level 0 `fileAssociations` 完整闭环**：已在底部状态栏 `LanguagePickerPopover` 中补齐“将 `*.<ext>` 默认关联为此语言 / 清除默认关联”的持久化入口，经 `POST /api/editor-extensions/file-associations` 原子落盘至 `EditorExtensionGlobalSettingsFile` / `ProjectOverridesFile`，随 `EditorExtensionsSnapshot.fileAssociations` 实时同步至宿主 `CodeEditorMonaco` 与插件编辑器视图。

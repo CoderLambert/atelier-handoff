@@ -10,6 +10,7 @@ import {
   customLspTestRequestSchema,
   editorExtensionActionRequestSchema,
   setEditorExtensionEnabledRequestSchema,
+  setFileAssociationRequestSchema,
   updateEditorExtensionSettingsRequestSchema,
 } from '#shared/editor-extensions/index.js';
 import {
@@ -114,6 +115,12 @@ export function createEditorExtensionsRoutes(
       const input = updateEditorExtensionSettingsRequestSchema.parse(await body(req));
       const item = await service.updateSettings(input);
       return json(res, item);
+    }
+
+    if (action === 'file-associations') {
+      const input = setFileAssociationRequestSchema.parse(await body(req));
+      const fileAssociations = await service.setFileAssociation(input);
+      return json(res, { fileAssociations });
     }
 
     if (action === 'restart') {

@@ -119,9 +119,12 @@ export default function CodeEditorMonaco({
     return nl >= 0 ? value.slice(0, Math.min(nl, 128)) : value.slice(0, 128);
   }, [value]);
 
+  const fileAssociations = extensionsSnapshot?.fileAssociations;
+
   const resolvedLanguage = useMemo(() => {
     const mapped = mapFilePathToMonacoLanguage(filePath, language, {
       dynamicRules: dynamicLspRules,
+      fileAssociations,
     });
     if (mapped !== 'plaintext') return mapped;
     const explicitLower = (language ?? '').trim().toLowerCase();
@@ -129,7 +132,7 @@ export default function CodeEditorMonaco({
     return firstLineForShebang
       ? (resolveShebangLanguageId(firstLineForShebang) ?? 'plaintext')
       : 'plaintext';
-  }, [dynamicLspRules, filePath, firstLineForShebang, language]);
+  }, [dynamicLspRules, fileAssociations, filePath, firstLineForShebang, language]);
   resolvedLanguageRef.current = resolvedLanguage;
   const modelUri = useMemo(
     () =>

@@ -3734,6 +3734,38 @@ var styles_default = `[data-plugin-id='community.code-explorer-ide'] {
     transition: none;
   }
 }
+
+[data-plugin-id='community.code-explorer-ide'] .ce-lang-picker-footer {
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--ui-border, #e5e7eb);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-lang-picker-assoc {
+  width: 100%;
+  padding: 5px 8px;
+  border: 1px solid var(--ui-border, #e5e7eb);
+  border-radius: 4px;
+  background: var(--ui-muted-bg, rgba(128, 128, 128, 0.08));
+  color: var(--ui-foreground, #111827);
+  font-size: 11px;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-lang-picker-assoc:hover:not(:disabled) {
+  border-color: var(--ui-primary, #2563eb);
+  color: var(--ui-primary, #2563eb);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-lang-picker-assoc:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
 `;
 
 // examples/plugins/code-explorer-ide/src/client/BranchStatusBar.tsx
@@ -4161,6 +4193,10 @@ var EN_MESSAGES = {
   "editor.languageModeTitle": "Select Language Mode",
   "editor.languageSearchPlaceholder": "Search language mode...",
   "editor.languageAutoDetect": "Auto Detect (Reset)",
+  "editor.languageAssociatePattern": "Always open {pattern} as {lang}",
+  "editor.languageClearAssociation": "Clear default association for {pattern} ({lang})",
+  "editor.languageAssociationSaved": "Associated {pattern} with {lang}",
+  "editor.languageAssociationCleared": "Cleared association for {pattern}",
   "extensions.addCustomLsp": "Add Custom LSP",
   "extensions.customBadge": "Custom",
   "extensions.edit": "Edit",
@@ -4572,6 +4608,10 @@ var ZH_MESSAGES = {
   "editor.languageModeTitle": "\u5207\u6362\u5F53\u524D\u6587\u4EF6\u8BED\u8A00\u6A21\u5F0F",
   "editor.languageSearchPlaceholder": "\u641C\u7D22\u8BED\u8A00\u6A21\u5F0F...",
   "editor.languageAutoDetect": "\u81EA\u52A8\u8BC6\u522B\uFF08\u91CD\u7F6E\uFF09",
+  "editor.languageAssociatePattern": "\u5C06 {pattern} \u9ED8\u8BA4\u5173\u8054\u4E3A {lang}",
+  "editor.languageClearAssociation": "\u6E05\u9664 {pattern} \u7684\u9ED8\u8BA4\u5173\u8054\uFF08{lang}\uFF09",
+  "editor.languageAssociationSaved": "\u5DF2\u5C06 {pattern} \u9ED8\u8BA4\u5173\u8054\u4E3A {lang}",
+  "editor.languageAssociationCleared": "\u5DF2\u6E05\u9664 {pattern} \u7684\u9ED8\u8BA4\u5173\u8054",
   "extensions.addCustomLsp": "\u6DFB\u52A0\u81EA\u5B9A\u4E49 LSP",
   "extensions.customBadge": "\u81EA\u5B9A\u4E49",
   "extensions.edit": "\u7F16\u8F91",
@@ -7634,20 +7674,40 @@ function EditorTabBar({
 // examples/plugins/code-explorer-ide/src/client/LanguagePickerPopover.tsx
 import { useEffect as useEffect3, useMemo as useMemo4, useRef as useRef2, useState as useState3 } from "react";
 import { jsx as jsx3, jsxs as jsxs3 } from "react/jsx-runtime";
+function deriveAssociationPattern(filePath) {
+  if (!filePath) return null;
+  const normalized = filePath.replace(/\\/gu, "/");
+  const base = normalized.slice(normalized.lastIndexOf("/") + 1).trim();
+  if (!base) return null;
+  const dot = base.lastIndexOf(".");
+  if (dot > 0 && dot < base.length - 1) {
+    return `*${base.slice(dot).toLowerCase()}`;
+  }
+  return base.toLowerCase();
+}
 function LanguagePickerPopover({
   currentLanguage,
   isOverridden,
+  filePath,
+  fileAssociations,
   dynamicRules,
-  onSelect
+  onSelect,
+  onSetFileAssociation
 }) {
   const { t } = usePluginI18n();
   const [open, setOpen] = useState3(false);
   const [query, setQuery] = useState3("");
   const [highlight, setHighlight] = useState3(0);
+  const [savingAssoc, setSavingAssoc] = useState3(false);
   const wrapRef = useRef2(null);
   const triggerRef = useRef2(null);
   const inputRef = useRef2(null);
   const allLanguages = useMemo4(() => listAvailableLanguageIds(dynamicRules), [dynamicRules]);
+  const associationPattern = useMemo4(() => deriveAssociationPattern(filePath), [filePath]);
+  const currentAssociatedLang = useMemo4(() => {
+    if (!associationPattern || !fileAssociations) return null;
+    return fileAssociations[associationPattern] ?? null;
+  }, [associationPattern, fileAssociations]);
   const filtered = useMemo4(() => {
     const q = query.trim().toLowerCase();
     const list = q ? allLanguages.filter((lang) => lang.includes(q)) : allLanguages;
@@ -7771,7 +7831,51 @@ function LanguagePickerPopover({
               },
               lang
             );
-          }) })
+          }) }),
+          associationPattern && onSetFileAssociation && /* @__PURE__ */ jsxs3("div", { className: "ce-lang-picker-footer", children: [
+            currentLanguage && currentLanguage !== currentAssociatedLang && /* @__PURE__ */ jsx3(
+              "button",
+              {
+                type: "button",
+                className: "ce-lang-picker-assoc",
+                disabled: savingAssoc,
+                onClick: async () => {
+                  setSavingAssoc(true);
+                  try {
+                    await onSetFileAssociation(associationPattern, currentLanguage);
+                    closeAndRestore();
+                  } finally {
+                    setSavingAssoc(false);
+                  }
+                },
+                children: t("editor.languageAssociatePattern", {
+                  pattern: associationPattern,
+                  lang: currentLanguage
+                })
+              }
+            ),
+            currentAssociatedLang && /* @__PURE__ */ jsx3(
+              "button",
+              {
+                type: "button",
+                className: "ce-lang-picker-assoc",
+                disabled: savingAssoc,
+                onClick: async () => {
+                  setSavingAssoc(true);
+                  try {
+                    await onSetFileAssociation(associationPattern, null);
+                    closeAndRestore();
+                  } finally {
+                    setSavingAssoc(false);
+                  }
+                },
+                children: t("editor.languageClearAssociation", {
+                  pattern: associationPattern,
+                  lang: currentAssociatedLang
+                })
+              }
+            )
+          ] })
         ]
       }
     )
@@ -7812,6 +7916,7 @@ function CodeViewerSurface({
   const [wrapLines, setWrapLines] = useState4(false);
   const [languageOverrides, setLanguageOverrides] = useState4({});
   const [dynamicRules, setDynamicRules] = useState4([]);
+  const [fileAssociations, setFileAssociations] = useState4({});
   useEffect4(() => {
     const extApi = sdk.workbench?.editorExtensions;
     if (!extApi) {
@@ -7836,6 +7941,7 @@ function CodeViewerSurface({
           });
         }
         setDynamicRules(nextRules);
+        setFileAssociations(res.data.fileAssociations ?? {});
       }).catch(() => {
       });
     };
@@ -8336,7 +8442,7 @@ function CodeViewerSurface({
     !isReadOnlyFile && typeof sdk.workbench?.files?.saveContent === "function" && CodeEditor && filePath
   );
   const canFindRefs = Boolean(sdk.workbench?.diagnostics && projectId && filePath && !filePath.startsWith("@external/"));
-  const inferredLanguage = filePath ? resolveMonacoLanguageId(filePath, content, { dynamicRules }) : inferLanguage(filePath);
+  const inferredLanguage = filePath ? resolveMonacoLanguageId(filePath, void 0, { dynamicRules, fileAssociations }) : inferLanguage(filePath);
   const langOverrideKey = filePath ? `${projectId ?? ""}:${filePath}` : "";
   const explicitLanguageOverride = langOverrideKey ? languageOverrides[langOverrideKey] : void 0;
   const language = explicitLanguageOverride ?? inferredLanguage;
@@ -8798,6 +8904,8 @@ function CodeViewerSurface({
             {
               currentLanguage: language,
               isOverridden: Boolean(explicitLanguageOverride),
+              filePath,
+              fileAssociations,
               dynamicRules,
               onSelect: (nextLang) => {
                 if (!langOverrideKey) return;
@@ -8810,6 +8918,31 @@ function CodeViewerSurface({
                   }
                   return next;
                 });
+              },
+              onSetFileAssociation: async (pattern, nextLang) => {
+                const extApi = sdk.workbench?.editorExtensions;
+                if (!extApi?.setFileAssociation) return;
+                const res = await extApi.setFileAssociation({
+                  pattern,
+                  languageId: nextLang,
+                  scope: "global",
+                  projectId: projectId ?? null
+                });
+                if (res.ok) {
+                  setFileAssociations(res.data);
+                  if (langOverrideKey) {
+                    setLanguageOverrides((prev) => {
+                      const next = { ...prev };
+                      delete next[langOverrideKey];
+                      return next;
+                    });
+                  }
+                  sdk.ui.toast({
+                    message: nextLang ? t("editor.languageAssociationSaved", { pattern, lang: nextLang }) : t("editor.languageAssociationCleared", { pattern }),
+                    tone: "success",
+                    durationMs: 2600
+                  });
+                }
               }
             }
           ),

@@ -21,6 +21,7 @@ import {
   type EditorExtensionsSnapshot,
   type EditorExtensionsUpdatedEvent,
   type SetEditorExtensionEnabledRequest,
+  type SetFileAssociationRequest,
   type UpdateEditorExtensionSettingsRequest,
 } from '#shared/editor-extensions/index.js';
 import type { LspServerStatus, LspStatusSummary } from '#shared/lsp/index.js';
@@ -85,6 +86,7 @@ export interface EditorExtensionService {
   listCustomLspServers(): readonly CustomLspServerConfig[];
   upsertCustomLspServer(server: CustomLspServerConfig): Promise<CustomLspServerConfig>;
   removeCustomLspServer(id: string): Promise<boolean>;
+  setFileAssociation(input: SetFileAssociationRequest): Promise<Readonly<Record<string, string>>>;
   readonly dataDir: string;
 }
 
@@ -303,6 +305,7 @@ export function createEditorExtensionService(
       return {
         projectId: normalizedProjectId,
         items,
+        fileAssociations: store.getEffectiveFileAssociations(normalizedProjectId),
         updatedAt: new Date().toISOString(),
       };
     },
@@ -602,6 +605,25 @@ export function createEditorExtensionService(
       const manifest = findManifest(extensionId);
       if (!manifest) return {};
       return store.resolveExtensionState(manifest, projectId).effectiveSettings;
+    },
+
+    async setFileAssociation(input) {
+      const projectId = input.projectId && input.projectId.trim() ? input.projectId.trim() : null;
+      if (input.scope === 'project' && !projectId) {
+        throw new AppError('INVALID_INPUT', '项目级文件关联覆盖必须提供 projectId。', 400);
+      }
+      const fileAssociations = await store.setFileAssociation({
+        pattern: input.pattern,
+        languageId: input.languageId,
+        scope: input.scope,
+        projectId,
+      });
+      emitUpdated({
+        projectId: input.scope === 'project' ? projectId : null,
+        reason: 'file-associations',
+        updatedAt: new Date().toISOString(),
+      });
+      return fileAssociations;
     },
 
     listCustomLspServers() {

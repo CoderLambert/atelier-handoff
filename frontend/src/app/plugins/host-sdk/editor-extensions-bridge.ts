@@ -16,6 +16,7 @@ import {
   listEditorExtensions,
   restartEditorExtension,
   setEditorExtensionEnabled,
+  setEditorFileAssociation,
   testCustomLspServer,
   uninstallEditorExtension,
   updateEditorExtensionSettings,
@@ -207,6 +208,23 @@ export function createWorkbenchEditorExtensionsBridge(
       return runGuarded(async () => {
         if (!projectId) return [];
         return getLspLogs(projectId, request.serverId, deps.signal);
+      });
+    },
+
+    setFileAssociation(request) {
+      const projectId = resolveProjectId(request.projectId);
+      return runGuarded(async () => {
+        const updated = await setEditorFileAssociation(
+          {
+            pattern: request.pattern,
+            languageId: request.languageId,
+            scope: request.scope,
+            projectId,
+          },
+          deps.signal,
+        );
+        refreshTargetAndActiveProject(projectId);
+        return updated;
       });
     },
 

@@ -590,6 +590,12 @@ export interface AtelierHostWorkbenchEditorExtensionsApi {
     readonly serverId: string;
     readonly projectId?: string | null;
   }): Promise<WorkbenchActionResult<readonly LspLogEntry[]>>;
+  setFileAssociation?(request: {
+    readonly pattern: string;
+    readonly languageId: string | null;
+    readonly scope: EditorExtensionScope;
+    readonly projectId?: string | null;
+  }): Promise<WorkbenchActionResult<Readonly<Record<string, string>>>>;
   onDidChange(
     listener: (event: EditorExtensionsUpdatedEvent) => void,
     options?: { readonly projectId?: string | null },

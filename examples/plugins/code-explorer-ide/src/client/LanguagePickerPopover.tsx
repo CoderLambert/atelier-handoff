@@ -10,25 +10,49 @@ import { usePluginI18n } from './i18n';
 export interface LanguagePickerPopoverProps {
   readonly currentLanguage: string;
   readonly isOverridden: boolean;
+  readonly filePath?: string;
+  readonly fileAssociations?: Readonly<Record<string, string>>;
   readonly dynamicRules?: readonly DynamicLspLanguageRule[];
   readonly onSelect: (languageId: string | null) => void;
+  readonly onSetFileAssociation?: (pattern: string, languageId: string | null) => Promise<void> | void;
+}
+
+function deriveAssociationPattern(filePath?: string): string | null {
+  if (!filePath) return null;
+  const normalized = filePath.replace(/\\/gu, '/');
+  const base = normalized.slice(normalized.lastIndexOf('/') + 1).trim();
+  if (!base) return null;
+  const dot = base.lastIndexOf('.');
+  if (dot > 0 && dot < base.length - 1) {
+    return `*${base.slice(dot).toLowerCase()}`;
+  }
+  return base.toLowerCase();
 }
 
 export function LanguagePickerPopover({
   currentLanguage,
   isOverridden,
+  filePath,
+  fileAssociations,
   dynamicRules,
   onSelect,
+  onSetFileAssociation,
 }: LanguagePickerPopoverProps) {
   const { t } = usePluginI18n();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [highlight, setHighlight] = useState(0);
+  const [savingAssoc, setSavingAssoc] = useState(false);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   const allLanguages = useMemo(() => listAvailableLanguageIds(dynamicRules), [dynamicRules]);
+  const associationPattern = useMemo(() => deriveAssociationPattern(filePath), [filePath]);
+  const currentAssociatedLang = useMemo(() => {
+    if (!associationPattern || !fileAssociations) return null;
+    return fileAssociations[associationPattern] ?? null;
+  }, [associationPattern, fileAssociations]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -156,6 +180,52 @@ export function LanguagePickerPopover({
               })
             )}
           </div>
+          {associationPattern && onSetFileAssociation && (
+            <div className="ce-lang-picker-footer">
+              {currentLanguage && currentLanguage !== currentAssociatedLang && (
+                <button
+                  type="button"
+                  className="ce-lang-picker-assoc"
+                  disabled={savingAssoc}
+                  onClick={async () => {
+                    setSavingAssoc(true);
+                    try {
+                      await onSetFileAssociation(associationPattern, currentLanguage);
+                      closeAndRestore();
+                    } finally {
+                      setSavingAssoc(false);
+                    }
+                  }}
+                >
+                  {t('editor.languageAssociatePattern', {
+                    pattern: associationPattern,
+                    lang: currentLanguage,
+                  })}
+                </button>
+              )}
+              {currentAssociatedLang && (
+                <button
+                  type="button"
+                  className="ce-lang-picker-assoc"
+                  disabled={savingAssoc}
+                  onClick={async () => {
+                    setSavingAssoc(true);
+                    try {
+                      await onSetFileAssociation(associationPattern, null);
+                      closeAndRestore();
+                    } finally {
+                      setSavingAssoc(false);
+                    }
+                  }}
+                >
+                  {t('editor.languageClearAssociation', {
+                    pattern: associationPattern,
+                    lang: currentAssociatedLang,
+                  })}
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>

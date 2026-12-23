@@ -190,6 +190,7 @@ export type EditorExtensionRuntimeItem = z.infer<typeof editorExtensionRuntimeIt
 export const editorExtensionsSnapshotSchema = z.looseObject({
   projectId: z.string().nullable(),
   items: z.array(editorExtensionRuntimeItemSchema),
+  fileAssociations: z.record(z.string(), z.string()).optional(),
   updatedAt: z.string(),
 });
 export type EditorExtensionsSnapshot = z.infer<typeof editorExtensionsSnapshotSchema>;
@@ -205,6 +206,7 @@ export const editorExtensionsUpdatedEventSchema = z.looseObject({
     'restart',
     'runtime-state',
     'custom-lsp',
+    'file-associations',
   ]),
   updatedAt: z.string(),
 });
@@ -229,6 +231,14 @@ export const updateEditorExtensionSettingsRequestSchema = z.object({
 export type UpdateEditorExtensionSettingsRequest = z.infer<
   typeof updateEditorExtensionSettingsRequestSchema
 >;
+
+export const setFileAssociationRequestSchema = z.object({
+  pattern: z.string().trim().min(1).max(64),
+  languageId: z.string().trim().min(1).max(64).nullable(),
+  scope: editorExtensionScopeSchema,
+  projectId: z.string().trim().min(1).max(160).nullable().optional(),
+});
+export type SetFileAssociationRequest = z.infer<typeof setFileAssociationRequestSchema>;
 
 export const editorExtensionActionRequestSchema = z.object({
   extensionId: z.string().trim().min(1).max(80),

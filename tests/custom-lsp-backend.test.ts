@@ -14,6 +14,7 @@ import {
   customLspToManifest,
 } from '#shared/editor-extensions/index.js';
 import { createCustomLspStore } from '#server/modules/editor-extensions/custom-lsp-store.js';
+import { createEditorExtensionService } from '#server/modules/editor-extensions/service.js';
 import { createGenericLspAdapter } from '#server/modules/lsp/generic-adapter.js';
 import { createLspManager } from '#server/modules/lsp/manager.js';
 import { buildSafeSpawnCommand } from '#server/infra/platform/toolchain-paths.js';
@@ -311,5 +312,48 @@ test('buildSafeSpawnCommand safely quotes Windows .cmd/.bat shims and customLspS
       env: { [blocked]: '/tmp/evil' },
     });
     assert.equal(parsed.success, false, `expected ${blocked} to be rejected`);
+  }
+});
+
+test('EditorExtensionService persists global and project fileAssociations and exposes them in snapshot', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'atelier-file-assoc-'));
+  try {
+    const events: string[] = [];
+    const service = createEditorExtensionService({
+      dataDir: dir,
+      resolveProjectRoot: () => null,
+      emitUpdated: (ev) => events.push(ev.reason),
+    });
+
+    await service.setFileAssociation({
+      pattern: '*.myconf',
+      languageId: 'ini',
+      scope: 'global',
+    });
+    await service.setFileAssociation({
+      pattern: '*.myconf',
+      languageId: 'yaml',
+      scope: 'project',
+      projectId: 'proj-1',
+    });
+
+    const globalSnap = await service.list(null);
+    assert.equal(globalSnap.fileAssociations?.['*.myconf'], 'ini');
+
+    const projSnap = await service.list('proj-1');
+    assert.equal(projSnap.fileAssociations?.['*.myconf'], 'yaml');
+
+    // Clear project override -> falls back to global
+    await service.setFileAssociation({
+      pattern: '*.myconf',
+      languageId: null,
+      scope: 'project',
+      projectId: 'proj-1',
+    });
+    const afterClear = await service.list('proj-1');
+    assert.equal(afterClear.fileAssociations?.['*.myconf'], 'ini');
+    assert.ok(events.includes('file-associations'));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
   }
 });

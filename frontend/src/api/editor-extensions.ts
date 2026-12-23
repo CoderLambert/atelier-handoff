@@ -15,6 +15,7 @@ import {
   type EditorExtensionRuntimeItem,
   type EditorExtensionsSnapshot,
   type SetEditorExtensionEnabledRequest,
+  type SetFileAssociationRequest,
   type UpdateEditorExtensionSettingsRequest,
 } from '@shared/editor-extensions';
 import { z } from 'zod';
@@ -193,4 +194,21 @@ export function testCustomLspServer(
     signal,
     schema: customLspTestResultSchema,
   });
+}
+
+const fileAssociationsResponseSchema = z.object({
+  fileAssociations: z.record(z.string(), z.string()),
+});
+
+export async function setEditorFileAssociation(
+  request: SetFileAssociationRequest,
+  signal?: AbortSignal,
+): Promise<Readonly<Record<string, string>>> {
+  const res = await api('/api/editor-extensions/file-associations', {
+    method: 'POST',
+    body: request,
+    signal,
+    schema: fileAssociationsResponseSchema,
+  });
+  return res.fileAssociations;
 }
