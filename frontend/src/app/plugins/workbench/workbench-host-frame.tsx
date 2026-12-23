@@ -1,13 +1,21 @@
 /**
  * @file 封装全屏工作台宿主边界、插件同步、Alt+\ 无损切换与顶栏入口上下文。
  * @implementation 统一承载 useTrustedHostPluginSync、useWorkbenchShellController 与懒加载 WorkbenchShell，将对话主界面以 hidden 方式无损保留在 DOM 中，避免 workspace.tsx 膨胀。
- * @updated 2026-12-22T07:58:00-08:00
+ * @updated 2026-12-22T16:08:00-08:00
  */
-import { createContext, lazy, Suspense, useContext, type ReactNode } from 'react';
+import {
+  createContext,
+  lazy,
+  Suspense,
+  useContext,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
 import type { Bootstrap, Snapshot } from '@/api/types';
 import type { useWorkbenchPlugins } from '../use-plugins';
 import { useTrustedHostPluginSync } from '../host-sdk/use-trusted-plugin-sync';
 import { useWorkbenchShellController } from './use-workbench-shell-controller';
+import { workbenchNavigationStore } from './workbench-navigation-store';
 
 const WorkbenchShell = lazy(() =>
   import('./workbench-shell').then((m) => ({ default: m.WorkbenchShell })),
@@ -17,6 +25,17 @@ const WorkbenchOpenContext = createContext<(() => void) | null>(null);
 
 export function useOpenWorkbenchAction(): (() => void) | null {
   return useContext(WorkbenchOpenContext);
+}
+
+export function useIsWorkbenchAgentDocked(): boolean {
+  return useSyncExternalStore(
+    workbenchNavigationStore.subscribe,
+    () => {
+      const s = workbenchNavigationStore.getSnapshot();
+      return s.mode === 'workbench' && s.agentSidebarOpen;
+    },
+    () => false,
+  );
 }
 
 export type WorkbenchProjectSwitchTarget =
@@ -62,6 +81,7 @@ export interface WorkbenchHostFrameProps {
   readonly returnPath: string;
   readonly isStreamingRun: boolean;
   readonly fallback: ReactNode;
+  readonly renderAgentSidebar?: () => ReactNode;
   readonly children: ReactNode;
 }
 
@@ -76,6 +96,7 @@ export function WorkbenchHostFrame({
   returnPath,
   isStreamingRun,
   fallback,
+  renderAgentSidebar,
   children,
 }: WorkbenchHostFrameProps) {
   useTrustedHostPluginSync({
@@ -138,6 +159,12 @@ export function WorkbenchHostFrame({
                 : undefined
             }
             onReturnToChat={wbShell.returnToChat}
+            hasAgentSidebar={Boolean(renderAgentSidebar)}
+            agentSidebar={
+              wbShell.isWorkbenchMode && wbShell.isAgentSidebarOpen && renderAgentSidebar
+                ? renderAgentSidebar()
+                : undefined
+            }
           />
         </Suspense>
       ) : null}

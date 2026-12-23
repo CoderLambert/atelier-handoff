@@ -1,7 +1,7 @@
 /**
  * @file 协调工作区与全屏 WorkbenchShell 的双向导航、内置插件槽位同步与全局快捷键绑定。
  * @implementation 将内置 atelier.terminal 槽位桥接、终端会话上下文同步、后台 AI 运行态与会话标题同步以及 Alt+\ 快捷键收敛为单一轻量 Hook，保持 workspace.tsx 行数精简。
- * @updated 2026-12-20T22:50:00-08:00
+ * @updated 2026-12-22T16:05:00-08:00
  */
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import type { PluginEnvironmentSnapshot } from '@shared/plugins';
@@ -28,6 +28,7 @@ export interface UseWorkbenchShellControllerInput {
 export interface WorkbenchShellControllerState {
   readonly isWorkbenchMode: boolean;
   readonly hasMountedWorkbench: boolean;
+  readonly isAgentSidebarOpen: boolean;
   readonly openWorkbench: () => void;
   readonly returnToChat: () => void;
 }
@@ -105,16 +106,22 @@ export function useWorkbenchShellController(
     workbenchNavigationStore.toggleBottomPanel();
   }, []);
 
+  const toggleAgentSidebar = useCallback(() => {
+    workbenchNavigationStore.toggleAgentSidebar();
+  }, []);
+
   useWorkbenchKeymap({
     mode: navState.mode,
     onToggleWorkbench: toggleWorkbench,
     onToggleSidebar: toggleSidebar,
     onToggleBottomPanel: toggleBottomPanel,
+    onToggleAgentSidebar: toggleAgentSidebar,
   });
 
   return {
     isWorkbenchMode: navState.mode === 'workbench',
     hasMountedWorkbench: navState.hasMountedWorkbench,
+    isAgentSidebarOpen: navState.agentSidebarOpen,
     openWorkbench,
     returnToChat,
   };

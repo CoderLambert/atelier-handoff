@@ -1,7 +1,7 @@
 /**
  * @file 维护全屏工作台（WorkbenchShell）与会话页双向快切的状态机及四区布局尺寸持久化。
  * @implementation 独立管理 mode（chat/workbench）、来源会话上下文、后台 AI 生成态、侧栏/底栏开关与拖拽尺寸、热卸载确定性回退与按项目隔离重置；零 UI 依赖便于纯函数单测。
- * @updated 2026-12-20T19:26:00-08:00
+ * @updated 2026-12-22T16:05:00-08:00
  */
 const STORAGE_KEY = 'atelier.workbenchShell.v1';
 
@@ -15,6 +15,10 @@ export const MAX_WORKBENCH_SIDEBAR_WIDTH = 380;
 export const MIN_WORKBENCH_BOTTOM_HEIGHT = 140;
 export const DEFAULT_WORKBENCH_BOTTOM_HEIGHT = 240;
 export const MAX_WORKBENCH_BOTTOM_HEIGHT = 520;
+
+export const MIN_WORKBENCH_AGENT_WIDTH = 320;
+export const DEFAULT_WORKBENCH_AGENT_WIDTH = 420;
+export const MAX_WORKBENCH_AGENT_WIDTH = 640;
 
 export interface WorkbenchOriginContext {
   readonly sessionId: string | null;
@@ -36,6 +40,8 @@ export interface WorkbenchNavigationSnapshot {
   readonly bottomPanelMaximized: boolean;
   readonly activeBottomPanelKey: string | null;
   readonly activeMainSlotKey: string | null;
+  readonly agentSidebarOpen: boolean;
+  readonly agentSidebarWidthPx: number;
 }
 
 interface PersistedWorkbenchShellState {
@@ -43,6 +49,8 @@ interface PersistedWorkbenchShellState {
   sidebarWidthPx?: number;
   bottomPanelOpen?: boolean;
   bottomPanelHeightPx?: number;
+  agentSidebarOpen?: boolean;
+  agentSidebarWidthPx?: number;
 }
 
 export function clampWorkbenchSidebarWidth(width: number): number {
@@ -58,6 +66,14 @@ export function clampWorkbenchBottomHeight(height: number): number {
   return Math.max(
     MIN_WORKBENCH_BOTTOM_HEIGHT,
     Math.min(MAX_WORKBENCH_BOTTOM_HEIGHT, Math.round(height)),
+  );
+}
+
+export function clampWorkbenchAgentWidth(width: number): number {
+  if (!Number.isFinite(width)) return DEFAULT_WORKBENCH_AGENT_WIDTH;
+  return Math.max(
+    MIN_WORKBENCH_AGENT_WIDTH,
+    Math.min(MAX_WORKBENCH_AGENT_WIDTH, Math.round(width)),
   );
 }
 
@@ -103,6 +119,12 @@ function readPersistedState(): PersistedWorkbenchShellState {
     if (typeof record.bottomPanelHeightPx === 'number') {
       result.bottomPanelHeightPx = clampWorkbenchBottomHeight(record.bottomPanelHeightPx);
     }
+    if (typeof record.agentSidebarOpen === 'boolean') {
+      result.agentSidebarOpen = record.agentSidebarOpen;
+    }
+    if (typeof record.agentSidebarWidthPx === 'number') {
+      result.agentSidebarWidthPx = clampWorkbenchAgentWidth(record.agentSidebarWidthPx);
+    }
     return result;
   } catch {
     return {};
@@ -117,6 +139,8 @@ function writePersistedState(snapshot: WorkbenchNavigationSnapshot): void {
       sidebarWidthPx: snapshot.sidebarWidthPx,
       bottomPanelOpen: snapshot.bottomPanelOpen,
       bottomPanelHeightPx: snapshot.bottomPanelHeightPx,
+      agentSidebarOpen: snapshot.agentSidebarOpen,
+      agentSidebarWidthPx: snapshot.agentSidebarWidthPx,
     };
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
   } catch {
@@ -145,6 +169,8 @@ export class WorkbenchNavigationStore {
       bottomPanelMaximized: false,
       activeBottomPanelKey: null,
       activeMainSlotKey: null,
+      agentSidebarOpen: persisted.agentSidebarOpen ?? true,
+      agentSidebarWidthPx: persisted.agentSidebarWidthPx ?? DEFAULT_WORKBENCH_AGENT_WIDTH,
     });
   }
 
@@ -237,6 +263,21 @@ export class WorkbenchNavigationStore {
     const next = clampWorkbenchSidebarWidth(widthPx);
     if (this.snapshot.sidebarWidthPx === next) return;
     this.update({ sidebarWidthPx: next }, true);
+  };
+
+  setAgentSidebarOpen = (open: boolean): void => {
+    if (this.snapshot.agentSidebarOpen === open) return;
+    this.update({ agentSidebarOpen: open }, true);
+  };
+
+  toggleAgentSidebar = (): void => {
+    this.setAgentSidebarOpen(!this.snapshot.agentSidebarOpen);
+  };
+
+  setAgentSidebarWidth = (widthPx: number): void => {
+    const next = clampWorkbenchAgentWidth(widthPx);
+    if (this.snapshot.agentSidebarWidthPx === next) return;
+    this.update({ agentSidebarWidthPx: next }, true);
   };
 
   setActiveSidebarKey = (key: string | null): void => {

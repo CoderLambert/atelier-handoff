@@ -820,3 +820,73 @@ describe('resolveWorkbenchProjectSwitchTarget', () => {
     });
   });
 });
+
+describe('Workbench right-side Agent chat sidebar state & shortcut', () => {
+  it('manages agentSidebarOpen and clamped agentSidebarWidthPx in WorkbenchNavigationStore', async () => {
+    const mod = await import('./workbench-navigation-store');
+    const store = new mod.WorkbenchNavigationStore({ persist: false });
+    assert.equal(store.getSnapshot().agentSidebarOpen, true);
+    assert.equal(store.getSnapshot().agentSidebarWidthPx, mod.DEFAULT_WORKBENCH_AGENT_WIDTH);
+
+    store.toggleAgentSidebar();
+    assert.equal(store.getSnapshot().agentSidebarOpen, false);
+
+    store.setAgentSidebarOpen(true);
+    assert.equal(store.getSnapshot().agentSidebarOpen, true);
+
+    store.setAgentSidebarWidth(120);
+    assert.equal(store.getSnapshot().agentSidebarWidthPx, mod.MIN_WORKBENCH_AGENT_WIDTH);
+
+    store.setAgentSidebarWidth(9999);
+    assert.equal(store.getSnapshot().agentSidebarWidthPx, mod.MAX_WORKBENCH_AGENT_WIDTH);
+
+    store.setAgentSidebarWidth(460);
+    assert.equal(store.getSnapshot().agentSidebarWidthPx, 460);
+  });
+
+  it('matches Cmd/Ctrl+Alt+B to toggle-agent-sidebar only in workbench mode', async () => {
+    const { matchWorkbenchShortcut } = await import('./use-workbench-keymap');
+    assert.equal(
+      matchWorkbenchShortcut(
+        {
+          code: 'KeyB',
+          key: 'b',
+          altKey: true,
+          ctrlKey: true,
+          metaKey: false,
+          shiftKey: false,
+        },
+        'workbench',
+      ),
+      'toggle-agent-sidebar',
+    );
+    assert.equal(
+      matchWorkbenchShortcut(
+        {
+          code: 'KeyB',
+          key: 'b',
+          altKey: true,
+          ctrlKey: false,
+          metaKey: true,
+          shiftKey: false,
+        },
+        'workbench',
+      ),
+      'toggle-agent-sidebar',
+    );
+    assert.equal(
+      matchWorkbenchShortcut(
+        {
+          code: 'KeyB',
+          key: 'b',
+          altKey: true,
+          ctrlKey: true,
+          metaKey: false,
+          shiftKey: false,
+        },
+        'chat',
+      ),
+      null,
+    );
+  });
+});

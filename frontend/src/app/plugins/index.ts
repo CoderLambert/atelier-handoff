@@ -31,4 +31,9 @@ export * from './workbench/use-workbench-keymap';
 export * from './workbench/use-workbench-shell-controller';
 export { SessionTopbarEntry } from './workbench/session-topbar-entry';
 export { WorkbenchShell } from './workbench/workbench-shell';
-export { WorkbenchHostFrame, useOpenWorkbenchAction } from './workbench/workbench-host-frame';
+export { workbenchNavigationStore } from './workbench/workbench-navigation-store';
+export {
+  WorkbenchHostFrame,
+  useIsWorkbenchAgentDocked,
+  useOpenWorkbenchAction,
+} from './workbench/workbench-host-frame';

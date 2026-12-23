@@ -157,7 +157,7 @@ export function useWorkbenchPluginBridge(options: UseWorkbenchPluginBridgeOption
         updateDraft(draftId, { ...currentDraft, text: boundedText }, serverDraft, true);
         if (request.focus !== false) {
           if (workbenchNavigationStore.getSnapshot().mode === 'workbench') {
-            workbenchNavigationStore.returnToChat();
+            workbenchNavigationStore.setAgentSidebarOpen(true);
           }
           store.dispatch(actions.requestComposerFocus({ sessionId: draftId }));
         }
