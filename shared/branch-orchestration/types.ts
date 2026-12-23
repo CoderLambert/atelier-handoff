@@ -1,9 +1,10 @@
 /**
  * @file 定义并行分支编排工作台的共享领域契约与校验模式。
- * @implementation 使用 Zod 统一约束波次、分支任务卡、15 态状态机、语义审批指纹、路径冲突与 Git Preflight 结果，供服务端、仓储与前端共用。
- * @updated 2026-12-23T01:00:00+08:00
+ * @implementation 使用 Zod 统一约束波次、分支任务卡、15 态状态机、语义审批指纹、路径冲突与 Git Preflight 结果，并复用桌面浏览器 HTTP(S) URL 安全校验。
+ * @updated 2026-12-23T01:25:00+08:00
  */
 import { z } from 'zod';
+import { desktopBrowserUrlSchema } from '../desktop/browser.js';
 
 export const executorKindSchema = z.enum(['local-worktree', 'cloud-web']);
 export type ExecutorKind = z.infer<typeof executorKindSchema>;
@@ -62,13 +63,13 @@ export type LocalBinding = z.infer<typeof localBindingSchema>;
 
 export const cloudBindingSchema = z.strictObject({
   providerId: z.string().min(1),
-  entryUrl: z.string().url(),
+  entryUrl: desktopBrowserUrlSchema,
   sessionKind: z.enum(['task', 'chat']),
   launchMode: z.enum(['prefill', 'auto-send']),
   repoConnected: z.boolean(),
   remoteBranchName: z.string().trim().min(1).max(255).optional(),
   tabId: z.uuid().optional(),
-  sessionUrl: z.string().url().optional(),
+  sessionUrl: desktopBrowserUrlSchema.optional(),
   turnCount: z.int().nonnegative(),
   maxTurns: z.int().min(1).max(20),
   lastAssistantDigest: z.string().max(4_000).optional(),

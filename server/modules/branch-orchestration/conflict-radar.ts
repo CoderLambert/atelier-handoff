@@ -1,7 +1,7 @@
 /**
  * @file 实现并行分支的 exclusivePaths 路径冲突雷达与运行时越界改动检测。
- * @implementation 按段解析文件路径与 glob 通配符（支持 * 与 **），自动豁免 sharedAppendPaths、串行依赖链与已关闭/已合并卡片。
- * @updated 2026-12-23T01:05:00+08:00
+ * @implementation 按段解析文件路径与 glob 通配符（支持 * 与 **，转义字面量 ?），在全量任务图上计算传递依赖后仅对比活跃卡片，自动豁免 sharedAppendPaths。
+ * @updated 2026-12-23T01:25:00+08:00
  */
 import type { BranchTaskCard, PathConflict } from '#shared/branch-orchestration/index.js';
 
@@ -22,7 +22,7 @@ function splitSegments(pattern: string): string[] {
 }
 
 function segmentRegex(segment: string): RegExp {
-  const escaped = segment.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*');
+  const escaped = segment.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*');
   return new RegExp(`^${escaped}$`);
 }
 
@@ -134,8 +134,8 @@ function areSerialized(
 }
 
 export function detectWaveConflicts(tasks: readonly BranchTaskCard[]): PathConflict[] {
+  const dependencies = buildTransitiveDependencies(tasks);
   const activeTasks = tasks.filter((task) => task.status !== 'closed' && task.status !== 'merged');
-  const dependencies = buildTransitiveDependencies(activeTasks);
   const conflicts: PathConflict[] = [];
 
   for (let i = 0; i < activeTasks.length; i += 1) {

@@ -151,7 +151,7 @@ test('M1 DB v31 migration & v31 -> v30 PRAGMA user_version in-place rollback com
     assert.ok(LATEST_SCHEMA_VERSION >= 31);
     const v1 = (store1.db.prepare('PRAGMA user_version').get() as { user_version: number })
       .user_version;
-    assert.equal(v1, 31);
+    assert.equal(v1, LATEST_SCHEMA_VERSION);
 
     const cols = (
       store1.db.prepare('PRAGMA table_info(installed_plugins)').all() as Array<{ name: string }>
@@ -188,7 +188,7 @@ test('M1 DB v31 migration & v31 -> v30 PRAGMA user_version in-place rollback com
     const store2 = new Store(dir);
     const v2 = (store2.db.prepare('PRAGMA user_version').get() as { user_version: number })
       .user_version;
-    assert.equal(v2, 31);
+    assert.equal(v2, LATEST_SCHEMA_VERSION);
     const kept = store2.plugins.getInstalled('community.keep-me');
     assert.ok(kept);
     assert.equal(kept.trustLevel, 'sandboxed');

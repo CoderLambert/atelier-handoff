@@ -1,13 +1,14 @@
 /**
  * @file 验证并行分支编排的领域契约、exclusivePaths 冲突雷达、越界改动检测与云端 Git Preflight。
- * @implementation 覆盖 15 态状态机与语义审批指纹校验、glob 路径交集/串行依赖/共享白名单豁免、越界文件检测以及 5 种远端同步状态。
- * @updated 2026-12-23T01:00:00+08:00
+ * @implementation 覆盖 15 态状态机、URL 安全协议约束与语义审批指纹校验、glob 路径交集/跨关闭节点串行依赖/字面量问号/共享白名单豁免、越界文件检测以及全部分支同步与异常输出路径。
+ * @updated 2026-12-23T01:25:00+08:00
  */
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
   branchTaskCardSchema,
   cloudApprovalRequestSchema,
+  cloudBindingSchema,
   orchestrationWaveSchema,
   type BranchTaskCard,
 } from '../shared/branch-orchestration/index.js';
@@ -87,10 +88,48 @@ describe('branch orchestration domain schemas', () => {
       }),
     );
   });
+
+  test('cloudBindingSchema restricts entryUrl and sessionUrl to safe http(s) URLs without credentials', () => {
+    const baseBinding = {
+      providerId: 'gemini-web',
+      entryUrl: 'https://gemini.google.com/app',
+      sessionKind: 'task' as const,
+      launchMode: 'auto-send' as const,
+      repoConnected: true,
+      turnCount: 0,
+      maxTurns: 3,
+    };
+
+    assert.equal(cloudBindingSchema.safeParse(baseBinding).success, true);
+    assert.equal(
+      cloudBindingSchema.safeParse({
+        ...baseBinding,
+        sessionUrl: 'https://gemini.google.com/app/abc123',
+      }).success,
+      true,
+    );
+
+    for (const badUrl of [
+      'javascript:alert(1)',
+      'file:///etc/passwd',
+      'https://user:pass@gemini.google.com/app',
+    ]) {
+      assert.equal(
+        cloudBindingSchema.safeParse({ ...baseBinding, entryUrl: badUrl }).success,
+        false,
+        `entryUrl must reject ${badUrl}`,
+      );
+      assert.equal(
+        cloudBindingSchema.safeParse({ ...baseBinding, sessionUrl: badUrl }).success,
+        false,
+        `sessionUrl must reject ${badUrl}`,
+      );
+    }
+  });
 });
 
 describe('exclusivePaths conflict radar', () => {
-  test('patternsOverlap handles exact files, recursive globs, single-level globs, and disjoint paths', () => {
+  test('patternsOverlap handles exact files, recursive globs, single-level globs, literal ?, and disjoint paths', () => {
     assert.equal(patternsOverlap('server/a.ts', './server/a.ts'), true);
     assert.equal(
       patternsOverlap('server/modules/git/**', 'server/modules/git/worktree/managed-root.ts'),
@@ -100,6 +139,9 @@ describe('exclusivePaths conflict radar', () => {
     assert.equal(patternsOverlap('server/modules/*', 'server/modules/sub/foo.ts'), false);
     assert.equal(patternsOverlap('server/modules/alpha/**', 'server/modules/beta/**'), false);
     assert.equal(patternsOverlap('frontend/src/a.tsx', 'frontend/src/ab.tsx'), false);
+    assert.equal(patternsOverlap('src/file?*.ts', 'src/fil.ts'), false);
+    assert.equal(patternsOverlap('src/file?*.ts', 'src/file.ts'), false);
+    assert.equal(patternsOverlap('src/file?*.ts', 'src/file?v1.ts'), true);
   });
 
   test('detectWaveConflicts flags parallel exclusivePaths overlap, ignores sharedAppendPaths, serial dependencies, and closed tasks', () => {
@@ -151,6 +193,31 @@ describe('exclusivePaths conflict radar', () => {
     });
   });
 
+  test('detectWaveConflicts preserves transitive dependencies through closed or merged intermediate tasks', () => {
+    const taskA = makeTask({
+      id: 'task-a',
+      branchName: 'feat/a',
+      status: 'running',
+      exclusivePaths: ['server/modules/shared.ts'],
+    });
+    const taskMiddleClosed = makeTask({
+      id: 'task-middle',
+      branchName: 'feat/middle',
+      status: 'closed',
+      exclusivePaths: ['server/modules/other.ts'],
+      dependsOnTaskIds: ['task-a'],
+    });
+    const taskC = makeTask({
+      id: 'task-c',
+      branchName: 'feat/c',
+      status: 'draft',
+      exclusivePaths: ['server/modules/shared.ts'],
+      dependsOnTaskIds: ['task-middle'],
+    });
+
+    assert.deepEqual(detectWaveConflicts([taskA, taskMiddleClosed, taskC]), []);
+  });
+
   test('detectOutOfScopeFiles allows exclusivePaths and sharedAppendPaths and flags unexpected edits', () => {
     const outOfScope = detectOutOfScopeFiles(
       ['server/modules/alpha/service.ts', 'shared/i18n/catalogs/inspector.ts', 'desktop/main.mts'],
@@ -167,10 +234,10 @@ describe('runCloudGitPreflight', () => {
       repoPath: '/repo',
       parentBranch: 'test/m1',
       runGit: async (args) => {
-        if (args[0] === 'rev-parse' && args[2] === 'refs/heads/test/m1') {
+        if (args[0] === 'rev-parse' && args.at(-1) === 'refs/heads/test/m1') {
           return { exitCode: 0, stdout: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n', stderr: '' };
         }
-        if (args[0] === 'rev-parse' && args[2] === 'refs/remotes/origin/test/m1') {
+        if (args[0] === 'rev-parse' && args.at(-1) === 'refs/remotes/origin/test/m1') {
           return { exitCode: 0, stdout: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n', stderr: '' };
         }
         if (args[0] === 'rev-list') {
@@ -188,15 +255,46 @@ describe('runCloudGitPreflight', () => {
     assert.deepEqual(result.issues, []);
   });
 
+  test('rejects empty or option-like parentBranch without invoking git', async () => {
+    let called = false;
+    const result = await runCloudGitPreflight({
+      repoPath: '/repo',
+      parentBranch: '--verify',
+      runGit: async () => {
+        called = true;
+        return { exitCode: 0, stdout: '', stderr: '' };
+      },
+    });
+
+    assert.equal(called, false);
+    assert.equal(result.ok, false);
+    assert.equal(result.issues[0]?.code, 'GIT_COMMAND_FAILED');
+  });
+
+  test('blocks when local parentBranch is missing', async () => {
+    const result = await runCloudGitPreflight({
+      repoPath: '/repo',
+      parentBranch: 'feat/missing',
+      runGit: async () => ({
+        exitCode: 128,
+        stdout: '',
+        stderr: 'fatal: Needed a single revision',
+      }),
+    });
+
+    assert.equal(result.ok, false);
+    assert.equal(result.issues[0]?.code, 'LOCAL_BRANCH_MISSING');
+  });
+
   test('blocks when local parentBranch has unpushed commits ahead of origin', async () => {
     const result = await runCloudGitPreflight({
       repoPath: '/repo',
       parentBranch: 'test/m1',
       runGit: async (args) => {
-        if (args[0] === 'rev-parse' && args[2] === 'refs/heads/test/m1') {
+        if (args[0] === 'rev-parse' && args.at(-1) === 'refs/heads/test/m1') {
           return { exitCode: 0, stdout: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n', stderr: '' };
         }
-        if (args[0] === 'rev-parse' && args[2] === 'refs/remotes/origin/test/m1') {
+        if (args[0] === 'rev-parse' && args.at(-1) === 'refs/remotes/origin/test/m1') {
           return { exitCode: 0, stdout: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n', stderr: '' };
         }
         if (args[0] === 'rev-list') {
@@ -212,15 +310,65 @@ describe('runCloudGitPreflight', () => {
     assert.equal(result.issues[0]?.suggestedCommand, 'git push origin test/m1');
   });
 
+  test('blocks when local parentBranch is behind or diverged from origin', async () => {
+    const result = await runCloudGitPreflight({
+      repoPath: '/repo',
+      parentBranch: 'test/m1',
+      runGit: async (args) => {
+        if (args[0] === 'rev-parse' && args.at(-1) === 'refs/heads/test/m1') {
+          return { exitCode: 0, stdout: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n', stderr: '' };
+        }
+        if (args[0] === 'rev-parse' && args.at(-1) === 'refs/remotes/origin/test/m1') {
+          return { exitCode: 0, stdout: 'cccccccccccccccccccccccccccccccccccccccc\n', stderr: '' };
+        }
+        if (args[0] === 'rev-list') {
+          return { exitCode: 0, stdout: '1\t3\n', stderr: '' };
+        }
+        throw new Error(`unexpected git args: ${args.join(' ')}`);
+      },
+    });
+
+    assert.equal(result.ok, false);
+    assert.equal(result.aheadCount, 1);
+    assert.equal(result.behindCount, 3);
+    assert.deepEqual(
+      result.issues.map((issue) => issue.code),
+      ['LOCAL_AHEAD_OF_REMOTE', 'LOCAL_BEHIND_REMOTE'],
+    );
+    assert.equal(result.issues[1]?.suggestedCommand, 'git pull --ff-only origin test/m1');
+  });
+
+  test('fails closed with GIT_COMMAND_FAILED when rev-list count output is malformed', async () => {
+    const result = await runCloudGitPreflight({
+      repoPath: '/repo',
+      parentBranch: 'test/m1',
+      runGit: async (args) => {
+        if (args[0] === 'rev-parse' && args.at(-1) === 'refs/heads/test/m1') {
+          return { exitCode: 0, stdout: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n', stderr: '' };
+        }
+        if (args[0] === 'rev-parse' && args.at(-1) === 'refs/remotes/origin/test/m1') {
+          return { exitCode: 0, stdout: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n', stderr: '' };
+        }
+        if (args[0] === 'rev-list') {
+          return { exitCode: 0, stdout: 'not-a-number\n', stderr: '' };
+        }
+        throw new Error(`unexpected git args: ${args.join(' ')}`);
+      },
+    });
+
+    assert.equal(result.ok, false);
+    assert.equal(result.issues[0]?.code, 'GIT_COMMAND_FAILED');
+  });
+
   test('blocks when origin/<parentBranch> does not exist yet', async () => {
     const result = await runCloudGitPreflight({
       repoPath: '/repo',
       parentBranch: 'feat/new-parent',
       runGit: async (args) => {
-        if (args[0] === 'rev-parse' && args[2] === 'refs/heads/feat/new-parent') {
+        if (args[0] === 'rev-parse' && args.at(-1) === 'refs/heads/feat/new-parent') {
           return { exitCode: 0, stdout: 'cccccccccccccccccccccccccccccccccccccccc\n', stderr: '' };
         }
-        if (args[0] === 'rev-parse' && args[2] === 'refs/remotes/origin/feat/new-parent') {
+        if (args[0] === 'rev-parse' && args.at(-1) === 'refs/remotes/origin/feat/new-parent') {
           return { exitCode: 128, stdout: '', stderr: 'fatal: Needed a single revision' };
         }
         throw new Error(`unexpected git args: ${args.join(' ')}`);

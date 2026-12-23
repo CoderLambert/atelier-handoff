@@ -1,11 +1,12 @@
 /**
  * @file 实现并行分支编排波次与任务卡的类型化 Drizzle SQLite 仓储。
- * @implementation 提供具名波次/任务读写、JSON 字段 Zod 校验还原与按波次/项目排序查询，零手工 SQL。
- * @updated 2026-12-23T01:10:00+08:00
+ * @implementation 提供具名波次/任务读写、JSON 字段 Zod 校验还原、跨波次 ID 冲突防护与分支名唯一性错误映射，零手工 SQL。
+ * @updated 2026-12-23T01:25:00+08:00
  */
 import { and, asc, desc, eq } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { z } from 'zod';
+import { AppError } from '#shared/errors.js';
 import {
   branchGitStateSchema,
   branchTaskStatusSchema,
@@ -68,6 +69,12 @@ function mapTask(row: typeof branchOrchestrationTasks.$inferSelect): BranchTaskC
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
+}
+
+function isUniqueConstraintError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const code = (error as { code?: unknown }).code;
+  return code === 'SQLITE_CONSTRAINT_UNIQUE' || error.message.includes('UNIQUE constraint failed');
 }
 
 export function branchOrchestrationRepository(db: BetterSQLite3Database) {
@@ -154,6 +161,20 @@ export function branchOrchestrationRepository(db: BetterSQLite3Database) {
   }
 
   function upsertTask(task: BranchTaskCard): BranchTaskCard {
+    const existing = db
+      .select({ id: branchOrchestrationTasks.id, waveId: branchOrchestrationTasks.waveId })
+      .from(branchOrchestrationTasks)
+      .where(eq(branchOrchestrationTasks.id, task.id))
+      .get();
+
+    if (existing && existing.waveId !== task.waveId) {
+      throw new AppError(
+        'BRANCH_TASK_WAVE_MISMATCH',
+        `分支任务 ${task.id} 已归属波次 ${existing.waveId}，不可跨波次覆盖到 ${task.waveId}。`,
+        409,
+      );
+    }
+
     const values = {
       id: task.id,
       waveId: task.waveId,
@@ -175,30 +196,43 @@ export function branchOrchestrationRepository(db: BetterSQLite3Database) {
       createdAt: task.createdAt,
       updatedAt: task.updatedAt,
     };
-    db.insert(branchOrchestrationTasks)
-      .values(values)
-      .onConflictDoUpdate({
-        target: branchOrchestrationTasks.id,
-        set: {
-          ticketId: values.ticketId,
-          title: values.title,
-          branchName: values.branchName,
-          baseCommit: values.baseCommit,
-          executor: values.executor,
-          status: values.status,
-          exclusivePathsJson: values.exclusivePathsJson,
-          sharedAppendPathsJson: values.sharedAppendPathsJson,
-          verificationCommandsJson: values.verificationCommandsJson,
-          promptText: values.promptText,
-          dependsOnTaskIdsJson: values.dependsOnTaskIdsJson,
-          localBindingJson: values.localBindingJson,
-          cloudBindingJson: values.cloudBindingJson,
-          pendingApprovalJson: values.pendingApprovalJson,
-          gitStateJson: values.gitStateJson,
-          updatedAt: values.updatedAt,
-        },
-      })
-      .run();
+
+    try {
+      db.insert(branchOrchestrationTasks)
+        .values(values)
+        .onConflictDoUpdate({
+          target: branchOrchestrationTasks.id,
+          set: {
+            ticketId: values.ticketId,
+            title: values.title,
+            branchName: values.branchName,
+            baseCommit: values.baseCommit,
+            executor: values.executor,
+            status: values.status,
+            exclusivePathsJson: values.exclusivePathsJson,
+            sharedAppendPathsJson: values.sharedAppendPathsJson,
+            verificationCommandsJson: values.verificationCommandsJson,
+            promptText: values.promptText,
+            dependsOnTaskIdsJson: values.dependsOnTaskIdsJson,
+            localBindingJson: values.localBindingJson,
+            cloudBindingJson: values.cloudBindingJson,
+            pendingApprovalJson: values.pendingApprovalJson,
+            gitStateJson: values.gitStateJson,
+            updatedAt: values.updatedAt,
+          },
+        })
+        .run();
+    } catch (error) {
+      if (isUniqueConstraintError(error)) {
+        throw new AppError(
+          'BRANCH_TASK_DUPLICATE_BRANCH',
+          `波次 ${task.waveId} 中已存在分支 ${task.branchName} 对应的任务卡。`,
+          409,
+        );
+      }
+      throw error;
+    }
+
     return task;
   }
 

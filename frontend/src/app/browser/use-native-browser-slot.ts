@@ -1,7 +1,7 @@
 /**
  * @file 监听桌面浏览器宿主槽位几何坐标与弹层矩形相交遮挡并通知主进程更新原生视图边界。
- * @implementation 复用 ResizeObserver、全屏遮罩与跨界浮层矩形相交检测及坐标浅比较去重，既防 Electron 原生图层穿透遮罩，又保证非遮挡区域行内确认零卸载。
- * @updated 2026-12-23T00:00:00+08:00
+ * @implementation 复用 ResizeObserver、弹层定向 style/class 监听、兄弟滚动检测与坐标浅比较去重，既防 Electron 原生图层穿透遮罩或重定位浮层，又保证非遮挡区域行内确认零卸载。
+ * @updated 2026-12-23T01:25:00+08:00
  */
 import { useEffect, type RefObject } from 'react';
 import { workspaceLayoutEvent } from '../workspace/panels';
@@ -90,6 +90,9 @@ export function observeNativeBrowserSlot(
   sizes.observe(slot);
   if (slot.parentElement) sizes.observe(slot.parentElement);
 
+  // Track style/class changes ONLY on mounted overlay elements (e.g., Radix Popper post-mount transform).
+  const overlayPositionMutations = new MutationObserver(schedule);
+
   function updateOverlays() {
     const next = new Set(
       [...document.querySelectorAll(nativeBrowserOverlaySelector)].filter(
@@ -99,6 +102,14 @@ export function observeNativeBrowserSlot(
     for (const overlay of overlays) if (!next.has(overlay)) sizes.unobserve(overlay);
     for (const overlay of next) if (!overlays.has(overlay)) sizes.observe(overlay);
     overlays = next;
+
+    overlayPositionMutations.disconnect();
+    for (const overlay of overlays) {
+      overlayPositionMutations.observe(overlay, {
+        attributes: true,
+        attributeFilter: ['style', 'class'],
+      });
+    }
     schedule();
   }
 
@@ -133,7 +144,13 @@ export function observeNativeBrowserSlot(
 
   function onScroll(event: Event) {
     const target = event.target;
-    if (target === window || (target instanceof Node && target.contains(slot))) schedule();
+    if (
+      target === window ||
+      overlays.size > 0 ||
+      (target instanceof Node && target.contains(slot))
+    ) {
+      schedule();
+    }
   }
 
   function onVisibilityChange() {
@@ -150,6 +167,7 @@ export function observeNativeBrowserSlot(
   return () => {
     if (frame !== undefined) cancelAnimationFrame(frame);
     sizes.disconnect();
+    overlayPositionMutations.disconnect();
     mutations.disconnect();
     window.removeEventListener(workspaceLayoutEvent, schedule);
     window.removeEventListener('resize', schedule);

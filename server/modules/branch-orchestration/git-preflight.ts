@@ -1,13 +1,10 @@
 /**
  * @file 实现云端会话启动前的 Git Preflight 同步校验。
- * @implementation 校验本地父分支与远端 origin/<parentBranch> 是否存在且完全同步，防止云端 Coding Agent 拉取不到最新基线提交。
- * @updated 2026-12-23T01:05:00+08:00
+ * @implementation 复用 hardened LocalGit（受限环境、禁 hooks、禁交互、超时控制）校验本地父分支与远端 origin/<parentBranch> 的存在性与精确同步状态，遇到非法分支名或异常 rev-list 输出时 fail-closed。
+ * @updated 2026-12-23T01:25:00+08:00
  */
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import type { GitPreflightIssue, GitPreflightResult } from '#shared/branch-orchestration/index.js';
-
-const execFileAsync = promisify(execFile);
+import { LocalGit } from '#server/modules/git/git-cli.js';
 
 export interface GitCommandOutput {
   exitCode: number;
@@ -17,22 +14,22 @@ export interface GitCommandOutput {
 
 export type GitCommandRunner = (args: string[], cwd: string) => Promise<GitCommandOutput>;
 
+const safeGitRefToken = /^[^\s\0]+$/;
+const revListCountPattern = /^\s*(\d+)\s+(\d+)\s*$/;
+
 async function defaultRunGit(args: string[], cwd: string): Promise<GitCommandOutput> {
   try {
-    const { stdout, stderr } = await execFileAsync('git', args, {
-      cwd,
-      encoding: 'utf8',
-      maxBuffer: 1024 * 1024,
-    });
-    return { exitCode: 0, stdout, stderr };
+    const git = await LocalGit.open(cwd);
+    const stdout = await git.text(args);
+    return { exitCode: 0, stdout, stderr: '' };
   } catch (error) {
-    const err = error as { code?: number; stdout?: string; stderr?: string; message?: string };
-    return {
-      exitCode: typeof err.code === 'number' ? err.code : 1,
-      stdout: err.stdout ?? '',
-      stderr: err.stderr ?? err.message ?? 'git command failed',
-    };
+    const message = error instanceof Error ? error.message : 'git command failed';
+    return { exitCode: 1, stdout: '', stderr: message };
   }
+}
+
+function isValidRefToken(value: string): boolean {
+  return value.length > 0 && !value.startsWith('-') && safeGitRefToken.test(value);
 }
 
 export async function runCloudGitPreflight(options: {
@@ -41,14 +38,29 @@ export async function runCloudGitPreflight(options: {
   remoteName?: string;
   runGit?: GitCommandRunner;
 }): Promise<GitPreflightResult> {
-  const remoteName = options.remoteName ?? 'origin';
+  const remoteName = (options.remoteName ?? 'origin').trim();
   const parentBranch = options.parentBranch.trim();
-  const remoteRef = `${remoteName}/${parentBranch}`;
+  const remoteRef = `${remoteName || 'origin'}/${parentBranch || '(empty)'}`;
   const runGit = options.runGit ?? defaultRunGit;
   const issues: GitPreflightIssue[] = [];
 
+  if (!isValidRefToken(parentBranch) || !isValidRefToken(remoteName)) {
+    issues.push({
+      code: 'GIT_COMMAND_FAILED',
+      message: '父分支或远端名称无效，无法执行 Git Preflight 校验。',
+    });
+    return {
+      ok: false,
+      parentBranch: parentBranch || '(empty)',
+      remoteRef,
+      aheadCount: 0,
+      behindCount: 0,
+      issues,
+    };
+  }
+
   const localRes = await runGit(
-    ['rev-parse', '--verify', `refs/heads/${parentBranch}`],
+    ['rev-parse', '--verify', '--end-of-options', `refs/heads/${parentBranch}`],
     options.repoPath,
   );
   if (localRes.exitCode !== 0 || !localRes.stdout.trim()) {
@@ -68,7 +80,7 @@ export async function runCloudGitPreflight(options: {
   const localHead = localRes.stdout.trim();
 
   const remoteRes = await runGit(
-    ['rev-parse', '--verify', `refs/remotes/${remoteRef}`],
+    ['rev-parse', '--verify', '--end-of-options', `refs/remotes/${remoteRef}`],
     options.repoPath,
   );
   if (remoteRes.exitCode !== 0 || !remoteRes.stdout.trim()) {
@@ -115,9 +127,26 @@ export async function runCloudGitPreflight(options: {
     };
   }
 
-  const [aheadRaw, behindRaw] = countRes.stdout.trim().split(/\s+/);
-  const aheadCount = Number.parseInt(aheadRaw ?? '0', 10) || 0;
-  const behindCount = Number.parseInt(behindRaw ?? '0', 10) || 0;
+  const match = revListCountPattern.exec(countRes.stdout);
+  if (!match) {
+    issues.push({
+      code: 'GIT_COMMAND_FAILED',
+      message: `无法解析 ${parentBranch} 与 ${remoteRef} 的提交计数输出。`,
+    });
+    return {
+      ok: false,
+      parentBranch,
+      remoteRef,
+      localHead,
+      remoteHead,
+      aheadCount: 0,
+      behindCount: 0,
+      issues,
+    };
+  }
+
+  const aheadCount = Number.parseInt(match[1] ?? '', 10);
+  const behindCount = Number.parseInt(match[2] ?? '', 10);
 
   if (aheadCount > 0) {
     issues.push({
