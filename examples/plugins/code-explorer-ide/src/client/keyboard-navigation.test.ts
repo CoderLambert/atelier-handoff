@@ -680,3 +680,113 @@ test('editor-tabs-store skips externalChange=deleted from recentlyClosed and kee
     { path: 'src/target.ts', line: 99, column: 8 },
   ]);
 });
+
+test('matchIdeShortcut recognizes Cmd/Ctrl+Shift+E/M/X for Explorer, Problems, and Extensions focus', async () => {
+  assert.equal(
+    matchIdeShortcut({ metaKey: true, ctrlKey: false, shiftKey: true, altKey: false, key: 'E', code: 'KeyE' }),
+    'focus-explorer',
+  );
+  assert.equal(
+    matchIdeShortcut({ metaKey: false, ctrlKey: true, shiftKey: true, altKey: false, key: 'e', code: 'KeyE' }),
+    'focus-explorer',
+  );
+  assert.equal(
+    matchIdeShortcut({ metaKey: true, ctrlKey: false, shiftKey: true, altKey: false, key: 'M', code: 'KeyM' }),
+    'focus-problems',
+  );
+  assert.equal(
+    matchIdeShortcut({ metaKey: false, ctrlKey: true, shiftKey: true, altKey: false, key: 'm', code: 'KeyM' }),
+    'focus-problems',
+  );
+  assert.equal(
+    matchIdeShortcut({ metaKey: true, ctrlKey: false, shiftKey: true, altKey: false, key: 'X', code: 'KeyX' }),
+    'focus-extensions',
+  );
+  assert.equal(
+    matchIdeShortcut({ metaKey: false, ctrlKey: true, shiftKey: true, altKey: false, key: 'x', code: 'KeyX' }),
+    'focus-extensions',
+  );
+  // Without Shift -> ignored
+  assert.equal(
+    matchIdeShortcut({ metaKey: true, ctrlKey: false, shiftKey: false, altKey: false, key: 'e', code: 'KeyE' }),
+    null,
+  );
+});
+
+test('matchEditorTabShortcut recognizes Alt+Z (word wrap), Alt+Shift+R (reveal in explorer), and Cmd/Ctrl+Shift+Alt+C (copy relative path)', async () => {
+  const { matchEditorTabShortcut } = await import('./keyboard-navigation');
+
+  // Toggle Word Wrap: Alt+Z (including macOS Option+Z producing 'Ω')
+  assert.deepEqual(
+    matchEditorTabShortcut(
+      { metaKey: false, ctrlKey: false, shiftKey: false, altKey: true, key: 'Ω', code: 'KeyZ' },
+      true,
+    ),
+    { type: 'toggle-word-wrap' },
+  );
+  assert.deepEqual(
+    matchEditorTabShortcut(
+      { metaKey: false, ctrlKey: false, shiftKey: false, altKey: true, key: 'z', code: 'KeyZ' },
+      false,
+    ),
+    { type: 'toggle-word-wrap' },
+  );
+  // Cmd+Z is undo, not word wrap
+  assert.equal(
+    matchEditorTabShortcut(
+      { metaKey: true, ctrlKey: false, shiftKey: false, altKey: false, key: 'z', code: 'KeyZ' },
+      true,
+    ),
+    null,
+  );
+
+  // Reveal active file in Explorer: Alt+Shift+R
+  assert.deepEqual(
+    matchEditorTabShortcut(
+      { metaKey: false, ctrlKey: false, shiftKey: true, altKey: true, key: '‰', code: 'KeyR' },
+      true,
+    ),
+    { type: 'reveal-in-explorer' },
+  );
+  assert.deepEqual(
+    matchEditorTabShortcut(
+      { metaKey: false, ctrlKey: false, shiftKey: true, altKey: true, key: 'R', code: 'KeyR' },
+      false,
+    ),
+    { type: 'reveal-in-explorer' },
+  );
+
+  // Copy relative path: Cmd/Ctrl+Shift+Alt+C
+  assert.deepEqual(
+    matchEditorTabShortcut(
+      { metaKey: true, ctrlKey: false, shiftKey: true, altKey: true, key: 'Ç', code: 'KeyC' },
+      true,
+    ),
+    { type: 'copy-relative-path' },
+  );
+  assert.deepEqual(
+    matchEditorTabShortcut(
+      { metaKey: false, ctrlKey: true, shiftKey: true, altKey: true, key: 'C', code: 'KeyC' },
+      false,
+    ),
+    { type: 'copy-relative-path' },
+  );
+  // Plain Cmd+C or Cmd+Shift+C must NOT trigger copy-relative-path
+  assert.equal(
+    matchEditorTabShortcut(
+      { metaKey: true, ctrlKey: false, shiftKey: true, altKey: false, key: 'C', code: 'KeyC' },
+      true,
+    ),
+    null,
+  );
+});
+
+test('i18n covers Tab overflow Reopen/Save All and Word Wrap shortcut keys in zh and en', async () => {
+  const { formatPluginMessage } = await import('./i18n');
+  assert.ok(formatPluginMessage('zh', 'tabs.reopenClosed').length > 0);
+  assert.ok(formatPluginMessage('en', 'tabs.reopenClosed').length > 0);
+  assert.ok(formatPluginMessage('zh', 'tabs.saveAll').length > 0);
+  assert.ok(formatPluginMessage('en', 'tabs.saveAll').length > 0);
+  assert.match(formatPluginMessage('zh', 'editor.wrapShortcut', { shortcut: '⌥Z' }), /⌥Z/);
+  assert.match(formatPluginMessage('en', 'editor.wrapShortcut', { shortcut: 'Alt+Z' }), /Alt\+Z/);
+});

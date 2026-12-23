@@ -44,6 +44,10 @@ export interface EditorTabBarProps {
   readonly forwardTarget?: EditorNavigationEntry | null;
   readonly onNavigateBack?: () => void;
   readonly onNavigateForward?: () => void;
+  readonly recentlyClosedCount?: number;
+  readonly onReopenLastClosedTab?: () => void;
+  readonly dirtyCount?: number;
+  readonly onSaveAllDirtyTabs?: () => void;
 }
 
 interface TabContextMenuState {
@@ -71,6 +75,10 @@ export function EditorTabBar({
   forwardTarget,
   onNavigateBack,
   onNavigateForward,
+  recentlyClosedCount = 0,
+  onReopenLastClosedTab,
+  dirtyCount = 0,
+  onSaveAllDirtyTabs,
 }: EditorTabBarProps) {
   const { t } = usePluginI18n();
   const tabRefs = useRef<Map<string, HTMLButtonElement | null>>(new Map());
@@ -189,7 +197,7 @@ export function EditorTabBar({
     setMenuPos({ left, top });
   }, [contextMenu]);
 
-  if (tabs.length === 0 && !backTarget && !forwardTarget) return null;
+  if (tabs.length === 0 && !backTarget && !forwardTarget && recentlyClosedCount === 0) return null;
 
   const hasOtherCleanTabs = Boolean(
     activePath && tabs.some((tab) => tab.path !== activePath && !tab.isDirty),
@@ -343,7 +351,8 @@ export function EditorTabBar({
         })}
       </div>
 
-      {tabs.length > 1 && (onCloseOtherTabs || onCloseCleanTabs) && (
+      {(tabs.length > 1 || recentlyClosedCount > 0 || dirtyCount > 0) &&
+        (onCloseOtherTabs || onCloseCleanTabs || onReopenLastClosedTab || onSaveAllDirtyTabs) && (
         <div ref={menuWrapRef} className="ce-tabs-overflow">
           <button
             ref={menuBtnRef}
@@ -360,6 +369,36 @@ export function EditorTabBar({
           {menuOpen && (
             <div className="ce-popover-menu" role="menu" aria-label="Tab actions">
               <div className="ce-popover-header">{`${tabs.length} open tabs`}</div>
+              {onReopenLastClosedTab && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="ce-popover-item"
+                  disabled={recentlyClosedCount === 0}
+                  onClick={() => {
+                    onReopenLastClosedTab();
+                    setMenuOpen(false);
+                    menuBtnRef.current?.focus();
+                  }}
+                >
+                  {t('tabs.reopenClosed')}
+                </button>
+              )}
+              {onSaveAllDirtyTabs && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="ce-popover-item"
+                  disabled={dirtyCount === 0}
+                  onClick={() => {
+                    onSaveAllDirtyTabs();
+                    setMenuOpen(false);
+                    menuBtnRef.current?.focus();
+                  }}
+                >
+                  {t('tabs.saveAll')}
+                </button>
+              )}
               {onCloseOtherTabs && activePath && (
                 <button
                   type="button"

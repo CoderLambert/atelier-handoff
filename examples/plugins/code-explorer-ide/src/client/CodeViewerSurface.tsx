@@ -923,6 +923,7 @@ export function CodeViewerSurface({
       });
       return;
     }
+    const startProjectId = projectId;
     savingAllRef.current = true;
     let savedCount = 0;
     let failedCount = 0;
@@ -956,7 +957,11 @@ export function CodeViewerSurface({
         durationMs: 2000,
       });
     } else if (failedCount > 0) {
-      if (firstFailedPath && firstFailedPath !== activeFilePathRef.current) {
+      if (
+        firstFailedPath &&
+        firstFailedPath !== activeFilePathRef.current &&
+        prevProjectIdRef.current === startProjectId
+      ) {
         editorTabsRef.current.setActiveTab(firstFailedPath);
       }
       sdk.ui.toast({
@@ -965,7 +970,7 @@ export function CodeViewerSurface({
         durationMs: 3200,
       });
     }
-  }, [readOnlyPaths, saveTabContent, sdk, t]);
+  }, [projectId, readOnlyPaths, saveTabContent, sdk, t]);
 
   const handleRequestCloseTab = useCallback(
     (targetPath: string) => {
@@ -1157,6 +1162,8 @@ export function CodeViewerSurface({
   handleQuoteToChatRef.current = handleQuoteToChat;
   const editorTabsRef = useRef(editorTabs);
   editorTabsRef.current = editorTabs;
+  const handleCopyPathRef = useRef(handleCopyPath);
+  handleCopyPathRef.current = handleCopyPath;
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -1218,6 +1225,35 @@ export function CodeViewerSurface({
         event.preventDefault();
         event.stopPropagation();
         editorTabsRef.current.activateTabByIndex(tabAction.index);
+        return;
+      }
+
+      if (tabAction.type === 'toggle-word-wrap') {
+        if (!activeFilePathRef.current || isNonEditorEditableTarget(event)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        setWrapLines((v) => !v);
+        return;
+      }
+
+      if (tabAction.type === 'reveal-in-explorer') {
+        if (!activeFilePathRef.current || isNonEditorEditableTarget(event)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        actions.revealPathInExplorer(activeFilePathRef.current);
+        return;
+      }
+
+      if (tabAction.type === 'copy-relative-path') {
+        if (!activeFilePathRef.current || isNonEditorEditableTarget(event)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        handleCopyPathRef.current();
+        sdk.ui.toast({
+          message: t('explorer.menuCopiedRelativePath'),
+          tone: 'info',
+          durationMs: 1600,
+        });
       }
     };
     const onMouseDown = (event: MouseEvent) => {
@@ -1368,6 +1404,14 @@ export function CodeViewerSurface({
         onCloseCleanTabs={() => {
           setPendingClosePath(null);
           editorTabs.closeCleanTabs();
+        }}
+        recentlyClosedCount={editorTabs.state.recentlyClosed?.length ?? 0}
+        onReopenLastClosedTab={() => {
+          editorTabs.reopenLastClosedTab();
+        }}
+        dirtyCount={editorTabs.state.tabs.filter((tab) => tab.isDirty).length}
+        onSaveAllDirtyTabs={() => {
+          void handleSaveAllDirtyTabs();
         }}
       />
 
@@ -1597,7 +1641,7 @@ export function CodeViewerSurface({
                     className="ce-btn"
                     data-active={wrapLines}
                     onClick={() => setWrapLines((v) => !v)}
-                    title={t('editor.wrapTitle')}
+                    title={t('editor.wrapShortcut', { shortcut: detectMacPlatform() ? '⌥Z' : 'Alt+Z' })}
                     aria-pressed={wrapLines}
                   >
                     <WrapText size={12} aria-hidden="true" />

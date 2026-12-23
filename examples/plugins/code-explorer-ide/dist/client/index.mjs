@@ -4243,6 +4243,9 @@ var EN_MESSAGES = {
   "editor.savedAllPartial": "Saved {saved} file(s), {failed} failed",
   "editor.noDirtyTabsToSave": "All open files are already saved",
   "editor.quoteToChatShortcut": "Quote selection or current line to AI chat ({shortcut})",
+  "editor.wrapShortcut": "Toggle word wrap ({shortcut})",
+  "tabs.reopenClosed": "Reopen Closed Tab",
+  "tabs.saveAll": "Save All",
   "editor.empty": "Select a file from the Code Explorer sidebar to start viewing or editing.",
   "editor.streaming": "Streaming...",
   "editor.externalReadOnly": "External Stdlib (Read-only)",
@@ -4749,6 +4752,9 @@ var ZH_MESSAGES = {
   "editor.savedAllPartial": "\u5DF2\u4FDD\u5B58 {saved} \u4E2A\u6587\u4EF6\uFF0C{failed} \u4E2A\u5931\u8D25",
   "editor.noDirtyTabsToSave": "\u6240\u6709\u6253\u5F00\u7684\u6587\u4EF6\u5747\u5DF2\u4FDD\u5B58",
   "editor.quoteToChatShortcut": "\u5F15\u7528\u9009\u4E2D\u4EE3\u7801\u6216\u5F53\u524D\u884C\u81F3 AI \u5BF9\u8BDD\uFF08{shortcut}\uFF09",
+  "editor.wrapShortcut": "\u5207\u6362\u81EA\u52A8\u6362\u884C\uFF08{shortcut}\uFF09",
+  "tabs.reopenClosed": "\u91CD\u65B0\u6253\u5F00\u521A\u5173\u95ED\u7684\u6807\u7B7E\u9875",
+  "tabs.saveAll": "\u4FDD\u5B58\u5168\u90E8\u5DF2\u4FEE\u6539\u6587\u4EF6",
   "editor.empty": "\u4ECE\u5DE6\u4FA7\u8D44\u6E90\u7BA1\u7406\u5668\u4E2D\u9009\u62E9\u6587\u4EF6\u5373\u53EF\u5F00\u59CB\u6D4F\u89C8\u6216\u7F16\u8F91\u3002",
   "editor.streaming": "\u52A0\u8F7D\u4E2D...",
   "editor.externalReadOnly": "\u5916\u90E8\u6807\u51C6\u5E93\uFF08\u53EA\u8BFB\uFF09",
@@ -8625,6 +8631,9 @@ function matchIdeShortcut(event) {
   if (key === "f") return "focus-search";
   if (key === "h") return "focus-replace";
   if (key === "o") return "focus-outline";
+  if (key === "e") return "focus-explorer";
+  if (key === "m") return "focus-problems";
+  if (key === "x") return "focus-extensions";
   return null;
 }
 function isGoToLineShortcut(event) {
@@ -8756,6 +8765,15 @@ function matchEditorTabShortcut(event, isMac = detectMacPlatform()) {
   if ((primaryMod && !event.altKey || event.altKey && !event.ctrlKey && !event.metaKey) && event.shiftKey && matchesKeyOrCode(event, "KeyT", "t")) {
     return { type: "reopen-closed-tab" };
   }
+  if (primaryMod && event.altKey && event.shiftKey && matchesKeyOrCode(event, "KeyC", "c")) {
+    return { type: "copy-relative-path" };
+  }
+  if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && matchesKeyOrCode(event, "KeyZ", "z")) {
+    return { type: "toggle-word-wrap" };
+  }
+  if (event.altKey && !event.ctrlKey && !event.metaKey && event.shiftKey && matchesKeyOrCode(event, "KeyR", "r")) {
+    return { type: "reveal-in-explorer" };
+  }
   if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
     const digit = resolveDigit1To9(event);
     if (digit !== null) {
@@ -8787,7 +8805,11 @@ function EditorTabBar({
   backTarget,
   forwardTarget,
   onNavigateBack,
-  onNavigateForward
+  onNavigateForward,
+  recentlyClosedCount = 0,
+  onReopenLastClosedTab,
+  dirtyCount = 0,
+  onSaveAllDirtyTabs
 }) {
   const { t } = usePluginI18n();
   const tabRefs = useRef(/* @__PURE__ */ new Map());
@@ -8893,7 +8915,7 @@ function EditorTabBar({
     const top = Math.max(pad, Math.min(contextMenu.y, window.innerHeight - height - pad));
     setMenuPos({ left, top });
   }, [contextMenu]);
-  if (tabs.length === 0 && !backTarget && !forwardTarget) return null;
+  if (tabs.length === 0 && !backTarget && !forwardTarget && recentlyClosedCount === 0) return null;
   const hasOtherCleanTabs = Boolean(
     activePath && tabs.some((tab) => tab.path !== activePath && !tab.isDirty)
   );
@@ -9041,7 +9063,7 @@ function EditorTabBar({
         })
       }
     ),
-    tabs.length > 1 && (onCloseOtherTabs || onCloseCleanTabs) && /* @__PURE__ */ jsxs2("div", { ref: menuWrapRef, className: "ce-tabs-overflow", children: [
+    (tabs.length > 1 || recentlyClosedCount > 0 || dirtyCount > 0) && (onCloseOtherTabs || onCloseCleanTabs || onReopenLastClosedTab || onSaveAllDirtyTabs) && /* @__PURE__ */ jsxs2("div", { ref: menuWrapRef, className: "ce-tabs-overflow", children: [
       /* @__PURE__ */ jsx2(
         "button",
         {
@@ -9058,6 +9080,36 @@ function EditorTabBar({
       ),
       menuOpen && /* @__PURE__ */ jsxs2("div", { className: "ce-popover-menu", role: "menu", "aria-label": "Tab actions", children: [
         /* @__PURE__ */ jsx2("div", { className: "ce-popover-header", children: `${tabs.length} open tabs` }),
+        onReopenLastClosedTab && /* @__PURE__ */ jsx2(
+          "button",
+          {
+            type: "button",
+            role: "menuitem",
+            className: "ce-popover-item",
+            disabled: recentlyClosedCount === 0,
+            onClick: () => {
+              onReopenLastClosedTab();
+              setMenuOpen(false);
+              menuBtnRef.current?.focus();
+            },
+            children: t("tabs.reopenClosed")
+          }
+        ),
+        onSaveAllDirtyTabs && /* @__PURE__ */ jsx2(
+          "button",
+          {
+            type: "button",
+            role: "menuitem",
+            className: "ce-popover-item",
+            disabled: dirtyCount === 0,
+            onClick: () => {
+              onSaveAllDirtyTabs();
+              setMenuOpen(false);
+              menuBtnRef.current?.focus();
+            },
+            children: t("tabs.saveAll")
+          }
+        ),
         onCloseOtherTabs && activePath && /* @__PURE__ */ jsx2(
           "button",
           {
@@ -10547,6 +10599,7 @@ function CodeViewerSurface({
       });
       return;
     }
+    const startProjectId = projectId;
     savingAllRef.current = true;
     let savedCount = 0;
     let failedCount = 0;
@@ -10575,7 +10628,7 @@ function CodeViewerSurface({
         durationMs: 2e3
       });
     } else if (failedCount > 0) {
-      if (firstFailedPath && firstFailedPath !== activeFilePathRef.current) {
+      if (firstFailedPath && firstFailedPath !== activeFilePathRef.current && prevProjectIdRef.current === startProjectId) {
         editorTabsRef.current.setActiveTab(firstFailedPath);
       }
       sdk.ui.toast({
@@ -10584,7 +10637,7 @@ function CodeViewerSurface({
         durationMs: 3200
       });
     }
-  }, [readOnlyPaths, saveTabContent, sdk, t]);
+  }, [projectId, readOnlyPaths, saveTabContent, sdk, t]);
   const handleRequestCloseTab = useCallback2(
     (targetPath) => {
       const targetTab = getEditorTab(editorTabs.state, targetPath);
@@ -10736,6 +10789,8 @@ function CodeViewerSurface({
   handleQuoteToChatRef.current = handleQuoteToChat;
   const editorTabsRef = useRef3(editorTabs);
   editorTabsRef.current = editorTabs;
+  const handleCopyPathRef = useRef3(handleCopyPath);
+  handleCopyPathRef.current = handleCopyPath;
   useEffect4(() => {
     const onKeyDown = (event) => {
       if (!isWorkbenchVisibleInDom()) return;
@@ -10790,6 +10845,32 @@ function CodeViewerSurface({
         event.preventDefault();
         event.stopPropagation();
         editorTabsRef.current.activateTabByIndex(tabAction.index);
+        return;
+      }
+      if (tabAction.type === "toggle-word-wrap") {
+        if (!activeFilePathRef.current || isNonEditorEditableTarget(event)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        setWrapLines((v) => !v);
+        return;
+      }
+      if (tabAction.type === "reveal-in-explorer") {
+        if (!activeFilePathRef.current || isNonEditorEditableTarget(event)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        actions.revealPathInExplorer(activeFilePathRef.current);
+        return;
+      }
+      if (tabAction.type === "copy-relative-path") {
+        if (!activeFilePathRef.current || isNonEditorEditableTarget(event)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        handleCopyPathRef.current();
+        sdk.ui.toast({
+          message: t("explorer.menuCopiedRelativePath"),
+          tone: "info",
+          durationMs: 1600
+        });
       }
     };
     const onMouseDown = (event) => {
@@ -10925,6 +11006,14 @@ function CodeViewerSurface({
         onCloseCleanTabs: () => {
           setPendingClosePath(null);
           editorTabs.closeCleanTabs();
+        },
+        recentlyClosedCount: editorTabs.state.recentlyClosed?.length ?? 0,
+        onReopenLastClosedTab: () => {
+          editorTabs.reopenLastClosedTab();
+        },
+        dirtyCount: editorTabs.state.tabs.filter((tab) => tab.isDirty).length,
+        onSaveAllDirtyTabs: () => {
+          void handleSaveAllDirtyTabs();
         }
       }
     ),
@@ -11138,7 +11227,7 @@ function CodeViewerSurface({
                 className: "ce-btn",
                 "data-active": wrapLines,
                 onClick: () => setWrapLines((v) => !v),
-                title: t("editor.wrapTitle"),
+                title: t("editor.wrapShortcut", { shortcut: detectMacPlatform() ? "\u2325Z" : "Alt+Z" }),
                 "aria-pressed": wrapLines,
                 children: [
                   /* @__PURE__ */ jsx4(TextWrap, { size: 12, "aria-hidden": "true" }),
@@ -20645,7 +20734,7 @@ function activate(sdk) {
   if (typeof window !== "undefined") {
     const onGlobalKeyDown = (event) => {
       const action = matchIdeShortcut(event);
-      if (!action || !isWorkbenchVisibleInDom()) return;
+      if (!action || !isWorkbenchVisibleInDom() || isModalDialogOpenInDom()) return;
       event.preventDefault();
       event.stopPropagation();
       if (action === "focus-search") {
@@ -20654,6 +20743,12 @@ function activate(sdk) {
         triggerFocusSearch(true);
       } else if (action === "focus-outline") {
         triggerFocusOutline();
+      } else if (action === "focus-explorer") {
+        sdk.ui.focusSlot?.("ide-sidebar", "file-tree");
+      } else if (action === "focus-problems") {
+        sdk.ui.focusSlot?.("ide-bottom-panel", "problems");
+      } else if (action === "focus-extensions") {
+        sdk.ui.focusSlot?.("ide-sidebar", "editor-extensions");
       }
     };
     window.addEventListener("keydown", onGlobalKeyDown, true);

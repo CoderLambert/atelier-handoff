@@ -4,7 +4,13 @@
  * @updated 2026-12-23T03:15:00-08:00
  */
 
-export type IdeShortcutAction = 'focus-search' | 'focus-replace' | 'focus-outline';
+export type IdeShortcutAction =
+  | 'focus-search'
+  | 'focus-replace'
+  | 'focus-outline'
+  | 'focus-explorer'
+  | 'focus-problems'
+  | 'focus-extensions';
 
 export type HistoryNavigationDirection = 'back' | 'forward';
 
@@ -14,7 +20,10 @@ export type EditorTabShortcutAction =
   | { readonly type: 'cycle-tab'; readonly direction: 'next' | 'prev' }
   | { readonly type: 'activate-tab-index'; readonly index: number }
   | { readonly type: 'save-all-tabs' }
-  | { readonly type: 'quote-to-chat' };
+  | { readonly type: 'quote-to-chat' }
+  | { readonly type: 'toggle-word-wrap' }
+  | { readonly type: 'reveal-in-explorer' }
+  | { readonly type: 'copy-relative-path' };
 
 export interface IdeShortcutEventLike {
   readonly metaKey: boolean;
@@ -35,6 +44,9 @@ export function matchIdeShortcut(event: IdeShortcutEventLike): IdeShortcutAction
   if (key === 'f') return 'focus-search';
   if (key === 'h') return 'focus-replace';
   if (key === 'o') return 'focus-outline';
+  if (key === 'e') return 'focus-explorer';
+  if (key === 'm') return 'focus-problems';
+  if (key === 'x') return 'focus-extensions';
   return null;
 }
 
@@ -232,6 +244,33 @@ export function matchEditorTabShortcut(
     matchesKeyOrCode(event, 'KeyT', 't')
   ) {
     return { type: 'reopen-closed-tab' };
+  }
+
+  // Copy relative path: Cmd/Ctrl+Shift+Alt+C
+  if (primaryMod && event.altKey && event.shiftKey && matchesKeyOrCode(event, 'KeyC', 'c')) {
+    return { type: 'copy-relative-path' };
+  }
+
+  // Toggle Word Wrap: Alt+Z
+  if (
+    event.altKey &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.shiftKey &&
+    matchesKeyOrCode(event, 'KeyZ', 'z')
+  ) {
+    return { type: 'toggle-word-wrap' };
+  }
+
+  // Reveal active file in Explorer: Alt+Shift+R
+  if (
+    event.altKey &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    event.shiftKey &&
+    matchesKeyOrCode(event, 'KeyR', 'r')
+  ) {
+    return { type: 'reveal-in-explorer' };
   }
 
   // Activate tab by 1-based index: Alt+1..9

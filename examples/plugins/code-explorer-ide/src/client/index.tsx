@@ -14,7 +14,11 @@ import stylesText from './styles.css';
 import { BranchStatusBar } from './BranchStatusBar';
 import { CodeViewerSurface } from './CodeViewerSurface';
 import { formatPluginMessage, resolvePluginLocale } from './i18n';
-import { isWorkbenchVisibleInDom, matchIdeShortcut } from './keyboard-navigation';
+import {
+  isModalDialogOpenInDom,
+  isWorkbenchVisibleInDom,
+  matchIdeShortcut,
+} from './keyboard-navigation';
 import { executeOpenDiffDelegation } from './cross-plugin-diff';
 import { mergeFileDiagnostics } from './diagnostics-tree-counts';
 import {
@@ -1227,7 +1231,7 @@ export function activate(sdk: AtelierHostSDK): void {
   if (typeof window !== 'undefined') {
     const onGlobalKeyDown = (event: KeyboardEvent) => {
       const action = matchIdeShortcut(event);
-      if (!action || !isWorkbenchVisibleInDom()) return;
+      if (!action || !isWorkbenchVisibleInDom() || isModalDialogOpenInDom()) return;
       event.preventDefault();
       event.stopPropagation();
       if (action === 'focus-search') {
@@ -1236,6 +1240,12 @@ export function activate(sdk: AtelierHostSDK): void {
         triggerFocusSearch(true);
       } else if (action === 'focus-outline') {
         triggerFocusOutline();
+      } else if (action === 'focus-explorer') {
+        sdk.ui.focusSlot?.('ide-sidebar', 'file-tree');
+      } else if (action === 'focus-problems') {
+        sdk.ui.focusSlot?.('ide-bottom-panel', 'problems');
+      } else if (action === 'focus-extensions') {
+        sdk.ui.focusSlot?.('ide-sidebar', 'editor-extensions');
       }
     };
     window.addEventListener('keydown', onGlobalKeyDown, true);

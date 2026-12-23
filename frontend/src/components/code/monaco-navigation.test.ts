@@ -425,3 +425,59 @@ test('registerGoToImplementationAction binds Cmd/Ctrl+F12 and triggers Monaco ed
     { source: 'atelier.lsp', handlerId: 'editor.action.goToImplementation' },
   ]);
 });
+
+test('registerGoToTypeDefinitionAction and registerDiagnosticNavigationActions bind Alt+Shift+F12, F8, and Shift+F8 cleanly', async () => {
+  const { registerGoToTypeDefinitionAction, registerDiagnosticNavigationActions } = await import(
+    './monaco-reveal'
+  );
+
+  const registered: Array<{
+    readonly id: string;
+    readonly label: string;
+    readonly keybindings?: readonly number[];
+    readonly contextMenuGroupId?: string;
+    readonly precondition?: string;
+    readonly run: (ed: Monaco.editor.ICodeEditor) => void;
+  }> = [];
+  const triggered: Array<{ readonly source: string; readonly handlerId: string }> = [];
+
+  const mockMonaco = {
+    KeyMod: { CtrlCmd: 2048, Shift: 1024, Alt: 512 },
+    KeyCode: { F8: 66, F12: 70 },
+  } as unknown as Pick<typeof Monaco, 'KeyMod' | 'KeyCode'>;
+
+  const mockEditor = {
+    addAction: (desc: (typeof registered)[number]) => {
+      registered.push(desc);
+      return { dispose: () => undefined };
+    },
+    trigger: (source: string, handlerId: string) => {
+      triggered.push({ source, handlerId });
+    },
+  } as unknown as Pick<Monaco.editor.IStandaloneCodeEditor, 'addAction' | 'trigger'>;
+
+  registerGoToTypeDefinitionAction(mockEditor, mockMonaco, 'Go to Type Definition');
+  registerDiagnosticNavigationActions(mockEditor, mockMonaco, {
+    nextLabel: 'Next Problem',
+    prevLabel: 'Previous Problem',
+  });
+
+  assert.equal(registered.length, 3);
+  assert.equal(registered[0]?.id, 'atelier.goToTypeDefinition');
+  assert.deepEqual(registered[0]?.keybindings, [512 | 1024 | 70]);
+  assert.equal(registered[0]?.precondition, 'editorHasTypeDefinitionProvider');
+
+  assert.equal(registered[1]?.id, 'atelier.nextDiagnostic');
+  assert.deepEqual(registered[1]?.keybindings, [66]);
+  assert.equal(registered[2]?.id, 'atelier.prevDiagnostic');
+  assert.deepEqual(registered[2]?.keybindings, [1024 | 66]);
+
+  for (const act of registered) {
+    act.run(mockEditor as unknown as Monaco.editor.ICodeEditor);
+  }
+  assert.deepEqual(triggered, [
+    { source: 'atelier.lsp', handlerId: 'editor.action.goToTypeDefinition' },
+    { source: 'atelier.lsp', handlerId: 'editor.action.marker.next' },
+    { source: 'atelier.lsp', handlerId: 'editor.action.marker.prev' },
+  ]);
+});

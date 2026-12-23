@@ -30,7 +30,9 @@ import { mapLspTextEditsToMonaco } from './monaco-lsp-completion-mappers';
 import { runFormatOnSave } from './monaco-mode-coordinator';
 import { computeMinimalLineEdits } from './monaco-minimal-edit';
 import {
+  registerDiagnosticNavigationActions,
   registerGoToImplementationAction,
+  registerGoToTypeDefinitionAction,
   resolveEffectiveRevealTarget,
   resolvePreloadedModelValue,
   tryApplyPendingReveal,
@@ -576,11 +578,13 @@ export default function CodeEditorMonaco({
       triggerSaveWithFormat(editor);
     });
 
-    registerGoToImplementationAction(
-      editor,
-      monaco,
-      getTranslator('plugins')('code.goToImplementation'),
-    );
+    const tPlugins = getTranslator('plugins');
+    registerGoToImplementationAction(editor, monaco, tPlugins('code.goToImplementation'));
+    registerGoToTypeDefinitionAction(editor, monaco, tPlugins('code.goToTypeDefinition'));
+    registerDiagnosticNavigationActions(editor, monaco, {
+      nextLabel: tPlugins('code.nextProblem'),
+      prevLabel: tPlugins('code.prevProblem'),
+    });
 
     if (onFindReferencesRef.current) {
       editor.addAction({

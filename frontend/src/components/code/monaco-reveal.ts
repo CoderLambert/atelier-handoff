@@ -161,3 +161,46 @@ export function registerGoToImplementationAction(
     },
   });
 }
+
+export function registerGoToTypeDefinitionAction(
+  editor: Pick<Monaco.editor.IStandaloneCodeEditor, 'addAction' | 'trigger'>,
+  monaco: Pick<typeof Monaco, 'KeyMod' | 'KeyCode'>,
+  label: string,
+): Monaco.IDisposable {
+  return editor.addAction({
+    id: 'atelier.goToTypeDefinition',
+    label,
+    keybindings: [monaco.KeyMod.Alt | monaco.KeyMod.Shift | monaco.KeyCode.F12],
+    precondition: 'editorHasTypeDefinitionProvider',
+    contextMenuGroupId: 'navigation',
+    contextMenuOrder: 1.45,
+    run(ed) {
+      ed.trigger('atelier.lsp', 'editor.action.goToTypeDefinition', null);
+    },
+  });
+}
+
+export function registerDiagnosticNavigationActions(
+  editor: Pick<Monaco.editor.IStandaloneCodeEditor, 'addAction' | 'trigger'>,
+  monaco: Pick<typeof Monaco, 'KeyMod' | 'KeyCode'>,
+  labels: { readonly nextLabel: string; readonly prevLabel: string },
+): readonly Monaco.IDisposable[] {
+  return [
+    editor.addAction({
+      id: 'atelier.nextDiagnostic',
+      label: labels.nextLabel,
+      keybindings: [monaco.KeyCode.F8],
+      run(ed) {
+        ed.trigger('atelier.lsp', 'editor.action.marker.next', null);
+      },
+    }),
+    editor.addAction({
+      id: 'atelier.prevDiagnostic',
+      label: labels.prevLabel,
+      keybindings: [monaco.KeyMod.Shift | monaco.KeyCode.F8],
+      run(ed) {
+        ed.trigger('atelier.lsp', 'editor.action.marker.prev', null);
+      },
+    }),
+  ];
+}
