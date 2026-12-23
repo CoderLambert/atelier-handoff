@@ -533,4 +533,159 @@ describe('M4 CloudSessionWatcher (3-signal >=10s settling, approval bubbling, fo
       fixture.cleanup();
     }
   });
+
+  test('pollCloudTasks isolates per-task errors so a human-controlled or crashed tab never aborts sibling polling', async () => {
+    const fixture = await setupRemoteGitFixture();
+    const repo = createMemoryRepo();
+    const tabA = '55555555-5555-4555-8555-555555555551';
+    const tabB = '55555555-5555-4555-8555-555555555552';
+
+    const driver: CloudSessionBrowserDriver = {
+      async invoke(call) {
+        if (call.tabId === tabA) {
+          throw new AppError('DESKTOP_BROWSER_HUMAN_CONTROL', 'Tab A is under human control', 409);
+        }
+        if (call.name === 'browser_snapshot' && !call.args.find) {
+          return {
+            text: 'url: https://gemini.google.com/app/s-b\n- button "Approve" [ref=r1-1]',
+          };
+        }
+        return { text: 'url: https://gemini.google.com/app/s-b\n(no matching elements)' };
+      },
+    };
+
+    try {
+      const service = createBranchOrchestrationService({
+        repo,
+        resolveProjectRoot: () => fixture.repoDir,
+        resolveWorktreeRoot: () => fixture.worktreeRoot,
+        createDriver: () => driver,
+      });
+      const created = await service.createWave({
+        projectId: 'proj-iso',
+        title: 'Isolation Wave',
+        parentBranch: 'main',
+        tasks: [
+          {
+            title: 'Task A',
+            branchName: 'feat/iso-a',
+            executor: 'cloud-web',
+            exclusivePaths: ['src/a/**'],
+            sharedAppendPaths: [],
+            verificationCommands: [],
+            promptText: 'a',
+            dependsOnTaskIds: [],
+          },
+          {
+            title: 'Task B',
+            branchName: 'feat/iso-b',
+            executor: 'cloud-web',
+            exclusivePaths: ['src/b/**'],
+            sharedAppendPaths: [],
+            verificationCommands: [],
+            promptText: 'b',
+            dependsOnTaskIds: [],
+          },
+        ],
+      });
+      const taskA = created.tasks.find((t) => t.branchName === 'feat/iso-a')!;
+      const taskB = created.tasks.find((t) => t.branchName === 'feat/iso-b')!;
+      const ts = new Date().toISOString();
+      repo.upsertTask({
+        ...taskA,
+        status: 'running',
+        cloudBinding: {
+          providerId: 'gemini-web',
+          entryUrl: geminiWebProvider.entryUrl,
+          sessionKind: 'task',
+          launchMode: 'auto-send',
+          repoConnected: true,
+          tabId: tabA,
+          turnCount: 1,
+          maxTurns: 3,
+        },
+        updatedAt: ts,
+      });
+      repo.upsertTask({
+        ...taskB,
+        status: 'running',
+        cloudBinding: {
+          providerId: 'gemini-web',
+          entryUrl: geminiWebProvider.entryUrl,
+          sessionKind: 'task',
+          launchMode: 'auto-send',
+          repoConnected: true,
+          tabId: tabB,
+          turnCount: 1,
+          maxTurns: 3,
+        },
+        updatedAt: ts,
+      });
+
+      const polled = await service.pollCloudTasks('proj-iso', created.wave.id, {});
+      assert.equal(polled.results.length, 2);
+      const resA = polled.results.find((r) => r.taskId === taskA.id);
+      const resB = polled.results.find((r) => r.taskId === taskB.id);
+      assert.equal(resA?.status, 'running');
+      assert.match(resA?.message ?? '', /human control|采样失败/i);
+      assert.equal(resB?.status, 'needs_approval');
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  test('sendCloudFollowUpPrompt rejects auth wall before typing and throws CLOUD_SEND_NOT_FOUND when submit cannot proceed', async () => {
+    const typedCalls: CloudSessionDriverCall[] = [];
+    const authDriver: CloudSessionBrowserDriver = {
+      async invoke(call) {
+        if (call.name === 'browser_type') typedCalls.push(call);
+        return {
+          text: 'url: https://accounts.google.com/v3/signin\n- textbox "Email" [editable] [ref=r1-1]',
+        };
+      },
+    };
+    await assert.rejects(
+      () =>
+        sendCloudFollowUpPrompt({
+          tabId: '66666666-6666-4666-8666-666666666661',
+          promptText: 'secret test logs',
+          provider: geminiWebProvider,
+          driver: authDriver,
+          turnCount: 0,
+          maxTurns: 3,
+          postTypeDelayMs: 0,
+        }),
+      (err: unknown) => err instanceof AppError && err.code === 'CLOUD_AUTH_REQUIRED',
+    );
+    assert.equal(typedCalls.length, 0);
+
+    const noSendProvider = { ...geminiWebProvider, submitViaEnterFallback: false };
+    const noSendDriver: CloudSessionBrowserDriver = {
+      async invoke(call) {
+        if (call.name === 'browser_snapshot') {
+          const find = call.args.find as Record<string, unknown> | undefined;
+          if (find?.editable) {
+            return {
+              text: 'url: https://gemini.google.com/app/s1\n- textbox [editable] [ref=r2-1]',
+            };
+          }
+          return { text: 'url: https://gemini.google.com/app/s1\n(no matching elements)' };
+        }
+        return { text: 'ok' };
+      },
+    };
+    await assert.rejects(
+      () =>
+        sendCloudFollowUpPrompt({
+          tabId: '66666666-6666-4666-8666-666666666662',
+          promptText: 'retry',
+          provider: noSendProvider,
+          driver: noSendDriver,
+          turnCount: 0,
+          maxTurns: 3,
+          postTypeDelayMs: 0,
+        }),
+      (err: unknown) => err instanceof AppError && err.code === 'CLOUD_SEND_NOT_FOUND',
+    );
+  });
 });

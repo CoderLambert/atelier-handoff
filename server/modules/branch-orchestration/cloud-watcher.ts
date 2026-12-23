@@ -24,7 +24,7 @@ import { fetchRemoteBranch } from './preview-runner.js';
 
 export const DEFAULT_SETTLE_MS = 10_000;
 
-const APPROVAL_LINE_PATTERN = /^\s*-\s*(button|menuitem|link)\s+"([^"]+)"(?:\s+\[[^\]]+\])*/i;
+const APPROVAL_LINE_PATTERN = /^\s*-\s*(button|menuitem)\s+"([^"]+)"(?:\s+\[[^\]]+\])*/i;
 
 const APPROVE_LABEL_PATTERNS = [
   /^approve$/i,
@@ -81,9 +81,11 @@ export function extractApprovalRequestFromSnapshot(
 ): CloudApprovalRequest | null {
   const lines = snapshotText.split('\n');
   const actions: CloudApprovalAction[] = [];
-  const contextLines: string[] = [];
+  const contextEntries: Array<{ idx: number; text: string }> = [];
+  let firstApprovalIdx = -1;
 
-  for (const rawLine of lines) {
+  for (let i = 0; i < lines.length; i += 1) {
+    const rawLine = lines[i] ?? '';
     const trimmed = rawLine.trim();
     if (!trimmed || /^url:/i.test(trimmed) || /^title:/i.test(trimmed)) continue;
     if (trimmed.includes('[disabled]')) continue;
@@ -94,19 +96,29 @@ export function extractApprovalRequestFromSnapshot(
       const name = (match[2] ?? '').trim();
       const kind = classifyApprovalActionKind(name);
       if (kind) {
+        if (firstApprovalIdx === -1) firstApprovalIdx = i;
         actions.push({ role, name, kind });
         continue;
       }
     }
-    contextLines.push(trimmed.replace(/\[ref=r[1-9]\d*-[1-9]\d*\]/g, '').trim());
+    contextEntries.push({
+      idx: i,
+      text: trimmed.replace(/\[ref=r[1-9]\d*-[1-9]\d*\]/g, '').trim(),
+    });
   }
 
   // Require at least one explicit approve-class control to avoid false positives on generic Cancel buttons.
   const hasApprove = actions.some((a) => a.kind === 'approve');
   if (!hasApprove) return null;
 
+  const nearbyContext = contextEntries
+    .filter((entry) => entry.idx < firstApprovalIdx)
+    .slice(-6)
+    .map((entry) => entry.text);
   const summarySource =
-    contextLines.slice(-6).join(' | ').slice(0, 500) || actions.map((a) => a.name).join(' / ');
+    (nearbyContext.length > 0 ? nearbyContext : contextEntries.slice(-4).map((e) => e.text))
+      .join(' | ')
+      .slice(0, 500) || actions.map((a) => a.name).join(' / ');
   const fingerprint = createHash('sha256')
     .update(
       JSON.stringify({
@@ -160,9 +172,11 @@ interface SettleTrackerEntry {
 export function createCloudSessionWatcher(options?: { nowMs?: () => number }) {
   const nowMs = options?.nowMs ?? (() => Date.now());
   const trackers = new Map<string, SettleTrackerEntry>();
+  const noCommitCounts = new Map<string, number>();
 
   function clearTask(taskId: string): void {
     trackers.delete(taskId);
+    noCommitCounts.delete(taskId);
   }
 
   async function pollTask(input: PollCloudTaskInput): Promise<PollCloudTaskOutcome> {
@@ -367,6 +381,7 @@ export function createCloudSessionWatcher(options?: { nowMs?: () => number }) {
 
     if (newCommit) {
       trackers.delete(task.id);
+      noCommitCounts.delete(task.id);
       return {
         taskId: task.id,
         branchName: task.branchName,
@@ -385,8 +400,10 @@ export function createCloudSessionWatcher(options?: { nowMs?: () => number }) {
 
     const turnCount = task.cloudBinding?.turnCount ?? 0;
     const maxTurns = task.cloudBinding?.maxTurns ?? 3;
+    const consecutiveNoCommit = (noCommitCounts.get(task.id) ?? 0) + 1;
+    noCommitCounts.set(task.id, consecutiveNoCommit);
     const nextStatus: BranchTaskStatus =
-      turnCount >= maxTurns ? 'needs_human_review' : 'ready_for_verify';
+      turnCount >= maxTurns || consecutiveNoCommit >= 2 ? 'needs_human_review' : 'ready_for_verify';
     trackers.delete(task.id);
     return {
       taskId: task.id,
@@ -401,7 +418,7 @@ export function createCloudSessionWatcher(options?: { nowMs?: () => number }) {
       thumbnailDataUrl,
       message:
         nextStatus === 'needs_human_review'
-          ? `会话已静默且达到最大轮次（${turnCount}/${maxTurns}），请人工复核。`
+          ? `会话已静默且未检测到远端新提交（轮次 ${turnCount}/${maxTurns}，连续静默 ${consecutiveNoCommit} 次），请人工复核。`
           : '会话已静默稳态（未检测到远端新提交），可追问或人工验收。',
     };
   }
@@ -412,6 +429,25 @@ export function createCloudSessionWatcher(options?: { nowMs?: () => number }) {
   };
 }
 
+function delayWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
+  if (ms <= 0) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason instanceof Error ? signal.reason : new Error('Aborted'));
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason instanceof Error ? signal.reason : new Error('Aborted'));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
 export async function sendCloudFollowUpPrompt(options: {
   tabId: string;
   promptText: string;
@@ -419,6 +455,7 @@ export async function sendCloudFollowUpPrompt(options: {
   driver: CloudSessionBrowserDriver;
   turnCount: number;
   maxTurns: number;
+  postTypeDelayMs?: number;
   signal?: AbortSignal;
 }): Promise<{ turnCount: number }> {
   if (options.turnCount >= options.maxTurns) {
@@ -440,7 +477,16 @@ export async function sendCloudFollowUpPrompt(options: {
       { name: 'browser_snapshot', tabId: options.tabId, args: { find } },
       options.signal,
     );
-    const ref = parseSnapshotFirstRef(snap.text ?? '');
+    const snapText = snap.text ?? '';
+    const currentUrl = parseSnapshotUrl(snapText);
+    if (currentUrl && options.provider.isAuthWallUrl(currentUrl)) {
+      throw new AppError(
+        'CLOUD_AUTH_REQUIRED',
+        '当前云端会话已跳转到登录/验证页，已阻止自动输入；请先单标签人工接管完成登录。',
+        409,
+      );
+    }
+    const ref = parseSnapshotFirstRef(snapText);
     if (ref) {
       inputRef = ref;
       break;
@@ -467,6 +513,9 @@ export async function sendCloudFollowUpPrompt(options: {
     },
     options.signal,
   );
+
+  // Give SPA frameworks a short tick to enable the Send button after Input.insertText.
+  await delayWithAbort(options.postTypeDelayMs ?? 250, options.signal);
 
   let sendRef: string | undefined;
   for (const find of options.provider.sendButtonFindQueries) {
@@ -498,6 +547,12 @@ export async function sendCloudFollowUpPrompt(options: {
         args: { key: 'Enter' },
       },
       options.signal,
+    );
+  } else {
+    throw new AppError(
+      'CLOUD_SEND_NOT_FOUND',
+      '未能定位可用的发送按钮，已保留草稿，请切到单标签人工发送。',
+      409,
     );
   }
 

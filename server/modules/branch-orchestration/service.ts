@@ -301,6 +301,9 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
 
   function deleteWave(projectId: string, waveId: string): boolean {
     requireWave(projectId, waveId);
+    for (const task of deps.repo.listTasksByWave(waveId)) {
+      watcher.clearTask(task.id);
+    }
     return deps.repo.deleteWave(projectId, waveId);
   }
 
@@ -738,61 +741,75 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
       if (!binding?.tabId) continue;
       const provider = cloudSessionProviders.get(binding.providerId);
       if (!provider) continue;
-      const allowedOrigins = [new URL(binding.entryUrl).origin];
-      const driver = createDriver({
-        projectId,
-        runId: randomUUID(),
-        allowedOrigins,
-      });
+      try {
+        const allowedOrigins = [new URL(binding.entryUrl).origin];
+        const driver = createDriver({
+          projectId,
+          runId: randomUUID(),
+          allowedOrigins,
+        });
 
-      const outcome = await watcher.pollTask({
-        task,
-        provider,
-        driver,
-        repoPath,
-        remoteName: input.remoteName,
-        settleMs: input.settleMs,
-        captureThumbnail: input.captureThumbnails,
-        signal,
-      });
+        const outcome = await watcher.pollTask({
+          task,
+          provider,
+          driver,
+          repoPath,
+          remoteName: input.remoteName,
+          settleMs: input.settleMs,
+          captureThumbnail: input.captureThumbnails,
+          signal,
+        });
 
-      const timestamp = now();
-      const nextCloudBinding = {
-        ...binding,
-        ...(outcome.sessionUrl ? { sessionUrl: outcome.sessionUrl } : {}),
-        ...(outcome.digest ? { lastAssistantDigest: outcome.digest } : {}),
-      };
-      const nextGitState = outcome.newCommit
-        ? {
-            latestCommit: outcome.newCommit,
-            aheadOfParent: task.gitState?.aheadOfParent ?? 1,
-            behindParent: task.gitState?.behindParent ?? 0,
-            outOfScopeFiles: task.gitState?.outOfScopeFiles,
-            lastFetchedAt: timestamp,
-          }
-        : task.gitState;
+        const timestamp = now();
+        const nextCloudBinding = {
+          ...binding,
+          ...(outcome.sessionUrl ? { sessionUrl: outcome.sessionUrl } : {}),
+          ...(outcome.digest ? { lastAssistantDigest: outcome.digest } : {}),
+        };
+        const nextGitState = outcome.newCommit
+          ? {
+              latestCommit: outcome.newCommit,
+              aheadOfParent: task.gitState?.aheadOfParent ?? 1,
+              behindParent: task.gitState?.behindParent ?? 0,
+              outOfScopeFiles: task.gitState?.outOfScopeFiles,
+              lastFetchedAt: timestamp,
+            }
+          : task.gitState;
 
-      deps.repo.upsertTask({
-        ...task,
-        status: outcome.status,
-        cloudBinding: nextCloudBinding,
-        pendingApproval: outcome.pendingApproval,
-        ...(nextGitState !== undefined ? { gitState: nextGitState } : {}),
-        updatedAt: timestamp,
-      });
+        deps.repo.upsertTask({
+          ...task,
+          status: outcome.status,
+          cloudBinding: nextCloudBinding,
+          pendingApproval: outcome.pendingApproval,
+          ...(nextGitState !== undefined ? { gitState: nextGitState } : {}),
+          updatedAt: timestamp,
+        });
 
-      results.push({
-        taskId: outcome.taskId,
-        branchName: outcome.branchName,
-        previousStatus: outcome.previousStatus,
-        status: outcome.status,
-        settled: outcome.settled,
-        settledDurationMs: outcome.settledDurationMs,
-        ...(outcome.newCommit ? { newCommit: outcome.newCommit } : {}),
-        pendingApproval: outcome.pendingApproval,
-        ...(outcome.thumbnailDataUrl ? { thumbnailDataUrl: outcome.thumbnailDataUrl } : {}),
-        message: outcome.message,
-      });
+        results.push({
+          taskId: outcome.taskId,
+          branchName: outcome.branchName,
+          previousStatus: outcome.previousStatus,
+          status: outcome.status,
+          settled: outcome.settled,
+          settledDurationMs: outcome.settledDurationMs,
+          ...(outcome.newCommit ? { newCommit: outcome.newCommit } : {}),
+          pendingApproval: outcome.pendingApproval,
+          ...(outcome.thumbnailDataUrl ? { thumbnailDataUrl: outcome.thumbnailDataUrl } : {}),
+          message: outcome.message,
+        });
+      } catch (error) {
+        if (signal?.aborted) throw error;
+        results.push({
+          taskId: task.id,
+          branchName: task.branchName,
+          previousStatus: task.status,
+          status: task.status,
+          settled: false,
+          settledDurationMs: 0,
+          pendingApproval: task.pendingApproval ?? null,
+          message: `采样失败（已隔离，不影响同波次其他标签）：${error instanceof Error ? error.message : String(error)}`,
+        });
+      }
     }
 
     return {
@@ -814,6 +831,9 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
     const task = deps.repo.getTask(wave.id, taskId);
     if (!task) {
       throw new AppError('BRANCH_TASK_NOT_FOUND', `找不到分支任务：${taskId}`, 404);
+    }
+    if (task.status === 'closed' || task.status === 'merged') {
+      throw new AppError('BRANCH_TASK_TERMINAL', '已关闭或已合并的分支任务不支持继续追问。', 409);
     }
     if (task.executor !== 'cloud-web' || !task.cloudBinding?.tabId) {
       throw new AppError('BRANCH_TASK_NOT_CLOUD', '该任务尚未绑定云端浏览器标签页。', 409);

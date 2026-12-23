@@ -3,7 +3,7 @@
  * @implementation 采用 Operate 紧凑界面模式与 @components/ui 共享原语，提供波次创建、exclusivePaths 冲突横幅、Git Preflight 校验与修复命令复制、分支任务卡状态管理及云端批量发射。
  * @updated 2026-12-23T01:40:00+08:00
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -301,14 +301,19 @@ export function BranchWaveDialog({
     }
   }
 
+  const pollMutateRef = useRef(pollCloud.mutateAsync);
+  pollMutateRef.current = pollCloud.mutateAsync;
+  const pollInFlightRef = useRef(false);
+
   const handlePollCloud = useCallback(
     async (targetWaveId: string, captureThumbnails: boolean, silent = false) => {
-      if (pollCloud.isPending) return;
+      if (pollInFlightRef.current) return;
+      pollInFlightRef.current = true;
       if (!silent) {
         setLocalError(null);
       }
       try {
-        const res = await pollCloud.mutateAsync({
+        const res = await pollMutateRef.current({
           waveId: targetWaveId,
           payload: { captureThumbnails },
         });
@@ -341,9 +346,11 @@ export function BranchWaveDialog({
         if (!silent) {
           setLocalError(error instanceof Error ? error.message : String(error), targetWaveId);
         }
+      } finally {
+        pollInFlightRef.current = false;
       }
     },
-    [pollCloud, t],
+    [t],
   );
 
   async function handleSendFollowUp(waveId: string, taskId: string, branchName: string) {

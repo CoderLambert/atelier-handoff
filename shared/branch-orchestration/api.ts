@@ -194,7 +194,11 @@ export const cloudTaskPollResultSchema = z.strictObject({
   settledDurationMs: z.int().nonnegative(),
   newCommit: z.string().optional(),
   pendingApproval: cloudApprovalRequestSchema.nullable(),
-  thumbnailDataUrl: z.string().optional(),
+  thumbnailDataUrl: z
+    .string()
+    .max(4_000_000)
+    .refine((v) => v.startsWith('data:image/png;base64,'), 'Invalid PNG data URL')
+    .optional(),
   message: z.string(),
 });
 export type CloudTaskPollResult = z.infer<typeof cloudTaskPollResultSchema>;
