@@ -13,7 +13,6 @@ import { describe, it } from 'node:test';
 import { gzipSync } from 'node:zlib';
 import {
   detectArchiveFormat,
-  inspectProjectPptxDeck,
   listProjectArchiveEntries,
   normalizeSafeArchiveEntryPath,
   streamProjectArchiveEntry,
@@ -223,67 +222,6 @@ describe('project archive & PPTX inspection', () => {
     }
   });
 
-  it('inspects .pptx slides, tables, speaker notes, and embedded media', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'atelier-pptx-test-'));
-    try {
-      const pptxPath = join(dir, 'deck.pptx');
-      const png1x1 = Buffer.from(
-        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
-        'base64',
-      );
-      createZipViaPython(pptxPath, {
-        'ppt/slides/slide1.xml': `<?xml version="1.0" encoding="UTF-8"?>
-<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"
-       xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"
-       xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-  <p:cSld><p:spTree>
-    <p:sp><p:txBody><a:p><a:r><a:t>Platform Overview</a:t></a:r></a:p><a:p><a:r><a:t>Zero-copy streaming &amp; archive browsing</a:t></a:r></a:p></p:txBody></p:sp>
-    <p:pic><p:nvPicPr><p:cNvPr id="4" name="Architecture Diagram"/></p:nvPicPr><p:blipFill><a:blip r:embed="rId2"/></p:blipFill></p:pic>
-    <a:tbl><a:tr><a:tc><a:txBody><a:p><a:r><a:t>Format</a:t></a:r></a:p></a:txBody></a:tc><a:tc><a:txBody><a:p><a:r><a:t>Engine</a:t></a:r></a:p></a:txBody></a:tc></a:tr><a:tr><a:tc><a:txBody><a:p><a:r><a:t>PPTX</a:t></a:r></a:p></a:txBody></a:tc><a:tc><a:txBody><a:p><a:r><a:t>yauzl XML</a:t></a:r></a:p></a:txBody></a:tc></a:tr></a:tbl>
-  </p:spTree></p:cSld>
-</p:sld>`,
-        'ppt/slides/_rels/slide1.xml.rels': `<?xml version="1.0" encoding="UTF-8"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide" Target="../notesSlides/notesSlide1.xml"/>
-  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image1.png"/>
-</Relationships>`,
-        'ppt/notesSlides/notesSlide1.xml': `<?xml version="1.0" encoding="UTF-8"?>
-<p:notes xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
-  <p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>Remember to highlight the 500 MiB cap.</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld>
-</p:notes>`,
-        'ppt/media/image1.png': png1x1,
-      });
-
-      const deck = await inspectProjectPptxDeck({
-        directory: dir,
-        relativePath: 'deck.pptx',
-      });
-      assert.equal(deck.slideCount, 1);
-      assert.equal(deck.truncated, false);
-      const slide = deck.slides[0];
-      assert.ok(slide);
-      assert.equal(slide.title, 'Platform Overview');
-      assert.deepEqual(slide.paragraphs, ['Zero-copy streaming & archive browsing']);
-      assert.deepEqual(slide.tables, [
-        [
-          ['Format', 'Engine'],
-          ['PPTX', 'yauzl XML'],
-        ],
-      ]);
-      assert.equal(slide.notes, 'Remember to highlight the 500 MiB cap.');
-      assert.deepEqual(slide.images, [
-        { entryPath: 'ppt/media/image1.png', name: 'image1.png' },
-      ]);
-
-      // Embedded PPTX image can be streamed via archive entry endpoint
-      const imgResp = await runArchiveStreamRequest(dir, 'deck.pptx', 'ppt/media/image1.png');
-      assert.equal(imgResp.status, 200);
-      assert.equal(imgResp.headers['content-type'], 'image/png');
-      assert.equal(imgResp.body.length, png1x1.length);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
 });
 
 describe('archive & pptx security boundaries and contract tests', () => {
@@ -408,26 +346,6 @@ with tarfile.open(tp, 'w:gz', format=tarfile.PAX_FORMAT) as tf:
     }
   });
 
-  it('resolves OOXML package-relative /ppt/media paths and single-quoted non-self-closing Relationship tags', async () => {
-    const dir = makeTempDir();
-    try {
-      const pptxPath = join(dir, 'alt-rels.pptx');
-      const png1x1 = Buffer.from(
-        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
-        'base64',
-      );
-      createZipViaPython(pptxPath, {
-        'ppt/slides/slide1.xml': `<p:sld><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>Alt Rels</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>`,
-        'ppt/slides/_rels/slide1.xml.rels': `<Relationships><Relationship Id='rId1' Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/image' Target='/ppt/media/banner.png'></Relationship></Relationships>`,
-        'ppt/media/banner.png': png1x1,
-      });
-      const deck = await inspectProjectPptxDeck({ directory: dir, relativePath: 'alt-rels.pptx' });
-      assert.equal(deck.slides[0]?.title, 'Alt Rels');
-      assert.deepEqual(deck.slides[0]?.images, [{ entryPath: 'ppt/media/banner.png', name: 'banner.png' }]);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
 
   it('rejects corrupt zip and tar.gz archives cleanly', async () => {
     const dir = makeTempDir();
@@ -474,122 +392,5 @@ with open(sys.argv[1], 'wb') as f:
     }
   });
 
-  it('extracts EMU positioned shapes, images, bgColor, and non-contiguous slide250.xml from .pptx', async () => {
-    const dir = makeTempDir();
-    try {
-      const pptxPath = join(dir, 'positioned.pptx');
-      const png1x1 = Buffer.from(
-        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
-        'base64',
-      );
-      createZipViaPython(pptxPath, {
-        'ppt/presentation.xml': `<p:presentation><p:sldSz cx="12192000" cy="6858000"/></p:presentation>`,
-        'ppt/slides/slide250.xml': `<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-          <p:cSld>
-            <p:bg><p:bgPr><a:solidFill><a:srgbClr val="F8FAFC"/></a:solidFill></p:bgPr></p:bg>
-            <p:spTree>
-              <p:sp>
-                <p:spPr><a:xfrm><a:off x="609600" y="685800"/><a:ext cx="6096000" cy="1371600"/></a:xfrm><a:solidFill><a:srgbClr val="EEF2FF"/></a:solidFill></p:spPr>
-                <p:txBody><a:p><a:pPr algn="ctr"/><a:r><a:rPr sz="2400" b="1"><a:solidFill><a:srgbClr val="1E293B"/></a:solidFill></a:rPr><a:t>01 平台定位对比</a:t></a:r></a:p></p:txBody>
-              </p:sp>
-              <p:pic>
-                <p:blipFill><a:blip r:embed="rId1"/></p:blipFill>
-                <p:spPr><a:xfrm><a:off x="6096000" y="1371600"/><a:ext cx="3048000" cy="1714500"/></a:xfrm></p:spPr>
-              </p:pic>
-            </p:spTree>
-          </p:cSld>
-        </p:sld>`,
-        'ppt/slides/_rels/slide250.xml.rels': `<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/chart.png"/></Relationships>`,
-        'ppt/media/chart.png': png1x1,
-      });
-      const deck = await inspectProjectPptxDeck({ directory: dir, relativePath: 'positioned.pptx' });
-      assert.equal(deck.slideWidth, 12192000);
-      assert.equal(deck.slideHeight, 6858000);
-      assert.equal(deck.slides.length, 1);
-      const slide = deck.slides[0];
-      assert.equal(slide?.bgColor, '#F8FAFC');
-      assert.equal(slide?.elements?.length, 2);
-      const shape = slide?.elements?.[0];
-      assert.equal(shape?.kind, 'shape');
-      if (shape?.kind === 'shape') {
-        assert.equal(shape.x, 5);
-        assert.equal(shape.y, 10);
-        assert.equal(shape.w, 50);
-        assert.equal(shape.fillColor, '#EEF2FF');
-        assert.equal(shape.paragraphs[0]?.text, '01 平台定位对比');
-        assert.equal(shape.paragraphs[0]?.fontSizePt, 24);
-        assert.equal(shape.paragraphs[0]?.bold, true);
-        assert.equal(shape.paragraphs[0]?.color, '#1E293B');
-        assert.equal(shape.paragraphs[0]?.align, 'center');
-      }
-      const img = slide?.elements?.[1];
-      assert.equal(img?.kind, 'image');
-      if (img?.kind === 'image') {
-        assert.equal(img.entryPath, 'ppt/media/chart.png');
-        assert.equal(img.x, 50);
-      }
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
 
-  it('extracts slide bgImage, shape blipFill images, AlternateContent pics, and placeholder shapes without xfrm', async () => {
-    const dir = makeTempDir();
-    try {
-      const pptxPath = join(dir, 'rich-media.pptx');
-      const png1x1 = Buffer.from(
-        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
-        'base64',
-      );
-      createZipViaPython(pptxPath, {
-        'ppt/presentation.xml': `<p:presentation><p:sldSz cx="12192000" cy="6858000"/></p:presentation>`,
-        'ppt/slides/slide1.xml': `<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">
-          <p:cSld>
-            <p:bg><p:bgPr><a:blipFill><a:blip r:embed="rIdBg"/></a:blipFill></p:bgPr></p:bg>
-            <p:spTree>
-              <p:sp>
-                <p:nvSpPr><p:cNvPr id="2" name="Title"/><p:cNvSpPr/><p:nvPr><p:ph type="ctrTitle"/></p:nvPr></p:nvSpPr>
-                <p:spPr/>
-                <p:txBody><a:p><a:r><a:t>MaomaoClaw 详解</a:t></a:r></a:p></p:txBody>
-              </p:sp>
-              <p:sp>
-                <p:spPr><a:xfrm><a:off x="609600" y="685800"/><a:ext cx="3048000" cy="1714500"/></a:xfrm><a:blipFill><a:blip r:embed="rIdShape"/></a:blipFill></p:spPr>
-                <p:txBody><a:p><a:r><a:t>Card</a:t></a:r></a:p></p:txBody>
-              </p:sp>
-              <mc:AlternateContent>
-                <mc:Choice Requires="a14"/>
-                <mc:Fallback>
-                  <p:pic>
-                    <p:blipFill><a:blip r:embed="rIdAlt"/></p:blipFill>
-                    <p:spPr><a:xfrm><a:off x="6096000" y="685800"/><a:ext cx="3048000" cy="1714500"/></a:xfrm></p:spPr>
-                  </p:pic>
-                </mc:Fallback>
-              </mc:AlternateContent>
-            </p:spTree>
-          </p:cSld>
-        </p:sld>`,
-        'ppt/slides/_rels/slide1.xml.rels': `<Relationships>
-          <Relationship Id="rIdBg" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/bg.png"/>
-          <Relationship Id="rIdShape" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/card.png"/>
-          <Relationship Id="rIdAlt" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/alt.png"/>
-        </Relationships>`,
-        'ppt/media/bg.png': png1x1,
-        'ppt/media/card.png': png1x1,
-        'ppt/media/alt.png': png1x1,
-      });
-      const deck = await inspectProjectPptxDeck({ directory: dir, relativePath: 'rich-media.pptx' });
-      const slide = deck.slides[0];
-      assert.equal(slide?.bgImage?.entryPath, 'ppt/media/bg.png');
-      assert.equal(slide?.elements?.length, 3);
-      assert.equal(slide?.elements?.[0]?.kind, 'shape');
-      if (slide?.elements?.[1]?.kind === 'shape') {
-        assert.equal(slide.elements[1].imageEntryPath, 'ppt/media/card.png');
-      }
-      if (slide?.elements?.[2]?.kind === 'image') {
-        assert.equal(slide.elements[2].entryPath, 'ppt/media/alt.png');
-      }
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
 });

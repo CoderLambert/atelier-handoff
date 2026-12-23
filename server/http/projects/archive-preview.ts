@@ -38,7 +38,6 @@ export {
   type PptxSlideItem,
   type SupportedArchiveFormat,
 } from './archive-common.js';
-export { inspectProjectPptxDeck } from './pptx-preview.js';
 
 async function listZipEntries(fd: number, totalSize: number): Promise<ArchiveListingResult> {
   const zipFile = await openYauzlFromFd(fd);

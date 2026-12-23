@@ -330,6 +330,8 @@ export interface AtelierHostFilePreviewProps {
     | 'pdf'
     | 'docx'
     | 'pptx'
+    | 'rtf'
+    | 'epub'
     | 'zip'
     | 'xlsx'
     | 'xls'

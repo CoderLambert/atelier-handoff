@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { Markdown } from '@atelier/markdown';
 import { PreviewError, type FileInfo, type FileType } from '@lamberl-lee/file-preview';
+import { docxPlugin } from '@lamberl-lee/file-preview/plugins/docx';
 import { useUiTranslation } from '@/i18n';
 import { Button } from '../ui/button';
 import './pro-archive-pptx.css';
@@ -41,7 +42,7 @@ import {
 
 const LazyProImagePreview = lazy(() => import('./pro-image-preview'));
 const LazyProPdfPreview = lazy(() => import('./pro-pdf-preview'));
-const LazyProDocxPreview = lazy(() => import('./pro-docx-preview'));
+const LazyProDocxPreview = lazy(() => docxPlugin.load());
 const LazySpreadsheetPreview = lazy(() => import('./spreadsheet'));
 
 interface ProArchivePreviewProps {

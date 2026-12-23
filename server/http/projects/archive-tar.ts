@@ -122,7 +122,7 @@ export async function scanTarStream(
   collectTargetPath?: string,
   maxEntryBytes = MAX_ARCHIVE_ENTRY_BYTES,
 ): Promise<void> {
-  let pending = Buffer.alloc(0);
+  let pending: Buffer = Buffer.alloc(0);
   let state: 'header' | 'body' | 'skip' = 'header';
   let remainingBody = 0;
   let remainingPad = 0;
