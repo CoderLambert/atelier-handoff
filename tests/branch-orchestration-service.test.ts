@@ -308,6 +308,180 @@ describe('createBranchOrchestrationService', () => {
     );
     assert.equal(launched.detail.wave.status, 'active');
   });
+
+  test('createWave rolls back orphaned wave when duplicate branch task fails', async () => {
+    const repo = createMemoryRepo();
+    const service = createBranchOrchestrationService({
+      repo,
+      resolveProjectRoot: () => '/repo/proj-1',
+      resolveBaseCommit: async () => '1234567890abcdef1234567890abcdef12345678',
+      runPreflight: async () => cleanPreflight,
+    });
+
+    await assert.rejects(
+      () =>
+        service.createWave({
+          projectId: 'proj-1',
+          title: 'Dup Branch Wave',
+          parentBranch: 'test/m1',
+          tasks: [
+            {
+              id: 't1',
+              title: 'One',
+              branchName: 'feat/same',
+              executor: 'cloud-web',
+              exclusivePaths: ['src/a.ts'],
+              sharedAppendPaths: [],
+              verificationCommands: [],
+              promptText: 'A',
+              dependsOnTaskIds: [],
+            },
+            {
+              id: 't2',
+              title: 'Two',
+              branchName: 'feat/same',
+              executor: 'cloud-web',
+              exclusivePaths: ['src/b.ts'],
+              sharedAppendPaths: [],
+              verificationCommands: [],
+              promptText: 'B',
+              dependsOnTaskIds: [],
+            },
+          ],
+        }),
+      (err: unknown) => err instanceof AppError && err.code === 'BRANCH_TASK_DUPLICATE_BRANCH',
+    );
+    assert.deepEqual(service.listWaves('proj-1'), []);
+  });
+
+  test('upsertTask reconciles draft <-> conflict_blocked statuses when paths change or resolve', async () => {
+    const repo = createMemoryRepo();
+    const service = createBranchOrchestrationService({
+      repo,
+      resolveProjectRoot: () => '/repo/proj-1',
+      resolveBaseCommit: async () => '1234567890abcdef1234567890abcdef12345678',
+      runPreflight: async () => cleanPreflight,
+    });
+
+    const created = await service.createWave({
+      projectId: 'proj-1',
+      title: 'Reconcile Wave',
+      parentBranch: 'test/m1',
+      tasks: [
+        {
+          id: 't1',
+          title: 'One',
+          branchName: 'feat/one',
+          executor: 'cloud-web',
+          exclusivePaths: ['src/a.ts'],
+          sharedAppendPaths: [],
+          verificationCommands: [],
+          promptText: 'A',
+          dependsOnTaskIds: [],
+        },
+      ],
+    });
+    assert.equal(created.tasks[0]?.status, 'draft');
+
+    // Adding overlapping task must mark both conflict_blocked
+    const withConflict = service.upsertTask('proj-1', created.wave.id, {
+      id: 't2',
+      title: 'Two',
+      branchName: 'feat/two',
+      executor: 'cloud-web',
+      exclusivePaths: ['src/a.ts'],
+      sharedAppendPaths: [],
+      verificationCommands: [],
+      promptText: 'B',
+      dependsOnTaskIds: [],
+    });
+    assert.equal(withConflict.conflicts.length, 1);
+    assert.equal(withConflict.tasks.find((t) => t.id === 't1')?.status, 'conflict_blocked');
+    assert.equal(withConflict.tasks.find((t) => t.id === 't2')?.status, 'conflict_blocked');
+
+    // Narrowing t2 exclusivePaths resolves conflict and restores both to draft
+    const resolved = service.upsertTask('proj-1', created.wave.id, {
+      id: 't2',
+      title: 'Two',
+      branchName: 'feat/two',
+      executor: 'cloud-web',
+      exclusivePaths: ['src/b.ts'],
+      sharedAppendPaths: [],
+      verificationCommands: [],
+      promptText: 'B',
+      dependsOnTaskIds: [],
+    });
+    assert.equal(resolved.conflicts.length, 0);
+    assert.equal(resolved.tasks.find((t) => t.id === 't1')?.status, 'draft');
+    assert.equal(resolved.tasks.find((t) => t.id === 't2')?.status, 'draft');
+  });
+
+  test('createWave rejects option-like parentBranch and launchCloudTasks checks empty targets & unknown provider', async () => {
+    const repo = createMemoryRepo();
+    const service = createBranchOrchestrationService({
+      repo,
+      resolveProjectRoot: () => '/repo/proj-1',
+      runPreflight: async () => cleanPreflight,
+    });
+
+    await assert.rejects(
+      () =>
+        service.createWave({
+          projectId: 'proj-1',
+          title: 'Bad Ref',
+          parentBranch: '--verify',
+          tasks: [],
+        }),
+      (err: unknown) => err instanceof AppError && err.code === 'GIT_INVALID_BRANCH',
+    );
+
+    const localOnlyService = createBranchOrchestrationService({
+      repo,
+      resolveProjectRoot: () => '/repo/proj-1',
+      resolveBaseCommit: async () => '1234567890abcdef1234567890abcdef12345678',
+      runPreflight: async () => cleanPreflight,
+    });
+    const wave = await localOnlyService.createWave({
+      projectId: 'proj-1',
+      title: 'Local Only',
+      parentBranch: 'main',
+      tasks: [
+        {
+          id: 't-local',
+          title: 'Local',
+          branchName: 'feat/local',
+          executor: 'local-worktree',
+          exclusivePaths: ['src/l.ts'],
+          sharedAppendPaths: [],
+          verificationCommands: [],
+          promptText: 'L',
+          dependsOnTaskIds: [],
+        },
+      ],
+    });
+
+    await assert.rejects(
+      () =>
+        localOnlyService.launchCloudTasks('proj-1', wave.wave.id, {
+          providerId: 'unknown-provider',
+          sessionKind: 'task',
+          mode: 'prefill',
+          staggerMs: 0,
+        }),
+      (err: unknown) => err instanceof AppError && err.code === 'CLOUD_SESSION_PROVIDER_NOT_FOUND',
+    );
+
+    await assert.rejects(
+      () =>
+        localOnlyService.launchCloudTasks('proj-1', wave.wave.id, {
+          providerId: 'gemini-web',
+          sessionKind: 'task',
+          mode: 'prefill',
+          staggerMs: 0,
+        }),
+      (err: unknown) => err instanceof AppError && err.code === 'BRANCH_NO_CLOUD_TASKS',
+    );
+  });
 });
 
 describe('createBranchOrchestrationRoutes HTTP integration', () => {

@@ -1,7 +1,7 @@
 /**
  * @file 实现并行分支编排工作台的核心业务服务。
- * @implementation 协调波次生命周期、LocalGit 基线 SHA 解析、exclusivePaths 冲突前置拦截、云端 Git Preflight 门禁以及 Gemini Web 云端批量发射回写。
- * @updated 2026-12-23T01:35:00+08:00
+ * @implementation 协调波次原子创建、LocalGit 基线 SHA 解析与分支名校验、exclusivePaths 冲突状态自动同步、云端 Git Preflight 门禁以及逐项持久化的云端批量发射。
+ * @updated 2026-12-23T01:45:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { AppError } from '#shared/errors.js';
@@ -23,11 +23,37 @@ import { LocalGit } from '#server/modules/git/git-cli.js';
 import {
   cloudSessionProviders,
   createDesktopBrowserSessionDriver,
-  launchCloudSessionBatch,
+  launchCloudSession,
+  type CloudSessionProvider,
   type LaunchCloudSessionRequest,
 } from '#server/modules/cloud-sessions/index.js';
 import { detectWaveConflicts } from './conflict-radar.js';
 import { runCloudGitPreflight } from './git-preflight.js';
+
+const safeGitRefToken = /^[^\s\0]+$/;
+
+function isValidRefToken(value: string): boolean {
+  return value.length > 0 && !value.startsWith('-') && safeGitRefToken.test(value);
+}
+
+function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
+  if (ms <= 0) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason ?? new Error('Aborted'));
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason ?? new Error('Aborted'));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
 
 export interface BranchOrchestrationServiceDeps {
   readonly repo: BranchOrchestrationRepository;
@@ -80,16 +106,6 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
   const runPreflight =
     deps.runPreflight ??
     ((options: { repoPath: string; parentBranch: string }) => runCloudGitPreflight(options));
-  const launchCloudBatch =
-    deps.launchCloudBatch ??
-    ((
-      tasks: readonly LaunchCloudSessionRequest[],
-      projectId: string,
-      options: { staggerMs: number; signal?: AbortSignal },
-    ) => {
-      const driver = createDesktopBrowserSessionDriver({ projectId, runId: randomUUID() });
-      return launchCloudSessionBatch(tasks, driver, options);
-    });
   const now = deps.now ?? (() => new Date().toISOString());
 
   function requireProjectRoot(projectId: string): string {
@@ -108,13 +124,63 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
     return wave;
   }
 
+  function reconcileConflictStatuses(waveId: string, timestamp: string): void {
+    const tasks = deps.repo.listTasksByWave(waveId);
+    const conflicts = detectWaveConflicts(tasks);
+    const conflictedIds = new Set<string>();
+    for (const conflict of conflicts) {
+      conflictedIds.add(conflict.taskAId);
+      conflictedIds.add(conflict.taskBId);
+    }
+    for (const task of tasks) {
+      if (conflictedIds.has(task.id) && task.status === 'draft') {
+        deps.repo.updateTaskStatus(waveId, task.id, 'conflict_blocked', timestamp);
+      } else if (!conflictedIds.has(task.id) && task.status === 'conflict_blocked') {
+        deps.repo.updateTaskStatus(waveId, task.id, 'draft', timestamp);
+      }
+    }
+  }
+
   function buildWaveDetail(wave: OrchestrationWave): BranchWaveDetail {
     const tasks = deps.repo.listTasksByWave(wave.id);
     const conflicts = detectWaveConflicts(tasks);
     return { wave, tasks, conflicts };
   }
 
+  function persistLaunchedItem(
+    task: BranchTaskCard,
+    item: CloudSessionLaunchResultItem,
+    provider: CloudSessionProvider,
+    input: LaunchWaveCloudTasksRequest,
+    timestamp: string,
+  ): void {
+    const nextStatus = mapLaunchStatusToTaskStatus(item.status);
+    const prevCloud = task.cloudBinding;
+    deps.repo.upsertTask({
+      ...task,
+      status: nextStatus,
+      cloudBinding: {
+        providerId: item.providerId,
+        entryUrl: prevCloud?.entryUrl ?? provider.entryUrl,
+        sessionKind: input.sessionKind,
+        launchMode: input.mode,
+        repoConnected: prevCloud?.repoConnected ?? false,
+        remoteBranchName: prevCloud?.remoteBranchName,
+        tabId: item.tabId ?? prevCloud?.tabId,
+        sessionUrl: item.sessionUrl ?? prevCloud?.sessionUrl,
+        turnCount:
+          item.status === 'sent' ? (prevCloud?.turnCount ?? 0) + 1 : (prevCloud?.turnCount ?? 0),
+        maxTurns: prevCloud?.maxTurns ?? 3,
+        lastAssistantDigest: prevCloud?.lastAssistantDigest,
+      },
+      updatedAt: timestamp,
+    });
+  }
+
   async function createWave(input: CreateWaveRequest): Promise<BranchWaveDetail> {
+    if (!isValidRefToken(input.parentBranch)) {
+      throw new AppError('GIT_INVALID_BRANCH', `无效的父分支名称：${input.parentBranch}`, 400);
+    }
     const repoPath = requireProjectRoot(input.projectId);
     const baseCommit = await resolveBaseCommit(repoPath, input.parentBranch);
     const timestamp = now();
@@ -163,10 +229,15 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
     }
 
     deps.repo.createWave(wave);
-    for (const task of initialTasks) {
-      deps.repo.upsertTask(
-        conflictedIds.has(task.id) ? { ...task, status: 'conflict_blocked' } : task,
-      );
+    try {
+      for (const task of initialTasks) {
+        deps.repo.upsertTask(
+          conflictedIds.has(task.id) ? { ...task, status: 'conflict_blocked' } : task,
+        );
+      }
+    } catch (error) {
+      deps.repo.deleteWave(input.projectId, waveId);
+      throw error;
     }
 
     return buildWaveDetail(wave);
@@ -230,6 +301,7 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
       updatedAt: timestamp,
     };
     deps.repo.upsertTask(task);
+    reconcileConflictStatuses(wave.id, timestamp);
     return buildWaveDetail(wave);
   }
 
@@ -240,10 +312,12 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
     status: BranchTaskStatus,
   ): BranchWaveDetail {
     const wave = requireWave(projectId, waveId);
-    const updated = deps.repo.updateTaskStatus(wave.id, taskId, status, now());
+    const timestamp = now();
+    const updated = deps.repo.updateTaskStatus(wave.id, taskId, status, timestamp);
     if (!updated) {
       throw new AppError('BRANCH_TASK_NOT_FOUND', `未找到分支任务：${taskId}`, 404);
     }
+    reconcileConflictStatuses(wave.id, timestamp);
     return buildWaveDetail(wave);
   }
 
@@ -320,41 +394,38 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
       signal,
     }));
 
-    const results = await launchCloudBatch(launchTasks, projectId, {
-      staggerMs: input.staggerMs,
-      signal,
-    });
-
-    const timestamp = now();
     const taskByBranch = new Map(targets.map((task) => [task.branchName, task]));
-    for (const item of results) {
-      const task = taskByBranch.get(item.branchName);
-      if (!task) continue;
-      const nextStatus = mapLaunchStatusToTaskStatus(item.status);
-      const prevCloud = task.cloudBinding;
-      deps.repo.upsertTask({
-        ...task,
-        status: nextStatus,
-        cloudBinding: {
-          providerId: item.providerId,
-          entryUrl: prevCloud?.entryUrl ?? provider.entryUrl,
-          sessionKind: input.sessionKind,
-          launchMode: input.mode,
-          repoConnected: prevCloud?.repoConnected ?? false,
-          remoteBranchName: prevCloud?.remoteBranchName,
-          tabId: item.tabId ?? prevCloud?.tabId,
-          sessionUrl: item.sessionUrl ?? prevCloud?.sessionUrl,
-          turnCount:
-            item.status === 'sent' ? (prevCloud?.turnCount ?? 0) + 1 : (prevCloud?.turnCount ?? 0),
-          maxTurns: prevCloud?.maxTurns ?? 3,
-          lastAssistantDigest: prevCloud?.lastAssistantDigest,
-        },
-        updatedAt: timestamp,
+    let results: CloudSessionLaunchResultItem[];
+
+    if (deps.launchCloudBatch) {
+      results = await deps.launchCloudBatch(launchTasks, projectId, {
+        staggerMs: input.staggerMs,
+        signal,
       });
+      const timestamp = now();
+      for (const item of results) {
+        const task = taskByBranch.get(item.branchName);
+        if (task) persistLaunchedItem(task, item, provider, input, timestamp);
+      }
+    } else {
+      const driver = createDesktopBrowserSessionDriver({ projectId, runId: randomUUID() });
+      results = [];
+      for (let i = 0; i < launchTasks.length; i += 1) {
+        signal?.throwIfAborted();
+        if (i > 0 && input.staggerMs > 0) {
+          await sleepWithAbort(input.staggerMs, signal);
+        }
+        const reqTask = launchTasks[i];
+        if (!reqTask) continue;
+        const item = await launchCloudSession(reqTask, driver);
+        results.push(item);
+        const task = taskByBranch.get(item.branchName);
+        if (task) persistLaunchedItem(task, item, provider, input, now());
+      }
     }
 
-    if (wave.status === 'planning') {
-      deps.repo.updateWaveStatus(projectId, wave.id, 'active', timestamp);
+    if (wave.status === 'planning' && results.length > 0) {
+      deps.repo.updateWaveStatus(projectId, wave.id, 'active', now());
     }
 
     const updatedWave = requireWave(projectId, wave.id);

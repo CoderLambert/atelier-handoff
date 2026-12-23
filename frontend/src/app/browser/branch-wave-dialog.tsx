@@ -138,7 +138,7 @@ export function BranchWaveDialog({
     const trimmedTitle = waveTitle.trim();
     const trimmedParent = parentBranch.trim();
     if (!trimmedTitle || !trimmedParent) {
-      setLocalError(t('cloudSessions.emptyError'));
+      setLocalError(t('branchWaves.emptyWaveFormError'));
       return;
     }
     const preparedTasks = draftTasks
@@ -173,6 +173,11 @@ export function BranchWaveDialog({
     if (!activeWaveId) return;
     setLocalError(null);
     try {
+      // Close the modal first so Electron re-attaches the native WebContentsView before CDP clicks.
+      setOpen(false);
+      onStatusChange?.(t('cloudSessions.launchingStatus'));
+      await new Promise((resolve) => setTimeout(resolve, 250));
+
       if (state?.control) {
         await bridge.command(projectId, 'release');
       }
@@ -190,7 +195,9 @@ export function BranchWaveDialog({
         .join(' | ');
       onStatusChange?.(summary || null);
     } catch (error) {
-      setLocalError(error instanceof Error ? error.message : String(error));
+      const message = error instanceof Error ? error.message : String(error);
+      setLocalError(message);
+      onStatusChange?.(t('cloudSessions.launchFailed', { message }));
     }
   }
 
@@ -216,6 +223,9 @@ export function BranchWaveDialog({
   const detail = detailQuery.data;
   const conflicts = detail?.conflicts ?? [];
   const preflightResult = preflight.data;
+  const eligibleCloudTasks = (detail?.tasks ?? []).filter(
+    (task) => task.executor === 'cloud-web' && task.status !== 'closed' && task.status !== 'merged',
+  );
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -464,7 +474,12 @@ export function BranchWaveDialog({
                     variant="ghost"
                     aria-label={t('branchWaves.deleteWave')}
                     disabled={deleteWave.isPending}
-                    onClick={() => void deleteWave.mutateAsync(detail.wave.id)}
+                    onClick={() => {
+                      setLocalError(null);
+                      void deleteWave.mutateAsync(detail.wave.id).catch((err) => {
+                        setLocalError(err instanceof Error ? err.message : String(err));
+                      });
+                    }}
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                   </Button>
@@ -600,13 +615,18 @@ export function BranchWaveDialog({
                           size="xs"
                           variant="ghost"
                           disabled={updateTaskStatus.isPending}
-                          onClick={() =>
-                            void updateTaskStatus.mutateAsync({
-                              waveId: detail.wave.id,
-                              taskId: task.id,
-                              status: isClosed ? 'draft' : 'closed',
-                            })
-                          }
+                          onClick={() => {
+                            setLocalError(null);
+                            void updateTaskStatus
+                              .mutateAsync({
+                                waveId: detail.wave.id,
+                                taskId: task.id,
+                                status: isClosed ? 'draft' : 'closed',
+                              })
+                              .catch((err) => {
+                                setLocalError(err instanceof Error ? err.message : String(err));
+                              });
+                          }}
                         >
                           {isClosed ? t('branchWaves.reopenTask') : t('branchWaves.closeTask')}
                         </Button>
@@ -631,7 +651,9 @@ export function BranchWaveDialog({
                 <Button
                   type="button"
                   size="sm"
-                  disabled={launchCloud.isPending || conflicts.length > 0}
+                  disabled={
+                    launchCloud.isPending || conflicts.length > 0 || eligibleCloudTasks.length === 0
+                  }
                   onClick={() => void handleLaunchWaveCloud()}
                 >
                   {launchCloud.isPending

@@ -78,7 +78,8 @@ export function useDeleteBranchWave(projectId: string) {
           schema: deleteWaveResponseSchema,
         },
       ),
-    onSuccess: () => {
+    onSuccess: (_res, waveId) => {
+      queryClient.removeQueries({ queryKey: branchWaveKeys.detail(projectId, waveId) });
       void queryClient.invalidateQueries({ queryKey: branchWaveKeys.list(projectId) });
     },
   });

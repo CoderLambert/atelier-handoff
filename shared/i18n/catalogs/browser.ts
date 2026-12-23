@@ -319,6 +319,10 @@ export const browser = {
     '在同一波次内管理多分支任务卡、前置拦截 exclusivePaths 路径冲突、校验云端 Git 基线并批量发射云端会话。',
     'Coordinate multi-branch task cards per wave, block exclusivePaths overlaps upfront, verify Git remote sync, and batch-launch cloud sessions.',
   ],
+  'branchWaves.emptyWaveFormError': [
+    '请填写波次标题和父分支名称。',
+    'Enter a wave title and parent branch name.',
+  ],
   'branchWaves.newWave': ['新建波次', 'New wave'],
   'branchWaves.createWave': ['创建波次', 'Create wave'],
   'branchWaves.creatingWave': ['正在创建…', 'Creating…'],
