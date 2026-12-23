@@ -1,7 +1,7 @@
 /**
  * @file 配置工作台前端开发服务器与构建。
  * @implementation 配置 React、Tailwind、模块别名和访问范围，编译期注入版本/分支/提交元数据，并将本机 API（含 WebSocket）与外部插件静态资源代理到运行时。
- * @updated 2026-12-17T13:05:00+08:00
+ * @updated 2026-12-23T04:05:00-08:00
  */
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';

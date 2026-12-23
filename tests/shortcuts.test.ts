@@ -419,3 +419,27 @@ test('validates editorBindings and editorKeymapMode with backward compatibility 
     modifiers: ['Alt'],
   });
 });
+
+test('rejects rebinding a global shortcut onto an unoverridden default editor shortcut', () => {
+  const result = shortcutPreferencesSchema.safeParse({
+    version: 1,
+    enabled: true,
+    bindings: {
+      'workbench.toggleSidebar': { code: 'KeyF', modifiers: ['Mod', 'Shift'] },
+    },
+    navigation: {},
+    editorBindings: {},
+    editorKeymapMode: 'default',
+  });
+  assert.equal(result.success, false);
+  if (!result.success) {
+    assert.ok(
+      result.error.issues.some(
+        (issue) =>
+          issue.message === 'DUPLICATE_BINDING' &&
+          issue.path[0] === 'bindings' &&
+          issue.path[1] === 'workbench.toggleSidebar',
+      ),
+    );
+  }
+});

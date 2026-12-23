@@ -1,7 +1,7 @@
 /**
  * @file 提供 Code Explorer IDE 全局快捷键匹配（搜索/大纲/导航历史/标签管理/AI 引用）与列表键盘导航（↑/↓/Home/End/Enter/Escape）纯逻辑。
  * @implementation 隔离键盘事件匹配、环形列表索引计算、可编辑目标判断及工作台可见性与编辑器焦点恢复辅助函数，便于无 DOM 单元测试与多视图复用。
- * @updated 2026-12-23T03:15:00-08:00
+ * @updated 2026-12-23T04:05:00-08:00
  */
 
 export type IdeShortcutAction =
@@ -118,19 +118,35 @@ export function formatEditorShortcutHint(
   const hasAlt = custom.modifiers.includes('Alt');
   const hasShift = custom.modifiers.includes('Shift');
   const hasMeta = custom.modifiers.includes('Meta') || (isMac && custom.modifiers.includes('Mod'));
+  const specialCodeLabels: Readonly<Record<string, string>> = {
+    ArrowLeft: '←',
+    ArrowRight: '→',
+    ArrowUp: '↑',
+    ArrowDown: '↓',
+    Minus: '-',
+    Equal: '=',
+    BracketLeft: '[',
+    BracketRight: ']',
+    Backslash: '\\',
+    Comma: ',',
+    Period: '.',
+    Slash: '/',
+    Backquote: '`',
+  };
+  const keyLabel = specialCodeLabels[custom.code] ?? custom.code.replace(/^(?:Key|Digit)/u, '');
   if (isMac) {
     if (hasCtrl) parts.push('⌃');
     if (hasAlt) parts.push('⌥');
     if (hasShift) parts.push('⇧');
     if (hasMeta) parts.push('⌘');
-    parts.push(custom.code.replace(/^(?:Key|Digit)/u, ''));
+    parts.push(keyLabel);
     return parts.join('');
   }
   if (hasCtrl) parts.push('Ctrl');
   if (hasMeta) parts.push('Meta');
   if (hasAlt) parts.push('Alt');
   if (hasShift) parts.push('Shift');
-  parts.push(custom.code.replace(/^(?:Key|Digit)/u, ''));
+  parts.push(keyLabel);
   return parts.join('+');
 }
 

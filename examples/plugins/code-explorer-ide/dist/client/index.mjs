@@ -8698,19 +8698,35 @@ function formatEditorShortcutHint(commandId, isMac, defaultHint, prefs) {
   const hasAlt = custom.modifiers.includes("Alt");
   const hasShift = custom.modifiers.includes("Shift");
   const hasMeta = custom.modifiers.includes("Meta") || isMac && custom.modifiers.includes("Mod");
+  const specialCodeLabels = {
+    ArrowLeft: "\u2190",
+    ArrowRight: "\u2192",
+    ArrowUp: "\u2191",
+    ArrowDown: "\u2193",
+    Minus: "-",
+    Equal: "=",
+    BracketLeft: "[",
+    BracketRight: "]",
+    Backslash: "\\",
+    Comma: ",",
+    Period: ".",
+    Slash: "/",
+    Backquote: "`"
+  };
+  const keyLabel = specialCodeLabels[custom.code] ?? custom.code.replace(/^(?:Key|Digit)/u, "");
   if (isMac) {
     if (hasCtrl) parts.push("\u2303");
     if (hasAlt) parts.push("\u2325");
     if (hasShift) parts.push("\u21E7");
     if (hasMeta) parts.push("\u2318");
-    parts.push(custom.code.replace(/^(?:Key|Digit)/u, ""));
+    parts.push(keyLabel);
     return parts.join("");
   }
   if (hasCtrl) parts.push("Ctrl");
   if (hasMeta) parts.push("Meta");
   if (hasAlt) parts.push("Alt");
   if (hasShift) parts.push("Shift");
-  parts.push(custom.code.replace(/^(?:Key|Digit)/u, ""));
+  parts.push(keyLabel);
   return parts.join("+");
 }
 function matchIdeShortcut(event, isMac = detectMacPlatform(), prefs) {
@@ -11007,6 +11023,7 @@ function CodeViewerSurface({
       const currentShortcutPrefs = sdkRef.current.workbench.getShortcutPreferences?.();
       const dir = matchHistoryNavigationShortcut(event, void 0, currentShortcutPrefs);
       if (dir) {
+        if (isNonEditorEditableTarget(event)) return;
         event.preventDefault();
         event.stopPropagation();
         executeHistoryNavigation(dir);
@@ -11016,6 +11033,7 @@ function CodeViewerSurface({
       if (!tabAction) return;
       if (pendingClosePathRef.current || isModalDialogOpenInDom()) return;
       if (tabAction.type === "save-all-tabs") {
+        if (isNonEditorEditableTarget(event)) return;
         event.preventDefault();
         event.stopPropagation();
         void handleSaveAllDirtyTabsRef.current();
@@ -11044,7 +11062,7 @@ function CodeViewerSurface({
         return;
       }
       if (tabAction.type === "cycle-tab") {
-        if (editorTabsRef.current.state.tabs.length <= 1) return;
+        if (isNonEditorEditableTarget(event) || editorTabsRef.current.state.tabs.length <= 1) return;
         event.preventDefault();
         event.stopPropagation();
         editorTabsRef.current.cycleTab(tabAction.direction);
@@ -20976,7 +20994,7 @@ function activate(sdk) {
   };
   if (typeof window !== "undefined") {
     const onGlobalKeyDown = (event) => {
-      const action = matchIdeShortcut(event);
+      const action = matchIdeShortcut(event, void 0, sdk.workbench.getShortcutPreferences?.());
       if (!action || !isWorkbenchVisibleInDom() || isModalDialogOpenInDom()) return;
       event.preventDefault();
       event.stopPropagation();

@@ -1,7 +1,7 @@
 /**
  * @file 基于原版 Monaco 与 @monaco-editor/react 的懒加载可编辑代码编辑器实现。
  * @implementation 离线加载本地 Monaco，同步宿主 6 套主题，接入后端多 LSP 诊断/定义/引用/Hover/补全桥接、MonacoExtensionHost 前端扩展热插拔以及 Cmd/Ctrl+S 只读保护保存。
- * @updated 2026-12-22T21:10:00-08:00
+ * @updated 2026-12-23T04:05:00-08:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Editor, { type OnMount } from '@monaco-editor/react';
@@ -371,10 +371,10 @@ export default function CodeEditorMonaco({
     );
   }, [diagnostics, modelPath, monacoInstance]);
 
-  const triggerSaveWithFormat = useCallback((editor: Parameters<OnMount>[0]): Promise<void> => {
-    if (readOnlyRef.current || savingRef.current) return Promise.resolve();
+  const triggerSaveWithFormat = useCallback((editor: Parameters<OnMount>[0]): Promise<boolean> => {
+    if (readOnlyRef.current || savingRef.current) return Promise.resolve(false);
     savingRef.current = true;
-    return (async () => {
+    return (async (): Promise<boolean> => {
       try {
         const activeProjectId = projectIdRef.current;
         const activeFilePath = filePathRef.current;
@@ -413,13 +413,15 @@ export default function CodeEditorMonaco({
           filePathRef.current !== activeFilePath ||
           editor.getModel() !== targetModel
         ) {
-          return;
+          return false;
         }
         lspHandleRef.current?.cancelSync();
         try {
           await onSaveRef.current?.(finalValue);
+          return true;
         } catch {
           lspHandleRef.current?.scheduleSync(finalValue);
+          return false;
         }
       } finally {
         savingRef.current = false;
@@ -587,7 +589,7 @@ export default function CodeEditorMonaco({
   useEffect(() => {
     const editor = editorRef.current;
     const monaco = monacoRef.current;
-    if (!editor || !monaco) return;
+    if (!editorMounted || !editor || !monaco) return;
     for (const disposable of navActionDisposablesRef.current) {
       disposable.dispose();
     }
@@ -622,7 +624,7 @@ export default function CodeEditorMonaco({
         platform,
       ),
     ];
-  }, [shortcutPrefs]);
+  }, [editorMounted, shortcutPrefs]);
 
   const isVimMode = shortcutPrefs.editorKeymapMode === 'vim';
 
@@ -664,44 +666,6 @@ export default function CodeEditorMonaco({
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
       triggerSaveWithFormat(editor);
     });
-
-    const applyNavActions = (prefs: ShortcutPreferences) => {
-      for (const disposable of navActionDisposablesRef.current) {
-        disposable.dispose();
-      }
-      const platform = shortcutPlatform();
-      const tPlugins = getTranslator('plugins');
-      navActionDisposablesRef.current = [
-        registerGoToImplementationAction(
-          editor,
-          monaco,
-          tPlugins('code.goToImplementation'),
-          getEditorShortcutBinding(prefs, 'editor.goToImplementation', platform),
-          platform,
-        ),
-        registerGoToTypeDefinitionAction(
-          editor,
-          monaco,
-          tPlugins('code.goToTypeDefinition'),
-          getEditorShortcutBinding(prefs, 'editor.goToTypeDefinition', platform),
-          platform,
-        ),
-        ...registerDiagnosticNavigationActions(
-          editor,
-          monaco,
-          {
-            nextLabel: tPlugins('code.nextProblem'),
-            prevLabel: tPlugins('code.prevProblem'),
-          },
-          {
-            next: getEditorShortcutBinding(prefs, 'editor.nextDiagnostic', platform),
-            prev: getEditorShortcutBinding(prefs, 'editor.prevDiagnostic', platform),
-          },
-          platform,
-        ),
-      ];
-    };
-    applyNavActions(getRuntimeShortcutPreferences());
 
     if (onFindReferencesRef.current) {
       editor.addAction({

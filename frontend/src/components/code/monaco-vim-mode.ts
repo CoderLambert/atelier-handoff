@@ -1,7 +1,7 @@
 /**
  * @file Monaco Vim / Nvim 风格模态编辑桥接模块：懒加载 monaco-vim、幂等注册 Nvim LSP/诊断/Ex/Leader 键位并按编辑器实例隔离回调生命周期。
  * @implementation 通过 WeakMap 按编辑器实例路由回调、WeakSet 保证全局 Vim 动作与 Ex 命令幂等注册，并支持挂载期间同步取消以避免快速切换模式时的竞态泄漏。
- * @updated 2026-12-23T04:00:00-08:00
+ * @updated 2026-12-23T04:05:00-08:00
  */
 import type { AtelierEditorVimCommand } from '@shared/plugins';
 
@@ -44,7 +44,7 @@ export interface MonacoVimModuleLike {
 }
 
 export interface AtelierVimCallbacks {
-  readonly onSave?: () => void | Promise<void>;
+  readonly onSave?: () => boolean | void | Promise<boolean | void>;
   readonly onFindReferences?: () => void;
   readonly onVimCommand?: (command: AtelierEditorVimCommand) => void;
 }
@@ -135,9 +135,19 @@ export function registerAtelierNvimBindings(vimApi: MonacoVimApiLike): void {
   vimApi.defineEx('wq', 'wq', (cm) => {
     const callbacks = getEditorCallbacks(cm);
     if (!callbacks) return;
-    void Promise.resolve(callbacks.onSave?.()).then(() => {
-      callbacks.onVimCommand?.('close-tab');
-    });
+    let result: boolean | void | Promise<boolean | void>;
+    try {
+      result = callbacks.onSave?.();
+    } catch {
+      return;
+    }
+    void Promise.resolve(result)
+      .then((saved) => {
+        if (saved !== false) {
+          callbacks.onVimCommand?.('close-tab');
+        }
+      })
+      .catch(() => undefined);
   });
 
   // Normal-mode LSP & diagnostics navigation

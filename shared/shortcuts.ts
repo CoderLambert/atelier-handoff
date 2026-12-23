@@ -1,7 +1,7 @@
 /**
  * @file 定义工作台快捷操作的绑定、默认值和匹配契约。
  * @implementation 按平台解析精确修饰键，覆盖快捷导航、会话切换与统一快捷入口默认按键，校验继承后重复项及保留组合。
- * @updated 2026-12-23T03:45:00-08:00
+ * @updated 2026-12-23T04:05:00-08:00
  */
 import { z } from 'zod';
 
@@ -265,6 +265,7 @@ function reserved(code: string, mask: number, platform: ShortcutPlatform): boole
   const shift = Boolean(mask & modifierMask.Shift);
   if (!control && !meta && !alt) return true;
   if (control && alt) return true;
+  if (control && alt && !shift && !meta) return true;
   if (code === 'Enter' || code === 'NumpadEnter' || code === 'Escape') return true;
   if (mask === modifierMask.Control && terminalControlCode.test(code)) return true;
   if (mask === modifierMask.Alt && characterCode.test(code)) return true;
@@ -442,8 +443,9 @@ export const shortcutPreferencesSchema = z
         message: 'DUPLICATE_NAVIGATION',
       });
 
-    // Check duplicates within editorBindings and conflicts against active global bindings
+    // Check duplicates within editorBindings and symmetric conflicts against active global bindings
     const editorDuplicates = new Set<string>();
+    const crossGlobalDuplicates = new Set<string>();
     for (const platform of platforms) {
       const editorDefaults =
         platform === 'mac' ? defaultEditorBindingsMac : defaultEditorBindingsOther;
@@ -456,11 +458,27 @@ export const shortcutPreferencesSchema = z
       for (const [, value] of Object.entries({ ...defaultBindings, ...bindings })) {
         if (value !== null) activeGlobalSigs.add(sig(value));
       }
+      const activeEditorSigs = new Set<string>();
+      for (const [, value] of Object.entries({ ...editorDefaults, ...editorBindings })) {
+        if (value !== null) activeEditorSigs.add(sig(value));
+      }
       for (const [id, value] of Object.entries(editorBindings)) {
         if (value !== null && activeGlobalSigs.has(sig(value))) {
           editorDuplicates.add(id);
         }
       }
+      for (const [id, value] of Object.entries(bindings)) {
+        if (value !== null && activeEditorSigs.has(sig(value)) && !duplicates.has(id)) {
+          crossGlobalDuplicates.add(id);
+        }
+      }
+    }
+    for (const id of crossGlobalDuplicates) {
+      context.addIssue({
+        code: 'custom',
+        path: ['bindings', id],
+        message: 'DUPLICATE_BINDING',
+      });
     }
     for (const id of editorDuplicates) {
       context.addIssue({

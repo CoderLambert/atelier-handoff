@@ -275,3 +275,50 @@ test('cancels in-flight lazy import cleanly when disposed before resolution', as
   assert.equal(await handle.ready, false);
   assert.equal(harness.adapters.length, 0);
 });
+
+test(':wq does not close tab when onSave returns false or rejects', async () => {
+  const harness = createFakeVimHarness();
+  const { editor } = createFakeEditor();
+  const closedOnFalse: string[] = [];
+  const closedOnReject: string[] = [];
+
+  const handle = mountMonacoVimMode({
+    editor,
+    statusBarNode: null,
+    getCallbacks: () => ({
+      onSave: async () => false,
+      onVimCommand: (cmd) => {
+        closedOnFalse.push(cmd);
+      },
+    }),
+    loadModule: async () => harness.vimModule,
+  });
+  await handle.ready;
+
+  harness.triggerEx('wq', editor);
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.deepEqual(closedOnFalse, []);
+  handle.dispose();
+
+  const rejectHandle = mountMonacoVimMode({
+    editor,
+    statusBarNode: null,
+    getCallbacks: () => ({
+      onSave: async () => {
+        throw new Error('disk full');
+      },
+      onVimCommand: (cmd) => {
+        closedOnReject.push(cmd);
+      },
+    }),
+    loadModule: async () => harness.vimModule,
+  });
+  await rejectHandle.ready;
+
+  harness.triggerEx('wq', editor);
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.deepEqual(closedOnReject, []);
+  rejectHandle.dispose();
+});

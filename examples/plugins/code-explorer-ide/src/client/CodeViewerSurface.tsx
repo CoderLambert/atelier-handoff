@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 单实例多标签源码编辑器 Surface：集成 Monaco CodeEditor、多标签草稿保护、409 冲突恢复与宿主底部面板联动。
  * @implementation 通过 singleton surface + EditorTabBar + 紧凑面包屑工具栏消除层级重叠，移除重复内嵌 ProblemsDrawer，统一通过 sdk.ui.focusSlot 聚焦宿主 ide-bottom-panel。
- * @updated 2026-12-22T21:25:00-08:00
+ * @updated 2026-12-23T04:05:00-08:00
  */
 import type { ComponentType, ReactNode } from 'react';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -1179,6 +1179,7 @@ export function CodeViewerSurface({
       const currentShortcutPrefs = sdkRef.current.workbench.getShortcutPreferences?.();
       const dir = matchHistoryNavigationShortcut(event, undefined, currentShortcutPrefs);
       if (dir) {
+        if (isNonEditorEditableTarget(event)) return;
         event.preventDefault();
         event.stopPropagation();
         executeHistoryNavigation(dir);
@@ -1189,6 +1190,7 @@ export function CodeViewerSurface({
       if (pendingClosePathRef.current || isModalDialogOpenInDom()) return;
 
       if (tabAction.type === 'save-all-tabs') {
+        if (isNonEditorEditableTarget(event)) return;
         event.preventDefault();
         event.stopPropagation();
         void handleSaveAllDirtyTabsRef.current();
@@ -1221,7 +1223,7 @@ export function CodeViewerSurface({
       }
 
       if (tabAction.type === 'cycle-tab') {
-        if (editorTabsRef.current.state.tabs.length <= 1) return;
+        if (isNonEditorEditableTarget(event) || editorTabsRef.current.state.tabs.length <= 1) return;
         event.preventDefault();
         event.stopPropagation();
         editorTabsRef.current.cycleTab(tabAction.direction);

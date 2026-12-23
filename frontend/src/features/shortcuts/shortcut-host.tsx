@@ -1,7 +1,7 @@
 /**
  * @file 提供不依赖工作台业务的快捷命令分发与导航浮层。
  * @implementation 精确消费可用命令，在模态和输入法边界暂停并支持统一快捷浮层按键开合切换；同步受限原生命令注册，并在弹层退出后交接业务焦点。
- * @updated 2026-12-03T21:22:00+08:00
+ * @updated 2026-12-23T04:05:00-08:00
  */
 import { resolveDesktopShortcutsBridge } from '@/desktop-rpc/shortcuts';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
