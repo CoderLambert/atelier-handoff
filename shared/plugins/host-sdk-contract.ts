@@ -731,4 +731,4 @@ export interface AtelierPluginReactRuntime {
   readonly jsxDevRuntime: unknown;
 }
 
-export * from './editor-navigation-history';
+export * from './editor-navigation-history.js';

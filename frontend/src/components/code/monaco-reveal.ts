@@ -84,7 +84,7 @@ export function tryApplyPendingReveal(
   if (expectedModelUri && model.uri.toString() !== expectedModelUri) {
     return { applied: false };
   }
-  const normalizeRevealPath = (p: string): string => p.replace(/^\/+/, '').replace(/\\/g, '/');
+  const normalizeRevealPath = (p: string): string => p.replace(/\\/g, '/').replace(/^\/+/, '');
   if (
     pending.path &&
     currentFilePath &&

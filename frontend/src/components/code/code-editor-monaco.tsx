@@ -546,7 +546,7 @@ export default function CodeEditorMonaco({
   // Queue & apply unified reveal target once target model and content are ready.
   useEffect(() => {
     const normalizePath = (p: string | undefined): string =>
-      (p ?? '').replace(/^\/+/, '').replace(/\\/g, '/');
+      (p ?? '').replace(/\\/g, '/').replace(/^\/+/, '');
     if (
       pendingRevealRef.current?.path &&
       filePath &&
