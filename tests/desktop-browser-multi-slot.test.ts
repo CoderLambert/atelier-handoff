@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 /**
  * @file 验证多槽位并行实景视图（1×1 / 2×1 / 2×2）在 Electron 浏览器主进程控制器中的挂载、缩放定位、遮挡全隐藏、回退单槽与跨项目隔离。
  * @implementation 复用 createBrowserControllerCore 轻量桌面运行时替身，按 TDD 覆盖多 WebContentsView 同时挂载、上限 4 槽校验、单槽切换卸载、null 遮挡全卸载与关闭单标签不影响其余实景槽位。
@@ -552,5 +553,54 @@ describe('Multi-slot frontend slot selection & equality helpers', () => {
     assert.equal(slotsEqual(a, b), true);
     assert.equal(slotsEqual(a, moved), false);
     assert.equal(slotsEqual(a, a.slice(0, 1)), false);
+  });
+});
+
+describe('UT-01: release does not hijack unrelated agentTarget and removeTab prunes publishedLayout.slots', () => {
+  test('releasing slot B keeps agentTarget pinned to slot A, and closing slot B prunes stale slot', async () => {
+    const h = createHarness();
+    const projectA = randomUUID();
+    try {
+      await h.sendCommand({ projectId: projectA, action: 'new-tab' });
+      await h.sendCommand({ projectId: projectA, action: 'new-tab' });
+      const tabs = h.states.at(-1)!.tabs;
+      const tabA = tabs[0]!;
+      const tabB = tabs[1]!;
+
+      // Pin agentTarget to tabA by invoking a read-only tool on tabA
+      // Explicitly verify agentTarget is tabA
+      await h.sendCommand({ projectId: projectA, action: 'select-tab', tabId: tabA.id });
+      await h.sendCommand({ projectId: projectA, action: 'take', tabId: tabA.id });
+      await h.sendCommand({ projectId: projectA, action: 'release', tabId: tabA.id });
+      assert.equal(h.states.at(-1)!.agentTabId, tabA.id);
+
+      // Mount 2x1 grid
+      h.sendLayout({
+        projectId: projectA,
+        bounds: { x: 0, y: 0, width: 800, height: 400 },
+        slots: [
+          { tabId: tabA.id, bounds: { x: 0, y: 0, width: 400, height: 400 } },
+          { tabId: tabB.id, bounds: { x: 400, y: 0, width: 400, height: 400 } },
+        ],
+      });
+      assert.equal(h.children.length, 2);
+
+      // Human takes and releases tabB -> must NOT hijack agentTarget from tabA!
+      await h.sendCommand({ projectId: projectA, action: 'take', tabId: tabB.id });
+      await h.sendCommand({ projectId: projectA, action: 'release', tabId: tabB.id });
+      assert.equal(
+        h.states.at(-1)!.agentTabId,
+        tabA.id,
+        'releasing slot B must not overwrite unrelated agentTarget pinned to slot A',
+      );
+
+      // Close tabB -> remaining 1 slot falls back to full container width (no half-width residue)
+      await h.sendCommand({ projectId: projectA, action: 'close-tab', tabId: tabB.id });
+      assert.equal(h.children.length, 1);
+      assert.deepEqual(h.viewRecords[0]!.bounds.at(-1), { x: 0, y: 0, width: 800, height: 400 });
+    } finally {
+      h.unbind();
+      h.controller.reset();
+    }
   });
 });

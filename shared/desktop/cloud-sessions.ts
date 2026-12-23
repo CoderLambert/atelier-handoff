@@ -1,7 +1,7 @@
 /**
  * @file 定义云端 Web 会话一键启动的共享请求与响应协议。
  * @implementation 供服务端 HTTP 路由与桌面前端联调面板共享校验 schema 与类型定义。
- * @updated 2026-12-22T20:52:00-08:00
+ * @updated 2026-12-23T05:25:00-08:00
  */
 import { z } from 'zod';
 import { desktopBrowserProjectIdSchema, desktopBrowserUrlSchema } from './browser.js';
@@ -32,18 +32,18 @@ export const cloudSessionLaunchRequestSchema = z.strictObject({
   tasks: z.array(cloudSessionLaunchTaskSchema).min(1).max(6),
 });
 
-export const cloudSessionLaunchResultItemSchema = z.strictObject({
+export const cloudSessionLaunchResultItemSchema = z.looseObject({
   branchName: z.string(),
   providerId: z.string(),
   status: cloudSessionLaunchStatusSchema,
-  tabId: z.uuid().optional(),
+  tabId: z.string().min(1).optional(),
   currentUrl: z.string().optional(),
   sessionUrl: z.string().optional(),
   promptText: z.string(),
   message: z.string(),
 });
 
-export const cloudSessionLaunchResponseSchema = z.strictObject({
+export const cloudSessionLaunchResponseSchema = z.looseObject({
   results: z.array(cloudSessionLaunchResultItemSchema),
 });
 

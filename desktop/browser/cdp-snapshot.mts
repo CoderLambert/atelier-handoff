@@ -1,7 +1,7 @@
 /**
  * @file 封装原生浏览器 CDP 无障碍树重建、噪声剪枝、状态提取与紧凑树形快照输出。
  * @implementation 保留语义层级与关键控件状态，剔除冗余容器和重复文本节点，按需支持局部子树快照与节点/字符预算控制。
- * @updated 2026-11-27T23:30:00+08:00
+ * @updated 2026-12-23T05:25:00-08:00
  */
 import { z } from 'zod';
 import type { DesktopBrowserSnapshotFind } from '#shared/desktop/browser.js';
@@ -180,7 +180,11 @@ function extractAttrs(node: AxNode, props: Map<string, unknown>): string[] {
   if (checked === true || checked === 'true') attrs.push('checked');
   else if (checked === 'mixed') attrs.push('checked=mixed');
 
-  if (props.get('selected') === true) attrs.push('selected');
+  if (props.get('selected') === true || props.get('selected') === 'true') attrs.push('selected');
+
+  const pressed = props.get('pressed');
+  if (pressed === true || pressed === 'true') attrs.push('pressed');
+  else if (pressed === 'mixed') attrs.push('pressed=mixed');
 
   const expanded = props.get('expanded');
   if (expanded === true) attrs.push('expanded');
@@ -326,8 +330,16 @@ function findAccessibilityRefs(
     const ref = `r${revision}-${matches.length + 1}`;
     refs.set(ref, { id, role, editable });
     const label = name ? ` ${JSON.stringify(name.slice(0, MAX_NAME_CHARS))}` : '';
+    const checked = props.get('checked');
+    const pressed = props.get('pressed');
+    const selected = props.get('selected');
     const states = [
       editable && '[editable]',
+      (checked === true || checked === 'true') && '[checked]',
+      checked === 'mixed' && '[checked=mixed]',
+      (selected === true || selected === 'true') && '[selected]',
+      (pressed === true || pressed === 'true') && '[pressed]',
+      pressed === 'mixed' && '[pressed=mixed]',
       props.get('disabled') === true && '[disabled]',
       props.get('focused') === true && '[focused]',
       props.get('readonly') === true && '[readonly]',

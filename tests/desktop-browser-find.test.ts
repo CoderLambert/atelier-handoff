@@ -87,3 +87,75 @@ test('snapshot rejects empty, unknown and incompatible find arguments', () => {
     assert.equal(schema.safeParse(args).success, false);
   }
 });
+
+test('UT-03: findAccessibilityRefs and full snapshot include [checked], [selected], and [pressed]', async () => {
+  const nodes = [
+    {
+      nodeId: 'root',
+      role: { value: 'RootWebArea' },
+      childIds: ['t1', 'b1', 'c1'],
+    },
+    {
+      nodeId: 't1',
+      backendDOMNodeId: 101,
+      role: { value: 'tab' },
+      name: { value: '任务' },
+      properties: [{ name: 'selected', value: { value: true } }],
+    },
+    {
+      nodeId: 'b1',
+      backendDOMNodeId: 102,
+      role: { value: 'button' },
+      name: { value: '任务' },
+      properties: [{ name: 'pressed', value: { value: 'true' } }],
+    },
+    {
+      nodeId: 'c1',
+      backendDOMNodeId: 103,
+      role: { value: 'checkbox' },
+      name: { value: '自动发送' },
+      properties: [{ name: 'checked', value: { value: true } }],
+    },
+  ];
+  const send = async () => ({ nodes });
+  const refs = new Map();
+
+  const foundTab = await snapshotAccessibilityTree({
+    send,
+    refs,
+    revision: 1,
+    url: 'https://gemini.google.com/app',
+    title: 'Gemini',
+    find: { role: 'tab', name: '任务' },
+  });
+  assert.match(foundTab.text, /\[selected\]/);
+
+  const foundBtn = await snapshotAccessibilityTree({
+    send,
+    refs,
+    revision: 2,
+    url: 'https://gemini.google.com/app',
+    title: 'Gemini',
+    find: { role: 'button', name: '任务' },
+  });
+  assert.match(foundBtn.text, /\[pressed\]/);
+
+  const foundChk = await snapshotAccessibilityTree({
+    send,
+    refs,
+    revision: 3,
+    url: 'https://gemini.google.com/app',
+    title: 'Gemini',
+    find: { role: 'checkbox', name: '自动发送' },
+  });
+  assert.match(foundChk.text, /\[checked\]/);
+
+  const full = await snapshotAccessibilityTree({
+    send,
+    refs,
+    revision: 4,
+    url: 'https://gemini.google.com/app',
+    title: 'Gemini',
+  });
+  assert.match(full.text, /pressed/);
+});

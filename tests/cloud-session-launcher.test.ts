@@ -157,12 +157,14 @@ describe('launchCloudSession', () => {
     assert.equal(result.tabId, tabId);
     assert.equal(result.branchName, 'feat/ide-media-preview');
     assert.equal(result.currentUrl, 'https://gemini.google.com/app');
-    assert.equal(calls.length, 3);
+    assert.equal(calls.length, 4);
     assert.equal(calls[0]?.name, 'browser_open_tab');
     assert.equal(calls[1]?.tabId, tabId);
-    assert.equal(calls[2]?.name, 'browser_type');
-    assert.equal(calls[2]?.tabId, tabId);
-    assert.equal(calls[2]?.args.submit, false);
+    assert.equal(calls[2]?.name, 'browser_snapshot');
+    assert.equal(calls[2]?.args.rootRef, 'r1-1');
+    assert.equal(calls[3]?.name, 'browser_type');
+    assert.equal(calls[3]?.tabId, tabId);
+    assert.equal(calls[3]?.args.submit, false);
   });
 
   test('auto-send mode clicks Send button and captures newly generated Gemini session URL', async () => {
@@ -178,6 +180,11 @@ describe('launchCloudSession', () => {
           };
         }
         if (call.name === 'browser_snapshot') {
+          if (call.args.rootRef) {
+            return {
+              text: 'url: https://gemini.google.com/app\ntitle: Gemini\n- textbox "Ask Gemini" [ref=r1-1] [editable]',
+            };
+          }
           snapshotCount += 1;
           if (snapshotCount === 1) {
             return {
@@ -538,5 +545,191 @@ describe('task mode switching (对话 / 任务)', () => {
       'find_textbox',
       'type:r2-1',
     ]);
+  });
+});
+
+import { cloudSessionLaunchResponseSchema } from '../shared/desktop/cloud-sessions.js';
+
+describe('T0 Guardrails: UT-02 (origin allowlists), UT-03 (task mode toggle), UT-04 (rootRef dedup)', () => {
+  test('UT-02: rejects non-writeOrigin entryUrl and declares split writeOrigins/navigationOrigins', async () => {
+    assert.deepEqual(geminiWebProvider.writeOrigins, ['https://gemini.google.com']);
+    assert.ok(geminiWebProvider.navigationOrigins.includes('https://gemini.google.com'));
+    assert.ok(geminiWebProvider.navigationOrigins.includes('https://accounts.google.com'));
+    assert.ok(geminiWebProvider.navigationOrigins.includes('https://myaccount.google.com'));
+
+    let invoked = false;
+    const driver: CloudSessionBrowserDriver = {
+      async invoke() {
+        invoked = true;
+        return { text: '' };
+      },
+    };
+    const res = await launchCloudSession(
+      {
+        branchName: 'feat/evil',
+        promptText: 'secret prompt',
+        provider: geminiWebProvider,
+        entryUrl: 'https://evil.example.com/phish',
+      },
+      driver,
+    );
+    assert.equal(res.status, 'failed');
+    assert.equal(invoked, false);
+  });
+
+  test('UT-03: skips clicking task mode toggle when already [selected] or [pressed]', async () => {
+    const tabId = randomUUID();
+    const calls: Array<{ name: string; args: Record<string, unknown> }> = [];
+    const driver: CloudSessionBrowserDriver = {
+      async invoke(call) {
+        calls.push({ name: call.name, args: call.args });
+        if (call.name === 'browser_open_tab') {
+          return {
+            text: `tabId: ${tabId}\n已打开 https://gemini.google.com/app\n页面标题：Gemini`,
+          };
+        }
+        if (call.name === 'browser_snapshot') {
+          const find = call.args.find as { name?: string; editable?: boolean } | undefined;
+          if (find?.name === '任务') {
+            return {
+              text: 'url: https://gemini.google.com/app\ntitle: Gemini\nmatches: 1\n- tab "任务" [ref=r1-1] [selected]',
+            };
+          }
+          if (find?.editable) {
+            return {
+              text: 'url: https://gemini.google.com/app\ntitle: Gemini\nmatches: 1\n- textbox "Ask Gemini" [ref=r2-1] [editable]',
+            };
+          }
+          return {
+            text: 'url: https://gemini.google.com/app\ntitle: Gemini\n- textbox "Ask Gemini" [ref=r2-1] [editable]',
+          };
+        }
+        if (call.name === 'browser_type') {
+          return {
+            text: '已输入文本。\n当前地址：https://gemini.google.com/app\n页面标题：Gemini',
+          };
+        }
+        throw new Error(`Unexpected call: ${call.name}`);
+      },
+    };
+
+    const res = await launchCloudSession(
+      {
+        branchName: 'feat/already-task',
+        promptText: 'Build feature X',
+        provider: geminiWebProvider,
+        sessionKind: 'task',
+        mode: 'prefill',
+        pollIntervalMs: 1,
+      },
+      driver,
+    );
+    assert.equal(res.status, 'prefilled');
+    assert.equal(calls.filter((c) => c.name === 'browser_click').length, 0);
+  });
+
+  test('UT-04: rootRef prompt state skips already_present, uses clear:false on empty, clear:true on other draft', async () => {
+    const prompt =
+      'Implement the branch wave scheduler with adaptive backoff and actionable event gating.';
+    const makeDriver = (rootSnapText: string) => {
+      const tabId = randomUUID();
+      const typeCalls: Array<Record<string, unknown>> = [];
+      const driver: CloudSessionBrowserDriver = {
+        async invoke(call) {
+          if (call.name === 'browser_open_tab') {
+            return {
+              text: `tabId: ${tabId}\n已打开 https://gemini.google.com/app\n页面标题：Gemini`,
+            };
+          }
+          if (call.name === 'browser_snapshot') {
+            if (call.args.rootRef) {
+              return { text: rootSnapText };
+            }
+            return {
+              text: 'url: https://gemini.google.com/app\ntitle: Gemini\nmatches: 1\n- textbox "Ask Gemini" [ref=r1-1] [editable]',
+            };
+          }
+          if (call.name === 'browser_type') {
+            typeCalls.push(call.args);
+            return {
+              text: '已输入文本。\n当前地址：https://gemini.google.com/app\n页面标题：Gemini',
+            };
+          }
+          throw new Error(`Unexpected call: ${call.name}`);
+        },
+      };
+      return { driver, typeCalls };
+    };
+
+    // Case 1: already_present -> skip browser_type
+    const c1 = makeDriver(
+      `url: https://gemini.google.com/app\ntitle: Gemini\n- textbox "Ask Gemini" [ref=r1-1] [editable]\n  - text "${prompt}"`,
+    );
+    const r1 = await launchCloudSession(
+      {
+        branchName: 'feat/dedup-1',
+        promptText: prompt,
+        provider: geminiWebProvider,
+        mode: 'prefill',
+        pollIntervalMs: 1,
+      },
+      c1.driver,
+    );
+    assert.equal(r1.status, 'prefilled');
+    assert.equal(c1.typeCalls.length, 0);
+
+    // Case 2: empty -> clear: false
+    const c2 = makeDriver(
+      'url: https://gemini.google.com/app\ntitle: Gemini\n- textbox "Ask Gemini" [ref=r1-1] [editable]',
+    );
+    const r2 = await launchCloudSession(
+      {
+        branchName: 'feat/dedup-2',
+        promptText: prompt,
+        provider: geminiWebProvider,
+        mode: 'prefill',
+        pollIntervalMs: 1,
+      },
+      c2.driver,
+    );
+    assert.equal(r2.status, 'prefilled');
+    assert.equal(c2.typeCalls.length, 1);
+    assert.equal(c2.typeCalls[0]?.clear, false);
+
+    // Case 3: has_other_text -> clear: true
+    const c3 = makeDriver(
+      'url: https://gemini.google.com/app\ntitle: Gemini\n- textbox "Ask Gemini" [ref=r1-1] [editable]\n  - text "stale unrelated draft"',
+    );
+    const r3 = await launchCloudSession(
+      {
+        branchName: 'feat/dedup-3',
+        promptText: prompt,
+        provider: geminiWebProvider,
+        mode: 'prefill',
+        pollIntervalMs: 1,
+      },
+      c3.driver,
+    );
+    assert.equal(r3.status, 'prefilled');
+    assert.equal(c3.typeCalls.length, 1);
+    assert.equal(c3.typeCalls[0]?.clear, true);
+  });
+
+  test('response schema uses looseObject and accepts non-uuid tabId & extra forward-compatible fields', () => {
+    const parsed = cloudSessionLaunchResponseSchema.parse({
+      results: [
+        {
+          branchName: 'feat/a',
+          providerId: 'gemini-web',
+          status: 'prefilled',
+          tabId: 'tab-non-uuid-1',
+          promptText: 'hello',
+          message: 'ok',
+          extraField: true,
+        },
+      ],
+      serverVersion: 2,
+    });
+    assert.equal(parsed.results[0]?.tabId, 'tab-non-uuid-1');
   });
 });

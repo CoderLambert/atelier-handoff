@@ -1,7 +1,7 @@
 /**
  * @file 注册云端 Web 会话批量启动的运行时 HTTP 接口。
  * @implementation 接收前端提交的子分支任务列表，校验后通过桌面内置浏览器 IPC 错峰启动 Gemini Web 等云端会话并返回逐项结果。
- * @updated 2026-12-22T20:52:00-08:00
+ * @updated 2026-12-23T05:25:00-08:00
  */
 import { randomUUID } from 'node:crypto';
 import { AppError } from '#shared/errors.js';
@@ -18,13 +18,23 @@ import { json } from '../response.js';
 import type { RouteHandler } from '../types.js';
 
 export interface CloudSessionRouteDeps {
-  readonly createDriver?: (projectId: string, runId: string) => CloudSessionBrowserDriver;
+  readonly createDriver?: (
+    projectId: string,
+    runId: string,
+    origins?: { writeOrigins?: readonly string[]; navigationOrigins?: readonly string[] },
+  ) => CloudSessionBrowserDriver;
 }
 
 export function createCloudSessionRoutes(deps: CloudSessionRouteDeps = {}): RouteHandler {
   const createDriver =
     deps.createDriver ??
-    ((projectId: string, runId: string) => createDesktopBrowserSessionDriver({ projectId, runId }));
+    ((projectId, runId, origins) =>
+      createDesktopBrowserSessionDriver({
+        projectId,
+        runId,
+        writeOrigins: origins?.writeOrigins,
+        navigationOrigins: origins?.navigationOrigins,
+      }));
 
   return ({ req, res, method, parts }) => {
     if (
@@ -49,7 +59,10 @@ export function createCloudSessionRoutes(deps: CloudSessionRouteDeps = {}): Rout
         );
       }
       signal.throwIfAborted();
-      const driver = createDriver(parsed.projectId, randomUUID());
+      const driver = createDriver(parsed.projectId, randomUUID(), {
+        writeOrigins: provider.writeOrigins,
+        navigationOrigins: provider.navigationOrigins,
+      });
       const results = await launchCloudSessionBatch(
         parsed.tasks.map((task) => ({
           branchName: task.branchName,

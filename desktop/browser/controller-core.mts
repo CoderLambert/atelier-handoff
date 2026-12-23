@@ -1,7 +1,7 @@
 /**
  * @file 实现项目原生浏览器控制器的纯运行时核心逻辑（按 tabId 隔离控制权与后台离屏视口）。
  * @implementation 通过依赖注入解耦 Electron 原生 API，支持按 tabId 独立人工接管/交还、后台非零初始离屏尺寸、关闭后台节流与单测直接覆盖。
- * @updated 2026-12-23T00:00:00+08:00
+ * @updated 2026-12-23T05:25:00-08:00
  */
 import type {
   BrowserWindow,
@@ -478,6 +478,7 @@ export function createBrowserControllerCore(host: BrowserHost, runtime: BrowserC
 
     if (slots !== undefined) {
       const seen = new Set<string>();
+      const validSlots: typeof slots = [];
       const targets: Array<{
         tab: BrowserTab;
         rect: { x: number; y: number; width: number; height: number };
@@ -489,7 +490,31 @@ export function createBrowserControllerCore(host: BrowserHost, runtime: BrowserC
         const clipped = clipSlotBounds(slot.bounds, zoom, containerRect);
         if (!clipped) continue;
         seen.add(slot.tabId);
+        validSlots.push(slot);
         targets.push({ tab, rect: clipped });
+      }
+      if (slots.length > 0 && validSlots.length < 2) {
+        if (publishedLayout?.projectId === projectId) {
+          publishedLayout = { projectId, bounds };
+        }
+        if (validSlots.length === 1 && targets[0]) {
+          const single = targets[0].tab;
+          for (const existing of [...visibleTabs]) {
+            if (existing !== single) detachTabView(existing);
+          }
+          if (!visibleTabs.has(single)) {
+            owner.contentView.addChildView(single.view);
+            visibleTabs.add(single);
+            state(projectId, single);
+          }
+          single.view.setBounds(containerRect);
+          return;
+        }
+        hideVisible(projectId);
+        return;
+      }
+      if (publishedLayout?.projectId === projectId && validSlots.length !== slots.length) {
+        publishedLayout = { projectId, bounds, slots: validSlots };
       }
       const targetTabs = new Set(targets.map((item) => item.tab));
       for (const existing of [...visibleTabs]) {
@@ -528,6 +553,13 @@ export function createBrowserControllerCore(host: BrowserHost, runtime: BrowserC
     tabs.delete(tab.id);
     human.delete(tab.id);
     transferring.delete(tab.id);
+    if (publishedLayout?.projectId === projectId && publishedLayout.slots) {
+      const remainingSlots = publishedLayout.slots.filter((slot) => slot.tabId !== tab.id);
+      publishedLayout =
+        remainingSlots.length >= 2
+          ? { projectId, bounds: publishedLayout.bounds, slots: remainingSlots }
+          : { projectId, bounds: publishedLayout.bounds };
+    }
     tab.operation?.retire(error);
     tab.operation?.abort.abort();
     if (visibleTabs.has(tab)) detachTabView(tab);
@@ -713,7 +745,11 @@ export function createBrowserControllerCore(host: BrowserHost, runtime: BrowserC
         if (request.action === 'release') {
           const released = resolveControlTab(projectId, request.tabId);
           human.delete(released.id);
-          agentTarget.set(projectId, released.id);
+          const currentAgentId = agentTarget.get(projectId);
+          const currentAgentTab = currentAgentId ? tabs.get(currentAgentId) : undefined;
+          if (!currentAgentTab || !ownsTab(currentAgentTab) || currentAgentId === released.id) {
+            agentTarget.set(projectId, released.id);
+          }
           released.refs.clear();
           if (
             visibleTabs.has(released) &&

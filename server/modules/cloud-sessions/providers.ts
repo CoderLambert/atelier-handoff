@@ -1,7 +1,7 @@
 /**
  * @file 定义云端 Web 编程会话适配器契约与 Gemini Web 内置配置。
  * @implementation 通过无障碍角色语义定位输入区与发送按钮，避免依赖脆弱的混淆 CSS 选择器，并识别登录重定向与会话持久化 URL。
- * @updated 2026-12-22T20:48:00-08:00
+ * @updated 2026-12-23T05:25:00-08:00
  */
 import type { DesktopBrowserSnapshotFind } from '#shared/desktop/browser.js';
 
@@ -9,6 +9,8 @@ export interface CloudSessionProvider {
   readonly id: string;
   readonly displayName: string;
   readonly entryUrl: string;
+  readonly writeOrigins: readonly string[];
+  readonly navigationOrigins: readonly string[];
   readonly taskModeFindQueries?: readonly DesktopBrowserSnapshotFind[];
   readonly inputFindQueries: readonly DesktopBrowserSnapshotFind[];
   readonly sendButtonFindQueries: readonly DesktopBrowserSnapshotFind[];
@@ -33,6 +35,12 @@ export const geminiWebProvider: CloudSessionProvider = {
   id: 'gemini-web',
   displayName: 'Gemini Web',
   entryUrl: 'https://gemini.google.com/app',
+  writeOrigins: ['https://gemini.google.com'],
+  navigationOrigins: [
+    'https://gemini.google.com',
+    'https://accounts.google.com',
+    'https://myaccount.google.com',
+  ],
   taskModeFindQueries: [
     { role: 'tab', name: '任务' },
     { role: 'button', name: '任务' },
@@ -50,10 +58,8 @@ export const geminiWebProvider: CloudSessionProvider = {
     { role: 'button', name: '提问' },
   ],
   stopButtonFindQueries: [
-    { role: 'button', name: '停止生成' },
     { role: 'button', name: '停止' },
     { role: 'button', name: 'Stop' },
-    { role: 'button', name: 'Stop generating' },
   ],
   submitViaEnterFallback: true,
   isAuthWallUrl(rawUrl: string): boolean {
@@ -84,3 +90,9 @@ export const geminiWebProvider: CloudSessionProvider = {
 export const cloudSessionProviders: ReadonlyMap<string, CloudSessionProvider> = new Map([
   [geminiWebProvider.id, geminiWebProvider],
 ]);
+
+export function isOriginAllowed(rawUrl: string, allowedOrigins: readonly string[]): boolean {
+  const parsed = parseSafeUrl(rawUrl);
+  if (!parsed) return false;
+  return allowedOrigins.includes(parsed.origin);
+}

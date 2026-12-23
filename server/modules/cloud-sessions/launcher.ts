@@ -1,10 +1,10 @@
 /**
  * @file 编排云端 Web 会话的一键打开、语义注入、预填/自动发送及批量错峰启动。
  * @implementation 复用桌面内置浏览器多标签与 CDP 无障碍快照协议；遇登录墙停止等待人工接管，遇前端改版定位失败则降级返回剪贴板兜底状态。
- * @updated 2026-12-22T20:48:00-08:00
+ * @updated 2026-12-23T05:25:00-08:00
  */
 import type { DesktopBrowserToolName } from '#shared/desktop/browser.js';
-import type { CloudSessionProvider } from './providers.js';
+import { isOriginAllowed, type CloudSessionProvider } from './providers.js';
 
 export type CloudSessionLaunchMode = 'prefill' | 'auto-send';
 export type CloudSessionKind = 'task' | 'chat';
@@ -100,6 +100,86 @@ export function parseSnapshotUrl(text: string): string | undefined {
   return match?.[1];
 }
 
+export type EditablePromptState = 'already_present' | 'empty' | 'has_other_text';
+
+const PROMPT_FINGERPRINT_LEN = 160;
+
+function normalizePromptText(raw: string): string {
+  return raw.replace(/\s+/g, ' ').trim();
+}
+
+function extractEditableSubtreeText(snapshotText: string): string {
+  const parts: string[] = [];
+  for (const line of snapshotText.split('\n')) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('url:') || trimmed.startsWith('title:')) continue;
+    const valueMatch = /\bvalue=("(?:[^"\\]|\\.)*")/.exec(trimmed);
+    if (valueMatch?.[1]) {
+      try {
+        const parsed = JSON.parse(valueMatch[1]) as unknown;
+        if (typeof parsed === 'string' && parsed.trim()) parts.push(parsed);
+      } catch {
+        /* ignore malformed quoted value */
+      }
+    }
+    const textMatch = /^-\s+text\s+("(?:[^"\\]|\\.)*")/.exec(trimmed);
+    if (textMatch?.[1]) {
+      try {
+        const parsed = JSON.parse(textMatch[1]) as unknown;
+        if (typeof parsed === 'string' && parsed.trim()) parts.push(parsed);
+      } catch {
+        /* ignore malformed quoted text */
+      }
+    }
+  }
+  return normalizePromptText(parts.join(' '));
+}
+
+export async function inspectEditablePromptState(
+  driver: CloudSessionBrowserDriver,
+  tabId: string,
+  inputRef: string,
+  promptText: string,
+  signal?: AbortSignal,
+): Promise<EditablePromptState> {
+  try {
+    const snap = await driver.invoke(
+      {
+        name: 'browser_snapshot',
+        tabId,
+        args: { rootRef: inputRef, maxNodes: 80 },
+      },
+      signal,
+    );
+    const existing = extractEditableSubtreeText(snap.text ?? '');
+    if (!existing) return 'empty';
+    const targetNorm = normalizePromptText(promptText);
+    const fingerprint = targetNorm.slice(0, PROMPT_FINGERPRINT_LEN);
+    if (fingerprint && existing.includes(fingerprint)) {
+      return 'already_present';
+    }
+    return 'has_other_text';
+  } catch {
+    // Graceful fallback when rootRef read fails due to site AXTree changes (ADR 5.4)
+    return 'empty';
+  }
+}
+
+function parseSnapshotFirstMatch(text: string): { ref?: string; line?: string } {
+  if (text.includes('(no matching elements)')) return {};
+  for (const line of text.split('\n')) {
+    if (line.includes('[disabled]')) continue;
+    const match = /\[ref=(r[1-9]\d*-[1-9]\d*)\]/.exec(line);
+    if (match?.[1]) return { ref: match[1], line };
+  }
+  return {};
+}
+
+function isControlAlreadyActive(line: string | undefined): boolean {
+  if (!line) return false;
+  return line.includes('[selected]') || line.includes('[pressed]') || line.includes('[checked]');
+}
+
 export function parseSnapshotFirstRef(text: string): string | undefined {
   if (text.includes('(no matching elements)')) return undefined;
   for (const line of text.split('\n')) {
@@ -117,7 +197,7 @@ async function findFirstRefWithRetries(
   maxAttempts: number,
   pollIntervalMs: number,
   signal?: AbortSignal,
-): Promise<{ ref?: string; latestUrl?: string }> {
+): Promise<{ ref?: string; line?: string; latestUrl?: string }> {
   let latestUrl: string | undefined;
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     signal?.throwIfAborted();
@@ -132,8 +212,8 @@ async function findFirstRefWithRetries(
       );
       const text = snap.text ?? '';
       latestUrl = parseSnapshotUrl(text) ?? latestUrl;
-      const ref = parseSnapshotFirstRef(text);
-      if (ref) return { ref, latestUrl };
+      const matched = parseSnapshotFirstMatch(text);
+      if (matched.ref) return { ref: matched.ref, line: matched.line, latestUrl };
     }
     if (attempt + 1 < maxAttempts) {
       await defaultSleep(pollIntervalMs, signal);
@@ -160,6 +240,16 @@ export async function launchCloudSession(
   } = request;
 
   const entryUrl = request.entryUrl ?? provider.entryUrl;
+  if (!isOriginAllowed(entryUrl, provider.writeOrigins)) {
+    return {
+      branchName,
+      providerId: provider.id,
+      status: 'failed',
+      currentUrl: entryUrl,
+      promptText,
+      message: `入口地址 ${entryUrl} 不在 ${provider.displayName} 允许的写操作源白名单内。`,
+    };
+  }
   const opened = await driver.invoke(
     {
       name: 'browser_open_tab',
@@ -209,16 +299,20 @@ export async function launchCloudSession(
       signal,
     );
     if (taskToggle.ref) {
-      await driver.invoke(
-        {
-          name: 'browser_click',
-          tabId,
-          args: { target: taskToggle.ref },
-        },
-        signal,
-      );
-      taskModeSwitched = true;
-      await defaultSleep(Math.min(pollIntervalMs, 300), signal);
+      if (isControlAlreadyActive(taskToggle.line)) {
+        taskModeSwitched = true;
+      } else {
+        await driver.invoke(
+          {
+            name: 'browser_click',
+            tabId,
+            args: { target: taskToggle.ref },
+          },
+          signal,
+        );
+        taskModeSwitched = true;
+        await defaultSleep(Math.min(pollIntervalMs, 300), signal);
+      }
     }
   }
 
@@ -256,20 +350,30 @@ export async function launchCloudSession(
     };
   }
 
-  const typed = await driver.invoke(
-    {
-      name: 'browser_type',
-      tabId,
-      args: {
-        target: located.ref,
-        text: promptText,
-        clear: false,
-        submit: false,
-      },
-    },
+  const promptState = await inspectEditablePromptState(
+    driver,
+    tabId,
+    located.ref,
+    promptText,
     signal,
   );
-  const urlAfterType = parseSnapshotUrl(typed.text ?? '') ?? currentUrl;
+  let urlAfterType = currentUrl;
+  if (promptState !== 'already_present') {
+    const typed = await driver.invoke(
+      {
+        name: 'browser_type',
+        tabId,
+        args: {
+          target: located.ref,
+          text: promptText,
+          clear: promptState === 'has_other_text',
+          submit: false,
+        },
+      },
+      signal,
+    );
+    urlAfterType = parseSnapshotUrl(typed.text ?? '') ?? currentUrl;
+  }
 
   if (mode === 'prefill') {
     return {
