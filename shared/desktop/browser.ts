@@ -6,7 +6,7 @@
 import { z } from 'zod';
 
 export const desktopBrowserProtocolVersion = 2;
-export const desktopBrowserDefaultUrl = 'https://www.google.com/';
+export const desktopBrowserDefaultUrl = 'https://gemini.google.com/app';
 
 export function resolveDesktopBrowserInput(raw: string): string {
   const value = raw.trim();

@@ -20,6 +20,11 @@ import { useUpdateDesktopBrowserAccess } from '@/use-query/browser/use-update-de
 import { ArrowLeft, ArrowRight, Bot, Globe, Home, Plus, RotateCw, Settings, X } from 'lucide-react';
 import { BrowserDownloads } from './downloads';
 import { CloudSessionLauncherDialog } from './cloud-session-launcher-dialog';
+import {
+  readBrowserHomeUrl,
+  resetBrowserHomeUrl,
+  saveBrowserHomeUrl,
+} from './home-url';
 import { BrowserVimiumSettings } from './vimium-settings';
 import { deriveDesktopBrowserStatus } from './desktop-browser-status';
 import { useDesktopBrowser, useDesktopBrowserPanelActions } from './use-desktop-browser';
@@ -48,6 +53,10 @@ export function DesktopBrowser({
   const newTab = useRef<HTMLButtonElement>(null);
   const shouldFocusTabAfterClose = useRef(false);
   const [addresses, setAddresses] = useState<Record<string, string>>({});
+  const [homeUrl, setHomeUrl] = useState<string>(() => readBrowserHomeUrl());
+  const [homeUrlDraft, setHomeUrlDraft] = useState<string>(() => readBrowserHomeUrl());
+  const [homeUrlNotice, setHomeUrlNotice] = useState<string | null>(null);
+  const [cloudLaunchStatus, setCloudLaunchStatus] = useState<string | null>(null);
   const [error, setError] = useState<{ cause: unknown } | null>(null);
   const [pending, setPending] = useState<BrowserAction | null>(null);
   const bridge = window.atelierDesktop;
@@ -80,7 +89,7 @@ export function DesktopBrowser({
     hasAgentTab: Boolean(agentTab),
     differentAgentTab,
   });
-  const status = derivedStatus.key ? t(derivedStatus.key) : statusError;
+  const status = cloudLaunchStatus ?? (derivedStatus.key ? t(derivedStatus.key) : statusError);
   const statusTone = derivedStatus.tone;
   const showAgentTarget = derivedStatus.showAgentTarget && Boolean(agentTab);
 
@@ -102,7 +111,7 @@ export function DesktopBrowser({
     pending: Boolean(pending),
     transferring,
     canReload: Boolean(state?.control && activeTab),
-    onNewTab: () => void command('new-tab'),
+    onNewTab: () => void command('open-tab', homeUrl),
     onReload: () => void command('reload'),
   });
 
@@ -199,10 +208,12 @@ export function DesktopBrowser({
         {bridge ? (
           <>
             <CloudSessionLauncherDialog
-              key={`cloud-${projectId}`}
+              key={`cloud-${projectId}-${homeUrl}`}
               projectId={projectId}
               state={state}
               bridge={bridge}
+              defaultEntryUrl={homeUrl}
+              onStatusChange={setCloudLaunchStatus}
             />
             <BrowserDownloads key={projectId} projectId={projectId} state={state} bridge={bridge} />
           </>
@@ -287,6 +298,56 @@ export function DesktopBrowser({
                 </div>
               ) : null}
             </section>
+            <section className="desktop-browser-settings-section" aria-label="默认主页">
+              <h3>默认主页</h3>
+              <p>新建标签页和点击主页按钮时默认打开的网址。</p>
+              <div className="flex items-center gap-2">
+                <Input
+                  aria-label="默认主页地址"
+                  value={homeUrlDraft}
+                  onChange={(event) => {
+                    setHomeUrlDraft(event.target.value);
+                    setHomeUrlNotice(null);
+                  }}
+                  placeholder={desktopBrowserDefaultUrl}
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    const saved = saveBrowserHomeUrl(homeUrlDraft);
+                    if (!saved) {
+                      setHomeUrlNotice('请输入有效的 HTTP 或 HTTPS 网址。');
+                      return;
+                    }
+                    setHomeUrl(saved);
+                    setHomeUrlDraft(saved);
+                    setHomeUrlNotice('默认主页已保存。');
+                  }}
+                >
+                  保存
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    const reset = resetBrowserHomeUrl();
+                    setHomeUrl(reset);
+                    setHomeUrlDraft(reset);
+                    setHomeUrlNotice('已恢复默认主页。');
+                  }}
+                >
+                  恢复默认
+                </Button>
+              </div>
+              {homeUrlNotice ? (
+                <p className="text-xs text-muted-foreground" role="status">
+                  {homeUrlNotice}
+                </p>
+              ) : null}
+            </section>
             {isDesktopBrowserExtensionsAvailable() ? (
               <BrowserVimiumSettings key={projectId} projectId={projectId} />
             ) : null}
@@ -354,7 +415,7 @@ export function DesktopBrowser({
           aria-label={t('navigation.home')}
           title={t('navigation.home')}
           disabled={disabled || !activeTab}
-          onClick={() => void command('navigate', desktopBrowserDefaultUrl)}
+          onClick={() => void command('navigate', homeUrl)}
         >
           <Home data-icon="inline-start" aria-hidden="true" />
         </Button>

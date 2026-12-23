@@ -52,13 +52,17 @@ export function CloudSessionLauncherDialog({
   projectId,
   state,
   bridge,
+  defaultEntryUrl,
+  onStatusChange,
 }: {
   projectId: string;
   state?: DesktopBrowserState;
   bridge: DesktopBrowserBridge;
+  defaultEntryUrl?: string;
+  onStatusChange?: (message: string | null) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [entryUrl, setEntryUrl] = useState(DEFAULT_ENTRY_URL);
+  const [entryUrl, setEntryUrl] = useState(defaultEntryUrl || DEFAULT_ENTRY_URL);
   const [sessionKind, setSessionKind] = useState<'task' | 'chat'>('task');
   const [mode, setMode] = useState<'prefill' | 'auto-send'>('prefill');
   const [tasks, setTasks] = useState<DraftTask[]>(DEFAULT_TASKS);
@@ -103,11 +107,17 @@ export function CloudSessionLauncherDialog({
     }
 
     try {
+      // Close the modal first so Electron re-attaches the native WebContentsView;
+      // CDP mouse clicks (task toggle / send button) require an attached visible view.
+      setOpen(false);
+      onStatusChange?.('正在启动 Gemini Web 云端会话…');
+      await new Promise((resolve) => setTimeout(resolve, 250));
+
       // Ensure desktop browser is in agent-controllable mode before dispatching IPC tool calls.
       if (state?.control) {
         await bridge.command(projectId, 'release');
       }
-      await launch.mutateAsync({
+      const response = await launch.mutateAsync({
         projectId,
         providerId: 'gemini-web',
         sessionKind,
@@ -115,8 +125,14 @@ export function CloudSessionLauncherDialog({
         staggerMs: 2_000,
         tasks: validTasks,
       });
+      const summary = response.results
+        .map((item) => `${item.branchName}: ${STATUS_LABELS[item.status]}（${item.message}）`)
+        .join(' | ');
+      onStatusChange?.(summary || null);
     } catch (error) {
-      setLocalError(error instanceof Error ? error.message : String(error));
+      const msg = error instanceof Error ? error.message : String(error);
+      setLocalError(msg);
+      onStatusChange?.(`云端会话启动失败：${msg}`);
     }
   }
 
