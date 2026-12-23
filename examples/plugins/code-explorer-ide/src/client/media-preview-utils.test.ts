@@ -159,3 +159,38 @@ test('isOversizedMediaFile flags files above MAX_INLINE_MEDIA_PREVIEW_BYTES', ()
   assert.equal(isOversizedMediaFile(MAX_INLINE_MEDIA_PREVIEW_BYTES), false);
   assert.equal(isOversizedMediaFile(MAX_INLINE_MEDIA_PREVIEW_BYTES + 1), true);
 });
+
+test('classifyEditorFile and resolveAvailableViewers support docx, excel spreadsheets, and csv/tsv toggle', () => {
+  const docx = classifyEditorFile('docs/proposal.docx');
+  assert.equal(docx.kind, 'docx');
+  assert.equal(docx.isMedia, true);
+  assert.equal(docx.previewFileType, 'docx');
+  assert.equal(docx.supportsSourceToggle, false);
+
+  const xlsx = classifyEditorFile('finance/q4.xlsx');
+  assert.equal(xlsx.kind, 'spreadsheet');
+  assert.equal(xlsx.isMedia, true);
+  assert.equal(xlsx.previewFileType, 'xlsx');
+
+  const xls = classifyEditorFile('finance/old.xls');
+  assert.equal(xls.kind, 'spreadsheet');
+  assert.equal(xls.previewFileType, 'xls');
+
+  const csv = classifyEditorFile('data/metrics.csv');
+  assert.equal(csv.kind, 'csv');
+  assert.equal(csv.isMedia, true);
+  assert.equal(csv.supportsSourceToggle, true);
+  assert.deepEqual(
+    resolveAvailableViewers('data/metrics.csv', []).map((v) => v.id),
+    [BUILTIN_VIEWER_MEDIA, BUILTIN_VIEWER_CODE],
+  );
+
+  const tsv = classifyEditorFile('data/metrics.tsv');
+  assert.equal(tsv.kind, 'csv');
+  assert.equal(tsv.previewFileType, 'xlsx');
+  assert.equal(tsv.supportsSourceToggle, true);
+  assert.deepEqual(
+    resolveAvailableViewers('data/metrics.tsv', []).map((v) => v.id),
+    [BUILTIN_VIEWER_MEDIA, BUILTIN_VIEWER_CODE],
+  );
+});

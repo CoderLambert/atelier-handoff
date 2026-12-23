@@ -94,3 +94,49 @@ test('previewRegistry prioritizes Atelier pro adapters for image, svg, pdf, and 
     assert.equal(plugin.id, expectedPluginId, `expected ${expectedPluginId} for ${file.name}`);
   }
 });
+
+test('toFileInfo and previewRegistry route docx, xlsx, xls, xlsm, ods, csv, and tsv cleanly', () => {
+  const registry = previewRegistry();
+  const docx = toFileInfo({
+    name: 'proposal.docx',
+    size: 12000,
+    url: '/api/raw?path=proposal.docx',
+  });
+  assert.equal(docx.fileType, 'docx');
+  assert.equal(registry.resolve(docx)?.id, 'atelier.pro-docx');
+
+  const xlsx = toFileInfo({ name: 'budget.xlsx', size: 24000, url: '/api/raw?path=budget.xlsx' });
+  assert.equal(xlsx.fileType, 'xlsx');
+  assert.equal(registry.resolve(xlsx)?.id, 'atelier.spreadsheet');
+
+  const xls = toFileInfo({ name: 'legacy.xls', size: 8000, url: '/api/raw?path=legacy.xls' });
+  assert.equal(xls.fileType, 'xls');
+  assert.equal(registry.resolve(xls)?.id, 'atelier.spreadsheet');
+
+  const xlsm = toFileInfo({ name: 'macros.xlsm', size: 8000, url: '/api/raw?path=macros.xlsm' });
+  assert.equal(xlsm.fileType, 'xlsx');
+
+  const ods = toFileInfo({ name: 'calc.ods', size: 8000, url: '/api/raw?path=calc.ods' });
+  assert.equal(ods.fileType, 'xlsx');
+
+  const tsv = toFileInfo({ name: 'metrics.tsv', size: 1024, url: '/api/raw?path=metrics.tsv' });
+  assert.equal(tsv.fileType, 'xlsx');
+  assert.equal(tsv.type, 'text/tab-separated-values');
+  assert.equal(registry.resolve(tsv)?.id, 'atelier.spreadsheet');
+
+  const dirtyQuotedCsv = toFileInfo({
+    name: 'quoted.csv',
+    text: 'name,note\nAlice,"hello, world"',
+    fileType: 'csv',
+  });
+  assert.equal(dirtyQuotedCsv.fileType, 'csv');
+
+  const dirtyTsv = toFileInfo({
+    name: 'metrics.tsv',
+    bytes: new TextEncoder().encode('a\tb\n1\t2').buffer,
+    mimeType: 'text/tab-separated-values',
+    fileType: 'xlsx',
+  });
+  assert.equal(dirtyTsv.fileType, 'xlsx');
+  assert.equal(registry.resolve(dirtyTsv)?.id, 'atelier.spreadsheet');
+});

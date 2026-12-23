@@ -438,7 +438,7 @@ export function CodeViewerSurface({
       setMediaError('');
       setMediaOversized(false);
 
-      if (fileMeta.kind === 'svg' && isDirty) {
+      if (fileMeta.supportsSourceToggle && isDirty) {
         setMediaLoading(false);
         return;
       }
@@ -886,11 +886,11 @@ export function CodeViewerSurface({
   );
   const canFindRefs = Boolean(sdk.workbench?.diagnostics && projectId && filePath && !filePath.startsWith('@external/'));
   const language = inferLanguage(filePath);
-  const dirtySvgBytes = useMemo(() => {
-    if (!isMediaPreviewActive || fileMeta.kind !== 'svg' || !isDirty) return undefined;
+  const dirtyInlineBytes = useMemo(() => {
+    if (!isMediaPreviewActive || !fileMeta.supportsSourceToggle || !isDirty) return undefined;
     const encoded = new TextEncoder().encode(content);
     return encoded.buffer.slice(encoded.byteOffset, encoded.byteOffset + encoded.byteLength);
-  }, [content, fileMeta.kind, isDirty, isMediaPreviewActive]);
+  }, [content, fileMeta.supportsSourceToggle, isDirty, isMediaPreviewActive]);
   const pendingCloseTab = pendingClosePath
     ? getEditorTab(editorTabs.state, pendingClosePath)
     : undefined;
@@ -1474,8 +1474,8 @@ export function CodeViewerSurface({
                   key={`${projectId ?? 'none'}:${filePath}:${reloadNonce}:${isDirty ? 'dirty' : 'clean'}`}
                   id={`${projectId ?? 'none'}:${filePath}:${reloadNonce}`}
                   name={basename(filePath)}
-                  {...(dirtySvgBytes
-                    ? { bytes: dirtySvgBytes }
+                  {...(dirtyInlineBytes
+                    ? { bytes: dirtyInlineBytes }
                     : { url: rawMediaUrl ?? undefined })}
                   size={fileSize}
                   mimeType={fileMeta.mimeType}

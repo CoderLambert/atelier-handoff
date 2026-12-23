@@ -30,6 +30,13 @@ const SAFE_MEDIA_MIME_BY_EXT: Readonly<Record<string, string>> = Object.freeze({
   '.m4a': 'audio/mp4',
   '.flac': 'audio/flac',
   '.pdf': 'application/pdf',
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.xls': 'application/vnd.ms-excel',
+  '.xlsm': 'application/vnd.ms-excel.sheet.macroEnabled.12',
+  '.ods': 'application/vnd.oasis.opendocument.spreadsheet',
+  '.csv': 'text/csv; charset=utf-8',
+  '.tsv': 'text/tab-separated-values; charset=utf-8',
 });
 
 export function resolveRawMediaMimeType(filePath: string): string {

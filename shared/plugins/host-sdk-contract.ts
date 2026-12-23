@@ -306,7 +306,18 @@ export interface AtelierHostFilePreviewProps {
   readonly size?: number;
   readonly mimeType?: string;
   readonly fileType?:
-    'image' | 'svg' | 'video' | 'audio' | 'pdf' | 'markdown' | 'csv' | 'code' | 'text';
+    | 'image'
+    | 'svg'
+    | 'video'
+    | 'audio'
+    | 'pdf'
+    | 'docx'
+    | 'xlsx'
+    | 'xls'
+    | 'markdown'
+    | 'csv'
+    | 'code'
+    | 'text';
   readonly className?: string;
   readonly onError?: (error: { readonly code?: string; readonly message: string }) => void;
 }

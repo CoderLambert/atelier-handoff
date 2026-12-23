@@ -260,3 +260,29 @@ test('returns 413 FILE_TOO_LARGE when raw media exceeds configured limit', async
     await fx.close();
   }
 });
+
+test('maps Office and spreadsheet extensions to safe MIME types', async () => {
+  const { resolveRawMediaMimeType } = await import('#server/http/projects/raw-file.js');
+  assert.equal(
+    resolveRawMediaMimeType('docs/proposal.docx'),
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  );
+  assert.equal(
+    resolveRawMediaMimeType('sheets/budget.xlsx'),
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  );
+  assert.equal(resolveRawMediaMimeType('sheets/legacy.xls'), 'application/vnd.ms-excel');
+  assert.equal(resolveRawMediaMimeType('data/table.csv'), 'text/csv; charset=utf-8');
+  assert.equal(
+    resolveRawMediaMimeType('data/table.tsv'),
+    'text/tab-separated-values; charset=utf-8',
+  );
+  assert.equal(
+    resolveRawMediaMimeType('sheets/macro.xlsm'),
+    'application/vnd.ms-excel.sheet.macroEnabled.12',
+  );
+  assert.equal(
+    resolveRawMediaMimeType('sheets/budget.ods'),
+    'application/vnd.oasis.opendocument.spreadsheet',
+  );
+});
