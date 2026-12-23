@@ -1,15 +1,82 @@
 /**
  * @file 声明式 Monaco Vim 扩展注册表，支持按编辑器实例实时开关常用 Neovim 增强功能。
- * @implementation 通过 VimExtensionDefinition 注册表解耦每项扩展（注释操作符、标签切换、Esc 清高亮、系统剪贴板寄存器、插入模式双键退出），运行期通过 per-editor Getter 动态检查开关状态，避免重新挂载 monaco-vim。
- * @updated 2026-12-23T05:06:00-08:00
+ * @implementation 从左侧扩展面板 EditorExtensionsSnapshot 推导 ResolvedVimExtensionOptions；通过 VIM_EXTENSION_REGISTRY 解耦每项扩展（相对行号、代码折叠、注释、系统剪贴板、标签切换、Esc 清高亮、搜索/翻页居中、Visual 移动/连续缩进、诊断跳转、双键退出），运行期通过 per-editor Getter 动态检查开关状态，避免重新挂载 monaco-vim。
+ * @updated 2026-12-23T06:00:00-08:00
  */
-import type { EditorVimOptions } from '../../../../shared/shortcuts';
+import type { EditorExtensionsSnapshot } from '../../../../shared/editor-extensions/types';
 import type {
   AtelierVimCallbacks,
   MonacoVimAdapterLike,
   MonacoVimApiLike,
   MonacoVimEditorLike,
 } from './monaco-vim-mode';
+
+export interface ResolvedVimExtensionOptions {
+  readonly relativeLineNumbers: boolean;
+  readonly folding: boolean;
+  readonly commentOperator: boolean;
+  readonly systemClipboard: boolean;
+  readonly unnamedplus: boolean;
+  readonly tabNavigation: boolean;
+  readonly escapeClearsSearch: boolean;
+  readonly insertEscapeSequence: 'off' | 'jk' | 'jj';
+  readonly centerOnSearch: boolean;
+  readonly moveAndIndent: boolean;
+  readonly diagnosticNav: boolean;
+}
+
+export const defaultResolvedVimExtensionOptions: ResolvedVimExtensionOptions = {
+  relativeLineNumbers: true,
+  folding: true,
+  commentOperator: true,
+  systemClipboard: true,
+  unnamedplus: false,
+  tabNavigation: true,
+  escapeClearsSearch: true,
+  insertEscapeSequence: 'off',
+  centerOnSearch: false,
+  moveAndIndent: true,
+  diagnosticNav: true,
+};
+
+export function resolveVimExtensionOptionsFromSnapshot(
+  snapshot: EditorExtensionsSnapshot | null | undefined,
+): ResolvedVimExtensionOptions {
+  if (!snapshot?.items?.length) {
+    return defaultResolvedVimExtensionOptions;
+  }
+  const byId = new Map(snapshot.items.map((item) => [item.manifest.id, item]));
+  const isEnabled = (id: string, fallback: boolean): boolean => {
+    const item = byId.get(id);
+    return item ? item.effectiveEnabled : fallback;
+  };
+  const getSetting = (id: string, key: string): unknown => byId.get(id)?.effectiveSettings?.[key];
+
+  const insertEscapeEnabled = isEnabled('builtin.vim-insert-escape', false);
+  const rawSequence = getSetting('builtin.vim-insert-escape', 'sequence');
+  const insertEscapeSequence: 'off' | 'jk' | 'jj' = !insertEscapeEnabled
+    ? 'off'
+    : rawSequence === 'jj'
+      ? 'jj'
+      : 'jk';
+
+  const systemClipboard = isEnabled('builtin.vim-clipboard', true);
+  const unnamedplus = systemClipboard && Boolean(getSetting('builtin.vim-clipboard', 'unnamedplus'));
+
+  return {
+    relativeLineNumbers: isEnabled('builtin.vim-relative-numbers', true),
+    folding: isEnabled('builtin.vim-folding', true),
+    commentOperator: isEnabled('builtin.vim-comment', true),
+    systemClipboard,
+    unnamedplus,
+    tabNavigation: isEnabled('builtin.vim-tab-navigation', true),
+    escapeClearsSearch: isEnabled('builtin.vim-escape-clear-search', true),
+    insertEscapeSequence,
+    centerOnSearch: isEnabled('builtin.vim-center-on-search', false),
+    moveAndIndent: isEnabled('builtin.vim-move-and-indent', true),
+    diagnosticNav: isEnabled('builtin.vim-diagnostic-nav', true),
+  };
+}
 
 export interface VimRegisterLike {
   keyBuffer: string[];
@@ -23,12 +90,13 @@ export interface VimRegisterLike {
 export interface VimExtensionContext {
   readonly vimApi: MonacoVimApiLike;
   readonly getCallbacks: (cm: MonacoVimAdapterLike) => AtelierVimCallbacks | null;
-  readonly getOptions: (cm: MonacoVimAdapterLike) => EditorVimOptions;
+  readonly getOptions: (cm: MonacoVimAdapterLike) => ResolvedVimExtensionOptions;
   readonly runAction: (editor: MonacoVimEditorLike | undefined, actionId: string) => void;
+  readonly centerCursor: (editor: MonacoVimEditorLike | undefined) => void;
 }
 
 export interface VimExtensionDefinition {
-  readonly id: keyof EditorVimOptions;
+  readonly id: keyof ResolvedVimExtensionOptions;
   register(ctx: VimExtensionContext): void;
 }
 
@@ -82,9 +150,30 @@ function createSystemClipboardRegister(): VimRegisterLike {
 
 /**
  * 声明式 Vim 扩展注册表。
- * 后续新增社区风格增强（如 surround、which-key、easymotion）只需在数组追加一项即可接入统一开关体系。
+ * 后续新增扩展只需在 shared/editor-extensions/catalog-vim.ts 与本数组各追加一项即可接入左侧「Vim」分类开关。
  */
 export const VIM_EXTENSION_REGISTRY: readonly VimExtensionDefinition[] = [
+  {
+    id: 'folding',
+    register({ vimApi, getOptions, runAction }) {
+      const foldCommands: ReadonlyArray<[string, string, string]> = [
+        ['za', 'atelierVimToggleFold', 'editor.toggleFold'],
+        ['zc', 'atelierVimFold', 'editor.fold'],
+        ['zo', 'atelierVimUnfold', 'editor.unfold'],
+        ['zC', 'atelierVimFoldRecursively', 'editor.foldRecursively'],
+        ['zO', 'atelierVimUnfoldRecursively', 'editor.unfoldRecursively'],
+        ['zM', 'atelierVimFoldAll', 'editor.foldAll'],
+        ['zR', 'atelierVimUnfoldAll', 'editor.unfoldAll'],
+      ];
+      for (const [keys, actionName, monacoActionId] of foldCommands) {
+        vimApi.defineAction(actionName, (cm) => {
+          if (!getOptions(cm).folding) return;
+          runAction(cm.editor, monacoActionId);
+        });
+        vimApi.mapCommand(keys, 'action', actionName, {}, NORMAL_CONTEXT);
+      }
+    },
+  },
   {
     id: 'commentOperator',
     register({ vimApi, getOptions, runAction }) {
@@ -119,6 +208,50 @@ export const VIM_EXTENSION_REGISTRY: readonly VimExtensionDefinition[] = [
         vimApi.handleEx?.(cm, 'nohlsearch');
       });
       vimApi.mapCommand('<Esc>', 'action', 'atelierVimEscapeClearSearch', {}, NORMAL_CONTEXT);
+    },
+  },
+  {
+    id: 'centerOnSearch',
+    register({ vimApi, getOptions, runAction, centerCursor }) {
+      vimApi.defineAction('atelierVimFindNextCenter', (cm) => {
+        runAction(cm.editor, 'editor.action.nextMatchFindAction');
+        if (getOptions(cm).centerOnSearch) {
+          centerCursor(cm.editor);
+        }
+      });
+      vimApi.defineAction('atelierVimFindPrevCenter', (cm) => {
+        runAction(cm.editor, 'editor.action.previousMatchFindAction');
+        if (getOptions(cm).centerOnSearch) {
+          centerCursor(cm.editor);
+        }
+      });
+      vimApi.mapCommand('n', 'action', 'atelierVimFindNextCenter', {}, NORMAL_CONTEXT);
+      vimApi.mapCommand('N', 'action', 'atelierVimFindPrevCenter', {}, NORMAL_CONTEXT);
+    },
+  },
+  {
+    id: 'moveAndIndent',
+    register({ vimApi, getOptions, runAction }) {
+      vimApi.defineAction('atelierVimMoveLineDown', (cm) => {
+        if (!getOptions(cm).moveAndIndent) return;
+        runAction(cm.editor, 'editor.action.moveLinesDownAction');
+      });
+      vimApi.defineAction('atelierVimMoveLineUp', (cm) => {
+        if (!getOptions(cm).moveAndIndent) return;
+        runAction(cm.editor, 'editor.action.moveLinesUpAction');
+      });
+      vimApi.defineAction('atelierVimIndentVisual', (cm) => {
+        if (!getOptions(cm).moveAndIndent) return;
+        runAction(cm.editor, 'editor.action.indentLines');
+      });
+      vimApi.defineAction('atelierVimOutdentVisual', (cm) => {
+        if (!getOptions(cm).moveAndIndent) return;
+        runAction(cm.editor, 'editor.action.outdentLines');
+      });
+      vimApi.mapCommand('J', 'action', 'atelierVimMoveLineDown', {}, VISUAL_CONTEXT);
+      vimApi.mapCommand('K', 'action', 'atelierVimMoveLineUp', {}, VISUAL_CONTEXT);
+      vimApi.mapCommand('>', 'action', 'atelierVimIndentVisual', {}, VISUAL_CONTEXT);
+      vimApi.mapCommand('<', 'action', 'atelierVimOutdentVisual', {}, VISUAL_CONTEXT);
     },
   },
   {

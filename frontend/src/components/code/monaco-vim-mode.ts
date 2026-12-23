@@ -1,11 +1,15 @@
 /**
- * @file Monaco Vim / Nvim 风格模态编辑桥接模块：懒加载 monaco-vim、幂等注册 Nvim LSP/诊断/Ex/Leader 键位并按编辑器实例隔离回调生命周期。
- * @implementation 通过 WeakMap 按编辑器实例路由回调、WeakSet 保证全局 Vim 动作与 Ex 命令幂等注册，并支持挂载期间同步取消以避免快速切换模式时的竞态泄漏。
- * @updated 2026-12-23T04:05:00-08:00
+ * @file Monaco Vim / Nvim 风格模态编辑桥接模块：懒加载 monaco-vim、修复上游 zz/zt/zb 视口滚动 bug、幂等注册 Nvim LSP/诊断/Ex/Leader 与声明式扩展键位，并按编辑器实例隔离回调生命周期。
+ * @implementation 通过 WeakMap 按编辑器实例路由回调与实时扩展选项、WeakSet 保证全局 Vim 动作与 Ex 命令幂等注册，并支持挂载期间同步取消以避免快速切换模式时的竞态泄漏。
+ * @updated 2026-12-23T06:00:00-08:00
  */
 import type { AtelierEditorVimCommand } from '@shared/plugins';
-import { defaultEditorVimOptions, type EditorVimOptions } from '../../../../shared/shortcuts';
-import { registerAtelierVimExtensions, type VimRegisterLike } from './monaco-vim-extensions';
+import {
+  defaultResolvedVimExtensionOptions,
+  registerAtelierVimExtensions,
+  type ResolvedVimExtensionOptions,
+  type VimRegisterLike,
+} from './monaco-vim-extensions';
 
 export interface MonacoVimActionLike {
   run(): Promise<void> | void;
@@ -15,6 +19,17 @@ export interface MonacoVimEditorLike {
   focus(): void;
   getAction(id: string): MonacoVimActionLike | null;
   trigger(source: string | null | undefined, handlerId: string, payload: unknown): void;
+  getPosition?(): { readonly lineNumber: number; readonly column: number } | null;
+  revealLineInCenter?(lineNumber: number): void;
+  revealRangeAtTop?(range: {
+    startLineNumber: number;
+    startColumn: number;
+    endLineNumber: number;
+    endColumn: number;
+  }): void;
+  getTopForLineNumber?(lineNumber: number): number;
+  setScrollTop?(newScrollTop: number): void;
+  getLayoutInfo?(): { readonly height: number };
 }
 
 export interface MonacoVimAdapterLike {
@@ -58,7 +73,7 @@ export interface MountMonacoVimModeOptions {
   readonly editor: MonacoVimEditorLike;
   readonly statusBarNode: HTMLElement | null;
   readonly getCallbacks: () => AtelierVimCallbacks;
-  readonly getVimOptions?: () => EditorVimOptions;
+  readonly getVimOptions?: () => ResolvedVimExtensionOptions;
   readonly loadModule?: () => Promise<MonacoVimModuleLike | null>;
 }
 
@@ -69,7 +84,7 @@ export interface AtelierVimModeHandle {
 
 const registeredVimApis = new WeakSet<object>();
 const callbacksByEditor = new WeakMap<MonacoVimEditorLike, () => AtelierVimCallbacks>();
-const optionsByEditor = new WeakMap<MonacoVimEditorLike, () => EditorVimOptions>();
+const optionsByEditor = new WeakMap<MonacoVimEditorLike, () => ResolvedVimExtensionOptions>();
 
 function isObjectOrFunction(value: unknown): value is Record<string, unknown> {
   return (typeof value === 'object' || typeof value === 'function') && value !== null;
@@ -113,6 +128,57 @@ function runMonacoAction(editor: MonacoVimEditorLike | undefined, actionId: stri
   editor.trigger('atelier.vim', actionId, null);
 }
 
+/**
+ * 绕开 monaco-vim@0.4.4 上游 bug：
+ * scrollToCursor 计算 NaN 后调用 cm.moveCurrentLineTo(y)，而 cm_adapter 期望字符串 'top'|'center'|'bottom'。
+ * 这里直接使用 Monaco 公开滚动/定位 API 实现可靠的 zz / zt / zb。
+ */
+export function scrollEditorCursorTo(
+  editor: MonacoVimEditorLike | undefined,
+  position: 'center' | 'top' | 'bottom',
+): void {
+  if (!editor) return;
+  const line = editor.getPosition?.()?.lineNumber;
+  if (!line || line < 1) return;
+
+  if (position === 'center') {
+    if (typeof editor.revealLineInCenter === 'function') {
+      editor.revealLineInCenter(line);
+      return;
+    }
+  } else if (position === 'top') {
+    if (typeof editor.getTopForLineNumber === 'function' && typeof editor.setScrollTop === 'function') {
+      editor.setScrollTop(Math.max(0, editor.getTopForLineNumber(line)));
+      return;
+    }
+    if (typeof editor.revealRangeAtTop === 'function') {
+      editor.revealRangeAtTop({
+        startLineNumber: line,
+        startColumn: 1,
+        endLineNumber: line,
+        endColumn: 1,
+      });
+      return;
+    }
+  } else if (position === 'bottom') {
+    if (
+      typeof editor.getTopForLineNumber === 'function' &&
+      typeof editor.getLayoutInfo === 'function' &&
+      typeof editor.setScrollTop === 'function'
+    ) {
+      const top = editor.getTopForLineNumber(line);
+      const nextTop = editor.getTopForLineNumber(line + 1);
+      const lineHeight = nextTop > top ? nextTop - top : 20;
+      const viewportHeight = editor.getLayoutInfo().height;
+      editor.setScrollTop(Math.max(0, top - viewportHeight + lineHeight * 2));
+      return;
+    }
+  }
+
+  // Fallback to revealLineInCenter when specialized APIs are unavailable.
+  editor.revealLineInCenter?.(line);
+}
+
 function getEditorCallbacks(cm: MonacoVimAdapterLike): AtelierVimCallbacks | null {
   const editor = cm.editor;
   if (!editor) return null;
@@ -120,16 +186,16 @@ function getEditorCallbacks(cm: MonacoVimAdapterLike): AtelierVimCallbacks | nul
   return getter ? getter() : null;
 }
 
-function getEditorVimOptions(cm: MonacoVimAdapterLike): EditorVimOptions {
+function getEditorVimOptions(cm: MonacoVimAdapterLike): ResolvedVimExtensionOptions {
   const editor = cm.editor;
-  if (!editor) return defaultEditorVimOptions;
+  if (!editor) return defaultResolvedVimExtensionOptions;
   const getter = optionsByEditor.get(editor);
-  return getter ? getter() : defaultEditorVimOptions;
+  return getter ? getter() : defaultResolvedVimExtensionOptions;
 }
 
 export function applyInsertEscapeSequence(
   vimApi: MonacoVimApiLike,
-  sequence: EditorVimOptions['insertEscapeSequence'],
+  sequence: ResolvedVimExtensionOptions['insertEscapeSequence'],
 ): void {
   vimApi.unmap('jk', 'insert');
   vimApi.unmap('jj', 'insert');
@@ -146,6 +212,20 @@ export function registerAtelierNvimBindings(vimApi: MonacoVimApiLike): void {
 
   // Free <Space> from default motion ('l') so <Space> serves as Neovim-style <Leader>.
   vimApi.unmap('<Space>');
+
+  // Override broken upstream zz / zt / zb with public Monaco scroll APIs.
+  vimApi.defineAction('atelierVimScrollCenter', (cm) => {
+    scrollEditorCursorTo(cm.editor, 'center');
+  });
+  vimApi.defineAction('atelierVimScrollTop', (cm) => {
+    scrollEditorCursorTo(cm.editor, 'top');
+  });
+  vimApi.defineAction('atelierVimScrollBottom', (cm) => {
+    scrollEditorCursorTo(cm.editor, 'bottom');
+  });
+  vimApi.mapCommand('zz', 'action', 'atelierVimScrollCenter', {}, NORMAL_CONTEXT);
+  vimApi.mapCommand('zt', 'action', 'atelierVimScrollTop', {}, NORMAL_CONTEXT);
+  vimApi.mapCommand('zb', 'action', 'atelierVimScrollBottom', {}, NORMAL_CONTEXT);
 
   // Ex commands: :w / :wa / :q / :wq
   vimApi.defineEx('write', 'w', (cm) => {
@@ -213,11 +293,13 @@ export function registerAtelierNvimBindings(vimApi: MonacoVimApiLike): void {
   vimApi.mapCommand('K', 'action', 'atelierShowHover', {}, NORMAL_CONTEXT);
 
   vimApi.defineAction('atelierPrevDiagnostic', (cm) => {
+    if (!getEditorVimOptions(cm).diagnosticNav) return;
     runMonacoAction(cm.editor, 'atelier.prevDiagnostic');
   });
   vimApi.mapCommand('[d', 'action', 'atelierPrevDiagnostic', {}, NORMAL_CONTEXT);
 
   vimApi.defineAction('atelierNextDiagnostic', (cm) => {
+    if (!getEditorVimOptions(cm).diagnosticNav) return;
     runMonacoAction(cm.editor, 'atelier.nextDiagnostic');
   });
   vimApi.mapCommand(']d', 'action', 'atelierNextDiagnostic', {}, NORMAL_CONTEXT);
@@ -254,6 +336,7 @@ export function registerAtelierNvimBindings(vimApi: MonacoVimApiLike): void {
     getCallbacks: getEditorCallbacks,
     getOptions: getEditorVimOptions,
     runAction: runMonacoAction,
+    centerCursor: (editor) => scrollEditorCursorTo(editor, 'center'),
   });
 }
 
@@ -280,7 +363,8 @@ export function mountMonacoVimMode(options: MountMonacoVimModeOptions): AtelierV
         registerAtelierNvimBindings(mod.VimMode.Vim);
         applyInsertEscapeSequence(
           mod.VimMode.Vim,
-          (getVimOptions ? getVimOptions() : defaultEditorVimOptions).insertEscapeSequence,
+          (getVimOptions ? getVimOptions() : defaultResolvedVimExtensionOptions)
+            .insertEscapeSequence,
         );
       }
       adapter = mod.initVimMode(editor, statusBarNode);

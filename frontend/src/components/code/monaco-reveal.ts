@@ -236,8 +236,6 @@ export function registerGoToImplementationAction(
       platform,
     ),
     precondition: 'editorHasImplementationProvider',
-    contextMenuGroupId: 'navigation',
-    contextMenuOrder: 1.4,
     run(ed) {
       ed.trigger('atelier.lsp', 'editor.action.goToImplementation', null);
     },
@@ -261,8 +259,6 @@ export function registerGoToTypeDefinitionAction(
       platform,
     ),
     precondition: 'editorHasTypeDefinitionProvider',
-    contextMenuGroupId: 'navigation',
-    contextMenuOrder: 1.45,
     run(ed) {
       ed.trigger('atelier.lsp', 'editor.action.goToTypeDefinition', null);
     },

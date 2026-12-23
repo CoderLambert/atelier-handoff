@@ -9,12 +9,17 @@ import {
   extractMonacoVimModule,
   mountMonacoVimMode,
   registerAtelierNvimBindings,
+  scrollEditorCursorTo,
   type AtelierVimCallbacks,
   type MonacoVimAdapterLike,
   type MonacoVimApiLike,
   type MonacoVimEditorLike,
   type MonacoVimModuleLike,
 } from './monaco-vim-mode';
+import {
+  defaultResolvedVimExtensionOptions,
+  resolveVimExtensionOptionsFromSnapshot,
+} from './monaco-vim-extensions';
 
 interface RecordedMapping {
   readonly keys: string;
@@ -63,8 +68,10 @@ function createFakeVimHarness() {
     },
   };
 
-  const triggerKey = (keys: string, editor: MonacoVimEditorLike) => {
-    const mapping = mappings.find((item) => item.keys === keys);
+  const triggerKey = (keys: string, editor: MonacoVimEditorLike, ctx?: 'normal' | 'visual') => {
+    const mapping = mappings.find(
+      (item) => item.keys === keys && (!ctx || item.extra?.context === ctx),
+    );
     assert.ok(mapping, `Expected mapping for ${keys}`);
     const action = actions.get(mapping.name);
     assert.ok(action, `Expected action ${mapping.name} for ${keys}`);
@@ -146,7 +153,7 @@ test('registers Nvim LSP, diagnostic, history, leader, and Ex bindings idempoten
   harness.triggerKey('gI', editor);
   harness.triggerKey('gy', editor);
   harness.triggerKey('gr', editor);
-  harness.triggerKey('K', editor);
+  harness.triggerKey('K', editor, 'normal');
   harness.triggerKey('[d', editor);
   harness.triggerKey(']d', editor);
 
@@ -355,6 +362,7 @@ test('Vim extensions respect live per-editor toggle options for gcc, gt/gT, Esc 
   availableActions.add('editor.action.commentLine');
 
   let liveOptions = {
+    ...defaultResolvedVimExtensionOptions,
     relativeLineNumbers: true,
     commentOperator: true,
     systemClipboard: true,
@@ -391,6 +399,7 @@ test('Vim extensions respect live per-editor toggle options for gcc, gt/gT, Esc 
 
   // Toggle options off dynamically without remounting -> handlers become no-ops
   liveOptions = {
+    ...defaultResolvedVimExtensionOptions,
     relativeLineNumbers: false,
     commentOperator: false,
     systemClipboard: false,
@@ -406,4 +415,153 @@ test('Vim extensions respect live per-editor toggle options for gcc, gt/gT, Esc 
   assert.equal(exExecuted.length, 1);
 
   handle.dispose();
+});
+
+test('zz / zt / zb call public Monaco scroll APIs instead of broken upstream moveCurrentLineTo', () => {
+  const calls: string[] = [];
+  const editor: MonacoVimEditorLike = {
+    focus() {},
+    getAction() {
+      return null;
+    },
+    trigger() {},
+    getPosition: () => ({ lineNumber: 42, column: 1 }),
+    revealLineInCenter: (line) => calls.push(`center:${line}`),
+    getTopForLineNumber: (line) => (line - 1) * 20,
+    getLayoutInfo: () => ({ height: 400 }),
+    setScrollTop: (top) => calls.push(`scrollTop:${top}`),
+  };
+
+  scrollEditorCursorTo(editor, 'center');
+  scrollEditorCursorTo(editor, 'top');
+  scrollEditorCursorTo(editor, 'bottom');
+
+  assert.deepEqual(calls, ['center:42', 'scrollTop:820', 'scrollTop:460']);
+});
+
+test('folding, move/indent, diagnostic nav, and search centering respect live options', async () => {
+  const harness = createFakeVimHarness();
+  const { editor, executed, availableActions } = createFakeEditor();
+  for (const id of [
+    'editor.toggleFold',
+    'editor.fold',
+    'editor.unfold',
+    'editor.foldRecursively',
+    'editor.unfoldRecursively',
+    'editor.foldAll',
+    'editor.unfoldAll',
+    'editor.action.moveLinesDownAction',
+    'editor.action.moveLinesUpAction',
+    'editor.action.indentLines',
+    'editor.action.outdentLines',
+    'editor.action.nextMatchFindAction',
+    'editor.action.previousMatchFindAction',
+  ]) {
+    availableActions.add(id);
+  }
+  const centered: number[] = [];
+  editor.getPosition = () => ({ lineNumber: 12, column: 1 });
+  editor.revealLineInCenter = (line) => centered.push(line);
+
+  let liveOptions = {
+    ...defaultResolvedVimExtensionOptions,
+    folding: true,
+    moveAndIndent: true,
+    diagnosticNav: true,
+    centerOnSearch: true,
+  };
+
+  const handle = mountMonacoVimMode({
+    editor,
+    statusBarNode: null,
+    getCallbacks: () => ({}),
+    getVimOptions: () => liveOptions,
+    loadModule: async () => harness.vimModule,
+  });
+  await handle.ready;
+
+  harness.triggerKey('za', editor);
+  harness.triggerKey('zc', editor);
+  harness.triggerKey('zo', editor);
+  harness.triggerKey('zM', editor);
+  harness.triggerKey('zR', editor);
+  harness.triggerKey('J', editor, 'visual');
+  harness.triggerKey('K', editor, 'visual');
+  harness.triggerKey('>', editor, 'visual');
+  harness.triggerKey('<', editor, 'visual');
+  harness.triggerKey('n', editor);
+  harness.triggerKey('N', editor);
+  harness.triggerKey('[d', editor);
+  harness.triggerKey(']d', editor);
+
+  assert.deepEqual(executed, [
+    'editor.toggleFold',
+    'editor.fold',
+    'editor.unfold',
+    'editor.foldAll',
+    'editor.unfoldAll',
+    'editor.action.moveLinesDownAction',
+    'editor.action.moveLinesUpAction',
+    'editor.action.indentLines',
+    'editor.action.outdentLines',
+    'editor.action.nextMatchFindAction',
+    'editor.action.previousMatchFindAction',
+    'atelier.prevDiagnostic',
+    'atelier.nextDiagnostic',
+  ]);
+  assert.deepEqual(centered, [12, 12]);
+
+  liveOptions = {
+    ...liveOptions,
+    folding: false,
+    moveAndIndent: false,
+    diagnosticNav: false,
+    centerOnSearch: false,
+  };
+  executed.length = 0;
+  centered.length = 0;
+
+  harness.triggerKey('za', editor);
+  harness.triggerKey('J', editor, 'visual');
+  harness.triggerKey('[d', editor);
+  harness.triggerKey('n', editor);
+  assert.deepEqual(executed, ['editor.action.nextMatchFindAction']);
+  assert.deepEqual(centered, []);
+
+  handle.dispose();
+});
+
+test('resolveVimExtensionOptionsFromSnapshot maps extension items and settings cleanly', () => {
+  const opts = resolveVimExtensionOptionsFromSnapshot({
+    projectId: null,
+    items: [
+      {
+        manifest: { id: 'builtin.vim-folding', kind: 'vim-extension' },
+        effectiveEnabled: false,
+        effectiveSettings: {},
+      },
+      {
+        manifest: { id: 'builtin.vim-clipboard', kind: 'vim-extension' },
+        effectiveEnabled: true,
+        effectiveSettings: { unnamedplus: true },
+      },
+      {
+        manifest: { id: 'builtin.vim-insert-escape', kind: 'vim-extension' },
+        effectiveEnabled: true,
+        effectiveSettings: { sequence: 'jj' },
+      },
+      {
+        manifest: { id: 'builtin.vim-center-on-search', kind: 'vim-extension' },
+        effectiveEnabled: true,
+        effectiveSettings: {},
+      },
+    ],
+  } as Parameters<typeof resolveVimExtensionOptionsFromSnapshot>[0]);
+
+  assert.equal(opts.folding, false);
+  assert.equal(opts.systemClipboard, true);
+  assert.equal(opts.unnamedplus, true);
+  assert.equal(opts.insertEscapeSequence, 'jj');
+  assert.equal(opts.centerOnSearch, true);
+  assert.equal(opts.relativeLineNumbers, true);
 });

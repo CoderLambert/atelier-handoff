@@ -38,6 +38,15 @@ import { computeMinimalLineEdits } from './monaco-minimal-edit';
 import './monaco-vim-mode.css';
 import { mountMonacoVimMode } from './monaco-vim-mode';
 import {
+  defaultResolvedVimExtensionOptions,
+  resolveVimExtensionOptionsFromSnapshot,
+  type ResolvedVimExtensionOptions,
+} from './monaco-vim-extensions';
+import {
+  getCachedEditorExtensionsSnapshot,
+  subscribeEditorExtensionsSnapshot,
+} from '@/app/editor-extensions/store';
+import {
   registerDiagnosticNavigationActions,
   registerGoToImplementationAction,
   registerGoToTypeDefinitionAction,
@@ -627,7 +636,17 @@ export default function CodeEditorMonaco({
   }, [editorMounted, shortcutPrefs]);
 
   const isVimMode = shortcutPrefs.editorKeymapMode === 'vim';
-  const vimOptions = resolveEditorVimOptions(shortcutPrefs.editorVimOptions);
+  const [vimOptions, setVimOptions] = useState<ResolvedVimExtensionOptions>(() => {
+    const cached = getCachedEditorExtensionsSnapshot(projectId);
+    return cached
+      ? resolveVimExtensionOptionsFromSnapshot(cached)
+      : defaultResolvedVimExtensionOptions;
+  });
+  useEffect(() => {
+    return subscribeEditorExtensionsSnapshot(projectId, (snapshot) => {
+      setVimOptions(resolveVimExtensionOptionsFromSnapshot(snapshot));
+    });
+  }, [projectId]);
   const vimOptionsRef = useRef(vimOptions);
   vimOptionsRef.current = vimOptions;
 
@@ -684,8 +703,6 @@ export default function CodeEditorMonaco({
         id: 'atelier.findReferences',
         label: getTranslator('plugins')('code.findReferences'),
         keybindings: [monaco.KeyMod.Shift | monaco.KeyCode.F12],
-        contextMenuGroupId: 'navigation',
-        contextMenuOrder: 1.5,
         run(ed) {
           const cb = onFindReferencesRef.current;
           const activePath = filePathRef.current;

@@ -732,6 +732,7 @@ export interface AtelierHostWorkbenchApi {
   onDidChangeShortcutPreferences?(
     listener: (snapshot: AtelierHostShortcutPreferencesSnapshot) => void,
   ): () => void;
+  setEditorKeymapMode?(mode: 'default' | 'vim'): Promise<WorkbenchActionResult>;
 }
 
 export interface AtelierHostSDK {

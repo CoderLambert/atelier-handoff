@@ -4123,6 +4123,50 @@ var styles_default = `[data-plugin-id='community.code-explorer-ide'] {
   opacity: 0.6;
   cursor: not-allowed;
 }
+
+.ce-vim-toggle {
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  opacity: 0.72;
+  transition: opacity 120ms ease, background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.ce-vim-toggle:hover {
+  opacity: 1;
+  background: var(--ce-surface-hover, rgba(128, 128, 128, 0.12));
+}
+
+.ce-vim-toggle[data-active='true'] {
+  opacity: 1;
+  color: var(--ce-accent, var(--primary, #2e6b3f));
+  border-color: var(--ce-accent, var(--primary, #2e6b3f));
+  background: color-mix(in srgb, var(--ce-accent, var(--primary, #2e6b3f)) 12%, transparent);
+}
+
+.ce-vim-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+  border-radius: 8px;
+  border: 1px solid var(--ce-border, rgba(128, 128, 128, 0.25));
+  background: var(--ce-surface-muted, rgba(128, 128, 128, 0.08));
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.ce-vim-banner-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-size: 11px;
+  padding: 2px 8px;
+}
 `;
 
 // examples/plugins/code-explorer-ide/src/client/BranchStatusBar.tsx
@@ -4506,6 +4550,37 @@ var EN_MESSAGES = {
   "extensions.filterRecommended": "Recommended",
   "extensions.filterLsp": "LSP",
   "extensions.filterEditor": "Editor",
+  "extensions.filterVim": "Vim",
+  "extensions.kindVim": "Vim",
+  "extensions.vimInactiveNotice": "Vim mode is currently off. Extensions take effect once enabled.",
+  "extensions.vimEnableAction": "Enable Vim",
+  "editor.vimModeToggleTitle": "Click to toggle Vim / Nvim keymap mode",
+  "editor.vimModeOn": "Vim",
+  "editor.vimModeOff": "Vim",
+  "editorExtensions.items.vimRelativeNumbers.name": "Hybrid relative line numbers",
+  "editorExtensions.items.vimRelativeNumbers.description": "Shows absolute number on the current line and relative offsets elsewhere for faster jumps.",
+  "editorExtensions.items.vimFolding.name": "Code folding (za / zc / zo / zM / zR)",
+  "editorExtensions.items.vimFolding.description": "Bridges Monaco folding commands for single block, recursive (zC/zO), and full-file folds.",
+  "editorExtensions.items.vimComment.name": "Comment operator (gcc / gc)",
+  "editorExtensions.items.vimComment.description": "Toggle line comments with gcc in Normal mode and gc in Visual mode.",
+  "editorExtensions.items.vimClipboard.name": 'System clipboard registers ("+ / "*)',
+  "editorExtensions.items.vimClipboard.description": 'Syncs yank and paste operations with the OS clipboard via "+ and "* registers.',
+  "editorExtensions.settings.vimClipboardUnnamedplus.label": "Use system clipboard by default (unnamedplus)",
+  "editorExtensions.settings.vimClipboardUnnamedplus.description": "When enabled, standard yank and paste operations read/write the OS clipboard.",
+  "editorExtensions.items.vimTabNavigation.name": "Tab navigation (gt / gT)",
+  "editorExtensions.items.vimTabNavigation.description": "Cycle through open editor tabs with gt (next) and gT (previous).",
+  "editorExtensions.items.vimEscapeClearSearch.name": "Esc clears search highlights",
+  "editorExtensions.items.vimEscapeClearSearch.description": "Pressing Esc in Normal mode clears active search highlights (:nohlsearch).",
+  "editorExtensions.items.vimInsertEscape.name": "Insert mode escape sequence",
+  "editorExtensions.items.vimInsertEscape.description": "Exit Insert mode back to Normal mode quickly with a two-key sequence.",
+  "editorExtensions.settings.vimInsertEscapeSequence.label": "Escape sequence",
+  "editorExtensions.settings.vimInsertEscapeSequence.description": "Choose jk or jj to exit Insert mode.",
+  "editorExtensions.items.vimCenterOnSearch.name": "Center viewport on search (n / N)",
+  "editorExtensions.items.vimCenterOnSearch.description": "Automatically centers the cursor line after jumping with n or N.",
+  "editorExtensions.items.vimMoveAndIndent.name": "Visual move & indent (J / K / < / >)",
+  "editorExtensions.items.vimMoveAndIndent.description": "Move selected lines up/down with K/J and indent/outdent with >/< in Visual mode.",
+  "editorExtensions.items.vimDiagnosticNav.name": "Diagnostic navigation ([d / ]d)",
+  "editorExtensions.items.vimDiagnosticNav.description": "Jump to previous or next LSP diagnostic marker with [d and ]d in Normal mode.",
   "extensions.loading": "Loading extensions...",
   "extensions.loadError": "Failed to load editor extensions.",
   "extensions.retry": "Retry",
@@ -5015,6 +5090,37 @@ var ZH_MESSAGES = {
   "extensions.filterRecommended": "\u63A8\u8350",
   "extensions.filterLsp": "\u8BED\u8A00\u670D\u52A1",
   "extensions.filterEditor": "\u7F16\u8F91\u589E\u5F3A",
+  "extensions.filterVim": "Vim",
+  "extensions.kindVim": "Vim",
+  "extensions.vimInactiveNotice": "\u5F53\u524D\u5904\u4E8E\u6807\u51C6\u6A21\u5F0F\uFF0C\u6269\u5C55\u5C06\u5728\u5F00\u542F Vim \u6A21\u5F0F\u540E\u751F\u6548\u3002",
+  "extensions.vimEnableAction": "\u5F00\u542F Vim",
+  "editor.vimModeToggleTitle": "\u70B9\u51FB\u5207\u6362 Vim / Nvim \u952E\u4F4D\u6A21\u5F0F",
+  "editor.vimModeOn": "Vim",
+  "editor.vimModeOff": "Vim",
+  "editorExtensions.items.vimRelativeNumbers.name": "\u6DF7\u5408\u76F8\u5BF9\u884C\u53F7",
+  "editorExtensions.items.vimRelativeNumbers.description": "\u5F53\u524D\u884C\u663E\u793A\u7EDD\u5BF9\u884C\u53F7\uFF0C\u4E0A\u4E0B\u884C\u663E\u793A\u76F8\u5BF9\u8DDD\u79BB\uFF0C\u65B9\u4FBF 5j / 8k \u5FEB\u901F\u8DF3\u8F6C\u3002",
+  "editorExtensions.items.vimFolding.name": "\u4EE3\u7801\u6298\u53E0\uFF08za / zc / zo / zM / zR\uFF09",
+  "editorExtensions.items.vimFolding.description": "\u6865\u63A5 Monaco \u6298\u53E0\u547D\u4EE4\uFF0C\u652F\u6301\u5355\u5757\u3001\u9012\u5F52\uFF08zC / zO\uFF09\u4E0E\u5168\u6587\u4EF6\u6298\u53E0\u3002",
+  "editorExtensions.items.vimComment.name": "\u4EE3\u7801\u6CE8\u91CA\u64CD\u4F5C\u7B26\uFF08gcc / gc\uFF09",
+  "editorExtensions.items.vimComment.description": "Normal \u6A21\u5F0F\u6309 gcc \u6CE8\u91CA\u5F53\u524D\u884C\uFF0CVisual \u6A21\u5F0F\u6309 gc \u6CE8\u91CA\u9009\u533A\u3002",
+  "editorExtensions.items.vimClipboard.name": '\u7CFB\u7EDF\u526A\u8D34\u677F\u5BC4\u5B58\u5668\uFF08"+ / "*\uFF09',
+  "editorExtensions.items.vimClipboard.description": '\u901A\u8FC7 "+ \u548C "* \u5BC4\u5B58\u5668\u4E0E\u7CFB\u7EDF\u526A\u8D34\u677F\u540C\u6B65\u590D\u5236\u4E0E\u7C98\u8D34\u5185\u5BB9\u3002',
+  "editorExtensions.settings.vimClipboardUnnamedplus.label": "\u9ED8\u8BA4\u76F4\u901A\u7CFB\u7EDF\u526A\u8D34\u677F\uFF08unnamedplus\uFF09",
+  "editorExtensions.settings.vimClipboardUnnamedplus.description": "\u5F00\u542F\u540E\uFF0C\u5E38\u89C4\u590D\u5236\u548C\u7C98\u8D34\u4E5F\u76F4\u63A5\u4F7F\u7528\u7CFB\u7EDF\u526A\u8D34\u677F\u3002",
+  "editorExtensions.items.vimTabNavigation.name": "\u6807\u7B7E\u9875\u5207\u6362\uFF08gt / gT\uFF09",
+  "editorExtensions.items.vimTabNavigation.description": "\u5728\u4EE3\u7801\u5DE5\u4F5C\u53F0\u591A\u4E2A\u6253\u5F00\u7684\u6807\u7B7E\u9875\u4E4B\u95F4\u5411\u524D/\u5411\u540E\u5FAA\u73AF\u5207\u6362\u3002",
+  "editorExtensions.items.vimEscapeClearSearch.name": "Esc \u6E05\u9664\u641C\u7D22\u9AD8\u4EAE",
+  "editorExtensions.items.vimEscapeClearSearch.description": "Normal \u6A21\u5F0F\u4E0B\u6309 Esc \u81EA\u52A8\u6E05\u9664\u5F53\u524D\u641C\u7D22\u9AD8\u4EAE\uFF08:nohlsearch\uFF09\u3002",
+  "editorExtensions.items.vimInsertEscape.name": "\u63D2\u5165\u6A21\u5F0F\u53CC\u952E\u9000\u51FA",
+  "editorExtensions.items.vimInsertEscape.description": "\u5728 Insert \u6A21\u5F0F\u4E0B\u5FEB\u901F\u8FDE\u6309\u53CC\u952E\u9000\u51FA\u56DE Normal \u6A21\u5F0F\u3002",
+  "editorExtensions.settings.vimInsertEscapeSequence.label": "\u53CC\u952E\u7EC4\u5408",
+  "editorExtensions.settings.vimInsertEscapeSequence.description": "\u9009\u62E9 jk \u6216 jj \u4F5C\u4E3A\u9000\u51FA\u63D2\u5165\u6A21\u5F0F\u7684\u5FEB\u6377\u952E\u3002",
+  "editorExtensions.items.vimCenterOnSearch.name": "\u641C\u7D22\u8DF3\u8F6C\u81EA\u52A8\u5C45\u4E2D\uFF08n / N\uFF09",
+  "editorExtensions.items.vimCenterOnSearch.description": "\u4F7F\u7528 n / N \u8DF3\u8F6C\u5339\u914D\u9879\u540E\u81EA\u52A8\u5C06\u5149\u6807\u6240\u5728\u884C\u5C45\u4E2D\u663E\u793A\u3002",
+  "editorExtensions.items.vimMoveAndIndent.name": "Visual \u79FB\u52A8\u884C\u4E0E\u7F29\u8FDB\uFF08J / K / < / >\uFF09",
+  "editorExtensions.items.vimMoveAndIndent.description": "Visual \u6A21\u5F0F\u4E0B\u7528 J / K \u4E0A\u4E0B\u79FB\u52A8\u9009\u4E2D\u884C\uFF0C\u7528 > / < \u8C03\u6574\u7F29\u8FDB\u3002",
+  "editorExtensions.items.vimDiagnosticNav.name": "\u8BCA\u65AD\u8DF3\u8F6C\uFF08[d / ]d\uFF09",
+  "editorExtensions.items.vimDiagnosticNav.description": "Normal \u6A21\u5F0F\u4E0B\u7528 [d / ]d \u8DF3\u8F6C\u5230\u4E0A\u4E00\u6761\u6216\u4E0B\u4E00\u6761\u8BCA\u65AD\u95EE\u9898\u3002",
   "extensions.loading": "\u6B63\u5728\u52A0\u8F7D\u6269\u5C55...",
   "extensions.loadError": "\u52A0\u8F7D\u7F16\u8F91\u5668\u6269\u5C55\u5931\u8D25\u3002",
   "extensions.retry": "\u91CD\u8BD5",
@@ -11979,6 +12085,23 @@ function CodeViewerSurface({
           ] })
         ] }),
         /* @__PURE__ */ jsxs4("div", { className: "ce-meta-group", children: [
+          /* @__PURE__ */ jsx4(
+            "button",
+            {
+              type: "button",
+              className: "ce-meta-trigger ce-vim-toggle",
+              "data-active": (shortcutPrefs?.editorKeymapMode ?? "default") === "vim",
+              "aria-pressed": (shortcutPrefs?.editorKeymapMode ?? "default") === "vim",
+              title: t("editor.vimModeToggleTitle"),
+              onClick: () => {
+                const next = (shortcutPrefs?.editorKeymapMode ?? "default") === "vim" ? "default" : "vim";
+                void sdk.workbench.setEditorKeymapMode?.(next);
+              },
+              children: t(
+                (shortcutPrefs?.editorKeymapMode ?? "default") === "vim" ? "editor.vimModeOn" : "editor.vimModeOff"
+              )
+            }
+          ),
           filePath && /* @__PURE__ */ jsx4(
             LanguagePickerPopover,
             {
@@ -12971,7 +13094,8 @@ var FILTER_TABS = [
   { id: "all", labelKey: "extensions.filterAll" },
   { id: "recommended", labelKey: "extensions.filterRecommended" },
   { id: "lsp", labelKey: "extensions.filterLsp" },
-  { id: "editor", labelKey: "extensions.filterEditor" }
+  { id: "editor", labelKey: "extensions.filterEditor" },
+  { id: "vim", labelKey: "extensions.filterVim" }
 ];
 function isPluginMessageKey(key, dict) {
   return Object.prototype.hasOwnProperty.call(dict, key);
@@ -13036,6 +13160,8 @@ function getKindBadgeKey(kind) {
       return "extensions.kindFormatter";
     case "schema-catalog":
       return "extensions.kindSchema";
+    case "vim-extension":
+      return "extensions.kindVim";
     default:
       return "extensions.kindFeature";
   }
@@ -13045,7 +13171,8 @@ function filterExtensionItems(items, query, tab, resolveText) {
   return items.filter((item) => {
     if (tab === "recommended" && !item.recommended) return false;
     if (tab === "lsp" && item.manifest.kind !== "lsp-server") return false;
-    if (tab === "editor" && item.manifest.kind === "lsp-server") return false;
+    if (tab === "vim" && item.manifest.kind !== "vim-extension") return false;
+    if (tab === "editor" && (item.manifest.kind === "lsp-server" || item.manifest.kind === "vim-extension")) return false;
     if (!normalizedQuery) return true;
     const name = resolveText(item.manifest.nameKey).toLowerCase();
     const desc = resolveText(item.manifest.descriptionKey).toLowerCase();
@@ -13067,6 +13194,15 @@ function ExtensionsSidebar({ projectId, sdk }) {
   const [error, setError] = useState7("");
   const [query, setQuery] = useState7("");
   const [filterTab, setFilterTab] = useState7("all");
+  const [vimModeEnabled, setVimModeEnabled] = useState7(
+    () => sdk.workbench?.getShortcutPreferences?.().editorKeymapMode === "vim"
+  );
+  useEffect7(() => {
+    setVimModeEnabled(sdk.workbench?.getShortcutPreferences?.().editorKeymapMode === "vim");
+    return sdk.workbench?.onDidChangeShortcutPreferences?.((next) => {
+      setVimModeEnabled(next.editorKeymapMode === "vim");
+    });
+  }, [sdk]);
   const [scope, setScope] = useState7("global");
   const [busyIds, setBusyIds] = useState7(() => /* @__PURE__ */ new Set());
   const [confirmUninstallId, setConfirmUninstallId] = useState7(null);
@@ -13485,422 +13621,436 @@ function ExtensionsSidebar({ projectId, sdk }) {
         );
       }) })
     ] }),
-    /* @__PURE__ */ jsx7("div", { className: "ce-ext-list", children: loading && items.length === 0 ? /* @__PURE__ */ jsx7("div", { className: "ce-ext-empty", children: t("extensions.loading") }) : error && items.length === 0 ? /* @__PURE__ */ jsxs7("div", { className: "ce-ext-empty", children: [
-      /* @__PURE__ */ jsx7("div", { children: error }),
-      /* @__PURE__ */ jsx7(
-        "button",
-        {
-          type: "button",
-          className: "ce-btn ce-btn-outline",
-          onClick: () => void loadSnapshot(),
-          children: t("extensions.retry")
-        }
-      )
-    ] }) : filteredItems.length === 0 ? /* @__PURE__ */ jsxs7("div", { className: "ce-ext-empty", children: [
-      /* @__PURE__ */ jsx7("div", { children: t("extensions.emptyFilter") }),
-      (query || filterTab !== "all") && /* @__PURE__ */ jsx7(
-        "button",
-        {
-          type: "button",
-          className: "ce-btn ce-btn-outline",
-          onClick: () => {
-            setQuery("");
-            setFilterTab("all");
-          },
-          children: t("extensions.clearFilter")
-        }
-      )
-    ] }) : filteredItems.map((item) => {
-      const id = item.manifest.id;
-      const name = resolveManifestText(item.manifest.nameKey);
-      const description = resolveManifestText(item.manifest.descriptionKey);
-      const busy = busyIds.has(id);
-      const isInstalling = item.installState === "installing" || id in installingSince;
-      const elapsedSec = isInstalling ? Math.max(0, Math.floor((nowMs - (installingSince[id] ?? nowMs)) / 1e3)) : 0;
-      const tone = getStatusTone(item, isInstalling);
-      const statusLabel = t(getRuntimeLabelKey(item, isInstalling));
-      const isLsp = item.manifest.kind === "lsp-server";
-      const schema = item.manifest.settingsSchema ?? [];
-      const hasSettings = schema.length > 0;
-      const settingsExpanded = expandedSettingsId === id;
-      return /* @__PURE__ */ jsxs7(
-        "div",
-        {
-          className: "ce-ext-card",
-          "data-enabled": item.effectiveEnabled,
-          "data-installing": isInstalling || void 0,
-          children: [
-            /* @__PURE__ */ jsxs7("div", { className: "ce-ext-card-top", children: [
-              /* @__PURE__ */ jsxs7("div", { className: "ce-ext-card-heading", children: [
-                /* @__PURE__ */ jsx7("span", { className: "ce-ext-card-name", title: name, children: name }),
-                /* @__PURE__ */ jsxs7("div", { className: "ce-ext-badges", children: [
-                  /* @__PURE__ */ jsx7("span", { className: "ce-ext-badge", children: t(getKindBadgeKey(item.manifest.kind)) }),
-                  item.manifest.custom && /* @__PURE__ */ jsx7("span", { className: "ce-ext-badge ce-ext-badge--custom", children: t("extensions.customBadge") }),
-                  item.recommended && /* @__PURE__ */ jsx7("span", { className: "ce-ext-badge ce-ext-badge--rec", children: t("extensions.recommendedBadge") }),
-                  scope === "global" && item.projectOverride !== null && /* @__PURE__ */ jsx7("span", { className: "ce-ext-badge ce-ext-badge--override", children: t("extensions.projectOverrideBadge") })
-                ] })
-              ] }),
-              scope === "global" && /* @__PURE__ */ jsx7(
-                "button",
-                {
-                  type: "button",
-                  role: "switch",
-                  "aria-checked": item.globalEnabled,
-                  "aria-label": name,
-                  disabled: busy,
-                  className: "ce-ext-switch",
-                  "data-checked": item.globalEnabled,
-                  onClick: () => handleSetEnabled(id, "global", !item.globalEnabled),
-                  children: /* @__PURE__ */ jsx7("span", { className: "ce-ext-switch-thumb" })
-                }
-              )
-            ] }),
-            /* @__PURE__ */ jsx7("div", { className: "ce-ext-card-desc", children: description }),
-            /* @__PURE__ */ jsxs7("div", { className: "ce-ext-card-footer", children: [
-              /* @__PURE__ */ jsxs7("div", { className: "ce-ext-footer-meta", children: [
-                /* @__PURE__ */ jsxs7("div", { className: "ce-ext-status", "data-tone": tone, children: [
-                  /* @__PURE__ */ jsx7("span", { className: "ce-ext-status-dot" }),
-                  /* @__PURE__ */ jsx7("span", { className: "ce-ext-status-text", children: statusLabel }),
-                  item.resolvedVersion && /* @__PURE__ */ jsxs7("span", { className: "ce-ext-version", children: [
-                    "v",
-                    item.resolvedVersion
+    /* @__PURE__ */ jsxs7("div", { className: "ce-ext-list", children: [
+      filterTab === "vim" && !vimModeEnabled && /* @__PURE__ */ jsxs7("div", { className: "ce-vim-banner", role: "status", children: [
+        /* @__PURE__ */ jsx7("span", { children: t("extensions.vimInactiveNotice") }),
+        sdk.workbench?.setEditorKeymapMode && /* @__PURE__ */ jsx7(
+          "button",
+          {
+            type: "button",
+            className: "ce-btn ce-btn-outline ce-vim-banner-btn",
+            onClick: () => void sdk.workbench.setEditorKeymapMode?.("vim"),
+            children: t("extensions.vimEnableAction")
+          }
+        )
+      ] }),
+      loading && items.length === 0 ? /* @__PURE__ */ jsx7("div", { className: "ce-ext-empty", children: t("extensions.loading") }) : error && items.length === 0 ? /* @__PURE__ */ jsxs7("div", { className: "ce-ext-empty", children: [
+        /* @__PURE__ */ jsx7("div", { children: error }),
+        /* @__PURE__ */ jsx7(
+          "button",
+          {
+            type: "button",
+            className: "ce-btn ce-btn-outline",
+            onClick: () => void loadSnapshot(),
+            children: t("extensions.retry")
+          }
+        )
+      ] }) : filteredItems.length === 0 ? /* @__PURE__ */ jsxs7("div", { className: "ce-ext-empty", children: [
+        /* @__PURE__ */ jsx7("div", { children: t("extensions.emptyFilter") }),
+        (query || filterTab !== "all") && /* @__PURE__ */ jsx7(
+          "button",
+          {
+            type: "button",
+            className: "ce-btn ce-btn-outline",
+            onClick: () => {
+              setQuery("");
+              setFilterTab("all");
+            },
+            children: t("extensions.clearFilter")
+          }
+        )
+      ] }) : filteredItems.map((item) => {
+        const id = item.manifest.id;
+        const name = resolveManifestText(item.manifest.nameKey);
+        const description = resolveManifestText(item.manifest.descriptionKey);
+        const busy = busyIds.has(id);
+        const isInstalling = item.installState === "installing" || id in installingSince;
+        const elapsedSec = isInstalling ? Math.max(0, Math.floor((nowMs - (installingSince[id] ?? nowMs)) / 1e3)) : 0;
+        const tone = getStatusTone(item, isInstalling);
+        const statusLabel = t(getRuntimeLabelKey(item, isInstalling));
+        const isLsp = item.manifest.kind === "lsp-server";
+        const schema = item.manifest.settingsSchema ?? [];
+        const hasSettings = schema.length > 0;
+        const settingsExpanded = expandedSettingsId === id;
+        return /* @__PURE__ */ jsxs7(
+          "div",
+          {
+            className: "ce-ext-card",
+            "data-enabled": item.effectiveEnabled,
+            "data-installing": isInstalling || void 0,
+            children: [
+              /* @__PURE__ */ jsxs7("div", { className: "ce-ext-card-top", children: [
+                /* @__PURE__ */ jsxs7("div", { className: "ce-ext-card-heading", children: [
+                  /* @__PURE__ */ jsx7("span", { className: "ce-ext-card-name", title: name, children: name }),
+                  /* @__PURE__ */ jsxs7("div", { className: "ce-ext-badges", children: [
+                    /* @__PURE__ */ jsx7("span", { className: "ce-ext-badge", children: t(getKindBadgeKey(item.manifest.kind)) }),
+                    item.manifest.custom && /* @__PURE__ */ jsx7("span", { className: "ce-ext-badge ce-ext-badge--custom", children: t("extensions.customBadge") }),
+                    item.recommended && /* @__PURE__ */ jsx7("span", { className: "ce-ext-badge ce-ext-badge--rec", children: t("extensions.recommendedBadge") }),
+                    scope === "global" && item.projectOverride !== null && /* @__PURE__ */ jsx7("span", { className: "ce-ext-badge ce-ext-badge--override", children: t("extensions.projectOverrideBadge") })
                   ] })
                 ] }),
-                item.resolvedSource && item.resolvedSource !== "builtin" && /* @__PURE__ */ jsx7("span", { className: "ce-ext-lang-tag", children: item.resolvedSource === "workspace" ? t("extensions.sourceWorkspace") : item.resolvedSource === "managed" ? t("extensions.sourceManaged") : t("extensions.sourceSystemPath") })
-              ] }),
-              /* @__PURE__ */ jsxs7("div", { className: "ce-ext-footer-actions", children: [
-                item.manifest.installable && (item.installState === "not-installed" || item.installState === "failed" || isInstalling) && /* @__PURE__ */ jsxs7(
+                scope === "global" && /* @__PURE__ */ jsx7(
                   "button",
                   {
                     type: "button",
-                    className: "ce-btn ce-btn-outline ce-ext-restart-btn",
-                    "data-installing": isInstalling || void 0,
-                    disabled: busy || isInstalling,
-                    onClick: () => handleInstall(id),
-                    children: [
-                      isInstalling && /* @__PURE__ */ jsx7("span", { className: "ce-ext-spinner", "aria-hidden": "true" }),
-                      /* @__PURE__ */ jsx7("span", { children: isInstalling ? t("extensions.installing") : t("extensions.install") })
-                    ]
-                  }
-                ),
-                item.manifest.installable && item.installState === "installed" && item.resolvedSource === "managed" && (confirmUninstallId === id ? /* @__PURE__ */ jsxs7(Fragment4, { children: [
-                  /* @__PURE__ */ jsx7(
-                    "button",
-                    {
-                      type: "button",
-                      className: "ce-btn ce-btn-outline ce-ext-restart-btn",
-                      disabled: busy,
-                      onClick: () => handleUninstall(id),
-                      children: t("extensions.confirmUninstall")
-                    }
-                  ),
-                  /* @__PURE__ */ jsx7(
-                    "button",
-                    {
-                      type: "button",
-                      className: "ce-btn ce-btn-outline ce-ext-restart-btn",
-                      disabled: busy,
-                      onClick: () => setConfirmUninstallId(null),
-                      children: t("extensions.cancel")
-                    }
-                  )
-                ] }) : /* @__PURE__ */ jsx7(
-                  "button",
-                  {
-                    type: "button",
-                    className: "ce-btn ce-btn-outline ce-ext-restart-btn",
+                    role: "switch",
+                    "aria-checked": item.globalEnabled,
+                    "aria-label": name,
                     disabled: busy,
-                    onClick: () => setConfirmUninstallId(id),
-                    children: t("extensions.uninstall")
-                  }
-                )),
-                hasSettings && /* @__PURE__ */ jsx7(
-                  "button",
-                  {
-                    type: "button",
-                    className: "ce-btn ce-btn-outline ce-ext-restart-btn",
-                    "aria-expanded": settingsExpanded,
-                    onClick: () => setExpandedSettingsId(settingsExpanded ? null : id),
-                    children: t("extensions.settings")
-                  }
-                ),
-                item.manifest.custom && extApi.upsertCustomLsp && /* @__PURE__ */ jsx7(
-                  "button",
-                  {
-                    type: "button",
-                    className: "ce-btn ce-btn-outline ce-ext-restart-btn",
-                    disabled: busy,
-                    onClick: () => {
-                      const spec = item.manifest.launchSpec;
-                      setEditingCustomServer({
-                        id: item.manifest.id,
-                        name: item.manifest.nameKey,
-                        description: item.manifest.descriptionKey,
-                        enabled: item.globalEnabled,
-                        languageId: item.manifest.languages[0] ?? "plaintext",
-                        extensions: [...spec?.extensions ?? []],
-                        filenames: [...spec?.filenames ?? []],
-                        command: spec?.binary ?? "",
-                        args: [...spec?.args ?? []],
-                        rootMarkers: [...spec?.rootMarkers ?? [".git"]],
-                        requireRootMarker: spec?.requireRootMarker ?? false,
-                        ...spec?.languageIdByExtension ? { languageIdByExtension: { ...spec.languageIdByExtension } } : {},
-                        ...spec?.env ? { env: { ...spec.env } } : {},
-                        ...spec?.initializeTimeoutMs ? { initializeTimeoutMs: spec.initializeTimeoutMs } : {},
-                        ...spec?.initializationOptions ? { initializationOptions: { ...spec.initializationOptions } } : {},
-                        ...spec?.defaultSettings ? { settings: { ...spec.defaultSettings } } : {}
-                      });
-                      setCustomModalOpen(true);
-                    },
-                    children: t("extensions.edit")
-                  }
-                ),
-                item.manifest.custom && extApi.deleteCustomLsp && (confirmDeleteCustomId === id ? /* @__PURE__ */ jsxs7(Fragment4, { children: [
-                  /* @__PURE__ */ jsx7(
-                    "button",
-                    {
-                      type: "button",
-                      className: "ce-btn ce-btn-danger ce-ext-restart-btn",
-                      disabled: busy,
-                      onClick: () => {
-                        setConfirmDeleteCustomId(null);
-                        void extApi.deleteCustomLsp?.({ id }).then(() => void loadSnapshot());
-                      },
-                      children: t("extensions.confirmDelete")
-                    }
-                  ),
-                  /* @__PURE__ */ jsx7(
-                    "button",
-                    {
-                      type: "button",
-                      className: "ce-btn ce-btn-outline ce-ext-restart-btn",
-                      disabled: busy,
-                      onClick: () => setConfirmDeleteCustomId(null),
-                      children: t("extensions.cancel")
-                    }
-                  )
-                ] }) : /* @__PURE__ */ jsx7(
-                  "button",
-                  {
-                    type: "button",
-                    className: "ce-btn ce-btn-outline ce-ext-restart-btn",
-                    disabled: busy,
-                    onClick: () => setConfirmDeleteCustomId(id),
-                    children: t("extensions.delete")
-                  }
-                )),
-                isLsp && projectId && item.effectiveEnabled && extApi.getLspLogs && /* @__PURE__ */ jsx7(
-                  "button",
-                  {
-                    type: "button",
-                    className: "ce-btn ce-btn-outline ce-ext-restart-btn",
-                    disabled: busy || isInstalling,
-                    onClick: () => setLogsTarget({
-                      id: item.manifest.lspServerId ?? id,
-                      name
-                    }),
-                    children: t("extensions.logs")
-                  }
-                ),
-                isLsp && projectId && item.effectiveEnabled && /* @__PURE__ */ jsx7(
-                  "button",
-                  {
-                    type: "button",
-                    className: "ce-btn ce-btn-outline ce-ext-restart-btn",
-                    disabled: busy || isInstalling,
-                    onClick: () => handleRestart(id),
-                    children: t("extensions.restart")
+                    className: "ce-ext-switch",
+                    "data-checked": item.globalEnabled,
+                    onClick: () => handleSetEnabled(id, "global", !item.globalEnabled),
+                    children: /* @__PURE__ */ jsx7("span", { className: "ce-ext-switch-thumb" })
                   }
                 )
-              ] })
-            ] }),
-            isInstalling && /* @__PURE__ */ jsxs7(
-              "div",
-              {
-                className: "ce-ext-progress",
-                role: "progressbar",
-                "aria-busy": "true",
-                "aria-label": t("extensions.installingProgress"),
-                children: [
-                  /* @__PURE__ */ jsxs7("div", { className: "ce-ext-progress-meta", children: [
-                    /* @__PURE__ */ jsx7("span", { children: t("extensions.installingProgress") }),
-                    /* @__PURE__ */ jsxs7("span", { className: "ce-ext-progress-elapsed", children: [
-                      elapsedSec,
-                      "s"
+              ] }),
+              /* @__PURE__ */ jsx7("div", { className: "ce-ext-card-desc", children: description }),
+              /* @__PURE__ */ jsxs7("div", { className: "ce-ext-card-footer", children: [
+                /* @__PURE__ */ jsxs7("div", { className: "ce-ext-footer-meta", children: [
+                  /* @__PURE__ */ jsxs7("div", { className: "ce-ext-status", "data-tone": tone, children: [
+                    /* @__PURE__ */ jsx7("span", { className: "ce-ext-status-dot" }),
+                    /* @__PURE__ */ jsx7("span", { className: "ce-ext-status-text", children: statusLabel }),
+                    item.resolvedVersion && /* @__PURE__ */ jsxs7("span", { className: "ce-ext-version", children: [
+                      "v",
+                      item.resolvedVersion
                     ] })
                   ] }),
-                  /* @__PURE__ */ jsx7("div", { className: "ce-ext-progress-track", children: /* @__PURE__ */ jsx7("div", { className: "ce-ext-progress-bar" }) })
-                ]
-              }
-            ),
-            !item.manifest.installable && item.effectiveEnabled && (item.installState === "not-installed" || isLsp && item.runtimeState === "unavailable") && (() => {
-              const installCmd = resolvePlatformInstallHint(item.manifest.installHints);
-              if (!installCmd) return null;
-              const isCopied = copiedHintId === id;
-              return /* @__PURE__ */ jsxs7("div", { className: "ce-ext-install-hint", children: [
-                /* @__PURE__ */ jsx7("code", { className: "ce-ext-install-cmd", title: installCmd, children: installCmd }),
-                /* @__PURE__ */ jsx7(
-                  "button",
-                  {
-                    type: "button",
-                    className: "ce-btn ce-btn-outline ce-ext-copy-btn",
-                    "data-copied": isCopied || void 0,
-                    title: t("extensions.copyInstallCmd"),
-                    onClick: () => handleCopyInstallHint(id, installCmd),
-                    children: isCopied ? t("extensions.copied") : t("extensions.copy")
-                  }
-                ),
-                /* @__PURE__ */ jsx7(
-                  "button",
-                  {
-                    type: "button",
-                    className: "ce-btn ce-btn-outline ce-ext-copy-btn",
-                    disabled: busy,
-                    title: t("extensions.redetectTitle"),
-                    onClick: () => {
-                      if (isLsp && projectId) {
-                        void handleRestart(id);
-                      } else {
-                        void loadSnapshot();
-                      }
-                    },
-                    children: t("extensions.redetect")
-                  }
-                )
-              ] });
-            })(),
-            scope === "project" && projectId && /* @__PURE__ */ jsx7(
-              "div",
-              {
-                className: "ce-ext-override-bar",
-                role: "radiogroup",
-                "aria-label": t("extensions.overrideAria", { name }),
-                children: [
-                  { value: null, labelKey: "extensions.overrideInherit" },
-                  { value: true, labelKey: "extensions.overrideOn" },
-                  { value: false, labelKey: "extensions.overrideOff" }
-                ].map((opt) => {
-                  const active = item.projectOverride === opt.value;
-                  return /* @__PURE__ */ jsx7(
+                  item.resolvedSource && item.resolvedSource !== "builtin" && /* @__PURE__ */ jsx7("span", { className: "ce-ext-lang-tag", children: item.resolvedSource === "workspace" ? t("extensions.sourceWorkspace") : item.resolvedSource === "managed" ? t("extensions.sourceManaged") : t("extensions.sourceSystemPath") })
+                ] }),
+                /* @__PURE__ */ jsxs7("div", { className: "ce-ext-footer-actions", children: [
+                  item.manifest.installable && (item.installState === "not-installed" || item.installState === "failed" || isInstalling) && /* @__PURE__ */ jsxs7(
                     "button",
                     {
                       type: "button",
-                      role: "radio",
-                      "aria-checked": active,
-                      disabled: busy,
-                      className: "ce-ext-override-btn",
-                      "data-active": active,
-                      onClick: () => handleSetEnabled(id, "project", opt.value),
-                      children: t(opt.labelKey)
-                    },
-                    String(opt.value)
-                  );
-                })
-              }
-            ),
-            hasSettings && settingsExpanded && /* @__PURE__ */ jsx7("div", { className: "ce-ext-settings", children: schema.map((field) => {
-              const fieldLabel = resolveManifestText(field.labelKey);
-              const fieldDesc = field.descriptionKey ? resolveManifestText(field.descriptionKey) : "";
-              const currentValue = resolveSettingValue(item, field);
-              const draftKey = `${id}:${field.key}`;
-              if (field.type === "boolean") {
-                const checked = Boolean(currentValue);
-                return /* @__PURE__ */ jsxs7("div", { className: "ce-ext-setting-field", children: [
-                  /* @__PURE__ */ jsxs7("div", { className: "ce-ext-setting-row", children: [
-                    /* @__PURE__ */ jsx7("span", { className: "ce-ext-setting-label", children: fieldLabel }),
+                      className: "ce-btn ce-btn-outline ce-ext-restart-btn",
+                      "data-installing": isInstalling || void 0,
+                      disabled: busy || isInstalling,
+                      onClick: () => handleInstall(id),
+                      children: [
+                        isInstalling && /* @__PURE__ */ jsx7("span", { className: "ce-ext-spinner", "aria-hidden": "true" }),
+                        /* @__PURE__ */ jsx7("span", { children: isInstalling ? t("extensions.installing") : t("extensions.install") })
+                      ]
+                    }
+                  ),
+                  item.manifest.installable && item.installState === "installed" && item.resolvedSource === "managed" && (confirmUninstallId === id ? /* @__PURE__ */ jsxs7(Fragment4, { children: [
                     /* @__PURE__ */ jsx7(
                       "button",
                       {
                         type: "button",
-                        role: "switch",
-                        "aria-checked": checked,
-                        "aria-label": fieldLabel,
+                        className: "ce-btn ce-btn-outline ce-ext-restart-btn",
                         disabled: busy,
-                        className: "ce-ext-switch",
-                        "data-checked": checked,
-                        onClick: () => handleUpdateSetting(id, field.key, !checked),
-                        children: /* @__PURE__ */ jsx7("span", { className: "ce-ext-switch-thumb" })
+                        onClick: () => handleUninstall(id),
+                        children: t("extensions.confirmUninstall")
+                      }
+                    ),
+                    /* @__PURE__ */ jsx7(
+                      "button",
+                      {
+                        type: "button",
+                        className: "ce-btn ce-btn-outline ce-ext-restart-btn",
+                        disabled: busy,
+                        onClick: () => setConfirmUninstallId(null),
+                        children: t("extensions.cancel")
                       }
                     )
-                  ] }),
-                  fieldDesc && /* @__PURE__ */ jsx7("div", { className: "ce-ext-setting-desc", children: fieldDesc })
-                ] }, field.key);
-              }
-              if (field.type === "enum" && field.enumValues && field.enumValues.length > 0) {
-                const activeEnum = String(currentValue ?? "");
-                return /* @__PURE__ */ jsxs7("div", { className: "ce-ext-setting-field", children: [
-                  /* @__PURE__ */ jsx7("span", { className: "ce-ext-setting-label", children: fieldLabel }),
-                  fieldDesc && /* @__PURE__ */ jsx7("div", { className: "ce-ext-setting-desc", children: fieldDesc }),
-                  /* @__PURE__ */ jsx7(
-                    "div",
+                  ] }) : /* @__PURE__ */ jsx7(
+                    "button",
                     {
-                      className: "ce-ext-enum-group",
-                      role: "radiogroup",
-                      "aria-label": fieldLabel,
-                      children: field.enumValues.map((option) => {
-                        const active = activeEnum === option;
-                        return /* @__PURE__ */ jsx7(
-                          "button",
-                          {
-                            type: "button",
-                            role: "radio",
-                            "aria-checked": active,
-                            disabled: busy,
-                            className: "ce-ext-enum-btn",
-                            "data-active": active,
-                            onClick: () => handleUpdateSetting(id, field.key, option),
-                            children: option
-                          },
-                          option
-                        );
-                      })
+                      type: "button",
+                      className: "ce-btn ce-btn-outline ce-ext-restart-btn",
+                      disabled: busy,
+                      onClick: () => setConfirmUninstallId(id),
+                      children: t("extensions.uninstall")
+                    }
+                  )),
+                  hasSettings && /* @__PURE__ */ jsx7(
+                    "button",
+                    {
+                      type: "button",
+                      className: "ce-btn ce-btn-outline ce-ext-restart-btn",
+                      "aria-expanded": settingsExpanded,
+                      onClick: () => setExpandedSettingsId(settingsExpanded ? null : id),
+                      children: t("extensions.settings")
+                    }
+                  ),
+                  item.manifest.custom && extApi.upsertCustomLsp && /* @__PURE__ */ jsx7(
+                    "button",
+                    {
+                      type: "button",
+                      className: "ce-btn ce-btn-outline ce-ext-restart-btn",
+                      disabled: busy,
+                      onClick: () => {
+                        const spec = item.manifest.launchSpec;
+                        setEditingCustomServer({
+                          id: item.manifest.id,
+                          name: item.manifest.nameKey,
+                          description: item.manifest.descriptionKey,
+                          enabled: item.globalEnabled,
+                          languageId: item.manifest.languages[0] ?? "plaintext",
+                          extensions: [...spec?.extensions ?? []],
+                          filenames: [...spec?.filenames ?? []],
+                          command: spec?.binary ?? "",
+                          args: [...spec?.args ?? []],
+                          rootMarkers: [...spec?.rootMarkers ?? [".git"]],
+                          requireRootMarker: spec?.requireRootMarker ?? false,
+                          ...spec?.languageIdByExtension ? { languageIdByExtension: { ...spec.languageIdByExtension } } : {},
+                          ...spec?.env ? { env: { ...spec.env } } : {},
+                          ...spec?.initializeTimeoutMs ? { initializeTimeoutMs: spec.initializeTimeoutMs } : {},
+                          ...spec?.initializationOptions ? { initializationOptions: { ...spec.initializationOptions } } : {},
+                          ...spec?.defaultSettings ? { settings: { ...spec.defaultSettings } } : {}
+                        });
+                        setCustomModalOpen(true);
+                      },
+                      children: t("extensions.edit")
+                    }
+                  ),
+                  item.manifest.custom && extApi.deleteCustomLsp && (confirmDeleteCustomId === id ? /* @__PURE__ */ jsxs7(Fragment4, { children: [
+                    /* @__PURE__ */ jsx7(
+                      "button",
+                      {
+                        type: "button",
+                        className: "ce-btn ce-btn-danger ce-ext-restart-btn",
+                        disabled: busy,
+                        onClick: () => {
+                          setConfirmDeleteCustomId(null);
+                          void extApi.deleteCustomLsp?.({ id }).then(() => void loadSnapshot());
+                        },
+                        children: t("extensions.confirmDelete")
+                      }
+                    ),
+                    /* @__PURE__ */ jsx7(
+                      "button",
+                      {
+                        type: "button",
+                        className: "ce-btn ce-btn-outline ce-ext-restart-btn",
+                        disabled: busy,
+                        onClick: () => setConfirmDeleteCustomId(null),
+                        children: t("extensions.cancel")
+                      }
+                    )
+                  ] }) : /* @__PURE__ */ jsx7(
+                    "button",
+                    {
+                      type: "button",
+                      className: "ce-btn ce-btn-outline ce-ext-restart-btn",
+                      disabled: busy,
+                      onClick: () => setConfirmDeleteCustomId(id),
+                      children: t("extensions.delete")
+                    }
+                  )),
+                  isLsp && projectId && item.effectiveEnabled && extApi.getLspLogs && /* @__PURE__ */ jsx7(
+                    "button",
+                    {
+                      type: "button",
+                      className: "ce-btn ce-btn-outline ce-ext-restart-btn",
+                      disabled: busy || isInstalling,
+                      onClick: () => setLogsTarget({
+                        id: item.manifest.lspServerId ?? id,
+                        name
+                      }),
+                      children: t("extensions.logs")
+                    }
+                  ),
+                  isLsp && projectId && item.effectiveEnabled && /* @__PURE__ */ jsx7(
+                    "button",
+                    {
+                      type: "button",
+                      className: "ce-btn ce-btn-outline ce-ext-restart-btn",
+                      disabled: busy || isInstalling,
+                      onClick: () => handleRestart(id),
+                      children: t("extensions.restart")
                     }
                   )
-                ] }, field.key);
-              }
-              const currentText = String(currentValue ?? "");
-              const draftText = draftInputs[draftKey] !== void 0 ? draftInputs[draftKey] : currentText;
-              return /* @__PURE__ */ jsxs7("div", { className: "ce-ext-setting-field", children: [
-                /* @__PURE__ */ jsx7("span", { className: "ce-ext-setting-label", children: fieldLabel }),
-                fieldDesc && /* @__PURE__ */ jsx7("div", { className: "ce-ext-setting-desc", children: fieldDesc }),
-                /* @__PURE__ */ jsxs7("div", { className: "ce-ext-setting-input-row", children: [
+                ] })
+              ] }),
+              isInstalling && /* @__PURE__ */ jsxs7(
+                "div",
+                {
+                  className: "ce-ext-progress",
+                  role: "progressbar",
+                  "aria-busy": "true",
+                  "aria-label": t("extensions.installingProgress"),
+                  children: [
+                    /* @__PURE__ */ jsxs7("div", { className: "ce-ext-progress-meta", children: [
+                      /* @__PURE__ */ jsx7("span", { children: t("extensions.installingProgress") }),
+                      /* @__PURE__ */ jsxs7("span", { className: "ce-ext-progress-elapsed", children: [
+                        elapsedSec,
+                        "s"
+                      ] })
+                    ] }),
+                    /* @__PURE__ */ jsx7("div", { className: "ce-ext-progress-track", children: /* @__PURE__ */ jsx7("div", { className: "ce-ext-progress-bar" }) })
+                  ]
+                }
+              ),
+              !item.manifest.installable && item.effectiveEnabled && (item.installState === "not-installed" || isLsp && item.runtimeState === "unavailable") && (() => {
+                const installCmd = resolvePlatformInstallHint(item.manifest.installHints);
+                if (!installCmd) return null;
+                const isCopied = copiedHintId === id;
+                return /* @__PURE__ */ jsxs7("div", { className: "ce-ext-install-hint", children: [
+                  /* @__PURE__ */ jsx7("code", { className: "ce-ext-install-cmd", title: installCmd, children: installCmd }),
                   /* @__PURE__ */ jsx7(
-                    "input",
+                    "button",
                     {
-                      type: field.type === "number" ? "number" : "text",
-                      className: "ce-input ce-ext-setting-input",
-                      "aria-label": fieldLabel,
-                      value: draftText,
-                      min: field.min,
-                      max: field.max,
-                      onChange: (ev) => setDraftInputs((prev) => ({
-                        ...prev,
-                        [draftKey]: ev.target.value
-                      }))
+                      type: "button",
+                      className: "ce-btn ce-btn-outline ce-ext-copy-btn",
+                      "data-copied": isCopied || void 0,
+                      title: t("extensions.copyInstallCmd"),
+                      onClick: () => handleCopyInstallHint(id, installCmd),
+                      children: isCopied ? t("extensions.copied") : t("extensions.copy")
                     }
                   ),
                   /* @__PURE__ */ jsx7(
                     "button",
                     {
                       type: "button",
-                      className: "ce-btn ce-btn-outline ce-ext-restart-btn",
-                      disabled: busy || draftText === currentText,
+                      className: "ce-btn ce-btn-outline ce-ext-copy-btn",
+                      disabled: busy,
+                      title: t("extensions.redetectTitle"),
                       onClick: () => {
-                        const nextVal = field.type === "number" ? Number(draftText) : draftText.trim();
-                        handleUpdateSetting(id, field.key, nextVal);
+                        if (isLsp && projectId) {
+                          void handleRestart(id);
+                        } else {
+                          void loadSnapshot();
+                        }
                       },
-                      children: t("extensions.save")
+                      children: t("extensions.redetect")
                     }
                   )
-                ] })
-              ] }, field.key);
-            }) }),
-            item.lastError && /* @__PURE__ */ jsx7("div", { className: "ce-ext-error-note", title: item.lastError, children: item.lastError })
-          ]
-        },
-        id
-      );
-    }) }),
+                ] });
+              })(),
+              scope === "project" && projectId && /* @__PURE__ */ jsx7(
+                "div",
+                {
+                  className: "ce-ext-override-bar",
+                  role: "radiogroup",
+                  "aria-label": t("extensions.overrideAria", { name }),
+                  children: [
+                    { value: null, labelKey: "extensions.overrideInherit" },
+                    { value: true, labelKey: "extensions.overrideOn" },
+                    { value: false, labelKey: "extensions.overrideOff" }
+                  ].map((opt) => {
+                    const active = item.projectOverride === opt.value;
+                    return /* @__PURE__ */ jsx7(
+                      "button",
+                      {
+                        type: "button",
+                        role: "radio",
+                        "aria-checked": active,
+                        disabled: busy,
+                        className: "ce-ext-override-btn",
+                        "data-active": active,
+                        onClick: () => handleSetEnabled(id, "project", opt.value),
+                        children: t(opt.labelKey)
+                      },
+                      String(opt.value)
+                    );
+                  })
+                }
+              ),
+              hasSettings && settingsExpanded && /* @__PURE__ */ jsx7("div", { className: "ce-ext-settings", children: schema.map((field) => {
+                const fieldLabel = resolveManifestText(field.labelKey);
+                const fieldDesc = field.descriptionKey ? resolveManifestText(field.descriptionKey) : "";
+                const currentValue = resolveSettingValue(item, field);
+                const draftKey = `${id}:${field.key}`;
+                if (field.type === "boolean") {
+                  const checked = Boolean(currentValue);
+                  return /* @__PURE__ */ jsxs7("div", { className: "ce-ext-setting-field", children: [
+                    /* @__PURE__ */ jsxs7("div", { className: "ce-ext-setting-row", children: [
+                      /* @__PURE__ */ jsx7("span", { className: "ce-ext-setting-label", children: fieldLabel }),
+                      /* @__PURE__ */ jsx7(
+                        "button",
+                        {
+                          type: "button",
+                          role: "switch",
+                          "aria-checked": checked,
+                          "aria-label": fieldLabel,
+                          disabled: busy,
+                          className: "ce-ext-switch",
+                          "data-checked": checked,
+                          onClick: () => handleUpdateSetting(id, field.key, !checked),
+                          children: /* @__PURE__ */ jsx7("span", { className: "ce-ext-switch-thumb" })
+                        }
+                      )
+                    ] }),
+                    fieldDesc && /* @__PURE__ */ jsx7("div", { className: "ce-ext-setting-desc", children: fieldDesc })
+                  ] }, field.key);
+                }
+                if (field.type === "enum" && field.enumValues && field.enumValues.length > 0) {
+                  const activeEnum = String(currentValue ?? "");
+                  return /* @__PURE__ */ jsxs7("div", { className: "ce-ext-setting-field", children: [
+                    /* @__PURE__ */ jsx7("span", { className: "ce-ext-setting-label", children: fieldLabel }),
+                    fieldDesc && /* @__PURE__ */ jsx7("div", { className: "ce-ext-setting-desc", children: fieldDesc }),
+                    /* @__PURE__ */ jsx7(
+                      "div",
+                      {
+                        className: "ce-ext-enum-group",
+                        role: "radiogroup",
+                        "aria-label": fieldLabel,
+                        children: field.enumValues.map((option) => {
+                          const active = activeEnum === option;
+                          return /* @__PURE__ */ jsx7(
+                            "button",
+                            {
+                              type: "button",
+                              role: "radio",
+                              "aria-checked": active,
+                              disabled: busy,
+                              className: "ce-ext-enum-btn",
+                              "data-active": active,
+                              onClick: () => handleUpdateSetting(id, field.key, option),
+                              children: option
+                            },
+                            option
+                          );
+                        })
+                      }
+                    )
+                  ] }, field.key);
+                }
+                const currentText = String(currentValue ?? "");
+                const draftText = draftInputs[draftKey] !== void 0 ? draftInputs[draftKey] : currentText;
+                return /* @__PURE__ */ jsxs7("div", { className: "ce-ext-setting-field", children: [
+                  /* @__PURE__ */ jsx7("span", { className: "ce-ext-setting-label", children: fieldLabel }),
+                  fieldDesc && /* @__PURE__ */ jsx7("div", { className: "ce-ext-setting-desc", children: fieldDesc }),
+                  /* @__PURE__ */ jsxs7("div", { className: "ce-ext-setting-input-row", children: [
+                    /* @__PURE__ */ jsx7(
+                      "input",
+                      {
+                        type: field.type === "number" ? "number" : "text",
+                        className: "ce-input ce-ext-setting-input",
+                        "aria-label": fieldLabel,
+                        value: draftText,
+                        min: field.min,
+                        max: field.max,
+                        onChange: (ev) => setDraftInputs((prev) => ({
+                          ...prev,
+                          [draftKey]: ev.target.value
+                        }))
+                      }
+                    ),
+                    /* @__PURE__ */ jsx7(
+                      "button",
+                      {
+                        type: "button",
+                        className: "ce-btn ce-btn-outline ce-ext-restart-btn",
+                        disabled: busy || draftText === currentText,
+                        onClick: () => {
+                          const nextVal = field.type === "number" ? Number(draftText) : draftText.trim();
+                          handleUpdateSetting(id, field.key, nextVal);
+                        },
+                        children: t("extensions.save")
+                      }
+                    )
+                  ] })
+                ] }, field.key);
+              }) }),
+              item.lastError && /* @__PURE__ */ jsx7("div", { className: "ce-ext-error-note", title: item.lastError, children: item.lastError })
+            ]
+          },
+          id
+        );
+      })
+    ] }),
     customModalOpen && extApi.upsertCustomLsp && /* @__PURE__ */ jsx7(
       CustomLspModal,
       {

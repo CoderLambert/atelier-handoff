@@ -4117,3 +4117,47 @@
   opacity: 0.6;
   cursor: not-allowed;
 }
+
+.ce-vim-toggle {
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  opacity: 0.72;
+  transition: opacity 120ms ease, background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.ce-vim-toggle:hover {
+  opacity: 1;
+  background: var(--ce-surface-hover, rgba(128, 128, 128, 0.12));
+}
+
+.ce-vim-toggle[data-active='true'] {
+  opacity: 1;
+  color: var(--ce-accent, var(--primary, #2e6b3f));
+  border-color: var(--ce-accent, var(--primary, #2e6b3f));
+  background: color-mix(in srgb, var(--ce-accent, var(--primary, #2e6b3f)) 12%, transparent);
+}
+
+.ce-vim-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+  border-radius: 8px;
+  border: 1px solid var(--ce-border, rgba(128, 128, 128, 0.25));
+  background: var(--ce-surface-muted, rgba(128, 128, 128, 0.08));
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.ce-vim-banner-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-size: 11px;
+  padding: 2px 8px;
+}

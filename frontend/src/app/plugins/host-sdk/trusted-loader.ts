@@ -31,8 +31,11 @@ import {
 import { createWorkbenchDiagnosticsBridge } from './diagnostics-bridge';
 import {
   getRuntimeShortcutPreferences,
+  setRuntimeShortcutPreferences,
   subscribeRuntimeShortcutPreferences,
 } from '@features/shortcuts/shortcut-preferences-runtime';
+import { api as hostApiRequest } from '@/api/client';
+import { shortcutPreferencesSchema } from '@shared/shortcuts';
 import { createWorkbenchEditorExtensionsBridge } from './editor-extensions-bridge';
 import {
   removePluginContributedExtensions,
@@ -965,6 +968,29 @@ export class TrustedHostPluginLoader {
         });
         disposables.add(unsubscribe);
         return unsubscribe;
+      },
+      setEditorKeymapMode: async (mode) => {
+        if (disposables.isDisposed) return { ok: false, reason: 'aborted' };
+        const prev = getRuntimeShortcutPreferences();
+        const optimistic = { ...prev, editorKeymapMode: mode };
+        setRuntimeShortcutPreferences(optimistic);
+        try {
+          const saved = shortcutPreferencesSchema.parse(
+            await hostApiRequest('/api/settings/shortcuts', {
+              method: 'PATCH',
+              body: optimistic,
+            }),
+          );
+          setRuntimeShortcutPreferences(saved);
+          return { ok: true };
+        } catch (err) {
+          setRuntimeShortcutPreferences(prev);
+          return {
+            ok: false,
+            reason: 'error',
+            message: err instanceof Error ? err.message : 'Failed to update keymap mode',
+          };
+        }
       },
     });
 

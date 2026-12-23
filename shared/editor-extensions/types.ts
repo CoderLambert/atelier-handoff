@@ -7,6 +7,7 @@ import { z } from 'zod';
 
 export const editorExtensionKinds = [
   'monaco-feature',
+  'vim-extension',
   'lsp-server',
   'formatter',
   'schema-catalog',

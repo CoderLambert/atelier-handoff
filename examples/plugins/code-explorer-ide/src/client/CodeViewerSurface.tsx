@@ -2212,6 +2212,24 @@ export function CodeViewerSurface({
               )}
             </div>
             <div className="ce-meta-group">
+              <button
+                type="button"
+                className="ce-meta-trigger ce-vim-toggle"
+                data-active={(shortcutPrefs?.editorKeymapMode ?? 'default') === 'vim'}
+                aria-pressed={(shortcutPrefs?.editorKeymapMode ?? 'default') === 'vim'}
+                title={t('editor.vimModeToggleTitle')}
+                onClick={() => {
+                  const next =
+                    (shortcutPrefs?.editorKeymapMode ?? 'default') === 'vim' ? 'default' : 'vim';
+                  void sdk.workbench.setEditorKeymapMode?.(next);
+                }}
+              >
+                {t(
+                  (shortcutPrefs?.editorKeymapMode ?? 'default') === 'vim'
+                    ? 'editor.vimModeOn'
+                    : 'editor.vimModeOff',
+                )}
+              </button>
               {filePath && (
                 <LanguagePickerPopover
                   currentLanguage={language}

@@ -18,10 +18,7 @@ import {
   type EditorKeymapMode,
   type ShortcutModifier,
   type ShortcutPreferences,
-  defaultEditorVimOptions,
-  resolveEditorVimOptions,
   type EditorVimInsertEscapeSequence,
-  type EditorVimOptions,
 } from '@shared/shortcuts';
 import { Button } from '@components/ui/button';
 import { Switch } from '@components/ui/switch';
@@ -394,114 +391,6 @@ export function ShortcutSettings() {
             </div>
           </div>
 
-          {(value.editorKeymapMode ?? 'default') === 'vim' ? (
-            <fieldset
-              className="settings-form-section"
-              data-testid="vim-extensions-settings"
-              disabled={update.isPending}
-            >
-              <legend>{t('vimExtensionsTitle')}</legend>
-              <p className="shortcut-help">{t('vimExtensionsDescription')}</p>
-              {(() => {
-                const vimOpts = resolveEditorVimOptions(value.editorVimOptions);
-                const updateVimOpts = (patch: Partial<EditorVimOptions>) =>
-                  edit({
-                    ...value,
-                    editorVimOptions: { ...vimOpts, ...patch },
-                  });
-                const toggleItems: ReadonlyArray<
-                  [
-                    Exclude<keyof EditorVimOptions, 'insertEscapeSequence'>,
-                    string,
-                    string,
-                  ]
-                > = [
-                  [
-                    'relativeLineNumbers',
-                    t('vimExtRelativeLineNumbers'),
-                    t('vimExtRelativeLineNumbersDesc'),
-                  ],
-                  [
-                    'commentOperator',
-                    t('vimExtCommentOperator'),
-                    t('vimExtCommentOperatorDesc'),
-                  ],
-                  [
-                    'systemClipboard',
-                    t('vimExtSystemClipboard'),
-                    t('vimExtSystemClipboardDesc'),
-                  ],
-                  [
-                    'tabNavigation',
-                    t('vimExtTabNavigation'),
-                    t('vimExtTabNavigationDesc'),
-                  ],
-                  [
-                    'escapeClearsSearch',
-                    t('vimExtEscapeClearsSearch'),
-                    t('vimExtEscapeClearsSearchDesc'),
-                  ],
-                ];
-                return (
-                  <>
-                    {toggleItems.map(([key, label, desc]) => (
-                      <div className="settings-field-row" key={key}>
-                        <div className="settings-field-copy">
-                          <label htmlFor={`${formId}-vim-ext-${key}`}>{label}</label>
-                          <p id={`${formId}-vim-ext-${key}-desc`}>{desc}</p>
-                        </div>
-                        <Switch
-                          id={`${formId}-vim-ext-${key}`}
-                          checked={vimOpts[key]}
-                          aria-describedby={`${formId}-vim-ext-${key}-desc`}
-                          disabled={update.isPending}
-                          onCheckedChange={(checked) => updateVimOpts({ [key]: checked })}
-                        />
-                      </div>
-                    ))}
-                    <div className="settings-field-row">
-                      <div className="settings-field-copy">
-                        <span id={`${formId}-vim-ext-insert-esc-label`}>
-                          {t('vimExtInsertEscape')}
-                        </span>
-                        <p id={`${formId}-vim-ext-insert-esc-desc`}>
-                          {t('vimExtInsertEscapeDesc')}
-                        </p>
-                      </div>
-                      <div
-                        className="shortcut-binding-controls"
-                        role="group"
-                        aria-labelledby={`${formId}-vim-ext-insert-esc-label`}
-                        aria-describedby={`${formId}-vim-ext-insert-esc-desc`}
-                      >
-                        {(
-                          [
-                            ['off', t('vimExtInsertEscapeOff')],
-                            ['jk', 'jk'],
-                            ['jj', 'jj'],
-                          ] as ReadonlyArray<[EditorVimInsertEscapeSequence, string]>
-                        ).map(([seq, seqLabel]) => {
-                          const active = vimOpts.insertEscapeSequence === seq;
-                          return (
-                            <Button
-                              key={seq}
-                              variant={active ? 'secondary' : 'outline'}
-                              size="sm"
-                              aria-pressed={active}
-                              disabled={update.isPending}
-                              onClick={() => updateVimOpts({ insertEscapeSequence: seq })}
-                            >
-                              {seqLabel}
-                            </Button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </>
-                );
-              })()}
-            </fieldset>
-          ) : null}
 
           <fieldset className="shortcut-bindings" disabled={update.isPending}>
             <legend className="sr-only">{t('editorSectionTitle')}</legend>
@@ -607,7 +496,7 @@ export function ShortcutSettings() {
               variant="ghost"
               disabled={update.isPending}
               onClick={() => {
-                edit({ ...defaultShortcutPreferences, bindings: {}, navigation: {}, editorBindings: {}, editorKeymapMode: 'default', editorVimOptions: { ...defaultEditorVimOptions } });
+                edit({ ...defaultShortcutPreferences, bindings: {}, navigation: {}, editorBindings: {}, editorKeymapMode: 'default' });
                 setRecording(undefined);
                 setRecordingError(undefined);
               }}
