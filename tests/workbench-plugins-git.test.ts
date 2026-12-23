@@ -436,7 +436,7 @@ test('plugin host git.status degrades cleanly on non-Git project without throwin
                 id: 'p-nongit',
                 name: 'NonGit',
                 path: nonGitDir,
-                branch: null,
+                branch: '',
                 available: true,
                 createdAt: '2026-12-22T00:00:00Z',
               }

@@ -11,12 +11,12 @@ import { fileURLToPath } from 'node:url';
 import {
   executeOpenDiffDelegation,
   GIT_RELEASE_PILOT_OPEN_DIFF_COMMAND,
-} from '../examples/plugins/code-explorer-ide/src/client/cross-plugin-diff.ts';
+} from '../examples/plugins/code-explorer-ide/src/client/cross-plugin-diff.js';
 import {
   createPendingDiffStore,
   parseOpenDiffArgs,
-} from '../examples/plugins/git-release-pilot/src/client/diff-request-store.ts';
-import { externalPluginManifestSchema } from '../shared/plugins/external-manifest.ts';
+} from '../examples/plugins/git-release-pilot/src/client/diff-request-store.js';
+import { externalPluginManifestSchema } from '../shared/plugins/external-manifest.js';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 

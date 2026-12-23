@@ -17,7 +17,7 @@ import {
   resolveSyncProfiles,
   syncProfileInTempWorktree,
   validateTargetBranch,
-} from '../scripts/sync-branches.mts';
+} from '../scripts/sync-branches.mjs';
 
 test('parseSyncCliArgs parses batch, profile, explicit target/sources, and flags', () => {
   const batchOpts = parseSyncCliArgs(['--batch', 'm2', '--base', 'origin/main', '--push']);

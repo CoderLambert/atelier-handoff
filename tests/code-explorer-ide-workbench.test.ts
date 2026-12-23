@@ -179,30 +179,33 @@ test('Phase 2A manifest migrates code-explorer-ide to ide-sidebar/ide-main/ide-b
   const raw = JSON.parse(readFileSync(join(pluginDir, 'atelier-plugin.json'), 'utf8')) as unknown;
   const manifest = externalPluginManifestSchema.parse(raw);
 
+  const slots = manifest.contributes.slots ?? [];
+  const surfaces = manifest.contributes.surfaces ?? [];
+
   // Parasitic sidebar-section and duplicate diff-viewer surface must be removed
   assert.equal(
-    manifest.contributes.slots.some((slot) => slot.slot === 'sidebar-section'),
+    slots.some((slot) => slot.slot === 'sidebar-section'),
     false,
   );
   assert.equal(
-    manifest.contributes.surfaces.some((surface) => surface.id === 'diff-viewer'),
+    surfaces.some((surface) => surface.id === 'diff-viewer'),
     false,
   );
   assert.equal(existsSync(join(pluginDir, 'src/client/GitInspectorSurface.tsx')), false);
 
   // Surfaces declare ide-main hostGroup
-  const codeViewer = manifest.contributes.surfaces.find((surface) => surface.id === 'code-viewer');
+  const codeViewer = surfaces.find((surface) => surface.id === 'code-viewer');
   assert.equal(codeViewer?.hostGroup, 'ide-main');
   assert.equal(codeViewer?.singleton, true);
 
   // Workbench slots declared with keepAlive and projectScoped
-  const fileTree = manifest.contributes.slots.find(
+  const fileTree = slots.find(
     (slot) => slot.slot === 'ide-sidebar' && slot.id === 'file-tree',
   );
-  const searchSlot = manifest.contributes.slots.find(
+  const searchSlot = slots.find(
     (slot) => slot.slot === 'ide-sidebar' && slot.id === 'workspace-search',
   );
-  const problemsSlot = manifest.contributes.slots.find(
+  const problemsSlot = slots.find(
     (slot) => slot.slot === 'ide-bottom-panel' && slot.id === 'problems',
   );
   assert.equal(fileTree?.keepAlive, true);

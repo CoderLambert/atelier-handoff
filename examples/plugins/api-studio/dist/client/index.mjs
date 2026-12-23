@@ -21265,7 +21265,7 @@ function JsonTreeViewer({
   }, [trimmedQuery, viewMode]);
   const activeLineNo = matchedLineNumbers.length > 0 ? matchedLineNumbers[activeMatchIdx % matchedLineNumbers.length] : null;
   useEffect14(() => {
-    if (activeLineNo !== null) {
+    if (activeLineNo !== null && activeLineNo !== void 0) {
       lineRefs.current[activeLineNo]?.scrollIntoView({ block: "nearest" });
     }
   }, [activeLineNo, activeMatchIdx]);
@@ -21978,7 +21978,6 @@ function ResponseViewer({
   const failedAssertions = resp.assertions.filter((a) => !a.passed);
   const schemaFailed = Boolean(resp.schemaValidation?.checked && !resp.schemaValidation.valid);
   const isAnomaly = Boolean(resp.error) || resp.status !== null && resp.status >= 400 || failedAssertions.length > 0 || schemaFailed;
-  const formattedBody = formatBodyForDisplay(resp.body, resp.contentType);
   let parsedRespJson = { ok: false };
   if (resp.body.trim().startsWith("{") || resp.body.trim().startsWith("[") || resp.contentType.includes("json")) {
     try {

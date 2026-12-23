@@ -117,9 +117,22 @@ const OPENAPI_3_WITH_MODELS = JSON.stringify({
   },
 });
 
+function expectImportedCollection(res: ReturnType<typeof autoImportSpec>): ApiCollection {
+  if (res.kind === 'curl') throw new Error('Expected collection import');
+  return res.collection;
+}
+
+function propOf(
+  schema: { readonly properties?: unknown } | null | undefined,
+  key: string,
+): Record<string, unknown> | undefined {
+  const props = schema?.properties as Record<string, Record<string, unknown>> | undefined;
+  return props?.[key];
+}
+
 test('P5-01: OpenAPI 3.0 & Swagger 2.0 lossless components.schemas import, $ref resolution & OpenAPI export round-trip', () => {
-  const imported = autoImportSpec(OPENAPI_3_WITH_MODELS);
-  const schemas = imported.collection.schemas ?? [];
+  const importedCol = expectImportedCollection(autoImportSpec(OPENAPI_3_WITH_MODELS));
+  const schemas = importedCol.schemas ?? [];
   assert.equal(schemas.length, 2);
 
   const userModel = schemas.find((s) => s.name === 'User');
@@ -130,7 +143,7 @@ test('P5-01: OpenAPI 3.0 & Swagger 2.0 lossless components.schemas import, $ref 
   assert.equal(orderModel.folderPath, 'Commerce');
 
   // Endpoint preserves $ref link instead of flattening it away
-  const getOrder = imported.collection.endpoints[0]!;
+  const getOrder = importedCol.endpoints[0]!;
   assert.equal(getOrder.responseSchema?.$ref, '#/components/schemas/Order');
 
   // Parameter display type still resolves cleanly
@@ -173,7 +186,7 @@ test('P5-01: OpenAPI 3.0 & Swagger 2.0 lossless components.schemas import, $ref 
   );
 
   // OpenAPI 3.0 export preserves components.schemas & x-apifox-folder
-  const exportedJson = exportCollectionAsOpenApiJson(imported.collection);
+  const exportedJson = exportCollectionAsOpenApiJson(importedCol);
   const exportedObj = JSON.parse(exportedJson) as {
     components?: { schemas?: Record<string, Record<string, unknown>> };
   };
@@ -208,11 +221,11 @@ test('P5-01: OpenAPI 3.0 & Swagger 2.0 lossless components.schemas import, $ref 
       },
     },
   });
-  const swImported = autoImportSpec(swagger2);
-  assert.equal(swImported.collection.schemas?.length, 1);
-  assert.equal(swImported.collection.schemas?.[0]?.name, 'Pet');
+  const swCol = expectImportedCollection(autoImportSpec(swagger2));
+  assert.equal(swCol.schemas?.length, 1);
+  assert.equal(swCol.schemas?.[0]?.name, 'Pet');
   assert.equal(
-    swImported.collection.endpoints[0]?.responseSchema?.items?.$ref,
+    (swCol.endpoints[0]?.responseSchema?.items as { $ref?: string } | undefined)?.$ref,
     '#/components/schemas/Pet',
   );
 
@@ -221,9 +234,10 @@ test('P5-01: OpenAPI 3.0 & Swagger 2.0 lossless components.schemas import, $ref 
     { $ref: '#/components/schemas/User', description: 'Buyer override', nullable: true },
     rootDoc,
   );
+  assert.ok(resolvedBuyer);
   assert.equal(resolvedBuyer.description, 'Buyer override');
   assert.equal(resolvedBuyer.nullable, true);
-  assert.ok(resolvedBuyer.properties?.email);
+  assert.ok(propOf(resolvedBuyer, 'email'));
 });
 
 test('P5-01 & P5-02: SQLite v1->v2 migration, FTS5 schema search, atomic rename $ref cascade & usages', () => {
@@ -241,8 +255,7 @@ test('P5-01 & P5-02: SQLite v1->v2 migration, FTS5 schema search, atomic rename 
 
     // 2. Re-opening with openApiStudioDb migrates cleanly from v1 -> v2
     const db = openApiStudioDb(dbPath);
-    const imported = autoImportSpec(OPENAPI_3_WITH_MODELS);
-    const col: ApiCollection = { ...imported.collection, id: 'col-shop' };
+    const col: ApiCollection = { ...expectImportedCollection(autoImportSpec(OPENAPI_3_WITH_MODELS)), id: 'col-shop' };
     db.upsertCollection(col);
 
     // 3. Collection summary & index include schemaCount and lightweight schemas list
@@ -273,7 +286,7 @@ test('P5-01 & P5-02: SQLite v1->v2 migration, FTS5 schema search, atomic rename 
     assert.ok(renameResult.rewrittenSchemas >= 1);
 
     const updatedOrder = db.getSchemaByName('col-shop', 'Order')!;
-    assert.equal(updatedOrder.schema.properties?.buyer?.$ref, '#/components/schemas/AccountUser');
+    assert.equal(propOf(updatedOrder.schema, 'buyer')?.$ref, '#/components/schemas/AccountUser');
 
     // Also rename Order -> PurchaseOrder to verify endpoint $ref cascade
     const orderRename = db.upsertSchema('col-shop', {
@@ -321,12 +334,12 @@ test('P5-04 & P5-05: JSONC comment extraction, smartMergeSchemas, TypeScript/Zod
   assert.equal(parsed.fieldComments.get('homepage'), 'Public profile homepage');
 
   const inferred = inferSchemaFromJsonc(jsonc);
-  assert.equal(inferred.properties?.id?.type, 'integer');
-  assert.equal(inferred.properties?.id?.description, 'Unique account identifier');
-  assert.equal(inferred.properties?.email?.format, 'email');
-  assert.equal(inferred.properties?.homepage?.format, 'uri');
-  assert.equal(inferred.properties?.createdAt?.format, 'date-time');
-  assert.equal(inferred.properties?.nickname?.nullable, true);
+  assert.equal(propOf(inferred, 'id')?.type, 'integer');
+  assert.equal(propOf(inferred, 'id')?.description, 'Unique account identifier');
+  assert.equal(propOf(inferred, 'email')?.format, 'email');
+  assert.equal(propOf(inferred, 'homepage')?.format, 'uri');
+  assert.equal(propOf(inferred, 'createdAt')?.format, 'date-time');
+  assert.equal(propOf(inferred, 'nickname')?.nullable, true);
 
   // 2. smartMergeSchemas preserves existing description, enum, and bounds while adding new fields
   const existing = {
@@ -346,10 +359,10 @@ test('P5-04 & P5-05: JSONC comment extraction, smartMergeSchemas, TypeScript/Zod
     },
     required: ['id', 'email'],
   });
-  assert.equal(merged.properties?.id?.description, 'Curated ID description');
-  assert.equal(merged.properties?.id?.minimum, 1);
-  assert.deepEqual(merged.properties?.status?.enum, ['active', 'paused']);
-  assert.equal(merged.properties?.email?.format, 'email');
+  assert.equal(propOf(merged, 'id')?.description, 'Curated ID description');
+  assert.equal(propOf(merged, 'id')?.minimum, 1);
+  assert.deepEqual(propOf(merged, 'status')?.enum, ['active', 'paused']);
+  assert.equal(propOf(merged, 'email')?.format, 'email');
 
   // 3. RFC 6901 escaping for model names with / and ~
   const weirdRef = makeSchemaRef('v1/User~Admin');
@@ -406,11 +419,11 @@ test('P5-04 & P5-05: JSONC comment extraction, smartMergeSchemas, TypeScript/Zod
   assert.equal(unlinked.$ref, undefined);
   assert.equal(unlinked.description, 'Inline snapshot');
   assert.equal(unlinked.nullable, true);
-  assert.ok(unlinked.properties?.bio);
+  assert.ok(propOf(unlinked, 'bio'));
 
   // 6. resolveSchemaDeep handles cyclic refs without stack overflow
   const deep = resolveSchemaDeep(schemaMap.Node, rootDoc);
-  assert.ok(deep.properties?.profile?.properties?.bio);
+  assert.ok(propOf(propOf(deep, 'profile'), 'bio'));
 
   // 7. rewriteSchemaRefs & findSchemaUsages
   const models: ApiDataModel[] = [
@@ -539,8 +552,7 @@ test('P5-02, P5-03 & P5-05: Client store schema lifecycle & SSR rendering of Sch
   const dir = mkdtempSync(join(tmpdir(), 'api-studio-schema-ui-'));
   const db = openApiStudioDb(join(dir, 'studio.db'));
   try {
-    const imported = autoImportSpec(OPENAPI_3_WITH_MODELS);
-    const col: ApiCollection = { ...imported.collection, id: 'col-ui' };
+    const col: ApiCollection = { ...expectImportedCollection(autoImportSpec(OPENAPI_3_WITH_MODELS)), id: 'col-ui' };
     db.upsertCollection(col);
     db.markMigratedFromKv();
 
@@ -713,6 +725,7 @@ test('P5-02, P5-03 & P5-05: Client store schema lifecycle & SSR rendering of Sch
           tabId: 'ep:col-ui:0',
           collectionId: 'col-ui',
           endpoint: col.endpoints[0]!,
+          subView: 'doc',
           dirty: false,
           sending: false,
           response: null,
@@ -733,7 +746,7 @@ test('P5-02, P5-03 & P5-05: Client store schema lifecycle & SSR rendering of Sch
 
 test('Sprint 5 review regressions: mergeImportedCollection schemas, saveActiveSchema rename tab cascade, and deleteCollection/project-switch cleanup', async () => {
   // 1. mergeImportedCollection merges incoming schemas, preserves existing IDs & local manual models
-  const base = autoImportSpec(OPENAPI_3_WITH_MODELS).collection;
+  const base = expectImportedCollection(autoImportSpec(OPENAPI_3_WITH_MODELS));
   const manualModel = createEmptyDataModel(base.id, {
     id: 'manual-m1',
     name: 'ManualNote',
@@ -748,7 +761,7 @@ test('Sprint 5 review regressions: mergeImportedCollection schemas, saveActiveSc
     type: 'object',
     properties: { total: { type: 'number' } },
   };
-  const incomingCol = autoImportSpec(JSON.stringify(updatedSpec)).collection;
+  const incomingCol = expectImportedCollection(autoImportSpec(JSON.stringify(updatedSpec)));
   const merged = mergeImportedCollection([existingCol], { ...incomingCol, id: existingCol.id });
   const mergedSchemas = merged.collections[0]!.schemas ?? [];
   assert.equal(

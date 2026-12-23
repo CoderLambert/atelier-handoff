@@ -13,7 +13,7 @@ import {
   parseQuickOpenQuery,
   rankQuickOpenCandidates,
   splitHighlightSegments,
-} from '../examples/plugins/code-explorer-ide/src/client/quick-open-utils';
+} from '../examples/plugins/code-explorer-ide/src/client/quick-open-utils.js';
 
 const REPO_ROOT = process.cwd();
 const PLUGIN_ROOT = resolve(REPO_ROOT, 'examples/plugins/code-explorer-ide');

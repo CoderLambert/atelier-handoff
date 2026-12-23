@@ -383,7 +383,7 @@ export function JsonTreeViewer({
       : null;
 
   useEffect(() => {
-    if (activeLineNo !== null) {
+    if (activeLineNo !== null && activeLineNo !== undefined) {
       lineRefs.current[activeLineNo]?.scrollIntoView({ block: 'nearest' });
     }
   }, [activeLineNo, activeMatchIdx]);
