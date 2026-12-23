@@ -36,6 +36,8 @@ import type {
   DynamicLspLanguageRule,
   LspDiagnostic,
   LspDiagnosticsEvent,
+  LspProgressEvent,
+  LspProgressItem,
   LspDiagnosticsListResponse,
   LspDocumentSymbol,
   LspHoverResult,
@@ -51,6 +53,8 @@ import type {
 export type {
   DynamicLspLanguageRule,
   LspDiagnostic,
+  LspProgressEvent,
+  LspProgressItem,
   LspDiagnosticsEvent,
   LspDiagnosticsListResponse,
   LspDocumentSymbol,
@@ -618,6 +622,10 @@ export interface AtelierHostWorkbenchDiagnosticsApi {
   }): Promise<WorkbenchActionResult>;
   onDidChange(
     listener: (event: LspDiagnosticsEvent) => void,
+    options?: { readonly projectId?: string | null },
+  ): () => void;
+  onProgress?(
+    listener: (event: LspProgressEvent) => void,
     options?: { readonly projectId?: string | null },
   ): () => void;
 }

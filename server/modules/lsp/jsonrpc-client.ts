@@ -72,6 +72,7 @@ import type {
   LspDiagnosticsEvent,
   LspHoverResult,
   LspLocation,
+  LspProgressEvent,
   LspServerStatus,
   LspSeverity,
 } from '#shared/lsp/index.js';
@@ -314,6 +315,7 @@ export async function createStdioLspClient(options: {
   readonly projectId: string;
   readonly projectRoot: string;
   readonly onDiagnostics: (event: LspDiagnosticsEvent) => void;
+  readonly onProgress?: (event: LspProgressEvent) => void;
   readonly onBroken: (reason: string) => void;
   readonly resolveExternalLocation?: (uri: string) => Promise<LspExternalLocationResolution | null>;
 }): Promise<LspBackendClient> {
@@ -680,6 +682,92 @@ export async function createStdioLspClient(options: {
     }
   });
   connection.onRequest(WorkDoneProgressCreateRequest.type, () => undefined);
+  const activeProgressTokens = new Map<
+    string,
+    { title: string; message?: string; percentage?: number; lastEmitAt: number }
+  >();
+  const PROGRESS_REPORT_THROTTLE_MS = 150;
+  connection.onNotification('$/progress', (params: unknown) => {
+    if (disposed || !options.onProgress || typeof params !== 'object' || params === null) return;
+    const raw = params as { token?: string | number; value?: Record<string, unknown> };
+    if (
+      raw.token === undefined ||
+      raw.token === null ||
+      !raw.value ||
+      typeof raw.value !== 'object'
+    ) {
+      return;
+    }
+    const token = String(raw.token);
+    const kind = raw.value.kind;
+    if (kind === 'begin') {
+      const title =
+        typeof raw.value.title === 'string' && raw.value.title.trim()
+          ? raw.value.title.trim()
+          : spec.serverId;
+      const message =
+        typeof raw.value.message === 'string' && raw.value.message.trim()
+          ? raw.value.message.trim()
+          : undefined;
+      const percentage =
+        typeof raw.value.percentage === 'number' && Number.isFinite(raw.value.percentage)
+          ? Math.max(0, Math.min(100, Math.round(raw.value.percentage)))
+          : undefined;
+      activeProgressTokens.set(token, { title, message, percentage, lastEmitAt: Date.now() });
+      options.onProgress({
+        projectId,
+        serverId: spec.serverId,
+        token,
+        phase: 'begin',
+        kind: 'indexing',
+        title,
+        ...(message ? { message } : {}),
+        ...(percentage !== undefined ? { percentage } : {}),
+      });
+    } else if (kind === 'report') {
+      const prev = activeProgressTokens.get(token);
+      if (!prev) return;
+      const message =
+        typeof raw.value.message === 'string' && raw.value.message.trim()
+          ? raw.value.message.trim()
+          : prev.message;
+      const percentage =
+        typeof raw.value.percentage === 'number' && Number.isFinite(raw.value.percentage)
+          ? Math.max(0, Math.min(100, Math.round(raw.value.percentage)))
+          : prev.percentage;
+      const now = Date.now();
+      prev.message = message;
+      prev.percentage = percentage;
+      if (now - prev.lastEmitAt < PROGRESS_REPORT_THROTTLE_MS) return;
+      prev.lastEmitAt = now;
+      options.onProgress({
+        projectId,
+        serverId: spec.serverId,
+        token,
+        phase: 'report',
+        kind: 'indexing',
+        title: prev.title,
+        ...(message ? { message } : {}),
+        ...(percentage !== undefined ? { percentage } : {}),
+      });
+    } else if (kind === 'end') {
+      const prev = activeProgressTokens.get(token);
+      activeProgressTokens.delete(token);
+      const message =
+        typeof raw.value.message === 'string' && raw.value.message.trim()
+          ? raw.value.message.trim()
+          : undefined;
+      options.onProgress({
+        projectId,
+        serverId: spec.serverId,
+        token,
+        phase: 'end',
+        kind: 'indexing',
+        title: prev?.title ?? spec.serverId,
+        ...(message ? { message } : {}),
+      });
+    }
+  });
   const mapMessageType = (type?: number): 'error' | 'warning' | 'info' | 'log' => {
     if (type === 1) return 'error';
     if (type === 2) return 'warning';
@@ -1895,6 +1983,19 @@ export async function createStdioLspClient(options: {
     async dispose() {
       if (disposed) return;
       disposed = true;
+      if (options.onProgress && activeProgressTokens.size > 0) {
+        for (const [token, entry] of activeProgressTokens.entries()) {
+          options.onProgress({
+            projectId,
+            serverId: spec.serverId,
+            token,
+            phase: 'end',
+            kind: 'indexing',
+            title: entry.title,
+          });
+        }
+        activeProgressTokens.clear();
+      }
       for (const timer of debounceTimers.values()) clearTimeout(timer);
       debounceTimers.clear();
       for (const relPath of [...diagnosticWaiters.keys()]) notifyWaiters(relPath);

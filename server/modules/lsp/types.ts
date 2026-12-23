@@ -18,6 +18,7 @@ import type {
   LspExecuteCommandResponse,
   LspHoverResult,
   LspLocation,
+  LspProgressEvent,
   LspPrepareRenameResponse,
   LspRange,
   LspServerStatus,
@@ -227,6 +228,8 @@ export interface LspManagerOptions {
   readonly resolveProjectRoot: (projectId: string) => string | null;
   readonly dataDir?: string;
   readonly emitDiagnostics?: (event: LspDiagnosticsEvent) => void;
+  readonly emitProgress?: (event: LspProgressEvent) => void;
+  readonly slowQueryProgressDelayMs?: number;
   readonly onServerStateChange?: (event: LspServerStateChangeEvent) => void;
   readonly isServerEnabled?: (projectId: string, serverId: string) => boolean;
   readonly getHostExtensions?: (projectId: string, serverId: string) => readonly string[];
@@ -240,6 +243,7 @@ export interface LspManagerOptions {
     projectId: string;
     projectRoot: string;
     onDiagnostics: (event: LspDiagnosticsEvent) => void;
+    onProgress?: (event: LspProgressEvent) => void;
     onBroken: (reason: string) => void;
     resolveExternalLocation?: (uri: string) => Promise<LspExternalLocationResolution | null>;
   }) => Promise<LspBackendClient>;

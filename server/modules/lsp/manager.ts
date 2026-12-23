@@ -1,7 +1,7 @@
 /**
  * @file 宿主统一 LSP 生命周期管理器（支持单文件多 LSP 聚合路由与分桶诊断）。
  * @implementation 按 (projectId, serverId, nearestRoot) 单例复用、支持 findAdaptersForPath 多适配器路由、按 (relPath, serverId) 分桶合并诊断、导航位置聚合去重、文档高亮取消透传、补全双水位超时熔断及扩展启停/重启实时联动。
- * @updated 2026-12-23T01:41:00-08:00
+ * @updated 2026-12-23T08:36:00-08:00
  */
 import { extname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,6 +17,8 @@ import type {
   LspDocumentSymbol,
   LspHoverResult,
   LspLocation,
+  LspProgressEvent,
+  LspProgressItem,
   LspServerStatus,
   LspSignatureHelp,
   LspStatusSummary,
@@ -53,6 +55,8 @@ const MAX_DIAGNOSTICS_LIMIT = 200;
 const DEFAULT_COMPLETION_SOFT_TIMEOUT_MS = 350;
 const DEFAULT_COMPLETION_HARD_TIMEOUT_MS = 1_500;
 const DEFAULT_HOVER_TIMEOUT_MS = 800;
+const DEFAULT_SLOW_QUERY_PROGRESS_DELAY_MS = 300;
+const LIFECYCLE_STARTING_TOKEN = '__lifecycle_starting__';
 
 interface ActiveClientRecord {
   readonly projectId: string;
@@ -85,13 +89,162 @@ export function createLspManager(options: LspManagerOptions): LspManager {
     options.completionHardTimeoutMs ?? DEFAULT_COMPLETION_HARD_TIMEOUT_MS;
   const stdioFactory = options.createStdioClient ?? createStdioLspClient;
   const emitDiagnostics = options.emitDiagnostics ?? (() => undefined);
+  const emitProgress = options.emitProgress ?? (() => undefined);
+  const slowQueryProgressDelayMs =
+    options.slowQueryProgressDelayMs ?? DEFAULT_SLOW_QUERY_PROGRESS_DELAY_MS;
   const onServerStateChange = options.onServerStateChange ?? (() => undefined);
   const isServerEnabled = options.isServerEnabled ?? (() => true);
+
+  const activeProgress = new Map<string, { projectId: string; item: LspProgressItem }>();
+  let slowQuerySeq = 0;
+
+  const progressKey = (projectId: string, serverId: string, token: string): string =>
+    `${projectId}\0${serverId}\0${token}`;
+
+  const publishProgress = (event: LspProgressEvent): void => {
+    const key = progressKey(event.projectId, event.serverId, event.token);
+    if (event.phase === 'begin') {
+      activeProgress.set(key, {
+        projectId: event.projectId,
+        item: {
+          serverId: event.serverId,
+          token: event.token,
+          kind: event.kind,
+          title: event.title,
+          ...(event.message !== undefined ? { message: event.message } : {}),
+          ...(event.percentage !== undefined ? { percentage: event.percentage } : {}),
+          startedAt: Date.now(),
+        },
+      });
+    } else if (event.phase === 'report') {
+      const existing = activeProgress.get(key);
+      const mergedItem: LspProgressItem = {
+        serverId: event.serverId,
+        token: event.token,
+        kind: existing?.item.kind ?? event.kind,
+        title: event.title || existing?.item.title || 'Indexing',
+        ...(event.message !== undefined
+          ? { message: event.message }
+          : existing?.item.message !== undefined
+            ? { message: existing.item.message }
+            : {}),
+        ...(event.percentage !== undefined
+          ? { percentage: event.percentage }
+          : existing?.item.percentage !== undefined
+            ? { percentage: existing.item.percentage }
+            : {}),
+        startedAt: existing?.item.startedAt ?? Date.now(),
+      };
+      activeProgress.set(key, { projectId: event.projectId, item: mergedItem });
+    } else {
+      activeProgress.delete(key);
+    }
+    try {
+      emitProgress(event);
+    } catch {
+      // Ignore progress listener errors.
+    }
+  };
+
+  const clearServerProgress = (projectId: string, serverId: string): void => {
+    for (const [key, entry] of [...activeProgress.entries()]) {
+      if (entry.projectId !== projectId || entry.item.serverId !== serverId) continue;
+      activeProgress.delete(key);
+      try {
+        emitProgress({
+          projectId,
+          serverId,
+          token: entry.item.token,
+          phase: 'end',
+          kind: entry.item.kind,
+          title: entry.item.title,
+        });
+      } catch {
+        // Ignore progress listener errors.
+      }
+    }
+  };
+
+  const clearProjectProgress = (projectId: string): void => {
+    for (const [key, entry] of [...activeProgress.entries()]) {
+      if (entry.projectId !== projectId) continue;
+      activeProgress.delete(key);
+      try {
+        emitProgress({
+          projectId,
+          serverId: entry.item.serverId,
+          token: entry.item.token,
+          phase: 'end',
+          kind: entry.item.kind,
+          title: entry.item.title,
+        });
+      } catch {
+        // Ignore progress listener errors.
+      }
+    }
+  };
+
+  const withSlowQueryProgress = async <T>(
+    projectId: string,
+    serverId: string,
+    title: string,
+    run: () => Promise<T>,
+  ): Promise<T> => {
+    const token = `__slow_query_${++slowQuerySeq}__`;
+    let emitted = false;
+    const timer = setTimeout(() => {
+      emitted = true;
+      publishProgress({
+        projectId,
+        serverId,
+        token,
+        phase: 'begin',
+        kind: 'querying',
+        title,
+      });
+    }, slowQueryProgressDelayMs);
+    timer.unref?.();
+    try {
+      return await run();
+    } finally {
+      clearTimeout(timer);
+      if (emitted) {
+        publishProgress({
+          projectId,
+          serverId,
+          token,
+          phase: 'end',
+          kind: 'querying',
+          title,
+        });
+      }
+    }
+  };
+
   const notifyServerStateChange = (
     projectId: string,
     serverId: string,
     state: LspServerStatus['state'],
   ): void => {
+    if (state === 'starting') {
+      publishProgress({
+        projectId,
+        serverId,
+        token: LIFECYCLE_STARTING_TOKEN,
+        phase: 'begin',
+        kind: 'starting',
+        title: 'Starting language server',
+      });
+    } else if (activeProgress.has(progressKey(projectId, serverId, LIFECYCLE_STARTING_TOKEN))) {
+      publishProgress({
+        projectId,
+        serverId,
+        token: LIFECYCLE_STARTING_TOKEN,
+        phase: 'end',
+        kind: 'starting',
+        title: 'Starting language server',
+      });
+    }
     try {
       onServerStateChange({ projectId, serverId, state });
     } catch {
@@ -148,6 +301,7 @@ export function createLspManager(options: LspManagerOptions): LspManager {
         if (now - rec.lastActivityAt >= idleTimeoutMs) {
           clients.delete(key);
           clearAndEmitServerBuckets(rec.projectId, rec.client.serverId);
+          clearServerProgress(rec.projectId, rec.client.serverId);
           notifyServerStateChange(rec.projectId, rec.client.serverId, 'idle');
           void rec.client.dispose();
         }
@@ -353,10 +507,15 @@ export function createLspManager(options: LspManagerOptions): LspManager {
             );
             emitDiagnostics(merged);
           },
+          onProgress: (event) => {
+            if (isStaleSpawn()) return;
+            publishProgress(event);
+          },
           onBroken: (reason) => {
             if (isStaleSpawn()) return;
             clients.delete(key);
             clearAndEmitServerBuckets(projectId, spec.serverId);
+            clearServerProgress(projectId, spec.serverId);
             broken.set(key, {
               projectId,
               serverId: spec.serverId,
@@ -533,6 +692,7 @@ export function createLspManager(options: LspManagerOptions): LspManager {
     for (const pid of clearedProjects) {
       bumpServerEpoch(pid, serverId);
       clearAndEmitServerBuckets(pid, serverId);
+      clearServerProgress(pid, serverId);
     }
     await Promise.allSettled(disposals);
   };
@@ -580,7 +740,20 @@ export function createLspManager(options: LspManagerOptions): LspManager {
         });
       }
 
-      return { projectId, servers, totalErrors, totalWarnings };
+      const activeProgressList: LspProgressItem[] = [];
+      for (const entry of activeProgress.values()) {
+        if (entry.projectId === projectId) {
+          activeProgressList.push(entry.item);
+        }
+      }
+
+      return {
+        projectId,
+        servers,
+        totalErrors,
+        totalWarnings,
+        ...(activeProgressList.length > 0 ? { activeProgress: activeProgressList } : {}),
+      };
     },
 
     async getDiagnostics(projectId, query = {}): Promise<LspDiagnosticsListResponse> {
@@ -660,25 +833,28 @@ export function createLspManager(options: LspManagerOptions): LspManager {
         'definition',
       );
       if (activeClients.length === 0) return [];
-      if (activeClients.length === 1) {
-        const single = activeClients[0];
-        return single ? single.getDefinition(normalizedRelative, line, column, signal) : [];
-      }
-      const settled = await Promise.allSettled(
-        activeClients.map((client) =>
-          client.getDefinition(normalizedRelative, line, column, signal),
-        ),
-      );
-      for (const r of settled) {
-        if (r.status === 'rejected' && signal?.aborted) throw r.reason;
-      }
-      return dedupeLocations(
-        settled
-          .filter(
-            (r): r is PromiseFulfilledResult<readonly LspLocation[]> => r.status === 'fulfilled',
-          )
-          .map((r) => r.value),
-      );
+      const primaryServerId = activeClients[0]?.serverId ?? 'lsp';
+      return withSlowQueryProgress(projectId, primaryServerId, 'Finding definition', async () => {
+        if (activeClients.length === 1) {
+          const single = activeClients[0];
+          return single ? single.getDefinition(normalizedRelative, line, column, signal) : [];
+        }
+        const settled = await Promise.allSettled(
+          activeClients.map((client) =>
+            client.getDefinition(normalizedRelative, line, column, signal),
+          ),
+        );
+        for (const r of settled) {
+          if (r.status === 'rejected' && signal?.aborted) throw r.reason;
+        }
+        return dedupeLocations(
+          settled
+            .filter(
+              (r): r is PromiseFulfilledResult<readonly LspLocation[]> => r.status === 'fulfilled',
+            )
+            .map((r) => r.value),
+        );
+      });
     },
 
     async getTypeDefinition(
@@ -761,27 +937,30 @@ export function createLspManager(options: LspManagerOptions): LspManager {
         'references',
       );
       if (activeClients.length === 0) return [];
-      if (activeClients.length === 1) {
-        const single = activeClients[0];
-        return single
-          ? single.getReferences(normalizedRelative, line, column, includeDeclaration, signal)
-          : [];
-      }
-      const settled = await Promise.allSettled(
-        activeClients.map((client) =>
-          client.getReferences(normalizedRelative, line, column, includeDeclaration, signal),
-        ),
-      );
-      for (const r of settled) {
-        if (r.status === 'rejected' && signal?.aborted) throw r.reason;
-      }
-      return dedupeLocations(
-        settled
-          .filter(
-            (r): r is PromiseFulfilledResult<readonly LspLocation[]> => r.status === 'fulfilled',
-          )
-          .map((r) => r.value),
-      );
+      const primaryServerId = activeClients[0]?.serverId ?? 'lsp';
+      return withSlowQueryProgress(projectId, primaryServerId, 'Finding references', async () => {
+        if (activeClients.length === 1) {
+          const single = activeClients[0];
+          return single
+            ? single.getReferences(normalizedRelative, line, column, includeDeclaration, signal)
+            : [];
+        }
+        const settled = await Promise.allSettled(
+          activeClients.map((client) =>
+            client.getReferences(normalizedRelative, line, column, includeDeclaration, signal),
+          ),
+        );
+        for (const r of settled) {
+          if (r.status === 'rejected' && signal?.aborted) throw r.reason;
+        }
+        return dedupeLocations(
+          settled
+            .filter(
+              (r): r is PromiseFulfilledResult<readonly LspLocation[]> => r.status === 'fulfilled',
+            )
+            .map((r) => r.value),
+        );
+      });
     },
 
     async getHover(projectId, relativePath, line, column, signal): Promise<LspHoverResult | null> {
@@ -1233,6 +1412,7 @@ export function createLspManager(options: LspManagerOptions): LspManager {
         clearAndEmitServerBuckets(projectId, serverId);
       }
       diagnosticBuckets.clearProject(projectId);
+      clearProjectProgress(projectId);
       externalReadRoots.clearProject(projectId);
       await Promise.allSettled(disposals);
     },
@@ -1241,6 +1421,7 @@ export function createLspManager(options: LspManagerOptions): LspManager {
       managerDisposed = true;
       clearInterval(sweepTimer);
       diagnosticBuckets.clearAll();
+      activeProgress.clear();
       externalReadRoots.clearAll();
       const disposals: Promise<void>[] = [];
       for (const rec of clients.values()) {

@@ -1,7 +1,7 @@
 /**
  * @file 装配宿主 LSP 运行时、编辑器扩展协调服务与瞬态 SSE 广播桥接。
  * @implementation 将 Store 项目根目录解析、EditorExtensionService 与 lsp.diagnostics / editor-extensions.updated 瞬态 SSE 广播绑定到 LspManager，保持 server/app.ts 精简零膨胀。
- * @updated 2026-12-22T20:42:00-08:00
+ * @updated 2026-12-23T08:36:00-08:00
  */
 import {
   customLspToManifest,
@@ -117,6 +117,16 @@ export function createLspRuntime(
             warningCount: event.warningCount,
             diagnostics: event.diagnostics,
           },
+        });
+      } catch {
+        // Ignore transient event broadcast errors during shutdown.
+      }
+    },
+    emitProgress: (event) => {
+      try {
+        store.events.emit('ephemeral', {
+          type: 'lsp.progress',
+          payload: event,
         });
       } catch {
         // Ignore transient event broadcast errors during shutdown.

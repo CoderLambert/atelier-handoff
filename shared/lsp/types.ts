@@ -147,11 +147,43 @@ export const lspServerStatusSchema = z.looseObject({
 });
 export type LspServerStatus = z.infer<typeof lspServerStatusSchema>;
 
+export const lspProgressKindValues = ['starting', 'indexing', 'querying'] as const;
+export type LspProgressKind = (typeof lspProgressKindValues)[number];
+export const lspProgressKindSchema = z.enum(lspProgressKindValues);
+
+export const lspProgressPhaseValues = ['begin', 'report', 'end'] as const;
+export type LspProgressPhase = (typeof lspProgressPhaseValues)[number];
+export const lspProgressPhaseSchema = z.enum(lspProgressPhaseValues);
+
+export const lspProgressItemSchema = z.looseObject({
+  serverId: z.string(),
+  token: z.string(),
+  kind: lspProgressKindSchema,
+  title: z.string(),
+  message: z.string().optional(),
+  percentage: z.number().min(0).max(100).optional(),
+  startedAt: z.number().int().min(0).optional(),
+});
+export type LspProgressItem = z.infer<typeof lspProgressItemSchema>;
+
+export const lspProgressEventSchema = z.looseObject({
+  projectId: z.string(),
+  serverId: z.string(),
+  token: z.string(),
+  phase: lspProgressPhaseSchema,
+  kind: lspProgressKindSchema,
+  title: z.string(),
+  message: z.string().optional(),
+  percentage: z.number().min(0).max(100).optional(),
+});
+export type LspProgressEvent = z.infer<typeof lspProgressEventSchema>;
+
 export const lspStatusSummarySchema = z.looseObject({
   projectId: z.string(),
   servers: z.array(lspServerStatusSchema),
   totalErrors: z.number().int().min(0),
   totalWarnings: z.number().int().min(0),
+  activeProgress: z.array(lspProgressItemSchema).optional(),
 });
 export type LspStatusSummary = z.infer<typeof lspStatusSummarySchema>;
 

@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 单实例多标签源码编辑器 Surface：集成 Monaco CodeEditor、多标签草稿保护、409 冲突恢复与宿主底部面板联动。
  * @implementation 通过 singleton surface + EditorTabBar + 紧凑面包屑工具栏消除层级重叠，移除重复内嵌 ProblemsDrawer，统一通过 sdk.ui.focusSlot 聚焦宿主 ide-bottom-panel。
- * @updated 2026-12-23T04:05:00-08:00
+ * @updated 2026-12-23T08:39:00-08:00
  */
 import type { ComponentType, ReactNode } from 'react';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -59,6 +59,7 @@ import {
 } from './keyboard-navigation';
 import { EditorTabBar } from './EditorTabBar';
 import { LanguagePickerPopover } from './LanguagePickerPopover';
+import { LspProgressBar, LspProgressPill, useLspProgressState } from './LspProgressIndicator';
 import { VimCheatsheetModal } from './VimCheatsheetModal';
 import {
   buildRawProjectFileUrl,
@@ -120,8 +121,7 @@ export function CodeViewerSurface({
     ComponentType<AtelierHostCodeEditorProps> | undefined;
   const CodeViewer = sdk.ui.components.CodeViewer as ComponentType<AtelierHostCodeViewerProps>;
   const FilePreview = sdk.ui.components.FilePreview as
-    | ComponentType<AtelierHostFilePreviewProps>
-    | undefined;
+    ComponentType<AtelierHostFilePreviewProps> | undefined;
 
   const paramPath = String(
     params?.path || (resourceKey && resourceKey !== CODE_EDITOR_RESOURCE_KEY ? resourceKey : ''),
@@ -138,9 +138,12 @@ export function CodeViewerSurface({
   const [statPending, setStatPending] = useState(false);
   const [readOnlyPaths, setReadOnlyPaths] = useState<ReadonlySet<string>>(() => new Set());
   const [saving, setSaving] = useState(false);
-  const [conflictsByPath, setConflictsByPath] = useState<Readonly<Record<string, ConflictState>>>({});
+  const [conflictsByPath, setConflictsByPath] = useState<Readonly<Record<string, ConflictState>>>(
+    {},
+  );
   const [pendingClosePath, setPendingClosePath] = useState<string | null>(null);
   const { locale, t } = usePluginI18n();
+  const lspProgress = useLspProgressState(sdk, projectId);
   const [wrapLines, setWrapLines] = useState(false);
   const [shortcutPrefs, setShortcutPrefs] = useState(() =>
     sdk.workbench.getShortcutPreferences?.(),
@@ -568,7 +571,9 @@ export function CodeViewerSurface({
             return;
           }
           if (!headRes.ok) {
-            setMediaError(`HTTP ${headRes.status}${headRes.statusText ? ` ${headRes.statusText}` : ''}`);
+            setMediaError(
+              `HTTP ${headRes.status}${headRes.statusText ? ` ${headRes.statusText}` : ''}`,
+            );
             setMediaLoading(false);
             return;
           }
@@ -698,10 +703,7 @@ export function CodeViewerSurface({
         } catch (err) {
           if (!alive || loadGenRef.current !== currentGen) return;
           const errMsg = err instanceof Error ? err.message : String(err);
-          if (
-            pendingHistoryNavRef.current?.path === filePath &&
-            isNotFoundFileError(errMsg)
-          ) {
+          if (pendingHistoryNavRef.current?.path === filePath && isNotFoundFileError(errMsg)) {
             const pending = pendingHistoryNavRef.current;
             pendingHistoryNavRef.current = null;
             setStreaming(false);
@@ -777,10 +779,7 @@ export function CodeViewerSurface({
         } catch (err) {
           if (alive) {
             const errMsg = err instanceof Error ? err.message : String(err);
-            if (
-              pendingHistoryNavRef.current?.path === filePath &&
-              isNotFoundFileError(errMsg)
-            ) {
+            if (pendingHistoryNavRef.current?.path === filePath && isNotFoundFileError(errMsg)) {
               const pending = pendingHistoryNavRef.current;
               pendingHistoryNavRef.current = null;
               setStreaming(false);
@@ -799,7 +798,17 @@ export function CodeViewerSurface({
       subscription?.cancel();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filePath, isMediaPreviewActive, isCustomViewerActive, fileMeta.isMedia, fileMeta.supportsSourceToggle, rawMediaUrl, reloadNonce, projectId, sdk]);
+  }, [
+    filePath,
+    isMediaPreviewActive,
+    isCustomViewerActive,
+    fileMeta.isMedia,
+    fileMeta.supportsSourceToggle,
+    rawMediaUrl,
+    reloadNonce,
+    projectId,
+    sdk,
+  ]);
 
   const diagSummary = useMemo(() => aggregateDiagnosticsByTreePath(diagnostics), [diagnostics]);
 
@@ -955,7 +964,8 @@ export function CodeViewerSurface({
         getLatestTab: (targetPath) => getEditorTab(editorTabsRef.current.state, targetPath),
         isReadOnlyPath: (targetPath) =>
           isDependencyReadOnlyPath(targetPath) || readOnlyPaths.has(targetPath),
-        saveTab: (targetPath, draftContent) => saveTabContent(targetPath, draftContent, false, true),
+        saveTab: (targetPath, draftContent) =>
+          saveTabContent(targetPath, draftContent, false, true),
       });
     } finally {
       savingAllRef.current = false;
@@ -1233,7 +1243,8 @@ export function CodeViewerSurface({
       }
 
       if (tabAction.type === 'cycle-tab') {
-        if (isNonEditorEditableTarget(event) || editorTabsRef.current.state.tabs.length <= 1) return;
+        if (isNonEditorEditableTarget(event) || editorTabsRef.current.state.tabs.length <= 1)
+          return;
         event.preventDefault();
         event.stopPropagation();
         editorTabsRef.current.cycleTab(tabAction.direction);
@@ -1373,8 +1384,12 @@ export function CodeViewerSurface({
     CodeEditor &&
     filePath,
   );
-  const canFindRefs = Boolean(sdk.workbench?.diagnostics && projectId && filePath && !filePath.startsWith('@external/'));
-  const inferredLanguage = filePath ? resolveMonacoLanguageId(filePath, undefined, { dynamicRules, fileAssociations }) : inferLanguage(filePath);
+  const canFindRefs = Boolean(
+    sdk.workbench?.diagnostics && projectId && filePath && !filePath.startsWith('@external/'),
+  );
+  const inferredLanguage = filePath
+    ? resolveMonacoLanguageId(filePath, undefined, { dynamicRules, fileAssociations })
+    : inferLanguage(filePath);
   const langOverrideKey = filePath ? `${projectId ?? ''}:${filePath}` : '';
   const explicitLanguageOverride = langOverrideKey ? languageOverrides[langOverrideKey] : undefined;
   const language = explicitLanguageOverride ?? inferredLanguage;
@@ -1674,7 +1689,9 @@ export function CodeViewerSurface({
                         isMac ? '⌥Z' : 'Alt+Z',
                         shortcutPrefs,
                       );
-                      return hint ? t('editor.wrapShortcut', { shortcut: hint }) : t('editor.wrapTitle');
+                      return hint
+                        ? t('editor.wrapShortcut', { shortcut: hint })
+                        : t('editor.wrapTitle');
                     })()}
                     aria-pressed={wrapLines}
                   >
@@ -1694,7 +1711,9 @@ export function CodeViewerSurface({
                     type="button"
                     className="ce-btn ce-btn-quote"
                     onClick={() => void handleQuoteToChat()}
-                    title={t('editor.quoteToChatShortcut', { shortcut: detectMacPlatform() ? '⌘L' : 'Ctrl+L' })}
+                    title={t('editor.quoteToChatShortcut', {
+                      shortcut: detectMacPlatform() ? '⌘L' : 'Ctrl+L',
+                    })}
                   >
                     <MessageSquarePlus size={12} aria-hidden="true" />
                     <span>
@@ -1941,9 +1960,7 @@ export function CodeViewerSurface({
                       <button
                         type="button"
                         className="ce-btn"
-                        onClick={() =>
-                          selectViewerForActiveTab(BUILTIN_VIEWER_CODE)
-                        }
+                        onClick={() => selectViewerForActiveTab(BUILTIN_VIEWER_CODE)}
                       >
                         {t('editor.mediaOpenSource')}
                       </button>
@@ -1972,9 +1989,7 @@ export function CodeViewerSurface({
                       <button
                         type="button"
                         className="ce-btn"
-                        onClick={() =>
-                          selectViewerForActiveTab(BUILTIN_VIEWER_CODE)
-                        }
+                        onClick={() => selectViewerForActiveTab(BUILTIN_VIEWER_CODE)}
                       >
                         {t('editor.mediaOpenSource')}
                       </button>
@@ -2078,21 +2093,24 @@ export function CodeViewerSurface({
             )
           ) : isCustomViewerActive && activeViewer?.customViewer ? (
             <div className="ce-custom-viewer-shell">
-              {activeViewer.customViewer.render({
-                filePath,
-                fileName: basename(filePath),
-                projectId: projectId ?? null,
-                rawUrl: rawMediaUrl,
-                mimeType: fileMeta.mimeType,
-                sizeBytes: fileSize,
-                content: fileMeta.isMedia ? undefined : content,
-                onReload: () => setReloadNonce((n) => n + 1),
-              }) as ReactNode}
+              {
+                activeViewer.customViewer.render({
+                  filePath,
+                  fileName: basename(filePath),
+                  projectId: projectId ?? null,
+                  rawUrl: rawMediaUrl,
+                  mimeType: fileMeta.mimeType,
+                  sizeBytes: fileSize,
+                  content: fileMeta.isMedia ? undefined : content,
+                  onReload: () => setReloadNonce((n) => n + 1),
+                }) as ReactNode
+              }
             </div>
           ) : error ? (
             <div className="ce-error-box">{error}</div>
           ) : (
             <div className="ce-editor-shell">
+              <LspProgressBar active={lspProgress.isActive} />
               {CodeEditor ? (
                 <CodeEditor
                   value={content}
@@ -2244,7 +2262,8 @@ export function CodeViewerSurface({
               </button>
               {(shortcutPrefs?.editorKeymapMode ?? 'default') === 'vim' &&
                 (editorExtSnapshot?.items.find((it) => it.manifest.id === 'builtin.vim-cheatsheet')
-                  ?.effectiveEnabled ?? true) && (
+                  ?.effectiveEnabled ??
+                  true) && (
                   <button
                     type="button"
                     className="ce-meta-trigger ce-vim-help-btn"
@@ -2255,6 +2274,7 @@ export function CodeViewerSurface({
                     ?
                   </button>
                 )}
+              <LspProgressPill items={lspProgress.items} showReady={lspProgress.showReady} t={t} />
               {filePath && (
                 <LanguagePickerPopover
                   currentLanguage={language}
@@ -2303,7 +2323,11 @@ export function CodeViewerSurface({
                   }}
                 />
               )}
-              {mtimeMs ? <span>{t('editor.updatedAt', { time: new Date(mtimeMs).toLocaleTimeString() })}</span> : null}
+              {mtimeMs ? (
+                <span>
+                  {t('editor.updatedAt', { time: new Date(mtimeMs).toLocaleTimeString() })}
+                </span>
+              ) : null}
               <span className={isDirty ? 'ce-meta-sync--dirty' : 'ce-meta-sync'}>
                 {isDirty ? t('editor.unsavedStatus') : t('editor.syncedStatus')}
               </span>

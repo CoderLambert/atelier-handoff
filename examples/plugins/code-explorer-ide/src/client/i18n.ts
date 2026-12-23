@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 轻量中英文双语词典与宿主语言同步 Hook。
  * @implementation 零外部依赖，通过 MutationObserver + useSyncExternalStore 监听 document.documentElement.lang，自动在 zh 与 en 之间切换全插件文案。
- * @updated 2026-12-22T21:25:00-08:00
+ * @updated 2026-12-23T08:39:00-08:00
  */
 import { useCallback, useSyncExternalStore } from 'react';
 
@@ -39,6 +39,10 @@ const EN_MESSAGES = {
   'editor.updatedAt': 'Updated {time}',
   'editor.unsavedStatus': 'Unsaved · Cmd/Ctrl+S',
   'editor.syncedStatus': 'Synced',
+  'editor.lspProgressStarting': 'Starting {server}…',
+  'editor.lspProgressIndexing': 'Indexing {server}…',
+  'editor.lspProgressQuerying': 'Analyzing {server}…',
+  'editor.lspProgressReady': 'Index ready',
 
   // Explorer & File Tree
   'explorer.title': 'Explorer',
@@ -150,7 +154,8 @@ const EN_MESSAGES = {
   'editor.mediaOpenExternal': 'Open in Drawer',
   'editor.mediaTypeMeta': '{type} · {mime}',
   'editor.binaryUnsupportedTitle': 'Binary file cannot be displayed as text',
-  'editor.binaryUnsupportedDesc': 'This {type} file ({size}) is a binary format without an inline viewer. Download it or open it externally.',
+  'editor.binaryUnsupportedDesc':
+    'This {type} file ({size}) is a binary format without an inline viewer. Download it or open it externally.',
   'editor.binaryDownload': 'Download File',
   'editor.externalModifiedBanner':
     'This file changed on disk (e.g. via Agent or terminal). Reload or keep your local draft?',
@@ -388,7 +393,8 @@ const EN_MESSAGES = {
   'editorExtensions.items.vimClipboard.name': 'System clipboard registers ("+ / "*)',
   'editorExtensions.items.vimClipboard.description':
     'Syncs yank and paste operations with the OS clipboard via "+ and "* registers.',
-  'editorExtensions.settings.vimClipboardUnnamedplus.label': 'Use system clipboard by default (unnamedplus)',
+  'editorExtensions.settings.vimClipboardUnnamedplus.label':
+    'Use system clipboard by default (unnamedplus)',
   'editorExtensions.settings.vimClipboardUnnamedplus.description':
     'When enabled, standard yank and paste operations read/write the OS clipboard.',
   'editorExtensions.items.vimTabNavigation.name': 'Tab navigation (gt / gT)',
@@ -643,7 +649,8 @@ const EN_MESSAGES = {
   'customLsp.saving': 'Saving...',
   'customLsp.testSuccess': 'Handshake succeeded',
   'customLsp.testFailed': 'Handshake failed',
-  'customLsp.errInvalidId': 'ID must start with "custom." followed by lowercase letters, numbers, dots, underscores, or hyphens.',
+  'customLsp.errInvalidId':
+    'ID must start with "custom." followed by lowercase letters, numbers, dots, underscores, or hyphens.',
   'customLsp.errRequiredFields': 'Display Name, Language ID, and Command are required.',
   'customLsp.errExtensionsRequired': 'Provide at least one file extension or exact filename.',
   'customLsp.errInvalidJson': 'Invalid JSON configuration.',
@@ -674,6 +681,10 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
   'editor.updatedAt': '更新于 {time}',
   'editor.unsavedStatus': '未保存 · Cmd/Ctrl+S',
   'editor.syncedStatus': '已同步',
+  'editor.lspProgressStarting': '正在启动 {server}…',
+  'editor.lspProgressIndexing': '正在索引 {server}…',
+  'editor.lspProgressQuerying': '正在分析 {server}…',
+  'editor.lspProgressReady': '索引就绪',
 
   // Explorer & File Tree
   'explorer.title': '资源管理器',
@@ -783,7 +794,8 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
   'editor.mediaOpenExternal': '在抽屉中打开',
   'editor.mediaTypeMeta': '{type} · {mime}',
   'editor.binaryUnsupportedTitle': '二进制文件不支持直接作为文本预览',
-  'editor.binaryUnsupportedDesc': '当前 {type} 文件（{size}）为二进制格式，暂未内置内联预览器，可直接下载或在外部打开。',
+  'editor.binaryUnsupportedDesc':
+    '当前 {type} 文件（{size}）为二进制格式，暂未内置内联预览器，可直接下载或在外部打开。',
   'editor.binaryDownload': '下载文件',
   'editor.externalModifiedBanner':
     '磁盘文件已在外部修改（例如 Agent 或终端），当前标签有未保存改动或超出自动同步体积上限。',
