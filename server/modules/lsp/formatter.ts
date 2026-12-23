@@ -1,7 +1,7 @@
 /**
  * @file 宿主受控多语言代码格式化执行器（Prettier / Biome / Ruff / gofmt / rustfmt / Taplo / shfmt），输出标准化最小 LspTextEdit。
  * @implementation 复用成熟官方格式化引擎与 jsdiff 最小行级编辑：托管 Prettier（managed）通过受控 realpath 校验的 ESM Node API 进程内热执行，工作区与其余语言均在独立子进程中受硬超时与 SIGKILL 隔离执行（自动遵循 .prettierrc 与 .editorconfig），其余语言按 workspace → managed → system PATH 安全解析官方 CLI 并经 stdin/stdout 管道与硬超时/AbortSignal 保护执行。
- * @updated 2026-12-22T17:20:00-08:00
+ * @updated 2026-12-22T19:34:00-08:00
  */
 import { access, readFile, realpath } from 'node:fs/promises';
 import { constants as fsConstants } from 'node:fs';
@@ -458,7 +458,7 @@ export async function runFormatterSubprocess(params: {
 
     params.signal?.addEventListener('abort', onAbort, { once: true });
 
-    child.stdout.on('data', (chunk: Buffer) => {
+    child.stdout?.on('data', (chunk: Buffer) => {
       totalBytes += chunk.length;
       if (totalBytes > MAX_STDOUT_BYTES) {
         killChild();
@@ -469,7 +469,7 @@ export async function runFormatterSubprocess(params: {
     });
 
     // Drain stderr while retaining a bounded snippet for CLI compatibility diagnostics.
-    child.stderr.on('data', (chunk: Buffer) => {
+    child.stderr?.on('data', (chunk: Buffer) => {
       if (totalStderrBytes < MAX_STDERR_BYTES) {
         const remaining = MAX_STDERR_BYTES - totalStderrBytes;
         stderrChunks.push(chunk.length > remaining ? chunk.subarray(0, remaining) : chunk);
@@ -490,8 +490,8 @@ export async function runFormatterSubprocess(params: {
       }
     });
 
-    child.stdin.on('error', () => undefined);
-    child.stdin.end(params.stdin, 'utf8');
+    child.stdin?.on('error', () => undefined);
+    child.stdin?.end(params.stdin, 'utf8');
   });
 }
 
