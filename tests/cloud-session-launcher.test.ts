@@ -67,7 +67,10 @@ describe('desktop browser multi-tab & long-prompt protocol', () => {
 
 describe('gemini-web provider URL classification and parsers', () => {
   test('distinguishes entry URL, conversation session URL, and Google sign-in wall', () => {
-    assert.equal(geminiWebProvider.isAuthWallUrl('https://accounts.google.com/v3/signin/identifier'), true);
+    assert.equal(
+      geminiWebProvider.isAuthWallUrl('https://accounts.google.com/v3/signin/identifier'),
+      true,
+    );
     assert.equal(geminiWebProvider.isAuthWallUrl('https://gemini.google.com/app'), false);
 
     assert.equal(geminiWebProvider.extractSessionUrl('https://gemini.google.com/app'), undefined);
@@ -100,7 +103,9 @@ describe('gemini-web provider URL classification and parsers', () => {
     ].join('\n');
     assert.equal(parseSnapshotFirstRef(snapText), 'r2-1');
     assert.equal(
-      parseSnapshotFirstRef('url: https://gemini.google.com/app\ntitle: Gemini\n(no matching elements)'),
+      parseSnapshotFirstRef(
+        'url: https://gemini.google.com/app\ntitle: Gemini\n(no matching elements)',
+      ),
       undefined,
     );
   });
@@ -114,7 +119,9 @@ describe('launchCloudSession', () => {
       async invoke(call) {
         calls.push(call);
         if (call.name === 'browser_open_tab') {
-          return { text: `tabId: ${tabId}\n已打开 https://gemini.google.com/app\n页面标题：Gemini` };
+          return {
+            text: `tabId: ${tabId}\n已打开 https://gemini.google.com/app\n页面标题：Gemini`,
+          };
         }
         if (call.name === 'browser_snapshot') {
           return {
@@ -127,7 +134,9 @@ describe('launchCloudSession', () => {
           };
         }
         if (call.name === 'browser_type') {
-          return { text: '已输入文本。\n当前地址：https://gemini.google.com/app\n页面标题：Gemini' };
+          return {
+            text: '已输入文本。\n当前地址：https://gemini.google.com/app\n页面标题：Gemini',
+          };
         }
         throw new Error(`Unexpected call: ${call.name}`);
       },
@@ -164,7 +173,9 @@ describe('launchCloudSession', () => {
       async invoke(call) {
         calls.push(call);
         if (call.name === 'browser_open_tab') {
-          return { text: `tabId: ${tabId}\n已打开 https://gemini.google.com/app\n页面标题：Gemini` };
+          return {
+            text: `tabId: ${tabId}\n已打开 https://gemini.google.com/app\n页面标题：Gemini`,
+          };
         }
         if (call.name === 'browser_snapshot') {
           snapshotCount += 1;
@@ -183,10 +194,14 @@ describe('launchCloudSession', () => {
           };
         }
         if (call.name === 'browser_type') {
-          return { text: '已输入文本。\n当前地址：https://gemini.google.com/app\n页面标题：Gemini' };
+          return {
+            text: '已输入文本。\n当前地址：https://gemini.google.com/app\n页面标题：Gemini',
+          };
         }
         if (call.name === 'browser_click') {
-          return { text: '已点击目标元素。\n当前地址：https://gemini.google.com/app\n页面标题：Gemini' };
+          return {
+            text: '已点击目标元素。\n当前地址：https://gemini.google.com/app\n页面标题：Gemini',
+          };
         }
         throw new Error(`Unexpected call: ${call.name}`);
       },
@@ -245,10 +260,14 @@ describe('launchCloudSession', () => {
     const driver: CloudSessionBrowserDriver = {
       async invoke(call) {
         if (call.name === 'browser_open_tab') {
-          return { text: `tabId: ${tabId}\n已打开 https://gemini.google.com/app\n页面标题：Gemini` };
+          return {
+            text: `tabId: ${tabId}\n已打开 https://gemini.google.com/app\n页面标题：Gemini`,
+          };
         }
         if (call.name === 'browser_snapshot') {
-          return { text: 'url: https://gemini.google.com/app\ntitle: Gemini\n(no matching elements)' };
+          return {
+            text: 'url: https://gemini.google.com/app\ntitle: Gemini\n(no matching elements)',
+          };
         }
         throw new Error(`Unexpected call: ${call.name}`);
       },
@@ -289,7 +308,9 @@ describe('launchCloudSessionBatch', () => {
               text: `tabId: ${tabId}\n已打开 https://accounts.google.com/v3/signin\n页面标题：Sign in`,
             };
           }
-          return { text: `tabId: ${tabId}\n已打开 https://gemini.google.com/app\n页面标题：Gemini` };
+          return {
+            text: `tabId: ${tabId}\n已打开 https://gemini.google.com/app\n页面标题：Gemini`,
+          };
         }
         if (call.name === 'browser_snapshot') {
           return {
@@ -297,7 +318,9 @@ describe('launchCloudSessionBatch', () => {
           };
         }
         if (call.name === 'browser_type') {
-          return { text: '已输入文本。\n当前地址：https://gemini.google.com/app\n页面标题：Gemini' };
+          return {
+            text: '已输入文本。\n当前地址：https://gemini.google.com/app\n页面标题：Gemini',
+          };
         }
         throw new Error(`Unexpected call: ${call.name}`);
       },
@@ -305,9 +328,27 @@ describe('launchCloudSessionBatch', () => {
 
     const results = await launchCloudSessionBatch(
       [
-        { branchName: 'feat/task-1', promptText: 'Prompt 1', provider: geminiWebProvider, mode: 'prefill', pollIntervalMs: 1 },
-        { branchName: 'feat/task-2', promptText: 'Prompt 2', provider: geminiWebProvider, mode: 'prefill', pollIntervalMs: 1 },
-        { branchName: 'feat/task-3', promptText: 'Prompt 3', provider: geminiWebProvider, mode: 'prefill', pollIntervalMs: 1 },
+        {
+          branchName: 'feat/task-1',
+          promptText: 'Prompt 1',
+          provider: geminiWebProvider,
+          mode: 'prefill',
+          pollIntervalMs: 1,
+        },
+        {
+          branchName: 'feat/task-2',
+          promptText: 'Prompt 2',
+          provider: geminiWebProvider,
+          mode: 'prefill',
+          pollIntervalMs: 1,
+        },
+        {
+          branchName: 'feat/task-3',
+          promptText: 'Prompt 3',
+          provider: geminiWebProvider,
+          mode: 'prefill',
+          pollIntervalMs: 1,
+        },
       ],
       driver,
       {
@@ -327,7 +368,6 @@ describe('launchCloudSessionBatch', () => {
   });
 });
 
-
 describe('POST /api/cloud-sessions/launch route', () => {
   test('validates payload and dispatches batch launch via injected driver', async () => {
     const tabId = randomUUID();
@@ -336,7 +376,9 @@ describe('POST /api/cloud-sessions/launch route', () => {
       createDriver: () => ({
         async invoke(call) {
           if (call.name === 'browser_open_tab') {
-            return { text: `tabId: ${tabId}\n已打开 https://gemini.google.com/app\n页面标题：Gemini` };
+            return {
+              text: `tabId: ${tabId}\n已打开 https://gemini.google.com/app\n页面标题：Gemini`,
+            };
           }
           if (call.name === 'browser_snapshot') {
             return {
@@ -344,10 +386,14 @@ describe('POST /api/cloud-sessions/launch route', () => {
             };
           }
           if (call.name === 'browser_click') {
-            return { text: '已点击目标元素。\n当前地址：https://gemini.google.com/app\n页面标题：Gemini' };
+            return {
+              text: '已点击目标元素。\n当前地址：https://gemini.google.com/app\n页面标题：Gemini',
+            };
           }
           if (call.name === 'browser_type') {
-            return { text: '已输入文本。\n当前地址：https://gemini.google.com/app\n页面标题：Gemini' };
+            return {
+              text: '已输入文本。\n当前地址：https://gemini.google.com/app\n页面标题：Gemini',
+            };
           }
           throw new Error(`Unexpected call: ${call.name}`);
         },
@@ -361,7 +407,9 @@ describe('POST /api/cloud-sessions/launch route', () => {
       staggerMs: 0,
       tasks: [{ branchName: 'feat/route-smoke', promptText: 'Hello Gemini Web' }],
     });
-    const req = Object.assign(Readable.from([Buffer.from(payload)]), { headers: { 'content-type': 'application/json' } }) as unknown as IncomingMessage;
+    const req = Object.assign(Readable.from([Buffer.from(payload)]), {
+      headers: { 'content-type': 'application/json' },
+    }) as unknown as IncomingMessage;
     let statusCode = 0;
     let bodyText = '';
     const res = {
@@ -405,7 +453,6 @@ describe('POST /api/cloud-sessions/launch route', () => {
   });
 });
 
-
 describe('send button matching & disabled-button filtering', () => {
   test('parseSnapshotFirstRef skips disabled elements and picks the first enabled ref', () => {
     const snapText = [
@@ -425,7 +472,6 @@ describe('send button matching & disabled-button filtering', () => {
   });
 });
 
-
 describe('task mode switching (对话 / 任务)', () => {
   test('clicks 任务 mode toggle before injecting prompt when sessionKind is task', async () => {
     const tabId = randomUUID();
@@ -434,7 +480,9 @@ describe('task mode switching (对话 / 任务)', () => {
       async invoke(call) {
         if (call.name === 'browser_open_tab') {
           callOrder.push('open_tab');
-          return { text: `tabId: ${tabId}\n已打开 https://gemini.google.com/app\n页面标题：Gemini` };
+          return {
+            text: `tabId: ${tabId}\n已打开 https://gemini.google.com/app\n页面标题：Gemini`,
+          };
         }
         if (call.name === 'browser_snapshot') {
           const find = call.args.find as { name?: string; editable?: boolean } | undefined;
@@ -450,15 +498,21 @@ describe('task mode switching (对话 / 任务)', () => {
               text: 'url: https://gemini.google.com/app\ntitle: Gemini\nmatches: 1\n- textbox "需要我为你做些什么？" [ref=r2-1] [editable]',
             };
           }
-          return { text: 'url: https://gemini.google.com/app\ntitle: Gemini\n(no matching elements)' };
+          return {
+            text: 'url: https://gemini.google.com/app\ntitle: Gemini\n(no matching elements)',
+          };
         }
         if (call.name === 'browser_click') {
           callOrder.push(`click:${String(call.args.target)}`);
-          return { text: '已点击目标元素。\n当前地址：https://gemini.google.com/app\n页面标题：Gemini' };
+          return {
+            text: '已点击目标元素。\n当前地址：https://gemini.google.com/app\n页面标题：Gemini',
+          };
         }
         if (call.name === 'browser_type') {
           callOrder.push(`type:${String(call.args.target)}`);
-          return { text: '已输入文本。\n当前地址：https://gemini.google.com/app\n页面标题：Gemini' };
+          return {
+            text: '已输入文本。\n当前地址：https://gemini.google.com/app\n页面标题：Gemini',
+          };
         }
         throw new Error(`Unexpected call: ${call.name}`);
       },

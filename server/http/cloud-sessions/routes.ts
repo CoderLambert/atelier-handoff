@@ -24,8 +24,7 @@ export interface CloudSessionRouteDeps {
 export function createCloudSessionRoutes(deps: CloudSessionRouteDeps = {}): RouteHandler {
   const createDriver =
     deps.createDriver ??
-    ((projectId: string, runId: string) =>
-      createDesktopBrowserSessionDriver({ projectId, runId }));
+    ((projectId: string, runId: string) => createDesktopBrowserSessionDriver({ projectId, runId }));
 
   return ({ req, res, method, parts }) => {
     if (
@@ -43,7 +42,11 @@ export function createCloudSessionRoutes(deps: CloudSessionRouteDeps = {}): Rout
       const providerId = parsed.providerId ?? 'gemini-web';
       const provider = cloudSessionProviders.get(providerId);
       if (!provider) {
-        throw new AppError('CLOUD_SESSION_PROVIDER_NOT_FOUND', `不支持的云端会话提供方：${providerId}`, 400);
+        throw new AppError(
+          'CLOUD_SESSION_PROVIDER_NOT_FOUND',
+          `不支持的云端会话提供方：${providerId}`,
+          400,
+        );
       }
       signal.throwIfAborted();
       const driver = createDriver(parsed.projectId, randomUUID());

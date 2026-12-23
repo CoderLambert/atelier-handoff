@@ -16,10 +16,7 @@ import {
 } from '@components/ui/dialog';
 import { Input } from '@components/ui/input';
 import { Textarea } from '@components/ui/textarea';
-import type {
-  DesktopBrowserBridge,
-  DesktopBrowserState,
-} from '@shared/desktop/browser';
+import type { DesktopBrowserBridge, DesktopBrowserState } from '@shared/desktop/browser';
 import type { CloudSessionLaunchResultItem } from '@shared/desktop/cloud-sessions';
 import { useLaunchCloudSessions } from '@/use-query/browser/use-launch-cloud-sessions';
 
@@ -175,7 +172,8 @@ export function CloudSessionLauncherDialog({
         <DialogHeader>
           <DialogTitle>云端会话联调 · Gemini Web</DialogTitle>
           <DialogDescription>
-            复用当前项目内置浏览器的持久登录态，一键开启独立标签页、语义定位输入框并注入任务 Prompt。
+            复用当前项目内置浏览器的持久登录态，一键开启独立标签页、语义定位输入框并注入任务
+            Prompt。
           </DialogDescription>
         </DialogHeader>
 

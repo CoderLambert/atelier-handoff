@@ -10,11 +10,7 @@ export type CloudSessionLaunchMode = 'prefill' | 'auto-send';
 export type CloudSessionKind = 'task' | 'chat';
 
 export type CloudSessionLaunchStatus =
-  | 'prefilled'
-  | 'sent'
-  | 'needs_human_auth'
-  | 'fallback_clipboard'
-  | 'failed';
+  'prefilled' | 'sent' | 'needs_human_auth' | 'fallback_clipboard' | 'failed';
 
 export interface CloudSessionDriverCall {
   readonly name: DesktopBrowserToolName;

@@ -40,10 +40,7 @@ export const geminiWebProvider: CloudSessionProvider = {
     { role: 'tab', name: 'Task' },
     { role: 'button', name: 'Task' },
   ],
-  inputFindQueries: [
-    { role: 'textbox', editable: true },
-    { editable: true },
-  ],
+  inputFindQueries: [{ role: 'textbox', editable: true }, { editable: true }],
   sendButtonFindQueries: [
     { role: 'button', name: '提交' },
     { role: 'button', name: '发送' },

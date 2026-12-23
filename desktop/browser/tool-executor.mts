@@ -285,8 +285,11 @@ export async function executeBrowserTool(
       waitForNative,
       dialogOpened,
     );
-    if (dialog) return { text: `tabId: ${tab.id}
-${formatPendingDialogNotice(dialog, true)}` };
+    if (dialog)
+      return {
+        text: `tabId: ${tab.id}
+${formatPendingDialogNotice(dialog, true)}`,
+      };
     signal.throwIfAborted();
     assertOwned();
     return {
