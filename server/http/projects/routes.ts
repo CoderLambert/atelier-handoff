@@ -1,7 +1,7 @@
 /**
  * @file 提供项目绑定、目录选择和项目文件查询。
- * @implementation 保留取目录窗口的互斥和断连取消，并在读取前核对会话的项目归属；单文件读取附带 mtimeMs 供编辑器乐观锁校验，原始文件流端点支持只读 Range 媒体预览。
- * @updated 2026-12-22T18:08:00-08:00
+ * @implementation 保留取目录窗口的互斥和断连取消，并在读取前核对会话的项目归属；单文件读取附带 mtimeMs 供编辑器乐观锁校验，原始文件流端点支持只读 Range 媒体预览，并暴露只读压缩包目录/条目流与 PPTX 幻灯片解析端点。
+ * @updated 2026-12-22T23:30:00-08:00
  */
 import { z } from 'zod';
 import { desktopBrowserAccessUpdateSchema } from '#shared/desktop/browser.js';
@@ -17,6 +17,11 @@ import { body } from '../body.js';
 import { withClientDisconnect } from '../disconnect.js';
 import { json, page } from '../response.js';
 import type { RouteHandler } from '../types.js';
+import {
+  inspectProjectPptxDeck,
+  listProjectArchiveEntries,
+  streamProjectArchiveEntry,
+} from './archive-preview.js';
 import { streamProjectRawFile } from './raw-file.js';
 
 export function createProjectRoutes({
@@ -112,6 +117,39 @@ export function createProjectRoutes({
       });
       if (session) store.get('sessions', session.id);
       return handled;
+    }
+    if (parts.length === 5 && parts[3] === 'files' && parts[4] === 'archive' && method === 'GET') {
+      const { directory, session } = await resolveProjectDirectory(projectId, url);
+      const path = url.searchParams.get('path') || '';
+      const listing = await listProjectArchiveEntries({ directory, relativePath: path });
+      if (session) store.get('sessions', session.id);
+      return json(res, listing);
+    }
+    if (
+      parts.length === 6 &&
+      parts[3] === 'files' &&
+      parts[4] === 'archive' &&
+      parts[5] === 'entry' &&
+      method === 'GET'
+    ) {
+      const { directory, session } = await resolveProjectDirectory(projectId, url);
+      const path = url.searchParams.get('path') || '';
+      const entryPath = url.searchParams.get('entry') || '';
+      const handled = await streamProjectArchiveEntry({
+        res,
+        directory,
+        relativePath: path,
+        entryPath,
+      });
+      if (session) store.get('sessions', session.id);
+      return handled;
+    }
+    if (parts.length === 5 && parts[3] === 'files' && parts[4] === 'pptx' && method === 'GET') {
+      const { directory, session } = await resolveProjectDirectory(projectId, url);
+      const path = url.searchParams.get('path') || '';
+      const deck = await inspectProjectPptxDeck({ directory, relativePath: path });
+      if (session) store.get('sessions', session.id);
+      return json(res, deck);
     }
     if (parts.length !== 4) return false;
     if (parts[3] === 'desktop-browser') {

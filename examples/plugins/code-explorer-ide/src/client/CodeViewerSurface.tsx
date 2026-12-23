@@ -503,7 +503,9 @@ export function CodeViewerSurface({
         .then((headRes) => {
           if (abortController.signal.aborted || loadGenRef.current !== currentGen) return;
           if (headRes.status === 413) {
-            setMediaOversized(true);
+            if (!fileMeta.exemptFromSizeLimit) {
+              setMediaOversized(true);
+            }
             setMediaLoading(false);
             return;
           }
@@ -521,7 +523,7 @@ export function CodeViewerSurface({
               fileSize: parsedSize,
               mtimeMs: Number.isFinite(parsedMtime) ? parsedMtime : undefined,
             });
-            if (isOversizedMediaFile(parsedSize)) {
+            if (!fileMeta.exemptFromSizeLimit && isOversizedMediaFile(parsedSize)) {
               setMediaOversized(true);
               setMediaLoading(false);
               return;
@@ -1437,7 +1439,7 @@ export function CodeViewerSurface({
                   <h3 className="ce-media-state-title">{basename(filePath)}</h3>
                   <p className="ce-media-state-desc">
                     {t('editor.mediaOversized', {
-                      size: formatBytes(fileSize),
+                      size: fileSize === 0 && mediaLoading ? '—' : formatBytes(fileSize),
                       limit: formatBytes(MAX_INLINE_MEDIA_PREVIEW_BYTES),
                     })}
                   </p>
@@ -1491,6 +1493,37 @@ export function CodeViewerSurface({
                         {t('editor.mediaOpenSource')}
                       </button>
                     )}
+                  </div>
+                </div>
+              </div>
+            ) : fileMeta.kind === 'binary' ? (
+              <div className="ce-media-state-wrap">
+                <div className="ce-media-state-card" role="status">
+                  <AlertTriangle size={22} className="ce-media-state-icon" aria-hidden="true" />
+                  <h3 className="ce-media-state-title">{t('editor.binaryUnsupportedTitle')}</h3>
+                  <p className="ce-media-state-desc">
+                    {t('editor.binaryUnsupportedDesc', {
+                      type: fileMeta.label,
+                      size: formatBytes(fileSize),
+                    })}
+                  </p>
+                  <div className="ce-media-state-actions">
+                    {rawMediaUrl ? (
+                      <a
+                        href={rawMediaUrl}
+                        download={basename(filePath)}
+                        className="ce-btn ce-btn-primary"
+                      >
+                        {t('editor.binaryDownload')}
+                      </a>
+                    ) : null}
+                    <button
+                      type="button"
+                      className="ce-btn"
+                      onClick={() => void sdk.workbench.files.openPreview({ path: filePath })}
+                    >
+                      {t('editor.mediaOpenExternal')}
+                    </button>
                   </div>
                 </div>
               </div>

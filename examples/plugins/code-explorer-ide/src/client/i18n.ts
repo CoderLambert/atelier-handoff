@@ -137,6 +137,9 @@ const EN_MESSAGES = {
   'editor.mediaOpenSource': 'View Source',
   'editor.mediaOpenExternal': 'Open in Drawer',
   'editor.mediaTypeMeta': '{type} · {mime}',
+  'editor.binaryUnsupportedTitle': 'Binary file cannot be displayed as text',
+  'editor.binaryUnsupportedDesc': 'This {type} file ({size}) is a binary format without an inline viewer. Download it or open it externally.',
+  'editor.binaryDownload': 'Download File',
   'editor.externalModifiedBanner':
     'This file changed on disk (e.g. via Agent or terminal). Reload or keep your local draft?',
   'editor.externalDeletedBanner': 'This file was deleted or moved on disk.',
@@ -698,6 +701,9 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
   'editor.mediaOpenSource': '查看源码',
   'editor.mediaOpenExternal': '在抽屉中打开',
   'editor.mediaTypeMeta': '{type} · {mime}',
+  'editor.binaryUnsupportedTitle': '二进制文件不支持直接作为文本预览',
+  'editor.binaryUnsupportedDesc': '当前 {type} 文件（{size}）为二进制格式，暂未内置内联预览器，可直接下载或在外部打开。',
+  'editor.binaryDownload': '下载文件',
   'editor.externalModifiedBanner':
     '磁盘文件已在外部修改（例如 Agent 或终端），当前标签有未保存改动或超出自动同步体积上限。',
   'editor.externalDeletedBanner': '该文件已在磁盘上被删除或移动。',
