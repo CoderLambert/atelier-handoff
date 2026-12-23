@@ -814,4 +814,131 @@ describe('M4 CloudSessionWatcher (3-signal >=10s settling, approval bubbling, fo
     assert.ok(mutations.includes('task_closed'));
     assert.ok(mutations.includes('task_reopened'));
   });
+
+  test('dispatchDesignDocDelta respects inFlightLaunch mutex and pollCloudTasks cancels stagger sleep on abort', async () => {
+    const repo = createMemoryRepo();
+    let blockedOnce = false;
+    let unblockFollowUp!: () => void;
+    const followUpGate = new Promise<void>((resolve) => {
+      unblockFollowUp = resolve;
+    });
+    let followUpEntered!: () => void;
+    const enteredPromise = new Promise<void>((resolve) => {
+      followUpEntered = resolve;
+    });
+
+    const service = createBranchOrchestrationService({
+      repo,
+      resolveProjectRoot: () => '/tmp/repo-minor',
+      resolveBaseCommit: async () => 'abc1234',
+      createDriver: () => ({
+        async invoke(call) {
+          if (call.name === 'browser_snapshot') {
+            if (call.args.rootRef === 'r10-1') {
+              return {
+                text: 'url: https://gemini.google.com/app/s10\n- textbox "Ask" [editable] [ref=r10-1]',
+              };
+            }
+            const find = call.args.find as Record<string, unknown> | undefined;
+            if (find?.editable && !blockedOnce) {
+              blockedOnce = true;
+              followUpEntered();
+              await followUpGate;
+              return {
+                text: 'url: https://gemini.google.com/app/s10\n- textbox "Ask" [editable] [ref=r10-1]',
+              };
+            }
+            return { text: 'url: https://gemini.google.com/app/s10\n- button "Send" [ref=r10-2]' };
+          }
+          return { text: 'ok' };
+        },
+      }),
+    });
+
+    const detail = await service.createWave({
+      projectId: 'proj-minor',
+      title: 'Minor Cleanup Wave',
+      parentBranch: 'main',
+      tasks: [
+        {
+          title: 'Task 1',
+          branchName: 'feat/task-1',
+          executor: 'cloud-web',
+          exclusivePaths: ['src/1.ts'],
+          sharedAppendPaths: [],
+          verificationCommands: [],
+          promptText: 'Do 1',
+          dependsOnTaskIds: [],
+        },
+        {
+          title: 'Task 2',
+          branchName: 'feat/task-2',
+          executor: 'cloud-web',
+          exclusivePaths: ['src/2.ts'],
+          sharedAppendPaths: [],
+          verificationCommands: [],
+          promptText: 'Do 2',
+          dependsOnTaskIds: [],
+        },
+      ],
+    });
+    const [task1, task2] = detail.tasks;
+    repo.upsertTask({
+      ...task1,
+      status: 'running',
+      cloudBinding: {
+        providerId: 'gemini-web',
+        entryUrl: 'https://gemini.google.com/app',
+        tabId: '55555555-5555-4555-8555-555555555555',
+        turnCount: 1,
+        maxTurns: 3,
+      },
+    });
+    repo.upsertTask({
+      ...task2,
+      status: 'running',
+      cloudBinding: {
+        providerId: 'gemini-web',
+        entryUrl: 'https://gemini.google.com/app',
+        tabId: '66666666-6666-4666-8666-666666666666',
+        turnCount: 1,
+        maxTurns: 3,
+      },
+    });
+
+    // 1) dispatchDesignDocDelta returns per-item contention error while sendTaskFollowUp holds inFlightLaunch
+    const pFollowUp = service.sendTaskFollowUp('proj-minor', detail.wave.id, task1.id, {
+      promptText: 'Follow up holding mutex',
+    });
+    await enteredPromise;
+
+    const deltaResult = await service.dispatchDesignDocDelta('proj-minor', detail.wave.id, {
+      items: [{ taskId: task1.id, promptText: 'Delta update during follow-up' }],
+    });
+    assert.equal(deltaResult.results.length, 1);
+    assert.equal(deltaResult.results[0]?.ok, false);
+    assert.match(deltaResult.results[0]?.error ?? '', /正在发射或发送追问中/);
+
+    unblockFollowUp();
+    await pFollowUp;
+
+    // 2) pollCloudTasks cancels taskStaggerMs immediately on AbortSignal
+    const ac = new AbortController();
+    const startMs = Date.now();
+    const timer = setTimeout(() => ac.abort(new Error('cancelled')), 30);
+    try {
+      await assert.rejects(
+        () =>
+          service.pollCloudTasks('proj-minor', detail.wave.id, {}, ac.signal, {
+            taskStaggerMs: 5_000,
+            skipGitFetch: true,
+          }),
+        /cancelled|AbortError/,
+      );
+    } finally {
+      clearTimeout(timer);
+    }
+    const elapsedMs = Date.now() - startMs;
+    assert.ok(elapsedMs < 1_000, `expected stagger abort in <1000ms, took ${elapsedMs}ms`);
+  });
 });

@@ -1,7 +1,7 @@
 /**
  * @file 实现并行分支编排工作台的核心业务服务。
  * @implementation 协调波次原子创建、LocalGit 基线 SHA 解析与分支名校验、exclusivePaths 冲突状态自动同步、云端 Git Preflight 门禁以及逐项持久化的云端批量发射。
- * @updated 2026-12-23T06:08:00-08:00
+ * @updated 2026-12-23T06:37:00-08:00
  */
 import { randomUUID } from 'node:crypto';
 import { AppError } from '#shared/errors.js';
@@ -855,8 +855,7 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
       if (!task) continue;
       signal?.throwIfAborted();
       if (idx > 0 && internal?.taskStaggerMs && internal.taskStaggerMs > 0) {
-        await new Promise<void>((resolve) => setTimeout(resolve, internal.taskStaggerMs));
-        signal?.throwIfAborted();
+        await sleepWithAbort(internal.taskStaggerMs, signal);
       }
       const binding = task.cloudBinding;
       if (!binding?.tabId) continue;
@@ -1193,6 +1192,18 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
       const tabId = cloudBinding?.tabId;
       if (cloudBinding && tabId) {
         const binding = cloudBinding;
+        if (inFlightLaunch.has(task.id)) {
+          results.push({
+            taskId: task.id,
+            ok: false,
+            status: task.status,
+            turnCount: binding.turnCount,
+            maxTurns: binding.maxTurns,
+            error: `任务「${task.title}」正在发射或发送追问中，请稍候。`,
+          });
+          continue;
+        }
+        inFlightLaunch.add(task.id);
         try {
           const provider = cloudSessionProviders.get(binding.providerId);
           if (!provider) {
@@ -1256,6 +1267,8 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
             maxTurns: binding.maxTurns,
             error: error instanceof Error ? error.message : String(error),
           });
+        } finally {
+          inFlightLaunch.delete(task.id);
         }
       } else {
         // Local worktree or not-yet-launched cloud task: append delta note into promptText (preserving new delta).

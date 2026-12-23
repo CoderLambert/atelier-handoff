@@ -150,4 +150,13 @@ test('T3: static contracts for ephemeral SSE, zero autoWatch interval, and CSS c
   ]) {
     assert.ok(cssSrc.includes(cls), `browser.css must define ${cls}`);
   }
+
+  const hookSrc = readFileSync(
+    resolve(root, 'frontend/src/use-query/browser/use-branch-orchestration.ts'),
+    'utf8',
+  );
+  assert.match(
+    hookSrc,
+    /useActiveBranchWaveSummary[\s\S]*?queryFn:\s*\(\{\s*signal\s*\}\)\s*=>[\s\S]*?schema:\s*activeBranchWaveSummaryResponseSchema,\s*signal/,
+  );
 });
