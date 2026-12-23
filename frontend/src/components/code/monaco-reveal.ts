@@ -153,6 +153,7 @@ export function registerGoToImplementationAction(
     id: 'atelier.goToImplementation',
     label,
     keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.F12],
+    precondition: 'editorHasImplementationProvider',
     contextMenuGroupId: 'navigation',
     contextMenuOrder: 1.4,
     run(ed) {

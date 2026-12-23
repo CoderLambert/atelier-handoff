@@ -391,6 +391,7 @@ test('registerGoToImplementationAction binds Cmd/Ctrl+F12 and triggers Monaco ed
     readonly label: string;
     readonly keybindings?: readonly number[];
     readonly contextMenuGroupId?: string;
+    readonly precondition?: string;
     readonly run: (ed: Monaco.editor.ICodeEditor) => void;
   }> = [];
   const triggered: Array<{ readonly source: string; readonly handlerId: string }> = [];
@@ -417,6 +418,7 @@ test('registerGoToImplementationAction binds Cmd/Ctrl+F12 and triggers Monaco ed
   assert.equal(registered[0]?.label, 'Go to Implementation');
   assert.deepEqual(registered[0]?.keybindings, [2048 | 70]);
   assert.equal(registered[0]?.contextMenuGroupId, 'navigation');
+  assert.equal(registered[0]?.precondition, 'editorHasImplementationProvider');
 
   registered[0]?.run(mockEditor as unknown as Monaco.editor.ICodeEditor);
   assert.deepEqual(triggered, [

@@ -46,6 +46,7 @@ import { PLUGIN_I18N_DICTIONARIES, usePluginI18n, type PluginMessageKey } from '
 import { getEditorTab } from './editor-tabs-store';
 import {
   detectMacPlatform,
+  isModalDialogOpenInDom,
   isNonEditorEditableTarget,
   isWorkbenchVisibleInDom,
   matchEditorTabShortcut,
@@ -133,7 +134,7 @@ export function CodeViewerSurface({
   const [statPending, setStatPending] = useState(false);
   const [readOnlyPaths, setReadOnlyPaths] = useState<ReadonlySet<string>>(() => new Set());
   const [saving, setSaving] = useState(false);
-  const [conflict, setConflict] = useState<ConflictState | null>(null);
+  const [conflictsByPath, setConflictsByPath] = useState<Readonly<Record<string, ConflictState>>>({});
   const [pendingClosePath, setPendingClosePath] = useState<string | null>(null);
   const { locale, t } = usePluginI18n();
   const [wrapLines, setWrapLines] = useState(false);
@@ -342,6 +343,7 @@ export function CodeViewerSurface({
   const loadGenRef = useRef(0);
   const refQueryGenRef = useRef(0);
   const savingRef = useRef(false);
+  const savingAllRef = useRef(false);
   const savedInCurrentLoadRef = useRef(false);
   const lastReloadNonceRef = useRef(0);
   const prevProjectIdRef = useRef<string | null>(projectId);
@@ -366,7 +368,7 @@ export function CodeViewerSurface({
       pendingHistoryNavRef.current = null;
       setReadOnlyPaths(new Set());
       setPendingClosePath(null);
-      setConflict(null);
+      setConflictsByPath({});
       setError('');
       setMediaError('');
       setMediaLoading(false);
@@ -485,7 +487,7 @@ export function CodeViewerSurface({
   const fileSize = activeTab?.fileSize ?? 0;
   const isLoaded = activeTab?.loaded ?? false;
   const isPinned = Boolean(filePath && pinned.includes(filePath));
-  const activeConflict = conflict && conflict.path === filePath ? conflict : null;
+  const activeConflict = filePath ? (conflictsByPath[filePath] ?? null) : null;
   const externalChange = !activeConflict ? activeTab?.externalChange : undefined;
 
   useEffect(() => {
@@ -603,13 +605,20 @@ export function CodeViewerSurface({
     loadGenRef.current += 1;
     const currentGen = loadGenRef.current;
     savedInCurrentLoadRef.current = false;
-    savingRef.current = false;
-    setSaving(false);
+    if (!savingAllRef.current) {
+      savingRef.current = false;
+      setSaving(false);
+    }
 
     let alive = true;
     let subscription: AtelierHostWorkerStreamSubscription | null = null;
     const chunks: string[] = [];
-    setConflict((prev) => (prev?.path === filePath ? null : prev));
+    setConflictsByPath((prev) => {
+      if (!(filePath in prev)) return prev;
+      const next = { ...prev };
+      delete next[filePath];
+      return next;
+    });
     setError('');
     setStreaming(true);
     setStatPending(true);
@@ -808,7 +817,7 @@ export function CodeViewerSurface({
       silent = false,
     ): Promise<boolean> => {
       const saveFn = sdk.workbench?.files?.saveContent;
-      const targetTab = getEditorTab(editorTabs.state, targetPath);
+      const targetTab = getEditorTab(editorTabsRef.current.state, targetPath);
       if (
         !saveFn ||
         !targetPath ||
@@ -822,7 +831,12 @@ export function CodeViewerSurface({
       const saveGen = loadGenRef.current;
       savingRef.current = true;
       setSaving(true);
-      setConflict((prev) => (prev?.path === targetPath ? null : prev));
+      setConflictsByPath((prev) => {
+        if (!(targetPath in prev)) return prev;
+        const next = { ...prev };
+        delete next[targetPath];
+        return next;
+      });
       try {
         const res = await saveFn({
           path: targetPath,
@@ -849,16 +863,19 @@ export function CodeViewerSurface({
           return true;
         }
         if (res.reason === 'conflict') {
-          setConflict({
-            path: targetPath,
-            message:
-              res.message ||
-              'File was modified on disk (for example by an Agent or external tool).',
-            currentMtimeMs:
-              typeof res.details?.currentMtimeMs === 'number'
-                ? res.details.currentMtimeMs
-                : undefined,
-          });
+          setConflictsByPath((prev) => ({
+            ...prev,
+            [targetPath]: {
+              path: targetPath,
+              message:
+                res.message ||
+                'File was modified on disk (for example by an Agent or external tool).',
+              currentMtimeMs:
+                typeof res.details?.currentMtimeMs === 'number'
+                  ? res.details.currentMtimeMs
+                  : undefined,
+            },
+          }));
           return false;
         }
         sdk.ui.toast({
@@ -892,10 +909,13 @@ export function CodeViewerSurface({
   );
 
   const handleSaveAllDirtyTabs = useCallback(async () => {
-    const dirtyTabs = editorTabs.state.tabs.filter(
-      (tab) => tab.isDirty && !isDependencyReadOnlyPath(tab.path) && !readOnlyPaths.has(tab.path),
-    );
-    if (dirtyTabs.length === 0) {
+    if (savingAllRef.current || savingRef.current) return;
+    const dirtyPaths = editorTabsRef.current.state.tabs
+      .filter(
+        (tab) => tab.isDirty && !isDependencyReadOnlyPath(tab.path) && !readOnlyPaths.has(tab.path),
+      )
+      .map((tab) => tab.path);
+    if (dirtyPaths.length === 0) {
       sdk.ui.toast({
         message: t('editor.noDirtyTabsToSave'),
         tone: 'info',
@@ -903,30 +923,49 @@ export function CodeViewerSurface({
       });
       return;
     }
+    savingAllRef.current = true;
     let savedCount = 0;
     let failedCount = 0;
-    for (const tab of dirtyTabs) {
-      const ok = await saveTabContent(tab.path, tab.draftContent, false, true);
-      if (ok) {
-        savedCount += 1;
-      } else {
-        failedCount += 1;
+    let firstFailedPath: string | null = null;
+    try {
+      for (const targetPath of dirtyPaths) {
+        const latestTab = getEditorTab(editorTabsRef.current.state, targetPath);
+        if (
+          !latestTab ||
+          !latestTab.isDirty ||
+          isDependencyReadOnlyPath(latestTab.path) ||
+          readOnlyPaths.has(latestTab.path)
+        ) {
+          continue;
+        }
+        const ok = await saveTabContent(latestTab.path, latestTab.draftContent, false, true);
+        if (ok) {
+          savedCount += 1;
+        } else {
+          failedCount += 1;
+          if (!firstFailedPath) firstFailedPath = latestTab.path;
+        }
       }
+    } finally {
+      savingAllRef.current = false;
     }
-    if (failedCount === 0) {
+    if (failedCount === 0 && savedCount > 0) {
       sdk.ui.toast({
         message: t('editor.savedAllCount', { count: savedCount }),
         tone: 'info',
         durationMs: 2000,
       });
-    } else {
+    } else if (failedCount > 0) {
+      if (firstFailedPath && firstFailedPath !== activeFilePathRef.current) {
+        editorTabsRef.current.setActiveTab(firstFailedPath);
+      }
       sdk.ui.toast({
         message: t('editor.savedAllPartial', { saved: savedCount, failed: failedCount }),
         tone: 'warning',
         durationMs: 3200,
       });
     }
-  }, [editorTabs.state.tabs, readOnlyPaths, saveTabContent, sdk, t]);
+  }, [readOnlyPaths, saveTabContent, sdk, t]);
 
   const handleRequestCloseTab = useCallback(
     (targetPath: string) => {
@@ -959,7 +998,7 @@ export function CodeViewerSurface({
       );
       setPendingClosePath(null);
     }
-  }, [editorTabs, pendingClosePath, saveTabContent]);
+  }, [editorTabs, filePath, pendingClosePath, saveTabContent]);
 
   const handleDiscardAndClose = useCallback(() => {
     if (!pendingClosePath) return;
@@ -1095,7 +1134,7 @@ export function CodeViewerSurface({
     | null
   >(null);
   handleDeletedHistoryTargetRef.current = (pending) => {
-    editorTabs.closeTab(pending.path);
+    editorTabs.closeByPrefix(pending.path);
     navHistory.prunePath(pending.path);
     sdk.ui.toast({
       message: t('editor.navTargetDeleted', { name: basename(pending.path) }),
@@ -1131,6 +1170,7 @@ export function CodeViewerSurface({
       }
       const tabAction = matchEditorTabShortcut(event);
       if (!tabAction) return;
+      if (pendingClosePathRef.current || isModalDialogOpenInDom()) return;
 
       if (tabAction.type === 'save-all-tabs') {
         event.preventDefault();
@@ -1139,10 +1179,8 @@ export function CodeViewerSurface({
         return;
       }
 
-      if (pendingClosePathRef.current) return;
-
       if (tabAction.type === 'quote-to-chat') {
-        if (!activeFilePathRef.current || isNonEditorEditableTarget(event.target)) return;
+        if (!activeFilePathRef.current || isNonEditorEditableTarget(event)) return;
         event.preventDefault();
         event.stopPropagation();
         void handleQuoteToChatRef.current();
@@ -1150,7 +1188,7 @@ export function CodeViewerSurface({
       }
 
       if (tabAction.type === 'close-active-tab') {
-        if (!activeFilePathRef.current || isNonEditorEditableTarget(event.target)) return;
+        if (!activeFilePathRef.current || isNonEditorEditableTarget(event)) return;
         event.preventDefault();
         event.stopPropagation();
         handleRequestCloseTabRef.current(activeFilePathRef.current);
@@ -1158,7 +1196,7 @@ export function CodeViewerSurface({
       }
 
       if (tabAction.type === 'reopen-closed-tab') {
-        if (isNonEditorEditableTarget(event.target)) return;
+        if (isNonEditorEditableTarget(event)) return;
         const reopened = editorTabsRef.current.reopenLastClosedTab();
         if (!reopened) return;
         event.preventDefault();
@@ -1175,7 +1213,7 @@ export function CodeViewerSurface({
       }
 
       if (tabAction.type === 'activate-tab-index') {
-        if (isNonEditorEditableTarget(event.target)) return;
+        if (isNonEditorEditableTarget(event)) return;
         if (tabAction.index > editorTabsRef.current.state.tabs.length) return;
         event.preventDefault();
         event.stopPropagation();
@@ -1764,7 +1802,12 @@ export function CodeViewerSurface({
                   type="button"
                   className="ce-btn"
                   onClick={() => {
-                    setConflict(null);
+                    setConflictsByPath((prev) => {
+                      if (!filePath || !(filePath in prev)) return prev;
+                      const next = { ...prev };
+                      delete next[filePath];
+                      return next;
+                    });
                     setReloadNonce((n) => n + 1);
                   }}
                 >
@@ -1778,7 +1821,18 @@ export function CodeViewerSurface({
                 >
                   {t('editor.overwriteAnyway')}
                 </button>
-                <button type="button" className="ce-btn" onClick={() => setConflict(null)}>
+                <button
+                  type="button"
+                  className="ce-btn"
+                  onClick={() =>
+                    setConflictsByPath((prev) => {
+                      if (!filePath || !(filePath in prev)) return prev;
+                      const next = { ...prev };
+                      delete next[filePath];
+                      return next;
+                    })
+                  }
+                >
                   {t('editor.dismiss')}
                 </button>
               </div>
@@ -1980,7 +2034,14 @@ export function CodeViewerSurface({
                   diagnostics={fileLspDiagnostics}
                   onChange={(nextValue) => {
                     editorTabs.updateDraft(filePath, nextValue);
-                    if (activeConflict) setConflict(null);
+                    if (activeConflict && filePath) {
+                      setConflictsByPath((prev) => {
+                        if (!(filePath in prev)) return prev;
+                        const next = { ...prev };
+                        delete next[filePath];
+                        return next;
+                      });
+                    }
                   }}
                   onSave={(nextValue) => handleSave(nextValue, false)}
                   onOpenLocation={handleOpenLocation}

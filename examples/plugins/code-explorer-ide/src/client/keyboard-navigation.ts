@@ -95,18 +95,43 @@ export function isWorkbenchVisibleInDom(): boolean {
   );
 }
 
-export function isNonEditorEditableTarget(target: EventTarget | null): boolean {
-  if (typeof HTMLElement === 'undefined' || !(target instanceof HTMLElement)) {
+interface EditableElementLike {
+  readonly tagName?: string;
+  readonly isContentEditable?: boolean;
+  readonly matches?: (selector: string) => boolean;
+}
+
+export function isNonEditorEditableTarget(targetOrEvent: Event | EventTarget | null): boolean {
+  if (!targetOrEvent || typeof targetOrEvent !== 'object') {
     return false;
   }
-  if (target.closest('.monaco-editor')) {
+  let rawTarget: unknown = targetOrEvent;
+  if (
+    'composedPath' in targetOrEvent &&
+    typeof (targetOrEvent as Event).composedPath === 'function'
+  ) {
+    const path = (targetOrEvent as Event).composedPath();
+    rawTarget = path[0] ?? (targetOrEvent as Event).target;
+  } else if ('target' in targetOrEvent) {
+    rawTarget = (targetOrEvent as Event).target;
+  }
+  if (!rawTarget || typeof rawTarget !== 'object') {
     return false;
   }
-  const tag = target.tagName;
+  const el = rawTarget as EditableElementLike;
+  if (typeof el.matches === 'function' && el.matches('.monaco-editor textarea.inputarea')) {
+    return false;
+  }
+  const tag = typeof el.tagName === 'string' ? el.tagName.toUpperCase() : '';
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
     return true;
   }
-  return target.isContentEditable;
+  return Boolean(el.isContentEditable);
+}
+
+export function isModalDialogOpenInDom(): boolean {
+  if (typeof document === 'undefined') return false;
+  return Boolean(document.querySelector('[role="dialog"], [role="alertdialog"]'));
 }
 
 export function focusMonacoEditorInput(): boolean {

@@ -74,7 +74,7 @@ function buildClosedEntry(
   tab: EditorTabEntry,
   cursor?: { readonly line: number; readonly column: number },
 ): RecentlyClosedTabEntry | null {
-  if (isTransientExternalTabPath(tab.path)) return null;
+  if (isTransientExternalTabPath(tab.path) || tab.externalChange === 'deleted') return null;
   const rawLine = cursor?.line ?? tab.revealTarget?.line ?? tab.revealLine;
   const rawCol = cursor?.column ?? tab.revealTarget?.column ?? tab.revealColumn;
   const line =
@@ -513,12 +513,13 @@ export function renameTabPath(
   let nextRecentlyClosed = state.recentlyClosed;
   if (state.recentlyClosed && state.recentlyClosed.length > 0) {
     const remappedClosed: RecentlyClosedTabEntry[] = [];
-    const seenClosed = new Set<string>();
     for (const item of state.recentlyClosed) {
       const nextPath = remap(item.path);
       if (nextPath !== item.path) changed = true;
-      if (seenClosed.has(nextPath)) continue;
-      seenClosed.add(nextPath);
+      const prevIdx = remappedClosed.findIndex((existing) => existing.path === nextPath);
+      if (prevIdx >= 0) {
+        remappedClosed.splice(prevIdx, 1);
+      }
       remappedClosed.push(nextPath === item.path ? item : { ...item, path: nextPath });
     }
     nextRecentlyClosed = remappedClosed;

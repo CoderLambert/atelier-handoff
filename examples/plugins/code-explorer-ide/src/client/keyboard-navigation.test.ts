@@ -590,3 +590,93 @@ test('i18n covers Save All and Quote to Chat shortcut messages in zh and en', as
   assert.match(formatPluginMessage('zh', 'editor.quoteToChatShortcut', { shortcut: '⌘L' }), /⌘L/);
   assert.match(formatPluginMessage('en', 'editor.quoteToChatShortcut', { shortcut: 'Ctrl+L' }), /Ctrl\+L/);
 });
+
+test('isNonEditorEditableTarget allows Monaco inputarea while blocking Monaco Find/Rename widgets, standalone inputs, and Shadow DOM inputs', async () => {
+  const { isNonEditorEditableTarget } = await import('./keyboard-navigation');
+
+  type MockEl = {
+    readonly tagName: string;
+    readonly isContentEditable?: boolean;
+    readonly matches: (selector: string) => boolean;
+  };
+  const makeEl = (tagName: string, matchedSelectors: readonly string[], isContentEditable = false): MockEl => ({
+    tagName,
+    isContentEditable,
+    matches: (sel: string) => matchedSelectors.includes(sel),
+  });
+
+  // Main Monaco editor textarea.inputarea -> editable editor, NOT a non-editor input
+  const monacoInputArea = makeEl('TEXTAREA', ['.monaco-editor textarea.inputarea']);
+  assert.equal(isNonEditorEditableTarget(monacoInputArea as unknown as EventTarget), false);
+
+  // Monaco Find widget input & Rename box input -> MUST be treated as non-editor editable input
+  const monacoFindInput = makeEl('INPUT', ['.monaco-editor .find-widget input']);
+  assert.equal(isNonEditorEditableTarget(monacoFindInput as unknown as EventTarget), true);
+  const monacoRenameInput = makeEl('INPUT', ['.monaco-editor .rename-box input']);
+  assert.equal(isNonEditorEditableTarget(monacoRenameInput as unknown as EventTarget), true);
+
+  // Standalone input / textarea / select / contentEditable
+  assert.equal(isNonEditorEditableTarget(makeEl('INPUT', []) as unknown as EventTarget), true);
+  assert.equal(isNonEditorEditableTarget(makeEl('TEXTAREA', []) as unknown as EventTarget), true);
+  assert.equal(isNonEditorEditableTarget(makeEl('SELECT', []) as unknown as EventTarget), true);
+  assert.equal(isNonEditorEditableTarget(makeEl('DIV', [], true) as unknown as EventTarget), true);
+  assert.equal(isNonEditorEditableTarget(makeEl('DIV', [], false) as unknown as EventTarget), false);
+
+  // Shadow DOM retargeted event: event.target is host DIV, composedPath()[0] is inner INPUT
+  const shadowHost = makeEl('DIV', []);
+  const shadowInput = makeEl('INPUT', []);
+  const shadowEvent = {
+    target: shadowHost,
+    composedPath: () => [shadowInput, shadowHost],
+  };
+  assert.equal(isNonEditorEditableTarget(shadowEvent as unknown as Event), true);
+});
+
+test('editor-tabs-store skips externalChange=deleted from recentlyClosed and keeps newest entry on rename collision', async () => {
+  const {
+    EMPTY_EDITOR_TABS_STATE,
+    openOrActivateTab,
+    markTabExternalChange,
+    closeEditorTab,
+    closeTabsToRight,
+    closeCleanTabs,
+    renameTabPath,
+  } = await import('./editor-tabs-store');
+
+  // Deleted tab must NOT be recorded in recentlyClosed
+  let state = openOrActivateTab(EMPTY_EDITOR_TABS_STATE, 'src/alive.ts');
+  state = openOrActivateTab(state, 'src/gone.ts');
+  state = markTabExternalChange(state, 'src/gone.ts', 'deleted');
+  state = closeEditorTab(state, 'src/gone.ts', { line: 10, column: 2 });
+  assert.equal(state.recentlyClosed?.length ?? 0, 0);
+
+  // closeTabsToRight and closeCleanTabs record clean alive tabs and skip deleted tabs
+  state = openOrActivateTab(state, 'src/b.ts');
+  state = openOrActivateTab(state, 'src/c.ts');
+  state = markTabExternalChange(state, 'src/c.ts', 'deleted');
+  state = closeTabsToRight(state, 'src/alive.ts');
+  assert.deepEqual(
+    state.recentlyClosed?.map((e) => e.path),
+    ['src/b.ts'],
+  );
+  state = closeCleanTabs(state);
+  assert.deepEqual(
+    state.recentlyClosed?.map((e) => e.path),
+    ['src/b.ts', 'src/alive.ts'],
+  );
+
+  // renameTabPath collision in recentlyClosed preserves the NEWEST entry's position & cursor
+  let collisionState = openOrActivateTab(EMPTY_EDITOR_TABS_STATE, 'src/old.ts');
+  collisionState = closeEditorTab(collisionState, 'src/old.ts', { line: 5, column: 1 });
+  collisionState = openOrActivateTab(collisionState, 'src/mid.ts');
+  collisionState = closeEditorTab(collisionState, 'src/mid.ts', { line: 12, column: 3 });
+  collisionState = openOrActivateTab(collisionState, 'src/target.ts');
+  collisionState = closeEditorTab(collisionState, 'src/target.ts', { line: 99, column: 8 });
+  // Stack before rename: [old(5:1), mid(12:3), target(99:8)]
+  // Renaming old -> target should keep the newest target(99:8) at the top, not old(5:1) at the bottom!
+  collisionState = renameTabPath(collisionState, 'src/old.ts', 'src/target.ts');
+  assert.deepEqual(collisionState.recentlyClosed, [
+    { path: 'src/mid.ts', line: 12, column: 3 },
+    { path: 'src/target.ts', line: 99, column: 8 },
+  ]);
+});
