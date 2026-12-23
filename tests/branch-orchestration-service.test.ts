@@ -1,0 +1,435 @@
+/**
+ * @file 验证 BranchOrchestrationService 与 HTTP 路由的波次创建、冲突拦截、Preflight 门禁、云端批量发射回写及跨项目隔离。
+ * @implementation 使用内存仓储与可注入 Git/CloudLauncher 替身覆盖全部正常路径与 fail-closed 失败路径。
+ * @updated 2026-12-23T01:35:00+08:00
+ */
+import assert from 'node:assert/strict';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { describe, test } from 'node:test';
+import { AppError } from '#shared/errors.js';
+import type {
+  BranchTaskCard,
+  BranchTaskStatus,
+  GitPreflightResult,
+  OrchestrationWave,
+  OrchestrationWaveStatus,
+} from '#shared/branch-orchestration/index.js';
+import type { BranchOrchestrationRepository } from '#server/db/repositories/branch-orchestration.js';
+import { createBranchOrchestrationService } from '#server/modules/branch-orchestration/service.js';
+import { createBranchOrchestrationRoutes } from '#server/http/branch-orchestration/routes.js';
+
+function createMemoryRepo(): BranchOrchestrationRepository {
+  const waves = new Map<string, OrchestrationWave>();
+  const tasks = new Map<string, BranchTaskCard>();
+
+  return {
+    createWave(wave) {
+      waves.set(wave.id, { ...wave });
+      return { ...wave };
+    },
+    getWave(projectId, waveId) {
+      const w = waves.get(waveId);
+      return w && w.projectId === projectId ? { ...w } : undefined;
+    },
+    listWavesByProject(projectId) {
+      return [...waves.values()]
+        .filter((w) => w.projectId === projectId)
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id));
+    },
+    updateWaveStatus(
+      projectId,
+      waveId,
+      status: OrchestrationWaveStatus,
+      updatedAt,
+      checkpointCommit,
+    ) {
+      const w = waves.get(waveId);
+      if (!w || w.projectId !== projectId) return false;
+      waves.set(waveId, {
+        ...w,
+        status,
+        updatedAt,
+        checkpointCommit: checkpointCommit !== undefined ? checkpointCommit : w.checkpointCommit,
+      });
+      return true;
+    },
+    deleteWave(projectId, waveId) {
+      const w = waves.get(waveId);
+      if (!w || w.projectId !== projectId) return false;
+      waves.delete(waveId);
+      for (const [id, task] of tasks) {
+        if (task.waveId === waveId) tasks.delete(id);
+      }
+      return true;
+    },
+    upsertTask(task) {
+      const existing = tasks.get(task.id);
+      if (existing && existing.waveId !== task.waveId) {
+        throw new AppError('BRANCH_TASK_WAVE_MISMATCH', 'wave mismatch', 409);
+      }
+      for (const other of tasks.values()) {
+        if (
+          other.waveId === task.waveId &&
+          other.branchName === task.branchName &&
+          other.id !== task.id
+        ) {
+          throw new AppError('BRANCH_TASK_DUPLICATE_BRANCH', 'duplicate branch', 409);
+        }
+      }
+      tasks.set(task.id, { ...task });
+      return { ...task };
+    },
+    listTasksByWave(waveId) {
+      return [...tasks.values()]
+        .filter((t) => t.waveId === waveId)
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+    },
+    getTask(waveId, taskId) {
+      const t = tasks.get(taskId);
+      return t && t.waveId === waveId ? { ...t } : undefined;
+    },
+    updateTaskStatus(waveId, taskId, status: BranchTaskStatus, updatedAt) {
+      const t = tasks.get(taskId);
+      if (!t || t.waveId !== waveId) return false;
+      tasks.set(taskId, { ...t, status, updatedAt });
+      return true;
+    },
+    bindTaskTicket(waveId, taskId, ticketId, updatedAt) {
+      const t = tasks.get(taskId);
+      if (!t || t.waveId !== waveId) return false;
+      tasks.set(taskId, { ...t, ticketId, updatedAt });
+      return true;
+    },
+    deleteTask(waveId, taskId) {
+      const t = tasks.get(taskId);
+      if (!t || t.waveId !== waveId) return false;
+      tasks.delete(taskId);
+      return true;
+    },
+  };
+}
+
+const cleanPreflight: GitPreflightResult = {
+  ok: true,
+  parentBranch: 'test/m1',
+  remoteRef: 'origin/test/m1',
+  localHead: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+  remoteHead: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+  aheadCount: 0,
+  behindCount: 0,
+  issues: [],
+};
+
+describe('createBranchOrchestrationService', () => {
+  test('creates wave with resolved baseCommit, marks conflicting tasks conflict_blocked, and isolates across projects', async () => {
+    const repo = createMemoryRepo();
+    const service = createBranchOrchestrationService({
+      repo,
+      resolveProjectRoot: (projectId) => (projectId === 'proj-1' ? '/repo/proj-1' : null),
+      resolveBaseCommit: async () => '1234567890abcdef1234567890abcdef12345678',
+      runPreflight: async () => cleanPreflight,
+    });
+
+    await assert.rejects(
+      () =>
+        service.createWave({
+          projectId: 'proj-missing',
+          title: 'Missing',
+          parentBranch: 'main',
+          tasks: [],
+        }),
+      (err: unknown) =>
+        err instanceof AppError && err.code === 'PROJECT_NOT_FOUND' && err.status === 404,
+    );
+
+    const detail = await service.createWave({
+      projectId: 'proj-1',
+      title: 'M2 Parallel Wave',
+      parentBranch: 'test/m1',
+      designDocPath: 'docs/parallel-branch-workbench-design.md',
+      tasks: [
+        {
+          id: 'task-a',
+          title: 'Task A',
+          branchName: 'feat/a',
+          executor: 'cloud-web',
+          exclusivePaths: ['frontend/src/shared/**'],
+          sharedAppendPaths: ['shared/i18n/**'],
+          verificationCommands: ['npm test'],
+          promptText: 'Build A',
+          dependsOnTaskIds: [],
+        },
+        {
+          id: 'task-b',
+          title: 'Task B',
+          branchName: 'feat/b',
+          executor: 'cloud-web',
+          exclusivePaths: ['frontend/src/shared/panel.tsx'],
+          sharedAppendPaths: [],
+          verificationCommands: ['npm test'],
+          promptText: 'Build B',
+          dependsOnTaskIds: [],
+        },
+      ],
+    });
+
+    assert.equal(detail.wave.baseCommit, '1234567890abcdef1234567890abcdef12345678');
+    assert.equal(detail.conflicts.length, 1);
+    assert.equal(detail.tasks[0]?.status, 'conflict_blocked');
+    assert.equal(detail.tasks[1]?.status, 'conflict_blocked');
+
+    assert.throws(
+      () => service.getWaveDetail('proj-other', detail.wave.id),
+      (err: unknown) =>
+        err instanceof AppError && err.code === 'BRANCH_WAVE_NOT_FOUND' && err.status === 404,
+    );
+  });
+
+  test('launchCloudTasks fails closed on path conflict and git preflight failure before invoking browser launcher', async () => {
+    const repo = createMemoryRepo();
+    let launchCalled = false;
+    let preflightResult: GitPreflightResult = {
+      ...cleanPreflight,
+      ok: false,
+      aheadCount: 2,
+      issues: [
+        {
+          code: 'LOCAL_AHEAD_OF_REMOTE',
+          message: '本地领先远端 2 个提交',
+          suggestedCommand: 'git push origin test/m1',
+        },
+      ],
+    };
+
+    const service = createBranchOrchestrationService({
+      repo,
+      resolveProjectRoot: () => '/repo/proj-1',
+      resolveBaseCommit: async () => '1234567890abcdef1234567890abcdef12345678',
+      runPreflight: async () => preflightResult,
+      launchCloudBatch: async () => {
+        launchCalled = true;
+        return [];
+      },
+    });
+
+    const conflicted = await service.createWave({
+      projectId: 'proj-1',
+      title: 'Conflicted Wave',
+      parentBranch: 'test/m1',
+      tasks: [
+        {
+          id: 'task-a',
+          title: 'A',
+          branchName: 'feat/a',
+          executor: 'cloud-web',
+          exclusivePaths: ['src/a.ts'],
+          sharedAppendPaths: [],
+          verificationCommands: [],
+          promptText: 'Do A',
+          dependsOnTaskIds: [],
+        },
+        {
+          id: 'task-b',
+          title: 'B',
+          branchName: 'feat/b',
+          executor: 'cloud-web',
+          exclusivePaths: ['src/a.ts'],
+          sharedAppendPaths: [],
+          verificationCommands: [],
+          promptText: 'Do B',
+          dependsOnTaskIds: [],
+        },
+      ],
+    });
+
+    await assert.rejects(
+      () =>
+        service.launchCloudTasks('proj-1', conflicted.wave.id, {
+          providerId: 'gemini-web',
+          sessionKind: 'task',
+          mode: 'prefill',
+          staggerMs: 0,
+        }),
+      (err: unknown) =>
+        err instanceof AppError && err.code === 'BRANCH_PATH_CONFLICT' && err.status === 409,
+    );
+    assert.equal(launchCalled, false);
+
+    // Fix conflict by closing task-b, now preflight must block!
+    service.updateTaskStatus('proj-1', conflicted.wave.id, 'task-b', 'closed');
+    await assert.rejects(
+      () =>
+        service.launchCloudTasks('proj-1', conflicted.wave.id, {
+          providerId: 'gemini-web',
+          sessionKind: 'task',
+          mode: 'prefill',
+          staggerMs: 0,
+        }),
+      (err: unknown) =>
+        err instanceof AppError && err.code === 'BRANCH_GIT_PREFLIGHT_FAILED' && err.status === 409,
+    );
+    assert.equal(launchCalled, false);
+
+    // Now preflight passes -> launcher executes and updates cloudBinding + status.
+    preflightResult = cleanPreflight;
+    const tabUuid = '11111111-1111-4111-8111-111111111111';
+    const service2 = createBranchOrchestrationService({
+      repo,
+      resolveProjectRoot: () => '/repo/proj-1',
+      resolveBaseCommit: async () => '1234567890abcdef1234567890abcdef12345678',
+      runPreflight: async () => cleanPreflight,
+      launchCloudBatch: async (items) =>
+        items.map((item) => ({
+          branchName: item.branchName,
+          providerId: 'gemini-web',
+          status: 'sent' as const,
+          tabId: tabUuid,
+          sessionUrl: 'https://gemini.google.com/app/session-123',
+          promptText: item.promptText,
+          message: '已自动发送并捕获会话链接。',
+        })),
+    });
+
+    const launched = await service2.launchCloudTasks('proj-1', conflicted.wave.id, {
+      providerId: 'gemini-web',
+      sessionKind: 'task',
+      mode: 'auto-send',
+      staggerMs: 0,
+    });
+
+    assert.equal(launched.results.length, 1);
+    const updatedTaskA = launched.detail.tasks.find((t) => t.id === 'task-a');
+    assert.equal(updatedTaskA?.status, 'running');
+    assert.equal(updatedTaskA?.cloudBinding?.tabId, tabUuid);
+    assert.equal(
+      updatedTaskA?.cloudBinding?.sessionUrl,
+      'https://gemini.google.com/app/session-123',
+    );
+    assert.equal(launched.detail.wave.status, 'active');
+  });
+});
+
+describe('createBranchOrchestrationRoutes HTTP integration', () => {
+  test('supports wave CRUD, preflight, task status update, and cloud launch via HTTP', async () => {
+    const repo = createMemoryRepo();
+    const service = createBranchOrchestrationService({
+      repo,
+      resolveProjectRoot: (id) => (id === 'proj-1' ? '/repo/proj-1' : null),
+      resolveBaseCommit: async () => 'abcdef1234567890abcdef1234567890abcdef12',
+      runPreflight: async () => cleanPreflight,
+      launchCloudBatch: async (items) =>
+        items.map((item) => ({
+          branchName: item.branchName,
+          providerId: 'gemini-web',
+          status: 'prefilled' as const,
+          tabId: '22222222-2222-4222-8222-222222222222',
+          promptText: item.promptText,
+          message: '已预填就绪。',
+        })),
+    });
+    const handler = createBranchOrchestrationRoutes(service);
+
+    const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
+      const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+      const parts = url.pathname.split('/').filter(Boolean);
+      try {
+        const handled = handler({
+          req,
+          res,
+          method: req.method ?? 'GET',
+          parts,
+          url,
+        });
+        if (!handled) {
+          res.statusCode = 404;
+          res.end(JSON.stringify({ error: 'Not found' }));
+          return;
+        }
+        await handled;
+      } catch (error) {
+        const status = error instanceof AppError ? error.status : 400;
+        const code = error instanceof AppError ? error.code : 'BAD_REQUEST';
+        res.statusCode = status;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(
+          JSON.stringify({
+            error: { code, message: error instanceof Error ? error.message : String(error) },
+          }),
+        );
+      }
+    });
+
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const port = (server.address() as AddressInfo).port;
+    const base = `http://127.0.0.1:${port}`;
+
+    try {
+      const createRes = await fetch(`${base}/api/branch-orchestration/waves`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          projectId: 'proj-1',
+          title: 'HTTP Wave',
+          parentBranch: 'test/m1',
+          tasks: [
+            {
+              id: 'task-http-1',
+              title: 'Cloud Task',
+              branchName: 'feat/http-1',
+              executor: 'cloud-web',
+              exclusivePaths: ['server/modules/a/**'],
+              sharedAppendPaths: [],
+              verificationCommands: ['npm test'],
+              promptText: 'Implement HTTP task',
+              dependsOnTaskIds: [],
+            },
+          ],
+        }),
+      });
+      assert.equal(createRes.status, 200);
+      const created = (await createRes.json()) as {
+        wave: OrchestrationWave;
+        tasks: BranchTaskCard[];
+      };
+      assert.equal(created.wave.title, 'HTTP Wave');
+
+      const listRes = await fetch(`${base}/api/branch-orchestration/waves?projectId=proj-1`);
+      assert.equal(listRes.status, 200);
+      const listed = (await listRes.json()) as { waves: OrchestrationWave[] };
+      assert.equal(listed.waves.length, 1);
+
+      const preflightRes = await fetch(
+        `${base}/api/branch-orchestration/waves/${created.wave.id}/preflight?projectId=proj-1`,
+        { method: 'POST' },
+      );
+      assert.equal(preflightRes.status, 200);
+      const preflightBody = (await preflightRes.json()) as GitPreflightResult;
+      assert.equal(preflightBody.ok, true);
+
+      const launchRes = await fetch(
+        `${base}/api/branch-orchestration/waves/${created.wave.id}/launch-cloud?projectId=proj-1`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mode: 'prefill', staggerMs: 0 }),
+        },
+      );
+      assert.equal(launchRes.status, 200);
+      const launchBody = (await launchRes.json()) as {
+        results: Array<{ status: string }>;
+        detail: { tasks: BranchTaskCard[] };
+      };
+      assert.equal(launchBody.results[0]?.status, 'prefilled');
+      assert.equal(launchBody.detail.tasks[0]?.status, 'prefilled');
+
+      const delRes = await fetch(
+        `${base}/api/branch-orchestration/waves/${created.wave.id}?projectId=proj-1`,
+        { method: 'DELETE' },
+      );
+      assert.equal(delRes.status, 200);
+    } finally {
+      server.close();
+    }
+  });
+});

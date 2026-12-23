@@ -1,7 +1,8 @@
 /**
- * @file 导出并行分支编排服务端核心模块。
- * @implementation 暴露路径冲突雷达、越界改动检测与云端启动前 Git Preflight 校验。
- * @updated 2026-12-23T01:05:00+08:00
+ * @file 导出并行分支编排服务端模块入口。
+ * @implementation 聚合路径冲突雷达、云端 Git Preflight 与编排业务服务。
+ * @updated 2026-12-23T01:35:00+08:00
  */
 export * from './conflict-radar.js';
 export * from './git-preflight.js';
+export * from './service.js';

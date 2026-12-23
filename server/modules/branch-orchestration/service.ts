@@ -1,0 +1,381 @@
+/**
+ * @file 实现并行分支编排工作台的核心业务服务。
+ * @implementation 协调波次生命周期、LocalGit 基线 SHA 解析、exclusivePaths 冲突前置拦截、云端 Git Preflight 门禁以及 Gemini Web 云端批量发射回写。
+ * @updated 2026-12-23T01:35:00+08:00
+ */
+import { randomUUID } from 'node:crypto';
+import { AppError } from '#shared/errors.js';
+import type {
+  BranchTaskCard,
+  BranchTaskStatus,
+  BranchWaveDetail,
+  CreateBranchTaskInput,
+  CreateWaveRequest,
+  GitPreflightResult,
+  LaunchWaveCloudTasksRequest,
+  LaunchWaveCloudTasksResponse,
+  OrchestrationWave,
+  OrchestrationWaveStatus,
+} from '#shared/branch-orchestration/index.js';
+import type { CloudSessionLaunchResultItem } from '#shared/desktop/cloud-sessions.js';
+import type { BranchOrchestrationRepository } from '#server/db/repositories/branch-orchestration.js';
+import { LocalGit } from '#server/modules/git/git-cli.js';
+import {
+  cloudSessionProviders,
+  createDesktopBrowserSessionDriver,
+  launchCloudSessionBatch,
+  type LaunchCloudSessionRequest,
+} from '#server/modules/cloud-sessions/index.js';
+import { detectWaveConflicts } from './conflict-radar.js';
+import { runCloudGitPreflight } from './git-preflight.js';
+
+export interface BranchOrchestrationServiceDeps {
+  readonly repo: BranchOrchestrationRepository;
+  readonly resolveProjectRoot: (projectId: string) => string | null;
+  readonly resolveBaseCommit?: (repoPath: string, parentBranch: string) => Promise<string>;
+  readonly runPreflight?: (options: {
+    repoPath: string;
+    parentBranch: string;
+  }) => Promise<GitPreflightResult>;
+  readonly launchCloudBatch?: (
+    tasks: readonly LaunchCloudSessionRequest[],
+    projectId: string,
+    options: { staggerMs: number; signal?: AbortSignal },
+  ) => Promise<CloudSessionLaunchResultItem[]>;
+  readonly now?: () => string;
+}
+
+async function defaultResolveBaseCommit(repoPath: string, parentBranch: string): Promise<string> {
+  const git = await LocalGit.open(repoPath);
+  const oid = await git.oid(`refs/heads/${parentBranch}`);
+  if (!oid) {
+    throw new AppError(
+      'GIT_BASE_MISSING',
+      `找不到本地父分支 ${parentBranch} 对应的基线提交。`,
+      409,
+    );
+  }
+  return oid;
+}
+
+function mapLaunchStatusToTaskStatus(
+  status: CloudSessionLaunchResultItem['status'],
+): BranchTaskStatus {
+  switch (status) {
+    case 'prefilled':
+      return 'prefilled';
+    case 'sent':
+      return 'running';
+    case 'needs_human_auth':
+      return 'needs_human_auth';
+    case 'fallback_clipboard':
+      return 'fallback_clipboard';
+    case 'failed':
+      return 'failed';
+  }
+}
+
+export function createBranchOrchestrationService(deps: BranchOrchestrationServiceDeps) {
+  const resolveBaseCommit = deps.resolveBaseCommit ?? defaultResolveBaseCommit;
+  const runPreflight =
+    deps.runPreflight ??
+    ((options: { repoPath: string; parentBranch: string }) => runCloudGitPreflight(options));
+  const launchCloudBatch =
+    deps.launchCloudBatch ??
+    ((
+      tasks: readonly LaunchCloudSessionRequest[],
+      projectId: string,
+      options: { staggerMs: number; signal?: AbortSignal },
+    ) => {
+      const driver = createDesktopBrowserSessionDriver({ projectId, runId: randomUUID() });
+      return launchCloudSessionBatch(tasks, driver, options);
+    });
+  const now = deps.now ?? (() => new Date().toISOString());
+
+  function requireProjectRoot(projectId: string): string {
+    const root = deps.resolveProjectRoot(projectId);
+    if (!root) {
+      throw new AppError('PROJECT_NOT_FOUND', `未找到项目：${projectId}`, 404);
+    }
+    return root;
+  }
+
+  function requireWave(projectId: string, waveId: string): OrchestrationWave {
+    const wave = deps.repo.getWave(projectId, waveId);
+    if (!wave) {
+      throw new AppError('BRANCH_WAVE_NOT_FOUND', `未找到分支编排波次：${waveId}`, 404);
+    }
+    return wave;
+  }
+
+  function buildWaveDetail(wave: OrchestrationWave): BranchWaveDetail {
+    const tasks = deps.repo.listTasksByWave(wave.id);
+    const conflicts = detectWaveConflicts(tasks);
+    return { wave, tasks, conflicts };
+  }
+
+  async function createWave(input: CreateWaveRequest): Promise<BranchWaveDetail> {
+    const repoPath = requireProjectRoot(input.projectId);
+    const baseCommit = await resolveBaseCommit(repoPath, input.parentBranch);
+    const timestamp = now();
+    const waveId = `wave-${randomUUID()}`;
+
+    const wave: OrchestrationWave = {
+      id: waveId,
+      projectId: input.projectId,
+      title: input.title,
+      parentBranch: input.parentBranch,
+      baseCommit,
+      checkpointCommit: null,
+      designDocPath: input.designDocPath ?? null,
+      status: 'planning',
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    };
+
+    const initialTasks: BranchTaskCard[] = input.tasks.map((task) => ({
+      id: task.id ?? `task-${randomUUID()}`,
+      waveId,
+      ticketId: task.ticketId ?? null,
+      title: task.title,
+      branchName: task.branchName,
+      baseCommit,
+      executor: task.executor,
+      status: 'draft',
+      exclusivePaths: task.exclusivePaths,
+      sharedAppendPaths: task.sharedAppendPaths,
+      verificationCommands: task.verificationCommands,
+      promptText: task.promptText,
+      dependsOnTaskIds: task.dependsOnTaskIds,
+      localBinding: task.localBinding ?? null,
+      cloudBinding: task.cloudBinding ?? null,
+      pendingApproval: null,
+      gitState: null,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    }));
+
+    const initialConflicts = detectWaveConflicts(initialTasks);
+    const conflictedIds = new Set<string>();
+    for (const conflict of initialConflicts) {
+      conflictedIds.add(conflict.taskAId);
+      conflictedIds.add(conflict.taskBId);
+    }
+
+    deps.repo.createWave(wave);
+    for (const task of initialTasks) {
+      deps.repo.upsertTask(
+        conflictedIds.has(task.id) ? { ...task, status: 'conflict_blocked' } : task,
+      );
+    }
+
+    return buildWaveDetail(wave);
+  }
+
+  function listWaves(projectId: string): OrchestrationWave[] {
+    requireProjectRoot(projectId);
+    return deps.repo.listWavesByProject(projectId);
+  }
+
+  function getWaveDetail(projectId: string, waveId: string): BranchWaveDetail {
+    const wave = requireWave(projectId, waveId);
+    return buildWaveDetail(wave);
+  }
+
+  function updateWaveStatus(
+    projectId: string,
+    waveId: string,
+    status: OrchestrationWaveStatus,
+    checkpointCommit?: string | null,
+  ): BranchWaveDetail {
+    requireWave(projectId, waveId);
+    deps.repo.updateWaveStatus(projectId, waveId, status, now(), checkpointCommit);
+    return getWaveDetail(projectId, waveId);
+  }
+
+  function deleteWave(projectId: string, waveId: string): boolean {
+    requireWave(projectId, waveId);
+    return deps.repo.deleteWave(projectId, waveId);
+  }
+
+  function upsertTask(
+    projectId: string,
+    waveId: string,
+    input: CreateBranchTaskInput,
+  ): BranchWaveDetail {
+    const wave = requireWave(projectId, waveId);
+    const timestamp = now();
+    const existing = input.id ? deps.repo.getTask(wave.id, input.id) : undefined;
+    const task: BranchTaskCard = {
+      id: existing?.id ?? input.id ?? `task-${randomUUID()}`,
+      waveId: wave.id,
+      ticketId: input.ticketId !== undefined ? input.ticketId : (existing?.ticketId ?? null),
+      title: input.title,
+      branchName: input.branchName,
+      baseCommit: existing?.baseCommit ?? wave.baseCommit,
+      executor: input.executor,
+      status: existing?.status ?? 'draft',
+      exclusivePaths: input.exclusivePaths,
+      sharedAppendPaths: input.sharedAppendPaths,
+      verificationCommands: input.verificationCommands,
+      promptText: input.promptText,
+      dependsOnTaskIds: input.dependsOnTaskIds,
+      localBinding:
+        input.localBinding !== undefined ? input.localBinding : (existing?.localBinding ?? null),
+      cloudBinding:
+        input.cloudBinding !== undefined ? input.cloudBinding : (existing?.cloudBinding ?? null),
+      pendingApproval: existing?.pendingApproval ?? null,
+      gitState: existing?.gitState ?? null,
+      createdAt: existing?.createdAt ?? timestamp,
+      updatedAt: timestamp,
+    };
+    deps.repo.upsertTask(task);
+    return buildWaveDetail(wave);
+  }
+
+  function updateTaskStatus(
+    projectId: string,
+    waveId: string,
+    taskId: string,
+    status: BranchTaskStatus,
+  ): BranchWaveDetail {
+    const wave = requireWave(projectId, waveId);
+    const updated = deps.repo.updateTaskStatus(wave.id, taskId, status, now());
+    if (!updated) {
+      throw new AppError('BRANCH_TASK_NOT_FOUND', `未找到分支任务：${taskId}`, 404);
+    }
+    return buildWaveDetail(wave);
+  }
+
+  async function preflightWave(projectId: string, waveId: string): Promise<GitPreflightResult> {
+    const repoPath = requireProjectRoot(projectId);
+    const wave = requireWave(projectId, waveId);
+    return runPreflight({ repoPath, parentBranch: wave.parentBranch });
+  }
+
+  async function launchCloudTasks(
+    projectId: string,
+    waveId: string,
+    input: LaunchWaveCloudTasksRequest,
+    signal?: AbortSignal,
+  ): Promise<LaunchWaveCloudTasksResponse> {
+    const repoPath = requireProjectRoot(projectId);
+    const wave = requireWave(projectId, waveId);
+    const provider = cloudSessionProviders.get(input.providerId);
+    if (!provider) {
+      throw new AppError(
+        'CLOUD_SESSION_PROVIDER_NOT_FOUND',
+        `不支持的云端会话提供方：${input.providerId}`,
+        400,
+      );
+    }
+
+    const allTasks = deps.repo.listTasksByWave(wave.id);
+    const requestedIds = input.taskIds ? new Set(input.taskIds) : null;
+    const targets = allTasks.filter(
+      (task) =>
+        task.executor === 'cloud-web' &&
+        task.status !== 'closed' &&
+        task.status !== 'merged' &&
+        (requestedIds === null || requestedIds.has(task.id)),
+    );
+
+    if (targets.length === 0) {
+      throw new AppError('BRANCH_NO_CLOUD_TASKS', '当前波次没有可发射的云端分支任务。', 400);
+    }
+
+    const conflicts = detectWaveConflicts(allTasks);
+    const targetIds = new Set(targets.map((task) => task.id));
+    const blockingConflicts = conflicts.filter(
+      (conflict) => targetIds.has(conflict.taskAId) || targetIds.has(conflict.taskBId),
+    );
+    if (blockingConflicts.length > 0) {
+      throw new AppError(
+        'BRANCH_PATH_CONFLICT',
+        `检测到 ${blockingConflicts.length} 处 exclusivePaths 路径冲突，请先调整路径边界、建立串行依赖或关闭冲突任务后再发射。`,
+        409,
+      );
+    }
+
+    const preflight = await runPreflight({ repoPath, parentBranch: wave.parentBranch });
+    if (!preflight.ok) {
+      const hint = preflight.issues[0]?.suggestedCommand
+        ? ` 建议执行：${preflight.issues[0].suggestedCommand}`
+        : '';
+      throw new AppError(
+        'BRANCH_GIT_PREFLIGHT_FAILED',
+        `${preflight.issues[0]?.message ?? '云端 Git Preflight 校验未通过。'}${hint}`,
+        409,
+      );
+    }
+
+    const launchTasks: LaunchCloudSessionRequest[] = targets.map((task) => ({
+      branchName: task.branchName,
+      promptText: task.promptText,
+      entryUrl: task.cloudBinding?.entryUrl ?? provider.entryUrl,
+      provider,
+      sessionKind: input.sessionKind,
+      mode: input.mode,
+      activate: false,
+      signal,
+    }));
+
+    const results = await launchCloudBatch(launchTasks, projectId, {
+      staggerMs: input.staggerMs,
+      signal,
+    });
+
+    const timestamp = now();
+    const taskByBranch = new Map(targets.map((task) => [task.branchName, task]));
+    for (const item of results) {
+      const task = taskByBranch.get(item.branchName);
+      if (!task) continue;
+      const nextStatus = mapLaunchStatusToTaskStatus(item.status);
+      const prevCloud = task.cloudBinding;
+      deps.repo.upsertTask({
+        ...task,
+        status: nextStatus,
+        cloudBinding: {
+          providerId: item.providerId,
+          entryUrl: prevCloud?.entryUrl ?? provider.entryUrl,
+          sessionKind: input.sessionKind,
+          launchMode: input.mode,
+          repoConnected: prevCloud?.repoConnected ?? false,
+          remoteBranchName: prevCloud?.remoteBranchName,
+          tabId: item.tabId ?? prevCloud?.tabId,
+          sessionUrl: item.sessionUrl ?? prevCloud?.sessionUrl,
+          turnCount:
+            item.status === 'sent' ? (prevCloud?.turnCount ?? 0) + 1 : (prevCloud?.turnCount ?? 0),
+          maxTurns: prevCloud?.maxTurns ?? 3,
+          lastAssistantDigest: prevCloud?.lastAssistantDigest,
+        },
+        updatedAt: timestamp,
+      });
+    }
+
+    if (wave.status === 'planning') {
+      deps.repo.updateWaveStatus(projectId, wave.id, 'active', timestamp);
+    }
+
+    const updatedWave = requireWave(projectId, wave.id);
+    return {
+      preflight,
+      results,
+      detail: buildWaveDetail(updatedWave),
+    };
+  }
+
+  return {
+    createWave,
+    listWaves,
+    getWaveDetail,
+    updateWaveStatus,
+    deleteWave,
+    upsertTask,
+    updateTaskStatus,
+    preflightWave,
+    launchCloudTasks,
+  };
+}
+
+export type BranchOrchestrationService = ReturnType<typeof createBranchOrchestrationService>;
