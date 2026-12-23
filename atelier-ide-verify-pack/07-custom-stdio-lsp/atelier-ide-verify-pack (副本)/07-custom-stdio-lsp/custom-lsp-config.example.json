@@ -1,0 +1,27 @@
+{
+  "mockToyLangExample": {
+    "id": "custom.toylang",
+    "name": "ToyLang Mock LSP",
+    "description": "零依赖本地 stdio LSP 验证服务（来自验证包 07-custom-stdio-lsp/mock-toy-lsp.mjs）",
+    "languageId": "toylang",
+    "extensions": [".toylang"],
+    "command": "node",
+    "args": ["<替换为解压后的绝对路径>/atelier-ide-verify-pack/07-custom-stdio-lsp/mock-toy-lsp.mjs"],
+    "rootMarkers": [".git", "package.json"],
+    "requireRootMarker": false
+  },
+  "terraformLsRealWorldExample": {
+    "id": "custom.terraform",
+    "name": "Terraform LS",
+    "description": "演示 .tf/.tfvars 在前端走 Monaco hcl 高亮、后端 didOpen 按扩展名映射为 terraform / terraform-vars",
+    "languageId": "terraform",
+    "languageIdByExtension": {
+      ".tfvars": "terraform-vars"
+    },
+    "extensions": [".tf", ".tfvars"],
+    "command": "terraform-ls",
+    "args": ["serve"],
+    "rootMarkers": [".terraform", ".git"],
+    "requireRootMarker": false
+  }
+}

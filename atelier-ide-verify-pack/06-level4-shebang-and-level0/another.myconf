@@ -1,0 +1,4 @@
+# 第二份 .myconf 文件：设置 *.myconf 默认关联为 YAML 后打开此文件应直接生效
+logging:
+  level: info
+  ring_buffer_entries: 100

@@ -1,0 +1,9 @@
+$primary: #0f766e;
+
+.panel {
+  border-left: 3px solid $primary;
+  &__title {
+    font-weight: 600;
+    color: $primary;
+  }
+}

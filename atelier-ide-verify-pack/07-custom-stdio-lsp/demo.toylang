@@ -1,0 +1,13 @@
+// 自定义本地 stdio LSP 端到端测试文件（配合 mock-toy-lsp.mjs 使用）
+// 1. 悬停在 `greet` 上可看到 Hover 卡片
+// 2. 在下方调用处 Cmd/Ctrl+Click `greet` 可跳转到第 6 行定义
+// 3. 输入 `app.` 可触发 Completion 补全候选（greet / format_now / version）
+// 4. 按 Shift+Alt+F（或点击格式化）可将下面多余空格自动归一化
+fn greet(name) {
+  let   msg   =   "Hello, " + name
+  // TODO: 验证黄色警告波浪线
+  // ERROR: 验证红色错误波浪线（删除 ERROR 后自动消失）
+  return msg
+}
+
+let app = greet("Atelier")

@@ -1,0 +1,5 @@
+This file uses an unknown extension (.unknownext).
+Expected behavior:
+- Monaco languageId degrades cleanly to "plaintext"
+- Zero console errors
+- Zero backend LSP requests

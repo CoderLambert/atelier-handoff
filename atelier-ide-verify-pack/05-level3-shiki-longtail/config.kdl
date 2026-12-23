@@ -1,0 +1,5 @@
+// Level 3 Shiki Long-Tail: KDL
+workspace "atelier" {
+    theme "auto"
+    tab-size 2
+}

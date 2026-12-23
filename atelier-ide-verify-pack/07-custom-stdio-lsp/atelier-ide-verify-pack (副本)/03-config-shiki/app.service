@@ -1,0 +1,13 @@
+# Systemd unit -> Shiki systemd grammar (no backend LSP)
+[Unit]
+Description=Atelier Sample Service
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/atelier
+ExecStart=/usr/bin/node server.js
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

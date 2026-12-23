@@ -1,0 +1,10 @@
+# Systemd timer -> Shiki systemd grammar
+[Unit]
+Description=Daily backup timer
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+
+[Install]
+WantedBy=timers.target

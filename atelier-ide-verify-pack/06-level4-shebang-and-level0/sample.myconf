@@ -1,0 +1,11 @@
+# 用于验证 Level 0 状态栏语言切换器 + 持久化 fileAssociations：
+# 1. 打开本文件时默认显示 Plain Text
+# 2. 点击底部状态栏语言按钮 -> 选择 YAML
+# 3. 点击底部「将 *.myconf 默认关联为此语言」
+# 4. 打开同目录 another.myconf 或刷新页面，确认自动高亮为 YAML
+service:
+  name: atelier-ide
+  port: 3000
+  features:
+    - long-tail-highlight
+    - custom-stdio-lsp

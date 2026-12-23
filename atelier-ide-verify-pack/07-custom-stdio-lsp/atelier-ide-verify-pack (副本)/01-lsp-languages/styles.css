@@ -1,0 +1,10 @@
+:root {
+  --accent: #2563eb;
+  --radius: 12px;
+}
+
+.card {
+  padding: 16px 20px;
+  border-radius: var(--radius);
+  border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
+}

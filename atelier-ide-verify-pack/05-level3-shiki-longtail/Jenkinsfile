@@ -1,0 +1,11 @@
+// Level 3 Shiki Long-Tail: Groovy / Jenkinsfile
+pipeline {
+    agent any
+    stages {
+        stage('Build') {
+            steps {
+                sh 'npm run build'
+            }
+        }
+    }
+}

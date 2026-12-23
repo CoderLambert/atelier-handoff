@@ -1,0 +1,6 @@
+diff --git a/demo.txt b/demo.txt
+--- a/demo.txt
++++ b/demo.txt
+@@ -1,2 +1,2 @@
+-old_value = false
++new_value = true

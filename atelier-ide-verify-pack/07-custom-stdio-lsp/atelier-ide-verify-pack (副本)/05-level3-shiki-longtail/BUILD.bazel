@@ -1,0 +1,8 @@
+# Level 3 Shiki Long-Tail: Starlark / Bazel
+load("@rules_cc//cc:defs.bzl", "cc_binary")
+
+cc_binary(
+    name = "atelier_demo",
+    srcs = ["main.cc"],
+    visibility = ["//visibility:public"],
+)

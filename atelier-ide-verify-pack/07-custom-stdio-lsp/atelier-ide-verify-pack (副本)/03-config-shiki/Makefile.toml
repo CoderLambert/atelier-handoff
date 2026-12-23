@@ -1,0 +1,3 @@
+# Guard check: Makefile.toml MUST resolve to toml (not makefile)
+[tasks.hello]
+script = ["echo hello from cargo-make"]

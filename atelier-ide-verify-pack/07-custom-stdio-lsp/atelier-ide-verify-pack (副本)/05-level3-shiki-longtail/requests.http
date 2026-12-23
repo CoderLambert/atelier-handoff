@@ -1,0 +1,13 @@
+### Check Editor Extensions Snapshot
+GET http://127.0.0.1:3000/api/editor-extensions
+Accept: application/json
+
+### Save File Association
+POST http://127.0.0.1:3000/api/editor-extensions/file-associations
+Content-Type: application/json
+
+{
+  "pattern": ".myconf",
+  "languageId": "yaml",
+  "scope": "global"
+}

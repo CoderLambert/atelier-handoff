@@ -1,0 +1,7 @@
+# OpenSSH config -> Shiki ssh-config grammar (no backend LSP)
+Host prod-bastion
+    HostName 10.0.10.5
+    Port 2222
+    User deploy
+    IdentityFile ~/.ssh/id_ed25519
+    ForwardAgent no
