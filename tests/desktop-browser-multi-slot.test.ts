@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 /**
  * @file 验证多槽位并行实景视图（1×1 / 2×1 / 2×2）在 Electron 浏览器主进程控制器中的挂载、缩放定位、遮挡全隐藏、回退单槽与跨项目隔离。
  * @implementation 复用 createBrowserControllerCore 轻量桌面运行时替身，按 TDD 覆盖多 WebContentsView 同时挂载、上限 4 槽校验、单槽切换卸载、null 遮挡全卸载与关闭单标签不影响其余实景槽位。
- * @updated 2026-12-23T03:35:00+08:00
+ * @updated 2026-12-23T05:45:00-08:00
  */
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
