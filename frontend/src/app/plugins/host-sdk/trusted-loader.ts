@@ -864,6 +864,22 @@ export class TrustedHostPluginLoader {
         },
         readContent: (request) => diagnosticsBridge.readFileContent(request),
         saveContent: (request) => diagnosticsBridge.saveFileContent(request),
+        getRawUrl: (request) => {
+          if (disposables.isDisposed) return null;
+          const targetProjectId =
+            request.projectId === undefined
+              ? workbenchPluginBridge.getActiveContext().projectId
+              : request.projectId;
+          const trimmedPath = request.path.trim();
+          if (!targetProjectId || !trimmedPath || trimmedPath.startsWith('@external/')) {
+            return null;
+          }
+          const params = new URLSearchParams({ path: trimmedPath });
+          if (request.cacheBust !== undefined && request.cacheBust !== '') {
+            params.set('v', String(request.cacheBust));
+          }
+          return `/api/projects/${encodeURIComponent(targetProjectId)}/files/raw?${params.toString()}`;
+        },
       }),
       git: Object.freeze<AtelierHostSDK['workbench']['git']>({
         isAvailable: () => {

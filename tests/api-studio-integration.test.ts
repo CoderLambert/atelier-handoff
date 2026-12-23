@@ -469,6 +469,7 @@ paths:
           CodeEditor: (p: { readonly value: string }) => React.createElement('pre', null, p.value),
           DiffBlock: stubComponent as never,
           SchemaViewer: stubComponent as never,
+          FilePreview: stubComponent as never,
         },
       },
       commands: {

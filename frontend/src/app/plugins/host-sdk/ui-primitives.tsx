@@ -1,12 +1,13 @@
 /**
  * @file 为 Tier 2 受信宿主扩展提供类型安全的原生 Atelier UI 原语适配器集合。
- * @implementation 将宿主共享的 DiffBlock、CodeViewer、Button、Badge、Input、Switch 包装为满足 AtelierHostUiPrimitives 契约的冻结对象，避免双重类型断言并保持 shared 层零 React 依赖。
- * @updated 2026-12-18T22:45:00-08:00
+ * @implementation 将宿主共享的 DiffBlock、CodeViewer、CodeEditor、SchemaViewer、FilePreview、Button、Badge、Input、Switch 包装为满足 AtelierHostUiPrimitives 契约的冻结对象，避免双重类型断言并保持 shared 层零 React 依赖。
+ * @updated 2026-12-22T18:22:00-08:00
  */
-import type { ReactNode } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import type {
   AtelierHostBadgeProps,
   AtelierHostButtonProps,
+  AtelierHostFilePreviewProps,
   AtelierHostInputProps,
   AtelierHostSwitchProps,
   AtelierHostUiPrimitives,
@@ -15,12 +16,61 @@ import { CodeEditor } from '@components/code/code-editor';
 import { CodeViewer } from '@components/code/code-viewer';
 import { SchemaViewer } from '@components/code/schema-viewer';
 import { DiffBlock } from '@components/code/diff-block';
+import type { PreviewFile } from '@components/preview/file-utils';
 import { Badge } from '@components/ui/badge';
 import { Button } from '@components/ui/button';
 import { Input } from '@components/ui/input';
 import { Switch } from '@components/ui/switch';
 
+const LazyFilePreview = lazy(() => import('@components/preview/file'));
+
 const NOOP_CHECKED_CHANGE = () => {};
+
+function HostPluginFilePreview(props: AtelierHostFilePreviewProps) {
+  const { id, name, url, text, bytes, size, mimeType, fileType, className, onError } = props;
+  const handleError = onError
+    ? (err: { readonly code?: string; readonly message: string }) =>
+        onError({ code: err.code, message: err.message })
+    : undefined;
+
+  let previewProps: PreviewFile;
+  if (url !== undefined) {
+    previewProps = {
+      id,
+      name,
+      url,
+      size: size ?? 0,
+      ...(mimeType ? { mimeType } : {}),
+      ...(fileType ? { fileType } : {}),
+      ...(className ? { className } : {}),
+      ...(handleError ? { onError: handleError } : {}),
+    };
+  } else if (bytes !== undefined) {
+    previewProps = {
+      id,
+      name,
+      bytes,
+      mimeType: mimeType || 'application/octet-stream',
+      ...(fileType ? { fileType } : {}),
+      ...(className ? { className } : {}),
+      ...(handleError ? { onError: handleError } : {}),
+    };
+  } else {
+    previewProps = {
+      id,
+      name,
+      text: text ?? '',
+      ...(className ? { className } : {}),
+      ...(handleError ? { onError: handleError } : {}),
+    };
+  }
+
+  return (
+    <Suspense fallback={<div className="p-4 text-sm text-muted-foreground">{name}</div>}>
+      <LazyFilePreview {...previewProps} />
+    </Suspense>
+  );
+}
 
 function HostPluginButton({
   variant,
@@ -110,6 +160,7 @@ export const HOST_UI_COMPONENTS: Readonly<AtelierHostUiPrimitives> = Object.free
   CodeViewer,
   CodeEditor,
   SchemaViewer,
+  FilePreview: HostPluginFilePreview,
   Button: HostPluginButton,
   Badge: HostPluginBadge,
   Input: HostPluginInput,

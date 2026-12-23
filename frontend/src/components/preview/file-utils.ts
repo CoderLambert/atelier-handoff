@@ -1,26 +1,82 @@
 /**
  * @file 文件预览插件注册与数据结构适配。
- * @implementation 构造 FileVista 插件注册表，并将附件、交付物和 ArrayBuffer 映射为标准 FileInfo。
- * @updated 2026-11-23T18:25:00+08:00
+ * @implementation 构造包含图片、SVG、音视频、PDF、表格与源码的 FileVista 插件注册表，并将 URL、附件、交付物和 ArrayBuffer 映射为标准 FileInfo。
+ * @updated 2026-12-22T18:18:00-08:00
  */
 import { getTranslator } from '@/i18n';
 import {
+  audioPlugin,
   createPreviewPluginRegistry,
   csvPlugin,
+  detectFileType,
   imagePlugin,
   markdownPlugin,
   sourceCodePlugin,
+  svgPlugin,
   textPlugin,
+  videoPlugin,
   type FileInfo,
+  type FileType,
   type PreviewError,
 } from '@lamberl-lee/file-preview';
 import { pdfPlugin } from '@lamberl-lee/file-preview/plugins/pdf';
 
 export type PreviewFile = (
   | { name: string; text: string }
-  | { name: string; size: number; url: string }
-  | { name: string; bytes: ArrayBuffer; mimeType: string }
-) & { id?: string; onError?: (error: PreviewError) => void };
+  | { name: string; size: number; url: string; mimeType?: string; fileType?: FileType }
+  | { name: string; bytes: ArrayBuffer; mimeType: string; fileType?: FileType }
+) & { id?: string; className?: string; onError?: (error: PreviewError) => void };
+
+const MEDIA_MIME_BY_EXT: Readonly<Record<string, string>> = Object.freeze({
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  bmp: 'image/bmp',
+  ico: 'image/x-icon',
+  avif: 'image/avif',
+  svg: 'image/svg+xml',
+  mp4: 'video/mp4',
+  webm: 'video/webm',
+  mov: 'video/quicktime',
+  mp3: 'audio/mpeg',
+  wav: 'audio/wav',
+  ogg: 'audio/ogg',
+  m4a: 'audio/mp4',
+  flac: 'audio/flac',
+  pdf: 'application/pdf',
+});
+
+function getLowerExtension(name: string): string {
+  const clean = name.split(/[?#]/u)[0] ?? name;
+  const dot = clean.lastIndexOf('.');
+  return dot > 0 ? clean.slice(dot + 1).toLowerCase() : '';
+}
+
+function inferUrlMediaMeta(
+  name: string,
+  explicitMime?: string,
+  explicitFileType?: FileType,
+): { readonly mimeType: string; readonly fileType: FileType } {
+  const ext = getLowerExtension(name);
+  const mimeType = explicitMime || MEDIA_MIME_BY_EXT[ext] || '';
+  if (explicitFileType) {
+    return { mimeType: mimeType || 'application/octet-stream', fileType: explicitFileType };
+  }
+  if (ext === 'ogg' || mimeType.startsWith('audio/')) {
+    return { mimeType: mimeType || 'audio/ogg', fileType: 'audio' };
+  }
+  const detected = detectFileType(name, mimeType);
+  if (detected !== 'unknown') {
+    return {
+      mimeType: mimeType || (detected === 'pdf' ? 'application/pdf' : 'application/octet-stream'),
+      fileType: detected,
+    };
+  }
+  // Preserve backward compatibility for extensionless artifact download URLs (historically PDF).
+  return { mimeType: mimeType || 'application/pdf', fileType: 'pdf' };
+}
 
 export function previewRegistry() {
   const t = getTranslator('inspector');
@@ -31,6 +87,17 @@ export function previewRegistry() {
     markdownPlugin,
     pdfPlugin,
     imagePlugin,
+    svgPlugin,
+    {
+      id: 'atelier.streaming-media',
+      name: 'Streaming Media Preview',
+      priority: 120,
+      match: (file) =>
+        file.source.kind === 'url' && (file.fileType === 'video' || file.fileType === 'audio'),
+      load: () => import('./streaming-media'),
+    },
+    videoPlugin,
+    audioPlugin,
     {
       id: 'atelier.spreadsheet',
       name: t('preview.spreadsheetPlugin'),
@@ -46,30 +113,39 @@ const sourceFile = /\.(?:[cm]?[jt]sx?|css|html?|json|py|sh|sql|toml|xml|ya?ml)$/
 export function toFileInfo(file: PreviewFile): FileInfo {
   const { name } = file;
   if ('url' in file) {
+    const { mimeType, fileType } = inferUrlMediaMeta(name, file.mimeType, file.fileType);
     return {
       id: file.id ?? file.url,
       name,
       size: file.size,
-      type: 'application/pdf',
-      fileType: 'pdf',
+      type: mimeType,
+      fileType,
       source: { kind: 'url', url: file.url, name },
     };
   }
   if ('bytes' in file) {
     const { mimeType, bytes } = file;
+    const resolvedFileType: FileType =
+      file.fileType ??
+      (mimeType === 'application/pdf'
+        ? 'pdf'
+        : mimeType === 'image/svg+xml'
+          ? 'svg'
+          : mimeType.startsWith('image/')
+            ? 'image'
+            : mimeType.startsWith('video/')
+              ? 'video'
+              : mimeType.startsWith('audio/')
+                ? 'audio'
+                : mimeType === 'application/vnd.ms-excel'
+                  ? 'xls'
+                  : 'xlsx');
     return {
       id: file.id ?? name,
       name,
       size: bytes.byteLength,
       type: mimeType,
-      fileType:
-        mimeType === 'application/pdf'
-          ? 'pdf'
-          : mimeType.startsWith('image/')
-            ? 'image'
-            : mimeType === 'application/vnd.ms-excel'
-              ? 'xls'
-              : 'xlsx',
+      fileType: resolvedFileType,
       source: { kind: 'arrayBuffer', buffer: bytes, name, mimeType },
     };
   }

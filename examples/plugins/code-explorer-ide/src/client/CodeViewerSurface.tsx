@@ -9,6 +9,7 @@ import { resolveExtensionLanguageId } from '@atelier/plugin-sdk';
 import type {
   AtelierHostCodeEditorProps,
   AtelierHostCodeViewerProps,
+  AtelierHostFilePreviewProps,
   AtelierHostSDK,
   AtelierHostWorkerStreamSubscription,
   LspDiagnostic,
@@ -20,9 +21,11 @@ import {
   AlertTriangle,
   Check,
   ChevronRight,
+  Code2,
   Copy,
   Crosshair,
   ExternalLink,
+  Eye,
   FileDiff,
   MessageSquarePlus,
   Pin,
@@ -38,6 +41,14 @@ import { aggregateDiagnosticsByTreePath } from './diagnostics-tree-counts';
 import { PLUGIN_I18N_DICTIONARIES, usePluginI18n, type PluginMessageKey } from './i18n';
 import { getEditorTab } from './editor-tabs-store';
 import { EditorTabBar } from './EditorTabBar';
+import {
+  buildRawProjectFileUrl,
+  classifyEditorFile,
+  isOversizedMediaFile,
+  MAX_INLINE_MEDIA_PREVIEW_BYTES,
+  shouldRenderMediaPreview,
+  type SvgViewMode,
+} from './media-preview-utils';
 import {
   basename,
   CODE_EDITOR_RESOURCE_KEY,
@@ -79,6 +90,9 @@ export function CodeViewerSurface({
   const CodeEditor = sdk.ui.components.CodeEditor as
     ComponentType<AtelierHostCodeEditorProps> | undefined;
   const CodeViewer = sdk.ui.components.CodeViewer as ComponentType<AtelierHostCodeViewerProps>;
+  const FilePreview = sdk.ui.components.FilePreview as
+    | ComponentType<AtelierHostFilePreviewProps>
+    | undefined;
 
   const paramPath = String(
     params?.path || (resourceKey && resourceKey !== CODE_EDITOR_RESOURCE_KEY ? resourceKey : ''),
@@ -162,6 +176,10 @@ export function CodeViewerSurface({
   const [copiedPath, setCopiedPath] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [error, setError] = useState('');
+  const [mediaLoading, setMediaLoading] = useState(false);
+  const [mediaError, setMediaError] = useState('');
+  const [mediaOversized, setMediaOversized] = useState(false);
+  const [svgViewModes, setSvgViewModes] = useState<Readonly<Record<string, SvgViewMode>>>({});
   const [cursor, setCursor] = useState<{ readonly line: number; readonly column: number }>({
     line: paramHighlightLine > 0 ? paramHighlightLine : 1,
     column: paramHighlightColumn,
@@ -236,6 +254,10 @@ export function CodeViewerSurface({
       setPendingClosePath(null);
       setConflict(null);
       setError('');
+      setMediaError('');
+      setMediaLoading(false);
+      setMediaOversized(false);
+      setSvgViewModes({});
       setSelection(null);
       setStreaming(false);
       setStatPending(false);
@@ -266,6 +288,19 @@ export function CodeViewerSurface({
 
   const activeTab = getEditorTab(editorTabs.state, editorTabs.state.activePath);
   const filePath = activeTab?.path ?? '';
+  const fileMeta = useMemo(() => classifyEditorFile(filePath), [filePath]);
+  const svgViewMode: SvgViewMode = filePath ? (svgViewModes[filePath] ?? 'preview') : 'preview';
+  const isMediaPreviewActive = shouldRenderMediaPreview(filePath, svgViewMode);
+  const rawMediaUrl = useMemo(() => {
+    if (!filePath || !isMediaPreviewActive) return null;
+    const fromSdk = sdk.workbench?.files?.getRawUrl?.({
+      path: filePath,
+      projectId,
+      ...(reloadNonce > 0 ? { cacheBust: reloadNonce } : {}),
+    });
+    if (fromSdk !== undefined) return fromSdk;
+    return buildRawProjectFileUrl(projectId, filePath, reloadNonce);
+  }, [filePath, isMediaPreviewActive, projectId, reloadNonce, sdk]);
   useEffect(() => {
     setSelection(null);
   }, [filePath]);
@@ -296,8 +331,87 @@ export function CodeViewerSurface({
       setStreaming(false);
       setStatPending(false);
       setError('');
+      setMediaLoading(false);
+      setMediaError('');
+      setMediaOversized(false);
       return;
     }
+
+    if (isMediaPreviewActive) {
+      setStreaming(false);
+      setStatPending(false);
+      setError('');
+      setMediaError('');
+      setMediaOversized(false);
+
+      if (fileMeta.kind === 'svg' && isDirty) {
+        setMediaLoading(false);
+        return;
+      }
+
+      if (!rawMediaUrl) {
+        setMediaLoading(false);
+        setMediaError(t('editor.mediaLoadFailed'));
+        return;
+      }
+
+      loadGenRef.current += 1;
+      const currentGen = loadGenRef.current;
+      const abortController = new AbortController();
+      setMediaLoading(true);
+
+      void fetch(rawMediaUrl, { method: 'HEAD', signal: abortController.signal })
+        .then((headRes) => {
+          if (abortController.signal.aborted || loadGenRef.current !== currentGen) return;
+          if (headRes.status === 413) {
+            setMediaOversized(true);
+            setMediaLoading(false);
+            return;
+          }
+          if (!headRes.ok) {
+            setMediaError(`HTTP ${headRes.status}${headRes.statusText ? ` ${headRes.statusText}` : ''}`);
+            setMediaLoading(false);
+            return;
+          }
+          const lenHeader = headRes.headers.get('content-length');
+          const parsedSize = lenHeader ? Number.parseInt(lenHeader, 10) : NaN;
+          const lastModified = headRes.headers.get('last-modified');
+          const parsedMtime = lastModified ? Date.parse(lastModified) : NaN;
+          if (Number.isFinite(parsedSize) && parsedSize >= 0) {
+            editorTabs.updateStat(filePath, {
+              fileSize: parsedSize,
+              mtimeMs: Number.isFinite(parsedMtime) ? parsedMtime : undefined,
+            });
+            if (isOversizedMediaFile(parsedSize)) {
+              setMediaOversized(true);
+              setMediaLoading(false);
+              return;
+            }
+          }
+          if (headRes.headers.get('x-atelier-read-only') === '1') {
+            setReadOnlyPaths((prev) => {
+              if (prev.has(filePath)) return prev;
+              const next = new Set(prev);
+              next.add(filePath);
+              return next;
+            });
+          }
+          setMediaLoading(false);
+        })
+        .catch((err) => {
+          if (abortController.signal.aborted || loadGenRef.current !== currentGen) return;
+          setMediaError(err instanceof Error ? err.message : String(err));
+          setMediaLoading(false);
+        });
+
+      return () => {
+        abortController.abort();
+      };
+    }
+
+    setMediaLoading(false);
+    setMediaError('');
+    setMediaOversized(false);
 
     if (isLoadedRef.current && !isExplicitReload) {
       setStreaming(false);
@@ -441,7 +555,7 @@ export function CodeViewerSurface({
       subscription?.cancel();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filePath, reloadNonce, projectId, sdk]);
+  }, [filePath, isMediaPreviewActive, rawMediaUrl, reloadNonce, projectId, sdk]);
 
   const diagSummary = useMemo(() => aggregateDiagnosticsByTreePath(diagnostics), [diagnostics]);
 
@@ -678,6 +792,11 @@ export function CodeViewerSurface({
   );
   const canFindRefs = Boolean(sdk.workbench?.diagnostics && projectId && filePath && !filePath.startsWith('@external/'));
   const language = inferLanguage(filePath);
+  const dirtySvgBytes = useMemo(() => {
+    if (!isMediaPreviewActive || fileMeta.kind !== 'svg' || !isDirty) return undefined;
+    const encoded = new TextEncoder().encode(content);
+    return encoded.buffer.slice(encoded.byteOffset, encoded.byteOffset + encoded.byteLength);
+  }, [content, fileMeta.kind, isDirty, isMediaPreviewActive]);
   const pendingCloseTab = pendingClosePath
     ? getEditorTab(editorTabs.state, pendingClosePath)
     : undefined;
@@ -737,126 +856,166 @@ export function CodeViewerSurface({
                   );
                 })}
               </nav>
-              <span className="ce-toolbar-meta">{`${language} · ${formatBytes(fileSize)}`}</span>
+              <span className="ce-toolbar-meta">{`${isMediaPreviewActive ? fileMeta.label : language} · ${formatBytes(fileSize)}`}</span>
               {streaming && <span className="ce-pill ce-pill--info">{t('editor.streaming')}</span>}
             </div>
 
             <div className="ce-toolbar-actions">
-              {canSave && (
-                <button
-                  type="button"
-                  className={isDirty ? 'ce-btn ce-btn-save-dirty' : 'ce-btn ce-btn-save-clean'}
-                  disabled={!isDirty || saving || streaming || statPending}
-                  onClick={() => {
-                    if (CodeEditor) {
-                      triggerEditorAction('save');
-                    } else {
-                      void handleSave(content, false);
-                    }
-                  }}
-                  title={isDirty ? t('editor.saveDirtyTitle') : t('editor.saveCleanTitle')}
-                >
-                  <Save size={12} aria-hidden="true" />
-                  <span>{saving ? t('editor.saving') : t('editor.save')}</span>
-                </button>
-              )}
-              {CodeEditor && Boolean(filePath) && (
-                <button
-                  type="button"
-                  className="ce-btn"
-                  disabled={streaming || statPending}
-                  onClick={handleFormatDocument}
-                  title={t('editor.formatTitle')}
-                >
-                  <Sparkles size={12} aria-hidden="true" />
-                  <span>{t('editor.format')}</span>
-                </button>
-              )}
-              {canFindRefs && (
-                <button
-                  type="button"
-                  className="ce-btn"
-                  onClick={() =>
-                    void handleFindReferences({
-                      path: filePath,
-                      line: cursor.line,
-                      column: cursor.column,
-                    })
-                  }
-                  title={t('editor.refsTitle')}
-                >
-                  <Crosshair size={12} aria-hidden="true" />
-                  <span>{t('editor.refs')}</span>
-                </button>
-              )}
-
-              <span className="ce-toolbar-divider" aria-hidden="true" />
-
-              {CodeEditor && (
+              {fileMeta.supportsSourceToggle && (
                 <>
-                  <button
-                    type="button"
-                    className="ce-icon-btn"
-                    onClick={() => triggerEditorAction('find')}
-                    title={t('editor.findTitle')}
-                    aria-label={t('editor.findTitle')}
+                  <div
+                    className="ce-segmented-toggle"
+                    role="group"
+                    aria-label={t('editor.svgViewModeAria')}
                   >
-                    <Search size={12} aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    className="ce-icon-btn"
-                    disabled={streaming || statPending}
-                    onClick={() => triggerEditorAction('replace')}
-                    title={t('editor.replaceTitle')}
-                    aria-label={t('editor.replaceTitle')}
-                  >
-                    <Replace size={12} aria-hidden="true" />
-                  </button>
+                    <button
+                      type="button"
+                      className="ce-segmented-btn"
+                      data-active={svgViewMode === 'preview'}
+                      aria-pressed={svgViewMode === 'preview'}
+                      onClick={() =>
+                        setSvgViewModes((prev) => ({ ...prev, [filePath]: 'preview' }))
+                      }
+                    >
+                      <Eye size={11} aria-hidden="true" />
+                      <span>{t('editor.svgPreviewMode')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="ce-segmented-btn"
+                      data-active={svgViewMode === 'source'}
+                      aria-pressed={svgViewMode === 'source'}
+                      onClick={() =>
+                        setSvgViewModes((prev) => ({ ...prev, [filePath]: 'source' }))
+                      }
+                    >
+                      <Code2 size={11} aria-hidden="true" />
+                      <span>{t('editor.svgSourceMode')}</span>
+                    </button>
+                  </div>
                   <span className="ce-toolbar-divider" aria-hidden="true" />
                 </>
               )}
 
-              <button
-                type="button"
-                className="ce-btn"
-                data-active={wrapLines}
-                onClick={() => setWrapLines((v) => !v)}
-                title={t('editor.wrapTitle')}
-                aria-pressed={wrapLines}
-              >
-                <WrapText size={12} aria-hidden="true" />
-                <span>{t('editor.wrap')}</span>
-              </button>
-              <button
-                type="button"
-                className="ce-btn"
-                onClick={() => actions.openDiffSurface(filePath)}
-                title={t('editor.diffTitle')}
-              >
-                <FileDiff size={12} aria-hidden="true" />
-                <span>{t('editor.diff')}</span>
-              </button>
-              <button
-                type="button"
-                className="ce-btn ce-btn-quote"
-                onClick={() => void handleQuoteToChat()}
-                title={t('editor.quoteToChatTitle')}
-              >
-                <MessageSquarePlus size={12} aria-hidden="true" />
-                <span>
-                  {selection
-                    ? selection.endLine > selection.startLine
-                      ? t('editor.quoteRangeToChat', {
-                          start: selection.startLine,
-                          end: selection.endLine,
+              {!isMediaPreviewActive && (
+                <>
+                  {canSave && (
+                    <button
+                      type="button"
+                      className={isDirty ? 'ce-btn ce-btn-save-dirty' : 'ce-btn ce-btn-save-clean'}
+                      disabled={!isDirty || saving || streaming || statPending}
+                      onClick={() => {
+                        if (CodeEditor) {
+                          triggerEditorAction('save');
+                        } else {
+                          void handleSave(content, false);
+                        }
+                      }}
+                      title={isDirty ? t('editor.saveDirtyTitle') : t('editor.saveCleanTitle')}
+                    >
+                      <Save size={12} aria-hidden="true" />
+                      <span>{saving ? t('editor.saving') : t('editor.save')}</span>
+                    </button>
+                  )}
+                  {CodeEditor && Boolean(filePath) && (
+                    <button
+                      type="button"
+                      className="ce-btn"
+                      disabled={streaming || statPending}
+                      onClick={handleFormatDocument}
+                      title={t('editor.formatTitle')}
+                    >
+                      <Sparkles size={12} aria-hidden="true" />
+                      <span>{t('editor.format')}</span>
+                    </button>
+                  )}
+                  {canFindRefs && (
+                    <button
+                      type="button"
+                      className="ce-btn"
+                      onClick={() =>
+                        void handleFindReferences({
+                          path: filePath,
+                          line: cursor.line,
+                          column: cursor.column,
                         })
-                      : `${t('editor.quoteToChat')} (L${selection.startLine})`
-                    : t('editor.quoteToChat')}
-                </span>
-              </button>
+                      }
+                      title={t('editor.refsTitle')}
+                    >
+                      <Crosshair size={12} aria-hidden="true" />
+                      <span>{t('editor.refs')}</span>
+                    </button>
+                  )}
 
-              <span className="ce-toolbar-divider" aria-hidden="true" />
+                  <span className="ce-toolbar-divider" aria-hidden="true" />
+
+                  {CodeEditor && (
+                    <>
+                      <button
+                        type="button"
+                        className="ce-icon-btn"
+                        onClick={() => triggerEditorAction('find')}
+                        title={t('editor.findTitle')}
+                        aria-label={t('editor.findTitle')}
+                      >
+                        <Search size={12} aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        className="ce-icon-btn"
+                        disabled={streaming || statPending}
+                        onClick={() => triggerEditorAction('replace')}
+                        title={t('editor.replaceTitle')}
+                        aria-label={t('editor.replaceTitle')}
+                      >
+                        <Replace size={12} aria-hidden="true" />
+                      </button>
+                      <span className="ce-toolbar-divider" aria-hidden="true" />
+                    </>
+                  )}
+
+                  <button
+                    type="button"
+                    className="ce-btn"
+                    data-active={wrapLines}
+                    onClick={() => setWrapLines((v) => !v)}
+                    title={t('editor.wrapTitle')}
+                    aria-pressed={wrapLines}
+                  >
+                    <WrapText size={12} aria-hidden="true" />
+                    <span>{t('editor.wrap')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="ce-btn"
+                    onClick={() => actions.openDiffSurface(filePath)}
+                    title={t('editor.diffTitle')}
+                  >
+                    <FileDiff size={12} aria-hidden="true" />
+                    <span>{t('editor.diff')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="ce-btn ce-btn-quote"
+                    onClick={() => void handleQuoteToChat()}
+                    title={t('editor.quoteToChatTitle')}
+                  >
+                    <MessageSquarePlus size={12} aria-hidden="true" />
+                    <span>
+                      {selection
+                        ? selection.endLine > selection.startLine
+                          ? t('editor.quoteRangeToChat', {
+                              start: selection.startLine,
+                              end: selection.endLine,
+                            })
+                          : `${t('editor.quoteToChat')} (L${selection.startLine})`
+                        : t('editor.quoteToChat')}
+                    </span>
+                  </button>
+
+                  <span className="ce-toolbar-divider" aria-hidden="true" />
+                </>
+              )}
 
               <button
                 type="button"
@@ -1046,7 +1205,113 @@ export function CodeViewerSurface({
             </div>
           )}
 
-          {error ? (
+          {isMediaPreviewActive ? (
+            mediaOversized ? (
+              <div className="ce-media-state-wrap">
+                <div className="ce-media-state-card" role="alert">
+                  <AlertTriangle size={22} className="ce-media-state-icon" aria-hidden="true" />
+                  <h3 className="ce-media-state-title">{basename(filePath)}</h3>
+                  <p className="ce-media-state-desc">
+                    {t('editor.mediaOversized', {
+                      size: formatBytes(fileSize),
+                      limit: formatBytes(MAX_INLINE_MEDIA_PREVIEW_BYTES),
+                    })}
+                  </p>
+                  <div className="ce-media-state-actions">
+                    <button
+                      type="button"
+                      className="ce-btn"
+                      onClick={() => void sdk.workbench.files.openPreview({ path: filePath })}
+                    >
+                      {t('editor.mediaOpenExternal')}
+                    </button>
+                    {fileMeta.supportsSourceToggle && (
+                      <button
+                        type="button"
+                        className="ce-btn"
+                        onClick={() =>
+                          setSvgViewModes((prev) => ({ ...prev, [filePath]: 'source' }))
+                        }
+                      >
+                        {t('editor.mediaOpenSource')}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ) : mediaError ? (
+              <div className="ce-media-state-wrap">
+                <div className="ce-media-state-card" role="alert">
+                  <AlertCircle size={22} className="ce-media-state-icon" aria-hidden="true" />
+                  <h3 className="ce-media-state-title">{t('editor.mediaLoadFailed')}</h3>
+                  <p className="ce-media-state-desc">{mediaError}</p>
+                  <div className="ce-media-state-actions">
+                    <button
+                      type="button"
+                      className="ce-btn ce-btn-primary"
+                      onClick={() => {
+                        setMediaError('');
+                        setReloadNonce((n) => n + 1);
+                      }}
+                    >
+                      {t('editor.mediaRetry')}
+                    </button>
+                    {fileMeta.supportsSourceToggle && (
+                      <button
+                        type="button"
+                        className="ce-btn"
+                        onClick={() =>
+                          setSvgViewModes((prev) => ({ ...prev, [filePath]: 'source' }))
+                        }
+                      >
+                        {t('editor.mediaOpenSource')}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ) : !FilePreview ? (
+              <div className="ce-media-state-wrap">
+                <div className="ce-media-state-card" role="status">
+                  <AlertTriangle size={22} className="ce-media-state-icon" aria-hidden="true" />
+                  <p className="ce-media-state-desc">{t('editor.mediaUnavailable')}</p>
+                  <div className="ce-media-state-actions">
+                    <button
+                      type="button"
+                      className="ce-btn"
+                      onClick={() => void sdk.workbench.files.openPreview({ path: filePath })}
+                    >
+                      {t('editor.mediaOpenExternal')}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : mediaLoading ? (
+              <div className="ce-media-state-wrap">
+                <div className="ce-media-state-card" role="status">
+                  <p className="ce-media-state-desc">{t('editor.mediaLoading')}</p>
+                </div>
+              </div>
+            ) : (
+              <div className="ce-media-preview-shell">
+                <FilePreview
+                  key={`${projectId ?? 'none'}:${filePath}:${reloadNonce}:${isDirty ? 'dirty' : 'clean'}`}
+                  id={`${projectId ?? 'none'}:${filePath}:${reloadNonce}`}
+                  name={basename(filePath)}
+                  {...(dirtySvgBytes
+                    ? { bytes: dirtySvgBytes }
+                    : { url: rawMediaUrl ?? undefined })}
+                  size={fileSize}
+                  mimeType={fileMeta.mimeType}
+                  fileType={fileMeta.previewFileType}
+                  className="ce-media-preview-host"
+                  onError={(previewErr) => {
+                    setMediaError(previewErr.message || t('editor.mediaLoadFailed'));
+                  }}
+                />
+              </div>
+            )
+          ) : error ? (
             <div className="ce-error-box">{error}</div>
           ) : (
             <div className="ce-editor-shell">
@@ -1129,8 +1394,21 @@ export function CodeViewerSurface({
                   <span>{t('editor.refsCount', { count: referencesState.locations.length })}</span>
                 </button>
               )}
-              <span>{t('editor.cursorPosition', { line: cursor.line, column: cursor.column })}</span>
-              <span>{t('editor.lineCount', { count: lineCount })}</span>
+              {isMediaPreviewActive ? (
+                <>
+                  <span>
+                    {t('editor.mediaTypeMeta', { type: fileMeta.label, mime: fileMeta.mimeType })}
+                  </span>
+                  <span>{formatBytes(fileSize)}</span>
+                </>
+              ) : (
+                <>
+                  <span>
+                    {t('editor.cursorPosition', { line: cursor.line, column: cursor.column })}
+                  </span>
+                  <span>{t('editor.lineCount', { count: lineCount })}</span>
+                </>
+              )}
             </div>
             <div className="ce-meta-group">
               {mtimeMs ? <span>{t('editor.updatedAt', { time: new Date(mtimeMs).toLocaleTimeString() })}</span> : null}

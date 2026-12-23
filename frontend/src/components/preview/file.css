@@ -1,8 +1,83 @@
 /**
- * @file 定义文件预览的 Markdown 元数据布局。
- * @implementation 应用工作台的内嵌表面与文字样式，控制长字段和窄窗。
- * @updated 2026-11-23T04:49:37+08:00
+ * @file 定义文件预览的 Markdown 元数据布局与 FileVista 6 主题语义令牌映射。
+ * @implementation 将 FileVista 的 --fv-* 令牌映射至工作台语义 --ui-* 变量，确保深浅 6 套内置主题下工具栏、画布与错误回退卡片对比度一致。
+ * @updated 2026-12-22T18:18:00-08:00
  */
+.atelier-file-preview {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  color: var(--ui-foreground);
+  background: var(--ui-background);
+
+  --fv-primary: var(--ui-foreground);
+  --fv-primary-foreground: var(--ui-background);
+  --fv-muted: var(--ui-muted);
+  --fv-muted-foreground: var(--ui-muted-foreground);
+  --fv-border: var(--ui-border);
+  --fv-radius: var(--radius-sm);
+  --fv-canvas-bg: var(--ui-background);
+  --fv-toolbar-bg: var(--ui-card);
+  --fv-toolbar-fg: var(--ui-foreground);
+  --fv-code-bg: var(--ui-muted);
+  --fv-code-fg: var(--ui-foreground);
+  --fv-danger: var(--ui-destructive);
+  --fv-danger-foreground: var(--ui-destructive-foreground);
+  --fv-warning: var(--ui-warning);
+  --fv-warning-bg: var(--ui-muted);
+  --fv-warning-fg: var(--ui-foreground);
+  --fv-success: var(--ui-success);
+}
+
+.atelier-file-preview > * {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.atelier-file-preview .fv-image__toolbar,
+.atelier-file-preview .fv-svg__toolbar,
+.atelier-file-preview .fv-pdf__toolbar,
+.atelier-file-preview .fv-view-mode-bar {
+  background: var(--ui-card);
+  border-bottom-color: var(--ui-border);
+  color: var(--ui-foreground);
+}
+
+.atelier-file-preview .fv-btn {
+  color: var(--ui-foreground);
+}
+
+.atelier-file-preview .fv-btn:hover {
+  background: var(--ui-accent);
+  color: var(--ui-accent-foreground);
+}
+
+.atelier-file-preview .fv-image__canvas,
+.atelier-file-preview .fv-svg__canvas {
+  cursor: grab;
+  user-select: none;
+}
+
+.atelier-file-preview .fv-image__canvas[data-dragging='true'],
+.atelier-file-preview .fv-svg__canvas[data-dragging='true'] {
+  cursor: grabbing;
+}
+
+.atelier-file-preview .fv-video,
+.atelier-file-preview .fv-audio {
+  height: 100%;
+  background: var(--ui-background);
+  color: var(--ui-foreground);
+}
+
+.atelier-file-preview .fv-video__player {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: var(--radius-sm);
+}
+
 .markdown-metadata {
   margin-block-end: 24px;
   padding: 12px 16px;
