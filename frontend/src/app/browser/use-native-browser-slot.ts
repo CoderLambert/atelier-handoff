@@ -1,7 +1,7 @@
 /**
- * @file 监听桌面浏览器宿主槽位几何坐标与弹层遮挡并通知主进程更新原生视图边界。
- * @implementation 复用 ResizeObserver、局部弹层变化过滤与坐标浅比较去重，避免无关 DOM 变动触发重排和无效 IPC。
- * @updated 2026-11-27T22:00:00+08:00
+ * @file 监听桌面浏览器宿主槽位几何坐标与弹层矩形相交遮挡并通知主进程更新原生视图边界。
+ * @implementation 复用 ResizeObserver、全屏遮罩与跨界浮层矩形相交检测及坐标浅比较去重，既防 Electron 原生图层穿透遮罩，又保证非遮挡区域行内确认零卸载。
+ * @updated 2026-12-23T00:00:00+08:00
  */
 import { useEffect, type RefObject } from 'react';
 import { workspaceLayoutEvent } from '../workspace/panels';
@@ -9,7 +9,19 @@ import type { DesktopBrowserLayout } from '@shared/desktop/browser';
 
 export type BrowserBounds = DesktopBrowserLayout['bounds'];
 
-const dialogSelector = '[role="dialog"]';
+export interface RectLike {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export const nativeBrowserOverlaySelector = [
+  '[role="dialog"]',
+  '[role="alertdialog"]',
+  '[data-slot="dialog-overlay"]',
+  '[data-radix-popper-content-wrapper]',
+].join(', ');
 
 export function boundsEqual(previous: BrowserBounds | undefined, next: BrowserBounds): boolean {
   if (previous === next) return true;
@@ -22,13 +34,29 @@ export function boundsEqual(previous: BrowserBounds | undefined, next: BrowserBo
   );
 }
 
+export function rectsIntersect(a: RectLike, b: RectLike): boolean {
+  if (a.width <= 0 || a.height <= 0 || b.width <= 0 || b.height <= 0) return false;
+  return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+}
+
+export function isOverlayOccludingSlot(
+  slotRect: RectLike,
+  overlayRects: Iterable<RectLike>,
+): boolean {
+  if (slotRect.width <= 0 || slotRect.height <= 0) return false;
+  for (const overlayRect of overlayRects) {
+    if (rectsIntersect(slotRect, overlayRect)) return true;
+  }
+  return false;
+}
+
 export function observeNativeBrowserSlot(
   slot: HTMLDivElement,
   send: (bounds: BrowserBounds) => void,
 ): () => void {
   let lastBounds: BrowserBounds | undefined;
   let frame: number | undefined;
-  let dialogs = new Set<Element>();
+  let overlays = new Set<Element>();
 
   function publish(bounds: BrowserBounds) {
     if (boundsEqual(lastBounds, bounds)) return;
@@ -40,15 +68,21 @@ export function observeNativeBrowserSlot(
     if (frame !== undefined) return;
     frame = requestAnimationFrame(() => {
       frame = undefined;
-      if (
-        document.hidden ||
-        [...dialogs].some((dialog) => dialog.getBoundingClientRect().width > 0)
-      ) {
+      if (document.hidden) {
         publish(null);
         return;
       }
       const { x, y, width, height } = slot.getBoundingClientRect();
-      publish(width > 0 && height > 0 ? { x, y, width, height } : null);
+      if (width <= 0 || height <= 0) {
+        publish(null);
+        return;
+      }
+      const slotRect: RectLike = { x, y, width, height };
+      const occluded = isOverlayOccludingSlot(
+        slotRect,
+        [...overlays].map((overlay) => overlay.getBoundingClientRect()),
+      );
+      publish(occluded ? null : slotRect);
     });
   }
 
@@ -56,39 +90,44 @@ export function observeNativeBrowserSlot(
   sizes.observe(slot);
   if (slot.parentElement) sizes.observe(slot.parentElement);
 
-  function updateDialogs() {
+  function updateOverlays() {
     const next = new Set(
-      [...document.querySelectorAll(dialogSelector)].filter((dialog) => !dialog.contains(slot)),
+      [...document.querySelectorAll(nativeBrowserOverlaySelector)].filter(
+        (overlay) => !overlay.contains(slot),
+      ),
     );
-    for (const dialog of dialogs) if (!next.has(dialog)) sizes.unobserve(dialog);
-    for (const dialog of next) if (!dialogs.has(dialog)) sizes.observe(dialog);
-    dialogs = next;
+    for (const overlay of overlays) if (!next.has(overlay)) sizes.unobserve(overlay);
+    for (const overlay of next) if (!overlays.has(overlay)) sizes.observe(overlay);
+    overlays = next;
     schedule();
   }
 
-  function containsDialog(node: Node) {
+  function containsOverlay(node: Node) {
     return (
       node instanceof Element &&
-      (node.matches(dialogSelector) || Boolean(node.querySelector(dialogSelector)))
+      (node.matches(nativeBrowserOverlaySelector) ||
+        Boolean(node.querySelector(nativeBrowserOverlaySelector)))
     );
   }
 
   const mutations = new MutationObserver((records) => {
-    const dialogChanged = records.some((record) =>
+    const overlayChanged = records.some((record) =>
       record.type === 'childList'
-        ? [...record.addedNodes, ...record.removedNodes].some(containsDialog)
+        ? [...record.addedNodes, ...record.removedNodes].some(containsOverlay)
         : record.target instanceof Element &&
-          (record.target.matches(dialogSelector) ||
-            (record.attributeName === 'role' && record.oldValue === 'dialog')),
+          (record.target.matches(nativeBrowserOverlaySelector) ||
+            (record.attributeName === 'role' &&
+              (record.oldValue === 'dialog' || record.oldValue === 'alertdialog')) ||
+            (record.attributeName === 'data-slot' && record.oldValue === 'dialog-overlay')),
     );
-    if (dialogChanged) updateDialogs();
+    if (overlayChanged) updateOverlays();
   });
 
   mutations.observe(document.body, {
     childList: true,
     subtree: true,
     attributes: true,
-    attributeFilter: ['role', 'data-state'],
+    attributeFilter: ['role', 'data-state', 'data-slot'],
     attributeOldValue: true,
   });
 
@@ -106,7 +145,7 @@ export function observeNativeBrowserSlot(
   window.addEventListener('resize', schedule);
   window.addEventListener('scroll', onScroll, true);
   document.addEventListener('visibilitychange', onVisibilityChange);
-  updateDialogs();
+  updateOverlays();
 
   return () => {
     if (frame !== undefined) cancelAnimationFrame(frame);

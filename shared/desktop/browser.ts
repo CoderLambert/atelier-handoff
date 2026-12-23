@@ -56,16 +56,12 @@ export const desktopBrowserLayoutSchema = z.strictObject({
 export const desktopBrowserCommandSchema = z.discriminatedUnion('action', [
   z.strictObject({
     projectId: desktopBrowserProjectIdSchema,
-    action: z.literal([
-      'state',
-      'take',
-      'release',
-      'reload',
-      'back',
-      'forward',
-      'new-tab',
-      'open-download-directory',
-    ]),
+    action: z.literal(['state', 'reload', 'back', 'forward', 'new-tab', 'open-download-directory']),
+  }),
+  z.strictObject({
+    projectId: desktopBrowserProjectIdSchema,
+    action: z.literal(['take', 'release']),
+    tabId: z.uuid().optional(),
   }),
   z.strictObject({
     projectId: desktopBrowserProjectIdSchema,
@@ -133,7 +129,14 @@ export type DesktopBrowserDownloadPreview = z.infer<typeof desktopBrowserDownloa
 
 export const desktopBrowserStateSchema = z.strictObject({
   projectId: desktopBrowserProjectIdSchema,
-  tabs: z.array(z.strictObject({ id: z.uuid(), title: z.string(), url: z.string() })),
+  tabs: z.array(
+    z.strictObject({
+      id: z.uuid(),
+      title: z.string(),
+      url: z.string(),
+      control: z.boolean().optional(),
+    }),
+  ),
   activeTabId: z.uuid().nullable(),
   agentTabId: z.uuid().nullable(),
   transferring: z.boolean(),

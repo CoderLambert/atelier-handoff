@@ -9,7 +9,12 @@ import {
   deriveDesktopBrowserStatus,
   type DeriveDesktopBrowserStatusInput,
 } from '@/app/browser/desktop-browser-status';
-import { boundsEqual } from '@/app/browser/use-native-browser-slot';
+import {
+  boundsEqual,
+  isOverlayOccludingSlot,
+  nativeBrowserOverlaySelector,
+  rectsIntersect,
+} from '@/app/browser/use-native-browser-slot';
 import type { DesktopBrowserState } from '@shared/desktop/browser';
 
 function sampleState(overrides: Partial<DesktopBrowserState> = {}): DesktopBrowserState {
@@ -136,4 +141,46 @@ test('deriveDesktopBrowserStatus resolves priority order and tones accurately ac
     key: 'status.waiting',
     showAgentTarget: false,
   });
+});
+
+test('rectsIntersect and isOverlayOccludingSlot hide native view only when an overlay intersects the browser slot', () => {
+  const rightSlot = { x: 800, y: 80, width: 640, height: 820 };
+
+  assert.equal(
+    rectsIntersect(rightSlot, { x: 750, y: 120, width: 120, height: 200 }),
+    true,
+    'partially overlapping overlay must intersect',
+  );
+  assert.equal(
+    rectsIntersect(rightSlot, { x: 0, y: 0, width: 1440, height: 900 }),
+    true,
+    'fullscreen dialog overlay must intersect',
+  );
+  assert.equal(
+    rectsIntersect(rightSlot, { x: 40, y: 120, width: 420, height: 260 }),
+    false,
+    'left-pane inline confirm or popover must not intersect right browser slot',
+  );
+  assert.equal(
+    rectsIntersect(rightSlot, { x: 400, y: 80, width: 400, height: 820 }),
+    false,
+    'adjacent non-overlapping edge must not intersect',
+  );
+  assert.equal(
+    rectsIntersect(rightSlot, { x: 900, y: 120, width: 0, height: 100 }),
+    false,
+    'zero-width hidden overlay must not intersect',
+  );
+
+  assert.match(nativeBrowserOverlaySelector, /\[role="dialog"\]/);
+  assert.match(nativeBrowserOverlaySelector, /\[role="alertdialog"\]/);
+  assert.match(nativeBrowserOverlaySelector, /\[data-slot="dialog-overlay"\]/);
+  assert.match(nativeBrowserOverlaySelector, /\[data-radix-popper-content-wrapper\]/);
+
+  const leftPopover = { x: 100, y: 100, width: 320, height: 180 };
+  const hiddenDialog = { x: 0, y: 0, width: 0, height: 0 };
+  const crossingMenu = { x: 760, y: 120, width: 200, height: 240 };
+
+  assert.equal(isOverlayOccludingSlot(rightSlot, [leftPopover, hiddenDialog]), false);
+  assert.equal(isOverlayOccludingSlot(rightSlot, [leftPopover, crossingMenu]), true);
 });
