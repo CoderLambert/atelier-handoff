@@ -1,8 +1,9 @@
 /**
- * @file 提供文件树多选范围计算、拖拽落点校验、双文件 Unified Diff 构造与 AI/终端快捷命令纯函数。
- * @implementation 零 DOM 依赖，支持 Cmd/Ctrl 反选与 Shift 区间选择、祖先目录去重、LCS 行级 Unified Diff 生成（含大文件兜底保护）与安全单引号 shell 转义。
- * @updated 2026-12-22T20:06:00-08:00
+ * @file 提供文件树多选范围计算、拖拽落点校验、基于 diff 库的双文件 Unified Diff 构造与 AI/终端快捷命令纯函数。
+ * @implementation 零 DOM 依赖，复用仓库内置 diff 库的 createTwoFilesPatch 与 diffLines，支持 Cmd/Ctrl 反选与 Shift 区间选择、祖先目录去重及安全单引号 shell 转义。
+ * @updated 2026-12-22T20:45:00-08:00
  */
+import { createTwoFilesPatch, diffLines } from 'diff';
 import { getParentDir, normalizeTreePath } from './file-tree-navigation';
 import { buildChatPathReference } from './file-tree-context-actions';
 import type { PluginLocale } from './i18n';
@@ -115,111 +116,8 @@ export interface UnifiedFileDiffResult {
   readonly identical: boolean;
 }
 
-interface DiffOp {
-  readonly kind: 'equal' | 'delete' | 'insert';
-  readonly line: string;
-}
-
-const MAX_LCS_CELLS = 2_500_000;
-
-function splitLines(content: string): string[] {
-  if (!content) return [];
-  const normalized = content.replace(/\r\n/gu, '\n');
-  const lines = normalized.split('\n');
-  if (lines.length > 0 && lines[lines.length - 1] === '') {
-    lines.pop();
-  }
-  return lines;
-}
-
-function computeLineDiffOps(leftLines: readonly string[], rightLines: readonly string[]): DiffOp[] {
-  let prefix = 0;
-  const minLen = Math.min(leftLines.length, rightLines.length);
-  while (prefix < minLen && leftLines[prefix] === rightLines[prefix]) {
-    prefix += 1;
-  }
-
-  let suffix = 0;
-  while (
-    suffix < minLen - prefix &&
-    leftLines[leftLines.length - 1 - suffix] === rightLines[rightLines.length - 1 - suffix]
-  ) {
-    suffix += 1;
-  }
-
-  const midLeft = leftLines.slice(prefix, leftLines.length - suffix);
-  const midRight = rightLines.slice(prefix, rightLines.length - suffix);
-
-  const ops: DiffOp[] = [];
-  for (let i = 0; i < prefix; i += 1) {
-    ops.push({ kind: 'equal', line: leftLines[i] ?? '' });
-  }
-
-  const n = midLeft.length;
-  const m = midRight.length;
-
-  if (n === 0 && m === 0) {
-    // identical
-  } else if (n === 0) {
-    for (const line of midRight) ops.push({ kind: 'insert', line });
-  } else if (m === 0) {
-    for (const line of midLeft) ops.push({ kind: 'delete', line });
-  } else if (n * m > MAX_LCS_CELLS) {
-    // Guard against quadratic memory blowup on very large files
-    for (const line of midLeft) ops.push({ kind: 'delete', line });
-    for (const line of midRight) ops.push({ kind: 'insert', line });
-  } else {
-    const cols = m + 1;
-    const dp = new Int32Array((n + 1) * cols);
-    for (let i = n - 1; i >= 0; i -= 1) {
-      const rowOffset = i * cols;
-      const nextRowOffset = (i + 1) * cols;
-      const lLine = midLeft[i];
-      for (let j = m - 1; j >= 0; j -= 1) {
-        if (lLine === midRight[j]) {
-          dp[rowOffset + j] = (dp[nextRowOffset + j + 1] ?? 0) + 1;
-        } else {
-          const down = dp[nextRowOffset + j] ?? 0;
-          const right = dp[rowOffset + j + 1] ?? 0;
-          dp[rowOffset + j] = down >= right ? down : right;
-        }
-      }
-    }
-
-    let i = 0;
-    let j = 0;
-    while (i < n && j < m) {
-      if (midLeft[i] === midRight[j]) {
-        ops.push({ kind: 'equal', line: midLeft[i] ?? '' });
-        i += 1;
-        j += 1;
-      } else if ((dp[(i + 1) * cols + j] ?? 0) >= (dp[i * cols + (j + 1)] ?? 0)) {
-        ops.push({ kind: 'delete', line: midLeft[i] ?? '' });
-        i += 1;
-      } else {
-        ops.push({ kind: 'insert', line: midRight[j] ?? '' });
-        j += 1;
-      }
-    }
-    while (i < n) {
-      ops.push({ kind: 'delete', line: midLeft[i] ?? '' });
-      i += 1;
-    }
-    while (j < m) {
-      ops.push({ kind: 'insert', line: midRight[j] ?? '' });
-      j += 1;
-    }
-  }
-
-  for (let i = leftLines.length - suffix; i < leftLines.length; i += 1) {
-    ops.push({ kind: 'equal', line: leftLines[i] ?? '' });
-  }
-
-  return ops;
-}
-
 /**
- * 为两个工作区文件内容构造标准 Unified Diff 文本，供宿主 DiffBlock 渲染分栏/统一视图。
+ * 复用 diff 库的 createTwoFilesPatch + diffLines 构造标准 Unified Diff（正确处理末尾换行与 CRLF）。
  */
 export function buildUnifiedFileDiff(
   leftPath: string,
@@ -228,94 +126,41 @@ export function buildUnifiedFileDiff(
   rightContent: string,
   contextLines = 3,
 ): UnifiedFileDiffResult {
-  const leftLines = splitLines(leftContent);
-  const rightLines = splitLines(rightContent);
-  const ops = computeLineDiffOps(leftLines, rightLines);
-
-  let additions = 0;
-  let deletions = 0;
-  const changeIndices: number[] = [];
-  for (let idx = 0; idx < ops.length; idx += 1) {
-    const op = ops[idx];
-    if (!op) continue;
-    if (op.kind === 'insert') {
-      additions += 1;
-      changeIndices.push(idx);
-    } else if (op.kind === 'delete') {
-      deletions += 1;
-      changeIndices.push(idx);
-    }
-  }
-
-  if (changeIndices.length === 0) {
+  if (leftContent === rightContent) {
     return { diff: '', additions: 0, deletions: 0, identical: true };
   }
 
-  const hunks: Array<{ start: number; end: number }> = [];
-  for (const idx of changeIndices) {
-    const start = Math.max(0, idx - contextLines);
-    const end = Math.min(ops.length - 1, idx + contextLines);
-    const prev = hunks[hunks.length - 1];
-    if (prev && start <= prev.end + 1) {
-      prev.end = Math.max(prev.end, end);
-    } else {
-      hunks.push({ start, end });
-    }
+  const normalizedLeft = leftContent.replace(/\r\n/gu, '\n');
+  const normalizedRight = rightContent.replace(/\r\n/gu, '\n');
+  const changes = diffLines(normalizedLeft, normalizedRight);
+
+  let additions = 0;
+  let deletions = 0;
+  for (const part of changes) {
+    const count = part.count ?? 0;
+    if (part.added) additions += count;
+    else if (part.removed) deletions += count;
   }
 
-  const out: string[] = [
-    `--- a/${normalizeTreePath(leftPath) || leftPath}`,
-    `+++ b/${normalizeTreePath(rightPath) || rightPath}`,
-  ];
-
-  // Precompute 1-based line numbers before each op
-  const leftLineBefore = new Int32Array(ops.length + 1);
-  const rightLineBefore = new Int32Array(ops.length + 1);
-  let lCur = 1;
-  let rCur = 1;
-  for (let idx = 0; idx < ops.length; idx += 1) {
-    leftLineBefore[idx] = lCur;
-    rightLineBefore[idx] = rCur;
-    const op = ops[idx];
-    if (op?.kind === 'equal') {
-      lCur += 1;
-      rCur += 1;
-    } else if (op?.kind === 'delete') {
-      lCur += 1;
-    } else if (op?.kind === 'insert') {
-      rCur += 1;
-    }
-  }
-  leftLineBefore[ops.length] = lCur;
-  rightLineBefore[ops.length] = rCur;
-
-  for (const hunk of hunks) {
-    const lStart = leftLineBefore[hunk.start] ?? 1;
-    const rStart = rightLineBefore[hunk.start] ?? 1;
-    let lCount = 0;
-    let rCount = 0;
-    const body: string[] = [];
-    for (let idx = hunk.start; idx <= hunk.end; idx += 1) {
-      const op = ops[idx];
-      if (!op) continue;
-      if (op.kind === 'equal') {
-        lCount += 1;
-        rCount += 1;
-        body.push(` ${op.line}`);
-      } else if (op.kind === 'delete') {
-        lCount += 1;
-        body.push(`-${op.line}`);
-      } else {
-        rCount += 1;
-        body.push(`+${op.line}`);
-      }
-    }
-    out.push(`@@ -${lStart},${lCount} +${rStart},${rCount} @@`);
-    out.push(...body);
-  }
+  const leftLabel = `a/${normalizeTreePath(leftPath) || leftPath}`;
+  const rightLabel = `b/${normalizeTreePath(rightPath) || rightPath}`;
+  const rawPatch = createTwoFilesPatch(
+    leftLabel,
+    rightLabel,
+    normalizedLeft,
+    normalizedRight,
+    '',
+    '',
+    { context: contextLines },
+  );
+  // Strip leading "===================================================================" header line
+  // so DiffBlock receives standard "--- a/...\n+++ b/...\n@@ ..." unified diff.
+  const lines = rawPatch.split('\n');
+  const startIdx = lines.findIndex((line) => line.startsWith('--- '));
+  const diff = (startIdx >= 0 ? lines.slice(startIdx) : lines).join('\n').trimEnd();
 
   return {
-    diff: out.join('\n'),
+    diff,
     additions,
     deletions,
     identical: false,

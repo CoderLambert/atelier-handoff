@@ -1,7 +1,7 @@
 /**
  * @file 定义 Tier 2 受信宿主插件能力服务容器（HostServiceContainer）的零跨模块导入纯 Port 契约。
  * @implementation 仅引用共享类型，严禁导入 git/runs/terminal 等其他服务端领域模块以彻底杜绝模块环依赖；所有跨领域实现由 server/runtime/plugin-host-services.ts 组合根装配注入。
- * @updated 2026-12-22T19:50:00-08:00
+ * @updated 2026-12-22T20:45:00-08:00
  */
 
 export interface PluginFsStatResult {
@@ -93,6 +93,12 @@ export interface PluginHostFsPort {
   ): Promise<{ bytesWritten: number }>;
   mkdir(pluginId: string, projectId: string, relativePath: string): Promise<void>;
   rename(pluginId: string, projectId: string, fromPath: string, toPath: string): Promise<void>;
+  copy?(
+    pluginId: string,
+    projectId: string,
+    fromPath: string,
+    toPath: string,
+  ): Promise<{ readonly kind: 'file' | 'directory'; readonly copiedCount: number }>;
   unlink(pluginId: string, projectId: string, relativePath: string): Promise<void>;
   rm(
     pluginId: string,
@@ -264,6 +270,10 @@ export interface ScopedPluginFsFacade {
   writeFile(relativePath: string, content: string): Promise<{ bytesWritten: number }>;
   mkdir(relativePath: string): Promise<void>;
   rename(fromPath: string, toPath: string): Promise<void>;
+  copy?(
+    fromPath: string,
+    toPath: string,
+  ): Promise<{ readonly kind: 'file' | 'directory'; readonly copiedCount: number }>;
   unlink(relativePath: string): Promise<void>;
   rm(relativePath: string, options?: { readonly recursive?: boolean }): Promise<void>;
 }

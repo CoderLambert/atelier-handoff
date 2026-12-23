@@ -1,7 +1,7 @@
 /**
  * @file 渲染 Code Explorer IDE 侧边栏文件树与置顶列表，支持文件/目录 CRUD、右键菜单、键盘导航与实时诊断/Git 状态角标。
  * @implementation 遵循 DESIGN.md Operate 模式与 WAI-ARIA tree/tablist 规范，通过受控行内编辑与 Portal 弹层实现零原生弹窗 CRUD，并同步多标签与置顶状态。
- * @updated 2026-12-22T20:15:00-08:00
+ * @updated 2026-12-22T20:45:00-08:00
  */
 import type {
   ComponentType,
@@ -180,6 +180,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
   const selectionAnchorRef = useRef<string | null>(null);
   const dragPathsRef = useRef<readonly string[]>([]);
   const compareReqSeqRef = useRef(0);
+  const compareCloseBtnRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     return actions.subscribeFocusOutline(() => {
@@ -608,7 +609,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
         }
       }
     },
-    [actions, editorTabs, fetchDir, focusTreeRow, projectId, refreshGit, sdk],
+    [actions, editorTabs, fetchDir, focusTreeRow, projectId, refreshGit, sdk, t],
   );
 
   const performDelete = useCallback(
@@ -666,7 +667,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
         }
       }
     },
-    [actions, editorTabs, fetchDir, projectId, refreshGit, sdk],
+    [actions, editorTabs, fetchDir, projectId, refreshGit, sdk, t],
   );
 
   const submitInlineEdit = useCallback(async () => {
@@ -953,6 +954,25 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
     [projectId, sdk],
   );
 
+  useEffect(() => {
+    if (!compareModal) return;
+    const rafId = window.requestAnimationFrame(() => {
+      compareCloseBtnRef.current?.focus();
+    });
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        setCompareModal(null);
+        if (lastTriggerPathRef.current) focusTreeRow(lastTriggerPathRef.current);
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [compareModal, focusTreeRow]);
+
   const requestBatchDelete = useCallback(
     (rawPaths: readonly string[]) => {
       setContextMenu(null);
@@ -1002,11 +1022,6 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
           editorTabs.closeByPrefix(target.path);
           actions.removePinnedByPrefix(projectId, target.path);
         }
-        for (const parent of parentsToRefresh) {
-          await fetchDir(parent);
-          if (refreshGenRef.current !== gen) return;
-        }
-        void refreshGit();
         setSelectedPaths(new Set());
         selectionAnchorRef.current = null;
         setPendingConfirm(null);
@@ -1023,7 +1038,18 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
         sdk.ui.toast({ message, tone: 'error', durationMs: 3200 });
       } finally {
         if (refreshGenRef.current === gen) {
-          setMutating(false);
+          if (deletedCount > 0) {
+            for (const parent of parentsToRefresh) {
+              await fetchDir(parent);
+              if (refreshGenRef.current !== gen) break;
+            }
+            if (refreshGenRef.current === gen) {
+              void refreshGit();
+            }
+          }
+          if (refreshGenRef.current === gen) {
+            setMutating(false);
+          }
         }
       }
     },
@@ -1081,18 +1107,6 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
             editorTabs.renamePath(src, toPath);
             actions.renamePinnedPath(projectId, src, toPath);
           }
-          if (cleanDest) {
-            setExpanded((prev) => {
-              const next = new Set(prev);
-              next.add(cleanDest);
-              return next;
-            });
-          }
-          for (const dir of dirsToRefresh) {
-            await fetchDir(dir);
-            if (refreshGenRef.current !== gen) return;
-          }
-          void refreshGit();
           setSelectedPaths(new Set());
           selectionAnchorRef.current = null;
           sdk.ui.toast({
@@ -1112,7 +1126,25 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
           });
         } finally {
           if (refreshGenRef.current === gen) {
-            setMutating(false);
+            if (movedCount > 0) {
+              if (cleanDest) {
+                setExpanded((prev) => {
+                  const next = new Set(prev);
+                  next.add(cleanDest);
+                  return next;
+                });
+              }
+              for (const dir of dirsToRefresh) {
+                await fetchDir(dir);
+                if (refreshGenRef.current !== gen) break;
+              }
+              if (refreshGenRef.current === gen) {
+                void refreshGit();
+              }
+            }
+            if (refreshGenRef.current === gen) {
+              setMutating(false);
+            }
           }
         }
         return;
@@ -1126,6 +1158,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
       setMutating(true);
       let uploaded = 0;
       let skipped = 0;
+      const decoder = new TextDecoder('utf-8', { fatal: true });
       try {
         for (const file of droppedFiles) {
           if (!file.name || file.size > MAX_DROPPED_FILE_BYTES) {
@@ -1137,56 +1170,61 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
             skipped += 1;
             continue;
           }
-          const content = await file.text();
-          if (content.includes(' ')) {
+          let content: string;
+          try {
+            const buf = await file.arrayBuffer();
+            content = decoder.decode(buf);
+          } catch {
+            skipped += 1;
+            continue;
+          }
+          if (content.includes('\u0000')) {
             skipped += 1;
             continue;
           }
           const destPath = cleanDest ? `${cleanDest}/${validation.name}` : validation.name;
-          await sdk.worker.call<CreateFileResponse>(
-            'fs.createFile',
-            { path: destPath, content },
-            { projectId },
-          );
-          if (refreshGenRef.current !== gen) return;
-          uploaded += 1;
-        }
-        if (uploaded > 0) {
-          if (cleanDest) {
-            setExpanded((prev) => {
-              const next = new Set(prev);
-              next.add(cleanDest);
-              return next;
-            });
+          try {
+            await sdk.worker.call<CreateFileResponse>(
+              'fs.createFile',
+              { path: destPath, content },
+              { projectId },
+            );
+            if (refreshGenRef.current !== gen) return;
+            uploaded += 1;
+          } catch {
+            skipped += 1;
           }
-          await fetchDir(cleanDest);
-          if (refreshGenRef.current !== gen) return;
-          void refreshGit();
-          sdk.ui.toast({
-            message: t('explorer.toastUploadedFiles', {
-              count: uploaded,
-              dest: cleanDest || '/',
-            }),
-            tone: 'info',
-            durationMs: 2200,
-          });
         }
-        if (skipped > 0) {
-          sdk.ui.toast({
-            message: t('explorer.toastUploadSkipped', { count: skipped }),
-            tone: 'warning',
-            durationMs: 2800,
-          });
-        }
-      } catch (err) {
-        if (refreshGenRef.current !== gen) return;
-        sdk.ui.toast({
-          message: err instanceof Error ? err.message : String(err),
-          tone: 'error',
-          durationMs: 3200,
-        });
       } finally {
         if (refreshGenRef.current === gen) {
+          if (uploaded > 0) {
+            if (cleanDest) {
+              setExpanded((prev) => {
+                const next = new Set(prev);
+                next.add(cleanDest);
+                return next;
+              });
+            }
+            await fetchDir(cleanDest);
+            if (refreshGenRef.current === gen) {
+              void refreshGit();
+              sdk.ui.toast({
+                message: t('explorer.toastUploadedFiles', {
+                  count: uploaded,
+                  dest: cleanDest || '/',
+                }),
+                tone: 'info',
+                durationMs: 2200,
+              });
+            }
+          }
+          if (skipped > 0 && refreshGenRef.current === gen) {
+            sdk.ui.toast({
+              message: t('explorer.toastUploadSkipped', { count: skipped }),
+              tone: 'warning',
+              durationMs: 2800,
+            });
+          }
           setMutating(false);
         }
       }
@@ -3160,11 +3198,15 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
                       <span>{t('explorer.compareSwap')}</span>
                     </button>
                     <button
+                      ref={compareCloseBtnRef}
                       type="button"
                       className="ce-icon-btn"
                       aria-label={t('explorer.compareClose')}
                       title={t('explorer.compareClose')}
-                      onClick={() => setCompareModal(null)}
+                      onClick={() => {
+                        setCompareModal(null);
+                        if (lastTriggerPathRef.current) focusTreeRow(lastTriggerPathRef.current);
+                      }}
                     >
                       <X size={14} aria-hidden="true" />
                     </button>

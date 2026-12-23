@@ -152,3 +152,27 @@ test('closeTabsToRight closes only clean tabs strictly to the right of anchor', 
   );
   assert.equal(next.activePath, 'b.ts');
 });
+
+test('buildUnifiedFileDiff detects trailing newline differences and handles CRLF', () => {
+  const nlDiff = buildUnifiedFileDiff('a.txt', 'hello\n', 'b.txt', 'hello');
+  assert.equal(nlDiff.identical, false);
+  assert.match(nlDiff.diff, /No newline at end of file/u);
+
+  const crlfSame = buildUnifiedFileDiff('a.txt', 'a\r\nb\r\n', 'b.txt', 'a\nb\n');
+  assert.equal(crlfSame.additions, 0);
+  assert.equal(crlfSame.deletions, 0);
+});
+
+test('buildRunTestCommand escapes single quotes and resolveTreeSelection handles range+multi', () => {
+  assert.equal(
+    buildRunTestCommand("tests/it's.test.ts"),
+    "npx tsx --test 'tests/it'\\''s.test.ts'",
+  );
+
+  const visible = ['a', 'b', 'c', 'd'];
+  const combined = resolveTreeSelection(new Set(['a', 'd']), 'a', visible, 'c', {
+    multi: true,
+    range: true,
+  });
+  assert.deepEqual([...combined.selected].sort(), ['a', 'b', 'c', 'd']);
+});

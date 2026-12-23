@@ -622,58 +622,16 @@ async function handleRpc(method, params) {
     case 'fs.copy': {
       const fromPath = normalizeRelativePath(input.fromPath, 'fromPath');
       const toPath = normalizeRelativePath(input.toPath, 'toPath');
-      if (fromPath === toPath) {
-        throw new Error(`Destination already exists: ${toPath}`);
+      if (fromPath === toPath || toPath.startsWith(`${fromPath}/`)) {
+        throw new Error('Cannot copy an item into itself.');
       }
-      if (toPath.startsWith(`${fromPath}/`)) {
-        throw new Error('Cannot copy a folder into itself.');
-      }
-      const sourceInfo = await hostCall('fs', 'stat', { path: fromPath });
-      if (!sourceInfo) {
-        throw new Error(`Source not found: ${fromPath}`);
-      }
-      const existing = await statIfExists(toPath);
-      if (existing) {
-        throw new Error(`Destination already exists: ${toPath}`);
-      }
-      if (!sourceInfo.isDirectory) {
-        const content = await hostCall('fs', 'readFile', { path: fromPath });
-        await hostCall('fs', 'writeFile', {
-          path: toPath,
-          content: typeof content === 'string' ? content : String(content ?? ''),
-        });
-        return { fromPath, toPath, kind: 'file', copiedCount: 1 };
-      }
-      const MAX_COPY_ENTRIES = 500;
-      let copiedCount = 0;
-      const copyDirRecursive = async (srcDir, dstDir) => {
-        await hostCall('fs', 'mkdir', { path: dstDir });
-        copiedCount += 1;
-        if (copiedCount > MAX_COPY_ENTRIES) {
-          throw new Error(`Copy limit exceeded (${MAX_COPY_ENTRIES} entries max).`);
-        }
-        const entries = await hostCall('fs', 'readdir', { path: srcDir });
-        for (const entry of Array.isArray(entries) ? entries : []) {
-          if (!entry?.name || entry.name === '.git') continue;
-          const srcChild = `${srcDir}/${entry.name}`;
-          const dstChild = `${dstDir}/${entry.name}`;
-          if (entry.isDirectory) {
-            await copyDirRecursive(srcChild, dstChild);
-          } else {
-            copiedCount += 1;
-            if (copiedCount > MAX_COPY_ENTRIES) {
-              throw new Error(`Copy limit exceeded (${MAX_COPY_ENTRIES} entries max).`);
-            }
-            const content = await hostCall('fs', 'readFile', { path: srcChild });
-            await hostCall('fs', 'writeFile', {
-              path: dstChild,
-              content: typeof content === 'string' ? content : String(content ?? ''),
-            });
-          }
-        }
+      const res = await hostCall('fs', 'copy', { fromPath, toPath });
+      return {
+        fromPath,
+        toPath,
+        kind: res?.kind === 'directory' ? 'directory' : 'file',
+        copiedCount: typeof res?.copiedCount === 'number' ? res.copiedCount : 1,
       };
-      await copyDirRecursive(fromPath, toPath);
-      return { fromPath, toPath, kind: 'directory', copiedCount };
     }
 
     case 'fs.reveal': {

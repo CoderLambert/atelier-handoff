@@ -1,7 +1,7 @@
 /**
  * @file 处理 Tier 2 ExtensionHost 子进程反向发起的 host-call IPC 调用、订阅句柄与 PTY 背压暂停/恢复。
  * @implementation 宿主侧强制锁定当前 Worker 实例的 (pluginId, projectId)，不采信子进程传入的作用域；对 PTY onData 施加 Credit 窗口流控（超窗口 pause、收到 ack 回落后 resume），并在子进程退出时 100% 回收其创建的监听器与 PTY。
- * @updated 2026-12-22T19:50:00-08:00
+ * @updated 2026-12-22T20:45:00-08:00
  */
 import { randomUUID } from 'node:crypto';
 import { AppError } from '#shared/errors.js';
@@ -141,6 +141,15 @@ export function createWorkerHostCallSession(options: {
           requireStringField(params, 'toPath'),
         );
         return { ok: true };
+      }
+      if (method === 'copy') {
+        if (!scoped.fs.copy) {
+          throw new AppError('FILE_UNAVAILABLE', '当前宿主环境不支持原生文件复制。', 501);
+        }
+        return scoped.fs.copy(
+          requireStringField(params, 'fromPath'),
+          requireStringField(params, 'toPath'),
+        );
       }
       if (method === 'unlink') {
         await scoped.fs.unlink(requireStringField(params, 'path'));

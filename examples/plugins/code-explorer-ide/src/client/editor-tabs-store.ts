@@ -1,7 +1,7 @@
 /**
  * @file 维护 Code Explorer IDE 单实例编辑器的多标签页、同名消歧与未保存草稿纯状态机。
  * @implementation 支持按项目隔离打开/切换/关闭标签、批量关闭干净标签（保留脏草稿）、同名文件最短父路径消歧、refreshSeq 防冲刷与最大标签上限淘汰策略。
- * @updated 2026-12-22T20:06:00-08:00
+ * @updated 2026-12-22T20:45:00-08:00
  */
 
 export const MAX_OPEN_EDITOR_TABS = 24;
@@ -236,9 +236,6 @@ export function closeOtherTabs(state: EditorTabsState, keepPath: string): Editor
 }
 
 /**
- * 关闭所有已保存（非脏）标签页；未保存的脏草稿标签始终保留。
- */
-/**
  * 关闭指定标签页右侧的所有已保存（非脏）标签页；未保存的脏草稿标签始终保留。
  */
 export function closeTabsToRight(state: EditorTabsState, anchorPath: string): EditorTabsState {
@@ -253,6 +250,9 @@ export function closeTabsToRight(state: EditorTabsState, anchorPath: string): Ed
   return { tabs: nextTabs, activePath: nextActive };
 }
 
+/**
+ * 关闭所有已保存（非脏）标签页；未保存的脏草稿标签始终保留。
+ */
 export function closeCleanTabs(state: EditorTabsState): EditorTabsState {
   const nextTabs = state.tabs.filter((t) => t.isDirty);
   if (nextTabs.length === state.tabs.length) return state;

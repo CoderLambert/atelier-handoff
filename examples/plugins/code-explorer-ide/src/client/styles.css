@@ -3389,7 +3389,7 @@
   height: min(80vh, 760px);
   border: 1px solid var(--ce-border);
   border-radius: 10px;
-  background: var(--ce-surface);
+  background: var(--ce-card);
   color: var(--ce-fg);
   box-shadow: 0 20px 54px rgba(0, 0, 0, 0.28);
   overflow: hidden;
@@ -3402,7 +3402,7 @@
   gap: 12px;
   padding: 10px 14px;
   border-bottom: 1px solid var(--ce-border);
-  background: var(--ce-subtle);
+  background: var(--ce-muted);
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-compare-title-group {
@@ -3443,7 +3443,7 @@
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-compare-stat-del {
-  color: var(--ce-danger, #dc2626);
+  color: var(--ce-destructive);
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-compare-actions {

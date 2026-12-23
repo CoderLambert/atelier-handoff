@@ -1,7 +1,7 @@
 /**
  * @file 渲染 Code Explorer IDE 单实例工作台的横向多文件标签栏与右键菜单。
  * @implementation 遵循 DESIGN.md Operate 模式与 WAI-ARIA tablist/menu 规范，支持同名文件父目录消歧、键盘左右切换、中键关闭、未保存脏圆点、文件级诊断指示，以及 Portal 右键菜单（关闭其他/右侧/已保存、置顶、定位文件树、系统文件管理器显示、复制路径/名称）。
- * @updated 2026-12-22T20:10:00-08:00
+ * @updated 2026-12-22T20:45:00-08:00
  */
 import type { KeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -104,6 +104,19 @@ export function EditorTabBar({
 
   useEffect(() => {
     if (!contextMenu) return;
+    const targetPath = contextMenu.path;
+    const restoreFocus = () => {
+      tabRefs.current.get(targetPath)?.focus();
+    };
+    const getItems = () =>
+      Array.from(
+        contextMenuRef.current?.querySelectorAll<HTMLButtonElement>(
+          '[role="menuitem"]:not([disabled])',
+        ) ?? [],
+      );
+    const rafId = window.requestAnimationFrame(() => {
+      getItems()[0]?.focus();
+    });
     const onMouseDown = (event: MouseEvent) => {
       if (contextMenuRef.current && !contextMenuRef.current.contains(event.target as Node)) {
         setContextMenu(null);
@@ -113,6 +126,30 @@ export function EditorTabBar({
       if (event.key === 'Escape') {
         event.stopPropagation();
         setContextMenu(null);
+        restoreFocus();
+        return;
+      }
+      if (
+        event.key === 'ArrowDown' ||
+        event.key === 'ArrowUp' ||
+        event.key === 'Home' ||
+        event.key === 'End'
+      ) {
+        const items = getItems();
+        if (items.length === 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const activeIdx = items.indexOf(document.activeElement as HTMLButtonElement);
+        let nextIdx = 0;
+        if (event.key === 'ArrowDown') {
+          nextIdx = activeIdx >= 0 ? (activeIdx + 1) % items.length : 0;
+        } else if (event.key === 'ArrowUp') {
+          nextIdx =
+            activeIdx >= 0 ? (activeIdx - 1 + items.length) % items.length : items.length - 1;
+        } else if (event.key === 'End') {
+          nextIdx = items.length - 1;
+        }
+        items[nextIdx]?.focus();
       }
     };
     const onScroll = () => setContextMenu(null);
@@ -120,6 +157,7 @@ export function EditorTabBar({
     document.addEventListener('keydown', onKeyDown);
     window.addEventListener('resize', onScroll);
     return () => {
+      window.cancelAnimationFrame(rafId);
       document.removeEventListener('mousedown', onMouseDown);
       document.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('resize', onScroll);
