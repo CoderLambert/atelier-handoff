@@ -36,9 +36,11 @@ export const geminiWebProvider: CloudSessionProvider = {
     { editable: true },
   ],
   sendButtonFindQueries: [
-    { role: 'button', name: 'Send' },
+    { role: 'button', name: '提交' },
     { role: 'button', name: '发送' },
+    { role: 'button', name: 'Send' },
     { role: 'button', name: 'Submit' },
+    { role: 'button', name: '提问' },
   ],
   submitViaEnterFallback: true,
   isAuthWallUrl(rawUrl: string): boolean {

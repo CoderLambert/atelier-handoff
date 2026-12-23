@@ -101,8 +101,12 @@ export function parseSnapshotUrl(text: string): string | undefined {
 
 export function parseSnapshotFirstRef(text: string): string | undefined {
   if (text.includes('(no matching elements)')) return undefined;
-  const match = /\[ref=(r[1-9]\d*-[1-9]\d*)\]/.exec(text);
-  return match?.[1];
+  for (const line of text.split('\n')) {
+    if (line.includes('[disabled]')) continue;
+    const match = /\[ref=(r[1-9]\d*-[1-9]\d*)\]/.exec(line);
+    if (match?.[1]) return match[1];
+  }
+  return undefined;
 }
 
 async function findFirstRefWithRetries(
@@ -254,16 +258,20 @@ export async function launchCloudSession(
     };
   }
 
-  // auto-send mode: click Send button if available, otherwise fall back to Enter key.
+  // Give SPA frameworks a brief tick to enable the send button after Input.insertText.
+  await defaultSleep(Math.min(pollIntervalMs, 250), signal);
+
+  // auto-send mode: click Send button if available, otherwise re-focus textbox and press Enter.
   const sendButton = await findFirstRefWithRetries(
     driver,
     tabId,
     provider.sendButtonFindQueries,
-    2,
+    3,
     pollIntervalMs,
     signal,
   );
   let postSubmitUrl = sendButton.latestUrl ?? urlAfterType;
+  let submitMethod: 'button' | 'enter' = 'button';
 
   if (sendButton.ref) {
     const clicked = await driver.invoke(
@@ -276,15 +284,41 @@ export async function launchCloudSession(
     );
     postSubmitUrl = parseSnapshotUrl(clicked.text ?? '') ?? postSubmitUrl;
   } else if (provider.submitViaEnterFallback) {
-    const pressed = await driver.invoke(
-      {
-        name: 'browser_press_key',
-        tabId,
-        args: { key: 'Enter' },
-      },
+    submitMethod = 'enter';
+    const refocused = await findFirstRefWithRetries(
+      driver,
+      tabId,
+      provider.inputFindQueries,
+      1,
+      pollIntervalMs,
       signal,
     );
-    postSubmitUrl = parseSnapshotUrl(pressed.text ?? '') ?? postSubmitUrl;
+    if (refocused.ref) {
+      const submitted = await driver.invoke(
+        {
+          name: 'browser_type',
+          tabId,
+          args: {
+            target: refocused.ref,
+            text: '',
+            clear: false,
+            submit: true,
+          },
+        },
+        signal,
+      );
+      postSubmitUrl = parseSnapshotUrl(submitted.text ?? '') ?? postSubmitUrl;
+    } else {
+      const pressed = await driver.invoke(
+        {
+          name: 'browser_press_key',
+          tabId,
+          args: { key: 'Enter' },
+        },
+        signal,
+      );
+      postSubmitUrl = parseSnapshotUrl(pressed.text ?? '') ?? postSubmitUrl;
+    }
   } else {
     return {
       branchName,
@@ -324,8 +358,8 @@ export async function launchCloudSession(
     sessionUrl,
     promptText,
     message: sessionUrl
-      ? `已发送任务并回绑会话地址：${sessionUrl}`
-      : `已发送任务到 ${provider.displayName}，会话地址尚未变更（可稍后刷新绑定）。`,
+      ? `已通过${submitMethod === 'button' ? '点击发送按钮' : '回车键'}发送并回绑会话地址：${sessionUrl}`
+      : `已尝试通过${submitMethod === 'button' ? '点击发送按钮' : '回车键'}发送到 ${provider.displayName}，会话地址尚未变更（可切换标签确认）。`,
   };
 }
 

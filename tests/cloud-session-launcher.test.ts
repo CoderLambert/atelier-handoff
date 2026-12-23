@@ -401,3 +401,23 @@ describe('POST /api/cloud-sessions/launch route', () => {
     assert.equal(parsed.results[0]?.tabId, tabId);
   });
 });
+
+
+describe('send button matching & disabled-button filtering', () => {
+  test('parseSnapshotFirstRef skips disabled elements and picks the first enabled ref', () => {
+    const snapText = [
+      'url: https://gemini.google.com/app',
+      'title: Gemini',
+      'matches: 2; showing 2.',
+      '- button "提交" [ref=r3-1] [disabled]',
+      '- button "提交" [ref=r3-2]',
+    ].join('\n');
+    assert.equal(parseSnapshotFirstRef(snapText), 'r3-2');
+  });
+
+  test('geminiWebProvider includes Chinese 提交 query for send button', () => {
+    assert.ok(
+      geminiWebProvider.sendButtonFindQueries.some((q) => q.role === 'button' && q.name === '提交'),
+    );
+  });
+});
