@@ -2136,9 +2136,9 @@ export function CodeViewerSurface({
                     } else if (command === 'focus-explorer') {
                       sdkRef.current.ui.focusSlot?.('ide-sidebar', 'file-tree');
                     } else if (command === 'next-tab') {
-                      editorTabsRef.current.cycleTab(1);
+                      editorTabsRef.current.cycleTab('next');
                     } else if (command === 'prev-tab') {
-                      editorTabsRef.current.cycleTab(-1);
+                      editorTabsRef.current.cycleTab('prev');
                     }
                   }}
                 />
