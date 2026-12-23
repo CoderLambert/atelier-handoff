@@ -225,7 +225,10 @@ export function createCloudSessionWatcher(options?: { nowMs?: () => number }) {
           input.signal,
         );
         if (shot.png) {
-          thumbnailDataUrl = `data:image/png;base64,${shot.png}`;
+          const candidate = `data:image/png;base64,${shot.png}`;
+          if (candidate.length <= 4_000_000) {
+            thumbnailDataUrl = candidate;
+          }
         }
       } catch {
         // Non-fatal: human-controlled or occluded tab still returns status poll cleanly.
