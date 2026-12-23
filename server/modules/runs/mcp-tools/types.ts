@@ -1,7 +1,7 @@
 /**
  * @file 定义运行 MCP 工具宿主与注册器共享契约。
  * @implementation 打破 mcp-tools 桶文件与各子注册模块间的仅类型循环依赖，包含在线工作台探测、插件生命周期及 PluginStorage 等窄宿主接口。
- * @updated 2026-12-20T08:36:00-08:00
+ * @updated 2026-12-23T05:42:00-08:00
  */
 import type { LspManager } from '#server/modules/lsp/index.js';
 import type {
@@ -28,6 +28,7 @@ import type { McpSessions } from '#server/infra/skills/extension-mcp.js';
 import type { RequestedOperation } from '#server/infra/agent/permissions.js';
 import type { RunSkill } from '#server/infra/skills/run-skills.js';
 import type { executeSkillPackage } from '#server/infra/skills/package-runtime.js';
+import type { ActiveBranchWaveSummaryResponse } from '#shared/branch-orchestration/index.js';
 import type { CreateTicketInput, Ticket, TicketDetail } from '#shared/tickets/types.js';
 import type {
   CreateScheduledTaskInput,
@@ -79,6 +80,36 @@ export interface TicketToolService {
   isTicketSession(sessionId: string): boolean;
   list(options: { projectId: string; includeCanceled?: boolean }): Ticket[];
   create(input: CreateTicketInput): Promise<TicketDetail>;
+}
+
+export interface BranchOrchestrationToolService {
+  hasActiveWaves(projectId: string): boolean;
+  getActiveSummary(projectId: string): ActiveBranchWaveSummaryResponse;
+  refreshStatus(
+    projectId: string,
+    waveId?: string,
+  ): Promise<{ refreshed: boolean; cooldownRemainingSec: number }>;
+  sendTaskFollowUp(
+    projectId: string,
+    waveId: string,
+    taskId: string,
+    input: { prompt: string },
+    signal?: AbortSignal,
+  ): Promise<{ taskId: string; status: string; turnCount: number; maxTurns: number }>;
+  verifyTask(
+    projectId: string,
+    waveId: string,
+    taskId: string,
+    input?: { fetchRemote?: boolean; autoFeedbackOnFailure?: boolean },
+    signal?: AbortSignal,
+  ): Promise<{ taskId: string; status: string; passed: boolean; summary: string }>;
+  closeTask(
+    projectId: string,
+    waveId: string,
+    taskId: string,
+    input?: { reason?: string },
+  ): { taskId: string; status: string };
+  reopenTask(projectId: string, waveId: string, taskId: string): { taskId: string; status: string };
 }
 
 export type McpTools = NonNullable<Parameters<typeof createSdkMcpServer>[0]['tools']>;
@@ -151,6 +182,7 @@ export interface RunMcpToolHost {
   ): Promise<unknown>;
   schedules?: ScheduleToolService;
   tickets?: TicketToolService;
+  branchOrchestration?: BranchOrchestrationToolService;
   lsp?: LspManager;
 }
 

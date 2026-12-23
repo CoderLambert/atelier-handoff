@@ -111,6 +111,7 @@ export interface Runner {
   stopSubagent?(runId: string, subagentId: string): Promise<void>;
   stop(id: string, reason?: RunCancelReason): void;
   tickets?: RunMcpToolHost['tickets'];
+  branchOrchestration?: RunMcpToolHost['branchOrchestration'];
   pluginLifecycle?: RunMcpToolHost['pluginLifecycle'];
   pluginStorage?: RunMcpToolHost['pluginStorage'];
   pluginWorkerHost?: RunMcpToolHost['pluginWorkerHost'];
@@ -119,6 +120,7 @@ export interface Runner {
 }
 export class AgentRunner implements Runner {
   tickets?: RunMcpToolHost['tickets'];
+  branchOrchestration?: RunMcpToolHost['branchOrchestration'];
   pluginLifecycle?: RunMcpToolHost['pluginLifecycle'];
   pluginStorage?: RunMcpToolHost['pluginStorage'];
   pluginWorkerHost?: RunMcpToolHost['pluginWorkerHost'];
@@ -496,6 +498,7 @@ export class AgentRunner implements Runner {
           executeSkillPackage({ ...options, run, storage: this.store.directory, files: runFiles }),
         schedules: this.schedules,
         tickets: this.tickets,
+        branchOrchestration: this.branchOrchestration,
       },
       proposal &&
         run.livePlan && {

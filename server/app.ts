@@ -232,7 +232,7 @@ export async function createApp(options: CreateAppOptions) {
     scheduleAlerts: schedulesRuntime.telegramAlerts,
   });
   const ticketsRuntime = createTicketRuntime({ store, worktrees, createRun, runControls, runner });
-  const branchOrchestrationRuntime = createBranchOrchestrationRuntime({ store });
+  const branchOrchestrationRuntime = createBranchOrchestrationRuntime({ store, runner });
   const deletion = createSessionDeletionRuntime({
     store,
     operations,

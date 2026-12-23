@@ -1,7 +1,7 @@
 /**
- * @file 装配并行分支编排工作台运行时、独立后台调度器与瞬态 SSE 事件同步。
- * @implementation 协调 BranchOrchestrationService、BranchWaveScheduler、HTTP 路由与优雅停机，保持 server/app.ts 精简并通过既有的 ephemeral SSE 通道广播状态变化。
- * @updated 2026-12-23T05:31:00-08:00
+ * @file 装配并行分支编排工作台运行时、独立后台调度器、主会话极简 MCP 工具与瞬态 SSE 事件同步。
+ * @implementation 协调 BranchOrchestrationService、BranchWaveScheduler、Runner MCP 宿主接口、HTTP 路由与优雅停机，保持 server/app.ts 精简并通过既有的 ephemeral SSE 通道广播状态变化。
+ * @updated 2026-12-23T05:42:00-08:00
  */
 import { createBranchOrchestrationRoutes } from '#server/http/branch-orchestration/routes.js';
 import {
@@ -11,20 +11,24 @@ import {
   type BranchWaveScheduler,
 } from '#server/modules/branch-orchestration/index.js';
 import { readWorktreeRootSettings } from '#server/modules/git/index.js';
+import type { BranchOrchestrationToolService } from '#server/modules/runs/mcp-tools/types.js';
 import type { Store } from '#server/store.js';
 
 export interface BranchOrchestrationRuntime {
   readonly service: BranchOrchestrationService;
   readonly scheduler: BranchWaveScheduler;
+  readonly mcpHost: BranchOrchestrationToolService;
   readonly route: ReturnType<typeof createBranchOrchestrationRoutes>;
   close(): Promise<void>;
 }
 
 export function createBranchOrchestrationRuntime({
   store,
+  runner,
   enabled,
 }: {
   store: Store;
+  runner?: { branchOrchestration?: BranchOrchestrationToolService };
   enabled?: boolean;
 }): BranchOrchestrationRuntime {
   let schedulerRef: BranchWaveScheduler | null = null;
@@ -75,12 +79,73 @@ export function createBranchOrchestrationRuntime({
   schedulerRef = scheduler;
   scheduler.start();
 
+  const mcpHost: BranchOrchestrationToolService = {
+    hasActiveWaves: (projectId) =>
+      store.repos.branchOrchestration
+        .listActiveWaves()
+        .some((wave) => wave.projectId === projectId),
+    getActiveSummary: (projectId) => scheduler.getActiveSummary(projectId),
+    refreshStatus: (projectId, waveId) =>
+      scheduler.pollNow(projectId, waveId, { respectCooldown: true }),
+    sendTaskFollowUp: async (projectId, waveId, taskId, input, signal) => {
+      const res = await service.sendTaskFollowUp(
+        projectId,
+        waveId,
+        taskId,
+        { promptText: input.prompt },
+        signal,
+      );
+      return {
+        taskId: res.taskId,
+        status: res.status,
+        turnCount: res.turnCount,
+        maxTurns: res.maxTurns,
+      };
+    },
+    verifyTask: async (projectId, waveId, taskId, input, signal) => {
+      const res = await service.verifyTask(projectId, waveId, taskId, input ?? {}, signal);
+      const passedCount = res.commandResults.filter(
+        (item) => item.exitCode === 0 && !item.timedOut,
+      ).length;
+      return {
+        taskId: res.task.id,
+        status: res.task.status,
+        passed: res.ok,
+        summary: res.ok
+          ? `Verified ${res.headCommit.slice(0, 8)} (${passedCount}/${res.commandResults.length} commands passed)`
+          : `Verification failed (${passedCount}/${res.commandResults.length} commands passed, ${res.outOfScopeFiles.length} out-of-scope files)`,
+      };
+    },
+    closeTask: (projectId, waveId, taskId) => {
+      const res = service.closeTask(projectId, waveId, taskId);
+      return {
+        taskId: res.taskId,
+        status: res.status,
+      };
+    },
+    reopenTask: (projectId, waveId, taskId) => {
+      const detail = service.reopenTask(projectId, waveId, taskId);
+      const task = detail.tasks.find((item) => item.id === taskId);
+      return {
+        taskId,
+        status: task?.status ?? 'draft',
+      };
+    },
+  };
+  if (runner) runner.branchOrchestration = mcpHost;
+
   const route = createBranchOrchestrationRoutes(service, { scheduler });
 
   return {
     service,
     scheduler,
+    mcpHost,
     route,
-    close: () => scheduler.stop(),
+    async close() {
+      if (runner && runner.branchOrchestration === mcpHost) {
+        runner.branchOrchestration = undefined;
+      }
+      await scheduler.stop();
+    },
   };
 }
