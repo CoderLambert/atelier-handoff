@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Editor, { type OnMount } from '@monaco-editor/react';
 import type * as Monaco from 'monaco-editor';
 import type { AtelierEditorRevealTarget, AtelierHostCodeEditorProps } from '@shared/plugins';
-import { getEditorShortcutBinding, type ShortcutPreferences , resolveEditorVimOptions } from '@shared/shortcuts';
+import { getEditorShortcutBinding, type ShortcutPreferences } from '@shared/shortcuts';
 import {
   getRuntimeShortcutPreferences,
   subscribeRuntimeShortcutPreferences,
@@ -17,11 +17,6 @@ import { getTranslator } from '@/i18n';
 import { getSharedMonacoExtensionHost } from '@/app/editor-extensions/monaco-extension-host';
 import type { EditorExtensionsSnapshot } from '@shared/editor-extensions';
 import { resolveShebangLanguageId } from '@shared/lsp';
-import {
-  getCachedEditorExtensionsSnapshot,
-  refreshEditorExtensionsSnapshot,
-  subscribeEditorExtensionsSnapshot,
-} from '@/app/editor-extensions/store';
 import {
   ensureDynamicMonacoLanguagesRegistered,
   extractDynamicLspRulesFromSnapshot,
@@ -44,6 +39,7 @@ import {
 } from './monaco-vim-extensions';
 import {
   getCachedEditorExtensionsSnapshot,
+  refreshEditorExtensionsSnapshot,
   subscribeEditorExtensionsSnapshot,
 } from '@/app/editor-extensions/store';
 import {
