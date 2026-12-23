@@ -1,8 +1,9 @@
 /**
  * @file 提供宿主通用 CodeViewer 的轻量词法语法高亮与 JSON 安全解析/格式化工具。
- * @implementation 纯 TypeScript 零第三方重型依赖，支持 JSON/JSONC、HTTP Headers、YAML、HTML/XML 与 JS/TS/Shell 的行级词法着色，并输出统一主题高对比度 Tailwind Token 类名，供宿主与所有 Tier 2 插件共享复用。
- * @updated 2026-12-18T20:40:00-08:00
+ * @implementation 纯 TypeScript 零第三方重型依赖，语言识别对齐 shared/lsp 单源语言描述符，支持 JSON/JSONC、HTTP Headers、YAML、HTML/XML 与 JS/TS/Shell 的行级词法着色，并输出统一主题高对比度 Tailwind Token 类名，供宿主与所有 Tier 2 插件共享复用。
+ * @updated 2026-12-22T18:04:00-08:00
  */
+import { resolveMonacoLanguageId } from '@shared/lsp/languages';
 
 export type CodeTokenKind =
   | 'plain'
@@ -36,24 +37,11 @@ export const CODE_TOKEN_CLASS: Readonly<Record<CodeTokenKind, string>> = {
   attr: 'text-amber-700 dark:text-amber-300',
 };
 
-const EXT_TO_LANG: Readonly<Record<string, string>> = {
-  json: 'json',
-  jsonc: 'json',
-  yml: 'yaml',
-  yaml: 'yaml',
-  xml: 'xml',
-  svg: 'xml',
-  html: 'html',
-  htm: 'html',
-  ts: 'ts',
-  tsx: 'ts',
-  mts: 'ts',
-  js: 'js',
-  jsx: 'js',
-  mjs: 'js',
-  sh: 'bash',
-  bash: 'bash',
-  zsh: 'bash',
+const MONACO_TO_CODE_VIEWER_LANG: Readonly<Record<string, string>> = {
+  typescript: 'ts',
+  javascript: 'js',
+  shell: 'bash',
+  plaintext: 'text',
 };
 
 export function resolveCodeLanguage(language?: string, filePath?: string): string {
@@ -67,7 +55,9 @@ export function resolveCodeLanguage(language?: string, filePath?: string): strin
   }
   if (filePath) {
     const ext = filePath.split('.').pop()?.toLowerCase();
-    if (ext && EXT_TO_LANG[ext]) return EXT_TO_LANG[ext];
+    if (ext === 'xml' || ext === 'svg') return 'xml';
+    const monacoLang = resolveMonacoLanguageId(filePath);
+    return MONACO_TO_CODE_VIEWER_LANG[monacoLang] ?? monacoLang;
   }
   return 'text';
 }
