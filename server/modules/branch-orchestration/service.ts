@@ -9,10 +9,15 @@ import type {
   BranchTaskCard,
   BranchTaskStatus,
   BranchWaveDetail,
+  CleanupMergedTasksResponse,
+  CloseBranchTaskResponse,
   CreateBranchTaskInput,
   CreateWaveRequest,
+  DispatchDesignDocDeltaRequest,
+  DispatchDesignDocDeltaResponse,
   DryRunMergeWaveRequest,
   DryRunMergeWaveResponse,
+  FeedbackTaskFailureRequest,
   GitPreflightResult,
   LaunchWaveCloudTasksRequest,
   LaunchWaveCloudTasksResponse,
@@ -20,6 +25,8 @@ import type {
   MergeWaveResponse,
   OrchestrationWave,
   OrchestrationWaveStatus,
+  PlanDesignDocDiffRequest,
+  PlanDesignDocDiffResponse,
   PollWaveCloudSessionsRequest,
   PollWaveCloudSessionsResponse,
   ResolveCloudTaskApprovalRequest,
@@ -49,7 +56,13 @@ import {
   mergeWaveToParent,
   rollbackWaveMerge as runRollbackWaveMerge,
 } from './merge-coordinator.js';
-import { createCloudSessionWatcher, sendCloudFollowUpPrompt } from './cloud-watcher.js';
+import {
+  buildVerificationFailureFeedbackPrompt,
+  createCloudSessionWatcher,
+  remoteApproveLowRiskCloudAction,
+  sendCloudFollowUpPrompt,
+} from './cloud-watcher.js';
+import { computeDesignDocDiffPlan } from './design-doc-diff.js';
 import { runBranchPreviewVerification } from './preview-runner.js';
 
 const LAUNCHABLE_CLOUD_TASK_STATUSES: ReadonlySet<BranchTaskStatus> = new Set([
@@ -541,15 +554,54 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
       };
       deps.repo.upsertTask(updatedTask);
 
+      let finalTask = updatedTask;
+      let feedbackSent: boolean | undefined;
+      let feedbackError: string | undefined;
+
+      if (
+        !result.ok &&
+        input.autoFeedbackOnFailure &&
+        updatedTask.executor === 'cloud-web' &&
+        updatedTask.cloudBinding?.tabId
+      ) {
+        if (updatedTask.cloudBinding.turnCount >= updatedTask.cloudBinding.maxTurns) {
+          finalTask = {
+            ...updatedTask,
+            status: 'needs_human_review',
+            updatedAt: now(),
+          };
+          deps.repo.upsertTask(finalTask);
+          feedbackSent = false;
+        } else {
+          try {
+            const promptText = buildVerificationFailureFeedbackPrompt({
+              branchName: updatedTask.branchName,
+              exclusivePaths: updatedTask.exclusivePaths,
+              commandResults: result.commandResults,
+              outOfScopeFiles: result.outOfScopeFiles,
+            });
+            await sendTaskFollowUp(projectId, wave.id, updatedTask.id, { promptText }, signal);
+            finalTask = deps.repo.getTask(wave.id, updatedTask.id) ?? updatedTask;
+            feedbackSent = true;
+          } catch (fbError) {
+            if (signal?.aborted) throw fbError;
+            feedbackSent = false;
+            feedbackError = fbError instanceof Error ? fbError.message : String(fbError);
+          }
+        }
+      }
+
       return {
         ok: result.ok,
-        task: updatedTask,
+        task: finalTask,
         detail: buildWaveDetail(requireWave(projectId, wave.id)),
         headCommit: result.headCommit,
         changedFiles: result.changedFiles,
         outOfScopeFiles: result.outOfScopeFiles,
         lockfileChanged: result.lockfileChanged,
         commandResults: result.commandResults,
+        ...(feedbackSent !== undefined ? { feedbackSent } : {}),
+        ...(feedbackError !== undefined ? { feedbackError } : {}),
       };
     } catch (error) {
       deps.repo.updateTaskStatus(wave.id, task.id, 'failed', now());
@@ -885,20 +937,75 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
     };
   }
 
-  function resolveTaskApproval(
+  async function feedbackTaskFailure(
     projectId: string,
     waveId: string,
     taskId: string,
-    input: ResolveCloudTaskApprovalRequest,
-  ): BranchWaveDetail {
+    input: FeedbackTaskFailureRequest = {},
+    signal?: AbortSignal,
+  ): Promise<SendCloudTaskFollowUpResponse> {
     const wave = requireWave(projectId, waveId);
     const task = deps.repo.getTask(wave.id, taskId);
     if (!task) {
       throw new AppError('BRANCH_TASK_NOT_FOUND', `找不到分支任务：${taskId}`, 404);
     }
+    const promptText = buildVerificationFailureFeedbackPrompt({
+      branchName: task.branchName,
+      exclusivePaths: task.exclusivePaths,
+      commandResults: input.commandResults ?? [],
+      outOfScopeFiles: input.outOfScopeFiles ?? task.gitState?.outOfScopeFiles ?? [],
+      extraNote: input.extraNote,
+    });
+    return sendTaskFollowUp(projectId, wave.id, task.id, { promptText }, signal);
+  }
+
+  async function resolveTaskApproval(
+    projectId: string,
+    waveId: string,
+    taskId: string,
+    input: ResolveCloudTaskApprovalRequest,
+    signal?: AbortSignal,
+  ): Promise<BranchWaveDetail> {
+    const wave = requireWave(projectId, waveId);
+    const task = deps.repo.getTask(wave.id, taskId);
+    if (!task) {
+      throw new AppError('BRANCH_TASK_NOT_FOUND', `找不到分支任务：${taskId}`, 404);
+    }
+
+    if (input.action === 'remote_approve') {
+      if (task.executor !== 'cloud-web' || !task.cloudBinding?.tabId) {
+        throw new AppError('BRANCH_TASK_NOT_CLOUD', '该任务尚未绑定云端浏览器标签页。', 409);
+      }
+      if (!task.pendingApproval) {
+        throw new AppError('APPROVAL_NOT_PENDING', '当前任务没有待处理的审批请求。', 409);
+      }
+      const provider = cloudSessionProviders.get(task.cloudBinding.providerId);
+      if (!provider) {
+        throw new AppError(
+          'CLOUD_PROVIDER_NOT_FOUND',
+          `不支持的云端会话提供方：${task.cloudBinding.providerId}`,
+          400,
+        );
+      }
+      const driver = createDriver({
+        projectId,
+        runId: randomUUID(),
+        allowedOrigins: [new URL(task.cloudBinding.entryUrl).origin],
+      });
+      await remoteApproveLowRiskCloudAction({
+        tabId: task.cloudBinding.tabId,
+        pendingApproval: task.pendingApproval,
+        approvalId: input.approvalId,
+        actionName: input.actionName,
+        provider,
+        driver,
+        signal,
+      });
+    }
+
     watcher.clearTask(task.id);
     const nextStatus: BranchTaskStatus =
-      input.action === 'resume' ? 'running' : 'needs_human_review';
+      input.action === 'mark_needs_review' ? 'needs_human_review' : 'running';
     deps.repo.upsertTask({
       ...task,
       status: nextStatus,
@@ -906,6 +1013,242 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
       updatedAt: now(),
     });
     return buildWaveDetail(requireWave(projectId, wave.id));
+  }
+
+  async function planDesignDocDiff(
+    projectId: string,
+    waveId: string,
+    input: PlanDesignDocDiffRequest = {},
+    signal?: AbortSignal,
+  ): Promise<PlanDesignDocDiffResponse> {
+    const repoPath = requireProjectRoot(projectId);
+    const wave = requireWave(projectId, waveId);
+    const docPath = input.designDocPath ?? wave.designDocPath;
+    if (!docPath) {
+      throw new AppError(
+        'DESIGN_DOC_PATH_MISSING',
+        '当前波次未绑定设计文档路径，请先指定 designDocPath。',
+        400,
+      );
+    }
+    const tasks = deps.repo.listTasksByWave(wave.id);
+    return computeDesignDocDiffPlan({
+      repoPath,
+      baseCommit: wave.baseCommit,
+      designDocPath: docPath,
+      tasks,
+      signal,
+    });
+  }
+
+  async function dispatchDesignDocDelta(
+    projectId: string,
+    waveId: string,
+    input: DispatchDesignDocDeltaRequest,
+    signal?: AbortSignal,
+  ): Promise<DispatchDesignDocDeltaResponse> {
+    const wave = requireWave(projectId, waveId);
+    const extendMaxTurns = input.extendMaxTurns ?? true;
+    const results: DispatchDesignDocDeltaResponse['results'] = [];
+
+    for (const item of input.items) {
+      signal?.throwIfAborted();
+      const task = deps.repo.getTask(wave.id, item.taskId);
+      if (!task) {
+        results.push({
+          taskId: item.taskId,
+          ok: false,
+          status: 'failed',
+          error: `找不到分支任务：${item.taskId}`,
+        });
+        continue;
+      }
+      if (task.status === 'closed' || task.status === 'merged') {
+        results.push({
+          taskId: task.id,
+          ok: false,
+          status: task.status,
+          error: '已关闭或已合并的任务不支持增量派发。',
+        });
+        continue;
+      }
+
+      const cloudBinding = task.executor === 'cloud-web' ? task.cloudBinding : undefined;
+      const tabId = cloudBinding?.tabId;
+      if (cloudBinding && tabId) {
+        const binding = cloudBinding;
+        try {
+          const provider = cloudSessionProviders.get(binding.providerId);
+          if (!provider) {
+            throw new AppError(
+              'CLOUD_PROVIDER_NOT_FOUND',
+              `不支持的云端会话提供方：${binding.providerId}`,
+              400,
+            );
+          }
+
+          let effectiveMaxTurns = binding.maxTurns;
+          if (extendMaxTurns && binding.turnCount >= effectiveMaxTurns) {
+            effectiveMaxTurns = Math.min(20, binding.turnCount + 1);
+          }
+
+          const driver = createDriver({
+            projectId,
+            runId: randomUUID(),
+            allowedOrigins: [new URL(binding.entryUrl).origin],
+          });
+
+          const sent = await sendCloudFollowUpPrompt({
+            tabId,
+            promptText: item.promptText,
+            provider,
+            driver,
+            turnCount: binding.turnCount,
+            maxTurns: effectiveMaxTurns,
+            signal,
+          });
+
+          watcher.clearTask(task.id);
+          deps.repo.upsertTask({
+            ...task,
+            status: 'running',
+            cloudBinding: {
+              ...binding,
+              turnCount: sent.turnCount,
+              maxTurns: effectiveMaxTurns,
+            },
+            pendingApproval: null,
+            updatedAt: now(),
+          });
+
+          results.push({
+            taskId: task.id,
+            ok: true,
+            status: 'running',
+            turnCount: sent.turnCount,
+            maxTurns: effectiveMaxTurns,
+          });
+        } catch (error) {
+          if (signal?.aborted) throw error;
+          results.push({
+            taskId: task.id,
+            ok: false,
+            status: task.status,
+            turnCount: binding.turnCount,
+            maxTurns: binding.maxTurns,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+      } else {
+        // Local worktree or not-yet-launched cloud task: append delta note into promptText.
+        const mergedPrompt =
+          `${task.promptText ? `${task.promptText}\n\n` : ''}--- 增量文档变更 ---\n${item.promptText}`.slice(
+            0,
+            32_000,
+          );
+        deps.repo.upsertTask({
+          ...task,
+          promptText: mergedPrompt,
+          updatedAt: now(),
+        });
+        results.push({
+          taskId: task.id,
+          ok: true,
+          status: task.status,
+        });
+      }
+    }
+
+    return {
+      results,
+      detail: buildWaveDetail(requireWave(projectId, wave.id)),
+    };
+  }
+
+  function closeTask(projectId: string, waveId: string, taskId: string): CloseBranchTaskResponse {
+    const wave = requireWave(projectId, waveId);
+    const task = deps.repo.getTask(wave.id, taskId);
+    if (!task) {
+      throw new AppError('BRANCH_TASK_NOT_FOUND', `找不到分支任务：${taskId}`, 404);
+    }
+    watcher.clearTask(task.id);
+    const closedTabId = task.cloudBinding?.tabId ?? null;
+    const nextCloudBinding = task.cloudBinding
+      ? (() => {
+          const { tabId: _removedTabId, ...rest } = task.cloudBinding;
+          return rest;
+        })()
+      : undefined;
+
+    deps.repo.upsertTask({
+      ...task,
+      status: 'closed',
+      ...(nextCloudBinding !== undefined ? { cloudBinding: nextCloudBinding } : {}),
+      pendingApproval: null,
+      updatedAt: now(),
+    });
+
+    return {
+      taskId: task.id,
+      status: 'closed',
+      closedTabId,
+      detail: buildWaveDetail(requireWave(projectId, wave.id)),
+    };
+  }
+
+  function reopenTask(projectId: string, waveId: string, taskId: string): BranchWaveDetail {
+    const wave = requireWave(projectId, waveId);
+    const task = deps.repo.getTask(wave.id, taskId);
+    if (!task) {
+      throw new AppError('BRANCH_TASK_NOT_FOUND', `找不到分支任务：${taskId}`, 404);
+    }
+    if (task.status !== 'closed') {
+      throw new AppError('BRANCH_TASK_NOT_CLOSED', '仅已关闭的任务支持重新打开。', 409);
+    }
+    watcher.clearTask(task.id);
+    deps.repo.upsertTask({
+      ...task,
+      status: 'draft',
+      pendingApproval: null,
+      updatedAt: now(),
+    });
+    return buildWaveDetail(requireWave(projectId, wave.id));
+  }
+
+  function cleanupMergedTasks(projectId: string, waveId: string): CleanupMergedTasksResponse {
+    const wave = requireWave(projectId, waveId);
+    const tasks = deps.repo.listTasksByWave(wave.id);
+    const cleanedTaskIds: string[] = [];
+    const closedTabIds: string[] = [];
+    const timestamp = now();
+
+    for (const task of tasks) {
+      if (task.status !== 'merged') continue;
+      watcher.clearTask(task.id);
+      cleanedTaskIds.push(task.id);
+      if (task.cloudBinding?.tabId) {
+        closedTabIds.push(task.cloudBinding.tabId);
+      }
+      const nextCloudBinding = task.cloudBinding
+        ? (() => {
+            const { tabId: _removedTabId, ...rest } = task.cloudBinding;
+            return rest;
+          })()
+        : undefined;
+      deps.repo.upsertTask({
+        ...task,
+        status: 'closed',
+        ...(nextCloudBinding !== undefined ? { cloudBinding: nextCloudBinding } : {}),
+        pendingApproval: null,
+        updatedAt: timestamp,
+      });
+    }
+
+    return {
+      cleanedTaskIds,
+      closedTabIds,
+      detail: buildWaveDetail(requireWave(projectId, wave.id)),
+    };
   }
 
   return {
@@ -924,7 +1267,13 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
     rollbackWaveMerge,
     pollCloudTasks,
     sendTaskFollowUp,
+    feedbackTaskFailure,
     resolveTaskApproval,
+    planDesignDocDiff,
+    dispatchDesignDocDelta,
+    closeTask,
+    reopenTask,
+    cleanupMergedTasks,
   };
 }
 

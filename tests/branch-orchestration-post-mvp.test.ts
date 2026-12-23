@@ -1,0 +1,560 @@
+/**
+ * @file 覆盖 Post-MVP（低风险审批远程二次核验批准、验收失败日志回灌、设计文档 Diff 增量派发、单分支关闭/重开与一键清理已合并）的单元测试与真实 Git 夹具测试。
+ * @implementation 按 TDD 方式验证安全 fail-closed 边界（高/未知风险拒绝远程点击、页面漂移拦截、maxTurns 停机、路径穿越拦截与清理标签回收）。
+ * @updated 2026-12-23T03:10:00+08:00
+ */
+import assert from 'node:assert/strict';
+import { execFile as execFileCb } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { promisify } from 'node:util';
+import type { BranchTaskCard, OrchestrationWave } from '../shared/branch-orchestration/index.js';
+import type { BranchOrchestrationRepository } from '../server/db/repositories/branch-orchestration.js';
+import {
+  buildVerificationFailureFeedbackPrompt,
+  extractApprovalRequestFromSnapshot,
+  remoteApproveLowRiskCloudAction,
+} from '../server/modules/branch-orchestration/cloud-watcher.js';
+import { createBranchOrchestrationService } from '../server/modules/branch-orchestration/service.js';
+import type { CloudSessionBrowserDriver } from '../server/modules/cloud-sessions/index.js';
+import { geminiWebProvider } from '../server/modules/cloud-sessions/index.js';
+
+const execFile = promisify(execFileCb);
+
+async function git(cwd: string, args: string[]): Promise<string> {
+  const { stdout } = await execFile('git', args, { cwd });
+  return stdout.trim();
+}
+
+async function createTempGitRepo(): Promise<{
+  repoDir: string;
+  worktreeRoot: string;
+  baseCommit: string;
+  cleanup: () => void;
+}> {
+  const root = mkdtempSync(join(tmpdir(), 'atelier-post-mvp-'));
+  const repoDir = join(root, 'repo');
+  const worktreeRoot = join(root, 'worktrees');
+  await execFile('mkdir', ['-p', repoDir, worktreeRoot]);
+  await git(repoDir, ['init', '-b', 'main']);
+  await git(repoDir, ['config', 'user.email', 'test@atelier.local']);
+  await git(repoDir, ['config', 'user.name', 'Atelier Test']);
+  writeFileSync(join(repoDir, 'README.md'), '# Repo\n', 'utf8');
+  writeFileSync(join(repoDir, 'design.md'), '# Design\n\n## Alpha\nInitial spec.\n', 'utf8');
+  await git(repoDir, ['add', '.']);
+  await git(repoDir, ['commit', '-m', 'init']);
+  const baseCommit = await git(repoDir, ['rev-parse', 'HEAD']);
+  return {
+    repoDir,
+    worktreeRoot,
+    baseCommit,
+    cleanup: () => rmSync(root, { recursive: true, force: true }),
+  };
+}
+
+function createMemoryRepo(): BranchOrchestrationRepository {
+  const waves = new Map<string, OrchestrationWave>();
+  const tasks = new Map<string, BranchTaskCard>();
+  return {
+    createWave(wave) {
+      const copy = structuredClone(wave);
+      waves.set(wave.id, copy);
+      return copy;
+    },
+    createWaveWithTasks(wave, initialTasks) {
+      const copy = structuredClone(wave);
+      waves.set(wave.id, copy);
+      const taskCopies = initialTasks.map((t) => {
+        const tc = structuredClone(t);
+        tasks.set(`${wave.id}:${t.id}`, tc);
+        return tc;
+      });
+      return { wave: copy, tasks: taskCopies };
+    },
+    getWave(projectId, waveId) {
+      const w = waves.get(waveId);
+      return w && w.projectId === projectId ? structuredClone(w) : undefined;
+    },
+    listWavesByProject(projectId) {
+      return [...waves.values()]
+        .filter((w) => w.projectId === projectId)
+        .map((w) => structuredClone(w));
+    },
+    updateWaveStatus(projectId, waveId, status, updatedAt, checkpointCommit) {
+      const w = waves.get(waveId);
+      if (!w || w.projectId !== projectId) return false;
+      waves.set(waveId, {
+        ...w,
+        status,
+        updatedAt,
+        ...(checkpointCommit !== undefined
+          ? { checkpointCommit: checkpointCommit ?? undefined }
+          : {}),
+      });
+      return true;
+    },
+    deleteWave(projectId, waveId) {
+      const w = waves.get(waveId);
+      if (!w || w.projectId !== projectId) return false;
+      waves.delete(waveId);
+      for (const key of [...tasks.keys()]) {
+        if (key.startsWith(`${waveId}:`)) tasks.delete(key);
+      }
+      return true;
+    },
+    upsertTask(task) {
+      const copy = structuredClone(task);
+      tasks.set(`${task.waveId}:${task.id}`, copy);
+      return copy;
+    },
+    getTask(waveId, taskId) {
+      const t = tasks.get(`${waveId}:${taskId}`);
+      return t ? structuredClone(t) : undefined;
+    },
+    listTasksByWave(waveId) {
+      return [...tasks.values()].filter((t) => t.waveId === waveId).map((t) => structuredClone(t));
+    },
+    updateTaskStatus(waveId, taskId, status, updatedAt) {
+      const t = tasks.get(`${waveId}:${taskId}`);
+      if (!t) return false;
+      tasks.set(`${waveId}:${taskId}`, { ...t, status, updatedAt });
+      return true;
+    },
+    bindTaskTicket() {
+      return true;
+    },
+    deleteTask(waveId, taskId) {
+      return tasks.delete(`${waveId}:${taskId}`);
+    },
+  };
+}
+
+test('remoteApproveLowRiskCloudAction approves low-risk action after live snapshot verification', async () => {
+  const lowRiskSnap = [
+    'url: https://gemini.google.com/app/chat-low',
+    '- text "Run unit test suite in sandbox"',
+    '- button "Allow" [ref=r2-10]',
+    '- button "Reject" [ref=r2-11]',
+  ].join('\n');
+  const pending = extractApprovalRequestFromSnapshot(lowRiskSnap, '2026-12-23T03:00:00.000Z');
+  assert.ok(pending);
+  assert.equal(pending.riskLevel, 'low');
+
+  const calls: Array<Parameters<CloudSessionBrowserDriver['invoke']>[0]> = [];
+  const driver: CloudSessionBrowserDriver = {
+    async invoke(call) {
+      calls.push(call);
+      if (call.name === 'browser_snapshot' && !call.args.find) {
+        // Fresh ref differs from original snapshot (r9-42 vs r2-10) — semantic fingerprint still matches!
+        return {
+          text: lowRiskSnap.replace('r2-10', 'r9-42').replace('r2-11', 'r9-43'),
+        };
+      }
+      if (call.name === 'browser_snapshot' && call.args.find) {
+        return { text: '- button "Allow" [ref=r9-42]' };
+      }
+      if (call.name === 'browser_click') {
+        return { text: 'clicked' };
+      }
+      return { text: '' };
+    },
+  };
+
+  const result = await remoteApproveLowRiskCloudAction({
+    tabId: 'tab-low-1',
+    pendingApproval: pending,
+    approvalId: pending.id,
+    provider: geminiWebProvider,
+    driver,
+  });
+
+  assert.equal(result.approvalId, pending.id);
+  assert.equal(result.approvedActionName, 'Allow');
+  assert.ok(
+    calls.some((c) => c.name === 'browser_click' && c.args.ref === 'r9-42'),
+    'must click freshly re-verified ref',
+  );
+});
+
+test('remoteApproveLowRiskCloudAction fails closed on high-risk or drifted approvals', async () => {
+  const highRiskSnap = [
+    'url: https://gemini.google.com/app/chat-high',
+    '- text "Execute git push --force to production"',
+    '- button "Approve" [ref=r1-1]',
+  ].join('\n');
+  const highPending = extractApprovalRequestFromSnapshot(highRiskSnap, '2026-12-23T03:00:00.000Z');
+  assert.ok(highPending);
+  assert.equal(highPending.riskLevel, 'high');
+
+  let clicked = false;
+  const driver: CloudSessionBrowserDriver = {
+    async invoke(call) {
+      if (call.name === 'browser_click') clicked = true;
+      return { text: highRiskSnap };
+    },
+  };
+
+  await assert.rejects(
+    () =>
+      remoteApproveLowRiskCloudAction({
+        tabId: 'tab-high-1',
+        pendingApproval: highPending,
+        approvalId: highPending.id,
+        provider: geminiWebProvider,
+        driver,
+      }),
+    (err: { code?: string }) => err.code === 'APPROVAL_RISK_TOO_HIGH',
+  );
+  assert.equal(clicked, false);
+
+  // Drift test: detected low-risk, but live page mutated to different approval
+  const lowRiskSnap = [
+    'url: https://gemini.google.com/app/chat-drift',
+    '- text "Run lint check"',
+    '- button "Allow" [ref=r1-1]',
+  ].join('\n');
+  const lowPending = extractApprovalRequestFromSnapshot(lowRiskSnap, '2026-12-23T03:00:00.000Z');
+  assert.ok(lowPending);
+  assert.equal(lowPending.riskLevel, 'low');
+
+  const driftedDriver: CloudSessionBrowserDriver = {
+    async invoke(call) {
+      if (call.name === 'browser_click') clicked = true;
+      return {
+        text: [
+          'url: https://gemini.google.com/app/chat-drift',
+          '- text "Run rm -rf build and deploy production"',
+          '- button "Allow" [ref=r5-9]',
+        ].join('\n'),
+      };
+    },
+  };
+
+  await assert.rejects(
+    () =>
+      remoteApproveLowRiskCloudAction({
+        tabId: 'tab-drift-1',
+        pendingApproval: lowPending,
+        approvalId: lowPending.id,
+        provider: geminiWebProvider,
+        driver: driftedDriver,
+      }),
+    (err: { code?: string }) => err.code === 'APPROVAL_DRIFT_DETECTED',
+  );
+  assert.equal(clicked, false);
+});
+
+test('buildVerificationFailureFeedbackPrompt summarizes failed commands and out-of-scope files', () => {
+  const prompt = buildVerificationFailureFeedbackPrompt({
+    branchName: 'feat/alpha',
+    exclusivePaths: ['src/alpha/**'],
+    commandResults: [
+      {
+        command: 'npm test',
+        exitCode: 1,
+        timedOut: false,
+        durationMs: 320,
+        output: 'AssertionError: expected 2 to equal 3',
+      },
+      { command: 'npm run lint', exitCode: 0, timedOut: false, durationMs: 100, output: 'ok' },
+    ],
+    outOfScopeFiles: ['src/beta/unrelated.ts'],
+  });
+
+  assert.match(prompt, /feat\/alpha/);
+  assert.match(prompt, /npm test/);
+  assert.match(prompt, /AssertionError: expected 2 to equal 3/);
+  assert.match(prompt, /src\/beta\/unrelated\.ts/);
+  assert.doesNotMatch(prompt, /npm run lint/);
+});
+
+test('verifyTask with autoFeedbackOnFailure feeds back failure logs to cloud session and stops at maxTurns', async () => {
+  const fixture = await createTempGitRepo();
+  try {
+    await git(fixture.repoDir, ['checkout', '-b', 'feat/failing-branch']);
+    writeFileSync(join(fixture.repoDir, 'alpha.txt'), 'broken\n', 'utf8');
+    await git(fixture.repoDir, ['add', 'alpha.txt']);
+    await git(fixture.repoDir, ['commit', '-m', 'add alpha']);
+    await git(fixture.repoDir, ['checkout', 'main']);
+
+    const typedPrompts: string[] = [];
+    const driver: CloudSessionBrowserDriver = {
+      async invoke(call) {
+        if (call.name === 'browser_snapshot' && call.args.find) {
+          const findObj = call.args.find as { role?: string };
+          const role = findObj.role;
+          if (role === 'textbox') {
+            return { text: 'url: https://gemini.google.com/app/c1\n- textbox "Prompt" [ref=r1-1]' };
+          }
+          if (role === 'button') {
+            return { text: 'url: https://gemini.google.com/app/c1\n- button "Send" [ref=r1-2]' };
+          }
+        }
+        if (call.name === 'browser_type') {
+          typedPrompts.push(String(call.args.text ?? ''));
+          return { text: 'typed' };
+        }
+        return { text: 'ok' };
+      },
+    };
+
+    const repo = createMemoryRepo();
+    const service = createBranchOrchestrationService({
+      repo,
+      resolveProjectRoot: () => fixture.repoDir,
+      resolveWorktreeRoot: () => fixture.worktreeRoot,
+      createDriver: () => driver,
+    });
+
+    const detail = await service.createWave({
+      projectId: 'proj-1',
+      title: 'Auto-feedback Wave',
+      parentBranch: 'main',
+      tasks: [
+        {
+          id: 'task-1',
+          title: 'Failing task',
+          branchName: 'feat/failing-branch',
+          executor: 'cloud-web',
+          exclusivePaths: ['alpha.txt'],
+          sharedAppendPaths: [],
+          promptText: '',
+          dependsOnTaskIds: [],
+          verificationCommands: ['node -e "console.error(\'boom_test_fail\'); process.exit(1)"'],
+          cloudBinding: {
+            providerId: 'gemini-web',
+            entryUrl: 'https://gemini.google.com/app',
+            sessionKind: 'task',
+            launchMode: 'auto-send',
+            repoConnected: true,
+            tabId: 'tab-fb-1',
+            turnCount: 1,
+            maxTurns: 2,
+          },
+        },
+      ],
+    });
+
+    // First failure: turnCount 1 < maxTurns 2 -> auto-feedback sent, status becomes running, turnCount=2
+    const first = await service.verifyTask('proj-1', detail.wave.id, 'task-1', {
+      fetchRemote: false,
+      autoFeedbackOnFailure: true,
+    });
+    assert.equal(first.ok, false);
+    assert.equal(first.feedbackSent, true);
+    assert.equal(first.task.status, 'running');
+    assert.equal(first.task.cloudBinding?.turnCount, 2);
+    assert.equal(typedPrompts.length, 1);
+    assert.match(typedPrompts[0] ?? '', /boom_test_fail/);
+
+    // Second failure: turnCount 2 >= maxTurns 2 -> stops looping, transitions to needs_human_review
+    const second = await service.verifyTask('proj-1', detail.wave.id, 'task-1', {
+      fetchRemote: false,
+      autoFeedbackOnFailure: true,
+    });
+    assert.equal(second.ok, false);
+    assert.equal(second.feedbackSent, false);
+    assert.equal(second.task.status, 'needs_human_review');
+    assert.equal(typedPrompts.length, 1);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('planDesignDocDiff matches affected tasks, rejects path traversal, and dispatches delta with maxTurns extension', async () => {
+  const fixture = await createTempGitRepo();
+  try {
+    // Modify design.md on working tree to touch src/alpha/
+    writeFileSync(
+      join(fixture.repoDir, 'design.md'),
+      '# Design\n\n## Alpha\nUpdate src/alpha/worker.ts to emit structured metrics.\n',
+      'utf8',
+    );
+
+    const typedPrompts: string[] = [];
+    const driver: CloudSessionBrowserDriver = {
+      async invoke(call) {
+        if (call.name === 'browser_snapshot' && call.args.find) {
+          const findObj = call.args.find as { role?: string };
+          if (findObj.role === 'textbox') {
+            return { text: 'url: https://gemini.google.com/app/c2\n- textbox "Prompt" [ref=r1-1]' };
+          }
+          if (findObj.role === 'button') {
+            return { text: 'url: https://gemini.google.com/app/c2\n- button "Send" [ref=r1-2]' };
+          }
+        }
+        if (call.name === 'browser_type') {
+          typedPrompts.push(String(call.args.text ?? ''));
+          return { text: 'typed' };
+        }
+        return { text: 'ok' };
+      },
+    };
+
+    const repo = createMemoryRepo();
+    const service = createBranchOrchestrationService({
+      repo,
+      resolveProjectRoot: () => fixture.repoDir,
+      resolveWorktreeRoot: () => fixture.worktreeRoot,
+      createDriver: () => driver,
+    });
+
+    const detail = await service.createWave({
+      projectId: 'proj-1',
+      title: 'Doc Diff Wave',
+      parentBranch: 'main',
+      designDocPath: 'design.md',
+      tasks: [
+        {
+          id: 'task-alpha',
+          title: 'Alpha worker',
+          branchName: 'feat/alpha-worker',
+          executor: 'cloud-web',
+          exclusivePaths: ['src/alpha/**'],
+          sharedAppendPaths: [],
+          verificationCommands: [],
+          promptText: 'Initial alpha prompt',
+          dependsOnTaskIds: [],
+          cloudBinding: {
+            providerId: 'gemini-web',
+            entryUrl: 'https://gemini.google.com/app',
+            sessionKind: 'task',
+            launchMode: 'auto-send',
+            repoConnected: true,
+            tabId: 'tab-alpha-1',
+            turnCount: 3,
+            maxTurns: 3,
+          },
+        },
+        {
+          id: 'task-beta',
+          title: 'Beta styles',
+          branchName: 'feat/beta-styles',
+          executor: 'local-worktree',
+          exclusivePaths: ['src/beta/**'],
+          sharedAppendPaths: [],
+          verificationCommands: [],
+          promptText: 'Initial beta prompt',
+          dependsOnTaskIds: [],
+        },
+      ],
+    });
+
+    // Reject path traversal outside repo
+    await assert.rejects(
+      () => service.planDesignDocDiff('proj-1', detail.wave.id, { designDocPath: '../outside.md' }),
+      (err: { code?: string }) => err.code === 'DESIGN_DOC_PATH_INVALID',
+    );
+
+    const plan = await service.planDesignDocDiff('proj-1', detail.wave.id);
+    assert.equal(plan.hasChanges, true);
+    assert.equal(plan.drafts.length, 1);
+    assert.equal(plan.drafts[0]?.taskId, 'task-alpha');
+    assert.match(plan.drafts[0]?.suggestedPrompt ?? '', /src\/alpha\/worker\.ts/);
+
+    // Dispatch delta with extendMaxTurns=true even though turnCount === maxTurns (3/3 -> 4/4)
+    const dispatched = await service.dispatchDesignDocDelta('proj-1', detail.wave.id, {
+      extendMaxTurns: true,
+      items: [{ taskId: 'task-alpha', promptText: plan.drafts[0]!.suggestedPrompt }],
+    });
+    assert.equal(dispatched.results.length, 1);
+    assert.equal(dispatched.results[0]?.ok, true);
+    assert.equal(dispatched.results[0]?.turnCount, 4);
+    assert.equal(dispatched.results[0]?.maxTurns, 4);
+    assert.equal(typedPrompts.length, 1);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('closeTask, reopenTask, and cleanupMergedTasks manage lifecycle and return closedTabIds while preserving sessionUrl', async () => {
+  const fixture = await createTempGitRepo();
+  try {
+    const repo = createMemoryRepo();
+    const service = createBranchOrchestrationService({
+      repo,
+      resolveProjectRoot: () => fixture.repoDir,
+      resolveWorktreeRoot: () => fixture.worktreeRoot,
+    });
+
+    const detail = await service.createWave({
+      projectId: 'proj-1',
+      title: 'Lifecycle Wave',
+      parentBranch: 'main',
+      tasks: [
+        {
+          id: 'task-active',
+          title: 'Active cloud task',
+          branchName: 'feat/active-1',
+          executor: 'cloud-web',
+          exclusivePaths: ['src/a/**'],
+          sharedAppendPaths: [],
+          verificationCommands: [],
+          promptText: '',
+          dependsOnTaskIds: [],
+          cloudBinding: {
+            providerId: 'gemini-web',
+            entryUrl: 'https://gemini.google.com/app',
+            sessionKind: 'task',
+            launchMode: 'auto-send',
+            repoConnected: true,
+            tabId: 'tab-active-1',
+            sessionUrl: 'https://gemini.google.com/app/saved-1',
+            turnCount: 1,
+            maxTurns: 3,
+          },
+        },
+        {
+          id: 'task-merged',
+          title: 'Merged cloud task',
+          branchName: 'feat/merged-1',
+          executor: 'cloud-web',
+          exclusivePaths: ['src/b/**'],
+          sharedAppendPaths: [],
+          verificationCommands: [],
+          promptText: '',
+          dependsOnTaskIds: [],
+          cloudBinding: {
+            providerId: 'gemini-web',
+            entryUrl: 'https://gemini.google.com/app',
+            sessionKind: 'task',
+            launchMode: 'auto-send',
+            repoConnected: true,
+            tabId: 'tab-merged-1',
+            sessionUrl: 'https://gemini.google.com/app/saved-2',
+            turnCount: 1,
+            maxTurns: 3,
+          },
+        },
+      ],
+    });
+
+    service.updateTaskStatus('proj-1', detail.wave.id, 'task-merged', 'merged');
+
+    // Close active task
+    const closed = service.closeTask('proj-1', detail.wave.id, 'task-active');
+    assert.equal(closed.status, 'closed');
+    assert.equal(closed.closedTabId, 'tab-active-1');
+    const closedTask = closed.detail.tasks.find((t) => t.id === 'task-active');
+    assert.equal(closedTask?.cloudBinding?.tabId, undefined);
+    assert.equal(closedTask?.cloudBinding?.sessionUrl, 'https://gemini.google.com/app/saved-1');
+
+    // Reopen closed task
+    const reopened = service.reopenTask('proj-1', detail.wave.id, 'task-active');
+    const reopenedTask = reopened.tasks.find((t) => t.id === 'task-active');
+    assert.equal(reopenedTask?.status, 'draft');
+    assert.equal(reopenedTask?.cloudBinding?.sessionUrl, 'https://gemini.google.com/app/saved-1');
+
+    // Cleanup merged tasks
+    const cleaned = service.cleanupMergedTasks('proj-1', detail.wave.id);
+    assert.deepEqual(cleaned.cleanedTaskIds, ['task-merged']);
+    assert.deepEqual(cleaned.closedTabIds, ['tab-merged-1']);
+    const mergedAfter = cleaned.detail.tasks.find((t) => t.id === 'task-merged');
+    assert.equal(mergedAfter?.status, 'closed');
+    assert.equal(mergedAfter?.cloudBinding?.tabId, undefined);
+  } finally {
+    fixture.cleanup();
+  }
+});

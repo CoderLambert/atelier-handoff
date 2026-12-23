@@ -7,9 +7,12 @@ import { AppError } from '#shared/errors.js';
 import {
   createBranchTaskInputSchema,
   createWaveRequestSchema,
+  dispatchDesignDocDeltaRequestSchema,
   dryRunMergeWaveRequestSchema,
+  feedbackTaskFailureRequestSchema,
   launchWaveCloudTasksRequestSchema,
   mergeWaveRequestSchema,
+  planDesignDocDiffRequestSchema,
   pollWaveCloudSessionsRequestSchema,
   resolveCloudTaskApprovalRequestSchema,
   rollbackWaveMergeRequestSchema,
@@ -183,6 +186,25 @@ export function createBranchOrchestrationRoutes(service: BranchOrchestrationServ
       });
     }
 
+    // POST /api/branch-orchestration/waves/:waveId/tasks/:taskId/feedback-failure?projectId=...
+    if (
+      method === 'POST' &&
+      parts.length === 7 &&
+      parts[4] === 'tasks' &&
+      parts[6] === 'feedback-failure'
+    ) {
+      const taskId = parts[5];
+      if (!taskId) return false;
+      return withClientDisconnect(res, async (signal) => {
+        const projectId = requireProjectId(url);
+        const input = feedbackTaskFailureRequestSchema.parse(await body(req, 256 * 1024));
+        return json(
+          res,
+          await service.feedbackTaskFailure(projectId, waveId, taskId, input, signal),
+        );
+      });
+    }
+
     // POST /api/branch-orchestration/waves/:waveId/tasks/:taskId/approval?projectId=...
     if (
       method === 'POST' &&
@@ -192,11 +214,54 @@ export function createBranchOrchestrationRoutes(service: BranchOrchestrationServ
     ) {
       const taskId = parts[5];
       if (!taskId) return false;
-      return withClientDisconnect(res, async () => {
+      return withClientDisconnect(res, async (signal) => {
         const projectId = requireProjectId(url);
         const input = resolveCloudTaskApprovalRequestSchema.parse(await body(req, 64 * 1024));
-        return json(res, service.resolveTaskApproval(projectId, waveId, taskId, input));
+        return json(
+          res,
+          await service.resolveTaskApproval(projectId, waveId, taskId, input, signal),
+        );
       });
+    }
+
+    // POST /api/branch-orchestration/waves/:waveId/design-doc-diff?projectId=...
+    if (method === 'POST' && parts.length === 5 && parts[4] === 'design-doc-diff') {
+      return withClientDisconnect(res, async (signal) => {
+        const projectId = requireProjectId(url);
+        const input = planDesignDocDiffRequestSchema.parse(await body(req, 64 * 1024));
+        return json(res, await service.planDesignDocDiff(projectId, waveId, input, signal));
+      });
+    }
+
+    // POST /api/branch-orchestration/waves/:waveId/dispatch-doc-delta?projectId=...
+    if (method === 'POST' && parts.length === 5 && parts[4] === 'dispatch-doc-delta') {
+      return withClientDisconnect(res, async (signal) => {
+        const projectId = requireProjectId(url);
+        const input = dispatchDesignDocDeltaRequestSchema.parse(await body(req, 512 * 1024));
+        return json(res, await service.dispatchDesignDocDelta(projectId, waveId, input, signal));
+      });
+    }
+
+    // POST /api/branch-orchestration/waves/:waveId/cleanup-merged?projectId=...
+    if (method === 'POST' && parts.length === 5 && parts[4] === 'cleanup-merged') {
+      const projectId = requireProjectId(url);
+      return json(res, service.cleanupMergedTasks(projectId, waveId));
+    }
+
+    // POST /api/branch-orchestration/waves/:waveId/tasks/:taskId/close?projectId=...
+    if (method === 'POST' && parts.length === 7 && parts[4] === 'tasks' && parts[6] === 'close') {
+      const taskId = parts[5];
+      if (!taskId) return false;
+      const projectId = requireProjectId(url);
+      return json(res, service.closeTask(projectId, waveId, taskId));
+    }
+
+    // POST /api/branch-orchestration/waves/:waveId/tasks/:taskId/reopen?projectId=...
+    if (method === 'POST' && parts.length === 7 && parts[4] === 'tasks' && parts[6] === 'reopen') {
+      const taskId = parts[5];
+      if (!taskId) return false;
+      const projectId = requireProjectId(url);
+      return json(res, service.reopenTask(projectId, waveId, taskId));
     }
 
     return false;

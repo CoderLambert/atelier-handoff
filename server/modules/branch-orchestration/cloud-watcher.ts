@@ -10,6 +10,7 @@ import type {
   BranchTaskStatus,
   CloudApprovalAction,
   CloudApprovalRequest,
+  VerificationCommandResult,
 } from '#shared/branch-orchestration/index.js';
 import { LocalGit } from '#server/modules/git/git-cli.js';
 import type {
@@ -560,4 +561,151 @@ export async function sendCloudFollowUpPrompt(options: {
   }
 
   return { turnCount: options.turnCount + 1 };
+}
+
+export interface RemoteApproveLowRiskResult {
+  readonly approvalId: string;
+  readonly approvedRole: string;
+  readonly approvedActionName: string;
+}
+
+export async function remoteApproveLowRiskCloudAction(options: {
+  tabId: string;
+  pendingApproval: CloudApprovalRequest;
+  approvalId?: string;
+  actionName?: string;
+  provider: CloudSessionProvider;
+  driver: CloudSessionBrowserDriver;
+  signal?: AbortSignal;
+}): Promise<RemoteApproveLowRiskResult> {
+  const { pendingApproval } = options;
+  if (pendingApproval.riskLevel !== 'low') {
+    throw new AppError(
+      'APPROVAL_RISK_TOO_HIGH',
+      `该审批风险等级为 ${pendingApproval.riskLevel}，仅允许低风险（low）动作远程批准；请使用单标签人工接管确认。`,
+      409,
+    );
+  }
+  if (options.approvalId && options.approvalId !== pendingApproval.id) {
+    throw new AppError(
+      'APPROVAL_DRIFT_DETECTED',
+      '审批记录已过期或与当前待审批指纹不一致，请刷新状态后确认。',
+      409,
+    );
+  }
+
+  const targetAction =
+    (options.actionName
+      ? pendingApproval.actions.find(
+          (a) => a.kind === 'approve' && a.name.trim() === options.actionName?.trim(),
+        )
+      : undefined) ?? pendingApproval.actions.find((a) => a.kind === 'approve');
+  if (!targetAction) {
+    throw new AppError(
+      'APPROVAL_ACTION_NOT_FOUND',
+      '当前待审批上下文中未找到可执行的批准动作。',
+      409,
+    );
+  }
+
+  // Live re-verification before clicking: confirm no auth wall and exact semantic fingerprint match.
+  const liveSnap = await options.driver.invoke(
+    { name: 'browser_snapshot', tabId: options.tabId, args: { maxNodes: 250 } },
+    options.signal,
+  );
+  const liveText = liveSnap.text ?? '';
+  const liveUrl = parseSnapshotUrl(liveText);
+  if (liveUrl && options.provider.isAuthWallUrl(liveUrl)) {
+    throw new AppError(
+      'CLOUD_AUTH_REQUIRED',
+      '当前云端会话已跳转到登录/验证页，已阻止远程批准；请先单标签人工接管完成登录。',
+      409,
+    );
+  }
+
+  const liveApproval = extractApprovalRequestFromSnapshot(liveText, new Date().toISOString());
+  if (!liveApproval || liveApproval.riskLevel !== 'low' || liveApproval.id !== pendingApproval.id) {
+    throw new AppError(
+      'APPROVAL_DRIFT_DETECTED',
+      '二次核验发现页面审批内容已发生变化或风险升级，已安全中止远程批准，请单标签人工接管。',
+      409,
+    );
+  }
+
+  const findSnap = await options.driver.invoke(
+    {
+      name: 'browser_snapshot',
+      tabId: options.tabId,
+      args: { find: { role: targetAction.role, name: targetAction.name } },
+    },
+    options.signal,
+  );
+  const freshRef = parseSnapshotFirstRef(findSnap.text ?? '');
+  if (!freshRef) {
+    throw new AppError(
+      'APPROVAL_DRIFT_DETECTED',
+      `未能定位待批准按钮「${targetAction.name}」，请单标签人工接管。`,
+      409,
+    );
+  }
+
+  await options.driver.invoke(
+    {
+      name: 'browser_click',
+      tabId: options.tabId,
+      args: { ref: freshRef },
+    },
+    options.signal,
+  );
+
+  return {
+    approvalId: pendingApproval.id,
+    approvedRole: targetAction.role,
+    approvedActionName: targetAction.name,
+  };
+}
+
+export function buildVerificationFailureFeedbackPrompt(options: {
+  branchName: string;
+  exclusivePaths: string[];
+  commandResults: VerificationCommandResult[];
+  outOfScopeFiles: string[];
+  extraNote?: string;
+}): string {
+  const sections: string[] = [
+    `本地隔离验收未通过，请在分支 \`${options.branchName}\` 上修复以下问题后重新提交并推送：`,
+  ];
+
+  const failedCommands = options.commandResults.filter((r) => r.exitCode !== 0 || r.timedOut);
+  if (failedCommands.length > 0) {
+    sections.push('### 失败的验收命令');
+    for (const item of failedCommands) {
+      const tail = item.output.trim().slice(-1_500);
+      const statusLabel = item.timedOut ? '超时' : `退出码 ${item.exitCode}`;
+      sections.push(
+        `- 命令：\`${item.command}\`（${statusLabel}）\n\`\`\`\n${tail || '(无输出)'}\n\`\`\``,
+      );
+    }
+  }
+
+  if (options.outOfScopeFiles.length > 0) {
+    sections.push(
+      `### 越界修改告警\n以下文件超出了约定路径边界，请还原或移回约定目录：\n${options.outOfScopeFiles
+        .slice(0, 30)
+        .map((f) => `- ${f}`)
+        .join('\n')}`,
+    );
+  }
+
+  if (options.exclusivePaths.length > 0) {
+    sections.push(
+      `### 路径约束\n请仅修改以下路径范围内的文件：${options.exclusivePaths.join(', ')}`,
+    );
+  }
+
+  if (options.extraNote?.trim()) {
+    sections.push(`### 补充说明\n${options.extraNote.trim()}`);
+  }
+
+  return sections.join('\n\n').slice(0, 12_000);
 }

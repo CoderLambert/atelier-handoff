@@ -8,14 +8,21 @@ import { z } from 'zod';
 import {
   branchWaveDetailSchema,
   branchWaveListResponseSchema,
+  cleanupMergedTasksResponseSchema,
+  closeBranchTaskResponseSchema,
   createWaveRequestSchema,
+  dispatchDesignDocDeltaRequestSchema,
+  dispatchDesignDocDeltaResponseSchema,
   dryRunMergeWaveRequestSchema,
   dryRunMergeWaveResponseSchema,
+  feedbackTaskFailureRequestSchema,
   gitPreflightResultSchema,
   launchWaveCloudTasksRequestSchema,
   launchWaveCloudTasksResponseSchema,
   mergeWaveRequestSchema,
   mergeWaveResponseSchema,
+  planDesignDocDiffRequestSchema,
+  planDesignDocDiffResponseSchema,
   pollWaveCloudSessionsRequestSchema,
   pollWaveCloudSessionsResponseSchema,
   resolveCloudTaskApprovalRequestSchema,
@@ -28,9 +35,12 @@ import {
   verifyBranchTaskResponseSchema,
   type BranchTaskStatus,
   type CreateWaveRequest,
+  type DispatchDesignDocDeltaRequest,
   type DryRunMergeWaveRequest,
+  type FeedbackTaskFailureRequest,
   type LaunchWaveCloudTasksRequest,
   type MergeWaveRequest,
+  type PlanDesignDocDiffRequest,
   type PollWaveCloudSessionsRequest,
   type ResolveCloudTaskApprovalRequest,
   type RollbackWaveMergeRequest,
@@ -337,6 +347,133 @@ export function useResolveCloudTaskApproval(projectId: string) {
       ),
     onSuccess: (detail) => {
       queryClient.setQueryData(branchWaveKeys.detail(projectId, detail.wave.id), detail);
+    },
+  });
+}
+
+export function useFeedbackTaskFailure(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      waveId,
+      taskId,
+      payload = {},
+    }: {
+      waveId: string;
+      taskId: string;
+      payload?: FeedbackTaskFailureRequest;
+    }) =>
+      api(
+        `/api/branch-orchestration/waves/${encodeURIComponent(waveId)}/tasks/${encodeURIComponent(taskId)}/feedback-failure?projectId=${encodeURIComponent(projectId)}`,
+        {
+          method: 'POST',
+          body: feedbackTaskFailureRequestSchema.parse(payload),
+          schema: sendCloudTaskFollowUpResponseSchema,
+        },
+      ),
+    onSuccess: (response) => {
+      queryClient.setQueryData(
+        branchWaveKeys.detail(projectId, response.detail.wave.id),
+        response.detail,
+      );
+    },
+  });
+}
+
+export function usePlanDesignDocDiff(projectId: string) {
+  return useMutation({
+    mutationFn: ({
+      waveId,
+      payload = {},
+    }: {
+      waveId: string;
+      payload?: PlanDesignDocDiffRequest;
+    }) =>
+      api(
+        `/api/branch-orchestration/waves/${encodeURIComponent(waveId)}/design-doc-diff?projectId=${encodeURIComponent(projectId)}`,
+        {
+          method: 'POST',
+          body: planDesignDocDiffRequestSchema.parse(payload),
+          schema: planDesignDocDiffResponseSchema,
+        },
+      ),
+  });
+}
+
+export function useDispatchDesignDocDelta(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ waveId, payload }: { waveId: string; payload: DispatchDesignDocDeltaRequest }) =>
+      api(
+        `/api/branch-orchestration/waves/${encodeURIComponent(waveId)}/dispatch-doc-delta?projectId=${encodeURIComponent(projectId)}`,
+        {
+          method: 'POST',
+          body: dispatchDesignDocDeltaRequestSchema.parse(payload),
+          schema: dispatchDesignDocDeltaResponseSchema,
+        },
+      ),
+    onSuccess: (response) => {
+      queryClient.setQueryData(
+        branchWaveKeys.detail(projectId, response.detail.wave.id),
+        response.detail,
+      );
+    },
+  });
+}
+
+export function useCloseBranchTask(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ waveId, taskId }: { waveId: string; taskId: string }) =>
+      api(
+        `/api/branch-orchestration/waves/${encodeURIComponent(waveId)}/tasks/${encodeURIComponent(taskId)}/close?projectId=${encodeURIComponent(projectId)}`,
+        {
+          method: 'POST',
+          schema: closeBranchTaskResponseSchema,
+        },
+      ),
+    onSuccess: (response) => {
+      queryClient.setQueryData(
+        branchWaveKeys.detail(projectId, response.detail.wave.id),
+        response.detail,
+      );
+    },
+  });
+}
+
+export function useReopenBranchTask(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ waveId, taskId }: { waveId: string; taskId: string }) =>
+      api(
+        `/api/branch-orchestration/waves/${encodeURIComponent(waveId)}/tasks/${encodeURIComponent(taskId)}/reopen?projectId=${encodeURIComponent(projectId)}`,
+        {
+          method: 'POST',
+          schema: branchWaveDetailSchema,
+        },
+      ),
+    onSuccess: (detail) => {
+      queryClient.setQueryData(branchWaveKeys.detail(projectId, detail.wave.id), detail);
+    },
+  });
+}
+
+export function useCleanupMergedTasks(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (waveId: string) =>
+      api(
+        `/api/branch-orchestration/waves/${encodeURIComponent(waveId)}/cleanup-merged?projectId=${encodeURIComponent(projectId)}`,
+        {
+          method: 'POST',
+          schema: cleanupMergedTasksResponseSchema,
+        },
+      ),
+    onSuccess: (response) => {
+      queryClient.setQueryData(
+        branchWaveKeys.detail(projectId, response.detail.wave.id),
+        response.detail,
+      );
     },
   });
 }

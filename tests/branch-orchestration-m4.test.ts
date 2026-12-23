@@ -516,7 +516,7 @@ describe('M4 CloudSessionWatcher (3-signal >=10s settling, approval bubbling, fo
       assert.ok(polled.detail.tasks[0]?.pendingApproval);
 
       // User completes manual takeover & clicks resume -> clears pendingApproval and restores running
-      const resumed = service.resolveTaskApproval('proj-m4', created.wave.id, task.id, {
+      const resumed = await service.resolveTaskApproval('proj-m4', created.wave.id, task.id, {
         action: 'resume',
       });
       assert.equal(resumed.tasks[0]?.status, 'running');

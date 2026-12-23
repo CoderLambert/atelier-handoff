@@ -451,4 +451,41 @@ export const browser = {
   'branchWaves.focusLiveTab': ['聚焦实景', 'Focus live'],
   'branchWaves.status.closed': ['已关闭', 'Closed'],
   'branchWaves.status.failed': ['失败', 'Failed'],
+  'branchWaves.remoteApproveLowRisk': ['远程批准（低风险）', 'Remote approve (low risk)'],
+  'branchWaves.remoteApproving': ['核验并批准中…', 'Verifying & approving…'],
+  'branchWaves.remoteApprovedNotice': [
+    '已二次核验并远程批准 {{branch}} 的低风险审批',
+    'Verified and remotely approved low-risk action on {{branch}}',
+  ],
+  'branchWaves.feedbackFailure': ['回灌失败日志', 'Send failure logs'],
+  'branchWaves.sendingFeedback': ['回灌中…', 'Sending logs…'],
+  'branchWaves.feedbackSentNotice': [
+    '已将验收失败日志回灌至 {{branch}}（第 {{turn}} 轮）',
+    'Sent verification failure logs to {{branch}} (turn {{turn}})',
+  ],
+  'branchWaves.designDocPathLabel': ['关联设计文档路径（可选）', 'Design doc path (optional)'],
+  'branchWaves.designDocPathPlaceholder': [
+    '例如 docs/parallel-branch-workbench-design.md',
+    'e.g. docs/parallel-branch-workbench-design.md',
+  ],
+  'branchWaves.scanDocDiff': ['文档 Diff 增量', 'Scan doc diff'],
+  'branchWaves.scanningDocDiff': ['扫描中…', 'Scanning…'],
+  'branchWaves.docDiffHeading': ['设计文档增量派发草案', 'Design doc incremental drafts'],
+  'branchWaves.dispatchDocDelta': ['派发选中增量（{{count}}）', 'Dispatch selected ({{count}})'],
+  'branchWaves.dispatchingDocDelta': ['派发中…', 'Dispatching…'],
+  'branchWaves.docDeltaDispatched': [
+    '已向 {{ok}}/{{total}} 个分支派发文档增量指令',
+    'Dispatched doc delta to {{ok}}/{{total}} branch(es)',
+  ],
+  'branchWaves.cleanupMerged': ['一键清理已合并（{{count}}）', 'Clean merged ({{count}})'],
+  'branchWaves.cleanupUndoBanner': [
+    '将在 5 秒后清理 {{count}} 条已合并分支并关闭关联标签页。',
+    'Cleaning {{count}} merged branch(es) and closing tabs in 5s.',
+  ],
+  'branchWaves.undoCleanup': ['撤销清理', 'Undo'],
+  'branchWaves.cleanupDoneNotice': [
+    '已清理 {{count}} 条已合并分支（关闭 {{tabs}} 个标签页）',
+    'Cleaned {{count}} merged branch(es) ({{tabs}} tab(s) closed)',
+  ],
+  'branchWaves.confirmCloseTask': ['确认关闭', 'Confirm close'],
 } as const;
