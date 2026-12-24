@@ -913,8 +913,10 @@
   flex: 1;
   min-width: 0;
   overflow-x: auto;
+  overflow-y: hidden;
   padding: 2px 2px 0;
-  scrollbar-width: thin;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-wrap {
@@ -1474,12 +1476,9 @@
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-editor-tabs::-webkit-scrollbar {
-  height: 3px;
-}
-
-[data-plugin-id='community.code-explorer-ide'] .ce-editor-tabs::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--ce-muted-fg) 35%, transparent);
-  border-radius: 999px;
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 /* ── Batch P0-1: File Tree CRUD, Keyboard Nav, Context Menu, Dialog & Connected Editor Header ── */
@@ -5171,6 +5170,7 @@
   flex-direction: column;
   background: var(--ui-background);
   position: relative;
+  overflow: hidden;
 }
 
 .ce-split-pane[data-active-group='true'] > .ce-editor-tabs-bar {

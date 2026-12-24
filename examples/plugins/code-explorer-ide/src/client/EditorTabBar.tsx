@@ -343,6 +343,11 @@ export function EditorTabBar({
         role="tablist"
         aria-label="Open files"
         onKeyDown={handleKeyDown}
+        onWheel={(e) => {
+          if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && e.deltaY !== 0) {
+            e.currentTarget.scrollLeft += e.deltaY;
+          }
+        }}
       >
         {tabs.map((tab, tabIdx) => {
           const active = tab.path === activePath;
