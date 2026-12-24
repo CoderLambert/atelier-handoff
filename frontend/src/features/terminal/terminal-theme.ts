@@ -1,7 +1,7 @@
 /**
  * @file 为 xterm 解析工作台主题及 ANSI 色板。
- * @implementation 提供经典亮色与 TokyoNight 暗色 ANSI 色板及 Nerd Font 字体栈，并将工作台的表面、文字和选区颜色动态映射到 xterm。
- * @updated 2026-12-23T22:05:00-08:00
+ * @implementation 提供 TokyoNight 暗色终端画布与完整 ANSI 色板及严格等宽 Nerd Font Mono 字体栈，避免浅色工作台下暗色 TUI 透明背景割裂。
+ * @updated 2026-12-23T22:15:00-08:00
  */
 import type { ITheme } from '@xterm/xterm';
 
@@ -30,27 +30,8 @@ import type { ITheme } from '@xterm/xterm';
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
  * SOFTWARE.
  */
-const lightAnsi = {
-  black: '#24292f',
-  red: '#cf222e',
-  green: '#116329',
-  yellow: '#4d2d00',
-  blue: '#0969da',
-  magenta: '#8250df',
-  cyan: '#1b7c83',
-  white: '#6e7781',
-  brightBlack: '#57606a',
-  brightRed: '#a40e26',
-  brightGreen: '#1a7f37',
-  brightYellow: '#633c01',
-  brightBlue: '#218bff',
-  brightMagenta: '#bf3989',
-  brightCyan: '#3192aa',
-  brightWhite: '#afb8c1',
-} satisfies ITheme;
-
 export const TERMINAL_FONT_FAMILY =
-  '"JetBrainsMono Nerd Font", "MesloLGS NF", "FiraCode Nerd Font", "JetBrains Mono", "Cascadia Code", "SF Mono", Menlo, Consolas, monospace';
+  '"JetBrainsMono Nerd Font Mono", "JetBrainsMono Nerd Font", "MesloLGS NF", "FiraCode Nerd Font Mono", "FiraCode Nerd Font", "JetBrains Mono", "Cascadia Code", "SF Mono", Menlo, Consolas, monospace';
 
 const darkAnsi = {
   black: '#15161e',
@@ -71,19 +52,22 @@ const darkAnsi = {
   brightWhite: '#c0caf5',
 } satisfies ITheme;
 
-export function resolveTerminalContrastRatio(container: HTMLElement): number {
-  return getComputedStyle(container).colorScheme === 'dark' ? 1 : 4.5;
+export const TOKYO_NIGHT_SURFACE = {
+  background: '#1a1b26',
+  foreground: '#c0caf5',
+  cursor: '#c0caf5',
+  cursorAccent: '#1a1b26',
+  selectionBackground: '#33467c',
+  selectionForeground: '#c0caf5',
+} as const;
+
+export function resolveTerminalContrastRatio(_container?: HTMLElement): number {
+  return 1;
 }
 
-export function resolveTerminalTheme(container: HTMLElement): ITheme {
-  const style = getComputedStyle(container);
+export function resolveTerminalTheme(_container?: HTMLElement): ITheme {
   return {
-    ...(style.colorScheme === 'dark' ? darkAnsi : lightAnsi),
-    background: style.backgroundColor,
-    foreground: style.color,
-    cursor: style.color,
-    cursorAccent: style.backgroundColor,
-    selectionBackground: style.getPropertyValue('--ui-selected').trim() || undefined,
-    selectionForeground: style.getPropertyValue('--ui-selected-foreground').trim() || undefined,
+    ...darkAnsi,
+    ...TOKYO_NIGHT_SURFACE,
   };
 }
