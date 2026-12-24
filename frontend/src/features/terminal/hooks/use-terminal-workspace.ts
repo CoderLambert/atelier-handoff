@@ -1,9 +1,9 @@
 /**
- * @file 编排终端面板的显式创建、空态自动创建、选择与关闭。
- * @implementation 绑定点击时的运行时和会话目录，列表加载后消费一次启动意图或按作用域自动创建默认终端；用户主动关闭最后一个终端后记录空态防复活，失败时止损重试并沿用同一终端身份。
- * @updated 2026-12-22T18:05:00-08:00
+ * @file 编排终端面板的显式创建、分屏分组、空态自动创建、选择与关闭。
+ * @implementation 绑定点击时的运行时和会话目录，列表加载后消费一次启动意图或按作用域自动创建默认终端；维护与服务端列表同步的分屏终端组（横向/纵向）与焦点切换，用户主动关闭最后一个终端后记录空态防复活。
+ * @updated 2026-12-23T20:45:00-08:00
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { TerminalRecord } from '@shared/terminal';
 import { useTerminalCapabilities } from '@/use-query/terminal/use-terminal-capabilities';
 import { useListTerminals } from '@/use-query/terminal/use-list-terminals';
@@ -17,13 +17,19 @@ import {
 } from '../terminal-client';
 import {
   buildTerminalAutoCreateScopeKey,
+  findActiveTerminalGroup,
+  getAdjacentTerminalPaneId,
   INITIAL_TERMINAL_AUTO_CREATE_STATE,
   observeTerminalSelectionRuntime,
+  reconcileTerminalLayout,
+  removeTerminalFromLayout,
   selectTerminal,
   shouldAutoCreateTerminal,
+  splitTerminalLayout,
   terminalAutoCreateReducer,
-  useTerminalSelection,
+  useTerminalSessionLayout,
   type TerminalAutoCreateState,
+  type TerminalSplitOrientation,
 } from '../terminal-ui-state';
 
 export interface TerminalLaunchIntent {
@@ -33,6 +39,7 @@ export interface TerminalLaunchIntent {
   projectId: string;
   expectedWorkspaceId: string | null;
 }
+
 export interface TerminalScope {
   sessionId: string;
   projectId: string;
@@ -41,6 +48,18 @@ export interface TerminalScope {
   visible?: boolean;
   autoCreateWhenEmpty?: boolean;
 }
+
+export interface ResolvedTerminalGroup {
+  readonly id: string;
+  readonly orientation: TerminalSplitOrientation;
+  readonly records: readonly TerminalRecord[];
+}
+
+interface SplitTarget {
+  readonly anchorTerminalId: string;
+  readonly orientation: TerminalSplitOrientation;
+}
+
 export function useTerminalWorkspace(scope: TerminalScope, launch?: TerminalLaunchIntent) {
   const capabilities = useTerminalCapabilities();
   const runtimeId = capabilities.data?.runtimeId;
@@ -48,7 +67,8 @@ export function useTerminalWorkspace(scope: TerminalScope, launch?: TerminalLaun
   const create = useCreateTerminal();
   const close = useCloseTerminal();
   const cache = useTerminalCache();
-  const selection = useTerminalSelection(runtimeId, scope.sessionId);
+  const sessionLayout = useTerminalSessionLayout(runtimeId, scope.sessionId);
+  const selection = sessionLayout?.activeTerminalId;
   const [focusRequest, setFocusRequest] = useState(0);
   const [runtimeChanged, setRuntimeChanged] = useState(false);
   const [activeRuntime, setActiveRuntime] = useState<string>();
@@ -69,6 +89,7 @@ export function useTerminalWorkspace(scope: TerminalScope, launch?: TerminalLaun
   const prevScopeKey = useRef<string | null>(autoScopeKey);
   const currentTarget = useRef({ runtimeId, ...scope });
   currentTarget.current = { runtimeId, ...scope };
+
   function isCurrentTarget(intent: TerminalLaunchIntent) {
     const current = currentTarget.current;
     return (
@@ -78,31 +99,98 @@ export function useTerminalWorkspace(scope: TerminalScope, launch?: TerminalLaun
       current.expectedWorkspaceId === intent.expectedWorkspaceId
     );
   }
+
   const records = list.data?.terminals ?? [];
+  const recordById = useMemo(
+    () => new Map(records.map((item) => [item.terminalId, item])),
+    [records],
+  );
   const selected =
     activeRuntime === runtimeId
       ? (records.find((item) => item.terminalId === selection) ?? records[0])
       : undefined;
+
+  const groups: readonly ResolvedTerminalGroup[] = useMemo(() => {
+    if (activeRuntime !== runtimeId || records.length === 0) return [];
+    if (!sessionLayout) {
+      return records.map((record) => ({
+        id: `tg:${record.terminalId}`,
+        orientation: 'horizontal' as const,
+        records: [record],
+      }));
+    }
+    const seen = new Set<string>();
+    const resolved: ResolvedTerminalGroup[] = [];
+    for (const group of sessionLayout.groups) {
+      const groupRecords: TerminalRecord[] = [];
+      for (const id of group.terminalIds) {
+        const found = recordById.get(id);
+        if (found && !seen.has(id)) {
+          seen.add(id);
+          groupRecords.push(found);
+        }
+      }
+      if (groupRecords.length > 0) {
+        resolved.push({
+          id: group.id,
+          orientation: group.orientation,
+          records: groupRecords,
+        });
+      }
+    }
+    for (const record of records) {
+      if (!seen.has(record.terminalId)) {
+        seen.add(record.terminalId);
+        resolved.push({
+          id: `tg:${record.terminalId}`,
+          orientation: 'horizontal',
+          records: [record],
+        });
+      }
+    }
+    return resolved;
+  }, [activeRuntime, runtimeId, records, sessionLayout, recordById]);
+
+  const activeGroup: ResolvedTerminalGroup | undefined = useMemo(() => {
+    if (groups.length === 0) return undefined;
+    if (selected) {
+      const match = groups.find((group) =>
+        group.records.some((record) => record.terminalId === selected.terminalId),
+      );
+      if (match) return match;
+    }
+    return groups[0];
+  }, [groups, selected]);
+
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
     };
   }, []);
+
   useEffect(() => {
     if (!runtimeId) return;
     activateTerminalRuntime(runtimeId);
     if (observeTerminalSelectionRuntime(runtimeId)) setRuntimeChanged(true);
     setActiveRuntime(runtimeId);
   }, [runtimeId]);
+
   useEffect(() => {
     if (!list.data || !runtimeId || activeRuntime !== runtimeId) return;
     reconcileTerminalClients(runtimeId, scope.sessionId, list.data.terminals);
-    if (selected?.terminalId !== selection)
-      selectTerminal(runtimeId, scope.sessionId, selected?.terminalId);
-  }, [list.data, runtimeId, activeRuntime, scope.sessionId, selected?.terminalId, selection]);
+    reconcileTerminalLayout(
+      runtimeId,
+      scope.sessionId,
+      list.data.terminals.map((item) => item.terminalId),
+    );
+  }, [list.data, runtimeId, activeRuntime, scope.sessionId]);
 
-  async function execute(intent: TerminalLaunchIntent, trackAutoScopeKey?: string) {
+  async function execute(
+    intent: TerminalLaunchIntent,
+    trackAutoScopeKey?: string,
+    splitTarget?: SplitTarget,
+  ) {
     if (pending.current || !isCurrentTarget(intent) || !scope.canCreate) {
       if (trackAutoScopeKey) {
         autoCreateState.current = terminalAutoCreateReducer(autoCreateState.current, {
@@ -132,7 +220,17 @@ export function useTerminalWorkspace(scope: TerminalScope, launch?: TerminalLaun
           scopeKey: trackAutoScopeKey,
         });
       }
-      selectTerminal(intent.runtimeId, intent.sessionId, terminal.terminalId);
+      if (splitTarget) {
+        splitTerminalLayout(
+          intent.runtimeId,
+          intent.sessionId,
+          splitTarget.anchorTerminalId,
+          terminal.terminalId,
+          splitTarget.orientation,
+        );
+      } else {
+        selectTerminal(intent.runtimeId, intent.sessionId, terminal.terminalId);
+      }
       if (mounted.current && isCurrentTarget(intent)) setFocusRequest((current) => current + 1);
     } catch {
       if (trackAutoScopeKey) {
@@ -146,6 +244,7 @@ export function useTerminalWorkspace(scope: TerminalScope, launch?: TerminalLaun
       pending.current = false;
     }
   }
+
   useEffect(() => {
     if (
       !launch ||
@@ -267,6 +366,7 @@ export function useTerminalWorkspace(scope: TerminalScope, launch?: TerminalLaun
     if (mounted.current && options.focus !== false) setFocusRequest((current) => current + 1);
     return terminal;
   };
+
   const newTerminal = () => {
     if (
       !runtimeId ||
@@ -284,10 +384,47 @@ export function useTerminalWorkspace(scope: TerminalScope, launch?: TerminalLaun
     }
     void execute({ ...scope, runtimeId, terminalId: crypto.randomUUID() });
   };
+
+  const splitTerminal = (orientation: TerminalSplitOrientation, anchorTerminalId?: string) => {
+    if (
+      !runtimeId ||
+      !capabilities.data?.supported ||
+      !list.data ||
+      !scope.canCreate ||
+      pending.current
+    )
+      return;
+    const anchorId = anchorTerminalId ?? selected?.terminalId;
+    if (!anchorId) {
+      newTerminal();
+      return;
+    }
+    if (autoScopeKey) {
+      autoCreateState.current = terminalAutoCreateReducer(autoCreateState.current, {
+        type: 'manual-create',
+        scopeKey: autoScopeKey,
+      });
+    }
+    void execute({ ...scope, runtimeId, terminalId: crypto.randomUUID() }, undefined, {
+      anchorTerminalId: anchorId,
+      orientation,
+    });
+  };
+
   const choose = (terminal: TerminalRecord, options?: { readonly focus?: boolean }) => {
     selectTerminal(terminal.runtimeId, terminal.sessionId, terminal.terminalId);
     if (options?.focus !== false) setFocusRequest((current) => current + 1);
   };
+
+  const focusAdjacentPane = (direction: 'prev' | 'next') => {
+    if (!selected) return;
+    const activeSplit = findActiveTerminalGroup(sessionLayout);
+    const nextId = getAdjacentTerminalPaneId(activeSplit, selected.terminalId, direction);
+    if (!nextId || nextId === selected.terminalId) return;
+    const nextRecord = recordById.get(nextId);
+    if (nextRecord) choose(nextRecord);
+  };
+
   const end = async (terminal: TerminalRecord) => {
     const closingLast =
       records.length <= 1 || records.every((item) => item.terminalId === terminal.terminalId);
@@ -299,7 +436,10 @@ export function useTerminalWorkspace(scope: TerminalScope, launch?: TerminalLaun
     }
     try {
       const result = await close.mutateAsync(terminal);
-      if (result.state === 'closed') forgetTerminalClient(terminal);
+      if (result.state === 'closed') {
+        forgetTerminalClient(terminal);
+        removeTerminalFromLayout(terminal.runtimeId, terminal.sessionId, terminal.terminalId);
+      }
       return result;
     } catch (error) {
       if (closingLast && autoScopeKey) {
@@ -311,10 +451,13 @@ export function useTerminalWorkspace(scope: TerminalScope, launch?: TerminalLaun
       throw error;
     }
   };
+
   return {
     capabilities,
     list,
     records,
+    groups,
+    activeGroup,
     selected,
     cache,
     focusRequest,
@@ -323,7 +466,9 @@ export function useTerminalWorkspace(scope: TerminalScope, launch?: TerminalLaun
     close,
     createCustomTerminal,
     newTerminal,
+    splitTerminal,
     choose,
+    focusAdjacentPane,
     end,
     retryCreate:
       failedIntent?.runtimeId === runtimeId &&

@@ -1,7 +1,7 @@
 /**
- * @file 定义人工终端面板与视口样式。
- * @implementation 设置终端面板布局、状态、操作区及 xterm 容器的尺寸和视觉表现。
- * @updated 2026-11-26T04:17:21+08:00
+ * @file 定义人工终端面板、分屏组标签与多窗格视口样式。
+ * @implementation 设置终端面板布局、分屏组标签、拖拽分隔条、激活窗格聚焦指示及 xterm 容器的尺寸和视觉表现。
+ * @updated 2026-12-23T20:46:00-08:00
  */
 .terminal-panel {
   display: flex;
@@ -43,14 +43,38 @@
   display: flex;
   align-items: center;
   gap: 4px;
+  flex-shrink: 0;
 }
 .terminal-tabs {
   display: flex;
+  align-items: center;
   flex: 0 0 auto;
   gap: 4px;
   overflow-x: auto;
   min-width: 0;
   scrollbar-width: none;
+}
+.terminal-tabs::-webkit-scrollbar {
+  display: none;
+}
+.terminal-tab-group {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-muted);
+}
+.terminal-tab-group[data-active-group] {
+  border-color: color-mix(in srgb, var(--ui-primary) 45%, var(--ui-border));
+}
+.terminal-tab-group-sep {
+  width: 1px;
+  height: 14px;
+  background: var(--ui-border);
+  flex-shrink: 0;
 }
 .terminal-tab {
   display: inline-flex;
@@ -68,6 +92,88 @@
 .terminal-tab-state {
   font-size: var(--text-xs);
   color: var(--ui-muted-foreground);
+}
+.terminal-split-group {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+}
+.terminal-split-panel-slot {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.terminal-split-pane {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.terminal-split-pane[data-split-pane='true'] {
+  border-top: 2px solid transparent;
+  opacity: 0.86;
+  transition:
+    opacity 120ms ease,
+    border-color 120ms ease;
+}
+.terminal-split-pane[data-split-pane='true'][data-active] {
+  border-top-color: var(--ui-primary);
+  opacity: 1;
+}
+.terminal-split-pane-close {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  z-index: 4;
+  opacity: 0;
+  background: color-mix(in srgb, var(--ui-card) 88%, transparent);
+  transition: opacity 120ms ease;
+}
+.terminal-split-pane:hover .terminal-split-pane-close,
+.terminal-split-pane:focus-within .terminal-split-pane-close,
+.terminal-split-pane[data-active] .terminal-split-pane-close {
+  opacity: 0.85;
+}
+.terminal-split-pane-close:hover {
+  opacity: 1;
+}
+.terminal-split-handle {
+  position: relative;
+  flex-shrink: 0;
+  background: var(--ui-border);
+  transition: background-color 120ms ease;
+}
+.terminal-split-handle[data-orientation='horizontal'] {
+  width: 1px;
+  cursor: col-resize;
+}
+.terminal-split-handle[data-orientation='horizontal']::after {
+  content: '';
+  position: absolute;
+  inset: 0 -3px;
+  z-index: 3;
+}
+.terminal-split-handle[data-orientation='vertical'] {
+  height: 1px;
+  cursor: row-resize;
+}
+.terminal-split-handle[data-orientation='vertical']::after {
+  content: '';
+  position: absolute;
+  inset: -3px 0;
+  z-index: 3;
+}
+.terminal-split-handle:hover,
+.terminal-split-handle[data-separator='active'],
+.terminal-split-handle[data-separator='hover'] {
+  background: var(--ui-primary);
 }
 .terminal-screen-area {
   display: flex;

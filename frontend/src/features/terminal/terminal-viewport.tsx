@@ -1,7 +1,7 @@
 /**
  * @file 挂载可见终端并提供标题栏连接提醒。
- * @implementation 视口租约独立于终端连接。异常详情和重连入口放在弹层里，不改变视口尺寸。
- * @updated 2026-11-26T01:00:00+08:00
+ * @implementation 视口租约独立于终端连接；支持分屏多视口场景下点击/聚焦激活当前窗格。异常详情和重连入口放在弹层里，不改变视口尺寸。
+ * @updated 2026-12-23T20:45:00-08:00
  */
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { TriangleAlert } from 'lucide-react';
@@ -71,9 +71,11 @@ export function TerminalConnectionStatus({ client }: { client: TerminalClientSes
 export function TerminalViewport({
   client,
   focusRequest,
+  onActivate,
 }: {
   client: TerminalClientSession;
   focusRequest: number;
+  onActivate?: () => void;
 }) {
   const { t, locale } = useUiTranslation('terminal');
   const element = useRef<HTMLDivElement>(null);
@@ -107,7 +109,11 @@ export function TerminalViewport({
     element.current?.querySelector('textarea')?.setAttribute('aria-label', t('screen'));
   }, [state.phase, locale, t]);
   return (
-    <div className="terminal-screen-area">
+    <div
+      className="terminal-screen-area"
+      onMouseDown={() => onActivate?.()}
+      onFocusCapture={() => onActivate?.()}
+    >
       <div
         ref={element}
         className="terminal-viewport"

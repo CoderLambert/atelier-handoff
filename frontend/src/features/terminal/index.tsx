@@ -1,10 +1,11 @@
 /**
- * @file 提供会话内的人工终端面板。
- * @implementation 显式创建多个 PTY 或在工作台空态自动创建默认终端，通过标签结束指定终端；共享布局按钮仅改变可见性和停靠方式。
- * @updated 2026-12-22T18:05:00-08:00
+ * @file 提供会话内的人工终端面板（支持终端分屏分组与横向/纵向拖拽调宽）。
+ * @implementation 显式创建或分屏多个 PTY，在工作台空态自动创建默认终端；同一分屏组内使用 react-resizable-panels 渲染多个独立 TerminalViewport 并保持焦点与连接状态隔离。
+ * @updated 2026-12-23T20:46:00-08:00
  */
-import { useMemo } from 'react';
-import { Eraser, Plus, TerminalSquare, X } from 'lucide-react';
+import { Fragment, useMemo, type KeyboardEvent, type WheelEvent } from 'react';
+import { Columns2, Eraser, Plus, Rows2, TerminalSquare, X } from 'lucide-react';
+import { Group, Panel, Separator } from 'react-resizable-panels';
 import type { TerminalRecord } from '@shared/terminal';
 import { PanelLayoutButtons } from '@components/panel-layout-buttons';
 import { Button } from '@components/ui/button';
@@ -17,7 +18,7 @@ import { useUiTranslation } from '@/i18n';
 import type { PanelInstance, PanelViewProps, SessionPanelTarget } from '@/panel-sdk';
 import { useTerminalRunConsumer } from './hooks/use-terminal-run-consumer';
 import { useTerminalWorkspace, type TerminalLaunchIntent } from './hooks/use-terminal-workspace';
-import { getTerminalClient } from './terminal-client';
+import { getTerminalClient, type TerminalClientSession } from './terminal-client';
 import { TerminalConnectionStatus, TerminalViewport } from './terminal-viewport';
 import {
   terminalErrorMessage,
@@ -37,6 +38,17 @@ export interface TerminalPanelProps extends PanelViewProps<
   launch?: TerminalLaunchIntent;
   autoCreateWhenEmpty?: boolean;
 }
+
+const ATTACHABLE_STATES = new Set(['awaiting-attach', 'starting', 'running', 'exited']);
+
+function isAttachableRecord(record: TerminalRecord | undefined): record is TerminalRecord {
+  return Boolean(record && ATTACHABLE_STATES.has(record.state));
+}
+
+function isMacPlatform(): boolean {
+  return typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform);
+}
+
 export default function TerminalPanel(props: TerminalPanelProps) {
   const { t } = useUiTranslation('terminal');
   const { instance, expectedWorkspaceId, canCreate, archived, launch, autoCreateWhenEmpty } = props;
@@ -49,13 +61,18 @@ export default function TerminalPanel(props: TerminalPanelProps) {
     autoCreateWhenEmpty,
   };
   const workspace = useTerminalWorkspace(scope, launch);
-  const { selected, capabilities, list } = workspace;
-  const attachable =
-    selected && ['awaiting-attach', 'starting', 'running', 'exited'].includes(selected.state);
-  const client = useMemo(
-    () => (selected && attachable ? getTerminalClient(selected, workspace.cache) : undefined),
-    [selected?.runtimeId, selected?.terminalId, attachable, workspace.cache],
-  );
+  const { selected, activeGroup, capabilities, list } = workspace;
+  const activeRecords = activeGroup?.records ?? (selected ? [selected] : []);
+  const activeClientMap = useMemo(() => {
+    const map = new Map<string, TerminalClientSession>();
+    for (const record of activeRecords) {
+      if (isAttachableRecord(record)) {
+        map.set(record.terminalId, getTerminalClient(record, workspace.cache));
+      }
+    }
+    return map;
+  }, [activeRecords, workspace.cache]);
+  const client = selected ? activeClientMap.get(selected.terminalId) : undefined;
   const limit = workspace.records.length >= (capabilities.data?.limits.perSession ?? 4);
   const busy = workspace.create.isPending || workspace.close.isPending;
   const unavailable =
@@ -65,6 +82,8 @@ export default function TerminalPanel(props: TerminalPanelProps) {
   const error = workspace.create.error ?? workspace.close.error ?? list.error ?? capabilities.error;
   const canCreateNow =
     !busy && !limit && canCreate && Boolean(capabilities.data?.supported) && Boolean(list.data);
+  const canSplitNow = canCreateNow && Boolean(selected);
+
   const { run: runTerminalAction } = usePanelActionHandlers('atelier.terminal', {
     projectId: instance.target.projectId,
     ready: isTerminalActionReady({
@@ -84,6 +103,7 @@ export default function TerminalPanel(props: TerminalPanelProps) {
       },
     },
   });
+
   useTerminalRunConsumer({
     sessionId: instance.target.sessionId,
     projectId: instance.target.projectId,
@@ -103,6 +123,149 @@ export default function TerminalPanel(props: TerminalPanelProps) {
       /* The close mutation keeps the failure visible. */
     }
   };
+
+  const recordIndexById = useMemo(
+    () => new Map(workspace.records.map((item, idx) => [item.terminalId, idx])),
+    [workspace.records],
+  );
+
+  const handleTabsWheel = (event: WheelEvent<HTMLDivElement>) => {
+    const el = event.currentTarget;
+    if (el.scrollWidth <= el.clientWidth) return;
+    if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+      el.scrollLeft += event.deltaY;
+    }
+  };
+
+  const handlePanelKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.defaultPrevented || event.nativeEvent.isComposing) return;
+    const mac = isMacPlatform();
+    const key = event.key.toLowerCase();
+
+    // Split terminal: Cmd+D (right) / Cmd+Shift+D (down) on macOS; Ctrl+Shift+D (right) on Win/Linux.
+    // Never intercept bare Ctrl+D on Win/Linux because shells rely on Ctrl+D for EOF.
+    if (key === 'd') {
+      if (mac && event.metaKey && !event.ctrlKey && !event.altKey) {
+        if (canSplitNow) {
+          event.preventDefault();
+          workspace.splitTerminal(event.shiftKey ? 'vertical' : 'horizontal');
+        }
+        return;
+      }
+      if (!mac && event.ctrlKey && event.shiftKey && !event.metaKey && !event.altKey) {
+        if (canSplitNow) {
+          event.preventDefault();
+          workspace.splitTerminal('horizontal');
+        }
+        return;
+      }
+    }
+
+    // Alt+Arrow cycles focus between split panes in the active terminal group.
+    if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+        if (activeRecords.length > 1) {
+          event.preventDefault();
+          workspace.focusAdjacentPane('prev');
+        }
+      } else if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+        if (activeRecords.length > 1) {
+          event.preventDefault();
+          workspace.focusAdjacentPane('next');
+        }
+      }
+    }
+  };
+
+  const renderTerminalTab = (terminal: TerminalRecord) => {
+    const index = recordIndexById.get(terminal.terminalId) ?? 0;
+    const isSelected = selected?.terminalId === terminal.terminalId;
+    return (
+      <span
+        key={terminal.terminalId}
+        className="terminal-tab"
+        data-selected={isSelected || undefined}
+      >
+        <Button
+          size="sm"
+          variant="ghost"
+          aria-pressed={isSelected}
+          title={`${t('tab', { number: index + 1 })} · ${t(terminalStateKeys[terminal.state])}`}
+          onClick={() => workspace.choose(terminal)}
+        >
+          <TerminalSquare data-icon="inline-start" aria-hidden="true" />
+          {terminal.title || terminal.shellName || t('tab', { number: index + 1 })}
+          {terminal.state !== 'running' && (
+            <span className="terminal-tab-state">{t(terminalStateKeys[terminal.state])}</span>
+          )}
+        </Button>
+        <Button
+          size="icon-xs"
+          variant="ghost"
+          aria-label={t('closeTab', { number: index + 1 })}
+          title={t('closeTab', { number: index + 1 })}
+          disabled={busy}
+          onClick={() => void closeTerminal(terminal)}
+        >
+          <X aria-hidden="true" />
+        </Button>
+      </span>
+    );
+  };
+
+  const renderPaneBody = (record: TerminalRecord, isMultiPane: boolean) => {
+    const paneClient = activeClientMap.get(record.terminalId);
+    const isActivePane = selected?.terminalId === record.terminalId;
+    return (
+      <div
+        className="terminal-split-pane"
+        data-active={isActivePane || undefined}
+        data-split-pane={isMultiPane ? 'true' : undefined}
+        data-terminal-pane-id={record.terminalId}
+      >
+        {isMultiPane && (
+          <Button
+            type="button"
+            size="icon-xs"
+            variant="ghost"
+            className="terminal-split-pane-close"
+            aria-label={t('closePane')}
+            title={t('closePane')}
+            disabled={busy}
+            onClick={() => void closeTerminal(record)}
+          >
+            <X className="size-3" aria-hidden="true" />
+          </Button>
+        )}
+        {record.state === 'exited' && (
+          <p className="terminal-notice" role="status">
+            {record.exitSignal !== null
+              ? t('signal', { signal: record.exitSignal })
+              : t('exit', { code: record.exitCode ?? 0 })}
+          </p>
+        )}
+        {paneClient && props.visible ? (
+          <TerminalViewport
+            key={`${record.runtimeId}:${record.terminalId}`}
+            client={paneClient}
+            focusRequest={isActivePane ? workspace.focusRequest : 0}
+            onActivate={() => {
+              if (!isActivePane) workspace.choose(record, { focus: false });
+            }}
+          />
+        ) : paneClient ? null : (
+          <p className="terminal-feedback" role="status">
+            {t(terminalStateKeys[record.state])}
+          </p>
+        )}
+      </div>
+    );
+  };
+
+  const splitOrientation = activeGroup?.orientation ?? 'horizontal';
+  const splitPaneIdsKey = activeRecords.map((r) => r.terminalId).join(',');
+  const defaultPaneSize = activeRecords.length > 0 ? Math.floor(100 / activeRecords.length) : 100;
+
   return (
     <section
       className="terminal-panel"
@@ -110,44 +273,40 @@ export default function TerminalPanel(props: TerminalPanelProps) {
       role={props.expanded ? 'dialog' : 'region'}
       aria-modal={props.expanded || undefined}
       aria-label={t('title')}
+      onKeyDown={handlePanelKeyDown}
     >
       <header className="terminal-heading">
         <div className="terminal-heading-content">
           {workspace.records.length > 0 ? (
-            <div className="terminal-tabs" role="group" aria-label={t('tabs')}>
-              {workspace.records.map((terminal, index) => (
-                <span
-                  key={terminal.terminalId}
-                  className="terminal-tab"
-                  data-selected={selected?.terminalId === terminal.terminalId || undefined}
-                >
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    aria-pressed={selected?.terminalId === terminal.terminalId}
-                    title={`${t('tab', { number: index + 1 })} · ${t(terminalStateKeys[terminal.state])}`}
-                    onClick={() => workspace.choose(terminal)}
+            <div
+              className="terminal-tabs"
+              role="group"
+              aria-label={t('tabs')}
+              onWheel={handleTabsWheel}
+            >
+              {workspace.groups.map((group) => {
+                if (group.records.length <= 1) {
+                  const only = group.records[0];
+                  return only ? renderTerminalTab(only) : null;
+                }
+                const isActiveGroup = activeGroup?.id === group.id;
+                return (
+                  <div
+                    key={group.id}
+                    className="terminal-tab-group"
+                    role="group"
+                    aria-label={t('splitGroup')}
+                    data-active-group={isActiveGroup || undefined}
                   >
-                    <TerminalSquare data-icon="inline-start" aria-hidden="true" />
-                    {terminal.title || terminal.shellName || t('tab', { number: index + 1 })}
-                    {terminal.state !== 'running' && (
-                      <span className="terminal-tab-state">
-                        {t(terminalStateKeys[terminal.state])}
-                      </span>
-                    )}
-                  </Button>
-                  <Button
-                    size="icon-xs"
-                    variant="ghost"
-                    aria-label={t('closeTab', { number: index + 1 })}
-                    title={t('closeTab', { number: index + 1 })}
-                    disabled={busy}
-                    onClick={() => void closeTerminal(terminal)}
-                  >
-                    <X aria-hidden="true" />
-                  </Button>
-                </span>
-              ))}
+                    {group.records.map((terminal, idx) => (
+                      <Fragment key={terminal.terminalId}>
+                        {idx > 0 && <span className="terminal-tab-group-sep" aria-hidden="true" />}
+                        {renderTerminalTab(terminal)}
+                      </Fragment>
+                    ))}
+                  </div>
+                );
+              })}
               <Button
                 size="icon-sm"
                 variant="ghost"
@@ -169,6 +328,30 @@ export default function TerminalPanel(props: TerminalPanelProps) {
           )}
         </div>
         <div className="terminal-actions">
+          {selected && (
+            <>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label={t('splitRight')}
+                title={t('splitRight')}
+                disabled={!canSplitNow}
+                onClick={() => workspace.splitTerminal('horizontal')}
+              >
+                <Columns2 className="size-3.5" aria-hidden="true" />
+              </Button>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label={t('splitDown')}
+                title={t('splitDown')}
+                disabled={!canSplitNow}
+                onClick={() => workspace.splitTerminal('vertical')}
+              >
+                <Rows2 className="size-3.5" aria-hidden="true" />
+              </Button>
+            </>
+          )}
           {client && (
             <>
               <Button
@@ -230,27 +413,34 @@ export default function TerminalPanel(props: TerminalPanelProps) {
             <p className="terminal-feedback" role="status">
               {t('loading')}
             </p>
+          ) : activeRecords.length > 1 ? (
+            <Group
+              key={`${activeGroup?.id ?? 'split'}:${splitOrientation}:${splitPaneIdsKey}`}
+              orientation={splitOrientation}
+              className="terminal-split-group"
+            >
+              {activeRecords.map((record, idx) => (
+                <Fragment key={record.terminalId}>
+                  {idx > 0 && (
+                    <Separator
+                      className="terminal-split-handle"
+                      aria-label={t('resizePane')}
+                      data-orientation={splitOrientation}
+                    />
+                  )}
+                  <Panel
+                    id={record.terminalId}
+                    defaultSize={`${defaultPaneSize}%`}
+                    minSize="15%"
+                    className="terminal-split-panel-slot"
+                  >
+                    {renderPaneBody(record, true)}
+                  </Panel>
+                </Fragment>
+              ))}
+            </Group>
           ) : selected ? (
-            <>
-              {selected.state === 'exited' && (
-                <p className="terminal-notice" role="status">
-                  {selected.exitSignal !== null
-                    ? t('signal', { signal: selected.exitSignal })
-                    : t('exit', { code: selected.exitCode ?? 0 })}
-                </p>
-              )}
-              {client && props.visible ? (
-                <TerminalViewport
-                  key={`${selected.runtimeId}:${selected.terminalId}`}
-                  client={client}
-                  focusRequest={workspace.focusRequest}
-                />
-              ) : client ? null : (
-                <p className="terminal-feedback" role="status">
-                  {t(terminalStateKeys[selected.state])}
-                </p>
-              )}
-            </>
+            renderPaneBody(selected, false)
           ) : (
             !error && (
               <div className="terminal-empty">
