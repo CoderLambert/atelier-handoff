@@ -1236,17 +1236,19 @@ export function ensureMonacoLspProviders(monaco: typeof Monaco): void {
 
       const resolvedBinding = directEditorBinding ?? parentEditorBinding ?? fallbackBinding;
       const handler =
+        directEditorBinding?.onOpenLocation ??
+        parentEditorBinding?.onOpenLocation ??
         directModelCtx?.onOpenLocation ??
         parentModelCtx?.onOpenLocation ??
-        resolvedBinding?.onOpenLocation;
+        fallbackBinding?.onOpenLocation;
       if (!handler) return false;
 
       const hostEditor =
-        directModelCtx?.editor ??
         directEditorBinding?.editor ??
-        parentModelCtx?.editor ??
         parentEditorBinding?.editor ??
         parentEditor ??
+        directModelCtx?.editor ??
+        parentModelCtx?.editor ??
         fallbackBinding?.editor;
       const isFromPeek = Boolean(
         parentEditor ||
@@ -1460,7 +1462,9 @@ export function attachModelToBackendLsp(
     };
 
     modelContexts.set(model, {
-      ...ctx,
+      projectId: ctx.projectId,
+      filePath: ctx.filePath,
+      manageDiagnostics: ctx.manageDiagnostics,
       flushSyncNow,
       ...(deps.getCodeActions ? { getCodeActions: deps.getCodeActions } : {}),
     });

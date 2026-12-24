@@ -443,7 +443,7 @@ export function EditorTabBar({
       </div>
 
       {(onSplitRight || onSplitDown || (isSplit && onCloseGroup)) && (
-        <div className="ce-split-actions" role="group" aria-label={t('tabs.splitRight')}>
+        <div className="ce-split-actions" role="group" aria-label={t('tabs.splitActions')}>
           {onSplitRight && (
             <button
               type="button"

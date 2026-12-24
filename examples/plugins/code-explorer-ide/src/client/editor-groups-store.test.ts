@@ -122,9 +122,17 @@ test('moveTabBetweenGroups moves tab across groups, reorders within same group, 
   assert.equal(state.activeGroupId, g2);
   assert.equal(findGroupLeaf(state.root, g2)?.activePath, 'src/a.ts');
 
-  // Reorder within g2
+  // Reorder backward within g2
   state = moveTabBetweenGroups(state, g2, g2, 'src/c.ts', 0);
   assert.deepEqual(findGroupLeaf(state.root, g2)?.tabs, ['src/c.ts', 'src/a.ts']);
+
+  // Reorder forward within g2 (dragging index 0 before index 2 places it right before index 2)
+  state = openFileInGroup(state, 'src/d.ts', { groupId: g2 });
+  assert.deepEqual(findGroupLeaf(state.root, g2)?.tabs, ['src/c.ts', 'src/a.ts', 'src/d.ts']);
+  state = moveTabBetweenGroups(state, g2, g2, 'src/c.ts', 2);
+  assert.deepEqual(findGroupLeaf(state.root, g2)?.tabs, ['src/a.ts', 'src/c.ts', 'src/d.ts']);
+  state = closeTabInGroup(state, g2, 'src/d.ts');
+  state = moveTabBetweenGroups(state, g2, g2, 'src/c.ts', 0);
 
   // Move last remaining tab src/b.ts out of g1 -> collapses g1
   state = moveTabBetweenGroups(state, g1, g2, 'src/b.ts');

@@ -1470,7 +1470,7 @@ export function CodeViewerSurface({
                   setPendingClosePath(null);
                   const buf = editorTabs.groupsState.buffers[target];
                   if (buf) {
-                    const ok = await handleSave(buf.draftContent, false);
+                    const ok = await saveTabContent(target, buf.draftContent, false);
                     if (ok) editorTabs.closeTabInGroup(activeGroupId, target);
                   }
                 }}
@@ -1524,16 +1524,32 @@ export function CodeViewerSurface({
               }}
               onCopyRelativePath={(p) =>
                 void copyPathWithToast(
-                  p,
-                  (text) => copyText(text),
-                  (msg) => sdk.ui.toast({ message: msg, tone: 'info', durationMs: 1600 }),
+                  () =>
+                    copyText(p).then(
+                      () => true,
+                      () => false,
+                    ),
+                  () =>
+                    sdk.ui.toast({
+                      message: t('explorer.menuCopiedRelativePath'),
+                      tone: 'info',
+                      durationMs: 1600,
+                    }),
                 )
               }
               onCopyName={(p) =>
                 void copyPathWithToast(
-                  basename(p),
-                  (text) => copyText(text),
-                  (msg) => sdk.ui.toast({ message: msg, tone: 'info', durationMs: 1600 }),
+                  () =>
+                    copyText(basename(p)).then(
+                      () => true,
+                      () => false,
+                    ),
+                  () =>
+                    sdk.ui.toast({
+                      message: t('explorer.toastCopied', { name: basename(p) }),
+                      tone: 'info',
+                      durationMs: 1600,
+                    }),
                 )
               }
               onRequestCloseTab={handleRequestCloseTabInSplit}
@@ -1541,6 +1557,9 @@ export function CodeViewerSurface({
                 editorTabs.splitGroup(groupId, orientation, targetPath)
               }
               onCloseGroup={(groupId) => editorTabs.closeGroup(groupId)}
+              onSaveTab={(targetPath, nextContent) =>
+                saveTabContent(targetPath, nextContent, false)
+              }
               onMoveTab={(fromGroupId, toGroupId, targetPath, targetIndex) =>
                 editorTabs.moveTabBetweenGroups(fromGroupId, toGroupId, targetPath, targetIndex)
               }
@@ -1549,7 +1568,32 @@ export function CodeViewerSurface({
               onSelectionChange={setSelection}
               onFindReferences={(req) => void handleFindReferences(req)}
               onMarkersChange={(targetPath, markers) => {
-                actions.setEditorDiagnostics(projectId, targetPath, markers);
+                actions.reportEditorDiagnostics(projectId, targetPath, markers);
+              }}
+              onVimCommand={(command) => {
+                if (command === 'save-all') {
+                  void handleSaveAllDirtyTabsRef.current();
+                } else if (command === 'close-tab') {
+                  if (activeFilePathRef.current) {
+                    handleRequestCloseTabInSplit(activeGroupId, activeFilePathRef.current);
+                  }
+                } else if (command === 'nav-back') {
+                  executeHistoryNavigation('back');
+                } else if (command === 'nav-forward') {
+                  executeHistoryNavigation('forward');
+                } else if (command === 'quick-open') {
+                  void sdkRef.current.commands.execute(`${PLUGIN_ID}:quick-open`);
+                } else if (command === 'workspace-search') {
+                  void sdkRef.current.commands.execute(`${PLUGIN_ID}:open-search`);
+                } else if (command === 'focus-explorer') {
+                  sdkRef.current.ui.focusSlot?.('ide-sidebar', 'file-tree');
+                } else if (command === 'next-tab') {
+                  editorTabsRef.current.cycleTab('next');
+                } else if (command === 'prev-tab') {
+                  editorTabsRef.current.cycleTab('prev');
+                } else if (command === 'open-vim-cheatsheet') {
+                  setVimCheatsheetOpen(true);
+                }
               }}
               editorActionRequest={isActiveGroup ? editorActionRequest : undefined}
             />

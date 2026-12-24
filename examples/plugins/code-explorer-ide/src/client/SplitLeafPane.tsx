@@ -58,6 +58,7 @@ export interface SplitLeafPaneProps {
     filePath?: string,
   ) => void;
   readonly onCloseGroup: (groupId: string) => void;
+  readonly onSaveTab?: (filePath: string, nextContent: string) => Promise<boolean>;
   readonly onMoveTab: (
     fromGroupId: string,
     toGroupId: string,
@@ -101,6 +102,7 @@ export function SplitLeafPane({
   onRequestCloseTab,
   onSplitGroup,
   onCloseGroup,
+  onSaveTab,
   onMoveTab,
   onOpenLocation,
   onCursorChange,
@@ -172,6 +174,13 @@ export function SplitLeafPane({
       if (!activePath || isReadOnly || saving) return;
       setSaving(true);
       try {
+        if (onSaveTab) {
+          const ok = await onSaveTab(activePath, nextContent);
+          if (!ok) {
+            throw new Error(`Failed to save ${activePath}`);
+          }
+          return;
+        }
         const res = await sdk.worker.call<{ readonly mtimeMs?: number; readonly size?: number }>(
           'fs.writeFile',
           {
@@ -188,16 +197,19 @@ export function SplitLeafPane({
           fileSize: typeof res?.size === 'number' ? res.size : nextContent.length,
         });
       } catch (err) {
-        sdk.ui.toast({
-          message: err instanceof Error ? err.message : String(err),
-          tone: 'warning',
-          durationMs: 3200,
-        });
+        if (!onSaveTab) {
+          sdk.ui.toast({
+            message: err instanceof Error ? err.message : String(err),
+            tone: 'warning',
+            durationMs: 3200,
+          });
+        }
+        throw err;
       } finally {
         setSaving(false);
       }
     },
-    [activeBuffer?.mtimeMs, activePath, editorTabs, isReadOnly, projectId, saving, sdk],
+    [activeBuffer?.mtimeMs, activePath, editorTabs, isReadOnly, onSaveTab, projectId, saving, sdk],
   );
 
   const handleFocusPane = useCallback(() => {
@@ -252,7 +264,7 @@ export function SplitLeafPane({
                   className={isDirty ? 'ce-btn ce-btn-primary ce-split-save-btn' : 'ce-icon-btn'}
                   disabled={!isDirty || saving}
                   title={isDirty ? t('editor.saveDirtyTitle') : t('editor.saveCleanTitle')}
-                  onClick={() => void handleSave(content)}
+                  onClick={() => void handleSave(content).catch(() => undefined)}
                 >
                   {isDirty ? (
                     <>

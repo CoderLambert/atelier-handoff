@@ -1131,8 +1131,11 @@ export function activate(sdk: AtelierHostSDK): void {
       projectId?: string | null,
     ) {
       if (projectId !== undefined) {
-        updateTabsState(projectId, (prev) =>
-          openOrActivateTab(prev, filePath, highlightLine, highlightColumn),
+        updateGroupsState(projectId, (prev) =>
+          openFileInGroup(prev, filePath, {
+            revealLine: highlightLine,
+            revealColumn: highlightColumn,
+          }),
         );
       }
       sdk.ui.openSurface({

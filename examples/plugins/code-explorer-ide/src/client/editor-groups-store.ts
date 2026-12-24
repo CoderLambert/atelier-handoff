@@ -774,10 +774,13 @@ export function moveTabBetweenGroups(
   if (fromGroupId === toGroupId) {
     const currentIdx = fromLeaf.tabs.indexOf(filePath);
     const without = fromLeaf.tabs.filter((p) => p !== filePath);
-    const boundedIdx =
+    const adjustedIndex =
       targetIndex === undefined
         ? without.length
-        : Math.max(0, Math.min(without.length, targetIndex));
+        : currentIdx >= 0 && currentIdx < targetIndex
+          ? targetIndex - 1
+          : targetIndex;
+    const boundedIdx = Math.max(0, Math.min(without.length, adjustedIndex));
     if (boundedIdx === currentIdx) return state;
     without.splice(boundedIdx, 0, filePath);
     const nextRoot = updateLeafById(state.root, fromGroupId, (leaf) => ({
