@@ -1518,7 +1518,7 @@ export function CodeViewerSurface({
               wrapLines={wrapLines}
               onToggleWrap={() => setWrapLines((v) => !v)}
               onTogglePin={togglePin}
-              onRevealInExplorer={(p) => actions.revealInExplorer(p)}
+              onRevealInExplorer={(p) => actions.revealPathInExplorer(p)}
               onRevealInFileManager={(p) => {
                 void sdk.worker.call('fs.revealInFileManager', { path: p }, { projectId });
               }}
