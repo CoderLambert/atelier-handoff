@@ -5,7 +5,7 @@
  */
 import { useMemo, useState } from 'react';
 import { RefreshCw, Server, TerminalSquare } from 'lucide-react';
-import { buildSshConnectCommand, type SshHostEntry } from '@shared/terminal-enhancements';
+import { buildSshConnectCommand, type SshHostEntry } from '@shared/terminal/enhancements';
 import { Button } from '@components/ui/button';
 import { Input } from '@components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@components/ui/popover';

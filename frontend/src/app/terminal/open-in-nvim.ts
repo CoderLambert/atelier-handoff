@@ -1,9 +1,9 @@
 /**
  * @file 提供从任意工作台面板（Git 变更、文件阅读器等）一键在内置终端 nvim 打开目标文件的轻量桥接。
- * @implementation 复用现有 workbenchTerminalRunBus、builtinTerminalSlotContext 与 workbenchNavigationStore，使用 @shared/terminal-enhancements 的 POSIX 单引号安全转义；在工作台模式下自动切到底部终端槽位。
+ * @implementation 复用现有 workbenchTerminalRunBus、builtinTerminalSlotContext 与 workbenchNavigationStore，使用 @shared/terminal/enhancements 的 POSIX 单引号安全转义；在工作台模式下自动切到底部终端槽位。
  * @updated 2026-12-24T15:46:00+08:00
  */
-import { buildNvimOpenCommand, type NvimOpenCommandOptions } from '@shared/terminal-enhancements';
+import { buildNvimOpenCommand, type NvimOpenCommandOptions } from '@shared/terminal/enhancements';
 import { builtinTerminalSlotContext } from '../plugins/builtin-terminal-adapter';
 import { workbenchTerminalRunBus } from '../plugins/host-sdk/terminal-run-bus';
 import { workbenchNavigationStore } from '../plugins/workbench/workbench-navigation-store';

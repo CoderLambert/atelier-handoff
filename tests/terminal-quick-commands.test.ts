@@ -11,7 +11,7 @@ import {
   mergeQuickCommands,
   sanitizeQuickCommand,
   terminalQuickCommandSchema,
-} from '../shared/terminal-quick-commands.js';
+} from '../shared/terminal/quick-commands.js';
 
 test('sanitizeQuickCommand accepts single-line commands and rejects unsafe inputs', () => {
   assert.equal(sanitizeQuickCommand('  git status  '), 'git status');

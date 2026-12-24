@@ -4,7 +4,7 @@
  * @updated 2026-12-24T15:50:00+08:00
  */
 import { useQuery } from '@tanstack/react-query';
-import { sshHostsResponseSchema } from '@shared/terminal-enhancements';
+import { sshHostsResponseSchema } from '@shared/terminal/enhancements';
 import { api } from '@/api/client';
 import { terminalKeys } from './keys';
 

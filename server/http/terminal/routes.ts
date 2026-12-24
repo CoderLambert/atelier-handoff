@@ -6,8 +6,7 @@
 import { z } from 'zod';
 import { terminalCreateRequestSchema, terminalRuntimeRequestSchema } from '#shared/terminal.js';
 import { AppError } from '#shared/errors.js';
-import type { TerminalManager } from '#server/modules/terminal/index.js';
-import { loadSshConfigHosts } from '#server/modules/terminal/ssh-config.js';
+import { loadSshConfigHosts, type TerminalManager } from '#server/modules/terminal/index.js';
 import { body } from '../body.js';
 import { json } from '../response.js';
 import type { RouteHandler } from '../types.js';

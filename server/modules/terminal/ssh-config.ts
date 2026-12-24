@@ -6,7 +6,7 @@
 import { readdir, readFile, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
-import type { SshHostEntry, SshHostsResponse } from '#shared/terminal-enhancements.js';
+import type { SshHostEntry, SshHostsResponse } from '#shared/terminal/enhancements.js';
 
 const MAX_HOSTS = 512;
 const MAX_INCLUDE_DEPTH = 4;

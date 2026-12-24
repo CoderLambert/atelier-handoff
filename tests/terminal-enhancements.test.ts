@@ -9,7 +9,7 @@ import {
   buildNvimOpenCommand,
   buildSshConnectCommand,
   quotePosixShellArg,
-} from '../shared/terminal-enhancements.js';
+} from '../shared/terminal/enhancements.js';
 
 test('quotePosixShellArg wraps and escapes single quotes safely', () => {
   assert.equal(quotePosixShellArg('src/index.ts'), "'src/index.ts'");

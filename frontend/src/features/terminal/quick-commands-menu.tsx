@@ -14,7 +14,7 @@ import {
   terminalQuickCommandSchema,
   type QuickCommandMode,
   type TerminalQuickCommand,
-} from '@shared/terminal-quick-commands';
+} from '@shared/terminal/quick-commands';
 import { Button } from '@components/ui/button';
 import { Input } from '@components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@components/ui/popover';
