@@ -419,30 +419,30 @@ describe('POST /api/cloud-sessions/launch route', () => {
     }) as unknown as IncomingMessage;
     let statusCode = 0;
     let bodyText = '';
-    const res = {
+    const mockRes = {
       writableEnded: false,
       on() {
-        return this;
+        return mockRes;
       },
       once() {
-        return this;
+        return mockRes;
       },
       off() {
-        return this;
+        return mockRes;
       },
       removeListener() {
-        return this;
+        return mockRes;
       },
-      writableEnded: false,
       writeHead(code: number) {
         statusCode = code;
-        return this;
+        return mockRes;
       },
       end(chunk?: string | Buffer) {
         if (chunk) bodyText += chunk.toString();
-        this.writableEnded = true;
+        mockRes.writableEnded = true;
       },
-    } as unknown as ServerResponse;
+    };
+    const res = mockRes as unknown as ServerResponse;
 
     const handled = await handler({
       req,
