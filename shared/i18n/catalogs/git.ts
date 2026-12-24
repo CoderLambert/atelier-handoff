@@ -803,6 +803,11 @@ export const git = {
   'diff.refreshFile': ['重新读取文件', 'Reload file'],
   'diff.fileCopied': ['已复制文件内容', 'File contents copied'],
   'diff.fileCopyFailed': ['无法复制文件内容', 'Could not copy file contents'],
+  'diff.openInNvim': ['在终端 nvim 打开', 'Open in terminal nvim'],
+  'diff.openInNvimFailed': [
+    '无法在终端 nvim 中打开此文件，请确认终端可用。',
+    'Could not open this file in terminal nvim. Check that the terminal is available.',
+  ],
   'diff.revealFile': ['在文件管理器中定位', 'Show in file manager'],
   'diff.revealFailed': [
     '当前检出中找不到可定位的文件。',

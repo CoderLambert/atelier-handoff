@@ -1,14 +1,56 @@
 /**
- * @file 提供 Git 文件阅读和本机定位入口。
- * @implementation 将所选文件版本交给标签管理器，并通过桌面文件桥定位当前检出的路径。
- * @updated 2026-11-25T17:09:41+08:00
+ * @file 提供 Git 文件阅读、终端 nvim 打开和本机定位入口。
+ * @implementation 将所选文件版本交给标签管理器，通过终端运行总线一键在内置终端 nvim 打开当前检出路径，并通过桌面文件桥定位文件。
+ * @updated 2026-12-24T15:46:00+08:00
  */
 import { useState } from 'react';
-import { FileText, FolderOpen } from 'lucide-react';
+import { FileText, FolderOpen, TerminalSquare } from 'lucide-react';
 import { Button } from '@components/ui/button';
+import { openFileInTerminalNvim } from '@/app/terminal/open-in-nvim';
 import { resolveDesktopFilesBridge as desktopFilesBridge } from '@/desktop-rpc/files';
 import { useUiTranslation } from '@/i18n';
 import type { GitOpenFile } from '../open-file';
+
+export function GitOpenInNvimButton({
+  projectId,
+  path,
+  line,
+  column,
+  onOpenFailed,
+}: {
+  projectId: string;
+  path?: string;
+  line?: number;
+  column?: number;
+  onOpenFailed?: (message: string, type: 'error') => void;
+}) {
+  const { t } = useUiTranslation('git');
+  const [opening, setOpening] = useState(false);
+  if (!path) return null;
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-xs"
+      title={t('diff.openInNvim')}
+      aria-label={t('diff.openInNvim')}
+      disabled={opening}
+      onClick={async () => {
+        setOpening(true);
+        const ok = await openFileInTerminalNvim({
+          projectId,
+          path,
+          line,
+          column,
+        }).catch(() => false);
+        setOpening(false);
+        if (!ok) onOpenFailed?.(t('diff.openInNvimFailed'), 'error');
+      }}
+    >
+      <TerminalSquare aria-hidden="true" />
+    </Button>
+  );
+}
 
 export function GitRevealFileButton({
   projectId,
@@ -52,6 +94,8 @@ export function GitFileActions({
   worktreeId,
   target,
   revealPath,
+  initialLine,
+  initialColumn,
   onOpenFile,
   onRevealFailed,
 }: GitOpenFile & {
@@ -72,6 +116,13 @@ export function GitFileActions({
       >
         <FileText aria-hidden="true" />
       </Button>
+      <GitOpenInNvimButton
+        projectId={projectId}
+        path={revealPath}
+        line={initialLine}
+        column={initialColumn}
+        onOpenFailed={onRevealFailed}
+      />
       <GitRevealFileButton
         projectId={projectId}
         worktreeId={worktreeId}
