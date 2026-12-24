@@ -1,11 +1,22 @@
 /**
  * @file Code Explorer IDE Worker 零依赖全局搜索与替换纯函数工具集。
- * @implementation 提供支持逗号分隔与花括号分组的轻量 glob 过滤、Unicode 词边界全词匹配正则构造，以及严格保留原始 CRLF/LF 行尾符的单条与全文件安全替换引擎。
- * @updated 2026-12-20T23:02:00-08:00
+ * @implementation 提供支持逗号分隔与花括号分组的轻量 glob 过滤、Unicode 词边界全词匹配与多行（LF/CRLF）正则构造、全文多行匹配定位，以及严格保留原始 CRLF/LF 行尾符的单条与全文件安全替换引擎。
+ * @updated 2026-12-23T18:00:00-08:00
  */
 
 function escapeRegexLiteral(text) {
   return String(text).replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+}
+
+/**
+ * Detect whether a search query can span multiple lines (literal newline or regex newline/whitespace escape).
+ */
+export function isMultilineQuery(query, regex = false) {
+  const raw = typeof query === 'string' ? query : '';
+  if (!raw) return false;
+  if (raw.includes('\n') || raw.includes('\r')) return true;
+  if (regex && /(?:\\n|\\r|\\s|\\R)/u.test(raw)) return true;
+  return false;
 }
 
 /**
@@ -145,7 +156,7 @@ export function createPathFilter(includeRaw, excludeRaw) {
 }
 
 /**
- * Build a global RegExp for search/replace honoring caseSensitive, regex, and wholeWord.
+ * Build a global RegExp for search/replace honoring caseSensitive, regex, wholeWord, and multiline LF/CRLF matching.
  */
 export function buildSearchRegex({
   query,
@@ -157,14 +168,81 @@ export function buildSearchRegex({
   if (!rawQuery) {
     throw new Error('Search query cannot be empty.');
   }
-  const core = regex ? rawQuery : escapeRegexLiteral(rawQuery);
+  const normalizedQuery = rawQuery.replace(/\r\n?/gu, '\n');
+  const multiline = isMultilineQuery(normalizedQuery, regex);
+  const core = regex
+    ? normalizedQuery
+    : normalizedQuery.includes('\n')
+      ? normalizedQuery.split('\n').map(escapeRegexLiteral).join('\\r?\\n')
+      : escapeRegexLiteral(normalizedQuery);
   const wrapped = wholeWord ? `(?<![\\p{L}\\p{N}_])(?:${core})(?![\\p{L}\\p{N}_])` : core;
-  const flags = caseSensitive ? 'gu' : 'giu';
+  const flags = `${caseSensitive ? 'g' : 'gi'}${multiline ? 'm' : ''}u`;
   try {
     return new RegExp(wrapped, flags);
   } catch (err) {
     throw new Error(`Invalid regex pattern: ${String(err?.message || err)}`);
   }
+}
+
+function computeLineStarts(source) {
+  const starts = [0];
+  for (let i = 0; i < source.length; i += 1) {
+    if (source.charCodeAt(i) === 10) {
+      starts.push(i + 1);
+    }
+  }
+  return starts;
+}
+
+function findLineIndexForOffset(lineStarts, offset) {
+  let lo = 0;
+  let hi = lineStarts.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (lineStarts[mid] <= offset) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo;
+}
+
+function extractLinePreview(source, lineStarts, lineIdx) {
+  const lineStart = lineStarts[lineIdx] ?? 0;
+  const nextLineStart = lineIdx + 1 < lineStarts.length ? lineStarts[lineIdx + 1] : source.length;
+  let lineEnd = nextLineStart;
+  if (lineEnd > lineStart && source.charCodeAt(lineEnd - 1) === 10) lineEnd -= 1;
+  if (lineEnd > lineStart && source.charCodeAt(lineEnd - 1) === 13) lineEnd -= 1;
+  return source.slice(lineStart, lineEnd).trim().slice(0, 180);
+}
+
+/**
+ * Find all non-empty matches across full file content (supports multiline patterns across LF and CRLF files).
+ */
+export function findAllContentMatches(content, matcher, maxMatches = Infinity) {
+  const source = String(content ?? '');
+  matcher.lastIndex = 0;
+  const hits = [];
+  let lineStarts = null;
+  let m;
+  while ((m = matcher.exec(source)) !== null) {
+    if (m[0].length === 0) {
+      if (m.index >= source.length) break;
+      matcher.lastIndex = m.index + 1;
+      continue;
+    }
+    if (!lineStarts) {
+      lineStarts = computeLineStarts(source);
+    }
+    const lineIdx = findLineIndexForOffset(lineStarts, m.index);
+    hits.push({
+      line: lineIdx + 1,
+      column: m.index - lineStarts[lineIdx] + 1,
+      matchText: m[0],
+      matchLength: m[0].length,
+      preview: extractLinePreview(source, lineStarts, lineIdx),
+    });
+    if (hits.length >= maxMatches) break;
+  }
+  return hits;
 }
 
 /**
@@ -204,9 +282,14 @@ function applyMatchReplacement(matchedText, lineMatcher, replacement, isRegex) {
   return matchedText.replace(singleRe, replacement);
 }
 
+function matchesExpectedText(actual, expected) {
+  if (actual === expected) return true;
+  return actual.replace(/\r\n?/gu, '\n') === expected.replace(/\r\n?/gu, '\n');
+}
+
 /**
  * Replace occurrences in `content` while preserving every line's original `\r\n` or `\n` ending.
- * Supports either full-file replacement or exact `singleMatch: { line, column, expectedText? }`.
+ * Supports both single-line and multiline patterns, as well as full-file or exact `singleMatch: { line, column, expectedText? }`.
  */
 export function replaceInContent(
   content,
@@ -222,6 +305,63 @@ export function replaceInContent(
   const source = String(content ?? '');
   const replaceStr = String(replacement ?? '');
   const matcher = buildSearchRegex({ query, caseSensitive, regex, wholeWord });
+
+  if (isMultilineQuery(query, Boolean(regex))) {
+    if (singleMatch && typeof singleMatch === 'object') {
+      const targetLine = Math.trunc(Number(singleMatch.line) || 0);
+      const targetCol = Math.trunc(Number(singleMatch.column) || 0);
+      const expectedText =
+        typeof singleMatch.expectedText === 'string' ? singleMatch.expectedText : null;
+      const lineStarts = computeLineStarts(source);
+      if (targetLine < 1 || targetCol < 1 || targetLine > lineStarts.length) {
+        return { content: source, replacements: 0, changed: false };
+      }
+      const targetOffset = lineStarts[targetLine - 1] + (targetCol - 1);
+      matcher.lastIndex = 0;
+      let m;
+      while ((m = matcher.exec(source)) !== null) {
+        if (m.index > targetOffset) break;
+        if (m.index === targetOffset) {
+          if (expectedText !== null && !matchesExpectedText(m[0], expectedText)) {
+            return { content: source, replacements: 0, changed: false };
+          }
+          const replaced = applyMatchReplacement(m[0], matcher, replaceStr, Boolean(regex));
+          const nextContent =
+            source.slice(0, m.index) + replaced + source.slice(m.index + m[0].length);
+          return { content: nextContent, replacements: 1, changed: nextContent !== source };
+        }
+        if (m[0].length === 0) {
+          if (m.index >= source.length) break;
+          matcher.lastIndex = m.index + 1;
+        }
+      }
+      return { content: source, replacements: 0, changed: false };
+    }
+
+    matcher.lastIndex = 0;
+    let out = '';
+    let lastPos = 0;
+    let replacements = 0;
+    let m;
+    while ((m = matcher.exec(source)) !== null) {
+      const matchStr = m[0];
+      const matchStart = m.index;
+      if (matchStr.length === 0) {
+        if (matchStart >= source.length) break;
+        matcher.lastIndex = matchStart + 1;
+        continue;
+      }
+      out += source.slice(lastPos, matchStart);
+      out += applyMatchReplacement(matchStr, matcher, replaceStr, Boolean(regex));
+      lastPos = matchStart + matchStr.length;
+      replacements += 1;
+    }
+    if (replacements === 0) {
+      return { content: source, replacements: 0, changed: false };
+    }
+    out += source.slice(lastPos);
+    return { content: out, replacements, changed: out !== source };
+  }
 
   // Split preserving exact line terminators (\r\n or \n) at odd indices.
   const parts = source.split(/(\r\n|\n)/u);

@@ -2009,9 +2009,36 @@
 
 [data-plugin-id='community.code-explorer-ide'] .ce-search-row {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 4px;
   min-width: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-input--multiline {
+  min-height: 28px;
+  height: auto;
+  max-height: 112px;
+  padding: 5px 8px;
+  line-height: 1.4;
+  resize: none;
+  overflow-y: auto;
+  font-family: inherit;
+  box-sizing: border-box;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-search-multiline-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 5px;
+  padding: 0 4px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-family: var(--ce-font-mono);
+  line-height: 1.4;
+  color: var(--ce-muted-fg);
+  background: var(--ce-muted);
+  border: 1px solid var(--ce-border);
+  vertical-align: middle;
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-search-row--replace {
