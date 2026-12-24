@@ -690,9 +690,35 @@ async function handleRpc(method, params) {
     }
 
     case 'git.log': {
-      const limit = Math.max(1, Math.min(50, Number(input.limit) || 20));
-      const commits = await hostCall('git', 'log', { limit });
+      const limit = Math.max(1, Math.min(100, Number(input.limit) || 30));
+      const skip = Math.max(0, Math.trunc(Number(input.skip) || 0));
+      const targetPath =
+        typeof input.path === 'string' && input.path.trim()
+          ? normalizeRelativePath(input.path, 'path')
+          : undefined;
+      const commits = await hostCall('git', 'log', {
+        limit,
+        ...(skip > 0 ? { skip } : {}),
+        ...(targetPath ? { path: targetPath } : {}),
+      });
       return { commits: Array.isArray(commits) ? commits : [] };
+    }
+
+    case 'git.commitDiff': {
+      const oid = typeof input.oid === 'string' ? input.oid.trim() : '';
+      if (!oid) {
+        throw new Error('Commit oid is required.');
+      }
+      const targetPath =
+        typeof input.path === 'string' && input.path.trim()
+          ? normalizeRelativePath(input.path, 'path')
+          : undefined;
+      const compareWithWorkingTree = Boolean(input.compareWithWorkingTree);
+      return await hostCall('git', 'commitDiff', {
+        oid,
+        ...(targetPath ? { path: targetPath } : {}),
+        ...(compareWithWorkingTree ? { compareWithWorkingTree: true } : {}),
+      });
     }
 
     case 'search.grep':
