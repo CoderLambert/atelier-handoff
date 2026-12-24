@@ -1,16 +1,22 @@
 /**
  * @file 从 EditorExtensionsSnapshot 提取已启用的自定义 LSP 动态语言规则，并幂等向 Monaco 注册未知语言 ID。
- * @implementation 零静态语言表耦合，确保自定义 stdio LSP 在前端启用后可立即为对应后缀/文件名挂载 Monaco 语言与 Provider。
- * @updated 2026-12-22T21:05:00-08:00
+ * @implementation 零静态语言表耦合，并对空数组与同签名规则复用引用，避免 SSE 刷新触发编辑器 LSP 桥接抖动重连。
+ * @updated 2026-12-23T07:36:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import type { EditorExtensionsSnapshot } from '@shared/editor-extensions';
 import type { DynamicLspLanguageRule } from '@shared/lsp';
 
+const EMPTY_DYNAMIC_LSP_RULES: readonly DynamicLspLanguageRule[] = Object.freeze([]);
+let lastRulesSignature = '';
+let lastRulesRef: readonly DynamicLspLanguageRule[] = EMPTY_DYNAMIC_LSP_RULES;
+
 export function extractDynamicLspRulesFromSnapshot(
   snapshot?: EditorExtensionsSnapshot | null,
-): DynamicLspLanguageRule[] {
-  if (!snapshot || !Array.isArray(snapshot.items)) return [];
+): readonly DynamicLspLanguageRule[] {
+  if (!snapshot || !Array.isArray(snapshot.items) || snapshot.items.length === 0) {
+    return EMPTY_DYNAMIC_LSP_RULES;
+  }
   const rules: DynamicLspLanguageRule[] = [];
 
   for (const item of snapshot.items) {
@@ -35,7 +41,17 @@ export function extractDynamicLspRulesFromSnapshot(
     });
   }
 
-  return rules;
+  if (rules.length === 0) {
+    return EMPTY_DYNAMIC_LSP_RULES;
+  }
+
+  const signature = JSON.stringify(rules);
+  if (signature === lastRulesSignature) {
+    return lastRulesRef;
+  }
+  lastRulesSignature = signature;
+  lastRulesRef = Object.freeze(rules);
+  return lastRulesRef;
 }
 
 export function ensureDynamicMonacoLanguagesRegistered(

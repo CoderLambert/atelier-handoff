@@ -4,23 +4,23 @@
  * @updated 2026-12-21T01:40:00-08:00
  */
 import assert from 'node:assert/strict';
-import { createPluginAgentHooksDispatcher } from '../server/modules/plugins/external/agent-hooks.ts';
-import type { PluginLifecycleService } from '../server/modules/plugins/types.ts';
+import { createPluginAgentHooksDispatcher } from '../server/modules/plugins/external/agent-hooks.js';
+import type { PluginLifecycleService } from '../server/modules/plugins/types.js';
 import { fork } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
-import { formatCodeReferenceForChat } from '../examples/plugins/code-explorer-ide/src/client/ai-link-utils';
+import { formatCodeReferenceForChat } from '../examples/plugins/code-explorer-ide/src/client/ai-link-utils.js';
 import {
   formatPluginMessage,
   PLUGIN_I18N_DICTIONARIES,
   resolvePluginLocale,
-} from '../examples/plugins/code-explorer-ide/src/client/i18n';
+} from '../examples/plugins/code-explorer-ide/src/client/i18n.js';
 import {
   extractDocumentSymbols,
   mapLspDocumentSymbolsToOutline,
-} from '../examples/plugins/code-explorer-ide/src/client/outline-utils';
-import { normalizeDocumentSymbols } from '../server/modules/lsp/document-symbols.ts';
+} from '../examples/plugins/code-explorer-ide/src/client/outline-utils.js';
+import { normalizeDocumentSymbols } from '../server/modules/lsp/document-symbols.js';
 import {
   extractTouchedPathsFromToolInput,
   mergeAiTouchedFiles,

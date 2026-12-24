@@ -1,7 +1,7 @@
 /**
  * @file 读写独立的工作台快捷偏好。
  * @implementation 在现有设置表原子保存完整覆盖项，缺失或损坏时回退到快捷默认值。
- * @updated 2026-11-26T13:40:00Z
+ * @updated 2026-12-23T03:45:00-08:00
  */
 import { eq } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
@@ -30,7 +30,7 @@ export function shortcutPreferencesRepository(db: BetterSQLite3Database) {
           // Invalid stored JSON falls back to defaults.
         }
       }
-      return { ...defaultShortcutPreferences, bindings: {}, navigation: {} };
+      return { ...defaultShortcutPreferences, bindings: {}, navigation: {}, editorBindings: {} };
     },
     save(preferences: ShortcutPreferences): ShortcutPreferences {
       const validated = shortcutPreferencesSchema.parse(preferences);

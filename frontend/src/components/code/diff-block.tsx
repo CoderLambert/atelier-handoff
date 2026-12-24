@@ -26,6 +26,8 @@ export interface ParsedUnifiedDiff {
   readonly hunks: readonly UnifiedDiffHunk[];
   readonly additions: number;
   readonly deletions: number;
+  readonly oldPath?: string;
+  readonly newPath?: string;
 }
 
 const HUNK_HEADER_RE = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/u;
@@ -50,8 +52,22 @@ export function parseUnifiedDiff(diff: string): ParsedUnifiedDiff {
   let newRemaining = 0;
   let additions = 0;
   let deletions = 0;
+  let oldPath: string | undefined;
+  let newPath: string | undefined;
 
   for (const raw of rawLines) {
+    if (!current) {
+      if (raw.startsWith('--- ') && !oldPath) {
+        const candidate = raw.slice(4).trim().replace(/^a\//u, '');
+        if (candidate && candidate !== '/dev/null') oldPath = candidate;
+        continue;
+      }
+      if (raw.startsWith('+++ ') && !newPath) {
+        const candidate = raw.slice(4).trim().replace(/^b\//u, '');
+        if (candidate && candidate !== '/dev/null') newPath = candidate;
+        continue;
+      }
+    }
     const hunkMatch = HUNK_HEADER_RE.exec(raw);
     if (hunkMatch) {
       if (current) hunks.push(current);
@@ -90,7 +106,7 @@ export function parseUnifiedDiff(diff: string): ParsedUnifiedDiff {
   }
   if (current) hunks.push(current);
 
-  return { hunks, additions, deletions };
+  return { hunks, additions, deletions, oldPath, newPath };
 }
 
 interface SplitDiffRow {
@@ -227,7 +243,45 @@ export function DiffBlock({
         </div>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full border-collapse font-mono text-xs leading-5">
+          <table
+            className={cn(
+              'w-full border-collapse font-mono text-xs leading-5',
+              mode === 'split' && 'table-fixed',
+            )}
+          >
+            {mode === 'split' ? (
+              <colgroup>
+                <col className="w-10" />
+                <col className="w-5" />
+                <col style={{ width: 'calc(50% - 60px)' }} />
+                <col className="w-10" />
+                <col className="w-5" />
+                <col style={{ width: 'calc(50% - 60px)' }} />
+              </colgroup>
+            ) : null}
+            {mode === 'split' &&
+            parsed.oldPath &&
+            parsed.newPath &&
+            parsed.oldPath !== parsed.newPath ? (
+              <thead>
+                <tr className="border-b border-border/70 bg-muted/50 text-[11px] font-medium text-muted-foreground">
+                  <th
+                    colSpan={3}
+                    className="truncate border-r-2 border-border px-2.5 py-1 text-left font-mono"
+                    title={parsed.oldPath}
+                  >
+                    {parsed.oldPath}
+                  </th>
+                  <th
+                    colSpan={3}
+                    className="truncate px-2.5 py-1 text-left font-mono"
+                    title={parsed.newPath}
+                  >
+                    {parsed.newPath}
+                  </th>
+                </tr>
+              </thead>
+            ) : null}
             <tbody>
               {parsed.hunks.map((hunk, hunkIdx) => (
                 <DiffHunkRows key={`${hunkIdx}:${hunk.header}`} hunk={hunk} mode={mode} />
@@ -291,8 +345,9 @@ function SplitCell({
   readonly line?: UnifiedDiffLine;
   readonly side: 'old' | 'new';
 }) {
+  const dividerClass = side === 'old' ? 'border-r-2 border-border' : '';
   if (!line) {
-    return <td colSpan={3} className="border-r border-border/40 bg-muted/20" />;
+    return <td colSpan={3} className={cn('bg-muted/20', dividerClass)} />;
   }
   return (
     <>
@@ -304,7 +359,8 @@ function SplitCell({
       </td>
       <td
         className={cn(
-          'min-w-48 whitespace-pre border-r border-border/40 px-2 align-top',
+          'whitespace-pre-wrap [overflow-wrap:anywhere] px-2 align-top',
+          dividerClass,
           LINE_TONES[line.kind],
         )}
       >

@@ -1,11 +1,11 @@
 /**
  * @file 订阅运行事件并刷新工作台数据，同时安全分发实时 UI 动作意图。
  * @implementation 从游标建立 SSE，合并查询失效请求并分发结束通知；对 ui.action 执行实时游标水位、时效窗口与当前会话三重校验以防止断线重连回放。
- * @updated 2026-12-23T06:00:00-08:00
+ * @updated 2026-12-23T18:17:00-08:00
  */
 import { useEffect, useEffectEvent } from 'react';
 import { publishEditorExtensionsUpdatedEvent } from './editor-extensions/events-bus';
-import { publishLspDiagnosticsEvent } from './lsp/events-bus';
+import { publishLspDiagnosticsEvent, publishLspProgressEvent } from './lsp/events-bus';
 import type { QueryClient } from '@tanstack/react-query';
 import { uiActionEventPayloadSchema, type UiActionEventPayload } from '@shared/actions';
 import type { RunEvent, RunStatus } from '@shared/types';
@@ -162,6 +162,16 @@ export function useRunEvents(client: QueryClient, cursor?: number, viewedSession
     });
     source.addEventListener('branch_orchestration.updated', () => {
       schedule(branchWaveKeys.all);
+    });
+    source.addEventListener('lsp.progress', (event) => {
+      try {
+        const parsed: unknown = JSON.parse((event as MessageEvent).data);
+        if (typeof parsed === 'object' && parsed !== null && 'payload' in parsed) {
+          publishLspProgressEvent((parsed as { payload?: unknown }).payload);
+        }
+      } catch {
+        // Ignore malformed ephemeral progress frames.
+      }
     });
     source.addEventListener('editor-extensions.updated', (event) => {
       try {

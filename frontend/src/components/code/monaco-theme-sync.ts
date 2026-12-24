@@ -1,7 +1,7 @@
 /**
  * @file 将 Atelier 宿主 6 套内置明暗主题的语义 CSS 变量实时同步为 Monaco 编辑器主题。
  * @implementation 读取 documentElement 计算后的 --ui-* 令牌并安全规范化为 Monaco 要求的 #RRGGBB[AA] 十六进制色值，监听 class / data-theme / style 变更自动刷新，并将右键菜单所需的 --vscode-* 自定义属性同步到 :root 以穿透 Shadow DOM。
- * @updated 2026-12-21T01:48:00-08:00
+ * @updated 2026-12-23T08:59:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 
@@ -238,6 +238,34 @@ export function buildMonacoThemeData(
       'editorError.foreground': palette.destructive,
       'editorWarning.foreground': palette.warning,
       'editorBracketMatch.border': hexWithAlpha(palette.primary, 0.65),
+      'peekView.border': palette.border,
+      'peekViewTitle.background': palette.muted,
+      'peekViewTitleLabel.foreground': palette.foreground,
+      'peekViewTitleDescription.foreground': palette.mutedForeground,
+      'peekViewEditor.background': palette.card,
+      'peekViewEditorGutter.background': palette.card,
+      'peekViewEditor.matchHighlightBackground': hexWithAlpha(
+        palette.primary,
+        palette.isDark ? 0.32 : 0.2,
+      ),
+      'peekViewEditor.matchHighlightBorder': hexWithAlpha(
+        palette.primary,
+        palette.isDark ? 0.62 : 0.45,
+      ),
+      'peekViewResult.background': palette.background,
+      'peekViewResult.fileForeground': palette.foreground,
+      'peekViewResult.lineForeground': palette.mutedForeground,
+      'peekViewResult.matchHighlightBackground': hexWithAlpha(
+        palette.primary,
+        palette.isDark ? 0.3 : 0.18,
+      ),
+      'peekViewResult.selectionBackground': hexWithAlpha(
+        palette.primary,
+        palette.isDark ? 0.24 : 0.14,
+      ),
+      'peekViewResult.selectionForeground': palette.foreground,
+      'badge.background': hexWithAlpha(palette.primary, palette.isDark ? 0.26 : 0.14),
+      'badge.foreground': palette.primary,
       'scrollbarSlider.background': hexWithAlpha(palette.mutedForeground, 0.22),
       'scrollbarSlider.hoverBackground': hexWithAlpha(palette.mutedForeground, 0.38),
       'scrollbarSlider.activeBackground': hexWithAlpha(palette.mutedForeground, 0.52),

@@ -18,7 +18,9 @@ import { createPluginRoutes } from '../server/http/plugins/routes.js';
 import { createExternalPluginWorkerHost } from '../server/modules/plugins/external/worker-host.js';
 import type { PluginLifecycleService } from '../server/modules/plugins/types.js';
 
-function makeLifecycleStub(records: Map<string, InstalledExternalPlugin>): PluginLifecycleService {
+type TestInstalledRecord = InstalledExternalPlugin & { readonly installDir: string };
+
+function makeLifecycleStub(records: Map<string, TestInstalledRecord>): PluginLifecycleService {
   return {
     isEnabled: (pluginId: string) => records.has(pluginId),
     getInstalledRecord: (pluginId: string) => records.get(pluginId),
@@ -39,7 +41,7 @@ function makeInstalledPlugin(
   installDir: string,
   workerEntry: string,
   trustLevel: 'sandboxed' | 'trusted-host' = 'trusted-host',
-): InstalledExternalPlugin {
+): TestInstalledRecord {
   return {
     id,
     trustLevel,
@@ -48,6 +50,7 @@ function makeInstalledPlugin(
     packageDigest: 'a'.repeat(64),
     trustedApprovedDigest: 'a'.repeat(64),
     installedAt: '2026-12-20T00:00:00.000Z',
+    updatedAt: '2026-12-20T00:00:00.000Z',
     source: { kind: 'local', path: installDir },
     manifest: {
       id,
@@ -124,7 +127,7 @@ process.on('message', (msg) => {
     );
 
     const pluginId = 'community.diag-worker';
-    const records = new Map<string, InstalledExternalPlugin>([
+    const records = new Map<string, TestInstalledRecord>([
       [pluginId, makeInstalledPlugin(pluginId, dir, 'worker.mjs', 'trusted-host')],
     ]);
 

@@ -537,10 +537,10 @@ test('provideReferences preloads unopened cross-file preview models into Monaco 
     assert.ok(Array.isArray(locs) && locs.length === 3);
     assert.deepEqual(
       readCalls,
-      ['src/b.ts'],
-      'Must preload unopened src/b.ts exactly once and skip already-open src/a.ts',
+      [],
+      'Must not block provideReferences with eager preview model preloading; AtelierTextModelService loads lazily on Peek',
     );
-    assert.ok(modelsByUri.has('atelier://p1/src/b.ts'));
+    assert.equal(modelsByUri.has('atelier://p1/src/b.ts'), false);
   } finally {
     globalThis.fetch = originalFetch;
     handle.dispose();

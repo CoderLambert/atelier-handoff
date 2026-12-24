@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 轻量中英文双语词典与宿主语言同步 Hook。
  * @implementation 零外部依赖，通过 MutationObserver + useSyncExternalStore 监听 document.documentElement.lang，自动在 zh 与 en 之间切换全插件文案。
- * @updated 2026-12-22T21:25:00-08:00
+ * @updated 2026-12-23T08:39:00-08:00
  */
 import { useCallback, useSyncExternalStore } from 'react';
 
@@ -39,6 +39,10 @@ const EN_MESSAGES = {
   'editor.updatedAt': 'Updated {time}',
   'editor.unsavedStatus': 'Unsaved · Cmd/Ctrl+S',
   'editor.syncedStatus': 'Synced',
+  'editor.lspProgressStarting': 'Starting {server}…',
+  'editor.lspProgressIndexing': 'Indexing {server}…',
+  'editor.lspProgressQuerying': 'Analyzing {server}…',
+  'editor.lspProgressReady': 'Index ready',
 
   // Explorer & File Tree
   'explorer.title': 'Explorer',
@@ -81,8 +85,48 @@ const EN_MESSAGES = {
   'outline.symbolTitle': '{name} (Ln {line})',
   'outline.resizeAria': 'Resize outline panel',
   'outline.resizeTitle': 'Drag to resize outline (double-click to reset)',
+  'outline.sortByPosition': 'Sort by position (line order)',
+  'outline.sortByName': 'Sort alphabetically (A-Z)',
+  'outline.structureOnly': 'Hide local variables & properties (structure only)',
+  'outline.showAllSymbols': 'Show all symbols (including variables & properties)',
+  'outline.collapseAll': 'Collapse all outline nodes',
+  'outline.expandAll': 'Expand all outline nodes',
+  'outline.toggleNode': 'Toggle {name}',
+  'outline.clearFilter': 'Clear symbol filter',
+  'timeline.title': 'TIMELINE',
+  'timeline.scopeWorkspace': 'Workspace',
+  'timeline.switchToWorkspace': 'Show Workspace History',
+  'timeline.switchToFile': 'Show Active File History',
+  'timeline.refresh': 'Refresh Timeline',
+  'timeline.loading': 'Loading history...',
+  'timeline.empty': 'No Git history found.',
+  'timeline.loadMore': 'Load more commits',
+  'timeline.resizeAria': 'Resize timeline panel',
+  'timeline.resizeTitle': 'Drag to resize timeline (double-click to reset)',
+  'timeline.diffTitle': 'Commit Diff',
+  'timeline.diffLoading': 'Loading commit diff...',
+  'timeline.diffEmpty': 'No diff changes in this commit.',
+  'timeline.filesCount': '{count} files',
+  'timeline.compareWithWorkingTree': 'Compare with Working Tree',
+  'timeline.showCommitDiff': 'Show Commit Changes',
+  'timeline.workingTreeModeBadge': 'vs Working Tree',
+  'timeline.copyHash': 'Copy Hash',
+  'timeline.copiedOid': 'Copied commit {oid}',
+  'timeline.openFile': 'Open File',
 
   // Code Viewer & Toolbar
+  'editor.navBack': 'Go Back',
+  'editor.navForward': 'Go Forward',
+  'editor.navBackWithTarget': 'Go Back ({target})',
+  'editor.navForwardWithTarget': 'Go Forward ({target})',
+  'editor.navTargetDeleted': 'Skipped deleted file: {name}',
+  'editor.savedAllCount': 'Saved {count} file(s)',
+  'editor.savedAllPartial': 'Saved {saved} file(s), {failed} failed',
+  'editor.noDirtyTabsToSave': 'All open files are already saved',
+  'editor.quoteToChatShortcut': 'Quote selection or current line to AI chat ({shortcut})',
+  'editor.wrapShortcut': 'Toggle word wrap ({shortcut})',
+  'tabs.reopenClosed': 'Reopen Closed Tab',
+  'tabs.saveAll': 'Save All',
   'editor.empty': 'Select a file from the Code Explorer sidebar to start viewing or editing.',
   'editor.streaming': 'Streaming...',
   'editor.externalReadOnly': 'External Stdlib (Read-only)',
@@ -92,6 +136,8 @@ const EN_MESSAGES = {
   'editor.saveCleanTitle': 'All changes saved',
   'editor.format': 'Format',
   'editor.formatTitle': 'Format document (Shift+Alt+F)',
+  'editor.autoFixAll': 'Auto Fix',
+  'editor.autoFixAllTitle': 'Auto fix all issues in current file (Cmd/Ctrl+Shift+.)',
   'editor.formatMissingInstallable':
     '{name} is not installed. Click Install in the Extensions sidebar.',
   'editor.formatMissingCli': '{name} not found on PATH. Run: {cmd}',
@@ -138,7 +184,8 @@ const EN_MESSAGES = {
   'editor.mediaOpenExternal': 'Open in Drawer',
   'editor.mediaTypeMeta': '{type} · {mime}',
   'editor.binaryUnsupportedTitle': 'Binary file cannot be displayed as text',
-  'editor.binaryUnsupportedDesc': 'This {type} file ({size}) is a binary format without an inline viewer. Download it or open it externally.',
+  'editor.binaryUnsupportedDesc':
+    'This {type} file ({size}) is a binary format without an inline viewer. Download it or open it externally.',
   'editor.binaryDownload': 'Download File',
   'editor.externalModifiedBanner':
     'This file changed on disk (e.g. via Agent or terminal). Reload or keep your local draft?',
@@ -357,6 +404,64 @@ const EN_MESSAGES = {
   'extensions.filterRecommended': 'Recommended',
   'extensions.filterLsp': 'LSP',
   'extensions.filterEditor': 'Editor',
+  'extensions.filterVim': 'Vim',
+  'extensions.kindVim': 'Vim',
+  'extensions.vimInactiveNotice': 'Vim mode is currently off. Extensions take effect once enabled.',
+  'extensions.vimEnableAction': 'Enable Vim',
+  'editor.vimModeToggleTitle': 'Click to toggle Vim / Nvim keymap mode',
+  'editor.vimModeOn': 'Vim',
+  'editor.vimModeOff': 'Vim',
+  'editorExtensions.items.vimRelativeNumbers.name': 'Hybrid relative line numbers',
+  'editorExtensions.items.vimRelativeNumbers.description':
+    'Shows absolute number on the current line and relative offsets elsewhere for faster jumps.',
+  'editorExtensions.items.vimFolding.name': 'Code folding (za / zc / zo / zM / zR)',
+  'editorExtensions.items.vimFolding.description':
+    'Bridges Monaco folding commands for single block, recursive (zC/zO), and full-file folds.',
+  'editorExtensions.items.vimComment.name': 'Comment operator (gcc / gc)',
+  'editorExtensions.items.vimComment.description':
+    'Toggle line comments with gcc in Normal mode and gc in Visual mode.',
+  'editorExtensions.items.vimClipboard.name': 'System clipboard registers ("+ / "*)',
+  'editorExtensions.items.vimClipboard.description':
+    'Syncs yank and paste operations with the OS clipboard via "+ and "* registers.',
+  'editorExtensions.settings.vimClipboardUnnamedplus.label':
+    'Use system clipboard by default (unnamedplus)',
+  'editorExtensions.settings.vimClipboardUnnamedplus.description':
+    'When enabled, standard yank and paste operations read/write the OS clipboard.',
+  'editorExtensions.items.vimTabNavigation.name': 'Tab navigation (gt / gT)',
+  'editorExtensions.items.vimTabNavigation.description':
+    'Cycle through open editor tabs with gt (next) and gT (previous).',
+  'editorExtensions.items.vimEscapeClearSearch.name': 'Esc clears search highlights',
+  'editorExtensions.items.vimEscapeClearSearch.description':
+    'Pressing Esc in Normal mode clears active search highlights (:nohlsearch).',
+  'editorExtensions.items.vimInsertEscape.name': 'Insert mode escape sequence',
+  'editorExtensions.items.vimInsertEscape.description':
+    'Exit Insert mode back to Normal mode quickly with a two-key sequence.',
+  'editorExtensions.settings.vimInsertEscapeSequence.label': 'Escape sequence',
+  'editorExtensions.settings.vimInsertEscapeSequence.description':
+    'Choose jk or jj to exit Insert mode.',
+  'editorExtensions.items.vimCenterOnSearch.name': 'Center viewport on search (n / N)',
+  'editorExtensions.items.vimCenterOnSearch.description':
+    'Automatically centers the cursor line after jumping with n or N.',
+  'editorExtensions.items.vimMoveAndIndent.name': 'Visual move & indent (J / K / < / >)',
+  'editorExtensions.items.vimMoveAndIndent.description':
+    'Move selected lines up/down with K/J and indent/outdent with >/< in Visual mode.',
+  'editorExtensions.items.vimDiagnosticNav.name': 'Diagnostic navigation ([d / ]d)',
+  'editorExtensions.items.vimDiagnosticNav.description':
+    'Jump to previous or next LSP diagnostic marker with [d and ]d in Normal mode.',
+  'editorExtensions.items.vimCheatsheet.name': 'Vim keymap cheatsheet (g? / <Space>?)',
+  'editorExtensions.items.vimCheatsheet.description':
+    'Opens a categorized, searchable reference of shortcuts for all currently enabled Vim extensions.',
+  'editor.vimCheatsheetTriggerTitle': 'Open Vim keymap cheatsheet (g? / <Space>?)',
+  'vimCheatsheet.title': 'Vim Keymap Cheatsheet',
+  'vimCheatsheet.activeCount': '{enabled}/{total} Vim extensions active',
+  'vimCheatsheet.manageExtensions': 'Manage Vim extensions',
+  'vimCheatsheet.close': 'Close',
+  'vimCheatsheet.searchPlaceholder': 'Search keys or actions (e.g. za, gcc, fold)...',
+  'vimCheatsheet.showDisabled': 'Show disabled',
+  'vimCheatsheet.categoriesAria': 'Filter Vim shortcuts by category',
+  'vimCheatsheet.categoryAll': 'All',
+  'vimCheatsheet.empty': 'No matching Vim shortcuts found.',
+  'vimCheatsheet.disabledTag': 'Disabled',
   'extensions.loading': 'Loading extensions...',
   'extensions.loadError': 'Failed to load editor extensions.',
   'extensions.retry': 'Retry',
@@ -574,7 +679,8 @@ const EN_MESSAGES = {
   'customLsp.saving': 'Saving...',
   'customLsp.testSuccess': 'Handshake succeeded',
   'customLsp.testFailed': 'Handshake failed',
-  'customLsp.errInvalidId': 'ID must start with "custom." followed by lowercase letters, numbers, dots, underscores, or hyphens.',
+  'customLsp.errInvalidId':
+    'ID must start with "custom." followed by lowercase letters, numbers, dots, underscores, or hyphens.',
   'customLsp.errRequiredFields': 'Display Name, Language ID, and Command are required.',
   'customLsp.errExtensionsRequired': 'Provide at least one file extension or exact filename.',
   'customLsp.errInvalidJson': 'Invalid JSON configuration.',
@@ -605,6 +711,10 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
   'editor.updatedAt': '更新于 {time}',
   'editor.unsavedStatus': '未保存 · Cmd/Ctrl+S',
   'editor.syncedStatus': '已同步',
+  'editor.lspProgressStarting': '正在启动 {server}…',
+  'editor.lspProgressIndexing': '正在索引 {server}…',
+  'editor.lspProgressQuerying': '正在分析 {server}…',
+  'editor.lspProgressReady': '索引就绪',
 
   // Explorer & File Tree
   'explorer.title': '资源管理器',
@@ -646,8 +756,48 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
   'outline.symbolTitle': '{name}（第 {line} 行）',
   'outline.resizeAria': '调整大纲面板高度',
   'outline.resizeTitle': '拖动调整大纲高度（双击重置）',
+  'outline.sortByPosition': '按代码行号排序',
+  'outline.sortByName': '按符号名称排序（A-Z）',
+  'outline.structureOnly': '仅看结构（隐藏局部变量与属性）',
+  'outline.showAllSymbols': '显示全部符号（含局部变量与属性）',
+  'outline.collapseAll': '全部折叠大纲节点',
+  'outline.expandAll': '全部展开大纲节点',
+  'outline.toggleNode': '展开或折叠 {name}',
+  'outline.clearFilter': '清空符号筛选',
+  'timeline.title': '时间线',
+  'timeline.scopeWorkspace': '工作区',
+  'timeline.switchToWorkspace': '切换到工作区提交历史',
+  'timeline.switchToFile': '切换到当前文件历史',
+  'timeline.refresh': '刷新时间线',
+  'timeline.loading': '正在加载提交历史...',
+  'timeline.empty': '暂无 Git 提交记录。',
+  'timeline.loadMore': '加载更多提交',
+  'timeline.resizeAria': '调整时间线面板高度',
+  'timeline.resizeTitle': '拖动调整时间线高度（双击重置）',
+  'timeline.diffTitle': '提交差异对比',
+  'timeline.diffLoading': '正在加载提交差异...',
+  'timeline.diffEmpty': '该提交无可见差异内容。',
+  'timeline.filesCount': '{count} 个文件',
+  'timeline.compareWithWorkingTree': '与当前工作区对比',
+  'timeline.showCommitDiff': '查看本次提交变更',
+  'timeline.workingTreeModeBadge': '对比当前工作区',
+  'timeline.copyHash': '复制哈希',
+  'timeline.copiedOid': '已复制提交 {oid}',
+  'timeline.openFile': '打开文件',
 
   // Code Viewer & Toolbar
+  'editor.navBack': '后退',
+  'editor.navForward': '前进',
+  'editor.navBackWithTarget': '后退 ({target})',
+  'editor.navForwardWithTarget': '前进 ({target})',
+  'editor.navTargetDeleted': '已跳过已删除文件：{name}',
+  'editor.savedAllCount': '已保存 {count} 个文件',
+  'editor.savedAllPartial': '已保存 {saved} 个文件，{failed} 个失败',
+  'editor.noDirtyTabsToSave': '所有打开的文件均已保存',
+  'editor.quoteToChatShortcut': '引用选中代码或当前行至 AI 对话（{shortcut}）',
+  'editor.wrapShortcut': '切换自动换行（{shortcut}）',
+  'tabs.reopenClosed': '重新打开刚关闭的标签页',
+  'tabs.saveAll': '保存全部已修改文件',
   'editor.empty': '从左侧资源管理器中选择文件即可开始浏览或编辑。',
   'editor.streaming': '加载中...',
   'editor.externalReadOnly': '外部标准库（只读）',
@@ -657,6 +807,8 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
   'editor.saveCleanTitle': '所有更改已保存',
   'editor.format': '格式化',
   'editor.formatTitle': '格式化当前文件 (Shift+Alt+F)',
+  'editor.autoFixAll': '自动修复',
+  'editor.autoFixAllTitle': '自动修复当前文件全部问题 (Cmd/Ctrl+Shift+.)',
   'editor.formatMissingInstallable': '{name} 尚未安装，请在左侧「扩展」面板一键安装。',
   'editor.formatMissingCli': '本机未检测到 {name}，可在终端运行：{cmd}',
   'editor.refs': '引用',
@@ -702,7 +854,8 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
   'editor.mediaOpenExternal': '在抽屉中打开',
   'editor.mediaTypeMeta': '{type} · {mime}',
   'editor.binaryUnsupportedTitle': '二进制文件不支持直接作为文本预览',
-  'editor.binaryUnsupportedDesc': '当前 {type} 文件（{size}）为二进制格式，暂未内置内联预览器，可直接下载或在外部打开。',
+  'editor.binaryUnsupportedDesc':
+    '当前 {type} 文件（{size}）为二进制格式，暂未内置内联预览器，可直接下载或在外部打开。',
   'editor.binaryDownload': '下载文件',
   'editor.externalModifiedBanner':
     '磁盘文件已在外部修改（例如 Agent 或终端），当前标签有未保存改动或超出自动同步体积上限。',
@@ -916,6 +1069,63 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
   'extensions.filterRecommended': '推荐',
   'extensions.filterLsp': '语言服务',
   'extensions.filterEditor': '编辑增强',
+  'extensions.filterVim': 'Vim',
+  'extensions.kindVim': 'Vim',
+  'extensions.vimInactiveNotice': '当前处于标准模式，扩展将在开启 Vim 模式后生效。',
+  'extensions.vimEnableAction': '开启 Vim',
+  'editor.vimModeToggleTitle': '点击切换 Vim / Nvim 键位模式',
+  'editor.vimModeOn': 'Vim',
+  'editor.vimModeOff': 'Vim',
+  'editorExtensions.items.vimRelativeNumbers.name': '混合相对行号',
+  'editorExtensions.items.vimRelativeNumbers.description':
+    '当前行显示绝对行号，上下行显示相对距离，方便 5j / 8k 快速跳转。',
+  'editorExtensions.items.vimFolding.name': '代码折叠（za / zc / zo / zM / zR）',
+  'editorExtensions.items.vimFolding.description':
+    '桥接 Monaco 折叠命令，支持单块、递归（zC / zO）与全文件折叠。',
+  'editorExtensions.items.vimComment.name': '代码注释操作符（gcc / gc）',
+  'editorExtensions.items.vimComment.description':
+    'Normal 模式按 gcc 注释当前行，Visual 模式按 gc 注释选区。',
+  'editorExtensions.items.vimClipboard.name': '系统剪贴板寄存器（"+ / "*）',
+  'editorExtensions.items.vimClipboard.description':
+    '通过 "+ 和 "* 寄存器与系统剪贴板同步复制与粘贴内容。',
+  'editorExtensions.settings.vimClipboardUnnamedplus.label': '默认直通系统剪贴板（unnamedplus）',
+  'editorExtensions.settings.vimClipboardUnnamedplus.description':
+    '开启后，常规复制和粘贴也直接使用系统剪贴板。',
+  'editorExtensions.items.vimTabNavigation.name': '标签页切换（gt / gT）',
+  'editorExtensions.items.vimTabNavigation.description':
+    '在代码工作台多个打开的标签页之间向前/向后循环切换。',
+  'editorExtensions.items.vimEscapeClearSearch.name': 'Esc 清除搜索高亮',
+  'editorExtensions.items.vimEscapeClearSearch.description':
+    'Normal 模式下按 Esc 自动清除当前搜索高亮（:nohlsearch）。',
+  'editorExtensions.items.vimInsertEscape.name': '插入模式双键退出',
+  'editorExtensions.items.vimInsertEscape.description':
+    '在 Insert 模式下快速连按双键退出回 Normal 模式。',
+  'editorExtensions.settings.vimInsertEscapeSequence.label': '双键组合',
+  'editorExtensions.settings.vimInsertEscapeSequence.description':
+    '选择 jk 或 jj 作为退出插入模式的快捷键。',
+  'editorExtensions.items.vimCenterOnSearch.name': '搜索跳转自动居中（n / N）',
+  'editorExtensions.items.vimCenterOnSearch.description':
+    '使用 n / N 跳转匹配项后自动将光标所在行居中显示。',
+  'editorExtensions.items.vimMoveAndIndent.name': 'Visual 移动行与缩进（J / K / < / >）',
+  'editorExtensions.items.vimMoveAndIndent.description':
+    'Visual 模式下用 J / K 上下移动选中行，用 > / < 调整缩进。',
+  'editorExtensions.items.vimDiagnosticNav.name': '诊断跳转（[d / ]d）',
+  'editorExtensions.items.vimDiagnosticNav.description':
+    'Normal 模式下用 [d / ]d 跳转到上一条或下一条诊断问题。',
+  'editorExtensions.items.vimCheatsheet.name': 'Vim 快捷键帮助面板（g? / <Space>?）',
+  'editorExtensions.items.vimCheatsheet.description':
+    '按分类实时展示当前已启用 Vim 扩展的所有快捷键说明，支持搜索查询。',
+  'editor.vimCheatsheetTriggerTitle': '查看已启用 Vim 快捷键帮助（g? / <Space>?）',
+  'vimCheatsheet.title': 'Vim 快捷键帮助',
+  'vimCheatsheet.activeCount': '已启用 {enabled}/{total} 项 Vim 扩展',
+  'vimCheatsheet.manageExtensions': '管理 Vim 扩展',
+  'vimCheatsheet.close': '关闭',
+  'vimCheatsheet.searchPlaceholder': '搜索按键或功能（如 za、gcc、折叠、引用）...',
+  'vimCheatsheet.showDisabled': '显示未启用项',
+  'vimCheatsheet.categoriesAria': '按分类筛选 Vim 快捷键',
+  'vimCheatsheet.categoryAll': '全部',
+  'vimCheatsheet.empty': '没有匹配的 Vim 快捷键。',
+  'vimCheatsheet.disabledTag': '未启用',
   'extensions.loading': '正在加载扩展...',
   'extensions.loadError': '加载编辑器扩展失败。',
   'extensions.retry': '重试',

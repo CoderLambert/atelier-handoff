@@ -1,10 +1,38 @@
 /**
- * @file 维护 Code Explorer IDE 单实例编辑器的多标签页、同名消歧与未保存草稿纯状态机。
- * @implementation 支持按项目隔离打开/切换/关闭标签、批量关闭干净标签（保留脏草稿）、同名文件最短父路径消歧、refreshSeq 防冲刷与最大标签上限淘汰策略。
- * @updated 2026-12-22T20:45:00-08:00
+ * @file 维护 Code Explorer IDE 单实例编辑器的多标签页、最近关闭历史、同名消歧与未保存草稿纯状态机。
+ * @implementation 支持按项目隔离打开/切换/关闭/重开标签、环形与索引切换、批量关闭干净标签（保留脏草稿）、同名文件最短父路径消歧、refreshSeq 防冲刷与最大标签上限淘汰策略。
+ * @updated 2026-12-23T03:15:00-08:00
  */
 
+export interface EditorTabRevealTarget {
+  readonly requestId: number;
+  readonly path: string;
+  readonly line: number;
+  readonly column: number;
+  readonly endLine?: number;
+  readonly endColumn?: number;
+}
+
 export const MAX_OPEN_EDITOR_TABS = 24;
+export const MAX_RECENTLY_CLOSED_TABS = 20;
+
+let globalRevealRequestSeq = 0;
+
+function nextRevealRequestId(): number {
+  globalRevealRequestSeq += 1;
+  return globalRevealRequestSeq;
+}
+
+export interface EditorTabRevealRange {
+  readonly endLine?: number;
+  readonly endColumn?: number;
+}
+
+export interface RecentlyClosedTabEntry {
+  readonly path: string;
+  readonly line?: number;
+  readonly column?: number;
+}
 
 export interface EditorTabEntry {
   readonly path: string;
@@ -18,17 +46,77 @@ export interface EditorTabEntry {
   readonly revealLine?: number;
   readonly revealColumn?: number;
   readonly revealSeq: number;
+  readonly revealTarget?: EditorTabRevealTarget;
 }
 
 export interface EditorTabsState {
   readonly tabs: readonly EditorTabEntry[];
   readonly activePath: string | null;
+  readonly recentlyClosed?: readonly RecentlyClosedTabEntry[];
 }
 
 export const EMPTY_EDITOR_TABS_STATE: EditorTabsState = {
   tabs: [],
   activePath: null,
 };
+
+function withRecentlyClosed(
+  tabs: readonly EditorTabEntry[],
+  activePath: string | null,
+  recentlyClosed: readonly RecentlyClosedTabEntry[] | undefined,
+): EditorTabsState {
+  return recentlyClosed && recentlyClosed.length > 0
+    ? { tabs, activePath, recentlyClosed }
+    : { tabs, activePath };
+}
+
+function buildClosedEntry(
+  tab: EditorTabEntry,
+  cursor?: { readonly line: number; readonly column: number },
+): RecentlyClosedTabEntry | null {
+  if (isTransientExternalTabPath(tab.path) || tab.externalChange === 'deleted') return null;
+  const rawLine = cursor?.line ?? tab.revealTarget?.line ?? tab.revealLine;
+  const rawCol = cursor?.column ?? tab.revealTarget?.column ?? tab.revealColumn;
+  const line =
+    typeof rawLine === 'number' && Number.isFinite(rawLine) && rawLine > 0
+      ? Math.trunc(rawLine)
+      : undefined;
+  const column =
+    line !== undefined && typeof rawCol === 'number' && Number.isFinite(rawCol) && rawCol > 0
+      ? Math.trunc(rawCol)
+      : undefined;
+  return {
+    path: tab.path,
+    ...(line !== undefined ? { line } : {}),
+    ...(column !== undefined ? { column } : {}),
+  };
+}
+
+function appendRecentlyClosed(
+  existing: readonly RecentlyClosedTabEntry[] | undefined,
+  additions: readonly RecentlyClosedTabEntry[],
+): readonly RecentlyClosedTabEntry[] | undefined {
+  if (additions.length === 0) return existing;
+  const next: RecentlyClosedTabEntry[] = existing ? existing.slice() : [];
+  for (const entry of additions) {
+    const prevIdx = next.findIndex((item) => item.path === entry.path);
+    if (prevIdx >= 0) next.splice(prevIdx, 1);
+    next.push(entry);
+  }
+  return next.length > MAX_RECENTLY_CLOSED_TABS
+    ? next.slice(next.length - MAX_RECENTLY_CLOSED_TABS)
+    : next;
+}
+
+function removePathFromRecentlyClosed(
+  existing: readonly RecentlyClosedTabEntry[] | undefined,
+  filePath: string,
+): readonly RecentlyClosedTabEntry[] | undefined {
+  if (!existing || existing.length === 0) return existing;
+  if (!existing.some((item) => item.path === filePath)) return existing;
+  const filtered = existing.filter((item) => item.path !== filePath);
+  return filtered.length > 0 ? filtered : undefined;
+}
 
 export function getEditorTab(
   state: EditorTabsState,
@@ -43,6 +131,7 @@ export function openOrActivateTab(
   filePath: string,
   revealLine?: number,
   revealColumn?: number,
+  range?: EditorTabRevealRange,
 ): EditorTabsState {
   if (!filePath) return state;
   const normalizedLine =
@@ -53,25 +142,49 @@ export function openOrActivateTab(
     typeof revealColumn === 'number' && Number.isFinite(revealColumn) && revealColumn > 0
       ? Math.trunc(revealColumn)
       : 1;
+  const normalizedEndLine =
+    typeof range?.endLine === 'number' && Number.isFinite(range.endLine) && range.endLine > 0
+      ? Math.max(normalizedLine ?? 1, Math.trunc(range.endLine))
+      : undefined;
+  const normalizedEndCol =
+    typeof range?.endColumn === 'number' && Number.isFinite(range.endColumn) && range.endColumn > 0
+      ? Math.trunc(range.endColumn)
+      : undefined;
+
+  const buildRevealTarget = (): EditorTabRevealTarget | undefined => {
+    if (!normalizedLine) return undefined;
+    return {
+      path: filePath,
+      line: normalizedLine,
+      column: normalizedCol,
+      ...(normalizedEndLine !== undefined ? { endLine: normalizedEndLine } : {}),
+      ...(normalizedEndCol !== undefined ? { endColumn: normalizedEndCol } : {}),
+      requestId: nextRevealRequestId(),
+    };
+  };
+
+  const nextRecentlyClosed = removePathFromRecentlyClosed(state.recentlyClosed, filePath);
 
   const existingIdx = state.tabs.findIndex((t) => t.path === filePath);
   if (existingIdx >= 0) {
     const existing = state.tabs[existingIdx];
     if (!existing) return state;
-    if (!normalizedLine && state.activePath === filePath) {
+    if (!normalizedLine && state.activePath === filePath && nextRecentlyClosed === state.recentlyClosed) {
       return state;
     }
-    const updated: EditorTabEntry = normalizedLine
+    const nextRevealTarget = buildRevealTarget();
+    const updated: EditorTabEntry = nextRevealTarget
       ? {
           ...existing,
           revealLine: normalizedLine,
           revealColumn: normalizedCol,
-          revealSeq: existing.revealSeq + 1,
+          revealSeq: nextRevealTarget.requestId,
+          revealTarget: nextRevealTarget,
         }
       : existing;
     const nextTabs = state.tabs.slice();
     nextTabs[existingIdx] = updated;
-    return { tabs: nextTabs, activePath: filePath };
+    return withRecentlyClosed(nextTabs, filePath, nextRecentlyClosed);
   }
 
   let nextTabs = state.tabs.slice();
@@ -82,6 +195,7 @@ export function openOrActivateTab(
     }
   }
 
+  const nextRevealTarget = buildRevealTarget();
   const entry: EditorTabEntry = {
     path: filePath,
     savedContent: '',
@@ -89,11 +203,17 @@ export function openOrActivateTab(
     fileSize: 0,
     loaded: false,
     isDirty: false,
-    ...(normalizedLine ? { revealLine: normalizedLine, revealColumn: normalizedCol } : {}),
-    revealSeq: normalizedLine ? 1 : 0,
+    ...(nextRevealTarget
+      ? {
+          revealLine: normalizedLine,
+          revealColumn: normalizedCol,
+          revealTarget: nextRevealTarget,
+        }
+      : {}),
+    revealSeq: nextRevealTarget ? nextRevealTarget.requestId : 0,
   };
   nextTabs = [...nextTabs, entry];
-  return { tabs: nextTabs, activePath: filePath };
+  return withRecentlyClosed(nextTabs, filePath, nextRecentlyClosed);
 }
 
 export function markTabLoaded(
@@ -212,27 +332,42 @@ export function clearTabExternalChange(state: EditorTabsState, filePath: string)
   return { ...state, tabs: nextTabs };
 }
 
-export function closeEditorTab(state: EditorTabsState, filePath: string): EditorTabsState {
+export function closeEditorTab(
+  state: EditorTabsState,
+  filePath: string,
+  cursor?: { readonly line: number; readonly column: number },
+): EditorTabsState {
   const idx = state.tabs.findIndex((t) => t.path === filePath);
   if (idx < 0) return state;
+  const closingTab = state.tabs[idx];
   const nextTabs = state.tabs.filter((t) => t.path !== filePath);
   let nextActive = state.activePath;
   if (state.activePath === filePath) {
     const replacement = nextTabs[idx] ?? nextTabs[idx - 1] ?? null;
     nextActive = replacement ? replacement.path : null;
   }
-  return { tabs: nextTabs, activePath: nextActive };
+  const closedEntry = closingTab ? buildClosedEntry(closingTab, cursor) : null;
+  const nextRecentlyClosed = closedEntry
+    ? appendRecentlyClosed(state.recentlyClosed, [closedEntry])
+    : state.recentlyClosed;
+  return withRecentlyClosed(nextTabs, nextActive, nextRecentlyClosed);
 }
 
 /**
  * 关闭除指定路径外的所有已保存（非脏）标签页；未保存的脏草稿标签始终保留，避免静默丢改动。
  */
 export function closeOtherTabs(state: EditorTabsState, keepPath: string): EditorTabsState {
-  const nextTabs = state.tabs.filter((t) => t.path === keepPath || t.isDirty);
+  const closed: RecentlyClosedTabEntry[] = [];
+  const nextTabs = state.tabs.filter((t) => {
+    if (t.path === keepPath || t.isDirty) return true;
+    const entry = buildClosedEntry(t);
+    if (entry) closed.push(entry);
+    return false;
+  });
   if (nextTabs.length === state.tabs.length) return state;
   const keepStillOpen = nextTabs.some((t) => t.path === keepPath);
   const nextActive = keepStillOpen ? keepPath : (nextTabs[nextTabs.length - 1]?.path ?? null);
-  return { tabs: nextTabs, activePath: nextActive };
+  return withRecentlyClosed(nextTabs, nextActive, appendRecentlyClosed(state.recentlyClosed, closed));
 }
 
 /**
@@ -241,20 +376,32 @@ export function closeOtherTabs(state: EditorTabsState, keepPath: string): Editor
 export function closeTabsToRight(state: EditorTabsState, anchorPath: string): EditorTabsState {
   const anchorIdx = state.tabs.findIndex((t) => t.path === anchorPath);
   if (anchorIdx < 0 || anchorIdx >= state.tabs.length - 1) return state;
-  const nextTabs = state.tabs.filter((t, idx) => idx <= anchorIdx || t.isDirty);
+  const closed: RecentlyClosedTabEntry[] = [];
+  const nextTabs = state.tabs.filter((t, idx) => {
+    if (idx <= anchorIdx || t.isDirty) return true;
+    const entry = buildClosedEntry(t);
+    if (entry) closed.push(entry);
+    return false;
+  });
   if (nextTabs.length === state.tabs.length) return state;
   const activeStillOpen = Boolean(
     state.activePath && nextTabs.some((t) => t.path === state.activePath),
   );
   const nextActive = activeStillOpen ? state.activePath : anchorPath;
-  return { tabs: nextTabs, activePath: nextActive };
+  return withRecentlyClosed(nextTabs, nextActive, appendRecentlyClosed(state.recentlyClosed, closed));
 }
 
 /**
  * 关闭所有已保存（非脏）标签页；未保存的脏草稿标签始终保留。
  */
 export function closeCleanTabs(state: EditorTabsState): EditorTabsState {
-  const nextTabs = state.tabs.filter((t) => t.isDirty);
+  const closed: RecentlyClosedTabEntry[] = [];
+  const nextTabs = state.tabs.filter((t) => {
+    if (t.isDirty) return true;
+    const entry = buildClosedEntry(t);
+    if (entry) closed.push(entry);
+    return false;
+  });
   if (nextTabs.length === state.tabs.length) return state;
   const activeStillOpen = Boolean(
     state.activePath && nextTabs.some((t) => t.path === state.activePath),
@@ -262,7 +409,59 @@ export function closeCleanTabs(state: EditorTabsState): EditorTabsState {
   const nextActive = activeStillOpen
     ? state.activePath
     : (nextTabs[nextTabs.length - 1]?.path ?? null);
-  return { tabs: nextTabs, activePath: nextActive };
+  return withRecentlyClosed(nextTabs, nextActive, appendRecentlyClosed(state.recentlyClosed, closed));
+}
+
+export function reopenLastClosedTab(state: EditorTabsState): {
+  readonly state: EditorTabsState;
+  readonly reopenedPath: string | null;
+} {
+  const stack = state.recentlyClosed;
+  if (!stack || stack.length === 0) {
+    return { state, reopenedPath: null };
+  }
+  const openPaths = new Set(state.tabs.map((t) => t.path));
+  const remaining = stack.slice();
+  while (remaining.length > 0) {
+    const entry = remaining.pop();
+    if (!entry || openPaths.has(entry.path)) continue;
+    const baseState = withRecentlyClosed(state.tabs, state.activePath, remaining);
+    const nextState = openOrActivateTab(baseState, entry.path, entry.line, entry.column);
+    return { state: nextState, reopenedPath: entry.path };
+  }
+  return {
+    state: withRecentlyClosed(state.tabs, state.activePath, undefined),
+    reopenedPath: null,
+  };
+}
+
+export function cycleEditorTab(
+  state: EditorTabsState,
+  direction: 'next' | 'prev',
+): EditorTabsState {
+  if (state.tabs.length <= 1) return state;
+  const activeIdx = state.activePath
+    ? state.tabs.findIndex((t) => t.path === state.activePath)
+    : -1;
+  const nextIdx =
+    activeIdx < 0
+      ? direction === 'next'
+        ? 0
+        : state.tabs.length - 1
+      : (activeIdx + (direction === 'next' ? 1 : -1) + state.tabs.length) % state.tabs.length;
+  const target = state.tabs[nextIdx];
+  if (!target || target.path === state.activePath) return state;
+  return withRecentlyClosed(state.tabs, target.path, state.recentlyClosed);
+}
+
+export function activateTabByIndex(
+  state: EditorTabsState,
+  oneBasedIndex: number,
+): EditorTabsState {
+  if (!Number.isInteger(oneBasedIndex) || oneBasedIndex < 1) return state;
+  const target = state.tabs[oneBasedIndex - 1];
+  if (!target || target.path === state.activePath) return state;
+  return withRecentlyClosed(state.tabs, target.path, state.recentlyClosed);
 }
 
 function normalizeTabPath(raw: string): string {
@@ -311,9 +510,24 @@ export function renameTabPath(
     remapped.push(nextPath === tab.path ? tab : { ...tab, path: nextPath });
   }
 
+  let nextRecentlyClosed = state.recentlyClosed;
+  if (state.recentlyClosed && state.recentlyClosed.length > 0) {
+    const remappedClosed: RecentlyClosedTabEntry[] = [];
+    for (const item of state.recentlyClosed) {
+      const nextPath = remap(item.path);
+      if (nextPath !== item.path) changed = true;
+      const prevIdx = remappedClosed.findIndex((existing) => existing.path === nextPath);
+      if (prevIdx >= 0) {
+        remappedClosed.splice(prevIdx, 1);
+      }
+      remappedClosed.push(nextPath === item.path ? item : { ...item, path: nextPath });
+    }
+    nextRecentlyClosed = remappedClosed;
+  }
+
   const nextActive = state.activePath ? remap(state.activePath) : null;
   if (nextActive !== state.activePath) changed = true;
-  return changed ? { tabs: remapped, activePath: nextActive } : state;
+  return changed ? withRecentlyClosed(remapped, nextActive, nextRecentlyClosed) : state;
 }
 
 export function closeTabsByPrefix(state: EditorTabsState, targetPath: string): EditorTabsState {
@@ -321,15 +535,26 @@ export function closeTabsByPrefix(state: EditorTabsState, targetPath: string): E
   if (!normTarget) return state;
 
   const firstClosedIdx = state.tabs.findIndex((t) => matchesPathOrPrefix(t.path, normTarget));
-  if (firstClosedIdx < 0) return state;
+  const nextRecentlyClosed = state.recentlyClosed
+    ? state.recentlyClosed.filter((item) => !matchesPathOrPrefix(item.path, normTarget))
+    : undefined;
+  const closedPruned =
+    Boolean(state.recentlyClosed) &&
+    nextRecentlyClosed !== undefined &&
+    nextRecentlyClosed.length !== state.recentlyClosed?.length;
 
-  const nextTabs = state.tabs.filter((t) => !matchesPathOrPrefix(t.path, normTarget));
+  if (firstClosedIdx < 0 && !closedPruned) return state;
+
+  const nextTabs =
+    firstClosedIdx >= 0
+      ? state.tabs.filter((t) => !matchesPathOrPrefix(t.path, normTarget))
+      : state.tabs;
   let nextActive = state.activePath;
   if (nextActive && matchesPathOrPrefix(nextActive, normTarget)) {
     const replacement = nextTabs[firstClosedIdx] ?? nextTabs[firstClosedIdx - 1] ?? null;
     nextActive = replacement ? replacement.path : null;
   }
-  return { tabs: nextTabs, activePath: nextActive };
+  return withRecentlyClosed(nextTabs, nextActive, nextRecentlyClosed);
 }
 
 /**
@@ -465,7 +690,7 @@ export function hydrateEditorTabs(
         : (current.tabs[current.tabs.length - 1]?.path ?? null);
     return fallbackActive === current.activePath
       ? current
-      : { tabs: current.tabs, activePath: fallbackActive };
+      : withRecentlyClosed(current.tabs, fallbackActive, current.recentlyClosed);
   }
 
   const combined = [...restoredPrefix, ...current.tabs];
@@ -481,5 +706,61 @@ export function hydrateEditorTabs(
         ? persisted.activePath
         : (capped[capped.length - 1]?.path ?? null);
 
-  return { tabs: capped, activePath };
+  const openSet = new Set(capped.map((t) => t.path));
+  const nextRecentlyClosed = current.recentlyClosed?.filter((item) => !openSet.has(item.path));
+
+  return withRecentlyClosed(capped, activePath, nextRecentlyClosed);
+}
+
+export interface SaveAllDirtyTabsOptions {
+  readonly dirtyPaths: readonly string[];
+  readonly startProjectId: string | null;
+  readonly getCurrentProjectId: () => string | null;
+  readonly getLatestTab: (
+    path: string,
+  ) => Pick<EditorTabEntry, 'path' | 'isDirty' | 'draftContent'> | undefined;
+  readonly isReadOnlyPath: (path: string) => boolean;
+  readonly saveTab: (path: string, draftContent: string) => Promise<boolean>;
+}
+
+export interface SaveAllDirtyTabsResult {
+  readonly abortedByProjectSwitch: boolean;
+  readonly savedCount: number;
+  readonly failedCount: number;
+  readonly firstFailedPath: string | null;
+}
+
+export async function runSaveAllDirtyTabs(
+  options: SaveAllDirtyTabsOptions,
+): Promise<SaveAllDirtyTabsResult> {
+  let savedCount = 0;
+  let failedCount = 0;
+  let firstFailedPath: string | null = null;
+
+  for (const targetPath of options.dirtyPaths) {
+    if (options.getCurrentProjectId() !== options.startProjectId) {
+      return { abortedByProjectSwitch: true, savedCount, failedCount, firstFailedPath };
+    }
+    const latestTab = options.getLatestTab(targetPath);
+    if (!latestTab || !latestTab.isDirty || options.isReadOnlyPath(latestTab.path)) {
+      continue;
+    }
+    const ok = await options.saveTab(latestTab.path, latestTab.draftContent);
+    if (ok) {
+      savedCount += 1;
+    } else {
+      failedCount += 1;
+      if (!firstFailedPath) firstFailedPath = latestTab.path;
+    }
+    if (options.getCurrentProjectId() !== options.startProjectId) {
+      return { abortedByProjectSwitch: true, savedCount, failedCount, firstFailedPath };
+    }
+  }
+
+  return {
+    abortedByProjectSwitch: options.getCurrentProjectId() !== options.startProjectId,
+    savedCount,
+    failedCount,
+    firstFailedPath,
+  };
 }

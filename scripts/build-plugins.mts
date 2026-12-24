@@ -1,13 +1,14 @@
 /**
  * @file 统一构建 examples/plugins 下采用现代 TypeScript + JSX 源码（src/client 与 src/worker）的官方插件产物。
- * @implementation 使用 esbuild 将 src/client/index.tsx 编译为前端 ESM 产物 dist/client/index.mjs（external 宿主单实例 react / react-dom / react/jsx-runtime），并将可选的 src/worker/index.ts 自包含打包为后端 worker/index.mjs（platform: node, format: esm, bundle: true, 零运行时 node_modules）；支持 --watch 开发监听与 --check 产物一致性校验。
- * @updated 2026-12-18T12:31:00-08:00
+ * @implementation 使用 esbuild 将 src/client/index.tsx 编译为前端 ESM 产物 dist/client/index.mjs（external 宿主单实例 react / react-dom / react/jsx-runtime），并将可选的 src/worker/index.ts 自包含打包为后端 worker/index.mjs（platform: node, format: esm, bundle: true, 零运行时 node_modules）；支持 --watch 开发监听与 --check 产物一致性校验。构建选项显式固定 absWorkingDir 为仓根并在落盘前对模块路径注释做跨环境规范化（scripts/build-plugins-normalize.mts），保证产物与构建 cwd 及依赖物理位置无关（决策见 docs/decisions/2026-12-23-plugin-bundle-path-canonicalization.md）。
+ * @updated 2026-12-23T00:00:00+08:00
  */
 import { existsSync } from 'node:fs';
-import { mkdir, readdir, readFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
+import { canonicalizeBundleModuleComments } from './build-plugins-normalize.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PLUGINS_ROOT = join(REPO_ROOT, 'examples', 'plugins');
@@ -80,6 +81,7 @@ function createBuildOptions(target: PluginBuildTarget): esbuild.BuildOptions {
     return {
       entryPoints: [target.entryPoint],
       outfile: target.outFile,
+      absWorkingDir: REPO_ROOT,
       bundle: true,
       format: 'esm',
       platform: 'node',
@@ -99,6 +101,7 @@ function createBuildOptions(target: PluginBuildTarget): esbuild.BuildOptions {
   return {
     entryPoints: [target.entryPoint],
     outfile: target.outFile,
+    absWorkingDir: REPO_ROOT,
     bundle: true,
     format: 'esm',
     platform: 'browser',
@@ -158,7 +161,7 @@ async function main(): Promise<void> {
         ...createBuildOptions(target),
         write: false,
       });
-      const expected = result.outputFiles?.[0]?.text ?? '';
+      const expected = canonicalizeBundleModuleComments(result.outputFiles?.[0]?.text ?? '');
       const actual = existsSync(target.outFile) ? await readFile(target.outFile, 'utf8') : '';
       if (actual !== expected) {
         console.error(
@@ -174,8 +177,9 @@ async function main(): Promise<void> {
     }
 
     await mkdir(dirname(target.outFile), { recursive: true });
-    await esbuild.build(createBuildOptions(target));
-    const built = await readFile(target.outFile, 'utf8');
+    const result = await esbuild.build({ ...createBuildOptions(target), write: false });
+    const built = canonicalizeBundleModuleComments(result.outputFiles?.[0]?.text ?? '');
+    await writeFile(target.outFile, built);
     console.log(
       `[build:plugins] built ${target.name} (${target.kind}) -> ${relOut} (${(Buffer.byteLength(built) / 1024).toFixed(1)} KB)`,
     );

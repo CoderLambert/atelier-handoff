@@ -361,3 +361,170 @@ export function mapLspDocumentSymbolsToOutline(
   }
   return out;
 }
+
+export type OutlineSortMode = 'position' | 'name';
+
+export interface OutlineTreeNode {
+  readonly id: string;
+  readonly symbol: OutlineSymbol;
+  readonly children: readonly OutlineTreeNode[];
+}
+
+export interface VisibleOutlineRow {
+  readonly id: string;
+  readonly symbol: OutlineSymbol;
+  readonly depth: number;
+  readonly hasChildren: boolean;
+  readonly isExpanded: boolean;
+  readonly isStructural: boolean;
+  readonly isUnknown: boolean;
+}
+
+export interface FlattenOutlineOptions {
+  readonly filter: string;
+  readonly sortMode: OutlineSortMode;
+  readonly structureOnly: boolean;
+  readonly collapsedIds: ReadonlySet<string>;
+}
+
+const STRUCTURAL_KINDS: ReadonlySet<OutlineSymbolKind> = new Set([
+  'function',
+  'method',
+  'class',
+  'interface',
+  'type',
+  'enum',
+  'heading',
+]);
+
+export function isStructuralSymbolKind(kind: OutlineSymbolKind): boolean {
+  return STRUCTURAL_KINDS.has(kind);
+}
+
+interface MutableOutlineTreeNode {
+  readonly id: string;
+  readonly symbol: OutlineSymbol;
+  readonly children: MutableOutlineTreeNode[];
+}
+
+/**
+ * Reconstructs a nested symbol tree from flat depth-annotated OutlineSymbol entries.
+ */
+export function buildOutlineTree(symbols: readonly OutlineSymbol[]): readonly OutlineTreeNode[] {
+  const roots: MutableOutlineTreeNode[] = [];
+  const stack: Array<{ depth: number; node: MutableOutlineTreeNode }> = [];
+
+  for (let i = 0; i < symbols.length; i += 1) {
+    const sym = symbols[i]!;
+    const depth = Math.max(0, sym.depth);
+    while (stack.length > 0 && stack[stack.length - 1]!.depth >= depth) {
+      stack.pop();
+    }
+    const parent = stack.length > 0 ? stack[stack.length - 1]!.node : null;
+    const siblingIndex = parent ? parent.children.length : roots.length;
+    const prefix = parent ? `${parent.id}/` : '';
+    const node: MutableOutlineTreeNode = {
+      id: `${prefix}${sym.kind}:${sym.name}:${sym.line}:${siblingIndex}`,
+      symbol: sym,
+      children: [],
+    };
+    if (parent) {
+      parent.children.push(node);
+    } else {
+      roots.push(node);
+    }
+    stack.push({ depth, node });
+  }
+
+  return roots;
+}
+
+/**
+ * Collects IDs of all nodes that currently have at least one child.
+ */
+export function collectExpandableOutlineIds(tree: readonly OutlineTreeNode[]): readonly string[] {
+  const ids: string[] = [];
+  const walk = (nodes: readonly OutlineTreeNode[]) => {
+    for (const node of nodes) {
+      if (node.children.length > 0) {
+        ids.push(node.id);
+        walk(node.children);
+      }
+    }
+  };
+  walk(tree);
+  return ids;
+}
+
+function sortOutlineSiblings(
+  nodes: readonly OutlineTreeNode[],
+  sortMode: OutlineSortMode,
+): readonly OutlineTreeNode[] {
+  if (sortMode === 'position' || nodes.length <= 1) return nodes;
+  return [...nodes].sort((a, b) => {
+    const cmp = a.symbol.name.localeCompare(b.symbol.name, undefined, { sensitivity: 'base' });
+    if (cmp !== 0) return cmp;
+    return a.symbol.line - b.symbol.line;
+  });
+}
+
+function filterOutlineTree(
+  nodes: readonly OutlineTreeNode[],
+  queryLower: string,
+  structureOnly: boolean,
+): readonly OutlineTreeNode[] {
+  const out: OutlineTreeNode[] = [];
+  for (const node of nodes) {
+    const filteredChildren = filterOutlineTree(node.children, queryLower, structureOnly);
+    const structural = isStructuralSymbolKind(node.symbol.kind);
+    if (structureOnly && !structural && filteredChildren.length === 0) {
+      continue;
+    }
+    const selfMatches = !queryLower || node.symbol.name.toLowerCase().includes(queryLower);
+    if (!selfMatches && filteredChildren.length === 0) {
+      continue;
+    }
+    out.push({
+      id: node.id,
+      symbol: node.symbol,
+      children: filteredChildren,
+    });
+  }
+  return out;
+}
+
+/**
+ * Produces the visible flattened rows for OutlinePanel, applying semantic filter,
+ * search query (auto-expanding matched ancestors), sibling sorting, and collapse state.
+ */
+export function flattenVisibleOutlineRows(
+  tree: readonly OutlineTreeNode[],
+  options: FlattenOutlineOptions,
+): readonly VisibleOutlineRow[] {
+  const queryLower = options.filter.trim().toLowerCase();
+  const pruned = filterOutlineTree(tree, queryLower, options.structureOnly);
+  const rows: VisibleOutlineRow[] = [];
+
+  const visit = (nodes: readonly OutlineTreeNode[], depth: number) => {
+    const ordered = sortOutlineSiblings(nodes, options.sortMode);
+    for (const node of ordered) {
+      const hasChildren = node.children.length > 0;
+      const isExpanded = hasChildren && (queryLower.length > 0 || !options.collapsedIds.has(node.id));
+      rows.push({
+        id: node.id,
+        symbol: node.symbol,
+        depth,
+        hasChildren,
+        isExpanded,
+        isStructural: isStructuralSymbolKind(node.symbol.kind),
+        isUnknown: /^<unknown>$/i.test(node.symbol.name.trim()),
+      });
+      if (isExpanded) {
+        visit(node.children, depth + 1);
+      }
+    }
+  };
+
+  visit(pruned, 0);
+  return rows;
+}

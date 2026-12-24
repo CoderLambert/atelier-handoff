@@ -4,7 +4,15 @@
  * @updated 2026-12-22T20:10:00-08:00
  */
 import { resolveMonacoLanguageId, type LspDiagnostic, type LspLocation } from '@atelier/plugin-sdk';
-import type { EditorTabEntry, EditorTabsState } from './editor-tabs-store';
+import type {
+  EditorNavigationEntry,
+  ProjectNavigationHistoryState,
+} from '@atelier/plugin-sdk';
+import type {
+  EditorTabEntry,
+  EditorTabRevealRange,
+  EditorTabsState,
+} from './editor-tabs-store';
 
 export const PLUGIN_ID = 'community.code-explorer-ide';
 export const STYLE_ATTR = 'data-atelier-plugin';
@@ -163,7 +171,12 @@ export interface ProjectDiagnosticsSnapshot {
 
 export interface EditorTabsActions {
   readonly state: EditorTabsState;
-  readonly openTab: (filePath: string, revealLine?: number, revealColumn?: number) => void;
+  readonly openTab: (
+    filePath: string,
+    revealLine?: number,
+    revealColumn?: number,
+    range?: EditorTabRevealRange,
+  ) => void;
   readonly setActiveTab: (filePath: string) => void;
   readonly clearExternalChange: (filePath: string) => void;
   readonly markLoaded: (
@@ -185,13 +198,40 @@ export interface EditorTabsActions {
     savedContent: string,
     options?: { readonly mtimeMs?: number; readonly fileSize?: number },
   ) => void;
-  readonly closeTab: (filePath: string) => void;
+  readonly closeTab: (
+    filePath: string,
+    cursor?: { readonly line: number; readonly column: number },
+  ) => void;
+  readonly reopenLastClosedTab: () => string | null;
+  readonly cycleTab: (direction: 'next' | 'prev') => void;
+  readonly activateTabByIndex: (oneBasedIndex: number) => void;
   readonly closeOtherTabs: (keepPath: string) => void;
   readonly closeTabsToRight: (anchorPath: string) => void;
   readonly closeCleanTabs: () => void;
   readonly renamePath: (fromPath: string, toPath: string) => void;
   readonly closeByPrefix: (targetPath: string) => void;
   readonly findDirtyByPrefix: (targetPath: string) => readonly EditorTabEntry[];
+}
+
+export interface EditorNavigationHistoryActions {
+  readonly state: ProjectNavigationHistoryState;
+  readonly backTarget: EditorNavigationEntry | null;
+  readonly forwardTarget: EditorNavigationEntry | null;
+  readonly recordOrigin: (
+    origin: EditorNavigationEntry | null | undefined,
+    target?: EditorNavigationEntry | null,
+  ) => void;
+  readonly goBack: (
+    current: EditorNavigationEntry | null | undefined,
+  ) => EditorNavigationEntry | null;
+  readonly goForward: (
+    current: EditorNavigationEntry | null | undefined,
+  ) => EditorNavigationEntry | null;
+  readonly prunePath: (deletedPath: string) => void;
+  readonly remapPath: (fromPath: string, toPath: string) => void;
+  readonly rollbackOrigin: (direction: 'back' | 'forward', originPath: string) => void;
+  readonly isRecordingSuppressed: () => boolean;
+  readonly runWithoutRecording: <T>(fn: () => T) => T;
 }
 
 export type BottomDrawerTab = 'problems' | 'references';
@@ -266,6 +306,7 @@ export interface CodeExplorerActions {
     diagnostics: readonly LspDiagnostic[],
   ) => void;
   readonly useEditorTabs: (projectId: string | null) => EditorTabsActions;
+  readonly useNavigationHistory: (projectId: string | null) => EditorNavigationHistoryActions;
   readonly useReferencesPanel: (projectId: string | null) => ReferencesPanelActions;
   readonly useWorkspaceSearch: (projectId: string | null) => WorkspaceSearchActions;
   readonly subscribeQuickOpen: (listener: () => void) => () => void;

@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 侧栏底部可折叠、可上下拖拽调整高度的代码大纲（Outline）面板。
- * @implementation 优先通过宿主 LSP documentSymbol 并在不可用时回退正则提取当前激活文件的符号，支持轻量筛选、一键跳转与顶部拖拽/键盘调整面板高度。
- * @updated 2026-12-22T13:15:00-08:00
+ * @implementation 优先通过宿主 LSP documentSymbol 并在不可用时回退正则提取当前激活文件的符号，支持树形层级引导线、节点折叠/展开、语义色徽章、按位置/名称排序、仅看结构过滤、键盘导航与高度持久化。
+ * @updated 2026-12-23T17:26:00-08:00
  */
 import {
   useCallback,
@@ -10,15 +10,31 @@ import {
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
-import { ChevronDown, ChevronRight, ListTree } from 'lucide-react';
+import {
+  ArrowDown01,
+  ArrowDownAZ,
+  ChevronDown,
+  ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  Filter,
+  ListTree,
+  Search,
+  X,
+} from 'lucide-react';
 import { usePluginI18n } from './i18n';
 import { focusMonacoEditorInput, resolveListNavigationKey } from './keyboard-navigation';
 import {
+  buildOutlineTree,
+  collectExpandableOutlineIds,
   extractDocumentSymbols,
+  flattenVisibleOutlineRows,
   mapLspDocumentSymbolsToOutline,
+  type OutlineSortMode,
   type OutlineSymbol,
   type OutlineSymbolKind,
 } from './outline-utils';
@@ -34,10 +50,14 @@ export interface OutlinePanelProps {
 }
 
 const OUTLINE_HEIGHT_STORAGE_KEY = 'ce.outline.height';
-const DEFAULT_OUTLINE_HEIGHT = 220;
+const OUTLINE_SORT_STORAGE_KEY = 'ce.outline.sortMode';
+const OUTLINE_STRUCTURE_ONLY_STORAGE_KEY = 'ce.outline.structureOnly';
+const DEFAULT_OUTLINE_HEIGHT = 240;
 const MIN_OUTLINE_HEIGHT = 80;
 const FALLBACK_MAX_OUTLINE_HEIGHT = 520;
 const KEYBOARD_RESIZE_STEP = 24;
+const INDENT_STEP_PX = 16;
+const BASE_PADDING_PX = 8;
 
 function clampOutlineHeight(value: number, maxHeight: number): number {
   const safeMax = Math.max(MIN_OUTLINE_HEIGHT, Math.round(maxHeight));
@@ -66,16 +86,34 @@ function writeStoredOutlineHeight(height: number): void {
   }
 }
 
+function readStoredSortMode(): OutlineSortMode {
+  if (typeof window === 'undefined') return 'position';
+  try {
+    return window.localStorage.getItem(OUTLINE_SORT_STORAGE_KEY) === 'name' ? 'name' : 'position';
+  } catch {
+    return 'position';
+  }
+}
+
+function readStoredStructureOnly(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(OUTLINE_STRUCTURE_ONLY_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 const KIND_BADGE: Record<OutlineSymbolKind, { readonly label: string; readonly cls: string }> = {
   function: { label: 'fn', cls: 'ce-outline-kind--fn' },
-  method: { label: 'm', cls: 'ce-outline-kind--fn' },
+  method: { label: 'm', cls: 'ce-outline-kind--method' },
   class: { label: 'C', cls: 'ce-outline-kind--cls' },
   interface: { label: 'I', cls: 'ce-outline-kind--iface' },
   type: { label: 'T', cls: 'ce-outline-kind--iface' },
   enum: { label: 'E', cls: 'ce-outline-kind--cls' },
-  const: { label: 'v', cls: 'ce-outline-kind--const' },
+  const: { label: 'v', cls: 'ce-outline-kind--var' },
   heading: { label: '#', cls: 'ce-outline-kind--heading' },
-  property: { label: 'p', cls: 'ce-outline-kind--const' },
+  property: { label: 'p', cls: 'ce-outline-kind--prop' },
 };
 
 export function OutlinePanel({
@@ -90,6 +128,9 @@ export function OutlinePanel({
   const { t } = usePluginI18n();
   const [expanded, setExpanded] = useState(false);
   const [filter, setFilter] = useState('');
+  const [sortMode, setSortMode] = useState<OutlineSortMode>(() => readStoredSortMode());
+  const [structureOnly, setStructureOnly] = useState<boolean>(() => readStoredStructureOnly());
+  const [collapsedIds, setCollapsedIds] = useState<ReadonlySet<string>>(() => new Set());
   const [activeIndex, setActiveIndex] = useState(0);
   const filterInputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -121,6 +162,7 @@ export function OutlinePanel({
   useEffect(() => {
     setFilter('');
     setLspSymbols(null);
+    setCollapsedIds(new Set());
   }, [activePath, projectId]);
 
   useEffect(() => {
@@ -152,6 +194,30 @@ export function OutlinePanel({
       clearTimeout(timer);
     };
   }, [activeContent, activePath, expanded, projectId, sdk]);
+
+  const handleToggleSortMode = useCallback(() => {
+    setSortMode((prev) => {
+      const next: OutlineSortMode = prev === 'position' ? 'name' : 'position';
+      try {
+        window.localStorage.setItem(OUTLINE_SORT_STORAGE_KEY, next);
+      } catch {
+        // Ignore storage restrictions.
+      }
+      return next;
+    });
+  }, []);
+
+  const handleToggleStructureOnly = useCallback(() => {
+    setStructureOnly((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(OUTLINE_STRUCTURE_ONLY_STORAGE_KEY, next ? '1' : '0');
+      } catch {
+        // Ignore storage restrictions.
+      }
+      return next;
+    });
+  }, []);
 
   const handleResizePointerDown = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -240,20 +306,61 @@ export function OutlinePanel({
 
   const allSymbols = lspSymbols && lspSymbols.length > 0 ? lspSymbols : fallbackSymbols;
 
-  const filteredSymbols = useMemo(() => {
-    const q = filter.trim().toLowerCase();
-    if (!q) return allSymbols;
-    return allSymbols.filter((sym) => sym.name.toLowerCase().includes(q));
-  }, [allSymbols, filter]);
+  const outlineTree = useMemo(() => buildOutlineTree(allSymbols), [allSymbols]);
+
+  const expandableIds = useMemo(() => collectExpandableOutlineIds(outlineTree), [outlineTree]);
+
+  const allCollapsed = useMemo(
+    () => expandableIds.length > 0 && expandableIds.every((id) => collapsedIds.has(id)),
+    [collapsedIds, expandableIds],
+  );
+
+  const visibleRows = useMemo(
+    () =>
+      flattenVisibleOutlineRows(outlineTree, {
+        filter,
+        sortMode,
+        structureOnly,
+        collapsedIds,
+      }),
+    [collapsedIds, filter, outlineTree, sortMode, structureOnly],
+  );
+
+  const handleToggleCollapseAll = useCallback(() => {
+    if (expandableIds.length === 0) return;
+    setCollapsedIds((prev) => {
+      const isCurrentlyAllCollapsed = expandableIds.every((id) => prev.has(id));
+      return isCurrentlyAllCollapsed ? new Set() : new Set(expandableIds);
+    });
+  }, [expandableIds]);
+
+  const toggleNodeCollapsed = useCallback((nodeId: string) => {
+    setCollapsedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(nodeId)) {
+        next.delete(nodeId);
+      } else {
+        next.add(nodeId);
+      }
+      return next;
+    });
+  }, []);
+
+  const handleChevronClick = useCallback(
+    (event: ReactMouseEvent<HTMLSpanElement>, nodeId: string) => {
+      event.preventDefault();
+      event.stopPropagation();
+      toggleNodeCollapsed(nodeId);
+    },
+    [toggleNodeCollapsed],
+  );
 
   const safeActiveIndex =
-    filteredSymbols.length > 0
-      ? Math.min(Math.max(activeIndex, 0), filteredSymbols.length - 1)
-      : -1;
+    visibleRows.length > 0 ? Math.min(Math.max(activeIndex, 0), visibleRows.length - 1) : -1;
 
   useEffect(() => {
     setActiveIndex(0);
-  }, [filter, activePath]);
+  }, [filter, activePath, structureOnly, sortMode]);
 
   useEffect(() => {
     if (focusRequestSeq <= lastFocusSeqRef.current) return;
@@ -275,15 +382,33 @@ export function OutlinePanel({
 
   const handleOutlineKeyDown = useCallback(
     (event: ReactKeyboardEvent<HTMLElement>) => {
-      const nav = resolveListNavigationKey(event.key, safeActiveIndex, filteredSymbols.length);
+      const activeRow = safeActiveIndex >= 0 ? visibleRows[safeActiveIndex] : undefined;
+      if (
+        event.target !== filterInputRef.current &&
+        activeRow &&
+        (event.key === 'ArrowLeft' || event.key === 'ArrowRight')
+      ) {
+        if (event.key === 'ArrowLeft' && activeRow.hasChildren && activeRow.isExpanded) {
+          event.preventDefault();
+          toggleNodeCollapsed(activeRow.id);
+          return;
+        }
+        if (event.key === 'ArrowRight' && activeRow.hasChildren && !activeRow.isExpanded) {
+          event.preventDefault();
+          toggleNodeCollapsed(activeRow.id);
+          return;
+        }
+      }
+
+      const nav = resolveListNavigationKey(event.key, safeActiveIndex, visibleRows.length);
       if (nav.action === 'move') {
         event.preventDefault();
         setActiveIndex(nav.nextIndex);
       } else if (nav.action === 'select') {
-        const target = filteredSymbols[nav.nextIndex];
+        const target = visibleRows[nav.nextIndex];
         if (target) {
           event.preventDefault();
-          onSelectSymbol(target);
+          onSelectSymbol(target.symbol);
         }
       } else if (nav.action === 'escape') {
         event.preventDefault();
@@ -294,8 +419,10 @@ export function OutlinePanel({
         }
       }
     },
-    [filter, filteredSymbols, onSelectSymbol, safeActiveIndex],
+    [filter, onSelectSymbol, safeActiveIndex, toggleNodeCollapsed, visibleRows],
   );
+
+  const hasAnyChildren = expandableIds.length > 0;
 
   return (
     <section
@@ -322,13 +449,13 @@ export function OutlinePanel({
         />
       )}
 
-      <button
-        type="button"
-        className="ce-outline-header"
-        aria-expanded={expanded}
-        onClick={() => setExpanded((prev) => !prev)}
-      >
-        <span className="ce-outline-header-left">
+      <div className="ce-outline-header-row">
+        <button
+          type="button"
+          className="ce-outline-header-toggle"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((prev) => !prev)}
+        >
           {expanded ? (
             <ChevronDown size={12} aria-hidden="true" />
           ) : (
@@ -336,13 +463,65 @@ export function OutlinePanel({
           )}
           <ListTree size={12} aria-hidden="true" />
           <span>{t('outline.title')}</span>
-        </span>
-        {allSymbols.length > 0 && (
-          <span className="ce-outline-count">
-            {t('outline.count', { count: allSymbols.length })}
-          </span>
-        )}
-      </button>
+        </button>
+
+        <div className="ce-outline-header-actions">
+          {allSymbols.length > 0 && (
+            <span className="ce-outline-count">
+              {t('outline.count', { count: allSymbols.length })}
+            </span>
+          )}
+          {expanded && allSymbols.length > 0 && (
+            <>
+              <button
+                type="button"
+                className="ce-outline-action-btn"
+                data-active={sortMode === 'name' ? 'true' : undefined}
+                title={sortMode === 'name' ? t('outline.sortByPosition') : t('outline.sortByName')}
+                aria-label={
+                  sortMode === 'name' ? t('outline.sortByPosition') : t('outline.sortByName')
+                }
+                aria-pressed={sortMode === 'name'}
+                onClick={handleToggleSortMode}
+              >
+                {sortMode === 'name' ? (
+                  <ArrowDownAZ size={12} aria-hidden="true" />
+                ) : (
+                  <ArrowDown01 size={12} aria-hidden="true" />
+                )}
+              </button>
+              <button
+                type="button"
+                className="ce-outline-action-btn"
+                data-active={structureOnly ? 'true' : undefined}
+                title={structureOnly ? t('outline.showAllSymbols') : t('outline.structureOnly')}
+                aria-label={
+                  structureOnly ? t('outline.showAllSymbols') : t('outline.structureOnly')
+                }
+                aria-pressed={structureOnly}
+                onClick={handleToggleStructureOnly}
+              >
+                <Filter size={11.5} aria-hidden="true" />
+              </button>
+              {hasAnyChildren && (
+                <button
+                  type="button"
+                  className="ce-outline-action-btn"
+                  title={allCollapsed ? t('outline.expandAll') : t('outline.collapseAll')}
+                  aria-label={allCollapsed ? t('outline.expandAll') : t('outline.collapseAll')}
+                  onClick={handleToggleCollapseAll}
+                >
+                  {allCollapsed ? (
+                    <ChevronsUpDown size={12} aria-hidden="true" />
+                  ) : (
+                    <ChevronsDownUp size={12} aria-hidden="true" />
+                  )}
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      </div>
 
       {expanded && (
         <div className="ce-outline-body" style={{ height: `${bodyHeight}px` }}>
@@ -352,23 +531,56 @@ export function OutlinePanel({
             <>
               {(allSymbols.length > 0 || filter.trim().length > 0) && (
                 <div className="ce-outline-filter-wrap">
-                  <input
-                    ref={filterInputRef}
-                    type="text"
-                    className="ce-outline-filter"
-                    value={filter}
-                    onChange={(e) => setFilter(e.target.value)}
-                    onKeyDown={handleOutlineKeyDown}
-                    placeholder={t('outline.filterPlaceholder')}
-                    aria-label={t('outline.filterAria')}
-                    aria-activedescendant={
-                      safeActiveIndex >= 0 ? `ce-outline-opt-${safeActiveIndex}` : undefined
-                    }
-                    spellCheck={false}
-                  />
+                  <div className="ce-outline-filter-shell">
+                    <Search size={12} className="ce-outline-filter-icon" aria-hidden="true" />
+                    <input
+                      ref={filterInputRef}
+                      type="text"
+                      className="ce-outline-filter"
+                      value={filter}
+                      onChange={(e) => setFilter(e.target.value)}
+                      onKeyDown={handleOutlineKeyDown}
+                      placeholder={t('outline.filterPlaceholder')}
+                      aria-label={t('outline.filterAria')}
+                      aria-activedescendant={
+                        safeActiveIndex >= 0 ? `ce-outline-opt-${safeActiveIndex}` : undefined
+                      }
+                      spellCheck={false}
+                    />
+                    {filter.length > 0 && (
+                      <button
+                        type="button"
+                        className="ce-outline-filter-clear"
+                        title={t('outline.clearFilter')}
+                        aria-label={t('outline.clearFilter')}
+                        onClick={() => {
+                          setFilter('');
+                          filterInputRef.current?.focus();
+                        }}
+                      >
+                        <X size={11} aria-hidden="true" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={structureOnly}
+                      className="ce-outline-structure-switch"
+                      data-checked={structureOnly ? 'true' : 'false'}
+                      title={
+                        structureOnly ? t('outline.showAllSymbols') : t('outline.structureOnly')
+                      }
+                      aria-label={
+                        structureOnly ? t('outline.showAllSymbols') : t('outline.structureOnly')
+                      }
+                      onClick={handleToggleStructureOnly}
+                    >
+                      <span className="ce-outline-structure-thumb" aria-hidden="true" />
+                    </button>
+                  </div>
                 </div>
               )}
-              {filteredSymbols.length === 0 ? (
+              {visibleRows.length === 0 ? (
                 <div className="ce-outline-empty">{t('outline.empty')}</div>
               ) : (
                 <div
@@ -378,19 +590,25 @@ export function OutlinePanel({
                   aria-label={t('outline.title')}
                   onKeyDown={handleOutlineKeyDown}
                 >
-                  {filteredSymbols.map((sym, idx) => {
+                  {visibleRows.map((row, idx) => {
+                    const { symbol: sym } = row;
                     const badge = KIND_BADGE[sym.kind];
                     const isActive = idx === safeActiveIndex;
+                    const paddingLeft = BASE_PADDING_PX + row.depth * INDENT_STEP_PX;
+
                     return (
                       <button
-                        key={`${sym.line}:${sym.name}:${idx}`}
+                        key={row.id}
                         id={`ce-outline-opt-${idx}`}
                         type="button"
                         role="option"
                         aria-selected={isActive}
                         data-active={isActive ? 'true' : undefined}
+                        data-depth={row.depth}
+                        data-structural={row.isStructural ? 'true' : 'false'}
+                        data-unknown={row.isUnknown ? 'true' : undefined}
                         className="ce-outline-item"
-                        style={{ paddingLeft: `${8 + sym.depth * 12}px` }}
+                        style={{ paddingLeft: `${paddingLeft}px` }}
                         onMouseEnter={() => setActiveIndex(idx)}
                         onClick={() => {
                           setActiveIndex(idx);
@@ -398,6 +616,36 @@ export function OutlinePanel({
                         }}
                         title={t('outline.symbolTitle', { name: sym.name, line: sym.line })}
                       >
+                        {row.depth > 0 &&
+                          Array.from({ length: row.depth }, (_, level) => (
+                            <span
+                              key={level}
+                              className="ce-outline-guide"
+                              style={{ left: `${BASE_PADDING_PX + level * INDENT_STEP_PX + 6}px` }}
+                              aria-hidden="true"
+                            />
+                          ))}
+
+                        {row.hasChildren ? (
+                          <span
+                            role="button"
+                            tabIndex={-1}
+                            className="ce-outline-chevron"
+                            aria-label={t('outline.toggleNode', { name: sym.name })}
+                            onClick={(e) => handleChevronClick(e, row.id)}
+                          >
+                            {row.isExpanded ? (
+                              <ChevronDown size={11} aria-hidden="true" />
+                            ) : (
+                              <ChevronRight size={11} aria-hidden="true" />
+                            )}
+                          </span>
+                        ) : (
+                          hasAnyChildren && (
+                            <span className="ce-outline-chevron-spacer" aria-hidden="true" />
+                          )
+                        )}
+
                         <span className={`ce-outline-kind ${badge.cls}`} aria-hidden="true">
                           {badge.label}
                         </span>

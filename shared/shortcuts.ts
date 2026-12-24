@@ -1,7 +1,7 @@
 /**
  * @file 定义工作台快捷操作的绑定、默认值和匹配契约。
  * @implementation 按平台解析精确修饰键，覆盖快捷导航、会话切换与统一快捷入口默认按键，校验继承后重复项及保留组合。
- * @updated 2026-12-14T23:06:00-08:00
+ * @updated 2026-12-23T04:05:00-08:00
  */
 import { z } from 'zod';
 
@@ -46,11 +46,119 @@ const defaultNavigation: Record<string, string> = {
   'panels.terminal': 'T',
   'panels.browser': 'B',
 };
+export type EditorKeymapMode = 'default' | 'vim';
+export const editorKeymapModeSchema = z.enum(['default', 'vim']);
+
+export const editorVimInsertEscapeSchema = z.enum(['off', 'jk', 'jj']);
+export type EditorVimInsertEscapeSequence = z.infer<typeof editorVimInsertEscapeSchema>;
+
+export const editorVimOptionsSchema = z.strictObject({
+  relativeLineNumbers: z.boolean().optional().default(true),
+  commentOperator: z.boolean().optional().default(true),
+  systemClipboard: z.boolean().optional().default(true),
+  tabNavigation: z.boolean().optional().default(true),
+  escapeClearsSearch: z.boolean().optional().default(true),
+  insertEscapeSequence: editorVimInsertEscapeSchema.optional().default('off'),
+});
+export type EditorVimOptions = z.infer<typeof editorVimOptionsSchema>;
+
+export const defaultEditorVimOptions: Readonly<EditorVimOptions> = Object.freeze({
+  relativeLineNumbers: true,
+  commentOperator: true,
+  systemClipboard: true,
+  tabNavigation: true,
+  escapeClearsSearch: true,
+  insertEscapeSequence: 'off',
+});
+
+export function resolveEditorVimOptions(
+  options?: Partial<EditorVimOptions> | null,
+): EditorVimOptions {
+  return {
+    relativeLineNumbers:
+      options?.relativeLineNumbers ?? defaultEditorVimOptions.relativeLineNumbers,
+    commentOperator: options?.commentOperator ?? defaultEditorVimOptions.commentOperator,
+    systemClipboard: options?.systemClipboard ?? defaultEditorVimOptions.systemClipboard,
+    tabNavigation: options?.tabNavigation ?? defaultEditorVimOptions.tabNavigation,
+    escapeClearsSearch: options?.escapeClearsSearch ?? defaultEditorVimOptions.escapeClearsSearch,
+    insertEscapeSequence:
+      options?.insertEscapeSequence ?? defaultEditorVimOptions.insertEscapeSequence,
+  };
+}
+
+export const EDITOR_SHORTCUT_COMMAND_IDS = [
+  'editor.navigateBack',
+  'editor.navigateForward',
+  'editor.quickOpen',
+  'editor.goToLine',
+  'editor.goToImplementation',
+  'editor.goToTypeDefinition',
+  'editor.nextDiagnostic',
+  'editor.prevDiagnostic',
+  'editor.quickFix',
+  'editor.autoFixAll',
+  'editor.closeTab',
+  'editor.reopenClosedTab',
+  'editor.saveAll',
+  'editor.focusExplorer',
+  'editor.focusSearch',
+  'editor.focusReplace',
+  'editor.focusProblems',
+  'editor.focusExtensions',
+  'editor.addToChat',
+  'editor.toggleWordWrap',
+  'editor.revealInExplorer',
+  'editor.copyRelativePath',
+] as const;
+export type EditorShortcutCommandId = (typeof EDITOR_SHORTCUT_COMMAND_IDS)[number];
+
+const defaultEditorBindingsMac: Record<EditorShortcutCommandId, ShortcutBinding> = {
+  'editor.navigateBack': { code: 'Minus', modifiers: ['Control'] },
+  'editor.navigateForward': { code: 'Minus', modifiers: ['Control', 'Shift'] },
+  'editor.quickOpen': { code: 'KeyO', modifiers: ['Mod', 'Shift'] },
+  'editor.goToLine': { code: 'KeyG', modifiers: ['Control'] },
+  'editor.goToImplementation': { code: 'F12', modifiers: ['Mod'] },
+  'editor.goToTypeDefinition': { code: 'F12', modifiers: ['Alt', 'Shift'] },
+  'editor.nextDiagnostic': { code: 'F8', modifiers: [] },
+  'editor.prevDiagnostic': { code: 'F8', modifiers: ['Shift'] },
+  'editor.quickFix': { code: 'Period', modifiers: ['Mod'] },
+  'editor.autoFixAll': { code: 'Period', modifiers: ['Mod', 'Shift'] },
+  'editor.closeTab': { code: 'KeyW', modifiers: ['Mod'] },
+  'editor.reopenClosedTab': { code: 'KeyT', modifiers: ['Mod', 'Shift'] },
+  'editor.saveAll': { code: 'KeyS', modifiers: ['Mod', 'Alt'] },
+  'editor.focusExplorer': { code: 'KeyE', modifiers: ['Mod', 'Shift'] },
+  'editor.focusSearch': { code: 'KeyF', modifiers: ['Mod', 'Shift'] },
+  'editor.focusReplace': { code: 'KeyH', modifiers: ['Mod', 'Shift'] },
+  'editor.focusProblems': { code: 'KeyM', modifiers: ['Mod', 'Shift'] },
+  'editor.focusExtensions': { code: 'KeyX', modifiers: ['Mod', 'Shift'] },
+  'editor.addToChat': { code: 'KeyL', modifiers: ['Mod'] },
+  'editor.toggleWordWrap': { code: 'KeyZ', modifiers: ['Alt'] },
+  'editor.revealInExplorer': { code: 'KeyR', modifiers: ['Alt', 'Shift'] },
+  'editor.copyRelativePath': { code: 'KeyC', modifiers: ['Mod', 'Alt', 'Shift'] },
+};
+
+const defaultEditorBindingsOther: Record<EditorShortcutCommandId, ShortcutBinding> = {
+  ...defaultEditorBindingsMac,
+  'editor.navigateBack': { code: 'ArrowLeft', modifiers: ['Alt'] },
+  'editor.navigateForward': { code: 'ArrowRight', modifiers: ['Alt'] },
+};
+
+export function getDefaultEditorBinding(
+  id: string,
+  platform: ShortcutPlatform,
+): ShortcutBinding | null {
+  const table = platform === 'mac' ? defaultEditorBindingsMac : defaultEditorBindingsOther;
+  const binding = ownValue(table as Record<string, ShortcutBinding>, id);
+  return binding ? { code: binding.code, modifiers: [...binding.modifiers] } : null;
+}
+
 export const defaultShortcutPreferences: ShortcutPreferences = Object.freeze({
   version: 1,
   enabled: true,
   bindings: Object.freeze({}),
   navigation: Object.freeze({}),
+  editorBindings: Object.freeze({}),
+  editorKeymapMode: 'default',
 });
 
 const platforms = ['mac', 'other'] as const;
@@ -247,6 +355,61 @@ export const shortcutBindingSchema = z
   });
 export type ShortcutBinding = z.infer<typeof shortcutBindingSchema>;
 
+const functionKeyCode = /^F(?:[1-9]|1[0-9]|2[0-4])$/u;
+const coreTextEditingPrimaryCodes = new Set(['KeyA', 'KeyC', 'KeyV', 'KeyX', 'KeyZ']);
+
+function isEditorReservedBinding(
+  code: string,
+  mask: number,
+  platform: ShortcutPlatform,
+): boolean {
+  const control = Boolean(mask & modifierMask.Control);
+  const meta = Boolean(mask & modifierMask.Meta);
+  const alt = Boolean(mask & modifierMask.Alt);
+  const shift = Boolean(mask & modifierMask.Shift);
+  const hasPrimary = platform === 'mac' ? meta : control;
+
+  // Bare keys are only allowed for F1..F24
+  if (!control && !meta && !alt) {
+    if (functionKeyCode.test(code)) return false;
+    return true;
+  }
+  if (control && alt && !shift && !meta) return true;
+  if (code === 'Enter' || code === 'NumpadEnter' || code === 'Escape') return true;
+  // Never override core clipboard / select-all / undo shortcuts (Mod+A/C/V/X/Z)
+  if (hasPrimary && !alt && !shift && !(platform === 'mac' ? control : meta)) {
+    if (coreTextEditingPrimaryCodes.has(code)) return true;
+  }
+  return false;
+}
+
+export const editorShortcutBindingSchema = z
+  .strictObject({
+    code: z
+      .string()
+      .max(20)
+      .refine((code) => characterCode.test(code) || nonCharacterCode.test(code)),
+    modifiers: z.array(z.enum(modifiers)).max(modifiers.length),
+  })
+  .superRefine((binding, context) => {
+    if (
+      platforms.some((platform) => {
+        const physical = new Set(
+          binding.modifiers.map((modifier) => physicalModifier(modifier, platform)),
+        );
+        return physical.size !== binding.modifiers.length;
+      })
+    ) {
+      context.addIssue({ code: 'custom', path: ['modifiers'], message: 'DUPLICATE_MODIFIER' });
+    } else if (
+      platforms.some((platform) =>
+        isEditorReservedBinding(binding.code, bindingMask(binding.modifiers, platform), platform),
+      )
+    ) {
+      context.addIssue({ code: 'custom', path: ['code'], message: 'RESERVED_BINDING' });
+    }
+  });
+
 export const shortcutCommandIdSchema = z
   .string()
   .max(80)
@@ -288,11 +451,18 @@ export const shortcutPreferencesSchema = z
     enabled: z.boolean(),
     bindings: z.record(shortcutCommandIdSchema, shortcutBindingSchema.nullable()),
     navigation: z.record(shortcutCommandIdSchema, navigationKey.nullable()),
+    editorBindings: z
+      .record(shortcutCommandIdSchema, editorShortcutBindingSchema.nullable())
+      .optional()
+      .default({}),
+    editorKeymapMode: editorKeymapModeSchema.optional().default('default'),
+    editorVimOptions: editorVimOptionsSchema.optional(),
   })
-  .superRefine(({ bindings, navigation }, context) => {
+  .superRefine(({ bindings, navigation, editorBindings }, context) => {
     for (const [field, overrides] of [
       ['bindings', bindings],
       ['navigation', navigation],
+      ['editorBindings', editorBindings],
     ] as const) {
       if (Object.keys(overrides).length > maxOverrides)
         context.addIssue({ code: 'custom', path: [field], message: 'TOO_MANY_OVERRIDES' });
@@ -314,6 +484,51 @@ export const shortcutPreferencesSchema = z
         path: ['navigation', id],
         message: 'DUPLICATE_NAVIGATION',
       });
+
+    // Check duplicates within editorBindings and symmetric conflicts against active global bindings
+    const editorDuplicates = new Set<string>();
+    const crossGlobalDuplicates = new Set<string>();
+    for (const platform of platforms) {
+      const editorDefaults =
+        platform === 'mac' ? defaultEditorBindingsMac : defaultEditorBindingsOther;
+      const sig = (binding: ShortcutBinding) =>
+        `${binding.code}:${bindingMask(binding.modifiers, platform)}`;
+      for (const id of conflictingIds(editorDefaults, editorBindings, sig)) {
+        editorDuplicates.add(id);
+      }
+      const activeGlobalSigs = new Set<string>();
+      for (const [, value] of Object.entries({ ...defaultBindings, ...bindings })) {
+        if (value !== null) activeGlobalSigs.add(sig(value));
+      }
+      const activeEditorSigs = new Set<string>();
+      for (const [, value] of Object.entries({ ...editorDefaults, ...editorBindings })) {
+        if (value !== null) activeEditorSigs.add(sig(value));
+      }
+      for (const [id, value] of Object.entries(editorBindings)) {
+        if (value !== null && activeGlobalSigs.has(sig(value))) {
+          editorDuplicates.add(id);
+        }
+      }
+      for (const [id, value] of Object.entries(bindings)) {
+        if (value !== null && activeEditorSigs.has(sig(value)) && !duplicates.has(id)) {
+          crossGlobalDuplicates.add(id);
+        }
+      }
+    }
+    for (const id of crossGlobalDuplicates) {
+      context.addIssue({
+        code: 'custom',
+        path: ['bindings', id],
+        message: 'DUPLICATE_BINDING',
+      });
+    }
+    for (const id of editorDuplicates) {
+      context.addIssue({
+        code: 'custom',
+        path: ['editorBindings', id],
+        message: 'DUPLICATE_BINDING',
+      });
+    }
   });
 export type ShortcutPreferences = z.infer<typeof shortcutPreferencesSchema>;
 
@@ -332,6 +547,40 @@ export function getNavigationKey(preferences: ShortcutPreferences, id: string): 
   if (!preferences.enabled) return null;
   const override = ownValue(preferences.navigation, id);
   return override === undefined ? (ownValue(defaultNavigation, id) ?? null) : override;
+}
+
+export function getEditorShortcutBinding(
+  preferences: Pick<ShortcutPreferences, 'enabled' | 'editorBindings'>,
+  id: string,
+  platform: ShortcutPlatform,
+): ShortcutBinding | null {
+  if (!preferences.enabled) return null;
+  const overrides = preferences.editorBindings ?? {};
+  const override = ownValue(overrides, id);
+  if (override !== undefined) return override;
+  return getDefaultEditorBinding(id, platform);
+}
+
+export function matchEditorShortcutBinding(
+  input: ShortcutKeyInput,
+  preferences: Pick<ShortcutPreferences, 'enabled' | 'editorBindings'>,
+  id: string,
+  platform: ShortcutPlatform,
+): boolean {
+  const binding = getEditorShortcutBinding(preferences, id, platform);
+  if (!binding) return false;
+  return matchShortcut(input, binding, platform);
+}
+
+export function resolveEditorShortcutBindings(
+  preferences: Pick<ShortcutPreferences, 'enabled' | 'editorBindings'>,
+  platform: ShortcutPlatform,
+): Readonly<Record<string, ShortcutBinding | null>> {
+  const result: Record<string, ShortcutBinding | null> = {};
+  for (const id of EDITOR_SHORTCUT_COMMAND_IDS) {
+    result[id] = getEditorShortcutBinding(preferences, id, platform);
+  }
+  return result;
 }
 
 export function resolveShortcutBindings(preferences: ShortcutPreferences): Array<{

@@ -4,7 +4,7 @@
  * @updated 2026-12-22T15:50:00-08:00
  */
 
-import type { OutlineSymbol } from './outline-utils';
+import type { OutlineSymbol } from './outline-utils.js';
 
 export interface ParsedQuickOpenQuery {
   readonly fileQuery: string;

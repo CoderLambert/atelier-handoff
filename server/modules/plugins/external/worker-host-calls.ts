@@ -193,7 +193,23 @@ export function createWorkerHostCallSession(options: {
     if (service === 'git') {
       if (method === 'status') return scoped.git.status();
       if (method === 'diff') return scoped.git.diff(optionalStringField(params, 'path'));
-      if (method === 'log') return scoped.git.log(optionalNumberField(params, 'limit'));
+      if (method === 'log') {
+        const path = optionalStringField(params, 'path');
+        const skip = optionalNumberField(params, 'skip');
+        return scoped.git.log(
+          optionalNumberField(params, 'limit'),
+          path || skip !== undefined ? { path, skip } : undefined,
+        );
+      }
+      if (method === 'commitDiff') {
+        if (!scoped.git.commitDiff) {
+          throw new AppError('NOT_SUPPORTED', '当前宿主未启用 git.commitDiff 服务。', 501);
+        }
+        const oid = requireStringField(params, 'oid');
+        const path = optionalStringField(params, 'path');
+        const compareWithWorkingTree = optionalBooleanField(params, 'compareWithWorkingTree');
+        return scoped.git.commitDiff(oid, { path, compareWithWorkingTree });
+      }
       if (method === 'stage') {
         const rawPaths = params.paths;
         if (!Array.isArray(rawPaths) || !rawPaths.every((item) => typeof item === 'string')) {

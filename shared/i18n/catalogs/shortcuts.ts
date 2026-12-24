@@ -1,7 +1,7 @@
 /**
  * @file 提供工作台快捷导航、会话切换与配置的双语文案。
  * @implementation 覆盖按键提示、统一快捷入口、录制、冲突、保存反馈及键盘可访问名称。
- * @updated 2026-12-14T23:06:00-08:00
+ * @updated 2026-12-23T03:46:00-08:00
  */
 export const shortcuts = {
   settingsTitle: ['快捷操作', 'Shortcuts'],
@@ -107,4 +107,78 @@ export const shortcuts = {
     '已避开常见保留键；系统和浏览器扩展的自定义按键请按实际环境调整。',
     'Common reserved keys are excluded. Adjust for shortcuts customized by your system or browser extensions.',
   ],
+  editorSectionTitle: ['编辑器与 IDE 快捷键', 'Editor & IDE shortcuts'],
+  tabWorkbench: ['工作台快捷键', 'Workbench'],
+  tabEditor: ['编辑器与 IDE', 'Editor & IDE'],
+  searchPlaceholder: ['搜索操作或快捷键...', 'Filter actions or keys...'],
+  noMatchingShortcuts: ['没有匹配的快捷键。', 'No matching shortcuts.'],
+  editorSectionDescription: [
+    '仅在代码编辑器与 IDE 工作台内生效；可自由改键、停用或恢复默认。',
+    'Active inside the code editor and IDE workbench. Rebind, disable, or reset individual commands.',
+  ],
+  editorKeymapModeLabel: ['编辑器键位模式', 'Editor keymap mode'],
+  editorKeymapModeDescription: [
+    '切换标准（VS Code）或 Vim（Nvim 风格）模态编辑模式，保存后立即生效。',
+    'Switch between Standard (VS Code) and Vim (Nvim-style) modal editing. Takes effect after saving.',
+  ],
+  editorKeymapDefault: ['标准 (VS Code)', 'Standard (VS Code)'],
+  editorKeymapVim: ['Vim (Nvim 风格)', 'Vim (Nvim-style)'],
+  'editor.navigateBack': ['导航后退', 'Navigate back'],
+  'editor.navigateForward': ['导航前进', 'Navigate forward'],
+  'editor.quickOpen': ['快速打开文件 / 符号', 'Quick open file / symbol'],
+  'editor.goToLine': ['跳转到指定行', 'Go to line'],
+  'editor.goToImplementation': ['跳转到实现', 'Go to implementation'],
+  'editor.goToTypeDefinition': ['跳转到类型定义', 'Go to type definition'],
+  'editor.nextDiagnostic': ['下一个问题诊断', 'Next problem / diagnostic'],
+  'editor.prevDiagnostic': ['上一个问题诊断', 'Previous problem / diagnostic'],
+  'editor.quickFix': ['快速修复 (Quick Fix)', 'Quick Fix'],
+  'editor.autoFixAll': ['自动修复当前文件全部问题', 'Auto Fix All in current file'],
+  'editor.closeTab': ['关闭当前标签', 'Close active tab'],
+  'editor.reopenClosedTab': ['重新打开已关闭标签', 'Reopen last closed tab'],
+  'editor.saveAll': ['全部保存', 'Save all dirty tabs'],
+  'editor.focusExplorer': ['聚焦文件树', 'Focus Explorer'],
+  'editor.focusSearch': ['全局搜索', 'Focus Workspace Search'],
+  'editor.focusReplace': ['全局替换', 'Focus Workspace Replace'],
+  'editor.focusProblems': ['聚焦问题面板', 'Focus Problems'],
+  'editor.focusExtensions': ['聚焦扩展面板', 'Focus Extensions'],
+  'editor.addToChat': ['添加到 AI 对话', 'Add selection / file to AI Chat'],
+  'editor.toggleWordWrap': ['切换自动换行', 'Toggle word wrap'],
+  'editor.revealInExplorer': ['在文件树中定位当前文件', 'Reveal active file in Explorer'],
+  'editor.copyRelativePath': ['复制相对路径', 'Copy relative path'],
+  vimExtensionsTitle: ['Vim 扩展功能', 'Vim extensions'],
+  vimExtensionsDescription: [
+    '按需开关社区常用 Neovim 增强能力，切换并保存后立即生效。',
+    'Toggle built-in Neovim-style enhancements. Changes apply immediately after saving.',
+  ],
+  vimExtRelativeLineNumbers: ['混合相对行号', 'Relative line numbers'],
+  vimExtRelativeLineNumbersDesc: [
+    'Vim 模式下自动切换相对行号，方便 5j / 12k / d4j 计数跳转。',
+    'Show relative line numbers in Vim mode for faster counted motions (e.g. 5j, 12k).',
+  ],
+  vimExtCommentOperator: ['代码注释操作符（gcc / gc）', 'Comment toggle (gcc / gc)'],
+  vimExtCommentOperatorDesc: [
+    'Normal 模式按 gcc 注释当前行，Visual 模式按 gc 切换选中块注释。',
+    'Press gcc in Normal mode or gc in Visual mode to toggle native language comments.',
+  ],
+  vimExtSystemClipboard: ['系统剪贴板寄存器（"+ / "*）', 'System clipboard registers ("+ / "*)'],
+  vimExtSystemClipboardDesc: [
+    '将 + 和 * 寄存器同步到浏览器系统剪贴板。',
+    'Bridge the + and * Vim registers to the system clipboard.',
+  ],
+  vimExtTabNavigation: ['标签页切换（gt / gT）', 'Tab navigation (gt / gT)'],
+  vimExtTabNavigationDesc: [
+    'Normal 模式按 gt / gT 快速切换左右打开的文件标签页。',
+    'Switch to the next or previous open editor tab with gt / gT in Normal mode.',
+  ],
+  vimExtEscapeClearsSearch: ['Esc 清除搜索高亮', 'Esc clears search highlight'],
+  vimExtEscapeClearsSearchDesc: [
+    'Normal 模式下按 Esc 自动清除 / 搜索残留高亮（等价于 :noh）。',
+    'Clear lingering search highlights in Normal mode with Escape (like :noh).',
+  ],
+  vimExtInsertEscape: ['插入模式双键退出', 'Insert-mode escape mapping'],
+  vimExtInsertEscapeDesc: [
+    '在 Insert 模式下连续快速输入指定双键即可退出到 Normal 模式。',
+    'Quickly press a two-key sequence in Insert mode to exit to Normal mode.',
+  ],
+  vimExtInsertEscapeOff: ['关闭', 'Off'],
 } as const;

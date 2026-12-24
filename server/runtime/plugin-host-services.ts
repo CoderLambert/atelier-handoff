@@ -1,7 +1,7 @@
 /**
  * @file 组合根装配 Tier 2 受信宿主插件的能力服务适配器（fs / git / credentials / workspace / terminal）。
  * @implementation 复用 resolveProjectPath + isSensitiveProjectParts 防误用护栏、DevelopmentWorktrees.writeCheckout 的 inUse/ownerPluginId/released 写租约、按插件分文件 AES-256-GCM 串行加密凭据库、secret-redaction 脱敏注册与编程式插件 PTY 管理器，保持 server/modules/plugins 零跨模块环依赖。
- * @updated 2026-12-22T20:50:00-08:00
+ * @updated 2026-12-23T00:00:00+08:00
  */
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
@@ -101,7 +101,6 @@ import { canonicalPathAsync, isPathInside } from '#server/infra/platform/path.js
 import { registerSecretSource } from '#server/infra/tools/secret-redaction.js';
 import {
   LocalGit,
-  readGitHistory,
   readGitStatus,
   type DevelopmentWorktrees,
 } from '#server/modules/git/index.js';
@@ -143,7 +142,7 @@ export interface PluginHostProjectLookup {
 export interface PluginHostFsAuditEntry {
   pluginId: string;
   projectId: string;
-  operation: 'writeFile' | 'mkdir' | 'rename' | 'unlink' | 'rm';
+  operation: 'writeFile' | 'mkdir' | 'rename' | 'unlink' | 'rm' | 'copy';
   path: string;
   bytesWritten?: number;
 }
@@ -910,28 +909,138 @@ export function createPluginHostGitAdapter(options: {
       return git.text(['diff']);
     },
 
-    async log(projectId: string, limit = 20) {
+    async log(
+      projectId: string,
+      limit = 20,
+      options?: { readonly path?: string; readonly skip?: number },
+    ) {
       const { root } = await resolveProjectRoot(projects, projectId);
-      const git = await LocalGit.open(root);
+      let git: LocalGit;
+      try {
+        git = await LocalGit.open(root);
+      } catch (error) {
+        if (error instanceof AppError && error.code === 'GIT_NOT_REPOSITORY') {
+          return [];
+        }
+        throw error;
+      }
       const head = await git.oid('HEAD');
       if (!head) return [];
       const bounded = Math.min(Math.max(Math.trunc(limit), 1), 100);
+      const skip = Math.max(0, Math.trunc(options?.skip ?? 0));
+      const logArgs = [
+        'log',
+        '--format=%H%x00%an%x00%aI%x00%s',
+        '-z',
+        `--max-count=${bounded}`,
+        ...(skip > 0 ? [`--skip=${skip}`] : []),
+      ];
+      if (options?.path && options.path.trim()) {
+        const target = await resolveProjectPath(root, options.path.trim(), { anyType: true });
+        const rel = relative(root, target);
+        logArgs.push('--follow', head, '--', rel);
+      } else {
+        logArgs.push(head, '--');
+      }
+      const raw = await git.text(logArgs, { allowExit: [1] });
+      if (!raw) return [];
+      const parts = raw.split('\0');
       const collected: { oid: string; summary: string; author: string; authoredAt: string }[] = [];
-      let offset: number | null = 0;
-      while (offset !== null && collected.length < bounded) {
-        const history = await readGitHistory(git, head, offset);
-        for (const commit of history.items) {
-          collected.push({
-            oid: commit.oid,
-            summary: commit.subject,
-            author: commit.author,
-            authoredAt: commit.date,
-          });
-          if (collected.length >= bounded) break;
+      for (let i = 0; i + 3 < parts.length; i += 4) {
+        const oid = parts[i]?.trim() ?? '';
+        const author = parts[i + 1] ?? '';
+        const authoredAt = parts[i + 2] ?? '';
+        const summary = parts[i + 3] ?? '';
+        if (oid) {
+          collected.push({ oid, summary, author, authoredAt });
         }
-        offset = history.nextOffset;
       }
       return collected;
+    },
+
+    async commitDiff(
+      projectId: string,
+      oid: string,
+      options?: { readonly path?: string; readonly compareWithWorkingTree?: boolean },
+    ) {
+      const trimmedOid = typeof oid === 'string' ? oid.trim() : '';
+      if (!/^[0-9a-f]{4,40}$/iu.test(trimmedOid)) {
+        throw new AppError('INVALID_INPUT', '无效的提交 OID。', 400);
+      }
+      const { root } = await resolveProjectRoot(projects, projectId);
+      const git = await LocalGit.open(root);
+      const resolvedOid = await git.oid(trimmedOid);
+      if (!resolvedOid) {
+        throw new AppError('NOT_FOUND', '未找到对应的 Git 提交。', 404);
+      }
+
+      if (options?.path && options.path.trim()) {
+        const target = await resolveProjectPath(root, options.path.trim(), { anyType: true });
+        const rel = relative(root, target);
+        const diff = options.compareWithWorkingTree
+          ? await git.text(['diff', '--no-ext-diff', resolvedOid, '--', rel], { allowExit: [1] })
+          : await git.text(
+              [
+                'show',
+                '--format=',
+                '--diff-merges=first-parent',
+                '--no-ext-diff',
+                '-M',
+                resolvedOid,
+                '--',
+                rel,
+              ],
+              { allowExit: [1] },
+            );
+        return {
+          oid: resolvedOid,
+          diff,
+          files: [{ status: 'M', path: rel.replace(/\\/gu, '/') }],
+        };
+      }
+
+      const [diff, nameStatusRaw] = await Promise.all([
+        git.text(
+          [
+            'show',
+            '--format=',
+            '--diff-merges=first-parent',
+            '--no-ext-diff',
+            '-M',
+            resolvedOid,
+            '--',
+          ],
+          { allowExit: [1] },
+        ),
+        git.text(
+          [
+            'diff-tree',
+            '--no-commit-id',
+            '--name-status',
+            '-r',
+            '--root',
+            '-m',
+            '--first-parent',
+            '-M',
+            resolvedOid,
+          ],
+          { allowExit: [1] },
+        ),
+      ]);
+      const files: { status: string; path: string }[] = [];
+      const seen = new Set<string>();
+      for (const line of nameStatusRaw.split(/\r?\n/u)) {
+        const trimmed = line.trim();
+        if (!trimmed) continue;
+        const cols = trimmed.split('\t');
+        const statusCode = (cols[0] ?? 'M').trim().slice(0, 1) || 'M';
+        const filePath = (cols[cols.length - 1] ?? '').trim().replace(/\\/gu, '/');
+        if (filePath && !seen.has(filePath)) {
+          seen.add(filePath);
+          files.push({ status: statusCode, path: filePath });
+        }
+      }
+      return { oid: resolvedOid, diff, files };
     },
 
     async stage(pluginId: string, projectId: string, paths: readonly string[]) {

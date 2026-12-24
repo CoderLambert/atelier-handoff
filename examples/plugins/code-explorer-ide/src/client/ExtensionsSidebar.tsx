@@ -17,7 +17,7 @@ import { LspLogsModal } from './LspLogsModal';
 import { PLUGIN_I18N_DICTIONARIES, usePluginI18n, type PluginMessageKey } from './i18n';
 import { copyText, PLUGIN_ID, resolvePlatformInstallHint } from './types';
 
-export type ExtensionFilterTab = 'all' | 'recommended' | 'lsp' | 'editor';
+export type ExtensionFilterTab = 'all' | 'recommended' | 'lsp' | 'editor' | 'vim';
 
 interface ExtensionsSidebarProps extends PluginSlotRenderProps {
   readonly sdk: AtelierHostSDK;
@@ -31,6 +31,7 @@ const FILTER_TABS: readonly {
   { id: 'recommended', labelKey: 'extensions.filterRecommended' },
   { id: 'lsp', labelKey: 'extensions.filterLsp' },
   { id: 'editor', labelKey: 'extensions.filterEditor' },
+  { id: 'vim', labelKey: 'extensions.filterVim' },
 ];
 
 function isPluginMessageKey(
@@ -108,6 +109,8 @@ function getKindBadgeKey(kind: EditorExtensionRuntimeItem['manifest']['kind']): 
       return 'extensions.kindFormatter';
     case 'schema-catalog':
       return 'extensions.kindSchema';
+    case 'vim-extension':
+      return 'extensions.kindVim';
     default:
       return 'extensions.kindFeature';
   }
@@ -123,7 +126,8 @@ export function filterExtensionItems(
   return items.filter((item) => {
     if (tab === 'recommended' && !item.recommended) return false;
     if (tab === 'lsp' && item.manifest.kind !== 'lsp-server') return false;
-    if (tab === 'editor' && item.manifest.kind === 'lsp-server') return false;
+    if (tab === 'vim' && item.manifest.kind !== 'vim-extension') return false;
+    if (tab === 'editor' && (item.manifest.kind === 'lsp-server' || item.manifest.kind === 'vim-extension')) return false;
     if (!normalizedQuery) return true;
     const name = resolveText(item.manifest.nameKey).toLowerCase();
     const desc = resolveText(item.manifest.descriptionKey).toLowerCase();
@@ -155,6 +159,15 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
   const [error, setError] = useState<string>('');
   const [query, setQuery] = useState<string>('');
   const [filterTab, setFilterTab] = useState<ExtensionFilterTab>('all');
+  const [vimModeEnabled, setVimModeEnabled] = useState<boolean>(
+    () => sdk.workbench?.getShortcutPreferences?.().editorKeymapMode === 'vim',
+  );
+  useEffect(() => {
+    setVimModeEnabled(sdk.workbench?.getShortcutPreferences?.().editorKeymapMode === 'vim');
+    return sdk.workbench?.onDidChangeShortcutPreferences?.((next) => {
+      setVimModeEnabled(next.editorKeymapMode === 'vim');
+    });
+  }, [sdk]);
   const [scope, setScope] = useState<EditorExtensionScope>('global');
   const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(() => new Set());
   const [confirmUninstallId, setConfirmUninstallId] = useState<string | null>(null);
@@ -609,6 +622,20 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
       </div>
 
       <div className="ce-ext-list">
+        {filterTab === 'vim' && !vimModeEnabled && (
+          <div className="ce-vim-banner" role="status">
+            <span>{t('extensions.vimInactiveNotice')}</span>
+            {sdk.workbench?.setEditorKeymapMode && (
+              <button
+                type="button"
+                className="ce-btn ce-btn-outline ce-vim-banner-btn"
+                onClick={() => void sdk.workbench.setEditorKeymapMode?.('vim')}
+              >
+                {t('extensions.vimEnableAction')}
+              </button>
+            )}
+          </div>
+        )}
         {loading && items.length === 0 ? (
           <div className="ce-ext-empty">{t('extensions.loading')}</div>
         ) : error && items.length === 0 ? (

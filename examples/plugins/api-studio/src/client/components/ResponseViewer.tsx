@@ -600,8 +600,6 @@ export function ResponseViewer({
     failedAssertions.length > 0 ||
     schemaFailed;
 
-  const formattedBody = formatBodyForDisplay(resp.body, resp.contentType);
-
   let parsedRespJson: { ok: true; value: unknown } | { ok: false } = { ok: false };
   if (resp.body.trim().startsWith('{') || resp.body.trim().startsWith('[') || resp.contentType.includes('json')) {
     try {

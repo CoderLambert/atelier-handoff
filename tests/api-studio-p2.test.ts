@@ -90,6 +90,7 @@ test('P8-01: exportCollectionAsTsSdk emits typed client with deduplicated method
     schemas: [
       {
         id: 'schema-user',
+        collectionId: 'col-sdk',
         name: 'User',
         schema: {
           type: 'object',
@@ -277,6 +278,7 @@ test('P8 Round 2 Regressions: TS SDK ApiDataModel[] & {id} unescaping, Rust cont
     schemas: [
       {
         id: 'm-order',
+        collectionId: 'col-r2',
         name: 'OrderRecord',
         schema: {
           type: 'object',
@@ -354,7 +356,7 @@ test('P8-03 Cancellation: executeHttpRequest aborts promptly when external load-
     secrets: {
       getEnvSecret: async () => null,
       setEnvSecret: async () => {},
-      getOAuth2Tokens: async () => null,
+      getOAuth2Token: async () => null,
       setOAuth2Tokens: async () => {},
     },
     timeoutMs: 10_000,

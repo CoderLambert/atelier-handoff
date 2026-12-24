@@ -60,17 +60,17 @@ import type { HostUiKit } from '../examples/plugins/api-studio/src/client/compon
 function createEmptySecretResolver(overrides: Partial<SecretResolver> = {}): SecretResolver {
   return {
     async getEnvSecret() {
-      return undefined;
+      return null;
     },
     async setEnvSecret() {},
     async getEndpointAuthSecret() {
-      return undefined;
+      return null;
     },
     async getScopedAuthSecret() {
-      return undefined;
+      return null;
     },
     async getOAuth2Token() {
-      return undefined;
+      return null;
     },
     async setOAuth2Tokens() {},
     ...overrides,
@@ -87,7 +87,7 @@ function makeBaseEndpoint(overrides: Partial<ApiEndpoint> = {}): ApiEndpoint {
     params: [],
     headers: [],
     auth: { type: 'none' },
-    body: { mode: 'none' },
+    body: { mode: 'none', content: '' },
     assertions: [],
     extractions: [],
     updatedAt: now,
@@ -174,6 +174,7 @@ test('P6-01: multipart/form-data upload, binary upload, 10MB guard, binary respo
       url: `${baseUrl}/upload-multipart`,
       body: {
         mode: 'form-data',
+        content: '',
         formDataRows: [
           { id: 'r1', key: 'caption', value: 'my-doc', fieldType: 'text', enabled: true },
           {
@@ -218,6 +219,7 @@ test('P6-01: multipart/form-data upload, binary upload, 10MB guard, binary respo
       url: `${baseUrl}/upload-binary`,
       body: {
         mode: 'binary',
+        content: '',
         binary: {
           fileName: 'payload.bin',
           mimeType: 'application/octet-stream',
@@ -245,6 +247,7 @@ test('P6-01: multipart/form-data upload, binary upload, 10MB guard, binary respo
       url: `${baseUrl}/upload-binary`,
       body: {
         mode: 'binary',
+        content: '',
         binary: {
           fileName: 'huge.bin',
           mimeType: 'application/octet-stream',
@@ -332,6 +335,8 @@ test('P6-01: multipart/form-data upload, binary upload, 10MB guard, binary respo
     },
   });
   const imported = autoImportSpec(openApiSpec);
+  assert.notEqual(imported.kind, 'curl');
+  if (imported.kind === 'curl') throw new Error('expected collection');
   const uploadEp = imported.collection.endpoints.find((e) => e.url.includes('/files/upload'));
   const rawEp = imported.collection.endpoints.find((e) => e.url.includes('/files/raw'));
   assert.equal(uploadEp?.body.mode, 'form-data');
@@ -433,7 +438,7 @@ test('P6-02: Collection & folder auth/params inheritance, cycle guard, SQLite v2
       secrets: createEmptySecretResolver({
         async getScopedAuthSecret(scopeKind, scopeId) {
           if (scopeKind === 'collection' && scopeId === 'col-inh') return 'col-bearer-secret-777';
-          return undefined;
+          return null;
         },
       }),
     });
@@ -491,9 +496,7 @@ test('P6-03: OAuth 2.0 PKCE S256, SSRF guard, client_credentials auto-fetch, aut
 
   const authUrl = buildOAuth2AuthorizeUrl(
     {
-      grantType: 'authorization_code',
       authUrl: 'https://auth.example.com/authorize',
-      tokenUrl: 'https://auth.example.com/token',
       clientId: 'client-123',
       scope: 'read write',
       usePkce: true,
@@ -580,7 +583,7 @@ test('P6-03: OAuth 2.0 PKCE S256, SSRF guard, client_credentials auto-fetch, aut
     const tokenVault = new Map<string, string>();
     const secretResolver = createEmptySecretResolver({
       async getScopedAuthSecret(_kind, id) {
-        return id === 'ep-oauth' ? 'my-client-secret-xyz' : undefined;
+        return id === 'ep-oauth' ? 'my-client-secret-xyz' : null;
       },
       async getOAuth2Token(kind, id, slot) {
         return tokenVault.get(`${kind}:${id}:${slot}`) ?? null;
@@ -761,8 +764,12 @@ test('P6 Static Contracts & UI: i18n zh/en symmetry, ScopeDefaults secret rollba
   );
   assert.equal(savedScopedSecrets.length, 1);
   assert.equal(savedScopedSecrets[0]?.value, 'col-secret-abc');
-  assert.equal(getState().collections[0]?.defaults?.auth?.hasStoredSecret, true);
-  assert.equal(getState().collections[0]?.defaults?.auth?.token, '');
+  const savedAuth = getState().collections[0]?.defaults?.auth;
+  assert.equal(savedAuth?.type, 'bearer');
+  if (savedAuth?.type === 'bearer') {
+    assert.equal(savedAuth.hasStoredSecret, true);
+    assert.equal(savedAuth.token, '');
+  }
 
   // Vault failure rolls back hasStoredSecret: false
   failSecret = true;
@@ -773,7 +780,11 @@ test('P6 Static Contracts & UI: i18n zh/en symmetry, ScopeDefaults secret rollba
     },
   );
   failSecret = false;
-  assert.equal(getState().collections[0]?.defaults?.auth?.hasStoredSecret, false);
+  const rolledBackAuth = getState().collections[0]?.defaults?.auth;
+  assert.equal(rolledBackAuth?.type, 'bearer');
+  if (rolledBackAuth?.type === 'bearer') {
+    assert.equal(rolledBackAuth.hasStoredSecret, false);
+  }
   assert.ok(toasts.some((t) => t.tone === 'error' && t.message.includes('secret save failed')));
 
   // 3. SSR smoke render of AuthConfigPanel, ScopeDefaultsModal & ResponseViewer binary image preview
@@ -937,6 +948,7 @@ test('P6 Review Security Regressions: OAuth2 redirect SSRF block, error secret r
       url: `${baseUrl}/upload-secret`,
       body: {
         mode: 'form-data',
+        content: '',
         formDataRows: [
           { id: 'r1', key: 'username', value: 'alice', fieldType: 'text', enabled: true },
           { id: 'r2', key: 'password', value: 'plain-pass-777', fieldType: 'text', enabled: true },

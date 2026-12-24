@@ -1,0 +1,172 @@
+/**
+ * @file 统一美化 Monaco 内联 Peek 视图（引用 / 定义 / 实现 / 类型定义）的浮层卡片质感与阅读比例。
+ * @implementation 严格对齐 Monaco 真实 DOM 类名（.peekview-widget.reference-zone-widget 与 .ref-tree.inline），遵循 DESIGN.md Operate 模式规范：语义主题变量、tabular-nums 计数、柔和圆角浮层卡片、清晰层级与无障碍焦点环，适配全部 6 套明暗宿主主题。
+ * @updated 2026-12-23T09:04:00-08:00
+ */
+
+.monaco-editor .zone-widget .peekview-widget.reference-zone-widget {
+  border: 1px solid var(--ui-border, rgba(148, 163, 184, 0.34)) !important;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow:
+    0 18px 40px -16px color-mix(in srgb, var(--ui-foreground, #0f172a) 22%, transparent),
+    0 4px 12px -4px color-mix(in srgb, var(--ui-foreground, #0f172a) 10%, transparent);
+}
+
+.monaco-editor .zone-widget .peekview-widget.reference-zone-widget > .head {
+  height: 36px !important;
+  line-height: 36px !important;
+  padding: 0 10px 0 14px;
+  border-bottom: 1px solid var(--ui-border, rgba(148, 163, 184, 0.24));
+  font-family: var(--font-sans, inherit);
+}
+
+.monaco-editor .zone-widget .peekview-widget.reference-zone-widget > .head .peekview-title {
+  margin-left: 0 !important;
+  gap: 6px;
+  align-items: center;
+  font-size: 12.5px;
+}
+
+.monaco-editor
+  .zone-widget
+  .peekview-widget.reference-zone-widget
+  > .head
+  .peekview-title
+  .filename {
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.monaco-editor
+  .zone-widget
+  .peekview-widget.reference-zone-widget
+  > .head
+  .peekview-title
+  .dirname {
+  margin-left: 2px;
+  opacity: 0.62;
+  font-size: 11.5px;
+}
+
+.monaco-editor .zone-widget .peekview-widget.reference-zone-widget > .head .peekview-title .meta {
+  opacity: 0.72;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.monaco-editor
+  .zone-widget
+  .peekview-widget.reference-zone-widget
+  > .head
+  .peekview-title
+  .meta:not(:empty)::before {
+  content: '·';
+  padding: 0 6px;
+  opacity: 0.55;
+}
+
+.monaco-editor
+  .zone-widget
+  .peekview-widget.reference-zone-widget
+  > .head
+  .peekview-actions
+  .action-label {
+  border-radius: 6px;
+  width: 24px;
+  height: 24px;
+  line-height: 24px;
+  transition:
+    background-color 120ms ease,
+    opacity 120ms ease;
+}
+
+.monaco-editor
+  .zone-widget
+  .peekview-widget.reference-zone-widget
+  > .head
+  .peekview-actions
+  .action-label:focus-visible {
+  outline: 2px solid var(--ui-primary, #3b82f6);
+  outline-offset: 1px;
+}
+
+.monaco-editor .zone-widget .peekview-widget.reference-zone-widget > .body {
+  border-top: none !important;
+}
+
+/* Right-hand reference tree (.ref-tree.inline) */
+.monaco-editor .zone-widget .peekview-widget.reference-zone-widget > .body .ref-tree.inline {
+  border-left: 1px solid var(--ui-border, rgba(148, 163, 184, 0.24));
+  font-family: var(--font-sans, inherit);
+}
+
+.monaco-editor
+  .zone-widget
+  .peekview-widget.reference-zone-widget
+  > .body
+  .ref-tree.inline
+  .monaco-list-row {
+  border-radius: 6px;
+  padding-right: 8px;
+}
+
+.monaco-editor
+  .zone-widget
+  .peekview-widget.reference-zone-widget
+  > .body
+  .ref-tree.inline
+  .reference-file {
+  font-weight: 600;
+  font-size: 12px;
+  letter-spacing: -0.005em;
+}
+
+.monaco-editor
+  .zone-widget
+  .peekview-widget.reference-zone-widget
+  > .body
+  .ref-tree.inline
+  .reference {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 11.5px;
+}
+
+.monaco-editor
+  .zone-widget
+  .peekview-widget.reference-zone-widget
+  > .body
+  .ref-tree.inline
+  .reference
+  .highlight {
+  border-radius: 3px;
+  padding: 0 2px;
+}
+
+.monaco-editor
+  .zone-widget
+  .peekview-widget.reference-zone-widget
+  > .body
+  .ref-tree.inline
+  .monaco-count-badge {
+  border-radius: 9999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  padding: 0 6px;
+  min-width: 18px;
+  height: 17px;
+  line-height: 17px;
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .monaco-editor
+    .zone-widget
+    .peekview-widget.reference-zone-widget
+    > .head
+    .peekview-actions
+    .action-label {
+    transition: none;
+  }
+}

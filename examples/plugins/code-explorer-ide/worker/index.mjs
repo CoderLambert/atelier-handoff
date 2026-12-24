@@ -12,7 +12,9 @@
 import {
   buildSearchRegex,
   createPathFilter,
+  findAllContentMatches,
   findAllLineMatches,
+  isMultilineQuery,
   replaceInContent,
 } from './search-utils.mjs';
 import { extractTouchedPathsFromToolInput, mergeAiTouchedFiles } from './ai-activity-utils.mjs';
@@ -374,23 +376,42 @@ async function searchWorkspace(options) {
       }
       if (content.includes('\u0000')) continue;
 
-      const lines = content.replace(/\r\n/gu, '\n').split('\n');
-      for (let i = 0; i < lines.length && matches.length < maxMatches; i += 1) {
-        const lineText = lines[i];
-        const hits = findAllLineMatches(lineText, matcher);
+      if (isMultilineQuery(rawQuery, useRegex)) {
+        const hits = findAllContentMatches(content, matcher, maxMatches - matches.length);
         for (const hit of hits) {
           matches.push({
             path: entryPath,
-            line: i + 1,
+            line: hit.line,
             column: hit.column,
             matchText: hit.matchText,
             matchLength: hit.matchLength,
-            preview: lineText.trim().slice(0, 180),
+            preview: hit.preview,
           });
           if (matches.length >= maxMatches) {
             truncated = true;
             truncatedReason = 'maxMatches';
             break;
+          }
+        }
+      } else {
+        const lines = content.replace(/\r\n/gu, '\n').split('\n');
+        for (let i = 0; i < lines.length && matches.length < maxMatches; i += 1) {
+          const lineText = lines[i];
+          const hits = findAllLineMatches(lineText, matcher);
+          for (const hit of hits) {
+            matches.push({
+              path: entryPath,
+              line: i + 1,
+              column: hit.column,
+              matchText: hit.matchText,
+              matchLength: hit.matchLength,
+              preview: lineText.trim().slice(0, 180),
+            });
+            if (matches.length >= maxMatches) {
+              truncated = true;
+              truncatedReason = 'maxMatches';
+              break;
+            }
           }
         }
       }
@@ -669,9 +690,35 @@ async function handleRpc(method, params) {
     }
 
     case 'git.log': {
-      const limit = Math.max(1, Math.min(50, Number(input.limit) || 20));
-      const commits = await hostCall('git', 'log', { limit });
+      const limit = Math.max(1, Math.min(100, Number(input.limit) || 30));
+      const skip = Math.max(0, Math.trunc(Number(input.skip) || 0));
+      const targetPath =
+        typeof input.path === 'string' && input.path.trim()
+          ? normalizeRelativePath(input.path, 'path')
+          : undefined;
+      const commits = await hostCall('git', 'log', {
+        limit,
+        ...(skip > 0 ? { skip } : {}),
+        ...(targetPath ? { path: targetPath } : {}),
+      });
       return { commits: Array.isArray(commits) ? commits : [] };
+    }
+
+    case 'git.commitDiff': {
+      const oid = typeof input.oid === 'string' ? input.oid.trim() : '';
+      if (!oid) {
+        throw new Error('Commit oid is required.');
+      }
+      const targetPath =
+        typeof input.path === 'string' && input.path.trim()
+          ? normalizeRelativePath(input.path, 'path')
+          : undefined;
+      const compareWithWorkingTree = Boolean(input.compareWithWorkingTree);
+      return await hostCall('git', 'commitDiff', {
+        oid,
+        ...(targetPath ? { path: targetPath } : {}),
+        ...(compareWithWorkingTree ? { compareWithWorkingTree: true } : {}),
+      });
     }
 
     case 'search.grep':

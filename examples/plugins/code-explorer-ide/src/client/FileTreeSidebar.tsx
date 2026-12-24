@@ -49,6 +49,7 @@ import {
 import { aggregateDiagnosticsByTreePath } from './diagnostics-tree-counts';
 import { usePluginI18n } from './i18n';
 import { OutlinePanel } from './OutlinePanel';
+import { TimelinePanel } from './TimelinePanel';
 import {
   flattenVisibleTree,
   getAncestorDirs,
@@ -381,23 +382,23 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
 
   useLayoutEffect(() => {
     if (!contextMenu || !contextMenuRef.current || typeof window === 'undefined') return;
-    const rect = contextMenuRef.current.getBoundingClientRect();
+    const el = contextMenuRef.current;
+    el.style.maxHeight = `${Math.max(120, window.innerHeight - 16)}px`;
+    const rect = el.getBoundingClientRect();
     const maxX = Math.max(8, window.innerWidth - rect.width - 8);
     const maxY = Math.max(8, window.innerHeight - rect.height - 8);
     const clampedX = Math.max(8, Math.min(contextMenu.x, maxX));
     const clampedY = Math.max(8, Math.min(contextMenu.y, maxY));
-    if (clampedX !== contextMenu.x || clampedY !== contextMenu.y) {
-      contextMenuRef.current.style.left = `${clampedX}px`;
-      contextMenuRef.current.style.top = `${clampedY}px`;
-    }
+    el.style.left = `${clampedX}px`;
+    el.style.top = `${clampedY}px`;
   }, [contextMenu]);
 
   useEffect(() => {
     if (!contextMenu) return;
-    requestAnimationFrame(() => {
+    const rafId = window.requestAnimationFrame(() => {
       const firstItem =
         contextMenuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]');
-      firstItem?.focus();
+      firstItem?.focus({ preventScroll: true });
     });
     const closeMenu = (restoreFocus: boolean) => {
       setContextMenu(null);
@@ -437,19 +438,31 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
         else if (event.key === 'ArrowDown')
           nextIdx = activeIdx < 0 ? 0 : (activeIdx + 1) % items.length;
         else nextIdx = activeIdx <= 0 ? items.length - 1 : activeIdx - 1;
-        items[nextIdx]?.focus();
+        items[nextIdx]?.focus({ preventScroll: true });
       }
     };
     const onViewportChange = () => closeMenu(false);
+    const onScroll = (event: Event) => {
+      const target = event.target;
+      // Ignore scrolling inside the context menu itself (e.g. when viewport-clamped near bottom)
+      if (target instanceof Node && contextMenuRef.current?.contains(target)) return;
+      // Ignore unrelated scrollable panes (e.g. streaming Agent chat sidebar)
+      if (target instanceof HTMLElement && contextMenu.targetPath) {
+        const rowEl = rowRefs.current.get(contextMenu.targetPath);
+        if (rowEl && !target.contains(rowEl)) return;
+      }
+      closeMenu(false);
+    };
     document.addEventListener('mousedown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);
     window.addEventListener('resize', onViewportChange);
-    window.addEventListener('scroll', onViewportChange, true);
+    window.addEventListener('scroll', onScroll, true);
     return () => {
+      window.cancelAnimationFrame(rafId);
       document.removeEventListener('mousedown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('resize', onViewportChange);
-      window.removeEventListener('scroll', onViewportChange, true);
+      window.removeEventListener('scroll', onScroll, true);
     };
   }, [contextMenu, focusTreeRow]);
 
@@ -1608,7 +1621,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
         setSelectedPaths(new Set());
       }
       const menuWidth = 232;
-      const menuHeight = isRoot ? 260 : isDirectory ? 400 : 380;
+      const menuHeight = isRoot ? 260 : isDirectory ? 460 : 560;
       const x = Math.max(
         8,
         Math.min(
@@ -2317,23 +2330,33 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
       )}
 
       {tab === 'files' && (
-        <OutlinePanel
-          activePath={activeFilePath}
-          activeContent={
-            activeFilePath
-              ? (editorTabs.state.tabs.find((item) => item.path === activeFilePath)?.draftContent ??
-                '')
-              : ''
-          }
-          sdk={sdk}
-          projectId={projectId}
-          focusRequestSeq={outlineFocusSeq}
-          onSelectSymbol={(sym) => {
-            if (activeFilePath) {
-              actions.openFileSurface(activeFilePath, sym.line, sym.column, projectId);
+        <>
+          <OutlinePanel
+            activePath={activeFilePath}
+            activeContent={
+              activeFilePath
+                ? (editorTabs.state.tabs.find((item) => item.path === activeFilePath)?.draftContent ??
+                  '')
+                : ''
             }
-          }}
-        />
+            sdk={sdk}
+            projectId={projectId}
+            focusRequestSeq={outlineFocusSeq}
+            onSelectSymbol={(sym) => {
+              if (activeFilePath) {
+                actions.openFileSurface(activeFilePath, sym.line, sym.column, projectId);
+              }
+            }}
+          />
+          <TimelinePanel
+            activePath={activeFilePath}
+            sdk={sdk}
+            projectId={projectId}
+            onOpenFile={(targetPath) => {
+              actions.openFileSurface(targetPath, 1, 1, projectId);
+            }}
+          />
+        </>
       )}
 
       {tab === 'pinned' && (
@@ -3225,7 +3248,6 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
                   ) : DiffBlock ? (
                     <DiffBlock
                       diff={compareModal.diff}
-                      filePath={compareModal.rightPath}
                       defaultMode="split"
                       labels={{
                         unified: t('explorer.compareUnified'),

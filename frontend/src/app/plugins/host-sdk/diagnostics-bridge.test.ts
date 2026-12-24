@@ -1,13 +1,18 @@
 /**
  * @file 验证前端瞬态 LSP 诊断事件总线与 sdk.workbench.diagnostics / 受控保存桥接行为。
  * @implementation 覆盖 Schema 过滤、异常监听器隔离、409 FILE_CONFLICT 与全状态码映射、disposed/切项目取消保护、null 项目防泄漏与显式退订防内存泄漏。
- * @updated 2026-12-20T08:46:00-08:00
+ * @updated 2026-12-23T08:40:00-08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { LspDiagnosticsEvent } from '@shared/lsp';
 import { ApiError } from '@/api/client';
-import { publishLspDiagnosticsEvent, subscribeLspDiagnostics } from '@/app/lsp/events-bus';
+import {
+  publishLspDiagnosticsEvent,
+  publishLspProgressEvent,
+  subscribeLspDiagnostics,
+  subscribeLspProgress,
+} from '@/app/lsp/events-bus';
 import { createWorkbenchDiagnosticsBridge } from './diagnostics-bridge';
 
 test('lsp/events-bus validates schema, filters by projectId, and isolates throwing listeners', () => {
@@ -307,4 +312,73 @@ test('createWorkbenchDiagnosticsBridge maps ApiError status codes and handles mi
   const disposedErr = await bridge.diagnostics.getStatus();
   assert.equal(disposedErr.ok, false);
   if (!disposedErr.ok) assert.equal(disposedErr.reason, 'aborted');
+});
+
+test('LSP progress bus & diagnostics.onProgress filter by projectId and clean up on dispose', () => {
+  let disposed = false;
+  const cleanups: Array<() => void> = [];
+  const received: Array<{ projectId: string; phase: string; percentage?: number }> = [];
+
+  const bridge = createWorkbenchDiagnosticsBridge({
+    isDisposed: () => disposed,
+    getActiveProjectId: () => 'proj-A',
+    signal: new AbortController().signal,
+    registerCleanup: (fn) => {
+      cleanups.push(fn);
+      return () => {
+        const idx = cleanups.indexOf(fn);
+        if (idx >= 0) cleanups.splice(idx, 1);
+      };
+    },
+    client: {
+      subscribeProgress: subscribeLspProgress,
+    },
+  });
+
+  const unsub = bridge.diagnostics.onProgress?.((ev) => {
+    received.push({ projectId: ev.projectId, phase: ev.phase, percentage: ev.percentage });
+  });
+  assert.ok(unsub, 'onProgress should return an unsubscribe function');
+
+  assert.equal(publishLspProgressEvent({ bad: true }), false);
+  assert.equal(
+    publishLspProgressEvent({
+      projectId: 'proj-B',
+      serverId: 'typescript',
+      token: 't1',
+      phase: 'begin',
+      kind: 'indexing',
+      title: 'Indexing',
+    }),
+    true,
+  );
+  assert.equal(
+    publishLspProgressEvent({
+      projectId: 'proj-A',
+      serverId: 'typescript',
+      token: 't1',
+      phase: 'report',
+      kind: 'indexing',
+      title: 'Indexing',
+      percentage: 45,
+    }),
+    true,
+  );
+
+  assert.equal(received.length, 1);
+  assert.equal(received[0]?.projectId, 'proj-A');
+  assert.equal(received[0]?.percentage, 45);
+
+  disposed = true;
+  for (const fn of [...cleanups]) fn();
+
+  publishLspProgressEvent({
+    projectId: 'proj-A',
+    serverId: 'typescript',
+    token: 't1',
+    phase: 'end',
+    kind: 'indexing',
+    title: 'Indexing',
+  });
+  assert.equal(received.length, 1);
 });

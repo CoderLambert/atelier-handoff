@@ -31,3 +31,13 @@ export function isWorkbenchPermissionRequestAllowed(
   }
   return WORKBENCH_CLIPBOARD_PERMISSIONS.has(permission);
 }
+
+export function isAllowedExternalOpenUrl(url: string | undefined): boolean {
+  if (!url) return false;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
