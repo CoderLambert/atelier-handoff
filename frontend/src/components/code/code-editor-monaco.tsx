@@ -988,6 +988,7 @@ export default function CodeEditorMonaco({
       suggest: { showColors: true, preview: true, showStatusBar: true },
       wordBasedSuggestions: 'currentDocument',
       fixedOverflowWidgets: true,
+      hover: { enabled: 'on', sticky: true, above: true, delay: 250 },
       unicodeHighlight: { ambiguousCharacters: false, invisibleCharacters: true },
     }),
     [minimap, readOnly, wrapLines],

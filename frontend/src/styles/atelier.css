@@ -817,3 +817,30 @@ body {
   background-color: var(--vscode-menu-background, var(--ui-card));
   border-radius: 7px;
 }
+
+/* Enhanced Monaco Hover widget readability for complex type signatures and JSDoc. */
+.monaco-editor .monaco-hover {
+  border-radius: 8px;
+  box-shadow: 0 10px 28px var(--ui-shadow);
+}
+.monaco-editor .monaco-hover .hover-contents:not(.html-hover-contents) {
+  padding: 6px 10px;
+}
+.monaco-editor .monaco-hover .markdown-hover > .hover-contents:not(.code-hover-contents) {
+  max-width: min(760px, 85vw);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.monaco-editor .monaco-hover .monaco-tokenized-source {
+  font-size: 12.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.monaco-editor .monaco-hover hr {
+  margin: 6px -10px;
+  border-top: 1px solid var(--vscode-editorHoverWidget-border, var(--ui-border));
+}
+.monaco-editor .monaco-hover p {
+  margin: 6px 0;
+}

@@ -1,7 +1,7 @@
 /**
- * @file TypeScript / JavaScript 语言服务特例 Hook：支持引擎切换、安全工作区/托管探测与 tsserver.js 路径注入。
- * @implementation 仅实现 prepareSpawn 与 enrichInitOptions 正交钩子；严格经 resolveWorkspaceNodePackage 探测工作区依赖，严禁直接执行 node_modules/.bin。
- * @updated 2026-12-22T03:59:00-08:00
+ * @file TypeScript / JavaScript 语言服务特例 Hook：支持引擎切换、安全工作区/托管探测、tsserver.js 路径注入与扩展 Hover 长度上限。
+ * @implementation 仅实现 prepareSpawn 与 enrichInitOptions 正交钩子；严格经 resolveWorkspaceNodePackage 探测工作区依赖，严禁直接执行 node_modules/.bin；同时为 typescript-language-server 与 vtsls 注入默认 maximumHoverLength=4000 以减少复杂类型被截断。
+ * @updated 2026-12-23T17:45:00-08:00
  */
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -18,6 +18,8 @@ import { resolveToolchainProbeDirs } from '../toolchain-paths.js';
 import type { LspServerSpawnSpec } from '../types.js';
 import type { LspAdapterHook, LspHookRuntimeContext } from './types.js';
 
+export const DEFAULT_TYPESCRIPT_MAX_HOVER_LENGTH = 4000;
+
 const WORKSPACE_TS_CANDIDATES = [
   {
     packageName: 'typescript-language-server',
@@ -30,6 +32,41 @@ const WORKSPACE_TS_CANDIDATES = [
     defaultEntryRelativePath: 'bin/vtsls.js',
   },
 ] as const;
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function mergeLanguageHoverSettings(
+  existingSection: Readonly<Record<string, unknown>> | undefined,
+): Readonly<Record<string, unknown>> {
+  const base = asRecord(existingSection);
+  const existingPrefs = asRecord(base.preferences);
+  const existingTsServer = asRecord(base.tsserver);
+  return {
+    ...base,
+    preferences: {
+      maximumHoverLength: DEFAULT_TYPESCRIPT_MAX_HOVER_LENGTH,
+      ...existingPrefs,
+    },
+    tsserver: {
+      maximumHoverLength: DEFAULT_TYPESCRIPT_MAX_HOVER_LENGTH,
+      ...existingTsServer,
+    },
+  };
+}
+
+function buildTypeScriptHoverDefaultSettings(
+  existing?: Readonly<Record<string, Readonly<Record<string, unknown>>>>,
+): Readonly<Record<string, Readonly<Record<string, unknown>>>> {
+  return {
+    ...(existing ?? {}),
+    typescript: mergeLanguageHoverSettings(existing?.typescript),
+    javascript: mergeLanguageHoverSettings(existing?.javascript),
+  };
+}
 
 async function detectWorkspaceTsServerJs(
   root: string,
@@ -108,10 +145,12 @@ export const typescriptLspHook: LspAdapterHook = {
     root,
     projectRoot,
     projectId,
+    candidateSpec,
     runtime,
   }): Promise<LspServerSpawnSpec | null> {
     const engineRaw = runtime.getSettings?.(projectId)?.engine;
     const engine = engineRaw === 'tsserver' || engineRaw === 'ts7-native' ? engineRaw : 'auto';
+    const defaultSettings = buildTypeScriptHoverDefaultSettings(candidateSpec?.defaultSettings);
 
     if (engine !== 'ts7-native') {
       const external = await detectExternalTypeScriptServer(root, projectRoot, runtime);
@@ -123,6 +162,7 @@ export const typescriptLspHook: LspAdapterHook = {
           root,
           command: external.command,
           args: external.args,
+          defaultSettings,
         };
       }
       if (engine === 'tsserver') {
@@ -139,19 +179,34 @@ export const typescriptLspHook: LspAdapterHook = {
         root,
         command: nativeTs7.command,
         args: nativeTs7.args,
+        defaultSettings,
       };
     }
     return null;
   },
 
   async enrichInitOptions({ root, projectRoot, spawnSpec, runtime }) {
-    if (spawnSpec.backend !== 'stdio' || !runtime.dataDir) {
+    if (spawnSpec.backend !== 'stdio') {
       return spawnSpec.initializationOptions;
+    }
+
+    const existingInit = asRecord(spawnSpec.initializationOptions);
+    const existingPrefs = asRecord(existingInit.preferences);
+    const mergedInit: Record<string, unknown> = {
+      ...existingInit,
+      preferences: {
+        maximumHoverLength: DEFAULT_TYPESCRIPT_MAX_HOVER_LENGTH,
+        ...existingPrefs,
+      },
+    };
+
+    if (!runtime.dataDir) {
+      return mergedInit;
     }
     const managedDir = managedPackageDir(runtime.dataDir, 'lsp.typescript');
     const firstArg = spawnSpec.args?.[0];
     if (!firstArg || !isPathInside(managedDir, firstArg)) {
-      return spawnSpec.initializationOptions;
+      return mergedInit;
     }
 
     const workspaceTsServer = await detectWorkspaceTsServerJs(root, projectRoot);
@@ -159,11 +214,11 @@ export const typescriptLspHook: LspAdapterHook = {
     const tsserverPath =
       workspaceTsServer ?? ((await fileExists(managedTsServer)) ? managedTsServer : null);
     if (!tsserverPath) {
-      return spawnSpec.initializationOptions;
+      return mergedInit;
     }
 
     return {
-      ...(spawnSpec.initializationOptions ?? {}),
+      ...mergedInit,
       tsserver: { path: tsserverPath },
     };
   },
