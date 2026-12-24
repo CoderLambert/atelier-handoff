@@ -14,6 +14,7 @@ import { registerBrowserTools } from './browser-tools.js';
 import { registerBuiltinTools, registerWeatherAndCommand } from './builtin-tools.js';
 import { registerExtensionTools, registerSkillBindings } from './extension-tools.js';
 import { registerLspTools } from './lsp-tools.js';
+import { registerTerminalTools } from './terminal-tools.js';
 import { registerScheduleTools } from './schedule-tools.js';
 import {
   registerExternalPluginStorageTools,
@@ -178,6 +179,7 @@ export function buildRunMcpTools(host: RunMcpToolHost, dispatchMcp: typeof callM
   registerTicketTools(host, registration);
   registerBranchOrchestrationTools(host, registration);
   registerLspTools(host, registration);
+  registerTerminalTools(host, registration);
   registerUiTools(host, registration);
   registerWorkbenchActionTools(host, registration);
   registerExternalPluginStorageTools(host, registration);

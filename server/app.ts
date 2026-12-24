@@ -152,6 +152,7 @@ export async function createApp(options: CreateAppOptions) {
         : 'native-execution-disabled',
     isSessionDeleting: operations.isDeleting,
   });
+  runner.terminals = terminals;
   const { syncDesktopPluginPolicies, pluginHostServices } = registerBuiltinPluginLifecycleHooks({
     pluginLifecycle: plugins.pluginLifecycle,
     terminals,

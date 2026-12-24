@@ -13,6 +13,7 @@ import type { AsyncLocalStorage } from 'node:async_hooks';
 import type { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
 import type { z } from 'zod';
 import type { RunScope } from '#shared/run/scope.js';
+import type { TerminalListResponse, TerminalRecord } from '#shared/terminal.js';
 import type {
   AgentCapability,
   Extension,
@@ -74,6 +75,45 @@ export interface ScheduleToolService {
     idOrSlug: string,
     options: ScheduleToolTriggerOptions,
   ): Promise<ScheduleToolTriggerResult>;
+}
+
+export interface TerminalScreenSnapshotResult {
+  readonly terminal: TerminalRecord;
+  readonly seq: number;
+  readonly bufferType: 'normal' | 'alternate';
+  readonly cols: number;
+  readonly rows: number;
+  readonly totalLines: number;
+  readonly returnedLines: number;
+  readonly truncated: boolean;
+  readonly text: string;
+}
+
+export interface TerminalWaitOutputResult extends TerminalScreenSnapshotResult {
+  readonly reason: 'matched' | 'quiet' | 'exited' | 'timeout';
+  readonly matched: boolean;
+}
+
+export interface TerminalToolService {
+  list(sessionId: string): TerminalListResponse;
+  readScreen(
+    sessionId: string,
+    terminalId: string,
+    options?: { readonly view?: 'tail' | 'viewport'; readonly maxLines?: number },
+  ): Promise<TerminalScreenSnapshotResult>;
+  waitForOutput(
+    sessionId: string,
+    terminalId: string,
+    options?: {
+      readonly pattern?: string;
+      readonly isRegex?: boolean;
+      readonly quietMs?: number;
+      readonly timeoutMs?: number;
+      readonly view?: 'tail' | 'viewport';
+      readonly maxLines?: number;
+      readonly signal?: AbortSignal;
+    },
+  ): Promise<TerminalWaitOutputResult>;
 }
 
 export interface TicketToolService {
@@ -184,6 +224,7 @@ export interface RunMcpToolHost {
   tickets?: TicketToolService;
   branchOrchestration?: BranchOrchestrationToolService;
   lsp?: LspManager;
+  terminals?: TerminalToolService;
 }
 
 export interface ToolRegistration {

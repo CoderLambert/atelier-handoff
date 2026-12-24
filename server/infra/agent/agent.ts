@@ -3,10 +3,7 @@
  * @implementation 协调 SDK 流、澄清、受控工具（含在线工作台探测）与子任务，将 Telegram 回复归属与运行终态一并保存。
  * @updated 2026-12-21T01:02:00-08:00
  */
-import {
-  createPluginLifecycleService,
-  createPluginStorageService,
-} from '#server/modules/plugins/index.js';
+import { createPluginLifecycleService, createPluginStorageService } from '#server/modules/plugins/index.js';
 import { getPlatformCapabilities } from '#server/infra/platform/capabilities.js';
 import { workspaceFreeToolPolicy } from '#shared/run/tool-policy.js';
 import { randomUUID } from 'node:crypto';
@@ -116,6 +113,7 @@ export interface Runner {
   pluginStorage?: RunMcpToolHost['pluginStorage'];
   pluginWorkerHost?: RunMcpToolHost['pluginWorkerHost'];
   lsp?: RunMcpToolHost['lsp'];
+  terminals?: RunMcpToolHost['terminals'];
   shutdown(): Promise<void>;
 }
 export class AgentRunner implements Runner {
@@ -125,6 +123,7 @@ export class AgentRunner implements Runner {
   pluginStorage?: RunMcpToolHost['pluginStorage'];
   pluginWorkerHost?: RunMcpToolHost['pluginWorkerHost'];
   lsp?: RunMcpToolHost['lsp'];
+  terminals?: RunMcpToolHost['terminals'];
   private readonly active = new Map<string, LiveRun>();
   private readonly writes = new ProjectWrites();
   constructor(
@@ -479,6 +478,7 @@ export class AgentRunner implements Runner {
             pluginStorage,
             pluginWorkerHost: this.pluginWorkerHost,
             lsp: this.lsp,
+            terminals: this.terminals,
           };
         })(),
         approve: (operation, scope) =>

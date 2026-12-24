@@ -34,7 +34,14 @@ import {
   toPublicTerminalProfile,
   type DetectedTerminalProfile,
 } from './profiles.js';
-import { TerminalScreen } from './screen.js';
+import {
+  readTerminalEntryScreen,
+  waitForTerminalOutput,
+  type TerminalScreenSnapshot,
+  type TerminalWaitOptions,
+  type TerminalWaitResult,
+} from './observer.js';
+import { TerminalScreen, type TerminalReadScreenOptions } from './screen.js';
 import {
   TerminalAttachmentSession,
   type TerminalAttachment,
@@ -166,6 +173,22 @@ export class TerminalManager {
         )
         .map((entry) => entry.snapshotRecord()),
     };
+  }
+
+  async readScreen(
+    sessionId: string,
+    terminalId: string,
+    options?: TerminalReadScreenOptions,
+  ): Promise<TerminalScreenSnapshot> {
+    return readTerminalEntryScreen(this.owned(sessionId, terminalId), options);
+  }
+
+  async waitForOutput(
+    sessionId: string,
+    terminalId: string,
+    options?: TerminalWaitOptions,
+  ): Promise<TerminalWaitResult> {
+    return waitForTerminalOutput(this.owned(sessionId, terminalId), options);
   }
 
   private async resolveTerminalCwd(baseCwd: string, cwdRelative?: string): Promise<string> {
@@ -453,6 +476,7 @@ export class TerminalManager {
             if (entry.screen !== screen) return;
             await screen.write(chunk);
             entry.seq++;
+            entry.notifyObservers({ type: 'output', seq: entry.seq });
             entry.attachment?.sendFrame({
               type: 'output',
               attachmentId: entry.attachment.id,
@@ -489,6 +513,7 @@ export class TerminalManager {
           entry.record.state = 'exited';
           this.emitState(entry);
         }
+        entry.notifyObservers({ type: 'exit' });
         entry.finishExit();
       })
       .catch(() => {

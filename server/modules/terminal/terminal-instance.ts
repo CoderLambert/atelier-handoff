@@ -79,6 +79,9 @@ export class TerminalInstance {
   attachment?: TerminalAttachmentSession;
   firstReadyTimer?: ReturnType<typeof setTimeout>;
   private tail: Promise<void> = Promise.resolve();
+  private readonly observers = new Set<
+    (event: { readonly type: 'output'; readonly seq: number } | { readonly type: 'exit' }) => void
+  >();
 
   constructor(readonly record: TerminalRecord) {
     this.exitDone = new Promise<void>((resolve) => {
@@ -88,6 +91,29 @@ export class TerminalInstance {
 
   snapshotRecord(): TerminalRecord {
     return { ...this.record };
+  }
+
+  subscribeObserver(
+    listener: (
+      event: { readonly type: 'output'; readonly seq: number } | { readonly type: 'exit' },
+    ) => void,
+  ): () => void {
+    this.observers.add(listener);
+    return () => {
+      this.observers.delete(listener);
+    };
+  }
+
+  notifyObservers(
+    event: { readonly type: 'output'; readonly seq: number } | { readonly type: 'exit' },
+  ): void {
+    for (const listener of [...this.observers]) {
+      try {
+        listener(event);
+      } catch {
+        // Ignore observer errors to never disrupt PTY streaming.
+      }
+    }
   }
 
   enqueue<T>(work: () => T | Promise<T>): Promise<T> {
