@@ -39,6 +39,7 @@ import {
   Save,
   Search,
   Sparkles,
+  Wand2,
   WrapText,
 } from 'lucide-react';
 import { formatCodeReferenceForChat } from './ai-link-utils';
@@ -207,9 +208,9 @@ export function CodeViewerSurface({
     readonly text: string;
   } | null>(null);
   const [editorActionRequest, setEditorActionRequest] = useState<
-    { readonly action: 'find' | 'replace' | 'format' | 'save'; readonly seq: number } | undefined
+    { readonly action: 'find' | 'replace' | 'format' | 'save' | 'quickFix' | 'autoFixAll'; readonly seq: number } | undefined
   >(undefined);
-  const triggerEditorAction = useCallback((action: 'find' | 'replace' | 'format' | 'save') => {
+  const triggerEditorAction = useCallback((action: 'find' | 'replace' | 'format' | 'save' | 'quickFix' | 'autoFixAll') => {
     setEditorActionRequest((prev) => ({ action, seq: (prev?.seq ?? 0) + 1 }));
   }, []);
 
@@ -1620,16 +1621,28 @@ export function CodeViewerSurface({
                     </button>
                   )}
                   {CodeEditor && Boolean(filePath) && (
-                    <button
-                      type="button"
-                      className="ce-btn"
-                      disabled={streaming || statPending}
-                      onClick={handleFormatDocument}
-                      title={t('editor.formatTitle')}
-                    >
-                      <Sparkles size={12} aria-hidden="true" />
-                      <span>{t('editor.format')}</span>
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        className="ce-btn"
+                        disabled={streaming || statPending}
+                        onClick={handleFormatDocument}
+                        title={t('editor.formatTitle')}
+                      >
+                        <Sparkles size={12} aria-hidden="true" />
+                        <span>{t('editor.format')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="ce-btn"
+                        disabled={streaming || statPending}
+                        onClick={() => triggerEditorAction('autoFixAll')}
+                        title={t('editor.autoFixAllTitle')}
+                      >
+                        <Wand2 size={12} aria-hidden="true" />
+                        <span>{t('editor.autoFixAll')}</span>
+                      </button>
+                    </>
                   )}
                   {canFindRefs && (
                     <button

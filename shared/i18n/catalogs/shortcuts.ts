@@ -131,6 +131,8 @@ export const shortcuts = {
   'editor.goToTypeDefinition': ['跳转到类型定义', 'Go to type definition'],
   'editor.nextDiagnostic': ['下一个问题诊断', 'Next problem / diagnostic'],
   'editor.prevDiagnostic': ['上一个问题诊断', 'Previous problem / diagnostic'],
+  'editor.quickFix': ['快速修复 (Quick Fix)', 'Quick Fix'],
+  'editor.autoFixAll': ['自动修复当前文件全部问题', 'Auto Fix All in current file'],
   'editor.closeTab': ['关闭当前标签', 'Close active tab'],
   'editor.reopenClosedTab': ['重新打开已关闭标签', 'Reopen last closed tab'],
   'editor.saveAll': ['全部保存', 'Save all dirty tabs'],

@@ -299,7 +299,7 @@ export interface AtelierHostCodeEditorProps {
   readonly onMarkersChange?: (markers: readonly LspDiagnostic[]) => void;
   /** Optional imperative editor action trigger (increment seq to re-trigger). */
   readonly editorActionRequest?: {
-    readonly action: 'find' | 'replace' | 'format' | 'save';
+    readonly action: 'find' | 'replace' | 'format' | 'save' | 'quickFix' | 'autoFixAll';
     readonly seq: number;
   };
   /** Optional workbench command bridge invoked by Vim/Nvim Ex commands and leader mappings. */

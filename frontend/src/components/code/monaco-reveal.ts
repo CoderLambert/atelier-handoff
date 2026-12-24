@@ -304,3 +304,54 @@ export function registerDiagnosticNavigationActions(
     }),
   ];
 }
+
+export function registerQuickFixAction(
+  editor: Pick<Monaco.editor.IStandaloneCodeEditor, 'addAction' | 'trigger'>,
+  monaco: Pick<typeof Monaco, 'KeyMod' | 'KeyCode'>,
+  label: string,
+  customBinding?: ShortcutBinding | null,
+  platform: ShortcutPlatform = 'other',
+): Monaco.IDisposable {
+  return editor.addAction({
+    id: 'atelier.quickFix',
+    label,
+    keybindings: resolveActionKeybindings(
+      customBinding,
+      monaco.KeyMod.CtrlCmd | monaco.KeyCode.Period,
+      monaco,
+      platform,
+    ),
+    precondition: 'editorTextFocus && !editorReadonly',
+    contextMenuGroupId: '1_modification',
+    contextMenuOrder: 1.5,
+    run(ed) {
+      ed.trigger('atelier.lsp', 'editor.action.quickFix', null);
+    },
+  });
+}
+
+export function registerAutoFixAllAction(
+  editor: Pick<Monaco.editor.IStandaloneCodeEditor, 'addAction' | 'trigger'>,
+  monaco: Pick<typeof Monaco, 'KeyMod' | 'KeyCode'>,
+  label: string,
+  onAutoFixAll: (ed: Monaco.editor.ICodeEditor) => void,
+  customBinding?: ShortcutBinding | null,
+  platform: ShortcutPlatform = 'other',
+): Monaco.IDisposable {
+  return editor.addAction({
+    id: 'atelier.autoFixAll',
+    label,
+    keybindings: resolveActionKeybindings(
+      customBinding,
+      monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.Period,
+      monaco,
+      platform,
+    ),
+    precondition: 'editorTextFocus && !editorReadonly',
+    contextMenuGroupId: '1_modification',
+    contextMenuOrder: 1.6,
+    run(ed) {
+      onAutoFixAll(ed);
+    },
+  });
+}

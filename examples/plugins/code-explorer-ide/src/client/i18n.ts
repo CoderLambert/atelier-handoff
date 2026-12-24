@@ -108,6 +108,8 @@ const EN_MESSAGES = {
   'editor.saveCleanTitle': 'All changes saved',
   'editor.format': 'Format',
   'editor.formatTitle': 'Format document (Shift+Alt+F)',
+  'editor.autoFixAll': 'Auto Fix',
+  'editor.autoFixAllTitle': 'Auto fix all issues in current file (Cmd/Ctrl+Shift+.)',
   'editor.formatMissingInstallable':
     '{name} is not installed. Click Install in the Extensions sidebar.',
   'editor.formatMissingCli': '{name} not found on PATH. Run: {cmd}',
@@ -749,6 +751,8 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
   'editor.saveCleanTitle': '所有更改已保存',
   'editor.format': '格式化',
   'editor.formatTitle': '格式化当前文件 (Shift+Alt+F)',
+  'editor.autoFixAll': '自动修复',
+  'editor.autoFixAllTitle': '自动修复当前文件全部问题 (Cmd/Ctrl+Shift+.)',
   'editor.formatMissingInstallable': '{name} 尚未安装，请在左侧「扩展」面板一键安装。',
   'editor.formatMissingCli': '本机未检测到 {name}，可在终端运行：{cmd}',
   'editor.refs': '引用',

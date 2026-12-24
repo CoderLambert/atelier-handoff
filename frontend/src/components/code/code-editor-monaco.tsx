@@ -25,12 +25,13 @@ import { ensureMonacoConfigured } from './monaco-setup';
 import { ATELIER_MONACO_THEME_NAME, observeAtelierMonacoTheme } from './monaco-theme-sync';
 import { buildAtelierModelUri, isExternalVirtualPath } from './monaco-uri';
 import { ensureShikiLanguageHighlighter, isShikiFallbackLanguage } from './shiki-monaco';
-import { formatLspDocument, readProjectFileContent } from '@/api/lsp';
+import { applyLspWorkspaceEdit, executeLspCommand, formatLspDocument, getLspCodeActions, readProjectFileContent } from '@/api/lsp';
 import { registerAtelierTextModelServiceDelegate } from './monaco-peek-layout';
 import { createAtelierTextModelService, parseAtelierModelUri } from './monaco-text-model-service';
 import { hostToastStore } from '@components/ui/toast-store';
 import { mapLspTextEditsToMonaco } from './monaco-lsp-completion-mappers';
 import { runFormatOnSave } from './monaco-mode-coordinator';
+import { runLspAutoFixAll } from './monaco-autofix';
 import { computeMinimalLineEdits } from './monaco-minimal-edit';
 import './monaco-vim-mode.css';
 import './monaco-peek-view.css';
@@ -47,8 +48,10 @@ import {
 } from '@/app/editor-extensions/store';
 import {
   registerDiagnosticNavigationActions,
+  registerAutoFixAllAction,
   registerGoToImplementationAction,
   registerGoToTypeDefinitionAction,
+  registerQuickFixAction,
   resolveEffectiveRevealTarget,
   resolvePreloadedModelValue,
   tryApplyPendingReveal,
@@ -126,6 +129,7 @@ export default function CodeEditorMonaco({
   const resolvedLanguageRef = useRef<string>('');
   const readOnlyRef = useRef(readOnly);
   const savingRef = useRef(false);
+  const autoFixingRef = useRef(false);
   const suppressExternalSyncRef = useRef(false);
   const lastActionSeqRef = useRef(0);
 
@@ -563,6 +567,77 @@ export default function CodeEditorMonaco({
     })();
   }, []);
 
+
+  const triggerAutoFixAll = useCallback((editor: Parameters<OnMount>[0]) => {
+    if (readOnlyRef.current || autoFixingRef.current) return;
+    const activeProjectId = projectIdRef.current;
+    const activeFilePath = filePathRef.current;
+    const model = editor.getModel();
+    const monaco = monacoRef.current ?? monacoInstance;
+    if (!model || model.isDisposed()) return;
+    editor.focus();
+    if (!activeProjectId || !activeFilePath || isExternalVirtualPath(activeFilePath)) {
+      editor.trigger('atelier.lsp', 'editor.action.sourceAction', {
+        kind: 'source.fixAll',
+        apply: 'ifSingle',
+      });
+      return;
+    }
+
+    autoFixingRef.current = true;
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), 6500);
+    const tPlugins = getTranslator('plugins');
+    void (async () => {
+      try {
+        const result = await runLspAutoFixAll(
+          {
+            projectId: activeProjectId,
+            filePath: activeFilePath,
+            editor,
+            model,
+            signal: ac.signal,
+          },
+          {
+            flushSyncNow: async () => {
+              await Promise.resolve(lspHandleRef.current?.flushSyncNow()).catch(() => undefined);
+            },
+            getModelMarkers: () =>
+              monaco && typeof monaco.editor.getModelMarkers === 'function'
+                ? monaco.editor.getModelMarkers({ resource: model.uri })
+                : [],
+            getCodeActions: (pid, req, signal) => getLspCodeActions(pid, req, signal),
+            applyClosedEdits: async (pid, changes) => {
+              await applyLspWorkspaceEdit(pid, { changes: [...changes] });
+            },
+            executeCommand: (pid, req) => executeLspCommand(pid, req, ac.signal),
+          },
+        );
+        if (result.status === 'applied') {
+          hostToastStore.show({
+            message: tPlugins('code.autoFixAllApplied', { count: result.appliedCount }),
+            tone: 'success',
+          });
+        } else if (result.status === 'noop') {
+          hostToastStore.show({
+            message: tPlugins('code.autoFixAllNoop'),
+            tone: 'info',
+          });
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        console.warn('[atelier-autofix] auto fix all failed', error);
+        hostToastStore.show({
+          message: tPlugins('code.autoFixAllFailed', { message }),
+          tone: 'warning',
+        });
+      } finally {
+        clearTimeout(timer);
+        autoFixingRef.current = false;
+      }
+    })();
+  }, []);
+
   const runEditorActionIfPending = useCallback(
     (editor: Parameters<OnMount>[0], req: AtelierHostCodeEditorProps['editorActionRequest']) => {
       if (!req || req.seq <= 0) return;
@@ -576,6 +651,16 @@ export default function CodeEditorMonaco({
         triggerManualFormat(editor);
         return;
       }
+      if (req.action === 'quickFix') {
+        if (readOnlyRef.current) return;
+        editor.focus();
+        editor.trigger('atelier.lsp', 'editor.action.quickFix', null);
+        return;
+      }
+      if (req.action === 'autoFixAll') {
+        triggerAutoFixAll(editor);
+        return;
+      }
       if (req.action === 'replace' && readOnlyRef.current) return;
       const actionId =
         req.action === 'replace' ? 'editor.action.startFindReplaceAction' : 'actions.find';
@@ -587,7 +672,7 @@ export default function CodeEditorMonaco({
         editor.trigger('atelier', actionId, null);
       }
     },
-    [triggerManualFormat, triggerSaveWithFormat],
+    [triggerAutoFixAll, triggerManualFormat, triggerSaveWithFormat],
   );
 
   // Trigger built-in Monaco find / replace widget on demand from toolbar controls.
@@ -681,8 +766,23 @@ export default function CodeEditorMonaco({
         },
         platform,
       ),
+      registerQuickFixAction(
+        editor,
+        monaco,
+        tPlugins('code.quickFix'),
+        getEditorShortcutBinding(shortcutPrefs, 'editor.quickFix', platform),
+        platform,
+      ),
+      registerAutoFixAllAction(
+        editor,
+        monaco,
+        tPlugins('code.autoFixAll'),
+        (ed) => triggerAutoFixAll(ed as Parameters<OnMount>[0]),
+        getEditorShortcutBinding(shortcutPrefs, 'editor.autoFixAll', platform),
+        platform,
+      ),
     ];
-  }, [editorMounted, shortcutPrefs]);
+  }, [editorMounted, shortcutPrefs, triggerAutoFixAll]);
 
   const isVimMode = shortcutPrefs.editorKeymapMode === 'vim';
   const vimOptions = useMemo<ResolvedVimExtensionOptions>(() => {

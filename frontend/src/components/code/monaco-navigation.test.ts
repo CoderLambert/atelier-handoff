@@ -515,3 +515,57 @@ test('shortcutBindingToMonacoKeybinding converts custom ShortcutBinding to Monac
     256 | 83,
   );
 });
+
+test('registerQuickFixAction and registerAutoFixAllAction bind Cmd/Ctrl+. and Cmd/Ctrl+Shift+. in context menu and command palette', async () => {
+  const { registerQuickFixAction, registerAutoFixAllAction } = await import('./monaco-reveal');
+
+  const registered: Array<{
+    readonly id: string;
+    readonly label: string;
+    readonly keybindings?: readonly number[];
+    readonly contextMenuGroupId?: string;
+    readonly contextMenuOrder?: number;
+    readonly precondition?: string;
+    readonly run: (ed: Monaco.editor.ICodeEditor) => void;
+  }> = [];
+  const triggered: Array<{ readonly source: string; readonly handlerId: string }> = [];
+  let autoFixCalls = 0;
+
+  const mockMonaco = {
+    KeyMod: { CtrlCmd: 2048, Shift: 1024, Alt: 512, WinCtrl: 256 },
+    KeyCode: { Period: 84 },
+  } as unknown as Pick<typeof Monaco, 'KeyMod' | 'KeyCode'>;
+
+  const mockEditor = {
+    addAction: (desc: (typeof registered)[number]) => {
+      registered.push(desc);
+      return { dispose: () => undefined };
+    },
+    trigger: (source: string, handlerId: string) => {
+      triggered.push({ source, handlerId });
+    },
+  } as unknown as Pick<Monaco.editor.IStandaloneCodeEditor, 'addAction' | 'trigger'>;
+
+  registerQuickFixAction(mockEditor, mockMonaco, 'Quick Fix...');
+  registerAutoFixAllAction(mockEditor, mockMonaco, 'Auto Fix All in Current File', () => {
+    autoFixCalls += 1;
+  });
+
+  assert.equal(registered.length, 2);
+  assert.equal(registered[0]?.id, 'atelier.quickFix');
+  assert.equal(registered[0]?.label, 'Quick Fix...');
+  assert.deepEqual(registered[0]?.keybindings, [2048 | 84]);
+  assert.equal(registered[0]?.contextMenuGroupId, '1_modification');
+  assert.equal(registered[0]?.precondition, 'editorTextFocus && !editorReadonly');
+
+  assert.equal(registered[1]?.id, 'atelier.autoFixAll');
+  assert.equal(registered[1]?.label, 'Auto Fix All in Current File');
+  assert.deepEqual(registered[1]?.keybindings, [2048 | 1024 | 84]);
+  assert.equal(registered[1]?.contextMenuGroupId, '1_modification');
+  assert.equal(registered[1]?.precondition, 'editorTextFocus && !editorReadonly');
+
+  registered[0]?.run(mockEditor as unknown as Monaco.editor.ICodeEditor);
+  registered[1]?.run(mockEditor as unknown as Monaco.editor.ICodeEditor);
+  assert.deepEqual(triggered, [{ source: 'atelier.lsp', handlerId: 'editor.action.quickFix' }]);
+  assert.equal(autoFixCalls, 1);
+});
