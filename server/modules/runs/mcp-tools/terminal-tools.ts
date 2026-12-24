@@ -84,8 +84,30 @@ function formatActionItem(action: TerminalInputAction): string {
   if (action.type === 'key') return `[key: ${action.key}]`;
   if (action.type === 'wait') return `[wait: ${action.ms}ms]`;
   const compact = action.value.replace(/\r/g, '\\r').replace(/\n/g, '\\n');
-  const preview = compact.length > 80 ? `${compact.slice(0, 79)}…` : compact;
-  return `${action.type}(${JSON.stringify(preview)})`;
+  const points = Array.from(compact);
+  if (points.length <= 240) {
+    return `${action.type}(${JSON.stringify(compact)})`;
+  }
+  const head = points.slice(0, 120).join('');
+  const tail = points.slice(-80).join('');
+  const totalBytes = Buffer.byteLength(action.value, 'utf8');
+  return `${action.type}(${JSON.stringify(head)} …[${totalBytes}B total]… ${JSON.stringify(tail)})`;
+}
+
+function assertTotalInputBytesWithinLimit(actions: readonly TerminalInputAction[]): void {
+  let totalBytes = 0;
+  for (const action of actions) {
+    if (action.type === 'text' || action.type === 'paste') {
+      totalBytes += Buffer.byteLength(action.value, 'utf8');
+      if (totalBytes > MAX_INPUT_BYTES) {
+        throw new AppError(
+          'INVALID_INPUT',
+          `单批终端输入文本总字节数不能超过 ${MAX_INPUT_BYTES} 字节。`,
+          400,
+        );
+      }
+    }
+  }
 }
 
 function formatActionsPreview(
@@ -297,14 +319,16 @@ export function registerTerminalTools(
           throw new AppError('FORBIDDEN', '子代理禁止向人工终端写入输入。', 403);
         }
 
+        assertTotalInputBytesWithinLimit(args.actions);
+
         const signal = toolSignal();
         const target = resolveTargetTerminal(terminals, sessionId, args.terminalId);
         if (target.state !== 'running') {
           throw new AppError('TERMINAL_NOT_RUNNING', '终端未处于运行状态，无法写入输入。', 409);
         }
 
-        // Stage 1: Pre-approval password prompt check (do not prompt approval for blocked input).
-        if (target.awaitingPasswordPrompt && !isEscapeInterrupt(args.actions[0])) {
+        // Stage 1: Pre-approval password prompt check (only pure interrupt batches bypass).
+        if (target.awaitingPasswordPrompt && !args.actions.every(isEscapeInterrupt)) {
           const snap = await terminals.snapshot(sessionId, target.terminalId, {
             view: args.view,
             maxLines: args.maxLines,
@@ -322,8 +346,11 @@ export function registerTerminalTools(
           };
         }
 
-        // Local approval gate: only non-native runs invoke host.approve(kind: 'command').
-        if (!host.native && host.approve) {
+        // Local approval gate: non-native runs fail closed if approve channel is absent.
+        if (!host.native) {
+          if (!host.approve) {
+            throw new AppError('FORBIDDEN', '当前运行环境缺少审批通道，禁止向终端写入输入。', 403);
+          }
           await host.approve(
             {
               toolCallId,

@@ -200,7 +200,25 @@ export async function sendTerminalInput(
           ? encodePastePayload(action.value, modes)
           : encodeTerminalKey(action.key, modes);
 
-    entry.process.write(payload);
+    try {
+      entry.process.write(payload);
+    } catch {
+      if (!isTerminalRunning(entry.record, entry.observedExit)) {
+        const snap = await captureTerminalSnapshot(entry, {
+          view: options.view,
+          maxLines: options.maxLines,
+          settleMs: 0,
+          signal,
+        });
+        return {
+          ...snap,
+          reason: 'exited',
+          executedActions,
+          blockedByPasswordPrompt: false,
+        };
+      }
+      throw new AppError('TERMINAL_NOT_RUNNING', '终端写入失败或进程已关闭。', 409);
+    }
     executedActions++;
 
     if (action.type === 'key' && action.key === 'Enter' && i + 1 < options.actions.length) {
@@ -219,6 +237,6 @@ export async function sendTerminalInput(
   return {
     ...snap,
     executedActions,
-    blockedByPasswordPrompt: snap.reason === 'awaiting_password' && snap.awaitingPasswordPrompt,
+    blockedByPasswordPrompt: false,
   };
 }
