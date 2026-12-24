@@ -81,3 +81,4 @@
   - **保障终端固定网格对齐**：`@xterm/addon-webgl` 拿到 WebGL2 后按严格 `col × cellWidth` 纹理图集坐标绘制，中文全角字符严格占满 2 格，TUI 表格与浮窗边框笔直对齐；
   - **逃生门**：支持 `ATELIER_DISABLE_SWIFTSHADER_FALLBACK=1` 关闭该兜底。
 - 同时修正了 `onWayland` 判定：显式传入 `--ozone-platform=x11` 时，即使环境变量中存在 `WAYLAND_DISPLAY` 也不再误判为 Wayland。
+- **排障优先级提示**：若在 Arch / Omarchy 等滚动发行版上同时出现 Wayland 与 XWayland 均无法建立 NVIDIA GL 上下文，先执行 `nvidia-smi` 检查是否命中 `Driver/library version mismatch`（`pacman -Syu` 升级用户态驱动后未重启）；重启对齐内核模块后，Chromium 会自动优先使用真 NVIDIA 硬件 WebGL2，`--enable-unsafe-swiftshader` 不会抢占硬件加速。完整排查过程与诊断速查命令见 [终端开发与 WebGL2 踩坑全记录](./terminal-rendering-pitfalls.md)。
