@@ -23,6 +23,7 @@ import { Badge } from '@components/ui/badge';
 import { Button } from '@components/ui/button';
 import { Input } from '@components/ui/input';
 import { Switch } from '@components/ui/switch';
+import { useUiTranslation } from '@/i18n';
 
 const LazyFilePreview = lazy(() => import('@components/preview/file'));
 
@@ -163,6 +164,7 @@ function HostPluginSplitPane({
   className,
   onLayoutChanged,
 }: AtelierHostSplitPaneProps) {
+  const { t } = useUiTranslation('common');
   const isHorizontal = orientation === 'horizontal';
   const separatorClass = isHorizontal
     ? 'w-[5px] shrink-0 cursor-col-resize relative flex items-center justify-center bg-transparent before:content-[""] before:w-px before:h-full before:bg-[var(--ui-border)] hover:before:w-[2px] hover:before:bg-[var(--ui-primary)] focus-visible:outline-none focus-visible:before:w-[2px] focus-visible:before:bg-[var(--ui-primary)] transition-colors'
@@ -196,7 +198,7 @@ function HostPluginSplitPane({
             <Separator
               id={`split-sep-${pane.id}`}
               className={separatorClass}
-              aria-label={isHorizontal ? 'Resize horizontal split' : 'Resize vertical split'}
+              aria-label={t(isHorizontal ? 'splitPane.resizeHorizontal' : 'splitPane.resizeVertical')}
             />
           ) : null}
           <Panel
