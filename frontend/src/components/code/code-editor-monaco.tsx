@@ -13,7 +13,7 @@ import {
   subscribeRuntimeShortcutPreferences,
 } from '@features/shortcuts/shortcut-preferences-runtime';
 import { shortcutPlatform } from '@features/shortcuts/shortcut-host';
-import { getTranslator } from '@/i18n';
+import { getTranslator, useUiTranslation } from '@/i18n';
 import { getSharedMonacoExtensionHost } from '@/app/editor-extensions/monaco-extension-host';
 import type { EditorExtensionsSnapshot } from '@shared/editor-extensions';
 import { resolveShebangLanguageId } from '@shared/lsp';
@@ -96,6 +96,7 @@ export default function CodeEditorMonaco({
   onVimCommand,
 }: AtelierHostCodeEditorProps) {
   const monacoRef = useRef<typeof Monaco | null>(null);
+  const { locale } = useUiTranslation('plugins');
   const editorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
   const lspHandleRef = useRef<AttachedModelLspHandle | null>(null);
   const extEditorHandleRef = useRef<Monaco.IDisposable | null>(null);
@@ -782,7 +783,7 @@ export default function CodeEditorMonaco({
         platform,
       ),
     ];
-  }, [editorMounted, shortcutPrefs, triggerAutoFixAll]);
+  }, [editorMounted, locale, shortcutPrefs, triggerAutoFixAll]);
 
   const isVimMode = shortcutPrefs.editorKeymapMode === 'vim';
   const vimOptions = useMemo<ResolvedVimExtensionOptions>(() => {

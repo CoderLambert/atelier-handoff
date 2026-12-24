@@ -5,6 +5,7 @@
  */
 import * as monaco from 'monaco-editor';
 import { loader } from '@monaco-editor/react';
+import { installMonacoContextMenuI18n } from './monaco-context-menu-i18n';
 import { installAtelierPeekEnhancements } from './monaco-peek-layout';
 import { syncAtelierMonacoTheme } from './monaco-theme-sync';
 import { registerNicheMonacoLanguages } from './shiki-monaco';
@@ -82,5 +83,6 @@ export function ensureMonacoConfigured(): typeof monaco {
   registerNicheMonacoLanguages(monaco);
   syncAtelierMonacoTheme(monaco);
   installAtelierPeekEnhancements();
+  installMonacoContextMenuI18n();
   return monaco;
 }

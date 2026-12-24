@@ -41,3 +41,28 @@ declare module 'monaco-editor/editor/contrib/gotoSymbol/browser/peek/referencesW
     _fillBody(containerElement: HTMLElement): void;
   }
 }
+
+declare module 'monaco-editor/platform/actions/common/actions' {
+  export const MenuId: {
+    readonly EditorContext: unknown;
+    readonly EditorContextPeek: unknown;
+    readonly EditorContextCopy: unknown;
+    readonly EditorContextShare: unknown;
+  };
+  export const MenuRegistry: {
+    getMenuItems(menuId: unknown): readonly {
+      readonly command?: {
+        readonly id: string;
+        title: string | { value: string; original: string };
+      };
+      readonly submenu?: unknown;
+      title?: string | { value: string; original: string };
+    }[];
+    getCommand(id: string):
+      | {
+          readonly id: string;
+          title: string | { value: string; original: string };
+        }
+      | undefined;
+  };
+}
