@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 插件入口：接入宿主工作台 ide-sidebar / ide-main / ide-bottom-panel / status-bar 槽位并管理项目级共享 Store。
  * @implementation 移除寄生的 sidebar-section 与重复的 GitInspectorSurface，将文件树与全局搜索接入 ide-sidebar、源码编辑器接入 hostGroup='ide-main'、问题与引用接入 ide-bottom-panel，并通过 sdk.commands.execute 跨插件委托 open-diff。
- * @updated 2026-12-23T04:05:00-08:00
+ * @updated 2026-12-23T20:26:00-08:00
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
@@ -21,32 +21,41 @@ import {
 } from './keyboard-navigation';
 import { executeOpenDiffDelegation } from './cross-plugin-diff';
 import { mergeFileDiagnostics } from './diagnostics-tree-counts';
+import type { EditorTabEntry, EditorTabsState } from './editor-tabs-store';
 import {
-  activateTabByIndex,
-  clearTabExternalChange,
-  closeCleanTabs,
-  closeEditorTab,
-  cycleEditorTab,
-  closeOtherTabs,
-  closeTabsToRight,
-  closeTabsByPrefix,
-  editorTabsPersistenceKey,
-  EMPTY_EDITOR_TABS_STATE,
-  findDirtyTabsByPrefix,
-  getEditorTab,
-  hydrateEditorTabs,
-  markTabExternalChange,
-  markTabLoaded,
-  markTabSaved,
-  openOrActivateTab,
-  parsePersistedEditorTabs,
-  renameTabPath,
-  reopenLastClosedTab,
-  serializeEditorTabs,
-  updateTabDraft,
-  updateTabStat,
-  type EditorTabsState,
-} from './editor-tabs-store';
+  activateTabByIndexInActiveGroup,
+  clearBufferExternalChange,
+  closeCleanTabsInGroup,
+  closeGroup,
+  closeOtherTabsInGroup,
+  closePathsByPrefixAcrossGroups,
+  closeTabInGroup,
+  closeTabsToRightInGroup,
+  createEmptyEditorGroupsState,
+  cycleTabInActiveGroup,
+  editorGroupsPersistenceKey,
+  findDirtyBuffersByPrefix,
+  focusAdjacentGroup,
+  focusGroup,
+  getActiveGroup,
+  getAllOpenPaths,
+  getGroupTabEntries,
+  hydrateEditorGroups,
+  markBufferExternalChange,
+  markBufferLoaded,
+  markBufferSaved,
+  moveTabBetweenGroups,
+  openFileInGroup,
+  parsePersistedEditorGroups,
+  renamePathAcrossGroups,
+  reopenLastClosedTabInActiveGroup,
+  resizeBranch,
+  serializeEditorGroups,
+  splitGroup,
+  updateBufferDraft,
+  updateBufferStat,
+  type EditorGroupsState,
+} from './editor-groups-store';
 import { remapPinnedPaths, removePinnedByPrefix } from './file-tree-navigation';
 import { ExtensionsSidebar } from './ExtensionsSidebar';
 import { FileTreeSidebar } from './FileTreeSidebar';
@@ -414,21 +423,29 @@ export function activate(sdk: AtelierHostSDK): void {
     return snapshot;
   }
 
-  /* ── Shared Project-Scoped Multi-Tab Editor Store (persisted in sdk.storage per project) ── */
-  const tabsByProject = new Map<string, EditorTabsState>();
-  const tabsListeners = new Set<(changedScope: string, next: EditorTabsState) => void>();
+  /* ── Shared Project-Scoped Multi-Group Split Editor Store (persisted in sdk.storage per project) ── */
+  const groupsByProject = new Map<string, EditorGroupsState>();
+  const tabsListeners = new Set<(changedScope: string, next: EditorGroupsState) => void>();
   const tabsHydratedScopes = new Set<string>();
   const tabsAutoOpenedScopes = new Set<string>();
   const tabsLoadPromises = new Map<string, Promise<void>>();
   let tabsStoreDisposed = false;
 
-  function getTabsState(projectId: string | null): EditorTabsState {
-    return tabsByProject.get(scopeKey(projectId)) ?? EMPTY_EDITOR_TABS_STATE;
+  function getGroupsState(projectId: string | null): EditorGroupsState {
+    return groupsByProject.get(scopeKey(projectId)) ?? createEmptyEditorGroupsState();
   }
 
-  function persistTabsState(scope: string, state: EditorTabsState): void {
+  function projectGroupsToTabsState(groupsState: EditorGroupsState): EditorTabsState {
+    const activeGroup = getActiveGroup(groupsState);
+    const tabs = getGroupTabEntries(groupsState, activeGroup);
+    return groupsState.recentlyClosed && groupsState.recentlyClosed.length > 0
+      ? { tabs, activePath: activeGroup.activePath, recentlyClosed: groupsState.recentlyClosed }
+      : { tabs, activePath: activeGroup.activePath };
+  }
+
+  function persistGroupsState(scope: string, state: EditorGroupsState): void {
     if (tabsStoreDisposed) return;
-    const payload = serializeEditorTabs(state);
+    const payload = serializeEditorGroups(state);
     void Promise.resolve(sdk.storage?.put?.(OPEN_TABS_STORAGE_KEY, payload, scope)).catch(
       () => undefined,
     );
@@ -444,29 +461,33 @@ export function activate(sdk: AtelierHostSDK): void {
       try {
         const item = await sdk.storage?.get?.(OPEN_TABS_STORAGE_KEY, scope);
         if (tabsStoreDisposed) return;
-        const persisted = parsePersistedEditorTabs(item?.value);
+        const persisted = parsePersistedEditorGroups(item?.value);
         tabsHydratedScopes.add(scope);
-        const current = tabsByProject.get(scope) ?? EMPTY_EDITOR_TABS_STATE;
-        if (persisted && persisted.paths.length > 0) {
-          const hadLocalTabs = current.tabs.length > 0;
-          const merged = hydrateEditorTabs(current, persisted);
+        const current = groupsByProject.get(scope) ?? createEmptyEditorGroupsState();
+        const currentOpenPaths = getAllOpenPaths(current);
+        if (persisted) {
+          const merged = hydrateEditorGroups(current, persisted);
+          const mergedOpenPaths = getAllOpenPaths(merged);
           if (merged !== current) {
-            tabsByProject.set(scope, merged);
+            groupsByProject.set(scope, merged);
             for (const listener of tabsListeners) listener(scope, merged);
           }
-          if (hadLocalTabs) {
-            persistTabsState(scope, merged);
-          } else if (merged.activePath && !tabsAutoOpenedScopes.has(scope)) {
-            tabsAutoOpenedScopes.add(scope);
-            sdk.ui.openSurface({
-              surfaceId: 'code-viewer',
-              resourceKey: CODE_EDITOR_RESOURCE_KEY,
-              title: 'Code Editor',
-              params: { path: merged.activePath, ...(projectId ? { projectId } : {}) },
-            });
+          if (currentOpenPaths.length > 0) {
+            persistGroupsState(scope, merged);
+          } else {
+            const activePath = getActiveGroup(merged).activePath;
+            if (activePath && mergedOpenPaths.length > 0 && !tabsAutoOpenedScopes.has(scope)) {
+              tabsAutoOpenedScopes.add(scope);
+              sdk.ui.openSurface({
+                surfaceId: 'code-viewer',
+                resourceKey: CODE_EDITOR_RESOURCE_KEY,
+                title: 'Code Editor',
+                params: { path: activePath, ...(projectId ? { projectId } : {}) },
+              });
+            }
           }
-        } else if (current.tabs.length > 0) {
-          persistTabsState(scope, current);
+        } else if (currentOpenPaths.length > 0) {
+          persistGroupsState(scope, current);
         }
       } catch {
         tabsHydratedScopes.add(scope);
@@ -479,21 +500,21 @@ export function activate(sdk: AtelierHostSDK): void {
     return task;
   }
 
-  function updateTabsState(
+  function updateGroupsState(
     projectId: string | null,
-    updater: (prev: EditorTabsState) => EditorTabsState,
+    updater: (prev: EditorGroupsState) => EditorGroupsState,
   ): void {
     const scope = scopeKey(projectId);
-    const prev = tabsByProject.get(scope) ?? EMPTY_EDITOR_TABS_STATE;
+    const prev = groupsByProject.get(scope) ?? createEmptyEditorGroupsState();
     const next = updater(prev);
     if (next === prev) return;
-    tabsByProject.set(scope, next);
+    groupsByProject.set(scope, next);
     for (const listener of tabsListeners) listener(scope, next);
 
-    if (editorTabsPersistenceKey(prev) !== editorTabsPersistenceKey(next)) {
+    if (editorGroupsPersistenceKey(prev) !== editorGroupsPersistenceKey(next)) {
       scheduleWatchPathsSync(projectId, next);
       if (tabsHydratedScopes.has(scope)) {
-        persistTabsState(scope, next);
+        persistGroupsState(scope, next);
       } else {
         void loadPersistedTabs(projectId);
       }
@@ -502,19 +523,20 @@ export function activate(sdk: AtelierHostSDK): void {
 
   function useEditorTabs(projectId: string | null): EditorTabsActions {
     const scope = scopeKey(projectId);
-    const [entry, setEntry] = useState(() => ({ scope, value: getTabsState(projectId) }));
-    const state = entry.scope === scope ? entry.value : getTabsState(projectId);
+    const [entry, setEntry] = useState(() => ({ scope, value: getGroupsState(projectId) }));
+    const groupsState = entry.scope === scope ? entry.value : getGroupsState(projectId);
+    const state = useMemo(() => projectGroupsToTabsState(groupsState), [groupsState]);
 
     useEffect(() => {
       let alive = true;
-      setEntry({ scope, value: getTabsState(projectId) });
-      const listener = (changedScope: string, next: EditorTabsState) => {
+      setEntry({ scope, value: getGroupsState(projectId) });
+      const listener = (changedScope: string, next: EditorGroupsState) => {
         if (alive && changedScope === scope) setEntry({ scope, value: next });
       };
       tabsListeners.add(listener);
       void loadPersistedTabs(projectId);
       ensureAiTouchedChannel(projectId);
-      scheduleWatchPathsSync(projectId, getTabsState(projectId));
+      scheduleWatchPathsSync(projectId, getGroupsState(projectId));
       return () => {
         alive = false;
         tabsListeners.delete(listener);
@@ -524,54 +546,97 @@ export function activate(sdk: AtelierHostSDK): void {
     return useMemo<EditorTabsActions>(
       () => ({
         state,
+        groupsState,
         openTab: (filePath, revealLine, revealColumn, range) =>
-          updateTabsState(projectId, (prev) =>
-            openOrActivateTab(prev, filePath, revealLine, revealColumn, range),
+          updateGroupsState(projectId, (prev) =>
+            openFileInGroup(prev, filePath, { revealLine, revealColumn, range }),
           ),
         setActiveTab: (filePath) =>
-          updateTabsState(projectId, (prev) => openOrActivateTab(prev, filePath)),
+          updateGroupsState(projectId, (prev) => openFileInGroup(prev, filePath)),
         clearExternalChange: (filePath) =>
-          updateTabsState(projectId, (prev) => clearTabExternalChange(prev, filePath)),
+          updateGroupsState(projectId, (prev) => clearBufferExternalChange(prev, filePath)),
         markLoaded: (filePath, content, options) =>
-          updateTabsState(projectId, (prev) => markTabLoaded(prev, filePath, content, options)),
+          updateGroupsState(projectId, (prev) =>
+            markBufferLoaded(prev, filePath, content, options),
+          ),
         updateStat: (filePath, options) =>
-          updateTabsState(projectId, (prev) => updateTabStat(prev, filePath, options)),
+          updateGroupsState(projectId, (prev) => updateBufferStat(prev, filePath, options)),
         updateDraft: (filePath, nextDraft) =>
-          updateTabsState(projectId, (prev) => updateTabDraft(prev, filePath, nextDraft)),
+          updateGroupsState(projectId, (prev) => updateBufferDraft(prev, filePath, nextDraft)),
         markSaved: (filePath, savedContent, options) =>
-          updateTabsState(projectId, (prev) => markTabSaved(prev, filePath, savedContent, options)),
+          updateGroupsState(projectId, (prev) =>
+            markBufferSaved(prev, filePath, savedContent, options),
+          ),
         closeTab: (filePath, cursor) =>
-          updateTabsState(projectId, (prev) => closeEditorTab(prev, filePath, cursor)),
+          updateGroupsState(projectId, (prev) =>
+            closeTabInGroup(prev, prev.activeGroupId, filePath, cursor),
+          ),
         reopenLastClosedTab: () => {
           let reopenedPath: string | null = null;
-          updateTabsState(projectId, (prev) => {
-            const res = reopenLastClosedTab(prev);
+          updateGroupsState(projectId, (prev) => {
+            const res = reopenLastClosedTabInActiveGroup(prev);
             reopenedPath = res.reopenedPath;
             return res.state;
           });
           return reopenedPath;
         },
         cycleTab: (direction) =>
-          updateTabsState(projectId, (prev) => cycleEditorTab(prev, direction)),
+          updateGroupsState(projectId, (prev) => cycleTabInActiveGroup(prev, direction)),
         activateTabByIndex: (oneBasedIndex) =>
-          updateTabsState(projectId, (prev) => activateTabByIndex(prev, oneBasedIndex)),
+          updateGroupsState(projectId, (prev) =>
+            activateTabByIndexInActiveGroup(prev, oneBasedIndex),
+          ),
         closeOtherTabs: (keepPath) =>
-          updateTabsState(projectId, (prev) => closeOtherTabs(prev, keepPath)),
+          updateGroupsState(projectId, (prev) =>
+            closeOtherTabsInGroup(prev, prev.activeGroupId, keepPath),
+          ),
         closeTabsToRight: (anchorPath) =>
-          updateTabsState(projectId, (prev) => closeTabsToRight(prev, anchorPath)),
-        closeCleanTabs: () => updateTabsState(projectId, (prev) => closeCleanTabs(prev)),
+          updateGroupsState(projectId, (prev) =>
+            closeTabsToRightInGroup(prev, prev.activeGroupId, anchorPath),
+          ),
+        closeCleanTabs: () =>
+          updateGroupsState(projectId, (prev) => closeCleanTabsInGroup(prev, prev.activeGroupId)),
         renamePath: (fromPath, toPath) => {
-          updateTabsState(projectId, (prev) => renameTabPath(prev, fromPath, toPath));
+          updateGroupsState(projectId, (prev) => renamePathAcrossGroups(prev, fromPath, toPath));
           navHistoryStore.remapPath(projectId, fromPath, toPath);
         },
         closeByPrefix: (targetPath) => {
-          updateTabsState(projectId, (prev) => closeTabsByPrefix(prev, targetPath));
+          updateGroupsState(projectId, (prev) => closePathsByPrefixAcrossGroups(prev, targetPath));
           navHistoryStore.prunePath(projectId, targetPath);
         },
-        findDirtyByPrefix: (targetPath) =>
-          findDirtyTabsByPrefix(getTabsState(projectId), targetPath),
+        findDirtyByPrefix: (targetPath): readonly EditorTabEntry[] =>
+          findDirtyBuffersByPrefix(getGroupsState(projectId), targetPath).map((buf) => ({
+            ...buf,
+            revealSeq: 0,
+          })),
+        focusGroup: (groupId) => updateGroupsState(projectId, (prev) => focusGroup(prev, groupId)),
+        focusAdjacentGroup: (direction) =>
+          updateGroupsState(projectId, (prev) => focusAdjacentGroup(prev, direction)),
+        splitGroup: (groupId, orientation, filePath) =>
+          updateGroupsState(projectId, (prev) => splitGroup(prev, groupId, orientation, filePath)),
+        closeGroup: (groupId) => updateGroupsState(projectId, (prev) => closeGroup(prev, groupId)),
+        openTabInGroup: (groupId, filePath, revealLine, revealColumn, range) =>
+          updateGroupsState(projectId, (prev) =>
+            openFileInGroup(prev, filePath, { groupId, revealLine, revealColumn, range }),
+          ),
+        closeTabInGroup: (groupId, filePath, cursor) =>
+          updateGroupsState(projectId, (prev) => closeTabInGroup(prev, groupId, filePath, cursor)),
+        closeOtherTabsInGroup: (groupId, keepPath) =>
+          updateGroupsState(projectId, (prev) => closeOtherTabsInGroup(prev, groupId, keepPath)),
+        closeTabsToRightInGroup: (groupId, anchorPath) =>
+          updateGroupsState(projectId, (prev) =>
+            closeTabsToRightInGroup(prev, groupId, anchorPath),
+          ),
+        closeCleanTabsInGroup: (groupId) =>
+          updateGroupsState(projectId, (prev) => closeCleanTabsInGroup(prev, groupId)),
+        moveTabBetweenGroups: (fromGroupId, toGroupId, filePath, targetIndex) =>
+          updateGroupsState(projectId, (prev) =>
+            moveTabBetweenGroups(prev, fromGroupId, toGroupId, filePath, targetIndex),
+          ),
+        resizeBranch: (branchId, sizes) =>
+          updateGroupsState(projectId, (prev) => resizeBranch(prev, branchId, sizes)),
       }),
-      [projectId, state],
+      [groupsState, projectId, state],
     );
   }
 
@@ -610,7 +675,8 @@ export function activate(sdk: AtelierHostSDK): void {
         goForward: (current) => navHistoryStore.goForward(projectId, current),
         prunePath: (deletedPath) => navHistoryStore.prunePath(projectId, deletedPath),
         remapPath: (fromPath, toPath) => navHistoryStore.remapPath(projectId, fromPath, toPath),
-        rollbackOrigin: (direction, originPath) => navHistoryStore.rollbackOrigin(projectId, direction, originPath),
+        rollbackOrigin: (direction, originPath) =>
+          navHistoryStore.rollbackOrigin(projectId, direction, originPath),
         isRecordingSuppressed: () => navHistoryStore.isRecordingSuppressed(),
         runWithoutRecording: (fn) => navHistoryStore.runWithoutRecording(fn),
       }),
@@ -630,12 +696,12 @@ export function activate(sdk: AtelierHostSDK): void {
   const externalSyncGens = new Map<string, number>();
   const watchSyncTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
-  const scheduleWatchPathsSync = (projectId: string | null, state: EditorTabsState): void => {
+  const scheduleWatchPathsSync = (projectId: string | null, state: EditorGroupsState): void => {
     if (tabsStoreDisposed) return;
     const key = scopeKey(projectId);
     const prevTimer = watchSyncTimers.get(key);
     if (prevTimer) clearTimeout(prevTimer);
-    const paths = state.tabs.map((t) => t.path);
+    const paths = getAllOpenPaths(state);
     const timer = setTimeout(() => {
       watchSyncTimers.delete(key);
       if (tabsStoreDisposed) return;
@@ -655,10 +721,10 @@ export function activate(sdk: AtelierHostSDK): void {
     }
     if (uniquePaths.size === 0) return;
 
-    const currentTabs = getTabsState(projectId);
+    const currentGroups = getGroupsState(projectId);
     for (const filePath of uniquePaths) {
-      const tab = getEditorTab(currentTabs, filePath);
-      if (!tab) continue;
+      const buf = currentGroups.buffers[filePath];
+      if (!buf) continue;
 
       const genKey = `${key}::${filePath}`;
       const nextGen = (externalSyncGens.get(genKey) ?? 0) + 1;
@@ -668,24 +734,26 @@ export function activate(sdk: AtelierHostSDK): void {
       void sdk.worker.call<FileStatResponse>('fs.stat', { path: filePath }, { projectId }).then(
         async (st) => {
           if (tabsStoreDisposed || (externalSyncGens.get(genKey) ?? 0) !== nextGen) return;
-          const liveTab = getEditorTab(getTabsState(projectId), filePath);
-          if (!liveTab) return;
+          const liveBuf = getGroupsState(projectId).buffers[filePath];
+          if (!liveBuf) return;
 
           const mtimeMs =
             typeof st?.mtimeMs === 'number' && Number.isFinite(st.mtimeMs) ? st.mtimeMs : undefined;
           const fileSize = st?.size !== undefined ? Number(st.size) || 0 : 0;
 
           if (
-            liveTab.loaded &&
+            liveBuf.loaded &&
             mtimeMs !== undefined &&
-            liveTab.mtimeMs !== undefined &&
-            Math.abs(mtimeMs - liveTab.mtimeMs) < 1
+            liveBuf.mtimeMs !== undefined &&
+            Math.abs(mtimeMs - liveBuf.mtimeMs) < 1
           ) {
             return;
           }
 
-          if (liveTab.isDirty || fileSize > MAX_AUTO_SYNC_FILE_BYTES) {
-            updateTabsState(projectId, (prev) => markTabExternalChange(prev, filePath, 'modified'));
+          if (liveBuf.isDirty || fileSize > MAX_AUTO_SYNC_FILE_BYTES) {
+            updateGroupsState(projectId, (prev) =>
+              markBufferExternalChange(prev, filePath, 'modified'),
+            );
             return;
           }
 
@@ -696,11 +764,11 @@ export function activate(sdk: AtelierHostSDK): void {
           );
           if (tabsStoreDisposed || (externalSyncGens.get(genKey) ?? 0) !== nextGen) return;
           const freshContent = String(readRes?.content ?? '');
-          updateTabsState(projectId, (prev) => {
-            const latest = getEditorTab(prev, filePath);
+          updateGroupsState(projectId, (prev) => {
+            const latest = prev.buffers[filePath];
             if (!latest) return prev;
             if (latest.isDirty) {
-              return markTabExternalChange(prev, filePath, 'modified');
+              return markBufferExternalChange(prev, filePath, 'modified');
             }
             if (
               latest.loaded &&
@@ -709,7 +777,7 @@ export function activate(sdk: AtelierHostSDK): void {
             ) {
               return prev;
             }
-            return markTabLoaded(prev, filePath, freshContent, {
+            return markBufferLoaded(prev, filePath, freshContent, {
               mtimeMs,
               fileSize,
               forceReload: false,
@@ -718,7 +786,9 @@ export function activate(sdk: AtelierHostSDK): void {
         },
         () => {
           if (tabsStoreDisposed || (externalSyncGens.get(genKey) ?? 0) !== nextGen) return;
-          updateTabsState(projectId, (prev) => markTabExternalChange(prev, filePath, 'deleted'));
+          updateGroupsState(projectId, (prev) =>
+            markBufferExternalChange(prev, filePath, 'deleted'),
+          );
         },
       );
     }
@@ -1044,7 +1114,7 @@ export function activate(sdk: AtelierHostSDK): void {
     pinnedByProject.clear();
     pinnedListeners.clear();
     tabsStoreDisposed = true;
-    tabsByProject.clear();
+    groupsByProject.clear();
     tabsListeners.clear();
     tabsHydratedScopes.clear();
     tabsAutoOpenedScopes.clear();

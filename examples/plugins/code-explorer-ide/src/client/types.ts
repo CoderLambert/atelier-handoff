@@ -1,18 +1,12 @@
 /**
  * @file 定义 Code Explorer IDE 插件共享类型、语言推断与辅助函数。
  * @implementation 包含工作区文件/Git/搜索契约、插件动作接口（含共享诊断与多标签 Store 钩子）及多语言后缀映射。
- * @updated 2026-12-22T20:10:00-08:00
+ * @updated 2026-12-23T20:24:00-08:00
  */
 import { resolveMonacoLanguageId, type LspDiagnostic, type LspLocation } from '@atelier/plugin-sdk';
-import type {
-  EditorNavigationEntry,
-  ProjectNavigationHistoryState,
-} from '@atelier/plugin-sdk';
-import type {
-  EditorTabEntry,
-  EditorTabRevealRange,
-  EditorTabsState,
-} from './editor-tabs-store';
+import type { EditorNavigationEntry, ProjectNavigationHistoryState } from '@atelier/plugin-sdk';
+import type { EditorTabEntry, EditorTabRevealRange, EditorTabsState } from './editor-tabs-store';
+import type { EditorGroupsState, SplitOrientation } from './editor-groups-store';
 
 export const PLUGIN_ID = 'community.code-explorer-ide';
 export const STYLE_ATTR = 'data-atelier-plugin';
@@ -211,6 +205,33 @@ export interface EditorTabsActions {
   readonly renamePath: (fromPath: string, toPath: string) => void;
   readonly closeByPrefix: (targetPath: string) => void;
   readonly findDirtyByPrefix: (targetPath: string) => readonly EditorTabEntry[];
+  readonly groupsState: EditorGroupsState;
+  readonly focusGroup: (groupId: string) => void;
+  readonly focusAdjacentGroup: (direction: 'next' | 'prev') => void;
+  readonly splitGroup: (groupId: string, orientation: SplitOrientation, filePath?: string) => void;
+  readonly closeGroup: (groupId: string) => void;
+  readonly openTabInGroup: (
+    groupId: string,
+    filePath: string,
+    revealLine?: number,
+    revealColumn?: number,
+    range?: EditorTabRevealRange,
+  ) => void;
+  readonly closeTabInGroup: (
+    groupId: string,
+    filePath: string,
+    cursor?: { readonly line: number; readonly column: number },
+  ) => void;
+  readonly closeOtherTabsInGroup: (groupId: string, keepPath: string) => void;
+  readonly closeTabsToRightInGroup: (groupId: string, anchorPath: string) => void;
+  readonly closeCleanTabsInGroup: (groupId: string) => void;
+  readonly moveTabBetweenGroups: (
+    fromGroupId: string,
+    toGroupId: string,
+    filePath: string,
+    targetIndex?: number,
+  ) => void;
+  readonly resizeBranch: (branchId: string, sizes: readonly number[]) => void;
 }
 
 export interface EditorNavigationHistoryActions {

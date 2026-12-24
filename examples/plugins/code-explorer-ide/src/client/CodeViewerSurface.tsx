@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 单实例多标签源码编辑器 Surface：集成 Monaco CodeEditor、多标签草稿保护、409 冲突恢复与宿主底部面板联动。
  * @implementation 通过 singleton surface + EditorTabBar + 紧凑面包屑工具栏消除层级重叠，移除重复内嵌 ProblemsDrawer，统一通过 sdk.ui.focusSlot 聚焦宿主 ide-bottom-panel。
- * @updated 2026-12-23T08:39:00-08:00
+ * @updated 2026-12-23T20:30:00-08:00
  */
 import type { ComponentType, ReactNode } from 'react';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -11,6 +11,7 @@ import type {
   AtelierHostCodeEditorProps,
   AtelierHostCodeViewerProps,
   AtelierHostFilePreviewProps,
+  AtelierHostSplitPaneProps,
   AtelierHostSDK,
   EditorExtensionsSnapshot,
   AtelierHostWorkerStreamSubscription,
@@ -59,6 +60,9 @@ import {
   type HistoryNavigationDirection,
 } from './keyboard-navigation';
 import { EditorTabBar } from './EditorTabBar';
+import { EditorGroupGrid } from './EditorGroupGrid';
+import { SplitLeafPane } from './SplitLeafPane';
+import { isSplitLayout, listGroupLeaves } from './editor-groups-store';
 import { LanguagePickerPopover } from './LanguagePickerPopover';
 import { LspProgressBar, LspProgressPill, useLspProgressState } from './LspProgressIndicator';
 import { VimCheatsheetModal } from './VimCheatsheetModal';
@@ -123,6 +127,8 @@ export function CodeViewerSurface({
   const CodeViewer = sdk.ui.components.CodeViewer as ComponentType<AtelierHostCodeViewerProps>;
   const FilePreview = sdk.ui.components.FilePreview as
     ComponentType<AtelierHostFilePreviewProps> | undefined;
+  const SplitPane = sdk.ui.components.SplitPane as
+    ComponentType<AtelierHostSplitPaneProps> | undefined;
 
   const paramPath = String(
     params?.path || (resourceKey && resourceKey !== CODE_EDITOR_RESOURCE_KEY ? resourceKey : ''),
@@ -208,11 +214,18 @@ export function CodeViewerSurface({
     readonly text: string;
   } | null>(null);
   const [editorActionRequest, setEditorActionRequest] = useState<
-    { readonly action: 'find' | 'replace' | 'format' | 'save' | 'quickFix' | 'autoFixAll'; readonly seq: number } | undefined
+    | {
+        readonly action: 'find' | 'replace' | 'format' | 'save' | 'quickFix' | 'autoFixAll';
+        readonly seq: number;
+      }
+    | undefined
   >(undefined);
-  const triggerEditorAction = useCallback((action: 'find' | 'replace' | 'format' | 'save' | 'quickFix' | 'autoFixAll') => {
-    setEditorActionRequest((prev) => ({ action, seq: (prev?.seq ?? 0) + 1 }));
-  }, []);
+  const triggerEditorAction = useCallback(
+    (action: 'find' | 'replace' | 'format' | 'save' | 'quickFix' | 'autoFixAll') => {
+      setEditorActionRequest((prev) => ({ action, seq: (prev?.seq ?? 0) + 1 }));
+    },
+    [],
+  );
 
   const handleFormatDocument = useCallback(() => {
     triggerEditorAction('format');
@@ -1416,11 +1429,188 @@ export function CodeViewerSurface({
     return filePath.replace(/\\/gu, '/').split('/').filter(Boolean);
   }, [filePath, t]);
 
+  const isSplit = isSplitLayout(editorTabs.groupsState);
+  const activeGroupId = editorTabs.groupsState.activeGroupId;
+
+  const handleRequestCloseTabInSplit = useCallback(
+    (groupId: string, targetPath: string) => {
+      const leaves = listGroupLeaves(editorTabs.groupsState.root);
+      const openGroupCount = leaves.filter((l) => l.tabs.includes(targetPath)).length;
+      const buf = editorTabs.groupsState.buffers[targetPath];
+      // If the file is clean or still open in another split pane, close immediately without prompting.
+      if (!buf?.isDirty || openGroupCount > 1) {
+        editorTabs.closeTabInGroup(groupId, targetPath);
+        return;
+      }
+      editorTabs.focusGroup(groupId);
+      editorTabs.openTabInGroup(groupId, targetPath);
+      setPendingClosePath(targetPath);
+    },
+    [editorTabs],
+  );
+
+  if (isSplit) {
+    return (
+      <div className="ce-surface ce-surface--editor ce-surface--split" data-plugin-id={PLUGIN_ID}>
+        {pendingClosePath ? (
+          <div
+            ref={closeConfirmRef}
+            tabIndex={-1}
+            className="ce-banner ce-banner--warning"
+            role="alertdialog"
+            aria-label={t('editor.unsavedPrompt', { name: basename(pendingClosePath) })}
+          >
+            <span>{t('editor.unsavedPrompt', { name: basename(pendingClosePath) })}</span>
+            <div className="ce-banner-actions">
+              <button
+                type="button"
+                className="ce-btn ce-btn-primary"
+                onClick={async () => {
+                  const target = pendingClosePath;
+                  setPendingClosePath(null);
+                  const buf = editorTabs.groupsState.buffers[target];
+                  if (buf) {
+                    const ok = await handleSave(buf.draftContent, false);
+                    if (ok) editorTabs.closeTabInGroup(activeGroupId, target);
+                  }
+                }}
+              >
+                {t('editor.saveAndClose')}
+              </button>
+              <button
+                type="button"
+                className="ce-btn ce-btn-danger"
+                onClick={() => {
+                  const target = pendingClosePath;
+                  setPendingClosePath(null);
+                  editorTabs.closeTabInGroup(activeGroupId, target);
+                }}
+              >
+                {t('editor.discardAndClose')}
+              </button>
+              <button type="button" className="ce-btn" onClick={() => setPendingClosePath(null)}>
+                {t('explorer.cancel')}
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        <EditorGroupGrid
+          root={editorTabs.groupsState.root}
+          activeGroupId={activeGroupId}
+          SplitPane={SplitPane}
+          onResizeBranch={(branchId, sizes) => editorTabs.resizeBranch(branchId, sizes)}
+          renderLeaf={(leaf, { isActiveGroup, isSplit: leafIsSplit }) => (
+            <SplitLeafPane
+              key={leaf.id}
+              group={leaf}
+              groupsState={editorTabs.groupsState}
+              isActiveGroup={isActiveGroup}
+              isSplit={leafIsSplit}
+              projectId={projectId}
+              sdk={sdk}
+              editorTabs={editorTabs}
+              CodeEditor={CodeEditor}
+              CodeViewer={CodeViewer}
+              diagnosticsByFile={diagSummary.byFile}
+              lspDiagnostics={lspDiagnostics}
+              pinnedPaths={pinned}
+              wrapLines={wrapLines}
+              onToggleWrap={() => setWrapLines((v) => !v)}
+              onTogglePin={togglePin}
+              onRevealInExplorer={(p) => actions.revealInExplorer(p)}
+              onRevealInFileManager={(p) => {
+                void sdk.worker.call('fs.revealInFileManager', { path: p }, { projectId });
+              }}
+              onCopyRelativePath={(p) =>
+                void copyPathWithToast(
+                  p,
+                  (text) => copyText(text),
+                  (msg) => sdk.ui.toast({ message: msg, tone: 'info', durationMs: 1600 }),
+                )
+              }
+              onCopyName={(p) =>
+                void copyPathWithToast(
+                  basename(p),
+                  (text) => copyText(text),
+                  (msg) => sdk.ui.toast({ message: msg, tone: 'info', durationMs: 1600 }),
+                )
+              }
+              onRequestCloseTab={handleRequestCloseTabInSplit}
+              onSplitGroup={(groupId, orientation, targetPath) =>
+                editorTabs.splitGroup(groupId, orientation, targetPath)
+              }
+              onCloseGroup={(groupId) => editorTabs.closeGroup(groupId)}
+              onMoveTab={(fromGroupId, toGroupId, targetPath, targetIndex) =>
+                editorTabs.moveTabBetweenGroups(fromGroupId, toGroupId, targetPath, targetIndex)
+              }
+              onOpenLocation={handleOpenLocation}
+              onCursorChange={setCursor}
+              onSelectionChange={setSelection}
+              onFindReferences={(req) => void handleFindReferences(req)}
+              onMarkersChange={(targetPath, markers) => {
+                actions.setEditorDiagnostics(projectId, targetPath, markers);
+              }}
+              editorActionRequest={isActiveGroup ? editorActionRequest : undefined}
+            />
+          )}
+        />
+
+        <div className="ce-meta-row">
+          <div className="ce-meta-group">
+            <button
+              type="button"
+              className="ce-meta-trigger"
+              onClick={() => focusBottomPanel('problems')}
+              title={t('editor.openProblemsPanel', { count: fileDiagnostics.length })}
+            >
+              <AlertCircle
+                size={11}
+                className={diagSummary.totalErrors > 0 ? 'ce-problems-icon--error' : undefined}
+                aria-hidden="true"
+              />
+              <span className={diagSummary.totalErrors > 0 ? 'ce-diag-count--error' : undefined}>
+                {diagSummary.totalErrors}
+              </span>
+              <AlertTriangle
+                size={11}
+                className={diagSummary.totalWarnings > 0 ? 'ce-problems-icon--warning' : undefined}
+                aria-hidden="true"
+              />
+              <span
+                className={diagSummary.totalWarnings > 0 ? 'ce-diag-count--warning' : undefined}
+              >
+                {diagSummary.totalWarnings}
+              </span>
+            </button>
+            <span>{t('editor.cursorPosition', { line: cursor.line, column: cursor.column })}</span>
+          </div>
+          <div className="ce-meta-group">
+            <LspProgressPill items={lspProgress.items} showReady={lspProgress.showReady} t={t} />
+            <span className={isDirty ? 'ce-meta-sync--dirty' : 'ce-meta-sync'}>
+              {isDirty ? t('editor.unsavedStatus') : t('editor.syncedStatus')}
+            </span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="ce-surface ce-surface--editor" data-plugin-id={PLUGIN_ID}>
       <EditorTabBar
+        groupId={activeGroupId}
+        isSplit={false}
+        isActiveGroup={true}
         tabs={editorTabs.state.tabs}
         activePath={editorTabs.state.activePath}
+        onSplitRight={(targetPath) =>
+          editorTabs.splitGroup(activeGroupId, 'horizontal', targetPath)
+        }
+        onSplitDown={(targetPath) => editorTabs.splitGroup(activeGroupId, 'vertical', targetPath)}
+        onMoveTab={(fromGroupId, targetPath, targetIndex) =>
+          editorTabs.moveTabBetweenGroups(fromGroupId, activeGroupId, targetPath, targetIndex)
+        }
         diagnosticsByFile={diagSummary.byFile}
         backTarget={navHistory.backTarget}
         forwardTarget={navHistory.forwardTarget}
@@ -2128,6 +2318,8 @@ export function CodeViewerSurface({
                 <CodeEditor
                   value={content}
                   filePath={filePath}
+                  keepCurrentModel={true}
+                  viewStateKey={`${activeGroupId}::${filePath}`}
                   language={explicitLanguageOverride}
                   projectId={projectId}
                   readOnly={streaming || statPending || isReadOnlyFile}

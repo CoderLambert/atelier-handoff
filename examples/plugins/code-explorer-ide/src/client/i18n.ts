@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 轻量中英文双语词典与宿主语言同步 Hook。
  * @implementation 零外部依赖，通过 MutationObserver + useSyncExternalStore 监听 document.documentElement.lang，自动在 zh 与 en 之间切换全插件文案。
- * @updated 2026-12-23T08:39:00-08:00
+ * @updated 2026-12-23T20:24:00-08:00
  */
 import { useCallback, useSyncExternalStore } from 'react';
 
@@ -127,6 +127,11 @@ const EN_MESSAGES = {
   'editor.quoteToChatShortcut': 'Quote selection or current line to AI chat ({shortcut})',
   'editor.wrapShortcut': 'Toggle word wrap ({shortcut})',
   'tabs.reopenClosed': 'Reopen Closed Tab',
+  'tabs.splitRight': 'Split Right',
+  'tabs.splitDown': 'Split Down',
+  'tabs.closeGroup': 'Close Split Group',
+  'tabs.dropToMoveTab': 'Drop tab here',
+  'editor.splitEmptyPane': 'Open a file to edit in this pane.',
   'tabs.saveAll': 'Save All',
   'editor.empty': 'Select a file from the Code Explorer sidebar to start viewing or editing.',
   'editor.streaming': 'Streaming...',
@@ -1012,6 +1017,11 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
   'tabs.revealInFileManager': '在文件管理器中显示',
   'tabs.copyRelativePath': '复制相对路径',
   'tabs.copyName': '复制名称',
+  'tabs.splitRight': '向右分屏',
+  'tabs.splitDown': '向下分屏',
+  'tabs.closeGroup': '关闭分屏组',
+  'tabs.dropToMoveTab': '拖放到此分屏',
+  'editor.splitEmptyPane': '在此分屏中打开文件以编辑。',
   'explorer.dialogDeleteFolderTitle': '确认删除文件夹及其全部内容？',
   'explorer.dialogDeleteFileTitle': '确认删除文件？',
   'explorer.dialogRenameDirtyTitle': '存在未保存草稿，是否继续重命名？',

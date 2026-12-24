@@ -1,14 +1,15 @@
 /**
  * @file 渲染 Code Explorer IDE 单实例工作台的横向多文件标签栏与右键菜单。
  * @implementation 遵循 DESIGN.md Operate 模式与 WAI-ARIA tablist/menu 规范，支持同名文件父目录消歧、键盘左右切换、中键关闭、未保存脏圆点、文件级诊断指示，以及 Portal 右键菜单（关闭其他/右侧/已保存、置顶、定位文件树、系统文件管理器显示、复制路径/名称）。
- * @updated 2026-12-22T20:45:00-08:00
+ * @updated 2026-12-23T20:28:00-08:00
  */
-import type { KeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
+import type { DragEvent, KeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
   ArrowRight,
+  Columns2,
   Copy,
   Crosshair,
   FileCode2,
@@ -17,6 +18,7 @@ import {
   Lock,
   MoreHorizontal,
   Pin,
+  Rows2,
   X,
 } from 'lucide-react';
 import type { DiagnosticCount } from './diagnostics-tree-counts';
@@ -49,7 +51,16 @@ export interface EditorTabBarProps {
   readonly onReopenLastClosedTab?: () => void;
   readonly dirtyCount?: number;
   readonly onSaveAllDirtyTabs?: () => void;
+  readonly groupId?: string;
+  readonly isSplit?: boolean;
+  readonly isActiveGroup?: boolean;
+  readonly onSplitRight?: (filePath?: string) => void;
+  readonly onSplitDown?: (filePath?: string) => void;
+  readonly onCloseGroup?: () => void;
+  readonly onMoveTab?: (fromGroupId: string, filePath: string, targetIndex?: number) => void;
 }
+
+const TAB_DRAG_MIME = 'application/x-atelier-editor-tab';
 
 interface TabContextMenuState {
   readonly x: number;
@@ -80,6 +91,13 @@ export function EditorTabBar({
   onReopenLastClosedTab,
   dirtyCount = 0,
   onSaveAllDirtyTabs,
+  groupId = 'group-1',
+  isSplit = false,
+  isActiveGroup = true,
+  onSplitRight,
+  onSplitDown,
+  onCloseGroup,
+  onMoveTab,
 }: EditorTabBarProps) {
   const { t } = usePluginI18n();
   const tabRefs = useRef<Map<string, HTMLButtonElement | null>>(new Map());
@@ -87,6 +105,8 @@ export function EditorTabBar({
   const menuBtnRef = useRef<HTMLButtonElement | null>(null);
   const contextMenuRef = useRef<HTMLDivElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [dragOverBar, setDragOverBar] = useState(false);
+  const [dragOverTabIdx, setDragOverTabIdx] = useState<number | null>(null);
   const [contextMenu, setContextMenu] = useState<TabContextMenuState | null>(null);
   const [menuPos, setMenuPos] = useState<{ readonly left: number; readonly top: number } | null>(
     null,
@@ -249,8 +269,51 @@ export function EditorTabBar({
       })
     : t('editor.navForward');
 
+  const parseDraggedTab = (
+    event: DragEvent,
+  ): { readonly groupId: string; readonly path: string } | null => {
+    const raw = event.dataTransfer.getData(TAB_DRAG_MIME);
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw) as { readonly groupId?: unknown; readonly path?: unknown };
+      if (typeof parsed.groupId === 'string' && typeof parsed.path === 'string' && parsed.path) {
+        return { groupId: parsed.groupId, path: parsed.path };
+      }
+    } catch {
+      return null;
+    }
+    return null;
+  };
+
+  const handleBarDragOver = (event: DragEvent<HTMLDivElement>) => {
+    if (!onMoveTab || !event.dataTransfer.types.includes(TAB_DRAG_MIME)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    setDragOverBar(true);
+  };
+
+  const handleBarDrop = (event: DragEvent<HTMLDivElement>, targetIndex?: number) => {
+    setDragOverBar(false);
+    setDragOverTabIdx(null);
+    if (!onMoveTab) return;
+    const dragged = parseDraggedTab(event);
+    if (!dragged) return;
+    event.preventDefault();
+    event.stopPropagation();
+    onMoveTab(dragged.groupId, dragged.path, targetIndex);
+  };
+
   return (
-    <div className="ce-editor-tabs-bar">
+    <div
+      className={dragOverBar ? 'ce-editor-tabs-bar ce-tab-drop-target' : 'ce-editor-tabs-bar'}
+      data-active-group={isActiveGroup ? 'true' : 'false'}
+      onDragOver={handleBarDragOver}
+      onDragLeave={() => {
+        setDragOverBar(false);
+        setDragOverTabIdx(null);
+      }}
+      onDrop={(e) => handleBarDrop(e)}
+    >
       {(onNavigateBack || onNavigateForward) && (
         <div className="ce-nav-history-group" role="group" aria-label={t('editor.navBack')}>
           <button
@@ -281,7 +344,7 @@ export function EditorTabBar({
         aria-label="Open files"
         onKeyDown={handleKeyDown}
       >
-        {tabs.map((tab) => {
+        {tabs.map((tab, tabIdx) => {
           const active = tab.path === activePath;
           const name = basename(tab.path);
           const dirHint = disambiguation.get(tab.path);
@@ -293,9 +356,27 @@ export function EditorTabBar({
           return (
             <div
               key={tab.path}
-              className="ce-editor-tab-wrap"
+              className={
+                dragOverTabIdx === tabIdx
+                  ? 'ce-editor-tab-wrap ce-editor-tab-wrap--drop-before'
+                  : 'ce-editor-tab-wrap'
+              }
               data-active={active || undefined}
               data-dirty={tab.isDirty || undefined}
+              draggable={Boolean(onMoveTab)}
+              onDragStart={(e) => {
+                if (!onMoveTab) return;
+                e.dataTransfer.setData(TAB_DRAG_MIME, JSON.stringify({ groupId, path: tab.path }));
+                e.dataTransfer.effectAllowed = 'move';
+              }}
+              onDragOver={(e) => {
+                if (!onMoveTab || !e.dataTransfer.types.includes(TAB_DRAG_MIME)) return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'move';
+                setDragOverBar(true);
+                setDragOverTabIdx(tabIdx);
+              }}
+              onDrop={(e) => handleBarDrop(e, tabIdx)}
               onContextMenu={(e) => openTabContextMenu(e, tab.path)}
               onMouseDown={(e) => {
                 if (e.button === 1) {
@@ -361,92 +442,132 @@ export function EditorTabBar({
         })}
       </div>
 
+      {(onSplitRight || onSplitDown || (isSplit && onCloseGroup)) && (
+        <div className="ce-split-actions" role="group" aria-label={t('tabs.splitRight')}>
+          {onSplitRight && (
+            <button
+              type="button"
+              className="ce-icon-btn ce-split-action-btn"
+              disabled={!activePath}
+              title={t('tabs.splitRight')}
+              aria-label={t('tabs.splitRight')}
+              onClick={() => onSplitRight(activePath ?? undefined)}
+            >
+              <Columns2 size={13} aria-hidden="true" />
+            </button>
+          )}
+          {onSplitDown && (
+            <button
+              type="button"
+              className="ce-icon-btn ce-split-action-btn"
+              disabled={!activePath}
+              title={t('tabs.splitDown')}
+              aria-label={t('tabs.splitDown')}
+              onClick={() => onSplitDown(activePath ?? undefined)}
+            >
+              <Rows2 size={13} aria-hidden="true" />
+            </button>
+          )}
+          {isSplit && onCloseGroup && (
+            <button
+              type="button"
+              className="ce-icon-btn ce-split-action-btn"
+              title={t('tabs.closeGroup')}
+              aria-label={t('tabs.closeGroup')}
+              onClick={() => onCloseGroup()}
+            >
+              <X size={13} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      )}
+
       {shouldShowTabBarOverflow({
         tabCount: tabs.length,
         recentlyClosedCount,
         dirtyCount,
       }) &&
         (onCloseOtherTabs || onCloseCleanTabs || onReopenLastClosedTab || onSaveAllDirtyTabs) && (
-        <div ref={menuWrapRef} className="ce-tabs-overflow">
-          <button
-            ref={menuBtnRef}
-            type="button"
-            className="ce-icon-btn"
-            aria-label="Tab actions"
-            aria-haspopup="menu"
-            aria-expanded={menuOpen}
-            title={`Tab actions (${tabs.length} open)`}
-            onClick={() => setMenuOpen((v) => !v)}
-          >
-            <MoreHorizontal size={13} aria-hidden="true" />
-          </button>
-          {menuOpen && (
-            <div className="ce-popover-menu" role="menu" aria-label="Tab actions">
-              <div className="ce-popover-header">{`${tabs.length} open tabs`}</div>
-              {onReopenLastClosedTab && (
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="ce-popover-item"
-                  disabled={recentlyClosedCount === 0}
-                  onClick={() => {
-                    onReopenLastClosedTab();
-                    setMenuOpen(false);
-                    menuBtnRef.current?.focus();
-                  }}
-                >
-                  {t('tabs.reopenClosed')}
-                </button>
-              )}
-              {onSaveAllDirtyTabs && (
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="ce-popover-item"
-                  disabled={dirtyCount === 0}
-                  onClick={() => {
-                    onSaveAllDirtyTabs();
-                    setMenuOpen(false);
-                    menuBtnRef.current?.focus();
-                  }}
-                >
-                  {t('tabs.saveAll')}
-                </button>
-              )}
-              {onCloseOtherTabs && activePath && (
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="ce-popover-item"
-                  disabled={!hasOtherCleanTabs}
-                  onClick={() => {
-                    onCloseOtherTabs(activePath);
-                    setMenuOpen(false);
-                    menuBtnRef.current?.focus();
-                  }}
-                >
-                  {t('tabs.closeOthers')}
-                </button>
-              )}
-              {onCloseCleanTabs && (
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="ce-popover-item"
-                  disabled={!hasAnyCleanTabs}
-                  onClick={() => {
-                    onCloseCleanTabs();
-                    setMenuOpen(false);
-                    menuBtnRef.current?.focus();
-                  }}
-                >
-                  {t('tabs.closeSaved')}
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-      )}
+          <div ref={menuWrapRef} className="ce-tabs-overflow">
+            <button
+              ref={menuBtnRef}
+              type="button"
+              className="ce-icon-btn"
+              aria-label="Tab actions"
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              title={`Tab actions (${tabs.length} open)`}
+              onClick={() => setMenuOpen((v) => !v)}
+            >
+              <MoreHorizontal size={13} aria-hidden="true" />
+            </button>
+            {menuOpen && (
+              <div className="ce-popover-menu" role="menu" aria-label="Tab actions">
+                <div className="ce-popover-header">{`${tabs.length} open tabs`}</div>
+                {onReopenLastClosedTab && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="ce-popover-item"
+                    disabled={recentlyClosedCount === 0}
+                    onClick={() => {
+                      onReopenLastClosedTab();
+                      setMenuOpen(false);
+                      menuBtnRef.current?.focus();
+                    }}
+                  >
+                    {t('tabs.reopenClosed')}
+                  </button>
+                )}
+                {onSaveAllDirtyTabs && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="ce-popover-item"
+                    disabled={dirtyCount === 0}
+                    onClick={() => {
+                      onSaveAllDirtyTabs();
+                      setMenuOpen(false);
+                      menuBtnRef.current?.focus();
+                    }}
+                  >
+                    {t('tabs.saveAll')}
+                  </button>
+                )}
+                {onCloseOtherTabs && activePath && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="ce-popover-item"
+                    disabled={!hasOtherCleanTabs}
+                    onClick={() => {
+                      onCloseOtherTabs(activePath);
+                      setMenuOpen(false);
+                      menuBtnRef.current?.focus();
+                    }}
+                  >
+                    {t('tabs.closeOthers')}
+                  </button>
+                )}
+                {onCloseCleanTabs && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="ce-popover-item"
+                    disabled={!hasAnyCleanTabs}
+                    onClick={() => {
+                      onCloseCleanTabs();
+                      setMenuOpen(false);
+                      menuBtnRef.current?.focus();
+                    }}
+                  >
+                    {t('tabs.closeSaved')}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
 
       {contextMenu &&
         portalRoot &&
@@ -525,6 +646,39 @@ export function EditorTabBar({
                   >
                     <span>{t('tabs.closeSaved')}</span>
                   </button>
+                )}
+                {(onSplitRight || onSplitDown) && (
+                  <>
+                    <div className="ce-context-sep" role="separator" />
+                    {onSplitRight && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="ce-context-item"
+                        onClick={() => {
+                          onSplitRight(contextMenu.path);
+                          setContextMenu(null);
+                        }}
+                      >
+                        <Columns2 size={13} aria-hidden="true" />
+                        <span>{t('tabs.splitRight')}</span>
+                      </button>
+                    )}
+                    {onSplitDown && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="ce-context-item"
+                        onClick={() => {
+                          onSplitDown(contextMenu.path);
+                          setContextMenu(null);
+                        }}
+                      >
+                        <Rows2 size={13} aria-hidden="true" />
+                        <span>{t('tabs.splitDown')}</span>
+                      </button>
+                    )}
+                  </>
                 )}
                 {!isExternal && (onTogglePin || onRevealInExplorer || onRevealInFileManager) && (
                   <>
