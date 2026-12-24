@@ -20,6 +20,8 @@ import {
 } from '#shared/terminal.js';
 import type {
   AgentTerminalListItem,
+  TerminalInputOptions,
+  TerminalInputResult,
   TerminalSnapshotOptions,
   TerminalSnapshotResult,
 } from '#shared/terminal/agent.js';
@@ -39,6 +41,7 @@ import {
   toPublicTerminalProfile,
   type DetectedTerminalProfile,
 } from './profiles.js';
+import { sendTerminalInput } from './agent/input-driver.js';
 import { captureTerminalSnapshot, listAgentTerminals } from './agent/observer.js';
 import { TerminalScreen } from './screen.js';
 import {
@@ -185,6 +188,14 @@ export class TerminalManager {
     options?: TerminalSnapshotOptions,
   ): Promise<TerminalSnapshotResult> {
     return captureTerminalSnapshot(this.owned(sessionId, terminalId), options);
+  }
+
+  async sendInput(
+    sessionId: string,
+    terminalId: string,
+    options: TerminalInputOptions,
+  ): Promise<TerminalInputResult> {
+    return sendTerminalInput(this.owned(sessionId, terminalId), options);
   }
 
   private async resolveTerminalCwd(baseCwd: string, cwdRelative?: string): Promise<string> {

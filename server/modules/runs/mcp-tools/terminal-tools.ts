@@ -1,10 +1,15 @@
 /**
- * @file 注册面向 Agent 的只读人工终端观测 MCP 工具（terminal_list / terminal_snapshot）。
- * @implementation 强制 atelier.terminal 插件注册期与执行期双重门禁、read/command 能力检查、会话隔离、凭据脱敏与 24K 字符上限裁剪。
- * @updated 2026-12-24T21:55:00+08:00
+ * @file 注册面向 Agent 的共享人工终端 MCP 工具（terminal_list / terminal_snapshot / terminal_input）。
+ * @implementation 强制 atelier.terminal 插件注册期与执行期双重门禁、read/command 能力检查、会话隔离、凭据脱敏与 24K 字符上限；terminal_input 额外限制主 Agent + edit 模式 + !host.native 局部审批与三段式密码提示阻断。
+ * @updated 2026-12-24T22:55:00+08:00
  */
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
+import {
+  TERMINAL_INPUT_KEYS,
+  type AgentTerminalListItem,
+  type TerminalInputAction,
+} from '#shared/terminal/agent.js';
 import { redactSecrets } from '#server/infra/tools/secret-redaction.js';
 import type { RunMcpToolHost, TerminalToolService, ToolRegistration } from './types.js';
 
@@ -15,12 +20,45 @@ const READ_ONLY_TERMINAL_ANNOTATIONS = {
   openWorldHint: false,
 } as const;
 
+const WRITE_TERMINAL_ANNOTATIONS = {
+  readOnlyHint: false,
+  destructiveHint: true,
+  idempotentHint: false,
+  openWorldHint: true,
+} as const;
+
 const MAX_OUTPUT_CHARS = 24_000;
+const MAX_INPUT_ACTIONS = 20;
+const MAX_INPUT_BYTES = 16 * 1024;
+
+const terminalInputActionSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('text'),
+    value: z.string().min(1).max(MAX_INPUT_BYTES),
+  }),
+  z.object({
+    type: z.literal('paste'),
+    value: z.string().min(1).max(MAX_INPUT_BYTES),
+  }),
+  z.object({
+    type: z.literal('key'),
+    key: z.enum(TERMINAL_INPUT_KEYS),
+  }),
+  z.object({
+    type: z.literal('wait'),
+    ms: z.number().int().min(50).max(5_000),
+  }),
+]);
 
 export type TerminalToolHost = Pick<
   RunMcpToolHost,
   'run' | 'projectId' | 'allowed' | 'isPluginEnabled' | 'verifyCurrent' | 'toolSignal'
 > & {
+  readonly native?: boolean;
+  readonly getCurrentRun?: RunMcpToolHost['getCurrentRun'];
+  readonly verifyDispatch?: RunMcpToolHost['verifyDispatch'];
+  readonly approve?: RunMcpToolHost['approve'];
+  readonly getTool?: RunMcpToolHost['getTool'];
   readonly terminals?: TerminalToolService;
 };
 
@@ -38,14 +76,42 @@ function sanitizeTerminalText(raw: string): {
   };
 }
 
-function resolveTargetTerminalId(
+function isEscapeInterrupt(action: TerminalInputAction | undefined): boolean {
+  return action?.type === 'key' && (action.key === 'Ctrl+C' || action.key === 'Escape');
+}
+
+function formatActionItem(action: TerminalInputAction): string {
+  if (action.type === 'key') return `[key: ${action.key}]`;
+  if (action.type === 'wait') return `[wait: ${action.ms}ms]`;
+  const compact = action.value.replace(/\r/g, '\\r').replace(/\n/g, '\\n');
+  const preview = compact.length > 80 ? `${compact.slice(0, 79)}…` : compact;
+  return `${action.type}(${JSON.stringify(preview)})`;
+}
+
+function formatActionsPreview(
+  target: AgentTerminalListItem,
+  actions: readonly TerminalInputAction[],
+): string {
+  const label = target.title ? `${target.title} (${target.shellName})` : target.shellName;
+  const cwd = target.liveCwd ?? target.initialCwd;
+  const steps = actions.map(formatActionItem).join(' -> ');
+  return `[terminal ${label} @ ${cwd}] ${steps}`;
+}
+
+function resolveTargetTerminal(
   terminals: TerminalToolService,
   sessionId: string,
   requestedId: string | undefined,
-): string {
-  if (requestedId) return requestedId;
+): AgentTerminalListItem {
   const listed = terminals.listForAgent(sessionId);
-  if (listed.length === 1 && listed[0]) return listed[0].terminalId;
+  if (requestedId) {
+    const found = listed.find((item) => item.terminalId === requestedId);
+    if (!found) {
+      throw new AppError('TERMINAL_NOT_FOUND', '当前会话未找到指定的终端。', 404);
+    }
+    return found;
+  }
+  if (listed.length === 1 && listed[0]) return listed[0];
   if (listed.length === 0) {
     throw new AppError('TERMINAL_NOT_FOUND', '当前会话没有打开的终端。', 404);
   }
@@ -94,14 +160,12 @@ export function registerTerminalTools(
         terminalId: z
           .uuid()
           .optional()
-          .describe(
-            'Target terminal ID from terminal_list. Optional if only one terminal is open.',
-          ),
+          .describe('Target terminal ID. Optional when the session has exactly one open terminal.'),
         view: z
           .enum(['tail', 'viewport'])
           .optional()
           .describe(
-            'Screen slice: "tail" (scrollback lines, default for normal shells) or "viewport" (1-based physical visible grid, default for alternate-screen TUI apps like nvim/herdr/btop).',
+            'Buffer view: "tail" for scrollback tail (default in normal buffer) or "viewport" for current physical screen grid (default in alternate TUI buffer).',
           ),
         maxLines: z
           .number()
@@ -109,7 +173,7 @@ export function registerTerminalTools(
           .min(1)
           .max(500)
           .optional()
-          .describe('Maximum number of lines to return (default 120, max 500).'),
+          .describe('Maximum lines to return (1..500, default 120).'),
         settleMs: z
           .number()
           .int()
@@ -117,25 +181,23 @@ export function registerTerminalTools(
           .max(5_000)
           .optional()
           .describe(
-            'Quiet settle window in ms (default 0 for immediate snapshot; >0 waits until visible viewport settles).',
+            'Milliseconds of viewport-fingerprint silence to wait before returning (0 = immediate snapshot unless pattern or waitForIdle is set).',
           ),
         pattern: z
           .string()
           .min(1)
           .max(200)
           .optional()
-          .describe(
-            'Optional substring (or regex when isRegex=true) to wait for before returning.',
-          ),
+          .describe('Optional substring or regex to wait for (matched against pre-fold text).'),
         isRegex: z
           .boolean()
           .optional()
-          .describe('Interpret pattern as a regular expression (default false).'),
+          .describe('Treat pattern as a JavaScript regular expression (default false).'),
         waitForIdle: z
           .boolean()
           .optional()
           .describe(
-            'Wait until OSC 133/633 reports command completion (prompt); automatically falls back to settleMs in TUI/alternate mode or shells without OSC integration.',
+            'Wait until OSC 133/633 reports command completion (prompt phase). Automatically falls back to settleMs (default 800ms) when OSC is inactive or in alternate TUI mode.',
           ),
         timeoutMs: z
           .number()
@@ -143,31 +205,159 @@ export function registerTerminalTools(
           .min(100)
           .max(30_000)
           .optional()
-          .describe('Maximum wait time in ms (default 5000, max 30000).'),
+          .describe('Maximum total wait duration in milliseconds (100..30000, default 5000).'),
       },
       async (args) => {
         assertTerminalPluginEnabled();
-        const signal = toolSignal();
-        signal.throwIfAborted();
-        const terminalId = resolveTargetTerminalId(terminals, sessionId, args.terminalId);
-        const snapshot = await terminals.snapshot(sessionId, terminalId, {
-          ...(args.view ? { view: args.view } : {}),
-          ...(args.maxLines !== undefined ? { maxLines: args.maxLines } : {}),
-          ...(args.settleMs !== undefined ? { settleMs: args.settleMs } : {}),
-          ...(args.pattern ? { pattern: args.pattern } : {}),
-          ...(args.isRegex !== undefined ? { isRegex: args.isRegex } : {}),
-          ...(args.waitForIdle !== undefined ? { waitForIdle: args.waitForIdle } : {}),
-          ...(args.timeoutMs !== undefined ? { timeoutMs: args.timeoutMs } : {}),
-          signal,
+        const target = resolveTargetTerminal(terminals, sessionId, args.terminalId);
+        const snap = await terminals.snapshot(sessionId, target.terminalId, {
+          view: args.view,
+          maxLines: args.maxLines,
+          settleMs: args.settleMs,
+          pattern: args.pattern,
+          isRegex: args.isRegex,
+          waitForIdle: args.waitForIdle,
+          timeoutMs: args.timeoutMs,
+          signal: toolSignal(),
         });
-        const clean = sanitizeTerminalText(snapshot.text);
+        const { text, charTruncated } = sanitizeTerminalText(snap.text);
         return {
-          ...snapshot,
-          truncated: snapshot.truncated || clean.charTruncated,
-          text: clean.text,
+          ...snap,
+          truncated: snap.truncated || charTruncated,
+          text,
         };
       },
       { annotations: READ_ONLY_TERMINAL_ANNOTATIONS },
+    ),
+  );
+
+  if (run.mode !== 'edit' || !allowed('command') || run.retryOf) {
+    return;
+  }
+
+  mcpTools.push(
+    custom(
+      'terminal_input',
+      'Send controlled interactive input actions (text, bracketed paste, special keys with automatic DECCKM SS3/CSI encoding, or short waits) to a running shared terminal in this session and return a settled snapshot. Main agent in edit mode only. Automatically stops if a password/passphrase prompt is detected (Ctrl+C and Escape remain allowed to abort).',
+      {
+        terminalId: z
+          .uuid()
+          .optional()
+          .describe('Target terminal ID. Optional when the session has exactly one open terminal.'),
+        actions: z
+          .array(terminalInputActionSchema)
+          .min(1)
+          .max(MAX_INPUT_ACTIONS)
+          .describe('Ordered batch of 1..20 input actions (text, paste, key, wait).'),
+        settleMs: z
+          .number()
+          .int()
+          .min(0)
+          .max(5_000)
+          .optional()
+          .describe('Milliseconds of quiet settle after sending input (default 500).'),
+        timeoutMs: z
+          .number()
+          .int()
+          .min(100)
+          .max(30_000)
+          .optional()
+          .describe('Maximum post-input wait duration in milliseconds (100..30000, default 5000).'),
+        view: z
+          .enum(['tail', 'viewport'])
+          .optional()
+          .describe('Buffer view for the returned post-input snapshot.'),
+        maxLines: z
+          .number()
+          .int()
+          .min(1)
+          .max(500)
+          .optional()
+          .describe('Maximum lines in the returned post-input snapshot (1..500, default 120).'),
+        reason: z
+          .string()
+          .trim()
+          .min(1)
+          .max(300)
+          .optional()
+          .describe('Short human-readable explanation shown on the approval card when required.'),
+      },
+      async (args, toolCallId) => {
+        assertTerminalPluginEnabled();
+        const assertEditMode = () => {
+          const current = host.getCurrentRun ? host.getCurrentRun() : run;
+          if (current.mode !== 'edit') {
+            throw new AppError('FORBIDDEN', '只读模式下禁止向终端写入输入。', 403);
+          }
+        };
+        assertEditMode();
+
+        const toolCall = host.getTool?.(toolCallId);
+        if (toolCall?.subagentId) {
+          throw new AppError('FORBIDDEN', '子代理禁止向人工终端写入输入。', 403);
+        }
+
+        const signal = toolSignal();
+        const target = resolveTargetTerminal(terminals, sessionId, args.terminalId);
+        if (target.state !== 'running') {
+          throw new AppError('TERMINAL_NOT_RUNNING', '终端未处于运行状态，无法写入输入。', 409);
+        }
+
+        // Stage 1: Pre-approval password prompt check (do not prompt approval for blocked input).
+        if (target.awaitingPasswordPrompt && !isEscapeInterrupt(args.actions[0])) {
+          const snap = await terminals.snapshot(sessionId, target.terminalId, {
+            view: args.view,
+            maxLines: args.maxLines,
+            settleMs: 0,
+            signal,
+          });
+          const { text, charTruncated } = sanitizeTerminalText(snap.text);
+          return {
+            ...snap,
+            reason: 'awaiting_password' as const,
+            truncated: snap.truncated || charTruncated,
+            text,
+            executedActions: 0,
+            blockedByPasswordPrompt: true,
+          };
+        }
+
+        // Local approval gate: only non-native runs invoke host.approve(kind: 'command').
+        if (!host.native && host.approve) {
+          await host.approve(
+            {
+              toolCallId,
+              kind: 'command',
+              command: formatActionsPreview(target, args.actions),
+              reason: args.reason ?? '向共享终端发送交互输入',
+            },
+            signal,
+          );
+        }
+
+        // Stage 2: Post-approval TOCTOU re-checks (approval may have waited up to 120s).
+        if (host.verifyDispatch) {
+          await host.verifyDispatch();
+        }
+        assertTerminalPluginEnabled();
+        assertEditMode();
+
+        const result = await terminals.sendInput(sessionId, target.terminalId, {
+          actions: args.actions,
+          settleMs: args.settleMs,
+          timeoutMs: args.timeoutMs,
+          view: args.view,
+          maxLines: args.maxLines,
+          signal,
+        });
+        const { text, charTruncated } = sanitizeTerminalText(result.text);
+        return {
+          ...result,
+          truncated: result.truncated || charTruncated,
+          text,
+        };
+      },
+      { annotations: WRITE_TERMINAL_ANNOTATIONS },
     ),
   );
 }

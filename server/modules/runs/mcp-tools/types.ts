@@ -15,6 +15,8 @@ import type { z } from 'zod';
 import type { RunScope } from '#shared/run/scope.js';
 import type {
   AgentTerminalListItem,
+  TerminalInputOptions,
+  TerminalInputResult,
   TerminalSnapshotOptions,
   TerminalSnapshotResult,
 } from '#shared/terminal/agent.js';
@@ -88,6 +90,11 @@ export interface TerminalToolService {
     terminalId: string,
     options?: TerminalSnapshotOptions,
   ): Promise<TerminalSnapshotResult>;
+  sendInput(
+    sessionId: string,
+    terminalId: string,
+    options: TerminalInputOptions,
+  ): Promise<TerminalInputResult>;
 }
 
 export interface TicketToolService {

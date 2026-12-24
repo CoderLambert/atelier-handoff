@@ -329,6 +329,9 @@ test('registerTerminalTools enforces atelier.terminal plugin gate and consolidat
       truncated: false,
       text: 'ANTHROPIC_API_KEY=sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789\nready',
     }),
+    sendInput: async () => {
+      throw new Error('not used');
+    },
   };
 
   // When plugin disabled at registration time, zero tools registered
@@ -643,6 +646,9 @@ test('OSC tracker edge cases, passwd prompts, and terminal tool error/capability
   const stubTerminals: NonNullable<Parameters<typeof registerTerminalTools>[0]['terminals']> = {
     listForAgent: () => items,
     snapshot: async () => {
+      throw new Error('should not be called');
+    },
+    sendInput: async () => {
       throw new Error('should not be called');
     },
   };

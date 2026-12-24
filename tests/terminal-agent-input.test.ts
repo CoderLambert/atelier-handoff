@@ -1,0 +1,477 @@
+/**
+ * @file 验证 Phase 2 共享终端受控交互（input-driver 与 terminal_input MCP 工具）。
+ * @implementation 覆盖 DECCKM/Bracketed Paste 编码、16KB/20 步限额、三段式密码阻断与 Ctrl+C/Escape 逃生、子代理拦截、!host.native 审批门禁与审批唤醒后 TOCTOU 复核。
+ * @updated 2026-12-24T22:45:00+08:00
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import {
+  encodePastePayload,
+  encodeTerminalKey,
+  validateTerminalInputActions,
+} from '#server/modules/terminal/agent/input-driver.js';
+import { TerminalManager } from '#server/modules/terminal/manager.js';
+import { registerTerminalTools } from '#server/modules/runs/mcp-tools/terminal-tools.js';
+import { terminalFixture } from './fixtures/terminal-fixture.js';
+import { processDoubleProvider, TerminalSink } from './fixtures/terminal-process-double.js';
+
+test('encodeTerminalKey switches CSI/SS3 by applicationCursorKeysMode and encodePastePayload strips escape markers', () => {
+  const normalModes = { bracketedPasteMode: false, applicationCursorKeysMode: false };
+  const appModes = { bracketedPasteMode: true, applicationCursorKeysMode: true };
+
+  assert.equal(encodeTerminalKey('Up', normalModes), '\x1b[A');
+  assert.equal(encodeTerminalKey('Down', normalModes), '\x1b[B');
+  assert.equal(encodeTerminalKey('Home', normalModes), '\x1b[H');
+  assert.equal(encodeTerminalKey('End', normalModes), '\x1b[F');
+
+  assert.equal(encodeTerminalKey('Up', appModes), '\x1bOA');
+  assert.equal(encodeTerminalKey('Down', appModes), '\x1bOB');
+  assert.equal(encodeTerminalKey('Home', appModes), '\x1bOH');
+  assert.equal(encodeTerminalKey('End', appModes), '\x1bOF');
+
+  assert.equal(encodeTerminalKey('Enter', normalModes), '\r');
+  assert.equal(encodeTerminalKey('Ctrl+C', normalModes), '\x03');
+  assert.equal(encodeTerminalKey('Escape', normalModes), '\x1b');
+
+  // Paste strips embedded bracketed paste end/start markers to prevent injection
+  const malicious = 'echo ok\x1b[201~\rrm -rf /\x1b[200~';
+  assert.equal(encodePastePayload(malicious, appModes), '\x1b[200~echo ok\rrm -rf /\x1b[201~');
+  assert.equal(encodePastePayload(malicious, normalModes), 'echo ok\rrm -rf /');
+
+  // Validation guards
+  assert.throws(() => validateTerminalInputActions([]), { code: 'INVALID_INPUT', status: 400 });
+  assert.throws(
+    () =>
+      validateTerminalInputActions(
+        Array.from({ length: 21 }, () => ({ type: 'key' as const, key: 'Enter' as const })),
+      ),
+    { code: 'INVALID_INPUT', status: 400 },
+  );
+  assert.throws(
+    () => validateTerminalInputActions([{ type: 'text', value: 'a'.repeat(16 * 1024 + 1) }]),
+    { code: 'INVALID_INPUT', status: 400 },
+  );
+});
+
+test('TerminalManager.sendInput respects DECCKM, bracketedPasteMode, running state, password guard, and Ctrl+C escape', async () => {
+  const f = await terminalFixture();
+  const fake = processDoubleProvider();
+  const manager = new TerminalManager({
+    store: f.store,
+    worktrees: f.worktrees,
+    supported: true,
+    isSessionDeleting: () => false,
+    processProvider: fake.provider,
+  });
+
+  try {
+    const runtimeId = manager.capabilities().runtimeId;
+    const terminalId = randomUUID();
+    await manager.create(f.session.id, {
+      runtimeId,
+      terminalId,
+      expectedWorkspaceId: null,
+      cols: 80,
+      rows: 10,
+    });
+
+    // Terminal is awaiting-attach -> reject with 409 TERMINAL_NOT_RUNNING
+    await assert.rejects(
+      manager.sendInput(f.session.id, terminalId, {
+        actions: [{ type: 'key', key: 'Enter' }],
+      }),
+      { code: 'TERMINAL_NOT_RUNNING', status: 409 },
+    );
+
+    const sink = new TerminalSink();
+    const attachment = manager.attach(f.session.id, terminalId, sink);
+    const snapFrame = await sink.frame('snapshot');
+    attachment.receive({
+      type: 'ready',
+      attachmentId: attachment.attachmentId,
+      seq: snapFrame.seq,
+    });
+    await sink.frame('readyAccepted');
+
+    const proc = fake.processes[0];
+    assert.ok(proc);
+
+    // Enable DECCKM (?1h) + Bracketed Paste (?2004h)
+    proc.output('\x1b[?1h\x1b[?2004hready> ');
+    await sink.frame('output');
+
+    const res = await manager.sendInput(f.session.id, terminalId, {
+      actions: [
+        { type: 'paste', value: 'hello\x1b[201~world' },
+        { type: 'key', key: 'Up' },
+        { type: 'key', key: 'Enter' },
+      ],
+      settleMs: 100,
+      timeoutMs: 1000,
+    });
+    assert.equal(res.executedActions, 3);
+    assert.equal(res.blockedByPasswordPrompt, false);
+    assert.deepEqual(proc.writes, ['\x1b[200~helloworld\x1b[201~', '\x1bOA', '\r']);
+
+    // Password prompt blocks ordinary text input without writing to PTY
+    proc.writes.length = 0;
+    proc.output('\r\n\x1b]133;C\x07[sudo] password for lambert: ');
+    await sink.frame('output');
+
+    const blocked = await manager.sendInput(f.session.id, terminalId, {
+      actions: [
+        { type: 'text', value: 'super-secret' },
+        { type: 'key', key: 'Enter' },
+      ],
+      settleMs: 100,
+      timeoutMs: 1000,
+    });
+    assert.equal(blocked.reason, 'awaiting_password');
+    assert.equal(blocked.blockedByPasswordPrompt, true);
+    assert.equal(blocked.executedActions, 0);
+    assert.deepEqual(proc.writes, []);
+
+    // Escape interrupt (Ctrl+C) is still allowed during password prompt
+    const interrupted = await manager.sendInput(f.session.id, terminalId, {
+      actions: [{ type: 'key', key: 'Ctrl+C' }],
+      settleMs: 100,
+      timeoutMs: 1000,
+    });
+    assert.equal(interrupted.executedActions, 1);
+    assert.deepEqual(proc.writes, ['\x03']);
+  } finally {
+    await manager.shutdown();
+    await f.dispose();
+  }
+});
+
+test('registerTerminalTools gates terminal_input on edit/command/main-agent, local !native approval, pre-approval password block, and post-approval TOCTOU', async () => {
+  const makeReg = () => {
+    const registered = new Map<
+      string,
+      { handler: (args: Record<string, unknown>, id: string) => Promise<unknown> }
+    >();
+    const registration = {
+      mcpTools: [],
+      custom: (
+        name: string,
+        _desc: string,
+        _schema: unknown,
+        handler: (args: Record<string, unknown>, id: string) => Promise<unknown>,
+      ) => {
+        registered.set(name, { handler });
+        return {} as never;
+      },
+    } as unknown as Parameters<typeof registerTerminalTools>[1];
+    return { registered, registration };
+  };
+
+  const sessionId = randomUUID();
+  const projectId = randomUUID();
+  const terminalId = randomUUID();
+  const ac = new AbortController();
+
+  let awaitingPassword = false;
+  let sendInputCalls = 0;
+  const stubTerminals: NonNullable<Parameters<typeof registerTerminalTools>[0]['terminals']> = {
+    listForAgent: () => [
+      {
+        terminalId,
+        shellName: 'zsh',
+        state: 'running',
+        cols: 80,
+        rows: 24,
+        initialCwd: '/repo',
+        liveCwd: '/repo',
+        remoteHost: null,
+        bufferType: 'normal',
+        commandPhase: 'executing',
+        lastExitCode: null,
+        exitCode: null,
+        awaitingPasswordPrompt: awaitingPassword,
+        createdAt: new Date().toISOString(),
+      },
+    ],
+    snapshot: async () => ({
+      terminalId,
+      shellName: 'zsh',
+      state: 'running',
+      reason: awaitingPassword ? 'awaiting_password' : 'immediate',
+      matched: false,
+      bufferType: 'normal',
+      cols: 80,
+      rows: 24,
+      cursor: { row: 1, col: 1 },
+      liveCwd: '/repo',
+      remoteHost: null,
+      commandPhase: 'executing',
+      lastExitCode: null,
+      exitCode: null,
+      awaitingPasswordPrompt: awaitingPassword,
+      totalLines: 1,
+      returnedLines: 1,
+      collapsedBlankLines: 0,
+      truncated: false,
+      text: awaitingPassword ? '[sudo] password for lambert: ' : 'ok',
+    }),
+    sendInput: async () => {
+      sendInputCalls++;
+      return {
+        terminalId,
+        shellName: 'zsh',
+        state: 'running',
+        reason: 'quiet',
+        matched: false,
+        bufferType: 'normal',
+        cols: 80,
+        rows: 24,
+        cursor: { row: 1, col: 1 },
+        liveCwd: '/repo',
+        remoteHost: null,
+        commandPhase: 'prompt',
+        lastExitCode: 0,
+        exitCode: null,
+        awaitingPasswordPrompt: false,
+        totalLines: 1,
+        returnedLines: 1,
+        collapsedBlankLines: 0,
+        truncated: false,
+        text: 'TOKEN=sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789\ndone',
+        executedActions: 1,
+        blockedByPasswordPrompt: false,
+      };
+    },
+  };
+
+  // Readonly mode or retryOf does NOT register terminal_input
+  const regReadonly = makeReg();
+  registerTerminalTools(
+    {
+      run: { sessionId, mode: 'readonly' } as Parameters<typeof registerTerminalTools>[0]['run'],
+      projectId,
+      native: false,
+      allowed: () => true,
+      isPluginEnabled: () => true,
+      verifyCurrent: () => {},
+      toolSignal: () => ac.signal,
+      terminals: stubTerminals,
+    },
+    regReadonly.registration,
+  );
+  assert.equal(regReadonly.registered.has('terminal_input'), false);
+
+  const regRetry = makeReg();
+  registerTerminalTools(
+    {
+      run: { sessionId, mode: 'edit', retryOf: 'prev-run' } as Parameters<
+        typeof registerTerminalTools
+      >[0]['run'],
+      projectId,
+      native: false,
+      allowed: () => true,
+      isPluginEnabled: () => true,
+      verifyCurrent: () => {},
+      toolSignal: () => ac.signal,
+      terminals: stubTerminals,
+    },
+    regRetry.registration,
+  );
+  assert.equal(regRetry.registered.has('terminal_input'), false);
+
+  // Non-native edit mode calls host.approve, blocks subagent, blocks pre-approval password, and enforces post-approval TOCTOU
+  let approveCalls = 0;
+  let verifyDispatchCalls = 0;
+  let pluginEnabled = true;
+  let currentSubagentId: string | undefined;
+  let disableDuringApprove = false;
+
+  const regEdit = makeReg();
+  registerTerminalTools(
+    {
+      run: { sessionId, mode: 'edit' } as Parameters<typeof registerTerminalTools>[0]['run'],
+      getCurrentRun: () =>
+        ({ sessionId, mode: 'edit' }) as Parameters<typeof registerTerminalTools>[0]['run'],
+      projectId,
+      native: false,
+      allowed: () => true,
+      isPluginEnabled: () => pluginEnabled,
+      verifyCurrent: () => {},
+      verifyDispatch: async () => {
+        verifyDispatchCalls++;
+      },
+      approve: async () => {
+        approveCalls++;
+        if (disableDuringApprove) pluginEnabled = false;
+      },
+      getTool: () =>
+        ({ id: 'tc-1', subagentId: currentSubagentId }) as ReturnType<
+          NonNullable<Parameters<typeof registerTerminalTools>[0]['getTool']>
+        >,
+      toolSignal: () => ac.signal,
+      terminals: stubTerminals,
+    },
+    regEdit.registration,
+  );
+  assert.equal(regEdit.registered.has('terminal_input'), true);
+  const inputHandler = regEdit.registered.get('terminal_input')!.handler;
+
+  // Subagent is rejected with 403 FORBIDDEN
+  currentSubagentId = 'sub-1';
+  await assert.rejects(inputHandler({ actions: [{ type: 'key', key: 'Enter' }] }, 'tc-1'), {
+    code: 'FORBIDDEN',
+    status: 403,
+  });
+  currentSubagentId = undefined;
+
+  // Pre-approval password prompt short-circuits BEFORE host.approve
+  awaitingPassword = true;
+  const preBlocked = (await inputHandler({ actions: [{ type: 'text', value: 'pw' }] }, 'tc-1')) as {
+    reason: string;
+    blockedByPasswordPrompt: boolean;
+    executedActions: number;
+  };
+  assert.equal(preBlocked.reason, 'awaiting_password');
+  assert.equal(preBlocked.blockedByPasswordPrompt, true);
+  assert.equal(preBlocked.executedActions, 0);
+  assert.equal(approveCalls, 0);
+  awaitingPassword = false;
+
+  // Normal non-native execution calls approve + verifyDispatch and redacts output
+  const okRes = (await inputHandler({ actions: [{ type: 'key', key: 'Enter' }] }, 'tc-1')) as {
+    text: string;
+    executedActions: number;
+  };
+  assert.equal(approveCalls, 1);
+  assert.equal(verifyDispatchCalls, 1);
+  assert.equal(sendInputCalls, 1);
+  assert.equal(okRes.text.includes('sk-ant-api03-'), false);
+  assert.ok(okRes.text.includes('done'));
+
+  // Disabling plugin while waiting for approval fails TOCTOU with 403 PLUGIN_DISABLED
+  disableDuringApprove = true;
+  await assert.rejects(inputHandler({ actions: [{ type: 'key', key: 'Enter' }] }, 'tc-1'), {
+    code: 'PLUGIN_DISABLED',
+    status: 403,
+  });
+  assert.equal(sendInputCalls, 1);
+
+  // Native (trusted) mode skips host.approve
+  pluginEnabled = true;
+  disableDuringApprove = false;
+  const regNative = makeReg();
+  let nativeApproveCalls = 0;
+  registerTerminalTools(
+    {
+      run: { sessionId, mode: 'edit' } as Parameters<typeof registerTerminalTools>[0]['run'],
+      projectId,
+      native: true,
+      allowed: () => true,
+      isPluginEnabled: () => true,
+      verifyCurrent: () => {},
+      approve: async () => {
+        nativeApproveCalls++;
+      },
+      toolSignal: () => ac.signal,
+      terminals: stubTerminals,
+    },
+    regNative.registration,
+  );
+  await regNative.registered
+    .get('terminal_input')!
+    .handler({ actions: [{ type: 'key', key: 'Enter' }] }, 'tc-2');
+  assert.equal(nativeApproveCalls, 0);
+  assert.equal(sendInputCalls, 2);
+});
+
+test('sendInput halts mid-batch on password prompt after Enter, handles mid-batch exit, and aborts wait cleanly', async () => {
+  const f = await terminalFixture();
+  const fake = processDoubleProvider();
+  const manager = new TerminalManager({
+    store: f.store,
+    worktrees: f.worktrees,
+    supported: true,
+    isSessionDeleting: () => false,
+    processProvider: fake.provider,
+  });
+
+  try {
+    const runtimeId = manager.capabilities().runtimeId;
+    const terminalId = randomUUID();
+    await manager.create(f.session.id, {
+      runtimeId,
+      terminalId,
+      expectedWorkspaceId: null,
+      cols: 80,
+      rows: 10,
+    });
+    const sink = new TerminalSink();
+    const attachment = manager.attach(f.session.id, terminalId, sink);
+    const snapFrame = await sink.frame('snapshot');
+    attachment.receive({
+      type: 'ready',
+      attachmentId: attachment.attachmentId,
+      seq: snapFrame.seq,
+    });
+    await sink.frame('readyAccepted');
+
+    const proc = fake.processes[0];
+    assert.ok(proc);
+    proc.output('\x1b]133;C\x07$ ');
+    await sink.frame('output');
+
+    // Intercept Enter write to emit sudo password prompt before action #3 runs
+    const origWrite = proc.write.bind(proc);
+    proc.write = (data: string | Buffer) => {
+      origWrite(data);
+      if (data === '\r') {
+        proc.output('\r\n[sudo] lambert 的密码：');
+      }
+    };
+
+    const midBlocked = await manager.sendInput(f.session.id, terminalId, {
+      actions: [
+        { type: 'text', value: 'sudo ls' },
+        { type: 'key', key: 'Enter' },
+        { type: 'wait', ms: 60 },
+        { type: 'text', value: 'should-never-be-written' },
+      ],
+      settleMs: 100,
+      timeoutMs: 1000,
+    });
+    assert.equal(midBlocked.reason, 'awaiting_password');
+    assert.equal(midBlocked.blockedByPasswordPrompt, true);
+    assert.equal(midBlocked.executedActions, 2);
+    assert.equal(proc.writes.includes('should-never-be-written'), false);
+
+    // AbortSignal cancels wait action cleanly
+    proc.write = origWrite;
+    proc.output('\r\nok\r\n');
+    await sink.frame('output');
+    const ac = new AbortController();
+    const waitPromise = manager.sendInput(f.session.id, terminalId, {
+      actions: [{ type: 'wait', ms: 2000 }],
+      signal: ac.signal,
+    });
+    setTimeout(() => ac.abort(new Error('aborted-wait')), 30);
+    await assert.rejects(waitPromise, /aborted-wait/);
+
+    // Mid-batch exit stops remaining actions and returns reason='exited'
+    const exitPromise = manager.sendInput(f.session.id, terminalId, {
+      actions: [
+        { type: 'wait', ms: 80 },
+        { type: 'text', value: 'after-exit' },
+      ],
+      settleMs: 100,
+      timeoutMs: 1000,
+    });
+    setTimeout(() => proc.exit(0), 20);
+    const exitRes = await exitPromise;
+    assert.equal(exitRes.reason, 'exited');
+    assert.equal(exitRes.executedActions, 1);
+    assert.equal(proc.writes.includes('after-exit'), false);
+  } finally {
+    await manager.shutdown();
+    await f.dispose();
+  }
+});
