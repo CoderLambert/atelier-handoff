@@ -14,6 +14,8 @@ import {
 } from './monaco-theme-sync';
 import {
   ATELIER_LSP_MARKER_OWNER,
+  attachModelToBackendLsp,
+  getModelLspContext,
   isBackendLspFile,
   mapFilePathToMonacoLanguage,
   mapLspDiagnosticsToMarkers,
@@ -240,4 +242,119 @@ test('mapLspDocumentSymbolsToMonaco converts 1-based LSP kinds and nests childre
   assert.equal(tree[1]?.name, 'helperFn');
   assert.equal(tree[1]?.kind, 11);
   assert.equal(tree[1]?.children?.length, 0);
+});
+
+test('attachModelToBackendLsp ref-counts shared ITextModel across split panes', async () => {
+  let content = 'const a = 1;\n';
+  let altVersion = 1;
+  const markerCalls: Array<readonly unknown[]> = [];
+  let syncCalls = 0;
+  let closeCalls = 0;
+  let diagFetchCalls = 0;
+  let subCalls = 0;
+  let unsubCalls = 0;
+
+  const fakeModel = {
+    uri: { toString: () => 'atelier://proj-split/src/shared.ts' },
+    getLanguageId: () => 'typescript',
+    getValue: () => content,
+    getAlternativeVersionId: () => altVersion,
+    isDisposed: () => false,
+  } as unknown as Parameters<typeof attachModelToBackendLsp>[1];
+
+  const fakeMonaco = {
+    MarkerSeverity: { Hint: 1, Info: 2, Warning: 4, Error: 8 },
+    editor: {
+      setModelMarkers: (_m: unknown, _owner: string, markers: readonly unknown[]) => {
+        markerCalls.push(markers);
+      },
+      registerEditorOpener: () => ({ dispose: () => {} }),
+    },
+    languages: {
+      registerHoverProvider: () => ({ dispose: () => {} }),
+      registerDefinitionProvider: () => ({ dispose: () => {} }),
+      registerTypeDefinitionProvider: () => ({ dispose: () => {} }),
+      registerImplementationProvider: () => ({ dispose: () => {} }),
+      registerReferenceProvider: () => ({ dispose: () => {} }),
+      registerCompletionItemProvider: () => ({ dispose: () => {} }),
+      registerSignatureHelpProvider: () => ({ dispose: () => {} }),
+      registerRenameProvider: () => ({ dispose: () => {} }),
+      registerDocumentSymbolProvider: () => ({ dispose: () => {} }),
+      registerCodeActionProvider: () => ({ dispose: () => {} }),
+      registerDocumentFormattingEditProvider: () => ({ dispose: () => {} }),
+    },
+  } as unknown as Parameters<typeof attachModelToBackendLsp>[0];
+
+  const deps = {
+    syncDocument: async () => {
+      syncCalls += 1;
+    },
+    closeDocument: async () => {
+      closeCalls += 1;
+    },
+    getDiagnostics: async () => {
+      diagFetchCalls += 1;
+      return { diagnostics: [] };
+    },
+    subscribeDiagnostics: () => {
+      subCalls += 1;
+      return () => {
+        unsubCalls += 1;
+      };
+    },
+    getStatus: async () => ({ servers: [] }),
+  };
+
+  const editorA = { id: 'pane-a' } as unknown as NonNullable<
+    Parameters<typeof attachModelToBackendLsp>[2]['editor']
+  >;
+  const editorB = { id: 'pane-b' } as unknown as NonNullable<
+    Parameters<typeof attachModelToBackendLsp>[2]['editor']
+  >;
+
+  const handleA = attachModelToBackendLsp(
+    fakeMonaco,
+    fakeModel,
+    { projectId: 'proj-split', filePath: 'src/shared.ts', editor: editorA },
+    deps,
+  );
+  const handleB = attachModelToBackendLsp(
+    fakeMonaco,
+    fakeModel,
+    { projectId: 'proj-split', filePath: 'src/shared.ts', editor: editorB },
+    deps,
+  );
+
+  // Second pane attaching same model reuses diagnostics subscription instead of duplicating it.
+  assert.equal(diagFetchCalls, 1);
+  assert.equal(subCalls, 1);
+
+  // Trigger a dirty edit so closeDocument would fire on final dispose.
+  content = 'const a = 2;\n';
+  altVersion = 2;
+  await handleA.flushSyncNow();
+  assert.equal(syncCalls, 1);
+
+  // Disposing pane A must NOT clear markers, delete model context, or send didClose while pane B is alive.
+  markerCalls.length = 0;
+  handleA.dispose();
+  handleA.dispose(); // idempotent double-dispose
+  assert.ok(getModelLspContext(fakeModel), 'model context must stay alive for surviving pane B');
+  assert.equal(closeCalls, 0, 'didClose must NOT be sent while pane B is still mounted');
+  assert.equal(unsubCalls, 0, 'diagnostics SSE must stay subscribed for pane B');
+  assert.equal(markerCalls.length, 0, 'markers must NOT be cleared while pane B is still mounted');
+
+  // Pane B can still flush sync cleanly.
+  content = 'const a = 3;\n';
+  altVersion = 3;
+  await handleB.flushSyncNow();
+  assert.equal(syncCalls, 2);
+
+  // Disposing last pane B tears down LSP cleanly.
+  handleB.dispose();
+  assert.equal(getModelLspContext(fakeModel), undefined);
+  assert.equal(unsubCalls, 1);
+  assert.equal(closeCalls, 1);
+  assert.equal(markerCalls.length, 1);
+  assert.deepEqual(markerCalls[0], []);
 });

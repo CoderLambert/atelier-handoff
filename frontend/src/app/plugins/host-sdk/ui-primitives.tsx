@@ -1,14 +1,16 @@
 /**
  * @file 为 Tier 2 受信宿主扩展提供类型安全的原生 Atelier UI 原语适配器集合。
  * @implementation 将宿主共享的 DiffBlock、CodeViewer、CodeEditor、SchemaViewer、FilePreview、Button、Badge、Input、Switch 包装为满足 AtelierHostUiPrimitives 契约的冻结对象，避免双重类型断言并保持 shared 层零 React 依赖。
- * @updated 2026-12-22T18:22:00-08:00
+ * @updated 2026-12-23T20:14:00-08:00
  */
-import { lazy, Suspense, type ReactNode } from 'react';
+import { Fragment, lazy, Suspense, type ReactNode } from 'react';
+import { Group, Panel, Separator } from 'react-resizable-panels';
 import type {
   AtelierHostBadgeProps,
   AtelierHostButtonProps,
   AtelierHostFilePreviewProps,
   AtelierHostInputProps,
+  AtelierHostSplitPaneProps,
   AtelierHostSwitchProps,
   AtelierHostUiPrimitives,
 } from '@shared/plugins';
@@ -155,6 +157,62 @@ function HostPluginSwitch({
   );
 }
 
+function HostPluginSplitPane({
+  orientation,
+  panes,
+  className,
+  onLayoutChanged,
+}: AtelierHostSplitPaneProps) {
+  const isHorizontal = orientation === 'horizontal';
+  const separatorClass = isHorizontal
+    ? 'w-[5px] shrink-0 cursor-col-resize relative flex items-center justify-center bg-transparent before:content-[""] before:w-px before:h-full before:bg-[var(--ui-border)] hover:before:w-[2px] hover:before:bg-[var(--ui-primary)] focus-visible:outline-none focus-visible:before:w-[2px] focus-visible:before:bg-[var(--ui-primary)] transition-colors'
+    : 'h-[5px] shrink-0 cursor-row-resize relative flex items-center justify-center bg-transparent before:content-[""] before:h-px before:w-full before:bg-[var(--ui-border)] hover:before:h-[2px] hover:before:bg-[var(--ui-primary)] focus-visible:outline-none focus-visible:before:h-[2px] focus-visible:before:bg-[var(--ui-primary)] transition-colors';
+
+  return (
+    <Group
+      orientation={orientation}
+      className={
+        className ? `h-full w-full min-h-0 min-w-0 ${className}` : 'h-full w-full min-h-0 min-w-0'
+      }
+      onLayoutChanged={
+        onLayoutChanged
+          ? (sizes, meta) => {
+              if (!meta.isUserInteraction) return;
+              const fallback = panes.length > 0 ? 100 / panes.length : 100;
+              const nextSizes = panes.map((pane) => {
+                const measured = sizes[pane.id];
+                return typeof measured === 'number' && Number.isFinite(measured)
+                  ? measured
+                  : (pane.defaultSize ?? fallback);
+              });
+              onLayoutChanged(nextSizes);
+            }
+          : undefined
+      }
+    >
+      {panes.map((pane, idx) => (
+        <Fragment key={pane.id}>
+          {idx > 0 ? (
+            <Separator
+              id={`split-sep-${pane.id}`}
+              className={separatorClass}
+              aria-label={isHorizontal ? 'Resize horizontal split' : 'Resize vertical split'}
+            />
+          ) : null}
+          <Panel
+            id={pane.id}
+            defaultSize={pane.defaultSize !== undefined ? `${pane.defaultSize}%` : undefined}
+            minSize={`${pane.minSize ?? 15}%`}
+            className="min-h-0 min-w-0 flex flex-col"
+          >
+            {pane.content as ReactNode}
+          </Panel>
+        </Fragment>
+      ))}
+    </Group>
+  );
+}
+
 export const HOST_UI_COMPONENTS: Readonly<AtelierHostUiPrimitives> = Object.freeze({
   DiffBlock,
   CodeViewer,
@@ -165,4 +223,5 @@ export const HOST_UI_COMPONENTS: Readonly<AtelierHostUiPrimitives> = Object.free
   Badge: HostPluginBadge,
   Input: HostPluginInput,
   Switch: HostPluginSwitch,
+  SplitPane: HostPluginSplitPane,
 });

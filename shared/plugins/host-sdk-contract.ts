@@ -1,7 +1,7 @@
 /**
  * @file 定义 Tier 2 受信宿主扩展（Trusted Host Extension）版本化前端 SDK 与模块激活契约。
  * @implementation 约束插件 ESM 入口的 activate(sdk) 签名、冻结版 AtelierHostSDK 能力边界、Slot/Surface/Toast/共享 UI 原语契约以及宿主单实例 React 桥接全局键名，保持 shared 层零 React 依赖。
- * @updated 2026-12-23T04:05:00-08:00
+ * @updated 2026-12-23T20:14:00-08:00
  */
 import type { GitPanelTab, WorkbenchPanelId } from '../actions/types.js';
 import type {
@@ -304,6 +304,12 @@ export interface AtelierHostCodeEditorProps {
   };
   /** Optional workbench command bridge invoked by Vim/Nvim Ex commands and leader mappings. */
   readonly onVimCommand?: (command: AtelierEditorVimCommand) => void;
+  /** Keep the underlying Monaco ITextModel alive on unmount so split panes can share it safely. Defaults to true. */
+  readonly keepCurrentModel?: boolean;
+  /** Per-pane view-state cache key (e.g. `${groupId}::${filePath}`) for independent scroll, cursor, and fold state. */
+  readonly viewStateKey?: string;
+  /** Invoked when this editor pane receives text or widget focus. */
+  readonly onFocus?: () => void;
 }
 
 export interface AtelierHostSchemaViewerProps {
@@ -413,6 +419,23 @@ export interface AtelierRegisteredFileViewer {
   readonly render: (props: AtelierFileViewerRenderProps) => unknown;
 }
 
+export interface AtelierHostSplitPaneItem {
+  readonly id: string;
+  /** Percentage size in [0, 100]. */
+  readonly defaultSize?: number;
+  /** Minimum percentage size in [0, 100]. Defaults to 15. */
+  readonly minSize?: number;
+  readonly content: unknown;
+}
+
+export interface AtelierHostSplitPaneProps {
+  readonly orientation: 'horizontal' | 'vertical';
+  readonly panes: readonly AtelierHostSplitPaneItem[];
+  readonly className?: string;
+  /** Called after user-driven resize finishes with percentage sizes aligned to `panes`. */
+  readonly onLayoutChanged?: (sizes: readonly number[]) => void;
+}
+
 export interface AtelierHostUiPrimitives {
   readonly DiffBlock: (props: AtelierHostDiffBlockProps) => unknown;
   readonly CodeViewer: (props: AtelierHostCodeViewerProps) => unknown;
@@ -423,6 +446,7 @@ export interface AtelierHostUiPrimitives {
   readonly Badge: (props: AtelierHostBadgeProps) => unknown;
   readonly Input: (props: AtelierHostInputProps) => unknown;
   readonly Switch: (props: AtelierHostSwitchProps) => unknown;
+  readonly SplitPane: (props: AtelierHostSplitPaneProps) => unknown;
 }
 
 export interface AtelierHostStorageApi {

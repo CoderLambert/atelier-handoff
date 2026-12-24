@@ -1,7 +1,7 @@
 /**
  * @file 基于原版 Monaco 与 @monaco-editor/react 的懒加载可编辑代码编辑器实现。
  * @implementation 离线加载本地 Monaco，同步宿主 6 套主题，接入后端多 LSP 诊断/定义/引用/Hover/补全桥接、MonacoExtensionHost 前端扩展热插拔以及 Cmd/Ctrl+S 只读保护保存。
- * @updated 2026-12-23T08:59:00-08:00
+ * @updated 2026-12-23T20:14:00-08:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Editor, { type OnMount } from '@monaco-editor/react';
@@ -25,7 +25,13 @@ import { ensureMonacoConfigured } from './monaco-setup';
 import { ATELIER_MONACO_THEME_NAME, observeAtelierMonacoTheme } from './monaco-theme-sync';
 import { buildAtelierModelUri, isExternalVirtualPath } from './monaco-uri';
 import { ensureShikiLanguageHighlighter, isShikiFallbackLanguage } from './shiki-monaco';
-import { applyLspWorkspaceEdit, executeLspCommand, formatLspDocument, getLspCodeActions, readProjectFileContent } from '@/api/lsp';
+import {
+  applyLspWorkspaceEdit,
+  executeLspCommand,
+  formatLspDocument,
+  getLspCodeActions,
+  readProjectFileContent,
+} from '@/api/lsp';
 import { registerAtelierTextModelServiceDelegate } from './monaco-peek-layout';
 import { createAtelierTextModelService, parseAtelierModelUri } from './monaco-text-model-service';
 import { hostToastStore } from '@components/ui/toast-store';
@@ -68,6 +74,22 @@ import {
   type AttachedModelLspHandle,
 } from './monaco-lsp-bridge';
 
+const inFlightSaves = new Set<string>();
+const MAX_CACHED_VIEW_STATES = 120;
+const viewStateByKey = new Map<string, Monaco.editor.ICodeEditorViewState>();
+
+function saveCachedViewState(key: string, state: Monaco.editor.ICodeEditorViewState | null): void {
+  if (!key || !state) return;
+  if (viewStateByKey.has(key)) {
+    viewStateByKey.delete(key);
+  }
+  viewStateByKey.set(key, state);
+  if (viewStateByKey.size > MAX_CACHED_VIEW_STATES) {
+    const oldest = viewStateByKey.keys().next().value;
+    if (oldest !== undefined) viewStateByKey.delete(oldest);
+  }
+}
+
 export default function CodeEditorMonaco({
   value,
   filePath,
@@ -94,6 +116,9 @@ export default function CodeEditorMonaco({
   onMarkersChange,
   editorActionRequest,
   onVimCommand,
+  keepCurrentModel = true,
+  viewStateKey,
+  onFocus,
 }: AtelierHostCodeEditorProps) {
   const monacoRef = useRef<typeof Monaco | null>(null);
   const { locale } = useUiTranslation('plugins');
@@ -125,6 +150,9 @@ export default function CodeEditorMonaco({
   const onSelectionChangeRef = useRef(onSelectionChange);
   const onMarkersChangeRef = useRef(onMarkersChange);
   const onVimCommandRef = useRef(onVimCommand);
+  const onFocusRef = useRef(onFocus);
+  const viewStateKeyRef = useRef(viewStateKey);
+  const focusDisposablesRef = useRef<Monaco.IDisposable[]>([]);
   const filePathRef = useRef(filePath);
   const projectIdRef = useRef(projectId);
   const resolvedLanguageRef = useRef<string>('');
@@ -142,6 +170,8 @@ export default function CodeEditorMonaco({
   onSelectionChangeRef.current = onSelectionChange;
   onMarkersChangeRef.current = onMarkersChange;
   onVimCommandRef.current = onVimCommand;
+  onFocusRef.current = onFocus;
+  viewStateKeyRef.current = viewStateKey;
   filePathRef.current = filePath;
   projectIdRef.current = projectId;
   readOnlyRef.current = readOnly;
@@ -436,11 +466,15 @@ export default function CodeEditorMonaco({
 
   const triggerSaveWithFormat = useCallback((editor: Parameters<OnMount>[0]): Promise<boolean> => {
     if (readOnlyRef.current || savingRef.current) return Promise.resolve(false);
+    const activeProjectId = projectIdRef.current;
+    const activeFilePath = filePathRef.current;
+    const saveLockKey =
+      activeProjectId && activeFilePath ? `${activeProjectId}::${activeFilePath}` : null;
+    if (saveLockKey && inFlightSaves.has(saveLockKey)) return Promise.resolve(false);
     savingRef.current = true;
+    if (saveLockKey) inFlightSaves.add(saveLockKey);
     return (async (): Promise<boolean> => {
       try {
-        const activeProjectId = projectIdRef.current;
-        const activeFilePath = filePathRef.current;
         const targetModel = editor.getModel();
         let finalValue: string;
         if (activeProjectId && activeFilePath) {
@@ -488,6 +522,7 @@ export default function CodeEditorMonaco({
         }
       } finally {
         savingRef.current = false;
+        if (saveLockKey) inFlightSaves.delete(saveLockKey);
       }
     })();
   }, []);
@@ -567,7 +602,6 @@ export default function CodeEditorMonaco({
       }
     })();
   }, []);
-
 
   const triggerAutoFixAll = useCallback((editor: Parameters<OnMount>[0]) => {
     if (readOnlyRef.current || autoFixingRef.current) return;
@@ -949,8 +983,39 @@ export default function CodeEditorMonaco({
     ) {
       pendingRevealRef.current = effectiveRevealTarget;
     }
+    for (const d of focusDisposablesRef.current) d.dispose();
+    focusDisposablesRef.current = [
+      editor.onDidFocusEditorText(() => onFocusRef.current?.()),
+      editor.onDidFocusEditorWidget(() => onFocusRef.current?.()),
+    ];
+
+    const initialViewKey = viewStateKeyRef.current;
+    if (initialViewKey && !pendingRevealRef.current) {
+      const saved = viewStateByKey.get(initialViewKey);
+      if (saved) {
+        editor.restoreViewState(saved);
+      }
+    }
+
     flushPendingReveal(editor);
   };
+
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (!editorMounted || !editor || !viewStateKey) return;
+    if (!pendingRevealRef.current) {
+      const saved = viewStateByKey.get(viewStateKey);
+      if (saved) {
+        editor.restoreViewState(saved);
+      }
+    }
+    return () => {
+      const currentEditor = editorRef.current;
+      if (currentEditor) {
+        saveCachedViewState(viewStateKey, currentEditor.saveViewState());
+      }
+    };
+  }, [editorMounted, viewStateKey]);
 
   useEffect(() => {
     return () => {
@@ -960,6 +1025,10 @@ export default function CodeEditorMonaco({
         disposable.dispose();
       }
       navActionDisposablesRef.current = [];
+      for (const disposable of focusDisposablesRef.current) {
+        disposable.dispose();
+      }
+      focusDisposablesRef.current = [];
       extEditorHandleRef.current?.dispose();
       extEditorHandleRef.current = null;
       lspHandleRef.current?.dispose();
@@ -1032,6 +1101,7 @@ export default function CodeEditorMonaco({
         <Editor
           defaultValue={editorValue}
           path={modelPath}
+          keepCurrentModel={keepCurrentModel}
           language={resolvedLanguage}
           theme={ATELIER_MONACO_THEME_NAME}
           height="100%"

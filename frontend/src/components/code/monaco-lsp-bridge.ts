@@ -1,7 +1,7 @@
 /**
  * @file 桥接 Monaco 编辑器模型与 Atelier 后端统一 LSP 服务。
  * @implementation 转换诊断、大纲与文档高亮结构（含单行 endColumn 夹紧），注册 Definition/Reference/TypeDefinition/Implementation/DocumentHighlight/Hover/DocumentSymbol/Completion/SignatureHelp/CodeAction Provider，对非后端 LSP 告警或空告警的 onlyQuickFix 本地短路，为跨文件 Peek 预加载只读预览模型，并在光标高亮路径避免强制 flushSyncNow。
- * @updated 2026-12-24T01:22:00+08:00
+ * @updated 2026-12-23T20:12:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import { hostToastStore } from '@components/ui/toast-store';
@@ -284,7 +284,20 @@ export interface MarkerSeverityLike {
   };
 }
 
+interface SharedModelLspEntry {
+  readonly projectId: string;
+  readonly filePath: string;
+  refCount: number;
+  disposed: boolean;
+  readonly scheduleSync: (content: string) => void;
+  readonly flushSyncNow: () => Promise<void>;
+  readonly cancelSync: () => void;
+  readonly applyDiagnostics: (diagnostics: readonly LspDiagnostic[]) => void;
+  readonly teardown: () => void;
+}
+
 const modelContexts = new WeakMap<Monaco.editor.ITextModel, InternalModelLspContext>();
+const sharedModelLspEntries = new WeakMap<Monaco.editor.ITextModel, SharedModelLspEntry>();
 const completionRawItems = new WeakMap<
   Monaco.languages.CompletionItem,
   { readonly projectId: string; readonly filePath: string; readonly raw: LspCompletionItem }
@@ -1325,85 +1338,6 @@ export function attachModelToBackendLsp(
     ensureMonacoLspProvidersForLanguage(monaco, modelLang);
   }
 
-  const syncDoc = deps.syncDocument ?? syncLspDocument;
-  const closeDoc = deps.closeDocument ?? closeLspDocument;
-  const fetchDiagnostics = deps.getDiagnostics ?? getLspDiagnostics;
-  const subDiagnostics = deps.subscribeDiagnostics ?? subscribeLspDiagnostics;
-  const fetchStatus = deps.getStatus ?? getLspStatus;
-
-  const readAltVersionId = (): number | null =>
-    typeof model.getAlternativeVersionId === 'function' ? model.getAlternativeVersionId() : null;
-
-  let disposed = false;
-  let dirtySynced = false;
-  let version = 1;
-  let lastSyncedAltVersionId = readAltVersionId();
-  let lastSyncedContent = model.getValue();
-  let syncTimer: ReturnType<typeof setTimeout> | null = null;
-  let inflightSync: Promise<void> | null = null;
-  const ac = new AbortController();
-
-  const performSync = (content: string, altVersionId = readAltVersionId()): Promise<void> => {
-    if (disposed) return Promise.resolve();
-    if (content === lastSyncedContent) {
-      if (altVersionId !== null) lastSyncedAltVersionId = altVersionId;
-      return inflightSync ?? Promise.resolve();
-    }
-    const previousSyncedContent = lastSyncedContent;
-    const previousAltVersionId = lastSyncedAltVersionId;
-    version += 1;
-    lastSyncedContent = content;
-    if (altVersionId !== null) lastSyncedAltVersionId = altVersionId;
-    dirtySynced = true;
-    const task = syncDoc(ctx.projectId, { path: ctx.filePath, content, version }, ac.signal)
-      .catch(() => {
-        if (inflightSync === task && lastSyncedContent === content) {
-          lastSyncedContent = previousSyncedContent;
-          lastSyncedAltVersionId = previousAltVersionId;
-        }
-      })
-      .finally(() => {
-        if (inflightSync === task) {
-          inflightSync = null;
-        }
-      });
-    inflightSync = task;
-    return task;
-  };
-
-  const cancelSync = () => {
-    if (syncTimer) {
-      clearTimeout(syncTimer);
-      syncTimer = null;
-    }
-  };
-
-  const flushSyncNow = (): Promise<void> => {
-    if (disposed || model.isDisposed()) return Promise.resolve();
-    cancelSync();
-    const currentAltVersionId = readAltVersionId();
-    if (currentAltVersionId !== null && currentAltVersionId === lastSyncedAltVersionId) {
-      return inflightSync ?? Promise.resolve();
-    }
-    const currentContent = model.getValue();
-    return performSync(currentContent, currentAltVersionId);
-  };
-
-  const scheduleSync = (content: string) => {
-    if (disposed) return;
-    if (syncTimer) clearTimeout(syncTimer);
-    syncTimer = setTimeout(() => {
-      syncTimer = null;
-      if (disposed) return;
-      void performSync(content);
-    }, 250);
-  };
-
-  modelContexts.set(model, {
-    ...ctx,
-    flushSyncNow,
-    ...(deps.getCodeActions ? { getCodeActions: deps.getCodeActions } : {}),
-  });
   let hostBinding: HostEditorLspBinding | null = null;
   if (ctx.onOpenLocation) {
     hostBinding = {
@@ -1423,74 +1357,220 @@ export function attachModelToBackendLsp(
     }
   }
 
-  const applyDiagnostics = (diagnostics: readonly LspDiagnostic[]) => {
-    if (disposed || model.isDisposed()) return;
-    monaco.editor.setModelMarkers(
-      model,
-      ATELIER_LSP_MARKER_OWNER,
-      mapLspDiagnosticsToMarkers(monaco, diagnostics),
-    );
-  };
-
-  const refreshTriggerCharacters = () => {
-    void fetchStatus(ctx.projectId, ac.signal)
-      .then((status) => {
-        if (!disposed) syncLspCompletionTriggerCharacters(monaco, status);
-      })
-      .catch(() => undefined);
-  };
-  refreshTriggerCharacters();
-
-  let unsubscribeSse = () => {};
-  if (ctx.manageDiagnostics !== false) {
-    void fetchDiagnostics(ctx.projectId, { path: ctx.filePath, waitMs: 3_000 }, ac.signal)
-      .then((res) => {
-        applyDiagnostics(res.diagnostics);
-        // Re-sync after initial diagnostics settle so lazy-started servers (e.g. Tailwind) propagate triggers.
-        refreshTriggerCharacters();
-      })
-      .catch(() => undefined);
-
-    unsubscribeSse = subDiagnostics((event) => {
-      if (event.path === ctx.filePath) {
-        applyDiagnostics(event.diagnostics);
+  const detachHostBinding = () => {
+    if (!hostBinding) return;
+    const bindings = hostBindingsByProject.get(ctx.projectId);
+    if (bindings) {
+      bindings.delete(hostBinding);
+      if (bindings.size === 0) {
+        hostBindingsByProject.delete(ctx.projectId);
       }
-    }, ctx.projectId);
+    }
+    if (ctx.editor && hostBindingByEditor.get(ctx.editor) === hostBinding) {
+      hostBindingByEditor.delete(ctx.editor);
+    }
+    hostBinding = null;
+  };
+
+  let entry = sharedModelLspEntries.get(model);
+  if (
+    entry &&
+    !entry.disposed &&
+    entry.projectId === ctx.projectId &&
+    entry.filePath === ctx.filePath
+  ) {
+    entry.refCount += 1;
   } else {
-    // Even when host controls diagnostic markers, still warm up matching backend LSPs & didOpen on file open.
-    void fetchDiagnostics(ctx.projectId, { path: ctx.filePath, limit: 1, waitMs: 3_000 }, ac.signal)
-      .then(() => {
-        refreshTriggerCharacters();
-      })
-      .catch(() => undefined);
+    if (entry && !entry.disposed) {
+      entry.teardown();
+    }
+
+    const syncDoc = deps.syncDocument ?? syncLspDocument;
+    const closeDoc = deps.closeDocument ?? closeLspDocument;
+    const fetchDiagnostics = deps.getDiagnostics ?? getLspDiagnostics;
+    const subDiagnostics = deps.subscribeDiagnostics ?? subscribeLspDiagnostics;
+    const fetchStatus = deps.getStatus ?? getLspStatus;
+
+    const readAltVersionId = (): number | null =>
+      typeof model.getAlternativeVersionId === 'function' ? model.getAlternativeVersionId() : null;
+
+    let entryDisposed = false;
+    let dirtySynced = false;
+    let version = 1;
+    let lastSyncedAltVersionId = readAltVersionId();
+    let lastSyncedContent = model.getValue();
+    let syncTimer: ReturnType<typeof setTimeout> | null = null;
+    let inflightSync: Promise<void> | null = null;
+    const ac = new AbortController();
+
+    const performSync = (content: string, altVersionId = readAltVersionId()): Promise<void> => {
+      if (entryDisposed) return Promise.resolve();
+      if (content === lastSyncedContent) {
+        if (altVersionId !== null) lastSyncedAltVersionId = altVersionId;
+        return inflightSync ?? Promise.resolve();
+      }
+      const previousSyncedContent = lastSyncedContent;
+      const previousAltVersionId = lastSyncedAltVersionId;
+      version += 1;
+      lastSyncedContent = content;
+      if (altVersionId !== null) lastSyncedAltVersionId = altVersionId;
+      dirtySynced = true;
+      const task = syncDoc(ctx.projectId, { path: ctx.filePath, content, version }, ac.signal)
+        .catch(() => {
+          if (inflightSync === task && lastSyncedContent === content) {
+            lastSyncedContent = previousSyncedContent;
+            lastSyncedAltVersionId = previousAltVersionId;
+          }
+        })
+        .finally(() => {
+          if (inflightSync === task) {
+            inflightSync = null;
+          }
+        });
+      inflightSync = task;
+      return task;
+    };
+
+    const cancelSync = () => {
+      if (syncTimer) {
+        clearTimeout(syncTimer);
+        syncTimer = null;
+      }
+    };
+
+    const flushSyncNow = (): Promise<void> => {
+      if (entryDisposed || model.isDisposed()) return Promise.resolve();
+      cancelSync();
+      const currentAltVersionId = readAltVersionId();
+      if (currentAltVersionId !== null && currentAltVersionId === lastSyncedAltVersionId) {
+        return inflightSync ?? Promise.resolve();
+      }
+      const currentContent = model.getValue();
+      return performSync(currentContent, currentAltVersionId);
+    };
+
+    const scheduleSync = (content: string) => {
+      if (entryDisposed) return;
+      if (syncTimer) clearTimeout(syncTimer);
+      syncTimer = setTimeout(() => {
+        syncTimer = null;
+        if (entryDisposed) return;
+        void performSync(content);
+      }, 250);
+    };
+
+    modelContexts.set(model, {
+      ...ctx,
+      flushSyncNow,
+      ...(deps.getCodeActions ? { getCodeActions: deps.getCodeActions } : {}),
+    });
+
+    const applyDiagnostics = (diagnostics: readonly LspDiagnostic[]) => {
+      if (entryDisposed || model.isDisposed()) return;
+      monaco.editor.setModelMarkers(
+        model,
+        ATELIER_LSP_MARKER_OWNER,
+        mapLspDiagnosticsToMarkers(monaco, diagnostics),
+      );
+    };
+
+    const refreshTriggerCharacters = () => {
+      void fetchStatus(ctx.projectId, ac.signal)
+        .then((status) => {
+          if (!entryDisposed) syncLspCompletionTriggerCharacters(monaco, status);
+        })
+        .catch(() => undefined);
+    };
+    refreshTriggerCharacters();
+
+    let unsubscribeSse = () => {};
+    if (ctx.manageDiagnostics !== false) {
+      void fetchDiagnostics(ctx.projectId, { path: ctx.filePath, waitMs: 3_000 }, ac.signal)
+        .then((res) => {
+          applyDiagnostics(res.diagnostics);
+          // Re-sync after initial diagnostics settle so lazy-started servers (e.g. Tailwind) propagate triggers.
+          refreshTriggerCharacters();
+        })
+        .catch(() => undefined);
+
+      unsubscribeSse = subDiagnostics((event) => {
+        if (event.path === ctx.filePath) {
+          applyDiagnostics(event.diagnostics);
+        }
+      }, ctx.projectId);
+    } else {
+      // Even when host controls diagnostic markers, still warm up matching backend LSPs & didOpen on file open.
+      void fetchDiagnostics(
+        ctx.projectId,
+        { path: ctx.filePath, limit: 1, waitMs: 3_000 },
+        ac.signal,
+      )
+        .then(() => {
+          refreshTriggerCharacters();
+        })
+        .catch(() => undefined);
+    }
+
+    const createdEntry: SharedModelLspEntry = {
+      projectId: ctx.projectId,
+      filePath: ctx.filePath,
+      refCount: 1,
+      disposed: false,
+      scheduleSync,
+      flushSyncNow,
+      cancelSync,
+      applyDiagnostics,
+      teardown: () => {
+        if (entryDisposed) return;
+        entryDisposed = true;
+        createdEntry.disposed = true;
+        ac.abort();
+        cancelSync();
+        unsubscribeSse();
+        if (sharedModelLspEntries.get(model) === createdEntry) {
+          sharedModelLspEntries.delete(model);
+        }
+        modelContexts.delete(model);
+        if (!model.isDisposed()) {
+          monaco.editor.setModelMarkers(model, ATELIER_LSP_MARKER_OWNER, []);
+        }
+        if (dirtySynced) {
+          void closeDoc(ctx.projectId, { path: ctx.filePath }).catch(() => undefined);
+        }
+      },
+    };
+    sharedModelLspEntries.set(model, createdEntry);
+    entry = createdEntry;
   }
 
-  const dispose = () => {
-    if (disposed) return;
-    disposed = true;
-    ac.abort();
-    cancelSync();
-    unsubscribeSse();
-    modelContexts.delete(model);
-    if (hostBinding) {
-      const bindings = hostBindingsByProject.get(ctx.projectId);
-      if (bindings) {
-        bindings.delete(hostBinding);
-        if (bindings.size === 0) {
-          hostBindingsByProject.delete(ctx.projectId);
-        }
-      }
-      if (ctx.editor && hostBindingByEditor.get(ctx.editor) === hostBinding) {
-        hostBindingByEditor.delete(ctx.editor);
-      }
-    }
-    if (!model.isDisposed()) {
-      monaco.editor.setModelMarkers(model, ATELIER_LSP_MARKER_OWNER, []);
-    }
-    if (dirtySynced) {
-      void closeDoc(ctx.projectId, { path: ctx.filePath }).catch(() => undefined);
-    }
-  };
+  const boundEntry = entry;
+  let handleDisposed = false;
 
-  return { scheduleSync, flushSyncNow, cancelSync, applyDiagnostics, dispose };
+  return {
+    scheduleSync: (content: string) => {
+      if (handleDisposed) return;
+      boundEntry.scheduleSync(content);
+    },
+    flushSyncNow: () => {
+      if (handleDisposed) return Promise.resolve();
+      return boundEntry.flushSyncNow();
+    },
+    cancelSync: () => {
+      if (handleDisposed) return;
+      boundEntry.cancelSync();
+    },
+    applyDiagnostics: (diagnostics: readonly LspDiagnostic[]) => {
+      if (handleDisposed) return;
+      boundEntry.applyDiagnostics(diagnostics);
+    },
+    dispose: () => {
+      if (handleDisposed) return;
+      handleDisposed = true;
+      detachHostBinding();
+      boundEntry.refCount -= 1;
+      if (boundEntry.refCount <= 0) {
+        boundEntry.teardown();
+      }
+    },
+  };
 }
