@@ -1,10 +1,13 @@
 /**
  * @file 持有人工终端的解析器、连接与可移动视图。
  * @implementation 有界注册表按 runtime/terminal 唯一建实例，视图租约管理 DOM，输出分批解析并即时处理输入回执。剪贴板复制读取当前选区，粘贴前核对连接、视图租约和输入焦点。
- * @updated 2026-12-23T21:00:00-08:00
+ * @updated 2026-12-23T21:55:00-08:00
  */
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
+import { Unicode11Addon } from '@xterm/addon-unicode11';
+import { WebLinksAddon } from '@xterm/addon-web-links';
+import { WebglAddon } from '@xterm/addon-webgl';
 import {
   splitTerminalInput,
   terminalLimits,
@@ -19,7 +22,7 @@ import {
   subscribeTerminalRuntime,
   type TerminalDisposeScope,
 } from '@/use-query/terminal/runtime-lifecycle';
-import { resolveTerminalTheme } from './terminal-theme';
+import { resolveTerminalTheme, TERMINAL_FONT_FAMILY } from './terminal-theme';
 
 type OrderedTerminalFrame = Exclude<TerminalServerFrame, { type: 'inputAccepted' }>;
 
@@ -133,6 +136,7 @@ export class TerminalClientSession {
   private readonly container = document.createElement('div');
   private terminal?: Terminal;
   private fitAddon?: FitAddon;
+  private webglAddon?: WebglAddon;
   private themeObserver?: MutationObserver;
   private appliedTheme?: string;
   private socket?: WebSocket;
@@ -198,19 +202,54 @@ export class TerminalClientSession {
       if (bounds.width <= 0 || bounds.height <= 0) return;
       if (!this.terminal) {
         this.terminal = new Terminal({
+          allowProposedApi: true,
           cols: this.snapshot.record.cols,
           rows: this.snapshot.record.rows,
           scrollback: terminalLimits.scrollback,
+          fontFamily: TERMINAL_FONT_FAMILY,
           fontSize: 13,
-          cursorBlink: true,
+          lineHeight: 1.0,
+          letterSpacing: 0,
+          fontWeight: 'normal',
+          fontWeightBold: 'bold',
+          cursorStyle: 'block',
+          cursorBlink: false,
           disableStdin: true,
-          // Truecolor from editors can bypass the ANSI palette.
-          minimumContrastRatio: 4.5,
+          // Preserve authentic 24-bit truecolor and TUI palettes without xterm contrast mutation.
+          minimumContrastRatio: 1,
           theme: resolveTerminalTheme(this.container),
         });
         this.fitAddon = new FitAddon();
         this.terminal.loadAddon(this.fitAddon);
+        const unicode11Addon = new Unicode11Addon();
+        this.terminal.loadAddon(unicode11Addon);
+        this.terminal.unicode.activeVersion = '11';
+        this.terminal.loadAddon(
+          new WebLinksAddon((event, uri) => {
+            if (!/^https?:\/\//i.test(uri)) return;
+            event.preventDefault();
+            window.open(uri, '_blank', 'noopener,noreferrer');
+          }),
+        );
         this.terminal.open(this.container);
+        try {
+          const webglAddon = new WebglAddon();
+          webglAddon.onContextLoss(() => {
+            webglAddon.dispose();
+            if (this.webglAddon === webglAddon) this.webglAddon = undefined;
+          });
+          this.terminal.loadAddon(webglAddon);
+          this.webglAddon = webglAddon;
+        } catch {
+          // Gracefully fall back to xterm's default renderer when WebGL is unavailable.
+        }
+        if (typeof document !== 'undefined' && document.fonts?.ready) {
+          void document.fonts.ready.then(() => {
+            if (this.snapshot.phase !== 'disposed' && this.view?.isConnected && this.terminal) {
+              this.scheduleFit(true);
+            }
+          });
+        }
         const terminal = this.terminal;
         if (!/Mac|iPhone|iPad/.test(navigator.platform)) {
           terminal.attachCustomKeyEventHandler((event) => this.handleClipboardKey(terminal, event));
@@ -683,7 +722,7 @@ export class TerminalClientSession {
     this.fitTimer = setTimeout(() => {
       this.fitTimer = undefined;
       this.fitFrame = requestAnimationFrame(() => this.runFit());
-    }, 100);
+    }, 50);
   }
   private fail(code: string, epoch: number): void {
     if (epoch !== this.epoch || this.snapshot.phase === 'disposed') return;
@@ -711,6 +750,8 @@ export class TerminalClientSession {
     this.request?.abort();
     this.socket?.close();
     this.themeObserver?.disconnect();
+    this.webglAddon?.dispose();
+    this.webglAddon = undefined;
     this.terminal?.dispose();
     this.container.remove();
     this.view = undefined;

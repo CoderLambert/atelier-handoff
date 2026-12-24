@@ -1,7 +1,7 @@
 /**
  * @file 为 xterm 解析工作台主题及 ANSI 色板。
- * @implementation 参考 Oh-DSH 终端的亮暗色板，将工作台的表面、文字和选区颜色映射到 xterm。
- * @updated 2026-11-26T13:05:00+08:00
+ * @implementation 提供经典亮色与 TokyoNight 暗色 ANSI 色板及 Nerd Font 字体栈，并将工作台的表面、文字和选区颜色动态映射到 xterm。
+ * @updated 2026-12-23T21:55:00-08:00
  */
 import type { ITheme } from '@xterm/xterm';
 
@@ -49,23 +49,26 @@ const lightAnsi = {
   brightWhite: '#afb8c1',
 } satisfies ITheme;
 
+export const TERMINAL_FONT_FAMILY =
+  '"JetBrainsMono Nerd Font", "MesloLGS NF", "FiraCode Nerd Font", "JetBrains Mono", "Cascadia Code", "SF Mono", Menlo, Consolas, monospace';
+
 const darkAnsi = {
-  black: '#000000',
-  red: '#cd3131',
-  green: '#0dbc79',
-  yellow: '#e5e510',
-  blue: '#2472c8',
-  magenta: '#bc3fbc',
-  cyan: '#11a8cd',
-  white: '#e5e5e5',
-  brightBlack: '#666666',
-  brightRed: '#f14c4c',
-  brightGreen: '#23d18b',
-  brightYellow: '#f5f543',
-  brightBlue: '#3b8eea',
-  brightMagenta: '#d670d6',
-  brightCyan: '#29b8db',
-  brightWhite: '#ffffff',
+  black: '#15161e',
+  red: '#f7768e',
+  green: '#9ece6a',
+  yellow: '#e0af68',
+  blue: '#7aa2f7',
+  magenta: '#bb9af7',
+  cyan: '#7dcfff',
+  white: '#a9b1d6',
+  brightBlack: '#414868',
+  brightRed: '#f7768e',
+  brightGreen: '#9ece6a',
+  brightYellow: '#e0af68',
+  brightBlue: '#7aa2f7',
+  brightMagenta: '#bb9af7',
+  brightCyan: '#7dcfff',
+  brightWhite: '#c0caf5',
 } satisfies ITheme;
 
 export function resolveTerminalTheme(container: HTMLElement): ITheme {

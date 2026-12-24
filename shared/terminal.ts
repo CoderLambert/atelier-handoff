@@ -1,7 +1,7 @@
 /**
  * @file 定义人工终端的生命周期、传输与限额契约。
  * @implementation HTTP 与 WebSocket 共用严格 schema；按 UTF-8 和完整 JSON 大小切分输入，身份包含 runtime 与 attachment 代次。
- * @updated 2026-11-26T01:00:00+08:00
+ * @updated 2026-12-23T21:55:00-08:00
  */
 import { z } from 'zod';
 
@@ -11,7 +11,7 @@ export const terminalLimits = {
   perRuntime: 8,
   perSession: 4,
   ledger: 4096,
-  scrollback: 2000,
+  scrollback: 5000,
   minCols: 2,
   maxCols: 400,
   minRows: 1,

@@ -1,7 +1,7 @@
 /**
  * @file 创建人工终端的本机 PTY 进程。
  * @implementation 跨平台探测可用 shell、剔除运行时私有环境、兜底修复 macOS spawn-helper 权限，并封装 node-pty（含 Windows ConPTY）的读写与退出。
- * @updated 2026-12-04T20:00:00+08:00
+ * @updated 2026-12-23T21:55:00-08:00
  */
 import { chmodSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -88,7 +88,7 @@ export function terminalEnvironment(
   env.COLORTERM = 'truecolor';
   env.TERM_PROGRAM = 'atelier';
   if (platform !== 'win32') {
-    env.LANG ??= 'C.UTF-8';
+    env.LANG ??= platform === 'darwin' ? 'en_US.UTF-8' : 'C.UTF-8';
   }
   return env;
 }
