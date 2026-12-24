@@ -1,7 +1,7 @@
 /**
  * @file 解析桌面端运行根目录、数据目录、Chromium Profile 隔离路径、三端宿主环境补全及系统代理。
- * @implementation 负责开发态与打包态路径解析、macOS login-shell PATH 补全、Windows Git Bash 注入、Linux Wayland/Vulkan 与 GPU 光栅化避坑开关及 AppUserModelId 设置。
- * @updated 2026-12-15T23:13:00+08:00
+ * @implementation 负责开发态与打包态路径解析、macOS login-shell PATH 补全、Windows Git Bash 注入、Linux 渲染避坑委托（Wayland/Vulkan、GPU 光栅化与 WebGL2 SwiftShader 兜底）及 AppUserModelId 设置。
+ * @updated 2026-12-24T14:40:00+08:00
  */
 import { app, session } from 'electron';
 import { spawnSync } from 'node:child_process';
@@ -10,6 +10,7 @@ import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseElectronProxyString } from '#shared/providers/proxy-env.js';
+import { applyDesktopRenderingWorkarounds } from './rendering-workarounds.mjs';
 import { hydrateWindowsGitBashEnv } from './windows-git-bash.mjs';
 
 export interface DesktopEnvironment {
@@ -77,45 +78,16 @@ export function hydrateMacOsLoginShellEnv(
   env.PATH = [...new Set(fallback.join(':').split(':').filter(Boolean))].join(':');
 }
 
-function appendDisabledFeatures(features: readonly string[]): void {
-  const existing = app.commandLine
-    .getSwitchValue('disable-features')
-    .split(',')
-    .map((item) => item.trim())
-    .filter(Boolean);
-  const merged = [...new Set([...existing, ...features])];
-  if (merged.length > 0) {
-    app.commandLine.appendSwitch('disable-features', merged.join(','));
-  }
-}
-
 export function configureDesktopRenderingWorkarounds(
   env: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform,
 ): void {
-  if (env.ATELIER_DISABLE_HARDWARE_ACCELERATION === '1') {
-    app.disableHardwareAcceleration();
-    return;
-  }
-  if (platform !== 'linux') return;
-
-  // 1. On Linux Wayland, Chromium's WaylandSurfaceFactory rejects Vulkan (wayland_surface_factory.cc).
-  // Disable Vulkan features and route WebGPU to OpenGL ES to eliminate the startup error.
-  const onWayland =
-    app.commandLine.getSwitchValue('ozone-platform') === 'wayland' || Boolean(env.WAYLAND_DISPLAY);
-  if (onWayland && env.ATELIER_ENABLE_VULKAN !== '1') {
-    appendDisabledFeatures(['Vulkan', 'DefaultANGLEVulkan', 'VulkanFromANGLE']);
-    if (!app.commandLine.hasSwitch('use-webgpu-adapter')) {
-      app.commandLine.appendSwitch('use-webgpu-adapter', 'opengles');
-    }
-  }
-
-  // 2. Independently verified on Linux Electron 45: even with Vulkan disabled cleanly on OpenGL/ANGLE,
-  // GPU tile rasterization still drops tiles on large scroll containers with sticky bars (SettingsPage).
-  // Keeping CPU Skia tile rasterization preserves GPU compositing, WebGL, and video acceleration.
-  if (env.ATELIER_ENABLE_GPU_RASTERIZATION !== '1') {
-    app.commandLine.appendSwitch('disable-gpu-rasterization');
-  }
+  applyDesktopRenderingWorkarounds(
+    app.commandLine,
+    () => app.disableHardwareAcceleration(),
+    env,
+    platform,
+  );
 }
 
 export function requireAbsolutePath(value: string, name: string): string {
