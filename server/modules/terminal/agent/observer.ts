@@ -1,8 +1,9 @@
 /**
  * @file 提供面向 Agent 的终端列表投影与统一快照/等待编排原语。
- * @implementation 支持立即读屏、折叠前 pattern 匹配、alternate 强制降级的 waitForIdle、入场即计时的 settleMs 定时器边界视口指纹去抖，以及密码提示与退出提前收敛。
- * @updated 2026-12-24T21:55:00+08:00
+ * @implementation 支持立即读屏、多模式折叠前匹配、300s 长任务等待、screenHash/sinceHash 未变化去重、alternate 强制降级的 waitForIdle、交互提示与静默早醒，以及密码提示与退出提前收敛。
+ * @updated 2026-12-24T23:55:00+08:00
  */
+import { createHash } from 'node:crypto';
 import { AppError } from '#shared/errors.js';
 import type {
   AgentTerminalListItem,
@@ -19,24 +20,66 @@ import {
 
 const DEFAULT_TIMEOUT_MS = 5_000;
 const MIN_TIMEOUT_MS = 100;
-const MAX_TIMEOUT_MS = 30_000;
+const MAX_TIMEOUT_MS = 300_000;
 const DEFAULT_FALLBACK_SETTLE_MS = 800;
 const MIN_SETTLE_MS = 100;
 const MAX_SETTLE_MS = 5_000;
+const MIN_MAX_SILENCE_MS = 100;
+const MAX_MAX_SILENCE_MS = 120_000;
+const MAX_PATTERNS = 8;
+const MAX_PATTERN_LENGTH = 200;
 const OSC_PASSWORD_CHECK_DELAY_MS = 150;
+const INTERACTIVE_PROMPT_SETTLE_MS = 350;
+const TRANSITION_GRACE_MS = 500;
 
-function buildMatcher(
+export function computeScreenHash(text: string): string {
+  return createHash('sha256').update(text).digest('hex').slice(0, 12);
+}
+
+export function buildPatternsMatcher(
   pattern: string | undefined,
+  patterns: readonly string[] | undefined,
   isRegex: boolean | undefined,
-): ((text: string) => boolean) | undefined {
-  if (!pattern) return undefined;
-  if (!isRegex) return (text) => text.includes(pattern);
-  try {
-    const regex = new RegExp(pattern, 'u');
-    return (text) => regex.test(text);
-  } catch {
-    throw new AppError('INVALID_INPUT', '终端等待模式不是有效的正则表达式。', 400);
+): ((text: string) => string | undefined) | undefined {
+  const combined: string[] = [];
+  const seen = new Set<string>();
+  const pushUnique = (raw: string | undefined) => {
+    if (raw === undefined) return;
+    if (raw.length < 1 || raw.length > MAX_PATTERN_LENGTH) {
+      throw new AppError(
+        'INVALID_INPUT',
+        `终端等待模式长度必须在 1..${MAX_PATTERN_LENGTH} 字符之间。`,
+        400,
+      );
+    }
+    if (!seen.has(raw)) {
+      seen.add(raw);
+      combined.push(raw);
+    }
+  };
+
+  pushUnique(pattern);
+  if (patterns) {
+    for (const item of patterns) pushUnique(item);
   }
+  if (combined.length === 0) return undefined;
+  if (combined.length > MAX_PATTERNS) {
+    throw new AppError('INVALID_INPUT', `终端等待模式最多支持 ${MAX_PATTERNS} 条。`, 400);
+  }
+
+  if (!isRegex) {
+    return (text) => combined.find((item) => text.includes(item));
+  }
+
+  const compiled: Array<{ readonly raw: string; readonly regex: RegExp }> = [];
+  for (const item of combined) {
+    try {
+      compiled.push({ raw: item, regex: new RegExp(item, 'u') });
+    } catch {
+      throw new AppError('INVALID_INPUT', '终端等待模式不是有效的正则表达式。', 400);
+    }
+  }
+  return (text) => compiled.find((entry) => entry.regex.test(text))?.raw;
 }
 
 function emptyScreenData(entry: TerminalInstance): TerminalScreenSnapshotData {
@@ -51,8 +94,10 @@ function emptyScreenData(entry: TerminalInstance): TerminalScreenSnapshotData {
       lastExitCode: null,
       liveCwd: null,
       remoteHost: null,
+      commandStartedAtMs: null,
     },
     awaitingPasswordPrompt: false,
+    awaitingInputPrompt: false,
     totalLines: 0,
     returnedLines: 0,
     collapsedBlankLines: 0,
@@ -67,8 +112,20 @@ function toSnapshotResult(
   data: TerminalScreenSnapshotData,
   reason: TerminalSnapshotReason,
   matched: boolean,
+  matchedPattern?: string,
+  sinceHash?: string,
 ): TerminalSnapshotResult {
   const record = entry.snapshotRecord();
+  const screenHash = computeScreenHash(data.text);
+  const unchanged = Boolean(sinceHash && sinceHash === screenHash);
+  const now = Date.now();
+  const commandElapsedMs =
+    data.osc.phase === 'executing' && data.osc.commandStartedAtMs !== null
+      ? Math.max(0, now - data.osc.commandStartedAtMs)
+      : undefined;
+  const sinceLastOutputMs =
+    entry.lastOutputAtMs !== null ? Math.max(0, now - entry.lastOutputAtMs) : undefined;
+
   return {
     terminalId: record.terminalId,
     shellName: record.shellName,
@@ -76,6 +133,9 @@ function toSnapshotResult(
     state: record.state,
     reason,
     matched,
+    ...(matchedPattern !== undefined ? { matchedPattern } : {}),
+    screenHash,
+    ...(unchanged ? { unchanged: true } : {}),
     bufferType: data.bufferType,
     cols: data.cols,
     rows: data.rows,
@@ -83,14 +143,17 @@ function toSnapshotResult(
     liveCwd: data.osc.liveCwd,
     remoteHost: data.osc.remoteHost,
     commandPhase: data.osc.phase,
+    ...(commandElapsedMs !== undefined ? { commandElapsedMs } : {}),
+    ...(sinceLastOutputMs !== undefined ? { sinceLastOutputMs } : {}),
     lastExitCode: data.osc.lastExitCode,
     exitCode: record.exitCode,
     awaitingPasswordPrompt: data.awaitingPasswordPrompt,
+    ...(data.awaitingInputPrompt ? { awaitingInputPrompt: true } : {}),
     totalLines: data.totalLines,
-    returnedLines: data.returnedLines,
+    returnedLines: unchanged ? 0 : data.returnedLines,
     collapsedBlankLines: data.collapsedBlankLines,
     truncated: data.truncated,
-    text: data.text,
+    text: unchanged ? '' : data.text,
   };
 }
 
@@ -125,6 +188,7 @@ export function listAgentTerminals(
       lastExitCode: null,
       liveCwd: null,
       remoteHost: null,
+      commandStartedAtMs: null,
     };
     items.push({
       terminalId: record.terminalId,
@@ -147,43 +211,56 @@ export function listAgentTerminals(
   return items;
 }
 
+export interface InternalCaptureOptions extends TerminalSnapshotOptions {
+  readonly expectCommandTransition?: boolean;
+}
+
 export async function captureTerminalSnapshot(
   entry: TerminalInstance,
-  options: TerminalSnapshotOptions = {},
+  options: InternalCaptureOptions = {},
 ): Promise<TerminalSnapshotResult> {
   const signal = options.signal;
   signal?.throwIfAborted();
 
-  const matcher = buildMatcher(options.pattern, options.isRegex);
+  const matcher = buildPatternsMatcher(options.pattern, options.patterns, options.isRegex);
+  const sinceHash = options.sinceHash;
   const readOptions: TerminalReadScreenOptions = {
     view: options.view,
     maxLines: options.maxLines,
   };
   const requestedSettleMs = options.settleMs ?? 0;
   const waitForIdle = options.waitForIdle === true;
+  const effectiveMaxSilenceMs =
+    options.maxSilenceMs !== undefined
+      ? Math.max(MIN_MAX_SILENCE_MS, Math.min(MAX_MAX_SILENCE_MS, options.maxSilenceMs))
+      : undefined;
 
   const initial = await readOrderedScreenData(entry, readOptions);
 
-  if (matcher?.(initial.rawText)) {
-    return toSnapshotResult(entry, initial, 'matched', true);
+  const initialMatch = matcher?.(initial.rawText);
+  if (initialMatch !== undefined) {
+    return toSnapshotResult(entry, initial, 'matched', true, initialMatch, sinceHash);
   }
-  if (!matcher && !waitForIdle && requestedSettleMs <= 0) {
-    return toSnapshotResult(entry, initial, 'immediate', false);
+  if (!matcher && !waitForIdle && requestedSettleMs <= 0 && effectiveMaxSilenceMs === undefined) {
+    return toSnapshotResult(entry, initial, 'immediate', false, undefined, sinceHash);
   }
   if (initial.awaitingPasswordPrompt) {
-    return toSnapshotResult(entry, initial, 'awaiting_password', false);
+    return toSnapshotResult(entry, initial, 'awaiting_password', false, undefined, sinceHash);
   }
   if (isTerminalStopped(entry)) {
-    return toSnapshotResult(entry, initial, 'exited', false);
+    return toSnapshotResult(entry, initial, 'exited', false, undefined, sinceHash);
   }
 
   const useOscIdle =
     waitForIdle && initial.bufferType === 'normal' && initial.osc.integrationActive;
-  if (useOscIdle && initial.osc.phase === 'prompt') {
-    return toSnapshotResult(entry, initial, 'idle', false);
+  const awaitTransitionFromPrompt =
+    useOscIdle && initial.osc.phase === 'prompt' && options.expectCommandTransition === true;
+  if (useOscIdle && initial.osc.phase === 'prompt' && !awaitTransitionFromPrompt) {
+    return toSnapshotResult(entry, initial, 'idle', false, undefined, sinceHash);
   }
 
-  let useQuietSettle = !matcher && (!useOscIdle || requestedSettleMs > 0);
+  let useQuietSettle =
+    !matcher && (!useOscIdle || requestedSettleMs > 0) && (waitForIdle || requestedSettleMs > 0);
   const resolveSettleMs = () =>
     Math.max(
       MIN_SETTLE_MS,
@@ -203,16 +280,34 @@ export async function captureTerminalSnapshot(
     let dirty = false;
     let baselineFingerprint = entry.screen?.viewportFingerprint() ?? '';
     let quietTimer: ReturnType<typeof setTimeout> | undefined;
+    let sawExecuting = !awaitTransitionFromPrompt;
     let passwordCheckTimer: ReturnType<typeof setTimeout> | undefined;
+    let inputPromptTimer: ReturnType<typeof setTimeout> | undefined;
+    let transitionGraceTimer: ReturnType<typeof setTimeout> | undefined;
+    let silenceTimer: ReturnType<typeof setTimeout> | undefined;
     let timeoutTimer: ReturnType<typeof setTimeout> | undefined;
     let unsubscribe = () => {};
 
     const cleanup = () => {
       if (quietTimer) clearTimeout(quietTimer);
       if (passwordCheckTimer) clearTimeout(passwordCheckTimer);
+      if (inputPromptTimer) clearTimeout(inputPromptTimer);
+      if (transitionGraceTimer) clearTimeout(transitionGraceTimer);
+      if (silenceTimer) clearTimeout(silenceTimer);
       if (timeoutTimer) clearTimeout(timeoutTimer);
       unsubscribe();
       signal?.removeEventListener('abort', onAbort);
+    };
+
+    const finish = (reason: TerminalSnapshotReason, matched: boolean, matchedPattern?: string) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      void readOrderedScreenData(entry, readOptions).then(
+        (data) =>
+          resolve(toSnapshotResult(entry, data, reason, matched, matchedPattern, sinceHash)),
+        reject,
+      );
     };
 
     const scheduleOscPasswordCheck = () => {
@@ -228,14 +323,40 @@ export async function captureTerminalSnapshot(
       passwordCheckTimer.unref?.();
     };
 
-    const finish = (reason: TerminalSnapshotReason, matched: boolean) => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      void readOrderedScreenData(entry, readOptions).then(
-        (data) => resolve(toSnapshotResult(entry, data, reason, matched)),
-        reject,
-      );
+    const scheduleInputPromptCheck = () => {
+      if (settled || useQuietSettle) return;
+      if (inputPromptTimer) clearTimeout(inputPromptTimer);
+      inputPromptTimer = setTimeout(() => {
+        inputPromptTimer = undefined;
+        if (settled) return;
+        if (entry.screen?.isAwaitingPasswordPrompt()) {
+          finish('awaiting_password', false);
+          return;
+        }
+        if (entry.screen?.isAwaitingInputPrompt()) {
+          finish('awaiting_input', false);
+        }
+      }, INTERACTIVE_PROMPT_SETTLE_MS);
+      inputPromptTimer.unref?.();
+    };
+
+    const resetSilenceTimer = () => {
+      if (effectiveMaxSilenceMs === undefined || settled) return;
+      if (silenceTimer) clearTimeout(silenceTimer);
+      silenceTimer = setTimeout(() => {
+        silenceTimer = undefined;
+        if (settled) return;
+        if (entry.screen?.isAwaitingPasswordPrompt()) {
+          finish('awaiting_password', false);
+          return;
+        }
+        if (entry.screen?.isAwaitingInputPrompt()) {
+          finish('awaiting_input', false);
+          return;
+        }
+        finish('stalled', false);
+      }, effectiveMaxSilenceMs);
+      silenceTimer.unref?.();
     };
 
     const onAbort = () => {
@@ -253,6 +374,10 @@ export async function captureTerminalSnapshot(
         const screen = entry.screen;
         if (screen?.isAwaitingPasswordPrompt()) {
           finish('awaiting_password', false);
+          return;
+        }
+        if (screen?.isAwaitingInputPrompt()) {
+          finish('awaiting_input', false);
           return;
         }
         if (!dirty) {
@@ -276,17 +401,32 @@ export async function captureTerminalSnapshot(
     timeoutTimer = setTimeout(() => finish('timeout', false), timeoutMs);
     timeoutTimer.unref?.();
 
+    if (awaitTransitionFromPrompt) {
+      transitionGraceTimer = setTimeout(() => {
+        transitionGraceTimer = undefined;
+        if (settled || sawExecuting) return;
+        if (entry.screen?.oscState().phase === 'prompt') {
+          finish('idle', false);
+        }
+      }, TRANSITION_GRACE_MS);
+      transitionGraceTimer.unref?.();
+    }
+
     if (useQuietSettle) {
       scheduleQuietCheck();
+    } else if (initial.awaitingInputPrompt) {
+      scheduleInputPromptCheck();
     }
+    resetSilenceTimer();
 
     unsubscribe = entry.subscribeObserver((event) => {
       if (settled) return;
       if (event.type === 'exit') {
         if (matcher) {
           const data = entry.screen?.readSnapshot(readOptions);
-          if (data && matcher(data.rawText)) {
-            finish('matched', true);
+          const matchedPat = data ? matcher(data.rawText) : undefined;
+          if (matchedPat !== undefined) {
+            finish('matched', true, matchedPat);
             return;
           }
         }
@@ -294,8 +434,26 @@ export async function captureTerminalSnapshot(
         return;
       }
 
-      // Hot path O(1): mark dirty without reading screen on every chunk.
+      // Hot path O(1): mark dirty and reset silence timer without reading screen on every chunk.
       dirty = true;
+      resetSilenceTimer();
+
+      if (matcher && entry.screen) {
+        const data = entry.screen.readSnapshot(readOptions);
+        const matchedPat = matcher(data.rawText);
+        if (matchedPat !== undefined) {
+          finish('matched', true, matchedPat);
+          return;
+        } else if (data.awaitingPasswordPrompt) {
+          finish('awaiting_password', false);
+          return;
+        } else if (data.awaitingInputPrompt) {
+          scheduleInputPromptCheck();
+        } else if (inputPromptTimer) {
+          clearTimeout(inputPromptTimer);
+          inputPromptTimer = undefined;
+        }
+      }
 
       if (useOscIdle && entry.screen) {
         if (entry.screen.bufferType() === 'alternate') {
@@ -309,25 +467,33 @@ export async function captureTerminalSnapshot(
               clearTimeout(passwordCheckTimer);
               passwordCheckTimer = undefined;
             }
+            if (inputPromptTimer) {
+              clearTimeout(inputPromptTimer);
+              inputPromptTimer = undefined;
+            }
+            if (transitionGraceTimer) {
+              clearTimeout(transitionGraceTimer);
+              transitionGraceTimer = undefined;
+            }
             scheduleQuietCheck();
           }
           return;
         }
-        if (entry.screen.oscState().phase === 'prompt') {
+        const phase = entry.screen.oscState().phase;
+        if (phase === 'executing') {
+          sawExecuting = true;
+          if (transitionGraceTimer) {
+            clearTimeout(transitionGraceTimer);
+            transitionGraceTimer = undefined;
+          }
+        }
+        if (phase === 'prompt' && sawExecuting) {
           finish('idle', false);
           return;
         }
         if (!useQuietSettle && !matcher) {
           scheduleOscPasswordCheck();
-        }
-      }
-
-      if (matcher && entry.screen) {
-        const data = entry.screen.readSnapshot(readOptions);
-        if (matcher(data.rawText)) {
-          finish('matched', true);
-        } else if (data.awaitingPasswordPrompt) {
-          finish('awaiting_password', false);
+          scheduleInputPromptCheck();
         }
       }
     });

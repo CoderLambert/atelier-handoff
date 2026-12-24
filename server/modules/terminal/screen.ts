@@ -1,7 +1,7 @@
 /**
  * @file 持有人工终端的有界 headless 屏幕、OSC 语义监听与双坐标系结构化读屏原语。
- * @implementation 使用 @xterm/headless 内置 parser.registerOscHandler 消费 OSC 133/633/7，提供钳制后的 1-based 光标、modes 状态、轻量视口指纹及 viewport/tail 双坐标系空行折叠。
- * @updated 2026-12-24T21:55:00+08:00
+ * @implementation 使用 @xterm/headless 内置 parser.registerOscHandler 消费 OSC 133/633/7，提供钳制后的 1-based 光标、modes 状态、轻量视口指纹、密码/交互提示检测及 viewport/tail 双坐标系空行折叠。
+ * @updated 2026-12-24T23:55:00+08:00
  */
 import headless from '@xterm/headless';
 import { SerializeAddon } from '@xterm/addon-serialize';
@@ -15,7 +15,7 @@ import type {
   TerminalScreenView,
 } from '#shared/terminal/agent.js';
 import { TerminalOscTracker } from './agent/osc-tracker.js';
-import { isSensitivePasswordPrompt } from './agent/prompt-detector.js';
+import { isInteractiveInputPrompt, isSensitivePasswordPrompt } from './agent/prompt-detector.js';
 
 export interface TerminalReadScreenOptions {
   readonly view?: TerminalScreenView;
@@ -29,6 +29,7 @@ export interface TerminalScreenSnapshotData {
   readonly cursor: TerminalCursorPosition;
   readonly osc: TerminalOscState;
   readonly awaitingPasswordPrompt: boolean;
+  readonly awaitingInputPrompt: boolean;
   readonly totalLines: number;
   readonly returnedLines: number;
   readonly collapsedBlankLines: number;
@@ -157,6 +158,14 @@ export class TerminalScreen {
     });
   }
 
+  isAwaitingInputPrompt(): boolean {
+    return isInteractiveInputPrompt({
+      cursorLinePrefix: this.cursorLinePrefix(),
+      bufferType: this.bufferType(),
+      commandPhase: this.oscTracker.snapshot().phase,
+    });
+  }
+
   viewportFingerprint(): string {
     const buffer = this.terminal.buffer.active;
     const start = Math.max(0, buffer.baseY);
@@ -176,11 +185,13 @@ export class TerminalScreen {
     const rows = this.terminal.rows;
     const cursor = this.cursorPosition();
     const osc = this.oscTracker.snapshot();
-    const awaitingPasswordPrompt = isSensitivePasswordPrompt({
+    const promptInput = {
       cursorLinePrefix: this.cursorLinePrefix(),
       bufferType,
       commandPhase: osc.phase,
-    });
+    };
+    const awaitingPasswordPrompt = isSensitivePasswordPrompt(promptInput);
+    const awaitingInputPrompt = !awaitingPasswordPrompt && isInteractiveInputPrompt(promptInput);
     const maxLines = Math.max(1, Math.min(HARD_MAX_LINES, options.maxLines ?? DEFAULT_MAX_LINES));
     const view: TerminalScreenView =
       options.view ?? (bufferType === 'alternate' ? 'viewport' : 'tail');
@@ -202,6 +213,7 @@ export class TerminalScreen {
         cursor,
         osc,
         awaitingPasswordPrompt,
+        awaitingInputPrompt,
         totalLines: lines.length,
         returnedLines: sliced.length,
         collapsedBlankLines: folded.collapsedBlankLines,
@@ -225,6 +237,7 @@ export class TerminalScreen {
       cursor,
       osc,
       awaitingPasswordPrompt,
+      awaitingInputPrompt,
       totalLines: lines.length,
       returnedLines: sliced.length,
       collapsedBlankLines: folded.collapsedBlankLines,

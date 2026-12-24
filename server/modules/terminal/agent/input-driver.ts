@@ -1,7 +1,7 @@
 /**
  * @file 实现面向 Agent 的共享终端受控输入驱动器。
- * @implementation 支持 DECCKM (SS3/CSI) 方向键自动切换、单字符与 Ctrl/Alt 组合键、text 逐字符敲键（delayMs）、防逃逸 Bracketed Paste、16KB/20 步限额校验与三段式敏感密码提示阻断。
- * @updated 2026-12-24T23:35:00+08:00
+ * @implementation 支持 DECCKM (SS3/CSI) 方向键自动切换、F1..F12 与修饰方向键、单字符与 Ctrl/Alt 组合键、key.repeat 重复限额、text 逐字符敲键（delayMs）、防逃逸 Bracketed Paste、透传等待条件与三段式敏感密码提示阻断。
+ * @updated 2026-12-24T23:55:00+08:00
  */
 import { AppError } from '#shared/errors.js';
 import type {
@@ -12,10 +12,12 @@ import type {
   TerminalModesSnapshot,
 } from '#shared/terminal/agent.js';
 import { isTerminalRunning, type TerminalInstance } from '../terminal-instance.js';
-import { captureTerminalSnapshot } from './observer.js';
+import { buildPatternsMatcher, captureTerminalSnapshot } from './observer.js';
 
 export const MAX_TERMINAL_INPUT_ACTIONS = 20;
 export const MAX_TERMINAL_INPUT_BYTES = 16 * 1024;
+export const MAX_KEY_REPEAT = 50;
+export const MAX_BATCH_TOTAL_KEYSTROKES = 100;
 export const DEFAULT_TERMINAL_INPUT_SETTLE_MS = 500;
 export const MIN_TERMINAL_WAIT_ACTION_MS = 50;
 export const MAX_TERMINAL_WAIT_ACTION_MS = 5_000;
@@ -47,6 +49,8 @@ export function encodeTerminalKey(key: TerminalInputKey, modes: TerminalModesSna
       return '\x1b';
     case 'Backspace':
       return '\x7f';
+    case 'Alt+Backspace':
+      return '\x1b\x7f';
     case 'Delete':
       return '\x1b[3~';
     case 'Space':
@@ -59,6 +63,22 @@ export function encodeTerminalKey(key: TerminalInputKey, modes: TerminalModesSna
       return app ? '\x1bOC' : '\x1b[C';
     case 'Left':
       return app ? '\x1bOD' : '\x1b[D';
+    case 'Ctrl+Up':
+      return '\x1b[1;5A';
+    case 'Ctrl+Down':
+      return '\x1b[1;5B';
+    case 'Ctrl+Right':
+      return '\x1b[1;5C';
+    case 'Ctrl+Left':
+      return '\x1b[1;5D';
+    case 'Alt+Up':
+      return '\x1b[1;3A';
+    case 'Alt+Down':
+      return '\x1b[1;3B';
+    case 'Alt+Right':
+      return '\x1b[1;3C';
+    case 'Alt+Left':
+      return '\x1b[1;3D';
     case 'Home':
       return app ? '\x1bOH' : '\x1b[H';
     case 'End':
@@ -67,6 +87,30 @@ export function encodeTerminalKey(key: TerminalInputKey, modes: TerminalModesSna
       return '\x1b[5~';
     case 'PageDown':
       return '\x1b[6~';
+    case 'F1':
+      return '\x1bOP';
+    case 'F2':
+      return '\x1bOQ';
+    case 'F3':
+      return '\x1bOR';
+    case 'F4':
+      return '\x1bOS';
+    case 'F5':
+      return '\x1b[15~';
+    case 'F6':
+      return '\x1b[17~';
+    case 'F7':
+      return '\x1b[18~';
+    case 'F8':
+      return '\x1b[19~';
+    case 'F9':
+      return '\x1b[20~';
+    case 'F10':
+      return '\x1b[21~';
+    case 'F11':
+      return '\x1b[23~';
+    case 'F12':
+      return '\x1b[24~';
   }
 
   const ctrlMatch = CTRL_KEY_REGEX.exec(key);
@@ -92,7 +136,7 @@ export function encodeTerminalKey(key: TerminalInputKey, modes: TerminalModesSna
 
   throw new AppError(
     'INVALID_INPUT',
-    `不支持的按键名称 ${JSON.stringify(key)}。请使用特殊键名、Ctrl+A..Z、Alt+<字符> 或单个可打印字符。`,
+    `不支持的按键名称 ${JSON.stringify(key)}。请使用特殊键名、F1..F12、Ctrl/Alt+方向键、Ctrl+A..Z、Alt+<字符> 或单个可打印字符。`,
     400,
   );
 }
@@ -117,6 +161,7 @@ export function validateTerminalInputActions(actions: readonly TerminalInputActi
     applicationCursorKeysMode: false,
   };
   let totalBytes = 0;
+  let totalKeystrokes = 0;
   for (const action of actions) {
     if (action.type === 'text' || action.type === 'paste') {
       totalBytes += Buffer.byteLength(action.value, 'utf8');
@@ -150,6 +195,18 @@ export function validateTerminalInputActions(actions: readonly TerminalInputActi
       }
     } else if (action.type === 'key') {
       encodeTerminalKey(action.key, probeModes);
+      const repeat = action.repeat ?? 1;
+      if (!Number.isInteger(repeat) || repeat < 1 || repeat > MAX_KEY_REPEAT) {
+        throw new AppError('INVALID_INPUT', `key.repeat 必须在 1..${MAX_KEY_REPEAT} 之间。`, 400);
+      }
+      totalKeystrokes += repeat;
+      if (totalKeystrokes > MAX_BATCH_TOTAL_KEYSTROKES) {
+        throw new AppError(
+          'INVALID_INPUT',
+          `单批累计按键次数不能超过 ${MAX_BATCH_TOTAL_KEYSTROKES} 次。`,
+          400,
+        );
+      }
     } else if (action.type === 'wait') {
       if (
         !Number.isInteger(action.ms) ||
@@ -230,6 +287,7 @@ export async function sendTerminalInput(
   options: TerminalInputOptions,
 ): Promise<TerminalInputResult> {
   validateTerminalInputActions(options.actions);
+  buildPatternsMatcher(options.pattern, options.patterns, options.isRegex);
   const signal = options.signal;
   signal?.throwIfAborted();
 
@@ -306,27 +364,54 @@ export async function sendTerminalInput(
           applicationCursorKeysMode: false,
         },
     );
-    const payload =
-      action.type === 'text'
-        ? action.value
-        : action.type === 'paste'
-          ? encodePastePayload(action.value, modes)
-          : encodeTerminalKey(action.key, modes);
+
+    if (action.type === 'key') {
+      const payload = encodeTerminalKey(action.key, modes);
+      const repeat = action.repeat ?? 1;
+      const yieldMs = action.key === 'Enter' ? POST_ENTER_YIELD_MS : INTER_KEY_YIELD_MS;
+      for (let r = 0; r < repeat; r++) {
+        signal?.throwIfAborted();
+        const exitedResult = await writeToProcess(entry, payload, options, executedActions);
+        if (exitedResult) return exitedResult;
+        if (r + 1 < repeat) {
+          await abortableDelay(yieldMs, signal);
+        }
+      }
+      executedActions++;
+      if (i + 1 < options.actions.length) {
+        await abortableDelay(yieldMs, signal);
+      }
+      continue;
+    }
+
+    const payload = action.type === 'text' ? action.value : encodePastePayload(action.value, modes);
 
     const exitedResult = await writeToProcess(entry, payload, options, executedActions);
     if (exitedResult) return exitedResult;
     executedActions++;
-
-    if (action.type === 'key' && i + 1 < options.actions.length) {
-      const yieldMs = action.key === 'Enter' ? POST_ENTER_YIELD_MS : INTER_KEY_YIELD_MS;
-      await abortableDelay(yieldMs, signal);
-    }
   }
 
+  const hasExplicitWait = Boolean(
+    options.waitForIdle ||
+    options.pattern ||
+    (options.patterns && options.patterns.length > 0) ||
+    options.maxSilenceMs !== undefined,
+  );
   const snap = await captureTerminalSnapshot(entry, {
     view: options.view,
     maxLines: options.maxLines,
-    settleMs: options.settleMs ?? DEFAULT_TERMINAL_INPUT_SETTLE_MS,
+    settleMs:
+      options.settleMs !== undefined
+        ? options.settleMs
+        : hasExplicitWait
+          ? undefined
+          : DEFAULT_TERMINAL_INPUT_SETTLE_MS,
+    waitForIdle: options.waitForIdle,
+    expectCommandTransition: options.waitForIdle === true,
+    pattern: options.pattern,
+    patterns: options.patterns,
+    isRegex: options.isRegex,
+    maxSilenceMs: options.maxSilenceMs,
     timeoutMs: options.timeoutMs,
     signal,
   });

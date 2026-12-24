@@ -1,7 +1,7 @@
 /**
  * @file 注册面向 Agent 的共享人工终端 MCP 工具（terminal_list / terminal_snapshot / terminal_input）。
- * @implementation 强制 atelier.terminal 插件注册期与执行期双重门禁、read/command 能力检查、会话隔离、凭据脱敏与 24K 字符上限；terminal_input 额外限制主 Agent + edit 模式 + !host.native 局部审批与三段式密码提示阻断。
- * @updated 2026-12-24T22:55:00+08:00
+ * @implementation 强制 atelier.terminal 插件注册期与执行期双重门禁、read/command 能力检查、会话隔离、凭据脱敏与 24K 字符上限；支持 300s 长任务监控、多模式与 sinceHash 去重、key.repeat 与审批前参数校验。
+ * @updated 2026-12-24T23:55:00+08:00
  */
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
@@ -30,8 +30,13 @@ const WRITE_TERMINAL_ANNOTATIONS = {
 const MAX_OUTPUT_CHARS = 24_000;
 const MAX_INPUT_ACTIONS = 20;
 const MAX_INPUT_BYTES = 16 * 1024;
+const MAX_KEY_REPEAT = 50;
+const MAX_BATCH_TOTAL_KEYSTROKES = 100;
 const MAX_TEXT_CHAR_DELAY_MS = 200;
 const MAX_TEXT_TOTAL_TYPING_DELAY_MS = 10_000;
+const MAX_TIMEOUT_MS = 300_000;
+const MAX_PATTERNS = 8;
+const MAX_PATTERN_LENGTH = 200;
 const NAMED_KEY_SET = new Set<string>(TERMINAL_NAMED_KEYS);
 const CTRL_KEY_REGEX = /^Ctrl\+([A-Za-z[\]])$/;
 const ALT_KEY_REGEX = /^Alt\+([\x20-\x7e])$/;
@@ -81,11 +86,20 @@ const terminalInputActionSchema = z.discriminatedUnion('type', [
         .min(1)
         .max(16)
         .describe(
-          'Single keystroke: named keys (Enter, Escape, Tab, Shift+Tab, Backspace, Delete, Up/Down/Left/Right, Home/End, PageUp/PageDown, Space), Ctrl+A..Z / Alt+<char> chords, or any single printable character (e.g. "G", "o", "j", "q", ":") for vim/TUI normal-mode commands.',
+          'Single keystroke: named keys (Enter, Escape, Tab, Shift+Tab, Backspace, Alt+Backspace, Delete, Up/Down/Left/Right, Ctrl/Alt+Arrows, Home/End, PageUp/PageDown, Space, F1..F12), Ctrl+A..Z / Alt+<char> chords, or any single printable character (e.g. "G", "o", "j", "q", ":") for vim/TUI normal-mode commands.',
+        ),
+      repeat: z
+        .number()
+        .int()
+        .min(1)
+        .max(MAX_KEY_REPEAT)
+        .optional()
+        .describe(
+          'Optional repeat count (1..50, default 1; total keystrokes across the batch capped at 100).',
         ),
     })
     .describe(
-      'Send a single keystroke with automatic inter-key spacing (15ms) and DECCKM encoding.',
+      'Send a single keystroke (or repeated keystrokes) with automatic inter-key spacing (15ms) and DECCKM encoding.',
     ),
   z
     .object({
@@ -126,7 +140,10 @@ function isEscapeInterrupt(action: TerminalInputAction | undefined): boolean {
 }
 
 function formatActionItem(action: TerminalInputAction): string {
-  if (action.type === 'key') return `[key: ${action.key}]`;
+  if (action.type === 'key') {
+    const suffix = action.repeat && action.repeat > 1 ? ` x${action.repeat}` : '';
+    return `[key: ${action.key}${suffix}]`;
+  }
   if (action.type === 'wait') return `[wait: ${action.ms}ms]`;
   const compact = action.value.replace(/\r/g, '\\r').replace(/\n/g, '\\n');
   const points = Array.from(compact);
@@ -140,8 +157,32 @@ function formatActionItem(action: TerminalInputAction): string {
   return `${action.type}(${JSON.stringify(head)} …[${totalBytes}B total]… ${JSON.stringify(tail)}${delaySuffix})`;
 }
 
+function assertPatternsValidBeforeApproval(
+  pattern: string | undefined,
+  patterns: readonly string[] | undefined,
+  isRegex: boolean | undefined,
+): void {
+  const combined = new Set<string>();
+  if (pattern !== undefined) combined.add(pattern);
+  if (patterns) {
+    for (const item of patterns) combined.add(item);
+  }
+  if (combined.size > MAX_PATTERNS) {
+    throw new AppError('INVALID_INPUT', `终端等待模式最多支持 ${MAX_PATTERNS} 条。`, 400);
+  }
+  if (!isRegex) return;
+  for (const item of combined) {
+    try {
+      new RegExp(item, 'u');
+    } catch {
+      throw new AppError('INVALID_INPUT', '终端等待模式不是有效的正则表达式。', 400);
+    }
+  }
+}
+
 function assertActionsValidBeforeApproval(actions: readonly TerminalInputAction[]): void {
   let totalBytes = 0;
+  let totalKeystrokes = 0;
   for (const action of actions) {
     if (action.type === 'text' || action.type === 'paste') {
       totalBytes += Buffer.byteLength(action.value, 'utf8');
@@ -162,12 +203,23 @@ function assertActionsValidBeforeApproval(actions: readonly TerminalInputAction[
           );
         }
       }
-    } else if (action.type === 'key' && !isValidKeyToken(action.key)) {
-      throw new AppError(
-        'INVALID_INPUT',
-        `不支持的按键名称 ${JSON.stringify(action.key)}。请使用特殊键名、Ctrl+A..Z、Alt+<字符> 或单个可打印字符。`,
-        400,
-      );
+    } else if (action.type === 'key') {
+      if (!isValidKeyToken(action.key)) {
+        throw new AppError(
+          'INVALID_INPUT',
+          `不支持的按键名称 ${JSON.stringify(action.key)}。请使用特殊键名、F1..F12、Ctrl/Alt+方向键、Ctrl+A..Z、Alt+<字符> 或单个可打印字符。`,
+          400,
+        );
+      }
+      const repeat = action.repeat ?? 1;
+      totalKeystrokes += repeat;
+      if (totalKeystrokes > MAX_BATCH_TOTAL_KEYSTROKES) {
+        throw new AppError(
+          'INVALID_INPUT',
+          `单批累计按键次数不能超过 ${MAX_BATCH_TOTAL_KEYSTROKES} 次。`,
+          400,
+        );
+      }
     }
   }
 }
@@ -239,7 +291,7 @@ export function registerTerminalTools(
     ),
     custom(
       'terminal_snapshot',
-      'Observe an interactive terminal in this session (read-only) and return a structured snapshot with 1-based cursor coordinates, folded blank lines, OSC command phase, and redacted text. Pass settleMs=0 (default) for an immediate snapshot, settleMs>0 to wait for output to settle, pattern to wait for text/regex, or waitForIdle=true to wait for command completion (auto-falls back to settleMs in TUI/alternate mode).',
+      'Observe an interactive terminal in this session (read-only) and return a structured snapshot with 1-based cursor coordinates, screenHash, OSC command phase/elapsed time, and redacted text. For long-running tasks (upgrades, builds, installs), avoid tight short polling: pass waitForIdle=true, patterns (e.g. ["[Y/n]", "error:"]), sinceHash (from the previous snapshot to skip unchanged screen text), maxSilenceMs (early wake if stalled), and a larger timeoutMs (e.g. 60000..180000); early wake triggers automatically on completion, exit, password prompts, or interactive prompts.',
       {
         terminalId: z
           .uuid()
@@ -265,31 +317,56 @@ export function registerTerminalTools(
           .max(5_000)
           .optional()
           .describe(
-            'Milliseconds of viewport-fingerprint silence to wait before returning (0 = immediate snapshot unless pattern or waitForIdle is set).',
+            'Milliseconds of viewport-fingerprint silence to wait before returning (0 = immediate snapshot unless pattern, patterns, waitForIdle, or maxSilenceMs is set).',
           ),
         pattern: z
           .string()
           .min(1)
-          .max(200)
+          .max(MAX_PATTERN_LENGTH)
           .optional()
           .describe('Optional substring or regex to wait for (matched against pre-fold text).'),
+        patterns: z
+          .array(z.string().min(1).max(MAX_PATTERN_LENGTH))
+          .min(1)
+          .max(MAX_PATTERNS)
+          .optional()
+          .describe(
+            'Optional list of 1..8 substrings or regexes; returns immediately with matchedPattern when any matches.',
+          ),
         isRegex: z
           .boolean()
           .optional()
-          .describe('Treat pattern as a JavaScript regular expression (default false).'),
+          .describe('Treat pattern/patterns as JavaScript regular expressions (default false).'),
         waitForIdle: z
           .boolean()
           .optional()
           .describe(
             'Wait until OSC 133/633 reports command completion (prompt phase). Automatically falls back to settleMs (default 800ms) when OSC is inactive or in alternate TUI mode.',
           ),
+        sinceHash: z
+          .string()
+          .min(6)
+          .max(64)
+          .optional()
+          .describe(
+            'Previous screenHash returned by terminal_snapshot/terminal_input; when unchanged, returns unchanged=true with empty text to save context tokens.',
+          ),
+        maxSilenceMs: z
+          .number()
+          .int()
+          .min(1_000)
+          .max(120_000)
+          .optional()
+          .describe(
+            'Optional early-wake silence ceiling in ms (1000..120000); resets on every PTY output chunk and returns reason="stalled" if no output arrives for this duration.',
+          ),
         timeoutMs: z
           .number()
           .int()
           .min(100)
-          .max(30_000)
+          .max(MAX_TIMEOUT_MS)
           .optional()
-          .describe('Maximum total wait duration in milliseconds (100..30000, default 5000).'),
+          .describe('Maximum total wait duration in milliseconds (100..300000, default 5000).'),
       },
       async (args) => {
         assertTerminalPluginEnabled();
@@ -299,8 +376,11 @@ export function registerTerminalTools(
           maxLines: args.maxLines,
           settleMs: args.settleMs,
           pattern: args.pattern,
+          patterns: args.patterns,
           isRegex: args.isRegex,
           waitForIdle: args.waitForIdle,
+          sinceHash: args.sinceHash,
+          maxSilenceMs: args.maxSilenceMs,
           timeoutMs: args.timeoutMs,
           signal: toolSignal(),
         });
@@ -322,7 +402,7 @@ export function registerTerminalTools(
   mcpTools.push(
     custom(
       'terminal_input',
-      'Send controlled interactive input actions to a running shared terminal in this session and return a settled snapshot. Choose action types carefully: use "key" for single keystrokes, vim/TUI normal-mode commands (e.g. key:"G", key:"o", key:"Escape", Ctrl+A..Z, Alt+<char>, arrows with automatic DECCKM); use "text" for raw unbracketed typing (optional delayMs for char-by-char typing); use "paste" for literal bracketed paste. Main agent in edit mode only; automatically stops on password prompts (Ctrl+C and Escape remain allowed).',
+      'Send controlled interactive input actions to a running shared terminal in this session and return a post-input snapshot. Choose action types carefully: use "key" for single or repeated keystrokes (supports repeat 1..50, vim/TUI normal-mode chars like "G"/"o", F1..F12, Ctrl/Alt+Arrows, Ctrl+A..Z, Alt+<char>, automatic DECCKM); use "text" for raw unbracketed typing (optional delayMs); use "paste" for literal bracketed paste. Optionally pass waitForIdle/pattern/patterns/maxSilenceMs/timeoutMs (up to 300000ms) to send and wait in a single turn. Main agent in edit mode only; automatically stops on password prompts (Ctrl+C and Escape remain allowed).',
       {
         terminalId: z
           .uuid()
@@ -339,14 +419,49 @@ export function registerTerminalTools(
           .min(0)
           .max(5_000)
           .optional()
-          .describe('Milliseconds of quiet settle after sending input (default 500).'),
+          .describe(
+            'Milliseconds of quiet settle after sending input (default 500 when waitForIdle/pattern/patterns/maxSilenceMs are not set).',
+          ),
+        waitForIdle: z
+          .boolean()
+          .optional()
+          .describe(
+            'Wait for OSC 133/633 command completion after sending input instead of stopping at short settleMs.',
+          ),
+        pattern: z
+          .string()
+          .min(1)
+          .max(MAX_PATTERN_LENGTH)
+          .optional()
+          .describe('Optional substring or regex to wait for after sending input.'),
+        patterns: z
+          .array(z.string().min(1).max(MAX_PATTERN_LENGTH))
+          .min(1)
+          .max(MAX_PATTERNS)
+          .optional()
+          .describe('Optional list of 1..8 substrings or regexes to wait for after sending input.'),
+        isRegex: z
+          .boolean()
+          .optional()
+          .describe('Treat pattern/patterns as JavaScript regular expressions (default false).'),
+        maxSilenceMs: z
+          .number()
+          .int()
+          .min(1_000)
+          .max(120_000)
+          .optional()
+          .describe(
+            'Optional early-wake silence ceiling in ms (1000..120000) after sending input.',
+          ),
         timeoutMs: z
           .number()
           .int()
           .min(100)
-          .max(30_000)
+          .max(MAX_TIMEOUT_MS)
           .optional()
-          .describe('Maximum post-input wait duration in milliseconds (100..30000, default 5000).'),
+          .describe(
+            'Maximum post-input wait duration in milliseconds (100..300000, default 5000).',
+          ),
         view: z
           .enum(['tail', 'viewport'])
           .optional()
@@ -382,6 +497,7 @@ export function registerTerminalTools(
         }
 
         assertActionsValidBeforeApproval(args.actions);
+        assertPatternsValidBeforeApproval(args.pattern, args.patterns, args.isRegex);
 
         const signal = toolSignal();
         const target = resolveTargetTerminal(terminals, sessionId, args.terminalId);
@@ -434,6 +550,11 @@ export function registerTerminalTools(
         const result = await terminals.sendInput(sessionId, target.terminalId, {
           actions: args.actions,
           settleMs: args.settleMs,
+          waitForIdle: args.waitForIdle,
+          pattern: args.pattern,
+          patterns: args.patterns,
+          isRegex: args.isRegex,
+          maxSilenceMs: args.maxSilenceMs,
           timeoutMs: args.timeoutMs,
           view: args.view,
           maxLines: args.maxLines,

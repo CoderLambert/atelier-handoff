@@ -14,6 +14,10 @@ import {
 import { TerminalManager } from '#server/modules/terminal/manager.js';
 import { registerTerminalTools } from '#server/modules/runs/mcp-tools/terminal-tools.js';
 import { customOutputSummary } from '#server/infra/tools/output-context.js';
+import {
+  controlledPresetSystemPrompt,
+  nativeSdkOptions,
+} from '#server/infra/agent/native-harness.js';
 import { terminalFixture } from './fixtures/terminal-fixture.js';
 import { processDoubleProvider, TerminalSink } from './fixtures/terminal-process-double.js';
 
@@ -200,6 +204,7 @@ test('registerTerminalTools gates terminal_input on edit/command/main-agent, loc
       state: 'running',
       reason: awaitingPassword ? 'awaiting_password' : 'immediate',
       matched: false,
+      screenHash: '000000000000',
       bufferType: 'normal',
       cols: 80,
       rows: 24,
@@ -224,6 +229,7 @@ test('registerTerminalTools gates terminal_input on edit/command/main-agent, loc
         state: 'running',
         reason: 'quiet',
         matched: false,
+        screenHash: '000000000000',
         bufferType: 'normal',
         cols: 80,
         rows: 24,
@@ -565,6 +571,7 @@ test('review hardening: full key table, pre-approval 16KB cap, head+tail preview
       state: terminalState,
       reason: 'awaiting_password',
       matched: false,
+      screenHash: '000000000000',
       bufferType: 'normal',
       cols: 80,
       rows: 24,
@@ -587,6 +594,7 @@ test('review hardening: full key table, pre-approval 16KB cap, head+tail preview
       state: 'running',
       reason: 'quiet',
       matched: false,
+      screenHash: '000000000000',
       bufferType: 'normal',
       cols: 80,
       rows: 24,
@@ -751,6 +759,7 @@ test('review hardening: full key table, pre-approval 16KB cap, head+tail preview
     state: 'running',
     reason: 'quiet',
     matched: false,
+    screenHash: '000000000000',
     bufferType: 'normal',
     cols: 120,
     rows: 40,
@@ -927,4 +936,192 @@ test('key supports single printable chars, full Ctrl/Alt chords, and text.delayM
     await manager.shutdown();
     await f.dispose();
   }
+});
+
+test('Phase 2.5: F1..F12, Ctrl/Alt arrows, Alt+Backspace, key.repeat caps/preview, wait passthrough, pre-approval regex validation, and native-harness routing guidance', async () => {
+  const normalModes = { bracketedPasteMode: false, applicationCursorKeysMode: false };
+
+  // F1..F12 & modified arrows & Alt+Backspace
+  assert.equal(encodeTerminalKey('F1', normalModes), '\x1bOP');
+  assert.equal(encodeTerminalKey('F4', normalModes), '\x1bOS');
+  assert.equal(encodeTerminalKey('F5', normalModes), '\x1b[15~');
+  assert.equal(encodeTerminalKey('F10', normalModes), '\x1b[21~');
+  assert.equal(encodeTerminalKey('F12', normalModes), '\x1b[24~');
+  assert.equal(encodeTerminalKey('Ctrl+Left', normalModes), '\x1b[1;5D');
+  assert.equal(encodeTerminalKey('Ctrl+Right', normalModes), '\x1b[1;5C');
+  assert.equal(encodeTerminalKey('Alt+Up', normalModes), '\x1b[1;3A');
+  assert.equal(encodeTerminalKey('Alt+Down', normalModes), '\x1b[1;3B');
+  assert.equal(encodeTerminalKey('Alt+Backspace', normalModes), '\x1b\x7f');
+
+  // key.repeat validation caps (repeat > 50 and total keystrokes > 100)
+  assert.throws(() => validateTerminalInputActions([{ type: 'key', key: 'Down', repeat: 51 }]), {
+    code: 'INVALID_INPUT',
+    status: 400,
+  });
+  assert.throws(
+    () =>
+      validateTerminalInputActions([
+        { type: 'key', key: 'Down', repeat: 50 },
+        { type: 'key', key: 'Up', repeat: 50 },
+        { type: 'key', key: 'Enter', repeat: 1 },
+      ]),
+    { code: 'INVALID_INPUT', status: 400 },
+  );
+
+  // Live sendInput with key.repeat and waitForIdle/patterns passthrough
+  const f = await terminalFixture();
+  const fake = processDoubleProvider();
+  const manager = new TerminalManager({
+    store: f.store,
+    worktrees: f.worktrees,
+    supported: true,
+    isSessionDeleting: () => false,
+    processProvider: fake.provider,
+  });
+  try {
+    const runtimeId = manager.capabilities().runtimeId;
+    const tid = randomUUID();
+    await manager.create(f.session.id, {
+      runtimeId,
+      terminalId: tid,
+      expectedWorkspaceId: null,
+      cols: 80,
+      rows: 10,
+    });
+    const sink = new TerminalSink();
+    const attachment = manager.attach(f.session.id, tid, sink);
+    const snapFrame = await sink.frame('snapshot');
+    attachment.receive({
+      type: 'ready',
+      attachmentId: attachment.attachmentId,
+      seq: snapFrame.seq,
+    });
+    await sink.frame('readyAccepted');
+
+    const proc = fake.processes[0];
+    assert.ok(proc);
+    proc.output('\x1b]133;A\x07$ ');
+    await sink.frame('output');
+
+    // key.repeat writes 4 times + waitForIdle waits for OSC C -> D completion in one call
+    const sendPromise = manager.sendInput(f.session.id, tid, {
+      actions: [
+        { type: 'key', key: 'Down', repeat: 4 },
+        { type: 'text', value: 'make build' },
+        { type: 'key', key: 'Enter' },
+      ],
+      waitForIdle: true,
+      patterns: ['BUILD_OK', 'BUILD_FAIL'],
+      timeoutMs: 10_000,
+    });
+    setTimeout(() => {
+      proc.output('\x1b]133;C\x07compiling...\r\nBUILD_OK\r\n\x1b]133;D;0\x07$ ');
+    }, 120);
+    const res = await sendPromise;
+    assert.equal(res.executedActions, 3);
+    assert.equal(res.reason, 'matched');
+    assert.equal(res.matchedPattern, 'BUILD_OK');
+    assert.deepEqual(proc.writes, ['\x1b[B', '\x1b[B', '\x1b[B', '\x1b[B', 'make build', '\r']);
+
+    // Approval preview renders [key: Down x8] and invalid regex fails BEFORE host.approve
+    const approvals: string[] = [];
+    const registered = new Map<
+      string,
+      { handler: (args: Record<string, unknown>, id: string) => Promise<unknown> }
+    >();
+    const registration = {
+      mcpTools: [] as unknown[],
+      custom: (
+        name: string,
+        _desc: string,
+        _schema: Record<string, unknown>,
+        handler: (args: Record<string, unknown>, id: string) => Promise<unknown>,
+      ) => {
+        registered.set(name, { handler });
+        return { name };
+      },
+    };
+    const ac = new AbortController();
+    registerTerminalTools(
+      {
+        run: {
+          id: 'run-1',
+          sessionId: f.session.id,
+          mode: 'edit',
+          retryOf: null,
+        } as never,
+        projectId: 'proj-1',
+        native: false,
+        allowed: () => true,
+        isPluginEnabled: () => true,
+        verifyCurrent: () => {},
+        toolSignal: () => ac.signal,
+        approve: async (req) => {
+          approvals.push(req.command ?? '');
+        },
+        terminals: {
+          listForAgent: (sid) => manager.listForAgent(sid),
+          snapshot: (sid, id, opts) => manager.snapshot(sid, id, opts),
+          sendInput: (sid, id, opts) => manager.sendInput(sid, id, opts),
+        },
+      },
+      registration as never,
+    );
+
+    const inputTool = registered.get('terminal_input');
+    assert.ok(inputTool);
+
+    // Invalid regex fails before approval
+    await assert.rejects(
+      inputTool.handler(
+        {
+          terminalId: tid,
+          actions: [{ type: 'key', key: 'Enter' }],
+          patterns: ['[unclosed'],
+          isRegex: true,
+        },
+        'tc-1',
+      ),
+      { code: 'INVALID_INPUT', status: 400 },
+    );
+    assert.equal(approvals.length, 0);
+
+    // Valid repeat renders [key: Down x8] in approval command preview
+    await inputTool.handler(
+      {
+        terminalId: tid,
+        actions: [{ type: 'key', key: 'Down', repeat: 8 }],
+        settleMs: 100,
+        timeoutMs: 1000,
+      },
+      'tc-2',
+    );
+    assert.equal(approvals.length, 1);
+    assert.match(approvals[0] ?? '', /\[key: Down x8\]/);
+  } finally {
+    await manager.shutdown();
+    await f.dispose();
+  }
+
+  // Native & controlled system prompt both include terminal routing guidance
+  const nativePrompt = nativeSdkOptions().systemPrompt;
+  const nativeAppend =
+    typeof nativePrompt === 'object' && nativePrompt && 'append' in nativePrompt
+      ? nativePrompt.append
+      : '';
+  assert.match(String(nativeAppend), /terminal_snapshot/);
+  assert.match(String(nativeAppend), /sinceHash/);
+
+  const controlledPrompt = controlledPresetSystemPrompt({
+    today: '2026-12-24',
+    approvalInstruction: '',
+    delegate: false,
+    planGuidance: '',
+  });
+  const controlledAppend =
+    typeof controlledPrompt === 'object' && controlledPrompt && 'append' in controlledPrompt
+      ? controlledPrompt.append
+      : '';
+  assert.match(String(controlledAppend), /terminal_input/);
+  assert.match(String(controlledAppend), /maxSilenceMs/);
 });

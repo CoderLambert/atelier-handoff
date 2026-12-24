@@ -1,7 +1,7 @@
 /**
  * @file 消费 @xterm/headless parser.registerOscHandler 转发的 OSC 133/633/7 语义载荷。
- * @implementation 零手写字节流切分，区分 OSC 7 URL 编码（含远端 SSH 主机隔离与 Windows 盘符还原）与 OSC 633 属性转义，维护命令阶段、退出码与实时 cwd。
- * @updated 2026-12-24T21:55:00+08:00
+ * @implementation 零手写字节流切分，区分 OSC 7 URL 编码（含远端 SSH 主机隔离与 Windows 盘符还原）与 OSC 633 属性转义，维护命令阶段、命令启动时间戳、退出码与实时 cwd。
+ * @updated 2026-12-24T23:55:00+08:00
  */
 import { hostname } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -12,6 +12,7 @@ const MAX_OSC_PAYLOAD_CHARS = 4096;
 export interface TerminalOscTrackerOptions {
   readonly localHostname?: string;
   readonly platform?: NodeJS.Platform;
+  readonly now?: () => number;
 }
 
 function unescapeVsCodeProperty(raw: string): string {
@@ -53,15 +54,18 @@ function parseOsc7Url(
 export class TerminalOscTracker {
   private readonly localHostname: string;
   private readonly platform: NodeJS.Platform;
+  private readonly now: () => number;
   private integrationActive = false;
   private phase: TerminalCommandPhase = 'unknown';
   private lastExitCode: number | null = null;
   private liveCwd: string | null = null;
   private remoteHost: string | null = null;
+  private commandStartedAtMs: number | null = null;
 
   constructor(options: TerminalOscTrackerOptions = {}) {
     this.localHostname = options.localHostname ?? hostname();
     this.platform = options.platform ?? process.platform;
+    this.now = options.now ?? Date.now;
   }
 
   handleOsc(ident: number, data: string): void {
@@ -86,16 +90,19 @@ export class TerminalOscTracker {
     if (command === 'A' || command === 'B') {
       this.integrationActive = true;
       this.phase = 'prompt';
+      this.commandStartedAtMs = null;
       return;
     }
     if (command === 'C') {
       this.integrationActive = true;
       this.phase = 'executing';
+      this.commandStartedAtMs = this.now();
       return;
     }
     if (command === 'D') {
       this.integrationActive = true;
       this.phase = 'prompt';
+      this.commandStartedAtMs = null;
       const rawCode = parts[1]?.trim();
       if (rawCode && /^-?\d+$/u.test(rawCode)) {
         const parsedCode = Number.parseInt(rawCode, 10);
@@ -124,6 +131,7 @@ export class TerminalOscTracker {
       lastExitCode: this.lastExitCode,
       liveCwd: this.liveCwd,
       remoteHost: this.remoteHost,
+      commandStartedAtMs: this.commandStartedAtMs,
     };
   }
 }

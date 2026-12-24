@@ -8,7 +8,10 @@ import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { z } from 'zod';
 import { TerminalOscTracker } from '../server/modules/terminal/agent/osc-tracker.js';
-import { isSensitivePasswordPrompt } from '../server/modules/terminal/agent/prompt-detector.js';
+import {
+  isInteractiveInputPrompt,
+  isSensitivePasswordPrompt,
+} from '../server/modules/terminal/agent/prompt-detector.js';
 import { TerminalScreen } from '../server/modules/terminal/screen.js';
 import { TerminalManager } from '../server/modules/terminal/manager.js';
 import { registerTerminalTools } from '../server/modules/runs/mcp-tools/terminal-tools.js';
@@ -313,6 +316,7 @@ test('registerTerminalTools enforces atelier.terminal plugin gate and consolidat
       state: 'running' as const,
       reason: 'immediate' as const,
       matched: false,
+      screenHash: '000000000000',
       bufferType: 'normal' as const,
       cols: 120,
       rows: 30,
@@ -394,6 +398,7 @@ test('customOutputSummary preserves structured JSON metadata for oversized termi
     state: 'running',
     reason: 'immediate',
     matched: false,
+    screenHash: '000000000000',
     bufferType: 'normal',
     cols: 120,
     rows: 40,
@@ -544,6 +549,7 @@ test('customOutputSummary enforces <= 6000 char cap under heavy JSON escaping an
     state: 'running',
     reason: 'immediate',
     matched: false,
+    screenHash: '000000000000',
     bufferType: 'normal',
     cols: 120,
     rows: 40,
@@ -726,4 +732,193 @@ test('OSC tracker edge cases, passwd prompts, and terminal tool error/capability
     code: 'INVALID_INPUT',
     status: 400,
   });
+});
+
+test('Phase 2.5: OSC commandStartedAtMs, interactive input prompt detection, patterns, sinceHash dedup, awaiting_input, maxSilenceMs stalled, and 300s AbortSignal', async () => {
+  // 1. OSC tracker commandStartedAtMs lifecycle
+  let fakeNow = 10_000;
+  const tracker = new TerminalOscTracker({
+    localHostname: 'devbox',
+    platform: 'linux',
+    now: () => fakeNow,
+  });
+  assert.equal(tracker.snapshot().commandStartedAtMs, null);
+  tracker.handleOsc(133, 'C');
+  assert.equal(tracker.snapshot().commandStartedAtMs, 10_000);
+  fakeNow = 15_000;
+  tracker.handleOsc(133, 'D;0');
+  assert.equal(tracker.snapshot().commandStartedAtMs, null);
+
+  // 2. Interactive non-password prompt detection
+  assert.equal(
+    isInteractiveInputPrompt({
+      cursorLinePrefix: ':: Proceed with installation? [Y/n] ',
+      bufferType: 'normal',
+      commandPhase: 'executing',
+    }),
+    true,
+  );
+  assert.equal(
+    isInteractiveInputPrompt({
+      cursorLinePrefix: 'Enter a selection (default=all): ',
+      bufferType: 'normal',
+      commandPhase: 'executing',
+    }),
+    true,
+  );
+  assert.equal(
+    isInteractiveInputPrompt({
+      cursorLinePrefix: '按回车继续',
+      bufferType: 'normal',
+      commandPhase: 'executing',
+    }),
+    true,
+  );
+  // Password prompts must NOT be classified as generic interactive input
+  assert.equal(
+    isInteractiveInputPrompt({
+      cursorLinePrefix: '[sudo] password for lambert: ',
+      bufferType: 'normal',
+      commandPhase: 'executing',
+    }),
+    false,
+  );
+  // Alternate buffer and prompt phase excluded
+  assert.equal(
+    isInteractiveInputPrompt({
+      cursorLinePrefix: 'Proceed? [Y/n]',
+      bufferType: 'alternate',
+      commandPhase: 'executing',
+    }),
+    false,
+  );
+  assert.equal(
+    isInteractiveInputPrompt({
+      cursorLinePrefix: 'Proceed? [Y/n]',
+      bufferType: 'normal',
+      commandPhase: 'prompt',
+    }),
+    false,
+  );
+
+  // 3. Live TerminalManager snapshot tests
+  const f = await terminalFixture();
+  const fake = processDoubleProvider();
+  const manager = new TerminalManager({
+    store: f.store,
+    worktrees: f.worktrees,
+    supported: true,
+    isSessionDeleting: () => false,
+    processProvider: fake.provider,
+  });
+  try {
+    const runtimeId = manager.capabilities().runtimeId;
+    const tid = randomUUID();
+    await manager.create(f.session.id, {
+      runtimeId,
+      terminalId: tid,
+      expectedWorkspaceId: null,
+      cols: 80,
+      rows: 10,
+    });
+    const sink = new TerminalSink();
+    const attachment = manager.attach(f.session.id, tid, sink);
+    const snapFrame = await sink.frame('snapshot');
+    attachment.receive({
+      type: 'ready',
+      attachmentId: attachment.attachmentId,
+      seq: snapFrame.seq,
+    });
+    await sink.frame('readyAccepted');
+
+    const proc = fake.processes[0];
+    assert.ok(proc);
+
+    // Executing command with OSC 133 C -> commandElapsedMs & sinceLastOutputMs & screenHash
+    proc.output('\x1b]133;A\x07$ omarchy-update\r\n\x1b]133;C\x07Downloading 50%...');
+    await sink.frame('output');
+
+    const first = await manager.snapshot(f.session.id, tid, { settleMs: 0 });
+    assert.equal(first.reason, 'immediate');
+    assert.equal(typeof first.screenHash, 'string');
+    assert.equal(first.screenHash.length, 12);
+    assert.equal(first.unchanged, undefined);
+    assert.equal(typeof first.commandElapsedMs, 'number');
+    assert.equal(typeof first.sinceLastOutputMs, 'number');
+    assert.match(first.text, /Downloading 50%/);
+
+    // sinceHash dedup when unchanged -> empty text, unchanged: true
+    const dedup = await manager.snapshot(f.session.id, tid, {
+      settleMs: 0,
+      sinceHash: first.screenHash,
+    });
+    assert.equal(dedup.unchanged, true);
+    assert.equal(dedup.text, '');
+    assert.equal(dedup.returnedLines, 0);
+    assert.equal(dedup.screenHash, first.screenHash);
+
+    // Multi-pattern early wake returns matchedPattern
+    const waitMulti = manager.snapshot(f.session.id, tid, {
+      patterns: ['[Y/n]', 'error:', 'All done'],
+      timeoutMs: 10_000,
+    });
+    setTimeout(() => {
+      proc.output('\r\nerror: failed to retrieve file');
+    }, 60);
+    const matched = await waitMulti;
+    assert.equal(matched.reason, 'matched');
+    assert.equal(matched.matched, true);
+    assert.equal(matched.matchedPattern, 'error:');
+
+    // >8 patterns rejected with INVALID_INPUT
+    await assert.rejects(
+      manager.snapshot(f.session.id, tid, {
+        patterns: ['1', '2', '3', '4', '5', '6', '7', '8', '9'],
+      }),
+      { code: 'INVALID_INPUT', status: 400 },
+    );
+
+    // awaiting_input early wake during waitForIdle even without patterns
+    const waitInteractive = manager.snapshot(f.session.id, tid, {
+      waitForIdle: true,
+      timeoutMs: 10_000,
+    });
+    setTimeout(() => {
+      proc.output('\r\n:: Proceed with installation? [Y/n] ');
+    }, 60);
+    const interactiveRes = await waitInteractive;
+    assert.equal(interactiveRes.reason, 'awaiting_input');
+    assert.equal(interactiveRes.awaitingInputPrompt, true);
+
+    // maxSilenceMs resets on active output and wakes with reason='stalled' once silent
+    proc.output('\r\nBuilding target...');
+    await sink.frame('output');
+    const waitStalled = manager.snapshot(f.session.id, tid, {
+      waitForIdle: true,
+      maxSilenceMs: 250,
+      timeoutMs: 10_000,
+    });
+    setTimeout(() => proc.output('\r\nProgress 60%'), 120);
+    const stalledStart = Date.now();
+    const stalledRes = await waitStalled;
+    const stalledElapsed = Date.now() - stalledStart;
+    assert.equal(stalledRes.reason, 'stalled');
+    assert.ok(
+      stalledElapsed >= 300,
+      `expected silence timer reset past 300ms, got ${stalledElapsed}ms`,
+    );
+
+    // 300s timeoutMs accepted and cancelled immediately via AbortSignal
+    const ac = new AbortController();
+    const longWait = manager.snapshot(f.session.id, tid, {
+      waitForIdle: true,
+      timeoutMs: 300_000,
+      signal: ac.signal,
+    });
+    setTimeout(() => ac.abort(new Error('user_stopped')), 60);
+    await assert.rejects(longWait, /user_stopped/);
+  } finally {
+    await manager.shutdown();
+    await f.dispose();
+  }
 });

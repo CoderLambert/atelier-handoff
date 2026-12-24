@@ -32,7 +32,7 @@
 
 ## 3. 五大增强设计
 
-### 3.1 长任务低 Token 监控（`observer.ts` + `terminal-tools.ts`）
+### 3.1 长任务低 Token 监控与智能早醒（`osc-tracker.ts` + `prompt-detector.ts` + `observer.ts` + `terminal-tools.ts`）
 
 #### (1) 放宽长任务等待上限（`timeoutMs`: `100..300_000ms`）
 
@@ -46,22 +46,21 @@
   - `reason: 'matched'`
   - `matched: true`
   - `matchedPattern: string`（返回实际命中的那条模式，方便模型直接判断是遇到 `[Y/n]` 确认、报错还是完成标志）。
-- 典型监控用法（单次后端静默等到底，零中间轮询）：
-  ```json
-  {
-    "waitForIdle": true,
-    "patterns": ["[Y/n]", "Proceed with installation", "error:", "failed", "失败"],
-    "timeoutMs": 180000
-  }
-  ```
 - 依然自动叠加 `awaiting_password` 与 `exited` 提前收敛。
 
-#### (3) 未变化去重与增量游标（`sinceHash` → `unchanged: true`，省 95%+ Token）
+#### (3) 意外交互提示早醒 + 静默卡住早醒（防止长超时干等）
+
+- **通用交互提示早醒（`reason: 'awaiting_input'`）**：在 `prompt-detector.ts` 增加 `isInteractiveInputPrompt`，仅检查非密码、非 alternate、非 Shell Prompt 态的光标行尾（如 `[Y/n]`、`[y/N]`、`(yes/no)`、`[default=...]`、`Press any key`、`按回车继续`）。当该提示在屏幕静默稳定约 `350ms`（避免刚发完 `y\r` 还没回显时的竞态误触）后仍停留在光标行，即使调用方未传对应 `patterns` 也提前唤醒返回。
+- **连续静默兜底早醒（`maxSilenceMs?: number` → `reason: 'stalled'`）**：范围 `1_000..120_000ms`。只要 PTY 仍在持续产生输出（例如 `pacman` 进度条每秒刷新），静默定时器持续重置，全程零 Token 静默等到底；一旦连续 `maxSilenceMs` 无任何新输出，立即早醒返回 `reason: 'stalled'`。
+- **运行时长与活跃度信号**：
+  - `commandElapsedMs?: number`：OSC 133/633 `C` 标记启动以来当前前台命令已运行的毫秒数；
+  - `sinceLastOutputMs?: number`：距离最后一次 PTY 输出已过去的毫秒数。
+
+#### (4) 未变化去重与增量游标（`sinceHash` → `unchanged: true`，省 95%+ Token）
 
 - `TerminalSnapshotResult` 新增两个轻量字段：
   - `screenHash: string`：对折叠后 `text` 计算短 SHA-256（前 12 位 hex）；
   - `unchanged?: boolean`：当调用方传入 `sinceHash` 且本次返回结果的 `screenHash === sinceHash` 时，置为 `true` 并将 `text` 置为空字符串 `""`（仅返回状态元数据约 ~250 字节，避免整屏重复进上下文）。
-- 当画面有实质变化（`screenHash !== sinceHash`）时正常返回完整折叠文本与新的 `screenHash`，且在 `terminal_snapshot` 描述中引导模型：“连续监控长任务时务必带上上次返回的 `sinceHash` 并设置较大 `timeoutMs`（如 `60000–180000`）与 `patterns`。”
 
 ---
 
@@ -72,9 +71,10 @@
   - `pattern?: string`
   - `patterns?: string[]`
   - `isRegex?: boolean`
+  - `maxSilenceMs?: number`
 - `timeoutMs` 上限同步放宽至 `300_000ms`（默认 `5_000ms`）。
-- 动作序列执行完毕后，直接将上述字段透传给末尾的 `captureTerminalSnapshot`，实现“发送命令 + 等待完成或命中关键词 + 返回快照”一次调用闭环。
-- 安全边界不变：所有参数校验（包括正则合法性）在 `host.approve` **之前**完成，不浪费审批弹窗。
+- 当显式传入 `waitForIdle` / `pattern` / `patterns` 且未显式传 `settleMs` 时，不强塞默认 `500ms` 静默回退，让 `observer.ts` 按完整事件驱动条件等待到底。
+- 安全边界不变：所有参数校验（包括正则合法性、键击上限）在 `host.approve` **之前**完成，不浪费审批弹窗。
 
 ---
 
@@ -82,39 +82,41 @@
 
 1. **`key.repeat` 重复次数**：
    - `{ type: 'key', key: string, repeat?: number }`（`1..50`，默认 `1`）。
-   - 单批累计总按键次数上限 `100` 次（`sum(repeat) <= 100`，防止 `20 × 50 = 1000` 键击阻塞），审批前校验；每次重复间保持 `15ms` 节拍并响应 `AbortSignal` 与进程退出。
+   - 单批累计总按键次数上限 `100` 次（`sum(repeat) <= 100`），审批前校验；每次重复间保持 `15ms` 节拍并响应 `AbortSignal` 与进程退出。
    - 审批卡片可读展示：`[key: Down x8]`。
 2. **补齐功能键与修饰方向键**（`encodeTerminalKey`）：
    - **功能键 `F1..F12`**：`F1`..`F4`（`\x1bOP`..`\x1bOS`）、`F5`..`F12`（`\x1b[15~`..`\x1b[24~`）；
    - **修饰方向键**：`Ctrl+Up/Down/Left/Right`（`\x1b[1;5A..D`）、`Alt+Up/Down/Left/Right`（`\x1b[1;3A..D`）；
    - **词删除**：`Alt+Backspace`（`\x1b\x7f`）。
-3. **密码态安全不降级**：`isEscapeInterruptAction` 仍仅放行 `Ctrl+C` 与 `Escape`（且 `repeat` 在密码态只允许 `Ctrl+C`/`Escape`）。
+3. **密码态安全不降级**：`isEscapeInterruptAction` 仍仅放行 `Ctrl+C` 与 `Escape`。
 
 ---
 
 ### 3.4 Agent 系统级路由指引（`server/infra/agent/native-harness.ts`）
 
-在 `native-harness.ts` 的工作台系统提示词中增加 2 句精炼指引（约 120 字，几乎零常驻 Token 开销）：
+在 `nativeSdkOptions` 与 `controlledPresetSystemPrompt` 共同引入 2 句精炼指引（约 120 字）：
 
 - 无状态单次命令优先使用原生 `Bash`；
-- 当用户提及右侧终端、交互式 TUI（`nvim`/`herdr`/`tmux`）、长驻服务或持续任务监控时，直接使用 `terminal_list` / `terminal_snapshot` / `terminal_input`；监控长耗时命令时优先一次传入 `waitForIdle: true`、`patterns`、`sinceHash` 与较大的 `timeoutMs`（如 `60000–180000`）减少轮询；遇 `awaiting_password` 立即停手并请用户在右侧终端输入密码。
+- 涉及右侧终端、交互式 TUI（`nvim`/`tmux`）、长驻服务或持续任务监控时，直接使用 `terminal_list` / `terminal_snapshot` / `terminal_input`；监控长耗时命令时优先一次传入 `waitForIdle: true`、`patterns`、`sinceHash`、`maxSilenceMs` 与较大的 `timeoutMs`（如 `60000–180000`）减少轮询；遇 `awaiting_password` 立即停手并请用户在右侧终端输入密码。
 
 ---
 
 ### 3.5 前端轻量协作提示（可选 Phase 3，`frontend/src/features/terminal/`）
 
-- 本次先以 **3.1–3.4 后端与工具层** 为第一批落地（纯服务端 + 单测，风险极低、可立即生效）。
-- 前端右侧终端顶栏的轻量状态提示条（如 `awaiting_password` 时高亮「请在终端输入密码」条、用户按键后自动消失）列为独立 Phase 3，不与本批后端改动耦合，按需再启动。
+- 本次先以 **3.1–3.4 后端与工具层** 为第一批落地；前端右侧终端顶栏密码提示条列为独立 Phase 3，按需再启动。
 
 ---
 
 ## 4. 变更文件与 TDD 验证清单
 
-| 文件                                                                           | 变更内容                                                                                                                                    | 行数/边界影响                                     |
-| :----------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------ | :------------------------------------------------ |
-| `shared/terminal/agent.ts`                                                     | 扩充 `patterns`/`sinceHash`/`screenHash`/`unchanged`/`matchedPattern`、`key.repeat`、`TerminalInputOptions` 等待透传                        | 纯类型，零运行时依赖                              |
-| `server/modules/terminal/agent/observer.ts`                                    | 300s 上限、多 `patterns` 匹配与 `matchedPattern`、`screenHash` 计算与 `sinceHash` 去重短路                                                  | 零侵入 `manager.ts`                               |
-| `server/modules/terminal/agent/input-driver.ts`                                | `key.repeat`（总键击 `<=100`）、`F1..F12`、`Ctrl/Alt+方向键`、`Alt+Backspace`、末尾快照透传 `waitForIdle`/`patterns`                        | 零侵入 `manager.ts`                               |
-| `server/modules/runs/mcp-tools/terminal-tools.ts`                              | 同步 Zod Schema、审批前正则/键击/16KB 校验、`[key: Down x8]` 预览、长任务低 Token 引导描述                                                  | 保持双重门禁与脱敏                                |
-| `server/infra/agent/native-harness.ts`                                         | 补充 2 句 `Bash` vs `terminal_*` 路由与长任务监控指引                                                                                       | `agent.ts` 0 改动                                 |
-| `tests/terminal-agent-observer.test.ts` & `tests/terminal-agent-input.test.ts` | 覆盖 `sinceHash` 去重、`patterns` 多条件命中、300s+`AbortSignal` 秒停、`terminal_input` 透传等待、`key.repeat` 限额、`F1..F12` 与修饰方向键 | 全量 `npm run check` + `tests/terminal-*.test.ts` |
+| 文件                                                                           | 变更内容                                                                                                                                                             | 行数/边界影响                                     |
+| :----------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------ |
+| `shared/terminal/agent.ts`                                                     | 扩充 `patterns`/`sinceHash`/`screenHash`/`unchanged`/`matchedPattern`/`maxSilenceMs`/`commandElapsedMs`/`sinceLastOutputMs`/`awaiting_input`/`stalled`、`key.repeat` | 纯类型，零运行时依赖                              |
+| `server/modules/terminal/agent/osc-tracker.ts`                                 | 记录 `commandStartedAtMs`（支持注入 `now` 便于单测）                                                                                                                 | 零侵入 `manager.ts`                               |
+| `server/modules/terminal/agent/prompt-detector.ts`                             | 新增 `isInteractiveInputPrompt`（`[Y/n]`、`(yes/no)`、`Press any key`、中文继续提示）                                                                                | 严格光标行尾锚定，零误报                          |
+| `server/modules/terminal/terminal-instance.ts` & `screen.ts`                   | 记录 `lastOutputAtMs`、暴露 `isAwaitingInputPrompt()`                                                                                                                | `manager.ts` 0 改动                               |
+| `server/modules/terminal/agent/observer.ts`                                    | 300s 上限、多 `patterns` + `matchedPattern`、`screenHash`/`sinceHash` 去重、`awaiting_input` 早醒、`maxSilenceMs` 静默早醒、`commandElapsedMs` / `sinceLastOutputMs` | 零侵入 `manager.ts`                               |
+| `server/modules/terminal/agent/input-driver.ts`                                | `key.repeat`（总键击 `<=100`）、`F1..F12`、`Ctrl/Alt+方向键`、`Alt+Backspace`、末尾快照透传 `waitForIdle`/`patterns`/`maxSilenceMs`                                  | 零侵入 `manager.ts`                               |
+| `server/modules/runs/mcp-tools/terminal-tools.ts`                              | 同步 Zod Schema、审批前正则/键击/16KB 校验、`[key: Down x8]` 预览、长任务低 Token 引导描述                                                                           | 保持双重门禁与脱敏                                |
+| `server/infra/agent/native-harness.ts`                                         | 在 `nativeSdkOptions` 与 `controlledPresetSystemPrompt` 注入 `terminalRoutingGuidance`                                                                               | `agent.ts` 0 改动                                 |
+| `tests/terminal-agent-observer.test.ts` & `tests/terminal-agent-input.test.ts` | 覆盖 `sinceHash`、`patterns`、`awaiting_input`、`maxSilenceMs`、`commandElapsedMs`、300s+`AbortSignal`、`terminal_input` 透传、`key.repeat`、`F1..F12` 与修饰方向键  | 全量 `npm run check` + `tests/terminal-*.test.ts` |
