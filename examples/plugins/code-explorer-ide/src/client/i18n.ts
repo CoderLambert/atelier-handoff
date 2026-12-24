@@ -85,6 +85,14 @@ const EN_MESSAGES = {
   'outline.symbolTitle': '{name} (Ln {line})',
   'outline.resizeAria': 'Resize outline panel',
   'outline.resizeTitle': 'Drag to resize outline (double-click to reset)',
+  'outline.sortByPosition': 'Sort by position (line order)',
+  'outline.sortByName': 'Sort alphabetically (A-Z)',
+  'outline.structureOnly': 'Hide local variables & properties (structure only)',
+  'outline.showAllSymbols': 'Show all symbols (including variables & properties)',
+  'outline.collapseAll': 'Collapse all outline nodes',
+  'outline.expandAll': 'Expand all outline nodes',
+  'outline.toggleNode': 'Toggle {name}',
+  'outline.clearFilter': 'Clear symbol filter',
 
   // Code Viewer & Toolbar
   'editor.navBack': 'Go Back',
@@ -728,6 +736,14 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
   'outline.symbolTitle': '{name}（第 {line} 行）',
   'outline.resizeAria': '调整大纲面板高度',
   'outline.resizeTitle': '拖动调整大纲高度（双击重置）',
+  'outline.sortByPosition': '按代码行号排序',
+  'outline.sortByName': '按符号名称排序（A-Z）',
+  'outline.structureOnly': '仅看结构（隐藏局部变量与属性）',
+  'outline.showAllSymbols': '显示全部符号（含局部变量与属性）',
+  'outline.collapseAll': '全部折叠大纲节点',
+  'outline.expandAll': '全部展开大纲节点',
+  'outline.toggleNode': '展开或折叠 {name}',
+  'outline.clearFilter': '清空符号筛选',
 
   // Code Viewer & Toolbar
   'editor.navBack': '后退',
