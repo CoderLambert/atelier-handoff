@@ -1,7 +1,7 @@
 /**
  * @file 定义共享人工终端面向 Agent 观测与交互的跨模块纯类型契约。
  * @implementation 零运行时依赖，供 server/modules/terminal/agent 与 server/modules/runs/mcp-tools 解耦共享，避免任何服务端模块循环依赖。
- * @updated 2026-12-24T22:50:00+08:00
+ * @updated 2026-12-24T23:35:00+08:00
  */
 import type { TerminalState } from '../terminal.js';
 
@@ -12,11 +12,13 @@ export type TerminalCommandPhase = 'prompt' | 'executing' | 'unknown';
 export type TerminalSnapshotReason =
   'immediate' | 'matched' | 'idle' | 'quiet' | 'exited' | 'awaiting_password' | 'timeout';
 
-export const TERMINAL_INPUT_KEYS = [
+export const TERMINAL_NAMED_KEYS = [
   'Enter',
   'Tab',
+  'Shift+Tab',
   'Escape',
   'Backspace',
+  'Delete',
   'Up',
   'Down',
   'Left',
@@ -32,10 +34,16 @@ export const TERMINAL_INPUT_KEYS = [
   'Ctrl+L',
 ] as const;
 
-export type TerminalInputKey = (typeof TERMINAL_INPUT_KEYS)[number];
+export type TerminalNamedKey = (typeof TERMINAL_NAMED_KEYS)[number];
+
+/**
+ * Accepts named special keys, Ctrl+A..Z / Alt+<char> chords, or a single printable character
+ * (e.g. 'G', 'o', 'j', ':') for modal TUI / vim keystrokes.
+ */
+export type TerminalInputKey = TerminalNamedKey | (string & {});
 
 export type TerminalInputAction =
-  | { readonly type: 'text'; readonly value: string }
+  | { readonly type: 'text'; readonly value: string; readonly delayMs?: number }
   | { readonly type: 'paste'; readonly value: string }
   | { readonly type: 'key'; readonly key: TerminalInputKey }
   | { readonly type: 'wait'; readonly ms: number };

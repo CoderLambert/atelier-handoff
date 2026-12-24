@@ -828,3 +828,103 @@ test('review hardening: full key table, pre-approval 16KB cap, head+tail preview
     await f.dispose();
   }
 });
+
+test('key supports single printable chars, full Ctrl/Alt chords, and text.delayMs types char-by-char with password & budget guards', async () => {
+  const modes = { bracketedPasteMode: false, applicationCursorKeysMode: false };
+
+  // Single printable characters & extended named/modifier keys
+  assert.equal(encodeTerminalKey('G', modes), 'G');
+  assert.equal(encodeTerminalKey('o', modes), 'o');
+  assert.equal(encodeTerminalKey(':', modes), ':');
+  assert.equal(encodeTerminalKey('中', modes), '中');
+  assert.equal(encodeTerminalKey('Shift+Tab', modes), '\x1b[Z');
+  assert.equal(encodeTerminalKey('Delete', modes), '\x1b[3~');
+  assert.equal(encodeTerminalKey('Ctrl+A', modes), '\x01');
+  assert.equal(encodeTerminalKey('Ctrl+B', modes), '\x02');
+  assert.equal(encodeTerminalKey('Ctrl+W', modes), '\x17');
+  assert.equal(encodeTerminalKey('Ctrl+R', modes), '\x12');
+  assert.equal(encodeTerminalKey('Alt+1', modes), '\x1b1');
+  assert.equal(encodeTerminalKey('Alt+b', modes), '\x1bb');
+
+  // Reject invalid keys and raw control characters in key
+  assert.throws(() => encodeTerminalKey('foo', modes), { code: 'INVALID_INPUT', status: 400 });
+  assert.throws(() => encodeTerminalKey('\x1b', modes), { code: 'INVALID_INPUT', status: 400 });
+  assert.throws(() => encodeTerminalKey('Ctrl+123', modes), { code: 'INVALID_INPUT', status: 400 });
+
+  // Reject excessive cumulative typing delay (> 10_000ms)
+  assert.throws(
+    () => validateTerminalInputActions([{ type: 'text', value: 'a'.repeat(100), delayMs: 150 }]),
+    { code: 'INVALID_INPUT', status: 400 },
+  );
+
+  // Real TerminalManager execution: nvim modal sequence + char-by-char delayMs + single-char password block
+  const f = await terminalFixture();
+  const fake = processDoubleProvider();
+  const manager = new TerminalManager({
+    store: f.store,
+    worktrees: f.worktrees,
+    supported: true,
+    isSessionDeleting: () => false,
+    processProvider: fake.provider,
+  });
+
+  try {
+    const runtimeId = manager.capabilities().runtimeId;
+    const tid = randomUUID();
+    await manager.create(f.session.id, {
+      runtimeId,
+      terminalId: tid,
+      expectedWorkspaceId: null,
+      cols: 80,
+      rows: 10,
+    });
+    const sink = new TerminalSink();
+    const attachment = manager.attach(f.session.id, tid, sink);
+    const snapFrame = await sink.frame('snapshot');
+    attachment.receive({
+      type: 'ready',
+      attachmentId: attachment.attachmentId,
+      seq: snapFrame.seq,
+    });
+    await sink.frame('readyAccepted');
+
+    const proc = fake.processes[0];
+    assert.ok(proc);
+    proc.output('\x1b[?1049hNORMAL');
+    await sink.frame('output');
+
+    // Modal vim edit sequence with explicit single-char keys + char-by-char text
+    const res = await manager.sendInput(f.session.id, tid, {
+      actions: [
+        { type: 'key', key: 'G' },
+        { type: 'key', key: 'o' },
+        { type: 'text', value: 'hi🚀', delayMs: 10 },
+        { type: 'key', key: 'Escape' },
+        { type: 'text', value: ':w' },
+        { type: 'key', key: 'Enter' },
+      ],
+      settleMs: 100,
+      timeoutMs: 1000,
+    });
+    assert.equal(res.executedActions, 6);
+    assert.deepEqual(proc.writes, ['G', 'o', 'h', 'i', '🚀', '\x1b', ':w', '\r']);
+
+    // Single-char key is STILL blocked during password prompt (cannot smuggle password char-by-char)
+    proc.writes.length = 0;
+    proc.output('\x1b[?1049l\r\n\x1b]133;C\x07[sudo] password for lambert: ');
+    await sink.frame('output');
+
+    const blockedChar = await manager.sendInput(f.session.id, tid, {
+      actions: [{ type: 'key', key: 'p' }],
+      settleMs: 100,
+      timeoutMs: 1000,
+    });
+    assert.equal(blockedChar.reason, 'awaiting_password');
+    assert.equal(blockedChar.blockedByPasswordPrompt, true);
+    assert.equal(blockedChar.executedActions, 0);
+    assert.deepEqual(proc.writes, []);
+  } finally {
+    await manager.shutdown();
+    await f.dispose();
+  }
+});

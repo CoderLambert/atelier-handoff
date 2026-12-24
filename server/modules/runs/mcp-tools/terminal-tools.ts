@@ -6,7 +6,7 @@
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
 import {
-  TERMINAL_INPUT_KEYS,
+  TERMINAL_NAMED_KEYS,
   type AgentTerminalListItem,
   type TerminalInputAction,
 } from '#shared/terminal/agent.js';
@@ -30,24 +30,69 @@ const WRITE_TERMINAL_ANNOTATIONS = {
 const MAX_OUTPUT_CHARS = 24_000;
 const MAX_INPUT_ACTIONS = 20;
 const MAX_INPUT_BYTES = 16 * 1024;
+const MAX_TEXT_CHAR_DELAY_MS = 200;
+const MAX_TEXT_TOTAL_TYPING_DELAY_MS = 10_000;
+const NAMED_KEY_SET = new Set<string>(TERMINAL_NAMED_KEYS);
+const CTRL_KEY_REGEX = /^Ctrl\+([A-Za-z[\]])$/;
+const ALT_KEY_REGEX = /^Alt\+([\x20-\x7e])$/;
+
+function isValidKeyToken(key: string): boolean {
+  if (NAMED_KEY_SET.has(key)) return true;
+  if (CTRL_KEY_REGEX.test(key) || ALT_KEY_REGEX.test(key)) return true;
+  const points = Array.from(key);
+  if (points.length === 1) {
+    const code = key.codePointAt(0) ?? 0;
+    return code >= 0x20 && code !== 0x7f;
+  }
+  return false;
+}
 
 const terminalInputActionSchema = z.discriminatedUnion('type', [
-  z.object({
-    type: z.literal('text'),
-    value: z.string().min(1).max(MAX_INPUT_BYTES),
-  }),
-  z.object({
-    type: z.literal('paste'),
-    value: z.string().min(1).max(MAX_INPUT_BYTES),
-  }),
-  z.object({
-    type: z.literal('key'),
-    key: z.enum(TERMINAL_INPUT_KEYS),
-  }),
-  z.object({
-    type: z.literal('wait'),
-    ms: z.number().int().min(50).max(5_000),
-  }),
+  z
+    .object({
+      type: z.literal('text'),
+      value: z.string().min(1).max(MAX_INPUT_BYTES),
+      delayMs: z
+        .number()
+        .int()
+        .min(0)
+        .max(MAX_TEXT_CHAR_DELAY_MS)
+        .optional()
+        .describe(
+          'Optional per-character typing delay in ms (1..200) to type one character at a time (useful for modal TUI / vim command sequences).',
+        ),
+    })
+    .describe(
+      'Type raw unbracketed keystrokes (NOT bracketed paste). Use for shell commands, vim insert-mode text, or Ex commands like ":w".',
+    ),
+  z
+    .object({
+      type: z.literal('paste'),
+      value: z.string().min(1).max(MAX_INPUT_BYTES),
+    })
+    .describe(
+      'Paste literal text (wrapped in bracketed paste \x1b[200~...\x1b[201~ when bracketedPasteMode is enabled so TUI shortcuts and auto-indent are not triggered).',
+    ),
+  z
+    .object({
+      type: z.literal('key'),
+      key: z
+        .string()
+        .min(1)
+        .max(16)
+        .describe(
+          'Single keystroke: named keys (Enter, Escape, Tab, Shift+Tab, Backspace, Delete, Up/Down/Left/Right, Home/End, PageUp/PageDown, Space), Ctrl+A..Z / Alt+<char> chords, or any single printable character (e.g. "G", "o", "j", "q", ":") for vim/TUI normal-mode commands.',
+        ),
+    })
+    .describe(
+      'Send a single keystroke with automatic inter-key spacing (15ms) and DECCKM encoding.',
+    ),
+  z
+    .object({
+      type: z.literal('wait'),
+      ms: z.number().int().min(50).max(5_000),
+    })
+    .describe('Pause between actions in milliseconds (50..5000).'),
 ]);
 
 export type TerminalToolHost = Pick<
@@ -85,16 +130,17 @@ function formatActionItem(action: TerminalInputAction): string {
   if (action.type === 'wait') return `[wait: ${action.ms}ms]`;
   const compact = action.value.replace(/\r/g, '\\r').replace(/\n/g, '\\n');
   const points = Array.from(compact);
+  const delaySuffix = action.type === 'text' && action.delayMs ? `, ${action.delayMs}ms/char` : '';
   if (points.length <= 240) {
-    return `${action.type}(${JSON.stringify(compact)})`;
+    return `${action.type}(${JSON.stringify(compact)}${delaySuffix})`;
   }
   const head = points.slice(0, 120).join('');
   const tail = points.slice(-80).join('');
   const totalBytes = Buffer.byteLength(action.value, 'utf8');
-  return `${action.type}(${JSON.stringify(head)} …[${totalBytes}B total]… ${JSON.stringify(tail)})`;
+  return `${action.type}(${JSON.stringify(head)} …[${totalBytes}B total]… ${JSON.stringify(tail)}${delaySuffix})`;
 }
 
-function assertTotalInputBytesWithinLimit(actions: readonly TerminalInputAction[]): void {
+function assertActionsValidBeforeApproval(actions: readonly TerminalInputAction[]): void {
   let totalBytes = 0;
   for (const action of actions) {
     if (action.type === 'text' || action.type === 'paste') {
@@ -106,6 +152,22 @@ function assertTotalInputBytesWithinLimit(actions: readonly TerminalInputAction[
           400,
         );
       }
+      if (action.type === 'text' && action.delayMs && action.delayMs > 0) {
+        const charCount = Array.from(action.value).length;
+        if (charCount * action.delayMs > MAX_TEXT_TOTAL_TYPING_DELAY_MS) {
+          throw new AppError(
+            'INVALID_INPUT',
+            `逐字符输入总延迟不能超过 ${MAX_TEXT_TOTAL_TYPING_DELAY_MS}ms。`,
+            400,
+          );
+        }
+      }
+    } else if (action.type === 'key' && !isValidKeyToken(action.key)) {
+      throw new AppError(
+        'INVALID_INPUT',
+        `不支持的按键名称 ${JSON.stringify(action.key)}。请使用特殊键名、Ctrl+A..Z、Alt+<字符> 或单个可打印字符。`,
+        400,
+      );
     }
   }
 }
@@ -260,7 +322,7 @@ export function registerTerminalTools(
   mcpTools.push(
     custom(
       'terminal_input',
-      'Send controlled interactive input actions (text, bracketed paste, special keys with automatic DECCKM SS3/CSI encoding, or short waits) to a running shared terminal in this session and return a settled snapshot. Main agent in edit mode only. Automatically stops if a password/passphrase prompt is detected (Ctrl+C and Escape remain allowed to abort).',
+      'Send controlled interactive input actions to a running shared terminal in this session and return a settled snapshot. Choose action types carefully: use "key" for single keystrokes, vim/TUI normal-mode commands (e.g. key:"G", key:"o", key:"Escape", Ctrl+A..Z, Alt+<char>, arrows with automatic DECCKM); use "text" for raw unbracketed typing (optional delayMs for char-by-char typing); use "paste" for literal bracketed paste. Main agent in edit mode only; automatically stops on password prompts (Ctrl+C and Escape remain allowed).',
       {
         terminalId: z
           .uuid()
@@ -319,7 +381,7 @@ export function registerTerminalTools(
           throw new AppError('FORBIDDEN', '子代理禁止向人工终端写入输入。', 403);
         }
 
-        assertTotalInputBytesWithinLimit(args.actions);
+        assertActionsValidBeforeApproval(args.actions);
 
         const signal = toolSignal();
         const target = resolveTargetTerminal(terminals, sessionId, args.terminalId);
