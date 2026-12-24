@@ -1,7 +1,7 @@
 /**
  * @file 定义 Tier 2 受信宿主扩展（Trusted Host Extension）版本化前端 SDK 与模块激活契约。
  * @implementation 约束插件 ESM 入口的 activate(sdk) 签名、冻结版 AtelierHostSDK 能力边界、Slot/Surface/Toast/共享 UI 原语契约以及宿主单实例 React 桥接全局键名，保持 shared 层零 React 依赖。
- * @updated 2026-12-22T21:15:00-08:00
+ * @updated 2026-12-23T04:05:00-08:00
  */
 import type { GitPanelTab, WorkbenchPanelId } from '../actions/types.js';
 import type {
@@ -36,6 +36,8 @@ import type {
   DynamicLspLanguageRule,
   LspDiagnostic,
   LspDiagnosticsEvent,
+  LspProgressEvent,
+  LspProgressItem,
   LspDiagnosticsListResponse,
   LspDocumentSymbol,
   LspHoverResult,
@@ -51,6 +53,8 @@ import type {
 export type {
   DynamicLspLanguageRule,
   LspDiagnostic,
+  LspProgressEvent,
+  LspProgressItem,
   LspDiagnosticsEvent,
   LspDiagnosticsListResponse,
   LspDocumentSymbol,
@@ -224,6 +228,36 @@ export interface AtelierHostCodeViewerProps {
   };
 }
 
+export interface AtelierEditorRevealTarget {
+  readonly path: string;
+  readonly line: number;
+  readonly column?: number;
+  readonly endLine?: number;
+  readonly endColumn?: number;
+  readonly requestId: number;
+}
+
+export interface AtelierEditorOpenLocationMeta {
+  readonly origin?: {
+    readonly path: string;
+    readonly line: number;
+    readonly column: number;
+  };
+  readonly fromPeek?: boolean;
+}
+
+export type AtelierEditorVimCommand =
+  | 'save-all'
+  | 'close-tab'
+  | 'nav-back'
+  | 'nav-forward'
+  | 'quick-open'
+  | 'workspace-search'
+  | 'focus-explorer'
+  | 'next-tab'
+  | 'prev-tab'
+  | 'open-vim-cheatsheet';
+
 export interface AtelierHostCodeEditorProps {
   readonly value: string;
   readonly filePath?: string;
@@ -234,13 +268,19 @@ export interface AtelierHostCodeEditorProps {
   readonly minimap?: boolean;
   readonly height?: string | number;
   readonly className?: string;
+  readonly revealTarget?: AtelierEditorRevealTarget;
+  readonly contentReady?: boolean;
   readonly revealLine?: number;
   readonly revealColumn?: number;
   readonly revealSeq?: number;
   readonly diagnostics?: readonly LspDiagnostic[];
   readonly onChange?: (nextValue: string) => void;
   readonly onSave?: (content: string) => void | Promise<void>;
-  readonly onOpenLocation?: (location: LspLocation) => void;
+  readonly onOpenLocation?: (location: LspLocation, meta?: AtelierEditorOpenLocationMeta) => void;
+  readonly onNavigationJump?: (
+    origin: { readonly path: string; readonly line: number; readonly column: number },
+    target: { readonly path: string; readonly line: number; readonly column: number },
+  ) => void;
   readonly onCursorChange?: (position: { readonly line: number; readonly column: number }) => void;
   /** Emits active non-empty selection range & snippet, or null when selection collapses. */
   readonly onSelectionChange?: (
@@ -259,9 +299,11 @@ export interface AtelierHostCodeEditorProps {
   readonly onMarkersChange?: (markers: readonly LspDiagnostic[]) => void;
   /** Optional imperative editor action trigger (increment seq to re-trigger). */
   readonly editorActionRequest?: {
-    readonly action: 'find' | 'replace' | 'format' | 'save';
+    readonly action: 'find' | 'replace' | 'format' | 'save' | 'quickFix' | 'autoFixAll';
     readonly seq: number;
   };
+  /** Optional workbench command bridge invoked by Vim/Nvim Ex commands and leader mappings. */
+  readonly onVimCommand?: (command: AtelierEditorVimCommand) => void;
 }
 
 export interface AtelierHostSchemaViewerProps {
@@ -329,6 +371,10 @@ export interface AtelierHostFilePreviewProps {
     | 'audio'
     | 'pdf'
     | 'docx'
+    | 'pptx'
+    | 'rtf'
+    | 'epub'
+    | 'zip'
     | 'xlsx'
     | 'xls'
     | 'markdown'
@@ -578,6 +624,10 @@ export interface AtelierHostWorkbenchDiagnosticsApi {
     listener: (event: LspDiagnosticsEvent) => void,
     options?: { readonly projectId?: string | null },
   ): () => void;
+  onProgress?(
+    listener: (event: LspProgressEvent) => void,
+    options?: { readonly projectId?: string | null },
+  ): () => void;
 }
 
 export interface OpenGitPanelRequest {
@@ -666,6 +716,17 @@ export interface AtelierHostWorkbenchEditorExtensionsApi {
   ): () => void;
 }
 
+export interface AtelierHostShortcutBinding {
+  readonly code: string;
+  readonly modifiers: readonly ('Mod' | 'Control' | 'Meta' | 'Alt' | 'Shift')[];
+}
+
+export interface AtelierHostShortcutPreferencesSnapshot {
+  readonly enabled: boolean;
+  readonly editorKeymapMode: 'default' | 'vim';
+  readonly editorBindings: Readonly<Record<string, AtelierHostShortcutBinding | null>>;
+}
+
 export interface AtelierHostWorkbenchApi {
   getModuleStatus(moduleId: BuiltinPluginId): WorkbenchModuleStatus;
   openPanel(panelId: WorkbenchPanelId): Promise<WorkbenchActionResult>;
@@ -676,6 +737,11 @@ export interface AtelierHostWorkbenchApi {
   readonly browser: Readonly<AtelierHostWorkbenchBrowserApi>;
   readonly diagnostics: Readonly<AtelierHostWorkbenchDiagnosticsApi>;
   readonly editorExtensions?: Readonly<AtelierHostWorkbenchEditorExtensionsApi>;
+  getShortcutPreferences?(): AtelierHostShortcutPreferencesSnapshot;
+  onDidChangeShortcutPreferences?(
+    listener: (snapshot: AtelierHostShortcutPreferencesSnapshot) => void,
+  ): () => void;
+  setEditorKeymapMode?(mode: 'default' | 'vim'): Promise<WorkbenchActionResult>;
 }
 
 export interface AtelierHostSDK {
@@ -702,3 +768,5 @@ export interface AtelierPluginReactRuntime {
   readonly jsxRuntime: unknown;
   readonly jsxDevRuntime: unknown;
 }
+
+export * from './editor-navigation-history.js';

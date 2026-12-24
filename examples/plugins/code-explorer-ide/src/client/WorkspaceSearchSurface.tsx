@@ -42,6 +42,14 @@ interface PendingReplaceAll {
   readonly truncatedReason: 'maxFiles' | 'maxMatches' | null;
 }
 
+const MAX_SEARCH_TEXTAREA_HEIGHT = 112;
+
+function syncTextareaHeight(el: HTMLTextAreaElement | null): void {
+  if (!el) return;
+  el.style.height = 'auto';
+  el.style.height = `${Math.min(el.scrollHeight, MAX_SEARCH_TEXTAREA_HEIGHT)}px`;
+}
+
 function renderPreviewWithReplace(
   preview: string,
   matchText: string | undefined,
@@ -52,15 +60,26 @@ function renderPreviewWithReplace(
   if (!matchText) {
     return <span className="ce-row-label">{preview}</span>;
   }
+  const normalizedLines = matchText.replace(/\r\n?/gu, '\n').split('\n');
+  const firstLineMatch = normalizedLines[0] ?? '';
+  const extraLines = normalizedLines.length - 1;
+  const replacePreview = replaceQuery.replace(/\r\n?/gu, '\n').split('\n')[0] ?? '';
   const hay = caseSensitive ? preview : preview.toLowerCase();
-  const needle = caseSensitive ? matchText : matchText.toLowerCase();
-  const idx = hay.indexOf(needle);
+  const needle = caseSensitive ? firstLineMatch : firstLineMatch.toLowerCase();
+  const idx = firstLineMatch ? hay.indexOf(needle) : -1;
   if (idx < 0) {
-    return <span className="ce-row-label">{preview}</span>;
+    return (
+      <span className="ce-row-label">
+        {preview}
+        {extraLines > 0 ? (
+          <span className="ce-search-multiline-badge">+{extraLines}L</span>
+        ) : null}
+      </span>
+    );
   }
   const before = preview.slice(0, idx);
-  const actual = preview.slice(idx, idx + matchText.length);
-  const after = preview.slice(idx + matchText.length);
+  const actual = preview.slice(idx, idx + firstLineMatch.length);
+  const after = preview.slice(idx + firstLineMatch.length);
   return (
     <span className="ce-row-label">
       {before}
@@ -68,9 +87,12 @@ function renderPreviewWithReplace(
         {actual}
       </mark>
       {showReplace && replaceQuery !== '' ? (
-        <ins className="ce-search-hit ce-search-hit--ins">{replaceQuery}</ins>
+        <ins className="ce-search-hit ce-search-hit--ins">{replacePreview}</ins>
       ) : null}
       {after}
+      {extraLines > 0 ? (
+        <span className="ce-search-multiline-badge">+{extraLines}L</span>
+      ) : null}
     </span>
   );
 }
@@ -106,8 +128,8 @@ export function WorkspaceSearchSurface({
   const [activeMatchIndex, setActiveMatchIndex] = useState(-1);
 
   const searchGenRef = useRef(0);
-  const searchInputRef = useRef<HTMLInputElement | null>(null);
-  const replaceInputRef = useRef<HTMLInputElement | null>(null);
+  const searchInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const replaceInputRef = useRef<HTMLTextAreaElement | null>(null);
   const resultsRef = useRef<HTMLDivElement | null>(null);
   const queryRef = useRef(query);
   queryRef.current = query;
@@ -151,6 +173,16 @@ export function WorkspaceSearchSurface({
       setPendingReplaceAll(null);
     }
   }, [isResultStale, pendingReplaceAll]);
+
+  useEffect(() => {
+    syncTextareaHeight(searchInputRef.current);
+  }, [query]);
+
+  useEffect(() => {
+    if (showReplace) {
+      syncTextareaHeight(replaceInputRef.current);
+    }
+  }, [replaceQuery, showReplace]);
 
   useEffect(() => {
     if (!pendingReplaceAll) return;
@@ -274,8 +306,24 @@ export function WorkspaceSearchSurface({
   const handleSearchKeyDown = useCallback(
     (event: ReactKeyboardEvent<HTMLElement>, fromInput: boolean) => {
       if (pendingReplaceAll) return;
-      if (fromInput && event.key === 'Enter' && activeMatchIndex < 0) {
-        return; // Let form submit run search when no result row is highlighted.
+      if (fromInput && event.key === 'Enter') {
+        if (event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) {
+          return; // Shift+Enter inserts a newline inside the multiline search textarea.
+        }
+        if (activeMatchIndex < 0) {
+          event.preventDefault();
+          setReplaceSummary('');
+          void executeSearch();
+          return;
+        }
+      }
+      if (
+        fromInput &&
+        activeMatchIndex < 0 &&
+        (event.key === 'ArrowUp' || event.key === 'ArrowDown') &&
+        queryRef.current.includes('\n')
+      ) {
+        return; // Let caret navigate across lines inside multiline query textarea.
       }
       const nav = resolveListNavigationKey(event.key, activeMatchIndex, flatMatches.length);
       if (nav.action === 'move') {
@@ -297,7 +345,7 @@ export function WorkspaceSearchSurface({
         }
       }
     },
-    [actions, activeMatchIndex, flatMatches, pendingReplaceAll, projectId],
+    [actions, activeMatchIndex, executeSearch, flatMatches, pendingReplaceAll, projectId],
   );
 
   const hasActiveFilters = Boolean(includePattern.trim() || excludePattern.trim());
@@ -521,10 +569,10 @@ export function WorkspaceSearchSurface({
               <ChevronRight size={13} aria-hidden="true" />
             )}
           </button>
-          <input
+          <textarea
             ref={searchInputRef}
-            type="text"
-            className="ce-input ce-input--search"
+            rows={1}
+            className="ce-input ce-input--search ce-input--multiline"
             value={query}
             onChange={(e) => {
               setActiveMatchIndex(-1);
@@ -542,10 +590,10 @@ export function WorkspaceSearchSurface({
 
         {showReplace && (
           <div className="ce-search-row ce-search-row--replace">
-            <input
+            <textarea
               ref={replaceInputRef}
-              type="text"
-              className="ce-input ce-input--replace"
+              rows={1}
+              className="ce-input ce-input--replace ce-input--multiline"
               value={replaceQuery}
               onChange={(e) => searchPanel.setReplaceQuery(e.target.value)}
               placeholder={t('search.replacePlaceholder')}

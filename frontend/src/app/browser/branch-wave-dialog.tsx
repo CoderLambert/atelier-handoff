@@ -1,0 +1,891 @@
+/**
+ * @file 提供内置浏览器工作区中的并行分支编排波次看板对话框。
+ * @implementation 采用 Operate 紧凑界面模式与 @components/ui 共享原语，提供波次创建、exclusivePaths 冲突横幅、Git Preflight 校验与修复命令复制、分支任务卡状态管理及云端批量发射。
+ * @updated 2026-12-23T01:40:00+08:00
+ */
+import { useEffect, useState } from 'react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Copy,
+  ExternalLink,
+  GitBranch,
+  GitMerge,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  ShieldCheck,
+  Trash2,
+} from 'lucide-react';
+import { Badge } from '@components/ui/badge';
+import { Button } from '@components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@components/ui/dialog';
+import { EmptyState } from '@components/ui/empty-state';
+import { Input } from '@components/ui/input';
+import { Textarea } from '@components/ui/textarea';
+import type { BranchTaskStatus, ExecutorKind } from '@shared/branch-orchestration';
+import type { DesktopBrowserBridge, DesktopBrowserState } from '@shared/desktop/browser';
+import { useUiTranslation } from '@/i18n';
+import {
+  useBranchWaveDetail,
+  useBranchWaves,
+  useCreateBranchWave,
+  useDeleteBranchWave,
+  useDryRunMergeWave,
+  useLaunchWaveCloudTasks,
+  useMergeWave,
+  usePreflightBranchWave,
+  useRollbackWaveMerge,
+  useUpdateBranchTaskStatus,
+  useVerifyBranchTask,
+} from '@/use-query/browser/use-branch-orchestration';
+import { SegmentedRadioGroup } from './segmented-radio-group';
+
+interface DraftWaveTask {
+  readonly id: string;
+  title: string;
+  branchName: string;
+  executor: ExecutorKind;
+  exclusivePathsText: string;
+  promptText: string;
+}
+
+function splitPaths(raw: string): string[] {
+  return raw
+    .split(/[,\n]/)
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+}
+
+export function BranchWaveDialog({
+  projectId,
+  state: _state,
+  bridge,
+  onStatusChange,
+}: {
+  projectId: string;
+  state?: DesktopBrowserState;
+  bridge: DesktopBrowserBridge;
+  onStatusChange?: (message: string | null) => void;
+}) {
+  const { t } = useUiTranslation('browser');
+  const [open, setOpen] = useState(false);
+  const [selectedWaveId, setSelectedWaveId] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [waveTitle, setWaveTitle] = useState('');
+  const [parentBranch, setParentBranch] = useState('main');
+  const [draftTasks, setDraftTasks] = useState<DraftWaveTask[]>([
+    {
+      id: 'draft-1',
+      title: '',
+      branchName: 'feat/branch-1',
+      executor: 'cloud-web',
+      exclusivePathsText: '',
+      promptText: '',
+    },
+  ]);
+  const [launchMode, setLaunchMode] = useState<'prefill' | 'auto-send'>('prefill');
+  const [copiedCmd, setCopiedCmd] = useState(false);
+  const [preflightWaveId, setPreflightWaveId] = useState<string | null>(null);
+  const [dryRunWaveId, setDryRunWaveId] = useState<string | null>(null);
+  const [verifyingTaskId, setVerifyingTaskId] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [localError, setLocalError] = useState<string | null>(null);
+
+  const wavesQuery = useBranchWaves(projectId, open);
+  const waves = wavesQuery.data?.waves ?? [];
+  const activeWaveId = selectedWaveId ?? waves[0]?.id ?? null;
+  const detailQuery = useBranchWaveDetail(projectId, activeWaveId, open && !creating);
+
+  const createWave = useCreateBranchWave(projectId);
+  const deleteWave = useDeleteBranchWave(projectId);
+  const preflight = usePreflightBranchWave(projectId);
+  const updateTaskStatus = useUpdateBranchTaskStatus(projectId);
+  const launchCloud = useLaunchWaveCloudTasks(projectId);
+  const verifyTask = useVerifyBranchTask(projectId);
+  const dryRunMerge = useDryRunMergeWave(projectId);
+  const mergeWave = useMergeWave(projectId);
+  const rollbackMerge = useRollbackWaveMerge(projectId);
+
+  useEffect(() => {
+    if (selectedWaveId && !waves.some((w) => w.id === selectedWaveId)) {
+      setSelectedWaveId(waves[0]?.id ?? null);
+    }
+  }, [selectedWaveId, waves]);
+
+  function taskStatusLabel(status: BranchTaskStatus): string {
+    return t(`branchWaves.status.${status}`);
+  }
+
+  function updateDraftTask(id: string, patch: Partial<Omit<DraftWaveTask, 'id'>>) {
+    setDraftTasks((prev) => prev.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+  }
+
+  function addDraftTask() {
+    if (draftTasks.length >= 6) return;
+    const next = draftTasks.length + 1;
+    setDraftTasks((prev) => [
+      ...prev,
+      {
+        id: `draft-${Date.now()}-${next}`,
+        title: '',
+        branchName: `feat/branch-${next}`,
+        executor: 'cloud-web',
+        exclusivePathsText: '',
+        promptText: '',
+      },
+    ]);
+  }
+
+  function removeDraftTask(id: string) {
+    setDraftTasks((prev) => (prev.length > 1 ? prev.filter((item) => item.id !== id) : prev));
+  }
+
+  async function handleCreateWave() {
+    setLocalError(null);
+    const trimmedTitle = waveTitle.trim();
+    const trimmedParent = parentBranch.trim();
+    if (!trimmedTitle || !trimmedParent) {
+      setLocalError(t('branchWaves.emptyWaveFormError'));
+      return;
+    }
+    const preparedTasks = draftTasks
+      .map((item) => ({
+        title: item.title.trim() || item.branchName.trim(),
+        branchName: item.branchName.trim(),
+        executor: item.executor,
+        exclusivePaths: splitPaths(item.exclusivePathsText),
+        sharedAppendPaths: [],
+        verificationCommands: [],
+        promptText: item.promptText.trim(),
+        dependsOnTaskIds: [],
+      }))
+      .filter((item) => item.branchName);
+
+    try {
+      const detail = await createWave.mutateAsync({
+        projectId,
+        title: trimmedTitle,
+        parentBranch: trimmedParent,
+        tasks: preparedTasks,
+      });
+      setSelectedWaveId(detail.wave.id);
+      setCreating(false);
+      setWaveTitle('');
+      preflight.reset();
+      dryRunMerge.reset();
+      setPreflightWaveId(null);
+      setDryRunWaveId(null);
+      setActionNotice(null);
+      setCopiedCmd(false);
+    } catch (error) {
+      setLocalError(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  async function handleLaunchWaveCloud() {
+    if (!activeWaveId) return;
+    setLocalError(null);
+    try {
+      // Close the modal first so Electron re-attaches the native WebContentsView before CDP clicks.
+      setOpen(false);
+      onStatusChange?.(t('cloudSessions.launchingStatus'));
+      await new Promise((resolve) => setTimeout(resolve, 250));
+
+      const res = await launchCloud.mutateAsync({
+        waveId: activeWaveId,
+        payload: {
+          providerId: 'gemini-web',
+          sessionKind: 'task',
+          mode: launchMode,
+          staggerMs: 2_000,
+        },
+      });
+      const summary = res.results
+        .map((item) => `${item.branchName}: ${t(`cloudSessions.status.${item.status}`)}`)
+        .join(' | ');
+      onStatusChange?.(summary || null);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setLocalError(message);
+      setOpen(true);
+      onStatusChange?.(t('cloudSessions.launchFailed', { message }));
+    }
+  }
+
+  async function handleSelectTab(tabId: string) {
+    try {
+      await bridge.command(projectId, 'select-tab', tabId);
+      setOpen(false);
+    } catch (error) {
+      setLocalError(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  async function handleCopyCommand(cmd: string) {
+    try {
+      await navigator.clipboard.writeText(cmd);
+      setCopiedCmd(true);
+      setTimeout(() => setCopiedCmd(false), 1500);
+    } catch {
+      setLocalError(t('cloudSessions.clipboardFailed'));
+    }
+  }
+
+  const detail = detailQuery.data;
+  const conflicts = detail?.conflicts ?? [];
+  const preflightResult = preflightWaveId === detail?.wave.id ? preflight.data : undefined;
+  const dryRunResult = dryRunWaveId === detail?.wave.id ? dryRunMerge.data : undefined;
+  const verifiedTasks = (detail?.tasks ?? []).filter((task) => task.status === 'verified');
+  const eligibleCloudTasks = (detail?.tasks ?? []).filter(
+    (task) =>
+      task.executor === 'cloud-web' &&
+      (task.status === 'draft' ||
+        task.status === 'failed' ||
+        task.status === 'fallback_clipboard' ||
+        task.status === 'needs_human_auth'),
+  );
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button
+          type="button"
+          size="icon-xs"
+          variant="ghost"
+          className="desktop-browser-icon"
+          aria-label={t('branchWaves.trigger')}
+          title={t('branchWaves.trigger')}
+        >
+          <GitBranch data-icon="inline-start" aria-hidden="true" />
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-w-3xl max-h-[86vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{t('branchWaves.title')}</DialogTitle>
+          <DialogDescription>{t('branchWaves.description')}</DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+              {waves.map((wave) => {
+                const selected = !creating && wave.id === activeWaveId;
+                return (
+                  <Button
+                    key={wave.id}
+                    type="button"
+                    size="xs"
+                    variant={selected ? 'secondary' : 'outline'}
+                    className="whitespace-nowrap shrink-0"
+                    onClick={() => {
+                      setCreating(false);
+                      setSelectedWaveId(wave.id);
+                      setLocalError(null);
+                      preflight.reset();
+                      dryRunMerge.reset();
+                      setPreflightWaveId(null);
+                      setDryRunWaveId(null);
+                      setActionNotice(null);
+                      setCopiedCmd(false);
+                    }}
+                  >
+                    {wave.title}
+                  </Button>
+                );
+              })}
+            </div>
+            <Button
+              type="button"
+              size="xs"
+              variant={creating ? 'secondary' : 'outline'}
+              onClick={() => {
+                setCreating((prev) => !prev);
+                setLocalError(null);
+              }}
+            >
+              <Plus className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
+              {t('branchWaves.newWave')}
+            </Button>
+          </div>
+
+          {localError ? (
+            <p className="text-xs text-destructive" role="alert">
+              {localError}
+            </p>
+          ) : null}
+
+          {creating ? (
+            <div className="space-y-3 rounded-md border border-border p-3 bg-muted/20">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-xs font-medium text-muted-foreground" htmlFor="wave-title">
+                    {t('branchWaves.waveTitleLabel')}
+                  </label>
+                  <Input
+                    id="wave-title"
+                    value={waveTitle}
+                    onChange={(e) => setWaveTitle(e.target.value)}
+                    placeholder={t('branchWaves.waveTitlePlaceholder')}
+                    disabled={createWave.isPending}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label
+                    className="text-xs font-medium text-muted-foreground"
+                    htmlFor="wave-parent-branch"
+                  >
+                    {t('branchWaves.parentBranchLabel')}
+                  </label>
+                  <Input
+                    id="wave-parent-branch"
+                    value={parentBranch}
+                    onChange={(e) => setParentBranch(e.target.value)}
+                    placeholder={t('branchWaves.parentBranchPlaceholder')}
+                    spellCheck={false}
+                    disabled={createWave.isPending}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium text-muted-foreground tabular-nums">
+                    {t('cloudSessions.tasksHeading', { count: draftTasks.length })}
+                  </span>
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    disabled={createWave.isPending || draftTasks.length >= 6}
+                    onClick={addDraftTask}
+                  >
+                    <Plus className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
+                    {t('cloudSessions.addTask')}
+                  </Button>
+                </div>
+
+                {draftTasks.map((task, idx) => (
+                  <div
+                    key={task.id}
+                    className="rounded-md border border-border p-2.5 space-y-2 bg-background"
+                  >
+                    <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-2 items-center">
+                      <Input
+                        value={task.title}
+                        onChange={(e) => updateDraftTask(task.id, { title: e.target.value })}
+                        placeholder={t('branchWaves.taskTitlePlaceholder')}
+                        disabled={createWave.isPending}
+                      />
+                      <Input
+                        value={task.branchName}
+                        onChange={(e) => updateDraftTask(task.id, { branchName: e.target.value })}
+                        placeholder={t('cloudSessions.branchPlaceholder', { index: idx + 1 })}
+                        spellCheck={false}
+                        disabled={createWave.isPending}
+                      />
+                      {draftTasks.length > 1 ? (
+                        <Button
+                          type="button"
+                          size="icon-xs"
+                          variant="ghost"
+                          aria-label={t('cloudSessions.removeTask')}
+                          onClick={() => removeDraftTask(task.id)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        </Button>
+                      ) : null}
+                    </div>
+                    <SegmentedRadioGroup
+                      ariaLabel={t('branchWaves.executorLabel')}
+                      size="xs"
+                      value={task.executor}
+                      disabled={createWave.isPending}
+                      options={[
+                        { value: 'cloud-web', label: t('branchWaves.executor.cloud') },
+                        { value: 'local-worktree', label: t('branchWaves.executor.local') },
+                      ]}
+                      onChange={(executor) => updateDraftTask(task.id, { executor })}
+                    />
+                    <Input
+                      value={task.exclusivePathsText}
+                      onChange={(e) =>
+                        updateDraftTask(task.id, { exclusivePathsText: e.target.value })
+                      }
+                      placeholder={t('branchWaves.exclusivePathsPlaceholder')}
+                      spellCheck={false}
+                      disabled={createWave.isPending}
+                    />
+                    <Textarea
+                      rows={2}
+                      value={task.promptText}
+                      onChange={(e) => updateDraftTask(task.id, { promptText: e.target.value })}
+                      placeholder={t('cloudSessions.promptPlaceholder')}
+                      disabled={createWave.isPending}
+                    />
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex justify-end gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={createWave.isPending}
+                  onClick={() => setCreating(false)}
+                >
+                  {t('branchWaves.cancel')}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={createWave.isPending}
+                  onClick={() => void handleCreateWave()}
+                >
+                  {createWave.isPending
+                    ? t('branchWaves.creatingWave')
+                    : t('branchWaves.createWave')}
+                </Button>
+              </div>
+            </div>
+          ) : !detail ? (
+            <EmptyState
+              title={t('branchWaves.emptyTitle')}
+              description={t('branchWaves.emptyDescription')}
+              action={
+                <Button type="button" size="sm" onClick={() => setCreating(true)}>
+                  <Plus className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
+                  {t('branchWaves.newWave')}
+                </Button>
+              }
+            />
+          ) : (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border p-3 bg-muted/20">
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                  <span className="text-sm font-semibold">{detail.wave.title}</span>
+                  <Badge variant="outline" className="font-mono whitespace-nowrap shrink-0">
+                    {detail.wave.parentBranch}
+                  </Badge>
+                  <Badge
+                    variant="secondary"
+                    className="font-mono tabular-nums whitespace-nowrap shrink-0"
+                  >
+                    {t('branchWaves.baseCommit', { sha: detail.wave.baseCommit.slice(0, 8) })}
+                  </Badge>
+                  {detail.wave.checkpointCommit ? (
+                    <Badge
+                      variant="outline"
+                      className="font-mono tabular-nums whitespace-nowrap shrink-0"
+                    >
+                      {t('branchWaves.checkpointCommit', {
+                        sha: detail.wave.checkpointCommit.slice(0, 8),
+                      })}
+                    </Badge>
+                  ) : null}
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    disabled={preflight.isPending}
+                    onClick={() => {
+                      setLocalError(null);
+                      setCopiedCmd(false);
+                      const targetWaveId = detail.wave.id;
+                      setPreflightWaveId(targetWaveId);
+                      void preflight.mutateAsync(targetWaveId).catch((err) => {
+                        setLocalError(err instanceof Error ? err.message : String(err));
+                      });
+                    }}
+                  >
+                    <RefreshCw className="h-3 w-3 mr-1" aria-hidden="true" />
+                    {preflight.isPending
+                      ? t('branchWaves.preflightChecking')
+                      : t('branchWaves.runPreflight')}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    disabled={dryRunMerge.isPending || verifiedTasks.length === 0}
+                    onClick={() => {
+                      setLocalError(null);
+                      setActionNotice(null);
+                      const targetWaveId = detail.wave.id;
+                      setDryRunWaveId(targetWaveId);
+                      void dryRunMerge.mutateAsync({ waveId: targetWaveId }).catch((err) => {
+                        setLocalError(err instanceof Error ? err.message : String(err));
+                      });
+                    }}
+                  >
+                    <GitMerge className="h-3 w-3 mr-1" aria-hidden="true" />
+                    {dryRunMerge.isPending
+                      ? t('branchWaves.dryRunningMerge')
+                      : t('branchWaves.dryRunMerge')}
+                  </Button>
+                  {detail.wave.checkpointCommit ? (
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      disabled={rollbackMerge.isPending}
+                      onClick={() => {
+                        setLocalError(null);
+                        setActionNotice(null);
+                        void rollbackMerge
+                          .mutateAsync({ waveId: detail.wave.id, payload: { strategy: 'revert' } })
+                          .then((res) => {
+                            setActionNotice(
+                              t('branchWaves.rollbackSuccess', {
+                                count: res.revertedCommits.length,
+                              }),
+                            );
+                          })
+                          .catch((err) => {
+                            setLocalError(err instanceof Error ? err.message : String(err));
+                          });
+                      }}
+                    >
+                      <RotateCcw className="h-3 w-3 mr-1" aria-hidden="true" />
+                      {rollbackMerge.isPending
+                        ? t('branchWaves.rollingBackMerge')
+                        : t('branchWaves.rollbackMerge')}
+                    </Button>
+                  ) : null}
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="ghost"
+                    aria-label={t('branchWaves.deleteWave')}
+                    disabled={deleteWave.isPending}
+                    onClick={() => {
+                      setLocalError(null);
+                      preflight.reset();
+                      dryRunMerge.reset();
+                      setPreflightWaveId(null);
+                      setDryRunWaveId(null);
+                      setActionNotice(null);
+                      setCopiedCmd(false);
+                      void deleteWave.mutateAsync(detail.wave.id).catch((err) => {
+                        setLocalError(err instanceof Error ? err.message : String(err));
+                      });
+                    }}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Button>
+                </div>
+              </div>
+
+              {preflightResult ? (
+                <div className="rounded-md border border-border p-2.5 text-xs flex flex-wrap items-center justify-between gap-2 bg-muted/15">
+                  <div className="flex items-center gap-2 min-w-0">
+                    {preflightResult.ok ? (
+                      <CheckCircle2
+                        className="h-4 w-4 shrink-0 text-foreground"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <AlertTriangle
+                        className="h-4 w-4 shrink-0 text-destructive"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className={preflightResult.ok ? 'text-foreground' : 'text-destructive'}>
+                      {preflightResult.ok
+                        ? t('branchWaves.preflightOk', { ref: preflightResult.remoteRef })
+                        : t('branchWaves.preflightBlocked', {
+                            message: preflightResult.issues[0]?.message ?? '',
+                          })}
+                    </span>
+                  </div>
+                  {preflightResult.issues[0]?.suggestedCommand ? (
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      onClick={() => {
+                        const cmd = preflightResult.issues[0]?.suggestedCommand;
+                        if (cmd) void handleCopyCommand(cmd);
+                      }}
+                    >
+                      <Copy className="h-3 w-3 mr-1" aria-hidden="true" />
+                      {copiedCmd ? t('branchWaves.copiedCommand') : t('branchWaves.copyCommand')}
+                    </Button>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {actionNotice ? (
+                <div className="rounded-md border border-border bg-muted/20 p-2.5 text-xs flex items-center gap-2 text-foreground">
+                  <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{actionNotice}</span>
+                </div>
+              ) : null}
+
+              {dryRunResult ? (
+                <div className="rounded-md border border-border p-2.5 text-xs space-y-1.5 bg-muted/15">
+                  <div className="flex items-center gap-2">
+                    {dryRunResult.ok ? (
+                      <CheckCircle2
+                        className="h-4 w-4 shrink-0 text-foreground"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <AlertTriangle
+                        className="h-4 w-4 shrink-0 text-destructive"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className={dryRunResult.ok ? 'text-foreground' : 'text-destructive'}>
+                      {dryRunResult.ok
+                        ? t('branchWaves.dryRunOk', {
+                            count: dryRunResult.entries.length,
+                            branch: dryRunResult.parentBranch,
+                          })
+                        : t('branchWaves.dryRunConflict', {
+                            branch: dryRunResult.parentBranch,
+                          })}
+                    </span>
+                  </div>
+                  {!dryRunResult.ok ? (
+                    <ul className="space-y-1 pl-5 list-disc font-mono text-foreground">
+                      {dryRunResult.entries
+                        .filter((entry) => !entry.ok)
+                        .map((entry) => (
+                          <li key={entry.taskId}>
+                            {entry.branchName}: {entry.conflictedFiles.join(', ') || entry.message}
+                          </li>
+                        ))}
+                    </ul>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {conflicts.length > 0 ? (
+                <div
+                  className="rounded-md border border-destructive/50 bg-destructive/10 p-3 text-xs space-y-1.5"
+                  role="alert"
+                >
+                  <div className="flex items-center gap-1.5 font-medium text-destructive">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>{t('branchWaves.conflictBanner', { count: conflicts.length })}</span>
+                  </div>
+                  <ul className="space-y-1 pl-5 list-disc text-foreground">
+                    {conflicts.map((conflict, idx) => (
+                      <li
+                        key={`${conflict.taskAId}-${conflict.taskBId}-${idx}`}
+                        className="font-mono"
+                      >
+                        {conflict.taskAId} ({conflict.patternA}) ↔ {conflict.taskBId} (
+                        {conflict.patternB})
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+
+              <div className="space-y-2">
+                {detail.tasks.map((task) => {
+                  const isClosed = task.status === 'closed';
+                  return (
+                    <div
+                      key={task.id}
+                      className="rounded-md border border-border p-3 space-y-2 bg-background"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2 min-w-0">
+                          <span className="text-sm font-medium">{task.title}</span>
+                          <span className="font-mono text-xs text-muted-foreground">
+                            {task.branchName}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <Badge variant="outline" className="whitespace-nowrap shrink-0">
+                            {task.executor === 'cloud-web'
+                              ? t('branchWaves.executor.cloud')
+                              : t('branchWaves.executor.local')}
+                          </Badge>
+                          <Badge
+                            variant={
+                              task.status === 'conflict_blocked' ? 'destructive' : 'secondary'
+                            }
+                            className="whitespace-nowrap shrink-0"
+                          >
+                            {taskStatusLabel(task.status)}
+                          </Badge>
+                        </div>
+                      </div>
+
+                      {task.exclusivePaths.length > 0 ? (
+                        <div className="flex flex-wrap gap-1.5">
+                          {task.exclusivePaths.map((path) => (
+                            <span
+                              key={path}
+                              className="rounded border border-border bg-muted/40 px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground"
+                            >
+                              {path}
+                            </span>
+                          ))}
+                        </div>
+                      ) : null}
+
+                      {task.gitState?.outOfScopeFiles &&
+                      task.gitState.outOfScopeFiles.length > 0 ? (
+                        <div className="flex flex-wrap items-center gap-1.5 text-xs text-destructive">
+                          <Badge variant="destructive" className="whitespace-nowrap shrink-0">
+                            {t('branchWaves.outOfScopeBadge', {
+                              count: task.gitState.outOfScopeFiles.length,
+                            })}
+                          </Badge>
+                          <span className="font-mono truncate">
+                            {task.gitState.outOfScopeFiles.slice(0, 3).join(', ')}
+                          </span>
+                        </div>
+                      ) : null}
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          {!isClosed && task.status !== 'merged' ? (
+                            <Button
+                              type="button"
+                              size="xs"
+                              variant="outline"
+                              disabled={verifyTask.isPending}
+                              onClick={() => {
+                                setLocalError(null);
+                                setActionNotice(null);
+                                setVerifyingTaskId(task.id);
+                                void verifyTask
+                                  .mutateAsync({ waveId: detail.wave.id, taskId: task.id })
+                                  .catch((err) => {
+                                    setLocalError(err instanceof Error ? err.message : String(err));
+                                  })
+                                  .finally(() => {
+                                    setVerifyingTaskId((cur) => (cur === task.id ? null : cur));
+                                  });
+                              }}
+                            >
+                              <ShieldCheck className="h-3 w-3 mr-1" aria-hidden="true" />
+                              {verifyingTaskId === task.id
+                                ? t('branchWaves.verifyingTask')
+                                : t('branchWaves.verifyTask')}
+                            </Button>
+                          ) : null}
+                          {task.cloudBinding?.tabId ? (
+                            <Button
+                              type="button"
+                              size="xs"
+                              variant="outline"
+                              onClick={() => {
+                                const tabId = task.cloudBinding?.tabId;
+                                if (tabId) void handleSelectTab(tabId);
+                              }}
+                            >
+                              <ExternalLink className="h-3 w-3 mr-1" aria-hidden="true" />
+                              {t('cloudSessions.switchTab')}
+                            </Button>
+                          ) : null}
+                        </div>
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="ghost"
+                          disabled={updateTaskStatus.isPending}
+                          onClick={() => {
+                            setLocalError(null);
+                            void updateTaskStatus
+                              .mutateAsync({
+                                waveId: detail.wave.id,
+                                taskId: task.id,
+                                status: isClosed ? 'draft' : 'closed',
+                              })
+                              .catch((err) => {
+                                setLocalError(err instanceof Error ? err.message : String(err));
+                              });
+                          }}
+                        >
+                          {isClosed ? t('branchWaves.reopenTask') : t('branchWaves.closeTask')}
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
+                <SegmentedRadioGroup
+                  ariaLabel={t('cloudSessions.modeLabel')}
+                  size="xs"
+                  value={launchMode}
+                  disabled={launchCloud.isPending}
+                  options={[
+                    { value: 'prefill', label: t('cloudSessions.mode.prefill') },
+                    { value: 'auto-send', label: t('cloudSessions.mode.autoSend') },
+                  ]}
+                  onChange={setLaunchMode}
+                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={
+                      mergeWave.isPending || conflicts.length > 0 || verifiedTasks.length === 0
+                    }
+                    onClick={() => {
+                      setLocalError(null);
+                      setActionNotice(null);
+                      void mergeWave
+                        .mutateAsync({ waveId: detail.wave.id })
+                        .then((res) => {
+                          setActionNotice(
+                            t('branchWaves.mergeSuccess', {
+                              count: res.mergedTaskIds.length,
+                              branch: res.parentBranch,
+                              sha: res.checkpointCommit.slice(0, 8),
+                            }),
+                          );
+                        })
+                        .catch((err) => {
+                          setLocalError(err instanceof Error ? err.message : String(err));
+                        });
+                    }}
+                  >
+                    <GitMerge className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
+                    {mergeWave.isPending
+                      ? t('branchWaves.mergingToParent')
+                      : t('branchWaves.mergeToParent')}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={
+                      launchCloud.isPending ||
+                      conflicts.length > 0 ||
+                      eligibleCloudTasks.length === 0
+                    }
+                    onClick={() => void handleLaunchWaveCloud()}
+                  >
+                    {launchCloud.isPending
+                      ? t('branchWaves.launchingCloud')
+                      : t('branchWaves.launchCloud')}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

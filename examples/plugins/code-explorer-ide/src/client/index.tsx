@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 插件入口：接入宿主工作台 ide-sidebar / ide-main / ide-bottom-panel / status-bar 槽位并管理项目级共享 Store。
  * @implementation 移除寄生的 sidebar-section 与重复的 GitInspectorSurface，将文件树与全局搜索接入 ide-sidebar、源码编辑器接入 hostGroup='ide-main'、问题与引用接入 ide-bottom-panel，并通过 sdk.commands.execute 跨插件委托 open-diff。
- * @updated 2026-12-22T20:10:00-08:00
+ * @updated 2026-12-23T04:05:00-08:00
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
@@ -14,13 +14,19 @@ import stylesText from './styles.css';
 import { BranchStatusBar } from './BranchStatusBar';
 import { CodeViewerSurface } from './CodeViewerSurface';
 import { formatPluginMessage, resolvePluginLocale } from './i18n';
-import { isWorkbenchVisibleInDom, matchIdeShortcut } from './keyboard-navigation';
+import {
+  isModalDialogOpenInDom,
+  isWorkbenchVisibleInDom,
+  matchIdeShortcut,
+} from './keyboard-navigation';
 import { executeOpenDiffDelegation } from './cross-plugin-diff';
 import { mergeFileDiagnostics } from './diagnostics-tree-counts';
 import {
+  activateTabByIndex,
   clearTabExternalChange,
   closeCleanTabs,
   closeEditorTab,
+  cycleEditorTab,
   closeOtherTabs,
   closeTabsToRight,
   closeTabsByPrefix,
@@ -35,6 +41,7 @@ import {
   openOrActivateTab,
   parsePersistedEditorTabs,
   renameTabPath,
+  reopenLastClosedTab,
   serializeEditorTabs,
   updateTabDraft,
   updateTabStat,
@@ -45,6 +52,12 @@ import { ExtensionsSidebar } from './ExtensionsSidebar';
 import { FileTreeSidebar } from './FileTreeSidebar';
 import { ProblemsPanelSlot } from './ProblemsPanelSlot';
 import { ProjectScopedStore } from './project-scoped-store';
+import {
+  createEditorNavigationHistoryStore,
+  peekBackTarget,
+  peekForwardTarget,
+  type ProjectNavigationHistoryState,
+} from '@atelier/plugin-sdk';
 import { QuickOpenPalette } from './QuickOpenPalette';
 import { WorkspaceSearchSurface } from './WorkspaceSearchSurface';
 import {
@@ -58,6 +71,7 @@ import {
   type AiTouchedFilesResponse,
   type BottomDrawerTab,
   type CodeExplorerActions,
+  type EditorNavigationHistoryActions,
   type EditorTabsActions,
   type FileStatResponse,
   type ProjectDiagnosticsSnapshot,
@@ -510,9 +524,9 @@ export function activate(sdk: AtelierHostSDK): void {
     return useMemo<EditorTabsActions>(
       () => ({
         state,
-        openTab: (filePath, revealLine, revealColumn) =>
+        openTab: (filePath, revealLine, revealColumn, range) =>
           updateTabsState(projectId, (prev) =>
-            openOrActivateTab(prev, filePath, revealLine, revealColumn),
+            openOrActivateTab(prev, filePath, revealLine, revealColumn, range),
           ),
         setActiveTab: (filePath) =>
           updateTabsState(projectId, (prev) => openOrActivateTab(prev, filePath)),
@@ -526,19 +540,79 @@ export function activate(sdk: AtelierHostSDK): void {
           updateTabsState(projectId, (prev) => updateTabDraft(prev, filePath, nextDraft)),
         markSaved: (filePath, savedContent, options) =>
           updateTabsState(projectId, (prev) => markTabSaved(prev, filePath, savedContent, options)),
-        closeTab: (filePath) =>
-          updateTabsState(projectId, (prev) => closeEditorTab(prev, filePath)),
+        closeTab: (filePath, cursor) =>
+          updateTabsState(projectId, (prev) => closeEditorTab(prev, filePath, cursor)),
+        reopenLastClosedTab: () => {
+          let reopenedPath: string | null = null;
+          updateTabsState(projectId, (prev) => {
+            const res = reopenLastClosedTab(prev);
+            reopenedPath = res.reopenedPath;
+            return res.state;
+          });
+          return reopenedPath;
+        },
+        cycleTab: (direction) =>
+          updateTabsState(projectId, (prev) => cycleEditorTab(prev, direction)),
+        activateTabByIndex: (oneBasedIndex) =>
+          updateTabsState(projectId, (prev) => activateTabByIndex(prev, oneBasedIndex)),
         closeOtherTabs: (keepPath) =>
           updateTabsState(projectId, (prev) => closeOtherTabs(prev, keepPath)),
         closeTabsToRight: (anchorPath) =>
           updateTabsState(projectId, (prev) => closeTabsToRight(prev, anchorPath)),
         closeCleanTabs: () => updateTabsState(projectId, (prev) => closeCleanTabs(prev)),
-        renamePath: (fromPath, toPath) =>
-          updateTabsState(projectId, (prev) => renameTabPath(prev, fromPath, toPath)),
-        closeByPrefix: (targetPath) =>
-          updateTabsState(projectId, (prev) => closeTabsByPrefix(prev, targetPath)),
+        renamePath: (fromPath, toPath) => {
+          updateTabsState(projectId, (prev) => renameTabPath(prev, fromPath, toPath));
+          navHistoryStore.remapPath(projectId, fromPath, toPath);
+        },
+        closeByPrefix: (targetPath) => {
+          updateTabsState(projectId, (prev) => closeTabsByPrefix(prev, targetPath));
+          navHistoryStore.prunePath(projectId, targetPath);
+        },
         findDirtyByPrefix: (targetPath) =>
           findDirtyTabsByPrefix(getTabsState(projectId), targetPath),
+      }),
+      [projectId, state],
+    );
+  }
+
+  /* ── Shared Project-Scoped Editor Navigation History Store ── */
+  const navHistoryStore = createEditorNavigationHistoryStore();
+
+  function useNavigationHistory(projectId: string | null): EditorNavigationHistoryActions {
+    const scope = scopeKey(projectId);
+    const [entry, setEntry] = useState<{
+      readonly scope: string;
+      readonly value: ProjectNavigationHistoryState;
+    }>(() => ({ scope, value: navHistoryStore.getState(projectId) }));
+    const state = entry.scope === scope ? entry.value : navHistoryStore.getState(projectId);
+
+    useEffect(() => {
+      let alive = true;
+      setEntry({ scope, value: navHistoryStore.getState(projectId) });
+      const unsub = navHistoryStore.subscribe((changedScope, next) => {
+        if (alive && changedScope === scope) {
+          setEntry({ scope, value: next });
+        }
+      });
+      return () => {
+        alive = false;
+        unsub();
+      };
+    }, [projectId, scope]);
+
+    return useMemo<EditorNavigationHistoryActions>(
+      () => ({
+        state,
+        backTarget: peekBackTarget(state),
+        forwardTarget: peekForwardTarget(state),
+        recordOrigin: (origin, target) => navHistoryStore.recordOrigin(projectId, origin, target),
+        goBack: (current) => navHistoryStore.goBack(projectId, current),
+        goForward: (current) => navHistoryStore.goForward(projectId, current),
+        prunePath: (deletedPath) => navHistoryStore.prunePath(projectId, deletedPath),
+        remapPath: (fromPath, toPath) => navHistoryStore.remapPath(projectId, fromPath, toPath),
+        rollbackOrigin: (direction, originPath) => navHistoryStore.rollbackOrigin(projectId, direction, originPath),
+        isRecordingSuppressed: () => navHistoryStore.isRecordingSuppressed(),
+        runWithoutRecording: (fn) => navHistoryStore.runWithoutRecording(fn),
       }),
       [projectId, state],
     );
@@ -1023,6 +1097,7 @@ export function activate(sdk: AtelierHostSDK): void {
     useProjectDiagnostics,
     reportEditorDiagnostics,
     useEditorTabs,
+    useNavigationHistory,
     useReferencesPanel,
     useWorkspaceSearch,
     subscribeQuickOpen(listener) {
@@ -1155,8 +1230,8 @@ export function activate(sdk: AtelierHostSDK): void {
 
   if (typeof window !== 'undefined') {
     const onGlobalKeyDown = (event: KeyboardEvent) => {
-      const action = matchIdeShortcut(event);
-      if (!action || !isWorkbenchVisibleInDom()) return;
+      const action = matchIdeShortcut(event, undefined, sdk.workbench.getShortcutPreferences?.());
+      if (!action || !isWorkbenchVisibleInDom() || isModalDialogOpenInDom()) return;
       event.preventDefault();
       event.stopPropagation();
       if (action === 'focus-search') {
@@ -1165,6 +1240,12 @@ export function activate(sdk: AtelierHostSDK): void {
         triggerFocusSearch(true);
       } else if (action === 'focus-outline') {
         triggerFocusOutline();
+      } else if (action === 'focus-explorer') {
+        sdk.ui.focusSlot?.('ide-sidebar', 'file-tree');
+      } else if (action === 'focus-problems') {
+        sdk.ui.focusSlot?.('ide-bottom-panel', 'problems');
+      } else if (action === 'focus-extensions') {
+        sdk.ui.focusSlot?.('ide-sidebar', 'editor-extensions');
       }
     };
     window.addEventListener('keydown', onGlobalKeyDown, true);

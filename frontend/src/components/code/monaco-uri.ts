@@ -35,3 +35,26 @@ export function buildAtelierModelUri(
     path: `/${normalized}`,
   });
 }
+
+export interface StructuredAtelierUriLike {
+  readonly scheme: string;
+  readonly authority?: string;
+  readonly path: string;
+}
+
+export function parseAtelierModelUri(
+  uri: StructuredAtelierUriLike | null | undefined,
+): { readonly projectId: string; readonly relPath: string } | null {
+  if (!uri || uri.scheme !== 'atelier' || !uri.authority || uri.authority === 'local') {
+    return null;
+  }
+  let projectId: string;
+  try {
+    projectId = decodeURIComponent(uri.authority);
+  } catch {
+    return null;
+  }
+  const relPath = uri.path.replace(/^\/+/u, '');
+  if (!projectId || !relPath || isExternalVirtualPath(relPath)) return null;
+  return { projectId, relPath };
+}

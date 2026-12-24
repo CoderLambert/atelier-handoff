@@ -8,3 +8,4 @@ export * from './types.js';
 export * from './contributions.js';
 export * from './custom-lsp.js';
 export * from './custom-lsp-presets.js';
+export * from './vim-cheatsheet.js';

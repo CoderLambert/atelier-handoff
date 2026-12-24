@@ -3,11 +3,12 @@
  * @implementation 限制可信页导航和 HTTP 配对范围，按开发启动选用持久分区，并提供原生恢复对话框。
  * @updated 2026-12-08T12:00:00+00:00
  */
-import { BrowserWindow, dialog } from 'electron';
+import { BrowserWindow, dialog, shell } from 'electron';
 import { desktopHostDeadlines, desktopPairingHeader } from '#shared/desktop/host.js';
 import { desktopT, DesktopHostError, diagnosticText } from '../i18n.mjs';
 import { uiThemeBackgroundColors, type UiTheme } from '#shared/desktop/ui-theme.js';
 import {
+  isAllowedExternalOpenUrl,
   isTrustedOriginUrl,
   isWorkbenchPermissionAllowed,
   isWorkbenchPermissionRequestAllowed,
@@ -38,7 +39,12 @@ export function createWindow(
   });
   if (hideMenuBar) owner.setMenuBarVisibility(false);
   const wc = owner.webContents;
-  wc.setWindowOpenHandler(() => ({ action: 'deny' }));
+  wc.setWindowOpenHandler(({ url }) => {
+    if (isAllowedExternalOpenUrl(url)) {
+      void shell.openExternal(url);
+    }
+    return { action: 'deny' };
+  });
   wc.on('will-attach-webview', (event) => event.preventDefault());
   wc.on('will-navigate', (event, url) => {
     if (new URL(url).origin !== getOrigin()) event.preventDefault();

@@ -1,7 +1,7 @@
 /**
  * @file 定义快捷命令的展示契约。
  * @implementation 用稳定命令标识映射双语标签与图标，覆盖全局快捷导航、面板切换及统一快捷入口。
- * @updated 2026-12-14T23:06:00-08:00
+ * @updated 2026-12-23T04:05:00-08:00
  */
 import {
   ArrowDown,
@@ -18,6 +18,23 @@ import {
   Settings2,
   Terminal,
   TextCursorInput,
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  Blocks,
+  Code2,
+  Copy,
+  Crosshair,
+  FileSearch,
+  FolderTree,
+  MessageSquarePlus,
+  Replace,
+  RotateCcw,
+  SaveAll,
+  Wand2,
+  Wrench,
+  WrapText,
+  X,
   Zap,
   type LucideIcon,
 } from 'lucide-react';
@@ -52,4 +69,32 @@ export function useShortcutCommandLabels() {
     'composer.focus': { label: t('command.focus'), icon: TextCursorInput },
     'shortcuts.settings': { label: t('settingsTitle'), icon: Settings2 },
   };
+}
+
+export function useEditorShortcutCommandLabels() {
+  const { t } = useUiTranslation('shortcuts');
+  return {
+    'editor.navigateBack': { label: t('editor.navigateBack'), icon: ArrowLeft },
+    'editor.navigateForward': { label: t('editor.navigateForward'), icon: ArrowRight },
+    'editor.quickOpen': { label: t('editor.quickOpen'), icon: FileSearch },
+    'editor.goToLine': { label: t('editor.goToLine'), icon: TextCursorInput },
+    'editor.goToImplementation': { label: t('editor.goToImplementation'), icon: Code2 },
+    'editor.goToTypeDefinition': { label: t('editor.goToTypeDefinition'), icon: Code2 },
+    'editor.nextDiagnostic': { label: t('editor.nextDiagnostic'), icon: AlertTriangle },
+    'editor.prevDiagnostic': { label: t('editor.prevDiagnostic'), icon: AlertTriangle },
+    'editor.quickFix': { label: t('editor.quickFix'), icon: Wrench },
+    'editor.autoFixAll': { label: t('editor.autoFixAll'), icon: Wand2 },
+    'editor.closeTab': { label: t('editor.closeTab'), icon: X },
+    'editor.reopenClosedTab': { label: t('editor.reopenClosedTab'), icon: RotateCcw },
+    'editor.saveAll': { label: t('editor.saveAll'), icon: SaveAll },
+    'editor.focusExplorer': { label: t('editor.focusExplorer'), icon: FolderTree },
+    'editor.focusSearch': { label: t('editor.focusSearch'), icon: Search },
+    'editor.focusReplace': { label: t('editor.focusReplace'), icon: Replace },
+    'editor.focusProblems': { label: t('editor.focusProblems'), icon: AlertTriangle },
+    'editor.focusExtensions': { label: t('editor.focusExtensions'), icon: Blocks },
+    'editor.addToChat': { label: t('editor.addToChat'), icon: MessageSquarePlus },
+    'editor.toggleWordWrap': { label: t('editor.toggleWordWrap'), icon: WrapText },
+    'editor.revealInExplorer': { label: t('editor.revealInExplorer'), icon: Crosshair },
+    'editor.copyRelativePath': { label: t('editor.copyRelativePath'), icon: Copy },
+  } as const;
 }

@@ -8,21 +8,22 @@ import type {
   AtelierRegisteredFileViewer,
 } from '@atelier/plugin-sdk';
 
-export type EditorFileKind = 'code' | 'image' | 'svg' | 'video' | 'audio' | 'pdf' | 'docx' | 'spreadsheet' | 'csv';
+export type EditorFileKind = 'code' | 'image' | 'svg' | 'video' | 'audio' | 'pdf' | 'docx' | 'pptx' | 'spreadsheet' | 'csv' | 'archive' | 'binary';
 export type SvgViewMode = 'preview' | 'source';
 
 export const BUILTIN_VIEWER_MEDIA = 'builtin.media-preview';
 export const BUILTIN_VIEWER_MARKDOWN = 'builtin.markdown-preview';
 export const BUILTIN_VIEWER_CODE = 'builtin.code-editor';
 
-export const MAX_INLINE_MEDIA_PREVIEW_BYTES = 100 * 1024 * 1024;
+export const MAX_INLINE_MEDIA_PREVIEW_BYTES = 500 * 1024 * 1024;
 
 interface MediaDescriptor {
-  readonly kind: Exclude<EditorFileKind, 'code'>;
+  readonly kind: Exclude<EditorFileKind, 'code' | 'binary'>;
   readonly mimeType: string;
   readonly label: string;
   readonly previewFileType: NonNullable<AtelierHostFilePreviewProps['fileType']>;
   readonly supportsSourceToggle: boolean;
+  readonly exemptFromSizeLimit?: boolean;
 }
 
 const MEDIA_EXTENSION_MAP: Readonly<Record<string, MediaDescriptor>> = Object.freeze({
@@ -201,13 +202,103 @@ const MEDIA_EXTENSION_MAP: Readonly<Record<string, MediaDescriptor>> = Object.fr
     previewFileType: 'xlsx',
     supportsSourceToggle: true,
   },
+  pptx: {
+    kind: 'pptx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    label: 'PPTX',
+    previewFileType: 'pptx',
+    supportsSourceToggle: false,
+    exemptFromSizeLimit: true,
+  },
+  rtf: {
+    kind: 'docx',
+    mimeType: 'application/rtf',
+    label: 'RTF',
+    previewFileType: 'rtf',
+    supportsSourceToggle: false,
+  },
+  epub: {
+    kind: 'pdf',
+    mimeType: 'application/epub+zip',
+    label: 'EPUB',
+    previewFileType: 'epub',
+    supportsSourceToggle: false,
+  },
+  zip: {
+    kind: 'archive',
+    mimeType: 'application/zip',
+    label: 'ZIP',
+    previewFileType: 'zip',
+    supportsSourceToggle: false,
+    exemptFromSizeLimit: true,
+  },
+  'tar.gz': {
+    kind: 'archive',
+    mimeType: 'application/gzip',
+    label: 'TAR.GZ',
+    previewFileType: 'zip',
+    supportsSourceToggle: false,
+    exemptFromSizeLimit: true,
+  },
+  tgz: {
+    kind: 'archive',
+    mimeType: 'application/gzip',
+    label: 'TGZ',
+    previewFileType: 'zip',
+    supportsSourceToggle: false,
+    exemptFromSizeLimit: true,
+  },
+  tar: {
+    kind: 'archive',
+    mimeType: 'application/x-tar',
+    label: 'TAR',
+    previewFileType: 'zip',
+    supportsSourceToggle: false,
+    exemptFromSizeLimit: true,
+  },
 });
+
+const BINARY_FALLBACK_EXTENSIONS = new Set([
+  'ppt',
+  'doc',
+  'rar',
+  '7z',
+  'gz',
+  'bz2',
+  'xz',
+  'dmg',
+  'pkg',
+  'exe',
+  'msi',
+  'dll',
+  'so',
+  'dylib',
+  'bin',
+  'iso',
+  'img',
+  'apk',
+  'ipa',
+  'woff',
+  'woff2',
+  'ttf',
+  'otf',
+  'eot',
+  'sqlite',
+  'db',
+  'wasm',
+  'pyc',
+  'class',
+  'jar',
+  'o',
+  'a',
+]);
 
 export interface ClassifiedEditorFile {
   readonly kind: EditorFileKind;
   readonly isMedia: boolean;
   readonly isMarkdown: boolean;
   readonly supportsSourceToggle: boolean;
+  readonly exemptFromSizeLimit: boolean;
   readonly mimeType: string;
   readonly label: string;
   readonly previewFileType?: AtelierHostFilePreviewProps['fileType'];
@@ -223,6 +314,9 @@ export interface EditorViewerOption {
 export function extractFileExtension(filePath: string): string {
   const normalized = filePath.replace(/\\/gu, '/');
   const name = normalized.slice(normalized.lastIndexOf('/') + 1);
+  if (name.toLowerCase().endsWith('.tar.gz') && name.length > 7) {
+    return 'tar.gz';
+  }
   const dot = name.lastIndexOf('.');
   if (dot <= 0 || dot === name.length - 1) return '';
   return name.slice(dot + 1).toLowerCase();
@@ -232,12 +326,24 @@ export function classifyEditorFile(filePath: string): ClassifiedEditorFile {
   const ext = extractFileExtension(filePath);
   const descriptor = ext ? MEDIA_EXTENSION_MAP[ext] : undefined;
   if (!descriptor) {
+    if (ext && BINARY_FALLBACK_EXTENSIONS.has(ext)) {
+      return {
+        kind: 'binary',
+        isMedia: true,
+        isMarkdown: false,
+        supportsSourceToggle: false,
+        exemptFromSizeLimit: true,
+        mimeType: 'application/octet-stream',
+        label: ext.toUpperCase(),
+      };
+    }
     const isMarkdown = ext === 'md' || ext === 'markdown';
     return {
       kind: 'code',
       isMedia: false,
       isMarkdown,
       supportsSourceToggle: false,
+      exemptFromSizeLimit: false,
       mimeType: isMarkdown ? 'text/markdown' : 'text/plain',
       label: ext ? ext.toUpperCase() : 'TEXT',
     };
@@ -247,6 +353,7 @@ export function classifyEditorFile(filePath: string): ClassifiedEditorFile {
     isMedia: true,
     isMarkdown: false,
     supportsSourceToggle: descriptor.supportsSourceToggle,
+    exemptFromSizeLimit: Boolean(descriptor.exemptFromSizeLimit),
     mimeType: descriptor.mimeType,
     label: descriptor.label,
     previewFileType: descriptor.previewFileType,

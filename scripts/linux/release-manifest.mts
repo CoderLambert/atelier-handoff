@@ -70,4 +70,5 @@ export const RUNTIME_MIGRATIONS = [
   'server/db/migrations/0029-project-tickets.sql',
   'server/db/migrations/0030-workbench-plugins.sql',
   'server/db/migrations/0031-trusted-host-plugins.sql',
+  'server/db/migrations/0032-branch-orchestration.sql',
 ] as const;

@@ -71,6 +71,11 @@ test('monaco-theme-sync normalizes hex/rgb/rgba colors and builds light/dark the
   assert.equal(lightTheme.colors['editor.background'], '#ffffff');
   assert.equal(lightTheme.colors['menu.background'], '#f8fafc');
   assert.equal(lightTheme.colors['menu.border'], '#e2e8f0');
+  assert.equal(lightTheme.colors['peekViewTitle.background'], '#f1f5f9');
+  assert.equal(lightTheme.colors['peekViewEditor.background'], '#f8fafc');
+  assert.equal(lightTheme.colors['peekViewResult.background'], '#ffffff');
+  assert.equal(lightTheme.colors['badge.foreground'], '#2563eb');
+  assert.ok(darkTheme.colors['peekView.border']);
 
   const menuVars = buildMonacoContextMenuCssVars({
     isDark: false,

@@ -1,0 +1,697 @@
+/**
+ * @file 实现并行分支编排工作台的核心业务服务。
+ * @implementation 协调波次原子创建、LocalGit 基线 SHA 解析与分支名校验、exclusivePaths 冲突状态自动同步、云端 Git Preflight 门禁以及逐项持久化的云端批量发射。
+ * @updated 2026-12-23T01:45:00+08:00
+ */
+import { randomUUID } from 'node:crypto';
+import { AppError } from '#shared/errors.js';
+import type {
+  BranchTaskCard,
+  BranchTaskStatus,
+  BranchWaveDetail,
+  CreateBranchTaskInput,
+  CreateWaveRequest,
+  DryRunMergeWaveRequest,
+  DryRunMergeWaveResponse,
+  GitPreflightResult,
+  LaunchWaveCloudTasksRequest,
+  LaunchWaveCloudTasksResponse,
+  MergeWaveRequest,
+  MergeWaveResponse,
+  OrchestrationWave,
+  OrchestrationWaveStatus,
+  RollbackWaveMergeRequest,
+  RollbackWaveMergeResponse,
+  VerifyBranchTaskRequest,
+  VerifyBranchTaskResponse,
+} from '#shared/branch-orchestration/index.js';
+import type { CloudSessionLaunchResultItem } from '#shared/desktop/cloud-sessions.js';
+import type { BranchOrchestrationRepository } from '#server/db/repositories/branch-orchestration.js';
+import { LocalGit } from '#server/modules/git/git-cli.js';
+import {
+  cloudSessionProviders,
+  createDesktopBrowserSessionDriver,
+  launchCloudSession,
+  type CloudSessionProvider,
+  type LaunchCloudSessionRequest,
+} from '#server/modules/cloud-sessions/index.js';
+import { detectWaveConflicts } from './conflict-radar.js';
+import { runCloudGitPreflight } from './git-preflight.js';
+import { isValidGitRefName } from './git-ref.js';
+import {
+  dryRunMergeWave as runDryRunMergeWave,
+  mergeWaveToParent,
+  rollbackWaveMerge as runRollbackWaveMerge,
+} from './merge-coordinator.js';
+import { runBranchPreviewVerification } from './preview-runner.js';
+
+const LAUNCHABLE_CLOUD_TASK_STATUSES: ReadonlySet<BranchTaskStatus> = new Set([
+  'draft',
+  'conflict_blocked',
+  'failed',
+  'fallback_clipboard',
+  'needs_human_auth',
+]);
+
+function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
+  if (ms <= 0) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason ?? new Error('Aborted'));
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason ?? new Error('Aborted'));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+export interface BranchOrchestrationServiceDeps {
+  readonly repo: BranchOrchestrationRepository;
+  readonly resolveProjectRoot: (projectId: string) => string | null;
+  readonly resolveWorktreeRoot?: () => string;
+  readonly resolveBaseCommit?: (repoPath: string, parentBranch: string) => Promise<string>;
+  readonly runPreflight?: (options: {
+    repoPath: string;
+    parentBranch: string;
+  }) => Promise<GitPreflightResult>;
+  readonly launchCloudBatch?: (
+    tasks: readonly LaunchCloudSessionRequest[],
+    projectId: string,
+    options: { staggerMs: number; signal?: AbortSignal },
+  ) => Promise<CloudSessionLaunchResultItem[]>;
+  readonly now?: () => string;
+}
+
+async function defaultResolveBaseCommit(repoPath: string, parentBranch: string): Promise<string> {
+  const git = await LocalGit.open(repoPath);
+  const oid = await git.oid(`refs/heads/${parentBranch}`);
+  if (!oid) {
+    throw new AppError(
+      'GIT_BASE_MISSING',
+      `找不到本地父分支 ${parentBranch} 对应的基线提交。`,
+      409,
+    );
+  }
+  return oid;
+}
+
+function mapLaunchStatusToTaskStatus(
+  status: CloudSessionLaunchResultItem['status'],
+): BranchTaskStatus {
+  switch (status) {
+    case 'prefilled':
+      return 'prefilled';
+    case 'sent':
+      return 'running';
+    case 'needs_human_auth':
+      return 'needs_human_auth';
+    case 'fallback_clipboard':
+      return 'fallback_clipboard';
+    case 'failed':
+      return 'failed';
+  }
+}
+
+export function createBranchOrchestrationService(deps: BranchOrchestrationServiceDeps) {
+  const resolveBaseCommit = deps.resolveBaseCommit ?? defaultResolveBaseCommit;
+  const runPreflight =
+    deps.runPreflight ??
+    ((options: { repoPath: string; parentBranch: string }) => runCloudGitPreflight(options));
+  const now = deps.now ?? (() => new Date().toISOString());
+
+  function requireProjectRoot(projectId: string): string {
+    const root = deps.resolveProjectRoot(projectId);
+    if (!root) {
+      throw new AppError('PROJECT_NOT_FOUND', `未找到项目：${projectId}`, 404);
+    }
+    return root;
+  }
+
+  function requireWave(projectId: string, waveId: string): OrchestrationWave {
+    const wave = deps.repo.getWave(projectId, waveId);
+    if (!wave) {
+      throw new AppError('BRANCH_WAVE_NOT_FOUND', `未找到分支编排波次：${waveId}`, 404);
+    }
+    return wave;
+  }
+
+  function reconcileConflictStatuses(waveId: string, timestamp: string): void {
+    const tasks = deps.repo.listTasksByWave(waveId);
+    const conflicts = detectWaveConflicts(tasks);
+    const conflictedIds = new Set<string>();
+    for (const conflict of conflicts) {
+      conflictedIds.add(conflict.taskAId);
+      conflictedIds.add(conflict.taskBId);
+    }
+    for (const task of tasks) {
+      if (conflictedIds.has(task.id) && task.status === 'draft') {
+        deps.repo.updateTaskStatus(waveId, task.id, 'conflict_blocked', timestamp);
+      } else if (!conflictedIds.has(task.id) && task.status === 'conflict_blocked') {
+        deps.repo.updateTaskStatus(waveId, task.id, 'draft', timestamp);
+      }
+    }
+  }
+
+  function buildWaveDetail(wave: OrchestrationWave): BranchWaveDetail {
+    const tasks = deps.repo.listTasksByWave(wave.id);
+    const conflicts = detectWaveConflicts(tasks);
+    return { wave, tasks, conflicts };
+  }
+
+  function persistLaunchedItem(
+    task: BranchTaskCard,
+    item: CloudSessionLaunchResultItem,
+    provider: CloudSessionProvider,
+    input: LaunchWaveCloudTasksRequest,
+    timestamp: string,
+  ): void {
+    const nextStatus = mapLaunchStatusToTaskStatus(item.status);
+    const prevCloud = task.cloudBinding;
+    deps.repo.upsertTask({
+      ...task,
+      status: nextStatus,
+      cloudBinding: {
+        providerId: item.providerId,
+        entryUrl: prevCloud?.entryUrl ?? provider.entryUrl,
+        sessionKind: input.sessionKind,
+        launchMode: input.mode,
+        repoConnected: prevCloud?.repoConnected ?? false,
+        remoteBranchName: prevCloud?.remoteBranchName,
+        tabId: item.tabId ?? prevCloud?.tabId,
+        sessionUrl: item.sessionUrl ?? prevCloud?.sessionUrl,
+        turnCount:
+          item.status === 'sent' ? (prevCloud?.turnCount ?? 0) + 1 : (prevCloud?.turnCount ?? 0),
+        maxTurns: prevCloud?.maxTurns ?? 3,
+        lastAssistantDigest: prevCloud?.lastAssistantDigest,
+      },
+      updatedAt: timestamp,
+    });
+  }
+
+  async function createWave(input: CreateWaveRequest): Promise<BranchWaveDetail> {
+    if (!isValidGitRefName(input.parentBranch)) {
+      throw new AppError('GIT_INVALID_BRANCH', `无效的父分支名称：${input.parentBranch}`, 400);
+    }
+    for (const task of input.tasks) {
+      if (!isValidGitRefName(task.branchName)) {
+        throw new AppError('GIT_INVALID_BRANCH', `无效的任务分支名称：${task.branchName}`, 400);
+      }
+    }
+    const repoPath = requireProjectRoot(input.projectId);
+    const baseCommit = await resolveBaseCommit(repoPath, input.parentBranch);
+    const timestamp = now();
+    const waveId = `wave-${randomUUID()}`;
+
+    const wave: OrchestrationWave = {
+      id: waveId,
+      projectId: input.projectId,
+      title: input.title,
+      parentBranch: input.parentBranch,
+      baseCommit,
+      checkpointCommit: null,
+      designDocPath: input.designDocPath ?? null,
+      status: 'planning',
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    };
+
+    const initialTasks: BranchTaskCard[] = input.tasks.map((task) => ({
+      id: task.id ?? `task-${randomUUID()}`,
+      waveId,
+      ticketId: task.ticketId ?? null,
+      title: task.title,
+      branchName: task.branchName,
+      baseCommit,
+      executor: task.executor,
+      status: 'draft',
+      exclusivePaths: task.exclusivePaths,
+      sharedAppendPaths: task.sharedAppendPaths,
+      verificationCommands: task.verificationCommands,
+      promptText: task.promptText,
+      dependsOnTaskIds: task.dependsOnTaskIds,
+      localBinding: task.localBinding ?? null,
+      cloudBinding: task.cloudBinding ?? null,
+      pendingApproval: null,
+      gitState: null,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    }));
+
+    const initialConflicts = detectWaveConflicts(initialTasks);
+    const conflictedIds = new Set<string>();
+    for (const conflict of initialConflicts) {
+      conflictedIds.add(conflict.taskAId);
+      conflictedIds.add(conflict.taskBId);
+    }
+
+    const preparedTasks = initialTasks.map((task) =>
+      conflictedIds.has(task.id) ? { ...task, status: 'conflict_blocked' as const } : task,
+    );
+    deps.repo.createWaveWithTasks(wave, preparedTasks);
+
+    return buildWaveDetail(wave);
+  }
+
+  function listWaves(projectId: string): OrchestrationWave[] {
+    requireProjectRoot(projectId);
+    return deps.repo.listWavesByProject(projectId);
+  }
+
+  function getWaveDetail(projectId: string, waveId: string): BranchWaveDetail {
+    const wave = requireWave(projectId, waveId);
+    return buildWaveDetail(wave);
+  }
+
+  function updateWaveStatus(
+    projectId: string,
+    waveId: string,
+    status: OrchestrationWaveStatus,
+    checkpointCommit?: string | null,
+  ): BranchWaveDetail {
+    requireWave(projectId, waveId);
+    deps.repo.updateWaveStatus(projectId, waveId, status, now(), checkpointCommit);
+    return getWaveDetail(projectId, waveId);
+  }
+
+  function deleteWave(projectId: string, waveId: string): boolean {
+    requireWave(projectId, waveId);
+    return deps.repo.deleteWave(projectId, waveId);
+  }
+
+  function upsertTask(
+    projectId: string,
+    waveId: string,
+    input: CreateBranchTaskInput,
+  ): BranchWaveDetail {
+    if (!isValidGitRefName(input.branchName)) {
+      throw new AppError('GIT_INVALID_BRANCH', `无效的任务分支名称：${input.branchName}`, 400);
+    }
+    const wave = requireWave(projectId, waveId);
+    const timestamp = now();
+    const existing = input.id ? deps.repo.getTask(wave.id, input.id) : undefined;
+    const task: BranchTaskCard = {
+      id: existing?.id ?? input.id ?? `task-${randomUUID()}`,
+      waveId: wave.id,
+      ticketId: input.ticketId !== undefined ? input.ticketId : (existing?.ticketId ?? null),
+      title: input.title,
+      branchName: input.branchName,
+      baseCommit: existing?.baseCommit ?? wave.baseCommit,
+      executor: input.executor,
+      status: existing?.status ?? 'draft',
+      exclusivePaths: input.exclusivePaths,
+      sharedAppendPaths: input.sharedAppendPaths,
+      verificationCommands: input.verificationCommands,
+      promptText: input.promptText,
+      dependsOnTaskIds: input.dependsOnTaskIds,
+      localBinding:
+        input.localBinding !== undefined ? input.localBinding : (existing?.localBinding ?? null),
+      cloudBinding:
+        input.cloudBinding !== undefined ? input.cloudBinding : (existing?.cloudBinding ?? null),
+      pendingApproval: existing?.pendingApproval ?? null,
+      gitState: existing?.gitState ?? null,
+      createdAt: existing?.createdAt ?? timestamp,
+      updatedAt: timestamp,
+    };
+    deps.repo.upsertTask(task);
+    reconcileConflictStatuses(wave.id, timestamp);
+    return buildWaveDetail(wave);
+  }
+
+  function updateTaskStatus(
+    projectId: string,
+    waveId: string,
+    taskId: string,
+    status: BranchTaskStatus,
+  ): BranchWaveDetail {
+    const wave = requireWave(projectId, waveId);
+    const timestamp = now();
+    const updated = deps.repo.updateTaskStatus(wave.id, taskId, status, timestamp);
+    if (!updated) {
+      throw new AppError('BRANCH_TASK_NOT_FOUND', `未找到分支任务：${taskId}`, 404);
+    }
+    reconcileConflictStatuses(wave.id, timestamp);
+    return buildWaveDetail(wave);
+  }
+
+  async function preflightWave(projectId: string, waveId: string): Promise<GitPreflightResult> {
+    const repoPath = requireProjectRoot(projectId);
+    const wave = requireWave(projectId, waveId);
+    return runPreflight({ repoPath, parentBranch: wave.parentBranch });
+  }
+
+  async function launchCloudTasks(
+    projectId: string,
+    waveId: string,
+    input: LaunchWaveCloudTasksRequest,
+    signal?: AbortSignal,
+  ): Promise<LaunchWaveCloudTasksResponse> {
+    const repoPath = requireProjectRoot(projectId);
+    const wave = requireWave(projectId, waveId);
+    const provider = cloudSessionProviders.get(input.providerId);
+    if (!provider) {
+      throw new AppError(
+        'CLOUD_SESSION_PROVIDER_NOT_FOUND',
+        `不支持的云端会话提供方：${input.providerId}`,
+        400,
+      );
+    }
+
+    const allTasks = deps.repo.listTasksByWave(wave.id);
+    const requestedIds = input.taskIds ? new Set(input.taskIds) : null;
+    const targets = allTasks.filter((task) => {
+      if (task.executor !== 'cloud-web') return false;
+      if (task.status === 'closed' || task.status === 'merged') return false;
+      if (requestedIds !== null) return requestedIds.has(task.id);
+      return LAUNCHABLE_CLOUD_TASK_STATUSES.has(task.status);
+    });
+
+    if (targets.length === 0) {
+      throw new AppError('BRANCH_NO_CLOUD_TASKS', '当前波次没有可发射的云端分支任务。', 400);
+    }
+
+    const conflicts = detectWaveConflicts(allTasks);
+    const targetIds = new Set(targets.map((task) => task.id));
+    const blockingConflicts = conflicts.filter(
+      (conflict) => targetIds.has(conflict.taskAId) || targetIds.has(conflict.taskBId),
+    );
+    if (blockingConflicts.length > 0) {
+      throw new AppError(
+        'BRANCH_PATH_CONFLICT',
+        `检测到 ${blockingConflicts.length} 处 exclusivePaths 路径冲突，请先调整路径边界、建立串行依赖或关闭冲突任务后再发射。`,
+        409,
+      );
+    }
+
+    const preflight = await runPreflight({ repoPath, parentBranch: wave.parentBranch });
+    if (!preflight.ok) {
+      const hint = preflight.issues[0]?.suggestedCommand
+        ? ` 建议执行：${preflight.issues[0].suggestedCommand}`
+        : '';
+      throw new AppError(
+        'BRANCH_GIT_PREFLIGHT_FAILED',
+        `${preflight.issues[0]?.message ?? '云端 Git Preflight 校验未通过。'}${hint}`,
+        409,
+      );
+    }
+
+    const launchTasks: LaunchCloudSessionRequest[] = targets.map((task) => ({
+      branchName: task.branchName,
+      promptText: task.promptText,
+      entryUrl: task.cloudBinding?.entryUrl ?? provider.entryUrl,
+      provider,
+      sessionKind: input.sessionKind,
+      mode: input.mode,
+      activate: false,
+      signal,
+    }));
+
+    const taskByBranch = new Map(targets.map((task) => [task.branchName, task]));
+    let results: CloudSessionLaunchResultItem[];
+
+    if (deps.launchCloudBatch) {
+      results = await deps.launchCloudBatch(launchTasks, projectId, {
+        staggerMs: input.staggerMs,
+        signal,
+      });
+      const timestamp = now();
+      for (const item of results) {
+        const task = taskByBranch.get(item.branchName);
+        if (task) persistLaunchedItem(task, item, provider, input, timestamp);
+      }
+    } else {
+      const driver = createDesktopBrowserSessionDriver({ projectId, runId: randomUUID() });
+      results = [];
+      for (let i = 0; i < launchTasks.length; i += 1) {
+        signal?.throwIfAborted();
+        if (i > 0 && input.staggerMs > 0) {
+          await sleepWithAbort(input.staggerMs, signal);
+        }
+        const reqTask = launchTasks[i];
+        if (!reqTask) continue;
+        const item = await launchCloudSession(reqTask, driver);
+        results.push(item);
+        const task = taskByBranch.get(item.branchName);
+        if (task) persistLaunchedItem(task, item, provider, input, now());
+      }
+    }
+
+    if (wave.status === 'planning' && results.length > 0) {
+      deps.repo.updateWaveStatus(projectId, wave.id, 'active', now());
+    }
+
+    const updatedWave = requireWave(projectId, wave.id);
+    return {
+      preflight,
+      results,
+      detail: buildWaveDetail(updatedWave),
+    };
+  }
+
+  function requireWorktreeRoot(): string {
+    const root = deps.resolveWorktreeRoot?.();
+    if (!root) {
+      throw new AppError(
+        'WORKTREE_ROOT_UNAVAILABLE',
+        '当前未配置托管 worktree 根目录，无法执行隔离验证或预合并。',
+        500,
+      );
+    }
+    return root;
+  }
+
+  async function verifyTask(
+    projectId: string,
+    waveId: string,
+    taskId: string,
+    input: VerifyBranchTaskRequest = {},
+    signal?: AbortSignal,
+  ): Promise<VerifyBranchTaskResponse> {
+    const repoPath = requireProjectRoot(projectId);
+    const worktreeRoot = requireWorktreeRoot();
+    const wave = requireWave(projectId, waveId);
+    const task = deps.repo.getTask(wave.id, taskId);
+    if (!task) {
+      throw new AppError('BRANCH_TASK_NOT_FOUND', `未找到分支任务：${taskId}`, 404);
+    }
+
+    deps.repo.updateTaskStatus(wave.id, task.id, 'verifying', now());
+
+    try {
+      const result = await runBranchPreviewVerification({
+        repoPath,
+        worktreeRoot,
+        baseCommit: task.baseCommit,
+        branchName: task.branchName,
+        remoteBranchName: task.cloudBinding?.remoteBranchName,
+        remoteName: input.remoteName,
+        fetchRemote: input.fetchRemote,
+        exclusivePaths: task.exclusivePaths,
+        sharedAppendPaths: task.sharedAppendPaths,
+        verificationCommands: task.verificationCommands,
+        commandTimeoutMs: input.commandTimeoutMs,
+        signal,
+      });
+
+      const finishedAt = now();
+      const nextStatus: BranchTaskStatus = result.ok
+        ? 'verified'
+        : result.outOfScopeFiles.length > 0
+          ? 'needs_human_review'
+          : 'failed';
+      const updatedTask: BranchTaskCard = {
+        ...task,
+        status: nextStatus,
+        gitState: {
+          latestCommit: result.headCommit,
+          aheadOfParent: task.gitState?.aheadOfParent ?? 0,
+          behindParent: task.gitState?.behindParent ?? 0,
+          outOfScopeFiles: result.outOfScopeFiles,
+          lastFetchedAt: finishedAt,
+        },
+        updatedAt: finishedAt,
+      };
+      deps.repo.upsertTask(updatedTask);
+
+      return {
+        ok: result.ok,
+        task: updatedTask,
+        detail: buildWaveDetail(requireWave(projectId, wave.id)),
+        headCommit: result.headCommit,
+        changedFiles: result.changedFiles,
+        outOfScopeFiles: result.outOfScopeFiles,
+        lockfileChanged: result.lockfileChanged,
+        commandResults: result.commandResults,
+      };
+    } catch (error) {
+      deps.repo.updateTaskStatus(wave.id, task.id, 'failed', now());
+      throw error;
+    }
+  }
+
+  async function dryRunMergeWave(
+    projectId: string,
+    waveId: string,
+    input: DryRunMergeWaveRequest = {},
+    signal?: AbortSignal,
+  ): Promise<DryRunMergeWaveResponse> {
+    const repoPath = requireProjectRoot(projectId);
+    const worktreeRoot = requireWorktreeRoot();
+    const wave = requireWave(projectId, waveId);
+    const allTasks = deps.repo.listTasksByWave(wave.id);
+    const requestedIds = input.taskIds ? new Set(input.taskIds) : null;
+    const targets = allTasks
+      .filter((task) => {
+        if (task.status === 'closed' || task.status === 'merged') return false;
+        if (requestedIds !== null) return requestedIds.has(task.id);
+        return task.status === 'verified';
+      })
+      .map((task) => ({
+        taskId: task.id,
+        branchName: task.branchName,
+        remoteBranchName: task.cloudBinding?.remoteBranchName,
+      }));
+
+    if (targets.length === 0) {
+      throw new AppError(
+        'BRANCH_NO_VERIFIED_TASKS',
+        '当前波次没有已通过单分支验证的可预合并任务。',
+        409,
+      );
+    }
+
+    return runDryRunMergeWave({
+      repoPath,
+      worktreeRoot,
+      parentBranch: wave.parentBranch,
+      remoteName: input.remoteName,
+      targets,
+      runIntegrationCommands: input.runIntegrationCommands,
+      commandTimeoutMs: input.commandTimeoutMs,
+      signal,
+    });
+  }
+
+  async function mergeWave(
+    projectId: string,
+    waveId: string,
+    input: MergeWaveRequest = {},
+    signal?: AbortSignal,
+  ): Promise<MergeWaveResponse> {
+    const repoPath = requireProjectRoot(projectId);
+    const worktreeRoot = requireWorktreeRoot();
+    const wave = requireWave(projectId, waveId);
+    const allTasks = deps.repo.listTasksByWave(wave.id);
+    const requestedIds = input.taskIds ? new Set(input.taskIds) : null;
+    const targets = allTasks.filter((task) => {
+      if (task.status === 'closed' || task.status === 'merged') return false;
+      if (requestedIds !== null) {
+        return requestedIds.has(task.id) && (input.allowNonVerified || task.status === 'verified');
+      }
+      return task.status === 'verified';
+    });
+
+    if (targets.length === 0) {
+      throw new AppError(
+        'BRANCH_NO_VERIFIED_TASKS',
+        '没有已通过单分支验证的可合并任务；请先完成单分支验收。',
+        409,
+      );
+    }
+
+    deps.repo.updateWaveStatus(projectId, wave.id, 'verifying', now());
+
+    try {
+      const merged = await mergeWaveToParent({
+        repoPath,
+        worktreeRoot,
+        parentBranch: wave.parentBranch,
+        remoteName: input.remoteName,
+        targets: targets.map((task) => ({
+          taskId: task.id,
+          branchName: task.branchName,
+          remoteBranchName: task.cloudBinding?.remoteBranchName,
+        })),
+        onCheckpointRecorded: (checkpointCommit) => {
+          deps.repo.updateWaveStatus(projectId, wave.id, 'verifying', now(), checkpointCommit);
+        },
+        signal,
+      });
+
+      const timestamp = now();
+      for (const taskId of merged.mergedTaskIds) {
+        deps.repo.updateTaskStatus(wave.id, taskId, 'merged', timestamp);
+      }
+
+      const remainingActive = deps.repo
+        .listTasksByWave(wave.id)
+        .filter((t) => t.status !== 'closed' && t.status !== 'merged');
+      deps.repo.updateWaveStatus(
+        projectId,
+        wave.id,
+        remainingActive.length === 0 ? 'merged' : 'active',
+        timestamp,
+        merged.checkpointCommit,
+      );
+
+      return {
+        ...merged,
+        detail: buildWaveDetail(requireWave(projectId, wave.id)),
+      };
+    } catch (error) {
+      deps.repo.updateWaveStatus(projectId, wave.id, 'active', now());
+      throw error;
+    }
+  }
+
+  async function rollbackWaveMerge(
+    projectId: string,
+    waveId: string,
+    input: RollbackWaveMergeRequest = {},
+  ): Promise<RollbackWaveMergeResponse> {
+    const repoPath = requireProjectRoot(projectId);
+    const wave = requireWave(projectId, waveId);
+    if (!wave.checkpointCommit) {
+      throw new AppError('BRANCH_NO_CHECKPOINT', '当前波次尚未记录合并前 Checkpoint 提交。', 409);
+    }
+
+    const result = await runRollbackWaveMerge({
+      repoPath,
+      parentBranch: wave.parentBranch,
+      remoteName: input.remoteName,
+      checkpointCommit: wave.checkpointCommit,
+      strategy: input.strategy,
+      confirmReset: input.confirmReset,
+    });
+
+    deps.repo.updateWaveStatus(projectId, wave.id, 'active', now());
+    return {
+      ...result,
+      detail: buildWaveDetail(requireWave(projectId, wave.id)),
+    };
+  }
+
+  return {
+    createWave,
+    listWaves,
+    getWaveDetail,
+    updateWaveStatus,
+    deleteWave,
+    upsertTask,
+    updateTaskStatus,
+    preflightWave,
+    launchCloudTasks,
+    verifyTask,
+    dryRunMergeWave,
+    mergeWave,
+    rollbackWaveMerge,
+  };
+}
+
+export type BranchOrchestrationService = ReturnType<typeof createBranchOrchestrationService>;

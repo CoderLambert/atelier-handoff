@@ -19,7 +19,7 @@ import {
   type PreviewError,
 } from '@lamberl-lee/file-preview';
 import '@lamberl-lee/file-preview/styles/index.css';
-import { previewRegistry, toFileInfo, type PreviewFile } from './file-utils';
+import { previewRegistry, resolveHostLargeFilePolicy, toFileInfo, type PreviewFile } from './file-utils';
 
 export type { PreviewFile } from './file-utils';
 
@@ -135,7 +135,15 @@ function FilePreviewContent(file: PreviewFile) {
     return (
       <FrontmatterPreview key={info.id} file={info} frontmatter={frontmatter} onError={onError} />
     );
-  return <PluginPreviewRenderer key={info.id} file={info} registry={registry} onError={onError} />;
+  return (
+    <PluginPreviewRenderer
+      key={info.id}
+      file={info}
+      registry={registry}
+      largeFilePolicy={resolveHostLargeFilePolicy(info.fileType)}
+      onError={onError}
+    />
+  );
 }
 
 export default function FilePreview(file: PreviewFile) {

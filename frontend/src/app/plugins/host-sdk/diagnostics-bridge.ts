@@ -1,7 +1,7 @@
 /**
  * @file 构造面向 Tier 2 受信宿主插件的 sdk.workbench.diagnostics 与受控文件保存桥接实现。
  * @implementation 统一执行插件 disposed 短路、默认项目上下文回退与切项目失活保护、ApiError 到 WorkbenchActionResult 的规范映射，并在插件卸载或主动退订时即时释放诊断订阅句柄。
- * @updated 2026-12-21T01:40:00-08:00
+ * @updated 2026-12-23T08:37:00-08:00
  */
 import type {
   AtelierHostWorkbenchDiagnosticsApi,
@@ -24,7 +24,7 @@ import {
   saveProjectFileContent,
   syncLspDocument,
 } from '@/api/lsp';
-import { subscribeLspDiagnostics } from '@/app/lsp/events-bus';
+import { subscribeLspDiagnostics, subscribeLspProgress } from '@/app/lsp/events-bus';
 
 export interface WorkbenchDiagnosticsBridgeDeps {
   readonly isDisposed: () => boolean;
@@ -43,6 +43,7 @@ export interface WorkbenchDiagnosticsBridgeDeps {
     readonly readFile?: typeof readProjectFileContent;
     readonly saveFile?: typeof saveProjectFileContent;
     readonly subscribe?: typeof subscribeLspDiagnostics;
+    readonly subscribeProgress?: typeof subscribeLspProgress;
   };
 }
 
@@ -95,6 +96,7 @@ export function createWorkbenchDiagnosticsBridge(deps: WorkbenchDiagnosticsBridg
     readFile: deps.client?.readFile ?? readProjectFileContent,
     saveFile: deps.client?.saveFile ?? saveProjectFileContent,
     subscribe: deps.client?.subscribe ?? subscribeLspDiagnostics,
+    subscribeProgress: deps.client?.subscribeProgress ?? subscribeLspProgress,
   };
 
   const resolveProjectId = (explicitProjectId?: string | null): string | null =>
@@ -221,6 +223,30 @@ export function createWorkbenchDiagnosticsBridge(deps: WorkbenchDiagnosticsBridg
       const filterProjectId = options?.projectId ?? null;
       let active = true;
       const unsubscribe = apiClient.subscribe((event) => {
+        if (!active || deps.isDisposed()) return;
+        const targetProject = hasExplicitProjectId ? filterProjectId : deps.getActiveProjectId();
+        if (!targetProject || event.projectId !== targetProject) return;
+        listener(event);
+      });
+      const removeCleanup = deps.registerCleanup(() => {
+        if (!active) return;
+        active = false;
+        unsubscribe();
+      });
+      return () => {
+        if (!active) return;
+        active = false;
+        removeCleanup();
+        unsubscribe();
+      };
+    },
+
+    onProgress: (listener, options) => {
+      if (deps.isDisposed()) return () => undefined;
+      const hasExplicitProjectId = options !== undefined && 'projectId' in options;
+      const filterProjectId = options?.projectId ?? null;
+      let active = true;
+      const unsubscribe = apiClient.subscribeProgress((event) => {
         if (!active || deps.isDisposed()) return;
         const targetProject = hasExplicitProjectId ? filterProjectId : deps.getActiveProjectId();
         if (!targetProject || event.projectId !== targetProject) return;

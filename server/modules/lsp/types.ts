@@ -1,7 +1,7 @@
 /**
  * @file 定义服务端 LSP 引擎内部适配器、单实例客户端与管理器接口。
- * @implementation 抽象 stdio JSON-RPC 客户端与多适配器聚合路由，统一生命周期、文档同步、分桶诊断缓存、补全/签名提示与重启/启停联动接口。
- * @updated 2026-12-22T20:42:00-08:00
+ * @implementation 抽象 stdio JSON-RPC 客户端与多适配器聚合路由，统一生命周期、文档同步、分桶诊断缓存、区间诊断命中检测、补全/签名提示、代码动作能力查询与重启/启停联动接口。
+ * @updated 2026-12-24T01:22:00+08:00
  */
 import type { MessageConnection } from 'vscode-jsonrpc/node';
 import type {
@@ -13,10 +13,12 @@ import type {
   LspDiagnostic,
   LspDiagnosticsEvent,
   LspDiagnosticsListResponse,
+  LspDocumentHighlight,
   LspDocumentSymbol,
   LspExecuteCommandResponse,
   LspHoverResult,
   LspLocation,
+  LspProgressEvent,
   LspPrepareRenameResponse,
   LspRange,
   LspServerStatus,
@@ -33,6 +35,11 @@ export interface LspLogEntry {
   readonly level?: 'error' | 'warning' | 'info' | 'log';
   readonly message: string;
 }
+
+export type LspNavigationCapability =
+  'definition' | 'references' | 'typeDefinition' | 'implementation';
+
+export type LspClientCapability = LspNavigationCapability | 'codeAction';
 
 export interface LspBackendClient {
   readonly serverId: string;
@@ -58,6 +65,24 @@ export interface LspBackendClient {
     column: number,
     signal?: AbortSignal,
   ): Promise<readonly LspLocation[]>;
+  getTypeDefinition?(
+    relativePath: string,
+    line: number,
+    column: number,
+    signal?: AbortSignal,
+  ): Promise<readonly LspLocation[]>;
+  getImplementation?(
+    relativePath: string,
+    line: number,
+    column: number,
+    signal?: AbortSignal,
+  ): Promise<readonly LspLocation[]>;
+  getDocumentHighlights?(
+    relativePath: string,
+    line: number,
+    column: number,
+    signal?: AbortSignal,
+  ): Promise<readonly LspDocumentHighlight[]>;
   getReferences(
     relativePath: string,
     line: number,
@@ -134,6 +159,8 @@ export interface LspBackendClient {
     signal?: AbortSignal,
   ): Promise<readonly LspTextEdit[] | null>;
   getLogs?(): readonly LspLogEntry[];
+  supportsCapability?(capability: LspClientCapability): boolean;
+  hasDiagnosticsAtRange?(relativePath: string, range: LspRange): boolean;
   getStatus(): LspServerStatus;
   dispose(): Promise<void>;
 }
@@ -204,6 +231,8 @@ export interface LspManagerOptions {
   readonly resolveProjectRoot: (projectId: string) => string | null;
   readonly dataDir?: string;
   readonly emitDiagnostics?: (event: LspDiagnosticsEvent) => void;
+  readonly emitProgress?: (event: LspProgressEvent) => void;
+  readonly slowQueryProgressDelayMs?: number;
   readonly onServerStateChange?: (event: LspServerStateChangeEvent) => void;
   readonly isServerEnabled?: (projectId: string, serverId: string) => boolean;
   readonly getHostExtensions?: (projectId: string, serverId: string) => readonly string[];
@@ -217,6 +246,7 @@ export interface LspManagerOptions {
     projectId: string;
     projectRoot: string;
     onDiagnostics: (event: LspDiagnosticsEvent) => void;
+    onProgress?: (event: LspProgressEvent) => void;
     onBroken: (reason: string) => void;
     resolveExternalLocation?: (uri: string) => Promise<LspExternalLocationResolution | null>;
   }) => Promise<LspBackendClient>;
@@ -241,6 +271,27 @@ export interface LspManager {
     column: number,
     signal?: AbortSignal,
   ): Promise<readonly LspLocation[]>;
+  getTypeDefinition?(
+    projectId: string,
+    relativePath: string,
+    line: number,
+    column: number,
+    signal?: AbortSignal,
+  ): Promise<readonly LspLocation[]>;
+  getImplementation?(
+    projectId: string,
+    relativePath: string,
+    line: number,
+    column: number,
+    signal?: AbortSignal,
+  ): Promise<readonly LspLocation[]>;
+  getDocumentHighlights?(
+    projectId: string,
+    relativePath: string,
+    line: number,
+    column: number,
+    signal?: AbortSignal,
+  ): Promise<readonly LspDocumentHighlight[]>;
   getReferences(
     projectId: string,
     relativePath: string,

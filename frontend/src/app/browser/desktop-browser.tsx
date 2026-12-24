@@ -11,6 +11,7 @@ import { useUpdateDesktopBrowserAccess } from '@/use-query/browser/use-update-de
 import { ArrowLeft, ArrowRight, Bot, Globe, Home, Plus, RotateCw, X } from 'lucide-react';
 import { BrowserDownloads } from './downloads';
 import { CloudSessionLauncherDialog } from './cloud-session-launcher-dialog';
+import { BranchWaveDialog } from './branch-wave-dialog';
 import { DesktopBrowserSettingsDialog } from './desktop-browser-settings-dialog';
 import { readBrowserHomeUrl } from './home-url';
 import { deriveDesktopBrowserStatus } from './desktop-browser-status';
@@ -195,6 +196,13 @@ export function DesktopBrowser({
               state={state}
               bridge={bridge}
               defaultEntryUrl={homeUrl}
+              onStatusChange={setCloudLaunchStatus}
+            />
+            <BranchWaveDialog
+              key={`waves-${projectId}`}
+              projectId={projectId}
+              state={state}
+              bridge={bridge}
               onStatusChange={setCloudLaunchStatus}
             />
             <BrowserDownloads key={projectId} projectId={projectId} state={state} bridge={bridge} />

@@ -70,6 +70,12 @@ export function utf8ByteOffsetToCharIndex(text: string, byteOffset: number, buf?
   return lineBuf.subarray(0, byteOffset).toString('utf8').length;
 }
 
+export function isMultilineRipgrepQuery(query: string, regex = false): boolean {
+  if (query.includes('\n') || query.includes('\r')) return true;
+  if (!regex) return false;
+  return /(?:^|[^\\])(?:\\\\)*\\(?:n|r|s|R)/u.test(query);
+}
+
 export function buildRipgrepArgs(options: {
   readonly query: string;
   readonly caseSensitive?: boolean;
@@ -78,6 +84,7 @@ export function buildRipgrepArgs(options: {
   readonly include?: string;
   readonly exclude?: string;
 }): string[] {
+  const normalizedQuery = options.query.replace(/\r\n/gu, '\n');
   const args: string[] = [
     '--json',
     '--no-heading',
@@ -94,6 +101,9 @@ export function buildRipgrepArgs(options: {
   }
   if (options.wholeWord) {
     args.push('--word-regexp');
+  }
+  if (isMultilineRipgrepQuery(normalizedQuery, Boolean(options.regex))) {
+    args.push('--multiline', '--crlf');
   }
 
   // Emit user include -> user exclude -> default exclusions LAST so later ripgrep
@@ -115,7 +125,7 @@ export function buildRipgrepArgs(options: {
   }
 
   // Terminate options before query so patterns starting with `-` are never treated as CLI flags.
-  args.push('--', options.query, '.');
+  args.push('--', normalizedQuery, '.');
   return args;
 }
 
@@ -191,7 +201,10 @@ export function parseRipgrepJsonLine(
 
   const cleanLine = rawLineText.replace(/\r?\n$/u, '');
   const lineBuf = Buffer.from(cleanLine, 'utf8');
-  const preview = cleanLine.trim().slice(0, MAX_PREVIEW_CHARS);
+  const firstLine = cleanLine.includes('\n')
+    ? (cleanLine.split(/\r?\n/u)[0] ?? cleanLine)
+    : cleanLine;
+  const preview = firstLine.trim().slice(0, MAX_PREVIEW_CHARS);
   const hits: PluginFsSearchMatch[] = [];
 
   for (const sub of submatches) {

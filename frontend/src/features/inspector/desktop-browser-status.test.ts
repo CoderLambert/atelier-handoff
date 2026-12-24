@@ -1,7 +1,7 @@
 /**
- * @file 验证桌面浏览器状态推导与原生槽位坐标去重边界。
- * @implementation 覆盖 deriveDesktopBrowserStatus 的全部错误/交接/授权/标签分支与 tone 映射，并核对 boundsEqual 几何坐标去重。
- * @updated 2026-11-27T22:00:00+08:00
+ * @file 验证桌面浏览器状态推导与原生槽位几何遮挡监听边界。
+ * @implementation 覆盖 deriveDesktopBrowserStatus 全部状态分支、boundsEqual 去重、rectsIntersect 矩形相交以及 observeNativeBrowserSlot 浮层重定位与兄弟滚动容器响应。
+ * @updated 2026-12-23T01:25:00+08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -13,7 +13,10 @@ import {
   boundsEqual,
   isOverlayOccludingSlot,
   nativeBrowserOverlaySelector,
+  observeNativeBrowserSlot,
   rectsIntersect,
+  type BrowserBounds,
+  type RectLike,
 } from '@/app/browser/use-native-browser-slot';
 import type { DesktopBrowserState } from '@shared/desktop/browser';
 
@@ -183,4 +186,171 @@ test('rectsIntersect and isOverlayOccludingSlot hide native view only when an ov
 
   assert.equal(isOverlayOccludingSlot(rightSlot, [leftPopover, hiddenDialog]), false);
   assert.equal(isOverlayOccludingSlot(rightSlot, [leftPopover, crossingMenu]), true);
+});
+
+test('observeNativeBrowserSlot reacts to overlay style repositioning and sibling scroll containers', () => {
+  class FakeNode {
+    contains(_other: unknown): boolean {
+      return false;
+    }
+  }
+
+  class FakeElement extends FakeNode {
+    rect: RectLike;
+    parentElement: FakeElement | null = null;
+    isOverlay: boolean;
+
+    constructor(rect: RectLike, isOverlay = false) {
+      super();
+      this.rect = rect;
+      this.isOverlay = isOverlay;
+    }
+
+    getBoundingClientRect(): RectLike {
+      return this.rect;
+    }
+
+    matches(_selector: string): boolean {
+      return this.isOverlay;
+    }
+
+    querySelector(_selector: string): FakeElement | null {
+      return null;
+    }
+  }
+
+  const slot = new FakeElement({ x: 800, y: 80, width: 640, height: 820 });
+  const popper = new FakeElement({ x: 0, y: 0, width: 200, height: 120 }, true);
+  const siblingScroller = new FakeElement({ x: 0, y: 0, width: 780, height: 900 }, false);
+
+  const mutationInstances: Array<{
+    callback: (records: Array<Record<string, unknown>>) => void;
+    observed: Array<{ target: unknown; options: Record<string, unknown> }>;
+  }> = [];
+
+  class FakeMutationObserver {
+    callback: (records: Array<Record<string, unknown>>) => void;
+    observed: Array<{ target: unknown; options: Record<string, unknown> }> = [];
+    constructor(callback: (records: Array<Record<string, unknown>>) => void) {
+      this.callback = callback;
+      mutationInstances.push(this);
+    }
+    observe(target: unknown, options: Record<string, unknown>) {
+      this.observed.push({ target, options });
+    }
+    disconnect() {
+      this.observed = [];
+    }
+  }
+
+  class FakeResizeObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+
+  const windowListeners = new Map<string, Set<(event: unknown) => void>>();
+  const docListeners = new Map<string, Set<(event: unknown) => void>>();
+  let rafQueue: Array<() => void> = [];
+  let rafId = 0;
+
+  const originalGlobals = {
+    Node: globalThis.Node,
+    Element: globalThis.Element,
+    MutationObserver: globalThis.MutationObserver,
+    ResizeObserver: globalThis.ResizeObserver,
+    document: globalThis.document,
+    window: globalThis.window,
+    requestAnimationFrame: globalThis.requestAnimationFrame,
+    cancelAnimationFrame: globalThis.cancelAnimationFrame,
+  };
+
+  Object.assign(globalThis, {
+    Node: FakeNode,
+    Element: FakeElement,
+    MutationObserver: FakeMutationObserver,
+    ResizeObserver: FakeResizeObserver,
+    document: {
+      hidden: false,
+      body: new FakeElement({ x: 0, y: 0, width: 1440, height: 900 }),
+      querySelectorAll: () => [popper],
+      addEventListener: (name: string, fn: (event: unknown) => void) => {
+        if (!docListeners.has(name)) docListeners.set(name, new Set());
+        docListeners.get(name)?.add(fn);
+      },
+      removeEventListener: (name: string, fn: (event: unknown) => void) => {
+        docListeners.get(name)?.delete(fn);
+      },
+    },
+    window: {
+      addEventListener: (name: string, fn: (event: unknown) => void) => {
+        if (!windowListeners.has(name)) windowListeners.set(name, new Set());
+        windowListeners.get(name)?.add(fn);
+      },
+      removeEventListener: (name: string, fn: (event: unknown) => void) => {
+        windowListeners.get(name)?.delete(fn);
+      },
+    },
+    requestAnimationFrame: (cb: () => void) => {
+      rafId += 1;
+      rafQueue.push(cb);
+      return rafId;
+    },
+    cancelAnimationFrame: () => {
+      rafQueue = [];
+    },
+  });
+
+  const flushRaf = () => {
+    const callbacks = rafQueue;
+    rafQueue = [];
+    for (const cb of callbacks) cb();
+  };
+
+  const published: BrowserBounds[] = [];
+  try {
+    const stop = observeNativeBrowserSlot(slot as unknown as HTMLDivElement, (bounds) => {
+      published.push(bounds);
+    });
+
+    // Initial mount: popper is at (0,0), does not intersect right slot.
+    flushRaf();
+    assert.deepEqual(published, [{ x: 800, y: 80, width: 640, height: 820 }]);
+
+    // Radix Popper repositions via inline style transform into the browser slot.
+    popper.rect = { x: 760, y: 100, width: 200, height: 120 };
+    for (const observer of mutationInstances) {
+      const watchesPopperStyle = observer.observed.some(
+        (entry) =>
+          (entry.target === popper || entry.target === globalThis.document.body) &&
+          Array.isArray(entry.options.attributeFilter) &&
+          entry.options.attributeFilter.includes('style'),
+      );
+      if (watchesPopperStyle) {
+        observer.callback([{ type: 'attributes', target: popper, attributeName: 'style' }]);
+      }
+    }
+    flushRaf();
+    assert.deepEqual(
+      published.at(-1),
+      null,
+      'repositioned popper overlapping slot must hide native view',
+    );
+
+    // Sibling scroll container scrolls popper back away from the slot.
+    popper.rect = { x: 120, y: 100, width: 200, height: 120 };
+    for (const listener of windowListeners.get('scroll') ?? []) {
+      listener({ target: siblingScroller });
+    }
+    flushRaf();
+    assert.deepEqual(
+      published.at(-1),
+      { x: 800, y: 80, width: 640, height: 820 },
+      'sibling scroll moving overlay out of slot must restore native view',
+    );
+
+    stop();
+  } finally {
+    Object.assign(globalThis, originalGlobals);
+  }
 });

@@ -7,6 +7,8 @@ import type { KeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  ArrowLeft,
+  ArrowRight,
   Copy,
   Crosshair,
   FileCode2,
@@ -18,8 +20,10 @@ import {
   X,
 } from 'lucide-react';
 import type { DiagnosticCount } from './diagnostics-tree-counts';
+import type { EditorNavigationEntry } from '@atelier/plugin-sdk';
 import { computeTabDisambiguation, type EditorTabEntry } from './editor-tabs-store';
 import { usePluginI18n } from './i18n';
+import { shouldRenderTabBar, shouldShowTabBarOverflow } from './keyboard-navigation';
 import { basename, fileAccentClass, PLUGIN_ID } from './types';
 
 export interface EditorTabBarProps {
@@ -37,6 +41,14 @@ export interface EditorTabBarProps {
   readonly onRevealInFileManager?: (filePath: string) => void;
   readonly onCopyRelativePath?: (filePath: string) => void;
   readonly onCopyName?: (filePath: string) => void;
+  readonly backTarget?: EditorNavigationEntry | null;
+  readonly forwardTarget?: EditorNavigationEntry | null;
+  readonly onNavigateBack?: () => void;
+  readonly onNavigateForward?: () => void;
+  readonly recentlyClosedCount?: number;
+  readonly onReopenLastClosedTab?: () => void;
+  readonly dirtyCount?: number;
+  readonly onSaveAllDirtyTabs?: () => void;
 }
 
 interface TabContextMenuState {
@@ -60,6 +72,14 @@ export function EditorTabBar({
   onRevealInFileManager,
   onCopyRelativePath,
   onCopyName,
+  backTarget,
+  forwardTarget,
+  onNavigateBack,
+  onNavigateForward,
+  recentlyClosedCount = 0,
+  onReopenLastClosedTab,
+  dirtyCount = 0,
+  onSaveAllDirtyTabs,
 }: EditorTabBarProps) {
   const { t } = usePluginI18n();
   const tabRefs = useRef<Map<string, HTMLButtonElement | null>>(new Map());
@@ -178,7 +198,16 @@ export function EditorTabBar({
     setMenuPos({ left, top });
   }, [contextMenu]);
 
-  if (tabs.length === 0) return null;
+  if (
+    !shouldRenderTabBar({
+      tabCount: tabs.length,
+      hasBack: Boolean(backTarget),
+      hasForward: Boolean(forwardTarget),
+      recentlyClosedCount,
+    })
+  ) {
+    return null;
+  }
 
   const hasOtherCleanTabs = Boolean(
     activePath && tabs.some((tab) => tab.path !== activePath && !tab.isDirty),
@@ -211,8 +240,41 @@ export function EditorTabBar({
     setContextMenu({ x: event.clientX, y: event.clientY, path: tabPath });
   };
 
+  const backTooltip = backTarget
+    ? t('editor.navBackWithTarget', { target: `${basename(backTarget.path)}:${backTarget.line}` })
+    : t('editor.navBack');
+  const forwardTooltip = forwardTarget
+    ? t('editor.navForwardWithTarget', {
+        target: `${basename(forwardTarget.path)}:${forwardTarget.line}`,
+      })
+    : t('editor.navForward');
+
   return (
     <div className="ce-editor-tabs-bar">
+      {(onNavigateBack || onNavigateForward) && (
+        <div className="ce-nav-history-group" role="group" aria-label={t('editor.navBack')}>
+          <button
+            type="button"
+            className="ce-icon-btn ce-nav-history-btn"
+            disabled={!backTarget}
+            title={backTooltip}
+            aria-label={backTooltip}
+            onClick={() => onNavigateBack?.()}
+          >
+            <ArrowLeft size={13} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="ce-icon-btn ce-nav-history-btn"
+            disabled={!forwardTarget}
+            title={forwardTooltip}
+            aria-label={forwardTooltip}
+            onClick={() => onNavigateForward?.()}
+          >
+            <ArrowRight size={13} aria-hidden="true" />
+          </button>
+        </div>
+      )}
       <div
         className="ce-editor-tabs"
         role="tablist"
@@ -299,7 +361,12 @@ export function EditorTabBar({
         })}
       </div>
 
-      {tabs.length > 1 && (onCloseOtherTabs || onCloseCleanTabs) && (
+      {shouldShowTabBarOverflow({
+        tabCount: tabs.length,
+        recentlyClosedCount,
+        dirtyCount,
+      }) &&
+        (onCloseOtherTabs || onCloseCleanTabs || onReopenLastClosedTab || onSaveAllDirtyTabs) && (
         <div ref={menuWrapRef} className="ce-tabs-overflow">
           <button
             ref={menuBtnRef}
@@ -316,6 +383,36 @@ export function EditorTabBar({
           {menuOpen && (
             <div className="ce-popover-menu" role="menu" aria-label="Tab actions">
               <div className="ce-popover-header">{`${tabs.length} open tabs`}</div>
+              {onReopenLastClosedTab && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="ce-popover-item"
+                  disabled={recentlyClosedCount === 0}
+                  onClick={() => {
+                    onReopenLastClosedTab();
+                    setMenuOpen(false);
+                    menuBtnRef.current?.focus();
+                  }}
+                >
+                  {t('tabs.reopenClosed')}
+                </button>
+              )}
+              {onSaveAllDirtyTabs && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="ce-popover-item"
+                  disabled={dirtyCount === 0}
+                  onClick={() => {
+                    onSaveAllDirtyTabs();
+                    setMenuOpen(false);
+                    menuBtnRef.current?.focus();
+                  }}
+                >
+                  {t('tabs.saveAll')}
+                </button>
+              )}
               {onCloseOtherTabs && activePath && (
                 <button
                   type="button"

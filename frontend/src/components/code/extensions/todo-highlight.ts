@@ -249,7 +249,7 @@ export const todoHighlightExtension: MonacoClientExtension = {
         if (model && !model.isDisposed() && typeof model.onDidChangeContent === 'function') {
           contentSub = model.onDidChangeContent(scheduleApply);
         }
-        applyDecorations();
+        scheduleApply();
       };
 
       const modelSub =

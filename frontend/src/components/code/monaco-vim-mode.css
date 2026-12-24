@@ -1,0 +1,28 @@
+/**
+ * @file Monaco Vim 状态栏轻量样式（随懒加载编辑器模块按需加载，不增加主入口 CSS 体积）。
+ * @implementation 复用宿主语义 CSS 变量适配 6 套主题，样式化 monaco-vim 注入的命令行 input 与通知文本。
+ * @updated 2026-12-23T04:05:00-08:00
+ */
+.atelier-vim-statusbar {
+  flex-shrink: 0;
+  border-top: 1px solid var(--color-border);
+  background: var(--color-muted);
+  padding: 2px 10px;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  color: var(--color-foreground);
+}
+
+.atelier-vim-statusbar input {
+  background: transparent;
+  color: var(--color-foreground);
+  border: 0;
+  outline: none;
+  font: inherit;
+}
+
+.atelier-vim-statusbar .vim-notification {
+  margin-left: 8px;
+  color: var(--color-muted-foreground);
+}

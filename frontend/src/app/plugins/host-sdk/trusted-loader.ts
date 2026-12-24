@@ -1,7 +1,7 @@
 /**
  * @file 负责按需加载、激活、停用 Tier 2 受信宿主扩展 ESM 模块，并在总开关关闭、卸载、显式停用或升级后触发受控渲染层软刷新净空。
  * @implementation 构造带 disposed 短路保护的冻结版 AtelierHostSDK；对 deactivate() 施加有界超时与单飞卸载等待防挂死或重入竞态；通过 syncEpoch 拦截跨 await 过期调度，并对激活抛错保留诊断 error 通知。
- * @updated 2026-12-21T07:26:00-08:00
+ * @updated 2026-12-23T04:05:00-08:00
  */
 import {
   ATELIER_HOST_SDK_VERSION,
@@ -29,6 +29,13 @@ import {
   type CrossPluginBus,
 } from './cross-plugin-bus';
 import { createWorkbenchDiagnosticsBridge } from './diagnostics-bridge';
+import {
+  getRuntimeShortcutPreferences,
+  setRuntimeShortcutPreferences,
+  subscribeRuntimeShortcutPreferences,
+} from '@features/shortcuts/shortcut-preferences-runtime';
+import { api as hostApiRequest } from '@/api/client';
+import { shortcutPreferencesSchema } from '@shared/shortcuts';
 import { createWorkbenchEditorExtensionsBridge } from './editor-extensions-bridge';
 import {
   removePluginContributedExtensions,
@@ -941,6 +948,50 @@ export class TrustedHostPluginLoader {
       }),
       diagnostics: diagnosticsBridge.diagnostics,
       editorExtensions: editorExtensionsBridge,
+      getShortcutPreferences: () => {
+        const prefs = getRuntimeShortcutPreferences();
+        return {
+          enabled: prefs.enabled,
+          editorKeymapMode: prefs.editorKeymapMode ?? 'default',
+          editorBindings: prefs.editorBindings ?? {},
+        };
+      },
+      onDidChangeShortcutPreferences: (listener) => {
+        if (disposables.isDisposed) return () => undefined;
+        const unsubscribe = subscribeRuntimeShortcutPreferences((prefs) => {
+          if (disposables.isDisposed) return;
+          listener({
+            enabled: prefs.enabled,
+            editorKeymapMode: prefs.editorKeymapMode ?? 'default',
+            editorBindings: prefs.editorBindings ?? {},
+          });
+        });
+        disposables.add(unsubscribe);
+        return unsubscribe;
+      },
+      setEditorKeymapMode: async (mode) => {
+        if (disposables.isDisposed) return { ok: false, reason: 'aborted' };
+        const prev = getRuntimeShortcutPreferences();
+        const optimistic = { ...prev, editorKeymapMode: mode };
+        setRuntimeShortcutPreferences(optimistic);
+        try {
+          const saved = shortcutPreferencesSchema.parse(
+            await hostApiRequest('/api/settings/shortcuts', {
+              method: 'PATCH',
+              body: optimistic,
+            }),
+          );
+          setRuntimeShortcutPreferences(saved);
+          return { ok: true };
+        } catch (err) {
+          setRuntimeShortcutPreferences(prev);
+          return {
+            ok: false,
+            reason: 'error',
+            message: err instanceof Error ? err.message : 'Failed to update keymap mode',
+          };
+        }
+      },
     });
 
     const commandsApi: AtelierHostSDK['commands'] = Object.freeze<AtelierHostSDK['commands']>({
