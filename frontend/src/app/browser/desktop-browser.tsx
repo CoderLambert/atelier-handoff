@@ -6,17 +6,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@components/ui/button';
 import { translateError, useUiTranslation } from '@/i18n';
-import {
-  useActiveBranchWaveSummary,
-  usePollWaveCloudTasks,
-} from '@/use-query/browser/use-branch-orchestration';
+import { useActiveBranchWaveSummary } from '@/use-query/browser/use-branch-orchestration';
 import { useDesktopBrowserAccess } from '@/use-query/browser/use-desktop-browser-access';
 import { useUpdateDesktopBrowserAccess } from '@/use-query/browser/use-update-desktop-browser-access';
 import {
   ArrowLeft,
   ArrowRight,
   Bot,
-  ExternalLink,
   GitBranch,
   Globe,
   Home,
@@ -29,10 +25,10 @@ import { CloudSessionLauncherDialog } from './cloud-session-launcher-dialog';
 import { BranchWaveDialog, type BranchWaveFocusTarget } from './branch-wave-dialog';
 import {
   readProjectGridLayout,
-  resolveSlotControlBarModel,
   writeProjectGridLayout,
   type GridLayoutMode,
 } from './multi-slot-control-bar';
+import { DesktopBrowserLiveGrid } from './desktop-browser-live-grid';
 import { DesktopBrowserSettingsDialog } from './desktop-browser-settings-dialog';
 import { SegmentedRadioGroup } from './segmented-radio-group';
 import { readBrowserHomeUrl } from './home-url';
@@ -74,13 +70,11 @@ export function DesktopBrowser({
   };
   const [waveDialogOpen, setWaveDialogOpen] = useState(false);
   const [waveFocusTarget, setWaveFocusTarget] = useState<BranchWaveFocusTarget | null>(null);
-  const [pollingTaskId, setPollingTaskId] = useState<string | null>(null);
   const [error, setError] = useState<{ cause: unknown } | null>(null);
   const [pending, setPending] = useState<BrowserAction | null>(null);
   const bridge = window.atelierDesktop;
   const access = useDesktopBrowserAccess(projectId);
   const activeWaveSummary = useActiveBranchWaveSummary(projectId, Boolean(bridge && projectId));
-  const pollWaveTasks = usePollWaveCloudTasks(projectId);
   const tasksByTabId = activeWaveSummary.data?.tasksByTabId ?? {};
   const waveAttentionCount = activeWaveSummary.data?.unacknowledgedEventCount ?? 0;
   const updateAccess = useUpdateDesktopBrowserAccess();
@@ -404,166 +398,26 @@ export function DesktopBrowser({
           <span className="truncate">{status}</span>
         )}
       </div>
-      <div
-        className="desktop-browser-slot"
-        data-grid={effectiveGridLayout === '1x1' ? undefined : effectiveGridLayout}
-        ref={slot}
-        aria-label={state?.title || t('desktop.pageArea')}
-      >
-        {liveGridTabs.map((tab) => {
-          const isActiveCell = tab.id === activeTab?.id;
-          const isAgentCell = tab.id === agentTab?.id;
-          const tabControlled = Boolean(tab.control);
-          const boundTask = tasksByTabId[tab.id];
-          const model = resolveSlotControlBarModel(tab, boundTask, t('tabs.untitled'));
-          const isTaskPolling =
-            model.kind === 'branch-task' &&
-            pollingTaskId === model.task.taskId &&
-            pollWaveTasks.isPending;
-          return (
-            <div
-              key={tab.id}
-              className="desktop-browser-live-cell"
-              data-active={isActiveCell ? 'true' : undefined}
-              data-attention={
-                model.kind === 'branch-task' && model.needsAttention ? 'true' : undefined
-              }
-            >
-              <div className="desktop-browser-live-cell-header">
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="ghost"
-                  className="desktop-browser-live-cell-title"
-                  aria-label={t('desktop.focusSlot', { title: model.primaryLabel })}
-                  title={model.tooltip}
-                  disabled={disabled}
-                  onClick={() => void command('select-tab', tab.id)}
-                >
-                  {model.kind === 'branch-task' ? (
-                    <GitBranch data-icon="inline-start" aria-hidden="true" />
-                  ) : isAgentCell ? (
-                    <Bot data-icon="inline-start" aria-hidden="true" />
-                  ) : (
-                    <Globe data-icon="inline-start" aria-hidden="true" />
-                  )}
-                  <span
-                    className={
-                      model.kind === 'branch-task'
-                        ? 'desktop-browser-live-cell-branch truncate'
-                        : 'truncate'
-                    }
-                  >
-                    {model.primaryLabel}
-                  </span>
-                  {model.kind === 'branch-task' ? (
-                    <span className="desktop-browser-live-cell-badge" data-tone={model.badgeTone}>
-                      {t(model.badgeKey)}
-                    </span>
-                  ) : null}
-                </Button>
-                <div className="desktop-browser-live-cell-actions">
-                  {model.kind === 'branch-task' ? (
-                    <>
-                      <Button
-                        type="button"
-                        size="icon-xs"
-                        variant="ghost"
-                        className="desktop-browser-live-cell-icon"
-                        aria-label={t('branchWaves.slot.refresh', {
-                          branch: model.task.branchName,
-                        })}
-                        title={t('branchWaves.slot.refresh', {
-                          branch: model.task.branchName,
-                        })}
-                        disabled={disabled || isTaskPolling}
-                        onClick={() => {
-                          setPollingTaskId(model.task.taskId);
-                          pollWaveTasks.mutate(
-                            {
-                              waveId: model.task.waveId,
-                              payload: {
-                                taskIds: [model.task.taskId],
-                                captureThumbnails: false,
-                              },
-                            },
-                            {
-                              onSettled: () => {
-                                setPollingTaskId((current) =>
-                                  current === model.task.taskId ? null : current,
-                                );
-                              },
-                            },
-                          );
-                        }}
-                      >
-                        <RotateCw
-                          className={isTaskPolling ? 'animate-spin' : undefined}
-                          aria-hidden="true"
-                        />
-                      </Button>
-                      <Button
-                        type="button"
-                        size="icon-xs"
-                        variant={model.needsAttention ? 'secondary' : 'ghost'}
-                        className="desktop-browser-live-cell-icon"
-                        data-attention={model.needsAttention ? 'true' : undefined}
-                        aria-label={t('branchWaves.slot.openCard', {
-                          branch: model.task.branchName,
-                        })}
-                        title={t('branchWaves.slot.openCard', {
-                          branch: model.task.branchName,
-                        })}
-                        onClick={() => {
-                          setWaveFocusTarget({
-                            waveId: model.task.waveId,
-                            taskId: model.task.taskId,
-                          });
-                          setWaveDialogOpen(true);
-                        }}
-                      >
-                        <ExternalLink aria-hidden="true" />
-                      </Button>
-                    </>
-                  ) : null}
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant={tabControlled ? 'default' : 'outline'}
-                    className="desktop-browser-live-cell-control"
-                    aria-label={t(
-                      tabControlled ? 'desktop.releaseSlotControl' : 'desktop.takeSlotControl',
-                      { title: model.primaryLabel },
-                    )}
-                    title={t(tabControlled ? 'control.releaseHint' : 'control.takeHint')}
-                    disabled={disabled}
-                    onClick={() => void command(tabControlled ? 'release' : 'take', tab.id)}
-                  >
-                    {transferring
-                      ? t('control.transferring')
-                      : tabControlled
-                        ? t('control.return')
-                        : t('control.take')}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="icon-xs"
-                    variant="ghost"
-                    className="desktop-browser-live-cell-icon"
-                    aria-label={t('branchWaves.slot.closeTab', { title: model.primaryLabel })}
-                    title={t('branchWaves.slot.closeTabHint')}
-                    disabled={disabled || Boolean(state?.busy)}
-                    onClick={() => void command('close-tab', tab.id)}
-                  >
-                    <X aria-hidden="true" />
-                  </Button>
-                </div>
-              </div>
-              <div className="desktop-browser-live-cell-body" data-live-slot-tab-id={tab.id} />
-            </div>
-          );
-        })}
-      </div>
+      <DesktopBrowserLiveGrid
+        projectId={projectId}
+        slotRef={slot}
+        effectiveGridLayout={effectiveGridLayout}
+        ariaLabel={state?.title || t('desktop.pageArea')}
+        liveGridTabs={liveGridTabs}
+        activeTabId={activeTab?.id}
+        agentTabId={agentTab?.id}
+        tasksByTabId={tasksByTabId}
+        disabled={disabled}
+        busy={Boolean(state?.busy)}
+        transferring={transferring}
+        onSelectTab={(tabId) => void command('select-tab', tabId)}
+        onOpenTaskCard={(task) => {
+          setWaveFocusTarget({ waveId: task.waveId, taskId: task.taskId });
+          setWaveDialogOpen(true);
+        }}
+        onToggleControl={(tab, controlled) => void command(controlled ? 'release' : 'take', tab.id)}
+        onCloseTab={(tab) => void command('close-tab', tab.id)}
+      />
     </section>
   );
 }

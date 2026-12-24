@@ -4,7 +4,7 @@
  * @updated 2026-12-23T01:30:00+08:00
  */
 import type { GitPreflightIssue, GitPreflightResult } from '#shared/branch-orchestration/index.js';
-import { LocalGit } from '#server/modules/git/git-cli.js';
+import { LocalGit } from '#server/modules/git/index.js';
 import { isValidGitRefName, quoteShellArg } from './git-ref.js';
 
 export interface GitCommandOutput {

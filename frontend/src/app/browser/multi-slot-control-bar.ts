@@ -7,8 +7,26 @@ import type { ActiveWaveTaskSummary, BranchTaskStatus } from '@shared/branch-orc
 
 export type GridLayoutMode = '1x1' | '2x1' | '2x2';
 
+export const BRANCH_TASK_STATUS_I18N_KEY = {
+  draft: 'branchWaves.status.draft',
+  conflict_blocked: 'branchWaves.status.conflictBlocked',
+  launching: 'branchWaves.status.launching',
+  prefilled: 'branchWaves.status.prefilled',
+  running: 'branchWaves.status.running',
+  needs_human_auth: 'branchWaves.status.needsHumanAuth',
+  needs_approval: 'branchWaves.status.needsApproval',
+  fallback_clipboard: 'branchWaves.status.fallbackClipboard',
+  ready_for_verify: 'branchWaves.status.readyForVerify',
+  verifying: 'branchWaves.status.verifying',
+  verified: 'branchWaves.status.verified',
+  needs_human_review: 'branchWaves.status.needsHumanReview',
+  merged: 'branchWaves.status.merged',
+  closed: 'branchWaves.status.closed',
+  failed: 'branchWaves.status.failed',
+} as const satisfies Record<BranchTaskStatus, string>;
+
 export type SlotStatusBadgeKey =
-  | `branchWaves.status.${BranchTaskStatus}`
+  | (typeof BRANCH_TASK_STATUS_I18N_KEY)[BranchTaskStatus]
   | 'branchWaves.slot.pausedByHuman'
   | 'branchWaves.slot.stalled'
   | 'branchWaves.slot.tabDetached';
@@ -84,7 +102,7 @@ export function resolveSlotControlBarModel(
   }
 
   let badgeTone: SlotStatusBadgeTone = 'neutral';
-  let badgeKey: SlotStatusBadgeKey = `branchWaves.status.${boundTask.status}`;
+  let badgeKey: SlotStatusBadgeKey = BRANCH_TASK_STATUS_I18N_KEY[boundTask.status];
 
   if (boundTask.tabDetached) {
     badgeTone = 'detached';

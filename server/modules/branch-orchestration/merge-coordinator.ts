@@ -11,7 +11,7 @@ import type {
   MergeMatrixEntry,
   VerificationCommandResult,
 } from '#shared/branch-orchestration/index.js';
-import { LocalGit } from '#server/modules/git/git-cli.js';
+import { LocalGit } from '#server/modules/git/index.js';
 import { isValidGitRefName } from './git-ref.js';
 import {
   assertIsolatedWorktreeRoot,

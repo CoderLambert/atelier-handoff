@@ -4,4 +4,4 @@
  * @updated 2026-12-23T02:49:00-08:00
  */
 
-export * from '../../../../shared/plugins/editor-navigation-history';
+export * from '@shared/plugins/editor-navigation-history';

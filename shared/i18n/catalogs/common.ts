@@ -64,4 +64,6 @@ export const common = {
   'errors.pathDenied': ['无法访问该路径。', 'This path is not accessible.'],
   'errors.sessionArchived': ['会话已归档。', 'The session is archived.'],
   'errors.runActive': ['会话仍有任务在运行。', 'This session still has an active run.'],
+  'splitPane.resizeHorizontal': ['调整水平分栏大小', 'Resize horizontal split'],
+  'splitPane.resizeVertical': ['调整垂直分栏大小', 'Resize vertical split'],
 } as const;

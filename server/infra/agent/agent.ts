@@ -805,10 +805,7 @@ export class AgentRunner implements Runner {
           (trackProcessTree && (live.reason || cleanupUncertain)) ||
           bash?.hasDeferredReceipt)
       )
-        this.store.update('sessions', session.id, {
-          sdkCostTotal: undefined,
-          sdkConfigKey: undefined,
-        });
+        this.store.update('sessions', session.id, { sdkCostTotal: undefined, sdkConfigKey: undefined });
       const { status, reason, error } = resolveRunOutcome({
         cleanupUncertain,
         cancelReason: live.reason,

@@ -12,8 +12,8 @@ import { promisify } from 'node:util';
 import { AppError } from '#shared/errors.js';
 import type { VerificationCommandResult } from '#shared/branch-orchestration/index.js';
 import { gitNullDevice } from '#server/infra/platform/path.js';
-import { LocalGit } from '#server/modules/git/git-cli.js';
-import { directoriesOverlap } from '#server/modules/git/worktree/lease-manager.js';
+import { LocalGit } from '#server/modules/git/index.js';
+import { directoriesOverlap } from '#server/modules/git/index.js';
 import { detectOutOfScopeFiles } from './conflict-radar.js';
 import { isValidGitRefName } from './git-ref.js';
 

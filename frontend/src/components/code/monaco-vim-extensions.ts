@@ -3,13 +3,15 @@
  * @implementation 从左侧扩展面板 EditorExtensionsSnapshot 推导 ResolvedVimExtensionOptions；通过 VIM_EXTENSION_REGISTRY 解耦每项扩展（相对行号、代码折叠、注释、系统剪贴板、标签切换、Esc 清高亮、搜索/翻页居中、Visual 移动/连续缩进、诊断跳转、双键退出），运行期通过 per-editor Getter 动态检查开关状态，避免重新挂载 monaco-vim。
  * @updated 2026-12-23T06:00:00-08:00
  */
-import type { EditorExtensionsSnapshot } from '../../../../shared/editor-extensions/types';
+import type { EditorExtensionsSnapshot } from '@shared/editor-extensions/types';
 import type {
   AtelierVimCallbacks,
   MonacoVimAdapterLike,
   MonacoVimApiLike,
   MonacoVimEditorLike,
-} from './monaco-vim-mode';
+  VimRegisterLike,
+} from './monaco-vim-types';
+export type { VimRegisterLike };
 
 export interface ResolvedVimExtensionOptions {
   readonly relativeLineNumbers: boolean;
@@ -79,15 +81,6 @@ export function resolveVimExtensionOptionsFromSnapshot(
     diagnosticNav: isEnabled('builtin.vim-diagnostic-nav', true),
     cheatsheet: isEnabled('builtin.vim-cheatsheet', true),
   };
-}
-
-export interface VimRegisterLike {
-  keyBuffer: string[];
-  linewise: boolean;
-  blockwise: boolean;
-  setText(text: string, linewise?: boolean, blockwise?: boolean): void;
-  pushText(text: string, linewise?: boolean): void;
-  toString(): string;
 }
 
 export interface ClipboardAdapterLike {

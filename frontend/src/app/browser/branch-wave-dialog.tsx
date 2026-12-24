@@ -226,7 +226,8 @@ export function BranchWaveDialog({
   }, [selectedWaveId, waves]);
 
   function taskStatusLabel(status: BranchTaskStatus): string {
-    return t(`branchWaves.status.${status}`);
+    const statusKey = status.replace(/_([a-z])/g, (_, ch: string) => ch.toUpperCase());
+    return t(`branchWaves.status.${statusKey}`);
   }
 
   function updateDraftTask(id: string, patch: Partial<Omit<DraftWaveTask, 'id'>>) {
@@ -317,7 +318,7 @@ export function BranchWaveDialog({
         },
       });
       const summary = res.results
-        .map((item) => `${item.branchName}: ${t(`cloudSessions.status.${item.status}`)}`)
+        .map((item) => `${item.branchName}: ${t(`cloudSessions.status.${item.status.replace(/_([a-z])/g, (_, ch: string) => ch.toUpperCase())}`)}`)
         .join(' | ');
       onStatusChange?.(summary || null);
     } catch (error) {

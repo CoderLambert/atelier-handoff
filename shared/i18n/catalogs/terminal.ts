@@ -150,6 +150,8 @@ export const terminal = {
   'ssh.noMatches': ['没有匹配的 SSH 主机。', 'No matching SSH hosts.'],
   'ssh.listLabel': ['SSH 主机列表', 'SSH hosts list'],
   'ssh.proxyJump': ['跳板机：{{host}}', 'ProxyJump: {{host}}'],
+  'ssh.proxyJumpBadge': ['跳', 'J'],
+  'ssh.tabTitle': ['ssh: {{alias}}', 'ssh: {{alias}}'],
   'quickCommands.open': ['快捷命令', 'Quick commands'],
   'quickCommands.searchPlaceholder': ['搜索名称或命令…', 'Filter name or command…'],
   'quickCommands.add': ['添加自定义命令', 'Add custom command'],

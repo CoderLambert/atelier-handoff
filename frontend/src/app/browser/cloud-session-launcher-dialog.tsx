@@ -60,7 +60,8 @@ export function CloudSessionLauncherDialog({
   const launch = useLaunchCloudSessions();
 
   function statusLabel(status: CloudSessionLaunchResultItem['status']): string {
-    return t(`cloudSessions.status.${status}`);
+    const statusKey = status.replace(/_([a-z])/g, (_, ch: string) => ch.toUpperCase());
+    return t(`cloudSessions.status.${statusKey}`);
   }
 
   function updateTask(id: string, patch: Partial<Pick<DraftTask, 'branchName' | 'promptText'>>) {
@@ -176,7 +177,7 @@ export function CloudSessionLauncherDialog({
               id="cloud-entry-url"
               value={entryUrl}
               onChange={(e) => setEntryUrl(e.target.value)}
-              placeholder={DEFAULT_ENTRY_URL}
+              placeholder={t('cloudSessions.entryUrlPlaceholder')}
               spellCheck={false}
               disabled={launch.isPending}
             />

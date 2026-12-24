@@ -39,7 +39,7 @@ import type {
 } from '#shared/branch-orchestration/index.js';
 import type { CloudSessionLaunchResultItem } from '#shared/desktop/cloud-sessions.js';
 import type { BranchOrchestrationRepository } from '#server/db/repositories/branch-orchestration.js';
-import { LocalGit } from '#server/modules/git/git-cli.js';
+import { LocalGit } from '#server/modules/git/index.js';
 import {
   cloudSessionProviders,
   createDesktopBrowserSessionDriver,

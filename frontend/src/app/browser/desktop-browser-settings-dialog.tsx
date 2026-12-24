@@ -124,12 +124,12 @@ export function DesktopBrowserSettingsDialog({
             </div>
           ) : null}
         </section>
-        <section className="desktop-browser-settings-section" aria-label="默认主页">
-          <h3>默认主页</h3>
-          <p>新建标签页和点击主页按钮时默认打开的网址。</p>
+        <section className="desktop-browser-settings-section" aria-label={t('settings.homeUrl.title')}>
+          <h3>{t('settings.homeUrl.title')}</h3>
+          <p>{t('settings.homeUrl.description')}</p>
           <div className="flex items-center gap-2">
             <Input
-              aria-label="默认主页地址"
+              aria-label={t('settings.homeUrl.inputLabel')}
               value={homeUrlDraft}
               onChange={(event) => {
                 setHomeUrlDraft(event.target.value);
@@ -144,15 +144,15 @@ export function DesktopBrowserSettingsDialog({
               onClick={() => {
                 const saved = saveBrowserHomeUrl(homeUrlDraft);
                 if (!saved) {
-                  setHomeUrlNotice('请输入有效的 HTTP 或 HTTPS 网址。');
+                  setHomeUrlNotice(t('settings.homeUrl.invalid'));
                   return;
                 }
                 onHomeUrlChange(saved);
                 setHomeUrlDraft(saved);
-                setHomeUrlNotice('默认主页已保存。');
+                setHomeUrlNotice(t('settings.homeUrl.saved'));
               }}
             >
-              保存
+              {t('settings.homeUrl.save')}
             </Button>
             <Button
               type="button"
@@ -162,10 +162,10 @@ export function DesktopBrowserSettingsDialog({
                 const reset = resetBrowserHomeUrl();
                 onHomeUrlChange(reset);
                 setHomeUrlDraft(reset);
-                setHomeUrlNotice('已恢复默认主页。');
+                setHomeUrlNotice(t('settings.homeUrl.resetDone'));
               }}
             >
-              恢复默认
+              {t('settings.homeUrl.reset')}
             </Button>
           </div>
           {homeUrlNotice ? (

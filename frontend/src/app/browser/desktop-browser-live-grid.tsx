@@ -1,0 +1,210 @@
+/**
+ * @file 桌面浏览器多宫格实时槽位渲染组件。
+ * @implementation 负责渲染 1×1/2×1/2×2 实时标签格、分支任务控制徽章、单任务轮询刷新、卡片定位与人工控制移交按钮。
+ * @updated 2026-12-24T16:18:00+08:00
+ */
+import { useState, type RefObject } from 'react';
+import { Bot, ExternalLink, GitBranch, Globe, RotateCw, X } from 'lucide-react';
+import type { ActiveWaveTaskSummary } from '@shared/branch-orchestration';
+import type { DesktopBrowserTab } from '@shared/desktop/browser';
+import { Button } from '@components/ui/button';
+import { useUiTranslation } from '@/i18n';
+import { usePollWaveCloudTasks } from '@/use-query/browser/use-branch-orchestration';
+import { resolveSlotControlBarModel, type GridLayoutMode } from './multi-slot-control-bar';
+
+export interface DesktopBrowserLiveGridProps {
+  readonly projectId: string;
+  readonly slotRef: RefObject<HTMLDivElement | null>;
+  readonly effectiveGridLayout: GridLayoutMode;
+  readonly ariaLabel: string;
+  readonly liveGridTabs: readonly DesktopBrowserTab[];
+  readonly activeTabId?: string;
+  readonly agentTabId?: string;
+  readonly tasksByTabId: Readonly<Record<string, ActiveWaveTaskSummary>>;
+  readonly disabled: boolean;
+  readonly busy: boolean;
+  readonly transferring: boolean;
+  readonly onSelectTab: (tabId: string) => void;
+  readonly onOpenTaskCard: (task: ActiveWaveTaskSummary) => void;
+  readonly onToggleControl: (tab: DesktopBrowserTab, controlled: boolean) => void;
+  readonly onCloseTab: (tab: DesktopBrowserTab) => void;
+}
+
+export function DesktopBrowserLiveGrid({
+  projectId,
+  slotRef,
+  effectiveGridLayout,
+  ariaLabel,
+  liveGridTabs,
+  activeTabId,
+  agentTabId,
+  tasksByTabId,
+  disabled,
+  busy,
+  transferring,
+  onSelectTab,
+  onOpenTaskCard,
+  onToggleControl,
+  onCloseTab,
+}: DesktopBrowserLiveGridProps) {
+  const { t } = useUiTranslation('browser');
+  const [pollingTaskId, setPollingTaskId] = useState<string | null>(null);
+  const pollWaveTasks = usePollWaveCloudTasks(projectId);
+
+  return (
+    <div
+      className="desktop-browser-slot"
+      data-grid={effectiveGridLayout === '1x1' ? undefined : effectiveGridLayout}
+      ref={slotRef}
+      aria-label={ariaLabel}
+    >
+      {liveGridTabs.map((tab) => {
+        const isActiveCell = tab.id === activeTabId;
+        const isAgentCell = tab.id === agentTabId;
+        const tabControlled = Boolean(tab.control);
+        const boundTask = tasksByTabId[tab.id];
+        const model = resolveSlotControlBarModel(tab, boundTask, t('tabs.untitled'));
+        const isTaskPolling =
+          model.kind === 'branch-task' &&
+          pollingTaskId === model.task.taskId &&
+          pollWaveTasks.isPending;
+        return (
+          <div
+            key={tab.id}
+            className="desktop-browser-live-cell"
+            data-active={isActiveCell ? 'true' : undefined}
+            data-attention={
+              model.kind === 'branch-task' && model.needsAttention ? 'true' : undefined
+            }
+          >
+            <div className="desktop-browser-live-cell-header">
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                className="desktop-browser-live-cell-title"
+                aria-label={t('desktop.focusSlot', { title: model.primaryLabel })}
+                title={model.tooltip}
+                disabled={disabled}
+                onClick={() => onSelectTab(tab.id)}
+              >
+                {model.kind === 'branch-task' ? (
+                  <GitBranch data-icon="inline-start" aria-hidden="true" />
+                ) : isAgentCell ? (
+                  <Bot data-icon="inline-start" aria-hidden="true" />
+                ) : (
+                  <Globe data-icon="inline-start" aria-hidden="true" />
+                )}
+                <span
+                  className={
+                    model.kind === 'branch-task'
+                      ? 'desktop-browser-live-cell-branch truncate'
+                      : 'truncate'
+                  }
+                >
+                  {model.primaryLabel}
+                </span>
+                {model.kind === 'branch-task' ? (
+                  <span className="desktop-browser-live-cell-badge" data-tone={model.badgeTone}>
+                    {t(model.badgeKey)}
+                  </span>
+                ) : null}
+              </Button>
+              <div className="desktop-browser-live-cell-actions">
+                {model.kind === 'branch-task' ? (
+                  <>
+                    <Button
+                      type="button"
+                      size="icon-xs"
+                      variant="ghost"
+                      className="desktop-browser-live-cell-icon"
+                      aria-label={t('branchWaves.slot.refresh', {
+                        branch: model.task.branchName,
+                      })}
+                      title={t('branchWaves.slot.refresh', {
+                        branch: model.task.branchName,
+                      })}
+                      disabled={disabled || isTaskPolling}
+                      onClick={() => {
+                        setPollingTaskId(model.task.taskId);
+                        pollWaveTasks.mutate(
+                          {
+                            waveId: model.task.waveId,
+                            payload: {
+                              taskIds: [model.task.taskId],
+                              captureThumbnails: false,
+                            },
+                          },
+                          {
+                            onSettled: () => {
+                              setPollingTaskId((current) =>
+                                current === model.task.taskId ? null : current,
+                              );
+                            },
+                          },
+                        );
+                      }}
+                    >
+                      <RotateCw
+                        className={isTaskPolling ? 'animate-spin' : undefined}
+                        aria-hidden="true"
+                      />
+                    </Button>
+                    <Button
+                      type="button"
+                      size="icon-xs"
+                      variant={model.needsAttention ? 'secondary' : 'ghost'}
+                      className="desktop-browser-live-cell-icon"
+                      data-attention={model.needsAttention ? 'true' : undefined}
+                      aria-label={t('branchWaves.slot.openCard', {
+                        branch: model.task.branchName,
+                      })}
+                      title={t('branchWaves.slot.openCard', {
+                        branch: model.task.branchName,
+                      })}
+                      onClick={() => onOpenTaskCard(model.task)}
+                    >
+                      <ExternalLink aria-hidden="true" />
+                    </Button>
+                  </>
+                ) : null}
+                <Button
+                  type="button"
+                  size="xs"
+                  variant={tabControlled ? 'default' : 'outline'}
+                  className="desktop-browser-live-cell-control"
+                  aria-label={t(
+                    tabControlled ? 'desktop.releaseSlotControl' : 'desktop.takeSlotControl',
+                    { title: model.primaryLabel },
+                  )}
+                  title={t(tabControlled ? 'control.releaseHint' : 'control.takeHint')}
+                  disabled={disabled}
+                  onClick={() => onToggleControl(tab, tabControlled)}
+                >
+                  {transferring
+                    ? t('control.transferring')
+                    : tabControlled
+                      ? t('control.return')
+                      : t('control.take')}
+                </Button>
+                <Button
+                  type="button"
+                  size="icon-xs"
+                  variant="ghost"
+                  className="desktop-browser-live-cell-icon"
+                  aria-label={t('branchWaves.slot.closeTab', { title: model.primaryLabel })}
+                  title={t('branchWaves.slot.closeTabHint')}
+                  disabled={disabled || busy}
+                  onClick={() => onCloseTab(tab)}
+                >
+                  <X aria-hidden="true" />
+                </Button>
+              </div>
+            </div>
+            <div className="desktop-browser-live-cell-body" data-live-slot-tab-id={tab.id} />
+          </div>
+        );
+      })}
+    </div>
+  );
+}

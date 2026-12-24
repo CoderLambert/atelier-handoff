@@ -3,75 +3,32 @@
  * @implementation 通过 WeakMap 按编辑器实例路由回调与实时扩展选项、WeakSet 保证全局 Vim 动作与 Ex 命令幂等注册，并支持挂载期间同步取消以避免快速切换模式时的竞态泄漏。
  * @updated 2026-12-23T06:00:00-08:00
  */
-import type { AtelierEditorVimCommand } from '@shared/plugins';
 import {
   defaultResolvedVimExtensionOptions,
   getVimClipboardBridge,
   registerAtelierVimExtensions,
   type ClipboardAdapterLike,
   type ResolvedVimExtensionOptions,
-  type VimRegisterLike,
 } from './monaco-vim-extensions';
+import type {
+  AtelierVimCallbacks,
+  MonacoVimActionLike,
+  MonacoVimAdapterLike,
+  MonacoVimApiLike,
+  MonacoVimEditorLike,
+  MonacoVimModuleLike,
+  VimRegisterLike,
+} from './monaco-vim-types';
 
-export interface MonacoVimActionLike {
-  run(): Promise<void> | void;
-}
-
-export interface MonacoVimEditorLike {
-  focus(): void;
-  getAction(id: string): MonacoVimActionLike | null;
-  trigger(source: string | null | undefined, handlerId: string, payload: unknown): void;
-  getPosition?(): { readonly lineNumber: number; readonly column: number } | null;
-  revealLineInCenter?(lineNumber: number): void;
-  revealRangeAtTop?(range: {
-    startLineNumber: number;
-    startColumn: number;
-    endLineNumber: number;
-    endColumn: number;
-  }): void;
-  getTopForLineNumber?(lineNumber: number): number;
-  setScrollTop?(newScrollTop: number): void;
-  getLayoutInfo?(): { readonly height: number };
-  onDidFocusEditorText?(listener: () => void): { dispose(): void };
-}
-
-export interface MonacoVimAdapterLike {
-  readonly editor?: MonacoVimEditorLike;
-  dispose(): void;
-}
-
-export interface MonacoVimApiLike {
-  unmap(lhs: string, ctx?: string): unknown;
-  map?(lhs: string, rhs: string, ctx?: string): unknown;
-  defineEx(name: string, prefix: string, fn: (cm: MonacoVimAdapterLike) => void): void;
-  defineAction(name: string, fn: (cm: MonacoVimAdapterLike) => void): void;
-  defineRegister?(name: string, register: VimRegisterLike): void;
-  getRegisterController?(): { readonly unnamedRegister?: VimRegisterLike } | undefined;
-  handleEx?(cm: MonacoVimAdapterLike, input: string): void;
-  mapCommand(
-    keys: string,
-    type: 'action',
-    name: string,
-    args?: Record<string, unknown>,
-    extra?: Record<string, unknown>,
-  ): void;
-}
-
-export interface MonacoVimModuleLike {
-  readonly VimMode?: {
-    readonly Vim?: MonacoVimApiLike;
-  };
-  initVimMode(
-    editor: MonacoVimEditorLike,
-    statusBarNode?: HTMLElement | null,
-  ): MonacoVimAdapterLike;
-}
-
-export interface AtelierVimCallbacks {
-  readonly onSave?: () => boolean | void | Promise<boolean | void>;
-  readonly onFindReferences?: () => void;
-  readonly onVimCommand?: (command: AtelierEditorVimCommand) => void;
-}
+export type {
+  AtelierVimCallbacks,
+  MonacoVimActionLike,
+  MonacoVimAdapterLike,
+  MonacoVimApiLike,
+  MonacoVimEditorLike,
+  MonacoVimModuleLike,
+  VimRegisterLike,
+};
 
 export interface MountMonacoVimModeOptions {
   readonly editor: MonacoVimEditorLike;

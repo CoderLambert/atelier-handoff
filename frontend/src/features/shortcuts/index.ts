@@ -6,3 +6,8 @@
 export { ShortcutHost } from './shortcut-host';
 export { ShortcutSettings } from './shortcut-settings';
 export { useShortcutCommandLabels, type ShortcutCommand } from './commands';
+export {
+  getRuntimeShortcutPreferences,
+  setRuntimeShortcutPreferences,
+  subscribeRuntimeShortcutPreferences,
+} from './shortcut-preferences-runtime';

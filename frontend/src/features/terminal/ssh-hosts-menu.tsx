@@ -63,7 +63,7 @@ export function SshHostsMenu({ sessionId, projectId, disabled }: SshHostsMenuPro
       projectId,
       request: {
         command,
-        title: `ssh: ${alias}`,
+        title: t('ssh.tabTitle', { alias }),
         reuseByTitle: false,
         focus: true,
       },
@@ -145,7 +145,7 @@ export function SshHostsMenu({ sessionId, projectId, disabled }: SshHostsMenuPro
                         className="shrink-0 rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground"
                         title={t('ssh.proxyJump', { host: host.proxyJump })}
                       >
-                        J
+                        {t('ssh.proxyJumpBadge')}
                       </span>
                     )}
                   </button>

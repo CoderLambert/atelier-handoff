@@ -33,7 +33,7 @@ import {
   getRuntimeShortcutPreferences,
   setRuntimeShortcutPreferences,
   subscribeRuntimeShortcutPreferences,
-} from '@features/shortcuts/shortcut-preferences-runtime';
+} from '@features/shortcuts';
 import { api as hostApiRequest } from '@/api/client';
 import { shortcutPreferencesSchema } from '@shared/shortcuts';
 import { createWorkbenchEditorExtensionsBridge } from './editor-extensions-bridge';

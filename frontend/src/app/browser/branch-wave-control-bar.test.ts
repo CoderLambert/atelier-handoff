@@ -14,7 +14,7 @@ import {
   resolveSlotControlBarModel,
   writeProjectGridLayout,
   type GridLayoutMode,
-} from './browser/multi-slot-control-bar';
+} from './multi-slot-control-bar';
 
 function makeTask(overrides: Partial<ActiveWaveTaskSummary> = {}): ActiveWaveTaskSummary {
   return {
@@ -96,7 +96,7 @@ test('T3: resolveSlotControlBarModel binds by tabId and prioritizes runtime meta
   );
   assert.equal(approval.kind, 'branch-task');
   assert.equal(approval.badgeTone, 'attention');
-  assert.equal(approval.badgeKey, 'branchWaves.status.needs_approval');
+  assert.equal(approval.badgeKey, 'branchWaves.status.needsApproval');
 
   const ready = resolveSlotControlBarModel(
     { id: 'tab-1', title: 'Gemini', url: 'https://gemini.google.com/app/1' },
@@ -104,7 +104,7 @@ test('T3: resolveSlotControlBarModel binds by tabId and prioritizes runtime meta
   );
   assert.equal(ready.kind, 'branch-task');
   assert.equal(ready.badgeTone, 'ready');
-  assert.equal(ready.badgeKey, 'branchWaves.status.ready_for_verify');
+  assert.equal(ready.badgeKey, 'branchWaves.status.readyForVerify');
 });
 
 test('T3: formatAttentionBadge hides zero and caps counts at 9+', () => {
