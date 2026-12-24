@@ -1,7 +1,7 @@
 /**
  * @file 持有人工终端的解析器、连接与可移动视图。
  * @implementation 有界注册表按 runtime/terminal 唯一建实例，视图租约管理 DOM，输出分批解析并即时处理输入回执。剪贴板复制读取当前选区，粘贴前核对连接、视图租约和输入焦点。
- * @updated 2026-12-17T14:00:00+08:00
+ * @updated 2026-12-23T20:42:00-08:00
  */
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
@@ -155,6 +155,7 @@ export class TerminalClientSession {
   private timer?: ReturnType<typeof setTimeout>;
   private reconnectTimer?: ReturnType<typeof setTimeout>;
   private fitFrame = 0;
+  private fitTimer?: ReturnType<typeof setTimeout>;
   private lastResize?: { cols: number; rows: number };
   private focusPending = false;
 
@@ -238,6 +239,8 @@ export class TerminalClientSession {
         this.terminal?.blur();
         this.focusPending = false;
         this.view = undefined;
+        clearTimeout(this.fitTimer);
+        this.fitTimer = undefined;
         cancelAnimationFrame(this.fitFrame);
         this.container.remove();
         // Keep parser/WS active: disableStdin would also suppress DSR/DA responses.
@@ -324,6 +327,9 @@ export class TerminalClientSession {
     const epoch = ++this.epoch;
     clearTimeout(this.timer);
     clearTimeout(this.reconnectTimer);
+    clearTimeout(this.fitTimer);
+    this.fitTimer = undefined;
+    cancelAnimationFrame(this.fitFrame);
     this.request?.abort();
     this.socket?.close();
     this.socket = undefined;
@@ -645,35 +651,39 @@ export class TerminalClientSession {
     this.inputBytes += bytes;
     return true;
   }
+  private runFit(): void {
+    if (
+      !this.view?.isConnected ||
+      this.snapshot.phase !== 'connected' ||
+      !this.attachmentId ||
+      !this.writable
+    )
+      return;
+    const bounds = this.view.getBoundingClientRect();
+    if (bounds.width <= 0 || bounds.height <= 0 || document.hidden) return;
+    const proposed = this.fitAddon?.proposeDimensions();
+    if (!proposed || !Number.isFinite(proposed.cols) || !Number.isFinite(proposed.rows)) return;
+    const cols = Math.max(terminalLimits.minCols, Math.min(terminalLimits.maxCols, proposed.cols));
+    const rows = Math.max(terminalLimits.minRows, Math.min(terminalLimits.maxRows, proposed.rows));
+    if (this.lastResize?.cols === cols && this.lastResize.rows === rows) return;
+    if (this.terminal?.cols === cols && this.terminal.rows === rows) return;
+    const commandSeq = ++this.commandSequence;
+    this.pendingCommands.add(commandSeq);
+    if (this.send({ type: 'resize', attachmentId: this.attachmentId, commandSeq, cols, rows }))
+      this.lastResize = { cols, rows };
+  }
   private scheduleFit(): void {
+    clearTimeout(this.fitTimer);
+    this.fitTimer = undefined;
     cancelAnimationFrame(this.fitFrame);
-    this.fitFrame = requestAnimationFrame(() => {
-      if (
-        !this.view?.isConnected ||
-        this.snapshot.phase !== 'connected' ||
-        !this.attachmentId ||
-        !this.writable
-      )
-        return;
-      const bounds = this.view.getBoundingClientRect();
-      if (bounds.width <= 0 || bounds.height <= 0 || document.hidden) return;
-      const proposed = this.fitAddon?.proposeDimensions();
-      if (!proposed || !Number.isFinite(proposed.cols) || !Number.isFinite(proposed.rows)) return;
-      const cols = Math.max(
-        terminalLimits.minCols,
-        Math.min(terminalLimits.maxCols, proposed.cols),
-      );
-      const rows = Math.max(
-        terminalLimits.minRows,
-        Math.min(terminalLimits.maxRows, proposed.rows),
-      );
-      if (this.lastResize?.cols === cols && this.lastResize.rows === rows) return;
-      if (this.terminal?.cols === cols && this.terminal.rows === rows) return;
-      const commandSeq = ++this.commandSequence;
-      this.pendingCommands.add(commandSeq);
-      if (this.send({ type: 'resize', attachmentId: this.attachmentId, commandSeq, cols, rows }))
-        this.lastResize = { cols, rows };
-    });
+    if (!this.lastResize) {
+      this.fitFrame = requestAnimationFrame(() => this.runFit());
+      return;
+    }
+    this.fitTimer = setTimeout(() => {
+      this.fitTimer = undefined;
+      this.fitFrame = requestAnimationFrame(() => this.runFit());
+    }, 100);
   }
   private fail(code: string, epoch: number): void {
     if (epoch !== this.epoch || this.snapshot.phase === 'disposed') return;
@@ -695,6 +705,8 @@ export class TerminalClientSession {
     ++this.epoch;
     clearTimeout(this.timer);
     clearTimeout(this.reconnectTimer);
+    clearTimeout(this.fitTimer);
+    this.fitTimer = undefined;
     cancelAnimationFrame(this.fitFrame);
     this.request?.abort();
     this.socket?.close();

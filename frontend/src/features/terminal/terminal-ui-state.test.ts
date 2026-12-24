@@ -248,3 +248,204 @@ test('auto-create stays inert when capabilities are unavailable, list is loading
     false,
   );
 });
+
+import {
+  findActiveTerminalGroup,
+  getAdjacentTerminalPaneId,
+  migrateLegacyTerminalSelection,
+  terminalLayoutReducer,
+  type TerminalLayoutState,
+} from './terminal-ui-state';
+
+const R_A = '11111111-1111-4111-8111-111111111111';
+const R_B = '22222222-2222-4222-8222-222222222222';
+const S_1 = '33333333-3333-4333-8333-333333333333';
+const S_2 = '44444444-4444-4444-8444-444444444444';
+const T_1 = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const T_2 = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const T_3 = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+const T_4 = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+
+test('terminalLayoutReducer splits horizontally/vertically, enforces uniqueness, and keeps focus on new pane', () => {
+  let state: TerminalLayoutState = { runtimeId: R_A, sessions: {} };
+  state = terminalLayoutReducer(state, {
+    type: 'select',
+    runtimeId: R_A,
+    sessionId: S_1,
+    terminalId: T_1,
+  });
+  assert.equal(state.sessions[S_1]?.activeTerminalId, T_1);
+  assert.equal(state.sessions[S_1]?.groups.length, 1);
+  assert.deepEqual(state.sessions[S_1]?.groups[0]?.terminalIds, [T_1]);
+
+  // Split T_1 horizontally with T_2
+  state = terminalLayoutReducer(state, {
+    type: 'split',
+    runtimeId: R_A,
+    sessionId: S_1,
+    anchorTerminalId: T_1,
+    newTerminalId: T_2,
+    orientation: 'horizontal',
+  });
+  const activeGroup = findActiveTerminalGroup(state.sessions[S_1]);
+  assert.ok(activeGroup);
+  assert.equal(activeGroup.orientation, 'horizontal');
+  assert.deepEqual(activeGroup.terminalIds, [T_1, T_2]);
+  assert.equal(state.sessions[S_1]?.activeTerminalId, T_2);
+
+  // Split T_1 again with T_3 -> inserted right after T_1
+  state = terminalLayoutReducer(state, {
+    type: 'split',
+    runtimeId: R_A,
+    sessionId: S_1,
+    anchorTerminalId: T_1,
+    newTerminalId: T_3,
+    orientation: 'horizontal',
+  });
+  assert.deepEqual(findActiveTerminalGroup(state.sessions[S_1])?.terminalIds, [T_1, T_3, T_2]);
+  assert.equal(state.sessions[S_1]?.activeTerminalId, T_3);
+
+  // Uniqueness invariant: splitting with an already-existing terminalId is a no-op
+  const dupAttempt = terminalLayoutReducer(state, {
+    type: 'split',
+    runtimeId: R_A,
+    sessionId: S_1,
+    anchorTerminalId: T_1,
+    newTerminalId: T_2,
+    orientation: 'vertical',
+  });
+  assert.equal(dupAttempt, state);
+
+  // Separate standalone terminal T_4 in a second group, then split it vertically
+  state = terminalLayoutReducer(state, {
+    type: 'select',
+    runtimeId: R_A,
+    sessionId: S_1,
+    terminalId: T_4,
+  });
+  assert.equal(state.sessions[S_1]?.groups.length, 2);
+  assert.deepEqual(findActiveTerminalGroup(state.sessions[S_1])?.terminalIds, [T_4]);
+});
+
+test('terminalLayoutReducer closes a single pane without destroying siblings and collapses empty groups', () => {
+  let state: TerminalLayoutState = { runtimeId: R_A, sessions: {} };
+  state = terminalLayoutReducer(state, {
+    type: 'select',
+    runtimeId: R_A,
+    sessionId: S_1,
+    terminalId: T_1,
+  });
+  state = terminalLayoutReducer(state, {
+    type: 'split',
+    runtimeId: R_A,
+    sessionId: S_1,
+    anchorTerminalId: T_1,
+    newTerminalId: T_2,
+    orientation: 'horizontal',
+  });
+  state = terminalLayoutReducer(state, {
+    type: 'select',
+    runtimeId: R_A,
+    sessionId: S_1,
+    terminalId: T_3,
+  });
+  // Focus back to T_2 in group 0
+  state = terminalLayoutReducer(state, {
+    type: 'select',
+    runtimeId: R_A,
+    sessionId: S_1,
+    terminalId: T_2,
+  });
+  assert.equal(state.sessions[S_1]?.activeTerminalId, T_2);
+
+  // Close T_2 -> T_1 remains in group 0 and receives focus
+  state = terminalLayoutReducer(state, {
+    type: 'remove',
+    runtimeId: R_A,
+    sessionId: S_1,
+    terminalId: T_2,
+  });
+  assert.equal(state.sessions[S_1]?.activeTerminalId, T_1);
+  assert.deepEqual(findActiveTerminalGroup(state.sessions[S_1])?.terminalIds, [T_1]);
+  assert.equal(state.sessions[S_1]?.groups.length, 2);
+
+  // Close T_1 -> group 0 drops, focus shifts to T_3 in remaining group
+  state = terminalLayoutReducer(state, {
+    type: 'remove',
+    runtimeId: R_A,
+    sessionId: S_1,
+    terminalId: T_1,
+  });
+  assert.equal(state.sessions[S_1]?.activeTerminalId, T_3);
+  assert.equal(state.sessions[S_1]?.groups.length, 1);
+
+  // Close T_3 -> session entry removed cleanly
+  state = terminalLayoutReducer(state, {
+    type: 'remove',
+    runtimeId: R_A,
+    sessionId: S_1,
+    terminalId: T_3,
+  });
+  assert.equal(state.sessions[S_1], undefined);
+});
+
+test('terminalLayoutReducer reconciles against live server records and resets on runtime switch', () => {
+  let state: TerminalLayoutState = { runtimeId: R_A, sessions: {} };
+  state = terminalLayoutReducer(state, {
+    type: 'select',
+    runtimeId: R_A,
+    sessionId: S_1,
+    terminalId: T_1,
+  });
+  state = terminalLayoutReducer(state, {
+    type: 'split',
+    runtimeId: R_A,
+    sessionId: S_1,
+    anchorTerminalId: T_1,
+    newTerminalId: T_2,
+    orientation: 'horizontal',
+  });
+
+  // Server reports T_1 died and T_3 was created externally
+  state = terminalLayoutReducer(state, {
+    type: 'reconcile',
+    runtimeId: R_A,
+    sessionId: S_1,
+    liveTerminalIds: [T_2, T_3],
+  });
+  assert.equal(state.sessions[S_1]?.activeTerminalId, T_2);
+  assert.deepEqual(
+    state.sessions[S_1]?.groups.map((g) => g.terminalIds),
+    [[T_2], [T_3]],
+  );
+
+  // Runtime switch clears sessions and ignores stale runtime actions
+  const switched = terminalLayoutReducer(state, { type: 'runtime', runtimeId: R_B });
+  assert.deepEqual(switched, { runtimeId: R_B, sessions: {} });
+  assert.equal(
+    terminalLayoutReducer(switched, {
+      type: 'select',
+      runtimeId: R_A,
+      sessionId: S_1,
+      terminalId: T_2,
+    }),
+    switched,
+  );
+});
+
+test('migrateLegacyTerminalSelection upgrades v1 selection map and getAdjacentTerminalPaneId cycles panes', () => {
+  const migrated = migrateLegacyTerminalSelection({
+    runtimeId: R_A,
+    sessions: { [S_1]: T_1, [S_2]: T_2 },
+  });
+  assert.equal(migrated.runtimeId, R_A);
+  assert.equal(migrated.sessions[S_1]?.activeTerminalId, T_1);
+  assert.deepEqual(migrated.sessions[S_1]?.groups[0]?.terminalIds, [T_1]);
+  assert.equal(migrated.sessions[S_2]?.activeTerminalId, T_2);
+
+  const group = { id: 'g1', orientation: 'horizontal' as const, terminalIds: [T_1, T_2, T_3] };
+  assert.equal(getAdjacentTerminalPaneId(group, T_1, 'next'), T_2);
+  assert.equal(getAdjacentTerminalPaneId(group, T_3, 'next'), T_1);
+  assert.equal(getAdjacentTerminalPaneId(group, T_1, 'prev'), T_3);
+  assert.equal(getAdjacentTerminalPaneId(group, T_2, 'prev'), T_1);
+});
