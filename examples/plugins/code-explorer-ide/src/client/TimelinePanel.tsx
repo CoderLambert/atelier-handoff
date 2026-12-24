@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 侧栏底部可折叠、可上下拖拽调整高度的 VS Code 风格时间线（Timeline）面板。
- * @implementation 支持当前文件（--follow）与整个工作区两种作用域切换、分页加载、键盘导航与点击提交查看分栏/统一 Diff（支持查看本次提交变更或与当前工作区对比）。
- * @updated 2026-12-23T18:14:00-08:00
+ * @implementation 支持当前文件（--follow）与整个工作区两种作用域切换、分页加载、键盘导航与点击提交查看分栏/统一 Diff（支持查看本次提交变更、与当前工作区对比及二进制文件提示）。
+ * @updated 2026-12-23T18:38:00-08:00
  */
 import {
   useCallback,
@@ -101,6 +101,7 @@ interface CommitDiffModalState {
   readonly error: string | null;
   readonly diff: string;
   readonly files: readonly TimelineCommitDiffFile[];
+  readonly binary: boolean;
 }
 
 export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: TimelinePanelProps) {
@@ -132,12 +133,39 @@ export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: Timeli
   const queryPath = effectiveScope === 'file' && activePath ? activePath : undefined;
   const canUseFileScope = Boolean(activePath && !activePath.startsWith('@external/'));
 
+  const closeDiffModal = useCallback(() => {
+    diffReqGenRef.current += 1;
+    setDiffModal(null);
+    setExpandedDiffFiles(new Set());
+  }, []);
+
   useEffect(() => {
     return () => {
+      reqGenRef.current += 1;
+      diffReqGenRef.current += 1;
       resizeCleanupRef.current?.();
       resizeCleanupRef.current = null;
     };
   }, []);
+
+  // Reset timeline state immediately when switching project or active query scope,
+  // even while the panel is collapsed, so stale commits/badges never linger.
+  useEffect(() => {
+    reqGenRef.current += 1;
+    setCommits([]);
+    setHasMore(false);
+    setError(null);
+    setActiveIndex(0);
+    setLoading(false);
+    setLoadingMore(false);
+  }, [projectId, queryPath]);
+
+  // Close any open commit diff modal when switching projects.
+  useEffect(() => {
+    diffReqGenRef.current += 1;
+    setDiffModal(null);
+    setExpandedDiffFiles(new Set());
+  }, [projectId]);
 
   const computeMaxHeight = useCallback((): number => {
     const parentHeight = sectionRef.current?.parentElement?.clientHeight ?? 0;
@@ -223,6 +251,12 @@ export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: Timeli
       const startHeight = bodyHeightRef.current;
       const maxHeight = computeMaxHeight();
       let latestHeight = startHeight;
+      const prevCursor = typeof document !== 'undefined' ? document.body.style.cursor : '';
+      const prevUserSelect = typeof document !== 'undefined' ? document.body.style.userSelect : '';
+      if (typeof document !== 'undefined') {
+        document.body.style.cursor = 'row-resize';
+        document.body.style.userSelect = 'none';
+      }
       setResizing(true);
 
       const handleMove = (moveEvent: PointerEvent) => {
@@ -235,6 +269,10 @@ export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: Timeli
         window.removeEventListener('pointermove', handleMove);
         window.removeEventListener('pointerup', finish);
         window.removeEventListener('pointercancel', finish);
+        if (typeof document !== 'undefined') {
+          document.body.style.cursor = prevCursor;
+          document.body.style.userSelect = prevUserSelect;
+        }
         resizeCleanupRef.current = null;
         setResizing(false);
         writeStoredTimelineHeight(latestHeight);
@@ -294,6 +332,7 @@ export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: Timeli
         error: null,
         diff: '',
         files: [],
+        binary: false,
       });
       setExpandedDiffFiles(new Set());
       try {
@@ -309,9 +348,10 @@ export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: Timeli
         if (diffReqGenRef.current !== gen) return;
         const nextDiff = typeof res?.diff === 'string' ? res.diff : '';
         const nextFiles = Array.isArray(res?.files) ? res.files : [];
+        const nextBinary = Boolean(res?.binary);
         const sections = splitUnifiedDiffByFile(nextDiff);
         if (sections.length > 0 && sections[0]) {
-          setExpandedDiffFiles(new Set([sections[0].path]));
+          setExpandedDiffFiles(new Set([`${sections[0].path}#0`]));
         }
         setDiffModal({
           commit,
@@ -321,6 +361,7 @@ export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: Timeli
           error: null,
           diff: nextDiff,
           files: nextFiles,
+          binary: nextBinary,
         });
       } catch (err) {
         if (diffReqGenRef.current !== gen) return;
@@ -332,6 +373,7 @@ export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: Timeli
           error: err instanceof Error ? err.message : String(err),
           diff: '',
           files: [],
+          binary: false,
         });
       }
     },
@@ -400,7 +442,7 @@ export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: Timeli
           aria-orientation="horizontal"
           aria-label={t('timeline.resizeAria')}
           aria-valuemin={MIN_TIMELINE_HEIGHT}
-          aria-valuemax={FALLBACK_MAX_TIMELINE_HEIGHT}
+          aria-valuemax={computeMaxHeight()}
           aria-valuenow={bodyHeight}
           tabIndex={0}
           title={t('timeline.resizeTitle')}
@@ -537,12 +579,12 @@ export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: Timeli
             data-plugin-id={PLUGIN_ID}
             className="ce-portal-layer ce-dialog-backdrop"
             onMouseDown={(e) => {
-              if (e.target === e.currentTarget) setDiffModal(null);
+              if (e.target === e.currentTarget) closeDiffModal();
             }}
             onKeyDown={(e) => {
               if (e.key === 'Escape') {
                 e.stopPropagation();
-                setDiffModal(null);
+                closeDiffModal();
               }
             }}
           >
@@ -610,7 +652,7 @@ export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: Timeli
                     className="ce-icon-btn"
                     aria-label={t('explorer.compareClose')}
                     title={t('explorer.compareClose')}
-                    onClick={() => setDiffModal(null)}
+                    onClick={closeDiffModal}
                   >
                     <X size={14} aria-hidden="true" />
                   </button>
@@ -639,9 +681,13 @@ export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: Timeli
                     {diffModal.error}
                   </div>
                 ) : diffSections.length === 0 ? (
-                  <div className="ce-empty">{t('timeline.diffEmpty')}</div>
+                  <div className="ce-empty">
+                    {diffModal.binary ? t('timeline.diffBinary') : t('timeline.diffEmpty')}
+                  </div>
                 ) : diffSections.length === 1 && diffSections[0] ? (
-                  DiffBlock ? (
+                  diffSections[0].binary ? (
+                    <div className="ce-empty">{t('timeline.diffBinary')}</div>
+                  ) : DiffBlock ? (
                     <DiffBlock
                       diff={diffSections[0].diff}
                       filePath={diffSections[0].path}
@@ -657,11 +703,12 @@ export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: Timeli
                   )
                 ) : (
                   <div className="ce-timeline-diff-files">
-                    {diffSections.map((section) => {
-                      const isOpen = expandedDiffFiles.has(section.path);
+                    {diffSections.map((section, idx) => {
+                      const sectionKey = `${section.path}#${idx}`;
+                      const isOpen = expandedDiffFiles.has(sectionKey);
                       const statusCode = statusByPath.get(section.path) ?? 'M';
                       return (
-                        <div key={section.path} className="ce-timeline-diff-file-card">
+                        <div key={sectionKey} className="ce-timeline-diff-file-card">
                           <div className="ce-timeline-diff-file-header">
                             <button
                               type="button"
@@ -670,8 +717,8 @@ export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: Timeli
                               onClick={() => {
                                 setExpandedDiffFiles((prev) => {
                                   const next = new Set(prev);
-                                  if (next.has(section.path)) next.delete(section.path);
-                                  else next.add(section.path);
+                                  if (next.has(sectionKey)) next.delete(sectionKey);
+                                  else next.add(sectionKey);
                                   return next;
                                 });
                               }}
@@ -699,7 +746,7 @@ export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: Timeli
                                 aria-label={t('timeline.openFile')}
                                 onClick={() => {
                                   onOpenFile(section.path);
-                                  setDiffModal(null);
+                                  closeDiffModal();
                                 }}
                               >
                                 <ExternalLink size={12} aria-hidden="true" />
@@ -708,7 +755,9 @@ export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: Timeli
                           </div>
                           {isOpen && (
                             <div className="ce-timeline-diff-file-body">
-                              {DiffBlock ? (
+                              {section.binary ? (
+                                <div className="ce-empty">{t('timeline.diffBinary')}</div>
+                              ) : DiffBlock ? (
                                 <DiffBlock
                                   diff={section.diff}
                                   filePath={section.path}

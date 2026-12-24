@@ -5094,3 +5094,16 @@
 [data-plugin-id='community.code-explorer-ide'] .ce-timeline-diff-file-body {
   border-top: 1px solid var(--ce-border);
 }
+
+@keyframes ce-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-spin {
+  animation: ce-spin 900ms linear infinite;
+}

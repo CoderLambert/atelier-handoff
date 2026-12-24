@@ -264,8 +264,14 @@ export function diffLayer(file: GitFile, layer: GitDiffLayer) {
   if (file.kind !== 'tracked') return file.kind === layer;
   return layer === 'staged' ? file.index !== '.' : layer === 'unstaged' && file.worktree !== '.';
 }
-const displayOptions = ['--no-ext-diff', '--no-textconv', '--no-color', '--ignore-submodules=none'];
-const readableDiff = (text: string): GitDiff => ({
+export const gitDiffDisplayOptions = [
+  '--no-ext-diff',
+  '--no-textconv',
+  '--no-color',
+  '--ignore-submodules=none',
+] as const;
+const displayOptions = gitDiffDisplayOptions;
+export const readableDiff = (text: string): GitDiff => ({
   text,
   binary: /^(?:Binary files |GIT binary patch)/mu.test(text),
 });
@@ -319,7 +325,7 @@ export function parseGitLogRecords(raw: string): GitCommit[] {
   return items;
 }
 
-const gitLogRecordFormat = '--format=%H%x00%an%x00%aI%x00%s';
+export const gitLogRecordFormat = '--format=%H%x00%an%x00%aI%x00%s';
 
 /**
  * 封装结构化 Git 日志查询与记录解析，复用参数构建与容错逻辑。

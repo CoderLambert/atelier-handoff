@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 时间线（Timeline）纯函数工具集：相对时间格式化、作用域解析与多文件 Unified Diff 拆分。
- * @implementation 零外部依赖，兼容中英文双语相对时间、虚拟路径回退工作区作用域，以及带增删行统计的按文件 Diff 切片。
- * @updated 2026-12-23T18:12:00-08:00
+ * @implementation 零外部依赖，兼容中英文双语相对时间、虚拟路径回退工作区作用域、Git 引号与 UTF-8 八进制路径解码、二进制标记识别，以及仅统计 @@ hunk 内部增删行的按文件 Diff 切片。
+ * @updated 2026-12-23T18:38:00-08:00
  */
 
 export type TimelineScope = 'file' | 'workspace';
@@ -22,6 +22,7 @@ export interface TimelineCommitDiffResponse {
   readonly oid: string;
   readonly diff: string;
   readonly files: readonly TimelineCommitDiffFile[];
+  readonly binary?: boolean;
 }
 
 export interface TimelineDiffFileSection {
@@ -29,6 +30,87 @@ export interface TimelineDiffFileSection {
   readonly diff: string;
   readonly additions: number;
   readonly deletions: number;
+  readonly binary: boolean;
+}
+
+const utf8Decoder = new TextDecoder('utf-8');
+
+/**
+ * Decode a Git C-quoted path (e.g. `"docs/\344\270\255\346\226\207 file.md"`) into UTF-8 text.
+ */
+export function unescapeGitQuotedPath(raw: string): string {
+  const trimmed = raw.trim();
+  if (trimmed.length < 2 || !trimmed.startsWith('"') || !trimmed.endsWith('"')) {
+    return trimmed;
+  }
+  const inner = trimmed.slice(1, -1);
+  let out = '';
+  const pendingBytes: number[] = [];
+
+  const flushBytes = () => {
+    if (pendingBytes.length === 0) return;
+    out += utf8Decoder.decode(new Uint8Array(pendingBytes));
+    pendingBytes.length = 0;
+  };
+
+  for (let i = 0; i < inner.length; i += 1) {
+    const ch = inner[i];
+    if (ch !== '\\' || i + 1 >= inner.length) {
+      flushBytes();
+      out += ch;
+      continue;
+    }
+    const next = inner[i + 1];
+    if (next && next >= '0' && next <= '7') {
+      const oct = inner.slice(i + 1, i + 4);
+      if (/^[0-7]{3}$/u.test(oct)) {
+        pendingBytes.push(Number.parseInt(oct, 8));
+        i += 3;
+        continue;
+      }
+    }
+    flushBytes();
+    switch (next) {
+      case '\\':
+        out += '\\';
+        break;
+      case '"':
+        out += '"';
+        break;
+      case 't':
+        out += '\t';
+        break;
+      case 'n':
+        out += '\n';
+        break;
+      case 'r':
+        out += '\r';
+        break;
+      case 'b':
+        out += '\b';
+        break;
+      case 'f':
+        out += '\f';
+        break;
+      case 'v':
+        out += '\v';
+        break;
+      case 'a':
+        out += '\x07';
+        break;
+      default:
+        out += next ?? '';
+        break;
+    }
+    i += 1;
+  }
+  flushBytes();
+  return out;
+}
+
+function stripDiffPrefix(rawPath: string, prefix: 'a/' | 'b/'): string {
+  const decoded = unescapeGitQuotedPath(rawPath);
+  return decoded.startsWith(prefix) ? decoded.slice(prefix.length) : decoded;
 }
 
 /**
@@ -85,20 +167,50 @@ export function formatRelativeTimelineTime(
 }
 
 function extractDiffSectionPath(sectionLines: readonly string[]): string {
-  const header = sectionLines[0] ?? '';
-  const gitMatch = /^diff --git a\/(.+?) b\/(.+)$/u.exec(header);
-  if (gitMatch && gitMatch[2]) {
-    return gitMatch[2].replace(/^"|"$/gu, '');
-  }
+  let deletedFallback: string | null = null;
+
   for (const line of sectionLines) {
-    if (line.startsWith('+++ b/')) return line.slice(6).trim();
-    if (line.startsWith('--- a/')) return line.slice(6).trim();
+    if (line.startsWith('rename to ')) {
+      return unescapeGitQuotedPath(line.slice('rename to '.length));
+    }
+    if (line.startsWith('+++ ')) {
+      const target = line.slice(4).split('\t')[0]?.trim() ?? '';
+      if (target && target !== '/dev/null') {
+        return stripDiffPrefix(target, 'b/');
+      }
+    }
+    if (line.startsWith('--- ')) {
+      const source = line.slice(4).split('\t')[0]?.trim() ?? '';
+      if (source && source !== '/dev/null') {
+        deletedFallback = stripDiffPrefix(source, 'a/');
+      }
+    }
+    if (line.startsWith('Binary files ')) {
+      const binMatch = /^Binary files .+ and ("(?:\\.|[^"\\])*"|\S.+) differ$/u.exec(line);
+      if (binMatch?.[1] && binMatch[1] !== '/dev/null') {
+        return stripDiffPrefix(binMatch[1], 'b/');
+      }
+    }
+  }
+
+  if (deletedFallback) return deletedFallback;
+
+  const header = sectionLines[0] ?? '';
+  const quotedHeaderMatch = /^diff --git (?:"(?:\\.|[^"\\])*"|\S+) ("(?:\\.|[^"\\])*")$/u.exec(
+    header,
+  );
+  if (quotedHeaderMatch?.[1]) {
+    return stripDiffPrefix(quotedHeaderMatch[1], 'b/');
+  }
+  const gitMatch = /^diff --git a\/(.+?) b\/(.+)$/u.exec(header);
+  if (gitMatch?.[2]) {
+    return stripDiffPrefix(gitMatch[2], 'b/');
   }
   return 'unknown';
 }
 
 /**
- * Split a multi-file unified git diff into per-file sections with addition/deletion line counts.
+ * Split a multi-file unified git diff into per-file sections with hunk-only addition/deletion counts and binary detection.
  */
 export function splitUnifiedDiffByFile(rawDiff: string): TimelineDiffFileSection[] {
   const text = typeof rawDiff === 'string' ? rawDiff.replace(/\r\n/gu, '\n') : '';
@@ -125,16 +237,33 @@ export function splitUnifiedDiffByFile(rawDiff: string): TimelineDiffFileSection
   return rawSections.map((sectionLines) => {
     let additions = 0;
     let deletions = 0;
+    let inHunk = false;
+    let binary = false;
+
     for (const line of sectionLines) {
-      if (line.startsWith('+++') || line.startsWith('---')) continue;
-      if (line.startsWith('+')) additions += 1;
-      else if (line.startsWith('-')) deletions += 1;
+      if (/^(?:Binary files |GIT binary patch)/u.test(line)) {
+        binary = true;
+      }
+      if (line.startsWith('@@')) {
+        inHunk = true;
+        continue;
+      }
+      if (!inHunk) continue;
+      if (line.startsWith('+')) {
+        additions += 1;
+      } else if (line.startsWith('-')) {
+        deletions += 1;
+      } else if (!line.startsWith(' ') && !line.startsWith('\\') && line !== '') {
+        inHunk = false;
+      }
     }
+
     return {
       path: extractDiffSectionPath(sectionLines),
       diff: sectionLines.join('\n'),
       additions,
       deletions,
+      binary,
     };
   });
 }

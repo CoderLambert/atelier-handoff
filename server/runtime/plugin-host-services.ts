@@ -100,7 +100,11 @@ import { openReadOnly, renameWithRetry } from '#server/infra/platform/fs-safe.js
 import { canonicalPathAsync, isPathInside } from '#server/infra/platform/path.js';
 import { registerSecretSource } from '#server/infra/tools/secret-redaction.js';
 import {
+  gitDiffDisplayOptions,
+  gitLogRecordFormat,
   LocalGit,
+  parseGitLogRecords,
+  readableDiff,
   readGitStatus,
   type DevelopmentWorktrees,
 } from '#server/modules/git/index.js';
@@ -930,7 +934,7 @@ export function createPluginHostGitAdapter(options: {
       const skip = Math.max(0, Math.trunc(options?.skip ?? 0));
       const logArgs = [
         'log',
-        '--format=%H%x00%an%x00%aI%x00%s',
+        gitLogRecordFormat,
         '-z',
         `--max-count=${bounded}`,
         ...(skip > 0 ? [`--skip=${skip}`] : []),
@@ -944,18 +948,12 @@ export function createPluginHostGitAdapter(options: {
       }
       const raw = await git.text(logArgs, { allowExit: [1] });
       if (!raw) return [];
-      const parts = raw.split('\0');
-      const collected: { oid: string; summary: string; author: string; authoredAt: string }[] = [];
-      for (let i = 0; i + 3 < parts.length; i += 4) {
-        const oid = parts[i]?.trim() ?? '';
-        const author = parts[i + 1] ?? '';
-        const authoredAt = parts[i + 2] ?? '';
-        const summary = parts[i + 3] ?? '';
-        if (oid) {
-          collected.push({ oid, summary, author, authoredAt });
-        }
-      }
-      return collected;
+      return parseGitLogRecords(raw).map((commit) => ({
+        oid: commit.oid,
+        summary: commit.subject,
+        author: commit.author,
+        authoredAt: commit.date,
+      }));
     },
 
     async commitDiff(
@@ -974,38 +972,126 @@ export function createPluginHostGitAdapter(options: {
         throw new AppError('NOT_FOUND', '未找到对应的 Git 提交。', 404);
       }
 
+      const parseNameStatusZ = (raw: string): { status: string; path: string }[] => {
+        const tokens = raw.split('\0');
+        const out: { status: string; path: string }[] = [];
+        const seen = new Set<string>();
+        let i = 0;
+        while (i < tokens.length) {
+          const statusToken = (tokens[i++] ?? '').trim();
+          if (!statusToken) continue;
+          const statusCode = statusToken.slice(0, 1) || 'M';
+          if (statusCode === 'R' || statusCode === 'C') {
+            i += 1; // skip oldPath
+            const newPath = (tokens[i++] ?? '').replace(/\\/gu, '/');
+            if (newPath && !seen.has(newPath)) {
+              seen.add(newPath);
+              out.push({ status: statusCode, path: newPath });
+            }
+          } else {
+            const filePath = (tokens[i++] ?? '').replace(/\\/gu, '/');
+            if (filePath && !seen.has(filePath)) {
+              seen.add(filePath);
+              out.push({ status: statusCode, path: filePath });
+            }
+          }
+        }
+        return out;
+      };
+
       if (options?.path && options.path.trim()) {
         const target = await resolveProjectPath(root, options.path.trim(), { anyType: true });
-        const rel = relative(root, target);
-        const diff = options.compareWithWorkingTree
-          ? await git.text(['diff', '--no-ext-diff', resolvedOid, '--', rel], { allowExit: [1] })
+        const rel = relative(root, target).replace(/\\/gu, '/');
+        let historicalPath = rel;
+        let fileStatus = 'M';
+
+        const directStatusRaw = await git.text(
+          [
+            'show',
+            '--format=',
+            '--name-status',
+            '-z',
+            '--diff-merges=first-parent',
+            '-M',
+            resolvedOid,
+            '--',
+            rel,
+          ],
+          { allowExit: [1] },
+        );
+        const directEntries = parseNameStatusZ(directStatusRaw);
+        if (directEntries.length > 0 && directEntries[0]) {
+          fileStatus = directEntries[0].status;
+          historicalPath = directEntries[0].path;
+        } else {
+          // Resolve pre-rename historical path via --follow when viewing an older commit of a renamed file.
+          const head = await git.oid('HEAD');
+          if (head) {
+            const followRaw = await git.text(
+              ['log', '--follow', '--format=%H', '--name-status', '-z', '--max-count=500', head, '--', rel],
+              { allowExit: [1] },
+            );
+            const tokens = followRaw.split('\0');
+            for (let idx = 0; idx < tokens.length; idx += 1) {
+              const token = (tokens[idx] ?? '').trim();
+              if (token === resolvedOid) {
+                const statusToken = (tokens[idx + 1] ?? '').trim();
+                const code = statusToken.slice(0, 1) || 'M';
+                if (code === 'R' || code === 'C') {
+                  const newPath = (tokens[idx + 3] ?? '').replace(/\\/gu, '/');
+                  if (newPath) historicalPath = newPath;
+                } else {
+                  const pth = (tokens[idx + 2] ?? '').replace(/\\/gu, '/');
+                  if (pth) historicalPath = pth;
+                }
+                fileStatus = code;
+                break;
+              }
+            }
+          }
+        }
+
+        const rawDiff = options.compareWithWorkingTree
+          ? await git.text(
+              [
+                'diff',
+                ...gitDiffDisplayOptions,
+                '-M',
+                resolvedOid,
+                '--',
+                ...(historicalPath !== rel ? [historicalPath, rel] : [rel]),
+              ],
+              { allowExit: [1] },
+            )
           : await git.text(
               [
                 'show',
                 '--format=',
                 '--diff-merges=first-parent',
-                '--no-ext-diff',
+                ...gitDiffDisplayOptions,
                 '-M',
                 resolvedOid,
                 '--',
-                rel,
+                historicalPath,
               ],
               { allowExit: [1] },
             );
+        const parsed = readableDiff(rawDiff);
         return {
           oid: resolvedOid,
-          diff,
-          files: [{ status: 'M', path: rel.replace(/\\/gu, '/') }],
+          diff: parsed.text,
+          binary: parsed.binary,
+          files: [{ status: fileStatus, path: historicalPath }],
         };
       }
 
-      const [diff, nameStatusRaw] = await Promise.all([
+      const [rawDiff, nameStatusRaw] = await Promise.all([
         git.text(
           [
             'show',
             '--format=',
             '--diff-merges=first-parent',
-            '--no-ext-diff',
+            ...gitDiffDisplayOptions,
             '-M',
             resolvedOid,
             '--',
@@ -1014,33 +1100,25 @@ export function createPluginHostGitAdapter(options: {
         ),
         git.text(
           [
-            'diff-tree',
-            '--no-commit-id',
+            'show',
+            '--format=',
             '--name-status',
-            '-r',
-            '--root',
-            '-m',
-            '--first-parent',
+            '-z',
+            '--diff-merges=first-parent',
             '-M',
             resolvedOid,
+            '--',
           ],
           { allowExit: [1] },
         ),
       ]);
-      const files: { status: string; path: string }[] = [];
-      const seen = new Set<string>();
-      for (const line of nameStatusRaw.split(/\r?\n/u)) {
-        const trimmed = line.trim();
-        if (!trimmed) continue;
-        const cols = trimmed.split('\t');
-        const statusCode = (cols[0] ?? 'M').trim().slice(0, 1) || 'M';
-        const filePath = (cols[cols.length - 1] ?? '').trim().replace(/\\/gu, '/');
-        if (filePath && !seen.has(filePath)) {
-          seen.add(filePath);
-          files.push({ status: statusCode, path: filePath });
-        }
-      }
-      return { oid: resolvedOid, diff, files };
+      const parsed = readableDiff(rawDiff);
+      return {
+        oid: resolvedOid,
+        diff: parsed.text,
+        binary: parsed.binary,
+        files: parseNameStatusZ(nameStatusRaw),
+      };
     },
 
     async stage(pluginId: string, projectId: string, paths: readonly string[]) {

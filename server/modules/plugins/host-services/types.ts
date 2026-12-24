@@ -145,6 +145,7 @@ export interface PluginGitCommitDiffFile {
 export interface PluginGitCommitDiffResult {
   readonly oid: string;
   readonly diff: string;
+  readonly binary: boolean;
   readonly files: readonly PluginGitCommitDiffFile[];
 }
 
