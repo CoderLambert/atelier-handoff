@@ -42,13 +42,9 @@ function parseOsc7Url(
   }
 
   try {
-    if (platform === 'win32') {
-      const normalized = new URL(`file://${parsed.pathname}`);
-      const winPath = fileURLToPath(normalized, { windows: true });
-      return { liveCwd: winPath, remoteHost: null };
-    }
-    const posixPath = decodeURIComponent(parsed.pathname);
-    return { liveCwd: posixPath || null, remoteHost: null };
+    const normalized = new URL(`file://${parsed.pathname}`);
+    const localPath = fileURLToPath(normalized, { windows: platform === 'win32' });
+    return { liveCwd: localPath || null, remoteHost: null };
   } catch {
     return null;
   }

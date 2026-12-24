@@ -114,10 +114,29 @@ export function customOutputSummary(name: string, id: string, result: unknown, r
       readOutputHint,
       text: '',
     };
-    const overhead = JSON.stringify(base).length;
-    const budget = Math.max(256, inlineOutputLimit - overhead - 128);
-    const tail = text.length > budget ? `…\n${text.slice(-(budget - 2))}` : text;
-    return JSON.stringify({ ...base, text: tail });
+    const emptySerialized = JSON.stringify(base);
+    const remainingBudget = inlineOutputLimit - emptySerialized.length;
+    if (remainingBudget <= 0 || !text) {
+      return emptySerialized;
+    }
+    const formatTail = (len: number) =>
+      len >= text.length ? text : len <= 0 ? '' : `…\n${text.slice(-len)}`;
+    let lo = 0;
+    let hi = text.length;
+    let best = '';
+    while (lo <= hi) {
+      const mid = Math.floor((lo + hi) / 2);
+      const candidate = formatTail(mid);
+      // JSON.stringify(candidate).length includes the 2 surrounding quotes already counted in emptySerialized.
+      const encodedDelta = JSON.stringify(candidate).length - 2;
+      if (encodedDelta <= remainingBudget) {
+        best = candidate;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return JSON.stringify({ ...base, text: best });
   }
   if (name === 'mcp__atelier__run_command' && receipt && typeof receipt.output === 'string') {
     const state = typeof receipt.code === 'number' ? `命令退出 ${receipt.code}` : '命令返回';

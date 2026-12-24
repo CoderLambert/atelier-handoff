@@ -422,3 +422,302 @@ test('customOutputSummary preserves structured JSON metadata for oversized termi
   assert.ok(String(parsed.text).length < bigText.length);
   assert.ok(String(parsed.text).includes('log line 199'));
 });
+
+test('viewport maxLines < rows preserves physical 1-based row numbers in blank-line placeholders', async () => {
+  const screen = new TerminalScreen(40, 12);
+  await screen.write('\x1b[?1049h\x1b[1;1Hheader\x1b[7;1Hmid\x1b[12;1Hfooter');
+  // Slicing last 6 rows covers physical rows 7..12: row 7='mid', rows 8..11 blank, row 12='footer'
+  const snap = screen.readSnapshot({ view: 'viewport', maxLines: 6 });
+  assert.equal(snap.truncated, true);
+  assert.equal(snap.totalLines, 12);
+  assert.equal(snap.returnedLines, 6);
+  try {
+    assert.ok(snap.text.includes('... [rows 8..11 blank] ...'), `got: ${snap.text}`);
+  } finally {
+    screen.dispose();
+  }
+});
+
+test('waitForIdle pure OSC mode converges early on awaiting_password, mid-wait alternate TUI debounce, exit, invalid regex, and AbortSignal', async () => {
+  const f = await terminalFixture();
+  const fake = processDoubleProvider();
+  const manager = new TerminalManager({
+    store: f.store,
+    worktrees: f.worktrees,
+    supported: true,
+    isSessionDeleting: () => false,
+    processProvider: fake.provider,
+  });
+
+  try {
+    const runtimeId = manager.capabilities().runtimeId;
+    const terminalId = randomUUID();
+    await manager.create(f.session.id, {
+      runtimeId,
+      terminalId,
+      expectedWorkspaceId: null,
+      cols: 80,
+      rows: 10,
+    });
+    const sink = new TerminalSink();
+    const attachment = manager.attach(f.session.id, terminalId, sink);
+    const snapFrame = await sink.frame('snapshot');
+    attachment.receive({
+      type: 'ready',
+      attachmentId: attachment.attachmentId,
+      seq: snapFrame.seq,
+    });
+    await sink.frame('readyAccepted');
+
+    const proc = fake.processes[0];
+    assert.ok(proc);
+    proc.output('\x1b]133;C\x07running sudo...');
+    await sink.frame('output');
+
+    // 1. Invalid regex throws 400 INVALID_INPUT
+    await assert.rejects(
+      manager.snapshot(f.session.id, terminalId, { pattern: '[unclosed', isRegex: true }),
+      { code: 'INVALID_INPUT', status: 400 },
+    );
+
+    // 2. AbortSignal cancels pending wait cleanly
+    const ac = new AbortController();
+    const abortedWait = manager.snapshot(f.session.id, terminalId, {
+      waitForIdle: true,
+      timeoutMs: 3000,
+      signal: ac.signal,
+    });
+    setTimeout(() => ac.abort(new Error('cancelled-by-test')), 40);
+    await assert.rejects(abortedWait, /cancelled-by-test/);
+
+    // 3. Pure OSC waitForIdle (settleMs=0) converges early on password prompt
+    const pwWait = manager.snapshot(f.session.id, terminalId, {
+      waitForIdle: true,
+      timeoutMs: 2500,
+    });
+    setTimeout(() => proc.output('\r\n[sudo] password for lambert: '), 30);
+    const pwSnap = await pwWait;
+    assert.equal(pwSnap.reason, 'awaiting_password');
+    assert.equal(pwSnap.awaitingPasswordPrompt, true);
+
+    // Clear password line back to normal executing state
+    proc.output('\r\nok\r\n');
+    await sink.frame('output');
+
+    // 4. Mid-wait switch into alternate TUI uses viewport-fingerprint debounce (does not cut off while rendering)
+    const tuiWait = manager.snapshot(f.session.id, terminalId, {
+      waitForIdle: true,
+      timeoutMs: 3500,
+    });
+    setTimeout(() => proc.output('\x1b[?1049h\x1b[1;1Hframe-1'), 30);
+    setTimeout(() => proc.output('\x1b[1;1Hframe-2'), 400);
+    const tuiSnap = await tuiWait;
+    assert.equal(tuiSnap.reason, 'quiet');
+    assert.equal(tuiSnap.bufferType, 'alternate');
+    assert.ok(tuiSnap.text.includes('frame-2'));
+
+    // 5. Mid-wait exit converges immediately to reason='exited'
+    proc.output('\x1b[?1049l');
+    await sink.frame('output');
+    const exitWait = manager.snapshot(f.session.id, terminalId, {
+      waitForIdle: true,
+      timeoutMs: 2500,
+    });
+    setTimeout(() => proc.exit(0), 30);
+    const exitSnap = await exitWait;
+    assert.equal(exitSnap.reason, 'exited');
+  } finally {
+    await manager.shutdown();
+    await f.dispose();
+  }
+});
+
+test('customOutputSummary enforces <= 6000 char cap under heavy JSON escaping and oversized metadata', () => {
+  // Heavy escaping: every newline and quote doubles in JSON, control chars expand 6x
+  const heavyText = Array.from({ length: 400 }, (_, i) => `"line ${i}"\u0007\t\n`).join('');
+  const receipt = {
+    terminalId: randomUUID(),
+    shellName: 'zsh',
+    state: 'running',
+    reason: 'immediate',
+    matched: false,
+    bufferType: 'normal',
+    cols: 120,
+    rows: 40,
+    cursor: { row: 40, col: 1 },
+    liveCwd: '/repo',
+    remoteHost: null,
+    commandPhase: 'executing',
+    lastExitCode: null,
+    exitCode: null,
+    awaitingPasswordPrompt: false,
+    totalLines: 400,
+    returnedLines: 400,
+    collapsedBlankLines: 0,
+    truncated: false,
+    text: heavyText,
+  };
+  const raw = JSON.stringify(receipt);
+  const summary = customOutputSummary('mcp__atelier__terminal_snapshot', 'call-esc', receipt, raw);
+  assert.ok(summary);
+  assert.ok(summary.length <= 6000, `Expected <= 6000, got ${summary.length}`);
+  const parsed = JSON.parse(summary) as Record<string, unknown>;
+  assert.equal(parsed.truncated, true);
+  assert.ok(String(parsed.text).includes('line 399'));
+
+  // Oversized metadata leaves text empty instead of appending a 256-char floor
+  const hugeMetaReceipt = {
+    ...receipt,
+    title: 'T'.repeat(5900),
+    text: 'some trailing output',
+  };
+  const hugeRaw = JSON.stringify(hugeMetaReceipt);
+  const hugeSummary = customOutputSummary(
+    'mcp__atelier__terminal_snapshot',
+    'call-meta',
+    hugeMetaReceipt,
+    hugeRaw,
+  );
+  assert.ok(hugeSummary);
+  const parsedHuge = JSON.parse(hugeSummary) as Record<string, unknown>;
+  assert.equal(parsedHuge.text, '');
+});
+
+test('OSC tracker edge cases, passwd prompts, and terminal tool error/capability guards', async () => {
+  // OSC edge cases: invalid URL, %2F rejection, >4096 payload ignored, OSC 133;D without code resets lastExitCode
+  const tracker = new TerminalOscTracker({ localHostname: 'devbox', platform: 'linux' });
+  tracker.handleOsc(7, 'not-a-valid-url');
+  assert.equal(tracker.snapshot().liveCwd, null);
+  tracker.handleOsc(7, 'file://devbox/tmp/bad%2Fpath');
+  assert.equal(tracker.snapshot().liveCwd, null);
+  tracker.handleOsc(7, `file://devbox/${'a'.repeat(5000)}`);
+  assert.equal(tracker.snapshot().liveCwd, null);
+  tracker.handleOsc(133, 'D;1');
+  assert.equal(tracker.snapshot().lastExitCode, 1);
+  tracker.handleOsc(133, 'D');
+  assert.equal(tracker.snapshot().lastExitCode, null);
+
+  // passwd prompts
+  assert.equal(
+    isSensitivePasswordPrompt({
+      cursorLinePrefix: 'Current password: ',
+      bufferType: 'normal',
+      commandPhase: 'executing',
+    }),
+    true,
+  );
+  assert.equal(
+    isSensitivePasswordPrompt({
+      cursorLinePrefix: 'Retype new password: ',
+      bufferType: 'normal',
+      commandPhase: 'executing',
+    }),
+    true,
+  );
+
+  // Tool capability & terminalId resolution errors
+  const ac = new AbortController();
+  const makeReg = () => {
+    const registered = new Map<
+      string,
+      { handler: (args: Record<string, unknown>) => Promise<unknown> }
+    >();
+    const registration = {
+      mcpTools: [],
+      custom: (
+        name: string,
+        _desc: string,
+        _schema: unknown,
+        handler: (args: Record<string, unknown>) => Promise<unknown>,
+      ) => {
+        registered.set(name, { handler });
+        return {} as never;
+      },
+    } as unknown as Parameters<typeof registerTerminalTools>[1];
+    return { registered, registration };
+  };
+
+  let items: ReturnType<
+    NonNullable<Parameters<typeof registerTerminalTools>[0]['terminals']>['listForAgent']
+  > = [];
+  const stubTerminals: NonNullable<Parameters<typeof registerTerminalTools>[0]['terminals']> = {
+    listForAgent: () => items,
+    snapshot: async () => {
+      throw new Error('should not be called');
+    },
+  };
+
+  // Disallowed capability registers 0 tools
+  const regDenied = makeReg();
+  registerTerminalTools(
+    {
+      run: { sessionId: randomUUID() } as Parameters<typeof registerTerminalTools>[0]['run'],
+      projectId: randomUUID(),
+      allowed: () => false,
+      isPluginEnabled: () => true,
+      verifyCurrent: () => {},
+      toolSignal: () => ac.signal,
+      terminals: stubTerminals,
+    },
+    regDenied.registration,
+  );
+  assert.equal(regDenied.registered.size, 0);
+
+  // 0 terminals -> 404 TERMINAL_NOT_FOUND; 2 terminals without terminalId -> 400 INVALID_INPUT
+  const reg = makeReg();
+  registerTerminalTools(
+    {
+      run: { sessionId: randomUUID() } as Parameters<typeof registerTerminalTools>[0]['run'],
+      projectId: randomUUID(),
+      allowed: () => true,
+      isPluginEnabled: () => true,
+      verifyCurrent: () => {},
+      toolSignal: () => ac.signal,
+      terminals: stubTerminals,
+    },
+    reg.registration,
+  );
+  await assert.rejects(reg.registered.get('terminal_snapshot')!.handler({}), {
+    code: 'TERMINAL_NOT_FOUND',
+    status: 404,
+  });
+
+  items = [
+    {
+      terminalId: randomUUID(),
+      shellName: 'zsh',
+      state: 'running',
+      cols: 80,
+      rows: 24,
+      initialCwd: '/repo',
+      liveCwd: null,
+      remoteHost: null,
+      bufferType: 'normal',
+      commandPhase: 'unknown',
+      lastExitCode: null,
+      exitCode: null,
+      awaitingPasswordPrompt: false,
+      createdAt: new Date().toISOString(),
+    },
+    {
+      terminalId: randomUUID(),
+      shellName: 'bash',
+      state: 'running',
+      cols: 80,
+      rows: 24,
+      initialCwd: '/repo',
+      liveCwd: null,
+      remoteHost: null,
+      bufferType: 'normal',
+      commandPhase: 'unknown',
+      lastExitCode: null,
+      exitCode: null,
+      awaitingPasswordPrompt: false,
+      createdAt: new Date().toISOString(),
+    },
+  ];
+  await assert.rejects(reg.registered.get('terminal_snapshot')!.handler({}), {
+    code: 'INVALID_INPUT',
+    status: 400,
+  });
+});

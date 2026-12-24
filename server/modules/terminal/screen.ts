@@ -44,6 +44,7 @@ const MIN_COLLAPSE_RUN = 3;
 function foldBlankRuns(
   lines: readonly string[],
   mode: TerminalScreenView,
+  rowOffset = 0,
 ): { readonly text: string; readonly collapsedBlankLines: number } {
   const out: string[] = [];
   let collapsedBlankLines = 0;
@@ -64,7 +65,7 @@ function foldBlankRuns(
     if (runLength >= MIN_COLLAPSE_RUN) {
       collapsedBlankLines += runLength;
       if (mode === 'viewport') {
-        out.push(`... [rows ${index + 1}..${runEnd} blank] ...`);
+        out.push(`... [rows ${rowOffset + index + 1}..${rowOffset + runEnd} blank] ...`);
       } else {
         out.push(`... (${runLength} blank lines) ...`);
       }
@@ -192,7 +193,8 @@ export class TerminalScreen {
         lines.push((buffer.getLine(i)?.translateToString(true) ?? '').trimEnd());
       }
       const sliced = lines.length > maxLines ? lines.slice(-maxLines) : lines;
-      const folded = foldBlankRuns(sliced, 'viewport');
+      const rowOffset = lines.length - sliced.length;
+      const folded = foldBlankRuns(sliced, 'viewport', rowOffset);
       return {
         bufferType,
         cols,

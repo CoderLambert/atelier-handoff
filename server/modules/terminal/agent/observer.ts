@@ -23,6 +23,7 @@ const MAX_TIMEOUT_MS = 30_000;
 const DEFAULT_FALLBACK_SETTLE_MS = 800;
 const MIN_SETTLE_MS = 100;
 const MAX_SETTLE_MS = 5_000;
+const OSC_PASSWORD_CHECK_DELAY_MS = 150;
 
 function buildMatcher(
   pattern: string | undefined,
@@ -182,16 +183,16 @@ export async function captureTerminalSnapshot(
     return toSnapshotResult(entry, initial, 'idle', false);
   }
 
-  const useQuietSettle = !matcher && (!useOscIdle || requestedSettleMs > 0);
-  const effectiveSettleMs = useQuietSettle
-    ? Math.max(
-        MIN_SETTLE_MS,
-        Math.min(
-          MAX_SETTLE_MS,
-          requestedSettleMs > 0 ? requestedSettleMs : DEFAULT_FALLBACK_SETTLE_MS,
-        ),
-      )
-    : 0;
+  let useQuietSettle = !matcher && (!useOscIdle || requestedSettleMs > 0);
+  const resolveSettleMs = () =>
+    Math.max(
+      MIN_SETTLE_MS,
+      Math.min(
+        MAX_SETTLE_MS,
+        requestedSettleMs > 0 ? requestedSettleMs : DEFAULT_FALLBACK_SETTLE_MS,
+      ),
+    );
+  let effectiveSettleMs = useQuietSettle ? resolveSettleMs() : 0;
   const timeoutMs = Math.max(
     MIN_TIMEOUT_MS,
     Math.min(MAX_TIMEOUT_MS, options.timeoutMs ?? DEFAULT_TIMEOUT_MS),
@@ -202,14 +203,29 @@ export async function captureTerminalSnapshot(
     let dirty = false;
     let baselineFingerprint = entry.screen?.viewportFingerprint() ?? '';
     let quietTimer: ReturnType<typeof setTimeout> | undefined;
+    let passwordCheckTimer: ReturnType<typeof setTimeout> | undefined;
     let timeoutTimer: ReturnType<typeof setTimeout> | undefined;
     let unsubscribe = () => {};
 
     const cleanup = () => {
       if (quietTimer) clearTimeout(quietTimer);
+      if (passwordCheckTimer) clearTimeout(passwordCheckTimer);
       if (timeoutTimer) clearTimeout(timeoutTimer);
       unsubscribe();
       signal?.removeEventListener('abort', onAbort);
+    };
+
+    const scheduleOscPasswordCheck = () => {
+      if (settled || useQuietSettle || matcher) return;
+      if (passwordCheckTimer) clearTimeout(passwordCheckTimer);
+      passwordCheckTimer = setTimeout(() => {
+        passwordCheckTimer = undefined;
+        if (settled) return;
+        if (entry.screen?.isAwaitingPasswordPrompt()) {
+          finish('awaiting_password', false);
+        }
+      }, OSC_PASSWORD_CHECK_DELAY_MS);
+      passwordCheckTimer.unref?.();
     };
 
     const finish = (reason: TerminalSnapshotReason, matched: boolean) => {
@@ -283,16 +299,26 @@ export async function captureTerminalSnapshot(
 
       if (useOscIdle && entry.screen) {
         if (entry.screen.bufferType() === 'alternate') {
-          // Entered TUI mid-wait; fall back to quiet settle if timer not active.
-          if (!quietTimer && !matcher) {
-            quietTimer = setTimeout(() => finish('quiet', false), DEFAULT_FALLBACK_SETTLE_MS);
-            quietTimer.unref?.();
+          // Entered TUI mid-wait; switch to viewport-fingerprint quiet settle debounce.
+          if (!useQuietSettle && !matcher) {
+            useQuietSettle = true;
+            effectiveSettleMs = resolveSettleMs();
+            baselineFingerprint = entry.screen.viewportFingerprint();
+            dirty = false;
+            if (passwordCheckTimer) {
+              clearTimeout(passwordCheckTimer);
+              passwordCheckTimer = undefined;
+            }
+            scheduleQuietCheck();
           }
           return;
         }
         if (entry.screen.oscState().phase === 'prompt') {
           finish('idle', false);
           return;
+        }
+        if (!useQuietSettle && !matcher) {
+          scheduleOscPasswordCheck();
         }
       }
 

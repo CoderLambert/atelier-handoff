@@ -18,6 +18,7 @@ const PASSWORD_PROMPT_PATTERNS: readonly RegExp[] = [
   /(?:passphrase|password)\s+for\b[^\r\n]*[:：]$/iu,
   /\b[\w.-]+@[\w.-]+'s password\s*:$/iu,
   /\bEnter (?:PIN|OTP|passcode|verification code)\b[^\r\n]*[:：]$/iu,
+  /(?:^|\s)(?:current|new|retype\s+new|unix)\s+password\s*[:：]$/iu,
 ];
 
 export function isSensitivePasswordPrompt(input: SensitivePromptInput): boolean {
