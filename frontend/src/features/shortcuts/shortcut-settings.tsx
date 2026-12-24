@@ -18,7 +18,6 @@ import {
   type EditorKeymapMode,
   type ShortcutModifier,
   type ShortcutPreferences,
-  type EditorVimInsertEscapeSequence,
 } from '@shared/shortcuts';
 import { Button } from '@components/ui/button';
 import { Switch } from '@components/ui/switch';

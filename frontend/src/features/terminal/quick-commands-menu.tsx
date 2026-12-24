@@ -119,7 +119,7 @@ export function QuickCommandsMenu({
         ? `custom:${crypto.randomUUID()}`
         : `custom:${Date.now()}`;
     const next: TerminalQuickCommand[] = [
-      { id, label: label.slice(0, 64), command, scope: 'custom', defaultMode: 'run' },
+      { id, label: label.slice(0, 64), command, scope: 'custom' as const, defaultMode: 'run' as const },
       ...customCommands,
     ].slice(0, 64);
     setCustomCommands(next);

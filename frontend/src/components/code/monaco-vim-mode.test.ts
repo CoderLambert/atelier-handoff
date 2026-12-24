@@ -710,13 +710,13 @@ test('systemClipboard + unnamedplus enables bidirectional OS clipboard sync with
     readText: async () => osClipboardContent,
   };
 
-  let focusListener: (() => void) | null = null;
+  const focusRef: { current: (() => void) | null } = { current: null };
   const { editor } = createFakeEditor();
   editor.onDidFocusEditorText = (listener) => {
-    focusListener = listener;
+    focusRef.current = listener;
     return {
       dispose() {
-        focusListener = null;
+        focusRef.current = null;
       },
     };
   };
@@ -744,7 +744,7 @@ test('systemClipboard + unnamedplus enables bidirectional OS clipboard sync with
 
   // 2. External copy into OS clipboard -> editor focus hydrates both "+ and unnamedRegister without writing back
   osClipboardContent = 'copied-from-browser';
-  focusListener?.();
+  focusRef.current?.();
   await new Promise((r) => setTimeout(r, 10));
   assert.equal(registeredRegisters.get('+')?.toString(), 'copied-from-browser');
   assert.equal(unnamedRegister.toString(), 'copied-from-browser');
@@ -759,7 +759,7 @@ test('systemClipboard + unnamedplus enables bidirectional OS clipboard sync with
 
   // External focus with unnamedplus OFF updates "+ only, leaving unnamedRegister intact
   osClipboardContent = 'external-plus-only';
-  focusListener?.();
+  focusRef.current?.();
   await new Promise((r) => setTimeout(r, 10));
   assert.equal(registeredRegisters.get('+')?.toString(), 'external-plus-only');
   assert.equal(unnamedRegister.toString(), 'internal-only');
