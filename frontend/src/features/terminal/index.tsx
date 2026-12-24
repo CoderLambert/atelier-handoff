@@ -438,7 +438,6 @@ export default function TerminalPanel(props: TerminalPanelProps) {
         </div>
       </header>
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        <LazyPluginSlotHost slotId="terminal-sidebar" projectId={instance.target.projectId} />
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           {workspace.runtimeChanged && (
             <p className="terminal-notice" role="status">
