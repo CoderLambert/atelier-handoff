@@ -302,7 +302,12 @@ test('attachModelToBackendLsp ref-counts shared ITextModel across split panes', 
         unsubCalls += 1;
       };
     },
-    getStatus: async () => ({ projectId: 'proj-split', totalErrors: 0, totalWarnings: 0, servers: [] }),
+    getStatus: async () => ({
+      projectId: 'proj-split',
+      servers: [],
+      totalErrors: 0,
+      totalWarnings: 0,
+    }),
   };
 
   const editorA = { id: 'pane-a' } as unknown as NonNullable<
