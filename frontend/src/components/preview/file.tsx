@@ -19,6 +19,7 @@ import {
   type PreviewError,
 } from '@lamberl-lee/file-preview';
 import '@lamberl-lee/file-preview/styles/index.css';
+import './file.css';
 import { previewRegistry, resolveHostLargeFilePolicy, toFileInfo, type PreviewFile } from './file-utils';
 
 export type { PreviewFile } from './file-utils';
