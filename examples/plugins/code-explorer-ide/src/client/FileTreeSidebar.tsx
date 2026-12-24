@@ -49,6 +49,7 @@ import {
 import { aggregateDiagnosticsByTreePath } from './diagnostics-tree-counts';
 import { usePluginI18n } from './i18n';
 import { OutlinePanel } from './OutlinePanel';
+import { TimelinePanel } from './TimelinePanel';
 import {
   flattenVisibleTree,
   getAncestorDirs,
@@ -2317,23 +2318,33 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
       )}
 
       {tab === 'files' && (
-        <OutlinePanel
-          activePath={activeFilePath}
-          activeContent={
-            activeFilePath
-              ? (editorTabs.state.tabs.find((item) => item.path === activeFilePath)?.draftContent ??
-                '')
-              : ''
-          }
-          sdk={sdk}
-          projectId={projectId}
-          focusRequestSeq={outlineFocusSeq}
-          onSelectSymbol={(sym) => {
-            if (activeFilePath) {
-              actions.openFileSurface(activeFilePath, sym.line, sym.column, projectId);
+        <>
+          <OutlinePanel
+            activePath={activeFilePath}
+            activeContent={
+              activeFilePath
+                ? (editorTabs.state.tabs.find((item) => item.path === activeFilePath)?.draftContent ??
+                  '')
+                : ''
             }
-          }}
-        />
+            sdk={sdk}
+            projectId={projectId}
+            focusRequestSeq={outlineFocusSeq}
+            onSelectSymbol={(sym) => {
+              if (activeFilePath) {
+                actions.openFileSurface(activeFilePath, sym.line, sym.column, projectId);
+              }
+            }}
+          />
+          <TimelinePanel
+            activePath={activeFilePath}
+            sdk={sdk}
+            projectId={projectId}
+            onOpenFile={(targetPath) => {
+              actions.openFileSurface(targetPath, 1, 1, projectId);
+            }}
+          />
+        </>
       )}
 
       {tab === 'pinned' && (

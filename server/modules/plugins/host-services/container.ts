@@ -207,9 +207,19 @@ export function createHostServiceContainer(
           assertAuthorized(pluginId, projectId, 'git:read');
           return bindings.git.diff(projectId, relativePath);
         },
-        log: (limit?: number) => {
+        log: (limit?: number, options?: { readonly path?: string; readonly skip?: number }) => {
           assertAuthorized(pluginId, projectId, 'git:read');
-          return bindings.git.log(projectId, limit);
+          return bindings.git.log(projectId, limit, options);
+        },
+        commitDiff: (
+          oid: string,
+          options?: { readonly path?: string; readonly compareWithWorkingTree?: boolean },
+        ) => {
+          assertAuthorized(pluginId, projectId, 'git:read');
+          if (!bindings.git.commitDiff) {
+            throw new AppError('NOT_SUPPORTED', '当前宿主未启用 git.commitDiff 服务。', 501);
+          }
+          return bindings.git.commitDiff(projectId, oid, options);
         },
         stage: (paths: readonly string[]) => {
           assertAuthorized(pluginId, projectId, 'git:write');

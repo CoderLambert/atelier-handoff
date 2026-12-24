@@ -127,10 +127,40 @@ export interface PluginGitLogEntry {
   readonly authoredAt: string;
 }
 
+export interface PluginGitLogOptions {
+  readonly path?: string;
+  readonly skip?: number;
+}
+
+export interface PluginGitCommitDiffOptions {
+  readonly path?: string;
+  readonly compareWithWorkingTree?: boolean;
+}
+
+export interface PluginGitCommitDiffFile {
+  readonly status: string;
+  readonly path: string;
+}
+
+export interface PluginGitCommitDiffResult {
+  readonly oid: string;
+  readonly diff: string;
+  readonly files: readonly PluginGitCommitDiffFile[];
+}
+
 export interface PluginHostGitPort {
   status(projectId: string): Promise<PluginGitStatusResult>;
   diff(projectId: string, relativePath?: string): Promise<string>;
-  log(projectId: string, limit?: number): Promise<PluginGitLogEntry[]>;
+  log(
+    projectId: string,
+    limit?: number,
+    options?: PluginGitLogOptions,
+  ): Promise<PluginGitLogEntry[]>;
+  commitDiff?(
+    projectId: string,
+    oid: string,
+    options?: PluginGitCommitDiffOptions,
+  ): Promise<PluginGitCommitDiffResult>;
   stage(pluginId: string, projectId: string, paths: readonly string[]): Promise<void>;
   commit(pluginId: string, projectId: string, message: string): Promise<{ oid: string }>;
   activeWriteCount(pluginId: string, scope?: PluginResourceScope): number;
@@ -281,7 +311,11 @@ export interface ScopedPluginFsFacade {
 export interface ScopedPluginGitFacade {
   status(): Promise<PluginGitStatusResult>;
   diff(relativePath?: string): Promise<string>;
-  log(limit?: number): Promise<PluginGitLogEntry[]>;
+  log(limit?: number, options?: PluginGitLogOptions): Promise<PluginGitLogEntry[]>;
+  commitDiff?(
+    oid: string,
+    options?: PluginGitCommitDiffOptions,
+  ): Promise<PluginGitCommitDiffResult>;
   stage(paths: readonly string[]): Promise<void>;
   commit(message: string): Promise<{ oid: string }>;
 }
