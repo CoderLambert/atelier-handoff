@@ -1,8 +1,9 @@
 /**
- * @file 提供内置终端增强所需的纯函数命令构造与参数安全转义（前后端共用）。
- * @implementation 采用 POSIX 单引号转义与严格输入校验，避免路径、行号或 SSH 别名触发命令注入与选项注入。
- * @updated 2026-12-24T15:42:00+08:00
+ * @file 提供内置终端增强所需的纯函数命令构造、参数安全转义与 SSH 主机列表契约（前后端共用）。
+ * @implementation 采用 POSIX 单引号转义与严格输入校验，避免路径、行号或 SSH 别名触发命令注入与选项注入；定义只读 SSH 主机响应的 Zod schema。
+ * @updated 2026-12-24T15:50:00+08:00
  */
+import { z } from 'zod';
 
 const SAFE_SSH_ALIAS_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._@:-]*$/;
 
@@ -62,3 +63,17 @@ export function buildSshConnectCommand(alias: string): string {
   }
   return `ssh -- ${quotePosixShellArg(safeAlias)}`;
 }
+
+export const sshHostEntrySchema = z.strictObject({
+  alias: z.string().min(1).max(256),
+  hostName: z.string().min(1).max(512).optional(),
+  user: z.string().min(1).max(128).optional(),
+  port: z.int().min(1).max(65535).optional(),
+  proxyJump: z.string().min(1).max(512).optional(),
+});
+export type SshHostEntry = z.infer<typeof sshHostEntrySchema>;
+
+export const sshHostsResponseSchema = z.strictObject({
+  hosts: z.array(sshHostEntrySchema).max(512),
+});
+export type SshHostsResponse = z.infer<typeof sshHostsResponseSchema>;

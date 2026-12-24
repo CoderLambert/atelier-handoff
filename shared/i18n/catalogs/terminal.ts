@@ -141,4 +141,13 @@ export const terminal = {
     'This panel could not be displayed. Retry or close it.',
   ],
   hideRightTool: ['收起面板', 'Hide panel'],
+  'ssh.open': ['SSH 主机', 'SSH hosts'],
+  'ssh.searchPlaceholder': ['搜索别名、主机或用户名…', 'Filter alias, host, or user…'],
+  'ssh.refresh': ['刷新 SSH 配置', 'Refresh SSH config'],
+  'ssh.loading': ['正在读取 ~/.ssh/config…', 'Loading ~/.ssh/config…'],
+  'ssh.loadFailed': ['读取 ~/.ssh/config 失败。', 'Could not read ~/.ssh/config.'],
+  'ssh.empty': ['未在 ~/.ssh/config 中发现可用主机。', 'No concrete hosts found in ~/.ssh/config.'],
+  'ssh.noMatches': ['没有匹配的 SSH 主机。', 'No matching SSH hosts.'],
+  'ssh.listLabel': ['SSH 主机列表', 'SSH hosts list'],
+  'ssh.proxyJump': ['跳板机：{{host}}', 'ProxyJump: {{host}}'],
 } as const;

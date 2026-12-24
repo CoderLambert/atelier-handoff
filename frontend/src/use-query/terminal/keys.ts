@@ -5,6 +5,7 @@
  */
 export const terminalKeys = {
   capabilities: ['terminal', 'capabilities'] as const,
+  sshHosts: ['terminal', 'ssh-hosts'] as const,
   list: (runtimeId: string, sessionId: string) => ['terminal', runtimeId, sessionId] as const,
 };
 export const terminalSessionUrl = (sessionId: string) =>

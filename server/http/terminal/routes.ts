@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { terminalCreateRequestSchema, terminalRuntimeRequestSchema } from '#shared/terminal.js';
 import { AppError } from '#shared/errors.js';
 import type { TerminalManager } from '#server/modules/terminal/index.js';
+import { loadSshConfigHosts } from '#server/modules/terminal/ssh-config.js';
 import { body } from '../body.js';
 import { json } from '../response.js';
 import type { RouteHandler } from '../types.js';
@@ -31,6 +32,14 @@ export function createTerminalRoutes(
       method === 'GET'
     )
       return json(res, manager.capabilities());
+    if (
+      parts.length === 3 &&
+      parts[0] === 'api' &&
+      parts[1] === 'terminals' &&
+      parts[2] === 'ssh-hosts' &&
+      method === 'GET'
+    )
+      return json(res, await loadSshConfigHosts());
     if (parts[0] !== 'api' || parts[1] !== 'sessions' || parts[3] !== 'terminals') return false;
     const sessionId = z.uuid().parse(parts[2]);
     if (isHiddenSideChat(sessionId))

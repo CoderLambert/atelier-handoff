@@ -8,8 +8,8 @@ import { z } from 'zod';
 export const terminalProtocol = 'atelier-terminal.v1';
 export const terminalStreamPath = '/api/terminals/stream';
 export const terminalLimits = {
-  perRuntime: 8,
-  perSession: 4,
+  perRuntime: 12,
+  perSession: 8,
   ledger: 4096,
   scrollback: 5000,
   minCols: 2,

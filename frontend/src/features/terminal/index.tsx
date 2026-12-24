@@ -20,6 +20,7 @@ import { useTerminalRunConsumer } from './hooks/use-terminal-run-consumer';
 import { useTerminalWorkspace, type TerminalLaunchIntent } from './hooks/use-terminal-workspace';
 import { getTerminalClient, type TerminalClientSession } from './terminal-client';
 import type { TerminalSplitNode } from './terminal-ui-state';
+import { SshHostsMenu } from './ssh-hosts-menu';
 import { TerminalConnectionStatus, TerminalViewport } from './terminal-viewport';
 import {
   terminalErrorMessage,
@@ -415,6 +416,11 @@ export default function TerminalPanel(props: TerminalPanelProps) {
               />
             </>
           )}
+          <SshHostsMenu
+            sessionId={instance.target.sessionId}
+            projectId={instance.target.projectId}
+            disabled={!canCreateNow}
+          />
           <LazyPluginSlotHost slotId="terminal-toolbar" projectId={instance.target.projectId} />
           <PanelLayoutButtons
             layout={props}
