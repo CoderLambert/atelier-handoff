@@ -1,7 +1,7 @@
 /**
  * @file 为模型生成有界的长工具回执摘录和原文读取指针。
  * @implementation 摘录支持的日志和搜索回执，保留 SDK 的原生文件读取范围，按会话、执行者和已发放的指针判定原文读取权限。
- * @updated 2026-11-22T20:41:54+08:00
+ * @updated 2026-12-24T22:00:00+08:00
  */
 import type { ToolCall } from '#shared/types.js';
 import { RENDER_UI_TOOL_NAME } from '#shared/ui-catalog/index.js';
@@ -101,6 +101,24 @@ export function customOutputSummary(name: string, id: string, result: unknown, r
   }
   if (raw.length <= inlineOutputLimit || name === readOutputName) return;
   const receipt = record(result);
+  if (
+    (name === 'mcp__atelier__terminal_snapshot' || name === 'mcp__atelier__terminal_input') &&
+    receipt &&
+    typeof receipt.text === 'string'
+  ) {
+    const { text, ...metadata } = receipt;
+    const readOutputHint = outputPointer(id, raw.length);
+    const base = {
+      ...metadata,
+      truncated: true,
+      readOutputHint,
+      text: '',
+    };
+    const overhead = JSON.stringify(base).length;
+    const budget = Math.max(256, inlineOutputLimit - overhead - 128);
+    const tail = text.length > budget ? `…\n${text.slice(-(budget - 2))}` : text;
+    return JSON.stringify({ ...base, text: tail });
+  }
   if (name === 'mcp__atelier__run_command' && receipt && typeof receipt.output === 'string') {
     const state = typeof receipt.code === 'number' ? `命令退出 ${receipt.code}` : '命令返回';
     return modelOutputSummary(

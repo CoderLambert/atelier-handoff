@@ -1,7 +1,7 @@
 /**
  * @file 管理人工终端的会话归属和生命周期。
  * @implementation 协调终端进程、票据、工作树占用及清理，报告活动进程供重启判断。
- * @updated 2026-12-17T14:00:00+08:00
+ * @updated 2026-12-24T22:00:00+08:00
  */
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
@@ -18,6 +18,11 @@ import {
   type TerminalRecord,
   type TerminalTicketResponse,
 } from '#shared/terminal.js';
+import type {
+  AgentTerminalListItem,
+  TerminalSnapshotOptions,
+  TerminalSnapshotResult,
+} from '#shared/terminal/agent.js';
 import { AppError, now } from '#shared/errors.js';
 import type { Store } from '#server/store.js';
 import { resolveProjectPath } from '#server/infra/attachments/files.js';
@@ -34,14 +39,8 @@ import {
   toPublicTerminalProfile,
   type DetectedTerminalProfile,
 } from './profiles.js';
-import {
-  readTerminalEntryScreen,
-  waitForTerminalOutput,
-  type TerminalScreenSnapshot,
-  type TerminalWaitOptions,
-  type TerminalWaitResult,
-} from './observer.js';
-import { TerminalScreen, type TerminalReadScreenOptions } from './screen.js';
+import { captureTerminalSnapshot, listAgentTerminals } from './agent/observer.js';
+import { TerminalScreen } from './screen.js';
 import {
   TerminalAttachmentSession,
   type TerminalAttachment,
@@ -175,20 +174,17 @@ export class TerminalManager {
     };
   }
 
-  async readScreen(
-    sessionId: string,
-    terminalId: string,
-    options?: TerminalReadScreenOptions,
-  ): Promise<TerminalScreenSnapshot> {
-    return readTerminalEntryScreen(this.owned(sessionId, terminalId), options);
+  listForAgent(sessionId: string): AgentTerminalListItem[] {
+    this.session(sessionId);
+    return listAgentTerminals(this.entries.values(), sessionId);
   }
 
-  async waitForOutput(
+  async snapshot(
     sessionId: string,
     terminalId: string,
-    options?: TerminalWaitOptions,
-  ): Promise<TerminalWaitResult> {
-    return waitForTerminalOutput(this.owned(sessionId, terminalId), options);
+    options?: TerminalSnapshotOptions,
+  ): Promise<TerminalSnapshotResult> {
+    return captureTerminalSnapshot(this.owned(sessionId, terminalId), options);
   }
 
   private async resolveTerminalCwd(baseCwd: string, cwdRelative?: string): Promise<string> {

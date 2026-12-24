@@ -1,7 +1,7 @@
 /**
  * @file 定义运行 MCP 工具宿主与注册器共享契约。
  * @implementation 打破 mcp-tools 桶文件与各子注册模块间的仅类型循环依赖，包含在线工作台探测、插件生命周期及 PluginStorage 等窄宿主接口。
- * @updated 2026-12-23T05:42:00-08:00
+ * @updated 2026-12-24T22:00:00+08:00
  */
 import type { LspManager } from '#server/modules/lsp/index.js';
 import type {
@@ -13,7 +13,11 @@ import type { AsyncLocalStorage } from 'node:async_hooks';
 import type { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
 import type { z } from 'zod';
 import type { RunScope } from '#shared/run/scope.js';
-import type { TerminalListResponse, TerminalRecord } from '#shared/terminal.js';
+import type {
+  AgentTerminalListItem,
+  TerminalSnapshotOptions,
+  TerminalSnapshotResult,
+} from '#shared/terminal/agent.js';
 import type {
   AgentCapability,
   Extension,
@@ -77,43 +81,13 @@ export interface ScheduleToolService {
   ): Promise<ScheduleToolTriggerResult>;
 }
 
-export interface TerminalScreenSnapshotResult {
-  readonly terminal: TerminalRecord;
-  readonly seq: number;
-  readonly bufferType: 'normal' | 'alternate';
-  readonly cols: number;
-  readonly rows: number;
-  readonly totalLines: number;
-  readonly returnedLines: number;
-  readonly truncated: boolean;
-  readonly text: string;
-}
-
-export interface TerminalWaitOutputResult extends TerminalScreenSnapshotResult {
-  readonly reason: 'matched' | 'quiet' | 'exited' | 'timeout';
-  readonly matched: boolean;
-}
-
 export interface TerminalToolService {
-  list(sessionId: string): TerminalListResponse;
-  readScreen(
+  listForAgent(sessionId: string): AgentTerminalListItem[];
+  snapshot(
     sessionId: string,
     terminalId: string,
-    options?: { readonly view?: 'tail' | 'viewport'; readonly maxLines?: number },
-  ): Promise<TerminalScreenSnapshotResult>;
-  waitForOutput(
-    sessionId: string,
-    terminalId: string,
-    options?: {
-      readonly pattern?: string;
-      readonly isRegex?: boolean;
-      readonly quietMs?: number;
-      readonly timeoutMs?: number;
-      readonly view?: 'tail' | 'viewport';
-      readonly maxLines?: number;
-      readonly signal?: AbortSignal;
-    },
-  ): Promise<TerminalWaitOutputResult>;
+    options?: TerminalSnapshotOptions,
+  ): Promise<TerminalSnapshotResult>;
 }
 
 export interface TicketToolService {

@@ -110,7 +110,13 @@ export const pluginIconNames = [
 ] as const;
 export type PluginIconName = (typeof pluginIconNames)[number];
 
-export const pluginMcpToolGroups = ['browser', 'tickets', 'schedules', 'ui-actions'] as const;
+export const pluginMcpToolGroups = [
+  'browser',
+  'tickets',
+  'schedules',
+  'terminal',
+  'ui-actions',
+] as const;
 export type PluginMcpToolGroup = (typeof pluginMcpToolGroups)[number];
 
 export const pluginStorageOperations = ['list', 'get', 'upsert', 'delete'] as const;

@@ -49,7 +49,7 @@ export const toolPluginManifests = [
         labelKey: 'navigation:links.terminal',
       },
       panels: [{ panelId: 'atelier.terminal', scope: 'session', routeSection: 'terminal' }],
-      mcpToolGroups: ['ui-actions'],
+      mcpToolGroups: ['terminal', 'ui-actions'],
     },
   },
   {

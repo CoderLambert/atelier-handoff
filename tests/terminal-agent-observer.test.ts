@@ -1,41 +1,167 @@
 /**
- * @file 验证人工终端只读屏幕快照、异步输出等待与 Agent 只读 MCP 工具集成。
- * @implementation 覆盖 @xterm/headless 纯文本读屏（含 alternate TUI 缓冲）、waitForOutput 匹配/静默/退出/取消、会话隔离以及 terminal_list/terminal_read/terminal_wait 只读工具脱敏与自动选择。
- * @updated 2026-12-24T18:10:00+08:00
+ * @file 验证 Phase 1 共享终端只读观测子系统：OSC 语义跟踪、双语光标行密码检测、双坐标系空行折叠、定时指纹静默、插件门禁与 6KB 摘要保护。
+ * @implementation 按 ADR 2026-12-24 逐项验证跨 chunk OSC 133/633/7、cursorX 钳制、nvim 61 行折叠、折叠前 pattern 匹配、alternate waitForIdle 降级、ConPTY 空帧去抖、双语 sudo 检测、atelier.terminal 停用拦截与 output-context 结构化摘要。
+ * @updated 2026-12-24T21:50:00+08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { z } from 'zod';
+import { TerminalOscTracker } from '../server/modules/terminal/agent/osc-tracker.js';
+import { isSensitivePasswordPrompt } from '../server/modules/terminal/agent/prompt-detector.js';
 import { TerminalScreen } from '../server/modules/terminal/screen.js';
 import { TerminalManager } from '../server/modules/terminal/manager.js';
 import { registerTerminalTools } from '../server/modules/runs/mcp-tools/terminal-tools.js';
 import type { ToolRegistration } from '../server/modules/runs/mcp-tools/types.js';
+import { customOutputSummary } from '../server/infra/tools/output-context.js';
 import { terminalFixture } from './fixtures/terminal-fixture.js';
 import { processDoubleProvider, TerminalSink } from './fixtures/terminal-process-double.js';
 
-test('TerminalScreen.readText strips ANSI sequences and supports normal tail and alternate TUI viewport', async () => {
-  const screen = new TerminalScreen(40, 5);
-  try {
-    await screen.write('\x1b[31mError:\x1b[0m build failed\r\nline 2\r\nline 3\r\nline 4\r\n');
-    const tail = screen.readText({ view: 'tail', maxLines: 2 });
-    assert.equal(tail.bufferType, 'normal');
-    assert.equal(tail.truncated, true);
-    assert.equal(tail.returnedLines, 2);
-    assert.equal(tail.text, 'line 3\nline 4');
+test('TerminalOscTracker parses OSC 133/633 command phases, exit codes, OSC 633 Cwd escaping, and OSC 7 host isolation', () => {
+  const tracker = new TerminalOscTracker({ localHostname: 'devbox', platform: 'linux' });
 
-    // Enter alternate screen buffer like btop / herdr / nvim
-    await screen.write('\x1b[?1049h\x1b[1;1Hherdr spaces\x1b[2;1H> web-ide');
-    const alt = screen.readText({ view: 'viewport' });
-    assert.equal(alt.bufferType, 'alternate');
-    assert.ok(alt.text.includes('herdr spaces'));
-    assert.ok(alt.text.includes('> web-ide'));
+  tracker.handleOsc(133, 'A');
+  assert.equal(tracker.snapshot().integrationActive, true);
+  assert.equal(tracker.snapshot().phase, 'prompt');
+
+  tracker.handleOsc(133, 'C');
+  assert.equal(tracker.snapshot().phase, 'executing');
+
+  tracker.handleOsc(133, 'D;42');
+  assert.equal(tracker.snapshot().phase, 'prompt');
+  assert.equal(tracker.snapshot().lastExitCode, 42);
+
+  // OSC 633 P;Cwd uses VS Code escaping (not decodeURIComponent, so literal % must not throw)
+  tracker.handleOsc(633, 'P;Cwd=/tmp/100%work\\x3bdir');
+  assert.equal(tracker.snapshot().liveCwd, '/tmp/100%work;dir');
+  assert.equal(tracker.snapshot().remoteHost, null);
+
+  // OSC 7 local host updates liveCwd
+  tracker.handleOsc(7, 'file://devbox/home/dev/my%20repo');
+  assert.equal(tracker.snapshot().liveCwd, '/home/dev/my repo');
+  assert.equal(tracker.snapshot().remoteHost, null);
+
+  // OSC 7 remote SSH host records remoteHost without overwriting local liveCwd
+  tracker.handleOsc(7, 'file://prod-server/var/log/app');
+  assert.equal(tracker.snapshot().remoteHost, 'prod-server');
+  assert.equal(tracker.snapshot().liveCwd, '/home/dev/my repo');
+
+  // Windows OSC 7 file:///C:/Users/... restores drive path
+  const winTracker = new TerminalOscTracker({ localHostname: 'winbox', platform: 'win32' });
+  winTracker.handleOsc(7, 'file:///C:/Users/dev/project%20one');
+  assert.equal(winTracker.snapshot().liveCwd, 'C:\\Users\\dev\\project one');
+  assert.equal(winTracker.snapshot().remoteHost, null);
+});
+
+test('isSensitivePasswordPrompt checks cursor-line prefix with bilingual patterns and avoids false positives', () => {
+  // Bilingual sudo / ssh / su prompts
+  assert.equal(
+    isSensitivePasswordPrompt({
+      cursorLinePrefix: '[sudo] password for lambert: ',
+      bufferType: 'normal',
+      commandPhase: 'executing',
+    }),
+    true,
+  );
+  assert.equal(
+    isSensitivePasswordPrompt({
+      cursorLinePrefix: '[sudo] lambert 的密码：',
+      bufferType: 'normal',
+      commandPhase: 'executing',
+    }),
+    true,
+  );
+  assert.equal(
+    isSensitivePasswordPrompt({
+      cursorLinePrefix: "root@prod.example.com's password: ",
+      bufferType: 'normal',
+      commandPhase: 'unknown',
+    }),
+    true,
+  );
+  assert.equal(
+    isSensitivePasswordPrompt({
+      cursorLinePrefix: '密码：',
+      bufferType: 'normal',
+      commandPhase: 'executing',
+    }),
+    true,
+  );
+
+  // Excluded when back at shell prompt or in alternate-screen TUI code editor
+  assert.equal(
+    isSensitivePasswordPrompt({
+      cursorLinePrefix: 'Password:',
+      bufferType: 'normal',
+      commandPhase: 'prompt',
+    }),
+    false,
+  );
+  assert.equal(
+    isSensitivePasswordPrompt({
+      cursorLinePrefix: '  Password:',
+      bufferType: 'alternate',
+      commandPhase: 'executing',
+    }),
+    false,
+  );
+  assert.equal(
+    isSensitivePasswordPrompt({
+      cursorLinePrefix: 'console.log("Password: ok")',
+      bufferType: 'normal',
+      commandPhase: 'executing',
+    }),
+    false,
+  );
+});
+
+test('TerminalScreen handles cross-chunk OSC, cursorX pending-wrap clamp, modes, and dual-coordinate blank folding', async () => {
+  const screen = new TerminalScreen(10, 6);
+  try {
+    // Pending wrap: writing 10 chars into a 10-col terminal puts cursorX === 10; 1-based col must clamp to 10
+    await screen.write('0123456789');
+    assert.deepEqual(screen.cursorPosition(), { row: 1, col: 10 });
+
+    // Modes: enable bracketed paste + DECCKM application cursor keys
+    await screen.write('\x1b[?2004h\x1b[?1h');
+    assert.deepEqual(screen.readModes(), {
+      bracketedPasteMode: true,
+      applicationCursorKeysMode: true,
+    });
+
+    // Cross-chunk OSC 133 & 633 via native parser.registerOscHandler
+    await screen.write('\x1b]133;');
+    await screen.write('D;0\x07');
+    await screen.write('\x1b]633;P;Cwd=/work');
+    await screen.write('/repo\x1b\\');
+    assert.equal(screen.oscState().integrationActive, true);
+    assert.equal(screen.oscState().phase, 'prompt');
+    assert.equal(screen.oscState().lastExitCode, 0);
+    assert.equal(screen.oscState().liveCwd, '/work/repo');
+
+    // Normal tail folding uses (N blank lines), never [rows X..Y blank]
+    await screen.write('\r\nA\r\n\r\n\r\n\r\n\r\nB\r\n');
+    const tail = screen.readSnapshot({ view: 'tail', maxLines: 50 });
+    assert.equal(tail.bufferType, 'normal');
+    assert.ok(tail.text.includes('... (4 blank lines) ...'));
+    assert.equal(tail.text.includes('[rows'), false);
+    assert.equal(tail.rawText.includes('blank lines'), false);
+    assert.equal(tail.collapsedBlankLines, 4);
+
+    // Alternate TUI viewport folding uses 1-based [rows X..Y blank] preserving top & middle physical row alignment
+    await screen.write('\x1b[?1049h\x1b[1;1Hhello\x1b[6;1HNORMAL');
+    const tui = screen.readSnapshot({ view: 'viewport' });
+    assert.equal(tui.bufferType, 'alternate');
+    assert.equal(tui.text, 'hello\n... [rows 2..5 blank] ...\nNORMAL');
+    assert.equal(tui.cursor.row, 6);
+    assert.equal(tui.collapsedBlankLines, 4);
+    assert.equal(tui.rawText.includes('[rows'), false);
   } finally {
     screen.dispose();
   }
 });
 
-test('TerminalManager readScreen and waitForOutput enforce session isolation and resolve on match, quiet, exit, and abort', async () => {
+test('TerminalManager listForAgent and snapshot handle pre-fold pattern, alternate waitForIdle fallback, initial quietTimer, and ConPTY flicker debounce', async () => {
   const f = await terminalFixture();
   const fake = processDoubleProvider();
   const manager = new TerminalManager({
@@ -54,183 +180,245 @@ test('TerminalManager readScreen and waitForOutput enforce session isolation and
       terminalId,
       expectedWorkspaceId: null,
       cols: 80,
-      rows: 24,
+      rows: 10,
     });
     const sink = new TerminalSink();
     const attachment = manager.attach(f.session.id, terminalId, sink);
-    const snapshot = await sink.frame('snapshot');
-    attachment.receive({ type: 'ready', attachmentId: attachment.attachmentId, seq: snapshot.seq });
+    const snapFrame = await sink.frame('snapshot');
+    attachment.receive({
+      type: 'ready',
+      attachmentId: attachment.attachmentId,
+      seq: snapFrame.seq,
+    });
     await sink.frame('readyAccepted');
 
     const proc = fake.processes[0];
     assert.ok(proc);
-    proc.output('\x1b[32mStarting dev server...\x1b[0m\r\n');
+    proc.output('\x1b]133;C\x07line1\r\n\r\n\r\n\r\n\r\nline2\r\n');
+    await sink.frame('output');
 
-    const initial = await manager.readScreen(f.session.id, terminalId, { view: 'tail', maxLines: 20 });
-    assert.ok(initial.text.includes('Starting dev server...'));
-    assert.equal(initial.terminal.terminalId, terminalId);
+    // listForAgent exposes enriched agent metadata without mutating HTTP list()
+    const agentList = manager.listForAgent(f.session.id);
+    assert.equal(agentList.length, 1);
+    assert.equal(agentList[0]?.commandPhase, 'executing');
+    assert.equal(agentList[0]?.bufferType, 'normal');
 
-    // Cross-session read must fail with TERMINAL_NOT_FOUND
-    const otherSessionId = randomUUID();
-    f.store.put('sessions', { ...f.session, id: otherSessionId });
-    await assert.rejects(manager.readScreen(otherSessionId, terminalId), {
-      code: 'TERMINAL_NOT_FOUND',
+    // Pattern matching runs BEFORE folding: searching "blank" must NOT false-positive on "... (4 blank lines) ..."
+    const noFalsePositive = await manager.snapshot(f.session.id, terminalId, {
+      pattern: 'blank',
+      timeoutMs: 120,
     });
+    assert.equal(noFalsePositive.matched, false);
+    assert.equal(noFalsePositive.reason, 'timeout');
 
-    // waitForOutput resolves when matching text arrives later
-    const waitMatch = manager.waitForOutput(f.session.id, terminalId, {
-      pattern: 'listening on :3000',
-      timeoutMs: 3000,
-    });
-    setTimeout(() => {
-      proc.output('Server listening on :3000\r\n');
-    }, 25);
-    const matched = await waitMatch;
-    assert.equal(matched.reason, 'matched');
-    assert.equal(matched.matched, true);
-    assert.ok(matched.text.includes('Server listening on :3000'));
-
-    // waitForOutput resolves on quiet settle when pattern is omitted
-    const waitQuiet = manager.waitForOutput(f.session.id, terminalId, {
-      quietMs: 120,
+    // settleMs > 0 starts quietTimer immediately even when NO new output arrives
+    const startQuiet = Date.now();
+    const settled = await manager.snapshot(f.session.id, terminalId, {
+      settleMs: 120,
       timeoutMs: 2000,
     });
-    setTimeout(() => {
-      proc.output('chunk-1\r\n');
-    }, 20);
-    const quiet = await waitQuiet;
-    assert.equal(quiet.reason, 'quiet');
-    assert.equal(quiet.matched, false);
-    assert.ok(quiet.text.includes('chunk-1'));
+    assert.equal(settled.reason, 'quiet');
+    assert.ok(Date.now() - startQuiet < 1000);
 
-    // waitForOutput aborts cleanly
-    const ac = new AbortController();
-    const waitAborted = manager.waitForOutput(f.session.id, terminalId, {
-      pattern: 'never-happens',
-      timeoutMs: 5000,
-      signal: ac.signal,
-    });
-    setTimeout(() => ac.abort(new Error('cancelled')), 20);
-    await assert.rejects(waitAborted);
+    // Pure control sequence flicker (cursor hide/show) does not reset settleMs infinitely
+    const flickerTimer = setInterval(() => {
+      proc.output('\x1b[?25l\x1b[?25h');
+    }, 30);
+    try {
+      const debounced = await manager.snapshot(f.session.id, terminalId, {
+        settleMs: 150,
+        timeoutMs: 1500,
+      });
+      assert.equal(debounced.reason, 'quiet');
+    } finally {
+      clearInterval(flickerTimer);
+    }
 
-    // waitForOutput resolves on process exit
-    const waitExit = manager.waitForOutput(f.session.id, terminalId, {
-      pattern: 'never-happens',
-      timeoutMs: 3000,
+    // Alternate buffer forces waitForIdle to fall back to settleMs instead of hanging on OSC 133;C
+    proc.output('\x1b[?1049h\x1b[1;1Hnvim content\x1b[10;1HNORMAL');
+    const altIdle = await manager.snapshot(f.session.id, terminalId, {
+      waitForIdle: true,
+      settleMs: 120,
+      timeoutMs: 2000,
     });
-    setTimeout(() => proc.exit(0), 20);
-    const exited = await waitExit;
-    assert.equal(exited.reason, 'exited');
-    assert.equal(exited.matched, false);
+    assert.equal(altIdle.bufferType, 'alternate');
+    assert.equal(altIdle.reason, 'quiet');
+
+    // Exit alternate buffer & emit OSC 133;D;0 -> waitForIdle returns 'idle' immediately
+    proc.output('\x1b[?1049l\x1b]133;D;0\x07');
+    const normalIdle = await manager.snapshot(f.session.id, terminalId, {
+      waitForIdle: true,
+      timeoutMs: 1000,
+    });
+    assert.equal(normalIdle.reason, 'idle');
+    assert.equal(normalIdle.lastExitCode, 0);
   } finally {
     await manager.shutdown();
     await f.dispose();
   }
 });
 
-test('registerTerminalTools registers read-only terminal_list, terminal_read, and terminal_wait with secret redaction', async () => {
-  const registered = new Map<
-    string,
-    {
-      handler: (args: Record<string, unknown>) => Promise<unknown>;
-      extras?: { annotations?: Record<string, unknown> };
-    }
-  >();
-
-  const registration: ToolRegistration = {
-    custom: ((name, _description, _schema, handler, extras) => {
-      registered.set(name, {
-        handler: handler as (args: Record<string, unknown>) => Promise<unknown>,
-        extras: extras as { annotations?: Record<string, unknown> } | undefined,
-      });
-      return { name } as unknown as ToolRegistration['mcpTools'][number];
-    }) as ToolRegistration['custom'],
-    path: z.string(),
-    reason: z.string(),
-    mcpTools: [],
+test('registerTerminalTools enforces atelier.terminal plugin gate and consolidates to terminal_list + terminal_snapshot', async () => {
+  const makeReg = () => {
+    const registered = new Map<
+      string,
+      {
+        handler: (args: Record<string, unknown>) => Promise<unknown>;
+        extras?: { annotations?: Record<string, unknown> };
+      }
+    >();
+    const registration: ToolRegistration = {
+      custom: ((name, _description, _schema, handler, extras) => {
+        registered.set(name, {
+          handler: handler as (args: Record<string, unknown>) => Promise<unknown>,
+          extras: extras as { annotations?: Record<string, unknown> } | undefined,
+        });
+        return { name } as unknown as ToolRegistration['mcpTools'][number];
+      }) as ToolRegistration['custom'],
+      path: z.string(),
+      reason: z.string(),
+      mcpTools: [],
+    };
+    return { registered, registration };
   };
 
   const sessionId = randomUUID();
+  const projectId = randomUUID();
   const terminalId = randomUUID();
-  const runtimeId = randomUUID();
-  const fakeRecord = {
-    runtimeId,
-    terminalId,
-    sessionId,
-    projectId: randomUUID(),
-    workspaceId: null,
-    initialCwd: '/workspace',
-    shellName: 'herdr',
-    cols: 120,
-    rows: 36,
-    state: 'running' as const,
-    createdAt: new Date().toISOString(),
-    exitCode: null,
-    exitSignal: null,
+  let pluginEnabled = false;
+  const ac = new AbortController();
+
+  const stubTerminals = {
+    listForAgent: () => [
+      {
+        terminalId,
+        shellName: 'zsh',
+        state: 'running' as const,
+        cols: 120,
+        rows: 30,
+        initialCwd: '/repo',
+        liveCwd: '/repo',
+        remoteHost: null,
+        bufferType: 'normal' as const,
+        commandPhase: 'prompt' as const,
+        lastExitCode: 0,
+        exitCode: null,
+        awaitingPasswordPrompt: false,
+        createdAt: new Date().toISOString(),
+      },
+    ],
+    snapshot: async () => ({
+      terminalId,
+      shellName: 'zsh',
+      state: 'running' as const,
+      reason: 'immediate' as const,
+      matched: false,
+      bufferType: 'normal' as const,
+      cols: 120,
+      rows: 30,
+      cursor: { row: 2, col: 1 },
+      liveCwd: '/repo',
+      remoteHost: null,
+      commandPhase: 'prompt' as const,
+      lastExitCode: 0,
+      exitCode: null,
+      awaitingPasswordPrompt: false,
+      totalLines: 2,
+      returnedLines: 2,
+      collapsedBlankLines: 0,
+      truncated: false,
+      text: 'ANTHROPIC_API_KEY=sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789\nready',
+    }),
   };
 
-  const ac = new AbortController();
+  // When plugin disabled at registration time, zero tools registered
+  const regDisabled = makeReg();
   registerTerminalTools(
     {
       run: { sessionId } as Parameters<typeof registerTerminalTools>[0]['run'],
+      projectId,
+      allowed: () => true,
+      isPluginEnabled: () => pluginEnabled,
       verifyCurrent: () => {},
       toolSignal: () => ac.signal,
-      terminals: {
-        list: () => ({ runtimeId, terminals: [fakeRecord] }),
-        readScreen: async () => ({
-          terminal: fakeRecord,
-          seq: 12,
-          bufferType: 'normal',
-          cols: 120,
-          rows: 36,
-          totalLines: 3,
-          returnedLines: 3,
-          truncated: false,
-          text: 'token=ghp_1234567890abcdef1234567890abcdef1234\nready',
-        }),
-        waitForOutput: async () => ({
-          terminal: fakeRecord,
-          seq: 13,
-          reason: 'matched',
-          matched: true,
-          bufferType: 'normal',
-          cols: 120,
-          rows: 36,
-          totalLines: 4,
-          returnedLines: 4,
-          truncated: false,
-          text: 'ANTHROPIC_API_KEY=sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789\nlistening',
-        }),
-      },
+      terminals: stubTerminals,
     },
-    registration,
+    regDisabled.registration,
   );
+  assert.equal(regDisabled.registered.size, 0);
 
-  assert.deepEqual([...registered.keys()].sort(), [
+  // When plugin enabled at registration time, registers ONLY terminal_list + terminal_snapshot
+  pluginEnabled = true;
+  const regEnabled = makeReg();
+  registerTerminalTools(
+    {
+      run: { sessionId } as Parameters<typeof registerTerminalTools>[0]['run'],
+      projectId,
+      allowed: () => true,
+      isPluginEnabled: () => pluginEnabled,
+      verifyCurrent: () => {},
+      toolSignal: () => ac.signal,
+      terminals: stubTerminals,
+    },
+    regEnabled.registration,
+  );
+  assert.deepEqual([...regEnabled.registered.keys()].sort(), [
     'terminal_list',
-    'terminal_read',
-    'terminal_wait',
+    'terminal_snapshot',
   ]);
-  for (const [, entry] of registered) {
-    assert.equal(entry.extras?.annotations?.readOnlyHint, true);
-    assert.equal(entry.extras?.annotations?.destructiveHint, false);
-  }
 
-  const listResult = (await registered.get('terminal_list')!.handler({})) as {
-    terminals: Array<{ terminalId: string; shellName: string }>;
+  const snap = (await regEnabled.registered.get('terminal_snapshot')!.handler({})) as {
+    text: string;
   };
-  assert.equal(listResult.terminals.length, 1);
-  assert.equal(listResult.terminals[0]?.shellName, 'herdr');
+  assert.equal(snap.text.includes('sk-ant-api03-'), false);
+  assert.ok(snap.text.includes('ready'));
 
-  // Auto-selects the single terminal when terminalId is omitted and redacts secrets
-  const readResult = (await registered.get('terminal_read')!.handler({})) as { text: string };
-  assert.equal(readResult.text.includes('ghp_1234567890'), false);
-  assert.ok(readResult.text.includes('ready'));
+  // Disabling plugin mid-run blocks execution with 403 PLUGIN_DISABLED
+  pluginEnabled = false;
+  await assert.rejects(regEnabled.registered.get('terminal_list')!.handler({}), {
+    code: 'PLUGIN_DISABLED',
+    status: 403,
+  });
+});
 
-  const waitResult = (await registered.get('terminal_wait')!.handler({
-    pattern: 'listening',
-  })) as { reason: string; text: string };
-  assert.equal(waitResult.reason, 'matched');
-  assert.equal(waitResult.text.includes('sk-ant-api03-'), false);
-  assert.ok(waitResult.text.includes('listening'));
+test('customOutputSummary preserves structured JSON metadata for oversized terminal_snapshot receipts', () => {
+  const bigText = Array.from({ length: 200 }, (_, i) => `log line ${i}: ${'x'.repeat(40)}`).join(
+    '\n',
+  );
+  const receipt = {
+    terminalId: randomUUID(),
+    shellName: 'zsh',
+    state: 'running',
+    reason: 'immediate',
+    matched: false,
+    bufferType: 'normal',
+    cols: 120,
+    rows: 40,
+    cursor: { row: 40, col: 1 },
+    liveCwd: '/repo',
+    remoteHost: null,
+    commandPhase: 'executing',
+    lastExitCode: null,
+    exitCode: null,
+    awaitingPasswordPrompt: false,
+    totalLines: 200,
+    returnedLines: 200,
+    collapsedBlankLines: 0,
+    truncated: false,
+    text: bigText,
+  };
+  const raw = JSON.stringify(receipt);
+  assert.ok(raw.length > 6000);
+
+  const summary = customOutputSummary('mcp__atelier__terminal_snapshot', 'call-123', receipt, raw);
+  assert.ok(summary);
+  const parsed = JSON.parse(summary) as Record<string, unknown>;
+  assert.equal(parsed.terminalId, receipt.terminalId);
+  assert.equal(parsed.reason, 'immediate');
+  assert.deepEqual(parsed.cursor, { row: 40, col: 1 });
+  assert.equal(parsed.commandPhase, 'executing');
+  assert.equal(parsed.truncated, true);
+  assert.equal(typeof parsed.readOutputHint, 'string');
+  assert.ok(String(parsed.text).length < bigText.length);
+  assert.ok(String(parsed.text).includes('log line 199'));
 });
