@@ -981,7 +981,7 @@ export class TrustedHostPluginLoader {
           setRuntimeShortcutPreferences(prev);
           return {
             ok: false,
-            reason: 'error',
+            reason: 'module-unavailable',
             message: err instanceof Error ? err.message : 'Failed to update keymap mode',
           };
         }
