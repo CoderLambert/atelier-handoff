@@ -1,7 +1,7 @@
 /**
  * @file 定义工作台插件系统、内置模块说明、设置管理、外部插件安装与 Tier 2 受信宿主高危确认的双语词条。
  * @implementation 以中英文成对元组维护内置与外部插件分组、状态徽章、权限说明、停用确认、受信宿主风险提示与槽位异常降级文案。
- * @updated 2026-12-22T07:58:00-08:00
+ * @updated 2026-12-23T20:49:00-08:00
  */
 export const plugins = {
   settingsTitle: ['工作台插件', 'Workbench plugins'],
@@ -433,8 +433,14 @@ export const plugins = {
   'code.prevProblem': ['上一个问题', 'Previous Problem'],
   'code.quickFix': ['快速修复...', 'Quick Fix...'],
   'code.autoFixAll': ['自动修复当前文件全部问题', 'Auto Fix All in Current File'],
-  'code.autoFixAllApplied': ['已自动修复当前文件（应用 {{count}} 项修复）', 'Auto-fixed current file ({{count}} fix applied)'],
-  'code.autoFixAllNoop': ['当前文件没有可自动修复的问题', 'No auto-fixable issues in the current file'],
+  'code.autoFixAllApplied': [
+    '已自动修复当前文件（应用 {{count}} 项修复）',
+    'Auto-fixed current file ({{count}} fix applied)',
+  ],
+  'code.autoFixAllNoop': [
+    '当前文件没有可自动修复的问题',
+    'No auto-fixable issues in the current file',
+  ],
   'code.autoFixAllFailed': ['自动修复失败：{{message}}', 'Auto fix failed: {{message}}'],
   'code.contextMenu.goToDefinition': ['转到定义', 'Go to Definition'],
   'code.contextMenu.openDefinitionToSide': ['在侧边打开定义', 'Open Definition to the Side'],
@@ -462,7 +468,10 @@ export const plugins = {
   'code.contextMenu.copyAs': ['复制为', 'Copy As'],
   'code.contextMenu.share': ['共享', 'Share'],
   'code.contextMenu.paste': ['粘贴', 'Paste'],
-  'code.contextMenu.copyWithSyntaxHighlighting': ['复制（含语法高亮）', 'Copy With Syntax Highlighting'],
+  'code.contextMenu.copyWithSyntaxHighlighting': [
+    '复制（含语法高亮）',
+    'Copy With Syntax Highlighting',
+  ],
   'code.contextMenu.commandPalette': ['命令面板', 'Command Palette'],
   'schema.doc': ['文档', 'Schema'],
   'schema.raw': ['JSON', 'JSON'],
@@ -612,6 +621,10 @@ export const plugins = {
   'workbench.activityBar': ['工作台活动栏', 'Workbench activity bar'],
   'workbench.mainRegion': ['工作台主编辑区', 'Workbench main editor area'],
   'workbench.bottomPanelRegion': ['工作台底部面板', 'Workbench bottom panel'],
+  'workbench.splitBottomPanel': ['并排拆分底部面板', 'Split bottom panel side-by-side'],
+  'workbench.closeBottomSplit': ['关闭底部右侧分屏', 'Close right bottom panel split'],
+  'workbench.resizeBottomSplit': ['拖拽调整底部左右分屏比例', 'Resize bottom panel split'],
+  'workbench.secondaryBottomPanelRegion': ['底部右侧面板', 'Secondary bottom panel'],
   'workbench.statusBarRegion': ['工作台状态栏', 'Workbench status bar'],
   'workbench.resizeSidebar': ['拖拽调整工作台侧栏宽度', 'Resize workbench sidebar width'],
   'workbench.resizeBottomPanel': [

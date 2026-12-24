@@ -1,7 +1,7 @@
 /**
  * @file 将内置 PTY 终端模块（atelier.terminal）桥接到工作台 ide-bottom-panel 槽位。
  * @implementation 按需懒加载 TerminalPanel 并自动绑定当前活跃 sessionId/projectId；支持 keepAlive 保活避免切换底部标签时丢失终端进程，仅在底部面板展开且终端标签激活时传递 visible 并开启空态自动创建。
- * @updated 2026-12-22T18:05:00-08:00
+ * @updated 2026-12-23T20:49:00-08:00
  */
 import { lazy, Suspense, useSyncExternalStore } from 'react';
 import type { PluginSlotRenderProps } from '@shared/plugins';
@@ -13,6 +13,7 @@ import type { BuiltinPluginSlotBridgeContext } from './types';
 import {
   buildSlotItemKey,
   resolveActiveSlotKey,
+  resolveSecondaryBottomSlotKey,
   workbenchNavigationStore,
   type WorkbenchNavigationSnapshot,
 } from './workbench/workbench-navigation-store';
@@ -22,13 +23,21 @@ const LazyTerminalPanel = lazy(() => import('@features/terminal'));
 export const TERMINAL_BOTTOM_SLOT_KEY = buildSlotItemKey('atelier.terminal', 'terminal');
 
 export function isWorkbenchTerminalVisible(
-  navState: Pick<WorkbenchNavigationSnapshot, 'mode' | 'bottomPanelOpen' | 'activeBottomPanelKey'>,
+  navState: Pick<
+    WorkbenchNavigationSnapshot,
+    'mode' | 'bottomPanelOpen' | 'activeBottomPanelKey'
+  > & { readonly secondaryBottomPanelKey?: string | null },
   bottomItems: ReadonlyArray<{ readonly pluginId: string; readonly id: string }>,
 ): boolean {
   if (navState.mode !== 'workbench' || !navState.bottomPanelOpen) return false;
-  return (
-    resolveActiveSlotKey(bottomItems, navState.activeBottomPanelKey) === TERMINAL_BOTTOM_SLOT_KEY
+  const primaryKey = resolveActiveSlotKey(bottomItems, navState.activeBottomPanelKey);
+  if (primaryKey === TERMINAL_BOTTOM_SLOT_KEY) return true;
+  const secondaryKey = resolveSecondaryBottomSlotKey(
+    bottomItems,
+    primaryKey,
+    navState.secondaryBottomPanelKey,
   );
+  return secondaryKey === TERMINAL_BOTTOM_SLOT_KEY;
 }
 
 interface TerminalContextState {

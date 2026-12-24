@@ -1,7 +1,7 @@
 /**
  * @file 维护全屏工作台（WorkbenchShell）与会话页双向快切的状态机及四区布局尺寸持久化。
  * @implementation 独立管理 mode（chat/workbench）、来源会话上下文、后台 AI 生成态、侧栏/底栏开关与拖拽尺寸、热卸载确定性回退与按项目隔离重置；零 UI 依赖便于纯函数单测。
- * @updated 2026-12-22T16:05:00-08:00
+ * @updated 2026-12-23T20:49:00-08:00
  */
 const STORAGE_KEY = 'atelier.workbenchShell.v1';
 
@@ -15,6 +15,10 @@ export const MAX_WORKBENCH_SIDEBAR_WIDTH = 380;
 export const MIN_WORKBENCH_BOTTOM_HEIGHT = 140;
 export const DEFAULT_WORKBENCH_BOTTOM_HEIGHT = 240;
 export const MAX_WORKBENCH_BOTTOM_HEIGHT = 520;
+
+export const MIN_WORKBENCH_BOTTOM_SPLIT_RATIO = 20;
+export const DEFAULT_WORKBENCH_BOTTOM_SPLIT_RATIO = 50;
+export const MAX_WORKBENCH_BOTTOM_SPLIT_RATIO = 80;
 
 export const MIN_WORKBENCH_AGENT_WIDTH = 320;
 export const DEFAULT_WORKBENCH_AGENT_WIDTH = 420;
@@ -39,6 +43,8 @@ export interface WorkbenchNavigationSnapshot {
   readonly bottomPanelHeightPx: number;
   readonly bottomPanelMaximized: boolean;
   readonly activeBottomPanelKey: string | null;
+  readonly secondaryBottomPanelKey: string | null;
+  readonly bottomSplitRatio: number;
   readonly activeMainSlotKey: string | null;
   readonly agentSidebarOpen: boolean;
   readonly agentSidebarWidthPx: number;
@@ -49,6 +55,7 @@ interface PersistedWorkbenchShellState {
   sidebarWidthPx?: number;
   bottomPanelOpen?: boolean;
   bottomPanelHeightPx?: number;
+  bottomSplitRatio?: number;
   agentSidebarOpen?: boolean;
   agentSidebarWidthPx?: number;
 }
@@ -66,6 +73,14 @@ export function clampWorkbenchBottomHeight(height: number): number {
   return Math.max(
     MIN_WORKBENCH_BOTTOM_HEIGHT,
     Math.min(MAX_WORKBENCH_BOTTOM_HEIGHT, Math.round(height)),
+  );
+}
+
+export function clampWorkbenchBottomSplitRatio(ratio: number): number {
+  if (!Number.isFinite(ratio)) return DEFAULT_WORKBENCH_BOTTOM_SPLIT_RATIO;
+  return Math.max(
+    MIN_WORKBENCH_BOTTOM_SPLIT_RATIO,
+    Math.min(MAX_WORKBENCH_BOTTOM_SPLIT_RATIO, Math.round(ratio)),
   );
 }
 
@@ -94,6 +109,18 @@ export function resolveActiveSlotKey<T extends { readonly pluginId: string; read
   return first ? `${first.pluginId}:${first.id}` : null;
 }
 
+export function resolveSecondaryBottomSlotKey<
+  T extends { readonly pluginId: string; readonly id: string },
+>(
+  items: readonly T[],
+  primaryKey: string | null,
+  preferredSecondaryKey: string | null | undefined,
+): string | null {
+  if (!preferredSecondaryKey || !primaryKey || preferredSecondaryKey === primaryKey) return null;
+  const exists = items.some((item) => `${item.pluginId}:${item.id}` === preferredSecondaryKey);
+  return exists ? preferredSecondaryKey : null;
+}
+
 export function buildSlotItemKey(pluginId: string, contributionId: string): string {
   return `${pluginId}:${contributionId}`;
 }
@@ -119,6 +146,9 @@ function readPersistedState(): PersistedWorkbenchShellState {
     if (typeof record.bottomPanelHeightPx === 'number') {
       result.bottomPanelHeightPx = clampWorkbenchBottomHeight(record.bottomPanelHeightPx);
     }
+    if (typeof record.bottomSplitRatio === 'number') {
+      result.bottomSplitRatio = clampWorkbenchBottomSplitRatio(record.bottomSplitRatio);
+    }
     if (typeof record.agentSidebarOpen === 'boolean') {
       result.agentSidebarOpen = record.agentSidebarOpen;
     }
@@ -139,6 +169,7 @@ function writePersistedState(snapshot: WorkbenchNavigationSnapshot): void {
       sidebarWidthPx: snapshot.sidebarWidthPx,
       bottomPanelOpen: snapshot.bottomPanelOpen,
       bottomPanelHeightPx: snapshot.bottomPanelHeightPx,
+      bottomSplitRatio: snapshot.bottomSplitRatio,
       agentSidebarOpen: snapshot.agentSidebarOpen,
       agentSidebarWidthPx: snapshot.agentSidebarWidthPx,
     };
@@ -168,6 +199,8 @@ export class WorkbenchNavigationStore {
       bottomPanelHeightPx: persisted.bottomPanelHeightPx ?? DEFAULT_WORKBENCH_BOTTOM_HEIGHT,
       bottomPanelMaximized: false,
       activeBottomPanelKey: null,
+      secondaryBottomPanelKey: null,
+      bottomSplitRatio: persisted.bottomSplitRatio ?? DEFAULT_WORKBENCH_BOTTOM_SPLIT_RATIO,
       activeMainSlotKey: null,
       agentSidebarOpen: persisted.agentSidebarOpen ?? true,
       agentSidebarWidthPx: persisted.agentSidebarWidthPx ?? DEFAULT_WORKBENCH_AGENT_WIDTH,
@@ -312,7 +345,68 @@ export class WorkbenchNavigationStore {
   setActiveBottomPanelKey = (key: string | null): void => {
     if (this.snapshot.activeBottomPanelKey === key && this.snapshot.bottomPanelOpen) return;
     const openChanged = !this.snapshot.bottomPanelOpen;
+    if (key && this.snapshot.secondaryBottomPanelKey === key) {
+      this.update(
+        {
+          activeBottomPanelKey: key,
+          secondaryBottomPanelKey: this.snapshot.activeBottomPanelKey,
+          bottomPanelOpen: true,
+        },
+        openChanged,
+      );
+      return;
+    }
     this.update({ activeBottomPanelKey: key, bottomPanelOpen: true }, openChanged);
+  };
+
+  setSecondaryBottomPanelKey = (key: string | null): void => {
+    if (key && key === this.snapshot.activeBottomPanelKey) return;
+    if (this.snapshot.secondaryBottomPanelKey === key && (!key || this.snapshot.bottomPanelOpen)) {
+      return;
+    }
+    const openChanged = Boolean(key && !this.snapshot.bottomPanelOpen);
+    this.update(
+      {
+        secondaryBottomPanelKey: key,
+        ...(key ? { bottomPanelOpen: true } : {}),
+      },
+      openChanged,
+    );
+  };
+
+  openBottomSplit = (
+    preferredSecondaryKey?: string | null,
+    availableKeys: readonly string[] = [],
+    resolvedPrimaryKey?: string | null,
+  ): void => {
+    const primaryKey =
+      resolvedPrimaryKey ?? this.snapshot.activeBottomPanelKey ?? availableKeys[0] ?? null;
+    if (!primaryKey) return;
+    const candidate =
+      preferredSecondaryKey && preferredSecondaryKey !== primaryKey
+        ? preferredSecondaryKey
+        : (availableKeys.find((k) => k !== primaryKey) ?? null);
+    if (!candidate) return;
+    const openChanged = !this.snapshot.bottomPanelOpen;
+    this.update(
+      {
+        activeBottomPanelKey: primaryKey,
+        secondaryBottomPanelKey: candidate,
+        bottomPanelOpen: true,
+      },
+      openChanged,
+    );
+  };
+
+  closeBottomSplit = (): void => {
+    if (this.snapshot.secondaryBottomPanelKey === null) return;
+    this.update({ secondaryBottomPanelKey: null });
+  };
+
+  setBottomSplitRatio = (ratio: number): void => {
+    const next = clampWorkbenchBottomSplitRatio(ratio);
+    if (this.snapshot.bottomSplitRatio === next) return;
+    this.update({ bottomSplitRatio: next }, true);
   };
 
   setActiveMainSlotKey = (key: string | null): void => {
