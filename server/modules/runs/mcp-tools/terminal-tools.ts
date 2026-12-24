@@ -136,7 +136,11 @@ function sanitizeTerminalText(raw: string): {
 }
 
 function isEscapeInterrupt(action: TerminalInputAction | undefined): boolean {
-  return action?.type === 'key' && (action.key === 'Ctrl+C' || action.key === 'Escape');
+  return (
+    action?.type === 'key' &&
+    (action.key === 'Ctrl+C' || action.key === 'Escape') &&
+    (action.repeat ?? 1) === 1
+  );
 }
 
 function formatActionItem(action: TerminalInputAction): string {

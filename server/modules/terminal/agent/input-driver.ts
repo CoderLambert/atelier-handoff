@@ -33,7 +33,11 @@ const CTRL_KEY_REGEX = /^Ctrl\+([A-Za-z[\]])$/;
 const ALT_KEY_REGEX = /^Alt\+([\x20-\x7e])$/;
 
 export function isEscapeInterruptAction(action: TerminalInputAction | undefined): boolean {
-  return action?.type === 'key' && (action.key === 'Ctrl+C' || action.key === 'Escape');
+  return (
+    action?.type === 'key' &&
+    (action.key === 'Ctrl+C' || action.key === 'Escape') &&
+    (action.repeat ?? 1) === 1
+  );
 }
 
 export function encodeTerminalKey(key: TerminalInputKey, modes: TerminalModesSnapshot): string {

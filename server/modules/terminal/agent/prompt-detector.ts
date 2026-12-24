@@ -25,7 +25,7 @@ const INTERACTIVE_INPUT_PROMPT_PATTERNS: readonly RegExp[] = [
   /\[(?:Y\/n|y\/N|y\/n|Y\/N|yes\/no)\]\s*[:：?？]?$/u,
   /\((?:Y\/n|y\/N|y\/n|Y\/N|yes\/no|yes\/no\/\[fingerprint\])\)\s*[:：?？]?$/iu,
   /(?:\(|\[)default=[^\]\)\r\n]{1,32}(?:\)|\])\s*[:：?？]?$/iu,
-  /\b(?:Proceed with installation|Do you want to continue|Continue|Overwrite|Replace [^\r\n]{1,80})\?\s*(?:\[[^\]]{1,16}\])?$/iu,
+  /\b(?:Proceed with installation|Do you want to continue|Continue|Overwrite|Replace [^\r\n]{1,80})\?\s*(?:\[[^\]]{1,16}\])?\s*[:：]?$/iu,
   /\bPress (?:Enter|RETURN|any key) to continue\b[^\r\n]{0,24}$/iu,
   /(?:按(?:回车|Enter|任意键)继续|是否继续|确认继续)\s*(?:[?？:：]|\([yYnN/]+\)|\[[yYnN/]+\])?$/iu,
 ];

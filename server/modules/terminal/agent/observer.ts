@@ -5,6 +5,7 @@
  */
 import { createHash } from 'node:crypto';
 import { AppError } from '#shared/errors.js';
+import { redactSecrets } from '#server/infra/tools/secret-redaction.js';
 import type {
   AgentTerminalListItem,
   TerminalSnapshotOptions,
@@ -116,7 +117,7 @@ function toSnapshotResult(
   sinceHash?: string,
 ): TerminalSnapshotResult {
   const record = entry.snapshotRecord();
-  const screenHash = computeScreenHash(data.text);
+  const screenHash = computeScreenHash(redactSecrets(data.text, 'diagnostic'));
   const unchanged = Boolean(sinceHash && sinceHash === screenHash);
   const now = Date.now();
   const commandElapsedMs =
@@ -491,10 +492,11 @@ export async function captureTerminalSnapshot(
           finish('idle', false);
           return;
         }
-        if (!useQuietSettle && !matcher) {
-          scheduleOscPasswordCheck();
-          scheduleInputPromptCheck();
-        }
+      }
+
+      if (!useQuietSettle && !matcher && entry.screen) {
+        scheduleOscPasswordCheck();
+        scheduleInputPromptCheck();
       }
     });
   });
