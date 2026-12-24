@@ -1,7 +1,7 @@
 /**
  * @file 用目标 Node 验证已暂存终端运行依赖。
  * @implementation 编译后从 runtime 工作目录执行，检查真实 PTY、尺寸、退出、屏幕快照和 WebSocket 回环。
- * @updated 2026-11-26T01:30:00+08:00
+ * @updated 2026-12-23T22:05:00-08:00
  */
 // This controller is compiled outside the app and evaluated by the staged Node.
 // Its bare imports must resolve only from that runtime, never the source checkout.
@@ -15,6 +15,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { spawn } from 'node-pty';
 import headless from '@xterm/headless';
 import { SerializeAddon } from '@xterm/addon-serialize';
+import { Unicode11Addon } from '@xterm/addon-unicode11';
 import WebSocket, { WebSocketServer } from 'ws';
 
 async function bounded<T>(pending: Promise<T>, label: string, milliseconds = 5_000): Promise<T> {
@@ -128,6 +129,10 @@ async function probeScreen(): Promise<true> {
   const serializer = new SerializeAddon();
   try {
     original.loadAddon(serializer);
+    original.loadAddon(new Unicode11Addon());
+    original.unicode.activeVersion = '11';
+    restored.loadAddon(new Unicode11Addon());
+    restored.unicode.activeVersion = '11';
     await bounded(
       new Promise<void>((resolve) => original.write('\x1b[31mTerminal 终端 ✓\x1b[0m\r\n', resolve)),
       'headless parse',

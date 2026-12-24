@@ -152,10 +152,17 @@ test('preview drops only the PTY runtime tree and all three dependency declarati
       ws: '8.23.0',
       '@xterm/headless': '6.0.0',
       '@xterm/addon-serialize': '0.14.0',
+      '@xterm/addon-unicode11': '0.9.0',
     },
   };
   const release = {
-    runtimeDependencyRoots: ['node-pty', 'ws', '@xterm/headless', '@xterm/addon-serialize'],
+    runtimeDependencyRoots: [
+      'node-pty',
+      'ws',
+      '@xterm/headless',
+      '@xterm/addon-serialize',
+      '@xterm/addon-unicode11',
+    ],
     runtimeDependencies: [
       {
         name: 'node-pty',
@@ -182,6 +189,12 @@ test('preview drops only the PTY runtime tree and all three dependency declarati
         files: ['package.json', 'lib/addon-serialize.js'],
       },
       {
+        name: '@xterm/addon-unicode11',
+        version: '0.9.0',
+        path: 'node_modules/@xterm/addon-unicode11',
+        files: ['package.json', 'lib/addon-unicode11.js'],
+      },
+      {
         name: 'node-addon-api',
         version: '7.1.1',
         path: 'node_modules/node-addon-api',
@@ -200,16 +213,22 @@ test('preview drops only the PTY runtime tree and all three dependency declarati
     name: 'fixture-runtime',
     version: '0.2.0',
     type: 'module',
-    dependencies: { ws: '8.23.0', '@xterm/headless': '6.0.0', '@xterm/addon-serialize': '0.14.0' },
+    dependencies: {
+      ws: '8.23.0',
+      '@xterm/headless': '6.0.0',
+      '@xterm/addon-serialize': '0.14.0',
+      '@xterm/addon-unicode11': '0.9.0',
+    },
   });
   assert.deepEqual(preview.runtimeDependencyRoots, [
     'ws',
     '@xterm/headless',
     '@xterm/addon-serialize',
+    '@xterm/addon-unicode11',
   ]);
   assert.deepEqual(
     preview.runtimeDependencies.map((item) => item.name),
-    ['ws', '@xterm/headless', '@xterm/addon-serialize', 'node-addon-api'],
+    ['ws', '@xterm/headless', '@xterm/addon-serialize', '@xterm/addon-unicode11', 'node-addon-api'],
   );
   assert.deepEqual(preview.terminal, { supported: false, reason: 'platform-unsupported' });
   assert.equal(manifest.dependencies['node-pty'], '1.1.0', 'Source manifest must not be mutated');
@@ -240,7 +259,12 @@ test(
     try {
       const { selectPtyPackageFiles, terminalProbeResultSchema } = await resources();
       await writeFile(join(runtime, 'package.json'), '{"type":"module"}');
-      for (const name of ['ws', '@xterm/headless', '@xterm/addon-serialize']) {
+      for (const name of [
+        'ws',
+        '@xterm/headless',
+        '@xterm/addon-serialize',
+        '@xterm/addon-unicode11',
+      ]) {
         await cp(join(root, 'node_modules', name), join(runtime, 'node_modules', name), {
           recursive: true,
         });

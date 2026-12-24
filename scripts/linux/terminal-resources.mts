@@ -1,7 +1,7 @@
 /**
  * @file 定义终端发行资源与非 Linux 候选的裁剪规则。
  * @implementation 只选取 Linux x64 PTY 运行文件，核对 ELF 和清单，并同步候选包的依赖声明。
- * @updated 2026-11-26T01:30:00+08:00
+ * @updated 2026-12-23T22:05:00-08:00
  */
 import { lstat, open, readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -12,6 +12,7 @@ export const terminalRuntimeVersions = {
   ws: '8.23.0',
   '@xterm/headless': '6.0.0',
   '@xterm/addon-serialize': '0.14.0',
+  '@xterm/addon-unicode11': '0.9.0',
 } as const;
 export const ptyPackagePath = 'node_modules/node-pty';
 export const ptyNativeBinding = 'build/Release/pty.node';

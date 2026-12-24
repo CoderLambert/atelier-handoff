@@ -1,7 +1,7 @@
 /**
  * @file 为 xterm 解析工作台主题及 ANSI 色板。
  * @implementation 提供经典亮色与 TokyoNight 暗色 ANSI 色板及 Nerd Font 字体栈，并将工作台的表面、文字和选区颜色动态映射到 xterm。
- * @updated 2026-12-23T21:55:00-08:00
+ * @updated 2026-12-23T22:05:00-08:00
  */
 import type { ITheme } from '@xterm/xterm';
 
@@ -70,6 +70,10 @@ const darkAnsi = {
   brightCyan: '#7dcfff',
   brightWhite: '#c0caf5',
 } satisfies ITheme;
+
+export function resolveTerminalContrastRatio(container: HTMLElement): number {
+  return getComputedStyle(container).colorScheme === 'dark' ? 1 : 4.5;
+}
 
 export function resolveTerminalTheme(container: HTMLElement): ITheme {
   const style = getComputedStyle(container);

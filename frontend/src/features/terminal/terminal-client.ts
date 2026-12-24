@@ -1,7 +1,7 @@
 /**
  * @file 持有人工终端的解析器、连接与可移动视图。
  * @implementation 有界注册表按 runtime/terminal 唯一建实例，视图租约管理 DOM，输出分批解析并即时处理输入回执。剪贴板复制读取当前选区，粘贴前核对连接、视图租约和输入焦点。
- * @updated 2026-12-23T21:55:00-08:00
+ * @updated 2026-12-23T22:05:00-08:00
  */
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
@@ -22,7 +22,11 @@ import {
   subscribeTerminalRuntime,
   type TerminalDisposeScope,
 } from '@/use-query/terminal/runtime-lifecycle';
-import { resolveTerminalTheme, TERMINAL_FONT_FAMILY } from './terminal-theme';
+import {
+  resolveTerminalContrastRatio,
+  resolveTerminalTheme,
+  TERMINAL_FONT_FAMILY,
+} from './terminal-theme';
 
 type OrderedTerminalFrame = Exclude<TerminalServerFrame, { type: 'inputAccepted' }>;
 
@@ -215,8 +219,8 @@ export class TerminalClientSession {
           cursorStyle: 'block',
           cursorBlink: false,
           disableStdin: true,
-          // Preserve authentic 24-bit truecolor and TUI palettes without xterm contrast mutation.
-          minimumContrastRatio: 1,
+          // Preserve authentic 24-bit truecolor in dark themes while keeping WCAG contrast in light theme.
+          minimumContrastRatio: resolveTerminalContrastRatio(this.container),
           theme: resolveTerminalTheme(this.container),
         });
         this.fitAddon = new FitAddon();
@@ -224,8 +228,10 @@ export class TerminalClientSession {
         const unicode11Addon = new Unicode11Addon();
         this.terminal.loadAddon(unicode11Addon);
         this.terminal.unicode.activeVersion = '11';
+        const isMacPlatform = /Mac|iPhone|iPad/.test(navigator.platform);
         this.terminal.loadAddon(
           new WebLinksAddon((event, uri) => {
+            if (!(isMacPlatform ? event.metaKey : event.ctrlKey)) return;
             if (!/^https?:\/\//i.test(uri)) return;
             event.preventDefault();
             window.open(uri, '_blank', 'noopener,noreferrer');
@@ -328,6 +334,7 @@ export class TerminalClientSession {
     const theme = document.documentElement.dataset.theme;
     if (!this.terminal || !this.container.isConnected || this.appliedTheme === theme) return;
     this.terminal.options.theme = resolveTerminalTheme(this.container);
+    this.terminal.options.minimumContrastRatio = resolveTerminalContrastRatio(this.container);
     this.appliedTheme = theme;
   }
   clear(): void {
