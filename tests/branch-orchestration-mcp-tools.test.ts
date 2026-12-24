@@ -110,7 +110,7 @@ function createSampleSummary(
         projectId: 'proj-1',
         title: 'Parallel Auth & UI',
         parentBranch: 'main',
-        status: 'running',
+        status: 'active',
         autoScheduled: true,
         nextPollInSec: 12,
         unacknowledgedEventCount: 1,
@@ -128,11 +128,11 @@ function createSampleSummary(
             turnCount: 1,
             maxTurns: 3,
             pendingApproval: {
+              id: 'appr-1',
               detectedAt: '2026-12-23T05:01:00.000Z',
-              kind: 'command',
               summary: 'Run npm test',
-              rawSnippet: 'Allow command: npm test',
               riskLevel: 'low',
+              actions: [{ role: 'button', name: 'Allow', kind: 'approve' }],
             },
             stalled: false,
             stalledSince: null,
@@ -284,9 +284,10 @@ test('UT-11: unmounted on scheduled runs or when atelier.browser plugin is disab
       prompt: '查看当前并行分支波次状态',
       scheduleMeta: {
         taskId: 'sch-1',
-        runId: 'sch-run-1',
-        triggerKind: 'cron',
-      } as Run['scheduleMeta'],
+        taskName: 'Monitor Wave',
+        triggerKind: 'scheduled',
+        scheduledFor: '2026-12-23T05:00:00.000Z',
+      },
     },
     branchOrchestration: { hasActiveWaves: () => true },
   });
@@ -304,7 +305,7 @@ test('UT-11: unmounted on scheduled runs or when atelier.browser plugin is disab
 
 test('UT-11: mounts on prompt intent even without active waves, and hides branch_wave_act in plan mode', () => {
   const planHost = createHost({
-    run: { mode: 'plan', prompt: '检查一下刚才创建的并行分支波次进度' },
+    run: { mode: 'readonly', prompt: '检查一下刚才创建的并行分支波次进度' },
     branchOrchestration: { hasActiveWaves: () => false },
   });
   assert.equal(shouldRegisterBranchOrchestrationTools(planHost.host), true);
@@ -344,10 +345,10 @@ test('UT-11: branch_wave_status returns compact payload with scheduler metadata 
   assert.equal(firstPayload.cooldownRemainingSec, 0);
   const waves = firstPayload.waves as Array<{ tasks: Array<Record<string, unknown>> }>;
   assert.equal(waves.length, 1);
-  assert.equal(waves[0].tasks[0].branchName, 'feat/oauth-login');
-  assert.equal(waves[0].tasks[0].commitSha, '12345678');
-  assert.equal(waves[0].tasks[0].turn, '1/3');
-  assert.equal(waves[0].tasks[0].pendingApproval, 'Run npm test');
+  assert.equal(waves[0]?.tasks[0]?.branchName, 'feat/oauth-login');
+  assert.equal(waves[0]?.tasks[0]?.commitSha, '12345678');
+  assert.equal(waves[0]?.tasks[0]?.turn, '1/3');
+  assert.equal(waves[0]?.tasks[0]?.pendingApproval, 'Run npm test');
 
   const second = await statusTool.invoke({ refresh: true });
   assert.equal(second.isError, undefined);
@@ -392,7 +393,7 @@ test('UT-11: branch_wave_act verify triggers host.approve and follow_up verifies
   assert.equal(verifyResult.isError, undefined);
   assert.equal(calls.approve.length, 1, 'verify must request host.approve');
   assert.equal(calls.verify.length, 1);
-  assert.equal(calls.verify[0].fetchRemote, true);
+  assert.equal(calls.verify[0]?.fetchRemote, true);
 
   const followUpResult = await actTool.invoke({
     action: 'follow_up',

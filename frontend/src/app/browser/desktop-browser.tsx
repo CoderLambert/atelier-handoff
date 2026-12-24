@@ -13,7 +13,6 @@ import {
   ArrowLeft,
   ArrowRight,
   Bot,
-  GitBranch,
   Globe,
   Home,
   Plus,

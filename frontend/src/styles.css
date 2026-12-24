@@ -17,6 +17,11 @@
 
 :root {
   color-scheme: light;
+  --ui-terminal-bg: #1a1b26;
+  --ui-terminal-fg: #c0caf5;
+  --ui-terminal-close-bg: rgba(26, 27, 38, 0.88);
+  --ui-terminal-scrollbar-thumb: rgba(169, 177, 214, 0.22);
+  --ui-terminal-scrollbar-thumb-hover: rgba(169, 177, 214, 0.42);
 
   /* Obsidian Studio Palette */
   --ui-theme-obsidian-background: #f4f5f8;
@@ -720,4 +725,27 @@
       transition: none;
     }
   }
+}
+
+.terminal-tabs::-webkit-scrollbar,
+.wb-bottom-tabs::-webkit-scrollbar {
+  display: none;
+}
+.terminal-client .xterm-viewport {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ui-terminal-scrollbar-thumb) transparent;
+}
+.terminal-client .xterm-viewport::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.terminal-client .xterm-viewport::-webkit-scrollbar-track {
+  background: transparent;
+}
+.terminal-client .xterm-viewport::-webkit-scrollbar-thumb {
+  background: var(--ui-terminal-scrollbar-thumb);
+  border-radius: 3px;
+}
+.terminal-client .xterm-viewport::-webkit-scrollbar-thumb:hover {
+  background: var(--ui-terminal-scrollbar-thumb-hover);
 }

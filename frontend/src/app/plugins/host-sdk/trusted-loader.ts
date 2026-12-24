@@ -976,7 +976,7 @@ export class TrustedHostPluginLoader {
         try {
           const saved = await patchShortcutPreferences(optimistic);
           setRuntimeShortcutPreferences(saved);
-          return { ok: true };
+          return { ok: true, data: undefined };
         } catch (err) {
           setRuntimeShortcutPreferences(prev);
           return {

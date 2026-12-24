@@ -20,6 +20,7 @@ import type { DesktopBrowserBridge, DesktopBrowserState } from '@shared/desktop/
 import type { CloudSessionLaunchResultItem } from '@shared/desktop/cloud-sessions';
 import { useUiTranslation } from '@/i18n';
 import { useLaunchCloudSessions } from '@/use-query/browser/use-launch-cloud-sessions';
+import { CLOUD_SESSION_STATUS_I18N_KEY } from './multi-slot-control-bar';
 import { SegmentedRadioGroup } from './segmented-radio-group';
 
 interface DraftTask {
@@ -60,8 +61,7 @@ export function CloudSessionLauncherDialog({
   const launch = useLaunchCloudSessions();
 
   function statusLabel(status: CloudSessionLaunchResultItem['status']): string {
-    const statusKey = status.replace(/_([a-z])/g, (_, ch: string) => ch.toUpperCase());
-    return t(`cloudSessions.status.${statusKey}`);
+    return t(CLOUD_SESSION_STATUS_I18N_KEY[status]);
   }
 
   function updateTask(id: string, patch: Partial<Pick<DraftTask, 'branchName' | 'promptText'>>) {

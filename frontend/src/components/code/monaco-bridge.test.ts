@@ -294,7 +294,7 @@ test('attachModelToBackendLsp ref-counts shared ITextModel across split panes', 
     },
     getDiagnostics: async () => {
       diagFetchCalls += 1;
-      return { diagnostics: [] };
+      return { projectId: 'proj-split', total: 0, truncated: false, diagnostics: [] };
     },
     subscribeDiagnostics: () => {
       subCalls += 1;

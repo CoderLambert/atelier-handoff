@@ -65,6 +65,7 @@ import {
   useVerifyBranchTask,
 } from '@/use-query/browser/use-branch-orchestration';
 import { formatAttentionBadge } from './multi-slot-control-bar';
+import { BRANCH_TASK_STATUS_I18N_KEY, CLOUD_SESSION_STATUS_I18N_KEY } from './multi-slot-control-bar';
 import { SegmentedRadioGroup } from './segmented-radio-group';
 
 interface DraftWaveTask {
@@ -226,8 +227,7 @@ export function BranchWaveDialog({
   }, [selectedWaveId, waves]);
 
   function taskStatusLabel(status: BranchTaskStatus): string {
-    const statusKey = status.replace(/_([a-z])/g, (_, ch: string) => ch.toUpperCase());
-    return t(`branchWaves.status.${statusKey}`);
+    return t(BRANCH_TASK_STATUS_I18N_KEY[status]);
   }
 
   function updateDraftTask(id: string, patch: Partial<Omit<DraftWaveTask, 'id'>>) {
@@ -318,7 +318,7 @@ export function BranchWaveDialog({
         },
       });
       const summary = res.results
-        .map((item) => `${item.branchName}: ${t(`cloudSessions.status.${item.status.replace(/_([a-z])/g, (_, ch: string) => ch.toUpperCase())}`)}`)
+        .map((item) => `${item.branchName}: ${t(CLOUD_SESSION_STATUS_I18N_KEY[item.status])}`)
         .join(' | ');
       onStatusChange?.(summary || null);
     } catch (error) {

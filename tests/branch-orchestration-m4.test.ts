@@ -777,12 +777,16 @@ describe('M4 CloudSessionWatcher (3-signal >=10s settling, approval bubbling, fo
       ],
     });
     const task = detail.tasks[0];
+    assert.ok(task);
     repo.upsertTask({
       ...task,
       status: 'running',
       cloudBinding: {
         providerId: 'gemini-web',
         entryUrl: 'https://gemini.google.com/app',
+        sessionKind: 'task',
+        launchMode: 'auto-send',
+        repoConnected: true,
         tabId: '44444444-4444-4444-8444-444444444444',
         turnCount: 1,
         maxTurns: 3,
@@ -883,12 +887,17 @@ describe('M4 CloudSessionWatcher (3-signal >=10s settling, approval bubbling, fo
       ],
     });
     const [task1, task2] = detail.tasks;
+    assert.ok(task1);
+    assert.ok(task2);
     repo.upsertTask({
       ...task1,
       status: 'running',
       cloudBinding: {
         providerId: 'gemini-web',
         entryUrl: 'https://gemini.google.com/app',
+        sessionKind: 'task',
+        launchMode: 'auto-send',
+        repoConnected: true,
         tabId: '55555555-5555-4555-8555-555555555555',
         turnCount: 1,
         maxTurns: 3,
@@ -900,6 +909,9 @@ describe('M4 CloudSessionWatcher (3-signal >=10s settling, approval bubbling, fo
       cloudBinding: {
         providerId: 'gemini-web',
         entryUrl: 'https://gemini.google.com/app',
+        sessionKind: 'task',
+        launchMode: 'auto-send',
+        repoConnected: true,
         tabId: '66666666-6666-4666-8666-666666666666',
         turnCount: 1,
         maxTurns: 3,
@@ -914,6 +926,7 @@ describe('M4 CloudSessionWatcher (3-signal >=10s settling, approval bubbling, fo
 
     const deltaResult = await service.dispatchDesignDocDelta('proj-minor', detail.wave.id, {
       items: [{ taskId: task1.id, promptText: 'Delta update during follow-up' }],
+      extendMaxTurns: true,
     });
     assert.equal(deltaResult.results.length, 1);
     assert.equal(deltaResult.results[0]?.ok, false);

@@ -6,7 +6,8 @@
 import { useState, type RefObject } from 'react';
 import { Bot, ExternalLink, GitBranch, Globe, RotateCw, X } from 'lucide-react';
 import type { ActiveWaveTaskSummary } from '@shared/branch-orchestration';
-import type { DesktopBrowserTab } from '@shared/desktop/browser';
+import type { DesktopBrowserState } from '@shared/desktop/browser';
+type DesktopBrowserTab = DesktopBrowserState['tabs'][number];
 import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 import { usePollWaveCloudTasks } from '@/use-query/browser/use-branch-orchestration';

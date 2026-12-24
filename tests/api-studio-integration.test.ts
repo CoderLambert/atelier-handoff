@@ -470,6 +470,7 @@ paths:
           DiffBlock: stubComponent as never,
           SchemaViewer: stubComponent as never,
           FilePreview: stubComponent as never,
+          SplitPane: stubComponent as never,
         },
       },
       commands: {

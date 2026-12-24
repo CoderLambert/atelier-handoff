@@ -828,11 +828,11 @@ body {
 }
 .monaco-editor .monaco-hover .markdown-hover > .hover-contents:not(.code-hover-contents) {
   max-width: min(760px, 85vw);
-  font-size: 12.5px;
+  font-size: var(--text-xs);
   line-height: 1.55;
 }
 .monaco-editor .monaco-hover .monaco-tokenized-source {
-  font-size: 12.5px;
+  font-size: var(--text-xs);
   line-height: 1.55;
   white-space: pre-wrap;
   word-break: break-word;

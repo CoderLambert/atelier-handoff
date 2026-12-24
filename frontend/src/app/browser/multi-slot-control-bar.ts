@@ -4,8 +4,17 @@
  * @updated 2026-12-23T05:59:00-08:00
  */
 import type { ActiveWaveTaskSummary, BranchTaskStatus } from '@shared/branch-orchestration';
+import type { CloudSessionLaunchResultItem } from '@shared/desktop/cloud-sessions';
 
 export type GridLayoutMode = '1x1' | '2x1' | '2x2';
+
+export const CLOUD_SESSION_STATUS_I18N_KEY = {
+  prefilled: 'cloudSessions.status.prefilled',
+  sent: 'cloudSessions.status.sent',
+  needs_human_auth: 'cloudSessions.status.needsHumanAuth',
+  fallback_clipboard: 'cloudSessions.status.fallbackClipboard',
+  failed: 'cloudSessions.status.failed',
+} as const satisfies Record<CloudSessionLaunchResultItem['status'], string>;
 
 export const BRANCH_TASK_STATUS_I18N_KEY = {
   draft: 'branchWaves.status.draft',

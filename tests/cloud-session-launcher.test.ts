@@ -433,6 +433,7 @@ describe('POST /api/cloud-sessions/launch route', () => {
       removeListener() {
         return this;
       },
+      writableEnded: false,
       writeHead(code: number) {
         statusCode = code;
         return this;
