@@ -1,7 +1,7 @@
 /**
  * @file 持有人工终端的解析器、连接与可移动视图。
  * @implementation 有界注册表按 runtime/terminal 唯一建实例，视图租约管理 DOM，输出分批解析并即时处理输入回执。剪贴板复制读取当前选区，粘贴前核对连接、视图租约和输入焦点。
- * @updated 2026-12-23T20:42:00-08:00
+ * @updated 2026-12-23T21:00:00-08:00
  */
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
@@ -192,7 +192,7 @@ export class TerminalClientSession {
     this.view = view;
     view.append(this.container);
     this.syncTheme();
-    const measure = () => {
+    const measure = (immediate = false) => {
       if (lease !== this.lease || !view.isConnected) return;
       const bounds = view.getBoundingClientRect();
       if (bounds.width <= 0 || bounds.height <= 0) return;
@@ -225,11 +225,11 @@ export class TerminalClientSession {
         this.terminal.onBinary((data) => this.sendBinary(data));
         void this.connect();
       }
-      this.scheduleFit();
+      this.scheduleFit(immediate);
     };
-    measure();
+    measure(true);
     return {
-      fit: measure,
+      fit: () => measure(false),
       focus: () => {
         if (lease === this.lease) this.focus();
       },
@@ -518,7 +518,7 @@ export class TerminalClientSession {
       this.writable = frame.writable;
       if (this.terminal) this.terminal.options.disableStdin = !this.writable;
       this.publish({ phase: 'connected', errorCode: undefined });
-      this.scheduleFit();
+      this.scheduleFit(true);
       if (
         this.focusPending &&
         this.view &&
@@ -672,11 +672,11 @@ export class TerminalClientSession {
     if (this.send({ type: 'resize', attachmentId: this.attachmentId, commandSeq, cols, rows }))
       this.lastResize = { cols, rows };
   }
-  private scheduleFit(): void {
+  private scheduleFit(immediate = false): void {
     clearTimeout(this.fitTimer);
     this.fitTimer = undefined;
     cancelAnimationFrame(this.fitFrame);
-    if (!this.lastResize) {
+    if (immediate || !this.lastResize) {
       this.fitFrame = requestAnimationFrame(() => this.runFit());
       return;
     }

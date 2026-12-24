@@ -1,7 +1,7 @@
 /**
  * @file 编排终端面板的显式创建、分屏分组、空态自动创建、选择与关闭。
  * @implementation 绑定点击时的运行时和会话目录，列表加载后消费一次启动意图或按作用域自动创建默认终端；维护与服务端列表同步的分屏终端组（横向/纵向）与焦点切换，用户主动关闭最后一个终端后记录空态防复活。
- * @updated 2026-12-23T20:45:00-08:00
+ * @updated 2026-12-23T21:00:00-08:00
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { TerminalRecord } from '@shared/terminal';
@@ -437,8 +437,12 @@ export function useTerminalWorkspace(scope: TerminalScope, launch?: TerminalLaun
     try {
       const result = await close.mutateAsync(terminal);
       if (result.state === 'closed') {
+        const wasActive = selected?.terminalId === terminal.terminalId;
         forgetTerminalClient(terminal);
         removeTerminalFromLayout(terminal.runtimeId, terminal.sessionId, terminal.terminalId);
+        if (wasActive && !closingLast && mounted.current) {
+          setFocusRequest((current) => current + 1);
+        }
       }
       return result;
     } catch (error) {

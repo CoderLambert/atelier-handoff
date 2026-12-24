@@ -1,7 +1,7 @@
 /**
  * @file 渲染宿主托管的全屏独立四区工作台（WorkbenchShell）。
  * @implementation 统一编排顶部「← 返回对话」上下文胶囊、左侧活动栏 + ide-sidebar、右侧共享 ide-main 无滚动条多标签区、底部 ide-bottom-panel（支持 keepAlive 保活与最大化）与底部统一状态栏；各插件视图均独立包裹 PluginErrorBoundary。
- * @updated 2026-12-23T20:50:00-08:00
+ * @updated 2026-12-23T21:02:00-08:00
  */
 import {
   type ComponentType,
@@ -31,7 +31,6 @@ import {
   PanelRight,
   X,
 } from 'lucide-react';
-import { Group, Panel, Separator } from 'react-resizable-panels';
 import type { PluginSlotRenderProps, PluginSurfaceRenderProps } from '@shared/plugins';
 import { Button } from '@components/ui/button';
 import {
@@ -202,7 +201,15 @@ export function WorkbenchShell({
   }, []);
   const activityRefs = useRef(new Map<string, HTMLButtonElement>());
   const bottomTabRefs = useRef(new Map<string, HTMLButtonElement>());
+  const secondaryBottomTabRefs = useRef(new Map<string, HTMLButtonElement>());
+  const bottomContentRef = useRef<HTMLDivElement | null>(null);
   const mainTabRefs = useRef(new Map<string, HTMLButtonElement>());
+
+  useEffect(() => {
+    if (navState.secondaryBottomPanelKey && bottomItems.length > 0 && !secondaryBottomKey) {
+      workbenchNavigationStore.closeBottomSplit();
+    }
+  }, [navState.secondaryBottomPanelKey, bottomItems.length, secondaryBottomKey]);
 
   const handleDisablePlugin = useCallback(
     (pluginId: string) => {
@@ -360,6 +367,57 @@ export function WorkbenchShell({
     },
     [bottomItems, activeBottomKey],
   );
+
+  const secondaryBottomCandidates = bottomItems.filter(
+    (item) => buildSlotItemKey(item.pluginId, item.id) !== activeBottomKey,
+  );
+
+  const handleSecondaryBottomTabKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLDivElement>) => {
+      const idx = secondaryBottomCandidates.findIndex(
+        (item) => buildSlotItemKey(item.pluginId, item.id) === secondaryBottomKey,
+      );
+      const nextIdx = moveRovingIndex(
+        Math.max(idx, 0),
+        secondaryBottomCandidates.length,
+        event.key,
+        'horizontal',
+      );
+      if (nextIdx === null) return;
+      const nextItem = secondaryBottomCandidates[nextIdx];
+      if (!nextItem) return;
+      event.preventDefault();
+      const nextKey = buildSlotItemKey(nextItem.pluginId, nextItem.id);
+      workbenchNavigationStore.setSecondaryBottomPanelKey(nextKey);
+      secondaryBottomTabRefs.current.get(nextKey)?.focus();
+    },
+    [secondaryBottomCandidates, secondaryBottomKey],
+  );
+
+  const handleBottomSplitResize = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
+    const container = bottomContentRef.current;
+    if (!container) return;
+    event.preventDefault();
+    activeResizeCleanupRef.current?.();
+    const rect = container.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const onMove = (moveEvent: PointerEvent) => {
+      const pct = ((moveEvent.clientX - rect.left) / rect.width) * 100;
+      workbenchNavigationStore.setBottomSplitRatio(pct);
+    };
+    const cleanup = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', cleanup);
+      window.removeEventListener('pointercancel', cleanup);
+      if (activeResizeCleanupRef.current === cleanup) {
+        activeResizeCleanupRef.current = null;
+      }
+    };
+    activeResizeCleanupRef.current = cleanup;
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', cleanup);
+    window.addEventListener('pointercancel', cleanup);
+  }, []);
 
   const handleMainTabKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
@@ -987,6 +1045,52 @@ export function WorkbenchShell({
                       );
                     })}
                   </div>
+                  {secondaryBottomKey ? (
+                    <div className="wb-bottom-secondary-bar">
+                      <span className="wb-bottom-header-sep" aria-hidden="true" />
+                      <div
+                        role="tablist"
+                        aria-label={t('workbench.secondaryBottomPanelRegion')}
+                        className="wb-bottom-tabs"
+                        onKeyDown={handleSecondaryBottomTabKeyDown}
+                      >
+                        {secondaryBottomCandidates.map((item) => {
+                          const key = buildSlotItemKey(item.pluginId, item.id);
+                          const selected = key === secondaryBottomKey;
+                          const label = resolveSlotLabel(item);
+                          const Icon = resolvePluginIcon(item.icon ?? 'panel-bottom');
+                          const badge = readSlotBadge(item);
+                          return (
+                            <button
+                              key={key}
+                              ref={(el) => {
+                                if (el) secondaryBottomTabRefs.current.set(key, el);
+                                else secondaryBottomTabRefs.current.delete(key);
+                              }}
+                              type="button"
+                              role="tab"
+                              id={`${idPrefix}-bottom-secondary-tab-${key}`}
+                              aria-controls={`${idPrefix}-bottom-panel-${key}`}
+                              aria-selected={selected}
+                              tabIndex={selected ? 0 : -1}
+                              className="wb-bottom-tab"
+                              onClick={() =>
+                                workbenchNavigationStore.setSecondaryBottomPanelKey(key)
+                              }
+                            >
+                              <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+                              <span>{label}</span>
+                              {badge ? (
+                                <span className="wb-bottom-tab-badge" aria-hidden="true">
+                                  {badge}
+                                </span>
+                              ) : null}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : null}
                   <div className="wb-bottom-actions">
                     {bottomItems.length >= 2 ? (
                       <Button
@@ -1046,120 +1150,76 @@ export function WorkbenchShell({
                   </div>
                 </div>
                 <div
+                  ref={bottomContentRef}
                   className="wb-bottom-content"
                   data-split={secondaryBottomKey ? 'true' : 'false'}
                 >
-                  {secondaryBottomKey ? (
-                    <Group
-                      orientation="horizontal"
-                      className="wb-bottom-split-group"
-                      onLayoutChanged={(layout) => {
-                        const primarySize = layout.primary;
-                        if (typeof primarySize === 'number' && Number.isFinite(primarySize)) {
-                          workbenchNavigationStore.setBottomSplitRatio(primarySize);
+                  {bottomItems.map((item) => {
+                    const key = buildSlotItemKey(item.pluginId, item.id);
+                    const isPrimary = key === activeBottomKey;
+                    const isSecondary = key === secondaryBottomKey;
+                    const isVisiblePane = isPrimary || isSecondary;
+                    if (!isVisiblePane && !item.keepAlive) return null;
+                    const Contribution = item.render as ComponentType<PluginSlotRenderProps>;
+                    const mountKey = item.projectScoped ? `${key}:${projectId ?? 'global'}` : key;
+                    const paneStyle = secondaryBottomKey
+                      ? isPrimary
+                        ? { flex: `0 0 ${navState.bottomSplitRatio}%`, order: 0 }
+                        : isSecondary
+                          ? { flex: '1 1 0', order: 2 }
+                          : undefined
+                      : undefined;
+                    return (
+                      <div
+                        key={mountKey}
+                        role="tabpanel"
+                        id={`${idPrefix}-bottom-panel-${key}`}
+                        aria-labelledby={
+                          isSecondary
+                            ? `${idPrefix}-bottom-secondary-tab-${key}`
+                            : `${idPrefix}-bottom-tab-${key}`
                         }
-                      }}
-                    >
-                      <Panel
-                        id="primary"
-                        defaultSize={`${navState.bottomSplitRatio}%`}
-                        minSize="20%"
-                        className="wb-bottom-split-pane"
+                        hidden={!isVisiblePane}
+                        data-plugin-id={item.pluginId}
+                        data-plugin-slot-item={item.id}
+                        data-keep-alive={item.keepAlive ? 'true' : undefined}
+                        data-bottom-pane={
+                          secondaryBottomKey
+                            ? isPrimary
+                              ? 'primary'
+                              : isSecondary
+                                ? 'secondary'
+                                : undefined
+                            : undefined
+                        }
+                        className="wb-slot-pane"
+                        style={paneStyle}
                       >
-                        {renderSlotItems(
-                          bottomItems.filter(
-                            (item) =>
-                              buildSlotItemKey(item.pluginId, item.id) !== secondaryBottomKey,
-                          ),
-                          'ide-bottom-panel',
-                          activeBottomKey,
-                          `${idPrefix}-bottom`,
-                        )}
-                      </Panel>
-                      <Separator
-                        className="wb-bottom-split-handle"
-                        aria-label={t('workbench.resizeBottomSplit')}
-                      />
-                      <Panel
-                        id="secondary"
-                        defaultSize={`${100 - navState.bottomSplitRatio}%`}
-                        minSize="20%"
-                        className="wb-bottom-split-pane wb-bottom-split-pane--secondary"
-                      >
-                        <div className="wb-bottom-secondary-header">
-                          <div
-                            role="tablist"
-                            aria-label={t('workbench.secondaryBottomPanelRegion')}
-                            className="wb-bottom-tabs"
-                          >
-                            {bottomItems
-                              .filter(
-                                (item) =>
-                                  buildSlotItemKey(item.pluginId, item.id) !== activeBottomKey,
-                              )
-                              .map((item) => {
-                                const key = buildSlotItemKey(item.pluginId, item.id);
-                                const selected = key === secondaryBottomKey;
-                                const label = resolveSlotLabel(item);
-                                const Icon = resolvePluginIcon(item.icon ?? 'panel-bottom');
-                                const badge = readSlotBadge(item);
-                                return (
-                                  <button
-                                    key={key}
-                                    type="button"
-                                    role="tab"
-                                    id={`${idPrefix}-bottom-secondary-tab-${key}`}
-                                    aria-controls={`${idPrefix}-bottom-secondary-panel-${key}`}
-                                    aria-selected={selected}
-                                    tabIndex={selected ? 0 : -1}
-                                    className="wb-bottom-tab"
-                                    onClick={() =>
-                                      workbenchNavigationStore.setSecondaryBottomPanelKey(key)
-                                    }
-                                  >
-                                    <Icon className="size-3.5 shrink-0" aria-hidden="true" />
-                                    <span>{label}</span>
-                                    {badge ? (
-                                      <span className="wb-bottom-tab-badge" aria-hidden="true">
-                                        {badge}
-                                      </span>
-                                    ) : null}
-                                  </button>
-                                );
-                              })}
-                          </div>
-                          <Button
-                            type="button"
-                            size="icon-xs"
-                            variant="ghost"
-                            aria-label={t('workbench.closeBottomSplit')}
-                            title={t('workbench.closeBottomSplit')}
-                            onClick={() => workbenchNavigationStore.closeBottomSplit()}
-                          >
-                            <X className="size-3.5" aria-hidden="true" />
-                          </Button>
-                        </div>
-                        <div className="wb-bottom-secondary-content">
-                          {renderSlotItems(
-                            bottomItems.filter(
-                              (item) =>
-                                buildSlotItemKey(item.pluginId, item.id) === secondaryBottomKey,
-                            ),
-                            'ide-bottom-panel',
-                            secondaryBottomKey,
-                            `${idPrefix}-bottom-secondary`,
-                          )}
-                        </div>
-                      </Panel>
-                    </Group>
-                  ) : (
-                    renderSlotItems(
-                      bottomItems,
-                      'ide-bottom-panel',
-                      activeBottomKey,
-                      `${idPrefix}-bottom`,
-                    )
-                  )}
+                        <PluginErrorBoundary
+                          pluginId={item.pluginId}
+                          compact={false}
+                          onDisablePlugin={handleDisablePlugin}
+                        >
+                          <Contribution
+                            pluginId={item.pluginId}
+                            slotId="ide-bottom-panel"
+                            contributionId={item.id}
+                            projectId={projectId}
+                          />
+                        </PluginErrorBoundary>
+                      </div>
+                    );
+                  })}
+                  {secondaryBottomKey ? (
+                    <div
+                      role="separator"
+                      aria-orientation="vertical"
+                      aria-label={t('workbench.resizeBottomSplit')}
+                      className="wb-bottom-split-handle"
+                      style={{ order: 1 }}
+                      onPointerDown={handleBottomSplitResize}
+                    />
+                  ) : null}
                 </div>
               </section>
             </>

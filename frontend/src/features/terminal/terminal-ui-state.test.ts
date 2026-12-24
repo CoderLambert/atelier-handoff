@@ -449,3 +449,42 @@ test('migrateLegacyTerminalSelection upgrades v1 selection map and getAdjacentTe
   assert.equal(getAdjacentTerminalPaneId(group, T_1, 'prev'), T_3);
   assert.equal(getAdjacentTerminalPaneId(group, T_2, 'prev'), T_1);
 });
+
+test('terminalLayoutReducer reconciles duplicate liveTerminalIds safely and preserves group orientation on multi-pane splits', () => {
+  let state: TerminalLayoutState = { runtimeId: R_A, sessions: {} };
+  state = terminalLayoutReducer(state, {
+    type: 'select',
+    runtimeId: R_A,
+    sessionId: S_1,
+    terminalId: T_1,
+  });
+  state = terminalLayoutReducer(state, {
+    type: 'split',
+    runtimeId: R_A,
+    sessionId: S_1,
+    anchorTerminalId: T_1,
+    newTerminalId: T_2,
+    orientation: 'horizontal',
+  });
+  // Splitting a multi-pane horizontal group preserves existing group orientation
+  state = terminalLayoutReducer(state, {
+    type: 'split',
+    runtimeId: R_A,
+    sessionId: S_1,
+    anchorTerminalId: T_2,
+    newTerminalId: T_3,
+    orientation: 'vertical',
+  });
+  assert.equal(findActiveTerminalGroup(state.sessions[S_1])?.orientation, 'horizontal');
+  assert.deepEqual(findActiveTerminalGroup(state.sessions[S_1])?.terminalIds, [T_1, T_2, T_3]);
+
+  // Duplicate liveTerminalIds are deduplicated cleanly
+  state = terminalLayoutReducer(state, {
+    type: 'reconcile',
+    runtimeId: R_A,
+    sessionId: S_1,
+    liveTerminalIds: [T_1, T_1, T_2, T_4, T_4],
+  });
+  const allIds = state.sessions[S_1]?.groups.flatMap((g) => g.terminalIds) ?? [];
+  assert.deepEqual(allIds, [T_1, T_2, T_4]);
+});

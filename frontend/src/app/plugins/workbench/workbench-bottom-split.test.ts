@@ -136,3 +136,25 @@ test('isWorkbenchTerminalVisible returns true when terminal is in either primary
     false,
   );
 });
+
+test('WorkbenchNavigationStore handles openBottomSplit with <2 items and opens collapsed bottom panel', () => {
+  const store = new WorkbenchNavigationStore({ persist: false });
+  store.setBottomPanelOpen(false);
+  // Fewer than 2 items -> no-op
+  store.openBottomSplit(null, [PROBLEMS_KEY]);
+  assert.equal(store.getSnapshot().secondaryBottomPanelKey, null);
+  assert.equal(store.getSnapshot().bottomPanelOpen, false);
+
+  // With 2+ items while collapsed -> opens bottom panel and sets both primary and secondary
+  store.openBottomSplit(null, [PROBLEMS_KEY, TERMINAL_BOTTOM_SLOT_KEY]);
+  assert.equal(store.getSnapshot().bottomPanelOpen, true);
+  assert.equal(store.getSnapshot().activeBottomPanelKey, PROBLEMS_KEY);
+  assert.equal(store.getSnapshot().secondaryBottomPanelKey, TERMINAL_BOTTOM_SLOT_KEY);
+
+  // Clicking secondary when activeBottomPanelKey was null promotes cleanly without duplicating
+  const fresh = new WorkbenchNavigationStore({ persist: false });
+  fresh.setSecondaryBottomPanelKey(TERMINAL_BOTTOM_SLOT_KEY);
+  fresh.setActiveBottomPanelKey(TERMINAL_BOTTOM_SLOT_KEY);
+  assert.equal(fresh.getSnapshot().activeBottomPanelKey, TERMINAL_BOTTOM_SLOT_KEY);
+  assert.equal(fresh.getSnapshot().secondaryBottomPanelKey, null);
+});

@@ -1,7 +1,7 @@
 /**
  * @file 全屏四区工作台（WorkbenchShell）与会话顶栏快切入口样式。
  * @implementation 严格遵循 DESIGN.md Operate 模式，100% 消费宿主 --ui-* 语义变量、tabular-nums 与 prefers-reduced-motion；提供无原生滚动条标签栏、边缘渐隐、清晰 :focus-visible 聚焦环与亮/暗双主题 4.5:1 对比度。
- * @updated 2026-12-23T20:50:00-08:00
+ * @updated 2026-12-23T21:02:00-08:00
  */
 
 .wb-topbar-entry {
@@ -555,6 +555,21 @@
   flex-shrink: 0;
 }
 
+.wb-bottom-secondary-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+  margin-left: auto;
+}
+
+.wb-bottom-header-sep {
+  width: 1px;
+  height: 1rem;
+  background: var(--ui-border);
+  flex-shrink: 0;
+}
+
 .wb-bottom-content {
   position: relative;
   display: flex;
@@ -565,20 +580,14 @@
   overflow: hidden;
 }
 
-.wb-bottom-split-group {
-  flex: 1 1 0;
-  width: 100%;
-  height: 100%;
-  min-width: 0;
-  min-height: 0;
+.wb-bottom-content[data-split='true'] {
+  flex-direction: row;
 }
 
-.wb-bottom-split-pane {
-  display: flex;
-  flex-direction: column;
+.wb-bottom-content[data-split='true'] > .wb-slot-pane {
+  width: auto;
   min-width: 0;
   min-height: 0;
-  overflow: hidden;
 }
 
 .wb-bottom-split-handle {
@@ -597,31 +606,8 @@
   z-index: 3;
 }
 
-.wb-bottom-split-handle:hover,
-.wb-bottom-split-handle[data-separator='active'],
-.wb-bottom-split-handle[data-separator='hover'] {
+.wb-bottom-split-handle:hover {
   background: var(--ui-primary);
-}
-
-.wb-bottom-secondary-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.375rem;
-  height: 1.875rem;
-  padding: 0 0.375rem;
-  border-bottom: 1px solid var(--ui-border);
-  background: var(--ui-muted);
-  flex-shrink: 0;
-  min-width: 0;
-}
-
-.wb-bottom-secondary-content {
-  position: relative;
-  flex: 1 1 0;
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
 }
 
 .wb-slot-pane {
@@ -823,4 +809,10 @@
   min-width: 0;
   min-height: 0;
   flex: 1 1 auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wb-bottom-split-handle {
+    transition: none;
+  }
 }

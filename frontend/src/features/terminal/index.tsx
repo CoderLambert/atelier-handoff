@@ -1,7 +1,7 @@
 /**
  * @file 提供会话内的人工终端面板（支持终端分屏分组与横向/纵向拖拽调宽）。
  * @implementation 显式创建或分屏多个 PTY，在工作台空态自动创建默认终端；同一分屏组内使用 react-resizable-panels 渲染多个独立 TerminalViewport 并保持焦点与连接状态隔离。
- * @updated 2026-12-23T20:46:00-08:00
+ * @updated 2026-12-23T21:00:00-08:00
  */
 import { Fragment, useMemo, type KeyboardEvent, type WheelEvent } from 'react';
 import { Columns2, Eraser, Plus, Rows2, TerminalSquare, X } from 'lucide-react';
@@ -83,6 +83,10 @@ export default function TerminalPanel(props: TerminalPanelProps) {
   const canCreateNow =
     !busy && !limit && canCreate && Boolean(capabilities.data?.supported) && Boolean(list.data);
   const canSplitNow = canCreateNow && Boolean(selected);
+  const canSplitRight =
+    canSplitNow && (activeRecords.length <= 1 || activeGroup?.orientation === 'horizontal');
+  const canSplitDown =
+    canSplitNow && (activeRecords.length <= 1 || activeGroup?.orientation === 'vertical');
 
   const { run: runTerminalAction } = usePanelActionHandlers('atelier.terminal', {
     projectId: instance.target.projectId,
@@ -146,14 +150,15 @@ export default function TerminalPanel(props: TerminalPanelProps) {
     // Never intercept bare Ctrl+D on Win/Linux because shells rely on Ctrl+D for EOF.
     if (key === 'd') {
       if (mac && event.metaKey && !event.ctrlKey && !event.altKey) {
-        if (canSplitNow) {
+        const wantVertical = event.shiftKey;
+        if (wantVertical ? canSplitDown : canSplitRight) {
           event.preventDefault();
-          workspace.splitTerminal(event.shiftKey ? 'vertical' : 'horizontal');
+          workspace.splitTerminal(wantVertical ? 'vertical' : 'horizontal');
         }
         return;
       }
       if (!mac && event.ctrlKey && event.shiftKey && !event.metaKey && !event.altKey) {
-        if (canSplitNow) {
+        if (canSplitRight) {
           event.preventDefault();
           workspace.splitTerminal('horizontal');
         }
@@ -161,8 +166,8 @@ export default function TerminalPanel(props: TerminalPanelProps) {
       }
     }
 
-    // Alt+Arrow cycles focus between split panes in the active terminal group.
-    if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+    // Alt+Shift+Arrow cycles focus between split panes without colliding with shell Alt+Arrow word navigation.
+    if (event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey) {
       if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
         if (activeRecords.length > 1) {
           event.preventDefault();
@@ -263,8 +268,7 @@ export default function TerminalPanel(props: TerminalPanelProps) {
   };
 
   const splitOrientation = activeGroup?.orientation ?? 'horizontal';
-  const splitPaneIdsKey = activeRecords.map((r) => r.terminalId).join(',');
-  const defaultPaneSize = activeRecords.length > 0 ? Math.floor(100 / activeRecords.length) : 100;
+  const minPaneSize = Math.min(15, Math.floor(100 / Math.max(1, activeRecords.length)));
 
   return (
     <section
@@ -335,7 +339,7 @@ export default function TerminalPanel(props: TerminalPanelProps) {
                 variant="ghost"
                 aria-label={t('splitRight')}
                 title={t('splitRight')}
-                disabled={!canSplitNow}
+                disabled={!canSplitRight}
                 onClick={() => workspace.splitTerminal('horizontal')}
               >
                 <Columns2 className="size-3.5" aria-hidden="true" />
@@ -345,7 +349,7 @@ export default function TerminalPanel(props: TerminalPanelProps) {
                 variant="ghost"
                 aria-label={t('splitDown')}
                 title={t('splitDown')}
-                disabled={!canSplitNow}
+                disabled={!canSplitDown}
                 onClick={() => workspace.splitTerminal('vertical')}
               >
                 <Rows2 className="size-3.5" aria-hidden="true" />
@@ -415,7 +419,7 @@ export default function TerminalPanel(props: TerminalPanelProps) {
             </p>
           ) : activeRecords.length > 1 ? (
             <Group
-              key={`${activeGroup?.id ?? 'split'}:${splitOrientation}:${splitPaneIdsKey}`}
+              key={`${activeGroup?.id ?? 'split'}:${splitOrientation}`}
               orientation={splitOrientation}
               className="terminal-split-group"
             >
@@ -430,8 +434,7 @@ export default function TerminalPanel(props: TerminalPanelProps) {
                   )}
                   <Panel
                     id={record.terminalId}
-                    defaultSize={`${defaultPaneSize}%`}
-                    minSize="15%"
+                    minSize={`${minPaneSize}%`}
                     className="terminal-split-panel-slot"
                   >
                     {renderPaneBody(record, true)}
