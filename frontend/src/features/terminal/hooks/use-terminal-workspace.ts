@@ -5,6 +5,10 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { TerminalRecord } from '@shared/terminal';
+import {
+  resolvePreferredTerminalProfileId,
+  TERMINAL_DEFAULT_PROFILE_STORAGE_KEY,
+} from '@shared/terminal/profiles';
 import { useTerminalCapabilities } from '@/use-query/terminal/use-terminal-capabilities';
 import { useListTerminals } from '@/use-query/terminal/use-list-terminals';
 import { useCreateTerminal } from '@/use-query/terminal/use-create-terminal';
@@ -41,6 +45,27 @@ export interface TerminalLaunchIntent {
   sessionId: string;
   projectId: string;
   expectedWorkspaceId: string | null;
+  profileId?: string;
+}
+
+function readStoredDefaultProfileId(): string | null {
+  try {
+    return typeof localStorage !== 'undefined'
+      ? localStorage.getItem(TERMINAL_DEFAULT_PROFILE_STORAGE_KEY)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredDefaultProfileId(profileId: string): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(TERMINAL_DEFAULT_PROFILE_STORAGE_KEY, profileId);
+    }
+  } catch {
+    // Ignore storage quota or private-mode failures.
+  }
 }
 
 export interface TerminalScope {
@@ -102,6 +127,18 @@ export function useTerminalWorkspace(scope: TerminalScope, launch?: TerminalLaun
   const [runtimeChanged, setRuntimeChanged] = useState(false);
   const [activeRuntime, setActiveRuntime] = useState<string>();
   const [failedCreate, setFailedCreate] = useState<FailedCreateAttempt>();
+  const [storedDefaultProfileId, setStoredDefaultProfileId] = useState<string | null>(() =>
+    readStoredDefaultProfileId(),
+  );
+  const profiles = capabilities.data?.profiles ?? [];
+  const defaultProfileId = useMemo(
+    () => resolvePreferredTerminalProfileId(profiles, storedDefaultProfileId),
+    [profiles, storedDefaultProfileId],
+  );
+  const setDefaultProfileId = (profileId: string) => {
+    setStoredDefaultProfileId(profileId);
+    writeStoredDefaultProfileId(profileId);
+  };
   const pending = useRef(false);
   const pendingSplits = useRef(new Map<string, SplitTarget>());
   const consumed = useRef<string | undefined>(undefined);
@@ -258,6 +295,7 @@ export function useTerminalWorkspace(scope: TerminalScope, launch?: TerminalLaun
           terminalId: intent.terminalId,
           projectId: intent.projectId,
           expectedWorkspaceId: intent.expectedWorkspaceId,
+          ...(intent.profileId ? { profileId: intent.profileId } : {}),
           cols: 80,
           rows: 24,
         },
@@ -365,6 +403,7 @@ export function useTerminalWorkspace(scope: TerminalScope, launch?: TerminalLaun
         expectedWorkspaceId: scope.expectedWorkspaceId,
         runtimeId,
         terminalId: crypto.randomUUID(),
+        ...(defaultProfileId ? { profileId: defaultProfileId } : {}),
       },
       autoScopeKey,
     );
@@ -419,7 +458,7 @@ export function useTerminalWorkspace(scope: TerminalScope, launch?: TerminalLaun
     return terminal;
   };
 
-  const newTerminal = () => {
+  const newTerminal = (profileId?: string) => {
     if (
       !runtimeId ||
       !capabilities.data?.supported ||
@@ -434,10 +473,20 @@ export function useTerminalWorkspace(scope: TerminalScope, launch?: TerminalLaun
         scopeKey: autoScopeKey,
       });
     }
-    void execute({ ...scope, runtimeId, terminalId: crypto.randomUUID() });
+    const resolvedProfileId = profileId ?? defaultProfileId;
+    void execute({
+      ...scope,
+      runtimeId,
+      terminalId: crypto.randomUUID(),
+      ...(resolvedProfileId ? { profileId: resolvedProfileId } : {}),
+    });
   };
 
-  const splitTerminal = (orientation: TerminalSplitOrientation, anchorTerminalId?: string) => {
+  const splitTerminal = (
+    orientation: TerminalSplitOrientation,
+    anchorTerminalId?: string,
+    profileId?: string,
+  ) => {
     const perSessionLimit = capabilities.data?.limits.perSession ?? 4;
     if (
       !runtimeId ||
@@ -450,7 +499,7 @@ export function useTerminalWorkspace(scope: TerminalScope, launch?: TerminalLaun
       return;
     const anchorId = anchorTerminalId ?? selected?.terminalId;
     if (!anchorId) {
-      newTerminal();
+      newTerminal(profileId);
       return;
     }
     if (autoScopeKey) {
@@ -459,10 +508,20 @@ export function useTerminalWorkspace(scope: TerminalScope, launch?: TerminalLaun
         scopeKey: autoScopeKey,
       });
     }
-    void execute({ ...scope, runtimeId, terminalId: crypto.randomUUID() }, undefined, {
-      anchorTerminalId: anchorId,
-      orientation,
-    });
+    const resolvedProfileId = profileId ?? defaultProfileId;
+    void execute(
+      {
+        ...scope,
+        runtimeId,
+        terminalId: crypto.randomUUID(),
+        ...(resolvedProfileId ? { profileId: resolvedProfileId } : {}),
+      },
+      undefined,
+      {
+        anchorTerminalId: anchorId,
+        orientation,
+      },
+    );
   };
 
   const choose = (terminal: TerminalRecord, options?: { readonly focus?: boolean }) => {
@@ -523,6 +582,9 @@ export function useTerminalWorkspace(scope: TerminalScope, launch?: TerminalLaun
     runtimeChanged,
     create,
     close,
+    profiles,
+    defaultProfileId,
+    setDefaultProfileId,
     createCustomTerminal,
     newTerminal,
     splitTerminal,

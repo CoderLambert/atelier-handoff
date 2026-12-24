@@ -4,6 +4,7 @@
  * @updated 2026-12-23T21:55:00-08:00
  */
 import { z } from 'zod';
+import { terminalProfileIdSchema, terminalProfileSchema } from './terminal/profiles.js';
 
 export const terminalProtocol = 'atelier-terminal.v1';
 export const terminalStreamPath = '/api/terminals/stream';
@@ -81,6 +82,7 @@ export const terminalCreateRequestSchema = terminalRuntimeRequestSchema.extend({
   title: z.string().trim().min(1).max(128).optional(),
   cwdRelative: z.string().trim().min(1).max(1024).optional(),
   ownerPluginId: z.string().trim().min(1).max(128).optional(),
+  profileId: terminalProfileIdSchema.optional(),
   cols,
   rows,
 });
@@ -96,6 +98,7 @@ export const terminalCapabilitiesSchema = z.strictObject({
   ]),
   runtimeId: uuid,
   shellName: z.string().max(128).nullable(),
+  profiles: z.array(terminalProfileSchema).max(24).optional(),
   protocolVersion: z.literal(1),
   limits: z.strictObject({ perRuntime: z.int().positive(), perSession: z.int().positive() }),
 });

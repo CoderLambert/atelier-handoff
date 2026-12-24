@@ -28,6 +28,12 @@ import {
   type TerminalProcessExit,
   type TerminalProcessProvider,
 } from './process.js';
+import {
+  detectTerminalProfiles,
+  resolveTerminalProfile,
+  toPublicTerminalProfile,
+  type DetectedTerminalProfile,
+} from './profiles.js';
 import { TerminalScreen } from './screen.js';
 import {
   TerminalAttachmentSession,
@@ -69,6 +75,7 @@ export interface TerminalManagerOptions {
   unavailableReason?: TerminalCapabilities['reason'];
   isSessionDeleting(id: string): boolean;
   processProvider?: TerminalProcessProvider;
+  profiles?: readonly DetectedTerminalProfile[];
 }
 
 const terminalError = (code: string, status = 409) =>
@@ -79,6 +86,7 @@ export class TerminalManager {
   private readonly entries = new Map<string, TerminalInstance>();
   private readonly tickets = new Map<string, Ticket>();
   private readonly provider?: TerminalProcessProvider;
+  private readonly profiles: readonly DetectedTerminalProfile[];
   private readonly unavailableReason: TerminalCapabilities['reason'];
   private stopping = false;
   private shutdownWork?: Promise<{ closed: number; failed: string[] }>;
@@ -87,21 +95,27 @@ export class TerminalManager {
     this.unavailableReason = options.supported
       ? 'available'
       : (options.unavailableReason ?? 'runtime-unavailable');
+    let detectedProfiles: readonly DetectedTerminalProfile[] = [];
     if (options.supported) {
       try {
         this.provider = options.processProvider ?? createTerminalProcessProvider();
+        detectedProfiles =
+          options.profiles ?? (options.processProvider ? [] : detectTerminalProfiles());
       } catch {
         this.unavailableReason = 'runtime-unavailable';
       }
     }
+    this.profiles = detectedProfiles;
   }
 
   capabilities(): TerminalCapabilities {
+    const publicProfiles = this.profiles.map(toPublicTerminalProfile);
     return {
       supported: !!this.provider && !this.stopping,
       reason: this.stopping ? 'runtime-unavailable' : this.unavailableReason,
       runtimeId: this.runtimeId,
       shellName: this.provider?.shellName ?? null,
+      ...(publicProfiles.length > 0 ? { profiles: publicProfiles } : {}),
       protocolVersion: 1,
       limits: { perRuntime: terminalLimits.perRuntime, perSession: terminalLimits.perSession },
     };
@@ -165,7 +179,7 @@ export class TerminalManager {
     projectId: string,
     cols = 80,
     rows = 24,
-    extra?: { title?: string; ownerPluginId?: string; cwdRelative?: string },
+    extra?: { title?: string; ownerPluginId?: string; cwdRelative?: string; shellName?: string },
   ): TerminalInstance {
     const instance = new TerminalInstance({
       runtimeId: this.runtimeId,
@@ -174,7 +188,7 @@ export class TerminalManager {
       projectId,
       workspaceId: null,
       initialCwd: '',
-      shellName: this.provider?.shellName ?? '',
+      shellName: extra?.shellName ?? this.provider?.shellName ?? '',
       ...(extra?.title ? { title: extra.title } : {}),
       ...(extra?.ownerPluginId ? { ownerPluginId: extra.ownerPluginId } : {}),
       cols,
@@ -224,6 +238,7 @@ export class TerminalManager {
         terminalLimits.perSession
     )
       throw terminalError('TERMINAL_LIMIT');
+    const selectedProfile = resolveTerminalProfile(this.profiles, input.profileId);
     const entry = this.createEntry(
       sessionId,
       input.terminalId,
@@ -234,6 +249,7 @@ export class TerminalManager {
         title: input.title,
         ownerPluginId: input.ownerPluginId,
         cwdRelative: input.cwdRelative,
+        shellName: selectedProfile?.shellName,
       },
     );
     entry.fingerprint = fingerprint;
@@ -253,7 +269,11 @@ export class TerminalManager {
         if (!provider) throw terminalError('TERMINAL_UNAVAILABLE', 403);
         const [baseCwd, spawn] = await Promise.all([
           entry.reservation.resolve(),
-          provider.prepare(),
+          provider.prepare(
+            selectedProfile
+              ? { shell: selectedProfile.executable, args: selectedProfile.args }
+              : undefined,
+          ),
         ]);
         const cwd = await this.resolveTerminalCwd(baseCwd, entry.cwdRelative);
         this.session(sessionId, true);

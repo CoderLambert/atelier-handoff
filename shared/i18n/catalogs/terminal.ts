@@ -165,4 +165,11 @@ export const terminal = {
   'quickCommands.insertOnly': ['仅填入不回车', 'Insert without running'],
   'quickCommands.runInNewTab': ['在新标签执行', 'Run in new tab'],
   'quickCommands.remove': ['删除自定义命令', 'Delete custom command'],
+  'profiles.open': ['选择本地终端', 'Select local terminal'],
+  'profiles.listLabel': ['本机可用终端列表', 'Available local terminals'],
+  'profiles.shellKind': ['Shell', 'Shell'],
+  'profiles.multiplexerKind': ['复用器', 'Multiplexer'],
+  'profiles.setDefault': ['设为默认终端（{{name}}）', 'Set {{name}} as default terminal'],
+  'profiles.isDefault': ['当前默认终端（{{name}}）', 'Current default terminal ({{name}})'],
+  'profiles.openProfile': ['使用 {{name}} 新建终端', 'Open new terminal with {{name}}'],
 } as const;

@@ -21,6 +21,7 @@ import { useTerminalWorkspace, type TerminalLaunchIntent } from './hooks/use-ter
 import { getTerminalClient, type TerminalClientSession } from './terminal-client';
 import type { TerminalSplitNode } from './terminal-ui-state';
 import { QuickCommandsMenu } from './quick-commands-menu';
+import { TerminalProfileMenu } from './profile-menu';
 import { SshHostsMenu } from './ssh-hosts-menu';
 import { TerminalConnectionStatus, TerminalViewport } from './terminal-viewport';
 import {
@@ -367,6 +368,15 @@ export default function TerminalPanel(props: TerminalPanelProps) {
               >
                 <Plus aria-hidden="true" />
               </Button>
+              <TerminalProfileMenu
+                profiles={workspace.profiles}
+                defaultProfileId={workspace.defaultProfileId}
+                disabled={
+                  busy || limit || !canCreate || !capabilities.data?.supported || !list.data
+                }
+                onCreateWithProfile={(profileId) => workspace.newTerminal(profileId)}
+                onSetDefaultProfile={workspace.setDefaultProfileId}
+              />
             </div>
           ) : (
             <h2>

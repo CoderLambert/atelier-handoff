@@ -1,7 +1,7 @@
 /**
  * @file 创建人工终端的本机 PTY 进程。
- * @implementation 跨平台探测可用 shell、剔除运行时私有环境、兜底修复 macOS spawn-helper 权限，并封装 node-pty（含 Windows ConPTY）的读写与退出。
- * @updated 2026-12-23T21:55:00-08:00
+ * @implementation 跨平台探测可用 shell、剔除运行时与宿主终端复用器嵌套环境变量、兜底修复 macOS spawn-helper 权限，并封装 node-pty（含 Windows ConPTY）的读写与退出。
+ * @updated 2026-12-24T17:35:00+08:00
  */
 import { chmodSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -31,10 +31,14 @@ export interface TerminalSpawnOptions {
   onData(data: string): void;
   onExit(exit: TerminalProcessExit): void;
 }
+export interface TerminalProcessLaunchOverride {
+  readonly shell: string;
+  readonly args?: readonly string[];
+}
 export type TerminalSpawner = (options: TerminalSpawnOptions) => TerminalProcess;
 export interface TerminalProcessProvider {
   readonly shellName: string;
-  prepare(): Promise<TerminalSpawner>;
+  prepare(override?: TerminalProcessLaunchOverride): Promise<TerminalSpawner>;
 }
 
 const BLOCKED_ENV_KEYS = new Set([
@@ -46,7 +50,19 @@ const BLOCKED_ENV_KEYS = new Set([
   'ELECTRON_RUN_AS_NODE',
   'ELECTRON_ENABLE_LOGGING',
   'ELECTRON_NO_ATTACH_CONSOLE',
+  'TMUX',
+  'TMUX_PANE',
+  'TMUX_PLUGIN_MANAGER_PATH',
+  'STY',
+  'TERM_PROGRAM_VERSION',
 ]);
+
+const BLOCKED_ENV_PREFIXES = ['ATELIER_', 'HERDR', 'ZELLIJ'] as const;
+
+function isBlockedEnvKey(key: string): boolean {
+  if (BLOCKED_ENV_KEYS.has(key)) return true;
+  return BLOCKED_ENV_PREFIXES.some((prefix) => key.startsWith(prefix));
+}
 
 export function terminalEnvironment(
   source: NodeJS.ProcessEnv,
@@ -58,7 +74,7 @@ export function terminalEnvironment(
   const winPathParts: string[] = [];
 
   for (const [key, value] of Object.entries(source)) {
-    if (value === undefined || key.startsWith('ATELIER_') || BLOCKED_ENV_KEYS.has(key)) continue;
+    if (value === undefined || isBlockedEnvKey(key)) continue;
     if (platform === 'win32' && key.toLowerCase() === 'path') {
       const segments = value.split(pathDelimiter);
       const trimmed =
@@ -124,56 +140,66 @@ export function createTerminalProcessProvider(
     options.environment ?? process.env,
     dirname(process.execPath) === runtimeBin ? runtimeBin : undefined,
   );
-  const spawnArgs = options.shell ? [] : [...resolved.args];
-  let prepared: Promise<TerminalSpawner> | undefined;
+  const defaultArgs = options.shell ? [] : [...resolved.args];
+  let ptyModule: Promise<typeof import('node-pty')> | undefined;
+
+  const loadPty = () =>
+    (ptyModule ??= import('node-pty').then((mod) => {
+      ensureMacosSpawnHelperExecutable();
+      return mod;
+    }));
+
+  const buildSpawner =
+    (spawn: (typeof import('node-pty'))['spawn'], shell: string, args: readonly string[]): TerminalSpawner =>
+    (input) => {
+      const isWin = process.platform === 'win32';
+      const pty = spawn(shell, [...args], {
+        cwd: input.cwd,
+        cols: input.cols,
+        rows: input.rows,
+        name: 'xterm-256color',
+        env,
+        encoding: 'utf8',
+        handleFlowControl: false,
+        ...(isWin ? { useConpty: true, conptyInheritCursor: false } : {}),
+      });
+      const output = pty.onData(input.onData);
+      const exit = pty.onExit((value) =>
+        input.onExit({
+          exitCode: value.exitCode,
+          signal: value.signal && value.signal > 0 ? value.signal : null,
+        }),
+      );
+      return {
+        pid: pty.pid,
+        write: (data) => pty.write(data),
+        resize: (cols, rows) => pty.resize(cols, rows),
+        pause: () => {
+          pty.pause();
+        },
+        resume: () => {
+          pty.resume();
+        },
+        kill: (signal) => {
+          if (isWin) {
+            pty.kill();
+            if (signal === 'SIGKILL') killProcessTree(pty.pid, 'SIGKILL');
+          } else {
+            pty.kill(signal);
+          }
+        },
+        dispose: () => {
+          output.dispose();
+          exit.dispose();
+        },
+      };
+    };
+
   return {
     shellName: basename(resolved.shell),
-    prepare: () =>
-      (prepared ??= import('node-pty').then(({ spawn }) => {
-        ensureMacosSpawnHelperExecutable();
-        return (input) => {
-          const isWin = process.platform === 'win32';
-          const pty = spawn(resolved.shell, spawnArgs, {
-            cwd: input.cwd,
-            cols: input.cols,
-            rows: input.rows,
-            name: 'xterm-256color',
-            env,
-            encoding: 'utf8',
-            handleFlowControl: false,
-            ...(isWin ? { useConpty: true, conptyInheritCursor: false } : {}),
-          });
-          const output = pty.onData(input.onData);
-          const exit = pty.onExit((value) =>
-            input.onExit({
-              exitCode: value.exitCode,
-              signal: value.signal && value.signal > 0 ? value.signal : null,
-            }),
-          );
-          return {
-            pid: pty.pid,
-            write: (data) => pty.write(data),
-            resize: (cols, rows) => pty.resize(cols, rows),
-            pause: () => {
-              pty.pause();
-            },
-            resume: () => {
-              pty.resume();
-            },
-            kill: (signal) => {
-              if (isWin) {
-                pty.kill();
-                if (signal === 'SIGKILL') killProcessTree(pty.pid, 'SIGKILL');
-              } else {
-                pty.kill(signal);
-              }
-            },
-            dispose: () => {
-              output.dispose();
-              exit.dispose();
-            },
-          };
-        };
-      })),
+    prepare: (override) =>
+      loadPty().then(({ spawn }) =>
+        buildSpawner(spawn, override?.shell ?? resolved.shell, override?.args ?? defaultArgs),
+      ),
   };
 }
