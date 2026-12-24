@@ -34,8 +34,7 @@ import {
   setRuntimeShortcutPreferences,
   subscribeRuntimeShortcutPreferences,
 } from '@features/shortcuts';
-import { api as hostApiRequest } from '@/api/client';
-import { shortcutPreferencesSchema } from '@shared/shortcuts';
+import { patchShortcutPreferences } from '@/use-query/plugins/use-patch-shortcut-preferences';
 import { createWorkbenchEditorExtensionsBridge } from './editor-extensions-bridge';
 import {
   removePluginContributedExtensions,
@@ -975,12 +974,7 @@ export class TrustedHostPluginLoader {
         const optimistic = { ...prev, editorKeymapMode: mode };
         setRuntimeShortcutPreferences(optimistic);
         try {
-          const saved = shortcutPreferencesSchema.parse(
-            await hostApiRequest('/api/settings/shortcuts', {
-              method: 'PATCH',
-              body: optimistic,
-            }),
-          );
+          const saved = await patchShortcutPreferences(optimistic);
           setRuntimeShortcutPreferences(saved);
           return { ok: true };
         } catch (err) {

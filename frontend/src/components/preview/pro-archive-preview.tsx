@@ -22,6 +22,8 @@ import { Markdown } from '@atelier/markdown';
 import { PreviewError, type FileInfo, type FileType } from '@lamberl-lee/file-preview';
 import { docxPlugin } from '@lamberl-lee/file-preview/plugins/docx';
 import { useUiTranslation } from '@/i18n';
+import { fetchArchiveListingResponse } from '@/use-query/preview/use-fetch-archive-list';
+import { fetchArchiveEntryResponse } from '@/use-query/preview/use-fetch-archive-entry';
 import { Button } from '../ui/button';
 import './pro-archive-pptx.css';
 import { Input } from '../ui/input';
@@ -173,7 +175,7 @@ export default function ProArchivePreview({
 
     const loadListing = async () => {
       try {
-        const response = await fetch(listUrl, { signal: controller.signal });
+        const response = await fetchArchiveListingResponse(listUrl, controller.signal);
         if (!response.ok) {
           throw new Error(await extractHttpErrorMessage(response));
         }
@@ -245,7 +247,7 @@ export default function ProArchivePreview({
 
     const loadText = async () => {
       try {
-        const response = await fetch(selectedEntryUrl, { signal: controller.signal });
+        const response = await fetchArchiveEntryResponse(selectedEntryUrl, controller.signal);
         if (!response.ok) {
           throw new Error(`HTTP ${response.status}`);
         }
