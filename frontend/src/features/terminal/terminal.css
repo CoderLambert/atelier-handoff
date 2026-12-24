@@ -1,7 +1,7 @@
 /**
  * @file 定义人工终端面板、分屏组标签与多窗格视口样式。
  * @implementation 设置终端面板布局、分屏组标签、拖拽分隔条、激活窗格聚焦指示及 xterm 容器的尺寸和视觉表现。
- * @updated 2026-12-23T21:00:00-08:00
+ * @updated 2026-12-23T21:22:00-08:00
  */
 .terminal-panel {
   display: flex;
@@ -184,6 +184,9 @@
   flex: 1;
   padding: 8px;
   overflow: hidden;
+}
+.terminal-split-pane[data-split-pane='true'] .terminal-viewport {
+  padding: 4px 8px;
 }
 .terminal-client {
   width: 100%;

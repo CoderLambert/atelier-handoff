@@ -443,7 +443,21 @@ test('migrateLegacyTerminalSelection upgrades v1 selection map and getAdjacentTe
   assert.deepEqual(migrated.sessions[S_1]?.groups[0]?.terminalIds, [T_1]);
   assert.equal(migrated.sessions[S_2]?.activeTerminalId, T_2);
 
-  const group = { id: 'g1', orientation: 'horizontal' as const, terminalIds: [T_1, T_2, T_3] };
+  const group = {
+    id: 'g1',
+    orientation: 'horizontal' as const,
+    terminalIds: [T_1, T_2, T_3],
+    root: {
+      type: 'branch' as const,
+      id: 'b1',
+      orientation: 'horizontal' as const,
+      children: [
+        { type: 'leaf' as const, terminalId: T_1 },
+        { type: 'leaf' as const, terminalId: T_2 },
+        { type: 'leaf' as const, terminalId: T_3 },
+      ],
+    },
+  };
   assert.equal(getAdjacentTerminalPaneId(group, T_1, 'next'), T_2);
   assert.equal(getAdjacentTerminalPaneId(group, T_3, 'next'), T_1);
   assert.equal(getAdjacentTerminalPaneId(group, T_1, 'prev'), T_3);
@@ -487,4 +501,98 @@ test('terminalLayoutReducer reconciles duplicate liveTerminalIds safely and pres
   });
   const allIds = state.sessions[S_1]?.groups.flatMap((g) => g.terminalIds) ?? [];
   assert.deepEqual(allIds, [T_1, T_2, T_4]);
+});
+
+import { flattenTerminalSplitNode } from './terminal-ui-state';
+
+test('terminalLayoutReducer merges split target even if reconcile already added newTerminalId as a standalone group (race condition regression)', () => {
+  let state: TerminalLayoutState = { runtimeId: R_A, sessions: {} };
+  state = terminalLayoutReducer(state, {
+    type: 'select',
+    runtimeId: R_A,
+    sessionId: S_1,
+    terminalId: T_1,
+  });
+
+  // Simulate useCreateTerminal.onSuccess -> reconcile running BEFORE splitTerminalLayout
+  state = terminalLayoutReducer(state, {
+    type: 'reconcile',
+    runtimeId: R_A,
+    sessionId: S_1,
+    liveTerminalIds: [T_1, T_2],
+  });
+  assert.equal(state.sessions[S_1]?.groups.length, 2);
+
+  // Now splitTerminalLayout('vertical') arrives for T_2 anchored at T_1
+  state = terminalLayoutReducer(state, {
+    type: 'split',
+    runtimeId: R_A,
+    sessionId: S_1,
+    anchorTerminalId: T_1,
+    newTerminalId: T_2,
+    orientation: 'vertical',
+  });
+
+  // Must collapse the temporary standalone group and split T_1 & T_2 vertically in one group
+  assert.equal(state.sessions[S_1]?.groups.length, 1);
+  const activeGroup = findActiveTerminalGroup(state.sessions[S_1]);
+  assert.ok(activeGroup);
+  assert.equal(activeGroup.root.type, 'branch');
+  assert.equal(activeGroup.root.orientation, 'vertical');
+  assert.deepEqual(flattenTerminalSplitNode(activeGroup.root), [T_1, T_2]);
+  assert.equal(state.sessions[S_1]?.activeTerminalId, T_2);
+});
+
+test('terminalLayoutReducer supports mixed nested horizontal and vertical splits and collapses branches cleanly on close', () => {
+  let state: TerminalLayoutState = { runtimeId: R_A, sessions: {} };
+  state = terminalLayoutReducer(state, {
+    type: 'select',
+    runtimeId: R_A,
+    sessionId: S_1,
+    terminalId: T_1,
+  });
+  // Split T_1 right (horizontal) -> [T_1 | T_2]
+  state = terminalLayoutReducer(state, {
+    type: 'split',
+    runtimeId: R_A,
+    sessionId: S_1,
+    anchorTerminalId: T_1,
+    newTerminalId: T_2,
+    orientation: 'horizontal',
+  });
+  // Now split T_2 down (vertical) -> [T_1 | (T_2 / T_3)]
+  state = terminalLayoutReducer(state, {
+    type: 'split',
+    runtimeId: R_A,
+    sessionId: S_1,
+    anchorTerminalId: T_2,
+    newTerminalId: T_3,
+    orientation: 'vertical',
+  });
+
+  const activeGroup = findActiveTerminalGroup(state.sessions[S_1]);
+  assert.ok(activeGroup);
+  assert.equal(activeGroup.root.type, 'branch');
+  assert.equal(activeGroup.root.orientation, 'horizontal');
+  assert.equal(activeGroup.root.children.length, 2);
+  const rightChild = activeGroup.root.children[1];
+  assert.ok(rightChild && rightChild.type === 'branch');
+  assert.equal(rightChild.orientation, 'vertical');
+  assert.deepEqual(flattenTerminalSplitNode(rightChild), [T_2, T_3]);
+  assert.deepEqual(flattenTerminalSplitNode(activeGroup.root), [T_1, T_2, T_3]);
+  assert.equal(state.sessions[S_1]?.activeTerminalId, T_3);
+
+  // Close T_3 -> right vertical branch collapses back to leaf T_2, leaving flat [T_1 | T_2]
+  state = terminalLayoutReducer(state, {
+    type: 'remove',
+    runtimeId: R_A,
+    sessionId: S_1,
+    terminalId: T_3,
+  });
+  const afterClose = findActiveTerminalGroup(state.sessions[S_1]);
+  assert.ok(afterClose);
+  assert.equal(afterClose.root.type, 'branch');
+  assert.equal(afterClose.root.orientation, 'horizontal');
+  assert.deepEqual(flattenTerminalSplitNode(afterClose.root), [T_1, T_2]);
+  assert.equal(state.sessions[S_1]?.activeTerminalId, T_2);
 });

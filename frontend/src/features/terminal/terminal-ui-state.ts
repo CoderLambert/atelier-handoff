@@ -1,7 +1,7 @@
 /**
- * @file 管理终端面板中按会话隔离的分屏分组选择与工作台空态自动创建状态机。
- * @implementation 单一 reducer 保存按会话隔离的分屏组布局（sessionStorage v2 持久化并兼容 v1 迁移，确保同一 terminalId 不重复挂载），纯函数状态机协调空态自动创建、用户关闭防复活、StrictMode 并发去重与失败止损。
- * @updated 2026-12-23T20:42:00-08:00
+ * @file 管理终端面板中按会话隔离的嵌套分屏树与工作台空态自动创建状态机。
+ * @implementation 单一 reducer 维护每个会话的分屏组与递归横/纵分屏树（支持任意组合向右/向下分屏、消除 create->reconcile 竞态并兼容 v1/v2 持久化迁移），纯函数状态机协调空态自动创建、用户关闭防复活、StrictMode 并发去重与失败止损。
+ * @updated 2026-12-23T21:20:00-08:00
  */
 import { useSyncExternalStore } from 'react';
 import { z } from 'zod';
@@ -33,10 +33,57 @@ export function terminalSelectionReducer(
 
 export type TerminalSplitOrientation = 'horizontal' | 'vertical';
 
+export interface TerminalPaneLeaf {
+  readonly type: 'leaf';
+  readonly terminalId: string;
+}
+
+export interface TerminalPaneBranch {
+  readonly type: 'branch';
+  readonly id: string;
+  readonly orientation: TerminalSplitOrientation;
+  readonly children: readonly TerminalSplitNode[];
+}
+
+export type TerminalSplitNode = TerminalPaneLeaf | TerminalPaneBranch;
+
+export interface TerminalSplitGroup {
+  readonly id: string;
+  readonly orientation: TerminalSplitOrientation;
+  readonly terminalIds: readonly string[];
+  readonly root: TerminalSplitNode;
+}
+
+export interface TerminalSessionLayout {
+  readonly groups: readonly TerminalSplitGroup[];
+  readonly activeTerminalId: string;
+}
+
+export interface TerminalLayoutState {
+  readonly runtimeId: string;
+  readonly sessions: Readonly<Record<string, TerminalSessionLayout>>;
+}
+
+const terminalSplitNodeSchema: z.ZodType<TerminalSplitNode> = z.lazy(() =>
+  z.union([
+    z.strictObject({
+      type: z.literal('leaf'),
+      terminalId: z.uuid(),
+    }),
+    z.strictObject({
+      type: z.literal('branch'),
+      id: z.string().min(1),
+      orientation: z.enum(['horizontal', 'vertical']),
+      children: z.array(terminalSplitNodeSchema).min(2).max(8),
+    }),
+  ]),
+);
+
 const terminalSplitGroupSchema = z.strictObject({
   id: z.string().min(1),
   orientation: z.enum(['horizontal', 'vertical']),
   terminalIds: z.array(z.uuid()).min(1).max(8),
+  root: terminalSplitNodeSchema,
 });
 
 const terminalSessionLayoutSchema = z.strictObject({
@@ -49,21 +96,22 @@ const terminalLayoutSchema = z.strictObject({
   sessions: z.record(z.uuid(), terminalSessionLayoutSchema),
 });
 
-export interface TerminalSplitGroup {
-  readonly id: string;
-  readonly orientation: TerminalSplitOrientation;
-  readonly terminalIds: readonly string[];
-}
+const legacyV2GroupSchema = z.strictObject({
+  id: z.string().min(1),
+  orientation: z.enum(['horizontal', 'vertical']),
+  terminalIds: z.array(z.uuid()).min(1).max(8),
+});
 
-export interface TerminalSessionLayout {
-  readonly groups: readonly TerminalSplitGroup[];
-  readonly activeTerminalId: string;
-}
-
-export interface TerminalLayoutState {
-  readonly runtimeId: string;
-  readonly sessions: Readonly<Record<string, TerminalSessionLayout>>;
-}
+const legacyV2LayoutSchema = z.strictObject({
+  runtimeId: z.uuid(),
+  sessions: z.record(
+    z.uuid(),
+    z.strictObject({
+      groups: z.array(legacyV2GroupSchema).min(1).max(8),
+      activeTerminalId: z.uuid(),
+    }),
+  ),
+});
 
 export type TerminalLayoutAction =
   | { readonly type: 'runtime'; readonly runtimeId: string }
@@ -96,6 +144,88 @@ export type TerminalLayoutAction =
 
 function makeGroupId(firstTerminalId: string): string {
   return `tg:${firstTerminalId}`;
+}
+
+function makeBranchId(anchorId: string, orientation: TerminalSplitOrientation): string {
+  return `tb:${anchorId}:${orientation}`;
+}
+
+export function flattenTerminalSplitNode(node: TerminalSplitNode): readonly string[] {
+  if (node.type === 'leaf') return [node.terminalId];
+  const ids: string[] = [];
+  for (const child of node.children) {
+    ids.push(...flattenTerminalSplitNode(child));
+  }
+  return ids;
+}
+
+function buildGroupFromRoot(id: string, root: TerminalSplitNode): TerminalSplitGroup {
+  const terminalIds = flattenTerminalSplitNode(root);
+  const orientation: TerminalSplitOrientation =
+    root.type === 'branch' ? root.orientation : 'horizontal';
+  return { id, orientation, terminalIds, root };
+}
+
+function createSingleGroup(terminalId: string): TerminalSplitGroup {
+  return buildGroupFromRoot(makeGroupId(terminalId), { type: 'leaf', terminalId });
+}
+
+function splitNodeAtAnchor(
+  node: TerminalSplitNode,
+  anchorTerminalId: string,
+  newTerminalId: string,
+  orientation: TerminalSplitOrientation,
+): TerminalSplitNode {
+  if (node.type === 'leaf') {
+    if (node.terminalId !== anchorTerminalId) return node;
+    return {
+      type: 'branch',
+      id: makeBranchId(anchorTerminalId, orientation),
+      orientation,
+      children: [node, { type: 'leaf', terminalId: newTerminalId }],
+    };
+  }
+
+  if (node.orientation === orientation) {
+    const directLeafIdx = node.children.findIndex(
+      (child) => child.type === 'leaf' && child.terminalId === anchorTerminalId,
+    );
+    if (directLeafIdx >= 0) {
+      return {
+        ...node,
+        children: [
+          ...node.children.slice(0, directLeafIdx + 1),
+          { type: 'leaf', terminalId: newTerminalId },
+          ...node.children.slice(directLeafIdx + 1),
+        ],
+      };
+    }
+  }
+
+  let changed = false;
+  const nextChildren = node.children.map((child) => {
+    const updated = splitNodeAtAnchor(child, anchorTerminalId, newTerminalId, orientation);
+    if (updated !== child) changed = true;
+    return updated;
+  });
+  return changed ? { ...node, children: nextChildren } : node;
+}
+
+function pruneNode(
+  node: TerminalSplitNode,
+  keep: (terminalId: string) => boolean,
+): TerminalSplitNode | null {
+  if (node.type === 'leaf') {
+    return keep(node.terminalId) ? node : null;
+  }
+  const nextChildren: TerminalSplitNode[] = [];
+  for (const child of node.children) {
+    const pruned = pruneNode(child, keep);
+    if (pruned) nextChildren.push(pruned);
+  }
+  if (nextChildren.length === 0) return null;
+  if (nextChildren.length === 1) return nextChildren[0] ?? null;
+  return { ...node, children: nextChildren };
 }
 
 function layoutContainsTerminal(layout: TerminalSessionLayout | undefined, id: string): boolean {
@@ -132,13 +262,28 @@ export function migrateLegacyTerminalSelection(
   const sessions: Record<string, TerminalSessionLayout> = {};
   for (const [sessionId, terminalId] of Object.entries(legacy.sessions)) {
     sessions[sessionId] = {
-      groups: [
-        { id: makeGroupId(terminalId), orientation: 'horizontal', terminalIds: [terminalId] },
-      ],
+      groups: [createSingleGroup(terminalId)],
       activeTerminalId: terminalId,
     };
   }
   return { runtimeId: legacy.runtimeId, sessions };
+}
+
+function nodesEqual(a: TerminalSplitNode, b: TerminalSplitNode): boolean {
+  if (a === b) return true;
+  if (a.type !== b.type) return false;
+  if (a.type === 'leaf' && b.type === 'leaf') return a.terminalId === b.terminalId;
+  if (a.type === 'branch' && b.type === 'branch') {
+    if (a.id !== b.id || a.orientation !== b.orientation) return false;
+    if (a.children.length !== b.children.length) return false;
+    for (let i = 0; i < a.children.length; i++) {
+      const ca = a.children[i];
+      const cb = b.children[i];
+      if (!ca || !cb || !nodesEqual(ca, cb)) return false;
+    }
+    return true;
+  }
+  return false;
 }
 
 function layoutsEqual(
@@ -154,10 +299,7 @@ function layoutsEqual(
     const gb = b.groups[i];
     if (!ga || !gb) return false;
     if (ga.id !== gb.id || ga.orientation !== gb.orientation) return false;
-    if (ga.terminalIds.length !== gb.terminalIds.length) return false;
-    for (let j = 0; j < ga.terminalIds.length; j++) {
-      if (ga.terminalIds[j] !== gb.terminalIds[j]) return false;
-    }
+    if (!nodesEqual(ga.root, gb.root)) return false;
   }
   return true;
 }
@@ -193,11 +335,7 @@ export function terminalLayoutReducer(
         },
       };
     }
-    const newGroup: TerminalSplitGroup = {
-      id: makeGroupId(targetId),
-      orientation: 'horizontal',
-      terminalIds: [targetId],
-    };
+    const newGroup = createSingleGroup(targetId);
     const nextLayout: TerminalSessionLayout = {
       groups: existing ? [...existing.groups, newGroup] : [newGroup],
       activeTerminalId: targetId,
@@ -214,40 +352,46 @@ export function terminalLayoutReducer(
   if (action.type === 'split') {
     const { anchorTerminalId, newTerminalId, orientation } = action;
     if (!anchorTerminalId || !newTerminalId || anchorTerminalId === newTerminalId) return state;
-    if (layoutContainsTerminal(existing, newTerminalId)) return state;
 
-    if (!existing || !layoutContainsTerminal(existing, anchorTerminalId)) {
-      const group: TerminalSplitGroup = {
-        id: makeGroupId(anchorTerminalId),
+    // If newTerminalId is already present:
+    // - If it's already in a multi-pane group (or the anchor's own group), reject duplicate split.
+    // - If reconcile added it as a standalone 1-pane group (create.onSuccess race), absorb it cleanly!
+    let baseGroups: readonly TerminalSplitGroup[] = existing?.groups ?? [];
+    if (existing && layoutContainsTerminal(existing, newTerminalId)) {
+      const existingGroup = existing.groups.find((g) => g.terminalIds.includes(newTerminalId));
+      if (!existingGroup || existingGroup.terminalIds.length > 1) return state;
+      if (existingGroup.terminalIds.includes(anchorTerminalId)) return state;
+      baseGroups = existing.groups.filter((g) => g.id !== existingGroup.id);
+    }
+
+    const hasAnchor = baseGroups.some((g) => g.terminalIds.includes(anchorTerminalId));
+    if (!hasAnchor) {
+      const root: TerminalSplitNode = {
+        type: 'branch',
+        id: makeBranchId(anchorTerminalId, orientation),
         orientation,
-        terminalIds: [anchorTerminalId, newTerminalId],
+        children: [
+          { type: 'leaf', terminalId: anchorTerminalId },
+          { type: 'leaf', terminalId: newTerminalId },
+        ],
       };
+      const group = buildGroupFromRoot(makeGroupId(anchorTerminalId), root);
       return {
         ...state,
         sessions: {
           ...state.sessions,
           [action.sessionId]: {
-            groups: existing ? [...existing.groups, group] : [group],
+            groups: [...baseGroups, group],
             activeTerminalId: newTerminalId,
           },
         },
       };
     }
 
-    const groups = existing.groups.map((group) => {
-      const anchorIndex = group.terminalIds.indexOf(anchorTerminalId);
-      if (anchorIndex < 0) return group;
-      const nextIds = [
-        ...group.terminalIds.slice(0, anchorIndex + 1),
-        newTerminalId,
-        ...group.terminalIds.slice(anchorIndex + 1),
-      ];
-      const nextOrientation = group.terminalIds.length === 1 ? orientation : group.orientation;
-      return {
-        ...group,
-        orientation: nextOrientation,
-        terminalIds: nextIds,
-      };
+    const groups = baseGroups.map((group) => {
+      if (!group.terminalIds.includes(anchorTerminalId)) return group;
+      const nextRoot = splitNodeAtAnchor(group.root, anchorTerminalId, newTerminalId, orientation);
+      return buildGroupFromRoot(group.id, nextRoot);
     });
 
     return {
@@ -268,23 +412,21 @@ export function terminalLayoutReducer(
     let replacementId: string | undefined;
     const nextGroups: TerminalSplitGroup[] = [];
 
-    for (let gi = 0; gi < existing.groups.length; gi++) {
-      const group = existing.groups[gi];
-      if (!group) continue;
+    for (const group of existing.groups) {
       const idx = group.terminalIds.indexOf(action.terminalId);
       if (idx < 0) {
         nextGroups.push(group);
         continue;
       }
-      const remaining = group.terminalIds.filter((id) => id !== action.terminalId);
-      if (remaining.length > 0) {
+      const nextRoot = pruneNode(group.root, (id) => id !== action.terminalId);
+      if (nextRoot) {
+        const rebuilt = buildGroupFromRoot(group.id, nextRoot);
         if (existing.activeTerminalId === action.terminalId) {
-          replacementId = remaining[Math.min(idx, remaining.length - 1)] ?? remaining[0];
+          replacementId =
+            rebuilt.terminalIds[Math.min(idx, rebuilt.terminalIds.length - 1)] ??
+            rebuilt.terminalIds[0];
         }
-        nextGroups.push({
-          ...group,
-          terminalIds: remaining,
-        });
+        nextGroups.push(rebuilt);
       }
     }
 
@@ -324,29 +466,20 @@ export function terminalLayoutReducer(
   const nextGroups: TerminalSplitGroup[] = [];
   if (existing) {
     for (const group of existing.groups) {
-      const filtered: string[] = [];
-      for (const id of group.terminalIds) {
-        if (liveSet.has(id) && !seen.has(id)) {
-          seen.add(id);
-          filtered.push(id);
-        }
-      }
-      if (filtered.length > 0) {
-        nextGroups.push({
-          ...group,
-          terminalIds: filtered,
-        });
+      const nextRoot = pruneNode(group.root, (id) => {
+        if (!liveSet.has(id) || seen.has(id)) return false;
+        seen.add(id);
+        return true;
+      });
+      if (nextRoot) {
+        nextGroups.push(buildGroupFromRoot(group.id, nextRoot));
       }
     }
   }
   for (const liveId of action.liveTerminalIds) {
     if (!seen.has(liveId)) {
       seen.add(liveId);
-      nextGroups.push({
-        id: makeGroupId(liveId),
-        orientation: 'horizontal',
-        terminalIds: [liveId],
-      });
+      nextGroups.push(createSingleGroup(liveId));
     }
   }
 
@@ -483,7 +616,7 @@ export function terminalAutoCreateReducer(
           state.userDismissedEmptyScopeKey === action.scopeKey
             ? state.userDismissedEmptyScopeKey
             : null,
-        failedScopeKey: state.failedScopeKey === action.scopeKey ? state.failedScopeKey : null,
+        failedScopeKey: state.failedScopeKey === action.scopeKey ? null : state.failedScopeKey,
       };
   }
 }
@@ -503,8 +636,9 @@ export function shouldAutoCreateTerminal(
   return true;
 }
 
-const legacyStorageKey = 'atelier.terminal-selection.v1';
-const storageKey = 'atelier.terminal-selection.v2';
+const legacyV1StorageKey = 'atelier.terminal-selection.v1';
+const legacyV2StorageKey = 'atelier.terminal-selection.v2';
+const storageKey = 'atelier.terminal-selection.v3';
 let state: TerminalLayoutState = { runtimeId: '', sessions: {} };
 let loaded = false;
 const listeners = new Set<() => void>();
@@ -525,17 +659,42 @@ export function observeTerminalSelectionRuntime(runtimeId: string): boolean {
   if (!loaded) {
     loaded = true;
     try {
-      const parsedV2 = terminalLayoutSchema.safeParse(
+      const parsedV3 = terminalLayoutSchema.safeParse(
         JSON.parse(sessionStorage.getItem(storageKey) ?? 'null'),
       );
-      if (parsedV2.success && Object.keys(parsedV2.data.sessions).length <= 256) {
-        state = parsedV2.data;
+      if (parsedV3.success && Object.keys(parsedV3.data.sessions).length <= 256) {
+        state = parsedV3.data;
       } else {
-        const parsedV1 = selectionSchema.safeParse(
-          JSON.parse(sessionStorage.getItem(legacyStorageKey) ?? 'null'),
+        const parsedV2 = legacyV2LayoutSchema.safeParse(
+          JSON.parse(sessionStorage.getItem(legacyV2StorageKey) ?? 'null'),
         );
-        if (parsedV1.success && Object.keys(parsedV1.data.sessions).length <= 256) {
-          state = migrateLegacyTerminalSelection(parsedV1.data);
+        if (parsedV2.success && Object.keys(parsedV2.data.sessions).length <= 256) {
+          const sessions: Record<string, TerminalSessionLayout> = {};
+          for (const [sid, layout] of Object.entries(parsedV2.data.sessions)) {
+            sessions[sid] = {
+              activeTerminalId: layout.activeTerminalId,
+              groups: layout.groups.map((g) => {
+                const root: TerminalSplitNode =
+                  g.terminalIds.length <= 1
+                    ? { type: 'leaf', terminalId: g.terminalIds[0] ?? '' }
+                    : {
+                        type: 'branch',
+                        id: makeBranchId(g.terminalIds[0] ?? g.id, g.orientation),
+                        orientation: g.orientation,
+                        children: g.terminalIds.map((tid) => ({ type: 'leaf', terminalId: tid })),
+                      };
+                return buildGroupFromRoot(g.id, root);
+              }),
+            };
+          }
+          state = { runtimeId: parsedV2.data.runtimeId, sessions };
+        } else {
+          const parsedV1 = selectionSchema.safeParse(
+            JSON.parse(sessionStorage.getItem(legacyV1StorageKey) ?? 'null'),
+          );
+          if (parsedV1.success && Object.keys(parsedV1.data.sessions).length <= 256) {
+            state = migrateLegacyTerminalSelection(parsedV1.data);
+          }
         }
       }
     } catch {
@@ -545,6 +704,13 @@ export function observeTerminalSelectionRuntime(runtimeId: string): boolean {
   const changed = Boolean(state.runtimeId && state.runtimeId !== runtimeId);
   publish({ type: 'runtime', runtimeId });
   return changed;
+}
+
+export function getActiveTerminalId(
+  runtimeId: string | undefined,
+  sessionId: string,
+): string | undefined {
+  return state.runtimeId === runtimeId ? state.sessions[sessionId]?.activeTerminalId : undefined;
 }
 
 export function selectTerminal(runtimeId: string, sessionId: string, terminalId?: string): void {

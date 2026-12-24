@@ -1,7 +1,7 @@
 /**
- * @file 编排终端面板的显式创建、分屏分组、空态自动创建、选择与关闭。
- * @implementation 绑定点击时的运行时和会话目录，列表加载后消费一次启动意图或按作用域自动创建默认终端；维护与服务端列表同步的分屏终端组（横向/纵向）与焦点切换，用户主动关闭最后一个终端后记录空态防复活。
- * @updated 2026-12-23T21:00:00-08:00
+ * @file 编排终端面板的显式创建、嵌套横纵分屏、空态自动创建、选择与关闭。
+ * @implementation 绑定点击时的运行时和会话目录，通过 pendingSplits 消除 create.onSuccess 与 reconcile 的分屏竞态；维护与服务端列表同步的递归分屏树、失败重试分屏保留及关闭聚焦迁移。
+ * @updated 2026-12-23T21:22:00-08:00
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { TerminalRecord } from '@shared/terminal';
@@ -18,6 +18,8 @@ import {
 import {
   buildTerminalAutoCreateScopeKey,
   findActiveTerminalGroup,
+  flattenTerminalSplitNode,
+  getActiveTerminalId,
   getAdjacentTerminalPaneId,
   INITIAL_TERMINAL_AUTO_CREATE_STATE,
   observeTerminalSelectionRuntime,
@@ -29,6 +31,7 @@ import {
   terminalAutoCreateReducer,
   useTerminalSessionLayout,
   type TerminalAutoCreateState,
+  type TerminalSplitNode,
   type TerminalSplitOrientation,
 } from '../terminal-ui-state';
 
@@ -52,12 +55,38 @@ export interface TerminalScope {
 export interface ResolvedTerminalGroup {
   readonly id: string;
   readonly orientation: TerminalSplitOrientation;
+  readonly root: TerminalSplitNode;
   readonly records: readonly TerminalRecord[];
 }
 
 interface SplitTarget {
   readonly anchorTerminalId: string;
   readonly orientation: TerminalSplitOrientation;
+}
+
+interface FailedCreateAttempt {
+  readonly intent: TerminalLaunchIntent;
+  readonly splitTarget?: SplitTarget;
+}
+
+function pruneLiveSplitNode(
+  node: TerminalSplitNode,
+  recordById: ReadonlyMap<string, TerminalRecord>,
+  seen: Set<string>,
+): TerminalSplitNode | null {
+  if (node.type === 'leaf') {
+    if (!recordById.has(node.terminalId) || seen.has(node.terminalId)) return null;
+    seen.add(node.terminalId);
+    return node;
+  }
+  const nextChildren: TerminalSplitNode[] = [];
+  for (const child of node.children) {
+    const pruned = pruneLiveSplitNode(child, recordById, seen);
+    if (pruned) nextChildren.push(pruned);
+  }
+  if (nextChildren.length === 0) return null;
+  if (nextChildren.length === 1) return nextChildren[0] ?? null;
+  return { ...node, children: nextChildren };
 }
 
 export function useTerminalWorkspace(scope: TerminalScope, launch?: TerminalLaunchIntent) {
@@ -72,8 +101,9 @@ export function useTerminalWorkspace(scope: TerminalScope, launch?: TerminalLaun
   const [focusRequest, setFocusRequest] = useState(0);
   const [runtimeChanged, setRuntimeChanged] = useState(false);
   const [activeRuntime, setActiveRuntime] = useState<string>();
-  const [failedIntent, setFailedIntent] = useState<TerminalLaunchIntent>();
+  const [failedCreate, setFailedCreate] = useState<FailedCreateAttempt>();
   const pending = useRef(false);
+  const pendingSplits = useRef(new Map<string, SplitTarget>());
   const consumed = useRef<string | undefined>(undefined);
   const mounted = useRef(true);
   const visible = scope.visible === true;
@@ -116,24 +146,26 @@ export function useTerminalWorkspace(scope: TerminalScope, launch?: TerminalLaun
       return records.map((record) => ({
         id: `tg:${record.terminalId}`,
         orientation: 'horizontal' as const,
+        root: { type: 'leaf' as const, terminalId: record.terminalId },
         records: [record],
       }));
     }
     const seen = new Set<string>();
     const resolved: ResolvedTerminalGroup[] = [];
     for (const group of sessionLayout.groups) {
+      const prunedRoot = pruneLiveSplitNode(group.root, recordById, seen);
+      if (!prunedRoot) continue;
+      const orderedIds = flattenTerminalSplitNode(prunedRoot);
       const groupRecords: TerminalRecord[] = [];
-      for (const id of group.terminalIds) {
+      for (const id of orderedIds) {
         const found = recordById.get(id);
-        if (found && !seen.has(id)) {
-          seen.add(id);
-          groupRecords.push(found);
-        }
+        if (found) groupRecords.push(found);
       }
       if (groupRecords.length > 0) {
         resolved.push({
           id: group.id,
-          orientation: group.orientation,
+          orientation: prunedRoot.type === 'branch' ? prunedRoot.orientation : 'horizontal',
+          root: prunedRoot,
           records: groupRecords,
         });
       }
@@ -144,6 +176,7 @@ export function useTerminalWorkspace(scope: TerminalScope, launch?: TerminalLaun
         resolved.push({
           id: `tg:${record.terminalId}`,
           orientation: 'horizontal',
+          root: { type: 'leaf', terminalId: record.terminalId },
           records: [record],
         });
       }
@@ -179,11 +212,23 @@ export function useTerminalWorkspace(scope: TerminalScope, launch?: TerminalLaun
   useEffect(() => {
     if (!list.data || !runtimeId || activeRuntime !== runtimeId) return;
     reconcileTerminalClients(runtimeId, scope.sessionId, list.data.terminals);
-    reconcileTerminalLayout(
-      runtimeId,
-      scope.sessionId,
-      list.data.terminals.map((item) => item.terminalId),
-    );
+    const liveIds = list.data.terminals.map((item) => item.terminalId);
+    // Apply any pending split intent immediately before reconcile so newly created
+    // split terminals never flash as standalone tabs when create.onSuccess updates list.data first.
+    for (const id of liveIds) {
+      const target = pendingSplits.current.get(id);
+      if (target) {
+        pendingSplits.current.delete(id);
+        splitTerminalLayout(
+          runtimeId,
+          scope.sessionId,
+          target.anchorTerminalId,
+          id,
+          target.orientation,
+        );
+      }
+    }
+    reconcileTerminalLayout(runtimeId, scope.sessionId, liveIds);
   }, [list.data, runtimeId, activeRuntime, scope.sessionId]);
 
   async function execute(
@@ -201,7 +246,10 @@ export function useTerminalWorkspace(scope: TerminalScope, launch?: TerminalLaun
       return;
     }
     pending.current = true;
-    setFailedIntent(undefined);
+    setFailedCreate(undefined);
+    if (splitTarget) {
+      pendingSplits.current.set(intent.terminalId, splitTarget);
+    }
     try {
       const terminal = await create.mutateAsync({
         sessionId: intent.sessionId,
@@ -220,6 +268,7 @@ export function useTerminalWorkspace(scope: TerminalScope, launch?: TerminalLaun
           scopeKey: trackAutoScopeKey,
         });
       }
+      pendingSplits.current.delete(intent.terminalId);
       if (splitTarget) {
         splitTerminalLayout(
           intent.runtimeId,
@@ -233,13 +282,16 @@ export function useTerminalWorkspace(scope: TerminalScope, launch?: TerminalLaun
       }
       if (mounted.current && isCurrentTarget(intent)) setFocusRequest((current) => current + 1);
     } catch {
+      pendingSplits.current.delete(intent.terminalId);
       if (trackAutoScopeKey) {
         autoCreateState.current = terminalAutoCreateReducer(autoCreateState.current, {
           type: 'fail',
           scopeKey: trackAutoScopeKey,
         });
       }
-      if (mounted.current && isCurrentTarget(intent)) setFailedIntent(intent);
+      if (mounted.current && isCurrentTarget(intent)) {
+        setFailedCreate({ intent, splitTarget });
+      }
     } finally {
       pending.current = false;
     }
@@ -386,12 +438,14 @@ export function useTerminalWorkspace(scope: TerminalScope, launch?: TerminalLaun
   };
 
   const splitTerminal = (orientation: TerminalSplitOrientation, anchorTerminalId?: string) => {
+    const perSessionLimit = capabilities.data?.limits.perSession ?? 4;
     if (
       !runtimeId ||
       !capabilities.data?.supported ||
       !list.data ||
       !scope.canCreate ||
-      pending.current
+      pending.current ||
+      records.length >= perSessionLimit
     )
       return;
     const anchorId = anchorTerminalId ?? selected?.terminalId;
@@ -437,7 +491,8 @@ export function useTerminalWorkspace(scope: TerminalScope, launch?: TerminalLaun
     try {
       const result = await close.mutateAsync(terminal);
       if (result.state === 'closed') {
-        const wasActive = selected?.terminalId === terminal.terminalId;
+        const wasActive =
+          getActiveTerminalId(terminal.runtimeId, terminal.sessionId) === terminal.terminalId;
         forgetTerminalClient(terminal);
         removeTerminalFromLayout(terminal.runtimeId, terminal.sessionId, terminal.terminalId);
         if (wasActive && !closingLast && mounted.current) {
@@ -475,9 +530,9 @@ export function useTerminalWorkspace(scope: TerminalScope, launch?: TerminalLaun
     focusAdjacentPane,
     end,
     retryCreate:
-      failedIntent?.runtimeId === runtimeId &&
-      failedIntent?.expectedWorkspaceId === scope.expectedWorkspaceId
-        ? () => void execute(failedIntent)
+      failedCreate?.intent.runtimeId === runtimeId &&
+      failedCreate?.intent.expectedWorkspaceId === scope.expectedWorkspaceId
+        ? () => void execute(failedCreate.intent, undefined, failedCreate.splitTarget)
         : undefined,
   };
 }
