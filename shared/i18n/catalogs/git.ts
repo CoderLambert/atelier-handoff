@@ -1,7 +1,7 @@
 /**
  * @file 提供 Git 看板与开发会话的中英文词条。
  * @implementation 统一工作树状态、文件分组、快速提交前置提示、错误和用户确认文案。
- * @updated 2026-12-16T17:10:00-08:00
+ * @updated 2026-12-24T18:30:00+08:00
  */
 export const git = {
   title: ['Git', 'Git'],
@@ -1267,6 +1267,8 @@ export const git = {
   'action.aiCommitDesc': ['智能分析并提交代码变更', 'Draft and create an AI commit'],
   'action.push': ['推送', 'Push'],
   'action.pushDesc': ['推送本地提交到远端', 'Push local commits to remote'],
+  'action.latestCommit': ['最新提交', 'Latest commit'],
+  'action.latestCommitDesc': ['打开历史并查看最新提交详情', 'Open history at the latest commit'],
   'action.refresh': ['刷新状态', 'Refresh status'],
   'action.refreshDesc': ['同步 Git 状态与分支', 'Refresh Git status and branches'],
   'action.desktopBridgeUnavailable': [

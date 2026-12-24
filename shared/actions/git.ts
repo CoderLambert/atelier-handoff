@@ -1,7 +1,7 @@
 /**
  * @file 声明 Git 领域的统一工作台动作。
- * @implementation 单源注册 Git 拉取、AI 提交、推送与刷新状态动作，供工具栏按钮与顶栏快捷入口共享，其中 AI 提交同时暴露给桌面会话 LLM 工具层。
- * @updated 2026-12-11T06:38:00-08:00
+ * @implementation 单源注册 Git 拉取、AI 提交、推送、查看最新提交与刷新状态动作，供工具栏按钮与顶栏快捷入口共享，其中 AI 提交同时暴露给桌面会话 LLM 工具层。
+ * @updated 2026-12-24T18:30:00+08:00
  */
 import { defineAction } from './types.js';
 
@@ -64,6 +64,25 @@ export const gitActions = [
       panelId: 'atelier.git',
       tab: 'files',
       panelAction: 'push',
+    },
+  }),
+  defineAction({
+    id: 'git.latestCommit',
+    pluginId: 'atelier.git',
+    group: 'git',
+    titleKey: 'git:action.latestCommit',
+    descriptionKey: 'git:action.latestCommitDesc',
+    icon: 'history',
+    order: 50,
+    when: ['projectAvailable', 'notGitBusy'],
+    surfaces: ['toolbar', 'quick-actions'],
+    exposure: ['ui'],
+    riskLevel: 'read',
+    target: {
+      kind: 'panel',
+      panelId: 'atelier.git',
+      tab: 'history',
+      panelAction: 'latest-commit',
     },
   }),
   defineAction({

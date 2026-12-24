@@ -1,7 +1,7 @@
 /**
  * @file 定义工作台统一动作契约、面板意图类型与 SSE 界面动作载荷校验。
  * @implementation 提供零 UI/Node 依赖的纯元数据定义与 defineAction 条件类型工厂，支持多面板 PanelActionMap 映射、surfaces 展示面声明与动作描述词条，对暴露给 LLM 的动作编译期强制要求工具描述、工具名与风险等级。
- * @updated 2026-12-13T23:32:00-08:00
+ * @updated 2026-12-24T18:30:00+08:00
  */
 import { z } from 'zod';
 import type { resources } from '../i18n/index.js';
@@ -62,7 +62,7 @@ export const workbenchPanelIds = [
 ] as const;
 export type WorkbenchPanelId = (typeof workbenchPanelIds)[number];
 
-export const gitPanelActions = ['ai-commit', 'pull', 'push', 'refresh'] as const;
+export const gitPanelActions = ['ai-commit', 'latest-commit', 'pull', 'push', 'refresh'] as const;
 export type GitPanelActionId = (typeof gitPanelActions)[number];
 
 export const terminalPanelActions = ['new', 'clear'] as const;

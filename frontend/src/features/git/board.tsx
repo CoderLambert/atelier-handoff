@@ -1,7 +1,7 @@
 /**
  * @file 组织所选仓库的文件变动、历史、工作树和文件标签。
  * @implementation 管理工作树、视图、文件标签和滚动位置，支持同仓按序号无损切换子视图，协调同步反馈并接入忙碌保护。
- * @updated 2026-12-22T13:10:00-08:00
+ * @updated 2026-12-24T18:30:00+08:00
  */
 import './git.css';
 import { useEffect, useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
@@ -241,6 +241,22 @@ export function GitBoard({
     void refresh();
   }, [refresh]);
 
+  const [latestCommitRequest, setLatestCommitRequest] = useState<{
+    readonly oid: string;
+    readonly seq: number;
+  }>();
+  const [latestCommitSeq, setLatestCommitSeq] = useState(0);
+  const handleShowLatestCommit = useCallback(() => {
+    selectView('history');
+    setLatestCommitSeq((current) => current + 1);
+  }, []);
+  useEffect(() => {
+    if (!latestCommitSeq) return;
+    const head = tree?.head;
+    if (!head) return;
+    setLatestCommitRequest({ oid: head, seq: latestCommitSeq });
+  }, [latestCommitSeq, tree?.head]);
+
   const isNotRepository =
     overview.data?.isRepository === false ||
     (overview.error instanceof ApiError && overview.error.code === 'GIT_NOT_REPOSITORY');
@@ -257,9 +273,11 @@ export function GitBoard({
           pull: notifyNotRepository,
           push: notifyNotRepository,
           'ai-commit': notifyNotRepository,
+          'latest-commit': notifyNotRepository,
         }
       : {
           refresh: handleRefreshAll,
+          'latest-commit': handleShowLatestCommit,
         },
   });
 
@@ -530,6 +548,7 @@ export function GitBoard({
             projectId={projectId}
             overview={data}
             commitRequest={commitRequest}
+            latestCommitRequest={latestCommitRequest}
             onBusy={onBusy}
             tree={tree}
             repoStatus={repoStatus}

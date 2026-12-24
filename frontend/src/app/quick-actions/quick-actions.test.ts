@@ -58,6 +58,7 @@ test('deriveStaticQuickActions derives Git sub-views from panel manifest, exclud
       'git.aiCommit',
       'git.push',
       'git.refresh',
+      'git.latestCommit',
       'panel:atelier.git:files',
       'panel:atelier.git:history',
       'panel:atelier.git:worktrees',

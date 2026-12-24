@@ -1,7 +1,7 @@
 /**
  * @file 组合 Git 分支侧栏、提交筛选工具栏、提交历史列表与差异详情。
  * @implementation 协调分支选择、提交列表右键菜单、新建分支与 Reset/Revert/Cherry-pick 对话框。
- * @updated 2026-12-22T13:12:00-08:00
+ * @updated 2026-12-24T18:30:00+08:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Copy, GitBranch as BranchIcon, RotateCcw } from 'lucide-react';
@@ -30,6 +30,10 @@ export interface GitHistoryViewProps {
     readonly oid: string;
     readonly seq: number;
   };
+  latestCommitRequest?: {
+    readonly oid: string;
+    readonly seq: number;
+  };
   onOpenFile: (file: GitOpenFile) => void;
   diffRenderer?: (
     commitOid: string,
@@ -54,6 +58,7 @@ export function GitHistoryView({
   overview,
   tree,
   commitRequest,
+  latestCommitRequest,
   onOpenFile,
   diffRenderer,
   feedbackRenderer = defaultFeedbackRenderer,
@@ -68,9 +73,10 @@ export function GitHistoryView({
   const [ref, selectRef] = useState<GitBranch>();
   const [selection, selectCommit] = useState<GitCommit>();
   const [requestedCommitOid, setRequestedCommitOid] = useState<string | undefined>(
-    commitRequest?.oid,
+    commitRequest?.oid ?? latestCommitRequest?.oid,
   );
   const lastHandledCommitSeq = useRef(commitRequest?.seq ?? 0);
+  const lastHandledLatestSeq = useRef(latestCommitRequest?.seq ?? 0);
   const detailPane = useRef<HTMLDivElement>(null);
   const detailTrigger = useRef<HTMLElement>(null);
 
@@ -124,6 +130,13 @@ export function GitHistoryView({
     selectCommit(undefined);
     setRequestedCommitOid(commitRequest.oid);
   }, [commitRequest]);
+  useEffect(() => {
+    if (!latestCommitRequest || latestCommitRequest.seq <= lastHandledLatestSeq.current) return;
+    lastHandledLatestSeq.current = latestCommitRequest.seq;
+    selectRef(undefined);
+    selectCommit(undefined);
+    setRequestedCommitOid(latestCommitRequest.oid);
+  }, [latestCommitRequest]);
   useEffect(() => {
     if (commit) detailPane.current?.focus({ preventScroll: true });
   }, [commit]);
