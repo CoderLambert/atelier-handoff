@@ -1,5 +1,5 @@
 /**
- * @file 注册面向 Agent 的共享人工终端 MCP 工具（terminal_list / terminal_snapshot / terminal_input）。
+ * @file 注册面向 Agent 的共享人工终端 MCP 工具（terminal_list / terminal_snapshot / terminal_wait_any / terminal_input）。
  * @implementation 强制 atelier.terminal 插件注册期与执行期双重门禁、read/command 能力检查、会话隔离、凭据脱敏与 24K 字符上限；支持 300s 长任务监控、多模式与 sinceHash 去重、key.repeat 与审批前参数校验。
  * @updated 2026-12-24T23:55:00+08:00
  */
@@ -9,6 +9,7 @@ import {
   TERMINAL_NAMED_KEYS,
   type AgentTerminalListItem,
   type TerminalInputAction,
+  type TerminalSnapshotResult,
 } from '#shared/terminal/agent.js';
 import { redactSecrets } from '#server/infra/tools/secret-redaction.js';
 import type { RunMcpToolHost, TerminalToolService, ToolRegistration } from './types.js';
@@ -35,6 +36,8 @@ const MAX_BATCH_TOTAL_KEYSTROKES = 100;
 const MAX_TEXT_CHAR_DELAY_MS = 200;
 const MAX_TEXT_TOTAL_TYPING_DELAY_MS = 10_000;
 const MAX_TIMEOUT_MS = 300_000;
+const DEFAULT_WAIT_ANY_TIMEOUT_MS = 30_000;
+const MAX_WAIT_ANY_TARGETS = 8;
 const MAX_PATTERNS = 8;
 const MAX_PATTERN_LENGTH = 200;
 const NAMED_KEY_SET = new Set<string>(TERMINAL_NAMED_KEYS);
@@ -108,6 +111,58 @@ const terminalInputActionSchema = z.discriminatedUnion('type', [
     })
     .describe('Pause between actions in milliseconds (50..5000).'),
 ]);
+
+const terminalWaitAnyTargetSchema = z.object({
+  terminalId: z.uuid().describe('Target terminal ID in the current session.'),
+  waitForIdle: z
+    .boolean()
+    .optional()
+    .describe(
+      'Override top-level waitForIdle for this terminal (avoid setting true on non-OSC long-running dev servers or TUIs).',
+    ),
+  pattern: z
+    .string()
+    .min(1)
+    .max(MAX_PATTERN_LENGTH)
+    .optional()
+    .describe('Override top-level pattern/patterns for this terminal.'),
+  patterns: z
+    .array(z.string().min(1).max(MAX_PATTERN_LENGTH))
+    .min(1)
+    .max(MAX_PATTERNS)
+    .optional()
+    .describe('Override top-level pattern/patterns with 1..8 patterns for this terminal.'),
+  isRegex: z.boolean().optional().describe('Override top-level isRegex for this terminal.'),
+  maxSilenceMs: z
+    .number()
+    .int()
+    .min(1_000)
+    .max(120_000)
+    .optional()
+    .describe('Override top-level maxSilenceMs (1000..120000) for this terminal.'),
+  sinceHash: z
+    .string()
+    .min(6)
+    .max(64)
+    .optional()
+    .describe(
+      'Previous screenHash for this terminal; skips stale initial pattern matches on unchanged screens and suppresses duplicate text.',
+    ),
+});
+
+function toCompactOtherTerminal(item: AgentTerminalListItem) {
+  return {
+    terminalId: item.terminalId,
+    ...(item.title ? { title: item.title } : {}),
+    shellName: item.shellName,
+    state: item.state,
+    commandPhase: item.commandPhase,
+    lastExitCode: item.lastExitCode,
+    exitCode: item.exitCode,
+    awaitingPasswordPrompt: item.awaitingPasswordPrompt,
+    ...(item.awaitingInputPrompt ? { awaitingInputPrompt: true } : {}),
+  };
+}
 
 export type TerminalToolHost = Pick<
   RunMcpToolHost,
@@ -394,6 +449,219 @@ export function registerTerminalTools(
           truncated: snap.truncated || charTruncated,
           text,
         };
+      },
+      { annotations: READ_ONLY_TERMINAL_ANNOTATIONS },
+    ),
+    custom(
+      'terminal_wait_any',
+      'Concurrently wait across 1..8 explicit terminals in this session (read-only Promise.race) and return as soon as ANY target completes, matches a pattern, exits, prompts for password/input, or stalls. Each merged target must specify at least one wait condition (waitForIdle, pattern/patterns, or maxSilenceMs). For non-OSC dev servers or TUIs, use patterns or maxSilenceMs rather than waitForIdle to avoid 800ms quiet wakes. Remove already-exited, idle, or password-blocked terminals from targets on subsequent calls; pass sinceHash to ignore stale matches on unchanged screens.',
+      {
+        targets: z
+          .array(terminalWaitAnyTargetSchema)
+          .min(1)
+          .max(MAX_WAIT_ANY_TARGETS)
+          .describe('Explicit list of 1..8 distinct terminals to watch concurrently.'),
+        waitForIdle: z
+          .boolean()
+          .optional()
+          .describe('Default waitForIdle for targets that do not override it.'),
+        pattern: z
+          .string()
+          .min(1)
+          .max(MAX_PATTERN_LENGTH)
+          .optional()
+          .describe(
+            'Default substring or regex for targets that do not override pattern/patterns.',
+          ),
+        patterns: z
+          .array(z.string().min(1).max(MAX_PATTERN_LENGTH))
+          .min(1)
+          .max(MAX_PATTERNS)
+          .optional()
+          .describe('Default list of 1..8 substrings/regexes for targets without overrides.'),
+        isRegex: z
+          .boolean()
+          .optional()
+          .describe('Default isRegex flag for targets that do not override it (default false).'),
+        maxSilenceMs: z
+          .number()
+          .int()
+          .min(1_000)
+          .max(120_000)
+          .optional()
+          .describe('Default silence early-wake ceiling in ms (1000..120000).'),
+        timeoutMs: z
+          .number()
+          .int()
+          .min(100)
+          .max(MAX_TIMEOUT_MS)
+          .optional()
+          .describe('Maximum wait duration in milliseconds (100..300000, default 30000).'),
+        view: z
+          .enum(['tail', 'viewport'])
+          .optional()
+          .describe('Buffer view for the triggered terminal snapshot.'),
+        maxLines: z
+          .number()
+          .int()
+          .min(1)
+          .max(500)
+          .optional()
+          .describe('Maximum lines for the triggered terminal snapshot (1..500, default 120).'),
+      },
+      async (args) => {
+        assertTerminalPluginEnabled();
+
+        const seenIds = new Set<string>();
+        const listedBefore = terminals.listForAgent(sessionId);
+        const listedMap = new Map(listedBefore.map((item) => [item.terminalId, item]));
+        const resolvedTargets: Array<{
+          readonly terminalId: string;
+          readonly waitForIdle?: boolean;
+          readonly pattern?: string;
+          readonly patterns?: readonly string[];
+          readonly isRegex?: boolean;
+          readonly maxSilenceMs?: number;
+          readonly sinceHash?: string;
+        }> = [];
+
+        for (const target of args.targets) {
+          if (seenIds.has(target.terminalId)) {
+            throw new AppError(
+              'INVALID_INPUT',
+              `terminal_wait_any 不允许重复指定同一个终端：${target.terminalId}`,
+              400,
+            );
+          }
+          seenIds.add(target.terminalId);
+          if (!listedMap.has(target.terminalId)) {
+            throw new AppError(
+              'TERMINAL_NOT_FOUND',
+              `当前会话未找到指定的终端：${target.terminalId}`,
+              404,
+            );
+          }
+          const hasPatternOverride = target.pattern !== undefined || target.patterns !== undefined;
+          const pattern = hasPatternOverride ? target.pattern : args.pattern;
+          const patterns = hasPatternOverride ? target.patterns : args.patterns;
+          const isRegex = target.isRegex ?? args.isRegex;
+          const waitForIdle = target.waitForIdle ?? args.waitForIdle;
+          const maxSilenceMs = target.maxSilenceMs ?? args.maxSilenceMs;
+
+          assertPatternsValidBeforeApproval(pattern, patterns, isRegex);
+
+          const hasCondition =
+            waitForIdle === true ||
+            pattern !== undefined ||
+            (patterns !== undefined && patterns.length > 0) ||
+            maxSilenceMs !== undefined;
+          if (!hasCondition) {
+            throw new AppError(
+              'INVALID_INPUT',
+              `终端 ${target.terminalId} 必须至少指定一种等待条件（waitForIdle、pattern/patterns 或 maxSilenceMs）。`,
+              400,
+            );
+          }
+
+          resolvedTargets.push({
+            terminalId: target.terminalId,
+            waitForIdle,
+            pattern,
+            patterns,
+            isRegex,
+            maxSilenceMs,
+            sinceHash: target.sinceHash,
+          });
+        }
+
+        const parentSignal = toolSignal();
+        parentSignal.throwIfAborted();
+        const raceController = new AbortController();
+        const onParentAbort = () => {
+          raceController.abort(parentSignal.reason ?? new Error('Aborted'));
+        };
+        parentSignal.addEventListener('abort', onParentAbort, { once: true });
+
+        const effectiveTimeoutMs = args.timeoutMs ?? DEFAULT_WAIT_ANY_TIMEOUT_MS;
+
+        try {
+          const outcome = await new Promise<
+            | { readonly kind: 'winner'; readonly snap: TerminalSnapshotResult }
+            | { readonly kind: 'timeout' }
+          >((resolve, reject) => {
+            let done = false;
+            let remaining = resolvedTargets.length;
+
+            for (const target of resolvedTargets) {
+              const p = terminals.snapshot(sessionId, target.terminalId, {
+                view: args.view,
+                maxLines: args.maxLines,
+                waitForIdle: target.waitForIdle,
+                pattern: target.pattern,
+                patterns: target.patterns,
+                isRegex: target.isRegex,
+                maxSilenceMs: target.maxSilenceMs,
+                sinceHash: target.sinceHash,
+                timeoutMs: effectiveTimeoutMs,
+                signal: raceController.signal,
+              });
+
+              p.then(
+                (snap) => {
+                  if (done) return;
+                  if (snap.reason === 'timeout') {
+                    remaining--;
+                    if (remaining <= 0) {
+                      done = true;
+                      raceController.abort();
+                      resolve({ kind: 'timeout' });
+                    }
+                    return;
+                  }
+                  done = true;
+                  raceController.abort();
+                  resolve({ kind: 'winner', snap });
+                },
+                (err: unknown) => {
+                  if (done) return;
+                  done = true;
+                  raceController.abort();
+                  reject(err);
+                },
+              );
+            }
+          });
+
+          const latestListed = terminals.listForAgent(sessionId);
+          const triggeredId = outcome.kind === 'winner' ? outcome.snap.terminalId : null;
+          const others = latestListed
+            .filter((item) => seenIds.has(item.terminalId) && item.terminalId !== triggeredId)
+            .map(toCompactOtherTerminal);
+
+          if (outcome.kind === 'timeout') {
+            return {
+              triggeredTerminalId: null,
+              reason: 'timeout' as const,
+              triggered: null,
+              others,
+            };
+          }
+
+          const { text, charTruncated } = sanitizeTerminalText(outcome.snap.text);
+          return {
+            triggeredTerminalId: outcome.snap.terminalId,
+            reason: outcome.snap.reason,
+            triggered: {
+              ...outcome.snap,
+              truncated: outcome.snap.truncated || charTruncated,
+              text,
+            },
+            others,
+          };
+        } finally {
+          parentSignal.removeEventListener('abort', onParentAbort);
+          raceController.abort();
+        }
       },
       { annotations: READ_ONLY_TERMINAL_ANNOTATIONS },
     ),

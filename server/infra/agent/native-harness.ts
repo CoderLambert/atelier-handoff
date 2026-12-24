@@ -35,7 +35,7 @@ const nativeInstructions = `你在用户的本机桌面工作台运行。当前�
 const toolRoundTripGuidance =
   '互不依赖的只读检查在同一轮发出所需工具调用，例如并行读取已知文件或查询互不影响的本机状态。先复用已有且仍有效的结果。依赖前一步结果时，等前置步骤完成后根据回执决定下一步。';
 const terminalRoutingGuidance =
-  '无状态单次命令优先使用原生 Bash；当任务涉及用户右侧共享终端、交互式 TUI（如 nvim/tmux）、长驻服务或持续命令监控时，直接使用 terminal_list / terminal_snapshot / terminal_input。监控长耗时命令时优先一次传入 waitForIdle、patterns、sinceHash、maxSilenceMs 与较大 timeoutMs（如 60000–180000）减少轮询；遇 awaiting_password 立即停手并请用户在终端内输入密码。';
+  '无状态单次命令优先使用原生 Bash；当任务涉及用户右侧共享终端、交互式 TUI（如 nvim/tmux）、长驻服务或持续命令监控时，直接使用 terminal_list / terminal_snapshot / terminal_wait_any / terminal_input。监控长耗时命令时优先一次传入 waitForIdle、patterns、sinceHash、maxSilenceMs 与较大 timeoutMs（如 60000–180000）减少轮询，同时盯多个终端时使用 terminal_wait_any（非 OSC 常驻服务用 patterns/maxSilenceMs，勿用 waitForIdle）；遇 awaiting_password 立即停手并请用户在终端内输入密码。';
 
 export function nativeSdkOptions(
   planGuidance = '',

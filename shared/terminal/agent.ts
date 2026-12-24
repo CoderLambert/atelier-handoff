@@ -111,6 +111,7 @@ export interface AgentTerminalListItem {
   readonly lastExitCode: number | null;
   readonly exitCode: number | null;
   readonly awaitingPasswordPrompt: boolean;
+  readonly awaitingInputPrompt?: boolean;
   readonly createdAt: string;
 }
 

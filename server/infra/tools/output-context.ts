@@ -101,24 +101,8 @@ export function customOutputSummary(name: string, id: string, result: unknown, r
   }
   if (raw.length <= inlineOutputLimit || name === readOutputName) return;
   const receipt = record(result);
-  if (
-    (name === 'mcp__atelier__terminal_snapshot' || name === 'mcp__atelier__terminal_input') &&
-    receipt &&
-    typeof receipt.text === 'string'
-  ) {
-    const { text, ...metadata } = receipt;
-    const readOutputHint = outputPointer(id, raw.length);
-    const base = {
-      ...metadata,
-      truncated: true,
-      readOutputHint,
-      text: '',
-    };
-    const emptySerialized = JSON.stringify(base);
-    const remainingBudget = inlineOutputLimit - emptySerialized.length;
-    if (remainingBudget <= 0 || !text) {
-      return emptySerialized;
-    }
+  const fitTailToBudget = (text: string, remainingBudget: number): string => {
+    if (remainingBudget <= 0 || !text) return '';
     const formatTail = (len: number) =>
       len >= text.length ? text : len <= 0 ? '' : `…\n${text.slice(-len)}`;
     let lo = 0;
@@ -136,7 +120,69 @@ export function customOutputSummary(name: string, id: string, result: unknown, r
         hi = mid - 1;
       }
     }
+    return best;
+  };
+  if (
+    (name === 'mcp__atelier__terminal_snapshot' || name === 'mcp__atelier__terminal_input') &&
+    receipt &&
+    typeof receipt.text === 'string'
+  ) {
+    const { text, ...metadata } = receipt;
+    const readOutputHint = outputPointer(id, raw.length);
+    const base = {
+      ...metadata,
+      truncated: true,
+      readOutputHint,
+      text: '',
+    };
+    const emptySerialized = JSON.stringify(base);
+    const remainingBudget = inlineOutputLimit - emptySerialized.length;
+    const best = fitTailToBudget(text, remainingBudget);
     return JSON.stringify({ ...base, text: best });
+  }
+  if (name === 'mcp__atelier__terminal_wait_any' && receipt) {
+    const triggered = record(receipt.triggered);
+    if (triggered && typeof triggered.text === 'string') {
+      const { text, ...triggeredMeta } = triggered;
+      const readOutputHint = outputPointer(id, raw.length);
+      const compactOthers = Array.isArray(receipt.others)
+        ? receipt.others.map((item) => {
+            const entry = record(item);
+            if (!entry) return item;
+            return {
+              terminalId: entry.terminalId,
+              state: entry.state,
+              commandPhase: entry.commandPhase,
+              exitCode: entry.exitCode,
+              awaitingPasswordPrompt: entry.awaitingPasswordPrompt,
+              ...(entry.awaitingInputPrompt ? { awaitingInputPrompt: true } : {}),
+            };
+          })
+        : [];
+      const makeBase = (othersValue: unknown) => ({
+        triggeredTerminalId: receipt.triggeredTerminalId,
+        reason: receipt.reason,
+        readOutputHint,
+        triggered: {
+          ...triggeredMeta,
+          truncated: true,
+          text: '',
+        },
+        others: othersValue,
+      });
+      let base = makeBase(receipt.others ?? []);
+      let emptySerialized = JSON.stringify(base);
+      if (inlineOutputLimit - emptySerialized.length < 2_000) {
+        base = makeBase(compactOthers);
+        emptySerialized = JSON.stringify(base);
+      }
+      const remainingBudget = inlineOutputLimit - emptySerialized.length;
+      const best = fitTailToBudget(text, remainingBudget);
+      return JSON.stringify({
+        ...base,
+        triggered: { ...base.triggered, text: best },
+      });
+    }
   }
   if (name === 'mcp__atelier__run_command' && receipt && typeof receipt.output === 'string') {
     const state = typeof receipt.code === 'number' ? `命令退出 ${receipt.code}` : '命令返回';

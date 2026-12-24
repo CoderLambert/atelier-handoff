@@ -206,6 +206,7 @@ export function listAgentTerminals(
       lastExitCode: osc.lastExitCode,
       exitCode: record.exitCode,
       awaitingPasswordPrompt: entry.screen?.isAwaitingPasswordPrompt() ?? false,
+      ...(entry.screen?.isAwaitingInputPrompt() ? { awaitingInputPrompt: true } : {}),
       createdAt: record.createdAt,
     });
   }
@@ -237,8 +238,13 @@ export async function captureTerminalSnapshot(
       : undefined;
 
   const initial = await readOrderedScreenData(entry, readOptions);
+  signal?.throwIfAborted();
 
-  const initialMatch = matcher?.(initial.rawText);
+  const initialHash = sinceHash
+    ? computeScreenHash(redactSecrets(initial.text, 'diagnostic'))
+    : undefined;
+  const skipStaleInitialMatch = Boolean(sinceHash && initialHash === sinceHash);
+  const initialMatch = skipStaleInitialMatch ? undefined : matcher?.(initial.rawText);
   if (initialMatch !== undefined) {
     return toSnapshotResult(entry, initial, 'matched', true, initialMatch, sinceHash);
   }
@@ -304,11 +310,17 @@ export async function captureTerminalSnapshot(
       if (settled) return;
       settled = true;
       cleanup();
-      void readOrderedScreenData(entry, readOptions).then(
-        (data) =>
-          resolve(toSnapshotResult(entry, data, reason, matched, matchedPattern, sinceHash)),
-        reject,
-      );
+      if (signal?.aborted) {
+        reject(signal.reason ?? new Error('Aborted'));
+        return;
+      }
+      void readOrderedScreenData(entry, readOptions).then((data) => {
+        if (signal?.aborted) {
+          reject(signal.reason ?? new Error('Aborted'));
+          return;
+        }
+        resolve(toSnapshotResult(entry, data, reason, matched, matchedPattern, sinceHash));
+      }, reject);
     };
 
     const scheduleOscPasswordCheck = () => {

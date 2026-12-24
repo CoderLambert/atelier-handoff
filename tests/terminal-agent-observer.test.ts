@@ -372,6 +372,7 @@ test('registerTerminalTools enforces atelier.terminal plugin gate and consolidat
   assert.deepEqual([...regEnabled.registered.keys()].sort(), [
     'terminal_list',
     'terminal_snapshot',
+    'terminal_wait_any',
   ]);
 
   const snap = (await regEnabled.registered.get('terminal_snapshot')!.handler({})) as {
@@ -917,6 +918,254 @@ test('Phase 2.5: OSC commandStartedAtMs, interactive input prompt detection, pat
     });
     setTimeout(() => ac.abort(new Error('user_stopped')), 60);
     await assert.rejects(longWait, /user_stopped/);
+  } finally {
+    await manager.shutdown();
+    await f.dispose();
+  }
+});
+
+test('terminal_wait_any supports heterogeneous Promise.race, validation guards, stale sinceHash skip, all-timeout, AbortSignal, and 6KB summary cap', async () => {
+  const f = await terminalFixture();
+  const fake = processDoubleProvider();
+  const manager = new TerminalManager({
+    store: f.store,
+    worktrees: f.worktrees,
+    supported: true,
+    isSessionDeleting: () => false,
+    processProvider: fake.provider,
+  });
+
+  try {
+    const runtimeId = manager.capabilities().runtimeId;
+    const tidA = randomUUID();
+    const tidB = randomUUID();
+
+    const attachReady = async (tid: string, idx: number) => {
+      await manager.create(f.session.id, {
+        runtimeId,
+        terminalId: tid,
+        expectedWorkspaceId: null,
+        cols: 80,
+        rows: 10,
+      });
+      const sink = new TerminalSink();
+      const attachment = manager.attach(f.session.id, tid, sink);
+      const snapFrame = await sink.frame('snapshot');
+      attachment.receive({
+        type: 'ready',
+        attachmentId: attachment.attachmentId,
+        seq: snapFrame.seq,
+      });
+      await sink.frame('readyAccepted');
+      const proc = fake.processes[idx];
+      assert.ok(proc);
+      return { proc, sink };
+    };
+
+    const a = await attachReady(tidA, 0);
+    const b = await attachReady(tidB, 1);
+
+    a.proc.output('\x1b]133;C\x07starting vite dev server...');
+    await a.sink.frame('output');
+    b.proc.output('\x1b]133;C\x07building rust crate...');
+    await b.sink.frame('output');
+
+    let ac = new AbortController();
+    const registered = new Map<
+      string,
+      { handler: (args: Record<string, unknown>) => Promise<unknown> }
+    >();
+    const registration = {
+      mcpTools: [] as unknown[],
+      custom: (
+        name: string,
+        _desc: string,
+        _schema: Record<string, unknown>,
+        handler: (args: Record<string, unknown>) => Promise<unknown>,
+      ) => {
+        registered.set(name, { handler });
+        return { name };
+      },
+    };
+    registerTerminalTools(
+      {
+        run: { id: 'run-wait', sessionId: f.session.id, mode: 'read', retryOf: null } as never,
+        projectId: 'proj-1',
+        allowed: () => true,
+        isPluginEnabled: () => true,
+        verifyCurrent: () => {},
+        toolSignal: () => ac.signal,
+        terminals: {
+          listForAgent: (sid) => manager.listForAgent(sid),
+          snapshot: (sid, id, opts) => manager.snapshot(sid, id, opts),
+          sendInput: (sid, id, opts) => manager.sendInput(sid, id, opts),
+        },
+      },
+      registration as never,
+    );
+
+    const waitAny = registered.get('terminal_wait_any');
+    assert.ok(waitAny);
+
+    // 1. Validation guards: duplicate ID -> 400, missing ID -> 404, no wait condition -> 400
+    await assert.rejects(
+      waitAny.handler({
+        targets: [{ terminalId: tidA }, { terminalId: tidA }],
+        waitForIdle: true,
+      }),
+      { code: 'INVALID_INPUT', status: 400 },
+    );
+    await assert.rejects(
+      waitAny.handler({
+        targets: [{ terminalId: randomUUID() }],
+        waitForIdle: true,
+      }),
+      { code: 'TERMINAL_NOT_FOUND', status: 404 },
+    );
+    await assert.rejects(
+      waitAny.handler({
+        targets: [{ terminalId: tidA }],
+      }),
+      { code: 'INVALID_INPUT', status: 400 },
+    );
+
+    // 2. Heterogeneous race: A waits on pattern 'Local:', B waits on waitForIdle. A wins first!
+    const race1 = waitAny.handler({
+      targets: [
+        { terminalId: tidA, patterns: ['Local:', 'FATAL'] },
+        { terminalId: tidB, waitForIdle: true },
+      ],
+      timeoutMs: 10_000,
+    });
+    setTimeout(() => {
+      a.proc.output('\r\n  Local: http://localhost:5173/');
+    }, 60);
+    const res1 = (await race1) as {
+      triggeredTerminalId: string | null;
+      reason: string;
+      triggered: { matchedPattern?: string; screenHash: string; text: string } | null;
+      others: Array<{ terminalId: string; commandPhase: string }>;
+    };
+    assert.equal(res1.triggeredTerminalId, tidA);
+    assert.equal(res1.reason, 'matched');
+    assert.equal(res1.triggered?.matchedPattern, 'Local:');
+    assert.equal(res1.others.length, 1);
+    assert.equal(res1.others[0]?.terminalId, tidB);
+    assert.equal(res1.others[0]?.commandPhase, 'executing');
+
+    // 3. Stale sinceHash prevents livelocking on old 'Local:' line in A, allowing B's completion to win!
+    const race2 = waitAny.handler({
+      targets: [
+        { terminalId: tidA, patterns: ['Local:'], sinceHash: res1.triggered?.screenHash },
+        { terminalId: tidB, waitForIdle: true },
+      ],
+      timeoutMs: 10_000,
+    });
+    setTimeout(() => {
+      b.proc.output('\r\nFinished release\r\n\x1b]133;D;0\x07$ ');
+    }, 60);
+    const res2 = (await race2) as {
+      triggeredTerminalId: string | null;
+      reason: string;
+      others: Array<{ terminalId: string }>;
+    };
+    assert.equal(res2.triggeredTerminalId, tidB);
+    assert.equal(res2.reason, 'idle');
+    assert.equal(res2.others.length, 1);
+    assert.equal(res2.others[0]?.terminalId, tidA);
+
+    // 4. All-timeout returns triggeredTerminalId: null, reason: 'timeout', triggered: null
+    b.proc.output('\x1b]133;C\x07still running...');
+    await b.sink.frame('output');
+    const resTimeout = (await waitAny.handler({
+      targets: [
+        { terminalId: tidA, patterns: ['NEVER_HAPPENS'] },
+        { terminalId: tidB, waitForIdle: true },
+      ],
+      timeoutMs: 150,
+    })) as {
+      triggeredTerminalId: string | null;
+      reason: string;
+      triggered: unknown;
+      others: Array<{ terminalId: string }>;
+    };
+    assert.equal(resTimeout.triggeredTerminalId, null);
+    assert.equal(resTimeout.reason, 'timeout');
+    assert.equal(resTimeout.triggered, null);
+    assert.equal(resTimeout.others.length, 2);
+
+    // 5. Parent AbortSignal cancels all watchers cleanly
+    ac = new AbortController();
+    const abortedWait = waitAny.handler({
+      targets: [
+        { terminalId: tidA, patterns: ['NEVER'] },
+        { terminalId: tidB, waitForIdle: true },
+      ],
+      timeoutMs: 30_000,
+    });
+    setTimeout(() => ac.abort(new Error('cancelled_by_user')), 50);
+    await assert.rejects(abortedWait, /cancelled_by_user/);
+
+    // 6. customOutputSummary caps oversized terminal_wait_any receipt <= 6000 chars while keeping metadata & text tail
+    const bigText = Array.from({ length: 220 }, (_, i) => `err line ${i}: ${'z'.repeat(45)}`).join(
+      '\n',
+    );
+    const bigReceipt = {
+      triggeredTerminalId: tidA,
+      reason: 'matched',
+      triggered: {
+        terminalId: tidA,
+        shellName: 'zsh',
+        state: 'running',
+        reason: 'matched',
+        matched: true,
+        matchedPattern: 'err line 219',
+        screenHash: 'abcdef012345',
+        bufferType: 'normal',
+        cols: 120,
+        rows: 40,
+        cursor: { row: 40, col: 1 },
+        liveCwd: '/repo',
+        remoteHost: null,
+        commandPhase: 'executing',
+        lastExitCode: null,
+        exitCode: null,
+        awaitingPasswordPrompt: false,
+        totalLines: 220,
+        returnedLines: 220,
+        collapsedBlankLines: 0,
+        truncated: false,
+        text: bigText,
+      },
+      others: Array.from({ length: 7 }, (_, idx) => ({
+        terminalId: randomUUID(),
+        title: `worker-terminal-${idx}-${'t'.repeat(80)}`,
+        shellName: 'zsh',
+        state: 'running',
+        commandPhase: 'executing',
+        lastExitCode: null,
+        exitCode: null,
+        awaitingPasswordPrompt: false,
+      })),
+    };
+    const rawJson = JSON.stringify(bigReceipt);
+    const summary = customOutputSummary(
+      'mcp__atelier__terminal_wait_any',
+      'tc-wait-any',
+      bigReceipt,
+      rawJson,
+    );
+    assert.ok(summary);
+    assert.ok(summary.length <= 6000, `expected <= 6000 chars, got ${summary.length}`);
+    const parsedSummary = JSON.parse(summary) as {
+      triggeredTerminalId: string;
+      triggered: { text: string; truncated: boolean };
+      others: unknown[];
+    };
+    assert.equal(parsedSummary.triggeredTerminalId, tidA);
+    assert.equal(parsedSummary.triggered.truncated, true);
+    assert.equal(parsedSummary.others.length, 7);
+    assert.match(parsedSummary.triggered.text, /err line 219/);
   } finally {
     await manager.shutdown();
     await f.dispose();
