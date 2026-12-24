@@ -20,6 +20,7 @@ import { useTerminalRunConsumer } from './hooks/use-terminal-run-consumer';
 import { useTerminalWorkspace, type TerminalLaunchIntent } from './hooks/use-terminal-workspace';
 import { getTerminalClient, type TerminalClientSession } from './terminal-client';
 import type { TerminalSplitNode } from './terminal-ui-state';
+import { QuickCommandsMenu } from './quick-commands-menu';
 import { SshHostsMenu } from './ssh-hosts-menu';
 import { TerminalConnectionStatus, TerminalViewport } from './terminal-viewport';
 import {
@@ -416,6 +417,12 @@ export default function TerminalPanel(props: TerminalPanelProps) {
               />
             </>
           )}
+          <QuickCommandsMenu
+            sessionId={instance.target.sessionId}
+            projectId={instance.target.projectId}
+            client={client}
+            canCreateNewTab={canCreateNow}
+          />
           <SshHostsMenu
             sessionId={instance.target.sessionId}
             projectId={instance.target.projectId}
