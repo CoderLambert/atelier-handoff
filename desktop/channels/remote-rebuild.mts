@@ -1,7 +1,7 @@
 /**
  * @file 支持从 Telegram 私聊远程拉取代码、编译并重启桌面应用。
  * @implementation 串行防重入执行 git pull 与构建命令，开发模式直接重启 Electron，打包模式委托 desktop:update-local。
- * @updated 2026-12-02T22:20:00-06:00
+ * @updated 2026-12-25T09:14:00-08:00
  */
 import { spawn } from 'node:child_process';
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
@@ -94,6 +94,16 @@ export const defaultCommandRunner: CommandRunner = (command, args, { cwd, timeou
     });
   });
 
+export function resolveNpmBuildInvocation(
+  buildScript: 'desktop:update-local' | 'desktop:build',
+  platform: NodeJS.Platform = process.platform,
+): { command: string; args: string[] } {
+  if (platform === 'win32') {
+    return { command: 'cmd.exe', args: ['/d', '/s', '/c', 'npm', 'run', buildScript] };
+  }
+  return { command: 'npm', args: ['run', buildScript] };
+}
+
 export function createRemoteRebuildController(options: RemoteRebuildOptions) {
   const runCommand = options.runCommand ?? defaultCommandRunner;
   const flushDelayMs = options.flushDelayMs ?? 600;
@@ -182,11 +192,11 @@ export function createRemoteRebuildController(options: RemoteRebuildOptions) {
           ? `${branch.output.trim()} @ ${sha.output.trim()}`
           : '当前代码';
 
-      const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
       const buildScript = options.packaged ? 'desktop:update-local' : 'desktop:build';
       const buildTimeout = options.packaged ? PACKAGED_UPDATE_TIMEOUT_MS : DEV_BUILD_TIMEOUT_MS;
+      const invocation = resolveNpmBuildInvocation(buildScript);
 
-      const build = await runCommand(npmCmd, ['run', buildScript], {
+      const build = await runCommand(invocation.command, invocation.args, {
         cwd: sourceDir,
         timeoutMs: buildTimeout,
       });
@@ -226,17 +236,25 @@ export function createRemoteRebuildController(options: RemoteRebuildOptions) {
       if (inProgress) {
         return '⏳ 远程编译重启正在进行中，请等待当前流程完成后再试。';
       }
-      const sourceDir = await options.resolveSourceDir();
-      if (!sourceDir) {
-        return '❌ 未找到 Atelier 源码目录。请在 Atelier 中添加源码项目，或设置环境变量 ATELIER_SOURCE_DIR。';
-      }
       inProgress = true;
-      void runPipeline(chatId, sourceDir).finally(() => {
-        inProgress = false;
-      });
-      return options.packaged
-        ? '🔄 已启动远程拉取与本地打包更新（desktop:update-local），完成后将自动重启并通知你…'
-        : '🔄 已启动远程拉取与编译（desktop:build），编译通过后将自动重启应用并通知你…';
+      let startedPipeline = false;
+      try {
+        const sourceDir = await options.resolveSourceDir();
+        if (!sourceDir) {
+          return '❌ 未找到 Atelier 源码目录。请在 Atelier 中添加源码项目，或设置环境变量 ATELIER_SOURCE_DIR。';
+        }
+        startedPipeline = true;
+        void runPipeline(chatId, sourceDir).finally(() => {
+          inProgress = false;
+        });
+        return options.packaged
+          ? '🔄 已启动远程拉取与本地打包更新（desktop:update-local），完成后将自动重启并通知你…'
+          : '🔄 已启动远程拉取与编译（desktop:build），编译通过后将自动重启应用并通知你…';
+      } finally {
+        if (!startedPipeline) {
+          inProgress = false;
+        }
+      }
     },
   };
 }

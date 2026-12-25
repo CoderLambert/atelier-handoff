@@ -1,8 +1,9 @@
 /**
  * @file 处理 Telegram 主控面板「模型与权限」分类的全部回调动作。
  * @implementation 负责移动审批开关、桌面回显同步、模型切换、思考深度与执行模式设置交互。
- * @updated 2026-12-03T23:52:00-06:00
+ * @updated 2026-12-25T09:14:00-08:00
  */
+import { createHash } from 'node:crypto';
 import type { ChannelExecutionMode } from '#shared/channels/channels.js';
 import type { ReasoningEffort } from '#shared/types.js';
 import type { MenuButton } from '../types.mjs';
@@ -15,6 +16,24 @@ import {
   type MenuActionResult,
   type MenuCommandStore,
 } from './menu-types.mjs';
+
+const VALID_EXECUTION_MODES: ReadonlySet<string> = new Set<ChannelExecutionMode>([
+  'readonly',
+  'edit',
+  'automatic',
+  'native',
+]);
+
+function isChannelExecutionMode(value: string): value is ChannelExecutionMode {
+  return VALID_EXECUTION_MODES.has(value);
+}
+
+function encodeModelCallbackKey(modelId: string): string {
+  if (/^[a-zA-Z0-9_-]{1,50}$/u.test(modelId)) {
+    return modelId;
+  }
+  return `h_${createHash('sha256').update(modelId).digest('hex').slice(0, 16)}`;
+}
 
 export async function handleConfigMenuAction(
   store: MenuCommandStore,
@@ -50,21 +69,23 @@ export async function handleConfigMenuAction(
         await store.updateSessionConfig?.(mapping.atelierSessionId, { effort });
       }
     } else if (action.startsWith('am:xset:')) {
-      const mode = action.slice('am:xset:'.length) as ChannelExecutionMode;
-      const mapping = await store.getChannelSession(channel, chatId);
-      if (mapping?.targetKind === 'project' && mapping.projectId) {
-        await store.setChannelSession({
-          channel,
-          chatId,
-          bindingId,
-          expectedRevision: mapping.routeRevision ?? null,
-          executionMode: mode,
-          target: {
-            kind: 'session',
-            sessionId: mapping.atelierSessionId,
-            projectId: mapping.projectId,
-          },
-        });
+      const rawMode = action.slice('am:xset:'.length);
+      if (isChannelExecutionMode(rawMode)) {
+        const mapping = await store.getChannelSession(channel, chatId);
+        if (mapping?.targetKind === 'project' && mapping.projectId) {
+          await store.setChannelSession({
+            channel,
+            chatId,
+            bindingId,
+            expectedRevision: mapping.routeRevision ?? null,
+            executionMode: rawMode,
+            target: {
+              kind: 'session',
+              sessionId: mapping.atelierSessionId,
+              projectId: mapping.projectId,
+            },
+          });
+        }
       }
     }
 
@@ -130,10 +151,11 @@ export async function handleConfigMenuAction(
       };
     }
     const page = models.slice(offset, offset + PAGE_SIZE);
-    const rows: MenuButton[][] = page.map((m, idx) => {
-      const globalIdx = offset + idx;
+    const rows: MenuButton[][] = page.map((m) => {
       const mark = m.id === current ? '● ' : '';
-      return [{ label: `${mark}${clip(m.label, 34)}`, data: `am:mset:${globalIdx}` }];
+      return [
+        { label: `${mark}${clip(m.label, 34)}`, data: `am:mset:${encodeModelCallbackKey(m.id)}` },
+      ];
     });
     const nav: MenuButton[] = [];
     if (offset > 0)
@@ -152,9 +174,15 @@ export async function handleConfigMenuAction(
   }
 
   if (action.startsWith('am:mset:')) {
-    const idx = Number(action.slice('am:mset:'.length));
+    const key = action.slice('am:mset:'.length);
     const { models } = (await store.listAvailableModels?.()) ?? { current: '', models: [] };
-    const picked = Number.isInteger(idx) && idx >= 0 ? models[idx] : undefined;
+    let picked = models.find((m) => m.id === key || encodeModelCallbackKey(m.id) === key);
+    if (!picked && /^\d+$/u.test(key)) {
+      const legacyIdx = Number(key);
+      if (Number.isInteger(legacyIdx) && legacyIdx >= 0) {
+        picked = models[legacyIdx];
+      }
+    }
     if (!picked) {
       return {
         replyText: '模型索引已失效，请重新打开模型列表。',

@@ -1,7 +1,7 @@
 /**
  * @file 基于 grammY Long Polling 实现 Telegram Bot 通道适配器。
  * @implementation 用 grammY 轮询与发送；将普通私聊文本和控制边界交由运行时持久确认。
- * @updated 2026-12-02T23:42:00-06:00
+ * @updated 2026-12-25T09:14:00-08:00
  */
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -217,22 +217,26 @@ export class TelegramAdapter implements ChannelAdapter {
         send: async (offer) => {
           if (offer.part === 0) this.startTyping(offer.chatId);
           else this.stopTyping(offer.chatId);
-          const extra = offer.sourceMessageId
-            ? {
-                reply_parameters: {
-                  message_id: Number(offer.sourceMessageId),
-                  allow_sending_without_reply: true,
-                },
-              }
-            : {};
-          const sent = await this.sendFormatted(
-            sendingBot.api,
-            offer.chatId,
-            offer.text,
-            extra,
-            signal,
-          );
-          return String(sent.message_id);
+          try {
+            const extra = offer.sourceMessageId
+              ? {
+                  reply_parameters: {
+                    message_id: Number(offer.sourceMessageId),
+                    allow_sending_without_reply: true,
+                  },
+                }
+              : {};
+            const sent = await this.sendFormatted(
+              sendingBot.api,
+              offer.chatId,
+              offer.text,
+              extra,
+              signal,
+            );
+            return String(sent.message_id);
+          } finally {
+            if (offer.part === 0) this.stopTyping(offer.chatId);
+          }
         },
       }).catch(() => console.error('[telegram] Delivery worker stopped.'));
     }
@@ -535,7 +539,9 @@ export class TelegramAdapter implements ChannelAdapter {
   async editApproval(chatId: string, messageId: string, text: string) {
     const active = this.bot;
     if (!active) return;
-    await active.api.editMessageText(chatId, Number(messageId), text, {
+    const numericId = Number(messageId);
+    if (!Number.isFinite(numericId)) return;
+    await active.api.editMessageText(chatId, numericId, text, {
       reply_markup: { inline_keyboard: [] },
     });
   }

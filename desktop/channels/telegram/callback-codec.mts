@@ -1,7 +1,7 @@
 /**
  * @file 提供 Telegram 回调载荷编解码、消息形态判定与 grammY 错误格式化辅助函数。
  * @implementation 抽离无状态纯函数，供 TelegramAdapter 处理按钮回调、私聊文本判定、AbortSignal 适配及错误文案映射。
- * @updated 2026-12-03T23:26:00-06:00
+ * @updated 2026-12-25T09:14:00-08:00
  */
 import { GrammyError, HttpError, type Bot } from 'grammy/web';
 import type { Message } from 'grammy/types';
@@ -93,4 +93,19 @@ export function formatGrammyError(
   if (error instanceof Error && /\btimed out\b/iu.test(error.message))
     return translate('host.channels.telegramTimeout');
   return translate('host.channels.telegramNetwork');
+}
+
+export function sanitizeTelegramError(error: unknown, token?: string): string {
+  let message = error instanceof Error ? error.message : String(error);
+  const trimmedToken = token?.trim();
+  if (trimmedToken) {
+    message = message.split(trimmedToken).join('[REDACTED]');
+    const encodedToken = encodeURIComponent(trimmedToken);
+    if (encodedToken !== trimmedToken) {
+      message = message.split(encodedToken).join('[REDACTED]');
+    }
+  }
+  message = message.replace(/\/bot\d+(?::|%3A)[A-Za-z0-9_-]+/giu, '/bot[REDACTED]');
+  message = message.replace(/\bbot\d+(?::|%3A)[A-Za-z0-9_-]{16,}/giu, 'bot[REDACTED]');
+  return message;
 }

@@ -1,7 +1,7 @@
 /**
  * @file 注册 Telegram Bot 的入站消息、语音转写、附件上传与 Inline 回调处理器。
  * @implementation 将 grammY 命令、私聊文本、媒体消息与四类按钮回调路由从 TelegramAdapter 轮询主循环中剥离。
- * @updated 2026-12-03T23:55:00-06:00
+ * @updated 2026-12-25T09:14:00-08:00
  */
 import type { Bot, Context } from 'grammy/web';
 import { channelApprovalTokenSchema } from '#shared/channels/channels.js';
@@ -12,7 +12,12 @@ import {
 } from '#shared/channels/telegram-lifecycle.js';
 import { parseSlashCommand } from '../session-router.mjs';
 import type { InboundMessage, OutboundMessageRef, ProjectChoice, TaskChoice } from '../types.mjs';
-import { decodeChoice, decodeTaskChoice, isOrdinaryText } from './callback-codec.mjs';
+import {
+  decodeChoice,
+  decodeTaskChoice,
+  isOrdinaryText,
+  sanitizeTelegramError,
+} from './callback-codec.mjs';
 import { TELEGRAM_COMMANDS as commands, type TelegramClientOptions } from './types.mjs';
 
 export interface TelegramHandlerContext {
@@ -118,20 +123,69 @@ export function registerTelegramHandlers({
   for (const command of Object.keys(commands)) {
     bot.on('message').command(command, (ctx) => dispatch(ctx, `/${command}`));
   }
-  const downloadTelegramFile = async (fileId: string, maxBytes = 5_000_000): Promise<Buffer> => {
+  const isPairedMediaChat = async (chatIdStr: string): Promise<boolean> => {
+    if (!lifecycle) return false;
+    const maybeWithBindings = lifecycle as typeof lifecycle & {
+      listBindings?: (channel?: 'telegram') => Promise<Array<{ chatId: string }>>;
+    };
+    if (typeof maybeWithBindings.listBindings === 'function') {
+      const bindings = await maybeWithBindings.listBindings('telegram');
+      return bindings.some((binding) => binding.chatId === chatIdStr);
+    }
+    if (typeof lifecycle.getChannelSession === 'function') {
+      const mapping = await lifecycle.getChannelSession('telegram', chatIdStr);
+      return mapping !== null;
+    }
+    return false;
+  };
+
+  const downloadTelegramFile = async (
+    fileId: string,
+    maxBytes = 5_000_000,
+    timeoutMs = 30_000,
+  ): Promise<Buffer> => {
     const file = await bot.api.getFile(fileId);
     if (!file.file_path) throw new Error('Telegram file_path is missing.');
+    const sizeLimitMessage = `文件体积超过 ${Math.round(maxBytes / 1_000_000)}MB 限制。`;
     if (file.file_size && file.file_size > maxBytes) {
-      throw new Error(`文件体积超过 ${Math.round(maxBytes / 1_000_000)}MB 限制。`);
+      throw new Error(sizeLimitMessage);
     }
     const rootUrl = (client.apiRoot ?? 'https://api.telegram.org').replace(/\/+$/u, '');
     const url = `${rootUrl}/file/bot${trimmed}/${file.file_path}`;
-    const res = await client.fetch(url);
+    const res = await client.fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
     if (!res.ok) throw new Error(`下载 Telegram 文件失败（HTTP ${res.status}）。`);
-    const buf = Buffer.from(await res.arrayBuffer());
-    if (buf.length > maxBytes)
-      throw new Error(`文件体积超过 ${Math.round(maxBytes / 1_000_000)}MB 限制。`);
-    return buf;
+    const contentLengthHeader = res.headers.get('content-length');
+    if (contentLengthHeader) {
+      const contentLength = Number(contentLengthHeader);
+      if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+        await res.body?.cancel().catch(() => {});
+        throw new Error(sizeLimitMessage);
+      }
+    }
+    if (!res.body) {
+      const buf = Buffer.from(await res.arrayBuffer());
+      if (buf.length > maxBytes) throw new Error(sizeLimitMessage);
+      return buf;
+    }
+    const reader = res.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!value) continue;
+        totalBytes += value.byteLength;
+        if (totalBytes > maxBytes) {
+          await reader.cancel().catch(() => {});
+          throw new Error(sizeLimitMessage);
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    return Buffer.concat(chunks, totalBytes);
   };
 
   bot.on('message', async (ctx) => {
@@ -139,10 +193,14 @@ export function registerTelegramHandlers({
     const isOwnerPrivate = chat.type === 'private' && Boolean(from) && from?.id === chat.id;
     const msg = ctx.message;
 
-    // Multimodal: Voice / Audio -> Gemini STT
+    // Multimodal: Voice / Audio -> Gemini STT (paired private chat only)
     const voiceAsset = msg.voice ?? msg.audio;
     if (voiceAsset && isOwnerPrivate && lifecycle?.transcribeTelegramVoice) {
       const chatIdStr = String(chat.id);
+      if (!(await isPairedMediaChat(chatIdStr))) {
+        await dispatch(ctx, '[voice]');
+        return;
+      }
       startTyping(chatIdStr);
       try {
         const audio = await downloadTelegramFile(voiceAsset.file_id, 6_000_000);
@@ -153,9 +211,10 @@ export function registerTelegramHandlers({
         await send(chatIdStr, `🎙️ 语音识别：${transcript}`);
         await dispatch(ctx, transcript);
       } catch (error) {
-        stopTyping(chatIdStr);
-        const reason = error instanceof Error ? error.message : String(error);
+        const reason = sanitizeTelegramError(error, trimmed);
         await send(chatIdStr, `⚠️ 语音转写失败：${reason}`).catch(() => {});
+      } finally {
+        stopTyping(chatIdStr);
       }
       return;
     }
@@ -168,6 +227,10 @@ export function registerTelegramHandlers({
       lifecycle?.getChannelSession
     ) {
       const chatIdStr = String(chat.id);
+      if (!(await isPairedMediaChat(chatIdStr))) {
+        await dispatch(ctx, '[media]');
+        return;
+      }
       try {
         const mapping = await lifecycle.getChannelSession('telegram', chatIdStr);
         if (!mapping) {
@@ -197,7 +260,7 @@ export function registerTelegramHandlers({
         await send(chatIdStr, `📎 已上传附件到当前会话：\`${uploaded.name}\``);
         await dispatch(ctx, promptText);
       } catch (error) {
-        const reason = error instanceof Error ? error.message : String(error);
+        const reason = sanitizeTelegramError(error, trimmed);
         await send(chatIdStr, `⚠️ 附件上传失败：${reason}`).catch(() => {});
       }
       return;
