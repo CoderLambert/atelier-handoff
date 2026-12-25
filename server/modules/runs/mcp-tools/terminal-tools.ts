@@ -98,7 +98,7 @@ const terminalInputActionSchema = z.discriminatedUnion('type', [
         .min(1)
         .max(16)
         .describe(
-          'Single keystroke: named keys (Enter, Escape, Tab, Shift+Tab, Backspace, Alt+Backspace, Delete, Up/Down/Left/Right, Ctrl/Alt+Arrows, Home/End, PageUp/PageDown, Space, F1..F12), Ctrl+A..Z / Alt+<char> chords, or any single printable character (e.g. "G", "o", "j", "q", ":") for vim/TUI normal-mode commands.',
+          'Single keystroke: named keys (Enter, Escape, Tab, Shift+Tab, Backspace, Alt+Backspace, Delete, Up/Down/Left/Right, Ctrl/Alt+Arrows, Home/End, PageUp/PageDown, Space, F1..F12), Ctrl+A..Z / Ctrl+[ / Ctrl+\\ / Ctrl+] / Alt+<char> chords, or any single printable character (e.g. "G", "o", "j", "q", ":") for vim/TUI normal-mode commands.',
         ),
       repeat: z
         .number()
@@ -684,7 +684,7 @@ export function registerTerminalTools(
   mcpTools.push(
     custom(
       'terminal_input',
-      'Send controlled interactive input actions to a running shared terminal in this session and return a post-input snapshot. For shell commands, prefer { type: "text", value: "...", appendEnter: true } with waitForIdle/patterns/maxSilenceMs to send and wait atomically without forgetting Enter. Use "key" for single/repeated keystrokes and "paste" for literal bracketed paste. Automatically blocks with reason="busy" if a foreground command is already executing in the normal buffer (Ctrl+C/Escape/Ctrl+D/Ctrl+Z remain allowed; pass allowWhileBusy=true only when intentionally feeding a running REPL/process) and stops on password prompts.',
+      'Send controlled interactive input actions to a running shared terminal in this session and return a post-input snapshot. For shell commands, prefer { type: "text", value: "...", appendEnter: true } with waitForIdle/patterns/maxSilenceMs to send and wait atomically without forgetting Enter. Use "key" for single/repeated keystrokes and "paste" for literal bracketed paste. Automatically blocks with reason="busy" if a foreground command is already executing in the normal buffer (Ctrl+C/Escape/Ctrl+D/Ctrl+Z/Ctrl+\\/Enter remain allowed; pass allowWhileBusy=true only when intentionally feeding a running REPL/process) and stops on password prompts.',
       {
         terminalId: z
           .uuid()
