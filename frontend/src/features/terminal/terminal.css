@@ -288,12 +288,6 @@
   transform: translateY(0);
   pointer-events: auto;
 }
-.terminal-fullscreen-bar-hint {
-  align-items: center;
-  gap: 4px;
-  font-size: var(--text-xs);
-  color: var(--ui-muted-foreground);
-}
 .terminal-kbd {
   display: inline-flex;
   align-items: center;
@@ -309,69 +303,8 @@
   font-weight: 600;
   line-height: 1.45;
 }
-.terminal-kbd--accent {
-  border-color: color-mix(in srgb, var(--ui-primary) 40%, var(--ui-border));
-  background: color-mix(in srgb, var(--ui-primary) 14%, var(--ui-card));
-  color: var(--ui-primary);
-}
-.terminal-fullscreen-toast {
-  position: fixed;
-  top: 24px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 75;
-  display: grid;
-  gap: 8px;
-  min-width: 220px;
-  max-width: calc(100vw - 32px);
-  padding: 10px 16px;
-  border-radius: 12px;
-  border: 1px solid color-mix(in srgb, var(--ui-primary) 30%, var(--ui-border));
-  background: color-mix(in srgb, var(--ui-card) 94%, transparent);
-  backdrop-filter: blur(14px);
-  box-shadow: 0 10px 28px var(--ui-shadow);
-  pointer-events: none;
-}
-.terminal-fullscreen-toast--enter {
-  border-color: color-mix(in srgb, var(--ui-border) 82%, transparent);
-  min-width: auto;
-  padding: 7px 14px;
-  border-radius: var(--radius-pill);
-}
-.terminal-fullscreen-toast-row {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-}
-.terminal-fullscreen-progress-track {
-  width: 100%;
-  height: 4px;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--ui-muted) 88%, transparent);
-  overflow: hidden;
-}
-.terminal-fullscreen-progress-fill {
-  width: 100%;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--ui-primary);
-  transform-origin: left center;
-  animation: terminal-esc-hold-progress 710ms linear forwards;
-}
-@keyframes terminal-esc-hold-progress {
-  from {
-    transform: scaleX(0);
-  }
-  to {
-    transform: scaleX(1);
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   .terminal-fullscreen-bar {
     transition: none;
-  }
-  .terminal-fullscreen-progress-fill {
-    animation: none;
   }
 }

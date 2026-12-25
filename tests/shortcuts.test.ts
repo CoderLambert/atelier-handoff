@@ -27,7 +27,14 @@ import {
   type ShortcutPreferences,
 } from '../shared/shortcuts.js';
 
-const defaults = { version: 1, enabled: true, bindings: {}, navigation: {}, editorBindings: {}, editorKeymapMode: 'default' } as const;
+const defaults = {
+  version: 1,
+  enabled: true,
+  bindings: {},
+  navigation: {},
+  editorBindings: {},
+  editorKeymapMode: 'default',
+} as const;
 const root = fileURLToPath(new URL('../', import.meta.url));
 const endpoint = '/api/settings/shortcuts';
 
@@ -93,7 +100,13 @@ test('inherits omitted bindings, supports explicit unbinding, and disables all e
   assert.equal(getNavigationKey(overrides, 'tickets.search'), 'F');
   assert.deepEqual(
     resolveShortcutBindings(overrides).map(({ commandId }) => commandId),
-    ['shortcuts.navigator', 'quickActions.open', 'view.chat', 'view.tickets'],
+    [
+      'shortcuts.navigator',
+      'quickActions.open',
+      'view.chat',
+      'view.tickets',
+      'terminal.fullscreen',
+    ],
   );
   const disabled = { ...overrides, enabled: false };
   assert.equal(getShortcutBinding(disabled, 'shortcuts.navigator'), null);

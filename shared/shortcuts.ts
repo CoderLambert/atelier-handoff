@@ -28,6 +28,7 @@ const defaultBindings: Record<string, ShortcutBinding> = {
   'quickActions.open': { code: 'KeyK', modifiers: ['Mod', 'Shift'] },
   'view.chat': { code: 'Digit1', modifiers: ['Mod', 'Shift'] },
   'view.tickets': { code: 'Digit2', modifiers: ['Mod', 'Shift'] },
+  'terminal.fullscreen': { code: 'Backquote', modifiers: ['Mod', 'Shift'] },
 };
 const defaultNavigation: Record<string, string> = {
   'shortcuts.settings': ',',
@@ -358,11 +359,7 @@ export type ShortcutBinding = z.infer<typeof shortcutBindingSchema>;
 const functionKeyCode = /^F(?:[1-9]|1[0-9]|2[0-4])$/u;
 const coreTextEditingPrimaryCodes = new Set(['KeyA', 'KeyC', 'KeyV', 'KeyX', 'KeyZ']);
 
-function isEditorReservedBinding(
-  code: string,
-  mask: number,
-  platform: ShortcutPlatform,
-): boolean {
+function isEditorReservedBinding(code: string, mask: number, platform: ShortcutPlatform): boolean {
   const control = Boolean(mask & modifierMask.Control);
   const meta = Boolean(mask & modifierMask.Meta);
   const alt = Boolean(mask & modifierMask.Alt);

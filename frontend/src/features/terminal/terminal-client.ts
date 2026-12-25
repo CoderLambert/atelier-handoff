@@ -23,6 +23,12 @@ import {
   type TerminalDisposeScope,
 } from '@/use-query/terminal/runtime-lifecycle';
 import type { DesktopClipboardSelection } from '@shared/desktop/clipboard';
+import {
+  getShortcutBinding,
+  matchShortcut,
+  shortcutInputFromKeyboardEvent,
+} from '@shared/shortcuts';
+import { getRuntimeShortcutPreferences } from '@features/shortcuts';
 import { isDesktopClipboardAvailable } from '@/desktop-rpc/clipboard';
 import { readClipboardText, writeClipboardText } from '@/utils/clipboard';
 import {
@@ -273,13 +279,36 @@ export class TerminalClientSession {
         }
         const terminal = this.terminal;
         terminal.attachCustomKeyEventHandler((event) => {
-          // Let bare F11 bubble/capture to the terminal panel fullscreen toggle without sending ESC[23~ to PTY.
+          // Allow whitelisted framework shortcuts (Ctrl+`, Alt+\, and configured terminal.fullscreen)
+          // to bypass xterm so they never emit raw escape bytes into the PTY.
           if (
-            event.key === 'F11' &&
-            !event.ctrlKey &&
+            event.ctrlKey &&
             !event.metaKey &&
             !event.altKey &&
-            !event.shiftKey
+            !event.shiftKey &&
+            event.code === 'Backquote'
+          ) {
+            return false;
+          }
+          if (
+            event.altKey &&
+            !event.ctrlKey &&
+            !event.metaKey &&
+            !event.shiftKey &&
+            (event.code === 'Backslash' || event.key === '\\')
+          ) {
+            return false;
+          }
+          const prefs = getRuntimeShortcutPreferences();
+          const fsBinding = getShortcutBinding(prefs, 'terminal.fullscreen');
+          if (
+            prefs.enabled &&
+            fsBinding &&
+            matchShortcut(
+              shortcutInputFromKeyboardEvent(event),
+              fsBinding,
+              isMacPlatform ? 'mac' : 'other',
+            )
           ) {
             return false;
           }

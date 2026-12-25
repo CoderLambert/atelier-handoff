@@ -9,6 +9,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type KeyboardEvent,
   type ReactNode,
   type WheelEvent,
@@ -33,6 +34,16 @@ import {
   usePanelActionHandlers,
 } from '@/app/quick-actions/panel-action-runtime';
 import { LazyPluginSlotHost } from '@/app/plugins/slots/lazy-plugin-slot-host';
+import {
+  formatShortcutBinding,
+  getShortcutBinding,
+  matchShortcut,
+  shortcutInputFromKeyboardEvent,
+} from '@shared/shortcuts';
+import {
+  getRuntimeShortcutPreferences,
+  subscribeRuntimeShortcutPreferences,
+} from '@features/shortcuts';
 import { useUiTranslation } from '@/i18n';
 import type { PanelInstance, PanelViewProps, SessionPanelTarget } from '@/panel-sdk';
 import { useTerminalRunConsumer } from './hooks/use-terminal-run-consumer';
@@ -103,16 +114,21 @@ export default function TerminalPanel(props: TerminalPanelProps) {
   }, [activeRecords, workspace.cache]);
   const client = selected ? activeClientMap.get(selected.terminalId) : undefined;
   const [fullscreen, setFullscreen] = useState(false);
-  const [holdingEsc, setHoldingEsc] = useState(false);
-  const [enteredHintVisible, setEnteredHintVisible] = useState(false);
   const [copyOnSelect, setCopyOnSelect] = useState(() => readTerminalCopyOnSelect());
-  const escHoldingRef = useRef(false);
-  const escShowTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const escExitTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const escReleaseTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const enteredHintTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const prevVisibleRef = useRef(props.visible);
   const panelRef = useRef<HTMLElement | null>(null);
+  const shortcutPrefs = useSyncExternalStore(
+    subscribeRuntimeShortcutPreferences,
+    getRuntimeShortcutPreferences,
+    getRuntimeShortcutPreferences,
+  );
+  const platform = isMacPlatform() ? 'mac' : 'other';
+  const fullscreenBinding = shortcutPrefs.enabled
+    ? getShortcutBinding(shortcutPrefs, 'terminal.fullscreen')
+    : null;
+  const fullscreenShortcutLabel = fullscreenBinding
+    ? formatShortcutBinding(fullscreenBinding, platform)
+    : null;
   const limit = workspace.records.length >= (capabilities.data?.limits.perSession ?? 4);
   const busy = workspace.create.isPending || workspace.close.isPending;
   const unavailable =
@@ -170,19 +186,13 @@ export default function TerminalPanel(props: TerminalPanelProps) {
     }
   }, [props.visible, fullscreen]);
 
-  // Capture F11 before xterm/browser consumes it so F11 reliably enters & exits terminal fullscreen.
+  // Symmetric capture-phase toggle using the user's configured terminal.fullscreen shortcut
+  // (default Mod+Shift+`). Esc stays 100% owned by Vim/Herdr/TUIs with zero timers or lag.
   useEffect(() => {
-    if (!props.visible) return;
+    if (!props.visible || !fullscreenBinding) return;
     const onCaptureKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (
-        event.isComposing ||
-        event.repeat ||
-        event.key !== 'F11' ||
-        event.ctrlKey ||
-        event.metaKey ||
-        event.altKey ||
-        event.shiftKey
-      ) {
+      if (event.isComposing || event.repeat) return;
+      if (!matchShortcut(shortcutInputFromKeyboardEvent(event), fullscreenBinding, platform)) {
         return;
       }
       const panelEl = panelRef.current;
@@ -204,7 +214,7 @@ export default function TerminalPanel(props: TerminalPanelProps) {
     return () => {
       window.removeEventListener('keydown', onCaptureKeyDown, true);
     };
-  }, [props.visible, fullscreen, client]);
+  }, [props.visible, fullscreen, fullscreenBinding, platform, client]);
 
   // Unify focus behavior across Agent chat mode and Workbench mode when terminal becomes visible.
   useEffect(() => {
@@ -218,117 +228,6 @@ export default function TerminalPanel(props: TerminalPanelProps) {
     }
     return undefined;
   }, [props.visible, client]);
-
-  useEffect(() => {
-    if (!fullscreen) {
-      setHoldingEsc(false);
-      setEnteredHintVisible(false);
-      escHoldingRef.current = false;
-      if (enteredHintTimerRef.current) {
-        clearTimeout(enteredHintTimerRef.current);
-        enteredHintTimerRef.current = undefined;
-      }
-      return;
-    }
-
-    setEnteredHintVisible(true);
-    enteredHintTimerRef.current = setTimeout(() => {
-      setEnteredHintVisible(false);
-      enteredHintTimerRef.current = undefined;
-    }, 2600);
-
-    const ESC_SHOW_DELAY_MS = 90;
-    const ESC_HOLD_DURATION_MS = 800;
-    // Linux X11/Wayland auto-repeat may emit synthetic keyup immediately followed by keydown;
-    // debounce keyup by 45ms so holding Esc never flickers or cancels prematurely.
-    const ESC_KEYUP_GRACE_MS = 45;
-
-    const clearReleaseTimer = () => {
-      if (escReleaseTimerRef.current) {
-        clearTimeout(escReleaseTimerRef.current);
-        escReleaseTimerRef.current = undefined;
-      }
-    };
-
-    const clearEscTimers = () => {
-      clearReleaseTimer();
-      if (escShowTimerRef.current) {
-        clearTimeout(escShowTimerRef.current);
-        escShowTimerRef.current = undefined;
-      }
-      if (escExitTimerRef.current) {
-        clearTimeout(escExitTimerRef.current);
-        escExitTimerRef.current = undefined;
-      }
-      escHoldingRef.current = false;
-      setHoldingEsc(false);
-    };
-
-    const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (
-        event.key === 'F11' &&
-        !event.ctrlKey &&
-        !event.metaKey &&
-        !event.altKey &&
-        !event.shiftKey
-      ) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        clearEscTimers();
-        setFullscreen(false);
-        return;
-      }
-      if (
-        event.key === 'Escape' &&
-        !event.ctrlKey &&
-        !event.metaKey &&
-        !event.altKey &&
-        !event.shiftKey
-      ) {
-        clearReleaseTimer();
-        if (escHoldingRef.current) {
-          // Swallow repeat Escape events while holding so we don't flood Vim/Shell with extra ESC bytes.
-          event.preventDefault();
-          event.stopImmediatePropagation();
-          return;
-        }
-        if (event.repeat) {
-          return;
-        }
-        // Do not preventDefault on initial press so short Esc passes straight through to Vim/Herdr/TUIs.
-        escHoldingRef.current = true;
-        escShowTimerRef.current = setTimeout(() => {
-          setEnteredHintVisible(false);
-          setHoldingEsc(true);
-        }, ESC_SHOW_DELAY_MS);
-        escExitTimerRef.current = setTimeout(() => {
-          clearEscTimers();
-          setFullscreen(false);
-        }, ESC_HOLD_DURATION_MS);
-      }
-    };
-    const onKeyUp = (event: globalThis.KeyboardEvent) => {
-      if (event.key === 'Escape' && escHoldingRef.current) {
-        clearReleaseTimer();
-        escReleaseTimerRef.current = setTimeout(() => {
-          clearEscTimers();
-        }, ESC_KEYUP_GRACE_MS);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown, true);
-    window.addEventListener('keyup', onKeyUp, true);
-    window.addEventListener('blur', clearEscTimers);
-    return () => {
-      clearEscTimers();
-      if (enteredHintTimerRef.current) {
-        clearTimeout(enteredHintTimerRef.current);
-        enteredHintTimerRef.current = undefined;
-      }
-      window.removeEventListener('keydown', onKeyDown, true);
-      window.removeEventListener('keyup', onKeyUp, true);
-      window.removeEventListener('blur', clearEscTimers);
-    };
-  }, [fullscreen]);
 
   const closeTerminal = async (record: TerminalRecord) => {
     try {
@@ -534,57 +433,38 @@ export default function TerminalPanel(props: TerminalPanelProps) {
       onKeyDown={handlePanelKeyDown}
     >
       {fullscreen && (
-        <>
-          <div className="terminal-fullscreen-bar-wrap">
-            <div className="terminal-fullscreen-bar">
-              <span className="truncate font-mono text-xs font-medium text-foreground">
-                {selected?.title || selected?.shellName || t('title')}
-              </span>
-              <span className="terminal-fullscreen-bar-hint hidden sm:inline-flex">
-                <kbd className="terminal-kbd">{t('keyEsc')}</kbd>
-                <span>/</span>
-                <kbd className="terminal-kbd">{t('keyF11')}</kbd>
-              </span>
-              <Button
-                type="button"
-                size="xs"
-                variant="secondary"
-                aria-label={t('fullscreenExit')}
-                title={t('fullscreenExit')}
-                onClick={() => {
-                  setFullscreen(false);
-                  client?.focus();
-                }}
-              >
-                <Minimize2 className="size-3" aria-hidden="true" />
-                <span>{t('fullscreenExitShort')}</span>
-              </Button>
-            </div>
-          </div>
-          {holdingEsc ? (
-            <div className="terminal-fullscreen-toast" role="status" aria-live="polite">
-              <div className="terminal-fullscreen-toast-row">
-                <kbd className="terminal-kbd terminal-kbd--accent">{t('keyEsc')}</kbd>
-                <span className="text-xs font-medium text-foreground">
-                  {t('fullscreenHoldEscHint')}
-                </span>
-              </div>
-              <div className="terminal-fullscreen-progress-track" aria-hidden="true">
-                <div className="terminal-fullscreen-progress-fill" />
-              </div>
-            </div>
-          ) : enteredHintVisible ? (
-            <div
-              className="terminal-fullscreen-toast terminal-fullscreen-toast--enter"
-              role="status"
-              aria-live="polite"
+        <div className="terminal-fullscreen-bar-wrap">
+          <div className="terminal-fullscreen-bar">
+            <span className="truncate font-mono text-xs font-medium text-foreground">
+              {selected?.title || selected?.shellName || t('title')}
+            </span>
+            {fullscreenShortcutLabel && (
+              <kbd className="terminal-kbd hidden sm:inline-flex">{fullscreenShortcutLabel}</kbd>
+            )}
+            <Button
+              type="button"
+              size="xs"
+              variant="secondary"
+              aria-label={
+                fullscreenShortcutLabel
+                  ? t('fullscreenExit', { shortcut: fullscreenShortcutLabel })
+                  : t('fullscreenExitNoShortcut')
+              }
+              title={
+                fullscreenShortcutLabel
+                  ? t('fullscreenExit', { shortcut: fullscreenShortcutLabel })
+                  : t('fullscreenExitNoShortcut')
+              }
+              onClick={() => {
+                setFullscreen(false);
+                client?.focus();
+              }}
             >
-              <div className="terminal-fullscreen-toast-row">
-                <span className="text-xs text-foreground">{t('fullscreenEnteredHint')}</span>
-              </div>
-            </div>
-          ) : null}
-        </>
+              <Minimize2 className="size-3" aria-hidden="true" />
+              <span>{t('fullscreenExitShort')}</span>
+            </Button>
+          </div>
+        </div>
       )}
       <header className="terminal-heading">
         <div className="terminal-heading-content">
@@ -717,8 +597,24 @@ export default function TerminalPanel(props: TerminalPanelProps) {
             type="button"
             size="icon-sm"
             variant="ghost"
-            aria-label={fullscreen ? t('fullscreenExit') : t('fullscreenEnter')}
-            title={fullscreen ? t('fullscreenExit') : t('fullscreenEnter')}
+            aria-label={
+              fullscreen
+                ? fullscreenShortcutLabel
+                  ? t('fullscreenExit', { shortcut: fullscreenShortcutLabel })
+                  : t('fullscreenExitNoShortcut')
+                : fullscreenShortcutLabel
+                  ? t('fullscreenEnter', { shortcut: fullscreenShortcutLabel })
+                  : t('fullscreenEnterNoShortcut')
+            }
+            title={
+              fullscreen
+                ? fullscreenShortcutLabel
+                  ? t('fullscreenExit', { shortcut: fullscreenShortcutLabel })
+                  : t('fullscreenExitNoShortcut')
+                : fullscreenShortcutLabel
+                  ? t('fullscreenEnter', { shortcut: fullscreenShortcutLabel })
+                  : t('fullscreenEnterNoShortcut')
+            }
             onClick={() => {
               if (props.expanded && !fullscreen) {
                 props.onRequestExpand();
