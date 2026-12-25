@@ -6,7 +6,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  buildAiTaskSplitPrompt,
   buildBranchWaveImportTemplate,
+  DEFAULT_BRANCH_WAVE_DEV_STANDARDS,
   groupTasksByBranch,
   parseBranchNameGroup,
   parseBranchWaveImportJson,
@@ -189,6 +191,30 @@ describe('parseBranchWaveImportJson', () => {
       assert.match(prompt, /严格执行 TDD/);
       assert.match(prompt, /执行 agy review 独立代码审查/);
     }
+  });
+
+  it('auto-injects DEFAULT_BRANCH_WAVE_DEV_STANDARDS when injectDefaultStandards is enabled and JSON omits devStandards', () => {
+    const res = parseBranchWaveImportJson(
+      JSON.stringify({
+        title: 'Wave Auto Standards',
+        parentBranch: 'main',
+        tasks: [{ title: 'T01', branchName: 'fix/w1/t01-a', promptText: '修复接口。' }],
+      }),
+      { injectDefaultStandards: true },
+    );
+    assert.equal(res.ok, true);
+    if (res.ok) {
+      const prompt = res.waves[0]?.tasks[0]?.promptText ?? '';
+      assert.ok(DEFAULT_BRANCH_WAVE_DEV_STANDARDS.length >= 5);
+      assert.match(prompt, /【强制开发与验收规范】/);
+      assert.match(prompt, /TDD/);
+      assert.match(prompt, /agy review/);
+      assert.match(prompt, /无头 Chrome/);
+    }
+    const aiPrompt = buildAiTaskSplitPrompt('feat/terminal-hardening', 'docs/plan.md');
+    assert.match(aiPrompt, /feat\/terminal-hardening/);
+    assert.match(aiPrompt, /docs\/plan\.md/);
+    assert.match(aiPrompt, /agy review/);
   });
 
   it('ignores any extra status fields in input JSON so waves remain strictly draft-only', () => {

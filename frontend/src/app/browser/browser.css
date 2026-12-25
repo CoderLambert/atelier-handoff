@@ -264,6 +264,11 @@
 .desktop-browser-download-trigger {
   flex-shrink: 0;
 }
+.react-dialog.branch-wave-workbench-dialog {
+  width: min(1160px, calc(100vw - 48px));
+  max-width: none;
+  max-height: min(90dvh, calc(100dvh - 32px));
+}
 .react-dialog.desktop-browser-downloads {
   width: min(680px, calc(100% - 32px));
   max-height: min(720px, calc(100dvh - 32px));

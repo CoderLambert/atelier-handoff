@@ -572,6 +572,24 @@ export const browser = {
     'Imported {{created}}/{{total}} wave(s); wave #{{failedIndex}} "{{title}}" failed: {{error}}',
   ],
   'branchWaves.importJsonPathCount': ['{{count}} 个独占路径', '{{count}} paths'],
+  'branchWaves.importJsonCopyAiPrompt': ['复制 AI 拆任务提示词', 'Copy AI split prompt'],
+  'branchWaves.importJsonAiPromptCopied': ['已复制 AI 提示词', 'AI prompt copied'],
+  'branchWaves.importJsonStandardsOn': [
+    '自动注入仓库开发规范（防偏移）',
+    'Auto-inject repo standards: ON',
+  ],
+  'branchWaves.importJsonStandardsOff': [
+    '未注入默认规范（仅用 JSON 自带）',
+    'Auto-inject repo standards: OFF',
+  ],
+  'branchWaves.importJsonEmptyPreviewTitle': [
+    '右侧实时预览与分支分组',
+    'Live preview & branch groups',
+  ],
+  'branchWaves.importJsonEmptyPreviewHint': [
+    '在左侧粘贴 JSON 或上传 .json 文件后，将在此实时校验路径边界、自动识别分支分组（如 fix/arch-w1），并强制以草稿状态导入。',
+    'Paste JSON or upload a .json file on the left to validate boundaries, preview branch groups, and import waves strictly as drafts.',
+  ],
   'branchWaves.branchGroupAll': ['全部分组 ({{count}})', 'All groups ({{count}})'],
   'branchWaves.copyBranchName': ['复制分支名：{{branch}}', 'Copy branch name: {{branch}}'],
   'branchWaves.branchNameCopied': ['已复制分支名', 'Branch copied'],

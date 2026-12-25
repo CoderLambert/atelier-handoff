@@ -42,8 +42,17 @@ export type BranchWaveJsonImportResult =
       readonly errors: readonly string[];
     };
 
+export const DEFAULT_BRANCH_WAVE_DEV_STANDARDS: readonly string[] = [
+  '严格执行 TDD（test-driven-development）：先编写失败单测并确认红灯，再写最小实现至绿灯，最后重构；严禁先实现后补测或无测试提交。',
+  '遵循 AGENTS.md 与 docs/agent-engineering-standards.md（mature-solution-first）：默认严格 TypeScript，禁止 any/as never/非空断言 !；严守路径别名与 0 循环依赖、400 行软护栏及 exclusivePaths/sharedAppendPaths 边界，禁止越界修改；新增或修改文件必须更新 @file/@implementation/@updated 维护头。',
+  '凡涉及 UI/前端组件或交互改动，必须先读 DESIGN.md 并应用 UI 三层 Skill（product-ui-architecture / ui-selection-controls / ui-ux-interaction-audit），复用 @components/ui/* 原语与语义 Token（同步补齐中英文 i18n），并使用无头 Chrome（headless Chromium）完成明暗双主题真实 DOM 渲染与截图验收（Console 0 报错）。',
+  '推送前必须通过全量门禁：npm run check、npm run check:headers -- --base origin/main、修改文件 Prettier 校验以及相关单测全绿。',
+  '提交推送前必须执行独立只读代码审查（agy review / independent-code-review），清零 Critical 与 Important 问题并复验通过后再提交并推送目标分支。',
+];
+
 export interface ParseBranchWaveImportOptions {
   readonly fallbackParentBranch?: string;
+  readonly injectDefaultStandards?: boolean;
 }
 
 export function isValidBranchRefName(value: string): boolean {
@@ -335,9 +344,18 @@ export function parseBranchWaveImportJson(
 
       const groupInfo = parseBranchNameGroup(rawTask.branchName);
       groupSet.add(groupInfo.groupKey);
+      const baseStandards =
+        options.injectDefaultStandards &&
+        envelopeDevStandards.length === 0 &&
+        (wave.devStandards?.length ?? 0) === 0
+          ? DEFAULT_BRANCH_WAVE_DEV_STANDARDS
+          : [];
       const mergedStandards = [
-        ...envelopeDevStandards,
-        ...(wave.devStandards ?? []).filter((item) => !envelopeDevStandards.includes(item)),
+        ...baseStandards,
+        ...envelopeDevStandards.filter((item) => !baseStandards.includes(item)),
+        ...(wave.devStandards ?? []).filter(
+          (item) => !baseStandards.includes(item) && !envelopeDevStandards.includes(item),
+        ),
       ];
 
       tasks.push({
@@ -389,13 +407,7 @@ export function buildBranchWaveImportTemplate(defaultParentBranch = 'main'): str
   const sample = {
     defaultParentBranch,
     designDocPath: 'docs/plans/example-plan.md',
-    devStandards: [
-      '严格执行 TDD（test-driven-development）：先编写失败单测（红灯），再写最小实现（绿灯），最后重构。',
-      '遵循 mature-solution-first 与代码规范：默认 TypeScript，禁止 any/as never/!，新增或修改文件必须维护 @file/@implementation/@updated 头部注释。',
-      '凡涉及 UI/前端组件改动，必须遵循 DESIGN.md 与 UI 三层 Skill（product-ui-architecture / ui-selection-controls / ui-ux-interaction-audit），复用 @components/ui/* 原语，并使用无头 Chromium 完成明暗双主题真实 DOM 截图验收（0 console error）。',
-      '推送前必须通过全量门禁：npm run check、npm run check:headers -- --base origin/main 及相关单测全绿。',
-      '提交前必须执行一次独立只读代码审查（independent-code-review / agy review），清零 Critical 与 Important 问题后再提交并推送目标分支。',
-    ],
+    devStandards: [...DEFAULT_BRANCH_WAVE_DEV_STANDARDS],
     waves: [
       {
         title: 'Wave 1: 核心止血与边界加固',
@@ -425,4 +437,22 @@ export function buildBranchWaveImportTemplate(defaultParentBranch = 'main'): str
     ],
   };
   return JSON.stringify(sample, null, 2);
+}
+
+export function buildAiTaskSplitPrompt(
+  defaultParentBranch = 'main',
+  designDocPath = 'docs/superpowers/plans/<plan-file>.md',
+): string {
+  return [
+    '请根据架构设计文档/实施计划，为 atelier-handoff 的「并行分支编排工作台」生成可直接批量导入的 JSON（只输出合法 JSON，不要附加解释）。',
+    '',
+    `默认父分支（defaultParentBranch）：${defaultParentBranch}`,
+    `设计文档路径（designDocPath）：${designDocPath}`,
+    '拆分与防偏移规范（参见 docs/branch-wave-task-splitting-guide.md 与 AGENTS.md）：',
+    '1. 使用 { "defaultParentBranch", "designDocPath", "devStandards", "waves": [...] } 顶层结构，每个波次 2–5 个并行任务。',
+    '2. 同波次无依赖任务的 exclusivePaths 必须完全正交零重叠；i18n/barrel/路由注册等追加型文件写入 sharedAppendPaths。',
+    '3. 分支名统一使用 3 段分组格式 <type>/<group>/<taskCode>-<slug>（如 fix/arch-w1/t01-xxx），方便按组追踪 Issue 与合并。',
+    '4. devStandards 必须包含：严格 TDD、成熟方案优先与架构防膨胀边界（零 any/!、路径别名、0 循环依赖、400 行护栏、维护头、严禁越界）、UI 三层 Skill + 无头 Chrome 明暗双主题截图验收、全量门禁（npm run check + check:headers + 单测）、独立代码审查（agy review / independent-code-review）。',
+    '5. 不要输出自动启动字段，导入后强制保持草稿状态，由人工核对后手动启动。',
+  ].join('\n');
 }

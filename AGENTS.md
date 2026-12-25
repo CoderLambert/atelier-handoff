@@ -31,6 +31,7 @@
 | 用户功能、工具与权限、前端 feature、可复用包                          | [功能模块](.claude/rules/features.md)                                                                                                                                                                                           |
 | 新增文件、目录组织、大文件拆分与结构重构                              | [目录结构与文件拆分](.claude/rules/repo-structure.md)（全仓常驻）                                                                                                                                                               |
 | 路径别名、依赖门禁、前端分包、样式拆分与提交自检                      | [Agent 工程开发与防回归规范](docs/agent-engineering-standards.md)                                                                                                                                                               |
+| 并行分支波次拆分、JSON 批量导入与多分支防偏移协作                     | [并行分支编排任务拆分与防偏移规范](docs/branch-wave-task-splitting-guide.md) + [Agent 工程开发与防回归规范](docs/agent-engineering-standards.md)                                                                                |
 
 ## 语言、架构与质量门槛
 

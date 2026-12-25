@@ -6,14 +6,14 @@
 
 ## 一、本轮重构全景摘要
 
-| 领域 | 改造前问题 | 已落地治理与量化结果 |
-| :--- | :--- | :--- |
-| **路径别名确定化** | 全仓存在 873 处 `../../` 深层相对路径，前端混用 `@/features/*`、`@/components/*` | 前端统一 `@shared/*`、`@features/*`、`@components/*`、`@/*`（Vite 原生 `resolve.tsconfigPaths: true`）；Node/Electron 统一 `#server/*`、`#shared/*`、`#desktop/*`（`package.json` `imports` 并同步至 Linux 发行运行时） |
-| **循环依赖与模块封装** | 全仓存在 42 条循环依赖路径，133 处跨模块直钻内部文件，113 处 `app`/`http` 外壳绕过根出口 | 引入 `.dependency-cruiser.cjs`（`npm run check:deps`）+ AST 边界守卫，**42 条环全部清零**；前端跨 feature、后端跨 module、以及 `frontend/src/app` / `server/http` 全部收敛到模块根 `index.ts(x)` |
-| **目录收口与去过渡层** | `server/modules/runs/` 根下 45 个文件、`shared/` 根下 39 个文件；残留 6 个过渡 re-export shim | 清理全部 6 个过渡 shim；`server/modules/runs/` 拆出 5 个子域（根降至 21 文件）；`shared/` 拆出 9 个子域（根从 39 降至 **8 文件**）；全部纳入 `ROOT_FILE_ALLOWLIST` 机械门禁 |
-| **前端分包与懒加载** | `workspace` 因静态导入 `@features/terminal` 与 `@features/git` 膨胀至 `898 kB` 并触发 `[INEFFECTIVE_DYNAMIC_IMPORT]`；`index` 入口达 `901 kB`；`desktop:build` 残留历史 hash 产物 | 终端改为动态 `import()`，`GitBoard` 改为 `React.lazy`，Vite 配置 5 组 Rolldown vendor 分包，移除 `--no-emptyOutDir`：**`index` 降至 `413.75 kB`（-54%）**，**`workspace` 降至 `241.13 kB`（-73%）**，零懒加载失效警告 |
-| **样式表模块化** | `git.css`（2,106 行）、`schedules.css`（1,205 行）单文件过长难维护 | 拆分为 `styles/*.css` 子表并按原级联顺序 `@import`，编译后 CSS hash **100% 一致** |
-| **类型严格度、测试与 CI** | 60+ 处未使用变量/导入、124 文件 Prettier 漂移、6 个前端 Node 测试遇 `.css` 崩溃、CI 导入已删文件 `server/commands.ts`、PR 未验文件头 | 全仓 4 份 tsconfig 开启 **`noUnusedLocals: true`**；新增 `scripts/test-css-hook.mts` 修复前端 Node 单测；修复 CI 断链并在 PR CI 接入 `check:headers` |
+| 领域                      | 改造前问题                                                                                                                                                                        | 已落地治理与量化结果                                                                                                                                                                                                    |
+| :------------------------ | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **路径别名确定化**        | 全仓存在 873 处 `../../` 深层相对路径，前端混用 `@/features/*`、`@/components/*`                                                                                                  | 前端统一 `@shared/*`、`@features/*`、`@components/*`、`@/*`（Vite 原生 `resolve.tsconfigPaths: true`）；Node/Electron 统一 `#server/*`、`#shared/*`、`#desktop/*`（`package.json` `imports` 并同步至 Linux 发行运行时） |
+| **循环依赖与模块封装**    | 全仓存在 42 条循环依赖路径，133 处跨模块直钻内部文件，113 处 `app`/`http` 外壳绕过根出口                                                                                          | 引入 `.dependency-cruiser.cjs`（`npm run check:deps`）+ AST 边界守卫，**42 条环全部清零**；前端跨 feature、后端跨 module、以及 `frontend/src/app` / `server/http` 全部收敛到模块根 `index.ts(x)`                        |
+| **目录收口与去过渡层**    | `server/modules/runs/` 根下 45 个文件、`shared/` 根下 39 个文件；残留 6 个过渡 re-export shim                                                                                     | 清理全部 6 个过渡 shim；`server/modules/runs/` 拆出 5 个子域（根降至 21 文件）；`shared/` 拆出 9 个子域（根从 39 降至 **8 文件**）；全部纳入 `ROOT_FILE_ALLOWLIST` 机械门禁                                             |
+| **前端分包与懒加载**      | `workspace` 因静态导入 `@features/terminal` 与 `@features/git` 膨胀至 `898 kB` 并触发 `[INEFFECTIVE_DYNAMIC_IMPORT]`；`index` 入口达 `901 kB`；`desktop:build` 残留历史 hash 产物 | 终端改为动态 `import()`，`GitBoard` 改为 `React.lazy`，Vite 配置 5 组 Rolldown vendor 分包，移除 `--no-emptyOutDir`：**`index` 降至 `413.75 kB`（-54%）**，**`workspace` 降至 `241.13 kB`（-73%）**，零懒加载失效警告   |
+| **样式表模块化**          | `git.css`（2,106 行）、`schedules.css`（1,205 行）单文件过长难维护                                                                                                                | 拆分为 `styles/*.css` 子表并按原级联顺序 `@import`，编译后 CSS hash **100% 一致**                                                                                                                                       |
+| **类型严格度、测试与 CI** | 60+ 处未使用变量/导入、124 文件 Prettier 漂移、6 个前端 Node 测试遇 `.css` 崩溃、CI 导入已删文件 `server/commands.ts`、PR 未验文件头                                              | 全仓 4 份 tsconfig 开启 **`noUnusedLocals: true`**；新增 `scripts/test-css-hook.mts` 修复前端 Node 单测；修复 CI 断链并在 PR CI 接入 `check:headers`                                                                    |
 
 ---
 
@@ -74,6 +74,15 @@
 - **生产代码保持零 `any` 逃逸**：延续当前全仓生产代码 0 个 `as any` / `: any` / `@ts-ignore` / `@ts-expect-error` 的纪律，不引入无意义的 `eslint-disable` 注释（仓库无 ESLint）。
 - **文件维护头必填**：所有新增或修改的源码文件（含 `.ts`/`.tsx`/`.mts`/`.css`）须带规范的 `@file` / `@implementation` / `@updated` JSDoc 文件头；PR CI 会自动运行 `npm run check:headers`。
 - **移动/删除文件时必查 CI 与脚本**：任何文件搬迁或删改，必须额外 `grep` 检查 `.github/workflows/`、`package.json`、`scripts/` 中的字面量路径引用（避免类似 `./server/commands.ts` 断链直到 CI 才暴露）。
+
+---
+
+### 6. 并行分支拆分、TDD、UI 实测与独立代码审查闭环
+
+- **严格 TDD（`test-driven-development`）**：行为变更与新功能必须先写失败单测（红灯），再写最小实现（绿灯），最后重构。
+- **UI 三层 Skill 与无头 Chrome 双主题验收**：凡涉及 UI 改动，遵循 `DESIGN.md`、`product-ui-architecture`、`ui-selection-controls`、`ui-ux-interaction-audit`，并在无头 Chromium 下完成明暗双主题真实 DOM 渲染与截图验证（Console 0 报错）。
+- **独立代码审查（`agy review` / `independent-code-review`）**：推送前须对完整修改文件执行独立只读审查，清零 Critical / Important 问题后再提交推送。
+- **并行波次拆分防偏移**：使用并行分支编排工作台批量拆分与导入任务时，遵循 [并行分支编排任务拆分与防偏移规范](./branch-wave-task-splitting-guide.md)（3 段分支分组命名、正交 `exclusivePaths`、`devStandards` 自动注入与草稿人工启动）。
 
 ---
 
