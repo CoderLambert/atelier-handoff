@@ -383,6 +383,7 @@ export const browser = {
   'branchWaves.status.merged': ['已合并', 'Merged'],
   'branchWaves.verifyTask': ['单分支验收', 'Verify branch'],
   'branchWaves.verifyingTask': ['验收中…', 'Verifying…'],
+  'branchWaves.approveHumanReview': ['复核通过', 'Approve review'],
   'branchWaves.outOfScopeBadge': ['越界 {{count}} 处', '{{count}} out-of-scope'],
   'branchWaves.lockfileChanged': ['依赖锁文件已变更', 'Lockfile changed'],
   'branchWaves.dryRunMerge': ['预合并检测', 'Dry-run merge'],

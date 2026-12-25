@@ -318,7 +318,7 @@ async function resolveEffectiveDiffBase(
   return options.baseCommit;
 }
 
-async function linkRepoNodeModulesIfReusable(
+export async function linkRepoNodeModulesIfReusable(
   repoPath: string,
   worktreePath: string,
   lockfileChanged: boolean,

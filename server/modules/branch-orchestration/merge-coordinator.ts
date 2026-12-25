@@ -1,10 +1,10 @@
 /**
  * @file 实现 M3 多分支 Dry-Run 预合并、Checkpoint 安全合并与 git revert -m 1 回滚协调器（MergeCoordinator）。
  * @implementation 所有预合并均在托管目录的临时分离 worktree 中完成，零污染主仓库；真实合并前强制校验干净工作区、父分支检出状态与 Dry-Run 绿灯，落盘 checkpointCommit 后再顺序 --no-ff 合并；回滚默认采用非破坏性 git revert -m 1，对已推送提交强制阻止 reset --hard。
- * @updated 2026-12-23T02:05:00+08:00
+ * @updated 2026-12-25T10:34:00-08:00
  */
 import { randomUUID } from 'node:crypto';
-import { mkdir, rm } from 'node:fs/promises';
+import { mkdir, rm, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { AppError } from '#shared/errors.js';
 import type {
@@ -16,6 +16,7 @@ import { isValidGitRefName } from './git-ref.js';
 import {
   assertIsolatedWorktreeRoot,
   fetchRemoteBranch,
+  linkRepoNodeModulesIfReusable,
   runIsolatedShellCommands,
 } from './preview-runner.js';
 
@@ -177,6 +178,7 @@ export async function dryRunMergeWave(input: DryRunMergeWaveInput): Promise<DryR
   await mkdir(isolatedDataDir, { recursive: true, mode: 0o700 });
 
   let worktreeAdded = false;
+  let linkedNodeModulesPath: string | null = null;
   const entries: MergeMatrixEntry[] = [];
   let integrationResults: VerificationCommandResult[] = [];
 
@@ -232,6 +234,11 @@ export async function dryRunMergeWave(input: DryRunMergeWaveInput): Promise<DryR
       input.runIntegrationCommands &&
       input.runIntegrationCommands.length > 0
     ) {
+      linkedNodeModulesPath = await linkRepoNodeModulesIfReusable(
+        input.repoPath,
+        worktreePath,
+        false,
+      ).catch(() => null);
       integrationResults = await runIsolatedShellCommands({
         cwd: worktreePath,
         dataDir: isolatedDataDir,
@@ -241,6 +248,9 @@ export async function dryRunMergeWave(input: DryRunMergeWaveInput): Promise<DryR
       });
     }
   } finally {
+    if (linkedNodeModulesPath) {
+      await unlink(linkedNodeModulesPath).catch(() => undefined);
+    }
     if (worktreeAdded) {
       await git.run(['worktree', 'remove', '--force', worktreePath]).catch(() => undefined);
     }

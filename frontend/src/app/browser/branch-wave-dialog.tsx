@@ -76,6 +76,7 @@ import {
   useRollbackWaveMerge,
   useSendCloudTaskFollowUp,
   useSyncCloudSession,
+  useUpdateBranchTaskStatus,
   useVerifyBranchTask,
 } from '@/use-query/browser/use-branch-orchestration';
 import { formatAttentionBadge } from './multi-slot-control-bar';
@@ -232,6 +233,7 @@ export function BranchWaveDialog({
   const preflight = usePreflightBranchWave(projectId);
   const launchCloud = useLaunchWaveCloudTasks(projectId);
   const verifyTask = useVerifyBranchTask(projectId);
+  const updateTaskStatus = useUpdateBranchTaskStatus(projectId);
   const dryRunMerge = useDryRunMergeWave(projectId);
   const mergeWave = useMergeWave(projectId);
   const rollbackMerge = useRollbackWaveMerge(projectId);
@@ -2439,6 +2441,34 @@ export function BranchWaveDialog({
                                         verifyingTask.taskId === task.id
                                           ? t('branchWaves.verifyingTask')
                                           : t('branchWaves.verifyTask')}
+                                      </Button>
+                                    ) : null}
+                                    {task.status === 'needs_human_review' ? (
+                                      <Button
+                                        type="button"
+                                        size="xs"
+                                        variant="secondary"
+                                        disabled={updateTaskStatus.isPending || isGitActionPending}
+                                        onClick={() => {
+                                          const targetWaveId = detail.wave.id;
+                                          setLocalError(null);
+                                          setActionNotice(null);
+                                          void updateTaskStatus
+                                            .mutateAsync({
+                                              waveId: targetWaveId,
+                                              taskId: task.id,
+                                              status: 'verified',
+                                            })
+                                            .catch((err) => {
+                                              setLocalError(
+                                                err instanceof Error ? err.message : String(err),
+                                                targetWaveId,
+                                              );
+                                            });
+                                        }}
+                                      >
+                                        <CheckCircle2 className="h-3 w-3 mr-1" aria-hidden="true" />
+                                        {t('branchWaves.approveHumanReview')}
                                       </Button>
                                     ) : null}
                                     {(() => {
