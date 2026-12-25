@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 单实例多标签源码编辑器 Surface：集成 Monaco CodeEditor、多标签草稿保护、409 冲突恢复与宿主底部面板联动。
  * @implementation 通过 singleton surface + EditorTabBar + 紧凑面包屑工具栏消除层级重叠，移除重复内嵌 ProblemsDrawer，统一通过 sdk.ui.focusSlot 聚焦宿主 ide-bottom-panel。
- * @updated 2026-12-23T20:30:00-08:00
+ * @updated 2026-12-25T15:40:00+08:00
  */
 import type { ComponentType, ReactNode } from 'react';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -336,19 +336,30 @@ export function CodeViewerSurface({
   const handleQuoteToChat = useCallback(async () => {
     const active = editorTabs.state.activePath;
     if (!active) return;
-    const text = formatCodeReferenceForChat({
-      path: active,
-      startLine: selection ? selection.startLine : cursor.line,
-      endLine: selection ? selection.endLine : undefined,
-      snippet: selection?.text,
-      language: inferLanguage(active),
-    });
+    const selectedSnippet = selection?.text?.replace(/\r\n?/gu, '\n').trimEnd() ?? '';
+    const insertRequest =
+      selection && selectedSnippet.trim()
+        ? {
+            quote: {
+              path: active,
+              startLine: selection.startLine,
+              endLine: selection.endLine,
+              text: selectedSnippet,
+              version: 'worktree' as const,
+            },
+            focus: true,
+          }
+        : {
+            text: formatCodeReferenceForChat({
+              path: active,
+              startLine: cursor.line,
+              language: inferLanguage(active),
+            }),
+            mode: 'append' as const,
+            focus: true,
+          };
     try {
-      const res = await sdk.workbench.chat.insertToComposer({
-        text,
-        mode: 'append',
-        focus: true,
-      });
+      const res = await sdk.workbench.chat.insertToComposer(insertRequest);
       if (res.ok) {
         sdk.ui.toast({ message: t('editor.quoteInserted'), tone: 'success', durationMs: 2000 });
       } else {

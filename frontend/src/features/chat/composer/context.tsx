@@ -1,9 +1,9 @@
 /**
  * @file 展示输入草稿中的上下文、附件及引用。
  * @implementation 沿用草稿预览、上传反馈和移除操作的 DOM、无障碍名称与样式。
- * @updated 2026-11-27T18:34:46+08:00
+ * @updated 2026-12-25T15:40:00+08:00
  */
-import { File as FileIcon, Paperclip, Quote, X } from 'lucide-react';
+import { File as FileIcon, FileCode2, Paperclip, Quote, X } from 'lucide-react';
 import { fileQuoteLocation, type MessageQuote } from '@shared/sessions/message-quotes';
 import type { Attachment } from '@shared/types';
 import { Button } from '@components/ui/button';
@@ -118,6 +118,10 @@ export function ComposerContextChips({
   );
 }
 
+function formatFileQuoteLineRange(startLine: number, endLine: number): string {
+  return endLine > startLine ? `L${startLine}-L${endLine}` : `L${startLine}`;
+}
+
 export function ComposerQuotes({
   quotes,
   disabled,
@@ -134,32 +138,62 @@ export function ComposerQuotes({
       className="composer-quotes"
       aria-label={t(quotes.some(({ file }) => file) ? 'composer.fileQuotes' : 'composer.quotes')}
     >
-      {quotes.map((item, index) => (
-        <li key={item.id} className="composer-quote">
-          <Quote data-icon="inline-start" className="composer-quote-mark" aria-hidden="true" />
-          {item.file ? (
-            <div className="composer-file-quote">
-              <code className="composer-file-quote-location" title={fileQuoteLocation(item.file)}>
-                {fileQuoteLocation(item.file)}
-              </code>
-              <span className="composer-quote-excerpt">{item.text}</span>
-            </div>
-          ) : (
+      {quotes.map((item, index) => {
+        if (item.file) {
+          const location = fileQuoteLocation(item.file);
+          const lastSlash = item.file.path.lastIndexOf('/');
+          const dir = lastSlash >= 0 ? item.file.path.slice(0, lastSlash + 1) : '';
+          const fileName = lastSlash >= 0 ? item.file.path.slice(lastSlash + 1) : item.file.path;
+          const lineBadge = formatFileQuoteLineRange(item.file.startLine, item.file.endLine);
+          return (
+            <li key={item.id} className="composer-quote composer-quote--file">
+              <div className="composer-file-quote">
+                <div className="composer-file-quote-header">
+                  <FileCode2 className="composer-file-quote-icon" aria-hidden="true" />
+                  <code className="composer-file-quote-location" title={location}>
+                    <strong className="composer-file-quote-name">{fileName}</strong>
+                    {dir ? <span className="composer-file-quote-dir">{dir}</span> : null}
+                  </code>
+                  <span className="composer-file-quote-lines">{lineBadge}</span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    className="composer-quote-remove"
+                    disabled={disabled}
+                    aria-label={t('composer.removeQuoteNumber', { number: index + 1 })}
+                    title={t('composer.removeQuote')}
+                    onClick={() => onRemoveQuote(item.id)}
+                  >
+                    <X aria-hidden="true" />
+                  </Button>
+                </div>
+                <pre className="composer-file-quote-code">
+                  <code className="composer-quote-excerpt">{item.text}</code>
+                </pre>
+              </div>
+            </li>
+          );
+        }
+        return (
+          <li key={item.id} className="composer-quote">
+            <Quote data-icon="inline-start" className="composer-quote-mark" aria-hidden="true" />
             <span className="composer-quote-excerpt">{item.text}</span>
-          )}
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            disabled={disabled}
-            aria-label={t('composer.removeQuoteNumber', { number: index + 1 })}
-            title={t('composer.removeQuote')}
-            onClick={() => onRemoveQuote(item.id)}
-          >
-            <X data-icon="inline-start" aria-hidden="true" />
-          </Button>
-        </li>
-      ))}
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              className="composer-quote-remove"
+              disabled={disabled}
+              aria-label={t('composer.removeQuoteNumber', { number: index + 1 })}
+              title={t('composer.removeQuote')}
+              onClick={() => onRemoveQuote(item.id)}
+            >
+              <X aria-hidden="true" />
+            </Button>
+          </li>
+        );
+      })}
     </ul>
   );
 }

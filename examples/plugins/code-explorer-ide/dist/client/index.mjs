@@ -8357,19 +8357,27 @@ function CodeViewerSurface({
   const handleQuoteToChat = useCallback3(async () => {
     const active = editorTabs.state.activePath;
     if (!active) return;
-    const text = formatCodeReferenceForChat({
-      path: active,
-      startLine: selection ? selection.startLine : cursor.line,
-      endLine: selection ? selection.endLine : void 0,
-      snippet: selection?.text,
-      language: inferLanguage(active)
-    });
+    const selectedSnippet = selection?.text?.replace(/\r\n?/gu, "\n").trimEnd() ?? "";
+    const insertRequest = selection && selectedSnippet.trim() ? {
+      quote: {
+        path: active,
+        startLine: selection.startLine,
+        endLine: selection.endLine,
+        text: selectedSnippet,
+        version: "worktree"
+      },
+      focus: true
+    } : {
+      text: formatCodeReferenceForChat({
+        path: active,
+        startLine: cursor.line,
+        language: inferLanguage(active)
+      }),
+      mode: "append",
+      focus: true
+    };
     try {
-      const res = await sdk.workbench.chat.insertToComposer({
-        text,
-        mode: "append",
-        focus: true
-      });
+      const res = await sdk.workbench.chat.insertToComposer(insertRequest);
       if (res.ok) {
         sdk.ui.toast({ message: t("editor.quoteInserted"), tone: "success", durationMs: 2e3 });
       } else {

@@ -373,3 +373,79 @@ test('resolveNextGitBoardRequest tracks commitRequest seq on same repo and clear
   assert.equal(switched.reusedSelection, false);
   assert.equal(switched.next.commitRequest, undefined);
 });
+
+test('P1 workbenchPluginBridge validates and forwards structured file quotes in insertToComposer', async () => {
+  const received: unknown[] = [];
+  const unregister = workbenchPluginBridge.register({
+    getActiveSessionId: () => 'sess-1',
+    getActiveProjectId: () => 'proj-1',
+    getModuleStatus: () => ({ enabled: true, availability: 'available' }),
+    openPanel: async () => ({ ok: true, data: undefined }),
+    insertToComposer: async (req) => {
+      received.push(req);
+      return { ok: true, data: undefined };
+    },
+    runInTerminal: async () => ({ ok: false, reason: 'module-unavailable' }),
+    openFilePreview: async () => ({ ok: true, data: undefined }),
+    openGitPanel: async () => ({ ok: true, data: undefined }),
+    openGitDiff: async () => ({ ok: true, data: undefined }),
+    openBrowserUrl: async () => ({ ok: true, data: undefined }),
+  });
+
+  try {
+    // Reject unsafe path, invalid line range, and empty snippet
+    assert.equal(
+      (
+        await workbenchPluginBridge.insertToComposer({
+          quote: { path: '../secret.ts', startLine: 1, endLine: 2, text: 'const x = 1;' },
+        })
+      ).ok,
+      false,
+    );
+    assert.equal(
+      (
+        await workbenchPluginBridge.insertToComposer({
+          quote: { path: 'src/a.ts', startLine: 10, endLine: 5, text: 'const x = 1;' },
+        })
+      ).ok,
+      false,
+    );
+    assert.equal(
+      (
+        await workbenchPluginBridge.insertToComposer({
+          quote: { path: 'src/a.ts', startLine: 1, endLine: 1, text: '   ' },
+        })
+      ).ok,
+      false,
+    );
+    assert.equal((await workbenchPluginBridge.insertToComposer({ text: '   ' })).ok, false);
+    assert.equal(received.length, 0);
+
+    // Valid structured quote is sanitized and forwarded without dumping raw text
+    const ok = await workbenchPluginBridge.insertToComposer({
+      quote: {
+        path: './desktop/browser/cdp-snapshot.mts',
+        startLine: 22,
+        endLine: 36,
+        text: 'const axNodeSchema = z.object({\r\n  nodeId: z.string(),\r\n});  \r\n',
+      },
+      focus: true,
+    });
+    assert.deepEqual(ok, { ok: true, data: undefined });
+    assert.deepEqual(received, [
+      {
+        quote: {
+          path: 'desktop/browser/cdp-snapshot.mts',
+          startLine: 22,
+          endLine: 36,
+          text: 'const axNodeSchema = z.object({\n  nodeId: z.string(),\n});',
+          version: 'worktree',
+        },
+        mode: undefined,
+        focus: true,
+      },
+    ]);
+  } finally {
+    unregister();
+  }
+});

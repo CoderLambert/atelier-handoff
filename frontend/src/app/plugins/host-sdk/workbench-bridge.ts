@@ -1,7 +1,7 @@
 /**
  * @file 维护工作台宿主能力桥接单例注册表与安全消毒函数，供 Tier 2 插件 sdk.workbench 零循环依赖调用。
  * @implementation 仅依赖 shared/plugins 与 shared/actions 纯类型，不静态引用 drafts/store/features；在桥接入口强制执行终端命令、相对路径、Git ref 与 HTTP(S) URL 安全消毒，守住单向依赖与安全边界。
- * @updated 2026-12-20T01:46:00-08:00
+ * @updated 2026-12-25T15:40:00+08:00
  */
 import type { GitPanelTab, WorkbenchPanelId } from '@shared/actions';
 import type {
@@ -147,10 +147,70 @@ class WorkbenchPluginBridgeRegistry {
   }
 
   async insertToComposer(request: InsertToComposerRequest): Promise<WorkbenchActionResult> {
+    const rawText = typeof request.text === 'string' ? request.text : '';
+    let sanitizedQuote: InsertToComposerRequest['quote'];
+    if (request.quote !== undefined) {
+      const cleanPath = sanitizeWorkbenchFilePath(request.quote.path);
+      if (!cleanPath) {
+        return {
+          ok: false,
+          reason: 'invalid-target',
+          message: 'Quoted file path must be a safe workspace-relative path.',
+        };
+      }
+      const startLine = request.quote.startLine;
+      const endLine = request.quote.endLine;
+      if (
+        !Number.isInteger(startLine) ||
+        startLine < 1 ||
+        !Number.isInteger(endLine) ||
+        endLine < startLine
+      ) {
+        return {
+          ok: false,
+          reason: 'invalid-target',
+          message: 'Quoted line range must be positive integers with endLine >= startLine.',
+        };
+      }
+      const normalizedText =
+        typeof request.quote.text === 'string'
+          ? request.quote.text.replace(/\r\n?/gu, '\n').trimEnd()
+          : '';
+      if (!normalizedText.trim()) {
+        return {
+          ok: false,
+          reason: 'invalid-target',
+          message: 'Quoted code snippet must not be empty.',
+        };
+      }
+      const version =
+        request.quote.version === 'index' || request.quote.version === 'head'
+          ? request.quote.version
+          : 'worktree';
+      sanitizedQuote = {
+        path: cleanPath,
+        startLine,
+        endLine,
+        text: normalizedText,
+        version,
+      };
+    }
+    if (!rawText.trim() && !sanitizedQuote) {
+      return {
+        ok: false,
+        reason: 'invalid-target',
+        message: 'Composer text or quote is empty.',
+      };
+    }
     if (!this.provider) {
       return { ok: false, reason: 'module-unavailable', message: 'Workbench host is not ready.' };
     }
-    return this.provider.insertToComposer(request);
+    return this.provider.insertToComposer({
+      ...(rawText.trim() ? { text: rawText } : {}),
+      ...(sanitizedQuote ? { quote: sanitizedQuote } : {}),
+      mode: request.mode,
+      focus: request.focus,
+    });
   }
 
   async runInTerminal(

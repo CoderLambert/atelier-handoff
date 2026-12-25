@@ -1,12 +1,13 @@
 /**
  * @file 在 Workspace 宿主层注册 sdk.workbench 的实时能力提供者（模块状态、面板展开、草稿写入与内置终端命令执行）。
  * @implementation 独立封装于 app/workspace 层，复用 drafts.ts 的 updateDraft 与 workbenchTerminalRunBus，显式检查 gitBusy/archived/creatingFork 与 skipAutoLaunch，既避免 workspace.tsx 超出行数上限又杜绝 plugins↔chat 循环依赖。
- * @updated 2026-12-22T13:12:00-08:00
+ * @updated 2026-12-25T15:40:00+08:00
  */
 import { useEffect, useRef } from 'react';
 import type { GitPanelTab, WorkbenchPanelId } from '@shared/actions';
 import type { BuiltinPluginId } from '@shared/plugins';
 import { composerTextLimit } from '@shared/sessions/message-quotes';
+import { appendDraftQuote } from '@features/chat';
 import type { Session } from '@shared/types';
 import { defaultNewSessionDraft, newSessionDraftId, readDraft, updateDraft } from '../drafts';
 import { actions, store } from '../store';
@@ -105,8 +106,13 @@ export function useWorkbenchPluginBridge(options: UseWorkbenchPluginBridgeOption
 
       insertToComposer: async (request) => {
         const text = typeof request.text === 'string' ? request.text : '';
-        if (!text.trim()) {
-          return { ok: false, reason: 'invalid-target', message: 'Composer text is empty.' };
+        const quote = request.quote;
+        if (!text.trim() && !quote?.text.trim()) {
+          return {
+            ok: false,
+            reason: 'invalid-target',
+            message: 'Composer text or quote is empty.',
+          };
         }
         const currentSessionId = optionsRef.current.sessionId;
         const currentProjectId = optionsRef.current.activeProjectId;
@@ -145,16 +151,56 @@ export function useWorkbenchPluginBridge(options: UseWorkbenchPluginBridgeOption
             ? snapshotSession.draft
             : undefined
           : defaultNewSessionDraft(optionsRef.current.nativeExecution);
-        const currentDraft = readDraft(draftId, serverDraft);
-        const nextText =
-          request.mode === 'replace'
-            ? text
-            : currentDraft.text.trim().length > 0
-              ? `${currentDraft.text.replace(/\s+$/u, '')}\n\n${text}`
-              : text;
-        const boundedText =
-          nextText.length > composerTextLimit ? nextText.slice(0, composerTextLimit) : nextText;
-        updateDraft(draftId, { ...currentDraft, text: boundedText }, serverDraft, true);
+        let nextDraft = readDraft(draftId, serverDraft);
+        let changed = false;
+
+        if (quote) {
+          const quoteResult = appendDraftQuote(nextDraft, {
+            id: `quote:${crypto.randomUUID()}`,
+            text: quote.text,
+            file: {
+              path: quote.path,
+              startLine: quote.startLine,
+              endLine: quote.endLine,
+              version: quote.version ?? 'worktree',
+            },
+          });
+          if (quoteResult.status === 'limit') {
+            return {
+              ok: false,
+              reason: 'invalid-target',
+              message: 'Quote limit reached (max 5).',
+            };
+          }
+          if (quoteResult.status === 'tooLong') {
+            return {
+              ok: false,
+              reason: 'invalid-target',
+              message: 'Quoted code exceeds composer length limit.',
+            };
+          }
+          if (quoteResult.status === 'added') {
+            nextDraft = { ...nextDraft, messageQuotes: quoteResult.messageQuotes };
+            changed = true;
+          }
+        }
+
+        if (text.trim()) {
+          const nextText =
+            request.mode === 'replace'
+              ? text
+              : nextDraft.text.trim().length > 0
+                ? `${nextDraft.text.replace(/\s+$/u, '')}\n\n${text}`
+                : text;
+          const boundedText =
+            nextText.length > composerTextLimit ? nextText.slice(0, composerTextLimit) : nextText;
+          nextDraft = { ...nextDraft, text: boundedText };
+          changed = true;
+        }
+
+        if (changed) {
+          updateDraft(draftId, nextDraft, serverDraft, true);
+        }
         if (request.focus !== false) {
           if (workbenchNavigationStore.getSnapshot().mode === 'workbench') {
             workbenchNavigationStore.setAgentSidebarOpen(true);
