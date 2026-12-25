@@ -14,6 +14,7 @@ import {
 import {
   desktopBrowserChannels,
   desktopBrowserLayoutSchema,
+  selectIdleDefaultTabIds,
   type DesktopBrowserState,
 } from '../shared/desktop/browser.js';
 
@@ -607,4 +608,16 @@ describe('UT-01: release does not hijack unrelated agentTarget and removeTab pru
       h.controller.reset();
     }
   });
+});
+
+test('selectIdleDefaultTabIds closes only unbound, non-human-controlled blank/home tabs', () => {
+  const tabs = [
+    { id: 't-home', url: 'https://gemini.google.com/app' },
+    { id: 't-blank', url: 'about:blank' },
+    { id: 't-session', url: 'https://gemini.google.com/app/abc12345' },
+    { id: 't-bound', url: 'https://gemini.google.com/app' },
+    { id: 't-human', url: 'https://gemini.google.com/app', control: true },
+  ];
+  const ids = selectIdleDefaultTabIds(tabs, new Set(['t-bound']));
+  assert.deepEqual(ids, ['t-home', 't-blank']);
 });

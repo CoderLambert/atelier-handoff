@@ -1,7 +1,7 @@
 /**
  * @file 定义桌面浏览器共享协议、操作时限和下载预览约束。
  * @implementation 校验桥接消息、工具参数和结果，统一维护分操作时限、IPC 宽限时间、错误码及下载预览格式与字节上限。
- * @updated 2026-12-17T15:10:00+08:00
+ * @updated 2026-12-25T09:55:00-08:00
  */
 import { z } from 'zod';
 
@@ -548,4 +548,29 @@ export function selectLiveGridTabs<T extends { id: string }>(
   const active = tabs.find((tab) => tab.id === activeTabId);
   if (!active) return base;
   return [...base.slice(0, limit - 1), active];
+}
+
+export function isIdleDefaultBrowserUrl(rawUrl: string): boolean {
+  const trimmed = rawUrl.trim();
+  if (!trimmed || trimmed === 'about:blank') return true;
+  try {
+    const parsed = new URL(trimmed);
+    const host = parsed.hostname.toLowerCase();
+    const path = parsed.pathname.replace(/\/+$/, '');
+    if (host === 'gemini.google.com' && (path === '' || path === '/app')) {
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+export function selectIdleDefaultTabIds(
+  tabs: ReadonlyArray<{ readonly id: string; readonly url: string; readonly control?: boolean }>,
+  boundTabIds: ReadonlySet<string>,
+): string[] {
+  return tabs
+    .filter((tab) => !boundTabIds.has(tab.id) && !tab.control && isIdleDefaultBrowserUrl(tab.url))
+    .map((tab) => tab.id);
 }

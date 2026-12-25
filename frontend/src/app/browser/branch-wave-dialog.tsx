@@ -1,7 +1,7 @@
 /**
  * @file 提供内置浏览器工作区中的并行分支编排波次看板对话框。
  * @implementation 采用 Operate 紧凑界面模式与 @components/ui 共享原语，提供波次创建、exclusivePaths 冲突横幅、Git Preflight 校验与修复命令复制、分支任务卡状态管理及云端批量发射。
- * @updated 2026-12-25T09:50:00-08:00
+ * @updated 2026-12-25T09:55:00-08:00
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -47,7 +47,11 @@ import {
   type PlanDesignDocDiffResponse,
   type VerificationCommandResult,
 } from '@shared/branch-orchestration';
-import type { DesktopBrowserBridge, DesktopBrowserState } from '@shared/desktop/browser';
+import {
+  selectIdleDefaultTabIds,
+  type DesktopBrowserBridge,
+  type DesktopBrowserState,
+} from '@shared/desktop/browser';
 import { useUiTranslation } from '@/i18n';
 import {
   useBranchWaveDetail,
@@ -101,7 +105,7 @@ export interface BranchWaveFocusTarget {
 
 export function BranchWaveDialog({
   projectId,
-  state: _state,
+  state,
   bridge,
   onStatusChange,
   open: controlledOpen,
@@ -365,6 +369,12 @@ export function BranchWaveDialog({
   async function handleLaunchWaveCloud(taskIds?: string[]) {
     if (!activeWaveId) return;
     setLocalError(null);
+    const boundIds = new Set(
+      (detail?.tasks ?? [])
+        .map((item) => item.cloudBinding?.tabId)
+        .filter((id): id is string => Boolean(id)),
+    );
+    const idleDefaultTabIds = selectIdleDefaultTabIds(state?.tabs ?? [], boundIds);
     try {
       // Close the modal first so Electron re-attaches the native WebContentsView before CDP clicks.
       setOpen(false);
@@ -381,6 +391,22 @@ export function BranchWaveDialog({
           ...(taskIds && taskIds.length > 0 ? { taskIds } : {}),
         },
       });
+      const firstNewTabId = res.results.find((item) => Boolean(item.tabId))?.tabId;
+      if (firstNewTabId) {
+        try {
+          await bridge.command(projectId, 'select-tab', firstNewTabId);
+        } catch {
+          // Non-fatal: tab may already be active.
+        }
+        for (const idleTabId of idleDefaultTabIds) {
+          if (idleTabId === firstNewTabId) continue;
+          try {
+            await bridge.command(projectId, 'close-tab', idleTabId);
+          } catch {
+            // Non-fatal: idle default tab may already be closed.
+          }
+        }
+      }
       const summary = res.results
         .map((item) => `${item.branchName}: ${t(CLOUD_SESSION_STATUS_I18N_KEY[item.status])}`)
         .join(' | ');
