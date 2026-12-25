@@ -586,6 +586,7 @@ test('T9: updateAllLocal batch-updates modified local plugins across restarts wh
       localAuth: { isEnvEnabled: () => false },
     });
 
+    installer.authorizeLocalPath(localRoot);
     const scanned = await installer.scanLocal(localRoot);
     assert.equal(scanned.plugins.length, 3);
 

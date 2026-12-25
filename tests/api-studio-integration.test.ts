@@ -182,7 +182,8 @@ paths:
   workerHost.bindHostServices(hostRuntime.container);
 
   try {
-    // 2. Scan & install community.api-studio
+    // 2. Scan & install community.api-studio (pre-authorize selected root directory)
+    installer.authorizeLocalPath(REPO_ROOT);
     const scanned = await installer.scanLocal(REPO_ROOT);
     assert.equal(scanned.skippedInvalid, 0);
     const candidate = scanned.plugins.find((p) => p.id === 'community.api-studio');
