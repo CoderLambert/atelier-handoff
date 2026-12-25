@@ -521,6 +521,60 @@ export const browser = {
     '仅关闭该浏览器标签页，不关闭分支任务卡',
     'Closes this browser tab only without closing the branch task card',
   ],
+  'branchWaves.importJsonButton': ['导入 JSON', 'Import JSON'],
+  'branchWaves.importJsonHeading': ['批量导入 JSON 波次', 'Batch Import Waves from JSON'],
+  'branchWaves.importJsonDraftBadge': ['仅创建草稿 · 人工启动', 'Draft only · Manual launch'],
+  'branchWaves.importJsonUploadFile': ['选择 .json 文件', 'Upload .json'],
+  'branchWaves.importJsonFillTemplate': ['填入示例模板', 'Fill template'],
+  'branchWaves.importJsonCopyTemplate': ['复制模板', 'Copy template'],
+  'branchWaves.importJsonTemplateCopied': ['已复制模板', 'Template copied'],
+  'branchWaves.importJsonDescription': [
+    '支持直接粘贴 JSON 或上传 .json 文件（支持单波次对象、{ waves: [...] } 或波次数组）。导入后所有波次与任务卡均为草稿状态，需人工核对并手动点击启动。',
+    'Paste JSON or upload a .json file (single wave, { waves: [...] }, or wave array). Imported waves and tasks are created in draft status and require manual launch.',
+  ],
+  'branchWaves.importJsonLoadedFile': ['已加载文件：{{name}}', 'Loaded file: {{name}}'],
+  'branchWaves.importJsonClear': ['清空', 'Clear'],
+  'branchWaves.importJsonPlaceholder': [
+    '粘贴波次 JSON，例如 { "defaultParentBranch": "main", "waves": [ ... ] }',
+    'Paste wave JSON, e.g. { "defaultParentBranch": "main", "waves": [ ... ] }',
+  ],
+  'branchWaves.importJsonFileTooLarge': [
+    'JSON 文件超过 2 MB 限制，请拆分后再导入。',
+    'JSON file exceeds the 2 MB limit.',
+  ],
+  'branchWaves.importJsonFileReadError': [
+    '读取 JSON 文件失败，请检查文件编码后重试。',
+    'Failed to read the JSON file.',
+  ],
+  'branchWaves.importJsonInvalidTitle': ['JSON 校验未通过', 'Invalid JSON payload'],
+  'branchWaves.importJsonPreviewSummary': [
+    '校验通过：共 {{waves}} 个波次、{{tasks}} 个任务卡',
+    'Valid: {{waves}} wave(s), {{tasks}} task(s)',
+  ],
+  'branchWaves.importJsonManualStartHint': [
+    '导入后保持草稿状态，不会自动启动执行',
+    'Created as drafts only; will not auto-launch',
+  ],
+  'branchWaves.importJsonConfirm': [
+    '批量导入为草稿（{{count}} 个波次）',
+    'Import as drafts ({{count}})',
+  ],
+  'branchWaves.importJsonImportingProgress': [
+    '正在导入草稿 {{current}}/{{total}}...',
+    'Importing drafts {{current}}/{{total}}...',
+  ],
+  'branchWaves.importJsonSuccess': [
+    '已批量导入 {{count}} 个波次（草稿状态），请核对路径与分支分组后手动启动。',
+    'Imported {{count}} wave(s) as drafts. Review boundaries and branch groups before launching.',
+  ],
+  'branchWaves.importJsonPartialError': [
+    '已导入 {{created}}/{{total}} 个波次，第 {{failedIndex}} 个波次「{{title}}」创建失败：{{error}}',
+    'Imported {{created}}/{{total}} wave(s); wave #{{failedIndex}} "{{title}}" failed: {{error}}',
+  ],
+  'branchWaves.importJsonPathCount': ['{{count}} 个独占路径', '{{count}} paths'],
+  'branchWaves.branchGroupAll': ['全部分组 ({{count}})', 'All groups ({{count}})'],
+  'branchWaves.copyBranchName': ['复制分支名：{{branch}}', 'Copy branch name: {{branch}}'],
+  'branchWaves.branchNameCopied': ['已复制分支名', 'Branch copied'],
   'cloudSessions.entryUrlPlaceholder': [
     'https://gemini.google.com/app',
     'https://gemini.google.com/app',

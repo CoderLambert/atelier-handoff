@@ -1,7 +1,7 @@
 /**
  * @file 提供内置浏览器工作区中的并行分支编排波次看板对话框。
  * @implementation 采用 Operate 紧凑界面模式与 @components/ui 共享原语，提供波次创建、exclusivePaths 冲突横幅、Git Preflight 校验与修复命令复制、分支任务卡状态管理及云端批量发射。
- * @updated 2026-12-23T06:01:00-08:00
+ * @updated 2026-12-25T08:30:00-08:00
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -10,7 +10,9 @@ import {
   Copy,
   ExternalLink,
   Eye,
+  Check,
   FileDiff,
+  FileJson,
   GitBranch,
   GitMerge,
   Hand,
@@ -35,11 +37,14 @@ import {
 import { EmptyState } from '@components/ui/empty-state';
 import { Input } from '@components/ui/input';
 import { Textarea } from '@components/ui/textarea';
-import type {
-  BranchTaskStatus,
-  ExecutorKind,
-  PlanDesignDocDiffResponse,
-  VerificationCommandResult,
+import {
+  groupTasksByBranch,
+  parseBranchNameGroup,
+  type BranchTaskStatus,
+  type ExecutorKind,
+  type ParsedImportWave,
+  type PlanDesignDocDiffResponse,
+  type VerificationCommandResult,
 } from '@shared/branch-orchestration';
 import type { DesktopBrowserBridge, DesktopBrowserState } from '@shared/desktop/browser';
 import { useUiTranslation } from '@/i18n';
@@ -65,7 +70,11 @@ import {
   useVerifyBranchTask,
 } from '@/use-query/browser/use-branch-orchestration';
 import { formatAttentionBadge } from './multi-slot-control-bar';
-import { BRANCH_TASK_STATUS_I18N_KEY, CLOUD_SESSION_STATUS_I18N_KEY } from './multi-slot-control-bar';
+import {
+  BRANCH_TASK_STATUS_I18N_KEY,
+  CLOUD_SESSION_STATUS_I18N_KEY,
+} from './multi-slot-control-bar';
+import { BranchWaveJsonImportPanel } from './branch-wave-json-import';
 import { SegmentedRadioGroup } from './segmented-radio-group';
 
 interface DraftWaveTask {
@@ -125,6 +134,10 @@ export function BranchWaveDialog({
   const [highlightedTaskId, setHighlightedTaskId] = useState<string | null>(null);
   const [selectedWaveId, setSelectedWaveId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [batchImporting, setBatchImporting] = useState(false);
+  const [selectedBranchGroup, setSelectedBranchGroup] = useState<string | null>(null);
+  const [copiedBranchTaskId, setCopiedBranchTaskId] = useState<string | null>(null);
   const [waveTitle, setWaveTitle] = useState('');
   const [parentBranch, setParentBranch] = useState('main');
   const [designDocPath, setDesignDocPath] = useState('');
@@ -711,6 +724,76 @@ export function BranchWaveDialog({
     };
   }, [open, focusTarget, detail, onFocusTargetHandled]);
 
+  const handleImportWaves = useCallback(
+    async (
+      importWaves: readonly ParsedImportWave[],
+      onProgress?: (current: number, total: number) => void,
+    ) => {
+      setBatchImporting(true);
+      setLocalError(null);
+      setActionNotice(null);
+      let firstCreatedId: string | null = null;
+      let createdCount = 0;
+      try {
+        for (let idx = 0; idx < importWaves.length; idx += 1) {
+          const item = importWaves[idx];
+          if (!item) continue;
+          onProgress?.(idx + 1, importWaves.length);
+          try {
+            const created = await createWave.mutateAsync({
+              projectId,
+              title: item.title,
+              parentBranch: item.parentBranch,
+              designDocPath: item.designDocPath ?? null,
+              tasks: [...item.tasks],
+            });
+            createdCount += 1;
+            if (!firstCreatedId) {
+              firstCreatedId = created.wave.id;
+            }
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            setLocalError(
+              t('branchWaves.importJsonPartialError', {
+                created: createdCount,
+                total: importWaves.length,
+                failedIndex: idx + 1,
+                title: item.title,
+                error: msg,
+              }),
+            );
+            if (firstCreatedId) {
+              setSelectedWaveId(firstCreatedId);
+            }
+            return;
+          }
+        }
+        if (firstCreatedId) {
+          setSelectedWaveId(firstCreatedId);
+          setSelectedBranchGroup(null);
+        }
+        setImporting(false);
+        setCreating(false);
+        setActionNotice(t('branchWaves.importJsonSuccess', { count: createdCount }));
+      } finally {
+        setBatchImporting(false);
+      }
+    },
+    [createWave, projectId, t],
+  );
+
+  const handleCopyBranchName = useCallback(async (taskId: string, branchName: string) => {
+    try {
+      await navigator.clipboard.writeText(branchName);
+      setCopiedBranchTaskId(taskId);
+      window.setTimeout(() => {
+        setCopiedBranchTaskId((prev) => (prev === taskId ? null : prev));
+      }, 1500);
+    } catch {
+      // Clipboard unavailable; ignore silently.
+    }
+  }, []);
+
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
@@ -748,7 +831,7 @@ export function BranchWaveDialog({
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
             <div className="flex flex-wrap items-center gap-1.5 min-w-0">
               {waves.map((wave) => {
-                const selected = !creating && wave.id === activeWaveId;
+                const selected = !creating && !importing && wave.id === activeWaveId;
                 return (
                   <Button
                     key={wave.id}
@@ -758,6 +841,8 @@ export function BranchWaveDialog({
                     className="whitespace-nowrap shrink-0"
                     onClick={() => {
                       setCreating(false);
+                      setImporting(false);
+                      setSelectedBranchGroup(null);
                       setSelectedWaveId(wave.id);
                       setLocalError(null);
                       preflight.reset();
@@ -775,18 +860,34 @@ export function BranchWaveDialog({
                 );
               })}
             </div>
-            <Button
-              type="button"
-              size="xs"
-              variant={creating ? 'secondary' : 'outline'}
-              onClick={() => {
-                setCreating((prev) => !prev);
-                setLocalError(null);
-              }}
-            >
-              <Plus className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
-              {t('branchWaves.newWave')}
-            </Button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <Button
+                type="button"
+                size="xs"
+                variant={importing ? 'secondary' : 'outline'}
+                onClick={() => {
+                  setImporting((prev) => !prev);
+                  setCreating(false);
+                  setLocalError(null);
+                }}
+              >
+                <FileJson className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
+                {t('branchWaves.importJsonButton')}
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                variant={creating ? 'secondary' : 'outline'}
+                onClick={() => {
+                  setCreating((prev) => !prev);
+                  setImporting(false);
+                  setLocalError(null);
+                }}
+              >
+                <Plus className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
+                {t('branchWaves.newWave')}
+              </Button>
+            </div>
           </div>
 
           {localError ? (
@@ -795,7 +896,17 @@ export function BranchWaveDialog({
             </p>
           ) : null}
 
-          {creating ? (
+          {importing ? (
+            <BranchWaveJsonImportPanel
+              defaultParentBranch={detail?.wave.parentBranch ?? parentBranch}
+              isSubmitting={batchImporting || createWave.isPending}
+              onCancel={() => {
+                setImporting(false);
+                setLocalError(null);
+              }}
+              onImportWaves={handleImportWaves}
+            />
+          ) : creating ? (
             <div className="space-y-3 rounded-md border border-border p-3 bg-muted/20">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
@@ -950,10 +1061,31 @@ export function BranchWaveDialog({
               title={t('branchWaves.emptyTitle')}
               description={t('branchWaves.emptyDescription')}
               action={
-                <Button type="button" size="sm" onClick={() => setCreating(true)}>
-                  <Plus className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
-                  {t('branchWaves.newWave')}
-                </Button>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => {
+                      setImporting(false);
+                      setCreating(true);
+                    }}
+                  >
+                    <Plus className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
+                    {t('branchWaves.newWave')}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setCreating(false);
+                      setImporting(true);
+                    }}
+                  >
+                    <FileJson className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
+                    {t('branchWaves.importJsonButton')}
+                  </Button>
+                </div>
               }
             />
           ) : (
@@ -1608,409 +1740,513 @@ export function BranchWaveDialog({
                 )
               ) : (
                 <div className="space-y-2">
-                  {detail.tasks
-                    .filter((task) => !softHiddenTaskIds.has(task.id))
-                    .map((task) => {
-                      const isClosed = task.status === 'closed';
-                      return (
-                        <div
-                          key={task.id}
-                          data-branch-wave-task-id={task.id}
-                          className={`rounded-md border p-3 space-y-2 bg-background transition-shadow ${
-                            highlightedTaskId === task.id
-                              ? 'border-primary ring-2 ring-primary/30'
-                              : 'border-border'
-                          }`}
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex flex-wrap items-center gap-2 min-w-0">
-                              <span className="text-sm font-medium">{task.title}</span>
-                              <span className="font-mono text-xs text-muted-foreground">
-                                {task.branchName}
-                              </span>
-                            </div>
-                            <div className="flex items-center gap-1.5">
-                              <Badge variant="outline" className="whitespace-nowrap shrink-0">
-                                {task.executor === 'cloud-web'
-                                  ? t('branchWaves.executor.cloud')
-                                  : t('branchWaves.executor.local')}
-                              </Badge>
-                              {task.cloudBinding ? (
-                                <Badge
-                                  variant="outline"
-                                  className="tabular-nums whitespace-nowrap shrink-0"
-                                >
-                                  {t('branchWaves.turnsBadge', {
-                                    current: task.cloudBinding.turnCount,
-                                    max: task.cloudBinding.maxTurns,
-                                  })}
-                                </Badge>
-                              ) : null}
-                              <Badge
+                  {(() => {
+                    const visibleTasks = detail.tasks.filter(
+                      (task) => !softHiddenTaskIds.has(task.id),
+                    );
+                    const branchGroups = groupTasksByBranch(visibleTasks);
+                    const activeGroupKey =
+                      selectedBranchGroup &&
+                      branchGroups.some((bucket) => bucket.groupKey === selectedBranchGroup)
+                        ? selectedBranchGroup
+                        : null;
+                    const filteredTasks = activeGroupKey
+                      ? visibleTasks.filter(
+                          (task) =>
+                            parseBranchNameGroup(task.branchName).groupKey === activeGroupKey,
+                        )
+                      : visibleTasks;
+
+                    return (
+                      <>
+                        {branchGroups.length > 1 ? (
+                          <div className="flex flex-wrap items-center gap-1.5 pb-1">
+                            <Button
+                              type="button"
+                              size="xs"
+                              variant={activeGroupKey === null ? 'secondary' : 'outline'}
+                              className="font-mono tabular-nums whitespace-nowrap shrink-0"
+                              onClick={() => setSelectedBranchGroup(null)}
+                            >
+                              {t('branchWaves.branchGroupAll', { count: visibleTasks.length })}
+                            </Button>
+                            {branchGroups.map((bucket) => (
+                              <Button
+                                key={bucket.groupKey}
+                                type="button"
+                                size="xs"
                                 variant={
-                                  task.status === 'conflict_blocked' ||
-                                  task.status === 'needs_approval'
-                                    ? 'destructive'
-                                    : 'secondary'
+                                  activeGroupKey === bucket.groupKey ? 'secondary' : 'outline'
                                 }
-                                className="whitespace-nowrap shrink-0"
+                                className="font-mono tabular-nums whitespace-nowrap shrink-0"
+                                onClick={() => setSelectedBranchGroup(bucket.groupKey)}
                               >
-                                {taskStatusLabel(task.status)}
-                              </Badge>
-                            </div>
+                                {bucket.groupKey} ({bucket.tasks.length})
+                              </Button>
+                            ))}
                           </div>
+                        ) : null}
+                        {filteredTasks.map((task) => {
+                          const isClosed = task.status === 'closed';
+                          const branchGroup = parseBranchNameGroup(task.branchName);
+                          return (
+                            <div
+                              key={task.id}
+                              data-branch-wave-task-id={task.id}
+                              className={`rounded-md border p-3 space-y-2 bg-background transition-shadow ${
+                                highlightedTaskId === task.id
+                                  ? 'border-primary ring-2 ring-primary/30'
+                                  : 'border-border'
+                              }`}
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                                  <Badge
+                                    variant="secondary"
+                                    className="font-mono text-[11px] whitespace-nowrap shrink-0"
+                                  >
+                                    {branchGroup.groupKey}
+                                  </Badge>
+                                  {branchGroup.taskCode ? (
+                                    <Badge
+                                      variant="outline"
+                                      className="font-mono text-[11px] whitespace-nowrap shrink-0"
+                                    >
+                                      {branchGroup.taskCode}
+                                    </Badge>
+                                  ) : null}
+                                  <span className="text-sm font-medium">{task.title}</span>
+                                  <span className="font-mono text-xs text-muted-foreground">
+                                    {task.branchName}
+                                  </span>
+                                  <Button
+                                    type="button"
+                                    size="icon-xs"
+                                    variant="ghost"
+                                    aria-label={t('branchWaves.copyBranchName', {
+                                      branch: task.branchName,
+                                    })}
+                                    title={
+                                      copiedBranchTaskId === task.id
+                                        ? t('branchWaves.branchNameCopied')
+                                        : t('branchWaves.copyBranchName', {
+                                            branch: task.branchName,
+                                          })
+                                    }
+                                    onClick={() =>
+                                      void handleCopyBranchName(task.id, task.branchName)
+                                    }
+                                  >
+                                    {copiedBranchTaskId === task.id ? (
+                                      <Check className="h-3 w-3 text-primary" aria-hidden="true" />
+                                    ) : (
+                                      <Copy className="h-3 w-3" aria-hidden="true" />
+                                    )}
+                                  </Button>
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                  <Badge variant="outline" className="whitespace-nowrap shrink-0">
+                                    {task.executor === 'cloud-web'
+                                      ? t('branchWaves.executor.cloud')
+                                      : t('branchWaves.executor.local')}
+                                  </Badge>
+                                  {task.cloudBinding ? (
+                                    <Badge
+                                      variant="outline"
+                                      className="tabular-nums whitespace-nowrap shrink-0"
+                                    >
+                                      {t('branchWaves.turnsBadge', {
+                                        current: task.cloudBinding.turnCount,
+                                        max: task.cloudBinding.maxTurns,
+                                      })}
+                                    </Badge>
+                                  ) : null}
+                                  <Badge
+                                    variant={
+                                      task.status === 'conflict_blocked' ||
+                                      task.status === 'needs_approval'
+                                        ? 'destructive'
+                                        : 'secondary'
+                                    }
+                                    className="whitespace-nowrap shrink-0"
+                                  >
+                                    {taskStatusLabel(task.status)}
+                                  </Badge>
+                                </div>
+                              </div>
 
-                          {task.exclusivePaths.length > 0 ? (
-                            <div className="flex flex-wrap gap-1.5">
-                              {task.exclusivePaths.map((path) => (
-                                <span
-                                  key={path}
-                                  className="rounded border border-border bg-muted/40 px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground"
-                                >
-                                  {path}
-                                </span>
-                              ))}
-                            </div>
-                          ) : null}
+                              {task.exclusivePaths.length > 0 ? (
+                                <div className="flex flex-wrap gap-1.5">
+                                  {task.exclusivePaths.map((path) => (
+                                    <span
+                                      key={path}
+                                      className="rounded border border-border bg-muted/40 px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground"
+                                    >
+                                      {path}
+                                    </span>
+                                  ))}
+                                </div>
+                              ) : null}
 
-                          {task.gitState?.outOfScopeFiles &&
-                          task.gitState.outOfScopeFiles.length > 0 ? (
-                            <div className="flex flex-wrap items-center gap-1.5 text-xs text-destructive">
-                              <Badge variant="destructive" className="whitespace-nowrap shrink-0">
-                                {t('branchWaves.outOfScopeBadge', {
-                                  count: task.gitState.outOfScopeFiles.length,
-                                })}
-                              </Badge>
-                              <span className="font-mono truncate">
-                                {task.gitState.outOfScopeFiles.slice(0, 3).join(', ')}
-                              </span>
-                            </div>
-                          ) : null}
+                              {task.gitState?.outOfScopeFiles &&
+                              task.gitState.outOfScopeFiles.length > 0 ? (
+                                <div className="flex flex-wrap items-center gap-1.5 text-xs text-destructive">
+                                  <Badge
+                                    variant="destructive"
+                                    className="whitespace-nowrap shrink-0"
+                                  >
+                                    {t('branchWaves.outOfScopeBadge', {
+                                      count: task.gitState.outOfScopeFiles.length,
+                                    })}
+                                  </Badge>
+                                  <span className="font-mono truncate">
+                                    {task.gitState.outOfScopeFiles.slice(0, 3).join(', ')}
+                                  </span>
+                                </div>
+                              ) : null}
 
-                          {(() => {
-                            const verifyRes = verifyResultsByTask[task.id];
-                            if (!verifyRes || verifyRes.waveId !== detail.wave.id) return null;
-                            const failed = verifyRes.failedCommand;
-                            return (
-                              <>
-                                {verifyRes.lockfileChanged ? (
-                                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                                    <Badge variant="outline" className="whitespace-nowrap shrink-0">
-                                      {t('branchWaves.lockfileChanged')}
+                              {(() => {
+                                const verifyRes = verifyResultsByTask[task.id];
+                                if (!verifyRes || verifyRes.waveId !== detail.wave.id) return null;
+                                const failed = verifyRes.failedCommand;
+                                return (
+                                  <>
+                                    {verifyRes.lockfileChanged ? (
+                                      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                                        <Badge
+                                          variant="outline"
+                                          className="whitespace-nowrap shrink-0"
+                                        >
+                                          {t('branchWaves.lockfileChanged')}
+                                        </Badge>
+                                      </div>
+                                    ) : null}
+                                    {failed ? (
+                                      <div className="rounded border border-destructive/40 bg-destructive/5 p-2 text-xs space-y-1">
+                                        <div className="font-medium text-destructive">
+                                          {t('branchWaves.verifyCommandFailed', {
+                                            code: failed.exitCode,
+                                            command: failed.command,
+                                          })}
+                                        </div>
+                                        {failed.output ? (
+                                          <pre className="max-h-24 overflow-y-auto whitespace-pre-wrap break-all font-mono text-[11px] text-muted-foreground">
+                                            {failed.output.slice(-600)}
+                                          </pre>
+                                        ) : null}
+                                      </div>
+                                    ) : null}
+                                    {(failed || verifyRes.outOfScopeFiles.length > 0) &&
+                                    task.executor === 'cloud-web' &&
+                                    task.cloudBinding?.tabId &&
+                                    task.cloudBinding.turnCount < task.cloudBinding.maxTurns ? (
+                                      <div className="pt-0.5">
+                                        <Button
+                                          type="button"
+                                          size="xs"
+                                          variant="outline"
+                                          disabled={
+                                            feedbackSendingTaskId === task.id || isGitActionPending
+                                          }
+                                          onClick={() =>
+                                            void handleFeedbackFailure(
+                                              detail.wave.id,
+                                              task.id,
+                                              task.branchName,
+                                            )
+                                          }
+                                        >
+                                          <Send className="h-3 w-3 mr-1" aria-hidden="true" />
+                                          {feedbackSendingTaskId === task.id
+                                            ? t('branchWaves.sendingFeedback')
+                                            : t('branchWaves.feedbackFailure')}
+                                        </Button>
+                                      </div>
+                                    ) : null}
+                                  </>
+                                );
+                              })()}
+
+                              {task.pendingApproval ? (
+                                <div className="rounded border border-destructive/40 bg-destructive/5 p-2.5 text-xs space-y-2">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <span className="font-medium text-destructive">
+                                      {t('branchWaves.approvalHeading')}
+                                    </span>
+                                    <Badge
+                                      variant="destructive"
+                                      className="whitespace-nowrap shrink-0"
+                                    >
+                                      {t(
+                                        `branchWaves.approvalRisk.${task.pendingApproval.riskLevel}`,
+                                      )}
                                     </Badge>
                                   </div>
-                                ) : null}
-                                {failed ? (
-                                  <div className="rounded border border-destructive/40 bg-destructive/5 p-2 text-xs space-y-1">
-                                    <div className="font-medium text-destructive">
-                                      {t('branchWaves.verifyCommandFailed', {
-                                        code: failed.exitCode,
-                                        command: failed.command,
-                                      })}
-                                    </div>
-                                    {failed.output ? (
-                                      <pre className="max-h-24 overflow-y-auto whitespace-pre-wrap break-all font-mono text-[11px] text-muted-foreground">
-                                        {failed.output.slice(-600)}
-                                      </pre>
-                                    ) : null}
+                                  <p className="text-muted-foreground">
+                                    {task.pendingApproval.summary}
+                                  </p>
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    {task.pendingApproval.actions.map((act, idx) => (
+                                      <Badge
+                                        key={`${act.role}-${act.name}-${idx}`}
+                                        variant="outline"
+                                        className="font-mono text-[11px] whitespace-nowrap shrink-0"
+                                      >
+                                        {act.name}
+                                      </Badge>
+                                    ))}
                                   </div>
-                                ) : null}
-                                {(failed || verifyRes.outOfScopeFiles.length > 0) &&
-                                task.executor === 'cloud-web' &&
-                                task.cloudBinding?.tabId &&
-                                task.cloudBinding.turnCount < task.cloudBinding.maxTurns ? (
-                                  <div className="pt-0.5">
+                                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                                    {task.cloudBinding?.tabId &&
+                                    task.pendingApproval.riskLevel === 'low' ? (
+                                      <Button
+                                        type="button"
+                                        size="xs"
+                                        variant="default"
+                                        disabled={
+                                          remoteApprovingTaskId === task.id ||
+                                          resolveApproval.isPending
+                                        }
+                                        onClick={() => {
+                                          const approvalId = task.pendingApproval?.id;
+                                          if (approvalId) {
+                                            void handleRemoteApproveLowRisk(
+                                              detail.wave.id,
+                                              task.id,
+                                              task.branchName,
+                                              approvalId,
+                                            );
+                                          }
+                                        }}
+                                      >
+                                        <ShieldCheck className="h-3 w-3 mr-1" aria-hidden="true" />
+                                        {remoteApprovingTaskId === task.id
+                                          ? t('branchWaves.remoteApproving')
+                                          : t('branchWaves.remoteApproveLowRisk')}
+                                      </Button>
+                                    ) : null}
+                                    {task.cloudBinding?.tabId ? (
+                                      <Button
+                                        type="button"
+                                        size="xs"
+                                        variant={
+                                          task.pendingApproval.riskLevel === 'low'
+                                            ? 'outline'
+                                            : 'default'
+                                        }
+                                        onClick={() => {
+                                          const tabId = task.cloudBinding?.tabId;
+                                          if (tabId) void handleTakeoverTab(tabId);
+                                        }}
+                                      >
+                                        <Hand className="h-3 w-3 mr-1" aria-hidden="true" />
+                                        {t('branchWaves.takeoverSingleTab')}
+                                      </Button>
+                                    ) : null}
                                     <Button
                                       type="button"
                                       size="xs"
                                       variant="outline"
-                                      disabled={
-                                        feedbackSendingTaskId === task.id || isGitActionPending
-                                      }
+                                      disabled={resolveApproval.isPending}
                                       onClick={() =>
-                                        void handleFeedbackFailure(
+                                        void handleReleaseAndResume(
                                           detail.wave.id,
                                           task.id,
-                                          task.branchName,
+                                          task.cloudBinding?.tabId,
                                         )
                                       }
                                     >
-                                      <Send className="h-3 w-3 mr-1" aria-hidden="true" />
-                                      {feedbackSendingTaskId === task.id
-                                        ? t('branchWaves.sendingFeedback')
-                                        : t('branchWaves.feedbackFailure')}
+                                      {t('branchWaves.releaseAndResume')}
                                     </Button>
                                   </div>
-                                ) : null}
-                              </>
-                            );
-                          })()}
+                                </div>
+                              ) : null}
 
-                          {task.pendingApproval ? (
-                            <div className="rounded border border-destructive/40 bg-destructive/5 p-2.5 text-xs space-y-2">
-                              <div className="flex flex-wrap items-center justify-between gap-2">
-                                <span className="font-medium text-destructive">
-                                  {t('branchWaves.approvalHeading')}
-                                </span>
-                                <Badge variant="destructive" className="whitespace-nowrap shrink-0">
-                                  {t(`branchWaves.approvalRisk.${task.pendingApproval.riskLevel}`)}
-                                </Badge>
-                              </div>
-                              <p className="text-muted-foreground">
-                                {task.pendingApproval.summary}
-                              </p>
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                {task.pendingApproval.actions.map((act, idx) => (
-                                  <Badge
-                                    key={`${act.role}-${act.name}-${idx}`}
-                                    variant="outline"
-                                    className="font-mono text-[11px] whitespace-nowrap shrink-0"
-                                  >
-                                    {act.name}
-                                  </Badge>
-                                ))}
-                              </div>
-                              <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                                {task.cloudBinding?.tabId &&
-                                task.pendingApproval.riskLevel === 'low' ? (
-                                  <Button
-                                    type="button"
-                                    size="xs"
-                                    variant="default"
-                                    disabled={
-                                      remoteApprovingTaskId === task.id || resolveApproval.isPending
+                              {!isClosed &&
+                              task.status !== 'merged' &&
+                              task.executor === 'cloud-web' &&
+                              task.cloudBinding?.tabId &&
+                              task.cloudBinding.turnCount < task.cloudBinding.maxTurns ? (
+                                <div className="flex items-center gap-2 pt-0.5">
+                                  <Input
+                                    value={followUpDrafts[task.id] ?? ''}
+                                    onChange={(e) =>
+                                      setFollowUpDrafts((prev) => ({
+                                        ...prev,
+                                        [task.id]: e.target.value,
+                                      }))
                                     }
-                                    onClick={() => {
-                                      const approvalId = task.pendingApproval?.id;
-                                      if (approvalId) {
-                                        void handleRemoteApproveLowRisk(
+                                    placeholder={t('branchWaves.followUpPlaceholder')}
+                                    className="h-7 text-xs"
+                                    disabled={
+                                      sendingFollowUpTaskId === task.id || isGitActionPending
+                                    }
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter' && !e.shiftKey) {
+                                        e.preventDefault();
+                                        void handleSendFollowUp(
                                           detail.wave.id,
                                           task.id,
                                           task.branchName,
-                                          approvalId,
                                         );
                                       }
                                     }}
-                                  >
-                                    <ShieldCheck className="h-3 w-3 mr-1" aria-hidden="true" />
-                                    {remoteApprovingTaskId === task.id
-                                      ? t('branchWaves.remoteApproving')
-                                      : t('branchWaves.remoteApproveLowRisk')}
-                                  </Button>
-                                ) : null}
-                                {task.cloudBinding?.tabId ? (
+                                  />
                                   <Button
                                     type="button"
                                     size="xs"
-                                    variant={
-                                      task.pendingApproval.riskLevel === 'low'
-                                        ? 'outline'
-                                        : 'default'
+                                    variant="outline"
+                                    className="shrink-0"
+                                    disabled={
+                                      sendingFollowUpTaskId === task.id ||
+                                      isGitActionPending ||
+                                      !(followUpDrafts[task.id] ?? '').trim()
                                     }
-                                    onClick={() => {
-                                      const tabId = task.cloudBinding?.tabId;
-                                      if (tabId) void handleTakeoverTab(tabId);
-                                    }}
+                                    onClick={() =>
+                                      void handleSendFollowUp(
+                                        detail.wave.id,
+                                        task.id,
+                                        task.branchName,
+                                      )
+                                    }
                                   >
-                                    <Hand className="h-3 w-3 mr-1" aria-hidden="true" />
-                                    {t('branchWaves.takeoverSingleTab')}
+                                    <Send className="h-3 w-3 mr-1" aria-hidden="true" />
+                                    {sendingFollowUpTaskId === task.id
+                                      ? t('branchWaves.sendingFollowUp')
+                                      : t('branchWaves.sendFollowUp')}
                                   </Button>
-                                ) : null}
-                                <Button
-                                  type="button"
-                                  size="xs"
-                                  variant="outline"
-                                  disabled={resolveApproval.isPending}
-                                  onClick={() =>
-                                    void handleReleaseAndResume(
-                                      detail.wave.id,
-                                      task.id,
-                                      task.cloudBinding?.tabId,
-                                    )
-                                  }
-                                >
-                                  {t('branchWaves.releaseAndResume')}
-                                </Button>
+                                </div>
+                              ) : null}
+
+                              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  {!isClosed && task.status !== 'merged' ? (
+                                    <Button
+                                      type="button"
+                                      size="xs"
+                                      variant="outline"
+                                      disabled={isGitActionPending}
+                                      onClick={() => {
+                                        const targetWaveId = detail.wave.id;
+                                        setLocalError(null);
+                                        setActionNotice(null);
+                                        setPendingConfirm(null);
+                                        setVerifyingTask({ waveId: targetWaveId, taskId: task.id });
+                                        void verifyTask
+                                          .mutateAsync({ waveId: targetWaveId, taskId: task.id })
+                                          .then((res) => {
+                                            const failed = res.commandResults.find(
+                                              (c) => c.exitCode !== 0 || c.timedOut,
+                                            );
+                                            setVerifyResultsByTask((prev) => ({
+                                              ...prev,
+                                              [task.id]: {
+                                                waveId: targetWaveId,
+                                                lockfileChanged: res.lockfileChanged,
+                                                commandResults: res.commandResults,
+                                                outOfScopeFiles: res.outOfScopeFiles,
+                                                failedCommand: failed
+                                                  ? {
+                                                      command: failed.command,
+                                                      exitCode: failed.exitCode,
+                                                      output: failed.output,
+                                                    }
+                                                  : undefined,
+                                              },
+                                            }));
+                                          })
+                                          .catch((err) => {
+                                            setLocalError(
+                                              err instanceof Error ? err.message : String(err),
+                                              targetWaveId,
+                                            );
+                                          })
+                                          .finally(() => {
+                                            setVerifyingTask((cur) =>
+                                              cur?.taskId === task.id && cur.waveId === targetWaveId
+                                                ? null
+                                                : cur,
+                                            );
+                                          });
+                                      }}
+                                    >
+                                      <ShieldCheck className="h-3 w-3 mr-1" aria-hidden="true" />
+                                      {verifyingTask?.waveId === detail.wave.id &&
+                                      verifyingTask.taskId === task.id
+                                        ? t('branchWaves.verifyingTask')
+                                        : t('branchWaves.verifyTask')}
+                                    </Button>
+                                  ) : null}
+                                  {task.cloudBinding?.tabId ? (
+                                    <Button
+                                      type="button"
+                                      size="xs"
+                                      variant="outline"
+                                      onClick={() => {
+                                        const tabId = task.cloudBinding?.tabId;
+                                        if (tabId) void handleSelectTab(tabId);
+                                      }}
+                                    >
+                                      <ExternalLink className="h-3 w-3 mr-1" aria-hidden="true" />
+                                      {t('cloudSessions.switchTab')}
+                                    </Button>
+                                  ) : null}
+                                </div>
+                                {isClosed ? (
+                                  <Button
+                                    type="button"
+                                    size="xs"
+                                    variant="ghost"
+                                    disabled={reopenTask.isPending || isGitActionPending}
+                                    onClick={() => void handleReopenTask(detail.wave.id, task.id)}
+                                  >
+                                    {t('branchWaves.reopenTask')}
+                                  </Button>
+                                ) : confirmCloseTaskId === task.id ? (
+                                  <div
+                                    className="flex flex-wrap items-center gap-1.5"
+                                    role="region"
+                                    aria-label={t('branchWaves.confirmCloseTask')}
+                                  >
+                                    <span className="text-[11px] text-muted-foreground">
+                                      {t('branchWaves.confirmCloseHint')}
+                                    </span>
+                                    <Button
+                                      type="button"
+                                      size="xs"
+                                      variant="destructive"
+                                      disabled={closeTask.isPending || isGitActionPending}
+                                      onClick={() => void handleCloseTask(detail.wave.id, task.id)}
+                                    >
+                                      {t('branchWaves.confirmCloseTask')}
+                                    </Button>
+                                    <Button
+                                      type="button"
+                                      size="xs"
+                                      variant="ghost"
+                                      onClick={() => setConfirmCloseTaskId(null)}
+                                    >
+                                      {t('branchWaves.cancelAction')}
+                                    </Button>
+                                  </div>
+                                ) : (
+                                  <Button
+                                    type="button"
+                                    size="xs"
+                                    variant="ghost"
+                                    disabled={closeTask.isPending || isGitActionPending}
+                                    onClick={() => setConfirmCloseTaskId(task.id)}
+                                  >
+                                    {t('branchWaves.closeTask')}
+                                  </Button>
+                                )}
                               </div>
                             </div>
-                          ) : null}
-
-                          {!isClosed &&
-                          task.status !== 'merged' &&
-                          task.executor === 'cloud-web' &&
-                          task.cloudBinding?.tabId &&
-                          task.cloudBinding.turnCount < task.cloudBinding.maxTurns ? (
-                            <div className="flex items-center gap-2 pt-0.5">
-                              <Input
-                                value={followUpDrafts[task.id] ?? ''}
-                                onChange={(e) =>
-                                  setFollowUpDrafts((prev) => ({
-                                    ...prev,
-                                    [task.id]: e.target.value,
-                                  }))
-                                }
-                                placeholder={t('branchWaves.followUpPlaceholder')}
-                                className="h-7 text-xs"
-                                disabled={sendingFollowUpTaskId === task.id || isGitActionPending}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter' && !e.shiftKey) {
-                                    e.preventDefault();
-                                    void handleSendFollowUp(
-                                      detail.wave.id,
-                                      task.id,
-                                      task.branchName,
-                                    );
-                                  }
-                                }}
-                              />
-                              <Button
-                                type="button"
-                                size="xs"
-                                variant="outline"
-                                className="shrink-0"
-                                disabled={
-                                  sendingFollowUpTaskId === task.id ||
-                                  isGitActionPending ||
-                                  !(followUpDrafts[task.id] ?? '').trim()
-                                }
-                                onClick={() =>
-                                  void handleSendFollowUp(detail.wave.id, task.id, task.branchName)
-                                }
-                              >
-                                <Send className="h-3 w-3 mr-1" aria-hidden="true" />
-                                {sendingFollowUpTaskId === task.id
-                                  ? t('branchWaves.sendingFollowUp')
-                                  : t('branchWaves.sendFollowUp')}
-                              </Button>
-                            </div>
-                          ) : null}
-
-                          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              {!isClosed && task.status !== 'merged' ? (
-                                <Button
-                                  type="button"
-                                  size="xs"
-                                  variant="outline"
-                                  disabled={isGitActionPending}
-                                  onClick={() => {
-                                    const targetWaveId = detail.wave.id;
-                                    setLocalError(null);
-                                    setActionNotice(null);
-                                    setPendingConfirm(null);
-                                    setVerifyingTask({ waveId: targetWaveId, taskId: task.id });
-                                    void verifyTask
-                                      .mutateAsync({ waveId: targetWaveId, taskId: task.id })
-                                      .then((res) => {
-                                        const failed = res.commandResults.find(
-                                          (c) => c.exitCode !== 0 || c.timedOut,
-                                        );
-                                        setVerifyResultsByTask((prev) => ({
-                                          ...prev,
-                                          [task.id]: {
-                                            waveId: targetWaveId,
-                                            lockfileChanged: res.lockfileChanged,
-                                            commandResults: res.commandResults,
-                                            outOfScopeFiles: res.outOfScopeFiles,
-                                            failedCommand: failed
-                                              ? {
-                                                  command: failed.command,
-                                                  exitCode: failed.exitCode,
-                                                  output: failed.output,
-                                                }
-                                              : undefined,
-                                          },
-                                        }));
-                                      })
-                                      .catch((err) => {
-                                        setLocalError(
-                                          err instanceof Error ? err.message : String(err),
-                                          targetWaveId,
-                                        );
-                                      })
-                                      .finally(() => {
-                                        setVerifyingTask((cur) =>
-                                          cur?.taskId === task.id && cur.waveId === targetWaveId
-                                            ? null
-                                            : cur,
-                                        );
-                                      });
-                                  }}
-                                >
-                                  <ShieldCheck className="h-3 w-3 mr-1" aria-hidden="true" />
-                                  {verifyingTask?.waveId === detail.wave.id &&
-                                  verifyingTask.taskId === task.id
-                                    ? t('branchWaves.verifyingTask')
-                                    : t('branchWaves.verifyTask')}
-                                </Button>
-                              ) : null}
-                              {task.cloudBinding?.tabId ? (
-                                <Button
-                                  type="button"
-                                  size="xs"
-                                  variant="outline"
-                                  onClick={() => {
-                                    const tabId = task.cloudBinding?.tabId;
-                                    if (tabId) void handleSelectTab(tabId);
-                                  }}
-                                >
-                                  <ExternalLink className="h-3 w-3 mr-1" aria-hidden="true" />
-                                  {t('cloudSessions.switchTab')}
-                                </Button>
-                              ) : null}
-                            </div>
-                            {isClosed ? (
-                              <Button
-                                type="button"
-                                size="xs"
-                                variant="ghost"
-                                disabled={reopenTask.isPending || isGitActionPending}
-                                onClick={() => void handleReopenTask(detail.wave.id, task.id)}
-                              >
-                                {t('branchWaves.reopenTask')}
-                              </Button>
-                            ) : confirmCloseTaskId === task.id ? (
-                              <div
-                                className="flex flex-wrap items-center gap-1.5"
-                                role="region"
-                                aria-label={t('branchWaves.confirmCloseTask')}
-                              >
-                                <span className="text-[11px] text-muted-foreground">
-                                  {t('branchWaves.confirmCloseHint')}
-                                </span>
-                                <Button
-                                  type="button"
-                                  size="xs"
-                                  variant="destructive"
-                                  disabled={closeTask.isPending || isGitActionPending}
-                                  onClick={() => void handleCloseTask(detail.wave.id, task.id)}
-                                >
-                                  {t('branchWaves.confirmCloseTask')}
-                                </Button>
-                                <Button
-                                  type="button"
-                                  size="xs"
-                                  variant="ghost"
-                                  onClick={() => setConfirmCloseTaskId(null)}
-                                >
-                                  {t('branchWaves.cancelAction')}
-                                </Button>
-                              </div>
-                            ) : (
-                              <Button
-                                type="button"
-                                size="xs"
-                                variant="ghost"
-                                disabled={closeTask.isPending || isGitActionPending}
-                                onClick={() => setConfirmCloseTaskId(task.id)}
-                              >
-                                {t('branchWaves.closeTask')}
-                              </Button>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
+                          );
+                        })}
+                      </>
+                    );
+                  })()}
                 </div>
               )}
 
