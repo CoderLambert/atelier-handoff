@@ -14,6 +14,8 @@ import {
 import {
   desktopBrowserChannels,
   desktopBrowserLayoutSchema,
+  extractCloudSessionShortId,
+  resolveCloudSessionNavigationTarget,
   selectIdleDefaultTabIds,
   type DesktopBrowserState,
 } from '../shared/desktop/browser.js';
@@ -620,4 +622,48 @@ test('selectIdleDefaultTabIds closes only unbound, non-human-controlled blank/ho
   ];
   const ids = selectIdleDefaultTabIds(tabs, new Set(['t-bound']));
   assert.deepEqual(ids, ['t-home', 't-blank']);
+});
+
+test('resolveCloudSessionNavigationTarget prefers live tabId, matches open tab by sessionUrl, and falls back to open-tab', () => {
+  const openTabs = [
+    { id: 'tab-1', url: 'https://gemini.google.com/app/7d9dfc0f13c722e3?hl=zh' },
+    { id: 'tab-2', url: 'https://gemini.google.com/app' },
+  ];
+  assert.deepEqual(
+    resolveCloudSessionNavigationTarget({
+      tabId: 'tab-1',
+      sessionUrl: 'https://gemini.google.com/app/7d9dfc0f13c722e3',
+      openTabs,
+    }),
+    { kind: 'select-tab', tabId: 'tab-1' },
+  );
+  assert.deepEqual(
+    resolveCloudSessionNavigationTarget({
+      tabId: 'stale-tab-after-restart',
+      sessionUrl: 'https://gemini.google.com/app/7d9dfc0f13c722e3',
+      openTabs,
+    }),
+    { kind: 'select-tab', tabId: 'tab-1' },
+  );
+  assert.deepEqual(
+    resolveCloudSessionNavigationTarget({
+      tabId: 'stale-tab-after-restart',
+      sessionUrl: 'https://gemini.google.com/app/9999aaaa1111bbbb',
+      openTabs,
+    }),
+    { kind: 'open-tab', url: 'https://gemini.google.com/app/9999aaaa1111bbbb' },
+  );
+  assert.deepEqual(
+    resolveCloudSessionNavigationTarget({
+      tabId: 'stale-tab-after-restart',
+      sessionUrl: undefined,
+      openTabs,
+    }),
+    { kind: 'none' },
+  );
+  assert.equal(
+    extractCloudSessionShortId('https://gemini.google.com/app/7d9dfc0f13c722e3'),
+    '7d9dfc0f',
+  );
+  assert.equal(extractCloudSessionShortId('https://gemini.google.com/app'), null);
 });

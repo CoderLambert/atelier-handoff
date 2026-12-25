@@ -1,7 +1,7 @@
 /**
  * @file 定义桌面浏览器共享协议、操作时限和下载预览约束。
  * @implementation 校验桥接消息、工具参数和结果，统一维护分操作时限、IPC 宽限时间、错误码及下载预览格式与字节上限。
- * @updated 2026-12-25T09:55:00-08:00
+ * @updated 2026-12-25T10:08:00-08:00
  */
 import { z } from 'zod';
 
@@ -573,4 +573,70 @@ export function selectIdleDefaultTabIds(
   return tabs
     .filter((tab) => !boundTabIds.has(tab.id) && !tab.control && isIdleDefaultBrowserUrl(tab.url))
     .map((tab) => tab.id);
+}
+
+export function extractConcreteCloudSessionUrl(rawUrl: string | undefined): string | null {
+  if (!rawUrl) return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    const host = parsed.hostname.toLowerCase();
+    const parts = parsed.pathname.split('/').filter(Boolean);
+    if (host === 'gemini.google.com' || host === 'www.gemini.google.com') {
+      if (parts[0] === 'app' && parts[1] && parts[1].length >= 4) {
+        return `${parsed.origin}/app/${parts[1]}`;
+      }
+      if (parts[0] === 'gem' && parts[1] && parts[2] && parts[2].length >= 4) {
+        return `${parsed.origin}/gem/${parts[1]}/${parts[2]}`;
+      }
+      return null;
+    }
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:'
+      ? `${parsed.origin}${parsed.pathname}`
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export function extractCloudSessionShortId(rawUrl: string | undefined): string | null {
+  const concrete = extractConcreteCloudSessionUrl(rawUrl);
+  if (!concrete) return null;
+  try {
+    const parts = new URL(concrete).pathname.split('/').filter(Boolean);
+    const id = parts[parts.length - 1];
+    return id ? id.slice(0, 8) : null;
+  } catch {
+    return null;
+  }
+}
+
+export type CloudSessionNavigationTarget =
+  | { readonly kind: 'select-tab'; readonly tabId: string }
+  | { readonly kind: 'open-tab'; readonly url: string }
+  | { readonly kind: 'none' };
+
+export function resolveCloudSessionNavigationTarget(params: {
+  readonly tabId?: string;
+  readonly sessionUrl?: string;
+  readonly openTabs: ReadonlyArray<{ readonly id: string; readonly url: string }>;
+}): CloudSessionNavigationTarget {
+  if (params.tabId && params.openTabs.some((tab) => tab.id === params.tabId)) {
+    return { kind: 'select-tab', tabId: params.tabId };
+  }
+  const normalizedTarget = extractConcreteCloudSessionUrl(params.sessionUrl);
+  if (normalizedTarget) {
+    const matchedByUrl = params.openTabs.find(
+      (tab) => extractConcreteCloudSessionUrl(tab.url) === normalizedTarget,
+    );
+    if (matchedByUrl) {
+      return { kind: 'select-tab', tabId: matchedByUrl.id };
+    }
+    return { kind: 'open-tab', url: normalizedTarget };
+  }
+  if (params.sessionUrl?.trim()) {
+    return { kind: 'open-tab', url: params.sessionUrl.trim() };
+  }
+  return { kind: 'none' };
 }

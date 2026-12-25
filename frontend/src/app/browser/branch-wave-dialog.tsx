@@ -1,7 +1,7 @@
 /**
  * @file 提供内置浏览器工作区中的并行分支编排波次看板对话框。
  * @implementation 采用 Operate 紧凑界面模式与 @components/ui 共享原语，提供波次创建、exclusivePaths 冲突横幅、Git Preflight 校验与修复命令复制、分支任务卡状态管理及云端批量发射。
- * @updated 2026-12-25T09:55:00-08:00
+ * @updated 2026-12-25T10:08:00-08:00
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -48,6 +48,9 @@ import {
   type VerificationCommandResult,
 } from '@shared/branch-orchestration';
 import {
+  extractCloudSessionShortId,
+  extractConcreteCloudSessionUrl,
+  resolveCloudSessionNavigationTarget,
   selectIdleDefaultTabIds,
   type DesktopBrowserBridge,
   type DesktopBrowserState,
@@ -297,6 +300,25 @@ export function BranchWaveDialog({
     return null;
   }
 
+  function renderSessionJumpBadge(task: BranchTaskCard) {
+    const sessionUrl = getEffectiveSessionUrl(task);
+    const shortId = extractCloudSessionShortId(sessionUrl);
+    if (!sessionUrl || !shortId) return null;
+    return (
+      <Button
+        type="button"
+        size="xs"
+        variant="outline"
+        className="h-5 px-1.5 font-mono text-[11px] whitespace-nowrap shrink-0"
+        title={sessionUrl}
+        onClick={() => void handleOpenCloudSession(task)}
+      >
+        <ExternalLink className="h-2.5 w-2.5 mr-1" aria-hidden="true" />
+        {t('branchWaves.sessionBadge', { id: shortId })}
+      </Button>
+    );
+  }
+
   function updateDraftTask(id: string, patch: Partial<Omit<DraftWaveTask, 'id'>>) {
     setDraftTasks((prev) => prev.map((item) => (item.id === id ? { ...item, ...patch } : item)));
   }
@@ -419,9 +441,39 @@ export function BranchWaveDialog({
     }
   }
 
-  async function handleSelectTab(tabId: string) {
+  function getEffectiveSessionUrl(task: BranchTaskCard): string | undefined {
+    const boundTabId = task.cloudBinding?.tabId;
+    if (boundTabId && state?.tabs) {
+      const liveTab = state.tabs.find((tab) => tab.id === boundTabId);
+      const liveSessionUrl = extractConcreteCloudSessionUrl(liveTab?.url);
+      if (liveSessionUrl) return liveSessionUrl;
+    }
+    return task.cloudBinding?.sessionUrl ?? undefined;
+  }
+
+  async function handleOpenCloudSession(task: BranchTaskCard) {
+    const sessionUrl = getEffectiveSessionUrl(task);
+    const target = resolveCloudSessionNavigationTarget({
+      tabId: task.cloudBinding?.tabId,
+      sessionUrl,
+      openTabs: state?.tabs ?? [],
+    });
+    if (target.kind === 'none') return;
+    setLocalError(null);
     try {
-      await bridge.command(projectId, 'select-tab', tabId);
+      if (target.kind === 'select-tab') {
+        try {
+          await bridge.command(projectId, 'select-tab', target.tabId);
+        } catch (err) {
+          if (sessionUrl) {
+            await bridge.command(projectId, 'open-tab', sessionUrl);
+          } else {
+            throw err;
+          }
+        }
+      } else {
+        await bridge.command(projectId, 'open-tab', target.url);
+      }
       setOpen(false);
     } catch (error) {
       setLocalError(error instanceof Error ? error.message : String(error), activeWaveId);
@@ -1722,8 +1774,11 @@ export function BranchWaveDialog({
                               <div className="text-[11px] font-mono text-muted-foreground truncate">
                                 {task.branchName}
                               </div>
-                              {renderRemoteGitBadge(task) ? (
-                                <div className="pt-1">{renderRemoteGitBadge(task)}</div>
+                              {renderRemoteGitBadge(task) || renderSessionJumpBadge(task) ? (
+                                <div className="flex flex-wrap items-center gap-1 pt-1">
+                                  {renderRemoteGitBadge(task)}
+                                  {renderSessionJumpBadge(task)}
+                                </div>
                               ) : null}
                             </div>
                             <div className="flex items-center gap-1 shrink-0">
@@ -1799,17 +1854,27 @@ export function BranchWaveDialog({
 
                           <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              {tabId ? (
-                                <Button
-                                  type="button"
-                                  size="xs"
-                                  variant="outline"
-                                  onClick={() => void handleSelectTab(tabId)}
-                                >
-                                  <ExternalLink className="h-3 w-3 mr-1" aria-hidden="true" />
-                                  {t('branchWaves.focusLiveTab')}
-                                </Button>
-                              ) : null}
+                              {(() => {
+                                const navTarget = resolveCloudSessionNavigationTarget({
+                                  tabId,
+                                  sessionUrl: getEffectiveSessionUrl(task),
+                                  openTabs: state?.tabs ?? [],
+                                });
+                                if (navTarget.kind === 'none') return null;
+                                return (
+                                  <Button
+                                    type="button"
+                                    size="xs"
+                                    variant="outline"
+                                    onClick={() => void handleOpenCloudSession(task)}
+                                  >
+                                    <ExternalLink className="h-3 w-3 mr-1" aria-hidden="true" />
+                                    {navTarget.kind === 'select-tab'
+                                      ? t('branchWaves.focusLiveTab')
+                                      : t('branchWaves.openCloudSession')}
+                                  </Button>
+                                );
+                              })()}
                               {tabId && approval && approval.riskLevel === 'low' ? (
                                 <Button
                                   type="button"
@@ -1978,6 +2043,7 @@ export function BranchWaveDialog({
                                   </div>
                                   <div className="flex flex-wrap items-center gap-1.5">
                                     {renderRemoteGitBadge(task)}
+                                    {renderSessionJumpBadge(task)}
                                     <Badge variant="outline" className="whitespace-nowrap shrink-0">
                                       {task.executor === 'cloud-web'
                                         ? t('branchWaves.executor.cloud')
@@ -2343,20 +2409,30 @@ export function BranchWaveDialog({
                                           : t('branchWaves.verifyTask')}
                                       </Button>
                                     ) : null}
-                                    {task.cloudBinding?.tabId ? (
-                                      <Button
-                                        type="button"
-                                        size="xs"
-                                        variant="outline"
-                                        onClick={() => {
-                                          const tabId = task.cloudBinding?.tabId;
-                                          if (tabId) void handleSelectTab(tabId);
-                                        }}
-                                      >
-                                        <ExternalLink className="h-3 w-3 mr-1" aria-hidden="true" />
-                                        {t('cloudSessions.switchTab')}
-                                      </Button>
-                                    ) : null}
+                                    {(() => {
+                                      const navTarget = resolveCloudSessionNavigationTarget({
+                                        tabId: task.cloudBinding?.tabId,
+                                        sessionUrl: getEffectiveSessionUrl(task),
+                                        openTabs: state?.tabs ?? [],
+                                      });
+                                      if (navTarget.kind === 'none') return null;
+                                      return (
+                                        <Button
+                                          type="button"
+                                          size="xs"
+                                          variant="outline"
+                                          onClick={() => void handleOpenCloudSession(task)}
+                                        >
+                                          <ExternalLink
+                                            className="h-3 w-3 mr-1"
+                                            aria-hidden="true"
+                                          />
+                                          {navTarget.kind === 'select-tab'
+                                            ? t('cloudSessions.switchTab')
+                                            : t('branchWaves.openCloudSession')}
+                                        </Button>
+                                      );
+                                    })()}
                                   </div>
                                   {isClosed ? (
                                     <Button
