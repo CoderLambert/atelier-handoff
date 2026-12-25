@@ -1,7 +1,7 @@
 /**
  * @file 定义内置终端快捷命令与脚本库（Quick Commands & Scripts）的数据契约、三层合并、参数安全转义与脚本执行命令构造。
  * @implementation 支持 project/global/builtin 三层覆盖与隐藏、单行命令与落盘脚本文件校验、按目标 Shell 安全转义参数及 CMD_PARAM_* 环境变量传参。
- * @updated 2026-12-25T19:30:00+08:00
+ * @updated 2026-12-25T09:10:00-08:00
  */
 import { z } from 'zod';
 
@@ -353,22 +353,27 @@ function quoteShellLiteral(value: string, shellKind: QuickCommandShellKind): str
   return `'${value.replace(/'/g, `'\\''`)}'`;
 }
 
+const QUICK_COMMAND_PLACEHOLDER_RE = /\{\{([A-Za-z_][A-Za-z0-9_]{0,47})\}\}/g;
+
 export function renderQuickCommandLine(
   template: string,
   params: readonly QuickCommandParam[] = [],
   values: Readonly<Record<string, string>> = {},
   shellKind: QuickCommandShellKind = 'posix',
 ): string {
-  let rendered = sanitizeQuickCommand(template);
+  const sanitized = sanitizeQuickCommand(template);
+  const escapedMap = new Map<string, string>();
   for (const param of params) {
     const rawValue = values[param.name] ?? param.default ?? '';
     if (param.required && rawValue.trim() === '') {
       throw new Error(`Missing required parameter: ${param.name}`);
     }
-    const escaped = escapeShellArg(rawValue, shellKind);
-    rendered = rendered.replaceAll(`{{${param.name}}}`, escaped);
+    escapedMap.set(param.name, escapeShellArg(rawValue, shellKind));
   }
-  return rendered;
+  return sanitized.replace(
+    QUICK_COMMAND_PLACEHOLDER_RE,
+    (full: string, name: string) => escapedMap.get(name) ?? full,
+  );
 }
 
 export function buildScriptInvocationLine(options: {

@@ -1,7 +1,7 @@
 /**
  * @file 提供人工终端生命周期、连接票据及快捷命令/脚本库的 HTTP 接口。
  * @implementation 使用应用的公共请求边界，解析会话、项目根路径及 runtime 身份，向终端服务申请同源一次性票据并托管双层快捷命令与脚本 CRUD/预演。
- * @updated 2026-12-25T19:40:00+08:00
+ * @updated 2026-12-25T09:10:00-08:00
  */
 import { z } from 'zod';
 import { terminalCreateRequestSchema, terminalRuntimeRequestSchema } from '#shared/terminal.js';
@@ -114,8 +114,7 @@ export function createTerminalRoutes(
         );
       }
       if (parts.length === 4 && method === 'DELETE') {
-        const rawId = parts[3] ?? '';
-        const id = decodeURIComponent(rawId);
+        const id = parts[3] ?? '';
         const scope = z.enum(['project', 'global', 'builtin']).parse(url.searchParams.get('scope'));
         const projectId = url.searchParams.get('projectId');
         assertTerminalPluginEnabled(projectId);

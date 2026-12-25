@@ -1,7 +1,7 @@
 /**
  * @file 管理人工终端的会话归属和生命周期。
  * @implementation 协调终端进程、票据、工作树占用及清理，报告活动进程供重启判断。
- * @updated 2026-12-24T22:00:00+08:00
+ * @updated 2026-12-25T09:10:00-08:00
  */
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
@@ -270,13 +270,6 @@ export class TerminalManager {
     )
       throw terminalError('TERMINAL_LIMIT');
     const selectedProfile = resolveTerminalProfile(this.profiles, input.profileId);
-    const activeCountForProfile = selectedProfile
-      ? retained.filter(
-          (item) =>
-            item.record.sessionId === sessionId &&
-            item.record.shellName === selectedProfile.shellName,
-        ).length
-      : 0;
     const entry = this.createEntry(
       sessionId,
       input.terminalId,
@@ -313,7 +306,6 @@ export class TerminalManager {
                   shell: selectedProfile.executable,
                   args: resolveProfileSpawnArgs(selectedProfile, {
                     terminalId: input.terminalId,
-                    activeCountForProfile,
                   }),
                 }
               : undefined,

@@ -1,12 +1,13 @@
 /**
  * @file 有序对话与旧历史共用的气泡、消息页脚、审批及运行结果。
  * @implementation 保留消息操作与时间格式，校验最近用户消息对应的验收回执，按成果 ID 和指纹展示已核对的版本。
- * @updated 2026-12-15T13:20:00+08:00
+ * @updated 2026-12-25T09:10:00-08:00
  */
 import { useMemo } from 'react';
 import { Activity, File, FileCode2, Folder, RotateCcw, Shield } from 'lucide-react';
 import type { Message, Permission, Run, ToolCall } from '@shared/types';
 import { acceptanceReceipt } from '@shared/run/acceptance';
+import { looksLikeFileReference } from '@/app/workspace/composer-insert';
 import { useUiTranslation } from '@/i18n';
 import { Button } from '@components/ui/button';
 import { AdvisorSnapshotPill } from '@features/advisors';
@@ -118,7 +119,7 @@ function RunResult({
   );
 }
 
-function renderMentionText(text: string, keyPrefix: string): React.ReactNode[] {
+export function renderMentionText(text: string, keyPrefix: string): React.ReactNode[] {
   const regex =
     /(?:^|(?<=[\s(\["']))@([a-zA-Z0-9_\-./]+(?::L\d+(?:-L\d+)?)?)(?=[,.;:!?)\]"'\s]|$)/g;
   const nodes: React.ReactNode[] = [];
@@ -128,7 +129,7 @@ function renderMentionText(text: string, keyPrefix: string): React.ReactNode[] {
   while ((match = regex.exec(text)) !== null) {
     const fullMatch = match[0];
     const rawPath = match[1];
-    if (!rawPath) continue;
+    if (!rawPath || !looksLikeFileReference(rawPath)) continue;
 
     if (match.index > lastIndex) {
       nodes.push(text.slice(lastIndex, match.index));

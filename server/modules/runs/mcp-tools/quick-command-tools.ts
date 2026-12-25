@@ -1,7 +1,7 @@
 /**
  * @file 注册终端快捷命令与脚本库的按需 MCP 工具（quick_command_list / quick_command_run）。
  * @implementation 仅当存在自定义 aiCallable 快捷命令或提示词显式提及快捷命令/脚本库时按需挂载；project 作用域零信任强制 requireManual 审批（忽略 native 与 confirmBeforeRun=false）且审批后执行 verifyCurrent() 防 TOCTOU；支持后台脚本与共享终端双通道执行。
- * @updated 2026-12-25T20:15:00+08:00
+ * @updated 2026-12-25T09:10:00-08:00
  */
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
@@ -285,7 +285,24 @@ export function registerQuickCommandTools(
           assertEditMode();
         }
 
+        const verifyScript =
+          item.kind === 'script' &&
+          item.scriptPath &&
+          (item.scope === 'project' || item.scope === 'global')
+            ? {
+                scope: item.scope,
+                scriptPath: item.scriptPath,
+                expectedBody: prepared.preview,
+              }
+            : undefined;
+
         if (args.target === 'terminal' && host.terminals && targetTerminalId) {
+          if (verifyScript) {
+            await store.verifyPreparedScript({
+              projectRoot: workingDirectory,
+              ...verifyScript,
+            });
+          }
           const snap = await host.terminals.sendInput(run.sessionId, targetTerminalId, {
             actions: [{ type: 'text', value: prepared.commandLine, appendEnter: true }],
             waitForIdle: true,
@@ -307,17 +324,6 @@ export function registerQuickCommandTools(
             text: sanitized.text,
           };
         }
-
-        const verifyScript =
-          item.kind === 'script' &&
-          item.scriptPath &&
-          (item.scope === 'project' || item.scope === 'global')
-            ? {
-                scope: item.scope,
-                scriptPath: item.scriptPath,
-                expectedBody: prepared.preview,
-              }
-            : undefined;
         const result = await store.executePreparedBackground({
           projectRoot: workingDirectory,
           commandLine: prepared.commandLine,

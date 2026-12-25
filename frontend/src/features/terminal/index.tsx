@@ -1,10 +1,11 @@
 /**
  * @file 提供会话内的人工终端面板（支持任意嵌套横向/纵向分屏与拖拽调宽）。
  * @implementation 显式创建或任意方向分屏多个 PTY，在工作台空态自动创建默认终端；通过递归 react-resizable-panels 分屏树渲染独立 TerminalViewport 并保持焦点与连接状态隔离。
- * @updated 2026-12-23T21:22:00-08:00
+ * @updated 2026-12-25T09:10:00-08:00
  */
 import {
   Fragment,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -83,6 +84,20 @@ function isAttachableRecord(record: TerminalRecord | undefined): record is Termi
 
 function isMacPlatform(): boolean {
   return typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform);
+}
+
+export function applyTerminalFullscreenToggle(options: {
+  readonly expanded: boolean;
+  readonly fullscreen: boolean;
+  readonly onRequestExpand: () => void;
+  readonly setFullscreen: (updater: (prev: boolean) => boolean) => void;
+  readonly focus?: () => void;
+}): void {
+  if (options.expanded && !options.fullscreen) {
+    options.onRequestExpand();
+  }
+  options.setFullscreen((prev) => !prev);
+  options.focus?.();
 }
 
 export default function TerminalPanel(props: TerminalPanelProps) {
@@ -186,6 +201,20 @@ export default function TerminalPanel(props: TerminalPanelProps) {
     }
   }, [props.visible, fullscreen]);
 
+  const toggleFullscreen = useCallback(() => {
+    applyTerminalFullscreenToggle({
+      expanded: props.expanded,
+      fullscreen,
+      onRequestExpand: props.onRequestExpand,
+      setFullscreen,
+      focus: () => {
+        requestAnimationFrame(() => {
+          client?.focus();
+        });
+      },
+    });
+  }, [props.expanded, props.onRequestExpand, fullscreen, client]);
+
   // Symmetric capture-phase toggle using the user's configured terminal.fullscreen shortcut
   // (default Mod+Shift+`). Esc stays 100% owned by Vim/Herdr/TUIs with zero timers or lag.
   useEffect(() => {
@@ -205,16 +234,13 @@ export default function TerminalPanel(props: TerminalPanelProps) {
       if (!fullscreen && !inPanel) return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      setFullscreen((prev) => !prev);
-      requestAnimationFrame(() => {
-        client?.focus();
-      });
+      toggleFullscreen();
     };
     window.addEventListener('keydown', onCaptureKeyDown, true);
     return () => {
       window.removeEventListener('keydown', onCaptureKeyDown, true);
     };
-  }, [props.visible, fullscreen, fullscreenBinding, platform, client]);
+  }, [props.visible, fullscreen, fullscreenBinding, platform, toggleFullscreen]);
 
   // Unify focus behavior across Agent chat mode and Workbench mode when terminal becomes visible.
   useEffect(() => {
@@ -455,10 +481,7 @@ export default function TerminalPanel(props: TerminalPanelProps) {
                   ? t('fullscreenExit', { shortcut: fullscreenShortcutLabel })
                   : t('fullscreenExitNoShortcut')
               }
-              onClick={() => {
-                setFullscreen(false);
-                client?.focus();
-              }}
+              onClick={toggleFullscreen}
             >
               <Minimize2 className="size-3" aria-hidden="true" />
               <span>{t('fullscreenExitShort')}</span>
@@ -615,13 +638,7 @@ export default function TerminalPanel(props: TerminalPanelProps) {
                   ? t('fullscreenEnter', { shortcut: fullscreenShortcutLabel })
                   : t('fullscreenEnterNoShortcut')
             }
-            onClick={() => {
-              if (props.expanded && !fullscreen) {
-                props.onRequestExpand();
-              }
-              setFullscreen((prev) => !prev);
-              client?.focus();
-            }}
+            onClick={toggleFullscreen}
           >
             {fullscreen ? (
               <Minimize2 className="size-3.5" aria-hidden="true" />

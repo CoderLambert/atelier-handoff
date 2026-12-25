@@ -1,7 +1,7 @@
 /**
  * @file 探测本机可用的交互式 shell 与终端复用器，并提供安全的白名单 profile 解析。
  * @implementation 仅扫描受控白名单可执行文件（zsh/bash/fish/nu/sh、herdr/tmux/zellij/screen 与 Windows shells），杜绝任意命令注入。
- * @updated 2026-12-24T17:35:00+08:00
+ * @updated 2026-12-25T09:10:00-08:00
  */
 import { statSync } from 'node:fs';
 import { basename, isAbsolute, join, win32 } from 'node:path';
@@ -263,12 +263,12 @@ export function resolveProfileSpawnArgs(
   profile: DetectedTerminalProfile,
   context: {
     readonly terminalId: string;
-    readonly activeCountForProfile: number;
+    readonly activeCountForProfile?: number;
   },
 ): readonly string[] {
-  // Herdr defaults to attaching to the single "default" session, which mirrors all panes.
-  // Keep the 1st pane attached to "default" and give subsequent panes isolated named sessions.
-  if (profile.id === 'herdr' && context.activeCountForProfile > 0) {
+  // Herdr defaults to attaching to the shared "default" session, which mirrors across Atelier sessions
+  // and external terminals. Always isolate every workbench herdr pane into its own named session.
+  if (profile.id === 'herdr') {
     const shortId = context.terminalId.replace(/[^a-zA-Z0-9]/gu, '').slice(0, 8) || 'pane';
     return ['--session', `atelier-${shortId}`];
   }

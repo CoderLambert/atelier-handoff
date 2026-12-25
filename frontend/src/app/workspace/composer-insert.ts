@@ -1,7 +1,7 @@
 /**
  * @file 统一工作台插件向会话输入框插入文件引用与文本的纯函数逻辑。
  * @implementation 将插件传入的 contextPaths 与文本中的 `@path` / `` `@path:L9` `` 引用规范化为与 `@` 文件选择器一致的 Lexical 行内文件引用（`ComposerReference` kind='file'），避免反引号裸文本或样式割裂。
- * @updated 2026-12-25T05:26:00-08:00
+ * @updated 2026-12-25T09:10:00-08:00
  */
 import type { ComposerReference } from '@shared/sessions/composer-references';
 
@@ -15,13 +15,27 @@ const INLINE_FILE_MENTION_RE =
 
 const FENCED_CODE_BLOCK_RE = /(```[\s\S]*?```|~~~[\s\S]*?~~~)/gu;
 
-function looksLikeFileReference(rawPath: string): boolean {
+function hasTraversalSegment(rawPath: string): boolean {
+  const withoutLine = rawPath.replace(/:L\d+(?:-L\d+)?$/u, '');
+  return withoutLine
+    .replace(/\\/gu, '/')
+    .split('/')
+    .some((segment) => segment === '..');
+}
+
+export function looksLikeFileReference(rawPath: string): boolean {
+  if (!rawPath || rawPath.includes('\0') || hasTraversalSegment(rawPath)) {
+    return false;
+  }
   return rawPath.includes('/') || rawPath.includes('.') || /:L\d+(?:-L\d+)?$/u.test(rawPath);
 }
 
 function normalizePathToken(rawPath: string): string {
   const clean = rawPath.trim().replace(/\\/gu, '/').replace(/^\/+/u, '');
-  return clean ? `@${clean}` : '';
+  if (!clean || clean.includes('\0') || hasTraversalSegment(clean)) {
+    return '';
+  }
+  return `@${clean}`;
 }
 
 function shiftReferences(
@@ -138,22 +152,38 @@ export function applyWorkbenchComposerInsert(
   const baseRefs =
     mode === 'replace' ? [] : filterValidReferences(baseText, draft.composerReferences ?? []);
 
+  const normalizedText = request.text?.trim()
+    ? normalizeInsertedComposerText(request.text)
+    : { text: '', references: [] as readonly ComposerReference[] };
+
   const existingFileTokens = new Set(
     baseRefs.filter((ref) => ref.kind === 'file').map((ref) => ref.text),
+  );
+  const textFileTokens = new Set(
+    normalizedText.references.filter((ref) => ref.kind === 'file').map((ref) => ref.text),
+  );
+  const textFileBaseTokens = new Set(
+    normalizedText.references
+      .filter((ref) => ref.kind === 'file')
+      .map((ref) => ref.text.replace(/:L\d+(?:-L\d+)?$/u, '')),
   );
 
   const uniquePathTokens: string[] = [];
   const seenPathTokens = new Set<string>();
   for (const rawPath of request.contextPaths ?? []) {
     const token = normalizePathToken(rawPath);
-    if (!token || seenPathTokens.has(token) || existingFileTokens.has(token)) continue;
+    if (
+      !token ||
+      seenPathTokens.has(token) ||
+      existingFileTokens.has(token) ||
+      textFileTokens.has(token) ||
+      textFileBaseTokens.has(token)
+    ) {
+      continue;
+    }
     seenPathTokens.add(token);
     uniquePathTokens.push(token);
   }
-
-  const normalizedText = request.text?.trim()
-    ? normalizeInsertedComposerText(request.text)
-    : { text: '', references: [] as readonly ComposerReference[] };
 
   if (uniquePathTokens.length === 0 && !normalizedText.text) {
     return {
