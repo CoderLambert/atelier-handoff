@@ -60,7 +60,10 @@ function envValueCaseInsensitive(env: NodeJS.ProcessEnv, targetKey: string): str
 }
 
 function sanitizeProfileId(raw: string): string {
-  const cleaned = raw.toLowerCase().replace(/[^a-z0-9-]+/gu, '-').replace(/^-+|-+$/gu, '');
+  const cleaned = raw
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/gu, '-')
+    .replace(/^-+|-+$/gu, '');
   return cleaned || 'shell';
 }
 
@@ -143,7 +146,13 @@ export function detectTerminalProfiles(options?: {
         id: 'powershell',
         label: 'Windows PowerShell',
         shellName: 'powershell.exe',
-        executable: win32.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
+        executable: win32.join(
+          systemRoot,
+          'System32',
+          'WindowsPowerShell',
+          'v1.0',
+          'powershell.exe',
+        ),
       },
       {
         id: 'git-bash',
@@ -245,11 +254,23 @@ export function resolveTerminalProfile(
   if (profileId === undefined) return undefined;
   const matched = profiles.find((profile) => profile.id === profileId);
   if (!matched) {
-    throw new AppError(
-      'TERMINAL_PROFILE_NOT_FOUND',
-      `未找到可用的本地终端配置：${profileId}`,
-      400,
-    );
+    throw new AppError('TERMINAL_PROFILE_NOT_FOUND', `未找到可用的本地终端配置：${profileId}`, 400);
   }
   return matched;
+}
+
+export function resolveProfileSpawnArgs(
+  profile: DetectedTerminalProfile,
+  context: {
+    readonly terminalId: string;
+    readonly activeCountForProfile: number;
+  },
+): readonly string[] {
+  // Herdr defaults to attaching to the single "default" session, which mirrors all panes.
+  // Keep the 1st pane attached to "default" and give subsequent panes isolated named sessions.
+  if (profile.id === 'herdr' && context.activeCountForProfile > 0) {
+    const shortId = context.terminalId.replace(/[^a-zA-Z0-9]/gu, '').slice(0, 8) || 'pane';
+    return ['--session', `atelier-${shortId}`];
+  }
+  return profile.args;
 }

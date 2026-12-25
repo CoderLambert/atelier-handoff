@@ -37,6 +37,7 @@ import {
 } from './process.js';
 import {
   detectTerminalProfiles,
+  resolveProfileSpawnArgs,
   resolveTerminalProfile,
   toPublicTerminalProfile,
   type DetectedTerminalProfile,
@@ -269,6 +270,13 @@ export class TerminalManager {
     )
       throw terminalError('TERMINAL_LIMIT');
     const selectedProfile = resolveTerminalProfile(this.profiles, input.profileId);
+    const activeCountForProfile = selectedProfile
+      ? retained.filter(
+          (item) =>
+            item.record.sessionId === sessionId &&
+            item.record.shellName === selectedProfile.shellName,
+        ).length
+      : 0;
     const entry = this.createEntry(
       sessionId,
       input.terminalId,
@@ -301,7 +309,13 @@ export class TerminalManager {
           entry.reservation.resolve(),
           provider.prepare(
             selectedProfile
-              ? { shell: selectedProfile.executable, args: selectedProfile.args }
+              ? {
+                  shell: selectedProfile.executable,
+                  args: resolveProfileSpawnArgs(selectedProfile, {
+                    terminalId: input.terminalId,
+                    activeCountForProfile,
+                  }),
+                }
               : undefined,
           ),
         ]);

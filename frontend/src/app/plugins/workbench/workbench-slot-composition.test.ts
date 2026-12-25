@@ -402,6 +402,42 @@ describe('WorkbenchNavigationStore & keymap', () => {
       'toggle-sidebar',
     );
 
+    // Inside terminal, Ctrl+B must pass through to tmux/herdr/vim/readline, while Cmd+B still toggles sidebar
+    assert.equal(
+      matchWorkbenchShortcut(
+        {
+          code: 'KeyB',
+          key: 'b',
+          altKey: false,
+          ctrlKey: true,
+          metaKey: false,
+          shiftKey: false,
+          repeat: false,
+          isComposing: false,
+          inTerminal: true,
+        },
+        'workbench',
+      ),
+      null,
+    );
+    assert.equal(
+      matchWorkbenchShortcut(
+        {
+          code: 'KeyB',
+          key: 'b',
+          altKey: false,
+          ctrlKey: false,
+          metaKey: true,
+          shiftKey: false,
+          repeat: false,
+          isComposing: false,
+          inTerminal: true,
+        },
+        'workbench',
+      ),
+      'toggle-sidebar',
+    );
+
     assert.equal(
       matchWorkbenchShortcut(
         {

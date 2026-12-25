@@ -14,6 +14,7 @@ import { terminalCapabilitiesSchema, terminalCreateRequestSchema } from '../shar
 import { terminalEnvironment } from '../server/modules/terminal/process.js';
 import {
   detectTerminalProfiles,
+  resolveProfileSpawnArgs,
   resolveTerminalProfile,
   toPublicTerminalProfile,
   type DetectedTerminalProfile,
@@ -204,8 +205,20 @@ test('resolveTerminalProfile resolves allowlisted ids and rejects unknown or uns
 test('resolvePreferredTerminalProfileId respects valid saved default and falls back cleanly', () => {
   const profiles = [
     { id: 'zsh', label: 'zsh', shellName: 'zsh', kind: 'shell' as const, isDefault: true },
-    { id: 'herdr', label: 'herdr', shellName: 'herdr', kind: 'multiplexer' as const, isDefault: false },
-    { id: 'tmux', label: 'tmux', shellName: 'tmux', kind: 'multiplexer' as const, isDefault: false },
+    {
+      id: 'herdr',
+      label: 'herdr',
+      shellName: 'herdr',
+      kind: 'multiplexer' as const,
+      isDefault: false,
+    },
+    {
+      id: 'tmux',
+      label: 'tmux',
+      shellName: 'tmux',
+      kind: 'multiplexer' as const,
+      isDefault: false,
+    },
   ];
 
   assert.equal(resolvePreferredTerminalProfileId(profiles, 'herdr'), 'herdr');
@@ -288,4 +301,47 @@ test('TerminalManager exposes detected profiles in capabilities and spawns selec
     await manager.shutdown();
     await f.dispose();
   }
+});
+
+test('resolveProfileSpawnArgs attaches 1st herdr pane to default session and isolates subsequent panes with --session', () => {
+  const herdrProfile: DetectedTerminalProfile = {
+    id: 'herdr',
+    label: 'herdr',
+    shellName: 'herdr',
+    kind: 'multiplexer',
+    isDefault: false,
+    executable: '/usr/local/bin/herdr',
+    args: [],
+  };
+  assert.deepEqual(
+    resolveProfileSpawnArgs(herdrProfile, {
+      terminalId: '12345678-aaaa-4bbb-8ccc-111111111111',
+      activeCountForProfile: 0,
+    }),
+    [],
+  );
+  assert.deepEqual(
+    resolveProfileSpawnArgs(herdrProfile, {
+      terminalId: '12345678-aaaa-4bbb-8ccc-111111111111',
+      activeCountForProfile: 1,
+    }),
+    ['--session', 'atelier-12345678'],
+  );
+
+  const zshProfile: DetectedTerminalProfile = {
+    id: 'zsh',
+    label: 'zsh',
+    shellName: 'zsh',
+    kind: 'shell',
+    isDefault: true,
+    executable: '/bin/zsh',
+    args: ['-l'],
+  };
+  assert.deepEqual(
+    resolveProfileSpawnArgs(zshProfile, {
+      terminalId: '12345678-aaaa-4bbb-8ccc-111111111111',
+      activeCountForProfile: 2,
+    }),
+    ['-l'],
+  );
 });

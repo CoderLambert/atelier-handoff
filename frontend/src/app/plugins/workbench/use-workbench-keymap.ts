@@ -19,6 +19,15 @@ export interface WorkbenchKeyEventLike {
   readonly repeat?: boolean;
   readonly isComposing?: boolean;
   readonly defaultPrevented?: boolean;
+  readonly inTerminal?: boolean;
+}
+
+export function isTerminalKeyEventTarget(target: EventTarget | null | undefined): boolean {
+  return (
+    typeof Element !== 'undefined' &&
+    target instanceof Element &&
+    target.closest('.terminal-viewport, [data-terminal-id]') !== null
+  );
 }
 
 export function matchWorkbenchShortcut(
@@ -54,13 +63,16 @@ export function matchWorkbenchShortcut(
     return 'toggle-agent-sidebar';
   }
 
-  // Cmd/Ctrl+B toggles workbench sidebar
+  // Cmd/Ctrl+B toggles workbench sidebar; inside a terminal, let Ctrl+B pass through to tmux/herdr/vim/readline
   if (
     (event.metaKey || event.ctrlKey) &&
     !event.altKey &&
     !event.shiftKey &&
     event.code === 'KeyB'
   ) {
+    if (event.inTerminal && event.ctrlKey && !event.metaKey) {
+      return null;
+    }
     return 'toggle-sidebar';
   }
 
@@ -95,7 +107,24 @@ export function useWorkbenchKeymap({
 }: UseWorkbenchKeymapOptions): void {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      const action = matchWorkbenchShortcut(event, mode);
+      const inTerminal =
+        isTerminalKeyEventTarget(event.target) ||
+        isTerminalKeyEventTarget(typeof document !== 'undefined' ? document.activeElement : null);
+      const action = matchWorkbenchShortcut(
+        {
+          code: event.code,
+          key: event.key,
+          altKey: event.altKey,
+          ctrlKey: event.ctrlKey,
+          metaKey: event.metaKey,
+          shiftKey: event.shiftKey,
+          repeat: event.repeat,
+          isComposing: event.isComposing,
+          defaultPrevented: event.defaultPrevented,
+          inTerminal,
+        },
+        mode,
+      );
       if (!action) return;
       event.preventDefault();
       event.stopPropagation();
