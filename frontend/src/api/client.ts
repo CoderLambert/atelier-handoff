@@ -1,7 +1,7 @@
 /**
  * @file 提供前端 JSON、原始文件上传和二进制读取传输。
- * @implementation 统一错误解码与取消，修改请求复用 CSRF 引导及令牌续期；JSON 响应可携带 Zod Schema 在边界一次解析。
- * @updated 2026-12-15T14:20:00+08:00
+ * @implementation 统一错误解码与取消，修改请求复用 CSRF 引导及令牌续期；JSON 响应可携带 Zod Schema 在边界一次解析，并在编译期禁止非 rawBody 场景传入 string body 以防双重 JSON.stringify。
+ * @updated 2026-12-25T09:20:00-08:00
  */
 import { z, type ZodType } from 'zod';
 import { bootstrapSchema } from './session-schemas';
@@ -19,12 +19,23 @@ export class ApiError extends Error {
   }
 }
 
-type RequestOptions = {
+type ForbidStringBody<Body> = [Extract<NoInfer<Body>, string>] extends [never]
+  ? unknown
+  : { body: never };
+
+type RequestOptions<Body = unknown> = {
+  method?: string;
+  signal?: AbortSignal;
+} & (({ body?: Body; rawBody?: never } & ForbidStringBody<Body>) | { body?: never; rawBody: Blob });
+
+type SchemaRequestOptions<Result, Body = unknown> = RequestOptions<Body> & {
+  schema: ZodType<Result>;
+};
+
+type InternalRequestOptions = {
   method?: string;
   signal?: AbortSignal;
 } & ({ body?: unknown; rawBody?: never } | { body?: never; rawBody: Blob });
-
-type SchemaRequestOptions<Result> = RequestOptions & { schema: ZodType<Result> };
 
 const csrfResponseSchema = z.looseObject({ csrfToken: z.string() });
 
@@ -34,7 +45,7 @@ let csrfRequest: Promise<string> | undefined;
 
 async function request(
   path: string,
-  options: RequestOptions = {},
+  options: InternalRequestOptions = {},
   csrf?: string,
 ): Promise<Response> {
   const response = await fetch(path, {
@@ -83,7 +94,7 @@ async function request(
 
 async function requestJson(
   path: string,
-  options: RequestOptions = {},
+  options: InternalRequestOptions = {},
   csrf?: string,
 ): Promise<unknown> {
   const response = await request(path, options, csrf);
@@ -95,14 +106,15 @@ export async function apiBytes(path: string, options: { signal?: AbortSignal } =
   return response.arrayBuffer();
 }
 
-export async function apiAudio(
+export async function apiAudio<Body = unknown>(
   path: string,
-  options: { body?: unknown; signal?: AbortSignal } = {},
+  options?: { body?: Body; signal?: AbortSignal } & ForbidStringBody<Body>,
 ): Promise<{ blob: Blob; contentType: string }> {
+  const resolved: { body?: unknown; signal?: AbortSignal } = options ?? {};
   const run = async (csrf?: string) => {
     const response = await request(
       path,
-      { method: 'POST', body: options.body, signal: options.signal },
+      { method: 'POST', body: resolved.body, signal: resolved.signal },
       csrf,
     );
     const rawContentType = response.headers.get('content-type') ?? '';
@@ -119,13 +131,13 @@ export async function apiAudio(
     return { blob, contentType };
   };
   const current = token ?? (await readCsrfToken());
-  options.signal?.throwIfAborted();
+  resolved.signal?.throwIfAborted();
   try {
     return await run(current);
   } catch (error) {
     if (!(error instanceof ApiError) || error.code !== 'TOKEN_REQUIRED') throw error;
     const nextToken = token && token !== current ? token : await readCsrfToken();
-    options.signal?.throwIfAborted();
+    resolved.signal?.throwIfAborted();
     return run(nextToken);
   }
 }
@@ -161,11 +173,14 @@ export function bootstrap(signal?: AbortSignal): Promise<Bootstrap> {
   return bootstrapRequest;
 }
 
-export function api<Result>(path: string, options: SchemaRequestOptions<Result>): Promise<Result>;
-export function api(path: string, options?: RequestOptions): Promise<unknown>;
+export function api<Result, Body = unknown>(
+  path: string,
+  options: SchemaRequestOptions<Result, Body>,
+): Promise<Result>;
+export function api<Body = unknown>(path: string, options?: RequestOptions<Body>): Promise<unknown>;
 export async function api<Result>(
   path: string,
-  options: RequestOptions & { schema?: ZodType<Result> } = {},
+  options: InternalRequestOptions & { schema?: ZodType<Result> } = {},
 ): Promise<Result | unknown> {
   const read = (csrf?: string) => requestJson(path, options, csrf).then((result) => parse(result));
   const parse = (result: unknown): Result | unknown =>

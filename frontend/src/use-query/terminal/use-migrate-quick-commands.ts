@@ -1,7 +1,7 @@
 /**
  * @file 一次性幂等迁移旧版 localStorage 自定义快捷命令至服务端全局存储。
- * @implementation 仅在首次打开快捷命令面板且本地存在未迁移旧数据时调用 POST /api/terminals/quick-commands/migrate。
- * @updated 2026-12-25T20:48:00+08:00
+ * @implementation 仅在首次打开快捷命令面板且本地存在未迁移旧数据时调用 POST /api/terminals/quick-commands/migrate，校验响应后失效全部快捷命令缓存。
+ * @updated 2026-12-25T09:12:00-08:00
  */
 import { useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -17,6 +17,9 @@ const LEGACY_STORAGE_KEY = 'atelier.terminal-quick-commands.v1';
 const LEGACY_MIGRATED_KEY = 'atelier.terminal-quick-commands.migrated.v1';
 
 const legacyListSchema = z.array(legacyQuickCommandImportItemSchema).max(64);
+const quickCommandMigrateResponseSchema = z.looseObject({
+  imported: z.number().int().nonnegative(),
+});
 
 export function useMigrateQuickCommands(projectId: string | null, enabled: boolean) {
   const queryClient = useQueryClient();
@@ -40,7 +43,8 @@ export function useMigrateQuickCommands(projectId: string | null, enabled: boole
       const payload = quickCommandMigrateRequestSchema.parse({ commands: parsed.data });
       void api('/api/terminals/quick-commands/migrate', {
         method: 'POST',
-        body: JSON.stringify(payload),
+        body: payload,
+        schema: quickCommandMigrateResponseSchema,
       })
         .then(() => {
           try {
@@ -48,7 +52,7 @@ export function useMigrateQuickCommands(projectId: string | null, enabled: boole
           } catch {
             /* ignore storage errors */
           }
-          void queryClient.invalidateQueries({ queryKey: terminalKeys.quickCommands(projectId) });
+          void queryClient.invalidateQueries({ queryKey: terminalKeys.quickCommandsAll });
         })
         .catch(() => {
           migratedRef.current = false;
