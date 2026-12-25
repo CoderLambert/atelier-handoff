@@ -112,6 +112,7 @@ export default function TerminalPanel(props: TerminalPanelProps) {
   const escReleaseTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const enteredHintTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const prevVisibleRef = useRef(props.visible);
+  const panelRef = useRef<HTMLElement | null>(null);
   const limit = workspace.records.length >= (capabilities.data?.limits.perSession ?? 4);
   const busy = workspace.create.isPending || workspace.close.isPending;
   const unavailable =
@@ -168,6 +169,42 @@ export default function TerminalPanel(props: TerminalPanelProps) {
       setFullscreen(false);
     }
   }, [props.visible, fullscreen]);
+
+  // Capture F11 before xterm/browser consumes it so F11 reliably enters & exits terminal fullscreen.
+  useEffect(() => {
+    if (!props.visible) return;
+    const onCaptureKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (
+        event.isComposing ||
+        event.repeat ||
+        event.key !== 'F11' ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        event.shiftKey
+      ) {
+        return;
+      }
+      const panelEl = panelRef.current;
+      const targetNode = event.target instanceof Node ? event.target : null;
+      const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
+      const inPanel = Boolean(
+        panelEl &&
+        ((targetNode && panelEl.contains(targetNode)) || (activeEl && panelEl.contains(activeEl))),
+      );
+      if (!fullscreen && !inPanel) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      setFullscreen((prev) => !prev);
+      requestAnimationFrame(() => {
+        client?.focus();
+      });
+    };
+    window.addEventListener('keydown', onCaptureKeyDown, true);
+    return () => {
+      window.removeEventListener('keydown', onCaptureKeyDown, true);
+    };
+  }, [props.visible, fullscreen, client]);
 
   // Unify focus behavior across Agent chat mode and Workbench mode when terminal becomes visible.
   useEffect(() => {
@@ -316,17 +353,6 @@ export default function TerminalPanel(props: TerminalPanelProps) {
 
   const handlePanelKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.defaultPrevented || event.nativeEvent.isComposing) return;
-    if (
-      event.key === 'F11' &&
-      !event.ctrlKey &&
-      !event.metaKey &&
-      !event.altKey &&
-      !event.shiftKey
-    ) {
-      event.preventDefault();
-      setFullscreen((prev) => !prev);
-      return;
-    }
     const mac = isMacPlatform();
     const key = event.key.toLowerCase();
 
@@ -497,6 +523,7 @@ export default function TerminalPanel(props: TerminalPanelProps) {
 
   return (
     <section
+      ref={panelRef}
       className="terminal-panel"
       data-expanded={props.expanded || undefined}
       data-terminal-fullscreen={fullscreen ? 'true' : undefined}

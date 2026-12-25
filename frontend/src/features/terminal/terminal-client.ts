@@ -272,9 +272,19 @@ export class TerminalClientSession {
           });
         }
         const terminal = this.terminal;
-        terminal.attachCustomKeyEventHandler((event) =>
-          this.handleClipboardKey(terminal, event, isMacPlatform),
-        );
+        terminal.attachCustomKeyEventHandler((event) => {
+          // Let bare F11 bubble/capture to the terminal panel fullscreen toggle without sending ESC[23~ to PTY.
+          if (
+            event.key === 'F11' &&
+            !event.ctrlKey &&
+            !event.metaKey &&
+            !event.altKey &&
+            !event.shiftKey
+          ) {
+            return false;
+          }
+          return this.handleClipboardKey(terminal, event, isMacPlatform);
+        });
         this.bindClipboardDomListeners(terminal);
         this.appliedTheme = document.documentElement.dataset.theme;
         this.themeObserver = new MutationObserver(() => this.syncTheme());
