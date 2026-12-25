@@ -993,7 +993,7 @@ test('M1 Security & Lifecycle Hardening: rename/.claude/dataDir symlink, local d
   });
 });
 
-test('Local plugin scanner discovers valid plugins recursively, skips invalid manifests, and authorizes scanned paths without env flag', async () => {
+test('Local plugin scanner discovers valid plugins recursively, skips invalid manifests, and authorizes scanned paths under pre-authorized root without env flag', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'atelier-scan-local-'));
   const dataDir = join(dir, 'data');
   const workspaceDir = join(dir, 'workspace');
@@ -1050,6 +1050,7 @@ test('Local plugin scanner discovers valid plugins recursively, skips invalid ma
     await mkdir(brokenDir, { recursive: true });
     await writeFile(join(brokenDir, 'atelier-plugin.json'), '{ invalid json', 'utf8');
 
+    installer.authorizeLocalPath(workspaceDir);
     const scanned = await installer.scanLocal(workspaceDir);
     assert.equal(scanned.plugins.length, 2);
     assert.equal(scanned.skippedInvalid, 1);

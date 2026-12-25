@@ -1,7 +1,7 @@
 /**
  * @file 实现 Tier 2 受信宿主插件的编程式 PTY 终端管理器（PluginHostTerminalPort）。
- * @implementation 复用 server/modules/terminal/process.ts 的跨平台 PTY 生成器与 WorktreeLeaseManager.reserveTerminal 目录预留，不耦合人工会话终端状态机；按 (ownerPluginId, projectId) 强归属隔离，支持 pause/resume 流控与 SIGTERM→SIGKILL 确定性销毁。
- * @updated 2026-12-17T23:16:00+08:00
+ * @implementation 复用 server/modules/terminal/process.ts 的跨平台 PTY 生成器（启用严格插件环境变量白名单）与 WorktreeLeaseManager.reserveTerminal 目录预留，不耦合人工会话终端状态机；按 (ownerPluginId, projectId) 强归属隔离，支持 pause/resume 流控与 SIGTERM→SIGKILL 确定性销毁。
+ * @updated 2026-12-25T10:02:00-08:00
  */
 import { randomUUID } from 'node:crypto';
 import { realpath } from 'node:fs/promises';
@@ -107,7 +107,7 @@ export function createPluginHostTerminalAdapter(
       throw new AppError('TERMINAL_UNAVAILABLE', '当前运行环境未开放本机 PTY 终端能力。', 403);
     }
     if (!provider) {
-      provider = createTerminalProcessProvider();
+      provider = createTerminalProcessProvider({ envMode: 'plugin' });
     }
     return provider;
   }

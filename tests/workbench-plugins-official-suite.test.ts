@@ -93,7 +93,8 @@ test('Official plugin suite: scan, install, execute workers & hooks, and activat
   workerHost.bindHostServices(hostRuntime.container);
 
   try {
-    // 1. Scan repository root and install all 5 new official plugins without env flag
+    // 1. Pre-authorize repository root, scan and install all 5 new official plugins without env flag
+    installer.authorizeLocalPath(REPO_ROOT);
     const scanned = await installer.scanLocal(REPO_ROOT);
     assert.equal(scanned.skippedInvalid, 0);
     const targetIds = [

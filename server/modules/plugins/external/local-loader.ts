@@ -1,11 +1,12 @@
 /**
  * @file 实现受控本地开发目录外部插件加载器（local:<absPath>）。
- * @implementation 仅在 ATELIER_ENABLE_LOCAL_PLUGINS=1 或运行时显式授权路径集合命中时放行；遍历目录拒绝符号链接、越界路径与超限文件并计算包摘要。
- * @updated 2026-12-18T11:15:00+08:00
+ * @implementation 仅在 ATELIER_ENABLE_LOCAL_PLUGINS=1 或运行时显式授权路径集合命中时放行加载与扫描；遍历目录拒绝符号链接、越界路径与超限文件并计算包摘要。
+ * @updated 2026-12-25T10:02:00-08:00
  */
 import { lstat, readdir, readFile, realpath } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { AppError } from '#shared/errors.js';
+import { isPathInside } from '#server/infra/platform/path.js';
 import {
   externalPluginManifestSchema,
   type ExternalPluginManifestFile,
@@ -36,6 +37,9 @@ export interface LocalPluginAuthorization {
   isPathAuthorized?: (realRootPath: string) => boolean;
 }
 
+const LOCAL_PLUGINS_DISABLED_MESSAGE =
+  '本地目录插件加载默认禁用；请开启 ATELIER_ENABLE_LOCAL_PLUGINS=1 或通过桌面端原生目录选择器授权。';
+
 export function isLocalPluginSource(source: string): boolean {
   return source.startsWith('local:');
 }
@@ -61,11 +65,7 @@ export async function loadLocalPluginPackage(
     const stat = await lstat(rawPath);
     if (!stat.isDirectory()) {
       if (!envEnabled) {
-        throw new AppError(
-          'LOCAL_PLUGINS_DISABLED',
-          '本地目录插件加载默认禁用；请开启 ATELIER_ENABLE_LOCAL_PLUGINS=1 或通过桌面端原生目录选择器授权。',
-          403,
-        );
+        throw new AppError('LOCAL_PLUGINS_DISABLED', LOCAL_PLUGINS_DISABLED_MESSAGE, 403);
       }
       throw new AppError('LOCAL_PLUGIN_NOT_FOUND', '指定的本地插件路径不是有效目录。', 404);
     }
@@ -73,22 +73,14 @@ export async function loadLocalPluginPackage(
   } catch (error) {
     if (error instanceof AppError) throw error;
     if (!envEnabled) {
-      throw new AppError(
-        'LOCAL_PLUGINS_DISABLED',
-        '本地目录插件加载默认禁用；请开启 ATELIER_ENABLE_LOCAL_PLUGINS=1 或通过桌面端原生目录选择器授权。',
-        403,
-      );
+      throw new AppError('LOCAL_PLUGINS_DISABLED', LOCAL_PLUGINS_DISABLED_MESSAGE, 403);
     }
     throw new AppError('LOCAL_PLUGIN_NOT_FOUND', '找不到指定的本地插件目录。', 404);
   }
 
   const explicitlyAuthorized = auth.isPathAuthorized?.(realRoot) ?? false;
   if (!envEnabled && !explicitlyAuthorized) {
-    throw new AppError(
-      'LOCAL_PLUGINS_DISABLED',
-      '本地目录插件加载默认禁用；请开启 ATELIER_ENABLE_LOCAL_PLUGINS=1 或通过桌面端原生目录选择器授权。',
-      403,
-    );
+    throw new AppError('LOCAL_PLUGINS_DISABLED', LOCAL_PLUGINS_DISABLED_MESSAGE, 403);
   }
 
   const files: ExternalPackageFileEntry[] = [];
@@ -235,22 +227,40 @@ export interface LocalPluginScanResult {
   readonly skippedInvalid: number;
 }
 
-export async function scanLocalPluginDirectory(rawPath: string): Promise<LocalPluginScanResult> {
+export async function scanLocalPluginDirectory(
+  rawPath: string,
+  auth: LocalPluginAuthorization = {},
+): Promise<LocalPluginScanResult> {
   const trimmed = rawPath.trim();
   if (!trimmed || !isAbsolute(trimmed)) {
     throw new AppError('PLUGIN_SOURCE_INVALID', '扫描目录必须为绝对路径。', 400);
   }
 
+  const envEnabled = (
+    auth.isEnvEnabled ?? (() => process.env.ATELIER_ENABLE_LOCAL_PLUGINS === '1')
+  )();
+
   let realRoot: string;
   try {
     const stat = await lstat(trimmed);
     if (stat.isSymbolicLink() || !stat.isDirectory()) {
+      if (!envEnabled) {
+        throw new AppError('LOCAL_PLUGINS_DISABLED', LOCAL_PLUGINS_DISABLED_MESSAGE, 403);
+      }
       throw new AppError('LOCAL_PLUGIN_NOT_FOUND', '所选路径不是有效的本地目录。', 404);
     }
     realRoot = await realpath(resolve(trimmed));
   } catch (error) {
     if (error instanceof AppError) throw error;
+    if (!envEnabled) {
+      throw new AppError('LOCAL_PLUGINS_DISABLED', LOCAL_PLUGINS_DISABLED_MESSAGE, 403);
+    }
     throw new AppError('LOCAL_PLUGIN_NOT_FOUND', '找不到所选本地目录。', 404);
+  }
+
+  const explicitlyAuthorized = auth.isPathAuthorized?.(realRoot) ?? false;
+  if (!envEnabled && !explicitlyAuthorized) {
+    throw new AppError('LOCAL_PLUGINS_DISABLED', LOCAL_PLUGINS_DISABLED_MESSAGE, 403);
   }
 
   const queue: Array<{ dir: string; depth: number }> = [{ dir: realRoot, depth: 0 }];
@@ -285,7 +295,11 @@ export async function scanLocalPluginDirectory(rawPath: string): Promise<LocalPl
           const text = await readFile(manifestPath, 'utf8');
           const parsed = externalPluginManifestSchema.parse(JSON.parse(text));
           const realPluginDir = await realpath(current.dir);
-          plugins.push({ manifest: parsed, realPath: realPluginDir });
+          if (isPathInside(realRoot, realPluginDir)) {
+            plugins.push({ manifest: parsed, realPath: realPluginDir });
+          } else {
+            skippedInvalid += 1;
+          }
         } else {
           skippedInvalid += 1;
         }

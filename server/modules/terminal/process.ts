@@ -1,7 +1,7 @@
 /**
  * @file 创建人工终端的本机 PTY 进程。
- * @implementation 跨平台探测可用 shell、剔除运行时与宿主终端复用器嵌套环境变量、兜底修复 macOS spawn-helper 权限，并封装 node-pty（含 Windows ConPTY）的读写与退出。
- * @updated 2026-12-24T17:35:00+08:00
+ * @implementation 跨平台探测可用 shell、剔除运行时与宿主终端复用器嵌套环境变量、为插件 PTY 提供严格环境变量白名单、兜底修复 macOS spawn-helper 权限，并封装 node-pty（含 Windows ConPTY）的读写与退出。
+ * @updated 2026-12-25T10:02:00-08:00
  */
 import { chmodSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -59,13 +59,81 @@ const BLOCKED_ENV_KEYS = new Set([
 
 const BLOCKED_ENV_PREFIXES = ['ATELIER_', 'HERDR', 'ZELLIJ'] as const;
 
+const PLUGIN_ALLOWED_POSIX_ENV_KEYS = new Set([
+  'PATH',
+  'HOME',
+  'USER',
+  'LOGNAME',
+  'SHELL',
+  'TERM',
+  'COLORTERM',
+  'LANG',
+  'TMPDIR',
+  'TMP',
+  'TEMP',
+  'TZ',
+  'XDG_CONFIG_HOME',
+  'XDG_CACHE_HOME',
+  'XDG_DATA_HOME',
+  'XDG_RUNTIME_DIR',
+]);
+
+const PLUGIN_ALLOWED_WIN32_ENV_KEYS = new Set([
+  'SYSTEMROOT',
+  'WINDIR',
+  'COMSPEC',
+  'PATHEXT',
+  'USERPROFILE',
+  'HOMEDRIVE',
+  'HOMEPATH',
+  'APPDATA',
+  'LOCALAPPDATA',
+  'PROGRAMDATA',
+  'PROGRAMFILES',
+  'PROGRAMFILES(X86)',
+  'COMMONPROGRAMFILES',
+  'OS',
+  'NUMBER_OF_PROCESSORS',
+  'PROCESSOR_ARCHITECTURE',
+  'USERNAME',
+  'TEMP',
+  'TMP',
+  'LANG',
+  'TZ',
+]);
+
 function isBlockedEnvKey(key: string): boolean {
   if (BLOCKED_ENV_KEYS.has(key)) return true;
   return BLOCKED_ENV_PREFIXES.some((prefix) => key.startsWith(prefix));
 }
 
-export function terminalEnvironment(
+const PLUGIN_ALLOWED_LOCALE_ENV_KEYS = new Set([
+  'LC_ALL',
+  'LC_CTYPE',
+  'LC_COLLATE',
+  'LC_MESSAGES',
+  'LC_MONETARY',
+  'LC_NUMERIC',
+  'LC_TIME',
+  'LC_PAPER',
+  'LC_NAME',
+  'LC_ADDRESS',
+  'LC_TELEPHONE',
+  'LC_MEASUREMENT',
+  'LC_IDENTIFICATION',
+]);
+
+function isPluginAllowedEnvKey(key: string, platform: NodeJS.Platform): boolean {
+  if (platform === 'win32') {
+    const upper = key.toUpperCase();
+    return PLUGIN_ALLOWED_LOCALE_ENV_KEYS.has(upper) || PLUGIN_ALLOWED_WIN32_ENV_KEYS.has(upper);
+  }
+  return PLUGIN_ALLOWED_LOCALE_ENV_KEYS.has(key) || PLUGIN_ALLOWED_POSIX_ENV_KEYS.has(key);
+}
+
+function buildFilteredTerminalEnvironment(
   source: NodeJS.ProcessEnv,
+  shouldIncludeKey: (key: string) => boolean,
   runtimeBin?: string,
   platform: NodeJS.Platform = process.platform,
 ): Record<string, string> {
@@ -74,7 +142,7 @@ export function terminalEnvironment(
   const winPathParts: string[] = [];
 
   for (const [key, value] of Object.entries(source)) {
-    if (value === undefined || isBlockedEnvKey(key)) continue;
+    if (value === undefined) continue;
     if (platform === 'win32' && key.toLowerCase() === 'path') {
       const segments = value.split(pathDelimiter);
       const trimmed =
@@ -91,6 +159,7 @@ export function terminalEnvironment(
       }
       continue;
     }
+    if (!shouldIncludeKey(key)) continue;
     env[key] = value;
   }
 
@@ -107,6 +176,32 @@ export function terminalEnvironment(
     env.LANG ??= platform === 'darwin' ? 'en_US.UTF-8' : 'C.UTF-8';
   }
   return env;
+}
+
+export function terminalEnvironment(
+  source: NodeJS.ProcessEnv,
+  runtimeBin?: string,
+  platform: NodeJS.Platform = process.platform,
+): Record<string, string> {
+  return buildFilteredTerminalEnvironment(
+    source,
+    (key) => !isBlockedEnvKey(key),
+    runtimeBin,
+    platform,
+  );
+}
+
+export function pluginTerminalEnvironment(
+  source: NodeJS.ProcessEnv,
+  runtimeBin?: string,
+  platform: NodeJS.Platform = process.platform,
+): Record<string, string> {
+  return buildFilteredTerminalEnvironment(
+    source,
+    (key) => isPluginAllowedEnvKey(key, platform),
+    runtimeBin,
+    platform,
+  );
 }
 
 let macosSpawnHelperChecked = false;
@@ -128,18 +223,21 @@ function ensureMacosSpawnHelperExecutable(): void {
 }
 
 export function createTerminalProcessProvider(
-  options: { shell?: string; environment?: NodeJS.ProcessEnv } = {},
+  options: {
+    shell?: string;
+    environment?: NodeJS.ProcessEnv;
+    envMode?: 'default' | 'plugin';
+  } = {},
 ): TerminalProcessProvider {
+  const rawEnv = options.environment ?? process.env;
   const resolved = resolveInteractiveShell({
     preferredShell: options.shell,
-    env: options.environment ?? process.env,
+    env: rawEnv,
   });
   if (!resolved) throw new AppError('TERMINAL_UNAVAILABLE', '找不到可执行的本机 shell。', 403);
   const runtimeBin = join(fileURLToPath(new URL('../../../', import.meta.url)), 'bin');
-  const env = terminalEnvironment(
-    options.environment ?? process.env,
-    dirname(process.execPath) === runtimeBin ? runtimeBin : undefined,
-  );
+  const buildEnv = options.envMode === 'plugin' ? pluginTerminalEnvironment : terminalEnvironment;
+  const env = buildEnv(rawEnv, dirname(process.execPath) === runtimeBin ? runtimeBin : undefined);
   const defaultArgs = options.shell ? [] : [...resolved.args];
   let ptyModule: Promise<typeof import('node-pty')> | undefined;
 
@@ -150,7 +248,11 @@ export function createTerminalProcessProvider(
     }));
 
   const buildSpawner =
-    (spawn: (typeof import('node-pty'))['spawn'], shell: string, args: readonly string[]): TerminalSpawner =>
+    (
+      spawn: (typeof import('node-pty'))['spawn'],
+      shell: string,
+      args: readonly string[],
+    ): TerminalSpawner =>
     (input) => {
       const isWin = process.platform === 'win32';
       const pty = spawn(shell, [...args], {

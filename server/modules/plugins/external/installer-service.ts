@@ -1,13 +1,13 @@
 /**
  * @file 编排外部插件的两阶段预览安装、Tier 2 受信宿主高危确认与提权门禁、版本升级与数据可选清理卸载。
  * @implementation 落盘至 $ATELIER_DATA_DIR/plugins/<id>/<versionKey>/（目录 0o700、文件 0o600），持久化 64-hex packageDigest 与信任审批元数据，更新 installed_plugins 表并广播 plugins.catalog.updated SSE。
- * @updated 2026-12-21T05:06:00-08:00
+ * @updated 2026-12-25T10:02:00-08:00
  */
 import { randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { AppError } from '#shared/errors.js';
-import { pathsEqual } from '#server/infra/platform/path.js';
+import { canonicalPath, isPathInside, pathsEqual } from '#server/infra/platform/path.js';
 import type {
   ExternalPluginCheckUpdateResponse,
   ExternalPluginInstallRequest,
@@ -95,11 +95,22 @@ export function createExternalPluginInstallerService(
   const authorizedLocalPaths = new Set<string>();
   const pluginsRootDir = join(dataDir, 'plugins');
 
+  function isExplicitlyAuthorizedPath(realRoot: string): boolean {
+    for (const authorized of authorizedLocalPaths) {
+      if (isPathInside(authorized, realRoot)) return true;
+    }
+    return options.localAuth?.isPathAuthorized?.(realRoot) ?? false;
+  }
+
+  const scanLocalAuth: LocalPluginAuthorization = {
+    isEnvEnabled: options.localAuth?.isEnvEnabled,
+    isPathAuthorized: (realRoot) => isExplicitlyAuthorizedPath(realRoot),
+  };
+
   const localAuth: LocalPluginAuthorization = {
     isEnvEnabled: options.localAuth?.isEnvEnabled,
     isPathAuthorized: (realRoot) =>
-      authorizedLocalPaths.has(realRoot) ||
-      (options.localAuth?.isPathAuthorized?.(realRoot) ?? false) ||
+      isExplicitlyAuthorizedPath(realRoot) ||
       repo
         .listInstalled()
         .some((item) => item.source.kind === 'local' && pathsEqual(item.source.path, realRoot)),
@@ -411,9 +422,9 @@ export function createExternalPluginInstallerService(
   }
 
   async function scanLocal(rootPath: string): Promise<ExternalPluginScanLocalResponse> {
-    const scanned = await scanLocalPluginDirectory(rootPath);
+    const scanned = await scanLocalPluginDirectory(rootPath, scanLocalAuth);
     const plugins = scanned.plugins.map((item) => {
-      authorizedLocalPaths.add(item.realPath);
+      authorizedLocalPaths.add(canonicalPath(item.realPath));
       const existing = repo.getInstalledRecord(item.manifest.id);
       return {
         id: item.manifest.id,
@@ -555,7 +566,7 @@ export function createExternalPluginInstallerService(
     scanLocal,
     updateAllLocal,
     authorizeLocalPath(realPath: string) {
-      authorizedLocalPaths.add(realPath);
+      authorizedLocalPaths.add(canonicalPath(realPath));
     },
   };
 }

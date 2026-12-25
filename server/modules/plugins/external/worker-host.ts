@@ -1,9 +1,9 @@
 /**
  * @file 提供外部插件隔离后端 Worker 与 Tier 2 流式 Extension Host 进程宿主。
  * @implementation 兼容 Tier 1 短调用（256MB），并为 Tier 2（512MB）提供双向 host-call IPC、256 KiB Credit 窗口多路复用 stream.*、心跳探活、空闲 TTL / LRU 并发上限淘汰、连续崩溃指数退避熔断、WS 单次票据管理与 plugins.worker.status SSE 广播。
- * @updated 2026-12-20T06:29:00-08:00
+ * @updated 2026-12-25T10:02:00-08:00
  */
-import { fork, type ChildProcess } from 'node:child_process';
+import { fork, type ChildProcess, type ForkOptions } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { realpath } from 'node:fs/promises';
 import { join, sep } from 'node:path';
@@ -163,6 +163,7 @@ export interface CreateExternalPluginWorkerHostOptions {
   maxBackoffMs?: number;
   ticketTtlMs?: number;
   now?: () => number;
+  forkImpl?: (modulePath: string, args: readonly string[], options: ForkOptions) => ChildProcess;
 }
 
 function workerKey(pluginId: string, projectId?: string | null): string {
@@ -189,6 +190,7 @@ export function createExternalPluginWorkerHost(
     maxBackoffMs = 30_000,
     ticketTtlMs,
     now = () => Date.now(),
+    forkImpl = fork,
   } = options;
 
   let boundHostServices: HostServiceContainer | undefined = options.hostServices;
@@ -418,9 +420,11 @@ export function createExternalPluginWorkerHost(
             clearTimeout(timer);
             if (forceExitTimer) clearTimeout(forceExitTimer);
             child.off('exit', finish);
+            child.off('error', finish);
             resolveExit();
           };
           child.once('exit', finish);
+          child.once('error', finish);
           const timer = setTimeout(
             () => {
               try {
@@ -677,7 +681,7 @@ export function createExternalPluginWorkerHost(
         ? ['--max-old-space-size=512', '--import', TIER2_WORKER_PRELOAD_DATA_URL]
         : ['--max-old-space-size=256'];
 
-      const child = fork(scriptPath, [], {
+      const child = forkImpl(scriptPath, [], {
         cwd: realRoot,
         env: sanitizedEnv,
         execArgv,
@@ -853,6 +857,29 @@ export function createExternalPluginWorkerHost(
         }
       });
 
+      child.on('error', (err) => {
+        if (workers.get(key) === active) {
+          workers.delete(key);
+          const message = err instanceof Error && err.message ? err.message : String(err);
+          cleanupWorkerResources(
+            active,
+            new AppError(
+              'PLUGIN_WORKER_EXITED',
+              `插件「${pluginId}」后台进程异常出错：${message}`,
+              502,
+            ),
+          );
+          try {
+            active.child.kill('SIGKILL');
+          } catch {
+            /* Child may already have failed to spawn or exited. */
+          }
+          if (isTier2 && !active.intentionalStopReason) {
+            recordUnexpectedCrash(key, pluginId, normalizedProjectId, `process-error: ${message}`);
+          }
+        }
+      });
+
       child.on('exit', () => {
         if (workers.get(key) === active) {
           workers.delete(key);
@@ -966,6 +993,7 @@ export function createExternalPluginWorkerHost(
           );
           killWorkerByKey(worker.key, pluginId, timeoutError, 'rpc-timeout');
         }, timeoutMs);
+        timer.unref?.();
 
         worker.pending.set(id, {
           resolve: (value) => {
