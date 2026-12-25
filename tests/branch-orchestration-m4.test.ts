@@ -1080,4 +1080,78 @@ describe('M4 CloudSessionWatcher (3-signal >=10s settling, approval bubbling, fo
       await fixture.cleanup();
     }
   });
+
+  test('preflightWave refreshes per-task remoteBranchExists and exact aheadOfParent commit counts', async () => {
+    const fixture = await setupRemoteGitFixture();
+    const repo = createMemoryRepo();
+    try {
+      // Push 2 commits to feat/remote-pushed on origin; leave feat/remote-missing uncreated on origin
+      await execFileAsync('git', ['checkout', '-b', 'feat/remote-pushed'], {
+        cwd: fixture.repoDir,
+      });
+      writeFileSync(join(fixture.repoDir, 'a.txt'), 'commit 1\n', 'utf8');
+      await execFileAsync('git', ['add', 'a.txt'], { cwd: fixture.repoDir });
+      await execFileAsync('git', ['commit', '-m', 'commit 1'], { cwd: fixture.repoDir });
+      writeFileSync(join(fixture.repoDir, 'a.txt'), 'commit 2\n', 'utf8');
+      await execFileAsync('git', ['add', 'a.txt'], { cwd: fixture.repoDir });
+      await execFileAsync('git', ['commit', '-m', 'commit 2'], { cwd: fixture.repoDir });
+      const { stdout: pushedHead } = await execFileAsync('git', ['rev-parse', 'HEAD'], {
+        cwd: fixture.repoDir,
+      });
+      await execFileAsync('git', ['push', '-u', 'origin', 'feat/remote-pushed'], {
+        cwd: fixture.repoDir,
+      });
+      await execFileAsync('git', ['checkout', 'main'], { cwd: fixture.repoDir });
+
+      const service = createBranchOrchestrationService({
+        repo,
+        resolveProjectRoot: () => fixture.repoDir,
+        resolveWorktreeRoot: () => fixture.worktreeRoot,
+      });
+      const created = await service.createWave({
+        projectId: 'proj-gitstate',
+        title: 'Remote Git State Wave',
+        parentBranch: 'main',
+        tasks: [
+          {
+            title: 'Pushed Branch',
+            branchName: 'feat/remote-pushed',
+            executor: 'cloud-web',
+            exclusivePaths: ['a.txt'],
+            sharedAppendPaths: [],
+            verificationCommands: [],
+            promptText: 'pushed',
+            dependsOnTaskIds: [],
+          },
+          {
+            title: 'Missing Branch',
+            branchName: 'feat/remote-missing',
+            executor: 'cloud-web',
+            exclusivePaths: ['b.txt'],
+            sharedAppendPaths: [],
+            verificationCommands: [],
+            promptText: 'missing',
+            dependsOnTaskIds: [],
+          },
+        ],
+      });
+
+      const preflight = await service.preflightWave('proj-gitstate', created.wave.id);
+      assert.equal(preflight.ok, true);
+
+      const detail = service.getWaveDetail('proj-gitstate', created.wave.id);
+      const pushedTask = detail.tasks.find((t) => t.branchName === 'feat/remote-pushed');
+      const missingTask = detail.tasks.find((t) => t.branchName === 'feat/remote-missing');
+
+      assert.equal(pushedTask?.gitState?.remoteBranchExists, true);
+      assert.equal(pushedTask?.gitState?.aheadOfParent, 2);
+      assert.equal(pushedTask?.gitState?.latestCommit, pushedHead.trim());
+
+      assert.equal(missingTask?.gitState?.remoteBranchExists, false);
+      assert.equal(missingTask?.gitState?.aheadOfParent, 0);
+      assert.equal(missingTask?.gitState?.latestCommit, undefined);
+    } finally {
+      await fixture.cleanup();
+    }
+  });
 });

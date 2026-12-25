@@ -1,7 +1,7 @@
 /**
  * @file 实现 M3 单分支隔离验收引擎（PreviewRunner）。
  * @implementation 复用 hardened LocalGit 与托管 worktree 根目录 realpath 防重叠校验，通过受控 git fetch 拉取远端分支（不泄露凭据提示），在项目外的独立临时 worktree 中检出目标分支，计算改动文件与 exclusivePaths 越界清单、检测 package-lock.json 漂移，并在最小白名单环境变量与独立进程组隔离的 ATELIER_DATA_DIR 中运行 verificationCommands，结束时强制清理临时工作树与数据目录。
- * @updated 2026-12-23T02:15:00+08:00
+ * @updated 2026-12-25T09:42:00-08:00
  */
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -394,4 +394,78 @@ export async function runBranchPreviewVerification(
     lockfileChanged,
     commandResults,
   };
+}
+
+export interface RemoteBranchGitInspection {
+  readonly remoteBranchExists: boolean;
+  readonly latestCommit?: string;
+  readonly aheadOfParent: number;
+  readonly behindParent: number;
+}
+
+/**
+ * 检查远端分支是否已创建，并计算相对 baseCommit 的提交数（aheadOfParent / behindParent）。
+ * 远端分支不存在时不抛错，而是返回 remoteBranchExists: false。
+ */
+export async function inspectRemoteBranchGitState(options: {
+  repoPath: string;
+  remoteName?: string;
+  branchName: string;
+  baseCommit: string;
+  fetchRemote?: boolean;
+  signal?: AbortSignal;
+}): Promise<RemoteBranchGitInspection> {
+  const remoteName = (options.remoteName ?? 'origin').trim();
+  const branchName = options.branchName.trim();
+  if (!isValidGitRefName(remoteName) || !isValidGitRefName(branchName)) {
+    return { remoteBranchExists: false, aheadOfParent: 0, behindParent: 0 };
+  }
+
+  let fetchSucceeded = false;
+  if (options.fetchRemote !== false) {
+    try {
+      await fetchRemoteBranch({
+        repoPath: options.repoPath,
+        remoteName,
+        branchName,
+        signal: options.signal,
+      });
+      fetchSucceeded = true;
+    } catch {
+      // Remote branch may not exist on origin yet.
+      fetchSucceeded = false;
+    }
+  }
+
+  try {
+    const git = await LocalGit.open(options.repoPath, options.signal);
+    const remoteRef = `refs/remotes/${remoteName}/${branchName}`;
+    const remoteHead = await git.oid(remoteRef, options.signal);
+    if (!remoteHead || (options.fetchRemote !== false && !fetchSucceeded)) {
+      return { remoteBranchExists: false, aheadOfParent: 0, behindParent: 0 };
+    }
+    let behindParent = 0;
+    let aheadOfParent = 0;
+    try {
+      const countsRaw = await git.text(
+        ['rev-list', '--left-right', '--count', `${options.baseCommit}...${remoteHead}`],
+        { signal: options.signal },
+      );
+      const parts = countsRaw.trim().split(/\s+/);
+      const parsedBehind = Number.parseInt(parts[0] ?? '0', 10);
+      const parsedAhead = Number.parseInt(parts[1] ?? '0', 10);
+      if (Number.isFinite(parsedBehind) && parsedBehind >= 0) behindParent = parsedBehind;
+      if (Number.isFinite(parsedAhead) && parsedAhead >= 0) aheadOfParent = parsedAhead;
+    } catch {
+      // Fallback to 0/0 if baseCommit is unreachable.
+    }
+    return {
+      remoteBranchExists: true,
+      latestCommit: remoteHead,
+      aheadOfParent,
+      behindParent,
+    };
+  } catch {
+    return { remoteBranchExists: false, aheadOfParent: 0, behindParent: 0 };
+  }
 }

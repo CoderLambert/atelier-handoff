@@ -1,7 +1,7 @@
 /**
  * @file 实现并行分支编排工作台的核心业务服务。
  * @implementation 协调波次原子创建、LocalGit 基线 SHA 解析与分支名校验、exclusivePaths 冲突状态自动同步、云端 Git Preflight 门禁以及逐项持久化的云端批量发射。
- * @updated 2026-12-25T09:20:00-08:00
+ * @updated 2026-12-25T09:42:00-08:00
  */
 import { randomUUID } from 'node:crypto';
 import { AppError } from '#shared/errors.js';
@@ -64,7 +64,7 @@ import {
   sendCloudFollowUpPrompt,
 } from './cloud-watcher.js';
 import { computeDesignDocDiffPlan } from './design-doc-diff.js';
-import { runBranchPreviewVerification } from './preview-runner.js';
+import { inspectRemoteBranchGitState, runBranchPreviewVerification } from './preview-runner.js';
 
 const LAUNCHABLE_CLOUD_TASK_STATUSES: ReadonlySet<BranchTaskStatus> = new Set([
   'draft',
@@ -403,7 +403,35 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
   async function preflightWave(projectId: string, waveId: string): Promise<GitPreflightResult> {
     const repoPath = requireProjectRoot(projectId);
     const wave = requireWave(projectId, waveId);
-    return runPreflight({ repoPath, parentBranch: wave.parentBranch });
+    const result = await runPreflight({ repoPath, parentBranch: wave.parentBranch });
+    const tasks = deps.repo.listTasksByWave(wave.id);
+    const timestamp = now();
+    for (const task of tasks) {
+      if (task.status === 'closed') continue;
+      const targetBranch = (task.cloudBinding?.remoteBranchName ?? task.branchName).trim();
+      const inspected = await inspectRemoteBranchGitState({
+        repoPath,
+        remoteName: result.remoteRef.split('/')[0] || 'origin',
+        branchName: targetBranch,
+        baseCommit: task.baseCommit,
+        fetchRemote: true,
+      });
+      deps.repo.upsertTask({
+        ...task,
+        gitState: {
+          remoteBranchExists: inspected.remoteBranchExists,
+          ...(inspected.latestCommit ? { latestCommit: inspected.latestCommit } : {}),
+          aheadOfParent: inspected.aheadOfParent,
+          behindParent: inspected.behindParent,
+          ...(task.gitState?.outOfScopeFiles
+            ? { outOfScopeFiles: task.gitState.outOfScopeFiles }
+            : {}),
+          lastFetchedAt: timestamp,
+        },
+        updatedAt: timestamp,
+      });
+    }
+    return result;
   }
 
   async function launchCloudTasks(
@@ -596,8 +624,18 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
           ...task,
           status: nextStatus,
           gitState: {
+            remoteBranchExists: true,
             latestCommit: result.headCommit,
-            aheadOfParent: task.gitState?.aheadOfParent ?? 0,
+            aheadOfParent: (
+              await inspectRemoteBranchGitState({
+                repoPath,
+                remoteName: input.remoteName,
+                branchName: (task.cloudBinding?.remoteBranchName ?? task.branchName).trim(),
+                baseCommit: task.baseCommit,
+                fetchRemote: false,
+                signal,
+              })
+            ).aheadOfParent,
             behindParent: task.gitState?.behindParent ?? 0,
             outOfScopeFiles: result.outOfScopeFiles,
             lastFetchedAt: finishedAt,
@@ -906,15 +944,39 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
           ...(outcome.sessionUrl ? { sessionUrl: outcome.sessionUrl } : {}),
           ...(outcome.digest ? { lastAssistantDigest: outcome.digest } : {}),
         };
-        const nextGitState = outcome.newCommit
-          ? {
-              latestCommit: outcome.newCommit,
-              aheadOfParent: task.gitState?.aheadOfParent ?? 1,
-              behindParent: task.gitState?.behindParent ?? 0,
-              outOfScopeFiles: task.gitState?.outOfScopeFiles,
-              lastFetchedAt: timestamp,
-            }
-          : task.gitState;
+        let nextGitState = task.gitState;
+        if (repoPath && !internal?.skipGitFetch) {
+          const targetBranch = (binding.remoteBranchName ?? task.branchName).trim();
+          const inspected = await inspectRemoteBranchGitState({
+            repoPath,
+            remoteName: input.remoteName,
+            branchName: targetBranch,
+            baseCommit: task.baseCommit,
+            fetchRemote: !outcome.newCommit,
+            signal: pollSignal,
+          });
+          nextGitState = {
+            remoteBranchExists: inspected.remoteBranchExists || Boolean(outcome.newCommit),
+            ...(outcome.newCommit || inspected.latestCommit
+              ? { latestCommit: outcome.newCommit ?? inspected.latestCommit }
+              : {}),
+            aheadOfParent: inspected.aheadOfParent,
+            behindParent: inspected.behindParent,
+            ...(task.gitState?.outOfScopeFiles
+              ? { outOfScopeFiles: task.gitState.outOfScopeFiles }
+              : {}),
+            lastFetchedAt: timestamp,
+          };
+        } else if (outcome.newCommit) {
+          nextGitState = {
+            remoteBranchExists: true,
+            latestCommit: outcome.newCommit,
+            aheadOfParent: task.gitState?.aheadOfParent ?? 1,
+            behindParent: task.gitState?.behindParent ?? 0,
+            outOfScopeFiles: task.gitState?.outOfScopeFiles,
+            lastFetchedAt: timestamp,
+          };
+        }
 
         deps.repo.upsertTask({
           ...task,

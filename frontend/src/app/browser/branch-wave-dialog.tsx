@@ -1,7 +1,7 @@
 /**
  * @file 提供内置浏览器工作区中的并行分支编排波次看板对话框。
  * @implementation 采用 Operate 紧凑界面模式与 @components/ui 共享原语，提供波次创建、exclusivePaths 冲突横幅、Git Preflight 校验与修复命令复制、分支任务卡状态管理及云端批量发射。
- * @updated 2026-12-25T09:20:00-08:00
+ * @updated 2026-12-25T09:42:00-08:00
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -40,6 +40,7 @@ import { Textarea } from '@components/ui/textarea';
 import {
   groupTasksByBranch,
   parseBranchNameGroup,
+  type BranchTaskCard,
   type BranchTaskStatus,
   type ExecutorKind,
   type ParsedImportWave,
@@ -244,6 +245,52 @@ export function BranchWaveDialog({
 
   function taskStatusLabel(status: BranchTaskStatus): string {
     return t(BRANCH_TASK_STATUS_I18N_KEY[status]);
+  }
+
+  function renderRemoteGitBadge(task: BranchTaskCard) {
+    const gitState = task.gitState;
+    if (gitState?.remoteBranchExists || gitState?.latestCommit) {
+      const sha = gitState.latestCommit ? gitState.latestCommit.slice(0, 7) : '—';
+      const count = gitState.aheadOfParent;
+      return (
+        <Badge
+          variant={count > 0 ? 'secondary' : 'outline'}
+          className="font-mono tabular-nums text-[11px] whitespace-nowrap shrink-0"
+          title={
+            gitState.lastFetchedAt
+              ? `${task.branchName} @ ${gitState.lastFetchedAt}`
+              : task.branchName
+          }
+        >
+          <GitBranch className="h-3 w-3 mr-1" aria-hidden="true" />
+          {count > 0
+            ? t('branchWaves.gitRemoteCreatedCommits', { count, sha })
+            : t('branchWaves.gitRemoteCreatedZero', { sha })}
+        </Badge>
+      );
+    }
+    if (gitState?.remoteBranchExists === false) {
+      return (
+        <Badge
+          variant="outline"
+          className="text-[11px] text-muted-foreground whitespace-nowrap shrink-0"
+        >
+          <GitBranch className="h-3 w-3 mr-1" aria-hidden="true" />
+          {t('branchWaves.gitRemoteMissing')}
+        </Badge>
+      );
+    }
+    if (task.status !== 'draft') {
+      return (
+        <Badge
+          variant="outline"
+          className="text-[11px] text-muted-foreground whitespace-nowrap shrink-0"
+        >
+          {t('branchWaves.gitRemoteUnchecked')}
+        </Badge>
+      );
+    }
+    return null;
   }
 
   function updateDraftTask(id: string, patch: Partial<Omit<DraftWaveTask, 'id'>>) {
@@ -1648,6 +1695,9 @@ export function BranchWaveDialog({
                               <div className="text-[11px] font-mono text-muted-foreground truncate">
                                 {task.branchName}
                               </div>
+                              {renderRemoteGitBadge(task) ? (
+                                <div className="pt-1">{renderRemoteGitBadge(task)}</div>
+                              ) : null}
                             </div>
                             <div className="flex items-center gap-1 shrink-0">
                               {task.cloudBinding ? (
@@ -1899,7 +1949,8 @@ export function BranchWaveDialog({
                                       )}
                                     </Button>
                                   </div>
-                                  <div className="flex items-center gap-1.5">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    {renderRemoteGitBadge(task)}
                                     <Badge variant="outline" className="whitespace-nowrap shrink-0">
                                       {task.executor === 'cloud-web'
                                         ? t('branchWaves.executor.cloud')
