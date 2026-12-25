@@ -232,3 +232,17 @@ export function buildBatchChatPrompt(
     ? `请帮我概览 ${folderRef} 目录的模块结构、核心职责和主要文件关系。`
     : `Please explain the module structure, core responsibilities, and key files inside ${folderRef}.`;
 }
+
+export function buildBatchChatPromptInstruction(
+  kind: 'review-changes' | 'explain-folder',
+  locale: PluginLocale,
+): string {
+  if (kind === 'review-changes') {
+    return locale === 'zh'
+      ? '请帮我 Review 上述文件的当前 Git 改动，重点检查潜在 bug、边界条件和可维护性。'
+      : 'Please review the current Git changes in the referenced files, focusing on potential bugs, edge cases, and maintainability.';
+  }
+  return locale === 'zh'
+    ? '请帮我概览上述目录的模块结构、核心职责和主要文件关系。'
+    : 'Please explain the module structure, core responsibilities, and key files inside the referenced folder.';
+}

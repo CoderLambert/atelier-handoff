@@ -13,6 +13,7 @@ import {
 } from './editor-tabs-store';
 import {
   buildBatchChatPrompt,
+  buildBatchChatPromptInstruction,
   buildRunTestCommand,
   buildUnifiedFileDiff,
   canDropTreeNodes,
@@ -135,6 +136,8 @@ test('buildBatchChatPrompt builds reference, review-changes, and explain-folder 
   );
   assert.match(buildBatchChatPrompt(['src/app.ts'], 'review-changes', 'zh'), /@src\/app\.ts/u);
   assert.match(buildBatchChatPrompt(['src/features'], 'explain-folder', 'en'), /@src\/features\//u);
+  assert.doesNotMatch(buildBatchChatPromptInstruction('review-changes', 'zh'), /`/u);
+  assert.doesNotMatch(buildBatchChatPromptInstruction('explain-folder', 'en'), /`/u);
 });
 
 test('closeTabsToRight closes only clean tabs strictly to the right of anchor', () => {

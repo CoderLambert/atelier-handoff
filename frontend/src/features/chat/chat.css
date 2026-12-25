@@ -358,6 +358,53 @@
   overflow-wrap: anywhere;
 }
 
+.chat-conversation .message-context li.message-context-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: min(320px, 100%);
+  padding: 3px 9px 3px 8px;
+  border: 1px solid color-mix(in srgb, var(--ui-border) 78%, transparent);
+  border-inline-start: 2.5px solid color-mix(in srgb, var(--ui-primary) 78%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ui-muted) 52%, var(--ui-card));
+  color: var(--ui-foreground);
+}
+
+.chat-conversation .message-context-file-icon {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--ui-primary);
+}
+
+.chat-conversation .message-context-file-location {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+
+.chat-conversation .message-context-file-name {
+  flex: none;
+  font-weight: 600;
+  color: var(--ui-foreground);
+  white-space: nowrap;
+}
+
+.chat-conversation .message-context-file-dir {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-xs);
+}
+
 .message-footer .message-actions {
   min-width: 0;
 }
@@ -818,8 +865,78 @@
 }
 
 .chat-composer .context-chip {
-  max-width: 240px;
+  max-width: 260px;
   overflow-wrap: anywhere;
+}
+
+.chat-composer .context-chip.context-chip--file {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: auto;
+  min-height: 26px;
+  max-width: min(320px, 100%);
+  padding: 3px 7px 3px 9px;
+  border: 1px solid color-mix(in srgb, var(--ui-border) 78%, transparent);
+  border-inline-start: 2.5px solid color-mix(in srgb, var(--ui-primary) 78%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ui-muted) 52%, var(--ui-card));
+  color: var(--ui-foreground);
+  transition:
+    border-color var(--motion-feedback) ease,
+    background-color var(--motion-feedback) ease;
+}
+
+.chat-composer .context-chip.context-chip--file:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--ui-primary) 34%, var(--ui-border));
+  background: color-mix(in srgb, var(--ui-primary) 6%, var(--ui-card));
+}
+
+.chat-composer .context-chip-file-icon {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--ui-primary);
+}
+
+.chat-composer .context-chip-file-location {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+
+.chat-composer .context-chip-file-name {
+  flex: none;
+  font-weight: 600;
+  color: var(--ui-foreground);
+  white-space: nowrap;
+}
+
+.chat-composer .context-chip-file-dir {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-xs);
+}
+
+.chat-composer .context-chip-file-remove {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--ui-muted-foreground);
+  opacity: 0.72;
+}
+
+.chat-composer .context-chip.context-chip--file:hover:not(:disabled) .context-chip-file-remove {
+  opacity: 1;
+  color: var(--ui-foreground);
 }
 
 .chat-composer .context-chip:not([data-slot='button']) {

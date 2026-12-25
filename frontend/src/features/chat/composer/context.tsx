@@ -3,7 +3,7 @@
  * @implementation 沿用草稿预览、上传反馈和移除操作的 DOM、无障碍名称与样式。
  * @updated 2026-12-25T15:40:00+08:00
  */
-import { File as FileIcon, FileCode2, Paperclip, Quote, X } from 'lucide-react';
+import { FileCode2, Folder, Paperclip, Quote, X } from 'lucide-react';
 import { fileQuoteLocation, type MessageQuote } from '@shared/sessions/message-quotes';
 import type { Attachment } from '@shared/types';
 import { Button } from '@components/ui/button';
@@ -39,27 +39,31 @@ export function ComposerContextChips({
   return (
     <div className="composer-chips-bar" aria-label={t('composer.draftContext')}>
       {contextPaths.map((path) => {
-        const lastSlash = path.lastIndexOf('/');
-        const dir = lastSlash >= 0 ? path.slice(0, lastSlash + 1) : '';
-        const name = lastSlash >= 0 ? path.slice(lastSlash + 1) : path;
+        const isDir = path.endsWith('/');
+        const trimmed = isDir ? path.slice(0, -1) : path;
+        const lastSlash = trimmed.lastIndexOf('/');
+        const dir = lastSlash >= 0 ? trimmed.slice(0, lastSlash + 1) : '';
+        const baseName = lastSlash >= 0 ? trimmed.slice(lastSlash + 1) : trimmed;
+        const displayName = isDir ? `${baseName}/` : baseName;
+        const Icon = isDir ? Folder : FileCode2;
         return (
           <Button
             key={path}
             type="button"
-            variant="secondary"
+            variant="ghost"
             size="xs"
-            className="context-chip"
+            className="context-chip context-chip--file"
             disabled={disabled}
             aria-label={t('composer.removeContext', { path })}
             title={path}
             onClick={() => onRemoveContext(path)}
           >
-            <FileIcon className="size-3 text-muted-foreground shrink-0" aria-hidden="true" />
-            <span className="truncate">
-              {dir ? <span className="opacity-60 font-mono text-[11px]">{dir}</span> : null}
-              <strong className="font-semibold text-foreground">{name}</strong>
-            </span>
-            <X data-icon="inline-end" aria-hidden="true" />
+            <Icon className="context-chip-file-icon" aria-hidden="true" />
+            <code className="context-chip-file-location">
+              <strong className="context-chip-file-name">{displayName}</strong>
+              {dir ? <span className="context-chip-file-dir">{dir}</span> : null}
+            </code>
+            <X className="context-chip-file-remove" data-icon="inline-end" aria-hidden="true" />
           </Button>
         );
       })}

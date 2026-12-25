@@ -4,7 +4,7 @@
  * @updated 2026-12-15T13:20:00+08:00
  */
 import { useMemo } from 'react';
-import { Activity, File, Folder, RotateCcw, Shield } from 'lucide-react';
+import { Activity, File, FileCode2, Folder, RotateCcw, Shield } from 'lucide-react';
 import type { Message, Permission, Run, ToolCall } from '@shared/types';
 import { acceptanceReceipt } from '@shared/run/acceptance';
 import { useUiTranslation } from '@/i18n';
@@ -233,20 +233,17 @@ function FormattedUserMessage({ text }: { text: string }) {
 
 function MessageContext({ run, attachments }: { run: Run; attachments: RunSlice['attachments'] }) {
   const { t } = useUiTranslation('chat');
-  const references = [
-    ...run.contextPaths.map((path) => ({
-      key: `file:${path}`,
-      label: t('conversation.readProjectFile', { path }),
-    })),
-    ...(run.extensions || []).map((extension) => ({
-      key: `extension:${extension.id}`,
-      label: t('conversation.extension', {
-        kind: extension.kind === 'mcp' ? 'MCP' : extension.kind === 'skill' ? 'Skill' : 'Command',
-        name: extension.name,
-      }),
-    })),
-  ];
-  return references.length || run.attachmentIds.length || run.advisor ? (
+  const extensionRefs = (run.extensions || []).map((extension) => ({
+    key: `extension:${extension.id}`,
+    label: t('conversation.extension', {
+      kind: extension.kind === 'mcp' ? 'MCP' : extension.kind === 'skill' ? 'Skill' : 'Command',
+      name: extension.name,
+    }),
+  }));
+  return run.contextPaths.length ||
+    extensionRefs.length ||
+    run.attachmentIds.length ||
+    run.advisor ? (
     <ul className="message-context" aria-label={t('conversation.context')}>
       {run.advisor ? (
         <li key={`advisor:${run.advisor.id}:${run.advisor.hash}`}>
@@ -267,7 +264,30 @@ function MessageContext({ run, attachments }: { run: Run; attachments: RunSlice[
           </li>
         );
       })}
-      {references.map((reference) => (
+      {run.contextPaths.map((path) => {
+        const isDir = path.endsWith('/');
+        const trimmed = isDir ? path.slice(0, -1) : path;
+        const lastSlash = trimmed.lastIndexOf('/');
+        const dir = lastSlash >= 0 ? trimmed.slice(0, lastSlash + 1) : '';
+        const baseName = lastSlash >= 0 ? trimmed.slice(lastSlash + 1) : trimmed;
+        const displayName = isDir ? `${baseName}/` : baseName;
+        const Icon = isDir ? Folder : FileCode2;
+        return (
+          <li
+            key={`file:${path}`}
+            className="message-context-file"
+            title={path}
+            aria-label={t('conversation.readProjectFile', { path })}
+          >
+            <Icon className="message-context-file-icon" aria-hidden="true" />
+            <code className="message-context-file-location">
+              <strong className="message-context-file-name">{displayName}</strong>
+              {dir ? <span className="message-context-file-dir">{dir}</span> : null}
+            </code>
+          </li>
+        );
+      })}
+      {extensionRefs.map((reference) => (
         <li key={reference.key}>{reference.label}</li>
       ))}
     </ul>

@@ -66,7 +66,7 @@ import {
   type FileTreeClipboardEntry,
 } from './file-tree-context-actions';
 import {
-  buildBatchChatPrompt,
+  buildBatchChatPromptInstruction,
   buildRunTestCommand,
   buildUnifiedFileDiff,
   canDropTreeNodes,
@@ -855,9 +855,13 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
   const handleAskAiPrompt = useCallback(
     async (paths: readonly string[], kind: 'review-changes' | 'explain-folder') => {
       setContextMenu(null);
-      const promptText = buildBatchChatPrompt(paths, kind, locale);
-      if (!promptText || !sdk.workbench?.chat?.insertToComposer) return;
+      const minimal = filterMinimalBatchTargets(paths)
+        .map((p) => normalizeTreePath(p))
+        .filter((p) => p.length > 0);
+      if (minimal.length === 0 || !sdk.workbench?.chat?.insertToComposer) return;
+      const promptText = buildBatchChatPromptInstruction(kind, locale);
       const result = await sdk.workbench.chat.insertToComposer({
+        contextPaths: minimal,
         text: promptText,
         mode: 'append',
         focus: true,

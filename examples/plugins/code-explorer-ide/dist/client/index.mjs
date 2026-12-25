@@ -14113,11 +14113,6 @@ function canPasteIntoTarget(clipboard, targetDir) {
   }
   return true;
 }
-function buildChatPathReference(targetPath, isDirectory) {
-  const clean = normalizeTreePath(targetPath);
-  if (!clean) return "";
-  return isDirectory ? `\`@${clean}/\`` : `\`@${clean}\``;
-}
 function buildFolderIncludeGlob(dirPath) {
   const clean = normalizeTreePath(dirPath);
   return clean ? `${clean}/**` : "";
@@ -14766,18 +14761,11 @@ function buildRunTestCommand(filePath) {
   }
   return `node --test ${shellSingleQuote(norm)}`;
 }
-function buildBatchChatPrompt(paths, kind, locale) {
-  const normalized = paths.map((p) => normalizeTreePath(p)).filter(Boolean);
-  if (normalized.length === 0) return "";
-  if (kind === "reference") {
-    return normalized.map((p) => buildChatPathReference(p, false)).join(" ");
-  }
+function buildBatchChatPromptInstruction(kind, locale) {
   if (kind === "review-changes") {
-    const refs = normalized.map((p) => buildChatPathReference(p, false)).join(" ");
-    return locale === "zh" ? `\u8BF7\u5E2E\u6211 Review ${refs} \u7684\u5F53\u524D Git \u6539\u52A8\uFF0C\u91CD\u70B9\u68C0\u67E5\u6F5C\u5728 bug\u3001\u8FB9\u754C\u6761\u4EF6\u548C\u53EF\u7EF4\u62A4\u6027\u3002` : `Please review the current Git changes in ${refs}, focusing on potential bugs, edge cases, and maintainability.`;
+    return locale === "zh" ? "\u8BF7\u5E2E\u6211 Review \u4E0A\u8FF0\u6587\u4EF6\u7684\u5F53\u524D Git \u6539\u52A8\uFF0C\u91CD\u70B9\u68C0\u67E5\u6F5C\u5728 bug\u3001\u8FB9\u754C\u6761\u4EF6\u548C\u53EF\u7EF4\u62A4\u6027\u3002" : "Please review the current Git changes in the referenced files, focusing on potential bugs, edge cases, and maintainability.";
   }
-  const folderRef = buildChatPathReference(normalized[0] ?? "", true);
-  return locale === "zh" ? `\u8BF7\u5E2E\u6211\u6982\u89C8 ${folderRef} \u76EE\u5F55\u7684\u6A21\u5757\u7ED3\u6784\u3001\u6838\u5FC3\u804C\u8D23\u548C\u4E3B\u8981\u6587\u4EF6\u5173\u7CFB\u3002` : `Please explain the module structure, core responsibilities, and key files inside ${folderRef}.`;
+  return locale === "zh" ? "\u8BF7\u5E2E\u6211\u6982\u89C8\u4E0A\u8FF0\u76EE\u5F55\u7684\u6A21\u5757\u7ED3\u6784\u3001\u6838\u5FC3\u804C\u8D23\u548C\u4E3B\u8981\u6587\u4EF6\u5173\u7CFB\u3002" : "Please explain the module structure, core responsibilities, and key files inside the referenced folder.";
 }
 
 // examples/plugins/code-explorer-ide/src/client/FileTreeSidebar.tsx
@@ -15433,9 +15421,11 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
   const handleAskAiPrompt = useCallback9(
     async (paths, kind) => {
       setContextMenu(null);
-      const promptText = buildBatchChatPrompt(paths, kind, locale);
-      if (!promptText || !sdk.workbench?.chat?.insertToComposer) return;
+      const minimal = filterMinimalBatchTargets(paths).map((p) => normalizeTreePath(p)).filter((p) => p.length > 0);
+      if (minimal.length === 0 || !sdk.workbench?.chat?.insertToComposer) return;
+      const promptText = buildBatchChatPromptInstruction(kind, locale);
       const result = await sdk.workbench.chat.insertToComposer({
+        contextPaths: minimal,
         text: promptText,
         mode: "append",
         focus: true
