@@ -1,7 +1,7 @@
 /**
  * @file 回归测试 .tar.xz 流式解压错误处理、工单 start 路由请求体校验及官方示例插件默认分支 URL。
  * @implementation 使用真实 xz 进程与内存 HTTP 请求流验证损坏/截断归档抛错、畸形/超限 JSON 返回 400/413/415 及主分支链接。
- * @updated 2026-12-25T09:06:00-08:00
+ * @updated 2026-12-25T11:30:00-08:00
  */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -398,4 +398,26 @@ test('external-plugin-manager OFFICIAL_REPO_BASE targets main branch instead of 
     content,
     /https:\/\/github\.com\/CoderLambert\/atelier-handoff\/tree\/main\/examples\/plugins/u,
   );
+});
+
+test('extractTarXzStream enforces maxExtractedBytes on trailing .xz data after tar EOF', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'atelier-tar-xz-trailing-'));
+  try {
+    const validTar = createTarBuffer([{ name: 'pkg/ok.txt', content: 'ok' }]);
+    const trailingBomb = Buffer.alloc(64 * 1024, 0x41);
+    const archivePath = join(dir, 'trailing-bomb.tar.xz');
+    writeFileSync(archivePath, compressWithXz(Buffer.concat([validTar, trailingBomb])));
+    const destDir = join(dir, 'out');
+    await assert.rejects(
+      () => extractTarXzStream(archivePath, destDir, 1, 4096),
+      (error: unknown) => {
+        assert.ok(error instanceof AppError);
+        assert.equal(error.code, 'FILE_TOO_LARGE');
+        assert.equal(error.status, 413);
+        return true;
+      },
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -1,7 +1,7 @@
 /**
  * @file 提供低内存流式 tar.gz 归档解包器与路径安全归一化工具（支持 USTAR、PAX 扩展头与 GNU LongLink）。
  * @implementation 逐块流式解压写入磁盘，按解压字节上限熔断并拦截符号链接、硬链接与路径穿越。
- * @updated 2026-12-25T09:07:00-08:00
+ * @updated 2026-12-25T11:30:00-08:00
  */
 import { spawn } from 'node:child_process';
 import { createReadStream, createWriteStream } from 'node:fs';
@@ -76,7 +76,7 @@ async function extractTarReadableStream(
   destDir: string,
   stripComponents: number,
   maxExtractedBytes: number,
-  onCleanup: (aborted: boolean) => void,
+  onCleanup: (aborted: boolean, unreadBytes: number) => void,
 ): Promise<number> {
   const resolvedDest = resolve(destDir);
   await mkdir(resolvedDest, { recursive: true, mode: 0o700 });
@@ -237,7 +237,7 @@ async function extractTarReadableStream(
     aborted = true;
     throw error;
   } finally {
-    onCleanup(aborted);
+    onCleanup(aborted, pending.length);
   }
 
   return extractedFiles;
@@ -267,7 +267,7 @@ export async function extractTarXzStream(
   stripComponents: number,
   maxExtractedBytes: number,
 ): Promise<number> {
-  const child = spawn('xz', ['-dc', archivePath], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn('xz', ['-dc', '--', archivePath], { stdio: ['ignore', 'pipe', 'pipe'] });
   let stderrText = '';
   child.stderr.on('data', (chunk: Buffer) => {
     if (stderrText.length < 512) stderrText += chunk.toString('utf8');
@@ -278,6 +278,8 @@ export async function extractTarXzStream(
     );
   });
   let abortedByExtractor = false;
+  let trailingBytes = 0;
+  let trailingOverflow = false;
   const exitPromise = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>(
     (resolveExit) => {
       child.once('close', (code, signal) => resolveExit({ code, signal }));
@@ -288,18 +290,41 @@ export async function extractTarXzStream(
     destDir,
     stripComponents,
     maxExtractedBytes,
-    (aborted) => {
+    (aborted, unreadBytes) => {
       if (aborted) {
         abortedByExtractor = true;
         child.stdout.destroy();
         if (!child.killed) child.kill('SIGKILL');
       } else {
+        trailingBytes += unreadBytes;
+        child.stdout.removeAllListeners('readable');
         child.stdout.on('error', () => {});
+        if (trailingBytes > maxExtractedBytes) {
+          trailingOverflow = true;
+          child.stdout.destroy();
+          if (!child.killed) child.kill('SIGKILL');
+          return;
+        }
+        child.stdout.on('data', (chunk: Buffer) => {
+          trailingBytes += chunk.length;
+          if (trailingBytes > maxExtractedBytes) {
+            trailingOverflow = true;
+            child.stdout.destroy();
+            if (!child.killed) child.kill('SIGKILL');
+          }
+        });
         child.stdout.resume();
       }
     },
   );
   const exit = await exitPromise;
+  if (trailingOverflow) {
+    throw new AppError(
+      'FILE_TOO_LARGE',
+      `Tarball 尾部压缩流超出解压体积上限（${Math.round(maxExtractedBytes / 1024 / 1024)} MB）。`,
+      413,
+    );
+  }
   if (!abortedByExtractor && exit.code !== 0) {
     throw new AppError(
       'INVALID_INPUT',

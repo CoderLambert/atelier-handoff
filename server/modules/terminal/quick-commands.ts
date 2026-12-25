@@ -1,7 +1,7 @@
 /**
  * @file 管理终端快捷命令与脚本库的双层文件系统持久化、安全校验、迁移与后台执行。
  * @implementation 沿用 .atelier/commands/ 与 ~/.atelier/commands/ 双层目录与 mtime 签名缓存；脚本路径经 canonicalPath + isPathInside + readRegularFileNoFollow 防符号链接逃逸；后台执行直接复用 runScheduledScript。
- * @updated 2026-12-25T09:10:00-08:00
+ * @updated 2026-12-25T11:30:00-08:00
  */
 import { randomUUID } from 'node:crypto';
 import {
@@ -274,15 +274,16 @@ export class QuickCommandsStore {
     dirPath: string,
     scope: 'project' | 'global',
   ): Promise<TerminalQuickCommandWithBody[]> {
+    const cacheKey = canonicalDirKey(dirPath);
     const signature = buildDirectorySignature(dirPath);
-    const cached = this.cache.get(dirPath);
+    const cached = this.cache.get(cacheKey);
     if (cached && cached.signature === signature) {
       return cached.commands;
     }
 
     const manifestPath = join(dirPath, MANIFEST_FILENAME);
     if (!existsSync(manifestPath)) {
-      this.cache.set(dirPath, { signature, commands: [] });
+      this.cache.set(cacheKey, { signature, commands: [] });
       return [];
     }
 
@@ -296,7 +297,7 @@ export class QuickCommandsStore {
         scope,
         error: error instanceof Error ? error.message : String(error),
       });
-      this.cache.set(dirPath, { signature, commands: [] });
+      this.cache.set(cacheKey, { signature, commands: [] });
       return [];
     }
 
@@ -309,7 +310,7 @@ export class QuickCommandsStore {
         scope,
         error: error instanceof Error ? error.message : String(error),
       });
-      this.cache.set(dirPath, { signature, commands: [] });
+      this.cache.set(cacheKey, { signature, commands: [] });
       return [];
     }
     if (!parsedManifest.success) {
@@ -320,7 +321,7 @@ export class QuickCommandsStore {
           (issue) => `${issue.path.join('.')}: ${issue.message}`,
         ),
       });
-      this.cache.set(dirPath, { signature, commands: [] });
+      this.cache.set(cacheKey, { signature, commands: [] });
       return [];
     }
 
@@ -342,7 +343,7 @@ export class QuickCommandsStore {
       items.push(normalized);
     }
 
-    this.cache.set(dirPath, { signature, commands: items });
+    this.cache.set(cacheKey, { signature, commands: items });
     return items;
   }
 
@@ -366,8 +367,9 @@ export class QuickCommandsStore {
       }
       throw error;
     }
-    this.cache.delete(dirPath);
-    this.syncAiCallableCache.delete(dirPath);
+    const cacheKey = canonicalDirKey(dirPath);
+    this.cache.delete(cacheKey);
+    this.syncAiCallableCache.delete(cacheKey);
   }
 
   async list(projectRoot?: string | null): Promise<QuickCommandsListResponse> {
@@ -393,16 +395,17 @@ export class QuickCommandsStore {
   hasAiCallableCustomCommandsSync(projectRoot?: string | null): boolean {
     const dirs = [...(projectRoot ? [projectCommandsDirFor(projectRoot)] : []), this.globalDir];
     for (const dirPath of dirs) {
+      const cacheKey = canonicalDirKey(dirPath);
       const manifestPath = join(dirPath, MANIFEST_FILENAME);
       let signature = 'missing';
       try {
         const st = lstatSync(manifestPath);
         signature = `${st.mtimeMs}:${st.size}:${st.isSymbolicLink() ? 'L' : st.isFile() ? 'F' : 'O'}`;
       } catch {
-        this.syncAiCallableCache.delete(dirPath);
+        this.syncAiCallableCache.delete(cacheKey);
         continue;
       }
-      const cached = this.syncAiCallableCache.get(dirPath);
+      const cached = this.syncAiCallableCache.get(cacheKey);
       if (cached && cached.signature === signature) {
         if (cached.value) return true;
         continue;
@@ -421,7 +424,7 @@ export class QuickCommandsStore {
           hasCallable = false;
         }
       }
-      this.syncAiCallableCache.set(dirPath, { signature, value: hasCallable });
+      this.syncAiCallableCache.set(cacheKey, { signature, value: hasCallable });
       if (hasCallable) return true;
     }
     return false;
@@ -525,7 +528,21 @@ export class QuickCommandsStore {
             );
           }
         }
-        writeFileSync(targetPath, scriptBody, { encoding: 'utf8', mode: 0o755 });
+        const tmpScriptPath = join(
+          scriptsDir,
+          `.${basename(targetPath)}.${process.pid}.${randomUUID().slice(0, 8)}.tmp`,
+        );
+        try {
+          writeFileSync(tmpScriptPath, scriptBody, { encoding: 'utf8', mode: 0o755 });
+          renameSync(tmpScriptPath, targetPath);
+        } catch (error) {
+          try {
+            rmSync(tmpScriptPath, { force: true });
+          } catch {
+            /* ignore tmp cleanup errors */
+          }
+          throw error;
+        }
         resolvedScriptPath = assertSafeRegularScriptPath(dirPath, scriptPath);
       }
 
