@@ -3,8 +3,27 @@
  * @implementation 显式创建或任意方向分屏多个 PTY，在工作台空态自动创建默认终端；通过递归 react-resizable-panels 分屏树渲染独立 TerminalViewport 并保持焦点与连接状态隔离。
  * @updated 2026-12-23T21:22:00-08:00
  */
-import { Fragment, useMemo, type KeyboardEvent, type ReactNode, type WheelEvent } from 'react';
-import { Columns2, Eraser, Plus, Rows2, TerminalSquare, X } from 'lucide-react';
+import {
+  Fragment,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+  type WheelEvent,
+} from 'react';
+import {
+  Columns2,
+  CopyCheck,
+  Eraser,
+  Maximize2,
+  Minimize2,
+  Plus,
+  Rows2,
+  TerminalSquare,
+  X,
+} from 'lucide-react';
 import { Group, Panel, Separator } from 'react-resizable-panels';
 import type { TerminalRecord } from '@shared/terminal';
 import { PanelLayoutButtons } from '@components/panel-layout-buttons';
@@ -19,6 +38,7 @@ import type { PanelInstance, PanelViewProps, SessionPanelTarget } from '@/panel-
 import { useTerminalRunConsumer } from './hooks/use-terminal-run-consumer';
 import { useTerminalWorkspace, type TerminalLaunchIntent } from './hooks/use-terminal-workspace';
 import { getTerminalClient, type TerminalClientSession } from './terminal-client';
+import { readTerminalCopyOnSelect, writeTerminalCopyOnSelect } from './terminal-clipboard';
 import type { TerminalSplitNode } from './terminal-ui-state';
 import { QuickCommandsMenu } from './quick-commands-menu';
 import { TerminalProfileMenu } from './profile-menu';
@@ -81,6 +101,11 @@ export default function TerminalPanel(props: TerminalPanelProps) {
     return map;
   }, [activeRecords, workspace.cache]);
   const client = selected ? activeClientMap.get(selected.terminalId) : undefined;
+  const [fullscreen, setFullscreen] = useState(false);
+  const [holdingEsc, setHoldingEsc] = useState(false);
+  const [copyOnSelect, setCopyOnSelect] = useState(() => readTerminalCopyOnSelect());
+  const escShowTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const escExitTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const limit = workspace.records.length >= (capabilities.data?.limits.perSession ?? 4);
   const busy = workspace.create.isPending || workspace.close.isPending;
   const unavailable =
@@ -124,6 +149,85 @@ export default function TerminalPanel(props: TerminalPanelProps) {
     createCustomTerminal: workspace.createCustomTerminal,
   });
 
+  const toggleCopyOnSelect = () => {
+    setCopyOnSelect((prev) => {
+      const next = !prev;
+      writeTerminalCopyOnSelect(next);
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    if (!props.visible && fullscreen) {
+      setFullscreen(false);
+    }
+  }, [props.visible, fullscreen]);
+
+  useEffect(() => {
+    if (!fullscreen) {
+      setHoldingEsc(false);
+      return;
+    }
+    const clearEscTimers = () => {
+      if (escShowTimerRef.current) {
+        clearTimeout(escShowTimerRef.current);
+        escShowTimerRef.current = undefined;
+      }
+      if (escExitTimerRef.current) {
+        clearTimeout(escExitTimerRef.current);
+        escExitTimerRef.current = undefined;
+      }
+      setHoldingEsc(false);
+    };
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (
+        event.key === 'F11' &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        !event.shiftKey
+      ) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        clearEscTimers();
+        setFullscreen(false);
+        return;
+      }
+      if (
+        event.key === 'Escape' &&
+        !event.repeat &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        !event.shiftKey
+      ) {
+        // Do not preventDefault so short Esc presses pass straight through to Vim/Herdr/TUIs.
+        clearEscTimers();
+        escShowTimerRef.current = setTimeout(() => {
+          setHoldingEsc(true);
+        }, 150);
+        escExitTimerRef.current = setTimeout(() => {
+          clearEscTimers();
+          setFullscreen(false);
+        }, 600);
+      }
+    };
+    const onKeyUp = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        clearEscTimers();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('keyup', onKeyUp, true);
+    window.addEventListener('blur', clearEscTimers);
+    return () => {
+      clearEscTimers();
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('keyup', onKeyUp, true);
+      window.removeEventListener('blur', clearEscTimers);
+    };
+  }, [fullscreen]);
+
   const closeTerminal = async (record: TerminalRecord) => {
     try {
       await workspace.end(record);
@@ -147,6 +251,17 @@ export default function TerminalPanel(props: TerminalPanelProps) {
 
   const handlePanelKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.defaultPrevented || event.nativeEvent.isComposing) return;
+    if (
+      event.key === 'F11' &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey &&
+      !event.shiftKey
+    ) {
+      event.preventDefault();
+      setFullscreen((prev) => !prev);
+      return;
+    }
     const mac = isMacPlatform();
     const key = event.key.toLowerCase();
 
@@ -319,11 +434,46 @@ export default function TerminalPanel(props: TerminalPanelProps) {
     <section
       className="terminal-panel"
       data-expanded={props.expanded || undefined}
-      role={props.expanded ? 'dialog' : 'region'}
-      aria-modal={props.expanded || undefined}
+      data-terminal-fullscreen={fullscreen ? 'true' : undefined}
+      data-shortcuts-block={fullscreen ? 'true' : undefined}
+      role={props.expanded || fullscreen ? 'dialog' : 'region'}
+      aria-modal={props.expanded || fullscreen || undefined}
       aria-label={t('title')}
       onKeyDown={handlePanelKeyDown}
     >
+      {fullscreen && (
+        <div
+          className="terminal-fullscreen-bar-wrap"
+          data-holding-esc={holdingEsc ? 'true' : undefined}
+        >
+          <div className="terminal-fullscreen-bar">
+            <span className="truncate font-mono text-xs text-foreground">
+              {holdingEsc
+                ? t('fullscreenHoldEscHint')
+                : selected?.title || selected?.shellName || t('title')}
+            </span>
+            {!holdingEsc && (
+              <span className="hidden text-[11px] text-muted-foreground sm:inline">
+                {t('fullscreenBarHint')}
+              </span>
+            )}
+            <Button
+              type="button"
+              size="xs"
+              variant="secondary"
+              aria-label={t('fullscreenExit')}
+              title={t('fullscreenExit')}
+              onClick={() => {
+                setFullscreen(false);
+                client?.focus();
+              }}
+            >
+              <Minimize2 className="size-3" aria-hidden="true" />
+              <span>{t('fullscreenExitShort')}</span>
+            </Button>
+          </div>
+        </div>
+      )}
       <header className="terminal-heading">
         <div className="terminal-heading-content">
           {workspace.records.length > 0 ? (
@@ -427,6 +577,17 @@ export default function TerminalPanel(props: TerminalPanelProps) {
               />
             </>
           )}
+          <Button
+            type="button"
+            size="icon-sm"
+            variant={copyOnSelect ? 'secondary' : 'ghost'}
+            aria-pressed={copyOnSelect}
+            aria-label={copyOnSelect ? t('copyOnSelectOn') : t('copyOnSelectOff')}
+            title={copyOnSelect ? t('copyOnSelectOn') : t('copyOnSelectOff')}
+            onClick={toggleCopyOnSelect}
+          >
+            <CopyCheck className="size-3.5" aria-hidden="true" />
+          </Button>
           <QuickCommandsMenu
             sessionId={instance.target.sessionId}
             projectId={instance.target.projectId}
@@ -440,6 +601,23 @@ export default function TerminalPanel(props: TerminalPanelProps) {
             disabled={!canCreateNow}
           />
           <LazyPluginSlotHost slotId="terminal-toolbar" projectId={instance.target.projectId} />
+          <Button
+            type="button"
+            size="icon-sm"
+            variant="ghost"
+            aria-label={fullscreen ? t('fullscreenExit') : t('fullscreenEnter')}
+            title={fullscreen ? t('fullscreenExit') : t('fullscreenEnter')}
+            onClick={() => {
+              setFullscreen((prev) => !prev);
+              client?.focus();
+            }}
+          >
+            {fullscreen ? (
+              <Minimize2 className="size-3.5" aria-hidden="true" />
+            ) : (
+              <Maximize2 className="size-3.5" aria-hidden="true" />
+            )}
+          </Button>
           <PanelLayoutButtons
             layout={props}
             expandLabel={t('expand')}

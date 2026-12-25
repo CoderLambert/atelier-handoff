@@ -437,6 +437,41 @@ describe('WorkbenchNavigationStore & keymap', () => {
       ),
       'toggle-sidebar',
     );
+    // In terminal fullscreen mode, all workbench shortcuts pass straight through to the terminal
+    assert.equal(
+      matchWorkbenchShortcut(
+        {
+          code: 'Backslash',
+          key: '\\',
+          altKey: true,
+          ctrlKey: false,
+          metaKey: false,
+          shiftKey: false,
+          repeat: false,
+          isComposing: false,
+          inTerminalFullscreen: true,
+        },
+        'workbench',
+      ),
+      null,
+    );
+    assert.equal(
+      matchWorkbenchShortcut(
+        {
+          code: 'KeyB',
+          key: 'b',
+          altKey: false,
+          ctrlKey: false,
+          metaKey: true,
+          shiftKey: false,
+          repeat: false,
+          isComposing: false,
+          inTerminalFullscreen: true,
+        },
+        'workbench',
+      ),
+      null,
+    );
 
     assert.equal(
       matchWorkbenchShortcut(

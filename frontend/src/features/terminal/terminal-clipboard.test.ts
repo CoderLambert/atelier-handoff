@@ -61,7 +61,21 @@ test('resolveTerminalClipboardAction handles Linux/Windows copy and paste shortc
     resolveTerminalClipboardAction(makeKeyEvent({ key: 'c', ctrlKey: true }), linuxNoSel),
     null,
   );
-  // Plain Ctrl+V must never be hijacked on Linux/Windows (Vim visual-block / quoted-insert).
+  // Plain Ctrl+V pastes in normal shell buffer, while passing through in alternate TUI buffer (e.g. Vim <C-v>).
+  assert.equal(
+    resolveTerminalClipboardAction(makeKeyEvent({ key: 'v', ctrlKey: true }), {
+      ...linuxNoSel,
+      bufferType: 'normal',
+    }),
+    'paste',
+  );
+  assert.equal(
+    resolveTerminalClipboardAction(makeKeyEvent({ key: 'v', ctrlKey: true }), {
+      ...linuxNoSel,
+      bufferType: 'alternate',
+    }),
+    null,
+  );
   assert.equal(
     resolveTerminalClipboardAction(makeKeyEvent({ key: 'v', ctrlKey: true }), linuxNoSel),
     null,

@@ -508,7 +508,11 @@ export function useTerminalWorkspace(scope: TerminalScope, launch?: TerminalLaun
         scopeKey: autoScopeKey,
       });
     }
-    const resolvedProfileId = profileId ?? defaultProfileId;
+    const anchorRecord = records.find((item) => item.terminalId === anchorId) ?? selected;
+    const anchorProfileId = anchorRecord?.shellName
+      ? profiles.find((profile) => profile.shellName === anchorRecord.shellName)?.id
+      : undefined;
+    const resolvedProfileId = profileId ?? anchorProfileId ?? defaultProfileId;
     void execute(
       {
         ...scope,

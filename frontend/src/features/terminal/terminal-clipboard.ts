@@ -22,9 +22,31 @@ const BRACKETED_PASTE_END = '\x1b[201~';
 const BRACKETED_PASTE_MARKER_PATTERN = /\x1b\[20[01]~/g;
 const CONTROL_CHAR_PATTERN = /[\x00-\x1f\x7f]/;
 
+export const TERMINAL_COPY_ON_SELECT_STORAGE_KEY = 'atelier.terminal.copyOnSelect.v1';
+
+export function readTerminalCopyOnSelect(): boolean {
+  try {
+    return localStorage.getItem(TERMINAL_COPY_ON_SELECT_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function writeTerminalCopyOnSelect(enabled: boolean): void {
+  try {
+    localStorage.setItem(TERMINAL_COPY_ON_SELECT_STORAGE_KEY, enabled ? '1' : '0');
+  } catch {
+    /* ignore storage errors */
+  }
+}
+
 export function resolveTerminalClipboardAction(
   event: TerminalClipboardKeyEvent,
-  options: { readonly isMac: boolean; readonly hasSelection: boolean },
+  options: {
+    readonly isMac: boolean;
+    readonly hasSelection: boolean;
+    readonly bufferType?: 'normal' | 'alternate';
+  },
 ): TerminalClipboardAction {
   if (event.type !== 'keydown' || event.defaultPrevented || event.isComposing) {
     return null;
@@ -56,10 +78,12 @@ export function resolveTerminalClipboardAction(
     return null;
   }
 
-  // Ctrl+Insert -> copy, Ctrl+C -> copy only when text is selected (otherwise pass ^C / SIGINT)
+  // Ctrl+Insert -> copy, Ctrl+C -> copy when selected (else SIGINT),
+  // Ctrl+V -> paste in normal shell buffer (pass through in alternate buffer so Vim <C-v> works).
   if (event.ctrlKey && !event.shiftKey) {
     if (key === 'insert') return 'copy';
     if (key === 'c' && options.hasSelection) return 'copy';
+    if (key === 'v' && options.bufferType === 'normal') return 'paste';
     return null;
   }
 

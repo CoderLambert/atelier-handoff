@@ -20,6 +20,7 @@ export interface WorkbenchKeyEventLike {
   readonly isComposing?: boolean;
   readonly defaultPrevented?: boolean;
   readonly inTerminal?: boolean;
+  readonly inTerminalFullscreen?: boolean;
 }
 
 export function isTerminalKeyEventTarget(target: EventTarget | null | undefined): boolean {
@@ -30,11 +31,18 @@ export function isTerminalKeyEventTarget(target: EventTarget | null | undefined)
   );
 }
 
+export function isTerminalFullscreenActive(): boolean {
+  return (
+    typeof document !== 'undefined' &&
+    document.querySelector('[data-terminal-fullscreen="true"]') !== null
+  );
+}
+
 export function matchWorkbenchShortcut(
   event: WorkbenchKeyEventLike,
   mode: WorkbenchViewMode,
 ): WorkbenchShortcutAction | null {
-  if (event.defaultPrevented || event.isComposing || event.repeat) {
+  if (event.defaultPrevented || event.isComposing || event.repeat || event.inTerminalFullscreen) {
     return null;
   }
 
@@ -122,6 +130,7 @@ export function useWorkbenchKeymap({
           isComposing: event.isComposing,
           defaultPrevented: event.defaultPrevented,
           inTerminal,
+          inTerminalFullscreen: isTerminalFullscreenActive(),
         },
         mode,
       );

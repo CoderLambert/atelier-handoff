@@ -25,7 +25,11 @@ import {
 import type { DesktopClipboardSelection } from '@shared/desktop/clipboard';
 import { isDesktopClipboardAvailable } from '@/desktop-rpc/clipboard';
 import { readClipboardText, writeClipboardText } from '@/utils/clipboard';
-import { formatTerminalPastePayload, resolveTerminalClipboardAction } from './terminal-clipboard';
+import {
+  formatTerminalPastePayload,
+  readTerminalCopyOnSelect,
+  resolveTerminalClipboardAction,
+} from './terminal-clipboard';
 import {
   resolveTerminalContrastRatio,
   resolveTerminalTheme,
@@ -337,6 +341,18 @@ export class TerminalClientSession {
       { capture: true, signal },
     );
 
+    // Copy-on-select: when enabled, releasing a mouse drag selection copies immediately.
+    this.container.addEventListener(
+      'mouseup',
+      (event) => {
+        if (event.button !== 0 || !readTerminalCopyOnSelect()) return;
+        if (!terminal.hasSelection()) return;
+        const text = terminal.getSelection();
+        if (text) this.copyText(text);
+      },
+      { signal },
+    );
+
     // Right-click copies active selection or pastes when nothing is selected (Shift+Right-Click
     // keeps the native context menu available for inspection).
     this.container.addEventListener(
@@ -399,6 +415,7 @@ export class TerminalClientSession {
     const action = resolveTerminalClipboardAction(event, {
       isMac: isMacPlatform,
       hasSelection: terminal.hasSelection(),
+      bufferType: terminal.buffer.active.type,
     });
     if (!action) return true;
 
