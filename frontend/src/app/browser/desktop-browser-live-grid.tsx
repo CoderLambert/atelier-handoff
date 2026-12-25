@@ -1,7 +1,7 @@
 /**
  * @file 桌面浏览器多宫格实时槽位渲染组件。
  * @implementation 负责渲染 1×1/2×1/2×2 实时标签格、分支任务控制徽章、单任务轮询刷新、卡片定位与人工控制移交按钮。
- * @updated 2026-12-24T16:18:00+08:00
+ * @updated 2026-12-25T08:50:00-08:00
  */
 import { useState, type RefObject } from 'react';
 import { Bot, ExternalLink, GitBranch, Globe, RotateCw, X } from 'lucide-react';
@@ -17,6 +17,8 @@ export interface DesktopBrowserLiveGridProps {
   readonly projectId: string;
   readonly slotRef: RefObject<HTMLDivElement | null>;
   readonly effectiveGridLayout: GridLayoutMode;
+  readonly gridCols?: 1 | 2 | 3;
+  readonly gridRows?: 1 | 2 | 3;
   readonly ariaLabel: string;
   readonly liveGridTabs: readonly DesktopBrowserTab[];
   readonly activeTabId?: string;
@@ -35,6 +37,8 @@ export function DesktopBrowserLiveGrid({
   projectId,
   slotRef,
   effectiveGridLayout,
+  gridCols,
+  gridRows,
   ariaLabel,
   liveGridTabs,
   activeTabId,
@@ -56,6 +60,8 @@ export function DesktopBrowserLiveGrid({
     <div
       className="desktop-browser-slot"
       data-grid={effectiveGridLayout === '1x1' ? undefined : effectiveGridLayout}
+      data-grid-cols={effectiveGridLayout === '1x1' ? undefined : gridCols}
+      data-grid-rows={effectiveGridLayout === '1x1' ? undefined : gridRows}
       ref={slotRef}
       aria-label={ariaLabel}
     >

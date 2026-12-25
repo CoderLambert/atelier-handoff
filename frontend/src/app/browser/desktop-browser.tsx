@@ -9,21 +9,13 @@ import { translateError, useUiTranslation } from '@/i18n';
 import { useActiveBranchWaveSummary } from '@/use-query/browser/use-branch-orchestration';
 import { useDesktopBrowserAccess } from '@/use-query/browser/use-desktop-browser-access';
 import { useUpdateDesktopBrowserAccess } from '@/use-query/browser/use-update-desktop-browser-access';
-import {
-  ArrowLeft,
-  ArrowRight,
-  Bot,
-  Globe,
-  Home,
-  Plus,
-  RotateCw,
-  X,
-} from 'lucide-react';
+import { ArrowLeft, ArrowRight, Bot, Globe, Home, Plus, RotateCw, X } from 'lucide-react';
 import { BrowserDownloads } from './downloads';
 import { CloudSessionLauncherDialog } from './cloud-session-launcher-dialog';
 import { BranchWaveDialog, type BranchWaveFocusTarget } from './branch-wave-dialog';
 import {
   readProjectGridLayout,
+  resolveLiveGridDimensions,
   writeProjectGridLayout,
   type GridLayoutMode,
 } from './multi-slot-control-bar';
@@ -83,10 +75,9 @@ export function DesktopBrowser({
   const tabs = state?.tabs ?? [];
   const activeTab = tabs.find((tab) => tab.id === state?.activeTabId);
   const effectiveGridLayout = tabs.length < 2 ? '1x1' : gridLayout;
+  const gridDims = resolveLiveGridDimensions(effectiveGridLayout, tabs.length);
   const liveGridTabs =
-    effectiveGridLayout === '1x1'
-      ? []
-      : selectLiveGridTabs(tabs, activeTab?.id, effectiveGridLayout === '2x1' ? 2 : 4);
+    effectiveGridLayout === '1x1' ? [] : selectLiveGridTabs(tabs, activeTab?.id, gridDims.maxSlots);
   const agentTab = state?.tabs.find((tab) => tab.id === state.agentTabId);
   const differentAgentTab = Boolean(agentTab && agentTab.id !== state?.activeTabId);
   const transferring = Boolean(state?.transferring) || pending === 'take' || pending === 'release';
@@ -344,6 +335,7 @@ export function DesktopBrowser({
                 { value: '1x1', label: t('desktop.layoutSingle') },
                 { value: '2x1', label: t('desktop.layoutSplit') },
                 { value: '2x2', label: t('desktop.layoutQuad') },
+                { value: 'all', label: t('desktop.layoutAll') },
               ]}
             />
           </div>
@@ -401,6 +393,8 @@ export function DesktopBrowser({
         projectId={projectId}
         slotRef={slot}
         effectiveGridLayout={effectiveGridLayout}
+        gridCols={gridDims.cols}
+        gridRows={gridDims.rows}
         ariaLabel={state?.title || t('desktop.pageArea')}
         liveGridTabs={liveGridTabs}
         activeTabId={activeTab?.id}

@@ -1,12 +1,33 @@
 /**
  * @file 提供多宫格分支任务控制栏的状态推导、按项目隔离布局与未处理计数点格式化纯函数。
  * @implementation 按 projectId 隔离 1×1/2×1/2×2 网格布局；按 cloudBinding.tabId 映射任务状态与运行时元数据（tabDetached/pausedByHuman/stalled）为语义徽章色调，未绑定标签平滑回退普通浏览器标题。
- * @updated 2026-12-23T05:59:00-08:00
+ * @updated 2026-12-25T08:50:00-08:00
  */
 import type { ActiveWaveTaskSummary, BranchTaskStatus } from '@shared/branch-orchestration';
+import { MAX_DESKTOP_BROWSER_LIVE_SLOTS } from '@shared/desktop/browser';
 import type { CloudSessionLaunchResultItem } from '@shared/desktop/cloud-sessions';
 
-export type GridLayoutMode = '1x1' | '2x1' | '2x2';
+export type GridLayoutMode = '1x1' | '2x1' | '2x2' | 'all';
+
+export interface LiveGridDimensions {
+  readonly maxSlots: number;
+  readonly cols: 1 | 2 | 3;
+  readonly rows: 1 | 2 | 3;
+}
+
+export function resolveLiveGridDimensions(
+  layout: GridLayoutMode,
+  tabCount: number,
+): LiveGridDimensions {
+  if (layout === '1x1') return { maxSlots: 1, cols: 1, rows: 1 };
+  if (layout === '2x1') return { maxSlots: 2, cols: 2, rows: 1 };
+  if (layout === '2x2') return { maxSlots: 4, cols: 2, rows: 2 };
+  const clamped = Math.max(1, Math.min(MAX_DESKTOP_BROWSER_LIVE_SLOTS, tabCount));
+  if (clamped <= 2) return { maxSlots: clamped, cols: clamped === 1 ? 1 : 2, rows: 1 };
+  if (clamped <= 4) return { maxSlots: clamped, cols: 2, rows: 2 };
+  if (clamped <= 6) return { maxSlots: clamped, cols: 3, rows: 2 };
+  return { maxSlots: clamped, cols: 3, rows: 3 };
+}
 
 export const CLOUD_SESSION_STATUS_I18N_KEY = {
   prefilled: 'cloudSessions.status.prefilled',

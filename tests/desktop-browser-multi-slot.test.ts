@@ -221,28 +221,32 @@ function createHarness(zoomFactor = 1) {
 }
 
 describe('Multi-slot parallel live WebContentsView layout', () => {
-  test('desktopBrowserLayoutSchema accepts up to 4 live slots and rejects >4 slots', () => {
-    const valid = desktopBrowserLayoutSchema.safeParse({
+  test('desktopBrowserLayoutSchema accepts up to 9 live slots (3x3) and rejects >9 slots', () => {
+    const validFive = desktopBrowserLayoutSchema.safeParse({
       projectId: projectA,
-      bounds: { x: 0, y: 0, width: 800, height: 600 },
-      slots: [
-        {
-          tabId: '00000000-0000-4000-8000-000000000101',
-          bounds: { x: 0, y: 0, width: 400, height: 300 },
-        },
-        {
-          tabId: '00000000-0000-4000-8000-000000000102',
-          bounds: { x: 400, y: 0, width: 400, height: 300 },
-        },
-      ],
+      bounds: { x: 0, y: 0, width: 1200, height: 800 },
+      slots: [1, 2, 3, 4, 5].map((n) => ({
+        tabId: `00000000-0000-4000-8000-00000000010${n}`,
+        bounds: { x: 0, y: 0, width: 400, height: 400 },
+      })),
     });
-    assert.equal(valid.success, true);
+    assert.equal(validFive.success, true);
+
+    const validNine = desktopBrowserLayoutSchema.safeParse({
+      projectId: projectA,
+      bounds: { x: 0, y: 0, width: 1200, height: 900 },
+      slots: [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({
+        tabId: `00000000-0000-4000-8000-00000000010${n}`,
+        bounds: { x: 0, y: 0, width: 400, height: 300 },
+      })),
+    });
+    assert.equal(validNine.success, true);
 
     const tooMany = desktopBrowserLayoutSchema.safeParse({
       projectId: projectA,
-      bounds: { x: 0, y: 0, width: 800, height: 600 },
-      slots: [1, 2, 3, 4, 5].map((n) => ({
-        tabId: `00000000-0000-4000-8000-00000000010${n}`,
+      bounds: { x: 0, y: 0, width: 1200, height: 900 },
+      slots: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => ({
+        tabId: `00000000-0000-4000-8000-0000000001${String(n).padStart(2, '0')}`,
         bounds: { x: 0, y: 0, width: 200, height: 200 },
       })),
     });

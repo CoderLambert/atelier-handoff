@@ -53,10 +53,12 @@ export const desktopBrowserSlotSchema = z.strictObject({
   bounds: desktopBrowserBoundsSchema,
 });
 
+export const MAX_DESKTOP_BROWSER_LIVE_SLOTS = 9;
+
 export const desktopBrowserLayoutSchema = z.strictObject({
   projectId: desktopBrowserProjectIdSchema,
   bounds: desktopBrowserBoundsSchema.nullable(),
-  slots: z.array(desktopBrowserSlotSchema).max(4).optional(),
+  slots: z.array(desktopBrowserSlotSchema).max(MAX_DESKTOP_BROWSER_LIVE_SLOTS).optional(),
 });
 
 export const desktopBrowserCommandSchema = z.discriminatedUnion('action', [
@@ -539,7 +541,7 @@ export function selectLiveGridTabs<T extends { id: string }>(
   activeTabId: string | null | undefined,
   maxSlots: number,
 ): T[] {
-  const limit = Math.max(1, Math.min(4, maxSlots));
+  const limit = Math.max(1, Math.min(MAX_DESKTOP_BROWSER_LIVE_SLOTS, maxSlots));
   if (tabs.length <= limit) return [...tabs];
   const base = tabs.slice(0, limit);
   if (!activeTabId || base.some((tab) => tab.id === activeTabId)) return base;

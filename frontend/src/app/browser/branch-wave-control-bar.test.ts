@@ -11,6 +11,7 @@ import type { ActiveWaveTaskSummary } from '@shared/branch-orchestration';
 import {
   formatAttentionBadge,
   readProjectGridLayout,
+  resolveLiveGridDimensions,
   resolveSlotControlBarModel,
   writeProjectGridLayout,
   type GridLayoutMode,
@@ -159,4 +160,13 @@ test('T3: static contracts for ephemeral SSE, zero autoWatch interval, and CSS c
     hookSrc,
     /useActiveBranchWaveSummary[\s\S]*?queryFn:\s*\(\{\s*signal\s*\}\)\s*=>[\s\S]*?schema:\s*activeBranchWaveSummaryResponseSchema,\s*signal/,
   );
+});
+
+test('resolveLiveGridDimensions scales "all" mode automatically across 2x1, 2x2, 3x2, and 3x3 up to 9 slots', () => {
+  assert.deepEqual(resolveLiveGridDimensions('all', 2), { maxSlots: 2, cols: 2, rows: 1 });
+  assert.deepEqual(resolveLiveGridDimensions('all', 4), { maxSlots: 4, cols: 2, rows: 2 });
+  assert.deepEqual(resolveLiveGridDimensions('all', 5), { maxSlots: 5, cols: 3, rows: 2 });
+  assert.deepEqual(resolveLiveGridDimensions('all', 6), { maxSlots: 6, cols: 3, rows: 2 });
+  assert.deepEqual(resolveLiveGridDimensions('all', 8), { maxSlots: 8, cols: 3, rows: 3 });
+  assert.deepEqual(resolveLiveGridDimensions('all', 12), { maxSlots: 9, cols: 3, rows: 3 });
 });
