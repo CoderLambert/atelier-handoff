@@ -186,10 +186,13 @@ const rawImportTaskSchema = z.object({
   dependsOnTaskIds: z.array(z.string().trim().min(1)).optional().default([]),
 });
 
+const devStandardsSchema = z.array(z.string().trim().min(1).max(500)).max(24).optional();
+
 const rawImportWaveSchema = z.object({
   title: z.string().trim().min(1).max(240),
   parentBranch: z.string().trim().min(1).max(255).optional(),
   designDocPath: z.string().trim().min(1).max(1_024).nullable().optional(),
+  devStandards: devStandardsSchema,
   tasks: z.array(rawImportTaskSchema).min(1).max(MAX_TASKS_PER_WAVE),
 });
 
@@ -197,8 +200,21 @@ const rawImportEnvelopeSchema = z.object({
   defaultParentBranch: z.string().trim().min(1).max(255).optional(),
   parentBranch: z.string().trim().min(1).max(255).optional(),
   designDocPath: z.string().trim().min(1).max(1_024).nullable().optional(),
+  devStandards: devStandardsSchema,
   waves: z.array(rawImportWaveSchema).min(1).max(MAX_IMPORT_WAVES),
 });
+
+function mergeTaskPromptWithStandards(promptText: string, standards: readonly string[]): string {
+  if (standards.length === 0) return promptText;
+  const block = [
+    '【强制开发与验收规范】',
+    ...standards.map((rule, idx) => `${idx + 1}. ${rule}`),
+  ].join('\n');
+  const trimmed = promptText.trim();
+  if (!trimmed) return block.slice(0, 32_000);
+  if (trimmed.includes('【强制开发与验收规范】')) return trimmed;
+  return `${trimmed}\n\n${block}`.slice(0, 32_000);
+}
 
 const rawImportArraySchema = z.array(rawImportWaveSchema).min(1).max(MAX_IMPORT_WAVES);
 
@@ -229,6 +245,7 @@ export function parseBranchWaveImportJson(
   let rawWaves: z.infer<typeof rawImportWaveSchema>[];
   let envelopeParentBranch: string | undefined;
   let envelopeDesignDocPath: string | null | undefined;
+  let envelopeDevStandards: readonly string[] = [];
 
   if (Array.isArray(parsedJson)) {
     const arrRes = rawImportArraySchema.safeParse(parsedJson);
@@ -244,6 +261,7 @@ export function parseBranchWaveImportJson(
     rawWaves = envRes.data.waves;
     envelopeParentBranch = envRes.data.defaultParentBranch ?? envRes.data.parentBranch;
     envelopeDesignDocPath = envRes.data.designDocPath;
+    envelopeDevStandards = envRes.data.devStandards ?? [];
   } else {
     const singleRes = rawImportWaveSchema.safeParse(parsedJson);
     if (!singleRes.success) {
@@ -317,6 +335,10 @@ export function parseBranchWaveImportJson(
 
       const groupInfo = parseBranchNameGroup(rawTask.branchName);
       groupSet.add(groupInfo.groupKey);
+      const mergedStandards = [
+        ...envelopeDevStandards,
+        ...(wave.devStandards ?? []).filter((item) => !envelopeDevStandards.includes(item)),
+      ];
 
       tasks.push({
         ...(rawTask.id ? { id: rawTask.id } : {}),
@@ -327,7 +349,7 @@ export function parseBranchWaveImportJson(
         exclusivePaths: rawTask.exclusivePaths,
         sharedAppendPaths: rawTask.sharedAppendPaths,
         verificationCommands: rawTask.verificationCommands,
-        promptText: rawTask.promptText,
+        promptText: mergeTaskPromptWithStandards(rawTask.promptText, mergedStandards),
         dependsOnTaskIds: rawTask.dependsOnTaskIds,
       });
     }
@@ -367,6 +389,13 @@ export function buildBranchWaveImportTemplate(defaultParentBranch = 'main'): str
   const sample = {
     defaultParentBranch,
     designDocPath: 'docs/plans/example-plan.md',
+    devStandards: [
+      '严格执行 TDD（test-driven-development）：先编写失败单测（红灯），再写最小实现（绿灯），最后重构。',
+      '遵循 mature-solution-first 与代码规范：默认 TypeScript，禁止 any/as never/!，新增或修改文件必须维护 @file/@implementation/@updated 头部注释。',
+      '凡涉及 UI/前端组件改动，必须遵循 DESIGN.md 与 UI 三层 Skill（product-ui-architecture / ui-selection-controls / ui-ux-interaction-audit），复用 @components/ui/* 原语，并使用无头 Chromium 完成明暗双主题真实 DOM 截图验收（0 console error）。',
+      '推送前必须通过全量门禁：npm run check、npm run check:headers -- --base origin/main 及相关单测全绿。',
+      '提交前必须执行一次独立只读代码审查（independent-code-review / agy review），清零 Critical 与 Important 问题后再提交并推送目标分支。',
+    ],
     waves: [
       {
         title: 'Wave 1: 核心止血与边界加固',

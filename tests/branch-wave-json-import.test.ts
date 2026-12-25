@@ -161,6 +161,36 @@ describe('parseBranchWaveImportJson', () => {
     assert.equal(danglingDep.ok, false);
   });
 
+  it('merges top-level and wave-level devStandards into every task promptText', () => {
+    const res = parseBranchWaveImportJson(
+      JSON.stringify({
+        defaultParentBranch: 'main',
+        devStandards: ['严格执行 TDD', '推送前通过 npm run check 门禁'],
+        waves: [
+          {
+            title: 'Wave 1',
+            devStandards: ['执行 agy review 独立代码审查'],
+            tasks: [
+              {
+                title: 'T01',
+                branchName: 'fix/w1/t01-sample',
+                promptText: '实现核心修复。',
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    assert.equal(res.ok, true);
+    if (res.ok) {
+      const prompt = res.waves[0]?.tasks[0]?.promptText ?? '';
+      assert.match(prompt, /实现核心修复。/);
+      assert.match(prompt, /【强制开发与验收规范】/);
+      assert.match(prompt, /严格执行 TDD/);
+      assert.match(prompt, /执行 agy review 独立代码审查/);
+    }
+  });
+
   it('ignores any extra status fields in input JSON so waves remain strictly draft-only', () => {
     const res = parseBranchWaveImportJson(
       JSON.stringify({
