@@ -1,7 +1,7 @@
 /**
  * @file 编排云端 Web 会话的一键打开、语义注入、预填/自动发送及批量错峰启动。
  * @implementation 复用桌面内置浏览器多标签与 CDP 无障碍快照协议；遇登录墙停止等待人工接管，遇前端改版定位失败则降级返回剪贴板兜底状态。
- * @updated 2026-12-23T05:25:00-08:00
+ * @updated 2026-12-25T08:43:00-08:00
  */
 import type { DesktopBrowserToolName } from '#shared/desktop/browser.js';
 import { isOriginAllowed, type CloudSessionProvider } from './providers.js';
@@ -102,6 +102,16 @@ export function parseSnapshotUrl(text: string): string | undefined {
 
 export type EditablePromptState = 'already_present' | 'empty' | 'has_other_text';
 
+export interface EditablePromptInspection {
+  readonly state: EditablePromptState;
+  readonly refreshedRef?: string;
+}
+
+export function isStalePageRefError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return message.includes('该页面引用已失效');
+}
+
 const PROMPT_FINGERPRINT_LEN = 160;
 
 function normalizePromptText(raw: string): string {
@@ -135,13 +145,13 @@ function extractEditableSubtreeText(snapshotText: string): string {
   return normalizePromptText(parts.join(' '));
 }
 
-export async function inspectEditablePromptState(
+export async function inspectEditablePrompt(
   driver: CloudSessionBrowserDriver,
   tabId: string,
   inputRef: string,
   promptText: string,
   signal?: AbortSignal,
-): Promise<EditablePromptState> {
+): Promise<EditablePromptInspection> {
   try {
     const snap = await driver.invoke(
       {
@@ -151,18 +161,32 @@ export async function inspectEditablePromptState(
       },
       signal,
     );
-    const existing = extractEditableSubtreeText(snap.text ?? '');
-    if (!existing) return 'empty';
+    const snapText = snap.text ?? '';
+    // snapshotAccessibilityTree(rootRef) clears prior revision refs and mints a fresh ref for the root node.
+    const refreshedRef = parseSnapshotFirstRef(snapText);
+    const existing = extractEditableSubtreeText(snapText);
+    if (!existing) return { state: 'empty', refreshedRef };
     const targetNorm = normalizePromptText(promptText);
     const fingerprint = targetNorm.slice(0, PROMPT_FINGERPRINT_LEN);
     if (fingerprint && existing.includes(fingerprint)) {
-      return 'already_present';
+      return { state: 'already_present', refreshedRef };
     }
-    return 'has_other_text';
+    return { state: 'has_other_text', refreshedRef };
   } catch {
     // Graceful fallback when rootRef read fails due to site AXTree changes (ADR 5.4)
-    return 'empty';
+    return { state: 'empty' };
   }
+}
+
+export async function inspectEditablePromptState(
+  driver: CloudSessionBrowserDriver,
+  tabId: string,
+  inputRef: string,
+  promptText: string,
+  signal?: AbortSignal,
+): Promise<EditablePromptState> {
+  const inspected = await inspectEditablePrompt(driver, tabId, inputRef, promptText, signal);
+  return inspected.state;
 }
 
 function parseSnapshotFirstMatch(text: string): { ref?: string; line?: string } {
@@ -350,28 +374,41 @@ export async function launchCloudSession(
     };
   }
 
-  const promptState = await inspectEditablePromptState(
-    driver,
-    tabId,
-    located.ref,
-    promptText,
-    signal,
-  );
+  const inspection = await inspectEditablePrompt(driver, tabId, located.ref, promptText, signal);
   let urlAfterType = currentUrl;
-  if (promptState !== 'already_present') {
-    const typed = await driver.invoke(
-      {
-        name: 'browser_type',
-        tabId,
-        args: {
-          target: located.ref,
-          text: promptText,
-          clear: promptState === 'has_other_text',
-          submit: false,
+  if (inspection.state !== 'already_present') {
+    let targetRef = inspection.refreshedRef ?? located.ref;
+    const typeWithRef = (ref: string) =>
+      driver.invoke(
+        {
+          name: 'browser_type',
+          tabId,
+          args: {
+            target: ref,
+            text: promptText,
+            clear: inspection.state === 'has_other_text',
+            submit: false,
+          },
         },
-      },
-      signal,
-    );
+        signal,
+      );
+    let typed: { text?: string; png?: string };
+    try {
+      typed = await typeWithRef(targetRef);
+    } catch (error) {
+      if (!isStalePageRefError(error)) throw error;
+      const relocated = await findFirstRefWithRetries(
+        driver,
+        tabId,
+        provider.inputFindQueries,
+        2,
+        pollIntervalMs,
+        signal,
+      );
+      if (!relocated.ref) throw error;
+      targetRef = relocated.ref;
+      typed = await typeWithRef(targetRef);
+    }
     urlAfterType = parseSnapshotUrl(typed.text ?? '') ?? currentUrl;
   }
 

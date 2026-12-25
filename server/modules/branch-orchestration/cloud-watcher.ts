@@ -19,7 +19,8 @@ import type {
   CloudSessionProvider,
 } from '#server/modules/cloud-sessions/index.js';
 import {
-  inspectEditablePromptState,
+  inspectEditablePrompt,
+  isStalePageRefError,
   parseSnapshotFirstRef,
   parseSnapshotUrl,
 } from '#server/modules/cloud-sessions/index.js';
@@ -611,27 +612,49 @@ export async function sendCloudFollowUpPrompt(options: {
     );
   }
 
-  const promptState = await inspectEditablePromptState(
+  const inspection = await inspectEditablePrompt(
     options.driver,
     options.tabId,
     inputRef,
     trimmedPrompt,
     options.signal,
   );
-  if (promptState !== 'already_present') {
-    await options.driver.invoke(
-      {
-        name: 'browser_type',
-        tabId: options.tabId,
-        args: {
-          ref: inputRef,
-          text: trimmedPrompt,
-          clear: promptState === 'has_other_text',
-          submit: false,
+  if (inspection.state !== 'already_present') {
+    const typeWithRef = (ref: string) =>
+      options.driver.invoke(
+        {
+          name: 'browser_type',
+          tabId: options.tabId,
+          args: {
+            ref,
+            text: trimmedPrompt,
+            clear: inspection.state === 'has_other_text',
+            submit: false,
+          },
         },
-      },
-      options.signal,
-    );
+        options.signal,
+      );
+    const initialRef = inspection.refreshedRef ?? inputRef;
+    try {
+      await typeWithRef(initialRef);
+    } catch (error) {
+      if (!isStalePageRefError(error)) throw error;
+      let relocatedRef: string | undefined;
+      for (const query of options.provider.inputFindQueries) {
+        const snap = await options.driver.invoke(
+          {
+            name: 'browser_snapshot',
+            tabId: options.tabId,
+            args: { find: query },
+          },
+          options.signal,
+        );
+        relocatedRef = parseSnapshotFirstRef(snap.text ?? '');
+        if (relocatedRef) break;
+      }
+      if (!relocatedRef) throw error;
+      await typeWithRef(relocatedRef);
+    }
   }
 
   // Give SPA frameworks a short tick to enable the Send button after Input.insertText.

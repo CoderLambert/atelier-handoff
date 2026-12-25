@@ -296,6 +296,77 @@ describe('launchCloudSession', () => {
     assert.equal(result.tabId, tabId);
     assert.equal(result.promptText, 'Prompt that must be preserved for clipboard fallback.');
   });
+  test('uses refreshed ref from rootRef snapshot when CDP clears prior revision refs before browser_type', async () => {
+    const tabId = randomUUID();
+    let revision = 0;
+    const activeRefs = new Set<string>();
+    const typedTargets: string[] = [];
+
+    const driver: CloudSessionBrowserDriver = {
+      async invoke(call) {
+        if (call.name === 'browser_open_tab') {
+          return {
+            text: `tabId: ${tabId}\n已打开 https://gemini.google.com/app\n页面标题：Gemini`,
+          };
+        }
+        if (call.name === 'browser_snapshot') {
+          const rootRef = typeof call.args.rootRef === 'string' ? call.args.rootRef : undefined;
+          if (rootRef) {
+            if (!activeRefs.has(rootRef)) {
+              throw new Error('该页面引用已失效，请重新读取页面。');
+            }
+            // Mirror desktop/browser/cdp-snapshot.mts:430 (refs.clear() + new revision ref).
+            revision += 1;
+            activeRefs.clear();
+            const refreshed = `r${revision}-1`;
+            activeRefs.add(refreshed);
+            return {
+              text: [
+                'url: https://gemini.google.com/app',
+                'title: Gemini',
+                `- textbox "Enter a prompt here" [ref=${refreshed}] [editable]`,
+              ].join('\n'),
+            };
+          }
+          revision += 1;
+          activeRefs.clear();
+          const foundRef = `r${revision}-1`;
+          activeRefs.add(foundRef);
+          return {
+            text: [
+              'url: https://gemini.google.com/app',
+              'title: Gemini',
+              'matches: 1',
+              `- textbox "Enter a prompt here" [ref=${foundRef}] [editable]`,
+            ].join('\n'),
+          };
+        }
+        if (call.name === 'browser_type') {
+          const target = String(call.args.target ?? call.args.ref ?? '');
+          typedTargets.push(target);
+          if (!activeRefs.has(target)) {
+            throw new Error('该页面引用已失效，请重新读取页面。');
+          }
+          return { text: 'url: https://gemini.google.com/app\n已输入文本。' };
+        }
+        throw new Error(`Unexpected call: ${call.name}`);
+      },
+    };
+
+    const res = await launchCloudSession(
+      {
+        branchName: 'fix/arch-w1/t01-terminal-query-api',
+        promptText: 'Implement T01 with TDD.',
+        provider: geminiWebProvider,
+        mode: 'prefill',
+        pollIntervalMs: 1,
+      },
+      driver,
+    );
+
+    assert.equal(res.status, 'prefilled');
+    assert.deepEqual(typedTargets, ['r2-1']);
+  });
 });
 
 describe('launchCloudSessionBatch', () => {
