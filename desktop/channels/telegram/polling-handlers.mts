@@ -198,7 +198,7 @@ export function registerTelegramHandlers({
     if (voiceAsset && isOwnerPrivate && lifecycle?.transcribeTelegramVoice) {
       const chatIdStr = String(chat.id);
       if (!(await isPairedMediaChat(chatIdStr))) {
-        await dispatch(ctx, msg.caption?.trim() || '[voice]');
+        await dispatch(ctx, '[voice]');
         return;
       }
       startTyping(chatIdStr);
@@ -228,7 +228,7 @@ export function registerTelegramHandlers({
     ) {
       const chatIdStr = String(chat.id);
       if (!(await isPairedMediaChat(chatIdStr))) {
-        await dispatch(ctx, msg.caption?.trim() || '[media]');
+        await dispatch(ctx, '[media]');
         return;
       }
       try {

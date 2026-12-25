@@ -94,6 +94,12 @@ test('sanitizeTelegramError redacts literal bot token and /bot<token> URL segmen
   const sanitized = sanitizeTelegramError(err, token);
   assert.doesNotMatch(sanitized, /AAH_secret_token_value_1234567890/u);
   assert.match(sanitized, /\[REDACTED\]/u);
+  const encoded = sanitizeTelegramError(
+    new Error(`proxy error /bot${encodeURIComponent(token)}/file`),
+    token,
+  );
+  assert.doesNotMatch(encoded, /AAH_secret_token_value_1234567890/u);
+  assert.match(encoded, /\[REDACTED\]/u);
 });
 
 test('unpaired private voice message is blocked BEFORE file download and STT transcription', async () => {
@@ -681,4 +687,167 @@ test('PairingGuard deduplicates repeated pairing broadcasts for same chatId and 
 
   const pendingIds = guard.listPending('telegram').map((p) => p.chatId);
   assert.deepEqual(pendingIds, ['chat-2', 'chat-3', 'chat-4']);
+});
+
+test('unpaired media with slash-command caption still routes through admitTelegram with pairingOnly=true', async () => {
+  const token = '123456789:AAH_caption_bypass_guard';
+  let admitCalled = false;
+  let reserveCalled = false;
+  let fetchCalled = false;
+  const emitted: InboundMessage[] = [];
+
+  const mockFetch: typeof fetch = async () => {
+    fetchCalled = true;
+    return new Response('{}', { status: 200 });
+  };
+  const bot = createMockBot(token, mockFetch);
+  const lifecycle: NonNullable<TelegramClientOptions['lifecycle']> & {
+    listBindings: () => Promise<ChannelBinding[]>;
+  } = {
+    connectTelegram: async () => {},
+    admitTelegram: async () => {
+      admitCalled = true;
+      return { paired: false, rejected: false };
+    },
+    nextTelegramDelivery: async () => [],
+    claimTelegramDelivery: async () => false,
+    finishTelegramDelivery: async () => {},
+    stopTelegram: async () => false,
+    reserveTelegramControl: async () => {
+      reserveCalled = true;
+      return true;
+    },
+    finishTelegramControl: async () => {},
+    listBindings: async () => [],
+    getChannelSession: async () => ({ atelierSessionId: 'stale' }),
+    uploadSessionAttachment: async () => ({ id: 'att-1', name: 'a.jpg' }),
+  };
+
+  registerTelegramHandlers({
+    bot,
+    trimmed: token,
+    me: bot.botInfo,
+    identity: { botId: '999', generation: '11111111-1111-4111-8111-111111111111' },
+    lifecycle,
+    client: { fetch: mockFetch, lifecycle, translate: (key) => key },
+    emitMessage: async (inbound) => {
+      emitted.push(inbound);
+    },
+    send: async () => ({ messageId: '1' }),
+    startTyping: () => {},
+    stopTyping: () => {},
+  });
+
+  const update = createPhotoUpdate(777009, 209);
+  await bot.handleUpdate({
+    ...update,
+    message: {
+      ...update.message,
+      caption: '/menu',
+    },
+  });
+
+  assert.equal(fetchCalled, false);
+  assert.equal(admitCalled, true, 'must route through admitTelegram');
+  assert.equal(reserveCalled, false, 'slash-command caption must not enter control branch');
+  assert.equal(emitted.length, 1);
+  assert.equal(emitted[0]?.pairingOnly, true);
+});
+
+test('downloadTelegramFile rejects oversized Content-Length before reading body stream', async () => {
+  const token = '123456789:AAH_content_length_guard';
+  const sent: Array<{ chatId: string; text: string }> = [];
+  let pullCalled = false;
+  let cancelCalled = false;
+
+  const mockFetch: typeof fetch = async (input) => {
+    const url = typeof input === 'string' ? input : input.toString();
+    if (url.includes('/getFile')) {
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          result: { file_id: 'voice-file-1', file_path: 'voice/huge.oga' },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }
+    const stream = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          pullCalled = true;
+          controller.close();
+        },
+        cancel() {
+          cancelCalled = true;
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    return new Response(stream, {
+      status: 200,
+      headers: { 'content-length': String(10_000_000) },
+    });
+  };
+
+  const bot = createMockBot(token, mockFetch);
+  const lifecycle: NonNullable<TelegramClientOptions['lifecycle']> & {
+    listBindings: () => Promise<ChannelBinding[]>;
+  } = {
+    connectTelegram: async () => {},
+    admitTelegram: async () => ({ paired: true, rejected: false }),
+    nextTelegramDelivery: async () => [],
+    claimTelegramDelivery: async () => false,
+    finishTelegramDelivery: async () => {},
+    stopTelegram: async () => false,
+    reserveTelegramControl: async () => true,
+    finishTelegramControl: async () => {},
+    listBindings: async () => [
+      {
+        id: 'b-1',
+        channel: 'telegram',
+        chatId: '777010',
+        label: 'Owner',
+        username: null,
+        createdAt: new Date().toISOString(),
+      },
+    ],
+    transcribeTelegramVoice: async () => ({ text: 'ok', model: 'gemini' }),
+  };
+
+  registerTelegramHandlers({
+    bot,
+    trimmed: token,
+    me: bot.botInfo,
+    identity: { botId: '999', generation: '11111111-1111-4111-8111-111111111111' },
+    lifecycle,
+    client: { fetch: mockFetch, lifecycle, translate: (key) => key },
+    emitMessage: async () => {},
+    send: async (chatId, text) => {
+      sent.push({ chatId, text });
+      return { messageId: '1' };
+    },
+    startTyping: () => {},
+    stopTyping: () => {},
+  });
+
+  await bot.handleUpdate(createVoiceUpdate(777010, 210));
+
+  assert.equal(pullCalled, false, 'must reject on Content-Length without pulling body stream');
+  assert.equal(cancelCalled, true, 'must cancel body stream on oversized Content-Length');
+  assert.match(sent[0]?.text ?? '', /超过 6MB 限制/u);
+});
+
+test('createRemoteRebuildController releases lock when resolveSourceDir rejects', async () => {
+  const controller = createRemoteRebuildController({
+    packaged: false,
+    resolveSourceDir: async () => {
+      throw new Error('disk failure');
+    },
+    send: async () => {},
+    restart: async () => {},
+    flushDelayMs: 0,
+  });
+
+  await assert.rejects(() => controller.trigger('chat-err'), /disk failure/u);
+  assert.equal(controller.isRunning(), false, 'lock must be released when resolveSourceDir throws');
 });

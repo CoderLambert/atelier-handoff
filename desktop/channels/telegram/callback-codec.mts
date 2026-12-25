@@ -100,8 +100,12 @@ export function sanitizeTelegramError(error: unknown, token?: string): string {
   const trimmedToken = token?.trim();
   if (trimmedToken) {
     message = message.split(trimmedToken).join('[REDACTED]');
+    const encodedToken = encodeURIComponent(trimmedToken);
+    if (encodedToken !== trimmedToken) {
+      message = message.split(encodedToken).join('[REDACTED]');
+    }
   }
-  message = message.replace(/\/bot\d+:[A-Za-z0-9_-]+/gu, '/bot[REDACTED]');
-  message = message.replace(/\bbot\d+:[A-Za-z0-9_-]{16,}/gu, 'bot[REDACTED]');
+  message = message.replace(/\/bot\d+(?::|%3A)[A-Za-z0-9_-]+/giu, '/bot[REDACTED]');
+  message = message.replace(/\bbot\d+(?::|%3A)[A-Za-z0-9_-]{16,}/giu, 'bot[REDACTED]');
   return message;
 }
