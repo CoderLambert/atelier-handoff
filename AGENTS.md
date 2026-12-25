@@ -65,6 +65,13 @@
 - **主会话与子代理**：主会话负责取舍、跨模块契约、最终验收与 Git。委派子代理需写明范围、交付物与证据，按当前环境或用户指定配置运行，并附带：「禁止执行任何 git 命令（不 commit、不建分支、不 add），git 由主会话按项目规则统一安排。」
 - **记录沉淀**：阶段结束更新执行日志；影响进程边界、控制权、数据根或发布承诺的决策在同一变更中记录决策与回退路径。历史证据归 `docs/evidence/`，`prototype/` 仅作设计参考。
 
+## 共享终端与交互操作
+
+- **场景选路**：单测、`npm run check`、git、构建等无状态命令一律走原生 `Bash`（已自动注入非交互防分页环境变量）；共享终端（`terminal_list` / `terminal_snapshot` / `terminal_wait_any` / `terminal_input`）专用于长驻服务（`next dev`、watch）与人工实时可见的交互任务。
+- **原子发送与就绪等待**：向共享终端发命令优先用 `{ type: "text", value: "...", appendEnter: true }` 一次发完文本与回车，并同轮传 `waitForIdle`、`patterns`、`sinceHash` 或 `maxSilenceMs`，禁止拆步漏回车或用 `sleep` 盲等。
+- **忙碌与密码守卫**：遇到 `reason="busy"`（`blockedByBusyCommand=true`）立即停手，不要向运行中的前台服务灌命令（中断发 `Ctrl+C`，确需向运行中 REPL 发输入才显式传 `allowWhileBusy=true`，新命令改走原生 `Bash` 或空闲终端）；遇 `awaiting_password` 立即停手请用户输入密码。
+- **排障边界**：优先写最小复现单测 + 日志或使用浏览器工具，不要在终端里模拟键盘操控编辑器或调试器。
+
 <!-- OPENWIKI:START -->
 
 ## OpenWiki

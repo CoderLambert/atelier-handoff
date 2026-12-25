@@ -411,3 +411,14 @@ test(
     }
   },
 );
+
+test('hostEnvironment injects non-interactive anti-hang variables for agent commands', () => {
+  const env = hostEnvironment({ PATH: '/usr/bin' }, 'linux');
+  assert.equal(env.PAGER, 'cat');
+  assert.equal(env.GIT_PAGER, 'cat');
+  assert.equal(env.GIT_TERMINAL_PROMPT, '0');
+  assert.equal(env.GIT_EDITOR, 'true');
+  assert.equal(env.GIT_ASKPASS, '');
+  assert.equal(env.GH_PROMPT_DISABLED, '1');
+  assert.equal(env.PYTHONUNBUFFERED, '1');
+});

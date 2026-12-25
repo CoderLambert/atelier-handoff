@@ -1,7 +1,7 @@
 /**
  * @file 配置桌面本机执行所用的 SDK 工具、环境和项目指令。
  * @implementation 在 Claude 原生预设追加工作台指令与排查纪律，跨平台按白名单透传宿主环境变量（含会话寻址、XDG 目录、Windows Git Bash 与系统根目录），并安全读取项目协作指令。
- * @updated 2026-12-24T23:55:00+08:00
+ * @updated 2026-12-25T12:45:00+08:00
  */
 import { closeSync, fstatSync, readSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
@@ -35,7 +35,7 @@ const nativeInstructions = `你在用户的本机桌面工作台运行。当前�
 const toolRoundTripGuidance =
   '互不依赖的只读检查在同一轮发出所需工具调用，例如并行读取已知文件或查询互不影响的本机状态。先复用已有且仍有效的结果。依赖前一步结果时，等前置步骤完成后根据回执决定下一步。';
 const terminalRoutingGuidance =
-  '无状态单次命令优先使用原生 Bash；当任务涉及用户右侧共享终端、交互式 TUI（如 nvim/tmux）、长驻服务或持续命令监控时，直接使用 terminal_list / terminal_snapshot / terminal_wait_any / terminal_input。监控长耗时命令时优先一次传入 waitForIdle、patterns、sinceHash、maxSilenceMs 与较大 timeoutMs（如 60000–180000）减少轮询，同时盯多个终端时使用 terminal_wait_any（非 OSC 常驻服务用 patterns/maxSilenceMs，勿用 waitForIdle）；遇 awaiting_password 立即停手并请用户在终端内输入密码。';
+  '无状态单次命令（单测、check、git、构建）一律优先使用原生 Bash（已默认禁用分页器与交互提示，勿占用共享终端）；仅在涉及用户右侧共享终端里的长驻服务（如 dev server/watch）或需要人类实时观察的交互任务时，使用 terminal_list / terminal_snapshot / terminal_wait_any / terminal_input。向共享终端发命令时，优先用 { type: "text", value: "...", appendEnter: true } 一次发完文本与回车，并同轮传入 waitForIdle、patterns、sinceHash、maxSilenceMs 与较大 timeoutMs（如 60000–180000）减少轮询；同时盯多个终端时使用 terminal_wait_any（非 OSC 常驻服务用 patterns/maxSilenceMs，勿用 waitForIdle）。遇 reason="busy"（blockedByBusyCommand=true）立即停手，切勿向运行中服务强行灌命令（中断发 Ctrl+C，确需向运行中 REPL 发输入才显式传 allowWhileBusy=true，新命令改走原生 Bash 或空闲终端）；遇 awaiting_password 立即停手并请用户在终端内输入密码。排障优先写最小复现单测与日志或使用浏览器工具，不要在终端里模拟键盘操控编辑器或调试器。';
 
 export function nativeSdkOptions(
   planGuidance = '',
@@ -152,6 +152,13 @@ export function hostEnvironment(
   const env: NodeJS.ProcessEnv = {
     HOME: homedir(),
     ...(defaultShell ? { SHELL: defaultShell } : {}),
+    PAGER: 'cat',
+    GIT_PAGER: 'cat',
+    GIT_TERMINAL_PROMPT: '0',
+    GIT_EDITOR: 'true',
+    GIT_ASKPASS: '',
+    GH_PROMPT_DISABLED: '1',
+    PYTHONUNBUFFERED: '1',
   };
   // The SDK has its own configuration directory and gateway credentials.
   for (const key of HOST_ENV_ALLOWLIST) {

@@ -1,15 +1,18 @@
 /**
  * @file 实现面向 Agent 的共享终端受控输入驱动器。
  * @implementation 支持 DECCKM (SS3/CSI) 方向键自动切换、F1..F12 与修饰方向键、单字符与 Ctrl/Alt 组合键、key.repeat 重复限额、text 逐字符敲键（delayMs）、防逃逸 Bracketed Paste、透传等待条件与三段式敏感密码提示阻断。
- * @updated 2026-12-24T23:55:00+08:00
+ * @updated 2026-12-25T12:45:00+08:00
  */
 import { AppError } from '#shared/errors.js';
-import type {
-  TerminalInputAction,
-  TerminalInputKey,
-  TerminalInputOptions,
-  TerminalInputResult,
-  TerminalModesSnapshot,
+import {
+  isBusyInterruptAction,
+  isTerminalBusyForInput,
+  TERMINAL_BUSY_HINT,
+  type TerminalInputAction,
+  type TerminalInputKey,
+  type TerminalInputOptions,
+  type TerminalInputResult,
+  type TerminalModesSnapshot,
 } from '#shared/terminal/agent.js';
 import { isTerminalRunning, type TerminalInstance } from '../terminal-instance.js';
 import { buildPatternsMatcher, captureTerminalSnapshot } from './observer.js';
@@ -299,6 +302,34 @@ export async function sendTerminalInput(
     throw new AppError('TERMINAL_NOT_RUNNING', '终端未处于运行状态，无法写入输入。', 409);
   }
 
+  if (!options.allowWhileBusy && !options.actions.every(isBusyInterruptAction)) {
+    const busyState = await entry.enqueue(() => {
+      const osc = entry.screen?.oscState();
+      return {
+        commandPhase: osc?.phase ?? ('unknown' as const),
+        bufferType: entry.screen?.bufferType() ?? ('normal' as const),
+        awaitingPasswordPrompt: entry.screen?.isAwaitingPasswordPrompt() ?? false,
+        awaitingInputPrompt: entry.screen?.isAwaitingInputPrompt() ?? false,
+      };
+    });
+    if (isTerminalBusyForInput(busyState)) {
+      const snap = await captureTerminalSnapshot(entry, {
+        view: options.view,
+        maxLines: options.maxLines,
+        settleMs: 0,
+        signal,
+      });
+      return {
+        ...snap,
+        reason: 'busy',
+        executedActions: 0,
+        blockedByPasswordPrompt: false,
+        blockedByBusyCommand: true,
+        busyHint: TERMINAL_BUSY_HINT,
+      };
+    }
+  }
+
   let executedActions = 0;
 
   for (let i = 0; i < options.actions.length; i++) {
@@ -357,6 +388,13 @@ export async function sendTerminalInput(
           await abortableDelay(action.delayMs, signal);
         }
       }
+      if (action.appendEnter) {
+        const exitedAfterEnter = await writeToProcess(entry, '\r', options, executedActions);
+        if (exitedAfterEnter) return exitedAfterEnter;
+        if (i + 1 < options.actions.length) {
+          await abortableDelay(POST_ENTER_YIELD_MS, signal);
+        }
+      }
       executedActions++;
       continue;
     }
@@ -392,6 +430,13 @@ export async function sendTerminalInput(
 
     const exitedResult = await writeToProcess(entry, payload, options, executedActions);
     if (exitedResult) return exitedResult;
+    if (action.type === 'text' && action.appendEnter) {
+      const exitedAfterEnter = await writeToProcess(entry, '\r', options, executedActions);
+      if (exitedAfterEnter) return exitedAfterEnter;
+      if (i + 1 < options.actions.length) {
+        await abortableDelay(POST_ENTER_YIELD_MS, signal);
+      }
+    }
     executedActions++;
   }
 

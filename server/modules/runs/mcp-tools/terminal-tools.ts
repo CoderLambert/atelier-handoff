@@ -1,11 +1,14 @@
 /**
  * @file 注册面向 Agent 的共享人工终端 MCP 工具（terminal_list / terminal_snapshot / terminal_wait_any / terminal_input）。
  * @implementation 强制 atelier.terminal 插件注册期与执行期双重门禁、read/command 能力检查、会话隔离、凭据脱敏与 24K 字符上限；支持 300s 长任务监控、多模式与 sinceHash 去重、key.repeat 与审批前参数校验。
- * @updated 2026-12-24T23:55:00+08:00
+ * @updated 2026-12-25T12:45:00+08:00
  */
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
 import {
+  isBusyInterruptAction,
+  isTerminalBusyForInput,
+  TERMINAL_BUSY_HINT,
   TERMINAL_NAMED_KEYS,
   type AgentTerminalListItem,
   type TerminalInputAction,
@@ -69,9 +72,15 @@ const terminalInputActionSchema = z.discriminatedUnion('type', [
         .describe(
           'Optional per-character typing delay in ms (1..200) to type one character at a time (useful for modal TUI / vim command sequences).',
         ),
+      appendEnter: z
+        .boolean()
+        .optional()
+        .describe(
+          'Append Enter (\r) atomically after typing value so shell commands execute in one action without risking a missed Enter.',
+        ),
     })
     .describe(
-      'Type raw unbracketed keystrokes (NOT bracketed paste). Use for shell commands, vim insert-mode text, or Ex commands like ":w".',
+      'Type raw unbracketed keystrokes (NOT bracketed paste). For shell commands, pass appendEnter=true to send text and Enter atomically.',
     ),
   z
     .object({
@@ -207,13 +216,14 @@ function formatActionItem(action: TerminalInputAction): string {
   const compact = action.value.replace(/\r/g, '\\r').replace(/\n/g, '\\n');
   const points = Array.from(compact);
   const delaySuffix = action.type === 'text' && action.delayMs ? `, ${action.delayMs}ms/char` : '';
+  const enterSuffix = action.type === 'text' && action.appendEnter ? ' + Enter' : '';
   if (points.length <= 240) {
-    return `${action.type}(${JSON.stringify(compact)}${delaySuffix})`;
+    return `${action.type}(${JSON.stringify(compact)}${delaySuffix}${enterSuffix})`;
   }
   const head = points.slice(0, 120).join('');
   const tail = points.slice(-80).join('');
   const totalBytes = Buffer.byteLength(action.value, 'utf8');
-  return `${action.type}(${JSON.stringify(head)} …[${totalBytes}B total]… ${JSON.stringify(tail)}${delaySuffix})`;
+  return `${action.type}(${JSON.stringify(head)} …[${totalBytes}B total]… ${JSON.stringify(tail)}${delaySuffix}${enterSuffix})`;
 }
 
 function assertPatternsValidBeforeApproval(
@@ -674,7 +684,7 @@ export function registerTerminalTools(
   mcpTools.push(
     custom(
       'terminal_input',
-      'Send controlled interactive input actions to a running shared terminal in this session and return a post-input snapshot. Choose action types carefully: use "key" for single or repeated keystrokes (supports repeat 1..50, vim/TUI normal-mode chars like "G"/"o", F1..F12, Ctrl/Alt+Arrows, Ctrl+A..Z, Alt+<char>, automatic DECCKM); use "text" for raw unbracketed typing (optional delayMs); use "paste" for literal bracketed paste. Optionally pass waitForIdle/pattern/patterns/maxSilenceMs/timeoutMs (up to 300000ms) to send and wait in a single turn. Main agent in edit mode only; automatically stops on password prompts (Ctrl+C and Escape remain allowed).',
+      'Send controlled interactive input actions to a running shared terminal in this session and return a post-input snapshot. For shell commands, prefer { type: "text", value: "...", appendEnter: true } with waitForIdle/patterns/maxSilenceMs to send and wait atomically without forgetting Enter. Use "key" for single/repeated keystrokes and "paste" for literal bracketed paste. Automatically blocks with reason="busy" if a foreground command is already executing in the normal buffer (Ctrl+C/Escape/Ctrl+D/Ctrl+Z remain allowed; pass allowWhileBusy=true only when intentionally feeding a running REPL/process) and stops on password prompts.',
       {
         terminalId: z
           .uuid()
@@ -685,6 +695,12 @@ export function registerTerminalTools(
           .min(1)
           .max(MAX_INPUT_ACTIONS)
           .describe('Ordered batch of 1..20 input actions (text, paste, key, wait).'),
+        allowWhileBusy: z
+          .boolean()
+          .optional()
+          .describe(
+            'Allow non-interrupt input while OSC reports a foreground command executing in the normal buffer (e.g. a running REPL). Defaults to false to prevent accidentally typing into running dev servers.',
+          ),
         settleMs: z
           .number()
           .int()
@@ -796,11 +812,37 @@ export function registerTerminalTools(
           };
         }
 
-        // Local approval gate: non-native runs fail closed if approve channel is absent.
-        if (!host.native) {
-          if (!host.approve) {
-            throw new AppError('FORBIDDEN', '当前运行环境缺少审批通道，禁止向终端写入输入。', 403);
-          }
+        if (!host.native && !host.approve) {
+          throw new AppError('FORBIDDEN', '当前运行环境缺少审批通道，禁止向终端写入输入。', 403);
+        }
+
+        // Stage 1b: Pre-approval foreground busy guard (only interrupts/Enter/wait or allowWhileBusy bypass).
+        if (
+          !args.allowWhileBusy &&
+          !args.actions.every(isBusyInterruptAction) &&
+          isTerminalBusyForInput(target)
+        ) {
+          const snap = await terminals.snapshot(sessionId, target.terminalId, {
+            view: args.view,
+            maxLines: args.maxLines,
+            settleMs: 0,
+            signal,
+          });
+          const { text, charTruncated } = sanitizeTerminalText(snap.text);
+          return {
+            ...snap,
+            reason: 'busy' as const,
+            truncated: snap.truncated || charTruncated,
+            text,
+            executedActions: 0,
+            blockedByPasswordPrompt: false,
+            blockedByBusyCommand: true,
+            busyHint: TERMINAL_BUSY_HINT,
+          };
+        }
+
+        // Local approval gate: non-native runs require explicit user approval.
+        if (!host.native && host.approve) {
           await host.approve(
             {
               toolCallId,
@@ -821,6 +863,7 @@ export function registerTerminalTools(
 
         const result = await terminals.sendInput(sessionId, target.terminalId, {
           actions: args.actions,
+          allowWhileBusy: args.allowWhileBusy,
           settleMs: args.settleMs,
           waitForIdle: args.waitForIdle,
           pattern: args.pattern,

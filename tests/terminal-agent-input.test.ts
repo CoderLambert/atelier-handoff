@@ -424,7 +424,7 @@ test('sendInput halts mid-batch on password prompt after Enter, handles mid-batc
 
     const proc = fake.processes[0];
     assert.ok(proc);
-    proc.output('\x1b]133;C\x07$ ');
+    proc.output('\x1b]133;A\x07$ ');
     await sink.frame('output');
 
     // Intercept Enter write to emit sudo password prompt before action #3 runs
@@ -432,7 +432,7 @@ test('sendInput halts mid-batch on password prompt after Enter, handles mid-batc
     proc.write = (data: string | Buffer) => {
       origWrite(data);
       if (data === '\r') {
-        proc.output('\r\n[sudo] lambert 的密码：');
+        proc.output('\x1b]133;C\x07\r\n[sudo] lambert 的密码：');
       }
     };
 
@@ -453,7 +453,7 @@ test('sendInput halts mid-batch on password prompt after Enter, handles mid-batc
 
     // AbortSignal cancels wait action cleanly
     proc.write = origWrite;
-    proc.output('\r\nok\r\n');
+    proc.output('\r\nok\r\n\x1b]133;D;0\x07$ ');
     await sink.frame('output');
     const ac = new AbortController();
     const waitPromise = manager.sendInput(f.session.id, terminalId, {
@@ -558,7 +558,7 @@ test('review hardening: full key table, pre-approval 16KB cap, head+tail preview
         liveCwd: '/repo',
         remoteHost: null,
         bufferType: 'normal',
-        commandPhase: 'executing',
+        commandPhase: 'prompt',
         lastExitCode: null,
         exitCode: null,
         awaitingPasswordPrompt: awaitingPassword,
@@ -1124,4 +1124,294 @@ test('Phase 2.5: F1..F12, Ctrl/Alt arrows, Alt+Backspace, key.repeat caps/previe
       : '';
   assert.match(String(controlledAppend), /terminal_input/);
   assert.match(String(controlledAppend), /maxSilenceMs/);
+});
+
+test('text.appendEnter atomically sends text + Enter and renders + Enter in approval preview', async () => {
+  const f = await terminalFixture();
+  const fake = processDoubleProvider();
+  const manager = new TerminalManager({
+    store: f.store,
+    worktrees: f.worktrees,
+    supported: true,
+    isSessionDeleting: () => false,
+    processProvider: fake.provider,
+  });
+  try {
+    const runtimeId = manager.capabilities().runtimeId;
+    const tid = randomUUID();
+    await manager.create(f.session.id, {
+      runtimeId,
+      terminalId: tid,
+      expectedWorkspaceId: null,
+      cols: 80,
+      rows: 10,
+    });
+    const sink = new TerminalSink();
+    const attachment = manager.attach(f.session.id, tid, sink);
+    const snapFrame = await sink.frame('snapshot');
+    attachment.receive({
+      type: 'ready',
+      attachmentId: attachment.attachmentId,
+      seq: snapFrame.seq,
+    });
+    await sink.frame('readyAccepted');
+
+    const proc = fake.processes[0];
+    assert.ok(proc);
+    proc.output('\x1b]133;A\x07$ ');
+    await sink.frame('output');
+
+    // Batch text with appendEnter: true sends text then '\r' in a single action
+    const sendPromise = manager.sendInput(f.session.id, tid, {
+      actions: [{ type: 'text', value: 'echo atomic', appendEnter: true }],
+      waitForIdle: true,
+      timeoutMs: 5_000,
+    });
+    setTimeout(() => {
+      proc.output('\x1b]133;C\x07atomic\r\n\x1b]133;D;0\x07$ ');
+    }, 80);
+    const res = await sendPromise;
+    assert.equal(res.executedActions, 1);
+    assert.equal(res.reason, 'idle');
+    assert.equal(res.lastExitCode, 0);
+    assert.deepEqual(proc.writes, ['echo atomic', '\r']);
+
+    // Char-by-char delayMs with appendEnter: true types each char then '\r'
+    proc.writes.length = 0;
+    const delayedRes = await manager.sendInput(f.session.id, tid, {
+      actions: [{ type: 'text', value: 'hi', delayMs: 5, appendEnter: true }],
+      settleMs: 50,
+      timeoutMs: 1_000,
+    });
+    assert.equal(delayedRes.executedActions, 1);
+    assert.deepEqual(proc.writes, ['h', 'i', '\r']);
+
+    // Approval preview shows + Enter clearly
+    const approvals: string[] = [];
+    const registered = new Map<
+      string,
+      { handler: (args: Record<string, unknown>, id: string) => Promise<unknown> }
+    >();
+    const registration = {
+      mcpTools: [] as unknown[],
+      custom: (
+        name: string,
+        _desc: string,
+        _schema: Record<string, unknown>,
+        handler: (args: Record<string, unknown>, id: string) => Promise<unknown>,
+      ) => {
+        registered.set(name, { handler });
+        return { name };
+      },
+    };
+    const ac = new AbortController();
+    registerTerminalTools(
+      {
+        run: {
+          id: 'run-atomic',
+          sessionId: f.session.id,
+          mode: 'edit',
+          retryOf: null,
+        } as never,
+        projectId: 'proj-1',
+        native: false,
+        allowed: () => true,
+        isPluginEnabled: () => true,
+        verifyCurrent: () => {},
+        toolSignal: () => ac.signal,
+        approve: async (req) => {
+          approvals.push(req.command ?? '');
+        },
+        terminals: {
+          listForAgent: (sid) => manager.listForAgent(sid),
+          snapshot: (sid, id, opts) => manager.snapshot(sid, id, opts),
+          sendInput: (sid, id, opts) => manager.sendInput(sid, id, opts),
+        },
+      },
+      registration as never,
+    );
+
+    const inputTool = registered.get('terminal_input');
+    assert.ok(inputTool);
+    await inputTool.handler(
+      {
+        terminalId: tid,
+        actions: [{ type: 'text', value: 'pnpm check', appendEnter: true }],
+        settleMs: 50,
+        timeoutMs: 1_000,
+      },
+      'tc-atomic',
+    );
+    assert.equal(approvals.length, 1);
+    assert.match(approvals[0] ?? '', /\+ Enter/);
+  } finally {
+    await manager.shutdown();
+    await f.dispose();
+  }
+});
+
+test('terminal_input busy guard blocks accidental input while foreground command is executing, while allowing interrupts, allowWhileBusy, TUI, and input prompts', async () => {
+  const f = await terminalFixture();
+  const fake = processDoubleProvider();
+  const manager = new TerminalManager({
+    store: f.store,
+    worktrees: f.worktrees,
+    supported: true,
+    isSessionDeleting: () => false,
+    processProvider: fake.provider,
+  });
+  try {
+    const runtimeId = manager.capabilities().runtimeId;
+    const tid = randomUUID();
+    await manager.create(f.session.id, {
+      runtimeId,
+      terminalId: tid,
+      expectedWorkspaceId: null,
+      cols: 80,
+      rows: 10,
+    });
+    const sink = new TerminalSink();
+    const attachment = manager.attach(f.session.id, tid, sink);
+    const snapFrame = await sink.frame('snapshot');
+    attachment.receive({
+      type: 'ready',
+      attachmentId: attachment.attachmentId,
+      seq: snapFrame.seq,
+    });
+    await sink.frame('readyAccepted');
+
+    const proc = fake.processes[0];
+    assert.ok(proc);
+    // Enter executing phase in normal buffer (e.g. next dev running)
+    proc.output('\x1b]133;A\x07$ next dev\r\n\x1b]133;C\x07Ready in 1.2s\r\n');
+    await sink.frame('output');
+
+    // 1. Direct sendInput blocks when busy without allowWhileBusy
+    const directBlocked = await manager.sendInput(f.session.id, tid, {
+      actions: [{ type: 'text', value: 'ls', appendEnter: true }],
+      settleMs: 50,
+      timeoutMs: 1_000,
+    });
+    assert.equal(directBlocked.reason, 'busy');
+    assert.equal(directBlocked.executedActions, 0);
+    assert.equal(directBlocked.blockedByBusyCommand, true);
+    assert.ok(directBlocked.busyHint && directBlocked.busyHint.length > 0);
+    assert.deepEqual(proc.writes, []);
+
+    // 2. MCP tool blocks BEFORE approval card when busy
+    const approvals: string[] = [];
+    const registered = new Map<
+      string,
+      { handler: (args: Record<string, unknown>, id: string) => Promise<unknown> }
+    >();
+    const registration = {
+      mcpTools: [] as unknown[],
+      custom: (
+        name: string,
+        _desc: string,
+        _schema: Record<string, unknown>,
+        handler: (args: Record<string, unknown>, id: string) => Promise<unknown>,
+      ) => {
+        registered.set(name, { handler });
+        return { name };
+      },
+    };
+    const ac = new AbortController();
+    registerTerminalTools(
+      {
+        run: {
+          id: 'run-busy',
+          sessionId: f.session.id,
+          mode: 'edit',
+          retryOf: null,
+        } as never,
+        projectId: 'proj-1',
+        native: false,
+        allowed: () => true,
+        isPluginEnabled: () => true,
+        verifyCurrent: () => {},
+        toolSignal: () => ac.signal,
+        approve: async (req) => {
+          approvals.push(req.command ?? '');
+        },
+        terminals: {
+          listForAgent: (sid) => manager.listForAgent(sid),
+          snapshot: (sid, id, opts) => manager.snapshot(sid, id, opts),
+          sendInput: (sid, id, opts) => manager.sendInput(sid, id, opts),
+        },
+      },
+      registration as never,
+    );
+    const inputTool = registered.get('terminal_input');
+    assert.ok(inputTool);
+
+    const toolBlocked = (await inputTool.handler(
+      {
+        terminalId: tid,
+        actions: [{ type: 'text', value: 'git status', appendEnter: true }],
+      },
+      'tc-busy-1',
+    )) as { reason: string; blockedByBusyCommand?: boolean; executedActions: number };
+    assert.equal(toolBlocked.reason, 'busy');
+    assert.equal(toolBlocked.blockedByBusyCommand, true);
+    assert.equal(toolBlocked.executedActions, 0);
+    assert.equal(approvals.length, 0);
+
+    // 3. Interrupt keys (Ctrl+C) bypass busy guard
+    const interruptRes = await manager.sendInput(f.session.id, tid, {
+      actions: [{ type: 'key', key: 'Ctrl+C' }],
+      settleMs: 50,
+      timeoutMs: 1_000,
+    });
+    assert.equal(interruptRes.executedActions, 1);
+    assert.equal(interruptRes.blockedByBusyCommand, undefined);
+    assert.deepEqual(proc.writes, ['\x03']);
+
+    // 4. allowWhileBusy: true explicitly permits writing to a running process (e.g. REPL)
+    proc.writes.length = 0;
+    const allowedRes = await manager.sendInput(f.session.id, tid, {
+      actions: [{ type: 'text', value: '1+1', appendEnter: true }],
+      allowWhileBusy: true,
+      settleMs: 50,
+      timeoutMs: 1_000,
+    });
+    assert.equal(allowedRes.executedActions, 1);
+    assert.deepEqual(proc.writes, ['1+1', '\r']);
+
+    // 5. Interactive [Y/n] prompt bypasses busy guard
+    proc.writes.length = 0;
+    proc.output('Proceed with installation? [Y/n] ');
+    await sink.frame('output');
+    const promptRes = await manager.sendInput(f.session.id, tid, {
+      actions: [{ type: 'text', value: 'y', appendEnter: true }],
+      settleMs: 50,
+      timeoutMs: 1_000,
+    });
+    assert.equal(promptRes.executedActions, 1);
+    assert.deepEqual(proc.writes, ['y', '\r']);
+
+    // 6. Alternate-screen TUI bypasses busy guard
+    proc.writes.length = 0;
+    proc.output('\x1b[?1049hTUI screen');
+    await sink.frame('output');
+    const tuiRes = await manager.sendInput(f.session.id, tid, {
+      actions: [{ type: 'key', key: 'j' }],
+      settleMs: 50,
+      timeoutMs: 1_000,
+    });
+    assert.equal(tuiRes.executedActions, 1);
+    assert.deepEqual(proc.writes, ['j']);
+  } finally {
+    await manager.shutdown();
+    await f.dispose();
+  }
+
+  // Routing guidance explicitly instructs appendEnter and busy-guard handling
+  const nativePrompt = nativeSdkOptions().systemPrompt;
+  const nativeAppend =
+    typeof nativePrompt === 'object' && nativePrompt && 'append' in nativePrompt
+      ? nativePrompt.append
+      : '';
+  assert.match(String(nativeAppend), /appendEnter/);
+  assert.match(String(nativeAppend), /allowWhileBusy/);
 });

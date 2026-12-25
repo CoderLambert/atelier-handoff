@@ -1,7 +1,7 @@
 /**
  * @file 定义共享人工终端面向 Agent 观测与交互的跨模块纯类型契约。
  * @implementation 零运行时依赖，供 server/modules/terminal/agent 与 server/modules/runs/mcp-tools 解耦共享，避免任何服务端模块循环依赖。
- * @updated 2026-12-24T23:55:00+08:00
+ * @updated 2026-12-25T12:45:00+08:00
  */
 import type { TerminalState } from '../terminal.js';
 
@@ -17,6 +17,7 @@ export type TerminalSnapshotReason =
   | 'exited'
   | 'awaiting_password'
   | 'awaiting_input'
+  | 'busy'
   | 'stalled'
   | 'timeout';
 
@@ -72,7 +73,12 @@ export type TerminalNamedKey = (typeof TERMINAL_NAMED_KEYS)[number];
 export type TerminalInputKey = TerminalNamedKey | (string & {});
 
 export type TerminalInputAction =
-  | { readonly type: 'text'; readonly value: string; readonly delayMs?: number }
+  | {
+      readonly type: 'text';
+      readonly value: string;
+      readonly delayMs?: number;
+      readonly appendEnter?: boolean;
+    }
   | { readonly type: 'paste'; readonly value: string }
   | { readonly type: 'key'; readonly key: TerminalInputKey; readonly repeat?: number }
   | { readonly type: 'wait'; readonly ms: number };
@@ -161,6 +167,7 @@ export interface TerminalSnapshotResult {
 
 export interface TerminalInputOptions {
   readonly actions: readonly TerminalInputAction[];
+  readonly allowWhileBusy?: boolean;
   readonly settleMs?: number;
   readonly waitForIdle?: boolean;
   readonly pattern?: string;
@@ -176,4 +183,36 @@ export interface TerminalInputOptions {
 export interface TerminalInputResult extends TerminalSnapshotResult {
   readonly executedActions: number;
   readonly blockedByPasswordPrompt: boolean;
+  readonly blockedByBusyCommand?: boolean;
+  readonly busyHint?: string;
+}
+
+export const TERMINAL_BUSY_HINT =
+  '当前终端正在执行前台命令（normal buffer）。如需中断请发送 Ctrl+C；如需向运行中的进程或 REPL 写入输入请显式传 allowWhileBusy=true；执行新命令请改用原生 Bash 或另选空闲终端。';
+
+export function isBusyInterruptAction(action: TerminalInputAction | undefined): boolean {
+  if (action?.type === 'wait') return true;
+  return (
+    action?.type === 'key' &&
+    (action.key === 'Ctrl+C' ||
+      action.key === 'Escape' ||
+      action.key === 'Ctrl+D' ||
+      action.key === 'Ctrl+Z' ||
+      action.key === 'Enter') &&
+    (action.repeat ?? 1) === 1
+  );
+}
+
+export function isTerminalBusyForInput(state: {
+  readonly commandPhase: TerminalCommandPhase;
+  readonly bufferType: TerminalBufferType;
+  readonly awaitingPasswordPrompt: boolean;
+  readonly awaitingInputPrompt?: boolean;
+}): boolean {
+  return (
+    state.commandPhase === 'executing' &&
+    state.bufferType === 'normal' &&
+    !state.awaitingPasswordPrompt &&
+    !state.awaitingInputPrompt
+  );
 }
