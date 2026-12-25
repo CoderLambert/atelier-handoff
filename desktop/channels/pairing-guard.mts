@@ -1,13 +1,14 @@
 /**
  * @file 外部消息通道配对鉴权守卫。
  * @implementation 拦截未绑定 chatId 并生成 6 位数字配对码（内存 Map，TTL 10 分钟），通过事件推送给渲染进程审批；支持批准落库与解绑立即失效。
- * @updated 2026-11-28T11:10:00+08:00
+ * @updated 2026-12-25T09:14:00-08:00
  */
 import { randomInt, randomUUID } from 'node:crypto';
 import type { ChannelBinding, ChannelId, PendingPairing } from '#shared/channels/channels.js';
 import type { InboundMessage } from './types.mjs';
 
 export const PAIRING_CODE_TTL_MS = 10 * 60 * 1000;
+export const MAX_PENDING_PAIRINGS = 100;
 
 export interface PairingBindingStore {
   listBindings(channel?: ChannelId): Promise<ChannelBinding[]>;
@@ -39,6 +40,7 @@ export class PairingGuard {
     private readonly store: PairingBindingStore,
     private readonly now: () => number = () => Date.now(),
     private readonly ttlMs: number = PAIRING_CODE_TTL_MS,
+    private readonly maxPending: number = MAX_PENDING_PAIRINGS,
   ) {}
 
   onPairingRequested(listener: PairingRequestedListener): () => void {
@@ -89,8 +91,11 @@ export class PairingGuard {
     const existingPending = this.pending.get(key);
     const current = this.now();
 
+    const hasValidPending = Boolean(
+      existingPending && Date.parse(existingPending.expiresAt) > current,
+    );
     const pending: PendingPairing =
-      existingPending && Date.parse(existingPending.expiresAt) > current
+      hasValidPending && existingPending
         ? existingPending
         : {
             channel: message.channel,
@@ -102,8 +107,15 @@ export class PairingGuard {
             expiresAt: new Date(current + this.ttlMs).toISOString(),
           };
 
-    this.pending.set(key, pending);
-    this.emitPairingRequested(pending);
+    if (!hasValidPending) {
+      while (this.pending.size >= this.maxPending) {
+        const oldestKey = this.pending.keys().next().value;
+        if (oldestKey === undefined) break;
+        this.pending.delete(oldestKey);
+      }
+      this.pending.set(key, pending);
+      this.emitPairingRequested(pending);
+    }
 
     const replyText = [
       '🔐 此账号尚未与本地 Atelier 绑定。',
