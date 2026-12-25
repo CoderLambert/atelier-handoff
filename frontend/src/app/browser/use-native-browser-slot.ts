@@ -1,11 +1,12 @@
 /**
  * @file 监听桌面浏览器宿主槽位几何坐标与弹层矩形相交遮挡并通知主进程更新原生视图边界。
  * @implementation 复用 ResizeObserver、弹层定向 style/class 监听、兄弟滚动检测与坐标浅比较去重，既防 Electron 原生图层穿透遮罩或重定位浮层，又保证非遮挡区域行内确认零卸载。
- * @updated 2026-12-23T01:25:00+08:00
+ * @updated 2026-12-25T08:55:00-08:00
  */
 import { useEffect, type RefObject } from 'react';
 import { workspaceLayoutEvent } from '../workspace/panels';
 import {
+  MAX_DESKTOP_BROWSER_LIVE_SLOTS,
   slotsEqual,
   type DesktopBrowserLayout,
   type DesktopBrowserSlot,
@@ -85,7 +86,7 @@ export function observeNativeBrowserSlot(
           bounds: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
         });
       }
-      if (collected.length >= 4) break;
+      if (collected.length >= MAX_DESKTOP_BROWSER_LIVE_SLOTS) break;
     }
     return collected.length > 0 ? collected : undefined;
   }
