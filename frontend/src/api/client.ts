@@ -1,7 +1,7 @@
 /**
  * @file 提供前端 JSON、原始文件上传和二进制读取传输。
- * @implementation 统一错误解码与取消，修改请求复用 CSRF 引导及令牌续期；JSON 响应可携带 Zod Schema 在边界一次解析，并在编译期禁止非 rawBody 场景传入 string body 以防双重 JSON.stringify。
- * @updated 2026-12-25T09:20:00-08:00
+ * @implementation 统一错误解码与取消，修改请求复用 CSRF 引导及令牌续期；JSON 响应可携带 Zod Schema 在边界一次解析，并在编译期与运行时禁止非 rawBody 场景传入 string body 以防双重 JSON.stringify。
+ * @updated 2026-12-25T09:32:00-08:00
  */
 import { z, type ZodType } from 'zod';
 import { bootstrapSchema } from './session-schemas';
@@ -19,23 +19,20 @@ export class ApiError extends Error {
   }
 }
 
-type ForbidStringBody<Body> = [Extract<NoInfer<Body>, string>] extends [never]
-  ? unknown
-  : { body: never };
-
-type RequestOptions<Body = unknown> = {
-  method?: string;
-  signal?: AbortSignal;
-} & (({ body?: Body; rawBody?: never } & ForbidStringBody<Body>) | { body?: never; rawBody: Blob });
-
-type SchemaRequestOptions<Result, Body = unknown> = RequestOptions<Body> & {
-  schema: ZodType<Result>;
-};
-
-type InternalRequestOptions = {
+type RequestOptions = {
   method?: string;
   signal?: AbortSignal;
 } & ({ body?: unknown; rawBody?: never } | { body?: never; rawBody: Blob });
+
+type RejectStringBody<Options> = Options extends { rawBody: Blob }
+  ? Options
+  : Options extends { body?: infer Body }
+    ? unknown extends Body
+      ? Options
+      : [Extract<Exclude<Body, undefined>, string>] extends [never]
+        ? Options
+        : Options & { body?: never }
+    : Options;
 
 const csrfResponseSchema = z.looseObject({ csrfToken: z.string() });
 
@@ -43,11 +40,20 @@ let token: string | undefined;
 let bootstrapRequest: Promise<Bootstrap> | undefined;
 let csrfRequest: Promise<string> | undefined;
 
+function assertNonStringBody(body: unknown): void {
+  if (typeof body === 'string') {
+    throw new TypeError(
+      'api() automatically serializes options.body with JSON.stringify; pass a plain object instead of a string, or use rawBody for raw uploads.',
+    );
+  }
+}
+
 async function request(
   path: string,
-  options: InternalRequestOptions = {},
+  options: RequestOptions = {},
   csrf?: string,
 ): Promise<Response> {
+  if (!options.rawBody) assertNonStringBody(options.body);
   const response = await fetch(path, {
     method: options.method ?? 'GET',
     signal: options.signal,
@@ -94,7 +100,7 @@ async function request(
 
 async function requestJson(
   path: string,
-  options: InternalRequestOptions = {},
+  options: RequestOptions = {},
   csrf?: string,
 ): Promise<unknown> {
   const response = await request(path, options, csrf);
@@ -106,11 +112,12 @@ export async function apiBytes(path: string, options: { signal?: AbortSignal } =
   return response.arrayBuffer();
 }
 
-export async function apiAudio<Body = unknown>(
+export async function apiAudio<Options extends { body?: unknown; signal?: AbortSignal } = {}>(
   path: string,
-  options?: { body?: Body; signal?: AbortSignal } & ForbidStringBody<Body>,
+  options?: Options & RejectStringBody<Options>,
 ): Promise<{ blob: Blob; contentType: string }> {
   const resolved: { body?: unknown; signal?: AbortSignal } = options ?? {};
+  assertNonStringBody(resolved.body);
   const run = async (csrf?: string) => {
     const response = await request(
       path,
@@ -173,15 +180,19 @@ export function bootstrap(signal?: AbortSignal): Promise<Bootstrap> {
   return bootstrapRequest;
 }
 
-export function api<Result, Body = unknown>(
+export function api<Result, Options extends RequestOptions = RequestOptions>(
   path: string,
-  options: SchemaRequestOptions<Result, Body>,
+  options: Options & { schema: ZodType<Result> } & RejectStringBody<Options>,
 ): Promise<Result>;
-export function api<Body = unknown>(path: string, options?: RequestOptions<Body>): Promise<unknown>;
+export function api<Options extends RequestOptions = RequestOptions>(
+  path: string,
+  options?: Options & RejectStringBody<Options>,
+): Promise<unknown>;
 export async function api<Result>(
   path: string,
-  options: InternalRequestOptions & { schema?: ZodType<Result> } = {},
+  options: RequestOptions & { schema?: ZodType<Result> } = {},
 ): Promise<Result | unknown> {
+  if (!options.rawBody) assertNonStringBody(options.body);
   const read = (csrf?: string) => requestJson(path, options, csrf).then((result) => parse(result));
   const parse = (result: unknown): Result | unknown =>
     options.schema ? options.schema.parse(result) : result;
