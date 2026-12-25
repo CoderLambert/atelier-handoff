@@ -13,6 +13,12 @@ import type { AsyncLocalStorage } from 'node:async_hooks';
 import type { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
 import type { z } from 'zod';
 import type { RunScope } from '#shared/run/scope.js';
+import type { ScriptRunResult } from '#server/infra/platform/script-runner.js';
+import type {
+  QuickCommandPrepareRunResponse,
+  QuickCommandShellKind,
+  TerminalQuickCommandWithBody,
+} from '#shared/terminal/quick-commands.js';
 import type {
   AgentTerminalListItem,
   TerminalInputOptions,
@@ -81,6 +87,36 @@ export interface ScheduleToolService {
     idOrSlug: string,
     options: ScheduleToolTriggerOptions,
   ): Promise<ScheduleToolTriggerResult>;
+}
+
+export interface QuickCommandToolService {
+  hasAiCallableCustomCommandsSync(projectRoot?: string | null): boolean;
+  listAiCallable(projectRoot?: string | null): Promise<TerminalQuickCommandWithBody[]>;
+  prepareRun(options: {
+    readonly id: string;
+    readonly projectRoot?: string | null;
+    readonly params?: Readonly<Record<string, string>>;
+    readonly shellKind?: QuickCommandShellKind;
+  }): Promise<QuickCommandPrepareRunResponse>;
+  executeBackground(options: {
+    readonly id: string;
+    readonly projectRoot: string;
+    readonly params?: Readonly<Record<string, string>>;
+    readonly timeoutMs?: number;
+    readonly signal?: AbortSignal;
+  }): Promise<ScriptRunResult>;
+  executePreparedBackground(options: {
+    readonly projectRoot: string;
+    readonly commandLine: string;
+    readonly cwd?: string | null;
+    readonly timeoutMs?: number;
+    readonly signal?: AbortSignal;
+    readonly verifyScript?: {
+      readonly scope: 'project' | 'global';
+      readonly scriptPath: string;
+      readonly expectedBody: string;
+    };
+  }): Promise<ScriptRunResult>;
 }
 
 export interface TerminalToolService {
@@ -206,6 +242,7 @@ export interface RunMcpToolHost {
   branchOrchestration?: BranchOrchestrationToolService;
   lsp?: LspManager;
   terminals?: TerminalToolService;
+  quickCommands?: QuickCommandToolService;
 }
 
 export interface ToolRegistration {
@@ -214,3 +251,15 @@ export interface ToolRegistration {
   reason: z.ZodString;
   mcpTools: McpTools;
 }
+
+export type RunnerMcpServices = Pick<
+  RunMcpToolHost,
+  | 'tickets'
+  | 'branchOrchestration'
+  | 'pluginLifecycle'
+  | 'pluginStorage'
+  | 'pluginWorkerHost'
+  | 'lsp'
+  | 'terminals'
+  | 'quickCommands'
+>;

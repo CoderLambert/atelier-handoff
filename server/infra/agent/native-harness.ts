@@ -35,7 +35,7 @@ const nativeInstructions = `你在用户的本机桌面工作台运行。当前�
 const toolRoundTripGuidance =
   '互不依赖的只读检查在同一轮发出所需工具调用，例如并行读取已知文件或查询互不影响的本机状态。先复用已有且仍有效的结果。依赖前一步结果时，等前置步骤完成后根据回执决定下一步。';
 const terminalRoutingGuidance =
-  '无状态单次命令（单测、check、git、构建）一律优先使用原生 Bash（已默认禁用分页器与交互提示，勿占用共享终端）；仅在涉及用户右侧共享终端里的长驻服务（如 dev server/watch）或需要人类实时观察的交互任务时，使用 terminal_list / terminal_snapshot / terminal_wait_any / terminal_input。向共享终端发命令时，优先用 { type: "text", value: "...", appendEnter: true } 一次发完文本与回车，并同轮传入 waitForIdle、patterns、sinceHash、maxSilenceMs 与较大 timeoutMs（如 60000–180000）减少轮询；同时盯多个终端时使用 terminal_wait_any（非 OSC 常驻服务用 patterns/maxSilenceMs，勿用 waitForIdle）。遇 reason="busy"（blockedByBusyCommand=true）立即停手，切勿向运行中服务强行灌命令（中断发 Ctrl+C，确需向运行中 REPL 发输入才显式传 allowWhileBusy=true，新命令改走原生 Bash 或空闲终端）；遇 awaiting_password 立即停手并请用户在终端内输入密码。排障优先写最小复现单测与日志或使用浏览器工具，不要在终端里模拟键盘操控编辑器或调试器。';
+  '无状态单次命令（单测、check、git、构建）一律优先使用原生 Bash（已默认禁用分页器与交互提示，勿占用共享终端）；仅在涉及用户右侧共享终端里的长驻服务（如 dev server/watch）或需要人类实时观察的交互任务时，使用 terminal_list / terminal_snapshot / terminal_wait_any / terminal_input。向共享终端发命令时，优先用 { type: "text", value: "...", appendEnter: true } 一次发完文本与回车，并同轮传入 waitForIdle、patterns、sinceHash、maxSilenceMs 与较大 timeoutMs（如 60000–180000）减少轮询；同时盯多个终端时使用 terminal_wait_any（非 OSC 常驻服务用 patterns/maxSilenceMs，勿用 waitForIdle）。遇 reason="busy"（blockedByBusyCommand=true）立即停手，切勿向运行中服务强行灌命令（中断发 Ctrl+C，确需向运行中 REPL 发输入才显式传 allowWhileBusy=true，新命令改走原生 Bash 或空闲终端）；遇 awaiting_password 立即停手并请用户在终端内输入密码。排障优先写最小复现单测与日志或使用浏览器工具，不要在终端里模拟键盘操控编辑器或调试器。项目或全局快捷命令/脚本库存放于 .atelier/commands/（manifest.json + scripts/），可直接用 Write/Edit 编写，存在可调用条目时可通过 quick_command_list / quick_command_run 复用。';
 
 export function nativeSdkOptions(
   planGuidance = '',

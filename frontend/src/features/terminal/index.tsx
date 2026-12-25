@@ -431,6 +431,7 @@ export default function TerminalPanel(props: TerminalPanelProps) {
             sessionId={instance.target.sessionId}
             projectId={instance.target.projectId}
             client={client}
+            shellName={selected?.shellName}
             canCreateNewTab={canCreateNow}
           />
           <SshHostsMenu

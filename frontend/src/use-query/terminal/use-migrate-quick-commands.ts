@@ -1,0 +1,60 @@
+/**
+ * @file 一次性幂等迁移旧版 localStorage 自定义快捷命令至服务端全局存储。
+ * @implementation 仅在首次打开快捷命令面板且本地存在未迁移旧数据时调用 POST /api/terminals/quick-commands/migrate。
+ * @updated 2026-12-25T20:48:00+08:00
+ */
+import { useEffect, useRef } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { z } from 'zod';
+import {
+  legacyQuickCommandImportItemSchema,
+  quickCommandMigrateRequestSchema,
+} from '@shared/terminal/quick-commands';
+import { api } from '@/api/client';
+import { terminalKeys } from './keys';
+
+const LEGACY_STORAGE_KEY = 'atelier.terminal-quick-commands.v1';
+const LEGACY_MIGRATED_KEY = 'atelier.terminal-quick-commands.migrated.v1';
+
+const legacyListSchema = z.array(legacyQuickCommandImportItemSchema).max(64);
+
+export function useMigrateQuickCommands(projectId: string | null, enabled: boolean) {
+  const queryClient = useQueryClient();
+  const migratedRef = useRef(false);
+
+  useEffect(() => {
+    if (!enabled || migratedRef.current) return;
+    migratedRef.current = true;
+    try {
+      if (localStorage.getItem(LEGACY_MIGRATED_KEY) === '1') return;
+      const raw = localStorage.getItem(LEGACY_STORAGE_KEY);
+      if (!raw) {
+        localStorage.setItem(LEGACY_MIGRATED_KEY, '1');
+        return;
+      }
+      const parsed = legacyListSchema.safeParse(JSON.parse(raw));
+      if (!parsed.success || parsed.data.length === 0) {
+        localStorage.setItem(LEGACY_MIGRATED_KEY, '1');
+        return;
+      }
+      const payload = quickCommandMigrateRequestSchema.parse({ commands: parsed.data });
+      void api('/api/terminals/quick-commands/migrate', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      })
+        .then(() => {
+          try {
+            localStorage.setItem(LEGACY_MIGRATED_KEY, '1');
+          } catch {
+            /* ignore storage errors */
+          }
+          void queryClient.invalidateQueries({ queryKey: terminalKeys.quickCommands(projectId) });
+        })
+        .catch(() => {
+          migratedRef.current = false;
+        });
+    } catch {
+      /* ignore private mode / storage errors */
+    }
+  }, [enabled, projectId, queryClient]);
+}

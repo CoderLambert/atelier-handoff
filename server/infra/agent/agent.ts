@@ -3,7 +3,10 @@
  * @implementation 协调 SDK 流、澄清、受控工具（含在线工作台探测）与子任务，将 Telegram 回复归属与运行终态一并保存。
  * @updated 2026-12-21T01:02:00-08:00
  */
-import { createPluginLifecycleService, createPluginStorageService } from '#server/modules/plugins/index.js';
+import {
+  createPluginLifecycleService,
+  createPluginStorageService,
+} from '#server/modules/plugins/index.js';
 import { getPlatformCapabilities } from '#server/infra/platform/capabilities.js';
 import { workspaceFreeToolPolicy } from '#shared/run/tool-policy.js';
 import { randomUUID } from 'node:crypto';
@@ -75,7 +78,10 @@ import { createToolCallRecorder } from '#server/modules/runs/tools/call-recorder
 import { createPluginRunHooks } from '#server/modules/plugins/index.js';
 import { createRunToolHooks } from '#server/modules/runs/tools/hooks.js';
 import { ProjectWrites, ToolInvocationGate } from '#server/modules/runs/tools/invocation-gate.js';
-import { type RunMcpToolHost } from '#server/modules/runs/mcp-tools/index.js';
+import {
+  type RunMcpToolHost,
+  type RunnerMcpServices,
+} from '#server/modules/runs/mcp-tools/index.js';
 import { assembleRunTools } from '#server/modules/runs/plan/live-sdk.js';
 import { readSkillToolBindings } from '../skills/tool-bindings.js';
 export type { AttachmentImages, LiveInput } from '#server/modules/runs/sdk/turn-coordinator.js';
@@ -90,7 +96,7 @@ interface LiveRun {
   controlBash?: (toolId: string, action: BashControl['action']) => Promise<void>;
   stopSubagent?: (id: string) => Promise<void>;
 }
-export interface Runner {
+export interface Runner extends RunnerMcpServices {
   start(
     run: Run,
     input: string,
@@ -107,13 +113,6 @@ export interface Runner {
   controlBash?(runId: string, toolId: string, action: BashControl['action']): Promise<void>;
   stopSubagent?(runId: string, subagentId: string): Promise<void>;
   stop(id: string, reason?: RunCancelReason): void;
-  tickets?: RunMcpToolHost['tickets'];
-  branchOrchestration?: RunMcpToolHost['branchOrchestration'];
-  pluginLifecycle?: RunMcpToolHost['pluginLifecycle'];
-  pluginStorage?: RunMcpToolHost['pluginStorage'];
-  pluginWorkerHost?: RunMcpToolHost['pluginWorkerHost'];
-  lsp?: RunMcpToolHost['lsp'];
-  terminals?: RunMcpToolHost['terminals'];
   shutdown(): Promise<void>;
 }
 export class AgentRunner implements Runner {
@@ -124,6 +123,7 @@ export class AgentRunner implements Runner {
   pluginWorkerHost?: RunMcpToolHost['pluginWorkerHost'];
   lsp?: RunMcpToolHost['lsp'];
   terminals?: RunMcpToolHost['terminals'];
+  quickCommands?: RunMcpToolHost['quickCommands'];
   private readonly active = new Map<string, LiveRun>();
   private readonly writes = new ProjectWrites();
   constructor(
@@ -469,18 +469,16 @@ export class AgentRunner implements Runner {
             transaction: <T>(w: () => T) => this.store.transaction(w),
             emitEvent: this.store.event.bind(this.store),
           };
-          const pluginLifecycle = this.pluginLifecycle ?? createPluginLifecycleService(base);
-          const pluginStorage =
-            this.pluginStorage ??
-            createPluginStorageService({ ...base, lifecycle: pluginLifecycle });
+          const lifecycle = this.pluginLifecycle ?? createPluginLifecycleService(base);
           return {
-            pluginLifecycle,
-            pluginStorage,
-            pluginWorkerHost: this.pluginWorkerHost,
-            lsp: this.lsp,
-            terminals: this.terminals,
+            pluginLifecycle: lifecycle,
+            pluginStorage: this.pluginStorage ?? createPluginStorageService({ ...base, lifecycle }),
           };
         })(),
+        pluginWorkerHost: this.pluginWorkerHost,
+        lsp: this.lsp,
+        terminals: this.terminals,
+        quickCommands: this.quickCommands,
         approve: (operation, scope) =>
           this.permissions.request(run, workingDirectory, operation, scope),
         writeProject,
@@ -805,7 +803,10 @@ export class AgentRunner implements Runner {
           (trackProcessTree && (live.reason || cleanupUncertain)) ||
           bash?.hasDeferredReceipt)
       )
-        this.store.update('sessions', session.id, { sdkCostTotal: undefined, sdkConfigKey: undefined });
+        this.store.update('sessions', session.id, {
+          sdkCostTotal: undefined,
+          sdkConfigKey: undefined,
+        });
       const { status, reason, error } = resolveRunOutcome({
         cleanupUncertain,
         cancelReason: live.reason,

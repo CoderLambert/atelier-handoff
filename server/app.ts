@@ -34,7 +34,7 @@ import {
 } from './modules/sessions/index.js';
 import { createAdvisorService } from './modules/advisors/index.js';
 import { createSkillScope } from './modules/skills/scope.js';
-import { TerminalManager } from './modules/terminal/manager.js';
+import { TerminalManager, defaultQuickCommandsStore } from './modules/terminal/index.js';
 import { createTerminalUpgradeRoute } from './modules/terminal/transport.js';
 import { PermissionService } from './infra/agent/permissions.js';
 import { pickProjectDirectory } from './infra/attachments/project-picker.js';
@@ -152,7 +152,7 @@ export async function createApp(options: CreateAppOptions) {
         : 'native-execution-disabled',
     isSessionDeleting: operations.isDeleting,
   });
-  runner.terminals = terminals;
+  Object.assign(runner, { terminals, quickCommands: defaultQuickCommandsStore });
   const { syncDesktopPluginPolicies, pluginHostServices } = registerBuiltinPluginLifecycleHooks({
     pluginLifecycle: plugins.pluginLifecycle,
     terminals,

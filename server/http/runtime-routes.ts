@@ -1,7 +1,7 @@
 /**
  * @file 装配工作台运行时的全部 HTTP 领域路由。
  * @implementation 聚合核心领域路由并保持匹配顺序，避免顶层 app.ts 超过热点行数上限。
- * @updated 2026-12-23T05:31:00-08:00
+ * @updated 2026-12-25T19:40:00+08:00
  */
 import { createSessionDeletionRoutes } from './sessions/deletion-routes.js';
 import type { SessionDeletion } from '#server/modules/sessions/index.js';
@@ -132,6 +132,7 @@ export function buildRuntimeRoutes(deps: {
     createTerminalRoutes(deps.terminals, (id) => store.sideChats.get(id)?.promoted === false, {
       isPluginEnabled: (pluginId, projectId) => deps.pluginLifecycle.isEnabled(pluginId, projectId),
       sessionProjectId: (sessionId) => store.get('sessions', sessionId)?.projectId,
+      projectRootFor: resolveProjectRoot,
     }),
     createCloudSessionRoutes(),
     deps.branchOrchestrationRoute,
