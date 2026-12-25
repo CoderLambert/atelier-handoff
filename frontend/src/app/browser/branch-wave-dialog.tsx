@@ -1463,21 +1463,16 @@ export function BranchWaveDialog({
                 </div>
               </div>
 
-              {activeConfirm ? (
+              {activeConfirm === 'rollback' ? (
                 <div
                   className="rounded-md border border-border bg-muted/25 p-2.5 text-xs flex flex-wrap items-center justify-between gap-2"
                   role="region"
                   aria-live="polite"
                 >
                   <span className="text-foreground">
-                    {activeConfirm === 'merge'
-                      ? t('branchWaves.confirmMergePrompt', {
-                          count: verifiedTasks.length,
-                          branch: detail.wave.parentBranch,
-                        })
-                      : t('branchWaves.confirmRollbackPrompt', {
-                          sha: (detail.wave.checkpointCommit ?? '').slice(0, 8),
-                        })}
+                    {t('branchWaves.confirmRollbackPrompt', {
+                      sha: (detail.wave.checkpointCommit ?? '').slice(0, 8),
+                    })}
                   </span>
                   <div className="flex items-center gap-1.5 shrink-0">
                     <Button
@@ -1489,71 +1484,36 @@ export function BranchWaveDialog({
                     >
                       {t('branchWaves.cancelAction')}
                     </Button>
-                    {activeConfirm === 'merge' ? (
-                      <Button
-                        type="button"
-                        size="xs"
-                        variant="default"
-                        disabled={isGitActionPending}
-                        onClick={() => {
-                          const targetWaveId = detail.wave.id;
-                          setPendingConfirm(null);
-                          setLocalError(null);
-                          setActionNotice(null);
-                          void mergeWave
-                            .mutateAsync({ waveId: targetWaveId })
-                            .then((res) => {
-                              setActionNotice(
-                                t('branchWaves.mergeSuccess', {
-                                  count: res.mergedTaskIds.length,
-                                  branch: res.parentBranch,
-                                  sha: res.checkpointCommit.slice(0, 8),
-                                }),
-                                targetWaveId,
-                              );
-                            })
-                            .catch((err) => {
-                              setLocalError(
-                                err instanceof Error ? err.message : String(err),
-                                targetWaveId,
-                              );
-                            });
-                        }}
-                      >
-                        {t('branchWaves.confirmMergeAction')}
-                      </Button>
-                    ) : (
-                      <Button
-                        type="button"
-                        size="xs"
-                        variant="destructive"
-                        disabled={isGitActionPending}
-                        onClick={() => {
-                          const targetWaveId = detail.wave.id;
-                          setPendingConfirm(null);
-                          setLocalError(null);
-                          setActionNotice(null);
-                          void rollbackMerge
-                            .mutateAsync({ waveId: targetWaveId, payload: { strategy: 'revert' } })
-                            .then((res) => {
-                              setActionNotice(
-                                t('branchWaves.rollbackSuccess', {
-                                  count: res.revertedCommits.length,
-                                }),
-                                targetWaveId,
-                              );
-                            })
-                            .catch((err) => {
-                              setLocalError(
-                                err instanceof Error ? err.message : String(err),
-                                targetWaveId,
-                              );
-                            });
-                        }}
-                      >
-                        {t('branchWaves.confirmRollbackAction')}
-                      </Button>
-                    )}
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="destructive"
+                      disabled={isGitActionPending}
+                      onClick={() => {
+                        const targetWaveId = detail.wave.id;
+                        setPendingConfirm(null);
+                        setLocalError(null);
+                        setActionNotice(null);
+                        void rollbackMerge
+                          .mutateAsync({ waveId: targetWaveId, payload: { strategy: 'revert' } })
+                          .then((res) => {
+                            setActionNotice(
+                              t('branchWaves.rollbackSuccess', {
+                                count: res.revertedCommits.length,
+                              }),
+                              targetWaveId,
+                            );
+                          })
+                          .catch((err) => {
+                            setLocalError(
+                              err instanceof Error ? err.message : String(err),
+                              targetWaveId,
+                            );
+                          });
+                      }}
+                    >
+                      {t('branchWaves.confirmRollbackAction')}
+                    </Button>
                   </div>
                 </div>
               ) : null}
@@ -2556,6 +2516,64 @@ export function BranchWaveDialog({
                   })()}
                 </div>
               )}
+
+              {activeConfirm === 'merge' ? (
+                <div
+                  className="rounded-md border border-primary/40 bg-primary/5 p-2.5 text-xs flex flex-wrap items-center justify-between gap-2"
+                  role="region"
+                  aria-live="polite"
+                >
+                  <span className="text-foreground">
+                    {t('branchWaves.confirmMergePrompt', {
+                      count: verifiedTasks.length,
+                      branch: detail.wave.parentBranch,
+                    })}
+                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="ghost"
+                      disabled={isGitActionPending}
+                      onClick={() => setPendingConfirm(null)}
+                    >
+                      {t('branchWaves.cancelAction')}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="default"
+                      disabled={isGitActionPending}
+                      onClick={() => {
+                        const targetWaveId = detail.wave.id;
+                        setPendingConfirm(null);
+                        setLocalError(null);
+                        setActionNotice(null);
+                        void mergeWave
+                          .mutateAsync({ waveId: targetWaveId })
+                          .then((res) => {
+                            setActionNotice(
+                              t('branchWaves.mergeSuccess', {
+                                count: res.mergedTaskIds.length,
+                                branch: res.parentBranch,
+                                sha: res.checkpointCommit.slice(0, 8),
+                              }),
+                              targetWaveId,
+                            );
+                          })
+                          .catch((err) => {
+                            setLocalError(
+                              err instanceof Error ? err.message : String(err),
+                              targetWaveId,
+                            );
+                          });
+                      }}
+                    >
+                      {t('branchWaves.confirmMergeAction')}
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
 
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
                 <SegmentedRadioGroup
