@@ -44,7 +44,9 @@ import { LocalGit } from '#server/modules/git/index.js';
 import {
   cloudSessionProviders,
   createDesktopBrowserSessionDriver,
+  isOriginAllowed,
   launchCloudSession,
+  parseOpenTabResult,
   type CloudSessionBrowserDriver,
   type CloudSessionProvider,
   type LaunchCloudSessionRequest,
@@ -1063,8 +1065,15 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
     if (task.status === 'closed' || task.status === 'merged') {
       throw new AppError('BRANCH_TASK_TERMINAL', '已关闭或已合并的分支任务不支持继续追问。', 409);
     }
-    if (task.executor !== 'cloud-web' || !task.cloudBinding?.tabId) {
-      throw new AppError('BRANCH_TASK_NOT_CLOUD', '该任务尚未绑定云端浏览器标签页。', 409);
+    if (
+      task.executor !== 'cloud-web' ||
+      (!task.cloudBinding?.tabId && !task.cloudBinding?.sessionUrl)
+    ) {
+      throw new AppError(
+        'BRANCH_TASK_NOT_CLOUD',
+        '该任务尚未绑定云端浏览器标签页或会话链接。',
+        409,
+      );
     }
     const provider = cloudSessionProviders.get(task.cloudBinding.providerId);
     if (!provider) {
@@ -1092,15 +1101,97 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
         navigationOrigins: [...provider.navigationOrigins],
       });
 
-      const sent = await sendCloudFollowUpPrompt({
-        tabId: task.cloudBinding.tabId,
-        promptText: input.promptText,
-        provider,
-        driver,
-        turnCount: task.cloudBinding.turnCount,
-        maxTurns: task.cloudBinding.maxTurns,
-        signal,
-      });
+      const canReopenSession = Boolean(
+        task.cloudBinding.sessionUrl &&
+        isOriginAllowed(task.cloudBinding.sessionUrl, provider.writeOrigins),
+      );
+      let activeTabId = task.cloudBinding.tabId;
+      let sent: { turnCount: number } | null = null;
+
+      if (activeTabId) {
+        try {
+          sent = await sendCloudFollowUpPrompt({
+            tabId: activeTabId,
+            promptText: input.promptText,
+            provider,
+            driver,
+            turnCount: task.cloudBinding.turnCount,
+            maxTurns: task.cloudBinding.maxTurns,
+            signal,
+          });
+        } catch (firstError) {
+          const code = firstError instanceof AppError ? firstError.code : undefined;
+          const nonRecoverable =
+            signal?.aborted ||
+            code === 'BRANCH_MAX_TURNS_REACHED' ||
+            code === 'BRANCH_EMPTY_PROMPT' ||
+            code === 'CLOUD_AUTH_REQUIRED' ||
+            classifyBrowserPollError(firstError) === 'human_controlled';
+          if (nonRecoverable || !canReopenSession) {
+            throw firstError;
+          }
+        }
+      }
+
+      if (!sent) {
+        const reopenUrl = task.cloudBinding.sessionUrl;
+        if (!reopenUrl || !canReopenSession) {
+          throw new AppError(
+            'BRANCH_TASK_NOT_CLOUD',
+            '原云端标签页已关闭且缺少可恢复的会话链接，请重新发射任务。',
+            409,
+          );
+        }
+        const opened = await driver.invoke(
+          {
+            name: 'browser_open_tab',
+            args: {
+              url: reopenUrl,
+              waitUntil: 'load',
+              activate: true,
+            },
+          },
+          signal,
+        );
+        const reopenedTabId = parseOpenTabResult(opened.text ?? '').tabId;
+        if (!reopenedTabId) {
+          throw new AppError(
+            'CLOUD_REOPEN_FAILED',
+            '自动重开云端会话标签页失败，请点击「打开会话」手动接管。',
+            502,
+          );
+        }
+        activeTabId = reopenedTabId;
+        let lastReopenError: unknown;
+        for (let attempt = 0; attempt < 4; attempt += 1) {
+          if (attempt > 0) {
+            await sleepWithAbort(800, signal);
+          }
+          try {
+            sent = await sendCloudFollowUpPrompt({
+              tabId: reopenedTabId,
+              promptText: input.promptText,
+              provider,
+              driver,
+              turnCount: task.cloudBinding.turnCount,
+              maxTurns: task.cloudBinding.maxTurns,
+              signal,
+            });
+            break;
+          } catch (retryError) {
+            lastReopenError = retryError;
+            if (
+              !(retryError instanceof AppError && retryError.code === 'CLOUD_INPUT_NOT_FOUND') ||
+              attempt === 3
+            ) {
+              throw retryError;
+            }
+          }
+        }
+        if (!sent) {
+          throw lastReopenError;
+        }
+      }
 
       watcher.clearTask(task.id);
       const timestamp = now();
@@ -1109,6 +1200,7 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
         status: 'running',
         cloudBinding: {
           ...task.cloudBinding,
+          ...(activeTabId ? { tabId: activeTabId } : {}),
           turnCount: sent.turnCount,
         },
         pendingApproval: null,

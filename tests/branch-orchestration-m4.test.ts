@@ -1245,4 +1245,113 @@ describe('M4 CloudSessionWatcher (3-signal >=10s settling, approval bubbling, fo
       await fixture.cleanup();
     }
   });
+
+  test('feedbackTaskFailure auto-reopens closed sessionUrl tab and rebinds cloudBinding.tabId', async () => {
+    const fixture = await setupRemoteGitFixture();
+    try {
+      const repo = createMemoryRepo();
+      const reopenedTabId = '11111111-2222-4333-8444-555555555555';
+      const openedUrls: string[] = [];
+      const typedPrompts: Array<{ tabId?: string; text?: string }> = [];
+
+      const service = createBranchOrchestrationService({
+        repo,
+        resolveProjectRoot: () => fixture.repoDir,
+        resolveWorktreeRoot: () => fixture.worktreeRoot,
+        createDriver: () => ({
+          async invoke(call) {
+            if (call.name === 'browser_open_tab') {
+              const url = String(call.args.url ?? '');
+              openedUrls.push(url);
+              return {
+                text: `已打开 ${url}\ntabId: ${reopenedTabId}\n页面标题：Gemini`,
+              };
+            }
+            if (call.name === 'browser_snapshot') {
+              if (call.tabId === 'closed-tab-id') {
+                throw new Error('tab not found: closed-tab-id');
+              }
+              const find = call.args.find as { name?: string } | undefined;
+              if (find?.name) {
+                return {
+                  text: `url: https://gemini.google.com/app/1a00012f\n- button "Send" [ref=r1-2]`,
+                };
+              }
+              return {
+                text: `url: https://gemini.google.com/app/1a00012f\n- textbox "Enter a prompt" [ref=r1-1]`,
+              };
+            }
+            if (call.name === 'browser_type') {
+              typedPrompts.push({ tabId: call.tabId, text: String(call.args.text ?? '') });
+              return { text: 'typed' };
+            }
+            if (call.name === 'browser_click') {
+              return { text: 'clicked' };
+            }
+            return { text: '' };
+          },
+        }),
+      });
+
+      const created = await service.createWave({
+        projectId: 'proj-fb',
+        title: 'Feedback Reopen Wave',
+        parentBranch: 'main',
+        tasks: [
+          {
+            title: 'T01',
+            branchName: 'feat/t01',
+            executor: 'cloud-web',
+            exclusivePaths: ['src/**'],
+            sharedAppendPaths: [],
+            verificationCommands: ['npm run check'],
+            promptText: 't01',
+            dependsOnTaskIds: [],
+          },
+        ],
+      });
+      const waveId = created.wave.id;
+      const task = created.tasks[0];
+      assert.ok(task);
+      repo.upsertTask({
+        ...task,
+        status: 'failed',
+        cloudBinding: {
+          providerId: 'gemini-web',
+          entryUrl: geminiWebProvider.entryUrl,
+          sessionKind: 'chat',
+          launchMode: 'auto-send',
+          repoConnected: false,
+          tabId: 'closed-tab-id',
+          sessionUrl: 'https://gemini.google.com/app/1a00012f',
+          turnCount: 1,
+          maxTurns: 3,
+        },
+        updatedAt: new Date().toISOString(),
+      });
+
+      const res = await service.feedbackTaskFailure('proj-fb', waveId, task.id, {
+        commandResults: [
+          {
+            command: 'npm run check',
+            exitCode: 1,
+            timedOut: false,
+            durationMs: 120,
+            output: 'TS2322: Type string is not assignable to number',
+          },
+        ],
+        outOfScopeFiles: ['src/extra.ts'],
+      });
+
+      assert.equal(res.status, 'running');
+      assert.equal(res.turnCount, 2);
+      assert.deepEqual(openedUrls, ['https://gemini.google.com/app/1a00012f']);
+      assert.equal(typedPrompts.length, 1);
+      assert.equal(typedPrompts[0]?.tabId, reopenedTabId);
+      assert.match(typedPrompts[0]?.text ?? '', /TS2322/);
+      assert.equal(res.detail.tasks[0]?.cloudBinding?.tabId, reopenedTabId);
+    } finally {
+      await fixture.cleanup();
+    }
+  });
 });
