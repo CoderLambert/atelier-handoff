@@ -294,6 +294,7 @@ export async function extractTarXzStream(
         child.stdout.destroy();
         if (!child.killed) child.kill('SIGKILL');
       } else {
+        child.stdout.on('error', () => {});
         child.stdout.resume();
       }
     },

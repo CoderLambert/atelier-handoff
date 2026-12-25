@@ -187,6 +187,28 @@ test('extractTarXzStream throws AppError when .xz stream footer is corrupted aft
   }
 });
 
+test('extractTarXzStream throws AppError when .tar.xz archive is truncated mid-entry', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'atelier-tar-xz-trunc-'));
+  try {
+    const archivePath = join(dir, 'truncated.tar.xz');
+    const outDir = join(dir, 'out');
+    const tarBuf = createTarBuffer([{ name: 'doc.txt', content: 'hello-world-'.repeat(64) }]);
+    const compressed = compressWithXz(tarBuf);
+    writeFileSync(archivePath, compressed.subarray(0, Math.floor(compressed.length / 2)));
+
+    await assert.rejects(
+      () => extractTarXzStream(archivePath, outDir, 0, 1024 * 1024),
+      (error: unknown) => {
+        assert.ok(error instanceof AppError);
+        assert.equal(error.code, 'INVALID_INPUT');
+        return true;
+      },
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('extractTarXzStream enforces maxExtractedBytes and throws FILE_TOO_LARGE', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'atelier-tar-xz-limit-'));
   try {
@@ -219,6 +241,27 @@ test('POST /api/tickets/:id/start accepts empty body without Content-Type and de
   const { res, statusCode } = makeMockResponse();
   const handled = await routes({
     req: makeIncomingRequest([]),
+    res,
+    url: new URL('http://127.0.0.1/api/tickets/t-1/start'),
+    parts: ['api', 'tickets', 't-1', 'start'],
+    method: 'POST',
+  });
+
+  assert.equal(handled, true);
+  assert.equal(statusCode(), 200);
+  assert.deepEqual(received, {});
+});
+
+test('POST /api/tickets/:id/start accepts empty body with application/json Content-Type', async () => {
+  let received: unknown;
+  const routes = createTicketRoutes(
+    makeStubTicketService((_id, input) => {
+      received = input;
+    }),
+  );
+  const { res, statusCode } = makeMockResponse();
+  const handled = await routes({
+    req: makeIncomingRequest([], { 'content-type': 'application/json' }),
     res,
     url: new URL('http://127.0.0.1/api/tickets/t-1/start'),
     parts: ['api', 'tickets', 't-1', 'start'],
