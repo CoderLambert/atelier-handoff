@@ -489,6 +489,43 @@ describe('WorkbenchNavigationStore & keymap', () => {
       ),
       'toggle-bottom-panel',
     );
+
+    // Ctrl+` symmetrically toggles terminal in Agent chat mode too
+    assert.equal(
+      matchWorkbenchShortcut(
+        {
+          code: 'Backquote',
+          key: '`',
+          altKey: false,
+          ctrlKey: true,
+          metaKey: false,
+          shiftKey: false,
+          repeat: false,
+          isComposing: false,
+        },
+        'chat',
+      ),
+      'toggle-bottom-panel',
+    );
+
+    // Ctrl+` is bypassed during terminal immersion fullscreen
+    assert.equal(
+      matchWorkbenchShortcut(
+        {
+          code: 'Backquote',
+          key: '`',
+          altKey: false,
+          ctrlKey: true,
+          metaKey: false,
+          shiftKey: false,
+          repeat: false,
+          isComposing: false,
+          inTerminalFullscreen: true,
+        },
+        'chat',
+      ),
+      null,
+    );
   });
 });
 

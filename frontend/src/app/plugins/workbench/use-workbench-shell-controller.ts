@@ -23,6 +23,7 @@ export interface UseWorkbenchShellControllerInput {
   readonly archived: boolean;
   readonly returnPath: string;
   readonly isStreamingRun: boolean;
+  readonly onToggleChatTerminal?: () => void;
 }
 
 export interface WorkbenchShellControllerState {
@@ -102,9 +103,14 @@ export function useWorkbenchShellController(
     workbenchNavigationStore.toggleSidebar();
   }, []);
 
+  const onToggleChatTerminal = input.onToggleChatTerminal;
   const toggleBottomPanel = useCallback(() => {
-    workbenchNavigationStore.toggleBottomPanel();
-  }, []);
+    if (workbenchNavigationStore.getSnapshot().mode === 'workbench') {
+      workbenchNavigationStore.toggleBottomPanel();
+    } else {
+      onToggleChatTerminal?.();
+    }
+  }, [onToggleChatTerminal]);
 
   const toggleAgentSidebar = useCallback(() => {
     workbenchNavigationStore.toggleAgentSidebar();

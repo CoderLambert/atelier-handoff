@@ -379,6 +379,7 @@ export default function Workspace() {
             target: { scope: 'session', projectId: project.id, sessionId },
           },
           visible: terminalActive,
+          autoCreateWhenEmpty: true,
           ...panelActions,
           expectedWorkspaceId: panel.expectedWorkspaceId,
           canCreate: panel.terminalCanCreate,
@@ -565,6 +566,7 @@ export default function Workspace() {
       returnPath={pathname}
       isStreamingRun={isStreamingRun}
       fallback={loading}
+      onToggleChatTerminal={panel.toggleTerminal}
       renderAgentSidebar={renderAgentConversation}
     >
       <WorkspaceAreaShell

@@ -147,6 +147,7 @@ function WorkbenchTerminalSlotView({ projectId }: PluginSlotRenderProps) {
           expectedWorkspaceId={ctx.workspaceId}
           canCreate={!ctx.archived}
           archived={ctx.archived}
+          showCollapseButton={false}
           expanded={false}
           expandable={false}
           onRequestHide={NOOP}

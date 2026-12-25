@@ -81,6 +81,7 @@ export interface WorkbenchHostFrameProps {
   readonly returnPath: string;
   readonly isStreamingRun: boolean;
   readonly fallback: ReactNode;
+  readonly onToggleChatTerminal?: () => void;
   readonly renderAgentSidebar?: () => ReactNode;
   readonly children: ReactNode;
 }
@@ -96,6 +97,7 @@ export function WorkbenchHostFrame({
   returnPath,
   isStreamingRun,
   fallback,
+  onToggleChatTerminal,
   renderAgentSidebar,
   children,
 }: WorkbenchHostFrameProps) {
@@ -135,6 +137,7 @@ export function WorkbenchHostFrame({
     archived: snapshot?.session.status === 'archived',
     returnPath,
     isStreamingRun,
+    onToggleChatTerminal,
   });
 
   return (

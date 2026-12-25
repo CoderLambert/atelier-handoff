@@ -61,6 +61,7 @@ export interface TerminalPanelProps extends PanelViewProps<
   archived: boolean;
   launch?: TerminalLaunchIntent;
   autoCreateWhenEmpty?: boolean;
+  showCollapseButton?: boolean;
 }
 
 const ATTACHABLE_STATES = new Set(['awaiting-attach', 'starting', 'running', 'exited']);
@@ -103,9 +104,14 @@ export default function TerminalPanel(props: TerminalPanelProps) {
   const client = selected ? activeClientMap.get(selected.terminalId) : undefined;
   const [fullscreen, setFullscreen] = useState(false);
   const [holdingEsc, setHoldingEsc] = useState(false);
+  const [enteredHintVisible, setEnteredHintVisible] = useState(false);
   const [copyOnSelect, setCopyOnSelect] = useState(() => readTerminalCopyOnSelect());
+  const escHoldingRef = useRef(false);
   const escShowTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const escExitTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const escReleaseTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const enteredHintTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const prevVisibleRef = useRef(props.visible);
   const limit = workspace.records.length >= (capabilities.data?.limits.perSession ?? 4);
   const busy = workspace.create.isPending || workspace.close.isPending;
   const unavailable =
@@ -163,12 +169,52 @@ export default function TerminalPanel(props: TerminalPanelProps) {
     }
   }, [props.visible, fullscreen]);
 
+  // Unify focus behavior across Agent chat mode and Workbench mode when terminal becomes visible.
+  useEffect(() => {
+    const wasVisible = prevVisibleRef.current;
+    prevVisibleRef.current = props.visible;
+    if (!wasVisible && props.visible && client) {
+      const raf = requestAnimationFrame(() => {
+        client.focus();
+      });
+      return () => cancelAnimationFrame(raf);
+    }
+    return undefined;
+  }, [props.visible, client]);
+
   useEffect(() => {
     if (!fullscreen) {
       setHoldingEsc(false);
+      setEnteredHintVisible(false);
+      escHoldingRef.current = false;
+      if (enteredHintTimerRef.current) {
+        clearTimeout(enteredHintTimerRef.current);
+        enteredHintTimerRef.current = undefined;
+      }
       return;
     }
+
+    setEnteredHintVisible(true);
+    enteredHintTimerRef.current = setTimeout(() => {
+      setEnteredHintVisible(false);
+      enteredHintTimerRef.current = undefined;
+    }, 2600);
+
+    const ESC_SHOW_DELAY_MS = 90;
+    const ESC_HOLD_DURATION_MS = 800;
+    // Linux X11/Wayland auto-repeat may emit synthetic keyup immediately followed by keydown;
+    // debounce keyup by 45ms so holding Esc never flickers or cancels prematurely.
+    const ESC_KEYUP_GRACE_MS = 45;
+
+    const clearReleaseTimer = () => {
+      if (escReleaseTimerRef.current) {
+        clearTimeout(escReleaseTimerRef.current);
+        escReleaseTimerRef.current = undefined;
+      }
+    };
+
     const clearEscTimers = () => {
+      clearReleaseTimer();
       if (escShowTimerRef.current) {
         clearTimeout(escShowTimerRef.current);
         escShowTimerRef.current = undefined;
@@ -177,8 +223,10 @@ export default function TerminalPanel(props: TerminalPanelProps) {
         clearTimeout(escExitTimerRef.current);
         escExitTimerRef.current = undefined;
       }
+      escHoldingRef.current = false;
       setHoldingEsc(false);
     };
+
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if (
         event.key === 'F11' &&
@@ -195,26 +243,39 @@ export default function TerminalPanel(props: TerminalPanelProps) {
       }
       if (
         event.key === 'Escape' &&
-        !event.repeat &&
         !event.ctrlKey &&
         !event.metaKey &&
         !event.altKey &&
         !event.shiftKey
       ) {
-        // Do not preventDefault so short Esc presses pass straight through to Vim/Herdr/TUIs.
-        clearEscTimers();
+        clearReleaseTimer();
+        if (escHoldingRef.current) {
+          // Swallow repeat Escape events while holding so we don't flood Vim/Shell with extra ESC bytes.
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          return;
+        }
+        if (event.repeat) {
+          return;
+        }
+        // Do not preventDefault on initial press so short Esc passes straight through to Vim/Herdr/TUIs.
+        escHoldingRef.current = true;
         escShowTimerRef.current = setTimeout(() => {
+          setEnteredHintVisible(false);
           setHoldingEsc(true);
-        }, 150);
+        }, ESC_SHOW_DELAY_MS);
         escExitTimerRef.current = setTimeout(() => {
           clearEscTimers();
           setFullscreen(false);
-        }, 600);
+        }, ESC_HOLD_DURATION_MS);
       }
     };
     const onKeyUp = (event: globalThis.KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        clearEscTimers();
+      if (event.key === 'Escape' && escHoldingRef.current) {
+        clearReleaseTimer();
+        escReleaseTimerRef.current = setTimeout(() => {
+          clearEscTimers();
+        }, ESC_KEYUP_GRACE_MS);
       }
     };
     window.addEventListener('keydown', onKeyDown, true);
@@ -222,6 +283,10 @@ export default function TerminalPanel(props: TerminalPanelProps) {
     window.addEventListener('blur', clearEscTimers);
     return () => {
       clearEscTimers();
+      if (enteredHintTimerRef.current) {
+        clearTimeout(enteredHintTimerRef.current);
+        enteredHintTimerRef.current = undefined;
+      }
       window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('keyup', onKeyUp, true);
       window.removeEventListener('blur', clearEscTimers);
@@ -442,37 +507,57 @@ export default function TerminalPanel(props: TerminalPanelProps) {
       onKeyDown={handlePanelKeyDown}
     >
       {fullscreen && (
-        <div
-          className="terminal-fullscreen-bar-wrap"
-          data-holding-esc={holdingEsc ? 'true' : undefined}
-        >
-          <div className="terminal-fullscreen-bar">
-            <span className="truncate font-mono text-xs text-foreground">
-              {holdingEsc
-                ? t('fullscreenHoldEscHint')
-                : selected?.title || selected?.shellName || t('title')}
-            </span>
-            {!holdingEsc && (
-              <span className="hidden text-[11px] text-muted-foreground sm:inline">
-                {t('fullscreenBarHint')}
+        <>
+          <div className="terminal-fullscreen-bar-wrap">
+            <div className="terminal-fullscreen-bar">
+              <span className="truncate font-mono text-xs font-medium text-foreground">
+                {selected?.title || selected?.shellName || t('title')}
               </span>
-            )}
-            <Button
-              type="button"
-              size="xs"
-              variant="secondary"
-              aria-label={t('fullscreenExit')}
-              title={t('fullscreenExit')}
-              onClick={() => {
-                setFullscreen(false);
-                client?.focus();
-              }}
-            >
-              <Minimize2 className="size-3" aria-hidden="true" />
-              <span>{t('fullscreenExitShort')}</span>
-            </Button>
+              <span className="terminal-fullscreen-bar-hint hidden sm:inline-flex">
+                <kbd className="terminal-kbd">{t('keyEsc')}</kbd>
+                <span>/</span>
+                <kbd className="terminal-kbd">{t('keyF11')}</kbd>
+              </span>
+              <Button
+                type="button"
+                size="xs"
+                variant="secondary"
+                aria-label={t('fullscreenExit')}
+                title={t('fullscreenExit')}
+                onClick={() => {
+                  setFullscreen(false);
+                  client?.focus();
+                }}
+              >
+                <Minimize2 className="size-3" aria-hidden="true" />
+                <span>{t('fullscreenExitShort')}</span>
+              </Button>
+            </div>
           </div>
-        </div>
+          {holdingEsc ? (
+            <div className="terminal-fullscreen-toast" role="status" aria-live="polite">
+              <div className="terminal-fullscreen-toast-row">
+                <kbd className="terminal-kbd terminal-kbd--accent">{t('keyEsc')}</kbd>
+                <span className="text-xs font-medium text-foreground">
+                  {t('fullscreenHoldEscHint')}
+                </span>
+              </div>
+              <div className="terminal-fullscreen-progress-track" aria-hidden="true">
+                <div className="terminal-fullscreen-progress-fill" />
+              </div>
+            </div>
+          ) : enteredHintVisible ? (
+            <div
+              className="terminal-fullscreen-toast terminal-fullscreen-toast--enter"
+              role="status"
+              aria-live="polite"
+            >
+              <div className="terminal-fullscreen-toast-row">
+                <span className="text-xs text-foreground">{t('fullscreenEnteredHint')}</span>
+              </div>
+            </div>
+          ) : null}
+        </>
       )}
       <header className="terminal-heading">
         <div className="terminal-heading-content">
@@ -608,6 +693,9 @@ export default function TerminalPanel(props: TerminalPanelProps) {
             aria-label={fullscreen ? t('fullscreenExit') : t('fullscreenEnter')}
             title={fullscreen ? t('fullscreenExit') : t('fullscreenEnter')}
             onClick={() => {
+              if (props.expanded && !fullscreen) {
+                props.onRequestExpand();
+              }
               setFullscreen((prev) => !prev);
               client?.focus();
             }}
@@ -618,12 +706,14 @@ export default function TerminalPanel(props: TerminalPanelProps) {
               <Maximize2 className="size-3.5" aria-hidden="true" />
             )}
           </Button>
-          <PanelLayoutButtons
-            layout={props}
-            expandLabel={t('expand')}
-            dockLabel={t('dock')}
-            collapseLabel={t('hide')}
-          />
+          {props.showCollapseButton !== false && (
+            <PanelLayoutButtons
+              layout={{ ...props, expandable: false }}
+              expandLabel={t('expand')}
+              dockLabel={t('dock')}
+              collapseLabel={t('hide')}
+            />
+          )}
         </div>
       </header>
       <div className="flex min-h-0 flex-1 overflow-hidden">

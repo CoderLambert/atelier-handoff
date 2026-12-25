@@ -57,6 +57,17 @@ export function matchWorkbenchShortcut(
     return 'toggle-workbench';
   }
 
+  // Ctrl+` toggles terminal symmetrically in both Agent chat mode and Workbench mode
+  if (
+    event.ctrlKey &&
+    !event.metaKey &&
+    !event.altKey &&
+    !event.shiftKey &&
+    event.code === 'Backquote'
+  ) {
+    return 'toggle-bottom-panel';
+  }
+
   if (mode !== 'workbench') {
     return null;
   }
@@ -82,17 +93,6 @@ export function matchWorkbenchShortcut(
       return null;
     }
     return 'toggle-sidebar';
-  }
-
-  // Ctrl+` toggles workbench bottom panel
-  if (
-    event.ctrlKey &&
-    !event.metaKey &&
-    !event.altKey &&
-    !event.shiftKey &&
-    event.code === 'Backquote'
-  ) {
-    return 'toggle-bottom-panel';
   }
 
   return null;

@@ -13,6 +13,12 @@ export const terminal = {
   fullscreenExitShort: ['退出全屏', 'Exit fullscreen'],
   fullscreenHoldEscHint: ['按住 Esc 退出全屏…', 'Hold Esc to exit fullscreen…'],
   fullscreenBarHint: ['长按 Esc 或按 F11 退出', 'Hold Esc or press F11 to exit'],
+  fullscreenEnteredHint: [
+    '已进入全屏 · 长按 Esc 或按 F11 退出',
+    'Fullscreen · Hold Esc or press F11 to exit',
+  ],
+  keyEsc: ['Esc', 'Esc'],
+  keyF11: ['F11', 'F11'],
   copyOnSelectOn: ['划词自动复制：已开启', 'Copy on select: On'],
   copyOnSelectOff: ['划词自动复制：已关闭', 'Copy on select: Off'],
   dock: ['收回终端侧栏', 'Dock terminal sidebar'],
