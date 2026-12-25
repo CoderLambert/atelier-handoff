@@ -1,23 +1,53 @@
 /**
- * @file 统一剪贴板写入，覆盖浏览器与 Electron 桌面宿主。
- * @implementation 优先 navigator.clipboard；在 Linux/Wayland 等场景被拒或不可用时通过桌面剪贴板适配器回退到宿主剪贴板；均不可用时抛错。
- * @updated 2026-12-03T22:24:00-06:00
+ * @file 统一剪贴板读写，覆盖浏览器与 Electron 桌面宿主。
+ * @implementation 桌面宿主下优先经主进程 Electron clipboard 读写（彻底规避 Linux/Wayland 渲染进程权限与焦点限制），纯 Web 模式回退到 navigator.clipboard。
+ * @updated 2026-12-25T18:10:00+08:00
  */
+import type { DesktopClipboardSelection } from '@shared/desktop/clipboard';
 import { desktopClipboardClient, isDesktopClipboardAvailable } from '@/desktop-rpc/clipboard';
 
 export type ClipboardWriteResult = { via: 'navigator' | 'desktop' };
+export type ClipboardReadResult = { text: string; via: 'navigator' | 'desktop' };
 
 export async function writeClipboardText(text: string): Promise<ClipboardWriteResult> {
-  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+  if (isDesktopClipboardAvailable()) {
     try {
-      await navigator.clipboard.writeText(text);
-      return { via: 'navigator' };
+      if (await desktopClipboardClient.writeText(text)) {
+        return { via: 'desktop' };
+      }
     } catch (error) {
-      if (!isDesktopClipboardAvailable()) throw error;
+      if (typeof navigator === 'undefined' || !navigator.clipboard?.writeText) throw error;
     }
   }
-  if (await desktopClipboardClient.writeText(text)) {
-    return { via: 'desktop' };
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(text);
+    return { via: 'navigator' };
+  }
+  throw new Error('No clipboard backend available.');
+}
+
+export async function readClipboardText(
+  selection?: DesktopClipboardSelection,
+): Promise<ClipboardReadResult> {
+  if (isDesktopClipboardAvailable()) {
+    try {
+      const desktopText = await desktopClipboardClient.readText(selection);
+      if (desktopText !== null) {
+        if (selection === 'selection' && desktopText === '') {
+          const fallbackText = await desktopClipboardClient.readText('clipboard');
+          if (fallbackText !== null) {
+            return { text: fallbackText, via: 'desktop' };
+          }
+        }
+        return { text: desktopText, via: 'desktop' };
+      }
+    } catch (error) {
+      if (typeof navigator === 'undefined' || !navigator.clipboard?.readText) throw error;
+    }
+  }
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.readText) {
+    const text = await navigator.clipboard.readText();
+    return { text, via: 'navigator' };
   }
   throw new Error('No clipboard backend available.');
 }

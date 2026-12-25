@@ -1,7 +1,7 @@
 /**
  * @file 验证前端 Typed Desktop RPC 客户端、纯 Web 降级及通知域传输适配器。
  * @implementation 覆盖无宿主环境安全降级、DesktopRpcUnavailableError 抛出、新 RPC 优先调用及旧桥接兼容回退。
- * @updated 2026-12-14T00:02:00-08:00
+ * @updated 2026-12-25T18:15:00+08:00
  */
 import assert from 'node:assert/strict';
 import { subscribeDesktopBrowserState } from './browser';
@@ -192,6 +192,7 @@ test('Phase 2 frontend adapters prefer atelierRpc, fall back to legacy bridges, 
     assert.equal(await desktopUiLanguageClient.get(), undefined);
     assert.equal(await desktopUiThemeClient.get(), undefined);
     assert.equal(await desktopClipboardClient.writeText('x'), false);
+    assert.equal(await desktopClipboardClient.readText(), null);
     assert.equal(resolveDesktopFilesBridge(), undefined);
   });
 
@@ -209,6 +210,10 @@ test('Phase 2 frontend adapters prefer atelierRpc, fall back to legacy bridges, 
             clipboardText = (input as { text: string }).text;
             return undefined;
           }
+          if (method === 'clipboard.readText') {
+            const selection = (input as { selection?: string }).selection;
+            return selection === 'selection' ? 'primary-selected' : clipboardText;
+          }
           if (method === 'files.pickDirectory') return '/workspace/demo';
           if (method === 'files.exportDiagnostics') return true;
           throw new Error(`Unexpected method ${method}`);
@@ -222,6 +227,8 @@ test('Phase 2 frontend adapters prefer atelierRpc, fall back to legacy bridges, 
       assert.equal(await desktopUiThemeClient.set('nordic'), 'nordic');
       assert.equal(await desktopClipboardClient.writeText('copied'), true);
       assert.equal(clipboardText, 'copied');
+      assert.equal(await desktopClipboardClient.readText(), 'copied');
+      assert.equal(await desktopClipboardClient.readText('selection'), 'primary-selected');
       const files = resolveDesktopFilesBridge();
       assert.ok(files);
       assert.equal(await files.pickDirectory(), '/workspace/demo');

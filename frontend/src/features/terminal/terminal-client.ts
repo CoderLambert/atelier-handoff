@@ -1,7 +1,7 @@
 /**
  * @file 持有人工终端的解析器、连接与可移动视图。
  * @implementation 有界注册表按 runtime/terminal 唯一建实例，视图租约管理 DOM，输出分批解析并即时处理输入回执。剪贴板复制读取当前选区，粘贴前核对连接、视图租约和输入焦点。
- * @updated 2026-12-23T22:15:00-08:00
+ * @updated 2026-12-25T18:10:00+08:00
  */
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
@@ -22,6 +22,10 @@ import {
   subscribeTerminalRuntime,
   type TerminalDisposeScope,
 } from '@/use-query/terminal/runtime-lifecycle';
+import type { DesktopClipboardSelection } from '@shared/desktop/clipboard';
+import { isDesktopClipboardAvailable } from '@/desktop-rpc/clipboard';
+import { readClipboardText, writeClipboardText } from '@/utils/clipboard';
+import { formatTerminalPastePayload, resolveTerminalClipboardAction } from './terminal-clipboard';
 import {
   resolveTerminalContrastRatio,
   resolveTerminalTheme,
@@ -142,6 +146,7 @@ export class TerminalClientSession {
   private fitAddon?: FitAddon;
   private webglAddon?: WebglAddon;
   private themeObserver?: MutationObserver;
+  private clipboardListeners?: AbortController;
   private appliedTheme?: string;
   private socket?: WebSocket;
   private request?: AbortController;
@@ -263,9 +268,23 @@ export class TerminalClientSession {
           });
         }
         const terminal = this.terminal;
-        if (!/Mac|iPhone|iPad/.test(navigator.platform)) {
-          terminal.attachCustomKeyEventHandler((event) => this.handleClipboardKey(terminal, event));
-        }
+        terminal.attachCustomKeyEventHandler((event) =>
+          this.handleClipboardKey(terminal, event, isMacPlatform),
+        );
+        let activeBufferType: 'normal' | 'alternate' = terminal.buffer.active.type;
+        terminal.buffer.onBufferChange((buffer) => {
+          const nextType = buffer.type;
+          if (
+            activeBufferType === 'alternate' &&
+            nextType === 'normal' &&
+            terminal.modes.bracketedPasteMode
+          ) {
+            // Reset stale DECSET ?2004h leaked by an exited TUI (e.g. Neovim).
+            terminal.write('\x1b[?2004l');
+          }
+          activeBufferType = nextType;
+        });
+        this.bindClipboardDomListeners(terminal);
         this.appliedTheme = document.documentElement.dataset.theme;
         this.themeObserver = new MutationObserver(() => this.syncTheme());
         this.themeObserver.observe(document.documentElement, {
@@ -298,41 +317,114 @@ export class TerminalClientSession {
       },
     };
   }
-  private handleClipboardKey(terminal: Terminal, event: KeyboardEvent): boolean {
-    if (
-      event.type !== 'keydown' ||
-      event.defaultPrevented ||
-      event.isComposing ||
-      !event.ctrlKey ||
-      !event.shiftKey ||
-      event.altKey ||
-      event.metaKey
-    )
-      return true;
-    const key = event.key.toLowerCase();
-    if (key !== 'c' && key !== 'v') return true;
+  private bindClipboardDomListeners(terminal: Terminal): void {
+    this.clipboardListeners?.abort();
+    const controller = new AbortController();
+    this.clipboardListeners = controller;
+    const { signal } = controller;
+
+    // Intercept native paste events (including browser menu paste and non-Electron Linux
+    // middle-click) before xterm.js wraps them unconditionally in \x1b[200~...\x1b[201~.
+    this.container.addEventListener(
+      'paste',
+      (event) => {
+        const text = event.clipboardData?.getData('text/plain');
+        event.preventDefault();
+        event.stopPropagation();
+        if (text) this.pasteText(terminal, text);
+      },
+      { capture: true, signal },
+    );
+
+    // On Electron desktop, handle middle-click via main-process primary selection so Wayland
+    // and X11 middle-click paste reliably without raw browser autoscroll or ^[[200~ leaks.
+    this.container.addEventListener(
+      'mousedown',
+      (event) => {
+        if (event.button !== 1 || event.defaultPrevented) return;
+        if (!isDesktopClipboardAvailable()) return;
+        event.preventDefault();
+        terminal.focus();
+        if (this.writable) this.pasteFromClipboard(terminal, 'selection');
+      },
+      { capture: true, signal },
+    );
+
+    // Right-click copies active selection or pastes when nothing is selected (Shift+Right-Click
+    // keeps the native context menu available for inspection).
+    this.container.addEventListener(
+      'contextmenu',
+      (event) => {
+        if (event.defaultPrevented || event.shiftKey) return;
+        event.preventDefault();
+        if (terminal.hasSelection()) {
+          const text = terminal.getSelection();
+          if (text) this.copyText(text);
+          terminal.clearSelection();
+          return;
+        }
+        terminal.focus();
+        if (this.writable) this.pasteFromClipboard(terminal, 'clipboard');
+      },
+      { signal },
+    );
+  }
+  private copyText(text: string): void {
+    void writeClipboardText(text).catch((error) => {
+      console.warn('[terminal] Clipboard copy failed:', error);
+    });
+  }
+  private pasteText(terminal: Terminal, rawText: string): void {
+    if (!rawText || !this.writable) return;
+    const payload = formatTerminalPastePayload(rawText, {
+      bracketedPasteMode: terminal.modes.bracketedPasteMode,
+      bufferType: terminal.buffer.active.type,
+    });
+    if (!payload) return;
+    terminal.scrollToBottom();
+    this.sendInput(payload);
+  }
+  private pasteFromClipboard(terminal: Terminal, selection: DesktopClipboardSelection): void {
+    if (!this.writable) return;
+    const { epoch, lease } = this;
+    void readClipboardText(selection)
+      .then(({ text }) => {
+        if (
+          text &&
+          epoch === this.epoch &&
+          lease === this.lease &&
+          this.writable &&
+          (document.activeElement === terminal.textarea ||
+            this.container.contains(document.activeElement))
+        ) {
+          this.pasteText(terminal, text);
+        }
+      })
+      .catch((error) => {
+        console.warn('[terminal] Clipboard paste failed:', error);
+      });
+  }
+  private handleClipboardKey(
+    terminal: Terminal,
+    event: KeyboardEvent,
+    isMacPlatform: boolean,
+  ): boolean {
+    const action = resolveTerminalClipboardAction(event, {
+      isMac: isMacPlatform,
+      hasSelection: terminal.hasSelection(),
+    });
+    if (!action) return true;
 
     event.preventDefault();
-    const clipboard = navigator.clipboard;
-    if (event.repeat || !clipboard) return false;
-    if (key === 'c') {
+    if (event.repeat) return false;
+    if (action === 'copy') {
       const text = terminal.getSelection();
-      if (text) void clipboard.writeText(text).catch(() => {});
+      if (text) this.copyText(text);
+      if (!isMacPlatform && event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 'c') {
+        terminal.clearSelection();
+      }
     } else if (this.writable) {
-      const { epoch, lease } = this;
-      void clipboard
-        .readText()
-        .then((text) => {
-          if (
-            text &&
-            epoch === this.epoch &&
-            lease === this.lease &&
-            this.writable &&
-            document.activeElement === terminal.textarea
-          )
-            terminal.paste(text);
-        })
-        .catch(() => {});
+      this.pasteFromClipboard(terminal, 'clipboard');
     }
     return false;
   }
@@ -762,6 +854,8 @@ export class TerminalClientSession {
     cancelAnimationFrame(this.fitFrame);
     this.request?.abort();
     this.socket?.close();
+    this.clipboardListeners?.abort();
+    this.clipboardListeners = undefined;
     this.themeObserver?.disconnect();
     this.webglAddon?.dispose();
     this.webglAddon = undefined;

@@ -1,7 +1,7 @@
 /**
  * @file 验证主进程声明式 Desktop RPC 守卫链、Zod 校验、双语错误与对称清理。
  * @implementation 在纯 Node 环境下使用可注入 IPC 适配器覆盖非法来源、连接切换、关停态、入参出参校验、preload 桥接白名单与 unbind 清理。
- * @updated 2026-12-03T22:12:00-06:00
+ * @updated 2026-12-25T18:20:00+08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -354,6 +354,9 @@ test('Phase 2 contracts (uiLanguage, uiTheme, clipboard, files) validate payload
         writtenClipboard = input.text;
         return undefined;
       },
+      'clipboard.readText': (input) => {
+        return input.selection === 'selection' ? 'primary-selection' : writtenClipboard;
+      },
       'files.pickDirectory': () => '/tmp/demo',
       'files.saveArtifact': () => true,
       'files.revealArtifact': () => false,
@@ -375,6 +378,11 @@ test('Phase 2 contracts (uiLanguage, uiTheme, clipboard, files) validate payload
   assert.equal(await bridge.invoke('uiTheme.set', 'midnight'), 'midnight');
   assert.equal(await bridge.invoke('clipboard.writeText', { text: 'hello rpc' }), undefined);
   assert.equal(writtenClipboard, 'hello rpc');
+  assert.equal(await bridge.invoke('clipboard.readText', {}), 'hello rpc');
+  assert.equal(
+    await bridge.invoke('clipboard.readText', { selection: 'selection' }),
+    'primary-selection',
+  );
   assert.equal(await bridge.invoke('files.pickDirectory'), '/tmp/demo');
   assert.equal(
     await bridge.invoke('files.saveArtifact', {
@@ -408,8 +416,8 @@ test('Phase 2 contracts (uiLanguage, uiTheme, clipboard, files) validate payload
     }),
   );
 
-  // Symmetric unbind clears all 11 Phase 2 channels including all 6 files channels.
-  assert.equal(handlers.size, 11);
+  // Symmetric unbind clears all 12 Phase 2 channels including all 6 files channels.
+  assert.equal(handlers.size, 12);
   unbind();
   assert.equal(handlers.size, 0);
   for (const ch of Object.values(desktopFilesChannels)) {
@@ -421,7 +429,7 @@ test('Phase 3 contracts (git 23, channels 8, browserExtensions 1) enforce Zod sc
   assert.equal(Object.keys(gitRpcContract).length, 23);
   assert.equal(Object.keys(channelsRpcContract).length, 8);
   assert.equal(Object.keys(browserExtensionsRpcContract).length, 1);
-  assert.equal(desktopRpcMethods.length, 47);
+  assert.equal(desktopRpcMethods.length, 48);
 
   const { ipc, handlers, removed } = createMockIpc();
   const fixture = createWindowFixture('http://127.0.0.1:4312');
