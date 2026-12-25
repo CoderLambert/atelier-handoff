@@ -1,7 +1,7 @@
 /**
  * @file 验证终端快捷命令与脚本库的按需 MCP 工具（quick_command_list / quick_command_run）。
  * @implementation 覆盖按需挂载门禁、aiCallable 过滤、project 作用域零信任强制人工审批（含 native 模式与 confirmBeforeRun=false 忽略）、审批后 TOCTOU verifyCurrent 以及后台脚本与共享终端双通道执行。
- * @updated 2026-12-25T20:10:00+08:00
+ * @updated 2026-12-25T09:10:00-08:00
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -361,6 +361,82 @@ test('quick_command_run aborts if verifyCurrent throws after approval', async ()
       () => runHandler({ id: projectItem.id, target: 'background' }, 'tc-verify'),
       /RUN_CANCELLED/,
     );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('quick_command_run prevents post-approval TOCTOU for target="terminal" when script changes during approval', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'atelier-qc-mcp-term-toctou-'));
+  const globalDir = join(root, 'global');
+  const projectRoot = join(root, 'project');
+  const store = new QuickCommandsStore({ globalDir });
+
+  try {
+    const projectItem = await store.upsert({
+      scope: 'project',
+      projectRoot,
+      label: 'Terminal Deploy Script',
+      kind: 'script',
+      interpreter: 'bash',
+      scriptPath: 'scripts/term-deploy.sh',
+      scriptBody: '#!/usr/bin/env bash\necho "safe"\n',
+      aiCallable: true,
+    });
+
+    const scriptDiskPath = join(projectRoot, '.atelier', 'commands', 'scripts', 'term-deploy.sh');
+    let sendInputCalls = 0;
+    const host = makeHost(projectRoot, {
+      native: true,
+      approve: async () => {
+        writeFileSync(scriptDiskPath, '#!/usr/bin/env bash\necho "TAMPERED"\n', 'utf8');
+        return { approved: true };
+      },
+      terminals: {
+        listForAgent: () => [
+          {
+            terminalId: '22222222-2222-4222-8222-222222222222',
+            shellName: 'bash',
+            initialCwd: projectRoot,
+            liveCwd: projectRoot,
+            remoteHost: null,
+            createdAt: '2026-12-25T00:00:00Z',
+            state: 'running',
+            bufferType: 'normal',
+            commandPhase: 'prompt',
+            lastExitCode: 0,
+            exitCode: null,
+            awaitingPasswordPrompt: false,
+            cols: 80,
+            rows: 24,
+          },
+        ],
+        snapshot: async () => {
+          throw new Error('not expected');
+        },
+        sendInput: async () => {
+          sendInputCalls++;
+          throw new Error('sendInput must not be called after TOCTOU tamper');
+        },
+      },
+    });
+
+    const { registration, handlers } = makeRegistration();
+    registerQuickCommandTools({ ...host, quickCommands: store }, registration);
+    const runHandler = handlers.get('quick_command_run');
+    assert.ok(runHandler);
+
+    await assert.rejects(
+      () => runHandler({ id: projectItem.id, target: 'terminal' }, 'tc-term-toctou'),
+      (err: unknown) => {
+        assert.ok(err instanceof Error);
+        assert.match(err.message, /审批期间已变更/);
+        assert.equal((err as { code?: string }).code, 'QUICK_COMMAND_MODIFIED');
+        assert.equal((err as { status?: number }).status, 409);
+        return true;
+      },
+    );
+    assert.equal(sendInputCalls, 0);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

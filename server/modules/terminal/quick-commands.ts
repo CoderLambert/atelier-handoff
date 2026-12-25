@@ -1,7 +1,7 @@
 /**
  * @file 管理终端快捷命令与脚本库的双层文件系统持久化、安全校验、迁移与后台执行。
  * @implementation 沿用 .atelier/commands/ 与 ~/.atelier/commands/ 双层目录与 mtime 签名缓存；脚本路径经 canonicalPath + isPathInside + readRegularFileNoFollow 防符号链接逃逸；后台执行直接复用 runScheduledScript。
- * @updated 2026-12-25T19:35:00+08:00
+ * @updated 2026-12-25T09:10:00-08:00
  */
 import { randomUUID } from 'node:crypto';
 import {
@@ -12,11 +12,12 @@ import {
   mkdirSync,
   readdirSync,
   readSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { AppError } from '#shared/errors.js';
 import {
   DEFAULT_QUICK_COMMANDS,
@@ -213,6 +214,19 @@ function defaultExtensionFor(interpreter: ScriptInterpreter): string {
   }
 }
 
+function canonicalDirKey(dirPath: string): string {
+  if (existsSync(dirPath)) return canonicalPath(dirPath);
+  const segments: string[] = [];
+  let cursor = dirPath;
+  while (!existsSync(cursor)) {
+    const parent = dirname(cursor);
+    if (parent === cursor) return canonicalPath(dirPath);
+    segments.unshift(basename(cursor));
+    cursor = parent;
+  }
+  return join(canonicalPath(cursor), ...segments);
+}
+
 export class QuickCommandsStore {
   private readonly globalDir: string;
   private readonly cache = new Map<string, CachedDir>();
@@ -220,6 +234,7 @@ export class QuickCommandsStore {
     string,
     { readonly signature: string; readonly value: boolean }
   >();
+  private readonly writeQueues = new Map<string, Promise<unknown>>();
 
   constructor(options: QuickCommandsStoreOptions = {}) {
     this.globalDir = options.globalDir ?? defaultGlobalCommandsDir();
@@ -235,6 +250,24 @@ export class QuickCommandsStore {
       throw new AppError('PROJECT_REQUIRED', '项目级快捷命令需要有效的项目上下文。', 400);
     }
     return projectCommandsDirFor(projectRoot);
+  }
+
+  private async withDirWriteLock<T>(dirPath: string, task: () => Promise<T>): Promise<T> {
+    const key = canonicalDirKey(dirPath);
+    const previous = this.writeQueues.get(key) ?? Promise.resolve();
+    const run = previous.catch(() => undefined).then(() => task());
+    const tracked = run
+      .then(
+        () => undefined,
+        () => undefined,
+      )
+      .finally(() => {
+        if (this.writeQueues.get(key) === tracked) {
+          this.writeQueues.delete(key);
+        }
+      });
+    this.writeQueues.set(key, tracked);
+    return run;
   }
 
   private async readLayer(
@@ -257,7 +290,12 @@ export class QuickCommandsStore {
     try {
       const buf = await readRegularFileNoFollow(manifestPath, { maxBytes: 256 * 1024 });
       rawText = buf.toString('utf8');
-    } catch {
+    } catch (error) {
+      console.warn('[quick-commands] Failed to read manifest.json', {
+        dirPath,
+        scope,
+        error: error instanceof Error ? error.message : String(error),
+      });
       this.cache.set(dirPath, { signature, commands: [] });
       return [];
     }
@@ -265,11 +303,23 @@ export class QuickCommandsStore {
     let parsedManifest;
     try {
       parsedManifest = quickCommandManifestSchema.safeParse(JSON.parse(rawText));
-    } catch {
+    } catch (error) {
+      console.warn('[quick-commands] Failed to parse manifest.json JSON', {
+        dirPath,
+        scope,
+        error: error instanceof Error ? error.message : String(error),
+      });
       this.cache.set(dirPath, { signature, commands: [] });
       return [];
     }
     if (!parsedManifest.success) {
+      console.warn('[quick-commands] Invalid manifest.json schema', {
+        dirPath,
+        scope,
+        issues: parsedManifest.error.issues.map(
+          (issue) => `${issue.path.join('.')}: ${issue.message}`,
+        ),
+      });
       this.cache.set(dirPath, { signature, commands: [] });
       return [];
     }
@@ -299,12 +349,23 @@ export class QuickCommandsStore {
   private writeManifest(dirPath: string, commands: readonly TerminalQuickCommand[]): void {
     mkdirSync(dirPath, { recursive: true });
     const manifestPath = join(dirPath, MANIFEST_FILENAME);
-    const sanitized = commands.slice(0, QUICK_COMMAND_MAX_ITEMS);
-    writeFileSync(
-      manifestPath,
-      `${JSON.stringify({ version: 1, commands: sanitized }, null, 2)}\n`,
-      'utf8',
+    const tmpPath = join(
+      dirPath,
+      `${MANIFEST_FILENAME}.${process.pid}.${randomUUID().slice(0, 8)}.tmp`,
     );
+    const sanitized = commands.slice(0, QUICK_COMMAND_MAX_ITEMS);
+    const payload = `${JSON.stringify({ version: 1, commands: sanitized }, null, 2)}\n`;
+    try {
+      writeFileSync(tmpPath, payload, { encoding: 'utf8', mode: 0o644 });
+      renameSync(tmpPath, manifestPath);
+    } catch (error) {
+      try {
+        rmSync(tmpPath, { force: true });
+      } catch {
+        /* ignore tmp cleanup errors */
+      }
+      throw error;
+    }
     this.cache.delete(dirPath);
     this.syncAiCallableCache.delete(dirPath);
   }
@@ -373,107 +434,113 @@ export class QuickCommandsStore {
 
   async upsert(input: UpsertQuickCommandInput): Promise<TerminalQuickCommandWithBody> {
     const dirPath = this.resolveScopeDir(input.scope, input.projectRoot);
-    const existing = await this.readLayer(dirPath, input.scope);
+    return this.withDirWriteLock(dirPath, async () => {
+      const existing = await this.readLayer(dirPath, input.scope);
 
-    const kind = input.kind ?? 'command';
-    const label = input.label.trim().slice(0, 64);
-    if (!label) {
-      throw new AppError('INVALID_QUICK_COMMAND', '快捷命令名称不能为空。', 400);
-    }
+      const kind = input.kind ?? 'command';
+      const label = input.label.trim().slice(0, 64);
+      if (!label) {
+        throw new AppError('INVALID_QUICK_COMMAND', '快捷命令名称不能为空。', 400);
+      }
 
-    const id =
-      input.id?.trim() || `${input.scope}:${slugifyLabel(label)}-${randomUUID().slice(0, 6)}`;
-    let command: string | undefined;
-    let scriptPath: string | undefined;
-    let interpreter: ScriptInterpreter | undefined;
-    let resolvedScriptPath: string | undefined;
-    let scriptBody: string | undefined;
+      const id =
+        input.id?.trim() || `${input.scope}:${slugifyLabel(label)}-${randomUUID().slice(0, 6)}`;
+      let command: string | undefined;
+      let scriptPath: string | undefined;
+      let interpreter: ScriptInterpreter | undefined;
+      let resolvedScriptPath: string | undefined;
+      let scriptBody: string | undefined;
 
-    if (input.hidden) {
-      command = input.command ? sanitizeQuickCommand(input.command) : 'noop';
-    } else if (kind === 'command') {
-      if (!input.command) {
-        throw new AppError('INVALID_QUICK_COMMAND', '单行命令内容不能为空。', 400);
-      }
-      command = sanitizeQuickCommand(input.command);
-    } else {
-      interpreter = input.interpreter ?? 'bash';
-      const ext = defaultExtensionFor(interpreter);
-      scriptPath = sanitizeScriptRelativePath(
-        input.scriptPath?.trim() || `scripts/${slugifyLabel(label)}.${ext}`,
-      );
-      if (input.scriptBody === undefined) {
-        throw new AppError('INVALID_QUICK_COMMAND', '脚本正文不能为空。', 400);
-      }
-      const byteLength = Buffer.byteLength(input.scriptBody, 'utf8');
-      if (byteLength === 0 || byteLength > QUICK_COMMAND_MAX_SCRIPT_BYTES) {
-        throw new AppError('INVALID_QUICK_COMMAND', '脚本内容为空或超出 64KB 大小限制。', 400);
-      }
-      const targetPath = join(dirPath, scriptPath);
-      const scriptsDir = dirname(targetPath);
-      if (existsSync(scriptsDir)) {
-        const dirSt = lstatSync(scriptsDir);
-        if (dirSt.isSymbolicLink() || !dirSt.isDirectory()) {
-          throw new AppError(
-            'QUICK_COMMAND_UNSAFE_SCRIPT',
-            'scripts 目录为符号链接或非目录，已拒绝写入。',
-            403,
-          );
+      if (input.hidden) {
+        command = input.command ? sanitizeQuickCommand(input.command) : 'noop';
+      } else if (kind === 'command') {
+        if (!input.command) {
+          throw new AppError('INVALID_QUICK_COMMAND', '单行命令内容不能为空。', 400);
         }
-      }
-      mkdirSync(scriptsDir, { recursive: true });
-      const canonicalBase = canonicalPath(dirPath);
-      const canonicalScriptsDir = canonicalPath(scriptsDir);
-      if (!isPathInside(canonicalBase, canonicalScriptsDir)) {
-        throw new AppError(
-          'QUICK_COMMAND_UNSAFE_SCRIPT',
-          'scripts 目录路径越界，已拒绝写入。',
-          403,
+        command = sanitizeQuickCommand(input.command);
+      } else {
+        interpreter = input.interpreter ?? 'bash';
+        const ext = defaultExtensionFor(interpreter);
+        scriptPath = sanitizeScriptRelativePath(
+          input.scriptPath?.trim() || `scripts/${slugifyLabel(label)}.${ext}`,
         );
+        if (input.scriptBody === undefined) {
+          throw new AppError('INVALID_QUICK_COMMAND', '脚本正文不能为空。', 400);
+        }
+        const byteLength = Buffer.byteLength(input.scriptBody, 'utf8');
+        if (byteLength === 0 || byteLength > QUICK_COMMAND_MAX_SCRIPT_BYTES) {
+          throw new AppError('INVALID_QUICK_COMMAND', '脚本内容为空或超出 64KB 大小限制。', 400);
+        }
+        scriptBody = input.scriptBody;
       }
-      if (existsSync(targetPath)) {
-        const st = lstatSync(targetPath);
-        if (st.isSymbolicLink() || !st.isFile()) {
+
+      // Validate manifest entry BEFORE touching the filesystem or writing 0o755 scripts.
+      const entry = terminalQuickCommandSchema.parse({
+        id,
+        label,
+        description: input.description?.trim() || undefined,
+        scope: input.scope,
+        kind,
+        command,
+        scriptPath,
+        interpreter,
+        cwd: input.cwd?.trim() || undefined,
+        params: input.params && input.params.length > 0 ? [...input.params] : undefined,
+        defaultMode: input.defaultMode ?? 'run',
+        aiCallable: input.aiCallable ?? true,
+        confirmBeforeRun: input.scope === 'project' ? true : (input.confirmBeforeRun ?? false),
+        hidden: input.hidden ? true : undefined,
+      });
+
+      if (!input.hidden && kind === 'script' && scriptPath && scriptBody !== undefined) {
+        const targetPath = join(dirPath, scriptPath);
+        const scriptsDir = dirname(targetPath);
+        if (existsSync(scriptsDir)) {
+          const dirSt = lstatSync(scriptsDir);
+          if (dirSt.isSymbolicLink() || !dirSt.isDirectory()) {
+            throw new AppError(
+              'QUICK_COMMAND_UNSAFE_SCRIPT',
+              'scripts 目录为符号链接或非目录，已拒绝写入。',
+              403,
+            );
+          }
+        }
+        mkdirSync(scriptsDir, { recursive: true });
+        const canonicalBase = canonicalPath(dirPath);
+        const canonicalScriptsDir = canonicalPath(scriptsDir);
+        if (!isPathInside(canonicalBase, canonicalScriptsDir)) {
           throw new AppError(
             'QUICK_COMMAND_UNSAFE_SCRIPT',
-            '目标脚本路径为符号链接，已拒绝写入。',
+            'scripts 目录路径越界，已拒绝写入。',
             403,
           );
         }
+        if (existsSync(targetPath)) {
+          const st = lstatSync(targetPath);
+          if (st.isSymbolicLink() || !st.isFile()) {
+            throw new AppError(
+              'QUICK_COMMAND_UNSAFE_SCRIPT',
+              '目标脚本路径为符号链接，已拒绝写入。',
+              403,
+            );
+          }
+        }
+        writeFileSync(targetPath, scriptBody, { encoding: 'utf8', mode: 0o755 });
+        resolvedScriptPath = assertSafeRegularScriptPath(dirPath, scriptPath);
       }
-      writeFileSync(targetPath, input.scriptBody, { encoding: 'utf8', mode: 0o755 });
-      resolvedScriptPath = assertSafeRegularScriptPath(dirPath, scriptPath);
-      scriptBody = input.scriptBody;
-    }
 
-    const entry = terminalQuickCommandSchema.parse({
-      id,
-      label,
-      description: input.description?.trim() || undefined,
-      scope: input.scope,
-      kind,
-      command,
-      scriptPath,
-      interpreter,
-      cwd: input.cwd?.trim() || undefined,
-      params: input.params && input.params.length > 0 ? [...input.params] : undefined,
-      defaultMode: input.defaultMode ?? 'run',
-      aiCallable: input.aiCallable ?? true,
-      confirmBeforeRun: input.scope === 'project' ? true : (input.confirmBeforeRun ?? false),
-      hidden: input.hidden ? true : undefined,
+      const plainExisting: TerminalQuickCommand[] = existing.map(
+        ({ scriptBody: _b, resolvedScriptPath: _r, ...rest }) => rest,
+      );
+      const nextList = [entry, ...plainExisting.filter((item) => item.id !== entry.id)];
+      this.writeManifest(dirPath, nextList);
+
+      return {
+        ...entry,
+        scriptBody,
+        resolvedScriptPath,
+      };
     });
-
-    const plainExisting: TerminalQuickCommand[] = existing.map(
-      ({ scriptBody: _b, resolvedScriptPath: _r, ...rest }) => rest,
-    );
-    const nextList = [entry, ...plainExisting.filter((item) => item.id !== entry.id)];
-    this.writeManifest(dirPath, nextList);
-
-    return {
-      ...entry,
-      scriptBody,
-      resolvedScriptPath,
-    };
   }
 
   async remove(options: {
@@ -484,45 +551,50 @@ export class QuickCommandsStore {
     if (options.scope === 'builtin') {
       const builtin = DEFAULT_QUICK_COMMANDS.find((item) => item.id === options.id);
       if (!builtin) return { removed: false };
-      const existing = await this.readLayer(this.globalDir, 'global');
-      const tombstone = terminalQuickCommandSchema.parse({
-        id: builtin.id,
-        label: builtin.label,
-        scope: 'global',
-        kind: 'command',
-        command: builtin.command ?? 'noop',
-        hidden: true,
+      return this.withDirWriteLock(this.globalDir, async () => {
+        const existing = await this.readLayer(this.globalDir, 'global');
+        const tombstone = terminalQuickCommandSchema.parse({
+          id: builtin.id,
+          label: builtin.label,
+          scope: 'global',
+          kind: 'command',
+          command: builtin.command ?? 'noop',
+          hidden: true,
+        });
+        const plainExisting = existing
+          .filter((item) => item.id !== builtin.id)
+          .map(({ scriptBody: _b, resolvedScriptPath: _r, ...rest }) => rest);
+        this.writeManifest(this.globalDir, [tombstone, ...plainExisting]);
+        return { removed: true };
       });
-      const plainExisting = existing
-        .filter((item) => item.id !== builtin.id)
-        .map(({ scriptBody: _b, resolvedScriptPath: _r, ...rest }) => rest);
-      this.writeManifest(this.globalDir, [tombstone, ...plainExisting]);
-      return { removed: true };
     }
     const dirPath = this.resolveScopeDir(options.scope, options.projectRoot);
-    const existing = await this.readLayer(dirPath, options.scope);
-    const target = existing.find((item) => item.id === options.id);
-    if (!target) return { removed: false };
+    const scope = options.scope;
+    return this.withDirWriteLock(dirPath, async () => {
+      const existing = await this.readLayer(dirPath, scope);
+      const target = existing.find((item) => item.id === options.id);
+      if (!target) return { removed: false };
 
-    const remaining = existing
-      .filter((item) => item.id !== options.id)
-      .map(({ scriptBody: _b, resolvedScriptPath: _r, ...rest }) => rest);
-    this.writeManifest(dirPath, remaining);
+      const remaining = existing
+        .filter((item) => item.id !== options.id)
+        .map(({ scriptBody: _b, resolvedScriptPath: _r, ...rest }) => rest);
+      this.writeManifest(dirPath, remaining);
 
-    // Clean up orphaned script file if no remaining command references it
-    if (
-      target.kind === 'script' &&
-      target.scriptPath &&
-      !remaining.some((item) => item.scriptPath === target.scriptPath)
-    ) {
-      try {
-        const resolved = assertSafeRegularScriptPath(dirPath, target.scriptPath);
-        rmSync(resolved, { force: true });
-      } catch {
-        /* Ignore missing or unsafe script cleanup failures */
+      // Clean up orphaned script file if no remaining command references it
+      if (
+        target.kind === 'script' &&
+        target.scriptPath &&
+        !remaining.some((item) => item.scriptPath === target.scriptPath)
+      ) {
+        try {
+          const resolved = assertSafeRegularScriptPath(dirPath, target.scriptPath);
+          rmSync(resolved, { force: true });
+        } catch {
+          /* Ignore missing or unsafe script cleanup failures */
+        }
       }
-    }
-    return { removed: true };
+      return { removed: true };
+    });
   }
 
   async restoreBuiltins(projectRoot?: string | null): Promise<{ readonly restored: number }> {
@@ -534,47 +606,51 @@ export class QuickCommandsStore {
       dirs.push({ dir: projectCommandsDirFor(projectRoot), scope: 'project' });
     }
     for (const { dir, scope } of dirs) {
-      const existing = await this.readLayer(dir, scope);
-      const next = existing.filter((item) => !(item.id.startsWith('builtin:') && item.hidden));
-      if (next.length !== existing.length) {
-        restored += existing.length - next.length;
-        this.writeManifest(
-          dir,
-          next.map(({ scriptBody: _b, resolvedScriptPath: _r, ...rest }) => rest),
-        );
-      }
+      await this.withDirWriteLock(dir, async () => {
+        const existing = await this.readLayer(dir, scope);
+        const next = existing.filter((item) => !(item.id.startsWith('builtin:') && item.hidden));
+        if (next.length !== existing.length) {
+          restored += existing.length - next.length;
+          this.writeManifest(
+            dir,
+            next.map(({ scriptBody: _b, resolvedScriptPath: _r, ...rest }) => rest),
+          );
+        }
+      });
     }
     return { restored };
   }
 
   async migrateLegacy(items: readonly LegacyImportItem[]): Promise<{ readonly imported: number }> {
     if (items.length === 0) return { imported: 0 };
-    const existing = await this.readLayer(this.globalDir, 'global');
-    const seen = new Set(existing.map((item) => item.id));
-    const additions: TerminalQuickCommand[] = [];
+    return this.withDirWriteLock(this.globalDir, async () => {
+      const existing = await this.readLayer(this.globalDir, 'global');
+      const seen = new Set(existing.map((item) => item.id));
+      const additions: TerminalQuickCommand[] = [];
 
-    for (const item of items) {
-      if (seen.has(item.id)) continue;
-      seen.add(item.id);
-      additions.push(
-        terminalQuickCommandSchema.parse({
-          id: item.id,
-          label: item.label.trim().slice(0, 64),
-          scope: 'global',
-          kind: 'command',
-          command: sanitizeQuickCommand(item.command),
-          defaultMode: item.defaultMode ?? 'run',
-          aiCallable: true,
-        }),
+      for (const item of items) {
+        if (seen.has(item.id)) continue;
+        seen.add(item.id);
+        additions.push(
+          terminalQuickCommandSchema.parse({
+            id: item.id,
+            label: item.label.trim().slice(0, 64),
+            scope: 'global',
+            kind: 'command',
+            command: sanitizeQuickCommand(item.command),
+            defaultMode: item.defaultMode ?? 'run',
+            aiCallable: true,
+          }),
+        );
+      }
+
+      if (additions.length === 0) return { imported: 0 };
+      const plainExisting = existing.map(
+        ({ scriptBody: _b, resolvedScriptPath: _r, ...rest }) => rest,
       );
-    }
-
-    if (additions.length === 0) return { imported: 0 };
-    const plainExisting = existing.map(
-      ({ scriptBody: _b, resolvedScriptPath: _r, ...rest }) => rest,
-    );
-    this.writeManifest(this.globalDir, [...additions, ...plainExisting]);
-    return { imported: additions.length };
+      this.writeManifest(this.globalDir, [...additions, ...plainExisting]);
+      return { imported: additions.length };
+    });
   }
 
   async prepareRun(options: {
@@ -679,6 +755,19 @@ export class QuickCommandsStore {
     });
   }
 
+  async verifyPreparedScript(options: {
+    readonly projectRoot?: string | null;
+    readonly scope: 'project' | 'global';
+    readonly scriptPath: string;
+    readonly expectedBody: string;
+  }): Promise<void> {
+    const baseDir = this.resolveScopeDir(options.scope, options.projectRoot);
+    const { body } = await readSafeScriptBody(baseDir, options.scriptPath);
+    if (body !== options.expectedBody) {
+      throw new AppError('QUICK_COMMAND_MODIFIED', '脚本内容在审批期间已变更，已中止执行。', 409);
+    }
+  }
+
   async executePreparedBackground(options: {
     readonly projectRoot: string;
     readonly commandLine: string;
@@ -695,11 +784,10 @@ export class QuickCommandsStore {
       throw new AppError('PROJECT_REQUIRED', '项目目录不存在。', 400);
     }
     if (options.verifyScript) {
-      const baseDir = this.resolveScopeDir(options.verifyScript.scope, options.projectRoot);
-      const { body } = await readSafeScriptBody(baseDir, options.verifyScript.scriptPath);
-      if (body !== options.verifyScript.expectedBody) {
-        throw new AppError('QUICK_COMMAND_MODIFIED', '脚本内容在审批期间已变更，已中止执行。', 409);
-      }
+      await this.verifyPreparedScript({
+        projectRoot: options.projectRoot,
+        ...options.verifyScript,
+      });
     }
 
     return runScheduledScript({

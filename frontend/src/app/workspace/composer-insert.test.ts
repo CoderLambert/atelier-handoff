@@ -1,7 +1,7 @@
 /**
  * @file 回归测试工作台插件向输入框插入文件引用与文本的规范化行为。
  * @implementation 覆盖 contextPaths 转行内文件引用、反引号 `@path:L9` 剥离、多文件追加去重、代码块保护及 replace 模式。
- * @updated 2026-12-25T05:26:00-08:00
+ * @updated 2026-12-25T09:10:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -107,6 +107,46 @@ test('applyWorkbenchComposerInsert preserves existing references when appending 
       start: 0,
       end: '@src/c.ts:L42'.length,
       text: '@src/c.ts:L42',
+    },
+  ]);
+});
+
+test('applyWorkbenchComposerInsert filters .. traversal segments and deduplicates contextPaths against inline text @path', () => {
+  const traversal = applyWorkbenchComposerInsert(
+    { text: '', composerReferences: undefined },
+    {
+      contextPaths: ['../secret.env', 'src/../escape.ts', 'src/safe.ts'],
+      text: 'check @../secret.env and `@a/../b.ts` and `@src/safe.ts`',
+    },
+    10_000,
+  );
+  // ../secret.env and src/../escape.ts are dropped from contextPaths; src/safe.ts is already referenced in text so not duplicated.
+  assert.equal(traversal.text, 'check @../secret.env and `@a/../b.ts` and @src/safe.ts');
+  assert.deepEqual(traversal.composerReferences, [
+    {
+      kind: 'file',
+      start: 'check @../secret.env and `@a/../b.ts` and '.length,
+      end: 'check @../secret.env and `@a/../b.ts` and @src/safe.ts'.length,
+      text: '@src/safe.ts',
+    },
+  ]);
+
+  // Line-ranged @src/app.ts:L9 in text also deduplicates bare contextPaths ['src/app.ts'].
+  const withLine = applyWorkbenchComposerInsert(
+    { text: '', composerReferences: undefined },
+    {
+      contextPaths: ['src/app.ts'],
+      text: 'inspect `@src/app.ts:L9`',
+    },
+    10_000,
+  );
+  assert.equal(withLine.text, 'inspect @src/app.ts:L9');
+  assert.deepEqual(withLine.composerReferences, [
+    {
+      kind: 'file',
+      start: 'inspect '.length,
+      end: 'inspect @src/app.ts:L9'.length,
+      text: '@src/app.ts:L9',
     },
   ]);
 });

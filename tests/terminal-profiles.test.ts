@@ -1,7 +1,7 @@
 /**
  * @file 验证本地终端 profile 探测、复用器环境隔离与按 profile 创建终端。
  * @implementation 覆盖 HERDR/TMUX/ZELLIJ/STY 环境清洗、POSIX/Windows profile 探测、白名单解析以及 TerminalManager profileId 透传。
- * @updated 2026-12-24T17:30:00+08:00
+ * @updated 2026-12-25T09:10:00-08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -284,7 +284,10 @@ test('TerminalManager exposes detected profiles in capabilities and spawns selec
     });
     const created = await manager.create(f.session.id, parsedRequest);
     assert.equal(created.terminal.shellName, 'herdr');
-    assert.deepEqual(preparedOverrides, [{ shell: '/opt/homebrew/bin/herdr', args: [] }]);
+    const expectedShortId = parsedRequest.terminalId.replace(/[^a-zA-Z0-9]/gu, '').slice(0, 8);
+    assert.deepEqual(preparedOverrides, [
+      { shell: '/opt/homebrew/bin/herdr', args: ['--session', `atelier-${expectedShortId}`] },
+    ]);
 
     await assert.rejects(
       manager.create(f.session.id, {
@@ -303,7 +306,7 @@ test('TerminalManager exposes detected profiles in capabilities and spawns selec
   }
 });
 
-test('resolveProfileSpawnArgs attaches 1st herdr pane to default session and isolates subsequent panes with --session', () => {
+test('resolveProfileSpawnArgs always isolates every herdr pane with an explicit atelier-<shortId> --session', () => {
   const herdrProfile: DetectedTerminalProfile = {
     id: 'herdr',
     label: 'herdr',
@@ -318,7 +321,7 @@ test('resolveProfileSpawnArgs attaches 1st herdr pane to default session and iso
       terminalId: '12345678-aaaa-4bbb-8ccc-111111111111',
       activeCountForProfile: 0,
     }),
-    [],
+    ['--session', 'atelier-12345678'],
   );
   assert.deepEqual(
     resolveProfileSpawnArgs(herdrProfile, {

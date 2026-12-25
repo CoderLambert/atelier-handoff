@@ -1,7 +1,7 @@
 /**
  * @file 定义运行 MCP 工具宿主与注册器共享契约。
  * @implementation 打破 mcp-tools 桶文件与各子注册模块间的仅类型循环依赖，包含在线工作台探测、插件生命周期及 PluginStorage 等窄宿主接口。
- * @updated 2026-12-24T22:00:00+08:00
+ * @updated 2026-12-25T09:10:00-08:00
  */
 import type { LspManager } from '#server/modules/lsp/index.js';
 import type {
@@ -105,6 +105,12 @@ export interface QuickCommandToolService {
     readonly timeoutMs?: number;
     readonly signal?: AbortSignal;
   }): Promise<ScriptRunResult>;
+  verifyPreparedScript(options: {
+    readonly projectRoot?: string | null;
+    readonly scope: 'project' | 'global';
+    readonly scriptPath: string;
+    readonly expectedBody: string;
+  }): Promise<void>;
   executePreparedBackground(options: {
     readonly projectRoot: string;
     readonly commandLine: string;

@@ -1,7 +1,7 @@
 /**
  * @file 验证终端快捷命令与脚本库的数据契约、三层合并、参数安全转义与脚本执行命令构造。
  * @implementation 覆盖单行命令校验、项目/全局/内置三层覆写与隐藏、参数防注入转义（POSIX/PowerShell/CMD）、以及脚本环境变量传参。
- * @updated 2026-12-25T19:30:00+08:00
+ * @updated 2026-12-25T09:10:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -275,4 +275,29 @@ test('detectShellKindFromName and QUICK_COMMAND_PARAM_NAME_PATTERN match expecte
   assert.equal(detectShellKindFromName(undefined), 'posix');
   assert.equal(QUICK_COMMAND_PARAM_NAME_PATTERN.test('_ENV_1'), true);
   assert.equal(QUICK_COMMAND_PARAM_NAME_PATTERN.test('1BAD'), false);
+});
+
+test('renderQuickCommandLine prevents cross-parameter secondary placeholder expansion and replace special patterns', () => {
+  const params = [
+    { name: 'FIRST', label: 'First', required: true },
+    { name: 'SECOND', label: 'Second', required: true },
+  ];
+  assert.equal(
+    renderQuickCommandLine(
+      'echo {{FIRST}} {{SECOND}} {{UNKNOWN}}',
+      params,
+      { FIRST: '{{SECOND}}', SECOND: 'evil; rm -rf /' },
+      'posix',
+    ),
+    "echo '{{SECOND}}' 'evil; rm -rf /' {{UNKNOWN}}",
+  );
+  assert.equal(
+    renderQuickCommandLine(
+      'echo {{FIRST}}',
+      [{ name: 'FIRST', label: 'First', required: true }],
+      { FIRST: "foo $& $' $$ bar" },
+      'posix',
+    ),
+    "echo 'foo $& $'\\'' $$ bar'",
+  );
 });
