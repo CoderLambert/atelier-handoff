@@ -1,7 +1,7 @@
 /**
  * @file 验证模型选择器的服务商分组、高置信度能力徽章派生、关键词搜索与使用频次排序。
- * @implementation 覆盖 DeepSeek、Gemini 与特化/预览模型的宁缺毋滥能力标注（不向未确认模型误贴推理/识图标签）及按频次置顶排序。
- * @updated 2026-12-01T20:25:00-08:00
+ * @implementation 覆盖 DeepSeek、Gemini 与特化/预览模型的宁缺毋滥能力标注（不向未确认模型误贴推理/识图标签）、静态端点模型来源徽章及按频次置顶排序。
+ * @updated 2026-12-25T15:05:00+08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -100,6 +100,28 @@ test('deriveModelCapabilityBadges only emits high-confidence badges and never gu
   assert.deepEqual(
     gpt4o.map((badge) => badge.kind),
     ['image'],
+  );
+
+  const fromModelsDev = deriveModelCapabilityBadges({
+    id: 'agent-plan:unknown-model',
+    source: 'provider',
+    providerId: 'agent-plan',
+    discoveredFrom: 'models-dev',
+  });
+  assert.deepEqual(
+    fromModelsDev.map((badge) => badge.kind),
+    ['modelsDev'],
+  );
+
+  const fromStaticFallback = deriveModelCapabilityBadges({
+    id: 'agent-plan:minimax-m4',
+    source: 'provider',
+    providerId: 'agent-plan',
+    discoveredFrom: 'static',
+  });
+  assert.deepEqual(
+    fromStaticFallback.map((badge) => badge.kind),
+    ['staticFallback'],
   );
 });
 

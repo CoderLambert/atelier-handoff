@@ -1,7 +1,7 @@
 /**
  * @file 定义聊天、任务输入、附件与审批界面的双语文案。
  * @implementation 以语义键提供简体中文和英文整句，包含插值与复数分支。
- * @updated 2026-12-16T00:38:00+08:00
+ * @updated 2026-12-25T15:05:00+08:00
  */
 export const chat = {
   'sideChat.title': ['侧边对话', 'Side chat'],
@@ -836,6 +836,8 @@ export const chat = {
   'model.capVision': ['识图', 'Vision'],
   'model.capPdf': ['PDF', 'PDF'],
   'model.capMedia': ['音视频', 'Audio/Video'],
+  'model.capModelsDev': ['models.dev', 'models.dev'],
+  'model.capStaticFallback': ['静态兜底', 'Static fallback'],
   'model.effortOff': ['关闭', 'Off'],
   'model.effortOffHint': ['关闭思考', 'Disable thinking'],
   'model.effortLow': ['低', 'Low'],

@@ -1,30 +1,22 @@
 /**
  * @file 声明火山方舟（Volcengine Ark）提供商接入配置（Agent Plan 订阅版与标准 API）。
- * @implementation 将火山方舟的订阅端点与按量标准端点拆分为独立接入面，保留 ark-plan / agent-plan 兼容别名并绑定 models.dev 真实目录 ID。
- * @updated 2026-12-05T01:28:00+08:00
+ * @implementation 将火山方舟的订阅端点与按量标准端点拆分为独立接入面，保留 ark-plan / agent-plan 兼容别名并绑定 models.dev 真实目录 ID；静态清单只保留 models.dev 未收录的兜底项，其余模型由 models.dev 目录在发现时自动合并。
+ * @updated 2026-12-25T15:05:00+08:00
  */
 import type { ProviderCatalogEntry } from './types.js';
 
 export const ARK_PLAN_BASE_URL = 'https://ark.cn-beijing.volces.com/api/plan';
 export const VOLCENGINE_BASE_URL = 'https://ark.cn-beijing.volces.com/api/v3';
 
-// Agent Plan Small/Medium 可用文本模型，顺序以套餐概览页为准；上下文窗口由 models.dev 动态水合。
+// Agent Plan 静态兜底清单：只保留 models.dev 目录未收录的条目（动态路由别名 + 目录缺失的模型），
+// 其余可直接调用的模型由 discovery 在运行时合并 models.dev 的 volcengine-coding-plan 目录。
+// `*-latest` 别名与 `ark-code-latest` 来自 arkcli plans model-list 官方直接模型清单（2026-12-25 核对）。
 export const ARK_PLAN_MODELS = [
   'ark-code-latest',
-  'doubao-seed-2.1-pro',
-  'doubao-seed-2.1-lite',
-  'doubao-seed-2.0-mini',
-  'doubao-seed-evolving',
-  'glm-5.4',
-  'glm-5.3',
-  'glm-5.3-flash',
-  'deepseek-v4-pro',
-  'deepseek-v4-flash',
-  'deepseek-v4.1-flash',
-  'deepseek-v4.1-flash-economy',
-  'kimi-k3.1-pro',
-  'kimi-k3',
-  'kimi-k2.8-preview',
+  'glm-latest',
+  'deepseek-latest',
+  'kimi-latest',
+  'minimax-m4',
 ] as const;
 
 export const VOLCENGINE_CATALOG_ENTRIES = [

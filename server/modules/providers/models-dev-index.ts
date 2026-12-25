@@ -1,7 +1,7 @@
 /**
  * @file 提供 models.dev 目录投影、索引反序列化与按端点/模型 ID 的纯查询逻辑。
- * @implementation 从 models.dev 原始负载裁剪出精简上下文与能力索引，直接消费 shared/providers/catalog 的单一真源主机/别名规则；本地代理端点采用精确 ID 的保守最小值策略。
- * @updated 2026-12-05T01:30:00+08:00
+ * @implementation 从 models.dev 原始负载裁剪出精简上下文与能力索引，直接消费 shared/providers/catalog 的单一真源主机/别名规则；本地代理端点采用精确 ID 的保守最小值策略，并为静态发现端点提供目录模型枚举。
+ * @updated 2026-12-25T14:35:00+08:00
  */
 import {
   isLoopbackHostname,
@@ -42,6 +42,8 @@ export interface ModelsDevLookupQuery {
   baseUrl?: string;
   protocol?: ProviderProtocol;
 }
+
+export type ModelsDevListQuery = Omit<ModelsDevLookupQuery, 'modelId'>;
 
 const CANONICAL_PROXY_PROVIDERS = [
   'anthropic',
@@ -325,4 +327,20 @@ export function lookupModelsDevIndex(
     }
   }
   return conservativeMatch ? toModelCapabilities(conservativeMatch) : undefined;
+}
+
+/**
+ * Lists model IDs from the highest-ranked matching models.dev provider.
+ * Only the first non-empty ranked provider is used so that fallback providers
+ * with different naming schemes (e.g. standard API dated IDs) are not mixed in.
+ */
+export function listModelsDevModelIds(index: ModelsDevIndex, query: ModelsDevListQuery): string[] {
+  const { candidates } = rankProvidersForQuery(index, { ...query, modelId: '' });
+  for (const providerKey of candidates) {
+    const provider = index.providers[providerKey];
+    if (!provider) continue;
+    const ids = Object.keys(provider.models);
+    if (ids.length > 0) return ids.sort((a, b) => a.localeCompare(b));
+  }
+  return [];
 }

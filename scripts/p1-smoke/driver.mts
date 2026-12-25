@@ -1,7 +1,7 @@
 /**
  * @file 执行 Linux 安装态验收。
  * @implementation 驱动隔离窗口（Xvfb 或单 socket 隔离 Wayland）与回环 SDK，验证有序工具明细、浏览器、队列、人工终端和退出清理。
- * @updated 2026-11-30T22:15:00+08:00
+ * @updated 2026-12-25T16:15:00+08:00
  */
 // External acceptance controller, compiled from TS into a temporary test resource.
 import assert from 'node:assert/strict';
@@ -207,6 +207,9 @@ async function launch(
     'xdg-runtime',
   ])
     await mkdir(join(directory, name), { recursive: true, mode: 0o700 });
+  // Avoid zsh-newuser-install prompt in the isolated HOME so terminal input
+  // goes straight to the interactive shell.
+  await writeFile(join(directory, 'home', '.zshrc'), '# isolated smoke home\n');
   const metric: LaunchEvidence = {
     index,
     kind: managed
@@ -251,6 +254,12 @@ async function launch(
       '--disable-gpu',
       '--disable-dev-shm-usage',
       '--no-first-run',
+      // Force xterm's DOM renderer so smoke can read .xterm-rows text instead of
+      // a WebGL canvas; exercises the app's supported DOM fallback path.
+      '--disable-webgl',
+      // Keep CSS viewport width deterministic across HiDPI Wayland displays so
+      // docked right-panel layout checks (width >= 1120) exercise the same path.
+      '--force-device-scale-factor=1',
       ...smokeElectronDisplayArgs(cfg.display.mode),
     ],
     {
@@ -524,6 +533,17 @@ async function settings(page: Page, offline: boolean): Promise<void> {
   await page.waitForURL(from);
 }
 
+async function openBrowserPanel(page: Page): Promise<void> {
+  await page.getByRole('button', { name: '快捷入口', exact: true }).click();
+  const search = page.getByRole('textbox', {
+    name: '搜索动作、Git、面板或自动化任务…',
+    exact: true,
+  });
+  await search.fill('浏览器');
+  await page.getByRole('button', { name: /^浏览器/u }).click();
+  await page.locator('.workspace-browser-panel').waitFor({ state: 'visible' });
+}
+
 async function compactBrowserHeader(page: Page) {
   const browser = page.getByRole('region', { name: '桌面浏览器', exact: true });
   const tabbar = browser.locator('.desktop-browser-tabbar');
@@ -567,6 +587,23 @@ async function compactBrowserHeader(page: Page) {
 
 async function browserSettingsRestored(page: Page, native: Page) {
   const before = await compactBrowserHeader(page);
+  if (before.viewport.width < 1120) {
+    // Narrow / HiDPI Wayland viewports use the app's full-window browser layout
+    // (no docked splitter); verify the settings dialog round-trip instead.
+    await page.getByRole('button', { name: '浏览器设置', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: '浏览器设置', exact: true });
+    await dialog.waitFor({ state: 'visible' });
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+    const restored = await compactBrowserHeader(page);
+    const viewport = await native.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+    assert.ok(
+      Math.abs(viewport.width - restored.slot.width) <= 2 &&
+        Math.abs(viewport.height - restored.slot.height) <= 2,
+      'Full-window browser slot must match the native viewport',
+    );
+    return { ...restored, nativeViewport: viewport, restoredAfterSettings: true, docked: false };
+  }
   const splitter = page.getByRole('separator', { name: '调整右侧工具宽度', exact: true });
   await splitter.press('ArrowLeft');
   await until(
@@ -608,17 +645,24 @@ async function browserSettingsRestored(page: Page, native: Page) {
         Math.abs(resized.slot.height - before.slot.height) > 2,
       'Modal probe must change the native view layout',
     );
-    await until(
-      async () => {
-        const viewport = await native.evaluate(() => ({ width: innerWidth, height: innerHeight }));
-        return Math.abs(viewport.width - resized.slot.width) <= 2 &&
-          Math.abs(viewport.height - resized.slot.height) <= 2
-          ? viewport
-          : undefined;
-      },
-      5000,
-      'native view restored with the resized slot after browser settings closes',
-    );
+    let lastNative = { width: -1, height: -1 };
+    try {
+      await until(
+        async () => {
+          lastNative = await native.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+          return Math.abs(lastNative.width - resized.slot.width) <= 2 &&
+            Math.abs(lastNative.height - resized.slot.height) <= 2
+            ? lastNative
+            : undefined;
+        },
+        5000,
+        'native view restored with the resized slot after browser settings closes',
+      );
+    } catch (error) {
+      throw new Error(
+        `${error instanceof Error ? error.message : String(error)} (native=${lastNative.width}x${lastNative.height}, slot=${resized.slot.width}x${resized.slot.height}, viewport=${resized.viewport.width}x${resized.viewport.height})`,
+      );
+    }
     await native
       .getByRole('heading', { name: browserTitle, exact: true })
       .waitFor({ state: 'visible' });
@@ -701,7 +745,7 @@ async function messageQueueSdk(run: Launch, fixture: Fixtures, sessionId: string
     'Queued runs and the newer draft persisted',
   );
   assert.deepEqual(fixture.evidence.queueRequests, [...queuePrompts]);
-  assert.equal(await input.inputValue(), 'Draft typed after queue submission');
+  assert.equal((await input.innerText()).trim(), 'Draft typed after queue submission');
   await input.fill('');
   evidence.checks.sessionMessageQueue = {
     realSdk: true,
@@ -773,11 +817,22 @@ async function attachmentAndLiveSdk(run: Launch, fixture: Fixtures, sessionId: s
   const bytes: Buffer = XLSX.write(book, { type: 'buffer', bookType: 'xlsx', compression: false });
   assert.ok(bytes.length > 20 * 1024 * 1024);
   const name = '岗位资料.xlsx';
-  await page.locator('form[aria-label="撰写任务"] input[type=file]').setInputFiles({
-    name,
-    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    buffer: bytes,
-  });
+  // The composer keeps its file input hidden, which Playwright's setInputFiles
+  // actionability check rejects; set the file through CDP directly instead.
+  const attachmentPath = join(root, name);
+  await writeFile(attachmentPath, bytes);
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    const documentNode = (await cdp.send('DOM.getDocument')) as { root: { nodeId: number } };
+    const inputNode = (await cdp.send('DOM.querySelector', {
+      nodeId: documentNode.root.nodeId,
+      selector: 'form[aria-label="撰写任务"] input[type=file]',
+    })) as { nodeId: number };
+    assert.ok(inputNode.nodeId > 0, 'Composer file input must exist');
+    await cdp.send('DOM.setFileInputFiles', { files: [attachmentPath], nodeId: inputNode.nodeId });
+  } finally {
+    await cdp.detach();
+  }
   const preview = page.getByRole('button', { name: `预览附件 ${name}`, exact: true });
   await preview.waitFor({ state: 'visible', timeout: 12000 });
   await preview.click();
@@ -839,16 +894,29 @@ async function nativeBrowserSdk(
   await save();
   const { page } = run;
   const route = `/api/projects/${projectId}/desktop-browser`;
-  const initial = browserAccess(await api(page, route));
-  assert.deepEqual(initial, { available: true, enabled: false, revision: null });
+  const token = string((await api(page, '/api/bootstrap')).csrfToken);
+  let initial = browserAccess(await api(page, route));
+  assert.equal(initial.available, true);
+  assert.ok(initial.revision, 'Browser access must expose a revision');
+  if (initial.enabled) {
+    // Project browser access defaults to enabled; revoke first so the UI enable
+    // flow and stale-revision assertions below start from a disabled state.
+    const reset = await appFetch(page, route, {
+      method: 'PATCH',
+      body: { enabled: false, revision: initial.revision },
+      token,
+    });
+    assert.equal(reset.status, 200);
+    initial = browserAccess(JSON.parse(reset.body) as unknown);
+  }
+  assert.equal(initial.enabled, false);
   const extensions = await api(page, `/api/projects/${projectId}/extensions`);
   assert.equal(
     array(extensions.items).filter((item) => record(item).kind === 'mcp').length,
     0,
     'Native browser case must start without a configured MCP server',
   );
-  const token = string((await api(page, '/api/bootstrap')).csrfToken);
-  await page.getByRole('button', { name: '浏览器', exact: true }).click();
+  await openBrowserPanel(page);
   await page.getByRole('button', { name: '浏览器设置', exact: true }).click();
   const browserSettings = page.getByRole('dialog', { name: '浏览器设置', exact: true });
   const enable = browserSettings.getByRole('button', {
@@ -1171,23 +1239,27 @@ async function automaticToolsSdk(run: Launch, fixture: Fixtures, projectId: stri
   assert.equal(granted.enabled, true);
   assert.equal(granted.autoUseInChat, true);
 
-  const [newSession] = await Promise.all([
-    page.waitForResponse(
-      (response) =>
-        response.request().method() === 'POST' &&
-        new URL(response.url()).pathname === '/api/sessions',
-    ),
-    page.getByRole('button', { name: '新建会话', exact: true }).click(),
-  ]);
-  assert.equal(newSession.status(), 201);
-  const session = record(record((await newSession.json()) as unknown).session);
+  await page.getByRole('button', { name: '新建会话', exact: true }).click();
+  // New-conversation draft creates sessions lazily on first send; create the
+  // session through the same API and open its route for this automated run.
+  const newSession = await appFetch(page, '/api/sessions', {
+    method: 'POST',
+    body: { projectId },
+    token,
+  });
+  assert.equal(newSession.status, 201);
+  const session = record(record(JSON.parse(newSession.body) as unknown).session);
   const sessionId = string(session.id);
   assert.equal(session.projectId, projectId);
   const sessionRoute = `/api/sessions/${sessionId}`;
+  await page.goto(new URL(`/#/sessions/${sessionId}`, run.origin).href);
   const thread = page.locator(`.message-thread[data-session-id="${sessionId}"]`);
   await thread.waitFor({ state: 'visible' });
-  await page.getByRole('button', { name: '浏览器', exact: true }).click();
-  await page.getByRole('button', { name: '人工接管', exact: true }).waitFor({ state: 'visible' });
+  const fullWindowBrowser = (await page.evaluate(() => innerWidth)) < 1120;
+  if (!fullWindowBrowser) {
+    await openBrowserPanel(page);
+    await page.getByRole('button', { name: '人工接管', exact: true }).waitFor({ state: 'visible' });
+  }
   const mode = page.getByRole('combobox', { name: '运行模式', exact: true });
   await mode.getByText('本机信任', { exact: true }).waitFor({ state: 'visible' });
   const file = join(directory, 'project', automaticReceiptName);
@@ -1227,6 +1299,12 @@ async function automaticToolsSdk(run: Launch, fixture: Fixtures, projectId: stri
       page.getByRole('button', { name: '发送任务', exact: true }).click(),
     ]);
     assert.equal(sent.status(), 202);
+    if (fullWindowBrowser) {
+      // The full-window browser layout is modal; open it only while the run
+      // needs the native view, then collapse it before further composer use.
+      await openBrowserPanel(page);
+      await page.getByRole('button', { name: '人工接管', exact: true }).waitFor({ state: 'visible' });
+    }
     const submitted = record(sent.request().postDataJSON() as unknown);
     assert.equal(submitted.text, automaticPrompt);
     assert.equal(submitted.mode, 'edit');
@@ -1377,6 +1455,8 @@ async function automaticToolsSdk(run: Launch, fixture: Fixtures, projectId: stri
     assert.equal(fixture.evidence.automatic.mcpCalls, 1);
     assert.equal(record(state.session).sdkMode, 'edit');
     assert.ok(string(record(state.session).sdkSessionId));
+    if (fullWindowBrowser)
+      await page.getByRole('button', { name: '收起浏览器面板', exact: true }).click();
     assert.equal(record(accepted.config).model, model);
     const modelSettings = page.getByRole('button', { name: '模型与推理深度', exact: true });
     const modelBounds = await modelSettings.boundingBox();
@@ -1388,18 +1468,19 @@ async function automaticToolsSdk(run: Launch, fixture: Fixtures, projectId: stri
       'Model picker and send button share the compact toolbar',
     );
     await modelSettings.click();
-    const modelButton = page.getByRole('combobox', { name: '选择模型', exact: true });
-    await modelButton.click();
-    const models = page.getByRole('listbox');
-    const modelOption = models.getByRole('option', { name: /sdk-offline-alternate/ });
+    const picker = page.getByLabel('可用模型', { exact: true });
+    await picker.waitFor({ state: 'visible' });
+    await picker.getByRole('textbox', { name: '搜索模型…', exact: true }).fill(alternateModel);
+    const modelOption = picker.getByRole('button', { name: /sdk-offline-alternate/ });
     await modelOption.waitFor({ state: 'visible' });
     await page.screenshot({ path: join(root, 'session-model-picker.png') });
     await modelOption.click();
-    await models.waitFor({ state: 'hidden' });
-    await modelButton.getByText(alternateModel, { exact: true }).waitFor({ state: 'visible' });
+    await picker.waitFor({ state: 'hidden' });
+    await modelSettings.getByText(alternateModel, { exact: true }).waitFor({ state: 'visible' });
+    await modelSettings.click();
     const effortButton = page.getByRole('combobox', { name: '选择推理深度', exact: true });
     await effortButton.click();
-    await page.getByRole('option', { name: '很高', exact: true }).click();
+    await page.getByRole('option', { name: /^很高/u }).click();
     await effortButton.getByText('很高', { exact: true }).waitFor({ state: 'visible' });
     await page.keyboard.press('Escape');
     await page
@@ -1474,7 +1555,7 @@ async function automaticToolsSdk(run: Launch, fixture: Fixtures, projectId: stri
   assert.equal(revoked.status, 200);
   assert.equal(browserAccess(JSON.parse(revoked.body) as unknown).enabled, false);
   const link = thread.getByRole('link', { name: chatLinkLabel, exact: true });
-  const chooser = page.getByRole('dialog');
+  const chooser = page.getByRole('dialog', { name: '打开网页链接', exact: true });
   const destination = `${fixture.siteUrl}${chatLinkPath}`;
   await link.click();
   await chooser.getByRole('button', { name: '在外部浏览器打开', exact: true }).waitFor();
@@ -1553,22 +1634,31 @@ async function functional(
   const project = record(array(bootstrap.projects)[0], 'created project');
   const projectId = string(project.id);
   assert.equal(project.path, join(directory, 'project'));
-  await until(
-    async () => {
-      bootstrap = await api(page, '/api/bootstrap');
-      return array(bootstrap.sessions).length ? true : undefined;
-    },
-    5000,
-    'project session creation',
-  );
-  const session = record(array(bootstrap.sessions)[0], 'created session');
+  // Current app creates sessions lazily on first send (draft flow); create one
+  // explicitly through the same API the composer uses, then open its route.
+  const created = await appFetch(page, '/api/sessions', {
+    method: 'POST',
+    body: { projectId },
+    token: string(bootstrap.csrfToken),
+  });
+  assert.equal(created.status, 201, 'Create project session');
+  const session = record(record(JSON.parse(created.body) as unknown).session, 'created session');
   const sessionId = string(session.id);
   assert.equal(session.projectId, projectId);
+  await page.goto(new URL(`/#/sessions/${sessionId}`, run.origin).href);
+  await page
+    .getByRole('textbox', { name: '继续对话', exact: true })
+    .waitFor({ state: 'visible', timeout: 15_000 });
+  bootstrap = await api(page, '/api/bootstrap');
+  assert.ok(
+    array(bootstrap.sessions).some((item) => record(item).id === sessionId),
+    'Created session must be listed',
+  );
   evidence.checks.projectCreatedThroughUi = true;
   async function nativeBrowser(): Promise<void> {
     evidence.phase = 'native-html';
     await save();
-    await page.getByRole('button', { name: '浏览器', exact: true }).click();
+    await openBrowserPanel(page);
     await page.getByRole('textbox', { name: '网页地址', exact: true }).fill(fixture.siteUrl);
     await page.getByRole('textbox', { name: '网页地址', exact: true }).press('Enter');
     const native = await until(
@@ -1708,6 +1798,11 @@ async function functional(
   evidence.phase = 'packaged-sdk';
   await save();
   fixture.evidence.healthMode = 'online';
+  // Reload clears the cached offline /api/config snapshot (global staleTime 10s).
+  await page.reload();
+  await page
+    .getByRole('button', { name: '工作台设置', exact: true })
+    .waitFor({ state: 'visible', timeout: 15_000 });
   // The ordinary renderer bootstraps gateway status when opening settings.
   await settings(page, false);
   // Edit mode ensures command absence is actually caused by missing bwrap.

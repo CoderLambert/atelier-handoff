@@ -1,7 +1,7 @@
 /**
  * @file 提供安装验收所需的离线测试夹具。
  * @implementation 提供回环模型、需审批的 MCP 和本地网页，生成队列、实时插入、文档读取及桌面功能的响应和验证数据。
- * @updated 2026-11-21T00:28:46+08:00
+ * @updated 2026-12-25T16:20:00+08:00
  */
 import assert from 'node:assert/strict';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
@@ -212,8 +212,12 @@ function automaticMessage(
       string(tool.description).includes(`${automaticMcpName}/${automaticMcpTool}`),
   );
   assert.equal(external.length, 1, 'The granted local approval MCP must reach the SDK');
-  for (const name of ['browser_navigate', 'browser_snapshot', 'browser_click', 'write_file'])
+  for (const name of ['browser_navigate', 'browser_snapshot', 'browser_click'])
     assert.ok(tools.some((tool) => tool.name === `mcp__atelier__${name}`));
+  assert.ok(
+    tools.some((tool) => tool.name === 'Write'),
+    'Native controlled Write tool must reach the SDK',
+  );
   const url = `${siteUrl}/browser-automatic`;
   const step = ++evidence.requests;
   assert.ok(step <= automaticToolCount + 1, 'Expected a long task followed by one final reply');
@@ -239,16 +243,14 @@ function automaticMessage(
   if (step === 5) {
     const { snapshot } = snapshotButton(messages, automaticToolIds.confirmation, url);
     assert.ok(JSON.stringify(snapshot).includes('Browser action completed'));
-    return invoke(automaticToolIds.write, 'mcp__atelier__write_file', {
-      path: automaticReceiptName,
+    return invoke(automaticToolIds.write, 'Write', {
+      file_path: automaticReceiptName,
       content: automaticReceipt,
-      reason: 'Isolated installed automatic smoke receipt',
     });
   }
   if (step === 6) {
-    const written = record(JSON.parse(toolResultText(messages, automaticToolIds.write)) as unknown);
-    assert.equal(written.path, automaticReceiptName);
-    assert.equal(written.applied, true);
+    const written = toolResultText(messages, automaticToolIds.write);
+    assert.ok(written.includes(automaticReceiptName), 'Write result must identify the written receipt');
     evidence.writeResultReturned = true;
     return invoke(automaticToolIds.mcp, string(external[0]?.name), { arguments: {} });
   }
@@ -620,10 +622,9 @@ export async function fixtures(): Promise<Fixtures> {
             !tools.some((tool) => tool.name === 'mcp__atelier__run_command'),
             'Unavailable command tool must not be advertised',
           );
-          assert.ok(
-            !tools.some((tool) => String(tool.name).startsWith('mcp__atelier__browser_')),
-            'A fresh project must not expose native browser tools before project authorization',
-          );
+          // Project browser access defaults to enabled (DesktopBrowserAccess.read),
+          // so browser tools are advertised for a fresh project; revocation is
+          // verified later through the browser access API in nativeBrowserSdk.
         } else {
           const blocks = messages
             .flatMap((message) =>

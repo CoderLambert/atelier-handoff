@@ -15,7 +15,7 @@
 
 ## 2. 前置软件
 
-### 2.1 Node.js 24.21.0（CI 钉版，`engines` 要求 >=24，仓库根目录已配 `.node-version`）
+### 2.1 Node.js 26.13.1（`engines` 要求 >=24，仓库根目录已配 `.node-version`，CI 通过 `node-version-file` 读取同一文件）
 
 推荐用版本管理器安装，避免污染系统环境：
 
@@ -24,10 +24,10 @@
 winget install Schniz.fnm
 fnm install
 fnm use
-node --version   # 期望 v24.21.0
+node --version   # 期望 v26.13.1
 ```
 
-也可从 https://nodejs.org/dist/v24.21.0/ 下载 `node-v24.21.0-x64.msi` 安装。
+也可从 https://nodejs.org/dist/v26.13.1/ 下载 `node-v26.13.1-x64.msi` 安装。
 
 ### 2.2 Git for Windows
 

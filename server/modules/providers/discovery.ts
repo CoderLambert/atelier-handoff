@@ -1,13 +1,14 @@
 /**
  * @file 为多 ProviderEndpoint 提供通用模型目录发现（openai-models / google-models / shunt-routes / static）。
- * @implementation 支持多协议厂商的实时模型分页发现与全字段上下文窗口解析，未返回窗口时按需用 Provider 覆写或 models.dev 目录水合，绝不凭静态正则硬编码猜测窗口。
- * @updated 2026-12-05T01:06:00+08:00
+ * @implementation 支持多协议厂商的实时模型分页发现与全字段上下文窗口解析，静态发现端点合并 catalog 当前兜底清单与 models.dev 主匹配目录并标注 discoveredFrom 来源，未返回窗口时按需用 Provider 覆写或 models.dev 目录水合，绝不凭静态正则硬编码猜测窗口。
+ * @updated 2026-12-25T15:05:00+08:00
  */
 import { z } from 'zod';
 import {
   defaultModelCapabilities,
   gatewayModelSchema,
   reasoningEfforts,
+  resolveCatalogFallbackModels,
   resolveModelProfile,
   type GatewayModelCatalog,
   type ModelCapabilities,
@@ -146,6 +147,7 @@ function buildProviderModel(
   return {
     id: `${endpoint.id}:${upstreamModelId}`,
     source: 'provider',
+    ...(extra.discoveredFrom ? { discoveredFrom: extra.discoveredFrom } : {}),
     providerId: endpoint.id,
     provider: extra.provider ?? endpoint.name,
     ...(extra.displayName ? { displayName: extra.displayName } : {}),
@@ -171,9 +173,37 @@ export async function discoverSingleProvider(
     await modelsDev.warm();
   }
   if (endpoint.discovery === 'static') {
-    const models = (endpoint.models ?? [])
-      .filter((id) => id.length + endpoint.id.length + 1 <= 200)
-      .map((id) => buildProviderModel(endpoint, id, {}, modelsDev));
+    let host: string | undefined;
+    let pathname: string | undefined;
+    try {
+      const parsed = new URL(endpoint.baseUrl);
+      host = parsed.hostname;
+      pathname = parsed.pathname;
+    } catch {
+      /* Endpoint URLs are validated by schema; keep static fallback on parse failure. */
+    }
+    const catalogIds = resolveCatalogFallbackModels({
+      providerId: endpoint.id,
+      host,
+      pathname,
+    });
+    const directoryIds =
+      modelsDev?.listModelIds({
+        providerId: endpoint.id,
+        baseUrl: endpoint.baseUrl,
+        protocol: endpoint.protocol,
+      }) ?? [];
+    const directorySet = new Set(directoryIds);
+    const seen = new Set<string>();
+    const entries: { id: string; discoveredFrom: 'static' | 'models-dev' }[] = [];
+    for (const id of [...(endpoint.models ?? []), ...catalogIds, ...directoryIds]) {
+      if (seen.has(id) || id.length + endpoint.id.length + 1 > 200) continue;
+      seen.add(id);
+      entries.push({ id, discoveredFrom: directorySet.has(id) ? 'models-dev' : 'static' });
+    }
+    const models = entries.map(({ id, discoveredFrom }) =>
+      buildProviderModel(endpoint, id, { discoveredFrom }, modelsDev),
+    );
     return {
       models,
       discovery: { status: 'ready', modelCount: models.length },

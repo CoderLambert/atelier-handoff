@@ -1,7 +1,7 @@
 /**
  * @file 定义模型目录发现与全局网关配置契约。
- * @implementation 共享推理强度、网关模型目录 Zod 校验架构、能力画像委托、多 ProviderEndpoint、上下文窗口溯源、独立联网搜索配置及应用运行配置类型。
- * @updated 2026-12-15T12:10:00+08:00
+ * @implementation 共享推理强度、网关模型目录 Zod 校验架构、能力画像委托、多 ProviderEndpoint、上下文窗口溯源、模型发现来源标注、独立联网搜索配置及应用运行配置类型。
+ * @updated 2026-12-25T15:05:00+08:00
  */
 import { z } from 'zod';
 import {
@@ -50,6 +50,7 @@ export {
   getProviderCatalogEntry,
   OLLAMA_BASE_URL,
   PROVIDER_CATALOG,
+  resolveCatalogFallbackModels,
   resolveCatalogModelsDevIds,
   VOLCENGINE_BASE_URL,
   type ProviderCatalogCategory,
@@ -217,6 +218,7 @@ export const gatewayModelSchema = z.object({
   supportedEfforts: z.array(z.enum(reasoningEfforts)).optional(),
   capabilities: modelCapabilitiesSchema.optional(),
   source: z.enum(['magpie', 'provider']).optional(),
+  discoveredFrom: z.enum(['provider', 'static', 'models-dev']).optional(),
   providerId: z.string().max(64).optional(),
   provider: z.string().max(200).optional(),
   effort: z.string().max(40).optional(),

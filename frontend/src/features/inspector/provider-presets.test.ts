@@ -1,7 +1,7 @@
 /**
  * @file 验证设置页模型提供方预设草稿与共享提供商目录（火山方舟标准版/Agent Plan、阿里云百炼、Ollama、智谱、DeepSeek）。
- * @implementation 断言各主流提供商预设的协议、端点地址、鉴权、发现模式及 Schema 合法性，防止订阅端点与标准按量端点混淆。
- * @updated 2026-12-05T01:32:00+08:00
+ * @implementation 断言各主流提供商预设的协议、端点地址、鉴权、发现模式及 Schema 合法性，防止订阅端点与标准按量端点混淆，并校验 Agent Plan 静态兜底清单保持最小集合。
+ * @updated 2026-12-25T15:05:00+08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -29,9 +29,10 @@ test('Agent Plan preset binds the subscription Anthropic endpoint and static mod
 
   const models = draft.modelsText.split(/[\s,]+/u).filter(Boolean);
   assert.ok(models.includes('ark-code-latest'));
-  assert.ok(models.includes('deepseek-v4.1-flash'));
-  assert.ok(models.includes('kimi-k3.1-pro'));
-  assert.ok(models.length <= 200);
+  assert.ok(models.includes('minimax-m4'));
+  // Static fallback only carries models.dev-uncovered entries; the rest come from the live directory.
+  assert.ok(!models.includes('deepseek-v4.1-flash'));
+  assert.ok(models.length <= 10);
 
   const parsed = providerEndpointSchema.safeParse({
     id: draft.id,

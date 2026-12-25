@@ -20,6 +20,7 @@
     "test": "node --import tsx --test --test-concurrency=4 tests/*.test.ts && npm run test:frontend",
     "test:cross-platform": "tsx --test tests/platform-primitives.test.ts tests/macos-seatbelt.test.ts tests/desktop-tray.test.ts tests/architecture-boundaries.test.ts tests/windows-install.test.ts tests/window-permissions.test.ts",
     "test:live": "node --import tsx scripts/verify-live.ts",
+    "verify:provider-models": "tsx scripts/verify-provider-models.mts",
     "dev:server": "node --env-file-if-exists=.env --import tsx --watch server/main.ts",
     "build": "vite build --config frontend/vite.config.ts",
     "prestart": "npm run build",

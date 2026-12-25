@@ -2,7 +2,7 @@
 /**
  * @file 构建 Linux x64 应用发布包。
  * @implementation 构建桌面与运行时，校验钥匙环和其他原生绑定、迁移、依赖许可证与发行工件完整性。
- * @updated 2026-12-22T03:27:00-08:00
+ * @updated 2026-12-25T16:00:00+08:00
  */
 // Linux x64/glibc only: build the production frontend, then run with tsx.
 // Uses installed runtimes; no dependency installs, root, or git.
@@ -57,7 +57,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const stageOnly = process.argv[2] === '--stage-only';
 const output = join(root, stageOnly ? 'dist/local-linux' : 'dist/linux');
 const ELECTRON_VERSION = '45.4.1';
-const NODE_VERSION = '24.21.0';
+const NODE_VERSION = '26.13.1';
 const ORM_VERSION = '0.45.4';
 // npm omits the Apache text; upstream tag 0.45.4 resolves to this commit.
 const ORM_LICENSE = {
@@ -67,8 +67,8 @@ const ORM_LICENSE = {
 };
 const SQLITE_DRIVER_VERSION = '13.2.0';
 const SQLITE_NATIVE_BINDING = 'prebuilds/linux-x64.node';
-// LICENSE from the official Node 24.21.0 distribution, never host /usr/share.
-const NODE_LICENSE_SHA256 = '5888dbb9a1d2b18f2c3e6c5f6af1b39de658372b402a0577b002777f14c62ace';
+// LICENSE from the official Node 26.13.1 distribution, never host /usr/share.
+const NODE_LICENSE_SHA256 = '8e603aa87c70d36e497004f0dec63111511cb61b7d65ace12e10ea791599286c';
 // Audited Cargo install: shunt-gateway 0.64.0, x86_64-unknown-linux-gnu.
 // This version has no --version flag; the binary hash pins its identity.
 const SHUNT = {
@@ -784,13 +784,16 @@ async function packageRelease(work: string): Promise<string[]> {
     await copy(join(root, 'prototype', name), join(runtime, 'prototype', name));
   if (await exists(join(root, 'examples')))
     for (const name of await files(join(root, 'examples'))) {
+      if (name.split('/').some((part) => part.startsWith('.')))
+        throw new Error(`Unallowlisted example resource: ${name}`);
+      // Match Windows packaging: ship only allowlisted example assets and skip
+      // plugin sources/build outputs under examples/plugins.
       if (
-        name.split('/').some((part) => part.startsWith('.')) ||
         !['.pdf', '.txt', '.md', '.json', '.png', '.jpg', '.jpeg', '.svg', '.csv'].includes(
-          extname(name),
+          extname(name).toLowerCase(),
         )
       )
-        throw new Error(`Unallowlisted example resource: ${name}`);
+        continue;
       await copy(join(root, 'examples', name), join(runtime, 'examples', name));
     }
   const stagedDependencies: StagedDependency[] = [];

@@ -1,7 +1,7 @@
 /**
  * @file 生成 Windows x64 和 macOS arm64 桌面候选 ZIP。
  * @implementation 从 Linux 工件替换目标平台的 SQLite、钥匙环和 SDK，核对绑定架构、迁移、许可证与归档。
- * @updated 2026-11-29T02:06:38+08:00
+ * @updated 2026-12-25T15:40:00+08:00
  */
 import assert from 'node:assert/strict';
 import { spawnSync, execFileSync } from 'node:child_process';
@@ -38,7 +38,7 @@ import {
 const root = fileURLToPath(new URL('../', import.meta.url));
 const linux = join(root, 'dist/linux/atelier');
 const electronVersion = '45.4.1';
-const nodeVersion = '24.21.0';
+const nodeVersion = '26.13.1';
 const packagerVersion = '20.3.0';
 const sqlitePackage = 'node_modules/better-sqlite3';
 const linuxSqliteBinding = `resources/runtime/${sqlitePackage}/prebuilds/linux-x64.node`;

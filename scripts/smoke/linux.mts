@@ -1,8 +1,8 @@
 #!/usr/bin/env -S tsx
 /**
  * @file 组织已安装 Linux 应用的冒烟验收。
- * @implementation 在隔离环境运行安装态验收驱动，支持 Xvfb 优先与单 socket Wayland 回退，核对 SQLite 原生绑定与迁移与 PTY 资源。
- * @updated 2026-11-30T22:15:00+08:00
+ * @implementation 在隔离环境运行安装态验收驱动，支持 Xvfb 优先与单 socket Wayland 回退，核对 SQLite 原生绑定与迁移与 PTY 资源；迁移清单复用 release-manifest 的 RUNTIME_MIGRATIONS 单一来源。
+ * @updated 2026-12-25T16:10:00+08:00
  */
 // Controller only. esbuild emits the driver into a private test-resource directory;
 // neither the driver nor its dependencies are copied into the distributed app.
@@ -26,6 +26,7 @@ import { arch, cpus, release, tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
+import { RUNTIME_MIGRATIONS } from '../linux/release-manifest.mjs';
 import {
   assertPtyNativeFiles,
   ptyPackagePath,
@@ -240,28 +241,7 @@ async function verifyResources(
     'Acceptance driver must not be distributed',
   );
   const nativeBinding = 'resources/runtime/node_modules/better-sqlite3/prebuilds/linux-x64.node';
-  const migrations = [
-    'resources/runtime/server/db/migrations/0006-session-snapshot-indexes.sql',
-    'resources/runtime/server/db/migrations/0007-subagents.sql',
-    'resources/runtime/server/db/migrations/0008-git-worktrees.sql',
-    'resources/runtime/server/db/migrations/0009-git-commit-operations.sql',
-    'resources/runtime/server/db/migrations/0010-git-commit-operation-lifecycle.sql',
-    'resources/runtime/server/db/migrations/0011-runtime-hotpath-indexes.sql',
-    'resources/runtime/server/db/migrations/0012-scheduled-tasks.sql',
-    'resources/runtime/server/db/migrations/0013-schedule-triggers.sql',
-    'resources/runtime/server/db/migrations/0014-schedule-execution-preference.sql',
-    'resources/runtime/server/db/migrations/0015-schedule-model-effort.sql',
-    'resources/runtime/server/db/migrations/0016-channels.sql',
-    'resources/runtime/server/db/migrations/0017-channel-session-routing.sql',
-    'resources/runtime/server/db/migrations/0018-channel-execution-mode.sql',
-    'resources/runtime/server/db/migrations/0019-side-chats.sql',
-    'resources/runtime/server/db/migrations/0020-telegram-lifecycle.sql',
-    'resources/runtime/server/db/migrations/0021-telegram-text-batches.sql',
-    'resources/runtime/server/db/migrations/0022-live-plan-reviews.sql',
-    'resources/runtime/server/db/migrations/0023-project-session-refs.sql',
-    'resources/runtime/server/db/migrations/0024-session-deletion.sql',
-    'resources/runtime/server/db/migrations/0025-session-consumer-cutover.sql',
-  ];
+  const migrations = RUNTIME_MIGRATIONS.map((path) => `resources/runtime/${path}`);
   assert.deepEqual(
     [...seen].filter(
       (name) =>

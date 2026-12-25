@@ -2,7 +2,7 @@
 /**
  * @file 一键编译、校验、安装并启动 Windows x64 本地桌面应用。
  * @implementation 复用锁定依赖与当前 Node/Electron 组装独立运行目录，停止旧实例并原子切换至用户目录，生成快捷方式后脱离终端启动。
- * @updated 2026-12-04T23:34:00+08:00
+ * @updated 2026-12-25T15:40:00+08:00
  */
 import { spawn, spawnSync, type StdioOptions } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -52,7 +52,7 @@ import {
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const ELECTRON_VERSION = '45.4.1';
-const PREFERRED_NODE_VERSION = '24.21.0';
+const PREFERRED_NODE_VERSION = '26.13.1';
 const SQLITE_DRIVER_VERSION = '13.2.0';
 const ORM_VERSION = '0.45.4';
 const CLIENT_ASSET_EXTENSIONS = new Set([

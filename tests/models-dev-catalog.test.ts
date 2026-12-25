@@ -1,7 +1,7 @@
 /**
  * @file 验证零硬编码上下文窗口解析、全协议窗口字段提取与 models.dev 目录缓存水合。
- * @implementation 覆盖 readLiveContextWindow、ETag 304 与离线磁盘缓存、方舟/智谱/代理路由匹配、优先级覆写链（suffix > config > provider > models-dev > default）及 RunEnvironment 下发。
- * @updated 2026-12-05T01:12:00+08:00
+ * @implementation 覆盖 readLiveContextWindow、ETag 304 与离线磁盘缓存、方舟/智谱/代理路由匹配、静态发现合并 catalog 兜底与 models.dev 目录并标注来源、优先级覆写链（suffix > config > provider > models-dev > default）及 RunEnvironment 下发。
+ * @updated 2026-12-25T15:05:00+08:00
  */
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -377,6 +377,97 @@ test('gateway resolveContextWindow enforces suffix > config > provider > models-
   } finally {
     await liveProviderServer.close();
     await modelsDevServer.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('static discovery merges models.dev directory models, dedupes, and keeps static aliases', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'atelier-static-merge-'));
+  const server = await startJsonServer(() => ({
+    body: {
+      'volcengine-coding-plan': {
+        api: 'https://ark.cn-beijing.volces.com/api/plan',
+        models: {
+          'doubao-seed-2.1-pro': {
+            limit: { context: 1_024_000, output: 256_000 },
+            reasoning: true,
+            tool_call: true,
+          },
+          'deepseek-v4.1-flash-1214': {
+            limit: { context: 1_048_576, output: 393_216 },
+            reasoning: true,
+            tool_call: true,
+          },
+        },
+      },
+      volcengine: {
+        models: {
+          'deepseek-v4-1-flash-261214': { limit: { context: 1_048_576 } },
+        },
+      },
+    },
+  }));
+
+  try {
+    const modelsDev = createModelsDevCatalog({
+      cacheDir: dir,
+      url: `${server.url}/api.json`,
+      fetchEnabled: true,
+    });
+    const endpoint: ProviderEndpoint = {
+      id: 'agent-plan',
+      name: 'Agent Plan',
+      enabled: true,
+      protocol: 'anthropic-messages',
+      baseUrl: 'https://ark.cn-beijing.volces.com/api/plan',
+      authScheme: 'bearer',
+      discovery: 'static',
+      models: ['ark-code-latest', 'doubao-seed-2.1-pro'],
+    };
+
+    const discovered = await discoverSingleProvider(endpoint, undefined, modelsDev);
+    const ids = discovered.models.map((m) => m.id);
+    assert.ok(ids.includes('agent-plan:ark-code-latest'));
+    assert.ok(ids.includes('agent-plan:deepseek-v4.1-flash-1214'));
+    // Saved config lacks minimax-m4, but the current catalog fallback list supplies it.
+    assert.ok(ids.includes('agent-plan:minimax-m4'));
+    assert.equal(ids.filter((id) => id === 'agent-plan:doubao-seed-2.1-pro').length, 1);
+    // Fallback provider with a different naming scheme must not be mixed in.
+    assert.ok(!ids.includes('agent-plan:deepseek-v4-1-flash-261214'));
+    assert.equal(discovered.discovery.modelCount, 7);
+
+    const hydrated = discovered.models.find((m) => m.id === 'agent-plan:deepseek-v4.1-flash-1214');
+    assert.equal(hydrated?.capabilities?.contextWindow, 1_048_576);
+    assert.equal(hydrated?.capabilities?.contextWindowSource, 'models-dev');
+    assert.equal(hydrated?.discoveredFrom, 'models-dev');
+    assert.equal(
+      discovered.models.find((m) => m.id === 'agent-plan:ark-code-latest')?.discoveredFrom,
+      'static',
+    );
+    assert.equal(
+      discovered.models.find((m) => m.id === 'agent-plan:minimax-m4')?.discoveredFrom,
+      'static',
+    );
+    assert.equal(
+      discovered.models.find((m) => m.id === 'agent-plan:doubao-seed-2.1-pro')?.discoveredFrom,
+      'models-dev',
+    );
+
+    // Without models.dev the static fallback list still works offline.
+    const offline = await discoverSingleProvider(endpoint);
+    const offlineIds = offline.models.map((m) => m.id);
+    for (const id of [
+      'agent-plan:ark-code-latest',
+      'agent-plan:doubao-seed-2.1-pro',
+      'agent-plan:glm-latest',
+      'agent-plan:deepseek-latest',
+      'agent-plan:kimi-latest',
+      'agent-plan:minimax-m4',
+    ]) {
+      assert.ok(offlineIds.includes(id), `missing offline model ${id}`);
+    }
+  } finally {
+    await server.close();
     await rm(dir, { recursive: true, force: true });
   }
 });

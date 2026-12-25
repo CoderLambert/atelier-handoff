@@ -1,21 +1,24 @@
 /**
  * @file 管理 models.dev 开源模型元数据目录的磁盘缓存、ETag 条件刷新与运行时查询入口。
- * @implementation 原子写入精简索引至数据目录缓存，采用过期后台更新、单飞去重与离线容错策略，供多厂商模型发现与运行上下文解析复用。
- * @updated 2026-12-05T01:14:00+08:00
+ * @implementation 原子写入精简索引至数据目录缓存，采用过期后台更新、单飞去重与离线容错策略，供多厂商模型发现与运行上下文解析复用，并提供静态发现端点的目录模型枚举。
+ * @updated 2026-12-25T14:35:00+08:00
  */
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { ModelCapabilities } from '#shared/types.js';
 import {
+  listModelsDevModelIds,
   lookupModelsDevIndex,
   parseStoredModelsDevIndex,
   projectModelsDevApiPayload,
   type ModelsDevIndex,
+  type ModelsDevListQuery,
   type ModelsDevLookupQuery,
 } from './models-dev-index.js';
 
 export type {
   ModelsDevIndex,
+  ModelsDevListQuery,
   ModelsDevLookupQuery,
   ModelsDevModelEntry,
 } from './models-dev-index.js';
@@ -29,6 +32,7 @@ const FAILURE_BACKOFF_MS = 60_000;
 export interface ModelsDevCatalog {
   lookup(query: ModelsDevLookupQuery): Promise<ModelCapabilities | undefined>;
   lookupSync(query: ModelsDevLookupQuery): ModelCapabilities | undefined;
+  listModelIds(query: ModelsDevListQuery): string[];
   warm(): Promise<void>;
 }
 
@@ -166,6 +170,9 @@ export function createModelsDevCatalog(
     },
     lookupSync(query: ModelsDevLookupQuery): ModelCapabilities | undefined {
       return memoryIndex ? lookupModelsDevIndex(memoryIndex, query) : undefined;
+    },
+    listModelIds(query: ModelsDevListQuery): string[] {
+      return memoryIndex ? listModelsDevModelIds(memoryIndex, query) : [];
     },
     async warm(): Promise<void> {
       await loadDiskCache();

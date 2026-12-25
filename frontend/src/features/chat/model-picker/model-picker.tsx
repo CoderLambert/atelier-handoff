@@ -1,7 +1,7 @@
 /**
  * @file 为会话选择网关模型、思考开关与推理深度。
- * @implementation 采用双栏服务商+模型卡片弹层展示模型能力（推理、可关思考、识图、PDF、音视频与上下文窗口）及本地使用频次排序；紧凑布局把推理深度并入同一弹层，独立布局保留原下拉，并处理目录降级提示与手动 ID 校验。
- * @updated 2026-12-02T13:00:00+08:00
+ * @implementation 采用双栏服务商+模型卡片弹层展示模型能力（推理、可关思考、识图、PDF、音视频、上下文窗口与静态端点模型来源）及本地使用频次排序；紧凑布局把推理深度并入同一弹层，独立布局保留原下拉，并处理目录降级提示与手动 ID 校验。
+ * @updated 2026-12-25T15:05:00+08:00
  */
 import { useUiTranslation, translateError } from '@/i18n';
 import { useId, useMemo, useRef, useState } from 'react';
@@ -203,6 +203,8 @@ export function ModelPicker({
     if (badge.kind === 'thinkingToggle') return t('model.capThinkingToggle');
     if (badge.kind === 'image') return t('model.capVision');
     if (badge.kind === 'pdf') return t('model.capPdf');
+    if (badge.kind === 'modelsDev') return t('model.capModelsDev');
+    if (badge.kind === 'staticFallback') return t('model.capStaticFallback');
     return t('model.capMedia');
   }
 
