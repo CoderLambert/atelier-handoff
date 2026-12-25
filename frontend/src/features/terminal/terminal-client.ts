@@ -1,7 +1,7 @@
 /**
  * @file 持有人工终端的解析器、连接与可移动视图。
  * @implementation 有界注册表按 runtime/terminal 唯一建实例，视图租约管理 DOM，输出分批解析并即时处理输入回执。剪贴板复制读取当前选区，粘贴前核对连接、视图租约和输入焦点。
- * @updated 2026-12-25T18:10:00+08:00
+ * @updated 2026-12-25T19:00:00+08:00
  */
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
@@ -271,19 +271,6 @@ export class TerminalClientSession {
         terminal.attachCustomKeyEventHandler((event) =>
           this.handleClipboardKey(terminal, event, isMacPlatform),
         );
-        let activeBufferType: 'normal' | 'alternate' = terminal.buffer.active.type;
-        terminal.buffer.onBufferChange((buffer) => {
-          const nextType = buffer.type;
-          if (
-            activeBufferType === 'alternate' &&
-            nextType === 'normal' &&
-            terminal.modes.bracketedPasteMode
-          ) {
-            // Reset stale DECSET ?2004h leaked by an exited TUI (e.g. Neovim).
-            terminal.write('\x1b[?2004l');
-          }
-          activeBufferType = nextType;
-        });
         this.bindClipboardDomListeners(terminal);
         this.appliedTheme = document.documentElement.dataset.theme;
         this.themeObserver = new MutationObserver(() => this.syncTheme());

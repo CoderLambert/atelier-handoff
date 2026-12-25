@@ -1,7 +1,7 @@
 /**
  * @file 在 Workspace 宿主层注册 sdk.workbench 的实时能力提供者（模块状态、面板展开、草稿写入与内置终端命令执行）。
  * @implementation 独立封装于 app/workspace 层，复用 drafts.ts 的 updateDraft 与 workbenchTerminalRunBus，显式检查 gitBusy/archived/creatingFork 与 skipAutoLaunch，既避免 workspace.tsx 超出行数上限又杜绝 plugins↔chat 循环依赖。
- * @updated 2026-12-25T15:40:00+08:00
+ * @updated 2026-12-25T19:00:00+08:00
  */
 import { useEffect, useRef } from 'react';
 import type { GitPanelTab, WorkbenchPanelId } from '@shared/actions';
@@ -155,8 +155,12 @@ export function useWorkbenchPluginBridge(options: UseWorkbenchPluginBridgeOption
         let changed = false;
 
         if (quote) {
+          const quoteId =
+            typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+              ? crypto.randomUUID()
+              : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
           const quoteResult = appendDraftQuote(nextDraft, {
-            id: `quote:${crypto.randomUUID()}`,
+            id: `quote:${quoteId}`,
             text: quote.text,
             file: {
               path: quote.path,
@@ -168,7 +172,7 @@ export function useWorkbenchPluginBridge(options: UseWorkbenchPluginBridgeOption
           if (quoteResult.status === 'limit') {
             return {
               ok: false,
-              reason: 'invalid-target',
+              reason: 'limit-reached',
               message: 'Quote limit reached (max 5).',
             };
           }
