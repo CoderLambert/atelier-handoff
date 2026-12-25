@@ -1,7 +1,7 @@
 /**
  * @file 提供内置浏览器工作区中的并行分支编排波次看板对话框。
  * @implementation 采用 Operate 紧凑界面模式与 @components/ui 共享原语，提供波次创建、exclusivePaths 冲突横幅、Git Preflight 校验与修复命令复制、分支任务卡状态管理及云端批量发射。
- * @updated 2026-12-25T09:42:00-08:00
+ * @updated 2026-12-25T09:50:00-08:00
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -362,7 +362,7 @@ export function BranchWaveDialog({
     }
   }
 
-  async function handleLaunchWaveCloud() {
+  async function handleLaunchWaveCloud(taskIds?: string[]) {
     if (!activeWaveId) return;
     setLocalError(null);
     try {
@@ -378,6 +378,7 @@ export function BranchWaveDialog({
           sessionKind: 'task',
           mode: launchMode,
           staggerMs: 2_000,
+          ...(taskIds && taskIds.length > 0 ? { taskIds } : {}),
         },
       });
       const summary = res.results
@@ -2231,6 +2232,30 @@ export function BranchWaveDialog({
 
                                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                                   <div className="flex flex-wrap items-center gap-2">
+                                    {!isClosed &&
+                                    task.status !== 'merged' &&
+                                    task.executor === 'cloud-web' ? (
+                                      <Button
+                                        type="button"
+                                        size="xs"
+                                        variant={
+                                          task.gitState?.remoteBranchExists === false
+                                            ? 'default'
+                                            : 'outline'
+                                        }
+                                        disabled={
+                                          launchCloud.isPending ||
+                                          isGitActionPending ||
+                                          conflicts.length > 0
+                                        }
+                                        onClick={() => void handleLaunchWaveCloud([task.id])}
+                                      >
+                                        <RotateCcw className="h-3 w-3 mr-1" aria-hidden="true" />
+                                        {task.cloudBinding?.tabId
+                                          ? t('branchWaves.relaunchSingleCloud')
+                                          : t('branchWaves.launchSingleCloud')}
+                                      </Button>
+                                    ) : null}
                                     {!isClosed && task.status !== 'merged' ? (
                                       <Button
                                         type="button"

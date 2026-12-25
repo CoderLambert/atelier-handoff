@@ -1,7 +1,7 @@
 /**
  * @file 定义浏览器视图和下载记录的双语文案。
  * @implementation 在同一词条中提供中英文，支持项目状态、辅助名称和进度参数。
- * @updated 2026-12-25T09:42:00-08:00
+ * @updated 2026-12-25T09:50:00-08:00
  */
 export const browser = {
   'desktop.label': ['桌面浏览器', 'Desktop browser'],
@@ -470,6 +470,8 @@ export const browser = {
   ],
   'branchWaves.gitRemoteMissing': ['未建远端分支', 'No remote branch'],
   'branchWaves.gitRemoteUnchecked': ['未检测远端', 'Remote unchecked'],
+  'branchWaves.launchSingleCloud': ['单独发射', 'Launch task'],
+  'branchWaves.relaunchSingleCloud': ['重新发射', 'Relaunch'],
   'branchWaves.focusLiveTab': ['聚焦实景', 'Focus live'],
   'branchWaves.status.closed': ['已关闭', 'Closed'],
   'branchWaves.status.failed': ['失败', 'Failed'],
