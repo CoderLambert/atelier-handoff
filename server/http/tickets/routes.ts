@@ -1,13 +1,26 @@
 /**
  * @file 注册项目工单看板的 HTTP CRUD 与状态流转路由。
  * @implementation 暴露工单列表、详情、新建、更新以及启动、确认/跳过 Plan、打回修复、验收、回收 Worktree 与取消恢复接口。
- * @updated 2026-12-07T07:08:00-06:00
+ * @updated 2026-12-25T09:07:00-08:00
  */
+import type { IncomingMessage } from 'node:http';
 import { AppError } from '#shared/errors.js';
 import type { TicketService } from '#server/modules/tickets/index.js';
 import { body } from '../body.js';
 import { json } from '../response.js';
 import type { RouteHandler } from '../types.js';
+
+async function readOptionalJsonBody(req: IncomingMessage): Promise<unknown> {
+  if (req.headers['content-type']?.startsWith('application/json')) {
+    return body(req);
+  }
+  for await (const chunk of req) {
+    if (Buffer.byteLength(chunk) > 0) {
+      throw new AppError('INVALID_INPUT', '请求必须使用 JSON。', 415);
+    }
+  }
+  return {};
+}
 
 export function createTicketRoutes(tickets: TicketService): RouteHandler {
   return async ({ req, res, url, parts, method }) => {
@@ -44,7 +57,7 @@ export function createTicketRoutes(tickets: TicketService): RouteHandler {
     if (parts.length === 4 && method === 'POST') {
       const action = parts[3];
       if (action === 'start') {
-        const raw = await body(req).catch(() => ({}));
+        const raw = await readOptionalJsonBody(req);
         const ticket = await tickets.start(id, raw);
         return json(res, { ticket, needsAttentionCount: tickets.attentionCount() });
       }

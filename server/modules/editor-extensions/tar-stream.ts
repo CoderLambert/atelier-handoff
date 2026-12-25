@@ -1,7 +1,7 @@
 /**
  * @file 提供低内存流式 tar.gz 归档解包器与路径安全归一化工具（支持 USTAR、PAX 扩展头与 GNU LongLink）。
  * @implementation 逐块流式解压写入磁盘，按解压字节上限熔断并拦截符号链接、硬链接与路径穿越。
- * @updated 2026-12-22T06:08:00-08:00
+ * @updated 2026-12-25T09:07:00-08:00
  */
 import { spawn } from 'node:child_process';
 import { createReadStream, createWriteStream } from 'node:fs';
@@ -76,7 +76,7 @@ async function extractTarReadableStream(
   destDir: string,
   stripComponents: number,
   maxExtractedBytes: number,
-  onCleanup: () => void,
+  onCleanup: (aborted: boolean) => void,
 ): Promise<number> {
   const resolvedDest = resolve(destDir);
   await mkdir(resolvedDest, { recursive: true, mode: 0o700 });
@@ -135,6 +135,7 @@ async function extractTarReadableStream(
         out.once('error', rej);
       });
     } catch (error) {
+      out.on('error', () => {});
       out.destroy();
       throw error;
     }
@@ -159,6 +160,7 @@ async function extractTarReadableStream(
   let pendingLongPath: string | null = null;
   let pendingPaxSize: number | null = null;
 
+  let aborted = false;
   try {
     while (true) {
       const header = await readExact(TAR_BLOCK_SIZE);
@@ -231,8 +233,11 @@ async function extractTarReadableStream(
         await skipExact(size + padBytes);
       }
     }
+  } catch (error) {
+    aborted = true;
+    throw error;
   } finally {
-    onCleanup();
+    onCleanup(aborted);
   }
 
   return extractedFiles;
@@ -283,10 +288,14 @@ export async function extractTarXzStream(
     destDir,
     stripComponents,
     maxExtractedBytes,
-    () => {
-      abortedByExtractor = true;
-      child.stdout.destroy();
-      if (!child.killed) child.kill('SIGKILL');
+    (aborted) => {
+      if (aborted) {
+        abortedByExtractor = true;
+        child.stdout.destroy();
+        if (!child.killed) child.kill('SIGKILL');
+      } else {
+        child.stdout.resume();
+      }
     },
   );
   const exit = await exitPromise;
