@@ -1,7 +1,7 @@
 /**
  * @file 定义单个终端实例的状态谓词、输出分片、屏幕顺序队列与资源清理原语。
  * @implementation 统一多处关闭与运行状态判断口径，维护 PTY 暂停集合、最近输出时间戳与有序异步队列。
- * @updated 2026-12-24T23:55:00+08:00
+ * @updated 2026-12-25T13:18:00+08:00
  */
 import { AppError } from '#shared/errors.js';
 import {
@@ -72,6 +72,11 @@ export class TerminalInstance {
   process?: TerminalProcess;
   observedExit = false;
   lastOutputAtMs: number | null = null;
+  loopGuard: {
+    readonly actionsFingerprint: string;
+    readonly screenHash: string;
+    readonly consecutiveNoChangeCount: number;
+  } | null = null;
   readonly exitDone: Promise<void>;
   finishExit: () => void = () => {};
   seq = 0;

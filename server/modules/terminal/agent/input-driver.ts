@@ -3,11 +3,14 @@
  * @implementation 支持 DECCKM (SS3/CSI) 方向键自动切换、F1..F12 与修饰方向键、单字符与 Ctrl/Alt 组合键、key.repeat 重复限额、text 逐字符敲键（delayMs）、防逃逸 Bracketed Paste、透传等待条件与三段式敏感密码提示阻断。
  * @updated 2026-12-25T12:45:00+08:00
  */
+import { createHash } from 'node:crypto';
 import { AppError } from '#shared/errors.js';
+import { redactSecrets } from '#server/infra/tools/secret-redaction.js';
 import {
   isBusyInterruptAction,
   isTerminalBusyForInput,
   TERMINAL_BUSY_HINT,
+  TERMINAL_LOOP_GUARD_HINT,
   type TerminalInputAction,
   type TerminalInputKey,
   type TerminalInputOptions,
@@ -15,7 +18,7 @@ import {
   type TerminalModesSnapshot,
 } from '#shared/terminal/agent.js';
 import { isTerminalRunning, type TerminalInstance } from '../terminal-instance.js';
-import { buildPatternsMatcher, captureTerminalSnapshot } from './observer.js';
+import { buildPatternsMatcher, captureTerminalSnapshot, computeScreenHash } from './observer.js';
 
 export const MAX_TERMINAL_INPUT_ACTIONS = 20;
 export const MAX_TERMINAL_INPUT_BYTES = 16 * 1024;
@@ -32,7 +35,12 @@ const BRACKETED_PASTE_END = '\x1b[201~';
 const BRACKETED_PASTE_MARKER_REGEX = /\x1b\[20[01]~/g;
 const POST_ENTER_YIELD_MS = 30;
 const INTER_KEY_YIELD_MS = 15;
+const MAX_CONSECUTIVE_NO_CHANGE_REPEATS = 2;
 const CTRL_KEY_REGEX = /^Ctrl\+([A-Za-z[\]])$/;
+
+function computeActionsFingerprint(actions: readonly TerminalInputAction[]): string {
+  return createHash('sha256').update(JSON.stringify(actions)).digest('hex').slice(0, 16);
+}
 const ALT_KEY_REGEX = /^Alt\+([\x20-\x7e])$/;
 
 export function isEscapeInterruptAction(action: TerminalInputAction | undefined): boolean {
@@ -330,6 +338,43 @@ export async function sendTerminalInput(
     }
   }
 
+  const isWaitOnly = options.actions.every((action) => action.type === 'wait');
+  const actionsFingerprint = isWaitOnly ? null : computeActionsFingerprint(options.actions);
+  const beforeScreenHash = isWaitOnly
+    ? null
+    : await entry.enqueue(() => {
+        if (!entry.screen) return '';
+        const snapData = entry.screen.readSnapshot({
+          view: options.view,
+          maxLines: options.maxLines,
+        });
+        return computeScreenHash(redactSecrets(snapData.text, 'diagnostic'));
+      });
+
+  if (
+    actionsFingerprint !== null &&
+    beforeScreenHash !== null &&
+    entry.loopGuard &&
+    entry.loopGuard.actionsFingerprint === actionsFingerprint &&
+    entry.loopGuard.screenHash === beforeScreenHash &&
+    entry.loopGuard.consecutiveNoChangeCount >= MAX_CONSECUTIVE_NO_CHANGE_REPEATS
+  ) {
+    const snap = await captureTerminalSnapshot(entry, {
+      view: options.view,
+      maxLines: options.maxLines,
+      settleMs: 0,
+      signal,
+    });
+    return {
+      ...snap,
+      reason: 'stalled_loop',
+      executedActions: 0,
+      blockedByPasswordPrompt: false,
+      blockedByLoopGuard: true,
+      loopHint: TERMINAL_LOOP_GUARD_HINT,
+    };
+  }
+
   let executedActions = 0;
 
   for (let i = 0; i < options.actions.length; i++) {
@@ -464,6 +509,25 @@ export async function sendTerminalInput(
     timeoutMs: options.timeoutMs,
     signal,
   });
+
+  if (actionsFingerprint !== null && beforeScreenHash !== null) {
+    if (snap.screenHash === beforeScreenHash) {
+      const prev = entry.loopGuard;
+      const nextCount =
+        prev &&
+        prev.actionsFingerprint === actionsFingerprint &&
+        prev.screenHash === beforeScreenHash
+          ? prev.consecutiveNoChangeCount + 1
+          : 1;
+      entry.loopGuard = {
+        actionsFingerprint,
+        screenHash: snap.screenHash,
+        consecutiveNoChangeCount: nextCount,
+      };
+    } else {
+      entry.loopGuard = null;
+    }
+  }
 
   return {
     ...snap,

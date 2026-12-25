@@ -19,6 +19,7 @@ export type TerminalSnapshotReason =
   | 'awaiting_input'
   | 'busy'
   | 'stalled'
+  | 'stalled_loop'
   | 'timeout';
 
 export const TERMINAL_NAMED_KEYS = [
@@ -185,7 +186,12 @@ export interface TerminalInputResult extends TerminalSnapshotResult {
   readonly blockedByPasswordPrompt: boolean;
   readonly blockedByBusyCommand?: boolean;
   readonly busyHint?: string;
+  readonly blockedByLoopGuard?: boolean;
+  readonly loopHint?: string;
 }
+
+export const TERMINAL_LOOP_GUARD_HINT =
+  '连续多次发送相同输入但终端屏幕未发生任何变化，说明当前终端可能假死、断连或被未识别的浮窗/模式拦截。请停止重复发送，改用 terminal_snapshot(view="viewport") 核对全屏状态、尝试发送 Ctrl+C/Escape 中断，或向用户确认。';
 
 export const TERMINAL_BUSY_HINT =
   '当前终端正在执行前台命令（normal buffer）。如需中断请发送 Ctrl+C；如需向运行中的进程或 REPL 写入输入请显式传 allowWhileBusy=true；执行新命令请改用原生 Bash 或另选空闲终端。';

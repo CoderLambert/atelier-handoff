@@ -1415,3 +1415,108 @@ test('terminal_input busy guard blocks accidental input while foreground command
   assert.match(String(nativeAppend), /appendEnter/);
   assert.match(String(nativeAppend), /allowWhileBusy/);
 });
+
+test('loop guard blocks the 3rd identical no-op input on an unchanged screen while resetting on screen change or different action', async () => {
+  const f = await terminalFixture();
+  const fake = processDoubleProvider();
+  const manager = new TerminalManager({
+    store: f.store,
+    worktrees: f.worktrees,
+    supported: true,
+    isSessionDeleting: () => false,
+    processProvider: fake.provider,
+  });
+  try {
+    const runtimeId = manager.capabilities().runtimeId;
+    const tid = randomUUID();
+    await manager.create(f.session.id, {
+      runtimeId,
+      terminalId: tid,
+      expectedWorkspaceId: null,
+      cols: 80,
+      rows: 10,
+    });
+    const sink = new TerminalSink();
+    const attachment = manager.attach(f.session.id, tid, sink);
+    const snapFrame = await sink.frame('snapshot');
+    attachment.receive({
+      type: 'ready',
+      attachmentId: attachment.attachmentId,
+      seq: snapFrame.seq,
+    });
+    await sink.frame('readyAccepted');
+
+    const proc = fake.processes[0];
+    assert.ok(proc);
+    proc.output('\x1b]133;A\x07$ ');
+    await sink.frame('output');
+
+    const repeatedAction = [{ type: 'text' as const, value: ':q!', appendEnter: true }];
+
+    // Attempt 1 & 2 execute normally when screen does not change
+    const r1 = await manager.sendInput(f.session.id, tid, {
+      actions: repeatedAction,
+      settleMs: 30,
+      timeoutMs: 1_000,
+    });
+    assert.equal(r1.executedActions, 1);
+    assert.equal(r1.blockedByLoopGuard, undefined);
+
+    const r2 = await manager.sendInput(f.session.id, tid, {
+      actions: repeatedAction,
+      settleMs: 30,
+      timeoutMs: 1_000,
+    });
+    assert.equal(r2.executedActions, 1);
+    assert.equal(r2.blockedByLoopGuard, undefined);
+
+    // Attempt 3 with same actions & unchanged screen is blocked BEFORE writing to PTY
+    const writesBeforeBlock = proc.writes.length;
+    const r3 = await manager.sendInput(f.session.id, tid, {
+      actions: repeatedAction,
+      settleMs: 30,
+      timeoutMs: 1_000,
+    });
+    assert.equal(r3.reason, 'stalled_loop');
+    assert.equal(r3.executedActions, 0);
+    assert.equal(r3.blockedByLoopGuard, true);
+    assert.ok(r3.loopHint && r3.loopHint.length > 0);
+    assert.equal(proc.writes.length, writesBeforeBlock);
+
+    // Different action (e.g. Escape) bypasses and resets the loop guard
+    const rEscape = await manager.sendInput(f.session.id, tid, {
+      actions: [{ type: 'key', key: 'Escape' }],
+      settleMs: 30,
+      timeoutMs: 1_000,
+    });
+    assert.equal(rEscape.executedActions, 1);
+    assert.equal(rEscape.blockedByLoopGuard, undefined);
+
+    // Normal repeated paging (same key 'Down', but screen updates each time) is never blocked
+    for (let step = 1; step <= 4; step++) {
+      const p = manager.sendInput(f.session.id, tid, {
+        actions: [{ type: 'key', key: 'Down' }],
+        settleMs: 40,
+        timeoutMs: 1_000,
+      });
+      setTimeout(() => proc.output(`\r\nline-${step}`), 10);
+      const res = await p;
+      assert.equal(res.executedActions, 1);
+      assert.equal(res.blockedByLoopGuard, undefined);
+    }
+
+    // Pure wait actions never trigger loop guard even when screen is unchanged
+    for (let w = 0; w < 3; w++) {
+      const res = await manager.sendInput(f.session.id, tid, {
+        actions: [{ type: 'wait', ms: 50 }],
+        settleMs: 20,
+        timeoutMs: 1_000,
+      });
+      assert.equal(res.executedActions, 1);
+      assert.equal(res.blockedByLoopGuard, undefined);
+    }
+  } finally {
+    await manager.shutdown();
+    await f.dispose();
+  }
+});
