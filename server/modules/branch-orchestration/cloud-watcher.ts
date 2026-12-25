@@ -1,7 +1,7 @@
 /**
  * @file 实现 M4 低频云端会话监听器（CloudSessionWatcher）、语义审批指纹提取与多轮追问回灌。
  * @implementation 采用保守三信号判停（停止按钮消失 + 输入框可编辑 + 归一化快照摘要连续静默 >= 10s），零持久化瞬态 AXTree ref；检测登录墙与审批控件冒泡，稳态后通过受控 fetchRemoteBranch 检查远端新 commit 并推进到 ready_for_verify，同时支持低频 CDP 缩略图采样与受 maxTurns 保护的追问回灌。
- * @updated 2026-12-23T05:30:00-08:00
+ * @updated 2026-12-25T09:20:00-08:00
  */
 import { createHash } from 'node:crypto';
 import { AppError } from '#shared/errors.js';
@@ -255,6 +255,70 @@ export function createCloudSessionWatcher(options?: { nowMs?: () => number }) {
         settledDurationMs: 0,
         pendingApproval: task.pendingApproval ?? null,
         message: '任务尚未绑定浏览器标签页，跳过采样。',
+      };
+    }
+
+    if (
+      task.status === 'ready_for_verify' ||
+      task.status === 'needs_human_review' ||
+      task.status === 'verified'
+    ) {
+      if (!input.captureThumbnail) {
+        return {
+          taskId: task.id,
+          branchName: task.branchName,
+          previousStatus: task.status,
+          status: task.status,
+          settled: true,
+          settledDurationMs: 0,
+          pendingApproval: task.pendingApproval ?? null,
+          message: '任务已处于待验收/复核状态，状态保持不变。',
+        };
+      }
+      let settledThumb: string | undefined;
+      try {
+        const shot = await driver.invoke(
+          {
+            name: 'browser_take_screenshot',
+            tabId,
+            args: { type: 'png' },
+          },
+          input.signal,
+        );
+        if (shot.png) {
+          const candidate = `data:image/png;base64,${shot.png}`;
+          if (candidate.length <= 4_000_000) {
+            settledThumb = candidate;
+          }
+        }
+      } catch (err) {
+        const errKind = classifyBrowserPollError(err);
+        if (errKind === 'human_controlled' || errKind === 'tab_detached') {
+          throw err;
+        }
+        return {
+          taskId: task.id,
+          branchName: task.branchName,
+          previousStatus: task.status,
+          status: task.status,
+          settled: true,
+          settledDurationMs: 0,
+          pendingApproval: task.pendingApproval ?? null,
+          message: '缩略图抓取失败，可点击「聚焦实景」直接查看。',
+        };
+      }
+      return {
+        taskId: task.id,
+        branchName: task.branchName,
+        previousStatus: task.status,
+        status: task.status,
+        settled: true,
+        settledDurationMs: 0,
+        pendingApproval: task.pendingApproval ?? null,
+        thumbnailDataUrl: settledThumb,
+        message: settledThumb
+          ? '已刷新当前画面缩略图（状态保持不变）。'
+          : '未获取到有效缩略图，可点击「聚焦实景」直接查看。',
       };
     }
 

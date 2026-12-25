@@ -1,7 +1,7 @@
 /**
  * @file 实现并行分支编排工作台的核心业务服务。
  * @implementation 协调波次原子创建、LocalGit 基线 SHA 解析与分支名校验、exclusivePaths 冲突状态自动同步、云端 Git Preflight 门禁以及逐项持久化的云端批量发射。
- * @updated 2026-12-23T06:37:00-08:00
+ * @updated 2026-12-25T09:20:00-08:00
  */
 import { randomUUID } from 'node:crypto';
 import { AppError } from '#shared/errors.js';
@@ -841,12 +841,17 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
     const targets = allTasks.filter((task) => {
       if (task.executor !== 'cloud-web' || !task.cloudBinding?.tabId) return false;
       if (requestedIds !== null) return requestedIds.has(task.id);
-      return (
+      const isActivePollable =
         task.status === 'running' ||
         task.status === 'needs_approval' ||
         task.status === 'needs_human_auth' ||
-        (Boolean(internal?.includePrefilled) && task.status === 'prefilled')
-      );
+        (Boolean(internal?.includePrefilled) && task.status === 'prefilled');
+      const isMonitorRefreshable =
+        Boolean(input.captureThumbnails) &&
+        (task.status === 'ready_for_verify' ||
+          task.status === 'needs_human_review' ||
+          task.status === 'verified');
+      return isActivePollable || isMonitorRefreshable;
     });
 
     const results: PollWaveCloudSessionsResponse['results'] = [];

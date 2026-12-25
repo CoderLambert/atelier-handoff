@@ -1,7 +1,7 @@
 /**
  * @file 提供内置浏览器工作区中的并行分支编排波次看板对话框。
  * @implementation 采用 Operate 紧凑界面模式与 @components/ui 共享原语，提供波次创建、exclusivePaths 冲突横幅、Git Preflight 校验与修复命令复制、分支任务卡状态管理及云端批量发射。
- * @updated 2026-12-25T08:30:00-08:00
+ * @updated 2026-12-25T09:20:00-08:00
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -187,6 +187,9 @@ export function BranchWaveDialog({
   const [viewMode, setViewMode] = useState<'board' | 'monitor'>('board');
   const [thumbnailsByTask, setThumbnailsByTask] = useState<
     Record<string, { waveId: string; dataUrl: string; polledAt: string }>
+  >({});
+  const [pollFeedbackByTask, setPollFeedbackByTask] = useState<
+    Record<string, { waveId: string; message: string; pollErrorKind?: string; polledAt: string }>
   >({});
   const [followUpDrafts, setFollowUpDrafts] = useState<Record<string, string>>({});
   const [sendingFollowUpTaskId, setSendingFollowUpTaskId] = useState<string | null>(null);
@@ -605,15 +608,45 @@ export function BranchWaveDialog({
           }
           return next;
         });
+        setPollFeedbackByTask((prev) => {
+          const next = { ...prev };
+          for (const item of res.results) {
+            next[item.taskId] = {
+              waveId: targetWaveId,
+              message: item.message,
+              pollErrorKind: item.pollErrorKind,
+              polledAt: res.polledAt,
+            };
+          }
+          return next;
+        });
         if (!silent) {
-          const approvals = res.results.filter((r) => r.status === 'needs_approval').length;
-          const ready = res.results.filter((r) => r.status === 'ready_for_verify').length;
+          const paused = res.results.filter((r) => r.pollErrorKind === 'human_controlled').length;
+          const failed = res.results.filter(
+            (r) => Boolean(r.pollErrorKind) && r.pollErrorKind !== 'human_controlled',
+          ).length;
+          const approvals = res.results.filter(
+            (r) => !r.pollErrorKind && r.status === 'needs_approval',
+          ).length;
+          const ready = res.results.filter(
+            (r) => !r.pollErrorKind && r.status === 'ready_for_verify',
+          ).length;
+          const thumbs = res.results.filter((r) => Boolean(r.thumbnailDataUrl)).length;
           setActionNotice(
-            t('branchWaves.pollSummary', {
-              count: res.results.length,
-              approvals,
-              ready,
-            }),
+            captureThumbnails || paused > 0 || failed > 0
+              ? t('branchWaves.pollSummaryDetailed', {
+                  count: res.results.length,
+                  thumbs,
+                  approvals,
+                  ready,
+                  paused,
+                  failed,
+                })
+              : t('branchWaves.pollSummary', {
+                  count: res.results.length,
+                  approvals,
+                  ready,
+                }),
             targetWaveId,
           );
         }
@@ -1600,6 +1633,9 @@ export function BranchWaveDialog({
                       const tabId = task.cloudBinding?.tabId;
                       const thumb = thumbnailsByTask[task.id];
                       const validThumb = thumb && thumb.waveId === detail.wave.id ? thumb : null;
+                      const feedback = pollFeedbackByTask[task.id];
+                      const validFeedback =
+                        feedback && feedback.waveId === detail.wave.id ? feedback : null;
                       const approval = task.pendingApproval;
                       return (
                         <div
@@ -1647,11 +1683,26 @@ export function BranchWaveDialog({
                                 className="h-full w-full object-cover"
                               />
                             ) : (
-                              <span className="text-xs text-muted-foreground px-3 text-center">
-                                {t('branchWaves.noThumbnail')}
+                              <span
+                                className={
+                                  validFeedback?.pollErrorKind &&
+                                  validFeedback.pollErrorKind !== 'human_controlled'
+                                    ? 'text-xs text-destructive px-3 text-center'
+                                    : 'text-xs text-muted-foreground px-3 text-center'
+                                }
+                              >
+                                {validFeedback?.message ?? t('branchWaves.noThumbnail')}
                               </span>
                             )}
                           </div>
+                          {validThumb && validFeedback ? (
+                            <p
+                              className="text-[11px] text-muted-foreground truncate"
+                              title={validFeedback.message}
+                            >
+                              {validFeedback.message}
+                            </p>
+                          ) : null}
 
                           {approval ? (
                             <div className="rounded border border-destructive/40 bg-destructive/5 p-2 text-xs space-y-1">

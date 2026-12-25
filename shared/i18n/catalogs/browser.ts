@@ -1,7 +1,7 @@
 /**
  * @file 定义浏览器视图和下载记录的双语文案。
  * @implementation 在同一词条中提供中英文，支持项目状态、辅助名称和进度参数。
- * @updated 2026-12-23T06:00:00-08:00
+ * @updated 2026-12-25T09:20:00-08:00
  */
 export const browser = {
   'desktop.label': ['桌面浏览器', 'Desktop browser'],
@@ -450,6 +450,10 @@ export const browser = {
   'branchWaves.pollSummary': [
     '已采样 {{count}} 个云端会话（{{approvals}} 项待审批，{{ready}} 项待验收）',
     'Polled {{count}} cloud session(s) ({{approvals}} approval, {{ready}} ready)',
+  ],
+  'branchWaves.pollSummaryDetailed': [
+    '已采样 {{count}} 个云端会话（截图 {{thumbs}}，待审批 {{approvals}}，待验收 {{ready}}，接管暂停 {{paused}}，失败 {{failed}}）',
+    'Polled {{count}} cloud session(s) ({{thumbs}} thumbnail, {{approvals}} approval, {{ready}} ready, {{paused}} human-controlled, {{failed}} failed)',
   ],
   'branchWaves.monitorEmpty': [
     '当前波次暂无已绑定标签页的云端任务，请先批量发射云端任务。',

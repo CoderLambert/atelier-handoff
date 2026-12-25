@@ -954,4 +954,130 @@ describe('M4 CloudSessionWatcher (3-signal >=10s settling, approval bubbling, fo
     const elapsedMs = Date.now() - startMs;
     assert.ok(elapsedMs < 1_000, `expected stagger abort in <1000ms, took ${elapsedMs}ms`);
   });
+
+  test('pollCloudTasks with captureThumbnails refreshes ready_for_verify thumbnails without regressing status and surfaces human-control errors', async () => {
+    const fixture = await setupRemoteGitFixture();
+    const repo = createMemoryRepo();
+    const tabReady = '66666666-6666-4666-8666-666666666661';
+    const tabHuman = '66666666-6666-4666-8666-666666666662';
+    const tabFailShot = '66666666-6666-4666-8666-666666666663';
+
+    const driver: CloudSessionBrowserDriver = {
+      async invoke(call) {
+        if (call.tabId === tabHuman) {
+          throw new Error('浏览器由用户控制。');
+        }
+        if (call.tabId === tabFailShot && call.name === 'browser_take_screenshot') {
+          throw new Error('capture failed');
+        }
+        if (call.tabId === tabReady && call.name === 'browser_take_screenshot') {
+          return { png: 'iVBORw0KGgo=' };
+        }
+        return {
+          text: 'url: https://gemini.google.com/app/s-ready\n- textbox "Prompt" [editable] [ref=r1-1]',
+        };
+      },
+    };
+
+    try {
+      const service = createBranchOrchestrationService({
+        repo,
+        resolveProjectRoot: () => fixture.repoDir,
+        resolveWorktreeRoot: () => fixture.worktreeRoot,
+        createDriver: () => driver,
+      });
+      const created = await service.createWave({
+        projectId: 'proj-thumb',
+        title: 'Monitor Thumb Wave',
+        parentBranch: 'main',
+        tasks: [
+          {
+            title: 'Ready Ok',
+            branchName: 'feat/thumb-ready',
+            executor: 'cloud-web',
+            exclusivePaths: ['src/r/**'],
+            sharedAppendPaths: [],
+            verificationCommands: [],
+            promptText: 'r',
+            dependsOnTaskIds: [],
+          },
+          {
+            title: 'Ready Human',
+            branchName: 'feat/thumb-human',
+            executor: 'cloud-web',
+            exclusivePaths: ['src/h/**'],
+            sharedAppendPaths: [],
+            verificationCommands: [],
+            promptText: 'h',
+            dependsOnTaskIds: [],
+          },
+          {
+            title: 'Ready Shot Fail',
+            branchName: 'feat/thumb-fail',
+            executor: 'cloud-web',
+            exclusivePaths: ['src/f/**'],
+            sharedAppendPaths: [],
+            verificationCommands: [],
+            promptText: 'f',
+            dependsOnTaskIds: [],
+          },
+        ],
+      });
+
+      const ts = new Date().toISOString();
+      const bind = (branchName: string, tabId: string) => {
+        const t = created.tasks.find((item) => item.branchName === branchName)!;
+        repo.upsertTask({
+          ...t,
+          status: 'ready_for_verify',
+          cloudBinding: {
+            providerId: 'gemini-web',
+            entryUrl: geminiWebProvider.entryUrl,
+            sessionKind: 'task',
+            launchMode: 'auto-send',
+            repoConnected: true,
+            tabId,
+            turnCount: 1,
+            maxTurns: 3,
+          },
+          updatedAt: ts,
+        });
+        return t;
+      };
+
+      const taskReady = bind('feat/thumb-ready', tabReady);
+      const taskHuman = bind('feat/thumb-human', tabHuman);
+      const taskFail = bind('feat/thumb-fail', tabFailShot);
+
+      // Default poll (captureThumbnails omitted/false) skips already-settled ready_for_verify tasks
+      const defaultPoll = await service.pollCloudTasks('proj-thumb', created.wave.id, {
+        captureThumbnails: false,
+      });
+      assert.equal(defaultPoll.results.length, 0);
+
+      // Monitor wall manual poll (captureThumbnails: true) includes ready_for_verify tasks,
+      // captures thumbnails without regressing status, and isolates human-control errors.
+      const monitorPoll = await service.pollCloudTasks('proj-thumb', created.wave.id, {
+        captureThumbnails: true,
+      });
+      assert.equal(monitorPoll.results.length, 3);
+
+      const resReady = monitorPoll.results.find((r) => r.taskId === taskReady.id);
+      assert.equal(resReady?.status, 'ready_for_verify');
+      assert.equal(resReady?.thumbnailDataUrl, 'data:image/png;base64,iVBORw0KGgo=');
+      assert.equal(resReady?.pollErrorKind, undefined);
+
+      const resHuman = monitorPoll.results.find((r) => r.taskId === taskHuman.id);
+      assert.equal(resHuman?.status, 'ready_for_verify');
+      assert.equal(resHuman?.pollErrorKind, 'human_controlled');
+      assert.equal(resHuman?.thumbnailDataUrl, undefined);
+
+      const resFail = monitorPoll.results.find((r) => r.taskId === taskFail.id);
+      assert.equal(resFail?.status, 'ready_for_verify');
+      assert.equal(resFail?.thumbnailDataUrl, undefined);
+      assert.match(resFail?.message ?? '', /缩略图/);
+    } finally {
+      await fixture.cleanup();
+    }
+  });
 });
