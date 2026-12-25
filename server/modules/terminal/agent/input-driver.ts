@@ -36,10 +36,44 @@ const BRACKETED_PASTE_MARKER_REGEX = /\x1b\[20[01]~/g;
 const POST_ENTER_YIELD_MS = 30;
 const INTER_KEY_YIELD_MS = 15;
 const MAX_CONSECUTIVE_NO_CHANGE_REPEATS = 2;
-const CTRL_KEY_REGEX = /^Ctrl\+([A-Za-z[\]])$/;
+const CTRL_KEY_REGEX = /^Ctrl\+([A-Za-z[\]\\])$/;
+
+function isLoopGuardExemptAction(action: TerminalInputAction | undefined): boolean {
+  if (action?.type === 'wait') return true;
+  return (
+    action?.type === 'key' &&
+    (action.key === 'Ctrl+C' ||
+      action.key === 'Escape' ||
+      action.key === 'Ctrl+D' ||
+      action.key === 'Ctrl+Z' ||
+      action.key === 'Ctrl+\\') &&
+    (action.repeat ?? 1) === 1
+  );
+}
+
+function normalizeActionForFingerprint(action: TerminalInputAction): Record<string, unknown> {
+  if (action.type === 'text') {
+    const normalized: Record<string, unknown> = { type: 'text', value: action.value };
+    if (action.delayMs && action.delayMs > 0) normalized.delayMs = action.delayMs;
+    if (action.appendEnter) normalized.appendEnter = true;
+    return normalized;
+  }
+  if (action.type === 'paste') {
+    return { type: 'paste', value: action.value };
+  }
+  if (action.type === 'key') {
+    const normalized: Record<string, unknown> = { type: 'key', key: action.key };
+    if (action.repeat !== undefined && action.repeat !== 1) normalized.repeat = action.repeat;
+    return normalized;
+  }
+  return { type: 'wait', ms: action.ms };
+}
 
 function computeActionsFingerprint(actions: readonly TerminalInputAction[]): string {
-  return createHash('sha256').update(JSON.stringify(actions)).digest('hex').slice(0, 16);
+  return createHash('sha256')
+    .update(JSON.stringify(actions.map(normalizeActionForFingerprint)))
+    .digest('hex')
+    .slice(0, 16);
 }
 const ALT_KEY_REGEX = /^Alt\+([\x20-\x7e])$/;
 
@@ -132,6 +166,7 @@ export function encodeTerminalKey(key: TerminalInputKey, modes: TerminalModesSna
   if (ctrlMatch?.[1]) {
     const ch = ctrlMatch[1].toUpperCase();
     if (ch === '[') return '\x1b';
+    if (ch === '\\') return '\x1c';
     if (ch === ']') return '\x1d';
     return String.fromCharCode(ch.charCodeAt(0) - 64);
   }
@@ -297,6 +332,21 @@ async function writeToProcess(
   }
 }
 
+async function writeTrailingEnterIfNeeded(
+  entry: TerminalInstance,
+  options: TerminalInputOptions,
+  executedActions: number,
+  hasMoreActions: boolean,
+): Promise<TerminalInputResult | null> {
+  options.signal?.throwIfAborted();
+  const exitedAfterEnter = await writeToProcess(entry, '\r', options, executedActions);
+  if (exitedAfterEnter) return exitedAfterEnter;
+  if (hasMoreActions) {
+    await abortableDelay(POST_ENTER_YIELD_MS, options.signal);
+  }
+  return null;
+}
+
 export async function sendTerminalInput(
   entry: TerminalInstance,
   options: TerminalInputOptions,
@@ -339,8 +389,9 @@ export async function sendTerminalInput(
   }
 
   const isWaitOnly = options.actions.every((action) => action.type === 'wait');
-  const actionsFingerprint = isWaitOnly ? null : computeActionsFingerprint(options.actions);
-  const beforeScreenHash = isWaitOnly
+  const isLoopGuardExempt = options.actions.every(isLoopGuardExemptAction);
+  const actionsFingerprint = isLoopGuardExempt ? null : computeActionsFingerprint(options.actions);
+  const beforeScreenHash = isLoopGuardExempt
     ? null
     : await entry.enqueue(() => {
         if (!entry.screen) return '';
@@ -434,11 +485,13 @@ export async function sendTerminalInput(
         }
       }
       if (action.appendEnter) {
-        const exitedAfterEnter = await writeToProcess(entry, '\r', options, executedActions);
+        const exitedAfterEnter = await writeTrailingEnterIfNeeded(
+          entry,
+          options,
+          executedActions,
+          i + 1 < options.actions.length,
+        );
         if (exitedAfterEnter) return exitedAfterEnter;
-        if (i + 1 < options.actions.length) {
-          await abortableDelay(POST_ENTER_YIELD_MS, signal);
-        }
       }
       executedActions++;
       continue;
@@ -476,11 +529,13 @@ export async function sendTerminalInput(
     const exitedResult = await writeToProcess(entry, payload, options, executedActions);
     if (exitedResult) return exitedResult;
     if (action.type === 'text' && action.appendEnter) {
-      const exitedAfterEnter = await writeToProcess(entry, '\r', options, executedActions);
+      const exitedAfterEnter = await writeTrailingEnterIfNeeded(
+        entry,
+        options,
+        executedActions,
+        i + 1 < options.actions.length,
+      );
       if (exitedAfterEnter) return exitedAfterEnter;
-      if (i + 1 < options.actions.length) {
-        await abortableDelay(POST_ENTER_YIELD_MS, signal);
-      }
     }
     executedActions++;
   }
@@ -527,6 +582,8 @@ export async function sendTerminalInput(
     } else {
       entry.loopGuard = null;
     }
+  } else if (!isWaitOnly) {
+    entry.loopGuard = null;
   }
 
   return {

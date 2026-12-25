@@ -67,10 +67,9 @@
 
 ## 共享终端与交互操作
 
-- **场景选路**：单测、`npm run check`、git、构建等无状态命令一律走原生 `Bash`（已自动注入非交互防分页环境变量）；共享终端（`terminal_list` / `terminal_snapshot` / `terminal_wait_any` / `terminal_input`）专用于长驻服务（`next dev`、watch）与人工实时可见的交互任务。
-- **原子发送与就绪等待**：向共享终端发命令优先用 `{ type: "text", value: "...", appendEnter: true }` 一次发完文本与回车，并同轮传 `waitForIdle`、`patterns`、`sinceHash` 或 `maxSilenceMs`，禁止拆步漏回车或用 `sleep` 盲等。
-- **忙碌与密码守卫**：遇到 `reason="busy"`（`blockedByBusyCommand=true`）立即停手，不要向运行中的前台服务灌命令（中断发 `Ctrl+C`，确需向运行中 REPL 发输入才显式传 `allowWhileBusy=true`，新命令改走原生 `Bash` 或空闲终端）；遇 `awaiting_password` 立即停手请用户输入密码。
-- **排障边界**：优先写最小复现单测 + 日志或使用浏览器工具，不要在终端里模拟键盘操控编辑器或调试器。
+- **选路**：无状态命令（单测、check、git、构建）一律走原生 `Bash`（已注入非交互环境变量）；共享终端仅用于长驻服务与人工可见交互。
+- **发送与等待**：优先 `{ type: "text", value: "...", appendEnter: true }` 原子发送并同轮传 `waitForIdle`/`patterns`/`sinceHash`/`maxSilenceMs`，禁拆步漏回车或 `sleep` 盲等。
+- **守卫与边界**：遇 `busy` 停手（中断发 `Ctrl+C`，REPL 显式传 `allowWhileBusy=true`）；遇 `awaiting_password` 请用户输入；勿在终端操控编辑器或调试器。
 
 <!-- OPENWIKI:START -->
 

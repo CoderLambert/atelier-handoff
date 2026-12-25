@@ -204,6 +204,7 @@ export function isBusyInterruptAction(action: TerminalInputAction | undefined): 
       action.key === 'Escape' ||
       action.key === 'Ctrl+D' ||
       action.key === 'Ctrl+Z' ||
+      action.key === 'Ctrl+\\' ||
       action.key === 'Enter') &&
     (action.repeat ?? 1) === 1
   );

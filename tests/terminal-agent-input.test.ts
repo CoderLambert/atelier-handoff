@@ -1520,3 +1520,248 @@ test('loop guard blocks the 3rd identical no-op input on an unchanged screen whi
     await f.dispose();
   }
 });
+
+test('review hardening: Ctrl+\\ encoding/busy pass-through, loop guard interrupt exemption & normalized fingerprint, post-approval TOCTOU busy block, and >6KB summary metadata', async () => {
+  const normalModes = { bracketedPasteMode: false, applicationCursorKeysMode: false };
+  // 1. Ctrl+\ encodes to SIGQUIT (\x1c)
+  assert.equal(encodeTerminalKey('Ctrl+\\', normalModes), '\x1c');
+
+  const f = await terminalFixture();
+  const fake = processDoubleProvider();
+  const manager = new TerminalManager({
+    store: f.store,
+    worktrees: f.worktrees,
+    supported: true,
+    isSessionDeleting: () => false,
+    processProvider: fake.provider,
+  });
+  try {
+    const runtimeId = manager.capabilities().runtimeId;
+    const tid = randomUUID();
+    await manager.create(f.session.id, {
+      runtimeId,
+      terminalId: tid,
+      expectedWorkspaceId: null,
+      cols: 80,
+      rows: 10,
+    });
+    const sink = new TerminalSink();
+    const attachment = manager.attach(f.session.id, tid, sink);
+    const snapFrame = await sink.frame('snapshot');
+    attachment.receive({
+      type: 'ready',
+      attachmentId: attachment.attachmentId,
+      seq: snapFrame.seq,
+    });
+    await sink.frame('readyAccepted');
+
+    const proc = fake.processes[0];
+    assert.ok(proc);
+    proc.output('\x1b]133;A\x07$ ');
+    await sink.frame('output');
+
+    // 2. Normalized fingerprint catches key-order and default-field variations on attempt 3
+    const r1 = await manager.sendInput(f.session.id, tid, {
+      actions: [{ type: 'text', value: 'noop', appendEnter: false, delayMs: 0 }],
+      settleMs: 30,
+      timeoutMs: 1_000,
+    });
+    assert.equal(r1.executedActions, 1);
+
+    const r2 = await manager.sendInput(f.session.id, tid, {
+      actions: [{ value: 'noop', type: 'text' }],
+      settleMs: 30,
+      timeoutMs: 1_000,
+    });
+    assert.equal(r2.executedActions, 1);
+
+    const writesBeforeNormBlock = proc.writes.length;
+    const r3 = await manager.sendInput(f.session.id, tid, {
+      actions: [{ type: 'text', value: 'noop' }],
+      settleMs: 30,
+      timeoutMs: 1_000,
+    });
+    assert.equal(r3.reason, 'stalled_loop');
+    assert.equal(r3.executedActions, 0);
+    assert.equal(r3.blockedByLoopGuard, true);
+    assert.equal(proc.writes.length, writesBeforeNormBlock);
+
+    // 3. Consecutive interrupt keys (Ctrl+C x3) are NEVER blocked by loop guard
+    for (let i = 0; i < 3; i++) {
+      const res = await manager.sendInput(f.session.id, tid, {
+        actions: [{ type: 'key', key: 'Ctrl+C' }],
+        settleMs: 25,
+        timeoutMs: 1_000,
+      });
+      assert.equal(res.executedActions, 1);
+      assert.equal(res.blockedByLoopGuard, undefined);
+    }
+
+    // 4. Busy guard allows Ctrl+\, Ctrl+D, Ctrl+Z, and Enter while executing
+    proc.output('\x1b]133;C\x07running foreground process...\r\n');
+    await sink.frame('output');
+
+    for (const [key, expectedByte] of [
+      ['Ctrl+\\', '\x1c'],
+      ['Ctrl+D', '\x04'],
+      ['Ctrl+Z', '\x1a'],
+      ['Enter', '\r'],
+    ] as const) {
+      proc.writes.length = 0;
+      const res = await manager.sendInput(f.session.id, tid, {
+        actions: [{ type: 'key', key }],
+        settleMs: 25,
+        timeoutMs: 1_000,
+      });
+      assert.equal(res.executedActions, 1);
+      assert.equal(res.blockedByBusyCommand, undefined);
+      assert.deepEqual(proc.writes, [expectedByte]);
+    }
+
+    // 5. Post-approval TOCTOU busy block + MCP handler stalled_loop + >6KB summary metadata
+    proc.output('\x1b]133;D;0\x07\x1b]133;A\x07$ ');
+    await sink.frame('output');
+
+    const registered = new Map<
+      string,
+      (args: Record<string, unknown>, id: string) => Promise<unknown>
+    >();
+    const registration = {
+      mcpTools: [],
+      custom: (
+        name: string,
+        _desc: string,
+        _schema: unknown,
+        handler: (args: Record<string, unknown>, id: string) => Promise<unknown>,
+      ) => {
+        registered.set(name, handler);
+        return {} as ReturnType<Parameters<typeof registerTerminalTools>[1]['custom']>;
+      },
+    } as unknown as Parameters<typeof registerTerminalTools>[1];
+
+    let approveFn: NonNullable<
+      Parameters<typeof registerTerminalTools>[0]['approve']
+    > = async () => {
+      // Simulate terminal becoming busy during the user approval window (TOCTOU)
+      proc.output('\x1b]133;C\x07long build started...\r\n');
+      await sink.frame('output');
+      return { approved: true };
+    };
+    const ac = new AbortController();
+    const fakeRun = {
+      sessionId: f.session.id,
+      mode: 'edit',
+    } as Parameters<typeof registerTerminalTools>[0]['run'];
+    registerTerminalTools(
+      {
+        run: fakeRun,
+        projectId: f.project.id,
+        native: false,
+        allowed: () => true,
+        terminals: manager,
+        isPluginEnabled: () => true,
+        verifyCurrent: () => {},
+        toolSignal: () => ac.signal,
+        approve: (operation, signal) => approveFn(operation, signal),
+        getCurrentRun: () => fakeRun,
+      },
+      registration,
+    );
+    const inputHandler = registered.get('terminal_input');
+    assert.ok(inputHandler);
+
+    const parseToolResult = (raw: unknown): Record<string, unknown> => {
+      if (typeof raw === 'string') return JSON.parse(raw) as Record<string, unknown>;
+      if (raw && typeof raw === 'object' && !('content' in raw)) {
+        return raw as Record<string, unknown>;
+      }
+      const obj = raw as { content?: Array<{ text?: string }> };
+      return JSON.parse(obj.content?.[0]?.text ?? '{}') as Record<string, unknown>;
+    };
+
+    proc.writes.length = 0;
+    const toctouRaw = await inputHandler(
+      {
+        terminalId: tid,
+        actions: [{ type: 'text', value: 'echo stale', appendEnter: true }],
+        settleMs: 30,
+        timeoutMs: 1_000,
+      },
+      'call-toctou',
+    );
+    const toctouParsed = parseToolResult(toctouRaw);
+    assert.equal(toctouParsed.reason, 'busy');
+    assert.equal(toctouParsed.blockedByBusyCommand, true);
+    assert.equal(toctouParsed.executedActions, 0);
+    assert.deepEqual(proc.writes, []);
+
+    // Verify >6KB customOutputSummary preserves busy & loop guard metadata
+    const oversizedBusyObj = {
+      ...toctouParsed,
+      text: 'x'.repeat(10_000),
+    };
+    const oversizedBusyRaw = JSON.stringify(oversizedBusyObj);
+    const busySummaryRaw = customOutputSummary(
+      'mcp__atelier__terminal_input',
+      'tc-busy',
+      oversizedBusyObj,
+      oversizedBusyRaw,
+    );
+    assert.ok(busySummaryRaw);
+    const busySummary = JSON.parse(busySummaryRaw) as Record<string, unknown>;
+    assert.equal(busySummary.blockedByBusyCommand, true);
+    assert.equal(typeof busySummary.busyHint, 'string');
+    assert.ok(JSON.stringify(busySummary).length <= 6_000);
+
+    // Return to prompt and trigger stalled_loop via MCP handler
+    proc.output('\x1b]133;D;0\x07\x1b]133;A\x07$ ');
+    await sink.frame('output');
+    approveFn = async () => ({ approved: true });
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const okRaw: unknown = await inputHandler(
+        {
+          terminalId: tid,
+          actions: [{ type: 'text', value: 'mcp-noop', appendEnter: true }],
+          settleMs: 25,
+          timeoutMs: 1_000,
+        },
+        `call-noop-${attempt}`,
+      );
+      assert.equal(parseToolResult(okRaw).executedActions, 1);
+    }
+    const loopRaw = await inputHandler(
+      {
+        terminalId: tid,
+        actions: [{ type: 'text', value: 'mcp-noop', appendEnter: true }],
+        settleMs: 25,
+        timeoutMs: 1_000,
+      },
+      'call-noop-3',
+    );
+    const loopParsed = parseToolResult(loopRaw);
+    assert.equal(loopParsed.reason, 'stalled_loop');
+    assert.equal(loopParsed.blockedByLoopGuard, true);
+    assert.equal(loopParsed.executedActions, 0);
+
+    const oversizedLoopObj = {
+      ...loopParsed,
+      text: 'y'.repeat(10_000),
+    };
+    const oversizedLoopRaw = JSON.stringify(oversizedLoopObj);
+    const loopSummaryRaw = customOutputSummary(
+      'mcp__atelier__terminal_input',
+      'tc-loop',
+      oversizedLoopObj,
+      oversizedLoopRaw,
+    );
+    assert.ok(loopSummaryRaw);
+    const loopSummary = JSON.parse(loopSummaryRaw) as Record<string, unknown>;
+    assert.equal(loopSummary.blockedByLoopGuard, true);
+    assert.equal(typeof loopSummary.loopHint, 'string');
+    assert.ok(JSON.stringify(loopSummary).length <= 6_000);
+  } finally {
+    await manager.shutdown();
+    await f.dispose();
+  }
+});

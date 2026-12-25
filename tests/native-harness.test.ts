@@ -422,3 +422,26 @@ test('hostEnvironment injects non-interactive anti-hang variables for agent comm
   assert.equal(env.GH_PROMPT_DISABLED, '1');
   assert.equal(env.PYTHONUNBUFFERED, '1');
 });
+
+test('hostEnvironment preserves explicit caller overrides for anti-hang variables including empty string', () => {
+  const env = hostEnvironment(
+    {
+      PATH: '/usr/bin',
+      PAGER: 'less -FRX',
+      GIT_PAGER: '',
+      GIT_TERMINAL_PROMPT: '1',
+      GIT_EDITOR: 'vim',
+      GIT_ASKPASS: '/usr/local/bin/askpass',
+      GH_PROMPT_DISABLED: '0',
+      PYTHONUNBUFFERED: '0',
+    },
+    'linux',
+  );
+  assert.equal(env.PAGER, 'less -FRX');
+  assert.equal(env.GIT_PAGER, '');
+  assert.equal(env.GIT_TERMINAL_PROMPT, '1');
+  assert.equal(env.GIT_EDITOR, 'vim');
+  assert.equal(env.GIT_ASKPASS, '/usr/local/bin/askpass');
+  assert.equal(env.GH_PROMPT_DISABLED, '0');
+  assert.equal(env.PYTHONUNBUFFERED, '0');
+});

@@ -44,7 +44,7 @@ const MAX_WAIT_ANY_TARGETS = 8;
 const MAX_PATTERNS = 8;
 const MAX_PATTERN_LENGTH = 200;
 const NAMED_KEY_SET = new Set<string>(TERMINAL_NAMED_KEYS);
-const CTRL_KEY_REGEX = /^Ctrl\+([A-Za-z[\]])$/;
+const CTRL_KEY_REGEX = /^Ctrl\+([A-Za-z[\]\\])$/;
 const ALT_KEY_REGEX = /^Alt\+([\x20-\x7e])$/;
 
 function isValidKeyToken(key: string): boolean {

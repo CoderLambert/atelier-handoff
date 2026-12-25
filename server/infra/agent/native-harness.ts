@@ -152,6 +152,8 @@ export function hostEnvironment(
   const env: NodeJS.ProcessEnv = {
     HOME: homedir(),
     ...(defaultShell ? { SHELL: defaultShell } : {}),
+  };
+  const nonInteractiveDefaults: Readonly<Record<string, string>> = {
     PAGER: 'cat',
     GIT_PAGER: 'cat',
     GIT_TERMINAL_PROMPT: '0',
@@ -160,6 +162,9 @@ export function hostEnvironment(
     GH_PROMPT_DISABLED: '1',
     PYTHONUNBUFFERED: '1',
   };
+  for (const [key, fallback] of Object.entries(nonInteractiveDefaults)) {
+    env[key] = Object.hasOwn(source, key) && source[key] !== undefined ? source[key] : fallback;
+  }
   // The SDK has its own configuration directory and gateway credentials.
   for (const key of HOST_ENV_ALLOWLIST) {
     if (source[key]) env[key] = source[key];
