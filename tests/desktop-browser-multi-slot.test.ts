@@ -653,6 +653,24 @@ test('resolveCloudSessionNavigationTarget prefers live tabId, matches open tab b
     }),
     { kind: 'open-tab', url: 'https://gemini.google.com/app/9999aaaa1111bbbb' },
   );
+  // If bound tab navigated away to a different session, prefer opening exact sessionUrl instead of jumping to wrong conversation.
+  assert.deepEqual(
+    resolveCloudSessionNavigationTarget({
+      tabId: 'tab-1',
+      sessionUrl: 'https://gemini.google.com/app/9999aaaa1111bbbb',
+      openTabs,
+    }),
+    { kind: 'open-tab', url: 'https://gemini.google.com/app/9999aaaa1111bbbb' },
+  );
+  // If sessionUrl is not minted yet (prefill on /app), fall back to live bound tabId.
+  assert.deepEqual(
+    resolveCloudSessionNavigationTarget({
+      tabId: 'tab-2',
+      sessionUrl: undefined,
+      openTabs,
+    }),
+    { kind: 'select-tab', tabId: 'tab-2' },
+  );
   assert.deepEqual(
     resolveCloudSessionNavigationTarget({
       tabId: 'stale-tab-after-restart',

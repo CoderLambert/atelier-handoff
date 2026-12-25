@@ -1,7 +1,7 @@
 /**
  * @file 实现并行分支编排工作台的核心业务服务。
  * @implementation 协调波次原子创建、LocalGit 基线 SHA 解析与分支名校验、exclusivePaths 冲突状态自动同步、云端 Git Preflight 门禁以及逐项持久化的云端批量发射。
- * @updated 2026-12-25T09:42:00-08:00
+ * @updated 2026-12-25T10:15:00-08:00
  */
 import { randomUUID } from 'node:crypto';
 import { AppError } from '#shared/errors.js';
@@ -33,6 +33,7 @@ import type {
   RollbackWaveMergeRequest,
   RollbackWaveMergeResponse,
   SendCloudTaskFollowUpRequest,
+  SyncCloudSessionRequest,
   SendCloudTaskFollowUpResponse,
   VerifyBranchTaskRequest,
   VerifyBranchTaskResponse,
@@ -230,6 +231,7 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
   ): void {
     const nextStatus = mapLaunchStatusToTaskStatus(item.status);
     const prevCloud = task.cloudBinding;
+    const isNewTab = Boolean(item.tabId && item.tabId !== prevCloud?.tabId);
     deps.repo.upsertTask({
       ...task,
       status: nextStatus,
@@ -241,11 +243,17 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
         repoConnected: prevCloud?.repoConnected ?? false,
         remoteBranchName: prevCloud?.remoteBranchName,
         tabId: item.tabId ?? prevCloud?.tabId,
-        sessionUrl: item.sessionUrl ?? prevCloud?.sessionUrl,
-        turnCount:
-          item.status === 'sent' ? (prevCloud?.turnCount ?? 0) + 1 : (prevCloud?.turnCount ?? 0),
+        // Never inherit a stale sessionUrl or digest from a previous launch when a brand-new tab is opened.
+        sessionUrl: isNewTab ? item.sessionUrl : (item.sessionUrl ?? prevCloud?.sessionUrl),
+        turnCount: isNewTab
+          ? item.status === 'sent'
+            ? 1
+            : 0
+          : item.status === 'sent'
+            ? (prevCloud?.turnCount ?? 0) + 1
+            : (prevCloud?.turnCount ?? 0),
         maxTurns: prevCloud?.maxTurns ?? 3,
-        lastAssistantDigest: prevCloud?.lastAssistantDigest,
+        lastAssistantDigest: isNewTab ? undefined : prevCloud?.lastAssistantDigest,
       },
       updatedAt: timestamp,
     });
@@ -1458,6 +1466,40 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
     };
   }
 
+  function syncTaskCloudSession(
+    projectId: string,
+    waveId: string,
+    taskId: string,
+    input: SyncCloudSessionRequest,
+  ): BranchWaveDetail {
+    const wave = requireWave(projectId, waveId);
+    const task = deps.repo.getTask(wave.id, taskId);
+    if (!task) {
+      throw new AppError('BRANCH_TASK_NOT_FOUND', `未找到分支任务：${taskId}`, 404);
+    }
+    if (!task.cloudBinding) {
+      return buildWaveDetail(wave);
+    }
+    const nextTabId = input.tabId ?? task.cloudBinding.tabId;
+    // Lock-once semantics: only fill sessionUrl if not already locked for this launch,
+    // so browsing other chats in the sidebar never hijacks the task's authoritative session URL.
+    const nextSessionUrl = task.cloudBinding.sessionUrl ?? input.sessionUrl;
+    if (nextTabId === task.cloudBinding.tabId && nextSessionUrl === task.cloudBinding.sessionUrl) {
+      return buildWaveDetail(wave);
+    }
+    const timestamp = now();
+    deps.repo.upsertTask({
+      ...task,
+      cloudBinding: {
+        ...task.cloudBinding,
+        ...(nextTabId ? { tabId: nextTabId } : {}),
+        ...(nextSessionUrl ? { sessionUrl: nextSessionUrl } : {}),
+      },
+      updatedAt: timestamp,
+    });
+    return buildWaveDetail(requireWave(projectId, wave.id));
+  }
+
   return {
     createWave,
     listWaves,
@@ -1481,6 +1523,7 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
     closeTask,
     reopenTask,
     cleanupMergedTasks,
+    syncTaskCloudSession,
   };
 }
 

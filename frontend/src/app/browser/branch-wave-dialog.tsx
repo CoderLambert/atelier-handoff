@@ -1,7 +1,7 @@
 /**
  * @file 提供内置浏览器工作区中的并行分支编排波次看板对话框。
  * @implementation 采用 Operate 紧凑界面模式与 @components/ui 共享原语，提供波次创建、exclusivePaths 冲突横幅、Git Preflight 校验与修复命令复制、分支任务卡状态管理及云端批量发射。
- * @updated 2026-12-25T10:08:00-08:00
+ * @updated 2026-12-25T10:15:00-08:00
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -75,6 +75,7 @@ import {
   useResolveCloudTaskApproval,
   useRollbackWaveMerge,
   useSendCloudTaskFollowUp,
+  useSyncCloudSession,
   useVerifyBranchTask,
 } from '@/use-query/browser/use-branch-orchestration';
 import { formatAttentionBadge } from './multi-slot-control-bar';
@@ -236,6 +237,8 @@ export function BranchWaveDialog({
   const rollbackMerge = useRollbackWaveMerge(projectId);
   const pollCloud = usePollWaveCloudTasks(projectId);
   const sendFollowUp = useSendCloudTaskFollowUp(projectId);
+  const syncCloudSession = useSyncCloudSession(projectId);
+  const syncedSessionKeyRef = useRef<Set<string>>(new Set());
   const feedbackFailure = useFeedbackTaskFailure(projectId);
   const resolveApproval = useResolveCloudTaskApproval(projectId);
   const planDocDiff = usePlanDesignDocDiff(projectId);
@@ -442,14 +445,43 @@ export function BranchWaveDialog({
   }
 
   function getEffectiveSessionUrl(task: BranchTaskCard): string | undefined {
+    if (task.cloudBinding?.sessionUrl) {
+      return task.cloudBinding.sessionUrl;
+    }
     const boundTabId = task.cloudBinding?.tabId;
     if (boundTabId && state?.tabs) {
       const liveTab = state.tabs.find((tab) => tab.id === boundTabId);
       const liveSessionUrl = extractConcreteCloudSessionUrl(liveTab?.url);
       if (liveSessionUrl) return liveSessionUrl;
     }
-    return task.cloudBinding?.sessionUrl ?? undefined;
+    return undefined;
   }
+
+  const syncCloudSessionRef = useRef(syncCloudSession.mutate);
+  syncCloudSessionRef.current = syncCloudSession.mutate;
+
+  // Passively lock & persist the first concrete sessionUrl when a prefilled/launched tab navigates to /app/<id>.
+  useEffect(() => {
+    const waveId = detailQuery.data?.wave.id;
+    const tasks = detailQuery.data?.tasks;
+    const tabs = state?.tabs;
+    if (!waveId || !tasks || !tabs || tabs.length === 0) return;
+    for (const task of tasks) {
+      const binding = task.cloudBinding;
+      if (!binding?.tabId || binding.sessionUrl) continue;
+      const liveTab = tabs.find((tab) => tab.id === binding.tabId);
+      const concreteUrl = extractConcreteCloudSessionUrl(liveTab?.url);
+      if (!concreteUrl) continue;
+      const key = `${task.id}:${binding.tabId}:${concreteUrl}`;
+      if (syncedSessionKeyRef.current.has(key)) continue;
+      syncedSessionKeyRef.current.add(key);
+      syncCloudSessionRef.current({
+        waveId,
+        taskId: task.id,
+        payload: { sessionUrl: concreteUrl },
+      });
+    }
+  }, [detailQuery.data?.wave.id, detailQuery.data?.tasks, state?.tabs]);
 
   async function handleOpenCloudSession(task: BranchTaskCard) {
     const sessionUrl = getEffectiveSessionUrl(task);

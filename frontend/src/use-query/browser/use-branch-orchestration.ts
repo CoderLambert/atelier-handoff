@@ -1,7 +1,7 @@
 /**
  * @file 提供并行分支编排工作台的活跃波次摘要查询与各单操作 Hook 统一出口。
  * @implementation 本文件仅保留 useActiveBranchWaveSummary 单次 API 查询，其余操作按单文件单请求拆分至同目录 use-branch-*.ts 并统一重导出。
- * @updated 2026-12-24T16:25:00+08:00
+ * @updated 2026-12-25T10:15:00-08:00
  */
 import { useQuery } from '@tanstack/react-query';
 import { activeBranchWaveSummaryResponseSchema } from '@shared/branch-orchestration';
@@ -41,3 +41,4 @@ export function useActiveBranchWaveSummary(projectId: string, enabled: boolean) 
       }),
   });
 }
+export { useSyncCloudSession } from './use-branch-sync-cloud-session';

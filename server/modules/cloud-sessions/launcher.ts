@@ -1,7 +1,7 @@
 /**
  * @file 编排云端 Web 会话的一键打开、语义注入、预填/自动发送及批量错峰启动。
  * @implementation 复用桌面内置浏览器多标签与 CDP 无障碍快照协议；遇登录墙停止等待人工接管，遇前端改版定位失败则降级返回剪贴板兜底状态。
- * @updated 2026-12-25T09:02:00-08:00
+ * @updated 2026-12-25T10:15:00-08:00
  */
 import type { DesktopBrowserToolName } from '#shared/desktop/browser.js';
 import { isOriginAllowed, type CloudSessionProvider } from './providers.js';
@@ -57,7 +57,7 @@ export interface LaunchCloudSessionBatchOptions {
 }
 
 const DEFAULT_MAX_INPUT_ATTEMPTS = 6;
-const DEFAULT_MAX_SESSION_URL_ATTEMPTS = 5;
+const DEFAULT_MAX_SESSION_URL_ATTEMPTS = 12;
 const DEFAULT_POLL_INTERVAL_MS = 500;
 const DEFAULT_STAGGER_MS = 2_000;
 

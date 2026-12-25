@@ -1,9 +1,10 @@
 /**
  * @file 定义并行分支编排服务与 HTTP 接口的请求与响应 Zod 契约。
  * @implementation 供服务端 HTTP 路由、服务层与前端 typed API client 共用，保证波次创建、任务编辑、Preflight 校验与云端批量发射的类型一致。
- * @updated 2026-12-23T05:28:00-08:00
+ * @updated 2026-12-25T10:15:00-08:00
  */
 import { z } from 'zod';
+import { desktopBrowserUrlSchema } from '../desktop/browser.js';
 import {
   branchTaskCardSchema,
   actionableEventSchema,
@@ -376,3 +377,9 @@ export const actionableEventsResponseSchema = z.looseObject({
   events: z.array(actionableEventSchema),
 });
 export type ActionableEventsResponse = z.infer<typeof actionableEventsResponseSchema>;
+
+export const syncCloudSessionRequestSchema = z.strictObject({
+  tabId: z.uuid().optional(),
+  sessionUrl: desktopBrowserUrlSchema.optional(),
+});
+export type SyncCloudSessionRequest = z.infer<typeof syncCloudSessionRequestSchema>;

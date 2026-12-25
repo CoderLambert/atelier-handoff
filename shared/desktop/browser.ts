@@ -622,11 +622,15 @@ export function resolveCloudSessionNavigationTarget(params: {
   readonly sessionUrl?: string;
   readonly openTabs: ReadonlyArray<{ readonly id: string; readonly url: string }>;
 }): CloudSessionNavigationTarget {
-  if (params.tabId && params.openTabs.some((tab) => tab.id === params.tabId)) {
-    return { kind: 'select-tab', tabId: params.tabId };
-  }
   const normalizedTarget = extractConcreteCloudSessionUrl(params.sessionUrl);
+  const boundTab = params.tabId
+    ? params.openTabs.find((tab) => tab.id === params.tabId)
+    : undefined;
+
   if (normalizedTarget) {
+    if (boundTab && extractConcreteCloudSessionUrl(boundTab.url) === normalizedTarget) {
+      return { kind: 'select-tab', tabId: boundTab.id };
+    }
     const matchedByUrl = params.openTabs.find(
       (tab) => extractConcreteCloudSessionUrl(tab.url) === normalizedTarget,
     );
@@ -634,6 +638,10 @@ export function resolveCloudSessionNavigationTarget(params: {
       return { kind: 'select-tab', tabId: matchedByUrl.id };
     }
     return { kind: 'open-tab', url: normalizedTarget };
+  }
+
+  if (boundTab) {
+    return { kind: 'select-tab', tabId: boundTab.id };
   }
   if (params.sessionUrl?.trim()) {
     return { kind: 'open-tab', url: params.sessionUrl.trim() };

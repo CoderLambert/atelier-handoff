@@ -1,7 +1,7 @@
 /**
  * @file 注册并行分支编排工作台的运行时 HTTP 路由。
  * @implementation 提供波次 CRUD、Git Preflight 校验、任务卡编辑/状态流转、云端批量发射，以及 M3 单分支隔离验证、Dry-Run 预合并、Checkpoint 安全合并与回滚接口，全部经共享 Zod schema 严格校验。
- * @updated 2026-12-23T05:31:00-08:00
+ * @updated 2026-12-25T10:15:00-08:00
  */
 import { AppError } from '#shared/errors.js';
 import {
@@ -17,6 +17,7 @@ import {
   resolveCloudTaskApprovalRequestSchema,
   rollbackWaveMergeRequestSchema,
   sendCloudTaskFollowUpRequestSchema,
+  syncCloudSessionRequestSchema,
   updateTaskStatusRequestSchema,
   updateWaveStatusRequestSchema,
   verifyBranchTaskRequestSchema,
@@ -299,6 +300,22 @@ export function createBranchOrchestrationRoutes(
       if (!taskId) return false;
       const projectId = requireProjectId(url);
       return json(res, service.reopenTask(projectId, waveId, taskId));
+    }
+
+    // PATCH /api/branch-orchestration/waves/:waveId/tasks/:taskId/cloud-session?projectId=...
+    if (
+      method === 'PATCH' &&
+      parts.length === 7 &&
+      parts[4] === 'tasks' &&
+      parts[6] === 'cloud-session'
+    ) {
+      const taskId = parts[5];
+      if (!taskId) return false;
+      return withClientDisconnect(res, async () => {
+        const projectId = requireProjectId(url);
+        const input = syncCloudSessionRequestSchema.parse(await body(req, 16 * 1024));
+        return json(res, service.syncTaskCloudSession(projectId, waveId, taskId, input));
+      });
     }
 
     return false;

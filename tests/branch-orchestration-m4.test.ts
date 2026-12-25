@@ -1154,4 +1154,95 @@ describe('M4 CloudSessionWatcher (3-signal >=10s settling, approval bubbling, fo
       await fixture.cleanup();
     }
   });
+
+  test('relaunch onto a new tab clears stale sessionUrl and syncTaskCloudSession locks first concrete sessionUrl', async () => {
+    const fixture = await setupRemoteGitFixture();
+    const repo = createMemoryRepo();
+    const oldTab = '77777777-7777-4777-8777-777777777771';
+    const newTab = '77777777-7777-4777-8777-777777777772';
+    try {
+      const service = createBranchOrchestrationService({
+        repo,
+        resolveProjectRoot: () => fixture.repoDir,
+        resolveWorktreeRoot: () => fixture.worktreeRoot,
+        launchCloudBatch: async (tasks) =>
+          tasks.map((req) => ({
+            branchName: req.branchName,
+            providerId: req.provider.id,
+            status: 'prefilled',
+            tabId: newTab,
+            currentUrl: 'https://gemini.google.com/app',
+            sessionUrl: undefined,
+            promptText: req.promptText,
+            message: 'prefilled',
+          })),
+      });
+      const created = await service.createWave({
+        projectId: 'proj-relaunch',
+        title: 'Relaunch Session Reset Wave',
+        parentBranch: 'main',
+        tasks: [
+          {
+            title: 'Task T02',
+            branchName: 'feat/relaunch-t02',
+            executor: 'cloud-web',
+            exclusivePaths: ['src/t02/**'],
+            sharedAppendPaths: [],
+            verificationCommands: [],
+            promptText: 't02',
+            dependsOnTaskIds: [],
+          },
+        ],
+      });
+      const task = created.tasks[0]!;
+      repo.upsertTask({
+        ...task,
+        status: 'ready_for_verify',
+        cloudBinding: {
+          providerId: 'gemini-web',
+          entryUrl: geminiWebProvider.entryUrl,
+          sessionKind: 'chat',
+          launchMode: 'auto-send',
+          repoConnected: false,
+          tabId: oldTab,
+          sessionUrl: 'https://gemini.google.com/app/oldstale1111',
+          turnCount: 1,
+          maxTurns: 3,
+        },
+        updatedAt: new Date().toISOString(),
+      });
+
+      // Relaunching in prefill mode onto a brand-new tab MUST clear stale sessionUrl
+      await service.launchCloudTasks('proj-relaunch', created.wave.id, {
+        providerId: 'gemini-web',
+        sessionKind: 'task',
+        mode: 'prefill',
+        staggerMs: 0,
+        taskIds: [task.id],
+      });
+      const afterRelaunch = service.getWaveDetail('proj-relaunch', created.wave.id).tasks[0]!;
+      assert.equal(afterRelaunch.cloudBinding?.tabId, newTab);
+      assert.equal(afterRelaunch.cloudBinding?.sessionUrl, undefined);
+
+      // First concrete sessionUrl locks cleanly
+      const synced1 = service.syncTaskCloudSession('proj-relaunch', created.wave.id, task.id, {
+        sessionUrl: 'https://gemini.google.com/app/newreal2222',
+      });
+      assert.equal(
+        synced1.tasks[0]?.cloudBinding?.sessionUrl,
+        'https://gemini.google.com/app/newreal2222',
+      );
+
+      // Subsequent sidebar navigation to another chat does NOT overwrite the locked sessionUrl
+      const synced2 = service.syncTaskCloudSession('proj-relaunch', created.wave.id, task.id, {
+        sessionUrl: 'https://gemini.google.com/app/otherchat9999',
+      });
+      assert.equal(
+        synced2.tasks[0]?.cloudBinding?.sessionUrl,
+        'https://gemini.google.com/app/newreal2222',
+      );
+    } finally {
+      await fixture.cleanup();
+    }
+  });
 });
