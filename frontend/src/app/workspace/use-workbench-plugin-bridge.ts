@@ -8,6 +8,7 @@ import type { GitPanelTab, WorkbenchPanelId } from '@shared/actions';
 import type { BuiltinPluginId } from '@shared/plugins';
 import { composerTextLimit } from '@shared/sessions/message-quotes';
 import { appendDraftQuote } from '@features/chat';
+import { applyWorkbenchComposerInsert } from './composer-insert';
 import type { Session } from '@shared/types';
 import { defaultNewSessionDraft, newSessionDraftId, readDraft, updateDraft } from '../drafts';
 import { actions, store } from '../store';
@@ -190,25 +191,20 @@ export function useWorkbenchPluginBridge(options: UseWorkbenchPluginBridgeOption
           }
         }
 
-        if (contextPaths.length > 0) {
-          const merged = [...new Set([...nextDraft.contextPaths, ...contextPaths])];
-          if (merged.length !== nextDraft.contextPaths.length) {
-            nextDraft = { ...nextDraft, contextPaths: merged };
+        if (contextPaths.length > 0 || text.trim()) {
+          const inserted = applyWorkbenchComposerInsert(
+            nextDraft,
+            { text, contextPaths, mode: request.mode },
+            composerTextLimit,
+          );
+          if (inserted.changed) {
+            nextDraft = {
+              ...nextDraft,
+              text: inserted.text,
+              composerReferences: inserted.composerReferences,
+            };
             changed = true;
           }
-        }
-
-        if (text.trim()) {
-          const nextText =
-            request.mode === 'replace'
-              ? text
-              : nextDraft.text.trim().length > 0
-                ? `${nextDraft.text.replace(/\s+$/u, '')}\n\n${text}`
-                : text;
-          const boundedText =
-            nextText.length > composerTextLimit ? nextText.slice(0, composerTextLimit) : nextText;
-          nextDraft = { ...nextDraft, text: boundedText };
-          changed = true;
         }
 
         if (changed) {

@@ -119,7 +119,8 @@ function RunResult({
 }
 
 function renderMentionText(text: string, keyPrefix: string): React.ReactNode[] {
-  const regex = /(?:^|(?<=[\s(\["']))@([a-zA-Z0-9_\-./]+)(?=[,.;:!?)\]"'\s]|$)/g;
+  const regex =
+    /(?:^|(?<=[\s(\["']))@([a-zA-Z0-9_\-./]+(?::L\d+(?:-L\d+)?)?)(?=[,.;:!?)\]"'\s]|$)/g;
   const nodes: React.ReactNode[] = [];
   let lastIndex = 0;
   let match: RegExpExecArray | null;
