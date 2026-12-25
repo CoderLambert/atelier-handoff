@@ -1,7 +1,7 @@
 /**
  * @file 提供外部独立插件的安装/升级预览弹窗、官方示例目录与卸载确认弹窗组件。
  * @implementation 承接 GitHub URL 与本地目录扫描双模式严格隔离的请求作用域、本地扫描目录 localStorage 持久化与自动回填重扫、多选批量预览授权与顺序容错安装，以及单条安全预览与卸载流程。
- * @updated 2026-12-18T17:58:00+08:00
+ * @updated 2026-12-25T09:07:00-08:00
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -88,7 +88,7 @@ export interface OfficialPluginExample {
 }
 
 const OFFICIAL_REPO_BASE =
-  'https://github.com/CoderLambert/atelier-handoff/tree/feat/workbench-plugin-system/examples/plugins';
+  'https://github.com/CoderLambert/atelier-handoff/tree/main/examples/plugins';
 
 export const OFFICIAL_PLUGIN_EXAMPLES: readonly OfficialPluginExample[] = [
   {
