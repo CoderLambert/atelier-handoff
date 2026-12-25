@@ -1,12 +1,12 @@
 /**
  * @file 实现 M3 单分支隔离验收引擎（PreviewRunner）。
  * @implementation 复用 hardened LocalGit 与托管 worktree 根目录 realpath 防重叠校验，通过受控 git fetch 拉取远端分支（不泄露凭据提示），在项目外的独立临时 worktree 中检出目标分支，计算改动文件与 exclusivePaths 越界清单、检测 package-lock.json 漂移，并在最小白名单环境变量与独立进程组隔离的 ATELIER_DATA_DIR 中运行 verificationCommands，结束时强制清理临时工作树与数据目录。
- * @updated 2026-12-25T09:42:00-08:00
+ * @updated 2026-12-25T10:30:00-08:00
  */
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { realpathSync } from 'node:fs';
-import { mkdir, rm } from 'node:fs/promises';
+import { access, lstat, mkdir, rm, symlink, unlink } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { AppError } from '#shared/errors.js';
@@ -253,6 +253,7 @@ export interface BranchPreviewVerificationInput {
   readonly repoPath: string;
   readonly worktreeRoot: string;
   readonly baseCommit: string;
+  readonly parentBranch?: string;
   readonly branchName: string;
   readonly remoteBranchName?: string;
   readonly remoteName?: string;
@@ -285,6 +286,60 @@ async function readBlobHash(git: LocalGit, rev: string, filePath: string): Promi
   } catch {
     return null;
   }
+}
+
+async function resolveEffectiveDiffBase(
+  git: LocalGit,
+  options: {
+    baseCommit: string;
+    parentBranch?: string;
+    remoteName: string;
+    signal?: AbortSignal;
+  },
+): Promise<string> {
+  const parentBranch = options.parentBranch?.trim();
+  if (parentBranch && isValidGitRefName(parentBranch)) {
+    const [remoteParent, localParent] = await Promise.all([
+      git
+        .oid(`refs/remotes/${options.remoteName}/${parentBranch}`, options.signal)
+        .catch(() => undefined),
+      git.oid(`refs/heads/${parentBranch}`, options.signal).catch(() => undefined),
+    ]);
+    if (remoteParent && localParent && remoteParent !== localParent) {
+      const localIsAhead = await git
+        .run(['merge-base', '--is-ancestor', remoteParent, localParent], { signal: options.signal })
+        .then(() => true)
+        .catch(() => false);
+      return localIsAhead ? localParent : remoteParent;
+    }
+    if (remoteParent) return remoteParent;
+    if (localParent) return localParent;
+  }
+  return options.baseCommit;
+}
+
+async function linkRepoNodeModulesIfReusable(
+  repoPath: string,
+  worktreePath: string,
+  lockfileChanged: boolean,
+): Promise<string | null> {
+  if (lockfileChanged) return null;
+  const sourceNodeModules = join(repoPath, 'node_modules');
+  const targetNodeModules = join(worktreePath, 'node_modules');
+  try {
+    await access(sourceNodeModules);
+  } catch {
+    return null;
+  }
+  try {
+    await lstat(targetNodeModules);
+    return null;
+  } catch {
+    // Fresh worktree does not have node_modules yet.
+  }
+  const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+  await symlink(sourceNodeModules, targetNodeModules, linkType);
+  return targetNodeModules;
 }
 
 export async function runBranchPreviewVerification(
@@ -332,11 +387,18 @@ export async function runBranchPreviewVerification(
     );
   }
 
+  const effectiveBaseCommit = await resolveEffectiveDiffBase(git, {
+    baseCommit: input.baseCommit,
+    parentBranch: input.parentBranch,
+    remoteName,
+    signal: input.signal,
+  });
+
   const diffOut = await git.text([
     'diff',
     '--name-only',
     '--end-of-options',
-    `${input.baseCommit}...${headCommit}`,
+    `${effectiveBaseCommit}...${headCommit}`,
   ]);
   const changedFiles = diffOut
     .split('\n')
@@ -350,7 +412,7 @@ export async function runBranchPreviewVerification(
   );
 
   const [baseLock, headLock] = await Promise.all([
-    readBlobHash(git, input.baseCommit, 'package-lock.json'),
+    readBlobHash(git, effectiveBaseCommit, 'package-lock.json'),
     readBlobHash(git, headCommit, 'package-lock.json'),
   ]);
   const lockfileChanged = baseLock !== headLock;
@@ -363,12 +425,18 @@ export async function runBranchPreviewVerification(
   await mkdir(isolatedDataDir, { recursive: true, mode: 0o700 });
 
   let worktreeAdded = false;
+  let linkedNodeModulesPath: string | null = null;
   let commandResults: VerificationCommandResult[] = [];
   try {
     await git.run(['worktree', 'add', '--detach', worktreePath, headCommit]);
     worktreeAdded = true;
 
     if (input.verificationCommands.length > 0) {
+      linkedNodeModulesPath = await linkRepoNodeModulesIfReusable(
+        input.repoPath,
+        worktreePath,
+        lockfileChanged,
+      ).catch(() => null);
       commandResults = await runIsolatedShellCommands({
         cwd: worktreePath,
         dataDir: isolatedDataDir,
@@ -378,6 +446,9 @@ export async function runBranchPreviewVerification(
       });
     }
   } finally {
+    if (linkedNodeModulesPath) {
+      await unlink(linkedNodeModulesPath).catch(() => undefined);
+    }
     if (worktreeAdded) {
       await git.run(['worktree', 'remove', '--force', worktreePath]).catch(() => undefined);
     }
@@ -412,6 +483,7 @@ export async function inspectRemoteBranchGitState(options: {
   remoteName?: string;
   branchName: string;
   baseCommit: string;
+  parentBranch?: string;
   fetchRemote?: boolean;
   signal?: AbortSignal;
 }): Promise<RemoteBranchGitInspection> {
@@ -447,8 +519,14 @@ export async function inspectRemoteBranchGitState(options: {
     let behindParent = 0;
     let aheadOfParent = 0;
     try {
+      const effectiveBase = await resolveEffectiveDiffBase(git, {
+        baseCommit: options.baseCommit,
+        parentBranch: options.parentBranch,
+        remoteName,
+        signal: options.signal,
+      });
       const countsRaw = await git.text(
-        ['rev-list', '--left-right', '--count', `${options.baseCommit}...${remoteHead}`],
+        ['rev-list', '--left-right', '--count', `${effectiveBase}...${remoteHead}`],
         { signal: options.signal },
       );
       const parts = countsRaw.trim().split(/\s+/);

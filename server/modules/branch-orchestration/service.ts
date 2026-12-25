@@ -422,6 +422,7 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
         remoteName: result.remoteRef.split('/')[0] || 'origin',
         branchName: targetBranch,
         baseCommit: task.baseCommit,
+        parentBranch: wave.parentBranch,
         fetchRemote: true,
       });
       deps.repo.upsertTask({
@@ -611,6 +612,7 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
           repoPath,
           worktreeRoot,
           baseCommit: task.baseCommit,
+          parentBranch: wave.parentBranch,
           branchName: task.branchName,
           remoteBranchName: task.cloudBinding?.remoteBranchName,
           remoteName: input.remoteName,
@@ -640,6 +642,7 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
                 remoteName: input.remoteName,
                 branchName: (task.cloudBinding?.remoteBranchName ?? task.branchName).trim(),
                 baseCommit: task.baseCommit,
+                parentBranch: wave.parentBranch,
                 fetchRemote: false,
                 signal,
               })
@@ -960,6 +963,7 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
             remoteName: input.remoteName,
             branchName: targetBranch,
             baseCommit: task.baseCommit,
+            parentBranch: wave.parentBranch,
             fetchRemote: !outcome.newCommit,
             signal: pollSignal,
           });

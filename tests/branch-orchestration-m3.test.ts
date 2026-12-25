@@ -276,6 +276,50 @@ describe('M3 PreviewRunner (isolated managed worktree verification)', () => {
       fixture.cleanup();
     }
   });
+
+  test('symlinks repo node_modules into preview worktree and diffs against latest parentBranch when provided', async () => {
+    const fixture = await setupTempGitFixture();
+    try {
+      // Simulate existing repo node_modules (e.g. hoisted workspace deps).
+      const nmDir = join(fixture.repoDir, 'node_modules', 'demo-pkg');
+      mkdirSync(nmDir, { recursive: true });
+      writeFileSync(join(nmDir, 'index.js'), 'module.exports = "ok";\n');
+
+      // Advance main past stale fixture.baseCommit, then branch feat/after-advance off the new main.
+      writeFileSync(join(fixture.repoDir, 'parent-only.txt'), 'parent-advance\n');
+      await git(fixture.repoDir, ['add', 'parent-only.txt']);
+      await git(fixture.repoDir, ['commit', '-m', 'advance parent branch']);
+      await git(fixture.repoDir, ['checkout', '-b', 'feat/after-advance']);
+      writeFileSync(join(fixture.repoDir, 'src/a/mod.txt'), 'after-advance-a\n');
+      await git(fixture.repoDir, ['add', 'src/a/mod.txt']);
+      await git(fixture.repoDir, ['commit', '-m', 'feat/after-advance']);
+      await git(fixture.repoDir, ['checkout', 'main']);
+
+      const res = await runBranchPreviewVerification({
+        repoPath: fixture.repoDir,
+        worktreeRoot: fixture.worktreeRoot,
+        baseCommit: fixture.baseCommit, // intentionally stale
+        parentBranch: 'main',
+        branchName: 'feat/after-advance',
+        fetchRemote: false,
+        exclusivePaths: ['src/a/**'],
+        sharedAppendPaths: [],
+        verificationCommands: [
+          "node -e \"const val = require('./node_modules/demo-pkg'); if (val !== 'ok') process.exit(1); console.log('nm-linked');\"",
+        ],
+      });
+
+      assert.equal(res.ok, true);
+      assert.deepEqual(res.changedFiles, ['src/a/mod.txt']);
+      assert.deepEqual(res.outOfScopeFiles, []);
+      assert.equal(res.commandResults[0]?.exitCode, 0);
+      assert.match(res.commandResults[0]?.output ?? '', /nm-linked/);
+      // Original repo node_modules remains intact after cleanup.
+      assert.equal(existsSync(join(fixture.repoDir, 'node_modules', 'demo-pkg', 'index.js')), true);
+    } finally {
+      fixture.cleanup();
+    }
+  });
 });
 
 describe('M3 MergeCoordinator (Dry-Run Matrix, Checkpoint Merge, and Revert/Reset Rollback)', () => {
