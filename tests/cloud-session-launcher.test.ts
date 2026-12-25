@@ -618,6 +618,109 @@ describe('task mode switching (对话 / 任务)', () => {
       'type:r2-1',
     ]);
   });
+
+  test('waits beyond 3 attempts for slow SPA hydration of 任务 toggle and fails closed in auto-send if toggle never appears', async () => {
+    const tabId = randomUUID();
+    let taskFindRound = 0;
+    let clickedTask = false;
+    const slowDriver: CloudSessionBrowserDriver = {
+      async invoke(call) {
+        if (call.name === 'browser_open_tab') {
+          return {
+            text: `tabId: ${tabId}\n已打开 https://gemini.google.com/app\n页面标题：Gemini`,
+          };
+        }
+        if (call.name === 'browser_snapshot') {
+          const find = call.args.find as { name?: string; editable?: boolean } | undefined;
+          if (find?.name === '任务' && !('role' in find)) {
+            taskFindRound += 1;
+            if (taskFindRound >= 4) {
+              return {
+                text: 'url: https://gemini.google.com/app\ntitle: Gemini\nmatches: 1\n- tab "任务" [ref=r4-1]',
+              };
+            }
+          }
+          if (find?.editable) {
+            return {
+              text: 'url: https://gemini.google.com/app\ntitle: Gemini\nmatches: 1\n- textbox "需要我为你做些什么？" [ref=r5-1] [editable]',
+            };
+          }
+          return {
+            text: 'url: https://gemini.google.com/app\ntitle: Gemini\n(no matching elements)',
+          };
+        }
+        if (call.name === 'browser_click') {
+          if (call.args.target === 'r4-1') clickedTask = true;
+          return { text: '已点击目标元素。\n当前地址：https://gemini.google.com/app' };
+        }
+        if (call.name === 'browser_type') {
+          return { text: '已输入文本。\n当前地址：https://gemini.google.com/app' };
+        }
+        throw new Error(`Unexpected call: ${call.name}`);
+      },
+    };
+
+    const okRes = await launchCloudSession(
+      {
+        branchName: 'fix/w1/t01-slow-hydrate',
+        promptText: 'Run task',
+        provider: geminiWebProvider,
+        sessionKind: 'task',
+        mode: 'prefill',
+        pollIntervalMs: 1,
+      },
+      slowDriver,
+    );
+    assert.equal(okRes.status, 'prefilled');
+    assert.equal(clickedTask, true);
+
+    // Fail-closed: if 任务 toggle never appears, auto-send must NOT submit into plain chat mode.
+    let submittedInPlainChat = false;
+    const missingToggleDriver: CloudSessionBrowserDriver = {
+      async invoke(call) {
+        if (call.name === 'browser_open_tab') {
+          return {
+            text: `tabId: ${tabId}\n已打开 https://gemini.google.com/app\n页面标题：Gemini`,
+          };
+        }
+        if (call.name === 'browser_snapshot') {
+          const find = call.args.find as { editable?: boolean } | undefined;
+          if (find?.editable) {
+            return {
+              text: 'url: https://gemini.google.com/app\ntitle: Gemini\nmatches: 1\n- textbox "问问 Gemini" [ref=r2-1] [editable]',
+            };
+          }
+          return {
+            text: 'url: https://gemini.google.com/app\ntitle: Gemini\n(no matching elements)',
+          };
+        }
+        if (call.name === 'browser_type') {
+          return { text: '已输入文本。\n当前地址：https://gemini.google.com/app' };
+        }
+        if (call.name === 'browser_click' || call.name === 'browser_press_key') {
+          submittedInPlainChat = true;
+          return { text: 'url: https://gemini.google.com/app' };
+        }
+        throw new Error(`Unexpected call: ${call.name}`);
+      },
+    };
+
+    const blockedRes = await launchCloudSession(
+      {
+        branchName: 'fix/w1/t02-missing-toggle',
+        promptText: 'Run task',
+        provider: geminiWebProvider,
+        sessionKind: 'task',
+        mode: 'auto-send',
+        maxInputAttempts: 2,
+        pollIntervalMs: 1,
+      },
+      missingToggleDriver,
+    );
+    assert.equal(blockedRes.status, 'prefilled');
+    assert.equal(submittedInPlainChat, false);
+    assert.match(blockedRes.message, /任务/);
+  });
 });
 
 import { cloudSessionLaunchResponseSchema } from '../shared/desktop/cloud-sessions.js';

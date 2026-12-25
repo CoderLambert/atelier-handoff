@@ -1,7 +1,7 @@
 /**
  * @file 编排云端 Web 会话的一键打开、语义注入、预填/自动发送及批量错峰启动。
  * @implementation 复用桌面内置浏览器多标签与 CDP 无障碍快照协议；遇登录墙停止等待人工接管，遇前端改版定位失败则降级返回剪贴板兜底状态。
- * @updated 2026-12-25T08:43:00-08:00
+ * @updated 2026-12-25T09:02:00-08:00
  */
 import type { DesktopBrowserToolName } from '#shared/desktop/browser.js';
 import { isOriginAllowed, type CloudSessionProvider } from './providers.js';
@@ -313,12 +313,15 @@ export async function launchCloudSession(
   }
 
   let taskModeSwitched = false;
-  if (sessionKind === 'task' && provider.taskModeFindQueries?.length) {
-    const taskToggle = await findFirstRefWithRetries(
+  const requiresTaskModeSwitch =
+    sessionKind === 'task' && Boolean(provider.taskModeFindQueries?.length);
+  if (requiresTaskModeSwitch && provider.taskModeFindQueries) {
+    const taskToggleAttempts = Math.max(maxInputAttempts, 6);
+    let taskToggle = await findFirstRefWithRetries(
       driver,
       tabId,
       provider.taskModeFindQueries,
-      3,
+      taskToggleAttempts,
       pollIntervalMs,
       signal,
     );
@@ -326,16 +329,43 @@ export async function launchCloudSession(
       if (isControlAlreadyActive(taskToggle.line)) {
         taskModeSwitched = true;
       } else {
-        await driver.invoke(
-          {
-            name: 'browser_click',
+        try {
+          await driver.invoke(
+            {
+              name: 'browser_click',
+              tabId,
+              args: { target: taskToggle.ref },
+            },
+            signal,
+          );
+          taskModeSwitched = true;
+        } catch (error) {
+          if (!isStalePageRefError(error)) throw error;
+          taskToggle = await findFirstRefWithRetries(
+            driver,
             tabId,
-            args: { target: taskToggle.ref },
-          },
-          signal,
-        );
-        taskModeSwitched = true;
-        await defaultSleep(Math.min(pollIntervalMs, 300), signal);
+            provider.taskModeFindQueries,
+            2,
+            pollIntervalMs,
+            signal,
+          );
+          if (taskToggle.ref) {
+            if (!isControlAlreadyActive(taskToggle.line)) {
+              await driver.invoke(
+                {
+                  name: 'browser_click',
+                  tabId,
+                  args: { target: taskToggle.ref },
+                },
+                signal,
+              );
+            }
+            taskModeSwitched = true;
+          }
+        }
+        if (taskModeSwitched) {
+          await defaultSleep(Math.min(pollIntervalMs, 400), signal);
+        }
       }
     }
   }
@@ -421,7 +451,23 @@ export async function launchCloudSession(
       currentUrl: urlAfterType,
       sessionUrl: provider.extractSessionUrl(urlAfterType),
       promptText,
-      message: `已在 ${provider.displayName}${taskModeSwitched ? '（已切至任务模式）' : ''}新标签预填任务 Prompt，确认模型与上下文后即可发送。`,
+      message:
+        requiresTaskModeSwitch && !taskModeSwitched
+          ? `未能在 ${provider.displayName} 定位「任务」切换按钮（当前可能仍处于「对话」模式），已预填 Prompt，请手动切至「任务」模式后再发送。`
+          : `已在 ${provider.displayName}${taskModeSwitched ? '（已切至任务模式）' : ''}新标签预填任务 Prompt，确认模型与上下文后即可发送。`,
+    };
+  }
+
+  if (requiresTaskModeSwitch && !taskModeSwitched) {
+    return {
+      branchName,
+      providerId: provider.id,
+      status: 'prefilled',
+      tabId,
+      currentUrl: urlAfterType,
+      sessionUrl: provider.extractSessionUrl(urlAfterType),
+      promptText,
+      message: `未能在 ${provider.displayName} 切换到「任务」模式（防止误发至无终端权限的「对话」模式），已预填 Prompt 并暂停自动发送，请手动切至「任务」模式后再发送。`,
     };
   }
 
