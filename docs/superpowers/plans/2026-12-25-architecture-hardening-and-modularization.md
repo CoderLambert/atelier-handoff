@@ -18,54 +18,56 @@
 ## 二、四波次阶段与任务依赖拓扑
 
 ```text
-Wave 1（1–3 天 · P0 功能止血与高危安全封堵，4 路正交可全并发）
-  ├── [T01] 终端快捷命令双重 JSON.stringify 修复与 api() 类型防呆
-  ├── [T02] 本地插件 scan-local 授权封堵、worker-host error 守护与 PTY 环境白名单
-  ├── [T03] Telegram 前置配对鉴权、Bot Token 脱敏、typing 泄漏与 remote-rebuild 修复
-  └── [T04] 官方示例插件旧分支 URL 修复、.tar.xz 死代码吞错与 ticket 路由 body 吞错修复
+Wave 1（1–3 天 · P0 功能止血与高危安全封堵，5 路正交可全并发）
+  ├── [T01]  终端快捷命令双重 JSON.stringify 修复、缓存前缀失效与 api() 类型防呆
+  ├── [T01b] feat/terminal-hardening 分支合入阻断项（模板注入/TOCTOU/Store原子写/herdr隔离/全屏/引用）
+  ├── [T02]  本地插件 scan-local 授权封堵、worker-host error 守护与 PTY 环境白名单
+  ├── [T03]  Telegram 前置配对鉴权、Bot Token 脱敏、typing 泄漏与 remote-rebuild 修复
+  └── [T04]  官方示例插件旧分支 URL 修复、.tar.xz 死代码吞错与 ticket 路由 body 吞错修复
            │
            ▼
 Wave 2（3–5 天 · 测试解禁、门禁闭环与核心运行时稳定化）
-  ├── [T05] 重建 api-studio/worker 产物 + 修 2 个失败 FE 单测 + 递归前端测试 & CI 闭环（依赖 T04 后统一刷新插件产物）
+  ├── [T05] 修复 build-plugins-normalize __commonJS 归一化 + 刷产物 + 修 2 失败 FE 单测 + 递归测试 & CI 闭环
   ├── [T06] 前端 SSE 重连全域刷新、消除 180ms 忙等循环与 ws-client 回调隔离
   └── [T07] 双 DESIGN.md 合一、文档路径同步与静态门禁全面升级
            │
            ▼
 Wave 3（1–2 周 · 安全基线单源化、Host SDK 权限矩阵与跨端契约收口）
-  ├── [T08] 单源 shared/security/url-guard 沉淀与 Electron/浏览器常驻本地端口隔离
-  ├── [T09] api-studio 全链路 SSRF 加固（含 apifox-sync / pinned DNS / IPv6）与 sqlite-store 修复
-  ├── [T10] Host SDK 声明式权限矩阵、跨插件可见性、trusted-loader 泄漏与服务端插件加固
-  └── [T11] 跨端 DTO 去重、ResourceScope 定时器/Watcher 治理、server/runtime depcruise 封口与桌面单测补齐
+  ├── [T08] 单源 shared/security/url-guard 沉淀与 Electron/浏览器常驻本地端口隔离（依赖 T03）
+  ├── [T09] api-studio 全链路 SSRF 加固与 sqlite-store 修复（依赖 T05, T08）
+  ├── [T10] Host SDK 能力矩阵、跨插件可见性、trusted-loader 与 plugin-host-services 加固（依赖 T02, T06）
+  └── [T11] 跨端 DTO 去重、ResourceScope、runtime depcruise 封口与桌面补测（依赖 T07, T10）
            │
            ▼
 Wave 4（2–4 周 · 结构搬迁、成熟库替换与巨型模块拆解）
   ├── [T12] branch-wave-dialog.tsx（2,074 行）Phase A 搬迁 → Phase B 拆解 + 草稿/Store/快捷键/UI a11y 收口
-  ├── [T13] 引入成熟 tar-stream 统一替换 639 行手写 TAR 解析器并下沉 archive-*.ts
+  ├── [T13] 引入成熟 tar-stream 仅替换 512B TAR 头解析（保留 xz -dc / gunzip）并下沉 archive-*.ts
   ├── [T14] 后端与共享层巨型模块拆解（plugin-host-services / lsp / validateUiSpec / shortcuts / shared/types）
   └── [T15] 前端超大 CSS/Monaco 桥接拆解 + 示例插件 Worker TS 化与巨型文件瘦身
 ```
 
 ---
 
-## 三、全量开发任务总览表（T01 – T15）
+## 三、全量开发任务总览表（T01 – T15，含 T01b 共 16 项）
 
-|  编号   | 波次 / 级别 | 任务名称                                                    | 前置依赖 | 可并行文件域                                                                       | 预估规模 | 核心交付物                                                                  |
-| :-----: | :---------: | ----------------------------------------------------------- | :------: | ---------------------------------------------------------------------------------- | :------: | --------------------------------------------------------------------------- |
-| **T01** | W1 / **P0** | 终端快捷命令双重序列化修复与 `api()` 类型防呆               |    无    | `frontend/src/{api,use-query/terminal}/`, `scripts/checks/query-boundaries.mts`    |  **S**   | 3 处修复 + `api()` 编译拦截 + AST 门禁 + 单测                               |
-| **T02** | W1 / **P0** | `scan-local` 门禁封堵、`worker-host` 守护与插件 PTY 隔离    |    无    | `server/modules/plugins/external/`, `server/runtime/plugin-terminal-manager.ts`    |  **S**   | `scanLocal` 鉴权 + `child.on('error')` + PTY 环境白名单                     |
-| **T03** | W1 / **P0** | Telegram 前置配对、Token 脱敏、`typing` 与重建竞态修复      |    无    | `desktop/channels/`                                                                |  **S**   | 语音/附件前置配对 + 异常脱敏 + `stopTyping` + rebuild 锁                    |
-| **T04** | W1 / **P1** | 示例插件旧分支 URL、`.tar.xz` 死代码与 `ticket` 吞错修复    |    无    | `external-plugin-manager.tsx`, `tar-stream.ts`, `tickets/routes.ts`                |  **S**   | `main`/版本链接 + 修复 `abortedByExtractor` + 400 校验                      |
-| **T05** | W2 / **P0** | 插件构建同步、修 2 失败 FE 测试、递归测试与 CI 闭环         |   T04    | `scripts/`, `package.json`, `.github/workflows/`, 2 个 FE 测试                     |  **M**   | 122 个 FE 单测全纳管 + `check:plugins` 入主门禁/CI                          |
-| **T06** | W2 / **P1** | SSE 重连全域刷新、消除 180ms 忙等与 `ws-client` 异常隔离    |    无    | `frontend/src/app/events.ts`, `host-sdk/ws-client.ts`                              |  **M**   | `meta` 自动刷新 + 无忙等补偿 + 通知水位线 + WS 隔离                         |
-| **T07** | W2 / **P1** | 双 `DESIGN.md` 合一、规则路径同步与静态门禁全面升级         |    无    | `DESIGN.md`, `frontend/DESIGN.md`, `.claude/rules/`, `scripts/checks/`             |  **S**   | 单一设计契约 + 三级行数棘轮 + 全部 rule/ui/fs.watch 门禁                    |
-| **T08** | W3 / **P1** | 单源 `url-guard` 沉淀与 Electron/浏览器常驻端口隔离         |   T03    | `shared/security/url-guard.ts`, `desktop/{host,browser}/`                          |  **M**   | `url-guard` 库 + 全分区 `onBeforeRequest` + Agent Origin 保护               |
-| **T09** | W3 / **P1** | `api-studio` 全链路 SSRF 加固与 `sqlite-store` 边界修复     |   T05    | `examples/plugins/api-studio/`, `tests/api-studio-*.test.ts`                       |  **M**   | 全默认拦截 + `apifox-sync` 收口 + pinned DNS + FTS/句柄修复                 |
-| **T10** | W3 / **P1** | Host SDK 能力矩阵、跨插件可见性与服务端/IDE 插件加固        | T02, T06 | `shared/plugins/capabilities.ts`, `host-sdk/`, `code-explorer-ide/worker/`         |  **M**   | 权限矩阵 + `visibility` 总线 + 生命周期/ReDoS/AAD/原子写入修复              |
-| **T11** | W3 / **P1** | DTO 去重、`ResourceScope`、`runtime` `depcruise` 与桌面补测 |   T07    | `shared/`, `server/{runtime,http,modules}/`, `.dependency-cruiser.cjs`, `tests/`   |  **M**   | `ResourceScope` 4 处 `.unref()` + 29 处深引收敛 + 桌面补测                  |
-| **T12** | W4 / **P1** | `branch-wave-dialog` 迁出拆解 + 草稿/Store/快捷键/UI 收口   | T07, T10 | `frontend/src/{app,features,components}/`, `notify-hub/`                           |  **L**   | Phase A/B 拆分 + `storage-keys` + 动态终端键位 + `:focus-visible`/控件      |
-| **T13** | W4 / **P2** | 引入成熟 `tar-stream` 统一替换手写 TAR 并下沉归档模块       | T04, T11 | `package.json`, `server/{infra/archives,http/projects,modules/editor-extensions}/` |  **M**   | 删除 639 行两套手写 TAR + `http/projects` 回归薄路由                        |
-| **T14** | W4 / **P1** | 后端与共享层巨型模块拆解                                    | T10, T11 | `server/runtime/plugin-host-services.ts`, `server/modules/lsp/`, `shared/`         |  **L**   | `plugin-host-services` / `lsp` / `validateUiSpec` / `shortcuts` / i18n 拆分 |
-| **T15** | W4 / **P2** | 前端超大 CSS/Monaco 桥接拆解与示例插件 TS 化瘦身            | T05, T09 | `chat.css`, `extensions.css`, `monaco-lsp-bridge.ts`, `examples/plugins/`          |  **L**   | 样式与桥接拆分 + `:focus-visible` 补全 + 示例 Worker TS 化                  |
+|   编号   | 波次 / 级别 | 任务名称                                                    | 前置依赖 | 可并行文件域                                                                                                                                                                                                  | 预估规模 | 核心交付物                                                                  |
+| :------: | :---------: | ----------------------------------------------------------- | :------: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------: | --------------------------------------------------------------------------- |
+| **T01**  | W1 / **P0** | 终端快捷命令双重序列化、缓存前缀与 `api()` 类型防呆         |    无    | `frontend/src/{api,use-query/terminal}/`, `scripts/checks/query-boundaries.mts`                                                                                                                               |  **S**   | 3 处修复 + 前缀失效 + `api()` 类型拦截 + AST 门禁                           |
+| **T01b** | W1 / **P0** | `feat/terminal-hardening` 分支合入阻断项专项收口            |    无    | `shared/terminal/quick-commands.ts`, `server/modules/{terminal,runs/mcp-tools}/`, `server/http/terminal/`, `features/{terminal/index.tsx,chat/transcript/turn-parts.tsx}`, `app/workspace/composer-insert.ts` |  **M**   | 单次回调模板替换 + TOCTOU 复核 + 写锁/原子写 + herdr 隔离 + 全屏/引用修复   |
+| **T02**  | W1 / **P0** | `scan-local` 门禁封堵、`worker-host` 守护与插件 PTY 隔离    |    无    | `server/modules/plugins/external/`, `server/runtime/plugin-terminal-manager.ts`, `terminal/process.ts`                                                                                                        |  **S**   | `scanLocal` 鉴权 + `child.on('error')` + PTY 环境白名单                     |
+| **T03**  | W1 / **P0** | Telegram 前置配对、Token 脱敏、`typing` 与重建竞态修复      |    无    | `desktop/channels/`                                                                                                                                                                                           |  **S**   | 语音/附件前置配对 + 异常脱敏 + `stopTyping` + rebuild 锁                    |
+| **T04**  | W1 / **P1** | 示例插件旧分支 URL、`.tar.xz` 死代码与 `ticket` 吞错修复    |    无    | `external-plugin-manager.tsx`, `tar-stream.ts`, `tickets/routes.ts`                                                                                                                                           |  **S**   | `main`/版本链接 + 修复 `abortedByExtractor` + 400 校验                      |
+| **T05**  | W2 / **P0** | 修构建归一化、刷产物、修 2 FE 测试、递归测试与 CI 闭环      |    无    | `scripts/{build-plugins-normalize.mts,run-frontend-tests.mts}`, `package.json`, `.github/workflows/`, 2 测试                                                                                                  |  **M**   | `__commonJS` 归一化 + 122 个 FE 单测全纳管 + `check:plugins` 入主门禁/CI    |
+| **T06**  | W2 / **P1** | SSE 重连全域刷新、消除 180ms 忙等与 `ws-client` 异常隔离    |    无    | `frontend/src/app/events.ts`, `host-sdk/ws-client.ts`                                                                                                                                                         |  **M**   | `meta` 自动刷新 + 无忙等补偿 + 通知水位线 + WS 隔离                         |
+| **T07**  | W2 / **P1** | 双 `DESIGN.md` 合一、规则路径同步与静态门禁全面升级         |    无    | `DESIGN.md`, `frontend/DESIGN.md`, `.claude/rules/`, `scripts/checks/`                                                                                                                                        |  **S**   | 单一设计契约 + 三级行数棘轮 + 全部 rule/ui/fs.watch 门禁                    |
+| **T08**  | W3 / **P1** | 单源 `url-guard` 沉淀与 Electron/浏览器常驻端口隔离         |   T03    | `shared/security/url-guard.ts`, `desktop/{host,browser}/`                                                                                                                                                     |  **M**   | `url-guard` 库 + 全分区 `onBeforeRequest` + Agent Origin 保护               |
+| **T09**  | W3 / **P1** | `api-studio` 全链路 SSRF 加固与 `sqlite-store` 边界修复     | T05, T08 | `examples/plugins/api-studio/`, `tests/api-studio-*.test.ts`                                                                                                                                                  |  **M**   | 全默认拦截 + `apifox-sync` 收口 + pinned DNS + FTS/句柄修复                 |
+| **T10**  | W3 / **P1** | Host SDK 能力矩阵、跨插件可见性与服务端/IDE 插件加固        | T02, T06 | `shared/plugins/capabilities.ts`, `host-sdk/`, `plugin-host-services.ts`, `code-explorer-ide/worker/`                                                                                                         |  **M**   | 权限矩阵 + `visibility` 总线 + 生命周期/ReDoS/AAD/深引收敛/原子写入         |
+| **T11**  | W3 / **P1** | DTO 去重、`ResourceScope`、`runtime` `depcruise` 与桌面补测 | T07, T10 | `shared/`, `server/runtime/*.ts（不含 plugin-host-services.ts）`, `server/{http,modules}/`, `.dependency-cruiser.cjs`, `tests/`                                                                               |  **M**   | `ResourceScope` 4 处 `.unref()` + 其余 28 处深引收敛 + 桌面补测             |
+| **T12**  | W4 / **P1** | `branch-wave-dialog` 迁出拆解 + 草稿/Store/快捷键/UI 收口   | T07, T10 | `frontend/src/{app,features,components}/`, `notify-hub/`                                                                                                                                                      |  **L**   | Phase A/B 拆分 + `storage-keys` + 动态终端键位 + `:focus-visible`/控件      |
+| **T13**  | W4 / **P2** | 引入成熟 `tar-stream` 仅替换手写 TAR 解析并下沉归档模块     | T04, T11 | `package.json`, `server/{infra/archives,http/projects,modules/editor-extensions}/`                                                                                                                            |  **M**   | 删除 639 行两套手写 TAR + 保留 `xz`/`gunzip` + `http/projects` 回归薄路由   |
+| **T14**  | W4 / **P1** | 后端与共享层巨型模块拆解                                    | T10, T11 | `server/runtime/plugin-host-services.ts`, `server/modules/lsp/`, `shared/`                                                                                                                                    |  **L**   | `plugin-host-services` / `lsp` / `validateUiSpec` / `shortcuts` / i18n 拆分 |
+| **T15**  | W4 / **P2** | 前端超大 CSS/Monaco 桥接拆解与示例插件 TS 化瘦身            | T05, T09 | `chat.css`, `extensions.css`, `monaco-lsp-bridge.ts`, `examples/plugins/`                                                                                                                                     |  **L**   | 样式与桥接拆分 + `:focus-visible` 补全 + 示例 Worker TS 化                  |
 
 ---
 
@@ -73,21 +75,41 @@ Wave 4（2–4 周 · 结构搬迁、成熟库替换与巨型模块拆解）
 
 ### Wave 1：P0 功能止血与高危安全封堵（1–3 天）
 
-#### T01 · 终端快捷命令双重 `JSON.stringify` 修复与 `api()` 类型防呆（P0 / S）
+#### T01 · 终端快捷命令双重 `JSON.stringify` 修复、缓存前缀失效与 `api()` 类型防呆（P0 / S）
 
-- **缺陷锚点**：[client.ts](../../frontend/src/api/client.ts#L51-L52)、[use-upsert-quick-command.ts](../../frontend/src/use-query/terminal/use-upsert-quick-command.ts#L19-L25)、[use-prepare-quick-command-run.ts](../../frontend/src/use-query/terminal/use-prepare-quick-command-run.ts#L17-L23)、[use-migrate-quick-commands.ts](../../frontend/src/use-query/terminal/use-migrate-quick-commands.ts#L41-L44)、[server/http/terminal/routes.ts](../../server/http/terminal/routes.ts#L79,L93,L103)。
+- **缺陷锚点**：[client.ts](../../frontend/src/api/client.ts#L51-L52)、[use-upsert-quick-command.ts](../../frontend/src/use-query/terminal/use-upsert-quick-command.ts#L19-L25)、[use-prepare-quick-command-run.ts](../../frontend/src/use-query/terminal/use-prepare-quick-command-run.ts#L17-L23)、[use-migrate-quick-commands.ts](../../frontend/src/use-query/terminal/use-migrate-quick-commands.ts#L41-L44)、[use-delete-quick-command.ts](../../frontend/src/use-query/terminal/use-delete-quick-command.ts#L22)、[server/http/terminal/routes.ts](../../server/http/terminal/routes.ts#L79,L93,L103)。
 - **依赖**：无（独立前端 + 检查脚本文件域）。
 - **文件边界**：
-  - `frontend/src/use-query/terminal/{use-upsert-quick-command,use-prepare-quick-command-run,use-migrate-quick-commands}.ts`
+  - `frontend/src/use-query/terminal/{use-upsert-quick-command,use-prepare-quick-command-run,use-migrate-quick-commands,use-delete-quick-command,use-restore-builtin-quick-commands}.ts`
   - `frontend/src/api/client.ts`
   - `scripts/checks/query-boundaries.mts`
   - `frontend/src/use-query/terminal/quick-commands.test.ts`（新建）
 - **实施步骤**：
-  1. 移除上述 3 个 hook 中对 `options.body` 的显式 `JSON.stringify(...)`，直接传递对象；为 `use-migrate-quick-commands.ts` 补齐响应 `schema` 校验。
+  1. 移除上述 3 个 hook 中对 `options.body` 的显式 `JSON.stringify(...)`，直接传递对象；为 `use-migrate-quick-commands.ts` 补齐响应 `schema` 校验；将 `use-{upsert,delete,restore-builtin}-quick-command*.ts` 修改 `global`/`builtin` 时的缓存失效改为前缀 `['terminal', 'quick-commands']`（避免跨项目切回后看到旧全局/内置列表）。
   2. 在 `frontend/src/api/client.ts` 中使用条件类型收窄 `body`：当 `rawBody !== true` 时禁止传入 `string`（编译期阻断重复序列化）。
   3. 在 `scripts/checks/query-boundaries.mts` 增加 AST 检查，禁止向 `api(...)` 的 `body` 属性传入 `JSON.stringify(...)` 调用。
   4. 新增单测覆盖前端请求体序列化一次 + 后端 `server/http/terminal/routes.ts` Zod 解析成功。
 - **验收标准**：`npm run check`、`npm test` 通过；模拟触发 3 个快捷命令接口不再返回 HTTP 400 `ZodError`。
+
+#### T01b · `feat/terminal-hardening` 分支合入阻断项专项收口（P0 / M）
+
+- **缺陷锚点**：[shared/terminal/quick-commands.ts](../../shared/terminal/quick-commands.ts#L363-L370)、[quick-command-tools.ts](../../server/modules/runs/mcp-tools/quick-command-tools.ts#L288-L328)、[server/modules/terminal/quick-commands.ts](../../server/modules/terminal/quick-commands.ts#L260-L310,L444-L471)、[terminal/manager.ts](../../server/modules/terminal/manager.ts#L273-L279)、[terminal/profiles.ts](../../server/modules/terminal/profiles.ts#L271-L274)、[features/terminal/index.tsx](../../frontend/src/features/terminal/index.tsx#L191-L212)、[terminal/routes.ts](../../server/http/terminal/routes.ts#L118)、[composer-insert.ts](../../frontend/src/app/workspace/composer-insert.ts#L22-L25,L141-L156)、[turn-parts.tsx](../../frontend/src/features/chat/transcript/turn-parts.tsx#L121-L158)。
+- **依赖**：无（与 `T01`、`T02`、`T03`、`T04` 文件域 100% 正交，Wave 1 五路并行）。
+- **文件边界**：
+  - `shared/terminal/quick-commands.ts`
+  - `server/modules/terminal/{quick-commands,manager,profiles}.ts`
+  - `server/modules/runs/mcp-tools/quick-command-tools.ts`
+  - `server/http/terminal/routes.ts`
+  - `frontend/src/features/terminal/index.tsx`
+  - `frontend/src/app/workspace/composer-insert.ts`、`frontend/src/features/chat/transcript/turn-parts.tsx`
+  - 对应单元/安全回归测试（`tests/quick-commands-*.test.ts`、`frontend/src/app/workspace/composer-insert.test.ts` 等）
+- **实施步骤**：
+  1. **修复模板注入（Critical）**：将 `renderQuickCommandLine` 循环 `replaceAll` 改为基于 `/\{\{([A-Za-z_][A-Za-z0-9_]{0,47})\}\}/g` 的**单次正则函数回调**替换 `(full, name) => escapedMap.get(name) ?? full`（规避二次展开及 `String.prototype.replace` 中 `$&`/`$'` 特殊模式），并补充多参数交叉注入测试。
+  2. **补齐 `target="terminal"` 审批后 TOCTOU 复核**：在 `QuickCommandsStore` 暴露 `verifyPreparedScript`（覆盖 `project | global` 脚本），`quick-command-tools.ts:288` 发送至共享终端前复核脚本正文，不一致抛 409 `QUICK_COMMAND_MODIFIED`。
+  3. **加固 `QuickCommandsStore` 原子性与校验顺序**：按 `canonicalPath(dirPath)` 建立串行写队列避免并发 `upsert`/`remove`/`migrateLegacy` 丢更新；将 `writeManifest` 改为同目录 tmp + `renameSync` 原子写；`upsert` 中将 `terminalQuickCommandSchema.parse()` 提前至写 `0o755` 脚本文件之前；为 `readLayer` 读取/解析 `manifest.json` 失败补充结构化 `console.warn`。
+  4. **隔离 `herdr` 会话与修路由解码**：`terminal/{manager,profiles}.ts` 使工作台拉起的全部 `herdr` pane 均显式传入独立 `--session atelier-<shortId>`（避免跨会话与外部系统终端镜像 `"default"`）；删除 `server/http/terminal/routes.ts:118` 多余二次 `decodeURIComponent(rawId)`，改用 `const id = parts[3] ?? ''`（上游 `request-handler.ts:116` 已解码并捕获 `URIError` 返 400）。
+  5. **修复全屏快捷键状态同步与文件引用渲染**：在 `frontend/src/features/terminal/index.tsx` 提取共用 `toggleFullscreen()` 供快捷键与按钮调用，确保同步触发 `if (props.expanded && !fullscreen) props.onRequestExpand()`；在 `composer-insert.ts` 补 `..` 段纵深过滤与 `contextPaths`/`text` 同名 `@path` 跨源去重；在 `turn-parts.tsx:121-158` 接入 `looksLikeFileReference` 过滤避免误将 `@alice` 渲染为文件徽章。
+- **验收标准**：`npm run check`、`npm test`（含新增模板注入、TOCTOU、原子写、`herdr` 隔离与文件引用测试）全通过。
 
 #### T02 · 本地插件 `scan-local` 授权封堵、`worker-host` 守护与插件 PTY 隔离（P0 / S）
 
@@ -139,18 +161,19 @@ Wave 4（2–4 周 · 结构搬迁、成熟库替换与巨型模块拆解）
 
 ### Wave 2：测试解禁、CI 门禁闭环与核心运行时稳定化（3–5 天）
 
-#### T05 · 重建漂移插件产物、修 2 失败 FE 单测、启用递归测试与 CI 闭环（P0 / M）
+#### T05 · 修构建归一化、重建漂移产物、修 2 失败 FE 单测、启用递归测试与 CI 闭环（P0 / M）
 
-- **缺陷锚点**：`npm run check:plugins` 实测退出码 `1`、[run-frontend-tests.mts](../../scripts/run-frontend-tests.mts#L13-L19,L25)、[plugins.test.ts](../../frontend/src/app/plugins/plugins.test.ts#L2179)、[plugin-settings.test.ts](../../frontend/src/features/inspector/settings/plugins/plugin-settings.test.ts#L27-L96)、[dependency-checks.yml](../../.github/workflows/dependency-checks.yml#L50,L70,L123)、[openwiki-update.yml](../../.github/workflows/openwiki-update.yml#L31,L60)。
-- **依赖**：T04（及之前对示例插件的改动结束后统一刷产物）。
+- **缺陷锚点**：`npm run check:plugins` 在标准检出下退出码 `1`、[scripts/build-plugins-normalize.mts](../../scripts/build-plugins-normalize.mts#L9,L22-L25)（漏归一化 esbuild `__commonJS` 路径属性键致 `/tmp/atelier-deps` 泄漏）、[run-frontend-tests.mts](../../scripts/run-frontend-tests.mts#L13-L19,L25)、[plugins.test.ts](../../frontend/src/app/plugins/plugins.test.ts#L2179)、[plugin-settings.test.ts](../../frontend/src/features/inspector/settings/plugins/plugin-settings.test.ts#L27-L96)、[dependency-checks.yml](../../.github/workflows/dependency-checks.yml#L50,L70,L123)、[openwiki-update.yml](../../.github/workflows/openwiki-update.yml#L31,L60)。
+- **依赖**：无（T04 不触碰 `examples/plugins/` 构建产物，可并行或直接启动）。
 - **文件边界**：
-  - `examples/plugins/api-studio/worker/index.mjs`（由 `npm run build:plugins` 重建刷新）
+  - `scripts/build-plugins-normalize.mts`（及对应单测）
+  - `examples/plugins/api-studio/worker/index.mjs`（由 `npm run build:plugins` 重建清除 85 处 `/tmp/atelier-deps`）
   - `frontend/src/app/plugins/plugins.test.ts`
   - `frontend/src/features/inspector/settings/plugins/plugin-settings.test.ts`（或拆为 `*.browser.test.ts`）
   - `scripts/run-frontend-tests.mts`、`package.json`
   - `.github/workflows/{dependency-checks,openwiki-update}.yml`
 - **实施步骤**：
-  1. 运行 `npm run build:plugins` 同步刷新 `api-studio/worker/index.mjs`，确保 `npm run check:plugins` 返回 `0`。
+  1. 先修补 `scripts/build-plugins-normalize.mts`，在覆盖 `// ...` 注释行的同时归一化 `__commonJS` 打包键（如 `"../../../<any>/node_modules/..."(exports) {` -> `"node_modules/..."(exports) {`，并核对换行符归一与单测）；随后运行 `npm run build:plugins` 刷新 `api-studio/worker/index.mjs`，确保 `npm run check:plugins` 在任何工作树下稳定返回 `0`。
   2. 排查并修复 `frontend/src/app/plugins/plugins.test.ts:2179` 断言漂移；修复 `plugin-settings.test.ts` 的 `tsconfig` 路径（改为 `frontend/tsconfig.json`）及 `monaco-vim` 打包解析问题（或按 `*.browser.test.ts` 规范剥离入浏览器集成测试脚本 `test:frontend:browser`）。
   3. 修改 `scripts/run-frontend-tests.mts` 为递归 glob `['frontend/src/**/*.test.{ts,mts,tsx}']`（排除仅限真实浏览器的 `*.browser.test.*` 若做分层），并修复 L25 识别 `.tsx` 显式路径参数。
   4. 将 `npm run check:plugins` 接入 `package.json` 的 `check`（及 CI `verify`）；CI `cross-platform-checks` 改用 `npm run test:cross-platform` 覆盖全部 6 个跨平台单测；调整 CI 步骤避免 `precheck`/`prebuild` 重复跑 `build:markdown`；加固 `openwiki-update.yml` 移除自修改路径 `.github/workflows/openwiki-update.yml` 并锁定 CLI 依赖安装源/锁文件。
@@ -232,24 +255,24 @@ Wave 4（2–4 周 · 结构搬迁、成熟库替换与巨型模块拆解）
 - **实施步骤**：
   1. 在 `shared/plugins/capabilities.ts` 定义声明式能力矩阵，并在 `trusted-loader.ts` 为 `files`/`editorExtensions`/`setEditorKeymapMode`/`git`/`browser` 统一套用 Fail-Closed 守卫；`getRawUrl` 复用 `sanitizeWorkbenchFilePath`；修补 `onDidChangeShortcutPreferences` `bindDisposable` 泄漏、`getShortcutPreferences` `isDisposed` 守卫、`loadedRealmDigests` 写入时机延后至 `importModule` 成功之后、取消激活补调 `toastStore.dismissByPlugin`、`disposeAll()` 完整复位，以及 `use-workbench-plugin-bridge.ts` 补调 `returnToChat()` / 统一 `terminal.isAvailable` 判断、`workbench-bridge.ts` 入口拦截 `\x1b`/控制字符。
   2. `cross-plugin-bus.ts` 增加命令/事件 `visibility: 'public' | 'internal'`（默认 `'internal'`）与 `callerPluginId` 权限校验；统一 `*`/`onSlot:*` 延迟激活命令发现。
-  3. 服务端修复 `package-validator.ts` 原子备份覆盖回滚与 `networkAllowlist` 禁内网/元数据域名；`trusted-asset-route.ts` 将 `readFile` 纳入 `try/catch` + `O_NOFOLLOW` + 大小限制；`plugin-host-services.ts` 加密绑定 `setAAD(pluginId)`、`fs.rename` 补 `assertTargetDoesNotContainDataDir`、`workspace.emit` 加 `try/catch`。
+  3. 服务端修复 `package-validator.ts` 原子备份覆盖回滚与 `networkAllowlist` 禁内网/元数据域名；`trusted-asset-route.ts` 将 `readFile` 纳入 `try/catch` + `O_NOFOLLOW` + 大小限制；`plugin-host-services.ts` 加密绑定 `setAAD(pluginId)`、`fs.rename` 补 `assertTargetDoesNotContainDataDir`、`workspace.emit` 加 `try/catch`，**并顺手将该文件第 130 行 `#server/modules/terminal/process.js` 内部深引收敛回 `#server/modules/terminal/index.js`（避免与 T11 重叠并提前满足 `depcruise` 规则）**。
   4. `code-explorer-ide/worker/` 串行化 `reconcileWatchedFiles` 并加代际校验、为正则与 glob 增加长度/回溯防护、补齐 `normalizeRelativePath` / `oid` 与 `pendingHostCalls` 超时；`workbench-shell.tsx` 对含空格路径的 tab key 编码再用于 HTML ID，并为禁用崩溃插件失败补 UI 错误提示。
 - **验收标准**：`npm run check`、`npm test`、新增安全与生命周期回归测试全通过。
 
 #### T11 · 跨端 DTO 去重、`ResourceScope`、`server/runtime` `depcruise` 封口与桌面补测（P1 / M）
 
 - **缺陷锚点**：[shared/voice.ts](../../shared/voice.ts#L39-L45)、[server/modules/voice/transcribe.ts](../../server/modules/voice/transcribe.ts#L25-L29)、[server/modules/lsp/types.ts](../../server/modules/lsp/types.ts#L32-L37)、[server/db/repositories/telegram.ts](../../server/db/repositories/telegram.ts#L45-L51)、[panel-sdk.ts](../../frontend/src/panel-sdk.ts#L8,L20)、`use-query/` 5 处无校验响应 + 2 处裸 `fetch`、`server/runtime/` 29 处深引、4 处缺 `.unref()` 定时器、[discussion.ts](../../server/modules/runs/side-chat/discussion.ts#L207-L209)、[git/changes.ts](../../server/http/git/changes.ts#L69-L79,L152)、[desktop/host/files/service.mts](../../desktop/host/files/service.mts#L58-L164)、[desktop/bootstrap/ipc-and-window.mts](../../desktop/bootstrap/ipc-and-window.mts)。
-- **依赖**：T07。
+- **依赖**：T07、T10（T10 先收敛 `plugin-host-services.ts:130` 深引，确保本任务开启 `depcruise` 新规则时 CI 全绿且文件域互不冲突）。
 - **文件边界**：
   - `shared/voice.ts`、`server/modules/voice/transcribe.ts`、`server/modules/lsp/types.ts`、`server/db/repositories/telegram.ts`
   - `frontend/src/panel-sdk.ts`、`frontend/src/api/client.ts`、`frontend/src/use-query/{attachments,sessions,terminal,preview}/`
   - 新建 `server/infra/lifecycle/resource-scope.ts`、`server/http/feature-routes.ts`
-  - `server/runtime/*.ts`、`.dependency-cruiser.cjs`、`server/http/{events/routes,git/changes}.ts`、`server/modules/runs/{run-transcript-ledger,side-chat/discussion}.ts`、`server/modules/{branch-orchestration/scheduler,projects/service}.ts`
+  - `server/runtime/*.ts`（**显式排除 `plugin-host-services.ts`，由 T10 独占收口**）、`.dependency-cruiser.cjs`、`server/http/{events/routes,git/changes}.ts`、`server/modules/runs/{run-transcript-ledger,side-chat/discussion}.ts`、`server/modules/{branch-orchestration/scheduler,projects/service}.ts`
   - `desktop/host/files/service.mts`、`tests/desktop-files-and-bootstrap.test.ts`（新建）
 - **实施步骤**：
   1. 复用 `#shared/*` 消除 `VoiceTranscribeResult` / `LspLogEntry` 重复定义，DB 侧重命名为 `TelegramDeliveryPersistencePatch`；`voiceTranscribeResultSchema` 改为 `z.looseObject`；泛化 `panel-sdk.ts` 为 `string`；抽 `apiRawResponse()` 收口 `use-query/preview/` 裸 `fetch` 并补全 5 处 mutation 响应校验。
   2. 新建 `ResourceScope` 并接管全 `server/` 4 处缺 `.unref()` 定时器，修复 `discussion.ts:207-209` `finally` 顺序与 `git/changes.ts` Watcher 异常回滚；为 `branch-orchestration/scheduler.ts:487` 与 `projects/service.ts:28` 补齐诊断日志而非空吞错。
-  3. 收敛 `server/runtime/` 11 文件 29 处深引回 `modules/*/index.ts`（必要符号通过模块 `index.ts` 显式导出），将 3 处路由挂载抽入独立 `server/http/feature-routes.ts`（避免撑破 `server/app.ts` 360 行上限），并在 `.dependency-cruiser.cjs` 启用 `no-runtime-to-server-module-internals`。
+  3. 收敛除 `plugin-host-services.ts` 外其余 `server/runtime/` 10 文件 28 处深引回 `modules/*/index.ts`（必要符号通过模块 `index.ts` 显式导出），将 3 处路由挂载抽入独立 `server/http/feature-routes.ts`（避免撑破 `server/app.ts` 360 行上限），并在 `.dependency-cruiser.cjs` 启用 `no-runtime-to-server-module-internals`。
   4. 修复 `desktop/host/files/service.mts`（`saveArtifact` 流式限额预检、`revealGitFile` `encodeURIComponent`、`exportDiagnostics` 原子写入），补齐 `files/service.mts` 5/6 未测方法与 `desktop/bootstrap/ipc-and-window.mts` 单测。
 - **验收标准**：`npm run check`（含 `depcruise` 新规则）与 `npm test` 全通过。
 
@@ -266,13 +289,13 @@ Wave 4（2–4 周 · 结构搬迁、成熟库替换与巨型模块拆解）
   2. **Phase B（拆解与收口）**：按阶段/列表/弹窗拆分子组件与 Hook；新建 `frontend/src/app/storage-keys.ts` 登记全部 `localStorage` Key，为 `plugin-layout-store.ts` 订阅分发补 `try/catch`，为 `drafts.ts` 引入单调 `revision` 收敛四副本写入竞争；`terminal-client.ts` 动态读取运行时快捷键表并消除 `terminal-theme.ts` 空转 `MutationObserver`；为 `ssh-hosts-menu`、`stash-panel`、`commit-area` 补错误反馈；替换 `notify-hub` 裸 `<select>`、`markdown-extension-form.tsx` 可见 `file` 与 `external-plugin-manager`/`genui/registry` 中的原生 `radio`/`checkbox`。
 - **验收标准**：`npm run check`（含 `check:ui` 棘轮下降）与相关单测全通过。
 
-#### T13 · 引入成熟 `tar-stream` 统一替换 639 行手写 TAR 并下沉归档模块（P2 / M）
+#### T13 · 引入成熟 `tar-stream` 仅替换手写 512B TAR 解析并下沉归档模块（P2 / M）
 
 - **缺陷锚点**：[archive-tar.ts](../../server/http/projects/archive-tar.ts#L1-L338)（338 行）、[tar-stream.ts](../../server/modules/editor-extensions/tar-stream.ts#L1-L301)（301 行）、[archive-{preview,common}.ts](../../server/http/projects/archive-preview.ts)（合计 832 行位于 `server/http/`）。
 - **依赖**：T04、T11（遵循 `.claude/rules/technical-decisions.md` 记录选型对比或复用本 ADR）。
 - **实施步骤**：
   1. **Phase A**：引入 `tar-stream`（及 `@types/tar-stream`）并先将 `archive-{tar,preview,common}.ts` 下沉至 `server/infra/archives/`，`server/http/projects/` 保留纯薄 HTTP 适配器。
-  2. **Phase B**：用 `tar-stream` 统一重构 `.tar`/`.tar.gz`/`.tar.xz` 流式解压与路径/字节预算守卫，删除 639 行两套重复手写解析代码。
+  2. **Phase B**：用 `tar-stream` 仅替换两处重复手写的 **512 字节 TAR 归档流解析层**（删除 639 行手写 USTAR/PAX/LongLink 头解析代码），保留 `.tar.gz` 的 `createGunzip()` 与 `.tar.xz` 的 `spawn('xz', ['-dc', archivePath])` 外部流式解压管道、进程退出码校验及路径/字节预算守卫。
 - **验收标准**：原有 `tests/` 归档预览与扩展安装测试全过，补充 GNU base-256 与超大归档预算拦截测试。
 
 #### T14 · 后端与共享层巨型模块拆解（P1 / L）
