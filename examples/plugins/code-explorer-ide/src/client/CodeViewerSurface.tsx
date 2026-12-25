@@ -43,7 +43,6 @@ import {
   Wand2,
   WrapText,
 } from 'lucide-react';
-import { formatCodeReferenceForChat } from './ai-link-utils';
 import { aggregateDiagnosticsByTreePath } from './diagnostics-tree-counts';
 import { PLUGIN_I18N_DICTIONARIES, usePluginI18n, type PluginMessageKey } from './i18n';
 import { getEditorTab, runSaveAllDirtyTabs } from './editor-tabs-store';
@@ -350,12 +349,7 @@ export function CodeViewerSurface({
             focus: true,
           }
         : {
-            text: formatCodeReferenceForChat({
-              path: active,
-              startLine: cursor.line,
-              language: inferLanguage(active),
-            }),
-            mode: 'append' as const,
+            contextPaths: [active],
             focus: true,
           };
     try {
@@ -376,7 +370,7 @@ export function CodeViewerSurface({
         durationMs: 2600,
       });
     }
-  }, [cursor.line, editorTabs.state.activePath, sdk, selection, t]);
+  }, [editorTabs.state.activePath, sdk, selection, t]);
 
   const referencesPanel = actions.useReferencesPanel(projectId);
   const setDrawerTab = referencesPanel.setActiveTab;

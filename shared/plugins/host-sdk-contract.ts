@@ -567,6 +567,7 @@ export interface InsertToComposerFileQuote {
 export interface InsertToComposerRequest {
   readonly text?: string;
   readonly quote?: InsertToComposerFileQuote;
+  readonly contextPaths?: readonly string[];
   readonly mode?: 'append' | 'replace';
   readonly focus?: boolean;
 }

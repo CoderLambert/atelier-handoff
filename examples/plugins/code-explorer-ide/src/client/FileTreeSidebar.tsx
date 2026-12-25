@@ -59,7 +59,6 @@ import {
   validateEntryName,
 } from './file-tree-navigation';
 import {
-  buildChatPathReference,
   buildDuplicateName,
   buildFolderIncludeGlob,
   canPasteIntoTarget,
@@ -828,12 +827,12 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
   const handleBatchAddToChat = useCallback(
     async (paths: readonly string[]) => {
       setContextMenu(null);
-      const minimal = filterMinimalBatchTargets(paths);
-      const textToInsert = buildBatchChatPrompt(minimal, 'reference', locale);
-      if (!textToInsert || !sdk.workbench?.chat?.insertToComposer) return;
+      const minimal = filterMinimalBatchTargets(paths)
+        .map((p) => normalizeTreePath(p))
+        .filter((p) => p.length > 0);
+      if (minimal.length === 0 || !sdk.workbench?.chat?.insertToComposer) return;
       const result = await sdk.workbench.chat.insertToComposer({
-        text: `${textToInsert} `,
-        mode: 'append',
+        contextPaths: minimal,
         focus: true,
       });
       if (result.ok) {
@@ -850,7 +849,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
         });
       }
     },
-    [locale, sdk, t],
+    [sdk, t],
   );
 
   const handleAskAiPrompt = useCallback(
@@ -1302,13 +1301,12 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
   );
 
   const handleAddToChat = useCallback(
-    async (targetPath: string, isDirectory: boolean) => {
+    async (targetPath: string, _isDirectory: boolean) => {
       setContextMenu(null);
-      const refText = buildChatPathReference(targetPath, isDirectory);
-      if (!refText || !sdk.workbench?.chat?.insertToComposer) return;
+      const cleanPath = normalizeTreePath(targetPath);
+      if (!cleanPath || !sdk.workbench?.chat?.insertToComposer) return;
       const result = await sdk.workbench.chat.insertToComposer({
-        text: `${refText} `,
-        mode: 'append',
+        contextPaths: [cleanPath],
         focus: true,
       });
       if (result.ok) {
@@ -2335,8 +2333,8 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
             activePath={activeFilePath}
             activeContent={
               activeFilePath
-                ? (editorTabs.state.tabs.find((item) => item.path === activeFilePath)?.draftContent ??
-                  '')
+                ? (editorTabs.state.tabs.find((item) => item.path === activeFilePath)
+                    ?.draftContent ?? '')
                 : ''
             }
             sdk={sdk}

@@ -449,3 +449,55 @@ test('P1 workbenchPluginBridge validates and forwards structured file quotes in 
     unregister();
   }
 });
+
+test('P1 workbenchPluginBridge insertToComposer validates, deduplicates, and forwards structured contextPaths', async () => {
+  const received: unknown[] = [];
+  const unregister = workbenchPluginBridge.register({
+    getActiveSessionId: () => 'sess-1',
+    getActiveProjectId: () => 'proj-1',
+    getModuleStatus: () => ({ enabled: true, availability: 'available' }),
+    openPanel: async () => ({ ok: true, data: undefined }),
+    insertToComposer: async (req) => {
+      received.push(req);
+      return { ok: true, data: undefined };
+    },
+    runInTerminal: async () => ({ ok: false, reason: 'module-unavailable' }),
+    openFilePreview: async () => ({ ok: true, data: undefined }),
+    openGitPanel: async () => ({ ok: true, data: undefined }),
+    openGitDiff: async () => ({ ok: true, data: undefined }),
+    openBrowserUrl: async () => ({ ok: true, data: undefined }),
+  });
+
+  try {
+    // Rejects unsafe path in contextPaths before reaching provider
+    const bad = await workbenchPluginBridge.insertToComposer({
+      contextPaths: ['../secret.env'],
+    });
+    assert.equal(bad.ok, false);
+    assert.equal(bad.reason, 'invalid-target');
+    assert.equal(received.length, 0);
+
+    // Rejects empty contextPaths without text or quote
+    const empty = await workbenchPluginBridge.insertToComposer({
+      contextPaths: [],
+    });
+    assert.equal(empty.ok, false);
+    assert.equal(empty.reason, 'invalid-target');
+
+    // Accepts, normalizes, and deduplicates contextPaths without requiring raw text
+    const ok = await workbenchPluginBridge.insertToComposer({
+      contextPaths: ['./src/app.ts', 'src/app.ts', '.dependency-cruiser.cjs'],
+      focus: true,
+    });
+    assert.equal(ok.ok, true);
+    assert.deepEqual(received, [
+      {
+        contextPaths: ['src/app.ts', '.dependency-cruiser.cjs'],
+        mode: undefined,
+        focus: true,
+      },
+    ]);
+  } finally {
+    unregister();
+  }
+});

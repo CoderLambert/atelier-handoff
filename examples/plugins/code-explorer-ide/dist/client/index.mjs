@@ -4365,28 +4365,6 @@ function BranchStatusBar({ projectId, sdk, actions }) {
 // examples/plugins/code-explorer-ide/src/client/CodeViewerSurface.tsx
 import { Fragment as Fragment3, useCallback as useCallback3, useEffect as useEffect7, useMemo as useMemo8, useRef as useRef6, useState as useState7 } from "react";
 
-// examples/plugins/code-explorer-ide/src/client/ai-link-utils.ts
-function formatCodeReferenceForChat(input) {
-  const cleanPath = input.path.trim().replace(/^\/+/u, "");
-  const start = Math.max(1, Math.trunc(input.startLine || 1));
-  const rawEnd = input.endLine !== void 0 ? Math.max(start, Math.trunc(input.endLine)) : start;
-  const loc = rawEnd > start ? `${cleanPath}:L${start}-L${rawEnd}` : `${cleanPath}:L${start}`;
-  const header = `\`@${loc}\``;
-  const rawSnippet = (input.snippet ?? "").replace(/\r\n/gu, "\n").trimEnd();
-  if (!rawSnippet.trim()) {
-    return header;
-  }
-  const cap = Math.max(200, input.maxSnippetChars ?? 2400);
-  const body = rawSnippet.length > cap ? `${rawSnippet.slice(0, cap)}
-// ... (truncated)` : rawSnippet;
-  const lang = (input.language || "").trim().toLowerCase().replace(/[^a-z0-9_+-]/gu, "");
-  const fence = body.includes("```") ? "~~~~" : "```";
-  return `${header}
-${fence}${lang}
-${body}
-${fence}`;
-}
-
 // examples/plugins/code-explorer-ide/src/client/editor-tabs-store.ts
 var MAX_OPEN_EDITOR_TABS = 24;
 var MAX_RECENTLY_CLOSED_TABS = 20;
@@ -8368,12 +8346,7 @@ function CodeViewerSurface({
       },
       focus: true
     } : {
-      text: formatCodeReferenceForChat({
-        path: active,
-        startLine: cursor.line,
-        language: inferLanguage(active)
-      }),
-      mode: "append",
+      contextPaths: [active],
       focus: true
     };
     try {
@@ -8394,7 +8367,7 @@ function CodeViewerSurface({
         durationMs: 2600
       });
     }
-  }, [cursor.line, editorTabs.state.activePath, sdk, selection, t]);
+  }, [editorTabs.state.activePath, sdk, selection, t]);
   const referencesPanel = actions.useReferencesPanel(projectId);
   const setDrawerTab = referencesPanel.setActiveTab;
   const referencesState = referencesPanel.referencesState;
@@ -15435,12 +15408,10 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
   const handleBatchAddToChat = useCallback9(
     async (paths) => {
       setContextMenu(null);
-      const minimal = filterMinimalBatchTargets(paths);
-      const textToInsert = buildBatchChatPrompt(minimal, "reference", locale);
-      if (!textToInsert || !sdk.workbench?.chat?.insertToComposer) return;
+      const minimal = filterMinimalBatchTargets(paths).map((p) => normalizeTreePath(p)).filter((p) => p.length > 0);
+      if (minimal.length === 0 || !sdk.workbench?.chat?.insertToComposer) return;
       const result = await sdk.workbench.chat.insertToComposer({
-        text: `${textToInsert} `,
-        mode: "append",
+        contextPaths: minimal,
         focus: true
       });
       if (result.ok) {
@@ -15457,7 +15428,7 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
         });
       }
     },
-    [locale, sdk, t]
+    [sdk, t]
   );
   const handleAskAiPrompt = useCallback9(
     async (paths, kind) => {
@@ -15889,13 +15860,12 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
     [sdk, t]
   );
   const handleAddToChat = useCallback9(
-    async (targetPath, isDirectory) => {
+    async (targetPath, _isDirectory) => {
       setContextMenu(null);
-      const refText = buildChatPathReference(targetPath, isDirectory);
-      if (!refText || !sdk.workbench?.chat?.insertToComposer) return;
+      const cleanPath = normalizeTreePath(targetPath);
+      if (!cleanPath || !sdk.workbench?.chat?.insertToComposer) return;
       const result = await sdk.workbench.chat.insertToComposer({
-        text: `${refText} `,
-        mode: "append",
+        contextPaths: [cleanPath],
         focus: true
       });
       if (result.ok) {

@@ -195,11 +195,34 @@ class WorkbenchPluginBridgeRegistry {
         version,
       };
     }
-    if (!rawText.trim() && !sanitizedQuote) {
+    let sanitizedContextPaths: string[] | undefined;
+    if (request.contextPaths !== undefined) {
+      if (!Array.isArray(request.contextPaths)) {
+        return {
+          ok: false,
+          reason: 'invalid-target',
+          message: 'Context paths must be an array of safe workspace-relative paths.',
+        };
+      }
+      const cleaned: string[] = [];
+      for (const rawPath of request.contextPaths) {
+        const cleanPath = typeof rawPath === 'string' ? sanitizeWorkbenchFilePath(rawPath) : null;
+        if (!cleanPath) {
+          return {
+            ok: false,
+            reason: 'invalid-target',
+            message: 'Context path must be a safe workspace-relative path.',
+          };
+        }
+        if (!cleaned.includes(cleanPath)) cleaned.push(cleanPath);
+      }
+      if (cleaned.length > 0) sanitizedContextPaths = cleaned;
+    }
+    if (!rawText.trim() && !sanitizedQuote && !sanitizedContextPaths?.length) {
       return {
         ok: false,
         reason: 'invalid-target',
-        message: 'Composer text or quote is empty.',
+        message: 'Composer text, quote, or context path is empty.',
       };
     }
     if (!this.provider) {
@@ -208,6 +231,7 @@ class WorkbenchPluginBridgeRegistry {
     return this.provider.insertToComposer({
       ...(rawText.trim() ? { text: rawText } : {}),
       ...(sanitizedQuote ? { quote: sanitizedQuote } : {}),
+      ...(sanitizedContextPaths ? { contextPaths: sanitizedContextPaths } : {}),
       mode: request.mode,
       focus: request.focus,
     });

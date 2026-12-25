@@ -107,11 +107,12 @@ export function useWorkbenchPluginBridge(options: UseWorkbenchPluginBridgeOption
       insertToComposer: async (request) => {
         const text = typeof request.text === 'string' ? request.text : '';
         const quote = request.quote;
-        if (!text.trim() && !quote?.text.trim()) {
+        const contextPaths = request.contextPaths ?? [];
+        if (!text.trim() && !quote?.text.trim() && contextPaths.length === 0) {
           return {
             ok: false,
             reason: 'invalid-target',
-            message: 'Composer text or quote is empty.',
+            message: 'Composer text, quote, or context path is empty.',
           };
         }
         const currentSessionId = optionsRef.current.sessionId;
@@ -185,6 +186,14 @@ export function useWorkbenchPluginBridge(options: UseWorkbenchPluginBridgeOption
           }
           if (quoteResult.status === 'added') {
             nextDraft = { ...nextDraft, messageQuotes: quoteResult.messageQuotes };
+            changed = true;
+          }
+        }
+
+        if (contextPaths.length > 0) {
+          const merged = [...new Set([...nextDraft.contextPaths, ...contextPaths])];
+          if (merged.length !== nextDraft.contextPaths.length) {
+            nextDraft = { ...nextDraft, contextPaths: merged };
             changed = true;
           }
         }
