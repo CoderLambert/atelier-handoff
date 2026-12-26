@@ -34,6 +34,8 @@ export interface CreateWorkerHostBridgeOptions {
   timeoutMs?: number;
   respectEnvTimeout?: boolean;
   send?: (msg: unknown) => void;
+  /** Automatically dispose pending calls on `process.on('disconnect')` when using default IPC. Defaults to true. */
+  autoDisposeOnDisconnect?: boolean;
 }
 
 interface PendingHostCall {
@@ -64,6 +66,7 @@ export function createWorkerHostBridge(options?: CreateWorkerHostBridgeOptions):
   const defaultTimeoutMs = resolveDefaultTimeout(options);
   let seq = 0;
   let disposed = false;
+  let detachDisconnect: (() => void) | null = null;
 
   const sendMessage = (msg: unknown): boolean => {
     if (options?.send) {
@@ -77,7 +80,7 @@ export function createWorkerHostBridge(options?: CreateWorkerHostBridgeOptions):
     return false;
   };
 
-  return {
+  const bridge: WorkerHostBridge = {
     hostCall<T = unknown>(
       service: string,
       method: string,
@@ -151,6 +154,10 @@ export function createWorkerHostBridge(options?: CreateWorkerHostBridgeOptions):
 
     dispose(reason = 'Host bridge disconnected.'): void {
       disposed = true;
+      if (detachDisconnect) {
+        detachDisconnect();
+        detachDisconnect = null;
+      }
       const err = createCodedError(reason, 'IPC_DISCONNECTED');
       for (const [id, entry] of Array.from(pending.entries())) {
         clearTimeout(entry.timer);
@@ -159,4 +166,21 @@ export function createWorkerHostBridge(options?: CreateWorkerHostBridgeOptions):
       }
     },
   };
+
+  const shouldAutoDispose = options?.autoDisposeOnDisconnect ?? !options?.send;
+  if (shouldAutoDispose && typeof process !== 'undefined' && typeof process.on === 'function') {
+    const onDisconnect = () => {
+      bridge.dispose('Worker IPC channel disconnected.');
+    };
+    process.on('disconnect', onDisconnect);
+    detachDisconnect = () => {
+      if (typeof process.off === 'function') {
+        process.off('disconnect', onDisconnect);
+      } else if (typeof process.removeListener === 'function') {
+        process.removeListener('disconnect', onDisconnect);
+      }
+    };
+  }
+
+  return bridge;
 }

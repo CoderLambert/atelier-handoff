@@ -12,7 +12,8 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "paths": {
       "@atelier/plugin-sdk": ["../../shared/plugins/host-sdk-contract.ts"],
-      "@atelier/plugin-sdk/worker": ["../../shared/plugins/worker-sdk/index.ts"]
+      "@atelier/plugin-sdk/worker": ["../../shared/plugins/worker-sdk/index.ts"],
+      "@atelier/plugin-sdk/worker-http": ["../../server/infra/net/safe-http.ts"]
     }
   },
   "include": ["./*/src/**/*.ts", "./*/src/**/*.tsx", "./plugin-css.d.ts"]

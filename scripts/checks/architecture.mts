@@ -389,6 +389,47 @@ export async function checkMaturePlatformGuardrails(root: string): Promise<strin
     }
   });
 
+  // 3. Forbid bare global fetch() in plugin worker sources (must use @atelier/plugin-sdk/worker-http for DNS-pinned SSRF protection).
+  const pluginsBase = resolve(root, 'examples/plugins');
+  try {
+    await access(pluginsBase);
+    const pluginEntries = await readdir(pluginsBase, { withFileTypes: true });
+    for (const pluginEntry of pluginEntries) {
+      if (!pluginEntry.isDirectory()) continue;
+      const workerSrcRel = `examples/plugins/${pluginEntry.name}/src/worker`;
+      try {
+        await access(resolve(root, workerSrcRel));
+      } catch {
+        continue;
+      }
+      await scanDir(workerSrcRel, (fileRel, content) => {
+        const stripped = content.replace(/\/\*[\s\S]*?\*\//gu, '').replace(/\/\/.*$/gmu, '');
+        if (/(?<![.\w$])fetch\s*\(/u.test(stripped)) {
+          errors.push(
+            `${fileRel}: bare fetch() is forbidden in plugin workers; use pinnedFetch, createSafeTransport, or safeWebhookPost from @atelier/plugin-sdk/worker-http.`,
+          );
+        }
+      });
+    }
+  } catch {
+    // examples/plugins may not exist in minimal self-test fixtures.
+  }
+
+  // 4. Forbid bare createWriteStream() in server/infra/archives (must open with O_NOFOLLOW via fs/promises.open).
+  try {
+    await access(resolve(root, 'server/infra/archives'));
+    await scanDir('server/infra/archives', (fileRel, content) => {
+      const stripped = content.replace(/\/\*[\s\S]*?\*\//gu, '').replace(/\/\/.*$/gmu, '');
+      if (/(?<![.\w$])createWriteStream\s*\(/u.test(stripped)) {
+        errors.push(
+          `${fileRel}: bare createWriteStream() is forbidden in server/infra/archives/; open with O_NOFOLLOW and use handle.createWriteStream().`,
+        );
+      }
+    });
+  } catch {
+    // server/infra/archives may not exist in minimal self-test fixtures.
+  }
+
   return errors;
 }
 
@@ -448,6 +489,28 @@ async function runSelfTest(): Promise<void> {
     assert.ok(
       guardErrors.some((e) => e.includes('server/modules/demo/multi-import.ts')),
       `expected multi-import fs.watch error, got ${JSON.stringify(guardErrors)}`,
+    );
+    await write(
+      'examples/plugins/demo-plugin/src/worker/index.ts',
+      `export async function ping() { return await fetch('https://example.com'); }
+`,
+    );
+    await write(
+      'server/infra/archives/unsafe-extract.ts',
+      `import { createWriteStream } from 'node:fs';
+export const out = createWriteStream('/tmp/x');
+`,
+    );
+    const extendedGuardErrors = await checkMaturePlatformGuardrails(tempRoot);
+    assert.ok(
+      extendedGuardErrors.some((e) =>
+        e.includes('examples/plugins/demo-plugin/src/worker/index.ts'),
+      ),
+      `expected plugin worker bare fetch error, got ${JSON.stringify(extendedGuardErrors)}`,
+    );
+    assert.ok(
+      extendedGuardErrors.some((e) => e.includes('server/infra/archives/unsafe-extract.ts')),
+      `expected archive bare createWriteStream error, got ${JSON.stringify(extendedGuardErrors)}`,
     );
     console.log('Architecture self-test passed.');
   } finally {

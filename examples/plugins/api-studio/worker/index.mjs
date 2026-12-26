@@ -11339,6 +11339,7 @@ function createWorkerHostBridge(options) {
   const defaultTimeoutMs = resolveDefaultTimeout(options);
   let seq = 0;
   let disposed = false;
+  let detachDisconnect = null;
   const sendMessage = (msg) => {
     if (options?.send) {
       options.send(msg);
@@ -11350,7 +11351,7 @@ function createWorkerHostBridge(options) {
     }
     return false;
   };
-  return {
+  const bridge2 = {
     hostCall(service, method, params = {}, timeoutMsOverride) {
       if (disposed) {
         return Promise.reject(createCodedError("Host bridge is disposed.", "IPC_DISCONNECTED"));
@@ -11411,6 +11412,10 @@ function createWorkerHostBridge(options) {
     },
     dispose(reason = "Host bridge disconnected.") {
       disposed = true;
+      if (detachDisconnect) {
+        detachDisconnect();
+        detachDisconnect = null;
+      }
       const err = createCodedError(reason, "IPC_DISCONNECTED");
       for (const [id, entry] of Array.from(pending.entries())) {
         clearTimeout(entry.timer);
@@ -11419,6 +11424,21 @@ function createWorkerHostBridge(options) {
       }
     }
   };
+  const shouldAutoDispose = options?.autoDisposeOnDisconnect ?? !options?.send;
+  if (shouldAutoDispose && typeof process !== "undefined" && typeof process.on === "function") {
+    const onDisconnect = () => {
+      bridge2.dispose("Worker IPC channel disconnected.");
+    };
+    process.on("disconnect", onDisconnect);
+    detachDisconnect = () => {
+      if (typeof process.off === "function") {
+        process.off("disconnect", onDisconnect);
+      } else if (typeof process.removeListener === "function") {
+        process.removeListener("disconnect", onDisconnect);
+      }
+    };
+  }
+  return bridge2;
 }
 
 // shared/security/url-guard.ts
@@ -15286,12 +15306,13 @@ function parseOAuth2CallbackInput(rawInput) {
   return { code: trimmed };
 }
 
-// examples/plugins/api-studio/src/worker/safe-http.ts
+// server/infra/net/safe-http.ts
 import { lookup as dnsLookupDefault } from "node:dns/promises";
 import http from "node:http";
 import https from "node:https";
 import { Readable } from "node:stream";
 var NULL_BODY_STATUSES = /* @__PURE__ */ new Set([101, 204, 205, 304]);
+var MAX_WEBHOOK_RESPONSE_BODY_BYTES = 8 * 1024;
 function isSsrfBlockedError(err) {
   return err instanceof Error && err.code === "ERR_SSRF_BLOCKED";
 }

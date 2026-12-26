@@ -27,6 +27,7 @@ function createWorkerHostBridge(options) {
   const defaultTimeoutMs = resolveDefaultTimeout(options);
   let seq = 0;
   let disposed = false;
+  let detachDisconnect = null;
   const sendMessage = (msg) => {
     if (options?.send) {
       options.send(msg);
@@ -38,7 +39,7 @@ function createWorkerHostBridge(options) {
     }
     return false;
   };
-  return {
+  const bridge2 = {
     hostCall(service, method, params = {}, timeoutMsOverride) {
       if (disposed) {
         return Promise.reject(createCodedError("Host bridge is disposed.", "IPC_DISCONNECTED"));
@@ -99,6 +100,10 @@ function createWorkerHostBridge(options) {
     },
     dispose(reason = "Host bridge disconnected.") {
       disposed = true;
+      if (detachDisconnect) {
+        detachDisconnect();
+        detachDisconnect = null;
+      }
       const err = createCodedError(reason, "IPC_DISCONNECTED");
       for (const [id, entry] of Array.from(pending.entries())) {
         clearTimeout(entry.timer);
@@ -107,6 +112,21 @@ function createWorkerHostBridge(options) {
       }
     }
   };
+  const shouldAutoDispose = options?.autoDisposeOnDisconnect ?? !options?.send;
+  if (shouldAutoDispose && typeof process !== "undefined" && typeof process.on === "function") {
+    const onDisconnect = () => {
+      bridge2.dispose("Worker IPC channel disconnected.");
+    };
+    process.on("disconnect", onDisconnect);
+    detachDisconnect = () => {
+      if (typeof process.off === "function") {
+        process.off("disconnect", onDisconnect);
+      } else if (typeof process.removeListener === "function") {
+        process.removeListener("disconnect", onDisconnect);
+      }
+    };
+  }
+  return bridge2;
 }
 
 // shared/security/url-guard.ts
@@ -322,13 +342,15 @@ function validateRequestUrlSafety(rawUrl, options) {
   return { allowed: true, parsed };
 }
 
-// examples/plugins/notify-hub/src/worker/safe-webhook-fetch.ts
+// server/infra/net/safe-http.ts
 import { lookup as dnsLookupDefault } from "node:dns/promises";
 import http from "node:http";
 import https from "node:https";
+import { Readable } from "node:stream";
+var NULL_BODY_STATUSES = /* @__PURE__ */ new Set([101, 204, 205, 304]);
 var REDIRECT_STATUSES = /* @__PURE__ */ new Set([301, 302, 303, 307, 308]);
-var MAX_RESPONSE_BODY_BYTES = 8 * 1024;
-function buildPinnedLookup(customDnsLookup) {
+var MAX_WEBHOOK_RESPONSE_BODY_BYTES = 8 * 1024;
+function buildSafeLookup(blockCloudMetadata, customDnsLookup) {
   return ((hostname, options, callback) => {
     const cb = typeof options === "function" ? options : callback;
     const opts = typeof options === "object" && options !== null ? options : typeof options === "number" ? { family: options } : {};
@@ -344,14 +366,16 @@ function buildPinnedLookup(customDnsLookup) {
         cb(err);
         return;
       }
-      for (const rec of records) {
-        if (isBlockedIpAddress(rec.address)) {
-          const err = new Error(
-            `Blocked SSRF target "${hostname}" (resolved to restricted IP ${rec.address}).`
-          );
-          err.code = "ERR_SSRF_BLOCKED";
-          cb(err);
-          return;
+      if (blockCloudMetadata) {
+        for (const rec of records) {
+          if (isBlockedIpAddress(rec.address)) {
+            const err = new Error(
+              `Blocked SSRF target "${hostname}" (resolved to restricted IP ${rec.address}).`
+            );
+            err.code = "ERR_SSRF_BLOCKED";
+            cb(err);
+            return;
+          }
         }
       }
       const filtered = opts.family === 4 || opts.family === 6 ? records.filter((r) => r.family === opts.family) : records;
@@ -382,15 +406,95 @@ function buildPinnedLookup(customDnsLookup) {
     });
   });
 }
-function sendSingleHop(params) {
-  const { parsed, method, headers, bodyBuf, signal, lookup } = params;
-  const transport = parsed.protocol === "https:" ? https : http;
-  const reqHeaders = { ...headers };
-  if (bodyBuf !== void 0 && !Object.keys(reqHeaders).some((k) => k.toLowerCase() === "content-length")) {
-    reqHeaders["Content-Length"] = String(bodyBuf.byteLength);
+function normalizeInitHeaders(rawHeaders) {
+  const out = {};
+  if (!rawHeaders) return out;
+  if (rawHeaders instanceof Headers) {
+    rawHeaders.forEach((value, key) => {
+      out[key] = value;
+    });
+    return out;
   }
-  return new Promise((resolve, reject) => {
-    if (signal.aborted) {
+  if (Array.isArray(rawHeaders)) {
+    for (const pair of rawHeaders) {
+      const k = pair[0];
+      const v = pair[1];
+      if (typeof k === "string" && typeof v === "string") {
+        out[k] = v;
+      }
+    }
+    return out;
+  }
+  for (const [k, v] of Object.entries(rawHeaders)) {
+    if (typeof v === "string") {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+async function serializeBodyForNodeRequest(body, headers) {
+  if (body === void 0 || body === null) return void 0;
+  if (typeof body === "string") {
+    return Buffer.from(body, "utf8");
+  }
+  if (body instanceof Uint8Array) {
+    return Buffer.from(body.buffer, body.byteOffset, body.byteLength);
+  }
+  if (body instanceof ArrayBuffer) {
+    return Buffer.from(body);
+  }
+  if (ArrayBuffer.isView(body)) {
+    return Buffer.from(body.buffer, body.byteOffset, body.byteLength);
+  }
+  if (body instanceof URLSearchParams) {
+    return Buffer.from(body.toString(), "utf8");
+  }
+  const temp = new Response(body);
+  const generatedContentType = temp.headers.get("content-type");
+  const hasContentType = Object.keys(headers).some((k) => k.toLowerCase() === "content-type");
+  if (generatedContentType && !hasContentType) {
+    headers["Content-Type"] = generatedContentType;
+  }
+  const ab = await temp.arrayBuffer();
+  return Buffer.from(ab);
+}
+function toWebResponse(res) {
+  const status = res.statusCode ?? 200;
+  const statusText = res.statusMessage ?? "";
+  const headers = new Headers();
+  for (const [key, val] of Object.entries(res.headers)) {
+    if (val === void 0) continue;
+    if (Array.isArray(val)) {
+      for (const item of val) {
+        headers.append(key, item);
+      }
+    } else {
+      headers.set(key, val);
+    }
+  }
+  if (NULL_BODY_STATUSES.has(status)) {
+    res.resume();
+    return new Response(null, { status, statusText, headers });
+  }
+  const webStream = Readable.toWeb(res);
+  return new Response(webStream, { status, statusText, headers });
+}
+async function pinnedFetch(rawUrl, init, options) {
+  const parsed = new URL(rawUrl);
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error(`Unsupported protocol "${parsed.protocol}" in pinnedFetch.`);
+  }
+  const isHttps = parsed.protocol === "https:";
+  const transport = isHttps ? https : http;
+  const headers = normalizeInitHeaders(init.headers);
+  const bodyBuf = await serializeBodyForNodeRequest(init.body, headers);
+  if (bodyBuf !== void 0 && !Object.keys(headers).some((k) => k.toLowerCase() === "content-length")) {
+    headers["Content-Length"] = String(bodyBuf.byteLength);
+  }
+  const safeLookup = buildSafeLookup(options.blockCloudMetadata, options.dnsLookup);
+  return await new Promise((resolve, reject) => {
+    const signal = init.signal ?? void 0;
+    if (signal?.aborted) {
       const reason = signal.reason;
       if (reason instanceof Error) {
         reject(reason);
@@ -405,50 +509,19 @@ function sendSingleHop(params) {
     const req = transport.request(
       parsed,
       {
-        method,
-        headers: reqHeaders,
-        lookup,
+        method: init.method ?? "GET",
+        headers,
+        lookup: safeLookup,
         agent: false,
         signal
       },
       (res) => {
-        const status = res.statusCode ?? 200;
-        const statusText = res.statusMessage ?? "";
-        const rawLocation = res.headers.location;
-        const location = Array.isArray(rawLocation) ? rawLocation[0] ?? null : typeof rawLocation === "string" ? rawLocation : null;
-        if (REDIRECT_STATUSES.has(status) && location) {
-          res.resume();
-          if (!settled) {
-            settled = true;
-            resolve({ status, statusText, location, bodyText: "" });
-          }
+        if (settled) {
+          res.destroy();
           return;
         }
-        const chunks = [];
-        let totalBytes = 0;
-        res.on("data", (chunk) => {
-          const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-          if (totalBytes < MAX_RESPONSE_BODY_BYTES) {
-            const remaining = MAX_RESPONSE_BODY_BYTES - totalBytes;
-            chunks.push(buf.byteLength > remaining ? buf.subarray(0, remaining) : buf);
-            totalBytes += Math.min(buf.byteLength, remaining);
-          }
-        });
-        res.on("end", () => {
-          if (settled) return;
-          settled = true;
-          resolve({
-            status,
-            statusText,
-            location: null,
-            bodyText: Buffer.concat(chunks).toString("utf8")
-          });
-        });
-        res.on("error", (err) => {
-          if (settled) return;
-          settled = true;
-          reject(err);
-        });
+        settled = true;
+        resolve(toWebResponse(res));
       }
     );
     req.on("error", (err) => {
@@ -473,14 +546,33 @@ function stripCrossOriginSensitiveHeaders(headers) {
   }
   return next;
 }
+async function readCappedResponseText(res, maxBytes) {
+  if (!res.body) return "";
+  const reader = res.body.getReader();
+  const chunks = [];
+  let totalBytes = 0;
+  try {
+    while (totalBytes < maxBytes) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      const remaining = maxBytes - totalBytes;
+      chunks.push(value.byteLength > remaining ? value.subarray(0, remaining) : value);
+      totalBytes += Math.min(value.byteLength, remaining);
+    }
+  } finally {
+    await reader.cancel().catch(() => {
+    });
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
 async function safeWebhookPost(options) {
   const maxRedirects = options.maxRedirects ?? 3;
   const signal = AbortSignal.timeout(options.timeoutMs);
-  const lookup = buildPinnedLookup(options.dnsLookup);
   let currentUrl = options.url;
   let method = "POST";
   let headers = { ...options.headers };
-  let bodyBuf = Buffer.from(options.body, "utf8");
+  let body = options.body;
   for (let hop = 0; hop <= maxRedirects; hop += 1) {
     const safety = validateRequestUrlSafety(currentUrl, {
       blockCloudMetadata: true,
@@ -493,30 +585,38 @@ async function safeWebhookPost(options) {
       err.code = "ERR_SSRF_BLOCKED";
       throw err;
     }
-    const res = await sendSingleHop({
-      parsed: safety.parsed,
-      method,
-      headers,
-      bodyBuf,
-      signal,
-      lookup
-    });
-    if (REDIRECT_STATUSES.has(res.status) && res.location) {
+    const res = await pinnedFetch(
+      safety.parsed.toString(),
+      {
+        method,
+        headers,
+        body,
+        signal
+      },
+      {
+        blockCloudMetadata: true,
+        dnsLookup: options.dnsLookup
+      }
+    );
+    const location = res.headers.get("location");
+    if (REDIRECT_STATUSES.has(res.status) && location) {
+      await res.body?.cancel().catch(() => {
+      });
       if (hop >= maxRedirects) {
         throw new Error(`Too many redirects (exceeded ${maxRedirects}).`);
       }
       let nextParsed;
       try {
-        nextParsed = new URL(res.location, safety.parsed);
+        nextParsed = new URL(location, safety.parsed);
       } catch {
-        throw new Error(`Invalid redirect location: ${res.location}`);
+        throw new Error(`Invalid redirect location: ${location}`);
       }
       if (nextParsed.origin !== safety.parsed.origin) {
         headers = stripCrossOriginSensitiveHeaders(headers);
       }
       if (res.status === 301 || res.status === 302 || res.status === 303) {
         method = "GET";
-        bodyBuf = void 0;
+        body = void 0;
         const cleaned = {};
         for (const [k, v] of Object.entries(headers)) {
           const lower = k.toLowerCase();
@@ -528,11 +628,12 @@ async function safeWebhookPost(options) {
       currentUrl = nextParsed.toString();
       continue;
     }
+    const bodyText = await readCappedResponseText(res, MAX_WEBHOOK_RESPONSE_BODY_BYTES);
     return {
-      ok: res.status >= 200 && res.status < 300,
+      ok: res.ok,
       status: res.status,
       statusText: res.statusText,
-      bodyText: res.bodyText
+      bodyText
     };
   }
   throw new Error(`Too many redirects (exceeded ${maxRedirects}).`);
