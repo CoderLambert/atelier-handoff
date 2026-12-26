@@ -1,7 +1,7 @@
 /**
  * @file 验证终端客户端的真实解析、连接和视图租约。
  * @implementation Chromium 使用真实 xterm 与回环 WebSocket，核对隐藏应答、主题切换、输出阻塞时的输入回执与连接恢复。
- * @updated 2026-11-26T01:00:00+08:00
+ * @updated 2026-12-25T19:30:00-08:00
  */
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -246,10 +246,12 @@ test(
         .locator('#two .xterm-rows span')
         .getByText('PALE_TEXT', { exact: true });
       await paleText.waitFor({ timeout: 3000 });
-      assert.notEqual(
+      // Terminal uses the fixed TokyoNight dark surface (resolveTerminalContrastRatio() === 1),
+      // so truecolor foregrounds render faithfully without light-mode contrast remapping.
+      assert.equal(
         await paleText.evaluate((element) => getComputedStyle(element).color),
         'rgb(198, 208, 245)',
-        'Pale truecolor text on the light terminal is adjusted for contrast',
+        'Truecolor text renders faithfully on the fixed dark TokyoNight terminal surface',
       );
       sendOutput('\r\n\x1b[32mANSI_GREEN\x1b[0m');
       const ansiGreen = page
@@ -258,7 +260,7 @@ test(
       await ansiGreen.waitFor({ timeout: 3000 });
       assert.equal(
         await ansiGreen.evaluate((element) => getComputedStyle(element).color),
-        'rgb(17, 99, 41)',
+        'rgb(158, 206, 106)',
       );
       await page.evaluate(() => {
         document.documentElement.dataset.theme = 'midnight';
@@ -268,7 +270,7 @@ test(
           Array.from(document.querySelectorAll('#two .xterm-rows span')).some(
             (element) =>
               element.textContent?.includes('ANSI_GREEN') &&
-              getComputedStyle(element).color === 'rgb(13, 188, 121)',
+              getComputedStyle(element).color === 'rgb(158, 206, 106)',
           ),
         undefined,
         { timeout: 3000 },
