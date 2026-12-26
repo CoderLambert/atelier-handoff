@@ -1,0 +1,318 @@
+/**
+ * @file examples/plugins/api-studio/src/client/styles/api-hub.css
+ * @implementation API Studio 公共 API Hub 模板库弹窗与卡片网格样式。
+ * @updated 2026-12-26
+ */
+
+/* ── API Hub Public Template Library Modal ── */
+
+[data-plugin-id='community.api-studio'] .as-modal--wide {
+  max-width: 720px;
+}
+
+[data-plugin-id='community.api-studio'] .as-hub-jump-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-background, #f4f5f8);
+  color: var(--ui-foreground, #141518);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+[data-plugin-id='community.api-studio'] .as-hub-jump-btn:hover {
+  background: var(--ui-accent, #e9ebef);
+}
+
+[data-plugin-id='community.api-studio'] .as-hub-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+[data-plugin-id='community.api-studio'] .as-hub-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-background, #f4f5f8);
+  color: var(--ui-muted-foreground, #595d66);
+}
+
+[data-plugin-id='community.api-studio'] .as-hub-search:focus-within {
+  outline: 2px solid var(--ui-ring, var(--ui-primary, #2563eb));
+  outline-offset: 1px;
+}
+
+[data-plugin-id='community.api-studio'] .as-hub-search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--ui-foreground, #141518);
+  font-size: 13.5px;
+}
+
+[data-plugin-id='community.api-studio'] .as-hub-cats {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+[data-plugin-id='community.api-studio'] .as-hub-cat-btn {
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--ui-border, #e4e5e9);
+  background: transparent;
+  color: var(--ui-muted-foreground, #595d66);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    border-color 120ms ease;
+}
+
+[data-plugin-id='community.api-studio'] .as-hub-cat-btn:hover {
+  color: var(--ui-foreground, #141518);
+  background: var(--ui-accent, #eceef3);
+}
+
+[data-plugin-id='community.api-studio'] .as-hub-cat-btn[data-active='true'] {
+  background: var(--ui-foreground, #141518);
+  color: var(--ui-card, #ffffff);
+  border-color: var(--ui-foreground, #141518);
+}
+
+[data-plugin-id='community.api-studio'] .as-hub-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 600px) {
+  [data-plugin-id='community.api-studio'] .as-hub-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+[data-plugin-id='community.api-studio'] .as-hub-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 8px;
+  padding: 11px 12px;
+  border-radius: var(--radius-md, 8px);
+  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-background, #f7f8fa);
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+[data-plugin-id='community.api-studio'] .as-hub-card:hover {
+  border-color: color-mix(in srgb, var(--ui-foreground, #141518) 25%, var(--ui-border, #e4e5e9));
+}
+
+[data-plugin-id='community.api-studio'] .as-hub-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+[data-plugin-id='community.api-studio'] .as-hub-card-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+[data-plugin-id='community.api-studio'] .as-hub-provider {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ui-muted-foreground, #595d66);
+}
+
+[data-plugin-id='community.api-studio'] .as-hub-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ui-foreground, #141518);
+  line-height: 1.3;
+}
+
+[data-plugin-id='community.api-studio'] .as-hub-badges {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.api-studio'] .as-hub-version {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11.5px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--ui-border, #e4e5e9);
+  color: var(--ui-muted-foreground, #595d66);
+  background: var(--ui-card, #ffffff);
+}
+
+[data-plugin-id='community.api-studio'] .as-hub-imported {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  color: var(--ui-success, #15803d);
+  background: color-mix(in srgb, var(--ui-success, #16a34a) 14%, transparent);
+}
+
+[data-plugin-id='community.api-studio'] .as-hub-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ui-muted-foreground, #595d66);
+}
+
+[data-plugin-id='community.api-studio'] .as-hub-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+[data-plugin-id='community.api-studio'] .as-hub-baseurl {
+  display: block;
+  flex: 1 1 160px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: var(--ui-card, #ffffff);
+  border: 1px solid var(--ui-border, #e4e5e9);
+  color: var(--ui-muted-foreground, #595d66);
+}
+
+[data-plugin-id='community.api-studio'] .as-hub-hint {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--ui-muted-foreground, #595d66);
+  line-height: 1.45;
+}
+
+[data-plugin-id='community.api-studio'] .as-hub-error-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid
+    color-mix(in srgb, var(--ui-destructive, #dc2626) 40%, var(--ui-border, #e4e5e9));
+  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 8%, var(--ui-card, #ffffff));
+  color: var(--ui-foreground, #141518);
+  font-size: 12.5px;
+}
+
+[data-plugin-id='community.api-studio'] .as-hub-error-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+[data-plugin-id='community.api-studio'] .as-hub-error-copy strong {
+  color: var(--ui-destructive, #dc2626);
+  font-size: 12.5px;
+}
+
+[data-plugin-id='community.api-studio'] .as-hub-error-copy span {
+  color: var(--ui-muted-foreground, #595d66);
+  word-break: break-word;
+}
+
+[data-plugin-id='community.api-studio'] .as-hub-official-meta {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ui-primary, #2563eb) 28%, var(--ui-border, #e4e5e9));
+  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);
+  color: var(--ui-primary, #2563eb);
+  white-space: nowrap;
+}
+
+[data-plugin-id='community.api-studio'] .as-hub-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 4px;
+}
+
+[data-plugin-id='community.api-studio'] .as-hub-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+}
+
+[data-plugin-id='community.api-studio'] .as-hub-stats {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  color: var(--ui-muted-foreground, #595d66);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-plugin-id='community.api-studio'] .as-hub-stat-count {
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  color: var(--ui-foreground, #141518);
+}
+
+[data-plugin-id='community.api-studio'] .as-hub-empty {
+  padding: 28px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}

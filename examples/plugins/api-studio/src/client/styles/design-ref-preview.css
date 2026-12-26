@@ -1,0 +1,261 @@
+/**
+ * @file examples/plugins/api-studio/src/client/styles/design-ref-preview.css
+ * @implementation API Studio 设计视图描述头、参数表头与只读 $ref 模型预览样式。
+ * @updated 2026-12-26
+ */
+
+/* ==========================================================================
+   MarkdownText Renderer, DesignView Description Preview, Param Head & $ref Preview
+   ========================================================================== */
+
+[data-plugin-id='community.api-studio'] .as-md-root {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13.5px;
+  line-height: 1.62;
+  color: var(--ui-foreground);
+  word-break: break-word;
+}
+
+[data-plugin-id='community.api-studio'] .as-md-p {
+  margin: 0;
+}
+
+[data-plugin-id='community.api-studio'] .as-md-code {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 0.88em;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--ui-muted);
+  border: 1px solid color-mix(in srgb, var(--ui-border) 80%, transparent);
+  color: var(--ui-foreground);
+}
+
+[data-plugin-id='community.api-studio'] .as-md-link {
+  color: var(--ui-primary, #2563eb);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+[data-plugin-id='community.api-studio'] .as-md-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+[data-plugin-id='community.api-studio'] .as-md-list-ol {
+  list-style-type: decimal;
+}
+
+[data-plugin-id='community.api-studio'] .as-md-quote {
+  margin: 0;
+  padding: 6px 12px;
+  border-left: 3px solid var(--ui-border);
+  background: color-mix(in srgb, var(--ui-muted) 60%, transparent);
+  border-radius: 0 6px 6px 0;
+  color: var(--ui-muted-foreground);
+}
+
+[data-plugin-id='community.api-studio'] .as-md-callout {
+  padding: 8px 12px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--ui-primary, #2563eb) 28%, transparent);
+  border-left: 3px solid var(--ui-primary, #2563eb);
+  background: color-mix(in srgb, var(--ui-primary, #2563eb) 7%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+[data-plugin-id='community.api-studio'] .as-md-callout[data-kind='warning'],
+[data-plugin-id='community.api-studio'] .as-md-callout[data-kind='caution'] {
+  border-color: color-mix(in srgb, #d97706 32%, transparent);
+  border-left-color: #d97706;
+  background: color-mix(in srgb, #d97706 8%, transparent);
+}
+
+[data-plugin-id='community.api-studio'] .as-md-callout[data-kind='tip'] {
+  border-color: color-mix(in srgb, #059669 30%, transparent);
+  border-left-color: #059669;
+  background: color-mix(in srgb, #059669 8%, transparent);
+}
+
+[data-plugin-id='community.api-studio'] .as-md-callout-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--ui-primary, #2563eb);
+}
+
+[data-plugin-id='community.api-studio'] .as-md-callout[data-kind='warning'] .as-md-callout-title,
+[data-plugin-id='community.api-studio'] .as-md-callout[data-kind='caution'] .as-md-callout-title {
+  color: #b45309;
+}
+
+[data-plugin-id='community.api-studio'] .as-md-callout[data-kind='tip'] .as-md-callout-title {
+  color: #047857;
+}
+
+:is(.dark, [data-theme='dark'])
+  [data-plugin-id='community.api-studio']
+  .as-md-callout[data-kind='warning']
+  .as-md-callout-title,
+:is(.dark, [data-theme='dark'])
+  [data-plugin-id='community.api-studio']
+  .as-md-callout[data-kind='caution']
+  .as-md-callout-title {
+  color: #fbbf24;
+}
+
+:is(.dark, [data-theme='dark'])
+  [data-plugin-id='community.api-studio']
+  .as-md-callout[data-kind='tip']
+  .as-md-callout-title {
+  color: #34d399;
+}
+
+[data-plugin-id='community.api-studio'] .as-md-callout-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--ui-foreground);
+}
+
+/* DesignView Description Header & Preview Box */
+[data-plugin-id='community.api-studio'] .as-design-desc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+[data-plugin-id='community.api-studio'] .as-design-desc-input {
+  min-height: 100px;
+  line-height: 1.55;
+}
+
+[data-plugin-id='community.api-studio'] .as-design-desc-preview {
+  padding: 10px 12px;
+  border-radius: 7px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-background);
+  max-height: 240px;
+  overflow-y: auto;
+  cursor: text;
+}
+
+[data-plugin-id='community.api-studio'] .as-design-desc-empty {
+  padding: 9px 12px;
+  border-radius: 7px;
+  border: 1px dashed var(--ui-border);
+  background: transparent;
+  color: var(--ui-muted-foreground);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+[data-plugin-id='community.api-studio'] .as-design-desc-empty:hover {
+  border-color: var(--ui-primary, #2563eb);
+  color: var(--ui-foreground);
+}
+
+/* DesignView Parameter Table Header */
+[data-plugin-id='community.api-studio'] .as-design-param-head {
+  display: grid;
+  grid-template-columns: 1.2fr 84px 92px 34px 1fr 1.3fr 28px;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--ui-border);
+  background: var(--ui-card);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ui-muted-foreground);
+}
+
+/* DesignView Read-Only $ref Model Field Preview */
+[data-plugin-id='community.api-studio'] .as-schema-ref-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+[data-plugin-id='community.api-studio'] .as-schema-ref-preview {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--ui-background);
+}
+
+[data-plugin-id='community.api-studio'] .as-schema-ref-preview-head,
+[data-plugin-id='community.api-studio'] .as-schema-ref-preview-row {
+  display: grid;
+  grid-template-columns: minmax(140px, 1.3fr) minmax(110px, 0.9fr) 56px minmax(160px, 2fr);
+  gap: 8px;
+  align-items: center;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--ui-border);
+  font-size: 12px;
+}
+
+[data-plugin-id='community.api-studio'] .as-schema-ref-preview-head {
+  background: var(--ui-card);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ui-muted-foreground);
+}
+
+[data-plugin-id='community.api-studio'] .as-schema-ref-preview-row:last-child {
+  border-bottom: none;
+}
+
+[data-plugin-id='community.api-studio'] .as-schema-ref-preview-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--ui-foreground);
+}
+
+[data-plugin-id='community.api-studio'] .as-schema-ref-branch {
+  color: var(--ui-muted-foreground);
+  opacity: 0.6;
+}
+
+[data-plugin-id='community.api-studio'] .as-schema-ref-preview-type {
+  font-size: 11.5px;
+  color: var(--ui-primary, #2563eb);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-plugin-id='community.api-studio'] .as-schema-ref-preview-desc {
+  color: var(--ui-muted-foreground);
+  font-size: 12px;
+  line-height: 1.45;
+  min-width: 0;
+}
+
+[data-plugin-id='community.api-studio'] .as-schema-ref-primitive {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-background);
+}

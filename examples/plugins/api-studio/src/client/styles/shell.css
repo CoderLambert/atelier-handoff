@@ -1,0 +1,328 @@
+/**
+ * @file examples/plugins/api-studio/src/client/styles/shell.css
+ * @implementation API Studio 根作用域、顶部工具栏、主分栏与左侧边栏样式。
+ * @updated 2026-12-26
+ */
+
+/**
+ * @file API Studio V2 三栏原生主题样式表（严格作用域隔离于 community.api-studio）。
+ * @implementation 复用宿主明暗 CSS 变量（--ui-* / --radius-* / --font-*），适配 700px 窄分屏不换行顶栏、可折叠侧栏、多 Tab 编排、{{var}} 变量芯片高亮与紧凑红色 AI 诊断条。
+ * @updated 2026-12-19T06:50:00-08:00
+ */
+
+[data-plugin-id='community.api-studio'] .as-scope {
+  color: var(--ui-foreground, #141518);
+  font-family: var(--font-body, system-ui, -apple-system, sans-serif);
+  font-size: 13.5px;
+  line-height: 1.4;
+  box-sizing: border-box;
+}
+
+[data-plugin-id='community.api-studio'] .as-scope * {
+  box-sizing: border-box;
+}
+
+[data-plugin-id='community.api-studio'] .as-root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 360px;
+  min-width: 0;
+  background: var(--ui-background, #f4f5f8);
+  overflow: hidden;
+}
+
+/* ── Top Bar (700px split-safe, single row, never wraps) ── */
+
+[data-plugin-id='community.api-studio'] .as-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  height: 44px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-card, #ffffff);
+  flex-shrink: 0;
+  white-space: nowrap;
+  overflow: visible;
+}
+
+[data-plugin-id='community.api-studio'] .as-topbar-group {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+[data-plugin-id='community.api-studio'] .as-brand {
+  font-weight: 600;
+  font-size: 14px;
+  letter-spacing: -0.01em;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ui-foreground, #141518);
+}
+
+[data-plugin-id='community.api-studio'] .as-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-card, #ffffff);
+  color: var(--ui-foreground, #141518);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+[data-plugin-id='community.api-studio'] .as-icon-btn:hover {
+  background: var(--ui-accent, #e9ebef);
+}
+
+[data-plugin-id='community.api-studio'] .as-icon-btn[data-active='true'] {
+  border-color: var(--ui-primary, #2563eb);
+  color: var(--ui-primary, #2563eb);
+  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);
+}
+
+[data-plugin-id='community.api-studio'] .as-icon-btn[data-mock='running'] {
+  border-color: #16a34a;
+  color: #15803d;
+  background: color-mix(in srgb, #16a34a 12%, transparent);
+}
+
+[data-plugin-id='community.api-studio'] .as-env-select {
+  height: 28px;
+  max-width: 160px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-card, #ffffff);
+  color: var(--ui-foreground, #141518);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+[data-plugin-id='community.api-studio'] .as-dropdown-wrap {
+  position: relative;
+}
+
+[data-plugin-id='community.api-studio'] .as-dropdown-menu {
+  position: absolute;
+  top: 32px;
+  right: 0;
+  min-width: 224px;
+  padding: 4px;
+  border-radius: var(--radius-md, 8px);
+  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-card, #ffffff);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.14);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+[data-plugin-id='community.api-studio'] .as-dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: var(--radius-sm, 5px);
+  background: transparent;
+  color: var(--ui-foreground, #141518);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+[data-plugin-id='community.api-studio'] .as-dropdown-item:hover {
+  background: var(--ui-accent, #e9ebef);
+}
+
+/* ── Main Split Workspace ── */
+
+[data-plugin-id='community.api-studio'] .as-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* ── Left Sidebar (~25%, collapsible) ── */
+
+[data-plugin-id='community.api-studio'] .as-sidebar {
+  width: 24%;
+  min-width: 190px;
+  max-width: 290px;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-card, #ffffff);
+  min-height: 0;
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.api-studio'] .as-sidebar-search {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--ui-border, #e4e5e9);
+}
+
+[data-plugin-id='community.api-studio'] .as-sidebar-list {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+[data-plugin-id='community.api-studio'] .as-virtual-spacer {
+  position: relative;
+  width: 100%;
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.api-studio'] .as-virtual-window {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  will-change: transform;
+}
+
+[data-plugin-id='community.api-studio'] .as-virtual-plain {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+[data-plugin-id='community.api-studio'] .as-virtual-row {
+  height: 28px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  width: 100%;
+}
+
+[data-plugin-id='community.api-studio'] .as-virtual-row > .as-tree-row,
+[data-plugin-id='community.api-studio'] .as-virtual-row > .as-tree-ep-row,
+[data-plugin-id='community.api-studio'] .as-virtual-row > .as-tree-case-row {
+  width: 100%;
+  min-width: 0;
+}
+
+[data-plugin-id='community.api-studio'] .as-sidebar-footer {
+  padding: 6px 8px;
+  border-top: 1px solid var(--ui-border, #e4e5e9);
+  display: flex;
+  justify-content: center;
+}
+
+[data-plugin-id='community.api-studio'] .as-segmented {
+  display: inline-flex;
+  width: 100%;
+  padding: 2px;
+  border-radius: var(--radius-sm, 6px);
+  background: var(--ui-muted, #eceef3);
+  border: 1px solid var(--ui-border, #e4e5e9);
+}
+
+[data-plugin-id='community.api-studio'] .as-segmented-btn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 3px 4px;
+  white-space: nowrap;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ui-muted-foreground, #595d66);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+[data-plugin-id='community.api-studio'] .as-segmented-btn[data-active='true'] {
+  background: var(--ui-card, #ffffff);
+  color: var(--ui-foreground, #141518);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
+}
+
+[data-plugin-id='community.api-studio'] .as-tree-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 4px 6px;
+  border-radius: 5px;
+  cursor: pointer;
+  min-width: 0;
+}
+
+[data-plugin-id='community.api-studio'] .as-tree-row:hover {
+  background: var(--ui-accent, #e9ebef);
+}
+
+[data-plugin-id='community.api-studio'] .as-tree-row[data-active='true'] {
+  background: color-mix(in srgb, var(--ui-primary, #2563eb) 12%, transparent);
+}
+
+[data-plugin-id='community.api-studio'] .as-tree-main {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+}
+
+[data-plugin-id='community.api-studio'] .as-tree-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+[data-plugin-id='community.api-studio'] .as-hover-run {
+  opacity: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ui-primary, #2563eb);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.api-studio'] .as-tree-row:hover .as-hover-run,
+[data-plugin-id='community.api-studio'] .as-tree-case-row:hover .as-hover-run {
+  opacity: 1;
+}
+
+[data-plugin-id='community.api-studio'] .as-hover-run:hover {
+  background: color-mix(in srgb, var(--ui-primary, #2563eb) 15%, transparent);
+}

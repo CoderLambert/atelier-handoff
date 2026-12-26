@@ -1,0 +1,278 @@
+/**
+ * @file examples/plugins/api-studio/src/client/styles/project-switcher.css
+ * @implementation API Studio 侧边栏置顶项目与集合切换器样式。
+ * @updated 2026-12-26
+ */
+
+/* Project / Collection Switcher (pinned top of sidebar) */
+.as-project-switcher {
+  position: relative;
+  padding: 8px 8px 4px;
+  border-bottom: 1px solid var(--ui-border);
+  flex-shrink: 0;
+}
+
+.as-project-trigger {
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--ui-border);
+  border-radius: 7px;
+  background: var(--ui-card);
+  color: var(--ui-foreground);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+  transition:
+    background 120ms ease,
+    border-color 120ms ease;
+}
+
+.as-project-trigger:hover,
+.as-project-trigger[aria-expanded='true'] {
+  background: var(--ui-accent);
+  border-color: var(--ui-primary);
+}
+
+.as-project-icon {
+  color: var(--ui-primary);
+  flex-shrink: 0;
+}
+
+.as-project-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.as-project-count {
+  flex-shrink: 0;
+  padding: 0 6px;
+  height: 18px;
+  line-height: 18px;
+  border-radius: 999px;
+  background: var(--ui-muted);
+  color: var(--ui-muted-foreground);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.as-project-chevron {
+  color: var(--ui-muted-foreground);
+  flex-shrink: 0;
+}
+
+.as-project-popover {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 8px;
+  right: 8px;
+  z-index: 40;
+  background: var(--ui-card);
+  border: 1px solid var(--ui-border);
+  border-radius: 10px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.as-project-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ui-muted-foreground);
+  border-bottom: 1px solid var(--ui-border);
+  background: var(--ui-background);
+}
+
+.as-project-popover-empty {
+  padding: 16px 10px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--ui-muted-foreground);
+}
+
+.as-project-list {
+  max-height: 240px;
+  overflow-y: auto;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.as-project-item {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 6px;
+  transition: background 120ms ease;
+}
+
+.as-project-item:hover,
+.as-project-item:focus-within {
+  background: var(--ui-accent);
+}
+
+.as-project-item[data-active='true'] {
+  background: color-mix(in srgb, var(--ui-primary) 12%, transparent);
+}
+
+.as-project-item-btn {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 6px;
+  border: none;
+  background: transparent;
+  color: var(--ui-foreground);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  font-size: 12px;
+  text-align: left;
+}
+
+.as-project-check {
+  width: 13px;
+  height: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ui-primary);
+  flex-shrink: 0;
+}
+
+.as-project-item-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.as-project-item-count {
+  font-size: 11px;
+  color: var(--ui-muted-foreground);
+  flex-shrink: 0;
+}
+
+.as-project-item-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding-right: 4px;
+  flex-shrink: 0;
+}
+
+.as-project-act-btn {
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ui-muted-foreground);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.as-project-act-btn:hover {
+  background: var(--ui-muted);
+  color: var(--ui-foreground);
+}
+
+.as-project-act-danger:hover {
+  background: color-mix(in srgb, var(--ui-destructive) 16%, transparent);
+  color: var(--ui-destructive);
+}
+
+.as-project-delete-confirm {
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ui-destructive) 10%, var(--ui-card));
+  border: 1px solid color-mix(in srgb, var(--ui-destructive) 35%, var(--ui-border));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.as-project-delete-label {
+  font-size: 11.5px;
+  color: var(--ui-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.as-project-delete-btns {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.as-project-confirm-btn {
+  height: 22px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 5px;
+  background: var(--ui-destructive);
+  color: var(--ui-destructive-foreground);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.as-project-cancel-btn {
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--ui-border);
+  border-radius: 5px;
+  background: var(--ui-card);
+  color: var(--ui-foreground);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.as-project-footer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  border-top: 1px solid var(--ui-border);
+  background: var(--ui-background);
+}
+
+.as-project-footer-btn {
+  flex: 1;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--ui-border);
+  border-radius: 6px;
+  background: var(--ui-card);
+  color: var(--ui-foreground);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.as-project-footer-btn:hover {
+  background: var(--ui-accent);
+  border-color: var(--ui-primary);
+}

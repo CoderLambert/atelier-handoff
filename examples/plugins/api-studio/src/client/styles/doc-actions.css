@@ -1,0 +1,281 @@
+/**
+ * @file examples/plugins/api-studio/src/client/styles/doc-actions.css
+ * @implementation API Studio 文档顶部操作栏、集合概览、多服务器与代码示例样式。
+ * @updated 2026-12-26
+ */
+
+/* ── Step 3: Doc Top Actions, Cookie Table & Sidebar Shortcut Search ── */
+
+[data-plugin-id='community.api-studio'] .as-root:focus {
+  outline: none;
+}
+
+[data-plugin-id='community.api-studio'] .as-doc-toprow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+[data-plugin-id='community.api-studio'] .as-doc-top-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.api-studio'] .as-sidebar-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-background, #f4f5f8);
+  gap: 5px;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease;
+}
+
+[data-plugin-id='community.api-studio'] .as-sidebar-search-wrap:focus-within {
+  border-color: var(--ui-ring, var(--ui-primary, #2563eb));
+  background: var(--ui-card, #ffffff);
+}
+
+[data-plugin-id='community.api-studio'] .as-sidebar-search-icon {
+  color: var(--ui-muted-foreground, #6b7280);
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.api-studio'] .as-sidebar-search-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--ui-foreground, #141518);
+  font-size: 13px;
+  outline: none;
+}
+
+[data-plugin-id='community.api-studio'] .as-sidebar-search-input::placeholder {
+  color: var(--ui-muted-foreground, #6b7280);
+}
+
+[data-plugin-id='community.api-studio'] .as-kbd-hint {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 4px;
+  border: 1px solid var(--ui-border, #d8dbe2);
+  background: var(--ui-card, #ffffff);
+  color: var(--ui-muted-foreground, #6b7280);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  line-height: 1;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+[data-plugin-id='community.api-studio'] .as-cookie-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--ui-border, #e4e5e9);
+  border-radius: var(--radius-sm, 6px);
+}
+
+[data-plugin-id='community.api-studio'] .as-cookie-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+[data-plugin-id='community.api-studio'] .as-cookie-table th,
+[data-plugin-id='community.api-studio'] .as-cookie-table td {
+  text-align: left;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--ui-border, #e4e5e9);
+  vertical-align: top;
+}
+
+[data-plugin-id='community.api-studio'] .as-cookie-table th {
+  background: var(--ui-muted, #f7f8fa);
+  color: var(--ui-muted-foreground, #595d66);
+  font-weight: 600;
+  font-size: 12px;
+}
+
+[data-plugin-id='community.api-studio'] .as-cookie-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+[data-plugin-id='community.api-studio'] .as-cookie-val {
+  max-width: 240px;
+  word-break: break-all;
+  font-family: var(--font-mono, ui-monospace, monospace);
+}
+
+[data-plugin-id='community.api-studio'] .as-cookie-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* ── Step 3.5: Collection Overview, Multi-Server, Code Samples, Pretty/Raw ── */
+
+[data-plugin-id='community.api-studio'] .as-doc-overview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-muted, #f4f5f7);
+}
+
+[data-plugin-id='community.api-studio'] .as-doc-overview-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+[data-plugin-id='community.api-studio'] .as-doc-overview-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ui-foreground, #141518);
+  white-space: nowrap;
+}
+
+[data-plugin-id='community.api-studio'] .as-doc-version-badge {
+  font-size: 12px;
+  font-weight: 600;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ui-primary, #2563eb) 12%, transparent);
+  color: var(--ui-primary, #2563eb);
+  white-space: nowrap;
+}
+
+[data-plugin-id='community.api-studio'] .as-doc-overview-desc {
+  font-size: 13px;
+  color: var(--ui-muted-foreground, #595d66);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+[data-plugin-id='community.api-studio'] .as-doc-server-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.api-studio'] .as-doc-server-select {
+  height: 24px;
+  max-width: 260px;
+  padding: 0 6px;
+  border-radius: 4px;
+  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-card, #ffffff);
+  color: var(--ui-foreground, #141518);
+  font-size: 12.5px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+}
+
+[data-plugin-id='community.api-studio'] .as-doc-mini-seg {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px;
+  border-radius: 5px;
+  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-muted, #f4f5f7);
+}
+
+[data-plugin-id='community.api-studio'] .as-doc-mini-seg-btn {
+  border: none;
+  background: transparent;
+  color: var(--ui-muted-foreground, #595d66);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 2px 7px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+[data-plugin-id='community.api-studio'] .as-doc-mini-seg-btn[data-active='true'] {
+  background: var(--ui-card, #ffffff);
+  color: var(--ui-foreground, #141518);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+[data-plugin-id='community.api-studio'] .as-doc-example-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+[data-plugin-id='community.api-studio'] .as-doc-auto-hint {
+  display: flex;
+  justify-content: flex-end;
+}
+
+[data-plugin-id='community.api-studio'] .as-doc-sec-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+[data-plugin-id='community.api-studio'] .as-doc-code-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+[data-plugin-id='community.api-studio'] .as-doc-code-tab {
+  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-card, #ffffff);
+  color: var(--ui-muted-foreground, #595d66);
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 3px 8px;
+  border-radius: var(--radius-sm, 6px);
+  cursor: pointer;
+}
+
+[data-plugin-id='community.api-studio'] .as-doc-code-tab:hover {
+  background: var(--ui-accent, #eceef3);
+  color: var(--ui-foreground, #141518);
+}
+
+[data-plugin-id='community.api-studio'] .as-doc-code-tab[data-active='true'] {
+  border-color: var(--ui-primary, #2563eb);
+  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);
+  color: var(--ui-primary, #2563eb);
+}
+
+[data-plugin-id='community.api-studio'] .as-tryit-body-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+[data-plugin-id='community.api-studio'] .as-tryit-body-toolbar {
+  display: flex;
+  justify-content: flex-end;
+}
