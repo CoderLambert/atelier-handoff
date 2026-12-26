@@ -1,10 +1,11 @@
 /**
  * @file 为工作台提供可重连的运行事件流。
  * @implementation 先验证或重置游标，再按事件 ID 回放和订阅，同时透传不落库的瞬态实时事件（如 lsp.diagnostics），断连后释放监听与心跳。
- * @updated 2026-12-20T08:21:00-08:00
+ * @updated 2026-12-26T01:24:00-06:00
  */
 import type { ServerResponse } from 'node:http';
 import type { RunEvent } from '#shared/types.js';
+import { ResourceScope } from '#server/infra/lifecycle/resource-scope.js';
 import type { Store } from '#server/store.js';
 import type { RouteHandler } from '../types.js';
 
@@ -52,14 +53,15 @@ export function createEventRoutes(
       events.forEach(send);
       if (events.length < 1000) break;
     }
-    const heartbeat = setInterval(() => res.write(': heartbeat\n\n'), 15000);
-    res.once('close', () => {
-      clearInterval(heartbeat);
+    const scope = new ResourceScope();
+    scope.setInterval(() => res.write(': heartbeat\n\n'), 15000);
+    scope.add(() => {
       store.events.off('sse.client', markClientOnline);
       store.events.off('event', send);
       store.events.off('ephemeral', sendEphemeral);
       streams.delete(res);
     });
+    res.once('close', () => scope.dispose());
     return true;
   };
 }

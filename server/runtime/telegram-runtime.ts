@@ -1,13 +1,12 @@
 /**
  * @file 装配桌面 Telegram HTTP 接口与持久文本派发器。
  * @implementation 保证入站、路由和移动审批共享运行时服务，并提供关停入口。
- * @updated 2026-12-02T08:15:00-06:00
+ * @updated 2026-12-26T01:26:00-06:00
  */
-import { createChannelRoutes } from '../http/channels/routes.js';
-import { createMobileApprovals } from '../modules/channels/mobile-approvals.js';
-import { createChannelSessionRouting } from '../modules/channels/session-routing.js';
-import { createTelegramInbox } from '../modules/channels/telegram/inbox.js';
-import type { ScheduleTelegramAlertQueue } from '../modules/schedules/telegram-alerts.js';
+import { createMobileApprovals } from '#server/modules/channels/index.js';
+import { createChannelSessionRouting } from '#server/modules/channels/index.js';
+import { createTelegramInbox } from '#server/modules/channels/index.js';
+import type { ScheduleTelegramAlertQueue } from '#server/modules/schedules/index.js';
 import type { PermissionService } from '../infra/agent/permissions.js';
 
 export function createTelegramRuntime(
@@ -35,14 +34,13 @@ export function createTelegramRuntime(
     stopRun: runControls.stop,
   });
   const inbox = createTelegramInbox(store, routing);
+  const approvals = createMobileApprovals(store, permissions);
   return {
-    route: createChannelRoutes(
-      store,
-      routing,
-      createMobileApprovals(store, permissions),
-      inbox,
-      scheduleAlerts,
-    ),
+    store,
+    routing,
+    approvals,
+    inbox,
+    scheduleAlerts,
     close: inbox.close,
   };
 }

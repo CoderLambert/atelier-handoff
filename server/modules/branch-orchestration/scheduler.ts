@@ -1,7 +1,7 @@
 /**
  * @file 实现并行分支编排工作台的独立后台任务调度器（BranchWaveScheduler）与有效事件门控。
  * @implementation 按 15s->30s 分层动态退避自动轮询活跃云端任务，隔离高负载验证/合并并跳过后台 git fetch；冷启动首测起算分场景 stalled（9m/3m），区分人工接管暂停与标签失联自愈，4 类指纹去重发射 ActionableEvent 并仅在状态变更时通知瞬态 SSE。
- * @updated 2026-12-23T06:08:00-08:00
+ * @updated 2026-12-26T01:24:00-06:00
  */
 import { randomUUID } from 'node:crypto';
 import type {
@@ -486,8 +486,12 @@ export function createBranchWaveScheduler(options: BranchWaveSchedulerOptions) {
         if (controller.signal.aborted || stopped) break;
         try {
           await pollWave(wave, tasks, controller.signal);
-        } catch {
+        } catch (error) {
           if (controller.signal.aborted || stopped) break;
+          console.warn(
+            `[branch-orchestration-scheduler] pollWave failed for wave ${wave.id}:`,
+            error,
+          );
         }
       }
     })();

@@ -1,7 +1,7 @@
 /**
  * @file 组装 Atelier 运行时并注册 HTTP 领域路由。
  * @implementation 装配运行时用例及存储，透传本机自动化令牌，协调请求、连接和关停。开发重启前检查写请求、活动终端和运行，并预留关停状态。
- * @updated 2026-12-25T11:30:00-08:00
+ * @updated 2026-12-26T01:26:00-06:00
  */
 import { randomBytes } from 'node:crypto';
 import { realpath } from 'node:fs/promises';
@@ -16,6 +16,7 @@ import { ProjectExtensions } from './infra/skills/extensions.js';
 import { createPluginWsUpgradeRoute } from './http/plugins/ws-transport.js';
 import { createProjectRoutes } from './http/projects/routes.js';
 import { createRequestHandler } from './http/request-handler.js';
+import { buildFeatureRoutes } from './http/feature-routes.js';
 import { buildRuntimeRoutes } from './http/runtime-routes.js';
 import { createRuntimeHttpServer } from './http/server.js';
 import { validateTerminalUpgrade } from './http/terminal/upgrade.js';
@@ -265,9 +266,7 @@ export async function createApp(options: CreateAppOptions) {
         inheritance,
         nativeExecution,
         desktopPaired,
-        channelRoute: channels?.route,
-        ticketRoute: ticketsRuntime.route,
-        branchOrchestrationRoute: branchOrchestrationRuntime.route,
+        ...buildFeatureRoutes(branchOrchestrationRuntime, channels, ticketsRuntime),
         wakeQueue,
         isShuttingDown,
         agents,

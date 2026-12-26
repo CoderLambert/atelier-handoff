@@ -1,7 +1,7 @@
 /**
  * @file 统一快捷入口注册表：单源派生面板与子视图、聚合共享静态动作并提供确定性排序与条件求值。
  * @implementation 从 panels/registry.ts 的 manifest.views 单源展开面板项，消费 shared/actions 纯元数据并映射图标、展示面与用户描述，提供钉选与二次确认本地偏好读写。
- * @updated 2026-12-18T19:54:00-08:00
+ * @updated 2026-12-25T23:33:00-08:00
  */
 import {
   ArrowDown,
@@ -117,6 +117,12 @@ const GIT_SUBVIEW_SHORT_TITLE_KEYS: Record<string, string> = {
   worktrees: 'workbench:quickActions.gitView.worktrees',
 };
 
+type PanelTargetTab = Extract<WorkbenchActionTarget, { kind: 'panel' }>['tab'];
+
+function asPanelTargetTab(id: string): PanelTargetTab {
+  return id === 'files' || id === 'history' || id === 'worktrees' ? id : undefined;
+}
+
 const PINNED_STORAGE_KEY = 'atelier.quick-actions.pinned.v1';
 const CONFIRM_OVERRIDE_STORAGE_KEY = 'atelier.quick-actions.confirm-overrides.v1';
 
@@ -170,7 +176,7 @@ export function deriveStaticQuickActions(
           order: 100 + (sub.order ?? 0),
           when,
           isSubView: true,
-          target: { kind: 'panel', panelId, tab: sub.id },
+          target: { kind: 'panel', panelId, tab: asPanelTargetTab(sub.id) },
           source: 'panel',
         });
       }

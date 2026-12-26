@@ -1,23 +1,20 @@
 /**
  * @file 装配会话删除参与方及执行约束。
  * @implementation 从实时父子关系及当前作用域检查删除影响，清理限于会话自有资源。
- * @updated 2026-11-30T18:22:00+08:00
+ * @updated 2026-12-26T01:26:00-06:00
  */
-import { createChannelDeletionParticipant } from '../modules/channels/deletion-participant.js';
+import { createChannelDeletionParticipant } from '#server/modules/channels/index.js';
 import { createTicketDeletionParticipant } from '../modules/tickets/index.js';
 import { AppError } from '#shared/errors.js';
 import { getPlatformCapabilities } from '#server/infra/platform/capabilities.js';
 import { workspaceSessionId } from '#shared/workspace/workspace-location.js';
 import type { FileRecords } from '../infra/attachments/artifacts.js';
-import type { SessionForks } from '../modules/sessions/forks.js';
+import type { SessionForks } from '#server/modules/sessions/index.js';
 import type { Store } from '../store.js';
-import type { TerminalManager } from '../modules/terminal/manager.js';
-import { createSessionDeletion } from '../modules/sessions/deletion.js';
-import type {
-  DeletionImpact,
-  SessionDeletionParticipant,
-} from '../modules/sessions/deletion-types.js';
-import type { SessionOperations } from '../modules/sessions/operations.js';
+import type { TerminalManager } from '#server/modules/terminal/index.js';
+import { createSessionDeletion } from '#server/modules/sessions/index.js';
+import type { DeletionImpact, SessionDeletionParticipant } from '#server/modules/sessions/index.js';
+import type { SessionOperations } from '#server/modules/sessions/index.js';
 import { requireConsumerWorkspace } from '#server/infra/store/consumer-scope.js';
 
 export function createSessionDeletionRuntime({

@@ -1,7 +1,7 @@
 /**
  * @file 持久化 Telegram 更新回执、共享的准入关联与分片投递状态。
  * @implementation 对入站标识幂等插入，批次成员共享队列和 Run 关联，只有首条回执可投递。
- * @updated 2026-11-30T12:00:00+08:00
+ * @updated 2026-12-26T01:23:00-06:00
  */
 import { randomUUID } from 'node:crypto';
 import {
@@ -42,7 +42,7 @@ export type TelegramEntry = Pick<
     >
   > & { state?: 'received' | 'ignored' | 'rejected' };
 
-export type TelegramDeliveryResult = {
+export type TelegramDeliveryPersistencePatch = {
   messageId?: string;
   final?: boolean;
   /** Omit for success; true if known not sent and retryable; false if delivery is unknown. */
@@ -384,7 +384,11 @@ export function telegramRepository(db: BetterSQLite3Database) {
     },
 
     /** The caller serializes attempts for a part and retries only when the prior API call is known not to have sent. */
-    finishDelivery(id: string, expectedPart: number, result: TelegramDeliveryResult): number {
+    finishDelivery(
+      id: string,
+      expectedPart: number,
+      result: TelegramDeliveryPersistencePatch,
+    ): number {
       return db
         .update(table)
         .set(

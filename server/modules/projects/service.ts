@@ -1,7 +1,7 @@
 /**
  * @file 管理项目绑定和目录可用性。
  * @implementation 重新核对项目根目录，拒绝私有数据目录并保留已绑定路径的回执与通知。
- * @updated 2026-11-27T21:25:00+08:00
+ * @updated 2026-12-26T01:24:00-06:00
  */
 import { randomUUID } from 'node:crypto';
 import { realpath } from 'node:fs/promises';
@@ -25,7 +25,12 @@ export function createProjectService(
           let available = false;
           try {
             available = (await authorizeRoot(project.path)) === project.path;
-          } catch {}
+          } catch (error) {
+            console.warn(
+              `[projects-service] project path unavailable (${project.id}):`,
+              error instanceof Error ? error.message : String(error),
+            );
+          }
           return store.update('projects', project.id, {
             available,
             branch: available ? await branchFor(project.path) : project.branch,

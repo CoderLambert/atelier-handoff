@@ -67,6 +67,20 @@ module.exports = {
       },
     },
     {
+      name: 'no-runtime-to-server-module-internals',
+      severity: 'error',
+      comment:
+        'Runtime composition modules under server/runtime/ must import server/modules/<name>/ through its root index.ts.',
+      from: {
+        path: '^server/runtime/',
+        pathNot: '\\.test\\.ts$',
+      },
+      to: {
+        path: '^server/modules/[^/]+/.+',
+        pathNot: '^server/modules/[^/]+/index\\.ts$',
+      },
+    },
+    {
       name: 'shared-must-be-pure',
       severity: 'error',
       comment: 'shared/ must not depend on frontend/, server/, or desktop/.',

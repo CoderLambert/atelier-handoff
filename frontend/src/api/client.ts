@@ -1,7 +1,7 @@
 /**
  * @file 提供前端 JSON、原始文件上传和二进制读取传输。
  * @implementation 统一错误解码与取消，修改请求复用 CSRF 引导及令牌续期；JSON 响应可携带 Zod Schema 在边界一次解析，并在编译期与运行时禁止非 rawBody 场景传入 string body 以防双重 JSON.stringify。
- * @updated 2026-12-25T09:32:00-08:00
+ * @updated 2026-12-26T01:23:00-06:00
  */
 import { z, type ZodType } from 'zod';
 import { bootstrapSchema } from './session-schemas';
@@ -105,6 +105,13 @@ async function requestJson(
 ): Promise<unknown> {
   const response = await request(path, options, csrf);
   return response.json();
+}
+
+export async function apiRawResponse(
+  path: string,
+  options: { signal?: AbortSignal } = {},
+): Promise<Response> {
+  return request(path, options);
 }
 
 export async function apiBytes(path: string, options: { signal?: AbortSignal } = {}) {

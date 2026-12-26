@@ -1,8 +1,9 @@
 /**
  * @file 将无工具的侧聊轮次接入常规运行、消息和转录。
  * @implementation 隔离 SDK 不留原生会话文件，每轮只恢复已核验的侧聊历史和冻结种子。
- * @updated 2026-12-01T06:18:00-06:00
+ * @updated 2026-12-26T01:24:00-06:00
  */
+import { ResourceScope } from '#server/infra/lifecycle/resource-scope.js';
 import { randomUUID } from 'node:crypto';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { AppError, now, type Run } from '#shared/types.js';
@@ -77,8 +78,9 @@ export async function executeSideDiscussion({
   let bridge: AnthropicBridgeHandle | undefined;
   let observedModel = target.upstreamModelId;
   const started = performance.now();
-  const timer = setTimeout(timeout, run.config.timeoutMs);
-  const watch = setInterval(() => {
+  const scope = new ResourceScope();
+  scope.setTimeout(timeout, run.config.timeoutMs);
+  scope.setInterval(() => {
     try {
       verify();
     } catch (error) {
@@ -204,9 +206,12 @@ export async function executeSideDiscussion({
         code: cause instanceof AppError ? cause.code : null,
       });
   } finally {
-    await bridge?.close();
-    clearTimeout(timer);
-    clearInterval(watch);
+    scope.dispose();
+    try {
+      await bridge?.close();
+    } catch (closeError) {
+      console.warn('[side-chat] failed to close discussion bridge:', closeError);
+    }
     ledger.dispose();
     const { status, reason, error } = resolveRunOutcome({
       cleanupUncertain,

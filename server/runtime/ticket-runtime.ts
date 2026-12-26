@@ -1,7 +1,7 @@
 /**
  * @file 装配项目工单运行时、ScopeProvider 注册与事件流同步。
  * @implementation 将工单领域服务接入主应用的 Run 调度、Worktree 回收、会话删除保护与 SSE 事件广播，保持 app.ts 精简。
- * @updated 2026-12-07T07:15:00-06:00
+ * @updated 2026-12-26T01:26:00-06:00
  */
 import { randomUUID } from 'node:crypto';
 import { permissionTierToExecutionFields } from '#shared/run/permission-tier.js';
@@ -9,14 +9,13 @@ import type { RunEvent } from '#shared/types.js';
 import { registerSessionScopeProvider } from '#server/infra/store/scope-providers.js';
 import type { DevelopmentWorktrees } from '#server/modules/git/index.js';
 import type { RunControls } from '#server/modules/runs/index.js';
-import type { TicketToolService } from '#server/modules/runs/mcp-tools/types.js';
+import type { TicketToolService } from '#server/modules/runs/index.js';
 import {
   createTicketDeletionParticipant,
   createTicketService,
   syncTicketFromRun,
   ticketScopeProvider,
 } from '#server/modules/tickets/index.js';
-import { createTicketRoutes } from '#server/http/tickets/routes.js';
 import type { Store } from '#server/store.js';
 
 export function createTicketRuntime({
@@ -155,7 +154,6 @@ export function createTicketRuntime({
   return {
     service,
     mcpHost,
-    route: createTicketRoutes(service),
     deletionParticipant: createTicketDeletionParticipant(store),
     close() {
       if (runner && runner.tickets === mcpHost) runner.tickets = undefined;

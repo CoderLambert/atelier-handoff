@@ -1,13 +1,13 @@
 /**
  * @file 装配内置工作台插件的服务端生命周期钩子与跨进程资源回收策略。
  * @implementation 将终端直收与确认守卫、桌面浏览器策略同步与主进程视图销毁、Git 繁忙停用守卫集中注册到 PluginLifecycleService，保持 server/app.ts 精简。
- * @updated 2026-12-17T23:24:00+08:00
+ * @updated 2026-12-26T01:26:00-06:00
  */
 import { desktopBrowserProjectIdSchema } from '#shared/desktop/browser.js';
 import type { PluginPreferences } from '#shared/plugins/index.js';
 import { disposeDesktopBrowser, syncDesktopBrowserPolicy } from '../infra/desktop/browser.js';
-import type { CommitAnalysisSessions } from '../modules/git/commit-analysis-sessions.js';
-import type { DevelopmentWorktrees } from '../modules/git/development-worktrees.js';
+import type { CommitAnalysisSessions } from '#server/modules/git/index.js';
+import type { DevelopmentWorktrees } from '#server/modules/git/index.js';
 import {
   createExternalPluginInstallerService,
   createExternalPluginWorkerHost,
@@ -18,7 +18,7 @@ import {
 } from '../modules/plugins/index.js';
 import { authenticatedGithubFetch } from '../infra/skills/github-public-auth.js';
 import type { Store } from '../store.js';
-import type { TerminalManager } from '../modules/terminal/manager.js';
+import type { TerminalManager } from '#server/modules/terminal/index.js';
 import {
   createPluginHostServicesRuntime,
   type PluginHostProjectLookup,

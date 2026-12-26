@@ -1,7 +1,7 @@
 /**
  * @file 管理单轮运行的转录顺位、工具公告与通知。
  * @implementation 批量保存 SDK 转录与澄清、协调工具顺位，并在终态保存首条 Telegram 输入独占的公开正文。
- * @updated 2026-12-10T08:22:00-08:00
+ * @updated 2026-12-26T01:24:00-06:00
  */
 import type {
   SDKAssistantMessage,
@@ -174,6 +174,9 @@ export class RunTranscriptLedger {
     if (this.disposed || this.flushTimer !== undefined) return;
     const schedule = this.options.setInterval ?? setInterval;
     this.flushTimer = schedule(() => this.flush(), this.options.flushIntervalMs ?? 80);
+    if (!this.options.setInterval && typeof this.flushTimer.unref === 'function') {
+      this.flushTimer.unref();
+    }
   }
 
   flush(): void {

@@ -1,9 +1,10 @@
 /**
  * @file 通用多协议语音转文字（STT）模块，支持 Google Gemini 与 OpenAI 兼容音频转写协议。
  * @implementation 按全局 AppConfig.voiceStt（自动 / Gemini / OpenAI 兼容 Whisper）解析端点与密钥，仅允许绑定实现了对应音频协议的模型提供商，支持复用已有模型提供商或独立 0600 密钥，并提供连通性探测与可用提供商清单。
- * @updated 2026-12-03T23:50:00+08:00
+ * @updated 2026-12-26T01:23:00-06:00
  */
 import { AppError } from '#shared/errors.js';
+import type { VoiceTranscribeResult } from '#shared/voice.js';
 import type {
   AppConfig,
   ProviderEndpoint,
@@ -22,11 +23,7 @@ export interface VoiceTranscribeInput {
   language?: string;
 }
 
-export interface VoiceTranscribeResult {
-  text: string;
-  model: string;
-  protocol: 'google-gemini' | 'openai-whisper';
-}
+export type { VoiceTranscribeResult } from '#shared/voice.js';
 
 export interface ResolvedVoiceSttTarget {
   protocol: 'google-gemini' | 'openai-whisper';
