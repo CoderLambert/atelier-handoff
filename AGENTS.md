@@ -7,7 +7,7 @@
 - **Node 版本**：要求 `>= 24`（见 `.node-version` 与 `package.json`）。
 - **日常检查与构建**：
   - `npm run format:check`：Prettier 格式检查（仅改少数文件时可用 `npx prettier --check <files>`）。
-  - `npm run check`：全量门禁（`check:architecture`、`check:deps`、`check:query`、`check:type-safety`、`check:i18n`、`check:ui`、`tsc`、`check:desktop`、`check:tools`）。
+  - `npm run check`：全量门禁（`check:architecture`、`check:deps`、`check:query`、`check:type-safety`、`check:i18n`、`check:ui`、`tsc`、`check:desktop`、`check:tools`、`check:plugins`）。
   - `npm run check:headers -- --base <基线提交>`：文件维护头检查（无参数时仅检 `git diff --cached`）。
   - `npm test`：后端与前端单测；`npm run build`：前端生产构建。
   - `npm run desktop`：开发桌面（随 Git 检出自动重建）；`npm run desktop:build`：桌面全量构建；`npm run desktop:update-local`：本机菜单版一键更新。
@@ -26,6 +26,7 @@
 | 生成式 UI（`render_ui`、UI Catalog、校验归一化、组件注册、Storybook） | [生成式 UI](.claude/rules/genui.md)                                                                                                                                                                                             |
 | Electron main、preload、原生网页、IPC、发行与安装态                   | [桌面端](.claude/rules/desktop.md) + [Electron Skill](.claude/skills/atelier-electron/SKILL.md)                                                                                                                                 |
 | API、SDK、运行时、序列化契约、前端 API 客户端                         | [API](.claude/rules/api.md)                                                                                                                                                                                                     |
+| 插件 Worker、出站 HTTP/SSRF、归档安全、凭据脱敏与服务端生命周期       | [安全与插件规范](.claude/rules/security-and-plugins.md)                                                                                                                                                                         |
 | SQLite、ORM、查询、事务、迁移及数据边界                               | [数据库规则](.claude/rules/database.md) + [ORM 决策](docs/decisions/2026-11-21-orm-architecture.md)                                                                                                                             |
 | 应用状态、会话、草稿、查询、SSE、取消与恢复                           | [状态管理](.claude/rules/state.md)                                                                                                                                                                                              |
 | 用户功能、工具与权限、前端 feature、可复用包                          | [功能模块](.claude/rules/features.md)                                                                                                                                                                                           |
