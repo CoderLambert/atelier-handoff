@@ -1,0 +1,268 @@
+/**
+ * @file 定义侧栏会话行、标题元信息、定时徽标、运行态脉动指示点与行操作触发器样式。
+ * @implementation 维护 .sidebar-session-row*、.history-item*、.sidebar-session-status* 与触控设备可见性适配。
+ * @updated 2026-12-26T07:15:00-06:00
+ */
+.atelier-sidebar .sidebar-session-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: var(--ui-size-sm);
+  padding: 0 4px;
+  border-radius: var(--radius-md);
+  transition:
+    background-color var(--motion-feedback) ease,
+    color var(--motion-feedback) ease;
+}
+
+.atelier-sidebar .sidebar-session-row:hover,
+.atelier-sidebar .sidebar-session-row:focus-within,
+.sidebar-project-toggle:hover:not(:disabled) {
+  background: var(--sidebar-row-hover);
+}
+
+.atelier-sidebar .sidebar-session-row[data-selected] {
+  background: var(--sidebar-row-selected);
+  color: var(--ui-selected-foreground);
+}
+
+.atelier-sidebar .sidebar-session-row[data-selected]:not([data-drop-position='after'])::after {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-start: 50%;
+  width: 2px;
+  height: 16px;
+  transform: translateY(-50%);
+  border-radius: var(--radius-pill);
+  background: var(--ui-primary);
+  pointer-events: none;
+}
+
+.atelier-sidebar .history-item,
+.atelier-sidebar .history-item.selected {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  position: relative;
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--ui-size-sm);
+  padding: 4px 8px;
+  gap: 8px;
+  margin: 0;
+  background: transparent;
+  box-shadow: none;
+  text-align: start;
+}
+
+.atelier-sidebar .sidebar-session-row[data-multiline='true'] .history-item {
+  align-items: start;
+  padding-block: 6px;
+}
+
+.atelier-sidebar .sidebar-session-row[data-has-status]:not([data-has-children]) .history-item {
+  padding-inline-start: 20px;
+}
+
+.history-item-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 2px;
+}
+
+.history-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.sidebar-session-subtitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-xs);
+  line-height: 1.35;
+}
+
+.sidebar-session-subtitle > svg {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+
+.sidebar-session-pin {
+  display: inline-flex;
+  flex: none;
+  color: var(--ui-primary);
+}
+
+.sidebar-session-pin > svg {
+  width: 12px;
+  height: 12px;
+}
+
+.sidebar-session-schedule-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-sm);
+  background: var(--ui-info-soft);
+  border: 1px solid var(--ui-info-border);
+  color: var(--ui-info);
+}
+
+.sidebar-session-schedule-badge > svg {
+  width: 11px;
+  height: 11px;
+}
+
+.atelier-sidebar .history-title {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-sm);
+  line-height: 1.35;
+}
+
+.atelier-sidebar .sidebar-session-row[data-selected] .history-title {
+  font-weight: 600;
+}
+
+.atelier-sidebar .history-disclosure {
+  position: relative;
+  width: 18px;
+  min-height: 24px;
+  height: 24px;
+  padding: 0;
+  margin: 0;
+}
+
+.atelier-sidebar .history-disclosure svg {
+  width: 13px;
+  height: 13px;
+}
+
+.atelier-sidebar .history-meta {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  flex-wrap: nowrap;
+  gap: 4px;
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-xs);
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.history-meta-icon {
+  display: inline-flex;
+}
+
+.history-meta-icon > svg {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+
+.sidebar-session-status {
+  position: absolute;
+  inset-block-start: calc(50% - 3px);
+  inset-inline-start: 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--session-status-color, var(--ui-muted-foreground));
+}
+
+.sidebar-session-row[data-multiline='true'] .sidebar-session-status {
+  inset-block-start: 12px;
+}
+
+.history-disclosure .sidebar-session-status {
+  inset-block-start: 2px;
+  inset-inline: auto 2px;
+  width: 6px;
+  height: 6px;
+}
+
+.sidebar-session-row[data-status='completed'] {
+  --session-status-color: var(--ui-success);
+}
+
+.sidebar-session-row[data-status='running'] {
+  --session-status-color: var(--ui-info);
+}
+
+.sidebar-session-row:is([data-status='awaiting_permission'], [data-status='stopping']) {
+  --session-status-color: var(--ui-warning);
+}
+
+.sidebar-session-row:is([data-status='failed'], [data-status='interrupted']) {
+  --session-status-color: var(--ui-destructive);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sidebar-session-row[data-status='running'] .sidebar-session-status {
+    animation: sidebar-running-pulse 2s ease-in-out infinite;
+  }
+}
+
+@keyframes sidebar-running-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.6;
+    transform: scale(0.9);
+  }
+}
+
+.atelier-sidebar .sidebar-session-menu-trigger {
+  position: absolute;
+  inset-inline-end: 4px;
+  width: 26px;
+  min-height: 26px;
+  height: 26px;
+  padding: 0;
+  opacity: 0;
+}
+
+.atelier-sidebar .sidebar-session-menu-trigger svg {
+  width: 16px;
+  height: 16px;
+}
+
+.sidebar-session-row:hover .sidebar-session-menu-trigger,
+.sidebar-session-row:focus-within .sidebar-session-menu-trigger,
+.atelier-sidebar .sidebar-session-menu-trigger[data-state='open'] {
+  opacity: 1;
+}
+
+.sidebar-session-row:has(.sidebar-session-menu-trigger):is(:hover, :focus-within) .history-meta,
+.sidebar-session-row:has(.sidebar-session-menu-trigger[data-state='open']) .history-meta {
+  visibility: hidden;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .atelier-sidebar :is(.sidebar-session-menu-trigger, .sidebar-project-new) {
+    opacity: 1;
+  }
+  .atelier-sidebar .sidebar-session-row:has(.sidebar-session-menu-trigger) .history-item {
+    padding-inline-end: 32px;
+  }
+}

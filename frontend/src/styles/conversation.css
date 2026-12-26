@@ -1,0 +1,187 @@
+/**
+ * @file 定义会话头部、标签页、执行摘要、欢迎页与文档预览样式。
+ * @implementation 维护 .conversation-screen、.session-*、.tool-detail、.capability、.welcome 与 .document-preview 规则。
+ * @updated 2026-12-26T07:15:00-06:00
+ */
+.conversation-screen {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  max-width: 1040px;
+  padding: 0 36px;
+  margin-inline: auto;
+}
+.session-header {
+  padding: 28px 0 20px;
+}
+.session-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.session-title-row h1 {
+  font: 650 var(--text-2xl)/1.35 var(--font-display);
+  letter-spacing: var(--tracking-display);
+  overflow-wrap: anywhere;
+}
+.session-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-xs);
+}
+.session-meta > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.session-meta span > span {
+  overflow-wrap: anywhere;
+}
+.status-badge.pending {
+  color: var(--ui-warning);
+  background: var(--ui-warning-soft);
+}
+.status-badge.success,
+.status-badge.running {
+  color: var(--ui-success);
+  background: var(--ui-accent);
+}
+.status-badge.error {
+  color: var(--ui-destructive);
+  background: var(--ui-destructive-soft);
+}
+.session-tabs {
+  display: flex;
+  gap: 24px;
+}
+.session-tab {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 10px 0;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+.session-tab[aria-selected='true'] {
+  color: var(--ui-foreground);
+  font-weight: 600;
+  border-color: var(--ui-primary);
+}
+.execution-summary > summary > .disclosure {
+  --od-icon-size: 14px;
+  color: var(--ui-muted-foreground);
+}
+.execution-summary[open] > summary > .disclosure {
+  transform: rotate(90deg);
+}
+.tool-row[open] .disclosure {
+  transform: rotate(90deg);
+}
+.tool-detail {
+  padding: 12px 0 16px;
+  font-size: var(--text-sm);
+  line-height: 1.8;
+}
+.tool-detail code {
+  display: block;
+  margin-top: 10px;
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+.composer-menu button .muted {
+  margin-left: auto;
+  font-size: var(--text-xs);
+}
+.aside-tab.active {
+  color: var(--ui-foreground);
+  font-weight: 600;
+  border-color: var(--ui-primary);
+}
+.project-path {
+  padding: 8px 10px;
+  margin: 12px 0;
+  border-radius: var(--radius-sm);
+  background: var(--ui-muted);
+  color: var(--ui-muted-foreground);
+  overflow-wrap: anywhere;
+}
+.capability {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+  color: var(--ui-muted-foreground);
+}
+.capability strong {
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--ui-secondary-foreground);
+}
+.capability .mono,
+.capability small {
+  font-size: var(--text-xs);
+}
+.eyebrow {
+  font: var(--text-xs)/1.5 var(--font-mono);
+  letter-spacing: 1px;
+  color: var(--ui-primary);
+}
+.run-list {
+  border-top: 1px solid var(--ui-border);
+}
+.empty-text {
+  color: var(--ui-muted-foreground);
+  padding: 24px 0;
+}
+.welcome {
+  max-width: 560px;
+  margin: 28px auto;
+}
+.welcome > .agent-mark {
+  font-size: 44px;
+  margin-bottom: 20px;
+}
+.welcome h2 {
+  font: 600 clamp(28px, 2.4vw, 36px)/1.5 var(--font-display);
+  letter-spacing: -1px;
+  margin-top: 12px;
+}
+.welcome h2 span {
+  color: var(--ui-muted-foreground);
+}
+.welcome > p:last-of-type {
+  margin-top: 16px;
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-base);
+  line-height: 1.75;
+}
+.document-preview pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: var(--text-base)/1.8 var(--font-body);
+  margin: 20px 0 0;
+}
+.document-preview h2 {
+  font: 600 var(--text-xl)/1.5 var(--font-display);
+  margin: 16px 0;
+}
+.document-preview p,
+.document-preview li {
+  font-size: var(--text-base);
+  line-height: 1.8;
+  color: var(--ui-secondary-foreground);
+}
+.document-preview li + li {
+  margin-top: 8px;
+}

@@ -1,0 +1,212 @@
+/**
+ * @file 定义对话 Markdown 阅读面、运行进度块与 Monaco 浮层样式。
+ * @implementation 维护 .markdown-body 排版、代码块与表格滚动、.run-progress-* 进度展示以及 Monaco 右键菜单与悬停提示可读性。
+ * @updated 2026-12-26T07:15:00-06:00
+ */
+/* Conversation reading surface */
+.markdown-body {
+  font-size: var(--text-base);
+  line-height: 1.72;
+  overflow-wrap: anywhere;
+}
+.markdown-body > :first-child {
+  margin-top: 0;
+}
+.markdown-body > :last-child {
+  margin-bottom: 0;
+}
+.markdown-body :is(p, ul, ol, blockquote, pre, .table-scroll, .code-panel) {
+  margin: 0 0 1em;
+}
+.markdown-body :is(h1, h2, h3, h4, h5, h6) {
+  margin: 1.4em 0 0.55em;
+  line-height: 1.3;
+  font-weight: 650;
+}
+.markdown-body h1 {
+  font-size: 1.5em;
+}
+.markdown-body h2 {
+  font-size: 1.28em;
+}
+.markdown-body h3 {
+  font-size: 1.12em;
+}
+.markdown-body :is(h4, h5, h6) {
+  font-size: 1em;
+}
+.markdown-body :is(ul, ol) {
+  padding-inline-start: 1.55em;
+}
+.markdown-body li + li {
+  margin-top: 0.25em;
+}
+.markdown-body li > :is(ul, ol) {
+  margin: 0.35em 0 0;
+}
+.markdown-body blockquote {
+  border-inline-start: 3px solid var(--ui-border);
+  padding-inline-start: 1em;
+  color: var(--ui-muted-foreground);
+}
+.markdown-body blockquote > :last-child {
+  margin-bottom: 0;
+}
+.markdown-body a {
+  color: var(--ui-primary);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.markdown-body :not(pre) > code {
+  background: var(--ui-muted);
+  border: 1px solid var(--ui-border-subtle);
+  padding: 0.08em 0.3em;
+  border-radius: 4px;
+  font: 0.88em var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.markdown-body .table-scroll {
+  max-width: 100%;
+  overflow: auto;
+  border: 1px solid var(--ui-border);
+  border-radius: 9px;
+}
+.markdown-body table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.93em;
+}
+.markdown-body :is(th, td) {
+  padding: 0.52em 0.8em;
+  text-align: start;
+  vertical-align: top;
+  min-width: 6rem;
+}
+.markdown-body th {
+  background: var(--ui-muted);
+  font-weight: 650;
+}
+.markdown-body tr + tr td,
+.markdown-body thead + tbody td {
+  border-top: 1px solid var(--ui-border-subtle);
+}
+.markdown-body .code-panel {
+  background: var(--ui-muted);
+  border: 1px solid var(--ui-border);
+  border-radius: 10px;
+  min-width: 0;
+}
+.markdown-body .code-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 5px 10px 5px 14px;
+  border-bottom: 1px solid var(--ui-border);
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-xs);
+}
+.markdown-body .code-toolbar button {
+  font: inherit;
+  border-radius: 5px;
+  padding: 6px 8px;
+}
+.markdown-body .code-toolbar button:hover {
+  background: var(--ui-accent);
+  color: var(--ui-primary);
+}
+.markdown-body pre {
+  overflow: auto;
+  padding: 12px 14px;
+  font: 0.87em/1.55 var(--font-mono);
+  white-space: pre;
+}
+.markdown-body .code-panel pre {
+  margin: 0;
+}
+.markdown-body hr {
+  border: 0;
+  border-top: 1px solid var(--ui-border);
+  margin: 1.4em 0;
+}
+.run-progress-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px 12px;
+}
+.run-progress-head strong {
+  color: var(--ui-foreground);
+}
+.run-progress-head span,
+.run-progress-tools,
+.run-progress-plan summary {
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-xs);
+}
+.run-progress-tools {
+  margin: 0;
+}
+.run-progress-plan summary {
+  cursor: pointer;
+  width: fit-content;
+}
+.run-progress-plan ol {
+  padding-inline-start: 19px;
+  margin-block: 5px 0;
+}
+.run-progress-plan li + li {
+  margin-top: 2px;
+}
+.run-progress-plan small {
+  margin-inline-start: 6px;
+  color: var(--ui-muted-foreground);
+}
+
+/* Primary controls stay visible while working. */
+@media (max-width: 767px) {
+  .markdown-body :is(th, td) {
+    padding-inline: 0.55em;
+  }
+}
+
+/* Guarantee opaque, theme-aligned surface for Monaco context menus even outside .monaco-editor. */
+.context-view.monaco-menu-container,
+.monaco-editor .context-view.monaco-menu-container {
+  background-color: var(--vscode-menu-background, var(--ui-card));
+  color: var(--vscode-menu-foreground, var(--ui-foreground));
+  border: 1px solid var(--vscode-menu-border, var(--ui-border));
+  border-radius: 8px;
+  box-shadow: 0 8px 24px var(--ui-shadow);
+}
+.context-view.monaco-menu-container .monaco-menu,
+.context-view.monaco-menu-container .monaco-scrollable-element {
+  background-color: var(--vscode-menu-background, var(--ui-card));
+  border-radius: 7px;
+}
+
+/* Enhanced Monaco Hover widget readability for complex type signatures and JSDoc. */
+.monaco-editor .monaco-hover {
+  border-radius: 8px;
+  box-shadow: 0 10px 28px var(--ui-shadow);
+}
+.monaco-editor .monaco-hover .hover-contents:not(.html-hover-contents) {
+  padding: 6px 10px;
+}
+.monaco-editor .monaco-hover .markdown-hover > .hover-contents:not(.code-hover-contents) {
+  max-width: min(760px, 85vw);
+  font-size: var(--text-xs);
+  line-height: 1.55;
+}
+.monaco-editor .monaco-hover .monaco-tokenized-source {
+  font-size: var(--text-xs);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.monaco-editor .monaco-hover hr {
+  margin: 6px -10px;
+  border-top: 1px solid var(--vscode-editorHoverWidget-border, var(--ui-border));
+}
+.monaco-editor .monaco-hover p {
+  margin: 6px 0;
+}

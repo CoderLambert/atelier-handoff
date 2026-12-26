@@ -1,0 +1,318 @@
+/**
+ * @file 定义文件预览容器令牌映射、共享工具栏控件与专业图片/SVG 预览样式。
+ * @implementation 将 FileVista 映射至 --ui-* 语义变量，并维护 .atelier-pro-btn、.atelier-pro-toolbar 与 .atelier-pro-image* 样式。
+ * @updated 2026-12-26T07:15:00-06:00
+ */
+.atelier-file-preview {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  color: var(--ui-foreground);
+  background: var(--ui-background);
+
+  --fv-primary: var(--ui-foreground);
+  --fv-primary-foreground: var(--ui-background);
+  --fv-muted: var(--ui-muted);
+  --fv-muted-foreground: var(--ui-muted-foreground);
+  --fv-border: var(--ui-border);
+  --fv-radius: var(--radius-sm);
+  --fv-canvas-bg: var(--ui-background);
+  --fv-toolbar-bg: var(--ui-card);
+  --fv-toolbar-fg: var(--ui-foreground);
+  --fv-code-bg: var(--ui-muted);
+  --fv-code-fg: var(--ui-foreground);
+  --fv-danger: var(--ui-destructive);
+  --fv-danger-foreground: var(--ui-destructive-foreground);
+  --fv-warning: var(--ui-warning);
+  --fv-warning-bg: var(--ui-muted);
+  --fv-warning-fg: var(--ui-foreground);
+  --fv-success: var(--ui-success);
+}
+
+.atelier-file-preview > * {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.atelier-file-preview .fv-image__toolbar,
+.atelier-file-preview .fv-svg__toolbar,
+.atelier-file-preview .fv-pdf__toolbar,
+.atelier-file-preview .fv-view-mode-bar {
+  background: var(--ui-card);
+  border-bottom-color: var(--ui-border);
+  color: var(--ui-foreground);
+}
+
+.atelier-file-preview .fv-btn {
+  color: var(--ui-foreground);
+}
+
+.atelier-file-preview .fv-btn:hover {
+  background: var(--ui-accent);
+  color: var(--ui-accent-foreground);
+}
+
+.atelier-file-preview .fv-image__canvas,
+.atelier-file-preview .fv-svg__canvas {
+  cursor: grab;
+  user-select: none;
+}
+
+.atelier-file-preview .fv-image__canvas[data-dragging='true'],
+.atelier-file-preview .fv-svg__canvas[data-dragging='true'] {
+  cursor: grabbing;
+}
+
+.atelier-file-preview .fv-video,
+.atelier-file-preview .fv-audio {
+  height: 100%;
+  background: var(--ui-background);
+  color: var(--ui-foreground);
+}
+
+.atelier-file-preview .fv-video__player {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: var(--radius-sm);
+}
+
+/* ── Shared Pro Preview Controls ────────────────────────────────────────── */
+
+.atelier-pro-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ui-foreground);
+  font-size: var(--text-xs);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.atelier-pro-btn:hover:not(:disabled) {
+  background: var(--ui-accent);
+  color: var(--ui-accent-foreground);
+}
+
+.atelier-pro-btn:focus-visible {
+  box-shadow: 0 0 0 2px var(--ui-ring, var(--ui-border));
+}
+
+.atelier-pro-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.atelier-pro-btn[data-active='true'] {
+  background: var(--ui-accent);
+  border-color: var(--ui-border);
+  color: var(--ui-accent-foreground);
+}
+
+.atelier-pro-btn--text {
+  padding: 0 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.atelier-pro-divider {
+  display: inline-block;
+  width: 1px;
+  height: 14px;
+  margin: 0 4px;
+  background: var(--ui-border);
+  flex-shrink: 0;
+}
+
+.atelier-pro-error {
+  margin: auto;
+  padding: 14px 18px;
+  border: 1px solid var(--ui-destructive);
+  border-radius: var(--radius-sm);
+  background: var(--ui-card);
+  color: var(--ui-destructive);
+  font-size: var(--text-sm);
+}
+
+.atelier-pro-loading {
+  margin: auto;
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-sm);
+}
+
+/* ── Pro Image / SVG Viewer ─────────────────────────────────────────────── */
+
+.atelier-pro-image {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: var(--ui-background);
+  color: var(--ui-foreground);
+}
+
+.atelier-pro-image__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--ui-border);
+  background: var(--ui-card);
+  flex-shrink: 0;
+  overflow-x: auto;
+}
+
+.atelier-pro-image__group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.atelier-pro-image__zoom-readout {
+  min-width: 44px;
+  text-align: center;
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-foreground);
+  user-select: none;
+}
+
+.atelier-pro-image__dims {
+  margin-left: 8px;
+  padding: 2px 7px;
+  border-radius: var(--radius-sm);
+  background: var(--ui-muted);
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.atelier-pro-image__stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  user-select: none;
+}
+
+.atelier-pro-image__stage[data-dragging='true'] {
+  cursor: grabbing;
+}
+
+.atelier-pro-image__stage[data-backdrop='checker'] {
+  background-color: var(--ui-muted);
+  background-image:
+    linear-gradient(
+      45deg,
+      color-mix(in srgb, var(--ui-foreground) 8%, transparent) 25%,
+      transparent 25%
+    ),
+    linear-gradient(
+      -45deg,
+      color-mix(in srgb, var(--ui-foreground) 8%, transparent) 25%,
+      transparent 25%
+    ),
+    linear-gradient(
+      45deg,
+      transparent 75%,
+      color-mix(in srgb, var(--ui-foreground) 8%, transparent) 75%
+    ),
+    linear-gradient(
+      -45deg,
+      transparent 75%,
+      color-mix(in srgb, var(--ui-foreground) 8%, transparent) 75%
+    );
+  background-size: 16px 16px;
+  background-position:
+    0 0,
+    0 8px,
+    8px -8px,
+    -8px 0;
+}
+
+.atelier-pro-image__stage[data-backdrop='dark'] {
+  background: color-mix(in srgb, var(--ui-foreground) 92%, var(--ui-background));
+}
+
+.atelier-pro-image__stage[data-backdrop='light'] {
+  background: color-mix(in srgb, var(--ui-background) 92%, var(--ui-card));
+}
+
+.atelier-pro-image__canvas-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  box-sizing: content-box;
+  margin: auto;
+}
+
+.atelier-pro-image__img {
+  display: block;
+  max-width: none;
+  max-height: none;
+  object-fit: contain;
+  box-shadow: 0 2px 14px color-mix(in srgb, var(--ui-foreground) 16%, transparent);
+  transition: transform 100ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .atelier-pro-btn,
+  .atelier-pro-image__img {
+    transition: none;
+  }
+}
+
+.atelier-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.atelier-pro-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--ui-border);
+  background: var(--ui-card);
+  color: var(--ui-foreground);
+  flex-shrink: 0;
+  overflow-x: auto;
+}
+
+.atelier-pro-toolbar-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.atelier-pro-meta {
+  padding: 2px 7px;
+  border-radius: var(--radius-sm);
+  background: var(--ui-muted);
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
