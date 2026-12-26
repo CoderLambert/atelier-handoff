@@ -1,7 +1,7 @@
 /**
  * @file 检查生产源码中的类型逃逸与未校验请求调用预算。
- * @implementation 解析 server、shared、desktop 与 frontend/src，统计非空断言、双重断言和 apiLegacy 调用，禁止 as never 并要求遗留预算随清理同步收紧。
- * @updated 2026-12-14T18:45:00+08:00
+ * @implementation 解析 server、shared、desktop、frontend/src 与 packages/markdown/src，统计非空断言、双重断言和 apiLegacy 调用，禁止 as never 并要求遗留预算随清理同步收紧。
+ * @updated 2026-12-25T18:35:00-08:00
  */
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
@@ -12,7 +12,13 @@ import * as t from '@babel/types';
 import { z } from 'zod';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const sourceRoots = ['server', 'shared', 'desktop', 'frontend/src'];
+export const sourceRoots: readonly string[] = [
+  'server',
+  'shared',
+  'desktop',
+  'frontend/src',
+  'packages/markdown/src',
+];
 const budgetUrl = new URL('./type-safety-legacy.json', import.meta.url);
 
 const budgetSchema = z.object({
@@ -139,16 +145,28 @@ export function checkBudget(escapes: Record<string, SourceEscapes>, budget: Budg
   return errors;
 }
 
+function runSelfTest(): void {
+  assert.ok(
+    sourceRoots.includes('packages/markdown/src'),
+    'sourceRoots must include packages/markdown/src',
+  );
+  console.log('Type safety self-test passed.');
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const escapes = await collectEscapes();
-  if (process.argv.includes('--inventory')) {
-    console.log(JSON.stringify(inventory(escapes), null, 2));
+  if (process.argv.includes('--self-test')) {
+    runSelfTest();
   } else {
-    const budget = budgetSchema.parse(JSON.parse(await readFile(budgetUrl, 'utf8')));
-    const errors = checkBudget(escapes, budget);
-    assert.equal(errors.length, 0, errors.join('\n'));
-    console.log(
-      `Type safety checked; ${Object.keys(budget.apiLegacy).length} files still use apiLegacy.`,
-    );
+    const escapes = await collectEscapes();
+    if (process.argv.includes('--inventory')) {
+      console.log(JSON.stringify(inventory(escapes), null, 2));
+    } else {
+      const budget = budgetSchema.parse(JSON.parse(await readFile(budgetUrl, 'utf8')));
+      const errors = checkBudget(escapes, budget);
+      assert.equal(errors.length, 0, errors.join('\n'));
+      console.log(
+        `Type safety checked; ${Object.keys(budget.apiLegacy).length} files still use apiLegacy.`,
+      );
+    }
   }
 }

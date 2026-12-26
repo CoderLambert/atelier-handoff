@@ -1,7 +1,7 @@
 /**
  * @file 检查前端数据请求与查询层边界。
- * @implementation 解析源码识别请求及查询调用，对照遗留清单检查新增调用，并禁止向 api() 的内联 options.body 属性传入 JSON.stringify(...)（含模板字面量、字符串拼接与 String() 包装；完整类型边界由 client.ts RejectStringBody 兜底）。
- * @updated 2026-12-25T09:22:00-08:00
+ * @implementation 解析源码识别请求及查询调用，对照遗留清单检查新增调用与陈旧豁免条目，并禁止向 api() 的内联 options.body 属性传入 JSON.stringify(...)（含模板字面量、字符串拼接与 String() 包装；完整类型边界由 client.ts RejectStringBody 兜底）。
+ * @updated 2026-12-25T18:35:00-08:00
  */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -150,6 +150,44 @@ function findApiStringifiedBodyErrors(file: string, tree: t.File): string[] {
   return found;
 }
 
+export function checkLegacyBudget(
+  oldSites: Readonly<Record<string, readonly string[]>>,
+  legacy: Readonly<Record<string, readonly string[]>>,
+): string[] {
+  const errors: string[] = [];
+  const remainingByFile = new Map<string, string[]>();
+  for (const [file, sites] of Object.entries(legacy)) {
+    remainingByFile.set(file, [...sites]);
+  }
+
+  for (const [file, sites] of Object.entries(oldSites)) {
+    const allowed = remainingByFile.get(file) ?? [];
+    for (const site of sites) {
+      const index = allowed.indexOf(site);
+      if (index >= 0) allowed.splice(index, 1);
+      else
+        errors.push(
+          `${file}: ${site.split(':')[0]} 应移入 frontend/src/use-query/<领域>/，业务编排放入功能 hook。`,
+        );
+    }
+  }
+
+  for (const [file, remaining] of remainingByFile.entries()) {
+    const original = legacy[file] ?? [];
+    if (original.length === 0) {
+      errors.push(
+        `${file}: scripts/checks/query-legacy.json 包含空的陈旧豁免条目，请运行 --inventory 清理。`,
+      );
+    } else if (remaining.length > 0) {
+      errors.push(
+        `${file}: scripts/checks/query-legacy.json 包含 ${remaining.length} 处陈旧豁免条目，请运行 --inventory 收紧。`,
+      );
+    }
+  }
+
+  return errors;
+}
+
 function runSelfTest(): void {
   const cases: ReadonlyArray<{ name: string; source: string; expectError: boolean }> = [
     {
@@ -202,12 +240,37 @@ function runSelfTest(): void {
       `self-test failed for "${testCase.name}": got ${JSON.stringify(found)}`,
     );
   }
-  console.log(`Query boundaries self-test passed (${cases.length} cases).`);
+
+  // Legacy budget stale entry checks
+  assert.deepEqual(
+    checkLegacyBudget({ 'features/a.tsx': ['fetch:1234'] }, { 'features/a.tsx': ['fetch:1234'] }),
+    [],
+  );
+  const staleFileErrors = checkLegacyBudget({}, { 'features/removed.tsx': ['fetch:dead'] });
+  assert.ok(
+    staleFileErrors.some((e) => e.includes('query-legacy.json') && e.includes('removed.tsx')),
+    `expected stale file error, got ${JSON.stringify(staleFileErrors)}`,
+  );
+  const shrunkSiteErrors = checkLegacyBudget(
+    { 'features/a.tsx': ['fetch:1234'] },
+    { 'features/a.tsx': ['fetch:1234', 'api:5678'] },
+  );
+  assert.ok(
+    shrunkSiteErrors.some((e) => e.includes('query-legacy.json') && e.includes('features/a.tsx')),
+    `expected shrunk site error, got ${JSON.stringify(shrunkSiteErrors)}`,
+  );
+  const emptyLegacyErrors = checkLegacyBudget({}, { 'features/empty.tsx': [] });
+  assert.ok(
+    emptyLegacyErrors.some((e) => e.includes('query-legacy.json') && e.includes('empty.tsx')),
+    `expected empty entry error, got ${JSON.stringify(emptyLegacyErrors)}`,
+  );
+
+  console.log(`Query boundaries self-test passed (${cases.length + 4} cases).`);
 }
 
 if (process.argv.includes('--self-test')) {
   runSelfTest();
-} else {
+} else if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const oldSites: Record<string, string[]> = {};
   const errors: string[] = [];
 
@@ -272,17 +335,7 @@ if (process.argv.includes('--self-test')) {
     const legacy = budget.parse(
       JSON.parse(await readFile(new URL('./query-legacy.json', import.meta.url), 'utf8')),
     );
-    for (const [file, sites] of Object.entries(oldSites)) {
-      const allowed = [...(legacy[file] ?? [])];
-      for (const site of sites) {
-        const index = allowed.indexOf(site);
-        if (index >= 0) allowed.splice(index, 1);
-        else
-          errors.push(
-            `${file}: ${site.split(':')[0]} 应移入 frontend/src/use-query/<领域>/，业务编排放入功能 hook。`,
-          );
-      }
-    }
+    errors.push(...checkLegacyBudget(oldSites, legacy));
     assert.equal(errors.length, 0, errors.join('\n'));
     console.log(
       `Query boundaries checked; ${Object.keys(oldSites).length} legacy files tracked for migration.`,

@@ -1,11 +1,12 @@
 /**
  * @file 检查项目架构规则、共享动作注册完整性与源码边界。
- * @implementation 验证规则引用、路径范围与源码扩展名，校验 shared/actions 领域文件聚合、ID/词条/中英文工具描述及 inputShape 参数描述，并执行导入与数据库边界检查。
- * @updated 2026-12-21T08:35:00-08:00
+ * @implementation 全量扫描 .claude/rules/*.md 校验规则引用、路径范围与源码扩展名，校验 shared/actions 与 shared/plugins 聚合、全 server/ 裸 fs.watch 禁令，并执行导入与数据库边界检查。
+ * @updated 2026-12-25T18:38:00-08:00
  */
 import assert from 'node:assert/strict';
-import { access, readdir, readFile } from 'node:fs/promises';
-import { matchesGlob, relative, resolve } from 'node:path';
+import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join, matchesGlob, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseDocument } from 'yaml';
 import { z } from 'zod';
@@ -15,12 +16,18 @@ import { checkImportBoundaries } from './import-boundaries.mjs';
 import { checkDatabaseBoundaries } from './database-boundaries.mjs';
 
 const defaultRoot = fileURLToPath(new URL('../../', import.meta.url));
-const rules = {
+const PROJECT_WIDE_RULES = new Set(['technical-decisions', 'repo-structure']);
+const ruleExamples: Readonly<Record<string, readonly string[]>> = {
   frontend: ['frontend/src/app/workspace/workspace.tsx', 'packages/markdown/src/index.tsx'],
   'component-ui': [
     'frontend/src/components/ui/dialog.tsx',
     'frontend/src/features/chat/composer/composer.tsx',
     'frontend/src/styles.css',
+  ],
+  genui: [
+    'shared/ui-catalog/catalog.ts',
+    'frontend/src/features/chat/genui/registry.tsx',
+    'server/modules/runs/mcp-tools/ui-tools.ts',
   ],
   desktop: [
     'desktop/main.mts',
@@ -266,6 +273,73 @@ export async function checkWorkbenchPlugins(
   return errors;
 }
 
+export async function checkRuleFiles(
+  root: string,
+  examplesByRule: Readonly<Record<string, readonly string[]>> = ruleExamples,
+): Promise<{ checkedCount: number; errors: string[] }> {
+  const errors: string[] = [];
+  const agents = await readFile(resolve(root, 'AGENTS.md'), 'utf8');
+  const rulesDir = resolve(root, '.claude/rules');
+  const entries = (await readdir(rulesDir, { withFileTypes: true }))
+    .filter((entry) => entry.isFile() && entry.name.endsWith('.md'))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  const scope = z.object({ paths: z.array(z.string().min(1)).nonempty() }).strict();
+  const seenDomains = new Set<string>();
+
+  for (const entry of entries) {
+    const domain = entry.name.slice(0, -'.md'.length);
+    seenDomains.add(domain);
+    const relPath = `.claude/rules/${entry.name}`;
+    if (!agents.includes(relPath)) {
+      errors.push(`AGENTS.md must link ${relPath}`);
+    }
+    const source = await readFile(resolve(rulesDir, entry.name), 'utf8');
+    if (PROJECT_WIDE_RULES.has(domain)) {
+      if (source.startsWith('---')) {
+        errors.push(`${relPath}: project-wide rule must not declare paths frontmatter.`);
+      }
+      continue;
+    }
+
+    const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---\r?\n/.exec(source)?.[1];
+    if (!frontmatter) {
+      errors.push(`Missing paths frontmatter in ${relPath}`);
+      continue;
+    }
+    const doc = parseDocument(frontmatter);
+    if (doc.errors.length > 0) {
+      errors.push(`Invalid YAML in ${relPath}: ${doc.errors.map((e) => e.message).join('; ')}`);
+      continue;
+    }
+    const parsed = scope.safeParse(doc.toJS());
+    if (!parsed.success) {
+      errors.push(`Invalid paths schema in ${relPath}: ${parsed.error.message}`);
+      continue;
+    }
+    const examples = examplesByRule[domain] ?? [];
+    for (const example of examples) {
+      try {
+        await access(resolve(root, example));
+      } catch {
+        errors.push(`${relPath}: example file ${example} does not exist.`);
+        continue;
+      }
+      if (!parsed.data.paths.some((pattern) => matchesGlob(example, pattern))) {
+        errors.push(`${relPath} does not cover ${example}`);
+      }
+    }
+  }
+
+  for (const required of PROJECT_WIDE_RULES) {
+    if (!seenDomains.has(required)) {
+      errors.push(`Missing project-wide rule .claude/rules/${required}.md`);
+    }
+  }
+
+  return { checkedCount: entries.length, errors };
+}
+
 export async function checkMaturePlatformGuardrails(root: string): Promise<string[]> {
   const errors: string[] = [];
 
@@ -294,18 +368,23 @@ export async function checkMaturePlatformGuardrails(root: string): Promise<strin
     }
   });
 
-  // 2. Forbid raw node:fs / fs / node:fs/promises watch() in server/runtime (must use chokidar).
-  await scanDir('server/runtime', (fileRel, content) => {
+  // 2. Forbid raw node:fs / fs / node:fs/promises watch() across entire server/ (must use chokidar).
+  await scanDir('server', (fileRel, content) => {
     const hasNamedFsWatch =
       /import\s*\{[^}]*\bwatch\b[^}]*\}\s*from\s*['"](?:node:)?fs(?:\/promises)?['"]/.test(content);
-    const nsMatch =
-      /import\s+(?:\*\s+as\s+)?(\w+)\s+from\s*['"](?:node:)?fs(?:\/promises)?['"]/.exec(content);
-    const hasNamespaceFsWatch = Boolean(
-      nsMatch?.[1] && new RegExp(`\\b${nsMatch[1]}\\.watch\\s*\\(`).test(content),
+    const nsMatches = content.matchAll(
+      /import\s+(?:\*\s+as\s+)?(\w+)\s+from\s*['"](?:node:)?fs(?:\/promises)?['"]/g,
     );
+    let hasNamespaceFsWatch = false;
+    for (const match of nsMatches) {
+      if (match[1] && new RegExp(`\\b${match[1]}\\.watch\\s*\\(`).test(content)) {
+        hasNamespaceFsWatch = true;
+        break;
+      }
+    }
     if (hasNamedFsWatch || hasNamespaceFsWatch) {
       errors.push(
-        `${fileRel}: raw node:fs watch() is forbidden in server/runtime; use chokidar for atomic-save safe file watching.`,
+        `${fileRel}: raw node:fs watch() is forbidden in server/; use chokidar for atomic-save safe file watching.`,
       );
     }
   });
@@ -313,36 +392,78 @@ export async function checkMaturePlatformGuardrails(root: string): Promise<strin
   return errors;
 }
 
+async function runSelfTest(): Promise<void> {
+  const tempRoot = await mkdtemp(join(tmpdir(), 'atelier-arch-selftest-'));
+  try {
+    const write = async (rel: string, content: string) => {
+      const full = join(tempRoot, rel);
+      await mkdir(dirname(full), { recursive: true });
+      await writeFile(full, content);
+    };
+    await write(
+      'AGENTS.md',
+      '# Agents\n- .claude/rules/technical-decisions.md\n- .claude/rules/repo-structure.md\n- .claude/rules/genui.md\n',
+    );
+    await write('.claude/rules/technical-decisions.md', '# Decisions\n');
+    await write('.claude/rules/repo-structure.md', '# Project-wide rule\n');
+    await write(
+      '.claude/rules/genui.md',
+      '---\npaths:\n  - "shared/ui-catalog/**/*"\n---\n# GenUI\n',
+    );
+    await write('.claude/rules/unlinked.md', '---\npaths:\n  - "server/**/*"\n---\n# Unlinked\n');
+    await write('shared/ui-catalog/catalog.ts', 'export {};\n');
+
+    const ruleRes = await checkRuleFiles(tempRoot, {
+      genui: ['shared/ui-catalog/catalog.ts'],
+    });
+    assert.equal(ruleRes.checkedCount, 4);
+    assert.ok(
+      ruleRes.errors.some((e) => e.includes('.claude/rules/unlinked.md')),
+      `expected unlinked rule error, got ${JSON.stringify(ruleRes.errors)}`,
+    );
+
+    await write('frontend/src/ok.ts', 'export {};\n');
+    await write('server/runtime/ok.ts', 'export {};\n');
+    await write(
+      'server/modules/demo/watcher.ts',
+      `import { watch } from 'node:fs';\nwatch('.');\n`,
+    );
+    await write(
+      'server/modules/demo/multi-import.ts',
+      `import fsPromises from 'node:fs/promises';\nimport fs from 'node:fs';\nvoid fsPromises;\nfs.watch('.');\n`,
+    );
+    await write(
+      'server/http/demo/route.ts',
+      `import * as fs from 'node:fs/promises';\nfs.watch('.');\n`,
+    );
+    const guardErrors = await checkMaturePlatformGuardrails(tempRoot);
+    assert.ok(
+      guardErrors.some((e) => e.includes('server/modules/demo/watcher.ts')),
+      `expected server/modules fs.watch error, got ${JSON.stringify(guardErrors)}`,
+    );
+    assert.ok(
+      guardErrors.some((e) => e.includes('server/http/demo/route.ts')),
+      `expected server/http fs.watch error, got ${JSON.stringify(guardErrors)}`,
+    );
+    assert.ok(
+      guardErrors.some((e) => e.includes('server/modules/demo/multi-import.ts')),
+      `expected multi-import fs.watch error, got ${JSON.stringify(guardErrors)}`,
+    );
+    console.log('Architecture self-test passed.');
+  } finally {
+    await rm(tempRoot, { recursive: true, force: true });
+  }
+}
+
 async function main() {
+  if (process.argv.includes('--self-test')) {
+    await runSelfTest();
+    return;
+  }
   const claude = await readFile(resolve(defaultRoot, 'CLAUDE.md'), 'utf8');
   assert.match(claude, /^@AGENTS\.md$/m, 'CLAUDE.md must load the project-wide instructions');
-  const agents = await readFile(resolve(defaultRoot, 'AGENTS.md'), 'utf8');
-  const decisions = await readFile(
-    resolve(defaultRoot, '.claude/rules/technical-decisions.md'),
-    'utf8',
-  );
-  assert.ok(
-    !decisions.startsWith('---') && agents.includes('.claude/rules/technical-decisions.md'),
-    'Architecture research guidance must apply project-wide',
-  );
-  const scope = z.object({ paths: z.array(z.string().min(1)).nonempty() }).strict();
-  for (const [domain, examples] of Object.entries(rules)) {
-    const path = `.claude/rules/${domain}.md`;
-    assert.ok(agents.includes(path), `AGENTS.md must link ${path}`);
-    const source = await readFile(resolve(defaultRoot, path), 'utf8');
-    const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---\r?\n/.exec(source)?.[1];
-    assert.ok(frontmatter, `Missing paths frontmatter in ${path}`);
-    const doc = parseDocument(frontmatter);
-    assert.equal(doc.errors.length, 0, `Invalid YAML in ${path}`);
-    const { paths } = scope.parse(doc.toJS());
-    for (const example of examples) {
-      await access(resolve(defaultRoot, example));
-      assert.ok(
-        paths.some((pattern) => matchesGlob(example, pattern)),
-        `${path} does not cover ${example}`,
-      );
-    }
-  }
+  const ruleCheck = await checkRuleFiles(defaultRoot);
+  assert.equal(ruleCheck.errors.length, 0, ruleCheck.errors.join('\n'));
 
   // Workbench code is authored in TypeScript. Platform manifests and built assets have their own formats.
   const sourceDirs = [
@@ -374,7 +495,7 @@ async function main() {
   ];
   assert.equal(errors.length, 0, errors.join('\n'));
   console.log(
-    `Checked ${Object.keys(rules).length} rule scopes, workbench action & plugin registries, source and import boundaries, and database access sites.`,
+    `Checked ${ruleCheck.checkedCount} rule files, workbench action & plugin registries, source and import boundaries, and database access sites.`,
   );
 }
 
