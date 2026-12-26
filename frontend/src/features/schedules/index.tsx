@@ -1,7 +1,7 @@
 /**
  * @file 提供工作台自动化定时任务的全局管理页面。
  * @implementation 采用 AI/脚本双 Tab 分类、左侧健康度双行紧凑卡片（含悬停快跑）、右侧四格核心状态摘要条与可折叠运行时间线。
- * @updated 2026-12-02T09:10:00-06:00
+ * @updated 2026-12-26T12:20:00-06:00
  */
 import { useMemo, useState } from 'react';
 import {
@@ -658,4 +658,4 @@ export {
   parseScheduledTaskFromTool,
   formatScheduleSummary,
 } from './card';
-export * from './panel';
+export { ScheduleInspectorPanel } from './panel';

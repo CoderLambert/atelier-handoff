@@ -1,7 +1,7 @@
 /**
  * @file 验证跨层导入、宿主循环、共享动作纯声明约束和运行时入口边界。
  * @implementation 在临时源码树中覆盖解析规则、允许的依赖方向、循环检查扩展、shared/actions 白名单与热点文件行数上限。
- * @updated 2026-12-26T11:09:00-06:00
+ * @updated 2026-12-26T12:22:00-06:00
  */
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -298,7 +298,7 @@ test('shared/actions enforces pure imports, no barrel back-imports, 120-line lim
     await check({
       'shared/actions/types.ts': lines(180),
       'shared/actions/git.ts': `import { z } from 'zod'; import './types.js'; export const ok = z.string();`,
-      'shared/actions/index.ts': `export * from './types.js'; export * from './git.js';`,
+      'shared/actions/index.ts': `export { type Action } from './types.js'; export { gitAction } from './git.js';`,
     }),
     [],
   );
@@ -587,4 +587,16 @@ test('plugin import guard rejects escaping relative paths and host internal alia
     errors.join('\n'),
   );
   assert.equal(errors.filter((e) => e.includes('ok.tsx')).length, 0, errors.join('\n'));
+});
+
+test('no-export-star guard rejects wildcard re-exports in core production source while allowing explicit named exports', async () => {
+  const errors = await check({
+    'server/modules/demo/types.ts': 'export type Demo = string;',
+    'server/modules/demo/index.ts': `export * from './types.js';`,
+    'frontend/src/features/demo/types.ts': 'export type UiDemo = string;',
+    'frontend/src/features/demo/index.ts': `export type { UiDemo } from './types';`,
+  });
+  const starErrors = errors.filter((e) => e.includes('wildcard re-export'));
+  assert.equal(starErrors.length, 1, errors.join('\n'));
+  assert.ok(starErrors[0]?.includes('server/modules/demo/index.ts:1'));
 });

@@ -1,7 +1,7 @@
 /**
  * @file 提供应用级 Skill 与项目扩展管理页面。
  * @implementation 分开管理应用库、本机继承和旧项目 Skill 复制，保留项目命令、MCP 和 Hooks 的入口。
- * @updated 2026-11-30T02:06:00+08:00
+ * @updated 2026-12-26T12:20:00-06:00
  */
 import { useCallback, useState } from 'react';
 import { Copy, FolderPlus, Monitor, Puzzle } from 'lucide-react';
@@ -168,9 +168,59 @@ export default function ExtensionsPage({ projects, projectId, onStartSkill }: Ex
   );
 }
 
-export * from './api';
+export {
+  allowsAuto,
+  autoEnabled,
+  endpoint,
+  extensionDetail,
+  extensionKeys,
+  extensionMutationOptions,
+  extensionPickerKeys,
+  extensionsQuery,
+  globalSkillScope,
+  invalidateExtensionPickers,
+  isConflict,
+  kinds,
+  messageOf,
+  pickerCatalogItems,
+  returnedItem,
+  testLabels,
+  useDiscoverExternalMcps,
+  useExtensionCache,
+  useExtensionMutation,
+  useExtensionPickerCatalog,
+  useExtensions,
+  useInvalidateExtensionPickers,
+  useParseExternalMcp,
+  useSaveSkillToolBindings,
+  useScopedExtensions,
+  useSkillHubSearch,
+  useSkillToolBindings,
+  useTestMcpExtension,
+  type ExtensionKind,
+  type ExtensionScope,
+  type ItemResponse,
+  type MarkdownExtension,
+  type McpAdapterCandidate,
+  type McpAdapterSource,
+  type McpDiscoverSourceResult,
+  type McpExtension,
+  type PublicEntry,
+  type SkillHubItem,
+  type StartInstalledSkill,
+  type StartSkill,
+  type TestResult,
+} from './api';
 export { ExtensionPicker, type ExtensionPickerHandle } from './picker/picker';
 export { DraftSessionSkills, SessionSkillsControl } from './session-skills';
 export { useSessionSkills } from './use-session-skills';
-export * from './inheritance/model';
+export {
+  addDraftSkill,
+  canRestrictSkill,
+  canSelectSkill,
+  draftSelectionLimit,
+  isCurrentSkillSelection,
+  recordedOnRun,
+  removeDraftSkill,
+} from './inheritance/model';
 export type { PickerShortcutItem } from './picker/types';

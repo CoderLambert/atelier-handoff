@@ -1,7 +1,7 @@
 /**
  * @file 呈现按主会话挂载的侧边对话面板。
  * @implementation 显示自动进入的侧聊、标签切换和紧凑的加载与错误提示。
- * @updated 2026-12-13T23:34:00-08:00
+ * @updated 2026-12-26T12:20:00-06:00
  */
 import { useRef } from 'react';
 import { MessagesSquare } from 'lucide-react';
@@ -123,4 +123,4 @@ function SideChatPanelContent(props: SideChatPanelProps) {
     </section>
   );
 }
-export * from './types';
+export type { SideChatAnchorIntent, SideChatPanelProps } from './types';
