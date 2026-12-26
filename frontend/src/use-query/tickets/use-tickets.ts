@@ -1,7 +1,7 @@
 /**
  * @file 提供项目工单列表的 TanStack Query 查询钩子。
  * @implementation 封装 GET /api/tickets，返回工单列表及实时待介入角标计数。
- * @updated 2026-12-07T07:26:00-06:00
+ * @updated 2026-12-25T18:42:00-08:00
  */
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import { ticketListResponseSchema } from '@shared/tickets/types';
@@ -13,6 +13,7 @@ export type { TicketDetailResponse, TicketListResponse } from '@shared/tickets/t
 export const ticketsQuery = (projectId?: string) =>
   queryOptions({
     queryKey: ticketKeys.list(projectId),
+    meta: { refreshOnSseReconnect: true },
     queryFn: ({ signal }) =>
       api(ticketListEndpoint(projectId), { signal, schema: ticketListResponseSchema }),
   });

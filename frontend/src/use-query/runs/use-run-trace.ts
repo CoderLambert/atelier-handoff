@@ -1,7 +1,7 @@
 /**
  * @file 查询运行事件轨迹。
  * @implementation 按运行 ID 请求事件及总数，并将取消信号传给接口。
- * @updated 2026-11-20T14:44:21+08:00
+ * @updated 2026-12-25T18:42:00-08:00
  */
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
@@ -18,6 +18,7 @@ export type RunTraceResponse = z.infer<typeof runTraceResponseSchema>;
 export const runTraceQuery = (runId: string) =>
   queryOptions({
     queryKey: runKeys.trace(runId),
+    meta: { refreshOnSseReconnect: true },
     queryFn: ({ signal }) =>
       api(`/api/runs/${encodeURIComponent(runId)}/trace`, {
         signal,

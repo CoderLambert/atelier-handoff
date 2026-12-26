@@ -1,7 +1,7 @@
 /**
  * @file 读取工作台插件通用 KV 存储（PluginStorage）指定作用域下的条目列表。
  * @implementation 通过 GET /api/plugins/:pluginId/storage 接口按全局或项目作用域查询 JSON 条目，支持前缀过滤与非 React 复用函数导出。
- * @updated 2026-12-17T16:50:00+08:00
+ * @updated 2026-12-25T18:42:00-08:00
  */
 import { useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
@@ -42,6 +42,7 @@ export function usePluginStorage(
   const scope = pluginStorageScopeForProject(projectId);
   return useQuery({
     queryKey: pluginKeys.storage(pluginId, scope, options?.prefix),
+    meta: { refreshOnSseReconnect: true },
     enabled: Boolean(pluginId) && (options?.enabled ?? true),
     queryFn: ({ signal }) =>
       fetchPluginStorageItems(pluginId, scope, { prefix: options?.prefix, signal }),

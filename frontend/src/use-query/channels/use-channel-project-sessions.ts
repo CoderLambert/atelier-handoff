@@ -1,7 +1,7 @@
 /**
  * @file 读取指定项目的可选活动会话。
  * @implementation 通过项目引用接口分页查询，以项目为缓存键并向每一页传递取消信号。
- * @updated 2026-11-30T18:22:00+08:00
+ * @updated 2026-12-25T18:42:00-08:00
  */
 import { useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
@@ -22,6 +22,7 @@ const pageSchema = z.object({
 export function useChannelProjectSessions(projectId: string | null) {
   return useQuery({
     queryKey: channelKeys.projectSessionChoices(projectId),
+    meta: { refreshOnSseReconnect: true },
     enabled: projectId !== null,
     queryFn: async ({ signal }) => {
       if (projectId === null) return [];

@@ -1,7 +1,7 @@
 /**
  * @file 查询交付物分页列表。
  * @implementation 按项目、会话和分页条件构造可取消查询，未提供筛选条件时跳过请求。
- * @updated 2026-11-20T14:44:21+08:00
+ * @updated 2026-12-25T18:42:00-08:00
  */
 import { queryOptions, skipToken, useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
@@ -18,6 +18,7 @@ const artifactPageSchema = z.object({
 export const artifactsQuery = (filters: ArtifactListFilters | undefined) =>
   queryOptions({
     queryKey: artifactKeys.list(filters),
+    meta: { refreshOnSseReconnect: true },
     queryFn: !filters
       ? skipToken
       : ({ signal }) => {

@@ -1,12 +1,12 @@
 /**
- * @file 订阅运行事件并刷新工作台数据，同时安全分发实时 UI 动作意图。
- * @implementation 从游标建立 SSE，合并查询失效请求并分发结束通知；对 ui.action 执行实时游标水位、时效窗口与当前会话三重校验以防止断线重连回放。
- * @updated 2026-12-23T18:17:00-08:00
+ * @file 订阅运行事件并刷新工作台数据，同时安全分发实时 UI 动作意图与通知。
+ * @implementation 从游标建立 SSE，基于 TanStack Query meta.refreshOnSseReconnect predicate 执行重连全域刷新，按 hash 维护单次 dirtyAfterInflight 标记消除 180ms 忙等，并以重连水位线与空 lastEventId 边界保护弹窗/TTS 与事件投递。
+ * @updated 2026-12-25T18:56:00-08:00
  */
 import { useEffect, useEffectEvent } from 'react';
 import { publishEditorExtensionsUpdatedEvent } from './editor-extensions/events-bus';
 import { publishLspDiagnosticsEvent, publishLspProgressEvent } from './lsp/events-bus';
-import type { QueryClient } from '@tanstack/react-query';
+import type { Query, QueryClient, QueryFilters, QueryKey } from '@tanstack/react-query';
 import { uiActionEventPayloadSchema, type UiActionEventPayload } from '@shared/actions';
 import type { RunEvent, RunStatus } from '@shared/types';
 import { channelIdSchema } from '@shared/channels/channels';
@@ -28,7 +28,104 @@ import { actions, store } from './store';
 
 export { keys } from '@/use-query/workspace/keys';
 
+declare module '@tanstack/react-query' {
+  interface Register {
+    queryMeta: {
+      refreshOnSseReconnect?: boolean;
+    };
+  }
+}
+
 const UI_ACTION_MAX_AGE_MS = 15_000;
+const SSE_RECONNECT_REFRESH_HASH = '__sse_reconnect_visible__';
+
+type RefreshKey = readonly [string, ...unknown[]];
+
+interface RefreshTarget {
+  readonly filters: QueryFilters;
+}
+
+const SSE_RECONNECT_FALLBACK_PREFIXES: readonly RefreshKey[] = [
+  keys.bootstrap,
+  keys.sessions,
+  keys.runs,
+  keys.artifacts,
+  keys.trace,
+  keys.schedules,
+  channelKeys.all,
+  sideChatKeys.all,
+  branchWaveKeys.all,
+  ticketKeys.all,
+  pluginKeys.all,
+  ['snapshot'],
+];
+
+function matchesQueryKeyPrefix(queryKey: QueryKey, prefix: RefreshKey): boolean {
+  if (queryKey.length < prefix.length) return false;
+  return prefix.every((segment, index) => queryKey[index] === segment);
+}
+
+export function shouldRefreshQueryOnSseReconnect(query: Query): boolean {
+  const flag = query.meta?.refreshOnSseReconnect;
+  if (flag === false) return false;
+  if (flag === true) return true;
+  return SSE_RECONNECT_FALLBACK_PREFIXES.some((prefix) =>
+    matchesQueryKeyPrefix(query.queryKey, prefix),
+  );
+}
+
+type ParsedEventId =
+  | { readonly kind: 'empty' }
+  | { readonly kind: 'invalid' }
+  | { readonly kind: 'number'; readonly value: number };
+
+function parseLastEventId(lastEventId: string | undefined): ParsedEventId {
+  if (typeof lastEventId !== 'string') return { kind: 'empty' };
+  const trimmed = lastEventId.trim();
+  if (!trimmed) return { kind: 'empty' };
+  const parsed = Number(trimmed);
+  if (!Number.isSafeInteger(parsed) || parsed < 0) return { kind: 'invalid' };
+  return { kind: 'number', value: parsed };
+}
+
+function parseCursorResetEvent(event: MessageEvent): number {
+  const parsedId = parseLastEventId(event.lastEventId);
+  if (parsedId.kind === 'number') return parsedId.value;
+  if (typeof event.data === 'string' && event.data.trim()) {
+    try {
+      const parsed: unknown = JSON.parse(event.data);
+      if (typeof parsed === 'object' && parsed !== null && 'cursor' in parsed) {
+        const cursorValue = (parsed as { readonly cursor?: unknown }).cursor;
+        if (
+          typeof cursorValue === 'number' &&
+          Number.isSafeInteger(cursorValue) &&
+          cursorValue >= 0
+        ) {
+          return cursorValue;
+        }
+      }
+    } catch {
+      // Ignore malformed cursor-reset payloads.
+    }
+  }
+  return 0;
+}
+
+function isLiveNotificationEvent(
+  event: RunEvent,
+  eventId: number | null,
+  minLiveEventId: number,
+  reconnectWatermarkMs: number | null,
+): boolean {
+  if (eventId !== null && eventId <= minLiveEventId) return false;
+  if (reconnectWatermarkMs !== null) {
+    const eventAtMs = Date.parse(event.at);
+    if (Number.isFinite(eventAtMs) && eventAtMs <= reconnectWatermarkMs) {
+      return false;
+    }
+  }
+  return true;
+}
 
 export function shouldAcceptLiveUiActionEvent(
   event: RunEvent,
@@ -52,7 +149,6 @@ export function shouldAcceptLiveUiActionEvent(
   return parsed.success ? parsed.data : null;
 }
 
-type RefreshKey = readonly [string, ...unknown[]];
 export function useRunEvents(client: QueryClient, cursor?: number, viewedSessionId?: string) {
   const ready = cursor !== undefined;
   const markUnseenOutcome = useEffectEvent((event: RunEvent) => {
@@ -66,8 +162,8 @@ export function useRunEvents(client: QueryClient, cursor?: number, viewedSession
       store.dispatch(actions.markRunOutcome({ sessionId: event.sessionId, status }));
     }
   });
-  const dispatchLiveRunFinished = useEffectEvent((event: RunEvent, minLiveEventId: number) => {
-    if (event.id <= minLiveEventId) return;
+  const dispatchLiveRunFinished = useEffectEvent((event: RunEvent, isLive: boolean) => {
+    if (!isLive) return;
     if (!viewedSessionId || event.sessionId !== viewedSessionId) return;
     const status = (event.payload as { status?: RunStatus } | undefined)?.status;
     if (status !== 'completed') return;
@@ -98,56 +194,74 @@ export function useRunEvents(client: QueryClient, cursor?: number, viewedSession
     if (!ready) return;
     let latest = cursor ?? 0;
     let minLiveEventId = latest;
+    let hasOpenedOnce = false;
+    let reconnectWatermarkMs: number | null = null;
+    let serverClockOffsetMs: number | null = null;
     let disposed = false;
+    const estimateServerNowMs = () =>
+      serverClockOffsetMs !== null ? Date.now() - serverClockOffsetMs : Date.now();
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const pending = new Map<string, RefreshKey>();
+    const pending = new Map<string, RefreshTarget>();
     const running = new Set<string>();
+    const dirtyAfterInflight = new Map<string, RefreshTarget>();
     const source = new EventSource(`/api/events?after=${latest}`);
     function scheduleRefresh() {
       if (disposed || timer || ![...pending.keys()].some((hash) => !running.has(hash))) return;
       timer = setTimeout(() => {
         timer = undefined;
-        for (const [hash, key] of pending) {
+        for (const [hash, target] of [...pending.entries()]) {
           if (running.has(hash)) continue;
           pending.delete(hash);
           running.add(hash);
-          const alreadyFetching = client.isFetching({ queryKey: key }) > 0;
-          // An event can arrive after an in-flight request captured an older snapshot.
-          void client.invalidateQueries({ queryKey: key }, { cancelRefetch: false }).finally(() => {
-            running.delete(hash);
-            if (disposed) return;
-            if (alreadyFetching) pending.set(hash, key);
-            scheduleRefresh();
-          });
+          void client
+            .invalidateQueries(target.filters, { cancelRefetch: false })
+            .catch(() => {})
+            .finally(() => {
+              running.delete(hash);
+              if (disposed) return;
+              const dirtyTarget = dirtyAfterInflight.get(hash);
+              if (dirtyTarget) {
+                dirtyAfterInflight.delete(hash);
+                pending.set(hash, dirtyTarget);
+              }
+              scheduleRefresh();
+            });
         }
       }, 180);
     }
-    function schedule(...queryKeys: RefreshKey[]) {
-      queryKeys.forEach((queryKey) => pending.set(JSON.stringify(queryKey), queryKey));
+    function enqueueTarget(hash: string, target: RefreshTarget) {
+      if (running.has(hash)) {
+        dirtyAfterInflight.set(hash, target);
+        return;
+      }
+      pending.set(hash, target);
       scheduleRefresh();
     }
+    function schedule(...queryKeys: RefreshKey[]) {
+      queryKeys.forEach((queryKey) => {
+        enqueueTarget(JSON.stringify(queryKey), { filters: { queryKey } });
+      });
+    }
     function refreshVisible() {
-      schedule(
-        keys.bootstrap,
-        keys.sessions,
-        keys.runs,
-        keys.artifacts,
-        keys.trace,
-        keys.schedules,
-        channelKeys.all,
-        sideChatKeys.all,
-        branchWaveKeys.all,
-        ['snapshot'],
-      );
+      enqueueTarget(SSE_RECONNECT_REFRESH_HASH, {
+        filters: { predicate: shouldRefreshQueryOnSseReconnect },
+      });
     }
     source.onopen = () => {
       store.dispatch(actions.setConnected(true));
+      minLiveEventId = Math.max(minLiveEventId, latest);
+      if (hasOpenedOnce) {
+        reconnectWatermarkMs = estimateServerNowMs();
+      }
+      hasOpenedOnce = true;
       refreshVisible();
     };
     source.onerror = () => store.dispatch(actions.setConnected(false));
     source.addEventListener('cursor-reset', (event) => {
-      latest = Number((event as MessageEvent).lastEventId) || 0;
-      minLiveEventId = latest;
+      const resetCursor = parseCursorResetEvent(event as MessageEvent);
+      latest = resetCursor;
+      minLiveEventId = resetCursor;
+      reconnectWatermarkMs = estimateServerNowMs();
       refreshVisible();
     });
     source.addEventListener('lsp.diagnostics', (event) => {
@@ -184,22 +298,48 @@ export function useRunEvents(client: QueryClient, cursor?: number, viewedSession
       }
     });
     source.onmessage = (message) => {
-      const id = Number(message.lastEventId);
-      if (!Number.isSafeInteger(id) || id <= latest) return;
-      latest = id;
+      const parsedLastEventId = parseLastEventId(message.lastEventId);
+      if (parsedLastEventId.kind === 'invalid') return;
+      if (parsedLastEventId.kind === 'number' && parsedLastEventId.value <= latest) return;
       let event: RunEvent;
       try {
         event = JSON.parse(message.data) as RunEvent;
       } catch {
         return;
       }
+      let resolvedEventId: number | null = null;
+      if (parsedLastEventId.kind === 'number') {
+        resolvedEventId = parsedLastEventId.value;
+        latest = resolvedEventId;
+      } else if (typeof event?.id === 'number' && Number.isSafeInteger(event.id) && event.id > 0) {
+        if (event.id <= latest) return;
+        resolvedEventId = event.id;
+        latest = resolvedEventId;
+      }
       if (event?.type === 'session.deletion.accepted') {
         acceptSessionDeletionEvent(client, event.payload);
         return;
       }
       if (!event || typeof event.type !== 'string') return;
+      const isLiveEvent = isLiveNotificationEvent(
+        event,
+        resolvedEventId,
+        minLiveEventId,
+        reconnectWatermarkMs,
+      );
+      if (isLiveEvent) {
+        const eventAtMs = Date.parse(event.at);
+        if (reconnectWatermarkMs !== null) {
+          reconnectWatermarkMs = null;
+        }
+        if (Number.isFinite(eventAtMs)) {
+          serverClockOffsetMs = Date.now() - eventAtMs;
+        }
+      }
       if (event.type === 'ui.action') {
-        dispatchLiveUiAction(event, minLiveEventId);
+        if (isLiveEvent) {
+          dispatchLiveUiAction(event, minLiveEventId);
+        }
         return;
       }
       if (event.sessionId) schedule(keys.snapshot(event.sessionId));
@@ -241,7 +381,7 @@ export function useRunEvents(client: QueryClient, cursor?: number, viewedSession
           finished &&
           (payload?.notify === true ||
             (payload?.status === 'completed' && payload?.notifyPolicy !== 'never'));
-        if (shouldPopup) {
+        if (shouldPopup && isLiveEvent) {
           notifyScheduledTaskResult({
             taskTitle: payload?.taskTitle,
             status: payload?.status,
@@ -256,11 +396,13 @@ export function useRunEvents(client: QueryClient, cursor?: number, viewedSession
       }
       if (event.type === 'run.finished') {
         markUnseenOutcome(event);
-        dispatchLiveRunFinished(event, minLiveEventId);
-        notifyRunFinished(
-          (event.payload as { status?: RunStatus } | undefined)?.status,
-          event.sessionId,
-        );
+        dispatchLiveRunFinished(event, isLiveEvent);
+        if (isLiveEvent) {
+          notifyRunFinished(
+            (event.payload as { status?: RunStatus } | undefined)?.status,
+            event.sessionId,
+          );
+        }
       }
       if (event.type === 'session.deleted' && typeof event.payload?.sessionId === 'string') {
         store.dispatch(actions.acknowledgeRunOutcome(event.payload.sessionId));
@@ -316,6 +458,7 @@ export function useRunEvents(client: QueryClient, cursor?: number, viewedSession
       clearTimeout(timer);
       source.close();
       pending.clear();
+      dirtyAfterInflight.clear();
       store.dispatch(actions.setConnected(false));
     };
     // The initial cursor comes from bootstrap. EventSource owns the live cursor after opening.

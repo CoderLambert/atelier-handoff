@@ -1,7 +1,7 @@
 /**
  * @file 获取会话、工作树及执行快照。
  * @implementation 使用统一会话键和有界请求，运行期间轮询以补齐失联的事件。
- * @updated 2026-12-14T06:52:00-08:00
+ * @updated 2026-12-25T18:42:00-08:00
  */
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import { api } from '@/api/client';
@@ -12,6 +12,7 @@ import { sessionKeys } from './keys';
 export function sessionSnapshotOptions(sessionId?: string) {
   return queryOptions({
     queryKey: sessionKeys.snapshot(sessionId),
+    meta: { refreshOnSseReconnect: true },
     enabled: Boolean(sessionId),
     queryFn: ({ signal }) =>
       api('/api/sessions/' + encodeURIComponent(sessionId ?? ''), {
