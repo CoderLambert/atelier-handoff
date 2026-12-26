@@ -1,7 +1,7 @@
 /**
  * @file 只读 TAR / TAR.GZ 流式扫描与单条目提取实现。
  * @implementation 支持 USTAR、GNU base-256、GNU LongLink 与字节精确 UTF-8 PAX 扩展路径，跳过符号链接并强制元数据、累计解压与单条目体积上限。
- * @updated 2026-12-22T23:55:00-08:00
+ * @updated 2026-12-26T02:10:00-06:00
  */
 import { Transform, type Readable } from 'node:stream';
 import { posix } from 'node:path';
@@ -75,7 +75,12 @@ export function createBoundedTarInput(
   maxDecompressedBytes = MAX_TAR_DECOMPRESSED_BYTES,
 ): { readonly input: Readable; readonly cleanup: () => void } {
   if (format === 'tar') {
-    return { input: source, cleanup: () => { if (!source.destroyed) source.destroy(); } };
+    return {
+      input: source,
+      cleanup: () => {
+        if (!source.destroyed) source.destroy();
+      },
+    };
   }
 
   const gunzip = createGunzip();
@@ -84,7 +89,13 @@ export function createBoundedTarInput(
     transform(chunk: Buffer, _encoding, callback) {
       totalBytes += chunk.byteLength;
       if (totalBytes > maxDecompressedBytes) {
-        callback(new AppError('FILE_TOO_LARGE', `压缩包累计解压体积超过 ${Math.round(maxDecompressedBytes / (1024 * 1024))} MiB 限制。`, 413));
+        callback(
+          new AppError(
+            'FILE_TOO_LARGE',
+            `压缩包累计解压体积超过 ${Math.round(maxDecompressedBytes / (1024 * 1024))} MiB 限制。`,
+            413,
+          ),
+        );
         return;
       }
       callback(null, chunk);
