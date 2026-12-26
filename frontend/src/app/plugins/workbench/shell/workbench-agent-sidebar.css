@@ -1,0 +1,121 @@
+/**
+ * @file 工作台面板隐藏覆写、标签边缘渐隐与右侧 Agent 侧栏样式。
+ * @implementation 保持与主样式相同的 --ui-* 语义变量和 prefers-reduced-motion 动效收敛。
+ * @updated 2026-12-26T06:55:00-08:00
+ */
+
+.wb-sidebar[hidden],
+.wb-bottom-panel[hidden] {
+  display: none;
+}
+
+.wb-main-tabstrip-wrap[data-overflow-left='true']::before,
+.wb-main-tabstrip-wrap[data-overflow-right='true']::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1.5rem;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.wb-main-tabstrip-wrap[data-overflow-left='true']::before {
+  left: 0;
+  background: linear-gradient(to right, var(--ui-card), transparent);
+}
+
+.wb-main-tabstrip-wrap[data-overflow-right='true']::after {
+  right: 0;
+  background: linear-gradient(to left, var(--ui-card), transparent);
+}
+
+.wb-header-agent-btn {
+  position: relative;
+}
+
+.wb-header-agent-dot {
+  position: absolute;
+  top: 0.125rem;
+  right: 0.125rem;
+  width: 0.375rem;
+  height: 0.375rem;
+}
+
+.wb-agent-sidebar {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  min-width: 20rem;
+  max-width: 40rem;
+  min-height: 0;
+  border-left: 1px solid var(--ui-border);
+  background: var(--ui-background);
+  overflow: hidden;
+}
+
+.wb-agent-sidebar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  height: 2.125rem;
+  padding: 0 0.5rem 0 0.75rem;
+  border-bottom: 1px solid var(--ui-border);
+  background: var(--ui-card);
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.wb-agent-sidebar-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+  flex: 1 1 auto;
+  color: var(--ui-foreground);
+}
+
+.wb-agent-sidebar-badge {
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.wb-agent-sidebar-session {
+  font-size: 0.75rem;
+  color: var(--ui-muted-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.wb-agent-sidebar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  flex-shrink: 0;
+}
+
+.wb-agent-sidebar-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.wb-agent-sidebar-body > * {
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wb-bottom-split-handle {
+    transition: none;
+  }
+}

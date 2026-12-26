@@ -45,11 +45,7 @@ export function TerminalProfileMenu({
         </Button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-64 p-1.5">
-        <div
-          className="flex flex-col gap-0.5"
-          role="list"
-          aria-label={t('profiles.listLabel')}
-        >
+        <div className="flex flex-col gap-0.5" role="list" aria-label={t('profiles.listLabel')}>
           {profiles.map((profile) => {
             const isDefault = profile.id === defaultProfileId;
             const kindLabel =
@@ -74,7 +70,10 @@ export function TerminalProfileMenu({
                   }}
                 >
                   {profile.kind === 'multiplexer' ? (
-                    <Layers className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    <Layers
+                      className="size-3.5 shrink-0 text-muted-foreground"
+                      aria-hidden="true"
+                    />
                   ) : (
                     <Terminal
                       className="size-3.5 shrink-0 text-muted-foreground"

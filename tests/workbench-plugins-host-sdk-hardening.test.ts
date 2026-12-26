@@ -791,7 +791,10 @@ test('T10.8 workbench-shell encodes whitespace in DOM tab IDs and surfaces disab
       encodeWorkbenchDomIdSegment('a_b.ts'),
     );
 
-    const src = readFileSync('frontend/src/app/plugins/workbench/workbench-shell.tsx', 'utf8');
+    const src = [
+      readFileSync('frontend/src/app/plugins/workbench/workbench-shell.tsx', 'utf8'),
+      readFileSync('frontend/src/app/plugins/workbench/shell/workbench-main-area.tsx', 'utf8'),
+    ].join(' ');
     assert.equal(src.includes('encodeWorkbenchDomIdSegment') && src.includes('encId(tab.key)'), true);
     assert.equal(src.includes('hostToastStore.show('), true);
     assert.equal(src.includes('onError:'), true);
