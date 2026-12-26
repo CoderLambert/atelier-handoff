@@ -1,0 +1,243 @@
+/**
+ * @file 定义工作台多断点响应式布局、减少动效降级与实时工作区补充样式。
+ * @implementation 覆盖 1700px/1279px/1023px/767px 与矮屏断点、prefers-reduced-motion 降级、表单字段与分页过滤样式。
+ * @updated 2026-12-26T07:15:00-06:00
+ */
+@media (min-width: 1700px) {
+  :root {
+    --sidebar-width: 248px;
+    --aside-width: 352px;
+  }
+  .sidebar {
+    padding-inline: 20px;
+  }
+  .conversation-screen {
+    padding-inline: 48px;
+  }
+  .session-header {
+    padding-top: 32px;
+    padding-bottom: 24px;
+  }
+}
+@media (max-width: 1279px) {
+  :root {
+    --sidebar-width: 208px;
+    --aside-width: 296px;
+  }
+  .sidebar {
+    padding-inline: 12px;
+  }
+  .workspace-switch {
+    gap: 8px;
+    padding-inline: 4px;
+  }
+  .workspace-switch .overline {
+    font-size: var(--text-xs);
+  }
+  .conversation-screen {
+    padding-inline: 24px;
+  }
+  .topbar {
+    padding-inline: 24px;
+  }
+  .session-title-row h1 {
+    font-size: var(--text-xl);
+  }
+  .session-tabs {
+    gap: 20px;
+  }
+  .history-item {
+    padding-inline: 10px;
+  }
+  .history-meta {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+}
+@media (max-width: 1023px) {
+  .app,
+  .aside-closed .app {
+    grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  }
+  .sidebar {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .main {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .app .right-panel {
+    position: fixed;
+    top: 0;
+    right: 0;
+    z-index: 8;
+    width: 336px;
+    height: 100dvh;
+    box-shadow: -12px 0 40px var(--ui-shadow);
+  }
+  .conversation-screen {
+    padding-inline: 28px;
+  }
+  .session-meta {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}
+@media (max-width: 767px) {
+  .app,
+  .aside-closed .app {
+    display: block;
+  }
+  .main {
+    height: 100dvh;
+    grid-template-rows: 52px minmax(0, 1fr);
+  }
+  .sidebar {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 12;
+    width: 264px;
+    display: none;
+    box-shadow: 12px 0 40px var(--ui-shadow);
+  }
+  .nav-open .sidebar {
+    display: flex;
+  }
+  .app .right-panel {
+    width: min(336px, calc(100% - 24px));
+  }
+  .topbar {
+    padding-inline: 12px;
+    gap: 8px;
+  }
+  .breadcrumbs {
+    gap: 8px;
+    flex: 1;
+  }
+  .breadcrumbs > span:last-child {
+    max-width: 140px;
+  }
+  .breadcrumbs > span[data-icon] {
+    display: none;
+  }
+  .topbar-actions {
+    gap: 0;
+  }
+  .conversation-screen {
+    padding-inline: 20px;
+  }
+  .session-header {
+    padding-top: 20px;
+    padding-bottom: 12px;
+  }
+  .session-title-row {
+    gap: 10px;
+    align-items: flex-start;
+  }
+  .session-title-row h1 {
+    font-size: 22px;
+  }
+  #session-runtime {
+    display: none;
+  }
+  .session-meta {
+    margin-top: 8px;
+  }
+  .session-tabs {
+    gap: 20px;
+  }
+  .session-tab {
+    font-size: var(--text-sm);
+    gap: 6px;
+  }
+  .welcome {
+    margin-block: 20px;
+  }
+  .welcome h2 {
+    font-size: 28px;
+  }
+  .welcome > .agent-mark {
+    font-size: 40px;
+    margin-bottom: 16px;
+  }
+  .document-preview pre {
+    font-size: var(--text-base);
+  }
+}
+@media (max-height: 700px) and (min-width: 768px) {
+  .wordmark {
+    margin-bottom: 16px;
+  }
+  .workspace-switch {
+    margin-bottom: 12px;
+  }
+  .sidebar-section-label {
+    margin-top: 16px;
+  }
+  .sidebar-bottom {
+    padding-top: 12px;
+  }
+  .session-header {
+    padding-top: 20px;
+    padding-bottom: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+/* Live workspace additions */
+html,
+body {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+.app,
+.main,
+.conversation-screen {
+  min-width: 0;
+}
+.field {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin: 6px 0 16px;
+  padding: 10px;
+  border: 1px solid var(--ui-input);
+  border-radius: var(--radius-sm);
+  background: var(--ui-card);
+  color: var(--ui-foreground);
+}
+@media (max-width: 767px) {
+  .session-tabs {
+    gap: 10px;
+  }
+  .session-tab {
+    white-space: nowrap;
+  }
+}
+.pagination {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+  font-size: var(--text-xs);
+}
+#filter-status {
+  min-width: 0;
+  max-width: 220px;
+  padding: 8px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-sm);
+  background: var(--ui-card);
+  color: var(--ui-foreground);
+}
