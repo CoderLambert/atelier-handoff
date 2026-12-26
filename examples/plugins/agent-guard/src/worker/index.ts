@@ -6,7 +6,7 @@
  * @updated 2026-12-26
  */
 
-import { createWorkerHostBridge } from '@atelier/plugin-sdk/worker';
+import { createWorkerHostBridge, type HostCallResultMessage } from '@atelier/plugin-sdk/worker';
 
 type GuardMode = 'strict' | 'standard' | 'observe';
 type RuleSeverity = 'critical' | 'high' | 'medium';
@@ -746,8 +746,16 @@ async function handleRpc(method: string, params: unknown): Promise<unknown> {
   }
 }
 
+process.on('disconnect', () => {
+  bridge.dispose('Worker IPC channel disconnected.');
+});
+
 process.on('message', async (msg: unknown) => {
   if (!isRecord(msg)) return;
+  if (msg.kind === 'host-result' && typeof msg.id === 'string') {
+    bridge.handleHostResult(msg as unknown as HostCallResultMessage);
+    return;
+  }
   if (typeof msg.id === 'string' && typeof msg.method === 'string') {
     try {
       const result = await handleRpc(msg.method, msg.params);

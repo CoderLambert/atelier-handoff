@@ -223,8 +223,6 @@ export function registerCompletionAndHoverProviders(monaco: typeof Monaco, lang:
     },
   });
 
-  registerLanguageCompletionProvider(monaco, lang, getDefaultCompletionTriggerCharacters(lang));
-
   monaco.languages.registerSignatureHelpProvider(lang, {
     signatureHelpTriggerCharacters: ['(', ','],
     signatureHelpRetriggerCharacters: [',', ')'],

@@ -9,6 +9,7 @@ import {
   validateRequestUrlSafety,
   type HostCallResultMessage,
 } from '@atelier/plugin-sdk/worker';
+import { safeWebhookPost } from './safe-webhook-fetch.js';
 
 const PLUGIN_ID = 'community.notify-hub';
 const MAX_HISTORY = 100;
@@ -457,21 +458,16 @@ async function deliverToChannel(
   }
 
   try {
-    const response = await fetch(req.url, {
-      method: 'POST',
+    const response = await safeWebhookPost({
+      url: req.url,
       headers: req.headers,
       body: JSON.stringify(req.body),
-      signal: AbortSignal.timeout(DELIVERY_TIMEOUT_MS),
+      timeoutMs: DELIVERY_TIMEOUT_MS,
     });
     const latencyMs = Date.now() - start;
     let errorDetail: string | null = null;
     if (!response.ok) {
-      let snippet = '';
-      try {
-        snippet = (await response.text()).trim().slice(0, 140);
-      } catch {
-        /* Ignore unreadable error body. */
-      }
+      const snippet = response.bodyText.trim().slice(0, 140);
       errorDetail = snippet
         ? `HTTP ${response.status}: ${redactSecretsFromText(snippet, [rawUrl, token])}`
         : `HTTP ${response.status} ${response.statusText || ''}`.trim();

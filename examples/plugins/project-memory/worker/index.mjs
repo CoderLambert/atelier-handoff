@@ -653,6 +653,9 @@ Tags: ${item.tags.map((t) => `#${t}`).join(" ")}` : ""}`,
       throw new Error(`Unknown worker method: ${method}`);
   }
 }
+process.on("disconnect", () => {
+  bridge.dispose("Worker IPC channel disconnected.");
+});
 process.on("message", async (msg) => {
   if (!isRecord(msg)) return;
   if (msg.kind === "host-result" && typeof msg.id === "string") {

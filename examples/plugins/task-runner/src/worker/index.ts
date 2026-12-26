@@ -786,6 +786,10 @@ async function handleStreamOpen(streamId: string, method: string, params: unknow
 
 /* ── Host Terminal Stream & IPC Dispatcher ── */
 
+process.on('disconnect', () => {
+  bridge.dispose('Worker IPC channel disconnected.');
+});
+
 process.on('message', async (msg: unknown) => {
   if (!isRecord(msg)) return;
   if (msg.kind === 'host-result' && typeof msg.id === 'string') {

@@ -674,8 +674,15 @@ async function handleRpc(method, params) {
       throw new Error(`Unknown worker method: ${method}`);
   }
 }
+process.on("disconnect", () => {
+  bridge.dispose("Worker IPC channel disconnected.");
+});
 process.on("message", async (msg) => {
   if (!isRecord(msg)) return;
+  if (msg.kind === "host-result" && typeof msg.id === "string") {
+    bridge.handleHostResult(msg);
+    return;
+  }
   if (typeof msg.id === "string" && typeof msg.method === "string") {
     try {
       const result = await handleRpc(msg.method, msg.params);

@@ -284,8 +284,16 @@ function isCloudMetadataIpOrHost(hostOrIp) {
   }
   return false;
 }
+function isIpLiteralHost(hostname) {
+  const host = normalizeHost(hostname);
+  return parseIpv4Octets(host) !== null || parseIpv6Hextets(host) !== null;
+}
 
 // shared/plugins/worker-sdk/ssrf.ts
+function isBlockedIpAddress(ip) {
+  if (!isIpLiteralHost(ip)) return false;
+  return isCloudMetadataIpOrHost(ip);
+}
 function validateRequestUrlSafety(rawUrl, options) {
   const trimmed = rawUrl.trim();
   if (!trimmed) {
@@ -312,6 +320,222 @@ function validateRequestUrlSafety(rawUrl, options) {
     };
   }
   return { allowed: true, parsed };
+}
+
+// examples/plugins/notify-hub/src/worker/safe-webhook-fetch.ts
+import { lookup as dnsLookupDefault } from "node:dns/promises";
+import http from "node:http";
+import https from "node:https";
+var REDIRECT_STATUSES = /* @__PURE__ */ new Set([301, 302, 303, 307, 308]);
+var MAX_RESPONSE_BODY_BYTES = 8 * 1024;
+function buildPinnedLookup(customDnsLookup) {
+  return ((hostname, options, callback) => {
+    const cb = typeof options === "function" ? options : callback;
+    const opts = typeof options === "object" && options !== null ? options : typeof options === "number" ? { family: options } : {};
+    if (!cb) return;
+    const lookupImpl = customDnsLookup ?? (async (host, o) => {
+      const raw = await dnsLookupDefault(host, o);
+      return Array.isArray(raw) ? raw : [raw];
+    });
+    void lookupImpl(hostname, { all: true }).then((records) => {
+      if (!records || records.length === 0) {
+        const err = new Error(`ENOTFOUND ${hostname}`);
+        err.code = "ENOTFOUND";
+        cb(err);
+        return;
+      }
+      for (const rec of records) {
+        if (isBlockedIpAddress(rec.address)) {
+          const err = new Error(
+            `Blocked SSRF target "${hostname}" (resolved to restricted IP ${rec.address}).`
+          );
+          err.code = "ERR_SSRF_BLOCKED";
+          cb(err);
+          return;
+        }
+      }
+      const filtered = opts.family === 4 || opts.family === 6 ? records.filter((r) => r.family === opts.family) : records;
+      if (filtered.length === 0) {
+        if (opts.all) {
+          cb(null, []);
+        } else {
+          const err = new Error(`ENOTFOUND ${hostname}`);
+          err.code = "ENOTFOUND";
+          cb(err);
+        }
+        return;
+      }
+      if (opts.all) {
+        cb(null, filtered);
+      } else {
+        const first = filtered[0];
+        if (!first) {
+          const err = new Error(`ENOTFOUND ${hostname}`);
+          err.code = "ENOTFOUND";
+          cb(err);
+          return;
+        }
+        cb(null, first.address, first.family);
+      }
+    }).catch((err) => {
+      cb(err instanceof Error ? err : new Error(String(err)));
+    });
+  });
+}
+function sendSingleHop(params) {
+  const { parsed, method, headers, bodyBuf, signal, lookup } = params;
+  const transport = parsed.protocol === "https:" ? https : http;
+  const reqHeaders = { ...headers };
+  if (bodyBuf !== void 0 && !Object.keys(reqHeaders).some((k) => k.toLowerCase() === "content-length")) {
+    reqHeaders["Content-Length"] = String(bodyBuf.byteLength);
+  }
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      const reason = signal.reason;
+      if (reason instanceof Error) {
+        reject(reason);
+      } else {
+        const abortErr = new Error("The operation was aborted.");
+        abortErr.name = "AbortError";
+        reject(abortErr);
+      }
+      return;
+    }
+    let settled = false;
+    const req = transport.request(
+      parsed,
+      {
+        method,
+        headers: reqHeaders,
+        lookup,
+        agent: false,
+        signal
+      },
+      (res) => {
+        const status = res.statusCode ?? 200;
+        const statusText = res.statusMessage ?? "";
+        const rawLocation = res.headers.location;
+        const location = Array.isArray(rawLocation) ? rawLocation[0] ?? null : typeof rawLocation === "string" ? rawLocation : null;
+        if (REDIRECT_STATUSES.has(status) && location) {
+          res.resume();
+          if (!settled) {
+            settled = true;
+            resolve({ status, statusText, location, bodyText: "" });
+          }
+          return;
+        }
+        const chunks = [];
+        let totalBytes = 0;
+        res.on("data", (chunk) => {
+          const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+          if (totalBytes < MAX_RESPONSE_BODY_BYTES) {
+            const remaining = MAX_RESPONSE_BODY_BYTES - totalBytes;
+            chunks.push(buf.byteLength > remaining ? buf.subarray(0, remaining) : buf);
+            totalBytes += Math.min(buf.byteLength, remaining);
+          }
+        });
+        res.on("end", () => {
+          if (settled) return;
+          settled = true;
+          resolve({
+            status,
+            statusText,
+            location: null,
+            bodyText: Buffer.concat(chunks).toString("utf8")
+          });
+        });
+        res.on("error", (err) => {
+          if (settled) return;
+          settled = true;
+          reject(err);
+        });
+      }
+    );
+    req.on("error", (err) => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    });
+    if (bodyBuf !== void 0 && bodyBuf.byteLength > 0) {
+      req.write(bodyBuf);
+    }
+    req.end();
+  });
+}
+function stripCrossOriginSensitiveHeaders(headers) {
+  const next = {};
+  for (const [k, v] of Object.entries(headers)) {
+    const lower = k.toLowerCase();
+    if (lower === "authorization" || lower === "cookie" || lower === "proxy-authorization") {
+      continue;
+    }
+    next[k] = v;
+  }
+  return next;
+}
+async function safeWebhookPost(options) {
+  const maxRedirects = options.maxRedirects ?? 3;
+  const signal = AbortSignal.timeout(options.timeoutMs);
+  const lookup = buildPinnedLookup(options.dnsLookup);
+  let currentUrl = options.url;
+  let method = "POST";
+  let headers = { ...options.headers };
+  let bodyBuf = Buffer.from(options.body, "utf8");
+  for (let hop = 0; hop <= maxRedirects; hop += 1) {
+    const safety = validateRequestUrlSafety(currentUrl, {
+      blockCloudMetadata: true,
+      allowedProtocols: ["https:", "http:"]
+    });
+    if (!safety.allowed || !safety.parsed) {
+      const err = new Error(
+        safety.reason || `Blocked SSRF target "${currentUrl}".`
+      );
+      err.code = "ERR_SSRF_BLOCKED";
+      throw err;
+    }
+    const res = await sendSingleHop({
+      parsed: safety.parsed,
+      method,
+      headers,
+      bodyBuf,
+      signal,
+      lookup
+    });
+    if (REDIRECT_STATUSES.has(res.status) && res.location) {
+      if (hop >= maxRedirects) {
+        throw new Error(`Too many redirects (exceeded ${maxRedirects}).`);
+      }
+      let nextParsed;
+      try {
+        nextParsed = new URL(res.location, safety.parsed);
+      } catch {
+        throw new Error(`Invalid redirect location: ${res.location}`);
+      }
+      if (nextParsed.origin !== safety.parsed.origin) {
+        headers = stripCrossOriginSensitiveHeaders(headers);
+      }
+      if (res.status === 301 || res.status === 302 || res.status === 303) {
+        method = "GET";
+        bodyBuf = void 0;
+        const cleaned = {};
+        for (const [k, v] of Object.entries(headers)) {
+          const lower = k.toLowerCase();
+          if (lower === "content-type" || lower === "content-length") continue;
+          cleaned[k] = v;
+        }
+        headers = cleaned;
+      }
+      currentUrl = nextParsed.toString();
+      continue;
+    }
+    return {
+      ok: res.status >= 200 && res.status < 300,
+      status: res.status,
+      statusText: res.statusText,
+      bodyText: res.bodyText
+    };
+  }
+  throw new Error(`Too many redirects (exceeded ${maxRedirects}).`);
 }
 
 // examples/plugins/notify-hub/src/worker/index.ts
@@ -655,20 +879,16 @@ async function deliverToChannel(channel, event) {
     return record;
   }
   try {
-    const response = await fetch(req.url, {
-      method: "POST",
+    const response = await safeWebhookPost({
+      url: req.url,
       headers: req.headers,
       body: JSON.stringify(req.body),
-      signal: AbortSignal.timeout(DELIVERY_TIMEOUT_MS)
+      timeoutMs: DELIVERY_TIMEOUT_MS
     });
     const latencyMs = Date.now() - start;
     let errorDetail = null;
     if (!response.ok) {
-      let snippet = "";
-      try {
-        snippet = (await response.text()).trim().slice(0, 140);
-      } catch {
-      }
+      const snippet = response.bodyText.trim().slice(0, 140);
       errorDetail = snippet ? `HTTP ${response.status}: ${redactSecretsFromText(snippet, [rawUrl, token])}` : `HTTP ${response.status} ${response.statusText || ""}`.trim();
     }
     const record = {

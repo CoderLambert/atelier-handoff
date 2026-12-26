@@ -677,6 +677,10 @@ async function handleRpc(method: string, params: unknown): Promise<unknown> {
   }
 }
 
+process.on('disconnect', () => {
+  bridge.dispose('Worker IPC channel disconnected.');
+});
+
 process.on('message', async (msg: unknown) => {
   if (!isRecord(msg)) return;
   if (msg.kind === 'host-result' && typeof msg.id === 'string') {
