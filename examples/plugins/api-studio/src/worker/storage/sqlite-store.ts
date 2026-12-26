@@ -1,7 +1,7 @@
 /**
  * @file 实现 API Studio Worker 侧嵌入式 SQLite + FTS5 单一真相源存储引擎。
  * @implementation 基于 Node 24 内置 node:sqlite（WAL 模式 + 外键约束 + FTS5 全文索引），提供集合/目录/接口/环境/历史的 ACID 事务持久化、毫秒级 BM25 接口检索、安全 FTS5 查询转义与按需单接口读取。
- * @updated 2026-12-19T10:06:00-08:00
+ * @updated 2026-12-26T00:38:00-06:00
  */
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -186,15 +186,17 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
   const db = new DatabaseSync(dbPath);
   let closed = false;
 
-  db.exec('PRAGMA busy_timeout = 5000;');
-  db.exec('PRAGMA journal_mode = WAL;');
-  db.exec('PRAGMA synchronous = NORMAL;');
-  db.exec('PRAGMA foreign_keys = ON;');
+  try {
+    db.exec('PRAGMA busy_timeout = 5000;');
+    db.exec('PRAGMA journal_mode = WAL;');
+    db.exec('PRAGMA synchronous = NORMAL;');
+    db.exec('PRAGMA foreign_keys = ON;');
 
-  const versionRow = db.prepare('PRAGMA user_version').get() as { user_version?: number } | undefined;
-  const currentVersion = Number(versionRow?.user_version ?? 0);
-  if (currentVersion < API_STUDIO_DB_SCHEMA_VERSION) {
-    db.exec(`
+    const versionRow = db.prepare('PRAGMA user_version').get() as
+      { user_version?: number } | undefined;
+    const currentVersion = Number(versionRow?.user_version ?? 0);
+    if (currentVersion < API_STUDIO_DB_SCHEMA_VERSION) {
+      db.exec(`
       CREATE TABLE IF NOT EXISTS collections (
         id TEXT PRIMARY KEY,
         name TEXT NOT NULL,
@@ -271,10 +273,10 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
       );
       CREATE INDEX IF NOT EXISTS idx_history_created ON request_history(created_at DESC);
     `);
-    db.exec('BEGIN IMMEDIATE');
-    try {
-      if (currentVersion < 2) {
-        db.exec(`
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        if (currentVersion < 2) {
+          db.exec(`
           CREATE TABLE IF NOT EXISTS schemas (
             id TEXT PRIMARY KEY,
             collection_id TEXT NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
@@ -299,17 +301,31 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
             tokenize = 'unicode61'
           );
         `);
+        }
+        const folderCols = db.prepare('PRAGMA table_info(folders)').all() as Array<{
+          name?: string;
+        }>;
+        if (!folderCols.some((c) => c.name === 'defaults_json')) {
+          db.exec('ALTER TABLE folders ADD COLUMN defaults_json TEXT;');
+        }
+        db.exec(`PRAGMA user_version = ${API_STUDIO_DB_SCHEMA_VERSION};`);
+        db.exec('COMMIT');
+      } catch (err) {
+        try {
+          db.exec('ROLLBACK');
+        } catch {
+          /* ignore */
+        }
+        throw err;
       }
-      const folderCols = db.prepare('PRAGMA table_info(folders)').all() as Array<{ name?: string }>;
-    if (!folderCols.some((c) => c.name === 'defaults_json')) {
-      db.exec('ALTER TABLE folders ADD COLUMN defaults_json TEXT;');
     }
-    db.exec(`PRAGMA user_version = ${API_STUDIO_DB_SCHEMA_VERSION};`);
-      db.exec('COMMIT');
-    } catch (err) {
-      try { db.exec('ROLLBACK'); } catch { /* ignore */ }
-      throw err;
+  } catch (initErr) {
+    try {
+      db.close();
+    } catch {
+      /* ignore */
     }
+    throw initErr;
   }
 
   function runInTransaction<T>(fn: () => T): T {
@@ -392,9 +408,8 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
       endpointCount,
       schemaCount: Number(
         (
-          db
-            .prepare('SELECT COUNT(*) AS cnt FROM schemas WHERE collection_id = ?')
-            .get(row.id) as { cnt?: number } | undefined
+          db.prepare('SELECT COUNT(*) AS cnt FROM schemas WHERE collection_id = ?').get(row.id) as
+            { cnt?: number } | undefined
         )?.cnt ?? 0,
       ),
       updatedAt: row.updated_at,
@@ -413,7 +428,9 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
           : Number(
               (
                 db
-                  .prepare('SELECT COALESCE(MAX(sort_order), -1) + 1 AS next_order FROM collections')
+                  .prepare(
+                    'SELECT COALESCE(MAX(sort_order), -1) + 1 AS next_order FROM collections',
+                  )
                   .get() as { next_order?: number } | undefined
               )?.next_order ?? 0,
             );
@@ -509,6 +526,7 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
     if (collection.schemas !== undefined) {
       db.prepare('DELETE FROM schemas WHERE collection_id = ?').run(collection.id);
       db.prepare('DELETE FROM schemas_fts WHERE collection_id = ?').run(collection.id);
+      const deleteSchemaFtsById = db.prepare('DELETE FROM schemas_fts WHERE schema_id = ?');
       const insertSchema = db.prepare(
         `INSERT OR REPLACE INTO schemas (
           id, collection_id, name, folder_path, description, root_type, schema_json, source_json, sort_order, updated_at
@@ -524,6 +542,8 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
         if (!cleanName || seenNames.has(cleanName)) return;
         seenNames.add(cleanName);
         const rootType = inferSchemaRootType(model.schema);
+        // Clean any cross-collection FTS row if INSERT OR REPLACE overwrites a schema with the same ID
+        deleteSchemaFtsById.run(model.id);
         insertSchema.run(
           model.id,
           collection.id,
@@ -552,8 +572,7 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
 
     isEmpty(): boolean {
       const row = db.prepare('SELECT COUNT(*) AS cnt FROM collections').get() as
-        | { cnt?: number }
-        | undefined;
+        { cnt?: number } | undefined;
       return Number(row?.cnt ?? 0) === 0;
     },
 
@@ -697,7 +716,9 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
       if (!row) return null;
       const summary = buildCollectionSummaryFromRow(row);
       const epRows = db
-        .prepare('SELECT definition_json FROM endpoints WHERE collection_id = ? ORDER BY sort_order ASC')
+        .prepare(
+          'SELECT definition_json FROM endpoints WHERE collection_id = ? ORDER BY sort_order ASC',
+        )
         .all(collectionId) as Array<{ definition_json: string }>;
       const endpoints = epRows
         .map((r) => safeJsonParse<ApiEndpoint | null>(r.definition_json, null))
@@ -735,7 +756,10 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
             name: r.name,
             ...(r.folder_path ? { folderPath: r.folder_path } : {}),
             ...(r.description ? { description: r.description } : {}),
-            schema: safeJsonParse<Record<string, unknown>>(r.schema_json, { type: 'object', properties: {} }),
+            schema: safeJsonParse<Record<string, unknown>>(r.schema_json, {
+              type: 'object',
+              properties: {},
+            }),
             ...(r.source_json ? { source: safeJsonParse(r.source_json, undefined) } : {}),
             updatedAt: r.updated_at,
           }));
@@ -856,8 +880,7 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
            WHERE e.id = ?`,
         )
         .get(endpointId) as
-        | { collection_id: string; collection_name: string; definition_json: string }
-        | undefined;
+        { collection_id: string; collection_name: string; definition_json: string } | undefined;
       if (!row) return null;
       const endpoint = safeJsonParse<ApiEndpoint | null>(row.definition_json, null);
       if (!endpoint) return null;
@@ -932,7 +955,10 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
           updatedAt,
         );
 
-        db.prepare('DELETE FROM endpoints_fts WHERE endpoint_id = ? AND collection_id = ?').run(endpoint.id, collectionId);
+        db.prepare('DELETE FROM endpoints_fts WHERE endpoint_id = ? AND collection_id = ?').run(
+          endpoint.id,
+          collectionId,
+        );
         db.prepare(
           `INSERT INTO endpoints_fts (endpoint_id, collection_id, name, method, url, description, tags)
            VALUES (?, ?, ?, ?, ?, ?, ?)`,
@@ -1135,7 +1161,10 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
           name: row.name,
           ...(row.folder_path ? { folderPath: row.folder_path } : {}),
           ...(row.description ? { description: row.description } : {}),
-          schema: safeJsonParse<Record<string, unknown>>(row.schema_json, { type: 'object', properties: {} }),
+          schema: safeJsonParse<Record<string, unknown>>(row.schema_json, {
+            type: 'object',
+            properties: {},
+          }),
           ...(row.source_json ? { source: safeJsonParse(row.source_json, undefined) } : {}),
           updatedAt: row.updated_at,
         },
@@ -1168,7 +1197,10 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
         name: row.name,
         ...(row.folder_path ? { folderPath: row.folder_path } : {}),
         ...(row.description ? { description: row.description } : {}),
-        schema: safeJsonParse<Record<string, unknown>>(row.schema_json, { type: 'object', properties: {} }),
+        schema: safeJsonParse<Record<string, unknown>>(row.schema_json, {
+          type: 'object',
+          properties: {},
+        }),
         ...(row.source_json ? { source: safeJsonParse(row.source_json, undefined) } : {}),
         updatedAt: row.updated_at,
       };
@@ -1176,7 +1208,9 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
 
     getSchemaMapForCollection(collectionId: string): Record<string, Record<string, unknown>> {
       const rows = db
-        .prepare('SELECT name, schema_json FROM schemas WHERE collection_id = ? ORDER BY sort_order ASC, name ASC')
+        .prepare(
+          'SELECT name, schema_json FROM schemas WHERE collection_id = ? ORDER BY sort_order ASC, name ASC',
+        )
         .all(collectionId) as Array<{ name: string; schema_json: string }>;
       const map: Record<string, Record<string, unknown>> = Object.create(null) as Record<
         string,
@@ -1204,7 +1238,8 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
       return runInTransaction(() => {
         const existingById = db
           .prepare('SELECT collection_id, name, sort_order FROM schemas WHERE id = ?')
-          .get(model.id) as { collection_id?: string; name?: string; sort_order?: number } | undefined;
+          .get(model.id) as
+          { collection_id?: string; name?: string; sort_order?: number } | undefined;
         if (existingById?.collection_id && existingById.collection_id !== collectionId) {
           throw new Error(
             `Data model "${model.id}" already belongs to collection "${existingById.collection_id}".`,
@@ -1277,7 +1312,9 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
           const otherSchemas = db
             .prepare('SELECT id, schema_json FROM schemas WHERE collection_id = ? AND id != ?')
             .all(collectionId, model.id) as Array<{ id: string; schema_json: string }>;
-          const updateSchemaJson = db.prepare('UPDATE schemas SET schema_json = ?, updated_at = ? WHERE id = ?');
+          const updateSchemaJson = db.prepare(
+            'UPDATE schemas SET schema_json = ?, updated_at = ? WHERE id = ?',
+          );
           for (const row of otherSchemas) {
             const parsed = safeJsonParse<Record<string, unknown> | null>(row.schema_json, null);
             if (!parsed) continue;
@@ -1291,7 +1328,9 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
           const colEndpoints = db
             .prepare('SELECT id, definition_json FROM endpoints WHERE collection_id = ?')
             .all(collectionId) as Array<{ id: string; definition_json: string }>;
-          const updateEpJson = db.prepare('UPDATE endpoints SET definition_json = ?, updated_at = ? WHERE id = ?');
+          const updateEpJson = db.prepare(
+            'UPDATE endpoints SET definition_json = ?, updated_at = ? WHERE id = ?',
+          );
           for (const row of colEndpoints) {
             const parsed = safeJsonParse<ApiEndpoint | null>(row.definition_json, null);
             if (!parsed) continue;
@@ -1303,7 +1342,10 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
           }
         }
 
-        db.prepare('UPDATE collections SET updated_at = ? WHERE id = ?').run(updatedAt, collectionId);
+        db.prepare('UPDATE collections SET updated_at = ? WHERE id = ?').run(
+          updatedAt,
+          collectionId,
+        );
         return { ...(renamedFrom ? { renamedFrom } : {}), rewrittenEndpoints, rewrittenSchemas };
       });
     },
@@ -1327,7 +1369,9 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
 
     getSchemaUsages(collectionId: string, schemaName: string): SchemaUsageRef[] {
       const epRows = db
-        .prepare('SELECT definition_json FROM endpoints WHERE collection_id = ? ORDER BY sort_order ASC')
+        .prepare(
+          'SELECT definition_json FROM endpoints WHERE collection_id = ? ORDER BY sort_order ASC',
+        )
         .all(collectionId) as Array<{ definition_json: string }>;
       const endpoints = epRows
         .map((r) => safeJsonParse<ApiEndpoint | null>(r.definition_json, null))
@@ -1360,7 +1404,8 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
 
     searchSchemasFts(options): FtsSchemaSearchHit[] {
       const limit = Math.max(1, Math.min(options.limit ?? 40, 200));
-      const ftsQuery = options.query ? buildSafeFtsQuery(options.query) : null;
+      const query = (options.query ?? '').trim();
+      const ftsQuery = query ? buildSafeFtsQuery(query) : null;
       if (ftsQuery) {
         const whereCol = options.collectionId ? 'AND f.collection_id = ?' : '';
         const params: Array<string | number> = [ftsQuery];
@@ -1371,7 +1416,7 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
             `SELECT s.id AS schema_id, s.collection_id, c.name AS collection_name,
                     s.name, s.folder_path, s.root_type, s.description
              FROM schemas_fts f
-             JOIN schemas s ON s.id = f.schema_id
+             JOIN schemas s ON s.id = f.schema_id AND s.collection_id = f.collection_id
              JOIN collections c ON c.id = s.collection_id
              WHERE schemas_fts MATCH ? ${whereCol}
              ORDER BY bm25(schemas_fts), s.name ASC
@@ -1397,17 +1442,29 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
         }));
       }
 
-      const whereCol = options.collectionId ? 'WHERE s.collection_id = ?' : '';
+      const conditions: string[] = [];
       const params: Array<string | number> = [];
-      if (options.collectionId) params.push(options.collectionId);
+      if (options.collectionId) {
+        conditions.push('s.collection_id = ?');
+        params.push(options.collectionId);
+      }
+      if (query) {
+        const escapedQuery = query.toLowerCase().replace(/[\\%_]/g, '\\$&');
+        const pattern = `%${escapedQuery}%`;
+        conditions.push(
+          "(LOWER(s.name) LIKE ? ESCAPE '\\' OR LOWER(s.folder_path) LIKE ? ESCAPE '\\' OR LOWER(s.description) LIKE ? ESCAPE '\\')",
+        );
+        params.push(pattern, pattern, pattern);
+      }
       params.push(limit);
+      const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
       const rows = db
         .prepare(
           `SELECT s.id AS schema_id, s.collection_id, c.name AS collection_name,
                   s.name, s.folder_path, s.root_type, s.description
            FROM schemas s
            JOIN collections c ON c.id = s.collection_id
-           ${whereCol}
+           ${whereClause}
            ORDER BY s.sort_order ASC, s.name ASC
            LIMIT ?`,
         )
@@ -1460,8 +1517,7 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
 
     getMeta<T>(key: string): T | null {
       const row = db.prepare('SELECT value_json FROM kv_meta WHERE key = ?').get(key) as
-        | { value_json?: string }
-        | undefined;
+        { value_json?: string } | undefined;
       return row ? safeJsonParse<T | null>(row.value_json, null) : null;
     },
 
@@ -1475,7 +1531,9 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
 
     listHistory(limit = MAX_HISTORY_ENTRIES): HistoryEntry[] {
       const rows = db
-        .prepare('SELECT entry_json FROM request_history ORDER BY created_at DESC LIMIT ?')
+        .prepare(
+          'SELECT entry_json FROM request_history ORDER BY created_at DESC, rowid DESC LIMIT ?',
+        )
         .all(Math.max(1, Math.min(200, limit))) as Array<{ entry_json: string }>;
       return rows
         .map((r) => safeJsonParse<HistoryEntry | null>(r.entry_json, null))
@@ -1499,7 +1557,7 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
         );
         db.prepare(
           `DELETE FROM request_history WHERE id NOT IN (
-             SELECT id FROM request_history ORDER BY created_at DESC LIMIT ?
+             SELECT id FROM request_history ORDER BY created_at DESC, rowid DESC LIMIT ?
            )`,
         ).run(MAX_HISTORY_ENTRIES);
       });
