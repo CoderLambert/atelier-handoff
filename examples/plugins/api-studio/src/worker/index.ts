@@ -7,10 +7,14 @@
 import { PLUGIN_ID } from '../shared/types.js';
 import { buildBootstrapPayload, buildSafeSnapshot } from './credentials.js';
 import { drainStream, handleStreamOpen } from './collection-runner.js';
-import { handleAuthAndImportRpc } from './handlers/auth-and-import.js';
-import { handleCollectionsAndSchemasRpc } from './handlers/collections-and-schemas.js';
-import { handleCommandsAndToolsRpc } from './handlers/commands-and-tools.js';
-import { handleHttpAndRealtimeRpc } from './handlers/http-and-realtime.js';
+import { handleAuthRpc } from './handlers/auth.js';
+import { handleCollectionsRpc } from './handlers/collections.js';
+import { handleCommandsRpc } from './handlers/commands.js';
+import { handleHttpRpc } from './handlers/http.js';
+import { handleImportRpc } from './handlers/import.js';
+import { handleRealtimeRpc } from './handlers/realtime.js';
+import { handleSchemasRpc } from './handlers/schemas.js';
+import { handleToolsRpc } from './handlers/tools.js';
 import {
   activeStreams,
   bridge,
@@ -56,16 +60,18 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
     case 'environments.save':
     case 'history.append':
     case 'history.clear':
+    case 'state.migrateFromKv':
+    case 'state.syncChunk':
+    case 'state.sync':
+      return await handleCollectionsRpc(method, input);
+
     case 'schemas.list':
     case 'schemas.get':
     case 'schemas.getMap':
     case 'schemas.upsert':
     case 'schemas.delete':
     case 'schemas.usages':
-    case 'state.migrateFromKv':
-    case 'state.syncChunk':
-    case 'state.sync':
-      return await handleCollectionsAndSchemasRpc(method, input);
+      return await handleSchemasRpc(method, input);
 
     case 'secrets.setEndpointAuth':
     case 'secrets.setScopedAuth':
@@ -76,6 +82,11 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
     case 'oauth2.clearToken':
     case 'env.setSecret':
     case 'env.deleteSecret':
+    case 'cookies.upsert':
+    case 'cookies.delete':
+    case 'cookies.clear':
+      return await handleAuthRpc(method, input);
+
     case 'apifox.setConfig':
     case 'apifox.sync':
     case 'import.previewParse':
@@ -84,15 +95,14 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
     case 'import.fetchUrl':
     case 'hub.importOfficialSpec':
     case 'workspace.scan':
-    case 'cookies.upsert':
-    case 'cookies.delete':
-    case 'cookies.clear':
-      return await handleAuthAndImportRpc(method, input);
+      return await handleImportRpc(method, input);
 
     case 'http.send':
     case 'http.loadTest.cancel':
     case 'http.loadTest':
     case 'graphql.introspect':
+      return await handleHttpRpc(method, input);
+
     case 'mock.start':
     case 'mock.stop':
     case 'mock.status':
@@ -108,10 +118,12 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
     case 'sse.connect':
     case 'sse.stop':
     case 'sse.clear':
-      return await handleHttpAndRealtimeRpc(method, input);
+      return await handleRealtimeRpc(method, input);
 
     case 'commands.apiScan':
     case 'commands.apiRun':
+      return await handleCommandsRpc(method, input);
+
     case 'tools.listEndpoints':
     case 'tools.getEndpoint':
     case 'tools.sendRequest':
@@ -119,7 +131,7 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
     case 'tools.listSchemas':
     case 'tools.getSchema':
     case 'tools.schemaUsages':
-      return await handleCommandsAndToolsRpc(method, input);
+      return await handleToolsRpc(method, input);
 
     default:
       throw new Error(`Unknown worker method: ${method}`);

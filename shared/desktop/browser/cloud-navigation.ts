@@ -3,7 +3,7 @@
  * @implementation 封装槽位比较、空闲默认页识别、云端会话 URL/短 ID 提取与标签页定位策略。
  * @updated 2026-12-26T06:10:00-06:00
  */
-import { MAX_DESKTOP_BROWSER_LIVE_SLOTS, type DesktopBrowserSlot } from './state-and-ipc.js';
+import { MAX_DESKTOP_BROWSER_LIVE_SLOTS, type DesktopBrowserSlot } from './state.js';
 
 export function slotsEqual(
   previous: readonly DesktopBrowserSlot[] | undefined,

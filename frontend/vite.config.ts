@@ -79,6 +79,9 @@ export default defineConfig(({ mode }) => {
           const chunkLimits: Record<string, number> = {
             index: 480 * 1024,
             workspace: 300 * 1024,
+            chat: 450 * 1024,
+            terminal: 250 * 1024,
+            'code-editor-monaco': 350 * 1024,
           };
           const cssLimits: Record<string, number> = {
             index: 160 * 1024,
@@ -174,6 +177,9 @@ export default defineConfig(({ mode }) => {
     build: {
       outDir: '../dist/client',
       emptyOutDir: true,
+      // Initial-load and app feature chunks are strictly enforced by atelier-bundle-guardrails above;
+      // remaining >500 kB chunks are monolithic lazy-loaded engines (Monaco editor.api, Shiki grammars, PPTX/Mermaid).
+      chunkSizeWarningLimit: 3000,
       rolldownOptions: {
         onwarn(warning, defaultHandler) {
           if (warning.code === 'INEFFECTIVE_DYNAMIC_IMPORT') {
@@ -207,6 +213,26 @@ export default defineConfig(({ mode }) => {
               {
                 name: 'vendor-state',
                 test: /node_modules[\\/](@reduxjs|redux|react-redux|immer|reselect)[\\/]/,
+              },
+              {
+                name: 'vendor-xterm',
+                test: /node_modules[\\/]@xterm[\\/]/,
+              },
+              {
+                name: 'vendor-lexical',
+                test: /node_modules[\\/](lexical|@lexical)[\\/]/,
+              },
+              {
+                name: 'vendor-echarts',
+                test: /node_modules[\\/](echarts|zrender)[\\/]/,
+              },
+              {
+                name: 'vendor-monaco-api',
+                test: /node_modules[\\/]monaco-editor[\\/]esm[\\/]vs[\\/]editor[\\/]editor\.api\.js$/,
+              },
+              {
+                name: 'vendor-monaco-contrib',
+                test: /node_modules[\\/]monaco-editor[\\/]/,
               },
             ],
           },

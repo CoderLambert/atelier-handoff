@@ -1,56 +1,9 @@
 /**
- * @file 定义扩展市场、MCP 市场与公开导入双语词条。
- * @implementation 维护 market、mcpMarket、mcpImport、publicImport 与 globalSkills 词条。
- * @updated 2026-12-26T02:15:00-06:00
+ * @file 定义扩展与 MCP 导入双语词条。
+ * @implementation 维护 mcpImport 与 publicImport 词条。
+ * @updated 2026-12-26T10:12:00-06:00
  */
-export const extensionsMarketAndImport = {
-  'globalSkills.title': ['扩展', 'Extensions'],
-  'globalSkills.subtitle': [
-    '在应用中管理 Skills，在各项目中配置命令、MCP 与 Hooks。',
-    'Manage Skills for the app, and configure commands, MCP, and Hooks in each project.',
-  ],
-  'globalSkills.library': ['应用 Skill 库', 'App Skill library'],
-  'globalSkills.scope': ['安装位置 · 应用 Skill 库', 'Destination · App Skill library'],
-  'globalSkills.manualOnly': [
-    '在任意项目的普通会话中输入 / 手动选择已启用的 Skill。模型不会自动调用，也不会继承项目工具绑定。',
-    'Type / in a regular chat in any project to select an enabled Skill. App Skills are never invoked automatically and do not inherit project tool bindings.',
-  ],
-  'globalSkills.loading': ['正在读取应用 Skill 库…', 'Loading the app Skill library…'],
-  'globalSkills.createdLocally': ['在应用库中创建', 'Created in the app library'],
-  'globalSkills.deleteHelp': [
-    '删除后，其他项目也无法再选用此 Skill。',
-    'After deletion, this Skill will no longer be available to select in any project.',
-  ],
-  'globalSkills.copyView': ['复制旧项目 Skills', 'Copy legacy project Skills'],
-  'globalSkills.copyProject': ['来源项目', 'Source project'],
-  'globalSkills.create': ['新建 Skill', 'New Skill'],
-  'globalSkills.copyHelp': [
-    '只将选中的版本复制到应用库。旧项目 Skill 和历史引用保持不变；不会覆盖应用库中的同名 Skill。',
-    'Only the selected version is copied to the app library. The original and its existing references stay unchanged. Copying never overwrites a Skill with the same name.',
-  ],
-  'globalSkills.noLegacy': ['此项目没有旧版 Skills。', 'This project has no legacy Skills.'],
-  'globalSkills.copy': ['复制到应用库', 'Copy to app library'],
-  'globalSkills.copyNamed': ['复制 {{name}} 到应用库', 'Copy {{name}} to app library'],
-  'globalSkills.copied': ['已将 {{name}} 复制到应用库。', 'Copied {{name}} to the app library.'],
-  'globalSkills.import': ['导入到应用库', 'Import into app library'],
-  'globalSkills.imported': ['已导入到应用库', 'Imported into the app library'],
-  'globalSkills.localVersion': ['应用库正文 · v{{version}}', 'App library body · v{{version}}'],
-  'globalSkills.githubPolicy': [
-    '应用库的 Skill 只能手动选择。脚本遵循会话权限。动态命令展开和插件钩子不可用。',
-    'App library Skills are manual only. Scripts follow session permissions. Dynamic command expansion and plugin hooks are unavailable.',
-  ],
-  'globalSkills.nameTaken': [
-    '应用库已有同名 Skill，未覆盖现有条目。',
-    'The app library already has a Skill with this name. The existing entry was not overwritten.',
-  ],
-  'globalSkills.changed': [
-    'Skill 版本已变化。请核对最新版本后重试。',
-    'The Skill version changed. Review the latest version, then try again.',
-  ],
-  'globalSkills.sourceExists': [
-    '应用库已导入此 Skill，请从对应卡片检查更新。',
-    'This Skill is already in the app library. Check for updates from its card.',
-  ],
+export const extensionsImport = {
   'mcpImport.openButton': ['生态导入', 'Import Config'],
   'mcpImport.title': ['导入外部 MCP 配置', 'Import External MCP'],
   'mcpImport.subtitle': [
@@ -245,109 +198,9 @@ export const extensionsMarketAndImport = {
   'publicImport.import': ['导入到当前项目', 'Import into current project'],
   'publicImport.viewFile': ['查看文件', 'View file'],
   'publicImport.noMatches': ['未找到匹配的扩展。', 'No matching extensions found.'],
-  'mcpMarket.title': ['MCP 市场', 'MCP market'],
-  'mcpMarket.categoryLabel': ['MCP 分类', 'MCP categories'],
-  'mcpMarket.searchPlaceholder': [
-    '搜索 MCP 名称、用途，或粘贴 GitHub 配置链接',
-    'Search MCP servers, use cases, or paste a GitHub config URL',
-  ],
-  'mcpMarket.searchLabel': ['搜索 MCP 市场与官方 Registry', 'Search MCP market and registry'],
-  'mcpMarket.recommended': ['精选推荐 MCP', 'Curated MCP servers'],
-  'mcpMarket.githubResults': ['GitHub 配置发现', 'GitHub config entries'],
-  'mcpMarket.curatedSection': ['精选推荐', 'Curated picks'],
-  'mcpMarket.registrySection': ['官方 MCP Registry 搜索结果', 'Official MCP Registry results'],
-  'mcpMarket.githubSection': ['GitHub 仓库配置', 'GitHub repository configs'],
-  'mcpMarket.empty': [
-    '没有匹配的 MCP 服务。可以换个关键词、切换分类，或直接粘贴 GitHub 仓库链接。',
-    'No matching MCP servers. Try another keyword, category, or paste a GitHub URL.',
-  ],
-  'mcpMarket.previewLabel': ['MCP 服务详情预览', 'MCP server preview'],
-  'mcpMarket.loading': [
-    '正在从公开来源读取最新配置…',
-    'Loading latest configuration from public source…',
-  ],
-  'mcpMarket.notFoundInRegistry': [
-    '暂未从公开来源解析到可用配置，请稍后重试或检查链接。',
-    'No usable configuration was resolved from the public source. Try again later.',
-  ],
-  'mcpMarket.officialBadge': ['官方', 'Official'],
-  'mcpMarket.incompatibleBadge': ['暂不支持', 'Unsupported'],
-  'mcpMarket.transportHttp': ['远程 HTTP', 'Remote HTTP'],
-  'mcpMarket.transportStdio': ['本地 npx', 'Local npx'],
-  'mcpMarket.authNone': ['免密钥', 'No key required'],
-  'mcpMarket.authApiKey': ['需 API Key', 'API key'],
-  'mcpMarket.authOauth': ['需账号授权', 'Account auth'],
-  'mcpMarket.endpointLabel': ['远程地址', 'Remote endpoint'],
-  'mcpMarket.commandLabel': ['启动命令', 'Launch command'],
-  'mcpMarket.envLabel': ['所需环境变量', 'Required environment variables'],
-  'mcpMarket.envNone': ['无（可直接连接测试）', 'None (ready to connect)'],
-  'mcpMarket.importHint': [
-    '导入当前项目后可随时补充凭据并执行连接测试。',
-    'After importing, you can configure credentials and run a connection test.',
-  ],
-  'mcpMarket.configureAndTest': ['去配置并测试', 'Configure & test'],
-  'mcpMarket.viewDetails': ['查看详情', 'View details'],
-  'mcpMarket.retry': ['重试', 'Retry'],
-  'mcpMarket.oauthHint': [
-    '当前工作台暂不支持浏览器 OAuth 登录；导入后请点击「去配置并测试」，按服务商文档补充 Personal Access Token 或 API Key（Bearer Token / 自定义请求头）。',
-    'Browser OAuth is not supported yet; after importing, open Configure & test to add a Personal Access Token or API key as a Bearer token or custom header.',
-  ],
-  'mcpMarket.category.docsSearch': ['文档与检索', 'Docs & Search'],
-  'mcpMarket.category.devEngineering': ['开发与工程', 'Dev & Engineering'],
-  'mcpMarket.category.browserAutomation': ['浏览器与自动化', 'Browser & Automation'],
-  'mcpMarket.category.databaseData': ['数据库与数据', 'Database & Data'],
-  'mcpMarket.category.collaborationDocs': ['协作与知识库', 'Collaboration & Wiki'],
-  'mcpMarket.category.cloudOps': ['云服务与运营', 'Cloud & Ops'],
-  'market.title': ['SkillHub 市场', 'SkillHub market'],
-  'market.categoryLabel': ['SkillHub 分类', 'SkillHub categories'],
-  'market.allCategories': ['全部分类', 'All categories'],
-  'market.searchPlaceholder': [
-    '搜索技能，例如 React、写作或项目规划',
-    'Search Skills, for example React, writing, or project planning',
-  ],
-  'market.searchLabel': ['搜索 SkillHub', 'Search SkillHub'],
-  'market.search': ['搜索', 'Search'],
-  'market.resultsLabel': ['搜索结果', 'Search results'],
-  'market.searching': ['正在搜索…', 'Searching…'],
-  'market.recommended': ['推荐技能', 'Recommended Skills'],
-  'market.skills': ['SkillHub 技能', 'SkillHub Skills'],
-  'market.empty': [
-    '没有匹配的技能。可以换一个关键词或分类。',
-    'No matching Skills. Try another keyword or category.',
-  ],
-  'market.previewLabel': ['SkillHub 技能预览', 'SkillHub Skill preview'],
-  'market.back': ['← 返回结果', '← Back to results'],
-  'market.loading': ['正在读取 SKILL.md…', 'Loading SKILL.md…'],
-  'market.installed': ['已加入当前项目', 'Added to the current project'],
-  'market.manualImport': ['导入技能 · 默认手动调用', 'Import Skill · manual activation by default'],
-  'market.imported': ['已导入', 'Imported'],
-  'market.import': ['导入当前项目', 'Import into current project'],
-  'market.opening': ['正在打开…', 'Opening…'],
-  'market.useInChat': ['到对话中使用', 'Use in chat'],
   'publicImport.project': ['当前项目 · {{name}}', 'Current project · {{name}}'],
   'publicImport.localVersion': [
     '当前项目正文 · v{{version}}',
     'Current project body · v{{version}}',
-  ],
-  'market.installTo': ['安装到 {{name}}', 'Install in {{name}}'],
-  'mcpMarket.importedNotice': [
-    '已导入 MCP「{{name}}」，可前往配置凭据并测试连接。',
-    'Imported MCP "{{name}}". You can now configure credentials and test the connection.',
-  ],
-  'market.importedNotice': [
-    '已导入 /{{name}}，可在对话中手动调用。',
-    'Imported /{{name}}. You can activate it manually in chat.',
-  ],
-  'market.resultsCount_one': ['{{label}} · {{count}} 项', '{{label}} · {{count}} result'],
-  'market.resultsCount_other': ['{{label}} · {{count}} 项', '{{label}} · {{count}} results'],
-  'market.packageFiles_one': ['包内文件 · {{count}} 项', 'Package files · {{count}} file'],
-  'market.packageFiles_other': ['包内文件 · {{count}} 项', 'Package files · {{count}} files'],
-  'market.importPackage_one': [
-    '导入技能包 · {{count}} 个文件',
-    'Import Skill package · {{count}} file',
-  ],
-  'market.importPackage_other': [
-    '导入技能包 · {{count}} 个文件',
-    'Import Skill package · {{count}} files',
   ],
 } as const;

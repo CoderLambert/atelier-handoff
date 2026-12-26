@@ -1,9 +1,9 @@
 /**
- * @file 定义运行追踪、工具调用、事件流与子代理双语词条。
- * @implementation 维护 trace、tool、event 与 subagents 词条。
- * @updated 2026-12-26T02:15:00-06:00
+ * @file 定义运行追踪、子代理与事件流双语词条。
+ * @implementation 维护 trace、subagents 与 event 词条。
+ * @updated 2026-12-26T10:12:00-06:00
  */
-export const inspectorTraceAndTools = {
+export const inspectorTrace = {
   'trace.empty': ['还没有执行轨迹', 'No execution trace yet'],
   'trace.emptyHint': [
     '发送任务后，这里会记录每轮运行的工具调用与事件。',
@@ -120,124 +120,6 @@ export const inspectorTraceAndTools = {
   'subagents.approvals': ['子任务审批', 'Subtask approvals'],
   'subagents.noTools': ['尚无工具调用', 'No tool calls yet'],
   'subagents.trace': ['查看本轮执行轨迹', "View this run's execution trace"],
-  'tool.recordedOutput': ['已记录输出', 'Recorded output'],
-  'tool.empty': ['（空）', '(Empty)'],
-  'tool.collapse': ['收起', 'Collapse'],
-  'tool.expand': ['展开', 'Expand'],
-  'tool.sdkPreviewWithSpace': [' SDK 回执预览', ' SDK receipt preview'],
-  'tool.parameters': ['参数', 'Parameters'],
-  'tool.command': ['命令', 'Command'],
-  'tool.commandNotRecorded': [
-    '命令未单独记录，请查看下方参数原文。',
-    'The command was not recorded separately. See the raw parameters below.',
-  ],
-  'tool.explanation': ['说明', 'Description'],
-  'tool.rawParameters': ['原始参数', 'Raw parameters'],
-  'tool.invalidJson': [
-    '参数不是完整 JSON，可能是历史截断记录；以下保留已记录原文。',
-    'The parameters are not complete JSON and may be a truncated historical record. The recorded text is preserved below.',
-  ],
-  'tool.noParameters': ['（无参数）', '(No parameters)'],
-  'tool.output': ['输出', 'Output'],
-  'tool.imageOutput': ['工具输出图片', 'Tool output image'],
-  'tool.openImage': ['查看图片', 'View image'],
-  'tool.imageLoading': ['正在加载图片…', 'Loading image…'],
-  'tool.imageUnavailable': ['无法加载图片预览。', 'Could not load the image preview.'],
-  'tool.retryImage': ['重试', 'Retry'],
-  'tool.sdkPreview': ['SDK 回执预览', 'SDK receipt preview'],
-  'tool.executionResult': ['执行结果', 'Execution result'],
-  'tool.exitCode': ['退出码', 'Exit code'],
-  'tool.exitCodeSummary': ['退出码 {{code}}', 'Exit {{code}}'],
-  'tool.searchCached': ['缓存', 'cached'],
-  'tool.searchSourceCount': ['{{count}} 条', '{{count}} sources'],
-  'tool.notProvided': ['未提供', 'Not provided'],
-  'tool.interrupted': ['中断', 'Interrupted'],
-  'tool.yes': ['是', 'Yes'],
-  'tool.no': ['否', 'No'],
-  'tool.backgroundTask': ['后台任务', 'Background task'],
-  'tool.otherFields': ['其他回执字段', 'Other receipt fields'],
-  'tool.rawReceipt': ['原始回执', 'Raw receipt'],
-  'tool.sdkTruncated': ['SDK 回执预览已截断。', 'The SDK receipt preview was truncated.'],
-  'tool.previewTruncated': [
-    '输出预览已截断，可查看完整输出。',
-    'The output preview was truncated. View the full output for more.',
-  ],
-  'tool.noFullOutput': [
-    '输出预览已截断，当前未提供完整输出入口。',
-    'The output preview was truncated. Full output is not available here.',
-  ],
-  'tool.runnerTruncated': [
-    '执行器已截断输出，仅能查看已保存部分。',
-    'The executor truncated the output. Only the saved portion is available.',
-  ],
-  'tool.mergedOutput': ['stdout / stderr（合并）', 'stdout / stderr (merged)'],
-  'tool.result': ['返回结果', 'Result'],
-  'tool.fullOutput': ['完整工具输出', 'Full tool output'],
-  'tool.viewFullOutput': ['查看完整输出', 'View full output'],
-  'tool.downloadFullOutput': ['下载完整输出', 'Download full output'],
-  'tool.partialLogSaved': ['已保存部分日志', 'A partial log was saved'],
-  'tool.fullBashLog': ['完整 Bash 日志', 'Full Bash log'],
-  'tool.viewFullLog': ['查看完整日志', 'View full log'],
-  'tool.downloadFullLog': ['下载完整日志', 'Download full log'],
-  'tool.savedLog': ['已保存日志', 'Saved log'],
-  'tool.fullLogSaved': ['完整日志已保存。', 'The full log was saved.'],
-  'tool.savedBashLog': ['已保存的 Bash 日志', 'Saved Bash log'],
-  'tool.viewSavedLog': ['查看已保存日志', 'View saved log'],
-  'tool.downloadSaved': ['下载已保存内容', 'Download saved contents'],
-  'tool.bashReceipt': ['Bash SDK 回执', 'Bash SDK receipt'],
-  'tool.viewSdkReceipt': ['查看 SDK 回执', 'View SDK receipt'],
-  'tool.downloadSdkReceipt': ['下载 SDK 回执', 'Download SDK receipt'],
-  'tool.sdkReceipt': ['SDK 回执', 'SDK receipt'],
-  'tool.logUnavailable': [
-    '未能保存命令日志；仅提供可用的 SDK 错误或回执预览。',
-    'The command log could not be saved. Only the available SDK error or receipt preview is provided.',
-  ],
-  'tool.receiptOnly': [
-    '仅保存 SDK 回执；未保存独立命令日志。',
-    'Only the SDK receipt was saved; no separate command log was saved.',
-  ],
-  'tool.awaitingApproval': [
-    '等待审批，尚未收到执行回执。',
-    'Awaiting approval; no execution receipt yet.',
-  ],
-  'tool.awaitingReceipt': [
-    '执行中，等待工具返回真实回执…',
-    "Running; waiting for the tool's execution receipt…",
-  ],
-  'tool.backgroundReceipt': [
-    '命令已转入后台，等待最终回执。',
-    'The command is running in the background; waiting for the final receipt.',
-  ],
-  'tool.commandInterrupted': ['命令已中断。', 'The command was interrupted.'],
-  'tool.moveBashToBackground': ['转到后台', 'Move to background'],
-  'tool.stopBash': ['停止命令', 'Stop command'],
-  'tool.stopAwaitingReceipt': [
-    '已请求停止，等待 SDK 回执。',
-    'Stop requested. Waiting for the SDK receipt.',
-  ],
-  'tool.bashResultUnknown': [
-    '未收到命令终态，请核对实际结果。',
-    'The final command receipt is missing. Check the actual result.',
-  ],
-  'tool.lastBashObservation': ['最近活动 {{time}}', 'Last activity {{time}}'],
-  'tool.bashMovedAtTimeout': [
-    '前台运行 {{duration}} 后转入后台。',
-    'Moved to the background after {{duration}} in the foreground.',
-  ],
-  'tool.deniedOutput': [
-    '操作已拒绝，未记录输出。',
-    'The operation was denied; no output was recorded.',
-  ],
-  'tool.canceledOutput': [
-    '操作已取消，未记录输出。',
-    'The operation was canceled; no output was recorded.',
-  ],
-  'tool.failedOutput': ['执行失败，未记录输出。', 'Execution failed; no output was recorded.'],
-  'tool.noOutput': ['（无输出）', '(No output)'],
-  'tool.outputContents': ['工具输出内容', 'Tool output contents'],
-  'tool.outputExcerpt': ['摘录', 'Excerpt'],
-  'tool.rawOutput': ['原文', 'Raw output'],
-  'tool.emptyOutput': ['（空输出）', '(Empty output)'],
   'trace.searchLimitValue': [
     '{{amount}} 分（仅已知付费搜索）',
     '{{amount}} fen (known paid searches only)',
@@ -276,40 +158,6 @@ export const inspectorTraceAndTools = {
   'subagents.toolProgress': [
     ' · 工具调用 {{finished}} / {{total}} 已结束',
     ' · Tool calls finished: {{finished}} / {{total}}',
-  ],
-  'tool.characters_one': ['{{count}} 字符', '{{count}} character'],
-  'tool.characters_other': ['{{count}} 字符', '{{count}} characters'],
-  'tool.toggleExcerpt': [
-    '{{action}}{{label}} · {{characters}}',
-    '{{action}} {{label}} · {{characters}}',
-  ],
-  'tool.savedBytes_one': ['已保存 {{count}} 字节', '{{count}} byte saved'],
-  'tool.savedBytes_other': ['已保存 {{count}} 字节', '{{count}} bytes saved'],
-  'tool.sourceBytes_one': [' / 原日志 {{count}} 字节', ' / original log: {{count}} byte'],
-  'tool.sourceBytes_other': [' / 原日志 {{count}} 字节', ' / original log: {{count}} bytes'],
-  'tool.fullLogBytes_one': [
-    '完整日志已保存：{{count}} 字节（UTF-8）。',
-    'Full log saved: {{count}} byte (UTF-8).',
-  ],
-  'tool.fullLogBytes_other': [
-    '完整日志已保存：{{count}} 字节（UTF-8）。',
-    'Full log saved: {{count}} bytes (UTF-8).',
-  ],
-  'tool.partialLogScope': [
-    '{{saved}}{{source}}（UTF-8）。仅可查看和下载已保存内容。',
-    '{{saved}}{{source}} (UTF-8). Only saved contents can be viewed and downloaded.',
-  ],
-  'tool.pageCharacters_one': [
-    '{{name}} · 每页 {{count}} 字符',
-    '{{name}} · {{count}} character per page',
-  ],
-  'tool.pageCharacters_other': [
-    '{{name}} · 每页 {{count}} 字符',
-    '{{name}} · {{count}} characters per page',
-  ],
-  'tool.outputRange': [
-    '{{range}}{{start}}–{{end}} / {{total}} 字符',
-    '{{range}}{{start}}–{{end}} / {{total}} characters',
   ],
   'event.createRun': ['创建运行', 'Run created'],
   'event.telegramTextBatch': ['Telegram 连发合并', 'Telegram messages combined'],

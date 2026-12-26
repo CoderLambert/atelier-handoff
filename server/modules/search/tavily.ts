@@ -6,12 +6,8 @@
 import { z } from 'zod';
 import { AppError } from '#shared/types.js';
 import { getStoredWebSearchSecret } from '#server/modules/providers/index.js';
-import {
-  addVerifiedSource,
-  emptySearchMessage,
-  fetchJsonBackend,
-  rankSearchSources,
-} from './helpers.js';
+import { fetchJsonBackend } from './http-client.js';
+import { addVerifiedSource, emptySearchMessage, rankSearchSources } from './sources.js';
 import {
   DEFAULT_TAVILY_ENDPOINT,
   type GatewaySearchResult,
