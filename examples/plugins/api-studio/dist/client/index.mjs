@@ -27157,6 +27157,2197 @@ function createTranslator(locale) {
 // examples/plugins/api-studio/src/client/store.ts
 import { useEffect as useEffect20, useState as useState23 } from "react";
 
+// examples/plugins/api-studio/src/client/store/storage-helpers.ts
+function scopeForProject(projectId) {
+  return projectId ? `project:${projectId}` : "global";
+}
+function stripSecretsFromEnvs(envs) {
+  return envs.map((env) => ({
+    ...env,
+    variables: env.variables.map((v) => ({
+      ...v,
+      value: v.secret ? "" : v.value
+    }))
+  }));
+}
+function isTemplateExpression(value) {
+  return /\{\{[^{}]+\}\}/u.test(value);
+}
+function sanitizeCollectionsForStorage(collections) {
+  const extractedSecrets = [];
+  const safeCollections = collections.map((col) => ({
+    ...col,
+    ...Array.isArray(col.wsSessions) ? { wsSessions: col.wsSessions.map((wsItem) => sanitizeWsSessionForSave(wsItem)) } : {},
+    endpoints: col.endpoints.map((ep) => {
+      if (ep.auth.type === "bearer" && ep.auth.token && !isTemplateExpression(ep.auth.token)) {
+        extractedSecrets.push({ endpointId: ep.id, value: ep.auth.token });
+        return { ...ep, auth: { type: "bearer", token: "", hasStoredSecret: true } };
+      }
+      if (ep.auth.type === "basic" && ep.auth.password && !isTemplateExpression(ep.auth.password)) {
+        extractedSecrets.push({ endpointId: ep.id, value: ep.auth.password });
+        return {
+          ...ep,
+          auth: {
+            type: "basic",
+            username: ep.auth.username,
+            password: "",
+            hasStoredSecret: true
+          }
+        };
+      }
+      if (ep.auth.type === "apikey" && ep.auth.value && !isTemplateExpression(ep.auth.value)) {
+        extractedSecrets.push({ endpointId: ep.id, value: ep.auth.value });
+        return { ...ep, auth: { ...ep.auth, value: "", hasStoredSecret: true } };
+      }
+      if (ep.auth.type === "oauth2" && ep.auth.clientSecret && !isTemplateExpression(ep.auth.clientSecret)) {
+        extractedSecrets.push({ endpointId: ep.id, value: ep.auth.clientSecret });
+        return { ...ep, auth: { ...ep.auth, clientSecret: "", hasStoredSecret: true } };
+      }
+      return ep;
+    })
+  }));
+  return { safeCollections, extractedSecrets };
+}
+function extractAuthSecret(auth) {
+  if (!auth) return { safeAuth: void 0 };
+  if (auth.type === "bearer" && auth.token && !isTemplateExpression(auth.token)) {
+    return {
+      safeAuth: { type: "bearer", token: "", hasStoredSecret: true },
+      secretValue: auth.token
+    };
+  }
+  if (auth.type === "basic" && auth.password && !isTemplateExpression(auth.password)) {
+    return {
+      safeAuth: { type: "basic", username: auth.username, password: "", hasStoredSecret: true },
+      secretValue: auth.password
+    };
+  }
+  if (auth.type === "apikey" && auth.value && !isTemplateExpression(auth.value)) {
+    return { safeAuth: { ...auth, value: "", hasStoredSecret: true }, secretValue: auth.value };
+  }
+  if (auth.type === "oauth2" && auth.clientSecret && !isTemplateExpression(auth.clientSecret)) {
+    return {
+      safeAuth: { ...auth, clientSecret: "", hasStoredSecret: true },
+      secretValue: auth.clientSecret
+    };
+  }
+  return { safeAuth: auth };
+}
+function createDefaultEnvironment() {
+  return {
+    id: "env-local",
+    name: "Local",
+    baseUrl: "http://127.0.0.1:3000",
+    variables: [
+      {
+        id: "var-base-url",
+        key: "baseUrl",
+        value: "http://127.0.0.1:3000",
+        secret: false,
+        enabled: true
+      }
+    ],
+    updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+  };
+}
+function createScratchTab(name = "Scratch Request", subView = "debug") {
+  const ep = createEmptyEndpoint({ name, method: "GET", url: "{{baseUrl}}/api/health" });
+  return {
+    tabId: `tab-${ep.id}`,
+    collectionId: null,
+    endpoint: ep,
+    subView,
+    dirty: false,
+    sending: false,
+    response: null
+  };
+}
+function indexItemToStubEndpoint(item) {
+  return createEmptyEndpoint({
+    id: item.id,
+    folderId: item.folderId ?? null,
+    name: item.name,
+    method: item.method,
+    url: item.url,
+    description: item.description,
+    ...item.tags && item.tags.length > 0 ? { docMeta: { tags: item.tags } } : {},
+    ...item.cases && item.cases.length > 0 ? {
+      cases: item.cases.map((c) => ({
+        id: c.id,
+        name: c.name,
+        params: [],
+        headers: [],
+        body: { mode: "none", content: "" },
+        assertions: [],
+        updatedAt: item.updatedAt
+      }))
+    } : {},
+    updatedAt: item.updatedAt
+  });
+}
+function summaryToCollection(summary, indexPayload) {
+  const endpoints = indexPayload && indexPayload.collection.id === summary.id ? indexPayload.endpoints.map(indexItemToStubEndpoint) : [];
+  return {
+    id: summary.id,
+    name: summary.name,
+    ...summary.version ? { version: summary.version } : {},
+    ...summary.description ? { description: summary.description } : {},
+    ...summary.servers ? { servers: summary.servers } : {},
+    ...summary.defaults ? { defaults: summary.defaults } : {},
+    folders: summary.folders,
+    endpoints,
+    ...summary.wsSessions ? { wsSessions: summary.wsSessions } : {},
+    ...summary.source ? { source: summary.source } : {},
+    updatedAt: summary.updatedAt
+  };
+}
+
+// examples/plugins/api-studio/src/client/store/actions-collections-and-schemas.ts
+function createCollectionsAndSchemasActions(runtime, hydration) {
+  return {
+    selectCollection(collectionId) {
+      if (collectionId === null) {
+        runtime.setState({ activeCollectionId: null });
+        if (runtime.refs.workerStorageMode === "sqlite") {
+          void runtime.sdk.worker.call(
+            "collections.setActive",
+            { collectionId: null },
+            { projectId: runtime.getState().projectId }
+          ).catch(() => void 0);
+        }
+        return;
+      }
+      if (runtime.getState().collections.some((c) => c.id === collectionId)) {
+        runtime.setState({ activeCollectionId: collectionId });
+        if (runtime.refs.workerStorageMode === "sqlite") {
+          void runtime.sdk.worker.call(
+            "collections.setActive",
+            { collectionId },
+            { projectId: runtime.getState().projectId }
+          ).catch(() => void 0);
+          void hydration.ensureCollectionIndexLoaded(collectionId);
+        }
+      }
+    },
+    async createNewCollection(name) {
+      const trimmed = name.trim();
+      if (!trimmed) return;
+      const col = {
+        id: `col-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+        name: trimmed,
+        folders: [],
+        endpoints: [],
+        source: { kind: "manual" },
+        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+      };
+      const next = [...runtime.getState().collections, col];
+      runtime.refs.collectionsVersion += 1;
+      runtime.refs.loadedCollectionIndexIds.add(col.id);
+      runtime.setState({
+        collections: next,
+        activeCollectionId: col.id,
+        collectionEndpointCounts: { ...runtime.getState().collectionEndpointCounts, [col.id]: 0 }
+      });
+      if (runtime.refs.workerStorageMode === "sqlite") {
+        await runtime.sdk.worker.call(
+          "collections.upsert",
+          { collection: col },
+          { projectId: runtime.getState().projectId }
+        );
+      } else {
+        await hydration.syncToWorker(next);
+      }
+    },
+    async deleteCollection(collectionId) {
+      const target = runtime.getState().collections.find((c) => c.id === collectionId);
+      if (!target) return;
+      const next = runtime.getState().collections.filter((c) => c.id !== collectionId);
+      const remainingTabs = runtime.getState().tabs.filter((t) => t.collectionId !== collectionId);
+      const nextTabs = remainingTabs.length > 0 ? remainingTabs : [createScratchTab()];
+      const activeStillExists = nextTabs.some((t) => t.tabId === runtime.getState().activeTabId);
+      const nextActiveColId = runtime.getState().activeCollectionId === collectionId ? next[0]?.id ?? null : runtime.getState().activeCollectionId;
+      runtime.refs.collectionsVersion += 1;
+      runtime.refs.loadedCollectionIndexIds.delete(collectionId);
+      runtime.refs.loadedSchemaMapIds.delete(collectionId);
+      runtime.refs.inflightSchemaMaps.delete(collectionId);
+      const nextCounts = { ...runtime.getState().collectionEndpointCounts };
+      delete nextCounts[collectionId];
+      const nextSchemasByCol = { ...runtime.getState().schemasByCollection };
+      delete nextSchemasByCol[collectionId];
+      const nextSchemaMapByCol = { ...runtime.getState().schemaMapByCollection };
+      delete nextSchemaMapByCol[collectionId];
+      const nextSchemaTabs = runtime.getState().schemaTabs.filter((st) => st.collectionId !== collectionId);
+      const activeSchemaStillExists = nextSchemaTabs.some(
+        (st) => st.tabId === runtime.getState().activeSchemaTabId
+      );
+      runtime.setState({
+        collections: next,
+        collectionEndpointCounts: nextCounts,
+        activeCollectionId: nextActiveColId,
+        tabs: nextTabs,
+        activeTabId: activeStillExists ? runtime.getState().activeTabId : nextTabs[0].tabId,
+        schemaTabs: nextSchemaTabs,
+        activeSchemaTabId: activeSchemaStillExists ? runtime.getState().activeSchemaTabId : null,
+        schemasByCollection: nextSchemasByCol,
+        schemaMapByCollection: nextSchemaMapByCol,
+        exportCollectionId: runtime.getState().exportCollectionId === collectionId ? null : runtime.getState().exportCollectionId
+      });
+      if (runtime.refs.workerStorageMode === "sqlite") {
+        await runtime.sdk.worker.call(
+          "collections.delete",
+          { collectionId },
+          { projectId: runtime.getState().projectId }
+        );
+        if (nextActiveColId) void hydration.ensureCollectionIndexLoaded(nextActiveColId);
+      } else {
+        await hydration.syncToWorker(next);
+      }
+      runtime.sdk.ui.toast({
+        message: `Deleted collection "${target.name}"`,
+        tone: "info",
+        durationMs: 2200
+      });
+    },
+    async createNewFolder(collectionId, name) {
+      const trimmed = name.trim();
+      if (!trimmed) return;
+      let updatedFolders = null;
+      const next = runtime.getState().collections.map((c) => {
+        if (c.id !== collectionId) return c;
+        updatedFolders = [
+          ...c.folders,
+          { id: `fld-${Date.now().toString(36)}`, name: trimmed, parentId: null }
+        ];
+        return { ...c, folders: updatedFolders };
+      });
+      runtime.setState({ collections: next });
+      if (runtime.refs.workerStorageMode === "sqlite" && updatedFolders) {
+        await runtime.sdk.worker.call(
+          "folders.upsert",
+          { collectionId, folders: updatedFolders },
+          { projectId: runtime.getState().projectId }
+        );
+      } else {
+        await hydration.syncToWorker(next);
+      }
+    },
+    async createNewEndpointInCollection(collectionId, folderId = null, preset) {
+      const ep = createEmptyEndpoint({
+        name: preset?.name ?? "New Request",
+        folderId,
+        method: preset?.method ?? "GET",
+        url: preset?.url ?? "{{baseUrl}}/",
+        ...preset
+      });
+      const next = runtime.getState().collections.map(
+        (c) => c.id === collectionId ? { ...c, endpoints: [...c.endpoints, ep], updatedAt: ep.updatedAt } : c
+      );
+      const nextCounts = {
+        ...runtime.getState().collectionEndpointCounts,
+        [collectionId]: (runtime.getState().collectionEndpointCounts?.[collectionId] ?? 0) + 1
+      };
+      runtime.refs.hydratedEndpointIds.add(ep.id);
+      runtime.setState({ collections: next, collectionEndpointCounts: nextCounts });
+      runtime.getActions().openEndpointTab(collectionId, ep);
+      if (runtime.refs.workerStorageMode === "sqlite") {
+        await runtime.sdk.worker.call(
+          "endpoints.upsert",
+          { collectionId, endpoint: ep },
+          { projectId: runtime.getState().projectId }
+        );
+      } else {
+        await hydration.syncToWorker(next);
+      }
+    },
+    async deleteEndpoint(collectionId, endpointId) {
+      const next = runtime.getState().collections.map(
+        (c) => c.id === collectionId ? { ...c, endpoints: c.endpoints.filter((e) => e.id !== endpointId) } : c
+      );
+      const remainingTabs = runtime.getState().tabs.filter((t) => t.endpoint.id !== endpointId);
+      const nextTabs = remainingTabs.length > 0 ? remainingTabs : [createScratchTab()];
+      const activeStillExists = nextTabs.some((t) => t.tabId === runtime.getState().activeTabId);
+      const nextCounts = {
+        ...runtime.getState().collectionEndpointCounts,
+        [collectionId]: Math.max(
+          0,
+          (runtime.getState().collectionEndpointCounts?.[collectionId] ?? 1) - 1
+        )
+      };
+      runtime.refs.hydratedEndpointIds.delete(endpointId);
+      runtime.refs.collectionsVersion += 1;
+      runtime.setState({
+        collections: next,
+        collectionEndpointCounts: nextCounts,
+        tabs: nextTabs,
+        activeTabId: activeStillExists ? runtime.getState().activeTabId : nextTabs[0].tabId
+      });
+      if (runtime.refs.workerStorageMode === "sqlite") {
+        await runtime.sdk.worker.call(
+          "endpoints.delete",
+          { collectionId, endpointId },
+          { projectId: runtime.getState().projectId }
+        );
+      } else {
+        await hydration.syncToWorker(next);
+      }
+    },
+    async openSchemaTab(collectionId, schemaId) {
+      const tabId = `schema-tab-${schemaId}`;
+      const existing = runtime.getState().schemaTabs.find((st) => st.tabId === tabId);
+      if (existing) {
+        runtime.setState({ activeSchemaTabId: existing.tabId, batchRun: null });
+        void hydration.ensureSchemaMapLoaded(collectionId);
+        return;
+      }
+      try {
+        const res = await runtime.sdk.worker.call("schemas.get", { schemaId }, { projectId: runtime.getState().projectId });
+        if (!res?.schema) return;
+        const tab = {
+          tabId,
+          collectionId: res.collectionId,
+          model: structuredClone(res.schema),
+          dirty: false
+        };
+        runtime.setState({
+          schemaTabs: [...runtime.getState().schemaTabs.filter((st) => st.tabId !== tabId), tab],
+          activeSchemaTabId: tabId,
+          batchRun: null
+        });
+        void hydration.ensureSchemaMapLoaded(res.collectionId);
+      } catch (err) {
+        runtime.sdk.ui.toast({
+          message: err instanceof Error ? err.message : "Failed to open data model",
+          tone: "error"
+        });
+      }
+    },
+    async jumpToSchemaByName(collectionId, schemaName) {
+      const targetColId = collectionId || runtime.getState().activeCollectionId || runtime.getState().collections[0]?.id;
+      if (!targetColId || !schemaName.trim()) return;
+      let list = runtime.getState().schemasByCollection[targetColId];
+      if (!list) {
+        try {
+          const res = await runtime.sdk.worker.call(
+            "schemas.list",
+            { collectionId: targetColId },
+            { projectId: runtime.getState().projectId }
+          );
+          list = res?.schemas ?? [];
+          runtime.setState({
+            schemasByCollection: { ...runtime.getState().schemasByCollection, [targetColId]: list }
+          });
+        } catch {
+          list = [];
+        }
+      }
+      const match = list.find((s) => s.name === schemaName);
+      if (match) {
+        await runtime.getActions().openSchemaTab(targetColId, match.id);
+      } else {
+        runtime.sdk.ui.toast({ message: `Data model "${schemaName}" not found`, tone: "warning" });
+      }
+    },
+    async createNewSchema(collectionId, name, folderPath, initialSchema) {
+      const cleanName = name.trim();
+      if (!collectionId || !cleanName) return null;
+      const model = createEmptyDataModel(collectionId, {
+        name: cleanName,
+        ...folderPath?.trim() ? { folderPath: folderPath.trim() } : {},
+        ...initialSchema ? { schema: initialSchema } : {}
+      });
+      try {
+        const res = await runtime.sdk.worker.call(
+          "schemas.upsert",
+          { collectionId, schema: model },
+          { projectId: runtime.getState().projectId }
+        );
+        const tabId = `schema-tab-${model.id}`;
+        const tab = {
+          tabId,
+          collectionId,
+          model: structuredClone(model),
+          dirty: false
+        };
+        runtime.setState({
+          schemasByCollection: {
+            ...runtime.getState().schemasByCollection,
+            [collectionId]: res?.index?.schemas ?? [
+              ...runtime.getState().schemasByCollection[collectionId] ?? [],
+              {
+                id: model.id,
+                collectionId,
+                name: model.name,
+                ...model.folderPath ? { folderPath: model.folderPath } : {},
+                rootType: inferSchemaRootType(model.schema),
+                updatedAt: model.updatedAt
+              }
+            ]
+          },
+          schemaMapByCollection: res?.schemaMap ? { ...runtime.getState().schemaMapByCollection, [collectionId]: res.schemaMap } : runtime.getState().schemaMapByCollection,
+          schemaTabs: [...runtime.getState().schemaTabs, tab],
+          activeSchemaTabId: tabId,
+          batchRun: null
+        });
+        runtime.refs.loadedSchemaMapIds.add(collectionId);
+        return model;
+      } catch (err) {
+        runtime.sdk.ui.toast({
+          message: err instanceof Error ? err.message : "Failed to create data model",
+          tone: "error"
+        });
+        return null;
+      }
+    },
+    updateActiveSchema(updater) {
+      if (!runtime.getState().activeSchemaTabId) return;
+      const nextTabs = runtime.getState().schemaTabs.map(
+        (tab) => tab.tabId === runtime.getState().activeSchemaTabId ? { ...tab, model: updater(tab.model), dirty: true } : tab
+      );
+      runtime.setState({ schemaTabs: nextTabs });
+    },
+    async saveActiveSchema() {
+      const tab = runtime.getState().schemaTabs.find((st) => st.tabId === runtime.getState().activeSchemaTabId);
+      if (!tab) return;
+      const updatedModel = {
+        ...tab.model,
+        name: tab.model.name.trim() || "UntitledModel",
+        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+      };
+      runtime.setState({
+        schemaTabs: runtime.getState().schemaTabs.map((st) => st.tabId === tab.tabId ? { ...st, saving: true } : st)
+      });
+      try {
+        const res = await runtime.sdk.worker.call(
+          "schemas.upsert",
+          { collectionId: tab.collectionId, schema: updatedModel },
+          { projectId: runtime.getState().projectId }
+        );
+        const renamedFrom = res?.renamedFrom;
+        const rewriteEp = (ep) => {
+          if (!renamedFrom) return ep;
+          const rReq = ep.requestSchema ? rewriteSchemaRefs(ep.requestSchema, renamedFrom, updatedModel.name) : null;
+          const rRes = ep.responseSchema ? rewriteSchemaRefs(ep.responseSchema, renamedFrom, updatedModel.name) : null;
+          const rDoc = ep.docMeta ? rewriteSchemaRefs(ep.docMeta, renamedFrom, updatedModel.name) : null;
+          if (!rReq?.changed && !rRes?.changed && !rDoc?.changed) return ep;
+          return {
+            ...ep,
+            ...rReq?.changed ? { requestSchema: rReq.value } : {},
+            ...rRes?.changed ? { responseSchema: rRes.value } : {},
+            ...rDoc?.changed ? { docMeta: rDoc.value } : {}
+          };
+        };
+        const nextSchemaTabs = runtime.getState().schemaTabs.map((st) => {
+          if (st.tabId === tab.tabId) {
+            return { ...st, model: structuredClone(updatedModel), dirty: false, saving: false };
+          }
+          if (renamedFrom && st.collectionId === tab.collectionId) {
+            const rw = rewriteSchemaRefs(st.model.schema, renamedFrom, updatedModel.name);
+            if (rw.changed) {
+              return { ...st, model: { ...st.model, schema: rw.value } };
+            }
+          }
+          return st;
+        });
+        const nextTabs = renamedFrom ? runtime.getState().tabs.map(
+          (t) => t.collectionId === tab.collectionId ? { ...t, endpoint: rewriteEp(t.endpoint) } : t
+        ) : runtime.getState().tabs;
+        const nextCols = renamedFrom ? runtime.getState().collections.map(
+          (c) => c.id === tab.collectionId ? { ...c, endpoints: c.endpoints.map(rewriteEp) } : c
+        ) : runtime.getState().collections;
+        runtime.setState({
+          schemaTabs: nextSchemaTabs,
+          tabs: nextTabs,
+          collections: nextCols,
+          schemasByCollection: res?.index?.schemas ? { ...runtime.getState().schemasByCollection, [tab.collectionId]: res.index.schemas } : runtime.getState().schemasByCollection,
+          schemaMapByCollection: res?.schemaMap ? { ...runtime.getState().schemaMapByCollection, [tab.collectionId]: res.schemaMap } : runtime.getState().schemaMapByCollection
+        });
+        runtime.refs.loadedSchemaMapIds.add(tab.collectionId);
+        if (res?.renamedFrom && ((res.rewrittenEndpoints ?? 0) > 0 || (res.rewrittenSchemas ?? 0) > 0)) {
+          runtime.refs.hydratedEndpointIds.clear();
+          runtime.sdk.ui.toast({
+            message: `Saved "${updatedModel.name}" and updated ${(res.rewrittenEndpoints ?? 0) + (res.rewrittenSchemas ?? 0)} $ref(s)`,
+            tone: "success"
+          });
+        } else {
+          runtime.sdk.ui.toast({
+            message: `Saved "${updatedModel.name}"`,
+            tone: "success",
+            durationMs: 2e3
+          });
+        }
+      } catch (err) {
+        runtime.setState({
+          schemaTabs: runtime.getState().schemaTabs.map((st) => st.tabId === tab.tabId ? { ...st, saving: false } : st)
+        });
+        runtime.sdk.ui.toast({
+          message: err instanceof Error ? err.message : "Failed to save data model",
+          tone: "error"
+        });
+      }
+    },
+    async deleteSchema(collectionId, schemaId) {
+      try {
+        const res = await runtime.sdk.worker.call(
+          "schemas.delete",
+          { collectionId, schemaId },
+          { projectId: runtime.getState().projectId }
+        );
+        const targetTabId = `schema-tab-${schemaId}`;
+        const nextSchemaTabs = runtime.getState().schemaTabs.filter((st) => st.tabId !== targetTabId);
+        const nextActiveSchemaTabId = runtime.getState().activeSchemaTabId === targetTabId ? nextSchemaTabs[nextSchemaTabs.length - 1]?.tabId ?? null : runtime.getState().activeSchemaTabId;
+        runtime.setState({
+          schemaTabs: nextSchemaTabs,
+          activeSchemaTabId: nextActiveSchemaTabId,
+          schemasByCollection: res?.index?.schemas ? { ...runtime.getState().schemasByCollection, [collectionId]: res.index.schemas } : {
+            ...runtime.getState().schemasByCollection,
+            [collectionId]: (runtime.getState().schemasByCollection[collectionId] ?? []).filter(
+              (s) => s.id !== schemaId
+            )
+          },
+          schemaMapByCollection: res?.schemaMap ? { ...runtime.getState().schemaMapByCollection, [collectionId]: res.schemaMap } : runtime.getState().schemaMapByCollection
+        });
+        runtime.sdk.ui.toast({ message: "Data model deleted", tone: "info" });
+      } catch (err) {
+        runtime.sdk.ui.toast({
+          message: err instanceof Error ? err.message : "Failed to delete data model",
+          tone: "error"
+        });
+      }
+    },
+    async duplicateSchema(collectionId, schemaId) {
+      try {
+        const res = await runtime.sdk.worker.call("schemas.get", { schemaId }, { projectId: runtime.getState().projectId });
+        if (!res?.schema) return;
+        const existingNames = new Set(
+          (runtime.getState().schemasByCollection[collectionId] ?? []).map((s) => s.name)
+        );
+        let candidate = `${res.schema.name}Copy`;
+        let counter = 2;
+        while (existingNames.has(candidate)) {
+          candidate = `${res.schema.name}Copy${counter++}`;
+        }
+        await runtime.getActions().createNewSchema(
+          collectionId,
+          candidate,
+          res.schema.folderPath,
+          structuredClone(res.schema.schema)
+        );
+      } catch (err) {
+        runtime.sdk.ui.toast({
+          message: err instanceof Error ? err.message : "Failed to duplicate data model",
+          tone: "error"
+        });
+      }
+    },
+    async loadSchemaUsages(collectionId, schemaName) {
+      try {
+        const res = await runtime.sdk.worker.call(
+          "schemas.usages",
+          { collectionId, name: schemaName },
+          { projectId: runtime.getState().projectId }
+        );
+        return res?.usages ?? [];
+      } catch {
+        return [];
+      }
+    },
+    selectSchemaTab(tabId) {
+      runtime.setState({ activeSchemaTabId: tabId, batchRun: null });
+    },
+    closeSchemaTab(tabId) {
+      const nextSchemaTabs = runtime.getState().schemaTabs.filter((st) => st.tabId !== tabId);
+      const nextActiveSchemaTabId = runtime.getState().activeSchemaTabId === tabId ? nextSchemaTabs[nextSchemaTabs.length - 1]?.tabId ?? null : runtime.getState().activeSchemaTabId;
+      runtime.setState({ schemaTabs: nextSchemaTabs, activeSchemaTabId: nextActiveSchemaTabId });
+    }
+  };
+}
+
+// examples/plugins/api-studio/src/shared/cases.ts
+function cloneRows(rows) {
+  if (!Array.isArray(rows)) return [];
+  return rows.map((row) => ({ ...row }));
+}
+function cloneBody(body) {
+  return {
+    ...body,
+    ...body.formRows ? { formRows: body.formRows.map((r) => ({ ...r })) } : {},
+    ...body.graphql ? { graphql: { ...body.graphql } } : {}
+  };
+}
+function cloneAssertions(assertions) {
+  if (!Array.isArray(assertions)) return [];
+  return assertions.map((a) => ({ ...a }));
+}
+function createCaseFromEndpoint(endpoint, name, options) {
+  const cleanName = name.trim() || "Untitled Case";
+  const nowIso = options?.nowIso ?? (/* @__PURE__ */ new Date()).toISOString();
+  const id = options?.id?.trim() || `case-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  return {
+    id,
+    name: cleanName,
+    ...options?.description?.trim() ? { description: options.description.trim() } : {},
+    ...endpoint.pathParams ? { pathParams: cloneRows(endpoint.pathParams) } : {},
+    params: cloneRows(endpoint.params),
+    headers: cloneRows(endpoint.headers),
+    ...endpoint.cookies ? { cookies: cloneRows(endpoint.cookies) } : {},
+    body: cloneBody(endpoint.body),
+    assertions: cloneAssertions(endpoint.assertions),
+    ...endpoint.expectedResponseStatus ? { expectedResponseStatus: endpoint.expectedResponseStatus } : {},
+    updatedAt: nowIso
+  };
+}
+function materializeEndpointForCase(baseEndpoint, testCase) {
+  return {
+    ...baseEndpoint,
+    pathParams: testCase.pathParams ? cloneRows(testCase.pathParams) : cloneRows(baseEndpoint.pathParams),
+    params: cloneRows(testCase.params),
+    headers: cloneRows(testCase.headers),
+    cookies: testCase.cookies ? cloneRows(testCase.cookies) : cloneRows(baseEndpoint.cookies),
+    body: cloneBody(testCase.body),
+    assertions: cloneAssertions(testCase.assertions),
+    expectedResponseStatus: testCase.expectedResponseStatus ?? baseEndpoint.expectedResponseStatus
+  };
+}
+function upsertEndpointCase(existing, nextCase) {
+  const list = Array.isArray(existing) ? [...existing] : [];
+  const idx = list.findIndex((c) => c.id === nextCase.id);
+  if (idx >= 0) {
+    list[idx] = nextCase;
+    return list;
+  }
+  return [...list, nextCase];
+}
+function deleteEndpointCase(existing, caseId) {
+  if (!Array.isArray(existing)) return [];
+  return existing.filter((c) => c.id !== caseId);
+}
+
+// examples/plugins/api-studio/src/client/store/actions-endpoints-and-auth.ts
+function createEndpointsAndAuthActions(runtime, hydration) {
+  return {
+    setLocale(locale) {
+      runtime.setState({ locale });
+    },
+    toggleSidebar() {
+      runtime.setState({ sidebarCollapsed: !runtime.getState().sidebarCollapsed });
+    },
+    setSidebarMode(mode) {
+      runtime.setState({ sidebarMode: mode });
+    },
+    setViewMode(mode) {
+      const nextTabs = runtime.getState().activeTabId ? runtime.getState().tabs.map(
+        (tab) => tab.tabId === runtime.getState().activeTabId ? { ...tab, subView: mode } : tab
+      ) : runtime.getState().tabs;
+      runtime.setState({ viewMode: mode, tabs: nextTabs });
+    },
+    setTabSubView(tabId, subView) {
+      const nextTabs = runtime.getState().tabs.map((tab) => tab.tabId === tabId ? { ...tab, subView } : tab);
+      const nextViewMode = tabId === runtime.getState().activeTabId && (subView === "doc" || subView === "debug") ? subView : runtime.getState().viewMode;
+      runtime.setState({ tabs: nextTabs, viewMode: nextViewMode });
+    },
+    toggleTryItDrawer(open) {
+      runtime.setState({
+        tryItDrawerOpen: typeof open === "boolean" ? open : !runtime.getState().tryItDrawerOpen
+      });
+    },
+    toggleSplitDirection() {
+      runtime.setState({
+        splitDirection: runtime.getState().splitDirection === "vertical" ? "horizontal" : "vertical"
+      });
+    },
+    setSplitRatio(ratio) {
+      const clamped = Math.max(0.2, Math.min(0.8, Number.isFinite(ratio) ? ratio : 0.5));
+      runtime.setState({ splitRatio: clamped });
+    },
+    setActiveModal(modal) {
+      runtime.setState({
+        activeModal: modal,
+        exportCollectionId: modal === "export-collection" ? runtime.getState().exportCollectionId : null
+      });
+    },
+    openExportCollectionModal(collectionId) {
+      runtime.setState({ activeModal: "export-collection", exportCollectionId: collectionId });
+    },
+    openScopeDefaultsModal(target) {
+      runtime.setState({ activeModal: "scope-defaults", scopeDefaultsTarget: target });
+    },
+    openDatasetRunModal(target) {
+      runtime.setState({ activeModal: "run-dataset", datasetRunTarget: target });
+    },
+    async saveScopeDefaults(target, defaults) {
+      const scopeId = target.kind === "folder" ? target.folderId || "" : target.collectionId;
+      if (!scopeId) return;
+      const extractedScope = extractAuthSecret(defaults.auth);
+      let safeAuth = extractedScope.safeAuth;
+      if (extractedScope.secretValue) {
+        try {
+          await runtime.sdk.worker.call(
+            "secrets.setScopedAuth",
+            { scopeKind: target.kind, scopeId, value: extractedScope.secretValue },
+            { projectId: runtime.getState().projectId }
+          );
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          runtime.sdk.ui.toast({
+            message: `API Studio secret save failed: ${msg}`,
+            tone: "error"
+          });
+          if (safeAuth && safeAuth.type !== "none" && safeAuth.type !== "inherit") {
+            safeAuth = { ...safeAuth, hasStoredSecret: false };
+          }
+        }
+      }
+      const safeDefaults = {
+        ...safeAuth ? { auth: safeAuth } : {},
+        ...defaults.headers ? { headers: defaults.headers } : {},
+        ...defaults.params ? { params: defaults.params } : {},
+        ...defaults.cookies ? { cookies: defaults.cookies } : {}
+      };
+      const now = (/* @__PURE__ */ new Date()).toISOString();
+      if (target.kind === "collection") {
+        const nextCollections = runtime.getState().collections.map(
+          (c) => c.id === target.collectionId ? { ...c, defaults: safeDefaults, updatedAt: now } : c
+        );
+        if (runtime.refs.workerStorageMode === "sqlite") {
+          await runtime.sdk.worker.call(
+            "collections.updateMeta",
+            { collectionId: target.collectionId, defaults: safeDefaults },
+            { projectId: runtime.getState().projectId }
+          );
+        } else {
+          await hydration.syncToWorker(nextCollections);
+        }
+        runtime.setState({
+          collections: nextCollections,
+          activeModal: null,
+          scopeDefaultsTarget: null
+        });
+      } else {
+        let updatedFolders = null;
+        const nextCollections = runtime.getState().collections.map((c) => {
+          if (c.id !== target.collectionId) return c;
+          updatedFolders = c.folders.map(
+            (f) => f.id === target.folderId ? { ...f, defaults: safeDefaults } : f
+          );
+          return { ...c, folders: updatedFolders, updatedAt: now };
+        });
+        if (runtime.refs.workerStorageMode === "sqlite" && updatedFolders) {
+          await runtime.sdk.worker.call(
+            "folders.upsert",
+            { collectionId: target.collectionId, folders: updatedFolders },
+            { projectId: runtime.getState().projectId }
+          );
+        } else {
+          await hydration.syncToWorker(nextCollections);
+        }
+        runtime.setState({
+          collections: nextCollections,
+          activeModal: null,
+          scopeDefaultsTarget: null
+        });
+      }
+      runtime.sdk.ui.toast({
+        message: runtime.getState().locale === "zh" ? "\u5DF2\u4FDD\u5B58\u9ED8\u8BA4\u7EE7\u627F\u914D\u7F6E" : "Saved inherited defaults",
+        tone: "success",
+        durationMs: 2e3
+      });
+    },
+    async fetchOAuth2Token(scopeKind, scopeId, config, grantType = "client_credentials") {
+      const res = await runtime.sdk.worker.call(
+        "oauth2.fetchToken",
+        { scopeKind, scopeId, config, grantType, envId: runtime.getState().activeEnvId },
+        { projectId: runtime.getState().projectId }
+      );
+      if (scopeKind === "endpoint") {
+        const nextTabs = runtime.getState().tabs.map(
+          (t) => t.endpoint.id === scopeId && t.endpoint.auth.type === "oauth2" ? {
+            ...t,
+            endpoint: {
+              ...t.endpoint,
+              auth: {
+                ...t.endpoint.auth,
+                clientSecret: "",
+                hasStoredSecret: res.hasStoredSecret,
+                hasAccessToken: res.hasAccessToken,
+                hasRefreshToken: res.hasRefreshToken,
+                expiresAt: res.expiresAt
+              }
+            }
+          } : t
+        );
+        runtime.setState({ tabs: nextTabs });
+      }
+      return res;
+    },
+    async startOAuth2Pkce(config) {
+      return await runtime.sdk.worker.call(
+        "oauth2.startPkce",
+        { config, envId: runtime.getState().activeEnvId },
+        { projectId: runtime.getState().projectId }
+      );
+    },
+    async pollOAuth2Pkce(sessionId) {
+      return await runtime.sdk.worker.call("oauth2.pollPkce", { sessionId }, { projectId: runtime.getState().projectId });
+    },
+    async exchangeOAuth2Code(scopeKind, scopeId, sessionId, config, codeOrUrl) {
+      const res = await runtime.sdk.worker.call(
+        "oauth2.exchangeCode",
+        { scopeKind, scopeId, sessionId, config, codeOrUrl, envId: runtime.getState().activeEnvId },
+        { projectId: runtime.getState().projectId }
+      );
+      if (scopeKind === "endpoint") {
+        const nextTabs = runtime.getState().tabs.map(
+          (t) => t.endpoint.id === scopeId && t.endpoint.auth.type === "oauth2" ? {
+            ...t,
+            endpoint: {
+              ...t.endpoint,
+              auth: {
+                ...t.endpoint.auth,
+                clientSecret: "",
+                hasStoredSecret: res.hasStoredSecret,
+                hasAccessToken: res.hasAccessToken,
+                hasRefreshToken: res.hasRefreshToken,
+                expiresAt: res.expiresAt
+              }
+            }
+          } : t
+        );
+        runtime.setState({ tabs: nextTabs });
+      }
+      return res;
+    },
+    async clearOAuth2Token(scopeKind, scopeId) {
+      await runtime.sdk.worker.call(
+        "oauth2.clearToken",
+        { scopeKind, scopeId },
+        { projectId: runtime.getState().projectId }
+      );
+      if (scopeKind === "endpoint") {
+        const nextTabs = runtime.getState().tabs.map(
+          (t) => t.endpoint.id === scopeId && t.endpoint.auth.type === "oauth2" ? {
+            ...t,
+            endpoint: {
+              ...t.endpoint,
+              auth: {
+                ...t.endpoint.auth,
+                hasAccessToken: false,
+                hasRefreshToken: false,
+                expiresAt: void 0
+              }
+            }
+          } : t
+        );
+        runtime.setState({ tabs: nextTabs });
+      }
+    },
+    async setActiveEnv(envId) {
+      runtime.setState({ activeEnvId: envId });
+      if (runtime.refs.workerStorageMode === "sqlite") {
+        await runtime.sdk.worker.call(
+          "environments.save",
+          { activeEnvironmentId: envId },
+          { projectId: runtime.getState().projectId }
+        );
+      } else {
+        await hydration.syncToWorker(
+          runtime.getState().collections,
+          runtime.getState().environments,
+          envId
+        );
+      }
+    },
+    openEndpointTab(collectionId, endpoint) {
+      const existing = runtime.getState().tabs.find((t) => t.endpoint.id === endpoint.id && !t.activeCaseId);
+      if (existing) {
+        runtime.setState({ activeTabId: existing.tabId, activeSchemaTabId: null, batchRun: null });
+        return;
+      }
+      const tab = {
+        tabId: `tab-${endpoint.id}`,
+        collectionId,
+        endpoint: structuredClone(endpoint),
+        activeCaseId: null,
+        activeCaseName: null,
+        subView: runtime.getState().viewMode,
+        dirty: false,
+        sending: false,
+        response: null
+      };
+      runtime.setState({
+        tabs: [...runtime.getState().tabs, tab],
+        activeTabId: tab.tabId,
+        activeSchemaTabId: null,
+        batchRun: null
+      });
+      void hydration.ensureEndpointHydrated(collectionId, endpoint.id);
+    },
+    openEndpointCaseTab(collectionId, endpoint, testCase) {
+      const tabId = `tab-${endpoint.id}::case::${testCase.id}`;
+      const existing = runtime.getState().tabs.find((t) => t.tabId === tabId);
+      if (existing) {
+        runtime.setState({ activeTabId: existing.tabId, activeSchemaTabId: null, batchRun: null });
+        return;
+      }
+      const materialized = materializeEndpointForCase(structuredClone(endpoint), testCase);
+      const tab = {
+        tabId,
+        collectionId,
+        endpoint: materialized,
+        activeCaseId: testCase.id,
+        activeCaseName: testCase.name,
+        subView: "debug",
+        dirty: false,
+        sending: false,
+        response: null
+      };
+      runtime.setState({
+        tabs: [...runtime.getState().tabs, tab],
+        activeTabId: tab.tabId,
+        activeSchemaTabId: null,
+        batchRun: null
+      });
+      void hydration.ensureEndpointHydrated(collectionId, endpoint.id);
+    },
+    openScratchTab(prefill) {
+      const ep = createEmptyEndpoint({
+        name: prefill?.name ?? "Scratch Request",
+        method: prefill?.method ?? "GET",
+        url: prefill?.url ?? "{{baseUrl}}/",
+        ...prefill
+      });
+      const tab = {
+        tabId: `tab-${ep.id}`,
+        collectionId: null,
+        endpoint: ep,
+        subView: "debug",
+        dirty: Boolean(prefill?.url),
+        sending: false,
+        response: null
+      };
+      runtime.setState({
+        tabs: [...runtime.getState().tabs, tab],
+        activeTabId: tab.tabId,
+        activeSchemaTabId: null,
+        batchRun: null
+      });
+    },
+    selectTab(tabId) {
+      runtime.setState({ activeTabId: tabId, activeSchemaTabId: null, batchRun: null });
+    },
+    closeTab(tabId) {
+      const idx = runtime.getState().tabs.findIndex((t) => t.tabId === tabId);
+      if (idx === -1) return;
+      const nextSchemas = { ...runtime.getState().graphqlSchemas };
+      delete nextSchemas[tabId];
+      const nextErrors = { ...runtime.getState().graphqlSchemaErrors };
+      delete nextErrors[tabId];
+      const nextIntrospecting = runtime.getState().graphqlIntrospectingTabId === tabId ? null : runtime.getState().graphqlIntrospectingTabId;
+      const nextTabs = runtime.getState().tabs.filter((t) => t.tabId !== tabId);
+      if (nextTabs.length === 0) {
+        const scratch = createScratchTab();
+        runtime.setState({
+          tabs: [scratch],
+          activeTabId: scratch.tabId,
+          graphqlSchemas: nextSchemas,
+          graphqlSchemaErrors: nextErrors,
+          graphqlIntrospectingTabId: nextIntrospecting
+        });
+        return;
+      }
+      const nextActive = runtime.getState().activeTabId === tabId ? nextTabs[Math.min(idx, nextTabs.length - 1)]?.tabId ?? nextTabs[0].tabId : runtime.getState().activeTabId;
+      runtime.setState({
+        tabs: nextTabs,
+        activeTabId: nextActive,
+        graphqlSchemas: nextSchemas,
+        graphqlSchemaErrors: nextErrors,
+        graphqlIntrospectingTabId: nextIntrospecting
+      });
+    },
+    updateActiveEndpoint(updater) {
+      if (!runtime.getState().activeTabId) return;
+      const nextTabs = runtime.getState().tabs.map(
+        (tab) => tab.tabId === runtime.getState().activeTabId ? { ...tab, endpoint: updater(tab.endpoint), dirty: true } : tab
+      );
+      runtime.setState({ tabs: nextTabs });
+    },
+    async saveActiveEndpoint() {
+      const initialTab = runtime.getState().tabs.find((t) => t.tabId === runtime.getState().activeTabId);
+      if (!initialTab) return;
+      if (runtime.refs.workerStorageMode === "sqlite" && initialTab.collectionId && !runtime.refs.hydratedEndpointIds.has(initialTab.endpoint.id)) {
+        await hydration.ensureEndpointHydrated(initialTab.collectionId, initialTab.endpoint.id);
+      }
+      const tab = runtime.getState().tabs.find((t) => t.tabId === initialTab.tabId) ?? initialTab;
+      if (tab.activeCaseId && tab.collectionId) {
+        const nextCase = createCaseFromEndpoint(tab.endpoint, tab.activeCaseName || "Case", {
+          id: tab.activeCaseId
+        });
+        const nowIso = nextCase.updatedAt;
+        let updatedBaseEp = null;
+        const nextCollections2 = runtime.getState().collections.map((c) => {
+          if (c.id !== tab.collectionId) return c;
+          return {
+            ...c,
+            endpoints: c.endpoints.map((e) => {
+              if (e.id !== tab.endpoint.id) return e;
+              updatedBaseEp = {
+                ...e,
+                cases: upsertEndpointCase(e.cases, nextCase),
+                updatedAt: nowIso
+              };
+              return updatedBaseEp;
+            }),
+            updatedAt: nowIso
+          };
+        });
+        if (runtime.refs.workerStorageMode === "sqlite" && updatedBaseEp) {
+          await runtime.sdk.worker.call(
+            "endpoints.upsert",
+            { collectionId: tab.collectionId, endpoint: updatedBaseEp },
+            { projectId: runtime.getState().projectId }
+          );
+        } else {
+          await hydration.syncToWorker(nextCollections2);
+        }
+        const nextTabs2 = runtime.getState().tabs.map((t) => t.tabId === tab.tabId ? { ...t, dirty: false } : t);
+        runtime.setState({ tabs: nextTabs2, collections: nextCollections2 });
+        runtime.sdk.ui.toast({
+          message: `${runtime.getState().locale === "zh" ? "\u5DF2\u66F4\u65B0\u7528\u4F8B" : "Updated case"}: ${nextCase.name}`,
+          tone: "success",
+          durationMs: 1800
+        });
+        return;
+      }
+      const extractedEpAuth = extractAuthSecret(tab.endpoint.auth);
+      let nextEpAuth = extractedEpAuth.safeAuth ?? tab.endpoint.auth;
+      if (extractedEpAuth.secretValue) {
+        try {
+          await runtime.sdk.worker.call(
+            "secrets.setEndpointAuth",
+            { endpointId: tab.endpoint.id, value: extractedEpAuth.secretValue },
+            { projectId: runtime.getState().projectId }
+          );
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          runtime.sdk.ui.toast({
+            message: `API Studio secret save failed: ${msg}`,
+            tone: "error"
+          });
+          if (nextEpAuth.type !== "none" && nextEpAuth.type !== "inherit") {
+            nextEpAuth = { ...nextEpAuth, hasStoredSecret: false };
+          }
+        }
+      }
+      const updatedEp = {
+        ...tab.endpoint,
+        auth: nextEpAuth,
+        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+      };
+      let nextCollections = [...runtime.getState().collections];
+      let targetColId = tab.collectionId;
+      let createdDefaultCol = null;
+      let isNewEndpoint = false;
+      if (!targetColId) {
+        if (nextCollections.length === 0) {
+          const defaultCol = {
+            id: `col-default`,
+            name: "My APIs",
+            folders: [],
+            endpoints: [updatedEp],
+            source: { kind: "manual" },
+            updatedAt: updatedEp.updatedAt
+          };
+          createdDefaultCol = defaultCol;
+          nextCollections = [defaultCol];
+          targetColId = defaultCol.id;
+          isNewEndpoint = true;
+        } else {
+          targetColId = nextCollections[0].id;
+          isNewEndpoint = true;
+          nextCollections = nextCollections.map(
+            (c) => c.id === targetColId ? { ...c, endpoints: [...c.endpoints, updatedEp], updatedAt: updatedEp.updatedAt } : c
+          );
+        }
+      } else {
+        nextCollections = nextCollections.map((c) => {
+          if (c.id !== targetColId) return c;
+          const exists = c.endpoints.some((e) => e.id === updatedEp.id);
+          if (!exists) isNewEndpoint = true;
+          return {
+            ...c,
+            endpoints: exists ? c.endpoints.map((e) => e.id === updatedEp.id ? updatedEp : e) : [...c.endpoints, updatedEp],
+            updatedAt: updatedEp.updatedAt
+          };
+        });
+      }
+      if (runtime.refs.workerStorageMode === "sqlite" && targetColId) {
+        if (createdDefaultCol) {
+          await runtime.sdk.worker.call(
+            "collections.upsert",
+            { collection: createdDefaultCol },
+            { projectId: runtime.getState().projectId }
+          );
+          runtime.refs.loadedCollectionIndexIds.add(createdDefaultCol.id);
+        } else {
+          await runtime.sdk.worker.call(
+            "endpoints.upsert",
+            { collectionId: targetColId, endpoint: updatedEp },
+            { projectId: runtime.getState().projectId }
+          );
+        }
+        runtime.refs.hydratedEndpointIds.add(updatedEp.id);
+      } else {
+        await hydration.syncToWorker(nextCollections);
+      }
+      const nextTabs = runtime.getState().tabs.map(
+        (t) => t.tabId === tab.tabId ? { ...t, collectionId: targetColId, endpoint: updatedEp, dirty: false } : t
+      );
+      const nextCounts = { ...runtime.getState().collectionEndpointCounts };
+      if (targetColId && isNewEndpoint) {
+        nextCounts[targetColId] = (nextCounts[targetColId] ?? 0) + 1;
+      }
+      runtime.setState({
+        tabs: nextTabs,
+        collections: nextCollections,
+        collectionEndpointCounts: nextCounts,
+        ...createdDefaultCol ? { activeCollectionId: createdDefaultCol.id } : {}
+      });
+      runtime.sdk.ui.toast({
+        message: `Saved ${updatedEp.name}`,
+        tone: "success",
+        durationMs: 2e3
+      });
+    },
+    async saveActiveAsCase(caseName) {
+      const initialTab = runtime.getState().tabs.find((t) => t.tabId === runtime.getState().activeTabId);
+      if (!initialTab) return;
+      const cleanName = caseName.trim();
+      if (!cleanName) return;
+      if (runtime.refs.workerStorageMode === "sqlite" && initialTab.collectionId && !runtime.refs.hydratedEndpointIds.has(initialTab.endpoint.id)) {
+        await hydration.ensureEndpointHydrated(initialTab.collectionId, initialTab.endpoint.id);
+      }
+      const tab = runtime.getState().tabs.find((t) => t.tabId === initialTab.tabId) ?? initialTab;
+      let nextCollections = [...runtime.getState().collections];
+      let targetColId = tab.collectionId;
+      let createdDefaultCol = null;
+      let targetBaseEp = null;
+      let isNewEndpoint = false;
+      const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+      const newCase = createCaseFromEndpoint(tab.endpoint, cleanName, { nowIso });
+      if (!targetColId) {
+        const baseEp = {
+          ...tab.endpoint,
+          cases: [newCase],
+          updatedAt: nowIso
+        };
+        targetBaseEp = baseEp;
+        isNewEndpoint = true;
+        if (nextCollections.length === 0) {
+          const defaultCol = {
+            id: "col-default",
+            name: "My APIs",
+            folders: [],
+            endpoints: [baseEp],
+            source: { kind: "manual" },
+            updatedAt: nowIso
+          };
+          createdDefaultCol = defaultCol;
+          nextCollections = [defaultCol];
+          targetColId = defaultCol.id;
+        } else {
+          targetColId = nextCollections[0].id;
+          nextCollections = nextCollections.map(
+            (c) => c.id === targetColId ? { ...c, endpoints: [...c.endpoints, baseEp], updatedAt: nowIso } : c
+          );
+        }
+      } else {
+        nextCollections = nextCollections.map((c) => {
+          if (c.id !== targetColId) return c;
+          const exists = c.endpoints.some((e) => e.id === tab.endpoint.id);
+          if (!exists) isNewEndpoint = true;
+          return {
+            ...c,
+            endpoints: exists ? c.endpoints.map((e) => {
+              if (e.id !== tab.endpoint.id) return e;
+              targetBaseEp = {
+                ...e,
+                cases: upsertEndpointCase(e.cases, newCase),
+                updatedAt: nowIso
+              };
+              return targetBaseEp;
+            }) : (() => {
+              targetBaseEp = { ...tab.endpoint, cases: [newCase], updatedAt: nowIso };
+              return [...c.endpoints, targetBaseEp];
+            })(),
+            updatedAt: nowIso
+          };
+        });
+      }
+      const nextTabId = `tab-${tab.endpoint.id}::case::${newCase.id}`;
+      const filteredTabs = runtime.getState().tabs.filter((t) => t.tabId !== nextTabId || t.tabId === tab.tabId);
+      const nextTabs = filteredTabs.map(
+        (t) => t.tabId === tab.tabId ? {
+          ...t,
+          tabId: nextTabId,
+          collectionId: targetColId,
+          activeCaseId: newCase.id,
+          activeCaseName: newCase.name,
+          dirty: false
+        } : t
+      );
+      const nextCounts = { ...runtime.getState().collectionEndpointCounts };
+      if (targetColId && isNewEndpoint) {
+        nextCounts[targetColId] = (nextCounts[targetColId] ?? 0) + 1;
+      }
+      runtime.refs.collectionsVersion += 1;
+      runtime.setState({
+        tabs: nextTabs,
+        activeTabId: nextTabId,
+        collections: nextCollections,
+        collectionEndpointCounts: nextCounts,
+        ...createdDefaultCol ? { activeCollectionId: createdDefaultCol.id } : {}
+      });
+      if (runtime.refs.workerStorageMode === "sqlite" && targetColId) {
+        if (createdDefaultCol) {
+          runtime.refs.loadedCollectionIndexIds.add(createdDefaultCol.id);
+          await runtime.sdk.worker.call(
+            "collections.upsert",
+            { collection: createdDefaultCol },
+            { projectId: runtime.getState().projectId }
+          );
+        } else if (targetBaseEp) {
+          runtime.refs.hydratedEndpointIds.add(targetBaseEp.id);
+          await runtime.sdk.worker.call(
+            "endpoints.upsert",
+            { collectionId: targetColId, endpoint: targetBaseEp },
+            { projectId: runtime.getState().projectId }
+          );
+        }
+      } else {
+        await hydration.syncToWorker(nextCollections);
+      }
+      runtime.sdk.ui.toast({
+        message: `${runtime.getState().locale === "zh" ? "\u5DF2\u4FDD\u5B58\u7528\u4F8B" : "Saved test case"}: ${newCase.name}`,
+        tone: "success",
+        durationMs: 2e3
+      });
+    },
+    async deleteEndpointCase(collectionId, endpointId, caseId) {
+      if (runtime.refs.workerStorageMode === "sqlite" && !runtime.refs.hydratedEndpointIds.has(endpointId)) {
+        await hydration.ensureEndpointHydrated(collectionId, endpointId);
+      }
+      const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+      const nextCollections = runtime.getState().collections.map((c) => {
+        if (c.id !== collectionId) return c;
+        return {
+          ...c,
+          endpoints: c.endpoints.map(
+            (e) => e.id === endpointId ? { ...e, cases: deleteEndpointCase(e.cases, caseId), updatedAt: nowIso } : e
+          ),
+          updatedAt: nowIso
+        };
+      });
+      const baseEp = nextCollections.find((c) => c.id === collectionId)?.endpoints.find((e) => e.id === endpointId);
+      const baseTabId = `tab-${endpointId}`;
+      const hasExistingBaseTab = runtime.getState().tabs.some((t) => t.tabId === baseTabId && !t.activeCaseId);
+      let nextActiveTabId = runtime.getState().activeTabId;
+      const nextTabs = [];
+      for (const t of runtime.getState().tabs) {
+        if (t.endpoint.id === endpointId && t.activeCaseId === caseId) {
+          if (hasExistingBaseTab) {
+            if (nextActiveTabId === t.tabId) nextActiveTabId = baseTabId;
+            continue;
+          }
+          if (nextActiveTabId === t.tabId) nextActiveTabId = baseTabId;
+          nextTabs.push({
+            ...t,
+            tabId: baseTabId,
+            endpoint: baseEp ? structuredClone(baseEp) : t.endpoint,
+            activeCaseId: null,
+            activeCaseName: null,
+            dirty: false
+          });
+        } else {
+          nextTabs.push(t);
+        }
+      }
+      runtime.refs.collectionsVersion += 1;
+      runtime.setState({
+        collections: nextCollections,
+        tabs: nextTabs,
+        activeTabId: nextActiveTabId
+      });
+      if (runtime.refs.workerStorageMode === "sqlite" && baseEp) {
+        await runtime.sdk.worker.call(
+          "endpoints.upsert",
+          { collectionId, endpoint: baseEp },
+          { projectId: runtime.getState().projectId }
+        );
+      } else {
+        await hydration.syncToWorker(nextCollections);
+      }
+      runtime.sdk.ui.toast({
+        message: runtime.getState().locale === "zh" ? "\u5DF2\u5220\u9664\u7528\u4F8B" : "Deleted test case",
+        tone: "info",
+        durationMs: 1800
+      });
+    },
+    exitActiveCase() {
+      const tab = runtime.getState().tabs.find((t) => t.tabId === runtime.getState().activeTabId);
+      if (!tab || !tab.activeCaseId) return;
+      const baseEp = runtime.getState().collections.find((c) => c.id === tab.collectionId)?.endpoints.find((e) => e.id === tab.endpoint.id);
+      const baseTabId = `tab-${tab.endpoint.id}`;
+      const hasExistingBaseTab = runtime.getState().tabs.some((t) => t.tabId === baseTabId && t.tabId !== tab.tabId && !t.activeCaseId);
+      const nextTabs = hasExistingBaseTab ? runtime.getState().tabs.filter((t) => t.tabId !== tab.tabId) : runtime.getState().tabs.map(
+        (t) => t.tabId === tab.tabId ? {
+          ...t,
+          tabId: baseTabId,
+          endpoint: baseEp ? structuredClone(baseEp) : t.endpoint,
+          activeCaseId: null,
+          activeCaseName: null,
+          dirty: false
+        } : t
+      );
+      runtime.setState({ tabs: nextTabs, activeTabId: baseTabId });
+    },
+    async upsertCookie(entry) {
+      const snapshot = await runtime.sdk.worker.call("cookies.upsert", entry, {
+        projectId: runtime.getState().projectId
+      });
+      hydration.applySnapshot(snapshot);
+      await hydration.persistState(snapshot);
+    },
+    async deleteCookie(id) {
+      const snapshot = await runtime.sdk.worker.call(
+        "cookies.delete",
+        { id },
+        { projectId: runtime.getState().projectId }
+      );
+      hydration.applySnapshot(snapshot);
+      await hydration.persistState(snapshot);
+    },
+    async clearCookies(domain) {
+      const snapshot = await runtime.sdk.worker.call(
+        "cookies.clear",
+        domain ? { domain } : {},
+        { projectId: runtime.getState().projectId }
+      );
+      hydration.applySnapshot(snapshot);
+      await hydration.persistState(snapshot);
+    }
+  };
+}
+
+// examples/plugins/api-studio/src/client/store/actions-realtime-and-mock.ts
+function createRealtimeAndMockActions(runtime, hydration) {
+  return {
+    async startMockServer(port) {
+      const mock = await runtime.sdk.worker.call(
+        "mock.start",
+        typeof port === "number" ? { port } : {},
+        { projectId: runtime.getState().projectId }
+      );
+      runtime.setState({ mock });
+      runtime.sdk.ui.toast({
+        message: `Mock server running at ${mock.baseUrl}`,
+        tone: "success",
+        durationMs: 3e3
+      });
+    },
+    async stopMockServer() {
+      const mock = await runtime.sdk.worker.call(
+        "mock.stop",
+        {},
+        { projectId: runtime.getState().projectId }
+      );
+      runtime.setState({ mock });
+      runtime.sdk.ui.toast({ message: "Mock server stopped", tone: "info", durationMs: 2e3 });
+    },
+    async applyMockBaseUrlToActiveEnv() {
+      if (!runtime.getState().mock.baseUrl) return;
+      const activeId = runtime.getState().activeEnvId ?? runtime.getState().environments[0]?.id;
+      if (!activeId) return;
+      const nextEnvs = runtime.getState().environments.map((env) => {
+        if (env.id !== activeId) return env;
+        const hasBase = env.variables.some((v) => v.key === "baseUrl");
+        const variables = hasBase ? env.variables.map(
+          (v) => v.key === "baseUrl" ? { ...v, value: runtime.getState().mock.baseUrl, enabled: true, secret: false } : v
+        ) : [
+          ...env.variables,
+          {
+            id: `var-mock-base`,
+            key: "baseUrl",
+            value: runtime.getState().mock.baseUrl,
+            secret: false,
+            enabled: true
+          }
+        ];
+        return {
+          ...env,
+          baseUrl: runtime.getState().mock.baseUrl,
+          variables,
+          updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+        };
+      });
+      await runtime.getActions().saveEnvironments(nextEnvs, activeId);
+      runtime.sdk.ui.toast({
+        message: `baseUrl set to ${runtime.getState().mock.baseUrl}`,
+        tone: "success",
+        durationMs: 2500
+      });
+    },
+    async wsConnect(opts) {
+      const next = await runtime.sdk.worker.call(
+        "ws.connect",
+        {
+          url: opts.url,
+          headers: opts.headers ?? [],
+          protocols: opts.protocols ?? [],
+          ...opts.heartbeat ? { heartbeat: opts.heartbeat } : {},
+          ...opts.reconnect ? { reconnect: opts.reconnect } : {},
+          envId: runtime.getState().activeEnvId
+        },
+        { projectId: runtime.getState().projectId }
+      );
+      if (next && typeof next.status === "string") {
+        runtime.setState({ ws: next });
+      }
+      return next;
+    },
+    async wsSend(payload) {
+      return await runtime.sdk.worker.call(
+        "ws.send",
+        { payload },
+        { projectId: runtime.getState().projectId }
+      );
+    },
+    async wsDisconnect() {
+      const next = await runtime.sdk.worker.call(
+        "ws.disconnect",
+        {},
+        { projectId: runtime.getState().projectId }
+      );
+      if (next && typeof next.status === "string") {
+        runtime.setState({ ws: next });
+      }
+      return next;
+    },
+    async wsClear() {
+      const next = await runtime.sdk.worker.call(
+        "ws.clear",
+        {},
+        { projectId: runtime.getState().projectId }
+      );
+      if (next && typeof next.status === "string") {
+        runtime.setState({ ws: next });
+      }
+      return next;
+    },
+    async saveWsSession(collectionId, rawSession) {
+      const now = (/* @__PURE__ */ new Date()).toISOString();
+      const safeSession = sanitizeWsSessionForSave({
+        ...rawSession,
+        id: rawSession.id || `wss-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+        updatedAt: now
+      });
+      let nextCollections = [...runtime.getState().collections];
+      let targetColId = collectionId && nextCollections.some((c) => c.id === collectionId) ? collectionId : nextCollections[0]?.id ?? null;
+      let createdDefaultCol = null;
+      let nextWsSessions = null;
+      if (!targetColId) {
+        const defaultCol = {
+          id: "col-default",
+          name: "My APIs",
+          folders: [],
+          endpoints: [],
+          wsSessions: [safeSession],
+          source: { kind: "manual" },
+          updatedAt: now
+        };
+        createdDefaultCol = defaultCol;
+        nextCollections = [defaultCol];
+        targetColId = defaultCol.id;
+      } else {
+        nextCollections = nextCollections.map((c) => {
+          if (c.id !== targetColId) return c;
+          const prevList = c.wsSessions ?? [];
+          const exists = prevList.some((s) => s.id === safeSession.id);
+          nextWsSessions = exists ? prevList.map((s) => s.id === safeSession.id ? safeSession : s) : [...prevList, safeSession];
+          return {
+            ...c,
+            wsSessions: nextWsSessions,
+            updatedAt: now
+          };
+        });
+      }
+      runtime.setState({
+        collections: nextCollections,
+        ...createdDefaultCol ? { activeCollectionId: createdDefaultCol.id } : {}
+      });
+      if (runtime.refs.workerStorageMode === "sqlite") {
+        if (createdDefaultCol) {
+          runtime.refs.loadedCollectionIndexIds.add(createdDefaultCol.id);
+          await runtime.sdk.worker.call(
+            "collections.upsert",
+            { collection: createdDefaultCol },
+            { projectId: runtime.getState().projectId }
+          );
+        } else if (nextWsSessions) {
+          await runtime.sdk.worker.call(
+            "collections.updateMeta",
+            { collectionId: targetColId, wsSessions: nextWsSessions },
+            { projectId: runtime.getState().projectId }
+          );
+        }
+      } else {
+        await hydration.syncToWorker(nextCollections);
+      }
+      runtime.sdk.ui.toast({
+        message: `Saved WS session "${safeSession.name}"`,
+        tone: "success",
+        durationMs: 2200
+      });
+      return { collectionId: targetColId, session: safeSession };
+    },
+    async deleteWsSession(collectionId, sessionId) {
+      const now = (/* @__PURE__ */ new Date()).toISOString();
+      let nextWsSessions = null;
+      const nextCollections = runtime.getState().collections.map((c) => {
+        if (c.id !== collectionId) return c;
+        nextWsSessions = (c.wsSessions ?? []).filter((s) => s.id !== sessionId);
+        return {
+          ...c,
+          wsSessions: nextWsSessions,
+          updatedAt: now
+        };
+      });
+      runtime.setState({ collections: nextCollections });
+      if (runtime.refs.workerStorageMode === "sqlite" && nextWsSessions) {
+        await runtime.sdk.worker.call(
+          "collections.updateMeta",
+          { collectionId, wsSessions: nextWsSessions },
+          { projectId: runtime.getState().projectId }
+        );
+      } else {
+        await hydration.syncToWorker(nextCollections);
+      }
+      runtime.sdk.ui.toast({ message: "Deleted WS session", tone: "info", durationMs: 2e3 });
+    },
+    openSseFromEndpoint(ep) {
+      runtime.setState({
+        activeModal: "sse",
+        sseDraft: {
+          method: ep.method,
+          url: ep.url,
+          ...ep.pathParams ? { pathParams: ep.pathParams.map((p) => ({ ...p })) } : {},
+          params: ep.params.map((p) => ({ ...p })),
+          headers: ep.headers.map((h) => ({ ...h })),
+          auth: ep.auth ? { ...ep.auth } : { type: "none" },
+          body: ep.body ? { ...ep.body, ...ep.body.graphql ? { graphql: { ...ep.body.graphql } } : {} } : { mode: "none", content: "" },
+          nonce: Date.now()
+        }
+      });
+    },
+    async sseConnect(opts) {
+      const next = await runtime.sdk.worker.call(
+        "sse.connect",
+        {
+          method: opts.method ?? "GET",
+          url: opts.url,
+          params: opts.params ?? [],
+          headers: opts.headers ?? [],
+          auth: opts.auth,
+          body: opts.body,
+          envId: runtime.getState().activeEnvId
+        },
+        { projectId: runtime.getState().projectId }
+      );
+      if (next && typeof next.status === "string") {
+        runtime.setState({ sse: next });
+      }
+      return next;
+    },
+    async sseStop() {
+      const next = await runtime.sdk.worker.call(
+        "sse.stop",
+        {},
+        { projectId: runtime.getState().projectId }
+      );
+      if (next && typeof next.status === "string") {
+        runtime.setState({ sse: next });
+      }
+      return next;
+    },
+    async sseClear() {
+      const next = await runtime.sdk.worker.call(
+        "sse.clear",
+        {},
+        { projectId: runtime.getState().projectId }
+      );
+      if (next && typeof next.status === "string") {
+        runtime.setState({ sse: next });
+      }
+      return next;
+    },
+    async introspectActiveGraphql() {
+      const tab = runtime.getState().tabs.find((t) => t.tabId === runtime.getState().activeTabId);
+      if (!tab) return { ok: false, error: "No active request tab." };
+      const targetTabId = tab.tabId;
+      if (!tab.endpoint.url.trim()) {
+        const error = "Please enter a GraphQL endpoint URL first.";
+        runtime.setState({
+          graphqlSchemaErrors: { ...runtime.getState().graphqlSchemaErrors, [targetTabId]: error }
+        });
+        return { ok: false, error };
+      }
+      const startHydrateSeq = runtime.refs.hydrateSeq;
+      const clearedErrors = { ...runtime.getState().graphqlSchemaErrors };
+      delete clearedErrors[targetTabId];
+      runtime.setState({
+        graphqlIntrospectingTabId: targetTabId,
+        graphqlSchemaErrors: clearedErrors
+      });
+      try {
+        const res = await runtime.sdk.worker.call(
+          "graphql.introspect",
+          {
+            endpoint: tab.endpoint,
+            envId: runtime.getState().activeEnvId
+          },
+          { projectId: runtime.getState().projectId }
+        );
+        if (runtime.refs.disposed || startHydrateSeq !== runtime.refs.hydrateSeq || !runtime.getState().tabs.some((t) => t.tabId === targetTabId)) {
+          return { ok: false, error: "Tab closed or project switched during introspection." };
+        }
+        if (!res || !res.ok) {
+          const errMsg = res?.error || "Failed to fetch GraphQL schema.";
+          runtime.setState({
+            graphqlIntrospectingTabId: runtime.getState().graphqlIntrospectingTabId === targetTabId ? null : runtime.getState().graphqlIntrospectingTabId,
+            graphqlSchemaErrors: {
+              ...runtime.getState().graphqlSchemaErrors,
+              [targetTabId]: errMsg
+            }
+          });
+          return { ok: false, error: errMsg };
+        }
+        const nextErrors = { ...runtime.getState().graphqlSchemaErrors };
+        delete nextErrors[targetTabId];
+        runtime.setState({
+          graphqlIntrospectingTabId: runtime.getState().graphqlIntrospectingTabId === targetTabId ? null : runtime.getState().graphqlIntrospectingTabId,
+          graphqlSchemaErrors: nextErrors,
+          graphqlSchemas: {
+            ...runtime.getState().graphqlSchemas,
+            [targetTabId]: {
+              schema: res.schema,
+              fetchedAt: res.fetchedAt,
+              sourceUrl: res.sourceUrl,
+              durationMs: res.durationMs
+            }
+          }
+        });
+        return { ok: true };
+      } catch (err) {
+        if (runtime.refs.disposed || startHydrateSeq !== runtime.refs.hydrateSeq || !runtime.getState().tabs.some((t) => t.tabId === targetTabId)) {
+          return { ok: false, error: "Tab closed or project switched during introspection." };
+        }
+        const errMsg = err instanceof Error ? err.message : String(err);
+        runtime.setState({
+          graphqlIntrospectingTabId: runtime.getState().graphqlIntrospectingTabId === targetTabId ? null : runtime.getState().graphqlIntrospectingTabId,
+          graphqlSchemaErrors: { ...runtime.getState().graphqlSchemaErrors, [targetTabId]: errMsg }
+        });
+        return { ok: false, error: errMsg };
+      }
+    },
+    loadGraphqlSchemaFromText(raw, sourceLabel = "manual") {
+      const tab = runtime.getState().tabs.find((t) => t.tabId === runtime.getState().activeTabId);
+      if (!tab) return { ok: false, error: "No active request tab." };
+      const parsed = parseGraphqlIntrospection(raw);
+      if (!parsed.ok) {
+        runtime.setState({
+          graphqlSchemaErrors: {
+            ...runtime.getState().graphqlSchemaErrors,
+            [tab.tabId]: parsed.error
+          }
+        });
+        return { ok: false, error: parsed.error };
+      }
+      const nextErrors = { ...runtime.getState().graphqlSchemaErrors };
+      delete nextErrors[tab.tabId];
+      runtime.setState({
+        graphqlSchemaErrors: nextErrors,
+        graphqlSchemas: {
+          ...runtime.getState().graphqlSchemas,
+          [tab.tabId]: {
+            schema: parsed.schema,
+            fetchedAt: (/* @__PURE__ */ new Date()).toISOString(),
+            sourceUrl: sourceLabel
+          }
+        }
+      });
+      return { ok: true };
+    },
+    clearActiveGraphqlSchema() {
+      const tabId = runtime.getState().activeTabId;
+      if (!tabId) return;
+      const next = { ...runtime.getState().graphqlSchemas };
+      delete next[tabId];
+      const nextErrors = { ...runtime.getState().graphqlSchemaErrors };
+      delete nextErrors[tabId];
+      runtime.setState({ graphqlSchemas: next, graphqlSchemaErrors: nextErrors });
+    },
+    async clearHistory() {
+      runtime.setState({ history: [] });
+      if (runtime.refs.workerStorageMode === "sqlite") {
+        await runtime.sdk.worker.call(
+          "history.clear",
+          {},
+          { projectId: runtime.getState().projectId }
+        );
+      } else {
+        await hydration.syncToWorker(
+          runtime.getState().collections,
+          runtime.getState().environments,
+          runtime.getState().activeEnvId,
+          []
+        );
+      }
+    },
+    async hydrateProject(projectId) {
+      await hydration.hydrateForProject(projectId);
+    }
+  };
+}
+
+// examples/plugins/api-studio/src/client/store/actions-requests-and-import.ts
+function createRequestsAndImportActions(runtime, hydration) {
+  return {
+    async runLoadTest(config) {
+      const tab = runtime.getState().tabs.find((t) => t.tabId === runtime.getState().activeTabId);
+      if (!tab) throw new Error("No active endpoint tab.");
+      return await runtime.sdk.worker.call("http.loadTest", {
+        endpoint: tab.endpoint,
+        collectionId: tab.collectionId,
+        envId: runtime.getState().activeEnvId,
+        totalRequests: config.totalRequests,
+        concurrency: config.concurrency,
+        timeoutMs: config.timeoutMs
+      });
+    },
+    async cancelLoadTest() {
+      try {
+        await runtime.sdk.worker.call("http.loadTest.cancel", {});
+      } catch {
+      }
+    },
+    async sendActiveRequest() {
+      const initialTab = runtime.getState().tabs.find((t) => t.tabId === runtime.getState().activeTabId);
+      if (!initialTab || initialTab.sending) return;
+      const tabId = initialTab.tabId;
+      const startCollectionsVersion = runtime.refs.collectionsVersion;
+      runtime.setState({
+        error: null,
+        batchRun: null,
+        tabs: runtime.getState().tabs.map((t) => t.tabId === tabId ? { ...t, sending: true } : t)
+      });
+      try {
+        if (runtime.refs.workerStorageMode === "sqlite" && initialTab.collectionId && !runtime.refs.hydratedEndpointIds.has(initialTab.endpoint.id)) {
+          await hydration.ensureEndpointHydrated(initialTab.collectionId, initialTab.endpoint.id);
+        }
+        const tab = runtime.getState().tabs.find((t) => t.tabId === tabId) ?? initialTab;
+        const res = await runtime.sdk.worker.call(
+          "http.send",
+          {
+            endpoint: tab.endpoint,
+            envId: runtime.getState().activeEnvId
+          },
+          { projectId: runtime.getState().projectId }
+        );
+        const collectionsChanged = runtime.refs.collectionsVersion !== startCollectionsVersion;
+        hydration.applySnapshot(res.snapshot, { preserveCollections: collectionsChanged });
+        runtime.setState({
+          tabs: runtime.getState().tabs.map(
+            (t) => t.tabId === tabId ? { ...t, sending: false, response: res.response } : t
+          )
+        });
+        await hydration.persistState(
+          collectionsChanged ? { ...res.snapshot, collections: runtime.getState().collections } : res.snapshot,
+          res.snapshot.history
+        );
+        if (res.extractedNonSecrets.length > 0 || res.extractedSecrets.length > 0) {
+          const names = [
+            ...res.extractedNonSecrets.map((x) => x.key),
+            ...res.extractedSecrets.map((k) => `${k} (secret)`)
+          ];
+          runtime.sdk.ui.toast({
+            message: `Extracted: ${names.join(", ")}`,
+            tone: "info",
+            durationMs: 2500
+          });
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        runtime.setState({
+          tabs: runtime.getState().tabs.map(
+            (t) => t.tabId === tabId ? {
+              ...t,
+              sending: false,
+              response: {
+                status: null,
+                statusText: "Error",
+                ok: false,
+                durationMs: 0,
+                sizeBytes: 0,
+                truncated: false,
+                headers: {},
+                body: "",
+                contentType: "",
+                error: msg,
+                assertions: [],
+                extractions: [],
+                resolvedUrl: t.endpoint.url,
+                timestamp: (/* @__PURE__ */ new Date()).toISOString()
+              }
+            } : t
+          )
+        });
+      }
+    },
+    async previewImportRawText(content, origin = "import") {
+      return runtime.sdk.worker.call(
+        "import.previewParse",
+        { content, origin },
+        { projectId: runtime.getState().projectId }
+      );
+    },
+    async previewImportFromUrl(url) {
+      const trimmed = url.trim();
+      if (!trimmed) {
+        throw new Error("Please enter a valid http(s) OpenAPI, Swagger, or Postman URL.");
+      }
+      return runtime.sdk.worker.call(
+        "import.previewUrl",
+        { url: trimmed },
+        { projectId: runtime.getState().projectId }
+      );
+    },
+    async importRawText(content, origin = "import", selectedKeys) {
+      const res = await runtime.sdk.worker.call(
+        "import.parse",
+        {
+          content,
+          origin,
+          ...selectedKeys ? { selectedKeys } : {}
+        },
+        { projectId: runtime.getState().projectId }
+      );
+      if (res.kind === "curl") {
+        runtime.getActions().openScratchTab(res.endpoint);
+        return { message: `Imported cURL: ${res.endpoint.method} ${res.endpoint.name}` };
+      }
+      let firstEp;
+      const compactRes = res;
+      if (runtime.refs.workerStorageMode === "sqlite" && Array.isArray(compactRes.collections)) {
+        const projected = hydration.applyCompactCollectionUpdate(
+          compactRes.collections,
+          compactRes.collectionIndex,
+          res.collectionId
+        );
+        hydration.applySnapshot(res.snapshot, { preserveCollections: true });
+        firstEp = projected.find((c) => c.id === res.collectionId)?.endpoints[0];
+      } else {
+        hydration.applySnapshot(res.snapshot);
+        runtime.setState({ activeCollectionId: res.collectionId });
+        await hydration.persistState(res.snapshot);
+        firstEp = res.snapshot.collections?.find((c) => c.id === res.collectionId)?.endpoints[0];
+      }
+      if (firstEp) {
+        runtime.getActions().openEndpointTab(res.collectionId, firstEp);
+        if (res.kind === "openapi") {
+          runtime.setState({ viewMode: "doc", tryItDrawerOpen: true });
+        }
+      }
+      return {
+        message: `Imported ${res.collectionName}: +${res.added} new, ${res.updated} updated`
+      };
+    },
+    async importFromUrl(url) {
+      const trimmed = url.trim();
+      if (!trimmed) {
+        throw new Error("Please enter a valid http(s) OpenAPI, Swagger, or Postman URL.");
+      }
+      const res = await runtime.sdk.worker.call("import.fetchUrl", { url: trimmed }, { projectId: runtime.getState().projectId });
+      let firstEp;
+      const compactRes = res;
+      if (runtime.refs.workerStorageMode === "sqlite" && Array.isArray(compactRes.collections)) {
+        const projected = hydration.applyCompactCollectionUpdate(
+          compactRes.collections,
+          compactRes.collectionIndex,
+          res.collectionId
+        );
+        hydration.applySnapshot(res.snapshot, { preserveCollections: true });
+        firstEp = projected.find((c) => c.id === res.collectionId)?.endpoints[0];
+      } else {
+        hydration.applySnapshot(res.snapshot);
+        runtime.setState({ activeCollectionId: res.collectionId });
+        await hydration.persistState(res.snapshot);
+        firstEp = res.snapshot.collections?.find((c) => c.id === res.collectionId)?.endpoints[0];
+      }
+      if (firstEp) {
+        runtime.getActions().openEndpointTab(res.collectionId, firstEp);
+        if (res.kind === "openapi") {
+          runtime.setState({ viewMode: "doc", tryItDrawerOpen: true });
+        }
+      }
+      return {
+        message: `Imported ${res.collectionName}: +${res.added} new, ${res.updated} updated`
+      };
+    },
+    async importHubOfficialSpec(templateId, options) {
+      const id = templateId.trim();
+      if (!id) {
+        throw new Error("Hub template ID is required.");
+      }
+      const startProjectId = runtime.getState().projectId;
+      const useCompact = runtime.refs.workerStorageMode === "sqlite";
+      const res = await runtime.sdk.worker.call(
+        "hub.importOfficialSpec",
+        {
+          templateId: id,
+          ...options?.forceRefresh ? { forceRefresh: true } : {},
+          ...useCompact ? { compactResponse: true } : {}
+        },
+        { projectId: startProjectId }
+      );
+      if (runtime.getState().projectId !== startProjectId) {
+        return {
+          message: `Imported ${res.collectionName}: ${res.endpointCount} endpoints (${res.folderCount} groups)`,
+          cached: res.cached,
+          endpointCount: res.endpointCount,
+          folderCount: res.folderCount
+        };
+      }
+      let firstEp;
+      if (useCompact && res.collections) {
+        hydration.applyCompactCollectionUpdate(
+          res.collections,
+          res.collectionIndex,
+          res.collectionId
+        );
+        firstEp = runtime.getState().collections.find((c) => c.id === res.collectionId)?.endpoints[0];
+      } else if (res.snapshot) {
+        hydration.applySnapshot(res.snapshot);
+        runtime.setState({ activeCollectionId: res.collectionId });
+        await hydration.persistState(res.snapshot);
+        firstEp = res.snapshot.collections.find((c) => c.id === res.collectionId)?.endpoints[0];
+      }
+      if (firstEp) {
+        runtime.getActions().openEndpointTab(res.collectionId, firstEp);
+        if (res.kind === "openapi") {
+          runtime.setState({ viewMode: "doc", tryItDrawerOpen: true });
+        }
+      }
+      return {
+        message: `Imported ${res.collectionName}: ${res.endpointCount} endpoints (${res.folderCount} groups)${res.cached ? " [cached]" : ""}`,
+        cached: res.cached,
+        endpointCount: res.endpointCount,
+        folderCount: res.folderCount
+      };
+    },
+    async scanWorkspace() {
+      const res = await runtime.sdk.worker.call("workspace.scan", {}, { projectId: runtime.getState().projectId });
+      if (runtime.refs.workerStorageMode === "sqlite" && Array.isArray(res.collections)) {
+        hydration.applyCompactCollectionUpdate(res.collections, res.activeCollectionIndex);
+        hydration.applySnapshot(res.snapshot, { preserveCollections: true });
+      } else {
+        hydration.applySnapshot(res.snapshot);
+        await hydration.persistState(res.snapshot);
+      }
+      return {
+        message: `Scanned ${res.discoveredFiles.length} specs (+${res.added} new, ${res.updated} updated, ${res.cliTools.length} CLI configs)`
+      };
+    },
+    async saveEnvironments(envs, activeId) {
+      runtime.setState({ environments: envs, activeEnvId: activeId });
+      if (runtime.refs.workerStorageMode === "sqlite") {
+        await runtime.sdk.worker.call(
+          "environments.save",
+          { environments: stripSecretsFromEnvs(envs), activeEnvironmentId: activeId },
+          { projectId: runtime.getState().projectId }
+        );
+      } else {
+        await hydration.syncToWorker(runtime.getState().collections, envs, activeId);
+      }
+    },
+    async setEnvSecret(envId, key, value) {
+      const snapshot = await runtime.sdk.worker.call(
+        "env.setSecret",
+        { envId, key, value },
+        { projectId: runtime.getState().projectId }
+      );
+      hydration.applySnapshot(snapshot);
+      await hydration.persistState(snapshot);
+    },
+    async deleteEnvSecret(envId, key) {
+      const snapshot = await runtime.sdk.worker.call(
+        "env.deleteSecret",
+        { envId, key },
+        { projectId: runtime.getState().projectId }
+      );
+      hydration.applySnapshot(snapshot);
+      await hydration.persistState(snapshot);
+    },
+    async saveApifoxConfig(cfg) {
+      const snapshot = await runtime.sdk.worker.call("apifox.setConfig", cfg, {
+        projectId: runtime.getState().projectId
+      });
+      hydration.applySnapshot(snapshot);
+      await hydration.persistState(snapshot);
+    },
+    async syncApifox() {
+      const res = await runtime.sdk.worker.call("apifox.sync", {}, { projectId: runtime.getState().projectId });
+      if (runtime.refs.workerStorageMode === "sqlite" && Array.isArray(res.collections)) {
+        hydration.applyCompactCollectionUpdate(
+          res.collections,
+          res.collectionIndex,
+          res.collectionId
+        );
+        hydration.applySnapshot(res.snapshot, { preserveCollections: true });
+      } else {
+        hydration.applySnapshot(res.snapshot);
+        await hydration.persistState(res.snapshot);
+      }
+      return {
+        message: `Synced Apifox "${res.collectionName}": +${res.added} new, ${res.updated} updated`
+      };
+    },
+    async runCollectionStream(collectionId, folderId = null, endpointIds, datasetOptions) {
+      runtime.refs.activeStreamSub?.cancel();
+      runtime.refs.activeStreamSub = null;
+      const col = runtime.getState().collections.find((c) => c.id === collectionId);
+      const folder = folderId ? col?.folders.find((f) => f.id === folderId) : null;
+      runtime.setState({
+        activeModal: runtime.getState().activeModal === "run-dataset" ? null : runtime.getState().activeModal,
+        batchRun: {
+          running: true,
+          runId: "pending",
+          collectionId,
+          folderId: folderId ?? null,
+          collectionName: col?.name ?? collectionId,
+          folderName: folder?.name ?? null,
+          ...datasetOptions?.datasetName ? { datasetName: datasetOptions.datasetName } : {},
+          ...datasetOptions?.datasetRows?.length ? { iterationCount: datasetOptions.datasetRows.length } : {},
+          total: 0,
+          items: [],
+          summary: null
+        }
+      });
+      try {
+        runtime.refs.activeStreamSub = await runtime.sdk.worker.openStream(
+          "stream.runCollection",
+          {
+            collectionId,
+            folderId,
+            ...endpointIds && endpointIds.length > 0 ? { endpointIds } : {},
+            ...datasetOptions?.datasetRows && datasetOptions.datasetRows.length > 0 ? { datasetRows: datasetOptions.datasetRows, datasetName: datasetOptions.datasetName } : {},
+            envId: runtime.getState().activeEnvId
+          },
+          {
+            onChunk(chunk) {
+              if (runtime.refs.disposed) return;
+              const current = runtime.getState().batchRun;
+              if (!current) return;
+              if (chunk.kind === "start") {
+                runtime.setState({
+                  batchRun: {
+                    ...current,
+                    runId: chunk.runId,
+                    collectionName: chunk.collectionName,
+                    folderName: chunk.folderName,
+                    ...chunk.datasetName ? { datasetName: chunk.datasetName } : {},
+                    ...chunk.iterationCount ? { iterationCount: chunk.iterationCount } : {},
+                    total: chunk.total
+                  }
+                });
+              } else if (chunk.kind === "item") {
+                runtime.setState({
+                  batchRun: {
+                    ...current,
+                    items: [...current.items, chunk.item]
+                  }
+                });
+              } else if (chunk.kind === "summary") {
+                runtime.setState({
+                  batchRun: {
+                    ...current,
+                    running: false,
+                    summary: chunk.summary,
+                    items: chunk.summary.items
+                  }
+                });
+              }
+            },
+            onEnd(result) {
+              runtime.refs.activeStreamSub = null;
+              if (runtime.refs.disposed) return;
+              const current = runtime.getState().batchRun;
+              if (current) {
+                runtime.setState({
+                  batchRun: {
+                    ...current,
+                    running: false,
+                    summary: result ?? current.summary
+                  }
+                });
+              }
+            },
+            onError(error) {
+              runtime.refs.activeStreamSub = null;
+              if (runtime.refs.disposed) return;
+              const current = runtime.getState().batchRun;
+              if (current) {
+                runtime.setState({
+                  batchRun: {
+                    ...current,
+                    running: false,
+                    error: error.message
+                  }
+                });
+              }
+            }
+          },
+          { projectId: runtime.getState().projectId }
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        runtime.setState({
+          batchRun: {
+            running: false,
+            runId: "error",
+            collectionId,
+            folderId: folderId ?? null,
+            collectionName: col?.name ?? collectionId,
+            folderName: folder?.name ?? null,
+            total: 0,
+            items: [],
+            summary: null,
+            error: msg
+          }
+        });
+      }
+    },
+    cancelCollectionRun() {
+      runtime.refs.activeStreamSub?.cancel();
+      runtime.refs.activeStreamSub = null;
+      const currentBatch = runtime.getState().batchRun;
+      if (currentBatch) {
+        runtime.setState({ batchRun: { ...currentBatch, running: false } });
+      }
+    },
+    clearBatchRun() {
+      runtime.setState({ batchRun: null });
+    }
+  };
+}
+
 // examples/plugins/api-studio/src/shared/storage-chunks.ts
 var STORAGE_INLINE_THRESHOLD_BYTES = 120 * 1024;
 var STORAGE_CHUNK_MAX_BYTES = 180 * 1024;
@@ -27220,160 +29411,720 @@ function splitStringForJsonStorage(input, maxBytes = STORAGE_CHUNK_MAX_BYTES) {
   return chunks;
 }
 
-// examples/plugins/api-studio/src/shared/cases.ts
-function cloneRows(rows) {
-  if (!Array.isArray(rows)) return [];
-  return rows.map((row) => ({ ...row }));
-}
-function cloneBody(body) {
-  return {
-    ...body,
-    ...body.formRows ? { formRows: body.formRows.map((r) => ({ ...r })) } : {},
-    ...body.graphql ? { graphql: { ...body.graphql } } : {}
-  };
-}
-function cloneAssertions(assertions) {
-  if (!Array.isArray(assertions)) return [];
-  return assertions.map((a) => ({ ...a }));
-}
-function createCaseFromEndpoint(endpoint, name, options) {
-  const cleanName = name.trim() || "Untitled Case";
-  const nowIso = options?.nowIso ?? (/* @__PURE__ */ new Date()).toISOString();
-  const id = options?.id?.trim() || `case-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-  return {
-    id,
-    name: cleanName,
-    ...options?.description?.trim() ? { description: options.description.trim() } : {},
-    ...endpoint.pathParams ? { pathParams: cloneRows(endpoint.pathParams) } : {},
-    params: cloneRows(endpoint.params),
-    headers: cloneRows(endpoint.headers),
-    ...endpoint.cookies ? { cookies: cloneRows(endpoint.cookies) } : {},
-    body: cloneBody(endpoint.body),
-    assertions: cloneAssertions(endpoint.assertions),
-    ...endpoint.expectedResponseStatus ? { expectedResponseStatus: endpoint.expectedResponseStatus } : {},
-    updatedAt: nowIso
-  };
-}
-function materializeEndpointForCase(baseEndpoint, testCase) {
-  return {
-    ...baseEndpoint,
-    pathParams: testCase.pathParams ? cloneRows(testCase.pathParams) : cloneRows(baseEndpoint.pathParams),
-    params: cloneRows(testCase.params),
-    headers: cloneRows(testCase.headers),
-    cookies: testCase.cookies ? cloneRows(testCase.cookies) : cloneRows(baseEndpoint.cookies),
-    body: cloneBody(testCase.body),
-    assertions: cloneAssertions(testCase.assertions),
-    expectedResponseStatus: testCase.expectedResponseStatus ?? baseEndpoint.expectedResponseStatus
-  };
-}
-function upsertEndpointCase(existing, nextCase) {
-  const list = Array.isArray(existing) ? [...existing] : [];
-  const idx = list.findIndex((c) => c.id === nextCase.id);
-  if (idx >= 0) {
-    list[idx] = nextCase;
-    return list;
+// examples/plugins/api-studio/src/client/store/hydration.ts
+function createStoreHydration(runtime) {
+  function applyBootstrap(bootstrap) {
+    runtime.refs.workerStorageMode = bootstrap.storageMode;
+    runtime.refs.loadedCollectionIndexIds.clear();
+    runtime.refs.hydratedEndpointIds.clear();
+    runtime.refs.loadedSchemaMapIds.clear();
+    const counts = {};
+    const projectedCollections = bootstrap.collections.map((summary) => {
+      counts[summary.id] = summary.endpointCount;
+      const matchesActive = bootstrap.activeCollectionIndex && bootstrap.activeCollectionIndex.collection.id === summary.id;
+      if (matchesActive) {
+        runtime.refs.loadedCollectionIndexIds.add(summary.id);
+      }
+      return summaryToCollection(summary, matchesActive ? bootstrap.activeCollectionIndex : null);
+    });
+    const envs = bootstrap.environments.length > 0 ? bootstrap.environments : [createDefaultEnvironment()];
+    runtime.refs.collectionsVersion += 1;
+    runtime.setState({
+      storageMode: bootstrap.storageMode,
+      collections: projectedCollections,
+      collectionEndpointCounts: counts,
+      schemasByCollection: bootstrap.activeCollectionIndex?.collection.id ? {
+        [bootstrap.activeCollectionIndex.collection.id]: bootstrap.activeCollectionIndex.schemas ?? []
+      } : {},
+      schemaMapByCollection: {},
+      schemaTabs: [],
+      activeSchemaTabId: null,
+      activeCollectionId: bootstrap.activeCollectionId ?? projectedCollections[0]?.id ?? null,
+      environments: envs,
+      activeEnvId: bootstrap.activeEnvironmentId ?? envs[0]?.id ?? null,
+      cookies: bootstrap.cookieJar ?? [],
+      apifox: bootstrap.apifoxConfig ?? runtime.getState().apifox,
+      history: bootstrap.history ?? [],
+      mock: bootstrap.mock ?? runtime.getState().mock
+    });
+    const initColId = bootstrap.activeCollectionId ?? projectedCollections[0]?.id ?? null;
+    if (initColId) void ensureSchemaMapLoaded(initColId);
   }
-  return [...list, nextCase];
-}
-function deleteEndpointCase(existing, caseId) {
-  if (!Array.isArray(existing)) return [];
-  return existing.filter((c) => c.id !== caseId);
+  async function ensureEndpointHydrated(collectionId, endpointId) {
+    if (runtime.refs.workerStorageMode !== "sqlite" || runtime.refs.hydratedEndpointIds.has(endpointId)) {
+      return runtime.getState().collections.find((c) => c.id === collectionId)?.endpoints.find((e) => e.id === endpointId) ?? null;
+    }
+    const existingPromise = runtime.refs.inflightEndpointLoads.get(endpointId);
+    if (existingPromise) return existingPromise;
+    const loadPromise = runtime.sdk.worker.call(
+      "endpoints.get",
+      { endpointId },
+      { projectId: runtime.getState().projectId }
+    ).then((res) => {
+      if (!res?.endpoint) return null;
+      runtime.refs.hydratedEndpointIds.add(endpointId);
+      const fullEp = res.endpoint;
+      const nextCollections = runtime.getState().collections.map(
+        (c) => c.id === collectionId ? {
+          ...c,
+          endpoints: c.endpoints.map((e) => e.id === endpointId ? fullEp : e)
+        } : c
+      );
+      const nextTabs = runtime.getState().tabs.map((t) => {
+        if (t.endpoint.id !== endpointId || t.dirty) return t;
+        if (t.activeCaseId) {
+          const matchedCase = fullEp.cases?.find((c) => c.id === t.activeCaseId);
+          return matchedCase ? { ...t, endpoint: materializeEndpointForCase(structuredClone(fullEp), matchedCase) } : t;
+        }
+        return { ...t, endpoint: structuredClone(fullEp) };
+      });
+      runtime.setState({ collections: nextCollections, tabs: nextTabs });
+      return fullEp;
+    }).catch(() => null).finally(() => {
+      runtime.refs.inflightEndpointLoads.delete(endpointId);
+    });
+    runtime.refs.inflightEndpointLoads.set(endpointId, loadPromise);
+    return loadPromise;
+  }
+  async function ensureCollectionIndexLoaded(collectionId) {
+    if (runtime.refs.workerStorageMode !== "sqlite" || runtime.refs.loadedCollectionIndexIds.has(collectionId))
+      return;
+    try {
+      const payload = await runtime.sdk.worker.call(
+        "collections.getIndex",
+        { collectionId },
+        { projectId: runtime.getState().projectId }
+      );
+      if (!payload?.collection) return;
+      runtime.refs.loadedCollectionIndexIds.add(collectionId);
+      const nextCols = runtime.getState().collections.map(
+        (c) => c.id === collectionId ? summaryToCollection(payload.collection, payload) : c
+      );
+      runtime.refs.collectionsVersion += 1;
+      runtime.setState({
+        collections: nextCols,
+        collectionEndpointCounts: {
+          ...runtime.getState().collectionEndpointCounts,
+          [collectionId]: payload.collection.endpointCount
+        },
+        schemasByCollection: {
+          ...runtime.getState().schemasByCollection,
+          [collectionId]: payload.schemas ?? []
+        }
+      });
+      void ensureSchemaMapLoaded(collectionId);
+    } catch {
+    }
+  }
+  async function ensureSchemaMapLoaded(collectionId, force = false) {
+    if (!collectionId || runtime.refs.workerStorageMode !== "sqlite") {
+      const memCol = runtime.getState().collections.find((c) => c.id === collectionId);
+      const map2 = /* @__PURE__ */ Object.create(null);
+      for (const s of memCol?.schemas ?? []) {
+        Object.defineProperty(map2, s.name, {
+          value: s.schema,
+          enumerable: true,
+          writable: true,
+          configurable: true
+        });
+      }
+      return map2;
+    }
+    if (!force && runtime.refs.loadedSchemaMapIds.has(collectionId)) {
+      return runtime.getState().schemaMapByCollection[collectionId] ?? {};
+    }
+    const existing = runtime.refs.inflightSchemaMaps.get(collectionId);
+    if (!force && existing) return existing;
+    const reqProject = runtime.getState().projectId;
+    const promise = runtime.sdk.worker.call(
+      "schemas.getMap",
+      { collectionId },
+      { projectId: reqProject }
+    ).then((res) => {
+      const map2 = res?.schemas ?? {};
+      if (runtime.getState().projectId !== reqProject) return map2;
+      runtime.refs.loadedSchemaMapIds.add(collectionId);
+      runtime.setState({
+        schemaMapByCollection: {
+          ...runtime.getState().schemaMapByCollection,
+          [collectionId]: map2
+        }
+      });
+      return map2;
+    }).catch(() => runtime.getState().schemaMapByCollection[collectionId] ?? {}).finally(() => {
+      runtime.refs.inflightSchemaMaps.delete(collectionId);
+    });
+    runtime.refs.inflightSchemaMaps.set(collectionId, promise);
+    return promise;
+  }
+  async function callWorkerStateSync(syncPayload, targetProjectId) {
+    const colsJson = JSON.stringify(syncPayload.collections);
+    if (utf8ByteLength(colsJson) <= WORKER_SYNC_INLINE_THRESHOLD_BYTES) {
+      return await runtime.sdk.worker.call("state.sync", syncPayload, {
+        projectId: targetProjectId
+      });
+    }
+    const chunks = splitStringForJsonStorage(colsJson, WORKER_SYNC_CHUNK_MAX_BYTES);
+    const syncId = `sync-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    for (let i = 0; i < chunks.length; i += 1) {
+      await runtime.sdk.worker.call(
+        "state.syncChunk",
+        { syncId, index: i, total: chunks.length, data: chunks[i] },
+        { projectId: targetProjectId }
+      );
+    }
+    const { collections: _omitted, ...rest } = syncPayload;
+    return await runtime.sdk.worker.call(
+      "state.sync",
+      { syncId, ...rest },
+      { projectId: targetProjectId }
+    );
+  }
+  async function persistState(next, nextHistory) {
+    if (runtime.refs.workerStorageMode === "sqlite") {
+      return;
+    }
+    const scope = scopeForProject(runtime.getState().projectId);
+    const { safeCollections, extractedSecrets } = sanitizeCollectionsForStorage(
+      next?.collections ?? runtime.getState().collections
+    );
+    const failedSecretEndpoints = /* @__PURE__ */ new Set();
+    for (const item of extractedSecrets) {
+      try {
+        await runtime.sdk.worker.call(
+          "secrets.setEndpointAuth",
+          { endpointId: item.endpointId, value: item.value },
+          { projectId: runtime.getState().projectId }
+        );
+      } catch (err) {
+        failedSecretEndpoints.add(item.endpointId);
+        const msg = err instanceof Error ? err.message : String(err);
+        runtime.sdk.ui.toast({
+          message: `API Studio secret save failed: ${msg}`,
+          tone: "error"
+        });
+      }
+    }
+    const finalCollections = failedSecretEndpoints.size === 0 ? safeCollections : safeCollections.map((c) => ({
+      ...c,
+      endpoints: c.endpoints.map(
+        (ep) => failedSecretEndpoints.has(ep.id) && ep.auth.type !== "none" ? { ...ep, auth: { ...ep.auth, hasStoredSecret: false } } : ep
+      )
+    }));
+    const safeEnvs = stripSecretsFromEnvs(next?.environments ?? runtime.getState().environments);
+    const activeEnvIdVal = next?.activeEnvId !== void 0 ? next.activeEnvId : runtime.getState().activeEnvId;
+    const apifoxVal = next?.apifox ?? runtime.getState().apifox;
+    const cookiesVal = next?.cookies ?? runtime.getState().cookies;
+    try {
+      const colsJson = JSON.stringify(finalCollections);
+      if (utf8ByteLength(colsJson) <= STORAGE_INLINE_THRESHOLD_BYTES) {
+        const payload = {
+          collections: finalCollections,
+          environments: safeEnvs,
+          activeEnvId: activeEnvIdVal,
+          apifox: apifoxVal,
+          cookies: cookiesVal
+        };
+        await runtime.sdk.storage.put(STORAGE_STATE_KEY, payload, scope);
+        if (runtime.refs.lastPersistedChunks.size > 0 && typeof runtime.sdk.storage.delete === "function") {
+          const deletions = [];
+          for (const [oldColId, meta] of runtime.refs.lastPersistedChunks.entries()) {
+            for (let i = 0; i < meta.chunkCount; i += 1) {
+              deletions.push(
+                runtime.sdk.storage.delete(buildCollectionChunkKey(oldColId, i), scope).catch(() => void 0)
+              );
+            }
+          }
+          await Promise.all(deletions);
+          runtime.refs.lastPersistedChunks.clear();
+        }
+      } else {
+        const manifest = [];
+        const activeColIds = /* @__PURE__ */ new Set();
+        const staleKeysToDelete = [];
+        for (const col of finalCollections) {
+          activeColIds.add(col.id);
+          const colJson = JSON.stringify(col);
+          const prev = runtime.refs.lastPersistedChunks.get(col.id);
+          if (prev && prev.json === colJson) {
+            manifest.push({ id: col.id, chunkCount: prev.chunkCount });
+            continue;
+          }
+          const chunks = splitStringForJsonStorage(colJson, STORAGE_CHUNK_MAX_BYTES);
+          for (let i = 0; i < chunks.length; i += 6) {
+            const batch = chunks.slice(i, i + 6);
+            await Promise.all(
+              batch.map(
+                (chunk, offset) => runtime.sdk.storage.put(buildCollectionChunkKey(col.id, i + offset), chunk, scope)
+              )
+            );
+          }
+          if (prev && prev.chunkCount > chunks.length) {
+            for (let i = chunks.length; i < prev.chunkCount; i += 1) {
+              staleKeysToDelete.push(buildCollectionChunkKey(col.id, i));
+            }
+          }
+          runtime.refs.lastPersistedChunks.set(col.id, {
+            json: colJson,
+            chunkCount: chunks.length
+          });
+          manifest.push({ id: col.id, chunkCount: chunks.length });
+        }
+        for (const [oldColId, prev] of Array.from(runtime.refs.lastPersistedChunks.entries())) {
+          if (!activeColIds.has(oldColId)) {
+            for (let i = 0; i < prev.chunkCount; i += 1) {
+              staleKeysToDelete.push(buildCollectionChunkKey(oldColId, i));
+            }
+            runtime.refs.lastPersistedChunks.delete(oldColId);
+          }
+        }
+        const payload = {
+          collections: [],
+          collectionManifest: manifest,
+          environments: safeEnvs,
+          activeEnvId: activeEnvIdVal,
+          apifox: apifoxVal,
+          cookies: cookiesVal
+        };
+        await runtime.sdk.storage.put(STORAGE_STATE_KEY, payload, scope);
+        if (staleKeysToDelete.length > 0 && typeof runtime.sdk.storage.delete === "function") {
+          for (let i = 0; i < staleKeysToDelete.length; i += 6) {
+            await Promise.all(
+              staleKeysToDelete.slice(i, i + 6).map((k) => runtime.sdk.storage.delete(k, scope).catch(() => void 0))
+            );
+          }
+        }
+      }
+      if (nextHistory) {
+        await runtime.sdk.storage.put(
+          STORAGE_HISTORY_KEY,
+          nextHistory.slice(0, MAX_HISTORY_ENTRIES),
+          scope
+        );
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      runtime.sdk.ui.toast({
+        message: `API Studio storage save failed: ${msg}`,
+        tone: "error"
+      });
+    }
+  }
+  function applySnapshot(snapshot, options) {
+    const envs = snapshot.environments && snapshot.environments.length > 0 ? snapshot.environments : [createDefaultEnvironment()];
+    const preserveCols = Boolean(options?.preserveCollections) || runtime.refs.workerStorageMode === "sqlite" && !Array.isArray(snapshot.collections);
+    const nextCols = preserveCols ? runtime.getState().collections : snapshot.collections ?? [];
+    const activeColStillExists = runtime.getState().activeCollectionId !== null && nextCols.some((c) => c.id === runtime.getState().activeCollectionId);
+    runtime.setState({
+      ...preserveCols ? {} : {
+        collections: nextCols,
+        activeCollectionId: activeColStillExists ? runtime.getState().activeCollectionId : nextCols[0]?.id ?? null
+      },
+      environments: envs,
+      activeEnvId: snapshot.activeEnvId ?? envs[0]?.id ?? null,
+      history: snapshot.history ?? [],
+      cookies: snapshot.cookies ?? runtime.getState().cookies,
+      apifox: snapshot.apifox ?? runtime.getState().apifox,
+      mock: snapshot.mock ?? runtime.getState().mock,
+      cliTools: snapshot.cliTools ?? runtime.getState().cliTools
+    });
+  }
+  function applyCompactCollectionUpdate(summaries, activeIndex, preferredActiveId) {
+    const targetActiveId = preferredActiveId !== void 0 ? preferredActiveId : activeIndex?.collection.id ?? runtime.getState().activeCollectionId ?? summaries[0]?.id ?? null;
+    if (activeIndex?.collection.id) {
+      runtime.refs.loadedCollectionIndexIds.add(activeIndex.collection.id);
+      for (const ep of activeIndex.endpoints) {
+        runtime.refs.hydratedEndpointIds.delete(ep.id);
+      }
+    }
+    const counts = {};
+    const projectedCols = summaries.map((summary) => {
+      counts[summary.id] = summary.endpointCount;
+      if (activeIndex && summary.id === activeIndex.collection.id) {
+        return summaryToCollection(summary, activeIndex);
+      }
+      const existing = runtime.getState().collections.find((c) => c.id === summary.id);
+      return existing && runtime.refs.loadedCollectionIndexIds.has(summary.id) ? existing : summaryToCollection(summary, null);
+    });
+    runtime.refs.collectionsVersion += 1;
+    const nextSchemasByCol = { ...runtime.getState().schemasByCollection };
+    if (activeIndex?.collection.id) {
+      nextSchemasByCol[activeIndex.collection.id] = activeIndex.schemas ?? [];
+    }
+    runtime.setState({
+      collections: projectedCols,
+      collectionEndpointCounts: counts,
+      schemasByCollection: nextSchemasByCol,
+      activeCollectionId: targetActiveId
+    });
+    if (activeIndex?.collection.id) {
+      void ensureSchemaMapLoaded(activeIndex.collection.id, true);
+    }
+    return projectedCols;
+  }
+  async function registerWorkerEventListener(projectId, seq2) {
+    return runtime.sdk.worker.onEvent(
+      (ev) => {
+        if (runtime.refs.disposed || seq2 !== runtime.refs.hydrateSeq) return;
+        if (ev.event === "mock.status" && ev.payload && typeof ev.payload === "object") {
+          runtime.setState({ mock: ev.payload });
+        } else if (ev.event === "ws.event" && ev.payload && typeof ev.payload === "object") {
+          const wsEv = ev.payload;
+          if (wsEv.type === "state" && wsEv.state) {
+            runtime.setState({ ws: wsEv.state });
+          } else if (wsEv.type === "frame" && wsEv.frame) {
+            const exists = runtime.getState().ws.messages.some((m) => m.id === wsEv.frame.id);
+            if (!exists) {
+              runtime.setState({
+                ws: {
+                  ...runtime.getState().ws,
+                  messages: [...runtime.getState().ws.messages, wsEv.frame].slice(
+                    -MAX_WS_MESSAGES
+                  )
+                }
+              });
+            }
+          }
+        } else if (ev.event === "sse.event" && ev.payload && typeof ev.payload === "object") {
+          const sseEv = ev.payload;
+          if (sseEv.type === "state" && sseEv.state) {
+            runtime.setState({ sse: sseEv.state });
+          } else if (sseEv.type === "event" && sseEv.event) {
+            const exists = runtime.getState().sse.events.some((m) => m.id === sseEv.event.id);
+            if (!exists) {
+              runtime.setState({
+                sse: {
+                  ...runtime.getState().sse,
+                  ttftMs: sseEv.stats.ttftMs,
+                  durationMs: sseEv.stats.durationMs,
+                  totalBytes: sseEv.stats.totalBytes,
+                  eventCount: sseEv.stats.eventCount,
+                  droppedEvents: sseEv.stats.droppedEvents,
+                  aggregatedText: sseEv.event.llmDelta ? (runtime.getState().sse.aggregatedText + sseEv.event.llmDelta).slice(
+                    0,
+                    MAX_SSE_AGGREGATED_CHARS
+                  ) : runtime.getState().sse.aggregatedText,
+                  aggregatedReasoning: sseEv.event.llmReasoningDelta ? (runtime.getState().sse.aggregatedReasoning + sseEv.event.llmReasoningDelta).slice(0, MAX_SSE_AGGREGATED_CHARS) : runtime.getState().sse.aggregatedReasoning,
+                  ...sseEv.stats.aggregatedTruncated ? { aggregatedTruncated: true } : {},
+                  events: [...runtime.getState().sse.events, sseEv.event].slice(-MAX_SSE_EVENTS)
+                }
+              });
+            }
+          }
+        } else if (ev.event === "state.updated") {
+          if (runtime.refs.workerStorageMode === "sqlite") {
+            void runtime.sdk.worker.call("workspace.bootstrap", {}, { projectId }).then((fresh) => {
+              if (!runtime.refs.disposed && seq2 === runtime.refs.hydrateSeq && fresh && fresh.storageMode === "sqlite") {
+                applyBootstrap(fresh);
+              }
+            }).catch(() => void 0);
+          } else {
+            void runtime.sdk.worker.call("state.get", {}, { projectId }).then((fresh) => {
+              if (!runtime.refs.disposed && seq2 === runtime.refs.hydrateSeq) {
+                applySnapshot(fresh);
+                void persistState(fresh, fresh.history);
+              }
+            }).catch(() => void 0);
+          }
+        }
+      },
+      { projectId }
+    ).catch(() => null);
+  }
+  async function hydrateForProject(projectId) {
+    const key = projectId ?? "__global__";
+    if (runtime.refs.loadedProjectKey === key) return;
+    runtime.refs.loadedProjectKey = key;
+    const seq2 = ++runtime.refs.hydrateSeq;
+    runtime.refs.activeStreamSub?.cancel();
+    runtime.refs.activeStreamSub = null;
+    runtime.refs.unsubWorkerEvents?.();
+    runtime.refs.unsubWorkerEvents = null;
+    runtime.refs.loadedSchemaMapIds.clear();
+    runtime.refs.inflightSchemaMaps.clear();
+    const freshTab = createScratchTab();
+    runtime.setState({
+      projectId,
+      loading: true,
+      error: null,
+      tabs: [freshTab],
+      activeTabId: freshTab.tabId,
+      schemaTabs: [],
+      activeSchemaTabId: null,
+      schemasByCollection: {},
+      schemaMapByCollection: {},
+      batchRun: null,
+      exportCollectionId: null,
+      ws: {
+        status: "disconnected",
+        url: "",
+        redactedUrl: "",
+        messages: []
+      },
+      sse: {
+        status: "idle",
+        method: "GET",
+        url: "",
+        redactedUrl: "",
+        totalBytes: 0,
+        eventCount: 0,
+        droppedEvents: 0,
+        aggregatedText: "",
+        aggregatedReasoning: "",
+        events: []
+      },
+      sseDraft: null,
+      graphqlSchemas: {},
+      graphqlIntrospectingTabId: null,
+      graphqlSchemaErrors: {}
+    });
+    const scope = scopeForProject(projectId);
+    try {
+      const bootstrap = await runtime.sdk.worker.call("workspace.bootstrap", {}, { projectId }).catch(() => null);
+      if (bootstrap && bootstrap.storageMode === "sqlite") {
+        let activeBootstrap = bootstrap;
+        if (bootstrap.collections.length === 0 && !bootstrap.migratedFromKv) {
+          const [legacyStateItem, legacyHistoryItem] = await Promise.all([
+            runtime.sdk.storage.get(STORAGE_STATE_KEY, scope).catch(() => null),
+            runtime.sdk.storage.get(STORAGE_HISTORY_KEY, scope).catch(() => null)
+          ]);
+          const legacyStored = legacyStateItem?.value ?? null;
+          const legacyHistory = Array.isArray(legacyHistoryItem?.value) ? legacyHistoryItem.value.slice(0, MAX_HISTORY_ENTRIES) : [];
+          let legacyCols = Array.isArray(legacyStored?.collections) ? legacyStored.collections : [];
+          let anyChunkFailed = false;
+          const migratedManifestEntries = [];
+          if (Array.isArray(legacyStored?.collectionManifest) && legacyStored.collectionManifest.length > 0) {
+            const loaded = [];
+            for (const entry of legacyStored.collectionManifest) {
+              if (!entry || typeof entry.id !== "string" || typeof entry.chunkCount !== "number" || entry.chunkCount < 1) {
+                anyChunkFailed = true;
+                continue;
+              }
+              const parts = [];
+              let ok = true;
+              for (let i = 0; i < entry.chunkCount; i += 6) {
+                const count = Math.min(6, entry.chunkCount - i);
+                const batch = await Promise.all(
+                  Array.from(
+                    { length: count },
+                    (_, offset) => runtime.sdk.storage.get(buildCollectionChunkKey(entry.id, i + offset), scope).catch(() => null)
+                  )
+                );
+                for (const item of batch) {
+                  if (typeof item?.value !== "string") {
+                    ok = false;
+                    break;
+                  }
+                  parts.push(item.value);
+                }
+                if (!ok) break;
+              }
+              if (ok && parts.length === entry.chunkCount) {
+                try {
+                  const parsedCol = JSON.parse(parts.join(""));
+                  if (parsedCol && typeof parsedCol.id === "string") {
+                    loaded.push(parsedCol);
+                    migratedManifestEntries.push({ id: entry.id, chunkCount: entry.chunkCount });
+                  } else {
+                    anyChunkFailed = true;
+                  }
+                } catch {
+                  anyChunkFailed = true;
+                }
+              } else {
+                anyChunkFailed = true;
+              }
+            }
+            legacyCols = loaded;
+          }
+          const legacyEnvs = Array.isArray(legacyStored?.environments) ? stripSecretsFromEnvs(legacyStored.environments) : [];
+          const legacyCookies = Array.isArray(legacyStored?.cookies) ? legacyStored.cookies : [];
+          if (legacyCols.length > 0 || legacyHistory.length > 0 || legacyEnvs.length > 0 || legacyCookies.length > 0) {
+            const migPayload = {
+              collections: legacyCols,
+              environments: legacyEnvs,
+              activeEnvironmentId: legacyStored?.activeEnvId ?? null,
+              cookies: legacyCookies,
+              history: legacyHistory,
+              apifoxConfig: legacyStored?.apifox
+            };
+            const migJson = JSON.stringify(migPayload);
+            let migrated = null;
+            try {
+              if (utf8ByteLength(migJson) <= WORKER_SYNC_INLINE_THRESHOLD_BYTES) {
+                migrated = await runtime.sdk.worker.call(
+                  "state.migrateFromKv",
+                  migPayload,
+                  { projectId }
+                );
+              } else {
+                const syncId = `mig-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+                const chunks = splitStringForJsonStorage(migJson, WORKER_SYNC_CHUNK_MAX_BYTES);
+                for (let i = 0; i < chunks.length; i += 1) {
+                  await runtime.sdk.worker.call(
+                    "state.syncChunk",
+                    { syncId, index: i, total: chunks.length, data: chunks[i] },
+                    { projectId }
+                  );
+                }
+                migrated = await runtime.sdk.worker.call(
+                  "state.migrateFromKv",
+                  { syncId },
+                  { projectId }
+                );
+              }
+            } catch {
+              migrated = null;
+            }
+            if (migrated) {
+              activeBootstrap = migrated;
+              for (const entry of migratedManifestEntries) {
+                for (let i = 0; i < entry.chunkCount; i += 1) {
+                  await runtime.sdk.storage.delete(buildCollectionChunkKey(entry.id, i), scope).catch(() => void 0);
+                }
+              }
+              if (!anyChunkFailed) {
+                await runtime.sdk.storage.delete(STORAGE_STATE_KEY, scope).catch(() => void 0);
+              }
+              await runtime.sdk.storage.delete(STORAGE_HISTORY_KEY, scope).catch(() => void 0);
+            }
+          }
+        }
+        if (runtime.refs.disposed || seq2 !== runtime.refs.hydrateSeq) return;
+        applyBootstrap(activeBootstrap);
+        void runtime.sdk.worker.call("ws.getState", {}, { projectId }).then((ws) => {
+          if (!runtime.refs.disposed && seq2 === runtime.refs.hydrateSeq && ws && typeof ws.status === "string") {
+            runtime.setState({ ws });
+          }
+        }).catch(() => void 0);
+        runtime.setState({ loading: false });
+        runtime.refs.unsubWorkerEvents = await registerWorkerEventListener(projectId, seq2);
+        return;
+      }
+      runtime.refs.workerStorageMode = "memory";
+      const [storedStateItem, storedHistoryItem] = await Promise.all([
+        runtime.sdk.storage.get(STORAGE_STATE_KEY, scope).catch(() => null),
+        runtime.sdk.storage.get(STORAGE_HISTORY_KEY, scope).catch(() => null)
+      ]);
+      runtime.refs.lastPersistedChunks.clear();
+      const stored = storedStateItem?.value ?? null;
+      const storedHistory = Array.isArray(storedHistoryItem?.value) ? storedHistoryItem.value.slice(0, MAX_HISTORY_ENTRIES) : [];
+      let hydratedCollections = Array.isArray(stored?.collections) ? stored.collections : [];
+      if (Array.isArray(stored?.collectionManifest) && stored.collectionManifest.length > 0) {
+        const loaded = [];
+        for (const entry of stored.collectionManifest) {
+          if (!entry || typeof entry.id !== "string" || typeof entry.chunkCount !== "number" || entry.chunkCount < 1) {
+            continue;
+          }
+          const parts = [];
+          let ok = true;
+          for (let i = 0; i < entry.chunkCount; i += 6) {
+            const count = Math.min(6, entry.chunkCount - i);
+            const batch = await Promise.all(
+              Array.from(
+                { length: count },
+                (_, offset) => runtime.sdk.storage.get(buildCollectionChunkKey(entry.id, i + offset), scope).catch(() => null)
+              )
+            );
+            for (const item of batch) {
+              if (typeof item?.value !== "string") {
+                ok = false;
+                break;
+              }
+              parts.push(item.value);
+            }
+            if (!ok) break;
+          }
+          if (ok && parts.length === entry.chunkCount) {
+            try {
+              const joined = parts.join("");
+              const parsedCol = JSON.parse(joined);
+              if (parsedCol && typeof parsedCol.id === "string") {
+                loaded.push(parsedCol);
+                runtime.refs.lastPersistedChunks.set(parsedCol.id, {
+                  json: joined,
+                  chunkCount: entry.chunkCount
+                });
+              }
+            } catch {
+            }
+          }
+        }
+        hydratedCollections = loaded;
+      }
+      const envs = Array.isArray(stored?.environments) && stored.environments.length > 0 ? stored.environments : [createDefaultEnvironment()];
+      const snapshot = await callWorkerStateSync(
+        {
+          collections: hydratedCollections,
+          environments: stripSecretsFromEnvs(envs),
+          activeEnvId: stored?.activeEnvId ?? envs[0]?.id ?? null,
+          history: storedHistory,
+          cookies: Array.isArray(stored?.cookies) ? stored.cookies : [],
+          apifox: stored?.apifox ?? runtime.getState().apifox
+        },
+        projectId
+      );
+      if (runtime.refs.disposed || seq2 !== runtime.refs.hydrateSeq) return;
+      applySnapshot(snapshot);
+      void runtime.sdk.worker.call("ws.getState", {}, { projectId }).then((ws) => {
+        if (!runtime.refs.disposed && seq2 === runtime.refs.hydrateSeq && ws && typeof ws.status === "string") {
+          runtime.setState({ ws });
+        }
+      }).catch(() => void 0);
+      runtime.setState({ loading: false });
+      runtime.refs.unsubWorkerEvents = await registerWorkerEventListener(projectId, seq2);
+    } catch (err) {
+      if (runtime.refs.disposed || seq2 !== runtime.refs.hydrateSeq) return;
+      runtime.setState({
+        loading: false,
+        error: err instanceof Error ? err.message : String(err)
+      });
+    }
+  }
+  async function syncToWorker(nextCollections = runtime.getState().collections, nextEnvs = runtime.getState().environments, nextActiveEnvId = runtime.getState().activeEnvId, nextHistory = runtime.getState().history) {
+    runtime.refs.collectionsVersion += 1;
+    if (runtime.refs.workerStorageMode === "sqlite") {
+      await runtime.sdk.worker.call(
+        "environments.save",
+        {
+          environments: stripSecretsFromEnvs(nextEnvs),
+          activeEnvironmentId: nextActiveEnvId
+        },
+        { projectId: runtime.getState().projectId }
+      );
+      return;
+    }
+    await persistState(
+      { collections: nextCollections, environments: nextEnvs, activeEnvId: nextActiveEnvId },
+      nextHistory
+    );
+    const snapshot = await callWorkerStateSync(
+      {
+        collections: nextCollections,
+        environments: stripSecretsFromEnvs(nextEnvs),
+        activeEnvId: nextActiveEnvId,
+        history: nextHistory
+      },
+      runtime.getState().projectId
+    );
+    applySnapshot(snapshot);
+  }
+  return {
+    applyBootstrap,
+    ensureEndpointHydrated,
+    ensureCollectionIndexLoaded,
+    ensureSchemaMapLoaded,
+    callWorkerStateSync,
+    persistState,
+    applySnapshot,
+    applyCompactCollectionUpdate,
+    registerWorkerEventListener,
+    hydrateForProject,
+    syncToWorker
+  };
 }
 
 // examples/plugins/api-studio/src/client/store.ts
-function scopeForProject(projectId) {
-  return projectId ? `project:${projectId}` : "global";
-}
-function stripSecretsFromEnvs(envs) {
-  return envs.map((env) => ({
-    ...env,
-    variables: env.variables.map((v) => ({
-      ...v,
-      value: v.secret ? "" : v.value
-    }))
-  }));
-}
-function isTemplateExpression(value) {
-  return /\{\{[^{}]+\}\}/u.test(value);
-}
-function sanitizeCollectionsForStorage(collections) {
-  const extractedSecrets = [];
-  const safeCollections = collections.map((col) => ({
-    ...col,
-    ...Array.isArray(col.wsSessions) ? { wsSessions: col.wsSessions.map((wsItem) => sanitizeWsSessionForSave(wsItem)) } : {},
-    endpoints: col.endpoints.map((ep) => {
-      if (ep.auth.type === "bearer" && ep.auth.token && !isTemplateExpression(ep.auth.token)) {
-        extractedSecrets.push({ endpointId: ep.id, value: ep.auth.token });
-        return { ...ep, auth: { type: "bearer", token: "", hasStoredSecret: true } };
-      }
-      if (ep.auth.type === "basic" && ep.auth.password && !isTemplateExpression(ep.auth.password)) {
-        extractedSecrets.push({ endpointId: ep.id, value: ep.auth.password });
-        return {
-          ...ep,
-          auth: { type: "basic", username: ep.auth.username, password: "", hasStoredSecret: true }
-        };
-      }
-      if (ep.auth.type === "apikey" && ep.auth.value && !isTemplateExpression(ep.auth.value)) {
-        extractedSecrets.push({ endpointId: ep.id, value: ep.auth.value });
-        return { ...ep, auth: { ...ep.auth, value: "", hasStoredSecret: true } };
-      }
-      if (ep.auth.type === "oauth2" && ep.auth.clientSecret && !isTemplateExpression(ep.auth.clientSecret)) {
-        extractedSecrets.push({ endpointId: ep.id, value: ep.auth.clientSecret });
-        return { ...ep, auth: { ...ep.auth, clientSecret: "", hasStoredSecret: true } };
-      }
-      return ep;
-    })
-  }));
-  return { safeCollections, extractedSecrets };
-}
-function extractAuthSecret(auth) {
-  if (!auth) return { safeAuth: void 0 };
-  if (auth.type === "bearer" && auth.token && !isTemplateExpression(auth.token)) {
-    return { safeAuth: { type: "bearer", token: "", hasStoredSecret: true }, secretValue: auth.token };
-  }
-  if (auth.type === "basic" && auth.password && !isTemplateExpression(auth.password)) {
-    return {
-      safeAuth: { type: "basic", username: auth.username, password: "", hasStoredSecret: true },
-      secretValue: auth.password
-    };
-  }
-  if (auth.type === "apikey" && auth.value && !isTemplateExpression(auth.value)) {
-    return { safeAuth: { ...auth, value: "", hasStoredSecret: true }, secretValue: auth.value };
-  }
-  if (auth.type === "oauth2" && auth.clientSecret && !isTemplateExpression(auth.clientSecret)) {
-    return { safeAuth: { ...auth, clientSecret: "", hasStoredSecret: true }, secretValue: auth.clientSecret };
-  }
-  return { safeAuth: auth };
-}
-function createDefaultEnvironment() {
-  return {
-    id: "env-local",
-    name: "Local",
-    baseUrl: "http://127.0.0.1:3000",
-    variables: [
-      {
-        id: "var-base-url",
-        key: "baseUrl",
-        value: "http://127.0.0.1:3000",
-        secret: false,
-        enabled: true
-      }
-    ],
-    updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-  };
-}
-function createScratchTab(name = "Scratch Request", subView = "debug") {
-  const ep = createEmptyEndpoint({ name, method: "GET", url: "{{baseUrl}}/api/health" });
-  return {
-    tabId: `tab-${ep.id}`,
-    collectionId: null,
-    endpoint: ep,
-    subView,
-    dirty: false,
-    sending: false,
-    response: null
-  };
-}
 function createApiStudioStore(sdk) {
   const initialTab = createScratchTab();
   let state = {
@@ -27446,15 +30197,43 @@ function createApiStudioStore(sdk) {
     batchRun: null
   };
   const listeners = /* @__PURE__ */ new Set();
-  let loadedProjectKey = null;
-  let hydrateSeq = 0;
-  let unsubWorkerEvents = null;
-  let activeStreamSub = null;
-  let mockKeepaliveTimer = null;
-  let disposed = false;
+  const refs = {
+    loadedProjectKey: null,
+    hydrateSeq: 0,
+    unsubWorkerEvents: null,
+    activeStreamSub: null,
+    mockKeepaliveTimer: null,
+    disposed: false,
+    workerStorageMode: "memory",
+    collectionsVersion: 0,
+    loadedCollectionIndexIds: /* @__PURE__ */ new Set(),
+    hydratedEndpointIds: /* @__PURE__ */ new Set(),
+    inflightEndpointLoads: /* @__PURE__ */ new Map(),
+    loadedSchemaMapIds: /* @__PURE__ */ new Set(),
+    inflightSchemaMaps: /* @__PURE__ */ new Map(),
+    lastPersistedChunks: /* @__PURE__ */ new Map()
+  };
   function notify() {
     for (const fn of listeners) {
       fn();
+    }
+  }
+  function syncMockKeepalive() {
+    const needsKeepalive = state.mock.running || state.ws.status === "connected" || state.ws.status === "connecting" || state.ws.status === "reconnecting";
+    if (needsKeepalive && !refs.mockKeepaliveTimer && !refs.disposed) {
+      refs.mockKeepaliveTimer = setInterval(() => {
+        if (state.mock.running) {
+          void sdk.worker.call("mock.keepalive", {}).catch(() => {
+          });
+        }
+        if (state.ws.status === "connected" || state.ws.status === "connecting" || state.ws.status === "reconnecting") {
+          void sdk.worker.call("ws.keepalive", {}).catch(() => {
+          });
+        }
+      }, 24e4);
+    } else if (!needsKeepalive && refs.mockKeepaliveTimer) {
+      clearInterval(refs.mockKeepaliveTimer);
+      refs.mockKeepaliveTimer = null;
     }
   }
   function setState(patch) {
@@ -27462,2649 +30241,31 @@ function createApiStudioStore(sdk) {
     syncMockKeepalive();
     notify();
   }
-  function syncMockKeepalive() {
-    const needsKeepalive = state.mock.running || state.ws.status === "connected" || state.ws.status === "connecting" || state.ws.status === "reconnecting";
-    if (needsKeepalive && !mockKeepaliveTimer && !disposed) {
-      mockKeepaliveTimer = setInterval(() => {
-        if (disposed) return;
-        if (state.mock.running) {
-          void sdk.worker.call("mock.keepalive", {}, { projectId: state.projectId }).then((mock) => {
-            if (mock && typeof mock.running === "boolean") {
-              setState({ mock });
-            }
-          }).catch(() => void 0);
-        } else if (state.ws.status === "connected" || state.ws.status === "connecting" || state.ws.status === "reconnecting") {
-          void sdk.worker.call("ws.keepalive", {}, { projectId: state.projectId }).catch(() => void 0);
-        }
-      }, 4 * 60 * 1e3);
-    } else if (!needsKeepalive && mockKeepaliveTimer) {
-      clearInterval(mockKeepaliveTimer);
-      mockKeepaliveTimer = null;
-    }
-  }
-  const lastPersistedChunks = /* @__PURE__ */ new Map();
-  let workerStorageMode = "memory";
-  const loadedCollectionIndexIds = /* @__PURE__ */ new Set();
-  const hydratedEndpointIds = /* @__PURE__ */ new Set();
-  const inflightEndpointLoads = /* @__PURE__ */ new Map();
-  function indexItemToStubEndpoint(item) {
-    return createEmptyEndpoint({
-      id: item.id,
-      folderId: item.folderId ?? null,
-      name: item.name,
-      method: item.method,
-      url: item.url,
-      description: item.description,
-      ...item.tags && item.tags.length > 0 ? { docMeta: { tags: item.tags } } : {},
-      ...item.cases && item.cases.length > 0 ? {
-        cases: item.cases.map((c) => ({
-          id: c.id,
-          name: c.name,
-          params: [],
-          headers: [],
-          body: { mode: "none", content: "" },
-          assertions: [],
-          updatedAt: item.updatedAt
-        }))
-      } : {},
-      updatedAt: item.updatedAt
-    });
-  }
-  function summaryToCollection(summary, indexPayload) {
-    const endpoints = indexPayload && indexPayload.collection.id === summary.id ? indexPayload.endpoints.map(indexItemToStubEndpoint) : [];
-    return {
-      id: summary.id,
-      name: summary.name,
-      ...summary.version ? { version: summary.version } : {},
-      ...summary.description ? { description: summary.description } : {},
-      ...summary.servers ? { servers: summary.servers } : {},
-      ...summary.defaults ? { defaults: summary.defaults } : {},
-      folders: summary.folders,
-      endpoints,
-      ...summary.wsSessions ? { wsSessions: summary.wsSessions } : {},
-      ...summary.source ? { source: summary.source } : {},
-      updatedAt: summary.updatedAt
-    };
-  }
-  function applyBootstrap(bootstrap) {
-    workerStorageMode = bootstrap.storageMode;
-    loadedCollectionIndexIds.clear();
-    hydratedEndpointIds.clear();
-    loadedSchemaMapIds.clear();
-    const counts = {};
-    const projectedCollections = bootstrap.collections.map((summary) => {
-      counts[summary.id] = summary.endpointCount;
-      const matchesActive = bootstrap.activeCollectionIndex && bootstrap.activeCollectionIndex.collection.id === summary.id;
-      if (matchesActive) {
-        loadedCollectionIndexIds.add(summary.id);
-      }
-      return summaryToCollection(summary, matchesActive ? bootstrap.activeCollectionIndex : null);
-    });
-    const envs = bootstrap.environments.length > 0 ? bootstrap.environments : [createDefaultEnvironment()];
-    collectionsVersion += 1;
-    setState({
-      storageMode: bootstrap.storageMode,
-      collections: projectedCollections,
-      collectionEndpointCounts: counts,
-      schemasByCollection: bootstrap.activeCollectionIndex?.collection.id ? { [bootstrap.activeCollectionIndex.collection.id]: bootstrap.activeCollectionIndex.schemas ?? [] } : {},
-      schemaMapByCollection: {},
-      schemaTabs: [],
-      activeSchemaTabId: null,
-      activeCollectionId: bootstrap.activeCollectionId ?? projectedCollections[0]?.id ?? null,
-      environments: envs,
-      activeEnvId: bootstrap.activeEnvironmentId ?? envs[0]?.id ?? null,
-      cookies: bootstrap.cookieJar ?? [],
-      apifox: bootstrap.apifoxConfig ?? state.apifox,
-      history: bootstrap.history ?? [],
-      mock: bootstrap.mock ?? state.mock
-    });
-    const initColId = bootstrap.activeCollectionId ?? projectedCollections[0]?.id ?? null;
-    if (initColId) void ensureSchemaMapLoaded(initColId);
-  }
-  async function ensureEndpointHydrated(collectionId, endpointId) {
-    if (workerStorageMode !== "sqlite" || hydratedEndpointIds.has(endpointId)) {
-      return state.collections.find((c) => c.id === collectionId)?.endpoints.find((e) => e.id === endpointId) ?? null;
-    }
-    const existingPromise = inflightEndpointLoads.get(endpointId);
-    if (existingPromise) return existingPromise;
-    const loadPromise = sdk.worker.call(
-      "endpoints.get",
-      { endpointId },
-      { projectId: state.projectId }
-    ).then((res) => {
-      if (!res?.endpoint) return null;
-      hydratedEndpointIds.add(endpointId);
-      const fullEp = res.endpoint;
-      const nextCollections = state.collections.map(
-        (c) => c.id === collectionId ? {
-          ...c,
-          endpoints: c.endpoints.map((e) => e.id === endpointId ? fullEp : e)
-        } : c
-      );
-      const nextTabs = state.tabs.map((t) => {
-        if (t.endpoint.id !== endpointId || t.dirty) return t;
-        if (t.activeCaseId) {
-          const matchedCase = fullEp.cases?.find((c) => c.id === t.activeCaseId);
-          return matchedCase ? { ...t, endpoint: materializeEndpointForCase(structuredClone(fullEp), matchedCase) } : t;
-        }
-        return { ...t, endpoint: structuredClone(fullEp) };
-      });
-      setState({ collections: nextCollections, tabs: nextTabs });
-      return fullEp;
-    }).catch(() => null).finally(() => {
-      inflightEndpointLoads.delete(endpointId);
-    });
-    inflightEndpointLoads.set(endpointId, loadPromise);
-    return loadPromise;
-  }
-  async function ensureCollectionIndexLoaded(collectionId) {
-    if (workerStorageMode !== "sqlite" || loadedCollectionIndexIds.has(collectionId)) return;
-    try {
-      const payload = await sdk.worker.call(
-        "collections.getIndex",
-        { collectionId },
-        { projectId: state.projectId }
-      );
-      if (!payload?.collection) return;
-      loadedCollectionIndexIds.add(collectionId);
-      const nextCols = state.collections.map(
-        (c) => c.id === collectionId ? summaryToCollection(payload.collection, payload) : c
-      );
-      collectionsVersion += 1;
-      setState({
-        collections: nextCols,
-        collectionEndpointCounts: {
-          ...state.collectionEndpointCounts,
-          [collectionId]: payload.collection.endpointCount
-        },
-        schemasByCollection: {
-          ...state.schemasByCollection,
-          [collectionId]: payload.schemas ?? []
-        }
-      });
-      void ensureSchemaMapLoaded(collectionId);
-    } catch {
-    }
-  }
-  const loadedSchemaMapIds = /* @__PURE__ */ new Set();
-  const inflightSchemaMaps = /* @__PURE__ */ new Map();
-  async function ensureSchemaMapLoaded(collectionId, force = false) {
-    if (!collectionId || workerStorageMode !== "sqlite") {
-      const memCol = state.collections.find((c) => c.id === collectionId);
-      const map2 = /* @__PURE__ */ Object.create(null);
-      for (const s of memCol?.schemas ?? []) {
-        Object.defineProperty(map2, s.name, {
-          value: s.schema,
-          enumerable: true,
-          writable: true,
-          configurable: true
-        });
-      }
-      return map2;
-    }
-    if (!force && loadedSchemaMapIds.has(collectionId)) {
-      return state.schemaMapByCollection[collectionId] ?? {};
-    }
-    const existing = inflightSchemaMaps.get(collectionId);
-    if (!force && existing) return existing;
-    const reqProject = state.projectId;
-    const promise = sdk.worker.call(
-      "schemas.getMap",
-      { collectionId },
-      { projectId: reqProject }
-    ).then((res) => {
-      const map2 = res?.schemas ?? {};
-      if (state.projectId !== reqProject) return map2;
-      loadedSchemaMapIds.add(collectionId);
-      setState({
-        schemaMapByCollection: {
-          ...state.schemaMapByCollection,
-          [collectionId]: map2
-        }
-      });
-      return map2;
-    }).catch(() => state.schemaMapByCollection[collectionId] ?? {}).finally(() => {
-      inflightSchemaMaps.delete(collectionId);
-    });
-    inflightSchemaMaps.set(collectionId, promise);
-    return promise;
-  }
-  async function callWorkerStateSync(syncPayload, targetProjectId) {
-    const colsJson = JSON.stringify(syncPayload.collections);
-    if (utf8ByteLength(colsJson) <= WORKER_SYNC_INLINE_THRESHOLD_BYTES) {
-      return await sdk.worker.call(
-        "state.sync",
-        syncPayload,
-        { projectId: targetProjectId }
-      );
-    }
-    const chunks = splitStringForJsonStorage(colsJson, WORKER_SYNC_CHUNK_MAX_BYTES);
-    const syncId = `sync-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-    for (let i = 0; i < chunks.length; i += 1) {
-      await sdk.worker.call(
-        "state.syncChunk",
-        { syncId, index: i, total: chunks.length, data: chunks[i] },
-        { projectId: targetProjectId }
-      );
-    }
-    const { collections: _omitted, ...rest } = syncPayload;
-    return await sdk.worker.call(
-      "state.sync",
-      { syncId, ...rest },
-      { projectId: targetProjectId }
-    );
-  }
-  async function persistState(next, nextHistory) {
-    if (workerStorageMode === "sqlite") {
-      return;
-    }
-    const scope = scopeForProject(state.projectId);
-    const { safeCollections, extractedSecrets } = sanitizeCollectionsForStorage(
-      next?.collections ?? state.collections
-    );
-    const failedSecretEndpoints = /* @__PURE__ */ new Set();
-    for (const item of extractedSecrets) {
-      try {
-        await sdk.worker.call(
-          "secrets.setEndpointAuth",
-          { endpointId: item.endpointId, value: item.value },
-          { projectId: state.projectId }
-        );
-      } catch (err) {
-        failedSecretEndpoints.add(item.endpointId);
-        const msg = err instanceof Error ? err.message : String(err);
-        sdk.ui.toast({
-          message: `API Studio secret save failed: ${msg}`,
-          tone: "error"
-        });
-      }
-    }
-    const finalCollections = failedSecretEndpoints.size === 0 ? safeCollections : safeCollections.map((c) => ({
-      ...c,
-      endpoints: c.endpoints.map(
-        (ep) => failedSecretEndpoints.has(ep.id) && ep.auth.type !== "none" ? { ...ep, auth: { ...ep.auth, hasStoredSecret: false } } : ep
-      )
-    }));
-    const safeEnvs = stripSecretsFromEnvs(next?.environments ?? state.environments);
-    const activeEnvIdVal = next?.activeEnvId !== void 0 ? next.activeEnvId : state.activeEnvId;
-    const apifoxVal = next?.apifox ?? state.apifox;
-    const cookiesVal = next?.cookies ?? state.cookies;
-    try {
-      const colsJson = JSON.stringify(finalCollections);
-      if (utf8ByteLength(colsJson) <= STORAGE_INLINE_THRESHOLD_BYTES) {
-        const payload = {
-          collections: finalCollections,
-          environments: safeEnvs,
-          activeEnvId: activeEnvIdVal,
-          apifox: apifoxVal,
-          cookies: cookiesVal
-        };
-        await sdk.storage.put(STORAGE_STATE_KEY, payload, scope);
-        if (lastPersistedChunks.size > 0 && typeof sdk.storage.delete === "function") {
-          const deletions = [];
-          for (const [oldColId, meta] of lastPersistedChunks.entries()) {
-            for (let i = 0; i < meta.chunkCount; i += 1) {
-              deletions.push(sdk.storage.delete(buildCollectionChunkKey(oldColId, i), scope).catch(() => void 0));
-            }
-          }
-          await Promise.all(deletions);
-          lastPersistedChunks.clear();
-        }
-      } else {
-        const manifest = [];
-        const activeColIds = /* @__PURE__ */ new Set();
-        const staleKeysToDelete = [];
-        for (const col of finalCollections) {
-          activeColIds.add(col.id);
-          const colJson = JSON.stringify(col);
-          const prev = lastPersistedChunks.get(col.id);
-          if (prev && prev.json === colJson) {
-            manifest.push({ id: col.id, chunkCount: prev.chunkCount });
-            continue;
-          }
-          const chunks = splitStringForJsonStorage(colJson, STORAGE_CHUNK_MAX_BYTES);
-          for (let i = 0; i < chunks.length; i += 6) {
-            const batch = chunks.slice(i, i + 6);
-            await Promise.all(
-              batch.map(
-                (chunk, offset) => sdk.storage.put(buildCollectionChunkKey(col.id, i + offset), chunk, scope)
-              )
-            );
-          }
-          if (prev && prev.chunkCount > chunks.length) {
-            for (let i = chunks.length; i < prev.chunkCount; i += 1) {
-              staleKeysToDelete.push(buildCollectionChunkKey(col.id, i));
-            }
-          }
-          lastPersistedChunks.set(col.id, { json: colJson, chunkCount: chunks.length });
-          manifest.push({ id: col.id, chunkCount: chunks.length });
-        }
-        for (const [oldColId, prev] of Array.from(lastPersistedChunks.entries())) {
-          if (!activeColIds.has(oldColId)) {
-            for (let i = 0; i < prev.chunkCount; i += 1) {
-              staleKeysToDelete.push(buildCollectionChunkKey(oldColId, i));
-            }
-            lastPersistedChunks.delete(oldColId);
-          }
-        }
-        const payload = {
-          collections: [],
-          collectionManifest: manifest,
-          environments: safeEnvs,
-          activeEnvId: activeEnvIdVal,
-          apifox: apifoxVal,
-          cookies: cookiesVal
-        };
-        await sdk.storage.put(STORAGE_STATE_KEY, payload, scope);
-        if (staleKeysToDelete.length > 0 && typeof sdk.storage.delete === "function") {
-          for (let i = 0; i < staleKeysToDelete.length; i += 6) {
-            await Promise.all(
-              staleKeysToDelete.slice(i, i + 6).map((k) => sdk.storage.delete(k, scope).catch(() => void 0))
-            );
-          }
-        }
-      }
-      if (nextHistory) {
-        await sdk.storage.put(STORAGE_HISTORY_KEY, nextHistory.slice(0, MAX_HISTORY_ENTRIES), scope);
-      }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      sdk.ui.toast({
-        message: `API Studio storage save failed: ${msg}`,
-        tone: "error"
-      });
-    }
-  }
-  let collectionsVersion = 0;
-  function applySnapshot(snapshot, options) {
-    const envs = snapshot.environments && snapshot.environments.length > 0 ? snapshot.environments : [createDefaultEnvironment()];
-    const preserveCols = Boolean(options?.preserveCollections) || workerStorageMode === "sqlite" && !Array.isArray(snapshot.collections);
-    const nextCols = preserveCols ? state.collections : snapshot.collections ?? [];
-    const activeColStillExists = state.activeCollectionId !== null && nextCols.some((c) => c.id === state.activeCollectionId);
-    setState({
-      ...preserveCols ? {} : {
-        collections: nextCols,
-        activeCollectionId: activeColStillExists ? state.activeCollectionId : nextCols[0]?.id ?? null
-      },
-      environments: envs,
-      activeEnvId: snapshot.activeEnvId ?? envs[0]?.id ?? null,
-      history: snapshot.history ?? [],
-      cookies: snapshot.cookies ?? state.cookies,
-      apifox: snapshot.apifox ?? state.apifox,
-      mock: snapshot.mock ?? state.mock,
-      cliTools: snapshot.cliTools ?? state.cliTools
-    });
-  }
-  function applyCompactCollectionUpdate(summaries, activeIndex, preferredActiveId) {
-    const targetActiveId = preferredActiveId !== void 0 ? preferredActiveId : activeIndex?.collection.id ?? state.activeCollectionId ?? summaries[0]?.id ?? null;
-    if (activeIndex?.collection.id) {
-      loadedCollectionIndexIds.add(activeIndex.collection.id);
-      for (const ep of activeIndex.endpoints) {
-        hydratedEndpointIds.delete(ep.id);
-      }
-    }
-    const counts = {};
-    const projectedCols = summaries.map((summary) => {
-      counts[summary.id] = summary.endpointCount;
-      if (activeIndex && summary.id === activeIndex.collection.id) {
-        return summaryToCollection(summary, activeIndex);
-      }
-      const existing = state.collections.find((c) => c.id === summary.id);
-      return existing && loadedCollectionIndexIds.has(summary.id) ? existing : summaryToCollection(summary, null);
-    });
-    collectionsVersion += 1;
-    const nextSchemasByCol = { ...state.schemasByCollection };
-    if (activeIndex?.collection.id) {
-      nextSchemasByCol[activeIndex.collection.id] = activeIndex.schemas ?? [];
-    }
-    setState({
-      collections: projectedCols,
-      collectionEndpointCounts: counts,
-      schemasByCollection: nextSchemasByCol,
-      activeCollectionId: targetActiveId
-    });
-    if (activeIndex?.collection.id) {
-      void ensureSchemaMapLoaded(activeIndex.collection.id, true);
-    }
-    return projectedCols;
-  }
-  async function registerWorkerEventListener(projectId, seq2) {
-    return sdk.worker.onEvent(
-      (ev) => {
-        if (disposed || seq2 !== hydrateSeq) return;
-        if (ev.event === "mock.status" && ev.payload && typeof ev.payload === "object") {
-          setState({ mock: ev.payload });
-        } else if (ev.event === "ws.event" && ev.payload && typeof ev.payload === "object") {
-          const wsEv = ev.payload;
-          if (wsEv.type === "state" && wsEv.state) {
-            setState({ ws: wsEv.state });
-          } else if (wsEv.type === "frame" && wsEv.frame) {
-            const exists = state.ws.messages.some((m) => m.id === wsEv.frame.id);
-            if (!exists) {
-              setState({
-                ws: {
-                  ...state.ws,
-                  messages: [...state.ws.messages, wsEv.frame].slice(-MAX_WS_MESSAGES)
-                }
-              });
-            }
-          }
-        } else if (ev.event === "sse.event" && ev.payload && typeof ev.payload === "object") {
-          const sseEv = ev.payload;
-          if (sseEv.type === "state" && sseEv.state) {
-            setState({ sse: sseEv.state });
-          } else if (sseEv.type === "event" && sseEv.event) {
-            const exists = state.sse.events.some((m) => m.id === sseEv.event.id);
-            if (!exists) {
-              setState({
-                sse: {
-                  ...state.sse,
-                  ttftMs: sseEv.stats.ttftMs,
-                  durationMs: sseEv.stats.durationMs,
-                  totalBytes: sseEv.stats.totalBytes,
-                  eventCount: sseEv.stats.eventCount,
-                  droppedEvents: sseEv.stats.droppedEvents,
-                  aggregatedText: sseEv.event.llmDelta ? (state.sse.aggregatedText + sseEv.event.llmDelta).slice(0, MAX_SSE_AGGREGATED_CHARS) : state.sse.aggregatedText,
-                  aggregatedReasoning: sseEv.event.llmReasoningDelta ? (state.sse.aggregatedReasoning + sseEv.event.llmReasoningDelta).slice(0, MAX_SSE_AGGREGATED_CHARS) : state.sse.aggregatedReasoning,
-                  ...sseEv.stats.aggregatedTruncated ? { aggregatedTruncated: true } : {},
-                  events: [...state.sse.events, sseEv.event].slice(-MAX_SSE_EVENTS)
-                }
-              });
-            }
-          }
-        } else if (ev.event === "state.updated") {
-          if (workerStorageMode === "sqlite") {
-            void sdk.worker.call("workspace.bootstrap", {}, { projectId }).then((fresh) => {
-              if (!disposed && seq2 === hydrateSeq && fresh && fresh.storageMode === "sqlite") {
-                applyBootstrap(fresh);
-              }
-            }).catch(() => void 0);
-          } else {
-            void sdk.worker.call("state.get", {}, { projectId }).then((fresh) => {
-              if (!disposed && seq2 === hydrateSeq) {
-                applySnapshot(fresh);
-                void persistState(fresh, fresh.history);
-              }
-            }).catch(() => void 0);
-          }
-        }
-      },
-      { projectId }
-    ).catch(() => null);
-  }
-  async function hydrateForProject(projectId) {
-    const key = projectId ?? "__global__";
-    if (loadedProjectKey === key) return;
-    loadedProjectKey = key;
-    const seq2 = ++hydrateSeq;
-    activeStreamSub?.cancel();
-    activeStreamSub = null;
-    unsubWorkerEvents?.();
-    unsubWorkerEvents = null;
-    loadedSchemaMapIds.clear();
-    inflightSchemaMaps.clear();
-    const freshTab = createScratchTab();
-    setState({
-      projectId,
-      loading: true,
-      error: null,
-      tabs: [freshTab],
-      activeTabId: freshTab.tabId,
-      schemaTabs: [],
-      activeSchemaTabId: null,
-      schemasByCollection: {},
-      schemaMapByCollection: {},
-      batchRun: null,
-      exportCollectionId: null,
-      ws: {
-        status: "disconnected",
-        url: "",
-        redactedUrl: "",
-        messages: []
-      },
-      sse: {
-        status: "idle",
-        method: "GET",
-        url: "",
-        redactedUrl: "",
-        totalBytes: 0,
-        eventCount: 0,
-        droppedEvents: 0,
-        aggregatedText: "",
-        aggregatedReasoning: "",
-        events: []
-      },
-      sseDraft: null,
-      graphqlSchemas: {},
-      graphqlIntrospectingTabId: null,
-      graphqlSchemaErrors: {}
-    });
-    const scope = scopeForProject(projectId);
-    try {
-      const bootstrap = await sdk.worker.call("workspace.bootstrap", {}, { projectId }).catch(() => null);
-      if (bootstrap && bootstrap.storageMode === "sqlite") {
-        let activeBootstrap = bootstrap;
-        if (bootstrap.collections.length === 0 && !bootstrap.migratedFromKv) {
-          const [legacyStateItem, legacyHistoryItem] = await Promise.all([
-            sdk.storage.get(STORAGE_STATE_KEY, scope).catch(() => null),
-            sdk.storage.get(STORAGE_HISTORY_KEY, scope).catch(() => null)
-          ]);
-          const legacyStored = legacyStateItem?.value ?? null;
-          const legacyHistory = Array.isArray(legacyHistoryItem?.value) ? legacyHistoryItem.value.slice(0, MAX_HISTORY_ENTRIES) : [];
-          let legacyCols = Array.isArray(legacyStored?.collections) ? legacyStored.collections : [];
-          let anyChunkFailed = false;
-          const migratedManifestEntries = [];
-          if (Array.isArray(legacyStored?.collectionManifest) && legacyStored.collectionManifest.length > 0) {
-            const loaded = [];
-            for (const entry of legacyStored.collectionManifest) {
-              if (!entry || typeof entry.id !== "string" || typeof entry.chunkCount !== "number" || entry.chunkCount < 1) {
-                anyChunkFailed = true;
-                continue;
-              }
-              const parts = [];
-              let ok = true;
-              for (let i = 0; i < entry.chunkCount; i += 6) {
-                const count = Math.min(6, entry.chunkCount - i);
-                const batch = await Promise.all(
-                  Array.from(
-                    { length: count },
-                    (_, offset) => sdk.storage.get(buildCollectionChunkKey(entry.id, i + offset), scope).catch(() => null)
-                  )
-                );
-                for (const item of batch) {
-                  if (typeof item?.value !== "string") {
-                    ok = false;
-                    break;
-                  }
-                  parts.push(item.value);
-                }
-                if (!ok) break;
-              }
-              if (ok && parts.length === entry.chunkCount) {
-                try {
-                  const parsedCol = JSON.parse(parts.join(""));
-                  if (parsedCol && typeof parsedCol.id === "string") {
-                    loaded.push(parsedCol);
-                    migratedManifestEntries.push({ id: entry.id, chunkCount: entry.chunkCount });
-                  } else {
-                    anyChunkFailed = true;
-                  }
-                } catch {
-                  anyChunkFailed = true;
-                }
-              } else {
-                anyChunkFailed = true;
-              }
-            }
-            legacyCols = loaded;
-          }
-          const legacyEnvs = Array.isArray(legacyStored?.environments) ? stripSecretsFromEnvs(legacyStored.environments) : [];
-          const legacyCookies = Array.isArray(legacyStored?.cookies) ? legacyStored.cookies : [];
-          if (legacyCols.length > 0 || legacyHistory.length > 0 || legacyEnvs.length > 0 || legacyCookies.length > 0) {
-            const migPayload = {
-              collections: legacyCols,
-              environments: legacyEnvs,
-              activeEnvironmentId: legacyStored?.activeEnvId ?? null,
-              cookies: legacyCookies,
-              history: legacyHistory,
-              apifoxConfig: legacyStored?.apifox
-            };
-            const migJson = JSON.stringify(migPayload);
-            let migrated = null;
-            try {
-              if (utf8ByteLength(migJson) <= WORKER_SYNC_INLINE_THRESHOLD_BYTES) {
-                migrated = await sdk.worker.call(
-                  "state.migrateFromKv",
-                  migPayload,
-                  { projectId }
-                );
-              } else {
-                const syncId = `mig-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-                const chunks = splitStringForJsonStorage(migJson, WORKER_SYNC_CHUNK_MAX_BYTES);
-                for (let i = 0; i < chunks.length; i += 1) {
-                  await sdk.worker.call(
-                    "state.syncChunk",
-                    { syncId, index: i, total: chunks.length, data: chunks[i] },
-                    { projectId }
-                  );
-                }
-                migrated = await sdk.worker.call(
-                  "state.migrateFromKv",
-                  { syncId },
-                  { projectId }
-                );
-              }
-            } catch {
-              migrated = null;
-            }
-            if (migrated) {
-              activeBootstrap = migrated;
-              for (const entry of migratedManifestEntries) {
-                for (let i = 0; i < entry.chunkCount; i += 1) {
-                  await sdk.storage.delete(buildCollectionChunkKey(entry.id, i), scope).catch(() => void 0);
-                }
-              }
-              if (!anyChunkFailed) {
-                await sdk.storage.delete(STORAGE_STATE_KEY, scope).catch(() => void 0);
-              }
-              await sdk.storage.delete(STORAGE_HISTORY_KEY, scope).catch(() => void 0);
-            }
-          }
-        }
-        if (disposed || seq2 !== hydrateSeq) return;
-        applyBootstrap(activeBootstrap);
-        void sdk.worker.call("ws.getState", {}, { projectId }).then((ws) => {
-          if (!disposed && seq2 === hydrateSeq && ws && typeof ws.status === "string") {
-            setState({ ws });
-          }
-        }).catch(() => void 0);
-        setState({ loading: false });
-        unsubWorkerEvents = await registerWorkerEventListener(projectId, seq2);
-        return;
-      }
-      workerStorageMode = "memory";
-      const [storedStateItem, storedHistoryItem] = await Promise.all([
-        sdk.storage.get(STORAGE_STATE_KEY, scope).catch(() => null),
-        sdk.storage.get(STORAGE_HISTORY_KEY, scope).catch(() => null)
-      ]);
-      lastPersistedChunks.clear();
-      const stored = storedStateItem?.value ?? null;
-      const storedHistory = Array.isArray(storedHistoryItem?.value) ? storedHistoryItem.value.slice(0, MAX_HISTORY_ENTRIES) : [];
-      let hydratedCollections = Array.isArray(stored?.collections) ? stored.collections : [];
-      if (Array.isArray(stored?.collectionManifest) && stored.collectionManifest.length > 0) {
-        const loaded = [];
-        for (const entry of stored.collectionManifest) {
-          if (!entry || typeof entry.id !== "string" || typeof entry.chunkCount !== "number" || entry.chunkCount < 1) {
-            continue;
-          }
-          const parts = [];
-          let ok = true;
-          for (let i = 0; i < entry.chunkCount; i += 6) {
-            const count = Math.min(6, entry.chunkCount - i);
-            const batch = await Promise.all(
-              Array.from(
-                { length: count },
-                (_, offset) => sdk.storage.get(buildCollectionChunkKey(entry.id, i + offset), scope).catch(() => null)
-              )
-            );
-            for (const item of batch) {
-              if (typeof item?.value !== "string") {
-                ok = false;
-                break;
-              }
-              parts.push(item.value);
-            }
-            if (!ok) break;
-          }
-          if (ok && parts.length === entry.chunkCount) {
-            try {
-              const joined = parts.join("");
-              const parsedCol = JSON.parse(joined);
-              if (parsedCol && typeof parsedCol.id === "string") {
-                loaded.push(parsedCol);
-                lastPersistedChunks.set(parsedCol.id, { json: joined, chunkCount: entry.chunkCount });
-              }
-            } catch {
-            }
-          }
-        }
-        hydratedCollections = loaded;
-      }
-      const envs = Array.isArray(stored?.environments) && stored.environments.length > 0 ? stored.environments : [createDefaultEnvironment()];
-      const snapshot = await callWorkerStateSync(
-        {
-          collections: hydratedCollections,
-          environments: stripSecretsFromEnvs(envs),
-          activeEnvId: stored?.activeEnvId ?? envs[0]?.id ?? null,
-          history: storedHistory,
-          cookies: Array.isArray(stored?.cookies) ? stored.cookies : [],
-          apifox: stored?.apifox ?? state.apifox
-        },
-        projectId
-      );
-      if (disposed || seq2 !== hydrateSeq) return;
-      applySnapshot(snapshot);
-      void sdk.worker.call("ws.getState", {}, { projectId }).then((ws) => {
-        if (!disposed && seq2 === hydrateSeq && ws && typeof ws.status === "string") {
-          setState({ ws });
-        }
-      }).catch(() => void 0);
-      setState({ loading: false });
-      unsubWorkerEvents = await registerWorkerEventListener(projectId, seq2);
-    } catch (err) {
-      if (disposed || seq2 !== hydrateSeq) return;
-      setState({
-        loading: false,
-        error: err instanceof Error ? err.message : String(err)
-      });
-    }
-  }
-  async function syncToWorker(nextCollections = state.collections, nextEnvs = state.environments, nextActiveEnvId = state.activeEnvId, nextHistory = state.history) {
-    collectionsVersion += 1;
-    if (workerStorageMode === "sqlite") {
-      await sdk.worker.call(
-        "environments.save",
-        {
-          environments: stripSecretsFromEnvs(nextEnvs),
-          activeEnvironmentId: nextActiveEnvId
-        },
-        { projectId: state.projectId }
-      );
-      return;
-    }
-    await persistState(
-      { collections: nextCollections, environments: nextEnvs, activeEnvId: nextActiveEnvId },
-      nextHistory
-    );
-    const snapshot = await callWorkerStateSync(
-      {
-        collections: nextCollections,
-        environments: stripSecretsFromEnvs(nextEnvs),
-        activeEnvId: nextActiveEnvId,
-        history: nextHistory
-      },
-      state.projectId
-    );
-    applySnapshot(snapshot);
-  }
-  const actions = {
-    setLocale(locale) {
-      setState({ locale });
-    },
-    toggleSidebar() {
-      setState({ sidebarCollapsed: !state.sidebarCollapsed });
-    },
-    setSidebarMode(mode) {
-      setState({ sidebarMode: mode });
-    },
-    setViewMode(mode) {
-      const nextTabs = state.activeTabId ? state.tabs.map(
-        (tab) => tab.tabId === state.activeTabId ? { ...tab, subView: mode } : tab
-      ) : state.tabs;
-      setState({ viewMode: mode, tabs: nextTabs });
-    },
-    setTabSubView(tabId, subView) {
-      const nextTabs = state.tabs.map(
-        (tab) => tab.tabId === tabId ? { ...tab, subView } : tab
-      );
-      const nextViewMode = tabId === state.activeTabId && (subView === "doc" || subView === "debug") ? subView : state.viewMode;
-      setState({ tabs: nextTabs, viewMode: nextViewMode });
-    },
-    toggleTryItDrawer(open) {
-      setState({
-        tryItDrawerOpen: typeof open === "boolean" ? open : !state.tryItDrawerOpen
-      });
-    },
-    toggleSplitDirection() {
-      setState({
-        splitDirection: state.splitDirection === "vertical" ? "horizontal" : "vertical"
-      });
-    },
-    setSplitRatio(ratio) {
-      const clamped = Math.max(0.2, Math.min(0.8, Number.isFinite(ratio) ? ratio : 0.5));
-      setState({ splitRatio: clamped });
-    },
-    setActiveModal(modal) {
-      setState({
-        activeModal: modal,
-        exportCollectionId: modal === "export-collection" ? state.exportCollectionId : null
-      });
-    },
-    openExportCollectionModal(collectionId) {
-      setState({ activeModal: "export-collection", exportCollectionId: collectionId });
-    },
-    openScopeDefaultsModal(target) {
-      setState({ activeModal: "scope-defaults", scopeDefaultsTarget: target });
-    },
-    openDatasetRunModal(target) {
-      setState({ activeModal: "run-dataset", datasetRunTarget: target });
-    },
-    async saveScopeDefaults(target, defaults) {
-      const scopeId = target.kind === "folder" ? target.folderId || "" : target.collectionId;
-      if (!scopeId) return;
-      const extractedScope = extractAuthSecret(defaults.auth);
-      let safeAuth = extractedScope.safeAuth;
-      if (extractedScope.secretValue) {
-        try {
-          await sdk.worker.call(
-            "secrets.setScopedAuth",
-            { scopeKind: target.kind, scopeId, value: extractedScope.secretValue },
-            { projectId: state.projectId }
-          );
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err);
-          sdk.ui.toast({
-            message: `API Studio secret save failed: ${msg}`,
-            tone: "error"
-          });
-          if (safeAuth && safeAuth.type !== "none" && safeAuth.type !== "inherit") {
-            safeAuth = { ...safeAuth, hasStoredSecret: false };
-          }
-        }
-      }
-      const safeDefaults = {
-        ...safeAuth ? { auth: safeAuth } : {},
-        ...defaults.headers ? { headers: defaults.headers } : {},
-        ...defaults.params ? { params: defaults.params } : {},
-        ...defaults.cookies ? { cookies: defaults.cookies } : {}
-      };
-      const now = (/* @__PURE__ */ new Date()).toISOString();
-      if (target.kind === "collection") {
-        const nextCollections = state.collections.map(
-          (c) => c.id === target.collectionId ? { ...c, defaults: safeDefaults, updatedAt: now } : c
-        );
-        if (workerStorageMode === "sqlite") {
-          await sdk.worker.call(
-            "collections.updateMeta",
-            { collectionId: target.collectionId, defaults: safeDefaults },
-            { projectId: state.projectId }
-          );
-        } else {
-          await syncToWorker(nextCollections);
-        }
-        setState({ collections: nextCollections, activeModal: null, scopeDefaultsTarget: null });
-      } else {
-        let updatedFolders = null;
-        const nextCollections = state.collections.map((c) => {
-          if (c.id !== target.collectionId) return c;
-          updatedFolders = c.folders.map(
-            (f) => f.id === target.folderId ? { ...f, defaults: safeDefaults } : f
-          );
-          return { ...c, folders: updatedFolders, updatedAt: now };
-        });
-        if (workerStorageMode === "sqlite" && updatedFolders) {
-          await sdk.worker.call(
-            "folders.upsert",
-            { collectionId: target.collectionId, folders: updatedFolders },
-            { projectId: state.projectId }
-          );
-        } else {
-          await syncToWorker(nextCollections);
-        }
-        setState({ collections: nextCollections, activeModal: null, scopeDefaultsTarget: null });
-      }
-      sdk.ui.toast({
-        message: state.locale === "zh" ? "\u5DF2\u4FDD\u5B58\u9ED8\u8BA4\u7EE7\u627F\u914D\u7F6E" : "Saved inherited defaults",
-        tone: "success",
-        durationMs: 2e3
-      });
-    },
-    async fetchOAuth2Token(scopeKind, scopeId, config, grantType = "client_credentials") {
-      const res = await sdk.worker.call(
-        "oauth2.fetchToken",
-        { scopeKind, scopeId, config, grantType, envId: state.activeEnvId },
-        { projectId: state.projectId }
-      );
-      if (scopeKind === "endpoint") {
-        const nextTabs = state.tabs.map(
-          (t) => t.endpoint.id === scopeId && t.endpoint.auth.type === "oauth2" ? {
-            ...t,
-            endpoint: {
-              ...t.endpoint,
-              auth: {
-                ...t.endpoint.auth,
-                clientSecret: "",
-                hasStoredSecret: res.hasStoredSecret,
-                hasAccessToken: res.hasAccessToken,
-                hasRefreshToken: res.hasRefreshToken,
-                expiresAt: res.expiresAt
-              }
-            }
-          } : t
-        );
-        setState({ tabs: nextTabs });
-      }
-      return res;
-    },
-    async startOAuth2Pkce(config) {
-      return await sdk.worker.call(
-        "oauth2.startPkce",
-        { config, envId: state.activeEnvId },
-        { projectId: state.projectId }
-      );
-    },
-    async pollOAuth2Pkce(sessionId) {
-      return await sdk.worker.call(
-        "oauth2.pollPkce",
-        { sessionId },
-        { projectId: state.projectId }
-      );
-    },
-    async exchangeOAuth2Code(scopeKind, scopeId, sessionId, config, codeOrUrl) {
-      const res = await sdk.worker.call(
-        "oauth2.exchangeCode",
-        { scopeKind, scopeId, sessionId, config, codeOrUrl, envId: state.activeEnvId },
-        { projectId: state.projectId }
-      );
-      if (scopeKind === "endpoint") {
-        const nextTabs = state.tabs.map(
-          (t) => t.endpoint.id === scopeId && t.endpoint.auth.type === "oauth2" ? {
-            ...t,
-            endpoint: {
-              ...t.endpoint,
-              auth: {
-                ...t.endpoint.auth,
-                clientSecret: "",
-                hasStoredSecret: res.hasStoredSecret,
-                hasAccessToken: res.hasAccessToken,
-                hasRefreshToken: res.hasRefreshToken,
-                expiresAt: res.expiresAt
-              }
-            }
-          } : t
-        );
-        setState({ tabs: nextTabs });
-      }
-      return res;
-    },
-    async clearOAuth2Token(scopeKind, scopeId) {
-      await sdk.worker.call(
-        "oauth2.clearToken",
-        { scopeKind, scopeId },
-        { projectId: state.projectId }
-      );
-      if (scopeKind === "endpoint") {
-        const nextTabs = state.tabs.map(
-          (t) => t.endpoint.id === scopeId && t.endpoint.auth.type === "oauth2" ? {
-            ...t,
-            endpoint: {
-              ...t.endpoint,
-              auth: {
-                ...t.endpoint.auth,
-                hasAccessToken: false,
-                hasRefreshToken: false,
-                expiresAt: void 0
-              }
-            }
-          } : t
-        );
-        setState({ tabs: nextTabs });
-      }
-    },
-    async setActiveEnv(envId) {
-      setState({ activeEnvId: envId });
-      if (workerStorageMode === "sqlite") {
-        await sdk.worker.call(
-          "environments.save",
-          { activeEnvironmentId: envId },
-          { projectId: state.projectId }
-        );
-      } else {
-        await syncToWorker(state.collections, state.environments, envId);
-      }
-    },
-    openEndpointTab(collectionId, endpoint) {
-      const existing = state.tabs.find((t) => t.endpoint.id === endpoint.id && !t.activeCaseId);
-      if (existing) {
-        setState({ activeTabId: existing.tabId, activeSchemaTabId: null, batchRun: null });
-        return;
-      }
-      const tab = {
-        tabId: `tab-${endpoint.id}`,
-        collectionId,
-        endpoint: structuredClone(endpoint),
-        activeCaseId: null,
-        activeCaseName: null,
-        subView: state.viewMode,
-        dirty: false,
-        sending: false,
-        response: null
-      };
-      setState({
-        tabs: [...state.tabs, tab],
-        activeTabId: tab.tabId,
-        activeSchemaTabId: null,
-        batchRun: null
-      });
-      void ensureEndpointHydrated(collectionId, endpoint.id);
-    },
-    openEndpointCaseTab(collectionId, endpoint, testCase) {
-      const tabId = `tab-${endpoint.id}::case::${testCase.id}`;
-      const existing = state.tabs.find((t) => t.tabId === tabId);
-      if (existing) {
-        setState({ activeTabId: existing.tabId, activeSchemaTabId: null, batchRun: null });
-        return;
-      }
-      const materialized = materializeEndpointForCase(structuredClone(endpoint), testCase);
-      const tab = {
-        tabId,
-        collectionId,
-        endpoint: materialized,
-        activeCaseId: testCase.id,
-        activeCaseName: testCase.name,
-        subView: "debug",
-        dirty: false,
-        sending: false,
-        response: null
-      };
-      setState({
-        tabs: [...state.tabs, tab],
-        activeTabId: tab.tabId,
-        activeSchemaTabId: null,
-        batchRun: null
-      });
-      void ensureEndpointHydrated(collectionId, endpoint.id);
-    },
-    openScratchTab(prefill) {
-      const ep = createEmptyEndpoint({
-        name: prefill?.name ?? "Scratch Request",
-        method: prefill?.method ?? "GET",
-        url: prefill?.url ?? "{{baseUrl}}/",
-        ...prefill
-      });
-      const tab = {
-        tabId: `tab-${ep.id}`,
-        collectionId: null,
-        endpoint: ep,
-        subView: "debug",
-        dirty: Boolean(prefill?.url),
-        sending: false,
-        response: null
-      };
-      setState({
-        tabs: [...state.tabs, tab],
-        activeTabId: tab.tabId,
-        activeSchemaTabId: null,
-        batchRun: null
-      });
-    },
-    selectTab(tabId) {
-      setState({ activeTabId: tabId, activeSchemaTabId: null, batchRun: null });
-    },
-    closeTab(tabId) {
-      const idx = state.tabs.findIndex((t) => t.tabId === tabId);
-      if (idx === -1) return;
-      const nextSchemas = { ...state.graphqlSchemas };
-      delete nextSchemas[tabId];
-      const nextErrors = { ...state.graphqlSchemaErrors };
-      delete nextErrors[tabId];
-      const nextIntrospecting = state.graphqlIntrospectingTabId === tabId ? null : state.graphqlIntrospectingTabId;
-      const nextTabs = state.tabs.filter((t) => t.tabId !== tabId);
-      if (nextTabs.length === 0) {
-        const scratch = createScratchTab();
-        setState({
-          tabs: [scratch],
-          activeTabId: scratch.tabId,
-          graphqlSchemas: nextSchemas,
-          graphqlSchemaErrors: nextErrors,
-          graphqlIntrospectingTabId: nextIntrospecting
-        });
-        return;
-      }
-      const nextActive = state.activeTabId === tabId ? nextTabs[Math.min(idx, nextTabs.length - 1)]?.tabId ?? nextTabs[0].tabId : state.activeTabId;
-      setState({
-        tabs: nextTabs,
-        activeTabId: nextActive,
-        graphqlSchemas: nextSchemas,
-        graphqlSchemaErrors: nextErrors,
-        graphqlIntrospectingTabId: nextIntrospecting
-      });
-    },
-    updateActiveEndpoint(updater) {
-      if (!state.activeTabId) return;
-      const nextTabs = state.tabs.map(
-        (tab) => tab.tabId === state.activeTabId ? { ...tab, endpoint: updater(tab.endpoint), dirty: true } : tab
-      );
-      setState({ tabs: nextTabs });
-    },
-    async saveActiveEndpoint() {
-      const initialTab2 = state.tabs.find((t) => t.tabId === state.activeTabId);
-      if (!initialTab2) return;
-      if (workerStorageMode === "sqlite" && initialTab2.collectionId && !hydratedEndpointIds.has(initialTab2.endpoint.id)) {
-        await ensureEndpointHydrated(initialTab2.collectionId, initialTab2.endpoint.id);
-      }
-      const tab = state.tabs.find((t) => t.tabId === initialTab2.tabId) ?? initialTab2;
-      if (tab.activeCaseId && tab.collectionId) {
-        const nextCase = createCaseFromEndpoint(
-          tab.endpoint,
-          tab.activeCaseName || "Case",
-          { id: tab.activeCaseId }
-        );
-        const nowIso = nextCase.updatedAt;
-        let updatedBaseEp = null;
-        const nextCollections2 = state.collections.map((c) => {
-          if (c.id !== tab.collectionId) return c;
-          return {
-            ...c,
-            endpoints: c.endpoints.map((e) => {
-              if (e.id !== tab.endpoint.id) return e;
-              updatedBaseEp = {
-                ...e,
-                cases: upsertEndpointCase(e.cases, nextCase),
-                updatedAt: nowIso
-              };
-              return updatedBaseEp;
-            }),
-            updatedAt: nowIso
-          };
-        });
-        if (workerStorageMode === "sqlite" && updatedBaseEp) {
-          await sdk.worker.call(
-            "endpoints.upsert",
-            { collectionId: tab.collectionId, endpoint: updatedBaseEp },
-            { projectId: state.projectId }
-          );
-        } else {
-          await syncToWorker(nextCollections2);
-        }
-        const nextTabs2 = state.tabs.map(
-          (t) => t.tabId === tab.tabId ? { ...t, dirty: false } : t
-        );
-        setState({ tabs: nextTabs2, collections: nextCollections2 });
-        sdk.ui.toast({
-          message: `${state.locale === "zh" ? "\u5DF2\u66F4\u65B0\u7528\u4F8B" : "Updated case"}: ${nextCase.name}`,
-          tone: "success",
-          durationMs: 1800
-        });
-        return;
-      }
-      const extractedEpAuth = extractAuthSecret(tab.endpoint.auth);
-      let nextEpAuth = extractedEpAuth.safeAuth ?? tab.endpoint.auth;
-      if (extractedEpAuth.secretValue) {
-        try {
-          await sdk.worker.call(
-            "secrets.setEndpointAuth",
-            { endpointId: tab.endpoint.id, value: extractedEpAuth.secretValue },
-            { projectId: state.projectId }
-          );
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err);
-          sdk.ui.toast({
-            message: `API Studio secret save failed: ${msg}`,
-            tone: "error"
-          });
-          if (nextEpAuth.type !== "none" && nextEpAuth.type !== "inherit") {
-            nextEpAuth = { ...nextEpAuth, hasStoredSecret: false };
-          }
-        }
-      }
-      const updatedEp = {
-        ...tab.endpoint,
-        auth: nextEpAuth,
-        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-      };
-      let nextCollections = [...state.collections];
-      let targetColId = tab.collectionId;
-      let createdDefaultCol = null;
-      let isNewEndpoint = false;
-      if (!targetColId) {
-        if (nextCollections.length === 0) {
-          const defaultCol = {
-            id: `col-default`,
-            name: "My APIs",
-            folders: [],
-            endpoints: [updatedEp],
-            source: { kind: "manual" },
-            updatedAt: updatedEp.updatedAt
-          };
-          createdDefaultCol = defaultCol;
-          nextCollections = [defaultCol];
-          targetColId = defaultCol.id;
-          isNewEndpoint = true;
-        } else {
-          targetColId = nextCollections[0].id;
-          isNewEndpoint = true;
-          nextCollections = nextCollections.map(
-            (c) => c.id === targetColId ? { ...c, endpoints: [...c.endpoints, updatedEp], updatedAt: updatedEp.updatedAt } : c
-          );
-        }
-      } else {
-        nextCollections = nextCollections.map((c) => {
-          if (c.id !== targetColId) return c;
-          const exists = c.endpoints.some((e) => e.id === updatedEp.id);
-          if (!exists) isNewEndpoint = true;
-          return {
-            ...c,
-            endpoints: exists ? c.endpoints.map((e) => e.id === updatedEp.id ? updatedEp : e) : [...c.endpoints, updatedEp],
-            updatedAt: updatedEp.updatedAt
-          };
-        });
-      }
-      if (workerStorageMode === "sqlite" && targetColId) {
-        if (createdDefaultCol) {
-          await sdk.worker.call(
-            "collections.upsert",
-            { collection: createdDefaultCol },
-            { projectId: state.projectId }
-          );
-          loadedCollectionIndexIds.add(createdDefaultCol.id);
-        } else {
-          await sdk.worker.call(
-            "endpoints.upsert",
-            { collectionId: targetColId, endpoint: updatedEp },
-            { projectId: state.projectId }
-          );
-        }
-        hydratedEndpointIds.add(updatedEp.id);
-      } else {
-        await syncToWorker(nextCollections);
-      }
-      const nextTabs = state.tabs.map(
-        (t) => t.tabId === tab.tabId ? { ...t, collectionId: targetColId, endpoint: updatedEp, dirty: false } : t
-      );
-      const nextCounts = { ...state.collectionEndpointCounts };
-      if (targetColId && isNewEndpoint) {
-        nextCounts[targetColId] = (nextCounts[targetColId] ?? 0) + 1;
-      }
-      setState({
-        tabs: nextTabs,
-        collections: nextCollections,
-        collectionEndpointCounts: nextCounts,
-        ...createdDefaultCol ? { activeCollectionId: createdDefaultCol.id } : {}
-      });
-      sdk.ui.toast({ message: `Saved ${updatedEp.name}`, tone: "success", durationMs: 2e3 });
-    },
-    async saveActiveAsCase(caseName) {
-      const initialTab2 = state.tabs.find((t) => t.tabId === state.activeTabId);
-      if (!initialTab2) return;
-      const cleanName = caseName.trim();
-      if (!cleanName) return;
-      if (workerStorageMode === "sqlite" && initialTab2.collectionId && !hydratedEndpointIds.has(initialTab2.endpoint.id)) {
-        await ensureEndpointHydrated(initialTab2.collectionId, initialTab2.endpoint.id);
-      }
-      const tab = state.tabs.find((t) => t.tabId === initialTab2.tabId) ?? initialTab2;
-      let nextCollections = [...state.collections];
-      let targetColId = tab.collectionId;
-      let createdDefaultCol = null;
-      let targetBaseEp = null;
-      let isNewEndpoint = false;
-      const nowIso = (/* @__PURE__ */ new Date()).toISOString();
-      const newCase = createCaseFromEndpoint(tab.endpoint, cleanName, { nowIso });
-      if (!targetColId) {
-        const baseEp = {
-          ...tab.endpoint,
-          cases: [newCase],
-          updatedAt: nowIso
-        };
-        targetBaseEp = baseEp;
-        isNewEndpoint = true;
-        if (nextCollections.length === 0) {
-          const defaultCol = {
-            id: "col-default",
-            name: "My APIs",
-            folders: [],
-            endpoints: [baseEp],
-            source: { kind: "manual" },
-            updatedAt: nowIso
-          };
-          createdDefaultCol = defaultCol;
-          nextCollections = [defaultCol];
-          targetColId = defaultCol.id;
-        } else {
-          targetColId = nextCollections[0].id;
-          nextCollections = nextCollections.map(
-            (c) => c.id === targetColId ? { ...c, endpoints: [...c.endpoints, baseEp], updatedAt: nowIso } : c
-          );
-        }
-      } else {
-        nextCollections = nextCollections.map((c) => {
-          if (c.id !== targetColId) return c;
-          const exists = c.endpoints.some((e) => e.id === tab.endpoint.id);
-          if (!exists) isNewEndpoint = true;
-          return {
-            ...c,
-            endpoints: exists ? c.endpoints.map((e) => {
-              if (e.id !== tab.endpoint.id) return e;
-              targetBaseEp = {
-                ...e,
-                cases: upsertEndpointCase(e.cases, newCase),
-                updatedAt: nowIso
-              };
-              return targetBaseEp;
-            }) : (() => {
-              targetBaseEp = { ...tab.endpoint, cases: [newCase], updatedAt: nowIso };
-              return [...c.endpoints, targetBaseEp];
-            })(),
-            updatedAt: nowIso
-          };
-        });
-      }
-      const nextTabId = `tab-${tab.endpoint.id}::case::${newCase.id}`;
-      const filteredTabs = state.tabs.filter((t) => t.tabId !== nextTabId || t.tabId === tab.tabId);
-      const nextTabs = filteredTabs.map(
-        (t) => t.tabId === tab.tabId ? {
-          ...t,
-          tabId: nextTabId,
-          collectionId: targetColId,
-          activeCaseId: newCase.id,
-          activeCaseName: newCase.name,
-          dirty: false
-        } : t
-      );
-      const nextCounts = { ...state.collectionEndpointCounts };
-      if (targetColId && isNewEndpoint) {
-        nextCounts[targetColId] = (nextCounts[targetColId] ?? 0) + 1;
-      }
-      collectionsVersion += 1;
-      setState({
-        tabs: nextTabs,
-        activeTabId: nextTabId,
-        collections: nextCollections,
-        collectionEndpointCounts: nextCounts,
-        ...createdDefaultCol ? { activeCollectionId: createdDefaultCol.id } : {}
-      });
-      if (workerStorageMode === "sqlite" && targetColId) {
-        if (createdDefaultCol) {
-          loadedCollectionIndexIds.add(createdDefaultCol.id);
-          await sdk.worker.call(
-            "collections.upsert",
-            { collection: createdDefaultCol },
-            { projectId: state.projectId }
-          );
-        } else if (targetBaseEp) {
-          hydratedEndpointIds.add(targetBaseEp.id);
-          await sdk.worker.call(
-            "endpoints.upsert",
-            { collectionId: targetColId, endpoint: targetBaseEp },
-            { projectId: state.projectId }
-          );
-        }
-      } else {
-        await syncToWorker(nextCollections);
-      }
-      sdk.ui.toast({
-        message: `${state.locale === "zh" ? "\u5DF2\u4FDD\u5B58\u7528\u4F8B" : "Saved test case"}: ${newCase.name}`,
-        tone: "success",
-        durationMs: 2e3
-      });
-    },
-    async deleteEndpointCase(collectionId, endpointId, caseId) {
-      if (workerStorageMode === "sqlite" && !hydratedEndpointIds.has(endpointId)) {
-        await ensureEndpointHydrated(collectionId, endpointId);
-      }
-      const nowIso = (/* @__PURE__ */ new Date()).toISOString();
-      const nextCollections = state.collections.map((c) => {
-        if (c.id !== collectionId) return c;
-        return {
-          ...c,
-          endpoints: c.endpoints.map(
-            (e) => e.id === endpointId ? { ...e, cases: deleteEndpointCase(e.cases, caseId), updatedAt: nowIso } : e
-          ),
-          updatedAt: nowIso
-        };
-      });
-      const baseEp = nextCollections.find((c) => c.id === collectionId)?.endpoints.find((e) => e.id === endpointId);
-      const baseTabId = `tab-${endpointId}`;
-      const hasExistingBaseTab = state.tabs.some((t) => t.tabId === baseTabId && !t.activeCaseId);
-      let nextActiveTabId = state.activeTabId;
-      const nextTabs = [];
-      for (const t of state.tabs) {
-        if (t.endpoint.id === endpointId && t.activeCaseId === caseId) {
-          if (hasExistingBaseTab) {
-            if (nextActiveTabId === t.tabId) nextActiveTabId = baseTabId;
-            continue;
-          }
-          if (nextActiveTabId === t.tabId) nextActiveTabId = baseTabId;
-          nextTabs.push({
-            ...t,
-            tabId: baseTabId,
-            endpoint: baseEp ? structuredClone(baseEp) : t.endpoint,
-            activeCaseId: null,
-            activeCaseName: null,
-            dirty: false
-          });
-        } else {
-          nextTabs.push(t);
-        }
-      }
-      collectionsVersion += 1;
-      setState({ collections: nextCollections, tabs: nextTabs, activeTabId: nextActiveTabId });
-      if (workerStorageMode === "sqlite" && baseEp) {
-        await sdk.worker.call(
-          "endpoints.upsert",
-          { collectionId, endpoint: baseEp },
-          { projectId: state.projectId }
-        );
-      } else {
-        await syncToWorker(nextCollections);
-      }
-      sdk.ui.toast({
-        message: state.locale === "zh" ? "\u5DF2\u5220\u9664\u7528\u4F8B" : "Deleted test case",
-        tone: "info",
-        durationMs: 1800
-      });
-    },
-    exitActiveCase() {
-      const tab = state.tabs.find((t) => t.tabId === state.activeTabId);
-      if (!tab || !tab.activeCaseId) return;
-      const baseEp = state.collections.find((c) => c.id === tab.collectionId)?.endpoints.find((e) => e.id === tab.endpoint.id);
-      const baseTabId = `tab-${tab.endpoint.id}`;
-      const hasExistingBaseTab = state.tabs.some(
-        (t) => t.tabId === baseTabId && t.tabId !== tab.tabId && !t.activeCaseId
-      );
-      const nextTabs = hasExistingBaseTab ? state.tabs.filter((t) => t.tabId !== tab.tabId) : state.tabs.map(
-        (t) => t.tabId === tab.tabId ? {
-          ...t,
-          tabId: baseTabId,
-          endpoint: baseEp ? structuredClone(baseEp) : t.endpoint,
-          activeCaseId: null,
-          activeCaseName: null,
-          dirty: false
-        } : t
-      );
-      setState({ tabs: nextTabs, activeTabId: baseTabId });
-    },
-    async upsertCookie(entry) {
-      const snapshot = await sdk.worker.call(
-        "cookies.upsert",
-        entry,
-        { projectId: state.projectId }
-      );
-      applySnapshot(snapshot);
-      await persistState(snapshot);
-    },
-    async deleteCookie(id) {
-      const snapshot = await sdk.worker.call(
-        "cookies.delete",
-        { id },
-        { projectId: state.projectId }
-      );
-      applySnapshot(snapshot);
-      await persistState(snapshot);
-    },
-    async clearCookies(domain) {
-      const snapshot = await sdk.worker.call(
-        "cookies.clear",
-        domain ? { domain } : {},
-        { projectId: state.projectId }
-      );
-      applySnapshot(snapshot);
-      await persistState(snapshot);
-    },
-    selectCollection(collectionId) {
-      if (collectionId === null) {
-        setState({ activeCollectionId: null });
-        if (workerStorageMode === "sqlite") {
-          void sdk.worker.call("collections.setActive", { collectionId: null }, { projectId: state.projectId }).catch(() => void 0);
-        }
-        return;
-      }
-      if (state.collections.some((c) => c.id === collectionId)) {
-        setState({ activeCollectionId: collectionId });
-        if (workerStorageMode === "sqlite") {
-          void sdk.worker.call("collections.setActive", { collectionId }, { projectId: state.projectId }).catch(() => void 0);
-          void ensureCollectionIndexLoaded(collectionId);
-        }
-      }
-    },
-    async createNewCollection(name) {
-      const trimmed = name.trim();
-      if (!trimmed) return;
-      const col = {
-        id: `col-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-        name: trimmed,
-        folders: [],
-        endpoints: [],
-        source: { kind: "manual" },
-        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-      };
-      const next = [...state.collections, col];
-      collectionsVersion += 1;
-      loadedCollectionIndexIds.add(col.id);
-      setState({
-        collections: next,
-        activeCollectionId: col.id,
-        collectionEndpointCounts: { ...state.collectionEndpointCounts, [col.id]: 0 }
-      });
-      if (workerStorageMode === "sqlite") {
-        await sdk.worker.call("collections.upsert", { collection: col }, { projectId: state.projectId });
-      } else {
-        await syncToWorker(next);
-      }
-    },
-    async deleteCollection(collectionId) {
-      const target = state.collections.find((c) => c.id === collectionId);
-      if (!target) return;
-      const next = state.collections.filter((c) => c.id !== collectionId);
-      const remainingTabs = state.tabs.filter((t) => t.collectionId !== collectionId);
-      const nextTabs = remainingTabs.length > 0 ? remainingTabs : [createScratchTab()];
-      const activeStillExists = nextTabs.some((t) => t.tabId === state.activeTabId);
-      const nextActiveColId = state.activeCollectionId === collectionId ? next[0]?.id ?? null : state.activeCollectionId;
-      collectionsVersion += 1;
-      loadedCollectionIndexIds.delete(collectionId);
-      loadedSchemaMapIds.delete(collectionId);
-      inflightSchemaMaps.delete(collectionId);
-      const nextCounts = { ...state.collectionEndpointCounts };
-      delete nextCounts[collectionId];
-      const nextSchemasByCol = { ...state.schemasByCollection };
-      delete nextSchemasByCol[collectionId];
-      const nextSchemaMapByCol = { ...state.schemaMapByCollection };
-      delete nextSchemaMapByCol[collectionId];
-      const nextSchemaTabs = state.schemaTabs.filter((st) => st.collectionId !== collectionId);
-      const activeSchemaStillExists = nextSchemaTabs.some((st) => st.tabId === state.activeSchemaTabId);
-      setState({
-        collections: next,
-        collectionEndpointCounts: nextCounts,
-        activeCollectionId: nextActiveColId,
-        tabs: nextTabs,
-        activeTabId: activeStillExists ? state.activeTabId : nextTabs[0].tabId,
-        schemaTabs: nextSchemaTabs,
-        activeSchemaTabId: activeSchemaStillExists ? state.activeSchemaTabId : null,
-        schemasByCollection: nextSchemasByCol,
-        schemaMapByCollection: nextSchemaMapByCol,
-        exportCollectionId: state.exportCollectionId === collectionId ? null : state.exportCollectionId
-      });
-      if (workerStorageMode === "sqlite") {
-        await sdk.worker.call("collections.delete", { collectionId }, { projectId: state.projectId });
-        if (nextActiveColId) void ensureCollectionIndexLoaded(nextActiveColId);
-      } else {
-        await syncToWorker(next);
-      }
-      sdk.ui.toast({
-        message: `Deleted collection "${target.name}"`,
-        tone: "info",
-        durationMs: 2200
-      });
-    },
-    async createNewFolder(collectionId, name) {
-      const trimmed = name.trim();
-      if (!trimmed) return;
-      let updatedFolders = null;
-      const next = state.collections.map((c) => {
-        if (c.id !== collectionId) return c;
-        updatedFolders = [
-          ...c.folders,
-          { id: `fld-${Date.now().toString(36)}`, name: trimmed, parentId: null }
-        ];
-        return { ...c, folders: updatedFolders };
-      });
-      setState({ collections: next });
-      if (workerStorageMode === "sqlite" && updatedFolders) {
-        await sdk.worker.call(
-          "folders.upsert",
-          { collectionId, folders: updatedFolders },
-          { projectId: state.projectId }
-        );
-      } else {
-        await syncToWorker(next);
-      }
-    },
-    async createNewEndpointInCollection(collectionId, folderId = null, preset) {
-      const ep = createEmptyEndpoint({
-        name: preset?.name ?? "New Request",
-        folderId,
-        method: preset?.method ?? "GET",
-        url: preset?.url ?? "{{baseUrl}}/",
-        ...preset
-      });
-      const next = state.collections.map(
-        (c) => c.id === collectionId ? { ...c, endpoints: [...c.endpoints, ep], updatedAt: ep.updatedAt } : c
-      );
-      const nextCounts = {
-        ...state.collectionEndpointCounts,
-        [collectionId]: (state.collectionEndpointCounts?.[collectionId] ?? 0) + 1
-      };
-      hydratedEndpointIds.add(ep.id);
-      setState({ collections: next, collectionEndpointCounts: nextCounts });
-      actions.openEndpointTab(collectionId, ep);
-      if (workerStorageMode === "sqlite") {
-        await sdk.worker.call(
-          "endpoints.upsert",
-          { collectionId, endpoint: ep },
-          { projectId: state.projectId }
-        );
-      } else {
-        await syncToWorker(next);
-      }
-    },
-    async deleteEndpoint(collectionId, endpointId) {
-      const next = state.collections.map(
-        (c) => c.id === collectionId ? { ...c, endpoints: c.endpoints.filter((e) => e.id !== endpointId) } : c
-      );
-      const remainingTabs = state.tabs.filter((t) => t.endpoint.id !== endpointId);
-      const nextTabs = remainingTabs.length > 0 ? remainingTabs : [createScratchTab()];
-      const activeStillExists = nextTabs.some((t) => t.tabId === state.activeTabId);
-      const nextCounts = {
-        ...state.collectionEndpointCounts,
-        [collectionId]: Math.max(0, (state.collectionEndpointCounts?.[collectionId] ?? 1) - 1)
-      };
-      hydratedEndpointIds.delete(endpointId);
-      collectionsVersion += 1;
-      setState({
-        collections: next,
-        collectionEndpointCounts: nextCounts,
-        tabs: nextTabs,
-        activeTabId: activeStillExists ? state.activeTabId : nextTabs[0].tabId
-      });
-      if (workerStorageMode === "sqlite") {
-        await sdk.worker.call(
-          "endpoints.delete",
-          { collectionId, endpointId },
-          { projectId: state.projectId }
-        );
-      } else {
-        await syncToWorker(next);
-      }
-    },
-    async openSchemaTab(collectionId, schemaId) {
-      const tabId = `schema-tab-${schemaId}`;
-      const existing = state.schemaTabs.find((st) => st.tabId === tabId);
-      if (existing) {
-        setState({ activeSchemaTabId: existing.tabId, batchRun: null });
-        void ensureSchemaMapLoaded(collectionId);
-        return;
-      }
-      try {
-        const res = await sdk.worker.call("schemas.get", { schemaId }, { projectId: state.projectId });
-        if (!res?.schema) return;
-        const tab = {
-          tabId,
-          collectionId: res.collectionId,
-          model: structuredClone(res.schema),
-          dirty: false
-        };
-        setState({
-          schemaTabs: [...state.schemaTabs.filter((st) => st.tabId !== tabId), tab],
-          activeSchemaTabId: tabId,
-          batchRun: null
-        });
-        void ensureSchemaMapLoaded(res.collectionId);
-      } catch (err) {
-        sdk.ui.toast({ message: err instanceof Error ? err.message : "Failed to open data model", tone: "error" });
-      }
-    },
-    async jumpToSchemaByName(collectionId, schemaName) {
-      const targetColId = collectionId || state.activeCollectionId || state.collections[0]?.id;
-      if (!targetColId || !schemaName.trim()) return;
-      let list = state.schemasByCollection[targetColId];
-      if (!list) {
-        try {
-          const res = await sdk.worker.call(
-            "schemas.list",
-            { collectionId: targetColId },
-            { projectId: state.projectId }
-          );
-          list = res?.schemas ?? [];
-          setState({
-            schemasByCollection: { ...state.schemasByCollection, [targetColId]: list }
-          });
-        } catch {
-          list = [];
-        }
-      }
-      const match = list.find((s) => s.name === schemaName);
-      if (match) {
-        await actions.openSchemaTab(targetColId, match.id);
-      } else {
-        sdk.ui.toast({ message: `Data model "${schemaName}" not found`, tone: "warning" });
-      }
-    },
-    async createNewSchema(collectionId, name, folderPath, initialSchema) {
-      const cleanName = name.trim();
-      if (!collectionId || !cleanName) return null;
-      const model = createEmptyDataModel(collectionId, {
-        name: cleanName,
-        ...folderPath?.trim() ? { folderPath: folderPath.trim() } : {},
-        ...initialSchema ? { schema: initialSchema } : {}
-      });
-      try {
-        const res = await sdk.worker.call(
-          "schemas.upsert",
-          { collectionId, schema: model },
-          { projectId: state.projectId }
-        );
-        const tabId = `schema-tab-${model.id}`;
-        const tab = {
-          tabId,
-          collectionId,
-          model: structuredClone(model),
-          dirty: false
-        };
-        setState({
-          schemasByCollection: {
-            ...state.schemasByCollection,
-            [collectionId]: res?.index?.schemas ?? [
-              ...state.schemasByCollection[collectionId] ?? [],
-              {
-                id: model.id,
-                collectionId,
-                name: model.name,
-                ...model.folderPath ? { folderPath: model.folderPath } : {},
-                rootType: inferSchemaRootType(model.schema),
-                updatedAt: model.updatedAt
-              }
-            ]
-          },
-          schemaMapByCollection: res?.schemaMap ? { ...state.schemaMapByCollection, [collectionId]: res.schemaMap } : state.schemaMapByCollection,
-          schemaTabs: [...state.schemaTabs, tab],
-          activeSchemaTabId: tabId,
-          batchRun: null
-        });
-        loadedSchemaMapIds.add(collectionId);
-        return model;
-      } catch (err) {
-        sdk.ui.toast({ message: err instanceof Error ? err.message : "Failed to create data model", tone: "error" });
-        return null;
-      }
-    },
-    updateActiveSchema(updater) {
-      if (!state.activeSchemaTabId) return;
-      const nextTabs = state.schemaTabs.map(
-        (tab) => tab.tabId === state.activeSchemaTabId ? { ...tab, model: updater(tab.model), dirty: true } : tab
-      );
-      setState({ schemaTabs: nextTabs });
-    },
-    async saveActiveSchema() {
-      const tab = state.schemaTabs.find((st) => st.tabId === state.activeSchemaTabId);
-      if (!tab) return;
-      const updatedModel = {
-        ...tab.model,
-        name: tab.model.name.trim() || "UntitledModel",
-        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-      };
-      setState({
-        schemaTabs: state.schemaTabs.map(
-          (st) => st.tabId === tab.tabId ? { ...st, saving: true } : st
-        )
-      });
-      try {
-        const res = await sdk.worker.call(
-          "schemas.upsert",
-          { collectionId: tab.collectionId, schema: updatedModel },
-          { projectId: state.projectId }
-        );
-        const renamedFrom = res?.renamedFrom;
-        const rewriteEp = (ep) => {
-          if (!renamedFrom) return ep;
-          const rReq = ep.requestSchema ? rewriteSchemaRefs(ep.requestSchema, renamedFrom, updatedModel.name) : null;
-          const rRes = ep.responseSchema ? rewriteSchemaRefs(ep.responseSchema, renamedFrom, updatedModel.name) : null;
-          const rDoc = ep.docMeta ? rewriteSchemaRefs(ep.docMeta, renamedFrom, updatedModel.name) : null;
-          if (!rReq?.changed && !rRes?.changed && !rDoc?.changed) return ep;
-          return {
-            ...ep,
-            ...rReq?.changed ? { requestSchema: rReq.value } : {},
-            ...rRes?.changed ? { responseSchema: rRes.value } : {},
-            ...rDoc?.changed ? { docMeta: rDoc.value } : {}
-          };
-        };
-        const nextSchemaTabs = state.schemaTabs.map((st) => {
-          if (st.tabId === tab.tabId) {
-            return { ...st, model: structuredClone(updatedModel), dirty: false, saving: false };
-          }
-          if (renamedFrom && st.collectionId === tab.collectionId) {
-            const rw = rewriteSchemaRefs(st.model.schema, renamedFrom, updatedModel.name);
-            if (rw.changed) {
-              return { ...st, model: { ...st.model, schema: rw.value } };
-            }
-          }
-          return st;
-        });
-        const nextTabs = renamedFrom ? state.tabs.map(
-          (t) => t.collectionId === tab.collectionId ? { ...t, endpoint: rewriteEp(t.endpoint) } : t
-        ) : state.tabs;
-        const nextCols = renamedFrom ? state.collections.map(
-          (c) => c.id === tab.collectionId ? { ...c, endpoints: c.endpoints.map(rewriteEp) } : c
-        ) : state.collections;
-        setState({
-          schemaTabs: nextSchemaTabs,
-          tabs: nextTabs,
-          collections: nextCols,
-          schemasByCollection: res?.index?.schemas ? { ...state.schemasByCollection, [tab.collectionId]: res.index.schemas } : state.schemasByCollection,
-          schemaMapByCollection: res?.schemaMap ? { ...state.schemaMapByCollection, [tab.collectionId]: res.schemaMap } : state.schemaMapByCollection
-        });
-        loadedSchemaMapIds.add(tab.collectionId);
-        if (res?.renamedFrom && ((res.rewrittenEndpoints ?? 0) > 0 || (res.rewrittenSchemas ?? 0) > 0)) {
-          hydratedEndpointIds.clear();
-          sdk.ui.toast({
-            message: `Saved "${updatedModel.name}" and updated ${(res.rewrittenEndpoints ?? 0) + (res.rewrittenSchemas ?? 0)} $ref(s)`,
-            tone: "success"
-          });
-        } else {
-          sdk.ui.toast({ message: `Saved "${updatedModel.name}"`, tone: "success", durationMs: 2e3 });
-        }
-      } catch (err) {
-        setState({
-          schemaTabs: state.schemaTabs.map(
-            (st) => st.tabId === tab.tabId ? { ...st, saving: false } : st
-          )
-        });
-        sdk.ui.toast({ message: err instanceof Error ? err.message : "Failed to save data model", tone: "error" });
-      }
-    },
-    async deleteSchema(collectionId, schemaId) {
-      try {
-        const res = await sdk.worker.call(
-          "schemas.delete",
-          { collectionId, schemaId },
-          { projectId: state.projectId }
-        );
-        const targetTabId = `schema-tab-${schemaId}`;
-        const nextSchemaTabs = state.schemaTabs.filter((st) => st.tabId !== targetTabId);
-        const nextActiveSchemaTabId = state.activeSchemaTabId === targetTabId ? nextSchemaTabs[nextSchemaTabs.length - 1]?.tabId ?? null : state.activeSchemaTabId;
-        setState({
-          schemaTabs: nextSchemaTabs,
-          activeSchemaTabId: nextActiveSchemaTabId,
-          schemasByCollection: res?.index?.schemas ? { ...state.schemasByCollection, [collectionId]: res.index.schemas } : {
-            ...state.schemasByCollection,
-            [collectionId]: (state.schemasByCollection[collectionId] ?? []).filter(
-              (s) => s.id !== schemaId
-            )
-          },
-          schemaMapByCollection: res?.schemaMap ? { ...state.schemaMapByCollection, [collectionId]: res.schemaMap } : state.schemaMapByCollection
-        });
-        sdk.ui.toast({ message: "Data model deleted", tone: "info" });
-      } catch (err) {
-        sdk.ui.toast({ message: err instanceof Error ? err.message : "Failed to delete data model", tone: "error" });
-      }
-    },
-    async duplicateSchema(collectionId, schemaId) {
-      try {
-        const res = await sdk.worker.call("schemas.get", { schemaId }, { projectId: state.projectId });
-        if (!res?.schema) return;
-        const existingNames = new Set(
-          (state.schemasByCollection[collectionId] ?? []).map((s) => s.name)
-        );
-        let candidate = `${res.schema.name}Copy`;
-        let counter = 2;
-        while (existingNames.has(candidate)) {
-          candidate = `${res.schema.name}Copy${counter++}`;
-        }
-        await actions.createNewSchema(
-          collectionId,
-          candidate,
-          res.schema.folderPath,
-          structuredClone(res.schema.schema)
-        );
-      } catch (err) {
-        sdk.ui.toast({ message: err instanceof Error ? err.message : "Failed to duplicate data model", tone: "error" });
-      }
-    },
-    async loadSchemaUsages(collectionId, schemaName) {
-      try {
-        const res = await sdk.worker.call(
-          "schemas.usages",
-          { collectionId, name: schemaName },
-          { projectId: state.projectId }
-        );
-        return res?.usages ?? [];
-      } catch {
-        return [];
-      }
-    },
-    selectSchemaTab(tabId) {
-      setState({ activeSchemaTabId: tabId, batchRun: null });
-    },
-    closeSchemaTab(tabId) {
-      const nextSchemaTabs = state.schemaTabs.filter((st) => st.tabId !== tabId);
-      const nextActiveSchemaTabId = state.activeSchemaTabId === tabId ? nextSchemaTabs[nextSchemaTabs.length - 1]?.tabId ?? null : state.activeSchemaTabId;
-      setState({ schemaTabs: nextSchemaTabs, activeSchemaTabId: nextActiveSchemaTabId });
-    },
-    async runLoadTest(config) {
-      const tab = state.tabs.find((t) => t.tabId === state.activeTabId);
-      if (!tab) throw new Error("No active endpoint tab.");
-      return await sdk.worker.call("http.loadTest", {
-        endpoint: tab.endpoint,
-        collectionId: tab.collectionId,
-        envId: state.activeEnvId,
-        totalRequests: config.totalRequests,
-        concurrency: config.concurrency,
-        timeoutMs: config.timeoutMs
-      });
-    },
-    async cancelLoadTest() {
-      try {
-        await sdk.worker.call("http.loadTest.cancel", {});
-      } catch {
-      }
-    },
-    async sendActiveRequest() {
-      const initialTab2 = state.tabs.find((t) => t.tabId === state.activeTabId);
-      if (!initialTab2 || initialTab2.sending) return;
-      const tabId = initialTab2.tabId;
-      const startCollectionsVersion = collectionsVersion;
-      setState({
-        error: null,
-        batchRun: null,
-        tabs: state.tabs.map((t) => t.tabId === tabId ? { ...t, sending: true } : t)
-      });
-      try {
-        if (workerStorageMode === "sqlite" && initialTab2.collectionId && !hydratedEndpointIds.has(initialTab2.endpoint.id)) {
-          await ensureEndpointHydrated(initialTab2.collectionId, initialTab2.endpoint.id);
-        }
-        const tab = state.tabs.find((t) => t.tabId === tabId) ?? initialTab2;
-        const res = await sdk.worker.call(
-          "http.send",
-          {
-            endpoint: tab.endpoint,
-            envId: state.activeEnvId
-          },
-          { projectId: state.projectId }
-        );
-        const collectionsChanged = collectionsVersion !== startCollectionsVersion;
-        applySnapshot(res.snapshot, { preserveCollections: collectionsChanged });
-        setState({
-          tabs: state.tabs.map(
-            (t) => t.tabId === tabId ? { ...t, sending: false, response: res.response } : t
-          )
-        });
-        await persistState(
-          collectionsChanged ? { ...res.snapshot, collections: state.collections } : res.snapshot,
-          res.snapshot.history
-        );
-        if (res.extractedNonSecrets.length > 0 || res.extractedSecrets.length > 0) {
-          const names = [
-            ...res.extractedNonSecrets.map((x) => x.key),
-            ...res.extractedSecrets.map((k) => `${k} (secret)`)
-          ];
-          sdk.ui.toast({
-            message: `Extracted: ${names.join(", ")}`,
-            tone: "info",
-            durationMs: 2500
-          });
-        }
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        setState({
-          tabs: state.tabs.map(
-            (t) => t.tabId === tabId ? {
-              ...t,
-              sending: false,
-              response: {
-                status: null,
-                statusText: "Error",
-                ok: false,
-                durationMs: 0,
-                sizeBytes: 0,
-                truncated: false,
-                headers: {},
-                body: "",
-                contentType: "",
-                error: msg,
-                assertions: [],
-                extractions: [],
-                resolvedUrl: t.endpoint.url,
-                timestamp: (/* @__PURE__ */ new Date()).toISOString()
-              }
-            } : t
-          )
-        });
-      }
-    },
-    async previewImportRawText(content, origin = "import") {
-      return sdk.worker.call(
-        "import.previewParse",
-        { content, origin },
-        { projectId: state.projectId }
-      );
-    },
-    async previewImportFromUrl(url) {
-      const trimmed = url.trim();
-      if (!trimmed) {
-        throw new Error("Please enter a valid http(s) OpenAPI, Swagger, or Postman URL.");
-      }
-      return sdk.worker.call(
-        "import.previewUrl",
-        { url: trimmed },
-        { projectId: state.projectId }
-      );
-    },
-    async importRawText(content, origin = "import", selectedKeys) {
-      const res = await sdk.worker.call(
-        "import.parse",
-        {
-          content,
-          origin,
-          ...selectedKeys ? { selectedKeys } : {}
-        },
-        { projectId: state.projectId }
-      );
-      if (res.kind === "curl") {
-        actions.openScratchTab(res.endpoint);
-        return { message: `Imported cURL: ${res.endpoint.method} ${res.endpoint.name}` };
-      }
-      let firstEp;
-      const compactRes = res;
-      if (workerStorageMode === "sqlite" && Array.isArray(compactRes.collections)) {
-        const projected = applyCompactCollectionUpdate(
-          compactRes.collections,
-          compactRes.collectionIndex,
-          res.collectionId
-        );
-        applySnapshot(res.snapshot, { preserveCollections: true });
-        firstEp = projected.find((c) => c.id === res.collectionId)?.endpoints[0];
-      } else {
-        applySnapshot(res.snapshot);
-        setState({ activeCollectionId: res.collectionId });
-        await persistState(res.snapshot);
-        firstEp = res.snapshot.collections?.find((c) => c.id === res.collectionId)?.endpoints[0];
-      }
-      if (firstEp) {
-        actions.openEndpointTab(res.collectionId, firstEp);
-        if (res.kind === "openapi") {
-          setState({ viewMode: "doc", tryItDrawerOpen: true });
-        }
-      }
-      return {
-        message: `Imported ${res.collectionName}: +${res.added} new, ${res.updated} updated`
-      };
-    },
-    async importFromUrl(url) {
-      const trimmed = url.trim();
-      if (!trimmed) {
-        throw new Error("Please enter a valid http(s) OpenAPI, Swagger, or Postman URL.");
-      }
-      const res = await sdk.worker.call("import.fetchUrl", { url: trimmed }, { projectId: state.projectId });
-      let firstEp;
-      const compactRes = res;
-      if (workerStorageMode === "sqlite" && Array.isArray(compactRes.collections)) {
-        const projected = applyCompactCollectionUpdate(
-          compactRes.collections,
-          compactRes.collectionIndex,
-          res.collectionId
-        );
-        applySnapshot(res.snapshot, { preserveCollections: true });
-        firstEp = projected.find((c) => c.id === res.collectionId)?.endpoints[0];
-      } else {
-        applySnapshot(res.snapshot);
-        setState({ activeCollectionId: res.collectionId });
-        await persistState(res.snapshot);
-        firstEp = res.snapshot.collections?.find((c) => c.id === res.collectionId)?.endpoints[0];
-      }
-      if (firstEp) {
-        actions.openEndpointTab(res.collectionId, firstEp);
-        if (res.kind === "openapi") {
-          setState({ viewMode: "doc", tryItDrawerOpen: true });
-        }
-      }
-      return {
-        message: `Imported ${res.collectionName}: +${res.added} new, ${res.updated} updated`
-      };
-    },
-    async importHubOfficialSpec(templateId, options) {
-      const id = templateId.trim();
-      if (!id) {
-        throw new Error("Hub template ID is required.");
-      }
-      const startProjectId = state.projectId;
-      const useCompact = workerStorageMode === "sqlite";
-      const res = await sdk.worker.call(
-        "hub.importOfficialSpec",
-        {
-          templateId: id,
-          ...options?.forceRefresh ? { forceRefresh: true } : {},
-          ...useCompact ? { compactResponse: true } : {}
-        },
-        { projectId: startProjectId }
-      );
-      if (state.projectId !== startProjectId) {
-        return {
-          message: `Imported ${res.collectionName}: ${res.endpointCount} endpoints (${res.folderCount} groups)`,
-          cached: res.cached,
-          endpointCount: res.endpointCount,
-          folderCount: res.folderCount
-        };
-      }
-      let firstEp;
-      if (useCompact && res.collections) {
-        applyCompactCollectionUpdate(res.collections, res.collectionIndex, res.collectionId);
-        firstEp = state.collections.find((c) => c.id === res.collectionId)?.endpoints[0];
-      } else if (res.snapshot) {
-        applySnapshot(res.snapshot);
-        setState({ activeCollectionId: res.collectionId });
-        await persistState(res.snapshot);
-        firstEp = res.snapshot.collections.find((c) => c.id === res.collectionId)?.endpoints[0];
-      }
-      if (firstEp) {
-        actions.openEndpointTab(res.collectionId, firstEp);
-        if (res.kind === "openapi") {
-          setState({ viewMode: "doc", tryItDrawerOpen: true });
-        }
-      }
-      return {
-        message: `Imported ${res.collectionName}: ${res.endpointCount} endpoints (${res.folderCount} groups)${res.cached ? " [cached]" : ""}`,
-        cached: res.cached,
-        endpointCount: res.endpointCount,
-        folderCount: res.folderCount
-      };
-    },
-    async scanWorkspace() {
-      const res = await sdk.worker.call("workspace.scan", {}, { projectId: state.projectId });
-      if (workerStorageMode === "sqlite" && Array.isArray(res.collections)) {
-        applyCompactCollectionUpdate(res.collections, res.activeCollectionIndex);
-        applySnapshot(res.snapshot, { preserveCollections: true });
-      } else {
-        applySnapshot(res.snapshot);
-        await persistState(res.snapshot);
-      }
-      return {
-        message: `Scanned ${res.discoveredFiles.length} specs (+${res.added} new, ${res.updated} updated, ${res.cliTools.length} CLI configs)`
-      };
-    },
-    async saveEnvironments(envs, activeId) {
-      setState({ environments: envs, activeEnvId: activeId });
-      if (workerStorageMode === "sqlite") {
-        await sdk.worker.call(
-          "environments.save",
-          { environments: stripSecretsFromEnvs(envs), activeEnvironmentId: activeId },
-          { projectId: state.projectId }
-        );
-      } else {
-        await syncToWorker(state.collections, envs, activeId);
-      }
-    },
-    async setEnvSecret(envId, key, value) {
-      const snapshot = await sdk.worker.call(
-        "env.setSecret",
-        { envId, key, value },
-        { projectId: state.projectId }
-      );
-      applySnapshot(snapshot);
-      await persistState(snapshot);
-    },
-    async deleteEnvSecret(envId, key) {
-      const snapshot = await sdk.worker.call(
-        "env.deleteSecret",
-        { envId, key },
-        { projectId: state.projectId }
-      );
-      applySnapshot(snapshot);
-      await persistState(snapshot);
-    },
-    async saveApifoxConfig(cfg) {
-      const snapshot = await sdk.worker.call(
-        "apifox.setConfig",
-        cfg,
-        { projectId: state.projectId }
-      );
-      applySnapshot(snapshot);
-      await persistState(snapshot);
-    },
-    async syncApifox() {
-      const res = await sdk.worker.call("apifox.sync", {}, { projectId: state.projectId });
-      if (workerStorageMode === "sqlite" && Array.isArray(res.collections)) {
-        applyCompactCollectionUpdate(res.collections, res.collectionIndex, res.collectionId);
-        applySnapshot(res.snapshot, { preserveCollections: true });
-      } else {
-        applySnapshot(res.snapshot);
-        await persistState(res.snapshot);
-      }
-      return {
-        message: `Synced Apifox "${res.collectionName}": +${res.added} new, ${res.updated} updated`
-      };
-    },
-    async runCollectionStream(collectionId, folderId = null, endpointIds, datasetOptions) {
-      activeStreamSub?.cancel();
-      activeStreamSub = null;
-      const col = state.collections.find((c) => c.id === collectionId);
-      const folder = folderId ? col?.folders.find((f) => f.id === folderId) : null;
-      setState({
-        activeModal: state.activeModal === "run-dataset" ? null : state.activeModal,
-        batchRun: {
-          running: true,
-          runId: "pending",
-          collectionId,
-          folderId: folderId ?? null,
-          collectionName: col?.name ?? collectionId,
-          folderName: folder?.name ?? null,
-          ...datasetOptions?.datasetName ? { datasetName: datasetOptions.datasetName } : {},
-          ...datasetOptions?.datasetRows?.length ? { iterationCount: datasetOptions.datasetRows.length } : {},
-          total: 0,
-          items: [],
-          summary: null
-        }
-      });
-      try {
-        activeStreamSub = await sdk.worker.openStream(
-          "stream.runCollection",
-          {
-            collectionId,
-            folderId,
-            ...endpointIds && endpointIds.length > 0 ? { endpointIds } : {},
-            ...datasetOptions?.datasetRows && datasetOptions.datasetRows.length > 0 ? { datasetRows: datasetOptions.datasetRows, datasetName: datasetOptions.datasetName } : {},
-            envId: state.activeEnvId
-          },
-          {
-            onChunk(chunk) {
-              if (disposed) return;
-              const current = state.batchRun;
-              if (!current) return;
-              if (chunk.kind === "start") {
-                setState({
-                  batchRun: {
-                    ...current,
-                    runId: chunk.runId,
-                    collectionName: chunk.collectionName,
-                    folderName: chunk.folderName,
-                    ...chunk.datasetName ? { datasetName: chunk.datasetName } : {},
-                    ...chunk.iterationCount ? { iterationCount: chunk.iterationCount } : {},
-                    total: chunk.total
-                  }
-                });
-              } else if (chunk.kind === "item") {
-                setState({
-                  batchRun: {
-                    ...current,
-                    items: [...current.items, chunk.item]
-                  }
-                });
-              } else if (chunk.kind === "summary") {
-                setState({
-                  batchRun: {
-                    ...current,
-                    running: false,
-                    summary: chunk.summary,
-                    items: chunk.summary.items
-                  }
-                });
-              }
-            },
-            onEnd(result) {
-              activeStreamSub = null;
-              if (disposed) return;
-              const current = state.batchRun;
-              if (current) {
-                setState({
-                  batchRun: {
-                    ...current,
-                    running: false,
-                    summary: result ?? current.summary
-                  }
-                });
-              }
-            },
-            onError(error) {
-              activeStreamSub = null;
-              if (disposed) return;
-              const current = state.batchRun;
-              if (current) {
-                setState({
-                  batchRun: {
-                    ...current,
-                    running: false,
-                    error: error.message
-                  }
-                });
-              }
-            }
-          },
-          { projectId: state.projectId }
-        );
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        setState({
-          batchRun: {
-            running: false,
-            runId: "error",
-            collectionId,
-            folderId: folderId ?? null,
-            collectionName: col?.name ?? collectionId,
-            folderName: folder?.name ?? null,
-            total: 0,
-            items: [],
-            summary: null,
-            error: msg
-          }
-        });
-      }
-    },
-    cancelCollectionRun() {
-      activeStreamSub?.cancel();
-      activeStreamSub = null;
-      if (state.batchRun) {
-        setState({ batchRun: { ...state.batchRun, running: false } });
-      }
-    },
-    clearBatchRun() {
-      setState({ batchRun: null });
-    },
-    async startMockServer(port) {
-      const mock = await sdk.worker.call(
-        "mock.start",
-        typeof port === "number" ? { port } : {},
-        { projectId: state.projectId }
-      );
-      setState({ mock });
-      sdk.ui.toast({
-        message: `Mock server running at ${mock.baseUrl}`,
-        tone: "success",
-        durationMs: 3e3
-      });
-    },
-    async stopMockServer() {
-      const mock = await sdk.worker.call(
-        "mock.stop",
-        {},
-        { projectId: state.projectId }
-      );
-      setState({ mock });
-      sdk.ui.toast({ message: "Mock server stopped", tone: "info", durationMs: 2e3 });
-    },
-    async applyMockBaseUrlToActiveEnv() {
-      if (!state.mock.baseUrl) return;
-      const activeId = state.activeEnvId ?? state.environments[0]?.id;
-      if (!activeId) return;
-      const nextEnvs = state.environments.map((env) => {
-        if (env.id !== activeId) return env;
-        const hasBase = env.variables.some((v) => v.key === "baseUrl");
-        const variables = hasBase ? env.variables.map(
-          (v) => v.key === "baseUrl" ? { ...v, value: state.mock.baseUrl, enabled: true, secret: false } : v
-        ) : [
-          ...env.variables,
-          {
-            id: `var-mock-base`,
-            key: "baseUrl",
-            value: state.mock.baseUrl,
-            secret: false,
-            enabled: true
-          }
-        ];
-        return { ...env, baseUrl: state.mock.baseUrl, variables, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
-      });
-      await actions.saveEnvironments(nextEnvs, activeId);
-      sdk.ui.toast({
-        message: `baseUrl set to ${state.mock.baseUrl}`,
-        tone: "success",
-        durationMs: 2500
-      });
-    },
-    async wsConnect(opts) {
-      const next = await sdk.worker.call(
-        "ws.connect",
-        {
-          url: opts.url,
-          headers: opts.headers ?? [],
-          protocols: opts.protocols ?? [],
-          ...opts.heartbeat ? { heartbeat: opts.heartbeat } : {},
-          ...opts.reconnect ? { reconnect: opts.reconnect } : {},
-          envId: state.activeEnvId
-        },
-        { projectId: state.projectId }
-      );
-      if (next && typeof next.status === "string") {
-        setState({ ws: next });
-      }
-      return next;
-    },
-    async wsSend(payload) {
-      return await sdk.worker.call(
-        "ws.send",
-        { payload },
-        { projectId: state.projectId }
-      );
-    },
-    async wsDisconnect() {
-      const next = await sdk.worker.call(
-        "ws.disconnect",
-        {},
-        { projectId: state.projectId }
-      );
-      if (next && typeof next.status === "string") {
-        setState({ ws: next });
-      }
-      return next;
-    },
-    async wsClear() {
-      const next = await sdk.worker.call(
-        "ws.clear",
-        {},
-        { projectId: state.projectId }
-      );
-      if (next && typeof next.status === "string") {
-        setState({ ws: next });
-      }
-      return next;
-    },
-    async saveWsSession(collectionId, rawSession) {
-      const now = (/* @__PURE__ */ new Date()).toISOString();
-      const safeSession = sanitizeWsSessionForSave({
-        ...rawSession,
-        id: rawSession.id || `wss-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
-        updatedAt: now
-      });
-      let nextCollections = [...state.collections];
-      let targetColId = collectionId && nextCollections.some((c) => c.id === collectionId) ? collectionId : nextCollections[0]?.id ?? null;
-      let createdDefaultCol = null;
-      let nextWsSessions = null;
-      if (!targetColId) {
-        const defaultCol = {
-          id: "col-default",
-          name: "My APIs",
-          folders: [],
-          endpoints: [],
-          wsSessions: [safeSession],
-          source: { kind: "manual" },
-          updatedAt: now
-        };
-        createdDefaultCol = defaultCol;
-        nextCollections = [defaultCol];
-        targetColId = defaultCol.id;
-      } else {
-        nextCollections = nextCollections.map((c) => {
-          if (c.id !== targetColId) return c;
-          const prevList = c.wsSessions ?? [];
-          const exists = prevList.some((s) => s.id === safeSession.id);
-          nextWsSessions = exists ? prevList.map((s) => s.id === safeSession.id ? safeSession : s) : [...prevList, safeSession];
-          return {
-            ...c,
-            wsSessions: nextWsSessions,
-            updatedAt: now
-          };
-        });
-      }
-      setState({
-        collections: nextCollections,
-        ...createdDefaultCol ? { activeCollectionId: createdDefaultCol.id } : {}
-      });
-      if (workerStorageMode === "sqlite") {
-        if (createdDefaultCol) {
-          loadedCollectionIndexIds.add(createdDefaultCol.id);
-          await sdk.worker.call(
-            "collections.upsert",
-            { collection: createdDefaultCol },
-            { projectId: state.projectId }
-          );
-        } else if (nextWsSessions) {
-          await sdk.worker.call(
-            "collections.updateMeta",
-            { collectionId: targetColId, wsSessions: nextWsSessions },
-            { projectId: state.projectId }
-          );
-        }
-      } else {
-        await syncToWorker(nextCollections);
-      }
-      sdk.ui.toast({
-        message: `Saved WS session "${safeSession.name}"`,
-        tone: "success",
-        durationMs: 2200
-      });
-      return { collectionId: targetColId, session: safeSession };
-    },
-    async deleteWsSession(collectionId, sessionId) {
-      const now = (/* @__PURE__ */ new Date()).toISOString();
-      let nextWsSessions = null;
-      const nextCollections = state.collections.map((c) => {
-        if (c.id !== collectionId) return c;
-        nextWsSessions = (c.wsSessions ?? []).filter((s) => s.id !== sessionId);
-        return {
-          ...c,
-          wsSessions: nextWsSessions,
-          updatedAt: now
-        };
-      });
-      setState({ collections: nextCollections });
-      if (workerStorageMode === "sqlite" && nextWsSessions) {
-        await sdk.worker.call(
-          "collections.updateMeta",
-          { collectionId, wsSessions: nextWsSessions },
-          { projectId: state.projectId }
-        );
-      } else {
-        await syncToWorker(nextCollections);
-      }
-      sdk.ui.toast({ message: "Deleted WS session", tone: "info", durationMs: 2e3 });
-    },
-    openSseFromEndpoint(ep) {
-      setState({
-        activeModal: "sse",
-        sseDraft: {
-          method: ep.method,
-          url: ep.url,
-          ...ep.pathParams ? { pathParams: ep.pathParams.map((p) => ({ ...p })) } : {},
-          params: ep.params.map((p) => ({ ...p })),
-          headers: ep.headers.map((h) => ({ ...h })),
-          auth: ep.auth ? { ...ep.auth } : { type: "none" },
-          body: ep.body ? { ...ep.body, ...ep.body.graphql ? { graphql: { ...ep.body.graphql } } : {} } : { mode: "none", content: "" },
-          nonce: Date.now()
-        }
-      });
-    },
-    async sseConnect(opts) {
-      const next = await sdk.worker.call(
-        "sse.connect",
-        {
-          method: opts.method ?? "GET",
-          url: opts.url,
-          params: opts.params ?? [],
-          headers: opts.headers ?? [],
-          auth: opts.auth,
-          body: opts.body,
-          envId: state.activeEnvId
-        },
-        { projectId: state.projectId }
-      );
-      if (next && typeof next.status === "string") {
-        setState({ sse: next });
-      }
-      return next;
-    },
-    async sseStop() {
-      const next = await sdk.worker.call(
-        "sse.stop",
-        {},
-        { projectId: state.projectId }
-      );
-      if (next && typeof next.status === "string") {
-        setState({ sse: next });
-      }
-      return next;
-    },
-    async sseClear() {
-      const next = await sdk.worker.call(
-        "sse.clear",
-        {},
-        { projectId: state.projectId }
-      );
-      if (next && typeof next.status === "string") {
-        setState({ sse: next });
-      }
-      return next;
-    },
-    async introspectActiveGraphql() {
-      const tab = state.tabs.find((t) => t.tabId === state.activeTabId);
-      if (!tab) return { ok: false, error: "No active request tab." };
-      const targetTabId = tab.tabId;
-      if (!tab.endpoint.url.trim()) {
-        const error = "Please enter a GraphQL endpoint URL first.";
-        setState({
-          graphqlSchemaErrors: { ...state.graphqlSchemaErrors, [targetTabId]: error }
-        });
-        return { ok: false, error };
-      }
-      const startHydrateSeq = hydrateSeq;
-      const clearedErrors = { ...state.graphqlSchemaErrors };
-      delete clearedErrors[targetTabId];
-      setState({ graphqlIntrospectingTabId: targetTabId, graphqlSchemaErrors: clearedErrors });
-      try {
-        const res = await sdk.worker.call(
-          "graphql.introspect",
-          {
-            endpoint: tab.endpoint,
-            envId: state.activeEnvId
-          },
-          { projectId: state.projectId }
-        );
-        if (disposed || startHydrateSeq !== hydrateSeq || !state.tabs.some((t) => t.tabId === targetTabId)) {
-          return { ok: false, error: "Tab closed or project switched during introspection." };
-        }
-        if (!res || !res.ok) {
-          const errMsg = res?.error || "Failed to fetch GraphQL schema.";
-          setState({
-            graphqlIntrospectingTabId: state.graphqlIntrospectingTabId === targetTabId ? null : state.graphqlIntrospectingTabId,
-            graphqlSchemaErrors: { ...state.graphqlSchemaErrors, [targetTabId]: errMsg }
-          });
-          return { ok: false, error: errMsg };
-        }
-        const nextErrors = { ...state.graphqlSchemaErrors };
-        delete nextErrors[targetTabId];
-        setState({
-          graphqlIntrospectingTabId: state.graphqlIntrospectingTabId === targetTabId ? null : state.graphqlIntrospectingTabId,
-          graphqlSchemaErrors: nextErrors,
-          graphqlSchemas: {
-            ...state.graphqlSchemas,
-            [targetTabId]: {
-              schema: res.schema,
-              fetchedAt: res.fetchedAt,
-              sourceUrl: res.sourceUrl,
-              durationMs: res.durationMs
-            }
-          }
-        });
-        return { ok: true };
-      } catch (err) {
-        if (disposed || startHydrateSeq !== hydrateSeq || !state.tabs.some((t) => t.tabId === targetTabId)) {
-          return { ok: false, error: "Tab closed or project switched during introspection." };
-        }
-        const errMsg = err instanceof Error ? err.message : String(err);
-        setState({
-          graphqlIntrospectingTabId: state.graphqlIntrospectingTabId === targetTabId ? null : state.graphqlIntrospectingTabId,
-          graphqlSchemaErrors: { ...state.graphqlSchemaErrors, [targetTabId]: errMsg }
-        });
-        return { ok: false, error: errMsg };
-      }
-    },
-    loadGraphqlSchemaFromText(raw, sourceLabel = "manual") {
-      const tab = state.tabs.find((t) => t.tabId === state.activeTabId);
-      if (!tab) return { ok: false, error: "No active request tab." };
-      const parsed = parseGraphqlIntrospection(raw);
-      if (!parsed.ok) {
-        setState({
-          graphqlSchemaErrors: { ...state.graphqlSchemaErrors, [tab.tabId]: parsed.error }
-        });
-        return { ok: false, error: parsed.error };
-      }
-      const nextErrors = { ...state.graphqlSchemaErrors };
-      delete nextErrors[tab.tabId];
-      setState({
-        graphqlSchemaErrors: nextErrors,
-        graphqlSchemas: {
-          ...state.graphqlSchemas,
-          [tab.tabId]: {
-            schema: parsed.schema,
-            fetchedAt: (/* @__PURE__ */ new Date()).toISOString(),
-            sourceUrl: sourceLabel
-          }
-        }
-      });
-      return { ok: true };
-    },
-    clearActiveGraphqlSchema() {
-      const tabId = state.activeTabId;
-      if (!tabId) return;
-      const next = { ...state.graphqlSchemas };
-      delete next[tabId];
-      const nextErrors = { ...state.graphqlSchemaErrors };
-      delete nextErrors[tabId];
-      setState({ graphqlSchemas: next, graphqlSchemaErrors: nextErrors });
-    },
-    async clearHistory() {
-      setState({ history: [] });
-      if (workerStorageMode === "sqlite") {
-        await sdk.worker.call("history.clear", {}, { projectId: state.projectId });
-      } else {
-        await syncToWorker(state.collections, state.environments, state.activeEnvId, []);
-      }
-    },
-    async hydrateProject(projectId) {
-      await hydrateForProject(projectId);
+  const actionsRef = { current: null };
+  const runtime = {
+    sdk,
+    getState: () => state,
+    setState,
+    refs,
+    getActions: () => {
+      if (!actionsRef.current) throw new Error("API Studio store actions not initialized");
+      return actionsRef.current;
     }
   };
+  const hydration = createStoreHydration(runtime);
+  const actions = {
+    ...createEndpointsAndAuthActions(runtime, hydration),
+    ...createCollectionsAndSchemasActions(runtime, hydration),
+    ...createRequestsAndImportActions(runtime, hydration),
+    ...createRealtimeAndMockActions(runtime, hydration)
+  };
+  actionsRef.current = actions;
   function useStore(projectId) {
     const [, setTick] = useState23(0);
     useEffect20(() => {
       const listener = () => setTick((t) => t + 1);
       listeners.add(listener);
-      void hydrateForProject(projectId);
+      void hydration.hydrateForProject(projectId);
       return () => {
         listeners.delete(listener);
       };
@@ -30115,14 +30276,14 @@ function createApiStudioStore(sdk) {
     getState: () => state,
     useStore,
     dispose() {
-      disposed = true;
-      activeStreamSub?.cancel();
-      activeStreamSub = null;
-      unsubWorkerEvents?.();
-      unsubWorkerEvents = null;
-      if (mockKeepaliveTimer) {
-        clearInterval(mockKeepaliveTimer);
-        mockKeepaliveTimer = null;
+      refs.disposed = true;
+      refs.activeStreamSub?.cancel();
+      refs.activeStreamSub = null;
+      refs.unsubWorkerEvents?.();
+      refs.unsubWorkerEvents = null;
+      if (refs.mockKeepaliveTimer) {
+        clearInterval(refs.mockKeepaliveTimer);
+        refs.mockKeepaliveTimer = null;
       }
       listeners.clear();
     },
@@ -30130,2699 +30291,36 @@ function createApiStudioStore(sdk) {
   };
 }
 
-// examples/plugins/api-studio/src/client/styles.css
-var styles_default = `/**
- * @file API Studio V2 \u4E09\u680F\u539F\u751F\u4E3B\u9898\u6837\u5F0F\u8868\uFF08\u4E25\u683C\u4F5C\u7528\u57DF\u9694\u79BB\u4E8E community.api-studio\uFF09\u3002
- * @implementation \u590D\u7528\u5BBF\u4E3B\u660E\u6697 CSS \u53D8\u91CF\uFF08--ui-* / --radius-* / --font-*\uFF09\uFF0C\u9002\u914D 700px \u7A84\u5206\u5C4F\u4E0D\u6362\u884C\u9876\u680F\u3001\u53EF\u6298\u53E0\u4FA7\u680F\u3001\u591A Tab \u7F16\u6392\u3001{{var}} \u53D8\u91CF\u82AF\u7247\u9AD8\u4EAE\u4E0E\u7D27\u51D1\u7EA2\u8272 AI \u8BCA\u65AD\u6761\u3002
- * @updated 2026-12-19T06:50:00-08:00
+// examples/plugins/api-studio/src/client/styles/base-and-shell.css
+var base_and_shell_default = "/**\n * @file examples/plugins/api-studio/src/client/styles/base-and-shell.css\n * @implementation API Studio \u57FA\u7840 token\u3001\u9876\u680F\u3001\u4FA7\u8FB9\u680F\u3001\u8BF7\u6C42/\u54CD\u5E94\u57FA\u7840\u5E03\u5C40\u4E0E\u5F39\u7A97\u6837\u5F0F\u3002\n * @updated 2026-12-26\n */\n\n/**\n * @file API Studio V2 \u4E09\u680F\u539F\u751F\u4E3B\u9898\u6837\u5F0F\u8868\uFF08\u4E25\u683C\u4F5C\u7528\u57DF\u9694\u79BB\u4E8E community.api-studio\uFF09\u3002\n * @implementation \u590D\u7528\u5BBF\u4E3B\u660E\u6697 CSS \u53D8\u91CF\uFF08--ui-* / --radius-* / --font-*\uFF09\uFF0C\u9002\u914D 700px \u7A84\u5206\u5C4F\u4E0D\u6362\u884C\u9876\u680F\u3001\u53EF\u6298\u53E0\u4FA7\u680F\u3001\u591A Tab \u7F16\u6392\u3001{{var}} \u53D8\u91CF\u82AF\u7247\u9AD8\u4EAE\u4E0E\u7D27\u51D1\u7EA2\u8272 AI \u8BCA\u65AD\u6761\u3002\n * @updated 2026-12-19T06:50:00-08:00\n */\n\n[data-plugin-id='community.api-studio'] .as-scope {\n  color: var(--ui-foreground, #141518);\n  font-family: var(--font-body, system-ui, -apple-system, sans-serif);\n  font-size: 13.5px;\n  line-height: 1.4;\n  box-sizing: border-box;\n}\n\n[data-plugin-id='community.api-studio'] .as-scope * {\n  box-sizing: border-box;\n}\n\n[data-plugin-id='community.api-studio'] .as-root {\n  display: flex;\n  flex-direction: column;\n  height: 100%;\n  min-height: 360px;\n  min-width: 0;\n  background: var(--ui-background, #f4f5f8);\n  overflow: hidden;\n}\n\n/* \u2500\u2500 Top Bar (700px split-safe, single row, never wraps) \u2500\u2500 */\n\n[data-plugin-id='community.api-studio'] .as-topbar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  height: 44px;\n  padding: 0 12px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  flex-shrink: 0;\n  white-space: nowrap;\n  overflow: visible;\n}\n\n[data-plugin-id='community.api-studio'] .as-topbar-group {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  min-width: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-brand {\n  font-weight: 600;\n  font-size: 14px;\n  letter-spacing: -0.01em;\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id='community.api-studio'] .as-icon-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 5px;\n  height: 28px;\n  padding: 0 8px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  font-size: 13px;\n  font-weight: 500;\n  cursor: pointer;\n  white-space: nowrap;\n  transition:\n    background-color 120ms ease,\n    border-color 120ms ease;\n}\n\n[data-plugin-id='community.api-studio'] .as-icon-btn:hover {\n  background: var(--ui-accent, #e9ebef);\n}\n\n[data-plugin-id='community.api-studio'] .as-icon-btn[data-active='true'] {\n  border-color: var(--ui-primary, #2563eb);\n  color: var(--ui-primary, #2563eb);\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);\n}\n\n[data-plugin-id='community.api-studio'] .as-icon-btn[data-mock='running'] {\n  border-color: #16a34a;\n  color: #15803d;\n  background: color-mix(in srgb, #16a34a 12%, transparent);\n}\n\n[data-plugin-id='community.api-studio'] .as-env-select {\n  height: 28px;\n  max-width: 160px;\n  padding: 0 8px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  font-size: 13px;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.api-studio'] .as-dropdown-wrap {\n  position: relative;\n}\n\n[data-plugin-id='community.api-studio'] .as-dropdown-menu {\n  position: absolute;\n  top: 32px;\n  right: 0;\n  min-width: 224px;\n  padding: 4px;\n  border-radius: var(--radius-md, 8px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  box-shadow: 0 8px 24px rgb(0 0 0 / 0.14);\n  z-index: 60;\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n}\n\n[data-plugin-id='community.api-studio'] .as-dropdown-item {\n  display: flex;\n  align-items: center;\n  gap: 7px;\n  width: 100%;\n  padding: 6px 8px;\n  border: none;\n  border-radius: var(--radius-sm, 5px);\n  background: transparent;\n  color: var(--ui-foreground, #141518);\n  font-size: 13px;\n  text-align: left;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.api-studio'] .as-dropdown-item:hover {\n  background: var(--ui-accent, #e9ebef);\n}\n\n/* \u2500\u2500 Main Split Workspace \u2500\u2500 */\n\n[data-plugin-id='community.api-studio'] .as-body {\n  display: flex;\n  flex: 1;\n  min-height: 0;\n  min-width: 0;\n  overflow: hidden;\n}\n\n/* \u2500\u2500 Left Sidebar (~25%, collapsible) \u2500\u2500 */\n\n[data-plugin-id='community.api-studio'] .as-sidebar {\n  width: 24%;\n  min-width: 190px;\n  max-width: 290px;\n  display: flex;\n  flex-direction: column;\n  border-right: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  min-height: 0;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-sidebar-search {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  padding: 7px 8px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n}\n\n[data-plugin-id='community.api-studio'] .as-sidebar-list {\n  flex: 1;\n  overflow-y: auto;\n  overflow-x: hidden;\n  padding: 6px;\n  display: flex;\n  flex-direction: column;\n  gap: 3px;\n}\n\n[data-plugin-id='community.api-studio'] .as-virtual-spacer {\n  position: relative;\n  width: 100%;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-virtual-window {\n  position: absolute;\n  top: 0;\n  left: 0;\n  right: 0;\n  will-change: transform;\n}\n\n[data-plugin-id='community.api-studio'] .as-virtual-plain {\n  display: flex;\n  flex-direction: column;\n  width: 100%;\n}\n\n[data-plugin-id='community.api-studio'] .as-virtual-row {\n  height: 28px;\n  box-sizing: border-box;\n  display: flex;\n  align-items: center;\n  min-width: 0;\n  width: 100%;\n}\n\n[data-plugin-id='community.api-studio'] .as-virtual-row > .as-tree-row,\n[data-plugin-id='community.api-studio'] .as-virtual-row > .as-tree-ep-row,\n[data-plugin-id='community.api-studio'] .as-virtual-row > .as-tree-case-row {\n  width: 100%;\n  min-width: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-sidebar-footer {\n  padding: 6px 8px;\n  border-top: 1px solid var(--ui-border, #e4e5e9);\n  display: flex;\n  justify-content: center;\n}\n\n[data-plugin-id='community.api-studio'] .as-segmented {\n  display: inline-flex;\n  width: 100%;\n  padding: 2px;\n  border-radius: var(--radius-sm, 6px);\n  background: var(--ui-muted, #eceef3);\n  border: 1px solid var(--ui-border, #e4e5e9);\n}\n\n[data-plugin-id='community.api-studio'] .as-segmented-btn {\n  flex: 1;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 3px;\n  padding: 3px 4px;\n  white-space: nowrap;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 12.5px;\n  font-weight: 500;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.api-studio'] .as-segmented-btn[data-active='true'] {\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);\n}\n\n[data-plugin-id='community.api-studio'] .as-tree-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 4px;\n  padding: 4px 6px;\n  border-radius: 5px;\n  cursor: pointer;\n  min-width: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-tree-row:hover {\n  background: var(--ui-accent, #e9ebef);\n}\n\n[data-plugin-id='community.api-studio'] .as-tree-row[data-active='true'] {\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 12%, transparent);\n}\n\n[data-plugin-id='community.api-studio'] .as-tree-main {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  min-width: 0;\n  flex: 1;\n}\n\n[data-plugin-id='community.api-studio'] .as-tree-label {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-size: 13px;\n}\n\n[data-plugin-id='community.api-studio'] .as-hover-run {\n  opacity: 0;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 20px;\n  height: 20px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-primary, #2563eb);\n  cursor: pointer;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-tree-row:hover .as-hover-run,\n[data-plugin-id='community.api-studio'] .as-tree-case-row:hover .as-hover-run {\n  opacity: 1;\n}\n\n[data-plugin-id='community.api-studio'] .as-hover-run:hover {\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 15%, transparent);\n}\n\n/* \u2500\u2500 Method Badges \u2500\u2500 */\n\n[data-plugin-id='community.api-studio'] .as-method {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11px;\n  font-weight: 700;\n  padding: 1px 4px;\n  border-radius: 4px;\n  flex-shrink: 0;\n  text-align: center;\n  min-width: 34px;\n}\n\n[data-plugin-id='community.api-studio'] .as-method[data-method='GET'] {\n  color: #15803d;\n  background: color-mix(in srgb, #16a34a 14%, transparent);\n}\n\n[data-plugin-id='community.api-studio'] .as-method[data-method='POST'] {\n  color: #b45309;\n  background: color-mix(in srgb, #f59e0b 16%, transparent);\n}\n\n[data-plugin-id='community.api-studio'] .as-method[data-method='PUT'] {\n  color: #1d4ed8;\n  background: color-mix(in srgb, #2563eb 14%, transparent);\n}\n\n[data-plugin-id='community.api-studio'] .as-method[data-method='PATCH'] {\n  color: #6d28d9;\n  background: color-mix(in srgb, #7c3aed 14%, transparent);\n}\n\n[data-plugin-id='community.api-studio'] .as-method[data-method='DELETE'] {\n  color: #b91c1c;\n  background: color-mix(in srgb, #dc2626 14%, transparent);\n}\n\n[data-plugin-id='community.api-studio'] .as-method[data-method='HEAD'],\n[data-plugin-id='community.api-studio'] .as-method[data-method='OPTIONS'] {\n  color: var(--ui-muted-foreground, #595d66);\n  background: var(--ui-muted, #eceef3);\n}\n\n/* \u2500\u2500 Right Pane: Tabs + Request / Response Split \u2500\u2500 */\n\n[data-plugin-id='community.api-studio'] .as-main {\n  flex: 1;\n  min-width: 0;\n  min-height: 0;\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n}\n\n[data-plugin-id='community.api-studio'] .as-tabbar {\n  display: flex;\n  align-items: center;\n  gap: 2px;\n  padding: 4px 8px 0;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-muted, #eceef3);\n  overflow-x: auto;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-req-tab {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  max-width: 190px;\n  padding: 5px 8px;\n  border: 1px solid transparent;\n  border-bottom: none;\n  border-radius: 6px 6px 0 0;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 13px;\n  cursor: pointer;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.api-studio'] .as-req-tab[data-active='true'] {\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  border-color: var(--ui-border, #e4e5e9);\n  font-weight: 500;\n}\n\n[data-plugin-id='community.api-studio'] .as-dirty-dot {\n  width: 6px;\n  height: 6px;\n  border-radius: 50%;\n  background: var(--ui-primary, #2563eb);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-workspace-split {\n  flex: 1;\n  min-height: 0;\n  min-width: 0;\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n}\n\n[data-plugin-id='community.api-studio'] .as-workspace-split[data-dir='horizontal'] {\n  flex-direction: row;\n}\n\n[data-plugin-id='community.api-studio'] .as-pane {\n  flex: 1;\n  min-height: 0;\n  min-width: 0;\n  display: flex;\n  flex-direction: column;\n  background: var(--ui-card, #ffffff);\n  overflow: hidden;\n}\n\n[data-plugin-id='community.api-studio']\n  .as-workspace-split[data-dir='vertical']\n  .as-pane\n  + .as-pane {\n  border-top: 1px solid var(--ui-border, #e4e5e9);\n}\n\n[data-plugin-id='community.api-studio']\n  .as-workspace-split[data-dir='horizontal']\n  .as-pane\n  + .as-pane {\n  border-left: 1px solid var(--ui-border, #e4e5e9);\n}\n\n/* \u2500\u2500 Request Bar & Template Chips \u2500\u2500 */\n\n[data-plugin-id='community.api-studio'] .as-url-bar {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  padding: 8px 10px 6px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-method-select {\n  height: 30px;\n  padding: 0 6px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f4f5f8);\n  color: var(--ui-foreground, #141518);\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 13px;\n  font-weight: 700;\n}\n\n[data-plugin-id='community.api-studio'] .as-var-chips {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px;\n  padding: 0 10px 6px;\n}\n\n[data-plugin-id='community.api-studio'] .as-var-chip {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  padding: 1px 6px;\n  border-radius: 999px;\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 12px;\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 11%, transparent);\n  color: var(--ui-primary, #2563eb);\n  border: 1px solid color-mix(in srgb, var(--ui-primary, #2563eb) 28%, transparent);\n}\n\n[data-plugin-id='community.api-studio'] .as-var-chip[data-resolved='false'] {\n  background: color-mix(in srgb, #dc2626 10%, transparent);\n  color: #b91c1c;\n  border-color: color-mix(in srgb, #dc2626 28%, transparent);\n}\n\n/* \u2500\u2500 Sub-tabs & Editors \u2500\u2500 */\n\n[data-plugin-id='community.api-studio'] .as-subtabs {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 0 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-subtabs-left {\n  display: flex;\n  align-items: center;\n  gap: 2px;\n  overflow-x: auto;\n}\n\n[data-plugin-id='community.api-studio'] .as-subtab-btn {\n  padding: 6px 8px;\n  border: none;\n  border-bottom: 2px solid transparent;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 13px;\n  font-weight: 500;\n  cursor: pointer;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.api-studio'] .as-subtab-btn[data-active='true'] {\n  color: var(--ui-foreground, #141518);\n  border-bottom-color: var(--ui-primary, #2563eb);\n}\n\n[data-plugin-id='community.api-studio'] .as-pane-scroll {\n  flex: 1;\n  min-height: 0;\n  overflow-y: auto;\n  padding: 8px 10px;\n}\n\n[data-plugin-id='community.api-studio'] .as-textarea {\n  width: 100%;\n  min-height: 110px;\n  height: 100%;\n  padding: 8px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f4f5f8);\n  color: var(--ui-foreground, #141518);\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 13px;\n  resize: vertical;\n}\n\n[data-plugin-id='community.api-studio'] .as-rules-bar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 4px 10px;\n  border-top: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f4f5f8);\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 12.5px;\n  flex-shrink: 0;\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n/* \u2500\u2500 Response & Diagnostic Bar \u2500\u2500 */\n\n[data-plugin-id='community.api-studio'] .as-diag-banner {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 6px 10px;\n  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 11%, transparent);\n  border-bottom: 1px solid color-mix(in srgb, var(--ui-destructive, #dc2626) 30%, transparent);\n  color: color-mix(in srgb, var(--ui-destructive, #dc2626) 76%, var(--ui-foreground, #141518));\n  border-radius: 6px;\n  font-size: 13px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-resp-meta {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 6px 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  flex-shrink: 0;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id='community.api-studio'] .as-kv-grid {\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n}\n\n[data-plugin-id='community.api-studio'] .as-kv-row {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n}\n\n/* \u2500\u2500 Modals \u2500\u2500 */\n\n[data-plugin-id='community.api-studio'] .as-modal-backdrop {\n  position: fixed;\n  inset: 0;\n  background: rgb(0 0 0 / 0.45);\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  z-index: 80;\n  padding: 16px;\n}\n\n[data-plugin-id='community.api-studio'] .as-modal {\n  width: 100%;\n  max-width: 580px;\n  max-height: 85vh;\n  display: flex;\n  flex-direction: column;\n  border-radius: var(--radius-md, 10px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  box-shadow: 0 20px 50px rgb(0 0 0 / 0.25);\n  overflow: hidden;\n}\n\n[data-plugin-id='community.api-studio'] .as-modal-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  padding: 10px 14px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  font-weight: 600;\n  font-size: 14.5px;\n}\n\n[data-plugin-id='community.api-studio'] .as-modal-body {\n  padding: 12px 14px;\n  overflow-y: auto;\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n}\n\n/* \u2500\u2500 Status Bar Slot (Minimal / Hidden when Mock Idle) \u2500\u2500 */\n\n[data-plugin-id='community.api-studio'] .as-status-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  height: 20px;\n  padding: 0 7px;\n  border: 1px solid transparent;\n  border-radius: 999px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 12.5px;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.api-studio'] .as-status-pill[data-running='true'] {\n  color: #15803d;\n  background: color-mix(in srgb, #16a34a 14%, transparent);\n  border-color: color-mix(in srgb, #16a34a 35%, transparent);\n  font-weight: 600;\n}\n\n[data-plugin-id='community.api-studio'] .as-mock-dot {\n  width: 7px;\n  height: 7px;\n  border-radius: 50%;\n  background: #16a34a;\n}\n\n@keyframes as-spin {\n  from {\n    transform: rotate(0deg);\n  }\n  to {\n    transform: rotate(360deg);\n  }\n}\n\n[data-plugin-id='community.api-studio'] .as-spin {\n  animation: as-spin 1s linear infinite;\n}\n";
+
+// examples/plugins/api-studio/src/client/styles/doc-and-try-it.css
+var doc_and_try_it_default = "/**\n * @file examples/plugins/api-studio/src/client/styles/doc-and-try-it.css\n * @implementation API Studio \u6587\u6863\u89C6\u56FE\u3001Try-It-Out \u62BD\u5C49\u3001\u96C6\u5408\u6982\u89C8\u4E0E\u7126\u70B9\u53EF\u8BBF\u95EE\u6027\u6837\u5F0F\u3002\n * @updated 2026-12-26\n */\n\n/* \u2500\u2500 Doc / Debug Mode Switcher \u2500\u2500 */\n\n[data-plugin-id='community.api-studio'] .as-mode-switch {\n  display: inline-flex;\n  align-items: center;\n  padding: 2px;\n  margin-left: 4px;\n  border-radius: var(--radius-sm, 6px);\n  background: var(--ui-muted, #eceef3);\n  border: 1px solid var(--ui-border, #e4e5e9);\n}\n\n[data-plugin-id='community.api-studio'] .as-mode-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  height: 20px;\n  padding: 0 7px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 12.5px;\n  font-weight: 500;\n  cursor: pointer;\n  transition:\n    background-color 120ms ease,\n    color 120ms ease;\n}\n\n[data-plugin-id='community.api-studio'] .as-mode-btn:hover {\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id='community.api-studio'] .as-mode-btn[data-active='true'] {\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);\n}\n\n/* \u2500\u2500 Doc Mode Two-Pane Layout (Doc + Collapsible Try-It-Out Drawer) \u2500\u2500 */\n\n[data-plugin-id='community.api-studio'] .as-doc-layout {\n  display: flex;\n  flex: 1;\n  min-height: 0;\n  min-width: 0;\n  overflow: hidden;\n  background: var(--ui-background, #f4f5f8);\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-pane {\n  flex: 1;\n  min-width: 0;\n  min-height: 0;\n  overflow-y: auto;\n  background: var(--ui-card, #ffffff);\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-inner {\n  max-width: 960px;\n  width: 100%;\n  margin: 0 auto;\n  padding: 20px 28px 36px;\n  display: flex;\n  flex-direction: column;\n  gap: 16px;\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-breadcrumb {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 13px;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-crumb-sep {\n  opacity: 0.5;\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-title {\n  margin: 0;\n  font-size: 20px;\n  font-weight: 650;\n  line-height: 1.3;\n  letter-spacing: -0.015em;\n  color: var(--ui-foreground, #141518);\n  display: inline-flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 8px;\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-deprecated {\n  font-size: 11.5px;\n  font-weight: 600;\n  padding: 1px 6px;\n  border-radius: 999px;\n  color: var(--ui-warning, #b45309);\n  background: color-mix(in srgb, var(--ui-warning, #f59e0b) 14%, transparent);\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-pathbar {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 7px 10px;\n  border-radius: var(--radius-md, 8px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-muted, #f6f7f9);\n  min-width: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-url {\n  flex: 1;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 13.5px;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-copy-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 24px;\n  height: 24px;\n  border: none;\n  border-radius: 5px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  cursor: pointer;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-copy-btn:hover {\n  background: var(--ui-accent, #e9ebef);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-actions {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-desc {\n  margin: 0;\n  font-size: 14px;\n  line-height: 1.6;\n  color: var(--ui-muted-foreground, #595d66);\n  white-space: pre-wrap;\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-section {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  margin-top: 4px;\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-h2 {\n  margin: 0;\n  font-size: 15.5px;\n  font-weight: 650;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-empty-hint {\n  margin: 0;\n  font-size: 13.5px;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-card {\n  border: 1px solid var(--ui-border, #e4e5e9);\n  border-radius: var(--radius-md, 8px);\n  background: var(--ui-card, #ffffff);\n  overflow: hidden;\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-card-head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  width: 100%;\n  padding: 8px 12px;\n  border: none;\n  background: var(--ui-muted, #f7f8fa);\n  color: var(--ui-foreground, #141518);\n  font-size: 13.5px;\n  font-weight: 600;\n  cursor: pointer;\n  text-align: left;\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-card-head:hover {\n  background: var(--ui-accent, #eceef2);\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-card-title {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 8px 12px;\n  background: var(--ui-muted, #f7f8fa);\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  font-size: 13.5px;\n  font-weight: 600;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-card-head-left {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-card-badges {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-card-body {\n  padding: 10px 12px;\n  border-top: 1px solid var(--ui-border, #e4e5e9);\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-chip-muted {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 12px;\n  font-weight: 500;\n  padding: 1px 6px;\n  border-radius: 4px;\n  background: var(--ui-accent, #eceef3);\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-sec-item {\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-sec-text {\n  margin: 0;\n  font-size: 13.5px;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-sec-example {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 6px;\n  font-size: 13px;\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-sec-example code {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 12.5px;\n  padding: 2px 6px;\n  border-radius: 4px;\n  background: var(--ui-muted, #f3f4f6);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-param-list {\n  display: flex;\n  flex-direction: column;\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-param-row {\n  padding: 9px 12px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-param-row:last-child {\n  border-bottom: none;\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-param-top {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-param-main {\n  display: inline-flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 7px;\n  min-width: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-param-name {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 13px;\n  font-weight: 600;\n  padding: 1px 6px;\n  border-radius: 4px;\n  color: var(--ui-info, #0284c7);\n  background: color-mix(in srgb, var(--ui-info, #0284c7) 10%, transparent);\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-param-type {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 12.5px;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-param-req {\n  font-size: 12.5px;\n  font-weight: 500;\n  flex-shrink: 0;\n  color: var(--ui-muted-foreground, #6b7280);\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-param-req[data-required='true'] {\n  color: var(--ui-warning, #d97706);\n  font-weight: 600;\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-param-desc {\n  margin: 0;\n  font-size: 13px;\n  color: var(--ui-muted-foreground, #595d66);\n  line-height: 1.5;\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-param-meta {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 5px;\n  margin-top: 2px;\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-meta-chip {\n  font-size: 12px;\n  padding: 1px 5px;\n  border-radius: 4px;\n  background: var(--ui-muted, #f3f4f6);\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-meta-chip code {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-body-desc {\n  margin: 0;\n  padding: 8px 12px 0;\n  font-size: 13px;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-schema-wrap {\n  padding: 8px;\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-resp-tabs {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 6px;\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-resp-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  padding: 4px 9px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  font-size: 13px;\n  font-weight: 500;\n  cursor: pointer;\n  max-width: 220px;\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-resp-pill:hover {\n  background: var(--ui-accent, #eceef3);\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-resp-pill[data-active='true'] {\n  border-color: var(--ui-primary, #2563eb);\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 8%, transparent);\n  color: var(--ui-primary, #2563eb);\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-resp-pill-desc {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-weight: 400;\n  opacity: 0.8;\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-status-dot {\n  width: 7px;\n  height: 7px;\n  border-radius: 50%;\n  flex-shrink: 0;\n  background: var(--ui-muted-foreground, #6b7280);\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-status-dot[data-tone='2xx'] {\n  background: var(--ui-success, #16a34a);\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-status-dot[data-tone='3xx'] {\n  background: var(--ui-info, #0284c7);\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-status-dot[data-tone='4xx'] {\n  background: var(--ui-warning, #d97706);\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-status-dot[data-tone='5xx'] {\n  background: var(--ui-destructive, #dc2626);\n}\n\n/* \u2500\u2500 Collapsible Right-Hand Try-It-Out Drawer \u2500\u2500 */\n\n[data-plugin-id='community.api-studio'] .as-tryit-drawer {\n  width: 39%;\n  min-width: 290px;\n  max-width: 440px;\n  display: flex;\n  flex-direction: column;\n  border-left: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  min-height: 0;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-tryit-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  padding: 8px 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-tryit-title {\n  font-size: 14px;\n  font-weight: 600;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id='community.api-studio'] .as-tryit-sendbar {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  padding: 8px 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-tryit-inputs {\n  flex: 1;\n  min-height: 110px;\n  overflow-y: auto;\n  padding: 10px;\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n}\n\n[data-plugin-id='community.api-studio'] .as-tryit-section {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n[data-plugin-id='community.api-studio'] .as-tryit-sec-head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  font-size: 13px;\n  font-weight: 600;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id='community.api-studio'] .as-tryit-mini-select {\n  height: 22px;\n  padding: 0 6px;\n  border-radius: 4px;\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  font-size: 12.5px;\n}\n\n[data-plugin-id='community.api-studio'] .as-tryit-auth-stack {\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n}\n\n[data-plugin-id='community.api-studio'] .as-tryit-auth-row,\n[data-plugin-id='community.api-studio'] .as-tryit-kv-row {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n}\n\n[data-plugin-id='community.api-studio'] .as-tryit-link-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 3px;\n  border: none;\n  background: transparent;\n  color: var(--ui-primary, #2563eb);\n  font-size: 12.5px;\n  font-weight: 500;\n  cursor: pointer;\n  padding: 2px 4px;\n  border-radius: 4px;\n}\n\n[data-plugin-id='community.api-studio'] .as-tryit-link-btn:hover {\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);\n}\n\n[data-plugin-id='community.api-studio'] .as-tryit-del-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 22px;\n  height: 22px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #6b7280);\n  cursor: pointer;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-tryit-del-btn:hover {\n  background: var(--ui-accent, #e9ebef);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id='community.api-studio'] .as-tryit-textarea {\n  width: 100%;\n  padding: 7px 8px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f8f9fb);\n  color: var(--ui-foreground, #141518);\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 12.5px;\n  line-height: 1.45;\n  resize: vertical;\n}\n\n[data-plugin-id='community.api-studio'] .as-tryit-resp {\n  display: flex;\n  flex-direction: column;\n  border-top: 1px solid var(--ui-border, #e4e5e9);\n  height: 46%;\n  min-height: 170px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-tryit-resp-bar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 5px 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-muted, #f7f8fa);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-tryit-resp-tabs {\n  display: inline-flex;\n  align-items: center;\n  gap: 3px;\n  min-width: 0;\n  overflow-x: auto;\n  scrollbar-width: none;\n}\n\n[data-plugin-id='community.api-studio'] .as-tryit-resp-tabs::-webkit-scrollbar {\n  display: none;\n}\n\n[data-plugin-id='community.api-studio'] .as-tryit-tab {\n  border: none;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 12px;\n  font-weight: 500;\n  padding: 2px 6px;\n  border-radius: 4px;\n  cursor: pointer;\n  white-space: nowrap;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-tryit-tab[data-active='true'] {\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);\n}\n\n[data-plugin-id='community.api-studio'] .as-tryit-resp-meta {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  font-size: 11.5px;\n  white-space: nowrap;\n  flex-shrink: 0;\n  font-variant-numeric: tabular-nums;\n}\n\n[data-plugin-id='community.api-studio'] .as-tryit-resp-body {\n  flex: 1;\n  min-height: 0;\n  overflow-y: auto;\n  padding: 8px;\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n[data-plugin-id='community.api-studio'] .as-tryit-resp-empty {\n  flex: 1;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  text-align: center;\n  font-size: 13px;\n  color: var(--ui-muted-foreground, #6b7280);\n  padding: 16px;\n}\n\n[data-plugin-id='community.api-studio'] .as-tryit-err-strip {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 6px 8px;\n  border-radius: 6px;\n  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 10%, transparent);\n  color: var(--ui-destructive, #dc2626);\n  font-size: 12.5px;\n}\n\n[data-plugin-id='community.api-studio'] .as-tryit-err-text {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.api-studio'] .as-tryit-headers-list {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n}\n\n[data-plugin-id='community.api-studio'] .as-tryit-header-row {\n  display: flex;\n  align-items: baseline;\n  gap: 8px;\n  padding: 3px 4px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  font-size: 12.5px;\n}\n\n[data-plugin-id='community.api-studio'] .as-tryit-header-k {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-weight: 600;\n  color: var(--ui-foreground, #141518);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-tryit-header-v {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  color: var(--ui-muted-foreground, #595d66);\n  word-break: break-all;\n}\n\n/* \u2500\u2500 Step 3: Doc Top Actions, Cookie Table & Sidebar Shortcut Search \u2500\u2500 */\n\n[data-plugin-id='community.api-studio'] .as-root:focus {\n  outline: none;\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-toprow {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-top-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-sidebar-search-wrap {\n  position: relative;\n  display: flex;\n  align-items: center;\n  flex: 1;\n  min-width: 0;\n  height: 28px;\n  padding: 0 6px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f4f5f8);\n  gap: 5px;\n  transition:\n    border-color 120ms ease,\n    background-color 120ms ease;\n}\n\n[data-plugin-id='community.api-studio'] .as-sidebar-search-wrap:focus-within {\n  border-color: var(--ui-ring, var(--ui-primary, #2563eb));\n  background: var(--ui-card, #ffffff);\n}\n\n[data-plugin-id='community.api-studio'] .as-sidebar-search-icon {\n  color: var(--ui-muted-foreground, #6b7280);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-sidebar-search-input {\n  flex: 1;\n  min-width: 0;\n  border: none;\n  background: transparent;\n  color: var(--ui-foreground, #141518);\n  font-size: 13px;\n  outline: none;\n}\n\n[data-plugin-id='community.api-studio'] .as-sidebar-search-input::placeholder {\n  color: var(--ui-muted-foreground, #6b7280);\n}\n\n[data-plugin-id='community.api-studio'] .as-kbd-hint {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  height: 18px;\n  padding: 0 4px;\n  border-radius: 4px;\n  border: 1px solid var(--ui-border, #d8dbe2);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-muted-foreground, #6b7280);\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11px;\n  line-height: 1;\n  flex-shrink: 0;\n  pointer-events: none;\n}\n\n[data-plugin-id='community.api-studio'] .as-cookie-table-wrap {\n  width: 100%;\n  overflow-x: auto;\n  border: 1px solid var(--ui-border, #e4e5e9);\n  border-radius: var(--radius-sm, 6px);\n}\n\n[data-plugin-id='community.api-studio'] .as-cookie-table {\n  width: 100%;\n  border-collapse: collapse;\n  font-size: 13px;\n}\n\n[data-plugin-id='community.api-studio'] .as-cookie-table th,\n[data-plugin-id='community.api-studio'] .as-cookie-table td {\n  text-align: left;\n  padding: 5px 8px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  vertical-align: top;\n}\n\n[data-plugin-id='community.api-studio'] .as-cookie-table th {\n  background: var(--ui-muted, #f7f8fa);\n  color: var(--ui-muted-foreground, #595d66);\n  font-weight: 600;\n  font-size: 12px;\n}\n\n[data-plugin-id='community.api-studio'] .as-cookie-table tbody tr:last-child td {\n  border-bottom: none;\n}\n\n[data-plugin-id='community.api-studio'] .as-cookie-val {\n  max-width: 240px;\n  word-break: break-all;\n  font-family: var(--font-mono, ui-monospace, monospace);\n}\n\n[data-plugin-id='community.api-studio'] .as-cookie-flags {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px;\n}\n\n/* \u2500\u2500 Step 3.5: Collection Overview, Multi-Server, Code Samples, Pretty/Raw \u2500\u2500 */\n\n[data-plugin-id='community.api-studio'] .as-doc-overview {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  flex-wrap: wrap;\n  gap: 8px 12px;\n  padding: 8px 10px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-muted, #f4f5f7);\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-overview-main {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  min-width: 0;\n  flex: 1 1 220px;\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-overview-name {\n  font-size: 13.5px;\n  font-weight: 600;\n  color: var(--ui-foreground, #141518);\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-version-badge {\n  font-size: 12px;\n  font-weight: 600;\n  font-family: var(--font-mono, ui-monospace, monospace);\n  padding: 1px 6px;\n  border-radius: 999px;\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 12%, transparent);\n  color: var(--ui-primary, #2563eb);\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-overview-desc {\n  font-size: 13px;\n  color: var(--ui-muted-foreground, #595d66);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  min-width: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-server-picker {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 12.5px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-server-select {\n  height: 24px;\n  max-width: 260px;\n  padding: 0 6px;\n  border-radius: 4px;\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  font-size: 12.5px;\n  font-family: var(--font-mono, ui-monospace, monospace);\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-mini-seg {\n  display: inline-flex;\n  align-items: center;\n  padding: 1px;\n  border-radius: 5px;\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-muted, #f4f5f7);\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-mini-seg-btn {\n  border: none;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 12px;\n  font-weight: 500;\n  padding: 2px 7px;\n  border-radius: 4px;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-mini-seg-btn[data-active='true'] {\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-example-box {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-auto-hint {\n  display: flex;\n  justify-content: flex-end;\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-sec-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  flex-wrap: wrap;\n  gap: 8px;\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-code-tabs {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-code-tab {\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 12.5px;\n  font-weight: 500;\n  padding: 3px 8px;\n  border-radius: var(--radius-sm, 6px);\n  cursor: pointer;\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-code-tab:hover {\n  background: var(--ui-accent, #eceef3);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-code-tab[data-active='true'] {\n  border-color: var(--ui-primary, #2563eb);\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);\n  color: var(--ui-primary, #2563eb);\n}\n\n[data-plugin-id='community.api-studio'] .as-tryit-body-wrap {\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n}\n\n[data-plugin-id='community.api-studio'] .as-tryit-body-toolbar {\n  display: flex;\n  justify-content: flex-end;\n}\n\n/* \u2500\u2500 UX Polish: Missing Semantic Classes, Focus-Visible Rings, Tabular Numerals & Reduced Motion \u2500\u2500 */\n\n[data-plugin-id='community.api-studio'] .as-muted {\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id='community.api-studio'] .as-empty {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  justify-content: center;\n  gap: 10px;\n  padding: 24px;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id='community.api-studio'] .as-sidebar-empty {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  justify-content: center;\n  gap: 8px;\n  padding: 24px 12px;\n  text-align: center;\n}\n\n[data-plugin-id='community.api-studio'] .as-sidebar-empty-text {\n  margin: 0;\n  font-size: 13px;\n  line-height: 1.5;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id='community.api-studio'] .as-search-clear-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 18px;\n  height: 18px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  cursor: pointer;\n  flex-shrink: 0;\n  transition:\n    background-color 120ms ease,\n    color 120ms ease;\n}\n\n[data-plugin-id='community.api-studio'] .as-search-clear-btn:hover {\n  background: var(--ui-accent, #e9ebef);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id='community.api-studio'] .as-status-badge {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  padding: 1px 6px;\n  border-radius: 999px;\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 12px;\n  font-weight: 650;\n  font-variant-numeric: tabular-nums;\n  line-height: 1.4;\n}\n\n[data-plugin-id='community.api-studio'] .as-status-badge[data-tone='ok'] {\n  color: var(--ui-success, #15803d);\n  background: color-mix(in srgb, var(--ui-success, #16a34a) 14%, transparent);\n}\n\n[data-plugin-id='community.api-studio'] .as-status-badge[data-tone='warn'] {\n  color: var(--ui-warning, #b45309);\n  background: color-mix(in srgb, var(--ui-warning, #f59e0b) 16%, transparent);\n}\n\n[data-plugin-id='community.api-studio'] .as-status-badge[data-tone='err'] {\n  color: var(--ui-destructive, #b91c1c);\n  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 14%, transparent);\n}\n\n[data-plugin-id='community.api-studio'] .as-tree-toggle {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  min-width: 0;\n  flex: 1;\n  border: none;\n  padding: 0;\n  background: transparent;\n  color: inherit;\n  font: inherit;\n  text-align: left;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.api-studio'] .as-tree-item-btn {\n  width: 100%;\n  border: none;\n  background: transparent;\n  color: inherit;\n  font: inherit;\n  text-align: left;\n}\n\n[data-plugin-id='community.api-studio'] .as-modal:focus {\n  outline: none;\n}\n\n[data-plugin-id='community.api-studio'] .as-tryit-resp-meta,\n[data-plugin-id='community.api-studio'] .as-resp-meta,\n[data-plugin-id='community.api-studio'] .as-doc-resp-pill,\n[data-plugin-id='community.api-studio'] .as-doc-chip-muted,\n[data-plugin-id='community.api-studio'] .as-status-pill {\n  font-variant-numeric: tabular-nums;\n}\n\n[data-plugin-id='community.api-studio'] .as-icon-btn:disabled {\n  opacity: 0.5;\n  cursor: not-allowed;\n  pointer-events: none;\n}\n\n[data-plugin-id='community.api-studio'] .as-tree-row,\n[data-plugin-id='community.api-studio'] .as-dropdown-item,\n[data-plugin-id='community.api-studio'] .as-segmented-btn,\n[data-plugin-id='community.api-studio'] .as-subtab-btn,\n[data-plugin-id='community.api-studio'] .as-doc-card-head,\n[data-plugin-id='community.api-studio'] .as-doc-copy-btn,\n[data-plugin-id='community.api-studio'] .as-doc-resp-pill,\n[data-plugin-id='community.api-studio'] .as-doc-code-tab,\n[data-plugin-id='community.api-studio'] .as-doc-mini-seg-btn,\n[data-plugin-id='community.api-studio'] .as-tryit-tab,\n[data-plugin-id='community.api-studio'] .as-tryit-link-btn,\n[data-plugin-id='community.api-studio'] .as-tryit-del-btn {\n  transition:\n    background-color 120ms ease,\n    border-color 120ms ease,\n    color 120ms ease;\n}\n\n[data-plugin-id='community.api-studio'] .as-tree-row:focus-within .as-hover-run,\n[data-plugin-id='community.api-studio'] .as-tree-case-row:focus-within .as-hover-run {\n  opacity: 1;\n}\n\n[data-plugin-id='community.api-studio']\n  :is(\n    .as-icon-btn,\n    .as-mode-btn,\n    .as-segmented-btn,\n    .as-subtab-btn,\n    .as-dropdown-item,\n    .as-tree-row,\n    .as-tree-toggle,\n    .as-hover-run,\n    .as-req-tab,\n    .as-env-select,\n    .as-method-select,\n    .as-doc-server-select,\n    .as-doc-copy-btn,\n    .as-doc-card-head,\n    .as-doc-resp-pill,\n    .as-doc-code-tab,\n    .as-doc-mini-seg-btn,\n    .as-tryit-mini-select,\n    .as-tryit-link-btn,\n    .as-tryit-del-btn,\n    .as-tryit-tab,\n    .as-search-clear-btn,\n    .as-hub-jump-btn,\n    .as-hub-cat-btn,\n    .as-import-url-input,\n    .as-export-fmt-btn,\n    .as-runner-row,\n    .as-status-pill,\n    .as-textarea,\n    .as-tryit-textarea\n  ):focus-visible {\n  outline: 2px solid var(--ui-ring, var(--ui-primary, #2563eb));\n  outline-offset: 1px;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  [data-plugin-id='community.api-studio'] .as-spin {\n    animation: none;\n  }\n  [data-plugin-id='community.api-studio'] * {\n    transition-duration: 0.01ms !important;\n  }\n}\n";
+
+// examples/plugins/api-studio/src/client/styles/hub-import-and-diff.css
+var hub_import_and_diff_default = "/**\n * @file examples/plugins/api-studio/src/client/styles/hub-import-and-diff.css\n * @implementation API Studio \u516C\u5171\u6A21\u677F\u5E93\u3001\u8FDC\u7A0B\u5BFC\u5165\u5BFC\u51FA\u3001\u73AF\u5883\u5DE5\u5177\u680F\u4E0E Spec Diff \u9884\u89C8\u6837\u5F0F\u3002\n * @updated 2026-12-26\n */\n\n/* \u2500\u2500 API Hub Public Template Library Modal \u2500\u2500 */\n\n[data-plugin-id='community.api-studio'] .as-modal--wide {\n  max-width: 720px;\n}\n\n[data-plugin-id='community.api-studio'] .as-hub-jump-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  padding: 4px 8px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f4f5f8);\n  color: var(--ui-foreground, #141518);\n  font-size: 13px;\n  font-weight: 500;\n  cursor: pointer;\n  transition:\n    background-color 120ms ease,\n    border-color 120ms ease;\n}\n\n[data-plugin-id='community.api-studio'] .as-hub-jump-btn:hover {\n  background: var(--ui-accent, #e9ebef);\n}\n\n[data-plugin-id='community.api-studio'] .as-hub-toolbar {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n[data-plugin-id='community.api-studio'] .as-hub-search {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  width: 100%;\n  height: 30px;\n  padding: 0 8px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f4f5f8);\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id='community.api-studio'] .as-hub-search:focus-within {\n  outline: 2px solid var(--ui-ring, var(--ui-primary, #2563eb));\n  outline-offset: 1px;\n}\n\n[data-plugin-id='community.api-studio'] .as-hub-search input {\n  flex: 1;\n  min-width: 0;\n  border: none;\n  outline: none;\n  background: transparent;\n  color: var(--ui-foreground, #141518);\n  font-size: 13.5px;\n}\n\n[data-plugin-id='community.api-studio'] .as-hub-cats {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id='community.api-studio'] .as-hub-cat-btn {\n  height: 24px;\n  padding: 0 10px;\n  border-radius: 999px;\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 13px;\n  font-weight: 500;\n  cursor: pointer;\n  transition:\n    background-color 120ms ease,\n    color 120ms ease,\n    border-color 120ms ease;\n}\n\n[data-plugin-id='community.api-studio'] .as-hub-cat-btn:hover {\n  color: var(--ui-foreground, #141518);\n  background: var(--ui-accent, #eceef3);\n}\n\n[data-plugin-id='community.api-studio'] .as-hub-cat-btn[data-active='true'] {\n  background: var(--ui-foreground, #141518);\n  color: var(--ui-card, #ffffff);\n  border-color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id='community.api-studio'] .as-hub-grid {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 10px;\n}\n\n@media (max-width: 600px) {\n  [data-plugin-id='community.api-studio'] .as-hub-grid {\n    grid-template-columns: minmax(0, 1fr);\n  }\n}\n\n[data-plugin-id='community.api-studio'] .as-hub-card {\n  display: flex;\n  flex-direction: column;\n  min-width: 0;\n  gap: 8px;\n  padding: 11px 12px;\n  border-radius: var(--radius-md, 8px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f7f8fa);\n  transition:\n    border-color 120ms ease,\n    box-shadow 120ms ease;\n}\n\n[data-plugin-id='community.api-studio'] .as-hub-card:hover {\n  border-color: color-mix(in srgb, var(--ui-foreground, #141518) 25%, var(--ui-border, #e4e5e9));\n}\n\n[data-plugin-id='community.api-studio'] .as-hub-card-head {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n[data-plugin-id='community.api-studio'] .as-hub-card-title-wrap {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  min-width: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-hub-provider {\n  font-size: 12px;\n  font-weight: 600;\n  text-transform: uppercase;\n  letter-spacing: 0.04em;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id='community.api-studio'] .as-hub-title {\n  font-size: 14px;\n  font-weight: 600;\n  color: var(--ui-foreground, #141518);\n  line-height: 1.3;\n}\n\n[data-plugin-id='community.api-studio'] .as-hub-badges {\n  display: inline-flex;\n  align-items: center;\n  justify-content: flex-end;\n  flex-wrap: wrap;\n  gap: 4px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-hub-version {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11.5px;\n  padding: 1px 5px;\n  border-radius: 4px;\n  border: 1px solid var(--ui-border, #e4e5e9);\n  color: var(--ui-muted-foreground, #595d66);\n  background: var(--ui-card, #ffffff);\n}\n\n[data-plugin-id='community.api-studio'] .as-hub-imported {\n  display: inline-flex;\n  align-items: center;\n  gap: 3px;\n  font-size: 11.5px;\n  font-weight: 600;\n  padding: 1px 6px;\n  border-radius: 999px;\n  color: var(--ui-success, #15803d);\n  background: color-mix(in srgb, var(--ui-success, #16a34a) 14%, transparent);\n}\n\n[data-plugin-id='community.api-studio'] .as-hub-desc {\n  margin: 0;\n  font-size: 13px;\n  line-height: 1.45;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id='community.api-studio'] .as-hub-meta {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 6px;\n  min-width: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-hub-baseurl {\n  display: block;\n  flex: 1 1 160px;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 12px;\n  padding: 3px 6px;\n  border-radius: 4px;\n  background: var(--ui-card, #ffffff);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id='community.api-studio'] .as-hub-hint {\n  margin: 0;\n  font-size: 12.5px;\n  color: var(--ui-muted-foreground, #595d66);\n  line-height: 1.45;\n}\n\n[data-plugin-id='community.api-studio'] .as-hub-error-banner {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  flex-wrap: wrap;\n  gap: 8px 12px;\n  padding: 8px 10px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid\n    color-mix(in srgb, var(--ui-destructive, #dc2626) 40%, var(--ui-border, #e4e5e9));\n  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 8%, var(--ui-card, #ffffff));\n  color: var(--ui-foreground, #141518);\n  font-size: 12.5px;\n}\n\n[data-plugin-id='community.api-studio'] .as-hub-error-copy {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  min-width: 0;\n  flex: 1 1 240px;\n}\n\n[data-plugin-id='community.api-studio'] .as-hub-error-copy strong {\n  color: var(--ui-destructive, #dc2626);\n  font-size: 12.5px;\n}\n\n[data-plugin-id='community.api-studio'] .as-hub-error-copy span {\n  color: var(--ui-muted-foreground, #595d66);\n  word-break: break-word;\n}\n\n[data-plugin-id='community.api-studio'] .as-hub-official-meta {\n  display: inline-flex;\n  align-items: center;\n  font-size: 11.5px;\n  font-variant-numeric: tabular-nums;\n  padding: 1px 6px;\n  border-radius: 999px;\n  border: 1px solid color-mix(in srgb, var(--ui-primary, #2563eb) 28%, var(--ui-border, #e4e5e9));\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);\n  color: var(--ui-primary, #2563eb);\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.api-studio'] .as-hub-foot {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  flex-wrap: wrap;\n  gap: 8px;\n  margin-top: auto;\n  padding-top: 4px;\n}\n\n[data-plugin-id='community.api-studio'] .as-hub-actions {\n  display: inline-flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 6px;\n  margin-left: auto;\n}\n\n[data-plugin-id='community.api-studio'] .as-hub-stats {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  font-size: 12.5px;\n  color: var(--ui-muted-foreground, #595d66);\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.api-studio'] .as-hub-stat-count {\n  font-variant-numeric: tabular-nums;\n  font-weight: 500;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id='community.api-studio'] .as-hub-empty {\n  padding: 28px 16px;\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 10px;\n}\n\n/* \u2500\u2500 Remote URL Import & Whole-Collection Export Modals \u2500\u2500 */\n\n[data-plugin-id='community.api-studio'] .as-import-url-box {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  padding: 10px 12px;\n  border-radius: var(--radius-md, 8px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f7f8fa);\n}\n\n[data-plugin-id='community.api-studio'] .as-import-url-label {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  font-size: 13px;\n  font-weight: 600;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id='community.api-studio'] .as-import-url-row {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n}\n\n[data-plugin-id='community.api-studio'] .as-import-url-input {\n  flex: 1;\n  min-width: 0;\n  height: 28px;\n  padding: 0 9px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 13px;\n}\n\n[data-plugin-id='community.api-studio'] .as-import-url-input:disabled {\n  opacity: 0.6;\n  cursor: not-allowed;\n}\n\n[data-plugin-id='community.api-studio'] .as-import-divider {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  font-size: 12.5px;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id='community.api-studio'] .as-import-divider::before,\n[data-plugin-id='community.api-studio'] .as-import-divider::after {\n  content: '';\n  flex: 1;\n  height: 1px;\n  background: var(--ui-border, #e4e5e9);\n}\n\n[data-plugin-id='community.api-studio'] .as-export-head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id='community.api-studio'] .as-export-meta {\n  display: inline-flex;\n  align-items: baseline;\n  gap: 8px;\n  font-size: 14px;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id='community.api-studio'] .as-export-meta span {\n  font-size: 12.5px;\n  font-variant-numeric: tabular-nums;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id='community.api-studio'] .as-export-tabs {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  padding: 2px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f4f5f8);\n}\n\n[data-plugin-id='community.api-studio'] .as-export-fmt-btn {\n  height: 24px;\n  padding: 0 10px;\n  border-radius: 5px;\n  border: none;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 13px;\n  font-weight: 500;\n  cursor: pointer;\n  transition:\n    background-color 120ms ease,\n    color 120ms ease;\n}\n\n[data-plugin-id='community.api-studio'] .as-export-fmt-btn:hover {\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id='community.api-studio'] .as-export-fmt-btn[data-active='true'] {\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);\n}\n\n[data-plugin-id='community.api-studio'] .as-export-note {\n  display: flex;\n  align-items: flex-start;\n  gap: 7px;\n  padding: 8px 10px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid color-mix(in srgb, var(--ui-success, #16a34a) 30%, var(--ui-border, #e4e5e9));\n  background: color-mix(in srgb, var(--ui-success, #16a34a) 8%, var(--ui-background, #f7f8fa));\n  color: var(--ui-foreground, #141518);\n  font-size: 13px;\n  line-height: 1.45;\n}\n\n[data-plugin-id='community.api-studio'] .as-export-note svg {\n  flex-shrink: 0;\n  margin-top: 1px;\n  color: var(--ui-success, #15803d);\n}\n\n[data-plugin-id='community.api-studio'] .as-export-preview {\n  margin: 0;\n  max-height: 340px;\n  overflow: auto;\n  padding: 10px 12px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f7f8fa);\n  color: var(--ui-foreground, #141518);\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 13px;\n  line-height: 1.5;\n  white-space: pre;\n}\n\n/* \u2500\u2500 Environment Toolbar & Collection Runner Enhancements \u2500\u2500 */\n\n[data-plugin-id='community.api-studio'] .as-tabular {\n  font-variant-numeric: tabular-nums;\n}\n\n[data-plugin-id='community.api-studio'] .as-env-toolbar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  flex-wrap: wrap;\n  padding: 6px 8px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f7f8fa);\n}\n\n[data-plugin-id='community.api-studio'] .as-env-toolbar-group {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id='community.api-studio'] .as-env-import-box {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  padding: 8px 10px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f7f8fa);\n}\n\n[data-plugin-id='community.api-studio'] .as-runner-toolbar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 6px 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n}\n\n[data-plugin-id='community.api-studio'] .as-runner-row {\n  width: 100%;\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 6px 8px;\n  border-radius: 6px;\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f4f5f8);\n  color: var(--ui-foreground, #141518);\n  text-align: left;\n  cursor: pointer;\n  transition:\n    border-color 120ms ease,\n    background-color 120ms ease;\n}\n\n[data-plugin-id='community.api-studio'] .as-runner-row[data-passed='false'] {\n  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 7%, transparent);\n  border-color: color-mix(in srgb, var(--ui-destructive, #dc2626) 28%, var(--ui-border, #e4e5e9));\n}\n\n[data-plugin-id='community.api-studio'] .as-runner-row:hover {\n  border-color: var(--ui-primary, #2563eb);\n}\n\n[data-plugin-id='community.api-studio'] .as-runner-icon-pass {\n  color: var(--ui-success, #16a34a);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-runner-icon-fail {\n  color: var(--ui-destructive, #dc2626);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-runner-metrics {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  flex-shrink: 0;\n  font-size: 12.5px;\n  font-variant-numeric: tabular-nums;\n}\n\n/* \u2500\u2500 Step 7: Pre-Merge Spec Diff Preview \u2500\u2500 */\n\n[data-plugin-id='community.api-studio'] .as-diff-banner {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  flex-wrap: wrap;\n  gap: 8px 12px;\n  padding: 8px 10px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-muted, #f4f5f7);\n}\n\n[data-plugin-id='community.api-studio'] .as-diff-banner-target {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 6px;\n  font-size: 13.5px;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id='community.api-studio'] .as-diff-banner-label {\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id='community.api-studio'] .as-diff-banner-name {\n  font-weight: 600;\n}\n\n[data-plugin-id='community.api-studio'] .as-diff-preserved {\n  font-size: 12px;\n  padding: 1px 6px;\n  border-radius: 999px;\n  background: var(--ui-card, #ffffff);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id='community.api-studio'] .as-diff-counters {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 12.5px;\n  font-weight: 600;\n}\n\n[data-plugin-id='community.api-studio'] .as-diff-pill {\n  padding: 1px 7px;\n  border-radius: 999px;\n}\n\n[data-plugin-id='community.api-studio'] .as-diff-pill--added,\n[data-plugin-id='community.api-studio'] .as-diff-status--added {\n  color: var(--ui-success, #15803d);\n  background: color-mix(in srgb, var(--ui-success, #16a34a) 14%, transparent);\n}\n\n[data-plugin-id='community.api-studio'] .as-diff-pill--updated,\n[data-plugin-id='community.api-studio'] .as-diff-status--updated {\n  color: var(--ui-warning, #b45309);\n  background: color-mix(in srgb, var(--ui-warning, #f59e0b) 16%, transparent);\n}\n\n[data-plugin-id='community.api-studio'] .as-diff-pill--unchanged,\n[data-plugin-id='community.api-studio'] .as-diff-status--unchanged {\n  color: var(--ui-muted-foreground, #595d66);\n  background: color-mix(in srgb, var(--ui-muted-foreground, #6b7280) 12%, transparent);\n}\n\n[data-plugin-id='community.api-studio'] .as-diff-notice {\n  padding: 7px 10px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f7f8fa);\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 13px;\n}\n\n[data-plugin-id='community.api-studio'] .as-diff-toolbar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  flex-wrap: wrap;\n  gap: 8px;\n}\n\n[data-plugin-id='community.api-studio'] .as-diff-tabs {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id='community.api-studio'] .as-diff-tab {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  padding: 3px 8px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 12.5px;\n  font-weight: 500;\n  cursor: pointer;\n  transition:\n    border-color 120ms ease,\n    background-color 120ms ease,\n    color 120ms ease;\n}\n\n[data-plugin-id='community.api-studio'] .as-diff-tab:hover {\n  background: var(--ui-accent, #eceef3);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id='community.api-studio'] .as-diff-tab[data-active='true'] {\n  border-color: var(--ui-primary, #2563eb);\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);\n  color: var(--ui-primary, #2563eb);\n}\n\n[data-plugin-id='community.api-studio'] .as-diff-tab:focus-visible {\n  outline: 2px solid var(--ui-primary, #2563eb);\n  outline-offset: 1px;\n}\n\n[data-plugin-id='community.api-studio'] .as-diff-tab-count {\n  font-size: 11.5px;\n  opacity: 0.85;\n}\n\n[data-plugin-id='community.api-studio'] .as-diff-select-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n}\n\n[data-plugin-id='community.api-studio'] .as-diff-selected-count {\n  font-size: 12.5px;\n  color: var(--ui-muted-foreground, #595d66);\n  font-family: var(--font-mono, ui-monospace, monospace);\n}\n\n[data-plugin-id='community.api-studio'] .as-diff-list {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  max-height: 320px;\n  overflow: auto;\n  padding-right: 2px;\n}\n\n[data-plugin-id='community.api-studio'] .as-diff-empty {\n  padding: 20px 12px;\n  text-align: center;\n  font-size: 13.5px;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id='community.api-studio'] .as-diff-row {\n  display: flex;\n  align-items: flex-start;\n  gap: 8px;\n  padding: 7px 9px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  cursor: pointer;\n  transition:\n    border-color 120ms ease,\n    background-color 120ms ease;\n}\n\n[data-plugin-id='community.api-studio'] .as-diff-row:hover {\n  border-color: var(--ui-primary, #2563eb);\n}\n\n[data-plugin-id='community.api-studio'] .as-diff-row[data-checked='false'] {\n  opacity: 0.65;\n}\n\n[data-plugin-id='community.api-studio'] .as-diff-row input[type='checkbox'] {\n  margin-top: 2px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-diff-row-body {\n  display: flex;\n  flex-direction: column;\n  gap: 3px;\n  min-width: 0;\n  flex: 1;\n}\n\n[data-plugin-id='community.api-studio'] .as-diff-row-top {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  min-width: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-diff-row-name {\n  font-size: 13.5px;\n  font-weight: 600;\n  color: var(--ui-foreground, #141518);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  flex: 1;\n  min-width: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-diff-status {\n  font-size: 11.5px;\n  font-weight: 600;\n  padding: 1px 6px;\n  border-radius: 999px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-diff-row-url {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 12.5px;\n  color: var(--ui-muted-foreground, #595d66);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.api-studio'] .as-diff-changes {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px;\n  margin-top: 2px;\n}\n\n[data-plugin-id='community.api-studio'] .as-diff-chip {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  max-width: 100%;\n  padding: 1px 6px;\n  border-radius: 4px;\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f7f8fa);\n  color: var(--ui-foreground, #141518);\n  font-size: 12px;\n  font-family: var(--font-mono, ui-monospace, monospace);\n}\n\n[data-plugin-id='community.api-studio'] .as-diff-chip-val {\n  color: var(--ui-muted-foreground, #595d66);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  max-width: 240px;\n}\n\n[data-plugin-id='community.api-studio'] .as-diff-footer {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding-top: 4px;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  [data-plugin-id='community.api-studio'] .as-diff-tab,\n  [data-plugin-id='community.api-studio'] .as-diff-row {\n    transition: none;\n  }\n}\n";
+
+// examples/plugins/api-studio/src/client/styles/protocols.css
+var protocols_default = `/**
+ * @file examples/plugins/api-studio/src/client/styles/protocols.css
+ * @implementation API Studio GraphQL\u3001WebSocket \u4E0E SSE \u5B9E\u65F6\u534F\u8BAE\u8C03\u8BD5\u5DE5\u4F5C\u53F0\u6837\u5F0F\u3002
+ * @updated 2026-12-26
  */
-
-[data-plugin-id="community.api-studio"] .as-scope {
-  color: var(--ui-foreground, #141518);
-  font-family: var(--font-body, system-ui, -apple-system, sans-serif);
-  font-size: 13.5px;
-  line-height: 1.4;
-  box-sizing: border-box;
-}
-
-[data-plugin-id="community.api-studio"] .as-scope * {
-  box-sizing: border-box;
-}
-
-[data-plugin-id="community.api-studio"] .as-root {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  min-height: 360px;
-  min-width: 0;
-  background: var(--ui-background, #f4f5f8);
-  overflow: hidden;
-}
-
-/* \u2500\u2500 Top Bar (700px split-safe, single row, never wraps) \u2500\u2500 */
-
-[data-plugin-id="community.api-studio"] .as-topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  height: 44px;
-  padding: 0 12px;
-  border-bottom: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-card, #ffffff);
-  flex-shrink: 0;
-  white-space: nowrap;
-  overflow: visible;
-}
-
-[data-plugin-id="community.api-studio"] .as-topbar-group {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-brand {
-  font-weight: 600;
-  font-size: 14px;
-  letter-spacing: -0.01em;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--ui-foreground, #141518);
-}
-
-[data-plugin-id="community.api-studio"] .as-icon-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  height: 28px;
-  padding: 0 8px;
-  border-radius: var(--radius-sm, 6px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-card, #ffffff);
-  color: var(--ui-foreground, #141518);
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background-color 120ms ease, border-color 120ms ease;
-}
-
-[data-plugin-id="community.api-studio"] .as-icon-btn:hover {
-  background: var(--ui-accent, #e9ebef);
-}
-
-[data-plugin-id="community.api-studio"] .as-icon-btn[data-active="true"] {
-  border-color: var(--ui-primary, #2563eb);
-  color: var(--ui-primary, #2563eb);
-  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);
-}
-
-[data-plugin-id="community.api-studio"] .as-icon-btn[data-mock="running"] {
-  border-color: #16a34a;
-  color: #15803d;
-  background: color-mix(in srgb, #16a34a 12%, transparent);
-}
-
-[data-plugin-id="community.api-studio"] .as-env-select {
-  height: 28px;
-  max-width: 160px;
-  padding: 0 8px;
-  border-radius: var(--radius-sm, 6px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-card, #ffffff);
-  color: var(--ui-foreground, #141518);
-  font-size: 13px;
-  cursor: pointer;
-}
-
-[data-plugin-id="community.api-studio"] .as-dropdown-wrap {
-  position: relative;
-}
-
-[data-plugin-id="community.api-studio"] .as-dropdown-menu {
-  position: absolute;
-  top: 32px;
-  right: 0;
-  min-width: 224px;
-  padding: 4px;
-  border-radius: var(--radius-md, 8px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-card, #ffffff);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.14);
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-[data-plugin-id="community.api-studio"] .as-dropdown-item {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  width: 100%;
-  padding: 6px 8px;
-  border: none;
-  border-radius: var(--radius-sm, 5px);
-  background: transparent;
-  color: var(--ui-foreground, #141518);
-  font-size: 13px;
-  text-align: left;
-  cursor: pointer;
-}
-
-[data-plugin-id="community.api-studio"] .as-dropdown-item:hover {
-  background: var(--ui-accent, #e9ebef);
-}
-
-/* \u2500\u2500 Main Split Workspace \u2500\u2500 */
-
-[data-plugin-id="community.api-studio"] .as-body {
-  display: flex;
-  flex: 1;
-  min-height: 0;
-  min-width: 0;
-  overflow: hidden;
-}
-
-/* \u2500\u2500 Left Sidebar (~25%, collapsible) \u2500\u2500 */
-
-[data-plugin-id="community.api-studio"] .as-sidebar {
-  width: 24%;
-  min-width: 190px;
-  max-width: 290px;
-  display: flex;
-  flex-direction: column;
-  border-right: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-card, #ffffff);
-  min-height: 0;
-  flex-shrink: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-sidebar-search {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 7px 8px;
-  border-bottom: 1px solid var(--ui-border, #e4e5e9);
-}
-
-[data-plugin-id="community.api-studio"] .as-sidebar-list {
-  flex: 1;
-  overflow-y: auto;
-  overflow-x: hidden;
-  padding: 6px;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-[data-plugin-id="community.api-studio"] .as-virtual-spacer {
-  position: relative;
-  width: 100%;
-  flex-shrink: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-virtual-window {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  will-change: transform;
-}
-
-[data-plugin-id="community.api-studio"] .as-virtual-plain {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-}
-
-[data-plugin-id="community.api-studio"] .as-virtual-row {
-  height: 28px;
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  width: 100%;
-}
-
-[data-plugin-id="community.api-studio"] .as-virtual-row > .as-tree-row,
-[data-plugin-id="community.api-studio"] .as-virtual-row > .as-tree-ep-row,
-[data-plugin-id="community.api-studio"] .as-virtual-row > .as-tree-case-row {
-  width: 100%;
-  min-width: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-sidebar-footer {
-  padding: 6px 8px;
-  border-top: 1px solid var(--ui-border, #e4e5e9);
-  display: flex;
-  justify-content: center;
-}
-
-[data-plugin-id="community.api-studio"] .as-segmented {
-  display: inline-flex;
-  width: 100%;
-  padding: 2px;
-  border-radius: var(--radius-sm, 6px);
-  background: var(--ui-muted, #eceef3);
-  border: 1px solid var(--ui-border, #e4e5e9);
-}
-
-[data-plugin-id="community.api-studio"] .as-segmented-btn {
-  flex: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  padding: 3px 4px;
-  white-space: nowrap;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--ui-muted-foreground, #595d66);
-  font-size: 12.5px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-[data-plugin-id="community.api-studio"] .as-segmented-btn[data-active="true"] {
-  background: var(--ui-card, #ffffff);
-  color: var(--ui-foreground, #141518);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
-}
-
-[data-plugin-id="community.api-studio"] .as-tree-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-  padding: 4px 6px;
-  border-radius: 5px;
-  cursor: pointer;
-  min-width: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-tree-row:hover {
-  background: var(--ui-accent, #e9ebef);
-}
-
-[data-plugin-id="community.api-studio"] .as-tree-row[data-active="true"] {
-  background: color-mix(in srgb, var(--ui-primary, #2563eb) 12%, transparent);
-}
-
-[data-plugin-id="community.api-studio"] .as-tree-main {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-  flex: 1;
-}
-
-[data-plugin-id="community.api-studio"] .as-tree-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 13px;
-}
-
-[data-plugin-id="community.api-studio"] .as-hover-run {
-  opacity: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--ui-primary, #2563eb);
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-tree-row:hover .as-hover-run,
-[data-plugin-id="community.api-studio"] .as-tree-case-row:hover .as-hover-run {
-  opacity: 1;
-}
-
-[data-plugin-id="community.api-studio"] .as-hover-run:hover {
-  background: color-mix(in srgb, var(--ui-primary, #2563eb) 15%, transparent);
-}
-
-/* \u2500\u2500 Method Badges \u2500\u2500 */
-
-[data-plugin-id="community.api-studio"] .as-method {
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 11px;
-  font-weight: 700;
-  padding: 1px 4px;
-  border-radius: 4px;
-  flex-shrink: 0;
-  text-align: center;
-  min-width: 34px;
-}
-
-[data-plugin-id="community.api-studio"] .as-method[data-method="GET"] {
-  color: #15803d;
-  background: color-mix(in srgb, #16a34a 14%, transparent);
-}
-
-[data-plugin-id="community.api-studio"] .as-method[data-method="POST"] {
-  color: #b45309;
-  background: color-mix(in srgb, #f59e0b 16%, transparent);
-}
-
-[data-plugin-id="community.api-studio"] .as-method[data-method="PUT"] {
-  color: #1d4ed8;
-  background: color-mix(in srgb, #2563eb 14%, transparent);
-}
-
-[data-plugin-id="community.api-studio"] .as-method[data-method="PATCH"] {
-  color: #6d28d9;
-  background: color-mix(in srgb, #7c3aed 14%, transparent);
-}
-
-[data-plugin-id="community.api-studio"] .as-method[data-method="DELETE"] {
-  color: #b91c1c;
-  background: color-mix(in srgb, #dc2626 14%, transparent);
-}
-
-[data-plugin-id="community.api-studio"] .as-method[data-method="HEAD"],
-[data-plugin-id="community.api-studio"] .as-method[data-method="OPTIONS"] {
-  color: var(--ui-muted-foreground, #595d66);
-  background: var(--ui-muted, #eceef3);
-}
-
-/* \u2500\u2500 Right Pane: Tabs + Request / Response Split \u2500\u2500 */
-
-[data-plugin-id="community.api-studio"] .as-main {
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-[data-plugin-id="community.api-studio"] .as-tabbar {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 4px 8px 0;
-  border-bottom: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-muted, #eceef3);
-  overflow-x: auto;
-  flex-shrink: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-req-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  max-width: 190px;
-  padding: 5px 8px;
-  border: 1px solid transparent;
-  border-bottom: none;
-  border-radius: 6px 6px 0 0;
-  background: transparent;
-  color: var(--ui-muted-foreground, #595d66);
-  font-size: 13px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-[data-plugin-id="community.api-studio"] .as-req-tab[data-active="true"] {
-  background: var(--ui-card, #ffffff);
-  color: var(--ui-foreground, #141518);
-  border-color: var(--ui-border, #e4e5e9);
-  font-weight: 500;
-}
-
-[data-plugin-id="community.api-studio"] .as-dirty-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--ui-primary, #2563eb);
-  flex-shrink: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-workspace-split {
-  flex: 1;
-  min-height: 0;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-[data-plugin-id="community.api-studio"] .as-workspace-split[data-dir="horizontal"] {
-  flex-direction: row;
-}
-
-[data-plugin-id="community.api-studio"] .as-pane {
-  flex: 1;
-  min-height: 0;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  background: var(--ui-card, #ffffff);
-  overflow: hidden;
-}
-
-[data-plugin-id="community.api-studio"] .as-workspace-split[data-dir="vertical"] .as-pane + .as-pane {
-  border-top: 1px solid var(--ui-border, #e4e5e9);
-}
-
-[data-plugin-id="community.api-studio"] .as-workspace-split[data-dir="horizontal"] .as-pane + .as-pane {
-  border-left: 1px solid var(--ui-border, #e4e5e9);
-}
-
-/* \u2500\u2500 Request Bar & Template Chips \u2500\u2500 */
-
-[data-plugin-id="community.api-studio"] .as-url-bar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 10px 6px;
-  flex-shrink: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-method-select {
-  height: 30px;
-  padding: 0 6px;
-  border-radius: var(--radius-sm, 6px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-background, #f4f5f8);
-  color: var(--ui-foreground, #141518);
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 13px;
-  font-weight: 700;
-}
-
-[data-plugin-id="community.api-studio"] .as-var-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding: 0 10px 6px;
-}
-
-[data-plugin-id="community.api-studio"] .as-var-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 1px 6px;
-  border-radius: 999px;
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 12px;
-  background: color-mix(in srgb, var(--ui-primary, #2563eb) 11%, transparent);
-  color: var(--ui-primary, #2563eb);
-  border: 1px solid color-mix(in srgb, var(--ui-primary, #2563eb) 28%, transparent);
-}
-
-[data-plugin-id="community.api-studio"] .as-var-chip[data-resolved="false"] {
-  background: color-mix(in srgb, #dc2626 10%, transparent);
-  color: #b91c1c;
-  border-color: color-mix(in srgb, #dc2626 28%, transparent);
-}
-
-/* \u2500\u2500 Sub-tabs & Editors \u2500\u2500 */
-
-[data-plugin-id="community.api-studio"] .as-subtabs {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 0 10px;
-  border-bottom: 1px solid var(--ui-border, #e4e5e9);
-  flex-shrink: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-subtabs-left {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  overflow-x: auto;
-}
-
-[data-plugin-id="community.api-studio"] .as-subtab-btn {
-  padding: 6px 8px;
-  border: none;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  color: var(--ui-muted-foreground, #595d66);
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-[data-plugin-id="community.api-studio"] .as-subtab-btn[data-active="true"] {
-  color: var(--ui-foreground, #141518);
-  border-bottom-color: var(--ui-primary, #2563eb);
-}
-
-[data-plugin-id="community.api-studio"] .as-pane-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 8px 10px;
-}
-
-[data-plugin-id="community.api-studio"] .as-textarea {
-  width: 100%;
-  min-height: 110px;
-  height: 100%;
-  padding: 8px;
-  border-radius: var(--radius-sm, 6px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-background, #f4f5f8);
-  color: var(--ui-foreground, #141518);
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 13px;
-  resize: vertical;
-}
-
-[data-plugin-id="community.api-studio"] .as-rules-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 4px 10px;
-  border-top: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-background, #f4f5f8);
-  color: var(--ui-muted-foreground, #595d66);
-  font-size: 12.5px;
-  flex-shrink: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* \u2500\u2500 Response & Diagnostic Bar \u2500\u2500 */
-
-[data-plugin-id="community.api-studio"] .as-diag-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 6px 10px;
-  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 11%, transparent);
-  border-bottom: 1px solid color-mix(in srgb, var(--ui-destructive, #dc2626) 30%, transparent);
-  color: color-mix(in srgb, var(--ui-destructive, #dc2626) 76%, var(--ui-foreground, #141518));
-  border-radius: 6px;
-  font-size: 13px;
-  flex-shrink: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-resp-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 6px 10px;
-  border-bottom: 1px solid var(--ui-border, #e4e5e9);
-  flex-shrink: 0;
-  flex-wrap: wrap;
-}
-
-[data-plugin-id="community.api-studio"] .as-kv-grid {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-[data-plugin-id="community.api-studio"] .as-kv-row {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-
-/* \u2500\u2500 Modals \u2500\u2500 */
-
-[data-plugin-id="community.api-studio"] .as-modal-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgb(0 0 0 / 0.45);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 80;
-  padding: 16px;
-}
-
-[data-plugin-id="community.api-studio"] .as-modal {
-  width: 100%;
-  max-width: 580px;
-  max-height: 85vh;
-  display: flex;
-  flex-direction: column;
-  border-radius: var(--radius-md, 10px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-card, #ffffff);
-  box-shadow: 0 20px 50px rgb(0 0 0 / 0.25);
-  overflow: hidden;
-}
-
-[data-plugin-id="community.api-studio"] .as-modal-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--ui-border, #e4e5e9);
-  font-weight: 600;
-  font-size: 14.5px;
-}
-
-[data-plugin-id="community.api-studio"] .as-modal-body {
-  padding: 12px 14px;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-/* \u2500\u2500 Status Bar Slot (Minimal / Hidden when Mock Idle) \u2500\u2500 */
-
-[data-plugin-id="community.api-studio"] .as-status-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 20px;
-  padding: 0 7px;
-  border: 1px solid transparent;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--ui-muted-foreground, #595d66);
-  font-size: 12.5px;
-  cursor: pointer;
-}
-
-[data-plugin-id="community.api-studio"] .as-status-pill[data-running="true"] {
-  color: #15803d;
-  background: color-mix(in srgb, #16a34a 14%, transparent);
-  border-color: color-mix(in srgb, #16a34a 35%, transparent);
-  font-weight: 600;
-}
-
-[data-plugin-id="community.api-studio"] .as-mock-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #16a34a;
-}
-
-@keyframes as-spin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-}
-
-[data-plugin-id="community.api-studio"] .as-spin {
-  animation: as-spin 1s linear infinite;
-}
-
-/* \u2500\u2500 Doc / Debug Mode Switcher \u2500\u2500 */
-
-[data-plugin-id="community.api-studio"] .as-mode-switch {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px;
-  margin-left: 4px;
-  border-radius: var(--radius-sm, 6px);
-  background: var(--ui-muted, #eceef3);
-  border: 1px solid var(--ui-border, #e4e5e9);
-}
-
-[data-plugin-id="community.api-studio"] .as-mode-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 20px;
-  padding: 0 7px;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--ui-muted-foreground, #595d66);
-  font-size: 12.5px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color 120ms ease, color 120ms ease;
-}
-
-[data-plugin-id="community.api-studio"] .as-mode-btn:hover {
-  color: var(--ui-foreground, #141518);
-}
-
-[data-plugin-id="community.api-studio"] .as-mode-btn[data-active="true"] {
-  background: var(--ui-card, #ffffff);
-  color: var(--ui-foreground, #141518);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
-}
-
-/* \u2500\u2500 Doc Mode Two-Pane Layout (Doc + Collapsible Try-It-Out Drawer) \u2500\u2500 */
-
-[data-plugin-id="community.api-studio"] .as-doc-layout {
-  display: flex;
-  flex: 1;
-  min-height: 0;
-  min-width: 0;
-  overflow: hidden;
-  background: var(--ui-background, #f4f5f8);
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-pane {
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  overflow-y: auto;
-  background: var(--ui-card, #ffffff);
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-inner {
-  max-width: 960px;
-  width: 100%;
-  margin: 0 auto;
-  padding: 20px 28px 36px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-breadcrumb {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  color: var(--ui-muted-foreground, #595d66);
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-crumb-sep {
-  opacity: 0.5;
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-title {
-  margin: 0;
-  font-size: 20px;
-  font-weight: 650;
-  line-height: 1.3;
-  letter-spacing: -0.015em;
-  color: var(--ui-foreground, #141518);
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-deprecated {
-  font-size: 11.5px;
-  font-weight: 600;
-  padding: 1px 6px;
-  border-radius: 999px;
-  color: var(--ui-warning, #b45309);
-  background: color-mix(in srgb, var(--ui-warning, #f59e0b) 14%, transparent);
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-pathbar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 10px;
-  border-radius: var(--radius-md, 8px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-muted, #f6f7f9);
-  min-width: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-url {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 13.5px;
-  color: var(--ui-foreground, #141518);
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-copy-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  border: none;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--ui-muted-foreground, #595d66);
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-copy-btn:hover {
-  background: var(--ui-accent, #e9ebef);
-  color: var(--ui-foreground, #141518);
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-desc {
-  margin: 0;
-  font-size: 14px;
-  line-height: 1.6;
-  color: var(--ui-muted-foreground, #595d66);
-  white-space: pre-wrap;
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-section {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-top: 4px;
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-h2 {
-  margin: 0;
-  font-size: 15.5px;
-  font-weight: 650;
-  color: var(--ui-foreground, #141518);
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-empty-hint {
-  margin: 0;
-  font-size: 13.5px;
-  color: var(--ui-muted-foreground, #595d66);
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-card {
-  border: 1px solid var(--ui-border, #e4e5e9);
-  border-radius: var(--radius-md, 8px);
-  background: var(--ui-card, #ffffff);
-  overflow: hidden;
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-card-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  padding: 8px 12px;
-  border: none;
-  background: var(--ui-muted, #f7f8fa);
-  color: var(--ui-foreground, #141518);
-  font-size: 13.5px;
-  font-weight: 600;
-  cursor: pointer;
-  text-align: left;
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-card-head:hover {
-  background: var(--ui-accent, #eceef2);
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-card-title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 8px 12px;
-  background: var(--ui-muted, #f7f8fa);
-  border-bottom: 1px solid var(--ui-border, #e4e5e9);
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--ui-foreground, #141518);
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-card-head-left {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-card-badges {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-card-body {
-  padding: 10px 12px;
-  border-top: 1px solid var(--ui-border, #e4e5e9);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-chip-muted {
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 12px;
-  font-weight: 500;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--ui-accent, #eceef3);
-  color: var(--ui-muted-foreground, #595d66);
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-sec-item {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-sec-text {
-  margin: 0;
-  font-size: 13.5px;
-  color: var(--ui-foreground, #141518);
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-sec-example {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  font-size: 13px;
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-sec-example code {
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 12.5px;
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: var(--ui-muted, #f3f4f6);
-  color: var(--ui-foreground, #141518);
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-param-list {
-  display: flex;
-  flex-direction: column;
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-param-row {
-  padding: 9px 12px;
-  border-bottom: 1px solid var(--ui-border, #e4e5e9);
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-param-row:last-child {
-  border-bottom: none;
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-param-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-param-main {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 7px;
-  min-width: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-param-name {
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 13px;
-  font-weight: 600;
-  padding: 1px 6px;
-  border-radius: 4px;
-  color: var(--ui-info, #0284c7);
-  background: color-mix(in srgb, var(--ui-info, #0284c7) 10%, transparent);
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-param-type {
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 12.5px;
-  color: var(--ui-muted-foreground, #595d66);
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-param-req {
-  font-size: 12.5px;
-  font-weight: 500;
-  flex-shrink: 0;
-  color: var(--ui-muted-foreground, #6b7280);
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-param-req[data-required="true"] {
-  color: var(--ui-warning, #d97706);
-  font-weight: 600;
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-param-desc {
-  margin: 0;
-  font-size: 13px;
-  color: var(--ui-muted-foreground, #595d66);
-  line-height: 1.5;
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-param-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin-top: 2px;
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-meta-chip {
-  font-size: 12px;
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: var(--ui-muted, #f3f4f6);
-  color: var(--ui-muted-foreground, #595d66);
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-meta-chip code {
-  font-family: var(--font-mono, ui-monospace, monospace);
-  color: var(--ui-foreground, #141518);
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-body-desc {
-  margin: 0;
-  padding: 8px 12px 0;
-  font-size: 13px;
-  color: var(--ui-muted-foreground, #595d66);
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-schema-wrap {
-  padding: 8px;
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-resp-tabs {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-resp-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 9px;
-  border-radius: var(--radius-sm, 6px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-card, #ffffff);
-  color: var(--ui-foreground, #141518);
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  max-width: 220px;
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-resp-pill:hover {
-  background: var(--ui-accent, #eceef3);
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-resp-pill[data-active="true"] {
-  border-color: var(--ui-primary, #2563eb);
-  background: color-mix(in srgb, var(--ui-primary, #2563eb) 8%, transparent);
-  color: var(--ui-primary, #2563eb);
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-resp-pill-desc {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 400;
-  opacity: 0.8;
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-status-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  background: var(--ui-muted-foreground, #6b7280);
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-status-dot[data-tone="2xx"] {
-  background: var(--ui-success, #16a34a);
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-status-dot[data-tone="3xx"] {
-  background: var(--ui-info, #0284c7);
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-status-dot[data-tone="4xx"] {
-  background: var(--ui-warning, #d97706);
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-status-dot[data-tone="5xx"] {
-  background: var(--ui-destructive, #dc2626);
-}
-
-/* \u2500\u2500 Collapsible Right-Hand Try-It-Out Drawer \u2500\u2500 */
-
-[data-plugin-id="community.api-studio"] .as-tryit-drawer {
-  width: 39%;
-  min-width: 290px;
-  max-width: 440px;
-  display: flex;
-  flex-direction: column;
-  border-left: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-card, #ffffff);
-  min-height: 0;
-  flex-shrink: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-tryit-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--ui-border, #e4e5e9);
-  flex-shrink: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-tryit-title {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--ui-foreground, #141518);
-}
-
-[data-plugin-id="community.api-studio"] .as-tryit-sendbar {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--ui-border, #e4e5e9);
-  flex-shrink: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-tryit-inputs {
-  flex: 1;
-  min-height: 110px;
-  overflow-y: auto;
-  padding: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-[data-plugin-id="community.api-studio"] .as-tryit-section {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-[data-plugin-id="community.api-studio"] .as-tryit-sec-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--ui-foreground, #141518);
-}
-
-[data-plugin-id="community.api-studio"] .as-tryit-mini-select {
-  height: 22px;
-  padding: 0 6px;
-  border-radius: 4px;
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-card, #ffffff);
-  color: var(--ui-foreground, #141518);
-  font-size: 12.5px;
-}
-
-[data-plugin-id="community.api-studio"] .as-tryit-auth-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-[data-plugin-id="community.api-studio"] .as-tryit-auth-row,
-[data-plugin-id="community.api-studio"] .as-tryit-kv-row {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-
-[data-plugin-id="community.api-studio"] .as-tryit-link-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  border: none;
-  background: transparent;
-  color: var(--ui-primary, #2563eb);
-  font-size: 12.5px;
-  font-weight: 500;
-  cursor: pointer;
-  padding: 2px 4px;
-  border-radius: 4px;
-}
-
-[data-plugin-id="community.api-studio"] .as-tryit-link-btn:hover {
-  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);
-}
-
-[data-plugin-id="community.api-studio"] .as-tryit-del-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--ui-muted-foreground, #6b7280);
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-tryit-del-btn:hover {
-  background: var(--ui-accent, #e9ebef);
-  color: var(--ui-foreground, #141518);
-}
-
-[data-plugin-id="community.api-studio"] .as-tryit-textarea {
-  width: 100%;
-  padding: 7px 8px;
-  border-radius: var(--radius-sm, 6px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-background, #f8f9fb);
-  color: var(--ui-foreground, #141518);
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 12.5px;
-  line-height: 1.45;
-  resize: vertical;
-}
-
-[data-plugin-id="community.api-studio"] .as-tryit-resp {
-  display: flex;
-  flex-direction: column;
-  border-top: 1px solid var(--ui-border, #e4e5e9);
-  height: 46%;
-  min-height: 170px;
-  flex-shrink: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-tryit-resp-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 5px 10px;
-  border-bottom: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-muted, #f7f8fa);
-  flex-shrink: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-tryit-resp-tabs {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-[data-plugin-id="community.api-studio"] .as-tryit-resp-tabs::-webkit-scrollbar {
-  display: none;
-}
-
-[data-plugin-id="community.api-studio"] .as-tryit-tab {
-  border: none;
-  background: transparent;
-  color: var(--ui-muted-foreground, #595d66);
-  font-size: 12px;
-  font-weight: 500;
-  padding: 2px 6px;
-  border-radius: 4px;
-  cursor: pointer;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-tryit-tab[data-active="true"] {
-  background: var(--ui-card, #ffffff);
-  color: var(--ui-foreground, #141518);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
-}
-
-[data-plugin-id="community.api-studio"] .as-tryit-resp-meta {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11.5px;
-  white-space: nowrap;
-  flex-shrink: 0;
-  font-variant-numeric: tabular-nums;
-}
-
-[data-plugin-id="community.api-studio"] .as-tryit-resp-body {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-[data-plugin-id="community.api-studio"] .as-tryit-resp-empty {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  font-size: 13px;
-  color: var(--ui-muted-foreground, #6b7280);
-  padding: 16px;
-}
-
-[data-plugin-id="community.api-studio"] .as-tryit-err-strip {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 6px 8px;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 10%, transparent);
-  color: var(--ui-destructive, #dc2626);
-  font-size: 12.5px;
-}
-
-[data-plugin-id="community.api-studio"] .as-tryit-err-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-[data-plugin-id="community.api-studio"] .as-tryit-headers-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-[data-plugin-id="community.api-studio"] .as-tryit-header-row {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  padding: 3px 4px;
-  border-bottom: 1px solid var(--ui-border, #e4e5e9);
-  font-size: 12.5px;
-}
-
-[data-plugin-id="community.api-studio"] .as-tryit-header-k {
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-weight: 600;
-  color: var(--ui-foreground, #141518);
-  flex-shrink: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-tryit-header-v {
-  font-family: var(--font-mono, ui-monospace, monospace);
-  color: var(--ui-muted-foreground, #595d66);
-  word-break: break-all;
-}
-
-/* \u2500\u2500 Step 3: Doc Top Actions, Cookie Table & Sidebar Shortcut Search \u2500\u2500 */
-
-[data-plugin-id="community.api-studio"] .as-root:focus {
-  outline: none;
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-toprow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-top-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-sidebar-search-wrap {
-  position: relative;
-  display: flex;
-  align-items: center;
-  flex: 1;
-  min-width: 0;
-  height: 28px;
-  padding: 0 6px;
-  border-radius: var(--radius-sm, 6px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-background, #f4f5f8);
-  gap: 5px;
-  transition: border-color 120ms ease, background-color 120ms ease;
-}
-
-[data-plugin-id="community.api-studio"] .as-sidebar-search-wrap:focus-within {
-  border-color: var(--ui-ring, var(--ui-primary, #2563eb));
-  background: var(--ui-card, #ffffff);
-}
-
-[data-plugin-id="community.api-studio"] .as-sidebar-search-icon {
-  color: var(--ui-muted-foreground, #6b7280);
-  flex-shrink: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-sidebar-search-input {
-  flex: 1;
-  min-width: 0;
-  border: none;
-  background: transparent;
-  color: var(--ui-foreground, #141518);
-  font-size: 13px;
-  outline: none;
-}
-
-[data-plugin-id="community.api-studio"] .as-sidebar-search-input::placeholder {
-  color: var(--ui-muted-foreground, #6b7280);
-}
-
-[data-plugin-id="community.api-studio"] .as-kbd-hint {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 18px;
-  padding: 0 4px;
-  border-radius: 4px;
-  border: 1px solid var(--ui-border, #d8dbe2);
-  background: var(--ui-card, #ffffff);
-  color: var(--ui-muted-foreground, #6b7280);
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 11px;
-  line-height: 1;
-  flex-shrink: 0;
-  pointer-events: none;
-}
-
-[data-plugin-id="community.api-studio"] .as-cookie-table-wrap {
-  width: 100%;
-  overflow-x: auto;
-  border: 1px solid var(--ui-border, #e4e5e9);
-  border-radius: var(--radius-sm, 6px);
-}
-
-[data-plugin-id="community.api-studio"] .as-cookie-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-
-[data-plugin-id="community.api-studio"] .as-cookie-table th,
-[data-plugin-id="community.api-studio"] .as-cookie-table td {
-  text-align: left;
-  padding: 5px 8px;
-  border-bottom: 1px solid var(--ui-border, #e4e5e9);
-  vertical-align: top;
-}
-
-[data-plugin-id="community.api-studio"] .as-cookie-table th {
-  background: var(--ui-muted, #f7f8fa);
-  color: var(--ui-muted-foreground, #595d66);
-  font-weight: 600;
-  font-size: 12px;
-}
-
-[data-plugin-id="community.api-studio"] .as-cookie-table tbody tr:last-child td {
-  border-bottom: none;
-}
-
-[data-plugin-id="community.api-studio"] .as-cookie-val {
-  max-width: 240px;
-  word-break: break-all;
-  font-family: var(--font-mono, ui-monospace, monospace);
-}
-
-[data-plugin-id="community.api-studio"] .as-cookie-flags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-/* \u2500\u2500 Step 3.5: Collection Overview, Multi-Server, Code Samples, Pretty/Raw \u2500\u2500 */
-
-[data-plugin-id="community.api-studio"] .as-doc-overview {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  padding: 8px 10px;
-  border-radius: var(--radius-sm, 6px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-muted, #f4f5f7);
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-overview-main {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  flex: 1 1 220px;
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-overview-name {
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--ui-foreground, #141518);
-  white-space: nowrap;
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-version-badge {
-  font-size: 12px;
-  font-weight: 600;
-  font-family: var(--font-mono, ui-monospace, monospace);
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--ui-primary, #2563eb) 12%, transparent);
-  color: var(--ui-primary, #2563eb);
-  white-space: nowrap;
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-overview-desc {
-  font-size: 13px;
-  color: var(--ui-muted-foreground, #595d66);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-width: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-server-picker {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12.5px;
-  flex-shrink: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-server-select {
-  height: 24px;
-  max-width: 260px;
-  padding: 0 6px;
-  border-radius: 4px;
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-card, #ffffff);
-  color: var(--ui-foreground, #141518);
-  font-size: 12.5px;
-  font-family: var(--font-mono, ui-monospace, monospace);
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-mini-seg {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px;
-  border-radius: 5px;
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-muted, #f4f5f7);
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-mini-seg-btn {
-  border: none;
-  background: transparent;
-  color: var(--ui-muted-foreground, #595d66);
-  font-size: 12px;
-  font-weight: 500;
-  padding: 2px 7px;
-  border-radius: 4px;
-  cursor: pointer;
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-mini-seg-btn[data-active="true"] {
-  background: var(--ui-card, #ffffff);
-  color: var(--ui-foreground, #141518);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-example-box {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-auto-hint {
-  display: flex;
-  justify-content: flex-end;
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-sec-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-code-tabs {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-code-tab {
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-card, #ffffff);
-  color: var(--ui-muted-foreground, #595d66);
-  font-size: 12.5px;
-  font-weight: 500;
-  padding: 3px 8px;
-  border-radius: var(--radius-sm, 6px);
-  cursor: pointer;
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-code-tab:hover {
-  background: var(--ui-accent, #eceef3);
-  color: var(--ui-foreground, #141518);
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-code-tab[data-active="true"] {
-  border-color: var(--ui-primary, #2563eb);
-  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);
-  color: var(--ui-primary, #2563eb);
-}
-
-[data-plugin-id="community.api-studio"] .as-tryit-body-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-[data-plugin-id="community.api-studio"] .as-tryit-body-toolbar {
-  display: flex;
-  justify-content: flex-end;
-}
-
-/* \u2500\u2500 UX Polish: Missing Semantic Classes, Focus-Visible Rings, Tabular Numerals & Reduced Motion \u2500\u2500 */
-
-[data-plugin-id="community.api-studio"] .as-muted {
-  color: var(--ui-muted-foreground, #595d66);
-}
-
-[data-plugin-id="community.api-studio"] .as-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 24px;
-  color: var(--ui-muted-foreground, #595d66);
-}
-
-[data-plugin-id="community.api-studio"] .as-sidebar-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 24px 12px;
-  text-align: center;
-}
-
-[data-plugin-id="community.api-studio"] .as-sidebar-empty-text {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--ui-muted-foreground, #595d66);
-}
-
-[data-plugin-id="community.api-studio"] .as-search-clear-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--ui-muted-foreground, #595d66);
-  cursor: pointer;
-  flex-shrink: 0;
-  transition: background-color 120ms ease, color 120ms ease;
-}
-
-[data-plugin-id="community.api-studio"] .as-search-clear-btn:hover {
-  background: var(--ui-accent, #e9ebef);
-  color: var(--ui-foreground, #141518);
-}
-
-[data-plugin-id="community.api-studio"] .as-status-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 1px 6px;
-  border-radius: 999px;
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 12px;
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.4;
-}
-
-[data-plugin-id="community.api-studio"] .as-status-badge[data-tone="ok"] {
-  color: var(--ui-success, #15803d);
-  background: color-mix(in srgb, var(--ui-success, #16a34a) 14%, transparent);
-}
-
-[data-plugin-id="community.api-studio"] .as-status-badge[data-tone="warn"] {
-  color: var(--ui-warning, #b45309);
-  background: color-mix(in srgb, var(--ui-warning, #f59e0b) 16%, transparent);
-}
-
-[data-plugin-id="community.api-studio"] .as-status-badge[data-tone="err"] {
-  color: var(--ui-destructive, #b91c1c);
-  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 14%, transparent);
-}
-
-[data-plugin-id="community.api-studio"] .as-tree-toggle {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-  flex: 1;
-  border: none;
-  padding: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-[data-plugin-id="community.api-studio"] .as-tree-item-btn {
-  width: 100%;
-  border: none;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-}
-
-[data-plugin-id="community.api-studio"] .as-modal:focus {
-  outline: none;
-}
-
-[data-plugin-id="community.api-studio"] .as-tryit-resp-meta,
-[data-plugin-id="community.api-studio"] .as-resp-meta,
-[data-plugin-id="community.api-studio"] .as-doc-resp-pill,
-[data-plugin-id="community.api-studio"] .as-doc-chip-muted,
-[data-plugin-id="community.api-studio"] .as-status-pill {
-  font-variant-numeric: tabular-nums;
-}
-
-[data-plugin-id="community.api-studio"] .as-icon-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-  pointer-events: none;
-}
-
-[data-plugin-id="community.api-studio"] .as-tree-row,
-[data-plugin-id="community.api-studio"] .as-dropdown-item,
-[data-plugin-id="community.api-studio"] .as-segmented-btn,
-[data-plugin-id="community.api-studio"] .as-subtab-btn,
-[data-plugin-id="community.api-studio"] .as-doc-card-head,
-[data-plugin-id="community.api-studio"] .as-doc-copy-btn,
-[data-plugin-id="community.api-studio"] .as-doc-resp-pill,
-[data-plugin-id="community.api-studio"] .as-doc-code-tab,
-[data-plugin-id="community.api-studio"] .as-doc-mini-seg-btn,
-[data-plugin-id="community.api-studio"] .as-tryit-tab,
-[data-plugin-id="community.api-studio"] .as-tryit-link-btn,
-[data-plugin-id="community.api-studio"] .as-tryit-del-btn {
-  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
-}
-
-[data-plugin-id="community.api-studio"] .as-tree-row:focus-within .as-hover-run,
-[data-plugin-id="community.api-studio"] .as-tree-case-row:focus-within .as-hover-run {
-  opacity: 1;
-}
-
-[data-plugin-id="community.api-studio"] :is(
-  .as-icon-btn,
-  .as-mode-btn,
-  .as-segmented-btn,
-  .as-subtab-btn,
-  .as-dropdown-item,
-  .as-tree-row,
-  .as-tree-toggle,
-  .as-hover-run,
-  .as-req-tab,
-  .as-env-select,
-  .as-method-select,
-  .as-doc-server-select,
-  .as-doc-copy-btn,
-  .as-doc-card-head,
-  .as-doc-resp-pill,
-  .as-doc-code-tab,
-  .as-doc-mini-seg-btn,
-  .as-tryit-mini-select,
-  .as-tryit-link-btn,
-  .as-tryit-del-btn,
-  .as-tryit-tab,
-  .as-search-clear-btn,
-  .as-hub-jump-btn,
-  .as-hub-cat-btn,
-  .as-import-url-input,
-  .as-export-fmt-btn,
-  .as-runner-row,
-  .as-status-pill,
-  .as-textarea,
-  .as-tryit-textarea
-):focus-visible {
-  outline: 2px solid var(--ui-ring, var(--ui-primary, #2563eb));
-  outline-offset: 1px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  [data-plugin-id="community.api-studio"] .as-spin {
-    animation: none;
-  }
-  [data-plugin-id="community.api-studio"] * {
-    transition-duration: 0.01ms !important;
-  }
-}
-
-/* \u2500\u2500 API Hub Public Template Library Modal \u2500\u2500 */
-
-[data-plugin-id="community.api-studio"] .as-modal--wide {
-  max-width: 720px;
-}
-
-[data-plugin-id="community.api-studio"] .as-hub-jump-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 8px;
-  border-radius: var(--radius-sm, 6px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-background, #f4f5f8);
-  color: var(--ui-foreground, #141518);
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color 120ms ease, border-color 120ms ease;
-}
-
-[data-plugin-id="community.api-studio"] .as-hub-jump-btn:hover {
-  background: var(--ui-accent, #e9ebef);
-}
-
-[data-plugin-id="community.api-studio"] .as-hub-toolbar {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-[data-plugin-id="community.api-studio"] .as-hub-search {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  height: 30px;
-  padding: 0 8px;
-  border-radius: var(--radius-sm, 6px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-background, #f4f5f8);
-  color: var(--ui-muted-foreground, #595d66);
-}
-
-[data-plugin-id="community.api-studio"] .as-hub-search:focus-within {
-  outline: 2px solid var(--ui-ring, var(--ui-primary, #2563eb));
-  outline-offset: 1px;
-}
-
-[data-plugin-id="community.api-studio"] .as-hub-search input {
-  flex: 1;
-  min-width: 0;
-  border: none;
-  outline: none;
-  background: transparent;
-  color: var(--ui-foreground, #141518);
-  font-size: 13.5px;
-}
-
-[data-plugin-id="community.api-studio"] .as-hub-cats {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-[data-plugin-id="community.api-studio"] .as-hub-cat-btn {
-  height: 24px;
-  padding: 0 10px;
-  border-radius: 999px;
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: transparent;
-  color: var(--ui-muted-foreground, #595d66);
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
-}
-
-[data-plugin-id="community.api-studio"] .as-hub-cat-btn:hover {
-  color: var(--ui-foreground, #141518);
-  background: var(--ui-accent, #eceef3);
-}
-
-[data-plugin-id="community.api-studio"] .as-hub-cat-btn[data-active="true"] {
-  background: var(--ui-foreground, #141518);
-  color: var(--ui-card, #ffffff);
-  border-color: var(--ui-foreground, #141518);
-}
-
-[data-plugin-id="community.api-studio"] .as-hub-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
-@media (max-width: 600px) {
-  [data-plugin-id="community.api-studio"] .as-hub-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-[data-plugin-id="community.api-studio"] .as-hub-card {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  gap: 8px;
-  padding: 11px 12px;
-  border-radius: var(--radius-md, 8px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-background, #f7f8fa);
-  transition: border-color 120ms ease, box-shadow 120ms ease;
-}
-
-[data-plugin-id="community.api-studio"] .as-hub-card:hover {
-  border-color: color-mix(in srgb, var(--ui-foreground, #141518) 25%, var(--ui-border, #e4e5e9));
-}
-
-[data-plugin-id="community.api-studio"] .as-hub-card-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-[data-plugin-id="community.api-studio"] .as-hub-card-title-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-hub-provider {
-  font-size: 12px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--ui-muted-foreground, #595d66);
-}
-
-[data-plugin-id="community.api-studio"] .as-hub-title {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--ui-foreground, #141518);
-  line-height: 1.3;
-}
-
-[data-plugin-id="community.api-studio"] .as-hub-badges {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 4px;
-  flex-shrink: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-hub-version {
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 11.5px;
-  padding: 1px 5px;
-  border-radius: 4px;
-  border: 1px solid var(--ui-border, #e4e5e9);
-  color: var(--ui-muted-foreground, #595d66);
-  background: var(--ui-card, #ffffff);
-}
-
-[data-plugin-id="community.api-studio"] .as-hub-imported {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  font-size: 11.5px;
-  font-weight: 600;
-  padding: 1px 6px;
-  border-radius: 999px;
-  color: var(--ui-success, #15803d);
-  background: color-mix(in srgb, var(--ui-success, #16a34a) 14%, transparent);
-}
-
-[data-plugin-id="community.api-studio"] .as-hub-desc {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--ui-muted-foreground, #595d66);
-}
-
-[data-plugin-id="community.api-studio"] .as-hub-meta {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  min-width: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-hub-baseurl {
-  display: block;
-  flex: 1 1 160px;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 12px;
-  padding: 3px 6px;
-  border-radius: 4px;
-  background: var(--ui-card, #ffffff);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  color: var(--ui-muted-foreground, #595d66);
-}
-
-[data-plugin-id="community.api-studio"] .as-hub-hint {
-  margin: 0;
-  font-size: 12.5px;
-  color: var(--ui-muted-foreground, #595d66);
-  line-height: 1.45;
-}
-
-[data-plugin-id="community.api-studio"] .as-hub-error-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  padding: 8px 10px;
-  border-radius: var(--radius-sm, 6px);
-  border: 1px solid color-mix(in srgb, var(--ui-destructive, #dc2626) 40%, var(--ui-border, #e4e5e9));
-  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 8%, var(--ui-card, #ffffff));
-  color: var(--ui-foreground, #141518);
-  font-size: 12.5px;
-}
-
-[data-plugin-id="community.api-studio"] .as-hub-error-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  flex: 1 1 240px;
-}
-
-[data-plugin-id="community.api-studio"] .as-hub-error-copy strong {
-  color: var(--ui-destructive, #dc2626);
-  font-size: 12.5px;
-}
-
-[data-plugin-id="community.api-studio"] .as-hub-error-copy span {
-  color: var(--ui-muted-foreground, #595d66);
-  word-break: break-word;
-}
-
-[data-plugin-id="community.api-studio"] .as-hub-official-meta {
-  display: inline-flex;
-  align-items: center;
-  font-size: 11.5px;
-  font-variant-numeric: tabular-nums;
-  padding: 1px 6px;
-  border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--ui-primary, #2563eb) 28%, var(--ui-border, #e4e5e9));
-  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);
-  color: var(--ui-primary, #2563eb);
-  white-space: nowrap;
-}
-
-[data-plugin-id="community.api-studio"] .as-hub-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: auto;
-  padding-top: 4px;
-}
-
-[data-plugin-id="community.api-studio"] .as-hub-actions {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-left: auto;
-}
-
-[data-plugin-id="community.api-studio"] .as-hub-stats {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 12.5px;
-  color: var(--ui-muted-foreground, #595d66);
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-[data-plugin-id="community.api-studio"] .as-hub-stat-count {
-  font-variant-numeric: tabular-nums;
-  font-weight: 500;
-  color: var(--ui-foreground, #141518);
-}
-
-[data-plugin-id="community.api-studio"] .as-hub-empty {
-  padding: 28px 16px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-}
-
-/* \u2500\u2500 Remote URL Import & Whole-Collection Export Modals \u2500\u2500 */
-
-[data-plugin-id="community.api-studio"] .as-import-url-box {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 10px 12px;
-  border-radius: var(--radius-md, 8px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-background, #f7f8fa);
-}
-
-[data-plugin-id="community.api-studio"] .as-import-url-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--ui-foreground, #141518);
-}
-
-[data-plugin-id="community.api-studio"] .as-import-url-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-[data-plugin-id="community.api-studio"] .as-import-url-input {
-  flex: 1;
-  min-width: 0;
-  height: 28px;
-  padding: 0 9px;
-  border-radius: var(--radius-sm, 6px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-card, #ffffff);
-  color: var(--ui-foreground, #141518);
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 13px;
-}
-
-[data-plugin-id="community.api-studio"] .as-import-url-input:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-[data-plugin-id="community.api-studio"] .as-import-divider {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12.5px;
-  color: var(--ui-muted-foreground, #595d66);
-}
-
-[data-plugin-id="community.api-studio"] .as-import-divider::before,
-[data-plugin-id="community.api-studio"] .as-import-divider::after {
-  content: '';
-  flex: 1;
-  height: 1px;
-  background: var(--ui-border, #e4e5e9);
-}
-
-[data-plugin-id="community.api-studio"] .as-export-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-[data-plugin-id="community.api-studio"] .as-export-meta {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 8px;
-  font-size: 14px;
-  color: var(--ui-foreground, #141518);
-}
-
-[data-plugin-id="community.api-studio"] .as-export-meta span {
-  font-size: 12.5px;
-  font-variant-numeric: tabular-nums;
-  color: var(--ui-muted-foreground, #595d66);
-}
-
-[data-plugin-id="community.api-studio"] .as-export-tabs {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px;
-  border-radius: var(--radius-sm, 6px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-background, #f4f5f8);
-}
-
-[data-plugin-id="community.api-studio"] .as-export-fmt-btn {
-  height: 24px;
-  padding: 0 10px;
-  border-radius: 5px;
-  border: none;
-  background: transparent;
-  color: var(--ui-muted-foreground, #595d66);
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color 120ms ease, color 120ms ease;
-}
-
-[data-plugin-id="community.api-studio"] .as-export-fmt-btn:hover {
-  color: var(--ui-foreground, #141518);
-}
-
-[data-plugin-id="community.api-studio"] .as-export-fmt-btn[data-active="true"] {
-  background: var(--ui-card, #ffffff);
-  color: var(--ui-foreground, #141518);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
-}
-
-[data-plugin-id="community.api-studio"] .as-export-note {
-  display: flex;
-  align-items: flex-start;
-  gap: 7px;
-  padding: 8px 10px;
-  border-radius: var(--radius-sm, 6px);
-  border: 1px solid color-mix(in srgb, var(--ui-success, #16a34a) 30%, var(--ui-border, #e4e5e9));
-  background: color-mix(in srgb, var(--ui-success, #16a34a) 8%, var(--ui-background, #f7f8fa));
-  color: var(--ui-foreground, #141518);
-  font-size: 13px;
-  line-height: 1.45;
-}
-
-[data-plugin-id="community.api-studio"] .as-export-note svg {
-  flex-shrink: 0;
-  margin-top: 1px;
-  color: var(--ui-success, #15803d);
-}
-
-[data-plugin-id="community.api-studio"] .as-export-preview {
-  margin: 0;
-  max-height: 340px;
-  overflow: auto;
-  padding: 10px 12px;
-  border-radius: var(--radius-sm, 6px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-background, #f7f8fa);
-  color: var(--ui-foreground, #141518);
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 13px;
-  line-height: 1.5;
-  white-space: pre;
-}
-
-/* \u2500\u2500 Environment Toolbar & Collection Runner Enhancements \u2500\u2500 */
-
-[data-plugin-id="community.api-studio"] .as-tabular {
-  font-variant-numeric: tabular-nums;
-}
-
-[data-plugin-id="community.api-studio"] .as-env-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  flex-wrap: wrap;
-  padding: 6px 8px;
-  border-radius: var(--radius-sm, 6px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-background, #f7f8fa);
-}
-
-[data-plugin-id="community.api-studio"] .as-env-toolbar-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  flex-wrap: wrap;
-}
-
-[data-plugin-id="community.api-studio"] .as-env-import-box {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 8px 10px;
-  border-radius: var(--radius-sm, 6px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-background, #f7f8fa);
-}
-
-[data-plugin-id="community.api-studio"] .as-runner-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 6px 10px;
-  border-bottom: 1px solid var(--ui-border, #e4e5e9);
-}
-
-[data-plugin-id="community.api-studio"] .as-runner-row {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 6px 8px;
-  border-radius: 6px;
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-background, #f4f5f8);
-  color: var(--ui-foreground, #141518);
-  text-align: left;
-  cursor: pointer;
-  transition: border-color 120ms ease, background-color 120ms ease;
-}
-
-[data-plugin-id="community.api-studio"] .as-runner-row[data-passed="false"] {
-  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 7%, transparent);
-  border-color: color-mix(in srgb, var(--ui-destructive, #dc2626) 28%, var(--ui-border, #e4e5e9));
-}
-
-[data-plugin-id="community.api-studio"] .as-runner-row:hover {
-  border-color: var(--ui-primary, #2563eb);
-}
-
-[data-plugin-id="community.api-studio"] .as-runner-icon-pass {
-  color: var(--ui-success, #16a34a);
-  flex-shrink: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-runner-icon-fail {
-  color: var(--ui-destructive, #dc2626);
-  flex-shrink: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-runner-metrics {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-  font-size: 12.5px;
-  font-variant-numeric: tabular-nums;
-}
-
-/* \u2500\u2500 Step 7: Pre-Merge Spec Diff Preview \u2500\u2500 */
-
-[data-plugin-id="community.api-studio"] .as-diff-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  padding: 8px 10px;
-  border-radius: var(--radius-sm, 6px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-muted, #f4f5f7);
-}
-
-[data-plugin-id="community.api-studio"] .as-diff-banner-target {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  font-size: 13.5px;
-  color: var(--ui-foreground, #141518);
-}
-
-[data-plugin-id="community.api-studio"] .as-diff-banner-label {
-  color: var(--ui-muted-foreground, #595d66);
-}
-
-[data-plugin-id="community.api-studio"] .as-diff-banner-name {
-  font-weight: 600;
-}
-
-[data-plugin-id="community.api-studio"] .as-diff-preserved {
-  font-size: 12px;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: var(--ui-card, #ffffff);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  color: var(--ui-muted-foreground, #595d66);
-}
-
-[data-plugin-id="community.api-studio"] .as-diff-counters {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
-[data-plugin-id="community.api-studio"] .as-diff-pill {
-  padding: 1px 7px;
-  border-radius: 999px;
-}
-
-[data-plugin-id="community.api-studio"] .as-diff-pill--added,
-[data-plugin-id="community.api-studio"] .as-diff-status--added {
-  color: var(--ui-success, #15803d);
-  background: color-mix(in srgb, var(--ui-success, #16a34a) 14%, transparent);
-}
-
-[data-plugin-id="community.api-studio"] .as-diff-pill--updated,
-[data-plugin-id="community.api-studio"] .as-diff-status--updated {
-  color: var(--ui-warning, #b45309);
-  background: color-mix(in srgb, var(--ui-warning, #f59e0b) 16%, transparent);
-}
-
-[data-plugin-id="community.api-studio"] .as-diff-pill--unchanged,
-[data-plugin-id="community.api-studio"] .as-diff-status--unchanged {
-  color: var(--ui-muted-foreground, #595d66);
-  background: color-mix(in srgb, var(--ui-muted-foreground, #6b7280) 12%, transparent);
-}
-
-[data-plugin-id="community.api-studio"] .as-diff-notice {
-  padding: 7px 10px;
-  border-radius: var(--radius-sm, 6px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-background, #f7f8fa);
-  color: var(--ui-muted-foreground, #595d66);
-  font-size: 13px;
-}
-
-[data-plugin-id="community.api-studio"] .as-diff-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-[data-plugin-id="community.api-studio"] .as-diff-tabs {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  flex-wrap: wrap;
-}
-
-[data-plugin-id="community.api-studio"] .as-diff-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 8px;
-  border-radius: var(--radius-sm, 6px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-card, #ffffff);
-  color: var(--ui-muted-foreground, #595d66);
-  font-size: 12.5px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
-}
-
-[data-plugin-id="community.api-studio"] .as-diff-tab:hover {
-  background: var(--ui-accent, #eceef3);
-  color: var(--ui-foreground, #141518);
-}
-
-[data-plugin-id="community.api-studio"] .as-diff-tab[data-active="true"] {
-  border-color: var(--ui-primary, #2563eb);
-  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);
-  color: var(--ui-primary, #2563eb);
-}
-
-[data-plugin-id="community.api-studio"] .as-diff-tab:focus-visible {
-  outline: 2px solid var(--ui-primary, #2563eb);
-  outline-offset: 1px;
-}
-
-[data-plugin-id="community.api-studio"] .as-diff-tab-count {
-  font-size: 11.5px;
-  opacity: 0.85;
-}
-
-[data-plugin-id="community.api-studio"] .as-diff-select-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-[data-plugin-id="community.api-studio"] .as-diff-selected-count {
-  font-size: 12.5px;
-  color: var(--ui-muted-foreground, #595d66);
-  font-family: var(--font-mono, ui-monospace, monospace);
-}
-
-[data-plugin-id="community.api-studio"] .as-diff-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  max-height: 320px;
-  overflow: auto;
-  padding-right: 2px;
-}
-
-[data-plugin-id="community.api-studio"] .as-diff-empty {
-  padding: 20px 12px;
-  text-align: center;
-  font-size: 13.5px;
-  color: var(--ui-muted-foreground, #595d66);
-}
-
-[data-plugin-id="community.api-studio"] .as-diff-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 7px 9px;
-  border-radius: var(--radius-sm, 6px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-card, #ffffff);
-  cursor: pointer;
-  transition: border-color 120ms ease, background-color 120ms ease;
-}
-
-[data-plugin-id="community.api-studio"] .as-diff-row:hover {
-  border-color: var(--ui-primary, #2563eb);
-}
-
-[data-plugin-id="community.api-studio"] .as-diff-row[data-checked="false"] {
-  opacity: 0.65;
-}
-
-[data-plugin-id="community.api-studio"] .as-diff-row input[type="checkbox"] {
-  margin-top: 2px;
-  flex-shrink: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-diff-row-body {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-  flex: 1;
-}
-
-[data-plugin-id="community.api-studio"] .as-diff-row-top {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-diff-row-name {
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--ui-foreground, #141518);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  flex: 1;
-  min-width: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-diff-status {
-  font-size: 11.5px;
-  font-weight: 600;
-  padding: 1px 6px;
-  border-radius: 999px;
-  flex-shrink: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-diff-row-url {
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 12.5px;
-  color: var(--ui-muted-foreground, #595d66);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-[data-plugin-id="community.api-studio"] .as-diff-changes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 2px;
-}
-
-[data-plugin-id="community.api-studio"] .as-diff-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  max-width: 100%;
-  padding: 1px 6px;
-  border-radius: 4px;
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-background, #f7f8fa);
-  color: var(--ui-foreground, #141518);
-  font-size: 12px;
-  font-family: var(--font-mono, ui-monospace, monospace);
-}
-
-[data-plugin-id="community.api-studio"] .as-diff-chip-val {
-  color: var(--ui-muted-foreground, #595d66);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 240px;
-}
-
-[data-plugin-id="community.api-studio"] .as-diff-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding-top: 4px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  [data-plugin-id="community.api-studio"] .as-diff-tab,
-  [data-plugin-id="community.api-studio"] .as-diff-row {
-    transition: none;
-  }
-}
 
 /* \u2500\u2500 Step 8: GraphQL Body Editor & WebSocket Live Workbench \u2500\u2500 */
 
-[data-plugin-id="community.api-studio"] .as-icon-btn[data-ws="connected"] {
+[data-plugin-id='community.api-studio'] .as-icon-btn[data-ws='connected'] {
   border-color: color-mix(in srgb, var(--ui-success, #16a34a) 55%, var(--ui-border, #d8dce3));
   color: var(--ui-success, #15803d);
   background: color-mix(in srgb, var(--ui-success, #16a34a) 10%, transparent);
 }
 
-[data-plugin-id="community.api-studio"] .as-icon-btn[data-ws="error"] {
+[data-plugin-id='community.api-studio'] .as-icon-btn[data-ws='error'] {
   border-color: color-mix(in srgb, var(--ui-destructive, #dc2626) 50%, var(--ui-border, #d8dce3));
   color: var(--ui-destructive, #b91c1c);
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-editor {
+[data-plugin-id='community.api-studio'] .as-gql-editor {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -32830,14 +30328,14 @@ var styles_default = `/**
   min-height: 0;
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-toolbar {
+[data-plugin-id='community.api-studio'] .as-gql-toolbar {
   display: flex;
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-split {
+[data-plugin-id='community.api-studio'] .as-gql-split {
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
   gap: 8px;
@@ -32845,39 +30343,39 @@ var styles_default = `/**
   min-height: 160px;
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-pane {
+[data-plugin-id='community.api-studio'] .as-gql-pane {
   display: flex;
   flex-direction: column;
   gap: 4px;
   min-height: 0;
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-pane-label {
+[data-plugin-id='community.api-studio'] .as-gql-pane-label {
   font-size: 12.5px;
   font-weight: 600;
   color: var(--ui-muted-foreground, #595d66);
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-textarea {
+[data-plugin-id='community.api-studio'] .as-gql-textarea {
   flex: 1;
   min-height: 140px;
   resize: vertical;
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-shell {
+[data-plugin-id='community.api-studio'] .as-ws-shell {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-connect-row {
+[data-plugin-id='community.api-studio'] .as-ws-connect-row {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-status-pill {
+[data-plugin-id='community.api-studio'] .as-ws-status-pill {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -32891,39 +30389,39 @@ var styles_default = `/**
   background: var(--ui-muted, #f3f4f6);
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-status-pill[data-tone="ok"] {
+[data-plugin-id='community.api-studio'] .as-ws-status-pill[data-tone='ok'] {
   color: var(--ui-success, #15803d);
   border-color: color-mix(in srgb, var(--ui-success, #16a34a) 45%, transparent);
   background: color-mix(in srgb, var(--ui-success, #16a34a) 12%, transparent);
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-status-pill[data-tone="warn"] {
+[data-plugin-id='community.api-studio'] .as-ws-status-pill[data-tone='warn'] {
   color: var(--ui-warning, #b45309);
   border-color: color-mix(in srgb, var(--ui-warning, #f59e0b) 45%, transparent);
   background: color-mix(in srgb, var(--ui-warning, #f59e0b) 14%, transparent);
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-status-pill[data-tone="err"] {
+[data-plugin-id='community.api-studio'] .as-ws-status-pill[data-tone='err'] {
   color: var(--ui-destructive, #b91c1c);
   border-color: color-mix(in srgb, var(--ui-destructive, #dc2626) 45%, transparent);
   background: color-mix(in srgb, var(--ui-destructive, #dc2626) 12%, transparent);
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-status-dot {
+[data-plugin-id='community.api-studio'] .as-ws-status-dot {
   width: 6px;
   height: 6px;
   border-radius: 999px;
   background: currentColor;
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-options-bar {
+[data-plugin-id='community.api-studio'] .as-ws-options-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-toggle-btn {
+[data-plugin-id='community.api-studio'] .as-ws-toggle-btn {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -32937,12 +30435,12 @@ var styles_default = `/**
   cursor: pointer;
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-toggle-btn:hover {
+[data-plugin-id='community.api-studio'] .as-ws-toggle-btn:hover {
   color: var(--ui-foreground, #141518);
   background: var(--ui-accent, #e9ebef);
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-count-chip {
+[data-plugin-id='community.api-studio'] .as-ws-count-chip {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -32957,13 +30455,13 @@ var styles_default = `/**
   color: var(--ui-foreground, #141518);
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-proto-badge {
+[data-plugin-id='community.api-studio'] .as-ws-proto-badge {
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 12.5px;
   color: var(--ui-muted-foreground, #595d66);
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-options-panel {
+[data-plugin-id='community.api-studio'] .as-ws-options-panel {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -32973,20 +30471,20 @@ var styles_default = `/**
   background: var(--ui-muted, #f7f8fa);
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-proto-row {
+[data-plugin-id='community.api-studio'] .as-ws-proto-row {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-field-label {
+[data-plugin-id='community.api-studio'] .as-ws-field-label {
   font-size: 12.5px;
   font-weight: 500;
   color: var(--ui-muted-foreground, #595d66);
   white-space: nowrap;
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-error-banner {
+[data-plugin-id='community.api-studio'] .as-ws-error-banner {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -32998,20 +30496,20 @@ var styles_default = `/**
   font-size: 13px;
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-inline-error {
+[data-plugin-id='community.api-studio'] .as-ws-inline-error {
   font-size: 12.5px;
   color: var(--ui-destructive, #b91c1c);
   font-family: var(--font-mono, ui-monospace, monospace);
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-composer {
+[data-plugin-id='community.api-studio'] .as-ws-composer {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-composer-head,
-[data-plugin-id="community.api-studio"] .as-ws-timeline-head {
+[data-plugin-id='community.api-studio'] .as-ws-composer-head,
+[data-plugin-id='community.api-studio'] .as-ws-timeline-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -33019,34 +30517,34 @@ var styles_default = `/**
   flex-wrap: wrap;
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-mode-tabs,
-[data-plugin-id="community.api-studio"] .as-ws-filter-tabs,
-[data-plugin-id="community.api-studio"] .as-ws-composer-actions,
-[data-plugin-id="community.api-studio"] .as-ws-timeline-actions {
+[data-plugin-id='community.api-studio'] .as-ws-mode-tabs,
+[data-plugin-id='community.api-studio'] .as-ws-filter-tabs,
+[data-plugin-id='community.api-studio'] .as-ws-composer-actions,
+[data-plugin-id='community.api-studio'] .as-ws-timeline-actions {
   display: inline-flex;
   align-items: center;
   gap: 4px;
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-textarea {
+[data-plugin-id='community.api-studio'] .as-ws-textarea {
   min-height: 82px;
   max-height: 180px;
   resize: vertical;
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-timeline-wrap {
+[data-plugin-id='community.api-studio'] .as-ws-timeline-wrap {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-tab-count {
+[data-plugin-id='community.api-studio'] .as-ws-tab-count {
   margin-left: 3px;
   font-variant-numeric: tabular-nums;
   opacity: 0.78;
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-timeline-list {
+[data-plugin-id='community.api-studio'] .as-ws-timeline-list {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -33058,7 +30556,7 @@ var styles_default = `/**
   background: var(--ui-background, #ffffff);
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-empty {
+[data-plugin-id='community.api-studio'] .as-ws-empty {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -33070,7 +30568,7 @@ var styles_default = `/**
   color: var(--ui-muted-foreground, #595d66);
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-frame-row {
+[data-plugin-id='community.api-studio'] .as-ws-frame-row {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -33080,27 +30578,27 @@ var styles_default = `/**
   background: var(--ui-card, #ffffff);
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-frame-row[data-direction="sent"] {
+[data-plugin-id='community.api-studio'] .as-ws-frame-row[data-direction='sent'] {
   border-left: 3px solid var(--ui-primary, #2563eb);
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-frame-row[data-direction="received"] {
+[data-plugin-id='community.api-studio'] .as-ws-frame-row[data-direction='received'] {
   border-left: 3px solid var(--ui-success, #16a34a);
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-frame-row[data-direction="system"] {
+[data-plugin-id='community.api-studio'] .as-ws-frame-row[data-direction='system'] {
   border-left: 3px solid var(--ui-muted-foreground, #6b7280);
   background: var(--ui-muted, #f7f8fa);
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-frame-meta {
+[data-plugin-id='community.api-studio'] .as-ws-frame-meta {
   display: flex;
   align-items: center;
   gap: 8px;
   font-size: 12.5px;
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-dir-badge {
+[data-plugin-id='community.api-studio'] .as-ws-dir-badge {
   display: inline-flex;
   align-items: center;
   gap: 3px;
@@ -33108,26 +30606,26 @@ var styles_default = `/**
   color: var(--ui-foreground, #141518);
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-dir-badge[data-direction="sent"] {
+[data-plugin-id='community.api-studio'] .as-ws-dir-badge[data-direction='sent'] {
   color: var(--ui-primary, #2563eb);
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-dir-badge[data-direction="received"] {
+[data-plugin-id='community.api-studio'] .as-ws-dir-badge[data-direction='received'] {
   color: var(--ui-success, #15803d);
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-dir-badge[data-direction="system"] {
+[data-plugin-id='community.api-studio'] .as-ws-dir-badge[data-direction='system'] {
   color: var(--ui-muted-foreground, #595d66);
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-meta-num {
+[data-plugin-id='community.api-studio'] .as-ws-meta-num {
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   color: var(--ui-muted-foreground, #595d66);
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-frame-copy {
+[data-plugin-id='community.api-studio'] .as-ws-frame-copy {
   margin-left: auto;
   display: inline-flex;
   align-items: center;
@@ -33141,12 +30639,12 @@ var styles_default = `/**
   cursor: pointer;
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-frame-copy:hover {
+[data-plugin-id='community.api-studio'] .as-ws-frame-copy:hover {
   background: var(--ui-accent, #e9ebef);
   color: var(--ui-foreground, #141518);
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-frame-body {
+[data-plugin-id='community.api-studio'] .as-ws-frame-body {
   margin: 0;
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 13px;
@@ -33158,16 +30656,13 @@ var styles_default = `/**
   overflow-y: auto;
 }
 
-[data-plugin-id="community.api-studio"] :is(
-  .as-ws-toggle-btn,
-  .as-ws-frame-copy
-):focus-visible {
+[data-plugin-id='community.api-studio'] :is(.as-ws-toggle-btn, .as-ws-frame-copy):focus-visible {
   outline: 2px solid var(--ui-ring, var(--ui-primary, #2563eb));
   outline-offset: 1px;
 }
 
 @media (max-width: 640px) {
-  [data-plugin-id="community.api-studio"] .as-gql-split {
+  [data-plugin-id='community.api-studio'] .as-gql-split {
     grid-template-columns: 1fr;
   }
 }
@@ -33248,8 +30743,13 @@ var styles_default = `/**
 }
 
 @keyframes as-sse-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.35; }
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
 }
 
 .as-sse-method-select {
@@ -33595,16 +31095,15 @@ var styles_default = `/**
   }
 }
 
-
 /* \u2500\u2500 Step 10: GraphQL Schema Explorer \u2500\u2500 */
 
-[data-plugin-id="community.api-studio"] .as-gql-schema-btn-active {
+[data-plugin-id='community.api-studio'] .as-gql-schema-btn-active {
   border-color: var(--ui-primary, #2563eb);
   background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);
   color: var(--ui-primary, #2563eb);
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-schema-count {
+[data-plugin-id='community.api-studio'] .as-gql-schema-count {
   font-size: 11.5px;
   padding: 0 5px;
   border-radius: 999px;
@@ -33612,7 +31111,7 @@ var styles_default = `/**
   color: var(--ui-primary, #2563eb);
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-explorer {
+[data-plugin-id='community.api-studio'] .as-gql-explorer {
   display: flex;
   flex-direction: column;
   border: 1px solid var(--ui-border, #e4e5e9);
@@ -33622,7 +31121,7 @@ var styles_default = `/**
   overflow: hidden;
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-explorer-header {
+[data-plugin-id='community.api-studio'] .as-gql-explorer-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -33633,7 +31132,7 @@ var styles_default = `/**
   background: var(--ui-muted, #f4f5f7);
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-explorer-title {
+[data-plugin-id='community.api-studio'] .as-gql-explorer-title {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -33642,7 +31141,7 @@ var styles_default = `/**
   color: var(--ui-foreground, #141518);
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-explorer-stats {
+[data-plugin-id='community.api-studio'] .as-gql-explorer-stats {
   font-size: 12px;
   font-weight: 500;
   color: var(--ui-muted-foreground, #595d66);
@@ -33652,14 +31151,14 @@ var styles_default = `/**
   background: var(--ui-card, #ffffff);
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-explorer-actions {
+[data-plugin-id='community.api-studio'] .as-gql-explorer-actions {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   flex-wrap: wrap;
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-paste-box {
+[data-plugin-id='community.api-studio'] .as-gql-paste-box {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -33668,25 +31167,25 @@ var styles_default = `/**
   background: var(--ui-background, #f7f8fa);
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-paste-textarea {
+[data-plugin-id='community.api-studio'] .as-gql-paste-textarea {
   min-height: 76px;
   max-height: 150px;
   font-size: 12.5px;
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-paste-actions {
+[data-plugin-id='community.api-studio'] .as-gql-paste-actions {
   display: flex;
   justify-content: flex-end;
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-explorer-empty {
+[data-plugin-id='community.api-studio'] .as-gql-explorer-empty {
   padding: 16px 12px;
   font-size: 13.5px;
   color: var(--ui-muted-foreground, #595d66);
   text-align: center;
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-explorer-controls {
+[data-plugin-id='community.api-studio'] .as-gql-explorer-controls {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -33695,25 +31194,25 @@ var styles_default = `/**
   background: var(--ui-background, #f7f8fa);
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-explorer-search {
+[data-plugin-id='community.api-studio'] .as-gql-explorer-search {
   display: flex;
   align-items: center;
   gap: 6px;
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-search-icon {
+[data-plugin-id='community.api-studio'] .as-gql-search-icon {
   color: var(--ui-muted-foreground, #595d66);
   flex-shrink: 0;
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-explorer-tabs {
+[data-plugin-id='community.api-studio'] .as-gql-explorer-tabs {
   display: flex;
   align-items: center;
   gap: 4px;
   flex-wrap: wrap;
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-explorer-tab {
+[data-plugin-id='community.api-studio'] .as-gql-explorer-tab {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -33725,40 +31224,43 @@ var styles_default = `/**
   font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
-  transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease,
+    color 120ms ease;
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-explorer-tab:hover {
+[data-plugin-id='community.api-studio'] .as-gql-explorer-tab:hover {
   background: var(--ui-accent, #eceef3);
   color: var(--ui-foreground, #141518);
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-explorer-tab.active {
+[data-plugin-id='community.api-studio'] .as-gql-explorer-tab.active {
   border-color: var(--ui-primary, #2563eb);
   background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);
   color: var(--ui-primary, #2563eb);
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-explorer-tab:focus-visible,
-[data-plugin-id="community.api-studio"] .as-gql-list-item:focus-visible,
-[data-plugin-id="community.api-studio"] .as-gql-type-link:focus-visible {
+[data-plugin-id='community.api-studio'] .as-gql-explorer-tab:focus-visible,
+[data-plugin-id='community.api-studio'] .as-gql-list-item:focus-visible,
+[data-plugin-id='community.api-studio'] .as-gql-type-link:focus-visible {
   outline: 2px solid var(--ui-primary, #2563eb);
   outline-offset: 1px;
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-tab-count {
+[data-plugin-id='community.api-studio'] .as-gql-tab-count {
   font-size: 11.5px;
   opacity: 0.85;
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-explorer-body {
+[data-plugin-id='community.api-studio'] .as-gql-explorer-body {
   display: grid;
   grid-template-columns: minmax(190px, 38%) 1fr;
   min-height: 210px;
   max-height: 300px;
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-explorer-list {
+[data-plugin-id='community.api-studio'] .as-gql-explorer-list {
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -33768,15 +31270,15 @@ var styles_default = `/**
   background: var(--ui-background, #f7f8fa);
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-list-empty,
-[data-plugin-id="community.api-studio"] .as-gql-detail-empty {
+[data-plugin-id='community.api-studio'] .as-gql-list-empty,
+[data-plugin-id='community.api-studio'] .as-gql-detail-empty {
   padding: 18px 10px;
   font-size: 13px;
   color: var(--ui-muted-foreground, #595d66);
   text-align: center;
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-list-item {
+[data-plugin-id='community.api-studio'] .as-gql-list-item {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -33789,26 +31291,28 @@ var styles_default = `/**
   color: var(--ui-foreground, #141518);
   text-align: left;
   cursor: pointer;
-  transition: background-color 120ms ease, border-color 120ms ease;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-list-item:hover {
+[data-plugin-id='community.api-studio'] .as-gql-list-item:hover {
   background: var(--ui-accent, #eceef3);
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-list-item.active {
+[data-plugin-id='community.api-studio'] .as-gql-list-item.active {
   border-color: var(--ui-primary, #2563eb);
   background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-item-main {
+[data-plugin-id='community.api-studio'] .as-gql-item-main {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   max-width: 100%;
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-item-name {
+[data-plugin-id='community.api-studio'] .as-gql-item-name {
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 13px;
   font-weight: 600;
@@ -33817,7 +31321,7 @@ var styles_default = `/**
   white-space: nowrap;
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-item-sig {
+[data-plugin-id='community.api-studio'] .as-gql-item-sig {
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 12px;
   color: var(--ui-muted-foreground, #595d66);
@@ -33827,7 +31331,7 @@ var styles_default = `/**
   white-space: nowrap;
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-kind-badge {
+[data-plugin-id='community.api-studio'] .as-gql-kind-badge {
   font-size: 11px;
   font-weight: 700;
   padding: 1px 5px;
@@ -33838,18 +31342,18 @@ var styles_default = `/**
   flex-shrink: 0;
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-kind-badge.kind-mutation {
+[data-plugin-id='community.api-studio'] .as-gql-kind-badge.kind-mutation {
   background: color-mix(in srgb, var(--ui-warning, #f59e0b) 16%, transparent);
   color: var(--ui-warning, #b45309);
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-kind-badge.kind-enum,
-[data-plugin-id="community.api-studio"] .as-gql-kind-badge.kind-scalar {
+[data-plugin-id='community.api-studio'] .as-gql-kind-badge.kind-enum,
+[data-plugin-id='community.api-studio'] .as-gql-kind-badge.kind-scalar {
   background: color-mix(in srgb, var(--ui-success, #16a34a) 14%, transparent);
   color: var(--ui-success, #15803d);
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-deprecated-badge {
+[data-plugin-id='community.api-studio'] .as-gql-deprecated-badge {
   font-size: 11px;
   font-weight: 600;
   padding: 1px 5px;
@@ -33858,23 +31362,23 @@ var styles_default = `/**
   color: var(--ui-destructive, #dc2626);
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-explorer-detail {
+[data-plugin-id='community.api-studio'] .as-gql-explorer-detail {
   padding: 8px 10px;
   overflow-y: auto;
   background: var(--ui-card, #ffffff);
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-detail-nav {
+[data-plugin-id='community.api-studio'] .as-gql-detail-nav {
   margin-bottom: 6px;
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-detail-content {
+[data-plugin-id='community.api-studio'] .as-gql-detail-content {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-detail-head {
+[data-plugin-id='community.api-studio'] .as-gql-detail-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -33882,7 +31386,7 @@ var styles_default = `/**
   flex-wrap: wrap;
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-detail-title {
+[data-plugin-id='community.api-studio'] .as-gql-detail-title {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -33892,46 +31396,47 @@ var styles_default = `/**
   flex-wrap: wrap;
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-detail-colon {
+[data-plugin-id='community.api-studio'] .as-gql-detail-colon {
   color: var(--ui-muted-foreground, #595d66);
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-detail-btns {
+[data-plugin-id='community.api-studio'] .as-gql-detail-btns {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   flex-wrap: wrap;
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-primary-btn {
+[data-plugin-id='community.api-studio'] .as-gql-primary-btn {
   border-color: var(--ui-primary, #2563eb);
   background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);
   color: var(--ui-primary, #2563eb);
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-deprecation-note {
+[data-plugin-id='community.api-studio'] .as-gql-deprecation-note {
   padding: 5px 8px;
   border-radius: var(--radius-sm, 6px);
-  border: 1px solid color-mix(in srgb, var(--ui-destructive, #dc2626) 28%, var(--ui-border, #e4e5e9));
+  border: 1px solid
+    color-mix(in srgb, var(--ui-destructive, #dc2626) 28%, var(--ui-border, #e4e5e9));
   background: color-mix(in srgb, var(--ui-destructive, #dc2626) 7%, transparent);
   color: var(--ui-destructive, #dc2626);
   font-size: 12.5px;
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-detail-desc {
+[data-plugin-id='community.api-studio'] .as-gql-detail-desc {
   margin: 0;
   font-size: 13px;
   line-height: 1.45;
   color: var(--ui-muted-foreground, #595d66);
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-detail-section {
+[data-plugin-id='community.api-studio'] .as-gql-detail-section {
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-section-title {
+[data-plugin-id='community.api-studio'] .as-gql-section-title {
   font-size: 12px;
   font-weight: 600;
   text-transform: uppercase;
@@ -33939,13 +31444,13 @@ var styles_default = `/**
   color: var(--ui-muted-foreground, #595d66);
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-chip-row {
+[data-plugin-id='community.api-studio'] .as-gql-chip-row {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-field-list {
+[data-plugin-id='community.api-studio'] .as-gql-field-list {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -33954,42 +31459,42 @@ var styles_default = `/**
   gap: 5px;
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-field-row {
+[data-plugin-id='community.api-studio'] .as-gql-field-row {
   padding: 4px 7px;
   border-radius: var(--radius-sm, 6px);
   background: var(--ui-background, #f7f8fa);
   border: 1px solid var(--ui-border, #e4e5e9);
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-field-sig {
+[data-plugin-id='community.api-studio'] .as-gql-field-sig {
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 13px;
   color: var(--ui-foreground, #141518);
   word-break: break-word;
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-arg-name,
-[data-plugin-id="community.api-studio"] .as-gql-enum-val {
+[data-plugin-id='community.api-studio'] .as-gql-arg-name,
+[data-plugin-id='community.api-studio'] .as-gql-enum-val {
   font-weight: 600;
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-arg-summary,
-[data-plugin-id="community.api-studio"] .as-gql-default-val {
+[data-plugin-id='community.api-studio'] .as-gql-arg-summary,
+[data-plugin-id='community.api-studio'] .as-gql-default-val {
   color: var(--ui-muted-foreground, #595d66);
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-field-desc {
+[data-plugin-id='community.api-studio'] .as-gql-field-desc {
   margin-top: 2px;
   font-size: 12.5px;
   color: var(--ui-muted-foreground, #595d66);
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-type-token {
+[data-plugin-id='community.api-studio'] .as-gql-type-token {
   font-family: var(--font-mono, ui-monospace, monospace);
   color: var(--ui-primary, #2563eb);
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-type-link {
+[data-plugin-id='community.api-studio'] .as-gql-type-link {
   border: none;
   padding: 0 2px;
   background: transparent;
@@ -34002,11 +31507,11 @@ var styles_default = `/**
   border-radius: 3px;
 }
 
-[data-plugin-id="community.api-studio"] .as-gql-type-link:hover {
+[data-plugin-id='community.api-studio'] .as-gql-type-link:hover {
   background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);
 }
 
-[data-plugin-id="community.api-studio"] .as-spin {
+[data-plugin-id='community.api-studio'] .as-spin {
   animation: as-spin-keyframes 1s linear infinite;
 }
 
@@ -34020,31 +31525,31 @@ var styles_default = `/**
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-plugin-id="community.api-studio"] .as-spin {
+  [data-plugin-id='community.api-studio'] .as-spin {
     animation: none;
   }
-  [data-plugin-id="community.api-studio"] .as-gql-explorer-tab,
-  [data-plugin-id="community.api-studio"] .as-gql-list-item {
+  [data-plugin-id='community.api-studio'] .as-gql-explorer-tab,
+  [data-plugin-id='community.api-studio'] .as-gql-list-item {
     transition: none;
   }
 }
 
 /* \u2500\u2500 Step 11: Advanced WebSocket (Heartbeat, Auto-Reconnect, Saved Sessions, Search & Export) \u2500\u2500 */
 
-[data-plugin-id="community.api-studio"] .as-icon-btn[data-ws="reconnecting"] {
+[data-plugin-id='community.api-studio'] .as-icon-btn[data-ws='reconnecting'] {
   border-color: color-mix(in srgb, var(--ui-warning, #f59e0b) 55%, var(--ui-border, #d8dce3));
   color: var(--ui-warning, #b45309);
   background: color-mix(in srgb, var(--ui-warning, #f59e0b) 12%, transparent);
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-saved-bar {
+[data-plugin-id='community.api-studio'] .as-ws-saved-bar {
   display: flex;
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-select {
+[data-plugin-id='community.api-studio'] .as-ws-select {
   height: 28px;
   min-width: 0;
   flex: 1;
@@ -34056,18 +31561,18 @@ var styles_default = `/**
   font-size: 13px;
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-select--compact {
+[data-plugin-id='community.api-studio'] .as-ws-select--compact {
   flex: 0 1 auto;
   height: 26px;
   max-width: 170px;
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-select:disabled {
+[data-plugin-id='community.api-studio'] .as-ws-select:disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-save-panel {
+[data-plugin-id='community.api-studio'] .as-ws-save-panel {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -34078,14 +31583,14 @@ var styles_default = `/**
   background: var(--ui-muted, #f7f8fa);
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-telemetry {
+[data-plugin-id='community.api-studio'] .as-ws-telemetry {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-metric-chip {
+[data-plugin-id='community.api-studio'] .as-ws-metric-chip {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -34099,14 +31604,14 @@ var styles_default = `/**
   font-variant-numeric: tabular-nums;
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-rtt-badge {
+[data-plugin-id='community.api-studio'] .as-ws-rtt-badge {
   padding-left: 4px;
   border-left: 1px solid var(--ui-border, #d8dce3);
   color: var(--ui-success, #15803d);
   font-weight: 600;
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-policy-section {
+[data-plugin-id='community.api-studio'] .as-ws-policy-section {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -34114,7 +31619,7 @@ var styles_default = `/**
   border-top: 1px solid var(--ui-border, #e2e5ec);
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-policy-row {
+[data-plugin-id='community.api-studio'] .as-ws-policy-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -34122,7 +31627,7 @@ var styles_default = `/**
   flex-wrap: wrap;
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-checkbox-label {
+[data-plugin-id='community.api-studio'] .as-ws-checkbox-label {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -34132,14 +31637,14 @@ var styles_default = `/**
   cursor: pointer;
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-policy-controls {
+[data-plugin-id='community.api-studio'] .as-ws-policy-controls {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-num-field {
+[data-plugin-id='community.api-studio'] .as-ws-num-field {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -34147,7 +31652,7 @@ var styles_default = `/**
   color: var(--ui-muted-foreground, #595d66);
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-num-input {
+[data-plugin-id='community.api-studio'] .as-ws-num-input {
   width: 74px;
   height: 26px;
   padding: 0 6px;
@@ -34160,16 +31665,16 @@ var styles_default = `/**
   font-variant-numeric: tabular-nums;
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-num-input--sm {
+[data-plugin-id='community.api-studio'] .as-ws-num-input--sm {
   width: 52px;
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-num-input:disabled {
+[data-plugin-id='community.api-studio'] .as-ws-num-input:disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-search-row {
+[data-plugin-id='community.api-studio'] .as-ws-search-row {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -34180,17 +31685,17 @@ var styles_default = `/**
   background: var(--ui-card, #ffffff);
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-search-row:focus-within {
+[data-plugin-id='community.api-studio'] .as-ws-search-row:focus-within {
   outline: 2px solid var(--ui-ring, var(--ui-primary, #2563eb));
   outline-offset: 1px;
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-search-icon {
+[data-plugin-id='community.api-studio'] .as-ws-search-icon {
   color: var(--ui-muted-foreground, #595d66);
   flex-shrink: 0;
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-search-input {
+[data-plugin-id='community.api-studio'] .as-ws-search-input {
   flex: 1;
   min-width: 0;
   border: none;
@@ -34200,7 +31705,7 @@ var styles_default = `/**
   font-size: 13px;
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-search-clear {
+[data-plugin-id='community.api-studio'] .as-ws-search-clear {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -34213,16 +31718,13 @@ var styles_default = `/**
   cursor: pointer;
 }
 
-[data-plugin-id="community.api-studio"] .as-ws-search-clear:hover {
+[data-plugin-id='community.api-studio'] .as-ws-search-clear:hover {
   background: var(--ui-accent, #e9ebef);
   color: var(--ui-foreground, #141518);
 }
 
-[data-plugin-id="community.api-studio"] :is(
-  .as-ws-select,
-  .as-ws-num-input,
-  .as-ws-search-clear
-):focus-visible {
+[data-plugin-id='community.api-studio']
+  :is(.as-ws-select, .as-ws-num-input, .as-ws-search-clear):focus-visible {
   outline: 2px solid var(--ui-ring, var(--ui-primary, #2563eb));
   outline-offset: 1px;
 }
@@ -34281,2850 +31783,23 @@ var styles_default = `/**
    Sprint 1 Apifox Parity Styles (P1-01 ~ P1-05, P2-01)
    Strictly scoped under [data-plugin-id="community.api-studio"]
    \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 */
-
-/* \u2500\u2500 P1-01: Slim TopBar Quick Search & Env Capsule \u2500\u2500 */
-
-[data-plugin-id="community.api-studio"] .as-topbar-search-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 26px;
-  padding: 0 8px;
-  margin-left: 4px;
-  border-radius: var(--radius-sm, 6px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-muted, #f4f5f8);
-  color: var(--ui-muted-foreground, #64748b);
-  font-size: 12px;
-  cursor: pointer;
-  transition: border-color 120ms ease, color 120ms ease, background-color 120ms ease;
-}
-
-[data-plugin-id="community.api-studio"] .as-topbar-search-pill:hover {
-  border-color: var(--ui-primary, #2563eb);
-  color: var(--ui-foreground, #141518);
-  background: var(--ui-card, #ffffff);
-}
-
-[data-plugin-id="community.api-studio"] .as-kbd-hint {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 17px;
-  padding: 0 4px;
-  border-radius: 3px;
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-card, #ffffff);
-  color: var(--ui-muted-foreground, #64748b);
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
-  font-size: 10px;
-  font-weight: 500;
-  line-height: 1;
-}
-
-[data-plugin-id="community.api-studio"] .as-env-capsule {
-  display: inline-flex;
-  align-items: center;
-  height: 28px;
-  border-radius: var(--radius-sm, 6px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-card, #ffffff);
-  overflow: hidden;
-}
-
-[data-plugin-id="community.api-studio"] .as-env-lock-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 100%;
-  border: none;
-  border-right: 1px solid var(--ui-border, #e4e5e9);
-  background: transparent;
-  color: var(--ui-muted-foreground, #64748b);
-  cursor: pointer;
-}
-
-[data-plugin-id="community.api-studio"] .as-env-lock-btn:hover {
-  background: var(--ui-accent, #e9ebef);
-  color: var(--ui-foreground, #141518);
-}
-
-[data-plugin-id="community.api-studio"] .as-env-lock-btn[data-active="true"] {
-  color: #16a34a;
-}
-
-[data-plugin-id="community.api-studio"] .as-env-select-inline {
-  border: none;
-  border-radius: 0;
-  height: 100%;
-  background: transparent;
-}
-
-/* \u2500\u2500 P1-01: Per-Tab Sub-Mode Switcher (\u8C03\u8BD5 | \u6587\u6863\u9884\u89C8 | Mock) & BottomBar \u2500\u2500 */
-
-[data-plugin-id="community.api-studio"] .as-tab-close-btn {
-  border: none;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  padding: 0;
-  display: inline-flex;
-  align-items: center;
-  opacity: 0.65;
-}
-
-[data-plugin-id="community.api-studio"] .as-tab-close-btn:hover {
-  opacity: 1;
-}
-
-[data-plugin-id="community.api-studio"] .as-submode-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  height: 34px;
-  padding: 0 12px;
-  border-bottom: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-card, #ffffff);
-  flex-shrink: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-submode-tabs {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 100%;
-}
-
-[data-plugin-id="community.api-studio"] .as-submode-btn {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 100%;
-  padding: 0 10px;
-  border: none;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  color: var(--ui-muted-foreground, #64748b);
-  font-size: 12.5px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: color 120ms ease, border-color 120ms ease;
-}
-
-[data-plugin-id="community.api-studio"] .as-submode-btn:hover {
-  color: var(--ui-foreground, #141518);
-}
-
-[data-plugin-id="community.api-studio"] .as-submode-btn[data-active="true"] {
-  color: var(--ui-primary, #2563eb);
-  border-bottom-color: var(--ui-primary, #2563eb);
-  font-weight: 600;
-}
-
-[data-plugin-id="community.api-studio"] .as-submode-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-[data-plugin-id="community.api-studio"] .as-bottombar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  height: 28px;
-  padding: 0 10px;
-  border-top: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-card, #ffffff);
-  color: var(--ui-muted-foreground, #64748b);
-  font-size: 11.5px;
-  flex-shrink: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-bottombar-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-[data-plugin-id="community.api-studio"] .as-bottom-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 22px;
-  padding: 0 6px;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--ui-muted-foreground, #64748b);
-  font-size: 11.5px;
-  cursor: pointer;
-}
-
-[data-plugin-id="community.api-studio"] .as-bottom-btn:hover {
-  background: var(--ui-accent, #e9ebef);
-  color: var(--ui-foreground, #141518);
-}
-
-[data-plugin-id="community.api-studio"] .as-bottom-btn[data-mock="running"] {
-  color: #16a34a;
-  font-weight: 600;
-}
-
-[data-plugin-id="community.api-studio"] .as-bottom-mode-switch {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px;
-  border-radius: 5px;
-  background: var(--ui-muted, #f4f5f8);
-  border: 1px solid var(--ui-border, #e4e5e9);
-}
-
-[data-plugin-id="community.api-studio"] .as-bottom-mode-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 19px;
-  padding: 0 7px;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--ui-muted-foreground, #64748b);
-  font-size: 11px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-[data-plugin-id="community.api-studio"] .as-bottom-mode-btn[data-active="true"] {
-  background: var(--ui-card, #ffffff);
-  color: var(--ui-foreground, #141518);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
-}
-
-[data-plugin-id="community.api-studio"] .as-endpoint-mock {
-  flex: 1;
-  overflow: auto;
-  padding: 16px;
-}
-
-[data-plugin-id="community.api-studio"] .as-endpoint-mock-card {
-  max-width: 820px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 14px 16px;
-  border-radius: var(--radius-md, 8px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-card, #ffffff);
-}
-
-[data-plugin-id="community.api-studio"] .as-endpoint-mock-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-[data-plugin-id="community.api-studio"] .as-endpoint-mock-hint {
-  margin: 0;
-  font-size: 12.5px;
-  color: var(--ui-muted-foreground, #64748b);
-}
-
-[data-plugin-id="community.api-studio"] .as-endpoint-mock-url-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  border-radius: 6px;
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-muted, #f4f5f8);
-}
-
-[data-plugin-id="community.api-studio"] .as-endpoint-mock-url {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 12px;
-}
-
-/* \u2500\u2500 P1-02: Unified Capsule Address Bar \u2500\u2500 */
-
-[data-plugin-id="community.api-studio"] .as-url-capsule {
-  display: flex;
-  align-items: center;
-  flex: 1;
-  min-width: 0;
-  height: 34px;
-  border-radius: var(--radius-sm, 6px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-card, #ffffff);
-  transition: border-color 120ms ease, box-shadow 120ms ease;
-}
-
-[data-plugin-id="community.api-studio"] .as-url-capsule:focus-within {
-  border-color: var(--ui-primary, #2563eb);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-primary, #2563eb) 16%, transparent);
-}
-
-[data-plugin-id="community.api-studio"] .as-capsule-method {
-  height: 100%;
-  padding: 0 8px 0 10px;
-  border: none;
-  background: transparent;
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
-  outline: none;
-  flex-shrink: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-capsule-method[data-method="GET"] { color: #16a34a; }
-[data-plugin-id="community.api-studio"] .as-capsule-method[data-method="POST"] { color: #d97706; }
-[data-plugin-id="community.api-studio"] .as-capsule-method[data-method="PUT"] { color: #2563eb; }
-[data-plugin-id="community.api-studio"] .as-capsule-method[data-method="PATCH"] { color: #7c3aed; }
-[data-plugin-id="community.api-studio"] .as-capsule-method[data-method="DELETE"] { color: #dc2626; }
-[data-plugin-id="community.api-studio"] .as-capsule-method[data-method="HEAD"],
-[data-plugin-id="community.api-studio"] .as-capsule-method[data-method="OPTIONS"] { color: #64748b; }
-
-[data-plugin-id="community.api-studio"] .as-capsule-sep {
-  width: 1px;
-  height: 18px;
-  background: var(--ui-border, #e4e5e9);
-  flex-shrink: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-baseurl-wrap {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  height: 100%;
-  flex-shrink: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-baseurl-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 24px;
-  max-width: 230px;
-  margin-left: 6px;
-  padding: 0 7px;
-  border-radius: 4px;
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-muted, #f4f5f8);
-  color: var(--ui-muted-foreground, #64748b);
-  font-size: 11.5px;
-  cursor: pointer;
-  transition: border-color 120ms ease, color 120ms ease;
-}
-
-[data-plugin-id="community.api-studio"] .as-baseurl-chip:hover {
-  border-color: var(--ui-primary, #2563eb);
-  color: var(--ui-foreground, #141518);
-}
-
-[data-plugin-id="community.api-studio"] .as-baseurl-chip-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-[data-plugin-id="community.api-studio"] .as-baseurl-bind-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  margin-left: 4px;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--ui-muted-foreground, #64748b);
-  cursor: pointer;
-}
-
-[data-plugin-id="community.api-studio"] .as-baseurl-bind-btn:hover {
-  background: var(--ui-accent, #e9ebef);
-  color: var(--ui-primary, #2563eb);
-}
-
-[data-plugin-id="community.api-studio"] .as-baseurl-popover {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  z-index: 40;
-  min-width: 260px;
-  max-width: 340px;
-  padding: 6px;
-  border-radius: var(--radius-md, 8px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-card, #ffffff);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-[data-plugin-id="community.api-studio"] .as-baseurl-popover-title {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--ui-muted-foreground, #64748b);
-  padding: 2px 6px 4px;
-}
-
-[data-plugin-id="community.api-studio"] .as-baseurl-option {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  width: 100%;
-  padding: 6px 8px;
-  border: none;
-  border-radius: 5px;
-  background: transparent;
-  text-align: left;
-  cursor: pointer;
-  color: var(--ui-foreground, #141518);
-}
-
-[data-plugin-id="community.api-studio"] .as-baseurl-option:hover,
-[data-plugin-id="community.api-studio"] .as-baseurl-option[data-active="true"] {
-  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);
-}
-
-[data-plugin-id="community.api-studio"] .as-baseurl-option-label {
-  font-size: 11.5px;
-  font-weight: 600;
-}
-
-[data-plugin-id="community.api-studio"] .as-baseurl-option-url {
-  font-size: 11px;
-  color: var(--ui-muted-foreground, #64748b);
-  word-break: break-all;
-}
-
-[data-plugin-id="community.api-studio"] .as-baseurl-action {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  padding: 6px 8px;
-  border: none;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--ui-muted-foreground, #64748b);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-[data-plugin-id="community.api-studio"] .as-baseurl-action:hover {
-  background: var(--ui-accent, #e9ebef);
-  color: var(--ui-foreground, #141518);
-}
-
-[data-plugin-id="community.api-studio"] .as-capsule-input {
-  flex: 1;
-  min-width: 80px;
-  height: 100%;
-  padding: 0 10px;
-  border: none;
-  background: transparent;
-  color: var(--ui-foreground, #141518);
-  font-size: 12.5px;
-  outline: none;
-}
-
-[data-plugin-id="community.api-studio"] .as-split-send {
-  position: relative;
-  display: inline-flex;
-  align-items: stretch;
-  flex-shrink: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-split-send-main {
-  border-top-right-radius: 0 !important;
-  border-bottom-right-radius: 0 !important;
-}
-
-[data-plugin-id="community.api-studio"] .as-split-send-caret {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  border: 1px solid var(--ui-primary, #2563eb);
-  border-left: 1px solid color-mix(in srgb, #ffffff 25%, transparent);
-  border-radius: 0 var(--radius-sm, 6px) var(--radius-sm, 6px) 0;
-  background: var(--ui-primary, #2563eb);
-  color: var(--ui-primary-foreground, #ffffff);
-  cursor: pointer;
-}
-
-[data-plugin-id="community.api-studio"] .as-split-send-caret:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-/* \u2500\u2500 P1-03: Borderless 4-Column ParamGrid + Dynamic Value Wand \u2500\u2500 */
-
-[data-plugin-id="community.api-studio"] .as-param-grid-wrap {
-  width: 100%;
-  overflow: visible;
-  border: 1px solid var(--ui-border, #e4e5e9);
-  border-radius: var(--radius-sm, 6px);
-  background: var(--ui-card, #ffffff);
-}
-
-[data-plugin-id="community.api-studio"] .as-param-grid {
-  width: 100%;
-  border-collapse: collapse;
-  table-layout: fixed;
-  font-size: 12px;
-}
-
-[data-plugin-id="community.api-studio"] .as-param-grid thead th {
-  height: 28px;
-  padding: 0 8px;
-  text-align: left;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--ui-muted-foreground, #64748b);
-  background: var(--ui-muted, #f4f5f8);
-  border-bottom: 1px solid var(--ui-border, #e4e5e9);
-}
-
-[data-plugin-id="community.api-studio"] .as-pg-col-check { width: 28px; text-align: center !important; }
-[data-plugin-id="community.api-studio"] .as-pg-col-key { width: 26%; }
-[data-plugin-id="community.api-studio"] .as-pg-col-val { width: 32%; }
-[data-plugin-id="community.api-studio"] .as-pg-col-type { width: 92px; }
-[data-plugin-id="community.api-studio"] .as-pg-col-desc { width: auto; }
-[data-plugin-id="community.api-studio"] .as-pg-col-act { width: 30px; text-align: center !important; }
-
-[data-plugin-id="community.api-studio"] .as-pg-row {
-  border-bottom: 1px solid var(--ui-border, #e4e5e9);
-}
-
-[data-plugin-id="community.api-studio"] .as-pg-row:last-child {
-  border-bottom: none;
-}
-
-[data-plugin-id="community.api-studio"] .as-pg-row[data-disabled="true"] {
-  opacity: 0.5;
-}
-
-[data-plugin-id="community.api-studio"] .as-pg-ghost-row {
-  background: color-mix(in srgb, var(--ui-muted, #f4f5f8) 45%, transparent);
-}
-
-[data-plugin-id="community.api-studio"] .as-pg-cell {
-  height: 30px;
-  padding: 0 4px;
-  border-right: 1px solid color-mix(in srgb, var(--ui-border, #e4e5e9) 60%, transparent);
-  vertical-align: middle;
-}
-
-[data-plugin-id="community.api-studio"] .as-pg-cell:last-child {
-  border-right: none;
-}
-
-[data-plugin-id="community.api-studio"] .as-pg-checkbox {
-  margin: 0;
-  cursor: pointer;
-}
-
-[data-plugin-id="community.api-studio"] .as-pg-dot {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--ui-primary, #2563eb);
-}
-
-[data-plugin-id="community.api-studio"] .as-pg-ghost-dot {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  border: 1px dashed var(--ui-muted-foreground, #64748b);
-}
-
-[data-plugin-id="community.api-studio"] .as-pg-path-key {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 0 4px;
-  color: var(--ui-foreground, #141518);
-  font-weight: 500;
-}
-
-[data-plugin-id="community.api-studio"] .as-pg-input {
-  width: 100%;
-  height: 26px;
-  padding: 0 4px;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--ui-foreground, #141518);
-  font-size: 12px;
-  outline: none;
-}
-
-[data-plugin-id="community.api-studio"] .as-pg-input:focus {
-  border-color: var(--ui-primary, #2563eb);
-  background: var(--ui-card, #ffffff);
-}
-
-[data-plugin-id="community.api-studio"] .as-pg-select {
-  width: 100%;
-  height: 24px;
-  padding: 0 4px;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--ui-muted-foreground, #64748b);
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
-  font-size: 11px;
-  cursor: pointer;
-  outline: none;
-}
-
-[data-plugin-id="community.api-studio"] .as-pg-select:focus {
-  border-color: var(--ui-primary, #2563eb);
-  color: var(--ui-foreground, #141518);
-}
-
-[data-plugin-id="community.api-studio"] .as-pg-ghost-type {
-  padding: 0 6px;
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
-  font-size: 11px;
-  color: var(--ui-muted-foreground, #64748b);
-  opacity: 0.6;
-}
-
-[data-plugin-id="community.api-studio"] .as-pg-val-wrap {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-
-[data-plugin-id="community.api-studio"] .as-pg-wand-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--ui-muted-foreground, #64748b);
-  cursor: pointer;
-  flex-shrink: 0;
-  opacity: 0.65;
-}
-
-[data-plugin-id="community.api-studio"] .as-pg-row:hover .as-pg-wand-btn,
-[data-plugin-id="community.api-studio"] .as-pg-wand-btn[data-active="true"] {
-  opacity: 1;
-}
-
-[data-plugin-id="community.api-studio"] .as-pg-wand-btn:hover,
-[data-plugin-id="community.api-studio"] .as-pg-wand-btn[data-active="true"] {
-  background: color-mix(in srgb, var(--ui-primary, #2563eb) 12%, transparent);
-  color: var(--ui-primary, #2563eb);
-}
-
-[data-plugin-id="community.api-studio"] .as-pg-del-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--ui-muted-foreground, #64748b);
-  cursor: pointer;
-  opacity: 0.45;
-}
-
-[data-plugin-id="community.api-studio"] .as-pg-row:hover .as-pg-del-btn {
-  opacity: 1;
-}
-
-[data-plugin-id="community.api-studio"] .as-pg-del-btn:hover {
-  color: #dc2626;
-  background: color-mix(in srgb, #dc2626 10%, transparent);
-}
-
-[data-plugin-id="community.api-studio"] .as-wand-popover {
-  position: absolute;
-  top: calc(100% + 4px);
-  right: 0;
-  z-index: 45;
-  width: 240px;
-  max-height: 260px;
-  overflow-y: auto;
-  padding: 6px;
-  border-radius: var(--radius-md, 8px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-card, #ffffff);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
-}
-
-[data-plugin-id="community.api-studio"] .as-wand-group-title {
-  font-size: 10.5px;
-  font-weight: 600;
-  color: var(--ui-muted-foreground, #64748b);
-  padding: 4px 6px 2px;
-}
-
-[data-plugin-id="community.api-studio"] .as-wand-list {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
-[data-plugin-id="community.api-studio"] .as-wand-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  width: 100%;
-  padding: 5px 6px;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--ui-foreground, #141518);
-  font-size: 11.5px;
-  cursor: pointer;
-  text-align: left;
-}
-
-[data-plugin-id="community.api-studio"] .as-wand-item:hover {
-  background: var(--ui-accent, #e9ebef);
-}
-
-[data-plugin-id="community.api-studio"] .as-wand-token {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  font-size: 11px;
-  color: var(--ui-primary, #2563eb);
-}
-
-[data-plugin-id="community.api-studio"] .as-wand-hint {
-  font-size: 10.5px;
-  color: var(--ui-muted-foreground, #64748b);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 90px;
-}
-
-[data-plugin-id="community.api-studio"] .as-wand-empty {
-  padding: 6px;
-  font-size: 11.5px;
-  color: var(--ui-muted-foreground, #64748b);
-}
-
-/* \u2500\u2500 P1-04: Sidebar Plain-Text Short Methods, Filter Popover & Compact + Menu \u2500\u2500 */
-
-[data-plugin-id="community.api-studio"] .as-method-text {
-  display: inline-block;
-  min-width: 30px;
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  flex-shrink: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-method-text[data-method="GET"] { color: #16a34a; }
-[data-plugin-id="community.api-studio"] .as-method-text[data-method="POST"] { color: #d97706; }
-[data-plugin-id="community.api-studio"] .as-method-text[data-method="PUT"] { color: #2563eb; }
-[data-plugin-id="community.api-studio"] .as-method-text[data-method="PATCH"] { color: #7c3aed; }
-[data-plugin-id="community.api-studio"] .as-method-text[data-method="DELETE"] { color: #dc2626; }
-[data-plugin-id="community.api-studio"] .as-method-text[data-method="HEAD"],
-[data-plugin-id="community.api-studio"] .as-method-text[data-method="OPTIONS"] { color: #64748b; }
-
-[data-plugin-id="community.api-studio"] .as-tree-row[data-deprecated="true"] .as-tree-label,
-[data-plugin-id="community.api-studio"] .as-tree-row[data-deprecated="true"] .as-method-text {
-  text-decoration: line-through;
-  color: var(--ui-muted-foreground, #64748b);
-  opacity: 0.7;
-}
-
-[data-plugin-id="community.api-studio"] .as-tree-count {
-  font-size: 10.5px;
-  color: var(--ui-muted-foreground, #64748b);
-  margin-left: auto;
-  padding-right: 4px;
-  font-variant-numeric: tabular-nums;
-}
-
-[data-plugin-id="community.api-studio"] .as-sidebar-search-wrap {
-  position: relative;
-  display: flex;
-  align-items: center;
-  flex: 1;
-  min-width: 0;
-  height: 28px;
-  padding: 0 6px;
-  border-radius: var(--radius-sm, 6px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-card, #ffffff);
-  gap: 5px;
-}
-
-[data-plugin-id="community.api-studio"] .as-sidebar-search-wrap:focus-within {
-  border-color: var(--ui-primary, #2563eb);
-}
-
-[data-plugin-id="community.api-studio"] .as-sidebar-search-icon {
-  color: var(--ui-muted-foreground, #64748b);
-  flex-shrink: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-sidebar-search-input {
-  flex: 1;
-  min-width: 0;
-  border: none;
-  background: transparent;
-  color: var(--ui-foreground, #141518);
-  font-size: 12px;
-  outline: none;
-}
-
-[data-plugin-id="community.api-studio"] .as-sidebar-tool-btn {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--radius-sm, 6px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-card, #ffffff);
-  color: var(--ui-muted-foreground, #64748b);
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-sidebar-tool-btn:hover,
-[data-plugin-id="community.api-studio"] .as-sidebar-tool-btn[data-active="true"] {
-  border-color: var(--ui-primary, #2563eb);
-  color: var(--ui-primary, #2563eb);
-}
-
-[data-plugin-id="community.api-studio"] .as-filter-dot {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--ui-primary, #2563eb);
-}
-
-[data-plugin-id="community.api-studio"] .as-sidebar-create-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--radius-sm, 6px);
-  border: none;
-  background: var(--ui-primary, #2563eb);
-  color: var(--ui-primary-foreground, #ffffff);
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-sidebar-create-btn:hover {
-  opacity: 0.9;
-}
-
-[data-plugin-id="community.api-studio"] .as-filter-popover {
-  position: absolute;
-  top: calc(100% + 4px);
-  right: 0;
-  z-index: 40;
-  width: 224px;
-  padding: 8px;
-  border-radius: var(--radius-md, 8px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-card, #ffffff);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-[data-plugin-id="community.api-studio"] .as-filter-section {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-[data-plugin-id="community.api-studio"] .as-filter-title {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--ui-muted-foreground, #64748b);
-}
-
-[data-plugin-id="community.api-studio"] .as-filter-pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-[data-plugin-id="community.api-studio"] .as-filter-pill {
-  height: 22px;
-  padding: 0 7px;
-  border-radius: 4px;
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: transparent;
-  color: var(--ui-foreground, #141518);
-  font-size: 11px;
-  cursor: pointer;
-}
-
-[data-plugin-id="community.api-studio"] .as-filter-pill[data-active="true"] {
-  border-color: var(--ui-primary, #2563eb);
-  background: color-mix(in srgb, var(--ui-primary, #2563eb) 12%, transparent);
-  color: var(--ui-primary, #2563eb);
-  font-weight: 600;
-}
-
-[data-plugin-id="community.api-studio"] .as-filter-reset-btn {
-  align-self: flex-end;
-  border: none;
-  background: transparent;
-  color: var(--ui-primary, #2563eb);
-  font-size: 11.5px;
-  cursor: pointer;
-  padding: 2px 4px;
-}
-
-[data-plugin-id="community.api-studio"] .as-dropdown-sep {
-  height: 1px;
-  margin: 3px 0;
-  background: var(--ui-border, #e4e5e9);
-}
-
-[data-plugin-id="community.api-studio"] .as-sidebar-inline-prompt {
-  padding: 0 8px 6px;
-}
-
-[data-plugin-id="community.api-studio"] .as-sidebar-inline-prompt input {
-  width: 100%;
-  height: 26px;
-  padding: 0 8px;
-  border-radius: var(--radius-sm, 6px);
-  border: 1px solid var(--ui-primary, #2563eb);
-  background: var(--ui-card, #ffffff);
-}
-
-/* \u2500\u2500 P1-05: Draggable Splitter & Response Header Validation Bar \u2500\u2500 */
-
-[data-plugin-id="community.api-studio"] .as-split-pane {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-}
-
-[data-plugin-id="community.api-studio"] .as-split-handle {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  background: var(--ui-border, #e4e5e9);
-  transition: background-color 120ms ease;
-}
-
-[data-plugin-id="community.api-studio"] .as-split-handle[data-dir="vertical"] {
-  height: 5px;
-  width: 100%;
-  cursor: row-resize;
-}
-
-[data-plugin-id="community.api-studio"] .as-split-handle[data-dir="horizontal"] {
-  width: 5px;
-  height: 100%;
-  cursor: col-resize;
-}
-
-[data-plugin-id="community.api-studio"] .as-split-handle:hover,
-[data-plugin-id="community.api-studio"] .as-split-handle:focus-visible {
-  background: var(--ui-primary, #2563eb);
-  outline: none;
-}
-
-[data-plugin-id="community.api-studio"] .as-split-grip {
-  border-radius: 999px;
-  background: var(--ui-muted-foreground, #64748b);
-  opacity: 0.45;
-}
-
-[data-plugin-id="community.api-studio"] .as-split-handle[data-dir="vertical"] .as-split-grip {
-  width: 32px;
-  height: 2px;
-}
-
-[data-plugin-id="community.api-studio"] .as-split-handle[data-dir="horizontal"] .as-split-grip {
-  width: 2px;
-  height: 32px;
-}
-
-[data-plugin-id="community.api-studio"] .as-resp-header-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  height: 32px;
-  padding: 0 12px;
-  border-bottom: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-muted, #f4f5f8);
-  flex-shrink: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-resp-header-left,
-[data-plugin-id="community.api-studio"] .as-resp-header-right {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-[data-plugin-id="community.api-studio"] .as-resp-header-title {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--ui-foreground, #141518);
-}
-
-[data-plugin-id="community.api-studio"] .as-resp-validate-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11.5px;
-  color: var(--ui-muted-foreground, #64748b);
-  cursor: pointer;
-}
-
-[data-plugin-id="community.api-studio"] .as-resp-status-select {
-  height: 22px;
-  max-width: 170px;
-  padding: 0 6px;
-  border-radius: 4px;
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-card, #ffffff);
-  color: var(--ui-foreground, #141518);
-  font-size: 11.5px;
-}
-
-/* \u2500\u2500 P2-01: Actual Request Inspector Tab \u2500\u2500 */
-
-[data-plugin-id="community.api-studio"] .as-actual-req {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-[data-plugin-id="community.api-studio"] .as-actual-section {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-[data-plugin-id="community.api-studio"] .as-actual-section-title {
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--ui-muted-foreground, #64748b);
-}
-
-[data-plugin-id="community.api-studio"] .as-actual-url-line {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 10px;
-  border-radius: 6px;
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-muted, #f4f5f8);
-}
-
-[data-plugin-id="community.api-studio"] .as-actual-url-code {
-  font-size: 12px;
-  word-break: break-all;
-}
-
-[data-plugin-id="community.api-studio"] .as-actual-truncated-badge {
-  color: #d97706;
-  font-weight: 500;
-}
-
-/* \u2500\u2500 Sprint 1 A11y Polish (:focus-visible, tab button split, reduced motion) \u2500\u2500 */
-
-[data-plugin-id="community.api-studio"] .as-req-tab-select {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-  border: none;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  padding: 0;
-  cursor: pointer;
-}
-
-[data-plugin-id="community.api-studio"] .as-req-tab-select:focus-visible,
-[data-plugin-id="community.api-studio"] .as-tab-close-btn:focus-visible,
-[data-plugin-id="community.api-studio"] .as-submode-btn:focus-visible,
-[data-plugin-id="community.api-studio"] .as-bottom-btn:focus-visible,
-[data-plugin-id="community.api-studio"] .as-bottom-mode-btn:focus-visible,
-[data-plugin-id="community.api-studio"] .as-baseurl-chip:focus-visible,
-[data-plugin-id="community.api-studio"] .as-baseurl-bind-btn:focus-visible,
-[data-plugin-id="community.api-studio"] .as-pg-wand-btn:focus-visible,
-[data-plugin-id="community.api-studio"] .as-pg-del-btn:focus-visible,
-[data-plugin-id="community.api-studio"] .as-sidebar-tool-btn:focus-visible,
-[data-plugin-id="community.api-studio"] .as-sidebar-create-btn:focus-visible,
-[data-plugin-id="community.api-studio"] .as-split-send-caret:focus-visible,
-[data-plugin-id="community.api-studio"] .as-filter-pill:focus-visible,
-[data-plugin-id="community.api-studio"] .as-topbar-search-pill:focus-visible {
-  outline: 2px solid var(--ui-primary, #2563eb);
-  outline-offset: 1px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  [data-plugin-id="community.api-studio"] .as-topbar-search-pill,
-  [data-plugin-id="community.api-studio"] .as-submode-btn,
-  [data-plugin-id="community.api-studio"] .as-url-capsule,
-  [data-plugin-id="community.api-studio"] .as-baseurl-chip,
-  [data-plugin-id="community.api-studio"] .as-split-handle {
-    transition: none;
-  }
-}
-
-
-/* \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550
-   Sprint 2: Cookie Jar, Pre-Request, Settings, JsonTreeViewer & Doc/Try-It Polish
-   \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 */
-
-/* \u2500\u2500 Code-Grade Response Viewer (JsonTreeViewer, P2-05) \u2500\u2500 */
-.as-scope .as-jtv-root {
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--ui-border);
-  border-radius: 8px;
-  background: var(--ui-card);
-  overflow: hidden;
-  min-height: 160px;
-}
-
-.as-scope .as-jtv-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 5px 8px;
-  border-bottom: 1px solid var(--ui-border);
-  background: var(--ui-muted);
-}
-
-.as-scope .as-jtv-toolbar-left,
-.as-scope .as-jtv-toolbar-right {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.as-scope .as-jtv-mode-group {
-  display: inline-flex;
-  border: 1px solid var(--ui-border);
-  border-radius: 6px;
-  overflow: hidden;
-  background: var(--ui-background);
-}
-
-.as-scope .as-jtv-btn {
-  border: 0;
-  background: transparent;
-  color: var(--ui-muted-foreground);
-  font-size: 11px;
-  font-weight: 500;
-  padding: 2px 8px;
-  cursor: pointer;
-}
-
-.as-scope .as-jtv-btn[data-active='true'] {
-  background: var(--ui-primary);
-  color: var(--ui-primary-foreground);
-}
-
-.as-scope .as-jtv-icon-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 22px;
-  height: 22px;
-  padding: 0 5px;
-  border: 1px solid transparent;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--ui-muted-foreground);
-  font-size: 11px;
-  cursor: pointer;
-}
-
-.as-scope .as-jtv-icon-btn:hover:not(:disabled),
-.as-scope .as-jtv-icon-btn[data-active='true'] {
-  background: var(--ui-background);
-  border-color: var(--ui-border);
-  color: var(--ui-foreground);
-}
-
-.as-scope .as-jtv-icon-btn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
-.as-scope .as-jtv-extract-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 22px;
-  padding: 0 8px;
-  border: 1px solid var(--ui-border);
-  border-radius: 5px;
-  background: var(--ui-background);
-  color: var(--ui-primary);
-  font-size: 11px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.as-scope .as-jtv-extract-btn:hover {
-  border-color: var(--ui-primary);
-  background: color-mix(in srgb, var(--ui-primary) 8%, var(--ui-background));
-}
-
-.as-scope .as-jtv-searchbar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 8px;
-  border-bottom: 1px solid var(--ui-border);
-  background: var(--ui-background);
-}
-
-.as-scope .as-jtv-search-icon {
-  color: var(--ui-muted-foreground);
-  flex-shrink: 0;
-}
-
-.as-scope .as-jtv-search-input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  outline: none;
-  background: transparent;
-  color: var(--ui-foreground);
-  font-size: 12px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-}
-
-.as-scope .as-jtv-match-count {
-  font-size: 11px;
-  color: var(--ui-muted-foreground);
-}
-
-.as-scope .as-jtv-scroll {
-  overflow: auto;
-  max-height: 380px;
-  padding: 6px 0;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 12px;
-  line-height: 1.55;
-}
-
-.as-scope .as-jtv-line {
-  display: flex;
-  align-items: baseline;
-  padding: 0 10px 0 0;
-  white-space: pre;
-}
-
-.as-scope .as-jtv-line:hover {
-  background: color-mix(in srgb, var(--ui-muted) 55%, transparent);
-}
-
-.as-scope .as-jtv-line[data-active-match='true'] {
-  background: color-mix(in srgb, var(--ui-warning, #f59e0b) 20%, transparent);
-}
-
-.as-scope .as-jtv-lineno {
-  width: 38px;
-  flex-shrink: 0;
-  text-align: right;
-  padding-right: 8px;
-  color: var(--ui-muted-foreground);
-  opacity: 0.65;
-  user-select: none;
-  font-size: 11px;
-}
-
-.as-scope .as-jtv-fold-col {
-  width: 16px;
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.as-scope .as-jtv-fold-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 14px;
-  height: 14px;
-  padding: 0;
-  border: 0;
-  border-radius: 3px;
-  background: transparent;
-  color: var(--ui-muted-foreground);
-  cursor: pointer;
-}
-
-.as-scope .as-jtv-fold-btn:hover {
-  background: var(--ui-muted);
-  color: var(--ui-foreground);
-}
-
-.as-scope .as-jtv-code {
-  flex: 1;
-  min-width: 0;
-}
-
-.as-scope .as-jtv-key {
-  color: var(--ui-primary, #2563eb);
-}
-
-.as-scope .as-jtv-val-string {
-  color: var(--ui-success, #16a34a);
-}
-
-.as-scope .as-jtv-val-number {
-  color: var(--ui-warning, #d97706);
-}
-
-.as-scope .as-jtv-val-boolean,
-.as-scope .as-jtv-val-null {
-  color: var(--ui-destructive, #dc2626);
-  font-weight: 500;
-}
-
-.as-scope .as-jtv-punct {
-  color: var(--ui-muted-foreground);
-}
-
-.as-scope .as-jtv-mark {
-  background: color-mix(in srgb, var(--ui-warning, #f59e0b) 42%, transparent);
-  color: inherit;
-  border-radius: 2px;
-  padding: 0 1px;
-}
-
-/* \u2500\u2500 Cookie Manager & Jar Preview (P2-02) \u2500\u2500 */
-.as-scope .as-cookie-count-pill {
-  font-size: 11px;
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: var(--ui-muted);
-  color: var(--ui-muted-foreground);
-}
-
-.as-scope .as-cookie-add-form {
-  display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.7fr) minmax(0, 1fr) minmax(0, 1.2fr) auto auto auto;
-  gap: 6px;
-  align-items: center;
-}
-
-.as-scope .as-cookie-add-form input:not([type="checkbox"]) {
-  min-width: 0;
-  width: 100%;
-}
-
-.as-scope .as-cookie-flag-chk {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11.5px;
-  color: var(--ui-muted-foreground);
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.as-scope .as-cookie-groups {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  max-height: 360px;
-  overflow: auto;
-}
-
-.as-scope .as-cookie-domain-group {
-  border: 1px solid var(--ui-border);
-  border-radius: 8px;
-  overflow: hidden;
-  background: var(--ui-card);
-}
-
-.as-scope .as-cookie-domain-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 6px 10px;
-  background: var(--ui-muted);
-  border-bottom: 1px solid var(--ui-border);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.as-scope .as-cookie-list {
-  display: flex;
-  flex-direction: column;
-}
-
-.as-scope .as-cookie-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 10px;
-  border-bottom: 1px solid color-mix(in srgb, var(--ui-border) 60%, transparent);
-}
-
-.as-scope .as-cookie-row:last-child {
-  border-bottom: 0;
-}
-
-.as-scope .as-cookie-row[data-enabled='false'] {
-  opacity: 0.55;
-}
-
-.as-scope .as-cookie-main {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.as-scope .as-cookie-top {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.as-scope .as-cookie-name {
-  font-weight: 600;
-  font-size: 12px;
-  color: var(--ui-foreground);
-}
-
-.as-scope .as-cookie-path {
-  font-size: 11px;
-  color: var(--ui-muted-foreground);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-}
-
-.as-scope .as-cookie-badge {
-  font-size: 10px;
-  padding: 0 5px;
-  border-radius: 4px;
-  background: var(--ui-muted);
-  color: var(--ui-muted-foreground);
-  border: 1px solid var(--ui-border);
-}
-
-.as-scope .as-cookie-val-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 11.5px;
-}
-
-.as-scope .as-cookie-exp {
-  font-size: 11px;
-  color: var(--ui-muted-foreground);
-}
-
-.as-scope .as-cookie-actions {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-}
-
-.as-scope .as-jar-preview-card {
-  border: 1px solid var(--ui-border);
-  border-radius: 8px;
-  padding: 10px 12px;
-  background: color-mix(in srgb, var(--ui-muted) 35%, var(--ui-card));
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.as-scope .as-jar-preview-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.as-scope .as-jar-preview-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.as-scope .as-jar-preview-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 12px;
-  padding: 3px 6px;
-  border-radius: 5px;
-  background: var(--ui-background);
-}
-
-/* \u2500\u2500 Pre-Request Pipeline (P2-03) \u2500\u2500 */
-.as-scope .as-prereq-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.as-scope .as-prereq-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.as-scope .as-prereq-card {
-  border: 1px solid var(--ui-border);
-  border-radius: 8px;
-  background: var(--ui-card);
-  overflow: hidden;
-}
-
-.as-scope .as-prereq-card[data-enabled='false'] {
-  opacity: 0.55;
-}
-
-.as-scope .as-prereq-card-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 6px 10px;
-  background: var(--ui-muted);
-  border-bottom: 1px solid var(--ui-border);
-  font-size: 12px;
-}
-
-.as-scope .as-prereq-index {
-  font-size: 11px;
-  color: var(--ui-muted-foreground);
-  font-weight: 600;
-}
-
-.as-scope .as-prereq-type-label {
-  font-weight: 600;
-  color: var(--ui-foreground);
-}
-
-.as-scope .as-prereq-card-body {
-  padding: 8px 10px;
-}
-
-.as-scope .as-prereq-setvar-grid {
-  display: grid;
-  grid-template-columns: 1fr 1.5fr auto;
-  gap: 8px;
-  align-items: center;
-}
-
-.as-scope .as-prereq-log-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.as-scope .as-prereq-log-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 8px;
-  border-radius: 6px;
-  border: 1px solid var(--ui-border);
-  background: var(--ui-card);
-  font-size: 12px;
-}
-
-.as-scope .as-prereq-log-row[data-ok='true'] .as-prereq-log-status {
-  color: var(--ui-success, #16a34a);
-  font-weight: 700;
-}
-
-.as-scope .as-prereq-log-row[data-ok='false'] .as-prereq-log-status {
-  color: var(--ui-destructive, #dc2626);
-  font-weight: 700;
-}
-
-.as-scope .as-prereq-log-summary {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.as-scope .as-prereq-log-ms {
-  font-size: 11px;
-  color: var(--ui-muted-foreground);
-}
-
-/* \u2500\u2500 Per-Request Settings (P2-04) \u2500\u2500 */
-.as-scope .as-settings-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  max-width: 680px;
-}
-
-.as-scope .as-settings-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 10px 12px;
-  border: 1px solid var(--ui-border);
-  border-radius: 8px;
-  background: var(--ui-card);
-}
-
-.as-scope .as-settings-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.as-scope .as-settings-label {
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--ui-foreground);
-}
-
-.as-scope .as-settings-desc {
-  font-size: 11.5px;
-  color: var(--ui-muted-foreground);
-}
-
-.as-scope .as-settings-ssl-note {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--ui-primary) 7%, var(--ui-card));
-  border: 1px solid color-mix(in srgb, var(--ui-primary) 22%, var(--ui-border));
-  font-size: 12px;
-  color: var(--ui-muted-foreground);
-}
-
-/* \u2500\u2500 DocView Flat Response Rows & TryIt Compact Chips (P2-06) \u2500\u2500 */
-.as-scope .as-doc-flat-fields {
-  display: flex;
-  flex-direction: column;
-  border-bottom: 1px solid var(--ui-border);
-  margin-bottom: 8px;
-}
-
-.as-scope .as-doc-flat-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 7px 12px;
-  border-bottom: 1px solid color-mix(in srgb, var(--ui-border) 55%, transparent);
-  font-size: 12.5px;
-}
-
-.as-scope .as-doc-flat-row:last-child {
-  border-bottom: 0;
-}
-
-.as-scope .as-doc-flat-main {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  min-width: 0;
-  flex-wrap: wrap;
-}
-
-.as-scope .as-doc-flat-name {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-weight: 600;
-  color: var(--ui-foreground);
-}
-
-.as-scope .as-doc-flat-type {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11.5px;
-  color: var(--ui-muted-foreground);
-}
-
-.as-scope .as-doc-flat-desc {
-  font-size: 12px;
-  color: var(--ui-muted-foreground);
-}
-
-.as-scope .as-doc-flat-req {
-  flex-shrink: 0;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--ui-warning, #d97706);
-}
-
-.as-scope .as-tryit-chip-bar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-  padding: 6px 0 2px;
-}
-
-.as-scope .as-tryit-chip {
-  display: inline-flex;
-  align-items: center;
-  padding: 3px 9px;
-  border: 1px dashed var(--ui-border);
-  border-radius: 999px;
-  background: var(--ui-background);
-  color: var(--ui-muted-foreground);
-  font-size: 11.5px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.as-scope .as-tryit-chip:hover {
-  border-style: solid;
-  border-color: var(--ui-primary);
-  color: var(--ui-primary);
-  background: color-mix(in srgb, var(--ui-primary) 7%, var(--ui-background));
-}
-
-.as-scope .as-jtv-btn:focus-visible,
-.as-scope .as-jtv-icon-btn:focus-visible,
-.as-scope .as-jtv-extract-btn:focus-visible,
-.as-scope .as-jtv-fold-btn:focus-visible,
-.as-scope .as-tryit-chip:focus-visible {
-  outline: 2px solid var(--ui-primary, #2563eb);
-  outline-offset: 1px;
-}
-
-/* \u2500\u2500 Sprint 3: Design View (P3-01) & Multi-Case (P3-02) \u2500\u2500 */
-.as-scope .as-split-save {
-  position: relative;
-  display: inline-flex;
-  align-items: stretch;
-}
-.as-scope .as-split-save-main {
-  border-top-right-radius: 0 !important;
-  border-bottom-right-radius: 0 !important;
-}
-.as-scope .as-split-save-caret {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  border: 1px solid var(--ui-border);
-  border-left: none;
-  border-top-right-radius: 6px;
-  border-bottom-right-radius: 6px;
-  background: var(--ui-background);
-  color: var(--ui-muted-foreground);
-  cursor: pointer;
-}
-.as-scope .as-split-save-caret:hover {
-  background: var(--ui-muted);
-  color: var(--ui-foreground);
-}
-.as-scope .as-save-case-popover {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  width: 260px;
-  padding: 10px;
-  border-radius: 8px;
-  border: 1px solid var(--ui-border);
-  background: var(--ui-background);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14);
-  z-index: 40;
-}
-.as-scope .as-case-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin: 0 12px 6px;
-  padding: 5px 10px;
-  border-radius: 6px;
-  border: 1px solid var(--ui-border);
-  background: var(--ui-card);
-  font-size: 12px;
-  color: var(--ui-foreground);
-}
-.as-scope .as-tree-ep-wrap {
-  display: flex;
-  flex-direction: column;
-}
-.as-scope .as-tree-ep-row {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-.as-scope .as-case-toggle-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 1px 5px;
-  border-radius: 999px;
-  border: 1px solid var(--ui-border);
-  background: var(--ui-card);
-  color: var(--ui-muted-foreground);
-  font-size: 10px;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-.as-scope .as-case-toggle-pill:hover {
-  color: var(--ui-foreground);
-  border-color: var(--ui-primary);
-}
-.as-scope .as-tree-cases-list {
-  padding-left: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  margin-bottom: 2px;
-}
-.as-scope .as-tree-case-row {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-.as-scope .as-tree-case-btn {
-  flex: 1;
-  font-size: 12px;
-  padding-top: 3px;
-  padding-bottom: 3px;
-}
-.as-scope .as-case-icon {
-  color: var(--ui-primary);
-  flex-shrink: 0;
-}
-
-/* Design View */
-.as-scope .as-design-root {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  background: var(--ui-background);
-  padding: 16px 20px 28px;
-}
-.as-scope .as-design-inner {
-  max-width: 1080px;
-  margin: 0 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-.as-scope .as-design-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.as-scope .as-design-title {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--ui-foreground);
-}
-.as-scope .as-design-card {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 14px 16px;
-  border-radius: 10px;
-  border: 1px solid var(--ui-border);
-  background: var(--ui-card);
-}
-.as-scope .as-design-sec-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-.as-scope .as-design-h3 {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--ui-foreground);
-}
-.as-scope .as-design-url-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.as-scope .as-design-meta-grid {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 12px;
-  align-items: end;
-}
-.as-scope .as-design-field-label {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 12px;
-  color: var(--ui-muted-foreground);
-}
-.as-scope .as-design-desc-input,
-.as-scope .as-design-raw-textarea {
-  width: 100%;
-  padding: 7px 9px;
-  border-radius: 6px;
-  border: 1px solid var(--ui-border);
-  background: var(--ui-background);
-  color: var(--ui-foreground);
-  font-size: 12.5px;
-  resize: vertical;
-}
-.as-scope .as-design-tags-wrap {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 5px 8px;
-  border-radius: 6px;
-  border: 1px solid var(--ui-border);
-  background: var(--ui-background);
-}
-.as-scope .as-design-tag-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: var(--ui-muted);
-  color: var(--ui-foreground);
-  font-size: 11.5px;
-}
-.as-scope .as-design-tag-rm {
-  display: inline-flex;
-  border: none;
-  background: transparent;
-  color: var(--ui-muted-foreground);
-  cursor: pointer;
-  padding: 0;
-}
-.as-scope .as-design-tag-input {
-  border: none;
-  outline: none;
-  background: transparent;
-  color: var(--ui-foreground);
-  font-size: 12px;
-  min-width: 140px;
-  flex: 1;
-}
-.as-scope .as-design-param-table,
-.as-scope .as-design-schema-table {
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--ui-border);
-  border-radius: 8px;
-  overflow: hidden;
-  background: var(--ui-background);
-}
-.as-scope .as-design-param-row {
-  display: grid;
-  grid-template-columns: 1.2fr 84px 92px 34px 1fr 1.3fr 28px;
-  gap: 6px;
-  align-items: center;
-  padding: 5px 8px;
-  border-bottom: 1px solid var(--ui-border);
-}
-.as-scope .as-design-param-row:last-child {
-  border-bottom: none;
-}
-.as-scope .as-design-schema-box {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.as-scope .as-design-schema-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-.as-scope .as-design-schema-head,
-.as-scope .as-design-schema-row {
-  display: grid;
-  grid-template-columns: 1.2fr 92px 34px 34px 1.8fr 1.1fr 48px;
-  gap: 6px;
-  align-items: center;
-  padding: 5px 8px;
-  border-bottom: 1px solid var(--ui-border);
-}
-.as-scope .as-design-schema-head {
-  background: var(--ui-card);
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--ui-muted-foreground);
-}
-.as-scope .as-design-schema-row:last-child {
-  border-bottom: none;
-}
-.as-scope .as-design-cell-input,
-.as-scope .as-design-cell-select {
-  height: 26px;
-  width: 100%;
-  padding: 0 6px;
-  border-radius: 5px;
-  border: 1px solid var(--ui-border);
-  background: var(--ui-background);
-  color: var(--ui-foreground);
-  font-size: 12px;
-}
-.as-scope .as-design-chk-cell {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-.as-scope .as-design-rules-cell {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-wrap: wrap;
-}
-.as-scope .as-design-mini-select,
-.as-scope .as-design-mini-input {
-  height: 24px;
-  padding: 0 5px;
-  border-radius: 4px;
-  border: 1px solid var(--ui-border);
-  background: var(--ui-background);
-  color: var(--ui-foreground);
-  font-size: 11px;
-  width: 68px;
-}
-.as-scope .as-design-pattern-input {
-  width: 92px;
-}
-.as-scope .as-design-row-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 2px;
-}
-.as-scope .as-design-resp-meta {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 204px;
-  align-items: center;
-  gap: 8px;
-}
-.as-scope .as-design-error {
-  font-size: 12px;
-  color: var(--ui-destructive, #dc2626);
-}
-
-/* \u2500\u2500 Hardening Pass: Missing Sprint 2-3 classes, focus-visible & reduced-motion \u2500\u2500 */
-
-[data-plugin-id="community.api-studio"] .as-select {
-  height: 28px;
-  padding: 0 8px;
-  border: 1px solid var(--ui-border);
-  border-radius: 6px;
-  background: var(--ui-background);
-  color: var(--ui-foreground);
-  font-size: 12px;
-  line-height: 1.2;
-}
-
-[data-plugin-id="community.api-studio"] .as-link-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  border: none;
-  background: transparent;
-  color: var(--ui-primary);
-  font-size: 12px;
-  font-weight: 500;
-  padding: 2px 4px;
-  border-radius: 4px;
-  cursor: pointer;
-}
-
-[data-plugin-id="community.api-studio"] .as-link-btn:hover {
-  text-decoration: underline;
-}
-
-[data-plugin-id="community.api-studio"] .as-muted-note {
-  font-size: 11.5px;
-  color: var(--ui-muted-foreground);
-  line-height: 1.45;
-}
-
-[data-plugin-id="community.api-studio"] .as-modal-lg {
-  width: min(860px, 94vw);
-  max-width: 860px;
-}
-
-[data-plugin-id="community.api-studio"] .as-cookie-domain-title {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--ui-foreground);
-  font-family: var(--font-mono, ui-monospace, monospace);
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-resp-pill-wrap {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-resp-del {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--ui-muted-foreground);
-  cursor: pointer;
-}
-
-[data-plugin-id="community.api-studio"] .as-doc-resp-del:hover {
-  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 12%, transparent);
-  color: var(--ui-destructive, #dc2626);
-}
-
-[data-plugin-id="community.api-studio"] .as-select:focus-visible,
-[data-plugin-id="community.api-studio"] .as-link-btn:focus-visible,
-[data-plugin-id="community.api-studio"] .as-doc-resp-del:focus-visible,
-[data-plugin-id="community.api-studio"] .as-design-cell-select:focus-visible,
-[data-plugin-id="community.api-studio"] .as-design-cell-input:focus-visible,
-[data-plugin-id="community.api-studio"] .as-design-mini-input:focus-visible,
-[data-plugin-id="community.api-studio"] .as-design-desc-input:focus-visible,
-[data-plugin-id="community.api-studio"] .as-design-raw-textarea:focus-visible,
-[data-plugin-id="community.api-studio"] .as-design-tag-rm:focus-visible,
-[data-plugin-id="community.api-studio"] .as-split-save-caret:focus-visible,
-[data-plugin-id="community.api-studio"] .as-case-toggle-pill:focus-visible,
-[data-plugin-id="community.api-studio"] .as-doc-resp-pill:focus-visible {
-  outline: 2px solid var(--ui-ring, var(--ui-primary));
-  outline-offset: 1px;
-}
-
-[data-plugin-id="community.api-studio"] .as-design-tags-wrap:focus-within,
-[data-plugin-id="community.api-studio"] .as-jtv-searchbar:focus-within {
-  outline: 2px solid var(--ui-ring, var(--ui-primary));
-  outline-offset: 1px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  [data-plugin-id="community.api-studio"] .as-design-select,
-  [data-plugin-id="community.api-studio"] .as-doc-resp-pill,
-  [data-plugin-id="community.api-studio"] .as-doc-resp-del,
-  [data-plugin-id="community.api-studio"] .as-split-save-caret,
-  [data-plugin-id="community.api-studio"] .as-case-toggle-pill,
-  [data-plugin-id="community.api-studio"] .as-jtv-btn,
-  [data-plugin-id="community.api-studio"] .as-tryit-chip {
-    transition: none !important;
-  }
-}
-
-/* \u2500\u2500 Contract Guardrail: Define remaining .as-* classes referenced in TSX \u2500\u2500 */
-
-[data-plugin-id="community.api-studio"] .as-code-textarea {
-  width: 100%;
-  min-height: 110px;
-  padding: 8px 10px;
-  border: 1px solid var(--ui-border);
-  border-radius: 6px;
-  background: var(--ui-background);
-  color: var(--ui-foreground);
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 12px;
-  line-height: 1.5;
-  resize: vertical;
-}
-
-[data-plugin-id="community.api-studio"] .as-sse-body-editor {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-[data-plugin-id="community.api-studio"] .as-create-menu {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-}
-
-[data-plugin-id="community.api-studio"] .as-jtv-val {
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
-/* Project / Collection Switcher (pinned top of sidebar) */
-.as-project-switcher {
-  position: relative;
-  padding: 8px 8px 4px;
-  border-bottom: 1px solid var(--ui-border);
-  flex-shrink: 0;
-}
-
-.as-project-trigger {
-  width: 100%;
-  height: 30px;
-  padding: 0 8px;
-  border: 1px solid var(--ui-border);
-  border-radius: 7px;
-  background: var(--ui-card);
-  color: var(--ui-foreground);
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  cursor: pointer;
-  font-size: 12.5px;
-  font-weight: 600;
-  text-align: left;
-  transition: background 120ms ease, border-color 120ms ease;
-}
-
-.as-project-trigger:hover,
-.as-project-trigger[aria-expanded='true'] {
-  background: var(--ui-accent);
-  border-color: var(--ui-primary);
-}
-
-.as-project-icon {
-  color: var(--ui-primary);
-  flex-shrink: 0;
-}
-
-.as-project-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.as-project-count {
-  flex-shrink: 0;
-  padding: 0 6px;
-  height: 18px;
-  line-height: 18px;
-  border-radius: 999px;
-  background: var(--ui-muted);
-  color: var(--ui-muted-foreground);
-  font-size: 11px;
-  font-weight: 500;
-}
-
-.as-project-chevron {
-  color: var(--ui-muted-foreground);
-  flex-shrink: 0;
-}
-
-.as-project-popover {
-  position: absolute;
-  top: calc(100% + 2px);
-  left: 8px;
-  right: 8px;
-  z-index: 40;
-  background: var(--ui-card);
-  border: 1px solid var(--ui-border);
-  border-radius: 10px;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.as-project-popover-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 7px 10px;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--ui-muted-foreground);
-  border-bottom: 1px solid var(--ui-border);
-  background: var(--ui-background);
-}
-
-.as-project-popover-empty {
-  padding: 16px 10px;
-  text-align: center;
-  font-size: 12px;
-  color: var(--ui-muted-foreground);
-}
-
-.as-project-list {
-  max-height: 240px;
-  overflow-y: auto;
-  padding: 4px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.as-project-item {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  border-radius: 6px;
-  transition: background 120ms ease;
-}
-
-.as-project-item:hover,
-.as-project-item:focus-within {
-  background: var(--ui-accent);
-}
-
-.as-project-item[data-active='true'] {
-  background: color-mix(in srgb, var(--ui-primary) 12%, transparent);
-}
-
-.as-project-item-btn {
-  flex: 1;
-  min-width: 0;
-  height: 28px;
-  padding: 0 6px;
-  border: none;
-  background: transparent;
-  color: var(--ui-foreground);
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  cursor: pointer;
-  font-size: 12px;
-  text-align: left;
-}
-
-.as-project-check {
-  width: 13px;
-  height: 13px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--ui-primary);
-  flex-shrink: 0;
-}
-
-.as-project-item-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.as-project-item-count {
-  font-size: 11px;
-  color: var(--ui-muted-foreground);
-  flex-shrink: 0;
-}
-
-.as-project-item-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 1px;
-  padding-right: 4px;
-  flex-shrink: 0;
-}
-
-.as-project-act-btn {
-  width: 22px;
-  height: 22px;
-  border: none;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--ui-muted-foreground);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-}
-
-.as-project-act-btn:hover {
-  background: var(--ui-muted);
-  color: var(--ui-foreground);
-}
-
-.as-project-act-danger:hover {
-  background: color-mix(in srgb, var(--ui-destructive) 16%, transparent);
-  color: var(--ui-destructive);
-}
-
-.as-project-delete-confirm {
-  padding: 6px 8px;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--ui-destructive) 10%, var(--ui-card));
-  border: 1px solid color-mix(in srgb, var(--ui-destructive) 35%, var(--ui-border));
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.as-project-delete-label {
-  font-size: 11.5px;
-  color: var(--ui-foreground);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.as-project-delete-btns {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-}
-
-.as-project-confirm-btn {
-  height: 22px;
-  padding: 0 8px;
-  border: none;
-  border-radius: 5px;
-  background: var(--ui-destructive);
-  color: var(--ui-destructive-foreground);
-  font-size: 11px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.as-project-cancel-btn {
-  height: 22px;
-  padding: 0 8px;
-  border: 1px solid var(--ui-border);
-  border-radius: 5px;
-  background: var(--ui-card);
-  color: var(--ui-foreground);
-  font-size: 11px;
-  cursor: pointer;
-}
-
-.as-project-footer {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px;
-  border-top: 1px solid var(--ui-border);
-  background: var(--ui-background);
-}
-
-.as-project-footer-btn {
-  flex: 1;
-  height: 26px;
-  padding: 0 8px;
-  border: 1px solid var(--ui-border);
-  border-radius: 6px;
-  background: var(--ui-card);
-  color: var(--ui-foreground);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  font-size: 11.5px;
-  cursor: pointer;
-}
-
-.as-project-footer-btn:hover {
-  background: var(--ui-accent);
-  border-color: var(--ui-primary);
-}
-
-/* \u2500\u2500 Data Models / Schemas (P5-02 ~ P5-05) \u2500\u2500 */
-.as-schema-tab-icon {
-  color: var(--ui-primary, #6366f1);
-  flex-shrink: 0;
-}
-
-.as-schema-type-pill {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 34px;
-  height: 16px;
-  padding: 0 4px;
-  border-radius: 3px;
-  font-size: 9.5px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  background: color-mix(in srgb, var(--ui-primary, #6366f1) 12%, transparent);
-  color: var(--ui-primary, #6366f1);
-  flex-shrink: 0;
-}
-
-.as-schema-type-pill[data-type='array'] {
-  background: color-mix(in srgb, var(--ui-warning, #d97706) 14%, transparent);
-  color: var(--ui-warning, #d97706);
-}
-
-.as-schema-type-pill[data-type='enum'] {
-  background: color-mix(in srgb, var(--ui-success, #16a34a) 14%, transparent);
-  color: var(--ui-success, #16a34a);
-}
-
-.as-schema-group-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 10px;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--ui-muted-foreground, #6b7280);
-  user-select: none;
-}
-
-.as-schema-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-  padding: 0 6px 0 10px;
-  border-radius: 5px;
-}
-
-.as-schema-row[data-active='true'] {
-  background: color-mix(in srgb, var(--ui-primary, #6366f1) 12%, transparent);
-}
-
-.as-schema-row .as-tree-ep-btn {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  flex: 1;
-  min-width: 0;
-  height: 28px;
-  background: transparent;
-  border: 0;
-  color: var(--ui-foreground, #111827);
-  cursor: pointer;
-  text-align: left;
-  padding: 0;
-}
-
-.as-schema-editor-root {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-height: 0;
-  background: var(--ui-background, #ffffff);
-  color: var(--ui-foreground, #111827);
-}
-
-.as-schema-editor-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 14px 6px;
-  flex-wrap: wrap;
-}
-
-.as-schema-editor-title-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 1;
-  min-width: 240px;
-}
-
-.as-schema-icon-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--ui-primary, #6366f1) 12%, transparent);
-  color: var(--ui-primary, #6366f1);
-  flex-shrink: 0;
-}
-
-.as-schema-name-input {
-  height: 28px;
-  padding: 0 8px;
-  border: 1px solid var(--ui-border, #e5e7eb);
-  border-radius: 5px;
-  background: var(--ui-background, #ffffff);
-  color: var(--ui-foreground, #111827);
-  font-size: 13px;
-  font-weight: 600;
-  min-width: 160px;
-  max-width: 260px;
-}
-
-.as-schema-folder-input {
-  height: 28px;
-  padding: 0 8px;
-  border: 1px solid var(--ui-border, #e5e7eb);
-  border-radius: 5px;
-  background: var(--ui-background, #ffffff);
-  color: var(--ui-muted-foreground, #6b7280);
-  font-size: 12px;
-  min-width: 140px;
-  max-width: 220px;
-}
-
-.as-schema-editor-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.as-schema-desc-row {
-  padding: 0 14px 8px;
-}
-
-.as-schema-desc-input {
-  width: 100%;
-  height: 26px;
-  padding: 0 8px;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--ui-muted-foreground, #6b7280);
-  font-size: 12px;
-}
-
-.as-schema-desc-input:focus {
-  outline: none;
-  border-color: var(--ui-border, #e5e7eb);
-  background: var(--ui-muted, #f9fafb);
-  color: var(--ui-foreground, #111827);
-}
-
-.as-schema-subtoolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 6px 14px;
-  border-top: 1px solid var(--ui-border, #e5e7eb);
-  border-bottom: 1px solid var(--ui-border, #e5e7eb);
-  background: var(--ui-muted, #f9fafb);
-}
-
-.as-schema-editor-body {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  padding: 12px 14px;
-}
-
-.as-schema-mock-pane {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.as-schema-mock-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.as-schema-usage-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 24px;
-  padding: 0 8px;
-  border: 1px solid var(--ui-border, #e5e7eb);
-  border-radius: 999px;
-  background: var(--ui-muted, #f9fafb);
-  color: var(--ui-foreground, #111827);
-  font-size: 11.5px;
-  cursor: pointer;
-}
-
-.as-schema-usage-pill:hover {
-  border-color: var(--ui-primary, #6366f1);
-  color: var(--ui-primary, #6366f1);
-}
-
-.as-schema-usage-popover {
-  position: absolute;
-  top: calc(100% + 4px);
-  right: 0;
-  z-index: 60;
-  min-width: 260px;
-  max-width: 340px;
-  max-height: 260px;
-  overflow-y: auto;
-  background: var(--ui-popover, var(--ui-background, #ffffff));
-  border: 1px solid var(--ui-border, #e5e7eb);
-  border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
-  padding: 4px;
-}
-
-.as-schema-usage-item {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  width: 100%;
-  padding: 6px 8px;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--ui-foreground, #111827);
-  font-size: 12px;
-  cursor: pointer;
-  text-align: left;
-}
-
-.as-schema-usage-item:hover {
-  background: var(--ui-muted, #f3f4f6);
-}
-
-.as-schema-usage-badge {
-  font-size: 10px;
-  font-weight: 600;
-  padding: 1px 5px;
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--ui-primary, #6366f1) 12%, transparent);
-  color: var(--ui-primary, #6366f1);
-  flex-shrink: 0;
-}
-
-.as-schema-usage-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.as-schema-usage-loc {
-  font-size: 10.5px;
-  color: var(--ui-muted-foreground, #6b7280);
-  flex-shrink: 0;
-}
-
-.as-schema-ref-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 12px 14px;
-  border: 1px dashed color-mix(in srgb, var(--ui-primary, #6366f1) 45%, var(--ui-border, #e5e7eb));
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--ui-primary, #6366f1) 5%, transparent);
-}
-
-.as-schema-ref-banner-info {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.as-ref-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 1px 7px;
-  border: 1px solid color-mix(in srgb, var(--ui-primary, #6366f1) 35%, transparent);
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--ui-primary, #6366f1) 10%, transparent);
-  color: var(--ui-primary, #6366f1);
-  font-size: 11.5px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.as-ref-chip:hover {
-  background: color-mix(in srgb, var(--ui-primary, #6366f1) 18%, transparent);
-}
-
-.as-schema-usage-anchor {
-  position: relative;
-  display: inline-flex;
-}
-
-.as-schema-modal-title {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--ui-foreground, #111827);
-}
-
-.as-schema-modal-footer {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  padding: 10px 16px;
-  border-top: 1px solid var(--ui-border, #e5e7eb);
-}
-
-.as-schema-row-actions {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  opacity: 0;
-  transition: opacity 0.12s ease;
-}
-
-.as-schema-row:hover .as-schema-row-actions,
-.as-schema-row:focus-within .as-schema-row-actions {
-  opacity: 1;
-}
-
-.as-schema-list {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  padding: 2px 4px;
-}
+`;
+
+// examples/plugins/api-studio/src/client/styles/workbench-v2.css
+var workbench_v2_default = "/**\n * @file examples/plugins/api-studio/src/client/styles/workbench-v2.css\n * @implementation API Studio \u7CBE\u7B80\u9876\u680F\u3001\u80F6\u56CA\u5730\u5740\u680F\u3001ParamGrid\u3001\u62D6\u62FD\u5206\u680F\u4E0E\u5B9E\u9645\u8BF7\u6C42\u68C0\u67E5\u5668\u6837\u5F0F\u3002\n * @updated 2026-12-26\n */\n\n/* \u2500\u2500 P1-01: Slim TopBar Quick Search & Env Capsule \u2500\u2500 */\n\n[data-plugin-id='community.api-studio'] .as-topbar-search-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  height: 26px;\n  padding: 0 8px;\n  margin-left: 4px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-muted, #f4f5f8);\n  color: var(--ui-muted-foreground, #64748b);\n  font-size: 12px;\n  cursor: pointer;\n  transition:\n    border-color 120ms ease,\n    color 120ms ease,\n    background-color 120ms ease;\n}\n\n[data-plugin-id='community.api-studio'] .as-topbar-search-pill:hover {\n  border-color: var(--ui-primary, #2563eb);\n  color: var(--ui-foreground, #141518);\n  background: var(--ui-card, #ffffff);\n}\n\n[data-plugin-id='community.api-studio'] .as-kbd-hint {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  height: 17px;\n  padding: 0 4px;\n  border-radius: 3px;\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-muted-foreground, #64748b);\n  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);\n  font-size: 10px;\n  font-weight: 500;\n  line-height: 1;\n}\n\n[data-plugin-id='community.api-studio'] .as-env-capsule {\n  display: inline-flex;\n  align-items: center;\n  height: 28px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  overflow: hidden;\n}\n\n[data-plugin-id='community.api-studio'] .as-env-lock-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 26px;\n  height: 100%;\n  border: none;\n  border-right: 1px solid var(--ui-border, #e4e5e9);\n  background: transparent;\n  color: var(--ui-muted-foreground, #64748b);\n  cursor: pointer;\n}\n\n[data-plugin-id='community.api-studio'] .as-env-lock-btn:hover {\n  background: var(--ui-accent, #e9ebef);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id='community.api-studio'] .as-env-lock-btn[data-active='true'] {\n  color: #16a34a;\n}\n\n[data-plugin-id='community.api-studio'] .as-env-select-inline {\n  border: none;\n  border-radius: 0;\n  height: 100%;\n  background: transparent;\n}\n\n/* \u2500\u2500 P1-01: Per-Tab Sub-Mode Switcher (\u8C03\u8BD5 | \u6587\u6863\u9884\u89C8 | Mock) & BottomBar \u2500\u2500 */\n\n[data-plugin-id='community.api-studio'] .as-tab-close-btn {\n  border: none;\n  background: transparent;\n  color: inherit;\n  cursor: pointer;\n  padding: 0;\n  display: inline-flex;\n  align-items: center;\n  opacity: 0.65;\n}\n\n[data-plugin-id='community.api-studio'] .as-tab-close-btn:hover {\n  opacity: 1;\n}\n\n[data-plugin-id='community.api-studio'] .as-submode-bar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  height: 34px;\n  padding: 0 12px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-submode-tabs {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  height: 100%;\n}\n\n[data-plugin-id='community.api-studio'] .as-submode-btn {\n  position: relative;\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  height: 100%;\n  padding: 0 10px;\n  border: none;\n  border-bottom: 2px solid transparent;\n  background: transparent;\n  color: var(--ui-muted-foreground, #64748b);\n  font-size: 12.5px;\n  font-weight: 500;\n  cursor: pointer;\n  transition:\n    color 120ms ease,\n    border-color 120ms ease;\n}\n\n[data-plugin-id='community.api-studio'] .as-submode-btn:hover {\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id='community.api-studio'] .as-submode-btn[data-active='true'] {\n  color: var(--ui-primary, #2563eb);\n  border-bottom-color: var(--ui-primary, #2563eb);\n  font-weight: 600;\n}\n\n[data-plugin-id='community.api-studio'] .as-submode-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n}\n\n[data-plugin-id='community.api-studio'] .as-bottombar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  height: 28px;\n  padding: 0 10px;\n  border-top: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-muted-foreground, #64748b);\n  font-size: 11.5px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-bottombar-group {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n}\n\n[data-plugin-id='community.api-studio'] .as-bottom-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  height: 22px;\n  padding: 0 6px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #64748b);\n  font-size: 11.5px;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.api-studio'] .as-bottom-btn:hover {\n  background: var(--ui-accent, #e9ebef);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id='community.api-studio'] .as-bottom-btn[data-mock='running'] {\n  color: #16a34a;\n  font-weight: 600;\n}\n\n[data-plugin-id='community.api-studio'] .as-bottom-mode-switch {\n  display: inline-flex;\n  align-items: center;\n  padding: 1px;\n  border-radius: 5px;\n  background: var(--ui-muted, #f4f5f8);\n  border: 1px solid var(--ui-border, #e4e5e9);\n}\n\n[data-plugin-id='community.api-studio'] .as-bottom-mode-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  height: 19px;\n  padding: 0 7px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #64748b);\n  font-size: 11px;\n  font-weight: 500;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.api-studio'] .as-bottom-mode-btn[data-active='true'] {\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);\n}\n\n[data-plugin-id='community.api-studio'] .as-endpoint-mock {\n  flex: 1;\n  overflow: auto;\n  padding: 16px;\n}\n\n[data-plugin-id='community.api-studio'] .as-endpoint-mock-card {\n  max-width: 820px;\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n  padding: 14px 16px;\n  border-radius: var(--radius-md, 8px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n}\n\n[data-plugin-id='community.api-studio'] .as-endpoint-mock-head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id='community.api-studio'] .as-endpoint-mock-hint {\n  margin: 0;\n  font-size: 12.5px;\n  color: var(--ui-muted-foreground, #64748b);\n}\n\n[data-plugin-id='community.api-studio'] .as-endpoint-mock-url-row {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 8px 10px;\n  border-radius: 6px;\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-muted, #f4f5f8);\n}\n\n[data-plugin-id='community.api-studio'] .as-endpoint-mock-url {\n  flex: 1;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-size: 12px;\n}\n\n/* \u2500\u2500 P1-02: Unified Capsule Address Bar \u2500\u2500 */\n\n[data-plugin-id='community.api-studio'] .as-url-capsule {\n  display: flex;\n  align-items: center;\n  flex: 1;\n  min-width: 0;\n  height: 34px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  transition:\n    border-color 120ms ease,\n    box-shadow 120ms ease;\n}\n\n[data-plugin-id='community.api-studio'] .as-url-capsule:focus-within {\n  border-color: var(--ui-primary, #2563eb);\n  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-primary, #2563eb) 16%, transparent);\n}\n\n[data-plugin-id='community.api-studio'] .as-capsule-method {\n  height: 100%;\n  padding: 0 8px 0 10px;\n  border: none;\n  background: transparent;\n  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);\n  font-size: 12px;\n  font-weight: 700;\n  cursor: pointer;\n  outline: none;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-capsule-method[data-method='GET'] {\n  color: #16a34a;\n}\n[data-plugin-id='community.api-studio'] .as-capsule-method[data-method='POST'] {\n  color: #d97706;\n}\n[data-plugin-id='community.api-studio'] .as-capsule-method[data-method='PUT'] {\n  color: #2563eb;\n}\n[data-plugin-id='community.api-studio'] .as-capsule-method[data-method='PATCH'] {\n  color: #7c3aed;\n}\n[data-plugin-id='community.api-studio'] .as-capsule-method[data-method='DELETE'] {\n  color: #dc2626;\n}\n[data-plugin-id='community.api-studio'] .as-capsule-method[data-method='HEAD'],\n[data-plugin-id='community.api-studio'] .as-capsule-method[data-method='OPTIONS'] {\n  color: #64748b;\n}\n\n[data-plugin-id='community.api-studio'] .as-capsule-sep {\n  width: 1px;\n  height: 18px;\n  background: var(--ui-border, #e4e5e9);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-baseurl-wrap {\n  position: relative;\n  display: inline-flex;\n  align-items: center;\n  height: 100%;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-baseurl-chip {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  height: 24px;\n  max-width: 230px;\n  margin-left: 6px;\n  padding: 0 7px;\n  border-radius: 4px;\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-muted, #f4f5f8);\n  color: var(--ui-muted-foreground, #64748b);\n  font-size: 11.5px;\n  cursor: pointer;\n  transition:\n    border-color 120ms ease,\n    color 120ms ease;\n}\n\n[data-plugin-id='community.api-studio'] .as-baseurl-chip:hover {\n  border-color: var(--ui-primary, #2563eb);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id='community.api-studio'] .as-baseurl-chip-text {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.api-studio'] .as-baseurl-bind-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 24px;\n  height: 24px;\n  margin-left: 4px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #64748b);\n  cursor: pointer;\n}\n\n[data-plugin-id='community.api-studio'] .as-baseurl-bind-btn:hover {\n  background: var(--ui-accent, #e9ebef);\n  color: var(--ui-primary, #2563eb);\n}\n\n[data-plugin-id='community.api-studio'] .as-baseurl-popover {\n  position: absolute;\n  top: calc(100% + 4px);\n  left: 0;\n  z-index: 40;\n  min-width: 260px;\n  max-width: 340px;\n  padding: 6px;\n  border-radius: var(--radius-md, 8px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);\n  display: flex;\n  flex-direction: column;\n  gap: 3px;\n}\n\n[data-plugin-id='community.api-studio'] .as-baseurl-popover-title {\n  font-size: 11px;\n  font-weight: 600;\n  color: var(--ui-muted-foreground, #64748b);\n  padding: 2px 6px 4px;\n}\n\n[data-plugin-id='community.api-studio'] .as-baseurl-option {\n  display: flex;\n  flex-direction: column;\n  align-items: flex-start;\n  gap: 2px;\n  width: 100%;\n  padding: 6px 8px;\n  border: none;\n  border-radius: 5px;\n  background: transparent;\n  text-align: left;\n  cursor: pointer;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id='community.api-studio'] .as-baseurl-option:hover,\n[data-plugin-id='community.api-studio'] .as-baseurl-option[data-active='true'] {\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);\n}\n\n[data-plugin-id='community.api-studio'] .as-baseurl-option-label {\n  font-size: 11.5px;\n  font-weight: 600;\n}\n\n[data-plugin-id='community.api-studio'] .as-baseurl-option-url {\n  font-size: 11px;\n  color: var(--ui-muted-foreground, #64748b);\n  word-break: break-all;\n}\n\n[data-plugin-id='community.api-studio'] .as-baseurl-action {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  width: 100%;\n  padding: 6px 8px;\n  border: none;\n  border-radius: 5px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #64748b);\n  font-size: 12px;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.api-studio'] .as-baseurl-action:hover {\n  background: var(--ui-accent, #e9ebef);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id='community.api-studio'] .as-capsule-input {\n  flex: 1;\n  min-width: 80px;\n  height: 100%;\n  padding: 0 10px;\n  border: none;\n  background: transparent;\n  color: var(--ui-foreground, #141518);\n  font-size: 12.5px;\n  outline: none;\n}\n\n[data-plugin-id='community.api-studio'] .as-split-send {\n  position: relative;\n  display: inline-flex;\n  align-items: stretch;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-split-send-main {\n  border-top-right-radius: 0 !important;\n  border-bottom-right-radius: 0 !important;\n}\n\n[data-plugin-id='community.api-studio'] .as-split-send-caret {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 24px;\n  border: 1px solid var(--ui-primary, #2563eb);\n  border-left: 1px solid color-mix(in srgb, #ffffff 25%, transparent);\n  border-radius: 0 var(--radius-sm, 6px) var(--radius-sm, 6px) 0;\n  background: var(--ui-primary, #2563eb);\n  color: var(--ui-primary-foreground, #ffffff);\n  cursor: pointer;\n}\n\n[data-plugin-id='community.api-studio'] .as-split-send-caret:disabled {\n  opacity: 0.5;\n  cursor: not-allowed;\n}\n\n/* \u2500\u2500 P1-03: Borderless 4-Column ParamGrid + Dynamic Value Wand \u2500\u2500 */\n\n[data-plugin-id='community.api-studio'] .as-param-grid-wrap {\n  width: 100%;\n  overflow: visible;\n  border: 1px solid var(--ui-border, #e4e5e9);\n  border-radius: var(--radius-sm, 6px);\n  background: var(--ui-card, #ffffff);\n}\n\n[data-plugin-id='community.api-studio'] .as-param-grid {\n  width: 100%;\n  border-collapse: collapse;\n  table-layout: fixed;\n  font-size: 12px;\n}\n\n[data-plugin-id='community.api-studio'] .as-param-grid thead th {\n  height: 28px;\n  padding: 0 8px;\n  text-align: left;\n  font-size: 11px;\n  font-weight: 600;\n  color: var(--ui-muted-foreground, #64748b);\n  background: var(--ui-muted, #f4f5f8);\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n}\n\n[data-plugin-id='community.api-studio'] .as-pg-col-check {\n  width: 28px;\n  text-align: center !important;\n}\n[data-plugin-id='community.api-studio'] .as-pg-col-key {\n  width: 26%;\n}\n[data-plugin-id='community.api-studio'] .as-pg-col-val {\n  width: 32%;\n}\n[data-plugin-id='community.api-studio'] .as-pg-col-type {\n  width: 92px;\n}\n[data-plugin-id='community.api-studio'] .as-pg-col-desc {\n  width: auto;\n}\n[data-plugin-id='community.api-studio'] .as-pg-col-act {\n  width: 30px;\n  text-align: center !important;\n}\n\n[data-plugin-id='community.api-studio'] .as-pg-row {\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n}\n\n[data-plugin-id='community.api-studio'] .as-pg-row:last-child {\n  border-bottom: none;\n}\n\n[data-plugin-id='community.api-studio'] .as-pg-row[data-disabled='true'] {\n  opacity: 0.5;\n}\n\n[data-plugin-id='community.api-studio'] .as-pg-ghost-row {\n  background: color-mix(in srgb, var(--ui-muted, #f4f5f8) 45%, transparent);\n}\n\n[data-plugin-id='community.api-studio'] .as-pg-cell {\n  height: 30px;\n  padding: 0 4px;\n  border-right: 1px solid color-mix(in srgb, var(--ui-border, #e4e5e9) 60%, transparent);\n  vertical-align: middle;\n}\n\n[data-plugin-id='community.api-studio'] .as-pg-cell:last-child {\n  border-right: none;\n}\n\n[data-plugin-id='community.api-studio'] .as-pg-checkbox {\n  margin: 0;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.api-studio'] .as-pg-dot {\n  display: inline-block;\n  width: 6px;\n  height: 6px;\n  border-radius: 999px;\n  background: var(--ui-primary, #2563eb);\n}\n\n[data-plugin-id='community.api-studio'] .as-pg-ghost-dot {\n  display: inline-block;\n  width: 6px;\n  height: 6px;\n  border-radius: 999px;\n  border: 1px dashed var(--ui-muted-foreground, #64748b);\n}\n\n[data-plugin-id='community.api-studio'] .as-pg-path-key {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n  padding: 0 4px;\n  color: var(--ui-foreground, #141518);\n  font-weight: 500;\n}\n\n[data-plugin-id='community.api-studio'] .as-pg-input {\n  width: 100%;\n  height: 26px;\n  padding: 0 4px;\n  border: 1px solid transparent;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-foreground, #141518);\n  font-size: 12px;\n  outline: none;\n}\n\n[data-plugin-id='community.api-studio'] .as-pg-input:focus {\n  border-color: var(--ui-primary, #2563eb);\n  background: var(--ui-card, #ffffff);\n}\n\n[data-plugin-id='community.api-studio'] .as-pg-select {\n  width: 100%;\n  height: 24px;\n  padding: 0 4px;\n  border: 1px solid transparent;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #64748b);\n  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);\n  font-size: 11px;\n  cursor: pointer;\n  outline: none;\n}\n\n[data-plugin-id='community.api-studio'] .as-pg-select:focus {\n  border-color: var(--ui-primary, #2563eb);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id='community.api-studio'] .as-pg-ghost-type {\n  padding: 0 6px;\n  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);\n  font-size: 11px;\n  color: var(--ui-muted-foreground, #64748b);\n  opacity: 0.6;\n}\n\n[data-plugin-id='community.api-studio'] .as-pg-val-wrap {\n  position: relative;\n  display: flex;\n  align-items: center;\n  gap: 2px;\n}\n\n[data-plugin-id='community.api-studio'] .as-pg-wand-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 22px;\n  height: 22px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #64748b);\n  cursor: pointer;\n  flex-shrink: 0;\n  opacity: 0.65;\n}\n\n[data-plugin-id='community.api-studio'] .as-pg-row:hover .as-pg-wand-btn,\n[data-plugin-id='community.api-studio'] .as-pg-wand-btn[data-active='true'] {\n  opacity: 1;\n}\n\n[data-plugin-id='community.api-studio'] .as-pg-wand-btn:hover,\n[data-plugin-id='community.api-studio'] .as-pg-wand-btn[data-active='true'] {\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 12%, transparent);\n  color: var(--ui-primary, #2563eb);\n}\n\n[data-plugin-id='community.api-studio'] .as-pg-del-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 22px;\n  height: 22px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #64748b);\n  cursor: pointer;\n  opacity: 0.45;\n}\n\n[data-plugin-id='community.api-studio'] .as-pg-row:hover .as-pg-del-btn {\n  opacity: 1;\n}\n\n[data-plugin-id='community.api-studio'] .as-pg-del-btn:hover {\n  color: #dc2626;\n  background: color-mix(in srgb, #dc2626 10%, transparent);\n}\n\n[data-plugin-id='community.api-studio'] .as-wand-popover {\n  position: absolute;\n  top: calc(100% + 4px);\n  right: 0;\n  z-index: 45;\n  width: 240px;\n  max-height: 260px;\n  overflow-y: auto;\n  padding: 6px;\n  border-radius: var(--radius-md, 8px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);\n}\n\n[data-plugin-id='community.api-studio'] .as-wand-group-title {\n  font-size: 10.5px;\n  font-weight: 600;\n  color: var(--ui-muted-foreground, #64748b);\n  padding: 4px 6px 2px;\n}\n\n[data-plugin-id='community.api-studio'] .as-wand-list {\n  display: flex;\n  flex-direction: column;\n  gap: 1px;\n}\n\n[data-plugin-id='community.api-studio'] .as-wand-item {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  width: 100%;\n  padding: 5px 6px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-foreground, #141518);\n  font-size: 11.5px;\n  cursor: pointer;\n  text-align: left;\n}\n\n[data-plugin-id='community.api-studio'] .as-wand-item:hover {\n  background: var(--ui-accent, #e9ebef);\n}\n\n[data-plugin-id='community.api-studio'] .as-wand-token {\n  display: inline-flex;\n  align-items: center;\n  gap: 3px;\n  font-size: 11px;\n  color: var(--ui-primary, #2563eb);\n}\n\n[data-plugin-id='community.api-studio'] .as-wand-hint {\n  font-size: 10.5px;\n  color: var(--ui-muted-foreground, #64748b);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  max-width: 90px;\n}\n\n[data-plugin-id='community.api-studio'] .as-wand-empty {\n  padding: 6px;\n  font-size: 11.5px;\n  color: var(--ui-muted-foreground, #64748b);\n}\n\n/* \u2500\u2500 P1-04: Sidebar Plain-Text Short Methods, Filter Popover & Compact + Menu \u2500\u2500 */\n\n[data-plugin-id='community.api-studio'] .as-method-text {\n  display: inline-block;\n  min-width: 30px;\n  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);\n  font-size: 10.5px;\n  font-weight: 700;\n  letter-spacing: -0.02em;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-method-text[data-method='GET'] {\n  color: #16a34a;\n}\n[data-plugin-id='community.api-studio'] .as-method-text[data-method='POST'] {\n  color: #d97706;\n}\n[data-plugin-id='community.api-studio'] .as-method-text[data-method='PUT'] {\n  color: #2563eb;\n}\n[data-plugin-id='community.api-studio'] .as-method-text[data-method='PATCH'] {\n  color: #7c3aed;\n}\n[data-plugin-id='community.api-studio'] .as-method-text[data-method='DELETE'] {\n  color: #dc2626;\n}\n[data-plugin-id='community.api-studio'] .as-method-text[data-method='HEAD'],\n[data-plugin-id='community.api-studio'] .as-method-text[data-method='OPTIONS'] {\n  color: #64748b;\n}\n\n[data-plugin-id='community.api-studio'] .as-tree-row[data-deprecated='true'] .as-tree-label,\n[data-plugin-id='community.api-studio'] .as-tree-row[data-deprecated='true'] .as-method-text {\n  text-decoration: line-through;\n  color: var(--ui-muted-foreground, #64748b);\n  opacity: 0.7;\n}\n\n[data-plugin-id='community.api-studio'] .as-tree-count {\n  font-size: 10.5px;\n  color: var(--ui-muted-foreground, #64748b);\n  margin-left: auto;\n  padding-right: 4px;\n  font-variant-numeric: tabular-nums;\n}\n\n[data-plugin-id='community.api-studio'] .as-sidebar-search-wrap {\n  position: relative;\n  display: flex;\n  align-items: center;\n  flex: 1;\n  min-width: 0;\n  height: 28px;\n  padding: 0 6px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  gap: 5px;\n}\n\n[data-plugin-id='community.api-studio'] .as-sidebar-search-wrap:focus-within {\n  border-color: var(--ui-primary, #2563eb);\n}\n\n[data-plugin-id='community.api-studio'] .as-sidebar-search-icon {\n  color: var(--ui-muted-foreground, #64748b);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-sidebar-search-input {\n  flex: 1;\n  min-width: 0;\n  border: none;\n  background: transparent;\n  color: var(--ui-foreground, #141518);\n  font-size: 12px;\n  outline: none;\n}\n\n[data-plugin-id='community.api-studio'] .as-sidebar-tool-btn {\n  position: relative;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 28px;\n  height: 28px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-muted-foreground, #64748b);\n  cursor: pointer;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-sidebar-tool-btn:hover,\n[data-plugin-id='community.api-studio'] .as-sidebar-tool-btn[data-active='true'] {\n  border-color: var(--ui-primary, #2563eb);\n  color: var(--ui-primary, #2563eb);\n}\n\n[data-plugin-id='community.api-studio'] .as-filter-dot {\n  position: absolute;\n  top: 4px;\n  right: 4px;\n  width: 6px;\n  height: 6px;\n  border-radius: 999px;\n  background: var(--ui-primary, #2563eb);\n}\n\n[data-plugin-id='community.api-studio'] .as-sidebar-create-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 28px;\n  height: 28px;\n  border-radius: var(--radius-sm, 6px);\n  border: none;\n  background: var(--ui-primary, #2563eb);\n  color: var(--ui-primary-foreground, #ffffff);\n  cursor: pointer;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-sidebar-create-btn:hover {\n  opacity: 0.9;\n}\n\n[data-plugin-id='community.api-studio'] .as-filter-popover {\n  position: absolute;\n  top: calc(100% + 4px);\n  right: 0;\n  z-index: 40;\n  width: 224px;\n  padding: 8px;\n  border-radius: var(--radius-md, 8px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n[data-plugin-id='community.api-studio'] .as-filter-section {\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n}\n\n[data-plugin-id='community.api-studio'] .as-filter-title {\n  font-size: 11px;\n  font-weight: 600;\n  color: var(--ui-muted-foreground, #64748b);\n}\n\n[data-plugin-id='community.api-studio'] .as-filter-pills {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px;\n}\n\n[data-plugin-id='community.api-studio'] .as-filter-pill {\n  height: 22px;\n  padding: 0 7px;\n  border-radius: 4px;\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: transparent;\n  color: var(--ui-foreground, #141518);\n  font-size: 11px;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.api-studio'] .as-filter-pill[data-active='true'] {\n  border-color: var(--ui-primary, #2563eb);\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 12%, transparent);\n  color: var(--ui-primary, #2563eb);\n  font-weight: 600;\n}\n\n[data-plugin-id='community.api-studio'] .as-filter-reset-btn {\n  align-self: flex-end;\n  border: none;\n  background: transparent;\n  color: var(--ui-primary, #2563eb);\n  font-size: 11.5px;\n  cursor: pointer;\n  padding: 2px 4px;\n}\n\n[data-plugin-id='community.api-studio'] .as-dropdown-sep {\n  height: 1px;\n  margin: 3px 0;\n  background: var(--ui-border, #e4e5e9);\n}\n\n[data-plugin-id='community.api-studio'] .as-sidebar-inline-prompt {\n  padding: 0 8px 6px;\n}\n\n[data-plugin-id='community.api-studio'] .as-sidebar-inline-prompt input {\n  width: 100%;\n  height: 26px;\n  padding: 0 8px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-primary, #2563eb);\n  background: var(--ui-card, #ffffff);\n}\n\n/* \u2500\u2500 P1-05: Draggable Splitter & Response Header Validation Bar \u2500\u2500 */\n\n[data-plugin-id='community.api-studio'] .as-split-pane {\n  display: flex;\n  flex-direction: column;\n  min-width: 0;\n  min-height: 0;\n  overflow: hidden;\n}\n\n[data-plugin-id='community.api-studio'] .as-split-handle {\n  position: relative;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  flex-shrink: 0;\n  background: var(--ui-border, #e4e5e9);\n  transition: background-color 120ms ease;\n}\n\n[data-plugin-id='community.api-studio'] .as-split-handle[data-dir='vertical'] {\n  height: 5px;\n  width: 100%;\n  cursor: row-resize;\n}\n\n[data-plugin-id='community.api-studio'] .as-split-handle[data-dir='horizontal'] {\n  width: 5px;\n  height: 100%;\n  cursor: col-resize;\n}\n\n[data-plugin-id='community.api-studio'] .as-split-handle:hover,\n[data-plugin-id='community.api-studio'] .as-split-handle:focus-visible {\n  background: var(--ui-primary, #2563eb);\n  outline: none;\n}\n\n[data-plugin-id='community.api-studio'] .as-split-grip {\n  border-radius: 999px;\n  background: var(--ui-muted-foreground, #64748b);\n  opacity: 0.45;\n}\n\n[data-plugin-id='community.api-studio'] .as-split-handle[data-dir='vertical'] .as-split-grip {\n  width: 32px;\n  height: 2px;\n}\n\n[data-plugin-id='community.api-studio'] .as-split-handle[data-dir='horizontal'] .as-split-grip {\n  width: 2px;\n  height: 32px;\n}\n\n[data-plugin-id='community.api-studio'] .as-resp-header-bar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  height: 32px;\n  padding: 0 12px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-muted, #f4f5f8);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-resp-header-left,\n[data-plugin-id='community.api-studio'] .as-resp-header-right {\n  display: inline-flex;\n  align-items: center;\n  gap: 10px;\n  min-width: 0;\n}\n\n[data-plugin-id='community.api-studio'] .as-resp-header-title {\n  font-size: 12px;\n  font-weight: 600;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id='community.api-studio'] .as-resp-validate-toggle {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 11.5px;\n  color: var(--ui-muted-foreground, #64748b);\n  cursor: pointer;\n}\n\n[data-plugin-id='community.api-studio'] .as-resp-status-select {\n  height: 22px;\n  max-width: 170px;\n  padding: 0 6px;\n  border-radius: 4px;\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  font-size: 11.5px;\n}\n\n/* \u2500\u2500 P2-01: Actual Request Inspector Tab \u2500\u2500 */\n\n[data-plugin-id='community.api-studio'] .as-actual-req {\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n}\n\n[data-plugin-id='community.api-studio'] .as-actual-section {\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n}\n\n[data-plugin-id='community.api-studio'] .as-actual-section-title {\n  font-size: 11.5px;\n  font-weight: 600;\n  color: var(--ui-muted-foreground, #64748b);\n}\n\n[data-plugin-id='community.api-studio'] .as-actual-url-line {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 7px 10px;\n  border-radius: 6px;\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-muted, #f4f5f8);\n}\n\n[data-plugin-id='community.api-studio'] .as-actual-url-code {\n  font-size: 12px;\n  word-break: break-all;\n}\n\n[data-plugin-id='community.api-studio'] .as-actual-truncated-badge {\n  color: #d97706;\n  font-weight: 500;\n}\n\n/* \u2500\u2500 Sprint 1 A11y Polish (:focus-visible, tab button split, reduced motion) \u2500\u2500 */\n\n[data-plugin-id='community.api-studio'] .as-req-tab-select {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  min-width: 0;\n  border: none;\n  background: transparent;\n  color: inherit;\n  font: inherit;\n  padding: 0;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.api-studio'] .as-req-tab-select:focus-visible,\n[data-plugin-id='community.api-studio'] .as-tab-close-btn:focus-visible,\n[data-plugin-id='community.api-studio'] .as-submode-btn:focus-visible,\n[data-plugin-id='community.api-studio'] .as-bottom-btn:focus-visible,\n[data-plugin-id='community.api-studio'] .as-bottom-mode-btn:focus-visible,\n[data-plugin-id='community.api-studio'] .as-baseurl-chip:focus-visible,\n[data-plugin-id='community.api-studio'] .as-baseurl-bind-btn:focus-visible,\n[data-plugin-id='community.api-studio'] .as-pg-wand-btn:focus-visible,\n[data-plugin-id='community.api-studio'] .as-pg-del-btn:focus-visible,\n[data-plugin-id='community.api-studio'] .as-sidebar-tool-btn:focus-visible,\n[data-plugin-id='community.api-studio'] .as-sidebar-create-btn:focus-visible,\n[data-plugin-id='community.api-studio'] .as-split-send-caret:focus-visible,\n[data-plugin-id='community.api-studio'] .as-filter-pill:focus-visible,\n[data-plugin-id='community.api-studio'] .as-topbar-search-pill:focus-visible {\n  outline: 2px solid var(--ui-primary, #2563eb);\n  outline-offset: 1px;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  [data-plugin-id='community.api-studio'] .as-topbar-search-pill,\n  [data-plugin-id='community.api-studio'] .as-submode-btn,\n  [data-plugin-id='community.api-studio'] .as-url-capsule,\n  [data-plugin-id='community.api-studio'] .as-baseurl-chip,\n  [data-plugin-id='community.api-studio'] .as-split-handle {\n    transition: none;\n  }\n}\n\n/* \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\n   Sprint 2: Cookie Jar, Pre-Request, Settings, JsonTreeViewer & Doc/Try-It Polish\n   \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550 */\n";
+
+// examples/plugins/api-studio/src/client/styles/response-and-request-tools.css
+var response_and_request_tools_default = "/**\n * @file examples/plugins/api-studio/src/client/styles/response-and-request-tools.css\n * @implementation API Studio JSON \u6811\u54CD\u5E94\u89C6\u56FE\u3001Cookie \u7BA1\u7406\u5668\u3001\u524D\u7F6E\u6D41\u6C34\u7EBF\u4E0E\u8BF7\u6C42\u8BBE\u7F6E\u6837\u5F0F\u3002\n * @updated 2026-12-26\n */\n\n/* \u2500\u2500 Code-Grade Response Viewer (JsonTreeViewer, P2-05) \u2500\u2500 */\n.as-scope .as-jtv-root {\n  display: flex;\n  flex-direction: column;\n  border: 1px solid var(--ui-border);\n  border-radius: 8px;\n  background: var(--ui-card);\n  overflow: hidden;\n  min-height: 160px;\n}\n\n.as-scope .as-jtv-toolbar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 5px 8px;\n  border-bottom: 1px solid var(--ui-border);\n  background: var(--ui-muted);\n}\n\n.as-scope .as-jtv-toolbar-left,\n.as-scope .as-jtv-toolbar-right {\n  display: flex;\n  align-items: center;\n  gap: 4px;\n}\n\n.as-scope .as-jtv-mode-group {\n  display: inline-flex;\n  border: 1px solid var(--ui-border);\n  border-radius: 6px;\n  overflow: hidden;\n  background: var(--ui-background);\n}\n\n.as-scope .as-jtv-btn {\n  border: 0;\n  background: transparent;\n  color: var(--ui-muted-foreground);\n  font-size: 11px;\n  font-weight: 500;\n  padding: 2px 8px;\n  cursor: pointer;\n}\n\n.as-scope .as-jtv-btn[data-active='true'] {\n  background: var(--ui-primary);\n  color: var(--ui-primary-foreground);\n}\n\n.as-scope .as-jtv-icon-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  min-width: 22px;\n  height: 22px;\n  padding: 0 5px;\n  border: 1px solid transparent;\n  border-radius: 5px;\n  background: transparent;\n  color: var(--ui-muted-foreground);\n  font-size: 11px;\n  cursor: pointer;\n}\n\n.as-scope .as-jtv-icon-btn:hover:not(:disabled),\n.as-scope .as-jtv-icon-btn[data-active='true'] {\n  background: var(--ui-background);\n  border-color: var(--ui-border);\n  color: var(--ui-foreground);\n}\n\n.as-scope .as-jtv-icon-btn:disabled {\n  opacity: 0.4;\n  cursor: not-allowed;\n}\n\n.as-scope .as-jtv-extract-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  height: 22px;\n  padding: 0 8px;\n  border: 1px solid var(--ui-border);\n  border-radius: 5px;\n  background: var(--ui-background);\n  color: var(--ui-primary);\n  font-size: 11px;\n  font-weight: 500;\n  cursor: pointer;\n}\n\n.as-scope .as-jtv-extract-btn:hover {\n  border-color: var(--ui-primary);\n  background: color-mix(in srgb, var(--ui-primary) 8%, var(--ui-background));\n}\n\n.as-scope .as-jtv-searchbar {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  padding: 4px 8px;\n  border-bottom: 1px solid var(--ui-border);\n  background: var(--ui-background);\n}\n\n.as-scope .as-jtv-search-icon {\n  color: var(--ui-muted-foreground);\n  flex-shrink: 0;\n}\n\n.as-scope .as-jtv-search-input {\n  flex: 1;\n  min-width: 0;\n  border: 0;\n  outline: none;\n  background: transparent;\n  color: var(--ui-foreground);\n  font-size: 12px;\n  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;\n}\n\n.as-scope .as-jtv-match-count {\n  font-size: 11px;\n  color: var(--ui-muted-foreground);\n}\n\n.as-scope .as-jtv-scroll {\n  overflow: auto;\n  max-height: 380px;\n  padding: 6px 0;\n  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;\n  font-size: 12px;\n  line-height: 1.55;\n}\n\n.as-scope .as-jtv-line {\n  display: flex;\n  align-items: baseline;\n  padding: 0 10px 0 0;\n  white-space: pre;\n}\n\n.as-scope .as-jtv-line:hover {\n  background: color-mix(in srgb, var(--ui-muted) 55%, transparent);\n}\n\n.as-scope .as-jtv-line[data-active-match='true'] {\n  background: color-mix(in srgb, var(--ui-warning, #f59e0b) 20%, transparent);\n}\n\n.as-scope .as-jtv-lineno {\n  width: 38px;\n  flex-shrink: 0;\n  text-align: right;\n  padding-right: 8px;\n  color: var(--ui-muted-foreground);\n  opacity: 0.65;\n  user-select: none;\n  font-size: 11px;\n}\n\n.as-scope .as-jtv-fold-col {\n  width: 16px;\n  flex-shrink: 0;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n}\n\n.as-scope .as-jtv-fold-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 14px;\n  height: 14px;\n  padding: 0;\n  border: 0;\n  border-radius: 3px;\n  background: transparent;\n  color: var(--ui-muted-foreground);\n  cursor: pointer;\n}\n\n.as-scope .as-jtv-fold-btn:hover {\n  background: var(--ui-muted);\n  color: var(--ui-foreground);\n}\n\n.as-scope .as-jtv-code {\n  flex: 1;\n  min-width: 0;\n}\n\n.as-scope .as-jtv-key {\n  color: var(--ui-primary, #2563eb);\n}\n\n.as-scope .as-jtv-val-string {\n  color: var(--ui-success, #16a34a);\n}\n\n.as-scope .as-jtv-val-number {\n  color: var(--ui-warning, #d97706);\n}\n\n.as-scope .as-jtv-val-boolean,\n.as-scope .as-jtv-val-null {\n  color: var(--ui-destructive, #dc2626);\n  font-weight: 500;\n}\n\n.as-scope .as-jtv-punct {\n  color: var(--ui-muted-foreground);\n}\n\n.as-scope .as-jtv-mark {\n  background: color-mix(in srgb, var(--ui-warning, #f59e0b) 42%, transparent);\n  color: inherit;\n  border-radius: 2px;\n  padding: 0 1px;\n}\n\n/* \u2500\u2500 Cookie Manager & Jar Preview (P2-02) \u2500\u2500 */\n.as-scope .as-cookie-count-pill {\n  font-size: 11px;\n  padding: 1px 7px;\n  border-radius: 999px;\n  background: var(--ui-muted);\n  color: var(--ui-muted-foreground);\n}\n\n.as-scope .as-cookie-add-form {\n  display: grid;\n  grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.7fr) minmax(0, 1fr) minmax(\n      0,\n      1.2fr\n    ) auto auto auto;\n  gap: 6px;\n  align-items: center;\n}\n\n.as-scope .as-cookie-add-form input:not([type='checkbox']) {\n  min-width: 0;\n  width: 100%;\n}\n\n.as-scope .as-cookie-flag-chk {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  font-size: 11.5px;\n  color: var(--ui-muted-foreground);\n  white-space: nowrap;\n  cursor: pointer;\n}\n\n.as-scope .as-cookie-groups {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  max-height: 360px;\n  overflow: auto;\n}\n\n.as-scope .as-cookie-domain-group {\n  border: 1px solid var(--ui-border);\n  border-radius: 8px;\n  overflow: hidden;\n  background: var(--ui-card);\n}\n\n.as-scope .as-cookie-domain-head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  padding: 6px 10px;\n  background: var(--ui-muted);\n  border-bottom: 1px solid var(--ui-border);\n  font-size: 12px;\n  font-weight: 600;\n}\n\n.as-scope .as-cookie-list {\n  display: flex;\n  flex-direction: column;\n}\n\n.as-scope .as-cookie-row {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 7px 10px;\n  border-bottom: 1px solid color-mix(in srgb, var(--ui-border) 60%, transparent);\n}\n\n.as-scope .as-cookie-row:last-child {\n  border-bottom: 0;\n}\n\n.as-scope .as-cookie-row[data-enabled='false'] {\n  opacity: 0.55;\n}\n\n.as-scope .as-cookie-main {\n  flex: 1;\n  min-width: 0;\n  display: flex;\n  flex-direction: column;\n  gap: 3px;\n}\n\n.as-scope .as-cookie-top {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  flex-wrap: wrap;\n}\n\n.as-scope .as-cookie-name {\n  font-weight: 600;\n  font-size: 12px;\n  color: var(--ui-foreground);\n}\n\n.as-scope .as-cookie-path {\n  font-size: 11px;\n  color: var(--ui-muted-foreground);\n  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;\n}\n\n.as-scope .as-cookie-badge {\n  font-size: 10px;\n  padding: 0 5px;\n  border-radius: 4px;\n  background: var(--ui-muted);\n  color: var(--ui-muted-foreground);\n  border: 1px solid var(--ui-border);\n}\n\n.as-scope .as-cookie-val-row {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  font-size: 11.5px;\n}\n\n.as-scope .as-cookie-exp {\n  font-size: 11px;\n  color: var(--ui-muted-foreground);\n}\n\n.as-scope .as-cookie-actions {\n  display: flex;\n  align-items: center;\n  gap: 3px;\n}\n\n.as-scope .as-jar-preview-card {\n  border: 1px solid var(--ui-border);\n  border-radius: 8px;\n  padding: 10px 12px;\n  background: color-mix(in srgb, var(--ui-muted) 35%, var(--ui-card));\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n.as-scope .as-jar-preview-head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  font-size: 12px;\n  font-weight: 500;\n}\n\n.as-scope .as-jar-preview-list {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n}\n\n.as-scope .as-jar-preview-row {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  font-size: 12px;\n  padding: 3px 6px;\n  border-radius: 5px;\n  background: var(--ui-background);\n}\n\n/* \u2500\u2500 Pre-Request Pipeline (P2-03) \u2500\u2500 */\n.as-scope .as-prereq-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n  flex-wrap: wrap;\n}\n\n.as-scope .as-prereq-list {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n.as-scope .as-prereq-card {\n  border: 1px solid var(--ui-border);\n  border-radius: 8px;\n  background: var(--ui-card);\n  overflow: hidden;\n}\n\n.as-scope .as-prereq-card[data-enabled='false'] {\n  opacity: 0.55;\n}\n\n.as-scope .as-prereq-card-head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  padding: 6px 10px;\n  background: var(--ui-muted);\n  border-bottom: 1px solid var(--ui-border);\n  font-size: 12px;\n}\n\n.as-scope .as-prereq-index {\n  font-size: 11px;\n  color: var(--ui-muted-foreground);\n  font-weight: 600;\n}\n\n.as-scope .as-prereq-type-label {\n  font-weight: 600;\n  color: var(--ui-foreground);\n}\n\n.as-scope .as-prereq-card-body {\n  padding: 8px 10px;\n}\n\n.as-scope .as-prereq-setvar-grid {\n  display: grid;\n  grid-template-columns: 1fr 1.5fr auto;\n  gap: 8px;\n  align-items: center;\n}\n\n.as-scope .as-prereq-log-list {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n}\n\n.as-scope .as-prereq-log-row {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 4px 8px;\n  border-radius: 6px;\n  border: 1px solid var(--ui-border);\n  background: var(--ui-card);\n  font-size: 12px;\n}\n\n.as-scope .as-prereq-log-row[data-ok='true'] .as-prereq-log-status {\n  color: var(--ui-success, #16a34a);\n  font-weight: 700;\n}\n\n.as-scope .as-prereq-log-row[data-ok='false'] .as-prereq-log-status {\n  color: var(--ui-destructive, #dc2626);\n  font-weight: 700;\n}\n\n.as-scope .as-prereq-log-summary {\n  flex: 1;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.as-scope .as-prereq-log-ms {\n  font-size: 11px;\n  color: var(--ui-muted-foreground);\n}\n\n/* \u2500\u2500 Per-Request Settings (P2-04) \u2500\u2500 */\n.as-scope .as-settings-panel {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  max-width: 680px;\n}\n\n.as-scope .as-settings-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 16px;\n  padding: 10px 12px;\n  border: 1px solid var(--ui-border);\n  border-radius: 8px;\n  background: var(--ui-card);\n}\n\n.as-scope .as-settings-meta {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n}\n\n.as-scope .as-settings-label {\n  font-size: 12.5px;\n  font-weight: 500;\n  color: var(--ui-foreground);\n}\n\n.as-scope .as-settings-desc {\n  font-size: 11.5px;\n  color: var(--ui-muted-foreground);\n}\n\n.as-scope .as-settings-ssl-note {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 8px 12px;\n  border-radius: 8px;\n  background: color-mix(in srgb, var(--ui-primary) 7%, var(--ui-card));\n  border: 1px solid color-mix(in srgb, var(--ui-primary) 22%, var(--ui-border));\n  font-size: 12px;\n  color: var(--ui-muted-foreground);\n}\n\n/* \u2500\u2500 DocView Flat Response Rows & TryIt Compact Chips (P2-06) \u2500\u2500 */\n.as-scope .as-doc-flat-fields {\n  display: flex;\n  flex-direction: column;\n  border-bottom: 1px solid var(--ui-border);\n  margin-bottom: 8px;\n}\n\n.as-scope .as-doc-flat-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  padding: 7px 12px;\n  border-bottom: 1px solid color-mix(in srgb, var(--ui-border) 55%, transparent);\n  font-size: 12.5px;\n}\n\n.as-scope .as-doc-flat-row:last-child {\n  border-bottom: 0;\n}\n\n.as-scope .as-doc-flat-main {\n  display: flex;\n  align-items: baseline;\n  gap: 8px;\n  min-width: 0;\n  flex-wrap: wrap;\n}\n\n.as-scope .as-doc-flat-name {\n  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;\n  font-weight: 600;\n  color: var(--ui-foreground);\n}\n\n.as-scope .as-doc-flat-type {\n  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;\n  font-size: 11.5px;\n  color: var(--ui-muted-foreground);\n}\n\n.as-scope .as-doc-flat-desc {\n  font-size: 12px;\n  color: var(--ui-muted-foreground);\n}\n\n.as-scope .as-doc-flat-req {\n  flex-shrink: 0;\n  font-size: 11px;\n  font-weight: 600;\n  color: var(--ui-warning, #d97706);\n}\n\n.as-scope .as-tryit-chip-bar {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  flex-wrap: wrap;\n  padding: 6px 0 2px;\n}\n\n.as-scope .as-tryit-chip {\n  display: inline-flex;\n  align-items: center;\n  padding: 3px 9px;\n  border: 1px dashed var(--ui-border);\n  border-radius: 999px;\n  background: var(--ui-background);\n  color: var(--ui-muted-foreground);\n  font-size: 11.5px;\n  font-weight: 500;\n  cursor: pointer;\n}\n\n.as-scope .as-tryit-chip:hover {\n  border-style: solid;\n  border-color: var(--ui-primary);\n  color: var(--ui-primary);\n  background: color-mix(in srgb, var(--ui-primary) 7%, var(--ui-background));\n}\n\n.as-scope .as-jtv-btn:focus-visible,\n.as-scope .as-jtv-icon-btn:focus-visible,\n.as-scope .as-jtv-extract-btn:focus-visible,\n.as-scope .as-jtv-fold-btn:focus-visible,\n.as-scope .as-tryit-chip:focus-visible {\n  outline: 2px solid var(--ui-primary, #2563eb);\n  outline-offset: 1px;\n}\n";
+
+// examples/plugins/api-studio/src/client/styles/design-models-and-guardrails.css
+var design_models_and_guardrails_default = "/**\n * @file examples/plugins/api-studio/src/client/styles/design-models-and-guardrails.css\n * @implementation API Studio \u8BBE\u8BA1\u89C6\u56FE\u3001\u591A\u7528\u4F8B\u9762\u677F\u3001\u6570\u636E\u6A21\u578B Schema \u4E0E\u5951\u7EA6\u62A4\u680F\u6837\u5F0F\u3002\n * @updated 2026-12-26\n */\n\n/* \u2500\u2500 Sprint 3: Design View (P3-01) & Multi-Case (P3-02) \u2500\u2500 */\n.as-scope .as-split-save {\n  position: relative;\n  display: inline-flex;\n  align-items: stretch;\n}\n.as-scope .as-split-save-main {\n  border-top-right-radius: 0 !important;\n  border-bottom-right-radius: 0 !important;\n}\n.as-scope .as-split-save-caret {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 24px;\n  border: 1px solid var(--ui-border);\n  border-left: none;\n  border-top-right-radius: 6px;\n  border-bottom-right-radius: 6px;\n  background: var(--ui-background);\n  color: var(--ui-muted-foreground);\n  cursor: pointer;\n}\n.as-scope .as-split-save-caret:hover {\n  background: var(--ui-muted);\n  color: var(--ui-foreground);\n}\n.as-scope .as-save-case-popover {\n  position: absolute;\n  top: calc(100% + 6px);\n  right: 0;\n  width: 260px;\n  padding: 10px;\n  border-radius: 8px;\n  border: 1px solid var(--ui-border);\n  background: var(--ui-background);\n  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14);\n  z-index: 40;\n}\n.as-scope .as-case-banner {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  margin: 0 12px 6px;\n  padding: 5px 10px;\n  border-radius: 6px;\n  border: 1px solid var(--ui-border);\n  background: var(--ui-card);\n  font-size: 12px;\n  color: var(--ui-foreground);\n}\n.as-scope .as-tree-ep-wrap {\n  display: flex;\n  flex-direction: column;\n}\n.as-scope .as-tree-ep-row {\n  display: flex;\n  align-items: center;\n  gap: 2px;\n}\n.as-scope .as-case-toggle-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 3px;\n  padding: 1px 5px;\n  border-radius: 999px;\n  border: 1px solid var(--ui-border);\n  background: var(--ui-card);\n  color: var(--ui-muted-foreground);\n  font-size: 10px;\n  cursor: pointer;\n  flex-shrink: 0;\n}\n.as-scope .as-case-toggle-pill:hover {\n  color: var(--ui-foreground);\n  border-color: var(--ui-primary);\n}\n.as-scope .as-tree-cases-list {\n  padding-left: 16px;\n  display: flex;\n  flex-direction: column;\n  gap: 1px;\n  margin-bottom: 2px;\n}\n.as-scope .as-tree-case-row {\n  display: flex;\n  align-items: center;\n  gap: 2px;\n}\n.as-scope .as-tree-case-btn {\n  flex: 1;\n  font-size: 12px;\n  padding-top: 3px;\n  padding-bottom: 3px;\n}\n.as-scope .as-case-icon {\n  color: var(--ui-primary);\n  flex-shrink: 0;\n}\n\n/* Design View */\n.as-scope .as-design-root {\n  flex: 1;\n  min-height: 0;\n  overflow-y: auto;\n  background: var(--ui-background);\n  padding: 16px 20px 28px;\n}\n.as-scope .as-design-inner {\n  max-width: 1080px;\n  margin: 0 auto;\n  display: flex;\n  flex-direction: column;\n  gap: 14px;\n}\n.as-scope .as-design-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n}\n.as-scope .as-design-title {\n  margin: 0;\n  font-size: 15px;\n  font-weight: 600;\n  color: var(--ui-foreground);\n}\n.as-scope .as-design-card {\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n  padding: 14px 16px;\n  border-radius: 10px;\n  border: 1px solid var(--ui-border);\n  background: var(--ui-card);\n}\n.as-scope .as-design-sec-head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n  flex-wrap: wrap;\n}\n.as-scope .as-design-h3 {\n  margin: 0;\n  font-size: 13px;\n  font-weight: 600;\n  color: var(--ui-foreground);\n}\n.as-scope .as-design-url-row {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n}\n.as-scope .as-design-meta-grid {\n  display: grid;\n  grid-template-columns: 1fr auto;\n  gap: 12px;\n  align-items: end;\n}\n.as-scope .as-design-field-label {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  font-size: 12px;\n  color: var(--ui-muted-foreground);\n}\n.as-scope .as-design-desc-input,\n.as-scope .as-design-raw-textarea {\n  width: 100%;\n  padding: 7px 9px;\n  border-radius: 6px;\n  border: 1px solid var(--ui-border);\n  background: var(--ui-background);\n  color: var(--ui-foreground);\n  font-size: 12.5px;\n  resize: vertical;\n}\n.as-scope .as-design-tags-wrap {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 6px;\n  padding: 5px 8px;\n  border-radius: 6px;\n  border: 1px solid var(--ui-border);\n  background: var(--ui-background);\n}\n.as-scope .as-design-tag-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  padding: 2px 7px;\n  border-radius: 999px;\n  background: var(--ui-muted);\n  color: var(--ui-foreground);\n  font-size: 11.5px;\n}\n.as-scope .as-design-tag-rm {\n  display: inline-flex;\n  border: none;\n  background: transparent;\n  color: var(--ui-muted-foreground);\n  cursor: pointer;\n  padding: 0;\n}\n.as-scope .as-design-tag-input {\n  border: none;\n  outline: none;\n  background: transparent;\n  color: var(--ui-foreground);\n  font-size: 12px;\n  min-width: 140px;\n  flex: 1;\n}\n.as-scope .as-design-param-table,\n.as-scope .as-design-schema-table {\n  display: flex;\n  flex-direction: column;\n  border: 1px solid var(--ui-border);\n  border-radius: 8px;\n  overflow: hidden;\n  background: var(--ui-background);\n}\n.as-scope .as-design-param-row {\n  display: grid;\n  grid-template-columns: 1.2fr 84px 92px 34px 1fr 1.3fr 28px;\n  gap: 6px;\n  align-items: center;\n  padding: 5px 8px;\n  border-bottom: 1px solid var(--ui-border);\n}\n.as-scope .as-design-param-row:last-child {\n  border-bottom: none;\n}\n.as-scope .as-design-schema-box {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n.as-scope .as-design-schema-toolbar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n  flex-wrap: wrap;\n}\n.as-scope .as-design-schema-head,\n.as-scope .as-design-schema-row {\n  display: grid;\n  grid-template-columns: 1.2fr 92px 34px 34px 1.8fr 1.1fr 48px;\n  gap: 6px;\n  align-items: center;\n  padding: 5px 8px;\n  border-bottom: 1px solid var(--ui-border);\n}\n.as-scope .as-design-schema-head {\n  background: var(--ui-card);\n  font-size: 11px;\n  font-weight: 600;\n  color: var(--ui-muted-foreground);\n}\n.as-scope .as-design-schema-row:last-child {\n  border-bottom: none;\n}\n.as-scope .as-design-cell-input,\n.as-scope .as-design-cell-select {\n  height: 26px;\n  width: 100%;\n  padding: 0 6px;\n  border-radius: 5px;\n  border: 1px solid var(--ui-border);\n  background: var(--ui-background);\n  color: var(--ui-foreground);\n  font-size: 12px;\n}\n.as-scope .as-design-chk-cell {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n}\n.as-scope .as-design-rules-cell {\n  display: flex;\n  align-items: center;\n  gap: 4px;\n  flex-wrap: wrap;\n}\n.as-scope .as-design-mini-select,\n.as-scope .as-design-mini-input {\n  height: 24px;\n  padding: 0 5px;\n  border-radius: 4px;\n  border: 1px solid var(--ui-border);\n  background: var(--ui-background);\n  color: var(--ui-foreground);\n  font-size: 11px;\n  width: 68px;\n}\n.as-scope .as-design-pattern-input {\n  width: 92px;\n}\n.as-scope .as-design-row-actions {\n  display: flex;\n  align-items: center;\n  justify-content: flex-end;\n  gap: 2px;\n}\n.as-scope .as-design-resp-meta {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr) 204px;\n  align-items: center;\n  gap: 8px;\n}\n.as-scope .as-design-error {\n  font-size: 12px;\n  color: var(--ui-destructive, #dc2626);\n}\n\n/* \u2500\u2500 Hardening Pass: Missing Sprint 2-3 classes, focus-visible & reduced-motion \u2500\u2500 */\n\n[data-plugin-id='community.api-studio'] .as-select {\n  height: 28px;\n  padding: 0 8px;\n  border: 1px solid var(--ui-border);\n  border-radius: 6px;\n  background: var(--ui-background);\n  color: var(--ui-foreground);\n  font-size: 12px;\n  line-height: 1.2;\n}\n\n[data-plugin-id='community.api-studio'] .as-link-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  border: none;\n  background: transparent;\n  color: var(--ui-primary);\n  font-size: 12px;\n  font-weight: 500;\n  padding: 2px 4px;\n  border-radius: 4px;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.api-studio'] .as-link-btn:hover {\n  text-decoration: underline;\n}\n\n[data-plugin-id='community.api-studio'] .as-muted-note {\n  font-size: 11.5px;\n  color: var(--ui-muted-foreground);\n  line-height: 1.45;\n}\n\n[data-plugin-id='community.api-studio'] .as-modal-lg {\n  width: min(860px, 94vw);\n  max-width: 860px;\n}\n\n[data-plugin-id='community.api-studio'] .as-cookie-domain-title {\n  font-size: 12.5px;\n  font-weight: 600;\n  color: var(--ui-foreground);\n  font-family: var(--font-mono, ui-monospace, monospace);\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-resp-pill-wrap {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-resp-del {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 20px;\n  height: 20px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-muted-foreground);\n  cursor: pointer;\n}\n\n[data-plugin-id='community.api-studio'] .as-doc-resp-del:hover {\n  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 12%, transparent);\n  color: var(--ui-destructive, #dc2626);\n}\n\n[data-plugin-id='community.api-studio'] .as-select:focus-visible,\n[data-plugin-id='community.api-studio'] .as-link-btn:focus-visible,\n[data-plugin-id='community.api-studio'] .as-doc-resp-del:focus-visible,\n[data-plugin-id='community.api-studio'] .as-design-cell-select:focus-visible,\n[data-plugin-id='community.api-studio'] .as-design-cell-input:focus-visible,\n[data-plugin-id='community.api-studio'] .as-design-mini-input:focus-visible,\n[data-plugin-id='community.api-studio'] .as-design-desc-input:focus-visible,\n[data-plugin-id='community.api-studio'] .as-design-raw-textarea:focus-visible,\n[data-plugin-id='community.api-studio'] .as-design-tag-rm:focus-visible,\n[data-plugin-id='community.api-studio'] .as-split-save-caret:focus-visible,\n[data-plugin-id='community.api-studio'] .as-case-toggle-pill:focus-visible,\n[data-plugin-id='community.api-studio'] .as-doc-resp-pill:focus-visible {\n  outline: 2px solid var(--ui-ring, var(--ui-primary));\n  outline-offset: 1px;\n}\n\n[data-plugin-id='community.api-studio'] .as-design-tags-wrap:focus-within,\n[data-plugin-id='community.api-studio'] .as-jtv-searchbar:focus-within {\n  outline: 2px solid var(--ui-ring, var(--ui-primary));\n  outline-offset: 1px;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  [data-plugin-id='community.api-studio'] .as-design-select,\n  [data-plugin-id='community.api-studio'] .as-doc-resp-pill,\n  [data-plugin-id='community.api-studio'] .as-doc-resp-del,\n  [data-plugin-id='community.api-studio'] .as-split-save-caret,\n  [data-plugin-id='community.api-studio'] .as-case-toggle-pill,\n  [data-plugin-id='community.api-studio'] .as-jtv-btn,\n  [data-plugin-id='community.api-studio'] .as-tryit-chip {\n    transition: none !important;\n  }\n}\n\n/* \u2500\u2500 Contract Guardrail: Define remaining .as-* classes referenced in TSX \u2500\u2500 */\n\n[data-plugin-id='community.api-studio'] .as-code-textarea {\n  width: 100%;\n  min-height: 110px;\n  padding: 8px 10px;\n  border: 1px solid var(--ui-border);\n  border-radius: 6px;\n  background: var(--ui-background);\n  color: var(--ui-foreground);\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 12px;\n  line-height: 1.5;\n  resize: vertical;\n}\n\n[data-plugin-id='community.api-studio'] .as-sse-body-editor {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n[data-plugin-id='community.api-studio'] .as-create-menu {\n  position: relative;\n  display: inline-flex;\n  align-items: center;\n}\n\n[data-plugin-id='community.api-studio'] .as-jtv-val {\n  white-space: pre-wrap;\n  word-break: break-word;\n}\n\n/* Project / Collection Switcher (pinned top of sidebar) */\n.as-project-switcher {\n  position: relative;\n  padding: 8px 8px 4px;\n  border-bottom: 1px solid var(--ui-border);\n  flex-shrink: 0;\n}\n\n.as-project-trigger {\n  width: 100%;\n  height: 30px;\n  padding: 0 8px;\n  border: 1px solid var(--ui-border);\n  border-radius: 7px;\n  background: var(--ui-card);\n  color: var(--ui-foreground);\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  cursor: pointer;\n  font-size: 12.5px;\n  font-weight: 600;\n  text-align: left;\n  transition:\n    background 120ms ease,\n    border-color 120ms ease;\n}\n\n.as-project-trigger:hover,\n.as-project-trigger[aria-expanded='true'] {\n  background: var(--ui-accent);\n  border-color: var(--ui-primary);\n}\n\n.as-project-icon {\n  color: var(--ui-primary);\n  flex-shrink: 0;\n}\n\n.as-project-name {\n  flex: 1;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.as-project-count {\n  flex-shrink: 0;\n  padding: 0 6px;\n  height: 18px;\n  line-height: 18px;\n  border-radius: 999px;\n  background: var(--ui-muted);\n  color: var(--ui-muted-foreground);\n  font-size: 11px;\n  font-weight: 500;\n}\n\n.as-project-chevron {\n  color: var(--ui-muted-foreground);\n  flex-shrink: 0;\n}\n\n.as-project-popover {\n  position: absolute;\n  top: calc(100% + 2px);\n  left: 8px;\n  right: 8px;\n  z-index: 40;\n  background: var(--ui-card);\n  border: 1px solid var(--ui-border);\n  border-radius: 10px;\n  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16);\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n}\n\n.as-project-popover-head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  padding: 7px 10px;\n  font-size: 11px;\n  font-weight: 600;\n  color: var(--ui-muted-foreground);\n  border-bottom: 1px solid var(--ui-border);\n  background: var(--ui-background);\n}\n\n.as-project-popover-empty {\n  padding: 16px 10px;\n  text-align: center;\n  font-size: 12px;\n  color: var(--ui-muted-foreground);\n}\n\n.as-project-list {\n  max-height: 240px;\n  overflow-y: auto;\n  padding: 4px;\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n}\n\n.as-project-item {\n  display: flex;\n  align-items: center;\n  gap: 2px;\n  border-radius: 6px;\n  transition: background 120ms ease;\n}\n\n.as-project-item:hover,\n.as-project-item:focus-within {\n  background: var(--ui-accent);\n}\n\n.as-project-item[data-active='true'] {\n  background: color-mix(in srgb, var(--ui-primary) 12%, transparent);\n}\n\n.as-project-item-btn {\n  flex: 1;\n  min-width: 0;\n  height: 28px;\n  padding: 0 6px;\n  border: none;\n  background: transparent;\n  color: var(--ui-foreground);\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  cursor: pointer;\n  font-size: 12px;\n  text-align: left;\n}\n\n.as-project-check {\n  width: 13px;\n  height: 13px;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  color: var(--ui-primary);\n  flex-shrink: 0;\n}\n\n.as-project-item-name {\n  flex: 1;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.as-project-item-count {\n  font-size: 11px;\n  color: var(--ui-muted-foreground);\n  flex-shrink: 0;\n}\n\n.as-project-item-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 1px;\n  padding-right: 4px;\n  flex-shrink: 0;\n}\n\n.as-project-act-btn {\n  width: 22px;\n  height: 22px;\n  border: none;\n  border-radius: 5px;\n  background: transparent;\n  color: var(--ui-muted-foreground);\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  cursor: pointer;\n}\n\n.as-project-act-btn:hover {\n  background: var(--ui-muted);\n  color: var(--ui-foreground);\n}\n\n.as-project-act-danger:hover {\n  background: color-mix(in srgb, var(--ui-destructive) 16%, transparent);\n  color: var(--ui-destructive);\n}\n\n.as-project-delete-confirm {\n  padding: 6px 8px;\n  border-radius: 6px;\n  background: color-mix(in srgb, var(--ui-destructive) 10%, var(--ui-card));\n  border: 1px solid color-mix(in srgb, var(--ui-destructive) 35%, var(--ui-border));\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n.as-project-delete-label {\n  font-size: 11.5px;\n  color: var(--ui-foreground);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.as-project-delete-btns {\n  display: flex;\n  align-items: center;\n  justify-content: flex-end;\n  gap: 6px;\n}\n\n.as-project-confirm-btn {\n  height: 22px;\n  padding: 0 8px;\n  border: none;\n  border-radius: 5px;\n  background: var(--ui-destructive);\n  color: var(--ui-destructive-foreground);\n  font-size: 11px;\n  font-weight: 600;\n  cursor: pointer;\n}\n\n.as-project-cancel-btn {\n  height: 22px;\n  padding: 0 8px;\n  border: 1px solid var(--ui-border);\n  border-radius: 5px;\n  background: var(--ui-card);\n  color: var(--ui-foreground);\n  font-size: 11px;\n  cursor: pointer;\n}\n\n.as-project-footer {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  padding: 6px;\n  border-top: 1px solid var(--ui-border);\n  background: var(--ui-background);\n}\n\n.as-project-footer-btn {\n  flex: 1;\n  height: 26px;\n  padding: 0 8px;\n  border: 1px solid var(--ui-border);\n  border-radius: 6px;\n  background: var(--ui-card);\n  color: var(--ui-foreground);\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 4px;\n  font-size: 11.5px;\n  cursor: pointer;\n}\n\n.as-project-footer-btn:hover {\n  background: var(--ui-accent);\n  border-color: var(--ui-primary);\n}\n\n/* \u2500\u2500 Data Models / Schemas (P5-02 ~ P5-05) \u2500\u2500 */\n.as-schema-tab-icon {\n  color: var(--ui-primary, #6366f1);\n  flex-shrink: 0;\n}\n\n.as-schema-type-pill {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  min-width: 34px;\n  height: 16px;\n  padding: 0 4px;\n  border-radius: 3px;\n  font-size: 9.5px;\n  font-weight: 600;\n  letter-spacing: 0.02em;\n  background: color-mix(in srgb, var(--ui-primary, #6366f1) 12%, transparent);\n  color: var(--ui-primary, #6366f1);\n  flex-shrink: 0;\n}\n\n.as-schema-type-pill[data-type='array'] {\n  background: color-mix(in srgb, var(--ui-warning, #d97706) 14%, transparent);\n  color: var(--ui-warning, #d97706);\n}\n\n.as-schema-type-pill[data-type='enum'] {\n  background: color-mix(in srgb, var(--ui-success, #16a34a) 14%, transparent);\n  color: var(--ui-success, #16a34a);\n}\n\n.as-schema-group-row {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  padding: 0 10px;\n  font-size: 11px;\n  font-weight: 600;\n  color: var(--ui-muted-foreground, #6b7280);\n  user-select: none;\n}\n\n.as-schema-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 4px;\n  padding: 0 6px 0 10px;\n  border-radius: 5px;\n}\n\n.as-schema-row[data-active='true'] {\n  background: color-mix(in srgb, var(--ui-primary, #6366f1) 12%, transparent);\n}\n\n.as-schema-row .as-tree-ep-btn {\n  display: flex;\n  align-items: center;\n  gap: 7px;\n  flex: 1;\n  min-width: 0;\n  height: 28px;\n  background: transparent;\n  border: 0;\n  color: var(--ui-foreground, #111827);\n  cursor: pointer;\n  text-align: left;\n  padding: 0;\n}\n\n.as-schema-editor-root {\n  display: flex;\n  flex-direction: column;\n  flex: 1;\n  min-height: 0;\n  background: var(--ui-background, #ffffff);\n  color: var(--ui-foreground, #111827);\n}\n\n.as-schema-editor-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n  padding: 10px 14px 6px;\n  flex-wrap: wrap;\n}\n\n.as-schema-editor-title-row {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  flex: 1;\n  min-width: 240px;\n}\n\n.as-schema-icon-badge {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 26px;\n  height: 26px;\n  border-radius: 6px;\n  background: color-mix(in srgb, var(--ui-primary, #6366f1) 12%, transparent);\n  color: var(--ui-primary, #6366f1);\n  flex-shrink: 0;\n}\n\n.as-schema-name-input {\n  height: 28px;\n  padding: 0 8px;\n  border: 1px solid var(--ui-border, #e5e7eb);\n  border-radius: 5px;\n  background: var(--ui-background, #ffffff);\n  color: var(--ui-foreground, #111827);\n  font-size: 13px;\n  font-weight: 600;\n  min-width: 160px;\n  max-width: 260px;\n}\n\n.as-schema-folder-input {\n  height: 28px;\n  padding: 0 8px;\n  border: 1px solid var(--ui-border, #e5e7eb);\n  border-radius: 5px;\n  background: var(--ui-background, #ffffff);\n  color: var(--ui-muted-foreground, #6b7280);\n  font-size: 12px;\n  min-width: 140px;\n  max-width: 220px;\n}\n\n.as-schema-editor-actions {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n}\n\n.as-schema-desc-row {\n  padding: 0 14px 8px;\n}\n\n.as-schema-desc-input {\n  width: 100%;\n  height: 26px;\n  padding: 0 8px;\n  border: 1px solid transparent;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #6b7280);\n  font-size: 12px;\n}\n\n.as-schema-desc-input:focus {\n  outline: none;\n  border-color: var(--ui-border, #e5e7eb);\n  background: var(--ui-muted, #f9fafb);\n  color: var(--ui-foreground, #111827);\n}\n\n.as-schema-subtoolbar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n  padding: 6px 14px;\n  border-top: 1px solid var(--ui-border, #e5e7eb);\n  border-bottom: 1px solid var(--ui-border, #e5e7eb);\n  background: var(--ui-muted, #f9fafb);\n}\n\n.as-schema-editor-body {\n  flex: 1;\n  min-height: 0;\n  overflow: auto;\n  padding: 12px 14px;\n}\n\n.as-schema-mock-pane {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n.as-schema-mock-bar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n.as-schema-usage-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  height: 24px;\n  padding: 0 8px;\n  border: 1px solid var(--ui-border, #e5e7eb);\n  border-radius: 999px;\n  background: var(--ui-muted, #f9fafb);\n  color: var(--ui-foreground, #111827);\n  font-size: 11.5px;\n  cursor: pointer;\n}\n\n.as-schema-usage-pill:hover {\n  border-color: var(--ui-primary, #6366f1);\n  color: var(--ui-primary, #6366f1);\n}\n\n.as-schema-usage-popover {\n  position: absolute;\n  top: calc(100% + 4px);\n  right: 0;\n  z-index: 60;\n  min-width: 260px;\n  max-width: 340px;\n  max-height: 260px;\n  overflow-y: auto;\n  background: var(--ui-popover, var(--ui-background, #ffffff));\n  border: 1px solid var(--ui-border, #e5e7eb);\n  border-radius: 8px;\n  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);\n  padding: 4px;\n}\n\n.as-schema-usage-item {\n  display: flex;\n  align-items: center;\n  gap: 7px;\n  width: 100%;\n  padding: 6px 8px;\n  border: 0;\n  border-radius: 5px;\n  background: transparent;\n  color: var(--ui-foreground, #111827);\n  font-size: 12px;\n  cursor: pointer;\n  text-align: left;\n}\n\n.as-schema-usage-item:hover {\n  background: var(--ui-muted, #f3f4f6);\n}\n\n.as-schema-usage-badge {\n  font-size: 10px;\n  font-weight: 600;\n  padding: 1px 5px;\n  border-radius: 3px;\n  background: color-mix(in srgb, var(--ui-primary, #6366f1) 12%, transparent);\n  color: var(--ui-primary, #6366f1);\n  flex-shrink: 0;\n}\n\n.as-schema-usage-name {\n  flex: 1;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.as-schema-usage-loc {\n  font-size: 10.5px;\n  color: var(--ui-muted-foreground, #6b7280);\n  flex-shrink: 0;\n}\n\n.as-schema-ref-banner {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n  padding: 12px 14px;\n  border: 1px dashed color-mix(in srgb, var(--ui-primary, #6366f1) 45%, var(--ui-border, #e5e7eb));\n  border-radius: 8px;\n  background: color-mix(in srgb, var(--ui-primary, #6366f1) 5%, transparent);\n}\n\n.as-schema-ref-banner-info {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n}\n\n.as-ref-chip {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  padding: 1px 7px;\n  border: 1px solid color-mix(in srgb, var(--ui-primary, #6366f1) 35%, transparent);\n  border-radius: 4px;\n  background: color-mix(in srgb, var(--ui-primary, #6366f1) 10%, transparent);\n  color: var(--ui-primary, #6366f1);\n  font-size: 11.5px;\n  font-weight: 500;\n  cursor: pointer;\n}\n\n.as-ref-chip:hover {\n  background: color-mix(in srgb, var(--ui-primary, #6366f1) 18%, transparent);\n}\n\n.as-schema-usage-anchor {\n  position: relative;\n  display: inline-flex;\n}\n\n.as-schema-modal-title {\n  margin: 0;\n  font-size: 14px;\n  font-weight: 600;\n  color: var(--ui-foreground, #111827);\n}\n\n.as-schema-modal-footer {\n  display: flex;\n  align-items: center;\n  justify-content: flex-end;\n  gap: 8px;\n  padding: 10px 16px;\n  border-top: 1px solid var(--ui-border, #e5e7eb);\n}\n\n.as-schema-row-actions {\n  display: flex;\n  align-items: center;\n  gap: 2px;\n  opacity: 0;\n  transition: opacity 0.12s ease;\n}\n\n.as-schema-row:hover .as-schema-row-actions,\n.as-schema-row:focus-within .as-schema-row-actions {\n  opacity: 1;\n}\n\n.as-schema-list {\n  display: flex;\n  flex-direction: column;\n  gap: 1px;\n  padding: 2px 4px;\n}\n";
+
+// examples/plugins/api-studio/src/client/styles/auth-mock-diff-and-controls.css
+var auth_mock_diff_and_controls_default = `/**
+ * @file examples/plugins/api-studio/src/client/styles/auth-mock-diff-and-controls.css
+ * @implementation API Studio \u8BA4\u8BC1\u7EE7\u627F\u3001OAuth 2.0\u3001Mock/\u538B\u6D4B/\u54CD\u5E94\u5BF9\u6BD4\u4E0E\u81EA\u5B9A\u4E49\u4E0B\u62C9\u63A7\u4EF6\u6837\u5F0F\u3002
+ * @updated 2026-12-26
+ */
 
 /* \u2500\u2500 Sprint 6 (P0): Auth Inheritance, OAuth 2.0, Multipart & Binary Preview \u2500\u2500 */
 .as-auth-panel {
@@ -37663,13 +32338,13 @@ var styles_default = `/**
 }
 
 /* \u2500\u2500 Sprint 8 (P2): Response Diff & Load Benchmark \u2500\u2500 */
-[data-plugin-id="community.api-studio"] .as-diff-panel {
+[data-plugin-id='community.api-studio'] .as-diff-panel {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 
-[data-plugin-id="community.api-studio"] .as-resp-diff-toolbar {
+[data-plugin-id='community.api-studio'] .as-resp-diff-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -37677,14 +32352,14 @@ var styles_default = `/**
   flex-wrap: wrap;
 }
 
-[data-plugin-id="community.api-studio"] .as-diff-stats {
+[data-plugin-id='community.api-studio'] .as-diff-stats {
   display: flex;
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
 }
 
-[data-plugin-id="community.api-studio"] .as-diff-stat {
+[data-plugin-id='community.api-studio'] .as-diff-stat {
   display: inline-flex;
   align-items: center;
   padding: 2px 8px;
@@ -37697,26 +32372,26 @@ var styles_default = `/**
   color: var(--ui-foreground);
 }
 
-[data-plugin-id="community.api-studio"] .as-diff-stat--add,
-[data-plugin-id="community.api-studio"] .as-diff-stat--fast {
+[data-plugin-id='community.api-studio'] .as-diff-stat--add,
+[data-plugin-id='community.api-studio'] .as-diff-stat--fast {
   border-color: color-mix(in srgb, #10b981 36%, transparent);
   background: color-mix(in srgb, #10b981 14%, transparent);
   color: color-mix(in srgb, #059669 80%, var(--ui-foreground));
 }
 
-[data-plugin-id="community.api-studio"] .as-diff-stat--remove {
+[data-plugin-id='community.api-studio'] .as-diff-stat--remove {
   border-color: color-mix(in srgb, #ef4444 36%, transparent);
   background: color-mix(in srgb, #ef4444 14%, transparent);
   color: color-mix(in srgb, #dc2626 78%, var(--ui-foreground));
 }
 
-[data-plugin-id="community.api-studio"] .as-diff-stat--slow {
+[data-plugin-id='community.api-studio'] .as-diff-stat--slow {
   border-color: color-mix(in srgb, #f59e0b 40%, transparent);
   background: color-mix(in srgb, #f59e0b 14%, transparent);
   color: color-mix(in srgb, #b45309 80%, var(--ui-foreground));
 }
 
-[data-plugin-id="community.api-studio"] .as-diff-lines {
+[data-plugin-id='community.api-studio'] .as-diff-lines {
   border: 1px solid var(--ui-border);
   border-radius: 8px;
   background: var(--ui-background);
@@ -37726,7 +32401,7 @@ var styles_default = `/**
   line-height: 1.55;
 }
 
-[data-plugin-id="community.api-studio"] .as-diff-line {
+[data-plugin-id='community.api-studio'] .as-diff-line {
   display: grid;
   grid-template-columns: 38px 42px 20px minmax(0, 1fr);
   padding: 0 10px 0 6px;
@@ -37734,15 +32409,15 @@ var styles_default = `/**
   word-break: break-word;
 }
 
-[data-plugin-id="community.api-studio"] .as-diff-line[data-type='add'] {
+[data-plugin-id='community.api-studio'] .as-diff-line[data-type='add'] {
   background: color-mix(in srgb, #10b981 13%, transparent);
 }
 
-[data-plugin-id="community.api-studio"] .as-diff-line[data-type='remove'] {
+[data-plugin-id='community.api-studio'] .as-diff-line[data-type='remove'] {
   background: color-mix(in srgb, #ef4444 13%, transparent);
 }
 
-[data-plugin-id="community.api-studio"] .as-diff-ln {
+[data-plugin-id='community.api-studio'] .as-diff-ln {
   color: var(--ui-muted-foreground);
   text-align: right;
   padding-right: 8px;
@@ -37750,43 +32425,43 @@ var styles_default = `/**
   user-select: none;
 }
 
-[data-plugin-id="community.api-studio"] .as-diff-ln:nth-child(2) {
+[data-plugin-id='community.api-studio'] .as-diff-ln:nth-child(2) {
   border-right: 1px solid color-mix(in srgb, var(--ui-border) 70%, transparent);
   margin-right: 6px;
 }
 
-[data-plugin-id="community.api-studio"] .as-diff-sig {
+[data-plugin-id='community.api-studio'] .as-diff-sig {
   font-weight: 700;
   text-align: center;
   user-select: none;
 }
 
-[data-plugin-id="community.api-studio"] .as-diff-line[data-type='add'] .as-diff-sig {
+[data-plugin-id='community.api-studio'] .as-diff-line[data-type='add'] .as-diff-sig {
   color: color-mix(in srgb, #059669 82%, var(--ui-foreground));
 }
 
-[data-plugin-id="community.api-studio"] .as-diff-line[data-type='remove'] .as-diff-sig {
+[data-plugin-id='community.api-studio'] .as-diff-line[data-type='remove'] .as-diff-sig {
   color: color-mix(in srgb, #dc2626 82%, var(--ui-foreground));
 }
 
-[data-plugin-id="community.api-studio"] .as-diff-text {
+[data-plugin-id='community.api-studio'] .as-diff-text {
   min-width: 0;
 }
 
-[data-plugin-id="community.api-studio"] .as-load-controls {
+[data-plugin-id='community.api-studio'] .as-load-controls {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
   align-items: end;
   gap: 10px;
 }
 
-[data-plugin-id="community.api-studio"] .as-load-actions {
+[data-plugin-id='community.api-studio'] .as-load-actions {
   display: flex;
   align-items: center;
   gap: 6px;
 }
 
-[data-plugin-id="community.api-studio"] .as-load-field {
+[data-plugin-id='community.api-studio'] .as-load-field {
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -37795,29 +32470,29 @@ var styles_default = `/**
   color: var(--ui-muted-foreground);
 }
 
-[data-plugin-id="community.api-studio"] .as-load-field input {
+[data-plugin-id='community.api-studio'] .as-load-field input {
   width: 100%;
   font-variant-numeric: tabular-nums;
 }
 
-[data-plugin-id="community.api-studio"] .as-load-field input:focus-visible {
+[data-plugin-id='community.api-studio'] .as-load-field input:focus-visible {
   outline: 2px solid var(--ui-primary, #2563eb);
   outline-offset: 1px;
 }
 
-[data-plugin-id="community.api-studio"] .as-load-summary {
+[data-plugin-id='community.api-studio'] .as-load-summary {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 
-[data-plugin-id="community.api-studio"] .as-load-kpi-grid {
+[data-plugin-id='community.api-studio'] .as-load-kpi-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
   gap: 8px;
 }
 
-[data-plugin-id="community.api-studio"] .as-load-kpi {
+[data-plugin-id='community.api-studio'] .as-load-kpi {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -37827,55 +32502,55 @@ var styles_default = `/**
   background: var(--ui-background);
 }
 
-[data-plugin-id="community.api-studio"] .as-load-kpi strong {
+[data-plugin-id='community.api-studio'] .as-load-kpi strong {
   font-size: 15px;
   line-height: 1.2;
   letter-spacing: -0.01em;
 }
 
-[data-plugin-id="community.api-studio"] .as-load-kpi[data-tone='primary'] {
+[data-plugin-id='community.api-studio'] .as-load-kpi[data-tone='primary'] {
   border-color: color-mix(in srgb, var(--ui-primary, #3b82f6) 42%, var(--ui-border));
   background: color-mix(in srgb, var(--ui-primary, #3b82f6) 8%, var(--ui-background));
 }
 
-[data-plugin-id="community.api-studio"] .as-load-kpi[data-tone='primary'] strong {
+[data-plugin-id='community.api-studio'] .as-load-kpi[data-tone='primary'] strong {
   color: color-mix(in srgb, var(--ui-primary, #3b82f6) 82%, var(--ui-foreground));
 }
 
-[data-plugin-id="community.api-studio"] .as-load-kpi[data-tone='success'] {
+[data-plugin-id='community.api-studio'] .as-load-kpi[data-tone='success'] {
   border-color: color-mix(in srgb, #10b981 40%, var(--ui-border));
   background: color-mix(in srgb, #10b981 8%, var(--ui-background));
 }
 
-[data-plugin-id="community.api-studio"] .as-load-kpi[data-tone='success'] strong {
+[data-plugin-id='community.api-studio'] .as-load-kpi[data-tone='success'] strong {
   color: color-mix(in srgb, #10b981 82%, var(--ui-foreground));
 }
 
-[data-plugin-id="community.api-studio"] .as-load-kpi[data-tone='warning'] {
+[data-plugin-id='community.api-studio'] .as-load-kpi[data-tone='warning'] {
   border-color: color-mix(in srgb, #f59e0b 42%, var(--ui-border));
   background: color-mix(in srgb, #f59e0b 8%, var(--ui-background));
 }
 
-[data-plugin-id="community.api-studio"] .as-load-kpi[data-tone='warning'] strong {
+[data-plugin-id='community.api-studio'] .as-load-kpi[data-tone='warning'] strong {
   color: color-mix(in srgb, #f59e0b 82%, var(--ui-foreground));
 }
 
-[data-plugin-id="community.api-studio"] .as-load-kpi[data-tone='danger'] {
+[data-plugin-id='community.api-studio'] .as-load-kpi[data-tone='danger'] {
   border-color: color-mix(in srgb, #ef4444 42%, var(--ui-border));
   background: color-mix(in srgb, #ef4444 8%, var(--ui-background));
 }
 
-[data-plugin-id="community.api-studio"] .as-load-kpi[data-tone='danger'] strong {
+[data-plugin-id='community.api-studio'] .as-load-kpi[data-tone='danger'] strong {
   color: color-mix(in srgb, #ef4444 78%, var(--ui-foreground));
 }
 
-[data-plugin-id="community.api-studio"] .as-load-kpi-label {
+[data-plugin-id='community.api-studio'] .as-load-kpi-label {
   font-size: 10.5px;
   font-weight: 500;
   color: var(--ui-muted-foreground);
 }
 
-[data-plugin-id="community.api-studio"] .as-load-meta-row {
+[data-plugin-id='community.api-studio'] .as-load-meta-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -37885,7 +32560,7 @@ var styles_default = `/**
   color: var(--ui-muted-foreground);
 }
 
-[data-plugin-id="community.api-studio"] .as-load-status-chip {
+[data-plugin-id='community.api-studio'] .as-load-status-chip {
   display: inline-flex;
   align-items: center;
   padding: 2px 8px;
@@ -37898,27 +32573,27 @@ var styles_default = `/**
   color: color-mix(in srgb, #10b981 80%, var(--ui-foreground));
 }
 
-[data-plugin-id="community.api-studio"] .as-load-status-chip[data-ok='false'] {
+[data-plugin-id='community.api-studio'] .as-load-status-chip[data-ok='false'] {
   border-color: color-mix(in srgb, #ef4444 38%, transparent);
   background: color-mix(in srgb, #ef4444 15%, transparent);
   color: color-mix(in srgb, #ef4444 78%, var(--ui-foreground));
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-plugin-id="community.api-studio"] .as-spin {
+  [data-plugin-id='community.api-studio'] .as-spin {
     animation: none !important;
   }
 }
 
 /* \u2500\u2500 Custom Accessible Select (StudioSelect) \u2500\u2500 */
-[data-plugin-id="community.api-studio"] .as-cselect {
+[data-plugin-id='community.api-studio'] .as-cselect {
   position: relative;
   display: inline-flex;
   min-width: 0;
   max-width: 100%;
 }
 
-[data-plugin-id="community.api-studio"] .as-cselect-trigger {
+[data-plugin-id='community.api-studio'] .as-cselect-trigger {
   display: inline-flex;
   align-items: center;
   justify-content: space-between;
@@ -37935,42 +32610,45 @@ var styles_default = `/**
   font-weight: 500;
   line-height: 1.35;
   cursor: pointer;
-  transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease,
+    box-shadow 120ms ease;
 }
 
-[data-plugin-id="community.api-studio"] .as-cselect[data-size='xs'] .as-cselect-trigger {
+[data-plugin-id='community.api-studio'] .as-cselect[data-size='xs'] .as-cselect-trigger {
   height: 24px;
   padding: 0 7px;
   font-size: 11.5px;
 }
 
-[data-plugin-id="community.api-studio"] .as-cselect[data-size='md'] .as-cselect-trigger {
+[data-plugin-id='community.api-studio'] .as-cselect[data-size='md'] .as-cselect-trigger {
   height: 32px;
   padding: 0 10px;
   font-size: 12.5px;
 }
 
-[data-plugin-id="community.api-studio"] .as-cselect-trigger:hover:not(:disabled) {
+[data-plugin-id='community.api-studio'] .as-cselect-trigger:hover:not(:disabled) {
   border-color: color-mix(in srgb, var(--ui-primary, #2563eb) 45%, var(--ui-border));
   background: color-mix(in srgb, var(--ui-muted) 45%, var(--ui-card));
 }
 
-[data-plugin-id="community.api-studio"] .as-cselect[data-open='true'] .as-cselect-trigger {
+[data-plugin-id='community.api-studio'] .as-cselect[data-open='true'] .as-cselect-trigger {
   border-color: var(--ui-primary, #2563eb);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-primary, #2563eb) 18%, transparent);
 }
 
-[data-plugin-id="community.api-studio"] .as-cselect-trigger:focus-visible {
+[data-plugin-id='community.api-studio'] .as-cselect-trigger:focus-visible {
   outline: 2px solid var(--ui-primary, #2563eb);
   outline-offset: 1px;
 }
 
-[data-plugin-id="community.api-studio"] .as-cselect-trigger:disabled {
+[data-plugin-id='community.api-studio'] .as-cselect-trigger:disabled {
   opacity: 0.52;
   cursor: not-allowed;
 }
 
-[data-plugin-id="community.api-studio"] .as-cselect-value {
+[data-plugin-id='community.api-studio'] .as-cselect-value {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -37980,7 +32658,7 @@ var styles_default = `/**
   flex: 1;
 }
 
-[data-plugin-id="community.api-studio"] .as-cselect-badge {
+[data-plugin-id='community.api-studio'] .as-cselect-badge {
   flex-shrink: 0;
   padding: 1px 6px;
   border-radius: 999px;
@@ -37990,18 +32668,18 @@ var styles_default = `/**
   color: var(--ui-muted-foreground);
 }
 
-[data-plugin-id="community.api-studio"] .as-cselect-chevron {
+[data-plugin-id='community.api-studio'] .as-cselect-chevron {
   flex-shrink: 0;
   color: var(--ui-muted-foreground);
   transition: transform 140ms ease;
 }
 
-[data-plugin-id="community.api-studio"] .as-cselect[data-open='true'] .as-cselect-chevron {
+[data-plugin-id='community.api-studio'] .as-cselect[data-open='true'] .as-cselect-chevron {
   transform: rotate(180deg);
   color: var(--ui-primary, #2563eb);
 }
 
-[data-plugin-id="community.api-studio"] .as-cselect-menu {
+[data-plugin-id='community.api-studio'] .as-cselect-menu {
   position: absolute;
   top: calc(100% + 4px);
   left: 0;
@@ -38014,19 +32692,21 @@ var styles_default = `/**
   border-radius: 8px;
   border: 1px solid var(--ui-border);
   background: var(--ui-card);
-  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.16), 0 2px 6px rgba(15, 23, 42, 0.08);
+  box-shadow:
+    0 10px 28px rgba(15, 23, 42, 0.16),
+    0 2px 6px rgba(15, 23, 42, 0.08);
   z-index: 80;
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 
-[data-plugin-id="community.api-studio"] .as-cselect-menu[data-align='right'] {
+[data-plugin-id='community.api-studio'] .as-cselect-menu[data-align='right'] {
   left: auto;
   right: 0;
 }
 
-[data-plugin-id="community.api-studio"] .as-cselect-option {
+[data-plugin-id='community.api-studio'] .as-cselect-option {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -38042,28 +32722,28 @@ var styles_default = `/**
   transition: background-color 100ms ease;
 }
 
-[data-plugin-id="community.api-studio"] .as-cselect-option[data-highlighted='true'],
-[data-plugin-id="community.api-studio"] .as-cselect-option:hover:not(:disabled) {
+[data-plugin-id='community.api-studio'] .as-cselect-option[data-highlighted='true'],
+[data-plugin-id='community.api-studio'] .as-cselect-option:hover:not(:disabled) {
   background: var(--ui-muted);
 }
 
-[data-plugin-id="community.api-studio"] .as-cselect-option[data-selected='true'] {
+[data-plugin-id='community.api-studio'] .as-cselect-option[data-selected='true'] {
   background: color-mix(in srgb, var(--ui-primary, #2563eb) 11%, transparent);
   color: color-mix(in srgb, var(--ui-primary, #2563eb) 85%, var(--ui-foreground));
   font-weight: 600;
 }
 
-[data-plugin-id="community.api-studio"] .as-cselect-option:focus-visible {
+[data-plugin-id='community.api-studio'] .as-cselect-option:focus-visible {
   outline: 2px solid var(--ui-primary, #2563eb);
   outline-offset: -2px;
 }
 
-[data-plugin-id="community.api-studio"] .as-cselect-option:disabled {
+[data-plugin-id='community.api-studio'] .as-cselect-option:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
 
-[data-plugin-id="community.api-studio"] .as-cselect-check {
+[data-plugin-id='community.api-studio'] .as-cselect-check {
   width: 14px;
   height: 14px;
   display: inline-flex;
@@ -38073,7 +32753,7 @@ var styles_default = `/**
   color: var(--ui-primary, #2563eb);
 }
 
-[data-plugin-id="community.api-studio"] .as-cselect-option-main {
+[data-plugin-id='community.api-studio'] .as-cselect-option-main {
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -38081,19 +32761,19 @@ var styles_default = `/**
   gap: 1px;
 }
 
-[data-plugin-id="community.api-studio"] .as-cselect-option-label {
+[data-plugin-id='community.api-studio'] .as-cselect-option-label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-[data-plugin-id="community.api-studio"] .as-cselect-option-desc {
+[data-plugin-id='community.api-studio'] .as-cselect-option-desc {
   font-size: 10.5px;
   font-weight: 400;
   color: var(--ui-muted-foreground);
 }
 
-[data-plugin-id="community.api-studio"] .as-cselect-option-badge {
+[data-plugin-id='community.api-studio'] .as-cselect-option-badge {
   flex-shrink: 0;
   padding: 1px 6px;
   border-radius: 999px;
@@ -38104,14 +32784,14 @@ var styles_default = `/**
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-plugin-id="community.api-studio"] .as-cselect-trigger,
-  [data-plugin-id="community.api-studio"] .as-cselect-chevron,
-  [data-plugin-id="community.api-studio"] .as-cselect-option {
+  [data-plugin-id='community.api-studio'] .as-cselect-trigger,
+  [data-plugin-id='community.api-studio'] .as-cselect-chevron,
+  [data-plugin-id='community.api-studio'] .as-cselect-option {
     transition: none !important;
   }
 }
 
-[data-plugin-id="community.api-studio"] .as-cselect-trigger.as-capsule-method {
+[data-plugin-id='community.api-studio'] .as-cselect-trigger.as-capsule-method {
   border: none;
   background: transparent;
   box-shadow: none;
@@ -38121,32 +32801,42 @@ var styles_default = `/**
   min-width: 74px;
 }
 
-[data-plugin-id="community.api-studio"] .as-cselect-trigger[data-method='GET'],
-[data-plugin-id="community.api-studio"] .as-cselect-option[data-method='GET'] .as-cselect-option-label {
+[data-plugin-id='community.api-studio'] .as-cselect-trigger[data-method='GET'],
+[data-plugin-id='community.api-studio']
+  .as-cselect-option[data-method='GET']
+  .as-cselect-option-label {
   color: #059669;
 }
 
-[data-plugin-id="community.api-studio"] .as-cselect-trigger[data-method='POST'],
-[data-plugin-id="community.api-studio"] .as-cselect-option[data-method='POST'] .as-cselect-option-label {
+[data-plugin-id='community.api-studio'] .as-cselect-trigger[data-method='POST'],
+[data-plugin-id='community.api-studio']
+  .as-cselect-option[data-method='POST']
+  .as-cselect-option-label {
   color: #d97706;
 }
 
-[data-plugin-id="community.api-studio"] .as-cselect-trigger[data-method='PUT'],
-[data-plugin-id="community.api-studio"] .as-cselect-option[data-method='PUT'] .as-cselect-option-label {
+[data-plugin-id='community.api-studio'] .as-cselect-trigger[data-method='PUT'],
+[data-plugin-id='community.api-studio']
+  .as-cselect-option[data-method='PUT']
+  .as-cselect-option-label {
   color: #2563eb;
 }
 
-[data-plugin-id="community.api-studio"] .as-cselect-trigger[data-method='PATCH'],
-[data-plugin-id="community.api-studio"] .as-cselect-option[data-method='PATCH'] .as-cselect-option-label {
+[data-plugin-id='community.api-studio'] .as-cselect-trigger[data-method='PATCH'],
+[data-plugin-id='community.api-studio']
+  .as-cselect-option[data-method='PATCH']
+  .as-cselect-option-label {
   color: #7c3aed;
 }
 
-[data-plugin-id="community.api-studio"] .as-cselect-trigger[data-method='DELETE'],
-[data-plugin-id="community.api-studio"] .as-cselect-option[data-method='DELETE'] .as-cselect-option-label {
+[data-plugin-id='community.api-studio'] .as-cselect-trigger[data-method='DELETE'],
+[data-plugin-id='community.api-studio']
+  .as-cselect-option[data-method='DELETE']
+  .as-cselect-option-label {
   color: #dc2626;
 }
 
-[data-plugin-id="community.api-studio"] .as-cselect--block {
+[data-plugin-id='community.api-studio'] .as-cselect--block {
   display: flex;
   width: 100%;
 }
@@ -38155,13 +32845,13 @@ var styles_default = `/**
    Unified Form Controls, Portal Menu, Semantic Status & Subtle Scrollbars
    ========================================================================== */
 
-[data-plugin-id="community.api-studio"] .as-cselect-menu[data-portal='api-studio'],
+[data-plugin-id='community.api-studio'] .as-cselect-menu[data-portal='api-studio'],
 .as-cselect-menu[data-portal='api-studio'] {
   z-index: 9999;
 }
 
 /* Custom accessible checkbox replacing raw browser defaults across all 28 checkboxes */
-[data-plugin-id="community.api-studio"] input[type="checkbox"] {
+[data-plugin-id='community.api-studio'] input[type='checkbox'] {
   -webkit-appearance: none;
   appearance: none;
   width: 14px;
@@ -38176,11 +32866,14 @@ var styles_default = `/**
   place-content: center;
   cursor: pointer;
   vertical-align: middle;
-  transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    box-shadow 120ms ease;
 }
 
-[data-plugin-id="community.api-studio"] input[type="checkbox"]::after {
-  content: "";
+[data-plugin-id='community.api-studio'] input[type='checkbox']::after {
+  content: '';
   width: 8px;
   height: 5px;
   border-left: 1.8px solid #ffffff;
@@ -38191,43 +32884,43 @@ var styles_default = `/**
   transition: transform 110ms ease;
 }
 
-[data-plugin-id="community.api-studio"] input[type="checkbox"]:hover:not(:disabled) {
+[data-plugin-id='community.api-studio'] input[type='checkbox']:hover:not(:disabled) {
   border-color: var(--ui-primary, #2563eb);
 }
 
-[data-plugin-id="community.api-studio"] input[type="checkbox"]:checked {
+[data-plugin-id='community.api-studio'] input[type='checkbox']:checked {
   background: var(--ui-primary, #2563eb);
   border-color: var(--ui-primary, #2563eb);
 }
 
-[data-plugin-id="community.api-studio"] input[type="checkbox"]:checked::after {
+[data-plugin-id='community.api-studio'] input[type='checkbox']:checked::after {
   transform: rotate(-45deg) scale(1);
 }
 
-[data-plugin-id="community.api-studio"] input[type="checkbox"]:focus-visible {
+[data-plugin-id='community.api-studio'] input[type='checkbox']:focus-visible {
   outline: none;
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-primary, #2563eb) 32%, transparent);
 }
 
-[data-plugin-id="community.api-studio"] input[type="checkbox"]:disabled {
+[data-plugin-id='community.api-studio'] input[type='checkbox']:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
 
 /* Number inputs: hide raw OS spin arrows + use tabular figures */
-[data-plugin-id="community.api-studio"] input[type="number"] {
+[data-plugin-id='community.api-studio'] input[type='number'] {
   font-variant-numeric: tabular-nums;
   -moz-appearance: textfield;
 }
 
-[data-plugin-id="community.api-studio"] input[type="number"]::-webkit-outer-spin-button,
-[data-plugin-id="community.api-studio"] input[type="number"]::-webkit-inner-spin-button {
+[data-plugin-id='community.api-studio'] input[type='number']::-webkit-outer-spin-button,
+[data-plugin-id='community.api-studio'] input[type='number']::-webkit-inner-spin-button {
   -webkit-appearance: none;
   margin: 0;
 }
 
 /* Segmented Body Mode Radio Group (replaces raw native radios in RequestEditor) */
-[data-plugin-id="community.api-studio"] .as-body-mode-group {
+[data-plugin-id='community.api-studio'] .as-body-mode-group {
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
@@ -38239,7 +32932,7 @@ var styles_default = `/**
   width: fit-content;
 }
 
-[data-plugin-id="community.api-studio"] .as-body-mode-btn {
+[data-plugin-id='community.api-studio'] .as-body-mode-btn {
   padding: 3px 9px;
   border: none;
   border-radius: 5px;
@@ -38249,27 +32942,30 @@ var styles_default = `/**
   font-weight: 500;
   line-height: 1.4;
   cursor: pointer;
-  transition: background-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    box-shadow 120ms ease;
 }
 
-[data-plugin-id="community.api-studio"] .as-body-mode-btn:hover:not([data-active='true']) {
+[data-plugin-id='community.api-studio'] .as-body-mode-btn:hover:not([data-active='true']) {
   color: var(--ui-foreground);
 }
 
-[data-plugin-id="community.api-studio"] .as-body-mode-btn[data-active='true'] {
+[data-plugin-id='community.api-studio'] .as-body-mode-btn[data-active='true'] {
   background: var(--ui-card);
   color: var(--ui-foreground);
   font-weight: 600;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
 }
 
-[data-plugin-id="community.api-studio"] .as-body-mode-btn:focus-visible {
+[data-plugin-id='community.api-studio'] .as-body-mode-btn:focus-visible {
   outline: 2px solid var(--ui-primary, #2563eb);
   outline-offset: 1px;
 }
 
 /* Styled File Picker Button (replaces raw <input type="file"> in Import modal) */
-[data-plugin-id="community.api-studio"] .as-file-pick-btn {
+[data-plugin-id='community.api-studio'] .as-file-pick-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -38281,20 +32977,22 @@ var styles_default = `/**
   font-size: 11.5px;
   font-weight: 500;
   cursor: pointer;
-  transition: border-color 120ms ease, background-color 120ms ease;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease;
 }
 
-[data-plugin-id="community.api-studio"] .as-file-pick-btn:hover {
+[data-plugin-id='community.api-studio'] .as-file-pick-btn:hover {
   border-color: var(--ui-primary, #2563eb);
   background: color-mix(in srgb, var(--ui-primary, #2563eb) 6%, var(--ui-card));
 }
 
-[data-plugin-id="community.api-studio"] .as-file-pick-btn:focus-within {
+[data-plugin-id='community.api-studio'] .as-file-pick-btn:focus-within {
   outline: 2px solid var(--ui-primary, #2563eb);
   outline-offset: 1px;
 }
 
-[data-plugin-id="community.api-studio"] .as-sr-only {
+[data-plugin-id='community.api-studio'] .as-sr-only {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -38307,17 +33005,17 @@ var styles_default = `/**
 }
 
 /* Semantic Assertion & Schema Validation Colors (light + dark WCAG AA) */
-[data-plugin-id="community.api-studio"] .as-assert-icon-pass {
+[data-plugin-id='community.api-studio'] .as-assert-icon-pass {
   color: #16a34a;
   flex-shrink: 0;
 }
 
-[data-plugin-id="community.api-studio"] .as-assert-icon-fail {
+[data-plugin-id='community.api-studio'] .as-assert-icon-fail {
   color: #dc2626;
   flex-shrink: 0;
 }
 
-[data-plugin-id="community.api-studio"] .as-schema-violation-item {
+[data-plugin-id='community.api-studio'] .as-schema-violation-item {
   padding: 5px 8px;
   border-radius: 6px;
   border: 1px solid color-mix(in srgb, #dc2626 24%, transparent);
@@ -38326,50 +33024,50 @@ var styles_default = `/**
   font-size: 11.5px;
 }
 
-[data-plugin-id="community.api-studio"] .as-schema-valid-banner {
+[data-plugin-id='community.api-studio'] .as-schema-valid-banner {
   color: #15803d;
   font-weight: 500;
 }
 
-:is(.dark, [data-theme='dark']) [data-plugin-id="community.api-studio"] .as-assert-icon-pass,
-:is(.dark, [data-theme='dark']) [data-plugin-id="community.api-studio"] .as-schema-valid-banner {
+:is(.dark, [data-theme='dark']) [data-plugin-id='community.api-studio'] .as-assert-icon-pass,
+:is(.dark, [data-theme='dark']) [data-plugin-id='community.api-studio'] .as-schema-valid-banner {
   color: #4ade80;
 }
 
-:is(.dark, [data-theme='dark']) [data-plugin-id="community.api-studio"] .as-assert-icon-fail,
-:is(.dark, [data-theme='dark']) [data-plugin-id="community.api-studio"] .as-schema-violation-item {
+:is(.dark, [data-theme='dark']) [data-plugin-id='community.api-studio'] .as-assert-icon-fail,
+:is(.dark, [data-theme='dark']) [data-plugin-id='community.api-studio'] .as-schema-violation-item {
   color: #fca5a5;
 }
 
 /* Subtle Thin Scrollbars (Linux/Windows Electron polish) */
-[data-plugin-id="community.api-studio"] * {
+[data-plugin-id='community.api-studio'] * {
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--ui-foreground) 18%, transparent) transparent;
 }
 
-[data-plugin-id="community.api-studio"] *::-webkit-scrollbar {
+[data-plugin-id='community.api-studio'] *::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
-[data-plugin-id="community.api-studio"] *::-webkit-scrollbar-track {
+[data-plugin-id='community.api-studio'] *::-webkit-scrollbar-track {
   background: transparent;
 }
 
-[data-plugin-id="community.api-studio"] *::-webkit-scrollbar-thumb {
+[data-plugin-id='community.api-studio'] *::-webkit-scrollbar-thumb {
   background: color-mix(in srgb, var(--ui-foreground) 18%, transparent);
   border-radius: 999px;
 }
 
-[data-plugin-id="community.api-studio"] *::-webkit-scrollbar-thumb:hover {
+[data-plugin-id='community.api-studio'] *::-webkit-scrollbar-thumb:hover {
   background: color-mix(in srgb, var(--ui-foreground) 32%, transparent);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-plugin-id="community.api-studio"] input[type="checkbox"],
-  [data-plugin-id="community.api-studio"] input[type="checkbox"]::after,
-  [data-plugin-id="community.api-studio"] .as-body-mode-btn,
-  [data-plugin-id="community.api-studio"] .as-file-pick-btn {
+  [data-plugin-id='community.api-studio'] input[type='checkbox'],
+  [data-plugin-id='community.api-studio'] input[type='checkbox']::after,
+  [data-plugin-id='community.api-studio'] .as-body-mode-btn,
+  [data-plugin-id='community.api-studio'] .as-file-pick-btn {
     transition: none !important;
   }
 }
@@ -38378,7 +33076,7 @@ var styles_default = `/**
    MarkdownText Renderer, DesignView Description Preview, Param Head & $ref Preview
    ========================================================================== */
 
-[data-plugin-id="community.api-studio"] .as-md-root {
+[data-plugin-id='community.api-studio'] .as-md-root {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -38388,11 +33086,11 @@ var styles_default = `/**
   word-break: break-word;
 }
 
-[data-plugin-id="community.api-studio"] .as-md-p {
+[data-plugin-id='community.api-studio'] .as-md-p {
   margin: 0;
 }
 
-[data-plugin-id="community.api-studio"] .as-md-code {
+[data-plugin-id='community.api-studio'] .as-md-code {
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: 0.88em;
   padding: 1px 5px;
@@ -38402,13 +33100,13 @@ var styles_default = `/**
   color: var(--ui-foreground);
 }
 
-[data-plugin-id="community.api-studio"] .as-md-link {
+[data-plugin-id='community.api-studio'] .as-md-link {
   color: var(--ui-primary, #2563eb);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
 
-[data-plugin-id="community.api-studio"] .as-md-list {
+[data-plugin-id='community.api-studio'] .as-md-list {
   margin: 0;
   padding-left: 18px;
   display: flex;
@@ -38416,11 +33114,11 @@ var styles_default = `/**
   gap: 4px;
 }
 
-[data-plugin-id="community.api-studio"] .as-md-list-ol {
+[data-plugin-id='community.api-studio'] .as-md-list-ol {
   list-style-type: decimal;
 }
 
-[data-plugin-id="community.api-studio"] .as-md-quote {
+[data-plugin-id='community.api-studio'] .as-md-quote {
   margin: 0;
   padding: 6px 12px;
   border-left: 3px solid var(--ui-border);
@@ -38429,7 +33127,7 @@ var styles_default = `/**
   color: var(--ui-muted-foreground);
 }
 
-[data-plugin-id="community.api-studio"] .as-md-callout {
+[data-plugin-id='community.api-studio'] .as-md-callout {
   padding: 8px 12px;
   border-radius: 7px;
   border: 1px solid color-mix(in srgb, var(--ui-primary, #2563eb) 28%, transparent);
@@ -38440,20 +33138,20 @@ var styles_default = `/**
   gap: 4px;
 }
 
-[data-plugin-id="community.api-studio"] .as-md-callout[data-kind='warning'],
-[data-plugin-id="community.api-studio"] .as-md-callout[data-kind='caution'] {
+[data-plugin-id='community.api-studio'] .as-md-callout[data-kind='warning'],
+[data-plugin-id='community.api-studio'] .as-md-callout[data-kind='caution'] {
   border-color: color-mix(in srgb, #d97706 32%, transparent);
   border-left-color: #d97706;
   background: color-mix(in srgb, #d97706 8%, transparent);
 }
 
-[data-plugin-id="community.api-studio"] .as-md-callout[data-kind='tip'] {
+[data-plugin-id='community.api-studio'] .as-md-callout[data-kind='tip'] {
   border-color: color-mix(in srgb, #059669 30%, transparent);
   border-left-color: #059669;
   background: color-mix(in srgb, #059669 8%, transparent);
 }
 
-[data-plugin-id="community.api-studio"] .as-md-callout-title {
+[data-plugin-id='community.api-studio'] .as-md-callout-title {
   font-size: 11.5px;
   font-weight: 700;
   letter-spacing: 0.02em;
@@ -38461,25 +33159,34 @@ var styles_default = `/**
   color: var(--ui-primary, #2563eb);
 }
 
-[data-plugin-id="community.api-studio"] .as-md-callout[data-kind='warning'] .as-md-callout-title,
-[data-plugin-id="community.api-studio"] .as-md-callout[data-kind='caution'] .as-md-callout-title {
+[data-plugin-id='community.api-studio'] .as-md-callout[data-kind='warning'] .as-md-callout-title,
+[data-plugin-id='community.api-studio'] .as-md-callout[data-kind='caution'] .as-md-callout-title {
   color: #b45309;
 }
 
-[data-plugin-id="community.api-studio"] .as-md-callout[data-kind='tip'] .as-md-callout-title {
+[data-plugin-id='community.api-studio'] .as-md-callout[data-kind='tip'] .as-md-callout-title {
   color: #047857;
 }
 
-:is(.dark, [data-theme='dark']) [data-plugin-id="community.api-studio"] .as-md-callout[data-kind='warning'] .as-md-callout-title,
-:is(.dark, [data-theme='dark']) [data-plugin-id="community.api-studio"] .as-md-callout[data-kind='caution'] .as-md-callout-title {
+:is(.dark, [data-theme='dark'])
+  [data-plugin-id='community.api-studio']
+  .as-md-callout[data-kind='warning']
+  .as-md-callout-title,
+:is(.dark, [data-theme='dark'])
+  [data-plugin-id='community.api-studio']
+  .as-md-callout[data-kind='caution']
+  .as-md-callout-title {
   color: #fbbf24;
 }
 
-:is(.dark, [data-theme='dark']) [data-plugin-id="community.api-studio"] .as-md-callout[data-kind='tip'] .as-md-callout-title {
+:is(.dark, [data-theme='dark'])
+  [data-plugin-id='community.api-studio']
+  .as-md-callout[data-kind='tip']
+  .as-md-callout-title {
   color: #34d399;
 }
 
-[data-plugin-id="community.api-studio"] .as-md-callout-body {
+[data-plugin-id='community.api-studio'] .as-md-callout-body {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -38488,19 +33195,19 @@ var styles_default = `/**
 }
 
 /* DesignView Description Header & Preview Box */
-[data-plugin-id="community.api-studio"] .as-design-desc-head {
+[data-plugin-id='community.api-studio'] .as-design-desc-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
 
-[data-plugin-id="community.api-studio"] .as-design-desc-input {
+[data-plugin-id='community.api-studio'] .as-design-desc-input {
   min-height: 100px;
   line-height: 1.55;
 }
 
-[data-plugin-id="community.api-studio"] .as-design-desc-preview {
+[data-plugin-id='community.api-studio'] .as-design-desc-preview {
   padding: 10px 12px;
   border-radius: 7px;
   border: 1px solid var(--ui-border);
@@ -38510,7 +33217,7 @@ var styles_default = `/**
   cursor: text;
 }
 
-[data-plugin-id="community.api-studio"] .as-design-desc-empty {
+[data-plugin-id='community.api-studio'] .as-design-desc-empty {
   padding: 9px 12px;
   border-radius: 7px;
   border: 1px dashed var(--ui-border);
@@ -38521,13 +33228,13 @@ var styles_default = `/**
   cursor: pointer;
 }
 
-[data-plugin-id="community.api-studio"] .as-design-desc-empty:hover {
+[data-plugin-id='community.api-studio'] .as-design-desc-empty:hover {
   border-color: var(--ui-primary, #2563eb);
   color: var(--ui-foreground);
 }
 
 /* DesignView Parameter Table Header */
-[data-plugin-id="community.api-studio"] .as-design-param-head {
+[data-plugin-id='community.api-studio'] .as-design-param-head {
   display: grid;
   grid-template-columns: 1.2fr 84px 92px 34px 1fr 1.3fr 28px;
   gap: 6px;
@@ -38541,13 +33248,13 @@ var styles_default = `/**
 }
 
 /* DesignView Read-Only $ref Model Field Preview */
-[data-plugin-id="community.api-studio"] .as-schema-ref-block {
+[data-plugin-id='community.api-studio'] .as-schema-ref-block {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-[data-plugin-id="community.api-studio"] .as-schema-ref-preview {
+[data-plugin-id='community.api-studio'] .as-schema-ref-preview {
   display: flex;
   flex-direction: column;
   border: 1px solid var(--ui-border);
@@ -38556,8 +33263,8 @@ var styles_default = `/**
   background: var(--ui-background);
 }
 
-[data-plugin-id="community.api-studio"] .as-schema-ref-preview-head,
-[data-plugin-id="community.api-studio"] .as-schema-ref-preview-row {
+[data-plugin-id='community.api-studio'] .as-schema-ref-preview-head,
+[data-plugin-id='community.api-studio'] .as-schema-ref-preview-row {
   display: grid;
   grid-template-columns: minmax(140px, 1.3fr) minmax(110px, 0.9fr) 56px minmax(160px, 2fr);
   gap: 8px;
@@ -38567,18 +33274,18 @@ var styles_default = `/**
   font-size: 12px;
 }
 
-[data-plugin-id="community.api-studio"] .as-schema-ref-preview-head {
+[data-plugin-id='community.api-studio'] .as-schema-ref-preview-head {
   background: var(--ui-card);
   font-size: 11px;
   font-weight: 600;
   color: var(--ui-muted-foreground);
 }
 
-[data-plugin-id="community.api-studio"] .as-schema-ref-preview-row:last-child {
+[data-plugin-id='community.api-studio'] .as-schema-ref-preview-row:last-child {
   border-bottom: none;
 }
 
-[data-plugin-id="community.api-studio"] .as-schema-ref-preview-name {
+[data-plugin-id='community.api-studio'] .as-schema-ref-preview-name {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -38590,12 +33297,12 @@ var styles_default = `/**
   color: var(--ui-foreground);
 }
 
-[data-plugin-id="community.api-studio"] .as-schema-ref-branch {
+[data-plugin-id='community.api-studio'] .as-schema-ref-branch {
   color: var(--ui-muted-foreground);
   opacity: 0.6;
 }
 
-[data-plugin-id="community.api-studio"] .as-schema-ref-preview-type {
+[data-plugin-id='community.api-studio'] .as-schema-ref-preview-type {
   font-size: 11.5px;
   color: var(--ui-primary, #2563eb);
   min-width: 0;
@@ -38604,14 +33311,14 @@ var styles_default = `/**
   white-space: nowrap;
 }
 
-[data-plugin-id="community.api-studio"] .as-schema-ref-preview-desc {
+[data-plugin-id='community.api-studio'] .as-schema-ref-preview-desc {
   color: var(--ui-muted-foreground);
   font-size: 12px;
   line-height: 1.45;
   min-width: 0;
 }
 
-[data-plugin-id="community.api-studio"] .as-schema-ref-primitive {
+[data-plugin-id='community.api-studio'] .as-schema-ref-primitive {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -38621,6 +33328,18 @@ var styles_default = `/**
   background: var(--ui-background);
 }
 `;
+
+// examples/plugins/api-studio/src/client/styles/index.ts
+var stylesText = [
+  base_and_shell_default,
+  doc_and_try_it_default,
+  hub_import_and_diff_default,
+  protocols_default,
+  workbench_v2_default,
+  response_and_request_tools_default,
+  design_models_and_guardrails_default,
+  auth_mock_diff_and_controls_default
+].join("\n\n");
 
 // examples/plugins/api-studio/src/client/index.tsx
 import { jsx as jsx26, jsxs as jsxs26 } from "react/jsx-runtime";
@@ -38635,10 +33354,10 @@ function injectStyles() {
   if (!styleEl) {
     styleEl = document.createElement("style");
     styleEl.setAttribute(STYLE_ATTR, PLUGIN_ID);
-    styleEl.textContent = styles_default;
+    styleEl.textContent = stylesText;
     document.head.appendChild(styleEl);
   } else {
-    styleEl.textContent = styles_default;
+    styleEl.textContent = stylesText;
   }
   return () => {
     const existing = document.head.querySelector(selector);
@@ -38826,16 +33545,7 @@ function activate(sdk) {
       ),
       store.error && /* @__PURE__ */ jsx26("div", { className: "as-diag-banner", role: "alert", children: /* @__PURE__ */ jsx26("span", { children: store.error }) }),
       /* @__PURE__ */ jsxs26("div", { className: "as-body", children: [
-        /* @__PURE__ */ jsx26(
-          Sidebar,
-          {
-            store,
-            actions,
-            ui,
-            t,
-            focusSearchSeq
-          }
-        ),
+        /* @__PURE__ */ jsx26(Sidebar, { store, actions, ui, t, focusSearchSeq }),
         /* @__PURE__ */ jsxs26("main", { className: "as-main", children: [
           /* @__PURE__ */ jsxs26(
             "div",
@@ -39053,16 +33763,7 @@ function activate(sdk) {
                 t
               }
             ),
-            store.tryItDrawerOpen && /* @__PURE__ */ jsx26(
-              TryItDrawer,
-              {
-                activeTab,
-                actions,
-                sdk,
-                ui,
-                t
-              }
-            )
+            store.tryItDrawerOpen && /* @__PURE__ */ jsx26(TryItDrawer, { activeTab, actions, sdk, ui, t })
           ] }) : activeTab.subView === "mock" && !store.batchRun ? /* @__PURE__ */ jsx26(
             EndpointMockView,
             {

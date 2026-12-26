@@ -1,7 +1,7 @@
 /**
  * @file 渲染 Code Explorer IDE 侧边栏文件树与置顶列表，支持文件/目录 CRUD、右键菜单、键盘导航与实时诊断/Git 状态角标。
  * @implementation 遵循 DESIGN.md Operate 模式与 WAI-ARIA tree/tablist 规范，通过受控行内编辑与 Portal 弹层实现零原生弹窗 CRUD，并同步多标签与置顶状态。
- * @updated 2026-12-22T20:50:00-08:00
+ * @updated 2026-12-26
  */
 import type {
   ComponentType,
@@ -93,67 +93,22 @@ import {
   type ReadFileResponse,
   type RenamePathResponse,
 } from './types';
+import { FileTreeCompareModal } from './file-tree/FileTreeCompareModal';
+import { FileTreeConfirmDialog } from './file-tree/FileTreeConfirmDialog';
+import { FileTreeContextMenu } from './file-tree/FileTreeContextMenu';
+import { PinnedFilesList } from './file-tree/PinnedFilesList';
+import {
+  MAX_DROPPED_FILE_BYTES,
+  TREE_DRAG_MIME,
+  type CompareModalState,
+  type ContextMenuState,
+  type FileTreeSidebarProps,
+  type InlineEditState,
+  type PendingConfirmState,
+  type SidebarTab,
+} from './file-tree/types';
 
-type SidebarTab = 'files' | 'pinned';
-
-type InlineEditState =
-  | {
-      readonly mode: 'create-file' | 'create-dir';
-      readonly parentDir: string;
-    }
-  | {
-      readonly mode: 'rename';
-      readonly targetPath: string;
-      readonly isDirectory: boolean;
-      readonly originalName: string;
-    };
-
-interface ContextMenuState {
-  readonly x: number;
-  readonly y: number;
-  readonly targetPath: string;
-  readonly isDirectory: boolean;
-  readonly isRoot?: boolean;
-}
-
-type PendingConfirmState =
-  | {
-      readonly kind: 'delete';
-      readonly targetPath: string;
-      readonly isDirectory: boolean;
-      readonly dirtyPaths: readonly string[];
-    }
-  | {
-      readonly kind: 'delete-batch';
-      readonly targets: readonly { readonly path: string; readonly isDirectory: boolean }[];
-      readonly dirtyPaths: readonly string[];
-    }
-  | {
-      readonly kind: 'rename-dirty';
-      readonly fromPath: string;
-      readonly toPath: string;
-      readonly isDirectory: boolean;
-      readonly dirtyPaths: readonly string[];
-    };
-
-interface CompareModalState {
-  readonly leftPath: string;
-  readonly rightPath: string;
-  readonly loading: boolean;
-  readonly diff: string;
-  readonly additions: number;
-  readonly deletions: number;
-  readonly identical: boolean;
-  readonly error: string;
-}
-
-const MAX_DROPPED_FILE_BYTES = 2 * 1024 * 1024;
-const TREE_DRAG_MIME = 'application/x-atelier-tree-paths';
-
-export interface FileTreeSidebarProps extends PluginSlotRenderProps {
-  readonly sdk: AtelierHostSDK;
-  readonly actions: CodeExplorerActions;
-}
+export type { FileTreeSidebarProps } from './file-tree/types';
 
 export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProps) {
   const [tab, setTab] = useState<SidebarTab>('files');
@@ -2362,910 +2317,87 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
       )}
 
       {tab === 'pinned' && (
-        <div className="ce-list">
-          {aiTouchedFiles.length > 0 && (
-            <div className="ce-ai-group">
-              <div className="ce-section-header ce-section-header--compact">
-                <span className="ce-section-title">{t('explorer.aiModifiedHeader')}</span>
-                <button
-                  type="button"
-                  className="ce-icon-btn ce-icon-btn--sm"
-                  title={t('explorer.clearAiTouched')}
-                  aria-label={t('explorer.clearAiTouched')}
-                  onClick={() => void actions.clearAiTouchedFiles(projectId)}
-                >
-                  <X size={11} aria-hidden="true" />
-                </button>
-              </div>
-              {aiTouchedFiles.map((entry) => {
-                const base = basename(entry.path);
-                const dir = getParentDir(entry.path);
-                return (
-                  <div
-                    key={entry.path}
-                    className="ce-tree-row"
-                    data-active={activeFilePath === entry.path || undefined}
-                  >
-                    <button
-                      type="button"
-                      className="ce-tree-row-main"
-                      style={{ paddingLeft: '10px' }}
-                      onClick={() =>
-                        actions.openFileSurface(entry.path, undefined, undefined, projectId)
-                      }
-                      title={entry.path}
-                    >
-                      <FileCode2
-                        size={14}
-                        className={`ce-file-icon ${fileAccentClass(base)}`}
-                        aria-hidden="true"
-                      />
-                      <span className="ce-row-label">{base}</span>
-                      {dir && <span className="ce-pinned-dir">{dir}</span>}
-                      <span className="ce-ai-badge">{t('explorer.aiBadge')}</span>
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-          {filteredPinned.length === 0 ? (
-            <div className="ce-empty">
-              <span>{needle ? t('explorer.noPinnedFilter') : t('explorer.noPinned')}</span>
-              {needle && (
-                <button
-                  type="button"
-                  className="ce-btn ce-empty-reset"
-                  onClick={() => setFilter('')}
-                >
-                  {t('explorer.clearFilter')}
-                </button>
-              )}
-            </div>
-          ) : (
-            filteredPinned.map((filePath) => {
-              const base = basename(filePath);
-              const dir = getParentDir(filePath);
-              return (
-                <div
-                  key={filePath}
-                  className="ce-tree-row"
-                  data-active={activeFilePath === filePath || undefined}
-                >
-                  <button
-                    type="button"
-                    className="ce-tree-row-main"
-                    style={{ paddingLeft: '10px' }}
-                    onClick={() =>
-                      actions.openFileSurface(filePath, undefined, undefined, projectId)
-                    }
-                    title={filePath}
-                  >
-                    <FileCode2
-                      size={14}
-                      className={`ce-file-icon ${fileAccentClass(base)}`}
-                      aria-hidden="true"
-                    />
-                    <span className="ce-row-label">{base}</span>
-                    {dir && <span className="ce-pinned-dir">{dir}</span>}
-                  </button>
-                  <span className="ce-row-actions">
-                    <button
-                      type="button"
-                      className="ce-icon-btn ce-icon-btn--sm"
-                      title="Unpin"
-                      aria-label={`Unpin ${base}`}
-                      onClick={() => togglePin(filePath)}
-                    >
-                      <X size={11} aria-hidden="true" />
-                    </button>
-                  </span>
-                </div>
-              );
-            })
-          )}
-        </div>
+        <PinnedFilesList
+          filteredPinned={filteredPinned}
+          aiTouchedFiles={aiTouchedFiles}
+          needle={needle}
+          activeFilePath={activeFilePath}
+          setFilter={setFilter}
+          projectId={projectId}
+          actions={actions}
+          gitMap={gitMap}
+          onTogglePin={togglePin}
+        />
       )}
 
-      {contextMenu &&
-        portalRoot &&
-        (() => {
-          const pasteDestDir = resolvePasteDestinationDir(
-            contextMenu.targetPath,
-            contextMenu.isDirectory,
-          );
-          const pasteAllowed = canPasteIntoTarget(clipboard, pasteDestDir);
-          const terminalAvailable = Boolean(sdk.workbench?.terminal?.isAvailable());
-          const hasGitChange =
-            !contextMenu.isRoot && !contextMenu.isDirectory && gitMap.has(contextMenu.targetPath);
-          const isTestFile =
-            !contextMenu.isRoot &&
-            !contextMenu.isDirectory &&
-            isTestFilePath(contextMenu.targetPath);
-          const isBatchSelection =
-            !contextMenu.isRoot &&
-            selectedPaths.size > 1 &&
-            selectedPaths.has(contextMenu.targetPath);
-          const batchList = isBatchSelection ? filterMinimalBatchTargets([...selectedPaths]) : [];
-          const batchSelectedFiles =
-            batchList.length === 2
-              ? batchList.filter((itemPath) => {
-                  const parent = getParentDir(itemPath);
-                  const entry = (dirCacheRef.current[parent] ?? []).find(
-                    (e) => e.name === basename(itemPath),
-                  );
-                  return !(entry && (entry.isDirectory || entry.kind === 'directory'));
-                })
-              : [];
-          const modKey =
-            typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform) ? '⌘' : 'Ctrl+';
+      {contextMenu && portalRoot && (
+        <FileTreeContextMenu
+          contextMenu={contextMenu}
+          portalRoot={portalRoot}
+          contextMenuRef={contextMenuRef}
+          sdk={sdk}
+          actions={actions}
+          projectId={projectId}
+          clipboard={clipboard}
+          gitMap={gitMap}
+          selectedPaths={selectedPaths}
+          dirCacheRef={dirCacheRef}
+          pinned={pinned}
+          mutating={mutating}
+          compareAnchorPath={compareAnchorPath}
+          setContextMenu={setContextMenu}
+          setCompareAnchorPath={setCompareAnchorPath}
+          togglePin={togglePin}
+          startInlineCreate={startInlineCreate}
+          startInlineRename={startInlineRename}
+          requestDelete={requestDelete}
+          requestBatchDelete={requestBatchDelete}
+          handleCut={handleCut}
+          handleCopy={handleCopy}
+          handlePaste={handlePaste}
+          handleDuplicate={handleDuplicate}
+          handleFindInFolder={handleFindInFolder}
+          handleRevealInFileManager={handleRevealInFileManager}
+          handleOpenInTerminal={handleOpenInTerminal}
+          handleAddToChat={handleAddToChat}
+          handleBatchAddToChat={handleBatchAddToChat}
+          handleAskAiPrompt={handleAskAiPrompt}
+          handleRunTestInTerminal={handleRunTestInTerminal}
+          handleOpenCompare={handleOpenCompare}
+          handleCollapseSubfolders={handleCollapseSubfolders}
+          handleRefreshFolder={handleRefreshFolder}
+        />
+      )}
 
-          return createPortal(
-            <div data-plugin-id={PLUGIN_ID} className="ce-portal-layer">
-              <div
-                ref={contextMenuRef}
-                className="ce-context-menu"
-                role="menu"
-                aria-label={t('explorer.menuAria')}
-                style={{ left: `${contextMenu.x}px`, top: `${contextMenu.y}px` }}
-              >
-                {isBatchSelection ? (
-                  <>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="ce-context-item"
-                      onClick={() => void handleBatchAddToChat(batchList)}
-                    >
-                      <MessageSquarePlus size={13} aria-hidden="true" />
-                      <span>
-                        {t('explorer.menuAddSelectedToChat', { count: batchList.length })}
-                      </span>
-                    </button>
-                    {batchSelectedFiles.length === 2 && (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className="ce-context-item"
-                        onClick={() =>
-                          void handleOpenCompare(
-                            batchSelectedFiles[0] ?? '',
-                            batchSelectedFiles[1] ?? '',
-                          )
-                        }
-                      >
-                        <ArrowLeftRight size={13} aria-hidden="true" />
-                        <span>{t('explorer.menuCompareSelected')}</span>
-                      </button>
-                    )}
-                    <div className="ce-context-sep" role="separator" />
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="ce-context-item ce-context-item--danger"
-                      onClick={() => requestBatchDelete(batchList)}
-                    >
-                      <Trash2 size={13} aria-hidden="true" />
-                      <span>{t('explorer.menuDeleteSelected', { count: batchList.length })}</span>
-                    </button>
-                  </>
-                ) : contextMenu.isDirectory ? (
-                  <>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="ce-context-item"
-                      onClick={() => void startInlineCreate('create-file', contextMenu.targetPath)}
-                    >
-                      <FilePlus2 size={13} aria-hidden="true" />
-                      <span>{t('explorer.menuNewFile')}</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="ce-context-item"
-                      onClick={() => void startInlineCreate('create-dir', contextMenu.targetPath)}
-                    >
-                      <FolderPlus size={13} aria-hidden="true" />
-                      <span>{t('explorer.menuNewFolder')}</span>
-                    </button>
-                    <div className="ce-context-sep" role="separator" />
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="ce-context-item"
-                      onClick={() => handleFindInFolder(contextMenu.targetPath)}
-                    >
-                      <FolderSearch size={13} aria-hidden="true" />
-                      <span>
-                        {contextMenu.isRoot
-                          ? t('explorer.menuFindInWorkspace')
-                          : t('explorer.menuFindInFolder')}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="ce-context-item"
-                      onClick={() => void handleRevealInFileManager(contextMenu.targetPath)}
-                    >
-                      <FolderOpen size={13} aria-hidden="true" />
-                      <span>{t('explorer.menuRevealInFileManager')}</span>
-                    </button>
-                    {terminalAvailable && (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className="ce-context-item"
-                        onClick={() => void handleOpenInTerminal(contextMenu.targetPath, true)}
-                      >
-                        <Terminal size={13} aria-hidden="true" />
-                        <span>{t('explorer.menuOpenInTerminal')}</span>
-                      </button>
-                    )}
-                    {!contextMenu.isRoot && (
-                      <>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          className="ce-context-item"
-                          onClick={() => void handleAddToChat(contextMenu.targetPath, true)}
-                        >
-                          <MessageSquarePlus size={13} aria-hidden="true" />
-                          <span>{t('explorer.menuAddToChat')}</span>
-                        </button>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          className="ce-context-item"
-                          onClick={() =>
-                            void handleAskAiPrompt([contextMenu.targetPath], 'explain-folder')
-                          }
-                        >
-                          <Sparkles size={13} aria-hidden="true" />
-                          <span>{t('explorer.menuAskAiExplainFolder')}</span>
-                        </button>
-                      </>
-                    )}
-                  </>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="ce-context-item"
-                      onClick={() => {
-                        actions.openFileSurface(
-                          contextMenu.targetPath,
-                          undefined,
-                          undefined,
-                          projectId,
-                        );
-                        setContextMenu(null);
-                      }}
-                    >
-                      <FileCode2 size={13} aria-hidden="true" />
-                      <span>{t('explorer.menuOpen')}</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="ce-context-item"
-                      onClick={() => {
-                        togglePin(contextMenu.targetPath);
-                        setContextMenu(null);
-                      }}
-                    >
-                      <Pin size={13} aria-hidden="true" />
-                      <span>
-                        {pinned.includes(contextMenu.targetPath)
-                          ? t('explorer.menuUnpinFile')
-                          : t('explorer.menuPinFile')}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="ce-context-item"
-                      onClick={() => void handleRevealInFileManager(contextMenu.targetPath)}
-                    >
-                      <FolderOpen size={13} aria-hidden="true" />
-                      <span>{t('explorer.menuRevealInFileManager')}</span>
-                    </button>
-                    {terminalAvailable && (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className="ce-context-item"
-                        onClick={() => void handleOpenInTerminal(contextMenu.targetPath, false)}
-                      >
-                        <Terminal size={13} aria-hidden="true" />
-                        <span>{t('explorer.menuOpenInTerminal')}</span>
-                      </button>
-                    )}
-                    <div className="ce-context-sep" role="separator" />
-                    {isTestFile && terminalAvailable && (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className="ce-context-item"
-                        onClick={() => void handleRunTestInTerminal(contextMenu.targetPath)}
-                      >
-                        <Play size={13} aria-hidden="true" />
-                        <span>{t('explorer.menuRunTestInTerminal')}</span>
-                      </button>
-                    )}
-                    {hasGitChange && (
-                      <>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          className="ce-context-item"
-                          onClick={() => {
-                            actions.openDiffSurface(contextMenu.targetPath);
-                            setContextMenu(null);
-                          }}
-                        >
-                          <FileDiff size={13} aria-hidden="true" />
-                          <span>{t('explorer.menuOpenChanges')}</span>
-                        </button>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          className="ce-context-item"
-                          onClick={() =>
-                            void handleAskAiPrompt([contextMenu.targetPath], 'review-changes')
-                          }
-                        >
-                          <Sparkles size={13} aria-hidden="true" />
-                          <span>{t('explorer.menuAskAiReviewChanges')}</span>
-                        </button>
-                      </>
-                    )}
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="ce-context-item"
-                      onClick={() => void handleAddToChat(contextMenu.targetPath, false)}
-                    >
-                      <MessageSquarePlus size={13} aria-hidden="true" />
-                      <span>{t('explorer.menuAddToChat')}</span>
-                    </button>
-                    <div className="ce-context-sep" role="separator" />
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="ce-context-item"
-                      onClick={() => {
-                        setCompareAnchorPath(contextMenu.targetPath);
-                        setContextMenu(null);
-                        sdk.ui.toast({
-                          message: t('explorer.toastSelectedForCompare', {
-                            name: basename(contextMenu.targetPath),
-                          }),
-                          tone: 'info',
-                          durationMs: 2000,
-                        });
-                      }}
-                    >
-                      <ArrowLeftRight size={13} aria-hidden="true" />
-                      <span>{t('explorer.menuSelectForCompare')}</span>
-                    </button>
-                    {compareAnchorPath && compareAnchorPath !== contextMenu.targetPath && (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className="ce-context-item"
-                        onClick={() =>
-                          void handleOpenCompare(compareAnchorPath, contextMenu.targetPath)
-                        }
-                      >
-                        <FileDiff size={13} aria-hidden="true" />
-                        <span>
-                          {t('explorer.menuCompareWithSelected', {
-                            name: basename(compareAnchorPath),
-                          })}
-                        </span>
-                      </button>
-                    )}
-                  </>
-                )}
+      {pendingConfirm && portalRoot && (
+        <FileTreeConfirmDialog
+          pendingConfirm={pendingConfirm}
+          portalRoot={portalRoot}
+          mutating={mutating}
+          confirmError={confirmError}
+          confirmDialogRef={confirmDialogRef}
+          confirmCancelRef={confirmCancelRef}
+          lastTriggerPathRef={lastTriggerPathRef}
+          setPendingConfirm={setPendingConfirm}
+          focusTreeRow={focusTreeRow}
+          performDelete={performDelete}
+          performBatchDelete={performBatchDelete}
+          performRename={performRename}
+        />
+      )}
 
-                {isBatchSelection ? null : contextMenu.isRoot ? (
-                  <>
-                    <div className="ce-context-sep" role="separator" />
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="ce-context-item"
-                      disabled={!pasteAllowed || mutating}
-                      onClick={() => void handlePaste('', true)}
-                    >
-                      <ClipboardPaste size={13} aria-hidden="true" />
-                      <span>{t('explorer.menuPaste')}</span>
-                      <span className="ce-context-kbd">{`${modKey}V`}</span>
-                    </button>
-                    <div className="ce-context-sep" role="separator" />
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="ce-context-item"
-                      onClick={() => handleCollapseSubfolders('')}
-                    >
-                      <ChevronsDownUp size={13} aria-hidden="true" />
-                      <span>{t('explorer.menuCollapseSubfolders')}</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="ce-context-item"
-                      onClick={() => handleRefreshFolder('')}
-                    >
-                      <RefreshCw size={13} aria-hidden="true" />
-                      <span>{t('explorer.menuRefreshFolder')}</span>
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <div className="ce-context-sep" role="separator" />
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="ce-context-item"
-                      onClick={() => handleCut(contextMenu.targetPath, contextMenu.isDirectory)}
-                    >
-                      <Scissors size={13} aria-hidden="true" />
-                      <span>{t('explorer.menuCut')}</span>
-                      <span className="ce-context-kbd">{`${modKey}X`}</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="ce-context-item"
-                      onClick={() => handleCopy(contextMenu.targetPath, contextMenu.isDirectory)}
-                    >
-                      <Copy size={13} aria-hidden="true" />
-                      <span>{t('explorer.menuCopy')}</span>
-                      <span className="ce-context-kbd">{`${modKey}C`}</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="ce-context-item"
-                      disabled={!pasteAllowed || mutating}
-                      onClick={() =>
-                        void handlePaste(contextMenu.targetPath, contextMenu.isDirectory)
-                      }
-                    >
-                      <ClipboardPaste size={13} aria-hidden="true" />
-                      <span>{t('explorer.menuPaste')}</span>
-                      <span className="ce-context-kbd">{`${modKey}V`}</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="ce-context-item"
-                      disabled={mutating}
-                      onClick={() =>
-                        void handleDuplicate(contextMenu.targetPath, contextMenu.isDirectory)
-                      }
-                    >
-                      <CopyPlus size={13} aria-hidden="true" />
-                      <span>{t('explorer.menuDuplicate')}</span>
-                    </button>
-                    <div className="ce-context-sep" role="separator" />
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="ce-context-item"
-                      onClick={() => {
-                        void copyText(contextMenu.targetPath)
-                          .then(() =>
-                            sdk.ui.toast({
-                              message: t('explorer.menuCopiedRelativePath'),
-                              tone: 'info',
-                              durationMs: 1400,
-                            }),
-                          )
-                          .catch(() => undefined);
-                        setContextMenu(null);
-                      }}
-                    >
-                      <Copy size={13} aria-hidden="true" />
-                      <span>{t('explorer.menuCopyRelativePath')}</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="ce-context-item"
-                      onClick={() => {
-                        void copyText(basename(contextMenu.targetPath))
-                          .then(() =>
-                            sdk.ui.toast({
-                              message: t('explorer.menuCopiedName'),
-                              tone: 'info',
-                              durationMs: 1400,
-                            }),
-                          )
-                          .catch(() => undefined);
-                        setContextMenu(null);
-                      }}
-                    >
-                      <FileType size={13} aria-hidden="true" />
-                      <span>{t('explorer.menuCopyName')}</span>
-                    </button>
-                    {contextMenu.isDirectory && (
-                      <>
-                        <div className="ce-context-sep" role="separator" />
-                        <button
-                          type="button"
-                          role="menuitem"
-                          className="ce-context-item"
-                          onClick={() => handleCollapseSubfolders(contextMenu.targetPath)}
-                        >
-                          <ChevronsDownUp size={13} aria-hidden="true" />
-                          <span>{t('explorer.menuCollapseSubfolders')}</span>
-                        </button>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          className="ce-context-item"
-                          onClick={() => handleRefreshFolder(contextMenu.targetPath)}
-                        >
-                          <RefreshCw size={13} aria-hidden="true" />
-                          <span>{t('explorer.menuRefreshFolder')}</span>
-                        </button>
-                      </>
-                    )}
-                    <div className="ce-context-sep" role="separator" />
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="ce-context-item"
-                      onClick={() =>
-                        startInlineRename(contextMenu.targetPath, contextMenu.isDirectory)
-                      }
-                    >
-                      <Pencil size={13} aria-hidden="true" />
-                      <span>{t('explorer.menuRename')}</span>
-                      <span className="ce-context-kbd">F2</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="ce-context-item ce-context-item--danger"
-                      onClick={() => requestDelete(contextMenu.targetPath, contextMenu.isDirectory)}
-                    >
-                      <Trash2 size={13} aria-hidden="true" />
-                      <span>{t('explorer.menuDelete')}</span>
-                      <span className="ce-context-kbd">Del</span>
-                    </button>
-                  </>
-                )}
-              </div>
-            </div>,
-            portalRoot,
-          );
-        })()}
-
-      {pendingConfirm &&
-        portalRoot &&
-        createPortal(
-          <div
-            data-plugin-id={PLUGIN_ID}
-            className="ce-portal-layer ce-dialog-backdrop"
-            onMouseDown={(e) => {
-              if (e.target === e.currentTarget && !mutating) {
-                setPendingConfirm(null);
-                if (lastTriggerPathRef.current) focusTreeRow(lastTriggerPathRef.current);
-              }
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape' && !mutating) {
-                e.stopPropagation();
-                setPendingConfirm(null);
-                if (lastTriggerPathRef.current) focusTreeRow(lastTriggerPathRef.current);
-                return;
-              }
-              if (e.key === 'Tab') {
-                const focusables = Array.from(
-                  confirmDialogRef.current?.querySelectorAll<HTMLElement>(
-                    'button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex="-1"])',
-                  ) ?? [],
-                );
-                if (focusables.length === 0) return;
-                const first = focusables[0];
-                const last = focusables[focusables.length - 1];
-                if (e.shiftKey) {
-                  if (
-                    document.activeElement === first ||
-                    !confirmDialogRef.current?.contains(document.activeElement)
-                  ) {
-                    e.preventDefault();
-                    last?.focus();
-                  }
-                } else if (
-                  document.activeElement === last ||
-                  !confirmDialogRef.current?.contains(document.activeElement)
-                ) {
-                  e.preventDefault();
-                  first?.focus();
-                }
-              }
-            }}
-          >
-            <div
-              ref={confirmDialogRef}
-              className="ce-dialog"
-              role="alertdialog"
-              aria-modal="true"
-              aria-labelledby="ce-confirm-title"
-              aria-describedby="ce-confirm-desc"
-            >
-              <div className="ce-dialog-header">
-                <AlertTriangle size={16} className="ce-dialog-warn-icon" aria-hidden="true" />
-                <h3 id="ce-confirm-title" className="ce-dialog-title">
-                  {pendingConfirm.kind === 'delete'
-                    ? pendingConfirm.isDirectory
-                      ? t('explorer.dialogDeleteFolderTitle')
-                      : t('explorer.dialogDeleteFileTitle')
-                    : pendingConfirm.kind === 'delete-batch'
-                      ? t('explorer.dialogDeleteBatchTitle', {
-                          count: pendingConfirm.targets.length,
-                        })
-                      : t('explorer.dialogRenameDirtyTitle')}
-                </h3>
-              </div>
-
-              <div id="ce-confirm-desc" className="ce-dialog-body">
-                {pendingConfirm.kind === 'delete-batch' ? (
-                  <>
-                    <p className="ce-dialog-text">
-                      {t('explorer.dialogDeleteBatchDesc', {
-                        count: pendingConfirm.targets.length,
-                      })}
-                    </p>
-                    <div className="ce-dialog-dirty-box">
-                      <ul className="ce-dialog-dirty-list">
-                        {pendingConfirm.targets.slice(0, 6).map((item) => (
-                          <li key={item.path}>{item.path}</li>
-                        ))}
-                        {pendingConfirm.targets.length > 6 && (
-                          <li>
-                            {t('explorer.dialogMoreItems', {
-                              count: pendingConfirm.targets.length - 6,
-                            })}
-                          </li>
-                        )}
-                      </ul>
-                    </div>
-                    {pendingConfirm.dirtyPaths.length > 0 && (
-                      <div className="ce-dialog-dirty-box">
-                        <strong>
-                          {t('explorer.dialogDeleteDirtyWarn', {
-                            count: pendingConfirm.dirtyPaths.length,
-                          })}
-                        </strong>
-                      </div>
-                    )}
-                  </>
-                ) : pendingConfirm.kind === 'delete' ? (
-                  <>
-                    <p className="ce-dialog-text">
-                      {pendingConfirm.isDirectory
-                        ? t('explorer.dialogDeleteFolderDesc', { path: pendingConfirm.targetPath })
-                        : t('explorer.dialogDeleteFileDesc', { path: pendingConfirm.targetPath })}
-                    </p>
-                    {pendingConfirm.dirtyPaths.length > 0 && (
-                      <div className="ce-dialog-dirty-box">
-                        <strong>
-                          {t('explorer.dialogDeleteDirtyWarn', {
-                            count: pendingConfirm.dirtyPaths.length,
-                          })}
-                        </strong>
-                        <ul className="ce-dialog-dirty-list">
-                          {pendingConfirm.dirtyPaths.slice(0, 5).map((p) => (
-                            <li key={p}>{p}</li>
-                          ))}
-                          {pendingConfirm.dirtyPaths.length > 5 && (
-                            <li>
-                              {t('explorer.dialogMoreItems', {
-                                count: pendingConfirm.dirtyPaths.length - 5,
-                              })}
-                            </li>
-                          )}
-                        </ul>
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  <>
-                    <p className="ce-dialog-text">
-                      {t('explorer.dialogRenameDirtyDesc', {
-                        from: pendingConfirm.fromPath,
-                        to: pendingConfirm.toPath,
-                        count: pendingConfirm.dirtyPaths.length,
-                      })}
-                    </p>
-                    <div className="ce-dialog-dirty-box">
-                      <ul className="ce-dialog-dirty-list">
-                        {pendingConfirm.dirtyPaths.slice(0, 5).map((p) => (
-                          <li key={p}>{p}</li>
-                        ))}
-                        {pendingConfirm.dirtyPaths.length > 5 && (
-                          <li>
-                            {t('explorer.dialogMoreItems', {
-                              count: pendingConfirm.dirtyPaths.length - 5,
-                            })}
-                          </li>
-                        )}
-                      </ul>
-                    </div>
-                  </>
-                )}
-              </div>
-
-              {confirmError && (
-                <div className="ce-error" role="alert">
-                  {confirmError}
-                </div>
-              )}
-
-              <div className="ce-dialog-footer">
-                <button
-                  ref={confirmCancelRef}
-                  type="button"
-                  className="ce-btn ce-btn-outline"
-                  disabled={mutating}
-                  onClick={() => {
-                    setPendingConfirm(null);
-                    if (lastTriggerPathRef.current) focusTreeRow(lastTriggerPathRef.current);
-                  }}
-                >
-                  {t('explorer.cancel')}
-                </button>
-                {pendingConfirm.kind === 'delete-batch' ? (
-                  <button
-                    type="button"
-                    className="ce-btn ce-btn-danger"
-                    disabled={mutating}
-                    onClick={() => void performBatchDelete(pendingConfirm.targets)}
-                  >
-                    {mutating ? t('explorer.dialogDeleting') : t('explorer.dialogDeleteConfirm')}
-                  </button>
-                ) : pendingConfirm.kind === 'delete' ? (
-                  <button
-                    type="button"
-                    className="ce-btn ce-btn-danger"
-                    disabled={mutating}
-                    onClick={() =>
-                      void performDelete(pendingConfirm.targetPath, pendingConfirm.isDirectory)
-                    }
-                  >
-                    {mutating ? t('explorer.dialogDeleting') : t('explorer.dialogDeleteConfirm')}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="ce-btn ce-btn-primary"
-                    disabled={mutating}
-                    onClick={() =>
-                      void performRename(
-                        pendingConfirm.fromPath,
-                        pendingConfirm.toPath,
-                        pendingConfirm.isDirectory,
-                        true,
-                      )
-                    }
-                  >
-                    {mutating ? t('explorer.dialogRenaming') : t('explorer.dialogRenameConfirm')}
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>,
-          portalRoot,
-        )}
-
-      {compareModal &&
-        portalRoot &&
-        (() => {
-          const DiffBlock = sdk.ui.components.DiffBlock as
-            ComponentType<AtelierHostDiffBlockProps> | undefined;
-          return createPortal(
-            <div
-              data-plugin-id={PLUGIN_ID}
-              className="ce-portal-layer ce-dialog-backdrop"
-              onMouseDown={(e) => {
-                if (e.target === e.currentTarget) setCompareModal(null);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') {
-                  e.stopPropagation();
-                  setCompareModal(null);
-                }
-              }}
-            >
-              <div
-                className="ce-compare-dialog"
-                role="dialog"
-                aria-modal="true"
-                aria-label={t('explorer.compareTitle')}
-              >
-                <div className="ce-compare-header">
-                  <div className="ce-compare-title-group">
-                    <ArrowLeftRight size={14} aria-hidden="true" />
-                    <span className="ce-compare-path" title={compareModal.leftPath}>
-                      {compareModal.leftPath}
-                    </span>
-                    <span className="ce-compare-arrow" aria-hidden="true">
-                      ↔
-                    </span>
-                    <span className="ce-compare-path" title={compareModal.rightPath}>
-                      {compareModal.rightPath}
-                    </span>
-                    {!compareModal.loading && !compareModal.error && !compareModal.identical && (
-                      <span className="ce-compare-stats">
-                        <span className="ce-compare-stat-add">{`+${compareModal.additions}`}</span>
-                        <span className="ce-compare-stat-del">{`-${compareModal.deletions}`}</span>
-                      </span>
-                    )}
-                  </div>
-                  <div className="ce-compare-actions">
-                    <button
-                      type="button"
-                      className="ce-btn ce-btn-outline"
-                      disabled={compareModal.loading}
-                      onClick={() =>
-                        void handleOpenCompare(compareModal.rightPath, compareModal.leftPath)
-                      }
-                    >
-                      <ArrowLeftRight size={12} aria-hidden="true" />
-                      <span>{t('explorer.compareSwap')}</span>
-                    </button>
-                    <button
-                      ref={compareCloseBtnRef}
-                      type="button"
-                      className="ce-icon-btn"
-                      aria-label={t('explorer.compareClose')}
-                      title={t('explorer.compareClose')}
-                      onClick={() => {
-                        setCompareModal(null);
-                        if (lastTriggerPathRef.current) focusTreeRow(lastTriggerPathRef.current);
-                      }}
-                    >
-                      <X size={14} aria-hidden="true" />
-                    </button>
-                  </div>
-                </div>
-                <div className="ce-compare-body">
-                  {compareModal.loading ? (
-                    <div className="ce-empty">{t('explorer.compareLoading')}</div>
-                  ) : compareModal.error ? (
-                    <div className="ce-error" role="alert">
-                      {compareModal.error}
-                    </div>
-                  ) : compareModal.identical ? (
-                    <div className="ce-empty">{t('explorer.compareIdentical')}</div>
-                  ) : DiffBlock ? (
-                    <DiffBlock
-                      diff={compareModal.diff}
-                      defaultMode="split"
-                      labels={{
-                        unified: t('explorer.compareUnified'),
-                        split: t('explorer.compareSplit'),
-                        empty: t('explorer.compareIdentical'),
-                      }}
-                    />
-                  ) : (
-                    <pre className="ce-compare-fallback">{compareModal.diff}</pre>
-                  )}
-                </div>
-              </div>
-            </div>,
-            portalRoot,
-          );
-        })()}
+      {compareModal && portalRoot && (
+        <FileTreeCompareModal
+          compareModal={compareModal}
+          portalRoot={portalRoot}
+          sdk={sdk}
+          compareCloseBtnRef={compareCloseBtnRef}
+          lastTriggerPathRef={lastTriggerPathRef}
+          focusTreeRow={focusTreeRow}
+          setCompareModal={setCompareModal}
+          handleOpenCompare={handleOpenCompare}
+        />
+      )}
     </div>
   );
 }

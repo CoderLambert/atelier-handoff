@@ -48,7 +48,7 @@ import {
   type ApiStudioStoreController,
   type EndpointSubView,
 } from './store.js';
-import stylesText from './styles.css';
+import { stylesText } from './styles/index.js';
 
 const STYLE_ATTR = 'data-atelier-plugin';
 
@@ -85,7 +85,8 @@ export function activate(sdk: AtelierHostSDK): () => void {
     Input: sdk.ui.components.Input as React.ComponentType<AtelierHostInputProps>,
     Switch: sdk.ui.components.Switch as React.ComponentType<AtelierHostSwitchProps>,
     CodeViewer: sdk.ui.components.CodeViewer as React.ComponentType<AtelierHostCodeViewerProps>,
-    SchemaViewer: sdk.ui.components.SchemaViewer as React.ComponentType<AtelierHostSchemaViewerProps>,
+    SchemaViewer: sdk.ui.components
+      .SchemaViewer as React.ComponentType<AtelierHostSchemaViewerProps>,
   };
 
   const openStudioSurface = () => {
@@ -146,10 +147,9 @@ export function activate(sdk: AtelierHostSDK): () => void {
         dragCleanupRef.current?.();
       };
     }, []);
-    const activeTab =
-      store.tabs.find((tab) => tab.tabId === store.activeTabId) ?? store.tabs[0];
+    const activeTab = store.tabs.find((tab) => tab.tabId === store.activeTabId) ?? store.tabs[0];
     const activeSchemaTab = store.activeSchemaTabId
-      ? store.schemaTabs.find((st) => st.tabId === store.activeSchemaTabId) ?? null
+      ? (store.schemaTabs.find((st) => st.tabId === store.activeSchemaTabId) ?? null)
       : null;
 
     const triggerFocusSearch = useCallback(() => {
@@ -278,13 +278,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
         )}
 
         <div className="as-body">
-          <Sidebar
-            store={store}
-            actions={actions}
-            ui={ui}
-            t={t}
-            focusSearchSeq={focusSearchSeq}
-          />
+          <Sidebar store={store} actions={actions} ui={ui} t={t} focusSearchSeq={focusSearchSeq} />
 
           <main className="as-main">
             {/* Persistent Multi-Tab Bar */}
@@ -358,9 +352,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
                       onClick={() => actions.selectSchemaTab(sTab.tabId)}
                     >
                       <Box size={11} aria-hidden="true" className="as-schema-tab-icon" />
-                      <span className="as-tree-label font-mono">
-                        {sTab.model.name || 'Model'}
-                      </span>
+                      <span className="as-tree-label font-mono">{sTab.model.name || 'Model'}</span>
                       {sTab.dirty && <span className="as-dirty-dot" title="Unsaved changes" />}
                     </button>
                     <button
@@ -507,13 +499,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
                   t={t}
                 />
                 {store.tryItDrawerOpen && (
-                  <TryItDrawer
-                    activeTab={activeTab}
-                    actions={actions}
-                    sdk={sdk}
-                    ui={ui}
-                    t={t}
-                  />
+                  <TryItDrawer activeTab={activeTab} actions={actions} sdk={sdk} ui={ui} t={t} />
                 )}
               </div>
             ) : activeTab.subView === 'mock' && !store.batchRun ? (
@@ -547,7 +533,9 @@ export function activate(sdk: AtelierHostSDK): () => void {
                 <div
                   role="separator"
                   tabIndex={0}
-                  aria-orientation={store.splitDirection === 'horizontal' ? 'vertical' : 'horizontal'}
+                  aria-orientation={
+                    store.splitDirection === 'horizontal' ? 'vertical' : 'horizontal'
+                  }
                   aria-valuenow={Math.round(store.splitRatio * 100)}
                   aria-valuemin={20}
                   aria-valuemax={80}
