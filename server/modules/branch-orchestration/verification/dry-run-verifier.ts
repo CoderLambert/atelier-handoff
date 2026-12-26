@@ -227,7 +227,6 @@ export function prepareDryRunExecution(
         }
         throw error;
       } finally {
-        inFlightDryRuns.delete(wave.id);
         deps.onMutation?.(projectId, wave.id, 'dry_run_finished');
       }
     })
