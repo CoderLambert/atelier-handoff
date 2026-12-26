@@ -1,9 +1,10 @@
 /**
  * @file 校验外部插件包路径安全、清单完整性、包摘要并执行原子安全落盘。
  * @implementation 拒绝路径穿越、大小写冲突、非法文件名、缺失入口与越权声明，按目录 0o700 / 文件 0o600 原子写入隔离安装目录。
- * @updated 2026-12-17T16:15:00+08:00
+ * @updated 2026-12-26T00:10:00-06:00
  */
 import { createHash } from 'node:crypto';
+import { isIP } from 'node:net';
 import { chmod, mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, posix } from 'node:path';
 import { AppError } from '#shared/errors.js';
@@ -112,6 +113,66 @@ export function normalizeManifestEntryPath(entryPath: string): string {
   const normalized = posix.normalize(entryPath.replace(/^\.\//u, ''));
   assertSafePluginRelativePath(normalized);
   return normalized;
+}
+
+function isPrivateOrMetadataIpv4(ip: string): boolean {
+  const parts = ip.split('.').map((part) => Number(part));
+  if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
+    return true;
+  }
+  const [a, b] = parts;
+  if (a === 0 || a === 10 || a === 127) return true;
+  if (a === 169 && b === 254) return true;
+  if (a === 172 && b !== undefined && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 168) return true;
+  if (a === 100 && b !== undefined && b >= 64 && b <= 127) return true;
+  if (a !== undefined && a >= 224) return true;
+  return false;
+}
+
+function isDisallowedNetworkAllowlistHost(rawHostname: string): boolean {
+  const host = rawHostname
+    .trim()
+    .toLowerCase()
+    .replace(/^\[/, '')
+    .replace(/\]$/, '')
+    .replace(/\.$/, '');
+  if (!host) return true;
+  if (
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal') ||
+    host === 'metadata.google.internal' ||
+    host === 'metadata' ||
+    host === 'instance-data'
+  ) {
+    return true;
+  }
+  const ipVersion = isIP(host);
+  if (ipVersion === 4) {
+    return isPrivateOrMetadataIpv4(host);
+  }
+  if (ipVersion === 6) {
+    if (host === '::' || host === '::1') return true;
+    const mappedV4 = /^::(?:ffff:(?:0:)?)?(\d+\.\d+\.\d+\.\d+)$/u.exec(host);
+    if (mappedV4?.[1]) return isPrivateOrMetadataIpv4(mappedV4[1]);
+    const mappedHex = /^::(?:ffff:(?:0:)?)?([0-9a-f]{1,4}):([0-9a-f]{1,4})$/u.exec(host);
+    if (mappedHex?.[1] && mappedHex?.[2]) {
+      const hi = Number.parseInt(mappedHex[1], 16);
+      const lo = Number.parseInt(mappedHex[2], 16);
+      return isPrivateOrMetadataIpv4(
+        `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`,
+      );
+    }
+    const firstHextet = Number.parseInt(host.split(':')[0] || '0', 16);
+    if ((firstHextet & 0xfe00) === 0xfc00) return true; // fc00::/7 ULA
+    if ((firstHextet & 0xffc0) === 0xfe80) return true; // fe80::/10 link-local
+    if ((firstHextet & 0xff00) === 0xff00) return true; // multicast
+    if (host.startsWith('64:ff9b:') || host.startsWith('2002:')) return true;
+    return false;
+  }
+  return false;
 }
 
 export function parseAndValidatePluginManifest(
@@ -229,10 +290,24 @@ export function parseAndValidatePluginManifest(
           422,
         );
       }
-      if (url.protocol !== 'https:' || url.pathname !== '/' || url.search || url.hash) {
+      if (
+        url.protocol !== 'https:' ||
+        url.pathname !== '/' ||
+        url.search ||
+        url.hash ||
+        url.username ||
+        url.password
+      ) {
         throw new AppError(
           'PLUGIN_MANIFEST_INVALID',
           `networkAllowlist 仅允许纯 HTTPS origin（如 https://api.example.com）：${origin}`,
+          422,
+        );
+      }
+      if (isDisallowedNetworkAllowlistHost(url.hostname)) {
+        throw new AppError(
+          'PLUGIN_MANIFEST_INVALID',
+          `networkAllowlist 禁止配置回环、内网或云元数据地址：${origin}`,
           422,
         );
       }
@@ -270,7 +345,9 @@ export function parseAndValidatePluginManifest(
 export async function writePluginPackageAtomically(
   targetDir: string,
   files: readonly ExternalPackageFileContent[],
+  deps?: { readonly rename?: typeof rename },
 ): Promise<void> {
+  const renameImpl = deps?.rename ?? rename;
   const parentDir = dirname(targetDir);
   await mkdir(parentDir, { recursive: true, mode: 0o700 });
   await chmod(parentDir, 0o700).catch(() => undefined);
@@ -298,9 +375,34 @@ export async function writePluginPackageAtomically(
       await chmod(dest, 0o600);
     }
 
-    await rm(targetDir, { recursive: true, force: true });
-    await rename(stageDir, targetDir);
-    await chmod(targetDir, 0o700);
+    const backupDir = `${targetDir}.backup-${Date.now()}-${Math.random().toString(16).slice(2, 10)}`;
+    let movedTargetToBackup = false;
+    try {
+      await renameImpl(targetDir, backupDir);
+      movedTargetToBackup = true;
+    } catch (error) {
+      const code =
+        typeof error === 'object' && error !== null && 'code' in error
+          ? (error as { code?: unknown }).code
+          : undefined;
+      if (code !== 'ENOENT') {
+        throw error;
+      }
+    }
+
+    try {
+      await renameImpl(stageDir, targetDir);
+      await chmod(targetDir, 0o700);
+    } catch (replaceError) {
+      if (movedTargetToBackup) {
+        await renameImpl(backupDir, targetDir).catch(() => undefined);
+      }
+      throw replaceError;
+    }
+
+    if (movedTargetToBackup) {
+      await rm(backupDir, { recursive: true, force: true }).catch(() => undefined);
+    }
   } catch (error) {
     await rm(stageDir, { recursive: true, force: true }).catch(() => undefined);
     throw error;

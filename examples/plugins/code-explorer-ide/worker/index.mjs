@@ -1,12 +1,7 @@
 /**
- * Code Explorer IDE — Tier 2 Extension Host Worker
- *
- * Demonstrates:
- * - Bidirectional host-call IPC (fs.readdir/readFile/stat, git.status/diff/log, terminal.create/close)
- * - Multiplexed WS streaming with 256 KiB credit-window backpressure (stream.readFileChunks)
- * - Fast bounded workspace code search (search.grep / tools.searchCode / commands.searchCode)
- * - Worker MCP tools & worker-mode slash commands (commands.repoSummary / commands.recentCommits)
- * - Dual-engine Agent Hooks (beforePromptAssemble, beforeToolCall, afterToolCall, onRunCompleted)
+ * @file Code Explorer IDE — Tier 2 Extension Host Worker。
+ * @implementation 提供工作区文件读写/监听、Git 状态与差异查询、流式分块读取、有界全局搜索替换与双引擎 Agent Hook，并对监听目录协调串行化、路径/OID 校验及 hostCall 超时做安全加固。
+ * @updated 2026-12-26T00:30:00-06:00
  */
 
 import {
@@ -30,6 +25,8 @@ const watchedFileSet = new Set();
 const activeDirWatchers = new Map();
 const pendingWatchChanges = new Map();
 let watchFlushTimer = null;
+let watchGeneration = 0;
+let watchReconcileChain = Promise.resolve();
 
 function normalizeWatchedRelPath(raw) {
   if (typeof raw !== 'string') return '';
@@ -55,7 +52,13 @@ function scheduleFlushWatchChanges() {
   }, 120);
 }
 
-async function reconcileWatchedFiles(rawPaths) {
+async function runReconcileWatchedFiles(rawPaths, generation) {
+  if (generation !== watchGeneration) {
+    return {
+      watchedFiles: watchedFileSet.size,
+      watchedDirs: activeDirWatchers.size,
+    };
+  }
   watchedFileSet.clear();
   const neededDirs = new Set();
   if (Array.isArray(rawPaths)) {
@@ -81,10 +84,21 @@ async function reconcileWatchedFiles(rawPaths) {
   }
 
   for (const dir of neededDirs) {
+    if (generation !== watchGeneration) {
+      break;
+    }
     if (activeDirWatchers.has(dir)) continue;
     try {
       const res = await hostCall('fs', 'watch', { path: dir });
       if (res && typeof res.subscriptionId === 'string') {
+        if (generation !== watchGeneration) {
+          try {
+            await hostCall('fs', 'unwatch', { subscriptionId: res.subscriptionId });
+          } catch {
+            // Ignore cleanup failure on superseded watch handle.
+          }
+          break;
+        }
         activeDirWatchers.set(dir, res.subscriptionId);
       }
     } catch {
@@ -96,6 +110,16 @@ async function reconcileWatchedFiles(rawPaths) {
     watchedFiles: watchedFileSet.size,
     watchedDirs: activeDirWatchers.size,
   };
+}
+
+function reconcileWatchedFiles(rawPaths) {
+  const generation = ++watchGeneration;
+  const task = watchReconcileChain.then(
+    () => runReconcileWatchedFiles(rawPaths, generation),
+    () => runReconcileWatchedFiles(rawPaths, generation),
+  );
+  watchReconcileChain = task.catch(() => {});
+  return task;
 }
 
 const IGNORED_DIRS = new Set([
@@ -145,13 +169,47 @@ const BINARY_EXTS = new Set([
   '.dylib',
 ]);
 
-function hostCall(service, method, params) {
+const DEFAULT_HOST_CALL_TIMEOUT_MS = (() => {
+  const envVal = Number(process.env.ATELIER_WORKER_HOST_CALL_TIMEOUT_MS);
+  if (Number.isFinite(envVal) && envVal >= 50 && envVal <= 300_000) {
+    return Math.trunc(envVal);
+  }
+  return 30_000;
+})();
+
+function hostCall(service, method, params, timeoutMs = DEFAULT_HOST_CALL_TIMEOUT_MS) {
   const id = `ce-hc-${++hostCallSeq}`;
   return new Promise((resolve, reject) => {
-    pendingHostCalls.set(id, { resolve, reject });
+    const timer = setTimeout(() => {
+      if (!pendingHostCalls.has(id)) return;
+      pendingHostCalls.delete(id);
+      const err = new Error(`Host call ${service}.${method} timed out after ${timeoutMs}ms.`);
+      err.code = 'HOST_CALL_TIMEOUT';
+      reject(err);
+    }, timeoutMs);
+    timer.unref?.();
+    pendingHostCalls.set(id, {
+      resolve: (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      reject: (err) => {
+        clearTimeout(timer);
+        reject(err);
+      },
+    });
     process.send?.({ kind: 'host-call', id, service, method, params });
   });
 }
+
+process.on('disconnect', () => {
+  for (const [id, entry] of Array.from(pendingHostCalls.entries())) {
+    pendingHostCalls.delete(id);
+    const err = new Error('Worker IPC channel disconnected.');
+    err.code = 'IPC_DISCONNECTED';
+    entry.reject(err);
+  }
+});
 
 function emitWorkerEvent(event, payload) {
   process.send?.({ kind: 'worker.event', event, payload });
@@ -572,20 +630,21 @@ async function handleRpc(method, params) {
 
     case 'fs.listDir':
     case 'tools.listFiles': {
-      const dir = typeof input.dir === 'string' ? input.dir : '';
+      const rawDir = typeof input.dir === 'string' ? input.dir.trim() : '';
+      const dir = rawDir ? normalizeRelativePath(rawDir, 'dir') : '';
       const rawEntries = await hostCall('fs', 'readdir', { path: dir });
       const entries = sortDirEntries(rawEntries).filter((e) => e?.name !== '.git');
       return { dir, entries };
     }
 
     case 'fs.readFile': {
-      const filePath = typeof input.path === 'string' ? input.path : '';
+      const filePath = normalizeRelativePath(input.path, 'path');
       const content = await hostCall('fs', 'readFile', { path: filePath });
       return { path: filePath, content };
     }
 
     case 'fs.stat': {
-      const filePath = typeof input.path === 'string' ? input.path : '';
+      const filePath = normalizeRelativePath(input.path, 'path');
       const stat = await hostCall('fs', 'stat', { path: filePath });
       return { path: filePath, ...(stat && typeof stat === 'object' ? stat : {}) };
     }
@@ -682,8 +741,10 @@ async function handleRpc(method, params) {
     }
 
     case 'git.diff': {
+      const rawPath = typeof input.path === 'string' ? input.path.trim() : '';
+      const targetPath = rawPath ? normalizeRelativePath(rawPath, 'path') : undefined;
       const diff = await hostCall('git', 'diff', {
-        path: typeof input.path === 'string' && input.path ? input.path : undefined,
+        path: targetPath,
         staged: Boolean(input.staged),
       });
       return { diff: typeof diff === 'string' ? diff : String(diff ?? '') };
@@ -708,6 +769,9 @@ async function handleRpc(method, params) {
       const oid = typeof input.oid === 'string' ? input.oid.trim() : '';
       if (!oid) {
         throw new Error('Commit oid is required.');
+      }
+      if (!/^[0-9a-f]{4,40}$/iu.test(oid)) {
+        throw new Error(`Invalid commit oid: ${oid}`);
       }
       const targetPath =
         typeof input.path === 'string' && input.path.trim()
@@ -915,7 +979,17 @@ async function handleStreamOpen(streamId, method, params) {
   }
 
   const input = params && typeof params === 'object' ? params : {};
-  const filePath = typeof input.path === 'string' ? input.path : '';
+  let filePath = '';
+  try {
+    filePath = normalizeRelativePath(input.path, 'path');
+  } catch (error) {
+    process.send?.({
+      kind: 'stream.error',
+      streamId,
+      error: { code: 'INVALID_PATH', message: String(error?.message || error) },
+    });
+    return;
+  }
   const chunkSize = Math.max(1024, Math.min(32768, Number(input.chunkSize) || 8192));
   const state = { cancelled: false, sentBytes: 0, ackedBytes: 0, resume: null };
   activeStreams.set(streamId, state);

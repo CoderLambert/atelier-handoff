@@ -1,7 +1,7 @@
 /**
  * @file 渲染宿主托管的全屏独立四区工作台（WorkbenchShell）。
  * @implementation 统一编排顶部「← 返回对话」上下文胶囊、左侧活动栏 + ide-sidebar、右侧共享 ide-main 无滚动条多标签区、底部 ide-bottom-panel（支持 keepAlive 保活与最大化）与底部统一状态栏；各插件视图均独立包裹 PluginErrorBoundary。
- * @updated 2026-12-23T21:02:00-08:00
+ * @updated 2026-12-26T00:30:00-06:00
  */
 import {
   type ComponentType,
@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import type { PluginSlotRenderProps, PluginSurfaceRenderProps } from '@shared/plugins';
 import { Button } from '@components/ui/button';
+import { hostToastStore } from '@components/ui/toast-store';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -78,16 +79,13 @@ export interface WorkbenchShellProps {
   readonly agentSidebar?: ReactNode;
 }
 
-function resolveSlotLabel(item: RegisteredPluginSlotItem): string {
-  return item.label ?? item.title ?? item.id;
-}
-
+const resolveSlotLabel = (item: RegisteredPluginSlotItem): string =>
+  item.label ?? item.title ?? item.id;
 function readSlotBadge(item: RegisteredPluginSlotItem): string | null {
   if (!item.badge) return null;
   try {
-    const value = item.badge();
-    if (value === null || value === undefined || value === '') return null;
-    return String(value);
+    const v = item.badge();
+    return v === null || v === undefined || v === '' ? null : String(v);
   } catch {
     return null;
   }
@@ -109,6 +107,8 @@ function moveRovingIndex(
   return null;
 }
 
+export const encodeWorkbenchDomIdSegment = (raw: string): string => encodeURIComponent(raw);
+
 export function WorkbenchShell({
   visible,
   projectId,
@@ -121,6 +121,11 @@ export function WorkbenchShell({
 }: WorkbenchShellProps) {
   const { t } = useUiTranslation('plugins');
   const idPrefix = useId();
+  const encId = encodeWorkbenchDomIdSegment;
+  const bindMapRef =
+    (map: Map<string, HTMLButtonElement>, key: string) => (el: HTMLButtonElement | null) =>
+      el ? void map.set(key, el) : void map.delete(key);
+
   const updatePreference = useUpdatePluginPreference();
 
   const navState = useSyncExternalStore(
@@ -193,12 +198,13 @@ export function WorkbenchShell({
     right: false,
   });
 
-  useEffect(() => {
-    return () => {
+  useEffect(
+    () => () => {
       activeResizeCleanupRef.current?.();
       activeResizeCleanupRef.current = null;
-    };
-  }, []);
+    },
+    [],
+  );
   const activityRefs = useRef(new Map<string, HTMLButtonElement>());
   const bottomTabRefs = useRef(new Map<string, HTMLButtonElement>());
   const secondaryBottomTabRefs = useRef(new Map<string, HTMLButtonElement>());
@@ -206,20 +212,27 @@ export function WorkbenchShell({
   const mainTabRefs = useRef(new Map<string, HTMLButtonElement>());
 
   useEffect(() => {
-    if (navState.secondaryBottomPanelKey && bottomItems.length > 0 && !secondaryBottomKey) {
+    if (navState.secondaryBottomPanelKey && bottomItems.length > 0 && !secondaryBottomKey)
       workbenchNavigationStore.closeBottomSplit();
-    }
   }, [navState.secondaryBottomPanelKey, bottomItems.length, secondaryBottomKey]);
 
   const handleDisablePlugin = useCallback(
-    (pluginId: string) => {
-      updatePreference.mutate({
-        pluginId,
-        enabled: false,
-        ...(projectId ? { projectId } : {}),
-      });
-    },
-    [projectId, updatePreference],
+    (pluginId: string) =>
+      updatePreference.mutate(
+        { pluginId, enabled: false, ...(projectId ? { projectId } : {}) },
+        {
+          onError: (err) => {
+            console.warn('[workbench-shell] Failed to disable plugin:', pluginId, err);
+            hostToastStore.show({
+              message: t('error.toggleFailed'),
+              detail: (err instanceof Error ? err.message : String(err ?? '')) || undefined,
+              tone: 'error',
+              sourcePluginId: 'atelier.workbench',
+            });
+          },
+        },
+      ),
+    [projectId, t, updatePreference],
   );
 
   const handleSidebarResize = useCallback(
@@ -476,8 +489,8 @@ export function WorkbenchShell({
       <div
         key={tab.key}
         role="tabpanel"
-        id={`${idPrefix}-main-panel-${tab.key}`}
-        aria-labelledby={showMainTabBar ? `${idPrefix}-main-tab-${tab.key}` : undefined}
+        id={`${idPrefix}-main-panel-${encId(tab.key)}`}
+        aria-labelledby={showMainTabBar ? `${idPrefix}-main-tab-${encId(tab.key)}` : undefined}
         aria-label={!showMainTabBar ? tab.title : undefined}
         hidden={!isActive}
         data-plugin-id={tab.pluginId}
@@ -520,8 +533,8 @@ export function WorkbenchShell({
         <div
           key={mountKey}
           role="tabpanel"
-          id={`${panelPrefix}-panel-${key}`}
-          aria-labelledby={`${panelPrefix}-tab-${key}`}
+          id={`${panelPrefix}-panel-${encId(key)}`}
+          aria-labelledby={`${panelPrefix}-tab-${encId(key)}`}
           hidden={!isActive}
           data-plugin-id={item.pluginId}
           data-plugin-slot-item={item.id}
@@ -720,14 +733,11 @@ export function WorkbenchShell({
             return (
               <button
                 key={key}
-                ref={(el) => {
-                  if (el) activityRefs.current.set(key, el);
-                  else activityRefs.current.delete(key);
-                }}
+                ref={bindMapRef(activityRefs.current, key)}
                 type="button"
                 role="tab"
-                id={`${idPrefix}-sidebar-tab-${key}`}
-                aria-controls={`${idPrefix}-sidebar-panel-${key}`}
+                id={`${idPrefix}-sidebar-tab-${encId(key)}`}
+                aria-controls={`${idPrefix}-sidebar-panel-${encId(key)}`}
                 aria-selected={selected}
                 aria-label={label}
                 title={label}
@@ -833,14 +843,11 @@ export function WorkbenchShell({
                               data-active={isActive ? 'true' : 'false'}
                             >
                               <button
-                                ref={(el) => {
-                                  if (el) mainTabRefs.current.set(tab.key, el);
-                                  else mainTabRefs.current.delete(tab.key);
-                                }}
+                                ref={bindMapRef(mainTabRefs.current, tab.key)}
                                 type="button"
                                 role="tab"
-                                id={`${idPrefix}-main-tab-${tab.key}`}
-                                aria-controls={`${idPrefix}-main-panel-${tab.key}`}
+                                id={`${idPrefix}-main-tab-${encId(tab.key)}`}
+                                aria-controls={`${idPrefix}-main-panel-${encId(tab.key)}`}
                                 aria-selected={isActive}
                                 tabIndex={isActive ? 0 : -1}
                                 className="wb-main-tab"
@@ -873,14 +880,11 @@ export function WorkbenchShell({
                               data-active={isActive ? 'true' : 'false'}
                             >
                               <button
-                                ref={(el) => {
-                                  if (el) mainTabRefs.current.set(key, el);
-                                  else mainTabRefs.current.delete(key);
-                                }}
+                                ref={bindMapRef(mainTabRefs.current, key)}
                                 type="button"
                                 role="tab"
-                                id={`${idPrefix}-main-tab-${key}`}
-                                aria-controls={`${idPrefix}-main-panel-${key}`}
+                                id={`${idPrefix}-main-tab-${encId(key)}`}
+                                aria-controls={`${idPrefix}-main-panel-${encId(key)}`}
                                 aria-selected={isActive}
                                 tabIndex={isActive ? 0 : -1}
                                 className="wb-main-tab"
@@ -1020,14 +1024,11 @@ export function WorkbenchShell({
                       return (
                         <button
                           key={key}
-                          ref={(el) => {
-                            if (el) bottomTabRefs.current.set(key, el);
-                            else bottomTabRefs.current.delete(key);
-                          }}
+                          ref={bindMapRef(bottomTabRefs.current, key)}
                           type="button"
                           role="tab"
-                          id={`${idPrefix}-bottom-tab-${key}`}
-                          aria-controls={`${idPrefix}-bottom-panel-${key}`}
+                          id={`${idPrefix}-bottom-tab-${encId(key)}`}
+                          aria-controls={`${idPrefix}-bottom-panel-${encId(key)}`}
                           aria-selected={selected}
                           data-secondary={key === secondaryBottomKey ? 'true' : undefined}
                           tabIndex={selected ? 0 : -1}
@@ -1063,14 +1064,11 @@ export function WorkbenchShell({
                           return (
                             <button
                               key={key}
-                              ref={(el) => {
-                                if (el) secondaryBottomTabRefs.current.set(key, el);
-                                else secondaryBottomTabRefs.current.delete(key);
-                              }}
+                              ref={bindMapRef(secondaryBottomTabRefs.current, key)}
                               type="button"
                               role="tab"
-                              id={`${idPrefix}-bottom-secondary-tab-${key}`}
-                              aria-controls={`${idPrefix}-bottom-panel-${key}`}
+                              id={`${idPrefix}-bottom-secondary-tab-${encId(key)}`}
+                              aria-controls={`${idPrefix}-bottom-panel-${encId(key)}`}
                               aria-selected={selected}
                               tabIndex={selected ? 0 : -1}
                               className="wb-bottom-tab"
@@ -1173,11 +1171,11 @@ export function WorkbenchShell({
                       <div
                         key={mountKey}
                         role="tabpanel"
-                        id={`${idPrefix}-bottom-panel-${key}`}
+                        id={`${idPrefix}-bottom-panel-${encId(key)}`}
                         aria-labelledby={
                           isSecondary
-                            ? `${idPrefix}-bottom-secondary-tab-${key}`
-                            : `${idPrefix}-bottom-tab-${key}`
+                            ? `${idPrefix}-bottom-secondary-tab-${encId(key)}`
+                            : `${idPrefix}-bottom-tab-${encId(key)}`
                         }
                         hidden={!isVisiblePane}
                         data-plugin-id={item.pluginId}
