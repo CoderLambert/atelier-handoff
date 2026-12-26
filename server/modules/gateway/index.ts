@@ -4,7 +4,7 @@
  * @updated 2026-12-04T09:05:00Z
  */
 export * from '#server/modules/providers/index.js';
-export * from './managed-shunt-request-ids.js';
+export * from './managed/shunt-request-ids.js';
 export * from './models.js';
 export * from './search.js';
 export * from './service.js';

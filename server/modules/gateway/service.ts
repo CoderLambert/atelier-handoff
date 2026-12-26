@@ -45,7 +45,7 @@ import {
   magpieOrigin,
   type ModelsDevCatalog,
 } from '#server/modules/providers/index.js';
-import { ManagedGatewayLogin } from './managed-login.js';
+import { ManagedGatewayLogin } from './managed/login.js';
 import {
   VOICE_STT_SECRET_KEY,
   VOICE_TTS_SECRET_KEY,
