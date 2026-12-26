@@ -1,7 +1,7 @@
 /**
  * @file 检查生产源码中的类型逃逸与未校验请求调用预算。
  * @implementation 解析 server、shared、desktop、frontend/src 与 packages/markdown/src，统计非空断言、双重断言和 apiLegacy 调用，禁止 as never 并要求遗留预算随清理同步收紧。
- * @updated 2026-12-25T18:35:00-08:00
+ * @updated 2026-12-25T20:15:00-08:00
  */
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
@@ -149,6 +149,50 @@ function runSelfTest(): void {
   assert.ok(
     sourceRoots.includes('packages/markdown/src'),
     'sourceRoots must include packages/markdown/src',
+  );
+  const sample = inspectSource(
+    `const a = foo!;
+     const b = bar as unknown as string;
+     const c = baz as never;
+     const d = apiLegacy('/old');`,
+    'sample.ts',
+  );
+  assert.deepEqual(sample, {
+    nonNullAssertions: 1,
+    doubleAssertions: 1,
+    apiLegacy: 1,
+    asNever: 1,
+  });
+
+  const baseBudget = {
+    nonNullAssertions: { 'a.ts': 2 },
+    doubleAssertions: {},
+    apiLegacy: {},
+  };
+  assert.ok(
+    checkBudget(
+      { 'a.ts': { nonNullAssertions: 3, doubleAssertions: 0, apiLegacy: 0, asNever: 0 } },
+      baseBudget,
+    ).some((e) => e.includes('nonNullAssertions grew from 2 to 3')),
+  );
+  assert.ok(
+    checkBudget(
+      { 'a.ts': { nonNullAssertions: 1, doubleAssertions: 0, apiLegacy: 0, asNever: 0 } },
+      baseBudget,
+    ).some((e) => e.includes('nonNullAssertions shrank from 2 to 1')),
+  );
+  assert.ok(
+    checkBudget(
+      { 'a.ts': { nonNullAssertions: 2, doubleAssertions: 0, apiLegacy: 0, asNever: 1 } },
+      baseBudget,
+    ).some((e) => e.includes('"as never" is forbidden')),
+  );
+  assert.deepEqual(
+    checkBudget(
+      { 'a.ts': { nonNullAssertions: 2, doubleAssertions: 0, apiLegacy: 0, asNever: 0 } },
+      baseBudget,
+    ),
+    [],
   );
   console.log('Type safety self-test passed.');
 }

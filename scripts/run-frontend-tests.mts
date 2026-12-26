@@ -1,7 +1,7 @@
 /**
  * @file 跨平台执行前端 Node 单元测试。
  * @implementation 注入 TSX_TSCONFIG_PATH 与 CSS 空钩子，默认限制并发避免高核机器下 esbuild/Chromium 争抢，兼容 Windows cmd/PowerShell、macOS 与 Linux。
- * @updated 2026-12-05T00:13:00+08:00
+ * @updated 2026-12-25T20:15:00-08:00
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -12,10 +12,12 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const defaultPatterns = [
   'frontend/src/app/*.test.ts',
+  'frontend/src/app/plugins/*/*.test.ts',
   'frontend/src/app/quick-actions/*.test.ts',
   'frontend/src/desktop-rpc/*.test.ts',
   'frontend/src/features/*/*.test.ts',
   'frontend/src/features/*/*/*.test.ts',
+  'frontend/src/use-query/*/*.test.ts',
 ];
 
 const extraArgs = process.argv.slice(2);

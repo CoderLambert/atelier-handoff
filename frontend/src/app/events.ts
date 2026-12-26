@@ -1,7 +1,7 @@
 /**
  * @file 订阅运行事件并刷新工作台数据，同时安全分发实时 UI 动作意图与通知。
  * @implementation 从游标建立 SSE，基于 TanStack Query meta.refreshOnSseReconnect predicate 执行重连全域刷新，按 hash 维护单次 dirtyAfterInflight 标记消除 180ms 忙等，并以重连水位线与空 lastEventId 边界保护弹窗/TTS 与事件投递。
- * @updated 2026-12-25T18:56:00-08:00
+ * @updated 2026-12-25T20:15:00-08:00
  */
 import { useEffect, useEffectEvent } from 'react';
 import { publishEditorExtensionsUpdatedEvent } from './editor-extensions/events-bus';
@@ -329,10 +329,10 @@ export function useRunEvents(client: QueryClient, cursor?: number, viewedSession
       );
       if (isLiveEvent) {
         const eventAtMs = Date.parse(event.at);
-        if (reconnectWatermarkMs !== null) {
-          reconnectWatermarkMs = null;
-        }
         if (Number.isFinite(eventAtMs)) {
+          if (reconnectWatermarkMs !== null) {
+            reconnectWatermarkMs = null;
+          }
           serverClockOffsetMs = Date.now() - eventAtMs;
         }
       }
