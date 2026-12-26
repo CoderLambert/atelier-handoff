@@ -589,14 +589,21 @@ test('plugin import guard rejects escaping relative paths and host internal alia
   assert.equal(errors.filter((e) => e.includes('ok.tsx')).length, 0, errors.join('\n'));
 });
 
-test('no-export-star guard rejects wildcard re-exports in core production source while allowing explicit named exports', async () => {
+test('no-export-star guard rejects wildcard and namespace re-exports in core production source while allowing explicit named exports and tests', async () => {
   const errors = await check({
     'server/modules/demo/types.ts': 'export type Demo = string;',
     'server/modules/demo/index.ts': `export * from './types.js';`,
+    'shared/demo/index.ts': `export * as demoNs from './types.js';`,
+    'shared/demo/types.ts': 'export const DEMO = 1;',
+    'desktop/demo/index.ts': `export type * from './types.js';`,
+    'desktop/demo/types.ts': 'export type DesktopDemo = string;',
     'frontend/src/features/demo/types.ts': 'export type UiDemo = string;',
     'frontend/src/features/demo/index.ts': `export type { UiDemo } from './types';`,
+    'frontend/src/features/demo/demo.test.ts': `export * from './types';`,
   });
   const starErrors = errors.filter((e) => e.includes('wildcard re-export'));
-  assert.equal(starErrors.length, 1, errors.join('\n'));
-  assert.ok(starErrors[0]?.includes('server/modules/demo/index.ts:1'));
+  assert.equal(starErrors.length, 3, errors.join('\n'));
+  assert.ok(starErrors.some((e) => e.includes('server/modules/demo/index.ts:1')));
+  assert.ok(starErrors.some((e) => e.includes('shared/demo/index.ts:1')));
+  assert.ok(starErrors.some((e) => e.includes('desktop/demo/index.ts:1')));
 });

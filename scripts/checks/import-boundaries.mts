@@ -367,9 +367,15 @@ function analyzeSource(
     if (t.isExportAllDeclaration(node)) {
       exportAllLines.push(node.loc?.start.line ?? 1);
       argument = node.source;
-    } else if (t.isImportDeclaration(node) || t.isExportNamedDeclaration(node))
+    } else if (t.isImportDeclaration(node) || t.isExportNamedDeclaration(node)) {
+      if (
+        t.isExportNamedDeclaration(node) &&
+        node.specifiers.some((spec) => t.isExportNamespaceSpecifier(spec))
+      ) {
+        exportAllLines.push(node.loc?.start.line ?? 1);
+      }
       argument = node.source;
-    else if (t.isImportExpression(node)) argument = node.source;
+    } else if (t.isImportExpression(node)) argument = node.source;
     else if (t.isTSImportType(node)) argument = node.argument;
     else if (t.isTSExternalModuleReference(node)) argument = node.expression;
     else if (
@@ -623,7 +629,7 @@ export async function checkImportBoundaries(root: string): Promise<string[]> {
       }
       for (const line of exportAllLines) {
         errors.push(
-          `${file}:${line}: wildcard re-export ("export * from ...") is forbidden; use explicit named exports instead.`,
+          `${file}:${line}: wildcard re-export ("export * from ..." / "export * as ns from ...") is forbidden; use explicit named exports instead.`,
         );
       }
     }
