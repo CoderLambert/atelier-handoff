@@ -1,7 +1,7 @@
 /**
  * @file 定义 Telegram 通道适配器的配置接口与命令常量。
  * @implementation 集中维护 TelegramClientOptions、Bot 命令注册映射与普通私聊文本字段白名单，避免与适配器主逻辑混写。
- * @updated 2026-12-03T23:26:00-06:00
+ * @updated 2026-12-25T11:30:00-08:00
  */
 import type { TelegramTransport } from '#shared/channels/telegram-lifecycle.js';
 import type { desktop } from '#shared/i18n/catalogs/desktop.js';
@@ -27,6 +27,7 @@ export interface TelegramClientOptions {
       mimeType: string;
       model?: string;
     }): Promise<{ text: string; model: string }>;
+    listBindings?(channel?: 'telegram'): Promise<Array<{ chatId: string }>>;
     getChannelSession?(
       channel: 'telegram',
       chatId: string,

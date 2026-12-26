@@ -1,7 +1,7 @@
 /**
  * @file 提供 Telegram 回调载荷编解码、消息形态判定与 grammY 错误格式化辅助函数。
  * @implementation 抽离无状态纯函数，供 TelegramAdapter 处理按钮回调、私聊文本判定、AbortSignal 适配及错误文案映射。
- * @updated 2026-12-25T09:14:00-08:00
+ * @updated 2026-12-25T11:30:00-08:00
  */
 import { GrammyError, HttpError, type Bot } from 'grammy/web';
 import type { Message } from 'grammy/types';
@@ -95,17 +95,35 @@ export function formatGrammyError(
   return translate('host.channels.telegramNetwork');
 }
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+}
+
 export function sanitizeTelegramError(error: unknown, token?: string): string {
   let message = error instanceof Error ? error.message : String(error);
   const trimmedToken = token?.trim();
   if (trimmedToken) {
-    message = message.split(trimmedToken).join('[REDACTED]');
-    const encodedToken = encodeURIComponent(trimmedToken);
-    if (encodedToken !== trimmedToken) {
-      message = message.split(encodedToken).join('[REDACTED]');
+    const encodedOnce = encodeURIComponent(trimmedToken);
+    const encodedTwice = encodeURIComponent(encodedOnce);
+    const jsonEscaped = trimmedToken.replace(/:/gu, '\\u003a');
+    const variants = new Set([trimmedToken, encodedOnce, encodedTwice, jsonEscaped]);
+    const colonIdx = trimmedToken.indexOf(':');
+    if (colonIdx > 0) {
+      const secret = trimmedToken.slice(colonIdx + 1);
+      if (secret.length >= 16) {
+        variants.add(secret);
+        variants.add(encodeURIComponent(secret));
+      }
+    }
+    for (const variant of variants) {
+      if (!variant) continue;
+      message = message.replace(new RegExp(escapeRegExp(variant), 'giu'), '[REDACTED]');
     }
   }
-  message = message.replace(/\/bot\d+(?::|%3A)[A-Za-z0-9_-]+/giu, '/bot[REDACTED]');
-  message = message.replace(/\bbot\d+(?::|%3A)[A-Za-z0-9_-]{16,}/giu, 'bot[REDACTED]');
+  message = message.replace(/\/bot\d+(?::|%3A|%253A|\\u003a)[A-Za-z0-9_-]+/giu, '/bot[REDACTED]');
+  message = message.replace(
+    /\bbot\d+(?::|%3A|%253A|\\u003a)[A-Za-z0-9_-]{16,}/giu,
+    'bot[REDACTED]',
+  );
   return message;
 }

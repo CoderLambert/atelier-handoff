@@ -1,7 +1,7 @@
 /**
  * @file 回归测试 Telegram 前置配对鉴权、Token 脱敏、下载限流、单段 stopTyping、菜单校验、remote-rebuild 竞态与 PairingGuard 去重淘汰。
  * @implementation 覆盖未配对陌生私聊拦截、异常 Token 脱敏、流式下载体积上限、单段回复停止 typing、执行模式/模型稳定 ID 校验、并发 rebuild 锁与 pending 上限淘汰。
- * @updated 2026-12-25T09:12:00-08:00
+ * @updated 2026-12-25T11:30:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -850,4 +850,75 @@ test('createRemoteRebuildController releases lock when resolveSourceDir rejects'
 
   await assert.rejects(() => controller.trigger('chat-err'), /disk failure/u);
   assert.equal(controller.isRunning(), false, 'lock must be released when resolveSourceDir throws');
+});
+
+test('sanitizeTelegramError redacts double-URL-encoded, lowercase %3a, and JSON \\u003a bot tokens', () => {
+  const token = '987654321:AAH_SecretToken_Value_1234567890';
+  const doubleEncoded = encodeURIComponent(encodeURIComponent(token));
+  const lowerEncoded = encodeURIComponent(token).toLowerCase();
+  const jsonEscaped = token.replace(':', '\\u003a');
+
+  const r1 = sanitizeTelegramError(new Error(`proxy /bot${doubleEncoded}/file`), token);
+  const r2 = sanitizeTelegramError(new Error(`token=${lowerEncoded}`), token);
+  const r3 = sanitizeTelegramError(new Error(`payload {"token":"${jsonEscaped}"}`), token);
+
+  assert.equal(
+    r1.includes('AAH_SecretToken_Value_1234567890'),
+    false,
+    `leaked double-encoded: ${r1}`,
+  );
+  assert.equal(r2.includes('aah_secrettoken_value_1234567890'), false, `leaked lowercase: ${r2}`);
+  assert.equal(
+    r3.includes('AAH_SecretToken_Value_1234567890'),
+    false,
+    `leaked json-escaped: ${r3}`,
+  );
+});
+
+test('isPairedMediaChat fails closed when listBindings is absent even with stale getChannelSession', async () => {
+  const token = '777777777:AAH_failclosed_secret_token_9876543210';
+  let downloadCalled = false;
+  const mockFetch = (async () => {
+    downloadCalled = true;
+    return new Response(Buffer.from('fake-audio'), { status: 200 });
+  }) as unknown as typeof fetch;
+
+  const bot = createMockBot(token, mockFetch);
+  const emitted: InboundMessage[] = [];
+  const lifecycle: NonNullable<TelegramClientOptions['lifecycle']> = {
+    connectTelegram: async () => {},
+    admitTelegram: async () => ({ paired: false, rejected: false }),
+    nextTelegramDelivery: async () => [],
+    claimTelegramDelivery: async () => false,
+    finishTelegramDelivery: async () => {},
+    stopTelegram: async () => false,
+    reserveTelegramControl: async () => true,
+    finishTelegramControl: async () => {},
+    transcribeTelegramVoice: async () => ({ text: 'should-not-run', model: 'whisper' }),
+    getChannelSession: async () => ({ atelierSessionId: 'stale-session-id' }),
+  };
+
+  registerTelegramHandlers({
+    bot,
+    trimmed: token,
+    me: bot.botInfo,
+    identity: { botId: '777', generation: '11111111-1111-4111-8111-111111111111' },
+    lifecycle,
+    client: { fetch: mockFetch, lifecycle, translate: (key) => key },
+    emitMessage: async (inbound) => {
+      emitted.push(inbound);
+    },
+    send: async () => ({ messageId: '1' }),
+    startTyping: () => {},
+    stopTyping: () => {},
+  });
+
+  await bot.handleUpdate(createVoiceUpdate(777020, 220));
+  assert.equal(
+    downloadCalled,
+    false,
+    'must fail closed and block media download without listBindings',
+  );
+  assert.equal(emitted.length, 1);
+  assert.equal(emitted[0]?.pairingOnly, true);
 });

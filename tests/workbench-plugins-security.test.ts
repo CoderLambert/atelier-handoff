@@ -1,7 +1,7 @@
 /**
  * @file 验证 T02 插件安全加固：scan-local 授权门禁、worker-host child.on('error') 守护与 RPC 超时 unref、以及插件 PTY 环境变量白名单隔离。
  * @implementation 通过真实 HTTP 路由、真实 ChildProcess error 事件注入与真实 PTY 进程环境检查，覆盖默认拒绝、合法子路径放行、兄弟/父目录与符号链接拦截、Worker 异常不击溃主进程及敏感密钥剥离。
- * @updated 2026-12-25T10:00:00-08:00
+ * @updated 2026-12-25T11:30:00-08:00
  */
 import assert from 'node:assert/strict';
 import { fork, type ChildProcess, type ForkOptions } from 'node:child_process';
@@ -13,6 +13,7 @@ import { Readable } from 'node:stream';
 import test from 'node:test';
 import { AppError } from '#shared/errors.js';
 import { Store } from '#server/store.js';
+import { createApp } from '#server/app.js';
 import { createPluginRoutes } from '#server/http/plugins/routes.js';
 import {
   createExternalPluginInstallerService,
@@ -555,6 +556,107 @@ test('createPluginHostTerminalAdapter spawns plugin PTY without leaking host sec
     else process.env.ANTHROPIC_API_KEY = prevAnthropic;
     if (prevGithub === undefined) delete process.env.GITHUB_TOKEN;
     else process.env.GITHUB_TOKEN = prevGithub;
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('POST /api/projects/pick-directory authorizes the OS-picked directory for scan-local without ATELIER_ENABLE_LOCAL_PLUGINS', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'atelier-t02-picker-auth-'));
+  const pickedDir = join(dir, 'picked-plugins');
+  const unpickedSibling = join(dir, 'unpicked-plugins');
+  const prevFlag = process.env.ATELIER_ENABLE_LOCAL_PLUGINS;
+  delete process.env.ATELIER_ENABLE_LOCAL_PLUGINS;
+
+  await writeLocalPluginDir(
+    join(pickedDir, 'sample-plugin'),
+    {
+      id: 'community.picker-auth',
+      name: 'Picker Auth Plugin',
+      description: 'Picked via OS dialog',
+      version: '1.0.0',
+      apiVersion: 1,
+      trustLevel: 'sandboxed',
+      permissions: ['storage'],
+      uiEntry: 'ui/index.html',
+    },
+    { 'ui/index.html': '<!doctype html><p>picked</p>' },
+  );
+  await writeLocalPluginDir(
+    join(unpickedSibling, 'other-plugin'),
+    {
+      id: 'community.unpicked-sibling',
+      name: 'Unpicked Sibling',
+      description: 'Unpicked sibling plugin',
+      version: '1.0.0',
+      apiVersion: 1,
+      trustLevel: 'sandboxed',
+      permissions: ['storage'],
+      uiEntry: 'ui/index.html',
+    },
+    { 'ui/index.html': '<!doctype html><p>sibling</p>' },
+  );
+
+  const app = await createApp({
+    data: join(dir, 'data'),
+    root: dir,
+    pickDirectory: async () => pickedDir,
+  });
+
+  try {
+    await new Promise<void>((resolve) => app.server.listen(0, '127.0.0.1', resolve));
+    const addr = app.server.address();
+    assert.ok(addr && typeof addr === 'object');
+    const baseUrl = `http://127.0.0.1:${addr.port}`;
+    const bootRes = await fetch(`${baseUrl}/api/bootstrap`);
+    assert.equal(bootRes.status, 200);
+    const boot = (await bootRes.json()) as { csrfToken: string };
+    const authHeaders = {
+      'content-type': 'application/json',
+      'x-atelier-token': boot.csrfToken,
+    };
+
+    // 1. Before picking, scan-local must reject with 403 LOCAL_PLUGINS_DISABLED.
+    const preScan = await fetch(`${baseUrl}/api/plugins/external/scan-local`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ path: pickedDir }),
+    });
+    assert.equal(preScan.status, 403);
+
+    // 2. Native directory picker returns pickedDir and authorizes it server-side.
+    const pickRes = await fetch(`${baseUrl}/api/projects/pick-directory`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: '{}',
+    });
+    assert.equal(pickRes.status, 200);
+    const pickJson = (await pickRes.json()) as { path: string | null };
+    assert.equal(pickJson.path, pickedDir);
+
+    // 3. scan-local on the picked directory now succeeds without ATELIER_ENABLE_LOCAL_PLUGINS.
+    const postScan = await fetch(`${baseUrl}/api/plugins/external/scan-local`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ path: pickedDir }),
+    });
+    assert.equal(postScan.status, 200);
+    const scanJson = (await postScan.json()) as { plugins: Array<{ id: string }> };
+    assert.equal(
+      scanJson.plugins.some((item) => item.id === 'community.picker-auth'),
+      true,
+    );
+
+    // 4. Unpicked sibling directory remains blocked with 403.
+    const siblingScan = await fetch(`${baseUrl}/api/plugins/external/scan-local`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ path: unpickedSibling }),
+    });
+    assert.equal(siblingScan.status, 403);
+  } finally {
+    await app.close();
+    if (prevFlag === undefined) delete process.env.ATELIER_ENABLE_LOCAL_PLUGINS;
+    else process.env.ATELIER_ENABLE_LOCAL_PLUGINS = prevFlag;
     await rm(dir, { recursive: true, force: true });
   }
 });

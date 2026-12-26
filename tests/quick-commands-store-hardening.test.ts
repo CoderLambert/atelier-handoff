@@ -1,10 +1,20 @@
 /**
  * @file 验证 QuickCommandsStore 并发写锁、原子落盘、校验前置、损坏清单告警及 HTTP 路由单次解码。
  * @implementation 覆盖并发 upsert/remove/migrateLegacy 串行化防丢更新、非法 schema 不落盘 0o755 脚本、writeManifest 无临时文件残留、readLayer 损坏清单 console.warn 以及 DELETE 路由不二次 decodeURIComponent。
- * @updated 2026-12-25T09:00:00-08:00
+ * @updated 2026-12-25T11:30:00-08:00
  */
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { IncomingMessage, ServerResponse } from 'node:http';
@@ -181,6 +191,82 @@ test('DELETE /api/terminals/quick-commands/:id does not double-decode percent-co
     assert.equal(handled, true);
     assert.equal(res.statusCode, 200);
     assert.deepEqual(JSON.parse(responseBody), { removed: true });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('QuickCommandsStore.upsert writes script files atomically via temp file + rename (new inode)', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'atelier-qc-atomic-'));
+  try {
+    const globalDir = join(root, 'global');
+    const store = new QuickCommandsStore({ globalDir });
+    const first = await store.upsert({
+      scope: 'global',
+      id: 'atomic-script',
+      label: 'Atomic Script',
+      kind: 'script',
+      scriptPath: 'scripts/atomic-script.sh',
+      scriptBody: '#!/usr/bin/env bash\necho v1\n',
+    });
+    const scriptFile = join(globalDir, 'scripts', 'atomic-script.sh');
+    const inoBefore = statSync(scriptFile).ino;
+
+    await store.upsert({
+      scope: 'global',
+      id: first.id,
+      label: 'Atomic Script',
+      kind: 'script',
+      scriptPath: 'scripts/atomic-script.sh',
+      scriptBody: '#!/usr/bin/env bash\necho v2\n',
+    });
+    const inoAfter = statSync(scriptFile).ino;
+    assert.notEqual(
+      inoAfter,
+      inoBefore,
+      'atomic temp+rename replacement must produce a fresh inode instead of in-place truncation',
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('QuickCommandsStore invalidates cache consistently across symlinked and canonical project roots', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'atelier-qc-cache-canon-'));
+  try {
+    const realProject = join(root, 'real-project');
+    const linkProject = join(root, 'link-project');
+    mkdirSync(realProject, { recursive: true });
+    symlinkSync(realProject, linkProject);
+
+    const globalDir = join(root, 'global');
+    const store = new QuickCommandsStore({ globalDir });
+    await store.upsert({
+      scope: 'project',
+      projectRoot: realProject,
+      id: 'cache-cmd',
+      label: 'Label A',
+      command: 'echo a',
+    });
+
+    // Populate cache via symlinked path
+    const before = await store.list(linkProject);
+    assert.equal(before.commands.find((c) => c.id === 'cache-cmd')?.label, 'Label A');
+
+    const manifestPath = join(realProject, '.atelier', 'commands', 'manifest.json');
+    const origStat = statSync(manifestPath);
+    // Mutate via canonical path with identical byte length ("Label B" vs "Label A", "echo b" vs "echo a") and same mtime tick
+    await store.upsert({
+      scope: 'project',
+      projectRoot: realProject,
+      id: 'cache-cmd',
+      label: 'Label B',
+      command: 'echo b',
+    });
+    utimesSync(manifestPath, origStat.atime, origStat.mtime);
+
+    const after = await store.list(linkProject);
+    assert.equal(after.commands.find((c) => c.id === 'cache-cmd')?.label, 'Label B');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

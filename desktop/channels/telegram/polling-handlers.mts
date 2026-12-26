@@ -1,7 +1,7 @@
 /**
  * @file 注册 Telegram Bot 的入站消息、语音转写、附件上传与 Inline 回调处理器。
  * @implementation 将 grammY 命令、私聊文本、媒体消息与四类按钮回调路由从 TelegramAdapter 轮询主循环中剥离。
- * @updated 2026-12-25T09:14:00-08:00
+ * @updated 2026-12-25T11:30:00-08:00
  */
 import type { Bot, Context } from 'grammy/web';
 import { channelApprovalTokenSchema } from '#shared/channels/channels.js';
@@ -124,19 +124,9 @@ export function registerTelegramHandlers({
     bot.on('message').command(command, (ctx) => dispatch(ctx, `/${command}`));
   }
   const isPairedMediaChat = async (chatIdStr: string): Promise<boolean> => {
-    if (!lifecycle) return false;
-    const maybeWithBindings = lifecycle as typeof lifecycle & {
-      listBindings?: (channel?: 'telegram') => Promise<Array<{ chatId: string }>>;
-    };
-    if (typeof maybeWithBindings.listBindings === 'function') {
-      const bindings = await maybeWithBindings.listBindings('telegram');
-      return bindings.some((binding) => binding.chatId === chatIdStr);
-    }
-    if (typeof lifecycle.getChannelSession === 'function') {
-      const mapping = await lifecycle.getChannelSession('telegram', chatIdStr);
-      return mapping !== null;
-    }
-    return false;
+    if (!lifecycle || typeof lifecycle.listBindings !== 'function') return false;
+    const bindings = await lifecycle.listBindings('telegram');
+    return bindings.some((binding) => binding.chatId === chatIdStr);
   };
 
   const downloadTelegramFile = async (
