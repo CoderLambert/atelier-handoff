@@ -1,8 +1,46 @@
 /**
  * @file voice 领域模块根出口。
- * @implementation 统一向其他服务端领域模块暴露 STT 转写与 TTS 语音合成公共契约与用例入口。
- * @updated 2026-12-15T12:15:00+08:00
+ * @implementation 显式命名导出 STT 转写、TTS 合成、Voice Studio 与 WAV 音频封装公共接口，禁止 export *。
+ * @updated 2026-12-26T13:25:00Z
  */
-export * from './stt/transcribe.js';
-export * from './tts/synthesize.js';
-export * from './wav.js';
+export {
+  isVoiceSttCompatibleProvider,
+  listVoiceSttProviders,
+  resolveVoiceSttTarget,
+  sttProtocolForProvider,
+  type ResolvedVoiceSttTarget,
+  type VoiceSttProviderEntry,
+  type VoiceSttWireProtocol,
+} from './stt/target-resolver.js';
+export {
+  testVoiceSttConnection,
+  transcribeAudio,
+  type VoiceTranscribeInput,
+  type VoiceTranscribeResult,
+} from './stt/transcribe.js';
+export {
+  isVoiceTtsCompatibleProvider,
+  listVoiceTtsProviders,
+  resolveVoiceTtsTarget,
+  ttsEngineForProvider,
+  type ResolvedVoiceTtsTarget,
+  type VoiceTtsProviderEntry,
+} from './tts/target-resolver.js';
+export {
+  synthesizeSpeech,
+  testVoiceTtsConnection,
+  type VoiceSynthesizeResult,
+} from './tts/synthesize.js';
+export {
+  deleteVoiceTtsPreset,
+  designVoiceTts,
+  discoverVoiceTtsCapabilities,
+  getVoiceTtsPresetAudio,
+  saveVoiceTtsPreset,
+} from './tts/studio.js';
+export {
+  detectAudioMimeFromBytes,
+  isRawPcmMimeType,
+  parseL16SampleRate,
+  wrapPcm16MonoToWav,
+} from './wav.js';

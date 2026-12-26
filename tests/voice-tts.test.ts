@@ -19,13 +19,15 @@ import {
 } from '../server/modules/voice/tts/gemini-client.js';
 import {
   buildOpenAiTtsBaseUrl,
+  synthesizeWithOpenAiTts,
+} from '../server/modules/voice/tts/openai-client.js';
+import {
   deleteOpenAiTtsPreset,
   designOpenAiTtsVoice,
   discoverOpenAiTtsCapabilities,
   fetchOpenAiTtsPresetAudio,
   saveOpenAiTtsPresetFromAudio,
-  synthesizeWithOpenAiTts,
-} from '../server/modules/voice/tts/openai-client.js';
+} from '../server/modules/voice/tts/openai-voices.js';
 import {
   extractJsonObjects,
   mapSpeedToVolcengineSpeechRate,
@@ -33,12 +35,12 @@ import {
   synthesizeWithVolcengineTts,
 } from '../server/modules/voice/tts/volcengine-client.js';
 import {
-  discoverVoiceTtsCapabilities,
   isVoiceTtsCompatibleProvider,
   listVoiceTtsProviders,
   resolveVoiceTtsTarget,
-  testVoiceTtsConnection,
-} from '../server/modules/voice/tts/synthesize.js';
+} from '../server/modules/voice/tts/target-resolver.js';
+import { testVoiceTtsConnection } from '../server/modules/voice/tts/synthesize.js';
+import { discoverVoiceTtsCapabilities } from '../server/modules/voice/tts/studio.js';
 import { parseL16SampleRate, wrapPcm16MonoToWav } from '../server/modules/voice/wav.js';
 
 const geminiProvider: ProviderEndpoint = {
