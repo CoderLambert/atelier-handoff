@@ -1,7 +1,7 @@
 /**
  * @file 压缩包与 PPTX 预览共享安全路径校验、只读打开与 ZIP 流式读取原语。
  * @implementation 复用项目文件只读路径校验与 O_NOFOLLOW 打开策略，提供 Zip Slip 路径规范化与有界流读取。
- * @updated 2026-12-22T23:46:00-08:00
+ * @updated 2026-12-26T02:10:00-06:00
  */
 import type { Readable } from 'node:stream';
 import { posix } from 'node:path';
@@ -156,13 +156,17 @@ export async function openVerifiedArchiveFile(directory: string, relativePath: s
 
 export function openYauzlFromFd(fd: number): Promise<ZipFile> {
   return new Promise((resolve, reject) => {
-    yauzl.fromFd(fd, { lazyEntries: true, autoClose: false, decodeStrings: false }, (err, zipFile) => {
-      if (err || !zipFile) {
-        reject(err ?? new Error('无法打开 ZIP 文件。'));
-        return;
-      }
-      resolve(zipFile);
-    });
+    yauzl.fromFd(
+      fd,
+      { lazyEntries: true, autoClose: false, decodeStrings: false },
+      (err, zipFile) => {
+        if (err || !zipFile) {
+          reject(err ?? new Error('无法打开 ZIP 文件。'));
+          return;
+        }
+        resolve(zipFile);
+      },
+    );
   });
 }
 

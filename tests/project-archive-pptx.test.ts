@@ -1,7 +1,7 @@
 /**
  * @file 校验只读压缩包目录/条目流、PPTX 幻灯片解析与 500 MiB 原始文件流边界。
  * @implementation 使用内存生成的真实 ZIP / TAR.GZ / PPTX 夹具，覆盖列表、单条目安全流式读取（CSP + nosniff）、路径穿越拒绝与 PPTX 文本/表格/备注/图片解析。
- * @updated 2026-12-22T23:32:00-08:00
+ * @updated 2026-12-26T02:20:00-06:00
  */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -11,13 +11,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { gzipSync } from 'node:zlib';
+import { streamProjectArchiveEntry } from '#server/http/projects/archive-preview.js';
 import {
   detectArchiveFormat,
   listProjectArchiveEntries,
   normalizeSafeArchiveEntryPath,
-  streamProjectArchiveEntry,
-} from '#server/http/projects/archive-preview.js';
-import { parsePaxRecords } from '#server/http/projects/archive-tar.js';
+} from '#server/infra/archives/archive-preview.js';
 import { buildArchiveTree } from '../frontend/src/components/preview/pro-archive-utils.js';
 import {
   DEFAULT_MAX_RAW_FILE_BYTES,
@@ -38,7 +37,14 @@ function createTarBuffer(entries: Array<{ name: string; content: Buffer }>): Buf
     header.write('0000000\0', 108, 8, 'ascii');
     header.write('0000000\0', 116, 8, 'ascii');
     header.write(`${entry.content.length.toString(8).padStart(11, '0')}\0`, 124, 12, 'ascii');
-    header.write(`${Math.floor(Date.now() / 1000).toString(8).padStart(11, '0')}\0`, 136, 12, 'ascii');
+    header.write(
+      `${Math.floor(Date.now() / 1000)
+        .toString(8)
+        .padStart(11, '0')}\0`,
+      136,
+      12,
+      'ascii',
+    );
     header.fill(0x20, 148, 156);
     header.write('0', 156, 1, 'ascii');
     header.write('ustar\0', 257, 6, 'ascii');
@@ -221,7 +227,6 @@ describe('project archive & PPTX inspection', () => {
       rmSync(outsideDir, { recursive: true, force: true });
     }
   });
-
 });
 
 describe('archive & pptx security boundaries and contract tests', () => {
@@ -233,7 +238,10 @@ describe('archive & pptx security boundaries and contract tests', () => {
         'docs/intro.md': '# Contract',
         'README.md': 'Root readme',
       });
-      const listing = await listProjectArchiveEntries({ directory: dir, relativePath: 'contract.zip' });
+      const listing = await listProjectArchiveEntries({
+        directory: dir,
+        relativePath: 'contract.zip',
+      });
       assert.equal(listing.entryCount, 2);
       const tree = buildArchiveTree(listing.entries);
       assert.equal(tree.length, 2);
@@ -292,13 +300,25 @@ with tarfile.open(tp, 'w:gz') as tf:
         tarPath,
       ]);
 
-      const zipListing = await listProjectArchiveEntries({ directory: dir, relativePath: 'symlinks.zip' });
-      assert.deepEqual(zipListing.entries.map((e) => e.path), ['safe.txt']);
+      const zipListing = await listProjectArchiveEntries({
+        directory: dir,
+        relativePath: 'symlinks.zip',
+      });
+      assert.deepEqual(
+        zipListing.entries.map((e) => e.path),
+        ['safe.txt'],
+      );
       const zipLinkResp = await runArchiveStreamRequest(dir, 'symlinks.zip', 'link.txt');
       assert.equal(zipLinkResp.status, 404);
 
-      const tarListing = await listProjectArchiveEntries({ directory: dir, relativePath: 'symlinks.tar.gz' });
-      assert.deepEqual(tarListing.entries.map((e) => e.path), ['safe.txt']);
+      const tarListing = await listProjectArchiveEntries({
+        directory: dir,
+        relativePath: 'symlinks.tar.gz',
+      });
+      assert.deepEqual(
+        tarListing.entries.map((e) => e.path),
+        ['safe.txt'],
+      );
       const tarLinkResp = await runArchiveStreamRequest(dir, 'symlinks.tar.gz', 'link.txt');
       assert.equal(tarLinkResp.status, 404);
     } finally {
@@ -307,12 +327,6 @@ with tarfile.open(tp, 'w:gz') as tf:
   });
 
   it('decodes multi-byte UTF-8 PAX CJK filenames and GNU LongLink paths accurately', async () => {
-    const paxLine = 'path=文档/平台产品介绍.md\n';
-    const byteLen = Buffer.byteLength(paxLine, 'utf8') + String(Buffer.byteLength(paxLine, 'utf8') + 3).length + 1;
-    const paxBuf = Buffer.from(`${byteLen} ${paxLine}`, 'utf8');
-    const parsed = parsePaxRecords(paxBuf);
-    assert.equal(parsed.path, '文档/平台产品介绍.md');
-
     const dir = makeTempDir();
     try {
       const tarGzPath = join(dir, 'unicode-pax.tar.gz');
@@ -333,7 +347,10 @@ with tarfile.open(tp, 'w:gz', format=tarfile.PAX_FORMAT) as tf:
         longPath,
       ]);
 
-      const listing = await listProjectArchiveEntries({ directory: dir, relativePath: 'unicode-pax.tar.gz' });
+      const listing = await listProjectArchiveEntries({
+        directory: dir,
+        relativePath: 'unicode-pax.tar.gz',
+      });
       const paths = listing.entries.map((e) => e.path);
       assert.ok(paths.includes('文档/平台产品介绍.md'));
       assert.ok(paths.includes(longPath));
@@ -346,14 +363,17 @@ with tarfile.open(tp, 'w:gz', format=tarfile.PAX_FORMAT) as tf:
     }
   });
 
-
   it('rejects corrupt zip and tar.gz archives cleanly', async () => {
     const dir = makeTempDir();
     try {
       writeFileSync(join(dir, 'bad.zip'), 'not a real zip file');
       writeFileSync(join(dir, 'bad.tar.gz'), 'not a real gzip file');
-      await assert.rejects(() => listProjectArchiveEntries({ directory: dir, relativePath: 'bad.zip' }));
-      await assert.rejects(() => listProjectArchiveEntries({ directory: dir, relativePath: 'bad.tar.gz' }));
+      await assert.rejects(() =>
+        listProjectArchiveEntries({ directory: dir, relativePath: 'bad.zip' }),
+      );
+      await assert.rejects(() =>
+        listProjectArchiveEntries({ directory: dir, relativePath: 'bad.tar.gz' }),
+      );
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -382,8 +402,14 @@ with open(sys.argv[1], 'wb') as f:
 `,
         zipPath,
       ]);
-      const listing = await listProjectArchiveEntries({ directory: dir, relativePath: 'win-gbk.zip' });
-      assert.deepEqual(listing.entries.map((e) => e.path), ['文档/平台介绍.md']);
+      const listing = await listProjectArchiveEntries({
+        directory: dir,
+        relativePath: 'win-gbk.zip',
+      });
+      assert.deepEqual(
+        listing.entries.map((e) => e.path),
+        ['文档/平台介绍.md'],
+      );
       const resp = await runArchiveStreamRequest(dir, 'win-gbk.zip', '文档/平台介绍.md');
       assert.equal(resp.status, 200);
       assert.equal(resp.body.toString('utf8'), '# Win GBK');
@@ -391,6 +417,4 @@ with open(sys.argv[1], 'wb') as f:
       rmSync(dir, { recursive: true, force: true });
     }
   });
-
-
 });
