@@ -13,10 +13,8 @@ import type {
   RollbackWaveMergeResponse,
 } from '#shared/branch-orchestration/index.js';
 import type { BranchOrchestrationRepository } from '#server/db/repositories/branch-orchestration.js';
-import {
-  mergeWaveToParent,
-  rollbackWaveMerge as runRollbackWaveMerge,
-} from './execute.js';
+import { mergeWaveToParent } from './execute.js';
+import { rollbackWaveMerge as runRollbackWaveMerge } from './rollback.js';
 import { recordSimpleWaveEvent } from '../wave/timeline.js';
 
 export interface WaveMergeOpsDeps {

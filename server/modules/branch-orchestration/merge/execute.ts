@@ -1,54 +1,14 @@
 /**
- * @file 实现 M3 多分支 Dry-Run 预合并、Checkpoint 安全合并与 git revert -m 1 回滚协调器（MergeCoordinator）。
- * @implementation 所有预合并均在托管目录的临时分离 worktree 中完成，零污染主仓库；真实合并与 revert 回滚开启 userCommitConfig 并前置校验提交身份/签名偏好，合并前强制校验干净工作区、父分支检出状态与 Dry-Run 绿灯，落盘 checkpointCommit 后再顺序 --no-ff 合并；回滚默认采用非破坏性 git revert -m 1，对已推送提交强制阻止 reset --hard。
- * @updated 2026-12-26T12:20:00+08:00
+ * @file 实现波次 Checkpoint 安全合并至父分支及提交前卫生校验。
+ * @implementation 合并前校验主工作区干净与父分支检出状态、Git 提交身份与签名配置，先执行 fail-closed Dry-Run，记录 checkpointCommit 后顺序 --no-ff 合并并在中途失败时自动回退至 Checkpoint。
+ * @updated 2026-12-26T15:20:00+08:00
  */
-import { randomUUID } from 'node:crypto';
-import { mkdir, rm, unlink } from 'node:fs/promises';
-import { join } from 'node:path';
 import { AppError } from '#shared/errors.js';
-import type {
-  MergeMatrixEntry,
-  VerificationCommandResult,
-} from '#shared/branch-orchestration/index.js';
 import { LocalGit } from '#server/modules/git/index.js';
 import { isValidGitRefName } from '../git/ref.js';
-import {
-  assertIsolatedWorktreeRoot,
-  fetchRemoteBranch,
-  linkRepoNodeModulesIfReusable,
-  runIsolatedShellCommands,
-} from '../verification/isolated-exec.js';
+import { dryRunMergeWave, type MergeTargetBranch } from './dry-run.js';
 
-export interface MergeTargetBranch {
-  readonly taskId: string;
-  readonly branchName: string;
-  readonly remoteBranchName?: string;
-}
-
-export interface DryRunMergeWaveInput {
-  readonly repoPath: string;
-  readonly worktreeRoot: string;
-  readonly parentBranch: string;
-  readonly remoteName?: string;
-  readonly targets: readonly MergeTargetBranch[];
-  readonly runIntegrationCommands?: readonly string[];
-  readonly commandTimeoutMs?: number;
-  readonly signal?: AbortSignal;
-  readonly onMergeEntry?: (entry: MergeMatrixEntry) => void;
-  readonly onMergeMatrixFinish?: (entries: readonly MergeMatrixEntry[]) => void;
-  readonly onCommandStart?: (index: number, command: string) => void;
-  readonly onCommandOutput?: (index: number, command: string, chunk: string) => void;
-  readonly onCommandFinish?: (index: number, result: VerificationCommandResult) => void;
-}
-
-export interface DryRunMergeWaveResult {
-  readonly ok: boolean;
-  readonly parentBranch: string;
-  readonly parentHead: string;
-  readonly entries: MergeMatrixEntry[];
-  readonly integrationResults: VerificationCommandResult[];
-}
+export const USER_COMMIT_OPTIONS = { userCommitConfig: true } as const;
 
 export interface MergeWaveToParentInput {
   readonly repoPath: string;
@@ -73,54 +33,10 @@ export interface MergeWaveToParentResult {
   }>;
 }
 
-export interface RollbackWaveMergeInput {
-  readonly repoPath: string;
-  readonly parentBranch: string;
-  readonly remoteName?: string;
-  readonly checkpointCommit: string;
-  readonly strategy?: 'auto' | 'revert' | 'reset';
-  readonly confirmReset?: boolean;
-}
-
-export interface RollbackWaveMergeResult {
-  readonly strategy: 'revert' | 'reset';
-  readonly previousHead: string;
-  readonly currentHead: string;
-  readonly revertedCommits: string[];
-}
-
-async function resolveBranchCommit(
+export async function assertCleanParentCheckout(
   git: LocalGit,
-  repoPath: string,
-  branchName: string,
-  remoteName: string,
-  preferRemote: boolean,
-  signal?: AbortSignal,
+  parentBranch: string,
 ): Promise<string> {
-  if (!isValidGitRefName(branchName)) {
-    throw new AppError('GIT_INVALID_BRANCH', `无效的分支名称：${branchName}`, 400);
-  }
-  if (!preferRemote) {
-    const localOid = await git.oid(`refs/heads/${branchName}`);
-    if (localOid) return localOid;
-  }
-  const remoteOid = await git.oid(`refs/remotes/${remoteName}/${branchName}`);
-  if (remoteOid) return remoteOid;
-  await fetchRemoteBranch({ repoPath, remoteName, branchName, signal }).catch(() => undefined);
-  const fetchedRemoteOid = await git.oid(`refs/remotes/${remoteName}/${branchName}`);
-  if (fetchedRemoteOid) return fetchedRemoteOid;
-  if (preferRemote) {
-    const fallbackLocalOid = await git.oid(`refs/heads/${branchName}`);
-    if (fallbackLocalOid) return fallbackLocalOid;
-  }
-  throw new AppError(
-    'GIT_BRANCH_NOT_FOUND',
-    `找不到待合并分支 ${branchName}（本地与 ${remoteName}/${branchName} 均不存在）。`,
-    404,
-  );
-}
-
-async function assertCleanParentCheckout(git: LocalGit, parentBranch: string): Promise<string> {
   const currentBranch = (await git.text(['branch', '--show-current'])).trim();
   if (currentBranch !== parentBranch) {
     throw new AppError(
@@ -144,9 +60,7 @@ async function assertCleanParentCheckout(git: LocalGit, parentBranch: string): P
   return head;
 }
 
-const USER_COMMIT_OPTIONS = { userCommitConfig: true } as const;
-
-async function assertCommitConfigReady(git: LocalGit, signal?: AbortSignal): Promise<void> {
+export async function assertCommitConfigReady(git: LocalGit, signal?: AbortSignal): Promise<void> {
   const settings = { ...USER_COMMIT_OPTIONS, signal };
   const signing = await git.text(['config', '--type=bool', '--get', 'commit.gpgSign'], {
     ...settings,
@@ -172,147 +86,6 @@ async function assertCommitConfigReady(git: LocalGit, signal?: AbortSignal): Pro
     }
     throw error;
   }
-}
-
-export async function dryRunMergeWave(input: DryRunMergeWaveInput): Promise<DryRunMergeWaveResult> {
-  const remoteName = (input.remoteName ?? 'origin').trim();
-  const parentBranch = input.parentBranch.trim();
-  if (!isValidGitRefName(parentBranch) || !isValidGitRefName(remoteName)) {
-    throw new AppError('GIT_INVALID_BRANCH', `无效的父分支或远端名称：${parentBranch}`, 400);
-  }
-  if (input.targets.length === 0) {
-    throw new AppError('BRANCH_NO_MERGE_TARGETS', '没有可预合并的目标分支。', 400);
-  }
-
-  const safeWorktreeRoot = assertIsolatedWorktreeRoot(input.repoPath, input.worktreeRoot);
-  const git = await LocalGit.open(input.repoPath);
-  const parentHead = await git.oid(`refs/heads/${parentBranch}`);
-  if (!parentHead) {
-    throw new AppError('GIT_BASE_MISSING', `找不到本地父分支：${parentBranch}`, 409);
-  }
-
-  const resolvedTargets: Array<{ taskId: string; branchName: string; headCommit: string }> = [];
-  for (const target of input.targets) {
-    const refBranch = (target.remoteBranchName ?? target.branchName).trim();
-    const headCommit = await resolveBranchCommit(
-      git,
-      input.repoPath,
-      refBranch,
-      remoteName,
-      Boolean(target.remoteBranchName),
-      input.signal,
-    );
-    resolvedTargets.push({ taskId: target.taskId, branchName: target.branchName, headCommit });
-  }
-
-  const orchestrationDir = join(safeWorktreeRoot, 'branch-orchestration');
-  const runToken = randomUUID();
-  const worktreePath = join(orchestrationDir, `dryrun-${runToken}`);
-  const isolatedDataDir = join(orchestrationDir, `data-${runToken}`);
-  await mkdir(orchestrationDir, { recursive: true, mode: 0o700 });
-  await mkdir(isolatedDataDir, { recursive: true, mode: 0o700 });
-
-  let worktreeAdded = false;
-  let linkedNodeModulesPath: string | null = null;
-  const entries: MergeMatrixEntry[] = [];
-  let integrationResults: VerificationCommandResult[] = [];
-
-  try {
-    await git.run(['worktree', 'add', '--detach', worktreePath, parentHead]);
-    worktreeAdded = true;
-    const wtGit = await LocalGit.open(worktreePath);
-
-    for (const target of resolvedTargets) {
-      input.signal?.throwIfAborted();
-      try {
-        await wtGit.run([
-          '-c',
-          'user.name=Atelier Merge Dry-Run',
-          '-c',
-          'user.email=atelier-dryrun@local',
-          '-c',
-          'commit.gpgSign=false',
-          'merge',
-          '--no-ff',
-          '--no-edit',
-          '--end-of-options',
-          target.headCommit,
-        ]);
-        const entry: MergeMatrixEntry = {
-          taskId: target.taskId,
-          branchName: target.branchName,
-          headCommit: target.headCommit,
-          ok: true,
-          conflictedFiles: [],
-        };
-        entries.push(entry);
-        input.onMergeEntry?.(entry);
-      } catch (error) {
-        const conflictedOut = await wtGit
-          .text(['diff', '--name-only', '--diff-filter=U'])
-          .catch(() => '');
-        const conflictedFiles = conflictedOut
-          .split('\n')
-          .map((line) => line.trim())
-          .filter(Boolean);
-        await wtGit.run(['merge', '--abort']).catch(() => undefined);
-        const entry: MergeMatrixEntry = {
-          taskId: target.taskId,
-          branchName: target.branchName,
-          headCommit: target.headCommit,
-          ok: false,
-          conflictedFiles,
-          message: error instanceof Error ? error.message : 'merge conflict',
-        };
-        entries.push(entry);
-        input.onMergeEntry?.(entry);
-      }
-    }
-    input.onMergeMatrixFinish?.(entries);
-
-    const allMergedCleanly = entries.every((entry) => entry.ok);
-    if (
-      allMergedCleanly &&
-      input.runIntegrationCommands &&
-      input.runIntegrationCommands.length > 0
-    ) {
-      linkedNodeModulesPath = await linkRepoNodeModulesIfReusable(
-        input.repoPath,
-        worktreePath,
-        false,
-      ).catch(() => null);
-      integrationResults = await runIsolatedShellCommands({
-        cwd: worktreePath,
-        dataDir: isolatedDataDir,
-        commands: input.runIntegrationCommands,
-        timeoutMs: input.commandTimeoutMs,
-        signal: input.signal,
-        onCommandStart: input.onCommandStart,
-        onCommandOutput: input.onCommandOutput,
-        onCommandFinish: input.onCommandFinish,
-      });
-    }
-  } finally {
-    if (linkedNodeModulesPath) {
-      await unlink(linkedNodeModulesPath).catch(() => undefined);
-    }
-    if (worktreeAdded) {
-      await git.run(['worktree', 'remove', '--force', worktreePath]).catch(() => undefined);
-    }
-    await rm(worktreePath, { recursive: true, force: true }).catch(() => undefined);
-    await rm(isolatedDataDir, { recursive: true, force: true }).catch(() => undefined);
-  }
-
-  const ok =
-    entries.every((entry) => entry.ok) && integrationResults.every((res) => res.exitCode === 0);
-
-  return {
-    ok,
-    parentBranch,
-    parentHead,
-    entries,
-    integrationResults,
-  };
 }
 
 export async function mergeWaveToParent(
@@ -406,141 +179,5 @@ export async function mergeWaveToParent(
     headCommit,
     mergedTaskIds: mergeCommits.map((item) => item.taskId),
     mergeCommits,
-  };
-}
-
-export async function rollbackWaveMerge(
-  input: RollbackWaveMergeInput,
-): Promise<RollbackWaveMergeResult> {
-  const remoteName = (input.remoteName ?? 'origin').trim();
-  const parentBranch = input.parentBranch.trim();
-  if (!isValidGitRefName(parentBranch) || !isValidGitRefName(remoteName)) {
-    throw new AppError('GIT_INVALID_BRANCH', `无效的父分支或远端名称：${parentBranch}`, 400);
-  }
-
-  const git = await LocalGit.open(input.repoPath);
-  const previousHead = await assertCleanParentCheckout(git, parentBranch);
-
-  const checkpointOid = await git.oid(input.checkpointCommit);
-  if (!checkpointOid) {
-    throw new AppError(
-      'BRANCH_NO_CHECKPOINT',
-      `找不到有效的 Checkpoint 提交：${input.checkpointCommit}`,
-      409,
-    );
-  }
-
-  if (previousHead === checkpointOid) {
-    return {
-      strategy: input.strategy === 'reset' ? 'reset' : 'revert',
-      previousHead,
-      currentHead: previousHead,
-      revertedCommits: [],
-    };
-  }
-
-  const requestedStrategy = input.strategy ?? 'auto';
-  const useReset = requestedStrategy === 'reset';
-
-  if (useReset) {
-    if (!input.confirmReset) {
-      throw new AppError(
-        'GIT_RESET_CONFIRM_REQUIRED',
-        '执行 git reset --hard 回滚必须显式确认 confirmReset=true。',
-        400,
-      );
-    }
-    // Fail closed if remote already contains commits beyond checkpointCommit.
-    const remoteOid = await git.oid(`refs/remotes/${remoteName}/${parentBranch}`);
-    if (remoteOid && remoteOid !== checkpointOid) {
-      let checkpointIsAncestorOfRemote = false;
-      try {
-        await git.run([
-          'merge-base',
-          '--is-ancestor',
-          '--end-of-options',
-          checkpointOid,
-          remoteOid,
-        ]);
-        checkpointIsAncestorOfRemote = true;
-      } catch {
-        checkpointIsAncestorOfRemote = false;
-      }
-      if (checkpointIsAncestorOfRemote) {
-        throw new AppError(
-          'GIT_RESET_BLOCKED_PUSHED',
-          `远端 ${remoteName}/${parentBranch} 已包含 Checkpoint 之后的提交，禁止使用 reset --hard；请改用非破坏性 git revert -m 1 回滚。`,
-          409,
-        );
-      }
-    }
-
-    await git.run(['reset', '--hard', '--end-of-options', checkpointOid]);
-    const currentHead = (await git.oid('HEAD')) ?? checkpointOid;
-    return {
-      strategy: 'reset',
-      previousHead,
-      currentHead,
-      revertedCommits: [],
-    };
-  }
-
-  // Non-destructive git revert -m 1 in reverse chronological order (newest merge first).
-  const mergeListOut = await git.text([
-    'rev-list',
-    '--first-parent',
-    '--merges',
-    '--end-of-options',
-    `${checkpointOid}..HEAD`,
-  ]);
-  const mergeShas = mergeListOut
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean);
-
-  if (mergeShas.length === 0) {
-    throw new AppError(
-      'BRANCH_NO_MERGE_COMMITS',
-      `在 ${checkpointOid.slice(0, 8)}..HEAD 之间未找到可 revert 的合并提交。`,
-      409,
-    );
-  }
-
-  await assertCommitConfigReady(git);
-
-  const revertedCommits: string[] = [];
-  for (const sha of mergeShas) {
-    try {
-      await git.run(
-        [
-          '-c',
-          'user.useConfigOnly=true',
-          'revert',
-          '--no-edit',
-          '--no-gpg-sign',
-          '-m',
-          '1',
-          '--end-of-options',
-          sha,
-        ],
-        USER_COMMIT_OPTIONS,
-      );
-      revertedCommits.push(sha);
-    } catch {
-      await git.run(['revert', '--abort']).catch(() => undefined);
-      throw new AppError(
-        'GIT_REVERT_CONFLICT',
-        `回滚合并提交 ${sha.slice(0, 8)} 时发生冲突，已自动中止 revert，请手动处理。`,
-        409,
-      );
-    }
-  }
-
-  const currentHead = (await git.oid('HEAD')) ?? previousHead;
-  return {
-    strategy: 'revert',
-    previousHead,
-    currentHead,
-    revertedCommits,
   };
 }

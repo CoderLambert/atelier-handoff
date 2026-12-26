@@ -10,7 +10,7 @@ import type {
   WaveDryRunSnapshot,
 } from '#shared/branch-orchestration/index.js';
 import type { LogStreamService } from '#server/modules/log-streams/index.js';
-import { dryRunMergeWave as runDryRunMergeWave } from '../merge/execute.js';
+import { dryRunMergeWave as runDryRunMergeWave } from '../merge/dry-run.js';
 import { recordWaveEvent } from '../wave/timeline.js';
 import type { WaveVerificationCoordinatorDeps } from '../service-types.js';
 
