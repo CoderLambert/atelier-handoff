@@ -1,16 +1,16 @@
 /**
  * @file 展示当前已启用 Vim 扩展与核心键位的分类帮助速查弹窗。
  * @implementation 消费 EditorExtensionsSnapshot 动态生成按使用场景归类的快捷键表，支持实时关键词搜索、分类筛选、切换显示未启用项与 Esc 关闭。
- * @updated 2026-12-23T06:06:00-08:00
+ * @updated 2026-12-26T11:09:00-06:00
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, Search, X } from 'lucide-react';
-import type { EditorExtensionsSnapshot } from '@atelier/plugin-sdk';
 import {
   buildActiveVimCheatsheet,
   filterVimCheatsheetEntries,
+  type EditorExtensionsSnapshot,
   type VimCheatsheetCategory,
-} from '../../../../../shared/editor-extensions/vim-cheatsheet';
+} from '@atelier/plugin-sdk';
 import { usePluginI18n } from './i18n';
 
 export interface VimCheatsheetModalProps {
@@ -133,7 +133,11 @@ export function VimCheatsheetModal({
           </label>
         </div>
 
-        <div className="ce-vim-sheet-tabs" role="tablist" aria-label={t('vimCheatsheet.categoriesAria')}>
+        <div
+          className="ce-vim-sheet-tabs"
+          role="tablist"
+          aria-label={t('vimCheatsheet.categoriesAria')}
+        >
           <button
             type="button"
             role="tab"
@@ -168,11 +172,7 @@ export function VimCheatsheetModal({
                 <h4 className="ce-vim-sheet-section-title">{cat.label[lang]}</h4>
                 <div className="ce-vim-sheet-list">
                   {items.map((item) => (
-                    <div
-                      key={item.id}
-                      className="ce-vim-sheet-row"
-                      data-disabled={!item.enabled}
-                    >
+                    <div key={item.id} className="ce-vim-sheet-row" data-disabled={!item.enabled}>
                       <div className="ce-vim-sheet-keys">
                         {item.keys.map((k) => (
                           <kbd key={k} className="ce-vim-kbd">
