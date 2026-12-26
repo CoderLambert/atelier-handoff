@@ -5243,3 +5243,29 @@
 .ce-editor-tab-wrap--drop-before {
   box-shadow: inset 2px 0 0 0 var(--ui-primary);
 }
+
+.ce-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ce-fg);
+  border-bottom: 1px solid var(--ce-border);
+  background: var(--ce-card);
+  flex-shrink: 0;
+}
+
+.ce-banner--warning {
+  background: color-mix(in srgb, var(--ce-warning) 12%, var(--ce-card));
+  border-bottom-color: color-mix(in srgb, var(--ce-warning) 32%, var(--ce-border));
+}
+
+.ce-banner-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}

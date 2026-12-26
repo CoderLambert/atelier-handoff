@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 单实例多标签源码编辑器 Surface：集成 Monaco CodeEditor、多标签草稿保护、409 冲突恢复与宿主底部面板联动。
  * @implementation 通过 singleton surface + EditorTabBar + 紧凑面包屑工具栏消除层级重叠，移除重复内嵌 ProblemsDrawer，统一通过 sdk.ui.focusSlot 聚焦宿主 ide-bottom-panel。
- * @updated 2026-12-26T01:42:00-08:00
+ * @updated 2026-12-26T11:54:00-06:00
  */
 import type { ComponentType, ReactNode } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -1503,7 +1503,14 @@ export function CodeViewerSurface({
               onTogglePin={togglePin}
               onRevealInExplorer={(p) => actions.revealPathInExplorer(p)}
               onRevealInFileManager={(p) => {
-                void sdk.worker.call('fs.revealInFileManager', { path: p }, { projectId });
+                void sdk.worker
+                  .call('fs.reveal', { path: p }, { projectId })
+                  .catch((err: unknown) => {
+                    const message =
+                      err instanceof Error ? err.message : t('explorer.toastRevealFailed');
+                    console.warn('[code-explorer-ide] fs.reveal failed', err);
+                    sdk.ui.toast({ message, tone: 'error', durationMs: 2400 });
+                  });
               }}
               onCopyRelativePath={(p) =>
                 void copyPathWithToast(

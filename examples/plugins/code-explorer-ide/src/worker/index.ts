@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE — Tier 2 Extension Host Worker 主入口。
  * @implementation 复用 @atelier/plugin-sdk/worker 宿主通信底座，提供文件读写/目录监听协调、Git 查询、流式分块读取、有界全局搜索替换与双引擎 Agent Hook。
- * @updated 2026-12-26T03:40:00-06:00
+ * @updated 2026-12-26T11:55:00-06:00
  */
 import { createWorkerHostBridge, type HostCallResultMessage } from '@atelier/plugin-sdk/worker';
 import {
@@ -194,6 +194,35 @@ async function handleRpc(method: string, params: unknown): Promise<unknown> {
       const filePath = normalizeRelativePath(input.path, 'path');
       const stat = await bridge.hostCall<HostStatResult>('fs', 'stat', { path: filePath });
       return { path: filePath, ...(stat && typeof stat === 'object' ? stat : {}) };
+    }
+
+    case 'fs.writeFile': {
+      const filePath = normalizeRelativePath(input.path, 'path');
+      if (typeof input.content !== 'string') {
+        throw new Error('content must be a string');
+      }
+      if (typeof input.expectedMtimeMs === 'number' && Number.isFinite(input.expectedMtimeMs)) {
+        const currentStat = await statIfExists(bridge, filePath);
+        if (
+          currentStat &&
+          typeof currentStat.mtimeMs === 'number' &&
+          Math.abs(currentStat.mtimeMs - input.expectedMtimeMs) > 1
+        ) {
+          throw new Error(`File modified on disk since last read: ${filePath}`);
+        }
+      }
+      const written = await bridge.hostCall<{ bytesWritten?: number }>('fs', 'writeFile', {
+        path: filePath,
+        content: input.content,
+      });
+      const updatedStat = await statIfExists(bridge, filePath);
+      return {
+        path: filePath,
+        size: Number(
+          updatedStat?.size ?? written?.bytesWritten ?? Buffer.byteLength(input.content, 'utf8'),
+        ),
+        ...(typeof updatedStat?.mtimeMs === 'number' ? { mtimeMs: updatedStat.mtimeMs } : {}),
+      };
     }
 
     case 'fs.createFile': {
