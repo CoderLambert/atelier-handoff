@@ -1,14 +1,60 @@
 /**
  * @file 导出 server/modules/editor-extensions 领域统一接口。
  * @implementation 聚合双层配置存储、项目特征推荐探测器、安全入口解析器、零 npm Tarball 与 L2 工具链直装引擎及编辑器扩展生命周期协调服务。
- * @updated 2026-12-22T20:45:00-08:00
+ * @updated 2026-12-26T12:20:00-06:00
  */
-export * from './cli-probe.js';
-export * from './recommender.js';
-export * from './resolver.js';
-export * from './service.js';
-export * from './settings-store.js';
-export * from './tarball-installer.js';
-export * from './toolchain-installer.js';
-export * from './custom-lsp-store.js';
-export * from './custom-lsp-tester.js';
+export {
+  clearCliProbeCache,
+  extractCliVersion,
+  getCliProbeArgs,
+  isKnownEmptyShimError,
+  probeSystemCliHealth,
+  type CliProbeResult,
+  type ProbeSystemCliOptions,
+} from './cli-probe.js';
+export { clearRecommendationCache, detectRecommendedExtensions } from './recommender.js';
+export {
+  checkManagedPackageHealth,
+  managedPackageDir,
+  readInstallReceipt,
+  readPackageJsonInfo,
+  resolveExtensionExecutable,
+  resolveManagedPackage,
+  resolveSystemPathExecutable,
+  resolveWorkspaceNodePackage,
+  type InstallReceipt,
+  type ManagedPackageHealth,
+  type ResolvedExtensionExecutable,
+} from './resolver.js';
+export {
+  createEditorExtensionService,
+  type EditorExtensionLspBridge,
+  type EditorExtensionService,
+  type EditorExtensionServiceOptions,
+} from './service.js';
+export {
+  createEditorExtensionSettingsStore,
+  type EditorExtensionSettingsStore,
+  type ResolvedExtensionState,
+} from './settings-store.js';
+export {
+  assertSafeExternalHttpsUrl,
+  extractTarGzSafely,
+  installManagedExtensionPackage,
+  uninstallManagedExtensionPackage,
+  verifySha512Integrity,
+  type TarballInstallOptions,
+} from './tarball-installer.js';
+export {
+  installViaGoToolchain,
+  installViaUvToolchain,
+  type GoToolchainInstallOptions,
+  type ToolchainExecFn,
+  type UvToolchainInstallOptions,
+} from './toolchain-installer.js';
+export {
+  createCustomLspStore,
+  customLspFingerprint,
+  type CustomLspStore,
+} from './custom-lsp-store.js';
+export { testCustomLspServer } from './custom-lsp-tester.js';

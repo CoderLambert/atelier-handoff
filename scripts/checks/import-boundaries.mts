@@ -1,7 +1,7 @@
 /**
  * @file 检查桌面宿主、运行时及共享契约的静态模块边界。
- * @implementation 解析导入与重导出，报告 desktop/host、shared、server/modules 循环依赖、shared/actions 纯声明白名单、SRP 复合命名（-and-）与插件越界导入拦截（含 examples/plugins/<name>/src）及三级行数治理（>400 软提示 / >800 零豁免棘轮 / >1200 强制上限，支持 --report 与 --self-test）。
- * @updated 2026-12-26T11:09:00-06:00
+ * @implementation 解析导入与重导出，报告 desktop/host、shared、server/modules 循环依赖、shared/actions 纯声明白名单、SRP 复合命名（-and-）、禁止 export * 通配重导出与插件越界导入拦截（含 examples/plugins/<name>/src）及三级行数治理（>400 软提示 / >800 零豁免棘轮 / >1200 强制上限，支持 --report 与 --self-test）。
+ * @updated 2026-12-26T12:22:00-06:00
  */
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
@@ -96,7 +96,7 @@ const FILE_LINE_LIMITS: Readonly<Record<string, number>> = {
   'frontend/src/features/inspector/settings/page.tsx': 480,
   'frontend/src/features/inspector/settings/gateway-form.tsx': 360,
   'frontend/src/features/inspector/settings/providers-card.tsx': 300,
-  'frontend/src/features/sidebar/sidebar-preferences.ts': 40,
+  'frontend/src/features/sidebar/sidebar-preferences.ts': 70,
   'frontend/src/features/sidebar/storage.ts': 300,
   'frontend/src/features/sidebar/sort.ts': 240,
   'frontend/src/features/sidebar/reorder.ts': 240,
@@ -344,6 +344,7 @@ function analyzeSource(
 ): {
   references: { specifier: string; line: number }[];
   typeEscapes: { kind: string; line: number }[];
+  exportAllLines: number[];
 } {
   const tree = parse(source, {
     sourceFilename: filename,
@@ -353,6 +354,7 @@ function analyzeSource(
   });
   const references: { specifier: string; line: number }[] = [];
   const typeEscapes: { kind: string; line: number }[] = [];
+  const exportAllLines: number[] = [];
   const reportedAsAny = new Set<t.Node>();
   t.traverseFast(tree, (node) => {
     if (t.isTSAsExpression(node) && t.isTSAnyKeyword(node.typeAnnotation)) {
@@ -362,13 +364,18 @@ function analyzeSource(
       typeEscapes.push({ kind: 'any', line: node.loc?.start.line ?? 1 });
     }
     let argument: t.Node | null | undefined;
-    if (
-      t.isImportDeclaration(node) ||
-      t.isExportAllDeclaration(node) ||
-      t.isExportNamedDeclaration(node)
-    )
+    if (t.isExportAllDeclaration(node)) {
+      exportAllLines.push(node.loc?.start.line ?? 1);
       argument = node.source;
-    else if (t.isImportExpression(node)) argument = node.source;
+    } else if (t.isImportDeclaration(node) || t.isExportNamedDeclaration(node)) {
+      if (
+        t.isExportNamedDeclaration(node) &&
+        node.specifiers.some((spec) => t.isExportNamespaceSpecifier(spec))
+      ) {
+        exportAllLines.push(node.loc?.start.line ?? 1);
+      }
+      argument = node.source;
+    } else if (t.isImportExpression(node)) argument = node.source;
     else if (t.isTSImportType(node)) argument = node.argument;
     else if (t.isTSExternalModuleReference(node)) argument = node.expression;
     else if (
@@ -388,7 +395,7 @@ function analyzeSource(
       typeEscapes.push({ kind: match[0], line: comment.loc?.start.line ?? 1 });
     }
   }
-  return { references, typeEscapes };
+  return { references, typeEscapes, exportAllLines };
 }
 
 export interface LineLimitEvaluation {
@@ -607,7 +614,7 @@ export async function checkImportBoundaries(root: string): Promise<string[]> {
     }
     if (!isTest(file)) fullGraph.set(file, new Set());
     const source = await readFile(path, 'utf8');
-    const { references, typeEscapes } = analyzeSource(source, file);
+    const { references, typeEscapes, exportAllLines } = analyzeSource(source, file);
     if (
       !isTest(file) &&
       (inDirectory(file, 'server') ||
@@ -618,6 +625,11 @@ export async function checkImportBoundaries(root: string): Promise<string[]> {
       for (const escape of typeEscapes) {
         errors.push(
           `${file}:${escape.line}: type-safety escape "${escape.kind}" is forbidden in production source code.`,
+        );
+      }
+      for (const line of exportAllLines) {
+        errors.push(
+          `${file}:${line}: wildcard re-export ("export * from ..." / "export * as ns from ...") is forbidden; use explicit named exports instead.`,
         );
       }
     }

@@ -1,7 +1,7 @@
 /**
  * @file 组合会话消息、待处理队列、任务清单和输入界面。
  * @implementation 从会话快照协调活动运行、队列与规划操作；使用统一输入焦点信号衔接历史交互。
- * @updated 2026-12-15T13:20:00+08:00
+ * @updated 2026-12-26T12:20:00-06:00
  */
 import { useUiTranslation } from '@/i18n';
 import { TtsMiniPlayerBar } from '@features/voice-tts';
@@ -441,11 +441,47 @@ function SessionChat(props: ChatProps) {
 }
 
 export { ModelPicker } from './model-picker/model-picker';
-export * from './composer/policy';
-export * from './commands/errors';
-export * from './commands/model';
-export * from './hooks/use-start-draft-session';
-export * from './markdown';
-export * from './plan/preview-target';
-export * from './run/mode';
-export * from './staged-attachments';
+export {
+  appendDraftQuote,
+  appendInlineQuote,
+  findActiveRun,
+  findInsertableRunId,
+  hasComposerInstruction,
+  hasUnsupportedImageAttachments,
+  isDirectoryAvailable,
+  isNativeAvailable,
+  selectComposerPolicy,
+} from './composer/policy';
+export { commandError } from './commands/errors';
+export {
+  hasNonPlanInput,
+  isCurrentProposal,
+  isTransientCommandText,
+  parseComposerCommand,
+  parsePlanCommand,
+  planCommandIntent,
+  planCommandSpan,
+  targetPlanMode,
+} from './commands/model';
+export { useStartDraftSession } from './hooks/use-start-draft-session';
+export { Markdown } from './markdown';
+export {
+  planPreviewIdentity,
+  type OpenPlanPreview,
+  type PlanPreviewTarget,
+} from './plan/preview-target';
+export {
+  canLiveSwitchRunPermissionMode,
+  composerMode,
+  isLiveApprovalMode,
+  parseSearchChargeLimit,
+  runModeLabel,
+  withComposerMode,
+  type ComposerMode,
+} from './run/mode';
+export {
+  clearStagedAttachments,
+  removeStagedAttachment,
+  stageAttachment,
+  stagedAttachment,
+} from './staged-attachments';

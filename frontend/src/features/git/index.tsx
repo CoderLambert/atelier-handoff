@@ -1,7 +1,7 @@
 /**
  * @file 提供独立于会话的 Git 工作区外壳。
  * @implementation 保留仓库切换和布局控件，按尝试序号创建可重试的懒加载主体与切仓弹窗，隔离错误边界并消除弹窗加载期 Escape 死区。
- * @updated 2026-12-22T13:12:00-08:00
+ * @updated 2026-12-26T12:20:00-06:00
  */
 import {
   Component,
@@ -288,6 +288,6 @@ export default function GitWorkspace({
 }
 
 export { CreateDevelopmentSession, DevelopmentWorktreeForm } from './create-development-session';
-export * from './code-selection';
-export * from './repository-preference';
-export * from './session-worktree';
+export { readGitCodeSelection, type QuoteGitCode } from './code-selection';
+export { readGitRepositoryPreference, rememberGitRepository } from './repository-preference';
+export { SessionWorktree } from './session-worktree';
