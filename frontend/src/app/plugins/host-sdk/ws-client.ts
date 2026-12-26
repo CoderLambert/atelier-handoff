@@ -1,7 +1,7 @@
 /**
  * @file 管理 Tier 2 插件前端到服务端 ExtensionHost 的多路复用 WebSocket 流式客户端。
  * @implementation 使用 POST /ws-ticket 获取单次票据并以 ['atelier.plugin.v1', 'ticket.<64hex>'] 双子协议握手；对每条流按异步 onChunk 完成节奏自动回传 stream.ack 实现端到端 Credit 背压，统一隔离 onOpened/onChunk/onEnd/onError 回调异常并记录告警与通知 onError，在插件卸载时确定性关闭全部套接字。
- * @updated 2026-12-25T18:56:00-08:00
+ * @updated 2026-12-25T20:15:00-08:00
  */
 import {
   PLUGIN_WS_SUBPROTOCOL,
@@ -372,9 +372,23 @@ export class PluginStreamingWsClient {
         if (frame.type === 'worker.event') {
           for (const listener of [...channel.eventListeners]) {
             try {
-              listener({ event: frame.event, payload: frame.payload });
-            } catch {
-              /* Isolate listener errors. */
+              const maybePromise: unknown = listener({
+                event: frame.event,
+                payload: frame.payload,
+              });
+              if (isPromiseLike(maybePromise)) {
+                void Promise.resolve(maybePromise).catch((err: unknown) => {
+                  console.warn(
+                    `[plugin-ws] worker.event listener rejected (${channel.pluginId}/${frame.event}):`,
+                    err,
+                  );
+                });
+              }
+            } catch (err) {
+              console.warn(
+                `[plugin-ws] worker.event listener threw (${channel.pluginId}/${frame.event}):`,
+                err,
+              );
             }
           }
         }
