@@ -1,7 +1,7 @@
 /**
  * @file 实现 M4 低频云端会话监听器（CloudSessionWatcher）、语义审批指纹提取与多轮追问回灌。
  * @implementation 采用保守三信号判停（停止按钮消失 + 输入框可编辑 + 归一化快照摘要连续静默 >= 10s），零持久化瞬态 AXTree ref；检测登录墙与审批控件冒泡，稳态后通过受控 fetchRemoteBranch 检查远端新 commit 并推进到 ready_for_verify，同时支持低频 CDP 缩略图采样与受 maxTurns 保护的追问回灌。
- * @updated 2026-12-25T19:12:00-08:00
+ * @updated 2026-12-26T12:40:00+08:00
  */
 import { createHash } from 'node:crypto';
 import { AppError } from '#shared/errors.js';
@@ -11,7 +11,6 @@ import type {
   BranchTaskStatus,
   CloudApprovalAction,
   CloudApprovalRequest,
-  VerificationCommandResult,
 } from '#shared/branch-orchestration/index.js';
 import { LocalGit } from '#server/modules/git/index.js';
 import type {
@@ -908,47 +907,4 @@ export async function remoteApproveLowRiskCloudAction(options: {
   };
 }
 
-export function buildVerificationFailureFeedbackPrompt(options: {
-  branchName: string;
-  exclusivePaths: string[];
-  commandResults: VerificationCommandResult[];
-  outOfScopeFiles: string[];
-  extraNote?: string;
-}): string {
-  const sections: string[] = [
-    `本地隔离验收未通过，请在分支 \`${options.branchName}\` 上修复以下问题后重新提交并推送：`,
-  ];
-
-  const failedCommands = options.commandResults.filter((r) => r.exitCode !== 0 || r.timedOut);
-  if (failedCommands.length > 0) {
-    sections.push('### 失败的验收命令');
-    for (const item of failedCommands) {
-      const tail = item.output.trim().slice(-1_500);
-      const statusLabel = item.timedOut ? '超时' : `退出码 ${item.exitCode}`;
-      sections.push(
-        `- 命令：\`${item.command}\`（${statusLabel}）\n\`\`\`\n${tail || '(无输出)'}\n\`\`\``,
-      );
-    }
-  }
-
-  if (options.outOfScopeFiles.length > 0) {
-    sections.push(
-      `### 越界修改告警\n以下文件超出了约定路径边界，请还原或移回约定目录：\n${options.outOfScopeFiles
-        .slice(0, 30)
-        .map((f) => `- ${f}`)
-        .join('\n')}`,
-    );
-  }
-
-  if (options.exclusivePaths.length > 0) {
-    sections.push(
-      `### 路径约束\n请仅修改以下路径范围内的文件：${options.exclusivePaths.join(', ')}`,
-    );
-  }
-
-  if (options.extraNote?.trim()) {
-    sections.push(`### 补充说明\n${options.extraNote.trim()}`);
-  }
-
-  return sections.join('\n\n').slice(0, 12_000);
-}
+export { buildVerificationFailureFeedbackPrompt } from './feedback-prompt.js';

@@ -1,7 +1,7 @@
 /**
  * @file 注册并行分支编排工作台的运行时 HTTP 路由。
  * @implementation 提供波次 CRUD、Git Preflight 校验、任务卡编辑/状态流转、云端批量发射，以及 M3 单分支隔离验证、Dry-Run 预合并、Checkpoint 安全合并与回滚接口，全部经共享 Zod schema 严格校验。
- * @updated 2026-12-25T10:15:00-08:00
+ * @updated 2026-12-26T12:20:00+08:00
  */
 import { AppError } from '#shared/errors.js';
 import {
@@ -162,6 +162,22 @@ export function createBranchOrchestrationRoutes(
       });
     }
 
+    // POST /api/branch-orchestration/waves/:waveId/tasks/:taskId/verify-start?projectId=...
+    if (
+      method === 'POST' &&
+      parts.length === 7 &&
+      parts[4] === 'tasks' &&
+      parts[6] === 'verify-start'
+    ) {
+      const taskId = parts[5];
+      if (!taskId) return false;
+      return withClientDisconnect(res, async () => {
+        const projectId = requireProjectId(url);
+        const input = verifyBranchTaskRequestSchema.parse(await body(req, 64 * 1024));
+        return json(res, service.startVerifyTask(projectId, waveId, taskId, input));
+      });
+    }
+
     // POST /api/branch-orchestration/waves/:waveId/launch-cloud?projectId=...
     if (method === 'POST' && parts.length === 5 && parts[4] === 'launch-cloud') {
       return withClientDisconnect(res, async (signal) => {
@@ -178,6 +194,15 @@ export function createBranchOrchestrationRoutes(
         const projectId = requireProjectId(url);
         const input = dryRunMergeWaveRequestSchema.parse(await body(req, 64 * 1024));
         return json(res, await service.dryRunMergeWave(projectId, waveId, input, signal));
+      });
+    }
+
+    // POST /api/branch-orchestration/waves/:waveId/dry-run-merge-start?projectId=...
+    if (method === 'POST' && parts.length === 5 && parts[4] === 'dry-run-merge-start') {
+      return withClientDisconnect(res, async () => {
+        const projectId = requireProjectId(url);
+        const input = dryRunMergeWaveRequestSchema.parse(await body(req, 64 * 1024));
+        return json(res, service.startDryRunMergeWave(projectId, waveId, input));
       });
     }
 

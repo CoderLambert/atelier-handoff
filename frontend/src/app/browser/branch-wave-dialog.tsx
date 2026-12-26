@@ -1,7 +1,7 @@
 /**
  * @file 提供内置浏览器工作区中的并行分支编排波次看板对话框。
  * @implementation 采用 Operate 紧凑界面模式与 @components/ui 共享原语，提供波次创建、exclusivePaths 冲突横幅、Git Preflight 校验与修复命令复制、分支任务卡状态管理及云端批量发射。
- * @updated 2026-12-25T10:15:00-08:00
+ * @updated 2026-12-26T12:38:00+08:00
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -45,7 +45,6 @@ import {
   type ExecutorKind,
   type ParsedImportWave,
   type PlanDesignDocDiffResponse,
-  type VerificationCommandResult,
 } from '@shared/branch-orchestration';
 import {
   extractCloudSessionShortId,
@@ -64,7 +63,6 @@ import {
   useCreateBranchWave,
   useDeleteBranchWave,
   useDispatchDesignDocDelta,
-  useDryRunMergeWave,
   useFeedbackTaskFailure,
   useLaunchWaveCloudTasks,
   useMergeWave,
@@ -75,9 +73,10 @@ import {
   useResolveCloudTaskApproval,
   useRollbackWaveMerge,
   useSendCloudTaskFollowUp,
+  useStartDryRunMergeWave,
+  useStartVerifyBranchTask,
   useSyncCloudSession,
   useUpdateBranchTaskStatus,
-  useVerifyBranchTask,
 } from '@/use-query/browser/use-branch-orchestration';
 import { formatAttentionBadge } from './multi-slot-control-bar';
 import {
@@ -85,6 +84,10 @@ import {
   CLOUD_SESSION_STATUS_I18N_KEY,
 } from './multi-slot-control-bar';
 import { BranchWaveJsonImportPanel } from './branch-wave-json-import';
+import { DocDiffPlanPanel } from './branch-wave/doc-diff-plan-panel';
+import { TaskVerificationPanel } from './branch-wave/task-verification-panel';
+import { VerificationLogDialog } from './branch-wave/verification-log-dialog';
+import { WaveDryRunPanel } from './branch-wave/wave-dry-run-panel';
 import { SegmentedRadioGroup } from './segmented-radio-group';
 
 interface DraftWaveTask {
@@ -164,22 +167,10 @@ export function BranchWaveDialog({
   const [launchMode, setLaunchMode] = useState<'prefill' | 'auto-send'>('prefill');
   const [copiedCmd, setCopiedCmd] = useState(false);
   const [preflightWaveId, setPreflightWaveId] = useState<string | null>(null);
-  const [dryRunWaveId, setDryRunWaveId] = useState<string | null>(null);
-  const [verifyingTask, setVerifyingTask] = useState<{ waveId: string; taskId: string } | null>(
-    null,
-  );
-  const [verifyResultsByTask, setVerifyResultsByTask] = useState<
-    Record<
-      string,
-      {
-        waveId: string;
-        lockfileChanged: boolean;
-        commandResults: VerificationCommandResult[];
-        outOfScopeFiles: string[];
-        failedCommand?: { command: string; exitCode: number; output: string };
-      }
-    >
-  >({});
+  const [inspectedLogStream, setInspectedLogStream] = useState<{
+    streamId: string;
+    title: string;
+  } | null>(null);
   const [remoteApprovingTaskId, setRemoteApprovingTaskId] = useState<string | null>(null);
   const [feedbackSendingTaskId, setFeedbackSendingTaskId] = useState<string | null>(null);
   const [confirmCloseTaskId, setConfirmCloseTaskId] = useState<string | null>(null);
@@ -232,9 +223,9 @@ export function BranchWaveDialog({
   const deleteWave = useDeleteBranchWave(projectId);
   const preflight = usePreflightBranchWave(projectId);
   const launchCloud = useLaunchWaveCloudTasks(projectId);
-  const verifyTask = useVerifyBranchTask(projectId);
+  const startVerifyTask = useStartVerifyBranchTask(projectId);
   const updateTaskStatus = useUpdateBranchTaskStatus(projectId);
-  const dryRunMerge = useDryRunMergeWave(projectId);
+  const startDryRunMerge = useStartDryRunMergeWave(projectId);
   const mergeWave = useMergeWave(projectId);
   const rollbackMerge = useRollbackWaveMerge(projectId);
   const pollCloud = usePollWaveCloudTasks(projectId);
@@ -383,9 +374,7 @@ export function BranchWaveDialog({
       setWaveTitle('');
       setDesignDocPath('');
       preflight.reset();
-      dryRunMerge.reset();
       setPreflightWaveId(null);
-      setDryRunWaveId(null);
       setActionNotice(null);
       setCopiedCmd(false);
     } catch (error) {
@@ -563,7 +552,7 @@ export function BranchWaveDialog({
   }
 
   async function handleFeedbackFailure(waveId: string, taskId: string, branchName: string) {
-    const verifyRes = verifyResultsByTask[taskId];
+    const verifySnap = detail?.taskVerifications?.[taskId];
     setLocalError(null);
     setFeedbackSendingTaskId(taskId);
     try {
@@ -571,8 +560,8 @@ export function BranchWaveDialog({
         waveId,
         taskId,
         payload: {
-          commandResults: verifyRes?.commandResults ?? [],
-          outOfScopeFiles: verifyRes?.outOfScopeFiles ?? [],
+          ...(verifySnap?.commandResults ? { commandResults: verifySnap.commandResults } : {}),
+          ...(verifySnap?.outOfScopeFiles ? { outOfScopeFiles: verifySnap.outOfScopeFiles } : {}),
         },
       });
       setActionNotice(
@@ -857,7 +846,6 @@ export function BranchWaveDialog({
   const detail = detailQuery.data;
   const conflicts = detail?.conflicts ?? [];
   const preflightResult = preflightWaveId === detail?.wave.id ? preflight.data : undefined;
-  const dryRunResult = dryRunWaveId === detail?.wave.id ? dryRunMerge.data : undefined;
   const actionNotice =
     actionNoticeState && actionNoticeState.waveId === detail?.wave.id
       ? actionNoticeState.text
@@ -869,8 +857,8 @@ export function BranchWaveDialog({
       : null;
   const activeConfirm =
     pendingConfirm && pendingConfirm.waveId === detail?.wave.id ? pendingConfirm.kind : null;
-  const isGitActionPending =
-    verifyTask.isPending || dryRunMerge.isPending || mergeWave.isPending || rollbackMerge.isPending;
+  const isWaveDryRunning = detail?.latestDryRun?.status === 'running' || startDryRunMerge.isPending;
+  const isGitActionPending = isWaveDryRunning || mergeWave.isPending || rollbackMerge.isPending;
   const verifiedTasks = (detail?.tasks ?? []).filter((task) => task.status === 'verified');
   const mergedTasks = (detail?.tasks ?? []).filter((task) => task.status === 'merged');
   const softHiddenTaskIds = new Set(
@@ -1039,9 +1027,7 @@ export function BranchWaveDialog({
                       setSelectedWaveId(wave.id);
                       setLocalError(null);
                       preflight.reset();
-                      dryRunMerge.reset();
                       setPreflightWaveId(null);
-                      setDryRunWaveId(null);
                       setPendingConfirm(null);
                       setConfirmCloseTaskId(null);
                       setActionNotice(null);
@@ -1403,8 +1389,7 @@ export function BranchWaveDialog({
                       setActionNotice(null);
                       setPendingConfirm(null);
                       const targetWaveId = detail.wave.id;
-                      setDryRunWaveId(targetWaveId);
-                      void dryRunMerge.mutateAsync({ waveId: targetWaveId }).catch((err) => {
+                      void startDryRunMerge.mutateAsync({ waveId: targetWaveId }).catch((err) => {
                         setLocalError(
                           err instanceof Error ? err.message : String(err),
                           targetWaveId,
@@ -1413,7 +1398,7 @@ export function BranchWaveDialog({
                     }}
                   >
                     <GitMerge className="h-3 w-3 mr-1" aria-hidden="true" />
-                    {dryRunMerge.isPending
+                    {isWaveDryRunning
                       ? t('branchWaves.dryRunningMerge')
                       : t('branchWaves.dryRunMerge')}
                   </Button>
@@ -1447,9 +1432,7 @@ export function BranchWaveDialog({
                     onClick={() => {
                       setLocalError(null);
                       preflight.reset();
-                      dryRunMerge.reset();
                       setPreflightWaveId(null);
-                      setDryRunWaveId(null);
                       setPendingConfirm(null);
                       setActionNotice(null);
                       setCopiedCmd(false);
@@ -1564,44 +1547,10 @@ export function BranchWaveDialog({
                 </div>
               ) : null}
 
-              {dryRunResult ? (
-                <div className="rounded-md border border-border p-2.5 text-xs space-y-1.5 bg-muted/15">
-                  <div className="flex items-center gap-2">
-                    {dryRunResult.ok ? (
-                      <CheckCircle2
-                        className="h-4 w-4 shrink-0 text-foreground"
-                        aria-hidden="true"
-                      />
-                    ) : (
-                      <AlertTriangle
-                        className="h-4 w-4 shrink-0 text-destructive"
-                        aria-hidden="true"
-                      />
-                    )}
-                    <span className={dryRunResult.ok ? 'text-foreground' : 'text-destructive'}>
-                      {dryRunResult.ok
-                        ? t('branchWaves.dryRunOk', {
-                            count: dryRunResult.entries.length,
-                            branch: dryRunResult.parentBranch,
-                          })
-                        : t('branchWaves.dryRunConflict', {
-                            branch: dryRunResult.parentBranch,
-                          })}
-                    </span>
-                  </div>
-                  {!dryRunResult.ok ? (
-                    <ul className="space-y-1 pl-5 list-disc font-mono text-foreground">
-                      {dryRunResult.entries
-                        .filter((entry) => !entry.ok)
-                        .map((entry) => (
-                          <li key={entry.taskId}>
-                            {entry.branchName}: {entry.conflictedFiles.join(', ') || entry.message}
-                          </li>
-                        ))}
-                    </ul>
-                  ) : null}
-                </div>
-              ) : null}
+              <WaveDryRunPanel
+                snapshot={detail.latestDryRun}
+                onOpenFullLog={(streamId, title) => setInspectedLogStream({ streamId, title })}
+              />
 
               {conflicts.length > 0 ? (
                 <div
@@ -1643,102 +1592,26 @@ export function BranchWaveDialog({
               ) : null}
 
               {activeDocDiffPlan ? (
-                <div className="rounded-md border border-border bg-muted/20 p-3 space-y-2.5 text-xs">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="space-y-0.5">
-                      <div className="font-medium">{t('branchWaves.docDiffHeading')}</div>
-                      <div className="text-muted-foreground">{activeDocDiffPlan.diffSummary}</div>
-                    </div>
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant="ghost"
-                      onClick={() => setDocDiffPlan(null)}
-                    >
-                      {t('branchWaves.cancelAction')}
-                    </Button>
-                  </div>
-                  {activeDocDiffPlan.drafts.length > 0 ? (
-                    <div className="space-y-2">
-                      {activeDocDiffPlan.drafts.map((draft) => {
-                        const selected = Boolean(docDeltaSelected[draft.taskId]);
-                        return (
-                          <div
-                            key={draft.taskId}
-                            className="rounded border border-border bg-background p-2 space-y-1.5"
-                          >
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                                <Button
-                                  type="button"
-                                  size="xs"
-                                  variant={selected ? 'secondary' : 'outline'}
-                                  aria-pressed={selected}
-                                  onClick={() =>
-                                    setDocDeltaSelected((prev) => ({
-                                      ...prev,
-                                      [draft.taskId]: !prev[draft.taskId],
-                                    }))
-                                  }
-                                >
-                                  {draft.branchName}
-                                </Button>
-                                <span className="text-muted-foreground truncate">
-                                  {draft.matchedReasons.join(' · ')}
-                                </span>
-                              </div>
-                              <Badge
-                                variant="outline"
-                                className="tabular-nums whitespace-nowrap shrink-0"
-                              >
-                                {t('branchWaves.turnsBadge', {
-                                  current: draft.currentTurnCount,
-                                  max: draft.currentMaxTurns,
-                                })}
-                              </Badge>
-                            </div>
-                            {selected ? (
-                              <Textarea
-                                rows={3}
-                                aria-label={t('branchWaves.docDeltaPromptLabel', {
-                                  branch: draft.branchName,
-                                })}
-                                className="text-xs font-mono"
-                                value={docDeltaPrompts[draft.taskId] ?? draft.suggestedPrompt}
-                                onChange={(e) =>
-                                  setDocDeltaPrompts((prev) => ({
-                                    ...prev,
-                                    [draft.taskId]: e.target.value,
-                                  }))
-                                }
-                              />
-                            ) : null}
-                          </div>
-                        );
-                      })}
-                      <div className="flex justify-end">
-                        <Button
-                          type="button"
-                          size="xs"
-                          disabled={
-                            dispatchDocDelta.isPending ||
-                            !activeDocDiffPlan.drafts.some((d) => docDeltaSelected[d.taskId])
-                          }
-                          onClick={() => void handleDispatchDocDelta(detail.wave.id)}
-                        >
-                          <Send className="h-3 w-3 mr-1" aria-hidden="true" />
-                          {dispatchDocDelta.isPending
-                            ? t('branchWaves.dispatchingDocDelta')
-                            : t('branchWaves.dispatchDocDelta', {
-                                count: activeDocDiffPlan.drafts.filter(
-                                  (d) => docDeltaSelected[d.taskId],
-                                ).length,
-                              })}
-                        </Button>
-                      </div>
-                    </div>
-                  ) : null}
-                </div>
+                <DocDiffPlanPanel
+                  plan={activeDocDiffPlan}
+                  selectedByTaskId={docDeltaSelected}
+                  promptsByTaskId={docDeltaPrompts}
+                  isDispatching={dispatchDocDelta.isPending}
+                  onToggleTask={(taskId) =>
+                    setDocDeltaSelected((prev) => ({
+                      ...prev,
+                      [taskId]: !prev[taskId],
+                    }))
+                  }
+                  onChangePrompt={(taskId, value) =>
+                    setDocDeltaPrompts((prev) => ({
+                      ...prev,
+                      [taskId]: value,
+                    }))
+                  }
+                  onDispatch={() => void handleDispatchDocDelta(detail.wave.id)}
+                  onDismiss={() => setDocDiffPlan(null)}
+                />
               ) : null}
 
               {viewMode === 'monitor' ? (
@@ -2098,69 +1971,22 @@ export function BranchWaveDialog({
                                   </div>
                                 ) : null}
 
-                                {(() => {
-                                  const verifyRes = verifyResultsByTask[task.id];
-                                  if (!verifyRes || verifyRes.waveId !== detail.wave.id)
-                                    return null;
-                                  const failed = verifyRes.failedCommand;
-                                  return (
-                                    <>
-                                      {verifyRes.lockfileChanged ? (
-                                        <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                                          <Badge
-                                            variant="outline"
-                                            className="whitespace-nowrap shrink-0"
-                                          >
-                                            {t('branchWaves.lockfileChanged')}
-                                          </Badge>
-                                        </div>
-                                      ) : null}
-                                      {failed ? (
-                                        <div className="rounded border border-destructive/40 bg-destructive/5 p-2 text-xs space-y-1">
-                                          <div className="font-medium text-destructive">
-                                            {t('branchWaves.verifyCommandFailed', {
-                                              code: failed.exitCode,
-                                              command: failed.command,
-                                            })}
-                                          </div>
-                                          {failed.output ? (
-                                            <pre className="max-h-24 overflow-y-auto whitespace-pre-wrap break-all font-mono text-[11px] text-muted-foreground">
-                                              {failed.output.slice(-600)}
-                                            </pre>
-                                          ) : null}
-                                        </div>
-                                      ) : null}
-                                      {(failed || verifyRes.outOfScopeFiles.length > 0) &&
-                                      task.executor === 'cloud-web' &&
-                                      task.cloudBinding?.tabId &&
-                                      task.cloudBinding.turnCount < task.cloudBinding.maxTurns ? (
-                                        <div className="pt-0.5">
-                                          <Button
-                                            type="button"
-                                            size="xs"
-                                            variant="outline"
-                                            disabled={
-                                              feedbackSendingTaskId === task.id ||
-                                              isGitActionPending
-                                            }
-                                            onClick={() =>
-                                              void handleFeedbackFailure(
-                                                detail.wave.id,
-                                                task.id,
-                                                task.branchName,
-                                              )
-                                            }
-                                          >
-                                            <Send className="h-3 w-3 mr-1" aria-hidden="true" />
-                                            {feedbackSendingTaskId === task.id
-                                              ? t('branchWaves.sendingFeedback')
-                                              : t('branchWaves.feedbackFailure')}
-                                          </Button>
-                                        </div>
-                                      ) : null}
-                                    </>
-                                  );
-                                })()}
+                                <TaskVerificationPanel
+                                  task={task}
+                                  snapshot={detail.taskVerifications?.[task.id]}
+                                  isFeedbackSending={feedbackSendingTaskId === task.id}
+                                  disableActions={isGitActionPending}
+                                  onOpenFullLog={(streamId, title) =>
+                                    setInspectedLogStream({ streamId, title })
+                                  }
+                                  onFeedbackFailure={() =>
+                                    void handleFeedbackFailure(
+                                      detail.wave.id,
+                                      task.id,
+                                      task.branchName,
+                                    )
+                                  }
+                                />
 
                                 {task.pendingApproval ? (
                                   <div className="rounded border border-destructive/40 bg-destructive/5 p-2.5 text-xs space-y-2">
@@ -2347,58 +2173,29 @@ export function BranchWaveDialog({
                                         type="button"
                                         size="xs"
                                         variant="outline"
-                                        disabled={isGitActionPending}
+                                        disabled={
+                                          isGitActionPending ||
+                                          task.status === 'verifying' ||
+                                          detail.taskVerifications?.[task.id]?.status === 'running'
+                                        }
                                         onClick={() => {
                                           const targetWaveId = detail.wave.id;
                                           setLocalError(null);
                                           setActionNotice(null);
                                           setPendingConfirm(null);
-                                          setVerifyingTask({
-                                            waveId: targetWaveId,
-                                            taskId: task.id,
-                                          });
-                                          void verifyTask
+                                          void startVerifyTask
                                             .mutateAsync({ waveId: targetWaveId, taskId: task.id })
-                                            .then((res) => {
-                                              const failed = res.commandResults.find(
-                                                (c) => c.exitCode !== 0 || c.timedOut,
-                                              );
-                                              setVerifyResultsByTask((prev) => ({
-                                                ...prev,
-                                                [task.id]: {
-                                                  waveId: targetWaveId,
-                                                  lockfileChanged: res.lockfileChanged,
-                                                  commandResults: res.commandResults,
-                                                  outOfScopeFiles: res.outOfScopeFiles,
-                                                  failedCommand: failed
-                                                    ? {
-                                                        command: failed.command,
-                                                        exitCode: failed.exitCode,
-                                                        output: failed.output,
-                                                      }
-                                                    : undefined,
-                                                },
-                                              }));
-                                            })
                                             .catch((err) => {
                                               setLocalError(
                                                 err instanceof Error ? err.message : String(err),
                                                 targetWaveId,
                                               );
-                                            })
-                                            .finally(() => {
-                                              setVerifyingTask((cur) =>
-                                                cur?.taskId === task.id &&
-                                                cur.waveId === targetWaveId
-                                                  ? null
-                                                  : cur,
-                                              );
                                             });
                                         }}
                                       >
                                         <ShieldCheck className="h-3 w-3 mr-1" aria-hidden="true" />
-                                        {verifyingTask?.waveId === detail.wave.id &&
-                                        verifyingTask.taskId === task.id
+                                        {task.status === 'verifying' ||
+                                        detail.taskVerifications?.[task.id]?.status === 'running'
                                           ? t('branchWaves.verifyingTask')
                                           : t('branchWaves.verifyTask')}
                                       </Button>
@@ -2630,6 +2427,13 @@ export function BranchWaveDialog({
           )}
         </div>
       </DialogContent>
+      <VerificationLogDialog
+        streamId={inspectedLogStream?.streamId ?? null}
+        fallbackTitle={inspectedLogStream?.title}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setInspectedLogStream(null);
+        }}
+      />
     </Dialog>
   );
 }

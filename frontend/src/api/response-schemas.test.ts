@@ -1,7 +1,7 @@
 /**
  * @file 验证核心前端响应契约 Schema 对服务端真实载荷与兼容边界的解析行为。
  * @implementation 覆盖 Extension、AgentCard 与 ConfigInfo 结构化响应校验，确保历史存储或非表单约束载荷不被误拒。
- * @updated 2026-12-23T01:35:00-08:00
+ * @updated 2026-12-26T12:42:00+08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -609,4 +609,46 @@ test('lspDocumentHighlightSchema and lspDocumentHighlightsResponseSchema validat
     }).success,
     false,
   );
+});
+
+test('logStreamMetaSchema and logStreamOutputPageSchema preserve forward-compatible fields with looseObject', async () => {
+  const { logStreamMetaSchema, logStreamOutputPageSchema } = await import('@shared/log-streams');
+  const meta = logStreamMetaSchema.parse({
+    streamId: 'ls_1234567890abcdef',
+    scopeKind: 'branch-task-verify',
+    scopeId: 'w1:t1',
+    title: 'Verify feat/a',
+    status: 'running',
+    steps: [
+      {
+        id: 'step-1',
+        index: 0,
+        total: 1,
+        label: 'npm test',
+        status: 'running',
+        startOffset: 0,
+        futureStepField: 'ok',
+      },
+    ],
+    activeStepIndex: 0,
+    totalChars: 42,
+    truncated: false,
+    createdAt: '2026-12-26T12:00:00Z',
+    updatedAt: '2026-12-26T12:00:01Z',
+    futureMetaField: 123,
+  });
+  assert.equal((meta as Record<string, unknown>).futureMetaField, 123);
+
+  const page = logStreamOutputPageSchema.parse({
+    streamId: 'ls_1234567890abcdef',
+    text: 'hello\n',
+    offset: 0,
+    nextOffset: null,
+    totalChars: 6,
+    truncated: false,
+    status: 'succeeded',
+    eof: true,
+    extra: 'kept',
+  });
+  assert.equal((page as Record<string, unknown>).extra, 'kept');
 });

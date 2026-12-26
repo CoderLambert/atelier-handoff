@@ -1,11 +1,15 @@
 /**
  * @file 订阅运行事件并刷新工作台数据，同时安全分发实时 UI 动作意图与通知。
  * @implementation 从游标建立 SSE，基于 TanStack Query meta.refreshOnSseReconnect predicate 执行重连全域刷新，按 hash 维护单次 dirtyAfterInflight 标记消除 180ms 忙等，并以重连水位线与空 lastEventId 边界保护弹窗/TTS 与事件投递。
- * @updated 2026-12-25T18:56:00-08:00
+ * @updated 2026-12-26T12:30:00+08:00
  */
 import { useEffect, useEffectEvent } from 'react';
 import { publishEditorExtensionsUpdatedEvent } from './editor-extensions/events-bus';
 import { publishLspDiagnosticsEvent, publishLspProgressEvent } from './lsp/events-bus';
+import {
+  notifyLogStreamSseReconnected,
+  publishLogStreamUpdatedEvent,
+} from '@/use-query/log-streams';
 import type { Query, QueryClient, QueryFilters, QueryKey } from '@tanstack/react-query';
 import { uiActionEventPayloadSchema, type UiActionEventPayload } from '@shared/actions';
 import type { RunEvent, RunStatus } from '@shared/types';
@@ -252,6 +256,7 @@ export function useRunEvents(client: QueryClient, cursor?: number, viewedSession
       minLiveEventId = Math.max(minLiveEventId, latest);
       if (hasOpenedOnce) {
         reconnectWatermarkMs = estimateServerNowMs();
+        notifyLogStreamSseReconnected();
       }
       hasOpenedOnce = true;
       refreshVisible();
@@ -262,6 +267,7 @@ export function useRunEvents(client: QueryClient, cursor?: number, viewedSession
       latest = resetCursor;
       minLiveEventId = resetCursor;
       reconnectWatermarkMs = estimateServerNowMs();
+      notifyLogStreamSseReconnected();
       refreshVisible();
     });
     source.addEventListener('lsp.diagnostics', (event) => {
@@ -276,6 +282,16 @@ export function useRunEvents(client: QueryClient, cursor?: number, viewedSession
     });
     source.addEventListener('branch_orchestration.updated', () => {
       schedule(branchWaveKeys.all);
+    });
+    source.addEventListener('log_stream.updated', (event) => {
+      try {
+        const parsed: unknown = JSON.parse((event as MessageEvent).data);
+        if (typeof parsed === 'object' && parsed !== null && 'payload' in parsed) {
+          publishLogStreamUpdatedEvent((parsed as { payload?: unknown }).payload);
+        }
+      } catch {
+        // Ignore malformed ephemeral log stream frames.
+      }
     });
     source.addEventListener('lsp.progress', (event) => {
       try {

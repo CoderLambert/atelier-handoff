@@ -1,7 +1,7 @@
 /**
  * @file 验证 API Studio 插件的端到端集成闭环（安装校验、真实 Tier 2 Worker、加密凭据、HTTP 代理、流式批量回归、SSRF 拦截、本地 Mock 与前端 React 激活渲染）。
  * @implementation 使用真实临时项目目录（含 OpenAPI YAML 与 Bruno 配置）、本地测试 HTTP 服务、SQLite Store、HostServiceContainer 与 ExtensionHost 子进程完成全链路回归。
- * @updated 2026-12-18T12:50:00-08:00
+ * @updated 2026-12-26T12:32:00+08:00
  */
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -468,6 +468,8 @@ paths:
           Switch: stubComponent as never,
           CodeViewer: ((p: { code: string }) => React.createElement('pre', null, p.code)) as never,
           CodeEditor: (p: { readonly value: string }) => React.createElement('pre', null, p.value),
+          LogStreamViewer: (p: { readonly text: string }) =>
+            React.createElement('pre', null, p.text),
           DiffBlock: stubComponent as never,
           SchemaViewer: stubComponent as never,
           FilePreview: stubComponent as never,

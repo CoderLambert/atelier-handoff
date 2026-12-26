@@ -1,7 +1,7 @@
 /**
  * @file 实现 M3 单分支隔离验收引擎（PreviewRunner）。
  * @implementation 复用 hardened LocalGit 与托管 worktree 根目录 realpath 防重叠校验，通过受控 git fetch 拉取远端分支（不泄露凭据提示），在项目外的独立临时 worktree 中检出目标分支，计算改动文件与 exclusivePaths 越界清单、检测 package-lock.json 漂移，并在最小白名单环境变量与独立进程组隔离的 ATELIER_DATA_DIR 中运行 verificationCommands，结束时强制清理临时工作树与数据目录。
- * @updated 2026-12-25T10:30:00-08:00
+ * @updated 2026-12-26T12:20:00+08:00
  */
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -170,13 +170,19 @@ export async function runIsolatedShellCommands(options: {
   commands: readonly string[];
   timeoutMs?: number;
   signal?: AbortSignal;
+  onCommandStart?: (index: number, command: string) => void;
+  onCommandOutput?: (index: number, command: string, chunk: string) => void;
+  onCommandFinish?: (index: number, result: VerificationCommandResult) => void;
 }): Promise<VerificationCommandResult[]> {
   const timeoutMs = options.timeoutMs ?? DEFAULT_COMMAND_TIMEOUT_MS;
   const results: VerificationCommandResult[] = [];
   const isolatedEnv = buildIsolatedCommandEnv(options.dataDir);
 
-  for (const command of options.commands) {
+  for (let index = 0; index < options.commands.length; index += 1) {
+    const command = options.commands[index];
+    if (!command) continue;
     options.signal?.throwIfAborted();
+    options.onCommandStart?.(index, command);
     const startedAt = Date.now();
     const res = await new Promise<VerificationCommandResult>((resolveResult) => {
       let output = '';
@@ -185,9 +191,13 @@ export async function runIsolatedShellCommands(options: {
       let forceKillTimer: ReturnType<typeof setTimeout> | null = null;
 
       const append = (chunk: Buffer | string) => {
-        output += chunk.toString();
+        const text = chunk.toString();
+        output += text;
         if (output.length > MAX_COMMAND_OUTPUT_CHARS) {
           output = output.slice(output.length - MAX_COMMAND_OUTPUT_CHARS);
+        }
+        if (text) {
+          options.onCommandOutput?.(index, command, text);
         }
       };
 
@@ -243,6 +253,7 @@ export async function runIsolatedShellCommands(options: {
     });
 
     results.push(res);
+    options.onCommandFinish?.(index, res);
     if (res.exitCode !== 0) break;
   }
 
@@ -263,6 +274,16 @@ export interface BranchPreviewVerificationInput {
   readonly verificationCommands: readonly string[];
   readonly commandTimeoutMs?: number;
   readonly signal?: AbortSignal;
+  readonly onCheckoutOutput?: (message: string) => void;
+  readonly onCheckoutFinish?: (info: {
+    headCommit: string;
+    changedFiles: string[];
+    outOfScopeFiles: string[];
+    lockfileChanged: boolean;
+  }) => void;
+  readonly onCommandStart?: (index: number, command: string) => void;
+  readonly onCommandOutput?: (index: number, command: string, chunk: string) => void;
+  readonly onCommandFinish?: (index: number, result: VerificationCommandResult) => void;
 }
 
 export interface BranchPreviewVerificationResult {
@@ -430,6 +451,12 @@ export async function runBranchPreviewVerification(
   try {
     await git.run(['worktree', 'add', '--detach', worktreePath, headCommit]);
     worktreeAdded = true;
+    input.onCheckoutFinish?.({
+      headCommit,
+      changedFiles,
+      outOfScopeFiles,
+      lockfileChanged,
+    });
 
     if (input.verificationCommands.length > 0) {
       linkedNodeModulesPath = await linkRepoNodeModulesIfReusable(
@@ -437,12 +464,18 @@ export async function runBranchPreviewVerification(
         worktreePath,
         lockfileChanged,
       ).catch(() => null);
+      if (linkedNodeModulesPath) {
+        input.onCheckoutOutput?.('Linked workspace node_modules into isolated preview worktree.');
+      }
       commandResults = await runIsolatedShellCommands({
         cwd: worktreePath,
         dataDir: isolatedDataDir,
         commands: input.verificationCommands,
         timeoutMs: input.commandTimeoutMs,
         signal: input.signal,
+        onCommandStart: input.onCommandStart,
+        onCommandOutput: input.onCommandOutput,
+        onCommandFinish: input.onCommandFinish,
       });
     }
   } finally {

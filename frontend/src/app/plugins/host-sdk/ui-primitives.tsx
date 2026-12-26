@@ -1,7 +1,7 @@
 /**
  * @file 为 Tier 2 受信宿主扩展提供类型安全的原生 Atelier UI 原语适配器集合。
  * @implementation 将宿主共享的 DiffBlock、CodeViewer、CodeEditor、SchemaViewer、FilePreview、Button、Badge、Input、Switch 包装为满足 AtelierHostUiPrimitives 契约的冻结对象，避免双重类型断言并保持 shared 层零 React 依赖。
- * @updated 2026-12-23T20:14:00-08:00
+ * @updated 2026-12-26T12:30:00+08:00
  */
 import { Fragment, lazy, Suspense, type ReactNode } from 'react';
 import { Group, Panel, Separator } from 'react-resizable-panels';
@@ -18,6 +18,7 @@ import { CodeEditor } from '@components/code/code-editor';
 import { CodeViewer } from '@components/code/code-viewer';
 import { SchemaViewer } from '@components/code/schema-viewer';
 import { DiffBlock } from '@components/code/diff-block';
+import { LogStreamViewer } from '@components/log-stream';
 import type { PreviewFile } from '@components/preview/file-utils';
 import { Badge } from '@components/ui/badge';
 import { Button } from '@components/ui/button';
@@ -198,7 +199,9 @@ function HostPluginSplitPane({
             <Separator
               id={`split-sep-${pane.id}`}
               className={separatorClass}
-              aria-label={t(isHorizontal ? 'splitPane.resizeHorizontal' : 'splitPane.resizeVertical')}
+              aria-label={t(
+                isHorizontal ? 'splitPane.resizeHorizontal' : 'splitPane.resizeVertical',
+              )}
             />
           ) : null}
           <Panel
@@ -221,6 +224,7 @@ export const HOST_UI_COMPONENTS: Readonly<AtelierHostUiPrimitives> = Object.free
   CodeEditor,
   SchemaViewer,
   FilePreview: HostPluginFilePreview,
+  LogStreamViewer,
   Button: HostPluginButton,
   Badge: HostPluginBadge,
   Input: HostPluginInput,

@@ -1,7 +1,7 @@
 /**
  * @file 实现 M3 多分支 Dry-Run 预合并、Checkpoint 安全合并与 git revert -m 1 回滚协调器（MergeCoordinator）。
  * @implementation 所有预合并均在托管目录的临时分离 worktree 中完成，零污染主仓库；真实合并与 revert 回滚开启 userCommitConfig 并前置校验提交身份/签名偏好，合并前强制校验干净工作区、父分支检出状态与 Dry-Run 绿灯，落盘 checkpointCommit 后再顺序 --no-ff 合并；回滚默认采用非破坏性 git revert -m 1，对已推送提交强制阻止 reset --hard。
- * @updated 2026-12-26T11:39:00+08:00
+ * @updated 2026-12-26T12:20:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { mkdir, rm, unlink } from 'node:fs/promises';
@@ -35,6 +35,11 @@ export interface DryRunMergeWaveInput {
   readonly runIntegrationCommands?: readonly string[];
   readonly commandTimeoutMs?: number;
   readonly signal?: AbortSignal;
+  readonly onMergeEntry?: (entry: MergeMatrixEntry) => void;
+  readonly onMergeMatrixFinish?: (entries: readonly MergeMatrixEntry[]) => void;
+  readonly onCommandStart?: (index: number, command: string) => void;
+  readonly onCommandOutput?: (index: number, command: string, chunk: string) => void;
+  readonly onCommandFinish?: (index: number, result: VerificationCommandResult) => void;
 }
 
 export interface DryRunMergeWaveResult {
@@ -233,13 +238,15 @@ export async function dryRunMergeWave(input: DryRunMergeWaveInput): Promise<DryR
           '--end-of-options',
           target.headCommit,
         ]);
-        entries.push({
+        const entry: MergeMatrixEntry = {
           taskId: target.taskId,
           branchName: target.branchName,
           headCommit: target.headCommit,
           ok: true,
           conflictedFiles: [],
-        });
+        };
+        entries.push(entry);
+        input.onMergeEntry?.(entry);
       } catch (error) {
         const conflictedOut = await wtGit
           .text(['diff', '--name-only', '--diff-filter=U'])
@@ -249,16 +256,19 @@ export async function dryRunMergeWave(input: DryRunMergeWaveInput): Promise<DryR
           .map((line) => line.trim())
           .filter(Boolean);
         await wtGit.run(['merge', '--abort']).catch(() => undefined);
-        entries.push({
+        const entry: MergeMatrixEntry = {
           taskId: target.taskId,
           branchName: target.branchName,
           headCommit: target.headCommit,
           ok: false,
           conflictedFiles,
           message: error instanceof Error ? error.message : 'merge conflict',
-        });
+        };
+        entries.push(entry);
+        input.onMergeEntry?.(entry);
       }
     }
+    input.onMergeMatrixFinish?.(entries);
 
     const allMergedCleanly = entries.every((entry) => entry.ok);
     if (
@@ -277,6 +287,9 @@ export async function dryRunMergeWave(input: DryRunMergeWaveInput): Promise<DryR
         commands: input.runIntegrationCommands,
         timeoutMs: input.commandTimeoutMs,
         signal: input.signal,
+        onCommandStart: input.onCommandStart,
+        onCommandOutput: input.onCommandOutput,
+        onCommandFinish: input.onCommandFinish,
       });
     }
   } finally {

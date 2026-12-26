@@ -1,7 +1,7 @@
 /**
  * @file 定义应用标题、语言偏好和共享错误词条。
  * @implementation 用成对的简体中文与英文文本覆盖跨功能的提示。
- * @updated 2026-11-22T22:58:24+08:00
+ * @updated 2026-12-26T12:30:00+08:00
  */
 export const common = {
   'app.title': ['atelier. — 把决定留给你', 'atelier. — The decisions are yours'],

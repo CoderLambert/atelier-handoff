@@ -1,9 +1,11 @@
 /**
- * @file 装配并行分支编排工作台运行时、独立后台调度器、主会话极简 MCP 工具与瞬态 SSE 事件同步。
- * @implementation 协调 BranchOrchestrationService、BranchWaveScheduler、Runner MCP 宿主接口、HTTP 路由与优雅停机，保持 server/app.ts 精简并通过既有的 ephemeral SSE 通道广播状态变化。
- * @updated 2026-12-23T05:42:00-08:00
+ * @file 装配并行分支编排工作台运行时、通用任务日志流（LogStream）、独立后台调度器、主会话极简 MCP 工具与瞬态 SSE 事件同步。
+ * @implementation 协调 LogStreamService、BranchOrchestrationService、BranchWaveScheduler、Runner MCP 宿主接口、HTTP 路由与优雅停机，保持 server/app.ts 精简并通过既有的 ephemeral SSE 通道广播状态与实时日志增量信标。
+ * @updated 2026-12-26T12:20:00+08:00
  */
+import { join } from 'node:path';
 import { createBranchOrchestrationRoutes } from '#server/http/branch-orchestration/routes.js';
+import { createLogStreamRoutes } from '#server/http/log-streams/routes.js';
 import {
   createBranchOrchestrationService,
   createBranchWaveScheduler,
@@ -11,10 +13,15 @@ import {
   type BranchWaveScheduler,
 } from '#server/modules/branch-orchestration/index.js';
 import { readWorktreeRootSettings } from '#server/modules/git/index.js';
+import {
+  createLogStreamService,
+  type LogStreamService,
+} from '#server/modules/log-streams/index.js';
 import type { BranchOrchestrationToolService } from '#server/modules/runs/mcp-tools/types.js';
 import type { Store } from '#server/store.js';
 
 export interface BranchOrchestrationRuntime {
+  readonly logStreams: LogStreamService;
   readonly service: BranchOrchestrationService;
   readonly scheduler: BranchWaveScheduler;
   readonly mcpHost: BranchOrchestrationToolService;
@@ -41,8 +48,23 @@ export function createBranchOrchestrationRuntime({
     }
   };
 
+  const logStreams = createLogStreamService({
+    storageDir: join(store.directory, 'log-streams'),
+    onUpdate: (payload) => {
+      try {
+        store.events.emit('ephemeral', {
+          type: 'log_stream.updated',
+          payload,
+        });
+      } catch {
+        /* Ignore ephemeral SSE broadcast errors during shutdown. */
+      }
+    },
+  });
+
   const service = createBranchOrchestrationService({
     repo: store.repos.branchOrchestration,
+    logStreams,
     resolveProjectRoot,
     resolveWorktreeRoot: () => readWorktreeRootSettings(store).effectiveRoot,
     hooks: {
@@ -134,9 +156,13 @@ export function createBranchOrchestrationRuntime({
   };
   if (runner) runner.branchOrchestration = mcpHost;
 
-  const route = createBranchOrchestrationRoutes(service, { scheduler });
+  const logStreamRoute = createLogStreamRoutes(logStreams);
+  const orchestrationRoute = createBranchOrchestrationRoutes(service, { scheduler });
+  const route: ReturnType<typeof createBranchOrchestrationRoutes> = (ctx) =>
+    logStreamRoute(ctx) || orchestrationRoute(ctx);
 
   return {
+    logStreams,
     service,
     scheduler,
     mcpHost,
@@ -145,7 +171,7 @@ export function createBranchOrchestrationRuntime({
       if (runner && runner.branchOrchestration === mcpHost) {
         runner.branchOrchestration = undefined;
       }
-      await scheduler.stop();
+      await Promise.all([scheduler.stop(), logStreams.close()]);
     },
   };
 }

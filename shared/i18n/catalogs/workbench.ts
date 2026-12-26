@@ -1,7 +1,7 @@
 /**
  * @file 定义工作区、会话导航、统一快捷入口与高危确认的双语词条。
  * @implementation 词条通过稳定语义键与动态参数映射到工作区视图、快捷入口浮层及运行状态反馈。
- * @updated 2026-12-03T21:17:00+08:00
+ * @updated 2026-12-26T12:30:00+08:00
  */
 export const workbench = {
   'section.runs': ['执行记录', 'Runs'],
@@ -166,4 +166,26 @@ export const workbench = {
   'quickActions.gitView.history': ['分支与提交', 'History'],
   'quickActions.gitView.worktrees': ['工作树', 'Worktrees'],
   'quickActions.reason.taskPaused': ['该任务已暂停', 'Task is paused'],
+  'logStream.status.running': ['运行中', 'Running'],
+  'logStream.status.succeeded': ['已通过', 'Passed'],
+  'logStream.status.failed': ['失败', 'Failed'],
+  'logStream.status.cancelled': ['已取消', 'Cancelled'],
+  'logStream.cancel': ['停止', 'Stop'],
+  'logStream.cancelling': ['停止中…', 'Stopping…'],
+  'logStream.viewFullLog': ['完整日志', 'Full log'],
+  'logStream.progressAria': ['任务步骤执行进度', 'Task step progress'],
+  'logStream.retry': ['重试读取', 'Retry'],
+  'logStream.waitingOutput': ['正在等待终端输出…', 'Waiting for terminal output…'],
+  'logStream.emptyOutput': ['暂无日志输出', 'No log output'],
+  'logStream.noFilterMatch': ['没有匹配的日志行', 'No matching log lines'],
+  'logStream.truncated': ['日志已达上限截断', 'Log truncated at limit'],
+  'logStream.errorsOnly': ['仅看错误', 'Errors only'],
+  'logStream.copy': ['复制', 'Copy'],
+  'logStream.copied': ['已复制', 'Copied'],
+  'logStream.download': ['下载 .log', 'Download .log'],
+  'logStream.allSteps': ['全部步骤 ({{count}})', 'All steps ({{count}})'],
+  'logStream.searchPlaceholder': ['搜索过滤日志内容…', 'Filter log lines…'],
+  'logStream.lineCount': ['{{count}} 行', '{{count}} lines'],
+  'logStream.outputAria': ['实时任务终端日志输出', 'Live task terminal output'],
+  'logStream.jumpToLatest': ['回到最新', 'Jump to latest'],
 } as const;

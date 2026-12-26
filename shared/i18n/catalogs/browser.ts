@@ -1,7 +1,7 @@
 /**
  * @file 定义浏览器视图和下载记录的双语文案。
  * @implementation 在同一词条中提供中英文，支持项目状态、辅助名称和进度参数。
- * @updated 2026-12-25T19:12:00-08:00
+ * @updated 2026-12-26T12:30:00+08:00
  */
 export const browser = {
   'desktop.label': ['桌面浏览器', 'Desktop browser'],
@@ -623,6 +623,17 @@ export const browser = {
   'branchWaves.branchGroupAll': ['全部分组 ({{count}})', 'All groups ({{count}})'],
   'branchWaves.copyBranchName': ['复制分支名：{{branch}}', 'Copy branch name: {{branch}}'],
   'branchWaves.branchNameCopied': ['已复制分支名', 'Branch copied'],
+  'branchWaves.viewVerificationLog': ['查看验收日志', 'View verification log'],
+  'branchWaves.verificationLogDialogTitle': [
+    '实时验收进度与终端日志',
+    'Verification Progress & Terminal Logs',
+  ],
+  'branchWaves.verificationLogDialogDesc': [
+    '验收在独立托管工作树后台执行，关闭弹窗不会中断运行。',
+    'Verification runs in an isolated managed worktree in the background; closing this dialog will not interrupt it.',
+  ],
+  'branchWaves.closeLogDialog': ['关闭日志窗口', 'Close'],
+  'branchWaves.dryRunLogTitle': ['预合并检测（{{branch}}）', 'Dry-Run merge ({{branch}})'],
   'cloudSessions.entryUrlPlaceholder': [
     'https://gemini.google.com/app',
     'https://gemini.google.com/app',

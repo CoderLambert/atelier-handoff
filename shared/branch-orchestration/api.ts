@@ -1,10 +1,11 @@
 /**
  * @file 定义并行分支编排服务与 HTTP 接口的请求与响应 Zod 契约。
  * @implementation 供服务端 HTTP 路由、服务层与前端 typed API client 共用，保证波次创建、任务编辑、Preflight 校验与云端批量发射的类型一致。
- * @updated 2026-12-25T10:15:00-08:00
+ * @updated 2026-12-26T12:20:00+08:00
  */
 import { z } from 'zod';
 import { desktopBrowserUrlSchema } from '../desktop/browser.js';
+import { logStreamMetaSchema, logStreamStatusSchema } from '../log-streams/index.js';
 import {
   branchTaskCardSchema,
   actionableEventSchema,
@@ -65,26 +66,7 @@ export const launchWaveCloudTasksRequestSchema = z.strictObject({
 });
 export type LaunchWaveCloudTasksRequest = z.infer<typeof launchWaveCloudTasksRequestSchema>;
 
-export const branchWaveDetailSchema = z.strictObject({
-  wave: orchestrationWaveSchema,
-  tasks: z.array(branchTaskCardSchema),
-  conflicts: z.array(pathConflictSchema),
-});
-export type BranchWaveDetail = z.infer<typeof branchWaveDetailSchema>;
-
-export const branchWaveListResponseSchema = z.strictObject({
-  waves: z.array(orchestrationWaveSchema),
-});
-export type BranchWaveListResponse = z.infer<typeof branchWaveListResponseSchema>;
-
-export const launchWaveCloudTasksResponseSchema = z.strictObject({
-  preflight: gitPreflightResultSchema,
-  results: z.array(cloudSessionLaunchResultItemSchema),
-  detail: branchWaveDetailSchema,
-});
-export type LaunchWaveCloudTasksResponse = z.infer<typeof launchWaveCloudTasksResponseSchema>;
-
-export const verificationCommandResultSchema = z.strictObject({
+export const verificationCommandResultSchema = z.looseObject({
   command: z.string(),
   exitCode: z.int(),
   timedOut: z.boolean(),
@@ -92,6 +74,68 @@ export const verificationCommandResultSchema = z.strictObject({
   output: z.string(),
 });
 export type VerificationCommandResult = z.infer<typeof verificationCommandResultSchema>;
+
+export const mergeMatrixEntrySchema = z.looseObject({
+  taskId: z.string(),
+  branchName: z.string(),
+  headCommit: z.string(),
+  ok: z.boolean(),
+  conflictedFiles: z.array(z.string()),
+  message: z.string().optional(),
+});
+export type MergeMatrixEntry = z.infer<typeof mergeMatrixEntrySchema>;
+
+export const taskVerificationSnapshotSchema = z.looseObject({
+  taskId: z.string(),
+  waveId: z.string(),
+  streamId: z.string(),
+  status: logStreamStatusSchema,
+  headCommit: z.string().optional(),
+  outOfScopeFiles: z.array(z.string()),
+  lockfileChanged: z.boolean(),
+  commandResults: z.array(verificationCommandResultSchema),
+  failedCommand: verificationCommandResultSchema.optional(),
+  error: z.string().optional(),
+  startedAt: z.string(),
+  finishedAt: z.string().optional(),
+});
+export type TaskVerificationSnapshot = z.infer<typeof taskVerificationSnapshotSchema>;
+
+export const waveDryRunSnapshotSchema = z.looseObject({
+  waveId: z.string(),
+  streamId: z.string(),
+  status: logStreamStatusSchema,
+  ok: z.boolean().optional(),
+  parentBranch: z.string(),
+  parentHead: z.string().optional(),
+  entries: z.array(mergeMatrixEntrySchema),
+  integrationResults: z.array(verificationCommandResultSchema),
+  error: z.string().optional(),
+  startedAt: z.string(),
+  finishedAt: z.string().optional(),
+});
+export type WaveDryRunSnapshot = z.infer<typeof waveDryRunSnapshotSchema>;
+
+export const branchWaveDetailSchema = z.looseObject({
+  wave: orchestrationWaveSchema,
+  tasks: z.array(branchTaskCardSchema),
+  conflicts: z.array(pathConflictSchema),
+  taskVerifications: z.record(z.string(), taskVerificationSnapshotSchema).optional(),
+  latestDryRun: waveDryRunSnapshotSchema.nullable().optional(),
+});
+export type BranchWaveDetail = z.infer<typeof branchWaveDetailSchema>;
+
+export const branchWaveListResponseSchema = z.looseObject({
+  waves: z.array(orchestrationWaveSchema),
+});
+export type BranchWaveListResponse = z.infer<typeof branchWaveListResponseSchema>;
+
+export const launchWaveCloudTasksResponseSchema = z.looseObject({
+  preflight: gitPreflightResultSchema,
+  results: z.array(cloudSessionLaunchResultItemSchema),
+  detail: branchWaveDetailSchema,
+});
+export type LaunchWaveCloudTasksResponse = z.infer<typeof launchWaveCloudTasksResponseSchema>;
 
 export const verifyBranchTaskRequestSchema = z.strictObject({
   remoteName: z.string().trim().min(1).max(128).optional(),
@@ -101,8 +145,9 @@ export const verifyBranchTaskRequestSchema = z.strictObject({
 });
 export type VerifyBranchTaskRequest = z.infer<typeof verifyBranchTaskRequestSchema>;
 
-export const verifyBranchTaskResponseSchema = z.strictObject({
+export const verifyBranchTaskResponseSchema = z.looseObject({
   ok: z.boolean(),
+  streamId: z.string().optional(),
   task: branchTaskCardSchema,
   detail: branchWaveDetailSchema,
   headCommit: z.string(),
@@ -115,15 +160,13 @@ export const verifyBranchTaskResponseSchema = z.strictObject({
 });
 export type VerifyBranchTaskResponse = z.infer<typeof verifyBranchTaskResponseSchema>;
 
-export const mergeMatrixEntrySchema = z.strictObject({
-  taskId: z.string(),
-  branchName: z.string(),
-  headCommit: z.string(),
-  ok: z.boolean(),
-  conflictedFiles: z.array(z.string()),
-  message: z.string().optional(),
+export const startVerifyBranchTaskResponseSchema = z.looseObject({
+  started: z.boolean(),
+  streamId: z.string(),
+  meta: logStreamMetaSchema,
+  detail: branchWaveDetailSchema,
 });
-export type MergeMatrixEntry = z.infer<typeof mergeMatrixEntrySchema>;
+export type StartVerifyBranchTaskResponse = z.infer<typeof startVerifyBranchTaskResponseSchema>;
 
 export const dryRunMergeWaveRequestSchema = z.strictObject({
   taskIds: z.array(z.string().trim().min(1)).max(24).optional(),
@@ -133,14 +176,23 @@ export const dryRunMergeWaveRequestSchema = z.strictObject({
 });
 export type DryRunMergeWaveRequest = z.infer<typeof dryRunMergeWaveRequestSchema>;
 
-export const dryRunMergeWaveResponseSchema = z.strictObject({
+export const dryRunMergeWaveResponseSchema = z.looseObject({
   ok: z.boolean(),
+  streamId: z.string().optional(),
   parentBranch: z.string(),
   parentHead: z.string(),
   entries: z.array(mergeMatrixEntrySchema),
   integrationResults: z.array(verificationCommandResultSchema),
 });
 export type DryRunMergeWaveResponse = z.infer<typeof dryRunMergeWaveResponseSchema>;
+
+export const startDryRunMergeWaveResponseSchema = z.looseObject({
+  started: z.boolean(),
+  streamId: z.string(),
+  meta: logStreamMetaSchema,
+  detail: branchWaveDetailSchema,
+});
+export type StartDryRunMergeWaveResponse = z.infer<typeof startDryRunMergeWaveResponseSchema>;
 
 export const mergeWaveRequestSchema = z.strictObject({
   taskIds: z.array(z.string().trim().min(1)).max(24).optional(),
