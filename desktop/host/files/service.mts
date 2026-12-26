@@ -54,6 +54,25 @@ async function readBoundedBytes(response: Response, maxBytes: number): Promise<B
   return Buffer.concat(chunks, total);
 }
 
+async function writeAtomically(
+  targetPath: string,
+  tempPrefix: string,
+  data: Buffer | string,
+  assertCurrentConnection: () => void,
+): Promise<void> {
+  const staged = join(dirname(targetPath), `${tempPrefix}-${randomUUID()}`);
+  try {
+    await writeFile(staged, data, { flag: 'wx', mode: 0o600 });
+    assertCurrentConnection();
+    await rename(staged, targetPath);
+  } catch (error) {
+    await rm(staged, { force: true }).catch(() => {});
+    if (error instanceof Error && 'code' in error)
+      throw new Error(desktopT('host.files.saveFailed'), { cause: error });
+    throw error;
+  }
+}
+
 export function createNativeFileActionsService() {
   const copies = new Map<string, string>();
 
@@ -96,19 +115,9 @@ export function createNativeFileActionsService() {
       throw new Error(desktopT('host.files.readFailed'), { cause: `HTTP ${response.status}` });
     const bytes = await readBoundedBytes(response, MAX_ARTIFACT_BYTES);
     const targetPath = result.filePath;
-    const staged = join(dirname(targetPath), `.atelier-save-${randomUUID()}`);
-    try {
-      await writeFile(staged, bytes, { flag: 'wx', mode: 0o600 });
-      assertCurrentConnection();
-      await rename(staged, targetPath);
-      copies.set(input.id, targetPath);
-      return true;
-    } catch (error) {
-      await rm(staged, { force: true }).catch(() => {});
-      if (error instanceof Error && 'code' in error)
-        throw new Error(desktopT('host.files.saveFailed'), { cause: error });
-      throw error;
-    }
+    await writeAtomically(targetPath, '.atelier-save', bytes, assertCurrentConnection);
+    copies.set(input.id, targetPath);
+    return true;
   }
 
   async function revealArtifact(id: string, assertCurrentConnection: () => void): Promise<boolean> {
@@ -199,19 +208,13 @@ export function createNativeFileActionsService() {
       runtime: 'connected',
       timestamp: new Date().toISOString(),
     };
-    const targetPath = result.filePath;
-    const staged = join(dirname(targetPath), `.atelier-diag-${randomUUID()}`);
-    try {
-      await writeFile(staged, JSON.stringify(info, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
-      assertCurrentConnection();
-      await rename(staged, targetPath);
-      return true;
-    } catch (error) {
-      await rm(staged, { force: true }).catch(() => {});
-      if (error instanceof Error && 'code' in error)
-        throw new Error(desktopT('host.files.saveFailed'), { cause: error });
-      throw error;
-    }
+    await writeAtomically(
+      result.filePath,
+      '.atelier-diag',
+      JSON.stringify(info, null, 2) + '\n',
+      assertCurrentConnection,
+    );
+    return true;
   }
 
   return {
