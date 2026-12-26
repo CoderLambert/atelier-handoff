@@ -1,7 +1,7 @@
 /**
  * @file 校验只读压缩包目录/条目流、PPTX 幻灯片解析与 500 MiB 原始文件流边界。
  * @implementation 使用内存生成的真实 ZIP / TAR.GZ / PPTX 夹具，覆盖列表、单条目安全流式读取（CSP + nosniff）、路径穿越拒绝与 PPTX 文本/表格/备注/图片解析。
- * @updated 2026-12-26T02:10:00-06:00
+ * @updated 2026-12-26T02:20:00-06:00
  */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -17,7 +17,6 @@ import {
   listProjectArchiveEntries,
   normalizeSafeArchiveEntryPath,
 } from '#server/infra/archives/archive-preview.js';
-import { parsePaxRecords } from '#server/infra/archives/archive-tar.js';
 import { buildArchiveTree } from '../frontend/src/components/preview/pro-archive-utils.js';
 import {
   DEFAULT_MAX_RAW_FILE_BYTES,
@@ -328,15 +327,6 @@ with tarfile.open(tp, 'w:gz') as tf:
   });
 
   it('decodes multi-byte UTF-8 PAX CJK filenames and GNU LongLink paths accurately', async () => {
-    const paxLine = 'path=文档/平台产品介绍.md\n';
-    const byteLen =
-      Buffer.byteLength(paxLine, 'utf8') +
-      String(Buffer.byteLength(paxLine, 'utf8') + 3).length +
-      1;
-    const paxBuf = Buffer.from(`${byteLen} ${paxLine}`, 'utf8');
-    const parsed = parsePaxRecords(paxBuf);
-    assert.equal(parsed.path, '文档/平台产品介绍.md');
-
     const dir = makeTempDir();
     try {
       const tarGzPath = join(dir, 'unicode-pax.tar.gz');

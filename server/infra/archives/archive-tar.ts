@@ -1,12 +1,17 @@
 /**
- * @file 只读 TAR / TAR.GZ 流式扫描与单条目提取实现。
- * @implementation 支持 USTAR、GNU base-256、GNU LongLink 与字节精确 UTF-8 PAX 扩展路径，跳过符号链接并强制元数据、累计解压与单条目体积上限。
- * @updated 2026-12-26T02:10:00-06:00
+ * @file 基于成熟 tar-stream 的公共 TAR / TAR.GZ / TAR.XZ 流式扫描与安全解包基础设施。
+ * @implementation 使用 tar-stream 统一替代手写 512B USTAR/GNU base-256/GNU LongLink/PAX 头解析，严格保留 gunzip 与 xz -dc 外部流式解压管道、子进程退出码/stderr 校验、防 Zip-Slip/符号链接与硬链接拦截，以及条目数与字节预算上限即刻熔断。
+ * @updated 2026-12-26T02:25:00-06:00
  */
+import { spawn } from 'node:child_process';
+import { createReadStream, createWriteStream } from 'node:fs';
+import { mkdir } from 'node:fs/promises';
+import { dirname, normalize, posix, resolve } from 'node:path';
 import { Transform, type Readable } from 'node:stream';
-import { posix } from 'node:path';
 import { createGunzip } from 'node:zlib';
+import tarStream, { type Header as TarHeader } from 'tar-stream';
 import { AppError } from '#shared/errors.js';
+import { isPathInside } from '#server/infra/platform/path.js';
 import {
   MAX_ARCHIVE_ENTRIES,
   MAX_ARCHIVE_ENTRY_BYTES,
@@ -16,57 +21,99 @@ import {
   type ArchiveListingResult,
 } from './archive-common.js';
 
-const TAR_BLOCK_SIZE = 512;
-export const MAX_TAR_SPECIAL_HEADER_BYTES = 64 * 1024;
 export const MAX_TAR_DECOMPRESSED_BYTES = 512 * 1024 * 1024;
+export const MAX_TAR_EXTRACT_ENTRIES = 10_000;
 
-function readTarString(buf: Buffer, offset: number, length: number): string {
-  const slice = buf.subarray(offset, offset + length);
-  const zero = slice.indexOf(0);
-  return slice.subarray(0, zero === -1 ? slice.length : zero).toString('utf8');
+interface DrainableEntryStream {
+  once(event: 'end', listener: () => void): unknown;
+  resume(): unknown;
 }
 
-function readTarNumber(buf: Buffer, offset: number, length: number): number {
-  const first = buf[offset] ?? 0;
-  // GNU base-256 positive integer encoding (high bit 0x80 set, sign bit 0x40 clear).
-  if ((first & 0x80) !== 0) {
-    if ((first & 0x40) !== 0) return 0;
-    let value = first & 0x3f;
-    for (let i = 1; i < length; i += 1) {
-      value = value * 256 + (buf[offset + i] ?? 0);
-      if (!Number.isSafeInteger(value)) return 0;
-    }
-    return value;
+export function sanitizeArchiveEntryPath(rawPath: string, stripComponents = 0): string | null {
+  const normalizedPosix = rawPath.replace(/\\/gu, '/');
+  if (normalizedPosix.includes('\0')) {
+    throw new AppError('INVALID_INPUT', `归档包含非法空字节路径: ${rawPath}`, 400);
   }
-  const raw = readTarString(buf, offset, length).trim();
-  if (!raw) return 0;
-  const parsed = Number.parseInt(raw, 8);
-  return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : 0;
+  if (normalizedPosix.startsWith('/') || /^[a-zA-Z]:/u.test(normalizedPosix)) {
+    throw new AppError('INVALID_INPUT', `归档包含越界绝对路径: ${rawPath}`, 400);
+  }
+  const rawSegments = normalizedPosix.split('/').filter((s) => s.length > 0 && s !== '.');
+  if (rawSegments.some((s) => s === '..')) {
+    throw new AppError('INVALID_INPUT', `归档包含路径穿越条目: ${rawPath}`, 400);
+  }
+  const stripped = stripComponents > 0 ? rawSegments.slice(stripComponents) : rawSegments;
+  if (stripped.length === 0) return null;
+  const normalized = normalize(stripped.join('/')).replace(/\\/gu, '/');
+  if (normalized === '..' || normalized.startsWith('../') || normalized.includes('/../')) {
+    throw new AppError('INVALID_INPUT', `归档包含路径穿越条目: ${rawPath}`, 400);
+  }
+  return normalized;
 }
 
-// POSIX.1-2001 PAX records count UTF-8 bytes; slice strictly by Buffer byte offsets.
-export function parsePaxRecords(data: Buffer): Record<string, string> {
-  const out: Record<string, string> = {};
-  let cursor = 0;
-  while (cursor < data.length) {
-    const space = data.indexOf(0x20, cursor);
-    if (space === -1) break;
-    const lenStr = data.subarray(cursor, space).toString('ascii');
-    const length = Number.parseInt(lenStr, 10);
-    if (!Number.isFinite(length) || length <= space - cursor + 1) break;
-    const recordEnd = Math.min(cursor + length, data.length);
-    const payloadEnd =
-      recordEnd > space + 1 && data[recordEnd - 1] === 0x0a ? recordEnd - 1 : recordEnd;
-    const recordBuf = data.subarray(space + 1, payloadEnd);
-    const eq = recordBuf.indexOf(0x3d);
-    if (eq !== -1) {
-      const key = recordBuf.subarray(0, eq).toString('utf8');
-      const value = recordBuf.subarray(eq + 1).toString('utf8');
-      out[key] = value;
-    }
-    cursor += length;
+function toChunkBuffer(chunk: unknown): Buffer {
+  if (Buffer.isBuffer(chunk)) return chunk;
+  if (chunk instanceof Uint8Array) {
+    return Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
   }
-  return out;
+  return Buffer.from(String(chunk));
+}
+
+function drainEntryStream(stream: DrainableEntryStream, next: (err?: Error | null) => void): void {
+  stream.once('end', () => next());
+  stream.resume();
+}
+
+function toTarError(err: unknown): AppError {
+  if (err instanceof AppError) return err;
+  const msg = err instanceof Error ? err.message : String(err);
+  return new AppError('INVALID_INPUT', `Tarball 数据块不完整或已损坏: ${msg}`, 400);
+}
+
+function resolveTarEntrySize(header: TarHeader): number {
+  const size = header.size;
+  if (!Number.isSafeInteger(size) || size < 0) {
+    throw new AppError('INVALID_INPUT', 'Tarball 条目大小非法。', 400);
+  }
+  return size;
+}
+
+function resolveTarEntryMtimeMs(header: TarHeader): number {
+  if (header.mtime instanceof Date && Number.isFinite(header.mtime.getTime())) {
+    return header.mtime.getTime();
+  }
+  return 0;
+}
+
+function isTarDirectory(header: TarHeader): boolean {
+  return header.type === 'directory' || header.name.endsWith('/');
+}
+
+async function writeBoundedEntryToFile(
+  stream: AsyncIterable<unknown>,
+  targetPath: string,
+  addBytes: (delta: number) => void,
+): Promise<void> {
+  const out = createWriteStream(targetPath, { mode: 0o600 });
+  try {
+    for await (const rawChunk of stream) {
+      const buf = toChunkBuffer(rawChunk);
+      addBytes(buf.byteLength);
+      if (!out.write(buf)) {
+        await new Promise<void>((res, rej) => {
+          out.once('drain', res);
+          out.once('error', rej);
+        });
+      }
+    }
+    await new Promise<void>((res, rej) => {
+      out.end(() => res());
+      out.once('error', rej);
+    });
+  } catch (error) {
+    out.on('error', () => {});
+    out.destroy();
+    throw error;
+  }
 }
 
 export function createBoundedTarInput(
@@ -74,28 +121,33 @@ export function createBoundedTarInput(
   format: 'tar.gz' | 'tar',
   maxDecompressedBytes = MAX_TAR_DECOMPRESSED_BYTES,
 ): { readonly input: Readable; readonly cleanup: () => void } {
-  if (format === 'tar') {
-    return {
-      input: source,
-      cleanup: () => {
-        if (!source.destroyed) source.destroy();
-      },
-    };
-  }
-
-  const gunzip = createGunzip();
+  const gunzip = format === 'tar.gz' ? createGunzip() : null;
   let totalBytes = 0;
+
+  const cleanup = () => {
+    if (gunzip) {
+      source.unpipe(gunzip);
+      gunzip.unpipe(limiter);
+    } else {
+      source.unpipe(limiter);
+    }
+    if (!limiter.destroyed) limiter.destroy();
+    if (gunzip && !gunzip.destroyed) gunzip.destroy();
+    if (!source.destroyed) source.destroy();
+  };
+
   const limiter = new Transform({
     transform(chunk: Buffer, _encoding, callback) {
       totalBytes += chunk.byteLength;
       if (totalBytes > maxDecompressedBytes) {
-        callback(
-          new AppError(
-            'FILE_TOO_LARGE',
-            `压缩包累计解压体积超过 ${Math.round(maxDecompressedBytes / (1024 * 1024))} MiB 限制。`,
-            413,
-          ),
+        const limitErr = new AppError(
+          'FILE_TOO_LARGE',
+          `压缩包累计解压体积超过 ${Math.max(1, Math.round(maxDecompressedBytes / (1024 * 1024)))} MiB 限制。`,
+          413,
         );
+        if (gunzip && !gunzip.destroyed) gunzip.destroy();
+        if (!source.destroyed) source.destroy();
+        callback(limitErr);
         return;
       }
       callback(null, chunk);
@@ -106,19 +158,14 @@ export function createBoundedTarInput(
     if (!limiter.destroyed) limiter.destroy(err);
   };
   source.once('error', forwardError);
-  gunzip.once('error', forwardError);
-  source.pipe(gunzip).pipe(limiter);
+  if (gunzip) {
+    gunzip.once('error', forwardError);
+    source.pipe(gunzip).pipe(limiter);
+  } else {
+    source.pipe(limiter);
+  }
 
-  return {
-    input: limiter,
-    cleanup: () => {
-      source.unpipe(gunzip);
-      gunzip.unpipe(limiter);
-      if (!limiter.destroyed) limiter.destroy();
-      if (!gunzip.destroyed) gunzip.destroy();
-      if (!source.destroyed) source.destroy();
-    },
-  };
+  return { input: limiter, cleanup };
 }
 
 export async function scanTarStream(
@@ -133,180 +180,119 @@ export async function scanTarStream(
   collectTargetPath?: string,
   maxEntryBytes = MAX_ARCHIVE_ENTRY_BYTES,
 ): Promise<void> {
-  let pending: Buffer = Buffer.alloc(0);
-  let state: 'header' | 'body' | 'skip' = 'header';
-  let remainingBody = 0;
-  let remainingPad = 0;
-  let activeMeta: { path: string; isDirectory: boolean; size: number; mtimeMs: number } | null =
-    null;
-  let bodyChunks: Buffer[] = [];
-  let specialKind: 'longlink' | 'pax' | null = null;
-  let pendingLongName: string | null = null;
-  let pendingPax: Record<string, string> = {};
-  let stopped = false;
+  const extract = tarStream.extract();
 
-  const consumeChunk = (chunk: Buffer) => {
-    if (stopped) return;
-    pending = pending.length > 0 ? Buffer.concat([pending, chunk]) : chunk;
+  await new Promise<void>((resolvePromise, rejectPromise) => {
+    let settled = false;
 
-    while (!stopped) {
-      if (state === 'header') {
-        if (pending.length < TAR_BLOCK_SIZE) return;
-        const header = pending.subarray(0, TAR_BLOCK_SIZE);
-        pending = pending.subarray(TAR_BLOCK_SIZE);
+    const finish = (err?: Error) => {
+      if (settled) return;
+      settled = true;
+      input.unpipe(extract);
+      if (!extract.destroyed) extract.destroy();
+      if (!input.destroyed) input.destroy();
+      if (err) rejectPromise(err);
+      else resolvePromise();
+    };
 
-        if (header.every((byte) => byte === 0)) {
-          stopped = true;
+    input.once('error', (err) => finish(err instanceof Error ? err : new Error(String(err))));
+    extract.once('error', (err) => finish(err instanceof Error ? err : new Error(String(err))));
+    extract.once('finish', () => finish());
+
+    extract.on('entry', (header, stream, next) => {
+      if (settled) {
+        stream.resume();
+        next();
+        return;
+      }
+      if (header.type === 'symlink' || header.type === 'link') {
+        drainEntryStream(stream, next);
+        return;
+      }
+      const isDirectory = isTarDirectory(header);
+      const normalized = normalizeSafeArchiveEntryPath(header.name);
+      if (!normalized) {
+        drainEntryStream(stream, next);
+        return;
+      }
+
+      let size: number;
+      try {
+        size = resolveTarEntrySize(header);
+      } catch (err) {
+        finish(err instanceof Error ? err : new Error(String(err)));
+        return;
+      }
+
+      const meta = {
+        path: normalized,
+        isDirectory,
+        size: isDirectory ? 0 : size,
+        mtimeMs: resolveTarEntryMtimeMs(header),
+      };
+      const shouldCollect =
+        !isDirectory && collectTargetPath !== undefined && normalized === collectTargetPath;
+
+      if (!shouldCollect) {
+        try {
+          if (onEntry(meta) === 'stop') {
+            finish();
+            return;
+          }
+        } catch (err) {
+          finish(err instanceof Error ? err : new Error(String(err)));
           return;
         }
+        drainEntryStream(stream, next);
+        return;
+      }
 
-        const typeFlag = String.fromCharCode(header[156] ?? 0);
-        const nameField = readTarString(header, 0, 100);
-        const prefixField = readTarString(header, 345, 155);
-        const rawName = prefixField ? `${prefixField}/${nameField}` : nameField;
-        const headerSize = readTarNumber(header, 124, 12);
-        const paxSizeRaw = pendingPax.size ? Number.parseInt(pendingPax.size, 10) : Number.NaN;
-        const size = Number.isSafeInteger(paxSizeRaw) && paxSizeRaw >= 0 ? paxSizeRaw : headerSize;
-        const mtimeSec = readTarNumber(header, 136, 12);
-        const pad = (TAR_BLOCK_SIZE - (size % TAR_BLOCK_SIZE)) % TAR_BLOCK_SIZE;
-
-        if (typeFlag === 'L' || typeFlag === 'x') {
-          if (size > MAX_TAR_SPECIAL_HEADER_BYTES) {
-            throw new AppError('FILE_TOO_LARGE', 'TAR 扩展元数据体积超出安全限制。', 413);
-          }
-          specialKind = typeFlag === 'L' ? 'longlink' : 'pax';
-          bodyChunks = [];
-          remainingBody = size;
-          remainingPad = pad;
-          state = size > 0 ? 'body' : 'header';
-          continue;
-        }
-
-        const effectiveName = pendingPax.path || pendingLongName || rawName;
-        pendingLongName = null;
-        pendingPax = {};
-
-        // Skip symlinks (2), hard links (1), and global pax headers (g).
-        if (typeFlag === '1' || typeFlag === '2' || typeFlag === 'g') {
-          remainingBody = size + pad;
-          remainingPad = 0;
-          state = remainingBody > 0 ? 'skip' : 'header';
-          continue;
-        }
-
-        const isDirectory = typeFlag === '5' || effectiveName.endsWith('/');
-        const normalized = normalizeSafeArchiveEntryPath(effectiveName);
-        if (!normalized) {
-          remainingBody = size + pad;
-          remainingPad = 0;
-          state = remainingBody > 0 ? 'skip' : 'header';
-          continue;
-        }
-
-        const shouldCollect =
-          !isDirectory && collectTargetPath !== undefined && normalized === collectTargetPath;
-        if (shouldCollect && size > maxEntryBytes) {
-          throw new AppError(
+      if (size > maxEntryBytes) {
+        finish(
+          new AppError(
             'FILE_TOO_LARGE',
             `压缩包条目解压体积超过 ${Math.max(1, Math.round(maxEntryBytes / (1024 * 1024)))} MiB 限制。`,
             413,
+          ),
+        );
+        return;
+      }
+
+      const chunks: Buffer[] = [];
+      let collectedBytes = 0;
+
+      stream.on('data', (rawChunk: unknown) => {
+        if (settled) return;
+        const buf = toChunkBuffer(rawChunk);
+        collectedBytes += buf.byteLength;
+        if (collectedBytes > maxEntryBytes) {
+          finish(
+            new AppError(
+              'FILE_TOO_LARGE',
+              `压缩包条目解压体积超过 ${Math.max(1, Math.round(maxEntryBytes / (1024 * 1024)))} MiB 限制。`,
+              413,
+            ),
           );
+          return;
         }
-
-        const meta = {
-          path: normalized,
-          isDirectory,
-          size: isDirectory ? 0 : size,
-          mtimeMs: mtimeSec * 1000,
-        };
-
-        if (shouldCollect) {
-          activeMeta = meta;
-          specialKind = null;
-          bodyChunks = [];
-          remainingBody = size;
-          remainingPad = pad;
-          if (size === 0) {
-            if (onEntry({ ...meta, body: Buffer.alloc(0) }) === 'stop') {
-              stopped = true;
-              return;
-            }
-            state = 'header';
-          } else {
-            state = 'body';
-          }
-        } else {
-          if (onEntry(meta) === 'stop') {
-            stopped = true;
+        chunks.push(buf);
+      });
+      stream.once('error', (err) => finish(err instanceof Error ? err : new Error(String(err))));
+      stream.once('end', () => {
+        if (settled) return;
+        try {
+          if (onEntry({ ...meta, body: Buffer.concat(chunks, collectedBytes) }) === 'stop') {
+            finish();
             return;
           }
-          remainingBody = size + pad;
-          remainingPad = 0;
-          state = remainingBody > 0 ? 'skip' : 'header';
+          next();
+        } catch (err) {
+          finish(err instanceof Error ? err : new Error(String(err)));
         }
-      } else if (state === 'skip') {
-        if (pending.length === 0) return;
-        const toDrop = Math.min(pending.length, remainingBody);
-        pending = pending.subarray(toDrop);
-        remainingBody -= toDrop;
-        if (remainingBody === 0) state = 'header';
-      } else {
-        if (pending.length === 0) return;
-        const toTake = Math.min(pending.length, remainingBody);
-        bodyChunks.push(Buffer.from(pending.subarray(0, toTake)));
-        pending = pending.subarray(toTake);
-        remainingBody -= toTake;
-        if (remainingBody === 0) {
-          const collected = Buffer.concat(bodyChunks);
-          bodyChunks = [];
-          if (specialKind === 'longlink') {
-            pendingLongName = collected.toString('utf8').replace(/\0+$/u, '');
-          } else if (specialKind === 'pax') {
-            pendingPax = parsePaxRecords(collected);
-          } else if (activeMeta) {
-            const decision = onEntry({ ...activeMeta, body: collected });
-            activeMeta = null;
-            if (decision === 'stop') {
-              stopped = true;
-              return;
-            }
-          }
-          specialKind = null;
-          if (remainingPad > 0) {
-            remainingBody = remainingPad;
-            remainingPad = 0;
-            state = 'skip';
-          } else {
-            state = 'header';
-          }
-        }
-      }
-    }
-  };
-
-  await new Promise<void>((resolve, reject) => {
-    let settled = false;
-    const done = (err?: Error) => {
-      if (settled) return;
-      settled = true;
-      if (err) reject(err);
-      else resolve();
-    };
-
-    input.on('data', (chunk: Buffer | string) => {
-      try {
-        consumeChunk(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-        if (stopped) {
-          input.destroy();
-          done();
-        }
-      } catch (err) {
-        input.destroy();
-        done(err instanceof Error ? err : new Error(String(err)));
-      }
+      });
     });
-    input.once('end', () => done());
-    input.once('error', (err) => done(err instanceof Error ? err : new Error(String(err))));
+
+    input.pipe(extract);
   });
 }
 
@@ -346,4 +332,214 @@ export async function listTarEntries(
     truncated,
     entries: sortArchiveEntries(entries),
   };
+}
+
+async function extractTarReadableStream(
+  tarInput: Readable,
+  destDir: string,
+  stripComponents: number,
+  maxExtractedBytes: number,
+  onCleanup: (aborted: boolean) => void,
+): Promise<number> {
+  const resolvedDest = resolve(destDir);
+  await mkdir(resolvedDest, { recursive: true, mode: 0o700 });
+
+  const extract = tarStream.extract();
+  const maxStreamBytes = maxExtractedBytes + Math.min(maxExtractedBytes, 32 * 1024);
+  let totalStreamBytes = 0;
+  let totalExtracted = 0;
+  let totalEntries = 0;
+  let extractedFiles = 0;
+  let aborted = false;
+
+  const streamLimiter = new Transform({
+    transform(chunk: Buffer, _encoding, callback) {
+      totalStreamBytes += chunk.byteLength;
+      if (totalStreamBytes > maxStreamBytes) {
+        callback(new AppError('FILE_TOO_LARGE', '解压后归档总体积超过安全上限。', 413));
+        return;
+      }
+      callback(null, chunk);
+    },
+  });
+
+  try {
+    await new Promise<void>((resolvePromise, rejectPromise) => {
+      let settled = false;
+      const fail = (err: unknown) => {
+        if (settled) return;
+        settled = true;
+        aborted = true;
+        tarInput.unpipe(streamLimiter);
+        streamLimiter.unpipe(extract);
+        if (!extract.destroyed) extract.destroy();
+        if (!streamLimiter.destroyed) streamLimiter.destroy();
+        rejectPromise(toTarError(err));
+      };
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        resolvePromise();
+      };
+
+      tarInput.once('error', fail);
+      streamLimiter.once('error', fail);
+      extract.once('error', fail);
+      extract.once('finish', finish);
+
+      extract.on('entry', (header, stream, next) => {
+        if (settled) {
+          stream.resume();
+          next();
+          return;
+        }
+        void (async () => {
+          totalEntries += 1;
+          if (totalEntries > MAX_TAR_EXTRACT_ENTRIES) {
+            throw new AppError('FILE_TOO_LARGE', '归档条目总数超过安全上限。', 413);
+          }
+          if (header.type === 'symlink' || header.type === 'link') {
+            throw new AppError(
+              'INVALID_INPUT',
+              `Tarball 包含不允许的链接条目: ${header.name}`,
+              400,
+            );
+          }
+          const relativeTarget = sanitizeArchiveEntryPath(header.name, stripComponents);
+          if (!relativeTarget) {
+            drainEntryStream(stream, next);
+            return;
+          }
+          const targetPath = resolve(resolvedDest, relativeTarget);
+          if (!isPathInside(resolvedDest, targetPath)) {
+            throw new AppError('INVALID_INPUT', `Tarball 解压路径越界: ${header.name}`, 400);
+          }
+          if (isTarDirectory(header)) {
+            await mkdir(targetPath, { recursive: true, mode: 0o700 });
+            drainEntryStream(stream, next);
+            return;
+          }
+          if (header.type === 'file' || header.type === 'contiguous-file') {
+            const declaredSize = resolveTarEntrySize(header);
+            if (totalExtracted + declaredSize > maxExtractedBytes) {
+              throw new AppError('FILE_TOO_LARGE', '解压后归档总体积超过安全上限。', 413);
+            }
+            await mkdir(dirname(targetPath), { recursive: true, mode: 0o700 });
+            await writeBoundedEntryToFile(stream, targetPath, (delta) => {
+              totalExtracted += delta;
+              if (totalExtracted > maxExtractedBytes) {
+                throw new AppError('FILE_TOO_LARGE', '解压后归档总体积超过安全上限。', 413);
+              }
+            });
+            extractedFiles += 1;
+            next();
+            return;
+          }
+          drainEntryStream(stream, next);
+        })().catch(fail);
+      });
+
+      tarInput.pipe(streamLimiter).pipe(extract);
+    });
+  } finally {
+    onCleanup(aborted);
+  }
+
+  return extractedFiles;
+}
+
+export async function extractTarGzStream(
+  archivePath: string,
+  destDir: string,
+  stripComponents: number,
+  maxExtractedBytes: number,
+): Promise<number> {
+  const fileStream = createReadStream(archivePath);
+  const gunzip = createGunzip();
+  fileStream.on('error', (err) => {
+    gunzip.destroy(err);
+  });
+  fileStream.pipe(gunzip);
+  return extractTarReadableStream(gunzip, destDir, stripComponents, maxExtractedBytes, () => {
+    fileStream.unpipe(gunzip);
+    if (!fileStream.destroyed) fileStream.destroy();
+    if (!gunzip.destroyed) gunzip.destroy();
+  });
+}
+
+export async function extractTarXzStream(
+  archivePath: string,
+  destDir: string,
+  stripComponents: number,
+  maxExtractedBytes: number,
+): Promise<number> {
+  const child = spawn('xz', ['-dc', '--', archivePath], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let stderrText = '';
+  child.stderr.on('data', (chunk: Buffer) => {
+    if (stderrText.length < 512) stderrText += chunk.toString('utf8');
+  });
+  child.on('error', (err) => {
+    child.stdout.destroy(
+      new AppError('INVALID_INPUT', `无法调用系统 xz 解压 .tar.xz 归档: ${err.message}`, 500),
+    );
+  });
+
+  let abortedByExtractor = false;
+  let trailingOverflow = false;
+  let trailingBytes = 0;
+
+  const exitPromise = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>(
+    (resolveExit) => {
+      child.once('close', (code, signal) => resolveExit({ code, signal }));
+    },
+  );
+
+  let count: number;
+  try {
+    count = await extractTarReadableStream(
+      child.stdout,
+      destDir,
+      stripComponents,
+      maxExtractedBytes,
+      (aborted) => {
+        if (aborted) {
+          abortedByExtractor = true;
+          child.stdout.destroy();
+          if (!child.killed) child.kill('SIGKILL');
+        } else {
+          child.stdout.removeAllListeners('readable');
+          child.stdout.on('error', () => {});
+          child.stdout.on('data', (chunk: Buffer) => {
+            trailingBytes += chunk.length;
+            if (trailingBytes > maxExtractedBytes) {
+              trailingOverflow = true;
+              child.stdout.destroy();
+              if (!child.killed) child.kill('SIGKILL');
+            }
+          });
+          child.stdout.resume();
+        }
+      },
+    );
+  } catch (error) {
+    await exitPromise;
+    throw error;
+  }
+
+  const exit = await exitPromise;
+  if (trailingOverflow) {
+    throw new AppError(
+      'FILE_TOO_LARGE',
+      `Tarball 尾部压缩流超出解压体积上限（${Math.max(1, Math.round(maxExtractedBytes / 1024 / 1024))} MB）。`,
+      413,
+    );
+  }
+  if (!abortedByExtractor && exit.code !== 0) {
+    throw new AppError(
+      'INVALID_INPUT',
+      `xz 解压 .tar.xz 归档失败 (exit=${exit.code ?? exit.signal ?? 'unknown'}): ${stderrText.trim() || '未知错误'}`,
+      500,
+    );
+  }
+  return count;
 }
