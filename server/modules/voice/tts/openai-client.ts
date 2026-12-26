@@ -15,7 +15,7 @@ import {
   type VoiceTtsPresetActionResult,
   type VoiceTtsPresetAudioResult,
 } from '#shared/providers/voice-tts.js';
-import { detectAudioMimeFromBytes, isRawPcmMimeType, wrapPcm16MonoToWav } from './wav.js';
+import { detectAudioMimeFromBytes, isRawPcmMimeType, wrapPcm16MonoToWav } from '../wav.js';
 
 export interface OpenAiTtsRequest {
   apiKey?: string;

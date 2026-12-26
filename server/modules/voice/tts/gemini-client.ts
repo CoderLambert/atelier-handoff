@@ -11,7 +11,7 @@ import {
   parseL16Channels,
   parseL16SampleRate,
   wrapPcm16MonoToWav,
-} from './wav.js';
+} from '../wav.js';
 
 export interface GeminiTtsRequest {
   apiKey: string;

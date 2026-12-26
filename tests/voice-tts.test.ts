@@ -16,7 +16,7 @@ import { ProviderSecretStore } from '../server/modules/providers/secret-store.js
 import {
   synthesizeWithGeminiTts,
   buildGeminiTtsEndpoint,
-} from '../server/modules/voice/gemini-tts.js';
+} from '../server/modules/voice/tts/gemini-client.js';
 import {
   buildOpenAiTtsBaseUrl,
   deleteOpenAiTtsPreset,
@@ -25,20 +25,20 @@ import {
   fetchOpenAiTtsPresetAudio,
   saveOpenAiTtsPresetFromAudio,
   synthesizeWithOpenAiTts,
-} from '../server/modules/voice/openai-tts.js';
+} from '../server/modules/voice/tts/openai-client.js';
 import {
   extractJsonObjects,
   mapSpeedToVolcengineSpeechRate,
   resolveVolcengineTtsEndpoint,
   synthesizeWithVolcengineTts,
-} from '../server/modules/voice/volcengine-tts.js';
+} from '../server/modules/voice/tts/volcengine-client.js';
 import {
   discoverVoiceTtsCapabilities,
   isVoiceTtsCompatibleProvider,
   listVoiceTtsProviders,
   resolveVoiceTtsTarget,
   testVoiceTtsConnection,
-} from '../server/modules/voice/synthesize.js';
+} from '../server/modules/voice/tts/synthesize.js';
 import { parseL16SampleRate, wrapPcm16MonoToWav } from '../server/modules/voice/wav.js';
 
 const geminiProvider: ProviderEndpoint = {

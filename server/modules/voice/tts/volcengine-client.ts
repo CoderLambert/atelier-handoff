@@ -12,7 +12,7 @@ import {
   type VoiceTtsGatewayMode,
   type VoiceTtsOutputFormat,
 } from '#shared/providers/voice-tts.js';
-import { detectAudioMimeFromBytes, wrapPcm16MonoToWav } from './wav.js';
+import { detectAudioMimeFromBytes, wrapPcm16MonoToWav } from '../wav.js';
 
 export interface VolcengineTtsRequest {
   apiKey: string;

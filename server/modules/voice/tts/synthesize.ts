@@ -32,7 +32,7 @@ import {
   resolveProviderToken,
   VOICE_TTS_SECRET_KEY,
 } from '#server/modules/providers/index.js';
-import { synthesizeWithGeminiTts } from './gemini-tts.js';
+import { synthesizeWithGeminiTts } from './gemini-client.js';
 import {
   buildOpenAiTtsBaseUrl,
   deleteOpenAiTtsPreset,
@@ -41,8 +41,8 @@ import {
   fetchOpenAiTtsPresetAudio,
   saveOpenAiTtsPresetFromAudio,
   synthesizeWithOpenAiTts,
-} from './openai-tts.js';
-import { resolveVolcengineTtsEndpoint, synthesizeWithVolcengineTts } from './volcengine-tts.js';
+} from './openai-client.js';
+import { resolveVolcengineTtsEndpoint, synthesizeWithVolcengineTts } from './volcengine-client.js';
 
 export interface VoiceTtsProviderEntry {
   id: string;
