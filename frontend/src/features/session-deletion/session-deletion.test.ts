@@ -1,7 +1,7 @@
 /**
  * @file 验证会话删除预览、二次确认、清理追踪与多窗口 SSE 同步流程。
  * @implementation 覆盖删除状态缓存失效及浏览器端双窗口交互回归测试。
- * @updated 2026-12-03T23:32:00-06:00
+ * @updated 2026-12-26T11:50:00+08:00
  */
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
@@ -189,20 +189,42 @@ test(
         res.on('close', () => streams.delete(res));
         return;
       }
-      if (path === '/api/bootstrap')
+      if (path === '/api/bootstrap') {
+        const makeSession = (id: string, title: string) => ({
+          id,
+          projectId: 'p',
+          status: 'active',
+          title,
+          sdkSessionId: null,
+          createdAt: '2026-11-30T00:00:00Z',
+          updatedAt: '2026-11-30T00:00:00Z',
+          draft: {
+            text: '',
+            contextPaths: [],
+            attachmentIds: [],
+            mode: 'edit',
+          },
+        });
         return json(200, {
           csrfToken: 'fixture',
           cursor: 0,
+          config: {
+            gateway: 'http://127.0.0.1:8787',
+            model: 'claude-sonnet-4-5',
+            maxTurns: 20,
+            timeoutMs: 120000,
+          },
+          capabilities: { commands: true, nativeExecution: true, sideChat: true },
+          connection: { available: true, message: 'ready' },
           sessions: [
-            ...(mainDeleted
-              ? []
-              : [{ id: parent, projectId: 'p', status: 'active', title: 'Project discussion' }]),
-            { id: next, projectId: 'p', status: 'active', title: 'Next session' },
+            ...(mainDeleted ? [] : [makeSession(parent, 'Project discussion')]),
+            makeSession(next, 'Next session'),
           ],
           projects: [],
           runs: [],
           artifacts: [],
         });
+      }
       if (path === `${mainRoute}/side-chats`)
         return json(200, {
           threads: childDeleted

@@ -1,7 +1,7 @@
 /**
  * @file 使用真实临时 Git 仓库端到端验证 M3 单分支隔离验收（PreviewRunner）、多分支 Dry-Run 预合并、Checkpoint 安全合并与 git revert -m 1 回滚。
  * @implementation 在独立临时目录中创建 bare 远端、主工作区与完全隔离的托管 worktree 根目录，验证零主区污染、越界检测、冲突矩阵、脏树/已推送 fail-closed 拦截及服务/HTTP 闭环。
- * @updated 2026-12-23T02:05:00+08:00
+ * @updated 2026-12-26T11:39:00+08:00
  */
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -428,6 +428,69 @@ describe('M3 MergeCoordinator (Dry-Run Matrix, Checkpoint Merge, and Revert/Rese
       ]);
       assert.equal(diffAgainstCheckpoint, '');
     } finally {
+      fixture.cleanup();
+    }
+  });
+
+  test('mergeWaveToParent and rollbackWaveMerge read global Git identity when local repo config omits user.name/email', async () => {
+    const fixture = await setupTempGitFixture();
+    const prevGlobalConfig = process.env.GIT_CONFIG_GLOBAL;
+    const globalConfigPath = join(fixture.root, 'global.gitconfig');
+    const emptyGlobalConfigPath = join(fixture.root, 'empty.gitconfig');
+    try {
+      await git(fixture.repoDir, ['config', '--local', '--unset', 'user.name']);
+      await git(fixture.repoDir, ['config', '--local', '--unset', 'user.email']);
+
+      // Missing identity in both local and global config must fail fast with GIT_COMMIT_IDENTITY
+      writeFileSync(emptyGlobalConfigPath, '', 'utf-8');
+      process.env.GIT_CONFIG_GLOBAL = emptyGlobalConfigPath;
+      await assert.rejects(
+        () =>
+          mergeWaveToParent({
+            repoPath: fixture.repoDir,
+            worktreeRoot: fixture.worktreeRoot,
+            parentBranch: 'main',
+            targets: [{ taskId: 't-a', branchName: 'feat/a' }],
+          }),
+        (err: unknown) => err instanceof AppError && err.code === 'GIT_COMMIT_IDENTITY',
+      );
+
+      // Global-only identity must allow both real merge and revert rollback
+      writeFileSync(
+        globalConfigPath,
+        '[user]\n\tname = Global Dev\n\temail = global@atelier.local\n',
+        'utf-8',
+      );
+      process.env.GIT_CONFIG_GLOBAL = globalConfigPath;
+
+      const merged = await mergeWaveToParent({
+        repoPath: fixture.repoDir,
+        worktreeRoot: fixture.worktreeRoot,
+        parentBranch: 'main',
+        targets: [{ taskId: 't-a', branchName: 'feat/a' }],
+      });
+      assert.equal(merged.ok, true);
+      assert.equal(merged.mergeCommits.length, 1);
+
+      const mergeAuthor = await git(fixture.repoDir, ['log', '-1', '--format=%an <%ae>']);
+      assert.equal(mergeAuthor, 'Global Dev <global@atelier.local>');
+
+      const reverted = await rollbackWaveMerge({
+        repoPath: fixture.repoDir,
+        parentBranch: 'main',
+        checkpointCommit: merged.checkpointCommit,
+        strategy: 'revert',
+      });
+      assert.equal(reverted.revertedCommits.length, 1);
+
+      const revertAuthor = await git(fixture.repoDir, ['log', '-1', '--format=%an <%ae>']);
+      assert.equal(revertAuthor, 'Global Dev <global@atelier.local>');
+    } finally {
+      if (prevGlobalConfig === undefined) {
+        delete process.env.GIT_CONFIG_GLOBAL;
+      } else {
+        process.env.GIT_CONFIG_GLOBAL = prevGlobalConfig;
+      }
       fixture.cleanup();
     }
   });
