@@ -1,11 +1,12 @@
 /**
- * @file 管理 Vimium 的启动策略、项目分区加载与可信安装入口。
- * @implementation 在完整重启后应用设置，拒绝扩展访问本地工作台服务，不改变 Agent 审批。
- * @updated 2026-11-29T12:00:00+08:00
+ * @file 管理项目浏览器分区的常驻本地工作台端口隔离守卫、Vimium 启动策略与可信安装入口。
+ * @implementation 对所有项目浏览器分区常驻挂载 webRequest.onBeforeRequest 阻断访问本地工作台管理端口，并按重启后生效策略按需加载 Vimium。
+ * @updated 2026-12-25T23:57:00-06:00
  */
-import { dialog, type Session } from 'electron';
+import type { Session } from 'electron';
 import { desktopBrowserExtensionStateSchema } from '#shared/desktop/browser-extension.js';
 import { browserExtensionsRpcContract } from '#shared/desktop-rpc/browser-extensions.js';
+import { isWorkbenchAdminTarget, tryParseUrl } from '#shared/security/url-guard.js';
 import type { TrustedRpcBinder } from '../rpc-types.mjs';
 import { desktopPairingHeader } from '#shared/desktop/host.js';
 
@@ -21,21 +22,31 @@ export function createBrowserExtensions(root: string, getOrigin: () => string | 
   const store = createBrowserExtensionStore(root);
   let startup: BrowserExtensionPreferences = { defaultEnabled: false, projectOverrides: {} };
   let startupExtension: ManagedVimiumExtension | null = null;
+  const guardedSessions = new WeakSet<Session>();
   const attached = new WeakMap<Session, Promise<void>>();
   const runtime = new Map<string, 'loaded' | 'failed'>();
   let importing = false;
 
+  function ensureWorkbenchPortGuard(target: Session): void {
+    if (guardedSessions.has(target)) return;
+    guardedSessions.add(target);
+    // Applies to all resource requests across every project browser partition,
+    // including subresources and extension background workers, regardless of Vimium state.
+    target.webRequest.onBeforeRequest(({ url }, callback) => {
+      const parsed = tryParseUrl(url);
+      if (!parsed) {
+        callback({ cancel: false });
+        return;
+      }
+      callback({ cancel: isWorkbenchAdminTarget(parsed.href, getOrigin()) });
+    });
+  }
+
   function attach(projectId: string, target: Session): Promise<void> | undefined {
+    ensureWorkbenchPortGuard(target);
     if (!startupExtension || !resolveBrowserExtensionEnabled(startup, projectId)) return;
     const previous = attached.get(target);
     if (previous) return previous;
-    // Applies to resource requests, including those from an extension background worker.
-    target.webRequest.onBeforeRequest(({ url }, callback) => {
-      const origin = getOrigin();
-      const request = new URL(url);
-      const loopback = ['localhost', '127.0.0.1', '[::1]', 'localhost.'].includes(request.hostname);
-      callback({ cancel: Boolean(origin && loopback && request.port === new URL(origin).port) });
-    });
     const loading = target.extensions
       .loadExtension(startupExtension.directory, { allowFileAccess: false })
       .then(
@@ -110,7 +121,10 @@ export function createBrowserExtensions(root: string, getOrigin: () => string | 
             try {
               if (await store.readVimium()) throw new Error('Vimium is already installed.');
               assertCurrentConnection();
-              const picked = await dialog.showOpenDialog(owner, { properties: ['openDirectory'] });
+              const { dialog } = await import('electron');
+              const picked = await dialog.showOpenDialog(owner, {
+                properties: ['openDirectory'],
+              });
               const directory = picked.canceled ? undefined : picked.filePaths[0];
               if (directory) {
                 assertCurrentConnection();

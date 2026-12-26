@@ -1,7 +1,7 @@
 /**
  * @file 实现项目原生浏览器控制器的纯运行时核心逻辑（按 tabId 隔离控制权与后台离屏视口）。
  * @implementation 通过依赖注入解耦 Electron 原生 API，支持按 tabId 独立人工接管/交还、后台非零初始离屏尺寸、关闭后台节流与单测直接覆盖。
- * @updated 2026-12-23T05:25:00-08:00
+ * @updated 2026-12-25T23:58:00-06:00
  */
 import type {
   BrowserWindow,
@@ -16,6 +16,7 @@ import type {
 } from 'electron';
 import { createHash, randomUUID } from 'node:crypto';
 import { AppError } from '#shared/errors.js';
+import { isWorkbenchAdminTarget, tryParseUrl } from '#shared/security/url-guard.js';
 import {
   desktopBrowserChannels,
   desktopBrowserCommandSchema,
@@ -40,12 +41,7 @@ import {
 } from './operation-lifecycle.mjs';
 import { executeBrowserTool, type BrowserToolResult } from './tool-executor.mjs';
 
-export const defaultOffscreenBrowserBounds = {
-  x: 0,
-  y: 0,
-  width: 1280,
-  height: 800,
-} as const;
+export const defaultOffscreenBrowserBounds = { x: 0, y: 0, width: 1280, height: 800 } as const;
 
 export interface BrowserHost {
   getWindow(): BrowserWindow | undefined;
@@ -214,11 +210,8 @@ export function createBrowserControllerCore(host: BrowserHost, runtime: BrowserC
   function siteUrl(value: string): string {
     const origin = host.getOrigin();
     const url = new URL(desktopBrowserUrlSchema.parse(value));
-    if (!origin) throw new Error('工作台服务尚未就绪。');
-    if (
-      ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) &&
-      url.port === new URL(origin).port
-    )
+    if (!origin || !tryParseUrl(origin)) throw new Error('工作台服务尚未就绪。');
+    if (isWorkbenchAdminTarget(url.href, origin))
       throw new Error('原生浏览器不能打开工作台管理地址。');
     return url.href;
   }
@@ -320,24 +313,22 @@ export function createBrowserControllerCore(host: BrowserHost, runtime: BrowserC
     tab.extensionsReady = host.attachExtensions?.(projectId, wc.session);
     wc.setWindowOpenHandler((details) => {
       const humanAllowed = visibleTabs.has(tab) && human.has(tab.id) && !details.features;
-      const agentAllowed = !human.has(tab.id) && agentTarget.get(projectId) === tab.id;
+      const agentAllowed = !human.has(tab.id) && agentTarget.get(projectId) === tab.id && tab.busy;
       if (
         ownsTab(tab) &&
         (humanAllowed || agentAllowed) &&
         !details.postBody &&
         ['default', 'foreground-tab', 'background-tab'].includes(details.disposition)
       ) {
+        const restrictedOrigins = agentAllowed ? tab.allowedOrigins : undefined;
         // Keep the initiating view alive while Chromium handles an attachment or navigation.
         queueMicrotask(() => {
           try {
+            if (!ownsTab(tab)) return;
             const destination = siteUrl(details.url);
-            if (
-              agentAllowed &&
-              tab.allowedOrigins &&
-              !tab.allowedOrigins.includes(new URL(destination).origin)
-            ) {
-              return;
-            }
+            const origins =
+              restrictedOrigins ?? (!human.has(tab.id) ? tab.allowedOrigins : undefined);
+            if (agentAllowed && origins && !origins.includes(new URL(destination).origin)) return;
             void loadTab(tab, destination, { httpReferrer: details.referrer }).catch(() =>
               state(projectId, tab),
             );
@@ -377,7 +368,7 @@ export function createBrowserControllerCore(host: BrowserHost, runtime: BrowserC
         if (!ownsTab(tab)) throw new Error('浏览器视图已失效。');
         const destination = siteUrl(url);
         if (
-          tab.busy &&
+          !human.has(tab.id) &&
           tab.allowedOrigins &&
           !tab.allowedOrigins.includes(new URL(destination).origin)
         )
@@ -617,6 +608,7 @@ export function createBrowserControllerCore(host: BrowserHost, runtime: BrowserC
       if (!origin || origin !== host.getOrigin()) throw new Error('工作台连接已更新。');
       if (!ownsTab(target)) throw new Error('旧标签已隔离，先确认网页操作结果。');
       human.add(target.id);
+      target.allowedOrigins = undefined;
       if (visibleTabs.has(target)) target.view.webContents.focus();
       return target;
     } finally {
@@ -789,6 +781,9 @@ export function createBrowserControllerCore(host: BrowserHost, runtime: BrowserC
     if (isProjectDisabled(projectId)) throw createPluginDisabledError();
     let tab: BrowserTab;
     if (request.name === 'browser_open_tab') {
+      const destination = siteUrl(request.args.url);
+      if (allowedOrigins && !allowedOrigins.includes(new URL(destination).origin))
+        throw new Error('站点未在项目的浏览器授权范围内。');
       tab = createTab(projectId);
       if (request.args.activate !== false) {
         selected.set(projectId, tab.id);
@@ -847,7 +842,6 @@ export function createBrowserControllerCore(host: BrowserHost, runtime: BrowserC
       onFinally: () => {
         tab.operation = undefined;
         tab.busy = false;
-        tab.allowedOrigins = undefined;
         tab.onDialogOpened = undefined;
         state(projectId, tab);
       },

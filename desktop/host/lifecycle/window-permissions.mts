@@ -1,18 +1,19 @@
 /**
  * @file 判定工作台渲染进程的权限检查与请求放行策略。
- * @implementation 仅对可信工作台来源放行麦克风（仅音频）与剪贴板读写权限，隔离非可信来源与未授权设备请求。
- * @updated 2026-12-04T23:44:00+08:00
+ * @implementation 仅对可信工作台来源放行麦克风（仅音频）与剪贴板读写权限，并复用单源 tryParseUrl 隔离畸形或非可信来源。
+ * @updated 2026-12-25T23:57:00-06:00
  */
+import { tryParseUrl } from '#shared/security/url-guard.js';
 
 const WORKBENCH_CLIPBOARD_PERMISSIONS = new Set(['clipboard-sanitized-write', 'clipboard-read']);
 
-export function isTrustedOriginUrl(url: string | undefined, trustedOrigin: string): boolean {
+export function isTrustedOriginUrl(
+  url: string | undefined,
+  trustedOrigin: string | undefined,
+): boolean {
   if (!url || !trustedOrigin) return false;
-  try {
-    return new URL(url).origin === trustedOrigin;
-  } catch {
-    return false;
-  }
+  const parsed = tryParseUrl(url);
+  return parsed !== null && parsed.origin === trustedOrigin;
 }
 
 export function isWorkbenchPermissionAllowed(permission: string, isTrusted: boolean): boolean {
@@ -34,10 +35,6 @@ export function isWorkbenchPermissionRequestAllowed(
 
 export function isAllowedExternalOpenUrl(url: string | undefined): boolean {
   if (!url) return false;
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
-  } catch {
-    return false;
-  }
+  const parsed = tryParseUrl(url);
+  return parsed !== null && (parsed.protocol === 'https:' || parsed.protocol === 'http:');
 }

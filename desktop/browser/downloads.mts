@@ -1,10 +1,11 @@
 /**
  * @file 管理项目浏览器下载、文件命名、预览读取和系统打开。
- * @implementation 跟踪下载进度并分配保存路径，按项目核对已完成的文件，限制预览格式与大小，再处理读取、打开和定位请求。
- * @updated 2026-12-17T14:20:00+08:00
+ * @implementation 跟踪下载进度并分配保存路径，限定 EEXIST 重试次数、防止 disposeByScope 异步落盘竞态、阻断高危可执行与 Windows 脚本扩展名直接打开，再处理读取、打开和定位请求。
+ * @updated 2026-12-25T23:57:00-06:00
  */
-import { app, shell, type DownloadItem, type Session, type WebContents } from 'electron';
+import type { DownloadItem, Session, WebContents } from 'electron';
 import { randomUUID } from 'node:crypto';
+import { createRequire } from 'node:module';
 import { constants, lstatSync, mkdirSync, mkdtempSync } from 'node:fs';
 import { copyFile, link, lstat, open, rm } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
@@ -16,11 +17,70 @@ import {
 } from '#shared/desktop/browser.js';
 import { isErrnoException } from '#shared/errors.js';
 
+const requireFromModule = createRequire(import.meta.url);
+
+function getElectronDownloadsDirectory(): string {
+  const electronModule: unknown = requireFromModule('electron');
+  if (
+    typeof electronModule === 'object' &&
+    electronModule !== null &&
+    'app' in electronModule &&
+    typeof electronModule.app === 'object' &&
+    electronModule.app !== null &&
+    'getPath' in electronModule.app &&
+    typeof electronModule.app.getPath === 'function'
+  ) {
+    return String(electronModule.app.getPath('downloads'));
+  }
+  throw new Error('无法解析系统下载目录。');
+}
+
+export const MAX_DOWNLOAD_SAVE_RETRIES = 100;
+
+const DANGEROUS_DOWNLOAD_EXTENSIONS = new Set([
+  '.exe',
+  '.com',
+  '.bat',
+  '.cmd',
+  '.desktop',
+  '.appimage',
+  '.msi',
+  '.lnk',
+  '.scr',
+  '.jar',
+  '.ps1',
+  '.vbs',
+  '.vbe',
+  '.js',
+  '.jse',
+  '.wsf',
+  '.wsh',
+  '.hta',
+  '.reg',
+  '.msc',
+  '.pif',
+  '.chm',
+]);
+
+export function isDangerousDownloadPath(filePath: string): boolean {
+  const normalized = filePath.trim().replace(/[. ]+$/u, '');
+  const extension = extname(normalized).toLowerCase();
+  return DANGEROUS_DOWNLOAD_EXTENSIONS.has(extension);
+}
+
 interface Transfer {
   projectId: string;
   entry: DesktopBrowserDownload;
   item?: DownloadItem;
   lastUpdate: number;
+  disposed?: boolean;
+}
+
+export interface BrowserDownloadsOptions {
+  getDownloadsDirectory?: () => string;
+  linkFile?: (existingPath: string, newPath: string) => Promise<void>;
+  copyFileExclusive?: (src: string, dest: string) => Promise<void>;
+  maxSaveRetries?: number;
 }
 
 function safeFilename(input: string) {
@@ -43,22 +103,32 @@ interface DownloadSource {
   findLinkTitle(url: string): Promise<string | undefined>;
 }
 
-function usesOpaqueName(filename: string, link: string): boolean {
-  if (!URL.canParse(link) || !/^\.[a-z0-9]{1,10}$/iu.test(extname(filename))) return false;
-  const pathname = new URL(link).pathname;
+function usesOpaqueName(filename: string, linkUrl: string): boolean {
+  if (!URL.canParse(linkUrl) || !/^\.[a-z0-9]{1,10}$/iu.test(extname(filename))) return false;
+  const pathname = new URL(linkUrl).pathname;
   const encodedName = pathname.slice(pathname.lastIndexOf('/') + 1);
-  const basename = filename.slice(0, filename.length - extname(filename).length);
-  return /^[a-f0-9]{24,64}$/iu.test(basename) && filename === encodedName;
+  const base = filename.slice(0, filename.length - extname(filename).length);
+  return /^[a-f0-9]{24,64}$/iu.test(base) && filename === encodedName;
 }
 
 export function createBrowserDownloads(
   publishState: (projectId: string) => void,
   sourceForDownload: (contents: WebContents, url: string) => DownloadSource | undefined,
+  options?: BrowserDownloadsOptions,
 ) {
   const observed = new WeakSet<Session>();
   const transfers = new Map<string, Transfer>();
   const reservedPaths = new Set<string>();
-  const directory = () => app.getPath('downloads');
+  const directory = () => options?.getDownloadsDirectory?.() ?? getElectronDownloadsDirectory();
+  const linkFile = options?.linkFile ?? link;
+  const copyFileExclusive =
+    options?.copyFileExclusive ??
+    ((src: string, dest: string) => copyFile(src, dest, constants.COPYFILE_EXCL));
+  const rawMaxRetries = options?.maxSaveRetries;
+  const maxSaveRetries =
+    rawMaxRetries !== undefined && Number.isFinite(rawMaxRetries)
+      ? Math.max(1, Math.trunc(rawMaxRetries))
+      : MAX_DOWNLOAD_SAVE_RETRIES;
 
   function availablePath(name: string): string {
     const suffix = extname(name);
@@ -73,21 +143,29 @@ export function createBrowserDownloads(
     return path;
   }
 
+  function isTransferActive(transfer: Transfer): boolean {
+    return !transfer.disposed && transfers.get(transfer.entry.id) === transfer;
+  }
+
   function notify(transfer: Transfer) {
-    if (transfers.get(transfer.entry.id) === transfer) publishState(transfer.projectId);
+    if (isTransferActive(transfer)) publishState(transfer.projectId);
   }
 
   async function saveCompleted(transfer: Transfer, staging: string) {
-    while (true) {
+    for (let attempt = 0; attempt < maxSaveRetries; attempt++) {
+      if (!isTransferActive(transfer)) return;
       try {
-        await link(staging, transfer.entry.path).catch(async (error: unknown) => {
+        await linkFile(staging, transfer.entry.path).catch(async (error: unknown) => {
           const code = isErrnoException(error) ? error.code : undefined;
           if (!['EPERM', 'ENOTSUP', 'EXDEV'].includes(code ?? '')) throw error;
-          await copyFile(staging, transfer.entry.path, constants.COPYFILE_EXCL);
+          await copyFileExclusive(staging, transfer.entry.path);
         });
         return;
       } catch (error) {
         if ((isErrnoException(error) ? error.code : undefined) !== 'EEXIST') throw error;
+        if (attempt + 1 >= maxSaveRetries) {
+          throw new Error('下载文件重命名重试次数已达上限。');
+        }
         reservedPaths.delete(transfer.entry.path);
         transfer.entry.path = availablePath(transfer.entry.filename);
         reservedPaths.add(transfer.entry.path);
@@ -148,12 +226,12 @@ export function createBrowserDownloads(
                 const label = title?.replace(/\s+/gu, ' ').trim();
                 if (!label || /^(?:点击)?下载(?:附件|文件)?$/u.test(label)) return;
                 const suffix = extname(filename);
-                const basename =
+                const base =
                   suffix && label.toLowerCase().endsWith(suffix.toLowerCase())
                     ? label.slice(0, -suffix.length)
                     : label;
-                const name = safeFilename(basename + suffix);
-                if (name === filename || transfers.get(id) !== transfer) return;
+                const name = safeFilename(base + suffix);
+                if (name === filename || !isTransferActive(transfer)) return;
                 const path = availablePath(name);
                 reservedPaths.delete(transfer.entry.path);
                 reservedPaths.add(path);
@@ -179,8 +257,21 @@ export function createBrowserDownloads(
           void (async () => {
             try {
               if (status === 'completed') {
+                if (!isTransferActive(transfer)) {
+                  transfer.entry.status = 'cancelled';
+                  return;
+                }
                 await nameReady;
+                if (!isTransferActive(transfer)) {
+                  transfer.entry.status = 'cancelled';
+                  return;
+                }
                 await saveCompleted(transfer, staging);
+                if (!isTransferActive(transfer)) {
+                  await rm(transfer.entry.path, { force: true }).catch(() => {});
+                  transfer.entry.status = 'cancelled';
+                  return;
+                }
               }
               transfer.entry.status = status;
               transfer.entry.error =
@@ -235,15 +326,17 @@ export function createBrowserDownloads(
     },
     async reveal(projectId: string, id: string) {
       const { path } = await completedFile(projectId, id);
+      const { shell } = await import('electron');
       shell.showItemInFolder(path);
     },
     async openFile(projectId: string, id: string) {
       const { path, file } = await completedFile(projectId, id);
       if (
         (process.platform !== 'win32' && (file.mode & 0o111) !== 0) ||
-        /\.(?:exe|com|bat|cmd|desktop|appimage|msi|lnk|scr|jar|ps1)$/iu.test(path)
+        isDangerousDownloadPath(path)
       )
         throw new Error('此文件可以在下载文件夹中查看。');
+      const { shell } = await import('electron');
       const error = await shell.openPath(path);
       if (error) throw new Error('系统未能打开此文件，请在文件夹中选择应用。');
     },
@@ -283,6 +376,7 @@ export function createBrowserDownloads(
     },
     async openDirectory() {
       mkdirSync(directory(), { recursive: true });
+      const { shell } = await import('electron');
       const error = await shell.openPath(directory());
       if (error) throw new Error('无法打开系统下载目录。');
     },
@@ -291,6 +385,7 @@ export function createBrowserDownloads(
         shouldAffectProject(transfer.projectId),
       );
       for (const transfer of matching) {
+        transfer.disposed = true;
         transfers.delete(transfer.entry.id);
         transfer.item?.cancel();
       }
@@ -298,7 +393,10 @@ export function createBrowserDownloads(
     reset() {
       const active = [...transfers.values()];
       transfers.clear();
-      for (const transfer of active) transfer.item?.cancel();
+      for (const transfer of active) {
+        transfer.disposed = true;
+        transfer.item?.cancel();
+      }
     },
   };
 }

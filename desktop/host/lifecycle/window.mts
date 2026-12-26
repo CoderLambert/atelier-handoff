@@ -1,12 +1,13 @@
 /**
  * @file 管理工作台窗口、配对请求和原生恢复入口。
- * @implementation 限制可信页导航和 HTTP 配对范围，按开发启动选用持久分区，并提供原生恢复对话框。
- * @updated 2026-12-08T12:00:00+00:00
+ * @implementation 使用统一可信 Origin 校验限制可信页导航、重定向与 HTTP 配对范围，按开发启动选用持久分区，并提供原生恢复对话框。
+ * @updated 2026-12-25T23:57:00-06:00
  */
 import { BrowserWindow, dialog, shell } from 'electron';
 import { desktopHostDeadlines, desktopPairingHeader } from '#shared/desktop/host.js';
 import { desktopT, DesktopHostError, diagnosticText } from '../i18n.mjs';
 import { uiThemeBackgroundColors, type UiTheme } from '#shared/desktop/ui-theme.js';
+import { tryParseUrl } from '#shared/security/url-guard.js';
 import {
   isAllowedExternalOpenUrl,
   isTrustedOriginUrl,
@@ -47,10 +48,10 @@ export function createWindow(
   });
   wc.on('will-attach-webview', (event) => event.preventDefault());
   wc.on('will-navigate', (event, url) => {
-    if (new URL(url).origin !== getOrigin()) event.preventDefault();
+    if (!isTrustedOriginUrl(url, getOrigin())) event.preventDefault();
   });
   wc.on('will-redirect', (event, url) => {
-    if (new URL(url).origin !== getOrigin()) event.preventDefault();
+    if (!isTrustedOriginUrl(url, getOrigin())) event.preventDefault();
   });
   wc.session.setPermissionCheckHandler((webContents, permission, requestingOrigin) => {
     const trustedOrigin = getOrigin();
@@ -82,8 +83,9 @@ export function bindPairing(owner: BrowserWindow, origin: string, pairing: strin
   const wc = owner.webContents;
   const request = wc.session.webRequest;
   request.onBeforeSendHeaders({ urls: ['http://127.0.0.1/*'] }, (details, callback) => {
-    const url = new URL(details.url);
+    const url = tryParseUrl(details.url);
     if (
+      !url ||
       url.origin !== origin ||
       !url.pathname.startsWith('/api/') ||
       wc.isDestroyed() ||

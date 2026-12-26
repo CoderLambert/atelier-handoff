@@ -1,10 +1,11 @@
 /**
  * @file 执行桌面原生浏览器的各类工具调用、CDP 挂载、弹窗竞态与导航稳定等待。
  * @implementation 按工具类型分派导航、历史、弹窗决策、快照、截图及键鼠交互，并在操作触发 JS 弹窗时非阻塞回报给 Agent 决策。
- * @updated 2026-11-27T23:40:00+08:00
+ * @updated 2026-12-25T23:58:00-06:00
  */
 import type { BrowserWindow, WebContents, WebContentsView } from 'electron';
 import { isDesktopBrowserReadOnlyTool, type DesktopBrowserCall } from '#shared/desktop/browser.js';
+import { tryParseUrl } from '#shared/security/url-guard.js';
 import {
   executeCdpClick,
   executeCdpFillForm,
@@ -326,6 +327,12 @@ ${formatPendingDialogNotice(dialog, true)}`,
     );
   }
 
+  const url = wc.getURL();
+  if (!url || url === 'about:blank') throw new Error('当前标签尚未打开网页，请先打开网址。');
+  const parsedCurrentUrl = tryParseUrl(url);
+  if (allowedOrigins && (!parsedCurrentUrl || !allowedOrigins.includes(parsedCurrentUrl.origin)))
+    throw new Error('当前页面未在项目的浏览器授权范围内。');
+
   if (request.name === 'browser_handle_dialog') {
     if (!tab.pendingDialog) return { text: '当前没有打开的浏览器弹窗。' };
     await ensureCdp(tab, wc, send);
@@ -342,11 +349,6 @@ ${formatPendingDialogNotice(dialog, true)}`,
       request.args.includeSnapshot,
     );
   }
-
-  const url = wc.getURL();
-  if (!url || url === 'about:blank') throw new Error('当前标签尚未打开网页，请先打开网址。');
-  if (allowedOrigins && !allowedOrigins.includes(new URL(url).origin))
-    throw new Error('当前页面未在项目的浏览器授权范围内。');
 
   if (request.name === 'browser_navigate_history') {
     await ensureCdp(tab, wc, send);
