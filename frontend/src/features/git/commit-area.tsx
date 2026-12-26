@@ -1,11 +1,12 @@
 /**
  * @file 提供文件变动页面的提交操作区，包含 Amend 修改上次提交与 Undo 撤回提交。
  * @implementation 通过桌面桥提交现有暂存内容，支持 Amend 回填和确认后软重置撤回上次提交。
- * @updated 2026-11-25T13:37:46+08:00
+ * @updated 2026-12-26T02:32:00-06:00
  */
 import { useEffect, useState } from 'react';
 import { GitCommitHorizontal, RotateCcw } from 'lucide-react';
 import { Button } from '@components/ui/button';
+import { Checkbox } from '@components/ui/checkbox';
 import {
   Dialog,
   DialogContent,
@@ -40,26 +41,40 @@ export function GitCommitArea({
   const [isAmend, setIsAmend] = useState(false);
   const [loading, setLoading] = useState(false);
   const [undoModalOpen, setUndoModalOpen] = useState(false);
+  const [amendLoadError, setAmendLoadError] = useState<string | null>(null);
   const unavailable = disabled || loading || !cwd || !getDesktopGitBridge();
   const commitDisabled = unavailable || (!isAmend && stagedCount === 0) || !message.trim();
 
   // 当勾选 Amend 时，自动拉取最近一次提交的 Message 并回填
   useEffect(() => {
-    if (!isAmend || !cwd) return;
+    if (!isAmend || !cwd) {
+      setAmendLoadError(null);
+      return;
+    }
     const bridge = getDesktopGitBridge();
     if (!bridge) return;
 
+    let cancelled = false;
     void (async () => {
       try {
         const stats = await bridge.getCommitStats(cwd, 'HEAD');
+        if (cancelled) return;
+        setAmendLoadError(null);
         if (stats && stats.body) {
           setMessage(stats.body.trim());
         }
-      } catch {
-        // 忽略静默失败
+      } catch (err) {
+        if (cancelled) return;
+        const detail = err instanceof Error ? err.message : String(err);
+        console.warn('[git-commit] failed to load HEAD commit message for amend:', err);
+        setAmendLoadError(detail);
+        showToast?.(t('commit.quickFailed'), 'error', detail);
       }
     })();
-  }, [isAmend, cwd]);
+    return () => {
+      cancelled = true;
+    };
+  }, [isAmend, cwd, showToast, t]);
 
   // 执行提交操作
   const handleCommit = async () => {
@@ -139,15 +154,20 @@ export function GitCommitArea({
         placeholder={t('commit.inputPlaceholder')}
         className="w-full p-2 text-xs rounded-md bg-background border border-input focus:outline-none focus:ring-1 focus:ring-ring resize-none placeholder:text-muted-foreground"
       />
+      {amendLoadError && (
+        <p role="alert" className="rounded-md bg-destructive/10 px-2 py-1 text-xs text-destructive">
+          {amendLoadError}
+        </p>
+      )}
 
       <div className="flex items-center justify-between text-xs">
         <label className="inline-flex items-center gap-1.5 cursor-pointer text-muted-foreground hover:text-foreground select-none">
-          <input
-            type="checkbox"
+          <Checkbox
             checked={isAmend}
             disabled={disabled || loading}
-            onChange={(e) => setIsAmend(e.target.checked)}
-            className="rounded border-input text-primary"
+            aria-label={t('files.amend')}
+            onCheckedChange={setIsAmend}
+            className="size-3.5"
           />
           <span>{t('files.amend')}</span>
         </label>

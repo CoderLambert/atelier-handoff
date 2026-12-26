@@ -1,8 +1,9 @@
 /**
  * @file 装配工作台翻译、语言切换和错误展示。
  * @implementation 使用受控桌面接口或同源存储读取和保存界面语言，React 监听实际生效的语言。
- * @updated 2026-12-14T18:45:00+08:00
+ * @updated 2026-12-26T02:18:00-06:00
  */
+import { STORAGE_KEYS } from '@/app/storage-keys';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { desktopUiLanguageClient, isDesktopUiLanguageAvailable } from '@/desktop-rpc/ui-language';
@@ -16,7 +17,7 @@ import {
 
 export type { UiLocale } from '@shared/i18n/locale';
 
-const storageKey = 'atelier.ui-language.v1';
+const storageKey = STORAGE_KEYS.uiLanguage;
 export const uiI18n = createUiI18n(defaultUiLocale);
 
 async function withDeadline<T>(result: Promise<T>): Promise<T> {

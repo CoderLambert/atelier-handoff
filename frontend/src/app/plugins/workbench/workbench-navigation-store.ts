@@ -1,9 +1,10 @@
 /**
  * @file 维护全屏工作台（WorkbenchShell）与会话页双向快切的状态机及四区布局尺寸持久化。
  * @implementation 独立管理 mode（chat/workbench）、来源会话上下文、后台 AI 生成态、侧栏/底栏开关与拖拽尺寸、热卸载确定性回退与按项目隔离重置；零 UI 依赖便于纯函数单测。
- * @updated 2026-12-23T20:49:00-08:00
+ * @updated 2026-12-26T02:18:00-06:00
  */
-const STORAGE_KEY = 'atelier.workbenchShell.v1';
+import { STORAGE_KEYS } from '@/app/storage-keys';
+const STORAGE_KEY = STORAGE_KEYS.workbenchShell;
 
 export type WorkbenchViewMode = 'chat' | 'workbench';
 export type WorkbenchBackgroundAiState = 'idle' | 'streaming' | 'ready';

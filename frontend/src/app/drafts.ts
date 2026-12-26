@@ -1,7 +1,7 @@
 /**
  * @file 管理会话草稿、运行偏好与消息提交。
- * @implementation 持久化行内引用，提交时携带正文、幂等键和精确扩展版本；规划提交另带模式版本。
- * @updated 2026-12-02T23:32:00-06:00
+ * @implementation 引入按会话单调递增的 revision 收敛 store/pendingLocal/localStorage/服务端四副本写入竞争，防止旧版本覆盖新草稿，并统一从 storage-keys 读取存储键。
+ * @updated 2026-12-26T02:22:00-06:00
  */
 import {
   composerTextLimit,
@@ -29,20 +29,39 @@ import type {
   SessionMessageBody,
 } from '@/use-query/sessions/use-send-session-message';
 import { updateSessionDraft } from '@/use-query/sessions/use-update-session-draft';
+import { STORAGE_KEYS, storageKeyForDraft, storageKeyForNewSessionDraft } from './storage-keys';
 import { actions, store } from './store';
 
 type DraftUpdate = Draft | ((previous: Draft) => Draft);
+interface PendingLocalDraft {
+  draft: Draft;
+  revision: number;
+}
 interface SaveLane {
   timer?: ReturnType<typeof setTimeout>;
   localTimer?: ReturnType<typeof setTimeout>;
-  pendingLocal?: Draft;
-  sequence: number;
+  pendingLocal?: PendingLocalDraft;
+  revision: number;
+  flushedRevision: number;
+  inFlightWrites: number;
   write?: Promise<void>;
   attempt?: { fingerprint: string; key: string };
 }
 const saves = new Map<string, SaveLane>();
-const lastSessionKey = 'atelier-last-session';
-const key = (id: string) => `atelier-draft:${id}`;
+const draftRevisions = new Map<string, number>();
+const lastSessionKey = STORAGE_KEYS.lastSession;
+const key = storageKeyForDraft;
+
+export function getDraftRevision(id: string): number {
+  return draftRevisions.get(id) ?? 0;
+}
+
+function nextDraftRevision(id: string, save?: SaveLane): number {
+  const next = (draftRevisions.get(id) ?? 0) + 1;
+  draftRevisions.set(id, next);
+  if (save) save.revision = next;
+  return next;
+}
 const newSessionPrefix = 'new:';
 const isNewSessionDraft = (id: string) => id.startsWith(newSessionPrefix);
 export const emptyDraft = (mode: Draft['mode'] = 'readonly'): Draft => ({
@@ -79,7 +98,7 @@ export const storage = {
   },
 };
 export const standaloneDraftKey = 'standalone';
-const projectDraftKey = (projectId: string) => `atelier-new-session:${projectId}`;
+const projectDraftKey = storageKeyForNewSessionDraft;
 const windowDraftIds = new Map<string, string>();
 
 export function newSessionDraftId(projectId: string) {
@@ -132,7 +151,12 @@ export function rememberSession(id?: string) {
 function lane(id: string) {
   const existing = saves.get(id);
   if (existing) return existing;
-  const created: SaveLane = { sequence: 0 };
+  const currentRev = draftRevisions.get(id) ?? 0;
+  const created: SaveLane = {
+    revision: currentRev,
+    flushedRevision: currentRev,
+    inFlightWrites: 0,
+  };
   saves.set(id, created);
   return created;
 }
@@ -194,15 +218,21 @@ export function readDraft(id: string, server?: Draft): Draft {
       : {}),
   });
 }
-function flushLocalDraft(id: string, save: SaveLane) {
+function flushLocalDraft(id: string, save: SaveLane, expectedRevision?: number) {
   clearTimeout(save.localTimer);
   save.localTimer = undefined;
-  const draft = save.pendingLocal;
+  const pending = save.pendingLocal;
+  if (!pending) return;
+  if (expectedRevision !== undefined && expectedRevision < save.revision) return;
+  if (pending.revision < save.revision || pending.revision < save.flushedRevision) {
+    save.pendingLocal = undefined;
+    return;
+  }
   save.pendingLocal = undefined;
-  if (!draft) return;
+  save.flushedRevision = pending.revision;
   storage.set(
     key(id),
-    JSON.stringify(isNewSessionDraft(id) ? { ...draft, attachmentIds: [] } : draft),
+    JSON.stringify(isNewSessionDraft(id) ? { ...pending.draft, attachmentIds: [] } : pending.draft),
   );
 }
 
@@ -212,11 +242,33 @@ if (typeof window !== 'undefined') {
   });
 }
 
-export function syncServerDraftControls(id: string, server: Draft) {
-  if (isNewSessionDraft(id)) return;
-  if (store.getState().workspace.submitting[id]) return;
+/**
+ * Applies a draft snapshot only if its base revision is still current.
+ * Prevents stale async completions or out-of-order writers from overwriting newer local edits.
+ */
+export function applyDraftIfRevisionCurrent(
+  id: string,
+  baseRevision: number,
+  draft: Draft,
+): boolean {
+  const currentRev = getDraftRevision(id);
+  if (baseRevision < currentRev) return false;
+  const save = lane(id);
+  const normalized = persistedDraft(draft);
+  const nextRev = nextDraftRevision(id, save);
+  store.dispatch(actions.setDraft({ id, draft: normalized }));
+  save.pendingLocal = { draft: normalized, revision: nextRev };
+  flushLocalDraft(id, save, nextRev);
+  return true;
+}
+
+export function syncServerDraftControls(id: string, server: Draft, baseRevision?: number): boolean {
+  if (isNewSessionDraft(id)) return false;
+  if (store.getState().workspace.submitting[id]) return false;
   const save = saves.get(id);
-  if (save?.timer || save?.pendingLocal) return;
+  if (save && (save.timer || save.pendingLocal || save.inFlightWrites > 0)) return false;
+  const currentRev = getDraftRevision(id);
+  if (baseRevision !== undefined && baseRevision < currentRev) return false;
   const current = readDraft(id, server);
   const next = persistedDraft({
     ...current,
@@ -233,12 +285,16 @@ export function syncServerDraftControls(id: string, server: Draft) {
     current.executionPreference === next.executionPreference &&
     current.approvalMode === next.approvalMode
   ) {
-    return;
+    return false;
   }
+  const targetLane = lane(id);
+  const nextRev = nextDraftRevision(id, targetLane);
   store.dispatch(actions.setDraft({ id, draft: next }));
   if (storage.get(key(id))) {
+    targetLane.flushedRevision = nextRev;
     storage.set(key(id), JSON.stringify(next));
   }
+  return true;
 }
 
 export function updateDraft(
@@ -246,31 +302,42 @@ export function updateDraft(
   update: DraftUpdate,
   server?: Draft,
   flush: boolean | 'typing' = false,
-) {
+): number {
   const draft = persistedDraft(
     typeof update === 'function' ? update(readDraft(id, server)) : update,
   );
   const save = lane(id);
-  const sequence = ++save.sequence;
+  const revision = nextDraftRevision(id, save);
   store.dispatch(actions.setDraft({ id, draft }));
-  save.pendingLocal = draft;
-  if (flush === 'typing') save.localTimer ??= setTimeout(() => flushLocalDraft(id, save), 120);
-  else flushLocalDraft(id, save);
-  if (isNewSessionDraft(id)) return;
+  save.pendingLocal = { draft, revision };
+  if (flush === 'typing') {
+    clearTimeout(save.localTimer);
+    save.localTimer = setTimeout(() => flushLocalDraft(id, save, revision), 120);
+  } else {
+    flushLocalDraft(id, save, revision);
+  }
+  if (isNewSessionDraft(id)) return revision;
   clearTimeout(save.timer);
   const enqueue = () => {
+    save.timer = undefined;
+    save.inFlightWrites += 1;
     save.write = (save.write ?? Promise.resolve()).then(async () => {
-      if (sequence !== save.sequence) return;
       try {
+        if (revision !== save.revision) return;
         await updateSessionDraft({ sessionId: id, draft });
-        if (sequence === save.sequence) storage.remove(key(id));
+        if (revision === save.revision && getDraftRevision(id) === revision) {
+          storage.remove(key(id));
+        }
       } catch {
         /* Keep the local draft for recovery. */
+      } finally {
+        save.inFlightWrites = Math.max(0, save.inFlightWrites - 1);
       }
     });
   };
   if (flush === true) enqueue();
   else save.timer = setTimeout(enqueue, 500);
+  return revision;
 }
 
 export function appendFileQuote(id: string, server: Draft, file: FileQuoteSource, text: string) {
@@ -405,7 +472,7 @@ export async function submitDraft(
 
 export async function deleteDraft(id: string, remove: () => Promise<unknown>) {
   const save = lane(id);
-  save.sequence++;
+  nextDraftRevision(id, save);
   clearTimeout(save.timer);
   await save.write;
   try {
@@ -425,7 +492,7 @@ export function discardDraft(id: string) {
     clearTimeout(save.timer);
     clearTimeout(save.localTimer);
     save.pendingLocal = undefined;
-    save.sequence++;
+    nextDraftRevision(id, save);
     saves.delete(id);
   }
   storage.remove(key(id));

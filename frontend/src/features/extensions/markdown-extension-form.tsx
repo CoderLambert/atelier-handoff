@@ -1,7 +1,7 @@
 /**
  * @file 提供 Skill 和 Command Markdown 扩展的独立编辑表单。
  * @implementation 按共享扩展契约校验名称、描述、来源与正文，支持导入本地 Markdown 文件并托管 Skill 工具绑定弹窗。
- * @updated 2026-11-27T21:25:00+08:00
+ * @updated 2026-12-26T02:38:00-06:00
  */
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Switch } from '@components/ui/switch';
@@ -211,6 +211,7 @@ export function MarkdownExtensionForm({
               <input
                 ref={fileInput}
                 type="file"
+                className="sr-only"
                 accept=".md,.markdown,text/markdown,text/plain"
                 aria-label={t('extensionEditor.importMarkdownLabel')}
                 onChange={(event) => {

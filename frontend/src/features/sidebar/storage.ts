@@ -1,8 +1,9 @@
 /**
  * @file 提供侧栏偏好的本地持久化、反序列化校验、跨页同步 Hook 与基础配置写入。
  * @implementation 通过 localStorage 与 useSyncExternalStore 维护响应式快照，并封装展示、筛选与分组偏好的读写操作。
- * @updated 2026-12-04T06:42:00Z
+ * @updated 2026-12-26T02:18:00-06:00
  */
+import { STORAGE_KEYS } from '@/app/storage-keys';
 import { useSyncExternalStore } from 'react';
 import {
   DEFAULT_FILTERS,
@@ -16,7 +17,7 @@ import {
   type SidebarSessionSort,
 } from './types';
 
-const STORAGE_KEY = 'atelier.sidebar.preferences.v1';
+const STORAGE_KEY = STORAGE_KEYS.sidebarPreferences;
 
 let cachedRaw: string | null | undefined;
 let cachedPrefs: SidebarPreferences = DEFAULT_SIDEBAR_PREFERENCES;

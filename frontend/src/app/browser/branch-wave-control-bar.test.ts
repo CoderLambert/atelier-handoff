@@ -1,7 +1,7 @@
 /**
  * @file 验证多宫格分支任务控制栏、按项目隔离布局、瞬态 SSE 联动与样式/无障碍静态契约（T3）。
  * @implementation 覆盖 projectId 级 gridLayout 隔离、tabId 任务绑定与语义徽章优先级、未处理计数点格式化，以及 events.ts / branch-wave-dialog.tsx / desktop-browser.tsx / browser.css 的静态护栏。
- * @updated 2026-12-25T19:12:00-08:00
+ * @updated 2026-12-26T02:10:00-06:00
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -125,7 +125,7 @@ test('T3: static contracts for ephemeral SSE, zero autoWatch interval, and CSS c
   assert.match(eventsSrc, /branchWaveKeys\.all/);
 
   const dialogSrc = readFileSync(
-    resolve(root, 'frontend/src/app/browser/branch-wave-dialog.tsx'),
+    resolve(root, 'frontend/src/features/branch-orchestration/branch-wave-dialog.tsx'),
     'utf8',
   );
   assert.doesNotMatch(dialogSrc, /setInterval\s*\(/, 'BranchWaveDialog must remove 8s autoWatch');

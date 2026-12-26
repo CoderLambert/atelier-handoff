@@ -1,7 +1,7 @@
 /**
  * @file 在终端工具栏提供基于本机 ~/.ssh/config 的只读 SSH 主机搜索与一键连接下拉菜单。
  * @implementation 复用 @components/ui/popover、input、button；支持按别名/主机名/用户名实时过滤，一键在新终端标签通过 workbenchTerminalRunBus 发起安全转义的 ssh 连接。
- * @updated 2026-12-24T15:50:00+08:00
+ * @updated 2026-12-26T02:32:00-06:00
  */
 import { useMemo, useState } from 'react';
 import { RefreshCw, Server, TerminalSquare } from 'lucide-react';
@@ -30,6 +30,7 @@ export function SshHostsMenu({ sessionId, projectId, disabled }: SshHostsMenuPro
   const { t } = useUiTranslation('terminal');
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const [connectError, setConnectError] = useState<string | null>(null);
   const sshHosts = useSshHosts(open);
 
   const filteredHosts = useMemo(() => {
@@ -44,34 +45,50 @@ export function SshHostsMenu({ sessionId, projectId, disabled }: SshHostsMenuPro
     );
   }, [sshHosts.data?.hosts, query]);
 
-  const connectToHost = (alias: string) => {
+  const connectToHost = async (alias: string) => {
+    setConnectError(null);
     let command: string;
     try {
       command = buildSshConnectCommand(alias);
-    } catch {
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      console.warn('[terminal] failed to build SSH command:', error);
+      setConnectError(detail || t('ssh.loadFailed'));
       return;
     }
-    setOpen(false);
     const requestId =
       typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
         ? crypto.randomUUID()
         : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    void workbenchTerminalRunBus.enqueue({
-      requestId,
-      pluginId: 'atelier.terminal',
-      sessionId,
-      projectId,
-      request: {
-        command,
-        title: t('ssh.tabTitle', { alias }),
-        reuseByTitle: false,
-        focus: true,
-      },
-    });
+    try {
+      await workbenchTerminalRunBus.enqueue({
+        requestId,
+        pluginId: 'atelier.terminal',
+        sessionId,
+        projectId,
+        request: {
+          command,
+          title: t('ssh.tabTitle', { alias }),
+          reuseByTitle: false,
+          focus: true,
+        },
+      });
+      setOpen(false);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      console.warn('[terminal] failed to launch SSH terminal:', error);
+      setConnectError(detail || t('ssh.loadFailed'));
+    }
   };
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) setConnectError(null);
+      }}
+    >
       <PopoverTrigger asChild>
         <Button
           type="button"
@@ -107,6 +124,15 @@ export function SshHostsMenu({ sessionId, projectId, disabled }: SshHostsMenuPro
           </Button>
         </div>
 
+        {connectError && (
+          <p
+            role="alert"
+            className="mb-2 rounded-sm bg-destructive/10 px-2 py-1.5 text-xs text-destructive"
+          >
+            {connectError}
+          </p>
+        )}
+
         <div className="max-h-64 overflow-y-auto">
           {sshHosts.isPending ? (
             <p className="px-2 py-3 text-xs text-muted-foreground">{t('ssh.loading')}</p>
@@ -126,7 +152,7 @@ export function SshHostsMenu({ sessionId, projectId, disabled }: SshHostsMenuPro
                     type="button"
                     role="listitem"
                     className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:outline-none"
-                    onClick={() => connectToHost(host.alias)}
+                    onClick={() => void connectToHost(host.alias)}
                   >
                     <TerminalSquare
                       className="size-3.5 shrink-0 text-muted-foreground"

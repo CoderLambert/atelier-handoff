@@ -1,8 +1,9 @@
 /**
  * @file 管理工作台界面视觉主题（皮肤）与响应式切换。
  * @implementation 支持黑曜工作室、工坊经典、暖纸书卷、冰川冷白、晨曦蔷薇与深空墨夜等经典流行主题，通过桌面 Profile 与本地存储持久化，并同步根节点 dataset。
- * @updated 2026-11-23T14:48:00+08:00
+ * @updated 2026-12-26T02:18:00-06:00
  */
+import { STORAGE_KEYS } from '@/app/storage-keys';
 import { useCallback, useSyncExternalStore } from 'react';
 import {
   allUiThemes,
@@ -15,7 +16,7 @@ import { desktopUiThemeClient, isDesktopUiThemeAvailable } from '@/desktop-rpc/u
 
 export { allUiThemes, defaultUiTheme, resolveUiTheme, uiThemeSchema, type UiTheme };
 
-export const uiThemeStorageKey = 'atelier.ui-theme.v1';
+export const uiThemeStorageKey = STORAGE_KEYS.uiTheme;
 
 let currentTheme: UiTheme = defaultUiTheme;
 const listeners = new Set<() => void>();

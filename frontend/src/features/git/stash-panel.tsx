@@ -1,7 +1,7 @@
 /**
  * @file 提供轻量 Git 储藏 (Stash) 折叠面板与管理操作。
  * @implementation 支持储藏列表获取、一键/备注储藏当前改动、Pop 恢复并删除、Apply 应用及 Drop 删除。
- * @updated 2026-11-25T03:42:00+08:00
+ * @updated 2026-12-26T02:32:00-06:00
  */
 import { useCallback, useEffect, useState } from 'react';
 import { Archive, ChevronDown, Plus, Trash2 } from 'lucide-react';
@@ -30,6 +30,7 @@ export function GitStashPanel({ cwd, onRefreshAll, showToast }: GitStashPanelPro
   const [stashes, setStashes] = useState<GitStashItem[]>([]);
   const [isCollapsed, setIsCollapsed] = useState(true);
   const [loading, setLoading] = useState(false);
+  const [listError, setListError] = useState<string | null>(null);
 
   // 弹窗状态
   const [stashModalOpen, setStashModalOpen] = useState(false);
@@ -44,10 +45,14 @@ export function GitStashPanel({ cwd, onRefreshAll, showToast }: GitStashPanelPro
     try {
       const list = await bridge.stashList(cwd);
       setStashes(list);
-    } catch {
-      // 忽略静默失败
+      setListError(null);
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      console.warn('[git-stash] failed to load stash list:', err);
+      setListError(detail);
+      showToast?.(t('stash.label'), 'error', detail);
     }
-  }, [cwd]);
+  }, [cwd, showToast, t]);
 
   useEffect(() => {
     void fetchStashes();
@@ -179,6 +184,14 @@ export function GitStashPanel({ cwd, onRefreshAll, showToast }: GitStashPanelPro
 
       {!isCollapsed && (
         <div className="max-h-36 overflow-y-auto px-2 pb-2 space-y-1">
+          {listError && (
+            <div
+              role="alert"
+              className="rounded-md bg-destructive/10 px-2 py-1.5 text-xs text-destructive"
+            >
+              {listError}
+            </div>
+          )}
           {stashes.length === 0 ? (
             <div className="px-2 py-2 text-xs text-muted-foreground">{t('stash.empty')}</div>
           ) : (

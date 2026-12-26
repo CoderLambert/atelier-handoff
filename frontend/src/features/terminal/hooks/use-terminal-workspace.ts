@@ -1,14 +1,12 @@
 /**
  * @file 编排终端面板的显式创建、嵌套横纵分屏、空态自动创建、选择与关闭。
  * @implementation 绑定点击时的运行时和会话目录，通过 pendingSplits 消除 create.onSuccess 与 reconcile 的分屏竞态；维护与服务端列表同步的递归分屏树、失败重试分屏保留及关闭聚焦迁移。
- * @updated 2026-12-23T21:22:00-08:00
+ * @updated 2026-12-26T02:18:00-06:00
  */
+import { STORAGE_KEYS } from '@/app/storage-keys';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { TerminalRecord } from '@shared/terminal';
-import {
-  resolvePreferredTerminalProfileId,
-  TERMINAL_DEFAULT_PROFILE_STORAGE_KEY,
-} from '@shared/terminal/profiles';
+import { resolvePreferredTerminalProfileId } from '@shared/terminal/profiles';
 import { useTerminalCapabilities } from '@/use-query/terminal/use-terminal-capabilities';
 import { useListTerminals } from '@/use-query/terminal/use-list-terminals';
 import { useCreateTerminal } from '@/use-query/terminal/use-create-terminal';
@@ -51,7 +49,7 @@ export interface TerminalLaunchIntent {
 function readStoredDefaultProfileId(): string | null {
   try {
     return typeof localStorage !== 'undefined'
-      ? localStorage.getItem(TERMINAL_DEFAULT_PROFILE_STORAGE_KEY)
+      ? localStorage.getItem(STORAGE_KEYS.terminalDefaultProfile)
       : null;
   } catch {
     return null;
@@ -61,7 +59,7 @@ function readStoredDefaultProfileId(): string | null {
 function writeStoredDefaultProfileId(profileId: string): void {
   try {
     if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(TERMINAL_DEFAULT_PROFILE_STORAGE_KEY, profileId);
+      localStorage.setItem(STORAGE_KEYS.terminalDefaultProfile, profileId);
     }
   } catch {
     // Ignore storage quota or private-mode failures.

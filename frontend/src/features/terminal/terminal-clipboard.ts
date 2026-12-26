@@ -1,8 +1,9 @@
 /**
  * @file 封装终端剪贴板热键判定与括号粘贴载荷格式化逻辑。
  * @implementation 统一处理 Linux/Windows/macOS 复制粘贴热键与单行/多行/备用屏下的 ?2004h 包装策略，清洗嵌入的 \x1b[200~ / \x1b[201~ 防止向普通 Shell 提示符泄露多余字符。
- * @updated 2026-12-25T18:10:00+08:00
+ * @updated 2026-12-26T02:18:00-06:00
  */
+import { STORAGE_KEYS } from '@/app/storage-keys';
 
 export interface TerminalClipboardKeyEvent {
   readonly type: string;
@@ -22,7 +23,7 @@ const BRACKETED_PASTE_END = '\x1b[201~';
 const BRACKETED_PASTE_MARKER_PATTERN = /\x1b\[20[01]~/g;
 const CONTROL_CHAR_PATTERN = /[\x00-\x1f\x7f]/;
 
-export const TERMINAL_COPY_ON_SELECT_STORAGE_KEY = 'atelier.terminal.copyOnSelect.v1';
+export const TERMINAL_COPY_ON_SELECT_STORAGE_KEY = STORAGE_KEYS.terminalCopyOnSelect;
 
 export function readTerminalCopyOnSelect(): boolean {
   try {

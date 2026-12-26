@@ -1,8 +1,9 @@
 /**
  * @file 管理全局通知与提示音偏好、播放服务及窗口唤醒。
  * @implementation 优先使用桌面 profile IPC 桥接持久化，在 SSE 接收到 run.finished 时自动裁决提示音和窗口焦点。
- * @updated 2026-12-02T09:05:00-06:00
+ * @updated 2026-12-26T02:18:00-06:00
  */
+import { STORAGE_KEYS } from '@/app/storage-keys';
 import { useEffect, useState } from 'react';
 import type { RunStatus } from '@shared/types';
 import {
@@ -18,7 +19,7 @@ import {
 } from '@/desktop-rpc/ui-notifications';
 import { soundChime } from './sound-chime';
 
-const STORAGE_KEY = 'atelier-ui-notifications-v1';
+const STORAGE_KEY = STORAGE_KEYS.uiNotifications;
 
 let inMemoryNotifications: DesktopUiNotifications = defaultDesktopUiNotifications;
 const subscribers = new Set<(notifications: DesktopUiNotifications) => void>();

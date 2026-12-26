@@ -1,13 +1,14 @@
 /**
  * @file 提供 Git 分支列表排序、偏好持久化与远端分支本地目标名推导纯函数。
  * @implementation 支持按最近提交时间倒序与按名称不区分大小写排序，默认按时间排序并持久化到 localStorage。
- * @updated 2026-12-11T08:43:00-08:00
+ * @updated 2026-12-26T02:18:00-06:00
  */
+import { STORAGE_KEYS } from '@/app/storage-keys';
 import type { GitBranch } from '@shared/git/git-workbench';
 
 export type BranchSortMode = 'time' | 'name';
 
-const STORAGE_KEY = 'atelier:git:branch-sort';
+const STORAGE_KEY = STORAGE_KEYS.gitBranchSort;
 
 export function readBranchSortMode(): BranchSortMode {
   if (typeof window === 'undefined') return 'time';
