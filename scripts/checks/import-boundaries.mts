@@ -62,11 +62,7 @@ export const DECLARATIVE_LINE_LIMIT_EXEMPTIONS: readonly RegExp[] = [
  * Only-shrink ratchet baseline for legacy files > 800 lines not already governed by FILE_LINE_LIMITS.
  * Existing files cannot grow beyond their recorded line count; new files > 800 lines are rejected.
  */
-export const LEGACY_LARGE_FILE_LIMITS: Readonly<Record<string, number>> = {
-  'desktop/browser/controller-core.mts': 956,
-  'frontend/src/components/code/code-editor-monaco.tsx': 1130,
-  'frontend/src/components/code/extensions/emmet.ts': 1517,
-};
+export const LEGACY_LARGE_FILE_LIMITS: Readonly<Record<string, number>> = {};
 
 const FILE_LINE_LIMITS: Readonly<Record<string, number>> = {
   'server/app.ts': 360,
@@ -401,7 +397,11 @@ export interface LineLimitEvaluation {
   tier?: 'governed' | 'hard' | 'ratchet' | 'info';
 }
 
-export function evaluateLineLimit(file: string, lines: number): LineLimitEvaluation {
+export function evaluateLineLimit(
+  file: string,
+  lines: number,
+  legacyLimits: Readonly<Record<string, number>> = LEGACY_LARGE_FILE_LIMITS,
+): LineLimitEvaluation {
   if (Object.hasOwn(FILE_LINE_LIMITS, file)) {
     const governedLimit = FILE_LINE_LIMITS[file];
     if (governedLimit !== undefined && lines > governedLimit) {
@@ -433,8 +433,8 @@ export function evaluateLineLimit(file: string, lines: number): LineLimitEvaluat
     return {};
   }
 
-  if (Object.hasOwn(LEGACY_LARGE_FILE_LIMITS, file)) {
-    const baseline = LEGACY_LARGE_FILE_LIMITS[file];
+  if (Object.hasOwn(legacyLimits, file)) {
+    const baseline = legacyLimits[file];
     if (baseline !== undefined && lines > baseline) {
       return {
         error: `${file}: ${lines} lines exceeds the ${baseline}-line legacy ratchet baseline.`,
@@ -857,11 +857,26 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     assert.ok(hardEval.error?.includes('1200-line hard limit'));
     assert.equal(hardEval.tier, 'hard');
 
-    // Legacy baselined file passes at baseline and fails at baseline + 1
-    const baselineOk = evaluateLineLimit('desktop/browser/controller-core.mts', 956);
-    assert.equal(baselineOk.error, undefined);
-    const baselineFail = evaluateLineLimit('desktop/browser/controller-core.mts', 957);
-    assert.ok(baselineFail.error?.includes('legacy ratchet baseline'));
+    // All Wave 1 & Wave 2 legacy large files have been split; ratchet baseline is now empty.
+    assert.equal(Object.keys(LEGACY_LARGE_FILE_LIMITS).length, 0);
+
+    // Exercise legacy ratchet branch with a synthetic baseline map
+    const syntheticLegacyLimits = { 'server/modules/demo/legacy.ts': 950 };
+    const legacyWithinBaseline = evaluateLineLimit(
+      'server/modules/demo/legacy.ts',
+      950,
+      syntheticLegacyLimits,
+    );
+    assert.equal(legacyWithinBaseline.error, undefined);
+    assert.equal(legacyWithinBaseline.tier, 'ratchet');
+
+    const legacyOverBaseline = evaluateLineLimit(
+      'server/modules/demo/legacy.ts',
+      951,
+      syntheticLegacyLimits,
+    );
+    assert.ok(legacyOverBaseline.error?.includes('950-line legacy ratchet baseline'));
+    assert.equal(legacyOverBaseline.tier, 'ratchet');
 
     console.log('Import boundaries self-test passed.');
   } else if (process.argv.includes('--report')) {
