@@ -15,7 +15,8 @@ import {
   cloudSessionProviders,
   type CloudSessionBrowserDriver,
 } from '#server/modules/cloud-sessions/index.js';
-import { classifyBrowserPollError, type createCloudSessionWatcher } from './watcher.js';
+import { classifyBrowserPollError } from './watcher-snapshot.js';
+import type { createCloudSessionWatcher } from './watcher.js';
 import { inspectRemoteBranchGitState } from '../verification/preview-runner.js';
 import { sleepWithAbort, type PollCloudTasksInternalOptions } from '../service-types.js';
 import { recordSimpleWaveEvent } from '../wave/timeline.js';

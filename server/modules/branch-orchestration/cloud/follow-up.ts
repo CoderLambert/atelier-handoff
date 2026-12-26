@@ -21,12 +21,9 @@ import {
   parseOpenTabResult,
   type CloudSessionBrowserDriver,
 } from '#server/modules/cloud-sessions/index.js';
-import {
-  classifyBrowserPollError,
-  remoteApproveLowRiskCloudAction,
-  sendCloudFollowUpPrompt,
-  type createCloudSessionWatcher,
-} from './watcher.js';
+import { classifyBrowserPollError } from './watcher-snapshot.js';
+import { remoteApproveLowRiskCloudAction, sendCloudFollowUpPrompt } from './remote-actions.js';
+import type { createCloudSessionWatcher } from './watcher.js';
 import { buildVerificationFailureFeedbackPrompt } from './feedback-prompt.js';
 import { sleepWithAbort } from '../service-types.js';
 import type { createWaveVerificationCoordinator } from '../verification/coordinator.js';

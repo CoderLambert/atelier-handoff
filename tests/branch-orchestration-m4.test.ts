@@ -13,12 +13,12 @@ import { promisify } from 'node:util';
 import { AppError } from '#shared/errors.js';
 import type { BranchTaskCard, OrchestrationWave } from '#shared/branch-orchestration/index.js';
 import type { BranchOrchestrationRepository } from '#server/db/repositories/branch-orchestration.js';
+import { createCloudSessionWatcher } from '#server/modules/branch-orchestration/cloud/watcher.js';
+import { sendCloudFollowUpPrompt } from '#server/modules/branch-orchestration/cloud/remote-actions.js';
 import {
-  createCloudSessionWatcher,
   extractApprovalRequestFromSnapshot,
   normalizeSnapshotForDigest,
-  sendCloudFollowUpPrompt,
-} from '#server/modules/branch-orchestration/cloud/watcher.js';
+} from '#server/modules/branch-orchestration/cloud/watcher-snapshot.js';
 import { createBranchOrchestrationService } from '#server/modules/branch-orchestration/service.js';
 import { geminiWebProvider } from '#server/modules/cloud-sessions/providers.js';
 import type {

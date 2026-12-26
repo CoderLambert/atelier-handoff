@@ -18,7 +18,8 @@ import {
   cloudSessionProviders,
   type CloudSessionBrowserDriver,
 } from '#server/modules/cloud-sessions/index.js';
-import { sendCloudFollowUpPrompt, type createCloudSessionWatcher } from '../cloud/watcher.js';
+import { sendCloudFollowUpPrompt } from '../cloud/remote-actions.js';
+import type { createCloudSessionWatcher } from '../cloud/watcher.js';
 import { computeDesignDocDiffPlan } from './diff.js';
 
 export interface DesignDocDeltaOpsDeps {
