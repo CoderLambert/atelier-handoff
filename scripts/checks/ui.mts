@@ -1,7 +1,7 @@
 /**
  * @file 检查前端与插件基础控件的主题、控件、焦点环与动效约定。
  * @implementation 用 Babel 和 PostCSS 识别宿主静态展示层写法及示例插件基础原生控件，禁止裸 radio、可见 file 与无替代焦点环的 outline: none/0，并通过 scripts/checks/ui-legacy.json 只减不增棘轮管控存量遗留项。
- * @updated 2026-12-25T18:42:00-08:00
+ * @updated 2026-12-25T20:15:00-08:00
  */
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
@@ -66,10 +66,33 @@ function hasHiddenFileToken(str: string): boolean {
   return str.split(/\s+/).some((token) => hiddenFileClassToken.test(token));
 }
 
+const classJoinHelpers = new Set(['cn', 'clsx', 'classNames']);
+
+function templateQuasiHasStandaloneHiddenToken(
+  raw: string,
+  hasPrecedingExpr: boolean,
+  hasFollowingExpr: boolean,
+): boolean {
+  const tokens = raw.split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return false;
+  const start = hasPrecedingExpr && !/^\s/.test(raw) ? 1 : 0;
+  const end = hasFollowingExpr && !/\s$/.test(raw) ? tokens.length - 1 : tokens.length;
+  for (let i = start; i < end; i += 1) {
+    if (hiddenFileClassToken.test(tokens[i] ?? '')) return true;
+  }
+  return false;
+}
+
 function expressionUnconditionallyHidesFile(expr: t.Node): boolean {
   if (t.isStringLiteral(expr)) return hasHiddenFileToken(expr.value);
   if (t.isTemplateLiteral(expr)) {
-    return expr.quasis.some((quasi) => hasHiddenFileToken(quasi.value.raw));
+    return expr.quasis.some((quasi, index) =>
+      templateQuasiHasStandaloneHiddenToken(
+        quasi.value.raw,
+        index > 0,
+        index < expr.quasis.length - 1,
+      ),
+    );
   }
   if (t.isConditionalExpression(expr)) {
     return (
@@ -80,7 +103,11 @@ function expressionUnconditionallyHidesFile(expr: t.Node): boolean {
   if (t.isParenthesizedExpression(expr)) {
     return expressionUnconditionallyHidesFile(expr.expression);
   }
-  if (t.isCallExpression(expr)) {
+  if (
+    t.isCallExpression(expr) &&
+    t.isIdentifier(expr.callee) &&
+    classJoinHelpers.has(expr.callee.name)
+  ) {
     // e.g. cn('sr-only', extraClass) -> unconditionally hidden if any direct argument unconditionally hides
     return expr.arguments.some((arg) => expressionUnconditionallyHidesFile(arg));
   }
@@ -710,6 +737,39 @@ function runSelfTest(): void {
     )[0]?.rule,
     'raw-control',
     'conditional sr-only must not exempt file input',
+  );
+  // Arbitrary function calls and concatenated template tokens must NOT exempt file inputs
+  assert.equal(
+    checkTsx(
+      `const f = <input type="file" className={maybeHide('sr-only')} />;`,
+      'features/demo.tsx',
+    )[0]?.rule,
+    'raw-control',
+    'arbitrary CallExpression must not exempt file input',
+  );
+  assert.equal(
+    checkTsx(
+      'const f = <input type="file" className={`sr-only${cond ? "" : "-not"}`} />;',
+      'features/demo.tsx',
+    )[0]?.rule,
+    'raw-control',
+    'concatenated template literal token must not exempt file input',
+  );
+  assert.deepEqual(
+    checkTsx(
+      `const f = <input type="file" className={cn('sr-only', extra)} />;`,
+      'features/demo.tsx',
+    ),
+    [],
+    'cn("sr-only", extra) should exempt hidden file input',
+  );
+  assert.deepEqual(
+    checkTsx(
+      'const f = <input type="file" className={`sr-only ${extra}`} />;',
+      'features/demo.tsx',
+    ),
+    [],
+    'whitespace-delimited sr-only in template literal should exempt hidden file input',
   );
   console.log('UI semantics self-test passed.');
 }

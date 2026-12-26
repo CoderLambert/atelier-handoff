@@ -1,12 +1,13 @@
 /**
  * @file 验证三段式 ActivityRail 双语义高亮与「设置 → 工作台插件」管理页交互。
  * @implementation 在隔离 Chromium 与回环服务中测试主视图 aria-current vs 右侧工具 aria-pressed 语义隔离、设置页插件开关实时联动左栏、核心模块锁定及 409 CONFIRMATION_REQUIRED 二次确认弹窗。
- * @updated 2026-12-17T12:10:00+08:00
+ * @updated 2026-12-25T20:36:00-08:00
  */
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { chromium } from 'playwright-core';
@@ -28,11 +29,12 @@ test(
   'three-group ActivityRail isolates main-view aria-current from right-panel aria-pressed and syncs live with PluginSettingsPanel toggles and 409 confirmation dialog',
   { skip: !browserPath, timeout: 30_000 },
   async () => {
-    const root = fileURLToPath(new URL('../../../../../', import.meta.url));
+    const repoRoot = fileURLToPath(new URL('../../../../../../', import.meta.url));
+    const frontendRoot = resolve(repoRoot, 'frontend');
     const compiled = await build({
-      absWorkingDir: root,
+      absWorkingDir: frontendRoot,
       stdin: {
-        resolveDir: root,
+        resolveDir: frontendRoot,
         loader: 'tsx',
         contents: `
           import React, { useState } from 'react';
@@ -87,7 +89,7 @@ test(
           );
         `,
       },
-      tsconfig: `${root}/tsconfig.json`,
+      tsconfig: resolve(repoRoot, 'frontend/tsconfig.json'),
       bundle: true,
       write: false,
       format: 'esm',

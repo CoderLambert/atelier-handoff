@@ -1,7 +1,7 @@
 /**
  * @file 验证前端 SSE 事件订阅的重连全域刷新、无忙等补刷、重连回放通知水位线与空 lastEventId 边界。
  * @implementation 使用 happy-dom 挂载真实 useRunEvents 与 QueryClient，注入可控 FakeEventSource 检验 TanStack Query meta predicate 失效、dirtyAfterInflight 单次补发、重连回放防弹窗/TTS 与空 lastEventId 处理。
- * @updated 2026-12-25T18:38:00-08:00
+ * @updated 2026-12-25T20:15:00-08:00
  */
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
@@ -787,5 +787,71 @@ describe('useRunEvents SSE reconnect & coalescing', () => {
     });
     await flushMicrotasks();
     assert.equal(ticketFetches, 2);
+  });
+
+  test('event with invalid timestamp after reconnect does not clear reconnect watermark prematurely', async () => {
+    const client = createQueryClient();
+    const runFinishedEvents: Event[] = [];
+    const onRunFinished = (ev: Event) => {
+      runFinishedEvents.push(ev);
+    };
+    window.addEventListener('atelier:run-finished', onRunFinished);
+
+    function Harness() {
+      useRunEvents(client, 10, 'session-1');
+      return null;
+    }
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    mountedRoots.push(root);
+
+    try {
+      await act(async () => {
+        root.render(createElement(QueryClientProvider, { client }, createElement(Harness)));
+      });
+      await flushMicrotasks();
+
+      const source = getLatestSource();
+      // Establish initial open, then trigger reconnect (sets reconnectWatermarkMs)
+      source.emitOpen();
+      source.emitError();
+      source.emitOpen();
+
+      // Arrive an event with an unparseable timestamp; must NOT clear reconnectWatermarkMs
+      await act(async () => {
+        source.emitMessage(
+          { id: 11, type: 'ticket.updated', at: 'invalid-timestamp', payload: {} },
+          '11',
+        );
+      });
+      await flushMicrotasks();
+
+      // A subsequent replayed offline run.completed event from 60s ago must STILL be suppressed
+      const oldAt = new Date(Date.now() - 60_000).toISOString();
+      await act(async () => {
+        source.emitMessage(
+          {
+            id: 12,
+            type: 'run.finished',
+            sessionId: 'session-other',
+            runId: 'run-old',
+            at: oldAt,
+            payload: { status: 'completed' },
+          },
+          '12',
+        );
+      });
+      await flushMicrotasks();
+
+      assert.equal(
+        runFinishedEvents.length,
+        0,
+        'offline replayed run.finished must remain suppressed after an untimestamped event',
+      );
+    } finally {
+      window.removeEventListener('atelier:run-finished', onRunFinished);
+    }
   });
 });

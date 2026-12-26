@@ -1,7 +1,7 @@
 /**
  * @file 验证 PluginStreamingWsClient 对 onOpened / onChunk / onEnd / onError 回调的统一异常隔离与告警上报。
  * @implementation 使用可控 FakeWebSocket 注入各类回调同步/异步抛错，断言 WS 监听不被击穿、错误经 console.warn 记录并路由至 onError，且流控 ACK 与同通道其他流不受影响。
- * @updated 2026-12-25T18:38:00-08:00
+ * @updated 2026-12-25T20:15:00-08:00
  */
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
@@ -369,6 +369,44 @@ describe('PluginStreamingWsClient callback error isolation', () => {
         warnCalls.length,
         2,
         'should log warnings for both async onOpened and async onError rejections',
+      );
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+  });
+
+  test('isolates sync throws and async rejections in worker.event listeners with warning logs', async () => {
+    const { client, getSocket } = createClientWithFakeSocket();
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => {
+      unhandled.push(reason);
+    };
+    process.on('unhandledRejection', onUnhandled);
+
+    try {
+      const received: string[] = [];
+      await client.subscribeEvents('demo.plugin', null, () => {
+        throw new Error('sync worker.event boom');
+      });
+      await client.subscribeEvents('demo.plugin', null, (async () => {
+        throw new Error('async worker.event boom');
+      }) as () => void);
+      await client.subscribeEvents('demo.plugin', null, (ev) => {
+        received.push(ev.event);
+      });
+
+      const ws = getSocket();
+      assert.doesNotThrow(() => {
+        ws.emitServerFrame({ type: 'worker.event', event: 'demo.ping', payload: { ok: true } });
+      });
+      await flushMicrotasks(20);
+
+      assert.deepEqual(received, ['demo.ping'], 'sibling event listener must still receive event');
+      assert.equal(unhandled.length, 0, 'async worker.event rejection must not be unhandled');
+      assert.equal(
+        warnCalls.length,
+        2,
+        'both sync throw and async rejection in worker.event listeners must log warnings',
       );
     } finally {
       process.off('unhandledRejection', onUnhandled);

@@ -3,13 +3,10 @@
  * @implementation 采用保守三信号判停（停止按钮消失 + 输入框可编辑 + 归一化快照摘要连续静默 >= 10s），零持久化瞬态 AXTree ref；检测登录墙与审批控件冒泡，稳态后通过受控 fetchRemoteBranch 检查远端新 commit 并推进到 ready_for_verify，同时支持低频 CDP 缩略图采样与受 maxTurns 保护的追问回灌。
  * @updated 2026-12-26T12:40:00+08:00
  */
-import { createHash } from 'node:crypto';
 import { AppError } from '#shared/errors.js';
 import type {
   BranchTaskCard,
-  CloudTaskPollErrorKind,
   BranchTaskStatus,
-  CloudApprovalAction,
   CloudApprovalRequest,
 } from '#shared/branch-orchestration/index.js';
 import { LocalGit } from '#server/modules/git/index.js';
@@ -24,190 +21,24 @@ import {
   parseSnapshotUrl,
 } from '#server/modules/cloud-sessions/index.js';
 import { fetchRemoteBranch } from './preview-runner.js';
+import {
+  classifyBrowserPollError,
+  detectEditableInputInFullSnap,
+  detectStopButtonInFullSnap,
+  extractApprovalRequestFromSnapshot,
+  extractHost,
+  hashSnapshotDigest,
+  normalizeSnapshotForDigest,
+} from './cloud-watcher-snapshot.js';
+
+export {
+  classifyBrowserPollError,
+  extractApprovalRequestFromSnapshot,
+  hashSnapshotDigest,
+  normalizeSnapshotForDigest,
+};
 
 export const DEFAULT_SETTLE_MS = 10_000;
-
-const APPROVAL_LINE_PATTERN = /^\s*-\s*(button|menuitem)\s+"([^"]+)"(?:\s+\[[^\]]+\])*/i;
-
-const APPROVE_LABEL_PATTERNS = [
-  /^approve$/i,
-  /^allow(?:\s+once|\s+always)?$/i,
-  /^confirm$/i,
-  /^accept$/i,
-  /^continue$/i,
-  /^run(?:\s+command|\s+now)?$/i,
-  /^(?:批准|允许|确认|同意|继续执行|执行)$/,
-];
-
-const REJECT_LABEL_PATTERNS = [
-  /^reject$/i,
-  /^deny$/i,
-  /^decline$/i,
-  /^cancel$/i,
-  /^(?:拒绝|取消|驳回|不允许)$/,
-];
-
-const HIGH_RISK_CONTEXT_PATTERN =
-  /\b(push\s+--force|force\s+push|rm\s+-rf|rm\b|delete|drop\s+table|drop\s+|reset\s+--hard|deploy|production|publish|sudo|npm\s+install|git\s+push|curl|wget|chmod|chown|eval|secret|token|password|overwrite)\b|\.env\b|\|\s*(?:ba)?sh\b|强制推送|删除|生产环境|清空/i;
-
-const LOW_RISK_CONTEXT_PATTERN =
-  /\b(test|lint|read|inspect|view|search|diff|status|plan|sandbox)\b|单测|测试|读取|查看|检查/i;
-
-export function normalizeSnapshotForDigest(snapshotText: string): string {
-  return snapshotText
-    .replace(/\[ref=r[1-9]\d*-[1-9]\d*\]/g, '')
-    .replace(/[ \t]+/g, ' ')
-    .replace(/\r\n/g, '\n')
-    .trim();
-}
-
-export function hashSnapshotDigest(normalizedText: string): string {
-  return createHash('sha256').update(normalizedText).digest('hex').slice(0, 24);
-}
-
-function classifyApprovalActionKind(name: string): CloudApprovalAction['kind'] | null {
-  const trimmed = name.trim();
-  if (APPROVE_LABEL_PATTERNS.some((p) => p.test(trimmed))) return 'approve';
-  if (REJECT_LABEL_PATTERNS.some((p) => p.test(trimmed))) return 'reject';
-  return null;
-}
-
-function classifyApprovalRisk(context: string): CloudApprovalRequest['riskLevel'] {
-  if (HIGH_RISK_CONTEXT_PATTERN.test(context)) return 'high';
-  if (LOW_RISK_CONTEXT_PATTERN.test(context)) return 'low';
-  return 'unknown';
-}
-
-export function extractApprovalRequestFromSnapshot(
-  snapshotText: string,
-  detectedAt: string,
-): CloudApprovalRequest | null {
-  const lines = snapshotText.split('\n');
-  const actions: CloudApprovalAction[] = [];
-  const contextEntries: Array<{ idx: number; text: string }> = [];
-  let firstApprovalIdx = -1;
-
-  for (let i = 0; i < lines.length; i += 1) {
-    const rawLine = lines[i] ?? '';
-    const trimmed = rawLine.trim();
-    if (!trimmed || /^url:/i.test(trimmed) || /^title:/i.test(trimmed)) continue;
-    if (trimmed.includes('[disabled]')) continue;
-
-    const match = APPROVAL_LINE_PATTERN.exec(rawLine);
-    if (match) {
-      const role = (match[1] ?? 'button').toLowerCase();
-      const name = (match[2] ?? '').trim();
-      const kind = classifyApprovalActionKind(name);
-      if (kind) {
-        if (firstApprovalIdx === -1) firstApprovalIdx = i;
-        actions.push({ role, name, kind });
-        continue;
-      }
-    }
-    contextEntries.push({
-      idx: i,
-      text: trimmed.replace(/\[ref=r[1-9]\d*-[1-9]\d*\]/g, '').trim(),
-    });
-  }
-
-  // Require at least one explicit approve-class control to avoid false positives on generic Cancel buttons.
-  const hasApprove = actions.some((a) => a.kind === 'approve');
-  if (!hasApprove) return null;
-
-  const nearbyContext = contextEntries
-    .filter((entry) => entry.idx < firstApprovalIdx)
-    .slice(-6)
-    .map((entry) => entry.text);
-  const summarySource =
-    (nearbyContext.length > 0 ? nearbyContext : contextEntries.slice(-4).map((e) => e.text))
-      .join(' | ')
-      .slice(0, 500) || actions.map((a) => a.name).join(' / ');
-  const fingerprint = createHash('sha256')
-    .update(
-      JSON.stringify({
-        actions: actions.map((a) => ({ role: a.role, name: a.name, kind: a.kind })),
-        summarySource,
-      }),
-    )
-    .digest('hex')
-    .slice(0, 16);
-
-  return {
-    id: `apr-${fingerprint}`,
-    detectedAt,
-    summary: summarySource.slice(0, 2_000),
-    riskLevel: classifyApprovalRisk(`${summarySource} ${actions.map((a) => a.name).join(' ')}`),
-    actions: actions.slice(0, 12),
-  };
-}
-
-export function classifyBrowserPollError(error: unknown): CloudTaskPollErrorKind {
-  const msg = error instanceof Error ? error.message : String(error ?? '');
-  if (msg.includes('浏览器由用户控制') || /controlled by (?:the )?user/i.test(msg)) {
-    return 'human_controlled';
-  }
-  if (
-    msg.includes('该标签不属于当前项目') ||
-    msg.includes('tab does not belong') ||
-    msg.includes('标签页已关闭')
-  ) {
-    return 'tab_detached';
-  }
-  return 'transient';
-}
-
-function extractHost(rawUrl: string | undefined): string | undefined {
-  if (!rawUrl) return undefined;
-  try {
-    return new URL(rawUrl).hostname;
-  } catch {
-    return undefined;
-  }
-}
-
-const NON_GENERATION_STOP_BUTTON_PATTERN =
-  /停止(?:计算机|沙箱|虚拟机|共享|屏幕|录制)|stop\s+(?:computer|sandbox|vm|virtual\s+machine|sharing|screen|recording)/iu;
-
-const GENERATION_STOP_BUTTON_PATTERN =
-  /^(?:停止|停止生成(?:回答|内容)?|停止回答|停止响应|停止输出|stop|stop\s+generating(?:\s+response)?|stop\s+response|stop\s+responding|stop\s+streaming|cancel\s+generation)$/iu;
-
-function detectStopButtonInFullSnap(snapText: string, provider: CloudSessionProvider): boolean {
-  const queries = provider.stopButtonFindQueries ?? [
-    { role: 'button', name: '停止' },
-    { role: 'button', name: 'Stop' },
-  ];
-  const lines = snapText.split('\n');
-  for (const line of lines) {
-    if (line.includes('[disabled]')) continue;
-    const m = /^\s*-\s*button\s+"([^"]+)"/i.exec(line);
-    if (!m?.[1]) continue;
-    const rawLabel = m[1].trim();
-    if (NON_GENERATION_STOP_BUTTON_PATTERN.test(rawLabel)) continue;
-    if (GENERATION_STOP_BUTTON_PATTERN.test(rawLabel)) return true;
-    const label = rawLabel.toLowerCase();
-    for (const q of queries) {
-      if (!q.name) continue;
-      const qName = q.name.trim().toLowerCase();
-      // Short generic tokens ("停止" / "stop") require generation-stop phrasing; longer provider-specific labels may substring-match.
-      if (qName === '停止' || qName === 'stop') continue;
-      if (label.includes(qName)) return true;
-    }
-  }
-  return false;
-}
-
-function detectEditableInputInFullSnap(snapText: string): boolean {
-  for (const line of snapText.split('\n')) {
-    if (line.includes('[disabled]') || line.includes('[readonly]')) continue;
-    if (
-      line.includes('[editable]') &&
-      /-\s*(?:textbox|searchbox|combobox|paragraph|generic)/i.test(line)
-    ) {
-      return true;
-    }
-  }
-  return false;
-}
 
 export interface PollCloudTaskInput {
   readonly task: BranchTaskCard;

@@ -345,10 +345,10 @@ export function useRunEvents(client: QueryClient, cursor?: number, viewedSession
       );
       if (isLiveEvent) {
         const eventAtMs = Date.parse(event.at);
-        if (reconnectWatermarkMs !== null) {
-          reconnectWatermarkMs = null;
-        }
         if (Number.isFinite(eventAtMs)) {
+          if (reconnectWatermarkMs !== null) {
+            reconnectWatermarkMs = null;
+          }
           serverClockOffsetMs = Date.now() - eventAtMs;
         }
       }

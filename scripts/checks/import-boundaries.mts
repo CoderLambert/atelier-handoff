@@ -1,7 +1,7 @@
 /**
  * @file 检查桌面宿主、运行时及共享契约的静态模块边界。
  * @implementation 解析导入与重导出，报告 desktop/host、shared、server/modules 循环依赖、shared/actions 纯声明白名单及三级行数治理（>400 软提示 / >800 棘轮基线 / >1200 强制上限，支持 --report 与 --self-test）。
- * @updated 2026-12-25T18:40:00-08:00
+ * @updated 2026-12-25T20:15:00-08:00
  */
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
@@ -73,7 +73,6 @@ export const LEGACY_LARGE_FILE_LIMITS: Readonly<Record<string, number>> = {
   'frontend/src/features/chat/genui/registry.tsx': 1121,
   'frontend/src/features/inspector/settings/plugins/external-plugin-manager.tsx': 1298,
   'frontend/src/features/terminal/terminal-client.ts': 913,
-  'server/modules/branch-orchestration/cloud-watcher.ts': 929,
   'server/modules/branch-orchestration/service.ts': 1626,
   'server/modules/gateway/service.ts': 984,
   'server/modules/lsp/jsonrpc-client.ts': 2167,
