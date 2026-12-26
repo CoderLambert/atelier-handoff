@@ -330,7 +330,6 @@ export function prepareTaskVerifyExecution(
         }
         throw error;
       } finally {
-        inFlightTasks.delete(key);
         deps.onMutation?.(projectId, wave.id, 'verify_finished');
       }
     })

@@ -57,7 +57,6 @@ export function createVoiceStudioProxy(effectiveConfig: () => AppConfig) {
   async function testVoiceStt(override?: {
     voiceStt?: VoiceSttConfig;
     voiceSttSecret?: string | null;
-    voiceTtsSecret?: string | null;
   }): Promise<VoiceSttTestResult> {
     const base = effectiveConfig();
     let voiceStt = base.voiceStt;

@@ -1,7 +1,7 @@
 /**
  * @file 执行多协议语音转文字（STT）调用与连通性探测。
- * @implementation 依据解析出的目标协议分别调用 Google Gemini generateContent 或 OpenAI Whisper /audio/transcriptions，并提供连通性探活。
- * @updated 2026-12-26T13:25:00Z
+ * @implementation 依据解析出的目标协议分别调用 Google Gemini generateContent（x-goog-api-key 请求头）或 OpenAI Whisper /audio/transcriptions，并在错误与连通性探活中执行密钥脱敏与超时保护。
+ * @updated 2026-12-26T16:10:00+08:00
  */
 import { AppError } from '#shared/errors.js';
 import type { VoiceTranscribeResult } from '#shared/voice.js';
@@ -17,6 +17,22 @@ export interface VoiceTranscribeInput {
 }
 
 export type { VoiceTranscribeResult } from '#shared/voice.js';
+
+const PROBE_TIMEOUT_MS = 15_000;
+
+function redactSecrets(message: string, secrets: ReadonlyArray<string | null | undefined>): string {
+  let out = message;
+  for (const raw of secrets) {
+    const token = raw?.trim();
+    if (!token) continue;
+    out = out.split(token).join('[REDACTED]');
+    const encoded = encodeURIComponent(token);
+    if (encoded !== token) {
+      out = out.split(encoded).join('[REDACTED]');
+    }
+  }
+  return out;
+}
 
 function extensionForMime(mimeType: string): string {
   const lower = mimeType.toLowerCase();
@@ -35,36 +51,49 @@ async function transcribeWithGemini(
   fetcher: typeof fetch,
 ): Promise<VoiceTranscribeResult> {
   const model = (input.model?.trim() || target.model).replace(/^models\//u, '');
-  const endpoint = `${target.baseUrl}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(target.apiKey)}`;
+  const endpoint = `${target.baseUrl}/models/${encodeURIComponent(model)}:generateContent`;
   const lang = input.language?.trim() || target.language;
   const prompt = lang
     ? `请准确转写这段语音为纯文本（优先语言：${lang}），保持原意，不要添加任何解释、引号或前后缀。`
     : '请准确转写这段语音为纯文本，保持原语言，不要添加任何解释、引号或前后缀。';
 
-  const response = await fetcher(endpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [
-        {
-          role: 'user',
-          parts: [
-            { text: prompt },
-            {
-              inlineData: {
-                mimeType: input.mimeType || 'audio/ogg',
-                data: input.audioBase64,
+  let response: Response;
+  try {
+    response = await fetcher(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': target.apiKey,
+      },
+      body: JSON.stringify({
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              { text: prompt },
+              {
+                inlineData: {
+                  mimeType: input.mimeType || 'audio/ogg',
+                  data: input.audioBase64,
+                },
               },
-            },
-          ],
-        },
-      ],
-      generationConfig: { temperature: 0 },
-    }),
-  });
+            ],
+          },
+        ],
+        generationConfig: { temperature: 0 },
+      }),
+    });
+  } catch (error) {
+    const rawMsg = error instanceof Error ? error.message : String(error);
+    throw new AppError(
+      'STT_FAILED',
+      `Gemini 语音转写请求失败：${redactSecrets(rawMsg, [target.apiKey])}`,
+      502,
+    );
+  }
 
   if (!response.ok) {
-    const detail = await response.text().catch(() => '');
+    const detail = redactSecrets(await response.text().catch(() => ''), [target.apiKey]);
     throw new AppError(
       'STT_FAILED',
       `Gemini 语音转写失败（HTTP ${response.status}）：${detail.slice(0, 200)}`,
@@ -102,14 +131,24 @@ async function transcribeWithOpenAiWhisper(
   const headers: Record<string, string> = {};
   if (target.apiKey) headers.Authorization = `Bearer ${target.apiKey}`;
 
-  const response = await fetcher(`${target.baseUrl}/audio/transcriptions`, {
-    method: 'POST',
-    headers,
-    body: form,
-  });
+  let response: Response;
+  try {
+    response = await fetcher(`${target.baseUrl}/audio/transcriptions`, {
+      method: 'POST',
+      headers,
+      body: form,
+    });
+  } catch (error) {
+    const rawMsg = error instanceof Error ? error.message : String(error);
+    throw new AppError(
+      'STT_FAILED',
+      `OpenAI 兼容语音转写请求失败：${redactSecrets(rawMsg, [target.apiKey])}`,
+      502,
+    );
+  }
 
   if (!response.ok) {
-    const detail = await response.text().catch(() => '');
+    const detail = redactSecrets(await response.text().catch(() => ''), [target.apiKey]);
     throw new AppError(
       'STT_FAILED',
       `OpenAI 兼容语音转写失败（HTTP ${response.status}）：${detail.slice(0, 200)}`,
@@ -149,17 +188,25 @@ export async function testVoiceSttConnection(
   fetcher: typeof fetch = fetch,
 ): Promise<VoiceSttTestResult> {
   const started = Date.now();
+  let resolvedApiKey: string | undefined;
+  const redact = (text: string): string =>
+    redactSecrets(text, [override.voiceSttSecret, resolvedApiKey]);
   try {
     const target = resolveVoiceSttTarget(config, {
       voiceSttOverride: override.voiceStt,
       secretOverride: override.voiceSttSecret,
     });
+    resolvedApiKey = target.apiKey;
     if (target.protocol === 'google-gemini') {
-      const probeUrl = `${target.baseUrl}/models/${encodeURIComponent(target.model)}?key=${encodeURIComponent(target.apiKey)}`;
-      const res = await fetcher(probeUrl, { method: 'GET' });
+      const probeUrl = `${target.baseUrl}/models/${encodeURIComponent(target.model)}`;
+      const res = await fetcher(probeUrl, {
+        method: 'GET',
+        headers: { 'x-goog-api-key': target.apiKey },
+        signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+      });
       const latencyMs = Date.now() - started;
       if (!res.ok) {
-        const detail = await res.text().catch(() => '');
+        const detail = redact(await res.text().catch(() => ''));
         return {
           ok: false,
           protocol: target.protocol,
@@ -172,10 +219,14 @@ export async function testVoiceSttConnection(
     }
     const headers: Record<string, string> = {};
     if (target.apiKey) headers.Authorization = `Bearer ${target.apiKey}`;
-    const res = await fetcher(`${target.baseUrl}/models`, { method: 'GET', headers });
+    const res = await fetcher(`${target.baseUrl}/models`, {
+      method: 'GET',
+      headers,
+      signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+    });
     const latencyMs = Date.now() - started;
     if (!res.ok && res.status !== 404) {
-      const detail = await res.text().catch(() => '');
+      const detail = redact(await res.text().catch(() => ''));
       return {
         ok: false,
         protocol: target.protocol,
@@ -189,7 +240,7 @@ export async function testVoiceSttConnection(
     return {
       ok: false,
       latencyMs: Date.now() - started,
-      message: error instanceof Error ? error.message : String(error),
+      message: redact(error instanceof Error ? error.message : String(error)),
     };
   }
 }
