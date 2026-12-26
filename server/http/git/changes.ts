@@ -1,11 +1,12 @@
 /**
  * @file 通知 Git 面板已授权工作树的本地变动。
  * @implementation 分别监听工作目录和 Git 元数据，合并无路径的 SSE 通知并随请求释放监听。
- * @updated 2026-11-26T21:22:00+08:00
+ * @updated 2026-12-26T01:24:00-06:00
  */
 import type { ServerResponse } from 'node:http';
 import { basename, isAbsolute, relative, sep } from 'node:path';
 import { watch } from 'chokidar';
+import { ResourceScope } from '#server/infra/lifecycle/resource-scope.js';
 import type { LocalGit } from '#server/modules/git/index.js';
 
 const checkoutMetadata = new Set([
@@ -73,10 +74,17 @@ export async function streamGitChanges(
       return name.split(sep).includes('.git') || ignored.has(name);
     },
   });
-  const metadata = watch([...new Set([git.common, git.admin])], {
-    ...options,
-    ignored: (path) => !metadataPath(git, path),
-  });
+  let metadata: ReturnType<typeof watch>;
+  try {
+    metadata = watch([...new Set([git.common, git.admin])], {
+      ...options,
+      ignored: (path) => !metadataPath(git, path),
+    });
+  } catch (error) {
+    lifetime.abort();
+    void files.close().catch(() => undefined);
+    throw error;
+  }
   let timer: ReturnType<typeof setTimeout> | undefined;
   let ready = 0;
   function send(frame: string) {
@@ -149,14 +157,15 @@ export async function streamGitChanges(
     'X-Accel-Buffering': 'no',
   });
   streams.add(response);
-  const heartbeat = setInterval(() => send(': heartbeat\n\n'), 15_000);
-  response.once('close', () => {
+  const scope = new ResourceScope();
+  scope.setInterval(() => send(': heartbeat\n\n'), 15_000);
+  scope.add(() => {
     lifetime.abort();
-    clearInterval(heartbeat);
     clearTimeout(timer);
     clearTimeout(directoryTimer);
     streams.delete(response);
     void Promise.allSettled([files.close(), metadata.close()]);
   });
+  response.once('close', () => scope.dispose());
   send('retry: 2000\n: connected\n\n');
 }

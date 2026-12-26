@@ -1,7 +1,7 @@
 /**
  * @file 宿主侧 Ripgrep（`rg --json`）工作区全文搜索引擎，自动尊重 `.gitignore` 与二进制过滤并提供受控超时与截断保护。
  * @implementation 通过 `--` 隔离查询参数与 `--glob=` 防止 flag 注入，默认排除规则置于末尾确保不可被 `include` 覆盖；使用 `StringDecoder` 安全流式解码多字节 UTF-8，按行复用 Buffer 换算 UTF-16 列号，并在未安装 `rg` 时静默返回 `null` 供调用方回退至 JS 遍历器。
- * @updated 2026-12-21T08:48:00-08:00
+ * @updated 2026-12-26T01:26:00-06:00
  */
 import { spawn } from 'node:child_process';
 import { relative, resolve, sep } from 'node:path';
@@ -11,7 +11,7 @@ import type {
   PluginFsSearchMatch,
   PluginFsSearchOptions,
   PluginFsSearchResult,
-} from '#server/modules/plugins/host-services/types.js';
+} from '#server/modules/plugins/index.js';
 
 const DEFAULT_MAX_MATCHES = 100;
 const HARD_MAX_MATCHES = 200;

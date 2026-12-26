@@ -1,11 +1,14 @@
 /**
  * @file 移除会话附件。
  * @implementation 与上传共享会话级串行作用域，完成后仅刷新所属会话快照。
- * @updated 2026-11-20T11:00:00+08:00
+ * @updated 2026-12-26T01:23:00-06:00
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { z } from 'zod';
 import { api } from '@/api/client';
 import { attachmentKeys } from './keys';
+
+const removeAttachmentResponseSchema = z.looseObject({ ok: z.boolean() });
 
 export function useRemoveAttachment(sessionId: string) {
   const client = useQueryClient();
@@ -15,7 +18,7 @@ export function useRemoveAttachment(sessionId: string) {
     mutationFn: (attachmentId: string) =>
       api(
         `/api/sessions/${encodeURIComponent(sessionId)}/attachments/${encodeURIComponent(attachmentId)}`,
-        { method: 'DELETE' },
+        { method: 'DELETE', schema: removeAttachmentResponseSchema },
       ),
     retry: false,
     onSettled: () => {

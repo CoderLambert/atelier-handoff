@@ -1,7 +1,7 @@
 /**
  * @file 绑定运行启动、消息队列和快照所需的执行状态。
  * @implementation 注入统一唤醒和事件通知，连接启动、实时插入、调度与队列读模型而不接触 HTTP。
- * @updated 2026-12-05T01:08:00+08:00
+ * @updated 2026-12-26T01:26:00-06:00
  */
 import type { Run } from '#shared/types.js';
 import type { Runner } from '../infra/agent/agent.js';
@@ -9,16 +9,16 @@ import type { AgentProfiles } from '../infra/agent/profiles.js';
 import type { FileRecords } from '../infra/attachments/artifacts.js';
 import type { DesktopBrowserAccess } from '../infra/desktop/browser-access.js';
 import type { ProjectExtensions } from '../infra/skills/extensions.js';
-import type { MessageQueue } from '../modules/runs/message-queue.js';
-import type { GatewayService } from '../modules/gateway/service.js';
-import type { DevelopmentWorktrees } from '../modules/git/development-worktrees.js';
-import { createQueueActions } from '../modules/message-queue/actions.js';
-import { createLiveInsertion } from '../modules/message-queue/live-insertion.js';
-import { createQueueScheduler } from '../modules/message-queue/scheduler.js';
-import { createRunStarter } from '../modules/runs/create-run.js';
-import type { createExecutionSlots } from '../modules/runs/execution-slots.js';
+import type { MessageQueue } from '#server/modules/runs/index.js';
+import type { GatewayService } from '#server/modules/gateway/index.js';
+import type { DevelopmentWorktrees } from '#server/modules/git/index.js';
+import { createQueueActions } from '#server/modules/message-queue/index.js';
+import { createLiveInsertion } from '#server/modules/message-queue/index.js';
+import { createQueueScheduler } from '#server/modules/message-queue/index.js';
+import { createRunStarter } from '#server/modules/runs/index.js';
+import type { createExecutionSlots } from '#server/modules/runs/index.js';
 import type { AdvisorService } from '../modules/advisors/index.js';
-import type { SkillScope } from '../modules/skills/scope.js';
+import type { SkillScope } from '#server/modules/skills/index.js';
 import type { SkillInheritance } from '../infra/skills/inheritance.js';
 import type { Store } from '../store.js';
 
