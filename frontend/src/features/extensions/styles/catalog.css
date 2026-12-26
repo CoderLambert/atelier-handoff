@@ -1,0 +1,398 @@
+/**
+ * @file 扩展管理页基础布局、搜索栏、卡片网格与状态徽章样式。
+ * @implementation 定义扩展目录页头、搜索框、启用/禁用卡片、连接状态点与空态错误提示。
+ * @updated 2026-12-26T03:15:00-06:00
+ */
+/* Project extension UI. All component colors follow the active Atelier tokens. */
+.ext-page,
+.ext-dialog,
+.ext-completion,
+.ext-chips {
+  color: var(--ui-foreground);
+  font-family: var(--font-body);
+  font-size: var(--text-ui);
+  line-height: var(--leading-body, 1.65);
+}
+.ext-page *,
+.ext-dialog *,
+.ext-completion *,
+.ext-chips * {
+  box-sizing: border-box;
+}
+.ext-page [hidden],
+.ext-dialog [hidden],
+.ext-completion[hidden],
+.ext-chips[hidden] {
+  display: none !important;
+}
+.ext-page {
+  width: 100%;
+  max-width: 1160px;
+  min-width: 0;
+  padding: 36px;
+  margin-inline: auto;
+}
+.ext-page h1,
+.ext-page h2,
+.ext-dialog h3,
+.ext-page p,
+.ext-dialog p {
+  margin: 0;
+}
+.ext-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 28px;
+}
+.ext-eyebrow {
+  color: var(--ui-primary);
+  font: var(--text-xs)/1.6 var(--font-mono);
+  letter-spacing: 0.12em;
+}
+.ext-heading h1 {
+  margin-top: 8px;
+  font: 650 var(--text-2xl)/1.4 var(--font-display);
+  letter-spacing: var(--tracking-display);
+}
+.ext-subtitle {
+  margin-top: 10px !important;
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-sm);
+}
+.ext-tab-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  font: 17px/1 var(--font-mono);
+  color: var(--ui-primary);
+}
+.ext-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 180px;
+  min-width: 0;
+  max-width: 340px;
+  padding: 8px 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-md);
+  background: var(--ui-card);
+  color: var(--ui-muted-foreground);
+  box-shadow: 0 1px 2px var(--ui-shadow);
+  transition:
+    border-color var(--motion-feedback) ease,
+    box-shadow var(--motion-feedback) ease;
+}
+.ext-search > svg,
+.ext-tab-mark svg,
+.ext-kind-mark svg,
+.ext-option-mark svg,
+.ext-chip > span:first-child svg {
+  flex: none;
+  width: var(--ui-icon-size);
+  height: var(--ui-icon-size);
+}
+.ext-empty > span svg {
+  width: 24px;
+  height: 24px;
+}
+.ext-search input {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--ui-foreground);
+  font: inherit;
+}
+.ext-search:focus-within {
+  border-color: var(--ui-ring);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-ring) 16%, transparent);
+}
+.ext-search input::placeholder {
+  color: var(--ui-muted-foreground);
+}
+.ext-scope-note {
+  margin-bottom: 20px !important;
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-xs);
+}
+.ext-page-message:empty {
+  display: none;
+}
+.ext-page-message {
+  margin-bottom: 16px;
+}
+.ext-results {
+  min-width: 0;
+}
+.ext-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr));
+  gap: 16px;
+}
+.ext-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 22px;
+  border: 1px solid var(--ui-border);
+  border-radius: 16px;
+  background: var(--ui-card);
+  box-shadow:
+    0 4px 16px -8px var(--ui-shadow),
+    0 1px 2px var(--ui-shadow);
+  transition:
+    transform var(--motion-fast, 160ms) ease,
+    border-color var(--motion-fast, 160ms) ease,
+    box-shadow var(--motion-fast, 160ms) ease;
+}
+.ext-card:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--ui-primary) 26%, var(--ui-border));
+  box-shadow:
+    0 10px 24px -12px var(--ui-shadow),
+    0 2px 6px -2px var(--ui-shadow);
+}
+.ext-card-disabled {
+  background: var(--ui-background, var(--ui-muted));
+}
+.ext-card-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.ext-kind-mark {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border: 1px solid color-mix(in srgb, var(--ui-primary) 18%, var(--ui-border-subtle));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ui-primary) 9%, var(--ui-card));
+  color: var(--ui-primary);
+  font: 22px/1 var(--font-mono);
+}
+.ext-card-disabled .ext-kind-mark {
+  background: var(--ui-muted);
+  color: var(--ui-muted-foreground);
+}
+.ext-card-kind {
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-xs);
+}
+.ext-card-top > [data-slot='switch-root'] {
+  margin-inline-start: auto;
+}
+.ext-auto-field {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  color: var(--ui-secondary-foreground);
+  font-size: var(--text-sm);
+}
+.ext-auto-field > [data-slot='switch-root'] {
+  margin-top: 2px;
+}
+.ext-auto-field > span:not([data-slot='switch-root']) {
+  display: grid;
+  gap: 4px;
+}
+.ext-auto-field small {
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-xs);
+}
+.ext-card-title {
+  display: block;
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ui-foreground);
+  font: 600 var(--text-lg)/1.5 var(--font-display);
+  overflow-wrap: anywhere;
+  text-align: left;
+  cursor: pointer;
+}
+.ext-name-prefix {
+  color: var(--ui-primary);
+}
+.ext-card-description {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  min-height: calc(2 * 1.7em);
+  margin-top: 7px !important;
+  color: var(--ui-secondary-foreground);
+  font-size: var(--text-sm);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.ext-card-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-top: 16px;
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-xs);
+}
+.ext-state-dot,
+.ext-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border-radius: var(--radius-sm);
+  background: var(--ui-muted);
+  color: var(--ui-muted-foreground);
+  white-space: nowrap;
+}
+.ext-state-dot.ext-is-enabled {
+  background: var(--ui-success-soft);
+  color: var(--ui-success);
+}
+.ext-state-dot::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ui-muted-foreground);
+}
+.ext-state-dot.ext-is-enabled::before {
+  background: var(--ui-success);
+}
+.ext-version {
+  margin-left: auto;
+  font-family: var(--font-mono);
+}
+.ext-status > span {
+  width: 5px;
+  height: 5px;
+  flex: none;
+  border-radius: 50%;
+  background: currentColor;
+}
+.ext-status[data-ext-status='connected'],
+.ext-test-result[data-ext-status='connected'],
+.ext-test-message[data-ext-status='connected'] {
+  color: var(--ui-success);
+}
+.ext-status[data-ext-status='connected'],
+.ext-test-result[data-ext-status='connected'] {
+  background: var(--ui-success-soft);
+}
+.ext-status[data-ext-status='needs-auth'],
+.ext-test-result[data-ext-status='needs-auth'],
+.ext-test-message[data-ext-status='needs-auth'] {
+  color: var(--ui-warning);
+}
+.ext-status[data-ext-status='needs-auth'],
+.ext-test-result[data-ext-status='needs-auth'] {
+  background: var(--ui-warning-soft);
+}
+.ext-status[data-ext-status='failed'],
+.ext-test-result[data-ext-status='failed'],
+.ext-test-message[data-ext-status='failed'] {
+  color: var(--ui-destructive);
+}
+.ext-status[data-ext-status='failed'],
+.ext-test-result[data-ext-status='failed'] {
+  background: var(--ui-destructive-soft);
+}
+.ext-card-source {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  min-width: 0;
+  margin-top: 12px !important;
+  color: var(--ui-muted-foreground);
+  font: var(--text-xs)/1.6 var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.ext-card-source > span {
+  font-family: var(--font-body);
+}
+.ext-compatibility {
+  margin-top: 12px !important;
+  color: var(--ui-warning);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+.ext-test-message {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  margin-top: 10px !important;
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+.ext-card-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding-top: 16px;
+  margin-top: auto;
+}
+.ext-empty {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 64px 20px;
+  border: 1px dashed var(--ui-border);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--ui-card) 65%, transparent);
+  color: var(--ui-muted-foreground);
+  text-align: center;
+}
+.ext-empty > span {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 4px;
+  border-radius: var(--radius-lg);
+  background: var(--ui-muted);
+  color: var(--ui-primary);
+  font: 28px/1 var(--font-mono);
+}
+.ext-empty h2 {
+  color: var(--ui-secondary-foreground);
+  font: 600 var(--text-lg)/1.5 var(--font-display);
+}
+.ext-empty p {
+  max-width: 420px;
+  font-size: var(--text-sm);
+}
+.ext-loading {
+  padding: 40px 0;
+  color: var(--ui-muted-foreground);
+}
+.ext-error,
+.ext-form-error {
+  padding: 10px 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-sm);
+  background: var(--ui-destructive-soft);
+  color: var(--ui-destructive);
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ext-error .ext-button {
+  margin-left: 8px;
+}
+.ext-card .ext-error {
+  margin-top: 12px;
+  font-size: var(--text-xs);
+}

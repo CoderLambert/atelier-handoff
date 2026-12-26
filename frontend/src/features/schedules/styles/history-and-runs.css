@@ -1,7 +1,7 @@
 /**
  * @file 定义定时任务健康卡片、元信息条与运行历史时间线样式。
  * @implementation 按功能区块拆分自 schedules.css，保持原级联顺序不变。
- * @updated 2026-12-04T04:05:00-06:00
+ * @updated 2026-12-26T03:18:00-06:00
  */
 .schedules-code-preview,
 .schedules-history-command,
@@ -447,4 +447,14 @@
 .schedules-run-inner-tab-active {
   background: color-mix(in srgb, var(--ui-primary) 12%, transparent);
   color: var(--ui-primary);
+}
+
+.schedules-history-snapshot-summary:focus-visible,
+.schedules-quick-run:focus-visible,
+.schedules-run-filter:focus-visible,
+.schedules-run-row:focus-visible,
+.schedules-run-inner-tab:focus-visible,
+.schedules-checkbox-row input[type='checkbox']:focus-visible {
+  outline: 1.5px solid color-mix(in srgb, var(--ui-ring) 55%, transparent);
+  outline-offset: 2px;
 }

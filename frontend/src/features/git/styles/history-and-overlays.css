@@ -1,7 +1,7 @@
 /**
  * @file 定义 Git 分支侧栏、提交时间线、悬浮卡片与右键菜单样式。
  * @implementation 按功能区块拆分自 git.css，保持 @layer components 级联顺序不变。
- * @updated 2026-12-17T00:07:00-08:00
+ * @updated 2026-12-26T03:18:00-06:00
  */
 @layer components {
   /* Branch Sidebar & Head Card */
@@ -892,5 +892,18 @@
       border-inline-end: 0;
       border-block-end: 1px solid var(--ui-border);
     }
+  }
+
+  .git-head-card:focus-visible,
+  .git-group-header-btn:focus-visible,
+  .git-branch-folder-btn:focus-visible,
+  .git-branch-item-btn:focus-visible,
+  .git-reset-filters-btn:focus-visible,
+  .git-commit-row:focus-visible,
+  .git-commit-hash-btn:focus-visible,
+  .git-retry-button:focus-visible,
+  .git-branch-sidebar :where(button, a, input, [tabindex]):focus-visible {
+    outline: 1.5px solid color-mix(in srgb, var(--ui-ring) 55%, transparent);
+    outline-offset: 2px;
   }
 }

@@ -22,8 +22,7 @@
     "app/sidebar/sidebar.css": 1,
     "components/code/monaco-vim-mode.css": 1,
     "components/preview/file.css": 1,
-    "components/preview/pro-archive-pptx.css": 1,
-    "features/chat/chat.css": 1,
+    "features/chat/styles/composer.css": 1,
     "features/extensions/inheritance/inheritance.css": 1,
     "features/git/styles/board-and-files.css": 1,
     "features/git/styles/workspace-shell.css": 1

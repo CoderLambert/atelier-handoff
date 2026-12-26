@@ -1,7 +1,7 @@
 /**
  * @file 验证会话输入内核在 Chromium 中的光标、粘贴和输入法行为。
  * @implementation 挂载真实 React 和 Lexical，验证多行引用、同任务发送读取、Chromium 输入法及规划命令的高亮范围和样式。
- * @updated 2026-12-01T10:18:00-06:00
+ * @updated 2026-12-26T03:18:00-06:00
  */
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -76,7 +76,10 @@ test(
       const page = await browser.newPage();
       await page.setContent('<!doctype html><button>outside</button><div id="root"></div>');
       await page.addStyleTag({
-        content: readFileSync(new URL('../chat.css', import.meta.url), 'utf8'),
+        content: readFileSync(new URL('../chat.css', import.meta.url), 'utf8').replace(
+          /@import\s+['"](\.\/[^'"]+)['"]\s*;/g,
+          (_m, rel: string) => readFileSync(new URL(`../${rel.slice(2)}`, import.meta.url), 'utf8'),
+        ),
       });
       await page.addStyleTag({
         content: ':root { --ui-primary: #496a3b; --ui-foreground: #222; }',

@@ -1,0 +1,548 @@
+/**
+ * @file 扩展编辑弹窗、Markdown 预览、工具列表与项目绑定面板样式。
+ * @implementation 定义表单字段、代码输入、工具权限行及响应式双栏绑定对话框布局。
+ * @updated 2026-12-26T03:15:00-06:00
+ */
+/* Dialog content stays mounted while requests run, retaining file and form state. */
+.ext-dialog {
+  min-width: 0;
+}
+.ext-editor {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+  margin: 0;
+}
+.ext-editor-scope {
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+.ext-editor-fields,
+.ext-transport {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.ext-editor-fields:disabled {
+  opacity: 0.75;
+}
+.ext-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  color: var(--ui-secondary-foreground);
+  font-size: var(--text-sm);
+}
+.ext-field > span {
+  font-weight: 550;
+}
+.ext-field small,
+.ext-help {
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  line-height: 1.7;
+}
+.ext-dialog > p + .ext-help {
+  margin-top: 12px;
+}
+.ext-field input:not([type='checkbox']),
+.ext-field textarea,
+.ext-code-input {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  padding: 9px 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-md);
+  background: var(--ui-background);
+  color: var(--ui-foreground);
+  font: inherit;
+}
+.ext-field input:not([type='checkbox']):focus-visible,
+.ext-field textarea:focus-visible,
+.ext-code-input:focus-visible {
+  background: var(--ui-card);
+}
+.ext-field textarea,
+.ext-code-input {
+  resize: vertical;
+}
+.ext-field input::placeholder,
+.ext-field textarea::placeholder {
+  color: var(--ui-muted-foreground);
+}
+.ext-field-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 20px;
+}
+.ext-enable-field {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  margin-top: 25px;
+  color: var(--ui-secondary-foreground);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+.ext-dialog input[type='checkbox']:not([data-slot='switch']) {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin: 0;
+  accent-color: var(--ui-primary);
+}
+.ext-code-input {
+  font: var(--text-sm)/1.7 var(--font-mono) !important;
+  tab-size: 2;
+}
+.ext-body-input {
+  min-height: 210px;
+  max-height: 55dvh;
+}
+.ext-markdown-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: -8px;
+  color: var(--ui-secondary-foreground);
+  font-size: var(--text-sm);
+  font-weight: 550;
+}
+.ext-file-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-sm);
+  color: var(--ui-primary);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+.ext-file-button input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.ext-file-button:focus-within {
+  outline: 1.5px solid color-mix(in srgb, var(--ui-ring) 55%, transparent);
+  outline-offset: 3px;
+}
+.ext-preview {
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-md);
+  background: var(--ui-background, var(--ui-muted));
+}
+.ext-preview > summary {
+  color: var(--ui-secondary-foreground);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+.ext-prose {
+  min-width: 0;
+  max-height: 360px;
+  margin-top: 14px;
+  overflow: auto;
+  color: var(--ui-secondary-foreground);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+.ext-prose:empty {
+  margin-top: 0;
+}
+.ext-prose p,
+.ext-prose ul,
+.ext-prose ol,
+.ext-prose blockquote {
+  margin: 10px 0;
+}
+.ext-prose h1,
+.ext-prose h2,
+.ext-prose h3 {
+  margin: 18px 0 8px;
+  color: var(--ui-foreground);
+  font-family: var(--font-display);
+  line-height: 1.4;
+}
+.ext-prose h1 {
+  font-size: var(--text-xl);
+}
+.ext-prose h2 {
+  font-size: var(--text-lg);
+}
+.ext-prose h3 {
+  font-size: var(--text-base);
+}
+.ext-prose pre {
+  max-width: 100%;
+  padding: 12px;
+  margin: 10px 0;
+  border-radius: var(--radius-sm);
+  background: var(--ui-muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: var(--text-sm)/1.7 var(--font-mono);
+}
+.ext-prose code {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+.ext-prose blockquote {
+  padding-left: 12px;
+  border-left: 2px solid var(--ui-border);
+}
+.ext-prose table {
+  display: block;
+  max-width: 100%;
+  overflow: auto;
+  border-collapse: collapse;
+}
+.ext-prose td,
+.ext-prose th {
+  padding: 6px 10px;
+  border: 1px solid var(--ui-border);
+}
+.ext-dialog-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 16px;
+  border-top: 1px solid var(--ui-border-subtle);
+}
+.ext-dialog > .ext-dialog-actions {
+  margin-top: 20px;
+}
+.ext-market {
+  display: grid;
+  gap: 12px;
+}
+.ext-preview-pane {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.ext-body-preview {
+  min-width: 0;
+  max-height: 360px;
+  padding: 12px;
+  margin: 0;
+  overflow: auto;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-md);
+  background: var(--ui-background, var(--ui-muted));
+  color: var(--ui-secondary-foreground);
+  font: var(--text-xs)/1.7 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 2;
+}
+.ext-backup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ext-replacement {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+  margin: 0;
+  border: 1px solid var(--ui-warning);
+  border-radius: var(--radius-md);
+  color: var(--ui-secondary-foreground);
+  font-size: var(--text-sm);
+}
+.ext-replacement > p {
+  color: var(--ui-warning);
+}
+.ext-replacement > label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.ext-replacement input {
+  margin-top: 4px !important;
+}
+.ext-save-state {
+  margin-right: auto;
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-xs);
+}
+.ext-save-state:empty {
+  display: none;
+}
+.ext-tool-section {
+  min-width: 0;
+  padding-top: 4px;
+}
+.ext-tool-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.ext-tool-heading h3 {
+  color: var(--ui-foreground);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.ext-tool-count {
+  margin-left: auto;
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-xs);
+}
+.ext-tool-list {
+  display: grid;
+  gap: 0;
+  max-height: 340px;
+  margin-top: 12px;
+  overflow: auto;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-md);
+}
+.ext-tool {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px;
+  border-bottom: 1px solid var(--ui-border-subtle);
+}
+.ext-tool:last-child {
+  border-bottom: 0;
+}
+.ext-tool > label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+.ext-tool input {
+  margin-top: 4px !important;
+}
+.ext-tool label > span {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.ext-tool strong {
+  color: var(--ui-secondary-foreground);
+  font: 550 var(--text-sm)/1.5 var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.ext-tool small {
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ext-tool-access {
+  flex: none;
+  min-width: 114px;
+}
+.ext-tool-empty {
+  padding: 20px;
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-sm);
+}
+.ext-test-result {
+  padding: 12px 14px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-md);
+  background: var(--ui-muted);
+}
+.ext-test-result strong {
+  font-size: var(--text-sm);
+}
+.ext-test-result p {
+  margin-top: 4px;
+  font-size: var(--text-xs);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.react-dialog.ext-binding-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(920px, calc(100% - 32px));
+  max-height: min(780px, calc(100dvh - 32px));
+  padding: 0;
+  overflow: hidden;
+}
+.ext-binding-dialog .react-dialog-header {
+  flex: none;
+  margin: 0;
+  padding: 20px 56px 18px 24px;
+  border-bottom: 1px solid var(--ui-border-subtle);
+}
+.ext-binding-dialog .react-dialog-header h2 {
+  font-size: 1.3rem;
+}
+.ext-binding-form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.ext-binding-body {
+  min-height: 0;
+  overflow: auto;
+  padding: 18px 24px;
+}
+.ext-binding-layout {
+  display: grid;
+  grid-template-columns: minmax(180px, 0.85fr) minmax(0, 2fr);
+  gap: 22px;
+  align-items: start;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.ext-binding-list {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--ui-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--ui-muted);
+}
+.ext-binding-list-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 3px 6px 7px;
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-xs);
+}
+.ext-binding-list-title h3 {
+  color: var(--ui-foreground);
+  font-size: var(--text-sm);
+}
+.ext-binding-list-item {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  text-align: start;
+}
+.ext-binding-list-item:hover,
+.ext-binding-list-item[aria-pressed='true'] {
+  background: var(--ui-card);
+  border-color: var(--ui-border);
+}
+.ext-binding-list-item[aria-pressed='true'] {
+  box-shadow: inset 2px 0 var(--ui-primary);
+}
+.ext-binding-list-item :is(strong, span) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ext-binding-list-item strong {
+  font-size: var(--text-sm);
+}
+.ext-binding-list-item span {
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-xs);
+}
+.ext-binding-add {
+  margin-top: 4px;
+}
+.ext-binding-refresh {
+  justify-self: start;
+}
+.ext-binding-empty {
+  padding: 20px 0;
+  color: var(--ui-muted-foreground);
+}
+.ext-binding-form > .ext-dialog-actions {
+  flex: none;
+  margin: 0;
+  padding: 12px 24px;
+  background: var(--ui-card);
+}
+.ext-binding-form .ext-save-state {
+  margin-inline-end: auto;
+}
+.ext-binding-pair {
+  align-items: start;
+}
+@media (max-width: 640px) {
+  .ext-binding-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .ext-binding-body,
+  .ext-binding-form > .ext-dialog-actions {
+    padding-inline: 14px;
+  }
+  .ext-binding-dialog .react-dialog-header {
+    padding-inline-start: 14px;
+  }
+}
+
+.ext-binding {
+  min-width: 0;
+  padding: 14px;
+  margin: 0;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-md);
+}
+.ext-binding legend {
+  padding-inline: 6px;
+  color: var(--ui-secondary-foreground);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.ext-binding-fields,
+.ext-binding-mcp-status {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+.ext-binding-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.ext-binding-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.ext-binding-warning {
+  color: var(--ui-warning);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .ext-binding-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

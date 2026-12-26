@@ -1,7 +1,7 @@
 /**
  * @file 验证消息布局、操作、引用草稿、快捷插入及任务清单。
  * @implementation 使用隔离 Chromium 验证消息操作、Lexical 行内引用与草稿恢复、发送重试及输入布局。
- * @updated 2026-12-04T06:08:00-06:00
+ * @updated 2026-12-26T03:18:00-06:00
  */
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -379,7 +379,10 @@ test(
     const utilities = await compile(
       [
         readFileSync(`${root}/src/styles.css`, 'utf8'),
-        readFileSync(`${root}/src/features/chat/chat.css`, 'utf8'),
+        readFileSync(`${root}/src/features/chat/chat.css`, 'utf8').replace(
+          /@import\s+['"](\.\/[^'"]+)['"]\s*;/g,
+          (_m, rel: string) => readFileSync(`${root}/src/features/chat/${rel.slice(2)}`, 'utf8'),
+        ),
       ].join('\n'),
       { base: `${root}/src`, onDependency() {} },
     );
