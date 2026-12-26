@@ -1,7 +1,7 @@
 /**
  * @file 静态聚合内置工作台插件清单与跨端插件契约入口。
- * @implementation 汇总 core/tools/views 三组内置清单，导出 ID 索引、启用裁决、外部清单转换、Host SDK 契约、运行态诊断契约与路由归属工具。
- * @updated 2026-12-20T02:05:00-08:00
+ * @implementation 汇总 core/tools/views 三组内置清单，导出 ID 索引、启用裁决、外部清单转换、Host SDK 契约、声明式能力权限矩阵、运行态诊断契约与路由归属工具。
+ * @updated 2026-12-26T00:08:00-06:00
  */
 import { corePluginManifests } from './manifests/core.js';
 import { toolPluginManifests } from './manifests/tools.js';
@@ -9,6 +9,7 @@ import { viewPluginManifests } from './manifests/views.js';
 import type { BuiltinPluginId, PluginManifest } from './types.js';
 
 export * from './types.js';
+export * from './capabilities.js';
 export * from './preferences.js';
 export * from './engine-compat.js';
 export * from './diagnostics.js';

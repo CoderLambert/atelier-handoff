@@ -1,15 +1,17 @@
 /**
  * @file 提供 Tier 2 受信宿主扩展专属静态资产只读路由（/api/plugins/:pluginId/trusted-assets/:versionKey/*）。
- * @implementation 位于 /api/ 命名空间下天然继承 Desktop Pairing 与非不透明同源校验；每次响应前执行四重运行期门禁（总开关、trustLevel、含按项目开启子模块兼容的启用态、64-hex 摘要严格匹配）、local-<digest16> 版本目录校验、SVG 沙箱 CSP 与 realpath/lstat 防逃逸校验。
- * @updated 2026-12-17T21:45:00+08:00
+ * @implementation 位于 /api/ 命名空间下天然继承 Desktop Pairing 与非不透明同源校验；每次响应前执行四重运行期门禁（总开关、trustLevel、含按项目开启子模块兼容的启用态、64-hex 摘要严格匹配）、local-<digest16> 版本目录校验、SVG 沙箱 CSP、O_NOFOLLOW 原子打开与体积上限守卫。
+ * @updated 2026-12-26T00:10:00-06:00
  */
-import { lstat, readFile, realpath } from 'node:fs/promises';
+import { constants as fsConstants } from 'node:fs';
+import { lstat, open, realpath } from 'node:fs/promises';
 import { basename, extname, join, sep } from 'node:path';
 import { AppError } from '#shared/errors.js';
 import type { PluginLifecycleService } from '#server/modules/plugins/index.js';
 import type { RouteHandler } from '../types.js';
 
 const DIGEST_64_HEX = /^[a-f0-9]{64}$/u;
+export const MAX_TRUSTED_ASSET_BYTES = 16 * 1024 * 1024;
 
 const MIME_BY_EXT: Readonly<Record<string, string>> = {
   '.js': 'application/javascript; charset=utf-8',
@@ -26,6 +28,14 @@ const MIME_BY_EXT: Readonly<Record<string, string>> = {
   '.ttf': 'font/ttf',
   '.txt': 'text/plain; charset=utf-8',
 };
+
+function getErrnoCode(error: unknown): string | undefined {
+  if (typeof error === 'object' && error !== null && 'code' in error) {
+    const code = (error as { code?: unknown }).code;
+    return typeof code === 'string' ? code : undefined;
+  }
+  return undefined;
+}
 
 export function createTrustedPluginAssetRoute(lifecycle: PluginLifecycleService): RouteHandler {
   return async ({ res, url, parts, method }) => {
@@ -113,6 +123,7 @@ export function createTrustedPluginAssetRoute(lifecycle: PluginLifecycleService)
 
     let realRoot: string;
     let realCandidate: string;
+    let content: Buffer | undefined;
     try {
       realRoot = await realpath(record.installDir);
       const candidatePath = join(realRoot, ...relSegments);
@@ -121,18 +132,49 @@ export function createTrustedPluginAssetRoute(lifecycle: PluginLifecycleService)
         throw new AppError('PLUGIN_ASSET_FORBIDDEN', '插件资源禁止访问符号链接或非常规文件。', 403);
       }
       realCandidate = await realpath(candidatePath);
+      if (realCandidate !== realRoot && !realCandidate.startsWith(`${realRoot}${sep}`)) {
+        throw new AppError('PLUGIN_ASSET_FORBIDDEN', '插件资源路径超出已安装根目录。', 403);
+      }
+
+      const openFlags = fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0);
+      const handle = await open(realCandidate, openFlags);
+      try {
+        const fdStat = await handle.stat();
+        if (!fdStat.isFile()) {
+          throw new AppError('PLUGIN_ASSET_FORBIDDEN', '插件资源仅允许读取常规文件。', 403);
+        }
+        if (fdStat.size > MAX_TRUSTED_ASSET_BYTES) {
+          throw new AppError(
+            'PLUGIN_ASSET_TOO_LARGE',
+            `受信插件资源文件超过 ${String(MAX_TRUSTED_ASSET_BYTES)} 字节大小上限。`,
+            413,
+          );
+        }
+        if (method === 'GET') {
+          const buf = await handle.readFile();
+          if (buf.length > MAX_TRUSTED_ASSET_BYTES) {
+            throw new AppError(
+              'PLUGIN_ASSET_TOO_LARGE',
+              `受信插件资源文件超过 ${String(MAX_TRUSTED_ASSET_BYTES)} 字节大小上限。`,
+              413,
+            );
+          }
+          content = buf;
+        }
+      } finally {
+        await handle.close().catch(() => undefined);
+      }
     } catch (error) {
       if (error instanceof AppError) throw error;
+      const code = getErrnoCode(error);
+      if (code === 'ELOOP' || code === 'EACCES' || code === 'EPERM') {
+        throw new AppError('PLUGIN_ASSET_FORBIDDEN', '拒绝访问符号链接或无权限的插件资源。', 403);
+      }
       throw new AppError('NOT_FOUND', '找不到请求的受信插件资源文件。', 404);
-    }
-
-    if (realCandidate !== realRoot && !realCandidate.startsWith(`${realRoot}${sep}`)) {
-      throw new AppError('PLUGIN_ASSET_FORBIDDEN', '插件资源路径超出已安装根目录。', 403);
     }
 
     const ext = extname(realCandidate).toLowerCase();
     const contentType = MIME_BY_EXT[ext] ?? 'application/octet-stream';
-    const content = method === 'GET' ? await readFile(realCandidate) : undefined;
 
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
     res.setHeader('X-Content-Type-Options', 'nosniff');

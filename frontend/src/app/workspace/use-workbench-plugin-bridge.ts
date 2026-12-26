@@ -1,7 +1,7 @@
 /**
  * @file 在 Workspace 宿主层注册 sdk.workbench 的实时能力提供者（模块状态、面板展开、草稿写入与内置终端命令执行）。
  * @implementation 独立封装于 app/workspace 层，复用 drafts.ts 的 updateDraft 与 workbenchTerminalRunBus，显式检查 gitBusy/archived/creatingFork 与 skipAutoLaunch，既避免 workspace.tsx 超出行数上限又杜绝 plugins↔chat 循环依赖。
- * @updated 2026-12-25T19:00:00+08:00
+ * @updated 2026-12-26T00:15:00-06:00
  */
 import { useEffect, useRef } from 'react';
 import type { GitPanelTab, WorkbenchPanelId } from '@shared/actions';
@@ -54,8 +54,20 @@ export function useWorkbenchPluginBridge(options: UseWorkbenchPluginBridgeOption
 
   useEffect(() => {
     const provider: WorkbenchPluginBridgeProvider = {
-      getActiveSessionId: () => optionsRef.current.sessionId ?? null,
-      getActiveProjectId: () => optionsRef.current.activeProjectId ?? null,
+      getActiveSessionId: () => {
+        if (optionsRef.current.sessionId) return optionsRef.current.sessionId;
+        if (workbenchNavigationStore.getSnapshot().mode === 'workbench') {
+          return builtinTerminalSlotContext.getSnapshot().sessionId ?? null;
+        }
+        return null;
+      },
+      getActiveProjectId: () => {
+        if (optionsRef.current.activeProjectId) return optionsRef.current.activeProjectId;
+        if (workbenchNavigationStore.getSnapshot().mode === 'workbench') {
+          return builtinTerminalSlotContext.getSnapshot().projectId ?? null;
+        }
+        return null;
+      },
 
       getModuleStatus: (moduleId) => {
         const entry = optionsRef.current.plugins.find((item) => item.manifest.id === moduleId);
@@ -101,6 +113,9 @@ export function useWorkbenchPluginBridge(options: UseWorkbenchPluginBridgeOption
         const opened = optionsRef.current.openPanel(panelId, { focus: true });
         if ((panelId === 'atelier.git' || panelId === 'atelier.schedule') && !opened?.projectId) {
           return { ok: false, reason: 'no-active-project' };
+        }
+        if (workbenchNavigationStore.getSnapshot().mode === 'workbench') {
+          workbenchNavigationStore.returnToChat();
         }
         return { ok: true, data: undefined };
       },
@@ -298,6 +313,9 @@ export function useWorkbenchPluginBridge(options: UseWorkbenchPluginBridgeOption
         });
         if (!opened?.projectId) {
           return { ok: false, reason: 'no-active-project' };
+        }
+        if (workbenchNavigationStore.getSnapshot().mode === 'workbench') {
+          workbenchNavigationStore.returnToChat();
         }
         return { ok: true, data: undefined };
       },

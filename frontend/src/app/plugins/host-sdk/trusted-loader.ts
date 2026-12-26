@@ -1,7 +1,7 @@
 /**
  * @file 负责按需加载、激活、停用 Tier 2 受信宿主扩展 ESM 模块，并在总开关关闭、卸载、显式停用或升级后触发受控渲染层软刷新净空。
  * @implementation 构造带 disposed 短路保护的冻结版 AtelierHostSDK；对 deactivate() 施加有界超时与单飞卸载等待防挂死或重入竞态；通过 syncEpoch 拦截跨 await 过期调度，并对激活抛错保留诊断 error 通知。
- * @updated 2026-12-23T04:05:00-08:00
+ * @updated 2026-12-26T00:15:00-06:00
  */
 import {
   ATELIER_HOST_SDK_VERSION,
@@ -24,23 +24,18 @@ import { putPluginStorageItem } from '@/use-query/plugins/use-put-plugin-storage
 import { HOST_UI_COMPONENTS } from './ui-primitives';
 import { hostFileViewerRegistry, type FileViewerRegistry } from './file-viewer-registry';
 import {
+  collectDeferredCommandSummaries,
   crossPluginBus,
+  getDeferredCommandsForPlugin,
   PluginCommandUnavailableError,
+  resolveDeferredCommandActivationEvent,
   type CrossPluginBus,
 } from './cross-plugin-bus';
-import { createWorkbenchDiagnosticsBridge } from './diagnostics-bridge';
-import {
-  getRuntimeShortcutPreferences,
-  setRuntimeShortcutPreferences,
-  subscribeRuntimeShortcutPreferences,
-} from '@features/shortcuts';
-import { patchShortcutPreferences } from '@/use-query/plugins/use-patch-shortcut-preferences';
-import { createWorkbenchEditorExtensionsBridge } from './editor-extensions-bridge';
 import {
   removePluginContributedExtensions,
   setPluginContributedExtensions,
 } from '@/app/editor-extensions/contributed-store';
-import { workbenchPluginBridge } from './workbench-bridge';
+import { createGuardedWorkbenchSdk } from './workbench-bridge';
 import { hostToastStore, type HostToastStore } from '@components/ui/toast-store';
 import { PluginDisposableStore } from '../lifecycle';
 import { pluginSurfaceRegistry, type PluginSurfaceRegistry } from '../surfaces/surface-store';
@@ -507,8 +502,15 @@ export class TrustedHostPluginLoader {
   async disposeAll(): Promise<void> {
     this.syncEpoch += 1;
     this.latestAllowTrustedHostPlugins = false;
+    this.latestIsStreamingRun = false;
     this.syncedOnce = false;
+    this.pendingReload = false;
+    this.reloadTriggered = false;
+    this.prevActiveProjectId = undefined;
     this.latestDesiredById = new Map();
+    this.loadedRealmDigests.clear();
+    this.prevEnabledById.clear();
+    this.prevEnabledInAnyScopeById.clear();
     this.failedDigests.clear();
     this.incompatibleById.clear();
     this.inactiveReasonById.clear();
@@ -546,14 +548,14 @@ export class TrustedHostPluginLoader {
       if (this.active.has(plugin.id)) continue;
       if (shouldActivatePluginEagerly(plugin.manifest.activationEvents)) continue;
       if (this.deferredCommandDisposers.has(plugin.id)) continue;
-      const commands = plugin.manifest.contributes.commands?.filter((cmd) =>
-        matchesPluginActivationEvent(plugin.manifest.activationEvents, `onCommand:${cmd.id}`),
-      );
-      if (!commands?.length) continue;
+      const commands = getDeferredCommandsForPlugin(plugin, this.active.has(plugin.id));
+      if (!commands.length) continue;
       const disposers: Array<() => void> = [];
       for (const cmd of commands) {
+        const activationEvent =
+          resolveDeferredCommandActivationEvent(plugin, cmd.id) ?? `onCommand:${cmd.id}`;
         const stubRun = async (args?: unknown): Promise<unknown> => {
-          const activated = await this.activateByEvent(`onCommand:${cmd.id}`, plugin.id);
+          const activated = await this.activateByEvent(activationEvent, plugin.id);
           if (!activated) {
             throw new PluginCommandUnavailableError(
               `Plugin "${plugin.id}" could not activate for command "${cmd.id}".`,
@@ -826,166 +828,14 @@ export class TrustedHostPluginLoader {
     const pluginAbortController = new AbortController();
     disposables.add(() => pluginAbortController.abort());
 
-    const diagnosticsBridge = createWorkbenchDiagnosticsBridge({
+    const workbenchApi = createGuardedWorkbenchSdk({
+      pluginId: plugin.id,
+      grantedPermissions,
       isDisposed: () => disposables.isDisposed,
-      getActiveProjectId: () => workbenchPluginBridge.getActiveContext().projectId,
       signal: pluginAbortController.signal,
       registerCleanup: (dispose) => disposables.add(dispose),
-    });
-    const editorExtensionsBridge = createWorkbenchEditorExtensionsBridge({
-      isDisposed: () => disposables.isDisposed,
-      getActiveProjectId: () => workbenchPluginBridge.getActiveContext().projectId,
-      signal: pluginAbortController.signal,
-      registerCleanup: (dispose) => disposables.add(dispose),
-    });
-
-    const workbenchApi: AtelierHostSDK['workbench'] = Object.freeze<AtelierHostSDK['workbench']>({
-      getModuleStatus: (moduleId) => {
-        if (disposables.isDisposed) {
-          return { enabled: false, availability: 'unavailable' };
-        }
-        return workbenchPluginBridge.getModuleStatus(moduleId);
-      },
-      openPanel: async (panelId) => {
-        if (disposables.isDisposed) return { ok: false, reason: 'aborted' };
-        return workbenchPluginBridge.openPanel(panelId);
-      },
-      terminal: Object.freeze<AtelierHostSDK['workbench']['terminal']>({
-        isAvailable: () => {
-          if (disposables.isDisposed || !grantedPermissions.has('terminal')) return false;
-          const status = workbenchPluginBridge.getModuleStatus('atelier.terminal');
-          const ctx = workbenchPluginBridge.getActiveContext();
-          return status.enabled && status.availability !== 'unavailable' && Boolean(ctx.sessionId);
-        },
-        open: async () => {
-          if (disposables.isDisposed) return { ok: false, reason: 'aborted' };
-          return workbenchPluginBridge.openPanel('atelier.terminal');
-        },
-        runInTab: async (request) => {
-          if (disposables.isDisposed) return { ok: false, reason: 'aborted' };
-          if (!grantedPermissions.has('terminal')) {
-            return {
-              ok: false,
-              reason: 'permission-denied',
-              message: `Plugin "${plugin.id}" does not hold the "terminal" permission.`,
-            };
-          }
-          const initialCtx = workbenchPluginBridge.getActiveContext();
-          const result = await workbenchPluginBridge.runInTerminal(
-            plugin.id,
-            request,
-            pluginAbortController.signal,
-          );
-          if (disposables.isDisposed) return { ok: false, reason: 'aborted' };
-          const currentCtx = workbenchPluginBridge.getActiveContext();
-          if (
-            (initialCtx.sessionId && initialCtx.sessionId !== currentCtx.sessionId) ||
-            (initialCtx.projectId && initialCtx.projectId !== currentCtx.projectId)
-          ) {
-            return { ok: false, reason: 'aborted' };
-          }
-          return result;
-        },
-      }),
-      files: Object.freeze<AtelierHostSDK['workbench']['files']>({
-        openPreview: async (request) => {
-          if (disposables.isDisposed) return { ok: false, reason: 'aborted' };
-          return workbenchPluginBridge.openFilePreview(request);
-        },
-        readContent: (request) => diagnosticsBridge.readFileContent(request),
-        saveContent: (request) => diagnosticsBridge.saveFileContent(request),
-        getRawUrl: (request) => {
-          if (disposables.isDisposed) return null;
-          const targetProjectId =
-            request.projectId === undefined
-              ? workbenchPluginBridge.getActiveContext().projectId
-              : request.projectId;
-          const trimmedPath = request.path.trim();
-          if (!targetProjectId || !trimmedPath || trimmedPath.startsWith('@external/')) {
-            return null;
-          }
-          const params = new URLSearchParams({ path: trimmedPath });
-          if (request.cacheBust !== undefined && request.cacheBust !== '') {
-            params.set('v', String(request.cacheBust));
-          }
-          return `/api/projects/${encodeURIComponent(targetProjectId)}/files/raw?${params.toString()}`;
-        },
-      }),
-      git: Object.freeze<AtelierHostSDK['workbench']['git']>({
-        isAvailable: () => {
-          if (disposables.isDisposed) return false;
-          const status = workbenchPluginBridge.getModuleStatus('atelier.git');
-          const ctx = workbenchPluginBridge.getActiveContext();
-          return status.enabled && status.availability !== 'unavailable' && Boolean(ctx.projectId);
-        },
-        openPanel: async (request) => {
-          if (disposables.isDisposed) return { ok: false, reason: 'aborted' };
-          return workbenchPluginBridge.openGitPanel(request ?? {});
-        },
-        openDiff: async (request) => {
-          if (disposables.isDisposed) return { ok: false, reason: 'aborted' };
-          return workbenchPluginBridge.openGitDiff(request ?? {});
-        },
-      }),
-      browser: Object.freeze<AtelierHostSDK['workbench']['browser']>({
-        isAvailable: () => {
-          if (disposables.isDisposed) return false;
-          const status = workbenchPluginBridge.getModuleStatus('atelier.browser');
-          const ctx = workbenchPluginBridge.getActiveContext();
-          return status.enabled && status.availability !== 'unavailable' && Boolean(ctx.sessionId);
-        },
-        openUrl: async (request) => {
-          if (disposables.isDisposed) return { ok: false, reason: 'aborted' };
-          return workbenchPluginBridge.openBrowserUrl(request);
-        },
-      }),
-      chat: Object.freeze<AtelierHostSDK['workbench']['chat']>({
-        insertToComposer: async (request) => {
-          if (disposables.isDisposed) return { ok: false, reason: 'aborted' };
-          return workbenchPluginBridge.insertToComposer(request);
-        },
-      }),
-      diagnostics: diagnosticsBridge.diagnostics,
-      editorExtensions: editorExtensionsBridge,
-      getShortcutPreferences: () => {
-        const prefs = getRuntimeShortcutPreferences();
-        return {
-          enabled: prefs.enabled,
-          editorKeymapMode: prefs.editorKeymapMode ?? 'default',
-          editorBindings: prefs.editorBindings ?? {},
-        };
-      },
-      onDidChangeShortcutPreferences: (listener) => {
-        if (disposables.isDisposed) return () => undefined;
-        const unsubscribe = subscribeRuntimeShortcutPreferences((prefs) => {
-          if (disposables.isDisposed) return;
-          listener({
-            enabled: prefs.enabled,
-            editorKeymapMode: prefs.editorKeymapMode ?? 'default',
-            editorBindings: prefs.editorBindings ?? {},
-          });
-        });
-        disposables.add(unsubscribe);
-        return unsubscribe;
-      },
-      setEditorKeymapMode: async (mode) => {
-        if (disposables.isDisposed) return { ok: false, reason: 'aborted' };
-        const prev = getRuntimeShortcutPreferences();
-        const optimistic = { ...prev, editorKeymapMode: mode };
-        setRuntimeShortcutPreferences(optimistic);
-        try {
-          const saved = await patchShortcutPreferences(optimistic);
-          setRuntimeShortcutPreferences(saved);
-          return { ok: true, data: undefined };
-        } catch (err) {
-          setRuntimeShortcutPreferences(prev);
-          return {
-            ok: false,
-            reason: 'module-unavailable',
-            message: err instanceof Error ? err.message : 'Failed to update keymap mode',
-          };
-        }
-      },
+      bindDisposable: (dispose) => bindDisposable(disposables, dispose),
+      noopDispose: NOOP_DISPOSE,
     });
 
     const commandsApi: AtelierHostSDK['commands'] = Object.freeze<AtelierHostSDK['commands']>({
@@ -995,26 +845,44 @@ export class TrustedHostPluginLoader {
         }
         return this.crossBus.executeCommand<TResult>(qualifiedId, args, {
           registry: this.registry,
-          activateByEvent: (event, targetPluginId) => this.activateByEvent(event, targetPluginId),
+          callerPluginId: plugin.id,
+          activateByEvent: (event, targetPluginId) => {
+            const desired = this.latestDesiredById.get(targetPluginId);
+            const commandId = event.startsWith('onCommand:')
+              ? event.slice('onCommand:'.length)
+              : '';
+            const resolvedEvent =
+              desired && commandId
+                ? (resolveDeferredCommandActivationEvent(desired, commandId) ?? event)
+                : event;
+            return this.activateByEvent(resolvedEvent, targetPluginId);
+          },
         });
       },
       isAvailable: (qualifiedId: string) => {
         if (disposables.isDisposed) return false;
         return this.crossBus.isCommandAvailable(qualifiedId, {
           registry: this.registry,
+          callerPluginId: plugin.id,
           isPluginDeferredCommand: (targetPluginId, commandId) => {
             const desired = this.latestDesiredById.get(targetPluginId);
             if (!desired) return false;
-            return matchesPluginActivationEvent(
-              desired.manifest.activationEvents,
-              `onCommand:${commandId}`,
+            return getDeferredCommandsForPlugin(desired, this.active.has(desired.id)).some(
+              (cmd) => cmd.id === commandId,
             );
           },
         });
       },
       listAvailable: () => {
         if (disposables.isDisposed) return Object.freeze([]);
-        return this.crossBus.listAvailableCommands({ registry: this.registry });
+        return this.crossBus.listAvailableCommands({
+          registry: this.registry,
+          callerPluginId: plugin.id,
+          deferredCommands: collectDeferredCommandSummaries(
+            this.latestDesiredById.values(),
+            new Set(this.active.keys()),
+          ),
+        });
       },
     });
 
@@ -1025,7 +893,10 @@ export class TrustedHostPluginLoader {
       },
       on: (qualifiedEvent, listener) => {
         if (disposables.isDisposed) return NOOP_DISPOSE;
-        return bindDisposable(disposables, this.crossBus.onEvent(qualifiedEvent, listener));
+        return bindDisposable(
+          disposables,
+          this.crossBus.onEvent(qualifiedEvent, listener, { subscriberPluginId: plugin.id }),
+        );
       },
     });
 
@@ -1041,6 +912,17 @@ export class TrustedHostPluginLoader {
       events: eventsApi,
       workbench: workbenchApi,
     });
+  }
+
+  private cleanupPluginResources(pluginId: string, disposables: PluginDisposableStore): void {
+    disposables.dispose();
+    this.registry.unregisterPlugin(pluginId);
+    this.surfaceRegistry.unregisterPlugin(pluginId);
+    this.fileViewerRegistry.unregisterPlugin(pluginId);
+    removePluginContributedExtensions(pluginId);
+    this.wsClient.closePlugin(pluginId);
+    this.crossBus.clearPlugin(pluginId);
+    this.toastStore.dismissByPlugin(pluginId);
   }
 
   private async loadPlugin(
@@ -1060,17 +942,12 @@ export class TrustedHostPluginLoader {
     const disposables = new PluginDisposableStore();
     const activationStartedAt = this.nowMs();
     try {
-      this.loadedRealmDigests.set(plugin.id, plugin.packageDigest);
       const mod = await this.importModule(moduleUrl);
+      this.loadedRealmDigests.set(plugin.id, plugin.packageDigest);
 
       if (!this.isStillDesired(plugin)) {
-        disposables.dispose();
-        this.registry.unregisterPlugin(plugin.id);
-        this.surfaceRegistry.unregisterPlugin(plugin.id);
-        this.fileViewerRegistry.unregisterPlugin(plugin.id);
-        removePluginContributedExtensions(plugin.id);
-        this.wsClient.closePlugin(plugin.id);
-        if (this.pendingReload) {
+        this.cleanupPluginResources(plugin.id, disposables);
+        if (this.pendingReload || !this.latestAllowTrustedHostPlugins) {
           this.requestReloadOrDefer(this.latestIsStreamingRun);
         }
         return;
@@ -1086,14 +963,9 @@ export class TrustedHostPluginLoader {
       }
 
       if (!this.isStillDesired(plugin)) {
-        disposables.dispose();
-        this.registry.unregisterPlugin(plugin.id);
-        this.surfaceRegistry.unregisterPlugin(plugin.id);
-        this.fileViewerRegistry.unregisterPlugin(plugin.id);
-        removePluginContributedExtensions(plugin.id);
-        this.wsClient.closePlugin(plugin.id);
+        this.cleanupPluginResources(plugin.id, disposables);
         await runBoundedDeactivate(mod, this.deactivateTimeoutMs);
-        if (this.pendingReload) {
+        if (this.pendingReload || !this.latestAllowTrustedHostPlugins) {
           this.requestReloadOrDefer(this.latestIsStreamingRun);
         }
         return;
@@ -1141,6 +1013,7 @@ export class TrustedHostPluginLoader {
       this.fileViewerRegistry.unregisterPlugin(plugin.id);
       removePluginContributedExtensions(plugin.id);
       this.wsClient.closePlugin(plugin.id);
+      this.crossBus.clearPlugin(plugin.id);
       this.toastStore.dismissByPlugin(plugin.id, { keepErrors: true });
       this.notifyStateChange();
       console.error(`[atelier-plugin] Failed to activate trusted plugin "${plugin.id}":`, error);
@@ -1164,6 +1037,7 @@ export class TrustedHostPluginLoader {
     this.fileViewerRegistry.unregisterPlugin(pluginId);
     removePluginContributedExtensions(pluginId);
     this.wsClient.closePlugin(pluginId);
+    this.crossBus.clearPlugin(pluginId);
     this.toastStore.dismissByPlugin(pluginId);
 
     const task = runBoundedDeactivate(entry.module, this.deactivateTimeoutMs).finally(() => {

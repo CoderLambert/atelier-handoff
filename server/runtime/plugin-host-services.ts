@@ -1,7 +1,7 @@
 /**
  * @file 组合根装配 Tier 2 受信宿主插件的能力服务适配器（fs / git / credentials / workspace / terminal）。
  * @implementation 复用 resolveProjectPath + isSensitiveProjectParts 防误用护栏、DevelopmentWorktrees.writeCheckout 的 inUse/ownerPluginId/released 写租约、按插件分文件 AES-256-GCM 串行加密凭据库、secret-redaction 脱敏注册与编程式插件 PTY 管理器，保持 server/modules/plugins 零跨模块环依赖。
- * @updated 2026-12-23T00:00:00+08:00
+ * @updated 2026-12-26T01:19:00-06:00
  */
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
@@ -89,7 +89,7 @@ import {
 } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { AppError, isErrnoException } from '#shared/errors.js';
-import { pluginIdSchema } from '#shared/plugins/index.js';
+import { DEFAULT_PLUGIN_EXECUTION_POLICY, pluginIdSchema } from '#shared/plugins/index.js';
 import type { Project } from '#shared/types.js';
 import {
   isSensitiveProjectParts,
@@ -127,7 +127,7 @@ import {
   type PluginResourceScope,
   type PluginWorkspaceEvent,
 } from '#server/modules/plugins/index.js';
-import type { TerminalProcessProvider } from '#server/modules/terminal/process.js';
+import type { TerminalProcessProvider } from '#server/modules/terminal/index.js';
 import { createPluginHostTerminalAdapter } from './plugin-terminal-manager.js';
 import { createPluginHostPluginDataAdapter } from './plugin-data-adapter.js';
 
@@ -151,12 +151,14 @@ export interface PluginHostFsAuditEntry {
   bytesWritten?: number;
 }
 
-function matchesResourceScope(projectId: string, scope?: PluginResourceScope): boolean {
-  if (!scope) return true;
-  if (scope.projectId) return projectId === scope.projectId;
-  if (scope.shouldAffectProject) return scope.shouldAffectProject(projectId);
-  return true;
-}
+const matchesResourceScope = (projectId: string, scope?: PluginResourceScope): boolean =>
+  !scope
+    ? true
+    : scope.projectId
+      ? projectId === scope.projectId
+      : scope.shouldAffectProject
+        ? scope.shouldAffectProject(projectId)
+        : true;
 
 async function resolveProjectRoot(
   projects: PluginHostProjectLookup,
@@ -637,6 +639,8 @@ export function createPluginHostFsAdapter(options: {
       }
       await assertNotInDataDir(source);
       await assertNotInDataDir(target);
+      await assertTargetDoesNotContainDataDir(source);
+      await assertTargetDoesNotContainDataDir(target);
       await renameWithRetry(source, target);
       onAudit?.({
         pluginId,
@@ -1028,7 +1032,17 @@ export function createPluginHostGitAdapter(options: {
           const head = await git.oid('HEAD');
           if (head) {
             const followRaw = await git.text(
-              ['log', '--follow', '--format=%H', '--name-status', '-z', '--max-count=500', head, '--', rel],
+              [
+                'log',
+                '--follow',
+                '--format=%H',
+                '--name-status',
+                '-z',
+                '--max-count=500',
+                head,
+                '--',
+                rel,
+              ],
               { allowExit: [1] },
             );
             const tokens = followRaw.split('\0');
@@ -1222,20 +1236,16 @@ export function createPluginHostCredentialsAdapter(options: {
     return values;
   });
 
-  function assertSafePluginId(pluginId: string): string {
+  const assertSafePluginId = (pluginId: string): string => {
     const parsed = pluginIdSchema.safeParse(pluginId);
-    if (!parsed.success) {
-      throw new AppError('INVALID_INPUT', `非法插件标识：${pluginId}`, 400);
-    }
+    if (!parsed.success) throw new AppError('INVALID_INPUT', `非法插件标识：${pluginId}`, 400);
     return parsed.data;
-  }
-
-  function assertSafeSecretKey(key: string): string {
-    if (!SECRET_KEY_PATTERN.test(key)) {
+  };
+  const assertSafeSecretKey = (key: string): string => {
+    if (!SECRET_KEY_PATTERN.test(key))
       throw new AppError('INVALID_INPUT', `非法凭据键名：${key}`, 400);
-    }
     return key;
-  }
+  };
 
   async function resolveMasterKey(): Promise<Buffer> {
     if (cachedMasterKey) return cachedMasterKey;
@@ -1285,22 +1295,29 @@ export function createPluginHostCredentialsAdapter(options: {
       throw new AppError('PLUGIN_CREDENTIAL_CORRUPT', '插件凭据文件已损坏。', 500);
     }
     const key = await resolveMasterKey();
-    const iv = raw.subarray(0, 12);
-    const authTag = raw.subarray(12, 28);
-    const ciphertext = raw.subarray(28);
+    const [iv, authTag, ciphertext] = [raw.subarray(0, 12), raw.subarray(12, 28), raw.subarray(28)];
+    const aad = Buffer.from(`${DEFAULT_PLUGIN_EXECUTION_POLICY.aadPrefix}:${pluginId}`, 'utf8');
+    const decrypt = (useAad: boolean): Record<string, string> => {
+      const d = createDecipheriv('aes-256-gcm', key, iv).setAuthTag(authTag);
+      if (useAad) d.setAAD(aad);
+      return JSON.parse(
+        Buffer.concat([d.update(ciphertext), d.final()]).toString('utf8'),
+      ) as Record<string, string>;
+    };
     let parsed: Record<string, string>;
+    let migrated = false;
     try {
-      const decipher = createDecipheriv('aes-256-gcm', key, iv);
-      decipher.setAuthTag(authTag);
-      const plaintext = Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString(
-        'utf8',
-      );
-      parsed = JSON.parse(plaintext) as Record<string, string>;
+      parsed = decrypt(true);
     } catch {
-      throw new AppError('PLUGIN_CREDENTIAL_CORRUPT', '插件凭据文件已损坏或主密钥不匹配。', 500);
+      try {
+        parsed = decrypt(false);
+        migrated = true;
+      } catch {
+        throw new AppError('PLUGIN_CREDENTIAL_CORRUPT', '插件凭据文件已损坏或主密钥不匹配。', 500);
+      }
     }
-    const cache = new Map<string, string>(Object.entries(parsed));
-    redactionValuesByPlugin.set(pluginId, cache);
+    if (migrated) await writeStoreMap(pluginId, parsed);
+    redactionValuesByPlugin.set(pluginId, new Map<string, string>(Object.entries(parsed)));
     return parsed;
   }
 
@@ -1310,7 +1327,9 @@ export function createPluginHostCredentialsAdapter(options: {
     await chmod(secretsDir, 0o700).catch(() => undefined);
     const key = await resolveMasterKey();
     const iv = randomBytes(12);
+    const aad = Buffer.from(`${DEFAULT_PLUGIN_EXECUTION_POLICY.aadPrefix}:${pluginId}`, 'utf8');
     const cipher = createCipheriv('aes-256-gcm', key, iv);
+    cipher.setAAD(aad);
     const ciphertext = Buffer.concat([cipher.update(JSON.stringify(map), 'utf8'), cipher.final()]);
     const authTag = cipher.getAuthTag();
     const payload = Buffer.concat([iv, authTag, ciphertext]);
@@ -1321,50 +1340,40 @@ export function createPluginHostCredentialsAdapter(options: {
 
   return {
     keySource,
-    async get(pluginId: string, key: string): Promise<string | null> {
-      const safeId = assertSafePluginId(pluginId);
-      const safeKey = assertSafeSecretKey(key);
-      return withPluginLock(safeId, async () => {
-        const map = await readStoreMap(safeId);
-        return Object.hasOwn(map, safeKey) ? (map[safeKey] ?? null) : null;
+    get: (pluginId: string, key: string) => {
+      const [id, k] = [assertSafePluginId(pluginId), assertSafeSecretKey(key)];
+      return withPluginLock(id, async () => {
+        const map = await readStoreMap(id);
+        return Object.hasOwn(map, k) ? (map[k] ?? null) : null;
       });
     },
-
-    async set(pluginId: string, key: string, value: string): Promise<void> {
-      const safeId = assertSafePluginId(pluginId);
-      const safeKey = assertSafeSecretKey(key);
-      return withPluginLock(safeId, async () => {
-        const map = await readStoreMap(safeId);
-        map[safeKey] = value;
-        await writeStoreMap(safeId, map);
+    set: (pluginId: string, key: string, value: string) => {
+      const [id, k] = [assertSafePluginId(pluginId), assertSafeSecretKey(key)];
+      return withPluginLock(id, async () => {
+        const map = await readStoreMap(id);
+        map[k] = value;
+        await writeStoreMap(id, map);
       });
     },
-
-    async delete(pluginId: string, key: string): Promise<boolean> {
-      const safeId = assertSafePluginId(pluginId);
-      const safeKey = assertSafeSecretKey(key);
-      return withPluginLock(safeId, async () => {
-        const map = await readStoreMap(safeId);
-        if (!Object.hasOwn(map, safeKey)) return false;
-        delete map[safeKey];
-        await writeStoreMap(safeId, map);
+    delete: (pluginId: string, key: string) => {
+      const [id, k] = [assertSafePluginId(pluginId), assertSafeSecretKey(key)];
+      return withPluginLock(id, async () => {
+        const map = await readStoreMap(id);
+        if (!Object.hasOwn(map, k)) return false;
+        delete map[k];
+        await writeStoreMap(id, map);
         return true;
       });
     },
-
-    async listKeys(pluginId: string): Promise<string[]> {
-      const safeId = assertSafePluginId(pluginId);
-      return withPluginLock(safeId, async () => {
-        const map = await readStoreMap(safeId);
-        return Object.keys(map).sort();
-      });
+    listKeys: (pluginId: string) => {
+      const id = assertSafePluginId(pluginId);
+      return withPluginLock(id, async () => Object.keys(await readStoreMap(id)).sort());
     },
-
-    async clearPlugin(pluginId: string): Promise<void> {
-      const safeId = assertSafePluginId(pluginId);
-      return withPluginLock(safeId, async () => {
-        redactionValuesByPlugin.delete(safeId);
-        await rm(secretFilePath(safeId), { force: true }).catch(() => undefined);
+    clearPlugin: (pluginId: string) => {
+      const id = assertSafePluginId(pluginId);
+      return withPluginLock(id, () => {
+        redactionValuesByPlugin.delete(id);
+        return rm(secretFilePath(id), { force: true }).catch(() => undefined);
       });
     },
 
@@ -1385,46 +1394,33 @@ export function createPluginHostWorkspaceAdapter(options: {
 
   return {
     async getActiveProject(projectId: string) {
-      const project = options.projects.getProject(projectId);
-      if (!project) return null;
-      return { id: project.id, name: project.name };
+      const p = options.projects.getProject(projectId);
+      return p ? { id: p.id, name: p.name } : null;
     },
 
     onEvent(pluginId: string, projectId: string, listener: (event: PluginWorkspaceEvent) => void) {
-      let bucket = listenersByProject.get(projectId);
-      if (!bucket) {
-        bucket = new Set();
-        listenersByProject.set(projectId, bucket);
-      }
+      const bucket = listenersByProject.get(projectId) ?? new Set();
+      listenersByProject.set(projectId, bucket);
       const entry = { pluginId, listener };
       bucket.add(entry);
       let removed = false;
       return () => {
         if (removed) return;
         removed = true;
-        bucket?.delete(entry);
-        if (bucket && bucket.size === 0 && listenersByProject.get(projectId) === bucket) {
+        bucket.delete(entry);
+        if (bucket.size === 0 && listenersByProject.get(projectId) === bucket)
           listenersByProject.delete(projectId);
-        }
       };
     },
-
     clearListenersForPlugin(pluginId: string, scope?: PluginResourceScope) {
       for (const [projectId, bucket] of [...listenersByProject.entries()]) {
         if (!matchesResourceScope(projectId, scope)) continue;
-        for (const entry of [...bucket]) {
-          if (entry.pluginId === pluginId) {
-            bucket.delete(entry);
-          }
-        }
+        for (const entry of [...bucket]) if (entry.pluginId === pluginId) bucket.delete(entry);
         if (bucket.size === 0) listenersByProject.delete(projectId);
       }
     },
-
     clearAllListeners() {
-      for (const bucket of listenersByProject.values()) {
-        bucket.clear();
-      }
+      for (const bucket of listenersByProject.values()) bucket.clear();
       listenersByProject.clear();
     },
 
@@ -1432,7 +1428,11 @@ export function createPluginHostWorkspaceAdapter(options: {
       const bucket = listenersByProject.get(event.projectId);
       if (!bucket) return;
       for (const entry of [...bucket]) {
-        entry.listener(event);
+        try {
+          entry.listener(event);
+        } catch (err) {
+          console.warn(`[plugin-host-services] listener failed (${entry.pluginId}):`, err);
+        }
       }
     },
   };

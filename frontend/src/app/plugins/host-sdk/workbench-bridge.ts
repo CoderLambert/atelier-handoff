@@ -1,8 +1,22 @@
 /**
  * @file 维护工作台宿主能力桥接单例注册表与安全消毒函数，供 Tier 2 插件 sdk.workbench 零循环依赖调用。
  * @implementation 仅依赖 shared/plugins 与 shared/actions 纯类型，不静态引用 drafts/store/features；在桥接入口强制执行终端命令、相对路径、Git ref 与 HTTP(S) URL 安全消毒，守住单向依赖与安全边界。
- * @updated 2026-12-25T15:40:00+08:00
+ * @updated 2026-12-26T01:19:00-06:00
  */
+import {
+  evaluatePluginCapability,
+  type PluginCapabilityId,
+  type ExternalPluginPermission,
+} from '@shared/plugins';
+import type { AtelierHostSDK, AtelierHostWorkbenchEditorExtensionsApi } from '@shared/plugins';
+import {
+  getRuntimeShortcutPreferences,
+  setRuntimeShortcutPreferences,
+  subscribeRuntimeShortcutPreferences,
+} from '@features/shortcuts';
+import { patchShortcutPreferences } from '@/use-query/plugins/use-patch-shortcut-preferences';
+import { createWorkbenchDiagnosticsBridge } from './diagnostics-bridge';
+import { createWorkbenchEditorExtensionsBridge } from './editor-extensions-bridge';
 import type { GitPanelTab, WorkbenchPanelId } from '@shared/actions';
 import type {
   BuiltinPluginId,
@@ -41,10 +55,11 @@ export interface WorkbenchPluginBridgeProvider {
 }
 
 export function sanitizeWorkbenchTerminalCommand(raw: string): string | null {
+  if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();
   if (!trimmed || trimmed.length > MAX_TERMINAL_COMMAND_LENGTH) return null;
-  // Disallow raw NUL or multi-line control injection.
-  if (/[\0\r\n]/.test(trimmed)) return null;
+  // Disallow ESC (\x1b), NUL, CR/LF, and all ASCII control characters.
+  if (/[\x00-\x1f\x7f]/u.test(trimmed)) return null;
   return trimmed;
 }
 
@@ -242,10 +257,18 @@ class WorkbenchPluginBridgeRegistry {
     request: RunInWorkbenchTerminalRequest,
     signal?: AbortSignal,
   ): Promise<WorkbenchActionResult<RunInWorkbenchTerminalResult>> {
+    const command = sanitizeWorkbenchTerminalCommand(request.command);
+    if (!command) {
+      return {
+        ok: false,
+        reason: 'invalid-target',
+        message: 'Command must be a non-empty single-line string without control characters.',
+      };
+    }
     if (!this.provider) {
       return { ok: false, reason: 'module-unavailable', message: 'Workbench host is not ready.' };
     }
-    return this.provider.runInTerminal(pluginId, request, signal);
+    return this.provider.runInTerminal(pluginId, { ...request, command }, signal);
   }
 
   async openFilePreview(request: OpenFilePreviewRequest): Promise<WorkbenchActionResult> {
@@ -355,3 +378,335 @@ class WorkbenchPluginBridgeRegistry {
 }
 
 export const workbenchPluginBridge = new WorkbenchPluginBridgeRegistry();
+
+export interface GuardedCapabilityRunner {
+  readonly isDisposed: () => boolean;
+  readonly guardCapability: (
+    capabilityId: PluginCapabilityId,
+    requestedProjectId?: string | null,
+  ) => ReturnType<typeof evaluatePluginCapability>;
+  readonly runGuarded: <T>(
+    capabilityId: PluginCapabilityId,
+    requestedProjectId: string | null | undefined,
+    action: () => Promise<WorkbenchActionResult<T>>,
+  ) => Promise<WorkbenchActionResult<T>>;
+}
+
+export function createCapabilityRunner(options: {
+  pluginId: string;
+  grantedPermissions: ReadonlySet<ExternalPluginPermission>;
+  isDisposed: () => boolean;
+  getActiveProjectId: () => string | null;
+}): GuardedCapabilityRunner {
+  const guardCapability = (capabilityId: PluginCapabilityId, requestedProjectId?: string | null) =>
+    evaluatePluginCapability(capabilityId, {
+      pluginId: options.pluginId,
+      grantedPermissions: options.grantedPermissions,
+      activeProjectId: options.getActiveProjectId(),
+      requestedProjectId,
+    });
+
+  const runGuarded = async <T>(
+    capabilityId: PluginCapabilityId,
+    requestedProjectId: string | null | undefined,
+    action: () => Promise<WorkbenchActionResult<T>>,
+  ): Promise<WorkbenchActionResult<T>> => {
+    if (options.isDisposed()) return { ok: false, reason: 'aborted' };
+    const check = guardCapability(capabilityId, requestedProjectId);
+    if (!check.allowed) {
+      return { ok: false, reason: check.reason, message: check.message };
+    }
+    return action();
+  };
+
+  return { isDisposed: options.isDisposed, guardCapability, runGuarded };
+}
+
+export function wrapGuardedEditorExtensionsApi(
+  raw: Readonly<AtelierHostWorkbenchEditorExtensionsApi>,
+  runner: GuardedCapabilityRunner,
+  noopDispose: () => void,
+): Readonly<AtelierHostWorkbenchEditorExtensionsApi> {
+  const runOpt = <T>(
+    cap: PluginCapabilityId,
+    projectId: string | null | undefined,
+    fn: (() => Promise<WorkbenchActionResult<T>>) | undefined,
+  ): Promise<WorkbenchActionResult<T>> =>
+    runner.runGuarded(cap, projectId, () =>
+      fn ? fn() : Promise.resolve({ ok: false, reason: 'module-unavailable' } as const),
+    );
+
+  return Object.freeze<AtelierHostWorkbenchEditorExtensionsApi>({
+    list: (o) =>
+      runner.runGuarded('workbench.editorExtensions.read', o?.projectId, () => raw.list(o)),
+    setEnabled: (r) =>
+      runner.runGuarded('workbench.editorExtensions.write', r.projectId, () => raw.setEnabled(r)),
+    updateSettings: (r) =>
+      runner.runGuarded('workbench.editorExtensions.write', r.projectId, () =>
+        raw.updateSettings(r),
+      ),
+    install: (r) =>
+      runner.runGuarded('workbench.editorExtensions.write', r.projectId, () => raw.install(r)),
+    uninstall: (r) =>
+      runner.runGuarded('workbench.editorExtensions.write', r.projectId, () => raw.uninstall(r)),
+    restart: (r) =>
+      runner.runGuarded('workbench.editorExtensions.write', r.projectId, () => raw.restart(r)),
+    listCustomLsps: () => runOpt('workbench.editorExtensions.read', undefined, raw.listCustomLsps),
+    upsertCustomLsp: (s) => {
+      const fn = raw.upsertCustomLsp;
+      return runOpt('workbench.editorExtensions.write', undefined, fn ? () => fn(s) : undefined);
+    },
+    deleteCustomLsp: (r) => {
+      const fn = raw.deleteCustomLsp;
+      return runOpt('workbench.editorExtensions.write', undefined, fn ? () => fn(r) : undefined);
+    },
+    testCustomLsp: (r) => {
+      const fn = raw.testCustomLsp;
+      return runOpt('workbench.editorExtensions.write', r.projectId, fn ? () => fn(r) : undefined);
+    },
+    getLspLogs: (r) => {
+      const fn = raw.getLspLogs;
+      return runOpt('workbench.editorExtensions.read', r.projectId, fn ? () => fn(r) : undefined);
+    },
+    setFileAssociation: (r) => {
+      const fn = raw.setFileAssociation;
+      return runOpt('workbench.editorExtensions.write', r.projectId, fn ? () => fn(r) : undefined);
+    },
+    onDidChange: (listener, options) => {
+      if (
+        runner.isDisposed() ||
+        !runner.guardCapability('workbench.editorExtensions.read', options?.projectId).allowed
+      ) {
+        return noopDispose;
+      }
+      return raw.onDidChange(listener, options);
+    },
+  });
+}
+
+export function buildGuardedRawFileUrl(
+  request: { path: string; projectId?: string | null; cacheBust?: string | number },
+  runner: GuardedCapabilityRunner,
+  getActiveProjectId: () => string | null,
+): string | null {
+  if (
+    runner.isDisposed() ||
+    !runner.guardCapability('workbench.files.getRawUrl', request.projectId).allowed
+  ) {
+    return null;
+  }
+  const targetProjectId =
+    request.projectId === undefined ? getActiveProjectId() : request.projectId;
+  const trimmedRaw = typeof request.path === 'string' ? request.path.trim() : '';
+  if (!targetProjectId || !trimmedRaw || trimmedRaw.startsWith('@external/')) return null;
+  const safePath = sanitizeWorkbenchFilePath(trimmedRaw);
+  if (!safePath) return null;
+  const params = new URLSearchParams({ path: safePath });
+  if (request.cacheBust !== undefined && request.cacheBust !== '') {
+    params.set('v', String(request.cacheBust));
+  }
+  return `/api/projects/${encodeURIComponent(targetProjectId)}/files/raw?${params.toString()}`;
+}
+
+export function createGuardedWorkbenchSdk(options: {
+  pluginId: string;
+  grantedPermissions: ReadonlySet<ExternalPluginPermission>;
+  isDisposed: () => boolean;
+  signal: AbortSignal;
+  registerCleanup: (dispose: () => void) => () => void;
+  bindDisposable: (dispose: () => void) => () => void;
+  noopDispose: () => void;
+}): AtelierHostSDK['workbench'] {
+  const getActiveProjectId = () => workbenchPluginBridge.getActiveContext().projectId;
+  const capRunner = createCapabilityRunner({
+    pluginId: options.pluginId,
+    grantedPermissions: options.grantedPermissions,
+    isDisposed: options.isDisposed,
+    getActiveProjectId,
+  });
+  const { guardCapability, runGuarded } = capRunner;
+
+  const diagnosticsBridge = createWorkbenchDiagnosticsBridge({
+    isDisposed: options.isDisposed,
+    getActiveProjectId,
+    signal: options.signal,
+    registerCleanup: options.registerCleanup,
+  });
+  const editorExtensionsBridge = wrapGuardedEditorExtensionsApi(
+    createWorkbenchEditorExtensionsBridge({
+      isDisposed: options.isDisposed,
+      getActiveProjectId,
+      signal: options.signal,
+      registerCleanup: options.registerCleanup,
+    }),
+    capRunner,
+    options.noopDispose,
+  );
+
+  return Object.freeze<AtelierHostSDK['workbench']>({
+    getModuleStatus: (moduleId) =>
+      options.isDisposed()
+        ? { enabled: false, availability: 'unavailable' }
+        : workbenchPluginBridge.getModuleStatus(moduleId),
+    openPanel: async (panelId) =>
+      options.isDisposed()
+        ? { ok: false, reason: 'aborted' }
+        : workbenchPluginBridge.openPanel(panelId),
+    terminal: Object.freeze<AtelierHostSDK['workbench']['terminal']>({
+      isAvailable: () => {
+        if (options.isDisposed() || !guardCapability('workbench.terminal.isAvailable').allowed) {
+          return false;
+        }
+        const status = workbenchPluginBridge.getModuleStatus('atelier.terminal');
+        const ctx = workbenchPluginBridge.getActiveContext();
+        return (
+          status.enabled &&
+          status.availability !== 'unavailable' &&
+          Boolean(ctx.sessionId) &&
+          Boolean(ctx.projectId)
+        );
+      },
+      open: async () =>
+        options.isDisposed()
+          ? { ok: false, reason: 'aborted' }
+          : workbenchPluginBridge.openPanel('atelier.terminal'),
+      runInTab: (request) =>
+        runGuarded('workbench.terminal.runInTab', undefined, async () => {
+          const initialCtx = workbenchPluginBridge.getActiveContext();
+          const result = await workbenchPluginBridge.runInTerminal(
+            options.pluginId,
+            request,
+            options.signal,
+          );
+          const currentCtx = workbenchPluginBridge.getActiveContext();
+          if (
+            options.isDisposed() ||
+            (initialCtx.sessionId && initialCtx.sessionId !== currentCtx.sessionId) ||
+            (initialCtx.projectId && initialCtx.projectId !== currentCtx.projectId)
+          ) {
+            return { ok: false, reason: 'aborted' };
+          }
+          return result;
+        }),
+    }),
+    files: Object.freeze<AtelierHostSDK['workbench']['files']>({
+      openPreview: (request) =>
+        runGuarded('workbench.files.openPreview', undefined, () =>
+          workbenchPluginBridge.openFilePreview(request),
+        ),
+      readContent: (request) =>
+        runGuarded('workbench.files.readContent', request.projectId, async () => {
+          const trimmed = typeof request.path === 'string' ? request.path.trim() : '';
+          if (trimmed.startsWith('@external/')) return diagnosticsBridge.readFileContent(request);
+          const safePath = sanitizeWorkbenchFilePath(request.path);
+          if (!safePath) {
+            return {
+              ok: false,
+              reason: 'invalid-target',
+              message: 'File path must be a safe workspace-relative path.',
+            };
+          }
+          return diagnosticsBridge.readFileContent({ ...request, path: safePath });
+        }),
+      saveContent: (request) =>
+        runGuarded('workbench.files.saveContent', request.projectId, async () => {
+          const safePath = sanitizeWorkbenchFilePath(request.path);
+          if (!safePath) {
+            return {
+              ok: false,
+              reason: 'invalid-target',
+              message: 'File path must be a safe workspace-relative path.',
+            };
+          }
+          return diagnosticsBridge.saveFileContent({ ...request, path: safePath });
+        }),
+      getRawUrl: (request) => buildGuardedRawFileUrl(request, capRunner, getActiveProjectId),
+    }),
+    git: Object.freeze<AtelierHostSDK['workbench']['git']>({
+      isAvailable: () => {
+        if (options.isDisposed() || !guardCapability('workbench.git.isAvailable').allowed) {
+          return false;
+        }
+        const status = workbenchPluginBridge.getModuleStatus('atelier.git');
+        return (
+          status.enabled &&
+          status.availability !== 'unavailable' &&
+          Boolean(workbenchPluginBridge.getActiveContext().projectId)
+        );
+      },
+      openPanel: (request) =>
+        runGuarded('workbench.git.openPanel', undefined, () =>
+          workbenchPluginBridge.openGitPanel(request ?? {}),
+        ),
+      openDiff: (request) =>
+        runGuarded('workbench.git.openDiff', undefined, () =>
+          workbenchPluginBridge.openGitDiff(request ?? {}),
+        ),
+    }),
+    browser: Object.freeze<AtelierHostSDK['workbench']['browser']>({
+      isAvailable: () => {
+        if (options.isDisposed() || !guardCapability('workbench.browser.isAvailable').allowed) {
+          return false;
+        }
+        const status = workbenchPluginBridge.getModuleStatus('atelier.browser');
+        return (
+          status.enabled &&
+          status.availability !== 'unavailable' &&
+          Boolean(workbenchPluginBridge.getActiveContext().sessionId)
+        );
+      },
+      openUrl: (request) =>
+        runGuarded('workbench.browser.openUrl', undefined, () =>
+          workbenchPluginBridge.openBrowserUrl(request),
+        ),
+    }),
+    chat: Object.freeze<AtelierHostSDK['workbench']['chat']>({
+      insertToComposer: async (request) =>
+        options.isDisposed()
+          ? { ok: false, reason: 'aborted' }
+          : workbenchPluginBridge.insertToComposer(request),
+    }),
+    diagnostics: diagnosticsBridge.diagnostics,
+    editorExtensions: editorExtensionsBridge,
+    getShortcutPreferences: () => {
+      if (options.isDisposed()) {
+        return { enabled: false, editorKeymapMode: 'default', editorBindings: {} };
+      }
+      const prefs = getRuntimeShortcutPreferences();
+      return {
+        enabled: prefs.enabled,
+        editorKeymapMode: prefs.editorKeymapMode ?? 'default',
+        editorBindings: prefs.editorBindings ?? {},
+      };
+    },
+    onDidChangeShortcutPreferences: (listener) => {
+      if (options.isDisposed()) return options.noopDispose;
+      const unsubscribe = subscribeRuntimeShortcutPreferences((prefs) => {
+        if (options.isDisposed()) return;
+        listener({
+          enabled: prefs.enabled,
+          editorKeymapMode: prefs.editorKeymapMode ?? 'default',
+          editorBindings: prefs.editorBindings ?? {},
+        });
+      });
+      return options.bindDisposable(unsubscribe);
+    },
+    setEditorKeymapMode: (mode) =>
+      runGuarded('workbench.setEditorKeymapMode', undefined, async () => {
+        const prev = getRuntimeShortcutPreferences();
+        const optimistic = { ...prev, editorKeymapMode: mode };
+        setRuntimeShortcutPreferences(optimistic);
+        try {
+          setRuntimeShortcutPreferences(await patchShortcutPreferences(optimistic));
+          return { ok: true, data: undefined };
+        } catch (err) {
+          setRuntimeShortcutPreferences(prev);
+          return {
+            ok: false,
+            reason: 'module-unavailable',
+            message: err instanceof Error ? err.message : 'Failed to update keymap mode',
+          };
+        }
+      }),
+  });
+}

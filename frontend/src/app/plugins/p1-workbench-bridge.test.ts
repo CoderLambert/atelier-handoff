@@ -1,7 +1,7 @@
 /**
  * @file 验证 Batch 2 P1 工作台能力桥接（File Preview / Git / Browser）输入安全消毒、冻结 SDK 暴露、冷启动 sync 标记与卸载中止语义。
  * @implementation 覆盖路径遍历/.git（含 NTFS 尾随空格点与编码形式）拒止、Git ref 参数注入拒止、非 http(s) 及带凭证 URL 拒止、行号边界、冻结 SDK 生命周期保护、hasSynced 状态流转及 GitBoardRequest 同仓/跨仓文件请求语义。
- * @updated 2026-12-20T01:52:00-08:00
+ * @updated 2026-12-26T01:19:00-06:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -27,7 +27,7 @@ function makePlugin(): InstalledExternalPlugin {
     packageDigest: DIGEST,
     trustedApprovedDigest: DIGEST,
     trustedApprovedAt: '2026-12-20T00:00:00.000Z',
-    grantedPermissions: ['storage'],
+    grantedPermissions: ['storage', 'workspace-fs:read', 'git:read', 'network'],
     installedAt: '2026-12-20T00:00:00.000Z',
     updatedAt: '2026-12-20T00:00:00.000Z',
     source: { kind: 'local', path: '/tmp/p1-bridge-test' },
@@ -40,7 +40,7 @@ function makePlugin(): InstalledExternalPlugin {
       trustLevel: 'trusted-host',
       icon: 'puzzle',
       defaultEnabled: true,
-      permissions: ['storage'],
+      permissions: ['storage', 'workspace-fs:read', 'git:read', 'network'],
       uiEntry: 'ui/index.html',
       uiBundle: 'dist/client/index.mjs',
       contributes: {},
@@ -275,6 +275,42 @@ test('P1 frozen sdk.workbench.{files,git,browser} honors availability gates, tra
       ok: false,
       reason: 'aborted',
     });
+    // Verify Fail-Closed denial for a storage-only plugin
+    let deniedSdk: AtelierHostSDK | undefined;
+    const deniedLoader = new TrustedHostPluginLoader({
+      registry: new TrustedPluginContributionRegistry(),
+      surfaceRegistry: new PluginSurfaceRegistry(),
+      toastStore: new HostToastStore(),
+      hostVersion: '0.2.0',
+      importModule: async () => ({
+        activate(sdk) {
+          deniedSdk = sdk;
+        },
+      }),
+      onRequestReload: () => undefined,
+    });
+    const basePlugin = makePlugin();
+    const storageOnlyPlugin: InstalledExternalPlugin = {
+      ...basePlugin,
+      id: 'community.p1-bridge-denied',
+      grantedPermissions: ['storage'],
+      manifest: {
+        ...basePlugin.manifest,
+        id: 'community.p1-bridge-denied',
+        permissions: ['storage'],
+      },
+    };
+    await deniedLoader.sync({
+      allowTrustedHostPlugins: true,
+      activeProjectId: 'proj-1',
+      isStreamingRun: false,
+      targets: [{ plugin: storageOnlyPlugin, enabled: true }],
+    });
+    assert.ok(deniedSdk);
+    assert.equal(deniedSdk.workbench.git.isAvailable(), false);
+    assert.equal(deniedSdk.workbench.browser.isAvailable(), false);
+    assert.equal((await deniedSdk.workbench.files.openPreview({ path: 'README.md' })).ok, false);
+    await deniedLoader.disposeAll();
   } finally {
     unregister();
   }

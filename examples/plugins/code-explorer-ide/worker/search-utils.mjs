@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE Worker 零依赖全局搜索与替换纯函数工具集。
  * @implementation 提供支持逗号分隔与花括号分组的轻量 glob 过滤、Unicode 词边界全词匹配与多行（LF/CRLF）正则构造、全文多行匹配定位，以及严格保留原始 CRLF/LF 行尾符的单条与全文件安全替换引擎。
- * @updated 2026-12-23T18:00:00-08:00
+ * @updated 2026-12-26T00:30:00-06:00
  */
 
 function escapeRegexLiteral(text) {
@@ -23,6 +23,69 @@ export function isMultilineQuery(query, regex = false) {
  * Split a comma-separated glob list while preserving commas inside `{a,b}` brace groups.
  * Example: `"*.{ts,tsx}, src/components/**"` -> `["*.{ts,tsx}", "src/components/**"]`.
  */
+const MAX_REGEX_LENGTH = 512;
+const MAX_GLOB_LENGTH = 256;
+const MAX_GLOB_PATTERNS = 32;
+const MAX_GLOB_BRACE_DEPTH = 3;
+const MAX_GLOB_WILDCARDS = 12;
+
+function isQuantifierChar(ch) {
+  return ch === '+' || ch === '*' || ch === '{';
+}
+
+function assertSafeRegexPattern(pattern) {
+  if (pattern.length > MAX_REGEX_LENGTH) {
+    throw new Error(`Regex pattern exceeds maximum allowed length (${MAX_REGEX_LENGTH}).`);
+  }
+  // Detect nested quantifiers (e.g. (a+)+, (a*)*, ([a-z]+){2,}) and quantified alternation groups.
+  let inCharClass = false;
+  const groupStack = [];
+  for (let i = 0; i < pattern.length; i += 1) {
+    const ch = pattern[i];
+    if (ch === '\\') {
+      i += 1;
+      continue;
+    }
+    if (inCharClass) {
+      if (ch === ']') inCharClass = false;
+      continue;
+    }
+    if (ch === '[') {
+      inCharClass = true;
+      continue;
+    }
+    if (ch === '(') {
+      groupStack.push({ hasQuantifier: false, hasAlternation: false });
+      continue;
+    }
+    if (ch === '|') {
+      if (groupStack.length > 0) {
+        groupStack[groupStack.length - 1].hasAlternation = true;
+      }
+      continue;
+    }
+    if (ch === ')') {
+      const closed = groupStack.pop();
+      const next = pattern[i + 1];
+      const groupQuantified = next !== undefined && isQuantifierChar(next);
+      if (closed && groupQuantified && (closed.hasQuantifier || closed.hasAlternation)) {
+        throw new Error(
+          'Unsafe regex pattern rejected to prevent catastrophic backtracking (ReDoS).',
+        );
+      }
+      if (closed && groupStack.length > 0 && (closed.hasQuantifier || groupQuantified)) {
+        groupStack[groupStack.length - 1].hasQuantifier = true;
+      }
+      continue;
+    }
+    if (isQuantifierChar(ch)) {
+      if (groupStack.length > 0) {
+        groupStack[groupStack.length - 1].hasQuantifier = true;
+      }
+    }
+  }
+}
+
 export function parseGlobPatterns(raw) {
   if (typeof raw !== 'string') return [];
   const patterns = [];
@@ -38,18 +101,24 @@ export function parseGlobPatterns(raw) {
       current += ch;
     } else if (ch === ',' && braceDepth === 0) {
       const trimmed = current.trim();
-      if (trimmed) patterns.push(trimmed);
+      if (trimmed) {
+        patterns.push(trimmed);
+        if (patterns.length >= MAX_GLOB_PATTERNS) return patterns;
+      }
       current = '';
     } else {
       current += ch;
     }
   }
   const tail = current.trim();
-  if (tail) patterns.push(tail);
+  if (tail && patterns.length < MAX_GLOB_PATTERNS) patterns.push(tail);
   return patterns;
 }
 
-function globSegmentToRegex(pattern) {
+function globSegmentToRegex(pattern, depth = 0) {
+  if (depth > MAX_GLOB_BRACE_DEPTH) {
+    return null;
+  }
   let out = '';
   let i = 0;
   while (i < pattern.length) {
@@ -75,22 +144,26 @@ function globSegmentToRegex(pattern) {
       continue;
     }
     if (ch === '{') {
-      let depth = 1;
+      let braceDepth = 1;
       let closeIdx = -1;
       for (let j = i + 1; j < pattern.length; j += 1) {
-        if (pattern[j] === '{') depth += 1;
+        if (pattern[j] === '{') braceDepth += 1;
         else if (pattern[j] === '}') {
-          depth -= 1;
-          if (depth === 0) {
+          braceDepth -= 1;
+          if (braceDepth === 0) {
             closeIdx = j;
             break;
           }
         }
       }
       if (closeIdx > i + 1) {
-        const alternatives = parseGlobPatterns(pattern.slice(i + 1, closeIdx))
-          .map((alt) => globSegmentToRegex(alt))
-          .filter(Boolean);
+        const rawAlts = parseGlobPatterns(pattern.slice(i + 1, closeIdx));
+        const alternatives = [];
+        for (const alt of rawAlts) {
+          const compiled = globSegmentToRegex(alt, depth + 1);
+          if (compiled === null) return null;
+          if (compiled) alternatives.push(compiled);
+        }
         if (alternatives.length > 0) {
           out += `(?:${alternatives.join('|')})`;
           i = closeIdx + 1;
@@ -116,14 +189,24 @@ export function compileGlobPattern(rawPattern) {
     .replace(/\\/gu, '/')
     .replace(/^\.\//u, '')
     .replace(/^\/+/u, '');
-  if (!normalized) return () => false;
+  if (!normalized || normalized.length > MAX_GLOB_LENGTH) return () => false;
+
+  // Collapse redundant consecutive wildcards (`***` -> `**`, `**/**` -> `**`) to avoid ReDoS.
+  normalized = normalized
+    .replace(/\*{3,}/gu, '**')
+    .replace(/(?:\*\*\/){2,}/gu, '**/')
+    .replace(/(?:\/\*\*){2,}/gu, '/**');
+
+  const wildcardCount = (normalized.match(/\*+/gu) || []).length;
+  if (wildcardCount > MAX_GLOB_WILDCARDS) return () => false;
 
   if (normalized.endsWith('/')) {
     normalized = `${normalized}**`;
   }
 
   const hasSlash = normalized.includes('/');
-  const body = globSegmentToRegex(normalized);
+  const body = globSegmentToRegex(normalized, 0);
+  if (!body) return () => false;
   const re = hasSlash ? new RegExp(`^${body}$`, 'iu') : new RegExp(`(?:^|/)${body}$`, 'iu');
 
   return (candidatePath) => {
@@ -169,6 +252,9 @@ export function buildSearchRegex({
     throw new Error('Search query cannot be empty.');
   }
   const normalizedQuery = rawQuery.replace(/\r\n?/gu, '\n');
+  if (regex) {
+    assertSafeRegexPattern(normalizedQuery);
+  }
   const multiline = isMultilineQuery(normalizedQuery, regex);
   const core = regex
     ? normalizedQuery
