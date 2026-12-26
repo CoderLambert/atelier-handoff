@@ -23,7 +23,7 @@
     "verify:provider-models": "tsx scripts/verify-provider-models.mts",
     "dev:server": "node --env-file-if-exists=.env --import tsx --watch server/main.ts",
     "build": "vite build --config frontend/vite.config.ts",
-    "build:frontend": "npm run prepare:preview && vite build --config frontend/vite.config.ts",
+    "build:frontend": "npm run build:markdown && npm run prepare:preview && vite build --config frontend/vite.config.ts",
     "prestart": "npm run build",
     "test:frontend": "node --import tsx scripts/run-frontend-tests.mts",
     "test:genui": "node --import tsx --test tests/ui-catalog-and-tool.test.ts && node --import tsx scripts/run-frontend-tests.mts frontend/src/features/chat/genui/genui.test.ts frontend/src/features/chat/genui/render-matrix.test.ts frontend/src/features/chat/genui/interactions.test.ts",

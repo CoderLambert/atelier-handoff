@@ -1,7 +1,7 @@
 /**
  * @file 验证三段式 ActivityRail 双语义高亮与「设置 → 工作台插件」管理页交互。
  * @implementation 在隔离 Chromium 与回环服务中测试主视图 aria-current vs 右侧工具 aria-pressed 语义隔离、设置页插件开关实时联动左栏、核心模块锁定及 409 CONFIRMATION_REQUIRED 二次确认弹窗。
- * @updated 2026-12-25T18:38:00-08:00
+ * @updated 2026-12-25T20:36:00-08:00
  */
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
@@ -90,17 +90,6 @@ test(
         `,
       },
       tsconfig: resolve(repoRoot, 'frontend/tsconfig.json'),
-      alias: {
-        'monaco-vim': resolve(repoRoot, 'node_modules/monaco-vim/dist/index.mjs'),
-        'monaco-editor/esm/vs/editor/editor.api': resolve(
-          repoRoot,
-          'node_modules/monaco-editor/esm/vs/editor/editor.api.js',
-        ),
-        'monaco-editor/esm/vs/editor/common/commands/shiftCommand': resolve(
-          repoRoot,
-          'node_modules/monaco-editor/esm/vs/editor/common/commands/shiftCommand.js',
-        ),
-      },
       bundle: true,
       write: false,
       format: 'esm',
