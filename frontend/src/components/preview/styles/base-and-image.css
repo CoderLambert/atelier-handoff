@@ -1,7 +1,7 @@
 /**
- * @file 定义文件预览容器令牌映射、共享工具栏控件与专业图片/SVG 预览样式。
- * @implementation 将 FileVista 映射至 --ui-* 语义变量，并维护 .atelier-pro-btn、.atelier-pro-toolbar 与 .atelier-pro-image* 样式。
- * @updated 2026-12-26T07:15:00-06:00
+ * @file 定义文件预览容器令牌映射、共享按钮控件与专业图片/SVG 预览样式。
+ * @implementation 将 FileVista 映射至 --ui-* 语义变量，并按原顺序维护 .atelier-pro-btn 与 .atelier-pro-image* 样式。
+ * @updated 2026-12-26T07:38:00-06:00
  */
 .atelier-file-preview {
   display: flex;
@@ -274,45 +274,4 @@
   object-fit: contain;
   box-shadow: 0 2px 14px color-mix(in srgb, var(--ui-foreground) 16%, transparent);
   transition: transform 100ms ease-out;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .atelier-pro-btn,
-  .atelier-pro-image__img {
-    transition: none;
-  }
-}
-
-.atelier-tabular {
-  font-variant-numeric: tabular-nums;
-}
-
-.atelier-pro-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 5px 10px;
-  border-bottom: 1px solid var(--ui-border);
-  background: var(--ui-card);
-  color: var(--ui-foreground);
-  flex-shrink: 0;
-  overflow-x: auto;
-}
-
-.atelier-pro-toolbar-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  flex-shrink: 0;
-}
-
-.atelier-pro-meta {
-  padding: 2px 7px;
-  border-radius: var(--radius-sm);
-  background: var(--ui-muted);
-  color: var(--ui-muted-foreground);
-  font-size: var(--text-xs);
-  white-space: nowrap;
-  flex-shrink: 0;
 }

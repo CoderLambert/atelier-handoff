@@ -1,7 +1,7 @@
 /**
- * @file 定义会话头部、标签页、执行摘要、欢迎页与文档预览样式。
- * @implementation 维护 .conversation-screen、.session-*、.tool-detail、.capability、.welcome 与 .document-preview 规则。
- * @updated 2026-12-26T07:15:00-06:00
+ * @file 定义会话头部、标签页、执行摘要、权限弹窗、欢迎页、文档预览与通用辅助样式。
+ * @implementation 严格按原顺序维护 .conversation-screen、.session-*、.tool-detail、.permission-dialog、.document-preview、.sr-only 与悬停规则。
+ * @updated 2026-12-26T07:38:00-06:00
  */
 .conversation-screen {
   display: grid;
@@ -166,6 +166,36 @@
   font-size: var(--text-base);
   line-height: 1.75;
 }
+.aside-closed .app {
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+}
+.dialog-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 24px;
+}
+.permission-dialog .dialog-header {
+  padding: 14px 22px;
+}
+.permission-dialog .dialog-body {
+  padding: 18px 22px 22px;
+}
+.permission-dialog .dialog-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  padding-top: 14px;
+  background: var(--ui-background);
+}
+@media (max-width: 600px) {
+  .permission-dialog .dialog-header,
+  .permission-dialog .dialog-body {
+    padding: 12px 14px;
+  }
+}
 .document-preview pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -184,4 +214,31 @@
 }
 .document-preview li + li {
   margin-top: 8px;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
+  }
+}
+@media (hover: hover) {
+  .history-item:hover,
+  .workspace-switch:hover {
+    background: var(--ui-selected);
+    color: var(--ui-foreground);
+  }
 }

@@ -1,7 +1,7 @@
 /**
- * @file 定义 Markdown Frontmatter 元数据与专业 DOCX 文档预览样式。
- * @implementation 维护 .markdown-metadata 网格布局及 .atelier-pro-docx* 大纲侧栏与纸张阅读面样式。
- * @updated 2026-12-26T07:15:00-06:00
+ * @file 定义 Markdown Frontmatter 元数据、减少动效降级、通用工具栏与专业 DOCX 文档预览样式。
+ * @implementation 严格按原顺序维护 .markdown-metadata、prefers-reduced-motion、.atelier-pro-toolbar 与 .atelier-pro-docx* 规则。
+ * @updated 2026-12-26T07:38:00-06:00
  */
 /* ── Markdown Frontmatter Metadata ──────────────────────────────────────── */
 
@@ -48,6 +48,47 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 2px;
   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .atelier-pro-btn,
+  .atelier-pro-image__img {
+    transition: none;
+  }
+}
+
+.atelier-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.atelier-pro-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--ui-border);
+  background: var(--ui-card);
+  color: var(--ui-foreground);
+  flex-shrink: 0;
+  overflow-x: auto;
+}
+
+.atelier-pro-toolbar-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.atelier-pro-meta {
+  padding: 2px 7px;
+  border-radius: var(--radius-sm);
+  background: var(--ui-muted);
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 /* ── Pro DOCX Viewer ────────────────────────────────────────────────────── */
