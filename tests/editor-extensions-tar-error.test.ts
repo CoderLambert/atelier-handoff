@@ -390,7 +390,7 @@ test('POST /api/tickets/:id/start rejects non-empty body with non-JSON Content-T
 test('external-plugin-manager OFFICIAL_REPO_BASE targets main branch instead of stale feature branch', () => {
   const sourcePath = resolve(
     process.cwd(),
-    'frontend/src/features/inspector/settings/plugins/external-plugin-manager.tsx',
+    'frontend/src/features/inspector/settings/plugins/external-plugin/catalog.ts',
   );
   const content = readFileSync(sourcePath, 'utf8');
   assert.doesNotMatch(content, /feat\/workbench-plugin-system/u);

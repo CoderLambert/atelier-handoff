@@ -1,7 +1,7 @@
 /**
  * @file 基于成熟 tar-stream 的公共 TAR / TAR.GZ / TAR.XZ 流式扫描与安全解包基础设施。
  * @implementation 使用 tar-stream 统一替代手写 512B USTAR/GNU base-256/GNU LongLink/PAX 头解析，严格保留 gunzip 与 xz -dc 外部流式解压管道、子进程退出码/stderr 校验、防 Zip-Slip/符号链接与硬链接拦截，以及条目数与字节预算上限即刻熔断。
- * @updated 2026-12-26T02:25:00-06:00
+ * @updated 2026-12-26T07:18:00-08:00
  */
 import { spawn } from 'node:child_process';
 import { constants as fsConstants, createReadStream } from 'node:fs';
@@ -349,7 +349,6 @@ async function extractTarReadableStream(
   onCleanup: (aborted: boolean) => void,
 ): Promise<number> {
   const resolvedDest = resolve(destDir);
-  await mkdir(resolvedDest, { recursive: true, mode: 0o700 });
 
   const extract = tarStream.extract();
   const maxStreamBytes =
@@ -382,10 +381,23 @@ async function extractTarReadableStream(
         streamLimiter.unpipe(extract);
         if (!extract.destroyed) extract.destroy();
         if (!streamLimiter.destroyed) streamLimiter.destroy();
+        const allowedTarOverhead = totalEntries * 4096 + 4096;
+        if (
+          !(err instanceof AppError) &&
+          totalStreamBytes - totalExtracted - allowedTarOverhead > maxExtractedBytes
+        ) {
+          rejectPromise(new AppError('FILE_TOO_LARGE', '解压后归档总体积超过安全上限。', 413));
+          return;
+        }
         rejectPromise(toTarError(err));
       };
       const finish = () => {
         if (settled) return;
+        const allowedTarOverhead = totalEntries * 4096 + 4096;
+        if (totalStreamBytes - totalExtracted - allowedTarOverhead > maxExtractedBytes) {
+          fail(new AppError('FILE_TOO_LARGE', '解压后归档总体积超过安全上限。', 413));
+          return;
+        }
         settled = true;
         resolvePromise();
       };
@@ -462,6 +474,7 @@ export async function extractTarGzStream(
   stripComponents: number,
   maxExtractedBytes: number,
 ): Promise<number> {
+  await mkdir(resolve(destDir), { recursive: true, mode: 0o700 });
   const fileStream = createReadStream(archivePath);
   const gunzip = createGunzip();
   fileStream.on('error', (err) => {
@@ -481,6 +494,7 @@ export async function extractTarXzStream(
   stripComponents: number,
   maxExtractedBytes: number,
 ): Promise<number> {
+  await mkdir(resolve(destDir), { recursive: true, mode: 0o700 });
   const child = spawn('xz', ['-dc', '--', archivePath], { stdio: ['ignore', 'pipe', 'pipe'] });
   let stderrText = '';
   child.stderr.on('data', (chunk: Buffer) => {

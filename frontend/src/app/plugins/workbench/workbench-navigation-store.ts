@@ -1,184 +1,63 @@
 /**
- * @file 维护全屏工作台（WorkbenchShell）与会话页双向快切的状态机及四区布局尺寸持久化。
- * @implementation 独立管理 mode（chat/workbench）、来源会话上下文、后台 AI 生成态、侧栏/底栏开关与拖拽尺寸、热卸载确定性回退与按项目隔离重置；零 UI 依赖便于纯函数单测。
- * @updated 2026-12-26T02:18:00-06:00
+ * @file 维护全屏工作台（WorkbenchShell）与会话页双向快切的状态机及四区布局状态。
+ * @implementation 独立管理 mode（chat/workbench）、来源会话上下文、后台 AI 生成态与侧栏/底栏开关及尺寸，持久化与边界约束委托给 workbench-navigation-persistence。
+ * @updated 2026-12-26T06:50:00-08:00
  */
-import { STORAGE_KEYS } from '@/app/storage-keys';
-const STORAGE_KEY = STORAGE_KEYS.workbenchShell;
+import {
+  buildSlotItemKey,
+  clampWorkbenchAgentWidth,
+  clampWorkbenchBottomHeight,
+  clampWorkbenchBottomSplitRatio,
+  clampWorkbenchSidebarWidth,
+  DEFAULT_WORKBENCH_AGENT_WIDTH,
+  DEFAULT_WORKBENCH_BOTTOM_HEIGHT,
+  DEFAULT_WORKBENCH_BOTTOM_SPLIT_RATIO,
+  DEFAULT_WORKBENCH_SIDEBAR_WIDTH,
+  MAX_WORKBENCH_AGENT_WIDTH,
+  MAX_WORKBENCH_BOTTOM_HEIGHT,
+  MAX_WORKBENCH_BOTTOM_SPLIT_RATIO,
+  MAX_WORKBENCH_SIDEBAR_WIDTH,
+  MIN_WORKBENCH_AGENT_WIDTH,
+  MIN_WORKBENCH_BOTTOM_HEIGHT,
+  MIN_WORKBENCH_BOTTOM_SPLIT_RATIO,
+  MIN_WORKBENCH_SIDEBAR_WIDTH,
+  readPersistedWorkbenchState,
+  resolveActiveSlotKey,
+  resolveSecondaryBottomSlotKey,
+  writePersistedWorkbenchState,
+  type WorkbenchBackgroundAiState,
+  type WorkbenchNavigationSnapshot,
+  type WorkbenchOriginContext,
+  type WorkbenchViewMode,
+} from './workbench-navigation-persistence';
 
-export type WorkbenchViewMode = 'chat' | 'workbench';
-export type WorkbenchBackgroundAiState = 'idle' | 'streaming' | 'ready';
-
-export const MIN_WORKBENCH_SIDEBAR_WIDTH = 200;
-export const DEFAULT_WORKBENCH_SIDEBAR_WIDTH = 264;
-export const MAX_WORKBENCH_SIDEBAR_WIDTH = 380;
-
-export const MIN_WORKBENCH_BOTTOM_HEIGHT = 140;
-export const DEFAULT_WORKBENCH_BOTTOM_HEIGHT = 240;
-export const MAX_WORKBENCH_BOTTOM_HEIGHT = 520;
-
-export const MIN_WORKBENCH_BOTTOM_SPLIT_RATIO = 20;
-export const DEFAULT_WORKBENCH_BOTTOM_SPLIT_RATIO = 50;
-export const MAX_WORKBENCH_BOTTOM_SPLIT_RATIO = 80;
-
-export const MIN_WORKBENCH_AGENT_WIDTH = 320;
-export const DEFAULT_WORKBENCH_AGENT_WIDTH = 420;
-export const MAX_WORKBENCH_AGENT_WIDTH = 640;
-
-export interface WorkbenchOriginContext {
-  readonly sessionId: string | null;
-  readonly projectId: string | null;
-  readonly sessionTitle: string;
-  readonly returnPath: string;
-}
-
-export interface WorkbenchNavigationSnapshot {
-  readonly mode: WorkbenchViewMode;
-  readonly hasMountedWorkbench: boolean;
-  readonly originContext: WorkbenchOriginContext | null;
-  readonly backgroundAiState: WorkbenchBackgroundAiState;
-  readonly sidebarOpen: boolean;
-  readonly sidebarWidthPx: number;
-  readonly activeSidebarKey: string | null;
-  readonly bottomPanelOpen: boolean;
-  readonly bottomPanelHeightPx: number;
-  readonly bottomPanelMaximized: boolean;
-  readonly activeBottomPanelKey: string | null;
-  readonly secondaryBottomPanelKey: string | null;
-  readonly bottomSplitRatio: number;
-  readonly activeMainSlotKey: string | null;
-  readonly agentSidebarOpen: boolean;
-  readonly agentSidebarWidthPx: number;
-}
-
-interface PersistedWorkbenchShellState {
-  sidebarOpen?: boolean;
-  sidebarWidthPx?: number;
-  bottomPanelOpen?: boolean;
-  bottomPanelHeightPx?: number;
-  bottomSplitRatio?: number;
-  agentSidebarOpen?: boolean;
-  agentSidebarWidthPx?: number;
-}
-
-export function clampWorkbenchSidebarWidth(width: number): number {
-  if (!Number.isFinite(width)) return DEFAULT_WORKBENCH_SIDEBAR_WIDTH;
-  return Math.max(
-    MIN_WORKBENCH_SIDEBAR_WIDTH,
-    Math.min(MAX_WORKBENCH_SIDEBAR_WIDTH, Math.round(width)),
-  );
-}
-
-export function clampWorkbenchBottomHeight(height: number): number {
-  if (!Number.isFinite(height)) return DEFAULT_WORKBENCH_BOTTOM_HEIGHT;
-  return Math.max(
-    MIN_WORKBENCH_BOTTOM_HEIGHT,
-    Math.min(MAX_WORKBENCH_BOTTOM_HEIGHT, Math.round(height)),
-  );
-}
-
-export function clampWorkbenchBottomSplitRatio(ratio: number): number {
-  if (!Number.isFinite(ratio)) return DEFAULT_WORKBENCH_BOTTOM_SPLIT_RATIO;
-  return Math.max(
-    MIN_WORKBENCH_BOTTOM_SPLIT_RATIO,
-    Math.min(MAX_WORKBENCH_BOTTOM_SPLIT_RATIO, Math.round(ratio)),
-  );
-}
-
-export function clampWorkbenchAgentWidth(width: number): number {
-  if (!Number.isFinite(width)) return DEFAULT_WORKBENCH_AGENT_WIDTH;
-  return Math.max(
-    MIN_WORKBENCH_AGENT_WIDTH,
-    Math.min(MAX_WORKBENCH_AGENT_WIDTH, Math.round(width)),
-  );
-}
-
-/**
- * Deterministically resolves the active contribution key for a slot.
- * Falls back to the first available item when the preferred key is absent or hot-unloaded.
- */
-export function resolveActiveSlotKey<T extends { readonly pluginId: string; readonly id: string }>(
-  items: readonly T[],
-  preferredKey: string | null,
-): string | null {
-  if (items.length === 0) return null;
-  if (preferredKey) {
-    const exists = items.some((item) => `${item.pluginId}:${item.id}` === preferredKey);
-    if (exists) return preferredKey;
-  }
-  const first = items[0];
-  return first ? `${first.pluginId}:${first.id}` : null;
-}
-
-export function resolveSecondaryBottomSlotKey<
-  T extends { readonly pluginId: string; readonly id: string },
->(
-  items: readonly T[],
-  primaryKey: string | null,
-  preferredSecondaryKey: string | null | undefined,
-): string | null {
-  if (!preferredSecondaryKey || !primaryKey || preferredSecondaryKey === primaryKey) return null;
-  const exists = items.some((item) => `${item.pluginId}:${item.id}` === preferredSecondaryKey);
-  return exists ? preferredSecondaryKey : null;
-}
-
-export function buildSlotItemKey(pluginId: string, contributionId: string): string {
-  return `${pluginId}:${contributionId}`;
-}
-
-function readPersistedState(): PersistedWorkbenchShellState {
-  if (typeof window === 'undefined' || !window.localStorage) return {};
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return {};
-    const parsed: unknown = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') return {};
-    const record = parsed as Record<string, unknown>;
-    const result: PersistedWorkbenchShellState = {};
-    if (typeof record.sidebarOpen === 'boolean') {
-      result.sidebarOpen = record.sidebarOpen;
-    }
-    if (typeof record.sidebarWidthPx === 'number') {
-      result.sidebarWidthPx = clampWorkbenchSidebarWidth(record.sidebarWidthPx);
-    }
-    if (typeof record.bottomPanelOpen === 'boolean') {
-      result.bottomPanelOpen = record.bottomPanelOpen;
-    }
-    if (typeof record.bottomPanelHeightPx === 'number') {
-      result.bottomPanelHeightPx = clampWorkbenchBottomHeight(record.bottomPanelHeightPx);
-    }
-    if (typeof record.bottomSplitRatio === 'number') {
-      result.bottomSplitRatio = clampWorkbenchBottomSplitRatio(record.bottomSplitRatio);
-    }
-    if (typeof record.agentSidebarOpen === 'boolean') {
-      result.agentSidebarOpen = record.agentSidebarOpen;
-    }
-    if (typeof record.agentSidebarWidthPx === 'number') {
-      result.agentSidebarWidthPx = clampWorkbenchAgentWidth(record.agentSidebarWidthPx);
-    }
-    return result;
-  } catch {
-    return {};
-  }
-}
-
-function writePersistedState(snapshot: WorkbenchNavigationSnapshot): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
-  try {
-    const payload: PersistedWorkbenchShellState = {
-      sidebarOpen: snapshot.sidebarOpen,
-      sidebarWidthPx: snapshot.sidebarWidthPx,
-      bottomPanelOpen: snapshot.bottomPanelOpen,
-      bottomPanelHeightPx: snapshot.bottomPanelHeightPx,
-      bottomSplitRatio: snapshot.bottomSplitRatio,
-      agentSidebarOpen: snapshot.agentSidebarOpen,
-      agentSidebarWidthPx: snapshot.agentSidebarWidthPx,
-    };
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-  } catch {
-    /* Ignore storage quota or private-mode errors. */
-  }
-}
+export {
+  buildSlotItemKey,
+  clampWorkbenchAgentWidth,
+  clampWorkbenchBottomHeight,
+  clampWorkbenchBottomSplitRatio,
+  clampWorkbenchSidebarWidth,
+  DEFAULT_WORKBENCH_AGENT_WIDTH,
+  DEFAULT_WORKBENCH_BOTTOM_HEIGHT,
+  DEFAULT_WORKBENCH_BOTTOM_SPLIT_RATIO,
+  DEFAULT_WORKBENCH_SIDEBAR_WIDTH,
+  MAX_WORKBENCH_AGENT_WIDTH,
+  MAX_WORKBENCH_BOTTOM_HEIGHT,
+  MAX_WORKBENCH_BOTTOM_SPLIT_RATIO,
+  MAX_WORKBENCH_SIDEBAR_WIDTH,
+  MIN_WORKBENCH_AGENT_WIDTH,
+  MIN_WORKBENCH_BOTTOM_HEIGHT,
+  MIN_WORKBENCH_BOTTOM_SPLIT_RATIO,
+  MIN_WORKBENCH_SIDEBAR_WIDTH,
+  resolveActiveSlotKey,
+  resolveSecondaryBottomSlotKey,
+};
+export type {
+  WorkbenchBackgroundAiState,
+  WorkbenchNavigationSnapshot,
+  WorkbenchOriginContext,
+  WorkbenchViewMode,
+};
 
 export class WorkbenchNavigationStore {
   private snapshot: WorkbenchNavigationSnapshot;
@@ -187,7 +66,7 @@ export class WorkbenchNavigationStore {
 
   constructor(options?: { readonly persist?: boolean }) {
     this.persistEnabled = options?.persist ?? true;
-    const persisted = this.persistEnabled ? readPersistedState() : {};
+    const persisted = this.persistEnabled ? readPersistedWorkbenchState() : {};
     this.snapshot = Object.freeze({
       mode: 'chat',
       hasMountedWorkbench: false,
@@ -239,10 +118,7 @@ export class WorkbenchNavigationStore {
   returnToChat = (): WorkbenchOriginContext | null => {
     const origin = this.snapshot.originContext;
     if (this.snapshot.mode === 'chat') return origin;
-    this.update({
-      mode: 'chat',
-      backgroundAiState: 'idle',
-    });
+    this.update({ mode: 'chat', backgroundAiState: 'idle' });
     return origin;
   };
 
@@ -263,12 +139,7 @@ export class WorkbenchNavigationStore {
     if (!origin || !sessionId || origin.sessionId !== sessionId) return;
     const trimmed = sessionTitle.trim();
     if (!trimmed || origin.sessionTitle === trimmed) return;
-    this.update({
-      originContext: Object.freeze({
-        ...origin,
-        sessionTitle: trimmed,
-      }),
-    });
+    this.update({ originContext: Object.freeze({ ...origin, sessionTitle: trimmed }) });
   };
 
   syncOriginSessionStatus = (isStreaming: boolean): void => {
@@ -367,10 +238,7 @@ export class WorkbenchNavigationStore {
     }
     const openChanged = Boolean(key && !this.snapshot.bottomPanelOpen);
     this.update(
-      {
-        secondaryBottomPanelKey: key,
-        ...(key ? { bottomPanelOpen: true } : {}),
-      },
+      { secondaryBottomPanelKey: key, ...(key ? { bottomPanelOpen: true } : {}) },
       openChanged,
     );
   };
@@ -416,13 +284,8 @@ export class WorkbenchNavigationStore {
   };
 
   private update(patch: Partial<WorkbenchNavigationSnapshot>, persist = false): void {
-    this.snapshot = Object.freeze({
-      ...this.snapshot,
-      ...patch,
-    });
-    if (persist && this.persistEnabled) {
-      writePersistedState(this.snapshot);
-    }
+    this.snapshot = Object.freeze({ ...this.snapshot, ...patch });
+    if (persist && this.persistEnabled) writePersistedWorkbenchState(this.snapshot);
     for (const listener of [...this.listeners]) {
       try {
         listener();

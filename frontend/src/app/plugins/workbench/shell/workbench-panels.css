@@ -1,0 +1,351 @@
+/**
+ * @file 全屏工作台主编辑区标签栏、底部面板分屏与底部状态栏样式。
+ * @implementation 消费宿主 --ui-* 语义变量、无原生滚动条标签栏与 prefers-reduced-motion 降级。
+ * @updated 2026-12-26T06:55:00-08:00
+ */
+
+.wb-main-area {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  background: var(--ui-background);
+  overflow: hidden;
+}
+
+.wb-main-tabbar {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  height: 2.25rem;
+  padding: 0 0.5rem;
+  border-bottom: 1px solid var(--ui-border);
+  background: var(--ui-card);
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.wb-main-tabstrip-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.wb-main-tabstrip {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.wb-main-tab-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  flex-shrink: 0;
+  border-radius: 0.375rem;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ui-muted-foreground);
+}
+
+.wb-main-tab-item[data-active='true'] {
+  background: var(--ui-background);
+  color: var(--ui-foreground);
+  border-color: var(--ui-border);
+}
+
+.wb-main-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: 1.75rem;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: inherit;
+  font-size: 0.75rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.wb-main-tab-parent {
+  color: var(--ui-muted-foreground);
+  font-weight: 400;
+  font-size: 0.6875rem;
+}
+
+.wb-main-tab-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-right: 0.1875rem;
+  border: 0;
+  border-radius: 0.25rem;
+  background: transparent;
+  color: var(--ui-muted-foreground);
+  cursor: pointer;
+}
+
+.wb-main-tab-close:hover {
+  background: var(--ui-accent);
+  color: var(--ui-foreground);
+}
+
+.wb-main-content {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.wb-bottom-panel {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  min-width: 0;
+  min-height: 0;
+  border-top: 1px solid var(--ui-border);
+  background: var(--ui-card);
+  overflow: hidden;
+}
+
+.wb-bottom-panel[data-maximized='true'] {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  height: 100%;
+  border-top: 0;
+}
+
+.wb-bottom-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  height: 2.125rem;
+  padding: 0 0.5rem;
+  border-bottom: 1px solid var(--ui-border);
+  background: var(--ui-muted);
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.wb-bottom-tabs {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.wb-bottom-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: 1.625rem;
+  padding: 0 0.5625rem;
+  border: 1px solid transparent;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: var(--ui-muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.wb-bottom-tab:hover {
+  background: var(--ui-accent);
+  color: var(--ui-foreground);
+}
+
+.wb-bottom-tab[aria-selected='true'] {
+  background: var(--ui-card);
+  color: var(--ui-foreground);
+  border-color: var(--ui-border);
+}
+
+.wb-bottom-tab[data-secondary='true'] {
+  color: var(--ui-foreground);
+  border-color: color-mix(in srgb, var(--ui-primary) 40%, var(--ui-border));
+  background: color-mix(in srgb, var(--ui-primary) 8%, transparent);
+}
+
+.wb-bottom-tab-badge {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.6875rem;
+  padding: 0 0.3125rem;
+  border-radius: 9999px;
+  background: var(--ui-muted);
+  color: var(--ui-muted-foreground);
+}
+
+.wb-bottom-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+}
+
+.wb-bottom-secondary-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+  margin-left: auto;
+}
+
+.wb-bottom-header-sep {
+  width: 1px;
+  height: 1rem;
+  background: var(--ui-border);
+  flex-shrink: 0;
+}
+
+.wb-bottom-content {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.wb-bottom-content[data-split='true'] {
+  flex-direction: row;
+}
+
+.wb-bottom-content[data-split='true'] > .wb-slot-pane {
+  width: auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.wb-bottom-split-handle {
+  position: relative;
+  width: 1px;
+  flex-shrink: 0;
+  cursor: col-resize;
+  background: var(--ui-border);
+  transition: background-color 120ms ease;
+}
+
+.wb-bottom-split-handle::after {
+  content: '';
+  position: absolute;
+  inset: 0 -3px;
+  z-index: 3;
+}
+
+.wb-bottom-split-handle:hover {
+  background: var(--ui-primary);
+}
+
+.wb-slot-pane {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+.wb-slot-pane[hidden] {
+  display: none;
+}
+
+.wb-statusbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  height: 1.75rem;
+  padding: 0 0.75rem;
+  border-top: 1px solid var(--ui-border);
+  background: var(--ui-card);
+  color: var(--ui-muted-foreground);
+  font-size: 0.75rem;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.wb-statusbar-left,
+.wb-statusbar-right {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.wb-statusbar-right {
+  flex-shrink: 0;
+}
+
+.wb-statusbar-slot {
+  border-top: 0;
+  background: transparent;
+  padding: 0;
+}
+
+.wb-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 1.5rem;
+  text-align: center;
+  color: var(--ui-muted-foreground);
+}
+
+.wb-empty-text {
+  max-width: 24rem;
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  margin: 0;
+}
+
+.wb-terminal-slot {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.wb-tabs-count-btn {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wb-ai-dot[data-ai-state='streaming'] {
+    animation: none;
+  }
+
+  .wb-activity-btn,
+  .wb-resize-v,
+  .wb-resize-h {
+    transition: none;
+  }
+}

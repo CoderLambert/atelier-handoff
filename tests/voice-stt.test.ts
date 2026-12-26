@@ -14,6 +14,7 @@ import {
   resolveVoiceSttTarget,
   sttProtocolForProvider,
 } from '../server/modules/voice/stt/target-resolver.js';
+import { testVoiceSttConnection, transcribeAudio } from '../server/modules/voice/stt/transcribe.js';
 
 const geminiProvider: ProviderEndpoint = {
   id: 'google-gemini',
@@ -281,5 +282,76 @@ test('GatewayService rejects STT provider links that are missing or STT-incompat
     service.dispose();
     delete process.env.VOICE_STT_GEMINI_KEY;
     delete process.env.VOICE_STT_GROQ_KEY;
+  }
+});
+
+test('Gemini STT sends x-goog-api-key header, passes timeout signal, and redacts secrets on error', async () => {
+  const secret = 'AIza-super-secret-stt-key-98765';
+  const seenRequests: Array<{ url: string; headers: HeadersInit | undefined; hasSignal: boolean }> =
+    [];
+  const failingFetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url =
+      typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    seenRequests.push({ url, headers: init?.headers, hasSignal: Boolean(init?.signal) });
+    return new Response(`upstream rejected key ${secret}`, { status: 401 });
+  }) as typeof fetch;
+
+  const probe = await testVoiceSttConnection(
+    { providers: [], voiceStt: { protocol: 'google-gemini', model: 'gemini-2.5-flash' } },
+    { voiceSttSecret: secret },
+    failingFetch,
+  );
+  assert.equal(probe.ok, false);
+  assert.equal(seenRequests.length, 1);
+  assert.equal(seenRequests[0]?.url.includes('?key='), false);
+  assert.equal(seenRequests[0]?.url.includes(secret), false);
+  assert.equal((seenRequests[0]?.headers as Record<string, string>)['x-goog-api-key'], secret);
+  assert.equal(seenRequests[0]?.hasSignal, true);
+  assert.equal(probe.message?.includes(secret), false);
+  assert.match(probe.message ?? '', /\[REDACTED\]/);
+
+  const throwingFetch = (async () => {
+    throw new Error(`fetch failed for key=${secret}`);
+  }) as typeof fetch;
+  const thrownProbe = await testVoiceSttConnection(
+    { providers: [], voiceStt: { protocol: 'google-gemini', model: 'gemini-2.5-flash' } },
+    { voiceSttSecret: secret },
+    throwingFetch,
+  );
+  assert.equal(thrownProbe.ok, false);
+  assert.equal(thrownProbe.message?.includes(secret), false);
+  assert.match(thrownProbe.message ?? '', /\[REDACTED\]/);
+
+  const prevGemini = process.env.GEMINI_API_KEY;
+  process.env.GEMINI_API_KEY = secret;
+  try {
+    await assert.rejects(
+      () =>
+        transcribeAudio(
+          {
+            config: () => ({
+              gateway: 'http://127.0.0.1:3001',
+              model: 'fixture-model',
+              maxTurns: 4,
+              timeoutMs: 30_000,
+              providers: [],
+              voiceStt: { protocol: 'google-gemini', model: 'gemini-2.5-flash' },
+            }),
+          },
+          { audioBase64: Buffer.from('audio').toString('base64'), mimeType: 'audio/ogg' },
+          failingFetch,
+        ),
+      (err: unknown) => {
+        assert.ok(err instanceof AppError);
+        assert.equal(err.message.includes(secret), false);
+        assert.match(err.message, /\[REDACTED\]/);
+        return true;
+      },
+    );
+    assert.equal(seenRequests[1]?.url.includes('?key='), false);
+    assert.equal((seenRequests[1]?.headers as Record<string, string>)['x-goog-api-key'], secret);
+  } finally {
+    if (prevGemini === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = prevGemini;
   }
 });

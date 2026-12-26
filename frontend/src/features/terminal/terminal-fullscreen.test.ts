@@ -1,7 +1,7 @@
 /**
  * @file 验证终端全屏切换在快捷键与工具栏按钮路径下同步调用 onRequestExpand。
- * @implementation 通过 esbuild 仅编译 index.tsx 导出的 applyTerminalFullscreenToggle，校验展开态进入全屏会先触发 onRequestExpand、退出全屏不误调，并验证快捷键与按钮共用 toggleFullscreen。
- * @updated 2026-12-25T09:15:00-08:00
+ * @implementation 通过 esbuild 编译 index.tsx 及其 view/terminal-panel-shortcuts 导出的 applyTerminalFullscreenToggle，校验展开态进入全屏会先触发 onRequestExpand、退出全屏不误调，并验证快捷键与顶栏按钮共用 toggleFullscreen。
+ * @updated 2026-12-26T06:46:00-08:00
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -12,6 +12,8 @@ import { build } from 'esbuild';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const indexPath = resolve(here, 'index.tsx');
+const shortcutsPath = resolve(here, 'view/terminal-panel-shortcuts.ts');
+const headerPath = resolve(here, 'view/terminal-header.tsx');
 
 async function loadApplyTerminalFullscreenToggle(): Promise<
   (options: {
@@ -42,11 +44,14 @@ async function loadApplyTerminalFullscreenToggle(): Promise<
             if (args.path === indexPath) {
               return { path: indexPath };
             }
+            if (args.path === './view/terminal-panel-shortcuts') {
+              return { path: shortcutsPath };
+            }
             return { path: args.path, namespace: 'stub' };
           });
           pluginBuild.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({
             contents:
-              'const noop = () => null; export default noop; export const Fragment = noop; export const jsx = noop; export const jsxs = noop; export const useCallback = noop; export const useEffect = noop; export const useMemo = noop; export const useRef = noop; export const useState = noop; export const useSyncExternalStore = noop; export const Columns2 = noop; export const CopyCheck = noop; export const Eraser = noop; export const Maximize2 = noop; export const Minimize2 = noop; export const Plus = noop; export const Rows2 = noop; export const TerminalSquare = noop; export const X = noop; export const Group = noop; export const Panel = noop; export const Separator = noop; export const PanelLayoutButtons = noop; export const Button = noop; export const isTerminalActionReady = noop; export const usePanelActionHandlers = noop; export const LazyPluginSlotHost = noop; export const formatShortcutBinding = noop; export const getShortcutBinding = noop; export const matchShortcut = noop; export const shortcutInputFromKeyboardEvent = noop; export const getRuntimeShortcutPreferences = noop; export const subscribeRuntimeShortcutPreferences = noop; export const useUiTranslation = noop; export const useTerminalRunConsumer = noop; export const useTerminalWorkspace = noop; export const getTerminalClient = noop; export const readTerminalCopyOnSelect = noop; export const writeTerminalCopyOnSelect = noop; export const QuickCommandsMenu = noop; export const TerminalProfileMenu = noop; export const SshHostsMenu = noop; export const TerminalConnectionStatus = noop; export const TerminalViewport = noop; export const terminalErrorMessage = noop; export const terminalStateKeys = {}; export const terminalUnavailableKeys = {};',
+              'const noop = () => null; export default noop; export const Fragment = noop; export const jsx = noop; export const jsxs = noop; export const useCallback = noop; export const useEffect = noop; export const useMemo = noop; export const useRef = noop; export const useState = noop; export const useSyncExternalStore = noop; export const isTerminalActionReady = noop; export const usePanelActionHandlers = noop; export const formatShortcutBinding = noop; export const getShortcutBinding = noop; export const matchShortcut = noop; export const shortcutInputFromKeyboardEvent = noop; export const getRuntimeShortcutPreferences = noop; export const subscribeRuntimeShortcutPreferences = noop; export const useUiTranslation = noop; export const useTerminalRunConsumer = noop; export const useTerminalWorkspace = noop; export const activateTerminalRuntime = noop; export const disposeTerminalClients = noop; export const forgetTerminalClient = noop; export const getTerminalClient = noop; export const reconcileTerminalClients = noop; export const TerminalClientSession = noop; export const readTerminalCopyOnSelect = noop; export const writeTerminalCopyOnSelect = noop; export const terminalUnavailableKeys = {}; export const TerminalFullscreenBar = noop; export const TerminalHeader = noop; export const TerminalSplitView = noop;',
             loader: 'js',
           }));
         },
@@ -112,7 +117,9 @@ test('applyTerminalFullscreenToggle calls onRequestExpand when entering fullscre
   assert.equal(focusCalls, 2);
 
   // Verify both capture-phase shortcut and toolbar button invoke the shared toggleFullscreen callback
-  const source = readFileSync(indexPath, 'utf8');
-  assert.match(source, /event\.stopImmediatePropagation\(\);\s*toggleFullscreen\(\);/);
-  assert.match(source, /onClick=\{toggleFullscreen\}/);
+  const indexSource = readFileSync(indexPath, 'utf8');
+  const headerSource = readFileSync(headerPath, 'utf8');
+  assert.match(indexSource, /event\.stopImmediatePropagation\(\);\s*toggleFullscreen\(\);/);
+  assert.match(indexSource, /onToggleFullscreen=\{toggleFullscreen\}/);
+  assert.match(headerSource, /onClick=\{onToggleFullscreen\}/);
 });

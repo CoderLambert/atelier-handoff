@@ -544,6 +544,9 @@ test('Phase 2: createTypeScriptServerAdapter honors auto/tsserver/ts7-native eng
     const spawnAutoAfter = await autoBefore.resolveSpawn(projectDir, projectDir);
     assert.equal(spawnAutoAfter?.backend, 'stdio');
     assert.deepEqual(spawnAutoAfter?.initializationOptions, {
+      preferences: {
+        maximumHoverLength: 4000,
+      },
       tsserver: {
         path: join(pkgDir, 'node_modules', 'typescript', 'lib', 'tsserver.js'),
       },

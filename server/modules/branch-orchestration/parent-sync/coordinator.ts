@@ -251,7 +251,6 @@ export function createWaveParentSyncCoordinator(deps: WaveParentSyncCoordinatorD
           }
           await rm(worktreePath, { recursive: true, force: true }).catch(() => undefined);
           await refreshParentSyncStatus(projectId, wave.id).catch(() => undefined);
-          inFlightSyncs.delete(wave.id);
           if (finalSnapshot) latestSyncSnapshots.set(wave.id, finalSnapshot);
           deps.onMutation?.(projectId, wave.id, 'parent_sync_finished');
         }

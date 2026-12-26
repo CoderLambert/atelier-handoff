@@ -620,6 +620,14 @@ describe('Static guardrail contracts for workbench UI', () => {
     const css = readResolvedCss(cssPath);
     const tsxFiles = [
       'frontend/src/app/plugins/workbench/workbench-shell.tsx',
+      'frontend/src/app/plugins/workbench/shell/shell-helpers.tsx',
+      'frontend/src/app/plugins/workbench/shell/workbench-header.tsx',
+      'frontend/src/app/plugins/workbench/shell/workbench-sidebar.tsx',
+      'frontend/src/app/plugins/workbench/shell/workbench-main-area.tsx',
+      'frontend/src/app/plugins/workbench/shell/workbench-main-tabs-dropdown.tsx',
+      'frontend/src/app/plugins/workbench/shell/workbench-bottom-panel.tsx',
+      'frontend/src/app/plugins/workbench/shell/workbench-bottom-tabs.tsx',
+      'frontend/src/app/plugins/workbench/shell/workbench-agent-sidebar.tsx',
       'frontend/src/app/plugins/workbench/session-topbar-entry.tsx',
       'frontend/src/app/plugins/builtin-terminal-adapter.tsx',
     ];
@@ -668,11 +676,16 @@ describe('Static guardrail contracts for workbench UI', () => {
   });
 
   it('contains zero raw browser-native select, radio, or file inputs in workbench UI', () => {
-    const dir = path.join(REPO_ROOT, 'frontend/src/app/plugins/workbench');
-    const files = fs
-      .readdirSync(dir)
-      .filter((f) => f.endsWith('.tsx'))
-      .map((f) => path.join(dir, f));
+    const dirs = [
+      path.join(REPO_ROOT, 'frontend/src/app/plugins/workbench'),
+      path.join(REPO_ROOT, 'frontend/src/app/plugins/workbench/shell'),
+    ];
+    const files = dirs.flatMap((dir) =>
+      fs
+        .readdirSync(dir)
+        .filter((f) => f.endsWith('.tsx'))
+        .map((f) => path.join(dir, f)),
+    );
     files.push(path.join(REPO_ROOT, 'frontend/src/app/plugins/builtin-terminal-adapter.tsx'));
     for (const file of files) {
       const src = fs.readFileSync(file, 'utf8');
@@ -761,10 +774,13 @@ describe('Review regression guards (deferred stub, multi-segment disambiguation,
       assert.ok(zh.includes('Alt+\\'), `zh ${key} missing literal Alt+\\: ${zh}`);
       assert.ok(en.includes('Alt+\\'), `en ${key} missing literal Alt+\\: ${en}`);
     }
-    const shellSrc = fs.readFileSync(
-      path.join(REPO_ROOT, 'frontend/src/app/plugins/workbench/workbench-shell.tsx'),
-      'utf8',
-    );
+    const shellSrc = [
+      'frontend/src/app/plugins/workbench/workbench-shell.tsx',
+      'frontend/src/app/plugins/workbench/shell/workbench-sidebar.tsx',
+      'frontend/src/app/plugins/workbench/shell/workbench-bottom-panel.tsx',
+    ]
+      .map((rel) => fs.readFileSync(path.join(REPO_ROOT, rel), 'utf8'))
+      .join('\n');
     assert.ok(shellSrc.includes('hidden={!navState.sidebarOpen}'));
     assert.ok(shellSrc.includes('hidden={!navState.bottomPanelOpen}'));
   });
@@ -856,10 +872,12 @@ describe('Review regression guards (deferred stub, multi-segment disambiguation,
 
 describe('Batch P0-1 generic host sdk.ui.focusSlot contract & business-agnostic redline', () => {
   it('wires generic focusSlot in trusted-loader without introducing domain-specific concepts in frontend/src/app/plugins/', () => {
-    const loaderSrc = fs.readFileSync(
-      path.join(REPO_ROOT, 'frontend/src/app/plugins/host-sdk/trusted-loader.ts'),
-      'utf8',
-    );
+    const loaderSrc = [
+      'frontend/src/app/plugins/host-sdk/trusted-loader.ts',
+      'frontend/src/app/plugins/host-sdk/trusted-loader/sdk-factory.ts',
+    ]
+      .map((rel) => fs.readFileSync(path.join(REPO_ROOT, rel), 'utf8'))
+      .join('\n');
     assert.ok(
       loaderSrc.includes('focusSlot: (slot:'),
       'trusted-loader.ts must implement sdk.ui.focusSlot',

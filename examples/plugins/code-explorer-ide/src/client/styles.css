@@ -9,6 +9,11 @@
   --ce-hover: var(--ui-accent);
   --ce-active: var(--ui-selected);
   --ce-primary: var(--ui-primary);
+  --ce-accent: var(--ui-primary);
+  --ce-surface: var(--ui-card, var(--ui-background));
+  --ce-surface-hover: var(--ui-accent);
+  --ce-surface-muted: var(--ui-muted);
+  --ce-text: var(--ui-foreground);
   --ce-primary-fg: var(--ui-primary-foreground);
   --ce-border: var(--ui-border);
   --ce-success: var(--ui-success);
