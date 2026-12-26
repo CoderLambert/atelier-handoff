@@ -1,7 +1,7 @@
 /**
  * @file 提供宿主 LSP 诊断/语义导航/补全/签名提示/相对路径目录列举与受控工作区文件保存的 HTTP REST 路由。
  * @implementation 统一校验项目归属与请求 Schema，暴露 type-definition、implementation 与 document-highlight 等导航高亮端点，支持断连 AbortSignal 取消在途 LSP 请求，并在受控保存成功后自动向 LSP 广播 didSave 通知。
- * @updated 2026-12-23T01:42:00-08:00
+ * @updated 2026-12-26T08:02:00-06:00
  */
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
@@ -26,13 +26,13 @@ import {
   MAX_EDITABLE_FILE_BYTES,
   saveProjectFile,
   type LspManager,
+  listRelativePathEntries,
 } from '#server/modules/lsp/index.js';
 import { body } from '../body.js';
 import { withClientDisconnect } from '../disconnect.js';
 import { json } from '../response.js';
 import type { RouteHandler } from '../types.js';
 import { handleLspEditRoutes } from './edit-routes.js';
-import { listRelativePathEntries } from './path-entries.js';
 
 const MAX_CONTENT_BODY_BYTES = MAX_EDITABLE_FILE_BYTES + 256 * 1024;
 const diagnosticsSeverityQuerySchema = z.union([z.literal('all'), lspSeveritySchema]);

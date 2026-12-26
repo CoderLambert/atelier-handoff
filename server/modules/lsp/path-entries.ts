@@ -1,7 +1,7 @@
 /**
  * @file 提供项目内相对路径目录列举辅助函数（供 LSP 相对路径补全路由复用）。
  * @implementation 校验路径边界不逃逸 projectRoot，过滤 .git/node_modules/.DS_Store 并按目录优先排序返回最多 100 项。
- * @updated 2026-12-21T09:57:00-08:00
+ * @updated 2026-12-26T08:02:00-06:00
  */
 import { readdir } from 'node:fs/promises';
 import { dirname, posix } from 'node:path';
