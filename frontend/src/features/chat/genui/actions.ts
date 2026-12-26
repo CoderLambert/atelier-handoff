@@ -1,7 +1,7 @@
 /**
  * @file 实现 Atelier 生成式 UI 卡片的白名单动作执行器。
- * @implementation 对 send_reply、copy_text、open_url、open_file 做运行期协议与路径安全校验，支持表单必填校验、纯 UI 状态过滤与提交防连点保护。
- * @updated 2026-12-10T08:05:00-08:00
+ * @implementation 对 send_reply、copy_text、open_url、open_file、open_panel、create_ticket_draft 做运行期协议与路径安全校验，复用 actions-helpers 执行状态过滤与格式化。
+ * @updated 2026-12-26T06:22:00-08:00
  */
 import type { ActionHandler, StateModel } from '@json-render/core';
 import { isValidPanelAction } from '@shared/actions';
@@ -10,22 +10,19 @@ import {
   isSafeHttpUrl,
   isSafeProjectRelativePath,
   openPanelActionParamsSchema,
-  type AtelierUiSpec,
   type CreateTicketDraftActionParams,
   type UiPanelActionTarget,
 } from '@shared/ui-catalog';
+import {
+  asRecord,
+  extractUiOnlyStateKeys,
+  formatReplyWithState,
+  type FormatReplyStateOptions,
+} from './actions-helpers';
+
+export { extractUiOnlyStateKeys, formatReplyWithState, type FormatReplyStateOptions };
 
 export const DEFAULT_REPLY_COOLDOWN_MS = 1200;
-
-const FORM_COMPONENT_TYPES = new Set([
-  'Input',
-  'Textarea',
-  'Select',
-  'Switch',
-  'CheckboxGroup',
-  'RadioGroup',
-]);
-const UI_ONLY_COMPONENT_TYPES = new Set(['Tabs', 'Accordion']);
 
 export interface UiActionNotice {
   tone: 'info' | 'success' | 'warning' | 'danger';
@@ -75,94 +72,6 @@ export interface UiCardActionContext {
     ticketDraftUnavailable?: string;
     invalidTicketDraft?: string;
   };
-}
-
-function asRecord(value: unknown): Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
-}
-
-function extractBoundRootKey(propValue: unknown): string | undefined {
-  const rec = asRecord(propValue);
-  if (typeof rec.$bindState !== 'string') return undefined;
-  const trimmed = rec.$bindState.replace(/^\/+/u, '');
-  const rootKey = trimmed.split('/')[0]?.trim();
-  return rootKey || undefined;
-}
-
-export function extractUiOnlyStateKeys(spec: AtelierUiSpec): ReadonlySet<string> {
-  const tabBoundKeys = new Set<string>();
-  const formBoundKeys = new Set<string>();
-
-  for (const rawElement of Object.values(spec.elements ?? {})) {
-    const el = asRecord(rawElement);
-    const type = typeof el.type === 'string' ? el.type : '';
-    const props = asRecord(el.props);
-    if (UI_ONLY_COMPONENT_TYPES.has(type)) {
-      const key = extractBoundRootKey(props.value);
-      if (key) tabBoundKeys.add(key);
-    } else if (FORM_COMPONENT_TYPES.has(type)) {
-      const valueKey = extractBoundRootKey(props.value);
-      if (valueKey) formBoundKeys.add(valueKey);
-      const checkedKey = extractBoundRootKey(props.checked);
-      if (checkedKey) formBoundKeys.add(checkedKey);
-    }
-  }
-
-  return new Set([...tabBoundKeys].filter((key) => !formBoundKeys.has(key)));
-}
-
-function resolveStatePointer(state: StateModel, rawPath: string): unknown {
-  const normalized = rawPath.replace(/^\/+/u, '').trim();
-  if (!normalized) return undefined;
-  const segments = normalized.split('/').filter(Boolean);
-  let cursor: unknown = state;
-  for (const segment of segments) {
-    if (typeof cursor !== 'object' || cursor === null || Array.isArray(cursor)) {
-      return undefined;
-    }
-    cursor = (cursor as Record<string, unknown>)[segment];
-  }
-  return cursor;
-}
-
-export interface FormatReplyStateOptions {
-  excludeKeys?: ReadonlySet<string>;
-  includePaths?: readonly string[];
-}
-
-export function formatReplyWithState(
-  message: string,
-  state: StateModel,
-  includeState?: boolean,
-  options?: FormatReplyStateOptions,
-): string {
-  const trimmed = message.trim();
-  if (!includeState) return trimmed;
-
-  const filtered: Record<string, unknown> = {};
-  if (options?.includePaths && options.includePaths.length > 0) {
-    for (const rawPath of options.includePaths) {
-      const normalized = rawPath.replace(/^\/+/u, '').trim();
-      if (!normalized) continue;
-      const value = resolveStatePointer(state, normalized);
-      if (value !== undefined) {
-        filtered[normalized] = value;
-      }
-    }
-  } else {
-    for (const [key, value] of Object.entries(state)) {
-      if (value === undefined) continue;
-      if (key.startsWith('_') || key.startsWith('$')) continue;
-      if (options?.excludeKeys?.has(key)) continue;
-      filtered[key] = value;
-    }
-  }
-
-  if (Object.keys(filtered).length === 0) return trimmed;
-  const payload = JSON.stringify(filtered, null, 2);
-  return `${trimmed}\n\n\`\`\`json\n${payload}\n\`\`\``;
 }
 
 export function createUiActionHandlers(ctx: UiCardActionContext): Record<string, ActionHandler> {
