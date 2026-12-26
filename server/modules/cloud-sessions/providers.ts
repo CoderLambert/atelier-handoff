@@ -1,7 +1,7 @@
 /**
  * @file 定义云端 Web 编程会话适配器契约与 Gemini Web 内置配置。
  * @implementation 通过无障碍角色语义定位输入区与发送按钮，避免依赖脆弱的混淆 CSS 选择器，并识别登录重定向与会话持久化 URL。
- * @updated 2026-12-23T05:25:00-08:00
+ * @updated 2026-12-25T18:35:00-08:00
  */
 import type { DesktopBrowserSnapshotFind } from '#shared/desktop/browser.js';
 
@@ -12,6 +12,8 @@ export interface CloudSessionProvider {
   readonly writeOrigins: readonly string[];
   readonly navigationOrigins: readonly string[];
   readonly taskModeFindQueries?: readonly DesktopBrowserSnapshotFind[];
+  readonly taskModeInputPatterns?: readonly RegExp[];
+  readonly chatModeInputPatterns?: readonly RegExp[];
   readonly inputFindQueries: readonly DesktopBrowserSnapshotFind[];
   readonly sendButtonFindQueries: readonly DesktopBrowserSnapshotFind[];
   readonly stopButtonFindQueries?: readonly DesktopBrowserSnapshotFind[];
@@ -45,10 +47,14 @@ export const geminiWebProvider: CloudSessionProvider = {
     { role: 'tab', name: '任务' },
     { role: 'button', name: '任务' },
     { role: 'radio', name: '任务' },
-    { name: '任务' },
+    { role: 'switch', name: '任务' },
     { role: 'tab', name: 'Task' },
     { role: 'button', name: 'Task' },
+    { role: 'radio', name: 'Task' },
+    { role: 'switch', name: 'Task' },
   ],
+  taskModeInputPatterns: [/需要我为你做些什么/u, /what can i do for you/iu, /describe.*task/iu],
+  chatModeInputPatterns: [/问问\s*Gemini/iu, /ask\s*Gemini/iu],
   inputFindQueries: [{ role: 'textbox', editable: true }, { editable: true }],
   sendButtonFindQueries: [
     { role: 'button', name: '提交' },
