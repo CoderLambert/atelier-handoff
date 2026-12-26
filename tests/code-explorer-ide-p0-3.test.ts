@@ -1,7 +1,7 @@
 /**
  * @file 验证 Code Explorer IDE Batch P0-3 的 Quick Open（⌘P 模糊匹配与 :line[:col] 跳转）、Worker fs.listAllFiles IPC，以及编辑器内查找/替换触发契约。
  * @implementation 覆盖 quick-open-utils 纯函数单测、真实 worker IPC fs.listAllFiles（含 IGNORED_DIRS 过滤与 maxFiles 截断），以及 QuickOpenPalette / CodeViewerSurface / WorkbenchShell 静态护栏。
- * @updated 2026-12-20T23:56:00-08:00
+ * @updated 2026-12-26T11:54:00-06:00
  */
 import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
@@ -255,7 +255,7 @@ test('P0-3 static contract: manifest, CSS tokens, zero native dialogs, and Monac
   assert.ok(codeViewerSrc.includes('editorActionRequest={editorActionRequest}'));
 
   const monacoSrc = readFileSync(
-    resolve(REPO_ROOT, 'frontend/src/components/code/code-editor-monaco.tsx'),
+    resolve(REPO_ROOT, 'frontend/src/components/code/monaco/use-monaco-actions.ts'),
     'utf-8',
   );
   assert.ok(monacoSrc.includes("'actions.find'"));

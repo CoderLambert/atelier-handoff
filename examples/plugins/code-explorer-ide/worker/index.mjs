@@ -1206,6 +1206,30 @@ async function handleRpc(method, params) {
       const stat = await bridge.hostCall("fs", "stat", { path: filePath });
       return { path: filePath, ...stat && typeof stat === "object" ? stat : {} };
     }
+    case "fs.writeFile": {
+      const filePath = normalizeRelativePath(input.path, "path");
+      if (typeof input.content !== "string") {
+        throw new Error("content must be a string");
+      }
+      if (typeof input.expectedMtimeMs === "number" && Number.isFinite(input.expectedMtimeMs)) {
+        const currentStat = await statIfExists(bridge, filePath);
+        if (currentStat && typeof currentStat.mtimeMs === "number" && Math.abs(currentStat.mtimeMs - input.expectedMtimeMs) > 1) {
+          throw new Error(`File modified on disk since last read: ${filePath}`);
+        }
+      }
+      const written = await bridge.hostCall("fs", "writeFile", {
+        path: filePath,
+        content: input.content
+      });
+      const updatedStat = await statIfExists(bridge, filePath);
+      return {
+        path: filePath,
+        size: Number(
+          updatedStat?.size ?? written?.bytesWritten ?? Buffer.byteLength(input.content, "utf8")
+        ),
+        ...typeof updatedStat?.mtimeMs === "number" ? { mtimeMs: updatedStat.mtimeMs } : {}
+      };
+    }
     case "fs.createFile": {
       const filePath = normalizeRelativePath(input.path, "path");
       const existing = await statIfExists(bridge, filePath);
