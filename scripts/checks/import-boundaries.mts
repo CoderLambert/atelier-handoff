@@ -1,8 +1,9 @@
 /**
  * @file 检查桌面宿主、运行时及共享契约的静态模块边界。
- * @implementation 解析导入与重导出，报告 desktop/host、shared、server/modules 循环依赖、shared/actions 纯声明白名单及关键文件行数上限。
- * @updated 2026-12-22T03:45:00-08:00
+ * @implementation 解析导入与重导出，报告 desktop/host、shared、server/modules 循环依赖、shared/actions 纯声明白名单及三级行数治理（>400 软提示 / >800 棘轮基线 / >1200 强制上限，支持 --report 与 --self-test）。
+ * @updated 2026-12-25T18:40:00-08:00
  */
+import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { isBuiltin } from 'node:module';
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
@@ -35,22 +36,53 @@ const runtimeModule = (specifier: string) =>
   isBuiltin(specifier) ||
   /^(?:electron|@electron\/remote)(?:\/|$)/.test(specifier);
 
-/** Soft line-count warning threshold for general source files (prompts responsibility review). */
+/** Tier 1 (info): soft line-count warning threshold for general source files. */
 export const SOFT_LINE_LIMIT = 400;
 
-/** Explicit exemptions for pure declarative files (catalogs, schemas, migrations, protocol maps). */
+/** Tier 2 (ratchet): baseline ceiling for general source files; no new >800-line files allowed. */
+export const RATCHET_LINE_LIMIT = 800;
+
+/** Tier 3 (hard cap): strict upper bound for unbaselined source files. */
+export const HARD_LINE_LIMIT = 1200;
+
+/** Explicit exemptions for pure declarative files (catalogs, migrations, protocol maps). */
 export const DECLARATIVE_LINE_LIMIT_EXEMPTIONS: readonly RegExp[] = [
   /^shared\/i18n\/catalogs\//,
   /^server\/db\/migrations\//,
-  /^server\/db\/schema\.ts$/,
   /^shared\/desktop-rpc\//,
   /^shared\/actions\//,
   /^shared\/plugins\//,
-  /^shared\/types\.ts$/,
   /^shared\/lsp\/language-descriptors\.ts$/,
   /^server\/modules\/editor-extensions\/curated-tools-lock\.ts$/,
   /^shared\/editor-extensions\/catalog-lsp\.ts$/,
 ];
+
+/**
+ * Only-shrink ratchet baseline for legacy files > 800 lines not already governed by FILE_LINE_LIMITS.
+ * Existing files cannot grow beyond their recorded line count; new files > 800 lines are rejected.
+ */
+export const LEGACY_LARGE_FILE_LIMITS: Readonly<Record<string, number>> = {
+  'desktop/browser/controller-core.mts': 956,
+  'frontend/src/app/browser/branch-wave-dialog.tsx': 2635,
+  'frontend/src/app/plugins/host-sdk/trusted-loader.ts': 1179,
+  'frontend/src/app/plugins/workbench/workbench-shell.tsx': 1331,
+  'frontend/src/components/code/code-editor-monaco.tsx': 1130,
+  'frontend/src/components/code/extensions/emmet.ts': 1517,
+  'frontend/src/components/code/monaco-lsp-bridge.ts': 1580,
+  'frontend/src/features/chat/genui/genui.stories.tsx': 1014,
+  'frontend/src/features/chat/genui/registry.tsx': 1121,
+  'frontend/src/features/inspector/settings/plugins/external-plugin-manager.tsx': 1298,
+  'frontend/src/features/terminal/terminal-client.ts': 913,
+  'server/modules/branch-orchestration/cloud-watcher.ts': 929,
+  'server/modules/branch-orchestration/service.ts': 1626,
+  'server/modules/gateway/service.ts': 984,
+  'server/modules/lsp/jsonrpc-client.ts': 2167,
+  'server/modules/lsp/manager.ts': 1505,
+  'server/modules/plugins/external/worker-host.ts': 1246,
+  'server/modules/runs/mcp-tools/terminal-tools.ts': 888,
+  'server/modules/terminal/quick-commands.ts': 820,
+  'server/runtime/plugin-host-services.ts': 1505,
+};
 
 const FILE_LINE_LIMITS: Readonly<Record<string, number>> = {
   'server/app.ts': 360,
@@ -370,6 +402,84 @@ function analyzeSource(
   return { references, typeEscapes };
 }
 
+export interface LineLimitEvaluation {
+  error?: string;
+  softWarning?: string;
+  tier?: 'governed' | 'hard' | 'ratchet' | 'info';
+}
+
+export function evaluateLineLimit(file: string, lines: number): LineLimitEvaluation {
+  if (Object.hasOwn(FILE_LINE_LIMITS, file)) {
+    const governedLimit = FILE_LINE_LIMITS[file];
+    if (governedLimit !== undefined && lines > governedLimit) {
+      return {
+        error: `${file}: ${lines} lines exceeds the ${governedLimit}-line boundary.`,
+        tier: 'governed',
+      };
+    }
+    return { tier: 'governed' };
+  }
+
+  const actionLimit =
+    !isTest(file) && inDirectory(file, 'shared/actions') && file !== 'shared/actions/types.ts'
+      ? 120
+      : undefined;
+  const scopedLimit = actionLimit ?? (inDirectory(file, 'server/http') ? 350 : undefined);
+  if (scopedLimit !== undefined) {
+    if (lines > scopedLimit) {
+      return {
+        error: `${file}: ${lines} lines exceeds the ${scopedLimit}-line boundary.`,
+        tier: 'governed',
+      };
+    }
+    return { tier: 'governed' };
+  }
+
+  const isDeclarative = DECLARATIVE_LINE_LIMIT_EXEMPTIONS.some((pattern) => pattern.test(file));
+  if (isTest(file) || isDeclarative || inDirectory(file, 'scripts')) {
+    return {};
+  }
+
+  if (Object.hasOwn(LEGACY_LARGE_FILE_LIMITS, file)) {
+    const baseline = LEGACY_LARGE_FILE_LIMITS[file];
+    if (baseline !== undefined && lines > baseline) {
+      return {
+        error: `${file}: ${lines} lines exceeds the ${baseline}-line legacy ratchet baseline.`,
+        tier: lines > HARD_LINE_LIMIT ? 'hard' : 'ratchet',
+      };
+    }
+    if (lines > HARD_LINE_LIMIT) return { tier: 'hard' };
+    if (lines > RATCHET_LINE_LIMIT) return { tier: 'ratchet' };
+    if (lines > SOFT_LINE_LIMIT) {
+      return {
+        tier: 'info',
+        softWarning: `${file}: ${lines} lines (soft threshold ${SOFT_LINE_LIMIT}; consider splitting by responsibility)`,
+      };
+    }
+    return {};
+  }
+
+  if (lines > HARD_LINE_LIMIT) {
+    return {
+      error: `${file}: ${lines} lines exceeds the ${HARD_LINE_LIMIT}-line hard limit.`,
+      tier: 'hard',
+    };
+  }
+  if (lines > RATCHET_LINE_LIMIT) {
+    return {
+      error: `${file}: ${lines} lines exceeds the ${RATCHET_LINE_LIMIT}-line baseline ratchet; split by responsibility instead of adding new >${RATCHET_LINE_LIMIT}-line files.`,
+      tier: 'ratchet',
+    };
+  }
+  if (lines > SOFT_LINE_LIMIT) {
+    return {
+      tier: 'info',
+      softWarning: `${file}: ${lines} lines (soft threshold ${SOFT_LINE_LIMIT}; consider splitting by responsibility)`,
+    };
+  }
+  return {};
+}
+
 /** Local architectural enforcement only: does not inspect installed packages or execute imports. */
 export async function checkImportBoundaries(root: string): Promise<string[]> {
   const files = new Map<string, string>();
@@ -482,25 +592,12 @@ export async function checkImportBoundaries(root: string): Promise<string[]> {
         `${file}: declare workbench actions in shared/actions/*.ts instead of feature quick-actions files.`,
       );
     }
-    const actionLimit =
-      !isTest(file) && inDirectory(file, 'shared/actions') && file !== 'shared/actions/types.ts'
-        ? 120
-        : undefined;
     const lines = source.replace(/\r?\n$/, '').split(/\r?\n/).length;
-    const isDeclarative = DECLARATIVE_LINE_LIMIT_EXEMPTIONS.some((pattern) => pattern.test(file));
-    const limit =
-      FILE_LINE_LIMITS[file] ?? actionLimit ?? (inDirectory(file, 'server/http') ? 350 : undefined);
-    if (limit !== undefined && lines > limit) {
-      errors.push(`${file}: ${lines} lines exceeds the ${limit}-line boundary.`);
-    } else if (
-      !isTest(file) &&
-      !isDeclarative &&
-      !inDirectory(file, 'scripts') &&
-      lines > SOFT_LINE_LIMIT
-    ) {
-      softWarnings.push(
-        `${file}: ${lines} lines (soft threshold ${SOFT_LINE_LIMIT}; consider splitting by responsibility)`,
-      );
+    const lineEval = evaluateLineLimit(file, lines);
+    if (lineEval.error) {
+      errors.push(lineEval.error);
+    } else if (lineEval.softWarning) {
+      softWarnings.push(lineEval.softWarning);
     }
     const fileFeature = featureOwner(file);
     const fileModule = serverModuleOwner(file);
@@ -690,4 +787,113 @@ export async function checkImportBoundaries(root: string): Promise<string[]> {
     );
   }
   return errors;
+}
+
+export async function generateLineLimitReport(root: string): Promise<{
+  hard: Array<{ file: string; lines: number; baseline?: number }>;
+  ratchet: Array<{ file: string; lines: number; baseline?: number }>;
+  info: Array<{ file: string; lines: number }>;
+  governedCount: number;
+}> {
+  const hard: Array<{ file: string; lines: number; baseline?: number }> = [];
+  const ratchet: Array<{ file: string; lines: number; baseline?: number }> = [];
+  const info: Array<{ file: string; lines: number }> = [];
+  let governedCount = 0;
+
+  for (const directory of sourceDirs) {
+    const entries = await readdir(resolve(root, directory), {
+      withFileTypes: true,
+      recursive: true,
+    });
+    for (const entry of entries) {
+      if (!entry.isFile() || !/\.[cm]?tsx?$/.test(entry.name)) continue;
+      const absPath = resolve(entry.parentPath, entry.name);
+      const file = relative(root, absPath).split('\\').join('/');
+      const source = await readFile(absPath, 'utf8');
+      const lines = source.replace(/\r?\n$/, '').split(/\r?\n/).length;
+      const evaluation = evaluateLineLimit(file, lines);
+      if (evaluation.tier === 'governed') {
+        governedCount += 1;
+      } else if (evaluation.tier === 'hard') {
+        hard.push({ file, lines, baseline: LEGACY_LARGE_FILE_LIMITS[file] });
+      } else if (evaluation.tier === 'ratchet') {
+        ratchet.push({ file, lines, baseline: LEGACY_LARGE_FILE_LIMITS[file] });
+      } else if (evaluation.tier === 'info') {
+        info.push({ file, lines });
+      }
+    }
+  }
+
+  hard.sort((a, b) => b.lines - a.lines);
+  ratchet.sort((a, b) => b.lines - a.lines);
+  info.sort((a, b) => b.lines - a.lines);
+  return { hard, ratchet, info, governedCount };
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  if (process.argv.includes('--self-test')) {
+    assert.equal(
+      DECLARATIVE_LINE_LIMIT_EXEMPTIONS.some((r) => r.test('server/db/schema.ts')),
+      false,
+      'dead regex server/db/schema.ts must be removed',
+    );
+    assert.equal(
+      DECLARATIVE_LINE_LIMIT_EXEMPTIONS.some((r) => r.test('shared/types.ts')),
+      false,
+      'dead regex shared/types.ts must be removed',
+    );
+    // FILE_LINE_LIMITS governed file should skip soft warnings when within its limit
+    const governedOk = evaluateLineLimit('server/modules/terminal/manager.ts', 500);
+    assert.equal(governedOk.error, undefined);
+    assert.equal(governedOk.softWarning, undefined);
+    assert.equal(governedOk.tier, 'governed');
+
+    // Tier 1 (>400 info)
+    const infoEval = evaluateLineLimit('server/modules/demo/service.ts', 450);
+    assert.equal(infoEval.error, undefined);
+    assert.ok(infoEval.softWarning?.includes('450'));
+    assert.equal(infoEval.tier, 'info');
+
+    // Tier 2 (>800 unbaselined error)
+    const ratchetEval = evaluateLineLimit('server/modules/demo/service.ts', 850);
+    assert.ok(ratchetEval.error?.includes('800-line baseline ratchet'));
+    assert.equal(ratchetEval.tier, 'ratchet');
+
+    // Tier 3 (>1200 unbaselined hard cap error)
+    const hardEval = evaluateLineLimit('server/modules/demo/service.ts', 1250);
+    assert.ok(hardEval.error?.includes('1200-line hard limit'));
+    assert.equal(hardEval.tier, 'hard');
+
+    // Legacy baselined file passes at baseline and fails at baseline + 1
+    const baselineOk = evaluateLineLimit('desktop/browser/controller-core.mts', 956);
+    assert.equal(baselineOk.error, undefined);
+    const baselineFail = evaluateLineLimit('desktop/browser/controller-core.mts', 957);
+    assert.ok(baselineFail.error?.includes('legacy ratchet baseline'));
+
+    console.log('Import boundaries self-test passed.');
+  } else if (process.argv.includes('--report')) {
+    const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
+    const report = await generateLineLimitReport(repoRoot);
+    console.log(`=== Line-Limit 3-Tier Report ===`);
+    console.log(`Governed (FILE_LINE_LIMITS / scoped): ${report.governedCount} files`);
+    console.log(`Tier 3 (> ${HARD_LINE_LIMIT} lines, baselined): ${report.hard.length} files`);
+    for (const item of report.hard) {
+      console.log(`  ${item.lines} / ${item.baseline ?? HARD_LINE_LIMIT}  ${item.file}`);
+    }
+    console.log(
+      `Tier 2 (${RATCHET_LINE_LIMIT + 1}-${HARD_LINE_LIMIT} lines, baselined): ${report.ratchet.length} files`,
+    );
+    for (const item of report.ratchet) {
+      console.log(`  ${item.lines} / ${item.baseline ?? RATCHET_LINE_LIMIT}  ${item.file}`);
+    }
+    console.log(
+      `Tier 1 (${SOFT_LINE_LIMIT + 1}-${RATCHET_LINE_LIMIT} lines, info): ${report.info.length} files`,
+    );
+    for (const item of report.info.slice(0, 20)) {
+      console.log(`  ${item.lines}  ${item.file}`);
+    }
+    if (report.info.length > 20) {
+      console.log(`  ... and ${report.info.length - 20} more files`);
+    }
+  }
 }

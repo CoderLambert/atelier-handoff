@@ -1,7 +1,7 @@
 /**
- * @file 检查前端的主题、控件与动效约定。
- * @implementation 用 Babel 和 PostCSS 识别明确的静态展示层写法，并按文件位置报告违规。
- * @updated 2026-11-23T04:49:37+08:00
+ * @file 检查前端与插件基础控件的主题、控件、焦点环与动效约定。
+ * @implementation 用 Babel 和 PostCSS 识别宿主静态展示层写法及示例插件基础原生控件，禁止裸 radio、可见 file 与无替代焦点环的 outline: none/0，并通过 scripts/checks/ui-legacy.json 只减不增棘轮管控存量遗留项。
+ * @updated 2026-12-25T18:42:00-08:00
  */
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
@@ -10,8 +10,12 @@ import { fileURLToPath } from 'node:url';
 import { parse } from '@babel/parser';
 import * as t from '@babel/types';
 import postcss from 'postcss';
+import { z } from 'zod';
 
-interface Violation {
+export type LegacyUiBucket =
+  'rawCheckbox' | 'rawRadio' | 'rawFile' | 'focusOutlineNone' | 'pluginRawSelect';
+
+export interface Violation {
   rule:
     | 'color'
     | 'legacy-control'
@@ -24,18 +28,108 @@ interface Violation {
     | 'legacy-token';
   detail: string;
   line: number;
+  legacyBucket?: LegacyUiBucket;
 }
+
+const uiLegacySchema = z.object({
+  rawCheckbox: z.record(z.string(), z.number().int().positive()),
+  rawRadio: z.record(z.string(), z.number().int().positive()),
+  rawFile: z.record(z.string(), z.number().int().positive()),
+  focusOutlineNone: z.record(z.string(), z.number().int().positive()),
+  pluginRawSelect: z.record(z.string(), z.number().int().positive()),
+});
+
+export type UiLegacyBudget = z.infer<typeof uiLegacySchema>;
+
+const LEGACY_BUCKETS: readonly LegacyUiBucket[] = [
+  'rawCheckbox',
+  'rawRadio',
+  'rawFile',
+  'focusOutlineNone',
+  'pluginRawSelect',
+];
 
 const paletteClass =
   /(?:^|:)(?:bg|text|border(?:-[trblxyse])?|ring|outline|fill|stroke|from|via|to|accent|divide|decoration|caret)-(?:black|white|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3})(?:[/!]|$)/;
 const hexColor = /#[\da-f]{3,8}\b/i;
 const colorFunction = /\b(?:rgba?|hsla?|oklch|oklab|lab|lch)\(\s*[\d.+-]/i;
-const allowedNativeInputTypes = new Set(['file', 'checkbox', 'radio', 'hidden', 'range', 'color']);
+const allowedNativeInputTypes = new Set(['hidden', 'range', 'color']);
 const legacyTokenPattern =
   /var\((--(?:bg|surface|surface-warm|fg|fg-2|muted|meta|border|border-soft|accent|accent-on|accent-hover|accent-active|success|warn|danger|elev-raised|sidebar-bg|aside-bg|selected|soft-accent|approval-bg|approval-border|user-bg|code-add|code-delete|shadow-color|scrim))(?=[,)])/g;
 const oldControlClass = /^(?:btn(?:-(?:primary|secondary|ghost|danger))?|icon-button)$/;
+const hiddenFileClassToken = /^(?:hidden|sr-only|[a-z0-9-]+-sr-only)$/;
+
 const literal = (value: t.Node | null | undefined) =>
   t.isStringLiteral(value) ? value.value : undefined;
+
+function hasHiddenFileToken(str: string): boolean {
+  return str.split(/\s+/).some((token) => hiddenFileClassToken.test(token));
+}
+
+function expressionUnconditionallyHidesFile(expr: t.Node): boolean {
+  if (t.isStringLiteral(expr)) return hasHiddenFileToken(expr.value);
+  if (t.isTemplateLiteral(expr)) {
+    return expr.quasis.some((quasi) => hasHiddenFileToken(quasi.value.raw));
+  }
+  if (t.isConditionalExpression(expr)) {
+    return (
+      expressionUnconditionallyHidesFile(expr.consequent) &&
+      expressionUnconditionallyHidesFile(expr.alternate)
+    );
+  }
+  if (t.isParenthesizedExpression(expr)) {
+    return expressionUnconditionallyHidesFile(expr.expression);
+  }
+  if (t.isCallExpression(expr)) {
+    // e.g. cn('sr-only', extraClass) -> unconditionally hidden if any direct argument unconditionally hides
+    return expr.arguments.some((arg) => expressionUnconditionallyHidesFile(arg));
+  }
+  return false;
+}
+
+function isHiddenFileInput(attributes: ReadonlyMap<string, t.JSXAttribute['value']>): boolean {
+  if (attributes.has('hidden')) {
+    const hiddenVal = attributes.get('hidden');
+    if (hiddenVal === null || hiddenVal === undefined) return true;
+    if (
+      t.isJSXExpressionContainer(hiddenVal) &&
+      t.isBooleanLiteral(hiddenVal.expression, { value: false })
+    ) {
+      return false;
+    }
+    return true;
+  }
+
+  const classAttr = attributes.get('className');
+  if (classAttr) {
+    if (t.isStringLiteral(classAttr) && hasHiddenFileToken(classAttr.value)) return true;
+    if (
+      t.isJSXExpressionContainer(classAttr) &&
+      expressionUnconditionallyHidesFile(classAttr.expression)
+    ) {
+      return true;
+    }
+  }
+
+  const styleAttr = attributes.get('style');
+  if (
+    styleAttr &&
+    t.isJSXExpressionContainer(styleAttr) &&
+    t.isObjectExpression(styleAttr.expression)
+  ) {
+    for (const prop of styleAttr.expression.properties) {
+      if (!t.isObjectProperty(prop)) continue;
+      const isDisplay =
+        (!prop.computed && t.isIdentifier(prop.key, { name: 'display' })) ||
+        t.isStringLiteral(prop.key, { value: 'display' });
+      if (isDisplay && t.isStringLiteral(prop.value) && prop.value.value.trim() === 'none') {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
 
 function checkClasses(value: string, line: number, violations: Violation[]) {
   for (const token of value.split(/\s+/)) {
@@ -51,7 +145,7 @@ function checkClasses(value: string, line: number, violations: Violation[]) {
   }
 }
 
-function checkTsx(source: string, file = ''): Violation[] {
+export function checkTsx(source: string, file = ''): Violation[] {
   const tree = parse(source, { sourceType: 'module', plugins: ['typescript', 'jsx'] });
   const buttons = new Set<string>();
   const violations: Violation[] = [];
@@ -99,7 +193,30 @@ function checkTsx(source: string, file = ''): Violation[] {
         violations.push({ rule: 'raw-control', detail: `<${tag}>`, line });
       } else if (tag === 'input') {
         const inputType = literal(attributes.get('type'))?.toLowerCase();
-        if (!inputType || !allowedNativeInputTypes.has(inputType)) {
+        if (inputType === 'checkbox') {
+          violations.push({
+            rule: 'raw-control',
+            detail: '<input type="checkbox">',
+            line,
+            legacyBucket: 'rawCheckbox',
+          });
+        } else if (inputType === 'radio') {
+          violations.push({
+            rule: 'raw-control',
+            detail: '<input type="radio">',
+            line,
+            legacyBucket: 'rawRadio',
+          });
+        } else if (inputType === 'file') {
+          if (!isHiddenFileInput(attributes)) {
+            violations.push({
+              rule: 'raw-control',
+              detail: '<input type="file"> (visible; use hidden/sr-only)',
+              line,
+              legacyBucket: 'rawFile',
+            });
+          }
+        } else if (!inputType || !allowedNativeInputTypes.has(inputType)) {
           violations.push({
             rule: 'raw-control',
             detail: `<input type="${inputType ?? 'text'}">`,
@@ -123,7 +240,142 @@ function checkTsx(source: string, file = ''): Violation[] {
   return violations;
 }
 
-function checkCss(source: string, file: string): Violation[] {
+/** Basic native control guard for examples/plugins/src TSX files. */
+export function checkPluginControls(source: string): Violation[] {
+  const tree = parse(source, { sourceType: 'module', plugins: ['typescript', 'jsx'] });
+  const violations: Violation[] = [];
+  t.traverseFast(tree, (node) => {
+    if (!t.isJSXOpeningElement(node) || !t.isJSXIdentifier(node.name)) return;
+    const line = node.loc?.start.line ?? 1;
+    const tag = node.name.name;
+    const attributes = new Map(
+      node.attributes
+        .filter((attribute) => t.isJSXAttribute(attribute))
+        .flatMap((attribute) =>
+          t.isJSXIdentifier(attribute.name)
+            ? [[attribute.name.name, attribute.value] as const]
+            : [],
+        ),
+    );
+    if (tag === 'select') {
+      violations.push({
+        rule: 'raw-control',
+        detail: '<select>',
+        line,
+        legacyBucket: 'pluginRawSelect',
+      });
+    } else if (tag === 'input') {
+      const inputType = literal(attributes.get('type'))?.toLowerCase();
+      if (inputType === 'radio') {
+        violations.push({ rule: 'raw-control', detail: '<input type="radio">', line });
+      } else if (inputType === 'file' && !isHiddenFileInput(attributes)) {
+        violations.push({
+          rule: 'raw-control',
+          detail: '<input type="file"> (visible; use hidden/sr-only)',
+          line,
+        });
+      }
+    }
+  });
+  return violations;
+}
+
+function isOutlineNoneValue(value: string): boolean {
+  return /^(?:none|0(?:px)?)$/i.test(value.trim());
+}
+
+function ruleHasReplacementFocusDecl(rule: postcss.Rule, allowOutline: boolean): boolean {
+  let found = false;
+  rule.walkDecls((decl) => {
+    if (decl.parent !== rule) return;
+    const val = decl.value.trim().toLowerCase();
+    if (decl.prop === 'box-shadow' && val !== 'none' && val !== '0') {
+      found = true;
+    } else if (decl.prop === 'border-color' && val !== 'transparent') {
+      found = true;
+    } else if (
+      decl.prop === 'border' &&
+      val !== 'none' &&
+      val !== '0' &&
+      !val.startsWith('0 ') &&
+      !val.startsWith('none ')
+    ) {
+      found = true;
+    } else if (allowOutline && decl.prop === 'outline' && !isOutlineNoneValue(val)) {
+      found = true;
+    }
+  });
+  return found;
+}
+
+function normalizeSelectorBase(selector: string): string {
+  return selector
+    .trim()
+    .replace(/:(?:focus-visible|focus-within|focus|hover|active)\b/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const CONDITIONAL_AT_RULES = new Set(['media', 'supports', 'container', 'scope']);
+
+function isPostCssAtRule(node: postcss.Node): node is postcss.AtRule {
+  return node.type === 'atrule';
+}
+
+function getConditionalAtRuleChain(node: postcss.Node): string {
+  const chain: string[] = [];
+  let current = node.parent;
+  while (current) {
+    if (isPostCssAtRule(current) && CONDITIONAL_AT_RULES.has(current.name.toLowerCase())) {
+      chain.push(`@${current.name.toLowerCase()} ${current.params.replace(/\s+/g, ' ').trim()}`);
+    }
+    current = current.parent;
+  }
+  return chain.reverse().join(' > ');
+}
+
+function hasReplacementFocusRing(rule: postcss.Rule, root: postcss.Root): boolean {
+  if (
+    /:focus(?:-visible|-within)?\b/.test(rule.selector) &&
+    ruleHasReplacementFocusDecl(rule, false)
+  ) {
+    return true;
+  }
+
+  const baseSelectors = rule.selector
+    .split(',')
+    .map((part) => normalizeSelectorBase(part))
+    .filter((part) => part.length > 0);
+  if (baseSelectors.length === 0) return false;
+
+  const candidateBases = new Set<string>(baseSelectors);
+  for (const base of baseSelectors) {
+    const parentInputMatch = /^(.*)\s+input$/.exec(base);
+    if (parentInputMatch?.[1]) {
+      candidateBases.add(parentInputMatch[1].trim());
+    }
+  }
+
+  const ruleScope = getConditionalAtRuleChain(rule);
+  let matchedSibling = false;
+  root.walkRules((other) => {
+    if (matchedSibling || other === rule) return;
+    const otherScope = getConditionalAtRuleChain(other);
+    if (otherScope !== '' && otherScope !== ruleScope) return;
+    const parts = other.selector.split(',').map((part) => part.trim());
+    const targetsFocus = parts.some((part) => {
+      if (!/:focus-(?:visible|within)\b/.test(part)) return false;
+      const otherBase = normalizeSelectorBase(part);
+      return candidateBases.has(otherBase);
+    });
+    if (targetsFocus && ruleHasReplacementFocusDecl(other, true)) {
+      matchedSibling = true;
+    }
+  });
+  return matchedSibling;
+}
+
+export function checkCss(source: string, file: string): Violation[] {
   const violations: Violation[] = [];
   const root = postcss.parse(source, { from: file });
   if (file !== 'styles.css') {
@@ -156,16 +408,25 @@ function checkCss(source: string, file: string): Violation[] {
       declaration.parent.selector === ':root'
     )
       return;
-    if (
-      file !== 'styles.css' &&
-      declaration.prop === 'outline' &&
-      /\b2px\s+solid\b/i.test(declaration.value)
-    ) {
-      violations.push({
-        rule: 'focus-outline',
-        detail: `${declaration.prop}:${declaration.value.trim()}`,
-        line: declaration.source?.start?.line ?? 1,
-      });
+    if (file !== 'styles.css' && declaration.prop === 'outline') {
+      if (/\b2px\s+solid\b/i.test(declaration.value)) {
+        violations.push({
+          rule: 'focus-outline',
+          detail: `${declaration.prop}:${declaration.value.trim()}`,
+          line: declaration.source?.start?.line ?? 1,
+        });
+      } else if (
+        isOutlineNoneValue(declaration.value) &&
+        declaration.parent?.type === 'rule' &&
+        !hasReplacementFocusRing(declaration.parent, root)
+      ) {
+        violations.push({
+          rule: 'focus-outline',
+          detail: `${declaration.prop}:${declaration.value.trim()} (missing replacement focus ring)`,
+          line: declaration.source?.start?.line ?? 1,
+          legacyBucket: 'focusOutlineNone',
+        });
+      }
     }
     if (file !== 'styles.css' && declaration.prop === 'font-size') {
       const pxMatch = /^([\d.]+)px$/i.exec(declaration.value.trim());
@@ -199,7 +460,117 @@ function checkCss(source: string, file: string): Violation[] {
   return violations;
 }
 
-if (process.argv.includes('--self-test')) {
+export function createEmptyLegacyBudget(): UiLegacyBudget {
+  return {
+    rawCheckbox: {},
+    rawRadio: {},
+    rawFile: {},
+    focusOutlineNone: {},
+    pluginRawSelect: {},
+  };
+}
+
+export function checkUiLegacyBudget(actual: UiLegacyBudget, budget: UiLegacyBudget): string[] {
+  const errors: string[] = [];
+  for (const bucket of LEGACY_BUCKETS) {
+    const actualMap = actual[bucket];
+    const budgetMap = budget[bucket];
+    for (const [file, count] of Object.entries(actualMap)) {
+      const allowed = budgetMap[file] ?? 0;
+      if (count > allowed) {
+        errors.push(
+          `${file}: ${bucket} grew from ${allowed} to ${count}; use shared UI primitives or a replacement focus ring instead of adding legacy debt.`,
+        );
+      }
+    }
+    for (const [file, allowed] of Object.entries(budgetMap)) {
+      const count = actualMap[file] ?? 0;
+      if (count < allowed) {
+        errors.push(
+          `${file}: ${bucket} shrank from ${allowed} to ${count}; tighten scripts/checks/ui-legacy.json (run with --inventory).`,
+        );
+      }
+    }
+  }
+  return errors;
+}
+
+function sortBudget(budget: UiLegacyBudget): UiLegacyBudget {
+  const sorted = createEmptyLegacyBudget();
+  for (const bucket of LEGACY_BUCKETS) {
+    for (const key of Object.keys(budget[bucket]).sort()) {
+      const val = budget[bucket][key];
+      if (val !== undefined && val > 0) sorted[bucket][key] = val;
+    }
+  }
+  return sorted;
+}
+
+async function scanRepository(): Promise<{
+  hardErrors: string[];
+  legacyCounts: UiLegacyBudget;
+}> {
+  const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
+  const frontendRoot = join(repoRoot, 'frontend/src');
+  const hardErrors: string[] = [];
+  const legacyCounts = createEmptyLegacyBudget();
+
+  for (const entry of await readdir(frontendRoot, { recursive: true, withFileTypes: true })) {
+    if (
+      !entry.isFile() ||
+      !/\.(tsx?|css)$/.test(entry.name) ||
+      /\.(?:test|stories)\.tsx?$/.test(entry.name)
+    )
+      continue;
+    const path = join(entry.parentPath, entry.name);
+    const file = relative(frontendRoot, path).replaceAll('\\', '/');
+    const source = await readFile(path, 'utf8');
+    const violations = file.endsWith('.css') ? checkCss(source, file) : checkTsx(source, file);
+    for (const violation of violations) {
+      if (violation.legacyBucket) {
+        const bucketMap = legacyCounts[violation.legacyBucket];
+        bucketMap[file] = (bucketMap[file] ?? 0) + 1;
+      } else {
+        hardErrors.push(`${file}:${violation.line} ${violation.rule}: ${violation.detail}`);
+      }
+    }
+  }
+
+  const pluginsRoot = join(repoRoot, 'examples/plugins');
+  for (const pluginEntry of await readdir(pluginsRoot, { withFileTypes: true })) {
+    if (!pluginEntry.isDirectory()) continue;
+    const srcDir = join(pluginsRoot, pluginEntry.name, 'src');
+    let entries;
+    try {
+      entries = await readdir(srcDir, { recursive: true, withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      if (
+        !entry.isFile() ||
+        !/\.tsx$/.test(entry.name) ||
+        /\.(?:test|spec|stories)\.tsx$/.test(entry.name)
+      )
+        continue;
+      const path = join(entry.parentPath, entry.name);
+      const file = relative(repoRoot, path).replaceAll('\\', '/');
+      const source = await readFile(path, 'utf8');
+      for (const violation of checkPluginControls(source)) {
+        if (violation.legacyBucket) {
+          const bucketMap = legacyCounts[violation.legacyBucket];
+          bucketMap[file] = (bucketMap[file] ?? 0) + 1;
+        } else {
+          hardErrors.push(`${file}:${violation.line} ${violation.rule}: ${violation.detail}`);
+        }
+      }
+    }
+  }
+
+  return { hardErrors, legacyCounts: sortBudget(legacyCounts) };
+}
+
+function runSelfTest(): void {
   const sample = `import { Button as IconButton } from 'components/ui/button'; import { motion } from 'motion/react';
     const good = <IconButton size="icon" aria-label={t('close')} className="bg-primary" />;
     const bad = <IconButton size="icon" className={cn('btn text-amber-700', flag && 'bg-[#f22]')} />;`;
@@ -218,33 +589,144 @@ if (process.argv.includes('--self-test')) {
     checkCss('.item:focus-visible { outline: 2px solid var(--ui-ring); }', 'feature.css')[0]?.rule,
     'focus-outline',
   );
+  // Raw controls: text, textarea, checkbox (ratcheted), radio (ratcheted), visible file (ratcheted)
+  const rawControlRes = checkTsx(
+    `const a = <input type="text" />; const b = <textarea />; const c = <input type="checkbox" />;`,
+    'features/demo.tsx',
+  );
   assert.deepEqual(
-    checkTsx(
-      `const a = <input type="text" />; const b = <textarea />; const c = <input type="checkbox" />;`,
-      'features/demo.tsx',
-    ).map(({ rule }) => rule),
-    ['raw-control', 'raw-control'],
+    rawControlRes.map(({ rule, legacyBucket }) => [rule, legacyBucket]),
+    [
+      ['raw-control', undefined],
+      ['raw-control', undefined],
+      ['raw-control', 'rawCheckbox'],
+    ],
   );
   assert.equal(checkTsx(`const a = <input />;`, 'components/ui/input.tsx').length, 0);
   assert.equal(checkCss('.meta { font-size: 11.5px; }', 'feature.css')[0]?.rule, 'raw-font-size');
   assert.equal(checkCss('.meta { color: var(--muted); }', 'feature.css')[0]?.rule, 'legacy-token');
-} else {
-  const root = fileURLToPath(new URL('../../frontend/src/', import.meta.url));
-  const errors: string[] = [];
-  for (const entry of await readdir(root, { recursive: true, withFileTypes: true })) {
-    if (
-      !entry.isFile() ||
-      !/\.(tsx?|css)$/.test(entry.name) ||
-      /\.(?:test|stories)\.tsx?$/.test(entry.name)
-    )
-      continue;
-    const path = join(entry.parentPath, entry.name);
-    const file = relative(root, path).replaceAll('\\', '/');
-    const source = await readFile(path, 'utf8');
-    const violations = file.endsWith('.css') ? checkCss(source, file) : checkTsx(source, file);
-    for (const { rule, detail, line } of violations)
-      errors.push(`${file}:${line} ${rule}: ${detail}`);
+
+  // Radio input banned
+  const radioRes = checkTsx(`const r = <input type="radio" name="a" />;`, 'features/demo.tsx');
+  assert.equal(radioRes[0]?.rule, 'raw-control');
+  assert.equal(radioRes[0]?.legacyBucket, 'rawRadio');
+
+  // File input: visible banned, hidden / sr-only / *-sr-only / display:none allowed
+  const visibleFileRes = checkTsx(`const f = <input type="file" />;`, 'features/demo.tsx');
+  assert.equal(visibleFileRes[0]?.rule, 'raw-control');
+  assert.equal(visibleFileRes[0]?.legacyBucket, 'rawFile');
+  assert.equal(
+    checkTsx(
+      `const a = <input type="file" hidden />;
+       const b = <input type="file" className="sr-only" />;
+       const c = <input type="file" className="as-sr-only" />;
+       const d = <input type="file" style={{ display: 'none' }} />;`,
+      'features/demo.tsx',
+    ).length,
+    0,
+  );
+
+  // outline: none / 0 without vs with replacement focus ring
+  const bareOutlineNone = checkCss('.btn:focus { outline: none; }', 'feature.css');
+  assert.equal(bareOutlineNone[0]?.rule, 'focus-outline');
+  assert.equal(bareOutlineNone[0]?.legacyBucket, 'focusOutlineNone');
+  const bareOutlineZero = checkCss('.btn:focus { outline: 0; }', 'feature.css');
+  assert.equal(bareOutlineZero[0]?.rule, 'focus-outline');
+  assert.equal(
+    checkCss(
+      '.btn:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--ui-ring); }',
+      'feature.css',
+    ).length,
+    0,
+  );
+  assert.equal(
+    checkCss(
+      '.btn { outline: none; } .btn:focus-visible { border-color: var(--ui-ring); }',
+      'feature.css',
+    ).length,
+    0,
+  );
+  assert.equal(
+    checkCss(
+      '.search input { outline: none; } .search:focus-within { border-color: var(--ui-ring); }',
+      'feature.css',
+    ).length,
+    0,
+  );
+
+  // Plugin basic control checks
+  const pluginViolations = checkPluginControls(
+    `const a = <select><option>1</option></select>;
+     const b = <input type="radio" name="x" />;
+     const c = <input type="file" />;
+     const d = <input type="file" style={{ display: 'none' }} />;`,
+  );
+  assert.deepEqual(
+    pluginViolations.map(({ detail, legacyBucket }) => [detail, legacyBucket]),
+    [
+      ['<select>', 'pluginRawSelect'],
+      ['<input type="radio">', undefined],
+      ['<input type="file"> (visible; use hidden/sr-only)', undefined],
+    ],
+  );
+
+  // Only-shrink ratchet checks
+  const base = createEmptyLegacyBudget();
+  base.rawCheckbox['a.tsx'] = 2;
+  const grown = createEmptyLegacyBudget();
+  grown.rawCheckbox['a.tsx'] = 3;
+  assert.ok(
+    checkUiLegacyBudget(grown, base).some((e) => e.includes('rawCheckbox grew from 2 to 3')),
+  );
+  const shrunk = createEmptyLegacyBudget();
+  shrunk.rawCheckbox['a.tsx'] = 1;
+  assert.ok(
+    checkUiLegacyBudget(shrunk, base).some((e) => e.includes('rawCheckbox shrank from 2 to 1')),
+  );
+  const exact = createEmptyLegacyBudget();
+  exact.rawCheckbox['a.tsx'] = 2;
+  assert.deepEqual(checkUiLegacyBudget(exact, base), []);
+
+  // Resting border/box-shadow must NOT suppress outline: none
+  assert.equal(
+    checkCss('.btn { outline: none; border: 1px solid var(--ui-border); }', 'feature.css')[0]?.rule,
+    'focus-outline',
+    'resting border must not suppress outline: none',
+  );
+  // Media-scoped :focus-visible must NOT clear top-level outline: none
+  assert.equal(
+    checkCss(
+      '.btn { outline: none; } @media (max-width: 600px) { .btn:focus-visible { border-color: var(--ui-ring); } }',
+      'feature.css',
+    )[0]?.rule,
+    'focus-outline',
+    'media-scoped focus-visible must not clear top-level outline: none',
+  );
+  // Conditional sr-only on file input must be rejected
+  assert.equal(
+    checkTsx(
+      `const f = <input type="file" className={open ? 'sr-only' : 'block'} />;`,
+      'features/demo.tsx',
+    )[0]?.rule,
+    'raw-control',
+    'conditional sr-only must not exempt file input',
+  );
+  console.log('UI semantics self-test passed.');
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  if (process.argv.includes('--self-test')) {
+    runSelfTest();
+  } else {
+    const { hardErrors, legacyCounts } = await scanRepository();
+    if (process.argv.includes('--inventory')) {
+      console.log(JSON.stringify(legacyCounts, null, 2));
+    } else {
+      const legacyUrl = new URL('./ui-legacy.json', import.meta.url);
+      const budget = uiLegacySchema.parse(JSON.parse(await readFile(legacyUrl, 'utf8')));
+      const errors = [...hardErrors, ...checkUiLegacyBudget(legacyCounts, budget)];
+      assert.equal(errors.length, 0, errors.join('\n'));
+      console.log('UI semantics checked.');
+    }
   }
-  assert.equal(errors.length, 0, errors.join('\n'));
-  console.log('UI semantics checked.');
 }

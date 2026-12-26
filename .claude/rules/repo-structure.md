@@ -1,35 +1,42 @@
 # 目录结构、文件拆分与命名规范
 
-本规则全仓始终生效，用于约束新增代码落点、模块边界与单文件职责纯净度。完整白名单与行数上限以 `scripts/checks/import-boundaries.mts`（`ROOT_FILE_ALLOWLIST`、`FILE_LINE_LIMITS`）为唯一权威源，由 `npm run check:architecture` 强制拦截。
+本规则全仓始终生效，用于约束新增代码落点、模块边界与单文件职责纯净度。完整白名单与行数上限以 `scripts/checks/import-boundaries.mts`（`ROOT_FILE_ALLOWLIST`、`FILE_LINE_LIMITS`、`LEGACY_LARGE_FILE_LIMITS`）为唯一权威源，由 `npm run check:architecture` 强制拦截。
 
 ## 一、目录定位与防平铺
 
 以下目录根目录受 `ROOT_FILE_ALLOWLIST` 保护，新增未列入白名单的平铺文件会导致 `npm run check:architecture` 失败：
 
-| 目录 | 定位 | 禁止放入根目录 |
-|---|---|---|
-| `desktop/channels/` | 多渠道通用编排层 | 单一外部渠道（Telegram/Slack/飞书等）专属逻辑 |
-| `desktop/host/` | Electron 主进程宿主基础设施 | 具体业务域的 `ipc.mts`、`service.mts`、窗口/托盘/偏好能力 |
-| `frontend/src/app/` | 顶层外壳、全局 Store、事件与路由 | 具体 UI 区域组件、样式表、区域 Hook 或数据模型 |
-| `shared/` | 核心跨端契约根入口 | 已建子域（`actions/`、`channels/`、`desktop/`、`desktop-rpc/`、`extensions/`、`git/`、`i18n/`、`providers/`、`rtk/`、`run/`、`sessions/`、`tools/`、`workspace/`）内契约 |
-| `server/` | 进程入口、组合根与核心存储 | 具体业务域模块（归入 `modules/` 或 `infra/`） |
-| `server/modules/channels/` | 服务端多渠道通用路由层 | 单一外部渠道专属收发、批处理或类型 |
-| `frontend/src/features/{chat,git,inspector,extensions}/` | 业务域入口与协调壳 | 已划分子域（如 `chat/{composer,hooks,transcript,...}`、`git/{files,history,multi-commit}`、`inspector/{settings,tools,artifacts}`、`extensions/{inheritance,mcp,picker,tool-bindings}`）内模块 |
+| 目录                                                     | 定位                             | 禁止放入根目录                                                                                                                                                                                                                                                                                      |
+| -------------------------------------------------------- | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `desktop/channels/`                                      | 多渠道通用编排层                 | 单一外部渠道（Telegram/Slack/飞书等）专属逻辑                                                                                                                                                                                                                                                       |
+| `desktop/host/`                                          | Electron 主进程宿主基础设施      | 具体业务域的 `ipc.mts`、`service.mts`、窗口/托盘/偏好能力                                                                                                                                                                                                                                           |
+| `frontend/src/app/`                                      | 顶层外壳、全局 Store、事件与路由 | 具体 UI 区域组件、样式表、区域 Hook 或数据模型                                                                                                                                                                                                                                                      |
+| `shared/`                                                | 核心跨端契约根入口               | 已建子域（`actions/`、`advisors/`、`agents/`、`branch-orchestration/`、`channels/`、`desktop/`、`desktop-rpc/`、`editor-extensions/`、`extensions/`、`git/`、`i18n/`、`lsp/`、`plugins/`、`providers/`、`run/`、`sessions/`、`terminal/`、`tickets/`、`tools/`、`ui-catalog/`、`workspace/`）内契约 |
+| `server/`                                                | 进程入口、组合根与核心存储       | 具体业务域模块（归入 `modules/` 或 `infra/`）                                                                                                                                                                                                                                                       |
+| `server/modules/channels/`                               | 服务端多渠道通用路由层           | 单一外部渠道专属收发、批处理或类型                                                                                                                                                                                                                                                                  |
+| `frontend/src/features/{chat,git,inspector,extensions}/` | 业务域入口与协调壳               | 已划分子域（如 `chat/{composer,hooks,transcript,...}`、`git/{files,history,multi-commit}`、`inspector/{settings,tools,artifacts}`、`extensions/{inheritance,mcp,picker,tool-bindings}`）内模块                                                                                                      |
 
 **建桶触发规则**：
+
 - 先找已有归属子目录再建文件；新业务域达到 **2 个不同逻辑类型文件**（如 `service` + `ipc`、组件 + Hook/helper）或任意目录出现 **≥ 3 个同前缀文件**时，直接建子目录。
 - 新增外部消息渠道必须独立建 `desktop/channels/<channel>/`。
 
 ## 二、4 层逻辑拆分与量化红线
 
 子目录内按逻辑类型分离职责，不把类型、纯工具和协议样板混入业务主流程：
+
 - **业务主模块**（`service.mts`、`adapter.mts`、`<domain>.tsx`）：主流程编排、状态流转与主视图。
 - **类型与常量**（`types.ts(mts)`、`*-types.mts`）：接口、DTO、Zod Schema、枚举与常量映射（不含可执行逻辑/IO）。
 - **辅助与纯逻辑**（`helpers.ts(mts)`、`format*.mts`、`*-codec.mts`、`*-policy.mts`、`exec.mts`）：无状态纯函数与底层命令封装。
 - **协议与适配**（`ipc.mts`、`server-client.mts`、`use-*.ts`、`router.tsx`）：IPC 绑定、事件分发、HTTP 封装与 Hook 桥接。
 
-**拆分红线**：
-- 业务模块目标 **≤ 350–400 行**（超过 400 行触发软告警，达到 `FILE_LINE_LIMITS` 报错）；单函数超过 120 行优先按职责拆出，严禁按行号机械切分。
+**三级行数治理与拆分红线**：
+
+- 业务模块目标 **≤ 350–400 行**，受 `import-boundaries.mts` 三级行数治理约束（可用 `tsx scripts/checks/import-boundaries.mts --report` 查看明细）：
+  - **Info 软提示（`> 400` 行）**：提示按职责审视拆分（跳过 `FILE_LINE_LIMITS` 已管控文件、测试、声明式豁免与 `scripts/`）。
+  - **Baseline 棘轮（`> 800` 行）**：禁止新增超过 800 行的业务模块；历史存量登记在 `LEGACY_LARGE_FILE_LIMITS` 中只减不增。
+  - **强制上限（`> 1200` 行）**：未登记的新文件超过 1200 行直接阻断；列入 `FILE_LINE_LIMITS` 的热点文件按各自上限强制报错。
+- 单函数超过 120 行优先按职责拆出，严禁按行号机械切分。
 - 业务主模块内出现 **> 3 个局部类型/Schema（或 > 40 行）** → 抽至 `types.*`；**> 2 个纯辅助函数（或 > 40 行）** → 抽至 `helpers.*`；协议绑定或子分支 **> 100 行** → 按分类拆分。
 
 ## 三、命名、门面与导入边界

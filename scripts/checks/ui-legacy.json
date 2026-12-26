@@ -1,0 +1,40 @@
+{
+  "rawCheckbox": {
+    "features/agents/dependencies.tsx": 2,
+    "features/agents/editor.tsx": 1,
+    "features/chat/genui/registry.tsx": 1,
+    "features/extensions/mcp/extension-form.tsx": 1,
+    "features/extensions/public-import.tsx": 1,
+    "features/git/branch-dialogs.tsx": 1,
+    "features/git/commit-area.tsx": 1,
+    "features/git/commit-dialogs.tsx": 1,
+    "features/git/history/worktree-remove-dialog.tsx": 1,
+    "features/git/multi-commit/inventory.tsx": 2,
+    "features/git/quick-commit-dialog.tsx": 1,
+    "features/inspector/settings/plugins/external-plugin-manager.tsx": 2,
+    "features/schedules/script-advanced.tsx": 1
+  },
+  "rawRadio": {
+    "features/chat/genui/registry.tsx": 1,
+    "features/git/commit-dialogs.tsx": 3,
+    "features/git/create-development-session.tsx": 2,
+    "features/git/history/worktree-remove-dialog.tsx": 2,
+    "features/git/multi-commit/inventory.tsx": 1
+  },
+  "rawFile": {
+    "features/extensions/markdown-extension-form.tsx": 1
+  },
+  "focusOutlineNone": {
+    "app/sidebar/sidebar.css": 1,
+    "components/code/monaco-vim-mode.css": 1,
+    "components/preview/file.css": 1,
+    "components/preview/pro-archive-pptx.css": 1,
+    "features/chat/chat.css": 1,
+    "features/extensions/inheritance/inheritance.css": 1,
+    "features/git/styles/board-and-files.css": 1,
+    "features/git/styles/workspace-shell.css": 1
+  },
+  "pluginRawSelect": {
+    "examples/plugins/notify-hub/src/client/index.tsx": 1
+  }
+}
