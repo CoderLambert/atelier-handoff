@@ -16,6 +16,44 @@ import type {
   OrchestrationWave,
 } from '#shared/branch-orchestration/index.js';
 import type { BranchOrchestrationRepository } from '#server/db/repositories/branch-orchestration.js';
+import type { BranchOrchestrationService } from '../service.js';
+
+export interface BranchWaveSchedulerOptions {
+  readonly repo: Pick<BranchOrchestrationRepository, 'listActiveWaves' | 'listTasksByWave'>;
+  readonly service: Pick<BranchOrchestrationService, 'pollCloudTasks'>;
+  readonly enabled?: boolean;
+  readonly nowMs?: () => number;
+  readonly activeIntervalMs?: number;
+  readonly backoffIntervalMs?: number;
+  readonly noChangeThreshold?: number;
+  readonly taskStaggerMs?: number;
+  readonly taskTimeoutMs?: number;
+  readonly stalledWithStopButtonMs?: number;
+  readonly stalledFrozenMs?: number;
+  readonly refreshCooldownMs?: number;
+  readonly onStateChanged?: (event: {
+    projectId: string;
+    waveId?: string;
+    reason: string;
+    unacknowledgedEventCount: number;
+  }) => void;
+}
+
+export const DEFAULT_ACTIVE_POLL_INTERVAL_MS = 15_000;
+export const DEFAULT_BACKOFF_POLL_INTERVAL_MS = 30_000;
+export const DEFAULT_NO_CHANGE_BACKOFF_THRESHOLD = 4;
+export const DEFAULT_TASK_STAGGER_MS = 200;
+export const DEFAULT_TASK_TIMEOUT_MS = 10_000;
+export const DEFAULT_STALLED_WITH_STOP_MS = 540_000; // 9 minutes
+export const DEFAULT_STALLED_FROZEN_MS = 180_000; // 3 minutes
+export const DEFAULT_REFRESH_COOLDOWN_MS = 6_000;
+
+export const SCHEDULABLE_STATUSES: ReadonlySet<BranchTaskStatus> = new Set([
+  'running',
+  'needs_approval',
+  'needs_human_auth',
+  'prefilled',
+]);
 
 export const ATTENTION_STATUSES: ReadonlySet<BranchTaskStatus> = new Set([
   'needs_approval',
@@ -224,4 +262,29 @@ export function buildActiveWaveSummary(options: {
     waves: waveSummaries,
     tasksByTabId,
   };
+}
+
+export function listSchedulableWavesForScheduler(options: {
+  repo: Pick<BranchOrchestrationRepository, 'listActiveWaves' | 'listTasksByWave'>;
+  taskRuntime: Map<string, TaskRuntimeTracker>;
+  nowMs: () => number;
+  filterProjectId?: string;
+}): Array<{ wave: OrchestrationWave; tasks: BranchTaskCard[] }> {
+  const { repo, taskRuntime, nowMs, filterProjectId } = options;
+  const waves = repo.listActiveWaves();
+  const out: Array<{ wave: OrchestrationWave; tasks: BranchTaskCard[] }> = [];
+  for (const wave of waves) {
+    if (filterProjectId && wave.projectId !== filterProjectId) continue;
+    const tasks = repo.listTasksByWave(wave.id).filter((task) => {
+      if (task.executor !== 'cloud-web') return false;
+      if (!task.cloudBinding?.tabId) return false;
+      if (!SCHEDULABLE_STATUSES.has(task.status)) return false;
+      const tracker = ensureTaskRuntimeTracker(taskRuntime, task, nowMs);
+      return !tracker.tabDetached;
+    });
+    if (tasks.length > 0) {
+      out.push({ wave, tasks });
+    }
+  }
+  return out;
 }

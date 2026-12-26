@@ -3,6 +3,7 @@
  * @implementation 区分人工接管暂停、标签失联与瞬态错误，根据摘要/状态/提交变化重置进度时钟，针对 4 类可操作状态及运行态卡死（长思考 9m / 冻结 3m）去重记录 ActionableEvent。
  * @updated 2026-12-26T15:35:00+08:00
  */
+import type { BranchOrchestrationService } from '../service.js';
 import type {
   ActionableEvent,
   BranchTaskCard,
@@ -178,4 +179,64 @@ export function processCloudTaskPollResult(
   }
 
   return changed;
+}
+
+export async function executeWavePoll(options: {
+  pollProcessorCtx: ProcessPollResultContext;
+  service: Pick<BranchOrchestrationService, 'pollCloudTasks'>;
+  inFlightWaves: Set<string>;
+  heavyOpsByProject: Map<string, number>;
+  noChangeRoundsByProject: Map<string, number>;
+  taskStaggerMs: number;
+  taskTimeoutMs: number;
+  emitChanged: (projectId: string, waveId: string | undefined, reason: string) => void;
+  wave: OrchestrationWave;
+  tasks: BranchTaskCard[];
+  signal: AbortSignal;
+}): Promise<boolean> {
+  const {
+    pollProcessorCtx,
+    service,
+    inFlightWaves,
+    heavyOpsByProject,
+    noChangeRoundsByProject,
+    taskStaggerMs,
+    taskTimeoutMs,
+    emitChanged,
+    wave,
+    tasks,
+    signal,
+  } = options;
+  if (inFlightWaves.has(wave.id)) return false;
+  inFlightWaves.add(wave.id);
+  try {
+    const isHeavy = (heavyOpsByProject.get(wave.projectId) ?? 0) > 0;
+    const response = await service.pollCloudTasks(
+      wave.projectId,
+      wave.id,
+      { taskIds: tasks.map((t) => t.id), captureThumbnails: false },
+      signal,
+      { includePrefilled: true, skipGitFetch: isHeavy, taskStaggerMs, taskTimeoutMs },
+    );
+    const taskById = new Map(response.detail.tasks.map((t) => [t.id, t]));
+    let anyChanged = false;
+    for (const res of response.results) {
+      const latestTask = taskById.get(res.taskId) ?? tasks.find((t) => t.id === res.taskId);
+      if (latestTask && processCloudTaskPollResult(pollProcessorCtx, wave, latestTask, res)) {
+        anyChanged = true;
+      }
+    }
+    if (anyChanged) {
+      noChangeRoundsByProject.set(wave.projectId, 0);
+      emitChanged(wave.projectId, wave.id, 'poll_changed');
+    } else {
+      noChangeRoundsByProject.set(
+        wave.projectId,
+        (noChangeRoundsByProject.get(wave.projectId) ?? 0) + 1,
+      );
+    }
+    return anyChanged;
+  } finally {
+    inFlightWaves.delete(wave.id);
+  }
 }

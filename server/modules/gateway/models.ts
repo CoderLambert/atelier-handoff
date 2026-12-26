@@ -141,3 +141,14 @@ export async function gatewayModels(
   result.models = [...catalog.values()];
   return result;
 }
+
+export function gatewayCatalogCacheKey(config: AppConfig): string {
+  return JSON.stringify([
+    config.gateway,
+    Boolean(config.managedGateway),
+    config.managedGatewayRouteId ?? '',
+    config.shuntEnabled !== false,
+    config.magpieEnabled === true,
+    config.providers ?? [],
+  ]);
+}

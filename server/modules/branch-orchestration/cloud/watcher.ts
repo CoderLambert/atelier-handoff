@@ -8,15 +8,15 @@ import type {
   BranchTaskStatus,
   CloudApprovalRequest,
 } from '#shared/branch-orchestration/index.js';
-import { LocalGit } from '#server/modules/git/index.js';
 import {
   parseSnapshotFirstRef,
   parseSnapshotUrl,
   type CloudSessionBrowserDriver,
   type CloudSessionProvider,
 } from '#server/modules/cloud-sessions/index.js';
-import { fetchRemoteBranch } from '../verification/isolated-exec.js';
 import {
+  capturePngThumbnail,
+  checkRemoteNewCommit,
   classifyBrowserPollError,
   detectEditableInputInFullSnap,
   detectStopButtonInFullSnap,
@@ -63,20 +63,6 @@ interface SettleTrackerEntry {
   stableSinceMs: number;
 }
 
-async function capturePngThumbnail(
-  driver: CloudSessionBrowserDriver,
-  tabId: string,
-  signal?: AbortSignal,
-): Promise<string | undefined> {
-  const shot = await driver.invoke(
-    { name: 'browser_take_screenshot', tabId, args: { type: 'png' } },
-    signal,
-  );
-  if (!shot.png) return undefined;
-  const candidate = `data:image/png;base64,${shot.png}`;
-  return candidate.length <= 4_000_000 ? candidate : undefined;
-}
-
 function makeOutcome(
   task: BranchTaskCard,
   overrides: Partial<Omit<PollCloudTaskOutcome, 'taskId' | 'branchName' | 'previousStatus'>> &
@@ -91,40 +77,6 @@ function makeOutcome(
     pendingApproval: null,
     ...overrides,
   };
-}
-
-async function checkRemoteNewCommit(
-  input: PollCloudTaskInput,
-  lastSettledCommit: string | undefined,
-): Promise<string | undefined> {
-  if (!input.repoPath || input.skipGitFetch) return undefined;
-  const { task } = input;
-  const remoteName = (input.remoteName ?? 'origin').trim();
-  const targetBranch = (task.cloudBinding?.remoteBranchName ?? task.branchName).trim();
-  try {
-    await fetchRemoteBranch({
-      repoPath: input.repoPath,
-      remoteName,
-      branchName: targetBranch,
-      signal: input.signal,
-    });
-    const git = await LocalGit.open(input.repoPath);
-    const remoteHead = await git.oid(`refs/remotes/${remoteName}/${targetBranch}`);
-    const knownCommit = task.gitState?.latestCommit ?? task.baseCommit;
-    const isInitialTurn = (task.cloudBinding?.turnCount ?? 0) <= 1;
-    const hasPresyncedAheadCommit =
-      Boolean(remoteHead) &&
-      Boolean(task.baseCommit) &&
-      remoteHead !== task.baseCommit &&
-      (task.gitState?.aheadOfParent ?? 0) > 0 &&
-      (isInitialTurn || (Boolean(lastSettledCommit) && remoteHead !== lastSettledCommit));
-    if (remoteHead && (remoteHead !== knownCommit || hasPresyncedAheadCommit)) {
-      return remoteHead;
-    }
-  } catch {
-    // Remote branch may not be pushed yet.
-  }
-  return undefined;
 }
 
 export function createCloudSessionWatcher(options?: { nowMs?: () => number }) {

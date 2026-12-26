@@ -6,58 +6,38 @@
 import type {
   ActionableEvent,
   ActiveBranchWaveSummaryResponse,
-  BranchTaskCard,
   BranchTaskRuntimeMeta,
-  BranchTaskStatus,
-  OrchestrationWave,
 } from '#shared/branch-orchestration/index.js';
-import type { BranchOrchestrationRepository } from '#server/db/repositories/branch-orchestration.js';
-import type { BranchOrchestrationService } from '../service.js';
-import { processCloudTaskPollResult } from './poll-processor.js';
+import { executeWavePoll } from './poll-processor.js';
 import {
+  DEFAULT_ACTIVE_POLL_INTERVAL_MS,
+  DEFAULT_BACKOFF_POLL_INTERVAL_MS,
+  DEFAULT_NO_CHANGE_BACKOFF_THRESHOLD,
+  DEFAULT_REFRESH_COOLDOWN_MS,
+  DEFAULT_STALLED_FROZEN_MS,
+  DEFAULT_STALLED_WITH_STOP_MS,
+  DEFAULT_TASK_STAGGER_MS,
+  DEFAULT_TASK_TIMEOUT_MS,
   buildActiveWaveSummary,
   countProjectAttention,
   ensureTaskRuntimeTracker,
   getTaskRuntimeMeta,
+  listSchedulableWavesForScheduler,
+  type BranchWaveSchedulerOptions,
   type TaskRuntimeTracker,
 } from './summary-events.js';
 
-export const DEFAULT_ACTIVE_POLL_INTERVAL_MS = 15_000;
-export const DEFAULT_BACKOFF_POLL_INTERVAL_MS = 30_000;
-export const DEFAULT_NO_CHANGE_BACKOFF_THRESHOLD = 4;
-export const DEFAULT_TASK_STAGGER_MS = 200;
-export const DEFAULT_TASK_TIMEOUT_MS = 10_000;
-export const DEFAULT_STALLED_WITH_STOP_MS = 540_000; // 9 minutes
-export const DEFAULT_STALLED_FROZEN_MS = 180_000; // 3 minutes
-export const DEFAULT_REFRESH_COOLDOWN_MS = 6_000;
-
-const SCHEDULABLE_STATUSES: ReadonlySet<BranchTaskStatus> = new Set([
-  'running',
-  'needs_approval',
-  'needs_human_auth',
-  'prefilled',
-]);
-
-export interface BranchWaveSchedulerOptions {
-  readonly repo: Pick<BranchOrchestrationRepository, 'listActiveWaves' | 'listTasksByWave'>;
-  readonly service: Pick<BranchOrchestrationService, 'pollCloudTasks'>;
-  readonly enabled?: boolean;
-  readonly nowMs?: () => number;
-  readonly activeIntervalMs?: number;
-  readonly backoffIntervalMs?: number;
-  readonly noChangeThreshold?: number;
-  readonly taskStaggerMs?: number;
-  readonly taskTimeoutMs?: number;
-  readonly stalledWithStopButtonMs?: number;
-  readonly stalledFrozenMs?: number;
-  readonly refreshCooldownMs?: number;
-  readonly onStateChanged?: (event: {
-    projectId: string;
-    waveId?: string;
-    reason: string;
-    unacknowledgedEventCount: number;
-  }) => void;
-}
+export type { BranchWaveSchedulerOptions };
+export {
+  DEFAULT_ACTIVE_POLL_INTERVAL_MS,
+  DEFAULT_BACKOFF_POLL_INTERVAL_MS,
+  DEFAULT_NO_CHANGE_BACKOFF_THRESHOLD,
+  DEFAULT_REFRESH_COOLDOWN_MS,
+  DEFAULT_STALLED_FROZEN_MS,
+  DEFAULT_STALLED_WITH_STOP_MS,
+  DEFAULT_TASK_STAGGER_MS,
+  DEFAULT_TASK_TIMEOUT_MS,
+};
 
 export function createBranchWaveScheduler(options: BranchWaveSchedulerOptions) {
   const enabled = options.enabled ?? process.env.ATELIER_BRANCH_WAVE_SCHEDULER !== '0';
@@ -108,25 +88,13 @@ export function createBranchWaveScheduler(options: BranchWaveSchedulerOptions) {
     });
   }
 
-  function listSchedulableWaves(
-    filterProjectId?: string,
-  ): Array<{ wave: OrchestrationWave; tasks: BranchTaskCard[] }> {
-    const waves = options.repo.listActiveWaves();
-    const out: Array<{ wave: OrchestrationWave; tasks: BranchTaskCard[] }> = [];
-    for (const wave of waves) {
-      if (filterProjectId && wave.projectId !== filterProjectId) continue;
-      const tasks = options.repo.listTasksByWave(wave.id).filter((task) => {
-        if (task.executor !== 'cloud-web') return false;
-        if (!task.cloudBinding?.tabId) return false;
-        if (!SCHEDULABLE_STATUSES.has(task.status)) return false;
-        const tracker = ensureTaskRuntimeTracker(taskRuntime, task, nowMs);
-        return !tracker.tabDetached;
-      });
-      if (tasks.length > 0) {
-        out.push({ wave, tasks });
-      }
-    }
-    return out;
+  function listSchedulableWaves(filterProjectId?: string) {
+    return listSchedulableWavesForScheduler({
+      repo: options.repo,
+      taskRuntime,
+      nowMs,
+      filterProjectId,
+    });
   }
 
   function getCurrentIntervalMs(projectId?: string): number {
@@ -174,51 +142,23 @@ export function createBranchWaveScheduler(options: BranchWaveSchedulerOptions) {
   }
 
   async function pollWave(
-    wave: OrchestrationWave,
-    tasks: BranchTaskCard[],
+    wave: Parameters<typeof executeWavePoll>[0]['wave'],
+    tasks: Parameters<typeof executeWavePoll>[0]['tasks'],
     signal: AbortSignal,
   ): Promise<boolean> {
-    if (inFlightWaves.has(wave.id)) return false;
-    inFlightWaves.add(wave.id);
-    try {
-      const isHeavy = (heavyOpsByProject.get(wave.projectId) ?? 0) > 0;
-      const response = await options.service.pollCloudTasks(
-        wave.projectId,
-        wave.id,
-        {
-          taskIds: tasks.map((t) => t.id),
-          captureThumbnails: false,
-        },
-        signal,
-        {
-          includePrefilled: true,
-          skipGitFetch: isHeavy,
-          taskStaggerMs,
-          taskTimeoutMs,
-        },
-      );
-      const taskById = new Map(response.detail.tasks.map((t) => [t.id, t]));
-      let anyChanged = false;
-      for (const res of response.results) {
-        const latestTask = taskById.get(res.taskId) ?? tasks.find((t) => t.id === res.taskId);
-        if (!latestTask) continue;
-        if (processCloudTaskPollResult(pollProcessorCtx, wave, latestTask, res)) {
-          anyChanged = true;
-        }
-      }
-      if (anyChanged) {
-        noChangeRoundsByProject.set(wave.projectId, 0);
-        emitChanged(wave.projectId, wave.id, 'poll_changed');
-      } else {
-        noChangeRoundsByProject.set(
-          wave.projectId,
-          (noChangeRoundsByProject.get(wave.projectId) ?? 0) + 1,
-        );
-      }
-      return anyChanged;
-    } finally {
-      inFlightWaves.delete(wave.id);
-    }
+    return executeWavePoll({
+      pollProcessorCtx,
+      service: options.service,
+      inFlightWaves,
+      heavyOpsByProject,
+      noChangeRoundsByProject,
+      taskStaggerMs,
+      taskTimeoutMs,
+      emitChanged,
+      wave,
+      tasks,
+      signal,
+    });
   }
 
   async function runOnce(filterProjectId?: string, filterWaveId?: string): Promise<void> {
