@@ -1,15 +1,21 @@
 /**
  * @file 云端会话快照归一化、审批指纹提取、停止按钮/可编辑输入框检测与轮询错误分类辅助模块。
  * @implementation 从 cloud-watcher.ts 拆出的纯函数集合，保持零状态、可独立单测，避免单文件超过架构行数基线。
- * @updated 2026-12-25T20:15:00-08:00
+ * @updated 2026-12-26T15:50:00+08:00
  */
 import { createHash } from 'node:crypto';
 import type {
+  BranchTaskCard,
   CloudApprovalAction,
   CloudApprovalRequest,
   CloudTaskPollErrorKind,
 } from '#shared/branch-orchestration/index.js';
-import type { CloudSessionProvider } from '#server/modules/cloud-sessions/index.js';
+import { LocalGit } from '#server/modules/git/index.js';
+import type {
+  CloudSessionBrowserDriver,
+  CloudSessionProvider,
+} from '#server/modules/cloud-sessions/index.js';
+import { fetchRemoteBranch } from '../verification/isolated-exec.js';
 
 const APPROVAL_LINE_PATTERN = /^\s*-\s*(button|menuitem)\s+"([^"]+)"(?:\s+\[[^\]]+\])*/i;
 
