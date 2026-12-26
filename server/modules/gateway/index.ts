@@ -1,10 +1,34 @@
 /**
  * @file gateway 领域模块根出口。
- * @implementation 统一向其他服务端领域模块暴露公共契约与用例入口。
- * @updated 2026-12-04T09:05:00Z
+ * @implementation 显式命名导出 gateway 自身公共服务、模型目录、托管中继与联网搜索门面，移除 providers 通配透传与全部 export *。
+ * @updated 2026-12-26T13:15:00Z
  */
-export * from '#server/modules/providers/index.js';
-export * from './managed/shunt-request-ids.js';
-export * from './models.js';
-export * from './search.js';
-export * from './service.js';
+export { openManagedShuntRequestIds } from './managed/shunt-request-ids.js';
+export { gatewayModelId, gatewayModels } from './models.js';
+export {
+  buildGeminiSearchThinkingConfig,
+  clearGatewaySearchCaches,
+  gatewaySearchArgs,
+  gatewaySearchTimeRangeSchema,
+  gatewaySearchTopicSchema,
+  gatewayToken,
+  HOSTED_SEARCH_TIMEOUT_MS,
+  isGoogleGroundingRedirectUrl,
+  listHostedSearchProviders,
+  pickFastestGeminiSearchModel,
+  pickLatestGeminiFlashModel,
+  rankSearchSources,
+  resolveSearchTarget,
+  searchGateway,
+  supportsDirectHostedSearch,
+  supportsMinimalOrOffThinking,
+  type GatewaySearchDiagnostics,
+  type GatewaySearchOptions,
+  type GatewaySearchResult,
+  type GatewaySearchSource,
+  type GatewaySearchTimeRange,
+  type GatewaySearchTopic,
+  type HostedSearchProviderEntry,
+  type RankSearchSourcesOptions,
+} from './search.js';
+export { createGatewayService, type GatewayConfigPatch, type GatewayService } from './service.js';
