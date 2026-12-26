@@ -1,7 +1,7 @@
 /**
  * @file 验证多宫格分支任务控制栏、按项目隔离布局、瞬态 SSE 联动与样式/无障碍静态契约（T3）。
  * @implementation 覆盖 projectId 级 gridLayout 隔离、tabId 任务绑定与语义徽章优先级、未处理计数点格式化，以及 events.ts / branch-wave-dialog.tsx / desktop-browser.tsx / browser.css 的静态护栏。
- * @updated 2026-12-23T05:58:00-08:00
+ * @updated 2026-12-25T19:12:00-08:00
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -12,6 +12,7 @@ import {
   formatAttentionBadge,
   readProjectGridLayout,
   resolveLiveGridDimensions,
+  resolveLiveGridPresentation,
   resolveSlotControlBarModel,
   writeProjectGridLayout,
   type GridLayoutMode,
@@ -169,4 +170,40 @@ test('resolveLiveGridDimensions scales "all" mode automatically across 2x1, 2x2,
   assert.deepEqual(resolveLiveGridDimensions('all', 6), { maxSlots: 6, cols: 3, rows: 2 });
   assert.deepEqual(resolveLiveGridDimensions('all', 8), { maxSlots: 8, cols: 3, rows: 3 });
   assert.deepEqual(resolveLiveGridDimensions('all', 12), { maxSlots: 9, cols: 3, rows: 3 });
+});
+
+test('T3: resolveLiveGridPresentation maximizes a single slot while preserving underlying gridLayout', () => {
+  const tabs = [
+    { id: 't1', title: 'T06' },
+    { id: 't2', title: 'T05' },
+    { id: 't3', title: 'T07' },
+  ];
+  const normal = resolveLiveGridPresentation(tabs, 't1', '2x2', null);
+  assert.equal(normal.isMaximized, false);
+  assert.equal(normal.maximizedTabId, null);
+  assert.equal(normal.liveGridTabs.length, 3);
+  assert.equal(normal.cols, 2);
+  assert.equal(normal.rows, 2);
+
+  const maximized = resolveLiveGridPresentation(tabs, 't1', '2x2', 't2');
+  assert.equal(maximized.isMaximized, true);
+  assert.equal(maximized.maximizedTabId, 't2');
+  assert.deepEqual(
+    maximized.liveGridTabs.map((t) => t.id),
+    ['t2'],
+  );
+  assert.equal(maximized.cols, 1);
+  assert.equal(maximized.rows, 1);
+
+  // Closed maximized tab falls back cleanly to normal multi-slot layout
+  const closedFallback = resolveLiveGridPresentation(tabs, 't1', '2x2', 't-closed');
+  assert.equal(closedFallback.isMaximized, false);
+  assert.equal(closedFallback.maximizedTabId, null);
+  assert.equal(closedFallback.liveGridTabs.length, 3);
+
+  // Single remaining tab exits maximized mode cleanly
+  const singleTab = resolveLiveGridPresentation([{ id: 't2', title: 'T05' }], 't2', '1x1', 't2');
+  assert.equal(singleTab.isMaximized, false);
+  assert.equal(singleTab.maximizedTabId, null);
+  assert.equal(singleTab.liveGridTabs.length, 0);
 });

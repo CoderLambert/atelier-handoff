@@ -1,10 +1,10 @@
 /**
  * @file 提供多宫格分支任务控制栏的状态推导、按项目隔离布局与未处理计数点格式化纯函数。
  * @implementation 按 projectId 隔离 1×1/2×1/2×2 网格布局；按 cloudBinding.tabId 映射任务状态与运行时元数据（tabDetached/pausedByHuman/stalled）为语义徽章色调，未绑定标签平滑回退普通浏览器标题。
- * @updated 2026-12-25T08:50:00-08:00
+ * @updated 2026-12-25T19:12:00-08:00
  */
 import type { ActiveWaveTaskSummary, BranchTaskStatus } from '@shared/branch-orchestration';
-import { MAX_DESKTOP_BROWSER_LIVE_SLOTS } from '@shared/desktop/browser';
+import { MAX_DESKTOP_BROWSER_LIVE_SLOTS, selectLiveGridTabs } from '@shared/desktop/browser';
 import type { CloudSessionLaunchResultItem } from '@shared/desktop/cloud-sessions';
 
 export type GridLayoutMode = '1x1' | '2x1' | '2x2' | 'all';
@@ -27,6 +27,43 @@ export function resolveLiveGridDimensions(
   if (clamped <= 4) return { maxSlots: clamped, cols: 2, rows: 2 };
   if (clamped <= 6) return { maxSlots: clamped, cols: 3, rows: 2 };
   return { maxSlots: clamped, cols: 3, rows: 3 };
+}
+
+export interface LiveGridPresentation<T extends { readonly id: string }> {
+  readonly isMaximized: boolean;
+  readonly maximizedTabId: string | null;
+  readonly liveGridTabs: readonly T[];
+  readonly cols: 1 | 2 | 3;
+  readonly rows: 1 | 2 | 3;
+}
+
+export function resolveLiveGridPresentation<T extends { readonly id: string }>(
+  tabs: readonly T[],
+  activeTabId: string | undefined,
+  effectiveGridLayout: GridLayoutMode,
+  maximizedTabId: string | null,
+): LiveGridPresentation<T> {
+  if (maximizedTabId && tabs.length >= 2) {
+    const target = tabs.find((tab) => tab.id === maximizedTabId);
+    if (target) {
+      return {
+        isMaximized: true,
+        maximizedTabId: target.id,
+        liveGridTabs: [target],
+        cols: 1,
+        rows: 1,
+      };
+    }
+  }
+  const dims = resolveLiveGridDimensions(effectiveGridLayout, tabs.length);
+  return {
+    isMaximized: false,
+    maximizedTabId: null,
+    liveGridTabs:
+      effectiveGridLayout === '1x1' ? [] : selectLiveGridTabs(tabs, activeTabId, dims.maxSlots),
+    cols: dims.cols,
+    rows: dims.rows,
+  };
 }
 
 export const CLOUD_SESSION_STATUS_I18N_KEY = {
