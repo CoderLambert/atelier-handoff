@@ -1,7 +1,7 @@
 /**
  * @file 验证单源 URL 安全守卫、浏览器分区端口隔离、Agent Origin 收口与下载安全边界。
  * @implementation 覆盖 Loopback/IPv6/云元数据对抗矩阵、无扩展分区的常驻 onBeforeRequest 拦截、browser_open_tab 预检与 window.open/will-navigate 间隙防护、browser_handle_dialog Origin 校验，以及下载危险扩展名、disposeByScope 异步竞态与 EEXIST 重试上限。
- * @updated 2026-12-26T00:00:00-06:00
+ * @updated 2026-12-26T01:58:00-06:00
  */
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
@@ -59,6 +59,9 @@ describe('shared/security/url-guard', () => {
       '127.255.255.254',
       '127.1',
       '0.0.0.0',
+      '0.0.0.1',
+      '0.1.2.3',
+      '[::ffff:0.0.0.1]',
       '2130706433',
       '0x7f000001',
       '::1',
@@ -206,6 +209,42 @@ describe('window-permissions isTrustedOriginUrl', () => {
     assert.equal(isTrustedOriginUrl('http://127.0.0.1:4321/app', undefined), false);
     assert.equal(isTrustedOriginUrl('not-a-valid-url', 'http://127.0.0.1:4321'), false);
     assert.equal(isTrustedOriginUrl('http://127.0.0.1:4321/app', 'http://127.0.0.1:4321'), true);
+  });
+
+  test('api-studio ssrf cloud-metadata matrix stays equivalent to shared/security/url-guard', async () => {
+    const { validateRequestUrlSafety } =
+      await import('../examples/plugins/api-studio/src/shared/ssrf.js');
+    const matrix = [
+      '169.254.169.254',
+      '169.254.0.1',
+      '100.100.100.200',
+      '2852039166',
+      '0xa9fea9fe',
+      'metadata.google.internal',
+      'metadata.goog',
+      'instance-data',
+      '[fd00:ec2::254]',
+      '[fe80::1]',
+      '[::ffff:169.254.169.254]',
+      '[::ffff:0:169.254.169.254]',
+      '[::169.254.169.254]',
+      '[64:ff9b::169.254.169.254]',
+      '[2002:a9fe:a9fe::1]',
+      'example.com',
+      '8.8.8.8',
+      '1.1.1.1',
+    ];
+    for (const host of matrix) {
+      const guardBlocked = isCloudMetadataIpOrHost(host);
+      const pluginResult = validateRequestUrlSafety(`http://${host}/`, {
+        blockCloudMetadata: true,
+      });
+      assert.equal(
+        !pluginResult.allowed,
+        guardBlocked,
+        `mismatch between url-guard (${guardBlocked}) and api-studio ssrf (${!pluginResult.allowed}) for ${host}`,
+      );
+    }
   });
 });
 

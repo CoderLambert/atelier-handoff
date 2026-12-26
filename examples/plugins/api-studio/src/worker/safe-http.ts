@@ -278,6 +278,11 @@ export async function pinnedFetch(
 }
 
 export interface SafeTransportOptions {
+  /**
+   * @internal Test-only mock fetch override. Production callers must omit this
+   * so requests always execute through DNS-pinned `pinnedFetch` (preventing
+   * DNS-rebinding TOCTOU).
+   */
   fetchImpl?: typeof fetch;
   blockCloudMetadata: boolean;
   dnsLookup?: DnsLookupFn;

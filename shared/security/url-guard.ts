@@ -185,16 +185,8 @@ function extractEmbeddedIpv4(
   if (h0 === 0 && h1 === 0 && h2 === 0 && h3 === 0 && h4 === 0xffff && h5 === 0) {
     return hextetsToIpv4(h6, h7);
   }
-  // IPv4-compatible IPv6 ::/96 (excluding :: and ::1)
-  if (
-    h0 === 0 &&
-    h1 === 0 &&
-    h2 === 0 &&
-    h3 === 0 &&
-    h4 === 0 &&
-    h5 === 0 &&
-    (h6 !== 0 || h7 > 1)
-  ) {
+  // IPv4-compatible IPv6 ::/96 (require non-zero upper 16 bits so ::2..::ffff stay non-IPv4)
+  if (h0 === 0 && h1 === 0 && h2 === 0 && h3 === 0 && h4 === 0 && h5 === 0 && h6 !== 0) {
     return hextetsToIpv4(h6, h7);
   }
   if (!options.includeTransitionPrefixes) return null;
@@ -217,8 +209,8 @@ function extractEmbeddedIpv4(
 }
 
 function isLoopbackIpv4(octets: Ipv4Octets): boolean {
-  const [a, b, c, d] = octets;
-  return a === 127 || (a === 0 && b === 0 && c === 0 && d === 0);
+  const [a] = octets;
+  return a === 127 || a === 0;
 }
 
 function isCloudMetadataIpv4(octets: Ipv4Octets): boolean {

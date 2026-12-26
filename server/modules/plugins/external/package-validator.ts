@@ -5,6 +5,7 @@
  */
 import { createHash } from 'node:crypto';
 import { isIP } from 'node:net';
+import { isCloudMetadataIpOrHost, isLoopbackOrLocalhostHost } from '#shared/security/url-guard.js';
 import { chmod, mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, posix } from 'node:path';
 import { AppError } from '#shared/errors.js';
@@ -138,15 +139,10 @@ function isDisallowedNetworkAllowlistHost(rawHostname: string): boolean {
     .replace(/\]$/, '')
     .replace(/\.$/, '');
   if (!host) return true;
-  if (
-    host === 'localhost' ||
-    host.endsWith('.localhost') ||
-    host.endsWith('.local') ||
-    host.endsWith('.internal') ||
-    host === 'metadata.google.internal' ||
-    host === 'metadata' ||
-    host === 'instance-data'
-  ) {
+  if (isLoopbackOrLocalhostHost(host) || isCloudMetadataIpOrHost(host)) {
+    return true;
+  }
+  if (host.endsWith('.local') || host.endsWith('.internal')) {
     return true;
   }
   const ipVersion = isIP(host);
@@ -154,7 +150,6 @@ function isDisallowedNetworkAllowlistHost(rawHostname: string): boolean {
     return isPrivateOrMetadataIpv4(host);
   }
   if (ipVersion === 6) {
-    if (host === '::' || host === '::1') return true;
     const mappedV4 = /^::(?:ffff:(?:0:)?)?(\d+\.\d+\.\d+\.\d+)$/u.exec(host);
     if (mappedV4?.[1]) return isPrivateOrMetadataIpv4(mappedV4[1]);
     const mappedHex = /^::(?:ffff:(?:0:)?)?([0-9a-f]{1,4}):([0-9a-f]{1,4})$/u.exec(host);
@@ -167,7 +162,6 @@ function isDisallowedNetworkAllowlistHost(rawHostname: string): boolean {
     }
     const firstHextet = Number.parseInt(host.split(':')[0] || '0', 16);
     if ((firstHextet & 0xfe00) === 0xfc00) return true; // fc00::/7 ULA
-    if ((firstHextet & 0xffc0) === 0xfe80) return true; // fe80::/10 link-local
     if ((firstHextet & 0xff00) === 0xff00) return true; // multicast
     if (host.startsWith('64:ff9b:') || host.startsWith('2002:')) return true;
     return false;

@@ -328,7 +328,9 @@ export function createBrowserControllerCore(host: BrowserHost, runtime: BrowserC
             const destination = siteUrl(details.url);
             const origins =
               restrictedOrigins ?? (!human.has(tab.id) ? tab.allowedOrigins : undefined);
-            if (agentAllowed && origins && !origins.includes(new URL(destination).origin)) return;
+            const fallbackOrigin = tryParseUrl(wc.getURL())?.origin;
+            const allowed = origins ?? (fallbackOrigin ? [fallbackOrigin] : []);
+            if (agentAllowed && !allowed.includes(new URL(destination).origin)) return;
             void loadTab(tab, destination, { httpReferrer: details.referrer }).catch(() =>
               state(projectId, tab),
             );

@@ -387,12 +387,14 @@ export function createBrowserDownloads(
       for (const transfer of matching) {
         transfer.disposed = true;
         transfers.delete(transfer.entry.id);
+        reservedPaths.delete(transfer.entry.path);
         transfer.item?.cancel();
       }
     },
     reset() {
       const active = [...transfers.values()];
       transfers.clear();
+      reservedPaths.clear();
       for (const transfer of active) {
         transfer.disposed = true;
         transfer.item?.cancel();
