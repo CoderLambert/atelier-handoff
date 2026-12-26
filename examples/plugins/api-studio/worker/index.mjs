@@ -11066,107 +11066,6 @@ var require_websocket_server = __commonJS({
   }
 });
 
-// examples/plugins/api-studio/src/worker/index.ts
-import { randomUUID as randomUUID5 } from "node:crypto";
-import { join } from "node:path";
-
-// examples/plugins/api-studio/src/shared/cases.ts
-function cloneRows(rows) {
-  if (!Array.isArray(rows)) return [];
-  return rows.map((row) => ({ ...row }));
-}
-function cloneBody(body) {
-  return {
-    ...body,
-    ...body.formRows ? { formRows: body.formRows.map((r) => ({ ...r })) } : {},
-    ...body.graphql ? { graphql: { ...body.graphql } } : {}
-  };
-}
-function cloneAssertions(assertions) {
-  if (!Array.isArray(assertions)) return [];
-  return assertions.map((a) => ({ ...a }));
-}
-function materializeEndpointForCase(baseEndpoint, testCase) {
-  return {
-    ...baseEndpoint,
-    pathParams: testCase.pathParams ? cloneRows(testCase.pathParams) : cloneRows(baseEndpoint.pathParams),
-    params: cloneRows(testCase.params),
-    headers: cloneRows(testCase.headers),
-    cookies: testCase.cookies ? cloneRows(testCase.cookies) : cloneRows(baseEndpoint.cookies),
-    body: cloneBody(testCase.body),
-    assertions: cloneAssertions(testCase.assertions),
-    expectedResponseStatus: testCase.expectedResponseStatus ?? baseEndpoint.expectedResponseStatus
-  };
-}
-function expandRunTargetsWithCases(endpoints, includeCases = true) {
-  const out = [];
-  for (const ep of endpoints) {
-    const cases = includeCases && Array.isArray(ep.cases) ? ep.cases : [];
-    if (cases.length === 0) {
-      out.push({ endpoint: ep });
-      continue;
-    }
-    for (const tc of cases) {
-      out.push({
-        endpoint: materializeEndpointForCase(ep, tc),
-        caseId: tc.id,
-        caseName: tc.name
-      });
-    }
-  }
-  return out;
-}
-
-// examples/plugins/api-studio/src/shared/load-test.ts
-var MAX_LOAD_TEST_REQUESTS = 200;
-var MAX_LOAD_TEST_CONCURRENCY = 20;
-var MAX_LOAD_TEST_DURATION_MS = 3e4;
-function clampLoadTestConfig(input) {
-  const rawTotal = typeof input?.totalRequests === "number" && Number.isFinite(input.totalRequests) ? Math.trunc(input.totalRequests) : 20;
-  const totalRequests = Math.max(1, Math.min(MAX_LOAD_TEST_REQUESTS, rawTotal));
-  const rawConc = typeof input?.concurrency === "number" && Number.isFinite(input.concurrency) ? Math.trunc(input.concurrency) : 5;
-  const concurrency = Math.max(1, Math.min(MAX_LOAD_TEST_CONCURRENCY, Math.min(totalRequests, rawConc)));
-  const rawTimeout = typeof input?.timeoutMs === "number" && Number.isFinite(input.timeoutMs) ? Math.trunc(input.timeoutMs) : 1e4;
-  const timeoutMs = Math.max(500, Math.min(MAX_LOAD_TEST_DURATION_MS, rawTimeout));
-  return { totalRequests, concurrency, timeoutMs };
-}
-function computePercentile(sortedAsc, p) {
-  if (sortedAsc.length === 0) return 0;
-  const idx = Math.min(
-    sortedAsc.length - 1,
-    Math.max(0, Math.ceil(p / 100 * sortedAsc.length) - 1)
-  );
-  return Math.round(sortedAsc[idx]);
-}
-function computeLatencyStats(params) {
-  const sorted = [...params.latenciesMs].sort((a, b) => a - b);
-  const completed = sorted.length;
-  const sum = sorted.reduce((acc, v) => acc + v, 0);
-  const safeDuration = Math.max(1, Math.round(params.totalDurationMs));
-  const rps = Math.round(completed / (safeDuration / 1e3) * 10) / 10;
-  return {
-    url: params.url,
-    method: params.method,
-    totalPlanned: params.totalPlanned,
-    completed,
-    concurrency: params.concurrency,
-    successCount: params.successCount,
-    errorCount: params.errorCount,
-    cancelled: params.cancelled,
-    totalDurationMs: safeDuration,
-    rps,
-    minMs: completed > 0 ? Math.round(sorted[0]) : 0,
-    avgMs: completed > 0 ? Math.round(sum / completed) : 0,
-    p50Ms: computePercentile(sorted, 50),
-    p90Ms: computePercentile(sorted, 90),
-    p95Ms: computePercentile(sorted, 95),
-    p99Ms: computePercentile(sorted, 99),
-    maxMs: completed > 0 ? Math.round(sorted[completed - 1]) : 0,
-    statusCounts: { ...params.statusCounts },
-    sampleErrors: params.sampleErrors.slice(0, 5)
-  };
-}
-
 // examples/plugins/api-studio/src/shared/types.ts
 var PLUGIN_ID = "community.api-studio";
 var MAX_HISTORY_ENTRIES = 50;
@@ -11221,941 +11120,554 @@ function createEmptyEndpoint(overrides) {
   };
 }
 
-// examples/plugins/api-studio/src/shared/graphql.ts
-var GRAPHQL_INTROSPECTION_QUERY = `query IntrospectionQuery {
-  __schema {
-    queryType { name }
-    mutationType { name }
-    subscriptionType { name }
-    types {
-      kind
-      name
-      description
-      fields(includeDeprecated: true) {
-        name
-        description
-        isDeprecated
-        deprecationReason
-        args {
-          name
-          description
-          type { ...TypeRef }
-          defaultValue
-        }
-        type { ...TypeRef }
-      }
-      inputFields {
-        name
-        description
-        type { ...TypeRef }
-        defaultValue
-      }
-      interfaces { ...TypeRef }
-      enumValues(includeDeprecated: true) {
-        name
-        description
-        isDeprecated
-        deprecationReason
-      }
-      possibleTypes { ...TypeRef }
-    }
-  }
-}
+// examples/plugins/api-studio/src/worker/credentials.ts
+import { randomUUID as randomUUID5 } from "node:crypto";
 
-fragment TypeRef on __Type {
-  kind
-  name
-  ofType {
-    kind
-    name
-    ofType {
-      kind
-      name
-      ofType {
-        kind
-        name
-        ofType {
-          kind
-          name
-          ofType {
-            kind
-            name
-            ofType {
-              kind
-              name
-              ofType {
-                kind
-                name
-              }
-            }
-          }
-        }
+// examples/plugins/api-studio/src/shared/template.ts
+var VAR_PATTERN = /\{\{\s*([a-zA-Z0-9_$.-]+)\s*\}\}/gu;
+var MAX_TEMPLATE_DEPTH = 5;
+function defaultUuid() {
+  if (typeof globalThis.crypto?.randomUUID === "function") {
+    return globalThis.crypto.randomUUID();
+  }
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/gu, (c) => {
+    const r = Math.floor(Math.random() * 16);
+    const v = c === "x" ? r : r & 3 | 8;
+    return v.toString(16);
+  });
+}
+function resolveBuiltin(name, ctx) {
+  const now = ctx.nowMs ? ctx.nowMs() : Date.now();
+  switch (name) {
+    case "$timestamp":
+      return String(Math.floor(now / 1e3));
+    case "$timestampMs":
+      return String(now);
+    case "$isoTimestamp":
+      return new Date(now).toISOString();
+    case "$uuid":
+    case "$guid":
+      return ctx.uuid ? ctx.uuid() : defaultUuid();
+    case "$randomInt":
+      return String(Math.floor(Math.random() * 1e4));
+    default:
+      return null;
+  }
+}
+function resolveTemplateString(input, ctx, maxDepth = MAX_TEMPLATE_DEPTH) {
+  if (!input || !input.includes("{{")) return input;
+  function expand(text, depth, stack) {
+    if (depth >= maxDepth || !text.includes("{{")) return text;
+    return text.replace(VAR_PATTERN, (fullMatch, rawName) => {
+      const name = rawName.trim();
+      const builtin = resolveBuiltin(name, ctx);
+      if (builtin !== null) return builtin;
+      if (stack.has(name)) {
+        return fullMatch;
+      }
+      if (!Object.prototype.hasOwnProperty.call(ctx.variables, name)) {
+        return fullMatch;
+      }
+      const nextVal = ctx.variables[name] ?? "";
+      if (!nextVal.includes("{{")) return nextVal;
+      const nextStack = new Set(stack);
+      nextStack.add(name);
+      return expand(nextVal, depth + 1, nextStack);
+    });
+  }
+  return expand(input, 0, /* @__PURE__ */ new Set());
+}
+var BRACE_PATH_PARAM_RE = /(?<!\{)\{([a-zA-Z_][a-zA-Z0-9_.-]*)\}(?!\})/gu;
+var COLON_PATH_PARAM_RE = /(?<=\/):([a-zA-Z_][a-zA-Z0-9_.-]*)(?=\/|$)/gu;
+function splitUrlParts(url) {
+  if (!url) return { origin: "", path: "", suffix: "" };
+  let suffixIdx = url.length;
+  const qIdx = url.indexOf("?");
+  const hIdx = url.indexOf("#");
+  if (qIdx >= 0 && qIdx < suffixIdx) suffixIdx = qIdx;
+  if (hIdx >= 0 && hIdx < suffixIdx) suffixIdx = hIdx;
+  const beforeSuffix = url.slice(0, suffixIdx);
+  const suffix = url.slice(suffixIdx);
+  const schemeIdx = beforeSuffix.indexOf("://");
+  if (schemeIdx >= 0) {
+    const slashIdx = beforeSuffix.indexOf("/", schemeIdx + 3);
+    if (slashIdx < 0) {
+      return { origin: beforeSuffix, path: "", suffix };
+    }
+    return {
+      origin: beforeSuffix.slice(0, slashIdx),
+      path: beforeSuffix.slice(slashIdx),
+      suffix
+    };
+  }
+  const leadingVarMatch = beforeSuffix.match(/^\{\{\s*[a-zA-Z0-9_$.-]+\s*\}\}/u);
+  if (leadingVarMatch) {
+    const prefixLen = leadingVarMatch[0].length;
+    return {
+      origin: beforeSuffix.slice(0, prefixLen),
+      path: beforeSuffix.slice(prefixLen),
+      suffix
+    };
+  }
+  return { origin: "", path: beforeSuffix, suffix };
+}
+function extractPathParamNames(url) {
+  const { path } = splitUrlParts(url);
+  if (!path) return [];
+  const matches = [];
+  for (const m of path.matchAll(BRACE_PATH_PARAM_RE)) {
+    if (m[1] && typeof m.index === "number") {
+      matches.push({ index: m.index, name: m[1] });
+    }
+  }
+  for (const m of path.matchAll(COLON_PATH_PARAM_RE)) {
+    if (m[1] && typeof m.index === "number") {
+      matches.push({ index: m.index, name: m[1] });
+    }
+  }
+  matches.sort((a, b) => a.index - b.index);
+  const seen = /* @__PURE__ */ new Set();
+  const names = [];
+  for (const item of matches) {
+    if (!seen.has(item.name)) {
+      seen.add(item.name);
+      names.push(item.name);
+    }
+  }
+  return names;
+}
+function syncPathParams(url, existing, docParams) {
+  const names = extractPathParamNames(url);
+  if (names.length === 0) return [];
+  const existingByKey = /* @__PURE__ */ new Map();
+  if (existing) {
+    for (const row of existing) {
+      if (row.key && !existingByKey.has(row.key)) {
+        existingByKey.set(row.key, row);
       }
     }
   }
-}`;
-function isTemplatePlaceholder(value) {
-  return /^\s*\{\{[^{}]+\}\}\s*$/u.test(value);
-}
-function isSensitiveGraphqlKey(key) {
-  return isSensitiveEnvKey(key) || isSensitiveQueryKey(key) || isSensitiveHeaderName(key);
-}
-function redactJsonValueRecursive(value, secretValues, depth = 0) {
-  if (depth > 12) return value;
-  if (typeof value === "string") {
-    return redactSecretsInString(value, secretValues);
-  }
-  if (Array.isArray(value)) {
-    return value.map((item) => redactJsonValueRecursive(item, secretValues, depth + 1));
-  }
-  if (value && typeof value === "object") {
-    const out = {};
-    for (const [k, v] of Object.entries(value)) {
-      if (isSensitiveGraphqlKey(k)) {
-        if (typeof v === "string" && isTemplatePlaceholder(v)) {
-          out[k] = v;
-        } else if (v !== null && v !== void 0 && v !== "") {
-          out[k] = REDACTED_VALUE;
-        } else {
-          out[k] = v;
-        }
-      } else {
-        out[k] = redactJsonValueRecursive(v, secretValues, depth + 1);
+  const docByKey = /* @__PURE__ */ new Map();
+  if (docParams) {
+    for (const p of docParams) {
+      if (p.in === "path" && p.name && !docByKey.has(p.name)) {
+        docByKey.set(p.name, p);
       }
     }
-    return out;
   }
-  return value;
-}
-var RAW_JSON_SENSITIVE_PAIR_RE = /("(?:[^"\\]*(?:\\.[^"\\]*)*)"\s*:\s*")((?:[^"\\]|\\.)*)("|$)/gu;
-function collectJsonSecretsRecursive(value, out, depth = 0) {
-  if (depth > 12 || !value || typeof value !== "object") return;
-  if (Array.isArray(value)) {
-    for (const item of value) collectJsonSecretsRecursive(item, out, depth + 1);
-    return;
-  }
-  for (const [k, v] of Object.entries(value)) {
-    if (isSensitiveGraphqlKey(k) && typeof v === "string") {
-      const t = v.trim();
-      if (t && !isTemplatePlaceholder(t)) out.push(t);
-    } else if (v && typeof v === "object") {
-      collectJsonSecretsRecursive(v, out, depth + 1);
-    }
-  }
-}
-function extractGraphqlVariableSecrets(rawVariables) {
-  if (!rawVariables || !rawVariables.trim()) return [];
-  const out = [];
-  try {
-    const parsed = JSON.parse(rawVariables);
-    collectJsonSecretsRecursive(parsed, out);
-    return out;
-  } catch {
-    for (const m of rawVariables.matchAll(RAW_JSON_SENSITIVE_PAIR_RE)) {
-      const prefix = m[1] ?? "";
-      const val = (m[2] ?? "").trim();
-      const keyMatch = /^"([^"]+)"/u.exec(prefix);
-      const key = keyMatch?.[1] ?? "";
-      if (key && isSensitiveGraphqlKey(key) && val && !isTemplatePlaceholder(val)) {
-        out.push(val);
-      }
-    }
-    return out;
-  }
-}
-function redactGraphqlVariablesString(rawVariables, secretValues = []) {
-  const trimmed = rawVariables.trim();
-  if (!trimmed) return "";
-  const preRedacted = redactSecretsInString(rawVariables, secretValues);
-  try {
-    const parsed = JSON.parse(preRedacted);
-    const redactedObj = redactJsonValueRecursive(parsed, secretValues);
-    return JSON.stringify(redactedObj, null, 2);
-  } catch {
-    return preRedacted.replace(
-      RAW_JSON_SENSITIVE_PAIR_RE,
-      (full, prefix, val, suffix) => {
-        const keyMatch = /^"([^"]+)"/u.exec(prefix);
-        const key = keyMatch?.[1] ?? "";
-        if (!key || !isSensitiveGraphqlKey(key)) return full;
-        if (!val || isTemplatePlaceholder(val)) return full;
-        return `${prefix}${REDACTED_VALUE}${suffix}`;
-      }
-    );
-  }
-}
-function redactGraphqlBodyConfig(config, secretValues = []) {
-  const query = redactSecretsInString(config?.query ?? "", secretValues);
-  const variables = config?.variables ? redactGraphqlVariablesString(config.variables, secretValues) : "";
-  const operationName = config?.operationName ? redactSecretsInString(config.operationName, secretValues) : void 0;
-  return {
-    query,
-    ...variables ? { variables } : {},
-    ...operationName ? { operationName } : {}
+  const normalizeParamType = (raw) => {
+    if (!raw) return void 0;
+    const lower = raw.trim().toLowerCase();
+    return PARAM_VALUE_TYPES.includes(lower) ? lower : void 0;
   };
-}
-function buildGraphqlRequestPayload(config, fallbackContent = "", resolve) {
-  const apply = (val) => resolve ? resolve(val) : val;
-  const rawQuery = config?.query ?? fallbackContent ?? "";
-  const query = apply(rawQuery);
-  const rawOpName = config?.operationName?.trim() ?? "";
-  const operationName = rawOpName ? apply(rawOpName).trim() : "";
-  const rawVars = config?.variables ?? "";
-  const resolvedVars = rawVars.trim() ? apply(rawVars).trim() : "";
-  let parsedVariables;
-  if (resolvedVars) {
-    try {
-      const parsed = JSON.parse(resolvedVars);
-      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-        return {
-          ok: false,
-          error: 'GraphQL variables must be a JSON object (e.g. {"id": "123"}).'
-        };
-      }
-      parsedVariables = parsed;
-    } catch (err) {
-      const detail = err instanceof Error ? err.message : String(err);
+  return names.map((name) => {
+    const prev = existingByKey.get(name);
+    const doc = docByKey.get(name);
+    const docType = normalizeParamType(doc?.type);
+    if (prev) {
       return {
-        ok: false,
-        error: `Invalid GraphQL variables JSON: ${detail}`
+        ...prev,
+        key: name,
+        required: prev.required ?? doc?.required ?? true,
+        ...prev.type ? {} : docType ? { type: docType } : {},
+        ...prev.description ? {} : doc?.description ? { description: doc.description } : {}
       };
     }
-  }
-  const payload = { query };
-  if (parsedVariables !== void 0) {
-    payload.variables = parsedVariables;
-  }
-  if (operationName) {
-    payload.operationName = operationName;
-  }
-  return {
-    ok: true,
-    payload,
-    json: JSON.stringify(payload)
-  };
-}
-function buildRedactedGraphqlPayload(config, fallbackContent = "", secretValues = []) {
-  const safeQuery = redactSecretsInString(config?.query ?? fallbackContent ?? "", secretValues);
-  const safeOpName = config?.operationName ? redactSecretsInString(config.operationName.trim(), secretValues) : "";
-  const safeVarsRaw = config?.variables ? redactGraphqlVariablesString(config.variables, secretValues) : "";
-  const payload = { query: safeQuery };
-  if (safeVarsRaw.trim()) {
-    try {
-      const parsed = JSON.parse(safeVarsRaw);
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-        payload.variables = parsed;
-      } else {
-        payload.variables = safeVarsRaw;
-      }
-    } catch {
-      payload.variables = safeVarsRaw;
-    }
-  }
-  if (safeOpName) {
-    payload.operationName = safeOpName;
-  }
-  return JSON.stringify(payload);
-}
-var MAX_SCHEMA_TYPES = 2e3;
-var MAX_FIELDS_PER_TYPE = 500;
-var MAX_ARGS_PER_FIELD = 100;
-var MAX_TYPE_REF_DEPTH = 8;
-var VALID_NAMED_KINDS = /* @__PURE__ */ new Set([
-  "SCALAR",
-  "OBJECT",
-  "INTERFACE",
-  "UNION",
-  "ENUM",
-  "INPUT_OBJECT"
-]);
-var VALID_ALL_KINDS = /* @__PURE__ */ new Set([
-  "SCALAR",
-  "OBJECT",
-  "INTERFACE",
-  "UNION",
-  "ENUM",
-  "INPUT_OBJECT",
-  "LIST",
-  "NON_NULL"
-]);
-function normalizeTypeRef(raw, depth = 0) {
-  if (depth >= MAX_TYPE_REF_DEPTH || !raw || typeof raw !== "object") return null;
-  const obj = raw;
-  const rawKind = typeof obj.kind === "string" ? obj.kind : "";
-  if (!VALID_ALL_KINDS.has(rawKind)) return null;
-  const kind = rawKind;
-  const name = typeof obj.name === "string" && obj.name.trim() ? obj.name.trim() : null;
-  const ofType = obj.ofType ? normalizeTypeRef(obj.ofType, depth + 1) : null;
-  if ((kind === "LIST" || kind === "NON_NULL") && !ofType) {
-    return { kind: "SCALAR", name: "Unknown" };
-  }
-  return { kind, name, ...ofType ? { ofType } : {} };
-}
-function normalizeInputValue(raw) {
-  if (!raw || typeof raw !== "object") return null;
-  const obj = raw;
-  const name = typeof obj.name === "string" ? obj.name.trim() : "";
-  if (!name) return null;
-  const type = normalizeTypeRef(obj.type);
-  if (!type) return null;
-  const description = typeof obj.description === "string" && obj.description.trim() ? obj.description.trim() : void 0;
-  const defaultValue = typeof obj.defaultValue === "string" ? obj.defaultValue : obj.defaultValue === null ? null : void 0;
-  return {
-    name,
-    type,
-    ...description ? { description } : {},
-    ...defaultValue !== void 0 ? { defaultValue } : {}
-  };
-}
-function normalizeField(raw) {
-  if (!raw || typeof raw !== "object") return null;
-  const obj = raw;
-  const name = typeof obj.name === "string" ? obj.name.trim() : "";
-  if (!name) return null;
-  const type = normalizeTypeRef(obj.type);
-  if (!type) return null;
-  const rawArgs = Array.isArray(obj.args) ? obj.args.slice(0, MAX_ARGS_PER_FIELD) : [];
-  const args = [];
-  for (const a of rawArgs) {
-    const parsed = normalizeInputValue(a);
-    if (parsed) args.push(parsed);
-  }
-  const description = typeof obj.description === "string" && obj.description.trim() ? obj.description.trim() : void 0;
-  const isDeprecated = Boolean(obj.isDeprecated);
-  const deprecationReason = isDeprecated && typeof obj.deprecationReason === "string" && obj.deprecationReason.trim() ? obj.deprecationReason.trim() : void 0;
-  return {
-    name,
-    type,
-    args,
-    ...description ? { description } : {},
-    ...isDeprecated ? { isDeprecated: true } : {},
-    ...deprecationReason ? { deprecationReason } : {}
-  };
-}
-function parseGraphqlIntrospection(input) {
-  let root = input;
-  if (typeof input === "string") {
-    const trimmed = input.trim();
-    if (!trimmed) {
-      return { ok: false, error: "Empty GraphQL introspection response." };
-    }
-    try {
-      root = JSON.parse(trimmed);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      return { ok: false, error: `Invalid introspection JSON: ${msg}` };
-    }
-  }
-  if (!root || typeof root !== "object") {
-    return { ok: false, error: "Introspection payload must be a JSON object." };
-  }
-  const record = root;
-  const dataObj = record.data && typeof record.data === "object" ? record.data : record;
-  const rawSchema = dataObj.__schema;
-  if (!rawSchema || typeof rawSchema !== "object") {
-    if (Array.isArray(record.errors) && record.errors.length > 0) {
-      const firstErr = record.errors[0];
-      const msg = typeof firstErr?.message === "string" ? firstErr.message : "Introspection query returned errors.";
-      return { ok: false, error: `GraphQL introspection error: ${msg}` };
-    }
+    const initialValue = doc?.example !== void 0 && doc.example !== "" ? String(doc.example) : doc?.defaultValue !== void 0 && doc.defaultValue !== "" ? String(doc.defaultValue) : "";
     return {
-      ok: false,
-      error: 'Response does not contain a GraphQL "__schema" object (introspection may be disabled on this endpoint).'
-    };
-  }
-  const schemaObj = rawSchema;
-  if (!Array.isArray(schemaObj.types)) {
-    return { ok: false, error: 'Invalid GraphQL "__schema": missing "types" array.' };
-  }
-  const extractNamed = (val) => {
-    if (!val || typeof val !== "object") return null;
-    const n = val.name;
-    return typeof n === "string" && n.trim() ? n.trim() : null;
-  };
-  const queryTypeName = extractNamed(schemaObj.queryType);
-  const mutationTypeName = extractNamed(schemaObj.mutationType);
-  const subscriptionTypeName = extractNamed(schemaObj.subscriptionType);
-  let truncated = schemaObj.types.length > MAX_SCHEMA_TYPES;
-  const rawTypes = schemaObj.types.slice(0, MAX_SCHEMA_TYPES);
-  const typeMap = /* @__PURE__ */ Object.create(null);
-  const userTypes = [];
-  for (const rt of rawTypes) {
-    if (!rt || typeof rt !== "object") continue;
-    const obj = rt;
-    const rawKind = typeof obj.kind === "string" ? obj.kind : "";
-    const name = typeof obj.name === "string" ? obj.name.trim() : "";
-    if (!name || name === "__proto__" || name === "constructor" || name === "prototype" || !VALID_NAMED_KINDS.has(rawKind)) {
-      continue;
-    }
-    const kind = rawKind;
-    const description = typeof obj.description === "string" && obj.description.trim() ? obj.description.trim() : void 0;
-    const rawFields = Array.isArray(obj.fields) ? obj.fields : [];
-    if (rawFields.length > MAX_FIELDS_PER_TYPE) truncated = true;
-    const fields = [];
-    for (const f of rawFields.slice(0, MAX_FIELDS_PER_TYPE)) {
-      const parsed = normalizeField(f);
-      if (parsed) fields.push(parsed);
-    }
-    const rawInputFields = Array.isArray(obj.inputFields) ? obj.inputFields : [];
-    if (rawInputFields.length > MAX_FIELDS_PER_TYPE) truncated = true;
-    const inputFields = [];
-    for (const f of rawInputFields.slice(0, MAX_FIELDS_PER_TYPE)) {
-      const parsed = normalizeInputValue(f);
-      if (parsed) inputFields.push(parsed);
-    }
-    const rawEnumValues = Array.isArray(obj.enumValues) ? obj.enumValues : [];
-    const enumValues = [];
-    for (const ev of rawEnumValues.slice(0, MAX_FIELDS_PER_TYPE)) {
-      if (!ev || typeof ev !== "object") continue;
-      const eObj = ev;
-      const eName = typeof eObj.name === "string" ? eObj.name.trim() : "";
-      if (!eName) continue;
-      const eDesc = typeof eObj.description === "string" && eObj.description.trim() ? eObj.description.trim() : void 0;
-      const eDep = Boolean(eObj.isDeprecated);
-      const eReason = eDep && typeof eObj.deprecationReason === "string" && eObj.deprecationReason.trim() ? eObj.deprecationReason.trim() : void 0;
-      enumValues.push({
-        name: eName,
-        ...eDesc ? { description: eDesc } : {},
-        ...eDep ? { isDeprecated: true } : {},
-        ...eReason ? { deprecationReason: eReason } : {}
-      });
-    }
-    const collectNamedRefs = (arr) => {
-      if (!Array.isArray(arr)) return [];
-      const names = [];
-      for (const item of arr.slice(0, MAX_ARGS_PER_FIELD)) {
-        const n = extractNamed(item);
-        if (n) names.push(n);
-      }
-      return names;
-    };
-    const parsedType = {
-      kind,
-      name,
-      ...description ? { description } : {},
-      fields,
-      inputFields,
-      enumValues,
-      interfaces: collectNamedRefs(obj.interfaces),
-      possibleTypes: collectNamedRefs(obj.possibleTypes)
-    };
-    typeMap[name] = parsedType;
-    if (!name.startsWith("__")) {
-      userTypes.push(parsedType);
-    }
-  }
-  userTypes.sort((a, b) => a.name.localeCompare(b.name));
-  const queries = queryTypeName && Object.prototype.hasOwnProperty.call(typeMap, queryTypeName) ? [...typeMap[queryTypeName]?.fields ?? []] : [];
-  const mutations = mutationTypeName && Object.prototype.hasOwnProperty.call(typeMap, mutationTypeName) ? [...typeMap[mutationTypeName]?.fields ?? []] : [];
-  const subscriptions = subscriptionTypeName && Object.prototype.hasOwnProperty.call(typeMap, subscriptionTypeName) ? [...typeMap[subscriptionTypeName]?.fields ?? []] : [];
-  const stats = {
-    totalTypes: userTypes.length,
-    queries: queries.length,
-    mutations: mutations.length,
-    subscriptions: subscriptions.length,
-    objects: userTypes.filter((t) => t.kind === "OBJECT").length,
-    inputs: userTypes.filter((t) => t.kind === "INPUT_OBJECT").length,
-    enums: userTypes.filter((t) => t.kind === "ENUM").length,
-    interfaces: userTypes.filter((t) => t.kind === "INTERFACE").length,
-    unions: userTypes.filter((t) => t.kind === "UNION").length,
-    scalars: userTypes.filter((t) => t.kind === "SCALAR").length
-  };
-  return {
-    ok: true,
-    schema: {
-      queryTypeName,
-      mutationTypeName,
-      subscriptionTypeName,
-      queries,
-      mutations,
-      subscriptions,
-      types: userTypes,
-      typeMap,
-      stats,
-      ...truncated ? { truncated: true } : {}
-    }
-  };
-}
-
-// examples/plugins/api-studio/src/shared/redaction.ts
-var SENSITIVE_HEADER_NAMES = /* @__PURE__ */ new Set([
-  "authorization",
-  "proxy-authorization",
-  "cookie",
-  "set-cookie",
-  "x-api-key",
-  "api-key",
-  "x-auth-token",
-  "x-access-token",
-  "x-apifox-token"
-]);
-var SENSITIVE_QUERY_KEYS = /* @__PURE__ */ new Set([
-  "api_key",
-  "apikey",
-  "token",
-  "access_token",
-  "secret",
-  "password",
-  "passwd",
-  "auth",
-  "key"
-]);
-function shellQuote(value) {
-  return `'${value.replace(/'/gu, `'\\''`)}'`;
-}
-function isSensitiveHeaderName(name) {
-  const lower = name.trim().toLowerCase();
-  if (SENSITIVE_HEADER_NAMES.has(lower)) return true;
-  return lower.includes("token") || lower.includes("secret") || lower.includes("api-key");
-}
-function isSensitiveQueryKey(name) {
-  return SENSITIVE_QUERY_KEYS.has(name.trim().toLowerCase());
-}
-var SENSITIVE_ENV_KEY_RE = /(?:^|[_-])(token|secret|password|passwd|pwd|api[_-]?key|private[_-]?key|access[_-]?key|credential|auth|bearer|cookie|jwt|signing[_-]?key)(?:$|[_-])/i;
-function isSensitiveEnvKey(name) {
-  const trimmed = name.trim();
-  if (!trimmed) return false;
-  const normalized = trimmed.replace(/([a-z0-9])([A-Z])/g, "$1_$2");
-  return isSensitiveQueryKey(trimmed) || SENSITIVE_ENV_KEY_RE.test(normalized);
-}
-function redactSecretsInString(text, secretValues) {
-  let clean = text;
-  const sorted = [...secretValues].map((v) => v.trim()).filter((v) => v.length >= 4).sort((a, b) => b.length - a.length);
-  for (const secret of sorted) {
-    clean = clean.split(secret).join(REDACTED_VALUE);
-  }
-  return clean;
-}
-function redactKeyValuePairs(segment, useBodyKeyRules = false) {
-  const checkSensitive = useBodyKeyRules ? isSensitiveBodyKey : isSensitiveQueryKey;
-  return segment.split("&").map((part) => {
-    const eq = part.indexOf("=");
-    if (eq <= 0) return part;
-    const k = part.slice(0, eq);
-    const v = part.slice(eq + 1);
-    if (/^\{\{[^{}]+\}\}$/.test(v.trim())) return part;
-    let decodedKey = k;
-    try {
-      decodedKey = decodeURIComponent(k);
-    } catch {
-    }
-    if (checkSensitive(decodedKey) || checkSensitive(k)) {
-      return `${k}=${REDACTED_VALUE}`;
-    }
-    return part;
-  }).join("&");
-}
-function redactUrl(rawUrl, secretValues = []) {
-  let result = redactSecretsInString(rawUrl, secretValues);
-  try {
-    const parsed = new URL(result);
-    let mutated = false;
-    for (const [k, v] of parsed.searchParams.entries()) {
-      if (isSensitiveQueryKey(k) && !/^\{\{[^{}]+\}\}$/.test(v.trim())) {
-        parsed.searchParams.set(k, REDACTED_VALUE);
-        mutated = true;
-      }
-    }
-    if (parsed.password) {
-      parsed.password = REDACTED_VALUE;
-      mutated = true;
-    } else if (parsed.username && !/^\{\{[^{}]+\}\}$/.test(parsed.username)) {
-      parsed.username = REDACTED_VALUE;
-      mutated = true;
-    }
-    if (parsed.hash && parsed.hash.length > 1) {
-      const rawHash = parsed.hash.slice(1);
-      const safeHash = redactKeyValuePairs(rawHash);
-      if (safeHash !== rawHash) {
-        parsed.hash = `#${safeHash}`;
-        mutated = true;
-      }
-    }
-    if (mutated) {
-      result = parsed.toString();
-    }
-  } catch {
-    let fallback = result.replace(
-      /(^[a-zA-Z][a-zA-Z0-9+.-]*:\/\/|^\/\/)([^\/?#@]+)@/,
-      (_m, scheme, userinfo) => {
-        const colonIdx = userinfo.indexOf(":");
-        if (colonIdx >= 0) {
-          const user = userinfo.slice(0, colonIdx);
-          return `${scheme}${user}:${REDACTED_VALUE}@`;
-        }
-        if (/^\{\{[^{}]+\}\}$/.test(userinfo.trim())) {
-          return `${scheme}${userinfo}@`;
-        }
-        return `${scheme}${REDACTED_VALUE}@`;
-      }
-    );
-    const hashIdx = fallback.indexOf("#");
-    let hashPart = "";
-    if (hashIdx >= 0) {
-      hashPart = "#" + redactKeyValuePairs(fallback.slice(hashIdx + 1));
-      fallback = fallback.slice(0, hashIdx);
-    }
-    const queryIdx = fallback.indexOf("?");
-    if (queryIdx >= 0) {
-      const queryPart = redactKeyValuePairs(fallback.slice(queryIdx + 1));
-      fallback = `${fallback.slice(0, queryIdx)}?${queryPart}`;
-    }
-    result = `${fallback}${hashPart}`;
-  }
-  return result;
-}
-function redactHeadersRecord(headers, secretValues = []) {
-  const out = {};
-  for (const [key, val] of Object.entries(headers)) {
-    if (isSensitiveHeaderName(key)) {
-      out[key] = REDACTED_VALUE;
-    } else {
-      out[key] = redactSecretsInString(val, secretValues);
-    }
-  }
-  return out;
-}
-function redactKeyValueRows(rows, mode, secretValues = []) {
-  return rows.map((row) => {
-    const sensitive = mode === "header" ? isSensitiveHeaderName(row.key) : isSensitiveQueryKey(row.key);
-    return {
-      ...row,
-      value: sensitive ? REDACTED_VALUE : redactSecretsInString(row.value, secretValues)
+      id: `path-${name}`,
+      key: name,
+      value: initialValue,
+      enabled: true,
+      required: doc?.required ?? true,
+      ...docType ? { type: docType } : {},
+      ...doc?.description ? { description: doc.description } : {}
     };
   });
 }
-function redactAssertions(assertions, secretValues = []) {
-  return assertions.map((a) => ({
-    ...a,
-    expected: redactSecretsInString(a.expected, secretValues),
-    actual: redactSecretsInString(a.actual, secretValues),
-    message: redactSecretsInString(a.message, secretValues)
-  }));
-}
-function redactSchemaViolations(violations, secretValues = []) {
-  return violations.map((v) => ({
-    ...v,
-    expected: redactSecretsInString(v.expected, secretValues),
-    actual: redactSecretsInString(v.actual, secretValues),
-    message: redactSecretsInString(v.message, secretValues)
-  }));
-}
-function redactExecutionResponse(response, secretValues = []) {
-  return {
-    ...response,
-    resolvedUrl: redactUrl(response.resolvedUrl, secretValues),
-    redactedCurl: response.redactedCurl ? redactSecretsInString(response.redactedCurl, secretValues) : void 0,
-    headers: redactHeadersRecord(response.headers, secretValues),
-    body: redactSecretsInString(response.body, secretValues),
-    error: response.error ? redactSecretsInString(response.error, secretValues) : void 0,
-    assertions: redactAssertions(response.assertions, secretValues),
-    schemaValidation: response.schemaValidation ? {
-      ...response.schemaValidation,
-      violations: redactSchemaViolations(response.schemaValidation.violations, secretValues)
-    } : void 0,
-    actualRequest: response.actualRequest ? redactActualRequestSnapshot(response.actualRequest, secretValues) : void 0
-  };
-}
-function redactEndpointForExternal(endpoint, secretValues = []) {
-  const auth = endpoint.auth.type === "bearer" ? {
-    type: "bearer",
-    token: endpoint.auth.token || endpoint.auth.hasStoredSecret ? REDACTED_VALUE : ""
-  } : endpoint.auth.type === "basic" ? {
-    type: "basic",
-    username: endpoint.auth.username,
-    password: endpoint.auth.password || endpoint.auth.hasStoredSecret ? REDACTED_VALUE : ""
-  } : endpoint.auth.type === "apikey" ? {
-    ...endpoint.auth,
-    value: endpoint.auth.value || endpoint.auth.hasStoredSecret ? REDACTED_VALUE : ""
-  } : endpoint.auth.type === "oauth2" ? {
-    ...endpoint.auth,
-    clientSecret: endpoint.auth.clientSecret || endpoint.auth.hasStoredSecret ? REDACTED_VALUE : ""
-  } : endpoint.auth.type === "inherit" ? { type: "inherit" } : { type: "none" };
-  return {
-    ...endpoint,
-    url: redactUrl(endpoint.url, secretValues),
-    ...endpoint.pathParams ? { pathParams: redactKeyValueRows(endpoint.pathParams, "query", secretValues) } : {},
-    params: redactKeyValueRows(endpoint.params, "query", secretValues),
-    headers: redactKeyValueRows(endpoint.headers, "header", secretValues),
-    auth,
-    body: {
-      ...endpoint.body,
-      content: redactBodyContent(
-        endpoint.body.content,
-        endpoint.body.mode === "form-urlencoded" ? "application/x-www-form-urlencoded" : endpoint.body.contentType,
-        secretValues
-      ),
-      formRows: endpoint.body.formRows ? redactKeyValueRows(endpoint.body.formRows, "query", secretValues) : void 0,
-      formDataRows: endpoint.body.formDataRows ? endpoint.body.formDataRows.map((row) => ({
-        ...row,
-        value: row.fieldType === "text" ? isSensitiveBodyKey(row.key) ? REDACTED_VALUE : redactSecretsInString(row.value, secretValues) : "",
-        base64Data: void 0
-      })) : void 0,
-      binary: endpoint.body.binary ? {
-        fileName: endpoint.body.binary.fileName,
-        mimeType: endpoint.body.binary.mimeType,
-        sizeBytes: endpoint.body.binary.sizeBytes
-      } : void 0,
-      graphql: endpoint.body.graphql ? redactGraphqlBodyConfig(endpoint.body.graphql, secretValues) : void 0
+function applyPathParamsToUrl(url, pathParams, resolveValue = (v) => v, encodePath = true) {
+  if (!url || !pathParams || pathParams.length === 0) return url;
+  const { origin, path, suffix } = splitUrlParts(url);
+  if (!path) return url;
+  const valueMap = /* @__PURE__ */ new Map();
+  for (const row of pathParams) {
+    if (!row.enabled || !row.key.trim()) continue;
+    const resolved = resolveValue(row.value);
+    if (resolved !== "") {
+      valueMap.set(row.key.trim(), resolved);
     }
+  }
+  if (valueMap.size === 0) return url;
+  const sanitizeRawPathSegment = (val) => {
+    const escaped = val.replace(/\?/gu, "%3F").replace(/#/gu, "%23").replace(/\r/gu, "%0D").replace(/\n/gu, "%0A").replace(/\\/gu, "%5C");
+    return escaped.split("/").filter((seg) => {
+      const norm = seg.replace(/%2e/giu, ".");
+      return norm !== "..";
+    }).join("/");
   };
+  const formatVal = (val) => encodePath ? encodeURIComponent(val) : sanitizeRawPathSegment(val);
+  let nextPath = path.replace(BRACE_PATH_PARAM_RE, (full, name) => {
+    const val = valueMap.get(name);
+    return val !== void 0 ? formatVal(val) : full;
+  });
+  nextPath = nextPath.replace(COLON_PATH_PARAM_RE, (full, name) => {
+    const val = valueMap.get(name);
+    return val !== void 0 ? formatVal(val) : full;
+  });
+  return `${origin}${nextPath}${suffix}`;
 }
-function buildRedactedCurl(endpoint, resolvedUrl, secretValues = []) {
-  const safeUrl = redactUrl(resolvedUrl || endpoint.url, secretValues);
-  const parts = ["curl", "-X", endpoint.method, shellQuote(safeUrl)];
-  const headerMap = /* @__PURE__ */ new Map();
-  for (const h of endpoint.headers) {
-    if (!h.enabled || !h.key.trim()) continue;
-    headerMap.set(
-      h.key.trim(),
-      isSensitiveHeaderName(h.key) ? REDACTED_VALUE : redactSecretsInString(h.value, secretValues)
-    );
-  }
-  if (endpoint.auth.type === "bearer" && (endpoint.auth.token || endpoint.auth.hasStoredSecret)) {
-    headerMap.set("Authorization", REDACTED_VALUE);
-  } else if (endpoint.auth.type === "basic" && (endpoint.auth.username || endpoint.auth.password || endpoint.auth.hasStoredSecret)) {
-    headerMap.set("Authorization", REDACTED_VALUE);
-  } else if (endpoint.auth.type === "apikey" && endpoint.auth.in === "header" && endpoint.auth.key) {
-    headerMap.set(endpoint.auth.key, REDACTED_VALUE);
-  } else if (endpoint.auth.type === "oauth2" && (endpoint.auth.hasAccessToken || endpoint.auth.clientId)) {
-    headerMap.set("Authorization", REDACTED_VALUE);
-  }
-  for (const [key, val] of headerMap.entries()) {
-    parts.push("-H", shellQuote(`${key}: ${val}`));
-  }
-  if (endpoint.body.mode === "graphql") {
-    const safeGql = buildRedactedGraphqlPayload(
-      endpoint.body.graphql,
-      endpoint.body.content,
-      secretValues
-    );
-    if (![...headerMap.keys()].some((k) => k.toLowerCase() === "content-type")) {
-      parts.push("-H", shellQuote("Content-Type: application/json"));
+
+// shared/plugins/worker-sdk/host-bridge.ts
+var DEFAULT_HOST_CALL_TIMEOUT_MS = 15e3;
+function resolveDefaultTimeout(options) {
+  if (options?.respectEnvTimeout) {
+    const envVal = Number(process.env.ATELIER_WORKER_HOST_CALL_TIMEOUT_MS);
+    if (Number.isFinite(envVal) && envVal >= 50 && envVal <= 3e5) {
+      return Math.trunc(envVal);
     }
-    parts.push("--data-raw", shellQuote(safeGql));
-  } else if (endpoint.body.mode === "json" || endpoint.body.mode === "text" || endpoint.body.mode === "raw") {
-    if (endpoint.body.content) {
-      if (endpoint.body.mode === "json" && ![...headerMap.keys()].some((k) => k.toLowerCase() === "content-type")) {
-        parts.push("-H", shellQuote("Content-Type: application/json"));
+  }
+  return Math.max(10, Math.trunc(options?.timeoutMs ?? DEFAULT_HOST_CALL_TIMEOUT_MS));
+}
+function createCodedError(message, code) {
+  const err = new Error(message);
+  if (code) err.code = code;
+  return err;
+}
+function createWorkerHostBridge(options) {
+  const pending = /* @__PURE__ */ new Map();
+  const prefix = options?.idPrefix?.trim() || "plugin-hc";
+  const defaultTimeoutMs = resolveDefaultTimeout(options);
+  let seq = 0;
+  let disposed = false;
+  const sendMessage = (msg) => {
+    if (options?.send) {
+      options.send(msg);
+      return true;
+    }
+    if (typeof process.send === "function") {
+      process.send(msg);
+      return true;
+    }
+    return false;
+  };
+  return {
+    hostCall(service, method, params = {}, timeoutMsOverride) {
+      if (disposed) {
+        return Promise.reject(createCodedError("Host bridge is disposed.", "IPC_DISCONNECTED"));
       }
-      const safeBody = redactBodyContent(
-        endpoint.body.content,
-        endpoint.body.mode === "json" ? "application/json" : endpoint.body.contentType,
-        secretValues
-      );
-      parts.push("--data-raw", shellQuote(safeBody));
-    }
-  } else if (endpoint.body.mode === "form-urlencoded" && endpoint.body.formRows?.length) {
-    const enabled = endpoint.body.formRows.filter((r) => r.enabled && r.key.trim());
-    if (enabled.length > 0) {
-      const encoded = enabled.map(
-        (r) => `${encodeURIComponent(r.key)}=${encodeURIComponent(
-          isSensitiveBodyKey(r.key) ? REDACTED_VALUE : redactSecretsInString(r.value, secretValues)
-        )}`
-      ).join("&");
-      parts.push("-H", shellQuote("Content-Type: application/x-www-form-urlencoded"));
-      parts.push("--data-raw", shellQuote(encoded));
-    }
-  } else if (endpoint.body.mode === "form-data" && endpoint.body.formDataRows?.length) {
-    const enabled = endpoint.body.formDataRows.filter((r) => r.enabled && r.key.trim());
-    for (const r of enabled) {
-      if (r.fieldType === "file") {
-        const fname = (r.fileName || "file.bin").replace(/[\r\n"';]/gu, "_");
-        parts.push("-F", shellQuote(`${r.key.trim()}=@${fname}`));
+      const timeoutMs = typeof timeoutMsOverride === "number" && Number.isFinite(timeoutMsOverride) ? Math.max(10, Math.trunc(timeoutMsOverride)) : defaultTimeoutMs;
+      const id = `${prefix}-${++seq}`;
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          const entry = pending.get(id);
+          if (!entry) return;
+          pending.delete(id);
+          entry.reject(
+            createCodedError(
+              `Host call "${service}.${method}" timed out after ${timeoutMs}ms.`,
+              "HOST_CALL_TIMEOUT"
+            )
+          );
+        }, timeoutMs);
+        timer.unref?.();
+        pending.set(id, {
+          resolve: (value) => resolve(value),
+          reject,
+          timer
+        });
+        try {
+          const sent = sendMessage({ kind: "host-call", id, service, method, params });
+          if (!sent) {
+            clearTimeout(timer);
+            pending.delete(id);
+            reject(
+              createCodedError(
+                `Host IPC channel is unavailable for "${service}.${method}".`,
+                "IPC_DISCONNECTED"
+              )
+            );
+          }
+        } catch (err) {
+          clearTimeout(timer);
+          pending.delete(id);
+          reject(err instanceof Error ? err : new Error(String(err)));
+        }
+      });
+    },
+    emitEvent(event, payload) {
+      if (disposed) return;
+      sendMessage({ kind: "worker.event", event, payload });
+    },
+    handleHostResult(msg) {
+      const entry = pending.get(msg.id);
+      if (!entry) return;
+      clearTimeout(entry.timer);
+      pending.delete(msg.id);
+      if (msg.ok) {
+        entry.resolve(msg.result);
       } else {
-        const val = isSensitiveBodyKey(r.key) ? REDACTED_VALUE : redactSecretsInString(r.value, secretValues);
-        parts.push("-F", shellQuote(`${r.key.trim()}=${val}`));
+        entry.reject(createCodedError(msg.error?.message || "Host service error", msg.error?.code));
+      }
+    },
+    dispose(reason = "Host bridge disconnected.") {
+      disposed = true;
+      const err = createCodedError(reason, "IPC_DISCONNECTED");
+      for (const [id, entry] of Array.from(pending.entries())) {
+        clearTimeout(entry.timer);
+        pending.delete(id);
+        entry.reject(err);
       }
     }
-  } else if (endpoint.body.mode === "binary" && endpoint.body.binary?.fileName) {
-    if (endpoint.body.binary.mimeType && ![...headerMap.keys()].some((k) => k.toLowerCase() === "content-type")) {
-      parts.push("-H", shellQuote(`Content-Type: ${endpoint.body.binary.mimeType}`));
-    }
-    const fname = endpoint.body.binary.fileName.replace(/[\r\n"';]/gu, "_");
-    parts.push("--data-binary", shellQuote(`@${fname}`));
-  }
-  return parts.join(" ");
-}
-var MAX_ACTUAL_REQUEST_BODY_CHARS = 64 * 1024;
-function parseOutboundCookieHeader(cookieHeader) {
-  if (!cookieHeader || !cookieHeader.trim()) return [];
-  const cookies2 = [];
-  for (const part of cookieHeader.split(";")) {
-    const trimmed = part.trim();
-    if (!trimmed) continue;
-    const eq = trimmed.indexOf("=");
-    const name = (eq >= 0 ? trimmed.slice(0, eq) : trimmed).trim();
-    if (!name) continue;
-    cookies2.push({
-      name,
-      value: REDACTED_VALUE
-    });
-  }
-  return cookies2;
-}
-function isSensitiveBodyKey(key) {
-  return isSensitiveHeaderName(key) || isSensitiveQueryKey(key) || isSensitiveEnvKey(key);
-}
-function redactOutboundJsonValue(value, depth = 0) {
-  if (value === null || typeof value !== "object") return value;
-  if (depth > 8) return "[Truncated]";
-  if (Array.isArray(value)) {
-    return value.map((item) => redactOutboundJsonValue(item, depth + 1));
-  }
-  const out = {};
-  for (const [k, v] of Object.entries(value)) {
-    if (isSensitiveBodyKey(k)) {
-      out[k] = REDACTED_VALUE;
-    } else {
-      out[k] = redactOutboundJsonValue(v, depth + 1);
-    }
-  }
-  return out;
-}
-function redactBodyContent(body, contentType, secretValues = []) {
-  if (!body) return "";
-  return redactActualRequestBody(body, contentType, secretValues).body ?? "";
-}
-function redactActualRequestBody(body, contentType, secretValues) {
-  if (body === void 0) return {};
-  let safe = redactSecretsInString(body, secretValues);
-  if (contentType && contentType.toLowerCase().includes("application/x-www-form-urlencoded")) {
-    safe = redactKeyValuePairs(safe, true);
-  } else {
-    const trimmed = safe.trim();
-    let parsedOk = false;
-    if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
-      try {
-        const parsed = JSON.parse(safe);
-        safe = JSON.stringify(redactOutboundJsonValue(parsed), null, 2);
-        parsedOk = true;
-      } catch {
-        parsedOk = false;
-      }
-    }
-    if (!parsedOk) {
-      safe = safe.replace(
-        /(^|[&\s])([a-zA-Z0-9_.-]+)=([^&\s]+)/gu,
-        (full, prefix, key) => isSensitiveBodyKey(key) ? `${prefix}${key}=${REDACTED_VALUE}` : full
-      );
-      safe = safe.replace(
-        /"([a-zA-Z0-9_.-]+)"(\s*:\s*)"((?:\\.|[^"\\])*)"/gu,
-        (full, key, sep) => isSensitiveBodyKey(key) ? `"${key}"${sep}"${REDACTED_VALUE}"` : full
-      );
-      safe = safe.replace(
-        /"([a-zA-Z0-9_.-]+)"(\s*:\s*)"([^"\r\n]*)$/gu,
-        (full, key, sep) => isSensitiveBodyKey(key) ? `"${key}"${sep}"${REDACTED_VALUE}` : full
-      );
-    }
-  }
-  if (safe.length > MAX_ACTUAL_REQUEST_BODY_CHARS) {
-    return {
-      body: safe.slice(0, MAX_ACTUAL_REQUEST_BODY_CHARS),
-      bodyTruncated: true
-    };
-  }
-  return { body: safe };
-}
-function buildRedactedActualRequest(input) {
-  const secrets = input.secretValues ?? [];
-  let cookieHeader;
-  let contentType;
-  for (const [k, v] of Object.entries(input.headers)) {
-    const lower = k.toLowerCase();
-    if (lower === "cookie") cookieHeader = v;
-    if (lower === "content-type") contentType = v;
-  }
-  const redactedBody = redactActualRequestBody(input.body, contentType, secrets);
-  return {
-    method: input.method,
-    url: redactUrl(input.url, secrets),
-    headers: redactHeadersRecord(input.headers, secrets),
-    cookies: parseOutboundCookieHeader(cookieHeader),
-    ...redactedBody.body !== void 0 ? { body: redactedBody.body } : {},
-    ...redactedBody.bodyTruncated ? { bodyTruncated: true } : {}
-  };
-}
-function redactActualRequestSnapshot(snapshot, secretValues = []) {
-  const contentType = Object.entries(snapshot.headers).find(
-    ([k]) => k.toLowerCase() === "content-type"
-  )?.[1];
-  const redactedBody = redactActualRequestBody(snapshot.body, contentType, secretValues);
-  return {
-    method: snapshot.method,
-    url: redactUrl(snapshot.url, secretValues),
-    headers: redactHeadersRecord(snapshot.headers, secretValues),
-    cookies: snapshot.cookies.map((c) => ({
-      name: c.name,
-      value: REDACTED_VALUE
-    })),
-    ...redactedBody.body !== void 0 ? { body: redactedBody.body } : {},
-    ...snapshot.bodyTruncated || redactedBody.bodyTruncated ? { bodyTruncated: true } : {}
   };
 }
 
-// examples/plugins/api-studio/src/shared/test-data.ts
-var MAX_TEST_DATASET_ROWS = 100;
-var MAX_TEST_DATASET_BYTES = 512 * 1024;
-function collectBaseSecretKeys(baseEnv) {
-  const set = /* @__PURE__ */ new Set();
-  if (!baseEnv) return set;
-  for (const v of baseEnv.variables) {
-    if (v.secret && v.key.trim()) set.add(v.key.trim());
+// shared/security/url-guard.ts
+var CLOUD_METADATA_HOSTNAMES = /* @__PURE__ */ new Set([
+  "metadata.google.internal",
+  "metadata.goog",
+  "metadata",
+  "instance-data",
+  "instance-data.ec2.internal"
+]);
+function normalizeHost(rawHost) {
+  const trimmed = rawHost.trim().toLowerCase();
+  if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+    return trimmed.slice(1, -1);
   }
-  return set;
+  return trimmed.replace(/\.+$/u, "");
 }
-function extractDatasetRowSecretValues(row, baseEnv) {
-  const baseSecretKeys = collectBaseSecretKeys(baseEnv);
-  const secrets = [];
-  for (const [k, v] of Object.entries(row)) {
-    if ((isSensitiveEnvKey(k) || baseSecretKeys.has(k.trim())) && v && v.length >= 4) {
-      secrets.push(v);
+function parseIpv4Part(part) {
+  if (!part) return null;
+  if (/^0x[0-9a-f]+$/iu.test(part)) {
+    const value = Number.parseInt(part.slice(2), 16);
+    return Number.isSafeInteger(value) ? value : null;
+  }
+  if (/^0[0-7]+$/u.test(part)) {
+    const value = Number.parseInt(part, 8);
+    return Number.isSafeInteger(value) ? value : null;
+  }
+  if (/^\d+$/u.test(part)) {
+    const value = Number.parseInt(part, 10);
+    return Number.isSafeInteger(value) ? value : null;
+  }
+  return null;
+}
+function parseStrictDottedIpv4(host) {
+  const parts = host.split(".");
+  if (parts.length !== 4) return null;
+  const nums = [];
+  for (const part of parts) {
+    if (!/^\d{1,3}$/u.test(part)) return null;
+    const value = Number.parseInt(part, 10);
+    if (value < 0 || value > 255) return null;
+    nums.push(value);
+  }
+  const [a, b, c, d] = nums;
+  if (a === void 0 || b === void 0 || c === void 0 || d === void 0) return null;
+  return [a, b, c, d];
+}
+function parseIpv4Octets(host) {
+  if (!host || host.includes(":")) return null;
+  const parts = host.split(".");
+  if (parts.length < 1 || parts.length > 4) return null;
+  const values = [];
+  for (const part of parts) {
+    const parsed = parseIpv4Part(part);
+    if (parsed === null || parsed < 0) return null;
+    values.push(parsed);
+  }
+  const last = values[values.length - 1];
+  if (last === void 0) return null;
+  if (values.length === 1) {
+    if (last > 4294967295) return null;
+    return [last >>> 24 & 255, last >>> 16 & 255, last >>> 8 & 255, last & 255];
+  }
+  for (let index = 0; index < values.length - 1; index++) {
+    const octet = values[index];
+    if (octet === void 0 || octet > 255) return null;
+  }
+  if (values.length === 2) {
+    const a2 = values[0];
+    if (a2 === void 0 || last > 16777215) return null;
+    return [a2, last >>> 16 & 255, last >>> 8 & 255, last & 255];
+  }
+  if (values.length === 3) {
+    const a2 = values[0];
+    const b2 = values[1];
+    if (a2 === void 0 || b2 === void 0 || last > 65535) return null;
+    return [a2, b2, last >>> 8 & 255, last & 255];
+  }
+  const [a, b, c, d] = values;
+  if (a === void 0 || b === void 0 || c === void 0 || d === void 0 || d > 255) {
+    return null;
+  }
+  return [a, b, c, d];
+}
+function parseHextetGroups(segment) {
+  if (!segment) return [];
+  const rawGroups = segment.split(":");
+  const groups = [];
+  for (let index = 0; index < rawGroups.length; index++) {
+    const group = rawGroups[index];
+    if (group === void 0 || group === "") return null;
+    if (index === rawGroups.length - 1 && group.includes(".")) {
+      const ipv4 = parseStrictDottedIpv4(group);
+      if (!ipv4) return null;
+      groups.push((ipv4[0] << 8 | ipv4[1]) & 65535);
+      groups.push((ipv4[2] << 8 | ipv4[3]) & 65535);
+    } else {
+      if (!/^[0-9a-f]{1,4}$/iu.test(group)) return null;
+      groups.push(Number.parseInt(group, 16));
     }
   }
-  return secrets;
+  return groups;
 }
-function extractDatasetRowSecretKeys(row, baseEnv) {
-  const baseSecretKeys = collectBaseSecretKeys(baseEnv);
-  const keys = [];
-  for (const k of Object.keys(row)) {
-    const trimmed = k.trim();
-    if (trimmed && (isSensitiveEnvKey(trimmed) || baseSecretKeys.has(trimmed))) {
-      keys.push(trimmed);
+function parseIpv6Hextets(host) {
+  const withoutZone = host.split("%")[0] ?? "";
+  if (!withoutZone || !withoutZone.includes(":")) return null;
+  const halves = withoutZone.split("::");
+  if (halves.length > 2) return null;
+  let expanded;
+  if (halves.length === 2) {
+    const left = parseHextetGroups(halves[0] ?? "");
+    const right = parseHextetGroups(halves[1] ?? "");
+    if (!left || !right) return null;
+    const missing = 8 - (left.length + right.length);
+    if (missing < 1) return null;
+    expanded = [...left, ...new Array(missing).fill(0), ...right];
+  } else {
+    const parsed = parseHextetGroups(withoutZone);
+    if (!parsed || parsed.length !== 8) return null;
+    expanded = parsed;
+  }
+  const [h0, h1, h2, h3, h4, h5, h6, h7] = expanded;
+  if (h0 === void 0 || h1 === void 0 || h2 === void 0 || h3 === void 0 || h4 === void 0 || h5 === void 0 || h6 === void 0 || h7 === void 0) {
+    return null;
+  }
+  return [h0, h1, h2, h3, h4, h5, h6, h7];
+}
+function hextetsToIpv4(hi, lo) {
+  return [hi >>> 8 & 255, hi & 255, lo >>> 8 & 255, lo & 255];
+}
+function extractEmbeddedIpv4(hextets, options) {
+  const [h0, h1, h2, h3, h4, h5, h6, h7] = hextets;
+  if (h0 === 0 && h1 === 0 && h2 === 0 && h3 === 0 && h4 === 0 && h5 === 65535) {
+    return hextetsToIpv4(h6, h7);
+  }
+  if (h0 === 0 && h1 === 0 && h2 === 0 && h3 === 0 && h4 === 65535 && h5 === 0) {
+    return hextetsToIpv4(h6, h7);
+  }
+  if (h0 === 0 && h1 === 0 && h2 === 0 && h3 === 0 && h4 === 0 && h5 === 0 && h6 !== 0) {
+    return hextetsToIpv4(h6, h7);
+  }
+  if (!options.includeTransitionPrefixes) return null;
+  if (h0 === 100 && h1 === 65435 && (h2 === 0 || h2 === 1) && h3 === 0 && h4 === 0 && h5 === 0) {
+    return hextetsToIpv4(h6, h7);
+  }
+  if (h0 === 8194) {
+    return hextetsToIpv4(h1, h2);
+  }
+  return null;
+}
+function isCloudMetadataIpv4(octets) {
+  const [a, b, c, d] = octets;
+  if (a === 169 && b === 254) return true;
+  if (a === 100 && b === 100 && c === 100 && d === 200) return true;
+  return false;
+}
+function isCloudMetadataIpOrHost(hostOrIp) {
+  const host = normalizeHost(hostOrIp);
+  if (!host) return false;
+  if (CLOUD_METADATA_HOSTNAMES.has(host) || host.endsWith(".metadata.google.internal") || host.endsWith(".metadata.goog")) {
+    return true;
+  }
+  const ipv4 = parseIpv4Octets(host);
+  if (ipv4) return isCloudMetadataIpv4(ipv4);
+  if (host.includes(":")) {
+    const hextets = parseIpv6Hextets(host);
+    if (!hextets) return false;
+    const [h0, h1, h2, h3, h4, h5, h6, h7] = hextets;
+    if (h0 === 64768 && h1 === 3778 && h2 === 0 && h3 === 0 && h4 === 0 && h5 === 0 && h6 === 0 && h7 === 596) {
+      return true;
     }
+    if ((h0 & 65472) === 65152) return true;
+    const embedded = extractEmbeddedIpv4(hextets, { includeTransitionPrefixes: true });
+    if (embedded) return isCloudMetadataIpv4(embedded);
   }
-  return keys;
+  return false;
 }
-function mergeEnvWithDatasetRow(baseEnv, row) {
-  const now = (/* @__PURE__ */ new Date()).toISOString();
-  const baseVars = baseEnv ? baseEnv.variables.map((v) => ({ ...v })) : [];
-  const rowKeys = new Set(Object.keys(row));
-  const filteredBase = baseVars.filter((v) => !rowKeys.has(v.key.trim()));
-  const injectedVars = Object.entries(row).map(([key, value], idx) => ({
-    id: `ds-var-${idx}-${key}`,
-    key,
-    value,
-    enabled: true,
-    secret: false
-  }));
-  return {
-    id: baseEnv?.id ?? "env-dataset-ephemeral",
-    name: baseEnv?.name ?? "Dataset Iteration",
-    baseUrl: baseEnv?.baseUrl ?? "",
-    variables: [...filteredBase, ...injectedVars],
-    updatedAt: now
-  };
+function isIpLiteralHost(hostname) {
+  const host = normalizeHost(hostname);
+  return parseIpv4Octets(host) !== null || parseIpv6Hextets(host) !== null;
 }
-function buildDatasetRowLabel(row, index) {
-  const preferred = row["name"] || row["case"] || row["caseName"] || row["label"] || row["id"];
-  if (preferred && preferred.trim()) {
-    return `#${index + 1} ${preferred.trim().slice(0, 48)}`;
+
+// shared/plugins/worker-sdk/ssrf.ts
+function isBlockedIpAddress(ip) {
+  if (!isIpLiteralHost(ip)) return false;
+  return isCloudMetadataIpOrHost(ip);
+}
+function validateRequestUrlSafety(rawUrl, options) {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    return { allowed: false, reason: "Request URL is required." };
   }
-  const firstEntry = Object.entries(row).find(([k, v]) => !isSensitiveEnvKey(k) && v.trim());
-  if (firstEntry) {
-    return `#${index + 1} ${firstEntry[0]}=${firstEntry[1].slice(0, 32)}`;
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return { allowed: false, reason: `Invalid URL format: ${trimmed}` };
   }
-  return `#${index + 1}`;
+  const allowedProtocols = options?.allowedProtocols ?? ["http:", "https:"];
+  if (!allowedProtocols.includes(parsed.protocol)) {
+    const label = allowedProtocols.map((p) => `${p}//`).join(" and ");
+    return {
+      allowed: false,
+      reason: `Unsupported URL protocol "${parsed.protocol}". Only ${label} are allowed.`
+    };
+  }
+  if (options?.blockCloudMetadata !== false && isCloudMetadataIpOrHost(parsed.hostname)) {
+    return {
+      allowed: false,
+      reason: `Blocked SSRF target "${parsed.hostname}" (link-local / cloud metadata endpoint is restricted).`
+    };
+  }
+  return { allowed: true, parsed };
 }
+function validateWebSocketUrlSafety(rawUrl, options) {
+  return validateRequestUrlSafety(rawUrl, {
+    blockCloudMetadata: options?.blockCloudMetadata,
+    allowedProtocols: ["ws:", "wss:"]
+  });
+}
+
+// examples/plugins/api-studio/src/worker/host-bridge.ts
+function createHostBridge(options) {
+  return createWorkerHostBridge({
+    idPrefix: "api-studio-hc",
+    ...options
+  });
+}
+function sanitizeSegment(raw) {
+  return raw.replace(/[^a-zA-Z0-9._-]/gu, "_").slice(0, 64) || "default";
+}
+function envSecretCredentialKey(projectId, envId, varKey) {
+  return `env:${sanitizeSegment(projectId)}:${sanitizeSegment(envId)}:${sanitizeSegment(varKey)}`;
+}
+function apifoxTokenCredentialKey(projectId) {
+  return `apifox:${sanitizeSegment(projectId)}:token`;
+}
+function scopedAuthSecretCredentialKey(projectId, scopeKind, scopeId) {
+  if (scopeKind === "endpoint") {
+    return `endpoint-auth:${sanitizeSegment(projectId)}:${sanitizeSegment(scopeId)}`;
+  }
+  return `${scopeKind}-auth:${sanitizeSegment(projectId)}:${sanitizeSegment(scopeId)}`;
+}
+function oauth2TokenCredentialKey(projectId, scopeKind, scopeId, tokenKind) {
+  return `oauth2-${tokenKind}:${sanitizeSegment(projectId)}:${scopeKind}:${sanitizeSegment(scopeId)}`;
+}
+
+// examples/plugins/api-studio/src/worker/runtime-state.ts
+import { join } from "node:path";
 
 // examples/plugins/api-studio/src/shared/schema-engine.ts
 function asSchemaObject(val) {
@@ -13521,6 +13033,878 @@ function sanitizeCookieJarEntries(rawEntries, nowMs = Date.now()) {
   return next;
 }
 
+// examples/plugins/api-studio/src/shared/graphql.ts
+var GRAPHQL_INTROSPECTION_QUERY = `query IntrospectionQuery {
+  __schema {
+    queryType { name }
+    mutationType { name }
+    subscriptionType { name }
+    types {
+      kind
+      name
+      description
+      fields(includeDeprecated: true) {
+        name
+        description
+        isDeprecated
+        deprecationReason
+        args {
+          name
+          description
+          type { ...TypeRef }
+          defaultValue
+        }
+        type { ...TypeRef }
+      }
+      inputFields {
+        name
+        description
+        type { ...TypeRef }
+        defaultValue
+      }
+      interfaces { ...TypeRef }
+      enumValues(includeDeprecated: true) {
+        name
+        description
+        isDeprecated
+        deprecationReason
+      }
+      possibleTypes { ...TypeRef }
+    }
+  }
+}
+
+fragment TypeRef on __Type {
+  kind
+  name
+  ofType {
+    kind
+    name
+    ofType {
+      kind
+      name
+      ofType {
+        kind
+        name
+        ofType {
+          kind
+          name
+          ofType {
+            kind
+            name
+            ofType {
+              kind
+              name
+              ofType {
+                kind
+                name
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}`;
+function isTemplatePlaceholder(value) {
+  return /^\s*\{\{[^{}]+\}\}\s*$/u.test(value);
+}
+function isSensitiveGraphqlKey(key) {
+  return isSensitiveEnvKey(key) || isSensitiveQueryKey(key) || isSensitiveHeaderName(key);
+}
+function redactJsonValueRecursive(value, secretValues, depth = 0) {
+  if (depth > 12) return value;
+  if (typeof value === "string") {
+    return redactSecretsInString(value, secretValues);
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => redactJsonValueRecursive(item, secretValues, depth + 1));
+  }
+  if (value && typeof value === "object") {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (isSensitiveGraphqlKey(k)) {
+        if (typeof v === "string" && isTemplatePlaceholder(v)) {
+          out[k] = v;
+        } else if (v !== null && v !== void 0 && v !== "") {
+          out[k] = REDACTED_VALUE;
+        } else {
+          out[k] = v;
+        }
+      } else {
+        out[k] = redactJsonValueRecursive(v, secretValues, depth + 1);
+      }
+    }
+    return out;
+  }
+  return value;
+}
+var RAW_JSON_SENSITIVE_PAIR_RE = /("(?:[^"\\]*(?:\\.[^"\\]*)*)"\s*:\s*")((?:[^"\\]|\\.)*)("|$)/gu;
+function collectJsonSecretsRecursive(value, out, depth = 0) {
+  if (depth > 12 || !value || typeof value !== "object") return;
+  if (Array.isArray(value)) {
+    for (const item of value) collectJsonSecretsRecursive(item, out, depth + 1);
+    return;
+  }
+  for (const [k, v] of Object.entries(value)) {
+    if (isSensitiveGraphqlKey(k) && typeof v === "string") {
+      const t = v.trim();
+      if (t && !isTemplatePlaceholder(t)) out.push(t);
+    } else if (v && typeof v === "object") {
+      collectJsonSecretsRecursive(v, out, depth + 1);
+    }
+  }
+}
+function extractGraphqlVariableSecrets(rawVariables) {
+  if (!rawVariables || !rawVariables.trim()) return [];
+  const out = [];
+  try {
+    const parsed = JSON.parse(rawVariables);
+    collectJsonSecretsRecursive(parsed, out);
+    return out;
+  } catch {
+    for (const m of rawVariables.matchAll(RAW_JSON_SENSITIVE_PAIR_RE)) {
+      const prefix = m[1] ?? "";
+      const val = (m[2] ?? "").trim();
+      const keyMatch = /^"([^"]+)"/u.exec(prefix);
+      const key = keyMatch?.[1] ?? "";
+      if (key && isSensitiveGraphqlKey(key) && val && !isTemplatePlaceholder(val)) {
+        out.push(val);
+      }
+    }
+    return out;
+  }
+}
+function redactGraphqlVariablesString(rawVariables, secretValues = []) {
+  const trimmed = rawVariables.trim();
+  if (!trimmed) return "";
+  const preRedacted = redactSecretsInString(rawVariables, secretValues);
+  try {
+    const parsed = JSON.parse(preRedacted);
+    const redactedObj = redactJsonValueRecursive(parsed, secretValues);
+    return JSON.stringify(redactedObj, null, 2);
+  } catch {
+    return preRedacted.replace(
+      RAW_JSON_SENSITIVE_PAIR_RE,
+      (full, prefix, val, suffix) => {
+        const keyMatch = /^"([^"]+)"/u.exec(prefix);
+        const key = keyMatch?.[1] ?? "";
+        if (!key || !isSensitiveGraphqlKey(key)) return full;
+        if (!val || isTemplatePlaceholder(val)) return full;
+        return `${prefix}${REDACTED_VALUE}${suffix}`;
+      }
+    );
+  }
+}
+function redactGraphqlBodyConfig(config, secretValues = []) {
+  const query = redactSecretsInString(config?.query ?? "", secretValues);
+  const variables = config?.variables ? redactGraphqlVariablesString(config.variables, secretValues) : "";
+  const operationName = config?.operationName ? redactSecretsInString(config.operationName, secretValues) : void 0;
+  return {
+    query,
+    ...variables ? { variables } : {},
+    ...operationName ? { operationName } : {}
+  };
+}
+function buildGraphqlRequestPayload(config, fallbackContent = "", resolve) {
+  const apply = (val) => resolve ? resolve(val) : val;
+  const rawQuery = config?.query ?? fallbackContent ?? "";
+  const query = apply(rawQuery);
+  const rawOpName = config?.operationName?.trim() ?? "";
+  const operationName = rawOpName ? apply(rawOpName).trim() : "";
+  const rawVars = config?.variables ?? "";
+  const resolvedVars = rawVars.trim() ? apply(rawVars).trim() : "";
+  let parsedVariables;
+  if (resolvedVars) {
+    try {
+      const parsed = JSON.parse(resolvedVars);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return {
+          ok: false,
+          error: 'GraphQL variables must be a JSON object (e.g. {"id": "123"}).'
+        };
+      }
+      parsedVariables = parsed;
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      return {
+        ok: false,
+        error: `Invalid GraphQL variables JSON: ${detail}`
+      };
+    }
+  }
+  const payload = { query };
+  if (parsedVariables !== void 0) {
+    payload.variables = parsedVariables;
+  }
+  if (operationName) {
+    payload.operationName = operationName;
+  }
+  return {
+    ok: true,
+    payload,
+    json: JSON.stringify(payload)
+  };
+}
+function buildRedactedGraphqlPayload(config, fallbackContent = "", secretValues = []) {
+  const safeQuery = redactSecretsInString(config?.query ?? fallbackContent ?? "", secretValues);
+  const safeOpName = config?.operationName ? redactSecretsInString(config.operationName.trim(), secretValues) : "";
+  const safeVarsRaw = config?.variables ? redactGraphqlVariablesString(config.variables, secretValues) : "";
+  const payload = { query: safeQuery };
+  if (safeVarsRaw.trim()) {
+    try {
+      const parsed = JSON.parse(safeVarsRaw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        payload.variables = parsed;
+      } else {
+        payload.variables = safeVarsRaw;
+      }
+    } catch {
+      payload.variables = safeVarsRaw;
+    }
+  }
+  if (safeOpName) {
+    payload.operationName = safeOpName;
+  }
+  return JSON.stringify(payload);
+}
+var MAX_SCHEMA_TYPES = 2e3;
+var MAX_FIELDS_PER_TYPE = 500;
+var MAX_ARGS_PER_FIELD = 100;
+var MAX_TYPE_REF_DEPTH = 8;
+var VALID_NAMED_KINDS = /* @__PURE__ */ new Set([
+  "SCALAR",
+  "OBJECT",
+  "INTERFACE",
+  "UNION",
+  "ENUM",
+  "INPUT_OBJECT"
+]);
+var VALID_ALL_KINDS = /* @__PURE__ */ new Set([
+  "SCALAR",
+  "OBJECT",
+  "INTERFACE",
+  "UNION",
+  "ENUM",
+  "INPUT_OBJECT",
+  "LIST",
+  "NON_NULL"
+]);
+function normalizeTypeRef(raw, depth = 0) {
+  if (depth >= MAX_TYPE_REF_DEPTH || !raw || typeof raw !== "object") return null;
+  const obj = raw;
+  const rawKind = typeof obj.kind === "string" ? obj.kind : "";
+  if (!VALID_ALL_KINDS.has(rawKind)) return null;
+  const kind = rawKind;
+  const name = typeof obj.name === "string" && obj.name.trim() ? obj.name.trim() : null;
+  const ofType = obj.ofType ? normalizeTypeRef(obj.ofType, depth + 1) : null;
+  if ((kind === "LIST" || kind === "NON_NULL") && !ofType) {
+    return { kind: "SCALAR", name: "Unknown" };
+  }
+  return { kind, name, ...ofType ? { ofType } : {} };
+}
+function normalizeInputValue(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const obj = raw;
+  const name = typeof obj.name === "string" ? obj.name.trim() : "";
+  if (!name) return null;
+  const type = normalizeTypeRef(obj.type);
+  if (!type) return null;
+  const description = typeof obj.description === "string" && obj.description.trim() ? obj.description.trim() : void 0;
+  const defaultValue = typeof obj.defaultValue === "string" ? obj.defaultValue : obj.defaultValue === null ? null : void 0;
+  return {
+    name,
+    type,
+    ...description ? { description } : {},
+    ...defaultValue !== void 0 ? { defaultValue } : {}
+  };
+}
+function normalizeField(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const obj = raw;
+  const name = typeof obj.name === "string" ? obj.name.trim() : "";
+  if (!name) return null;
+  const type = normalizeTypeRef(obj.type);
+  if (!type) return null;
+  const rawArgs = Array.isArray(obj.args) ? obj.args.slice(0, MAX_ARGS_PER_FIELD) : [];
+  const args = [];
+  for (const a of rawArgs) {
+    const parsed = normalizeInputValue(a);
+    if (parsed) args.push(parsed);
+  }
+  const description = typeof obj.description === "string" && obj.description.trim() ? obj.description.trim() : void 0;
+  const isDeprecated = Boolean(obj.isDeprecated);
+  const deprecationReason = isDeprecated && typeof obj.deprecationReason === "string" && obj.deprecationReason.trim() ? obj.deprecationReason.trim() : void 0;
+  return {
+    name,
+    type,
+    args,
+    ...description ? { description } : {},
+    ...isDeprecated ? { isDeprecated: true } : {},
+    ...deprecationReason ? { deprecationReason } : {}
+  };
+}
+function parseGraphqlIntrospection(input) {
+  let root = input;
+  if (typeof input === "string") {
+    const trimmed = input.trim();
+    if (!trimmed) {
+      return { ok: false, error: "Empty GraphQL introspection response." };
+    }
+    try {
+      root = JSON.parse(trimmed);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return { ok: false, error: `Invalid introspection JSON: ${msg}` };
+    }
+  }
+  if (!root || typeof root !== "object") {
+    return { ok: false, error: "Introspection payload must be a JSON object." };
+  }
+  const record = root;
+  const dataObj = record.data && typeof record.data === "object" ? record.data : record;
+  const rawSchema = dataObj.__schema;
+  if (!rawSchema || typeof rawSchema !== "object") {
+    if (Array.isArray(record.errors) && record.errors.length > 0) {
+      const firstErr = record.errors[0];
+      const msg = typeof firstErr?.message === "string" ? firstErr.message : "Introspection query returned errors.";
+      return { ok: false, error: `GraphQL introspection error: ${msg}` };
+    }
+    return {
+      ok: false,
+      error: 'Response does not contain a GraphQL "__schema" object (introspection may be disabled on this endpoint).'
+    };
+  }
+  const schemaObj = rawSchema;
+  if (!Array.isArray(schemaObj.types)) {
+    return { ok: false, error: 'Invalid GraphQL "__schema": missing "types" array.' };
+  }
+  const extractNamed = (val) => {
+    if (!val || typeof val !== "object") return null;
+    const n = val.name;
+    return typeof n === "string" && n.trim() ? n.trim() : null;
+  };
+  const queryTypeName = extractNamed(schemaObj.queryType);
+  const mutationTypeName = extractNamed(schemaObj.mutationType);
+  const subscriptionTypeName = extractNamed(schemaObj.subscriptionType);
+  let truncated = schemaObj.types.length > MAX_SCHEMA_TYPES;
+  const rawTypes = schemaObj.types.slice(0, MAX_SCHEMA_TYPES);
+  const typeMap = /* @__PURE__ */ Object.create(null);
+  const userTypes = [];
+  for (const rt of rawTypes) {
+    if (!rt || typeof rt !== "object") continue;
+    const obj = rt;
+    const rawKind = typeof obj.kind === "string" ? obj.kind : "";
+    const name = typeof obj.name === "string" ? obj.name.trim() : "";
+    if (!name || name === "__proto__" || name === "constructor" || name === "prototype" || !VALID_NAMED_KINDS.has(rawKind)) {
+      continue;
+    }
+    const kind = rawKind;
+    const description = typeof obj.description === "string" && obj.description.trim() ? obj.description.trim() : void 0;
+    const rawFields = Array.isArray(obj.fields) ? obj.fields : [];
+    if (rawFields.length > MAX_FIELDS_PER_TYPE) truncated = true;
+    const fields = [];
+    for (const f of rawFields.slice(0, MAX_FIELDS_PER_TYPE)) {
+      const parsed = normalizeField(f);
+      if (parsed) fields.push(parsed);
+    }
+    const rawInputFields = Array.isArray(obj.inputFields) ? obj.inputFields : [];
+    if (rawInputFields.length > MAX_FIELDS_PER_TYPE) truncated = true;
+    const inputFields = [];
+    for (const f of rawInputFields.slice(0, MAX_FIELDS_PER_TYPE)) {
+      const parsed = normalizeInputValue(f);
+      if (parsed) inputFields.push(parsed);
+    }
+    const rawEnumValues = Array.isArray(obj.enumValues) ? obj.enumValues : [];
+    const enumValues = [];
+    for (const ev of rawEnumValues.slice(0, MAX_FIELDS_PER_TYPE)) {
+      if (!ev || typeof ev !== "object") continue;
+      const eObj = ev;
+      const eName = typeof eObj.name === "string" ? eObj.name.trim() : "";
+      if (!eName) continue;
+      const eDesc = typeof eObj.description === "string" && eObj.description.trim() ? eObj.description.trim() : void 0;
+      const eDep = Boolean(eObj.isDeprecated);
+      const eReason = eDep && typeof eObj.deprecationReason === "string" && eObj.deprecationReason.trim() ? eObj.deprecationReason.trim() : void 0;
+      enumValues.push({
+        name: eName,
+        ...eDesc ? { description: eDesc } : {},
+        ...eDep ? { isDeprecated: true } : {},
+        ...eReason ? { deprecationReason: eReason } : {}
+      });
+    }
+    const collectNamedRefs = (arr) => {
+      if (!Array.isArray(arr)) return [];
+      const names = [];
+      for (const item of arr.slice(0, MAX_ARGS_PER_FIELD)) {
+        const n = extractNamed(item);
+        if (n) names.push(n);
+      }
+      return names;
+    };
+    const parsedType = {
+      kind,
+      name,
+      ...description ? { description } : {},
+      fields,
+      inputFields,
+      enumValues,
+      interfaces: collectNamedRefs(obj.interfaces),
+      possibleTypes: collectNamedRefs(obj.possibleTypes)
+    };
+    typeMap[name] = parsedType;
+    if (!name.startsWith("__")) {
+      userTypes.push(parsedType);
+    }
+  }
+  userTypes.sort((a, b) => a.name.localeCompare(b.name));
+  const queries = queryTypeName && Object.prototype.hasOwnProperty.call(typeMap, queryTypeName) ? [...typeMap[queryTypeName]?.fields ?? []] : [];
+  const mutations = mutationTypeName && Object.prototype.hasOwnProperty.call(typeMap, mutationTypeName) ? [...typeMap[mutationTypeName]?.fields ?? []] : [];
+  const subscriptions = subscriptionTypeName && Object.prototype.hasOwnProperty.call(typeMap, subscriptionTypeName) ? [...typeMap[subscriptionTypeName]?.fields ?? []] : [];
+  const stats = {
+    totalTypes: userTypes.length,
+    queries: queries.length,
+    mutations: mutations.length,
+    subscriptions: subscriptions.length,
+    objects: userTypes.filter((t) => t.kind === "OBJECT").length,
+    inputs: userTypes.filter((t) => t.kind === "INPUT_OBJECT").length,
+    enums: userTypes.filter((t) => t.kind === "ENUM").length,
+    interfaces: userTypes.filter((t) => t.kind === "INTERFACE").length,
+    unions: userTypes.filter((t) => t.kind === "UNION").length,
+    scalars: userTypes.filter((t) => t.kind === "SCALAR").length
+  };
+  return {
+    ok: true,
+    schema: {
+      queryTypeName,
+      mutationTypeName,
+      subscriptionTypeName,
+      queries,
+      mutations,
+      subscriptions,
+      types: userTypes,
+      typeMap,
+      stats,
+      ...truncated ? { truncated: true } : {}
+    }
+  };
+}
+
+// examples/plugins/api-studio/src/shared/redaction.ts
+var SENSITIVE_HEADER_NAMES = /* @__PURE__ */ new Set([
+  "authorization",
+  "proxy-authorization",
+  "cookie",
+  "set-cookie",
+  "x-api-key",
+  "api-key",
+  "x-auth-token",
+  "x-access-token",
+  "x-apifox-token"
+]);
+var SENSITIVE_QUERY_KEYS = /* @__PURE__ */ new Set([
+  "api_key",
+  "apikey",
+  "token",
+  "access_token",
+  "secret",
+  "password",
+  "passwd",
+  "auth",
+  "key"
+]);
+function shellQuote(value) {
+  return `'${value.replace(/'/gu, `'\\''`)}'`;
+}
+function isSensitiveHeaderName(name) {
+  const lower = name.trim().toLowerCase();
+  if (SENSITIVE_HEADER_NAMES.has(lower)) return true;
+  return lower.includes("token") || lower.includes("secret") || lower.includes("api-key");
+}
+function isSensitiveQueryKey(name) {
+  return SENSITIVE_QUERY_KEYS.has(name.trim().toLowerCase());
+}
+var SENSITIVE_ENV_KEY_RE = /(?:^|[_-])(token|secret|password|passwd|pwd|api[_-]?key|private[_-]?key|access[_-]?key|credential|auth|bearer|cookie|jwt|signing[_-]?key)(?:$|[_-])/i;
+function isSensitiveEnvKey(name) {
+  const trimmed = name.trim();
+  if (!trimmed) return false;
+  const normalized = trimmed.replace(/([a-z0-9])([A-Z])/g, "$1_$2");
+  return isSensitiveQueryKey(trimmed) || SENSITIVE_ENV_KEY_RE.test(normalized);
+}
+function redactSecretsInString(text, secretValues) {
+  let clean = text;
+  const sorted = [...secretValues].map((v) => v.trim()).filter((v) => v.length >= 4).sort((a, b) => b.length - a.length);
+  for (const secret of sorted) {
+    clean = clean.split(secret).join(REDACTED_VALUE);
+  }
+  return clean;
+}
+function redactKeyValuePairs(segment, useBodyKeyRules = false) {
+  const checkSensitive = useBodyKeyRules ? isSensitiveBodyKey : isSensitiveQueryKey;
+  return segment.split("&").map((part) => {
+    const eq = part.indexOf("=");
+    if (eq <= 0) return part;
+    const k = part.slice(0, eq);
+    const v = part.slice(eq + 1);
+    if (/^\{\{[^{}]+\}\}$/.test(v.trim())) return part;
+    let decodedKey = k;
+    try {
+      decodedKey = decodeURIComponent(k);
+    } catch {
+    }
+    if (checkSensitive(decodedKey) || checkSensitive(k)) {
+      return `${k}=${REDACTED_VALUE}`;
+    }
+    return part;
+  }).join("&");
+}
+function redactUrl(rawUrl, secretValues = []) {
+  let result = redactSecretsInString(rawUrl, secretValues);
+  try {
+    const parsed = new URL(result);
+    let mutated = false;
+    for (const [k, v] of parsed.searchParams.entries()) {
+      if (isSensitiveQueryKey(k) && !/^\{\{[^{}]+\}\}$/.test(v.trim())) {
+        parsed.searchParams.set(k, REDACTED_VALUE);
+        mutated = true;
+      }
+    }
+    if (parsed.password) {
+      parsed.password = REDACTED_VALUE;
+      mutated = true;
+    } else if (parsed.username && !/^\{\{[^{}]+\}\}$/.test(parsed.username)) {
+      parsed.username = REDACTED_VALUE;
+      mutated = true;
+    }
+    if (parsed.hash && parsed.hash.length > 1) {
+      const rawHash = parsed.hash.slice(1);
+      const safeHash = redactKeyValuePairs(rawHash);
+      if (safeHash !== rawHash) {
+        parsed.hash = `#${safeHash}`;
+        mutated = true;
+      }
+    }
+    if (mutated) {
+      result = parsed.toString();
+    }
+  } catch {
+    let fallback = result.replace(
+      /(^[a-zA-Z][a-zA-Z0-9+.-]*:\/\/|^\/\/)([^\/?#@]+)@/,
+      (_m, scheme, userinfo) => {
+        const colonIdx = userinfo.indexOf(":");
+        if (colonIdx >= 0) {
+          const user = userinfo.slice(0, colonIdx);
+          return `${scheme}${user}:${REDACTED_VALUE}@`;
+        }
+        if (/^\{\{[^{}]+\}\}$/.test(userinfo.trim())) {
+          return `${scheme}${userinfo}@`;
+        }
+        return `${scheme}${REDACTED_VALUE}@`;
+      }
+    );
+    const hashIdx = fallback.indexOf("#");
+    let hashPart = "";
+    if (hashIdx >= 0) {
+      hashPart = "#" + redactKeyValuePairs(fallback.slice(hashIdx + 1));
+      fallback = fallback.slice(0, hashIdx);
+    }
+    const queryIdx = fallback.indexOf("?");
+    if (queryIdx >= 0) {
+      const queryPart = redactKeyValuePairs(fallback.slice(queryIdx + 1));
+      fallback = `${fallback.slice(0, queryIdx)}?${queryPart}`;
+    }
+    result = `${fallback}${hashPart}`;
+  }
+  return result;
+}
+function redactHeadersRecord(headers, secretValues = []) {
+  const out = {};
+  for (const [key, val] of Object.entries(headers)) {
+    if (isSensitiveHeaderName(key)) {
+      out[key] = REDACTED_VALUE;
+    } else {
+      out[key] = redactSecretsInString(val, secretValues);
+    }
+  }
+  return out;
+}
+function redactKeyValueRows(rows, mode, secretValues = []) {
+  return rows.map((row) => {
+    const sensitive = mode === "header" ? isSensitiveHeaderName(row.key) : isSensitiveQueryKey(row.key);
+    return {
+      ...row,
+      value: sensitive ? REDACTED_VALUE : redactSecretsInString(row.value, secretValues)
+    };
+  });
+}
+function redactAssertions(assertions, secretValues = []) {
+  return assertions.map((a) => ({
+    ...a,
+    expected: redactSecretsInString(a.expected, secretValues),
+    actual: redactSecretsInString(a.actual, secretValues),
+    message: redactSecretsInString(a.message, secretValues)
+  }));
+}
+function redactSchemaViolations(violations, secretValues = []) {
+  return violations.map((v) => ({
+    ...v,
+    expected: redactSecretsInString(v.expected, secretValues),
+    actual: redactSecretsInString(v.actual, secretValues),
+    message: redactSecretsInString(v.message, secretValues)
+  }));
+}
+function redactExecutionResponse(response, secretValues = []) {
+  return {
+    ...response,
+    resolvedUrl: redactUrl(response.resolvedUrl, secretValues),
+    redactedCurl: response.redactedCurl ? redactSecretsInString(response.redactedCurl, secretValues) : void 0,
+    headers: redactHeadersRecord(response.headers, secretValues),
+    body: redactSecretsInString(response.body, secretValues),
+    error: response.error ? redactSecretsInString(response.error, secretValues) : void 0,
+    assertions: redactAssertions(response.assertions, secretValues),
+    schemaValidation: response.schemaValidation ? {
+      ...response.schemaValidation,
+      violations: redactSchemaViolations(response.schemaValidation.violations, secretValues)
+    } : void 0,
+    actualRequest: response.actualRequest ? redactActualRequestSnapshot(response.actualRequest, secretValues) : void 0
+  };
+}
+function redactEndpointForExternal(endpoint, secretValues = []) {
+  const auth = endpoint.auth.type === "bearer" ? {
+    type: "bearer",
+    token: endpoint.auth.token || endpoint.auth.hasStoredSecret ? REDACTED_VALUE : ""
+  } : endpoint.auth.type === "basic" ? {
+    type: "basic",
+    username: endpoint.auth.username,
+    password: endpoint.auth.password || endpoint.auth.hasStoredSecret ? REDACTED_VALUE : ""
+  } : endpoint.auth.type === "apikey" ? {
+    ...endpoint.auth,
+    value: endpoint.auth.value || endpoint.auth.hasStoredSecret ? REDACTED_VALUE : ""
+  } : endpoint.auth.type === "oauth2" ? {
+    ...endpoint.auth,
+    clientSecret: endpoint.auth.clientSecret || endpoint.auth.hasStoredSecret ? REDACTED_VALUE : ""
+  } : endpoint.auth.type === "inherit" ? { type: "inherit" } : { type: "none" };
+  return {
+    ...endpoint,
+    url: redactUrl(endpoint.url, secretValues),
+    ...endpoint.pathParams ? { pathParams: redactKeyValueRows(endpoint.pathParams, "query", secretValues) } : {},
+    params: redactKeyValueRows(endpoint.params, "query", secretValues),
+    headers: redactKeyValueRows(endpoint.headers, "header", secretValues),
+    auth,
+    body: {
+      ...endpoint.body,
+      content: redactBodyContent(
+        endpoint.body.content,
+        endpoint.body.mode === "form-urlencoded" ? "application/x-www-form-urlencoded" : endpoint.body.contentType,
+        secretValues
+      ),
+      formRows: endpoint.body.formRows ? redactKeyValueRows(endpoint.body.formRows, "query", secretValues) : void 0,
+      formDataRows: endpoint.body.formDataRows ? endpoint.body.formDataRows.map((row) => ({
+        ...row,
+        value: row.fieldType === "text" ? isSensitiveBodyKey(row.key) ? REDACTED_VALUE : redactSecretsInString(row.value, secretValues) : "",
+        base64Data: void 0
+      })) : void 0,
+      binary: endpoint.body.binary ? {
+        fileName: endpoint.body.binary.fileName,
+        mimeType: endpoint.body.binary.mimeType,
+        sizeBytes: endpoint.body.binary.sizeBytes
+      } : void 0,
+      graphql: endpoint.body.graphql ? redactGraphqlBodyConfig(endpoint.body.graphql, secretValues) : void 0
+    }
+  };
+}
+function buildRedactedCurl(endpoint, resolvedUrl, secretValues = []) {
+  const safeUrl = redactUrl(resolvedUrl || endpoint.url, secretValues);
+  const parts = ["curl", "-X", endpoint.method, shellQuote(safeUrl)];
+  const headerMap = /* @__PURE__ */ new Map();
+  for (const h of endpoint.headers) {
+    if (!h.enabled || !h.key.trim()) continue;
+    headerMap.set(
+      h.key.trim(),
+      isSensitiveHeaderName(h.key) ? REDACTED_VALUE : redactSecretsInString(h.value, secretValues)
+    );
+  }
+  if (endpoint.auth.type === "bearer" && (endpoint.auth.token || endpoint.auth.hasStoredSecret)) {
+    headerMap.set("Authorization", REDACTED_VALUE);
+  } else if (endpoint.auth.type === "basic" && (endpoint.auth.username || endpoint.auth.password || endpoint.auth.hasStoredSecret)) {
+    headerMap.set("Authorization", REDACTED_VALUE);
+  } else if (endpoint.auth.type === "apikey" && endpoint.auth.in === "header" && endpoint.auth.key) {
+    headerMap.set(endpoint.auth.key, REDACTED_VALUE);
+  } else if (endpoint.auth.type === "oauth2" && (endpoint.auth.hasAccessToken || endpoint.auth.clientId)) {
+    headerMap.set("Authorization", REDACTED_VALUE);
+  }
+  for (const [key, val] of headerMap.entries()) {
+    parts.push("-H", shellQuote(`${key}: ${val}`));
+  }
+  if (endpoint.body.mode === "graphql") {
+    const safeGql = buildRedactedGraphqlPayload(
+      endpoint.body.graphql,
+      endpoint.body.content,
+      secretValues
+    );
+    if (![...headerMap.keys()].some((k) => k.toLowerCase() === "content-type")) {
+      parts.push("-H", shellQuote("Content-Type: application/json"));
+    }
+    parts.push("--data-raw", shellQuote(safeGql));
+  } else if (endpoint.body.mode === "json" || endpoint.body.mode === "text" || endpoint.body.mode === "raw") {
+    if (endpoint.body.content) {
+      if (endpoint.body.mode === "json" && ![...headerMap.keys()].some((k) => k.toLowerCase() === "content-type")) {
+        parts.push("-H", shellQuote("Content-Type: application/json"));
+      }
+      const safeBody = redactBodyContent(
+        endpoint.body.content,
+        endpoint.body.mode === "json" ? "application/json" : endpoint.body.contentType,
+        secretValues
+      );
+      parts.push("--data-raw", shellQuote(safeBody));
+    }
+  } else if (endpoint.body.mode === "form-urlencoded" && endpoint.body.formRows?.length) {
+    const enabled = endpoint.body.formRows.filter((r) => r.enabled && r.key.trim());
+    if (enabled.length > 0) {
+      const encoded = enabled.map(
+        (r) => `${encodeURIComponent(r.key)}=${encodeURIComponent(
+          isSensitiveBodyKey(r.key) ? REDACTED_VALUE : redactSecretsInString(r.value, secretValues)
+        )}`
+      ).join("&");
+      parts.push("-H", shellQuote("Content-Type: application/x-www-form-urlencoded"));
+      parts.push("--data-raw", shellQuote(encoded));
+    }
+  } else if (endpoint.body.mode === "form-data" && endpoint.body.formDataRows?.length) {
+    const enabled = endpoint.body.formDataRows.filter((r) => r.enabled && r.key.trim());
+    for (const r of enabled) {
+      if (r.fieldType === "file") {
+        const fname = (r.fileName || "file.bin").replace(/[\r\n"';]/gu, "_");
+        parts.push("-F", shellQuote(`${r.key.trim()}=@${fname}`));
+      } else {
+        const val = isSensitiveBodyKey(r.key) ? REDACTED_VALUE : redactSecretsInString(r.value, secretValues);
+        parts.push("-F", shellQuote(`${r.key.trim()}=${val}`));
+      }
+    }
+  } else if (endpoint.body.mode === "binary" && endpoint.body.binary?.fileName) {
+    if (endpoint.body.binary.mimeType && ![...headerMap.keys()].some((k) => k.toLowerCase() === "content-type")) {
+      parts.push("-H", shellQuote(`Content-Type: ${endpoint.body.binary.mimeType}`));
+    }
+    const fname = endpoint.body.binary.fileName.replace(/[\r\n"';]/gu, "_");
+    parts.push("--data-binary", shellQuote(`@${fname}`));
+  }
+  return parts.join(" ");
+}
+var MAX_ACTUAL_REQUEST_BODY_CHARS = 64 * 1024;
+function parseOutboundCookieHeader(cookieHeader) {
+  if (!cookieHeader || !cookieHeader.trim()) return [];
+  const cookies = [];
+  for (const part of cookieHeader.split(";")) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const eq = trimmed.indexOf("=");
+    const name = (eq >= 0 ? trimmed.slice(0, eq) : trimmed).trim();
+    if (!name) continue;
+    cookies.push({
+      name,
+      value: REDACTED_VALUE
+    });
+  }
+  return cookies;
+}
+function isSensitiveBodyKey(key) {
+  return isSensitiveHeaderName(key) || isSensitiveQueryKey(key) || isSensitiveEnvKey(key);
+}
+function redactOutboundJsonValue(value, depth = 0) {
+  if (value === null || typeof value !== "object") return value;
+  if (depth > 8) return "[Truncated]";
+  if (Array.isArray(value)) {
+    return value.map((item) => redactOutboundJsonValue(item, depth + 1));
+  }
+  const out = {};
+  for (const [k, v] of Object.entries(value)) {
+    if (isSensitiveBodyKey(k)) {
+      out[k] = REDACTED_VALUE;
+    } else {
+      out[k] = redactOutboundJsonValue(v, depth + 1);
+    }
+  }
+  return out;
+}
+function redactBodyContent(body, contentType, secretValues = []) {
+  if (!body) return "";
+  return redactActualRequestBody(body, contentType, secretValues).body ?? "";
+}
+function redactActualRequestBody(body, contentType, secretValues) {
+  if (body === void 0) return {};
+  let safe = redactSecretsInString(body, secretValues);
+  if (contentType && contentType.toLowerCase().includes("application/x-www-form-urlencoded")) {
+    safe = redactKeyValuePairs(safe, true);
+  } else {
+    const trimmed = safe.trim();
+    let parsedOk = false;
+    if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+      try {
+        const parsed = JSON.parse(safe);
+        safe = JSON.stringify(redactOutboundJsonValue(parsed), null, 2);
+        parsedOk = true;
+      } catch {
+        parsedOk = false;
+      }
+    }
+    if (!parsedOk) {
+      safe = safe.replace(
+        /(^|[&\s])([a-zA-Z0-9_.-]+)=([^&\s]+)/gu,
+        (full, prefix, key) => isSensitiveBodyKey(key) ? `${prefix}${key}=${REDACTED_VALUE}` : full
+      );
+      safe = safe.replace(
+        /"([a-zA-Z0-9_.-]+)"(\s*:\s*)"((?:\\.|[^"\\])*)"/gu,
+        (full, key, sep) => isSensitiveBodyKey(key) ? `"${key}"${sep}"${REDACTED_VALUE}"` : full
+      );
+      safe = safe.replace(
+        /"([a-zA-Z0-9_.-]+)"(\s*:\s*)"([^"\r\n]*)$/gu,
+        (full, key, sep) => isSensitiveBodyKey(key) ? `"${key}"${sep}"${REDACTED_VALUE}` : full
+      );
+    }
+  }
+  if (safe.length > MAX_ACTUAL_REQUEST_BODY_CHARS) {
+    return {
+      body: safe.slice(0, MAX_ACTUAL_REQUEST_BODY_CHARS),
+      bodyTruncated: true
+    };
+  }
+  return { body: safe };
+}
+function buildRedactedActualRequest(input) {
+  const secrets = input.secretValues ?? [];
+  let cookieHeader;
+  let contentType;
+  for (const [k, v] of Object.entries(input.headers)) {
+    const lower = k.toLowerCase();
+    if (lower === "cookie") cookieHeader = v;
+    if (lower === "content-type") contentType = v;
+  }
+  const redactedBody = redactActualRequestBody(input.body, contentType, secrets);
+  return {
+    method: input.method,
+    url: redactUrl(input.url, secrets),
+    headers: redactHeadersRecord(input.headers, secrets),
+    cookies: parseOutboundCookieHeader(cookieHeader),
+    ...redactedBody.body !== void 0 ? { body: redactedBody.body } : {},
+    ...redactedBody.bodyTruncated ? { bodyTruncated: true } : {}
+  };
+}
+function redactActualRequestSnapshot(snapshot, secretValues = []) {
+  const contentType = Object.entries(snapshot.headers).find(
+    ([k]) => k.toLowerCase() === "content-type"
+  )?.[1];
+  const redactedBody = redactActualRequestBody(snapshot.body, contentType, secretValues);
+  return {
+    method: snapshot.method,
+    url: redactUrl(snapshot.url, secretValues),
+    headers: redactHeadersRecord(snapshot.headers, secretValues),
+    cookies: snapshot.cookies.map((c) => ({
+      name: c.name,
+      value: REDACTED_VALUE
+    })),
+    ...redactedBody.body !== void 0 ? { body: redactedBody.body } : {},
+    ...snapshot.bodyTruncated || redactedBody.bodyTruncated ? { bodyTruncated: true } : {}
+  };
+}
+
 // examples/plugins/api-studio/src/shared/importers.ts
 var import_yaml = __toESM(require_dist(), 1);
 var METHOD_SET = new Set(HTTP_METHODS);
@@ -14826,425 +15210,80 @@ function filterIncomingCollectionByKeys(incoming, selectedKeys) {
   };
 }
 
-// examples/plugins/api-studio/src/shared/template.ts
-var VAR_PATTERN = /\{\{\s*([a-zA-Z0-9_$.-]+)\s*\}\}/gu;
-var MAX_TEMPLATE_DEPTH = 5;
-function defaultUuid() {
-  if (typeof globalThis.crypto?.randomUUID === "function") {
-    return globalThis.crypto.randomUUID();
-  }
-  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/gu, (c) => {
-    const r = Math.floor(Math.random() * 16);
-    const v = c === "x" ? r : r & 3 | 8;
-    return v.toString(16);
-  });
-}
-function resolveBuiltin(name, ctx) {
-  const now = ctx.nowMs ? ctx.nowMs() : Date.now();
-  switch (name) {
-    case "$timestamp":
-      return String(Math.floor(now / 1e3));
-    case "$timestampMs":
-      return String(now);
-    case "$isoTimestamp":
-      return new Date(now).toISOString();
-    case "$uuid":
-    case "$guid":
-      return ctx.uuid ? ctx.uuid() : defaultUuid();
-    case "$randomInt":
-      return String(Math.floor(Math.random() * 1e4));
-    default:
-      return null;
-  }
-}
-function resolveTemplateString(input, ctx, maxDepth = MAX_TEMPLATE_DEPTH) {
-  if (!input || !input.includes("{{")) return input;
-  function expand(text, depth, stack) {
-    if (depth >= maxDepth || !text.includes("{{")) return text;
-    return text.replace(VAR_PATTERN, (fullMatch, rawName) => {
-      const name = rawName.trim();
-      const builtin = resolveBuiltin(name, ctx);
-      if (builtin !== null) return builtin;
-      if (stack.has(name)) {
-        return fullMatch;
-      }
-      if (!Object.prototype.hasOwnProperty.call(ctx.variables, name)) {
-        return fullMatch;
-      }
-      const nextVal = ctx.variables[name] ?? "";
-      if (!nextVal.includes("{{")) return nextVal;
-      const nextStack = new Set(stack);
-      nextStack.add(name);
-      return expand(nextVal, depth + 1, nextStack);
-    });
-  }
-  return expand(input, 0, /* @__PURE__ */ new Set());
-}
-var BRACE_PATH_PARAM_RE = /(?<!\{)\{([a-zA-Z_][a-zA-Z0-9_.-]*)\}(?!\})/gu;
-var COLON_PATH_PARAM_RE = /(?<=\/):([a-zA-Z_][a-zA-Z0-9_.-]*)(?=\/|$)/gu;
-function splitUrlParts(url) {
-  if (!url) return { origin: "", path: "", suffix: "" };
-  let suffixIdx = url.length;
-  const qIdx = url.indexOf("?");
-  const hIdx = url.indexOf("#");
-  if (qIdx >= 0 && qIdx < suffixIdx) suffixIdx = qIdx;
-  if (hIdx >= 0 && hIdx < suffixIdx) suffixIdx = hIdx;
-  const beforeSuffix = url.slice(0, suffixIdx);
-  const suffix = url.slice(suffixIdx);
-  const schemeIdx = beforeSuffix.indexOf("://");
-  if (schemeIdx >= 0) {
-    const slashIdx = beforeSuffix.indexOf("/", schemeIdx + 3);
-    if (slashIdx < 0) {
-      return { origin: beforeSuffix, path: "", suffix };
-    }
-    return {
-      origin: beforeSuffix.slice(0, slashIdx),
-      path: beforeSuffix.slice(slashIdx),
-      suffix
-    };
-  }
-  const leadingVarMatch = beforeSuffix.match(/^\{\{\s*[a-zA-Z0-9_$.-]+\s*\}\}/u);
-  if (leadingVarMatch) {
-    const prefixLen = leadingVarMatch[0].length;
-    return {
-      origin: beforeSuffix.slice(0, prefixLen),
-      path: beforeSuffix.slice(prefixLen),
-      suffix
-    };
-  }
-  return { origin: "", path: beforeSuffix, suffix };
-}
-function extractPathParamNames(url) {
-  const { path } = splitUrlParts(url);
-  if (!path) return [];
-  const matches = [];
-  for (const m of path.matchAll(BRACE_PATH_PARAM_RE)) {
-    if (m[1] && typeof m.index === "number") {
-      matches.push({ index: m.index, name: m[1] });
-    }
-  }
-  for (const m of path.matchAll(COLON_PATH_PARAM_RE)) {
-    if (m[1] && typeof m.index === "number") {
-      matches.push({ index: m.index, name: m[1] });
-    }
-  }
-  matches.sort((a, b) => a.index - b.index);
-  const seen = /* @__PURE__ */ new Set();
-  const names = [];
-  for (const item of matches) {
-    if (!seen.has(item.name)) {
-      seen.add(item.name);
-      names.push(item.name);
-    }
-  }
-  return names;
-}
-function syncPathParams(url, existing, docParams) {
-  const names = extractPathParamNames(url);
-  if (names.length === 0) return [];
-  const existingByKey = /* @__PURE__ */ new Map();
-  if (existing) {
-    for (const row of existing) {
-      if (row.key && !existingByKey.has(row.key)) {
-        existingByKey.set(row.key, row);
-      }
-    }
-  }
-  const docByKey = /* @__PURE__ */ new Map();
-  if (docParams) {
-    for (const p of docParams) {
-      if (p.in === "path" && p.name && !docByKey.has(p.name)) {
-        docByKey.set(p.name, p);
-      }
-    }
-  }
-  const normalizeParamType = (raw) => {
-    if (!raw) return void 0;
-    const lower = raw.trim().toLowerCase();
-    return PARAM_VALUE_TYPES.includes(lower) ? lower : void 0;
-  };
-  return names.map((name) => {
-    const prev = existingByKey.get(name);
-    const doc = docByKey.get(name);
-    const docType = normalizeParamType(doc?.type);
-    if (prev) {
-      return {
-        ...prev,
-        key: name,
-        required: prev.required ?? doc?.required ?? true,
-        ...prev.type ? {} : docType ? { type: docType } : {},
-        ...prev.description ? {} : doc?.description ? { description: doc.description } : {}
-      };
-    }
-    const initialValue = doc?.example !== void 0 && doc.example !== "" ? String(doc.example) : doc?.defaultValue !== void 0 && doc.defaultValue !== "" ? String(doc.defaultValue) : "";
-    return {
-      id: `path-${name}`,
-      key: name,
-      value: initialValue,
-      enabled: true,
-      required: doc?.required ?? true,
-      ...docType ? { type: docType } : {},
-      ...doc?.description ? { description: doc.description } : {}
-    };
-  });
-}
-function applyPathParamsToUrl(url, pathParams, resolveValue = (v) => v, encodePath = true) {
-  if (!url || !pathParams || pathParams.length === 0) return url;
-  const { origin, path, suffix } = splitUrlParts(url);
-  if (!path) return url;
-  const valueMap = /* @__PURE__ */ new Map();
-  for (const row of pathParams) {
-    if (!row.enabled || !row.key.trim()) continue;
-    const resolved = resolveValue(row.value);
-    if (resolved !== "") {
-      valueMap.set(row.key.trim(), resolved);
-    }
-  }
-  if (valueMap.size === 0) return url;
-  const sanitizeRawPathSegment = (val) => {
-    const escaped = val.replace(/\?/gu, "%3F").replace(/#/gu, "%23").replace(/\r/gu, "%0D").replace(/\n/gu, "%0A").replace(/\\/gu, "%5C");
-    return escaped.split("/").filter((seg) => {
-      const norm = seg.replace(/%2e/giu, ".");
-      return norm !== "..";
-    }).join("/");
-  };
-  const formatVal = (val) => encodePath ? encodeURIComponent(val) : sanitizeRawPathSegment(val);
-  let nextPath = path.replace(BRACE_PATH_PARAM_RE, (full, name) => {
-    const val = valueMap.get(name);
-    return val !== void 0 ? formatVal(val) : full;
-  });
-  nextPath = nextPath.replace(COLON_PATH_PARAM_RE, (full, name) => {
-    const val = valueMap.get(name);
-    return val !== void 0 ? formatVal(val) : full;
-  });
-  return `${origin}${nextPath}${suffix}`;
-}
+// examples/plugins/api-studio/src/worker/oauth2-service.ts
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import http2 from "node:http";
 
-// examples/plugins/api-studio/src/shared/ssrf.ts
-var CLOUD_METADATA_HOSTNAMES = /* @__PURE__ */ new Set([
-  "metadata.google.internal",
-  "metadata.goog",
-  "metadata",
-  "instance-data",
-  "instance-data.ec2.internal"
-]);
-function normalizeHost(rawHost) {
-  const lower = rawHost.trim().toLowerCase();
-  if (lower.startsWith("[") && lower.endsWith("]")) {
-    return lower.slice(1, -1);
-  }
-  return lower.replace(/\.+$/u, "");
-}
-function parseIpv4Part(part) {
-  if (!part) return null;
-  if (/^0x[0-9a-f]+$/iu.test(part)) {
-    const value = Number.parseInt(part.slice(2), 16);
-    return Number.isSafeInteger(value) ? value : null;
-  }
-  if (/^0[0-7]+$/u.test(part)) {
-    const value = Number.parseInt(part, 8);
-    return Number.isSafeInteger(value) ? value : null;
-  }
-  if (/^\d+$/u.test(part)) {
-    const value = Number.parseInt(part, 10);
-    return Number.isSafeInteger(value) ? value : null;
-  }
-  return null;
-}
-function parseStrictDottedIpv4(host) {
-  const parts = host.split(".");
-  if (parts.length !== 4) return null;
-  const nums = [];
-  for (const part of parts) {
-    if (!/^\d{1,3}$/u.test(part)) return null;
-    const value = Number.parseInt(part, 10);
-    if (value < 0 || value > 255) return null;
-    nums.push(value);
-  }
-  const [a, b, c, d] = nums;
-  if (a === void 0 || b === void 0 || c === void 0 || d === void 0) return null;
-  return [a, b, c, d];
-}
-function parseIpv4Octets(host) {
-  if (!host || host.includes(":")) return null;
-  const parts = host.split(".");
-  if (parts.length < 1 || parts.length > 4) return null;
-  const values = [];
-  for (const part of parts) {
-    const parsed = parseIpv4Part(part);
-    if (parsed === null || parsed < 0) return null;
-    values.push(parsed);
-  }
-  const last = values[values.length - 1];
-  if (last === void 0) return null;
-  if (values.length === 1) {
-    if (last > 4294967295) return null;
-    return [last >>> 24 & 255, last >>> 16 & 255, last >>> 8 & 255, last & 255];
-  }
-  for (let index = 0; index < values.length - 1; index += 1) {
-    const octet = values[index];
-    if (octet === void 0 || octet > 255) return null;
-  }
-  if (values.length === 2) {
-    const a2 = values[0];
-    if (a2 === void 0 || last > 16777215) return null;
-    return [a2, last >>> 16 & 255, last >>> 8 & 255, last & 255];
-  }
-  if (values.length === 3) {
-    const a2 = values[0];
-    const b2 = values[1];
-    if (a2 === void 0 || b2 === void 0 || last > 65535) return null;
-    return [a2, b2, last >>> 8 & 255, last & 255];
-  }
-  const [a, b, c, d] = values;
-  if (a === void 0 || b === void 0 || c === void 0 || d === void 0 || d > 255) {
-    return null;
-  }
-  return [a, b, c, d];
-}
-function parseHextetGroups(segment) {
-  if (!segment) return [];
-  const rawGroups = segment.split(":");
-  const groups = [];
-  for (let index = 0; index < rawGroups.length; index += 1) {
-    const group = rawGroups[index];
-    if (group === void 0 || group === "") return null;
-    if (index === rawGroups.length - 1 && group.includes(".")) {
-      const ipv4 = parseStrictDottedIpv4(group);
-      if (!ipv4) return null;
-      groups.push((ipv4[0] << 8 | ipv4[1]) & 65535);
-      groups.push((ipv4[2] << 8 | ipv4[3]) & 65535);
-    } else {
-      if (!/^[0-9a-f]{1,4}$/iu.test(group)) return null;
-      groups.push(Number.parseInt(group, 16));
-    }
-  }
-  return groups;
-}
-function parseIpv6Hextets(host) {
-  const withoutZone = host.split("%")[0] ?? "";
-  if (!withoutZone || !withoutZone.includes(":")) return null;
-  const halves = withoutZone.split("::");
-  if (halves.length > 2) return null;
-  let expanded;
-  if (halves.length === 2) {
-    const left = parseHextetGroups(halves[0] ?? "");
-    const right = parseHextetGroups(halves[1] ?? "");
-    if (!left || !right) return null;
-    const missing = 8 - (left.length + right.length);
-    if (missing < 1) return null;
-    expanded = [...left, ...new Array(missing).fill(0), ...right];
+// examples/plugins/api-studio/src/shared/oauth2.ts
+function base64UrlEncode(bytes) {
+  let base64;
+  if (typeof Buffer !== "undefined") {
+    base64 = Buffer.from(bytes).toString("base64");
   } else {
-    const parsed = parseHextetGroups(withoutZone);
-    if (!parsed || parsed.length !== 8) return null;
-    expanded = parsed;
-  }
-  const [h0, h1, h2, h3, h4, h5, h6, h7] = expanded;
-  if (h0 === void 0 || h1 === void 0 || h2 === void 0 || h3 === void 0 || h4 === void 0 || h5 === void 0 || h6 === void 0 || h7 === void 0) {
-    return null;
-  }
-  return [h0, h1, h2, h3, h4, h5, h6, h7];
-}
-function hextetsToIpv4(hi, lo) {
-  return [hi >>> 8 & 255, hi & 255, lo >>> 8 & 255, lo & 255];
-}
-function extractEmbeddedIpv4(hextets) {
-  const [h0, h1, h2, h3, h4, h5, h6, h7] = hextets;
-  if (h0 === 0 && h1 === 0 && h2 === 0 && h3 === 0 && h4 === 0 && h5 === 65535) {
-    return hextetsToIpv4(h6, h7);
-  }
-  if (h0 === 0 && h1 === 0 && h2 === 0 && h3 === 0 && h4 === 65535 && h5 === 0) {
-    return hextetsToIpv4(h6, h7);
-  }
-  if (h0 === 0 && h1 === 0 && h2 === 0 && h3 === 0 && h4 === 0 && h5 === 0 && (h6 !== 0 || h7 > 1)) {
-    return hextetsToIpv4(h6, h7);
-  }
-  if (h0 === 100 && h1 === 65435 && (h2 === 0 || h2 === 1) && h3 === 0 && h4 === 0 && h5 === 0) {
-    return hextetsToIpv4(h6, h7);
-  }
-  if (h0 === 8194) {
-    return hextetsToIpv4(h1, h2);
-  }
-  return null;
-}
-function isBlockedIpv4(octets) {
-  const [a, b, c, d] = octets;
-  if (a === 169 && b === 254) return true;
-  if (a === 100 && b === 100 && c === 100 && d === 200) return true;
-  return false;
-}
-function isCloudMetadataOrLinkLocalIpv6(host) {
-  const hextets = parseIpv6Hextets(host);
-  if (!hextets) return false;
-  const [h0, h1, h2, h3, h4, h5, h6, h7] = hextets;
-  if (h0 === 64768 && h1 === 3778 && h2 === 0 && h3 === 0 && h4 === 0 && h5 === 0 && h6 === 0 && h7 === 596) {
-    return true;
-  }
-  if ((h0 & 65472) === 65152) return true;
-  const embedded = extractEmbeddedIpv4(hextets);
-  if (embedded) return isBlockedIpv4(embedded);
-  return false;
-}
-function isBlockedIpAddress(ip) {
-  const host = normalizeHost(ip);
-  if (!host) return false;
-  const ipv4 = parseIpv4Octets(host);
-  if (ipv4) return isBlockedIpv4(ipv4);
-  if (host.includes(":")) return isCloudMetadataOrLinkLocalIpv6(host);
-  return false;
-}
-function isIpLiteralHost(hostname) {
-  const host = normalizeHost(hostname);
-  return parseIpv4Octets(host) !== null || parseIpv6Hextets(host) !== null;
-}
-function validateRequestUrlSafety(rawUrl, options) {
-  const trimmed = rawUrl.trim();
-  if (!trimmed) {
-    return { allowed: false, reason: "Request URL is required." };
-  }
-  let parsed;
-  try {
-    parsed = new URL(trimmed);
-  } catch {
-    return { allowed: false, reason: `Invalid URL format: ${trimmed}` };
-  }
-  const allowedProtocols = options?.allowedProtocols ?? ["http:", "https:"];
-  if (!allowedProtocols.includes(parsed.protocol)) {
-    const label = allowedProtocols.map((p) => `${p}//`).join(" and ");
-    return {
-      allowed: false,
-      reason: `Unsupported URL protocol "${parsed.protocol}". Only ${label} are allowed.`
-    };
-  }
-  if (options?.blockCloudMetadata !== false) {
-    const host = normalizeHost(parsed.hostname);
-    if (CLOUD_METADATA_HOSTNAMES.has(host) || host.endsWith(".metadata.google.internal") || host.endsWith(".metadata.goog")) {
-      return {
-        allowed: false,
-        reason: `Blocked SSRF target "${parsed.hostname}" (cloud metadata endpoint is restricted).`
-      };
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 1) {
+      bin += String.fromCharCode(bytes[i]);
     }
-    const ipv4 = parseIpv4Octets(host);
-    if (ipv4 && isBlockedIpv4(ipv4)) {
+    base64 = btoa(bin);
+  }
+  return base64.replace(/\+/gu, "-").replace(/\//gu, "_").replace(/=+$/u, "");
+}
+function isOAuth2TokenExpired(expiresAt, skewSeconds = 30) {
+  if (!expiresAt) return false;
+  const ts = Date.parse(expiresAt);
+  if (!Number.isFinite(ts)) return false;
+  return Date.now() >= ts - skewSeconds * 1e3;
+}
+function computeExpiresAtIso(expiresInSeconds) {
+  const num = typeof expiresInSeconds === "string" ? Number(expiresInSeconds) : expiresInSeconds;
+  if (typeof num !== "number" || !Number.isFinite(num) || num <= 0) return void 0;
+  return new Date(Date.now() + Math.trunc(num) * 1e3).toISOString();
+}
+function buildOAuth2AuthorizeUrl(config, params) {
+  const rawAuthUrl = (config.authUrl || "").trim();
+  if (!rawAuthUrl) {
+    throw new Error("OAuth 2.0 Authorization URL is required.");
+  }
+  const url = new URL(rawAuthUrl);
+  if (url.protocol !== "https:" && url.protocol !== "http:") {
+    throw new Error("OAuth 2.0 Authorization URL must use http:// or https:// protocol.");
+  }
+  url.searchParams.set("response_type", "code");
+  if (config.clientId.trim()) {
+    url.searchParams.set("client_id", config.clientId.trim());
+  }
+  if (params.redirectUri.trim()) {
+    url.searchParams.set("redirect_uri", params.redirectUri.trim());
+  }
+  if (config.scope?.trim()) {
+    url.searchParams.set("scope", config.scope.trim());
+  }
+  url.searchParams.set("state", params.state);
+  if (config.usePkce !== false && params.codeChallenge) {
+    url.searchParams.set("code_challenge", params.codeChallenge);
+    url.searchParams.set("code_challenge_method", "S256");
+  }
+  return url.toString();
+}
+function parseOAuth2CallbackInput(rawInput) {
+  const trimmed = rawInput.trim();
+  if (!trimmed) return { code: "" };
+  if (/^https?:\/\//iu.test(trimmed) || trimmed.includes("?")) {
+    try {
+      const parsed = new URL(trimmed.startsWith("http") ? trimmed : `http://localhost/${trimmed.replace(/^\/+/u, "")}`);
+      const error = parsed.searchParams.get("error") || void 0;
+      const errorDesc = parsed.searchParams.get("error_description") || void 0;
+      if (error) {
+        return { code: "", error: errorDesc ? `${error}: ${errorDesc}` : error };
+      }
       return {
-        allowed: false,
-        reason: `Blocked SSRF target "${parsed.hostname}" (link-local / cloud metadata IP is restricted).`
+        code: (parsed.searchParams.get("code") || "").trim(),
+        state: (parsed.searchParams.get("state") || "").trim() || void 0
       };
-    }
-    if (host.includes(":") && isCloudMetadataOrLinkLocalIpv6(host)) {
-      return {
-        allowed: false,
-        reason: `Blocked SSRF target "${parsed.hostname}" (link-local / cloud metadata IPv6 is restricted).`
-      };
+    } catch {
     }
   }
-  return { allowed: true, parsed };
-}
-function validateWebSocketUrlSafety(rawUrl, options) {
-  return validateRequestUrlSafety(rawUrl, {
-    blockCloudMetadata: options?.blockCloudMetadata,
-    allowedProtocols: ["ws:", "wss:"]
-  });
+  return { code: trimmed };
 }
 
 // examples/plugins/api-studio/src/worker/safe-http.ts
@@ -15490,311 +15529,6 @@ function createSafeTransport(options) {
     }
     return await fetchImpl(url, init);
   };
-}
-
-// examples/plugins/api-studio/src/worker/apifox-sync.ts
-var MAX_APIFOX_REDIRECTS = 5;
-var REDIRECT_STATUSES = /* @__PURE__ */ new Set([301, 302, 303, 307, 308]);
-function stripAuthAndSensitiveHeaders(headers) {
-  const next = {};
-  for (const [key, val] of Object.entries(headers)) {
-    const lower = key.toLowerCase();
-    if (lower === "authorization" || lower === "proxy-authorization" || isSensitiveHeaderName(key)) {
-      continue;
-    }
-    next[key] = val;
-  }
-  return next;
-}
-async function syncApifoxProject(options) {
-  const {
-    config,
-    token,
-    existingCollections,
-    blockCloudMetadata = true,
-    fetchImpl = fetch,
-    dnsLookup
-  } = options;
-  const projectId = config.projectId.trim();
-  if (!projectId) {
-    throw new Error("Apifox Project ID is required.");
-  }
-  if (!token.trim()) {
-    throw new Error("Apifox Access Token is not configured in credentials vault.");
-  }
-  const baseUrl = (config.baseUrl || "https://api.apifox.com").trim().replace(/\/+$/u, "");
-  const locale = config.locale || "zh-CN";
-  const endpointUrl = `${baseUrl}/v1/projects/${encodeURIComponent(projectId)}/export-openapi?locale=${encodeURIComponent(locale)}`;
-  const initialSafety = validateRequestUrlSafety(endpointUrl, { blockCloudMetadata });
-  if (!initialSafety.allowed || !initialSafety.parsed) {
-    throw new Error(initialSafety.reason || `Blocked Apifox URL: ${redactUrl(endpointUrl)}`);
-  }
-  const scope = config.folderId?.trim() ? {
-    type: "SELECTED_FOLDERS",
-    selectedFolderIds: [Number(config.folderId) || config.folderId.trim()]
-  } : { type: "ALL" };
-  const requestBody = {
-    scope,
-    options: {
-      includeApifoxExtensionProperties: false,
-      addFoldersToTags: true
-    },
-    oasVersion: "3.1",
-    exportFormat: "JSON"
-  };
-  if (config.branchId?.trim()) {
-    requestBody.branchId = Number(config.branchId) || config.branchId.trim();
-  }
-  const transport = createSafeTransport({
-    fetchImpl,
-    blockCloudMetadata,
-    dnsLookup
-  });
-  const deadlineSignal = AbortSignal.timeout(DEFAULT_HTTP_TIMEOUT_MS);
-  let currentUrl = initialSafety.parsed.toString();
-  let currentMethod = "POST";
-  let currentHeaders = {
-    Authorization: `Bearer ${token.trim()}`,
-    "X-Apifox-Api-Version": "2024-03-28",
-    "Content-Type": "application/json"
-  };
-  let currentBody = JSON.stringify(requestBody);
-  let res = null;
-  for (let hop = 0; hop <= MAX_APIFOX_REDIRECTS; hop += 1) {
-    res = await transport(currentUrl, {
-      method: currentMethod,
-      headers: currentHeaders,
-      body: currentBody,
-      redirect: "manual",
-      signal: deadlineSignal
-    });
-    if (!REDIRECT_STATUSES.has(res.status)) {
-      break;
-    }
-    const location = res.headers.get("location");
-    if (!location) {
-      break;
-    }
-    await res.body?.cancel().catch(() => void 0);
-    if (hop >= MAX_APIFOX_REDIRECTS) {
-      throw new Error(`Apifox export failed: too many redirects (>${MAX_APIFOX_REDIRECTS}).`);
-    }
-    const nextUrlObj = new URL(location, currentUrl);
-    const hopSafety = validateRequestUrlSafety(nextUrlObj.toString(), { blockCloudMetadata });
-    if (!hopSafety.allowed || !hopSafety.parsed) {
-      throw new Error(hopSafety.reason || `Blocked SSRF redirect target "${nextUrlObj.hostname}".`);
-    }
-    currentHeaders = stripAuthAndSensitiveHeaders(currentHeaders);
-    if (res.status === 303 || (res.status === 301 || res.status === 302) && currentMethod === "POST") {
-      currentMethod = "GET";
-      currentBody = void 0;
-      const cleanedHeaders = {};
-      for (const [k, v] of Object.entries(currentHeaders)) {
-        const lower = k.toLowerCase();
-        if (lower === "content-type" || lower === "content-length") continue;
-        cleanedHeaders[k] = v;
-      }
-      currentHeaders = cleanedHeaders;
-    }
-    currentUrl = hopSafety.parsed.toString();
-  }
-  if (!res) {
-    throw new Error("Apifox export failed: no response received.");
-  }
-  if (!res.ok) {
-    const snippet = await res.text().catch(() => "");
-    throw new Error(
-      `Apifox export failed (HTTP ${res.status}): ${snippet.slice(0, 200) || res.statusText}`
-    );
-  }
-  const rawText = await res.text();
-  const origin = `apifox:${projectId}${config.branchId ? `:${config.branchId}` : ""}${config.folderId ? `:folder-${config.folderId}` : ""}`;
-  const incoming = importOpenApiDocument(rawText, origin, "apifox");
-  const merged = mergeImportedCollection(existingCollections, incoming);
-  const syncedAt = (/* @__PURE__ */ new Date()).toISOString();
-  return {
-    collections: merged.collections,
-    collectionId: merged.collectionId,
-    collectionName: incoming.name,
-    added: merged.added,
-    updated: merged.updated,
-    totalEndpoints: incoming.endpoints.length,
-    syncedAt
-  };
-}
-
-// examples/plugins/api-studio/src/worker/host-bridge.ts
-var DEFAULT_HOST_CALL_TIMEOUT_MS = 15e3;
-function createHostBridge(options) {
-  const pending = /* @__PURE__ */ new Map();
-  const timeoutMs = Math.max(10, Math.trunc(options?.timeoutMs ?? DEFAULT_HOST_CALL_TIMEOUT_MS));
-  let seq = 0;
-  let disposed = false;
-  const sendMessage = (msg) => {
-    if (options?.send) {
-      options.send(msg);
-      return true;
-    }
-    if (typeof process.send === "function") {
-      process.send(msg);
-      return true;
-    }
-    return false;
-  };
-  return {
-    hostCall(service, method, params = {}) {
-      if (disposed) {
-        return Promise.reject(new Error("Host bridge is disposed."));
-      }
-      const id = `api-studio-hc-${++seq}`;
-      return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => {
-          const entry = pending.get(id);
-          if (!entry) return;
-          pending.delete(id);
-          entry.reject(
-            new Error(`Host call "${service}.${method}" timed out after ${timeoutMs}ms.`)
-          );
-        }, timeoutMs);
-        timer.unref?.();
-        pending.set(id, {
-          resolve: (v) => resolve(v),
-          reject,
-          timer
-        });
-        try {
-          const sent = sendMessage({ kind: "host-call", id, service, method, params });
-          if (!sent) {
-            clearTimeout(timer);
-            pending.delete(id);
-            reject(new Error(`Host IPC channel is unavailable for "${service}.${method}".`));
-          }
-        } catch (err) {
-          clearTimeout(timer);
-          pending.delete(id);
-          reject(err instanceof Error ? err : new Error(String(err)));
-        }
-      });
-    },
-    emitEvent(event, payload) {
-      if (disposed) return;
-      sendMessage({ kind: "worker.event", event, payload });
-    },
-    handleHostResult(msg) {
-      const entry = pending.get(msg.id);
-      if (!entry) return;
-      clearTimeout(entry.timer);
-      pending.delete(msg.id);
-      if (msg.ok) {
-        entry.resolve(msg.result);
-      } else {
-        entry.reject(new Error(msg.error?.message || "Host service error"));
-      }
-    },
-    dispose(reason = "Host bridge disconnected.") {
-      disposed = true;
-      const err = new Error(reason);
-      for (const [id, entry] of Array.from(pending.entries())) {
-        clearTimeout(entry.timer);
-        pending.delete(id);
-        entry.reject(err);
-      }
-    }
-  };
-}
-function sanitizeSegment(raw) {
-  return raw.replace(/[^a-zA-Z0-9._-]/gu, "_").slice(0, 64) || "default";
-}
-function envSecretCredentialKey(projectId, envId, varKey) {
-  return `env:${sanitizeSegment(projectId)}:${sanitizeSegment(envId)}:${sanitizeSegment(varKey)}`;
-}
-function apifoxTokenCredentialKey(projectId) {
-  return `apifox:${sanitizeSegment(projectId)}:token`;
-}
-function scopedAuthSecretCredentialKey(projectId, scopeKind, scopeId) {
-  if (scopeKind === "endpoint") {
-    return `endpoint-auth:${sanitizeSegment(projectId)}:${sanitizeSegment(scopeId)}`;
-  }
-  return `${scopeKind}-auth:${sanitizeSegment(projectId)}:${sanitizeSegment(scopeId)}`;
-}
-function oauth2TokenCredentialKey(projectId, scopeKind, scopeId, tokenKind) {
-  return `oauth2-${tokenKind}:${sanitizeSegment(projectId)}:${scopeKind}:${sanitizeSegment(scopeId)}`;
-}
-
-// examples/plugins/api-studio/src/worker/oauth2-service.ts
-import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
-import http2 from "node:http";
-
-// examples/plugins/api-studio/src/shared/oauth2.ts
-function base64UrlEncode(bytes) {
-  let base64;
-  if (typeof Buffer !== "undefined") {
-    base64 = Buffer.from(bytes).toString("base64");
-  } else {
-    let bin = "";
-    for (let i = 0; i < bytes.length; i += 1) {
-      bin += String.fromCharCode(bytes[i]);
-    }
-    base64 = btoa(bin);
-  }
-  return base64.replace(/\+/gu, "-").replace(/\//gu, "_").replace(/=+$/u, "");
-}
-function isOAuth2TokenExpired(expiresAt, skewSeconds = 30) {
-  if (!expiresAt) return false;
-  const ts = Date.parse(expiresAt);
-  if (!Number.isFinite(ts)) return false;
-  return Date.now() >= ts - skewSeconds * 1e3;
-}
-function computeExpiresAtIso(expiresInSeconds) {
-  const num = typeof expiresInSeconds === "string" ? Number(expiresInSeconds) : expiresInSeconds;
-  if (typeof num !== "number" || !Number.isFinite(num) || num <= 0) return void 0;
-  return new Date(Date.now() + Math.trunc(num) * 1e3).toISOString();
-}
-function buildOAuth2AuthorizeUrl(config, params) {
-  const rawAuthUrl = (config.authUrl || "").trim();
-  if (!rawAuthUrl) {
-    throw new Error("OAuth 2.0 Authorization URL is required.");
-  }
-  const url = new URL(rawAuthUrl);
-  if (url.protocol !== "https:" && url.protocol !== "http:") {
-    throw new Error("OAuth 2.0 Authorization URL must use http:// or https:// protocol.");
-  }
-  url.searchParams.set("response_type", "code");
-  if (config.clientId.trim()) {
-    url.searchParams.set("client_id", config.clientId.trim());
-  }
-  if (params.redirectUri.trim()) {
-    url.searchParams.set("redirect_uri", params.redirectUri.trim());
-  }
-  if (config.scope?.trim()) {
-    url.searchParams.set("scope", config.scope.trim());
-  }
-  url.searchParams.set("state", params.state);
-  if (config.usePkce !== false && params.codeChallenge) {
-    url.searchParams.set("code_challenge", params.codeChallenge);
-    url.searchParams.set("code_challenge_method", "S256");
-  }
-  return url.toString();
-}
-function parseOAuth2CallbackInput(rawInput) {
-  const trimmed = rawInput.trim();
-  if (!trimmed) return { code: "" };
-  if (/^https?:\/\//iu.test(trimmed) || trimmed.includes("?")) {
-    try {
-      const parsed = new URL(trimmed.startsWith("http") ? trimmed : `http://localhost/${trimmed.replace(/^\/+/u, "")}`);
-      const error = parsed.searchParams.get("error") || void 0;
-      const errorDesc = parsed.searchParams.get("error_description") || void 0;
-      if (error) {
-        return { code: "", error: errorDesc ? `${error}: ${errorDesc}` : error };
-      }
-      return {
-        code: (parsed.searchParams.get("code") || "").trim(),
-        state: (parsed.searchParams.get("state") || "").trim() || void 0
-      };
-    } catch {
-    }
-  }
-  return { code: trimmed };
 }
 
 // examples/plugins/api-studio/src/worker/oauth2-service.ts
@@ -16103,939 +15837,6 @@ function createPkceSessionManager() {
       sessions.clear();
     }
   };
-}
-
-// examples/plugins/api-studio/src/shared/hub-templates.ts
-var API_HUB_TEMPLATES = [
-  {
-    id: "openai-chat",
-    name: "OpenAI Chat & Models API",
-    provider: "OpenAI",
-    category: "ai",
-    version: "v1",
-    authSummary: "Bearer Token",
-    baseUrl: "https://api.openai.com/v1",
-    endpointCount: 3,
-    officialSpecUrl: "https://raw.githubusercontent.com/openai/openai-openapi/main/openapi.json",
-    officialEndpointEstimate: "100+",
-    officialSpecSizeHint: "~4.5 MB",
-    description: {
-      zh: "\u5BF9\u8BDD\u8865\u5168\u3001\u5411\u91CF\u5D4C\u5165\u4E0E\u6A21\u578B\u5217\u8868\u63A5\u53E3\uFF0C\u5185\u7F6E\u5B98\u65B9\u5730\u5740\u4E0E\u672C\u5730\u517C\u5BB9\u7F51\u5173\u53CC\u670D\u52A1\u5207\u6362\u3002",
-      en: "Chat completions, embeddings, and model listing with official and local OpenAI-compatible server presets."
-    },
-    tags: ["LLM", "Chat", "OpenAI", "AI", "Embeddings"],
-    openApiSpec: {
-      openapi: "3.0.3",
-      info: {
-        title: "OpenAI Chat & Models API",
-        version: "1.0.0",
-        description: "OpenAI-compatible REST endpoints for chat completions, embeddings, and model discovery."
-      },
-      servers: [
-        { url: "https://api.openai.com/v1", description: "OpenAI Production" },
-        { url: "http://127.0.0.1:11434/v1", description: "Local OpenAI-Compatible Gateway" }
-      ],
-      components: {
-        securitySchemes: {
-          bearerAuth: {
-            type: "http",
-            scheme: "bearer",
-            bearerFormat: "API Key"
-          }
-        },
-        schemas: {
-          ChatMessage: {
-            type: "object",
-            required: ["role", "content"],
-            properties: {
-              role: {
-                type: "string",
-                enum: ["system", "user", "assistant"],
-                example: "user"
-              },
-              content: {
-                type: "string",
-                example: "Explain REST idempotency in two sentences."
-              }
-            }
-          },
-          ChatCompletionRequest: {
-            type: "object",
-            required: ["model", "messages"],
-            properties: {
-              model: { type: "string", example: "gpt-4o-mini" },
-              messages: {
-                type: "array",
-                items: { $ref: "#/components/schemas/ChatMessage" }
-              },
-              temperature: { type: "number", default: 0.7, example: 0.7 },
-              max_tokens: { type: "integer", example: 512 },
-              stream: { type: "boolean", default: false, example: false }
-            }
-          },
-          ChatCompletionResponse: {
-            type: "object",
-            required: ["id", "model", "choices"],
-            properties: {
-              id: { type: "string", example: "chatcmpl-9x8y7z" },
-              object: { type: "string", example: "chat.completion" },
-              model: { type: "string", example: "gpt-4o-mini" },
-              choices: {
-                type: "array",
-                items: {
-                  type: "object",
-                  properties: {
-                    index: { type: "integer", example: 0 },
-                    message: { $ref: "#/components/schemas/ChatMessage" },
-                    finish_reason: { type: "string", example: "stop" }
-                  }
-                }
-              },
-              usage: {
-                type: "object",
-                properties: {
-                  prompt_tokens: { type: "integer", example: 24 },
-                  completion_tokens: { type: "integer", example: 48 },
-                  total_tokens: { type: "integer", example: 72 }
-                }
-              }
-            }
-          }
-        }
-      },
-      security: [{ bearerAuth: [] }],
-      paths: {
-        "/chat/completions": {
-          post: {
-            tags: ["Chat"],
-            summary: "Create Chat Completion",
-            description: "Creates a model response for the given chat conversation.",
-            requestBody: {
-              required: true,
-              content: {
-                "application/json": {
-                  schema: { $ref: "#/components/schemas/ChatCompletionRequest" }
-                }
-              }
-            },
-            responses: {
-              "200": {
-                description: "Successful completion response",
-                content: {
-                  "application/json": {
-                    schema: { $ref: "#/components/schemas/ChatCompletionResponse" }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "/embeddings": {
-          post: {
-            tags: ["Embeddings"],
-            summary: "Create Embeddings",
-            description: "Creates an embedding vector representing the input text.",
-            requestBody: {
-              required: true,
-              content: {
-                "application/json": {
-                  schema: {
-                    type: "object",
-                    required: ["model", "input"],
-                    properties: {
-                      model: { type: "string", example: "text-embedding-3-small" },
-                      input: { type: "string", example: "Semantic search for API documentation" }
-                    }
-                  }
-                }
-              }
-            },
-            responses: {
-              "200": {
-                description: "Embedding vector list",
-                content: {
-                  "application/json": {
-                    schema: {
-                      type: "object",
-                      properties: {
-                        object: { type: "string", example: "list" },
-                        model: { type: "string", example: "text-embedding-3-small" },
-                        data: {
-                          type: "array",
-                          items: {
-                            type: "object",
-                            properties: {
-                              index: { type: "integer", example: 0 },
-                              embedding: { type: "array", items: { type: "number", example: 0.0123 } }
-                            }
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "/models": {
-          get: {
-            tags: ["Models"],
-            summary: "List Available Models",
-            description: "Lists the currently available models and their owners.",
-            responses: {
-              "200": {
-                description: "Model catalog",
-                content: {
-                  "application/json": {
-                    schema: {
-                      type: "object",
-                      properties: {
-                        object: { type: "string", example: "list" },
-                        data: {
-                          type: "array",
-                          items: {
-                            type: "object",
-                            properties: {
-                              id: { type: "string", example: "gpt-4o-mini" },
-                              owned_by: { type: "string", example: "openai" }
-                            }
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-  },
-  {
-    id: "anthropic-messages",
-    name: "Anthropic Messages API",
-    provider: "Anthropic",
-    category: "ai",
-    version: "2023-06-01",
-    authSummary: "API Key (x-api-key)",
-    baseUrl: "https://api.anthropic.com/v1",
-    endpointCount: 2,
-    description: {
-      zh: "Claude Messages \u5BF9\u8BDD\u4E0E Token \u8BA1\u6570\u63A5\u53E3\uFF0C\u542B x-api-key \u9274\u6743\u4E0E\u7248\u672C\u5934\u793A\u4F8B\u3002",
-      en: "Claude Messages generation and token counting endpoints with x-api-key header auth."
-    },
-    tags: ["Claude", "AI", "LLM", "Messages"],
-    openApiSpec: {
-      openapi: "3.0.3",
-      info: {
-        title: "Anthropic Messages API",
-        version: "2023-06-01",
-        description: "Send structured messages to Claude models and estimate token counts."
-      },
-      servers: [{ url: "https://api.anthropic.com/v1", description: "Anthropic Production" }],
-      components: {
-        securitySchemes: {
-          apiKeyAuth: {
-            type: "apiKey",
-            in: "header",
-            name: "x-api-key"
-          }
-        }
-      },
-      security: [{ apiKeyAuth: [] }],
-      paths: {
-        "/messages": {
-          post: {
-            tags: ["Messages"],
-            summary: "Create a Message",
-            parameters: [
-              {
-                name: "anthropic-version",
-                in: "header",
-                required: true,
-                schema: { type: "string", default: "2023-06-01", example: "2023-06-01" },
-                description: "Anthropic API version header"
-              }
-            ],
-            requestBody: {
-              required: true,
-              content: {
-                "application/json": {
-                  schema: {
-                    type: "object",
-                    required: ["model", "max_tokens", "messages"],
-                    properties: {
-                      model: { type: "string", example: "claude-3-5-sonnet-latest" },
-                      max_tokens: { type: "integer", example: 1024 },
-                      messages: {
-                        type: "array",
-                        items: {
-                          type: "object",
-                          required: ["role", "content"],
-                          properties: {
-                            role: { type: "string", example: "user" },
-                            content: { type: "string", example: "Summarize OpenAPI 3.1 benefits." }
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            },
-            responses: {
-              "200": {
-                description: "Generated message",
-                content: {
-                  "application/json": {
-                    schema: {
-                      type: "object",
-                      properties: {
-                        id: { type: "string", example: "msg_01XFDUDYJgAACzvnptvVoYEL" },
-                        type: { type: "string", example: "message" },
-                        role: { type: "string", example: "assistant" },
-                        content: {
-                          type: "array",
-                          items: {
-                            type: "object",
-                            properties: {
-                              type: { type: "string", example: "text" },
-                              text: { type: "string", example: "OpenAPI 3.1 aligns fully with JSON Schema 2020-12." }
-                            }
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "/messages/count_tokens": {
-          post: {
-            tags: ["Messages"],
-            summary: "Count Message Tokens",
-            parameters: [
-              {
-                name: "anthropic-version",
-                in: "header",
-                required: true,
-                schema: { type: "string", default: "2023-06-01", example: "2023-06-01" }
-              }
-            ],
-            requestBody: {
-              required: true,
-              content: {
-                "application/json": {
-                  schema: {
-                    type: "object",
-                    required: ["model", "messages"],
-                    properties: {
-                      model: { type: "string", example: "claude-3-5-sonnet-latest" },
-                      messages: {
-                        type: "array",
-                        items: {
-                          type: "object",
-                          properties: {
-                            role: { type: "string", example: "user" },
-                            content: { type: "string", example: "Hello, Claude!" }
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            },
-            responses: {
-              "200": {
-                description: "Input token count",
-                content: {
-                  "application/json": {
-                    schema: {
-                      type: "object",
-                      properties: {
-                        input_tokens: { type: "integer", example: 14 }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-  },
-  {
-    id: "github-rest",
-    name: "GitHub REST API (Repos & Issues)",
-    provider: "GitHub",
-    category: "devtools",
-    version: "2022-11-28",
-    authSummary: "Bearer Token",
-    baseUrl: "https://api.github.com",
-    endpointCount: 3,
-    officialSpecUrl: "https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json",
-    officialEndpointEstimate: "1,000+",
-    officialSpecSizeHint: "~15 MB",
-    description: {
-      zh: "\u4ED3\u5E93\u8BE6\u60C5\u3001Issue \u5217\u8868\u5206\u9875\u67E5\u8BE2\u4E0E\u521B\u5EFA Issue \u5E38\u7528\u5F00\u53D1\u534F\u4F5C\u63A5\u53E3\u3002",
-      en: "Repository metadata, paginated issue queries, and issue creation endpoints."
-    },
-    tags: ["GitHub", "Git", "Issues", "DevTools"],
-    openApiSpec: {
-      openapi: "3.0.3",
-      info: {
-        title: "GitHub REST API (Repos & Issues)",
-        version: "2022-11-28",
-        description: "Core GitHub repository and issue tracking endpoints."
-      },
-      servers: [{ url: "https://api.github.com", description: "GitHub REST API" }],
-      components: {
-        securitySchemes: {
-          bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "PAT" }
-        },
-        schemas: {
-          Issue: {
-            type: "object",
-            properties: {
-              id: { type: "integer", example: 1001 },
-              number: { type: "integer", example: 42 },
-              title: { type: "string", example: "Add API Hub template gallery" },
-              state: { type: "string", enum: ["open", "closed"], example: "open" },
-              html_url: { type: "string", example: "https://github.com/octocat/hello-world/issues/42" }
-            }
-          }
-        }
-      },
-      security: [{ bearerAuth: [] }],
-      paths: {
-        "/repos/{owner}/{repo}": {
-          get: {
-            tags: ["Repositories"],
-            summary: "Get a Repository",
-            parameters: [
-              { name: "owner", in: "path", required: true, schema: { type: "string", example: "octocat" } },
-              { name: "repo", in: "path", required: true, schema: { type: "string", example: "Hello-World" } }
-            ],
-            responses: {
-              "200": {
-                description: "Repository details",
-                content: {
-                  "application/json": {
-                    schema: {
-                      type: "object",
-                      properties: {
-                        id: { type: "integer", example: 1296269 },
-                        full_name: { type: "string", example: "octocat/Hello-World" },
-                        stargazers_count: { type: "integer", example: 2500 },
-                        default_branch: { type: "string", example: "main" }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "/repos/{owner}/{repo}/issues": {
-          get: {
-            tags: ["Issues"],
-            summary: "List Repository Issues",
-            parameters: [
-              { name: "owner", in: "path", required: true, schema: { type: "string", example: "octocat" } },
-              { name: "repo", in: "path", required: true, schema: { type: "string", example: "Hello-World" } },
-              {
-                name: "state",
-                in: "query",
-                required: false,
-                schema: { type: "string", enum: ["open", "closed", "all"], default: "open", example: "open" }
-              },
-              {
-                name: "per_page",
-                in: "query",
-                required: false,
-                schema: { type: "integer", default: 20, example: 20 }
-              }
-            ],
-            responses: {
-              "200": {
-                description: "List of issues",
-                content: {
-                  "application/json": {
-                    schema: { type: "array", items: { $ref: "#/components/schemas/Issue" } }
-                  }
-                }
-              }
-            }
-          },
-          post: {
-            tags: ["Issues"],
-            summary: "Create an Issue",
-            parameters: [
-              { name: "owner", in: "path", required: true, schema: { type: "string", example: "octocat" } },
-              { name: "repo", in: "path", required: true, schema: { type: "string", example: "Hello-World" } }
-            ],
-            requestBody: {
-              required: true,
-              content: {
-                "application/json": {
-                  schema: {
-                    type: "object",
-                    required: ["title"],
-                    properties: {
-                      title: { type: "string", example: "Support offline API templates" },
-                      body: { type: "string", example: "Users should be able to import curated specs with one click." },
-                      labels: { type: "array", items: { type: "string", example: "enhancement" } }
-                    }
-                  }
-                }
-              }
-            },
-            responses: {
-              "201": {
-                description: "Created issue",
-                content: {
-                  "application/json": {
-                    schema: { $ref: "#/components/schemas/Issue" }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-  },
-  {
-    id: "stripe-payments",
-    name: "Stripe Payments API",
-    provider: "Stripe",
-    category: "payments",
-    version: "2024-06-20",
-    authSummary: "Bearer Token",
-    baseUrl: "https://api.stripe.com/v1",
-    endpointCount: 3,
-    officialSpecUrl: "https://raw.githubusercontent.com/stripe/openapi/master/openapi/spec3.json",
-    officialEndpointEstimate: "500+",
-    officialSpecSizeHint: "~6.5 MB",
-    description: {
-      zh: "PaymentIntent \u521B\u5EFA\u3001\u72B6\u6001\u67E5\u8BE2\u4E0E\u9000\u6B3E\u6807\u51C6\u652F\u4ED8\u94FE\u8DEF\uFF0C\u542B\u751F\u4EA7/\u6C99\u76D2\u53CC\u73AF\u5883\u914D\u7F6E\u3002",
-      en: "PaymentIntent creation, retrieval, and refund workflows with live and sandbox servers."
-    },
-    tags: ["Stripe", "Payments", "Checkout", "Billing"],
-    openApiSpec: {
-      openapi: "3.0.3",
-      info: {
-        title: "Stripe Payments API",
-        version: "2024-06-20",
-        description: "PaymentIntents and Refunds endpoints for online checkout flows."
-      },
-      servers: [
-        { url: "https://api.stripe.com/v1", description: "Stripe API" },
-        { url: "http://127.0.0.1:12111/v1", description: "Local stripe-mock" }
-      ],
-      components: {
-        securitySchemes: {
-          bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "Secret Key" }
-        },
-        schemas: {
-          PaymentIntent: {
-            type: "object",
-            properties: {
-              id: { type: "string", example: "pi_3Pq1Ab2eZvKYlo2C0xyz" },
-              amount: { type: "integer", example: 2e3, description: "Amount in smallest currency unit (cents)." },
-              currency: { type: "string", example: "usd" },
-              status: { type: "string", example: "requires_payment_method" }
-            }
-          }
-        }
-      },
-      security: [{ bearerAuth: [] }],
-      paths: {
-        "/payment_intents": {
-          post: {
-            tags: ["PaymentIntents"],
-            summary: "Create a PaymentIntent",
-            requestBody: {
-              required: true,
-              content: {
-                "application/json": {
-                  schema: {
-                    type: "object",
-                    required: ["amount", "currency"],
-                    properties: {
-                      amount: { type: "integer", example: 2e3 },
-                      currency: { type: "string", example: "usd" },
-                      description: { type: "string", example: "Pro Plan Monthly Subscription" }
-                    }
-                  }
-                }
-              }
-            },
-            responses: {
-              "200": {
-                description: "Created PaymentIntent",
-                content: {
-                  "application/json": {
-                    schema: { $ref: "#/components/schemas/PaymentIntent" }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "/payment_intents/{id}": {
-          get: {
-            tags: ["PaymentIntents"],
-            summary: "Retrieve a PaymentIntent",
-            parameters: [
-              {
-                name: "id",
-                in: "path",
-                required: true,
-                schema: { type: "string", example: "pi_3Pq1Ab2eZvKYlo2C0xyz" }
-              }
-            ],
-            responses: {
-              "200": {
-                description: "PaymentIntent object",
-                content: {
-                  "application/json": {
-                    schema: { $ref: "#/components/schemas/PaymentIntent" }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "/refunds": {
-          post: {
-            tags: ["Refunds"],
-            summary: "Create a Refund",
-            requestBody: {
-              required: true,
-              content: {
-                "application/json": {
-                  schema: {
-                    type: "object",
-                    required: ["payment_intent"],
-                    properties: {
-                      payment_intent: { type: "string", example: "pi_3Pq1Ab2eZvKYlo2C0xyz" },
-                      amount: { type: "integer", example: 1e3 },
-                      reason: {
-                        type: "string",
-                        enum: ["duplicate", "fraudulent", "requested_by_customer"],
-                        example: "requested_by_customer"
-                      }
-                    }
-                  }
-                }
-              }
-            },
-            responses: {
-              "200": {
-                description: "Refund object",
-                content: {
-                  "application/json": {
-                    schema: {
-                      type: "object",
-                      properties: {
-                        id: { type: "string", example: "re_3Pq1Ab2eZvKYlo2C0abc" },
-                        amount: { type: "integer", example: 1e3 },
-                        status: { type: "string", example: "succeeded" }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-  },
-  {
-    id: "swagger-petstore-v3",
-    name: "Swagger Petstore v3",
-    provider: "OpenAPI",
-    category: "demo",
-    version: "1.0.19",
-    authSummary: "API Key (api_key)",
-    baseUrl: "https://petstore3.swagger.io/api/v3",
-    endpointCount: 4,
-    officialSpecUrl: "https://petstore3.swagger.io/api/v3/openapi.json",
-    officialEndpointEstimate: "19",
-    officialSpecSizeHint: "~35 KB",
-    description: {
-      zh: "\u7ECF\u5178 OpenAPI 3.0 \u5BA0\u7269\u5546\u5E97\u793A\u4F8B\uFF0C\u5B8C\u6574\u6F14\u793A\u5D4C\u5957 Schema\u3001\u679A\u4E3E\u67E5\u8BE2\u53C2\u6570\u4E0E\u8BA2\u5355\u63A5\u53E3\u3002",
-      en: "Classic OpenAPI 3.0 Petstore showcase with nested schemas, enum query filters, and store orders."
-    },
-    tags: ["OpenAPI", "Petstore", "Demo", "Schema"],
-    openApiSpec: {
-      openapi: "3.0.3",
-      info: {
-        title: "Swagger Petstore v3",
-        version: "1.0.19",
-        description: "Sample Pet Store Server based on the OpenAPI 3.0 specification."
-      },
-      servers: [
-        { url: "https://petstore3.swagger.io/api/v3", description: "Swagger Petstore Public" },
-        { url: "http://127.0.0.1:4010/api/v3", description: "Local Mock Server" }
-      ],
-      components: {
-        securitySchemes: {
-          api_key: { type: "apiKey", in: "header", name: "api_key" }
-        },
-        schemas: {
-          Pet: {
-            type: "object",
-            required: ["name", "photoUrls"],
-            properties: {
-              id: { type: "integer", example: 10 },
-              name: { type: "string", example: "doggie" },
-              status: { type: "string", enum: ["available", "pending", "sold"], example: "available" },
-              photoUrls: { type: "array", items: { type: "string", example: "https://example.com/dog.png" } },
-              category: {
-                type: "object",
-                properties: {
-                  id: { type: "integer", example: 1 },
-                  name: { type: "string", example: "Dogs" }
-                }
-              }
-            }
-          }
-        }
-      },
-      paths: {
-        "/pet/findByStatus": {
-          get: {
-            tags: ["Pet"],
-            summary: "Find Pets by Status",
-            parameters: [
-              {
-                name: "status",
-                in: "query",
-                required: true,
-                schema: { type: "string", enum: ["available", "pending", "sold"], default: "available", example: "available" }
-              }
-            ],
-            responses: {
-              "200": {
-                description: "Matching pets",
-                content: {
-                  "application/json": {
-                    schema: { type: "array", items: { $ref: "#/components/schemas/Pet" } }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "/pet/{petId}": {
-          get: {
-            tags: ["Pet"],
-            summary: "Find Pet by ID",
-            security: [{ api_key: [] }],
-            parameters: [
-              { name: "petId", in: "path", required: true, schema: { type: "integer", example: 10 } }
-            ],
-            responses: {
-              "200": {
-                description: "Pet record",
-                content: { "application/json": { schema: { $ref: "#/components/schemas/Pet" } } }
-              }
-            }
-          }
-        },
-        "/pet": {
-          post: {
-            tags: ["Pet"],
-            summary: "Add a New Pet",
-            security: [{ api_key: [] }],
-            requestBody: {
-              required: true,
-              content: { "application/json": { schema: { $ref: "#/components/schemas/Pet" } } }
-            },
-            responses: {
-              "200": {
-                description: "Created pet",
-                content: { "application/json": { schema: { $ref: "#/components/schemas/Pet" } } }
-              }
-            }
-          }
-        },
-        "/store/order": {
-          post: {
-            tags: ["Store"],
-            summary: "Place an Order for a Pet",
-            requestBody: {
-              required: true,
-              content: {
-                "application/json": {
-                  schema: {
-                    type: "object",
-                    properties: {
-                      petId: { type: "integer", example: 10 },
-                      quantity: { type: "integer", example: 2 },
-                      status: { type: "string", enum: ["placed", "approved", "delivered"], example: "placed" }
-                    }
-                  }
-                }
-              }
-            },
-            responses: {
-              "200": {
-                description: "Placed order",
-                content: {
-                  "application/json": {
-                    schema: {
-                      type: "object",
-                      properties: {
-                        id: { type: "integer", example: 101 },
-                        petId: { type: "integer", example: 10 },
-                        status: { type: "string", example: "placed" }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-  },
-  {
-    id: "jsonplaceholder-demo",
-    name: "JSONPlaceholder Live Sandbox",
-    provider: "JSONPlaceholder",
-    category: "demo",
-    version: "v1",
-    authSummary: "No Auth (Live)",
-    baseUrl: "https://jsonplaceholder.typicode.com",
-    endpointCount: 4,
-    description: {
-      zh: "\u514D\u9274\u6743\u516C\u7F51\u5B9E\u65F6\u6C99\u76D2\uFF0C\u5BFC\u5165\u540E\u5373\u53EF\u5728\u53F3\u4FA7\u300C\u5728\u7EBF\u8FD0\u884C\u300D\u76F4\u63A5\u70B9\u51FB\u53D1\u9001\u4F53\u9A8C\u771F\u5B9E 200 \u54CD\u5E94\u3002",
-      en: "Zero-auth live public REST sandbox ready for instant Try-It-Out requests right after import."
-    },
-    tags: ["Sandbox", "Free", "No Auth", "REST", "Demo"],
-    openApiSpec: {
-      openapi: "3.0.3",
-      info: {
-        title: "JSONPlaceholder Live Sandbox",
-        version: "1.0.0",
-        description: "Free fake REST API for instant testing and prototyping without authentication."
-      },
-      servers: [{ url: "https://jsonplaceholder.typicode.com", description: "Public Live Sandbox" }],
-      components: {
-        schemas: {
-          Post: {
-            type: "object",
-            properties: {
-              userId: { type: "integer", example: 1 },
-              id: { type: "integer", example: 1 },
-              title: { type: "string", example: "sunt aut facere repellat provident" },
-              body: { type: "string", example: "quia et suscipit recusandae consequuntur" }
-            }
-          }
-        }
-      },
-      paths: {
-        "/posts": {
-          get: {
-            tags: ["Posts"],
-            summary: "List Posts",
-            parameters: [
-              { name: "userId", in: "query", required: false, schema: { type: "integer", example: 1 } }
-            ],
-            responses: {
-              "200": {
-                description: "Array of posts",
-                content: { "application/json": { schema: { type: "array", items: { $ref: "#/components/schemas/Post" } } } }
-              }
-            }
-          },
-          post: {
-            tags: ["Posts"],
-            summary: "Create a Post",
-            requestBody: {
-              required: true,
-              content: {
-                "application/json": {
-                  schema: {
-                    type: "object",
-                    required: ["title", "body", "userId"],
-                    properties: {
-                      title: { type: "string", example: "Hello from API Studio" },
-                      body: { type: "string", example: "Testing live POST request." },
-                      userId: { type: "integer", example: 1 }
-                    }
-                  }
-                }
-              }
-            },
-            responses: {
-              "201": {
-                description: "Created post",
-                content: { "application/json": { schema: { $ref: "#/components/schemas/Post" } } }
-              }
-            }
-          }
-        },
-        "/posts/{id}": {
-          get: {
-            tags: ["Posts"],
-            summary: "Get Post by ID",
-            parameters: [
-              { name: "id", in: "path", required: true, schema: { type: "integer", example: 1 } }
-            ],
-            responses: {
-              "200": {
-                description: "Single post",
-                content: { "application/json": { schema: { $ref: "#/components/schemas/Post" } } }
-              }
-            }
-          }
-        },
-        "/users": {
-          get: {
-            tags: ["Users"],
-            summary: "List Users",
-            responses: {
-              "200": {
-                description: "Array of users",
-                content: {
-                  "application/json": {
-                    schema: {
-                      type: "array",
-                      items: {
-                        type: "object",
-                        properties: {
-                          id: { type: "integer", example: 1 },
-                          name: { type: "string", example: "Leanne Graham" },
-                          email: { type: "string", example: "Sincere@april.biz" }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-  }
-];
-function findHubTemplateById(templateId, templates = API_HUB_TEMPLATES) {
-  const key = templateId.trim();
-  if (!key) return void 0;
-  return templates.find((tpl) => tpl.id === key);
 }
 
 // examples/plugins/api-studio/src/worker/http-executor.ts
@@ -17469,7 +16270,7 @@ function runAssertions(rules, response) {
 
 // examples/plugins/api-studio/src/worker/http-executor.ts
 var MAX_SSRF_REDIRECTS = 5;
-var REDIRECT_STATUSES2 = /* @__PURE__ */ new Set([301, 302, 303, 307, 308]);
+var REDIRECT_STATUSES = /* @__PURE__ */ new Set([301, 302, 303, 307, 308]);
 function isBinaryContentType(contentType, contentDisposition = "") {
   const ct = contentType.toLowerCase().split(";")[0]?.trim() ?? "";
   if (ct === "image/svg+xml") return false;
@@ -18158,7 +16959,7 @@ ${summaryLines.join("\n")}` : "[multipart/form-data (empty)]";
             }
           }
         }
-        if (!followRedirects || !REDIRECT_STATUSES2.has(res.status)) break;
+        if (!followRedirects || !REDIRECT_STATUSES.has(res.status)) break;
         const location = res.headers.get("location");
         if (!location) break;
         await res.body?.cancel().catch(() => void 0);
@@ -18496,7 +17297,7 @@ async function fetchRemoteSpecSafely(options) {
         redirect: "manual",
         signal: controller.signal
       });
-      if (!REDIRECT_STATUSES2.has(response.status)) {
+      if (!REDIRECT_STATUSES.has(response.status)) {
         break;
       }
       const location = response.headers.get("location");
@@ -18746,9 +17547,9 @@ function extractRoutePath(rawUrl) {
   const pathOnly = qIdx >= 0 ? cleaned.slice(0, qIdx) : cleaned;
   return pathOnly.startsWith("/") ? pathOnly : `/${pathOnly}`;
 }
-function compileMockRoutes(collections2) {
+function compileMockRoutes(collections) {
   const routes = [];
-  for (const col of collections2) {
+  for (const col of collections) {
     const schemaRootDoc = buildSchemaRootDoc(col.schemas);
     for (const ep of col.endpoints) {
       const pathPattern = extractRoutePath(ep.url);
@@ -18963,14 +17764,14 @@ function createLocalMockServer(onStatusChange) {
     sendJson(res, method === "POST" ? 201 : 200, mockPayload);
   }
   return {
-    async start(collections2, port = 0) {
+    async start(collections, port = 0) {
       if (server) {
-        routes = compileMockRoutes(collections2);
+        routes = compileMockRoutes(collections);
         state = { ...state, routeCount: routes.length };
         emit();
         return { ...state };
       }
-      routes = compileMockRoutes(collections2);
+      routes = compileMockRoutes(collections);
       const nextServer = http3.createServer((req, res) => {
         void handleRequest(req, res).catch((err) => {
           sendJson(res, 500, {
@@ -19002,8 +17803,8 @@ function createLocalMockServer(onStatusChange) {
       emit();
       return { ...state };
     },
-    updateRoutes(collections2) {
-      routes = compileMockRoutes(collections2);
+    updateRoutes(collections) {
+      routes = compileMockRoutes(collections);
       state = { ...state, routeCount: routes.length };
       if (state.running) emit();
       return { ...state };
@@ -20852,9 +19653,9 @@ function isDirEntry(entry) {
   return entry.type === "directory" || entry.type === "dir";
 }
 async function scanWorkspaceSpecs(fs) {
-  const collections2 = [];
+  const collections = [];
   const discoveredFiles = [];
-  const cliTools2 = [];
+  const cliTools = [];
   const errors = [];
   const brunoDirs = /* @__PURE__ */ new Set();
   async function walk(relDir, depth) {
@@ -20879,7 +19680,7 @@ async function scanWorkspaceSpecs(fs) {
         const dirKey = relDir || ".";
         if (!brunoDirs.has(dirKey)) {
           brunoDirs.add(dirKey);
-          cliTools2.push({
+          cliTools.push({
             kind: "bruno",
             label: dirKey === "." ? "Bruno Collection (root)" : `Bruno: ${dirKey}`,
             configPath: relPath,
@@ -20890,7 +19691,7 @@ async function scanWorkspaceSpecs(fs) {
         continue;
       }
       if (APIFOX_CONFIG_REGEX.test(name)) {
-        cliTools2.push({
+        cliTools.push({
           kind: "apifox",
           label: `Apifox CLI: ${relPath}`,
           configPath: relPath,
@@ -20904,9 +19705,9 @@ async function scanWorkspaceSpecs(fs) {
           const content = await fs.readFile(relPath);
           const doc = parseStructuredDocument(content);
           if (typeof doc.openapi === "string" || typeof doc.swagger === "string") {
-            collections2.push(importOpenApiDocument(doc, relPath, "workspace-scan"));
+            collections.push(importOpenApiDocument(doc, relPath, "workspace-scan"));
           } else if (Array.isArray(doc.item) && doc.info && typeof doc.info === "object") {
-            collections2.push(importPostmanCollection(doc, relPath));
+            collections.push(importPostmanCollection(doc, relPath));
           }
         } catch (err) {
           errors.push({
@@ -20919,9 +19720,9 @@ async function scanWorkspaceSpecs(fs) {
   }
   await walk("", 0);
   return {
-    collections: collections2,
+    collections,
     discoveredFiles,
-    cliTools: cliTools2,
+    cliTools,
     errors
   };
 }
@@ -21943,13 +20744,13 @@ function openApiStudioDb(dbPath) {
       const rows = db.prepare("SELECT data_json FROM environments ORDER BY sort_order ASC").all();
       return rows.map((r) => safeJsonParse(r.data_json, null)).filter((env) => env !== null);
     },
-    replaceEnvironments(environments2) {
+    replaceEnvironments(environments) {
       runInTransaction(() => {
         db.prepare("DELETE FROM environments").run();
         const insert = db.prepare(
           "INSERT INTO environments (id, name, sort_order, data_json, updated_at) VALUES (?, ?, ?, ?, ?)"
         );
-        environments2.forEach((env, idx) => {
+        environments.forEach((env, idx) => {
           insert.run(
             env.id,
             env.name,
@@ -22095,22 +20896,47 @@ function openApiStudioDb(dbPath) {
   };
 }
 
-// examples/plugins/api-studio/src/worker/index.ts
+// examples/plugins/api-studio/src/worker/runtime-state.ts
 var PROJECT_ID = process.env.ATELIER_PROJECT_ID || "global";
 var STREAM_WINDOW_BYTES = 262144;
 var METHOD_SET2 = new Set(HTTP_METHODS);
-var bridge = createHostBridge();
-var pkceSessions = createPkceSessionManager();
-var collections = [];
-var environments = [];
-var activeEnvId = null;
-var history = [];
-var cookies = [];
-var cliTools = [];
 var MAX_PENDING_SYNC_BUFFERS = 4;
 var MAX_PENDING_SYNC_BYTES = 50 * 1024 * 1024;
 var PENDING_SYNC_TTL_MS = 6e4;
+var bridge = createHostBridge();
+var pkceSessions = createPkceSessionManager();
 var pendingSyncBuffers = /* @__PURE__ */ new Map();
+var officialHubSpecCache = createOfficialHubSpecCache({
+  ttlMs: 30 * 60 * 1e3,
+  maxEntries: 4
+});
+var activeStreams = /* @__PURE__ */ new Map();
+var mockServer = createLocalMockServer((mockState) => {
+  bridge.emitEvent("mock.status", mockState);
+});
+var wsClient = createWsClientManager((wsEvent) => {
+  bridge.emitEvent("ws.event", wsEvent);
+});
+var sseClient = createSseClientManager((sseEvent) => {
+  bridge.emitEvent("sse.event", sseEvent);
+});
+var workerState = {
+  collections: [],
+  environments: [],
+  activeEnvId: null,
+  history: [],
+  cookies: [],
+  cliTools: [],
+  apifoxConfig: {
+    baseUrl: "https://api.apifox.com",
+    projectId: "",
+    locale: "zh-CN",
+    hasToken: false
+  },
+  activeCollectionId: null,
+  studioDb: null,
+  activeLoadTestController: null
+};
 function prunePendingSyncBuffers(now = Date.now()) {
   for (const [key, buf] of Array.from(pendingSyncBuffers.entries())) {
     if (now - buf.updatedAt > PENDING_SYNC_TTL_MS) {
@@ -22118,39 +20944,31 @@ function prunePendingSyncBuffers(now = Date.now()) {
     }
   }
 }
-var apifoxConfig = {
-  baseUrl: "https://api.apifox.com",
-  projectId: "",
-  locale: "zh-CN",
-  hasToken: false
-};
-var activeCollectionId = null;
-var PLUGIN_DATA_DIR = (process.env.ATELIER_PLUGIN_DATA_DIR || "").trim();
-var studioDb = null;
 function hydrateMemoryFromDb(db) {
-  collections = db.loadAllFullCollections();
-  environments = db.listEnvironments();
-  activeEnvId = db.getMeta("activeEnvironmentId");
-  activeCollectionId = db.getMeta("activeCollectionId");
+  workerState.collections = db.loadAllFullCollections();
+  workerState.environments = db.listEnvironments();
+  workerState.activeEnvId = db.getMeta("activeEnvironmentId");
+  workerState.activeCollectionId = db.getMeta("activeCollectionId");
   const savedCookies = db.getMeta("cookieJar");
   if (Array.isArray(savedCookies)) {
-    cookies = sanitizeCookieJarEntries(savedCookies);
+    workerState.cookies = sanitizeCookieJarEntries(savedCookies);
   }
   const savedApifox = db.getMeta("apifoxConfig");
   if (savedApifox && typeof savedApifox === "object") {
-    apifoxConfig = { ...apifoxConfig, ...savedApifox };
+    workerState.apifoxConfig = { ...workerState.apifoxConfig, ...savedApifox };
   }
-  history = db.listHistory(MAX_HISTORY_ENTRIES);
-  if (!activeCollectionId || !collections.some((c) => c.id === activeCollectionId)) {
-    activeCollectionId = collections[0]?.id ?? null;
+  workerState.history = db.listHistory(MAX_HISTORY_ENTRIES);
+  if (!workerState.activeCollectionId || !workerState.collections.some((c) => c.id === workerState.activeCollectionId)) {
+    workerState.activeCollectionId = workerState.collections[0]?.id ?? null;
   }
 }
+var PLUGIN_DATA_DIR = (process.env.ATELIER_PLUGIN_DATA_DIR || "").trim();
 if (PLUGIN_DATA_DIR) {
   try {
-    studioDb = openApiStudioDb(join(PLUGIN_DATA_DIR, "studio.db"));
-    hydrateMemoryFromDb(studioDb);
+    workerState.studioDb = openApiStudioDb(join(PLUGIN_DATA_DIR, "studio.db"));
+    hydrateMemoryFromDb(workerState.studioDb);
   } catch {
-    studioDb = null;
+    workerState.studioDb = null;
   }
 }
 function buildCollectionSummaryFromMemory(col) {
@@ -22170,10 +20988,10 @@ function buildCollectionSummaryFromMemory(col) {
   };
 }
 function getCollectionIndexPayload(collectionId) {
-  if (studioDb) {
-    return studioDb.getCollectionIndex(collectionId);
+  if (workerState.studioDb) {
+    return workerState.studioDb.getCollectionIndex(collectionId);
   }
-  const col = collections.find((c) => c.id === collectionId);
+  const col = workerState.collections.find((c) => c.id === collectionId);
   if (!col) return null;
   return {
     collection: buildCollectionSummaryFromMemory(col),
@@ -22190,62 +21008,83 @@ function getCollectionIndexPayload(collectionId) {
   };
 }
 function persistMergedCollection(collectionId) {
-  if (!studioDb) return;
-  const col = collections.find((c) => c.id === collectionId);
+  if (!workerState.studioDb) return;
+  const col = workerState.collections.find((c) => c.id === collectionId);
   if (col) {
-    studioDb.upsertCollection(col);
+    workerState.studioDb.upsertCollection(col);
   }
 }
 function listAllCollectionSummaries() {
-  if (studioDb) {
-    return studioDb.listCollectionSummaries();
+  if (workerState.studioDb) {
+    return workerState.studioDb.listCollectionSummaries();
   }
-  return collections.map(buildCollectionSummaryFromMemory);
+  return workerState.collections.map(buildCollectionSummaryFromMemory);
 }
-async function buildBootstrapPayload(requestedCollectionId) {
-  const summaries = listAllCollectionSummaries();
-  const preferredId = requestedCollectionId ?? activeCollectionId;
-  const resolvedActiveId = preferredId && summaries.some((c) => c.id === preferredId) ? preferredId : summaries[0]?.id ?? null;
-  activeCollectionId = resolvedActiveId;
-  const credKeys = await listCredentialKeys();
-  const safeEnvs = environments.map((env) => ({
-    ...env,
-    variables: env.variables.map(
-      (v) => v.secret ? {
-        ...v,
-        value: "",
-        hasSecret: credKeys.has(envSecretCredentialKey(PROJECT_ID, env.id, v.key))
-      } : v
-    )
-  }));
-  const safeApifox = {
-    ...apifoxConfig,
-    hasToken: credKeys.has(apifoxTokenCredentialKey(PROJECT_ID))
-  };
+function pushHistory(entry) {
+  workerState.history.unshift(entry);
+  if (workerState.history.length > MAX_HISTORY_ENTRIES) {
+    workerState.history = workerState.history.slice(0, MAX_HISTORY_ENTRIES);
+  }
+  workerState.studioDb?.appendHistory(entry);
+}
+function findEndpointById(endpointId) {
+  for (const col of workerState.collections) {
+    const ep = col.endpoints.find((e) => e.id === endpointId);
+    if (ep) return { collection: col, endpoint: ep };
+  }
+  return null;
+}
+function resolveActiveEnvironment(envId) {
+  const targetId = envId ?? workerState.activeEnvId;
+  if (!targetId) return workerState.environments[0] ?? null;
+  return workerState.environments.find((e) => e.id === targetId) ?? null;
+}
+async function runWorkspaceScan() {
+  const result = await scanWorkspaceSpecs({
+    readdir: async (path) => {
+      const raw = await bridge.hostCall("fs", "readdir", path ? { path } : {});
+      return Array.isArray(raw) ? raw : [];
+    },
+    readFile: async (path) => {
+      const raw = await bridge.hostCall("fs", "readFile", { path });
+      return typeof raw === "string" ? raw : String(raw ?? "");
+    }
+  });
+  let added = 0;
+  let updated = 0;
+  for (const col of result.collections) {
+    const merged = mergeImportedCollection(workerState.collections, col);
+    workerState.collections = merged.collections;
+    persistMergedCollection(merged.collectionId);
+    added += merged.added;
+    updated += merged.updated;
+  }
+  workerState.cliTools = result.cliTools;
+  if (mockServer.getState().running) {
+    mockServer.updateRoutes(workerState.collections);
+  }
   return {
-    storageMode: studioDb ? "sqlite" : "memory",
-    migratedFromKv: studioDb ? studioDb.hasMigratedFromKv() : false,
-    collections: summaries,
-    activeCollectionId: resolvedActiveId,
-    activeCollectionIndex: resolvedActiveId ? getCollectionIndexPayload(resolvedActiveId) : null,
-    environments: safeEnvs,
-    activeEnvironmentId: activeEnvId,
-    cookieJar: cookies,
-    apifoxConfig: safeApifox,
-    history,
-    mock: mockServer.getState()
+    added,
+    updated,
+    discoveredFiles: result.discoveredFiles,
+    cliTools: workerState.cliTools,
+    errors: result.errors
   };
 }
-var officialHubSpecCache = createOfficialHubSpecCache({ ttlMs: 30 * 60 * 1e3, maxEntries: 4 });
-var mockServer = createLocalMockServer((mockState) => {
-  bridge.emitEvent("mock.status", mockState);
-});
-var wsClient = createWsClientManager((wsEvent) => {
-  bridge.emitEvent("ws.event", wsEvent);
-});
-var sseClient = createSseClientManager((sseEvent) => {
-  bridge.emitEvent("sse.event", sseEvent);
-});
+async function shutdownWorkerResources() {
+  bridge.dispose("Worker shutting down.");
+  pkceSessions.disposeAll();
+  wsClient.dispose();
+  sseClient.dispose();
+  try {
+    await mockServer.stop();
+  } catch {
+  }
+  workerState.studioDb?.close();
+  workerState.studioDb = null;
+}
+
+// examples/plugins/api-studio/src/worker/credentials.ts
 async function listCredentialKeys() {
   try {
     const keys = await bridge.hostCall("credentials", "listKeys", {});
@@ -22273,7 +21112,7 @@ var secretResolver = {
       key: envSecretCredentialKey(PROJECT_ID, envId, varKey),
       value
     });
-    const env = environments.find((e) => e.id === envId);
+    const env = workerState.environments.find((e) => e.id === envId);
     if (env) {
       const existing = env.variables.find((v) => v.key === varKey);
       if (existing) {
@@ -22291,7 +21130,7 @@ var secretResolver = {
         });
       }
       env.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
-      studioDb?.replaceEnvironments(environments);
+      workerState.studioDb?.replaceEnvironments(workerState.environments);
     }
   },
   async getEndpointAuthSecret(endpointId) {
@@ -22345,7 +21184,7 @@ var secretResolver = {
 function updateScopeOAuth2Meta(scopeKind, scopeId, meta) {
   const now = (/* @__PURE__ */ new Date()).toISOString();
   if (scopeKind === "collection") {
-    const col = collections.find((c) => c.id === scopeId);
+    const col = workerState.collections.find((c) => c.id === scopeId);
     if (col?.defaults?.auth?.type === "oauth2") {
       col.defaults = {
         ...col.defaults,
@@ -22357,10 +21196,13 @@ function updateScopeOAuth2Meta(scopeKind, scopeId, meta) {
         }
       };
       col.updatedAt = now;
-      studioDb?.updateCollectionMeta(col.id, { defaults: col.defaults, updatedAt: now });
+      workerState.studioDb?.updateCollectionMeta(col.id, {
+        defaults: col.defaults,
+        updatedAt: now
+      });
     }
   } else if (scopeKind === "folder") {
-    for (const col of collections) {
+    for (const col of workerState.collections) {
       const folder = col.folders.find((f) => f.id === scopeId);
       if (folder?.defaults?.auth?.type === "oauth2") {
         folder.defaults = {
@@ -22373,7 +21215,7 @@ function updateScopeOAuth2Meta(scopeKind, scopeId, meta) {
           }
         };
         col.updatedAt = now;
-        studioDb?.replaceCollectionFolders(col.id, col.folders);
+        workerState.studioDb?.replaceCollectionFolders(col.id, col.folders);
         break;
       }
     }
@@ -22387,7 +21229,7 @@ function updateScopeOAuth2Meta(scopeKind, scopeId, meta) {
         expiresAt: meta.expiresAt
       };
       found.endpoint.updatedAt = now;
-      studioDb?.upsertEndpoint(found.collection.id, found.endpoint);
+      workerState.studioDb?.upsertEndpoint(found.collection.id, found.endpoint);
     }
   }
 }
@@ -22421,7 +21263,7 @@ async function sanitizeScopeDefaultsForPersistence(scopeKind, scopeId, defaults)
   return { ...defaults, auth: safeAuth };
 }
 async function buildEnvTemplateResolver(envId) {
-  const env = resolveActiveEnvironment(envId ?? activeEnvId);
+  const env = resolveActiveEnvironment(envId ?? workerState.activeEnvId);
   const vars = {};
   if (env) {
     if (env.baseUrl) vars.baseUrl = env.baseUrl;
@@ -22438,7 +21280,7 @@ async function buildEnvTemplateResolver(envId) {
   return (raw) => resolveTemplateString(raw, { variables: vars });
 }
 function upsertNonSecretEnvVar(envId, varKey, value) {
-  const env = environments.find((e) => e.id === envId);
+  const env = workerState.environments.find((e) => e.id === envId);
   if (!env) return;
   const existing = env.variables.find((v) => v.key === varKey);
   if (existing) {
@@ -22454,18 +21296,45 @@ function upsertNonSecretEnvVar(envId, varKey, value) {
     });
   }
   env.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
-  studioDb?.replaceEnvironments(environments);
+  workerState.studioDb?.replaceEnvironments(workerState.environments);
 }
-function pushHistory(entry) {
-  history.unshift(entry);
-  if (history.length > MAX_HISTORY_ENTRIES) {
-    history = history.slice(0, MAX_HISTORY_ENTRIES);
-  }
-  studioDb?.appendHistory(entry);
+async function buildBootstrapPayload(requestedCollectionId) {
+  const summaries = listAllCollectionSummaries();
+  const preferredId = requestedCollectionId ?? workerState.activeCollectionId;
+  const resolvedActiveId = preferredId && summaries.some((c) => c.id === preferredId) ? preferredId : summaries[0]?.id ?? null;
+  workerState.activeCollectionId = resolvedActiveId;
+  const credKeys = await listCredentialKeys();
+  const safeEnvs = workerState.environments.map((env) => ({
+    ...env,
+    variables: env.variables.map(
+      (v) => v.secret ? {
+        ...v,
+        value: "",
+        hasSecret: credKeys.has(envSecretCredentialKey(PROJECT_ID, env.id, v.key))
+      } : v
+    )
+  }));
+  const safeApifox = {
+    ...workerState.apifoxConfig,
+    hasToken: credKeys.has(apifoxTokenCredentialKey(PROJECT_ID))
+  };
+  return {
+    storageMode: workerState.studioDb ? "sqlite" : "memory",
+    migratedFromKv: workerState.studioDb ? workerState.studioDb.hasMigratedFromKv() : false,
+    collections: summaries,
+    activeCollectionId: resolvedActiveId,
+    activeCollectionIndex: resolvedActiveId ? getCollectionIndexPayload(resolvedActiveId) : null,
+    environments: safeEnvs,
+    activeEnvironmentId: workerState.activeEnvId,
+    cookieJar: workerState.cookies,
+    apifoxConfig: safeApifox,
+    history: workerState.history,
+    mock: mockServer.getState()
+  };
 }
 async function buildSafeSnapshot(options) {
   const keySet = await listCredentialKeys();
-  const safeEnvs = environments.map((env) => ({
+  const safeEnvs = workerState.environments.map((env) => ({
     ...env,
     variables: env.variables.map((v) => ({
       ...v,
@@ -22474,79 +21343,151 @@ async function buildSafeSnapshot(options) {
     }))
   }));
   const hasApifoxToken = keySet.has(apifoxTokenCredentialKey(PROJECT_ID));
-  apifoxConfig = { ...apifoxConfig, hasToken: hasApifoxToken };
+  workerState.apifoxConfig = { ...workerState.apifoxConfig, hasToken: hasApifoxToken };
   return {
-    ...options?.omitCollections ? {} : { collections },
+    ...options?.omitCollections ? {} : { collections: workerState.collections },
     environments: safeEnvs,
-    activeEnvId,
-    history,
-    cookies,
-    apifox: apifoxConfig,
+    activeEnvId: workerState.activeEnvId,
+    history: workerState.history,
+    cookies: workerState.cookies,
+    apifox: workerState.apifoxConfig,
     mock: mockServer.getState(),
-    cliTools
+    cliTools: workerState.cliTools
   };
 }
-function findEndpointById(endpointId) {
-  for (const col of collections) {
-    const ep = col.endpoints.find((e) => e.id === endpointId);
-    if (ep) return { collection: col, endpoint: ep };
-  }
-  return null;
+
+// examples/plugins/api-studio/src/worker/collection-runner.ts
+import { randomUUID as randomUUID6 } from "node:crypto";
+
+// examples/plugins/api-studio/src/shared/cases.ts
+function cloneRows(rows) {
+  if (!Array.isArray(rows)) return [];
+  return rows.map((row) => ({ ...row }));
 }
-function resolveActiveEnvironment(envId) {
-  const targetId = envId ?? activeEnvId;
-  if (!targetId) return environments[0] ?? null;
-  return environments.find((e) => e.id === targetId) ?? null;
-}
-async function runWorkspaceScan() {
-  const result = await scanWorkspaceSpecs({
-    readdir: async (path) => {
-      const raw = await bridge.hostCall("fs", "readdir", path ? { path } : {});
-      return Array.isArray(raw) ? raw : [];
-    },
-    readFile: async (path) => {
-      const raw = await bridge.hostCall("fs", "readFile", { path });
-      return typeof raw === "string" ? raw : String(raw ?? "");
-    }
-  });
-  let added = 0;
-  let updated = 0;
-  for (const col of result.collections) {
-    const merged = mergeImportedCollection(collections, col);
-    collections = merged.collections;
-    persistMergedCollection(merged.collectionId);
-    added += merged.added;
-    updated += merged.updated;
-  }
-  cliTools = result.cliTools;
-  if (mockServer.getState().running) {
-    mockServer.updateRoutes(collections);
-  }
+function cloneBody(body) {
   return {
-    added,
-    updated,
-    discoveredFiles: result.discoveredFiles,
-    cliTools,
-    errors: result.errors
+    ...body,
+    ...body.formRows ? { formRows: body.formRows.map((r) => ({ ...r })) } : {},
+    ...body.graphql ? { graphql: { ...body.graphql } } : {}
   };
 }
+function cloneAssertions(assertions) {
+  if (!Array.isArray(assertions)) return [];
+  return assertions.map((a) => ({ ...a }));
+}
+function materializeEndpointForCase(baseEndpoint, testCase) {
+  return {
+    ...baseEndpoint,
+    pathParams: testCase.pathParams ? cloneRows(testCase.pathParams) : cloneRows(baseEndpoint.pathParams),
+    params: cloneRows(testCase.params),
+    headers: cloneRows(testCase.headers),
+    cookies: testCase.cookies ? cloneRows(testCase.cookies) : cloneRows(baseEndpoint.cookies),
+    body: cloneBody(testCase.body),
+    assertions: cloneAssertions(testCase.assertions),
+    expectedResponseStatus: testCase.expectedResponseStatus ?? baseEndpoint.expectedResponseStatus
+  };
+}
+function expandRunTargetsWithCases(endpoints, includeCases = true) {
+  const out = [];
+  for (const ep of endpoints) {
+    const cases = includeCases && Array.isArray(ep.cases) ? ep.cases : [];
+    if (cases.length === 0) {
+      out.push({ endpoint: ep });
+      continue;
+    }
+    for (const tc of cases) {
+      out.push({
+        endpoint: materializeEndpointForCase(ep, tc),
+        caseId: tc.id,
+        caseName: tc.name
+      });
+    }
+  }
+  return out;
+}
+
+// examples/plugins/api-studio/src/shared/test-data.ts
+var MAX_TEST_DATASET_ROWS = 100;
+var MAX_TEST_DATASET_BYTES = 512 * 1024;
+function collectBaseSecretKeys(baseEnv) {
+  const set = /* @__PURE__ */ new Set();
+  if (!baseEnv) return set;
+  for (const v of baseEnv.variables) {
+    if (v.secret && v.key.trim()) set.add(v.key.trim());
+  }
+  return set;
+}
+function extractDatasetRowSecretValues(row, baseEnv) {
+  const baseSecretKeys = collectBaseSecretKeys(baseEnv);
+  const secrets = [];
+  for (const [k, v] of Object.entries(row)) {
+    if ((isSensitiveEnvKey(k) || baseSecretKeys.has(k.trim())) && v && v.length >= 4) {
+      secrets.push(v);
+    }
+  }
+  return secrets;
+}
+function extractDatasetRowSecretKeys(row, baseEnv) {
+  const baseSecretKeys = collectBaseSecretKeys(baseEnv);
+  const keys = [];
+  for (const k of Object.keys(row)) {
+    const trimmed = k.trim();
+    if (trimmed && (isSensitiveEnvKey(trimmed) || baseSecretKeys.has(trimmed))) {
+      keys.push(trimmed);
+    }
+  }
+  return keys;
+}
+function mergeEnvWithDatasetRow(baseEnv, row) {
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  const baseVars = baseEnv ? baseEnv.variables.map((v) => ({ ...v })) : [];
+  const rowKeys = new Set(Object.keys(row));
+  const filteredBase = baseVars.filter((v) => !rowKeys.has(v.key.trim()));
+  const injectedVars = Object.entries(row).map(([key, value], idx) => ({
+    id: `ds-var-${idx}-${key}`,
+    key,
+    value,
+    enabled: true,
+    secret: false
+  }));
+  return {
+    id: baseEnv?.id ?? "env-dataset-ephemeral",
+    name: baseEnv?.name ?? "Dataset Iteration",
+    baseUrl: baseEnv?.baseUrl ?? "",
+    variables: [...filteredBase, ...injectedVars],
+    updatedAt: now
+  };
+}
+function buildDatasetRowLabel(row, index) {
+  const preferred = row["name"] || row["case"] || row["caseName"] || row["label"] || row["id"];
+  if (preferred && preferred.trim()) {
+    return `#${index + 1} ${preferred.trim().slice(0, 48)}`;
+  }
+  const firstEntry = Object.entries(row).find(([k, v]) => !isSensitiveEnvKey(k) && v.trim());
+  if (firstEntry) {
+    return `#${index + 1} ${firstEntry[0]}=${firstEntry[1].slice(0, 32)}`;
+  }
+  return `#${index + 1}`;
+}
+
+// examples/plugins/api-studio/src/worker/collection-runner.ts
 function resolveSchemaRootDocForCollection(collectionId) {
-  const targetColId = collectionId ?? activeCollectionId ?? collections[0]?.id ?? null;
+  const targetColId = collectionId ?? workerState.activeCollectionId ?? workerState.collections[0]?.id ?? null;
   if (!targetColId) return void 0;
-  if (studioDb) {
-    const map = studioDb.getSchemaMapForCollection(targetColId);
+  if (workerState.studioDb) {
+    const map = workerState.studioDb.getSchemaMapForCollection(targetColId);
     return buildSchemaRootDoc(map);
   }
-  const memCol = collections.find((c) => c.id === targetColId);
+  const memCol = workerState.collections.find((c) => c.id === targetColId);
   return buildSchemaRootDoc(memCol?.schemas);
 }
 async function executeCollectionRun(params) {
-  if (collections.length === 0) {
+  if (workerState.collections.length === 0) {
     await runWorkspaceScan();
   }
-  const col = params.collectionId ? collections.find(
+  const col = params.collectionId ? workerState.collections.find(
     (c) => c.id === params.collectionId || c.name.toLowerCase() === params.collectionId.toLowerCase()
-  ) : collections[0];
+  ) : workerState.collections[0];
   if (!col) {
     throw new Error(
       params.collectionId ? `Collection "${params.collectionId}" not found.` : "No collections available. Import an OpenAPI/Postman spec or run /api-scan first."
@@ -22559,7 +21500,7 @@ async function executeCollectionRun(params) {
   const endpointFilter = params.endpointIds && params.endpointIds.length > 0 ? new Set(params.endpointIds) : null;
   const targetEndpoints = endpointFilter ? baseEndpoints.filter((ep) => endpointFilter.has(ep.id)) : baseEndpoints;
   const runTargets = expandRunTargetsWithCases(targetEndpoints, true);
-  const runId = `run-${randomUUID5().slice(0, 10)}`;
+  const runId = `run-${randomUUID6().slice(0, 10)}`;
   const startedAt = (/* @__PURE__ */ new Date()).toISOString();
   const startMs = Date.now();
   const env = resolveActiveEnvironment(params.envId);
@@ -22631,7 +21572,7 @@ async function executeCollectionRun(params) {
         schemaRootDoc: resolveSchemaRootDocForCollection(col.id),
         environment: iterEnv,
         secrets: iterSecretResolver,
-        cookieJar: cookies,
+        cookieJar: workerState.cookies,
         resolveEndpointById: (id) => findEndpointById(id)?.endpoint ?? null,
         timeoutMs: remainingTimeoutMs,
         allowLongTimeout: params.allowLongTimeout,
@@ -22641,8 +21582,8 @@ async function executeCollectionRun(params) {
         onNonSecretExtracted: iter.row ? void 0 : env ? upsertNonSecretEnvVar : void 0
       });
       if (execRes.updatedCookieJar) {
-        cookies = execRes.updatedCookieJar;
-        studioDb?.setMeta("cookieJar", cookies);
+        workerState.cookies = execRes.updatedCookieJar;
+        workerState.studioDb?.setMeta("cookieJar", workerState.cookies);
       }
       pushHistory(execRes.historyEntry);
       const safeAssertions = redactAssertions(execRes.response.assertions, execRes.secretValues);
@@ -22702,8 +21643,6 @@ async function executeCollectionRun(params) {
   params.onChunk?.({ kind: "summary", runId, summary });
   return summary;
 }
-var activeStreams = /* @__PURE__ */ new Map();
-var activeLoadTestController = null;
 function drainStream(state) {
   if (state.cancelled) return;
   while (state.queue.length > 0 && state.sentBytes - state.ackedBytes < STREAM_WINDOW_BYTES) {
@@ -22776,493 +21715,1074 @@ async function handleStreamOpen(streamId, method, rawParams) {
     });
   }
 }
-async function handleRpc(method, rawParams) {
-  const input = rawParams && typeof rawParams === "object" ? rawParams : {};
+
+// examples/plugins/api-studio/src/shared/hub-templates.ts
+var API_HUB_TEMPLATES = [
+  {
+    id: "openai-chat",
+    name: "OpenAI Chat & Models API",
+    provider: "OpenAI",
+    category: "ai",
+    version: "v1",
+    authSummary: "Bearer Token",
+    baseUrl: "https://api.openai.com/v1",
+    endpointCount: 3,
+    officialSpecUrl: "https://raw.githubusercontent.com/openai/openai-openapi/main/openapi.json",
+    officialEndpointEstimate: "100+",
+    officialSpecSizeHint: "~4.5 MB",
+    description: {
+      zh: "\u5BF9\u8BDD\u8865\u5168\u3001\u5411\u91CF\u5D4C\u5165\u4E0E\u6A21\u578B\u5217\u8868\u63A5\u53E3\uFF0C\u5185\u7F6E\u5B98\u65B9\u5730\u5740\u4E0E\u672C\u5730\u517C\u5BB9\u7F51\u5173\u53CC\u670D\u52A1\u5207\u6362\u3002",
+      en: "Chat completions, embeddings, and model listing with official and local OpenAI-compatible server presets."
+    },
+    tags: ["LLM", "Chat", "OpenAI", "AI", "Embeddings"],
+    openApiSpec: {
+      openapi: "3.0.3",
+      info: {
+        title: "OpenAI Chat & Models API",
+        version: "1.0.0",
+        description: "OpenAI-compatible REST endpoints for chat completions, embeddings, and model discovery."
+      },
+      servers: [
+        { url: "https://api.openai.com/v1", description: "OpenAI Production" },
+        { url: "http://127.0.0.1:11434/v1", description: "Local OpenAI-Compatible Gateway" }
+      ],
+      components: {
+        securitySchemes: {
+          bearerAuth: {
+            type: "http",
+            scheme: "bearer",
+            bearerFormat: "API Key"
+          }
+        },
+        schemas: {
+          ChatMessage: {
+            type: "object",
+            required: ["role", "content"],
+            properties: {
+              role: {
+                type: "string",
+                enum: ["system", "user", "assistant"],
+                example: "user"
+              },
+              content: {
+                type: "string",
+                example: "Explain REST idempotency in two sentences."
+              }
+            }
+          },
+          ChatCompletionRequest: {
+            type: "object",
+            required: ["model", "messages"],
+            properties: {
+              model: { type: "string", example: "gpt-4o-mini" },
+              messages: {
+                type: "array",
+                items: { $ref: "#/components/schemas/ChatMessage" }
+              },
+              temperature: { type: "number", default: 0.7, example: 0.7 },
+              max_tokens: { type: "integer", example: 512 },
+              stream: { type: "boolean", default: false, example: false }
+            }
+          },
+          ChatCompletionResponse: {
+            type: "object",
+            required: ["id", "model", "choices"],
+            properties: {
+              id: { type: "string", example: "chatcmpl-9x8y7z" },
+              object: { type: "string", example: "chat.completion" },
+              model: { type: "string", example: "gpt-4o-mini" },
+              choices: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    index: { type: "integer", example: 0 },
+                    message: { $ref: "#/components/schemas/ChatMessage" },
+                    finish_reason: { type: "string", example: "stop" }
+                  }
+                }
+              },
+              usage: {
+                type: "object",
+                properties: {
+                  prompt_tokens: { type: "integer", example: 24 },
+                  completion_tokens: { type: "integer", example: 48 },
+                  total_tokens: { type: "integer", example: 72 }
+                }
+              }
+            }
+          }
+        }
+      },
+      security: [{ bearerAuth: [] }],
+      paths: {
+        "/chat/completions": {
+          post: {
+            tags: ["Chat"],
+            summary: "Create Chat Completion",
+            description: "Creates a model response for the given chat conversation.",
+            requestBody: {
+              required: true,
+              content: {
+                "application/json": {
+                  schema: { $ref: "#/components/schemas/ChatCompletionRequest" }
+                }
+              }
+            },
+            responses: {
+              "200": {
+                description: "Successful completion response",
+                content: {
+                  "application/json": {
+                    schema: { $ref: "#/components/schemas/ChatCompletionResponse" }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/embeddings": {
+          post: {
+            tags: ["Embeddings"],
+            summary: "Create Embeddings",
+            description: "Creates an embedding vector representing the input text.",
+            requestBody: {
+              required: true,
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    required: ["model", "input"],
+                    properties: {
+                      model: { type: "string", example: "text-embedding-3-small" },
+                      input: { type: "string", example: "Semantic search for API documentation" }
+                    }
+                  }
+                }
+              }
+            },
+            responses: {
+              "200": {
+                description: "Embedding vector list",
+                content: {
+                  "application/json": {
+                    schema: {
+                      type: "object",
+                      properties: {
+                        object: { type: "string", example: "list" },
+                        model: { type: "string", example: "text-embedding-3-small" },
+                        data: {
+                          type: "array",
+                          items: {
+                            type: "object",
+                            properties: {
+                              index: { type: "integer", example: 0 },
+                              embedding: { type: "array", items: { type: "number", example: 0.0123 } }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/models": {
+          get: {
+            tags: ["Models"],
+            summary: "List Available Models",
+            description: "Lists the currently available models and their owners.",
+            responses: {
+              "200": {
+                description: "Model catalog",
+                content: {
+                  "application/json": {
+                    schema: {
+                      type: "object",
+                      properties: {
+                        object: { type: "string", example: "list" },
+                        data: {
+                          type: "array",
+                          items: {
+                            type: "object",
+                            properties: {
+                              id: { type: "string", example: "gpt-4o-mini" },
+                              owned_by: { type: "string", example: "openai" }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    id: "anthropic-messages",
+    name: "Anthropic Messages API",
+    provider: "Anthropic",
+    category: "ai",
+    version: "2023-06-01",
+    authSummary: "API Key (x-api-key)",
+    baseUrl: "https://api.anthropic.com/v1",
+    endpointCount: 2,
+    description: {
+      zh: "Claude Messages \u5BF9\u8BDD\u4E0E Token \u8BA1\u6570\u63A5\u53E3\uFF0C\u542B x-api-key \u9274\u6743\u4E0E\u7248\u672C\u5934\u793A\u4F8B\u3002",
+      en: "Claude Messages generation and token counting endpoints with x-api-key header auth."
+    },
+    tags: ["Claude", "AI", "LLM", "Messages"],
+    openApiSpec: {
+      openapi: "3.0.3",
+      info: {
+        title: "Anthropic Messages API",
+        version: "2023-06-01",
+        description: "Send structured messages to Claude models and estimate token counts."
+      },
+      servers: [{ url: "https://api.anthropic.com/v1", description: "Anthropic Production" }],
+      components: {
+        securitySchemes: {
+          apiKeyAuth: {
+            type: "apiKey",
+            in: "header",
+            name: "x-api-key"
+          }
+        }
+      },
+      security: [{ apiKeyAuth: [] }],
+      paths: {
+        "/messages": {
+          post: {
+            tags: ["Messages"],
+            summary: "Create a Message",
+            parameters: [
+              {
+                name: "anthropic-version",
+                in: "header",
+                required: true,
+                schema: { type: "string", default: "2023-06-01", example: "2023-06-01" },
+                description: "Anthropic API version header"
+              }
+            ],
+            requestBody: {
+              required: true,
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    required: ["model", "max_tokens", "messages"],
+                    properties: {
+                      model: { type: "string", example: "claude-3-5-sonnet-latest" },
+                      max_tokens: { type: "integer", example: 1024 },
+                      messages: {
+                        type: "array",
+                        items: {
+                          type: "object",
+                          required: ["role", "content"],
+                          properties: {
+                            role: { type: "string", example: "user" },
+                            content: { type: "string", example: "Summarize OpenAPI 3.1 benefits." }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            responses: {
+              "200": {
+                description: "Generated message",
+                content: {
+                  "application/json": {
+                    schema: {
+                      type: "object",
+                      properties: {
+                        id: { type: "string", example: "msg_01XFDUDYJgAACzvnptvVoYEL" },
+                        type: { type: "string", example: "message" },
+                        role: { type: "string", example: "assistant" },
+                        content: {
+                          type: "array",
+                          items: {
+                            type: "object",
+                            properties: {
+                              type: { type: "string", example: "text" },
+                              text: { type: "string", example: "OpenAPI 3.1 aligns fully with JSON Schema 2020-12." }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/messages/count_tokens": {
+          post: {
+            tags: ["Messages"],
+            summary: "Count Message Tokens",
+            parameters: [
+              {
+                name: "anthropic-version",
+                in: "header",
+                required: true,
+                schema: { type: "string", default: "2023-06-01", example: "2023-06-01" }
+              }
+            ],
+            requestBody: {
+              required: true,
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    required: ["model", "messages"],
+                    properties: {
+                      model: { type: "string", example: "claude-3-5-sonnet-latest" },
+                      messages: {
+                        type: "array",
+                        items: {
+                          type: "object",
+                          properties: {
+                            role: { type: "string", example: "user" },
+                            content: { type: "string", example: "Hello, Claude!" }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            responses: {
+              "200": {
+                description: "Input token count",
+                content: {
+                  "application/json": {
+                    schema: {
+                      type: "object",
+                      properties: {
+                        input_tokens: { type: "integer", example: 14 }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    id: "github-rest",
+    name: "GitHub REST API (Repos & Issues)",
+    provider: "GitHub",
+    category: "devtools",
+    version: "2022-11-28",
+    authSummary: "Bearer Token",
+    baseUrl: "https://api.github.com",
+    endpointCount: 3,
+    officialSpecUrl: "https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json",
+    officialEndpointEstimate: "1,000+",
+    officialSpecSizeHint: "~15 MB",
+    description: {
+      zh: "\u4ED3\u5E93\u8BE6\u60C5\u3001Issue \u5217\u8868\u5206\u9875\u67E5\u8BE2\u4E0E\u521B\u5EFA Issue \u5E38\u7528\u5F00\u53D1\u534F\u4F5C\u63A5\u53E3\u3002",
+      en: "Repository metadata, paginated issue queries, and issue creation endpoints."
+    },
+    tags: ["GitHub", "Git", "Issues", "DevTools"],
+    openApiSpec: {
+      openapi: "3.0.3",
+      info: {
+        title: "GitHub REST API (Repos & Issues)",
+        version: "2022-11-28",
+        description: "Core GitHub repository and issue tracking endpoints."
+      },
+      servers: [{ url: "https://api.github.com", description: "GitHub REST API" }],
+      components: {
+        securitySchemes: {
+          bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "PAT" }
+        },
+        schemas: {
+          Issue: {
+            type: "object",
+            properties: {
+              id: { type: "integer", example: 1001 },
+              number: { type: "integer", example: 42 },
+              title: { type: "string", example: "Add API Hub template gallery" },
+              state: { type: "string", enum: ["open", "closed"], example: "open" },
+              html_url: { type: "string", example: "https://github.com/octocat/hello-world/issues/42" }
+            }
+          }
+        }
+      },
+      security: [{ bearerAuth: [] }],
+      paths: {
+        "/repos/{owner}/{repo}": {
+          get: {
+            tags: ["Repositories"],
+            summary: "Get a Repository",
+            parameters: [
+              { name: "owner", in: "path", required: true, schema: { type: "string", example: "octocat" } },
+              { name: "repo", in: "path", required: true, schema: { type: "string", example: "Hello-World" } }
+            ],
+            responses: {
+              "200": {
+                description: "Repository details",
+                content: {
+                  "application/json": {
+                    schema: {
+                      type: "object",
+                      properties: {
+                        id: { type: "integer", example: 1296269 },
+                        full_name: { type: "string", example: "octocat/Hello-World" },
+                        stargazers_count: { type: "integer", example: 2500 },
+                        default_branch: { type: "string", example: "main" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/repos/{owner}/{repo}/issues": {
+          get: {
+            tags: ["Issues"],
+            summary: "List Repository Issues",
+            parameters: [
+              { name: "owner", in: "path", required: true, schema: { type: "string", example: "octocat" } },
+              { name: "repo", in: "path", required: true, schema: { type: "string", example: "Hello-World" } },
+              {
+                name: "state",
+                in: "query",
+                required: false,
+                schema: { type: "string", enum: ["open", "closed", "all"], default: "open", example: "open" }
+              },
+              {
+                name: "per_page",
+                in: "query",
+                required: false,
+                schema: { type: "integer", default: 20, example: 20 }
+              }
+            ],
+            responses: {
+              "200": {
+                description: "List of issues",
+                content: {
+                  "application/json": {
+                    schema: { type: "array", items: { $ref: "#/components/schemas/Issue" } }
+                  }
+                }
+              }
+            }
+          },
+          post: {
+            tags: ["Issues"],
+            summary: "Create an Issue",
+            parameters: [
+              { name: "owner", in: "path", required: true, schema: { type: "string", example: "octocat" } },
+              { name: "repo", in: "path", required: true, schema: { type: "string", example: "Hello-World" } }
+            ],
+            requestBody: {
+              required: true,
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    required: ["title"],
+                    properties: {
+                      title: { type: "string", example: "Support offline API templates" },
+                      body: { type: "string", example: "Users should be able to import curated specs with one click." },
+                      labels: { type: "array", items: { type: "string", example: "enhancement" } }
+                    }
+                  }
+                }
+              }
+            },
+            responses: {
+              "201": {
+                description: "Created issue",
+                content: {
+                  "application/json": {
+                    schema: { $ref: "#/components/schemas/Issue" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    id: "stripe-payments",
+    name: "Stripe Payments API",
+    provider: "Stripe",
+    category: "payments",
+    version: "2024-06-20",
+    authSummary: "Bearer Token",
+    baseUrl: "https://api.stripe.com/v1",
+    endpointCount: 3,
+    officialSpecUrl: "https://raw.githubusercontent.com/stripe/openapi/master/openapi/spec3.json",
+    officialEndpointEstimate: "500+",
+    officialSpecSizeHint: "~6.5 MB",
+    description: {
+      zh: "PaymentIntent \u521B\u5EFA\u3001\u72B6\u6001\u67E5\u8BE2\u4E0E\u9000\u6B3E\u6807\u51C6\u652F\u4ED8\u94FE\u8DEF\uFF0C\u542B\u751F\u4EA7/\u6C99\u76D2\u53CC\u73AF\u5883\u914D\u7F6E\u3002",
+      en: "PaymentIntent creation, retrieval, and refund workflows with live and sandbox servers."
+    },
+    tags: ["Stripe", "Payments", "Checkout", "Billing"],
+    openApiSpec: {
+      openapi: "3.0.3",
+      info: {
+        title: "Stripe Payments API",
+        version: "2024-06-20",
+        description: "PaymentIntents and Refunds endpoints for online checkout flows."
+      },
+      servers: [
+        { url: "https://api.stripe.com/v1", description: "Stripe API" },
+        { url: "http://127.0.0.1:12111/v1", description: "Local stripe-mock" }
+      ],
+      components: {
+        securitySchemes: {
+          bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "Secret Key" }
+        },
+        schemas: {
+          PaymentIntent: {
+            type: "object",
+            properties: {
+              id: { type: "string", example: "pi_3Pq1Ab2eZvKYlo2C0xyz" },
+              amount: { type: "integer", example: 2e3, description: "Amount in smallest currency unit (cents)." },
+              currency: { type: "string", example: "usd" },
+              status: { type: "string", example: "requires_payment_method" }
+            }
+          }
+        }
+      },
+      security: [{ bearerAuth: [] }],
+      paths: {
+        "/payment_intents": {
+          post: {
+            tags: ["PaymentIntents"],
+            summary: "Create a PaymentIntent",
+            requestBody: {
+              required: true,
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    required: ["amount", "currency"],
+                    properties: {
+                      amount: { type: "integer", example: 2e3 },
+                      currency: { type: "string", example: "usd" },
+                      description: { type: "string", example: "Pro Plan Monthly Subscription" }
+                    }
+                  }
+                }
+              }
+            },
+            responses: {
+              "200": {
+                description: "Created PaymentIntent",
+                content: {
+                  "application/json": {
+                    schema: { $ref: "#/components/schemas/PaymentIntent" }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/payment_intents/{id}": {
+          get: {
+            tags: ["PaymentIntents"],
+            summary: "Retrieve a PaymentIntent",
+            parameters: [
+              {
+                name: "id",
+                in: "path",
+                required: true,
+                schema: { type: "string", example: "pi_3Pq1Ab2eZvKYlo2C0xyz" }
+              }
+            ],
+            responses: {
+              "200": {
+                description: "PaymentIntent object",
+                content: {
+                  "application/json": {
+                    schema: { $ref: "#/components/schemas/PaymentIntent" }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/refunds": {
+          post: {
+            tags: ["Refunds"],
+            summary: "Create a Refund",
+            requestBody: {
+              required: true,
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    required: ["payment_intent"],
+                    properties: {
+                      payment_intent: { type: "string", example: "pi_3Pq1Ab2eZvKYlo2C0xyz" },
+                      amount: { type: "integer", example: 1e3 },
+                      reason: {
+                        type: "string",
+                        enum: ["duplicate", "fraudulent", "requested_by_customer"],
+                        example: "requested_by_customer"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            responses: {
+              "200": {
+                description: "Refund object",
+                content: {
+                  "application/json": {
+                    schema: {
+                      type: "object",
+                      properties: {
+                        id: { type: "string", example: "re_3Pq1Ab2eZvKYlo2C0abc" },
+                        amount: { type: "integer", example: 1e3 },
+                        status: { type: "string", example: "succeeded" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    id: "swagger-petstore-v3",
+    name: "Swagger Petstore v3",
+    provider: "OpenAPI",
+    category: "demo",
+    version: "1.0.19",
+    authSummary: "API Key (api_key)",
+    baseUrl: "https://petstore3.swagger.io/api/v3",
+    endpointCount: 4,
+    officialSpecUrl: "https://petstore3.swagger.io/api/v3/openapi.json",
+    officialEndpointEstimate: "19",
+    officialSpecSizeHint: "~35 KB",
+    description: {
+      zh: "\u7ECF\u5178 OpenAPI 3.0 \u5BA0\u7269\u5546\u5E97\u793A\u4F8B\uFF0C\u5B8C\u6574\u6F14\u793A\u5D4C\u5957 Schema\u3001\u679A\u4E3E\u67E5\u8BE2\u53C2\u6570\u4E0E\u8BA2\u5355\u63A5\u53E3\u3002",
+      en: "Classic OpenAPI 3.0 Petstore showcase with nested schemas, enum query filters, and store orders."
+    },
+    tags: ["OpenAPI", "Petstore", "Demo", "Schema"],
+    openApiSpec: {
+      openapi: "3.0.3",
+      info: {
+        title: "Swagger Petstore v3",
+        version: "1.0.19",
+        description: "Sample Pet Store Server based on the OpenAPI 3.0 specification."
+      },
+      servers: [
+        { url: "https://petstore3.swagger.io/api/v3", description: "Swagger Petstore Public" },
+        { url: "http://127.0.0.1:4010/api/v3", description: "Local Mock Server" }
+      ],
+      components: {
+        securitySchemes: {
+          api_key: { type: "apiKey", in: "header", name: "api_key" }
+        },
+        schemas: {
+          Pet: {
+            type: "object",
+            required: ["name", "photoUrls"],
+            properties: {
+              id: { type: "integer", example: 10 },
+              name: { type: "string", example: "doggie" },
+              status: { type: "string", enum: ["available", "pending", "sold"], example: "available" },
+              photoUrls: { type: "array", items: { type: "string", example: "https://example.com/dog.png" } },
+              category: {
+                type: "object",
+                properties: {
+                  id: { type: "integer", example: 1 },
+                  name: { type: "string", example: "Dogs" }
+                }
+              }
+            }
+          }
+        }
+      },
+      paths: {
+        "/pet/findByStatus": {
+          get: {
+            tags: ["Pet"],
+            summary: "Find Pets by Status",
+            parameters: [
+              {
+                name: "status",
+                in: "query",
+                required: true,
+                schema: { type: "string", enum: ["available", "pending", "sold"], default: "available", example: "available" }
+              }
+            ],
+            responses: {
+              "200": {
+                description: "Matching pets",
+                content: {
+                  "application/json": {
+                    schema: { type: "array", items: { $ref: "#/components/schemas/Pet" } }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/pet/{petId}": {
+          get: {
+            tags: ["Pet"],
+            summary: "Find Pet by ID",
+            security: [{ api_key: [] }],
+            parameters: [
+              { name: "petId", in: "path", required: true, schema: { type: "integer", example: 10 } }
+            ],
+            responses: {
+              "200": {
+                description: "Pet record",
+                content: { "application/json": { schema: { $ref: "#/components/schemas/Pet" } } }
+              }
+            }
+          }
+        },
+        "/pet": {
+          post: {
+            tags: ["Pet"],
+            summary: "Add a New Pet",
+            security: [{ api_key: [] }],
+            requestBody: {
+              required: true,
+              content: { "application/json": { schema: { $ref: "#/components/schemas/Pet" } } }
+            },
+            responses: {
+              "200": {
+                description: "Created pet",
+                content: { "application/json": { schema: { $ref: "#/components/schemas/Pet" } } }
+              }
+            }
+          }
+        },
+        "/store/order": {
+          post: {
+            tags: ["Store"],
+            summary: "Place an Order for a Pet",
+            requestBody: {
+              required: true,
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    properties: {
+                      petId: { type: "integer", example: 10 },
+                      quantity: { type: "integer", example: 2 },
+                      status: { type: "string", enum: ["placed", "approved", "delivered"], example: "placed" }
+                    }
+                  }
+                }
+              }
+            },
+            responses: {
+              "200": {
+                description: "Placed order",
+                content: {
+                  "application/json": {
+                    schema: {
+                      type: "object",
+                      properties: {
+                        id: { type: "integer", example: 101 },
+                        petId: { type: "integer", example: 10 },
+                        status: { type: "string", example: "placed" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    id: "jsonplaceholder-demo",
+    name: "JSONPlaceholder Live Sandbox",
+    provider: "JSONPlaceholder",
+    category: "demo",
+    version: "v1",
+    authSummary: "No Auth (Live)",
+    baseUrl: "https://jsonplaceholder.typicode.com",
+    endpointCount: 4,
+    description: {
+      zh: "\u514D\u9274\u6743\u516C\u7F51\u5B9E\u65F6\u6C99\u76D2\uFF0C\u5BFC\u5165\u540E\u5373\u53EF\u5728\u53F3\u4FA7\u300C\u5728\u7EBF\u8FD0\u884C\u300D\u76F4\u63A5\u70B9\u51FB\u53D1\u9001\u4F53\u9A8C\u771F\u5B9E 200 \u54CD\u5E94\u3002",
+      en: "Zero-auth live public REST sandbox ready for instant Try-It-Out requests right after import."
+    },
+    tags: ["Sandbox", "Free", "No Auth", "REST", "Demo"],
+    openApiSpec: {
+      openapi: "3.0.3",
+      info: {
+        title: "JSONPlaceholder Live Sandbox",
+        version: "1.0.0",
+        description: "Free fake REST API for instant testing and prototyping without authentication."
+      },
+      servers: [{ url: "https://jsonplaceholder.typicode.com", description: "Public Live Sandbox" }],
+      components: {
+        schemas: {
+          Post: {
+            type: "object",
+            properties: {
+              userId: { type: "integer", example: 1 },
+              id: { type: "integer", example: 1 },
+              title: { type: "string", example: "sunt aut facere repellat provident" },
+              body: { type: "string", example: "quia et suscipit recusandae consequuntur" }
+            }
+          }
+        }
+      },
+      paths: {
+        "/posts": {
+          get: {
+            tags: ["Posts"],
+            summary: "List Posts",
+            parameters: [
+              { name: "userId", in: "query", required: false, schema: { type: "integer", example: 1 } }
+            ],
+            responses: {
+              "200": {
+                description: "Array of posts",
+                content: { "application/json": { schema: { type: "array", items: { $ref: "#/components/schemas/Post" } } } }
+              }
+            }
+          },
+          post: {
+            tags: ["Posts"],
+            summary: "Create a Post",
+            requestBody: {
+              required: true,
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    required: ["title", "body", "userId"],
+                    properties: {
+                      title: { type: "string", example: "Hello from API Studio" },
+                      body: { type: "string", example: "Testing live POST request." },
+                      userId: { type: "integer", example: 1 }
+                    }
+                  }
+                }
+              }
+            },
+            responses: {
+              "201": {
+                description: "Created post",
+                content: { "application/json": { schema: { $ref: "#/components/schemas/Post" } } }
+              }
+            }
+          }
+        },
+        "/posts/{id}": {
+          get: {
+            tags: ["Posts"],
+            summary: "Get Post by ID",
+            parameters: [
+              { name: "id", in: "path", required: true, schema: { type: "integer", example: 1 } }
+            ],
+            responses: {
+              "200": {
+                description: "Single post",
+                content: { "application/json": { schema: { $ref: "#/components/schemas/Post" } } }
+              }
+            }
+          }
+        },
+        "/users": {
+          get: {
+            tags: ["Users"],
+            summary: "List Users",
+            responses: {
+              "200": {
+                description: "Array of users",
+                content: {
+                  "application/json": {
+                    schema: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        properties: {
+                          id: { type: "integer", example: 1 },
+                          name: { type: "string", example: "Leanne Graham" },
+                          email: { type: "string", example: "Sincere@april.biz" }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+];
+function findHubTemplateById(templateId, templates = API_HUB_TEMPLATES) {
+  const key = templateId.trim();
+  if (!key) return void 0;
+  return templates.find((tpl) => tpl.id === key);
+}
+
+// examples/plugins/api-studio/src/worker/apifox-sync.ts
+var MAX_APIFOX_REDIRECTS = 5;
+var REDIRECT_STATUSES2 = /* @__PURE__ */ new Set([301, 302, 303, 307, 308]);
+function stripAuthAndSensitiveHeaders(headers) {
+  const next = {};
+  for (const [key, val] of Object.entries(headers)) {
+    const lower = key.toLowerCase();
+    if (lower === "authorization" || lower === "proxy-authorization" || isSensitiveHeaderName(key)) {
+      continue;
+    }
+    next[key] = val;
+  }
+  return next;
+}
+async function syncApifoxProject(options) {
+  const {
+    config,
+    token,
+    existingCollections,
+    blockCloudMetadata = true,
+    fetchImpl = fetch,
+    dnsLookup
+  } = options;
+  const projectId = config.projectId.trim();
+  if (!projectId) {
+    throw new Error("Apifox Project ID is required.");
+  }
+  if (!token.trim()) {
+    throw new Error("Apifox Access Token is not configured in credentials vault.");
+  }
+  const baseUrl = (config.baseUrl || "https://api.apifox.com").trim().replace(/\/+$/u, "");
+  const locale = config.locale || "zh-CN";
+  const endpointUrl = `${baseUrl}/v1/projects/${encodeURIComponent(projectId)}/export-openapi?locale=${encodeURIComponent(locale)}`;
+  const initialSafety = validateRequestUrlSafety(endpointUrl, { blockCloudMetadata });
+  if (!initialSafety.allowed || !initialSafety.parsed) {
+    throw new Error(initialSafety.reason || `Blocked Apifox URL: ${redactUrl(endpointUrl)}`);
+  }
+  const scope = config.folderId?.trim() ? {
+    type: "SELECTED_FOLDERS",
+    selectedFolderIds: [Number(config.folderId) || config.folderId.trim()]
+  } : { type: "ALL" };
+  const requestBody = {
+    scope,
+    options: {
+      includeApifoxExtensionProperties: false,
+      addFoldersToTags: true
+    },
+    oasVersion: "3.1",
+    exportFormat: "JSON"
+  };
+  if (config.branchId?.trim()) {
+    requestBody.branchId = Number(config.branchId) || config.branchId.trim();
+  }
+  const transport = createSafeTransport({
+    fetchImpl,
+    blockCloudMetadata,
+    dnsLookup
+  });
+  const deadlineSignal = AbortSignal.timeout(DEFAULT_HTTP_TIMEOUT_MS);
+  let currentUrl = initialSafety.parsed.toString();
+  let currentMethod = "POST";
+  let currentHeaders = {
+    Authorization: `Bearer ${token.trim()}`,
+    "X-Apifox-Api-Version": "2024-03-28",
+    "Content-Type": "application/json"
+  };
+  let currentBody = JSON.stringify(requestBody);
+  let res = null;
+  for (let hop = 0; hop <= MAX_APIFOX_REDIRECTS; hop += 1) {
+    res = await transport(currentUrl, {
+      method: currentMethod,
+      headers: currentHeaders,
+      body: currentBody,
+      redirect: "manual",
+      signal: deadlineSignal
+    });
+    if (!REDIRECT_STATUSES2.has(res.status)) {
+      break;
+    }
+    const location = res.headers.get("location");
+    if (!location) {
+      break;
+    }
+    await res.body?.cancel().catch(() => void 0);
+    if (hop >= MAX_APIFOX_REDIRECTS) {
+      throw new Error(`Apifox export failed: too many redirects (>${MAX_APIFOX_REDIRECTS}).`);
+    }
+    const nextUrlObj = new URL(location, currentUrl);
+    const hopSafety = validateRequestUrlSafety(nextUrlObj.toString(), { blockCloudMetadata });
+    if (!hopSafety.allowed || !hopSafety.parsed) {
+      throw new Error(hopSafety.reason || `Blocked SSRF redirect target "${nextUrlObj.hostname}".`);
+    }
+    currentHeaders = stripAuthAndSensitiveHeaders(currentHeaders);
+    if (res.status === 303 || (res.status === 301 || res.status === 302) && currentMethod === "POST") {
+      currentMethod = "GET";
+      currentBody = void 0;
+      const cleanedHeaders = {};
+      for (const [k, v] of Object.entries(currentHeaders)) {
+        const lower = k.toLowerCase();
+        if (lower === "content-type" || lower === "content-length") continue;
+        cleanedHeaders[k] = v;
+      }
+      currentHeaders = cleanedHeaders;
+    }
+    currentUrl = hopSafety.parsed.toString();
+  }
+  if (!res) {
+    throw new Error("Apifox export failed: no response received.");
+  }
+  if (!res.ok) {
+    const snippet = await res.text().catch(() => "");
+    throw new Error(
+      `Apifox export failed (HTTP ${res.status}): ${snippet.slice(0, 200) || res.statusText}`
+    );
+  }
+  const rawText = await res.text();
+  const origin = `apifox:${projectId}${config.branchId ? `:${config.branchId}` : ""}${config.folderId ? `:folder-${config.folderId}` : ""}`;
+  const incoming = importOpenApiDocument(rawText, origin, "apifox");
+  const merged = mergeImportedCollection(existingCollections, incoming);
+  const syncedAt = (/* @__PURE__ */ new Date()).toISOString();
+  return {
+    collections: merged.collections,
+    collectionId: merged.collectionId,
+    collectionName: incoming.name,
+    added: merged.added,
+    updated: merged.updated,
+    totalEndpoints: incoming.endpoints.length,
+    syncedAt
+  };
+}
+
+// examples/plugins/api-studio/src/worker/handlers/auth-and-import.ts
+async function handleAuthAndImportRpc(method, input) {
   switch (method) {
-    case "ping":
-      return {
-        ok: true,
-        pluginId: PLUGIN_ID,
-        collectionCount: collections.length,
-        environmentCount: environments.length,
-        mock: mockServer.getState()
-      };
-    case "state.get":
-      return await buildSafeSnapshot();
-    case "workspace.bootstrap": {
-      const requestedId = typeof input.activeCollectionId === "string" && input.activeCollectionId.trim() ? input.activeCollectionId.trim() : void 0;
-      return await buildBootstrapPayload(requestedId);
-    }
-    case "collections.getIndex": {
-      const collectionId = String(input.collectionId ?? "").trim();
-      if (!collectionId) throw new Error("collectionId is required.");
-      const payload = getCollectionIndexPayload(collectionId);
-      if (!payload) throw new Error(`Collection "${collectionId}" not found.`);
-      activeCollectionId = collectionId;
-      studioDb?.setMeta("activeCollectionId", collectionId);
-      return payload;
-    }
-    case "collections.setActive": {
-      const collectionId = typeof input.collectionId === "string" && input.collectionId.trim() ? input.collectionId.trim() : null;
-      activeCollectionId = collectionId;
-      studioDb?.setMeta("activeCollectionId", collectionId);
-      return { ok: true, activeCollectionId };
-    }
-    case "collections.upsert": {
-      const col = input.collection;
-      if (!col || !col.id || !col.name) throw new Error("Valid collection is required.");
-      studioDb?.upsertCollection(col);
-      studioDb?.setMeta("activeCollectionId", col.id);
-      const idx = collections.findIndex((c) => c.id === col.id);
-      if (idx >= 0) {
-        collections[idx] = col;
-      } else {
-        collections.push(col);
-      }
-      activeCollectionId = col.id;
-      if (mockServer.getState().running) mockServer.updateRoutes(collections);
-      return {
-        ok: true,
-        collectionIndex: getCollectionIndexPayload(col.id),
-        collections: listAllCollectionSummaries()
-      };
-    }
-    case "collections.delete": {
-      const collectionId = String(input.collectionId ?? "").trim();
-      if (!collectionId) throw new Error("collectionId is required.");
-      const nextCollections = collections.filter((c) => c.id !== collectionId);
-      const nextActiveId = activeCollectionId === collectionId ? nextCollections[0]?.id ?? null : activeCollectionId;
-      studioDb?.deleteCollection(collectionId);
-      if (activeCollectionId === collectionId) {
-        studioDb?.setMeta("activeCollectionId", nextActiveId);
-      }
-      collections = nextCollections;
-      activeCollectionId = nextActiveId;
-      if (mockServer.getState().running) mockServer.updateRoutes(collections);
-      return {
-        ok: true,
-        activeCollectionId,
-        collections: listAllCollectionSummaries(),
-        activeCollectionIndex: activeCollectionId ? getCollectionIndexPayload(activeCollectionId) : null
-      };
-    }
-    case "folders.upsert": {
-      const collectionId = String(input.collectionId ?? "").trim();
-      const folders = Array.isArray(input.folders) ? input.folders : null;
-      if (!collectionId || !folders) {
-        throw new Error("collectionId and folders array are required.");
-      }
-      const col = collections.find((c) => c.id === collectionId);
-      if (!col) throw new Error(`Collection "${collectionId}" not found.`);
-      const safeFolders = [];
-      for (const f of folders) {
-        if (f.defaults) {
-          safeFolders.push({
-            ...f,
-            defaults: await sanitizeScopeDefaultsForPersistence("folder", f.id, f.defaults)
-          });
-        } else {
-          safeFolders.push(f);
-        }
-      }
-      studioDb?.replaceCollectionFolders(collectionId, safeFolders);
-      col.folders = safeFolders;
-      col.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
-      return { ok: true, folders: col.folders };
-    }
-    case "collections.updateMeta": {
-      const collectionId = String(input.collectionId ?? "").trim();
-      if (!collectionId) throw new Error("collectionId is required.");
-      const col = collections.find((c) => c.id === collectionId);
-      if (!col) throw new Error(`Collection "${collectionId}" not found.`);
-      const patch = { updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
-      if (typeof input.name === "string" && input.name.trim()) {
-        col.name = input.name.trim();
-        patch.name = col.name;
-      }
-      if (typeof input.version === "string") {
-        col.version = input.version;
-        patch.version = col.version;
-      }
-      if (typeof input.description === "string") {
-        col.description = input.description;
-        patch.description = col.description;
-      }
-      if (Array.isArray(input.servers)) {
-        col.servers = input.servers;
-        patch.servers = col.servers;
-      }
-      if ("defaults" in input) {
-        col.defaults = await sanitizeScopeDefaultsForPersistence(
-          "collection",
-          collectionId,
-          input.defaults
-        );
-        patch.defaults = col.defaults;
-      }
-      if (Array.isArray(input.wsSessions)) {
-        col.wsSessions = input.wsSessions;
-        patch.wsSessions = col.wsSessions;
-      }
-      if ("source" in input) {
-        col.source = input.source;
-        patch.source = col.source;
-      }
-      col.updatedAt = patch.updatedAt;
-      studioDb?.updateCollectionMeta(collectionId, patch);
-      return {
-        ok: true,
-        collection: buildCollectionSummaryFromMemory(col)
-      };
-    }
-    case "endpoints.get": {
-      const endpointId = String(input.endpointId ?? "").trim();
-      if (!endpointId) throw new Error("endpointId is required.");
-      if (studioDb) {
-        const found2 = studioDb.getEndpoint(endpointId);
-        if (!found2) throw new Error(`Endpoint "${endpointId}" not found.`);
-        return found2;
-      }
-      const found = findEndpointById(endpointId);
-      if (!found) throw new Error(`Endpoint "${endpointId}" not found.`);
-      return {
-        collectionId: found.collection.id,
-        collectionName: found.collection.name,
-        endpoint: found.endpoint
-      };
-    }
-    case "endpoints.upsert": {
-      const collectionId = String(input.collectionId ?? "").trim();
-      const endpoint = input.endpoint;
-      if (!collectionId || !endpoint || !endpoint.id) {
-        throw new Error("collectionId and valid endpoint are required.");
-      }
-      const col = collections.find((c) => c.id === collectionId);
-      if (!col) throw new Error(`Collection "${collectionId}" not found.`);
-      studioDb?.upsertEndpoint(collectionId, endpoint);
-      const epIdx = col.endpoints.findIndex((e) => e.id === endpoint.id);
-      if (epIdx >= 0) {
-        col.endpoints[epIdx] = endpoint;
-      } else {
-        col.endpoints.push(endpoint);
-      }
-      col.updatedAt = endpoint.updatedAt || (/* @__PURE__ */ new Date()).toISOString();
-      if (mockServer.getState().running) mockServer.updateRoutes(collections);
-      return {
-        ok: true,
-        indexItem: toEndpointIndexItem(endpoint)
-      };
-    }
-    case "endpoints.delete": {
-      const collectionId = String(input.collectionId ?? "").trim();
-      const endpointId = String(input.endpointId ?? "").trim();
-      if (!collectionId || !endpointId) {
-        throw new Error("collectionId and endpointId are required.");
-      }
-      studioDb?.deleteEndpoint(collectionId, endpointId);
-      const col = collections.find((c) => c.id === collectionId);
-      if (col) {
-        col.endpoints = col.endpoints.filter((e) => e.id !== endpointId);
-      }
-      if (mockServer.getState().running) mockServer.updateRoutes(collections);
-      return { ok: true };
-    }
-    case "environments.save": {
-      if (Array.isArray(input.environments)) {
-        environments = input.environments;
-      }
-      if ("activeEnvironmentId" in input) {
-        activeEnvId = typeof input.activeEnvironmentId === "string" ? input.activeEnvironmentId : null;
-      }
-      studioDb?.replaceEnvironments(environments);
-      studioDb?.setMeta("activeEnvironmentId", activeEnvId);
-      return { ok: true };
-    }
-    case "history.append": {
-      const entry = input.entry;
-      if (!entry || !entry.id) throw new Error("Valid history entry is required.");
-      history = [entry, ...history.filter((h) => h.id !== entry.id)].slice(0, MAX_HISTORY_ENTRIES);
-      studioDb?.appendHistory(entry);
-      return { ok: true };
-    }
-    case "history.clear": {
-      history = [];
-      studioDb?.clearHistory();
-      return { ok: true };
-    }
-    case "schemas.list": {
-      const collectionId = String(input.collectionId ?? activeCollectionId ?? "").trim();
-      if (!collectionId) return { schemas: [] };
-      if (studioDb) {
-        return { schemas: studioDb.listSchemas(collectionId) };
-      }
-      const col = collections.find((c) => c.id === collectionId);
-      return {
-        schemas: (col?.schemas ?? []).map((s) => ({
-          id: s.id,
-          collectionId: s.collectionId,
-          name: s.name,
-          ...s.folderPath ? { folderPath: s.folderPath } : {},
-          ...s.description ? { description: s.description.slice(0, 160) } : {},
-          rootType: inferSchemaRootType(s.schema),
-          updatedAt: s.updatedAt
-        }))
-      };
-    }
-    case "schemas.get": {
-      const schemaId = String(input.schemaId ?? "").trim();
-      if (!schemaId) throw new Error("schemaId is required.");
-      if (studioDb) {
-        const found = studioDb.getSchema(schemaId);
-        if (!found) throw new Error(`Data model "${schemaId}" not found.`);
-        return found;
-      }
-      for (const col of collections) {
-        const found = (col.schemas ?? []).find((s) => s.id === schemaId);
-        if (found) {
-          return { collectionId: col.id, collectionName: col.name, schema: found };
-        }
-      }
-      throw new Error(`Data model "${schemaId}" not found.`);
-    }
-    case "schemas.getMap": {
-      const collectionId = String(input.collectionId ?? activeCollectionId ?? "").trim();
-      if (!collectionId) return { schemas: {} };
-      if (studioDb) {
-        return { schemas: studioDb.getSchemaMapForCollection(collectionId) };
-      }
-      const col = collections.find((c) => c.id === collectionId);
-      const map = /* @__PURE__ */ Object.create(null);
-      for (const s of col?.schemas ?? []) {
-        Object.defineProperty(map, s.name, {
-          value: s.schema,
-          enumerable: true,
-          writable: true,
-          configurable: true
-        });
-      }
-      return { schemas: map };
-    }
-    case "schemas.upsert": {
-      const collectionId = String(input.collectionId ?? "").trim();
-      const model = input.schema;
-      if (!collectionId || !model || typeof model !== "object") {
-        throw new Error("collectionId and schema are required.");
-      }
-      if (!studioDb) throw new Error("SQLite storage is required to persist data models.");
-      const res = studioDb.upsertSchema(collectionId, {
-        ...model,
-        collectionId,
-        updatedAt: model.updatedAt || (/* @__PURE__ */ new Date()).toISOString()
-      });
-      const refreshedCol = studioDb.getFullCollection(collectionId);
-      if (refreshedCol) {
-        const idx = collections.findIndex((c) => c.id === collectionId);
-        if (idx >= 0) collections[idx] = refreshedCol;
-      }
-      if (mockServer.getState().running) mockServer.updateRoutes(studioDb.loadAllFullCollections());
-      return {
-        ok: true,
-        ...res,
-        index: studioDb.getCollectionIndex(collectionId),
-        schemaMap: studioDb.getSchemaMapForCollection(collectionId)
-      };
-    }
-    case "schemas.delete": {
-      const collectionId = String(input.collectionId ?? "").trim();
-      const schemaId = String(input.schemaId ?? "").trim();
-      if (!collectionId || !schemaId) {
-        throw new Error("collectionId and schemaId are required.");
-      }
-      if (!studioDb) throw new Error("SQLite storage is required to delete data models.");
-      const deleted = studioDb.deleteSchema(collectionId, schemaId);
-      const refreshedCol = studioDb.getFullCollection(collectionId);
-      if (refreshedCol) {
-        const idx = collections.findIndex((c) => c.id === collectionId);
-        if (idx >= 0) collections[idx] = refreshedCol;
-      }
-      if (mockServer.getState().running) mockServer.updateRoutes(studioDb.loadAllFullCollections());
-      return {
-        ok: deleted,
-        index: studioDb.getCollectionIndex(collectionId),
-        schemaMap: studioDb.getSchemaMapForCollection(collectionId)
-      };
-    }
-    case "schemas.usages": {
-      const collectionId = String(input.collectionId ?? activeCollectionId ?? "").trim();
-      const name = String(input.name ?? "").trim();
-      if (!collectionId || !name) return { usages: [] };
-      if (studioDb) return { usages: studioDb.getSchemaUsages(collectionId, name) };
-      const col = collections.find((c) => c.id === collectionId);
-      if (!col) return { usages: [] };
-      return { usages: findSchemaUsages(name, col.endpoints, col.schemas ?? []) };
-    }
-    case "state.migrateFromKv": {
-      let payload = input;
-      const syncId = typeof input.syncId === "string" ? input.syncId.trim() : "";
-      if (syncId) {
-        const buf = pendingSyncBuffers.get(syncId);
-        pendingSyncBuffers.delete(syncId);
-        if (!buf || buf.received !== buf.total) {
-          throw new Error("Incomplete chunked state.migrateFromKv payload.");
-        }
-        payload = JSON.parse(buf.chunks.join(""));
-      }
-      const nextCollections = Array.isArray(payload.collections) ? payload.collections : collections;
-      const nextEnvironments = Array.isArray(payload.environments) ? payload.environments.map((env) => ({
-        ...env,
-        variables: (env.variables ?? []).map((v) => ({
-          ...v,
-          value: v.secret ? "" : v.value
-        }))
-      })) : environments;
-      const nextActiveEnvId = "activeEnvironmentId" in payload ? typeof payload.activeEnvironmentId === "string" ? payload.activeEnvironmentId : null : activeEnvId;
-      const nextActiveCollectionId = "activeCollectionId" in payload ? typeof payload.activeCollectionId === "string" ? payload.activeCollectionId : null : activeCollectionId;
-      const nextCookies = Array.isArray(payload.cookies) ? sanitizeCookieJarEntries(payload.cookies) : cookies;
-      const nextHistory = Array.isArray(payload.history) ? payload.history.slice(0, MAX_HISTORY_ENTRIES) : history;
-      const nextApifoxConfig = payload.apifoxConfig && typeof payload.apifoxConfig === "object" ? { ...apifoxConfig, ...payload.apifoxConfig } : apifoxConfig;
-      if (studioDb) {
-        studioDb.replaceAllState({
-          collections: nextCollections,
-          environments: nextEnvironments,
-          activeEnvironmentId: nextActiveEnvId,
-          activeCollectionId: nextActiveCollectionId,
-          apifoxConfig: nextApifoxConfig,
-          cookieJar: nextCookies,
-          history: nextHistory
-        });
-        studioDb.markMigratedFromKv();
-      }
-      collections = nextCollections;
-      environments = nextEnvironments;
-      activeEnvId = nextActiveEnvId;
-      activeCollectionId = nextActiveCollectionId;
-      cookies = nextCookies;
-      history = nextHistory;
-      apifoxConfig = nextApifoxConfig;
-      if (mockServer.getState().running) mockServer.updateRoutes(collections);
-      return await buildBootstrapPayload(activeCollectionId);
-    }
-    case "state.syncChunk": {
-      const syncId = typeof input.syncId === "string" ? input.syncId.trim() : "";
-      const index = typeof input.index === "number" && Number.isInteger(input.index) ? input.index : -1;
-      const total = typeof input.total === "number" && Number.isInteger(input.total) ? input.total : 0;
-      const data = typeof input.data === "string" ? input.data : "";
-      if (!syncId || total < 1 || total > 500 || index < 0 || index >= total) {
-        throw new Error("Invalid state.syncChunk payload.");
-      }
-      const now = Date.now();
-      prunePendingSyncBuffers(now);
-      let buf = pendingSyncBuffers.get(syncId);
-      if (!buf) {
-        if (pendingSyncBuffers.size >= MAX_PENDING_SYNC_BUFFERS) {
-          const oldest = pendingSyncBuffers.keys().next().value;
-          if (oldest !== void 0) pendingSyncBuffers.delete(oldest);
-        }
-        buf = { total, chunks: new Array(total), received: 0, totalBytes: 0, updatedAt: now };
-        pendingSyncBuffers.set(syncId, buf);
-      } else if (buf.total !== total) {
-        throw new Error("Mismatched chunk total for state.syncChunk.");
-      }
-      const prevLen = buf.chunks[index]?.length ?? 0;
-      const nextBytes = buf.totalBytes - prevLen + data.length;
-      if (nextBytes > MAX_PENDING_SYNC_BYTES) {
-        pendingSyncBuffers.delete(syncId);
-        throw new Error("Chunked state.sync payload exceeds safety limit.");
-      }
-      if (buf.chunks[index] === void 0) {
-        buf.received += 1;
-      }
-      buf.chunks[index] = data;
-      buf.totalBytes = nextBytes;
-      buf.updatedAt = now;
-      return { ok: true, received: buf.received, total: buf.total };
-    }
-    case "state.sync": {
-      const syncId = typeof input.syncId === "string" ? input.syncId.trim() : "";
-      const allowCollectionReplace = !studioDb || studioDb.isEmpty() || input.forceReplaceAll === true;
-      let incomingCollections = null;
-      if (syncId) {
-        const buf = pendingSyncBuffers.get(syncId);
-        pendingSyncBuffers.delete(syncId);
-        if (!buf || buf.received !== buf.total || buf.chunks.some((c) => typeof c !== "string")) {
-          throw new Error("Incomplete chunked state.sync buffer.");
-        }
-        const parsedCols = JSON.parse(buf.chunks.join(""));
-        if (!Array.isArray(parsedCols)) {
-          throw new Error("Chunked state.sync collections payload must be an array.");
-        }
-        incomingCollections = parsedCols;
-      } else if (Array.isArray(input.collections)) {
-        incomingCollections = input.collections;
-      }
-      if (incomingCollections && allowCollectionReplace) {
-        collections = incomingCollections;
-      }
-      if (Array.isArray(input.environments)) {
-        environments = input.environments.map((env) => ({
-          ...env,
-          variables: (env.variables ?? []).map((v) => ({
-            ...v,
-            value: v.secret ? "" : v.value
-          }))
-        }));
-      }
-      if (typeof input.activeEnvId === "string" || input.activeEnvId === null) {
-        activeEnvId = input.activeEnvId;
-      }
-      if (Array.isArray(input.history)) {
-        history = input.history.slice(0, MAX_HISTORY_ENTRIES);
-      }
-      if (Array.isArray(input.cookies)) {
-        cookies = sanitizeCookieJarEntries(input.cookies);
-      }
-      if (input.apifox && typeof input.apifox === "object") {
-        const cfg = input.apifox;
-        apifoxConfig = {
-          baseUrl: cfg.baseUrl || apifoxConfig.baseUrl || "https://api.apifox.com",
-          projectId: cfg.projectId ?? apifoxConfig.projectId,
-          branchId: cfg.branchId,
-          folderId: cfg.folderId,
-          locale: cfg.locale || "zh-CN",
-          hasToken: apifoxConfig.hasToken,
-          lastSyncedAt: cfg.lastSyncedAt ?? apifoxConfig.lastSyncedAt
-        };
-      }
-      if (studioDb) {
-        if (allowCollectionReplace && incomingCollections) {
-          studioDb.replaceAllState({
-            collections,
-            environments,
-            activeEnvironmentId: activeEnvId,
-            activeCollectionId,
-            apifoxConfig,
-            cookieJar: cookies,
-            history
-          });
-        } else {
-          if (Array.isArray(input.environments)) {
-            studioDb.replaceEnvironments(environments);
-          }
-          if (typeof input.activeEnvId === "string" || input.activeEnvId === null) {
-            studioDb.setMeta("activeEnvironmentId", activeEnvId);
-          }
-          if (Array.isArray(input.history)) {
-            studioDb.replaceHistory(history);
-          }
-          if (Array.isArray(input.cookies)) {
-            studioDb.setMeta("cookieJar", cookies);
-          }
-          if (input.apifox && typeof input.apifox === "object") {
-            studioDb.setMeta("apifoxConfig", apifoxConfig);
-          }
-        }
-      }
-      if (mockServer.getState().running) {
-        mockServer.updateRoutes(collections);
-      }
-      return await buildSafeSnapshot({ omitCollections: Boolean(studioDb) });
-    }
     case "secrets.setEndpointAuth": {
       const endpointId = String(input.endpointId ?? "").trim();
       const value = String(input.value ?? "");
@@ -23297,7 +22817,7 @@ async function handleRpc(method, rawParams) {
       if (!scopeId || !config || config.type !== "oauth2") {
         throw new Error("scopeId and oauth2 config are required.");
       }
-      const envId = typeof input.envId === "string" ? input.envId : activeEnvId;
+      const envId = typeof input.envId === "string" ? input.envId : workerState.activeEnvId;
       const resolveTemplate = await buildEnvTemplateResolver(envId);
       let clientSecret = config.clientSecret?.trim() || "";
       if (clientSecret && !isTemplateExpr(clientSecret)) {
@@ -23338,7 +22858,7 @@ async function handleRpc(method, rawParams) {
       if (!config || config.type !== "oauth2") {
         throw new Error("oauth2 config is required.");
       }
-      const envId = typeof input.envId === "string" ? input.envId : activeEnvId;
+      const envId = typeof input.envId === "string" ? input.envId : workerState.activeEnvId;
       const resolveTemplate = await buildEnvTemplateResolver(envId);
       return await pkceSessions.startSession(config, resolveTemplate);
     }
@@ -23358,7 +22878,7 @@ async function handleRpc(method, rawParams) {
         throw new Error("scopeId and oauth2 config are required.");
       }
       const consumed = pkceSessions.consumeSession(sessionId, manualInput);
-      const envId = typeof input.envId === "string" ? input.envId : activeEnvId;
+      const envId = typeof input.envId === "string" ? input.envId : workerState.activeEnvId;
       const resolveTemplate = await buildEnvTemplateResolver(envId);
       let clientSecret = config.clientSecret?.trim() || "";
       if (clientSecret && !isTemplateExpr(clientSecret)) {
@@ -23426,7 +22946,7 @@ async function handleRpc(method, rawParams) {
           key: envSecretCredentialKey(PROJECT_ID, envId, key)
         });
       }
-      return await buildSafeSnapshot({ omitCollections: Boolean(studioDb) });
+      return await buildSafeSnapshot({ omitCollections: Boolean(workerState.studioDb) });
     }
     case "env.deleteSecret": {
       const envId = String(input.envId ?? "").trim();
@@ -23435,7 +22955,7 @@ async function handleRpc(method, rawParams) {
       await bridge.hostCall("credentials", "delete", {
         key: envSecretCredentialKey(PROJECT_ID, envId, key)
       });
-      return await buildSafeSnapshot({ omitCollections: Boolean(studioDb) });
+      return await buildSafeSnapshot({ omitCollections: Boolean(workerState.studioDb) });
     }
     case "apifox.setConfig": {
       const projectId = String(input.projectId ?? "").trim();
@@ -23443,8 +22963,15 @@ async function handleRpc(method, rawParams) {
       const branchId = typeof input.branchId === "string" && input.branchId.trim() ? input.branchId.trim() : void 0;
       const folderId = typeof input.folderId === "string" && input.folderId.trim() ? input.folderId.trim() : void 0;
       const locale = typeof input.locale === "string" && input.locale.trim() ? input.locale.trim() : "zh-CN";
-      apifoxConfig = { ...apifoxConfig, baseUrl, projectId, branchId, folderId, locale };
-      studioDb?.setMeta("apifoxConfig", apifoxConfig);
+      workerState.apifoxConfig = {
+        ...workerState.apifoxConfig,
+        baseUrl,
+        projectId,
+        branchId,
+        folderId,
+        locale
+      };
+      workerState.studioDb?.setMeta("apifoxConfig", workerState.apifoxConfig);
       if (typeof input.token === "string") {
         const trimmed = input.token.trim();
         if (trimmed) {
@@ -23458,7 +22985,7 @@ async function handleRpc(method, rawParams) {
           });
         }
       }
-      return await buildSafeSnapshot({ omitCollections: Boolean(studioDb) });
+      return await buildSafeSnapshot({ omitCollections: Boolean(workerState.studioDb) });
     }
     case "apifox.sync": {
       const token = await bridge.hostCall("credentials", "get", {
@@ -23468,24 +22995,28 @@ async function handleRpc(method, rawParams) {
         throw new Error("Please configure your Apifox Access Token in Settings first.");
       }
       const syncResult = await syncApifoxProject({
-        config: apifoxConfig,
+        config: workerState.apifoxConfig,
         token,
-        existingCollections: collections,
+        existingCollections: workerState.collections,
         blockCloudMetadata: input.blockCloudMetadata !== false
       });
-      collections = syncResult.collections;
-      apifoxConfig = { ...apifoxConfig, lastSyncedAt: syncResult.syncedAt, hasToken: true };
-      studioDb?.setMeta("apifoxConfig", apifoxConfig);
+      workerState.collections = syncResult.collections;
+      workerState.apifoxConfig = {
+        ...workerState.apifoxConfig,
+        lastSyncedAt: syncResult.syncedAt,
+        hasToken: true
+      };
+      workerState.studioDb?.setMeta("apifoxConfig", workerState.apifoxConfig);
       persistMergedCollection(syncResult.collectionId);
       if (mockServer.getState().running) {
-        mockServer.updateRoutes(collections);
+        mockServer.updateRoutes(workerState.collections);
       }
-      const snapshot = await buildSafeSnapshot({ omitCollections: Boolean(studioDb) });
+      const snapshot = await buildSafeSnapshot({ omitCollections: Boolean(workerState.studioDb) });
       bridge.emitEvent("state.updated", {
         reason: "apifox.sync",
         collectionId: syncResult.collectionId
       });
-      if (studioDb) {
+      if (workerState.studioDb) {
         const { collections: _fullCols, ...restSync } = syncResult;
         return {
           ...restSync,
@@ -23508,7 +23039,7 @@ async function handleRpc(method, rawParams) {
           "Diff preview is only available for OpenAPI, Swagger, or Postman collections."
         );
       }
-      const diff = computeCollectionMergeDiff(collections, parsed.collection);
+      const diff = computeCollectionMergeDiff(workerState.collections, parsed.collection);
       return {
         kind: parsed.kind,
         content,
@@ -23531,7 +23062,7 @@ async function handleRpc(method, rawParams) {
       if (parsed.kind === "curl") {
         throw new Error("Remote URL did not return an OpenAPI, Swagger, or Postman specification.");
       }
-      const diff = computeCollectionMergeDiff(collections, parsed.collection);
+      const diff = computeCollectionMergeDiff(workerState.collections, parsed.collection);
       return {
         kind: parsed.kind,
         finalUrl: safeFinalUrl,
@@ -23553,25 +23084,25 @@ async function handleRpc(method, rawParams) {
         throw new Error("No endpoints selected to import.");
       }
       const merged = mergeImportedCollection(
-        collections,
+        workerState.collections,
         collectionToMerge,
         selectedKeys ? { preserveUnmatched: true } : void 0
       );
-      collections = merged.collections;
+      workerState.collections = merged.collections;
       persistMergedCollection(merged.collectionId);
-      activeCollectionId = merged.collectionId;
-      studioDb?.setMeta("activeCollectionId", merged.collectionId);
+      workerState.activeCollectionId = merged.collectionId;
+      workerState.studioDb?.setMeta("activeCollectionId", merged.collectionId);
       if (mockServer.getState().running) {
-        mockServer.updateRoutes(collections);
+        mockServer.updateRoutes(workerState.collections);
       }
-      const snapshot = await buildSafeSnapshot({ omitCollections: Boolean(studioDb) });
+      const snapshot = await buildSafeSnapshot({ omitCollections: Boolean(workerState.studioDb) });
       return {
         kind: parsed.kind,
         collectionId: merged.collectionId,
         collectionName: parsed.collection.name,
         added: merged.added,
         updated: merged.updated,
-        ...studioDb ? {
+        ...workerState.studioDb ? {
           collectionIndex: getCollectionIndexPayload(merged.collectionId),
           collections: listAllCollectionSummaries()
         } : {},
@@ -23592,15 +23123,15 @@ async function handleRpc(method, rawParams) {
       if (parsed.kind === "curl") {
         throw new Error("Remote URL did not return an OpenAPI, Swagger, or Postman specification.");
       }
-      const merged = mergeImportedCollection(collections, parsed.collection);
-      collections = merged.collections;
+      const merged = mergeImportedCollection(workerState.collections, parsed.collection);
+      workerState.collections = merged.collections;
       persistMergedCollection(merged.collectionId);
-      activeCollectionId = merged.collectionId;
-      studioDb?.setMeta("activeCollectionId", merged.collectionId);
+      workerState.activeCollectionId = merged.collectionId;
+      workerState.studioDb?.setMeta("activeCollectionId", merged.collectionId);
       if (mockServer.getState().running) {
-        mockServer.updateRoutes(collections);
+        mockServer.updateRoutes(workerState.collections);
       }
-      const snapshot = await buildSafeSnapshot({ omitCollections: Boolean(studioDb) });
+      const snapshot = await buildSafeSnapshot({ omitCollections: Boolean(workerState.studioDb) });
       bridge.emitEvent("state.updated", {
         reason: "import.fetchUrl",
         collectionId: merged.collectionId
@@ -23612,7 +23143,7 @@ async function handleRpc(method, rawParams) {
         added: merged.added,
         updated: merged.updated,
         finalUrl: safeFinalUrl,
-        ...studioDb ? {
+        ...workerState.studioDb ? {
           collectionIndex: getCollectionIndexPayload(merged.collectionId),
           collections: listAllCollectionSummaries()
         } : {},
@@ -23663,16 +23194,16 @@ async function handleRpc(method, rawParams) {
           sizeBytes
         });
       }
-      const merged = mergeImportedCollection(collections, parsed.collection);
-      collections = merged.collections;
-      activeCollectionId = merged.collectionId;
-      const persistedCol = collections.find((c) => c.id === merged.collectionId);
-      if (studioDb && persistedCol) {
-        studioDb.upsertCollection(persistedCol);
-        studioDb.setMeta("activeCollectionId", merged.collectionId);
+      const merged = mergeImportedCollection(workerState.collections, parsed.collection);
+      workerState.collections = merged.collections;
+      workerState.activeCollectionId = merged.collectionId;
+      const persistedCol = workerState.collections.find((c) => c.id === merged.collectionId);
+      if (workerState.studioDb && persistedCol) {
+        workerState.studioDb.upsertCollection(persistedCol);
+        workerState.studioDb.setMeta("activeCollectionId", merged.collectionId);
       }
       if (mockServer.getState().running) {
-        mockServer.updateRoutes(collections);
+        mockServer.updateRoutes(workerState.collections);
       }
       const compactResponse = input.compactResponse === true;
       const snapshot = compactResponse ? void 0 : await buildSafeSnapshot();
@@ -23701,13 +23232,13 @@ async function handleRpc(method, rawParams) {
     }
     case "workspace.scan": {
       const scanResult = await runWorkspaceScan();
-      const snapshot = await buildSafeSnapshot({ omitCollections: Boolean(studioDb) });
+      const snapshot = await buildSafeSnapshot({ omitCollections: Boolean(workerState.studioDb) });
       bridge.emitEvent("state.updated", { reason: "workspace.scan" });
       return {
         ...scanResult,
-        ...studioDb ? {
+        ...workerState.studioDb ? {
           collections: listAllCollectionSummaries(),
-          activeCollectionIndex: activeCollectionId ? getCollectionIndexPayload(activeCollectionId) : null
+          activeCollectionIndex: workerState.activeCollectionId ? getCollectionIndexPayload(workerState.activeCollectionId) : null
         } : {},
         snapshot
       };
@@ -23734,39 +23265,973 @@ async function handleRpc(method, rawParams) {
         enabled: input.enabled !== false,
         updatedAt: (/* @__PURE__ */ new Date()).toISOString()
       };
-      cookies = applySetCookiesToJar(cookies, [{ entry, deleted: false }]);
-      studioDb?.setMeta("cookieJar", cookies);
-      return await buildSafeSnapshot({ omitCollections: Boolean(studioDb) });
+      workerState.cookies = applySetCookiesToJar(workerState.cookies, [{ entry, deleted: false }]);
+      workerState.studioDb?.setMeta("cookieJar", workerState.cookies);
+      return await buildSafeSnapshot({ omitCollections: Boolean(workerState.studioDb) });
     }
     case "cookies.delete": {
       const id = String(input.id ?? "").trim();
       if (id) {
-        cookies = cookies.filter((c) => c.id !== id);
-        studioDb?.setMeta("cookieJar", cookies);
+        workerState.cookies = workerState.cookies.filter((c) => c.id !== id);
+        workerState.studioDb?.setMeta("cookieJar", workerState.cookies);
       }
-      return await buildSafeSnapshot({ omitCollections: Boolean(studioDb) });
+      return await buildSafeSnapshot({ omitCollections: Boolean(workerState.studioDb) });
     }
     case "cookies.clear": {
       const domain = typeof input.domain === "string" ? normalizeCookieDomain(input.domain) : "";
-      cookies = domain ? cookies.filter((c) => normalizeCookieDomain(c.domain) !== domain) : [];
-      studioDb?.setMeta("cookieJar", cookies);
-      return await buildSafeSnapshot({ omitCollections: Boolean(studioDb) });
+      workerState.cookies = domain ? workerState.cookies.filter((c) => normalizeCookieDomain(c.domain) !== domain) : [];
+      workerState.studioDb?.setMeta("cookieJar", workerState.cookies);
+      return await buildSafeSnapshot({ omitCollections: Boolean(workerState.studioDb) });
     }
+    default:
+      throw new Error(`Unhandled auth/import RPC: ${method}`);
+  }
+}
+
+// examples/plugins/api-studio/src/worker/handlers/collections-and-schemas.ts
+async function handleCollectionsAndSchemasRpc(method, input) {
+  switch (method) {
+    case "collections.getIndex": {
+      const collectionId = String(input.collectionId ?? "").trim();
+      if (!collectionId) throw new Error("collectionId is required.");
+      const payload = getCollectionIndexPayload(collectionId);
+      if (!payload) throw new Error(`Collection "${collectionId}" not found.`);
+      workerState.activeCollectionId = collectionId;
+      workerState.studioDb?.setMeta("activeCollectionId", collectionId);
+      return payload;
+    }
+    case "collections.setActive": {
+      const collectionId = typeof input.collectionId === "string" && input.collectionId.trim() ? input.collectionId.trim() : null;
+      workerState.activeCollectionId = collectionId;
+      workerState.studioDb?.setMeta("activeCollectionId", collectionId);
+      return { ok: true, activeCollectionId: workerState.activeCollectionId };
+    }
+    case "collections.upsert": {
+      const col = input.collection;
+      if (!col || !col.id || !col.name) throw new Error("Valid collection is required.");
+      workerState.studioDb?.upsertCollection(col);
+      workerState.studioDb?.setMeta("activeCollectionId", col.id);
+      const idx = workerState.collections.findIndex((c) => c.id === col.id);
+      if (idx >= 0) {
+        workerState.collections[idx] = col;
+      } else {
+        workerState.collections.push(col);
+      }
+      workerState.activeCollectionId = col.id;
+      if (mockServer.getState().running) mockServer.updateRoutes(workerState.collections);
+      return {
+        ok: true,
+        collectionIndex: getCollectionIndexPayload(col.id),
+        collections: listAllCollectionSummaries()
+      };
+    }
+    case "collections.delete": {
+      const collectionId = String(input.collectionId ?? "").trim();
+      if (!collectionId) throw new Error("collectionId is required.");
+      const nextCollections = workerState.collections.filter((c) => c.id !== collectionId);
+      const nextActiveId = workerState.activeCollectionId === collectionId ? nextCollections[0]?.id ?? null : workerState.activeCollectionId;
+      workerState.studioDb?.deleteCollection(collectionId);
+      if (workerState.activeCollectionId === collectionId) {
+        workerState.studioDb?.setMeta("activeCollectionId", nextActiveId);
+      }
+      workerState.collections = nextCollections;
+      workerState.activeCollectionId = nextActiveId;
+      if (mockServer.getState().running) mockServer.updateRoutes(workerState.collections);
+      return {
+        ok: true,
+        activeCollectionId: workerState.activeCollectionId,
+        collections: listAllCollectionSummaries(),
+        activeCollectionIndex: workerState.activeCollectionId ? getCollectionIndexPayload(workerState.activeCollectionId) : null
+      };
+    }
+    case "folders.upsert": {
+      const collectionId = String(input.collectionId ?? "").trim();
+      const folders = Array.isArray(input.folders) ? input.folders : null;
+      if (!collectionId || !folders) {
+        throw new Error("collectionId and folders array are required.");
+      }
+      const col = workerState.collections.find((c) => c.id === collectionId);
+      if (!col) throw new Error(`Collection "${collectionId}" not found.`);
+      const safeFolders = [];
+      for (const f of folders) {
+        if (f.defaults) {
+          safeFolders.push({
+            ...f,
+            defaults: await sanitizeScopeDefaultsForPersistence("folder", f.id, f.defaults)
+          });
+        } else {
+          safeFolders.push(f);
+        }
+      }
+      workerState.studioDb?.replaceCollectionFolders(collectionId, safeFolders);
+      col.folders = safeFolders;
+      col.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
+      return { ok: true, folders: col.folders };
+    }
+    case "collections.updateMeta": {
+      const collectionId = String(input.collectionId ?? "").trim();
+      if (!collectionId) throw new Error("collectionId is required.");
+      const col = workerState.collections.find((c) => c.id === collectionId);
+      if (!col) throw new Error(`Collection "${collectionId}" not found.`);
+      const patch = { updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
+      if (typeof input.name === "string" && input.name.trim()) {
+        col.name = input.name.trim();
+        patch.name = col.name;
+      }
+      if (typeof input.version === "string") {
+        col.version = input.version;
+        patch.version = col.version;
+      }
+      if (typeof input.description === "string") {
+        col.description = input.description;
+        patch.description = col.description;
+      }
+      if (Array.isArray(input.servers)) {
+        col.servers = input.servers;
+        patch.servers = col.servers;
+      }
+      if ("defaults" in input) {
+        col.defaults = await sanitizeScopeDefaultsForPersistence(
+          "collection",
+          collectionId,
+          input.defaults
+        );
+        patch.defaults = col.defaults;
+      }
+      if (Array.isArray(input.wsSessions)) {
+        col.wsSessions = input.wsSessions;
+        patch.wsSessions = col.wsSessions;
+      }
+      if ("source" in input) {
+        col.source = input.source;
+        patch.source = col.source;
+      }
+      col.updatedAt = patch.updatedAt;
+      workerState.studioDb?.updateCollectionMeta(collectionId, patch);
+      return {
+        ok: true,
+        collection: buildCollectionSummaryFromMemory(col)
+      };
+    }
+    case "endpoints.get": {
+      const endpointId = String(input.endpointId ?? "").trim();
+      if (!endpointId) throw new Error("endpointId is required.");
+      if (workerState.studioDb) {
+        const found2 = workerState.studioDb.getEndpoint(endpointId);
+        if (!found2) throw new Error(`Endpoint "${endpointId}" not found.`);
+        return found2;
+      }
+      const found = findEndpointById(endpointId);
+      if (!found) throw new Error(`Endpoint "${endpointId}" not found.`);
+      return {
+        collectionId: found.collection.id,
+        collectionName: found.collection.name,
+        endpoint: found.endpoint
+      };
+    }
+    case "endpoints.upsert": {
+      const collectionId = String(input.collectionId ?? "").trim();
+      const endpoint = input.endpoint;
+      if (!collectionId || !endpoint || !endpoint.id) {
+        throw new Error("collectionId and valid endpoint are required.");
+      }
+      const col = workerState.collections.find((c) => c.id === collectionId);
+      if (!col) throw new Error(`Collection "${collectionId}" not found.`);
+      workerState.studioDb?.upsertEndpoint(collectionId, endpoint);
+      const epIdx = col.endpoints.findIndex((e) => e.id === endpoint.id);
+      if (epIdx >= 0) {
+        col.endpoints[epIdx] = endpoint;
+      } else {
+        col.endpoints.push(endpoint);
+      }
+      col.updatedAt = endpoint.updatedAt || (/* @__PURE__ */ new Date()).toISOString();
+      if (mockServer.getState().running) mockServer.updateRoutes(workerState.collections);
+      return {
+        ok: true,
+        indexItem: toEndpointIndexItem(endpoint)
+      };
+    }
+    case "endpoints.delete": {
+      const collectionId = String(input.collectionId ?? "").trim();
+      const endpointId = String(input.endpointId ?? "").trim();
+      if (!collectionId || !endpointId) {
+        throw new Error("collectionId and endpointId are required.");
+      }
+      workerState.studioDb?.deleteEndpoint(collectionId, endpointId);
+      const col = workerState.collections.find((c) => c.id === collectionId);
+      if (col) {
+        col.endpoints = col.endpoints.filter((e) => e.id !== endpointId);
+      }
+      if (mockServer.getState().running) mockServer.updateRoutes(workerState.collections);
+      return { ok: true };
+    }
+    case "environments.save": {
+      if (Array.isArray(input.environments)) {
+        workerState.environments = input.environments;
+      }
+      if ("activeEnvironmentId" in input) {
+        workerState.activeEnvId = typeof input.activeEnvironmentId === "string" ? input.activeEnvironmentId : null;
+      }
+      workerState.studioDb?.replaceEnvironments(workerState.environments);
+      workerState.studioDb?.setMeta("activeEnvironmentId", workerState.activeEnvId);
+      return { ok: true };
+    }
+    case "history.append": {
+      const entry = input.entry;
+      if (!entry || !entry.id) throw new Error("Valid history entry is required.");
+      workerState.history = [entry, ...workerState.history.filter((h) => h.id !== entry.id)].slice(
+        0,
+        MAX_HISTORY_ENTRIES
+      );
+      workerState.studioDb?.appendHistory(entry);
+      return { ok: true };
+    }
+    case "history.clear": {
+      workerState.history = [];
+      workerState.studioDb?.clearHistory();
+      return { ok: true };
+    }
+    case "schemas.list": {
+      const collectionId = String(
+        input.collectionId ?? workerState.activeCollectionId ?? ""
+      ).trim();
+      if (!collectionId) return { schemas: [] };
+      if (workerState.studioDb) {
+        return { schemas: workerState.studioDb.listSchemas(collectionId) };
+      }
+      const col = workerState.collections.find((c) => c.id === collectionId);
+      return {
+        schemas: (col?.schemas ?? []).map((s) => ({
+          id: s.id,
+          collectionId: s.collectionId,
+          name: s.name,
+          ...s.folderPath ? { folderPath: s.folderPath } : {},
+          ...s.description ? { description: s.description.slice(0, 160) } : {},
+          rootType: inferSchemaRootType(s.schema),
+          updatedAt: s.updatedAt
+        }))
+      };
+    }
+    case "schemas.get": {
+      const schemaId = String(input.schemaId ?? "").trim();
+      if (!schemaId) throw new Error("schemaId is required.");
+      if (workerState.studioDb) {
+        const found = workerState.studioDb.getSchema(schemaId);
+        if (!found) throw new Error(`Data model "${schemaId}" not found.`);
+        return found;
+      }
+      for (const col of workerState.collections) {
+        const found = (col.schemas ?? []).find((s) => s.id === schemaId);
+        if (found) {
+          return { collectionId: col.id, collectionName: col.name, schema: found };
+        }
+      }
+      throw new Error(`Data model "${schemaId}" not found.`);
+    }
+    case "schemas.getMap": {
+      const collectionId = String(
+        input.collectionId ?? workerState.activeCollectionId ?? ""
+      ).trim();
+      if (!collectionId) return { schemas: {} };
+      if (workerState.studioDb) {
+        return { schemas: workerState.studioDb.getSchemaMapForCollection(collectionId) };
+      }
+      const col = workerState.collections.find((c) => c.id === collectionId);
+      const map = /* @__PURE__ */ Object.create(null);
+      for (const s of col?.schemas ?? []) {
+        Object.defineProperty(map, s.name, {
+          value: s.schema,
+          enumerable: true,
+          writable: true,
+          configurable: true
+        });
+      }
+      return { schemas: map };
+    }
+    case "schemas.upsert": {
+      const collectionId = String(input.collectionId ?? "").trim();
+      const model = input.schema;
+      if (!collectionId || !model || typeof model !== "object") {
+        throw new Error("collectionId and schema are required.");
+      }
+      if (!workerState.studioDb)
+        throw new Error("SQLite storage is required to persist data models.");
+      const res = workerState.studioDb.upsertSchema(collectionId, {
+        ...model,
+        collectionId,
+        updatedAt: model.updatedAt || (/* @__PURE__ */ new Date()).toISOString()
+      });
+      const refreshedCol = workerState.studioDb.getFullCollection(collectionId);
+      if (refreshedCol) {
+        const idx = workerState.collections.findIndex((c) => c.id === collectionId);
+        if (idx >= 0) workerState.collections[idx] = refreshedCol;
+      }
+      if (mockServer.getState().running)
+        mockServer.updateRoutes(workerState.studioDb.loadAllFullCollections());
+      return {
+        ok: true,
+        ...res,
+        index: workerState.studioDb.getCollectionIndex(collectionId),
+        schemaMap: workerState.studioDb.getSchemaMapForCollection(collectionId)
+      };
+    }
+    case "schemas.delete": {
+      const collectionId = String(input.collectionId ?? "").trim();
+      const schemaId = String(input.schemaId ?? "").trim();
+      if (!collectionId || !schemaId) {
+        throw new Error("collectionId and schemaId are required.");
+      }
+      if (!workerState.studioDb)
+        throw new Error("SQLite storage is required to delete data models.");
+      const deleted = workerState.studioDb.deleteSchema(collectionId, schemaId);
+      const refreshedCol = workerState.studioDb.getFullCollection(collectionId);
+      if (refreshedCol) {
+        const idx = workerState.collections.findIndex((c) => c.id === collectionId);
+        if (idx >= 0) workerState.collections[idx] = refreshedCol;
+      }
+      if (mockServer.getState().running)
+        mockServer.updateRoutes(workerState.studioDb.loadAllFullCollections());
+      return {
+        ok: deleted,
+        index: workerState.studioDb.getCollectionIndex(collectionId),
+        schemaMap: workerState.studioDb.getSchemaMapForCollection(collectionId)
+      };
+    }
+    case "schemas.usages": {
+      const collectionId = String(
+        input.collectionId ?? workerState.activeCollectionId ?? ""
+      ).trim();
+      const name = String(input.name ?? "").trim();
+      if (!collectionId || !name) return { usages: [] };
+      if (workerState.studioDb)
+        return { usages: workerState.studioDb.getSchemaUsages(collectionId, name) };
+      const col = workerState.collections.find((c) => c.id === collectionId);
+      if (!col) return { usages: [] };
+      return { usages: findSchemaUsages(name, col.endpoints, col.schemas ?? []) };
+    }
+    case "state.migrateFromKv": {
+      let payload = input;
+      const syncId = typeof input.syncId === "string" ? input.syncId.trim() : "";
+      if (syncId) {
+        const buf = pendingSyncBuffers.get(syncId);
+        pendingSyncBuffers.delete(syncId);
+        if (!buf || buf.received !== buf.total) {
+          throw new Error("Incomplete chunked state.migrateFromKv payload.");
+        }
+        payload = JSON.parse(buf.chunks.join(""));
+      }
+      const nextCollections = Array.isArray(payload.collections) ? payload.collections : workerState.collections;
+      const nextEnvironments = Array.isArray(payload.environments) ? payload.environments.map((env) => ({
+        ...env,
+        variables: (env.variables ?? []).map((v) => ({
+          ...v,
+          value: v.secret ? "" : v.value
+        }))
+      })) : workerState.environments;
+      const nextActiveEnvId = "activeEnvironmentId" in payload ? typeof payload.activeEnvironmentId === "string" ? payload.activeEnvironmentId : null : workerState.activeEnvId;
+      const nextActiveCollectionId = "activeCollectionId" in payload ? typeof payload.activeCollectionId === "string" ? payload.activeCollectionId : null : workerState.activeCollectionId;
+      const nextCookies = Array.isArray(payload.cookies) ? sanitizeCookieJarEntries(payload.cookies) : workerState.cookies;
+      const nextHistory = Array.isArray(payload.history) ? payload.history.slice(0, MAX_HISTORY_ENTRIES) : workerState.history;
+      const nextApifoxConfig = payload.apifoxConfig && typeof payload.apifoxConfig === "object" ? { ...workerState.apifoxConfig, ...payload.apifoxConfig } : workerState.apifoxConfig;
+      if (workerState.studioDb) {
+        workerState.studioDb.replaceAllState({
+          collections: nextCollections,
+          environments: nextEnvironments,
+          activeEnvironmentId: nextActiveEnvId,
+          activeCollectionId: nextActiveCollectionId,
+          apifoxConfig: nextApifoxConfig,
+          cookieJar: nextCookies,
+          history: nextHistory
+        });
+        workerState.studioDb.markMigratedFromKv();
+      }
+      workerState.collections = nextCollections;
+      workerState.environments = nextEnvironments;
+      workerState.activeEnvId = nextActiveEnvId;
+      workerState.activeCollectionId = nextActiveCollectionId;
+      workerState.cookies = nextCookies;
+      workerState.history = nextHistory;
+      workerState.apifoxConfig = nextApifoxConfig;
+      if (mockServer.getState().running) mockServer.updateRoutes(workerState.collections);
+      return await buildBootstrapPayload(workerState.activeCollectionId);
+    }
+    case "state.syncChunk": {
+      const syncId = typeof input.syncId === "string" ? input.syncId.trim() : "";
+      const index = typeof input.index === "number" && Number.isInteger(input.index) ? input.index : -1;
+      const total = typeof input.total === "number" && Number.isInteger(input.total) ? input.total : 0;
+      const data = typeof input.data === "string" ? input.data : "";
+      if (!syncId || total < 1 || total > 500 || index < 0 || index >= total) {
+        throw new Error("Invalid state.syncChunk payload.");
+      }
+      const now = Date.now();
+      prunePendingSyncBuffers(now);
+      let buf = pendingSyncBuffers.get(syncId);
+      if (!buf) {
+        if (pendingSyncBuffers.size >= MAX_PENDING_SYNC_BUFFERS) {
+          const oldest = pendingSyncBuffers.keys().next().value;
+          if (oldest !== void 0) pendingSyncBuffers.delete(oldest);
+        }
+        buf = { total, chunks: new Array(total), received: 0, totalBytes: 0, updatedAt: now };
+        pendingSyncBuffers.set(syncId, buf);
+      } else if (buf.total !== total) {
+        throw new Error("Mismatched chunk total for state.syncChunk.");
+      }
+      const prevLen = buf.chunks[index]?.length ?? 0;
+      const nextBytes = buf.totalBytes - prevLen + data.length;
+      if (nextBytes > MAX_PENDING_SYNC_BYTES) {
+        pendingSyncBuffers.delete(syncId);
+        throw new Error("Chunked state.sync payload exceeds safety limit.");
+      }
+      if (buf.chunks[index] === void 0) {
+        buf.received += 1;
+      }
+      buf.chunks[index] = data;
+      buf.totalBytes = nextBytes;
+      buf.updatedAt = now;
+      return { ok: true, received: buf.received, total: buf.total };
+    }
+    case "state.sync": {
+      const syncId = typeof input.syncId === "string" ? input.syncId.trim() : "";
+      const allowCollectionReplace = !workerState.studioDb || workerState.studioDb.isEmpty() || input.forceReplaceAll === true;
+      let incomingCollections = null;
+      if (syncId) {
+        const buf = pendingSyncBuffers.get(syncId);
+        pendingSyncBuffers.delete(syncId);
+        if (!buf || buf.received !== buf.total || buf.chunks.some((c) => typeof c !== "string")) {
+          throw new Error("Incomplete chunked state.sync buffer.");
+        }
+        const parsedCols = JSON.parse(buf.chunks.join(""));
+        if (!Array.isArray(parsedCols)) {
+          throw new Error("Chunked state.sync collections payload must be an array.");
+        }
+        incomingCollections = parsedCols;
+      } else if (Array.isArray(input.collections)) {
+        incomingCollections = input.collections;
+      }
+      if (incomingCollections && allowCollectionReplace) {
+        workerState.collections = incomingCollections;
+      }
+      if (Array.isArray(input.environments)) {
+        workerState.environments = input.environments.map((env) => ({
+          ...env,
+          variables: (env.variables ?? []).map((v) => ({
+            ...v,
+            value: v.secret ? "" : v.value
+          }))
+        }));
+      }
+      if (typeof input.activeEnvId === "string" || input.activeEnvId === null) {
+        workerState.activeEnvId = input.activeEnvId;
+      }
+      if (Array.isArray(input.history)) {
+        workerState.history = input.history.slice(0, MAX_HISTORY_ENTRIES);
+      }
+      if (Array.isArray(input.cookies)) {
+        workerState.cookies = sanitizeCookieJarEntries(input.cookies);
+      }
+      if (input.apifox && typeof input.apifox === "object") {
+        const cfg = input.apifox;
+        workerState.apifoxConfig = {
+          baseUrl: cfg.baseUrl || workerState.apifoxConfig.baseUrl || "https://api.apifox.com",
+          projectId: cfg.projectId ?? workerState.apifoxConfig.projectId,
+          branchId: cfg.branchId,
+          folderId: cfg.folderId,
+          locale: cfg.locale || "zh-CN",
+          hasToken: workerState.apifoxConfig.hasToken,
+          lastSyncedAt: cfg.lastSyncedAt ?? workerState.apifoxConfig.lastSyncedAt
+        };
+      }
+      if (workerState.studioDb) {
+        if (allowCollectionReplace && incomingCollections) {
+          workerState.studioDb.replaceAllState({
+            collections: workerState.collections,
+            environments: workerState.environments,
+            activeEnvironmentId: workerState.activeEnvId,
+            activeCollectionId: workerState.activeCollectionId,
+            apifoxConfig: workerState.apifoxConfig,
+            cookieJar: workerState.cookies,
+            history: workerState.history
+          });
+        } else {
+          if (Array.isArray(input.environments)) {
+            workerState.studioDb.replaceEnvironments(workerState.environments);
+          }
+          if (typeof input.activeEnvId === "string" || input.activeEnvId === null) {
+            workerState.studioDb.setMeta("activeEnvironmentId", workerState.activeEnvId);
+          }
+          if (Array.isArray(input.history)) {
+            workerState.studioDb.replaceHistory(workerState.history);
+          }
+          if (Array.isArray(input.cookies)) {
+            workerState.studioDb.setMeta("cookieJar", workerState.cookies);
+          }
+          if (input.apifox && typeof input.apifox === "object") {
+            workerState.studioDb.setMeta("apifoxConfig", workerState.apifoxConfig);
+          }
+        }
+      }
+      if (mockServer.getState().running) {
+        mockServer.updateRoutes(workerState.collections);
+      }
+      return await buildSafeSnapshot({ omitCollections: Boolean(workerState.studioDb) });
+    }
+    default:
+      throw new Error(`Unhandled collections/schemas RPC: ${method}`);
+  }
+}
+
+// examples/plugins/api-studio/src/worker/handlers/commands-and-tools.ts
+async function handleCommandsAndToolsRpc(method, input) {
+  switch (method) {
+    case "commands.apiScan": {
+      const res = await runWorkspaceScan();
+      const totalEndpoints = workerState.collections.reduce(
+        (sum, c) => sum + c.endpoints.length,
+        0
+      );
+      const lines = [
+        `Discovered spec files: ${res.discoveredFiles.length ? res.discoveredFiles.join(", ") : "(none)"}`,
+        `Imported: +${res.added} new, ${res.updated} updated (${totalEndpoints} total endpoints across ${workerState.collections.length} workerState.collections)`
+      ];
+      if (res.cliTools.length > 0) {
+        lines.push(
+          `External CLI configs: ${res.cliTools.map((t) => `${t.kind} (${t.configPath})`).join(", ")}`
+        );
+      }
+      if (res.errors.length > 0) {
+        lines.push(`Parse errors: ${res.errors.map((e) => `${e.file}: ${e.message}`).join("; ")}`);
+      }
+      return {
+        message: `API Studio scan \xB7 ${res.discoveredFiles.length} specs \xB7 ${totalEndpoints} endpoints`,
+        detail: lines.join("\n")
+      };
+    }
+    case "commands.apiRun": {
+      const rawArgs = typeof input.args === "string" ? input.args.trim() : "";
+      const summary = await executeCollectionRun({
+        collectionId: rawArgs || void 0,
+        blockCloudMetadata: true
+      });
+      const detailLines = summary.items.map((item) => {
+        const statusStr = item.status !== null ? `HTTP ${item.status}` : "ERR";
+        const assertStr = item.assertionsTotal > 0 ? ` \xB7 assertions ${item.assertionsPassed}/${item.assertionsTotal}` : "";
+        const schemaStr = item.schemaValid === false ? ` \xB7 schema ${item.schemaViolations?.length ?? 0} issues` : item.schemaValid === true ? " \xB7 schema OK" : "";
+        return `[${item.passed ? "PASS" : "FAIL"}] ${item.method} ${item.url} \xB7 ${statusStr} \xB7 ${item.durationMs}ms${assertStr}${schemaStr}${item.error ? ` \u2014 ${item.error}` : ""}`;
+      });
+      return {
+        message: `API Run (${summary.collectionName}) \xB7 ${summary.passed}/${summary.total} passed \xB7 ${summary.durationMs}ms`,
+        detail: detailLines.join("\n") || "(no endpoints executed)"
+      };
+    }
+    /* ── MCP Worker Tools ── */
+    case "tools.listEndpoints": {
+      const query = typeof input.query === "string" ? input.query.trim().toLowerCase() : "";
+      const collectionId = typeof input.collectionId === "string" ? input.collectionId.trim() : "";
+      const methodFilter = typeof input.method === "string" ? input.method.trim().toUpperCase() : "";
+      if (workerState.studioDb && !workerState.studioDb.isEmpty()) {
+        const hits = workerState.studioDb.searchEndpointsFts({
+          query,
+          collectionId,
+          method: methodFilter,
+          limit: 100
+        });
+        const summaries = workerState.studioDb.listCollectionSummaries();
+        return {
+          total: hits.length,
+          collections: summaries.map((c) => ({
+            id: c.id,
+            name: c.name,
+            endpointCount: c.endpointCount
+          })),
+          endpoints: hits.map((h) => ({
+            ...h,
+            url: redactUrl(h.url)
+          }))
+        };
+      }
+      if (workerState.collections.length === 0) {
+        await runWorkspaceScan();
+      }
+      const list = [];
+      for (const col of workerState.collections) {
+        if (collectionId && col.id !== collectionId && col.name !== collectionId) continue;
+        for (const ep of col.endpoints) {
+          if (methodFilter && ep.method !== methodFilter) continue;
+          if (query && !ep.name.toLowerCase().includes(query) && !ep.url.toLowerCase().includes(query) && !(ep.description ?? "").toLowerCase().includes(query)) {
+            continue;
+          }
+          list.push({
+            collectionId: col.id,
+            collectionName: col.name,
+            endpointId: ep.id,
+            name: ep.name,
+            method: ep.method,
+            url: redactUrl(ep.url),
+            description: ep.description,
+            hasResponseSchema: Boolean(ep.responseSchema)
+          });
+        }
+      }
+      return {
+        total: list.length,
+        collections: workerState.collections.map((c) => ({
+          id: c.id,
+          name: c.name,
+          endpointCount: c.endpoints.length
+        })),
+        endpoints: list.slice(0, 100)
+      };
+    }
+    case "tools.getEndpoint": {
+      const endpointId = String(input.endpointId ?? "").trim();
+      if (!endpointId) throw new Error("endpointId is required.");
+      if (workerState.studioDb && !workerState.studioDb.isEmpty()) {
+        const dbFound = workerState.studioDb.getEndpoint(endpointId);
+        if (dbFound) {
+          return {
+            collectionId: dbFound.collectionId,
+            collectionName: dbFound.collectionName,
+            endpoint: redactEndpointForExternal(dbFound.endpoint)
+          };
+        }
+      }
+      if (workerState.collections.length === 0) await runWorkspaceScan();
+      const found = findEndpointById(endpointId);
+      if (!found) throw new Error(`Endpoint "${endpointId}" not found.`);
+      return {
+        collectionId: found.collection.id,
+        collectionName: found.collection.name,
+        endpoint: redactEndpointForExternal(found.endpoint)
+      };
+    }
+    case "tools.sendRequest": {
+      const endpointId = typeof input.endpointId === "string" ? input.endpointId.trim() : "";
+      let endpoint;
+      if (endpointId) {
+        const dbFound = workerState.studioDb?.getEndpoint(endpointId);
+        if (dbFound) {
+          endpoint = { ...dbFound.endpoint };
+        } else {
+          if (workerState.collections.length === 0) await runWorkspaceScan();
+          const found = findEndpointById(endpointId);
+          if (!found) throw new Error(`Endpoint "${endpointId}" not found.`);
+          endpoint = { ...found.endpoint };
+        }
+      } else {
+        const rawUrl = typeof input.url === "string" ? input.url.trim() : "";
+        if (!rawUrl) throw new Error("Either endpointId or url is required.");
+        const rawMethod = typeof input.method === "string" ? input.method.toUpperCase() : "GET";
+        endpoint = createEmptyEndpoint({
+          name: `MCP ${rawMethod} ${rawUrl}`,
+          method: METHOD_SET2.has(rawMethod) ? rawMethod : "GET",
+          url: rawUrl
+        });
+      }
+      if (typeof input.method === "string" && METHOD_SET2.has(input.method.toUpperCase())) {
+        endpoint = { ...endpoint, method: input.method.toUpperCase() };
+      }
+      if (typeof input.url === "string" && input.url.trim()) {
+        endpoint = { ...endpoint, url: input.url.trim() };
+      }
+      if (input.headers && typeof input.headers === "object" && !Array.isArray(input.headers)) {
+        const extraHeaders = Object.entries(input.headers).map(
+          ([k, v]) => ({
+            id: `mcp-h-${k}`,
+            key: k,
+            value: String(v ?? ""),
+            enabled: true
+          })
+        );
+        endpoint = { ...endpoint, headers: [...endpoint.headers, ...extraHeaders] };
+      }
+      if (input.query && typeof input.query === "object" && !Array.isArray(input.query)) {
+        const extraParams = Object.entries(input.query).map(
+          ([k, v]) => ({
+            id: `mcp-q-${k}`,
+            key: k,
+            value: String(v ?? ""),
+            enabled: true
+          })
+        );
+        endpoint = { ...endpoint, params: [...endpoint.params, ...extraParams] };
+      }
+      if (typeof input.body === "string") {
+        endpoint = {
+          ...endpoint,
+          body: {
+            mode: input.body.trim().startsWith("{") || input.body.trim().startsWith("[") ? "json" : "text",
+            content: input.body
+          }
+        };
+      }
+      const env = resolveActiveEnvironment(
+        typeof input.envId === "string" ? input.envId : void 0
+      );
+      const mcpColId = endpointId ? workerState.studioDb?.getEndpoint(endpointId)?.collectionId ?? findEndpointById(endpointId)?.collection.id ?? workerState.activeCollectionId : workerState.activeCollectionId;
+      const mcpCol = mcpColId ? workerState.collections.find((c) => c.id === mcpColId) ?? null : null;
+      const result = await executeHttpRequest({
+        endpoint,
+        collection: mcpCol,
+        environment: env,
+        secrets: secretResolver,
+        schemaRootDoc: resolveSchemaRootDocForCollection(mcpColId),
+        timeoutMs: typeof input.timeoutMs === "number" ? input.timeoutMs : void 0,
+        blockCloudMetadata: true,
+        onNonSecretExtracted: upsertNonSecretEnvVar
+      });
+      pushHistory(result.historyEntry);
+      return buildRedactedResponseForMcp(result.response, result.secretValues);
+    }
+    case "tools.runCollection": {
+      const summary = await executeCollectionRun({
+        collectionId: typeof input.collectionId === "string" ? input.collectionId : void 0,
+        folderId: typeof input.folderId === "string" ? input.folderId : void 0,
+        envId: typeof input.envId === "string" ? input.envId : void 0,
+        stopOnError: Boolean(input.stopOnError),
+        blockCloudMetadata: true,
+        maxDurationMs: 8500
+      });
+      return summary;
+    }
+    case "tools.listSchemas": {
+      const query = typeof input.query === "string" ? input.query.trim() : "";
+      const collectionId = typeof input.collectionId === "string" ? input.collectionId.trim() : void 0;
+      const limit = typeof input.limit === "number" && Number.isFinite(input.limit) ? Math.max(1, Math.min(Math.round(input.limit), 200)) : 50;
+      if (workerState.studioDb && !workerState.studioDb.isEmpty()) {
+        const hits = workerState.studioDb.searchSchemasFts({
+          query: query || void 0,
+          collectionId,
+          limit
+        });
+        return { total: hits.length, schemas: hits };
+      }
+      if (workerState.collections.length === 0) await runWorkspaceScan();
+      const out = [];
+      const qLower = query.toLowerCase();
+      for (const col of workerState.collections) {
+        if (collectionId && col.id !== collectionId) continue;
+        for (const s of col.schemas ?? []) {
+          if (qLower && !s.name.toLowerCase().includes(qLower) && !(s.description ?? "").toLowerCase().includes(qLower) && !(s.folderPath ?? "").toLowerCase().includes(qLower)) {
+            continue;
+          }
+          out.push({
+            schemaId: s.id,
+            collectionId: col.id,
+            collectionName: col.name,
+            name: s.name,
+            ...s.folderPath ? { folderPath: s.folderPath } : {},
+            ...s.description ? { description: s.description } : {}
+          });
+          if (out.length >= limit) break;
+        }
+        if (out.length >= limit) break;
+      }
+      return { total: out.length, schemas: out };
+    }
+    case "tools.getSchema": {
+      const schemaId = typeof input.schemaId === "string" ? input.schemaId.trim() : "";
+      const name = typeof input.name === "string" ? input.name.trim() : "";
+      const collectionId = typeof input.collectionId === "string" ? input.collectionId.trim() : "";
+      const resolveRefs = Boolean(input.resolveRefs);
+      const format = typeof input.format === "string" ? input.format : "json-schema";
+      if (!schemaId && !name) {
+        throw new Error("Either schemaId or name is required.");
+      }
+      let found = null;
+      if (workerState.studioDb && !workerState.studioDb.isEmpty()) {
+        if (schemaId) {
+          found = workerState.studioDb.getSchema(schemaId);
+        } else if (name) {
+          const targetCols = collectionId ? [
+            {
+              id: collectionId,
+              name: workerState.studioDb.listCollectionSummaries().find((c) => c.id === collectionId)?.name ?? collectionId
+            }
+          ] : workerState.studioDb.listCollectionSummaries().map((c) => ({ id: c.id, name: c.name }));
+          for (const c of targetCols) {
+            const byName = workerState.studioDb.getSchemaByName(c.id, name);
+            if (byName) {
+              found = { collectionId: c.id, collectionName: c.name, schema: byName };
+              break;
+            }
+          }
+        }
+      }
+      if (!found) {
+        if (workerState.collections.length === 0) await runWorkspaceScan();
+        for (const col of workerState.collections) {
+          if (collectionId && col.id !== collectionId) continue;
+          const match = (col.schemas ?? []).find(
+            (s) => schemaId ? s.id === schemaId : s.name === name
+          );
+          if (match) {
+            found = { collectionId: col.id, collectionName: col.name, schema: match };
+            break;
+          }
+        }
+      }
+      if (!found) {
+        throw new Error(`Data model "${schemaId || name}" not found.`);
+      }
+      const rootDoc = resolveSchemaRootDocForCollection(found.collectionId);
+      const effectiveSchema = resolveRefs ? resolveSchemaDeep(found.schema.schema, rootDoc, 6) : found.schema.schema;
+      const usages = workerState.studioDb ? workerState.studioDb.getSchemaUsages(found.collectionId, found.schema.name) : (() => {
+        const c = workerState.collections.find((col) => col.id === found.collectionId);
+        return c ? findSchemaUsages(found.schema.name, c.endpoints, c.schemas ?? []) : [];
+      })();
+      return {
+        collectionId: found.collectionId,
+        collectionName: found.collectionName,
+        schema: {
+          ...found.schema,
+          schema: effectiveSchema
+        },
+        usages,
+        ...format === "typescript" ? { code: generateTypeScriptFromSchema(found.schema.name, found.schema.schema, rootDoc) } : format === "zod" ? { code: generateZodFromSchema(found.schema.name, found.schema.schema, rootDoc) } : {}
+      };
+    }
+    case "tools.schemaUsages": {
+      const schemaId = typeof input.schemaId === "string" ? input.schemaId.trim() : "";
+      const name = typeof input.name === "string" ? input.name.trim() : "";
+      const collectionId = typeof input.collectionId === "string" ? input.collectionId.trim() : "";
+      if (!schemaId && !name) {
+        throw new Error("Either schemaId or name is required.");
+      }
+      let targetCollectionId = "";
+      let targetCollectionName = "";
+      let targetSchemaName = "";
+      let resolved = false;
+      let resolvedFromDb = false;
+      if (workerState.studioDb && !workerState.studioDb.isEmpty()) {
+        if (schemaId) {
+          const found = workerState.studioDb.getSchema(schemaId);
+          if (found) {
+            targetCollectionId = found.collectionId;
+            targetCollectionName = found.collectionName;
+            targetSchemaName = found.schema.name;
+            resolved = true;
+            resolvedFromDb = true;
+          }
+        } else {
+          const summaries = workerState.studioDb.listCollectionSummaries();
+          const candidates = collectionId ? summaries.filter((c) => c.id === collectionId) : summaries;
+          for (const c of candidates) {
+            const byName = workerState.studioDb.getSchemaByName(c.id, name);
+            if (byName) {
+              targetCollectionId = c.id;
+              targetCollectionName = c.name;
+              targetSchemaName = byName.name;
+              resolved = true;
+              resolvedFromDb = true;
+              break;
+            }
+          }
+        }
+      }
+      if (!resolved) {
+        if (workerState.collections.length === 0) await runWorkspaceScan();
+        for (const col of workerState.collections) {
+          if (collectionId && col.id !== collectionId) continue;
+          const match = (col.schemas ?? []).find(
+            (s) => schemaId ? s.id === schemaId : s.name === name
+          );
+          if (match) {
+            targetCollectionId = col.id;
+            targetCollectionName = col.name;
+            targetSchemaName = match.name;
+            resolved = true;
+            break;
+          }
+        }
+      }
+      if (!resolved || !targetCollectionId || !targetSchemaName) {
+        throw new Error(`Data model "${schemaId || name}" not found.`);
+      }
+      const usages = resolvedFromDb && workerState.studioDb ? workerState.studioDb.getSchemaUsages(targetCollectionId, targetSchemaName) : (() => {
+        const col = workerState.collections.find((c) => c.id === targetCollectionId);
+        return col ? findSchemaUsages(targetSchemaName, col.endpoints, col.schemas ?? []) : [];
+      })();
+      return {
+        collectionId: targetCollectionId,
+        collectionName: targetCollectionName || targetCollectionId,
+        schemaName: targetSchemaName,
+        totalUsages: usages.length,
+        usages
+      };
+    }
+    default:
+      throw new Error(`Unhandled commands/tools RPC: ${method}`);
+  }
+}
+
+// examples/plugins/api-studio/src/shared/load-test.ts
+var MAX_LOAD_TEST_REQUESTS = 200;
+var MAX_LOAD_TEST_CONCURRENCY = 20;
+var MAX_LOAD_TEST_DURATION_MS = 3e4;
+function clampLoadTestConfig(input) {
+  const rawTotal = typeof input?.totalRequests === "number" && Number.isFinite(input.totalRequests) ? Math.trunc(input.totalRequests) : 20;
+  const totalRequests = Math.max(1, Math.min(MAX_LOAD_TEST_REQUESTS, rawTotal));
+  const rawConc = typeof input?.concurrency === "number" && Number.isFinite(input.concurrency) ? Math.trunc(input.concurrency) : 5;
+  const concurrency = Math.max(1, Math.min(MAX_LOAD_TEST_CONCURRENCY, Math.min(totalRequests, rawConc)));
+  const rawTimeout = typeof input?.timeoutMs === "number" && Number.isFinite(input.timeoutMs) ? Math.trunc(input.timeoutMs) : 1e4;
+  const timeoutMs = Math.max(500, Math.min(MAX_LOAD_TEST_DURATION_MS, rawTimeout));
+  return { totalRequests, concurrency, timeoutMs };
+}
+function computePercentile(sortedAsc, p) {
+  if (sortedAsc.length === 0) return 0;
+  const idx = Math.min(
+    sortedAsc.length - 1,
+    Math.max(0, Math.ceil(p / 100 * sortedAsc.length) - 1)
+  );
+  return Math.round(sortedAsc[idx]);
+}
+function computeLatencyStats(params) {
+  const sorted = [...params.latenciesMs].sort((a, b) => a - b);
+  const completed = sorted.length;
+  const sum = sorted.reduce((acc, v) => acc + v, 0);
+  const safeDuration = Math.max(1, Math.round(params.totalDurationMs));
+  const rps = Math.round(completed / (safeDuration / 1e3) * 10) / 10;
+  return {
+    url: params.url,
+    method: params.method,
+    totalPlanned: params.totalPlanned,
+    completed,
+    concurrency: params.concurrency,
+    successCount: params.successCount,
+    errorCount: params.errorCount,
+    cancelled: params.cancelled,
+    totalDurationMs: safeDuration,
+    rps,
+    minMs: completed > 0 ? Math.round(sorted[0]) : 0,
+    avgMs: completed > 0 ? Math.round(sum / completed) : 0,
+    p50Ms: computePercentile(sorted, 50),
+    p90Ms: computePercentile(sorted, 90),
+    p95Ms: computePercentile(sorted, 95),
+    p99Ms: computePercentile(sorted, 99),
+    maxMs: completed > 0 ? Math.round(sorted[completed - 1]) : 0,
+    statusCounts: { ...params.statusCounts },
+    sampleErrors: params.sampleErrors.slice(0, 5)
+  };
+}
+
+// examples/plugins/api-studio/src/worker/handlers/http-and-realtime.ts
+async function handleHttpAndRealtimeRpc(method, input) {
+  switch (method) {
     case "http.send": {
       const endpoint = input.endpoint;
       if (!endpoint || typeof endpoint !== "object") {
         throw new Error("endpoint object is required.");
       }
-      const envId = typeof input.envId === "string" ? input.envId : activeEnvId;
+      const envId = typeof input.envId === "string" ? input.envId : workerState.activeEnvId;
       const env = resolveActiveEnvironment(envId);
-      const sendColId = (typeof input.collectionId === "string" && input.collectionId.trim() ? input.collectionId.trim() : null) ?? studioDb?.getEndpoint(endpoint.id)?.collectionId ?? findEndpointById(endpoint.id)?.collection.id ?? activeCollectionId;
-      const sendCol = sendColId ? collections.find((c) => c.id === sendColId) ?? null : null;
+      const sendColId = (typeof input.collectionId === "string" && input.collectionId.trim() ? input.collectionId.trim() : null) ?? workerState.studioDb?.getEndpoint(endpoint.id)?.collectionId ?? findEndpointById(endpoint.id)?.collection.id ?? workerState.activeCollectionId;
+      const sendCol = sendColId ? workerState.collections.find((c) => c.id === sendColId) ?? null : null;
       const result = await executeHttpRequest({
         endpoint,
         collection: sendCol,
         environment: env,
         secrets: secretResolver,
-        cookieJar: cookies,
+        cookieJar: workerState.cookies,
         schemaRootDoc: resolveSchemaRootDocForCollection(sendColId),
         resolveEndpointById: (id) => findEndpointById(id)?.endpoint ?? null,
         timeoutMs: typeof input.timeoutMs === "number" ? input.timeoutMs : void 0,
@@ -23774,11 +24239,11 @@ async function handleRpc(method, rawParams) {
         onNonSecretExtracted: upsertNonSecretEnvVar
       });
       if (result.updatedCookieJar) {
-        cookies = result.updatedCookieJar;
-        studioDb?.setMeta("cookieJar", cookies);
+        workerState.cookies = result.updatedCookieJar;
+        workerState.studioDb?.setMeta("cookieJar", workerState.cookies);
       }
       pushHistory(result.historyEntry);
-      const snapshot = await buildSafeSnapshot({ omitCollections: Boolean(studioDb) });
+      const snapshot = await buildSafeSnapshot({ omitCollections: Boolean(workerState.studioDb) });
       return {
         response: buildRedactedResponseForMcp(result.response, result.secretValues),
         historyEntry: result.historyEntry,
@@ -23788,12 +24253,12 @@ async function handleRpc(method, rawParams) {
       };
     }
     case "http.loadTest.cancel": {
-      if (!activeLoadTestController) return { ok: true, cancelled: false };
-      activeLoadTestController.abort(new Error("Load test cancelled by user."));
+      if (!workerState.activeLoadTestController) return { ok: true, cancelled: false };
+      workerState.activeLoadTestController.abort(new Error("Load test cancelled by user."));
       return { ok: true, cancelled: true };
     }
     case "http.loadTest": {
-      if (activeLoadTestController) {
+      if (workerState.activeLoadTestController) {
         throw new Error(
           "A load test is already in progress. Wait for it to finish before starting another."
         );
@@ -23803,17 +24268,17 @@ async function handleRpc(method, rawParams) {
         throw new Error("endpoint object with a non-empty url is required.");
       }
       const loadController = new AbortController();
-      activeLoadTestController = loadController;
+      workerState.activeLoadTestController = loadController;
       try {
         const cfg = clampLoadTestConfig({
           totalRequests: typeof input.totalRequests === "number" ? input.totalRequests : void 0,
           concurrency: typeof input.concurrency === "number" ? input.concurrency : void 0,
           timeoutMs: typeof input.timeoutMs === "number" ? input.timeoutMs : void 0
         });
-        const envId = typeof input.envId === "string" ? input.envId : activeEnvId;
+        const envId = typeof input.envId === "string" ? input.envId : workerState.activeEnvId;
         const env = resolveActiveEnvironment(envId);
-        const sendColId = (typeof input.collectionId === "string" && input.collectionId.trim() ? input.collectionId.trim() : null) ?? studioDb?.getEndpoint(endpoint.id)?.collectionId ?? findEndpointById(endpoint.id)?.collection.id ?? activeCollectionId;
-        const sendCol = sendColId ? collections.find((c) => c.id === sendColId) ?? null : null;
+        const sendColId = (typeof input.collectionId === "string" && input.collectionId.trim() ? input.collectionId.trim() : null) ?? workerState.studioDb?.getEndpoint(endpoint.id)?.collectionId ?? findEndpointById(endpoint.id)?.collection.id ?? workerState.activeCollectionId;
+        const sendCol = sendColId ? workerState.collections.find((c) => c.id === sendColId) ?? null : null;
         const readonlySecrets = {
           ...secretResolver,
           setEnvSecret: async () => {
@@ -23851,7 +24316,7 @@ async function handleRpc(method, rawParams) {
               collection: sendCol,
               environment: env,
               secrets: readonlySecrets,
-              cookieJar: cookies,
+              cookieJar: workerState.cookies,
               schemaRootDoc: resolveSchemaRootDocForCollection(sendColId),
               resolveEndpointById: (id) => findEndpointById(id)?.endpoint ?? null,
               timeoutMs: reqTimeout,
@@ -23903,8 +24368,8 @@ async function handleRpc(method, rawParams) {
           sampleErrors
         });
       } finally {
-        if (activeLoadTestController === loadController) {
-          activeLoadTestController = null;
+        if (workerState.activeLoadTestController === loadController) {
+          workerState.activeLoadTestController = null;
         }
       }
     }
@@ -23913,7 +24378,7 @@ async function handleRpc(method, rawParams) {
       if (!endpoint || typeof endpoint !== "object" || !String(endpoint.url ?? "").trim()) {
         throw new Error("endpoint object with a non-empty url is required.");
       }
-      const envId = typeof input.envId === "string" ? input.envId : activeEnvId;
+      const envId = typeof input.envId === "string" ? input.envId : workerState.activeEnvId;
       const env = resolveActiveEnvironment(envId);
       const introspectEndpoint = {
         ...endpoint,
@@ -23930,8 +24395,8 @@ async function handleRpc(method, rawParams) {
         assertions: [],
         extractions: []
       };
-      const gqlColId = (typeof input.collectionId === "string" && input.collectionId.trim() ? input.collectionId.trim() : null) ?? findEndpointById(endpoint.id)?.collection.id ?? activeCollectionId;
-      const gqlCol = gqlColId ? collections.find((c) => c.id === gqlColId) ?? null : null;
+      const gqlColId = (typeof input.collectionId === "string" && input.collectionId.trim() ? input.collectionId.trim() : null) ?? findEndpointById(endpoint.id)?.collection.id ?? workerState.activeCollectionId;
+      const gqlCol = gqlColId ? workerState.collections.find((c) => c.id === gqlColId) ?? null : null;
       const result = await executeHttpRequest({
         endpoint: introspectEndpoint,
         collection: gqlCol,
@@ -23971,7 +24436,7 @@ async function handleRpc(method, rawParams) {
     case "mock.start": {
       const port = typeof input.port === "number" ? input.port : 0;
       return await mockServer.start(
-        studioDb ? studioDb.loadAllFullCollections() : collections,
+        workerState.studioDb ? workerState.studioDb.loadAllFullCollections() : workerState.collections,
         port
       );
     }
@@ -24054,375 +24519,102 @@ async function handleRpc(method, rawParams) {
       return sseClient.clear();
     }
     /* ── Slash Commands ── */
-    case "commands.apiScan": {
-      const res = await runWorkspaceScan();
-      const totalEndpoints = collections.reduce((sum, c) => sum + c.endpoints.length, 0);
-      const lines = [
-        `Discovered spec files: ${res.discoveredFiles.length ? res.discoveredFiles.join(", ") : "(none)"}`,
-        `Imported: +${res.added} new, ${res.updated} updated (${totalEndpoints} total endpoints across ${collections.length} collections)`
-      ];
-      if (res.cliTools.length > 0) {
-        lines.push(
-          `External CLI configs: ${res.cliTools.map((t) => `${t.kind} (${t.configPath})`).join(", ")}`
-        );
-      }
-      if (res.errors.length > 0) {
-        lines.push(`Parse errors: ${res.errors.map((e) => `${e.file}: ${e.message}`).join("; ")}`);
-      }
+    default:
+      throw new Error(`Unhandled http/realtime RPC: ${method}`);
+  }
+}
+
+// examples/plugins/api-studio/src/worker/index.ts
+async function handleRpc(method, rawParams) {
+  const input = rawParams && typeof rawParams === "object" ? rawParams : {};
+  switch (method) {
+    case "ping":
       return {
-        message: `API Studio scan \xB7 ${res.discoveredFiles.length} specs \xB7 ${totalEndpoints} endpoints`,
-        detail: lines.join("\n")
+        ok: true,
+        pluginId: PLUGIN_ID,
+        collections: workerState.collections.length,
+        environments: workerState.environments.length,
+        mockRunning: mockServer.getState().running
       };
+    case "state.get":
+      return await buildSafeSnapshot();
+    case "workspace.bootstrap": {
+      const requestedCollectionId = typeof input.collectionId === "string" && input.collectionId.trim() ? input.collectionId.trim() : null;
+      return await buildBootstrapPayload(requestedCollectionId);
     }
-    case "commands.apiRun": {
-      const rawArgs = typeof input.args === "string" ? input.args.trim() : "";
-      const summary = await executeCollectionRun({
-        collectionId: rawArgs || void 0,
-        blockCloudMetadata: true
-      });
-      const detailLines = summary.items.map((item) => {
-        const statusStr = item.status !== null ? `HTTP ${item.status}` : "ERR";
-        const assertStr = item.assertionsTotal > 0 ? ` \xB7 assertions ${item.assertionsPassed}/${item.assertionsTotal}` : "";
-        const schemaStr = item.schemaValid === false ? ` \xB7 schema ${item.schemaViolations?.length ?? 0} issues` : item.schemaValid === true ? " \xB7 schema OK" : "";
-        return `[${item.passed ? "PASS" : "FAIL"}] ${item.method} ${item.url} \xB7 ${statusStr} \xB7 ${item.durationMs}ms${assertStr}${schemaStr}${item.error ? ` \u2014 ${item.error}` : ""}`;
-      });
-      return {
-        message: `API Run (${summary.collectionName}) \xB7 ${summary.passed}/${summary.total} passed \xB7 ${summary.durationMs}ms`,
-        detail: detailLines.join("\n") || "(no endpoints executed)"
-      };
-    }
-    /* ── MCP Worker Tools ── */
-    case "tools.listEndpoints": {
-      const query = typeof input.query === "string" ? input.query.trim().toLowerCase() : "";
-      const collectionId = typeof input.collectionId === "string" ? input.collectionId.trim() : "";
-      const methodFilter = typeof input.method === "string" ? input.method.trim().toUpperCase() : "";
-      if (studioDb && !studioDb.isEmpty()) {
-        const hits = studioDb.searchEndpointsFts({
-          query,
-          collectionId,
-          method: methodFilter,
-          limit: 100
-        });
-        const summaries = studioDb.listCollectionSummaries();
-        return {
-          total: hits.length,
-          collections: summaries.map((c) => ({
-            id: c.id,
-            name: c.name,
-            endpointCount: c.endpointCount
-          })),
-          endpoints: hits.map((h) => ({
-            ...h,
-            url: redactUrl(h.url)
-          }))
-        };
-      }
-      if (collections.length === 0) {
-        await runWorkspaceScan();
-      }
-      const list = [];
-      for (const col of collections) {
-        if (collectionId && col.id !== collectionId && col.name !== collectionId) continue;
-        for (const ep of col.endpoints) {
-          if (methodFilter && ep.method !== methodFilter) continue;
-          if (query && !ep.name.toLowerCase().includes(query) && !ep.url.toLowerCase().includes(query) && !(ep.description ?? "").toLowerCase().includes(query)) {
-            continue;
-          }
-          list.push({
-            collectionId: col.id,
-            collectionName: col.name,
-            endpointId: ep.id,
-            name: ep.name,
-            method: ep.method,
-            url: redactUrl(ep.url),
-            description: ep.description,
-            hasResponseSchema: Boolean(ep.responseSchema)
-          });
-        }
-      }
-      return {
-        total: list.length,
-        collections: collections.map((c) => ({
-          id: c.id,
-          name: c.name,
-          endpointCount: c.endpoints.length
-        })),
-        endpoints: list.slice(0, 100)
-      };
-    }
-    case "tools.getEndpoint": {
-      const endpointId = String(input.endpointId ?? "").trim();
-      if (!endpointId) throw new Error("endpointId is required.");
-      if (studioDb && !studioDb.isEmpty()) {
-        const dbFound = studioDb.getEndpoint(endpointId);
-        if (dbFound) {
-          return {
-            collectionId: dbFound.collectionId,
-            collectionName: dbFound.collectionName,
-            endpoint: redactEndpointForExternal(dbFound.endpoint)
-          };
-        }
-      }
-      if (collections.length === 0) await runWorkspaceScan();
-      const found = findEndpointById(endpointId);
-      if (!found) throw new Error(`Endpoint "${endpointId}" not found.`);
-      return {
-        collectionId: found.collection.id,
-        collectionName: found.collection.name,
-        endpoint: redactEndpointForExternal(found.endpoint)
-      };
-    }
-    case "tools.sendRequest": {
-      const endpointId = typeof input.endpointId === "string" ? input.endpointId.trim() : "";
-      let endpoint;
-      if (endpointId) {
-        const dbFound = studioDb?.getEndpoint(endpointId);
-        if (dbFound) {
-          endpoint = { ...dbFound.endpoint };
-        } else {
-          if (collections.length === 0) await runWorkspaceScan();
-          const found = findEndpointById(endpointId);
-          if (!found) throw new Error(`Endpoint "${endpointId}" not found.`);
-          endpoint = { ...found.endpoint };
-        }
-      } else {
-        const rawUrl = typeof input.url === "string" ? input.url.trim() : "";
-        if (!rawUrl) throw new Error("Either endpointId or url is required.");
-        const rawMethod = typeof input.method === "string" ? input.method.toUpperCase() : "GET";
-        endpoint = createEmptyEndpoint({
-          name: `MCP ${rawMethod} ${rawUrl}`,
-          method: METHOD_SET2.has(rawMethod) ? rawMethod : "GET",
-          url: rawUrl
-        });
-      }
-      if (typeof input.method === "string" && METHOD_SET2.has(input.method.toUpperCase())) {
-        endpoint = { ...endpoint, method: input.method.toUpperCase() };
-      }
-      if (typeof input.url === "string" && input.url.trim()) {
-        endpoint = { ...endpoint, url: input.url.trim() };
-      }
-      if (input.headers && typeof input.headers === "object" && !Array.isArray(input.headers)) {
-        const extraHeaders = Object.entries(input.headers).map(
-          ([k, v]) => ({
-            id: `mcp-h-${k}`,
-            key: k,
-            value: String(v ?? ""),
-            enabled: true
-          })
-        );
-        endpoint = { ...endpoint, headers: [...endpoint.headers, ...extraHeaders] };
-      }
-      if (input.query && typeof input.query === "object" && !Array.isArray(input.query)) {
-        const extraParams = Object.entries(input.query).map(
-          ([k, v]) => ({
-            id: `mcp-q-${k}`,
-            key: k,
-            value: String(v ?? ""),
-            enabled: true
-          })
-        );
-        endpoint = { ...endpoint, params: [...endpoint.params, ...extraParams] };
-      }
-      if (typeof input.body === "string") {
-        endpoint = {
-          ...endpoint,
-          body: {
-            mode: input.body.trim().startsWith("{") || input.body.trim().startsWith("[") ? "json" : "text",
-            content: input.body
-          }
-        };
-      }
-      const env = resolveActiveEnvironment(
-        typeof input.envId === "string" ? input.envId : void 0
-      );
-      const mcpColId = endpointId ? studioDb?.getEndpoint(endpointId)?.collectionId ?? findEndpointById(endpointId)?.collection.id ?? activeCollectionId : activeCollectionId;
-      const mcpCol = mcpColId ? collections.find((c) => c.id === mcpColId) ?? null : null;
-      const result = await executeHttpRequest({
-        endpoint,
-        collection: mcpCol,
-        environment: env,
-        secrets: secretResolver,
-        schemaRootDoc: resolveSchemaRootDocForCollection(mcpColId),
-        timeoutMs: typeof input.timeoutMs === "number" ? input.timeoutMs : void 0,
-        blockCloudMetadata: true,
-        onNonSecretExtracted: upsertNonSecretEnvVar
-      });
-      pushHistory(result.historyEntry);
-      return buildRedactedResponseForMcp(result.response, result.secretValues);
-    }
-    case "tools.runCollection": {
-      const summary = await executeCollectionRun({
-        collectionId: typeof input.collectionId === "string" ? input.collectionId : void 0,
-        folderId: typeof input.folderId === "string" ? input.folderId : void 0,
-        envId: typeof input.envId === "string" ? input.envId : void 0,
-        stopOnError: Boolean(input.stopOnError),
-        blockCloudMetadata: true,
-        maxDurationMs: 8500
-      });
-      return summary;
-    }
-    case "tools.listSchemas": {
-      const query = typeof input.query === "string" ? input.query.trim() : "";
-      const collectionId = typeof input.collectionId === "string" ? input.collectionId.trim() : void 0;
-      const limit = typeof input.limit === "number" && Number.isFinite(input.limit) ? Math.max(1, Math.min(Math.round(input.limit), 200)) : 50;
-      if (studioDb && !studioDb.isEmpty()) {
-        const hits = studioDb.searchSchemasFts({ query: query || void 0, collectionId, limit });
-        return { total: hits.length, schemas: hits };
-      }
-      if (collections.length === 0) await runWorkspaceScan();
-      const out = [];
-      const qLower = query.toLowerCase();
-      for (const col of collections) {
-        if (collectionId && col.id !== collectionId) continue;
-        for (const s of col.schemas ?? []) {
-          if (qLower && !s.name.toLowerCase().includes(qLower) && !(s.description ?? "").toLowerCase().includes(qLower) && !(s.folderPath ?? "").toLowerCase().includes(qLower)) {
-            continue;
-          }
-          out.push({
-            schemaId: s.id,
-            collectionId: col.id,
-            collectionName: col.name,
-            name: s.name,
-            ...s.folderPath ? { folderPath: s.folderPath } : {},
-            ...s.description ? { description: s.description } : {}
-          });
-          if (out.length >= limit) break;
-        }
-        if (out.length >= limit) break;
-      }
-      return { total: out.length, schemas: out };
-    }
-    case "tools.getSchema": {
-      const schemaId = typeof input.schemaId === "string" ? input.schemaId.trim() : "";
-      const name = typeof input.name === "string" ? input.name.trim() : "";
-      const collectionId = typeof input.collectionId === "string" ? input.collectionId.trim() : "";
-      const resolveRefs = Boolean(input.resolveRefs);
-      const format = typeof input.format === "string" ? input.format : "json-schema";
-      if (!schemaId && !name) {
-        throw new Error("Either schemaId or name is required.");
-      }
-      let found = null;
-      if (studioDb && !studioDb.isEmpty()) {
-        if (schemaId) {
-          found = studioDb.getSchema(schemaId);
-        } else if (name) {
-          const targetCols = collectionId ? [
-            {
-              id: collectionId,
-              name: studioDb.listCollectionSummaries().find((c) => c.id === collectionId)?.name ?? collectionId
-            }
-          ] : studioDb.listCollectionSummaries().map((c) => ({ id: c.id, name: c.name }));
-          for (const c of targetCols) {
-            const byName = studioDb.getSchemaByName(c.id, name);
-            if (byName) {
-              found = { collectionId: c.id, collectionName: c.name, schema: byName };
-              break;
-            }
-          }
-        }
-      }
-      if (!found) {
-        if (collections.length === 0) await runWorkspaceScan();
-        for (const col of collections) {
-          if (collectionId && col.id !== collectionId) continue;
-          const match = (col.schemas ?? []).find(
-            (s) => schemaId ? s.id === schemaId : s.name === name
-          );
-          if (match) {
-            found = { collectionId: col.id, collectionName: col.name, schema: match };
-            break;
-          }
-        }
-      }
-      if (!found) {
-        throw new Error(`Data model "${schemaId || name}" not found.`);
-      }
-      const rootDoc = resolveSchemaRootDocForCollection(found.collectionId);
-      const effectiveSchema = resolveRefs ? resolveSchemaDeep(found.schema.schema, rootDoc, 6) : found.schema.schema;
-      const usages = studioDb ? studioDb.getSchemaUsages(found.collectionId, found.schema.name) : (() => {
-        const c = collections.find((col) => col.id === found.collectionId);
-        return c ? findSchemaUsages(found.schema.name, c.endpoints, c.schemas ?? []) : [];
-      })();
-      return {
-        collectionId: found.collectionId,
-        collectionName: found.collectionName,
-        schema: {
-          ...found.schema,
-          schema: effectiveSchema
-        },
-        usages,
-        ...format === "typescript" ? { code: generateTypeScriptFromSchema(found.schema.name, found.schema.schema, rootDoc) } : format === "zod" ? { code: generateZodFromSchema(found.schema.name, found.schema.schema, rootDoc) } : {}
-      };
-    }
-    case "tools.schemaUsages": {
-      const schemaId = typeof input.schemaId === "string" ? input.schemaId.trim() : "";
-      const name = typeof input.name === "string" ? input.name.trim() : "";
-      const collectionId = typeof input.collectionId === "string" ? input.collectionId.trim() : "";
-      if (!schemaId && !name) {
-        throw new Error("Either schemaId or name is required.");
-      }
-      let targetCollectionId = "";
-      let targetCollectionName = "";
-      let targetSchemaName = "";
-      let resolved = false;
-      let resolvedFromDb = false;
-      if (studioDb && !studioDb.isEmpty()) {
-        if (schemaId) {
-          const found = studioDb.getSchema(schemaId);
-          if (found) {
-            targetCollectionId = found.collectionId;
-            targetCollectionName = found.collectionName;
-            targetSchemaName = found.schema.name;
-            resolved = true;
-            resolvedFromDb = true;
-          }
-        } else {
-          const summaries = studioDb.listCollectionSummaries();
-          const candidates = collectionId ? summaries.filter((c) => c.id === collectionId) : summaries;
-          for (const c of candidates) {
-            const byName = studioDb.getSchemaByName(c.id, name);
-            if (byName) {
-              targetCollectionId = c.id;
-              targetCollectionName = c.name;
-              targetSchemaName = byName.name;
-              resolved = true;
-              resolvedFromDb = true;
-              break;
-            }
-          }
-        }
-      }
-      if (!resolved) {
-        if (collections.length === 0) await runWorkspaceScan();
-        for (const col of collections) {
-          if (collectionId && col.id !== collectionId) continue;
-          const match = (col.schemas ?? []).find(
-            (s) => schemaId ? s.id === schemaId : s.name === name
-          );
-          if (match) {
-            targetCollectionId = col.id;
-            targetCollectionName = col.name;
-            targetSchemaName = match.name;
-            resolved = true;
-            break;
-          }
-        }
-      }
-      if (!resolved || !targetCollectionId || !targetSchemaName) {
-        throw new Error(`Data model "${schemaId || name}" not found.`);
-      }
-      const usages = resolvedFromDb && studioDb ? studioDb.getSchemaUsages(targetCollectionId, targetSchemaName) : (() => {
-        const col = collections.find((c) => c.id === targetCollectionId);
-        return col ? findSchemaUsages(targetSchemaName, col.endpoints, col.schemas ?? []) : [];
-      })();
-      return {
-        collectionId: targetCollectionId,
-        collectionName: targetCollectionName || targetCollectionId,
-        schemaName: targetSchemaName,
-        totalUsages: usages.length,
-        usages
-      };
-    }
+    case "collections.getIndex":
+    case "collections.setActive":
+    case "collections.upsert":
+    case "collections.delete":
+    case "folders.upsert":
+    case "collections.updateMeta":
+    case "endpoints.get":
+    case "endpoints.upsert":
+    case "endpoints.delete":
+    case "environments.save":
+    case "history.append":
+    case "history.clear":
+    case "schemas.list":
+    case "schemas.get":
+    case "schemas.getMap":
+    case "schemas.upsert":
+    case "schemas.delete":
+    case "schemas.usages":
+    case "state.migrateFromKv":
+    case "state.syncChunk":
+    case "state.sync":
+      return await handleCollectionsAndSchemasRpc(method, input);
+    case "secrets.setEndpointAuth":
+    case "secrets.setScopedAuth":
+    case "oauth2.fetchToken":
+    case "oauth2.startPkce":
+    case "oauth2.pollPkce":
+    case "oauth2.exchangeCode":
+    case "oauth2.clearToken":
+    case "env.setSecret":
+    case "env.deleteSecret":
+    case "apifox.setConfig":
+    case "apifox.sync":
+    case "import.previewParse":
+    case "import.previewUrl":
+    case "import.parse":
+    case "import.fetchUrl":
+    case "hub.importOfficialSpec":
+    case "workspace.scan":
+    case "cookies.upsert":
+    case "cookies.delete":
+    case "cookies.clear":
+      return await handleAuthAndImportRpc(method, input);
+    case "http.send":
+    case "http.loadTest.cancel":
+    case "http.loadTest":
+    case "graphql.introspect":
+    case "mock.start":
+    case "mock.stop":
+    case "mock.status":
+    case "mock.keepalive":
+    case "ws.getState":
+    case "ws.keepalive":
+    case "ws.connect":
+    case "ws.send":
+    case "ws.disconnect":
+    case "ws.clear":
+    case "sse.getState":
+    case "sse.keepalive":
+    case "sse.connect":
+    case "sse.stop":
+    case "sse.clear":
+      return await handleHttpAndRealtimeRpc(method, input);
+    case "commands.apiScan":
+    case "commands.apiRun":
+    case "tools.listEndpoints":
+    case "tools.getEndpoint":
+    case "tools.sendRequest":
+    case "tools.runCollection":
+    case "tools.listSchemas":
+    case "tools.getSchema":
+    case "tools.schemaUsages":
+      return await handleCommandsAndToolsRpc(method, input);
     default:
       throw new Error(`Unknown worker method: ${method}`);
   }
@@ -24476,18 +24668,6 @@ process.on("message", async (msg) => {
     }
   }
 });
-async function shutdownWorkerResources() {
-  bridge.dispose("Worker shutting down.");
-  pkceSessions.disposeAll();
-  wsClient.dispose();
-  sseClient.dispose();
-  try {
-    await mockServer.stop();
-  } catch {
-  }
-  studioDb?.close();
-  studioDb = null;
-}
 process.on("disconnect", () => {
   bridge.dispose("Worker IPC channel disconnected.");
 });

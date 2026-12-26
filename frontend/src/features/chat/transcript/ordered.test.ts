@@ -1,7 +1,7 @@
 /**
  * @file 验证权威对话顺序、运行状态和原消息操作。
  * @implementation 使用顺序模型及加载真实样式的隔离 Chromium 夹具，覆盖历史重试过滤、停止优先、双语续接、反序完成、工具焦点和轮次间距。
- * @updated 2026-11-27T14:21:24+08:00
+ * @updated 2026-12-26T03:18:00-06:00
  */
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -284,7 +284,10 @@ test(
     const utilities = await compile(
       [
         readFileSync(`${root}/src/styles.css`, 'utf8'),
-        readFileSync(`${root}/src/features/chat/chat.css`, 'utf8'),
+        readFileSync(`${root}/src/features/chat/chat.css`, 'utf8').replace(
+          /@import\s+['"](\.\/[^'"]+)['"]\s*;/g,
+          (_m, rel: string) => readFileSync(`${root}/src/features/chat/${rel.slice(2)}`, 'utf8'),
+        ),
       ].join('\n'),
       { base: `${root}/src`, onDependency() {} },
     );

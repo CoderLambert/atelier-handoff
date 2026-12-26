@@ -1,15 +1,19 @@
 /**
  * @file 回归测试：验证工作区多行搜索与多行替换在 Ripgrep、Worker 回退搜索、替换引擎与前端多行输入控件四层的端到端行为。
  * @implementation 覆盖 buildRipgrepArgs(--multiline/--crlf)、parseRipgrepJsonLine 多行预览提取、search-utils.mjs 多行查找/替换（LF+CRLF）以及 WorkspaceSearchSurface textarea 静态契约。
- * @updated 2026-12-23T17:56:00-08:00
+ * @updated 2026-12-26T01:57:00-08:00
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
 import { buildRipgrepArgs, parseRipgrepJsonLine } from '#server/runtime/ripgrep-search.js';
-// @ts-expect-error -- worker ESM utility module has no ambient .d.ts
-import { buildSearchRegex, findAllContentMatches, isMultilineQuery, replaceInContent } from '../examples/plugins/code-explorer-ide/worker/search-utils.mjs';
+import {
+  buildSearchRegex,
+  findAllContentMatches,
+  isMultilineQuery,
+  replaceInContent,
+} from '../examples/plugins/code-explorer-ide/src/worker/search-utils.js';
 
 const SEARCH_SURFACE_PATH = resolve(
   process.cwd(),
@@ -108,7 +112,9 @@ test('search-utils supports multiline search and replace across LF and CRLF file
   });
   assert.equal(replaced.changed, true);
   assert.equal(replaced.replacements, 1);
-  assert.ok(replaced.content.includes('export const stepSchema = z.strictObject({\r\n  id: z.string(),'));
+  assert.ok(
+    replaced.content.includes('export const stepSchema = z.strictObject({\r\n  id: z.string(),'),
+  );
 
   // Multiline singleMatch replacement
   const dupContent = 'foo()\n  bar()\n\nfoo()\n  bar()\n';

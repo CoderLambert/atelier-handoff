@@ -1,0 +1,407 @@
+/**
+ * @file 扩展市场与 SkillHub 目录浏览及详情抽屉样式。
+ * @implementation 定义市场分类导航、结果列表、详情页滚动区及移动端适配规则。
+ * @updated 2026-12-26T03:15:00-06:00
+ */
+.react-dialog.market-catalog-dialog {
+  inset: 0;
+  transform: none;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  --market-gutter: clamp(16px, 6vw, 88px);
+}
+
+.market-catalog-dialog > header,
+.market-catalog-content {
+  width: min(100%, 1240px);
+  margin-inline: auto;
+  padding-inline: var(--market-gutter);
+}
+
+.market-catalog-dialog > header {
+  padding-block: 30px 0;
+  padding-inline-end: max(var(--market-gutter), 52px);
+}
+
+.market-catalog-dialog > header h2 {
+  font-size: clamp(22px, 2.5vw, 30px);
+  letter-spacing: -0.025em;
+}
+
+.market-catalog-content,
+.skillhub-market,
+.skillhub-browser,
+.skillhub-results,
+.skillhub-detail {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.skillhub-market [hidden] {
+  display: none;
+}
+
+.market-categories {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.skillhub-market {
+  gap: 12px;
+}
+
+.skillhub-search {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  flex: none;
+}
+
+.skillhub-search .ext-search {
+  flex: 1;
+  min-width: 0;
+  max-width: none;
+}
+.skillhub-search .ext-search input {
+  width: 100%;
+}
+
+.skillhub-result-scroll,
+.skillhub-detail-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.market-result-count {
+  padding: 0 0 8px;
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-xs);
+  flex: none;
+  overflow-wrap: anywhere;
+}
+
+.market-catalog-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--ui-border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.market-catalog-list:empty {
+  display: none;
+}
+.market-catalog-list > li + li {
+  border-top: 1px solid var(--ui-border-subtle);
+}
+
+.market-result {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  flex: 1;
+  gap: 16px;
+  align-items: center;
+  padding: 13px 16px;
+  text-align: start;
+  touch-action: manipulation;
+}
+
+.market-result:hover,
+.market-result:focus-visible {
+  background: var(--ui-muted);
+}
+.market-result:focus-visible {
+  outline: 1.5px solid color-mix(in srgb, var(--ui-ring) 55%, transparent);
+  outline-offset: -2px;
+}
+.market-result-copy {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 4px;
+}
+.market-result-copy strong,
+.market-result-summary,
+.market-result-meta > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.market-result-copy strong {
+  font-size: var(--text-ui);
+  color: var(--ui-foreground);
+}
+.market-result-summary {
+  color: var(--ui-secondary-foreground);
+  font-size: var(--text-sm);
+}
+.market-result-meta {
+  display: flex;
+  flex: 0 1 auto;
+  gap: 8px;
+  min-width: 0;
+  max-width: 31%;
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-xs);
+}
+.market-result-meta > span:last-child {
+  flex: none;
+}
+.market-result-arrow {
+  flex: none;
+  width: var(--ui-icon-size);
+  height: var(--ui-icon-size);
+  color: var(--ui-muted-foreground);
+}
+
+.skillhub-detail {
+  border-top: 1px solid var(--ui-border-subtle);
+}
+.skillhub-detail-header,
+.skillhub-detail-scroll,
+.skillhub-detail-footer {
+  padding: 12px 0;
+}
+.skillhub-detail-header,
+.skillhub-detail-footer {
+  flex: none;
+}
+.skillhub-detail-header {
+  border-bottom: 1px solid var(--ui-border-subtle);
+}
+.skillhub-detail-header h3 {
+  font-size: var(--text-xl);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.skillhub-detail-header p,
+.skillhub-empty,
+.market-empty {
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+.skillhub-empty,
+.market-empty {
+  padding-block: 20px;
+}
+.skillhub-detail-description {
+  margin-block-end: 12px;
+  overflow-wrap: anywhere;
+}
+.skillhub-detail-scroll .ext-prose,
+.skillhub-detail-scroll .ext-body-preview {
+  max-height: none;
+}
+.skillhub-detail-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-top: 1px solid var(--ui-border-subtle);
+  background: var(--ui-card);
+}
+.skillhub-detail-footer [role='alert'] {
+  flex-basis: 100%;
+}
+.skillhub-detail .skillhub-back {
+  margin-block-end: 8px;
+}
+
+@media (max-width: 620px) {
+  .market-catalog-dialog > header {
+    padding-block-start: 18px;
+  }
+  .market-result {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 5px 8px;
+    padding: 10px 12px;
+  }
+  .market-result-copy {
+    grid-column: 1;
+  }
+  .market-result-meta {
+    grid-column: 1;
+    max-width: 100%;
+  }
+  .market-result-arrow {
+    grid-column: 2;
+    grid-row: 1 / 3;
+  }
+}
+
+.market-catalog-dialog > header {
+  padding-block-start: clamp(22px, 4vh, 46px);
+  margin-block-end: 18px;
+}
+
+.market-catalog-dialog > header h2 {
+  font-size: clamp(24px, 3vw, 34px);
+  line-height: 1.15;
+}
+
+.market-intro {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  min-height: 92px;
+  margin-block-end: 16px;
+  padding: 16px 22px;
+  overflow: hidden;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-lg);
+  background: linear-gradient(105deg, var(--ui-muted) 35%, var(--ui-card));
+}
+
+.market-intro-copy {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 5px;
+}
+
+.market-intro-copy strong {
+  font-size: var(--text-lg);
+  letter-spacing: -0.015em;
+  color: var(--ui-foreground);
+}
+
+.market-intro-copy p {
+  font-size: var(--text-sm);
+  color: var(--ui-secondary-foreground);
+}
+
+.market-intro-art {
+  position: absolute;
+  inset-inline-end: 5%;
+  inset-block-start: 9px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transform: rotate(-12deg);
+  pointer-events: none;
+}
+
+.market-intro-art i {
+  display: block;
+  width: 42px;
+  height: 64px;
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  background: repeating-linear-gradient(
+    0deg,
+    var(--ui-card) 0 9px,
+    var(--ui-border-subtle) 9px 10px
+  );
+}
+
+.market-intro-art i:nth-child(2) {
+  transform: translateY(-7px);
+}
+.market-intro-art i:nth-child(3) {
+  transform: translateY(7px);
+}
+
+.market-category-icon {
+  display: grid;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border-radius: 10px;
+  color: var(--ui-primary);
+  background: var(--ui-muted);
+}
+
+.market-category-icon svg {
+  width: 18px;
+  height: 18px;
+}
+.market-category-icon[data-tone='design'] {
+  color: var(--ui-selected-foreground);
+  background: var(--ui-selected);
+}
+.market-category-icon[data-tone='development'],
+.market-category-icon[data-tone='data'] {
+  color: var(--ui-info);
+  background: var(--ui-info-soft);
+}
+.market-category-icon[data-tone='writing'] {
+  color: var(--ui-warning);
+  background: var(--ui-warning-soft);
+}
+
+.market-result-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.market-row-category {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  max-width: 42%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px 7px;
+  border: 1px solid var(--ui-border-subtle);
+  border-radius: 999px;
+  background: var(--ui-card);
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-xs);
+}
+
+@media (max-width: 620px) {
+  .market-catalog-dialog > header {
+    margin-block-end: 12px;
+  }
+  .market-intro {
+    min-height: 0;
+    padding: 12px 14px;
+    margin-block-end: 12px;
+  }
+  .market-intro-art {
+    display: none;
+  }
+  .market-result {
+    grid-template-columns: 30px minmax(0, 1fr) auto;
+  }
+  .market-category-icon {
+    width: 30px;
+    height: 30px;
+    grid-row: 1 / 3;
+  }
+  .market-category-icon svg {
+    width: 15px;
+    height: 15px;
+  }
+  .market-result-copy,
+  .market-result-meta {
+    grid-column: 2;
+  }
+  .market-result-arrow {
+    grid-column: 3;
+  }
+}

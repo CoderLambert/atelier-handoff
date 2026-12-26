@@ -1,62 +1,155 @@
-/**
- * Git Release Pilot — Tier 2 Extension Host Worker
- *
- * Provides Git overview, per-file unified diff inspection, selective stage & commit,
- * Conventional Commit grouping, CHANGELOG.md generation/prepending, slash commands,
- * and structured MCP release summaries via Atelier's host-call IPC bridge.
- */
+// Built by scripts/build-plugins.mts from src/worker — do not edit worker/index.mjs directly.
+import { createRequire as __atelierCreateRequire } from 'node:module';
+const require = __atelierCreateRequire(import.meta.url);
 
-const PLUGIN_ID = 'community.git-release-pilot';
-const pendingHostCalls = new Map();
-let hostCallSeq = 0;
+// shared/plugins/worker-sdk/host-bridge.ts
+var DEFAULT_HOST_CALL_TIMEOUT_MS = 15e3;
+function resolveDefaultTimeout(options) {
+  if (options?.respectEnvTimeout) {
+    const envVal = Number(process.env.ATELIER_WORKER_HOST_CALL_TIMEOUT_MS);
+    if (Number.isFinite(envVal) && envVal >= 50 && envVal <= 3e5) {
+      return Math.trunc(envVal);
+    }
+  }
+  return Math.max(10, Math.trunc(options?.timeoutMs ?? DEFAULT_HOST_CALL_TIMEOUT_MS));
+}
+function createCodedError(message, code) {
+  const err = new Error(message);
+  if (code) err.code = code;
+  return err;
+}
+function createWorkerHostBridge(options) {
+  const pending = /* @__PURE__ */ new Map();
+  const prefix = options?.idPrefix?.trim() || "plugin-hc";
+  const defaultTimeoutMs = resolveDefaultTimeout(options);
+  let seq = 0;
+  let disposed = false;
+  const sendMessage = (msg) => {
+    if (options?.send) {
+      options.send(msg);
+      return true;
+    }
+    if (typeof process.send === "function") {
+      process.send(msg);
+      return true;
+    }
+    return false;
+  };
+  return {
+    hostCall(service, method, params = {}, timeoutMsOverride) {
+      if (disposed) {
+        return Promise.reject(createCodedError("Host bridge is disposed.", "IPC_DISCONNECTED"));
+      }
+      const timeoutMs = typeof timeoutMsOverride === "number" && Number.isFinite(timeoutMsOverride) ? Math.max(10, Math.trunc(timeoutMsOverride)) : defaultTimeoutMs;
+      const id = `${prefix}-${++seq}`;
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          const entry = pending.get(id);
+          if (!entry) return;
+          pending.delete(id);
+          entry.reject(
+            createCodedError(
+              `Host call "${service}.${method}" timed out after ${timeoutMs}ms.`,
+              "HOST_CALL_TIMEOUT"
+            )
+          );
+        }, timeoutMs);
+        timer.unref?.();
+        pending.set(id, {
+          resolve: (value) => resolve(value),
+          reject,
+          timer
+        });
+        try {
+          const sent = sendMessage({ kind: "host-call", id, service, method, params });
+          if (!sent) {
+            clearTimeout(timer);
+            pending.delete(id);
+            reject(
+              createCodedError(
+                `Host IPC channel is unavailable for "${service}.${method}".`,
+                "IPC_DISCONNECTED"
+              )
+            );
+          }
+        } catch (err) {
+          clearTimeout(timer);
+          pending.delete(id);
+          reject(err instanceof Error ? err : new Error(String(err)));
+        }
+      });
+    },
+    emitEvent(event, payload) {
+      if (disposed) return;
+      sendMessage({ kind: "worker.event", event, payload });
+    },
+    handleHostResult(msg) {
+      const entry = pending.get(msg.id);
+      if (!entry) return;
+      clearTimeout(entry.timer);
+      pending.delete(msg.id);
+      if (msg.ok) {
+        entry.resolve(msg.result);
+      } else {
+        entry.reject(createCodedError(msg.error?.message || "Host service error", msg.error?.code));
+      }
+    },
+    dispose(reason = "Host bridge disconnected.") {
+      disposed = true;
+      const err = createCodedError(reason, "IPC_DISCONNECTED");
+      for (const [id, entry] of Array.from(pending.entries())) {
+        clearTimeout(entry.timer);
+        pending.delete(id);
+        entry.reject(err);
+      }
+    }
+  };
+}
 
-const GROUP_ORDER = ['feat', 'fix', 'refactor', 'docs', 'test', 'chore', 'other'];
-
-const GROUP_LABELS = {
-  feat: 'Features',
-  fix: 'Bug Fixes',
-  refactor: 'Refactoring',
-  docs: 'Documentation',
-  test: 'Tests',
-  chore: 'Chores & Maintenance',
-  other: 'Other Changes',
+// examples/plugins/git-release-pilot/src/worker/index.ts
+var PLUGIN_ID = "community.git-release-pilot";
+var GROUP_ORDER = [
+  "feat",
+  "fix",
+  "refactor",
+  "docs",
+  "test",
+  "chore",
+  "other"
+];
+var GROUP_LABELS = {
+  feat: "Features",
+  fix: "Bug Fixes",
+  refactor: "Refactoring",
+  docs: "Documentation",
+  test: "Tests",
+  chore: "Chores & Maintenance",
+  other: "Other Changes"
 };
-
-const KNOWN_TYPES = new Set(['feat', 'fix', 'refactor', 'docs', 'test', 'chore']);
-const CONVENTIONAL_RE = /^([a-zA-Z]+)(?:\(([^)]+)\))?(!)?:\s*(.+)$/u;
-
-function hostCall(service, method, params) {
-  const id = `grp-hc-${++hostCallSeq}`;
-  return new Promise((resolve, reject) => {
-    pendingHostCalls.set(id, { resolve, reject });
-    process.send?.({ kind: 'host-call', id, service, method, params });
-  });
-}
-
-function emitWorkerEvent(event, payload) {
-  process.send?.({ kind: 'worker.event', event, payload });
-}
-
+var KNOWN_TYPES = /* @__PURE__ */ new Set(["feat", "fix", "refactor", "docs", "test", "chore"]);
+var CONVENTIONAL_RE = /^([a-zA-Z]+)(?:\(([^)]+)\))?(!)?:\s*(.+)$/u;
+var bridge = createWorkerHostBridge({ idPrefix: "grp-hc", timeoutMs: 3e4 });
+process.on("disconnect", () => {
+  bridge.dispose("Worker IPC channel disconnected.");
+});
 function clampLimit(value, fallback = 20, max = 50) {
   const n = Number(value);
   if (!Number.isFinite(n) || n <= 0) return fallback;
   return Math.max(1, Math.min(max, Math.trunc(n)));
 }
-
 function classifyCommit(commit) {
-  const oid = String(commit?.oid || '');
+  const oid = String(commit?.oid || "");
   const shortOid = oid.slice(0, 7);
-  const rawSummary = String(commit?.summary || '').trim();
-  const author = String(commit?.author || '');
-  const authoredAt = String(commit?.authoredAt || '');
-
+  const rawSummary = String(commit?.summary || "").trim();
+  const author = String(commit?.author || "");
+  const authoredAt = String(commit?.authoredAt || "");
   const match = CONVENTIONAL_RE.exec(rawSummary);
   if (match) {
-    const rawType = match[1].toLowerCase();
-    const type = KNOWN_TYPES.has(rawType) ? rawType : 'other';
+    const rawType = (match[1] ?? "").toLowerCase();
+    const type = KNOWN_TYPES.has(rawType) ? rawType : "other";
     const scope = match[2] ? match[2].trim() : null;
     const breaking = Boolean(match[3]);
-    const subject = match[4].trim();
+    const subject = (match[4] ?? "").trim();
     return {
       oid,
       shortOid,
@@ -66,28 +159,31 @@ function classifyCommit(commit) {
       subject,
       summary: rawSummary,
       author,
-      authoredAt,
+      authoredAt
     };
   }
-
   return {
     oid,
     shortOid,
-    type: 'other',
+    type: "other",
     scope: null,
     breaking: false,
-    subject: rawSummary || '(no commit message)',
+    subject: rawSummary || "(no commit message)",
     summary: rawSummary,
     author,
-    authoredAt,
+    authoredAt
   };
 }
-
 function groupCommits(commits) {
-  const groups = {};
-  for (const key of GROUP_ORDER) {
-    groups[key] = [];
-  }
+  const groups = {
+    feat: [],
+    fix: [],
+    refactor: [],
+    docs: [],
+    test: [],
+    chore: [],
+    other: []
+  };
   const list = Array.isArray(commits) ? commits : [];
   for (const commit of list) {
     const entry = classifyCommit(commit);
@@ -95,265 +191,255 @@ function groupCommits(commits) {
   }
   return groups;
 }
-
 function buildGroupCounts(groups) {
-  const counts = {};
-  for (const key of GROUP_ORDER) {
-    counts[key] = Array.isArray(groups[key]) ? groups[key].length : 0;
-  }
-  return counts;
+  return {
+    feat: groups.feat.length,
+    fix: groups.fix.length,
+    refactor: groups.refactor.length,
+    docs: groups.docs.length,
+    test: groups.test.length,
+    chore: groups.chore.length,
+    other: groups.other.length
+  };
 }
-
 function buildChangelogSection(versionInput, commits) {
-  const version = typeof versionInput === 'string' && versionInput.trim() ? versionInput.trim() : 'Unreleased';
-  const today = new Date().toISOString().slice(0, 10);
-  const isUnreleased = version.toLowerCase() === 'unreleased';
-  const heading = isUnreleased ? '## [Unreleased]' : `## [${version}] - ${today}`;
+  const version = typeof versionInput === "string" && versionInput.trim() ? versionInput.trim() : "Unreleased";
+  const today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+  const isUnreleased = version.toLowerCase() === "unreleased";
+  const heading = isUnreleased ? "## [Unreleased]" : `## [${version}] - ${today}`;
   const groups = groupCommits(commits);
   const groupCounts = buildGroupCounts(groups);
-
   const lines = [heading];
   let totalEntries = 0;
-
   for (const key of GROUP_ORDER) {
     const items = groups[key];
-    if (!items || items.length === 0) continue;
-    lines.push('', `### ${GROUP_LABELS[key]}`);
+    if (items.length === 0) continue;
+    lines.push("", `### ${GROUP_LABELS[key]}`);
     for (const item of items) {
       totalEntries += 1;
-      const scopePrefix = item.scope ? `**${item.scope}**: ` : '';
-      const breakingPrefix = item.breaking ? '**BREAKING**: ' : '';
-      const oidSuffix = item.shortOid ? ` (\`${item.shortOid}\`)` : '';
+      const scopePrefix = item.scope ? `**${item.scope}**: ` : "";
+      const breakingPrefix = item.breaking ? "**BREAKING**: " : "";
+      const oidSuffix = item.shortOid ? ` (\`${item.shortOid}\`)` : "";
       lines.push(`- ${breakingPrefix}${scopePrefix}${item.subject}${oidSuffix}`);
     }
   }
-
   if (totalEntries === 0) {
-    lines.push('', '_No commits found in the selected range._');
+    lines.push("", "_No commits found in the selected range._");
   }
-
   return {
     version,
     date: today,
     totalCommits: Array.isArray(commits) ? commits.length : 0,
     groups,
     groupCounts,
-    markdown: lines.join('\n'),
+    markdown: lines.join("\n")
   };
 }
-
 function prependChangelogSection(existingContent, sectionMarkdown) {
-  const section = String(sectionMarkdown || '').trim();
-  const normalized = String(existingContent || '').replace(/\r\n/gu, '\n');
-
+  const section = String(sectionMarkdown || "").trim();
+  const normalized = String(existingContent || "").replace(/\r\n/gu, "\n");
   if (!normalized.trim()) {
-    return `# Changelog\n\n${section}\n`;
-  }
+    return `# Changelog
 
-  // If the existing file has a top-level "# ..." header, insert the new section
-  // directly before the first "## " release section (or after the intro block).
+${section}
+`;
+  }
   const firstSectionMatch = /^##\s+/mu.exec(normalized);
-  if (firstSectionMatch && typeof firstSectionMatch.index === 'number') {
+  if (firstSectionMatch && typeof firstSectionMatch.index === "number") {
     const before = normalized.slice(0, firstSectionMatch.index).trimEnd();
     const after = normalized.slice(firstSectionMatch.index).trimStart();
     if (before) {
-      return `${before}\n\n${section}\n\n${after.trimEnd()}\n`;
+      return `${before}
+
+${section}
+
+${after.trimEnd()}
+`;
     }
-    return `# Changelog\n\n${section}\n\n${after.trimEnd()}\n`;
-  }
+    return `# Changelog
 
+${section}
+
+${after.trimEnd()}
+`;
+  }
   if (/^#\s+/u.test(normalized.trimStart())) {
-    return `${normalized.trimEnd()}\n\n${section}\n`;
+    return `${normalized.trimEnd()}
+
+${section}
+`;
   }
+  return `# Changelog
 
-  return `# Changelog\n\n${section}\n\n${normalized.trimStart().trimEnd()}\n`;
+${section}
+
+${normalized.trimStart().trimEnd()}
+`;
 }
-
 function summarizeDirtyFiles(files) {
   const breakdown = {
     staged: 0,
     modified: 0,
     untracked: 0,
     deleted: 0,
-    renamed: 0,
+    renamed: 0
   };
   for (const file of files) {
-    const idx = String(file?.indexStatus ?? '').trim();
-    const wt = String(file?.workingTreeStatus ?? '').trim();
-    if (idx === '?' || wt === '?') {
+    const idx = String(file?.indexStatus ?? "").trim();
+    const wt = String(file?.workingTreeStatus ?? "").trim();
+    if (idx === "?" || wt === "?") {
       breakdown.untracked += 1;
       continue;
     }
-    if (idx && idx !== '?') {
+    if (idx && idx !== "?") {
       breakdown.staged += 1;
     }
-    if (idx === 'D' || wt === 'D') {
+    if (idx === "D" || wt === "D") {
       breakdown.deleted += 1;
-    } else if (idx === 'R' || wt === 'R') {
+    } else if (idx === "R" || wt === "R") {
       breakdown.renamed += 1;
-    } else if (idx === 'M' || wt === 'M' || idx === 'A' || wt === 'A') {
+    } else if (idx === "M" || wt === "M" || idx === "A" || wt === "A") {
       breakdown.modified += 1;
     }
   }
   return breakdown;
 }
-
 function parseChangelogCommandArgs(rawArgs) {
-  const text = typeof rawArgs === 'string' ? rawArgs.trim() : '';
-  if (!text) return { version: 'Unreleased', limit: 20 };
-
+  const text = typeof rawArgs === "string" ? rawArgs.trim() : "";
+  if (!text) return { version: "Unreleased", limit: 20 };
   const tokens = text.split(/\s+/u).filter(Boolean);
   if (tokens.length === 1) {
-    if (/^\d+$/u.test(tokens[0])) {
-      return { version: 'Unreleased', limit: clampLimit(tokens[0], 20) };
+    const first = tokens[0] ?? "";
+    if (/^\d+$/u.test(first)) {
+      return { version: "Unreleased", limit: clampLimit(first, 20) };
     }
-    return { version: tokens[0], limit: 20 };
+    return { version: first, limit: 20 };
   }
-
-  const last = tokens[tokens.length - 1];
+  const last = tokens[tokens.length - 1] ?? "";
   if (/^\d+$/u.test(last)) {
     return {
-      version: tokens.slice(0, -1).join(' '),
-      limit: clampLimit(last, 20),
+      version: tokens.slice(0, -1).join(" "),
+      limit: clampLimit(last, 20)
     };
   }
   return { version: text, limit: 20 };
 }
-
 async function handleRpc(method, params) {
-  const input = params && typeof params === 'object' ? params : {};
-
+  const input = params && typeof params === "object" && !Array.isArray(params) ? params : {};
   switch (method) {
-    case 'ping':
+    case "ping":
       return { ok: true, pluginId: PLUGIN_ID };
-
-    case 'git.overview': {
+    case "git.overview": {
       const limit = clampLimit(input.limit, 30, 50);
       const [status, commits] = await Promise.all([
-        hostCall('git', 'status', {}),
-        hostCall('git', 'log', { limit }),
+        bridge.hostCall("git", "status", {}),
+        bridge.hostCall("git", "log", { limit })
       ]);
-      const branch = status?.branch || 'HEAD';
+      const branch = status?.branch || "HEAD";
       const files = Array.isArray(status?.files) ? status.files : [];
       const commitList = Array.isArray(commits) ? commits : [];
       return {
         branch,
         files,
         dirtyCount: files.length,
-        commits: commitList,
+        commits: commitList
       };
     }
-
-    case 'git.fileDiff': {
-      const targetPath = typeof input.path === 'string' && input.path.trim() ? input.path.trim() : undefined;
-      const diff = await hostCall('git', 'diff', targetPath ? { path: targetPath } : {});
+    case "git.fileDiff": {
+      const targetPath = typeof input.path === "string" && input.path.trim() ? input.path.trim() : void 0;
+      const diff = await bridge.hostCall(
+        "git",
+        "diff",
+        targetPath ? { path: targetPath } : {}
+      );
       return {
-        path: targetPath || '',
-        diff: typeof diff === 'string' ? diff : String(diff ?? ''),
+        path: targetPath || "",
+        diff: typeof diff === "string" ? diff : String(diff ?? "")
       };
     }
-
-    case 'git.stageAndCommit': {
-      const message = typeof input.message === 'string' ? input.message.trim() : '';
+    case "git.stageAndCommit": {
+      const message = typeof input.message === "string" ? input.message.trim() : "";
       if (!message) {
-        throw new Error('Commit message is required.');
+        throw new Error("Commit message is required.");
       }
-      const paths = Array.isArray(input.paths)
-        ? input.paths.filter((p) => typeof p === 'string' && p.trim().length > 0)
-        : [];
-
+      const paths = Array.isArray(input.paths) ? input.paths.filter((p) => typeof p === "string" && p.trim().length > 0) : [];
       if (paths.length > 0) {
-        await hostCall('git', 'stage', { paths });
+        await bridge.hostCall("git", "stage", { paths });
       }
-      const committed = await hostCall('git', 'commit', { message });
-      const oid = typeof committed?.oid === 'string' ? committed.oid : String(committed?.oid ?? '');
-
-      emitWorkerEvent('git.committed', {
+      const committed = await bridge.hostCall("git", "commit", { message });
+      const oid = typeof committed?.oid === "string" ? committed.oid : String(committed?.oid ?? "");
+      bridge.emitEvent("git.committed", {
         oid,
         message,
-        stagedCount: paths.length,
+        stagedCount: paths.length
       });
-
       return { oid };
     }
-
-    case 'release.previewChangelog': {
+    case "release.previewChangelog": {
       const limit = clampLimit(input.limit, 20, 50);
-      const commits = await hostCall('git', 'log', { limit });
+      const commits = await bridge.hostCall("git", "log", { limit });
       const result = buildChangelogSection(input.version, commits);
       return { ...result, limit };
     }
-
-    case 'release.writeChangelog': {
+    case "release.writeChangelog": {
       const limit = clampLimit(input.limit, 20, 50);
-      let sectionMarkdown = typeof input.markdown === 'string' && input.markdown.trim() ? input.markdown.trim() : '';
-      let version = typeof input.version === 'string' && input.version.trim() ? input.version.trim() : 'Unreleased';
-
+      let sectionMarkdown = typeof input.markdown === "string" && input.markdown.trim() ? input.markdown.trim() : "";
+      let version = typeof input.version === "string" && input.version.trim() ? input.version.trim() : "Unreleased";
       if (!sectionMarkdown) {
-        const commits = await hostCall('git', 'log', { limit });
+        const commits = await bridge.hostCall("git", "log", { limit });
         const generated = buildChangelogSection(version, commits);
         sectionMarkdown = generated.markdown;
         version = generated.version;
       }
-
-      let existing = '';
+      let existing = "";
       let existed = false;
       try {
-        const content = await hostCall('fs', 'readFile', { path: 'CHANGELOG.md' });
-        existing = typeof content === 'string' ? content : String(content ?? '');
+        const content = await bridge.hostCall("fs", "readFile", { path: "CHANGELOG.md" });
+        existing = typeof content === "string" ? content : String(content ?? "");
         existed = true;
       } catch {
-        existing = '';
+        existing = "";
         existed = false;
       }
-
       const nextContent = prependChangelogSection(existing, sectionMarkdown);
-      const writeRes = await hostCall('fs', 'writeFile', {
-        path: 'CHANGELOG.md',
-        content: nextContent,
+      const writeRes = await bridge.hostCall("fs", "writeFile", {
+        path: "CHANGELOG.md",
+        content: nextContent
       });
-      const bytesWritten =
-        typeof writeRes?.bytesWritten === 'number'
-          ? writeRes.bytesWritten
-          : Buffer.byteLength(nextContent, 'utf8');
-
-      emitWorkerEvent('changelog.written', {
-        path: 'CHANGELOG.md',
+      const bytesWritten = typeof writeRes?.bytesWritten === "number" ? writeRes.bytesWritten : Buffer.byteLength(nextContent, "utf8");
+      bridge.emitEvent("changelog.written", {
+        path: "CHANGELOG.md",
         version,
         bytesWritten,
-        created: !existed,
+        created: !existed
       });
-
       return {
-        path: 'CHANGELOG.md',
+        path: "CHANGELOG.md",
         version,
         bytesWritten,
-        created: !existed,
+        created: !existed
       };
     }
-
-    case 'commands.changelog': {
+    case "commands.changelog": {
       const parsed = parseChangelogCommandArgs(input.args);
-      const commits = await hostCall('git', 'log', { limit: parsed.limit });
+      const commits = await bridge.hostCall("git", "log", { limit: parsed.limit });
       const generated = buildChangelogSection(parsed.version, commits);
       return {
-        message: `Changelog (${generated.version}) · ${generated.totalCommits} commit(s)`,
-        detail: generated.markdown,
+        message: `Changelog (${generated.version}) \xB7 ${generated.totalCommits} commit(s)`,
+        detail: generated.markdown
       };
     }
-
-    case 'tools.releaseSummary': {
+    case "tools.releaseSummary": {
       const limit = clampLimit(input.limit, 20, 50);
       const [status, commits] = await Promise.all([
-        hostCall('git', 'status', {}),
-        hostCall('git', 'log', { limit }),
+        bridge.hostCall("git", "status", {}),
+        bridge.hostCall("git", "log", { limit })
       ]);
-      const branch = status?.branch || 'HEAD';
+      const branch = status?.branch || "HEAD";
       const files = Array.isArray(status?.files) ? status.files : [];
       const commitList = Array.isArray(commits) ? commits : [];
       const groups = groupCommits(commitList);
       const groupCounts = buildGroupCounts(groups);
-
       return {
         branch,
         dirtyCount: files.length,
@@ -361,28 +447,21 @@ async function handleRpc(method, params) {
         files,
         commitCount: commitList.length,
         groupCounts,
-        groups,
+        groups
       };
     }
-
     default:
       throw new Error(`Unknown worker method: ${method}`);
   }
 }
-
-process.on('message', async (msg) => {
-  if (!msg || typeof msg !== 'object') return;
-
-  if (msg.kind === 'host-result') {
-    const entry = pendingHostCalls.get(msg.id);
-    if (!entry) return;
-    pendingHostCalls.delete(msg.id);
-    if (msg.ok) entry.resolve(msg.result);
-    else entry.reject(new Error(msg.error?.message || 'Host service error'));
+process.on("message", async (rawMsg) => {
+  if (!rawMsg || typeof rawMsg !== "object") return;
+  const msg = rawMsg;
+  if (msg.kind === "host-result" && typeof msg.id === "string") {
+    bridge.handleHostResult(msg);
     return;
   }
-
-  if (typeof msg.id === 'string' && typeof msg.method === 'string') {
+  if (typeof msg.id === "string" && typeof msg.method === "string") {
     try {
       const result = await handleRpc(msg.method, msg.params);
       process.send?.({ id: msg.id, ok: true, result });
@@ -390,7 +469,10 @@ process.on('message', async (msg) => {
       process.send?.({
         id: msg.id,
         ok: false,
-        error: { code: 'WORKER_ERROR', message: String(error?.message || error) },
+        error: {
+          code: "WORKER_ERROR",
+          message: error instanceof Error ? error.message : String(error)
+        }
       });
     }
   }

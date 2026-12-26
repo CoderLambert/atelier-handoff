@@ -67,7 +67,6 @@ export const LEGACY_LARGE_FILE_LIMITS: Readonly<Record<string, number>> = {
   'frontend/src/app/plugins/workbench/workbench-shell.tsx': 1331,
   'frontend/src/components/code/code-editor-monaco.tsx': 1130,
   'frontend/src/components/code/extensions/emmet.ts': 1517,
-  'frontend/src/components/code/monaco-lsp-bridge.ts': 1580,
   'frontend/src/features/chat/genui/genui.stories.tsx': 1014,
   'frontend/src/features/chat/genui/registry.tsx': 1121,
   'frontend/src/features/inspector/settings/plugins/external-plugin-manager.tsx': 1298,

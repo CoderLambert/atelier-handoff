@@ -1,7 +1,7 @@
 /**
  * @file 只读压缩包与 PPTX 预览适配器懒加载样式。
  * @implementation 随 pro-archive-preview / pro-pptx-preview 懒加载分块引入，仅使用语义 --ui-* 与 --text-* 令牌。
- * @updated 2026-12-22T23:50:00-08:00
+ * @updated 2026-12-26T03:18:00-06:00
  */
 /* Pro Archive Preview (.zip / .tar.gz / .tgz / .tar) */
 .atelier-pro-archive {
@@ -250,7 +250,6 @@
   min-height: 0;
   background: var(--ui-background);
   color: var(--ui-foreground);
-  outline: none;
 }
 
 .atelier-pro-pptx__toolbar {
@@ -638,4 +637,14 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
+}
+
+.atelier-pro-pptx:focus-visible,
+.atelier-pro-archive__download-link:focus-visible,
+.atelier-pro-archive__tree-item:focus-visible,
+.atelier-pro-pptx__thumb:focus-visible,
+.atelier-pro-archive :where(button, a, input, [tabindex]):focus-visible,
+.atelier-pro-pptx :where(button, a, input, [tabindex]):focus-visible {
+  outline: 1.5px solid color-mix(in srgb, var(--ui-ring) 55%, transparent);
+  outline-offset: 2px;
 }

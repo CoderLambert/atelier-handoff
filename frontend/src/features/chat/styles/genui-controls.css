@@ -1,0 +1,406 @@
+/**
+ * @file Generative UI 表单控件、进度条、手风琴、图表与抽屉样式。
+ * @implementation 定义 GenUI 表单字段、下拉选择、开关复选、轻提示、骨架屏、折叠面板与 SVG 图表。
+ * @updated 2026-12-26T03:15:00-06:00
+ */
+.genui-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.genui-field-label {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--ui-foreground);
+}
+
+.genui-field-hint {
+  font-size: 0.75rem;
+  color: var(--ui-muted-foreground);
+}
+
+.genui-field-error {
+  font-size: 0.75rem;
+  color: var(--ui-destructive);
+}
+
+.genui-select {
+  height: 2.25rem;
+  width: 100%;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-card);
+  color: var(--ui-foreground);
+  padding: 0 0.65rem;
+  font-size: 0.8125rem;
+}
+
+.genui-select:focus-visible {
+  border-color: var(--ui-ring);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-ring) 25%, transparent);
+}
+
+.genui-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-md);
+}
+
+.genui-switch-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.genui-checkbox-group {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.5rem;
+}
+
+.genui-checkbox-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  background: var(--ui-card);
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.genui-checkbox-item.is-checked {
+  border-color: var(--ui-primary);
+  background: color-mix(in srgb, var(--ui-primary) 8%, var(--ui-card));
+}
+
+.genui-checkbox-item:has(input:disabled) {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.genui-checkbox-item input {
+  margin-top: 0.15rem;
+  accent-color: var(--ui-primary);
+}
+
+.genui-checkbox-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.genui-checkbox-label {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--ui-foreground);
+}
+
+.genui-toast {
+  margin: 0 1rem 0.75rem;
+  padding: 0.45rem 0.7rem;
+  border-radius: var(--radius-md);
+  font-size: 0.75rem;
+  font-weight: 500;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-muted);
+  color: var(--ui-foreground);
+}
+
+.genui-toast-success {
+  border-color: color-mix(in srgb, var(--ui-success) 40%, transparent);
+  background: color-mix(in srgb, var(--ui-success-soft) 80%, transparent);
+}
+
+.genui-toast-warning {
+  border-color: color-mix(in srgb, var(--ui-warning) 40%, transparent);
+  background: color-mix(in srgb, var(--ui-warning-soft) 80%, transparent);
+}
+
+.genui-toast-danger {
+  border-color: color-mix(in srgb, var(--ui-destructive) 40%, transparent);
+  background: color-mix(in srgb, var(--ui-destructive-soft) 80%, transparent);
+}
+
+.genui-spec-drawer {
+  border-top: 1px solid var(--ui-border);
+  background: color-mix(in srgb, var(--ui-muted) 38%, transparent);
+}
+
+.genui-spec-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.35rem 0.75rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--ui-muted-foreground);
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-border) 70%, transparent);
+}
+
+.genui-spec-pre {
+  margin: 0;
+  padding: 0.75rem;
+  max-height: 18rem;
+  overflow: auto;
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.genui-skeleton {
+  padding: 0.9rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.genui-skeleton-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.genui-skeleton-line,
+.genui-skeleton-box {
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--ui-muted) 75%, transparent);
+  animation: genui-pulse 1.5s ease-in-out infinite;
+}
+
+.genui-skeleton-line {
+  height: 0.85rem;
+}
+
+.genui-skeleton-box {
+  height: 3.5rem;
+}
+
+@keyframes genui-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .genui-skeleton-line,
+  .genui-skeleton-box {
+    animation: none;
+  }
+}
+
+.genui-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.genui-progress-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+}
+
+.genui-progress-label {
+  font-weight: 500;
+  color: var(--ui-foreground);
+}
+
+.genui-progress-value {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.genui-progress-track {
+  width: 100%;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ui-muted) 85%, transparent);
+  overflow: hidden;
+}
+
+.genui-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--ui-primary);
+  transition: width 0.2s ease;
+}
+
+.genui-progress-fill.is-success {
+  background: var(--ui-success);
+}
+
+.genui-progress-fill.is-warning {
+  background: var(--ui-warning);
+}
+
+.genui-progress-fill.is-danger {
+  background: var(--ui-destructive);
+}
+
+.genui-accordion {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--ui-card);
+}
+
+.genui-accordion-item + .genui-accordion-item {
+  border-top: 1px solid var(--ui-border);
+}
+
+.genui-accordion-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 0.8rem;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  color: var(--ui-foreground);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.genui-accordion-trigger:hover {
+  background: color-mix(in srgb, var(--ui-muted) 45%, transparent);
+}
+
+.genui-accordion-title {
+  min-width: 0;
+}
+
+.genui-accordion-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-shrink: 0;
+}
+
+.genui-accordion-chevron {
+  color: var(--ui-muted-foreground);
+  transition: transform 0.15s ease;
+}
+
+.genui-accordion-chevron.is-open {
+  transform: rotate(180deg);
+}
+
+.genui-accordion-body {
+  padding: 0 0.8rem 0.75rem;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  color: var(--ui-muted-foreground);
+  white-space: pre-wrap;
+}
+
+.genui-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-md);
+  background: var(--ui-card);
+}
+
+.genui-chart-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.genui-chart-title {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ui-foreground);
+}
+
+.genui-chart-desc {
+  font-size: 0.75rem;
+  color: var(--ui-muted-foreground);
+}
+
+.genui-chart-svg {
+  width: 100%;
+  display: block;
+  overflow: visible;
+}
+
+.genui-chart-grid {
+  stroke: color-mix(in srgb, var(--ui-border) 75%, transparent);
+  stroke-dasharray: 3 3;
+  stroke-width: 1;
+}
+
+.genui-chart-bar {
+  opacity: 0.9;
+  transition: opacity 0.15s ease;
+}
+
+.genui-chart-bar:hover {
+  opacity: 1;
+}
+
+.genui-chart-area {
+  opacity: 0.12;
+}
+
+.genui-chart-dot {
+  stroke: var(--ui-card);
+  stroke-width: 1.5;
+}
+
+.genui-chart-val {
+  fill: var(--ui-foreground);
+  font-size: 0.625rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.genui-chart-axis {
+  fill: var(--ui-muted-foreground);
+  font-size: 0.625rem;
+}
+
+.genui-chart-empty {
+  padding: 1.25rem;
+  text-align: center;
+  font-size: 0.8125rem;
+  color: var(--ui-muted-foreground);
+}
+
+.genui-radio-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.genui-radio-group.is-horizontal {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+}

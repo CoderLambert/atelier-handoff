@@ -11,7 +11,8 @@
     "skipLibCheck": true,
     "types": ["node"],
     "paths": {
-      "@atelier/plugin-sdk": ["./shared/plugins/host-sdk-contract.ts"]
+      "@atelier/plugin-sdk": ["./shared/plugins/host-sdk-contract.ts"],
+      "@atelier/plugin-sdk/worker": ["./shared/plugins/worker-sdk/index.ts"]
     }
   },
   "include": ["server/**/*.ts", "shared/**/*.ts", "tests/**/*.ts", "scripts/**/*.ts"]

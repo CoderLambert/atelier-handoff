@@ -1,0 +1,307 @@
+/**
+ * @file 扩展斜杠命令补全浮层、标签芯片与聚焦/悬停交互样式。
+ * @implementation 定义视口固定定位补全菜单、匹配高亮、不可用芯片及焦点环规则。
+ * @updated 2026-12-26T03:15:00-06:00
+ */
+/* Completion is fixed to the viewport so scrolling composer ancestors cannot clip it. */
+.ext-completion {
+  position: fixed;
+  z-index: 30;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-width: 0;
+  padding: 6px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-lg);
+  background: var(--ui-card);
+  box-shadow: var(--ui-shadow-overlay);
+}
+.ext-completion-slash {
+  grid-template-rows: minmax(0, 1fr);
+  padding: 5px 6px;
+  border-radius: var(--radius-lg);
+  background: var(--ui-popover, var(--ui-card));
+}
+.ext-completion-slash [role='option'] {
+  gap: 8px;
+  min-height: 38px;
+  padding: 6px 8px;
+}
+.ext-completion-slash [role='option'][aria-disabled='true'] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.ext-completion-slash .ext-option-mark {
+  width: 18px;
+  height: 18px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+.ext-slash-heading {
+  padding: 7px 8px 4px;
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-xs);
+}
+.ext-slash-title {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  gap: 0.5em;
+  font-size: var(--text-sm);
+}
+.ext-slash-title > :is(strong, code),
+.ext-slash-description {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ext-slash-title > strong {
+  font-weight: 550;
+}
+.ext-slash-title > code,
+.ext-slash-description,
+.ext-slash-source {
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-xs);
+}
+.ext-slash-source {
+  flex: none;
+}
+.ext-slash-description {
+  flex: 1;
+  text-align: end;
+}
+.ext-completion-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px 10px;
+  color: var(--ui-secondary-foreground);
+  font-size: var(--text-xs);
+}
+.ext-completion-head strong {
+  font-weight: 600;
+}
+.ext-completion-head > span {
+  color: var(--ui-muted-foreground);
+}
+.ext-completion-list {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.ext-completion [role='option'] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  padding: 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ui-secondary-foreground);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ext-completion [role='option'][aria-selected='true'] {
+  background: var(--ui-selected);
+  color: var(--ui-foreground);
+}
+.ext-option-mark {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border: 1px solid var(--ui-border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--ui-card);
+  color: var(--ui-primary);
+  font: 17px/1 var(--font-mono);
+}
+.ext-option-copy {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.ext-option-copy strong {
+  overflow: hidden;
+  color: inherit;
+  font-size: var(--text-sm);
+  font-weight: 550;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ext-option-copy small {
+  overflow: hidden;
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ext-file-name {
+  color: var(--ui-foreground);
+  font-weight: 600;
+}
+.ext-file-match {
+  background: var(--ui-accent);
+  color: var(--ui-accent-foreground);
+  border-radius: var(--radius-xs);
+  padding: 0 1px;
+  font-weight: 700;
+}
+.ext-file-dir {
+  color: var(--ui-muted-foreground);
+  font-family: var(--font-mono, monospace);
+  font-size: var(--text-xs);
+}
+.ext-file-size {
+  color: var(--ui-muted-foreground);
+  font-family: var(--font-mono, monospace);
+  font-size: var(--text-xs);
+}
+.ext-option-kind {
+  flex: none;
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-xs);
+}
+.ext-completion-footer {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 10px 10px 5px;
+  margin-top: 4px;
+  border-top: 1px solid var(--ui-border-subtle);
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-xs);
+}
+.ext-completion-empty {
+  padding: 16px 10px;
+  margin: 0;
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ext-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.ext-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 3px 7px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-sm);
+  background: var(--ui-accent);
+  color: var(--ui-secondary-foreground);
+  font-size: var(--text-xs);
+}
+.ext-chip > span:first-child {
+  color: var(--ui-primary);
+  font-family: var(--font-mono);
+}
+.ext-chip > span:nth-child(2) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ext-chip small {
+  display: block;
+  color: var(--ui-warning);
+  font-size: var(--text-xs);
+}
+.ext-chip-unavailable {
+  border-style: dashed;
+  background: var(--ui-muted);
+}
+:where(.ext-page, .ext-dialog, .ext-completion, .ext-chips)
+  :where(button, input, textarea, summary):focus-visible {
+  outline: 1.5px solid color-mix(in srgb, var(--ui-ring) 55%, transparent);
+  outline-offset: 3px;
+}
+
+@media (hover: hover) {
+  .ext-card:hover {
+    border-color: var(--ui-primary);
+    box-shadow: var(--ui-shadow-overlay);
+  }
+  .ext-card-title:hover {
+    color: var(--ui-primary);
+  }
+}
+@media (max-width: 900px) {
+  .ext-page {
+    padding: 28px 24px;
+  }
+  .ext-heading {
+    gap: 20px;
+  }
+  .ext-heading h1 {
+    font-size: var(--text-xl);
+  }
+}
+@media (max-width: 600px) {
+  .ext-page {
+    padding: 24px 16px;
+  }
+  .ext-heading {
+    flex-direction: column;
+    gap: 18px;
+    margin-bottom: 20px;
+  }
+  .ext-search {
+    max-width: none;
+    flex-basis: 100%;
+  }
+  .ext-card-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ext-card {
+    padding: 18px;
+  }
+  .ext-empty {
+    padding: 40px 16px;
+  }
+  .ext-field-pair {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .ext-enable-field {
+    min-height: 32px;
+    margin-top: 0;
+  }
+  .ext-tool {
+    flex-wrap: wrap;
+  }
+  .ext-tool-access {
+    margin-left: 26px;
+  }
+  .ext-option-kind {
+    display: none;
+  }
+  .ext-completion-footer {
+    justify-content: space-between;
+    gap: 6px;
+    font-size: var(--text-xs);
+  }
+  .ext-dialog-actions {
+    gap: 8px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ext-card {
+    transition: none;
+  }
+}

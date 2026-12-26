@@ -1,0 +1,287 @@
+/**
+ * @file 聊天上下文文件选择器弹窗样式。
+ * @implementation 定义文件浏览面包屑、目录项列表、选中徽章及预览区域的布局与状态样式。
+ * @updated 2026-12-26T03:15:00-06:00
+ */
+.chat-context-dialog {
+  width: min(580px, calc(100vw - 32px));
+  max-width: 580px;
+  max-height: calc(100dvh - 48px);
+  overflow-y: auto;
+  transition:
+    max-width var(--motion-base) ease,
+    width var(--motion-base) ease;
+}
+
+.chat-context-dialog[data-preview='true'] {
+  width: min(760px, calc(100vw - 32px));
+  max-width: 760px;
+}
+
+.chat-context-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: var(--ui-muted);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-md);
+  padding: 6px 10px;
+  margin-bottom: 12px;
+}
+
+.chat-context-toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.chat-context-parent-btn {
+  height: 24px;
+  padding: 0 6px;
+  font-size: var(--text-xs);
+  flex-shrink: 0;
+}
+
+.chat-context-breadcrumbs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--ui-muted-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-context-crumb {
+  border: 0;
+  background: transparent;
+  color: var(--ui-muted-foreground);
+  padding: 1px 4px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition:
+    color var(--motion-feedback) ease,
+    background-color var(--motion-feedback) ease;
+}
+
+.chat-context-crumb:hover {
+  color: var(--ui-foreground);
+  background: var(--ui-accent);
+}
+
+.chat-context-crumb-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.chat-context-crumb-separator {
+  color: var(--ui-muted-foreground);
+  opacity: 0.5;
+}
+
+.chat-context-crumb-current {
+  color: var(--ui-foreground);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chat-context-preview-path {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--ui-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-context-counter {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--ui-muted-foreground);
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.chat-context-counter-warning {
+  color: var(--ui-warning);
+  font-weight: 500;
+}
+
+.chat-context-counter-limit {
+  color: var(--ui-destructive);
+  font-weight: 600;
+}
+
+.chat-context-options {
+  display: flex;
+  flex-direction: column;
+  max-height: 52dvh;
+  overflow-y: auto;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-md);
+  background: var(--ui-card);
+}
+
+.chat-file-choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--ui-border-subtle);
+  transition: background-color var(--motion-feedback) ease;
+}
+
+.chat-file-choice:last-child {
+  border-bottom: 0;
+}
+
+.chat-file-choice:hover,
+.chat-file-choice:focus-within {
+  background: var(--ui-accent);
+}
+
+.chat-file-choice .chat-context-option {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  height: 32px;
+  padding: 0 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-sm);
+  color: var(--ui-foreground);
+}
+
+.chat-file-icon {
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+  color: var(--ui-muted-foreground);
+}
+
+.chat-file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-file-chevron {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  color: var(--ui-muted-foreground);
+  opacity: 0.6;
+}
+
+.chat-context-select-btn {
+  height: 24px;
+  padding: 0 8px;
+  font-size: var(--text-xs);
+  color: var(--ui-muted-foreground);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  transition: all var(--motion-feedback) ease;
+}
+
+.chat-file-choice:hover .chat-context-select-btn,
+.chat-file-choice:focus-within .chat-context-select-btn {
+  border-color: var(--ui-border);
+  color: var(--ui-foreground);
+  background: var(--ui-card);
+}
+
+.chat-context-selected-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  background: var(--ui-selected);
+  color: var(--ui-selected-foreground);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  user-select: none;
+}
+
+.chat-context-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 14px;
+  margin-top: 12px;
+  border-top: 1px solid var(--ui-border-subtle);
+}
+
+.chat-context-footer-left {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  flex: 1;
+}
+
+.chat-context-footer-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.chat-file-kind {
+  flex: none;
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-xs);
+}
+
+.chat-file-preview {
+  max-height: 50dvh;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-sm);
+  background: var(--ui-muted);
+  color: var(--ui-foreground);
+}
+
+.chat-field {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  padding: 8px 12px;
+  border: 1px solid var(--ui-input);
+  border-radius: var(--radius-sm);
+  background: var(--ui-background);
+  color: var(--ui-foreground);
+  font-size: var(--text-ui);
+}
+
+.chat-field:focus-visible {
+  outline: 1.5px solid color-mix(in srgb, var(--ui-ring) 55%, transparent);
+  outline-offset: 2px;
+}
+
+.chat-field[aria-invalid='true'] {
+  border-color: var(--ui-destructive);
+}
+
+.chat-field:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}

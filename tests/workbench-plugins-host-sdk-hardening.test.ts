@@ -1,7 +1,7 @@
 /**
  * @file 验证 Wave 3 T10：Host SDK 声明式能力矩阵、跨插件可见性、trusted-loader 生命周期修复、服务端原子安装/AAD/资产路由加固及 code-explorer-ide Worker 防护。
  * @implementation 覆盖 shared/plugins/capabilities、前端 Host SDK（trusted-loader/cross-plugin-bus/workbench-bridge/workbench-shell）、服务端（package-validator/trusted-asset-route/plugin-host-services）与 code-explorer-ide Worker 的安全与生命周期回归测试。
- * @updated 2026-12-26T00:05:00-06:00
+ * @updated 2026-12-26T03:42:00-06:00
  */
 import assert from 'node:assert/strict';
 import { createCipheriv, randomBytes } from 'node:crypto';
@@ -43,7 +43,7 @@ import type { PluginLifecycleService } from '#server/modules/plugins/index.js';
 import {
   buildSearchRegex,
   compileGlobPattern,
-} from '../examples/plugins/code-explorer-ide/worker/search-utils.mjs';
+} from '../examples/plugins/code-explorer-ide/src/worker/search-utils.js';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 

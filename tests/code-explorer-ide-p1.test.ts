@@ -1,7 +1,7 @@
 /**
  * @file 验证 Code Explorer IDE Batch P1 的三项增效能力：代码大纲（Outline）、AI 会话双向联动（选区引用与 AI 修改标注）及中英文双语跟随。
  * @implementation 覆盖 outline-utils 多语言提取、ai-link-utils 引用格式化、i18n 双语词典完整性、worker AI 修改追踪 IPC 与静态 CSS/契约守卫。
- * @updated 2026-12-21T01:40:00-08:00
+ * @updated 2026-12-26T03:42:00-06:00
  */
 import assert from 'node:assert/strict';
 import { createPluginAgentHooksDispatcher } from '../server/modules/plugins/external/agent-hooks.js';
@@ -24,7 +24,7 @@ import { normalizeDocumentSymbols } from '../server/modules/lsp/document-symbols
 import {
   extractTouchedPathsFromToolInput,
   mergeAiTouchedFiles,
-} from '../examples/plugins/code-explorer-ide/worker/ai-activity-utils.mjs';
+} from '../examples/plugins/code-explorer-ide/src/worker/ai-activity-utils.js';
 
 const REPO_ROOT = process.cwd();
 const PLUGIN_ROOT = resolve(REPO_ROOT, 'examples/plugins/code-explorer-ide');
