@@ -1,7 +1,7 @@
 /**
  * @file 静态聚合所有桌面端 Typed RPC 域契约与类型化事件并导出白名单。
- * @implementation 单源汇总已迁移域的声明式契约及 4 条推送事件，向 preload、主进程与前端提供一致的类型推导。
- * @updated 2026-12-04T09:10:00Z
+ * @implementation 单源汇总 domains 下各域声明式契约及 4 条推送事件，向 preload、主进程与前端提供一致的类型推导。
+ * @updated 2026-12-26T06:14:00-06:00
  */
 export {
   desktopRpcContract,
@@ -37,11 +37,14 @@ export {
 export {
   browserExtensionsRpcContract,
   type BrowserExtensionsRpcContract,
-} from './browser-extensions.js';
-export { channelsRpcContract, type ChannelsRpcContract } from './channels.js';
-export { clipboardRpcContract, type ClipboardRpcContract } from './clipboard.js';
-export { filesRpcContract, type FilesRpcContract } from './files.js';
-export { gitRpcContract, type GitRpcContract } from './git.js';
-export { uiLanguageRpcContract, type UiLanguageRpcContract } from './ui-language.js';
-export { uiNotificationsRpcContract, type UiNotificationsRpcContract } from './ui-notifications.js';
-export { uiThemeRpcContract, type UiThemeRpcContract } from './ui-theme.js';
+} from './domains/browser-extensions.js';
+export { channelsRpcContract, type ChannelsRpcContract } from './domains/channels.js';
+export { clipboardRpcContract, type ClipboardRpcContract } from './domains/clipboard.js';
+export { filesRpcContract, type FilesRpcContract } from './domains/files.js';
+export { gitRpcContract, type GitRpcContract } from './domains/git.js';
+export { uiLanguageRpcContract, type UiLanguageRpcContract } from './domains/ui/language.js';
+export {
+  uiNotificationsRpcContract,
+  type UiNotificationsRpcContract,
+} from './domains/ui/notifications.js';
+export { uiThemeRpcContract, type UiThemeRpcContract } from './domains/ui/theme.js';

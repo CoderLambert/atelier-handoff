@@ -2,7 +2,7 @@
 import { createRequire as __atelierCreateRequire } from 'node:module';
 const require = __atelierCreateRequire(import.meta.url);
 
-// shared/plugins/worker-sdk/host-bridge.ts
+// server/infra/plugins/worker-host-bridge.ts
 var DEFAULT_HOST_CALL_TIMEOUT_MS = 15e3;
 function resolveDefaultTimeout(options) {
   if (options?.respectEnvTimeout) {

@@ -1,11 +1,12 @@
 /**
  * @file 验证 Phase 1 宿主工作台槽位混用底座的契约、状态生命周期、跨插件总线与静态守卫。
  * @implementation 覆盖 shared schema、CrossPluginBus 降级语义、atelier.terminal 内置适配器、WorkbenchNavigationStore 导航栈与热卸载回退、Surface hostGroup 分组，以及 CSS 类名/Token/表单控件静态守卫。
- * @updated 2026-12-20T23:45:00-08:00
+ * @updated 2026-12-26T04:19:00-08:00
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { readResolvedCss } from '@/test-utils/read-resolved-css';
 import { describe, it } from 'node:test';
 import {
   allBuiltinPluginManifests,
@@ -616,7 +617,7 @@ describe('PluginSurfaceRegistry hostGroup isolation & tab disambiguation', () =>
 describe('Static guardrail contracts for workbench UI', () => {
   it('defines every referenced wb-* CSS class in workbench-shell.css', () => {
     const cssPath = path.join(REPO_ROOT, 'frontend/src/app/plugins/workbench/workbench-shell.css');
-    const css = fs.readFileSync(cssPath, 'utf8');
+    const css = readResolvedCss(cssPath);
     const tsxFiles = [
       'frontend/src/app/plugins/workbench/workbench-shell.tsx',
       'frontend/src/app/plugins/workbench/session-topbar-entry.tsx',
@@ -639,10 +640,9 @@ describe('Static guardrail contracts for workbench UI', () => {
   });
 
   it('uses only verified host tokens in workbench-shell.css', () => {
-    const hostCss = fs.readFileSync(path.join(REPO_ROOT, 'frontend/src/styles.css'), 'utf8');
-    const wbCss = fs.readFileSync(
+    const hostCss = readResolvedCss(path.join(REPO_ROOT, 'frontend/src/styles.css'));
+    const wbCss = readResolvedCss(
       path.join(REPO_ROOT, 'frontend/src/app/plugins/workbench/workbench-shell.css'),
-      'utf8',
     );
     const definedHostTokens = new Set(
       [...hostCss.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]),

@@ -1,7 +1,7 @@
 /**
  * @file 检查项目架构规则、共享动作注册完整性与源码边界。
  * @implementation 全量扫描 .claude/rules/*.md 校验规则引用、路径范围与源码扩展名，校验 shared/actions 与 shared/plugins 聚合、全 server/ 裸 fs.watch 禁令，并执行导入与数据库边界检查。
- * @updated 2026-12-25T18:38:00-08:00
+ * @updated 2026-12-26T04:19:00-08:00
  */
 import assert from 'node:assert/strict';
 import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -10,8 +10,8 @@ import { dirname, join, matchesGlob, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseDocument } from 'yaml';
 import { z } from 'zod';
-import type { WorkbenchActionDefinition } from '#shared/actions/types.js';
-import type { PluginManifest } from '#shared/plugins/types.js';
+import type { WorkbenchActionDefinition } from '#shared/actions/index.js';
+import type { PluginManifest } from '#shared/plugins/index.js';
 import { checkImportBoundaries } from './import-boundaries.mjs';
 import { checkDatabaseBoundaries } from './database-boundaries.mjs';
 
@@ -182,15 +182,49 @@ export async function checkWorkbenchPlugins(
   const manifestsDir = resolve(pluginsDir, 'manifests');
   const entries = await readdir(manifestsDir, { withFileTypes: true });
   const indexSource = await readFile(resolve(pluginsDir, 'index.ts'), 'utf8');
+  const manifestsIndexPath = resolve(manifestsDir, 'index.ts');
+  let manifestsIndexSource: string | null = null;
+  try {
+    manifestsIndexSource = await readFile(manifestsIndexPath, 'utf8');
+  } catch {
+    manifestsIndexSource = null;
+  }
+  if (
+    manifestsIndexSource !== null &&
+    !indexSource.includes("'./manifests/index.js'") &&
+    !indexSource.includes('"./manifests/index.js"')
+  ) {
+    errors.push(
+      'shared/plugins/manifests/index.ts: manifests barrel is not aggregated in shared/plugins/index.ts.',
+    );
+  }
   for (const entry of entries) {
-    if (!entry.isFile() || !entry.name.endsWith('.ts') || /\.(?:test|spec)\.ts$/.test(entry.name)) {
+    if (
+      !entry.isFile() ||
+      !entry.name.endsWith('.ts') ||
+      entry.name === 'index.ts' ||
+      /\.(?:test|spec)\.ts$/.test(entry.name)
+    ) {
       continue;
     }
-    const specifier = `./manifests/${entry.name.replace(/\.ts$/, '.js')}`;
-    if (!indexSource.includes(`'${specifier}'`) && !indexSource.includes(`"${specifier}"`)) {
-      errors.push(
-        `shared/plugins/manifests/${entry.name}: plugin manifest module is not aggregated in shared/plugins/index.ts.`,
-      );
+    const baseSpec = entry.name.replace(/\.ts$/, '.js');
+    if (manifestsIndexSource !== null) {
+      const localSpecifier = `./${baseSpec}`;
+      if (
+        !manifestsIndexSource.includes(`'${localSpecifier}'`) &&
+        !manifestsIndexSource.includes(`"${localSpecifier}"`)
+      ) {
+        errors.push(
+          `shared/plugins/manifests/${entry.name}: plugin manifest module is not aggregated in shared/plugins/manifests/index.ts.`,
+        );
+      }
+    } else {
+      const specifier = `./manifests/${baseSpec}`;
+      if (!indexSource.includes(`'${specifier}'`) && !indexSource.includes(`"${specifier}"`)) {
+        errors.push(
+          `shared/plugins/manifests/${entry.name}: plugin manifest module is not aggregated in shared/plugins/index.ts.`,
+        );
+      }
     }
   }
 

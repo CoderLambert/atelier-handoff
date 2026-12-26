@@ -1,7 +1,7 @@
 /**
  * @file 检查前端与插件基础控件的主题、控件、焦点环与动效约定。
  * @implementation 用 Babel 和 PostCSS 识别宿主静态展示层写法及示例插件基础原生控件，禁止裸 radio、可见 file 与无替代焦点环的 outline: none/0，并通过 scripts/checks/ui-legacy.json 只减不增棘轮管控存量遗留项。
- * @updated 2026-12-25T20:15:00-08:00
+ * @updated 2026-12-26T04:19:00-08:00
  */
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
@@ -402,10 +402,22 @@ function hasReplacementFocusRing(rule: postcss.Rule, root: postcss.Root): boolea
   return matchedSibling;
 }
 
+export const TOKEN_AND_SCROLLBAR_FILES = new Set([
+  'styles.css',
+  'styles/tokens.css',
+  'styles/theme.css',
+  'styles/themes.css',
+  'styles/base.css',
+  'styles/scrollbars.css',
+  'styles/reset.css',
+]);
+
 export function checkCss(source: string, file: string): Violation[] {
   const violations: Violation[] = [];
+  const normalizedFile = file.replaceAll('\\', '/');
+  const isTokenAndScrollbarFile = TOKEN_AND_SCROLLBAR_FILES.has(normalizedFile);
   const root = postcss.parse(source, { from: file });
-  if (file !== 'styles.css') {
+  if (!isTokenAndScrollbarFile) {
     root.walkRules((rule) => {
       if (/::-webkit-scrollbar/.test(rule.selector)) {
         violations.push({
@@ -418,7 +430,7 @@ export function checkCss(source: string, file: string): Violation[] {
   }
   root.walkDecls((declaration) => {
     if (
-      file !== 'styles.css' &&
+      !isTokenAndScrollbarFile &&
       (declaration.prop === 'scrollbar-color' ||
         (declaration.prop === 'scrollbar-width' && declaration.value.trim() !== 'none'))
     ) {
@@ -429,13 +441,13 @@ export function checkCss(source: string, file: string): Violation[] {
       });
     }
     if (
-      file === 'styles.css' &&
+      isTokenAndScrollbarFile &&
       declaration.prop.startsWith('--ui-') &&
       declaration.parent?.type === 'rule' &&
       declaration.parent.selector === ':root'
     )
       return;
-    if (file !== 'styles.css' && declaration.prop === 'outline') {
+    if (!isTokenAndScrollbarFile && declaration.prop === 'outline') {
       if (/\b2px\s+solid\b/i.test(declaration.value)) {
         violations.push({
           rule: 'focus-outline',
@@ -455,7 +467,7 @@ export function checkCss(source: string, file: string): Violation[] {
         });
       }
     }
-    if (file !== 'styles.css' && declaration.prop === 'font-size') {
+    if (!isTokenAndScrollbarFile && declaration.prop === 'font-size') {
       const pxMatch = /^([\d.]+)px$/i.exec(declaration.value.trim());
       if (pxMatch && Number(pxMatch[1]) < 20) {
         violations.push({
@@ -465,7 +477,7 @@ export function checkCss(source: string, file: string): Violation[] {
         });
       }
     }
-    if (file !== 'styles.css') {
+    if (!isTokenAndScrollbarFile) {
       for (const match of declaration.value.matchAll(legacyTokenPattern)) {
         violations.push({
           rule: 'legacy-token',

@@ -1,7 +1,7 @@
 /**
  * @file 定义外部消息通道（Telegram 等）的三端共享类型、校验契约与 IPC 通道名。
  * @implementation 使用 Zod 约束通道连接、配对、绑定、会话路由与执行模式，提供私聊要求、Token 掩码和消息分片函数。
- * @updated 2026-12-02T23:32:00-06:00
+ * @updated 2026-12-26T04:17:00-08:00
  */
 import { z } from 'zod';
 import type { Draft } from '../types.js';
@@ -88,6 +88,15 @@ export const channelBindingSchema = z.strictObject({
   mirrorDesktopReplies: z.boolean().optional(),
 });
 export type ChannelBinding = z.infer<typeof channelBindingSchema>;
+
+export const upsertBindingBodySchema = z.strictObject({
+  id: z.string().min(1),
+  channel: channelIdSchema,
+  chatId: z.string().min(1),
+  label: z.string(),
+  username: z.string().nullable(),
+});
+export type UpsertBindingBody = z.infer<typeof upsertBindingBodySchema>;
 
 // Legacy project key used only for storage compatibility and historical records.
 export const channelAssistantProjectId = 'channel-assistant';

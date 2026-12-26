@@ -1,27 +1,6 @@
 /**
- * @file 声明桌面界面语言偏好域的 Typed RPC 契约。
- * @implementation 复用 shared/desktop-ui-language.ts 既有通道名与 Zod schema，确保新旧 IPC 共存。
- * @updated 2026-12-03T22:21:00-06:00
+ * @file 兼容重导出 UI 语言 RPC 契约（已归档至 shared/desktop-rpc/domains/ui/language.ts）。
+ * @implementation 仅作为历史路径薄转发层。
+ * @updated 2026-12-26T06:14:00-06:00
  */
-import {
-  desktopUiLanguageChannels,
-  desktopUiLanguageGetSchema,
-  desktopUiLanguageResultSchema,
-  desktopUiLanguageSetSchema,
-} from '../desktop/ui-language.js';
-import { defineRpcProcedure } from './types.js';
-
-export const uiLanguageRpcContract = {
-  'uiLanguage.get': defineRpcProcedure({
-    channel: desktopUiLanguageChannels.get,
-    input: desktopUiLanguageGetSchema,
-    output: desktopUiLanguageResultSchema,
-  }),
-  'uiLanguage.set': defineRpcProcedure({
-    channel: desktopUiLanguageChannels.set,
-    input: desktopUiLanguageSetSchema,
-    output: desktopUiLanguageResultSchema,
-  }),
-} as const;
-
-export type UiLanguageRpcContract = typeof uiLanguageRpcContract;
+export { uiLanguageRpcContract, type UiLanguageRpcContract } from './domains/ui/language.js';

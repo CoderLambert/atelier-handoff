@@ -11317,130 +11317,6 @@ function applyPathParamsToUrl(url, pathParams, resolveValue = (v) => v, encodePa
   return `${origin}${nextPath}${suffix}`;
 }
 
-// shared/plugins/worker-sdk/host-bridge.ts
-var DEFAULT_HOST_CALL_TIMEOUT_MS = 15e3;
-function resolveDefaultTimeout(options) {
-  if (options?.respectEnvTimeout) {
-    const envVal = Number(process.env.ATELIER_WORKER_HOST_CALL_TIMEOUT_MS);
-    if (Number.isFinite(envVal) && envVal >= 50 && envVal <= 3e5) {
-      return Math.trunc(envVal);
-    }
-  }
-  return Math.max(10, Math.trunc(options?.timeoutMs ?? DEFAULT_HOST_CALL_TIMEOUT_MS));
-}
-function createCodedError(message, code) {
-  const err = new Error(message);
-  if (code) err.code = code;
-  return err;
-}
-function createWorkerHostBridge(options) {
-  const pending = /* @__PURE__ */ new Map();
-  const prefix = options?.idPrefix?.trim() || "plugin-hc";
-  const defaultTimeoutMs = resolveDefaultTimeout(options);
-  let seq = 0;
-  let disposed = false;
-  let detachDisconnect = null;
-  const sendMessage = (msg) => {
-    if (options?.send) {
-      options.send(msg);
-      return true;
-    }
-    if (typeof process.send === "function") {
-      process.send(msg);
-      return true;
-    }
-    return false;
-  };
-  const bridge2 = {
-    hostCall(service, method, params = {}, timeoutMsOverride) {
-      if (disposed) {
-        return Promise.reject(createCodedError("Host bridge is disposed.", "IPC_DISCONNECTED"));
-      }
-      const timeoutMs = typeof timeoutMsOverride === "number" && Number.isFinite(timeoutMsOverride) ? Math.max(10, Math.trunc(timeoutMsOverride)) : defaultTimeoutMs;
-      const id = `${prefix}-${++seq}`;
-      return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => {
-          const entry = pending.get(id);
-          if (!entry) return;
-          pending.delete(id);
-          entry.reject(
-            createCodedError(
-              `Host call "${service}.${method}" timed out after ${timeoutMs}ms.`,
-              "HOST_CALL_TIMEOUT"
-            )
-          );
-        }, timeoutMs);
-        timer.unref?.();
-        pending.set(id, {
-          resolve: (value) => resolve(value),
-          reject,
-          timer
-        });
-        try {
-          const sent = sendMessage({ kind: "host-call", id, service, method, params });
-          if (!sent) {
-            clearTimeout(timer);
-            pending.delete(id);
-            reject(
-              createCodedError(
-                `Host IPC channel is unavailable for "${service}.${method}".`,
-                "IPC_DISCONNECTED"
-              )
-            );
-          }
-        } catch (err) {
-          clearTimeout(timer);
-          pending.delete(id);
-          reject(err instanceof Error ? err : new Error(String(err)));
-        }
-      });
-    },
-    emitEvent(event, payload) {
-      if (disposed) return;
-      sendMessage({ kind: "worker.event", event, payload });
-    },
-    handleHostResult(msg) {
-      const entry = pending.get(msg.id);
-      if (!entry) return;
-      clearTimeout(entry.timer);
-      pending.delete(msg.id);
-      if (msg.ok) {
-        entry.resolve(msg.result);
-      } else {
-        entry.reject(createCodedError(msg.error?.message || "Host service error", msg.error?.code));
-      }
-    },
-    dispose(reason = "Host bridge disconnected.") {
-      disposed = true;
-      if (detachDisconnect) {
-        detachDisconnect();
-        detachDisconnect = null;
-      }
-      const err = createCodedError(reason, "IPC_DISCONNECTED");
-      for (const [id, entry] of Array.from(pending.entries())) {
-        clearTimeout(entry.timer);
-        pending.delete(id);
-        entry.reject(err);
-      }
-    }
-  };
-  const shouldAutoDispose = options?.autoDisposeOnDisconnect ?? !options?.send;
-  if (shouldAutoDispose && typeof process !== "undefined" && typeof process.on === "function") {
-    const onDisconnect = () => {
-      bridge2.dispose("Worker IPC channel disconnected.");
-    };
-    process.on("disconnect", onDisconnect);
-    detachDisconnect = () => {
-      if (typeof process.off === "function") {
-        process.off("disconnect", onDisconnect);
-      } else if (typeof process.removeListener === "function") {
-        process.removeListener("disconnect", onDisconnect);
-      }
-    };
-  }
-  return bridge2;
-}
-
 // shared/security/url-guard.ts
 var CLOUD_METADATA_HOSTNAMES = /* @__PURE__ */ new Set([
   "metadata.google.internal",
@@ -11658,6 +11534,130 @@ function validateWebSocketUrlSafety(rawUrl, options) {
     blockCloudMetadata: options?.blockCloudMetadata,
     allowedProtocols: ["ws:", "wss:"]
   });
+}
+
+// server/infra/plugins/worker-host-bridge.ts
+var DEFAULT_HOST_CALL_TIMEOUT_MS = 15e3;
+function resolveDefaultTimeout(options) {
+  if (options?.respectEnvTimeout) {
+    const envVal = Number(process.env.ATELIER_WORKER_HOST_CALL_TIMEOUT_MS);
+    if (Number.isFinite(envVal) && envVal >= 50 && envVal <= 3e5) {
+      return Math.trunc(envVal);
+    }
+  }
+  return Math.max(10, Math.trunc(options?.timeoutMs ?? DEFAULT_HOST_CALL_TIMEOUT_MS));
+}
+function createCodedError(message, code) {
+  const err = new Error(message);
+  if (code) err.code = code;
+  return err;
+}
+function createWorkerHostBridge(options) {
+  const pending = /* @__PURE__ */ new Map();
+  const prefix = options?.idPrefix?.trim() || "plugin-hc";
+  const defaultTimeoutMs = resolveDefaultTimeout(options);
+  let seq = 0;
+  let disposed = false;
+  let detachDisconnect = null;
+  const sendMessage = (msg) => {
+    if (options?.send) {
+      options.send(msg);
+      return true;
+    }
+    if (typeof process.send === "function") {
+      process.send(msg);
+      return true;
+    }
+    return false;
+  };
+  const bridge2 = {
+    hostCall(service, method, params = {}, timeoutMsOverride) {
+      if (disposed) {
+        return Promise.reject(createCodedError("Host bridge is disposed.", "IPC_DISCONNECTED"));
+      }
+      const timeoutMs = typeof timeoutMsOverride === "number" && Number.isFinite(timeoutMsOverride) ? Math.max(10, Math.trunc(timeoutMsOverride)) : defaultTimeoutMs;
+      const id = `${prefix}-${++seq}`;
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          const entry = pending.get(id);
+          if (!entry) return;
+          pending.delete(id);
+          entry.reject(
+            createCodedError(
+              `Host call "${service}.${method}" timed out after ${timeoutMs}ms.`,
+              "HOST_CALL_TIMEOUT"
+            )
+          );
+        }, timeoutMs);
+        timer.unref?.();
+        pending.set(id, {
+          resolve: (value) => resolve(value),
+          reject,
+          timer
+        });
+        try {
+          const sent = sendMessage({ kind: "host-call", id, service, method, params });
+          if (!sent) {
+            clearTimeout(timer);
+            pending.delete(id);
+            reject(
+              createCodedError(
+                `Host IPC channel is unavailable for "${service}.${method}".`,
+                "IPC_DISCONNECTED"
+              )
+            );
+          }
+        } catch (err) {
+          clearTimeout(timer);
+          pending.delete(id);
+          reject(err instanceof Error ? err : new Error(String(err)));
+        }
+      });
+    },
+    emitEvent(event, payload) {
+      if (disposed) return;
+      sendMessage({ kind: "worker.event", event, payload });
+    },
+    handleHostResult(msg) {
+      const entry = pending.get(msg.id);
+      if (!entry) return;
+      clearTimeout(entry.timer);
+      pending.delete(msg.id);
+      if (msg.ok) {
+        entry.resolve(msg.result);
+      } else {
+        entry.reject(createCodedError(msg.error?.message || "Host service error", msg.error?.code));
+      }
+    },
+    dispose(reason = "Host bridge disconnected.") {
+      disposed = true;
+      if (detachDisconnect) {
+        detachDisconnect();
+        detachDisconnect = null;
+      }
+      const err = createCodedError(reason, "IPC_DISCONNECTED");
+      for (const [id, entry] of Array.from(pending.entries())) {
+        clearTimeout(entry.timer);
+        pending.delete(id);
+        entry.reject(err);
+      }
+    }
+  };
+  const shouldAutoDispose = options?.autoDisposeOnDisconnect ?? !options?.send;
+  if (shouldAutoDispose && typeof process !== "undefined" && typeof process.on === "function") {
+    const onDisconnect = () => {
+      bridge2.dispose("Worker IPC channel disconnected.");
+    };
+    process.on("disconnect", onDisconnect);
+    detachDisconnect = () => {
+      if (typeof process.off === "function") {
+        process.off("disconnect", onDisconnect);
+      } else if (typeof process.removeListener === "function") {
+        process.removeListener("disconnect", onDisconnect);
+      }
+    };
+  }
+  return bridge2;
 }
 
 // examples/plugins/api-studio/src/worker/host-bridge.ts

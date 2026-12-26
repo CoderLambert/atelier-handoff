@@ -1,25 +1,13 @@
 /**
- * @file 定义桌面界面语言偏好与窄 IPC 契约。
- * @implementation 共享语言枚举校验持久偏好及 IPC 请求和回复，preload 仅暴露读取与保存。
- * @updated 2026-11-22T16:00:00+08:00
+ * @file 兼容重导出桌面界面语言契约（已归档至 shared/desktop/ui/language.ts）。
+ * @implementation 仅作为历史路径薄转发层，显式重导出 language 契约。
+ * @updated 2026-12-26T06:11:00-06:00
  */
-import { z } from 'zod';
-import { uiLocaleSchema, type UiLocale } from '../i18n/locale.js';
-
-export const desktopUiLanguageChannels = {
-  get: 'atelier-ui-language:get',
-  set: 'atelier-ui-language:set',
-} as const;
-
-export const desktopUiLanguageGetSchema = z.undefined();
-export const desktopUiLanguageSetSchema = uiLocaleSchema;
-export const desktopUiLanguageResultSchema = uiLocaleSchema;
-export const desktopUiLanguagePreferenceSchema = z.strictObject({
-  formatVersion: z.literal(1),
-  locale: uiLocaleSchema,
-});
-
-export type DesktopUiLanguageBridge = {
-  get(): Promise<UiLocale>;
-  set(locale: UiLocale): Promise<UiLocale>;
-};
+export {
+  desktopUiLanguageChannels,
+  desktopUiLanguageGetSchema,
+  desktopUiLanguagePreferenceSchema,
+  desktopUiLanguageResultSchema,
+  desktopUiLanguageSetSchema,
+  type DesktopUiLanguageBridge,
+} from './ui/language.js';

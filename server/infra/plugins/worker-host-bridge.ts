@@ -1,42 +1,31 @@
 /**
- * @file 提供插件 Worker 进程与宿主间双向 host-call IPC、事件广播与超时清理底座。
- * @implementation 为所有 Tier 2 ExtensionHost Worker 提供统一的有界超时 hostCall（支持 ATELIER_WORKER_HOST_CALL_TIMEOUT_MS 覆盖、HOST_CALL_TIMEOUT/IPC_DISCONNECTED 错误码与 unref 定时器）、IPC 断开清理与 worker.event 发送原语，消除各示例插件重复实现。
- * @updated 2026-12-26T03:38:00-06:00
+ * @file 提供插件 Worker 进程与宿主间双向 host-call IPC、事件广播、超时清理与 SSRF 校验底座。
+ * @implementation 承载原 shared/plugins/worker-sdk/host-bridge.ts 的 Node process IPC 实现（支持 ATELIER_WORKER_HOST_CALL_TIMEOUT_MS 覆盖、HOST_CALL_TIMEOUT/IPC_DISCONNECTED 错误码、unref 定时器与断连自动清理），并透传纯类型与 SSRF 原语作为 @atelier/plugin-sdk/worker 入口。
+ * @updated 2026-12-26T06:08:00-06:00
  */
+import type {
+  CreateWorkerHostBridgeOptions,
+  HostBridgeError,
+  HostCallResultMessage,
+  WorkerHostBridge,
+} from '#shared/plugins/worker-sdk/bridge-types.js';
+
+export type {
+  CreateWorkerHostBridgeOptions,
+  HostBridgeError,
+  HostCallResultMessage,
+  WorkerHostBridge,
+};
+
+export {
+  isBlockedIpAddress,
+  isIpLiteralHost,
+  validateRequestUrlSafety,
+  validateWebSocketUrlSafety,
+  type UrlSafetyResult,
+} from '#shared/plugins/worker-sdk/ssrf.js';
 
 const DEFAULT_HOST_CALL_TIMEOUT_MS = 15_000;
-
-export interface HostCallResultMessage {
-  id: string;
-  ok: boolean;
-  result?: unknown;
-  error?: { code?: string; message?: string };
-}
-
-export interface HostBridgeError extends Error {
-  code?: string;
-}
-
-export interface WorkerHostBridge {
-  hostCall<T = unknown>(
-    service: string,
-    method: string,
-    params?: Record<string, unknown>,
-    timeoutMsOverride?: number,
-  ): Promise<T>;
-  emitEvent(event: string, payload?: unknown): void;
-  handleHostResult(msg: HostCallResultMessage): void;
-  dispose(reason?: string): void;
-}
-
-export interface CreateWorkerHostBridgeOptions {
-  idPrefix?: string;
-  timeoutMs?: number;
-  respectEnvTimeout?: boolean;
-  send?: (msg: unknown) => void;
-  /** Automatically dispose pending calls on `process.on('disconnect')` when using default IPC. Defaults to true. */
-  autoDisposeOnDisconnect?: boolean;
-}
 
 interface PendingHostCall {
   resolve: (value: unknown) => void;

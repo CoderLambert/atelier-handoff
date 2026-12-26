@@ -1,7 +1,7 @@
 /**
  * @file 定义共享人工终端面向 Agent 观测与交互的跨模块纯类型契约。
  * @implementation 零运行时依赖，供 server/modules/terminal/agent 与 server/modules/runs/mcp-tools 解耦共享，避免任何服务端模块循环依赖。
- * @updated 2026-12-25T12:45:00+08:00
+ * @updated 2026-12-26T04:17:00-08:00
  */
 import type { TerminalState } from '../terminal.js';
 
@@ -72,6 +72,16 @@ export type TerminalNamedKey = (typeof TERMINAL_NAMED_KEYS)[number];
  * or a single printable character (e.g. 'G', 'o', 'j', ':') for modal TUI / vim keystrokes.
  */
 export type TerminalInputKey = TerminalNamedKey | (string & {});
+
+export const MAX_TERMINAL_INPUT_ACTIONS = 20;
+export const MAX_TERMINAL_INPUT_BYTES = 16 * 1024;
+export const MAX_KEY_REPEAT = 50;
+export const MAX_BATCH_TOTAL_KEYSTROKES = 100;
+export const DEFAULT_TERMINAL_INPUT_SETTLE_MS = 500;
+export const MIN_TERMINAL_WAIT_ACTION_MS = 50;
+export const MAX_TERMINAL_WAIT_ACTION_MS = 5_000;
+export const MAX_TEXT_CHAR_DELAY_MS = 200;
+export const MAX_TEXT_TOTAL_TYPING_DELAY_MS = 10_000;
 
 export type TerminalInputAction =
   | {

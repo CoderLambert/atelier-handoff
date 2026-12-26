@@ -1,10 +1,11 @@
 /**
  * @file 验证共享目录控件与受控开关的交互契约。
  * @implementation 在隔离的 Chromium 沙箱中核对受控开关、目录选择与筛选回调，以及下拉键盘操作、禁用选项和必填校验。
- * @updated 2026-12-26T03:18:00-06:00
+ * @updated 2026-12-26T04:19:00-08:00
  */
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
+import { readResolvedCss } from '@/test-utils/read-resolved-css';
 import { compile } from '@tailwindcss/node';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
@@ -82,12 +83,8 @@ test(
     assert.ok(bundle);
     const utilities = await compile(
       [
-        readFileSync(`${root}/src/styles.css`, 'utf8'),
-        readFileSync(`${root}/src/features/extensions/extensions.css`, 'utf8').replace(
-          /@import\s+['"](\.\/[^'"]+)['"]\s*;/g,
-          (_m, rel: string) =>
-            readFileSync(`${root}/src/features/extensions/${rel.slice(2)}`, 'utf8'),
-        ),
+        readResolvedCss(`${root}/src/styles.css`),
+        readResolvedCss(`${root}/src/features/extensions/extensions.css`),
       ].join('\n'),
       { base: `${root}/src`, onDependency() {} },
     );

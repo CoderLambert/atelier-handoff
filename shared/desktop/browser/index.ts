@@ -1,0 +1,78 @@
+/**
+ * @file 显式命名聚合导出桌面浏览器协议、工具调用、云会话导航与扩展契约。
+ * @implementation 汇总 state-and-ipc、tools-protocol、cloud-navigation 与 extension 四个子模块，零 export *。
+ * @updated 2026-12-26T06:10:00-06:00
+ */
+export {
+  browserDownloadPreviewMaxBytes,
+  browserDownloadPreviewMime,
+  desktopBrowserAccessStateSchema,
+  desktopBrowserAccessUpdateSchema,
+  desktopBrowserBoundsSchema,
+  desktopBrowserChannels,
+  desktopBrowserCommandSchema,
+  desktopBrowserDefaultUrl,
+  desktopBrowserDownloadPreviewSchema,
+  desktopBrowserDownloadSchema,
+  desktopBrowserLayoutSchema,
+  desktopBrowserProjectIdSchema,
+  desktopBrowserProtocolVersion,
+  desktopBrowserReadDownloadSchema,
+  desktopBrowserRequestIdSchema,
+  desktopBrowserSlotSchema,
+  desktopBrowserStateSchema,
+  desktopBrowserUrlSchema,
+  MAX_DESKTOP_BROWSER_LIVE_SLOTS,
+  resolveDesktopBrowserInput,
+  type DesktopBrowserAccessState,
+  type DesktopBrowserAccessUpdate,
+  type DesktopBrowserAction,
+  type DesktopBrowserBridge,
+  type DesktopBrowserCommand,
+  type DesktopBrowserDownload,
+  type DesktopBrowserDownloadPreview,
+  type DesktopBrowserLayout,
+  type DesktopBrowserSlot,
+  type DesktopBrowserState,
+} from './state-and-ipc.js';
+
+export {
+  desktopBrowserArgs,
+  desktopBrowserCallSchema,
+  desktopBrowserCancelSchema,
+  desktopBrowserDisposeSchema,
+  desktopBrowserErrorCodeSchema,
+  desktopBrowserIpcGraceMs,
+  desktopBrowserPluginPolicySchema,
+  desktopBrowserResultIdentitySchema,
+  desktopBrowserResultSchema,
+  desktopBrowserTimeoutMs,
+  isDesktopBrowserInputTool,
+  isDesktopBrowserReadOnlyTool,
+  type DesktopBrowserCall,
+  type DesktopBrowserDispose,
+  type DesktopBrowserPluginPolicy,
+  type DesktopBrowserResult,
+  type DesktopBrowserSnapshotFind,
+  type DesktopBrowserToolName,
+} from './tools-protocol.js';
+
+export {
+  extractCloudSessionShortId,
+  extractConcreteCloudSessionUrl,
+  isIdleDefaultBrowserUrl,
+  resolveCloudSessionNavigationTarget,
+  selectIdleDefaultTabIds,
+  selectLiveGridTabs,
+  slotsEqual,
+  type CloudSessionNavigationTarget,
+} from './cloud-navigation.js';
+
+export {
+  desktopBrowserExtensionChannel,
+  desktopBrowserExtensionModeSchema,
+  desktopBrowserExtensionRequestSchema,
+  desktopBrowserExtensionStateSchema,
+  type DesktopBrowserExtensionRequest,
+  type DesktopBrowserExtensionState,
+} from './extension.js';

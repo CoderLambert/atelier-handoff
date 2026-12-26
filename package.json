@@ -17,7 +17,7 @@
     "format": "prettier --write \"{desktop,server,shared,scripts,tests}/**/*.{ts,mts,cts,js,mjs}\" packages/markdown/scripts/*.mts package.json \"tsconfig*.json\" .prettierrc.json \"frontend/**/*.{tsx,ts,css,html,json}\"",
     "format:check": "prettier --check \"{desktop,server,shared,scripts,tests}/**/*.{ts,mts,cts,js,mjs}\" packages/markdown/scripts/*.mts package.json \"tsconfig*.json\" .prettierrc.json \"frontend/**/*.{tsx,ts,css,html,json}\"",
     "check": "npm run check:architecture && npm run check:deps && npm run check:query && npm run check:type-safety && npm run check:i18n && npm run check:ui && tsc --noEmit && tsc -p frontend/tsconfig.json && npm run check:desktop && npm run check:tools && npm run check:plugins",
-    "test": "node --import tsx --test --test-concurrency=4 tests/*.test.ts && npm run test:frontend",
+    "test": "node --import tsx scripts/run-backend-tests.mts && npm run test:frontend",
     "test:cross-platform": "tsx --test tests/platform-primitives.test.ts tests/macos-seatbelt.test.ts tests/desktop-tray.test.ts tests/architecture-boundaries.test.ts tests/windows-install.test.ts tests/window-permissions.test.ts",
     "test:live": "node --import tsx scripts/verify-live.ts",
     "verify:provider-models": "tsx scripts/verify-provider-models.mts",

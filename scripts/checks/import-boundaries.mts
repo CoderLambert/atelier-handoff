@@ -1,7 +1,7 @@
 /**
  * @file 检查桌面宿主、运行时及共享契约的静态模块边界。
  * @implementation 解析导入与重导出，报告 desktop/host、shared、server/modules 循环依赖、shared/actions 纯声明白名单及三级行数治理（>400 软提示 / >800 棘轮基线 / >1200 强制上限，支持 --report 与 --self-test）。
- * @updated 2026-12-26T03:00:00-06:00
+ * @updated 2026-12-26T04:19:00-08:00
  */
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
@@ -30,7 +30,8 @@ const inDirectory = (file: string, directory: string) => file.startsWith(`${dire
 const isFrontend = (file: string) =>
   inDirectory(file, 'frontend/src') || inDirectory(file, 'packages/markdown/src');
 const isHost = (file: string) => inDirectory(file, 'desktop/host');
-const isTest = (file: string) => /\.(?:test|spec)\.[cm]?tsx?$/.test(file);
+const isTest = (file: string) =>
+  /\.(?:test|spec)\.[cm]?tsx?$/.test(file) || file.startsWith('frontend/src/test-utils/');
 const runtimeModule = (specifier: string) =>
   specifier.startsWith('node:') ||
   isBuiltin(specifier) ||
@@ -51,7 +52,7 @@ export const DECLARATIVE_LINE_LIMIT_EXEMPTIONS: readonly RegExp[] = [
   /^server\/db\/migrations\//,
   /^shared\/desktop-rpc\//,
   /^shared\/actions\//,
-  /^shared\/plugins\//,
+  /^shared\/plugins\/manifests\//,
   /^shared\/lsp\/language-descriptors\.ts$/,
   /^server\/modules\/editor-extensions\/curated-tools-lock\.ts$/,
   /^shared\/editor-extensions\/catalog-lsp\.ts$/,
@@ -689,13 +690,13 @@ export async function checkImportBoundaries(root: string): Promise<string[]> {
         const scopeDir = inDirectory(file, 'shared/plugins') ? 'shared/plugins' : 'shared/actions';
         const scopeIndex = `${scopeDir}/index.ts`;
         const cleanSpecifier = specifier.replace(/\?.*$/, '').replace(/(?!^)#.*$/, '');
-        const validSharedRelative =
-          cleanSpecifier.startsWith('.') &&
+        const validSharedImport =
+          (cleanSpecifier.startsWith('.') || cleanSpecifier.startsWith('#shared/')) &&
           Boolean(target && inDirectory(target, 'shared')) &&
           !(file !== scopeIndex && target === scopeIndex);
-        if (cleanSpecifier !== 'zod' && !validSharedRelative) {
+        if (cleanSpecifier !== 'zod' && !validSharedImport) {
           errors.push(
-            `${location}: ${scopeDir} modules may only import zod or relative shared contracts without barrel back-imports.`,
+            `${location}: ${scopeDir} modules may only import zod or shared contracts (relative or #shared/*) without barrel back-imports.`,
           );
         }
       }
