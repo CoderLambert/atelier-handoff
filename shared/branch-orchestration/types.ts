@@ -1,7 +1,7 @@
 /**
  * @file 定义并行分支编排工作台的共享领域契约与校验模式。
  * @implementation 使用 Zod 统一约束波次、分支任务卡、15 态状态机、语义审批指纹、路径冲突与 Git Preflight 结果，并复用桌面浏览器 HTTP(S) URL 安全校验。
- * @updated 2026-12-25T09:42:00-08:00
+ * @updated 2026-12-25T20:50:00-08:00
  */
 import { z } from 'zod';
 import { desktopBrowserUrlSchema } from '../desktop/browser.js';
@@ -94,6 +94,7 @@ export const orchestrationWaveSchema = z.strictObject({
   baseCommit: z.string().trim().min(7).max(64),
   checkpointCommit: z.string().trim().min(7).max(64).nullable().optional(),
   designDocPath: z.string().trim().min(1).max(1_024).nullable().optional(),
+  coordinatorSessionId: z.string().trim().min(1).max(128).nullable().optional(),
   status: orchestrationWaveStatusSchema,
   createdAt: z.string().min(1),
   updatedAt: z.string().min(1),
@@ -192,3 +193,31 @@ export const actionableEventSchema = z.looseObject({
   createdAt: z.string(),
 });
 export type ActionableEvent = z.infer<typeof actionableEventSchema>;
+
+export const waveTimelineCategorySchema = z.enum(['git', 'verify', 'execution', 'coordination']);
+export type WaveTimelineCategory = z.infer<typeof waveTimelineCategorySchema>;
+
+export const waveTimelineActorSchema = z.enum([
+  'system',
+  'user',
+  'cloud-agent',
+  'coordinator-agent',
+]);
+export type WaveTimelineActor = z.infer<typeof waveTimelineActorSchema>;
+
+export const waveTimelineEventSchema = z.looseObject({
+  id: z.int().positive(),
+  waveId: z.string(),
+  taskId: z.string().nullable().optional(),
+  category: waveTimelineCategorySchema,
+  kind: z.string(),
+  actor: waveTimelineActorSchema,
+  title: z.string(),
+  summary: z.string().nullable().optional(),
+  commitSha: z.string().nullable().optional(),
+  logStreamId: z.string().nullable().optional(),
+  sessionId: z.string().nullable().optional(),
+  payload: z.record(z.string(), z.unknown()).nullable().optional(),
+  createdAt: z.string(),
+});
+export type WaveTimelineEvent = z.infer<typeof waveTimelineEventSchema>;

@@ -10,6 +10,7 @@ import {
   Copy,
   ExternalLink,
   Eye,
+  History,
   Check,
   FileDiff,
   FileJson,
@@ -54,6 +55,8 @@ import {
   type DesktopBrowserBridge,
   type DesktopBrowserState,
 } from '@shared/desktop/browser';
+import { useNavigate } from '@tanstack/react-router';
+import { updateDraft } from '@/app/drafts';
 import { useUiTranslation } from '@/i18n';
 import {
   useBranchWaveDetail,
@@ -76,6 +79,8 @@ import {
   useStartDryRunMergeWave,
   useStartVerifyBranchTask,
   useSyncCloudSession,
+  useOpenBranchCoordinatorSession,
+  useStartBranchParentSync,
   useUpdateBranchTaskStatus,
 } from '@/use-query/browser/use-branch-orchestration';
 import { formatAttentionBadge } from './multi-slot-control-bar';
@@ -87,7 +92,9 @@ import { BranchWaveJsonImportPanel } from './branch-wave-json-import';
 import { DocDiffPlanPanel } from './branch-wave/doc-diff-plan-panel';
 import { TaskVerificationPanel } from './branch-wave/task-verification-panel';
 import { VerificationLogDialog } from './branch-wave/verification-log-dialog';
+import { WaveCoordinationBar } from './branch-wave/wave-coordination-bar';
 import { WaveDryRunPanel } from './branch-wave/wave-dry-run-panel';
+import { WaveTimelinePanel } from './branch-wave/wave-timeline-panel';
 import { SegmentedRadioGroup } from './segmented-radio-group';
 
 interface DraftWaveTask {
@@ -185,7 +192,9 @@ export function BranchWaveDialog({
     taskIds: string[];
   } | null>(null);
   const cleanupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [viewMode, setViewMode] = useState<'board' | 'monitor'>('board');
+  const navigate = useNavigate();
+  const [viewMode, setViewMode] = useState<'board' | 'monitor' | 'timeline'>('board');
+  const [timelineTaskFilterId, setTimelineTaskFilterId] = useState<string | null>(null);
   const [thumbnailsByTask, setThumbnailsByTask] = useState<
     Record<string, { waveId: string; dataUrl: string; polledAt: string }>
   >({});
@@ -228,6 +237,8 @@ export function BranchWaveDialog({
   const startDryRunMerge = useStartDryRunMergeWave(projectId);
   const mergeWave = useMergeWave(projectId);
   const rollbackMerge = useRollbackWaveMerge(projectId);
+  const openCoordinatorSession = useOpenBranchCoordinatorSession(projectId);
+  const startParentSync = useStartBranchParentSync(projectId);
   const pollCloud = usePollWaveCloudTasks(projectId);
   const sendFollowUp = useSendCloudTaskFollowUp(projectId);
   const syncCloudSession = useSyncCloudSession(projectId);
@@ -731,6 +742,52 @@ export function BranchWaveDialog({
   const pollMutateRef = useRef(pollCloud.mutateAsync);
   pollMutateRef.current = pollCloud.mutateAsync;
   const pollInFlightRef = useRef(false);
+
+  function navigateToSession(sessionId: string) {
+    setOpen(false);
+    void navigate({ to: '/sessions/$sessionId', params: { sessionId } });
+  }
+
+  async function handleOpenCoordinatorSession(
+    waveId: string,
+    opts?: { taskId?: string; streamId?: string },
+  ) {
+    setLocalError(null);
+    try {
+      const res = await openCoordinatorSession.mutateAsync({
+        waveId,
+        payload: {
+          ...(opts?.taskId ? { taskId: opts.taskId } : {}),
+          ...(opts?.streamId ? { streamId: opts.streamId } : {}),
+        },
+      });
+      updateDraft(res.sessionId, (draft) => ({ ...draft, text: res.draftText }));
+      if (!res.onParentBranch) {
+        setActionNotice(
+          t('branchWaves.coordination.notOnParentBranchHint', {
+            current: res.currentBranch ?? 'detached HEAD',
+            parent: res.parentBranch,
+          }),
+          waveId,
+        );
+      }
+      navigateToSession(res.sessionId);
+    } catch (error) {
+      setLocalError(error instanceof Error ? error.message : String(error), waveId);
+    }
+  }
+
+  async function handleStartParentSync(waveId: string, options: { reverifyAfterSync: boolean }) {
+    setLocalError(null);
+    try {
+      await startParentSync.mutateAsync({
+        waveId,
+        payload: { pushRemote: true, reverifyAfterSync: options.reverifyAfterSync },
+      });
+    } catch (error) {
+      setLocalError(error instanceof Error ? error.message : String(error), waveId);
+    }
+  }
 
   const handlePollCloud = useCallback(
     async (targetWaveId: string, captureThumbnails: boolean, silent = false) => {
@@ -1300,6 +1357,7 @@ export function BranchWaveDialog({
                     options={[
                       { value: 'board', label: t('branchWaves.viewMode.board') },
                       { value: 'monitor', label: t('branchWaves.viewMode.monitor') },
+                      { value: 'timeline', label: t('branchWaves.viewMode.timeline') },
                     ]}
                     onChange={setViewMode}
                   />
@@ -1614,7 +1672,25 @@ export function BranchWaveDialog({
                 />
               ) : null}
 
-              {viewMode === 'monitor' ? (
+              <WaveCoordinationBar
+                detail={detail}
+                isOpeningCoordinator={openCoordinatorSession.isPending}
+                isStartingParentSync={startParentSync.isPending}
+                onOpenCoordinatorSession={() => void handleOpenCoordinatorSession(detail.wave.id)}
+                onStartParentSync={(opts) => void handleStartParentSync(detail.wave.id, opts)}
+                onOpenFullLog={(streamId, title) => setInspectedLogStream({ streamId, title })}
+              />
+
+              {viewMode === 'timeline' ? (
+                <WaveTimelinePanel
+                  projectId={projectId}
+                  detail={detail}
+                  taskFilterId={timelineTaskFilterId}
+                  onClearTaskFilter={() => setTimelineTaskFilterId(null)}
+                  onOpenLogStream={(streamId, title) => setInspectedLogStream({ streamId, title })}
+                  onOpenCoordinatorSessionById={navigateToSession}
+                />
+              ) : viewMode === 'monitor' ? (
                 boundCloudTasks.length === 0 ? (
                   <EmptyState
                     title={t('branchWaves.viewMode.monitor')}
@@ -1971,8 +2047,29 @@ export function BranchWaveDialog({
                                   </div>
                                 ) : null}
 
+                                <div className="flex justify-end">
+                                  <Button
+                                    type="button"
+                                    size="xs"
+                                    variant="ghost"
+                                    onClick={() => {
+                                      setTimelineTaskFilterId(task.id);
+                                      setViewMode('timeline');
+                                    }}
+                                  >
+                                    <History className="h-3 w-3 mr-1" aria-hidden="true" />
+                                    {t('branchWaves.timeline.filterByTask')}
+                                  </Button>
+                                </div>
                                 <TaskVerificationPanel
                                   task={task}
+                                  isOpeningCoordinator={openCoordinatorSession.isPending}
+                                  onHandoffCoordinator={(tId, sId) =>
+                                    void handleOpenCoordinatorSession(detail.wave.id, {
+                                      taskId: tId,
+                                      streamId: sId,
+                                    })
+                                  }
                                   snapshot={detail.taskVerifications?.[task.id]}
                                   isFeedbackSending={feedbackSendingTaskId === task.id}
                                   disableActions={isGitActionPending}

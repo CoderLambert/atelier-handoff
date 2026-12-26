@@ -197,6 +197,32 @@ function createMemoryRepo(): BranchOrchestrationRepository {
       tasks.set(taskId, { ...t, ticketId, updatedAt });
       return true;
     },
+    updateWaveCoordinatorSession(waveId, coordinatorSessionId, updatedAt) {
+      const wave = waves.get(waveId);
+      if (!wave) return false;
+      waves.set(waveId, { ...wave, coordinatorSessionId, updatedAt });
+      return true;
+    },
+    appendEvent(input) {
+      return {
+        id: 1,
+        waveId: input.waveId,
+        taskId: input.taskId ?? null,
+        category: input.category,
+        kind: input.kind,
+        actor: input.actor,
+        title: input.title,
+        summary: input.summary ?? null,
+        commitSha: input.commitSha ?? null,
+        logStreamId: input.logStreamId ?? null,
+        sessionId: input.sessionId ?? null,
+        payload: input.payload,
+        createdAt: input.createdAt,
+      };
+    },
+    listEventsByWave() {
+      return { events: [], hasMore: false, nextBeforeId: null };
+    },
     deleteTask(waveId, taskId) {
       const t = tasks.get(taskId);
       if (!t || t.waveId !== waveId) return false;

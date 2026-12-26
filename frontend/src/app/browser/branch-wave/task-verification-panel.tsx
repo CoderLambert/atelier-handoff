@@ -1,7 +1,7 @@
 /**
- * @file 分支任务卡片内嵌的实时验收进度、滚动日志预览与失败回灌面板。
- * @implementation 消费服务端持久化的 TaskVerificationSnapshot 与 useLogStream，重验启动瞬间立即切换至新 streamId 消除陈旧报错红框残留，支持一键展开完整终端日志或中途停止验收。
- * @updated 2026-12-26T12:36:00+08:00
+ * @file 分支任务卡片内嵌的实时验收进度、滚动日志预览、共性基线故障归因提示与失败回灌面板。
+ * @implementation 消费服务端持久化的 TaskVerificationSnapshot 与 useLogStream，重验启动瞬间立即切换至新 streamId 消除陈旧报错红框残留；当归因提示为 likely_baseline 时突出引导转交主分支协调会话。
+ * @updated 2026-12-26T15:45:00+08:00
  */
 import type { BranchTaskCard, TaskVerificationSnapshot } from '@shared/branch-orchestration';
 import { LogStreamViewer } from '@components/log-stream';
@@ -9,24 +9,28 @@ import { Badge } from '@components/ui/badge';
 import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 import { useLogStream } from '@/use-query/log-streams';
-import { Maximize2, Send } from 'lucide-react';
+import { AlertTriangle, Maximize2, Send, TerminalSquare } from 'lucide-react';
 
 export interface TaskVerificationPanelProps {
   readonly task: BranchTaskCard;
   readonly snapshot: TaskVerificationSnapshot | undefined;
   readonly isFeedbackSending: boolean;
+  readonly isOpeningCoordinator?: boolean;
   readonly disableActions: boolean;
   readonly onOpenFullLog: (streamId: string, title: string) => void;
   readonly onFeedbackFailure: () => void;
+  readonly onHandoffCoordinator?: (taskId: string, streamId?: string) => void;
 }
 
 export function TaskVerificationPanel({
   task,
   snapshot,
   isFeedbackSending,
+  isOpeningCoordinator = false,
   disableActions,
   onOpenFullLog,
   onFeedbackFailure,
+  onHandoffCoordinator,
 }: TaskVerificationPanelProps) {
   const { t } = useUiTranslation('browser');
   const isActivelyStreaming =
@@ -42,6 +46,8 @@ export function TaskVerificationPanel({
   const effectiveStatus = snapshot.status === 'running' ? stream.status : snapshot.status;
   const failedCmd = snapshot.failedCommand;
   const logTitle = `${task.branchName} — ${task.title}`;
+  const isLikelyBaseline =
+    effectiveStatus === 'failed' && snapshot.triage?.kind === 'likely_baseline';
 
   const canFeedbackToCloud =
     effectiveStatus === 'failed' &&
@@ -57,6 +63,31 @@ export function TaskVerificationPanel({
           <Badge variant="outline" className="whitespace-nowrap shrink-0">
             {t('branchWaves.lockfileChanged')}
           </Badge>
+        </div>
+      ) : null}
+
+      {isLikelyBaseline ? (
+        <div className="rounded-md border border-warning/40 bg-warning/10 px-2.5 py-2 space-y-1.5 text-xs">
+          <div className="flex items-center gap-1.5 font-medium text-warning">
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>{t('branchWaves.coordination.likelyBaselineTitle')}</span>
+          </div>
+          <p className="text-muted-foreground">
+            {snapshot.triage?.reasons.join('；') ||
+              t('branchWaves.coordination.likelyBaselineHint')}
+          </p>
+          {onHandoffCoordinator ? (
+            <Button
+              type="button"
+              size="xs"
+              variant="default"
+              disabled={isOpeningCoordinator || disableActions}
+              onClick={() => onHandoffCoordinator(task.id, snapshot.streamId)}
+            >
+              <TerminalSquare className="h-3 w-3 mr-1" aria-hidden="true" />
+              {t('branchWaves.coordination.handoffBaseline')}
+            </Button>
+          ) : null}
         </div>
       ) : null}
 
@@ -107,20 +138,35 @@ export function TaskVerificationPanel({
         </div>
       )}
 
-      {canFeedbackToCloud ? (
-        <div className="pt-0.5">
-          <Button
-            type="button"
-            size="xs"
-            variant="outline"
-            disabled={isFeedbackSending || disableActions}
-            onClick={onFeedbackFailure}
-          >
-            <Send className="h-3 w-3 mr-1" aria-hidden="true" />
-            {isFeedbackSending
-              ? t('branchWaves.sendingFeedback')
-              : t('branchWaves.feedbackFailure')}
-          </Button>
+      {canFeedbackToCloud ||
+      (effectiveStatus === 'failed' && !isLikelyBaseline && onHandoffCoordinator) ? (
+        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+          {canFeedbackToCloud ? (
+            <Button
+              type="button"
+              size="xs"
+              variant={isLikelyBaseline ? 'ghost' : 'outline'}
+              disabled={isFeedbackSending || disableActions}
+              onClick={onFeedbackFailure}
+            >
+              <Send className="h-3 w-3 mr-1" aria-hidden="true" />
+              {isFeedbackSending
+                ? t('branchWaves.sendingFeedback')
+                : t('branchWaves.feedbackFailure')}
+            </Button>
+          ) : null}
+          {!isLikelyBaseline && onHandoffCoordinator ? (
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              disabled={isOpeningCoordinator || disableActions}
+              onClick={() => onHandoffCoordinator(task.id, snapshot.streamId)}
+            >
+              <TerminalSquare className="h-3 w-3 mr-1" aria-hidden="true" />
+              {t('branchWaves.coordination.handoffBaseline')}
+            </Button>
+          ) : null}
         </div>
       ) : null}
     </div>

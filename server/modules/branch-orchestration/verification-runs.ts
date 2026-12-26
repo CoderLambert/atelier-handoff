@@ -4,6 +4,7 @@
  * @updated 2026-12-26T12:20:00+08:00
  */
 import { AppError } from '#shared/errors.js';
+import { analyzeVerificationFailure } from '#shared/branch-orchestration/index.js';
 import type {
   BranchTaskCard,
   BranchTaskStatus,
@@ -29,6 +30,7 @@ import {
 import { buildVerificationFailureFeedbackPrompt } from './feedback-prompt.js';
 import { dryRunMergeWave as runDryRunMergeWave } from './merge-coordinator.js';
 import { inspectRemoteBranchGitState, runBranchPreviewVerification } from './preview-runner.js';
+import { recordWaveEvent } from './timeline.js';
 
 export interface WaveVerificationCoordinatorDeps {
   readonly repo: Omit<BranchOrchestrationRepository, 'listActiveWaves'>;
@@ -160,6 +162,18 @@ export function createWaveVerificationCoordinator(deps: WaveVerificationCoordina
     taskSnapshots.set(key, initialSnapshot);
 
     deps.repo.updateTaskStatus(wave.id, task.id, 'verifying', startedAt);
+    recordWaveEvent(deps.repo, {
+      waveId: wave.id,
+      taskId: task.id,
+      category: 'verify',
+      kind: 'task_verify_started',
+      actor: 'system',
+      title: `开始单分支验收：${task.branchName}`,
+      summary: `${task.verificationCommands.length} 条验收命令`,
+      commitSha: task.gitState?.latestCommit ?? task.baseCommit,
+      logStreamId: writer.streamId,
+      createdAt: startedAt,
+    });
     deps.onMutation?.(projectId, wave.id, 'verify_started');
 
     const liveCommandResults: VerificationCommandResult[] = [];
@@ -290,6 +304,23 @@ export function createWaveVerificationCoordinator(deps: WaveVerificationCoordina
                 : undefined,
           );
 
+          const siblingFailedCommands = Object.values(getTaskVerificationsForWave(wave.id)).flatMap(
+            (snap) =>
+              snap.taskId !== task.id && snap.status === 'failed' && snap.failedCommand
+                ? [snap.failedCommand.command]
+                : [],
+          );
+          const triage = result.ok
+            ? undefined
+            : analyzeVerificationFailure({
+                commandResults: result.commandResults,
+                changedFiles: result.changedFiles,
+                exclusivePaths: updatedTask.exclusivePaths,
+                sharedAppendPaths: updatedTask.sharedAppendPaths,
+                outOfScopeFiles: result.outOfScopeFiles,
+                siblingFailedCommands,
+              });
+
           taskSnapshots.set(key, {
             taskId: task.id,
             waveId: wave.id,
@@ -300,8 +331,30 @@ export function createWaveVerificationCoordinator(deps: WaveVerificationCoordina
             lockfileChanged: result.lockfileChanged,
             commandResults: result.commandResults,
             ...(failedCommand ? { failedCommand } : {}),
+            ...(triage ? { triage } : {}),
             startedAt,
             finishedAt,
+          });
+
+          recordWaveEvent(deps.repo, {
+            waveId: wave.id,
+            taskId: task.id,
+            category: 'verify',
+            kind: result.ok ? 'task_verify_succeeded' : 'task_verify_failed',
+            actor: 'system',
+            title: result.ok
+              ? `单分支验收通过：${task.branchName}`
+              : `单分支验收失败：${task.branchName}`,
+            summary: result.ok
+              ? `提交 ${result.headCommit.slice(0, 8)}，${result.commandResults.length} 条命令全部通过`
+              : failedCommand
+                ? `失败命令：${failedCommand.command} (exit ${failedCommand.exitCode})${triage?.kind === 'likely_baseline' ? ' · 疑似父分支基线问题' : ''}`
+                : result.outOfScopeFiles.length > 0
+                  ? `检测到越界改动：${result.outOfScopeFiles.join(', ')}`
+                  : undefined,
+            commitSha: result.headCommit,
+            logStreamId: writer.streamId,
+            createdAt: finishedAt,
           });
 
           let finalTask = updatedTask;
@@ -597,6 +650,22 @@ export function createWaveVerificationCoordinator(deps: WaveVerificationCoordina
             integrationResults: result.integrationResults,
             startedAt,
             finishedAt,
+          });
+          recordWaveEvent(deps.repo, {
+            waveId: wave.id,
+            taskId: null,
+            category: 'git',
+            kind: result.ok ? 'dry_run_succeeded' : 'dry_run_failed',
+            actor: 'system',
+            title: result.ok
+              ? `Dry-Run 预合并通过（${result.entries.length} 个分支 → ${result.parentBranch}）`
+              : `Dry-Run 预合并失败（${result.parentBranch}）`,
+            summary: result.entries
+              .map((e) => `${e.branchName}:${e.ok ? 'CLEAN' : 'CONFLICT'}`)
+              .join(' · '),
+            commitSha: result.parentHead,
+            logStreamId: writer.streamId,
+            createdAt: finishedAt,
           });
 
           return {

@@ -9,10 +9,15 @@ import type {
   BranchTaskCard,
   BranchTaskStatus,
   BranchWaveDetail,
-  CleanupMergedTasksResponse,
-  CloseBranchTaskResponse,
   CreateBranchTaskInput,
   CreateWaveRequest,
+  CreateWaveTimelineNoteRequest,
+  CreateWaveTimelineNoteResponse,
+  ListWaveTimelineResponse,
+  OpenCoordinatorSessionRequest,
+  OpenCoordinatorSessionResponse,
+  StartSyncParentRequest,
+  StartSyncParentResponse,
   DispatchDesignDocDeltaRequest,
   DispatchDesignDocDeltaResponse,
   DryRunMergeWaveRequest,
@@ -33,7 +38,6 @@ import type {
   RollbackWaveMergeRequest,
   RollbackWaveMergeResponse,
   SendCloudTaskFollowUpRequest,
-  SyncCloudSessionRequest,
   SendCloudTaskFollowUpResponse,
   StartDryRunMergeWaveResponse,
   StartVerifyBranchTaskResponse,
@@ -71,6 +75,17 @@ import { buildVerificationFailureFeedbackPrompt } from './feedback-prompt.js';
 import { computeDesignDocDiffPlan } from './design-doc-diff.js';
 import { inspectRemoteBranchGitState } from './preview-runner.js';
 import { createWaveVerificationCoordinator } from './verification-runs.js';
+import {
+  openWaveCoordinatorSession,
+  type CoordinatorSessionAdapter,
+} from './coordinator-session.js';
+import { createWaveParentSyncCoordinator } from './parent-sync.js';
+import { createTaskLifecycleOps } from './task-lifecycle.js';
+import {
+  addWaveTimelineNoteEvent,
+  listWaveTimelineEvents,
+  recordSimpleWaveEvent,
+} from './timeline.js';
 
 const LAUNCHABLE_CLOUD_TASK_STATUSES: ReadonlySet<BranchTaskStatus> = new Set([
   'draft',
@@ -102,6 +117,7 @@ function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
 export interface BranchOrchestrationServiceDeps {
   readonly repo: Omit<BranchOrchestrationRepository, 'listActiveWaves'>;
   readonly logStreams?: LogStreamService;
+  readonly coordinatorSessionAdapter?: CoordinatorSessionAdapter;
   readonly resolveProjectRoot: (projectId: string) => string | null;
   readonly resolveWorktreeRoot?: () => string;
   readonly resolveBaseCommit?: (repoPath: string, parentBranch: string) => Promise<string>;
@@ -227,12 +243,16 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
     const conflicts = detectWaveConflicts(tasks);
     const taskVerifications = verificationCoordinator.getTaskVerificationsForWave(wave.id);
     const latestDryRun = verificationCoordinator.getWaveDryRunSnapshot(wave.id);
+    const parentSyncStatus = parentSyncCoordinator.getCachedParentSyncStatus(wave.id);
+    const latestParentSync = parentSyncCoordinator.getLatestParentSyncSnapshot(wave.id);
     return {
       wave,
       tasks,
       conflicts,
       ...(Object.keys(taskVerifications).length > 0 ? { taskVerifications } : {}),
       ...(latestDryRun ? { latestDryRun } : {}),
+      ...(parentSyncStatus ? { parentSyncStatus } : {}),
+      ...(latestParentSync ? { latestParentSync } : {}),
     };
   }
 
@@ -333,6 +353,19 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
       conflictedIds.has(task.id) ? { ...task, status: 'conflict_blocked' as const } : task,
     );
     deps.repo.createWaveWithTasks(wave, preparedTasks);
+    recordSimpleWaveEvent(
+      deps.repo,
+      wave.id,
+      'git',
+      'wave_created',
+      'user',
+      `创建波次：${wave.title}（${preparedTasks.length} 个任务）`,
+      timestamp,
+      { summary: `父分支 ${wave.parentBranch} @ ${baseCommit.slice(0, 8)}`, commitSha: baseCommit },
+    );
+    void parentSyncCoordinator
+      .refreshParentSyncStatus(wave.projectId, wave.id)
+      .catch(() => undefined);
 
     return buildWaveDetail(wave);
   }
@@ -364,6 +397,7 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
       watcher.clearTask(task.id);
     }
     verificationCoordinator.clearWaveSnapshots(waveId);
+    parentSyncCoordinator.clearWaveSyncState(waveId);
     return deps.repo.deleteWave(projectId, waveId);
   }
 
@@ -617,6 +651,19 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
     now,
   });
 
+  const parentSyncCoordinator = createWaveParentSyncCoordinator({
+    repo: deps.repo,
+    logStreams: verificationCoordinator.logStreams,
+    requireProjectRoot,
+    requireWorktreeRoot,
+    requireWave,
+    buildWaveDetail,
+    startVerifyTask: (pId, wId, tId) => startVerifyTask(pId, wId, tId),
+    withHeavyOp,
+    onMutation: hooks?.onMutation,
+    now,
+  });
+
   function verifyTask(
     projectId: string,
     waveId: string,
@@ -719,6 +766,22 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
           merged.checkpointCommit,
         );
 
+        recordSimpleWaveEvent(
+          deps.repo,
+          wave.id,
+          'git',
+          'wave_merged',
+          'user',
+          `已合并 ${merged.mergedTaskIds.length} 个分支入 ${wave.parentBranch}`,
+          timestamp,
+          {
+            summary: `Checkpoint ${merged.checkpointCommit.slice(0, 8)} → HEAD ${merged.headCommit.slice(0, 8)}`,
+            commitSha: merged.headCommit,
+          },
+        );
+        await parentSyncCoordinator
+          .refreshParentSyncStatus(projectId, wave.id)
+          .catch(() => undefined);
         return {
           ...merged,
           detail: buildWaveDetail(requireWave(projectId, wave.id)),
@@ -765,6 +828,20 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
       }
     }
     deps.repo.updateWaveStatus(projectId, wave.id, 'active', timestamp, null);
+    recordSimpleWaveEvent(
+      deps.repo,
+      wave.id,
+      'git',
+      'wave_rolled_back',
+      'user',
+      `已回滚波次合并（${result.strategy}）`,
+      timestamp,
+      {
+        summary: `${result.previousHead.slice(0, 8)} → ${result.currentHead.slice(0, 8)}`,
+        commitSha: result.currentHead,
+      },
+    );
+    await parentSyncCoordinator.refreshParentSyncStatus(projectId, wave.id).catch(() => undefined);
     return {
       ...result,
       detail: buildWaveDetail(requireWave(projectId, wave.id)),
@@ -885,6 +962,8 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
           };
         }
 
+        const prevCommit = task.gitState?.latestCommit;
+        const nextCommit = nextGitState?.latestCommit;
         deps.repo.upsertTask({
           ...task,
           status: outcome.status,
@@ -893,6 +972,24 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
           ...(nextGitState !== undefined ? { gitState: nextGitState } : {}),
           updatedAt: timestamp,
         });
+        if (nextCommit && nextCommit !== prevCommit) {
+          recordSimpleWaveEvent(
+            deps.repo,
+            wave.id,
+            'git',
+            prevCommit ? 'remote_commit_advanced' : 'remote_branch_detected',
+            'cloud-agent',
+            prevCommit
+              ? `远端分支推进新提交：${task.branchName}`
+              : `检测到远端分支首次提交：${task.branchName}`,
+            timestamp,
+            {
+              taskId: task.id,
+              summary: `${prevCommit ? `${prevCommit.slice(0, 8)} → ` : ''}${nextCommit.slice(0, 8)}`,
+              commitSha: nextCommit,
+            },
+          );
+        }
 
         results.push({
           taskId: outcome.taskId,
@@ -1365,134 +1462,62 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
     };
   }
 
-  function closeTask(projectId: string, waveId: string, taskId: string): CloseBranchTaskResponse {
-    const wave = requireWave(projectId, waveId);
-    const task = deps.repo.getTask(wave.id, taskId);
-    if (!task) {
-      throw new AppError('BRANCH_TASK_NOT_FOUND', `找不到分支任务：${taskId}`, 404);
-    }
-    watcher.clearTask(task.id);
-    const closedTabId = task.cloudBinding?.tabId ?? null;
-    const nextCloudBinding = task.cloudBinding
-      ? (() => {
-          const { tabId: _removedTabId, ...rest } = task.cloudBinding;
-          return rest;
-        })()
-      : undefined;
-
-    const timestamp = now();
-    deps.repo.upsertTask({
-      ...task,
-      status: 'closed',
-      ...(nextCloudBinding !== undefined ? { cloudBinding: nextCloudBinding } : {}),
-      pendingApproval: null,
-      updatedAt: timestamp,
+  const { closeTask, reopenTask, cleanupMergedTasks, syncTaskCloudSession } =
+    createTaskLifecycleOps({
+      repo: deps.repo,
+      requireWave,
+      buildWaveDetail,
+      reconcileConflictStatuses,
+      clearWatcherTask: (taskId) => watcher.clearTask(taskId),
+      onMutation: hooks?.onMutation,
+      now,
     });
-    reconcileConflictStatuses(wave.id, timestamp);
-    hooks?.onMutation?.(projectId, wave.id, 'task_closed');
 
-    return {
-      taskId: task.id,
-      status: 'closed',
-      closedTabId,
-      detail: buildWaveDetail(requireWave(projectId, wave.id)),
-    };
-  }
-
-  function reopenTask(projectId: string, waveId: string, taskId: string): BranchWaveDetail {
-    const wave = requireWave(projectId, waveId);
-    const task = deps.repo.getTask(wave.id, taskId);
-    if (!task) {
-      throw new AppError('BRANCH_TASK_NOT_FOUND', `找不到分支任务：${taskId}`, 404);
-    }
-    if (task.status !== 'closed') {
-      throw new AppError('BRANCH_TASK_NOT_CLOSED', '仅已关闭的任务支持重新打开。', 409);
-    }
-    const timestamp = now();
-    watcher.clearTask(task.id);
-    deps.repo.upsertTask({
-      ...task,
-      status: 'draft',
-      pendingApproval: null,
-      updatedAt: timestamp,
-    });
-    reconcileConflictStatuses(wave.id, timestamp);
-    hooks?.onMutation?.(projectId, wave.id, 'task_reopened');
-    return buildWaveDetail(requireWave(projectId, wave.id));
-  }
-
-  function cleanupMergedTasks(projectId: string, waveId: string): CleanupMergedTasksResponse {
-    const wave = requireWave(projectId, waveId);
-    const tasks = deps.repo.listTasksByWave(wave.id);
-    const cleanedTaskIds: string[] = [];
-    const closedTabIds: string[] = [];
-    const timestamp = now();
-
-    for (const task of tasks) {
-      if (task.status !== 'merged') continue;
-      watcher.clearTask(task.id);
-      cleanedTaskIds.push(task.id);
-      if (task.cloudBinding?.tabId) {
-        closedTabIds.push(task.cloudBinding.tabId);
-      }
-      const nextCloudBinding = task.cloudBinding
-        ? (() => {
-            const { tabId: _removedTabId, ...rest } = task.cloudBinding;
-            return rest;
-          })()
-        : undefined;
-      deps.repo.upsertTask({
-        ...task,
-        status: 'closed',
-        ...(nextCloudBinding !== undefined ? { cloudBinding: nextCloudBinding } : {}),
-        pendingApproval: null,
-        updatedAt: timestamp,
-      });
-    }
-
-    if (cleanedTaskIds.length > 0) {
-      hooks?.onMutation?.(projectId, wave.id, 'merged_tasks_cleaned');
-    }
-    return {
-      cleanedTaskIds,
-      closedTabIds,
-      detail: buildWaveDetail(requireWave(projectId, wave.id)),
-    };
-  }
-
-  function syncTaskCloudSession(
+  const listWaveTimeline = (
     projectId: string,
     waveId: string,
-    taskId: string,
-    input: SyncCloudSessionRequest,
-  ): BranchWaveDetail {
+    options?: Parameters<typeof listWaveTimelineEvents>[2],
+  ): ListWaveTimelineResponse =>
+    listWaveTimelineEvents(deps.repo, requireWave(projectId, waveId).id, options);
+  const addWaveTimelineNote = (
+    projectId: string,
+    waveId: string,
+    input: CreateWaveTimelineNoteRequest,
+  ): CreateWaveTimelineNoteResponse => {
     const wave = requireWave(projectId, waveId);
-    const task = deps.repo.getTask(wave.id, taskId);
-    if (!task) {
-      throw new AppError('BRANCH_TASK_NOT_FOUND', `未找到分支任务：${taskId}`, 404);
-    }
-    if (!task.cloudBinding) {
-      return buildWaveDetail(wave);
-    }
-    const nextTabId = input.tabId ?? task.cloudBinding.tabId;
-    // Lock-once semantics: only fill sessionUrl if not already locked for this launch,
-    // so browsing other chats in the sidebar never hijacks the task's authoritative session URL.
-    const nextSessionUrl = task.cloudBinding.sessionUrl ?? input.sessionUrl;
-    if (nextTabId === task.cloudBinding.tabId && nextSessionUrl === task.cloudBinding.sessionUrl) {
-      return buildWaveDetail(wave);
-    }
-    const timestamp = now();
-    deps.repo.upsertTask({
-      ...task,
-      cloudBinding: {
-        ...task.cloudBinding,
-        ...(nextTabId ? { tabId: nextTabId } : {}),
-        ...(nextSessionUrl ? { sessionUrl: nextSessionUrl } : {}),
+    const res = addWaveTimelineNoteEvent(deps.repo, wave.id, input, now());
+    hooks?.onMutation?.(projectId, wave.id, 'timeline_note_added');
+    return res;
+  };
+  const openCoordinatorSession = (
+    projectId: string,
+    waveId: string,
+    input: OpenCoordinatorSessionRequest = {},
+  ): Promise<OpenCoordinatorSessionResponse> =>
+    openWaveCoordinatorSession(
+      {
+        repo: deps.repo,
+        logStreams: verificationCoordinator.logStreams,
+        sessionAdapter: deps.coordinatorSessionAdapter,
+        requireProjectRoot,
+        requireWave,
+        getTaskSnapshot: (wId, tId) => verificationCoordinator.getTaskSnapshot(wId, tId),
+        buildWaveDetail,
+        onMutation: hooks?.onMutation,
+        now,
       },
-      updatedAt: timestamp,
-    });
-    return buildWaveDetail(requireWave(projectId, wave.id));
-  }
+      projectId,
+      waveId,
+      input,
+    );
+  const startSyncParentToSubBranches = (
+    projectId: string,
+    waveId: string,
+    input: StartSyncParentRequest = { pushRemote: true, reverifyAfterSync: false },
+  ): StartSyncParentResponse =>
+    parentSyncCoordinator.startSyncParentToSubBranches(projectId, waveId, input);
+  const refreshParentSyncStatus = (projectId: string, waveId: string) =>
+    parentSyncCoordinator.refreshParentSyncStatus(projectId, waveId);
 
   return {
     createWave,
@@ -1521,6 +1546,11 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
     reopenTask,
     cleanupMergedTasks,
     syncTaskCloudSession,
+    listWaveTimeline,
+    addWaveTimelineNote,
+    openCoordinatorSession,
+    startSyncParentToSubBranches,
+    refreshParentSyncStatus,
   };
 }
 
