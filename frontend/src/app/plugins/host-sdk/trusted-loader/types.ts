@@ -3,7 +3,11 @@
  * @implementation 定义同步输入、激活条目、客户端诊断指标与构造选项，并提供默认 ESM 导入器、页面刷新回调与错误文本截断辅助。
  * @updated 2026-12-26T06:50:00-08:00
  */
-import type { AtelierTrustedPluginModule, InstalledExternalPlugin } from '@shared/plugins';
+import type {
+  AtelierTrustedPluginModule,
+  InstalledExternalPlugin,
+  PluginClientInactiveReason,
+} from '@shared/plugins';
 import type { HostToastStore } from '@components/ui/toast-store';
 import type { PluginDisposableStore } from '@/app/plugins/lifecycle';
 import type { PluginSurfaceRegistry } from '@/app/plugins/surfaces/surface-store';
