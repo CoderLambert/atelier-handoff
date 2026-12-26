@@ -1,7 +1,7 @@
 /**
  * @file 管理 Tier 2 插件前端到服务端 ExtensionHost 的多路复用 WebSocket 流式客户端。
- * @implementation 使用 POST /ws-ticket 获取单次票据并以 ['atelier.plugin.v1', 'ticket.<64hex>'] 双子协议握手；对每条流按异步 onChunk 完成节奏自动回传 stream.ack 实现端到端 Credit 背压，并在插件卸载时确定性关闭全部套接字。
- * @updated 2026-12-17T23:28:00+08:00
+ * @implementation 使用 POST /ws-ticket 获取单次票据并以 ['atelier.plugin.v1', 'ticket.<64hex>'] 双子协议握手；对每条流按异步 onChunk 完成节奏自动回传 stream.ack 实现端到端 Credit 背压，统一隔离 onOpened/onChunk/onEnd/onError 回调异常并记录告警与通知 onError，在插件卸载时确定性关闭全部套接字。
+ * @updated 2026-12-25T18:56:00-08:00
  */
 import {
   PLUGIN_WS_SUBPROTOCOL,
@@ -54,6 +54,21 @@ function defaultResolveWsUrl(wsPath: string): string {
   return `${proto}//${host}${wsPath}`;
 }
 
+function formatStreamHandlerError(err: unknown): string {
+  if (err instanceof Error && err.message) return err.message;
+  return String(err);
+}
+
+function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
+  return (
+    value instanceof Promise ||
+    (typeof value === 'object' &&
+      value !== null &&
+      'then' in value &&
+      typeof (value as { readonly then?: unknown }).then === 'function')
+  );
+}
+
 const defaultWsFactory: PluginWebSocketFactory = (url, protocols) => new WebSocket(url, protocols);
 
 export class PluginStreamingWsClient {
@@ -98,6 +113,49 @@ export class PluginStreamingWsClient {
       this.globalEpoch !== snapshot.global ||
       (this.pluginEpochs.get(pluginId) ?? 0) !== snapshot.plugin
     );
+  }
+
+  private invokeOnErrorSafely(
+    pluginId: string,
+    streamId: string,
+    stream: ActiveClientStream,
+    error: { readonly code: string; readonly message: string },
+  ): void {
+    try {
+      const result: unknown = stream.handlers.onError?.(error);
+      if (isPromiseLike(result)) {
+        void Promise.resolve(result).catch((handlerErr: unknown) => {
+          console.warn(
+            `[plugin-ws] onError handler rejected (plugin=${pluginId}, stream=${streamId}):`,
+            handlerErr,
+          );
+        });
+      }
+    } catch (handlerErr) {
+      console.warn(
+        `[plugin-ws] onError handler failed (plugin=${pluginId}, stream=${streamId}):`,
+        handlerErr,
+      );
+    }
+  }
+
+  private reportStreamCallbackError(
+    pluginId: string,
+    streamId: string,
+    stream: ActiveClientStream,
+    callbackName: 'onOpened' | 'onChunk' | 'onEnd',
+    err: unknown,
+  ): void {
+    console.warn(
+      `[plugin-ws] ${callbackName} handler failed (plugin=${pluginId}, stream=${streamId}):`,
+      err,
+    );
+    if (!stream.cancelled) {
+      this.invokeOnErrorSafely(pluginId, streamId, stream, {
+        code: 'PLUGIN_STREAM_HANDLER_ERROR',
+        message: formatStreamHandlerError(err),
+      });
+    }
   }
 
   private sendFrame(channel: ActiveWsChannel, frame: PluginWsClientFrame): void {
@@ -171,13 +229,9 @@ export class PluginStreamingWsClient {
           readySettled = true;
           rejectReady(new Error(message));
         }
-        for (const stream of channel.streams.values()) {
+        for (const [streamId, stream] of channel.streams.entries()) {
           stream.cancelled = true;
-          try {
-            stream.handlers.onError?.({ code, message });
-          } catch {
-            /* Isolate handler errors. */
-          }
+          this.invokeOnErrorSafely(channel.pluginId, streamId, stream, { code, message });
         }
         channel.streams.clear();
         channel.eventListeners.clear();
@@ -228,7 +282,28 @@ export class PluginStreamingWsClient {
         if (frame.type === 'stream.opened') {
           const stream = channel.streams.get(frame.streamId);
           if (stream && !stream.cancelled) {
-            stream.handlers.onOpened?.();
+            try {
+              const result: unknown = stream.handlers.onOpened?.();
+              if (isPromiseLike(result)) {
+                void Promise.resolve(result).catch((err: unknown) => {
+                  this.reportStreamCallbackError(
+                    channel.pluginId,
+                    frame.streamId,
+                    stream,
+                    'onOpened',
+                    err,
+                  );
+                });
+              }
+            } catch (err) {
+              this.reportStreamCallbackError(
+                channel.pluginId,
+                frame.streamId,
+                stream,
+                'onOpened',
+                err,
+              );
+            }
           }
           return;
         }
@@ -242,8 +317,14 @@ export class PluginStreamingWsClient {
               if (stream.cancelled) return;
               return stream.handlers.onChunk(frame.data);
             })
-            .catch(() => {
-              /* Isolate plugin onChunk errors while preserving flow-control acks. */
+            .catch((err: unknown) => {
+              this.reportStreamCallbackError(
+                channel.pluginId,
+                frame.streamId,
+                stream,
+                'onChunk',
+                err,
+              );
             })
             .then(() => {
               if (!stream.cancelled && chunkBytes > 0) {
@@ -261,11 +342,21 @@ export class PluginStreamingWsClient {
           const stream = channel.streams.get(frame.streamId);
           if (!stream) return;
           channel.streams.delete(frame.streamId);
-          void stream.deliveryChain.then(() => {
-            if (!stream.cancelled) {
-              stream.handlers.onEnd?.(frame.result);
-            }
-          });
+          void stream.deliveryChain
+            .then(() => {
+              if (!stream.cancelled) {
+                return stream.handlers.onEnd?.(frame.result);
+              }
+            })
+            .catch((err: unknown) => {
+              this.reportStreamCallbackError(
+                channel.pluginId,
+                frame.streamId,
+                stream,
+                'onEnd',
+                err,
+              );
+            });
           return;
         }
 
@@ -274,7 +365,7 @@ export class PluginStreamingWsClient {
           if (!stream) return;
           channel.streams.delete(frame.streamId);
           stream.cancelled = true;
-          stream.handlers.onError?.(frame.error);
+          this.invokeOnErrorSafely(channel.pluginId, frame.streamId, stream, frame.error);
           return;
         }
 

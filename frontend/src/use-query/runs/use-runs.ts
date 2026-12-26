@@ -1,7 +1,7 @@
 /**
  * @file 查询运行分页列表。
  * @implementation 按项目、会话、状态和分页条件构造可取消查询。
- * @updated 2026-12-14T06:05:00-08:00
+ * @updated 2026-12-25T18:42:00-08:00
  */
 import { queryOptions, skipToken, useQuery } from '@tanstack/react-query';
 import { api } from '@/api/client';
@@ -11,6 +11,7 @@ import { runKeys, type RunListFilters } from './keys';
 export const runsQuery = (filters: RunListFilters | undefined) =>
   queryOptions({
     queryKey: runKeys.list(filters),
+    meta: { refreshOnSseReconnect: true },
     queryFn: !filters
       ? skipToken
       : ({ signal }) => {
