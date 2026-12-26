@@ -5,7 +5,7 @@
  */
 import type { GitPreflightIssue, GitPreflightResult } from '#shared/branch-orchestration/index.js';
 import { LocalGit } from '#server/modules/git/index.js';
-import { isValidGitRefName, quoteShellArg } from './git-ref.js';
+import { isValidGitRefName, quoteShellArg } from './ref.js';
 
 export interface GitCommandOutput {
   exitCode: number;

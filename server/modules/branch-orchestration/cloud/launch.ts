@@ -22,12 +22,12 @@ import {
   type CloudSessionProvider,
   type LaunchCloudSessionRequest,
 } from '#server/modules/cloud-sessions/index.js';
-import { detectWaveConflicts } from './conflict-radar.js';
+import { detectWaveConflicts } from '../git/conflict-radar.js';
 import {
   LAUNCHABLE_CLOUD_TASK_STATUSES,
   mapLaunchStatusToTaskStatus,
   sleepWithAbort,
-} from './service-types.js';
+} from '../service-types.js';
 
 export interface CloudLaunchOpsDeps {
   readonly repo: Omit<BranchOrchestrationRepository, 'listActiveWaves'>;

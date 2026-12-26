@@ -16,7 +16,7 @@ import {
   buildVerificationFailureFeedbackPrompt,
   extractApprovalRequestFromSnapshot,
   remoteApproveLowRiskCloudAction,
-} from '../server/modules/branch-orchestration/cloud-watcher.js';
+} from '../server/modules/branch-orchestration/cloud/watcher.js';
 import { createBranchOrchestrationService } from '../server/modules/branch-orchestration/service.js';
 import type { CloudSessionBrowserDriver } from '../server/modules/cloud-sessions/index.js';
 import { geminiWebProvider } from '../server/modules/cloud-sessions/index.js';

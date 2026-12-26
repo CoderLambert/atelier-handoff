@@ -12,13 +12,13 @@ import type {
   VerificationCommandResult,
 } from '#shared/branch-orchestration/index.js';
 import { LocalGit } from '#server/modules/git/index.js';
-import { isValidGitRefName } from './git-ref.js';
+import { isValidGitRefName } from '../git/ref.js';
 import {
   assertIsolatedWorktreeRoot,
   fetchRemoteBranch,
   linkRepoNodeModulesIfReusable,
   runIsolatedShellCommands,
-} from './preview-runner.js';
+} from '../verification/preview-runner.js';
 
 export interface MergeTargetBranch {
   readonly taskId: string;

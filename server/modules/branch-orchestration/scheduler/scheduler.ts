@@ -17,7 +17,7 @@ import type {
   OrchestrationWave,
 } from '#shared/branch-orchestration/index.js';
 import type { BranchOrchestrationRepository } from '#server/db/repositories/branch-orchestration.js';
-import type { BranchOrchestrationService } from './service.js';
+import type { BranchOrchestrationService } from '../service.js';
 
 export const DEFAULT_ACTIVE_POLL_INTERVAL_MS = 15_000;
 export const DEFAULT_BACKOFF_POLL_INTERVAL_MS = 30_000;

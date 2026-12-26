@@ -30,11 +30,11 @@ import {
   dryRunMergeWave,
   mergeWaveToParent,
   rollbackWaveMerge,
-} from '#server/modules/branch-orchestration/merge-coordinator.js';
+} from '#server/modules/branch-orchestration/merge/execute.js';
 import {
   assertIsolatedWorktreeRoot,
   runBranchPreviewVerification,
-} from '#server/modules/branch-orchestration/preview-runner.js';
+} from '#server/modules/branch-orchestration/verification/preview-runner.js';
 import { createBranchOrchestrationService } from '#server/modules/branch-orchestration/service.js';
 
 const execFileAsync = promisify(execFile);

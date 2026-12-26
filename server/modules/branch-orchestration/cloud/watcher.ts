@@ -20,7 +20,7 @@ import {
   parseSnapshotFirstRef,
   parseSnapshotUrl,
 } from '#server/modules/cloud-sessions/index.js';
-import { fetchRemoteBranch } from './preview-runner.js';
+import { fetchRemoteBranch } from '../verification/preview-runner.js';
 import {
   classifyBrowserPollError,
   detectEditableInputInFullSnap,
@@ -29,7 +29,7 @@ import {
   extractHost,
   hashSnapshotDigest,
   normalizeSnapshotForDigest,
-} from './cloud-watcher-snapshot.js';
+} from './watcher-snapshot.js';
 
 export {
   classifyBrowserPollError,

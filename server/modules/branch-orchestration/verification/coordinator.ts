@@ -27,10 +27,10 @@ import {
   createLogStreamService,
   type LogStreamService,
 } from '#server/modules/log-streams/index.js';
-import { buildVerificationFailureFeedbackPrompt } from './feedback-prompt.js';
-import { dryRunMergeWave as runDryRunMergeWave } from './merge-coordinator.js';
+import { buildVerificationFailureFeedbackPrompt } from '../cloud/feedback-prompt.js';
+import { dryRunMergeWave as runDryRunMergeWave } from '../merge/execute.js';
 import { inspectRemoteBranchGitState, runBranchPreviewVerification } from './preview-runner.js';
-import { recordWaveEvent } from './timeline.js';
+import { recordWaveEvent } from '../wave/timeline.js';
 
 export interface WaveVerificationCoordinatorDeps {
   readonly repo: Omit<BranchOrchestrationRepository, 'listActiveWaves'>;

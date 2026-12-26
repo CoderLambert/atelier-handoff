@@ -15,10 +15,10 @@ import {
   cloudSessionProviders,
   type CloudSessionBrowserDriver,
 } from '#server/modules/cloud-sessions/index.js';
-import { classifyBrowserPollError, type createCloudSessionWatcher } from './cloud-watcher.js';
-import { inspectRemoteBranchGitState } from './preview-runner.js';
-import { sleepWithAbort, type PollCloudTasksInternalOptions } from './service-types.js';
-import { recordSimpleWaveEvent } from './timeline.js';
+import { classifyBrowserPollError, type createCloudSessionWatcher } from './watcher.js';
+import { inspectRemoteBranchGitState } from '../verification/preview-runner.js';
+import { sleepWithAbort, type PollCloudTasksInternalOptions } from '../service-types.js';
+import { recordSimpleWaveEvent } from '../wave/timeline.js';
 
 export interface CloudPollingOpsDeps {
   readonly repo: Omit<BranchOrchestrationRepository, 'listActiveWaves'>;

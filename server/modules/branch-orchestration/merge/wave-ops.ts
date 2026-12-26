@@ -16,8 +16,8 @@ import type { BranchOrchestrationRepository } from '#server/db/repositories/bran
 import {
   mergeWaveToParent,
   rollbackWaveMerge as runRollbackWaveMerge,
-} from './merge-coordinator.js';
-import { recordSimpleWaveEvent } from './timeline.js';
+} from './execute.js';
+import { recordSimpleWaveEvent } from '../wave/timeline.js';
 
 export interface WaveMergeOpsDeps {
   readonly repo: Omit<BranchOrchestrationRepository, 'listActiveWaves'>;

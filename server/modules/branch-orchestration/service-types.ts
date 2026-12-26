@@ -13,7 +13,7 @@ import type {
   CloudSessionBrowserDriver,
   LaunchCloudSessionRequest,
 } from '#server/modules/cloud-sessions/index.js';
-import type { CoordinatorSessionAdapter } from './coordinator-session.js';
+import type { CoordinatorSessionAdapter } from './wave/coordinator-session.js';
 
 export const LAUNCHABLE_CLOUD_TASK_STATUSES: ReadonlySet<BranchTaskStatus> = new Set([
   'draft',

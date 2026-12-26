@@ -14,8 +14,8 @@ import type { VerificationCommandResult } from '#shared/branch-orchestration/ind
 import { gitNullDevice } from '#server/infra/platform/path.js';
 import { LocalGit } from '#server/modules/git/index.js';
 import { directoriesOverlap } from '#server/modules/git/index.js';
-import { detectOutOfScopeFiles } from './conflict-radar.js';
-import { isValidGitRefName } from './git-ref.js';
+import { detectOutOfScopeFiles } from '../git/conflict-radar.js';
+import { isValidGitRefName } from '../git/ref.js';
 
 const execFileAsync = promisify(execFile);
 

@@ -26,10 +26,10 @@ import {
   remoteApproveLowRiskCloudAction,
   sendCloudFollowUpPrompt,
   type createCloudSessionWatcher,
-} from './cloud-watcher.js';
+} from './watcher.js';
 import { buildVerificationFailureFeedbackPrompt } from './feedback-prompt.js';
-import { sleepWithAbort } from './service-types.js';
-import type { createWaveVerificationCoordinator } from './verification-runs.js';
+import { sleepWithAbort } from '../service-types.js';
+import type { createWaveVerificationCoordinator } from '../verification/coordinator.js';
 
 export interface CloudFollowUpOpsDeps {
   readonly repo: Omit<BranchOrchestrationRepository, 'listActiveWaves'>;

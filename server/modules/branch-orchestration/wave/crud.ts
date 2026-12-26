@@ -16,9 +16,9 @@ import type {
   OrchestrationWaveStatus,
 } from '#shared/branch-orchestration/index.js';
 import type { BranchOrchestrationRepository } from '#server/db/repositories/branch-orchestration.js';
-import { detectWaveConflicts } from './conflict-radar.js';
-import { isValidGitRefName } from './git-ref.js';
-import { inspectRemoteBranchGitState } from './preview-runner.js';
+import { detectWaveConflicts } from '../git/conflict-radar.js';
+import { isValidGitRefName } from '../git/ref.js';
+import { inspectRemoteBranchGitState } from '../verification/preview-runner.js';
 import { recordSimpleWaveEvent } from './timeline.js';
 
 export interface WaveCrudOpsDeps {

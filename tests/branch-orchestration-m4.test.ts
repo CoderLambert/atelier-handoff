@@ -18,7 +18,7 @@ import {
   extractApprovalRequestFromSnapshot,
   normalizeSnapshotForDigest,
   sendCloudFollowUpPrompt,
-} from '#server/modules/branch-orchestration/cloud-watcher.js';
+} from '#server/modules/branch-orchestration/cloud/watcher.js';
 import { createBranchOrchestrationService } from '#server/modules/branch-orchestration/service.js';
 import { geminiWebProvider } from '#server/modules/cloud-sessions/providers.js';
 import type {

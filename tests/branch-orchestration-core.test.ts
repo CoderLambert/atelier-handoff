@@ -17,8 +17,8 @@ import {
   detectOutOfScopeFiles,
   detectWaveConflicts,
   patternsOverlap,
-} from '../server/modules/branch-orchestration/conflict-radar.js';
-import { runCloudGitPreflight } from '../server/modules/branch-orchestration/git-preflight.js';
+} from '../server/modules/branch-orchestration/git/conflict-radar.js';
+import { runCloudGitPreflight } from '../server/modules/branch-orchestration/git/preflight.js';
 
 function makeTask(overrides: Partial<BranchTaskCard> = {}): BranchTaskCard {
   const now = '2026-12-23T01:00:00.000Z';
