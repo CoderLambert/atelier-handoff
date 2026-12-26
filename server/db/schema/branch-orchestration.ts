@@ -1,10 +1,10 @@
 /**
  * @file 定义并行分支编排波次与任务卡的 Drizzle 表结构。
  * @implementation 与 v32 SQLite STRICT 迁移逐列及索引一致，通过外键级联关联 projects 与 tickets。
- * @updated 2026-12-23T01:25:00+08:00
+ * @updated 2026-12-25T20:50:00-08:00
  */
-import { index, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
-import { projects } from './session-snapshot.js';
+import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { projects, sessions } from './session-snapshot.js';
 import { tickets } from './tickets.js';
 
 export const branchOrchestrationWaves = sqliteTable(
@@ -19,6 +19,9 @@ export const branchOrchestrationWaves = sqliteTable(
     baseCommit: text('base_commit').notNull(),
     checkpointCommit: text('checkpoint_commit'),
     designDocPath: text('design_doc_path'),
+    coordinatorSessionId: text('coordinator_session_id').references(() => sessions.id, {
+      onDelete: 'set null',
+    }),
     status: text('status').notNull(),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
@@ -57,5 +60,32 @@ export const branchOrchestrationTasks = sqliteTable(
     uniqueIndex('uq_branch_tasks_wave_branch').on(table.waveId, table.branchName),
     index('idx_branch_tasks_wave_status').on(table.waveId, table.status, table.id),
     index('idx_branch_tasks_ticket').on(table.ticketId),
+  ],
+);
+
+export const branchOrchestrationEvents = sqliteTable(
+  'branch_orchestration_events',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    waveId: text('wave_id')
+      .notNull()
+      .references(() => branchOrchestrationWaves.id, { onDelete: 'cascade' }),
+    taskId: text('task_id').references(() => branchOrchestrationTasks.id, {
+      onDelete: 'set null',
+    }),
+    category: text('category').notNull(),
+    kind: text('kind').notNull(),
+    actor: text('actor').notNull(),
+    title: text('title').notNull(),
+    summary: text('summary'),
+    commitSha: text('commit_sha'),
+    logStreamId: text('log_stream_id'),
+    sessionId: text('session_id'),
+    payloadJson: text('payload_json'),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [
+    index('idx_branch_events_wave_id').on(table.waveId, table.id),
+    index('idx_branch_events_wave_task_id').on(table.waveId, table.taskId, table.id),
   ],
 );

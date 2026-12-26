@@ -1,7 +1,7 @@
 /**
  * @file 打开工作台 SQLite 连接并装配 Drizzle 仓储。
  * @implementation 让旧 Store 与全部 Drizzle 仓储共用数据库句柄，以 repos 组合暴露仓储，提供读写事务并按版本顺序登记迁移。
- * @updated 2026-12-07T06:55:00-06:00
+ * @updated 2026-12-25T20:50:00-08:00
  */
 import SQLite from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
@@ -60,6 +60,7 @@ import { applyProjectTickets } from './migrations/apply-project-tickets.js';
 import { applyWorkbenchPlugins } from './migrations/apply-workbench-plugins.js';
 import { applyTrustedHostPlugins } from './migrations/apply-trusted-host-plugins.js';
 import { applyBranchOrchestration } from './migrations/apply-branch-orchestration.js';
+import { applyBranchOrchestrationV22 } from './migrations/apply-branch-orchestration-v22.js';
 import { ticketsRepository } from './repositories/tickets.js';
 import { pluginsRepository } from './repositories/plugins.js';
 import { branchOrchestrationRepository } from './repositories/branch-orchestration.js';
@@ -67,7 +68,7 @@ import { branchOrchestrationRepository } from './repositories/branch-orchestrati
 import type { LegacyDatabase } from './types.js';
 export type { LegacyDatabase };
 
-export const LATEST_SCHEMA_VERSION = 32;
+export const LATEST_SCHEMA_VERSION = 33;
 export type SchemaMigration = { version: number; apply: () => void };
 
 export function openWorkbenchDatabase(path: string) {
@@ -181,6 +182,20 @@ export function openWorkbenchDatabase(path: string) {
       version: 32,
       apply: () => {
         applyBranchOrchestration(native.exec.bind(native));
+      },
+    },
+    {
+      version: 33,
+      apply: () => {
+        const execute = native.exec.bind(native);
+        const cols = native.pragma('table_info(branch_orchestration_waves)') as Array<{
+          name?: string;
+        }>;
+        if (cols.some((c) => c.name === 'coordinator_session_id')) {
+          native.pragma('user_version = 33');
+          return;
+        }
+        applyBranchOrchestrationV22(execute);
       },
     },
   ];

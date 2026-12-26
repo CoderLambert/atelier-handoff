@@ -1,9 +1,9 @@
 /**
  * @file 实现并行分支编排波次与任务卡的类型化 Drizzle SQLite 仓储。
  * @implementation 提供具名波次/任务读写、JSON 字段 Zod 校验还原、跨波次 ID 冲突防护与分支名唯一性错误映射，零手工 SQL。
- * @updated 2026-12-23T05:28:00-08:00
+ * @updated 2026-12-25T20:50:00-08:00
  */
-import { and, asc, desc, eq, ne } from 'drizzle-orm';
+import { and, asc, desc, eq, lt, ne } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
@@ -15,12 +15,18 @@ import {
   executorKindSchema,
   localBindingSchema,
   orchestrationWaveStatusSchema,
+  waveTimelineActorSchema,
+  waveTimelineCategorySchema,
   type BranchTaskCard,
   type BranchTaskStatus,
   type OrchestrationWave,
   type OrchestrationWaveStatus,
+  type WaveTimelineActor,
+  type WaveTimelineCategory,
+  type WaveTimelineEvent,
 } from '#shared/branch-orchestration/index.js';
 import {
+  branchOrchestrationEvents,
   branchOrchestrationTasks,
   branchOrchestrationWaves,
 } from '../schema/branch-orchestration.js';
@@ -41,6 +47,7 @@ function mapWave(row: typeof branchOrchestrationWaves.$inferSelect): Orchestrati
     baseCommit: row.baseCommit,
     checkpointCommit: row.checkpointCommit ?? null,
     designDocPath: row.designDocPath ?? null,
+    coordinatorSessionId: row.coordinatorSessionId ?? null,
     status: orchestrationWaveStatusSchema.parse(row.status),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -92,6 +99,7 @@ export function branchOrchestrationRepository(db: BetterSQLite3Database) {
         baseCommit: wave.baseCommit,
         checkpointCommit: wave.checkpointCommit ?? null,
         designDocPath: wave.designDocPath ?? null,
+        coordinatorSessionId: wave.coordinatorSessionId ?? null,
         status: wave.status,
         createdAt: wave.createdAt,
         updatedAt: wave.updatedAt,
@@ -342,6 +350,129 @@ export function branchOrchestrationRepository(db: BetterSQLite3Database) {
     return result.changes > 0;
   }
 
+  function updateWaveCoordinatorSession(
+    waveId: string,
+    coordinatorSessionId: string | null,
+    updatedAt: string,
+  ): boolean {
+    const result = db
+      .update(branchOrchestrationWaves)
+      .set({ coordinatorSessionId, updatedAt })
+      .where(eq(branchOrchestrationWaves.id, waveId))
+      .run();
+    return result.changes > 0;
+  }
+
+  function mapEvent(row: typeof branchOrchestrationEvents.$inferSelect): WaveTimelineEvent {
+    let payload: Record<string, unknown> | null = null;
+    if (row.payloadJson) {
+      try {
+        const parsed: unknown = JSON.parse(row.payloadJson);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          payload = parsed as Record<string, unknown>;
+        }
+      } catch {
+        payload = null;
+      }
+    }
+    return {
+      id: row.id,
+      waveId: row.waveId,
+      taskId: row.taskId ?? null,
+      category: waveTimelineCategorySchema.parse(row.category),
+      kind: row.kind,
+      actor: waveTimelineActorSchema.parse(row.actor),
+      title: row.title,
+      summary: row.summary ?? null,
+      commitSha: row.commitSha ?? null,
+      logStreamId: row.logStreamId ?? null,
+      sessionId: row.sessionId ?? null,
+      payload,
+      createdAt: row.createdAt,
+    };
+  }
+
+  function appendEvent(input: {
+    readonly waveId: string;
+    readonly taskId?: string | null;
+    readonly category: WaveTimelineCategory;
+    readonly kind: string;
+    readonly actor: WaveTimelineActor;
+    readonly title: string;
+    readonly summary?: string | null;
+    readonly commitSha?: string | null;
+    readonly logStreamId?: string | null;
+    readonly sessionId?: string | null;
+    readonly payload?: Record<string, unknown> | null;
+    readonly createdAt: string;
+  }): WaveTimelineEvent {
+    const inserted = db
+      .insert(branchOrchestrationEvents)
+      .values({
+        waveId: input.waveId,
+        taskId: input.taskId ?? null,
+        category: input.category,
+        kind: input.kind,
+        actor: input.actor,
+        title: input.title,
+        summary: input.summary ?? null,
+        commitSha: input.commitSha ?? null,
+        logStreamId: input.logStreamId ?? null,
+        sessionId: input.sessionId ?? null,
+        payloadJson: input.payload ? JSON.stringify(input.payload) : null,
+        createdAt: input.createdAt,
+      })
+      .returning()
+      .get();
+    return mapEvent(inserted);
+  }
+
+  function listEventsByWave(
+    waveId: string,
+    options?: {
+      readonly taskId?: string;
+      readonly category?: WaveTimelineCategory;
+      readonly beforeId?: number;
+      readonly limit?: number;
+    },
+  ): {
+    readonly events: WaveTimelineEvent[];
+    readonly hasMore: boolean;
+    readonly nextBeforeId: number | null;
+  } {
+    const limit = Math.max(1, Math.min(options?.limit ?? 100, 200));
+    const conditions = [eq(branchOrchestrationEvents.waveId, waveId)];
+    if (options?.taskId) {
+      conditions.push(eq(branchOrchestrationEvents.taskId, options.taskId));
+    }
+    if (options?.category) {
+      conditions.push(eq(branchOrchestrationEvents.category, options.category));
+    }
+    if (
+      options?.beforeId !== undefined &&
+      Number.isInteger(options.beforeId) &&
+      options.beforeId > 0
+    ) {
+      conditions.push(lt(branchOrchestrationEvents.id, options.beforeId));
+    }
+    const rows = db
+      .select()
+      .from(branchOrchestrationEvents)
+      .where(and(...conditions))
+      .orderBy(desc(branchOrchestrationEvents.id))
+      .limit(limit + 1)
+      .all();
+    const hasMore = rows.length > limit;
+    const sliced = hasMore ? rows.slice(0, limit) : rows;
+    const events = sliced.map(mapEvent);
+    const lastEvent = events[events.length - 1];
+    return {
+      events,
+      hasMore,
+      nextBeforeId: hasMore && lastEvent ? lastEvent.id : null,
+    };
+  }
+
   return {
     createWave,
     createWaveWithTasks,
@@ -356,6 +487,9 @@ export function branchOrchestrationRepository(db: BetterSQLite3Database) {
     updateTaskStatus,
     bindTaskTicket,
     deleteTask,
+    updateWaveCoordinatorSession,
+    appendEvent,
+    listEventsByWave,
   };
 }
 

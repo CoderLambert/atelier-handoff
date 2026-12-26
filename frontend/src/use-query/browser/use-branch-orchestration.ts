@@ -45,3 +45,7 @@ export function useActiveBranchWaveSummary(projectId: string, enabled: boolean) 
   });
 }
 export { useSyncCloudSession } from './use-branch-sync-cloud-session';
+export { useBranchWaveTimeline } from './use-branch-wave-timeline';
+export { useAddBranchWaveNote } from './use-add-branch-wave-note';
+export { useOpenBranchCoordinatorSession } from './use-branch-coordinator-session';
+export { useStartBranchParentSync } from './use-start-branch-parent-sync';

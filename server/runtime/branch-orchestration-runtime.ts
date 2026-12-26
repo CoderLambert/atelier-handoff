@@ -1,9 +1,12 @@
 /**
- * @file 装配并行分支编排工作台运行时、通用任务日志流（LogStream）、独立后台调度器、主会话极简 MCP 工具与瞬态 SSE 事件同步。
+ * @file 装配并行分支编排工作台运行时、通用任务日志流（LogStream）、主分支协调会话适配器、独立后台调度器、主会话极简 MCP 工具与瞬态 SSE 事件同步。
  * @implementation 协调 LogStreamService、BranchOrchestrationService、BranchWaveScheduler、Runner MCP 宿主接口、HTTP 路由与优雅停机，保持 server/app.ts 精简并通过既有的 ephemeral SSE 通道广播状态与实时日志增量信标。
- * @updated 2026-12-26T12:20:00+08:00
+ * @updated 2026-12-26T15:30:00+08:00
  */
+import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
+import { emptyDraft, now, type Session } from '#shared/types.js';
+import { createBranchCoordinationRoutes } from '#server/http/branch-orchestration/coordination-routes.js';
 import { createBranchOrchestrationRoutes } from '#server/http/branch-orchestration/routes.js';
 import { createLogStreamRoutes } from '#server/http/log-streams/routes.js';
 import {
@@ -11,6 +14,7 @@ import {
   createBranchWaveScheduler,
   type BranchOrchestrationService,
   type BranchWaveScheduler,
+  type CoordinatorSessionAdapter,
 } from '#server/modules/branch-orchestration/index.js';
 import { readWorktreeRootSettings } from '#server/modules/git/index.js';
 import {
@@ -27,6 +31,59 @@ export interface BranchOrchestrationRuntime {
   readonly mcpHost: BranchOrchestrationToolService;
   readonly route: ReturnType<typeof createBranchOrchestrationRoutes>;
   close(): Promise<void>;
+}
+
+function createStoreCoordinatorSessionAdapter(store: Store): CoordinatorSessionAdapter {
+  return {
+    findReusableSession(projectId, sessionId) {
+      try {
+        const session = store.get('sessions', sessionId);
+        if (session.projectId !== projectId) return null;
+        return { id: session.id, archived: session.status === 'archived' };
+      } catch {
+        return null;
+      }
+    },
+    createSession({ projectId, title, draftText }) {
+      const project = store.get('projects', projectId);
+      const timestamp = now();
+      const session: Session = {
+        id: randomUUID(),
+        projectId: project.id,
+        title: title.trim() || '波次协调会话',
+        status: 'active',
+        sdkSessionId: null,
+        createdAt: timestamp,
+        updatedAt: timestamp,
+        draft: {
+          ...emptyDraft(),
+          mode: 'edit',
+          executionPreference: 'native-v1',
+          text: draftText,
+        },
+      };
+      store.transaction(() => {
+        store.put('sessions', session);
+        store.projectSessionRefs.attach(project.id, session.id, session.createdAt);
+        store.event('session-' + session.id, session.id, 'session.created', {});
+      });
+      return { id: session.id };
+    },
+    updateSessionDraft(sessionId, draftText) {
+      const session = store.get('sessions', sessionId);
+      const timestamp = now();
+      store.transaction(() => {
+        store.put('sessions', {
+          ...session,
+          updatedAt: timestamp,
+          draft: {
+            ...session.draft,
+            text: draftText,
+          },
+        });
+      });
+    },
+  };
 }
 
 export function createBranchOrchestrationRuntime({
@@ -65,6 +122,7 @@ export function createBranchOrchestrationRuntime({
   const service = createBranchOrchestrationService({
     repo: store.repos.branchOrchestration,
     logStreams,
+    coordinatorSessionAdapter: createStoreCoordinatorSessionAdapter(store),
     resolveProjectRoot,
     resolveWorktreeRoot: () => readWorktreeRootSettings(store).effectiveRoot,
     hooks: {
@@ -157,9 +215,10 @@ export function createBranchOrchestrationRuntime({
   if (runner) runner.branchOrchestration = mcpHost;
 
   const logStreamRoute = createLogStreamRoutes(logStreams);
+  const coordinationRoute = createBranchCoordinationRoutes(service);
   const orchestrationRoute = createBranchOrchestrationRoutes(service, { scheduler });
   const route: ReturnType<typeof createBranchOrchestrationRoutes> = (ctx) =>
-    logStreamRoute(ctx) || orchestrationRoute(ctx);
+    logStreamRoute(ctx) || coordinationRoute(ctx) || orchestrationRoute(ctx);
 
   return {
     logStreams,

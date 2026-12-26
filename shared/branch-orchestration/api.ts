@@ -1,7 +1,7 @@
 /**
  * @file 定义并行分支编排服务与 HTTP 接口的请求与响应 Zod 契约。
  * @implementation 供服务端 HTTP 路由、服务层与前端 typed API client 共用，保证波次创建、任务编辑、Preflight 校验与云端批量发射的类型一致。
- * @updated 2026-12-26T12:20:00+08:00
+ * @updated 2026-12-25T20:50:00-08:00
  */
 import { z } from 'zod';
 import { desktopBrowserUrlSchema } from '../desktop/browser.js';
@@ -18,6 +18,9 @@ import {
   orchestrationWaveSchema,
   orchestrationWaveStatusSchema,
   pathConflictSchema,
+  waveTimelineActorSchema,
+  waveTimelineCategorySchema,
+  waveTimelineEventSchema,
 } from './types.js';
 import { cloudSessionLaunchResultItemSchema } from '../desktop/cloud-sessions.js';
 
@@ -85,6 +88,20 @@ export const mergeMatrixEntrySchema = z.looseObject({
 });
 export type MergeMatrixEntry = z.infer<typeof mergeMatrixEntrySchema>;
 
+export const taskVerificationTriageKindSchema = z.enum([
+  'sub_branch',
+  'likely_baseline',
+  'unknown',
+]);
+export type TaskVerificationTriageKind = z.infer<typeof taskVerificationTriageKindSchema>;
+
+export const taskVerificationTriageSchema = z.looseObject({
+  kind: taskVerificationTriageKindSchema,
+  reasons: z.array(z.string()),
+  referencedOutsidePaths: z.array(z.string()),
+});
+export type TaskVerificationTriage = z.infer<typeof taskVerificationTriageSchema>;
+
 export const taskVerificationSnapshotSchema = z.looseObject({
   taskId: z.string(),
   waveId: z.string(),
@@ -95,6 +112,7 @@ export const taskVerificationSnapshotSchema = z.looseObject({
   lockfileChanged: z.boolean(),
   commandResults: z.array(verificationCommandResultSchema),
   failedCommand: verificationCommandResultSchema.optional(),
+  triage: taskVerificationTriageSchema.optional(),
   error: z.string().optional(),
   startedAt: z.string(),
   finishedAt: z.string().optional(),
@@ -116,12 +134,46 @@ export const waveDryRunSnapshotSchema = z.looseObject({
 });
 export type WaveDryRunSnapshot = z.infer<typeof waveDryRunSnapshotSchema>;
 
+export const parentSyncStatusSchema = z.looseObject({
+  parentHead: z.string(),
+  outdatedTaskIds: z.array(z.string()),
+});
+export type ParentSyncStatus = z.infer<typeof parentSyncStatusSchema>;
+
+export const parentSyncBranchResultSchema = z.looseObject({
+  taskId: z.string(),
+  branchName: z.string(),
+  ok: z.boolean(),
+  alreadyUpToDate: z.boolean().optional(),
+  mergedCommit: z.string().optional(),
+  pushed: z.boolean().optional(),
+  conflictedFiles: z.array(z.string()),
+  reverifyStreamId: z.string().optional(),
+  error: z.string().optional(),
+});
+export type ParentSyncBranchResult = z.infer<typeof parentSyncBranchResultSchema>;
+
+export const waveParentSyncSnapshotSchema = z.looseObject({
+  waveId: z.string(),
+  streamId: z.string(),
+  status: logStreamStatusSchema,
+  parentBranch: z.string(),
+  parentHead: z.string().optional(),
+  results: z.array(parentSyncBranchResultSchema),
+  error: z.string().optional(),
+  startedAt: z.string(),
+  finishedAt: z.string().optional(),
+});
+export type WaveParentSyncSnapshot = z.infer<typeof waveParentSyncSnapshotSchema>;
+
 export const branchWaveDetailSchema = z.looseObject({
   wave: orchestrationWaveSchema,
   tasks: z.array(branchTaskCardSchema),
   conflicts: z.array(pathConflictSchema),
   taskVerifications: z.record(z.string(), taskVerificationSnapshotSchema).optional(),
   latestDryRun: waveDryRunSnapshotSchema.nullable().optional(),
+  parentSyncStatus: parentSyncStatusSchema.nullable().optional(),
+  latestParentSync: waveParentSyncSnapshotSchema.nullable().optional(),
 });
 export type BranchWaveDetail = z.infer<typeof branchWaveDetailSchema>;
 
@@ -435,3 +487,62 @@ export const syncCloudSessionRequestSchema = z.strictObject({
   sessionUrl: desktopBrowserUrlSchema.optional(),
 });
 export type SyncCloudSessionRequest = z.infer<typeof syncCloudSessionRequestSchema>;
+
+export const listWaveTimelineResponseSchema = z.looseObject({
+  waveId: z.string(),
+  events: z.array(waveTimelineEventSchema),
+  hasMore: z.boolean(),
+  nextBeforeId: z.int().positive().nullable().optional(),
+});
+export type ListWaveTimelineResponse = z.infer<typeof listWaveTimelineResponseSchema>;
+
+export const createWaveTimelineNoteRequestSchema = z.strictObject({
+  taskId: z.string().trim().min(1).max(128).nullable().optional(),
+  category: waveTimelineCategorySchema.default('coordination'),
+  actor: waveTimelineActorSchema.default('user'),
+  title: z.string().trim().min(1).max(240),
+  summary: z.string().trim().max(4_000).nullable().optional(),
+  tag: z.enum(['baseline_issue', 'sub_branch_issue', 'note']).optional(),
+});
+export type CreateWaveTimelineNoteRequest = z.infer<typeof createWaveTimelineNoteRequestSchema>;
+
+export const createWaveTimelineNoteResponseSchema = z.looseObject({
+  event: waveTimelineEventSchema,
+});
+export type CreateWaveTimelineNoteResponse = z.infer<typeof createWaveTimelineNoteResponseSchema>;
+
+export const openCoordinatorSessionRequestSchema = z.strictObject({
+  taskId: z.string().trim().min(1).max(128).optional(),
+  streamId: z.string().trim().min(1).max(128).optional(),
+  note: z.string().trim().max(4_000).optional(),
+});
+export type OpenCoordinatorSessionRequest = z.infer<typeof openCoordinatorSessionRequestSchema>;
+
+export const openCoordinatorSessionResponseSchema = z.looseObject({
+  sessionId: z.string(),
+  reused: z.boolean(),
+  parentBranch: z.string(),
+  currentBranch: z.string().nullable().optional(),
+  onParentBranch: z.boolean(),
+  parentHead: z.string().optional(),
+  draftText: z.string(),
+  detail: branchWaveDetailSchema,
+});
+export type OpenCoordinatorSessionResponse = z.infer<typeof openCoordinatorSessionResponseSchema>;
+
+export const startSyncParentRequestSchema = z.strictObject({
+  taskIds: z.array(z.string().trim().min(1)).max(24).optional(),
+  remoteName: z.string().trim().min(1).max(128).optional(),
+  pushRemote: z.boolean().default(true),
+  reverifyAfterSync: z.boolean().default(false),
+});
+export type StartSyncParentRequest = z.infer<typeof startSyncParentRequestSchema>;
+
+export const startSyncParentResponseSchema = z.looseObject({
+  waveId: z.string(),
+  streamId: z.string(),
+  alreadyRunning: z.boolean(),
+  stream: logStreamMetaSchema,
+  detail: branchWaveDetailSchema,
+});
+export type StartSyncParentResponse = z.infer<typeof startSyncParentResponseSchema>;
