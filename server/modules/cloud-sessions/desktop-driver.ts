@@ -5,7 +5,7 @@
  */
 import type { DesktopBrowserToolName } from '#shared/desktop/browser.js';
 import { callDesktopBrowser } from '#server/infra/desktop/browser.js';
-import type { CloudSessionBrowserDriver, CloudSessionDriverCall } from './launcher.js';
+import type { CloudSessionBrowserDriver, CloudSessionDriverCall } from './types.js';
 
 const WRITE_BROWSER_TOOLS: ReadonlySet<DesktopBrowserToolName> = new Set([
   'browser_type',

@@ -24,7 +24,7 @@ import { geminiWebProvider } from '#server/modules/cloud-sessions/providers.js';
 import type {
   CloudSessionBrowserDriver,
   CloudSessionDriverCall,
-} from '#server/modules/cloud-sessions/launcher.js';
+} from '#server/modules/cloud-sessions/index.js';
 
 const execFileAsync = promisify(execFile);
 
