@@ -10,12 +10,12 @@ import {
   type InstalledExternalPlugin,
   type PluginClientDiagnostics,
 } from '@shared/plugins';
-import { hostToastStore, type HostToastStore } from '@components/ui/toast-store';
-import { pluginSurfaceRegistry, type PluginSurfaceRegistry } from '../surfaces/surface-store';
-import { crossPluginBus, type CrossPluginBus } from './cross-plugin-bus';
-import { hostFileViewerRegistry, type FileViewerRegistry } from './file-viewer-registry';
+import { hostToastStore } from '@components/ui/toast-store';
+import { pluginSurfaceRegistry } from '../surfaces/surface-store';
+import { crossPluginBus } from './cross-plugin-bus';
+import { hostFileViewerRegistry } from './file-viewer-registry';
 import { buildTrustedAssetUrl, DEFAULT_DEACTIVATE_TIMEOUT_MS } from './loader-helpers';
-import { trustedPluginRegistry, type TrustedPluginContributionRegistry } from './slot-registry';
+import { trustedPluginRegistry } from './slot-registry';
 import {
   runTrustedPluginLoad,
   runTrustedPluginUnload,
@@ -44,7 +44,7 @@ import {
   type TrustedPluginSyncInput,
   type TrustedPluginSyncTarget,
 } from './trusted-loader/types';
-import { pluginStreamingWsClient, type PluginStreamingWsClient } from './ws-client';
+import { pluginStreamingWsClient } from './ws-client';
 
 export { buildTrustedAssetUrl };
 export type { TrustedModuleImporter, TrustedPluginSyncInput, TrustedPluginSyncTarget };
@@ -62,13 +62,12 @@ export class TrustedHostPluginLoader {
 
   constructor(options?: TrustedHostPluginLoaderOptions) {
     this.regs = {
-      registry: (options?.registry ?? trustedPluginRegistry) as TrustedPluginContributionRegistry,
-      surfaceRegistry: (options?.surfaceRegistry ?? pluginSurfaceRegistry) as PluginSurfaceRegistry,
-      fileViewerRegistry: (options?.fileViewerRegistry ??
-        hostFileViewerRegistry) as FileViewerRegistry,
-      toastStore: (options?.toastStore ?? hostToastStore) as HostToastStore,
-      wsClient: (options?.wsClient ?? pluginStreamingWsClient) as PluginStreamingWsClient,
-      crossBus: (options?.crossBus ?? crossPluginBus) as CrossPluginBus,
+      registry: options?.registry ?? trustedPluginRegistry,
+      surfaceRegistry: options?.surfaceRegistry ?? pluginSurfaceRegistry,
+      fileViewerRegistry: options?.fileViewerRegistry ?? hostFileViewerRegistry,
+      toastStore: options?.toastStore ?? hostToastStore,
+      wsClient: options?.wsClient ?? pluginStreamingWsClient,
+      crossBus: options?.crossBus ?? crossPluginBus,
     };
     this.importModule = options?.importModule ?? defaultImporter;
     this.onRequestReload = options?.onRequestReload ?? defaultReload;

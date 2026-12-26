@@ -167,9 +167,8 @@ export function runTrustedPluginUnload(params: {
   const entry = params.active.get(pluginId);
   if (!entry) return Promise.resolve();
   params.active.delete(pluginId);
-  entry.disposables.dispose();
-  params.notifyStateChange();
   cleanupTrustedPluginResources(regs, pluginId, entry.disposables);
+  params.notifyStateChange();
 
   const task = runBoundedDeactivate(entry.module, params.deactivateTimeoutMs).finally(() => {
     if (params.unloading.get(pluginId) === task) params.unloading.delete(pluginId);
