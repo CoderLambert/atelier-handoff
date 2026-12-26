@@ -1,7 +1,7 @@
 /**
  * @file 检查桌面宿主、运行时及共享契约的静态模块边界。
  * @implementation 解析导入与重导出，报告 desktop/host、shared、server/modules 循环依赖、shared/actions 纯声明白名单及三级行数治理（>400 软提示 / >800 棘轮基线 / >1200 强制上限，支持 --report 与 --self-test）。
- * @updated 2026-12-26T04:19:00-08:00
+ * @updated 2026-12-26T07:13:00-08:00
  */
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
@@ -64,17 +64,8 @@ export const DECLARATIVE_LINE_LIMIT_EXEMPTIONS: readonly RegExp[] = [
  */
 export const LEGACY_LARGE_FILE_LIMITS: Readonly<Record<string, number>> = {
   'desktop/browser/controller-core.mts': 956,
-  'frontend/src/app/plugins/host-sdk/trusted-loader.ts': 1179,
-  'frontend/src/app/plugins/workbench/workbench-shell.tsx': 1331,
   'frontend/src/components/code/code-editor-monaco.tsx': 1130,
   'frontend/src/components/code/extensions/emmet.ts': 1517,
-  'frontend/src/features/chat/genui/genui.stories.tsx': 1014,
-  'frontend/src/features/chat/genui/registry.tsx': 1121,
-  'frontend/src/features/inspector/settings/plugins/external-plugin-manager.tsx': 1298,
-  'frontend/src/features/terminal/terminal-client.ts': 913,
-  'server/modules/gateway/service.ts': 984,
-  'server/modules/runs/mcp-tools/terminal-tools.ts': 888,
-  'server/modules/terminal/quick-commands.ts': 820,
 };
 
 const FILE_LINE_LIMITS: Readonly<Record<string, number>> = {
@@ -82,7 +73,7 @@ const FILE_LINE_LIMITS: Readonly<Record<string, number>> = {
   'shared/types.ts': 300,
   'server/infra/agent/agent.ts': 850,
   'server/infra/skills/package-execution.ts': 320,
-  'server/modules/terminal/manager.ts': 820,
+  'server/modules/terminal/manager.ts': 40,
   'server/modules/gateway/search.ts': 60,
   'server/modules/search/hosted.ts': 40,
   'server/modules/search/router.ts': 500,
@@ -845,7 +836,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       'dead regex shared/types.ts must be removed',
     );
     // FILE_LINE_LIMITS governed file should skip soft warnings when within its limit
-    const governedOk = evaluateLineLimit('server/modules/terminal/manager.ts', 500);
+    const governedOk = evaluateLineLimit('server/infra/agent/agent.ts', 500);
     assert.equal(governedOk.error, undefined);
     assert.equal(governedOk.softWarning, undefined);
     assert.equal(governedOk.tier, 'governed');
