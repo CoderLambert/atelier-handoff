@@ -131,7 +131,6 @@ export function useMonacoModelSync({
     editorRef,
     hydratedModelsRef,
     lspHandleRef,
-    modelPath,
     modelUri,
     monacoInstance,
     monacoRef,

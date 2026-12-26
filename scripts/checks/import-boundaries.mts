@@ -397,7 +397,11 @@ export interface LineLimitEvaluation {
   tier?: 'governed' | 'hard' | 'ratchet' | 'info';
 }
 
-export function evaluateLineLimit(file: string, lines: number): LineLimitEvaluation {
+export function evaluateLineLimit(
+  file: string,
+  lines: number,
+  legacyLimits: Readonly<Record<string, number>> = LEGACY_LARGE_FILE_LIMITS,
+): LineLimitEvaluation {
   if (Object.hasOwn(FILE_LINE_LIMITS, file)) {
     const governedLimit = FILE_LINE_LIMITS[file];
     if (governedLimit !== undefined && lines > governedLimit) {
@@ -429,8 +433,8 @@ export function evaluateLineLimit(file: string, lines: number): LineLimitEvaluat
     return {};
   }
 
-  if (Object.hasOwn(LEGACY_LARGE_FILE_LIMITS, file)) {
-    const baseline = LEGACY_LARGE_FILE_LIMITS[file];
+  if (Object.hasOwn(legacyLimits, file)) {
+    const baseline = legacyLimits[file];
     if (baseline !== undefined && lines > baseline) {
       return {
         error: `${file}: ${lines} lines exceeds the ${baseline}-line legacy ratchet baseline.`,
@@ -855,6 +859,24 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
 
     // All Wave 1 & Wave 2 legacy large files have been split; ratchet baseline is now empty.
     assert.equal(Object.keys(LEGACY_LARGE_FILE_LIMITS).length, 0);
+
+    // Exercise legacy ratchet branch with a synthetic baseline map
+    const syntheticLegacyLimits = { 'server/modules/demo/legacy.ts': 950 };
+    const legacyWithinBaseline = evaluateLineLimit(
+      'server/modules/demo/legacy.ts',
+      950,
+      syntheticLegacyLimits,
+    );
+    assert.equal(legacyWithinBaseline.error, undefined);
+    assert.equal(legacyWithinBaseline.tier, 'ratchet');
+
+    const legacyOverBaseline = evaluateLineLimit(
+      'server/modules/demo/legacy.ts',
+      951,
+      syntheticLegacyLimits,
+    );
+    assert.ok(legacyOverBaseline.error?.includes('950-line legacy ratchet baseline'));
+    assert.equal(legacyOverBaseline.tier, 'ratchet');
 
     console.log('Import boundaries self-test passed.');
   } else if (process.argv.includes('--report')) {
