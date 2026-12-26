@@ -1,7 +1,7 @@
 /**
  * @file 编排云端 Web 会话的一键打开、语义注入、预填/自动发送及批量错峰启动。
  * @implementation 复用桌面内置浏览器多标签与 CDP 无障碍快照协议；遇登录墙停止等待人工接管，遇前端改版定位失败则降级返回剪贴板兜底状态。
- * @updated 2026-12-25T10:15:00-08:00
+ * @updated 2026-12-25T18:42:00-08:00
  */
 import type { DesktopBrowserToolName } from '#shared/desktop/browser.js';
 import { isOriginAllowed, type CloudSessionProvider } from './providers.js';
@@ -204,6 +204,155 @@ function isControlAlreadyActive(line: string | undefined): boolean {
   return line.includes('[selected]') || line.includes('[pressed]') || line.includes('[checked]');
 }
 
+function matchesAnyPattern(
+  line: string | undefined,
+  patterns: readonly RegExp[] | undefined,
+): boolean {
+  if (!line || !patterns?.length) return false;
+  // Strip textbox draft value="..." so user prompts quoting "问问 Gemini"/"Ask Gemini" do not spoof mode detection.
+  const labelOnly = line.replace(/\bvalue="(?:[^"\\]|\\.)*"/g, '');
+  return patterns.some((pattern) => pattern.test(labelOnly));
+}
+
+const MAX_TASK_SWITCH_ROUNDS = 3;
+
+async function ensureTaskModeActive(params: {
+  driver: CloudSessionBrowserDriver;
+  tabId: string;
+  provider: CloudSessionProvider;
+  maxInitialAttempts: number;
+  pollIntervalMs: number;
+  signal?: AbortSignal;
+}): Promise<{
+  confirmed: boolean;
+  latestUrl?: string;
+  locatedInput?: { ref?: string; line?: string; latestUrl?: string };
+}> {
+  const { driver, tabId, provider, maxInitialAttempts, pollIntervalMs, signal } = params;
+  const queries = provider.taskModeFindQueries;
+  if (!queries?.length) return { confirmed: true };
+
+  let latestUrl: string | undefined;
+
+  for (let round = 0; round < MAX_TASK_SWITCH_ROUNDS; round += 1) {
+    const toggle = await findFirstRefWithRetries(
+      driver,
+      tabId,
+      queries,
+      round === 0 ? Math.max(maxInitialAttempts, 6) : 2,
+      pollIntervalMs,
+      signal,
+    );
+    latestUrl = toggle.latestUrl ?? latestUrl;
+    if (latestUrl && provider.isAuthWallUrl(latestUrl)) {
+      return { confirmed: false, latestUrl };
+    }
+
+    if (!toggle.ref) {
+      // Toggle absent (e.g., already inside an active task composer); only confirm if input explicitly matches task mode.
+      const fallbackInput = await findFirstRefWithRetries(
+        driver,
+        tabId,
+        provider.inputFindQueries,
+        1,
+        Math.min(pollIntervalMs, 250),
+        signal,
+      );
+      latestUrl = fallbackInput.latestUrl ?? latestUrl;
+      if (latestUrl && provider.isAuthWallUrl(latestUrl)) {
+        return { confirmed: false, latestUrl };
+      }
+      if (
+        !matchesAnyPattern(fallbackInput.line, provider.chatModeInputPatterns) &&
+        matchesAnyPattern(fallbackInput.line, provider.taskModeInputPatterns)
+      ) {
+        return { confirmed: true, latestUrl, locatedInput: fallbackInput };
+      }
+      return { confirmed: false, latestUrl };
+    }
+
+    let toggleActive = isControlAlreadyActive(toggle.line);
+    if (!toggleActive) {
+      try {
+        await driver.invoke({ name: 'browser_click', tabId, args: { target: toggle.ref } }, signal);
+      } catch (error) {
+        if (!isStalePageRefError(error)) throw error;
+        const retried = await findFirstRefWithRetries(
+          driver,
+          tabId,
+          queries,
+          2,
+          pollIntervalMs,
+          signal,
+        );
+        latestUrl = retried.latestUrl ?? latestUrl;
+        if (latestUrl && provider.isAuthWallUrl(latestUrl)) {
+          return { confirmed: false, latestUrl };
+        }
+        if (!retried.ref) continue;
+        if (!isControlAlreadyActive(retried.line)) {
+          try {
+            await driver.invoke(
+              { name: 'browser_click', tabId, args: { target: retried.ref } },
+              signal,
+            );
+          } catch (retryError) {
+            if (isStalePageRefError(retryError)) continue;
+            throw retryError;
+          }
+        }
+      }
+      await defaultSleep(Math.min(pollIntervalMs, 400), signal);
+
+      // Re-verify toggle state after clicking before allowing any text injection or submission.
+      const verifiedToggle = await findFirstRefWithRetries(
+        driver,
+        tabId,
+        queries,
+        2,
+        Math.min(pollIntervalMs, 250),
+        signal,
+      );
+      latestUrl = verifiedToggle.latestUrl ?? latestUrl;
+      if (latestUrl && provider.isAuthWallUrl(latestUrl)) {
+        return { confirmed: false, latestUrl };
+      }
+      toggleActive = isControlAlreadyActive(verifiedToggle.line);
+    }
+
+    const inputSnap = await findFirstRefWithRetries(
+      driver,
+      tabId,
+      provider.inputFindQueries,
+      2,
+      Math.min(pollIntervalMs, 250),
+      signal,
+    );
+    latestUrl = inputSnap.latestUrl ?? latestUrl;
+    if (latestUrl && provider.isAuthWallUrl(latestUrl)) {
+      return { confirmed: false, latestUrl };
+    }
+
+    if (matchesAnyPattern(inputSnap.line, provider.chatModeInputPatterns)) {
+      // Textbox is still explicitly plain Chat mode (e.g. "问问 Gemini"); retry switching.
+      if (round + 1 < MAX_TASK_SWITCH_ROUNDS) {
+        await defaultSleep(Math.min(pollIntervalMs, 300), signal);
+      }
+      continue;
+    }
+
+    if (toggleActive || matchesAnyPattern(inputSnap.line, provider.taskModeInputPatterns)) {
+      return { confirmed: true, latestUrl, locatedInput: inputSnap };
+    }
+
+    if (round + 1 < MAX_TASK_SWITCH_ROUNDS) {
+      await defaultSleep(Math.min(pollIntervalMs, 300), signal);
+    }
+  }
+
+  return { confirmed: false, latestUrl };
+}
+
 export function parseSnapshotFirstRef(text: string): string | undefined {
   if (text.includes('(no matching elements)')) return undefined;
   for (const line of text.split('\n')) {
@@ -313,71 +462,56 @@ export async function launchCloudSession(
   }
 
   let taskModeSwitched = false;
+  let prelocatedInput: { ref?: string; line?: string; latestUrl?: string } | undefined;
   const requiresTaskModeSwitch =
     sessionKind === 'task' && Boolean(provider.taskModeFindQueries?.length);
-  if (requiresTaskModeSwitch && provider.taskModeFindQueries) {
-    const taskToggleAttempts = Math.max(maxInputAttempts, 6);
-    let taskToggle = await findFirstRefWithRetries(
+  if (requiresTaskModeSwitch) {
+    const taskModeCheck = await ensureTaskModeActive({
       driver,
       tabId,
-      provider.taskModeFindQueries,
-      taskToggleAttempts,
+      provider,
+      maxInitialAttempts: maxInputAttempts,
       pollIntervalMs,
       signal,
-    );
-    if (taskToggle.ref) {
-      if (isControlAlreadyActive(taskToggle.line)) {
-        taskModeSwitched = true;
-      } else {
-        try {
-          await driver.invoke(
-            {
-              name: 'browser_click',
-              tabId,
-              args: { target: taskToggle.ref },
-            },
-            signal,
-          );
-          taskModeSwitched = true;
-        } catch (error) {
-          if (!isStalePageRefError(error)) throw error;
-          taskToggle = await findFirstRefWithRetries(
-            driver,
-            tabId,
-            provider.taskModeFindQueries,
-            2,
-            pollIntervalMs,
-            signal,
-          );
-          if (taskToggle.ref) {
-            if (!isControlAlreadyActive(taskToggle.line)) {
-              await driver.invoke(
-                {
-                  name: 'browser_click',
-                  tabId,
-                  args: { target: taskToggle.ref },
-                },
-                signal,
-              );
-            }
-            taskModeSwitched = true;
-          }
-        }
-        if (taskModeSwitched) {
-          await defaultSleep(Math.min(pollIntervalMs, 400), signal);
-        }
+    });
+    taskModeSwitched = taskModeCheck.confirmed;
+    prelocatedInput = taskModeCheck.locatedInput;
+    if (!taskModeSwitched) {
+      const checkedUrl = taskModeCheck.latestUrl ?? landedUrl;
+      if (provider.isAuthWallUrl(checkedUrl)) {
+        return {
+          branchName,
+          providerId: provider.id,
+          status: 'needs_human_auth',
+          tabId,
+          currentUrl: checkedUrl,
+          promptText,
+          message: `页面已跳转至 ${provider.displayName} 登录或验证页，请先人工接管。`,
+        };
       }
+      return {
+        branchName,
+        providerId: provider.id,
+        status: 'fallback_clipboard',
+        tabId,
+        currentUrl: checkedUrl,
+        sessionUrl: provider.extractSessionUrl(checkedUrl),
+        promptText,
+        message: `未能在 ${provider.displayName} 确认切换到「任务」模式（当前可能仍处于「对话」模式），已中止注入与发送以防误入对话模式，请手动切至「任务」模式后粘贴或重试。`,
+      };
     }
   }
 
-  const located = await findFirstRefWithRetries(
-    driver,
-    tabId,
-    provider.inputFindQueries,
-    maxInputAttempts,
-    pollIntervalMs,
-    signal,
-  );
+  const located = prelocatedInput?.ref
+    ? prelocatedInput
+    : await findFirstRefWithRetries(
+        driver,
+        tabId,
+        provider.inputFindQueries,
+        maxInputAttempts,
+        pollIntervalMs,
+        signal,
+      );
   const currentUrl = located.latestUrl ?? landedUrl;
 
   if (provider.isAuthWallUrl(currentUrl)) {
@@ -389,6 +523,19 @@ export async function launchCloudSession(
       currentUrl,
       promptText,
       message: `页面已跳转至 ${provider.displayName} 登录或验证页，请先人工接管。`,
+    };
+  }
+
+  if (requiresTaskModeSwitch && matchesAnyPattern(located.line, provider.chatModeInputPatterns)) {
+    return {
+      branchName,
+      providerId: provider.id,
+      status: 'fallback_clipboard',
+      tabId,
+      currentUrl,
+      sessionUrl: provider.extractSessionUrl(currentUrl),
+      promptText,
+      message: `检测到 ${provider.displayName} 输入框仍处于「对话」模式，已中止注入与发送，请手动切至「任务」模式后粘贴或重试。`,
     };
   }
 
@@ -451,23 +598,7 @@ export async function launchCloudSession(
       currentUrl: urlAfterType,
       sessionUrl: provider.extractSessionUrl(urlAfterType),
       promptText,
-      message:
-        requiresTaskModeSwitch && !taskModeSwitched
-          ? `未能在 ${provider.displayName} 定位「任务」切换按钮（当前可能仍处于「对话」模式），已预填 Prompt，请手动切至「任务」模式后再发送。`
-          : `已在 ${provider.displayName}${taskModeSwitched ? '（已切至任务模式）' : ''}新标签预填任务 Prompt，确认模型与上下文后即可发送。`,
-    };
-  }
-
-  if (requiresTaskModeSwitch && !taskModeSwitched) {
-    return {
-      branchName,
-      providerId: provider.id,
-      status: 'prefilled',
-      tabId,
-      currentUrl: urlAfterType,
-      sessionUrl: provider.extractSessionUrl(urlAfterType),
-      promptText,
-      message: `未能在 ${provider.displayName} 切换到「任务」模式（防止误发至无终端权限的「对话」模式），已预填 Prompt 并暂停自动发送，请手动切至「任务」模式后再发送。`,
+      message: `已在 ${provider.displayName}${taskModeSwitched ? '（已切至任务模式）' : ''}新标签预填任务 Prompt，确认模型与上下文后即可发送。`,
     };
   }
 

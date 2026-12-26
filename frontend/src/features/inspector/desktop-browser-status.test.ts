@@ -1,7 +1,7 @@
 /**
  * @file 验证桌面浏览器状态推导与原生槽位几何遮挡监听边界。
  * @implementation 覆盖 deriveDesktopBrowserStatus 全部状态分支、boundsEqual 去重、rectsIntersect 矩形相交以及 observeNativeBrowserSlot 浮层重定位与兄弟滚动容器响应。
- * @updated 2026-12-23T01:25:00+08:00
+ * @updated 2026-12-25T19:30:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -216,6 +216,10 @@ test('observeNativeBrowserSlot reacts to overlay style repositioning and sibling
 
     querySelector(_selector: string): FakeElement | null {
       return null;
+    }
+
+    querySelectorAll(_selector: string): FakeElement[] {
+      return [];
     }
   }
 

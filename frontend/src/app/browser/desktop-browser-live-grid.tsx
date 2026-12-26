@@ -1,10 +1,19 @@
 /**
  * @file 桌面浏览器多宫格实时槽位渲染组件。
  * @implementation 负责渲染 1×1/2×1/2×2 实时标签格、分支任务控制徽章、单任务轮询刷新、卡片定位与人工控制移交按钮。
- * @updated 2026-12-25T08:50:00-08:00
+ * @updated 2026-12-25T19:12:00-08:00
  */
 import { useState, type RefObject } from 'react';
-import { Bot, ExternalLink, GitBranch, Globe, RotateCw, X } from 'lucide-react';
+import {
+  Bot,
+  ExternalLink,
+  GitBranch,
+  Globe,
+  Maximize2,
+  Minimize2,
+  RotateCw,
+  X,
+} from 'lucide-react';
 import type { ActiveWaveTaskSummary } from '@shared/branch-orchestration';
 import type { DesktopBrowserState } from '@shared/desktop/browser';
 type DesktopBrowserTab = DesktopBrowserState['tabs'][number];
@@ -23,6 +32,7 @@ export interface DesktopBrowserLiveGridProps {
   readonly liveGridTabs: readonly DesktopBrowserTab[];
   readonly activeTabId?: string;
   readonly agentTabId?: string;
+  readonly maximizedTabId?: string | null;
   readonly tasksByTabId: Readonly<Record<string, ActiveWaveTaskSummary>>;
   readonly disabled: boolean;
   readonly busy: boolean;
@@ -30,6 +40,7 @@ export interface DesktopBrowserLiveGridProps {
   readonly onSelectTab: (tabId: string) => void;
   readonly onOpenTaskCard: (task: ActiveWaveTaskSummary) => void;
   readonly onToggleControl: (tab: DesktopBrowserTab, controlled: boolean) => void;
+  readonly onToggleMaximize: (tabId: string) => void;
   readonly onCloseTab: (tab: DesktopBrowserTab) => void;
 }
 
@@ -43,6 +54,7 @@ export function DesktopBrowserLiveGrid({
   liveGridTabs,
   activeTabId,
   agentTabId,
+  maximizedTabId,
   tasksByTabId,
   disabled,
   busy,
@@ -50,6 +62,7 @@ export function DesktopBrowserLiveGrid({
   onSelectTab,
   onOpenTaskCard,
   onToggleControl,
+  onToggleMaximize,
   onCloseTab,
 }: DesktopBrowserLiveGridProps) {
   const { t } = useUiTranslation('browser');
@@ -59,9 +72,10 @@ export function DesktopBrowserLiveGrid({
   return (
     <div
       className="desktop-browser-slot"
-      data-grid={effectiveGridLayout === '1x1' ? undefined : effectiveGridLayout}
-      data-grid-cols={effectiveGridLayout === '1x1' ? undefined : gridCols}
-      data-grid-rows={effectiveGridLayout === '1x1' ? undefined : gridRows}
+      data-maximized={maximizedTabId ? 'true' : undefined}
+      data-grid={maximizedTabId || effectiveGridLayout === '1x1' ? undefined : effectiveGridLayout}
+      data-grid-cols={maximizedTabId || effectiveGridLayout === '1x1' ? undefined : gridCols}
+      data-grid-rows={maximizedTabId || effectiveGridLayout === '1x1' ? undefined : gridRows}
       ref={slotRef}
       aria-label={ariaLabel}
     >
@@ -193,6 +207,32 @@ export function DesktopBrowserLiveGrid({
                     : tabControlled
                       ? t('control.return')
                       : t('control.take')}
+                </Button>
+                <Button
+                  type="button"
+                  size="icon-xs"
+                  variant={maximizedTabId === tab.id ? 'secondary' : 'ghost'}
+                  className="desktop-browser-live-cell-icon"
+                  aria-pressed={maximizedTabId === tab.id}
+                  aria-label={t(
+                    maximizedTabId === tab.id
+                      ? 'branchWaves.slot.restore'
+                      : 'branchWaves.slot.maximize',
+                    { title: model.primaryLabel },
+                  )}
+                  title={t(
+                    maximizedTabId === tab.id
+                      ? 'branchWaves.slot.restoreHint'
+                      : 'branchWaves.slot.maximizeHint',
+                  )}
+                  disabled={disabled}
+                  onClick={() => onToggleMaximize(tab.id)}
+                >
+                  {maximizedTabId === tab.id ? (
+                    <Minimize2 aria-hidden="true" />
+                  ) : (
+                    <Maximize2 aria-hidden="true" />
+                  )}
                 </Button>
                 <Button
                   type="button"
