@@ -11,8 +11,8 @@ import type {
   CloudTaskPollResult,
   OrchestrationWave,
 } from '../shared/branch-orchestration/index.js';
-import { createBranchWaveScheduler } from '../server/modules/branch-orchestration/scheduler.js';
-import { classifyBrowserPollError } from '../server/modules/branch-orchestration/cloud-watcher.js';
+import { createBranchWaveScheduler } from '../server/modules/branch-orchestration/scheduler/scheduler.js';
+import { classifyBrowserPollError } from '../server/modules/branch-orchestration/cloud/watcher-snapshot.js';
 
 function makeWave(overrides: Partial<OrchestrationWave> = {}): OrchestrationWave {
   const now = '2026-12-23T00:00:00.000Z';

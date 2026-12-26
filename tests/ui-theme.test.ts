@@ -1,13 +1,14 @@
 /**
  * @file 验证界面多套主题皮肤切换与存储逻辑。
- * @implementation 验证黑曜工作室、工坊经典、暖纸书卷、冰川冷白、晨曦蔷薇与深空墨夜等主题类型解析、默认值、桌面 profile 持久化与 IPC 契约。
- * @updated 2026-11-23T14:50:00+08:00
+ * @implementation 验证黑曜工作室、工坊经典、暖纸书卷、冰川冷白、晨曦蔷薇与深空墨夜等主题类型解析、默认值、桌面 profile 持久化与 IPC 契约，并通过 readResolvedCss 校验拆分后的完整主题样式表。
+ * @updated 2026-12-26T07:15:00-06:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 import {
   allUiThemes,
   defaultUiTheme,
@@ -24,6 +25,7 @@ import {
   DesktopUiThemePreferences,
   loadDesktopUiTheme,
 } from '../desktop/host/preferences/theme.mjs';
+import { readResolvedCss } from '../frontend/src/test-utils/read-resolved-css.js';
 
 async function withProfile(run: (directory: string) => Promise<void>): Promise<void> {
   const directory = await mkdtemp(join(tmpdir(), 'atelier-ui-theme-'));
@@ -48,8 +50,10 @@ test('theme service resolves valid themes and falls back to default', () => {
   assert.equal(allUiThemes.length, 6);
 });
 
-test('native window background colors match every theme in the renderer stylesheet', async () => {
-  const stylesheet = await readFile(new URL('../frontend/src/styles.css', import.meta.url), 'utf8');
+test('native window background colors match every theme in the renderer stylesheet', () => {
+  const stylesheet = readResolvedCss(
+    fileURLToPath(new URL('../frontend/src/styles.css', import.meta.url)),
+  );
   assert.deepEqual(Object.keys(uiThemeBackgroundColors), [...allUiThemes]);
   for (const theme of allUiThemes) {
     const color = stylesheet.match(

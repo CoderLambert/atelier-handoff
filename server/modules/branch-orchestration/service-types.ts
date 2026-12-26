@@ -1,10 +1,17 @@
 /**
  * @file 分支编排服务的依赖接口、内部轮询选项与公共工具函数。
- * @implementation 定义 BranchOrchestrationServiceDeps、PollCloudTasksInternalOptions、可取消休眠 sleepWithAbort、默认父分支基线解析与云端发射状态映射，供 service 及各子域协调模块共享。
- * @updated 2026-12-26T02:45:00-06:00
+ * @implementation 定义 BranchOrchestrationServiceDeps、WaveVerificationCoordinatorDeps、PollCloudTasksInternalOptions、可取消休眠 sleepWithAbort、默认父分支基线解析与云端发射状态映射，供 service 及各子域协调模块共享。
+ * @updated 2026-12-26T15:10:00+08:00
  */
 import { AppError } from '#shared/errors.js';
-import type { BranchTaskStatus, GitPreflightResult } from '#shared/branch-orchestration/index.js';
+import type {
+  BranchTaskStatus,
+  BranchWaveDetail,
+  GitPreflightResult,
+  OrchestrationWave,
+  SendCloudTaskFollowUpRequest,
+  SendCloudTaskFollowUpResponse,
+} from '#shared/branch-orchestration/index.js';
 import type { CloudSessionLaunchResultItem } from '#shared/desktop/cloud-sessions.js';
 import type { BranchOrchestrationRepository } from '#server/db/repositories/branch-orchestration.js';
 import { LocalGit } from '#server/modules/git/index.js';
@@ -13,7 +20,7 @@ import type {
   CloudSessionBrowserDriver,
   LaunchCloudSessionRequest,
 } from '#server/modules/cloud-sessions/index.js';
-import type { CoordinatorSessionAdapter } from './coordinator-session.js';
+import type { CoordinatorSessionAdapter } from './wave/coordinator-session.js';
 
 export const LAUNCHABLE_CLOUD_TASK_STATUSES: ReadonlySet<BranchTaskStatus> = new Set([
   'draft',
@@ -53,6 +60,25 @@ export interface BranchOrchestrationServiceDeps {
   };
   readonly nowMs?: () => number;
   readonly now?: () => string;
+}
+
+export interface WaveVerificationCoordinatorDeps {
+  readonly repo: Omit<BranchOrchestrationRepository, 'listActiveWaves'>;
+  readonly logStreams?: LogStreamService;
+  readonly requireProjectRoot: (projectId: string) => string;
+  readonly requireWorktreeRoot: () => string;
+  readonly requireWave: (projectId: string, waveId: string) => OrchestrationWave;
+  readonly buildWaveDetail: (wave: OrchestrationWave) => BranchWaveDetail;
+  readonly sendTaskFollowUp: (
+    projectId: string,
+    waveId: string,
+    taskId: string,
+    input: SendCloudTaskFollowUpRequest,
+    signal?: AbortSignal,
+  ) => Promise<SendCloudTaskFollowUpResponse>;
+  readonly withHeavyOp: <T>(projectId: string, fn: () => Promise<T>) => Promise<T>;
+  readonly onMutation?: (projectId: string, waveId: string, reason: string) => void;
+  readonly now: () => string;
 }
 
 export interface PollCloudTasksInternalOptions {

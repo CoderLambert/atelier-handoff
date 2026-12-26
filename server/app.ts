@@ -1,7 +1,7 @@
 /**
  * @file 组装 Atelier 运行时并注册 HTTP 领域路由。
  * @implementation 装配运行时用例及存储，透传本机自动化令牌，协调请求、连接和关停。开发重启前检查写请求、活动终端和运行，并预留关停状态。
- * @updated 2026-12-26T01:26:00-06:00
+ * @updated 2026-12-26T07:32:00-06:00
  */
 import { randomBytes } from 'node:crypto';
 import { realpath } from 'node:fs/promises';
@@ -36,7 +36,7 @@ import {
 import { createAdvisorService } from './modules/advisors/index.js';
 import { createSkillScope } from './modules/skills/scope.js';
 import { TerminalManager, defaultQuickCommandsStore } from './modules/terminal/index.js';
-import { createTerminalUpgradeRoute } from './modules/terminal/transport.js';
+import { createTerminalUpgradeRoute } from '#server/http/terminal/ws-transport.js';
 import { PermissionService } from './infra/agent/permissions.js';
 import { pickProjectDirectory } from './infra/attachments/project-picker.js';
 import { createRuntimeGateway } from './runtime/gateway-runtime.js';

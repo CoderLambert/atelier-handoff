@@ -19,7 +19,7 @@ import { formatTelegramHtml, hasRichMarkdown } from '../desktop/channels/telegra
 import { TelegramAdapter } from '../desktop/channels/telegram/adapter.mjs';
 import { ChannelServerClient } from '../desktop/channels/server-client.mjs';
 import { transcribeVoiceWithGemini } from '../server/modules/channels/voice-transcribe.js';
-import { testVoiceSttConnection, transcribeAudio } from '../server/modules/voice/transcribe.js';
+import { testVoiceSttConnection, transcribeAudio } from '../server/modules/voice/stt/transcribe.js';
 
 test('formatTelegramHtml safely converts Markdown, tables, and rules via markdown-it', () => {
   const md = [

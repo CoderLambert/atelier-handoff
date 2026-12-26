@@ -1,0 +1,206 @@
+/**
+ * @file 定义多套主题覆写与 Tailwind @theme inline 语义映射。
+ * @implementation 通过 :root[data-theme] 切换 classic、parchment、nordic、rose 与 midnight 主题变量，并向 Tailwind 暴露语义颜色类。
+ * @updated 2026-12-26T07:15:00-06:00
+ */
+:root[data-theme='classic'] {
+  --ui-background: var(--ui-theme-classic-background);
+  --ui-foreground: var(--ui-theme-classic-foreground);
+  --ui-card: var(--ui-theme-classic-card);
+  --ui-sidebar: var(--ui-theme-classic-sidebar);
+  --ui-muted: var(--ui-theme-classic-muted);
+  --ui-muted-foreground: var(--ui-theme-classic-muted-foreground);
+  --ui-secondary: var(--ui-theme-classic-secondary);
+  --ui-secondary-foreground: var(--ui-theme-classic-secondary-foreground);
+  --ui-accent: var(--ui-theme-classic-accent);
+  --ui-accent-foreground: var(--ui-theme-classic-accent-foreground);
+  --ui-selected: var(--ui-theme-classic-selected);
+  --ui-selected-foreground: var(--ui-theme-classic-selected-foreground);
+  --ui-primary: var(--ui-theme-classic-primary);
+  --ui-primary-foreground: var(--ui-theme-classic-primary-foreground);
+  --ui-primary-hover: var(--ui-theme-classic-primary-hover);
+  --ui-primary-active: var(--ui-theme-classic-primary-active);
+  --ui-border: var(--ui-theme-classic-border);
+  --ui-border-subtle: var(--ui-theme-classic-border-subtle);
+  --ui-input: var(--ui-theme-classic-input);
+  --ui-ring: var(--ui-theme-classic-ring);
+  --ui-scrim: var(--ui-theme-classic-scrim);
+  --ui-shadow: var(--ui-theme-classic-shadow);
+  --ui-shadow-overlay: var(--ui-theme-classic-shadow-overlay);
+  --ui-success: var(--ui-theme-classic-success);
+  --ui-success-soft: var(--ui-theme-classic-success-soft);
+  --ui-success-border: var(--ui-theme-classic-success-border);
+  --ui-warning: var(--ui-theme-classic-warning);
+  --ui-warning-soft: var(--ui-theme-classic-warning-soft);
+  --ui-warning-border: var(--ui-theme-classic-warning-border);
+}
+
+:root[data-theme='parchment'] {
+  --ui-background: var(--ui-theme-parchment-background);
+  --ui-foreground: var(--ui-theme-parchment-foreground);
+  --ui-card: var(--ui-theme-parchment-card);
+  --ui-sidebar: var(--ui-theme-parchment-sidebar);
+  --ui-muted: var(--ui-theme-parchment-muted);
+  --ui-muted-foreground: var(--ui-theme-parchment-muted-foreground);
+  --ui-secondary: var(--ui-theme-parchment-secondary);
+  --ui-secondary-foreground: var(--ui-theme-parchment-secondary-foreground);
+  --ui-accent: var(--ui-theme-parchment-accent);
+  --ui-accent-foreground: var(--ui-theme-parchment-accent-foreground);
+  --ui-selected: var(--ui-theme-parchment-selected);
+  --ui-selected-foreground: var(--ui-theme-parchment-selected-foreground);
+  --ui-primary: var(--ui-theme-parchment-primary);
+  --ui-primary-foreground: var(--ui-theme-parchment-primary-foreground);
+  --ui-primary-hover: var(--ui-theme-parchment-primary-hover);
+  --ui-primary-active: var(--ui-theme-parchment-primary-active);
+  --ui-border: var(--ui-theme-parchment-border);
+  --ui-border-subtle: var(--ui-theme-parchment-border-subtle);
+  --ui-input: var(--ui-theme-parchment-input);
+  --ui-ring: var(--ui-theme-parchment-ring);
+  --ui-scrim: var(--ui-theme-parchment-scrim);
+  --ui-shadow: var(--ui-theme-parchment-shadow);
+  --ui-shadow-overlay: var(--ui-theme-parchment-shadow-overlay);
+  --ui-success: var(--ui-theme-warm-success);
+  --ui-success-soft: var(--ui-theme-warm-success-soft);
+  --ui-success-border: var(--ui-theme-warm-success-border);
+  --ui-warning: var(--ui-theme-warm-warning);
+  --ui-warning-soft: var(--ui-theme-warm-warning-soft);
+  --ui-warning-border: var(--ui-theme-warm-warning-border);
+}
+
+:root[data-theme='nordic'] {
+  --ui-background: var(--ui-theme-nordic-background);
+  --ui-foreground: var(--ui-theme-nordic-foreground);
+  --ui-card: var(--ui-theme-nordic-card);
+  --ui-sidebar: var(--ui-theme-nordic-sidebar);
+  --ui-muted: var(--ui-theme-nordic-muted);
+  --ui-muted-foreground: var(--ui-theme-nordic-muted-foreground);
+  --ui-secondary: var(--ui-theme-nordic-secondary);
+  --ui-secondary-foreground: var(--ui-theme-nordic-secondary-foreground);
+  --ui-accent: var(--ui-theme-nordic-accent);
+  --ui-accent-foreground: var(--ui-theme-nordic-accent-foreground);
+  --ui-selected: var(--ui-theme-nordic-selected);
+  --ui-selected-foreground: var(--ui-theme-nordic-selected-foreground);
+  --ui-primary: var(--ui-theme-nordic-primary);
+  --ui-primary-foreground: var(--ui-theme-nordic-primary-foreground);
+  --ui-primary-hover: var(--ui-theme-nordic-primary-hover);
+  --ui-primary-active: var(--ui-theme-nordic-primary-active);
+  --ui-border: var(--ui-theme-nordic-border);
+  --ui-border-subtle: var(--ui-theme-nordic-border-subtle);
+  --ui-input: var(--ui-theme-nordic-input);
+  --ui-ring: var(--ui-theme-nordic-ring);
+  --ui-scrim: var(--ui-theme-nordic-scrim);
+  --ui-shadow: var(--ui-theme-nordic-shadow);
+  --ui-shadow-overlay: var(--ui-theme-nordic-shadow-overlay);
+}
+
+:root[data-theme='rose'] {
+  --ui-background: var(--ui-theme-rose-background);
+  --ui-foreground: var(--ui-theme-rose-foreground);
+  --ui-card: var(--ui-theme-rose-card);
+  --ui-sidebar: var(--ui-theme-rose-sidebar);
+  --ui-muted: var(--ui-theme-rose-muted);
+  --ui-muted-foreground: var(--ui-theme-rose-muted-foreground);
+  --ui-secondary: var(--ui-theme-rose-secondary);
+  --ui-secondary-foreground: var(--ui-theme-rose-secondary-foreground);
+  --ui-accent: var(--ui-theme-rose-accent);
+  --ui-accent-foreground: var(--ui-theme-rose-accent-foreground);
+  --ui-selected: var(--ui-theme-rose-selected);
+  --ui-selected-foreground: var(--ui-theme-rose-selected-foreground);
+  --ui-primary: var(--ui-theme-rose-primary);
+  --ui-primary-foreground: var(--ui-theme-rose-primary-foreground);
+  --ui-primary-hover: var(--ui-theme-rose-primary-hover);
+  --ui-primary-active: var(--ui-theme-rose-primary-active);
+  --ui-border: var(--ui-theme-rose-border);
+  --ui-border-subtle: var(--ui-theme-rose-border-subtle);
+  --ui-input: var(--ui-theme-rose-input);
+  --ui-ring: var(--ui-theme-rose-ring);
+  --ui-scrim: var(--ui-theme-rose-scrim);
+  --ui-shadow: var(--ui-theme-rose-shadow);
+  --ui-shadow-overlay: var(--ui-theme-rose-shadow-overlay);
+  --ui-info: var(--ui-theme-rose-info);
+  --ui-info-soft: var(--ui-theme-rose-info-soft);
+  --ui-success: var(--ui-theme-rose-success);
+  --ui-success-soft: var(--ui-theme-rose-success-soft);
+  --ui-success-border: var(--ui-theme-rose-success-border);
+  --ui-warning: var(--ui-theme-rose-warning);
+  --ui-warning-soft: var(--ui-theme-rose-warning-soft);
+  --ui-warning-border: var(--ui-theme-rose-warning-border);
+  --ui-destructive: var(--ui-theme-rose-destructive);
+  --ui-destructive-soft: var(--ui-theme-rose-destructive-soft);
+  --ui-destructive-border: var(--ui-theme-rose-destructive-border);
+}
+
+:root[data-theme='midnight'] {
+  color-scheme: dark;
+  --ui-background: var(--ui-theme-midnight-background);
+  --ui-foreground: var(--ui-theme-midnight-foreground);
+  --ui-card: var(--ui-theme-midnight-card);
+  --ui-sidebar: var(--ui-theme-midnight-sidebar);
+  --ui-muted: var(--ui-theme-midnight-muted);
+  --ui-muted-foreground: var(--ui-theme-midnight-muted-foreground);
+  --ui-secondary: var(--ui-theme-midnight-secondary);
+  --ui-secondary-foreground: var(--ui-theme-midnight-secondary-foreground);
+  --ui-accent: var(--ui-theme-midnight-accent);
+  --ui-accent-foreground: var(--ui-theme-midnight-accent-foreground);
+  --ui-selected: var(--ui-theme-midnight-selected);
+  --ui-selected-foreground: var(--ui-theme-midnight-selected-foreground);
+  --ui-primary: var(--ui-theme-midnight-primary);
+  --ui-primary-foreground: var(--ui-theme-midnight-primary-foreground);
+  --ui-primary-hover: var(--ui-theme-midnight-primary-hover);
+  --ui-primary-active: var(--ui-theme-midnight-primary-active);
+  --ui-border: var(--ui-theme-midnight-border);
+  --ui-border-subtle: var(--ui-theme-midnight-border-subtle);
+  --ui-input: var(--ui-theme-midnight-input);
+  --ui-ring: var(--ui-theme-midnight-ring);
+  --ui-scrim: var(--ui-theme-midnight-scrim);
+  --ui-shadow: var(--ui-theme-midnight-shadow);
+  --ui-shadow-overlay: var(--ui-theme-midnight-shadow-overlay);
+  --ui-info: var(--ui-theme-midnight-info);
+  --ui-info-soft: var(--ui-theme-midnight-info-soft);
+  --ui-success: var(--ui-theme-midnight-success);
+  --ui-success-soft: var(--ui-theme-midnight-success-soft);
+  --ui-success-border: var(--ui-theme-midnight-success-border);
+  --ui-warning: var(--ui-theme-midnight-warning);
+  --ui-warning-soft: var(--ui-theme-midnight-warning-soft);
+  --ui-warning-border: var(--ui-theme-midnight-warning-border);
+  --ui-destructive: var(--ui-theme-midnight-destructive);
+  --ui-destructive-soft: var(--ui-theme-midnight-destructive-soft);
+  --ui-destructive-border: var(--ui-theme-midnight-destructive-border);
+  --ui-destructive-foreground: var(--ui-theme-midnight-destructive-foreground);
+}
+
+@theme inline {
+  --color-background: var(--ui-background);
+  --color-foreground: var(--ui-foreground);
+  --color-card: var(--ui-card);
+  --color-card-foreground: var(--ui-card-foreground);
+  --color-popover: var(--ui-popover);
+  --color-popover-foreground: var(--ui-popover-foreground);
+  --color-sidebar: var(--ui-sidebar);
+  --color-sidebar-foreground: var(--ui-sidebar-foreground);
+  --color-muted: var(--ui-muted);
+  --color-muted-foreground: var(--ui-muted-foreground);
+  --color-secondary: var(--ui-secondary);
+  --color-secondary-foreground: var(--ui-secondary-foreground);
+  --color-accent: var(--ui-accent);
+  --color-accent-foreground: var(--ui-accent-foreground);
+  --color-selected: var(--ui-selected);
+  --color-selected-foreground: var(--ui-selected-foreground);
+  --color-primary: var(--ui-primary);
+  --color-primary-foreground: var(--ui-primary-foreground);
+  --color-primary-hover: var(--ui-primary-hover);
+  --color-primary-active: var(--ui-primary-active);
+  --color-border: var(--ui-border);
+  --color-border-subtle: var(--ui-border-subtle);
+  --color-input: var(--ui-input);
+  --color-ring: var(--ui-ring);
+  --color-info: var(--ui-info);
+  --color-info-soft: var(--ui-info-soft);
+  --color-success: var(--ui-success);
+  --color-success-soft: var(--ui-success-soft);
+  --color-warning: var(--ui-warning);
+  --color-warning-soft: var(--ui-warning-soft);
+  --color-destructive: var(--ui-destructive);
+  --color-destructive-soft: var(--ui-destructive-soft);
+  --color-destructive-foreground: var(--ui-destructive-foreground);
+}

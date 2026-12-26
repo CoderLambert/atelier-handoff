@@ -1,13 +1,12 @@
 /**
  * @file stdio LSP 客户端的协议常量、请求取消原语、能力声明构造与结果归一化辅助模块。
  * @implementation 封装 LSP 诊断/位置/悬停结果的 1-based 归一化、基于 CancellationTokenSource 与 AbortSignal 的超时/取消包装以及客户端 initialize capabilities 声明。
- * @updated 2026-12-26T02:25:00-06:00
+ * @updated 2026-12-26T08:15:00-06:00
  */
 import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CancellationTokenSource, type MessageConnection } from 'vscode-jsonrpc/node';
 import type {
-  ClientCapabilities,
   Diagnostic as ProtocolDiagnostic,
   Hover as ProtocolHover,
   Location as ProtocolLocation,
@@ -301,110 +300,4 @@ export function awaitWithAbort<T>(promise: Promise<T>, signal?: AbortSignal): Pr
   });
 }
 
-export function buildClientCapabilities(): ClientCapabilities {
-  return {
-    workspace: {
-      applyEdit: true,
-      workspaceEdit: {
-        documentChanges: true,
-        resourceOperations: ['create'],
-      },
-      executeCommand: { dynamicRegistration: false },
-      configuration: true,
-      workspaceFolders: true,
-      didChangeWatchedFiles: {
-        dynamicRegistration: true,
-        relativePatternSupport: true,
-      },
-      diagnostics: {
-        refreshSupport: true,
-      },
-    },
-    textDocument: {
-      synchronization: {
-        didSave: true,
-        dynamicRegistration: false,
-      },
-      publishDiagnostics: {
-        relatedInformation: false,
-      },
-      diagnostic: {
-        dynamicRegistration: false,
-      },
-      definition: {
-        linkSupport: true,
-      },
-      typeDefinition: {
-        dynamicRegistration: true,
-        linkSupport: true,
-      },
-      implementation: {
-        dynamicRegistration: true,
-        linkSupport: true,
-      },
-      references: {},
-      documentHighlight: {
-        dynamicRegistration: true,
-      },
-      hover: {
-        dynamicRegistration: true,
-        contentFormat: ['markdown', 'plaintext'],
-      },
-      documentSymbol: {
-        hierarchicalDocumentSymbolSupport: true,
-      },
-      colorProvider: {
-        dynamicRegistration: true,
-      },
-      completion: {
-        dynamicRegistration: true,
-        contextSupport: true,
-        completionItem: {
-          snippetSupport: true,
-          documentationFormat: ['markdown', 'plaintext'],
-          resolveSupport: {
-            properties: ['documentation', 'detail', 'additionalTextEdits'],
-          },
-        },
-      },
-      signatureHelp: {
-        contextSupport: true,
-        signatureInformation: {
-          documentationFormat: ['markdown', 'plaintext'],
-          parameterInformation: {
-            labelOffsetSupport: true,
-          },
-        },
-      },
-      codeAction: {
-        codeActionLiteralSupport: {
-          codeActionKind: {
-            valueSet: [
-              'quickfix',
-              'refactor',
-              'refactor.extract',
-              'refactor.inline',
-              'refactor.rewrite',
-              'source',
-              'source.organizeImports',
-              'source.organizeImports.ts',
-              'source.removeUnusedImports.ts',
-              'source.sortImports.ts',
-              'source.fixAll',
-              'source.fixAll.ts',
-            ],
-          },
-        },
-        isPreferredSupport: true,
-        dataSupport: true,
-        resolveSupport: {
-          properties: ['edit'],
-        },
-      },
-      formatting: {},
-      rename: {
-        prepareSupport: true,
-      },
-    },
-  };
-}
+export { buildClientCapabilities } from './client-capabilities.js';

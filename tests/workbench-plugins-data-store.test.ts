@@ -1,7 +1,7 @@
 /**
  * @file 验证 Phase 1 插件隔离持久化数据目录底座（路径隔离、符号链接与越权拦截、磁盘配额、Worker 环境注入、优雅退出与卸载清理）。
  * @implementation 覆盖 plugin-data-paths、createPluginHostPluginDataAdapter、ExternalPluginWorkerHost 的真实子进程 node:sqlite WAL 读写与 onShutdown 优雅关闭，以及 installer clearData 生命周期。
- * @updated 2026-12-19T10:40:00-08:00
+ * @updated 2026-12-26T07:25:00-06:00
  */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -17,7 +17,7 @@ import {
   resolvePluginDataRoot,
   resolvePluginDataScopeDir,
 } from '#server/modules/plugins/index.js';
-import { createPluginHostPluginDataAdapter } from '#server/runtime/plugin-data-adapter.js';
+import { createPluginHostPluginDataAdapter } from '#server/modules/plugins/index.js';
 import { Store } from '../server/store.js';
 
 function createTempDir(prefix: string): string {

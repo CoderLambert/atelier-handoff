@@ -1,7 +1,7 @@
 /**
  * @file 验证宿主 Ripgrep（`rg --json`）搜索引擎的参数安全、UTF-8 列号换算、截断终止与缺失降级。
  * @implementation 使用纯函数断言与受控 mock 可执行脚本覆盖真实子进程 NDJSON 解析、CJK 字节偏移换算、flag 注入防护、`maxMatches` 截断及 `ENOENT` 回退。
- * @updated 2026-12-21T08:46:00-08:00
+ * @updated 2026-12-26T07:25:00-06:00
  */
 import assert from 'node:assert/strict';
 import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -13,7 +13,7 @@ import {
   parseRipgrepJsonLine,
   runRipgrepSearch,
   utf8ByteOffsetToCharIndex,
-} from '#server/runtime/ripgrep-search.js';
+} from '#server/infra/search/ripgrep-search.js';
 
 test('buildRipgrepArgs isolates flag-like queries after -- and formats globs safely', () => {
   const args = buildRipgrepArgs({
