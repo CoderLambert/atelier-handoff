@@ -565,7 +565,7 @@ test('SRP naming guard rejects compound "-and-" source files across core and plu
     'frontend/src/features/demo/use-vim-mode.ts': 'export const vim = true;',
   });
   const srpErrors = errors.filter((error) => error.includes('Single Responsibility Principle'));
-  assert.equal(srpErrors.length, 3, srpErrors.join('\n'));
+  assert.equal(srpErrors.length, 4, srpErrors.join('\n'));
   assert.ok(srpErrors.some((error) => error.includes('use-vim-and-nav.ts')));
   assert.ok(srpErrors.some((error) => error.includes('foo-and-bar.ts')));
   assert.ok(srpErrors.some((error) => error.includes('state-and-ipc.ts')));
