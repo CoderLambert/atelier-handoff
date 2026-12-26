@@ -5,20 +5,18 @@
  */
 
 import {
-  MAX_HISTORY_ENTRIES,
   type ApiEndpoint,
   type CollectionIndexPayload,
   type CollectionRunStreamChunk,
   type CollectionRunSummary,
   type CollectionSummary,
-  type CookieJarEntry,
   type HistoryEntry,
   type HttpResponseRecord,
   type WorkspaceCliTool,
   type WorkspaceSnapshot,
 } from '../../shared/types.js';
 import type { LoadTestSummary } from '../../shared/load-test.js';
-import { extractAuthSecret, stripSecretsFromEnvs } from './storage-helpers.js';
+import { stripSecretsFromEnvs } from './storage-helpers.js';
 import type {
   ApiStudioStoreController,
   ImportPreviewResult,

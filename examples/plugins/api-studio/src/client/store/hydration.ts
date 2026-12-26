@@ -18,7 +18,6 @@ import {
   type CollectionIndexPayload,
   type CookieJarEntry,
   type CollectionSummary,
-  type DataModelIndexItem,
   type HistoryEntry,
   type MockServerState,
   type PersistedPluginState,
@@ -26,7 +25,6 @@ import {
   type WorkspaceBootstrapPayload,
   type WorkspaceSnapshot,
   type WsEventPayload,
-  type WsFrameRecord,
   type WsSessionState,
 } from '../../shared/types.js';
 import {
@@ -43,7 +41,6 @@ import { materializeEndpointForCase } from '../../shared/cases.js';
 import {
   createDefaultEnvironment,
   createScratchTab,
-  indexItemToStubEndpoint,
   sanitizeCollectionsForStorage,
   scopeForProject,
   stripSecretsFromEnvs,

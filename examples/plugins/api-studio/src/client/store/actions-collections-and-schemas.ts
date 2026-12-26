@@ -11,17 +11,11 @@ import {
   type ApiDataModel,
   type ApiEndpoint,
   type CollectionIndexPayload,
-  type CollectionSummary,
   type DataModelIndexItem,
-  type EndpointIndexItem,
   type SchemaUsageRef,
 } from '../../shared/types.js';
 import { inferSchemaRootType, rewriteSchemaRefs } from '../../shared/data-models.js';
-import {
-  createScratchTab,
-  indexItemToStubEndpoint,
-  summaryToCollection,
-} from './storage-helpers.js';
+import { createScratchTab } from './storage-helpers.js';
 import type {
   ApiStudioStoreController,
   SchemaTabState,

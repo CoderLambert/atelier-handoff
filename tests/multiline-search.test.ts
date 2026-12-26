@@ -1,14 +1,13 @@
 /**
  * @file 回归测试：验证工作区多行搜索与多行替换在 Ripgrep、Worker 回退搜索、替换引擎与前端多行输入控件四层的端到端行为。
  * @implementation 覆盖 buildRipgrepArgs(--multiline/--crlf)、parseRipgrepJsonLine 多行预览提取、search-utils.mjs 多行查找/替换（LF+CRLF）以及 WorkspaceSearchSurface textarea 静态契约。
- * @updated 2026-12-26T03:42:00-06:00
+ * @updated 2026-12-26T01:57:00-08:00
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
 import { buildRipgrepArgs, parseRipgrepJsonLine } from '#server/runtime/ripgrep-search.js';
-// @ts-expect-error -- worker ESM utility module has no ambient .d.ts
 import {
   buildSearchRegex,
   findAllContentMatches,

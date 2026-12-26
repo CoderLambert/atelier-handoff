@@ -3,7 +3,7 @@
  * @implementation 直接复用 shared/security/url-guard.ts 单源判定算法，保证所有插件出站 HTTP/WebSocket 与云元数据拦截策略与宿主完全等价。
  * @updated 2026-12-26T03:28:00-06:00
  */
-import { isCloudMetadataIpOrHost, isIpLiteralHost } from '../../security/url-guard.js';
+import { isCloudMetadataIpOrHost, isIpLiteralHost } from '../worker-url-guard.js';
 
 export { isIpLiteralHost };
 

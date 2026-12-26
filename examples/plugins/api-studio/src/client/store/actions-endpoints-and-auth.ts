@@ -8,9 +8,6 @@ import {
   createEmptyEndpoint,
   type ApiCollection,
   type ApiEndpoint,
-  type CollectionSummary,
-  type CookieJarEntry,
-  type EndpointIndexItem,
   type SharedRequestDefaults,
   type WorkspaceSnapshot,
 } from '../../shared/types.js';
@@ -20,7 +17,7 @@ import {
   materializeEndpointForCase,
   upsertEndpointCase,
 } from '../../shared/cases.js';
-import { createScratchTab, extractAuthSecret, indexItemToStubEndpoint } from './storage-helpers.js';
+import { createScratchTab, extractAuthSecret } from './storage-helpers.js';
 import type {
   ApiStudioStoreController,
   RequestTabState,

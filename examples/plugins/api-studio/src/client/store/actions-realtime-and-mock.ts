@@ -6,8 +6,6 @@
 
 import {
   type ApiCollection,
-  type CollectionSummary,
-  type KeyValueRow,
   type MockServerState,
   type SseSessionState,
   type WsFrameRecord,
