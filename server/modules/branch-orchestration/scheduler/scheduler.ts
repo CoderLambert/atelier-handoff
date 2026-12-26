@@ -1,23 +1,26 @@
 /**
- * @file 实现并行分支编排工作台的独立后台任务调度器（BranchWaveScheduler）与有效事件门控。
- * @implementation 按 15s->30s 分层动态退避自动轮询活跃云端任务，隔离高负载验证/合并并跳过后台 git fetch；冷启动首测起算分场景 stalled（9m/3m），区分人工接管暂停与标签失联自愈，4 类指纹去重发射 ActionableEvent 并仅在状态变更时通知瞬态 SSE。
- * @updated 2026-12-26T01:24:00-06:00
+ * @file 实现并行分支编排工作台的独立后台任务调度器（BranchWaveScheduler）。
+ * @implementation 按 15s->30s 分层动态退避自动轮询活跃云端任务，隔离高负载验证/合并并跳过后台 git fetch；委托 poll-processor 与 summary-events 完成结果判定、卡死检测、去重事件记录与活跃摘要聚合。
+ * @updated 2026-12-26T15:35:00+08:00
  */
-import { randomUUID } from 'node:crypto';
 import type {
   ActionableEvent,
-  ActionableEventKind,
   ActiveBranchWaveSummaryResponse,
-  ActiveWaveSummary,
-  ActiveWaveTaskSummary,
   BranchTaskCard,
   BranchTaskRuntimeMeta,
   BranchTaskStatus,
-  CloudTaskPollResult,
   OrchestrationWave,
 } from '#shared/branch-orchestration/index.js';
 import type { BranchOrchestrationRepository } from '#server/db/repositories/branch-orchestration.js';
 import type { BranchOrchestrationService } from '../service.js';
+import { processCloudTaskPollResult } from './poll-processor.js';
+import {
+  buildActiveWaveSummary,
+  countProjectAttention,
+  ensureTaskRuntimeTracker,
+  getTaskRuntimeMeta,
+  type TaskRuntimeTracker,
+} from './summary-events.js';
 
 export const DEFAULT_ACTIVE_POLL_INTERVAL_MS = 15_000;
 export const DEFAULT_BACKOFF_POLL_INTERVAL_MS = 30_000;
@@ -34,28 +37,6 @@ const SCHEDULABLE_STATUSES: ReadonlySet<BranchTaskStatus> = new Set([
   'needs_human_auth',
   'prefilled',
 ]);
-
-const ATTENTION_STATUSES: ReadonlySet<BranchTaskStatus> = new Set([
-  'needs_approval',
-  'needs_human_auth',
-  'ready_for_verify',
-  'failed',
-  'needs_human_review',
-]);
-
-interface TaskRuntimeTracker {
-  boundTabId?: string;
-  firstObservedAtMs: number;
-  lastProgressAtMs: number;
-  lastDigest?: string;
-  lastStatus?: BranchTaskStatus;
-  lastCommit?: string;
-  stalled: boolean;
-  stalledSince: string | null;
-  pausedByHuman: boolean;
-  tabDetached: boolean;
-  lastError: string | null;
-}
 
 export interface BranchWaveSchedulerOptions {
   readonly repo: Pick<BranchOrchestrationRepository, 'listActiveWaves' | 'listTasksByWave'>;
@@ -105,72 +86,17 @@ export function createBranchWaveScheduler(options: BranchWaveSchedulerOptions) {
   let activeTickPromise: Promise<void> | null = null;
   let activeAbort: AbortController | null = null;
 
-  function ensureTracker(task: BranchTaskCard): TaskRuntimeTracker {
-    const existing = taskRuntime.get(task.id);
-    const currentTabId = task.cloudBinding?.tabId;
-    if (existing) {
-      if (existing.tabDetached && currentTabId && currentTabId !== existing.boundTabId) {
-        existing.tabDetached = false;
-        existing.pausedByHuman = false;
-        existing.lastError = null;
-        existing.stalled = false;
-        existing.stalledSince = null;
-        existing.boundTabId = currentTabId;
-        existing.lastProgressAtMs = nowMs();
-      } else if (currentTabId && !existing.boundTabId) {
-        existing.boundTabId = currentTabId;
-      }
-      return existing;
-    }
-    const now = nowMs();
-    const created: TaskRuntimeTracker = {
-      boundTabId: currentTabId,
-      firstObservedAtMs: now,
-      lastProgressAtMs: now,
-      lastStatus: task.status,
-      lastCommit: task.gitState?.latestCommit,
-      stalled: false,
-      stalledSince: null,
-      pausedByHuman: false,
-      tabDetached: false,
-      lastError: null,
-    };
-    taskRuntime.set(task.id, created);
-    return created;
-  }
+  const pollProcessorCtx = {
+    taskRuntime,
+    emittedFingerprints,
+    eventsByProject,
+    nowMs,
+    stalledWithStopButtonMs,
+    stalledFrozenMs,
+  };
 
   function getRuntimeMeta(taskId: string): BranchTaskRuntimeMeta {
-    const tracker = taskRuntime.get(taskId);
-    if (!tracker) {
-      return {
-        stalled: false,
-        stalledSince: null,
-        pausedByHuman: false,
-        tabDetached: false,
-        lastError: null,
-      };
-    }
-    return {
-      stalled: tracker.stalled,
-      stalledSince: tracker.stalledSince,
-      pausedByHuman: tracker.pausedByHuman,
-      tabDetached: tracker.tabDetached,
-      lastError: tracker.lastError,
-    };
-  }
-
-  function countAttention(projectId: string): number {
-    const waves = options.repo.listActiveWaves().filter((w) => w.projectId === projectId);
-    let count = 0;
-    for (const wave of waves) {
-      for (const task of options.repo.listTasksByWave(wave.id)) {
-        const meta = getRuntimeMeta(task.id);
-        if (ATTENTION_STATUSES.has(task.status) || meta.stalled) {
-          count += 1;
-        }
-      }
-    }
-    return count;
+    return getTaskRuntimeMeta(taskRuntime, taskId);
   }
 
   function emitChanged(projectId: string, waveId: string | undefined, reason: string): void {
@@ -178,40 +104,8 @@ export function createBranchWaveScheduler(options: BranchWaveSchedulerOptions) {
       projectId,
       waveId,
       reason,
-      unacknowledgedEventCount: countAttention(projectId),
+      unacknowledgedEventCount: countProjectAttention(options.repo, taskRuntime, projectId),
     });
-  }
-
-  function recordActionableEvent(
-    wave: OrchestrationWave,
-    task: BranchTaskCard,
-    kind: ActionableEventKind,
-    fingerprintKey: string,
-    message: string,
-  ): boolean {
-    const fingerprint = `${task.id}:${kind}:${fingerprintKey}`;
-    if (emittedFingerprints.has(fingerprint)) return false;
-    emittedFingerprints.add(fingerprint);
-    if (emittedFingerprints.size > 2_000) {
-      const oldest = emittedFingerprints.values().next().value;
-      if (oldest !== undefined) emittedFingerprints.delete(oldest);
-    }
-    const list = eventsByProject.get(wave.projectId) ?? [];
-    list.push({
-      id: randomUUID(),
-      fingerprint,
-      kind,
-      projectId: wave.projectId,
-      waveId: wave.id,
-      taskId: task.id,
-      branchName: task.branchName,
-      title: task.title,
-      message,
-      createdAt: new Date(nowMs()).toISOString(),
-    });
-    if (list.length > 100) list.splice(0, list.length - 100);
-    eventsByProject.set(wave.projectId, list);
-    return true;
   }
 
   function listSchedulableWaves(
@@ -225,7 +119,7 @@ export function createBranchWaveScheduler(options: BranchWaveSchedulerOptions) {
         if (task.executor !== 'cloud-web') return false;
         if (!task.cloudBinding?.tabId) return false;
         if (!SCHEDULABLE_STATUSES.has(task.status)) return false;
-        const tracker = ensureTracker(task);
+        const tracker = ensureTaskRuntimeTracker(taskRuntime, task, nowMs);
         return !tracker.tabDetached;
       });
       if (tasks.length > 0) {
@@ -279,144 +173,6 @@ export function createBranchWaveScheduler(options: BranchWaveSchedulerOptions) {
     if (typeof timer.unref === 'function') timer.unref();
   }
 
-  function processPollResult(
-    wave: OrchestrationWave,
-    task: BranchTaskCard,
-    result: CloudTaskPollResult,
-  ): boolean {
-    const tracker = ensureTracker(task);
-    const now = nowMs();
-    let changed = false;
-
-    if (result.pollErrorKind === 'human_controlled') {
-      if (!tracker.pausedByHuman || tracker.lastError !== null || tracker.stalled) {
-        changed = true;
-      }
-      tracker.pausedByHuman = true;
-      tracker.lastError = null;
-      tracker.stalled = false;
-      tracker.stalledSince = null;
-      tracker.lastProgressAtMs = now;
-      return changed;
-    }
-
-    if (result.pollErrorKind === 'tab_detached') {
-      if (!tracker.tabDetached) changed = true;
-      tracker.tabDetached = true;
-      tracker.pausedByHuman = false;
-      tracker.stalled = false;
-      tracker.stalledSince = null;
-      tracker.lastError = result.message;
-      return changed;
-    }
-
-    if (result.pollErrorKind === 'transient') {
-      if (tracker.lastError !== result.message) {
-        tracker.lastError = result.message;
-        changed = true;
-      }
-      return changed;
-    }
-
-    // Successful poll clears human-pause and transient error
-    if (tracker.pausedByHuman) {
-      tracker.pausedByHuman = false;
-      tracker.lastProgressAtMs = now;
-      changed = true;
-    }
-    if (tracker.lastError !== null) {
-      tracker.lastError = null;
-      changed = true;
-    }
-
-    const statusChanged =
-      result.previousStatus !== result.status || tracker.lastStatus !== result.status;
-    const digestChanged = Boolean(result.digest && result.digest !== tracker.lastDigest);
-    const commitChanged = Boolean(result.newCommit && result.newCommit !== tracker.lastCommit);
-
-    if (statusChanged || digestChanged || commitChanged) {
-      tracker.lastProgressAtMs = now;
-      if (tracker.stalled) {
-        tracker.stalled = false;
-        tracker.stalledSince = null;
-        changed = true;
-      }
-      if (statusChanged || commitChanged) {
-        changed = true;
-      }
-    }
-
-    if (result.digest) tracker.lastDigest = result.digest;
-    if (result.newCommit) tracker.lastCommit = result.newCommit;
-    tracker.lastStatus = result.status;
-
-    // Actionable event gate (4 classes, running progress is silently absorbed)
-    if (result.status === 'needs_approval' && result.pendingApproval) {
-      if (
-        recordActionableEvent(
-          wave,
-          task,
-          'needs_approval',
-          result.pendingApproval.id,
-          result.pendingApproval.summary || result.message,
-        )
-      ) {
-        changed = true;
-      }
-      return changed;
-    }
-
-    if (result.status === 'needs_human_auth') {
-      const hostKey = result.authHost || 'auth-wall';
-      if (recordActionableEvent(wave, task, 'needs_human_auth', hostKey, result.message)) {
-        changed = true;
-      }
-      return changed;
-    }
-
-    if (result.status === 'ready_for_verify') {
-      const commitKey =
-        result.newCommit || task.gitState?.latestCommit || result.digest || 'settled';
-      if (recordActionableEvent(wave, task, 'ready_for_verify', commitKey, result.message)) {
-        changed = true;
-      }
-      return changed;
-    }
-
-    if (result.status === 'failed' || result.status === 'needs_human_review') {
-      const key = result.digest || result.message.slice(0, 64);
-      if (recordActionableEvent(wave, task, result.status, key, result.message)) {
-        changed = true;
-      }
-      return changed;
-    }
-
-    // Stalled detection for running tasks only (never prefilled)
-    if (result.status === 'running') {
-      const silentMs = Math.max(0, now - tracker.lastProgressAtMs);
-      const isFrozen = result.stopButtonPresent === false && result.inputEditable === false;
-      const threshold = isFrozen ? stalledFrozenMs : stalledWithStopButtonMs;
-      if (silentMs >= threshold) {
-        if (!tracker.stalled) {
-          tracker.stalled = true;
-          tracker.stalledSince = new Date(now).toISOString();
-          changed = true;
-          recordActionableEvent(
-            wave,
-            task,
-            'stalled',
-            `${tracker.lastDigest ?? 'none'}:${isFrozen ? 'frozen' : 'generating'}`,
-            isFrozen
-              ? `任务已冻结超过 ${Math.round(stalledFrozenMs / 60_000)} 分钟，建议人工检查标签页。`
-              : `任务长思考无输出变化超过 ${Math.round(stalledWithStopButtonMs / 60_000)} 分钟，建议检查云端会话。`,
-          );
-        }
-      }
-    }
-
-    return changed;
-  }
-
   async function pollWave(
     wave: OrchestrationWave,
     tasks: BranchTaskCard[],
@@ -446,7 +202,7 @@ export function createBranchWaveScheduler(options: BranchWaveSchedulerOptions) {
       for (const res of response.results) {
         const latestTask = taskById.get(res.taskId) ?? tasks.find((t) => t.id === res.taskId);
         if (!latestTask) continue;
-        if (processPollResult(wave, latestTask, res)) {
+        if (processCloudTaskPollResult(pollProcessorCtx, wave, latestTask, res)) {
           anyChanged = true;
         }
       }
@@ -543,7 +299,7 @@ export function createBranchWaveScheduler(options: BranchWaveSchedulerOptions) {
     for (const wave of waves) {
       if (waveId && wave.id !== waveId) continue;
       for (const task of options.repo.listTasksByWave(wave.id)) {
-        if (taskRuntime.has(task.id)) ensureTracker(task);
+        if (taskRuntime.has(task.id)) ensureTaskRuntimeTracker(taskRuntime, task, nowMs);
       }
     }
     if (opts?.reason) {
@@ -599,74 +355,19 @@ export function createBranchWaveScheduler(options: BranchWaveSchedulerOptions) {
   }
 
   function getActiveSummary(projectId: string): ActiveBranchWaveSummaryResponse {
-    const waves = options.repo.listActiveWaves().filter((w) => w.projectId === projectId);
     const hasSchedulable = listSchedulableWaves(projectId).length > 0;
     const autoScheduled = Boolean(enabled && started && !stopped && hasSchedulable && timer);
     const nextPollInSec =
       autoScheduled && nextPollAtMs !== null
         ? Math.max(0, Math.ceil((nextPollAtMs - nowMs()) / 1000))
         : null;
-
-    const tasksByTabId: Record<string, ActiveWaveTaskSummary> = {};
-    let totalAttention = 0;
-
-    const waveSummaries: ActiveWaveSummary[] = waves.map((wave) => {
-      const tasks = options.repo.listTasksByWave(wave.id);
-      let waveAttention = 0;
-      const taskSummaries: ActiveWaveTaskSummary[] = tasks.map((task) => {
-        const meta = getRuntimeMeta(task.id);
-        const needsAttention = ATTENTION_STATUSES.has(task.status) || meta.stalled;
-        if (needsAttention) {
-          waveAttention += 1;
-          totalAttention += 1;
-        }
-        const summary: ActiveWaveTaskSummary = {
-          taskId: task.id,
-          waveId: wave.id,
-          title: task.title,
-          branchName: task.branchName,
-          executor: task.executor,
-          status: task.status,
-          ...(task.cloudBinding?.tabId ? { tabId: task.cloudBinding.tabId } : {}),
-          ...(task.cloudBinding?.sessionUrl ? { sessionUrl: task.cloudBinding.sessionUrl } : {}),
-          ...(task.gitState?.latestCommit ? { commitSha: task.gitState.latestCommit } : {}),
-          turnCount: task.cloudBinding?.turnCount ?? 0,
-          maxTurns: task.cloudBinding?.maxTurns ?? 3,
-          pendingApproval: task.pendingApproval ?? null,
-          stalled: meta.stalled,
-          stalledSince: meta.stalledSince ?? null,
-          pausedByHuman: meta.pausedByHuman,
-          tabDetached: meta.tabDetached,
-          lastError: meta.lastError ?? null,
-          needsAttention,
-        };
-        if (task.cloudBinding?.tabId) {
-          tasksByTabId[task.cloudBinding.tabId] = summary;
-        }
-        return summary;
-      });
-
-      return {
-        waveId: wave.id,
-        projectId: wave.projectId,
-        title: wave.title,
-        parentBranch: wave.parentBranch,
-        status: wave.status,
-        autoScheduled,
-        nextPollInSec,
-        unacknowledgedEventCount: waveAttention,
-        tasks: taskSummaries,
-      };
-    });
-
-    return {
+    return buildActiveWaveSummary({
+      repo: options.repo,
+      taskRuntime,
       projectId,
       autoScheduled,
       nextPollInSec,
-      unacknowledgedEventCount: totalAttention,
-      waves: waveSummaries,
-      tasksByTabId,
-    };
+    });
   }
 
   function getActionableEvents(projectId: string): ActionableEvent[] {
