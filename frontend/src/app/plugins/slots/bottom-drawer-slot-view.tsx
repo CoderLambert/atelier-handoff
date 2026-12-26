@@ -17,7 +17,7 @@ import type { PluginSlotRenderProps } from '@shared/plugins';
 import { Button } from '@components/ui/button';
 import { cn } from '@components/ui/utils';
 import { useUiTranslation } from '@/i18n';
-import type { RegisteredSlotContribution } from '../host-sdk/slot-registry';
+import type { RegisteredPluginSlotItem } from '../host-sdk/slot-registry';
 import { startPluginDockDragGesture } from './plugin-dock-drag';
 import { PluginErrorBoundary } from './plugin-error-boundary';
 import {
@@ -33,7 +33,7 @@ export function renderPluginDockPositionIcon(position: PluginDockPosition) {
 }
 
 export interface BottomDrawerSlotViewProps {
-  readonly items: readonly RegisteredSlotContribution[];
+  readonly items: readonly RegisteredPluginSlotItem[];
   readonly layout: PluginLayoutSnapshot;
   readonly effectiveDock: PluginDockPosition;
   readonly resolvedProjectId: string | null;

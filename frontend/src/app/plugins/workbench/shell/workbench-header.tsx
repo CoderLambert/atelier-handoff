@@ -27,7 +27,7 @@ import { PluginErrorBoundary } from '@/app/plugins/slots/plugin-error-boundary';
 import {
   buildSlotItemKey,
   workbenchNavigationStore,
-  type WorkbenchNavigationState,
+  type WorkbenchNavigationSnapshot,
 } from '../workbench-navigation-store';
 
 export interface WorkbenchProjectOption {
@@ -37,7 +37,7 @@ export interface WorkbenchProjectOption {
 }
 
 export interface WorkbenchHeaderProps {
-  readonly navState: WorkbenchNavigationState;
+  readonly navState: WorkbenchNavigationSnapshot;
   readonly sessionTitle: string;
   readonly aiStatusLabel?: string;
   readonly projectId: string | null;

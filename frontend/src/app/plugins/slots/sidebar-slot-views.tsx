@@ -9,12 +9,12 @@ import type { PluginSlotRenderProps } from '@shared/plugins';
 import { Button } from '@components/ui/button';
 import { cn } from '@components/ui/utils';
 import { useUiTranslation } from '@/i18n';
-import type { RegisteredSlotContribution } from '../host-sdk/slot-registry';
+import type { RegisteredPluginSlotItem } from '../host-sdk/slot-registry';
 import { PluginErrorBoundary } from './plugin-error-boundary';
 import { pluginLayoutStore, type PluginLayoutSnapshot } from './plugin-layout-store';
 
 export interface SidebarSlotViewProps {
-  readonly items: readonly RegisteredSlotContribution[];
+  readonly items: readonly RegisteredPluginSlotItem[];
   readonly layout: PluginLayoutSnapshot;
   readonly resolvedProjectId: string | null;
   readonly className?: string;

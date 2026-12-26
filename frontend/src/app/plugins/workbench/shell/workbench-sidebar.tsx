@@ -16,7 +16,7 @@ import type { RegisteredPluginSlotItem } from '@/app/plugins/host-sdk/slot-regis
 import {
   buildSlotItemKey,
   workbenchNavigationStore,
-  type WorkbenchNavigationState,
+  type WorkbenchNavigationSnapshot,
 } from '../workbench-navigation-store';
 import {
   bindButtonMapRef,
@@ -31,7 +31,7 @@ import {
 export interface WorkbenchSidebarProps {
   readonly idPrefix: string;
   readonly projectId: string | null;
-  readonly navState: WorkbenchNavigationState;
+  readonly navState: WorkbenchNavigationSnapshot;
   readonly sidebarItems: readonly RegisteredPluginSlotItem[];
   readonly activeSidebarKey: string | null;
   readonly activeResizeCleanupRef: MutableRefObject<(() => void) | null>;

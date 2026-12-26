@@ -20,7 +20,7 @@ import { PluginErrorBoundary } from '@/app/plugins/slots/plugin-error-boundary';
 import {
   buildSlotItemKey,
   workbenchNavigationStore,
-  type WorkbenchNavigationState,
+  type WorkbenchNavigationSnapshot,
 } from '../workbench-navigation-store';
 import {
   encodeWorkbenchDomIdSegment,
@@ -31,7 +31,7 @@ import {
 export interface WorkbenchBottomPanelProps {
   readonly idPrefix: string;
   readonly projectId: string | null;
-  readonly navState: WorkbenchNavigationState;
+  readonly navState: WorkbenchNavigationSnapshot;
   readonly bottomItems: readonly RegisteredPluginSlotItem[];
   readonly activeBottomKey: string | null;
   readonly secondaryBottomKey: string | null;

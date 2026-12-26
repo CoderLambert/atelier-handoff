@@ -15,12 +15,12 @@ import { useUiTranslation } from '@/i18n';
 import { LazyPluginSlotHost } from '@/app/plugins/slots/lazy-plugin-slot-host';
 import {
   workbenchNavigationStore,
-  type WorkbenchNavigationState,
+  type WorkbenchNavigationSnapshot,
 } from '../workbench-navigation-store';
 import { startWindowPointerResize } from './shell-helpers';
 
 export interface WorkbenchAgentSidebarProps {
-  readonly navState: WorkbenchNavigationState;
+  readonly navState: WorkbenchNavigationSnapshot;
   readonly sessionTitle: string;
   readonly aiStatusLabel?: string;
   readonly hasAgentSidebar: boolean;
