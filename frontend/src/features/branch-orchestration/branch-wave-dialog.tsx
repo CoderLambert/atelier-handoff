@@ -1,7 +1,7 @@
 /**
  * @file 提供内置浏览器工作区中的并行分支编排波次看板对话框。
  * @implementation 采用 Operate 紧凑界面模式与 @components/ui 共享原语，提供波次创建、exclusivePaths 冲突横幅、Git Preflight 校验与修复命令复制、分支任务卡状态管理及云端批量发射。
- * @updated 2026-12-26T12:38:00+08:00
+ * @updated 2026-12-26T02:10:00-06:00
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -83,11 +83,11 @@ import {
   useStartBranchParentSync,
   useUpdateBranchTaskStatus,
 } from '@/use-query/browser/use-branch-orchestration';
-import { formatAttentionBadge } from './multi-slot-control-bar';
+import { formatAttentionBadge } from '@/app/browser/multi-slot-control-bar';
 import {
   BRANCH_TASK_STATUS_I18N_KEY,
   CLOUD_SESSION_STATUS_I18N_KEY,
-} from './multi-slot-control-bar';
+} from '@/app/browser/multi-slot-control-bar';
 import { BranchWaveJsonImportPanel } from './branch-wave-json-import';
 import { DocDiffPlanPanel } from './branch-wave/doc-diff-plan-panel';
 import { TaskVerificationPanel } from './branch-wave/task-verification-panel';
@@ -95,7 +95,7 @@ import { VerificationLogDialog } from './branch-wave/verification-log-dialog';
 import { WaveCoordinationBar } from './branch-wave/wave-coordination-bar';
 import { WaveDryRunPanel } from './branch-wave/wave-dry-run-panel';
 import { WaveTimelinePanel } from './branch-wave/wave-timeline-panel';
-import { SegmentedRadioGroup } from './segmented-radio-group';
+import { SegmentedRadioGroup } from '@/app/browser/segmented-radio-group';
 
 interface DraftWaveTask {
   readonly id: string;

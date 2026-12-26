@@ -1,7 +1,7 @@
 /**
  * @file 渲染并行分支波次全生命周期时间线面板（验收整理台账、历史日志回放、排查纪要与 Markdown 摘要导出）。
  * @implementation 支持按事件分类与单个子分支筛选，点击历史验收节点直接复用 VerificationLogDialog 回放落盘日志，支持行内记录带根因标签的排查备注及一键复制波次验收摘要。
- * @updated 2026-12-26T16:30:00+08:00
+ * @updated 2026-12-26T02:10:00-06:00
  */
 import { useState } from 'react';
 import type {
@@ -12,7 +12,7 @@ import type {
 import { Badge } from '@components/ui/badge';
 import { Button } from '@components/ui/button';
 import { Input } from '@components/ui/input';
-import { SegmentedRadioGroup } from '../segmented-radio-group';
+import { SegmentedRadioGroup } from '@/app/browser/segmented-radio-group';
 import { useUiTranslation } from '@/i18n';
 import {
   useAddBranchWaveNote,

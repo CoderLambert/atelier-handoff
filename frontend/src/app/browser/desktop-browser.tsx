@@ -1,7 +1,7 @@
 /**
  * @file 提供桌面浏览器控件与网页显示区域。
  * @implementation 以两行组织标签、下载、布局与导航操作；结合项目授权和人工控制同步原生网页视图，并将槽位观测与状态推导拆出到独立模块。
- * @updated 2026-12-25T19:12:00-08:00
+ * @updated 2026-12-26T02:10:00-06:00
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@components/ui/button';
@@ -12,7 +12,7 @@ import { useUpdateDesktopBrowserAccess } from '@/use-query/browser/use-update-de
 import { ArrowLeft, ArrowRight, Bot, Globe, Home, Plus, RotateCw, X } from 'lucide-react';
 import { BrowserDownloads } from './downloads';
 import { CloudSessionLauncherDialog } from './cloud-session-launcher-dialog';
-import { BranchWaveDialog, type BranchWaveFocusTarget } from './branch-wave-dialog';
+import { BranchWaveDialog, type BranchWaveFocusTarget } from '@features/branch-orchestration';
 import { DesktopBrowserLiveGrid } from './desktop-browser-live-grid';
 import { DesktopBrowserSettingsDialog } from './desktop-browser-settings-dialog';
 import { SegmentedRadioGroup } from './segmented-radio-group';
