@@ -62,11 +62,7 @@ export const DECLARATIVE_LINE_LIMIT_EXEMPTIONS: readonly RegExp[] = [
  * Only-shrink ratchet baseline for legacy files > 800 lines not already governed by FILE_LINE_LIMITS.
  * Existing files cannot grow beyond their recorded line count; new files > 800 lines are rejected.
  */
-export const LEGACY_LARGE_FILE_LIMITS: Readonly<Record<string, number>> = {
-  'desktop/browser/controller-core.mts': 956,
-  'frontend/src/components/code/code-editor-monaco.tsx': 1130,
-  'frontend/src/components/code/extensions/emmet.ts': 1517,
-};
+export const LEGACY_LARGE_FILE_LIMITS: Readonly<Record<string, number>> = {};
 
 const FILE_LINE_LIMITS: Readonly<Record<string, number>> = {
   'server/app.ts': 360,
@@ -857,11 +853,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     assert.ok(hardEval.error?.includes('1200-line hard limit'));
     assert.equal(hardEval.tier, 'hard');
 
-    // Legacy baselined file passes at baseline and fails at baseline + 1
-    const baselineOk = evaluateLineLimit('desktop/browser/controller-core.mts', 956);
-    assert.equal(baselineOk.error, undefined);
-    const baselineFail = evaluateLineLimit('desktop/browser/controller-core.mts', 957);
-    assert.ok(baselineFail.error?.includes('legacy ratchet baseline'));
+    // All Wave 1 & Wave 2 legacy large files have been split; ratchet baseline is now empty.
+    assert.equal(Object.keys(LEGACY_LARGE_FILE_LIMITS).length, 0);
 
     console.log('Import boundaries self-test passed.');
   } else if (process.argv.includes('--report')) {
