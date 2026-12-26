@@ -52,7 +52,9 @@ import {
 import { buildMonacoEditorOptions, getCachedViewState } from './monaco/view-state-cache';
 import { useMonacoActions } from './monaco/use-monaco-actions';
 import { useMonacoModelSync } from './monaco/use-monaco-model-sync';
-import { useMonacoVimAndNav } from './monaco/use-monaco-vim-and-nav';
+import { useNavigationActions } from './monaco/use-navigation-actions';
+import { useViewState } from './monaco/use-view-state';
+import { useVimMode } from './monaco/use-vim-mode';
 
 export default function CodeEditorMonaco({
   value,
@@ -318,20 +320,31 @@ export default function CodeEditorMonaco({
     flushPendingReveal();
   }, [contentReady, effectiveRevealTarget, filePath, flushPendingReveal, modelPath, value]);
 
-  const { isVimMode } = useMonacoVimAndNav({
+  useNavigationActions({
     editorMounted,
     locale,
     shortcutPrefs,
-    extensionsSnapshot,
-    viewStateKey,
     editorRef,
     monacoRef,
     navActionDisposablesRef,
-    pendingRevealRef,
+    triggerAutoFixAll,
+  });
+
+  const { isVimMode } = useVimMode({
+    editorMounted,
+    shortcutPrefs,
+    extensionsSnapshot,
+    editorRef,
     vimStatusBarRef,
     onVimCommandRef,
     triggerSaveWithFormat,
-    triggerAutoFixAll,
+  });
+
+  useViewState({
+    editorMounted,
+    viewStateKey,
+    editorRef,
+    pendingRevealRef,
   });
 
   const handleMount: OnMount = (editor, monaco) => {
