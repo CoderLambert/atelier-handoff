@@ -1,7 +1,7 @@
 /**
  * @file 提供单分支验收失败的纯函数共性/基线故障归因分析（Failure Triage）。
  * @implementation 从失败命令输出提取仓内相对文件路径，对比任务 changedFiles/exclusivePaths/sharedAppendPaths，并结合同波次多分支同命令失败信号，给出 sub_branch / likely_baseline / unknown 归因提示。
- * @updated 2026-12-25T20:50:00-08:00
+ * @updated 2026-12-26T16:30:00+08:00
  */
 import type { TaskVerificationTriage, VerificationCommandResult } from './api.js';
 
@@ -20,7 +20,7 @@ const REPO_PATH_PREFIXES = [
 ];
 
 const REPO_PATH_REGEX = new RegExp(
-  `(?:^|[\\s(\`'"\\[:])((?:${REPO_PATH_PREFIXES.map((p) => p.replace('.', '\\.')).join('|')})[A-Za-z0-9._/@-]+\\.(?:ts|tsx|mts|cts|js|mjs|cjs|css|json|sql|yml|yaml|md))`,
+  `(?:^|[\\s(\`'"\\[:/\\\\])((?:${REPO_PATH_PREFIXES.map((p) => p.replace('.', '\\.')).join('|')})[A-Za-z0-9._/@-]+\\.(?:ts|tsx|mts|cts|js|mjs|cjs|css|json|sql|yml|yaml|md))`,
   'g',
 );
 

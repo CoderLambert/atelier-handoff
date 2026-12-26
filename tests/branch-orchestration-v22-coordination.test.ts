@@ -1,7 +1,7 @@
 /**
  * @file 验证并行分支编排工作台 v2.2 Phase 2（波次时间线与验收整理台账）与 Phase 3（共性故障归因、主分支主工作区协调会话与父分支隔离流式同步）。
  * @implementation 覆盖 SQLite v33 迁移与分页过滤、analyzeVerificationFailure 归因纯函数、Markdown 验收摘要、协调会话创建/复用/非强切分支检测、真实临时 Git 仓库隔离 --no-ff 同步+推送+冲突中止以及 HTTP 协调路由集成测试。
- * @updated 2026-12-26T16:00:00+08:00
+ * @updated 2026-12-26T16:30:00+08:00
  */
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -123,6 +123,24 @@ describe('Phase 2 & 3: failure triage pure analysis', () => {
       outOfScopeFiles: ['server/app.ts'],
     });
     assert.equal(oosTriage.kind, 'sub_branch');
+
+    const absPathTriage = analyzeVerificationFailure({
+      commandResults: [
+        {
+          command: 'npm run check',
+          exitCode: 1,
+          output: 'Error at /abs/workspace/repo/server/core/shared-kernel.ts:42:10',
+          durationMs: 100,
+          timedOut: false,
+        },
+      ],
+      changedFiles: ['frontend/src/feature-a/index.ts'],
+      exclusivePaths: ['frontend/src/feature-a/**'],
+      sharedAppendPaths: [],
+      outOfScopeFiles: [],
+    });
+    assert.equal(absPathTriage.kind, 'likely_baseline');
+    assert.deepEqual(absPathTriage.referencedOutsidePaths, ['server/core/shared-kernel.ts']);
   });
 });
 
@@ -309,7 +327,7 @@ describe('Phase 3: coordinator session & isolated parent-to-subbranch sync', () 
       const coordinatorSessionAdapter: CoordinatorSessionAdapter = {
         findReusableSession(_projectId, sessionId) {
           const s = sessions.get(sessionId);
-          return s ? { id: s.id, archived: s.archived } : null;
+          return s ? { id: s.id, archived: s.archived, existingDraftText: s.draft } : null;
         },
         createSession({ projectId, title, draftText }) {
           const id = `coord-sess-${nextSeq++}`;
@@ -427,9 +445,26 @@ describe('Phase 3: coordinator session & isolated parent-to-subbranch sync', () 
       assert.match(opened1.draftText, /baseline schema mismatch/);
       assert.match(opened1.draftText, /请核查主分支公共类型/);
 
+      // Simulate user editing the unsent draft in the coordinator session
+      const existingSession = sessions.get(opened1.sessionId);
+      assert.ok(existingSession);
+      existingSession.draft = '我的未发送排查笔记';
+
+      // Reopening without explicit task/stream/note preserves unsent draft
       const opened2 = await service.openCoordinatorSession('proj-1', created.wave.id, {});
       assert.equal(opened2.reused, true);
       assert.equal(opened2.sessionId, opened1.sessionId);
+      assert.equal(opened2.draftText, '我的未发送排查笔记');
+      assert.equal(existingSession.draft, '我的未发送排查笔记');
+
+      // Reopening with explicit note appends cleanly without wiping unsent draft
+      const opened3 = await service.openCoordinatorSession('proj-1', created.wave.id, {
+        note: '追加第二条失败线索',
+      });
+      assert.equal(opened3.reused, true);
+      assert.match(opened3.draftText, /^我的未发送排查笔记/);
+      assert.match(opened3.draftText, /---/);
+      assert.match(opened3.draftText, /追加第二条失败线索/);
 
       // 3. HTTP route smoke test + parent sync execution
       const coordRoute = createBranchCoordinationRoutes(service);
@@ -534,6 +569,34 @@ describe('Phase 3: coordinator session & isolated parent-to-subbranch sync', () 
       assert.ok(kinds.has('manual_note'));
       assert.ok(kinds.has('parent_synced'));
       assert.ok(kinds.has('parent_sync_conflict'));
+
+      // 4. Verify invalid targetBranch fails fast before git commands and records parent_sync_failed
+      const badTask: BranchTaskCard = {
+        ...cleanTask,
+        id: 'task-invalid-ref',
+        branchName: 'feat/bad..ref',
+        status: 'failed',
+        cloudBinding: undefined,
+      };
+      repo.upsertTask(badTask);
+      service.startSyncParentToSubBranches('proj-1', created.wave.id, {
+        taskIds: [badTask.id],
+        pushRemote: false,
+        reverifyAfterSync: false,
+      });
+      const badSnap = await waitFor(() => {
+        const snap = service.getWaveDetail('proj-1', created.wave.id).latestParentSync;
+        return snap &&
+          snap.results.some((r) => r.taskId === badTask.id) &&
+          snap.status !== 'running'
+          ? snap
+          : null;
+      });
+      assert.equal(badSnap.status, 'failed');
+      const badRes = badSnap.results.find((r) => r.taskId === badTask.id);
+      assert.ok(badRes && !badRes.ok && badRes.error?.includes('非法 Git 引用'));
+      const badEvents = repo.listEventsByWave(created.wave.id, { taskId: badTask.id }).events;
+      assert.ok(badEvents.some((e) => e.kind === 'parent_sync_failed'));
     } finally {
       const activeServer = server;
       if (activeServer) {

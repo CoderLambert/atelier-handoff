@@ -1,7 +1,7 @@
 /**
  * @file 实现父分支最新提交向活跃子分支的一键流式同步（隔离临时 worktree 内 git merge --no-ff + 非强推远端）。
  * @implementation 严守三项硬约束：绝不污染主工作区、绝不 force-push 改写云端历史、遇冲突自动 git merge --abort 并记录冲突文件清单；同步过程通过通用 LogStreamService 实时推送，并支持同步完成后可选触发自动复验。
- * @updated 2026-12-26T15:30:00+08:00
+ * @updated 2026-12-26T16:30:00+08:00
  */
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -318,6 +318,13 @@ export function createWaveParentSyncCoordinator(deps: WaveParentSyncCoordinatorD
             );
 
             try {
+              if (!isValidGitRefName(targetBranch)) {
+                throw new AppError(
+                  'GIT_INVALID_BRANCH',
+                  `分支名包含非法 Git 引用字符：${targetBranch}`,
+                  400,
+                );
+              }
               const targetHead = await resolveTargetCommit(
                 git,
                 repoPath,
@@ -480,6 +487,18 @@ export function createWaveParentSyncCoordinator(deps: WaveParentSyncCoordinatorD
                 error: msg,
               });
               writer.finishStep(i, { status: 'failed' });
+              recordWaveEvent(deps.repo, {
+                waveId: wave.id,
+                taskId: task.id,
+                category: 'git',
+                kind: 'parent_sync_failed',
+                actor: 'system',
+                title: `父分支同步失败：${targetBranch}`,
+                summary: msg,
+                commitSha: parentHead,
+                logStreamId: writer.streamId,
+                createdAt: deps.now(),
+              });
             }
 
             latestSyncSnapshots.set(wave.id, {

@@ -191,7 +191,10 @@ export function openWorkbenchDatabase(path: string) {
         const cols = native.pragma('table_info(branch_orchestration_waves)') as Array<{
           name?: string;
         }>;
-        if (cols.some((c) => c.name === 'coordinator_session_id')) {
+        const eventCols = native.pragma('table_info(branch_orchestration_events)') as Array<{
+          name?: string;
+        }>;
+        if (cols.some((c) => c.name === 'coordinator_session_id') && eventCols.length > 0) {
           native.pragma('user_version = 33');
           return;
         }

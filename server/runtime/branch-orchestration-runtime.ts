@@ -1,7 +1,7 @@
 /**
  * @file 装配并行分支编排工作台运行时、通用任务日志流（LogStream）、主分支协调会话适配器、独立后台调度器、主会话极简 MCP 工具与瞬态 SSE 事件同步。
  * @implementation 协调 LogStreamService、BranchOrchestrationService、BranchWaveScheduler、Runner MCP 宿主接口、HTTP 路由与优雅停机，保持 server/app.ts 精简并通过既有的 ephemeral SSE 通道广播状态与实时日志增量信标。
- * @updated 2026-12-26T15:30:00+08:00
+ * @updated 2026-12-26T16:30:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
@@ -39,7 +39,11 @@ function createStoreCoordinatorSessionAdapter(store: Store): CoordinatorSessionA
       try {
         const session = store.get('sessions', sessionId);
         if (session.projectId !== projectId) return null;
-        return { id: session.id, archived: session.status === 'archived' };
+        return {
+          id: session.id,
+          archived: session.status === 'archived',
+          existingDraftText: session.draft.text,
+        };
       } catch {
         return null;
       }

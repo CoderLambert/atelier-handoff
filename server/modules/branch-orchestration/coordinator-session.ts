@@ -1,7 +1,7 @@
 /**
  * @file 实现父分支主工作区协调会话创建/复用与结构化故障上下文草稿组装。
  * @implementation 直接绑定当前项目主工作区（仅检测是否检出 wave.parentBranch，绝不强制切分支），优先复用未归档的 wave.coordinatorSessionId 或新建项目会话并持久化，抽取失败命令、越界文件与 LogStream 尾部日志生成预填草稿（永不自动发送），并写入 coordination 时间线事件。
- * @updated 2026-12-26T15:30:00+08:00
+ * @updated 2026-12-26T16:30:00+08:00
  */
 import { AppError } from '#shared/errors.js';
 import type {
@@ -23,7 +23,11 @@ export interface CoordinatorSessionAdapter {
   findReusableSession(
     projectId: string,
     sessionId: string,
-  ): { readonly id: string; readonly archived: boolean } | null;
+  ): {
+    readonly id: string;
+    readonly archived: boolean;
+    readonly existingDraftText?: string;
+  } | null;
   createSession(input: {
     readonly projectId: string;
     readonly title: string;
@@ -209,12 +213,27 @@ export async function openWaveCoordinatorSession(
 
   let sessionId: string;
   let reused = false;
+  let finalDraftText = draftText;
   const timestamp = deps.now();
 
   if (reusable && !reusable.archived) {
     sessionId = reusable.id;
     reused = true;
-    deps.sessionAdapter.updateSessionDraft(sessionId, draftText);
+    const existingRaw = reusable.existingDraftText ?? '';
+    const existingTrimmed = existingRaw.trim();
+    const hasExplicitContext = Boolean(
+      input.taskId || input.streamId || (input.note && input.note.trim().length > 0),
+    );
+    if (existingTrimmed.length > 0) {
+      if (!hasExplicitContext || existingTrimmed.includes(draftText.trim())) {
+        finalDraftText = existingRaw;
+      } else {
+        finalDraftText = `${existingTrimmed}\n\n---\n\n${draftText}`;
+        deps.sessionAdapter.updateSessionDraft(sessionId, finalDraftText);
+      }
+    } else {
+      deps.sessionAdapter.updateSessionDraft(sessionId, finalDraftText);
+    }
   } else {
     const created = deps.sessionAdapter.createSession({
       projectId,
@@ -255,7 +274,7 @@ export async function openWaveCoordinatorSession(
     currentBranch,
     onParentBranch,
     ...(parentHead ? { parentHead } : {}),
-    draftText,
+    draftText: finalDraftText,
     detail: deps.buildWaveDetail(deps.requireWave(projectId, wave.id)),
   };
 }

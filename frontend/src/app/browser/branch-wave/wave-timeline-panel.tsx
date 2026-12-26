@@ -1,7 +1,7 @@
 /**
  * @file 渲染并行分支波次全生命周期时间线面板（验收整理台账、历史日志回放、排查纪要与 Markdown 摘要导出）。
  * @implementation 支持按事件分类与单个子分支筛选，点击历史验收节点直接复用 VerificationLogDialog 回放落盘日志，支持行内记录带根因标签的排查备注及一键复制波次验收摘要。
- * @updated 2026-12-26T15:45:00+08:00
+ * @updated 2026-12-26T16:30:00+08:00
  */
 import { useState } from 'react';
 import type {
@@ -46,40 +46,72 @@ function formatShortSha(sha?: string | null): string {
   return sha.length > 8 ? sha.slice(0, 8) : sha;
 }
 
+function escapeCell(value: string): string {
+  return value.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ').trim();
+}
+
 function buildClientAcceptanceMarkdown(
   detail: BranchWaveDetail,
   events: readonly WaveTimelineEvent[],
 ): string {
-  const { wave, tasks, taskVerifications } = detail;
+  const { wave, tasks, taskVerifications, latestDryRun, parentSyncStatus } = detail;
   const lines: string[] = [
     `# 波次验收摘要：${wave.title}`,
     '',
+    `- **波次 ID**：\`${wave.id}\``,
     `- **父分支**：\`${wave.parentBranch}\``,
     `- **状态**：\`${wave.status}\``,
   ];
   if (wave.checkpointCommit) {
-    lines.push(`- **Checkpoint**：\`${formatShortSha(wave.checkpointCommit)}\``);
+    lines.push(`- **Checkpoint 提交**：\`${formatShortSha(wave.checkpointCommit)}\``);
+  }
+  if (wave.coordinatorSessionId) {
+    lines.push(`- **主分支协调会话**：\`${wave.coordinatorSessionId}\``);
+  }
+  if (parentSyncStatus) {
+    lines.push(
+      `- **父分支 HEAD**：\`${formatShortSha(parentSyncStatus.parentHead)}\`（落后子分支：${parentSyncStatus.outdatedTaskIds.length}）`,
+    );
   }
   lines.push(
     '',
-    '## 分支任务',
+    '## 分支任务清单',
     '',
-    '| 任务 | 分支 | 状态 | 提交 | 验收 |',
-    '| --- | --- | --- | --- | --- |',
+    '| 任务 | 分支 | 状态 | 最新提交 | 验收状态 | 归因 |',
+    '| --- | --- | --- | --- | --- | --- |',
   );
   for (const task of tasks) {
     const snap = taskVerifications?.[task.id];
     const sha = formatShortSha(task.gitState?.latestCommit ?? task.baseCommit);
-    const verify = snap ? snap.status : '-';
+    const verify = snap
+      ? `${snap.status}${snap.failedCommand ? ` (${snap.failedCommand.command})` : ''}`
+      : '-';
+    const triage = snap?.triage ? snap.triage.kind : '-';
     lines.push(
-      `| ${task.title} | \`${task.branchName}\` | \`${task.status}\` | \`${sha}\` | ${verify} |`,
+      `| ${escapeCell(task.title)} | \`${escapeCell(task.branchName)}\` | \`${task.status}\` | \`${sha}\` | ${escapeCell(verify)} | ${escapeCell(triage)} |`,
     );
   }
-  lines.push('', '## 时间线（最新在前）', '');
+  if (latestDryRun) {
+    lines.push(
+      '',
+      '## 最近一次 Dry-Run 预合并',
+      '',
+      `- 状态：\`${latestDryRun.status}\`（父分支 \`${latestDryRun.parentBranch}\` @ \`${formatShortSha(latestDryRun.parentHead)}\`）`,
+    );
+    for (const entry of latestDryRun.entries) {
+      lines.push(
+        `  - \`${entry.branchName}\`: ${entry.ok ? 'CLEAN' : `CONFLICT (${entry.conflictedFiles.join(', ') || entry.message || 'conflict'})`}`,
+      );
+    }
+  }
+  lines.push('', '## 关键时间线（最新在前）', '');
   for (const ev of events) {
     const sha = ev.commitSha ? ` · \`${formatShortSha(ev.commitSha)}\`` : '';
-    lines.push(`- **[${ev.category}]** ${ev.createdAt} — ${ev.title}${sha}`);
-    if (ev.summary) lines.push(`  > ${ev.summary}`);
+    const stream = ev.logStreamId ? ` · log:\`${ev.logStreamId}\`` : '';
+    lines.push(`- **[${ev.category}]** ${ev.createdAt} — ${ev.title}${sha}${stream}`);
+    if (ev.summary) {
+      lines.push(`  > ${ev.summary.replace(/\r?\n/g, '\n  > ')}`);
+    }
   }
   return lines.join('\n');
 }
@@ -109,6 +141,7 @@ export function WaveTimelinePanel({
   const [limit, setLimit] = useState(50);
   const [noteTitle, setNoteTitle] = useState('');
   const [noteTag, setNoteTag] = useState<NoteTagValue>('note');
+  const [noteError, setNoteError] = useState<string | null>(null);
   const [copiedSummary, setCopiedSummary] = useState(false);
 
   const timelineQuery = useBranchWaveTimeline(projectId, detail.wave.id, {
@@ -137,17 +170,22 @@ export function WaveTimelinePanel({
   async function handleAddNote() {
     const trimmed = noteTitle.trim();
     if (!trimmed) return;
-    await addNoteMutation.mutateAsync({
-      waveId: detail.wave.id,
-      payload: {
-        taskId: taskFilterId ?? undefined,
-        category: 'coordination',
-        actor: 'user',
-        title: trimmed,
-        tag: noteTag,
-      },
-    });
-    setNoteTitle('');
+    setNoteError(null);
+    try {
+      await addNoteMutation.mutateAsync({
+        waveId: detail.wave.id,
+        payload: {
+          taskId: taskFilterId ?? undefined,
+          category: 'coordination',
+          actor: 'user',
+          title: trimmed,
+          tag: noteTag,
+        },
+      });
+      setNoteTitle('');
+    } catch (error) {
+      setNoteError(error instanceof Error ? error.message : String(error));
+    }
   }
 
   return (
@@ -210,7 +248,10 @@ export function WaveTimelinePanel({
         <Input
           className="flex-1 min-w-[200px] h-8 text-xs"
           value={noteTitle}
-          onChange={(e) => setNoteTitle(e.target.value)}
+          onChange={(e) => {
+            setNoteTitle(e.target.value);
+            if (noteError) setNoteError(null);
+          }}
           placeholder={t('branchWaves.timeline.addNotePlaceholder')}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey) {
@@ -229,6 +270,11 @@ export function WaveTimelinePanel({
           <MessageSquarePlus className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
           {t('branchWaves.timeline.addNoteAction')}
         </Button>
+        {noteError ? (
+          <p className="w-full text-xs text-destructive" role="alert">
+            {noteError}
+          </p>
+        ) : null}
       </div>
 
       {timelineQuery.isLoading ? (
