@@ -1,7 +1,7 @@
 /**
  * @file 校验外部插件包路径安全、清单完整性、包摘要并执行原子安全落盘。
  * @implementation 拒绝路径穿越、大小写冲突、非法文件名、缺失入口与越权声明，按目录 0o700 / 文件 0o600 原子写入隔离安装目录。
- * @updated 2026-12-26T00:10:00-06:00
+ * @updated 2026-12-26T01:19:00-06:00
  */
 import { createHash } from 'node:crypto';
 import { isIP } from 'node:net';
@@ -395,7 +395,12 @@ export async function writePluginPackageAtomically(
       await chmod(targetDir, 0o700);
     } catch (replaceError) {
       if (movedTargetToBackup) {
-        await renameImpl(backupDir, targetDir).catch(() => undefined);
+        await renameImpl(backupDir, targetDir).catch((rollbackError: unknown) => {
+          console.warn(
+            `[plugin-package-validator] Failed to restore backup "${backupDir}" to "${targetDir}":`,
+            rollbackError,
+          );
+        });
       }
       throw replaceError;
     }

@@ -1,7 +1,7 @@
 /**
  * @file 维护工作台宿主能力桥接单例注册表与安全消毒函数，供 Tier 2 插件 sdk.workbench 零循环依赖调用。
  * @implementation 仅依赖 shared/plugins 与 shared/actions 纯类型，不静态引用 drafts/store/features；在桥接入口强制执行终端命令、相对路径、Git ref 与 HTTP(S) URL 安全消毒，守住单向依赖与安全边界。
- * @updated 2026-12-26T00:15:00-06:00
+ * @updated 2026-12-26T01:19:00-06:00
  */
 import {
   evaluatePluginCapability,
@@ -590,10 +590,10 @@ export function createGuardedWorkbenchSdk(options: {
         }),
     }),
     files: Object.freeze<AtelierHostSDK['workbench']['files']>({
-      openPreview: async (request) =>
-        options.isDisposed()
-          ? { ok: false, reason: 'aborted' }
-          : workbenchPluginBridge.openFilePreview(request),
+      openPreview: (request) =>
+        runGuarded('workbench.files.openPreview', undefined, () =>
+          workbenchPluginBridge.openFilePreview(request),
+        ),
       readContent: (request) =>
         runGuarded('workbench.files.readContent', request.projectId, async () => {
           const trimmed = typeof request.path === 'string' ? request.path.trim() : '';

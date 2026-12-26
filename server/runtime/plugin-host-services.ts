@@ -1,7 +1,7 @@
 /**
  * @file 组合根装配 Tier 2 受信宿主插件的能力服务适配器（fs / git / credentials / workspace / terminal）。
  * @implementation 复用 resolveProjectPath + isSensitiveProjectParts 防误用护栏、DevelopmentWorktrees.writeCheckout 的 inUse/ownerPluginId/released 写租约、按插件分文件 AES-256-GCM 串行加密凭据库、secret-redaction 脱敏注册与编程式插件 PTY 管理器，保持 server/modules/plugins 零跨模块环依赖。
- * @updated 2026-12-26T00:10:00-06:00
+ * @updated 2026-12-26T01:19:00-06:00
  */
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
@@ -1297,27 +1297,27 @@ export function createPluginHostCredentialsAdapter(options: {
     const key = await resolveMasterKey();
     const [iv, authTag, ciphertext] = [raw.subarray(0, 12), raw.subarray(12, 28), raw.subarray(28)];
     const aad = Buffer.from(`${DEFAULT_PLUGIN_EXECUTION_POLICY.aadPrefix}:${pluginId}`, 'utf8');
-    const decryptMap = (useAad: boolean): Record<string, string> => {
-      const d = createDecipheriv('aes-256-gcm', key, iv);
+    const decrypt = (useAad: boolean): Record<string, string> => {
+      const d = createDecipheriv('aes-256-gcm', key, iv).setAuthTag(authTag);
       if (useAad) d.setAAD(aad);
-      d.setAuthTag(authTag);
       return JSON.parse(
         Buffer.concat([d.update(ciphertext), d.final()]).toString('utf8'),
       ) as Record<string, string>;
     };
     let parsed: Record<string, string>;
+    let migrated = false;
     try {
-      parsed = decryptMap(true);
+      parsed = decrypt(true);
     } catch {
       try {
-        parsed = decryptMap(false);
-        await writeStoreMap(pluginId, parsed);
+        parsed = decrypt(false);
+        migrated = true;
       } catch {
         throw new AppError('PLUGIN_CREDENTIAL_CORRUPT', '插件凭据文件已损坏或主密钥不匹配。', 500);
       }
     }
-    const cache = new Map<string, string>(Object.entries(parsed));
-    redactionValuesByPlugin.set(pluginId, cache);
+    if (migrated) await writeStoreMap(pluginId, parsed);
+    redactionValuesByPlugin.set(pluginId, new Map<string, string>(Object.entries(parsed)));
     return parsed;
   }
 

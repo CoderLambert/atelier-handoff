@@ -1,7 +1,7 @@
 /**
  * @file 定义工作台插件统一声明式能力权限矩阵（Capability Registry）与 Fail-Closed 策略评估器。
  * @implementation 集中声明 Host SDK 能力所需的 grantedPermissions、项目作用域约束（active-only/explicit-allowed/none）与路径消毒标记，并提供统一执行安全策略常量（envAllowlist、aadPrefix、blockCloudMetadata）。
- * @updated 2026-12-26T00:08:00-06:00
+ * @updated 2026-12-26T01:19:00-06:00
  */
 import type { ExternalPluginPermission } from './types.js';
 
@@ -50,6 +50,12 @@ export const PLUGIN_CAPABILITY_MATRIX = Object.freeze({
     id: 'workbench.terminal.runInTab',
     requiredPermissions: Object.freeze(['terminal'] as const),
     projectScope: 'active-only',
+  }),
+  'workbench.files.openPreview': Object.freeze({
+    id: 'workbench.files.openPreview',
+    requiredPermissions: Object.freeze(['workspace-fs:read'] as const),
+    projectScope: 'active-only',
+    sanitizePath: true,
   }),
   'workbench.files.readContent': Object.freeze({
     id: 'workbench.files.readContent',
