@@ -1,0 +1,309 @@
+/**
+ * @file 定义智能体管理、编辑器与诊断问题双语词条。
+ * @implementation 维护 agents、agentEditor 与 agentIssue 词条。
+ * @updated 2026-12-26T02:15:00-06:00
+ */
+export const extensionsAgents = {
+  'agents.pageTitle': ['项目智能体', 'Project agents'],
+  'agents.eyebrow': ['AGENTS', 'AGENTS'],
+  'agents.subtitle': [
+    '把常用的工作方式、能力与工具，配置成随时可用的专属智能体。',
+    'Create dedicated agents with your preferred workflows, capabilities, and tools.',
+  ],
+  'agents.projectSelector': ['选择智能体所属项目', 'Select the project for agents'],
+  'agents.searchLabel': ['搜索智能体', 'Search agents'],
+  'agents.searchPlaceholder': ['搜索名称或介绍', 'Search names or introductions'],
+  'agents.active': ['可用智能体', 'Available agents'],
+  'agents.archived': ['已归档', 'Archived'],
+  'agents.create': ['创建智能体', 'Create agent'],
+  'agents.importGithub': ['从 GitHub 导入', 'Import from GitHub'],
+  'agents.importGithubTitle': ['从 GitHub 仓库导入智能体', 'Import Agent from GitHub'],
+  'agents.importGithubDescription': [
+    '检索开源 Subagent / Agent 仓库或粘贴公开 Markdown 链接，解析后预填至智能体编辑器。',
+    'Search curated Subagent / Agent repositories or paste a public Markdown URL to prefill the agent editor.',
+  ],
+  'agents.importGithubSearchTab': ['已知仓库检索', 'Browse repos'],
+  'agents.importGithubUrlTab': ['粘贴 GitHub 链接', 'Paste GitHub URL'],
+  'agents.importGithubSearchPlaceholder': [
+    '输入关键词检索（如 react, python, reviewer, security）...',
+    'Search by keyword (e.g. react, python, reviewer, security)...',
+  ],
+  'agents.importGithubAllRepos': ['全部仓库', 'All repos'],
+  'agents.importGithubLoading': ['正在检索仓库索引...', 'Searching repositories...'],
+  'agents.importGithubMatched': ['匹配 {{count}} 项', '{{count}} matched'],
+  'agents.importGithubEmpty': ['未找到匹配的智能体文件', 'No matching agent files found'],
+  'agents.importGithubUrlLabel': ['公开 GitHub 文件链接', 'Public GitHub file URL'],
+  'agents.importGithubPreview': ['拉取预览', 'Preview'],
+  'agents.importGithubUrlHint': [
+    '支持 github.com/.../blob/... 或 raw.githubusercontent.com/... 的公开 Markdown 文件。',
+    'Supports public Markdown files from github.com/.../blob/... or raw.githubusercontent.com/...',
+  ],
+  'agents.importGithubLoadingPreview': [
+    '正在拉取并解析智能体定义...',
+    'Fetching and parsing agent definition...',
+  ],
+  'agents.importGithubSelectPrompt': [
+    '在左侧选择一条仓库文件，或粘贴 GitHub 链接查看解析结果。',
+    'Select an item on the left or paste a GitHub link to preview.',
+  ],
+  'agents.importGithubOpenSource': ['在 GitHub 查看源文件', 'View source on GitHub'],
+  'agents.importGithubUrlPlaceholder': [
+    'https://github.com/owner/repo/blob/main/agent.md',
+    'https://github.com/owner/repo/blob/main/agent.md',
+  ],
+  'agents.importGithubTokens': ['约 {{count}} tokens', '~{{count}} tokens'],
+  'agents.importGithubApply': ['导入到编辑器', 'Import to editor'],
+  'agents.templateName': ['资料整理助手', 'Research organizer'],
+  'agents.templateDescription': [
+    '从一个只读模板开始，整理项目资料、附件和待办。',
+    'Start with a read-only template to organize project materials, attachments, and tasks.',
+  ],
+  'agents.useTemplate': ['使用模板', 'Use template'],
+  'agents.scope': [
+    '智能体仅属于当前项目。每次保存生成新版本，已有会话保留创建时的配置。',
+    'Agents belong to the current project. Each save creates a new version; existing sessions keep their original configuration.',
+  ],
+  'agents.pathUnavailable': [
+    '项目路径当前不可用，请先在项目管理中恢复访问。',
+    'The project path is unavailable. Restore access in project management first.',
+  ],
+  'agents.listLabel': ['智能体列表', 'Agent list'],
+  'agents.bindHelp': [
+    '项目绑定后，就可以为它创建专属智能体。',
+    'Once a project is bound, you can create dedicated agents for it.',
+  ],
+  'agents.loading': ['正在读取项目智能体…', 'Loading project agents…'],
+  'agents.noMatches': ['没有符合条件的智能体', 'No matching agents'],
+  'agents.noArchived': ['还没有已归档的智能体', 'No archived agents yet'],
+  'agents.createFirst': ['创建你的第一个项目智能体', 'Create your first project agent'],
+  'agents.archivedHelp': [
+    '归档后的智能体会保留在这里，已有会话可以继续查看。',
+    'Archived agents remain here, and existing sessions stay accessible.',
+  ],
+  'agents.createHelp': [
+    '从「资料整理助手」模板开始，或定义一套自己的工作方式。',
+    'Start with the Research organizer template, or define your own workflow.',
+  ],
+  'agents.readonlyMode': ['只读模式', 'Read-only mode'],
+  'agents.editMode': ['编辑模式', 'Edit mode'],
+  'agents.updateConfig': ['需要更新配置', 'Configuration needs updating'],
+  'agents.starting': ['正在启动…', 'Starting…'],
+  'agents.startSession': ['开始会话', 'Start session'],
+  'agents.viewConfig': ['查看配置', 'View configuration'],
+  'agents.edit': ['编辑', 'Edit'],
+  'agents.copy': ['复制', 'Duplicate'],
+  'agents.archive': ['归档', 'Archive'],
+  'agents.archiveTitle': ['归档智能体', 'Archive agent'],
+  'agents.archiveHelp': [
+    '归档后将无法使用此智能体创建新会话。',
+    'After archiving, this agent cannot be used to create new sessions.',
+  ],
+  'agents.archiving': ['正在归档…', 'Archiving…'],
+  'agents.confirmArchive': ['确认归档', 'Confirm archive'],
+  'agents.missingList': [
+    '智能体列表响应缺少 items，请重新加载。',
+    'The agent list response is missing items. Please reload.',
+  ],
+  'agents.missingAgent': [
+    '操作响应缺少智能体信息，请刷新列表确认结果。',
+    'The response is missing agent details. Refresh the list to confirm the result.',
+  ],
+  'agents.missingSession': [
+    '创建会话响应缺少会话信息，请刷新会话列表确认结果。',
+    'The response is missing session details. Refresh the session list to confirm the result.',
+  ],
+  'agentEditor.dependenciesCurrent': [
+    '已读取最新项目依赖。当前引用版本无需更新，请检查下方可用性提示。',
+    'Loaded the latest project dependencies. Pinned versions are current; check availability below.',
+  ],
+  'agentEditor.missingAgent': [
+    '此智能体已不存在，请关闭编辑器并刷新列表。',
+    'This agent no longer exists. Close the editor and refresh the list.',
+  ],
+  'agentEditor.required': ['请填写智能体名称和工作指令。', 'Enter an agent name and instructions.'],
+  'agentEditor.dependenciesChanged': [
+    '项目依赖已变化。请处理依赖提示，版本更新需要刷新并确认后才能保存。',
+    'Project dependencies have changed. Resolve the warnings; refresh and confirm version updates before saving.',
+  ],
+  'agentEditor.viewTitle': ['查看智能体配置', 'View agent configuration'],
+  'agentEditor.editTitle': ['编辑智能体', 'Edit agent'],
+  'agentEditor.templateTitle': ['从模板创建智能体', 'Create agent from template'],
+  'agentEditor.versionHelp': [
+    '配置保存为独立版本，已有会话继续使用原版本。',
+    'Configurations are saved as separate versions. Existing sessions keep their original version.',
+  ],
+  'agentEditor.archived': [
+    '此智能体已归档，可在列表中复制为新智能体。',
+    'This agent is archived. Duplicate it from the list to create a new agent.',
+  ],
+  'agentEditor.missing': [
+    '此智能体已不存在，请关闭编辑器并重新加载列表。',
+    'This agent no longer exists. Close the editor and reload the list.',
+  ],
+  'agentEditor.conflict': [
+    '其他操作已更新此智能体，当前输入已保留。加载最新配置后可继续编辑。',
+    'Another operation updated this agent. Your input is preserved. Load the latest configuration to continue editing.',
+  ],
+  'agentEditor.loadLatest': ['加载最新配置', 'Load latest configuration'],
+  'agentEditor.basicInfo': ['基本信息', 'Basic information'],
+  'agentEditor.nameLabel': ['智能体名称', 'Agent name'],
+  'agentEditor.namePlaceholder': ['例如：资料整理助手', 'For example: Research organizer'],
+  'agentEditor.introLabel': ['一句话介绍', 'Short introduction'],
+  'agentEditor.introPlaceholder': ['这个智能体擅长什么？', 'What is this agent good at?'],
+  'agentEditor.instructionsLabel': ['工作指令', 'Instructions'],
+  'agentEditor.instructionsPlaceholder': [
+    '描述智能体的角色、工作方法、输出要求和边界。',
+    'Describe the agent’s role, methods, output requirements, and boundaries.',
+  ],
+  'agentEditor.instructionsHelp': [
+    '工作指令会在每次运行时生效；工具访问范围由下面的能力与依赖共同限定。',
+    'Instructions apply on every run. The capabilities and dependencies below determine tool access.',
+  ],
+  'agentEditor.starters': ['开场建议', 'Conversation starters'],
+  'agentEditor.startersHelp': [
+    '为新会话准备常用问题，点击后可填入输入框。',
+    'Prepare common questions for new sessions. Click one to fill the composer.',
+  ],
+  'agentEditor.starterPlaceholder': ['输入一条常用问题', 'Enter a common question'],
+  'agentEditor.addStarter': ['添加开场建议', 'Add conversation starter'],
+  'agentEditor.capabilitiesTitle': ['运行模式与能力', 'Run mode and capabilities'],
+  'agentEditor.modeLabel': ['运行模式', 'Run mode'],
+  'agentEditor.controlledEdit': ['受控修改', 'Controlled edits'],
+  'agentEditor.modeHelp': [
+    '选择受控修改后，可勾选所需能力，再在会话中启用。相关操作需逐次审批。',
+    'Choose controlled edits to select capabilities, then enable them in the session. Each related operation requires approval.',
+  ],
+  'agentEditor.invalidCapabilities': [
+    '只读模式不能启用修改文件或执行命令，请调整运行模式。',
+    'Read-only mode cannot modify files or run commands. Change the run mode.',
+  ],
+  'agentEditor.dependenciesTitle': ['项目依赖', 'Project dependencies'],
+  'agentEditor.dependenciesHelp': [
+    'Skill 与 MCP 按保存时的版本引用。项目扩展更新后，需要检查并确认。',
+    'Skills and MCP reference the versions pinned at save time. Review and confirm project extension updates.',
+  ],
+  'agentEditor.reading': ['正在读取…', 'Loading…'],
+  'agentEditor.refreshDependencies': ['检查并刷新依赖', 'Check and refresh dependencies'],
+  'agentEditor.dependencyProblems': ['依赖需要处理', 'Resolve dependency issues'],
+  'agentEditor.saveVersion': ['保存新版本', 'Save new version'],
+  'agentEditor.confirmDependencies': ['确认更新依赖版本', 'Confirm dependency version updates'],
+  'agentEditor.confirmDependenciesHelp': [
+    '请确认这些依赖的新版本。已有会话继续使用原配置。',
+    'Confirm the new versions of these dependencies. Existing sessions keep their original configuration.',
+  ],
+  'agentEditor.refreshHelp': [
+    '已选 Skill 调用方式与 MCP 工具保持原选择。更新后不可用的引用会继续提示，需要手动处理。',
+    'Selected Skill activation modes and MCP tools stay selected. References that become unavailable will remain flagged for manual resolution.',
+  ],
+  'agentEditor.dependenciesUpdated': [
+    '依赖版本已更新到当前草稿，请检查后保存。',
+    'Dependency versions are updated in this draft. Review them before saving.',
+  ],
+  'agentEditor.confirmDraftUpdate': ['确认更新到草稿', 'Confirm update in draft'],
+  'agentEditor.loadTitle': ['载入最新配置', 'Load latest configuration'],
+  'agentEditor.unsavedLost': ['尚未保存的修改将丢弃。', 'Unsaved changes will be discarded.'],
+  'agentEditor.keepEditing': ['保留当前编辑', 'Keep current edits'],
+  'agentEditor.loaded': ['已载入最新配置。', 'Loaded the latest configuration.'],
+  'agentEditor.confirmLoad': ['确认载入', 'Confirm load'],
+  'agentEditor.discardTitle': ['放弃未保存的修改？', 'Discard unsaved changes?'],
+  'agentEditor.discardHelp': [
+    '关闭后，本次输入不会保存。',
+    'Your input will not be saved after closing.',
+  ],
+  'agentEditor.continueEditing': ['继续编辑', 'Continue editing'],
+  'agentEditor.discard': ['放弃修改', 'Discard changes'],
+  'agentEditor.problems': ['请先处理以下问题', 'Resolve the following issues first'],
+  'agents.copied': [
+    '已复制为「{{name}}」，可继续调整配置。',
+    'Duplicated as “{{name}}”. You can continue editing its configuration.',
+  ],
+  'agents.archivedNotice': [
+    '「{{name}}」已归档。已有会话与历史版本仍会保留。',
+    '“{{name}}” was archived. Existing sessions and historical versions are preserved.',
+  ],
+  'agents.archiveConfirmation': [
+    '确认归档「{{name}}」v{{version}}？已有会话与历史版本会保留。',
+    'Archive “{{name}}” v{{version}}? Existing sessions and historical versions will be preserved.',
+  ],
+  'agents.dependencyError': [
+    '无法检查最新项目依赖：{{error}} 请刷新后再启动智能体。',
+    'Unable to check the latest project dependencies: {{error}} Refresh before starting the agent.',
+  ],
+  'agents.archiveError': [
+    '{{error}} 请关闭后刷新列表，确认最新状态。',
+    '{{error}} Close and refresh the list to confirm the latest status.',
+  ],
+  'agents.capabilitiesLabel': ['{{name}} 的能力', 'Capabilities for {{name}}'],
+  'agents.copyLabel': ['复制 {{name}}', 'Duplicate {{name}}'],
+  'agents.archiveLabel': ['归档 {{name}}', 'Archive {{name}}'],
+  'agents.skillCount_one': ['{{count}} 个 Skill', '{{count}} Skill'],
+  'agents.skillCount_other': ['{{count}} 个 Skill', '{{count}} Skills'],
+  'agents.mcpCount_one': ['{{count}} 个 MCP 工具', '{{count}} MCP tool'],
+  'agents.mcpCount_other': ['{{count}} 个 MCP 工具', '{{count}} MCP tools'],
+  'agentEditor.saved': [
+    '「{{name}}」已保存为 v{{version}}，新会话将使用此版本。',
+    '“{{name}}” was saved as v{{version}}. New sessions will use this version.',
+  ],
+  'agentEditor.saveError': [
+    '{{error}} 当前编辑内容已保留。',
+    '{{error}} Your current edits are preserved.',
+  ],
+  'agentEditor.starterLabel': ['开场建议 {{number}}', 'Conversation starter {{number}}'],
+  'agentEditor.removeStarter': [
+    '移除开场建议 {{number}}',
+    'Remove conversation starter {{number}}',
+  ],
+  'agentEditor.dependencyError': [
+    '{{error}} 请点击「检查并刷新依赖」重试。',
+    '{{error}} Click “Check and refresh dependencies” to try again.',
+  ],
+  'agentEditor.replaceConfirmation': [
+    '将使用「{{name}}」v{{version}} 替换当前编辑内容。',
+    'Replace current edits with “{{name}}” v{{version}}.',
+  ],
+  'agentIssue.archived': ['智能体已归档。', 'The agent is archived.'],
+  'agentIssue.invalidSnapshot': [
+    '智能体依赖的历史快照无效，请重新发布配置。',
+    'The saved dependency snapshot is invalid. Publish the configuration again.',
+  ],
+  'agentIssue.snapshotMismatch': [
+    '智能体依赖的历史快照与配置不一致，请重新发布配置。',
+    'The saved dependency snapshot does not match the configuration. Publish the configuration again.',
+  ],
+  'agentIssue.legacyBrowser': [
+    '桌面端已改用原生浏览器，请移除 Playwright 依赖并在新版本启用浏览器能力。',
+    'The desktop app now uses its native browser. Remove the Playwright dependency and enable browser capabilities in a new version.',
+  ],
+  'agentIssue.changed': [
+    '{{kind}} {{name}} 的内容或授权已变化，请重新选择并发布新版本。',
+    'The content or permissions for {{kind}} {{name}} changed. Select it again and publish a new version.',
+  ],
+  'agentIssue.missing': [
+    '{{kind}} {{name}} 已移除或不属于当前项目。',
+    '{{kind}} {{name}} was removed or does not belong to this project.',
+  ],
+  'agentIssue.disabled': [
+    '{{kind}} {{name}} 已停用或更新，请重新选择。',
+    '{{kind}} {{name}} was disabled or updated. Select it again.',
+  ],
+  'agentIssue.incompatible': [
+    'Skill {{name}} 的内容不兼容，请检查扩展配置。',
+    'The content of Skill {{name}} is incompatible. Check its extension configuration.',
+  ],
+  'agentIssue.manualForbidden': [
+    'Skill {{name}} 不允许手动调用。',
+    'Skill {{name}} does not allow manual activation.',
+  ],
+  'agentIssue.autoForbidden': [
+    'Skill {{name}} 当前不允许按需调用或缺少用途描述。',
+    'Skill {{name}} does not allow automatic activation or is missing a purpose description.',
+  ],
+  'agentIssue.toolUnavailable': [
+    'MCP {{name}} 的工具 {{tool}} 已移除或撤销授权。',
+    'Tool {{tool}} in MCP {{name}} was removed or its permission was revoked.',
+  ],
+  'agentIssue.toolRequiresEdit': [
+    'MCP {{name}} 的工具 {{tool}} 需要受控修改模式。',
+    'Tool {{tool}} in MCP {{name}} requires controlled edit mode.',
+  ],
+} as const;
