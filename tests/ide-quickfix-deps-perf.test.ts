@@ -1,7 +1,7 @@
 /**
  * @file 验证 TS7 Quick Fix 补齐、node_modules 只读源码访问安全边界与 Quick Open 高速文件索引的单元测试及真实集成测试。
  * @implementation 覆盖 ts-quickfixes 纯函数、真实 tsc --lsp --stdio 端到端 Quick Fix、pnpm 符号链接/硬链接只读读取与逃逸/凭据/写入拦截，以及宿主 ripgrep 文件索引性能基线。
- * @updated 2026-12-21T11:15:00-08:00
+ * @updated 2026-12-26T07:25:00-06:00
  */
 import assert from 'node:assert/strict';
 import { link, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
@@ -19,7 +19,7 @@ import {
   buildSupplementalTsQuickFixes,
   hasUnusedImportDiagnostic,
 } from '#server/modules/lsp/ts-quickfixes.js';
-import { runRipgrepListFiles } from '#server/runtime/ripgrep-search.js';
+import { runRipgrepListFiles } from '#server/infra/search/ripgrep-search.js';
 import { createPluginHostFsAdapter } from '#server/runtime/plugin-host-services.js';
 
 describe('Issue 1: TypeScript Quick Fix parity', () => {

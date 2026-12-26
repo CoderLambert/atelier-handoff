@@ -1,7 +1,7 @@
 /**
  * @file 验证 T02 插件安全加固：scan-local 授权门禁、worker-host child.on('error') 守护与 RPC 超时 unref、以及插件 PTY 环境变量白名单隔离。
  * @implementation 通过真实 HTTP 路由、真实 ChildProcess error 事件注入与真实 PTY 进程环境检查，覆盖默认拒绝、合法子路径放行、兄弟/父目录与符号链接拦截、Worker 异常不击溃主进程及敏感密钥剥离。
- * @updated 2026-12-25T11:30:00-08:00
+ * @updated 2026-12-26T07:25:00-06:00
  */
 import assert from 'node:assert/strict';
 import { fork, type ChildProcess, type ForkOptions } from 'node:child_process';
@@ -22,7 +22,7 @@ import {
   createPluginStorageService,
 } from '#server/modules/plugins/index.js';
 import { pluginTerminalEnvironment } from '#server/modules/terminal/process.js';
-import { createPluginHostTerminalAdapter } from '#server/runtime/plugin-terminal-manager.js';
+import { createPluginHostTerminalAdapter } from '#server/modules/terminal/index.js';
 
 async function writeLocalPluginDir(
   dir: string,

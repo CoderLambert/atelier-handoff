@@ -1,7 +1,7 @@
 /**
  * @file 宿主插件文件监听生命周期管理模块（watch/closeWatchersForPlugin/closeAllWatchers）。
  * @implementation 基于 chokidar@4 监听项目内文件与目录变更，限制单插件监听句柄配额并过滤敏感路径。
- * @updated 2026-12-26T00:48:00-08:00
+ * @updated 2026-12-26T07:25:00-06:00
  */
 import { lstat } from 'node:fs/promises';
 import { relative, resolve, sep } from 'node:path';
@@ -14,7 +14,7 @@ import type {
   PluginFsWatchHandle,
   PluginHostFsPort,
   PluginResourceScope,
-} from '#server/modules/plugins/index.js';
+} from './types.js';
 import { MAX_PLUGIN_WATCHERS_PER_PLUGIN } from './fs-helpers.js';
 import {
   matchesResourceScope,

@@ -1,14 +1,18 @@
 /**
  * @file 接入人工终端的 WebSocket 数据流。
  * @implementation 提供可嵌入集中式 upgrade 分发器的终端升级路由与独立注册包装，验证单次票据与 Origin，限制入站帧并维持心跳和停滞断开。
- * @updated 2026-12-17T23:12:00+08:00
+ * @updated 2026-12-26T07:32:00-06:00
  */
 import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocket, WebSocketServer } from 'ws';
 import { terminalLimits, terminalProtocol, terminalStreamPath } from '#shared/terminal.js';
 import { AppError } from '#shared/errors.js';
-import type { TerminalAttachment, TerminalConnection, TerminalManager } from './manager.js';
+import type {
+  TerminalAttachment,
+  TerminalConnection,
+  TerminalManager,
+} from '#server/modules/terminal/index.js';
 
 export interface TerminalUpgradeRoute {
   matches(pathname: string): boolean;

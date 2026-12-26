@@ -1,7 +1,7 @@
 /**
  * @file 导出服务端工作台插件领域模块公共入口。
  * @implementation 聚合生命周期协调器、通用插件存储服务、外部插件安装器与对称服务端插件注册工厂。
- * @updated 2026-12-21T08:48:00-08:00
+ * @updated 2026-12-26T07:25:00-06:00
  */
 export type {
   InstalledExternalPluginRecord,
@@ -92,6 +92,21 @@ export {
   type ScopedPluginDataFacade,
   type ScopedPluginTerminalFacade,
   type ScopedPluginWorkspaceFacade,
+  assertNonRootPath,
+  buildFileManagerRevealCommand,
+  createPluginHostCredentialsAdapter,
+  createPluginHostFsAdapter,
+  createPluginHostPluginDataAdapter,
+  createPluginHostWorkspaceAdapter,
+  MAX_PLUGIN_FS_READ_BYTES,
+  MAX_PLUGIN_FS_RM_DEPTH,
+  MAX_PLUGIN_FS_RM_ENTRIES,
+  MAX_PLUGIN_WATCHERS_PER_PLUGIN,
+  PLUGIN_MASTER_KEY_ENV,
+  resolveProjectRoot,
+  type FileManagerRevealCommand,
+  type PluginHostFsAuditEntry,
+  type PluginHostProjectLookup,
 } from './host-services/index.js';
 export type { PluginTrustPolicyUpdateResult } from './types.js';
 export {

@@ -1,16 +1,15 @@
 /**
- * @file 定义服务端 LSP 引擎内部适配器、单实例客户端与管理器接口。
- * @implementation 抽象 stdio JSON-RPC 客户端与多适配器聚合路由，统一生命周期、文档同步、分桶诊断缓存、区间诊断命中检测、补全/签名提示、代码动作能力查询与重启/启停联动接口。
- * @updated 2026-12-26T01:23:00-06:00
+ * @file 定义 LSP 服务端适配器、启动规格与 LspManager 领域核心类型。
+ * @implementation 客户端接口拆分至 types-client.ts 并通过显式命名重导出（零 export *），保持对外类型 100% 兼容。
+ * @updated 2026-12-26T08:20:00-06:00
  */
-import type { MessageConnection } from 'vscode-jsonrpc/node';
+import type { MessageConnection } from 'vscode-jsonrpc';
 import type {
   LspCodeAction,
   LspColorInformation,
   LspCompletionItem,
   LspCompletionList,
   LspCompletionTriggerKind,
-  LspDiagnostic,
   LspDiagnosticsEvent,
   LspDiagnosticsListResponse,
   LspDocumentHighlight,
@@ -18,9 +17,8 @@ import type {
   LspExecuteCommandResponse,
   LspHoverResult,
   LspLocation,
-  LspLogEntry,
-  LspProgressEvent,
   LspPrepareRenameResponse,
+  LspProgressEvent,
   LspRange,
   LspServerStatus,
   LspSeverity,
@@ -29,137 +27,14 @@ import type {
   LspTextEdit,
   LspWorkspaceEdit,
 } from '#shared/lsp/index.js';
+import type {
+  LspBackendClient,
+  LspClientCapability,
+  LspLogEntry,
+  LspNavigationCapability,
+} from './types-client.js';
 
-export type { LspLogEntry };
-
-export type LspNavigationCapability =
-  'definition' | 'references' | 'typeDefinition' | 'implementation';
-
-export type LspClientCapability = LspNavigationCapability | 'codeAction';
-
-export interface LspBackendClient {
-  readonly serverId: string;
-  readonly backend: 'stdio' | 'ts-native';
-  readonly languageIds: readonly string[];
-  readonly root: string;
-  readonly projectRoot: string;
-  readonly state: LspServerStatus['state'];
-  readonly lastError?: string;
-  syncDocument(relativePath: string, content: string, version?: number): Promise<void>;
-  notifySaved(relativePath: string, content?: string): Promise<void>;
-  closeDocument(relativePath: string): Promise<void>;
-  ensureFileOpened(relativePath: string): Promise<void>;
-  waitForDiagnostics(
-    relativePath: string,
-    timeoutMs?: number,
-    signal?: AbortSignal,
-  ): Promise<readonly LspDiagnostic[]>;
-  getDiagnostics(relativePath?: string): readonly LspDiagnostic[];
-  getDefinition(
-    relativePath: string,
-    line: number,
-    column: number,
-    signal?: AbortSignal,
-  ): Promise<readonly LspLocation[]>;
-  getTypeDefinition?(
-    relativePath: string,
-    line: number,
-    column: number,
-    signal?: AbortSignal,
-  ): Promise<readonly LspLocation[]>;
-  getImplementation?(
-    relativePath: string,
-    line: number,
-    column: number,
-    signal?: AbortSignal,
-  ): Promise<readonly LspLocation[]>;
-  getDocumentHighlights?(
-    relativePath: string,
-    line: number,
-    column: number,
-    signal?: AbortSignal,
-  ): Promise<readonly LspDocumentHighlight[]>;
-  getReferences(
-    relativePath: string,
-    line: number,
-    column: number,
-    includeDeclaration?: boolean,
-    signal?: AbortSignal,
-  ): Promise<readonly LspLocation[]>;
-  getHover(
-    relativePath: string,
-    line: number,
-    column: number,
-    signal?: AbortSignal,
-  ): Promise<LspHoverResult | null>;
-  getDocumentSymbols?(
-    relativePath: string,
-    signal?: AbortSignal,
-  ): Promise<readonly LspDocumentSymbol[]>;
-  getDocumentColors?(
-    relativePath: string,
-    signal?: AbortSignal,
-  ): Promise<readonly LspColorInformation[]>;
-  getCompletion?(
-    relativePath: string,
-    line: number,
-    column: number,
-    options?: {
-      readonly triggerKind?: LspCompletionTriggerKind;
-      readonly triggerCharacter?: string;
-      readonly signal?: AbortSignal;
-      readonly timeoutMs?: number;
-    },
-  ): Promise<LspCompletionList>;
-  resolveCompletionItem?(item: LspCompletionItem, signal?: AbortSignal): Promise<LspCompletionItem>;
-  getSignatureHelp?(
-    relativePath: string,
-    line: number,
-    column: number,
-    options?: {
-      readonly triggerCharacter?: string;
-      readonly isRetrigger?: boolean;
-      readonly signal?: AbortSignal;
-      readonly timeoutMs?: number;
-    },
-  ): Promise<LspSignatureHelp | null>;
-  getCodeActions?(
-    relativePath: string,
-    range: LspRange,
-    options?: { readonly only?: readonly string[]; readonly signal?: AbortSignal },
-  ): Promise<readonly LspCodeAction[]>;
-  executeCommand?(
-    command: string,
-    args?: readonly unknown[],
-    signal?: AbortSignal,
-  ): Promise<LspExecuteCommandResponse>;
-  prepareRename?(
-    relativePath: string,
-    line: number,
-    column: number,
-    signal?: AbortSignal,
-  ): Promise<LspPrepareRenameResponse | null>;
-  renameSymbol?(
-    relativePath: string,
-    line: number,
-    column: number,
-    newName: string,
-    signal?: AbortSignal,
-  ): Promise<LspWorkspaceEdit | null>;
-  updateConfiguration?(
-    settings: Readonly<Record<string, Readonly<Record<string, unknown>>>>,
-  ): Promise<void>;
-  formatDocument?(
-    relativePath: string,
-    options?: { readonly tabSize?: number; readonly insertSpaces?: boolean },
-    signal?: AbortSignal,
-  ): Promise<readonly LspTextEdit[] | null>;
-  getLogs?(): readonly LspLogEntry[];
-  supportsCapability?(capability: LspClientCapability): boolean;
-  hasDiagnosticsAtRange?(relativePath: string, range: LspRange): boolean;
-  getStatus(): LspServerStatus;
-  dispose(): Promise<void>;
-}
+export type { LspBackendClient, LspClientCapability, LspLogEntry, LspNavigationCapability };
 
 export interface LspSessionBridgeContext {
   readonly connection: MessageConnection;

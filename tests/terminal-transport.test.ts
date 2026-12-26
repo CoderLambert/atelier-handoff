@@ -1,7 +1,7 @@
 /**
  * @file 验证人工终端 WebSocket 的真实接入边界。
  * @implementation 通过本机 TCP 检查一次性票据、Origin、协议校验、客户端应答和升级连接释放。
- * @updated 2026-11-26T01:00:00+08:00
+ * @updated 2026-12-26T07:32:00-06:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -11,7 +11,7 @@ import { randomUUID } from 'node:crypto';
 import { WebSocket } from 'ws';
 import headless from '@xterm/headless';
 import { TerminalManager } from '../server/modules/terminal/manager.js';
-import { registerTerminalTransport } from '../server/modules/terminal/transport.js';
+import { registerTerminalTransport } from '#server/http/terminal/ws-transport.js';
 import {
   terminalProtocol,
   terminalServerFrameSchema,

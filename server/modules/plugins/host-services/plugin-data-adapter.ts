@@ -1,7 +1,7 @@
 /**
  * @file 实现 Tier 2 受信宿主插件的隔离持久化数据目录适配器（PluginHostPluginDataPort）。
  * @implementation 将每个 (pluginId, projectId) 锁定至 $ATELIER_DATA_DIR/plugin-data 独立子目录，实施防路径穿越与防符号链接逃逸校验、单插件异步写锁与 fail-closed 配额核算、mkdir 后真实路径复检、O_NOFOLLOW 原子落盘与带重试的卸载清理。
- * @updated 2026-12-19T10:30:00-08:00
+ * @updated 2026-12-26T07:25:00-06:00
  */
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
@@ -14,10 +14,8 @@ import {
   DEFAULT_PLUGIN_DATA_QUOTA_BYTES,
   ensurePluginDataScopeDir,
   resolvePluginDataRoot,
-  type PluginDataDirEntry,
-  type PluginDataInfo,
-  type PluginHostPluginDataPort,
-} from '#server/modules/plugins/index.js';
+} from '../external/plugin-data-paths.js';
+import type { PluginDataDirEntry, PluginDataInfo, PluginHostPluginDataPort } from './types.js';
 
 const MAX_PLUGIN_DATA_SINGLE_FILE_BYTES = 64 * 1024 * 1024;
 const MAX_WALK_ENTRIES = 10_000;

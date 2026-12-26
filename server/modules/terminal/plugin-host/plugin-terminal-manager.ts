@@ -1,7 +1,7 @@
 /**
  * @file 实现 Tier 2 受信宿主插件的编程式 PTY 终端管理器（PluginHostTerminalPort）。
- * @implementation 复用 #server/modules/terminal/index.js 的跨平台 PTY 生成器（启用严格插件环境变量白名单）与 WorktreeLeaseManager.reserveTerminal 目录预留，不耦合人工会话终端状态机；按 (ownerPluginId, projectId) 强归属隔离，支持 pause/resume 流控与 SIGTERM→SIGKILL 确定性销毁。
- * @updated 2026-12-26T01:26:00-06:00
+ * @implementation 复用 ../process.js 的跨平台 PTY 生成器（启用严格插件环境变量白名单）与 WorktreeLeaseManager.reserveTerminal 目录预留；按 (ownerPluginId, projectId) 强归属隔离，支持 pause/resume 流控与 SIGTERM→SIGKILL 确定性销毁。
+ * @updated 2026-12-26T07:35:00-06:00
  */
 import { randomUUID } from 'node:crypto';
 import { realpath } from 'node:fs/promises';
@@ -11,59 +11,37 @@ import {
   createTerminalProcessProvider,
   type TerminalProcess,
   type TerminalProcessProvider,
-} from '#server/modules/terminal/index.js';
+} from '../process.js';
 import type {
   PluginHostTerminalPort,
   PluginResourceScope,
   PluginTerminalCreateOptions,
   PluginTerminalCreateResult,
 } from '#server/modules/plugins/index.js';
-export interface PluginTerminalProjectLookup {
-  getProject(projectId: string): { id: string; path: string } | undefined;
-}
+import {
+  clampInt,
+  DEFAULT_GRACEFUL_KILL_MS,
+  matchesScope,
+  MAX_PLUGIN_TERMINALS_PER_PLUGIN,
+  MAX_PLUGIN_TERMINALS_TOTAL,
+  MAX_PLUGIN_TERMINAL_WRITE_BYTES,
+  type ActivePluginPtyEntry,
+  type CreatePluginHostTerminalAdapterOptions,
+  type PluginTerminalProjectLookup,
+} from './types.js';
+import {
+  closePluginPtyEntry,
+  finalizePluginPtyEntry,
+  requireOwnedPluginPtyEntry,
+} from './lifecycle.js';
 
-export const MAX_PLUGIN_TERMINALS_PER_PLUGIN = 4;
-export const MAX_PLUGIN_TERMINALS_TOTAL = 12;
-export const MAX_PLUGIN_TERMINAL_WRITE_BYTES = 64 * 1024;
-const DEFAULT_GRACEFUL_KILL_MS = 1500;
-
-interface ActivePluginPtyEntry {
-  readonly terminalId: string;
-  readonly ownerPluginId: string;
-  readonly projectId: string;
-  readonly cwd: string;
-  cols: number;
-  rows: number;
-  readonly proc: TerminalProcess;
-  readonly reservation?: { isActive(): boolean; release(): void };
-  exited: boolean;
-  closePromise?: Promise<void>;
-  notifyExitLoop?: () => void;
-}
-
-function clampInt(value: number | undefined, fallback: number, min: number, max: number): number {
-  if (value === undefined || !Number.isFinite(value)) return fallback;
-  return Math.min(max, Math.max(min, Math.trunc(value)));
-}
-
-function matchesScope(projectId: string, scope?: PluginResourceScope): boolean {
-  if (!scope) return true;
-  if (scope.projectId) return projectId === scope.projectId;
-  if (scope.shouldAffectProject) return scope.shouldAffectProject(projectId);
-  return true;
-}
-
-export interface CreatePluginHostTerminalAdapterOptions {
-  projects: PluginTerminalProjectLookup;
-  worktrees?: {
-    reserveTerminal(path: string): { isActive(): boolean; release(): void };
-  };
-  supported?: boolean;
-  processProvider?: TerminalProcessProvider;
-  maxPerPlugin?: number;
-  maxTotal?: number;
-  gracefulKillTimeoutMs?: number;
-}
+export {
+  MAX_PLUGIN_TERMINALS_PER_PLUGIN,
+  MAX_PLUGIN_TERMINALS_TOTAL,
+  MAX_PLUGIN_TERMINAL_WRITE_BYTES,
+  type CreatePluginHostTerminalAdapterOptions,
+  type PluginTerminalProjectLookup,
+};
 
 export function createPluginHostTerminalAdapter(
   options: CreatePluginHostTerminalAdapterOptions,
@@ -112,76 +90,11 @@ export function createPluginHostTerminalAdapter(
     return provider;
   }
 
-  function requireOwnedEntry(
-    pluginId: string,
-    projectId: string,
-    terminalId: string,
-  ): ActivePluginPtyEntry {
-    const entry = entries.get(terminalId);
-    if (
-      !entry ||
-      entry.exited ||
-      entry.ownerPluginId !== pluginId ||
-      entry.projectId !== projectId
-    ) {
-      throw new AppError('PLUGIN_TERMINAL_NOT_FOUND', `未找到插件终端会话「${terminalId}」。`, 404);
-    }
-    return entry;
-  }
-
-  function finalizeEntry(entry: ActivePluginPtyEntry): void {
-    if (entry.exited) return;
-    entry.exited = true;
-    entries.delete(entry.terminalId);
-    try {
-      entry.proc.dispose();
-    } catch {
-      /* Ignore idempotent PTY listener disposal errors. */
-    }
-    try {
-      entry.reservation?.release();
-    } catch {
-      /* Ignore idempotent worktree reservation release errors. */
-    }
-    entry.notifyExitLoop?.();
-  }
-
-  function closeEntry(entry: ActivePluginPtyEntry): Promise<void> {
-    if (entry.exited) return Promise.resolve();
-    if (entry.closePromise) return entry.closePromise;
-
-    entry.closePromise = new Promise<void>((resolve) => {
-      let forceTimer: ReturnType<typeof setTimeout> | undefined;
-      const done = () => {
-        if (forceTimer !== undefined) clearTimeout(forceTimer);
-        finalizeEntry(entry);
-        resolve();
-      };
-      entry.notifyExitLoop = done;
-
-      try {
-        entry.proc.kill('SIGTERM');
-      } catch {
-        done();
-        return;
-      }
-
-      forceTimer = setTimeout(
-        () => {
-          try {
-            entry.proc.kill('SIGKILL');
-          } catch {
-            /* Process already exited. */
-          }
-          done();
-        },
-        Math.max(10, gracefulKillTimeoutMs),
-      );
-      forceTimer.unref?.();
-    });
-
-    return entry.closePromise;
-  }
+  const requireOwnedEntry = (pluginId: string, projectId: string, terminalId: string) =>
+    requireOwnedPluginPtyEntry(entries, pluginId, projectId, terminalId);
+  const finalizeEntry = (entry: ActivePluginPtyEntry) => finalizePluginPtyEntry(entries, entry);
+  const closeEntry = (entry: ActivePluginPtyEntry) =>
+    closePluginPtyEntry(entries, entry, gracefulKillTimeoutMs);
 
   return {
     async create(

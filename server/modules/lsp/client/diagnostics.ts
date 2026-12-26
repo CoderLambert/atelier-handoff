@@ -1,7 +1,7 @@
 /**
  * @file stdio LSP 客户端的 Push/Pull 诊断缓存与等待控制器。
  * @implementation 维护 publishDiagnostics 150ms 防抖缓存、Pull 模式 in-flight 去重、诊断结算/脏态追踪及等待队列唤醒。
- * @updated 2026-12-26T00:42:00-08:00
+ * @updated 2026-12-26T08:15:00-06:00
  */
 import {
   DocumentDiagnosticReportKind,
@@ -9,7 +9,7 @@ import {
   PublishDiagnosticsNotification,
   type Diagnostic as ProtocolDiagnostic,
 } from 'vscode-languageserver-protocol';
-import { AppError } from '#shared/errors.js';
+import { waitForPushDiagnosticWake } from './diagnostics-waiters.js';
 import type { LspDiagnostic, LspDiagnosticsEvent, LspRange } from '#shared/lsp/index.js';
 import type { LspBackendClient } from '../types.js';
 import type { LspCapabilitiesTracker } from './capabilities.js';
@@ -302,52 +302,13 @@ export function createDiagnosticsController(options: {
       ) {
         return diagnosticsByFile.get(relativePath) ?? [];
       }
-      await new Promise<void>((resolveWait, rejectWait) => {
-        const cleanup = () => {
-          clearTimeout(timer);
-          const waiters = diagnosticWaiters.get(relativePath);
-          if (waiters) {
-            waiters.delete(onWake);
-            if (waiters.size === 0) diagnosticWaiters.delete(relativePath);
-          }
-          signal?.removeEventListener('abort', onAbort);
-        };
-        const onWake = () => {
-          cleanup();
-          resolveWait();
-        };
-        const onAbort = () => {
-          cleanup();
-          rejectWait(new AppError('LSP_ABORTED', 'LSP 诊断等待已取消', 499));
-        };
-        const timer = setTimeout(onWake, Math.max(50, Math.min(timeoutMs, 10_000)));
-        timer.unref?.();
-        if (signal) {
-          if (signal.aborted) {
-            onAbort();
-            return;
-          }
-          signal.addEventListener('abort', onAbort, { once: true });
-        }
-        let set = diagnosticWaiters.get(relativePath);
-        if (!set) {
-          set = new Set();
-          diagnosticWaiters.set(relativePath, set);
-        }
-        set.add(onWake);
-      });
+      await waitForPushDiagnosticWake(diagnosticWaiters, relativePath, timeoutMs, signal);
       return diagnosticsByFile.get(relativePath) ?? [];
     },
 
     getDiagnostics(relativePath) {
-      if (relativePath) {
-        return diagnosticsByFile.get(relativePath) ?? [];
-      }
-      const all: LspDiagnostic[] = [];
-      for (const list of diagnosticsByFile.values()) {
-        all.push(...list);
-      }
-      return all;
+      if (relativePath) return diagnosticsByFile.get(relativePath) ?? [];
+      return [...diagnosticsByFile.values()].flat();
     },
 
     hasDiagnosticsAtRange(relativePath, range) {

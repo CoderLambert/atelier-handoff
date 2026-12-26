@@ -1,33 +1,34 @@
 /**
  * @file 组合根薄装配层：聚合 Tier 2 受信宿主插件的能力服务适配器（fs / git / credentials / workspace / terminal / pluginData）。
- * @implementation 将各域适配器委托给 server/runtime/plugin-host/* 子模块并保持对外导出签名 100% 兼容，所有跨模块引用严格通过 #server/modules/<mod>/index.js 入口。
- * @updated 2026-12-26T02:15:00-06:00
+ * @implementation 委托给 #server/modules/{plugins,git,terminal}/index.js 提供的领域适配器并保持对外导出签名 100% 兼容，严禁跨模块内部导入。
+ * @updated 2026-12-26T07:25:00-06:00
  */
-import type { DevelopmentWorktrees } from '#server/modules/git/index.js';
 import {
-  createHostServiceContainer,
-  type HostServiceContainer,
-  type PluginLifecycleService,
-} from '#server/modules/plugins/index.js';
-import type { TerminalProcessProvider } from '#server/modules/terminal/index.js';
-import { createPluginHostPluginDataAdapter } from './plugin-data-adapter.js';
-import { createPluginHostTerminalAdapter } from './plugin-terminal-manager.js';
-import {
-  createPluginHostCredentialsAdapter,
-  PLUGIN_MASTER_KEY_ENV,
-} from './plugin-host/credentials-adapter.js';
-import { createPluginHostFsAdapter } from './plugin-host/fs-adapter.js';
+  createPluginHostGitAdapter,
+  type DevelopmentWorktrees,
+} from '#server/modules/git/index.js';
 import {
   buildFileManagerRevealCommand,
+  createHostServiceContainer,
+  createPluginHostCredentialsAdapter,
+  createPluginHostFsAdapter,
+  createPluginHostPluginDataAdapter,
+  createPluginHostWorkspaceAdapter,
   MAX_PLUGIN_FS_READ_BYTES,
   MAX_PLUGIN_FS_RM_DEPTH,
   MAX_PLUGIN_FS_RM_ENTRIES,
   MAX_PLUGIN_WATCHERS_PER_PLUGIN,
+  PLUGIN_MASTER_KEY_ENV,
   type FileManagerRevealCommand,
-} from './plugin-host/fs-helpers.js';
-import { createPluginHostGitAdapter } from './plugin-host/git-adapter.js';
-import type { PluginHostFsAuditEntry, PluginHostProjectLookup } from './plugin-host/shared.js';
-import { createPluginHostWorkspaceAdapter } from './plugin-host/workspace-adapter.js';
+  type HostServiceContainer,
+  type PluginHostFsAuditEntry,
+  type PluginHostProjectLookup,
+  type PluginLifecycleService,
+} from '#server/modules/plugins/index.js';
+import {
+  createPluginHostTerminalAdapter,
+  type TerminalProcessProvider,
+} from '#server/modules/terminal/index.js';
 
 export {
   buildFileManagerRevealCommand,
