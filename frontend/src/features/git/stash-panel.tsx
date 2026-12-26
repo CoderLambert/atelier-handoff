@@ -3,7 +3,7 @@
  * @implementation 支持储藏列表获取、一键/备注储藏当前改动、Pop 恢复并删除、Apply 应用及 Drop 删除。
  * @updated 2026-12-26T02:32:00-06:00
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Archive, ChevronDown, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@components/ui/button';
 import {
@@ -36,6 +36,8 @@ export function GitStashPanel({ cwd, onRefreshAll, showToast }: GitStashPanelPro
   const [stashModalOpen, setStashModalOpen] = useState(false);
   const [stashMsg, setStashMsg] = useState('');
   const [dropIndex, setDropIndex] = useState<number | null>(null);
+  const showToastRef = useRef(showToast);
+  showToastRef.current = showToast;
 
   const fetchStashes = useCallback(async () => {
     if (!cwd) return;
@@ -50,9 +52,9 @@ export function GitStashPanel({ cwd, onRefreshAll, showToast }: GitStashPanelPro
       const detail = err instanceof Error ? err.message : String(err);
       console.warn('[git-stash] failed to load stash list:', err);
       setListError(detail);
-      showToast?.(t('stash.label'), 'error', detail);
+      showToastRef.current?.(t('stash.label'), 'error', detail);
     }
-  }, [cwd, showToast, t]);
+  }, [cwd, t]);
 
   useEffect(() => {
     void fetchStashes();

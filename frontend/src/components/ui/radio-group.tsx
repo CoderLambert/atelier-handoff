@@ -88,6 +88,12 @@ export function handleRadioGroupKeyDown(
   if (nextIndex >= 0) {
     event.preventDefault();
     const nextValue = values[nextIndex];
-    if (nextValue !== undefined) onSelectValue(nextValue);
+    if (nextValue !== undefined) {
+      onSelectValue(nextValue);
+      const radios = event.currentTarget
+        .closest('[role="radiogroup"]')
+        ?.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+      radios?.[nextIndex]?.focus();
+    }
   }
 }

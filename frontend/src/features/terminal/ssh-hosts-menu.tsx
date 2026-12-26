@@ -31,6 +31,7 @@ export function SshHostsMenu({ sessionId, projectId, disabled }: SshHostsMenuPro
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [connectError, setConnectError] = useState<string | null>(null);
+  const [connectingAlias, setConnectingAlias] = useState<string | null>(null);
   const sshHosts = useSshHosts(open);
 
   const filteredHosts = useMemo(() => {
@@ -46,6 +47,7 @@ export function SshHostsMenu({ sessionId, projectId, disabled }: SshHostsMenuPro
   }, [sshHosts.data?.hosts, query]);
 
   const connectToHost = async (alias: string) => {
+    if (connectingAlias !== null) return;
     setConnectError(null);
     let command: string;
     try {
@@ -60,8 +62,9 @@ export function SshHostsMenu({ sessionId, projectId, disabled }: SshHostsMenuPro
       typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
         ? crypto.randomUUID()
         : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    setConnectingAlias(alias);
     try {
-      await workbenchTerminalRunBus.enqueue({
+      const result = await workbenchTerminalRunBus.enqueue({
         requestId,
         pluginId: 'atelier.terminal',
         sessionId,
@@ -73,11 +76,18 @@ export function SshHostsMenu({ sessionId, projectId, disabled }: SshHostsMenuPro
           focus: true,
         },
       });
+      if (!result.ok) {
+        console.warn('[terminal] SSH terminal enqueue failed:', result);
+        setConnectError(result.message || t('ssh.loadFailed'));
+        return;
+      }
       setOpen(false);
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
       console.warn('[terminal] failed to launch SSH terminal:', error);
       setConnectError(detail || t('ssh.loadFailed'));
+    } finally {
+      setConnectingAlias(null);
     }
   };
 
@@ -151,7 +161,8 @@ export function SshHostsMenu({ sessionId, projectId, disabled }: SshHostsMenuPro
                     key={host.alias}
                     type="button"
                     role="listitem"
-                    className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:outline-none"
+                    disabled={connectingAlias !== null}
+                    className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:outline-none disabled:opacity-50"
                     onClick={() => void connectToHost(host.alias)}
                   >
                     <TerminalSquare

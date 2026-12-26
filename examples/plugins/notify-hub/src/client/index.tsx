@@ -524,7 +524,13 @@ export function activate(sdk: AtelierHostSDK): void {
                         if (nextIndex >= 0) {
                           event.preventDefault();
                           const next = PROVIDERS[nextIndex];
-                          if (next) setProvider(next.id);
+                          if (next) {
+                            setProvider(next.id);
+                            const radios = event.currentTarget
+                              .closest('[role="radiogroup"]')
+                              ?.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+                            radios?.[nextIndex]?.focus();
+                          }
                         }
                       }}
                     >

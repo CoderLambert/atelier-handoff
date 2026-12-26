@@ -3,7 +3,7 @@
  * @implementation 通过桌面桥提交现有暂存内容，支持 Amend 回填和确认后软重置撤回上次提交。
  * @updated 2026-12-26T02:32:00-06:00
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { GitCommitHorizontal, RotateCcw } from 'lucide-react';
 import { Button } from '@components/ui/button';
 import { Checkbox } from '@components/ui/checkbox';
@@ -42,6 +42,8 @@ export function GitCommitArea({
   const [loading, setLoading] = useState(false);
   const [undoModalOpen, setUndoModalOpen] = useState(false);
   const [amendLoadError, setAmendLoadError] = useState<string | null>(null);
+  const showToastRef = useRef(showToast);
+  showToastRef.current = showToast;
   const unavailable = disabled || loading || !cwd || !getDesktopGitBridge();
   const commitDisabled = unavailable || (!isAmend && stagedCount === 0) || !message.trim();
 
@@ -68,13 +70,13 @@ export function GitCommitArea({
         const detail = err instanceof Error ? err.message : String(err);
         console.warn('[git-commit] failed to load HEAD commit message for amend:', err);
         setAmendLoadError(detail);
-        showToast?.(t('commit.quickFailed'), 'error', detail);
+        showToastRef.current?.(t('commit.quickFailed'), 'error', detail);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [isAmend, cwd, showToast, t]);
+  }, [isAmend, cwd, t]);
 
   // 执行提交操作
   const handleCommit = async () => {

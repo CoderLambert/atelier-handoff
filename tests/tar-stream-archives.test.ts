@@ -348,4 +348,28 @@ describe('tar-stream shared archive parser regressions', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('extractTarGzStream allows many small files whose TAR header overhead exceeds 32 KiB while payload stays under maxExtractedBytes', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'atelier-tar-small-files-'));
+    try {
+      const blocks: Buffer[] = [];
+      for (let i = 0; i < 100; i += 1) {
+        const content = Buffer.from(`file-${String(i).padStart(3, '0')}\n`, 'utf8');
+        const padLen = (512 - (content.length % 512)) % 512;
+        blocks.push(
+          buildTarHeader({ name: `pkg/f${i}.txt`, size: content.length }),
+          content,
+          Buffer.alloc(padLen),
+        );
+      }
+      blocks.push(Buffer.alloc(1024));
+      const gzPath = join(dir, 'many-small.tar.gz');
+      writeFileSync(gzPath, gzipSync(Buffer.concat(blocks)));
+      const outDir = join(dir, 'out');
+      const count = await extractTarGzStream(gzPath, outDir, 1, 4096);
+      assert.equal(count, 100);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

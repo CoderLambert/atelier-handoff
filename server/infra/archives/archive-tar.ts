@@ -345,7 +345,8 @@ async function extractTarReadableStream(
   await mkdir(resolvedDest, { recursive: true, mode: 0o700 });
 
   const extract = tarStream.extract();
-  const maxStreamBytes = maxExtractedBytes + Math.min(maxExtractedBytes, 32 * 1024);
+  const maxStreamBytes =
+    maxExtractedBytes + Math.min(Math.max(maxExtractedBytes, 512 * 1024), 16 * 1024 * 1024);
   let totalStreamBytes = 0;
   let totalExtracted = 0;
   let totalEntries = 0;
