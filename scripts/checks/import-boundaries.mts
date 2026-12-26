@@ -1,7 +1,7 @@
 /**
  * @file 检查桌面宿主、运行时及共享契约的静态模块边界。
- * @implementation 解析导入与重导出，报告 desktop/host、shared、server/modules 循环依赖、shared/actions 纯声明白名单及三级行数治理（>400 软提示 / >800 棘轮基线 / >1200 强制上限，支持 --report 与 --self-test）。
- * @updated 2026-12-26T07:13:00-08:00
+ * @implementation 解析导入与重导出，报告 desktop/host、shared、server/modules 循环依赖、shared/actions 纯声明白名单、SRP 复合命名（-and-）拦截（含 examples/plugins/<name>/src）及三级行数治理（>400 软提示 / >800 零豁免棘轮 / >1200 强制上限，支持 --report 与 --self-test）。
+ * @updated 2026-12-26T10:38:00-06:00
  */
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
@@ -473,6 +473,19 @@ export function evaluateLineLimit(
   return {};
 }
 
+/**
+ * Enforce Single Responsibility Principle on source filenames:
+ * reject compound "-and-" filenames (excluding test/spec files), including declarative catalogs and plugin sources.
+ */
+export function evaluateSrpFileName(file: string): string | undefined {
+  if (isTest(file)) return undefined;
+  const basename = file.slice(file.lastIndexOf('/') + 1);
+  if (/-and-/.test(basename)) {
+    return `${file}: compound "-and-" filename violates Single Responsibility Principle; split into dedicated single-purpose modules.`;
+  }
+  return undefined;
+}
+
 /** Local architectural enforcement only: does not inspect installed packages or execute imports. */
 export async function checkImportBoundaries(root: string): Promise<string[]> {
   const files = new Map<string, string>();
@@ -584,6 +597,10 @@ export async function checkImportBoundaries(root: string): Promise<string[]> {
       errors.push(
         `${file}: declare workbench actions in shared/actions/*.ts instead of feature quick-actions files.`,
       );
+    }
+    const srpError = evaluateSrpFileName(file);
+    if (srpError) {
+      errors.push(srpError);
     }
     const lines = source.replace(/\r?\n$/, '').split(/\r?\n/).length;
     const lineEval = evaluateLineLimit(file, lines);
@@ -774,6 +791,35 @@ export async function checkImportBoundaries(root: string): Promise<string[]> {
     visited.add(file);
   };
   for (const file of fullGraph.keys()) visit(file);
+
+  // Also enforce SRP "-and-" filename hygiene inside example plugin sources.
+  const pluginsDir = resolve(root, 'examples/plugins');
+  try {
+    const pluginEntries = await readdir(pluginsDir, { withFileTypes: true });
+    for (const pluginEntry of pluginEntries) {
+      if (!pluginEntry.isDirectory()) continue;
+      const pluginSrcDir = resolve(pluginsDir, pluginEntry.name, 'src');
+      try {
+        const srcEntries = await readdir(pluginSrcDir, {
+          withFileTypes: true,
+          recursive: true,
+        });
+        for (const entry of srcEntries) {
+          if (!entry.isFile() || !/\.[cm]?tsx?$/.test(entry.name)) continue;
+          const absPath = resolve(entry.parentPath, entry.name);
+          const relFile = relative(root, absPath).split('\\').join('/');
+          if (relFile.includes('/node_modules/') || relFile.includes('/dist/')) continue;
+          const srpError = evaluateSrpFileName(relFile);
+          if (srpError) errors.push(srpError);
+        }
+      } catch {
+        // Plugin directory without src/ is ignored.
+      }
+    }
+  } catch {
+    // Temp test roots without examples/plugins/ are ignored.
+  }
+
   if (softWarnings.length > 0 && root === fileURLToPath(new URL('../../', import.meta.url))) {
     console.warn(
       `[line-limit soft warnings: ${softWarnings.length} files > ${SOFT_LINE_LIMIT} lines]`,
@@ -877,6 +923,31 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     );
     assert.ok(legacyOverBaseline.error?.includes('950-line legacy ratchet baseline'));
     assert.equal(legacyOverBaseline.tier, 'ratchet');
+
+    // SRP compound "-and-" filename guardrail
+    assert.ok(
+      evaluateSrpFileName('frontend/src/components/code/monaco/use-vim-and-nav.ts')?.includes(
+        'Single Responsibility Principle',
+      ),
+    );
+    assert.ok(
+      evaluateSrpFileName('shared/i18n/catalogs/en/foo-and-bar.ts')?.includes(
+        'Single Responsibility Principle',
+      ),
+    );
+    assert.ok(
+      evaluateSrpFileName('examples/plugins/api-studio/src/client/store/a-and-b.ts')?.includes(
+        'Single Responsibility Principle',
+      ),
+    );
+    assert.equal(
+      evaluateSrpFileName('frontend/src/components/code/monaco/use-vim-mode.ts'),
+      undefined,
+    );
+    assert.equal(
+      evaluateSrpFileName('frontend/src/components/code/monaco/use-vim-and-nav.test.ts'),
+      undefined,
+    );
 
     console.log('Import boundaries self-test passed.');
   } else if (process.argv.includes('--report')) {

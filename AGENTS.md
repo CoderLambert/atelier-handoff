@@ -41,7 +41,7 @@
 - **通用 UI 组件库优先（宿主与插件复用）**：凡属跨功能或插件共用的 UI 渲染与交互能力（如代码/JSON 格式化与高亮、结构树、Diff、基础控件等），一律优先在 `frontend/src/components/` 实现或升级并通过 `sdk.ui.components` 透出，禁止在业务功能或单个插件内重复手写粗糙渲染（详见 `.claude/rules/component-ui.md` 与 `docs/plugin-development.md` 第 7 节）。
 - **双语 i18n**：新增自有界面文案、无障碍名称与原生对话框须同步补齐中英文类型化词条（`check:i18n` 强制校验），验收时在双语下核对提示与错误态。
 - **状态与查询边界**：React 服务端状态统一走 TanStack Query（`frontend/src/use-query/<领域>/`，`scripts/checks/query-legacy.json` 已清零不得新增豁免）。局部高频状态就近留在消费面板或子控制器内，不挂回 `Workspace`；交互信号（聚焦、滚动等）保持单一权威通道，乐观覆盖态确认后显式释放。
-- **模块化与防回归**：共享类型独立放 `types.ts`，禁止同目录子模块反向导入 `index.ts` 与任何循环依赖；桌面 IPC 复用 `desktop/host/rpc/trusted-guard.mts` 并在组合入口显式绑定；Git 持久状态与 Worktree 变更走安全原子 I/O 与租约包装；高吞吐流式通道明确背压水位。
+- **模块化、单文件 SRP 与防回归**：严格遵循单文件单一职责（禁止 `*-and-*` 复合命名与多域混装的 `helpers`/`utils`，声明式文件免行数不免职责，全仓 `LEGACY_LARGE_FILE_LIMITS` 已清零为 `{}`，由 `scripts/checks/import-boundaries.mts` 机械拦截）；共享类型独立放 `types.ts`，禁止同目录子模块反向导入 `index.ts` 与任何循环依赖；前端新增重型三方库须同步配置 `vite.config.ts` `vendor-*` 分包与 chunk 预算；桌面 IPC 复用 `desktop/host/rpc/trusted-guard.mts` 并在组合入口显式绑定；Git 持久状态与 Worktree 变更走安全原子 I/O 与租约包装；高吞吐流式通道明确背压水位。
 - **原生 SDK 对齐**：Agent 执行行为以 Claude CLI 与项目锁定的原生 Claude Agent SDK 为基准（含环境变量透传、统一原生权限/审批体系及同批前台子代理调度，见[统一原生执行与审批决策](docs/decisions/2026-12-06-unified-native-execution-and-approval.md)）。任何偏离原生行为的限制或语义变更必须先说明差异并获用户确认。
 - **隔离验收**：使用隔离项目、临时数据根与独立 `userData` 测试；桌面改动在真实 Electron 窗口验证，发行改动从实际安装件验证。汇报明确区分替身、真实 SDK、实际模型与系统包测试，失败保留复现步骤。
 

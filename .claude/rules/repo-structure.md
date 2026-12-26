@@ -34,10 +34,14 @@
 
 - 业务模块目标 **≤ 350–400 行**，受 `import-boundaries.mts` 三级行数治理约束（可用 `tsx scripts/checks/import-boundaries.mts --report` 查看明细）：
   - **Info 软提示（`> 400` 行）**：提示按职责审视拆分（跳过 `FILE_LINE_LIMITS` 已管控文件、测试、声明式豁免与 `scripts/`）。
-  - **Baseline 棘轮（`> 800` 行）**：禁止新增超过 800 行的业务模块；历史存量登记在 `LEGACY_LARGE_FILE_LIMITS` 中只减不增。
+  - **零豁免棘轮（`> 800` 行）**：`LEGACY_LARGE_FILE_LIMITS` 已彻底清零（`{}`），全仓禁止新增或留存超过 800 行的非管控业务模块，超过直接阻断。
   - **强制上限（`> 1200` 行）**：未登记的新文件超过 1200 行直接阻断；列入 `FILE_LINE_LIMITS` 的热点文件按各自上限强制报错。
-- 单函数超过 120 行优先按职责拆出，严禁按行号机械切分。
-- 业务主模块内出现 **> 3 个局部类型/Schema（或 > 40 行）** → 抽至 `types.*`；**> 2 个纯辅助函数（或 > 40 行）** → 抽至 `helpers.*`；协议绑定或子分支 **> 100 行** → 按分类拆分。
+- **单文件单一职责（SRP）硬红线**：
+  - **禁止 `-and-` 复合命名**：任何非测试源码文件（含核心源码、`shared/i18n/catalogs/`、`examples/plugins/*/src/`）严禁使用 `*-and-*.{ts,tsx,mts,cts}` 命名，由 `import-boundaries.mts`（`evaluateSrpFileName`）机械拦截；出现“A 和 B”即说明职责混杂，必须拆分为独立文件。
+  - **禁止大杂烩式 `helpers.ts` / `utils.ts`**：超过 150–200 行且混装多个子域职责（如同时放数据源配置、模型映射与 HTTP 客户端）的 `helpers.*`/`utils.*` 必须按职责拆分为具名模块（如 `sources.ts`、`http-client.ts`）。
+  - **声明式免行数 ≠ 免职责**：列入 `DECLARATIVE_LINE_LIMIT_EXEMPTIONS` 的词条表、Schema、协议映射仅豁免行数上限，仍须按单一领域独立成文件，便于后续独立扩展。
+- 单函数超过 120 行优先按职责拆出，严禁按行号机械切分；拆分 React Hook 后须复核每个 `useEffect` / `useCallback` 依赖数组，清除拆分遗留的冗余依赖。
+- 业务主模块内出现 **> 3 个局部类型/Schema（或 > 40 行）** → 抽至 `types.*`；**> 2 个纯辅助函数（或 > 40 行）** → 抽至单一职责纯函数模块；协议绑定或子分支 **> 100 行** → 按分类拆分。
 
 ## 三、命名、门面与导入边界
 
@@ -49,4 +53,4 @@
 
 - 大规模整理分两步提交：**Phase A（纯 `git mv` + 改路径）** 保留重命名历史，门禁通过后再做 **Phase B（逻辑拆解）**。
 - 移动/重命名文件前全局排查 `tsc` 覆盖不到的路径：`scripts/checks/import-boundaries.mts`、`scripts/checks/architecture.mts`、`scripts/checks/i18n-exceptions.json`、`.claude/rules/*.md`、`AGENTS.md`、`package.json`、`frontend/src/styles.css`、`scripts/smoke/*.mts` 及 `tests/` 中的字符串入口。
-- 拆分后用 `npm run check:headers -- --base <基线提交>` 校验文件头、`tsc --noUnusedLocals --noEmit` 清理残留导入，并仅对实际改动文件跑 `npx prettier --check`。
+- 拆分后用 `npm run check:headers -- --base <基线提交>` 校验文件头、`tsc --noUnusedLocals --noEmit` 清理残留导入，并仅对实际改动文件跑 `npx prettier --check`；若改动 `examples/plugins/*/src/`，必须同步执行 `npm run build:plugins && npm run check:plugins`；若改动 `scripts/checks/import-boundaries.mts`，必须补齐 `--self-test` 与 `tests/architecture-boundaries.test.ts` 回归用例。

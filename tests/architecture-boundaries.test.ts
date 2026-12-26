@@ -1,7 +1,7 @@
 /**
  * @file 验证跨层导入、宿主循环、共享动作纯声明约束和运行时入口边界。
  * @implementation 在临时源码树中覆盖解析规则、允许的依赖方向、循环检查扩展、shared/actions 白名单与热点文件行数上限。
- * @updated 2026-12-04T05:55:00-06:00
+ * @updated 2026-12-26T10:38:00-06:00
  */
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -553,4 +553,19 @@ test('Babel AST guard catches export-type cycles, cross-module internals, bare .
     errors.some((error) => error.includes('deep relative imports (../..*) are forbidden')),
     errors.join('\n'),
   );
+});
+
+test('SRP naming guard rejects compound "-and-" source files across core and plugin src while allowing tests', async () => {
+  const errors = await check({
+    'frontend/src/features/demo/use-vim-and-nav.ts': 'export const ok = true;',
+    'shared/i18n/catalogs/en/foo-and-bar.ts': 'export const messages = {};',
+    'examples/plugins/demo-plugin/src/client/state-and-ipc.ts': 'export const state = {};',
+    'frontend/src/features/demo/use-vim-and-nav.test.ts': 'export {};',
+    'frontend/src/features/demo/use-vim-mode.ts': 'export const vim = true;',
+  });
+  const srpErrors = errors.filter((error) => error.includes('Single Responsibility Principle'));
+  assert.equal(srpErrors.length, 3, srpErrors.join('\n'));
+  assert.ok(srpErrors.some((error) => error.includes('use-vim-and-nav.ts')));
+  assert.ok(srpErrors.some((error) => error.includes('foo-and-bar.ts')));
+  assert.ok(srpErrors.some((error) => error.includes('state-and-ipc.ts')));
 });

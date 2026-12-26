@@ -51,9 +51,9 @@
 - 遵循 `scripts/checks/import-boundaries.mts` 中的 `ROOT_FILE_ALLOWLIST` 与 `.claude/rules/repo-structure.md`：
   - **建桶阈值**：某业务域出现 ≥ 2 个不同逻辑类型文件（如 `service` + `ipc`，或组件 + hook/helper），或出现 ≥ 3 个同前缀文件时，**直接新建子目录**，不要先平铺在根目录“以后再拆”。
   - **禁止长期留存过渡 re-export shim**：移动文件时应一次性用 `git mv` 迁移并更新全部调用方（含 `tests/`、`scripts/` 与 `.github/workflows/`），不要留下空壳转发文件。
-- **双线行数护栏**：
-  - 软告警线：**400 行**（触发时审视职责边界，按 `types` / `storage` / `pure helpers` / `viewports` 拆分，禁止按行号机械切分）。
-  - 硬上限线：`FILE_LINE_LIMITS`（超过直接阻断 `npm run check`）；纯声明型文件（协议映射、大 Schema、迁移脚本）才允许进入 `DECLARATIVE_LINE_LIMIT_EXEMPTIONS`。
+- **三级行数治理与 SRP 命名机械拦截**：
+  - 软告警线：**400 行**（触发时审视职责边界，禁止按行号机械切分）；零豁免棘轮线：**800 行**（`LEGACY_LARGE_FILE_LIMITS` 已清零为 `{}`，新增 >800 行业务文件直接阻断）；硬上限线：`FILE_LINE_LIMITS` 与 **1200 行**。纯声明型文件仅在 `DECLARATIVE_LINE_LIMIT_EXEMPTIONS` 中免除行数上限，**不免除单一职责**。
+  - **SRP 复合命名零容忍**：`scripts/checks/import-boundaries.mts` 已对全仓非测试源码（含 `shared/i18n/catalogs/` 与 `examples/plugins/*/src/`）强制拦截 `*-and-*.{ts,tsx,mts,cts}` 复合命名文件，同时禁止将多域逻辑堆入超大 `helpers.ts`/`utils.ts`。拆分 React Hook 后须同步复核 `useEffect` 依赖数组，避免带入冗余依赖。
 
 ### 4. 前端代码分割、懒加载与 CSS 治理
 
@@ -61,8 +61,10 @@
   - 凡是在 `frontend/src/app/panels/registry.ts` 中通过 `() => import(...)` 懒加载的功能面板（如 `terminal`、`git`、`side-chat`、`schedules`、`browser`），`frontend/src/app/` 与其他常驻模块**严禁静态值导入**该 feature 的重型入口（`import type` 除外）。
   - 若主外壳只需要在特定时机同步轻量运行时状态（如 `runtimeId` 变更通知），应将其抽离到不依赖重型库的轻量契约/总线模块（如 `@/use-query/terminal/runtime-lifecycle`），由懒加载面板在真正挂载时订阅，禁止在首屏 `useEffect` 中无条件 `import()` 重型面板。
   - 若某个 feature 根 `index.tsx` 同时暴露轻量纯函数（如 `repository-preference`）与重型 UI 主体（如 `GitBoard`），必须在根入口内部用 `React.lazy(() => import('./board'))` 隔离重型主体，防止轻量调用把数百 kB 的业务 UI 与解析库（如 `yaml`、`diff`）拖进 `workspace` 主包。
-- **保持主包体积可控**：
-  - 第三方稳定框架统一通过 `frontend/vite.config.ts` 的 `rolldownOptions.output.codeSplitting.groups` 分包；业务代码改动后留意 `npm run desktop:build` 输出，确保 `index` 与 `workspace` 均保持在 500 kB 以下且无 `[INEFFECTIVE_DYNAMIC_IMPORT]` 警告。
+- **保持主包与懒加载业务分包体积可控**：
+  - 第三方重型/稳定库（如 `monaco-editor`、`@xterm/*`、`lexical`、`echarts`、`react`、`lucide-react`）统一通过 `frontend/vite.config.ts` 的 `rolldownOptions.output.codeSplitting.groups` 拆入独立 `vendor-*` 分包，**禁止**引入 >150 kB 的重型三方依赖却不配 vendor 分组导致业务 chunk 膨胀。
+  - `atelier-bundle-guardrails` 现已强制锁死 5 个核心业务 chunk 预算（`index ≤ 480 kB`、`workspace ≤ 300 kB`、`chat ≤ 450 kB`、`terminal ≤ 250 kB`、`code-editor-monaco ≤ 350 kB`）；新增重型懒加载面板时须同步登记对应预算并核对 `npm run build` / `npm run desktop:build` 零告警、无 `[INEFFECTIVE_DYNAMIC_IMPORT]`。
+  - 修改 `examples/plugins/*/src/` 后必须同步执行 `npm run build:plugins && npm run check:plugins` 重建并校验插件产物。
 - **超大 CSS 拆分与测试兼容**：
   - 新增样式优先按功能子域放在 `styles/*.css` 并由功能入口 CSS 按级联顺序 `@import`（保留原有 `@layer components` 包裹）。
   - **拆分已有 CSS 前必须先 `grep` 全仓 `readFileSync`**：若 Playwright 测试直接 `readFileSync` 读取该 CSS 注入 `<style>`（目前 `chat.css` 与 `extensions.css` 存在此类测试），须同步改为打包注入或保持单文件，避免破坏测试样式。
