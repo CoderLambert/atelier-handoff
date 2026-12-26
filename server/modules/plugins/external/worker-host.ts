@@ -1,24 +1,26 @@
 /**
  * @file 外部插件隔离后端 Worker 与 Tier 2 流式 Extension Host 进程宿主装配入口。
- * @implementation 装配 worker-host/{types,diagnostics,process-manager,rpc-and-streams} 与 WS 单次票据管理，保持对外 ExternalPluginWorkerHost 接口与导出签名 100% 兼容。
- * @updated 2026-12-26T00:24:00-08:00
+ * @implementation 装配 worker-host/{types,diagnostics,ipc-router,process-shutdown,process-spawner,rpc-client,stream-channel} 与 WS 单次票据管理，保持对外 ExternalPluginWorkerHost 接口与导出签名 100% 兼容。
+ * @updated 2026-12-26T00:46:00-08:00
  */
 import { fork } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { PLUGIN_STREAM_WINDOW_BYTES } from '#shared/plugins/index.js';
 import type { HostServiceContainer } from '../host-services/index.js';
 import { DEFAULT_PLUGIN_DATA_QUOTA_BYTES } from './plugin-data-paths.js';
-import { createPluginWsTicketManager } from './ws-tickets.js';
 import { createWorkerDiagnosticsTracker } from './worker-host/diagnostics.js';
-import { createWorkerProcessManager } from './worker-host/process-manager.js';
-import { createWorkerRpcAndStreams } from './worker-host/rpc-and-streams.js';
+import { createWorkerIpcRouter } from './worker-host/ipc-router.js';
+import { createWorkerProcessShutdownController } from './worker-host/process-shutdown.js';
+import { createWorkerProcessSpawner } from './worker-host/process-spawner.js';
+import { createWorkerRpcClient } from './worker-host/rpc-client.js';
+import { createWorkerStreamChannel } from './worker-host/stream-channel.js';
 import type {
-  ActiveWorker,
   CreateExternalPluginWorkerHostOptions,
   ExternalPluginWorkerHost,
   WorkerHostRuntimeConfig,
   WorkerHostSharedState,
 } from './worker-host/types.js';
+import { createPluginWsTicketManager } from './ws-tickets.js';
 
 export type {
   CreateExternalPluginWorkerHostOptions,
@@ -99,30 +101,30 @@ export function createExternalPluginWorkerHost(
     emitWorkerStatus,
   });
 
-  let attachMessageHandlerRef: ((active: ActiveWorker) => void) | undefined;
-
-  const processManager = createWorkerProcessManager({
+  const ipcRouter = createWorkerIpcRouter({ config, state, diagnostics });
+  const shutdown = createWorkerProcessShutdownController({ config, state, diagnostics });
+  const spawner = createWorkerProcessSpawner({
     config,
     state,
     diagnostics,
-    attachMessageHandler: (active) => {
-      attachMessageHandlerRef?.(active);
-    },
+    shutdown,
+    attachMessageHandler: ipcRouter.attachMessageHandler,
   });
-
-  const rpcAndStreams = createWorkerRpcAndStreams({
+  const rpcClient = createWorkerRpcClient({
     config,
-    state,
     diagnostics,
-    ensureWorker: processManager.ensureWorker,
-    killWorkerByKey: processManager.killWorkerByKey,
+    ensureWorker: spawner.ensureWorker,
+    killWorkerByKey: shutdown.killWorkerByKey,
   });
-  attachMessageHandlerRef = rpcAndStreams.attachMessageHandler;
+  const streamChannel = createWorkerStreamChannel({
+    config,
+    ensureWorker: spawner.ensureWorker,
+  });
 
   return {
-    call: rpcAndStreams.call,
-    openStream: rpcAndStreams.openStream,
-    subscribeWorkerEvents: rpcAndStreams.subscribeWorkerEvents,
+    call: rpcClient.call,
+    openStream: streamChannel.openStream,
+    subscribeWorkerEvents: ipcRouter.subscribeWorkerEvents,
     bindHostServices(hostServices) {
       boundHostServices = hostServices;
     },
@@ -137,13 +139,13 @@ export function createExternalPluginWorkerHost(
       }
       return count;
     },
-    terminate: (pluginId) => processManager.killPluginWorkers(pluginId),
+    terminate: (pluginId) => shutdown.killPluginWorkers(pluginId),
     terminateAndWait: (pluginId, timeoutMs) =>
-      processManager.gracefulStopPluginWorkers(pluginId, undefined, 'terminated', timeoutMs),
+      shutdown.gracefulStopPluginWorkers(pluginId, undefined, 'terminated', timeoutMs),
     terminateAll: () => {
       ticketManager.clear();
       diagnostics.clearAll();
-      processManager.terminateAllWorkers();
+      shutdown.terminateAllWorkers();
     },
     isRunning: (pluginId) => {
       for (const worker of state.workers.values()) {

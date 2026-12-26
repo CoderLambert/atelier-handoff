@@ -1,7 +1,7 @@
 /**
  * @file 基于微软官方 vscode-jsonrpc 与 vscode-languageserver-protocol 实现标准 stdio LSP 客户端装配入口。
- * @implementation 负责子进程拉起、JSON-RPC 传输连接、initialize/initialized 握手与 2s 优雅停机，将能力注册、文档同步与诊断、导航补全及代码动作格式化委托给 server/modules/lsp/client/* 子模块。
- * @updated 2026-12-26T02:25:00-06:00
+ * @implementation 负责子进程拉起、JSON-RPC 传输连接、initialize/initialized 握手与 2s 优雅停机，将能力追踪、服务端通知绑定、文档同步、诊断缓存、导航、补全、代码动作、重命名与格式化分别委托给单一职责子模块。
+ * @updated 2026-12-26T00:42:00-08:00
  */
 import { spawn } from 'node:child_process';
 import { relative, resolve } from 'node:path';
@@ -23,13 +23,14 @@ import {
 import { AppError } from '#shared/errors.js';
 import type { LspDiagnosticsEvent, LspProgressEvent, LspServerStatus } from '#shared/lsp/index.js';
 import { buildSafeSpawnCommand } from '#server/infra/platform/toolchain-paths.js';
-import { createActionsAndFormattingHandlers } from './client/actions-and-formatting.js';
-import {
-  createCapabilitiesTracker,
-  wireConnectionHandlers,
-} from './client/capabilities-and-notifications.js';
-import { createDocumentsAndDiagnosticsController } from './client/documents-and-diagnostics.js';
-import { createNavigationAndCompletionHandlers } from './client/navigation-and-completion.js';
+import { createCapabilitiesTracker } from './client/capabilities.js';
+import { createCodeActionHandlers } from './client/code-actions.js';
+import { createCompletionHandlers } from './client/completion.js';
+import { wireConnectionHandlers } from './client/connection-handlers.js';
+import { createDiagnosticsController } from './client/diagnostics.js';
+import { createDocumentsController } from './client/documents.js';
+import { createFormattingHandlers } from './client/formatting.js';
+import { createNavigationHandlers } from './client/navigation.js';
 import {
   buildClientCapabilities,
   DEFAULT_INITIALIZE_TIMEOUT_MS,
@@ -37,7 +38,9 @@ import {
   SHUTDOWN_TIMEOUT_MS,
   type CommandEditCollector,
   type LspClientSharedContext,
+  type OpenDocumentState,
 } from './client/protocol-helpers.js';
+import { createRenameHandlers } from './client/rename.js';
 import { createLspFileWatcherBridge } from './file-watcher.js';
 import { createLspLogBuffer } from './log-buffer.js';
 import type {
@@ -107,18 +110,25 @@ export async function createStdioLspClient(options: {
     resolveExternalLocation,
   };
 
+  const openDocuments = new Map<string, OpenDocumentState>();
   const capabilities = createCapabilitiesTracker(() => disposed);
-  const documents = createDocumentsAndDiagnosticsController({
+  const diagnostics = createDiagnosticsController({
     ctx,
     capabilities,
+    openDocuments,
     onDiagnostics,
+  });
+  const documents = createDocumentsController({
+    ctx,
+    openDocuments,
+    diagnostics,
   });
 
   const markBroken = (reason: string) => {
     if (disposed) return;
     state = 'broken';
     lastError = reason;
-    documents.wakeAllWaiters();
+    diagnostics.wakeAllWaiters();
     onBroken(reason);
   };
 
@@ -155,7 +165,7 @@ export async function createStdioLspClient(options: {
     logBuffer,
     getSettings: () => currentSettings,
     getActiveCommandEditCollector: () => activeCommandEditCollector,
-    onDiagnosticRefresh: () => documents.markAllPullPending(),
+    onDiagnosticRefresh: () => diagnostics.markAllPullPending(),
     onProgress: options.onProgress,
   });
 
@@ -216,21 +226,20 @@ export async function createStdioLspClient(options: {
     throw new AppError('LSP_INIT_FAILED', `LSP 初始化失败（${spec.serverId}）：${message}`, 502);
   }
 
-  const navigationAndCompletion = createNavigationAndCompletionHandlers({
+  const navigation = createNavigationHandlers({ ctx, capabilities, documents });
+  const completion = createCompletionHandlers({ ctx, capabilities, documents });
+  const codeActions = createCodeActionHandlers({
     ctx,
     capabilities,
     documents,
-  });
-
-  const actionsAndFormatting = createActionsAndFormattingHandlers({
-    ctx,
-    capabilities,
-    documents,
+    diagnostics,
     setActiveCommandEditCollector: (collector) => {
       activeCommandEditCollector = collector;
     },
     getActiveCommandEditCollector: () => activeCommandEditCollector,
   });
+  const rename = createRenameHandlers({ ctx, capabilities, documents });
+  const formatting = createFormattingHandlers({ ctx, capabilities, documents });
 
   return {
     serverId: spec.serverId,
@@ -249,11 +258,15 @@ export async function createStdioLspClient(options: {
     notifySaved: documents.notifySaved,
     closeDocument: documents.closeDocument,
     ensureFileOpened: documents.ensureFileOpened,
-    waitForDiagnostics: documents.waitForDiagnostics,
-    getDiagnostics: documents.getDiagnostics,
+    waitForDiagnostics: (relativePath, timeoutMs, signal) =>
+      diagnostics.waitForDiagnostics(relativePath, documents.ensureFileOpened, timeoutMs, signal),
+    getDiagnostics: diagnostics.getDiagnostics,
 
-    ...navigationAndCompletion,
-    ...actionsAndFormatting,
+    ...navigation,
+    ...completion,
+    ...codeActions,
+    ...rename,
+    ...formatting,
 
     async updateConfiguration(settings) {
       if (disposed) return;
@@ -268,10 +281,10 @@ export async function createStdioLspClient(options: {
     },
 
     supportsCapability: capabilities.supportsCapability,
-    hasDiagnosticsAtRange: documents.hasDiagnosticsAtRange,
+    hasDiagnosticsAtRange: diagnostics.hasDiagnosticsAtRange,
 
     getStatus() {
-      const { errorCount, warningCount } = documents.countTotals();
+      const { errorCount, warningCount } = diagnostics.countTotals();
       return {
         serverId: spec.serverId,
         backend: spec.backend,
@@ -291,7 +304,7 @@ export async function createStdioLspClient(options: {
       if (disposed) return;
       disposed = true;
       endActiveProgress();
-      documents.dispose();
+      diagnostics.dispose();
       capabilities.clearWaiters();
       safeDisposeSessionBridge();
       await fileWatcherBridge.dispose();

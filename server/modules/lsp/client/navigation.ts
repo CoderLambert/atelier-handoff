@@ -1,11 +1,9 @@
 /**
- * @file stdio LSP 客户端的导航查询、悬停、符号、颜色与补全请求处理器。
- * @implementation 封装 definition/typeDefinition/implementation/documentHighlight/references/hover/documentSymbol/documentColor/completion/resolveCompletionItem/signatureHelp 请求与动态能力等待、结果归一化。
- * @updated 2026-12-26T02:25:00-06:00
+ * @file stdio LSP 客户端的代码导航、悬停、符号与颜色查询处理器。
+ * @implementation 封装 definition/typeDefinition/implementation/documentHighlight/references/hover/documentSymbol/documentColor 请求与结果归一化。
+ * @updated 2026-12-26T00:42:00-08:00
  */
 import {
-  CompletionRequest,
-  CompletionResolveRequest,
   DefinitionRequest,
   DocumentColorRequest,
   DocumentHighlightRequest,
@@ -13,8 +11,6 @@ import {
   HoverRequest,
   ImplementationRequest,
   ReferencesRequest,
-  SignatureHelpRequest,
-  SignatureHelpTriggerKind,
   TypeDefinitionRequest,
   type DocumentHighlight as ProtocolDocumentHighlight,
 } from 'vscode-languageserver-protocol';
@@ -24,19 +20,11 @@ import type {
   LspDocumentHighlight,
   LspDocumentHighlightKind,
 } from '#shared/lsp/index.js';
-import {
-  extractCompletionPrefixFromText,
-  normalizeCompletionItem,
-  normalizeCompletionList,
-  normalizeSignatureHelp,
-  toProtocolCompletionItem,
-} from '../completion.js';
 import { normalizeDocumentSymbols } from '../document-symbols.js';
 import type { LspBackendClient } from '../types.js';
-import type { LspCapabilitiesTracker } from './capabilities-and-notifications.js';
-import type { LspDocumentsAndDiagnosticsController } from './documents-and-diagnostics.js';
+import type { LspCapabilitiesTracker } from './capabilities.js';
+import type { LspDocumentsController } from './documents.js';
 import {
-  DEFAULT_REQUEST_TIMEOUT_MS,
   DYNAMIC_CAPABILITY_WAIT_MS,
   MAX_REFERENCES,
   normalizeHover,
@@ -45,7 +33,7 @@ import {
   type LspClientSharedContext,
 } from './protocol-helpers.js';
 
-export type LspNavigationAndCompletionHandlers = Pick<
+export type LspNavigationHandlers = Pick<
   LspBackendClient,
   | 'getDefinition'
   | 'getTypeDefinition'
@@ -55,19 +43,15 @@ export type LspNavigationAndCompletionHandlers = Pick<
   | 'getHover'
   | 'getDocumentSymbols'
   | 'getDocumentColors'
-  | 'getCompletion'
-  | 'resolveCompletionItem'
-  | 'getSignatureHelp'
 >;
 
-export function createNavigationAndCompletionHandlers(options: {
+export function createNavigationHandlers(options: {
   readonly ctx: LspClientSharedContext;
   readonly capabilities: LspCapabilitiesTracker;
-  readonly documents: LspDocumentsAndDiagnosticsController;
-}): LspNavigationAndCompletionHandlers {
+  readonly documents: LspDocumentsController;
+}): LspNavigationHandlers {
   const { ctx, capabilities, documents } = options;
-  const { connection, spec, projectRoot, isDisposed, uriForRelative, resolveExternalLocation } =
-    ctx;
+  const { connection, projectRoot, isDisposed, uriForRelative, resolveExternalLocation } = ctx;
 
   return {
     async getDefinition(relativePath, line, column, signal) {
@@ -321,94 +305,6 @@ export function createNavigationAndCompletionHandlers(options: {
         });
       }
       return colors;
-    },
-
-    async getCompletion(relativePath, line, column, reqOptions = {}) {
-      if (isDisposed()) return { isIncomplete: false, items: [] };
-      if (
-        !capabilities.supportsCompletion &&
-        !(await capabilities.waitForDynamicCapability(
-          () => capabilities.supportsCompletion,
-          reqOptions.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS,
-          reqOptions.signal,
-        ))
-      ) {
-        return { isIncomplete: false, items: [] };
-      }
-      await documents.ensureFileOpened(relativePath);
-      const context =
-        reqOptions.triggerKind !== undefined || reqOptions.triggerCharacter !== undefined
-          ? {
-              triggerKind: reqOptions.triggerKind ?? 1,
-              ...(reqOptions.triggerCharacter !== undefined
-                ? { triggerCharacter: reqOptions.triggerCharacter }
-                : {}),
-            }
-          : undefined;
-      const raw = await sendCancellableRequest(
-        (token) =>
-          connection.sendRequest(
-            CompletionRequest.type,
-            {
-              textDocument: { uri: uriForRelative(relativePath) },
-              position: { line: Math.max(0, line - 1), character: Math.max(0, column - 1) },
-              ...(context ? { context } : {}),
-            },
-            token,
-          ),
-        reqOptions.signal,
-        reqOptions.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS,
-      );
-      const rawItems = Array.isArray(raw) ? raw : (raw?.items ?? []);
-      const docText = documents.openDocuments.get(relativePath)?.text ?? '';
-      const filterPrefix =
-        rawItems.length > 200
-          ? extractCompletionPrefixFromText(docText, line, column, rawItems)
-          : undefined;
-      return normalizeCompletionList(raw, spec.serverId, filterPrefix);
-    },
-
-    async resolveCompletionItem(item, signal) {
-      if (!capabilities.supportsCompletionResolve || isDisposed()) return item;
-      const resolved = await sendCancellableRequest(
-        (token) =>
-          connection.sendRequest(
-            CompletionResolveRequest.type,
-            toProtocolCompletionItem(item),
-            token,
-          ),
-        signal,
-        DEFAULT_REQUEST_TIMEOUT_MS,
-      );
-      return normalizeCompletionItem(resolved, item.serverId ?? spec.serverId);
-    },
-
-    async getSignatureHelp(relativePath, line, column, reqOptions = {}) {
-      if (!capabilities.supportsSignatureHelp || isDisposed()) return null;
-      await documents.ensureFileOpened(relativePath);
-      const raw = await sendCancellableRequest(
-        (token) =>
-          connection.sendRequest(
-            SignatureHelpRequest.type,
-            {
-              textDocument: { uri: uriForRelative(relativePath) },
-              position: { line: Math.max(0, line - 1), character: Math.max(0, column - 1) },
-              context: {
-                triggerKind: reqOptions.triggerCharacter
-                  ? SignatureHelpTriggerKind.TriggerCharacter
-                  : SignatureHelpTriggerKind.Invoked,
-                ...(reqOptions.triggerCharacter
-                  ? { triggerCharacter: reqOptions.triggerCharacter }
-                  : {}),
-                isRetrigger: Boolean(reqOptions.isRetrigger),
-              },
-            },
-            token,
-          ),
-        reqOptions.signal,
-        reqOptions.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS,
-      );
-      return normalizeSignatureHelp(raw);
     },
   };
 }

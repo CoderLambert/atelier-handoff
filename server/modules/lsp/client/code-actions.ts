@@ -1,27 +1,21 @@
 /**
- * @file stdio LSP 客户端的代码动作、命令执行、重命名与格式化请求处理器。
- * @implementation 封装 codeAction（含 onlyQuickFix 零诊断短路、懒加载 resolve、TS 补充快速修复）、串行化 workspace/executeCommand（配合 applyEdit 收集器）、prepareRename/renameSymbol 与 documentFormatting。
- * @updated 2026-12-26T02:25:00-06:00
+ * @file stdio LSP 客户端的代码动作（Code Action）与服务端命令执行处理器。
+ * @implementation 封装 codeAction（含 onlyQuickFix 零诊断短路、懒加载 resolve、TS 补充快速修复）与串行化 workspace/executeCommand（配合 applyEdit 收集器）。
+ * @updated 2026-12-26T00:42:00-08:00
  */
 import {
   CodeActionRequest,
   CodeActionResolveRequest,
-  DocumentFormattingRequest,
   ExecuteCommandRequest,
-  PrepareRenameRequest,
-  RenameRequest,
   type Diagnostic as ProtocolDiagnostic,
 } from 'vscode-languageserver-protocol';
 import type { LspDiagnostic } from '#shared/lsp/index.js';
 import { buildSupplementalTsQuickFixes, hasUnusedImportDiagnostic } from '../ts-quickfixes.js';
 import type { LspBackendClient } from '../types.js';
-import {
-  normalizeProtocolCodeActions,
-  normalizeProtocolPrepareRename,
-  normalizeProtocolWorkspaceEdit,
-} from '../workspace-edit.js';
-import type { LspCapabilitiesTracker } from './capabilities-and-notifications.js';
-import type { LspDocumentsAndDiagnosticsController } from './documents-and-diagnostics.js';
+import { normalizeProtocolCodeActions } from '../workspace-edit.js';
+import type { LspCapabilitiesTracker } from './capabilities.js';
+import type { LspDiagnosticsController } from './diagnostics.js';
+import type { LspDocumentsController } from './documents.js';
 import {
   DEFAULT_REQUEST_TIMEOUT_MS,
   filterDiagnosticsAtRange,
@@ -31,22 +25,21 @@ import {
   type LspClientSharedContext,
 } from './protocol-helpers.js';
 
-export type LspActionsAndFormattingHandlers = Pick<
-  LspBackendClient,
-  'getCodeActions' | 'executeCommand' | 'prepareRename' | 'renameSymbol' | 'formatDocument'
->;
+export type LspCodeActionHandlers = Pick<LspBackendClient, 'getCodeActions' | 'executeCommand'>;
 
-export function createActionsAndFormattingHandlers(options: {
+export function createCodeActionHandlers(options: {
   readonly ctx: LspClientSharedContext;
   readonly capabilities: LspCapabilitiesTracker;
-  readonly documents: LspDocumentsAndDiagnosticsController;
+  readonly documents: LspDocumentsController;
+  readonly diagnostics: LspDiagnosticsController;
   readonly setActiveCommandEditCollector: (collector: CommandEditCollector | null) => void;
   readonly getActiveCommandEditCollector: () => CommandEditCollector | null;
-}): LspActionsAndFormattingHandlers {
+}): LspCodeActionHandlers {
   const {
     ctx,
     capabilities,
     documents,
+    diagnostics,
     setActiveCommandEditCollector,
     getActiveCommandEditCollector,
   } = options;
@@ -58,27 +51,27 @@ export function createActionsAndFormattingHandlers(options: {
       if (!capabilities.supportsCodeAction || isDisposed()) return [];
       await documents.ensureFileOpened(relativePath);
 
-      let cached: readonly LspDiagnostic[] = documents.diagnosticsByFile.get(relativePath) ?? [];
+      let cached: readonly LspDiagnostic[] = diagnostics.diagnosticsByFile.get(relativePath) ?? [];
       let matchingLspDiagnostics = filterDiagnosticsAtRange(cached, range);
       if (matchingLspDiagnostics.length === 0 && !isDisposed()) {
         if (capabilities.supportsPullDiagnostics) {
           if (
-            !documents.diagnosticsSettledFiles.has(relativePath) ||
-            documents.pendingPullFiles.has(relativePath)
+            !diagnostics.diagnosticsSettledFiles.has(relativePath) ||
+            diagnostics.pendingPullFiles.has(relativePath)
           ) {
-            cached = await documents
+            cached = await diagnostics
               .pullDiagnostics(relativePath, DEFAULT_REQUEST_TIMEOUT_MS, reqOptions.signal)
               .catch(() => cached);
             matchingLspDiagnostics = filterDiagnosticsAtRange(cached, range);
           }
         } else if (
-          !documents.diagnosticsSettledFiles.has(relativePath) ||
-          documents.pendingPushFiles.has(relativePath)
+          !diagnostics.diagnosticsSettledFiles.has(relativePath) ||
+          diagnostics.pendingPushFiles.has(relativePath)
         ) {
-          await documents
-            .waitForDiagnostics(relativePath, 3_000, reqOptions.signal)
+          await diagnostics
+            .waitForDiagnostics(relativePath, documents.ensureFileOpened, 3_000, reqOptions.signal)
             .catch(() => undefined);
-          cached = documents.diagnosticsByFile.get(relativePath) ?? cached;
+          cached = diagnostics.diagnosticsByFile.get(relativePath) ?? cached;
           matchingLspDiagnostics = filterDiagnosticsAtRange(cached, range);
         }
       }
@@ -277,75 +270,6 @@ export function createActionsAndFormattingHandlers(options: {
       const next = commandExecutionQueue.then(run, run);
       commandExecutionQueue = next.catch(() => undefined);
       return next;
-    },
-
-    async prepareRename(relativePath, line, column, signal) {
-      if (!capabilities.supportsPrepareRename || isDisposed()) return null;
-      await documents.ensureFileOpened(relativePath);
-      const raw = await sendCancellableRequest(
-        (token) =>
-          connection.sendRequest(
-            PrepareRenameRequest.type,
-            {
-              textDocument: { uri: uriForRelative(relativePath) },
-              position: { line: Math.max(0, line - 1), character: Math.max(0, column - 1) },
-            },
-            token,
-          ),
-        signal,
-        DEFAULT_REQUEST_TIMEOUT_MS,
-      );
-      return normalizeProtocolPrepareRename(raw);
-    },
-
-    async renameSymbol(relativePath, line, column, newName, signal) {
-      if (!capabilities.supportsRename || isDisposed()) return null;
-      await documents.ensureFileOpened(relativePath);
-      const raw = await sendCancellableRequest(
-        (token) =>
-          connection.sendRequest(
-            RenameRequest.type,
-            {
-              textDocument: { uri: uriForRelative(relativePath) },
-              position: { line: Math.max(0, line - 1), character: Math.max(0, column - 1) },
-              newName,
-            },
-            token,
-          ),
-        signal,
-        DEFAULT_REQUEST_TIMEOUT_MS,
-      );
-      return normalizeProtocolWorkspaceEdit(raw, projectRoot);
-    },
-
-    async formatDocument(relativePath, formatOptions, signal) {
-      if (isDisposed() || !capabilities.supportsDocumentFormatting) return null;
-      await documents.ensureFileOpened(relativePath);
-      const raw = await sendCancellableRequest(
-        (token) =>
-          connection.sendRequest(
-            DocumentFormattingRequest.type,
-            {
-              textDocument: { uri: uriForRelative(relativePath) },
-              options: {
-                tabSize: formatOptions?.tabSize ?? 2,
-                insertSpaces: formatOptions?.insertSpaces ?? true,
-              },
-            },
-            token,
-          ),
-        signal,
-      );
-      if (!Array.isArray(raw)) return [];
-      return raw.map((edit) => ({
-        range: {
-          line: edit.range.start.line + 1,
-          column: edit.range.start.character + 1,
-          endLine: edit.range.end.line + 1,
-          endColumn: edit.range.end.character + 1,
-        },
-        newText: edit.newText,
-      }));
     },
   };
 }

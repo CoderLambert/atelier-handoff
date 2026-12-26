@@ -1,7 +1,7 @@
 /**
  * @file 并行分支编排工作台核心业务服务薄装配层。
  * @implementation 聚合波次 CRUD、云端发射与巡检、云端追问/审批/增量文档、隔离验证、父分支同步、合并/回滚、任务生命周期与时间线协调器，对外保持 createBranchOrchestrationService 导出签名与行为 100% 兼容。
- * @updated 2026-12-26T02:45:00-06:00
+ * @updated 2026-12-26T00:45:00-08:00
  */
 import { AppError } from '#shared/errors.js';
 import type {
@@ -22,8 +22,10 @@ import type {
   VerifyBranchTaskResponse,
 } from '#shared/branch-orchestration/index.js';
 import { createDesktopBrowserSessionDriver } from '#server/modules/cloud-sessions/index.js';
-import { createCloudInteractionOps } from './cloud-interaction-ops.js';
-import { createCloudLaunchAndPollOps } from './cloud-launch-and-poll.js';
+import { createCloudFollowUpOps } from './cloud-follow-up.js';
+import { createCloudLaunchOps } from './cloud-launch.js';
+import { createCloudPollingOps } from './cloud-polling.js';
+import { createDesignDocDeltaOps } from './design-doc-delta.js';
 import { createCloudSessionWatcher } from './cloud-watcher.js';
 import { detectWaveConflicts } from './conflict-radar.js';
 import { openWaveCoordinatorSession } from './coordinator-session.js';
@@ -119,7 +121,7 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
     requireWave,
     buildWaveDetail,
     sendTaskFollowUp: (pId, wId, tId, payload, sig) =>
-      cloudInteractionOps.sendTaskFollowUp(pId, wId, tId, payload, sig),
+      cloudFollowUpOps.sendTaskFollowUp(pId, wId, tId, payload, sig),
     withHeavyOp,
     onMutation: hooks?.onMutation,
     now,
@@ -166,29 +168,47 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
     now,
   });
 
-  const cloudLaunchAndPollOps = createCloudLaunchAndPollOps({
+  const cloudLaunchOps = createCloudLaunchOps({
     repo: deps.repo,
-    watcher,
     inFlightLaunch,
-    resolveProjectRoot: deps.resolveProjectRoot,
     requireProjectRoot,
     requireWave,
     buildWaveDetail,
     runPreflight,
     launchCloudBatch: deps.launchCloudBatch,
+    onMutation: hooks?.onMutation,
+    now,
+  });
+
+  const cloudPollingOps = createCloudPollingOps({
+    repo: deps.repo,
+    watcher,
+    resolveProjectRoot: deps.resolveProjectRoot,
+    requireWave,
+    buildWaveDetail,
+    createDriver,
+    now,
+  });
+
+  const cloudFollowUpOps = createCloudFollowUpOps({
+    repo: deps.repo,
+    watcher,
+    inFlightLaunch,
+    requireWave,
+    buildWaveDetail,
+    getTaskSnapshot: (wId, tId) => verificationCoordinator.getTaskSnapshot(wId, tId),
     createDriver,
     onMutation: hooks?.onMutation,
     now,
   });
 
-  const cloudInteractionOps = createCloudInteractionOps({
+  const designDocDeltaOps = createDesignDocDeltaOps({
     repo: deps.repo,
     watcher,
     inFlightLaunch,
     requireProjectRoot,
     requireWave,
     buildWaveDetail,
-    getTaskSnapshot: (wId, tId) => verificationCoordinator.getTaskSnapshot(wId, tId),
     createDriver,
     onMutation: hooks?.onMutation,
     now,
@@ -296,7 +316,7 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
     upsertTask: waveCrudOps.upsertTask,
     updateTaskStatus: waveCrudOps.updateTaskStatus,
     preflightWave: waveCrudOps.preflightWave,
-    launchCloudTasks: cloudLaunchAndPollOps.launchCloudTasks,
+    launchCloudTasks: cloudLaunchOps.launchCloudTasks,
     verifyTask,
     startVerifyTask,
     dryRunMergeWave,
@@ -304,12 +324,12 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
     logStreams: verificationCoordinator.logStreams,
     mergeWave: waveMergeOps.mergeWave,
     rollbackWaveMerge: waveMergeOps.rollbackWaveMerge,
-    pollCloudTasks: cloudLaunchAndPollOps.pollCloudTasks,
-    sendTaskFollowUp: cloudInteractionOps.sendTaskFollowUp,
-    feedbackTaskFailure: cloudInteractionOps.feedbackTaskFailure,
-    resolveTaskApproval: cloudInteractionOps.resolveTaskApproval,
-    planDesignDocDiff: cloudInteractionOps.planDesignDocDiff,
-    dispatchDesignDocDelta: cloudInteractionOps.dispatchDesignDocDelta,
+    pollCloudTasks: cloudPollingOps.pollCloudTasks,
+    sendTaskFollowUp: cloudFollowUpOps.sendTaskFollowUp,
+    feedbackTaskFailure: cloudFollowUpOps.feedbackTaskFailure,
+    resolveTaskApproval: cloudFollowUpOps.resolveTaskApproval,
+    planDesignDocDiff: designDocDeltaOps.planDesignDocDiff,
+    dispatchDesignDocDelta: designDocDeltaOps.dispatchDesignDocDelta,
     closeTask,
     reopenTask,
     cleanupMergedTasks,
