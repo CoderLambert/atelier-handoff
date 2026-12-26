@@ -99,7 +99,7 @@ export interface TrustedLoaderRuntimeState {
   readonly unloading: Map<string, Promise<void>>;
   readonly loadedRealmDigests: Map<string, string>;
   readonly failedDigests: Map<string, string>;
-  inactiveReasonById: Map<string, import('@shared/plugins').PluginClientInactiveReason>;
+  inactiveReasonById: Map<string, PluginClientInactiveReason>;
   incompatibleById: Map<string, IncompatiblePluginInfo>;
   readonly demandedPluginIds: Set<string>;
   readonly triggeredEvents: Set<string>;

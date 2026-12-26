@@ -23,6 +23,7 @@ import type {
   ClientPluginMetrics,
   DeferredCommandDisposer,
   IncompatiblePluginInfo,
+  TrustedLoaderRuntimeState,
   TrustedPluginSyncInput,
   TrustedPluginSyncTarget,
 } from './types';
@@ -276,7 +277,7 @@ export function snapshotPrevEnabledFlags(
 
 export function canLoadDesiredPluginNow(
   plugin: InstalledExternalPlugin,
-  s: import('./types').TrustedLoaderRuntimeState,
+  s: TrustedLoaderRuntimeState,
 ): boolean {
   return (
     s.latestAllowTrustedHostPlugins &&
@@ -293,9 +294,7 @@ export function canLoadDesiredPluginNow(
   );
 }
 
-export function collectDiagnosticsPluginIds(
-  s: import('./types').TrustedLoaderRuntimeState,
-): string[] {
+export function collectDiagnosticsPluginIds(s: TrustedLoaderRuntimeState): string[] {
   return [
     ...new Set([
       ...s.active.keys(),
@@ -307,10 +306,7 @@ export function collectDiagnosticsPluginIds(
   ].sort();
 }
 
-export function hasDeferredPluginForEvent(
-  s: import('./types').TrustedLoaderRuntimeState,
-  event: string,
-): boolean {
+export function hasDeferredPluginForEvent(s: TrustedLoaderRuntimeState, event: string): boolean {
   if (!s.latestAllowTrustedHostPlugins || s.pendingReload || s.reloadTriggered) return false;
   for (const desired of s.latestDesiredById.values()) {
     if (s.active.has(desired.id) || s.inflight.has(desired.id)) continue;
