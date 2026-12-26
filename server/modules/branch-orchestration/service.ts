@@ -22,25 +22,25 @@ import type {
   VerifyBranchTaskResponse,
 } from '#shared/branch-orchestration/index.js';
 import { createDesktopBrowserSessionDriver } from '#server/modules/cloud-sessions/index.js';
-import { createCloudFollowUpOps } from './cloud-follow-up.js';
-import { createCloudLaunchOps } from './cloud-launch.js';
-import { createCloudPollingOps } from './cloud-polling.js';
-import { createDesignDocDeltaOps } from './design-doc-delta.js';
-import { createCloudSessionWatcher } from './cloud-watcher.js';
-import { detectWaveConflicts } from './conflict-radar.js';
-import { openWaveCoordinatorSession } from './coordinator-session.js';
-import { runCloudGitPreflight } from './git-preflight.js';
-import { createWaveParentSyncCoordinator } from './parent-sync.js';
+import { createCloudFollowUpOps } from './cloud/follow-up.js';
+import { createCloudLaunchOps } from './cloud/launch.js';
+import { createCloudPollingOps } from './cloud/polling.js';
+import { createDesignDocDeltaOps } from './design-doc/delta.js';
+import { createCloudSessionWatcher } from './cloud/watcher.js';
+import { detectWaveConflicts } from './git/conflict-radar.js';
+import { openWaveCoordinatorSession } from './wave/coordinator-session.js';
+import { runCloudGitPreflight } from './git/preflight.js';
+import { createWaveParentSyncCoordinator } from './parent-sync/coordinator.js';
 import {
   defaultResolveBaseCommit,
   type BranchOrchestrationServiceDeps,
   type PollCloudTasksInternalOptions,
 } from './service-types.js';
-import { createTaskLifecycleOps } from './task-lifecycle.js';
-import { addWaveTimelineNoteEvent, listWaveTimelineEvents } from './timeline.js';
-import { createWaveVerificationCoordinator } from './verification-runs.js';
-import { createWaveCrudOps } from './wave-crud.js';
-import { createWaveMergeOps } from './wave-merge-ops.js';
+import { createTaskLifecycleOps } from './wave/task-lifecycle.js';
+import { addWaveTimelineNoteEvent, listWaveTimelineEvents } from './wave/timeline.js';
+import { createWaveVerificationCoordinator } from './verification/coordinator.js';
+import { createWaveCrudOps } from './wave/crud.js';
+import { createWaveMergeOps } from './merge/wave-ops.js';
 
 export type { BranchOrchestrationServiceDeps, PollCloudTasksInternalOptions };
 

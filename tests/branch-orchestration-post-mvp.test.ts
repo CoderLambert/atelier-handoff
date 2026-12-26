@@ -12,11 +12,9 @@ import test from 'node:test';
 import { promisify } from 'node:util';
 import type { BranchTaskCard, OrchestrationWave } from '../shared/branch-orchestration/index.js';
 import type { BranchOrchestrationRepository } from '../server/db/repositories/branch-orchestration.js';
-import {
-  buildVerificationFailureFeedbackPrompt,
-  extractApprovalRequestFromSnapshot,
-  remoteApproveLowRiskCloudAction,
-} from '../server/modules/branch-orchestration/cloud-watcher.js';
+import { buildVerificationFailureFeedbackPrompt } from '../server/modules/branch-orchestration/cloud/feedback-prompt.js';
+import { extractApprovalRequestFromSnapshot } from '../server/modules/branch-orchestration/cloud/watcher-snapshot.js';
+import { remoteApproveLowRiskCloudAction } from '../server/modules/branch-orchestration/cloud/remote-actions.js';
 import { createBranchOrchestrationService } from '../server/modules/branch-orchestration/service.js';
 import type { CloudSessionBrowserDriver } from '../server/modules/cloud-sessions/index.js';
 import { geminiWebProvider } from '../server/modules/cloud-sessions/index.js';

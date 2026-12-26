@@ -13,7 +13,7 @@ import {
   listVoiceSttProviders,
   resolveVoiceSttTarget,
   sttProtocolForProvider,
-} from '../server/modules/voice/transcribe.js';
+} from '../server/modules/voice/stt/target-resolver.js';
 
 const geminiProvider: ProviderEndpoint = {
   id: 'google-gemini',

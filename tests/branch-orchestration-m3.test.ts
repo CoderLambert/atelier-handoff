@@ -26,15 +26,11 @@ import type {
   OrchestrationWaveStatus,
 } from '#shared/branch-orchestration/index.js';
 import type { BranchOrchestrationRepository } from '#server/db/repositories/branch-orchestration.js';
-import {
-  dryRunMergeWave,
-  mergeWaveToParent,
-  rollbackWaveMerge,
-} from '#server/modules/branch-orchestration/merge-coordinator.js';
-import {
-  assertIsolatedWorktreeRoot,
-  runBranchPreviewVerification,
-} from '#server/modules/branch-orchestration/preview-runner.js';
+import { dryRunMergeWave } from '#server/modules/branch-orchestration/merge/dry-run.js';
+import { mergeWaveToParent } from '#server/modules/branch-orchestration/merge/execute.js';
+import { rollbackWaveMerge } from '#server/modules/branch-orchestration/merge/rollback.js';
+import { assertIsolatedWorktreeRoot } from '#server/modules/branch-orchestration/verification/isolated-exec.js';
+import { runBranchPreviewVerification } from '#server/modules/branch-orchestration/verification/preview-runner.js';
 import { createBranchOrchestrationService } from '#server/modules/branch-orchestration/service.js';
 
 const execFileAsync = promisify(execFile);
