@@ -15,7 +15,7 @@ import {
   type CloudSessionBrowserDriver,
   type CloudSessionProvider,
 } from '#server/modules/cloud-sessions/index.js';
-import { fetchRemoteBranch } from '../verification/preview-runner.js';
+import { fetchRemoteBranch } from '../verification/isolated-exec.js';
 import {
   classifyBrowserPollError,
   detectEditableInputInFullSnap,

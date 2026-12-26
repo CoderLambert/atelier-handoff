@@ -1,9 +1,13 @@
 /**
- * @file 构造单分支隔离验收失败后的云端会话回灌提示词。
- * @implementation 拼接失败命令尾部输出、越界文件告警、独占路径约束与补充说明，供单分支自动回灌与人工回灌共用。
- * @updated 2026-12-26T12:40:00+08:00
+ * @file 构造单分支隔离验收失败后的云端会话回灌提示词并执行自动回灌。
+ * @implementation 拼接失败命令尾部输出、越界文件告警、独占路径约束与补充说明，并封装轮次上限升级与云端追问回传流程，供单分支自动回灌与人工回灌共用。
+ * @updated 2026-12-26T15:15:00+08:00
  */
-import type { VerificationCommandResult } from '#shared/branch-orchestration/index.js';
+import type {
+  BranchTaskCard,
+  VerificationCommandResult,
+} from '#shared/branch-orchestration/index.js';
+import type { WaveVerificationCoordinatorDeps } from '../service-types.js';
 
 export function buildVerificationFailureFeedbackPrompt(options: {
   branchName: string;
@@ -48,4 +52,48 @@ export function buildVerificationFailureFeedbackPrompt(options: {
   }
 
   return sections.join('\n\n').slice(0, 12_000);
+}
+
+export async function dispatchVerificationAutoFeedback(options: {
+  deps: WaveVerificationCoordinatorDeps;
+  projectId: string;
+  waveId: string;
+  updatedTask: BranchTaskCard;
+  commandResults: VerificationCommandResult[];
+  outOfScopeFiles: string[];
+  signal: AbortSignal;
+}): Promise<{ finalTask: BranchTaskCard; feedbackSent: boolean; feedbackError?: string }> {
+  const { deps, projectId, waveId, updatedTask, commandResults, outOfScopeFiles, signal } = options;
+  if (
+    !updatedTask.cloudBinding ||
+    updatedTask.cloudBinding.turnCount >= updatedTask.cloudBinding.maxTurns
+  ) {
+    const escalated: BranchTaskCard = {
+      ...updatedTask,
+      status: 'needs_human_review',
+      updatedAt: deps.now(),
+    };
+    deps.repo.upsertTask(escalated);
+    return { finalTask: escalated, feedbackSent: false };
+  }
+  try {
+    const promptText = buildVerificationFailureFeedbackPrompt({
+      branchName: updatedTask.branchName,
+      exclusivePaths: updatedTask.exclusivePaths,
+      commandResults,
+      outOfScopeFiles,
+    });
+    await deps.sendTaskFollowUp(projectId, waveId, updatedTask.id, { promptText }, signal);
+    return {
+      finalTask: deps.repo.getTask(waveId, updatedTask.id) ?? updatedTask,
+      feedbackSent: true,
+    };
+  } catch (fbError) {
+    if (signal.aborted) throw fbError;
+    return {
+      finalTask: updatedTask,
+      feedbackSent: false,
+      feedbackError: fbError instanceof Error ? fbError.message : String(fbError),
+    };
+  }
 }

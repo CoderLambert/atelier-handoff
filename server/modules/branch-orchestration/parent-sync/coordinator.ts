@@ -24,7 +24,7 @@ import { gitNullDevice } from '#server/infra/platform/path.js';
 import { LocalGit } from '#server/modules/git/index.js';
 import type { LogStreamService } from '#server/modules/log-streams/index.js';
 import { isValidGitRefName } from '../git/ref.js';
-import { assertIsolatedWorktreeRoot, fetchRemoteBranch } from '../verification/preview-runner.js';
+import { assertIsolatedWorktreeRoot, fetchRemoteBranch } from '../verification/isolated-exec.js';
 import { recordWaveEvent } from '../wave/timeline.js';
 
 const execFileAsync = promisify(execFile);

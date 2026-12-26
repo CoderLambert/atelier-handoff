@@ -18,7 +18,7 @@ import {
   fetchRemoteBranch,
   linkRepoNodeModulesIfReusable,
   runIsolatedShellCommands,
-} from '../verification/preview-runner.js';
+} from '../verification/isolated-exec.js';
 
 export interface MergeTargetBranch {
   readonly taskId: string;
