@@ -1,7 +1,7 @@
 /**
  * @file 实现 M3 多分支 Dry-Run 预合并、Checkpoint 安全合并与 git revert -m 1 回滚协调器（MergeCoordinator）。
- * @implementation 所有预合并均在托管目录的临时分离 worktree 中完成，零污染主仓库；真实合并前强制校验干净工作区、父分支检出状态与 Dry-Run 绿灯，落盘 checkpointCommit 后再顺序 --no-ff 合并；回滚默认采用非破坏性 git revert -m 1，对已推送提交强制阻止 reset --hard。
- * @updated 2026-12-25T10:34:00-08:00
+ * @implementation 所有预合并均在托管目录的临时分离 worktree 中完成，零污染主仓库；真实合并与 revert 回滚开启 userCommitConfig 并前置校验提交身份/签名偏好，合并前强制校验干净工作区、父分支检出状态与 Dry-Run 绿灯，落盘 checkpointCommit 后再顺序 --no-ff 合并；回滚默认采用非破坏性 git revert -m 1，对已推送提交强制阻止 reset --hard。
+ * @updated 2026-12-26T11:39:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { mkdir, rm, unlink } from 'node:fs/promises';
@@ -139,6 +139,36 @@ async function assertCleanParentCheckout(git: LocalGit, parentBranch: string): P
   return head;
 }
 
+const USER_COMMIT_OPTIONS = { userCommitConfig: true } as const;
+
+async function assertCommitConfigReady(git: LocalGit, signal?: AbortSignal): Promise<void> {
+  const settings = { ...USER_COMMIT_OPTIONS, signal };
+  const signing = await git.text(['config', '--type=bool', '--get', 'commit.gpgSign'], {
+    ...settings,
+    allowExit: [1],
+  });
+  if (signing.trim() === 'true') {
+    throw new AppError(
+      'GIT_COMMIT_SIGNING',
+      '当前 Git 配置要求签名，请使用本机 Git 完成合并或回滚。',
+      409,
+    );
+  }
+  const identityFlags = ['-c', 'user.useConfigOnly=true'];
+  try {
+    await Promise.all(
+      ['GIT_AUTHOR_IDENT', 'GIT_COMMITTER_IDENT'].map((key) =>
+        git.text([...identityFlags, 'var', key], settings),
+      ),
+    );
+  } catch (error) {
+    if (error instanceof AppError && error.code === 'GIT_COMMAND_FAILED') {
+      throw new AppError('GIT_COMMIT_IDENTITY', '请为本机 Git 配置提交者姓名和邮箱。', 409);
+    }
+    throw error;
+  }
+}
+
 export async function dryRunMergeWave(input: DryRunMergeWaveInput): Promise<DryRunMergeWaveResult> {
   const remoteName = (input.remoteName ?? 'origin').trim();
   const parentBranch = input.parentBranch.trim();
@@ -195,6 +225,8 @@ export async function dryRunMergeWave(input: DryRunMergeWaveInput): Promise<DryR
           'user.name=Atelier Merge Dry-Run',
           '-c',
           'user.email=atelier-dryrun@local',
+          '-c',
+          'commit.gpgSign=false',
           'merge',
           '--no-ff',
           '--no-edit',
@@ -284,6 +316,7 @@ export async function mergeWaveToParent(
 
   const git = await LocalGit.open(input.repoPath);
   const checkpointCommit = await assertCleanParentCheckout(git, parentBranch);
+  await assertCommitConfigReady(git, input.signal);
 
   // Fail-closed Dry-Run before touching the real parent branch.
   const dryRun = await dryRunMergeWave({
@@ -312,14 +345,20 @@ export async function mergeWaveToParent(
   const mergeCommits: Array<{ taskId: string; branchName: string; mergeCommit: string }> = [];
   for (const entry of dryRun.entries) {
     try {
-      await git.run([
-        'merge',
-        '--no-ff',
-        '-m',
-        `Merge branch '${entry.branchName}' into ${parentBranch}`,
-        '--end-of-options',
-        entry.headCommit,
-      ]);
+      await git.run(
+        [
+          '-c',
+          'user.useConfigOnly=true',
+          'merge',
+          '--no-ff',
+          '--no-gpg-sign',
+          '-m',
+          `Merge branch '${entry.branchName}' into ${parentBranch}`,
+          '--end-of-options',
+          entry.headCommit,
+        ],
+        { ...USER_COMMIT_OPTIONS, signal: input.signal },
+      );
       const mergeCommit = await git.oid('HEAD');
       if (!mergeCommit) {
         throw new AppError('GIT_COMMAND_FAILED', '合并后无法解析新的 HEAD 提交。', 500);
@@ -454,10 +493,25 @@ export async function rollbackWaveMerge(
     );
   }
 
+  await assertCommitConfigReady(git);
+
   const revertedCommits: string[] = [];
   for (const sha of mergeShas) {
     try {
-      await git.run(['revert', '--no-edit', '-m', '1', '--end-of-options', sha]);
+      await git.run(
+        [
+          '-c',
+          'user.useConfigOnly=true',
+          'revert',
+          '--no-edit',
+          '--no-gpg-sign',
+          '-m',
+          '1',
+          '--end-of-options',
+          sha,
+        ],
+        USER_COMMIT_OPTIONS,
+      );
       revertedCommits.push(sha);
     } catch {
       await git.run(['revert', '--abort']).catch(() => undefined);
