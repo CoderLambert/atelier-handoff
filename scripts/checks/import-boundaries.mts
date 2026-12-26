@@ -148,6 +148,7 @@ const ROOT_FILE_ALLOWLIST: Readonly<
       'drafts.ts',
       'drafts.test.ts',
       'events.ts',
+      'events.test.ts',
       'projects.tsx',
       'storage-keys.ts',
       'store.ts',

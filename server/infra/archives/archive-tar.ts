@@ -4,8 +4,8 @@
  * @updated 2026-12-26T02:25:00-06:00
  */
 import { spawn } from 'node:child_process';
-import { createReadStream, createWriteStream } from 'node:fs';
-import { mkdir } from 'node:fs/promises';
+import { constants as fsConstants, createReadStream } from 'node:fs';
+import { mkdir, open } from 'node:fs/promises';
 import { dirname, normalize, posix, resolve } from 'node:path';
 import { Transform, type Readable } from 'node:stream';
 import { createGunzip } from 'node:zlib';
@@ -93,7 +93,13 @@ async function writeBoundedEntryToFile(
   targetPath: string,
   addBytes: (delta: number) => void,
 ): Promise<void> {
-  const out = createWriteStream(targetPath, { mode: 0o600 });
+  const openFlags =
+    fsConstants.O_WRONLY |
+    fsConstants.O_CREAT |
+    fsConstants.O_TRUNC |
+    (fsConstants.O_NOFOLLOW ?? 0);
+  const handle = await open(targetPath, openFlags, 0o600);
+  const out = handle.createWriteStream({ autoClose: true });
   try {
     for await (const rawChunk of stream) {
       const buf = toChunkBuffer(rawChunk);
@@ -112,6 +118,7 @@ async function writeBoundedEntryToFile(
   } catch (error) {
     out.on('error', () => {});
     out.destroy();
+    await handle.close().catch(() => {});
     throw error;
   }
 }

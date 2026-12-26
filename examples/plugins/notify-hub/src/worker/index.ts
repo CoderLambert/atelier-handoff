@@ -126,7 +126,7 @@ function maskWebhookUrl(rawUrl: unknown): string {
 function redactSecretsFromText(text: unknown, secrets: readonly string[]): string {
   let clean = String(text || '');
   for (const secret of secrets) {
-    if (secret && secret.length >= 6) {
+    if (secret && secret.length >= 4) {
       clean = clean.split(secret).join('•••');
     }
   }
@@ -469,7 +469,7 @@ async function deliverToChannel(
     if (!response.ok) {
       const snippet = response.bodyText.trim().slice(0, 140);
       errorDetail = snippet
-        ? `HTTP ${response.status}: ${redactSecretsFromText(snippet, [rawUrl, token])}`
+        ? `HTTP ${response.status}: ${redactSecretsFromText(snippet, [rawUrl, req.url, token])}`
         : `HTTP ${response.status} ${response.statusText || ''}`.trim();
     }
 
@@ -494,7 +494,7 @@ async function deliverToChannel(
     const isTimeout = errName === 'TimeoutError' || errName === 'AbortError';
     const message = isTimeout
       ? `Request timed out after ${DELIVERY_TIMEOUT_MS}ms`
-      : redactSecretsFromText(err instanceof Error ? err.message : err, [rawUrl, token]);
+      : redactSecretsFromText(err instanceof Error ? err.message : err, [rawUrl, req.url, token]);
     const record: DeliveryRecord = {
       id: `dlv-${randomUUID().slice(0, 12)}`,
       timestamp,

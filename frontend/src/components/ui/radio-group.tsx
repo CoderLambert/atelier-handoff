@@ -75,24 +75,32 @@ export function handleRadioGroupKeyDown(
   disabled?: boolean,
 ): void {
   if (disabled || values.length === 0) return;
+  const radios = event.currentTarget
+    .closest('[role="radiogroup"]')
+    ?.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+  const isItemDisabled = (candidate: number): boolean => Boolean(radios?.[candidate]?.disabled);
+  const findEnabled = (start: number, step: 1 | -1): number => {
+    for (let offset = 0; offset < values.length; offset += 1) {
+      const candidate = (start + step * offset + values.length) % values.length;
+      if (!isItemDisabled(candidate)) return candidate;
+    }
+    return -1;
+  };
   let nextIndex = -1;
   if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
-    nextIndex = (index + 1) % values.length;
+    nextIndex = findEnabled((index + 1) % values.length, 1);
   } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
-    nextIndex = (index - 1 + values.length) % values.length;
+    nextIndex = findEnabled((index - 1 + values.length) % values.length, -1);
   } else if (event.key === 'Home') {
-    nextIndex = 0;
+    nextIndex = findEnabled(0, 1);
   } else if (event.key === 'End') {
-    nextIndex = values.length - 1;
+    nextIndex = findEnabled(values.length - 1, -1);
   }
   if (nextIndex >= 0) {
     event.preventDefault();
     const nextValue = values[nextIndex];
     if (nextValue !== undefined) {
       onSelectValue(nextValue);
-      const radios = event.currentTarget
-        .closest('[role="radiogroup"]')
-        ?.querySelectorAll<HTMLButtonElement>('[role="radio"]');
       radios?.[nextIndex]?.focus();
     }
   }

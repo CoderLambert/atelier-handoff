@@ -4,7 +4,7 @@
  * @updated 2026-12-26T00:36:00-06:00
  */
 import { importOpenApiDocument, mergeImportedCollection } from '../shared/importers.js';
-import { isSensitiveHeaderName, redactUrl } from '../shared/redaction.js';
+import { isSensitiveHeaderName, redactSecretsInString, redactUrl } from '../shared/redaction.js';
 import { validateRequestUrlSafety } from '../shared/ssrf.js';
 import { DEFAULT_HTTP_TIMEOUT_MS, type ApiCollection, type ApifoxConfig } from '../shared/types.js';
 import { createSafeTransport, type DnsLookupFn } from './safe-http.js';
@@ -136,7 +136,12 @@ export async function syncApifoxProject(options: ApifoxSyncOptions): Promise<Api
       throw new Error(`Apifox export failed: too many redirects (>${MAX_APIFOX_REDIRECTS}).`);
     }
 
-    const nextUrlObj = new URL(location, currentUrl);
+    let nextUrlObj: URL;
+    try {
+      nextUrlObj = new URL(location, currentUrl);
+    } catch {
+      throw new Error(`Apifox export failed: invalid redirect location.`);
+    }
     const hopSafety = validateRequestUrlSafety(nextUrlObj.toString(), { blockCloudMetadata });
     if (!hopSafety.allowed || !hopSafety.parsed) {
       throw new Error(hopSafety.reason || `Blocked SSRF redirect target "${nextUrlObj.hostname}".`);
@@ -169,8 +174,9 @@ export async function syncApifoxProject(options: ApifoxSyncOptions): Promise<Api
 
   if (!res.ok) {
     const snippet = await res.text().catch(() => '');
+    const redactedSnippet = redactSecretsInString(snippet.slice(0, 200), [token.trim()]);
     throw new Error(
-      `Apifox export failed (HTTP ${res.status}): ${snippet.slice(0, 200) || res.statusText}`,
+      `Apifox export failed (HTTP ${res.status}): ${redactedSnippet || res.statusText}`,
     );
   }
 

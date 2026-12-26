@@ -624,11 +624,19 @@ async function handleRpc(method: string, params: unknown): Promise<unknown> {
       const includeAudit = input.includeAudit !== false;
       const limit = Math.max(1, Math.min(50, Number(input.limit) || 15));
       const snapshot = getPolicySnapshot();
-      const blockedEvents = state.auditLog.filter((e) => e.status === 'blocked').slice(0, limit);
+      const redactEntry = (entry: AuditEntry) => ({
+        ...entry,
+        targetPreview: redactAuditText(entry.targetPreview, 300),
+        reason: redactAuditText(entry.reason, 300),
+      });
+      const blockedEvents = state.auditLog
+        .filter((e) => e.status === 'blocked')
+        .slice(0, limit)
+        .map(redactEntry);
       return {
         ...snapshot,
         recentBlocked: includeAudit ? blockedEvents : [],
-        recentAudit: includeAudit ? state.auditLog.slice(0, limit) : [],
+        recentAudit: includeAudit ? state.auditLog.slice(0, limit).map(redactEntry) : [],
       };
     }
 

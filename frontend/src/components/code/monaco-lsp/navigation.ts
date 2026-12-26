@@ -79,15 +79,24 @@ function toMonacoLocations(
   projectId: string,
   locations: readonly LspLocation[],
 ): Monaco.languages.Location[] {
-  return locations.map((loc) => ({
-    uri: buildAtelierModelUri(monaco, projectId, loc.path),
-    range: {
-      startLineNumber: Math.max(1, loc.line),
-      startColumn: Math.max(1, loc.column),
-      endLineNumber: Math.max(loc.line, loc.endLine),
-      endColumn: Math.max(loc.column, loc.endColumn),
-    },
-  }));
+  return locations.map((loc) => {
+    const startLineNumber = Math.max(1, loc.line);
+    const startColumn = Math.max(1, loc.column);
+    const endLineNumber = Math.max(startLineNumber, loc.endLine);
+    const endColumn =
+      endLineNumber === startLineNumber
+        ? Math.max(startColumn, loc.endColumn)
+        : Math.max(1, loc.endColumn);
+    return {
+      uri: buildAtelierModelUri(monaco, projectId, loc.path),
+      range: {
+        startLineNumber,
+        startColumn,
+        endLineNumber,
+        endColumn,
+      },
+    };
+  });
 }
 
 export function ensureMonacoFormattingProviderForLanguage(

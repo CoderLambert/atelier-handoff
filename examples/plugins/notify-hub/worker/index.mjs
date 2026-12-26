@@ -596,7 +596,7 @@ function maskWebhookUrl(rawUrl) {
 function redactSecretsFromText(text, secrets) {
   let clean = String(text || "");
   for (const secret of secrets) {
-    if (secret && secret.length >= 6) {
+    if (secret && secret.length >= 4) {
       clean = clean.split(secret).join("\u2022\u2022\u2022");
     }
   }
@@ -889,7 +889,7 @@ async function deliverToChannel(channel, event) {
     let errorDetail = null;
     if (!response.ok) {
       const snippet = response.bodyText.trim().slice(0, 140);
-      errorDetail = snippet ? `HTTP ${response.status}: ${redactSecretsFromText(snippet, [rawUrl, token])}` : `HTTP ${response.status} ${response.statusText || ""}`.trim();
+      errorDetail = snippet ? `HTTP ${response.status}: ${redactSecretsFromText(snippet, [rawUrl, req.url, token])}` : `HTTP ${response.status} ${response.statusText || ""}`.trim();
     }
     const record = {
       id: `dlv-${randomUUID().slice(0, 12)}`,
@@ -910,7 +910,7 @@ async function deliverToChannel(channel, event) {
     const latencyMs = Date.now() - start;
     const errName = err instanceof Error ? err.name : "";
     const isTimeout = errName === "TimeoutError" || errName === "AbortError";
-    const message = isTimeout ? `Request timed out after ${DELIVERY_TIMEOUT_MS}ms` : redactSecretsFromText(err instanceof Error ? err.message : err, [rawUrl, token]);
+    const message = isTimeout ? `Request timed out after ${DELIVERY_TIMEOUT_MS}ms` : redactSecretsFromText(err instanceof Error ? err.message : err, [rawUrl, req.url, token]);
     const record = {
       id: `dlv-${randomUUID().slice(0, 12)}`,
       timestamp,

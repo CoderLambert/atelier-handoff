@@ -22736,7 +22736,12 @@ async function syncApifoxProject(options) {
     if (hop >= MAX_APIFOX_REDIRECTS) {
       throw new Error(`Apifox export failed: too many redirects (>${MAX_APIFOX_REDIRECTS}).`);
     }
-    const nextUrlObj = new URL(location, currentUrl);
+    let nextUrlObj;
+    try {
+      nextUrlObj = new URL(location, currentUrl);
+    } catch {
+      throw new Error(`Apifox export failed: invalid redirect location.`);
+    }
     const hopSafety = validateRequestUrlSafety(nextUrlObj.toString(), { blockCloudMetadata });
     if (!hopSafety.allowed || !hopSafety.parsed) {
       throw new Error(hopSafety.reason || `Blocked SSRF redirect target "${nextUrlObj.hostname}".`);
@@ -22760,8 +22765,9 @@ async function syncApifoxProject(options) {
   }
   if (!res.ok) {
     const snippet = await res.text().catch(() => "");
+    const redactedSnippet = redactSecretsInString(snippet.slice(0, 200), [token.trim()]);
     throw new Error(
-      `Apifox export failed (HTTP ${res.status}): ${snippet.slice(0, 200) || res.statusText}`
+      `Apifox export failed (HTTP ${res.status}): ${redactedSnippet || res.statusText}`
     );
   }
   const rawText = await res.text();

@@ -28,5 +28,5 @@ paths:
 ## 服务端与验证
 
 - 路由解析并校验外部输入，领域服务核对项目/会话归属、运行模式和有效版本，执行端在副作用发生前复核授权。采用共享 schema/DTO、结构化错误、可取消的 I/O 和明确的幂等或冲突行为。
-- 共享契约在 `shared/` 按业务域分目录与文件维护（如 `shared/providers/models.ts`、`shared/extensions/extensions.ts`、`shared/git/git-multi-commit.ts`）；`shared/types.ts` 持有工作台核心实体契约（`Project`、`Session`、`Run`、`Message` 等）并聚合重导出高频基础类型（受 `FILE_LINE_LIMITS` 300 行上限约束，新增子域契约一律落入对应子目录而非继续堆入 `shared/types.ts`）；模块共享类型独立放入 `types.ts`，禁止子模块反向从同目录 `index.ts` 桶文件导入类型。`npm run check:architecture` 强制校验 `desktop/host`、`shared`、`server/modules` 无循环依赖及热点文件行数棘轮上限。
+- 共享契约在 `shared/` 按业务域分目录与文件维护（如 `shared/providers/models.ts`、`shared/extensions/extensions.ts`、`shared/git/git-multi-commit.ts`）；`shared/types.ts` 作为薄聚合重导出桶文件（受 `FILE_LINE_LIMITS` 300 行上限约束），统一重导出 `shared/workspace/`、`shared/sessions/`、`shared/run/` 等子目录的核心实体契约（新增子域契约一律落入对应子目录而非堆入 `shared/types.ts`）；模块共享类型独立放入 `types.ts`，禁止子模块反向从同目录 `index.ts` 桶文件导入类型。`npm run check:architecture` 强制校验 `desktop/host`、`shared`、`server/modules` 无循环依赖及热点文件行数棘轮上限。
 - 查询验证成功、空数据、失败与取消；mutation 验证重复点击、失败保留编辑和成功后的相关缓存。使用隔离项目覆盖跨项目拒绝、旧版本与权限撤销。凭据、文件内容和模型上下文的披露遵循 `AGENTS.md`。
