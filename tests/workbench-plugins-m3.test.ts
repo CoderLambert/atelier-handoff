@@ -1,7 +1,7 @@
 /**
  * @file 验证 Phase M3：集中式 WS Upgrade 分发、双子协议单次票据鉴权、ws-transport 流式背压与竞态保护、ExtensionHost 双向 host-call / Credit 流控 / TTL & LRU 驱逐 / 熔断，以及编程式插件 PTY 管理器生命周期与零孤儿清理。
  * @implementation 使用真实 Node HTTP/WS 服务器、真实子进程 Worker 与可控假 PTY 提供器端到端覆盖正常路径与全部故障/安全边界。
- * @updated 2026-12-17T23:55:00+08:00
+ * @updated 2026-12-26T07:25:00-06:00
  */
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -30,7 +30,7 @@ import { createPluginWsTicketManager } from '#server/modules/plugins/external/ws
 import { createWorkerHostCallSession } from '#server/modules/plugins/external/worker-host-calls.js';
 import type { TerminalProcess, TerminalProcessProvider } from '#server/modules/terminal/process.js';
 import { createPluginHostServicesRuntime } from '#server/runtime/plugin-host-services.js';
-import { createPluginHostTerminalAdapter } from '#server/runtime/plugin-terminal-manager.js';
+import { createPluginHostTerminalAdapter } from '#server/modules/terminal/index.js';
 
 const DIGEST_A = 'a'.repeat(64);
 

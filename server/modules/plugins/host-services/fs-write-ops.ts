@@ -1,7 +1,7 @@
 /**
  * @file 宿主插件文件系统受保护变更操作（writeFile/mkdir/rename/copy/unlink/rm）。
  * @implementation 实现原子写入、目录创建、防 dataDir 包含与 .claude 越权的 rename/copy/unlink/rm 及审计上报。
- * @updated 2026-12-26T00:48:00-08:00
+ * @updated 2026-12-26T07:25:00-06:00
  */
 import { constants } from 'node:fs';
 import { copyFile, lstat, mkdir, readdir, rm, rmdir, unlink } from 'node:fs/promises';
@@ -10,7 +10,7 @@ import { AppError, isErrnoException } from '#shared/errors.js';
 import { isSensitiveProjectParts, resolveProjectPath } from '#server/infra/attachments/files.js';
 import { renameWithRetry } from '#server/infra/platform/fs-safe.js';
 import { isPathInside } from '#server/infra/platform/path.js';
-import type { PluginHostFsPort } from '#server/modules/plugins/index.js';
+import type { PluginHostFsPort } from './types.js';
 import {
   assertSafeRecursiveDeleteTree,
   createDataDirGuards,

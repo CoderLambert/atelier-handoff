@@ -1,17 +1,44 @@
 /**
  * @file 宿主侧 Ripgrep（`rg --json`）工作区全文搜索引擎，自动尊重 `.gitignore` 与二进制过滤并提供受控超时与截断保护。
  * @implementation 通过 `--` 隔离查询参数与 `--glob=` 防止 flag 注入，默认排除规则置于末尾确保不可被 `include` 覆盖；使用 `StringDecoder` 安全流式解码多字节 UTF-8，按行复用 Buffer 换算 UTF-16 列号，并在未安装 `rg` 时静默返回 `null` 供调用方回退至 JS 遍历器。
- * @updated 2026-12-26T01:26:00-06:00
+ * @updated 2026-12-26T07:25:00-06:00
  */
 import { spawn } from 'node:child_process';
 import { relative, resolve, sep } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
-import type {
-  PluginFsListFilesResult,
-  PluginFsSearchMatch,
-  PluginFsSearchOptions,
-  PluginFsSearchResult,
-} from '#server/modules/plugins/index.js';
+export interface RipgrepSearchOptions {
+  readonly query: string;
+  readonly caseSensitive?: boolean;
+  readonly regex?: boolean;
+  readonly wholeWord?: boolean;
+  readonly include?: string;
+  readonly exclude?: string;
+  readonly maxMatches?: number;
+}
+
+export interface RipgrepSearchMatch {
+  readonly path: string;
+  readonly line: number;
+  readonly column: number;
+  readonly matchText: string;
+  readonly matchLength: number;
+  readonly preview: string;
+}
+
+export interface RipgrepSearchResult {
+  readonly query: string;
+  readonly matches: readonly RipgrepSearchMatch[];
+  readonly scannedFiles: number;
+  readonly truncated: boolean;
+  readonly truncatedReason: string | null;
+  readonly engine: 'ripgrep';
+}
+
+export interface RipgrepListFilesResult {
+  readonly files: readonly string[];
+  readonly truncated: boolean;
+  readonly engine: 'ripgrep' | 'git' | 'walk';
+}
 
 const DEFAULT_MAX_MATCHES = 100;
 const HARD_MAX_MATCHES = 200;
@@ -30,7 +57,7 @@ const DEFAULT_EXCLUDED_GLOBS = [
   '!**/.env.*',
 ] as const;
 
-export interface RipgrepSearchParams extends PluginFsSearchOptions {
+export interface RipgrepSearchParams extends RipgrepSearchOptions {
   readonly projectRoot: string;
   readonly rgCommand?: string;
   readonly timeoutMs?: number;
@@ -167,7 +194,7 @@ export function parseRipgrepJsonLine(
   isPathAllowed?: (relativePath: string) => boolean,
 ): {
   readonly path?: string;
-  readonly matches: readonly PluginFsSearchMatch[];
+  readonly matches: readonly RipgrepSearchMatch[];
   readonly summarySearches?: number;
 } | null {
   if (!line.trim()) return null;
@@ -205,7 +232,7 @@ export function parseRipgrepJsonLine(
     ? (cleanLine.split(/\r?\n/u)[0] ?? cleanLine)
     : cleanLine;
   const preview = firstLine.trim().slice(0, MAX_PREVIEW_CHARS);
-  const hits: PluginFsSearchMatch[] = [];
+  const hits: RipgrepSearchMatch[] = [];
 
   for (const sub of submatches) {
     const startByte = typeof sub.start === 'number' ? sub.start : 0;
@@ -231,7 +258,7 @@ export function parseRipgrepJsonLine(
 
 export async function runRipgrepSearch(
   params: RipgrepSearchParams,
-): Promise<PluginFsSearchResult | null> {
+): Promise<RipgrepSearchResult | null> {
   const query = params.query.trim();
   if (!query) {
     return {
@@ -267,7 +294,7 @@ export async function runRipgrepSearch(
     let truncatedReason: string | null = null;
     let summarySearches: number | undefined;
     const decoder = new StringDecoder('utf8');
-    const matches: PluginFsSearchMatch[] = [];
+    const matches: RipgrepSearchMatch[] = [];
     const matchedFiles = new Set<string>();
 
     const child = spawn(rgCommand, args, {
@@ -286,7 +313,7 @@ export async function runRipgrepSearch(
 
     const currentScannedFiles = () => summarySearches ?? matchedFiles.size;
 
-    const finish = (result: PluginFsSearchResult | null) => {
+    const finish = (result: RipgrepSearchResult | null) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
@@ -399,7 +426,7 @@ const HARD_MAX_LIST_FILES = 20_000;
 
 export function runRipgrepListFiles(
   params: RipgrepListFilesParams,
-): Promise<PluginFsListFilesResult | null> {
+): Promise<RipgrepListFilesResult | null> {
   const maxFiles = Math.max(
     1,
     Math.min(HARD_MAX_LIST_FILES, Math.floor(params.maxFiles ?? DEFAULT_MAX_LIST_FILES)),
@@ -434,7 +461,7 @@ export function runRipgrepListFiles(
       }
     };
 
-    const finish = (result: PluginFsListFilesResult | null) => {
+    const finish = (result: RipgrepListFilesResult | null) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);

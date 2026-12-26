@@ -1,7 +1,7 @@
 /**
  * @file 宿主插件加密凭据库适配器（PluginHostCredentialsPort）。
  * @implementation 按插件分文件使用 AES-256-GCM 绑定 pluginId AAD 加密存储凭据，兼容旧无 AAD 密文自动迁移、按插件串行互斥锁、环境变量主密钥消费与全局 secret-redaction 日志脱敏注册。
- * @updated 2026-12-26T02:15:00-06:00
+ * @updated 2026-12-26T07:25:00-06:00
  */
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { chmod, mkdir, readFile, rm } from 'node:fs/promises';
@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { AppError, isErrnoException } from '#shared/errors.js';
 import { DEFAULT_PLUGIN_EXECUTION_POLICY, pluginIdSchema } from '#shared/plugins/index.js';
 import { registerSecretSource } from '#server/infra/tools/secret-redaction.js';
-import type { PluginHostCredentialsPort } from '#server/modules/plugins/index.js';
+import type { PluginHostCredentialsPort } from './types.js';
 import { atomicWriteNoFollow } from './shared.js';
 
 export const PLUGIN_MASTER_KEY_ENV = 'ATELIER_PLUGIN_MASTER_KEY';

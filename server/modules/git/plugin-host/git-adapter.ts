@@ -1,22 +1,26 @@
 /**
  * @file 宿主插件 Git 能力适配器（PluginHostGitPort）。
  * @implementation 复用 #server/modules/git/index.js 提供的 LocalGit、readGitStatus、readableDiff 与 DevelopmentWorktrees.writeCheckout 写租约，安全暴露状态、差异、提交历史、提交差异以及暂存/提交能力。
- * @updated 2026-12-26T02:15:00-06:00
+ * @updated 2026-12-26T07:25:00-06:00
  */
 import { relative } from 'node:path';
 import { AppError } from '#shared/errors.js';
 import { resolveProjectPath } from '#server/infra/attachments/files.js';
 import {
+  assertNonRootPath,
+  resolveProjectRoot,
+  type PluginHostGitPort,
+  type PluginHostProjectLookup,
+} from '#server/modules/plugins/index.js';
+import type { DevelopmentWorktrees } from '../development-worktrees.js';
+import { LocalGit } from '../git-cli.js';
+import {
   gitDiffDisplayOptions,
   gitLogRecordFormat,
-  LocalGit,
   parseGitLogRecords,
   readableDiff,
   readGitStatus,
-  type DevelopmentWorktrees,
-} from '#server/modules/git/index.js';
-import type { PluginHostGitPort } from '#server/modules/plugins/index.js';
-import { assertNonRootPath, resolveProjectRoot, type PluginHostProjectLookup } from './shared.js';
+} from '../git-reader.js';
 
 function parseNameStatusZ(raw: string): { status: string; path: string }[] {
   const tokens = raw.split('\0');

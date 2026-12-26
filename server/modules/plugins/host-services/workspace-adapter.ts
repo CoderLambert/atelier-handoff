@@ -1,13 +1,13 @@
 /**
  * @file 宿主插件工作区事件与项目信息适配器（PluginHostWorkspacePort）。
  * @implementation 维护按项目隔离的插件工作区事件订阅表、按作用域清理监听器，并在 emit 分发时通过 try/catch 隔离单个插件监听器异常防止级联崩溃。
- * @updated 2026-12-26T02:15:00-06:00
+ * @updated 2026-12-26T07:25:00-06:00
  */
 import type {
   PluginHostWorkspacePort,
   PluginResourceScope,
   PluginWorkspaceEvent,
-} from '#server/modules/plugins/index.js';
+} from './types.js';
 import { matchesResourceScope, type PluginHostProjectLookup } from './shared.js';
 
 export function createPluginHostWorkspaceAdapter(options: {

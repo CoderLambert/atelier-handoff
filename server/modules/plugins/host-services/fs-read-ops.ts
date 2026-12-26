@@ -1,7 +1,7 @@
 /**
  * @file 宿主插件文件系统只读查询与检索操作（readFile/readdir/stat/reveal/search/listAllFiles）。
  * @implementation 实现项目内安全只读文件读取、目录列举、OS 文件管理器定位、ripgrep 搜索与三级降级（ripgrep → git ls-files → 并发遍历）文件索引。
- * @updated 2026-12-26T00:48:00-08:00
+ * @updated 2026-12-26T07:25:00-06:00
  */
 import { execFile } from 'node:child_process';
 import { lstat, readdir } from 'node:fs/promises';
@@ -22,8 +22,8 @@ import type {
   PluginFsSearchResult,
   PluginFsStatResult,
   PluginHostFsPort,
-} from '#server/modules/plugins/index.js';
-import { runRipgrepListFiles, runRipgrepSearch } from '../ripgrep-search.js';
+} from './types.js';
+import { runRipgrepListFiles, runRipgrepSearch } from '#server/infra/search/index.js';
 import { launchFileManagerReveal, MAX_PLUGIN_FS_READ_BYTES } from './fs-helpers.js';
 import { resolveProjectRoot, type PluginHostProjectLookup } from './shared.js';
 
