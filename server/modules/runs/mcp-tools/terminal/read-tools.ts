@@ -1,6 +1,6 @@
 /**
- * @file 注册面向 Agent 的只读终端观测 MCP 工具（terminal_list / terminal_snapshot / terminal_wait_any）。
- * @implementation 复用 TerminalManager 的列表与快照能力，支持多终端 Promise.race 并发等待、sinceHash 去重与 AbortSignal 取消。
+ * @file 注册面向 Agent 的只读终端观测 MCP 工具（terminal_list / terminal_snapshot）。
+ * @implementation 复用 TerminalToolService 的列表与快照能力，提供作用域隔离的终端列表查询与增量/正则过滤快照。
  * @updated 2026-12-26T07:52:00-06:00
  */
 import { z } from 'zod';
