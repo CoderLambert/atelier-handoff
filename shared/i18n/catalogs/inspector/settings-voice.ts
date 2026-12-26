@@ -1,0 +1,520 @@
+/**
+ * @file 定义系统设置中的语音合成、识别与音色工坊双语词条。
+ * @implementation 维护 settings.voice* 相关词条。
+ * @updated 2026-12-26T02:15:00-06:00
+ */
+export const inspectorSettingsVoice = {
+  'settings.voiceSttTitle': ['语音识别（STT）', 'Speech-to-Text (STT)'],
+  'settings.voiceSttHint': [
+    '全局通用的语音转文字服务（供 Telegram 语音消息及后续语音入口复用），支持 Gemini 与 OpenAI 兼容 Whisper 协议。',
+    'Shared speech-to-text service for Telegram voice notes and future voice inputs, supporting Gemini and OpenAI-compatible Whisper APIs.',
+  ],
+  'settings.voiceSttProtocolLabel': ['语音识别协议', 'STT protocol'],
+  'settings.voiceSttProtocolAuto': [
+    '自动（优先复用已配置提供商）',
+    'Auto (reuse configured provider)',
+  ],
+  'settings.voiceSttProtocolGemini': ['Google Gemini（多模态转写）', 'Google Gemini (multimodal)'],
+  'settings.voiceSttProtocolOpenAi': [
+    'OpenAI 兼容（Whisper / Groq / 本地）',
+    'OpenAI-compatible (Whisper / Groq / local)',
+  ],
+  'settings.voiceSttTest': ['测试连接', 'Test connection'],
+  'settings.voiceSttTesting': ['测试中…', 'Testing…'],
+  'settings.voiceSttShowDetails': ['展开配置', 'Configure'],
+  'settings.voiceSttHideDetails': ['收起配置', 'Hide details'],
+  'settings.voiceSttTestOk': [
+    '连接正常：{{backend}}（{{ms}} ms）',
+    'Connected: {{backend}} ({{ms}} ms)',
+  ],
+  'settings.voiceSttTestFailed': [
+    '测试失败（{{backend}}）：{{message}}',
+    'Test failed ({{backend}}): {{message}}',
+  ],
+  'settings.voiceSttTestUnknownError': ['未知错误', 'Unknown error'],
+  'settings.voiceSttLinkedProvider': [
+    '复用已有模型提供商（可选）',
+    'Reuse existing provider (optional)',
+  ],
+  'settings.voiceSttLinkedProviderNone': [
+    '不绑定（使用下方自定义配置或自动匹配）',
+    'None (use custom settings or auto-match)',
+  ],
+  'settings.voiceSttLinkedProviderHint': [
+    '仅列出实现了语音转写协议的已启用提供商（Google Gemini 或 OpenAI 兼容 Whisper）；Anthropic、DeepSeek 等聊天协议不支持语音识别，不会出现在这里。',
+    'Only enabled providers implementing a transcription protocol (Google Gemini or OpenAI-compatible Whisper) are listed; chat-only protocols such as Anthropic or DeepSeek do not support STT and never appear here.',
+  ],
+  'settings.voiceSttLinkedProviderStale': [
+    '已绑定的提供商「{{provider}}」已停用或不支持语音识别，请重新选择或改为「不绑定」。',
+    'The linked provider "{{provider}}" is disabled or does not support speech recognition. Pick another provider or choose the unlinked option.',
+  ],
+  'settings.voiceSttModel': ['语音模型（可选）', 'Speech model (optional)'],
+  'settings.voiceSttModelPlaceholderGemini': [
+    '留空默认 gemini-2.5-flash',
+    'Leave blank for gemini-2.5-flash',
+  ],
+  'settings.voiceSttModelPlaceholderOpenAi': [
+    '留空默认 gpt-4o-mini-transcribe，例如 whisper-large-v3-turbo',
+    'Leave blank for gpt-4o-mini-transcribe, e.g. whisper-large-v3-turbo',
+  ],
+  'settings.voiceSttBaseUrl': ['自定义接口地址（可选）', 'Custom base URL (optional)'],
+  'settings.voiceSttBaseUrlPlaceholderOpenAi': [
+    'https://api.openai.com/v1',
+    'https://api.openai.com/v1',
+  ],
+  'settings.voiceSttBaseUrlPlaceholderGemini': [
+    'https://generativelanguage.googleapis.com/v1beta',
+    'https://generativelanguage.googleapis.com/v1beta',
+  ],
+  'settings.voiceSttBaseUrlHint': [
+    '本机回环支持 http/https（如本地 faster-whisper），远端须使用 https。',
+    'Loopback supports http/https (e.g. local faster-whisper); remote endpoints require https.',
+  ],
+  'settings.voiceSttApiKey': ['独立 API Key（可选）', 'Dedicated API key (optional)'],
+  'settings.voiceSttApiKeyPlaceholder': [
+    '留空则复用已选提供商或环境变量密钥',
+    'Leave blank to reuse linked provider or environment key',
+  ],
+  'settings.voiceSttLanguage': ['识别语言提示（可选）', 'Language hint (optional)'],
+  'settings.voiceSttLanguagePlaceholder': [
+    '留空自动检测，例如 zh 或 en',
+    'Leave blank for auto-detect, e.g. zh or en',
+  ],
+  'settings.voiceSttInvalidConfig': [
+    '语音识别配置无效：远端地址须为 HTTPS，模型名与语言代码不可含空格。',
+    'Invalid STT config: remote URLs must use HTTPS, and model/language cannot contain spaces.',
+  ],
+  'settings.voiceSttSecretStored': ['已保存密钥', 'Key saved'],
+  'settings.voiceSttSecretKeep': ['保留已存密钥', 'Keep saved key'],
+  'settings.voiceSttSecretClear': ['清除密钥', 'Clear key'],
+  'settings.voiceSttSave': ['保存语音设置', 'Save STT settings'],
+  'settings.voiceSttSaved': ['语音识别配置已保存。', 'STT settings saved.'],
+  'settings.voice': ['语音', 'Voice'],
+  'settings.voiceNavDescription': [
+    '语音播报（TTS）与语音识别（STT）',
+    'Speech playback (TTS) and speech-to-text (STT)',
+  ],
+  'settings.voiceDescription': [
+    '统一配置助手回复的语音播报（TTS）引擎、音色与自动朗读策略，以及麦克风语音识别（STT）服务。',
+    'Configure text-to-speech (TTS) engines, voices, auto-playback rules, and speech-to-text (STT) services in one place.',
+  ],
+  'settings.voiceTtsSectionTitle': ['语音播报（TTS）', 'Text-to-Speech (TTS)'],
+  'settings.voiceSttSectionTitle': ['语音识别（STT）', 'Speech-to-Text (STT)'],
+  'settings.voiceTtsEngineCardTitle': ['合成引擎与凭证', 'Synthesis engine & credentials'],
+  'settings.voiceTtsEngineCardHint': [
+    '选择 Google Gemini、火山方舟 Agent Plan（Doubao Seed-TTS 2.0）或 OpenAI 兼容接口（如本地 127.0.0.1:7862/v1），可复用兼容密钥或填写独立 API Key（本地回环可留空）。',
+    'Choose Google Gemini, Volcengine Agent Plan (Doubao Seed-TTS 2.0), or an OpenAI-compatible endpoint (e.g. local 127.0.0.1:7862/v1). Reuse a compatible key or enter a dedicated API key (optional on loopback).',
+  ],
+  'settings.voiceTtsEngineLabel': ['合成引擎', 'TTS engine'],
+  'settings.voiceTtsEngineGemini': ['Google Gemini API TTS', 'Google Gemini API TTS'],
+  'settings.voiceTtsEngineVolcengine': [
+    '火山方舟 Agent Plan（Doubao Seed-TTS 2.0）',
+    'Volcengine Agent Plan (Doubao Seed-TTS 2.0)',
+  ],
+  'settings.voiceTtsEngineOpenAi': [
+    'OpenAI 兼容 TTS（本地 / 远程 /v1/audio/speech）',
+    'OpenAI-compatible TTS (local / remote /v1/audio/speech)',
+  ],
+  'settings.voiceTtsGatewayModeLabel': ['火山语音接入域', 'Volcengine gateway domain'],
+  'settings.voiceTtsGatewayModePlan': [
+    'Agent Plan 专属域（/api/v3/plan/tts/unidirectional）',
+    'Agent Plan domain (/api/v3/plan/tts/unidirectional)',
+  ],
+  'settings.voiceTtsGatewayModeStandard': [
+    '标准按量域（/api/v3/tts/unidirectional）',
+    'Standard domain (/api/v3/tts/unidirectional)',
+  ],
+  'settings.voiceTtsLinkedProvider': ['关联已有提供商密钥', 'Link existing provider key'],
+  'settings.voiceTtsLinkedProviderNone': [
+    '不绑定（使用独立密钥或环境变量）',
+    'None (use dedicated key or env var)',
+  ],
+  'settings.voiceTtsLinkedProviderHint': [
+    '仅显示当前引擎兼容且已配置可用密钥的模型提供商；填写独立 API Key 时优先使用独立密钥。',
+    'Only enabled compatible providers with usable credentials are listed. A dedicated API key takes precedence when set.',
+  ],
+  'settings.voiceTtsLinkedProviderStale': [
+    '已绑定的提供方「{{provider}}」当前不可用或与所选引擎不兼容，请重新选择。',
+    'Linked provider "{{provider}}" is unavailable or incompatible with the selected engine. Choose another option.',
+  ],
+  'settings.voiceTtsApiKey': ['独立 API Key（可选）', 'Dedicated API key (optional)'],
+  'settings.voiceTtsApiKeyPlaceholder': [
+    '留空则复用已关联提供商或环境变量',
+    'Leave blank to reuse linked provider or env var',
+  ],
+  'settings.voiceTtsBaseUrl': ['自定义接口地址（可选）', 'Custom base URL (optional)'],
+  'settings.voiceTtsBaseUrlPlaceholderGemini': [
+    'https://generativelanguage.googleapis.com',
+    'https://generativelanguage.googleapis.com',
+  ],
+  'settings.voiceTtsBaseUrlPlaceholderVolcengine': [
+    'https://openspeech.bytedance.com/api/v3/plan/tts/unidirectional',
+    'https://openspeech.bytedance.com/api/v3/plan/tts/unidirectional',
+  ],
+  'settings.voiceTtsBaseUrlPlaceholderOpenAi': [
+    'http://127.0.0.1:7862/v1',
+    'http://127.0.0.1:7862/v1',
+  ],
+  'settings.voiceTtsBaseUrlHint': [
+    '外网端点须使用 HTTPS，本地回环允许 HTTP；留空将自动使用当前引擎默认地址。',
+    'Remote endpoints must use HTTPS; HTTP is allowed on loopback. Leave blank to use the engine default.',
+  ],
+  'settings.voiceTtsRefreshCatalog': ['刷新音色列表', 'Refresh voices'],
+  'settings.voiceTtsRefreshingCatalog': ['正在读取音色…', 'Loading voices…'],
+  'settings.voiceTtsDiscoverOk': [
+    '已发现 {{voices}} 个音色、{{models}} 个模型',
+    'Discovered {{voices}} voices and {{models}} models',
+  ],
+  'settings.voiceTtsDiscoverFailed': [
+    '未能读取音色目录：{{message}}',
+    'Failed to discover voices: {{message}}',
+  ],
+  'settings.voiceStudioSectionTitle': [
+    '角色音色工作台（Qwen3-TTS 音色设计 → IndexTTS 2.5 预设）',
+    'Voice Studio (Qwen3-TTS Voice Design → IndexTTS 2.5 Presets)',
+  ],
+  'settings.voiceStudioHint': [
+    '先用 Qwen3-TTS 按自然语言描述设计并试听角色音色，满意后一键保存为 IndexTTS 2.5 预设并设为聊天朗读音色，无需切换外部页面。',
+    'Design and audition bespoke voices with Qwen3-TTS, then save directly as IndexTTS 2.5 presets and activate for chat playback.',
+  ],
+  'settings.voiceStudioRefreshStatus': ['刷新状态与预设', 'Refresh status'],
+  'settings.voiceStudioBackendOnline': ['在线', 'Online'],
+  'settings.voiceStudioBackendOffline': ['未启动', 'Offline'],
+  'settings.voiceStudioQwenBadge': [
+    'Qwen3-TTS (音色设计)：{{status}}',
+    'Qwen3-TTS (Voice Design): {{status}}',
+  ],
+  'settings.voiceStudioIndexTtsBadge': [
+    'IndexTTS 2.5 (克隆播报)：{{status}}',
+    'IndexTTS 2.5 (Voice Clone): {{status}}',
+  ],
+  'settings.voiceStudioVramBadge': [
+    '显存 {{used}} / {{total}} MiB',
+    'VRAM {{used}} / {{total}} MiB',
+  ],
+  'settings.voiceStudioLatencyMs': ['{{ms}} ms', '{{ms}} ms'],
+  'settings.voiceStudioTplCharmingFemale': [
+    '成熟御姐 · 性感魅惑女声',
+    'Mature Female · Warm & Alluring',
+  ],
+  'settings.voiceStudioTplNarrator': ['《剑来》旁白 · 沉稳说书', 'Jianlai Narrator · Storytelling'],
+  'settings.voiceStudioTplChenPingan': ['《剑来》陈平安 · 问剑坚定', 'Chen Pingan · Firm & Clear'],
+  'settings.voiceStudioTplNingYao': ['《剑来》宁姚 · 清冷剑修', 'Ning Yao · Cool & Crisp'],
+  'settings.voiceStudioTplQiJingchun': [
+    '《剑来》齐静春 · 温润先生',
+    'Qi Jingchun · Gentle Scholar',
+  ],
+  'settings.voiceStudioTplAliang': ['《剑来》阿良 · 潇洒狡黠剑客', 'A-Liang · Breezy Swordsman'],
+  'settings.voiceStudioTplLuchen': ['《剑来》陆沉 · 跳脱戏谑道人', 'Lu Chen · Playful Taoist'],
+  'settings.voiceStudioTemplateLabel': ['快捷音色模板（可选）', 'Quick voice template (optional)'],
+  'settings.voiceStudioTemplatePlaceholder': ['选择模板快速填入描述与试听词…', 'Pick a template…'],
+  'settings.voiceStudioInstructLabel': [
+    '角色音色与风格描述（Qwen3-TTS VoiceDesign）',
+    'Voice & style description (Qwen3-TTS VoiceDesign)',
+  ],
+  'settings.voiceStudioInstructPlaceholder': [
+    '例如：成熟女性声音，嗓音磁性性感、带着魅惑与慵懒气声，感情细腻丰富、语速偏慢',
+    'e.g., Mature warm female voice, magnetic and expressive, relaxed pace',
+  ],
+  'settings.voiceStudioTextLabel': ['试听 / 参考台词（建议 6–12 秒）', 'Preview / reference line'],
+  'settings.voiceStudioTextPlaceholder': [
+    '输入一段贴合角色口吻的台词，用于生成音色底声并试听效果…',
+    'Enter an in-character line to synthesize and audition…',
+  ],
+  'settings.voiceStudioSeedLabel': ['随机种子 (-1 随机)', 'Seed (-1 random)'],
+  'settings.voiceStudioGenerate': ['设计并生成声音', 'Design & generate voice'],
+  'settings.voiceStudioGenerating': ['正在生成角色声音…', 'Generating voice…'],
+  'settings.voiceStudioPlay': ['播放试听', 'Play preview'],
+  'settings.voiceStudioStop': ['停止播放', 'Stop'],
+  'settings.voiceStudioDownload': ['下载 WAV', 'Download WAV'],
+  'settings.voiceStudioPresetNameLabel': ['保存为 IndexTTS 预设名', 'Save as IndexTTS preset'],
+  'settings.voiceStudioPresetNamePlaceholder': [
+    '例如：剑来_06_阿良_江湖剑客 或 新建角色名',
+    'e.g., custom_narrator or existing preset name',
+  ],
+  'settings.voiceStudioEmoModeLabel': ['预设默认情绪模式', 'Preset emotion mode'],
+  'settings.voiceStudioEmoModeSpeaker': ['自然跟随参考底声', 'Match reference audio'],
+  'settings.voiceStudioEmoModeText': ['使用情感描述文本控制', 'Emotion text prompt'],
+  'settings.voiceStudioEmoTextLabel': ['预设默认情感词（可选）', 'Default emotion text (optional)'],
+  'settings.voiceStudioEmoTextPlaceholder': [
+    '例如：平静坚定、兴奋大笑、低沉悲伤',
+    'e.g., calm and firm, excited, melancholic',
+  ],
+  'settings.voiceStudioSavePreset': ['保存为 IndexTTS 预设', 'Save as IndexTTS preset'],
+  'settings.voiceStudioSaveAndUse': ['保存并设为当前朗读音色', 'Save & use for chat playback'],
+  'settings.voiceStudioSaving': ['正在保存预设…', 'Saving preset…'],
+  'settings.voiceStudioSavedOk': [
+    '已保存预设「{{name}}」到 IndexTTS 2.5',
+    'Saved preset "{{name}}" to IndexTTS 2.5',
+  ],
+  'settings.voiceStudioSavedAndActive': [
+    '已保存预设「{{name}}」并切换为当前聊天朗读音色（IndexTTS 2.5）',
+    'Saved "{{name}}" and activated it for chat playback (IndexTTS 2.5)',
+  ],
+  'settings.voiceStudioPresetListTitle': [
+    '已保存的 IndexTTS 角色预设（{{count}}）',
+    'Saved IndexTTS character presets ({{count}})',
+  ],
+  'settings.voiceStudioPresetEmpty': [
+    '暂未发现本地 IndexTTS 预设，请确认本地语音网关（127.0.0.1:7862）已启动，或在上方设计一个新角色。',
+    'No IndexTTS presets found yet. Ensure the local voice gateway is running or design one above.',
+  ],
+  'settings.voiceStudioListenPrompt': ['听底声', 'Ref'],
+  'settings.voiceStudioTestIndexTts': ['IndexTTS 实测', 'Test TTS'],
+  'settings.voiceStudioUsePreset': ['启用', 'Use'],
+  'settings.voiceStudioActivePreset': ['当前使用', 'Active'],
+  'settings.voiceStudioDeletePreset': ['删除', 'Delete'],
+  'settings.voiceStudioDeleteConfirm': ['确认删除？', 'Confirm?'],
+  'settings.voiceStudioGeneratedOk': [
+    '角色音色生成完成（耗时 {{ms}} ms），试听满意后可一键保存到 IndexTTS 2.5 预设',
+    'Voice generated ({{ms}} ms). Preview and save to IndexTTS 2.5 presets below.',
+  ],
+  'settings.voiceTtsTest': ['试听测试', 'Preview audio'],
+  'settings.voiceTtsTesting': ['正在合成试听…', 'Synthesizing preview…'],
+  'settings.voiceTtsTestStop': ['停止试听', 'Stop preview'],
+  'settings.voiceTtsTestOk': [
+    '试听合成成功：{{target}}（首响 {{ms}} ms）',
+    'Preview succeeded: {{target}} ({{ms}} ms)',
+  ],
+  'settings.voiceTtsTestFailed': [
+    '试听失败（{{target}}）：{{message}}',
+    'Preview failed ({{target}}): {{message}}',
+  ],
+  'settings.voiceTtsVoiceCardTitle': ['模型、音色与风格', 'Model, voice & style'],
+  'settings.voiceTtsVoiceCardHint': [
+    '选择推荐预设、在线发现的角色音色，或输入自定义模型/音色 ID；Gemini 由前端控速，火山与 OpenAI 兼容引擎同步传入服务端语速。',
+    'Pick a preset, discovered voice, or custom model/voice ID. Gemini applies speed client-side; Volcengine and OpenAI-compatible send speed to the server.',
+  ],
+  'settings.voiceTtsModelLabel': ['模型 / 资源 ID', 'Model / Resource ID'],
+  'settings.voiceTtsModelCustomPlaceholder': [
+    '可选择预设或手动输入模型 ID',
+    'Choose a preset or enter a custom model ID',
+  ],
+  'settings.voiceTtsVoiceLabel': ['音色', 'Voice'],
+  'settings.voiceTtsVoicePresetCustom': ['自定义音色 ID…', 'Custom voice ID…'],
+  'settings.voiceTtsVoiceCustomLabel': ['自定义音色 ID', 'Custom voice ID'],
+  'settings.voiceTtsVoiceCustomPlaceholder': [
+    '输入音色标识（火山请使用 2.0 音色）',
+    'Enter voice ID (use Seed-TTS 2.0 speaker for Volcengine)',
+  ],
+  'settings.voiceTtsSpeedLabel': ['语速（{{speed}}x）', 'Playback speed ({{speed}}x)'],
+  'settings.voiceTtsStylePromptLabel': [
+    '风格 / 情感提示词（可选）',
+    'Style / emotion prompt (optional)',
+  ],
+  'settings.voiceTtsStylePromptPlaceholder': [
+    '例如：自然亲切、沉稳清晰、略带鼓励语气',
+    'e.g., Warm, calm, clear, and conversational',
+  ],
+  'settings.voiceTtsLanguageLabel': ['语言代码（可选）', 'Language code (optional)'],
+  'settings.voiceTtsLanguagePlaceholder': ['例如 zh-CN、en-US', 'e.g., zh-CN, en-US'],
+  'settings.voiceTtsPolicyCardTitle': ['自动播报与朗读策略', 'Auto-playback & reading policy'],
+  'settings.voiceTtsPolicyCardHint': [
+    '默认关闭自动播报；仅在当前活跃主会话实时完成回复时触发，后台任务、历史回放与超长回复不会自动打扰。',
+    'Auto-playback is off by default and only triggers for live completed replies in the active main session.',
+  ],
+  'settings.voiceTtsAutoPlayLabel': ['自动播报助手最终回复', 'Auto-play assistant final replies'],
+  'settings.voiceTtsAutoPlayDescription': [
+    '开启后，当前主会话收到完成事件时会自动朗读最终回答（可在会话顶栏一键临时静音）。',
+    'Automatically reads final answers aloud when a run completes in the active main session (mutable from the session toolbar).',
+  ],
+  'settings.voiceTtsAutoPlayMaxCharsLabel': [
+    '长文本自动播报上限（字）',
+    'Auto-play max length (chars)',
+  ],
+  'settings.voiceTtsAutoPlayMaxCharsHint': [
+    '超过该字数时跳过自动播报，但仍可在消息操作栏手动点击分段收听。',
+    'Longer replies skip auto-play, though you can still play them manually in chunks.',
+  ],
+  'settings.voiceTtsCodeBlockModeLabel': ['代码块朗读方式', 'Code block handling'],
+  'settings.voiceTtsCodeBlockSkip': ['跳过代码块内容', 'Skip code blocks'],
+  'settings.voiceTtsCodeBlockAnnounce': [
+    '跳过代码并简读提示（「此处包含一段代码」）',
+    'Skip code and announce ("Contains a code block")',
+  ],
+  'settings.voiceTtsStripLinksLabel': [
+    '去除链接 URL 仅读锚文本',
+    'Strip link URLs and read link text only',
+  ],
+  'settings.voiceTtsStripLinksDescription': [
+    '避免逐字朗读冗长的 https:// 网址，只保留链接标题。',
+    'Avoids reading raw https:// URLs aloud and keeps only the link label.',
+  ],
+  'settings.voiceTtsInvalidConfig': [
+    '语音播报配置无效，请检查自定义地址、语速范围（0.75–2.0）或字数上限（100–20000）。',
+    'Invalid TTS configuration. Check custom URL, speed (0.75–2.0), and max length (100–20000).',
+  ],
+  'settings.voiceTtsSave': ['保存语音播报设置', 'Save TTS settings'],
+  'settings.voiceTtsSaved': ['语音播报配置已保存。', 'TTS settings saved.'],
+  'settings.voiceSettingsViews': ['语音设置视图', 'Voice settings views'],
+  'settings.voiceTabTts': ['播报设置', 'Playback'],
+  'settings.voiceTabStudio': ['音色工作台', 'Voice Studio'],
+  'settings.voiceTabStt': ['语音识别', 'Speech-to-Text'],
+  'settings.voiceUnsavedCount': ['已修改 {{count}} 项', '{{count}} unsaved changes'],
+  'settings.voiceResultStale': [
+    '配置已变更，结果可能已过期，请重新测试。',
+    'Configuration changed; this result may be stale. Test again.',
+  ],
+  'settings.voicePlaybackFailed': ['试听播放失败：{{message}}', 'Playback failed: {{message}}'],
+  'settings.voiceTtsSummaryLabel': ['当前配置摘要', 'Current configuration summary'],
+  'settings.voiceTtsSummaryAutoOn': ['自动播报已开启', 'Auto-play on'],
+  'settings.voiceTtsSummaryAutoOff': ['自动播报已关闭', 'Auto-play off'],
+  'settings.voiceTtsSummaryDiscovered': ['已发现 {{count}} 个音色', '{{count}} voices discovered'],
+  'settings.voiceTtsSummaryKeySaved': ['已保存独立密钥', 'Dedicated key saved'],
+  'settings.voiceTtsSummaryKeyNew': ['已填写新密钥', 'New key entered'],
+  'settings.voiceTtsSummaryKeyCleared': ['将清除已存密钥', 'Key will be cleared'],
+  'settings.voiceTtsSummaryKeyUnset': ['未单独配置密钥', 'No dedicated key'],
+  'settings.voiceTtsSummaryLinked': ['凭据：{{provider}}', 'Credential: {{provider}}'],
+  'settings.voiceTtsPreview': ['试听当前配置', 'Preview current setup'],
+  'settings.voiceTtsStaleCatalog': [
+    '配置已变更，请重新刷新音色目录。',
+    'Configuration changed. Refresh the voice catalog again.',
+  ],
+  'settings.voiceTtsReadingCardTitle': ['朗读与自动播报', 'Playback & auto-play'],
+  'settings.voiceTtsReadingCardHint': [
+    '这些是日常最常用的朗读控制，修改后点击底部保存即可生效。',
+    'Everyday playback controls. Change them and save from the bar below.',
+  ],
+  'settings.voiceTtsSpeedReset': ['重置', 'Reset'],
+  'settings.voiceTtsSpeedHint': [
+    'Gemini 由前端控制语速，火山与 OpenAI 兼容引擎由服务端合成时生效。',
+    'Gemini applies speed client-side; Volcengine and OpenAI-compatible engines apply it during synthesis.',
+  ],
+  'settings.voiceTtsSpeedAria': ['语速 {{speed}} 倍', 'Playback speed {{speed}}x'],
+  'settings.voiceTtsPolicySummary': [
+    '上限 {{chars}} 字 · 代码块：{{codeMode}} · {{links}}',
+    'Max {{chars}} chars · Code: {{codeMode}} · {{links}}',
+  ],
+  'settings.voiceTtsPolicyExpand': ['展开内容策略', 'Edit reading rules'],
+  'settings.voiceTtsPolicyCollapse': ['收起内容策略', 'Hide reading rules'],
+  'settings.voiceTtsPolicyInactiveHint': [
+    '自动播报当前关闭，以下策略在开启自动播报后生效。',
+    'Auto-play is off; these rules apply once it is enabled.',
+  ],
+  'settings.voiceTtsLinksStripped': ['链接只读文本', 'Link text only'],
+  'settings.voiceTtsLinksKept': ['保留链接地址', 'Keep link URLs'],
+  'settings.voiceTtsEngineExpand': ['展开引擎配置', 'Configure engine'],
+  'settings.voiceTtsEngineCollapse': ['收起引擎配置', 'Hide engine settings'],
+  'settings.voiceTtsCredentialSource': ['凭据来源', 'Credential source'],
+  'settings.voiceTtsSecretClearingHint': [
+    '保存后将删除已存密钥。',
+    'The saved key will be removed when you save.',
+  ],
+  'settings.voiceTtsConnect': ['测试连接', 'Test connection'],
+  'settings.voiceTtsConnectOk': [
+    '连接正常：{{target}}（{{ms}} ms）',
+    'Connected: {{target}} ({{ms}} ms)',
+  ],
+  'settings.voiceTtsConnectFailed': [
+    '连接失败（{{target}}）：{{message}}',
+    'Connection failed ({{target}}): {{message}}',
+  ],
+  'settings.voiceTtsDiscardChanges': ['恢复已保存', 'Restore saved'],
+  'settings.voiceTtsExternalUpdate': [
+    '配置已在其他位置更新；你的未保存草稿已保留。',
+    'Configuration changed elsewhere; your unsaved draft was kept.',
+  ],
+  'settings.voiceTtsInvalidBaseUrl': [
+    '自定义接口地址无效：远端须使用 HTTPS，本机回环可用 HTTP，且不能包含查询参数或内嵌凭据。',
+    'Invalid base URL: remote endpoints must use HTTPS, loopback may use HTTP, and query strings or embedded credentials are not allowed.',
+  ],
+  'settings.voiceTtsInvalidModel': [
+    '模型 / 资源 ID 不能包含空格，且不超过 200 个字符。',
+    'Model / resource ID cannot contain spaces and must be at most 200 characters.',
+  ],
+  'settings.voiceTtsInvalidVoice': [
+    '音色 ID 不能包含空格，且不超过 160 个字符。',
+    'Voice ID cannot contain spaces and must be at most 160 characters.',
+  ],
+  'settings.voiceTtsInvalidLanguage': [
+    '语言代码只能包含字母、数字、下划线和连字符，且不超过 32 个字符。',
+    'Language code may only contain letters, digits, underscores, and hyphens (max 32 characters).',
+  ],
+  'settings.voiceTtsInvalidStylePrompt': [
+    '风格提示词不能超过 240 个字符。',
+    'Style prompt must be at most 240 characters.',
+  ],
+  'settings.voiceTtsInvalidMaxChars': [
+    '长文本上限须为 100 到 20000 之间的整数。',
+    'Max length must be an integer between 100 and 20000.',
+  ],
+  'settings.voiceTtsInvalidSpeed': [
+    '语速须在 0.75 到 2.0 之间。',
+    'Speed must be between 0.75 and 2.0.',
+  ],
+  'settings.voiceSttExternalUpdate': [
+    '语音识别配置已在其他位置更新；你的未保存草稿已保留。',
+    'STT configuration changed elsewhere; your unsaved draft was kept.',
+  ],
+  'settings.voiceSttSecretClearingHint': [
+    '保存后将删除已存密钥。',
+    'The saved key will be removed when you save.',
+  ],
+  'settings.voiceStudioCreateTitle': ['创建角色音色', 'Create a character voice'],
+  'settings.voiceStudioStepDescribe': ['描述音色', 'Describe the voice'],
+  'settings.voiceStudioStepGenerate': ['生成并试听', 'Generate & audition'],
+  'settings.voiceStudioStepSave': ['保存为预设', 'Save as preset'],
+  'settings.voiceStudioAdvancedToggle': ['高级参数（语言 / 种子）', 'Advanced (language / seed)'],
+  'settings.voiceStudioLanguageLabel': ['语言', 'Language'],
+  'settings.voiceStudioLanguageChinese': ['中文', 'Chinese'],
+  'settings.voiceStudioLanguageAuto': ['自动', 'Auto'],
+  'settings.voiceStudioLanguageEnglish': ['英语', 'English'],
+  'settings.voiceStudioLanguageJapanese': ['日语', 'Japanese'],
+  'settings.voiceStudioGenerateHint': [
+    '填写描述与试听台词后生成音色，结果会自动播放。',
+    'Fill in the description and preview line, then generate; the result plays automatically.',
+  ],
+  'settings.voiceStudioPresetListHint': [
+    '行尾菜单可试听底声、IndexTTS 实测或删除预设。',
+    'Use the row menu to audition, test with IndexTTS, or delete a preset.',
+  ],
+  'settings.voiceStudioMoreActions': ['更多操作：{{name}}', 'More actions: {{name}}'],
+  'settings.voiceStudioDeleteDialogTitle': ['删除预设「{{name}}」？', 'Delete preset "{{name}}"?'],
+  'settings.voiceStudioDeleteDialogDescription': [
+    '该操作会从本地 IndexTTS 2.5 预设目录移除该角色底声；如果它正在被用作当前朗读音色，请先切换到其他音色。',
+    'This removes the character reference audio from the local IndexTTS 2.5 preset folder. If it is the active playback voice, switch to another voice first.',
+  ],
+  'settings.voiceStudioCancel': ['取消', 'Cancel'],
+  'settings.voiceStudioConfirmDelete': ['删除预设', 'Delete preset'],
+  'settings.voiceStudioDeleting': ['正在删除…', 'Deleting…'],
+  'settings.voiceStudioActivateTitle': ['播报设置中有未保存的草稿', 'Unsaved playback draft'],
+  'settings.voiceStudioActivateDescription': [
+    '切换朗读音色不会丢失你的播报设置草稿；如果稍后保存草稿，会覆盖这次切换的音色设置。',
+    'Switching the playback voice keeps your unsaved playback draft; saving that draft later will overwrite this voice change.',
+  ],
+  'settings.voiceStudioActivateConfirm': ['继续切换', 'Switch anyway'],
+  'settings.voiceStudioActivated': [
+    '已将聊天朗读音色切换为「{{name}}」（IndexTTS 2.5）',
+    'Playback voice switched to "{{name}}" (IndexTTS 2.5)',
+  ],
+  'settings.voiceStudioGenerateMissing': [
+    '请先填写角色音色描述与试听台词。',
+    'Enter a voice description and preview line first.',
+  ],
+  'settings.voiceStudioGenerateFailed': ['音色生成失败。', 'Voice generation failed.'],
+  'settings.voiceStudioGeneratedMissing': [
+    '请先点击「生成并试听」获得音频后再保存。',
+    'Generate and audition a voice before saving.',
+  ],
+  'settings.voiceStudioMissingName': [
+    '请输入要保存的 IndexTTS 预设名称。',
+    'Enter a preset name to save.',
+  ],
+  'settings.voiceStudioSaveFailed': ['保存预设失败。', 'Failed to save preset.'],
+  'settings.voiceStudioSaveHintNoAudio': [
+    '生成并试听满意后，即可保存为预设。',
+    'Generate and audition first, then save as a preset.',
+  ],
+  'settings.voiceStudioSaveHintNoName': ['请填写预设名称。', 'Enter a preset name.'],
+  'settings.voiceStudioPresetAudioFailed': [
+    '读取预设底声失败。',
+    'Failed to load the reference audio.',
+  ],
+  'settings.voiceStudioIndexTtsTestFailed': ['IndexTTS 实测失败。', 'IndexTTS test failed.'],
+  'settings.voiceStudioIndexTtsTestOk': [
+    'IndexTTS 2.5 实测「{{name}}」成功（{{ms}} ms）',
+    'IndexTTS 2.5 test of "{{name}}" passed ({{ms}} ms)',
+  ],
+  'settings.voiceStudioDeleteFailed': ['删除预设失败。', 'Failed to delete preset.'],
+  'settings.voiceStudioDeletedOk': ['已删除预设「{{name}}」', 'Deleted preset "{{name}}"'],
+} as const;
