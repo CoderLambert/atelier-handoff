@@ -1,7 +1,7 @@
 /**
  * @file 实现 M4 低频云端会话监听器（CloudSessionWatcher）、语义审批指纹提取与多轮追问回灌。
  * @implementation 采用保守三信号判停（停止按钮消失 + 输入框可编辑 + 归一化快照摘要连续静默 >= 10s），零持久化瞬态 AXTree ref；检测登录墙与审批控件冒泡，稳态后通过受控 fetchRemoteBranch 检查远端新 commit 并推进到 ready_for_verify，同时支持低频 CDP 缩略图采样与受 maxTurns 保护的追问回灌。
- * @updated 2026-12-25T09:20:00-08:00
+ * @updated 2026-12-25T19:12:00-08:00
  */
 import { createHash } from 'node:crypto';
 import { AppError } from '#shared/errors.js';
@@ -166,6 +166,12 @@ function extractHost(rawUrl: string | undefined): string | undefined {
   }
 }
 
+const NON_GENERATION_STOP_BUTTON_PATTERN =
+  /停止(?:计算机|沙箱|虚拟机|共享|屏幕|录制)|stop\s+(?:computer|sandbox|vm|virtual\s+machine|sharing|screen|recording)/iu;
+
+const GENERATION_STOP_BUTTON_PATTERN =
+  /^(?:停止|停止生成(?:回答|内容)?|停止回答|停止响应|停止输出|stop|stop\s+generating(?:\s+response)?|stop\s+response|stop\s+responding|stop\s+streaming|cancel\s+generation)$/iu;
+
 function detectStopButtonInFullSnap(snapText: string, provider: CloudSessionProvider): boolean {
   const queries = provider.stopButtonFindQueries ?? [
     { role: 'button', name: '停止' },
@@ -176,9 +182,16 @@ function detectStopButtonInFullSnap(snapText: string, provider: CloudSessionProv
     if (line.includes('[disabled]')) continue;
     const m = /^\s*-\s*button\s+"([^"]+)"/i.exec(line);
     if (!m?.[1]) continue;
-    const label = m[1].toLowerCase();
+    const rawLabel = m[1].trim();
+    if (NON_GENERATION_STOP_BUTTON_PATTERN.test(rawLabel)) continue;
+    if (GENERATION_STOP_BUTTON_PATTERN.test(rawLabel)) return true;
+    const label = rawLabel.toLowerCase();
     for (const q of queries) {
-      if (q.name && label.includes(q.name.toLowerCase())) return true;
+      if (!q.name) continue;
+      const qName = q.name.trim().toLowerCase();
+      // Short generic tokens ("停止" / "stop") require generation-stop phrasing; longer provider-specific labels may substring-match.
+      if (qName === '停止' || qName === 'stop') continue;
+      if (label.includes(qName)) return true;
     }
   }
   return false;
@@ -236,10 +249,12 @@ export function createCloudSessionWatcher(options?: { nowMs?: () => number }) {
   const nowMs = options?.nowMs ?? (() => Date.now());
   const trackers = new Map<string, SettleTrackerEntry>();
   const noCommitCounts = new Map<string, number>();
+  const lastSettledCommits = new Map<string, string>();
 
   function clearTask(taskId: string): void {
     trackers.delete(taskId);
     noCommitCounts.delete(taskId);
+    lastSettledCommits.delete(taskId);
   }
 
   async function pollTask(input: PollCloudTaskInput): Promise<PollCloudTaskOutcome> {
@@ -411,7 +426,8 @@ export function createCloudSessionWatcher(options?: { nowMs?: () => number }) {
           { name: 'browser_snapshot', tabId, args: { find } },
           input.signal,
         );
-        if (parseSnapshotFirstRef(res.text ?? '')) {
+        const findText = res.text ?? '';
+        if (parseSnapshotFirstRef(findText) && detectStopButtonInFullSnap(findText, provider)) {
           stopButtonPresent = true;
           break;
         }
@@ -547,7 +563,15 @@ export function createCloudSessionWatcher(options?: { nowMs?: () => number }) {
         const git = await LocalGit.open(input.repoPath);
         const remoteHead = await git.oid(`refs/remotes/${remoteName}/${targetBranch}`);
         const knownCommit = task.gitState?.latestCommit ?? task.baseCommit;
-        if (remoteHead && remoteHead !== knownCommit) {
+        const lastSettledCommit = lastSettledCommits.get(task.id);
+        const isInitialTurn = (task.cloudBinding?.turnCount ?? 0) <= 1;
+        const hasPresyncedAheadCommit =
+          Boolean(remoteHead) &&
+          Boolean(task.baseCommit) &&
+          remoteHead !== task.baseCommit &&
+          (task.gitState?.aheadOfParent ?? 0) > 0 &&
+          (isInitialTurn || (Boolean(lastSettledCommit) && remoteHead !== lastSettledCommit));
+        if (remoteHead && (remoteHead !== knownCommit || hasPresyncedAheadCommit)) {
           newCommit = remoteHead;
         }
       } catch {
@@ -558,6 +582,7 @@ export function createCloudSessionWatcher(options?: { nowMs?: () => number }) {
     if (newCommit) {
       trackers.delete(task.id);
       noCommitCounts.delete(task.id);
+      lastSettledCommits.set(task.id, newCommit);
       return {
         taskId: task.id,
         branchName: task.branchName,

@@ -1,7 +1,7 @@
 /**
  * @file 提供桌面浏览器控件与网页显示区域。
  * @implementation 以两行组织标签、下载、布局与导航操作；结合项目授权和人工控制同步原生网页视图，并将槽位观测与状态推导拆出到独立模块。
- * @updated 2026-12-23T06:02:00-08:00
+ * @updated 2026-12-25T19:12:00-08:00
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@components/ui/button';
@@ -13,23 +13,20 @@ import { ArrowLeft, ArrowRight, Bot, Globe, Home, Plus, RotateCw, X } from 'luci
 import { BrowserDownloads } from './downloads';
 import { CloudSessionLauncherDialog } from './cloud-session-launcher-dialog';
 import { BranchWaveDialog, type BranchWaveFocusTarget } from './branch-wave-dialog';
-import {
-  readProjectGridLayout,
-  resolveLiveGridDimensions,
-  writeProjectGridLayout,
-  type GridLayoutMode,
-} from './multi-slot-control-bar';
 import { DesktopBrowserLiveGrid } from './desktop-browser-live-grid';
 import { DesktopBrowserSettingsDialog } from './desktop-browser-settings-dialog';
 import { SegmentedRadioGroup } from './segmented-radio-group';
 import { readBrowserHomeUrl } from './home-url';
 import { deriveDesktopBrowserStatus } from './desktop-browser-status';
-import { useDesktopBrowser, useDesktopBrowserPanelActions } from './use-desktop-browser';
+import {
+  useDesktopBrowser,
+  useDesktopBrowserGridLayout,
+  useDesktopBrowserPanelActions,
+} from './use-desktop-browser';
 export { useDesktopBrowser };
 import { useNativeBrowserSlot } from './use-native-browser-slot';
 import {
   resolveDesktopBrowserInput,
-  selectLiveGridTabs,
   type DesktopBrowserAction as BrowserAction,
   type DesktopBrowserState as DesktopState,
 } from '@shared/desktop/browser';
@@ -52,13 +49,7 @@ export function DesktopBrowser({
   const [addresses, setAddresses] = useState<Record<string, string>>({});
   const [homeUrl, setHomeUrl] = useState<string>(() => readBrowserHomeUrl());
   const [cloudLaunchStatus, setCloudLaunchStatus] = useState<string | null>(null);
-  const [gridLayoutsByProject, setGridLayoutsByProject] = useState<Record<string, GridLayoutMode>>(
-    {},
-  );
-  const gridLayout = readProjectGridLayout(gridLayoutsByProject, projectId);
-  const setGridLayout = (next: GridLayoutMode) => {
-    setGridLayoutsByProject((current) => writeProjectGridLayout(current, projectId, next));
-  };
+
   const [waveDialogOpen, setWaveDialogOpen] = useState(false);
   const [waveFocusTarget, setWaveFocusTarget] = useState<BranchWaveFocusTarget | null>(null);
   const [error, setError] = useState<{ cause: unknown } | null>(null);
@@ -74,10 +65,10 @@ export function DesktopBrowser({
   const agentAvailable = access.data?.available === true && !access.isError;
   const tabs = state?.tabs ?? [];
   const activeTab = tabs.find((tab) => tab.id === state?.activeTabId);
-  const effectiveGridLayout = tabs.length < 2 ? '1x1' : gridLayout;
-  const gridDims = resolveLiveGridDimensions(effectiveGridLayout, tabs.length);
-  const liveGridTabs =
-    effectiveGridLayout === '1x1' ? [] : selectLiveGridTabs(tabs, activeTab?.id, gridDims.maxSlots);
+  const { effectiveGridLayout, gridPresentation, setGridLayout, clearMaximized, toggleMaximize } =
+    useDesktopBrowserGridLayout(projectId, tabs, activeTab?.id);
+  const liveGridTabs = gridPresentation.liveGridTabs;
+  const activeMaximizedTabId = gridPresentation.maximizedTabId;
   const agentTab = state?.tabs.find((tab) => tab.id === state.agentTabId);
   const differentAgentTab = Boolean(agentTab && agentTab.id !== state?.activeTabId);
   const transferring = Boolean(state?.transferring) || pending === 'take' || pending === 'release';
@@ -146,6 +137,7 @@ export function DesktopBrowser({
         });
       }
       if (action === 'close-tab') {
+        if (value && activeMaximizedTabId === value) clearMaximized();
         shouldFocusTabAfterClose.current = true;
         requestAnimationFrame(() => (selectedTab.current ?? newTab.current)?.focus());
       }
@@ -393,12 +385,13 @@ export function DesktopBrowser({
         projectId={projectId}
         slotRef={slot}
         effectiveGridLayout={effectiveGridLayout}
-        gridCols={gridDims.cols}
-        gridRows={gridDims.rows}
+        gridCols={gridPresentation.cols}
+        gridRows={gridPresentation.rows}
         ariaLabel={state?.title || t('desktop.pageArea')}
         liveGridTabs={liveGridTabs}
         activeTabId={activeTab?.id}
         agentTabId={agentTab?.id}
+        maximizedTabId={activeMaximizedTabId}
         tasksByTabId={tasksByTabId}
         disabled={disabled}
         busy={Boolean(state?.busy)}
@@ -409,7 +402,15 @@ export function DesktopBrowser({
           setWaveDialogOpen(true);
         }}
         onToggleControl={(tab, controlled) => void command(controlled ? 'release' : 'take', tab.id)}
-        onCloseTab={(tab) => void command('close-tab', tab.id)}
+        onToggleMaximize={(tabId) => {
+          if (toggleMaximize(tabId) && activeTab?.id !== tabId) {
+            void command('select-tab', tabId);
+          }
+        }}
+        onCloseTab={(tab) => {
+          if (activeMaximizedTabId === tab.id) clearMaximized();
+          void command('close-tab', tab.id);
+        }}
       />
     </section>
   );

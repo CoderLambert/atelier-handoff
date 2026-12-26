@@ -1,7 +1,7 @@
 /**
  * @file 验证 M4 CloudSessionWatcher 低频判停、语义审批指纹冒泡、追问回灌与缩略图采集。
  * @implementation 使用可控时钟、模拟 CDP 驱动与临时真实 Git 仓库覆盖 ≥10s 三信号静默判停、登录墙拦截、高/低风险审批提取、远端新 commit 触发 ready_for_verify、maxTurns 熔断与服务层闭环。
- * @updated 2026-12-23T02:28:00+08:00
+ * @updated 2026-12-25T19:12:00-08:00
  */
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -1350,6 +1350,150 @@ describe('M4 CloudSessionWatcher (3-signal >=10s settling, approval bubbling, fo
       assert.equal(typedPrompts[0]?.tabId, reopenedTabId);
       assert.match(typedPrompts[0]?.text ?? '', /TS2322/);
       assert.equal(res.detail.tasks[0]?.cloudBinding?.tabId, reopenedTabId);
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
+  test('ignores non-generation stop buttons (e.g. 停止计算机 / Stop computer) and settles when latestCommit already ahead of baseCommit', async () => {
+    const fixture = await setupRemoteGitFixture();
+    try {
+      // Push a branch commit on origin so remoteHead differs from baseCommit
+      const branchName = 'fix/t05-finished';
+      const pushedSha = await fixture.pushRemoteBranchCommit(branchName, 'done.txt', 'finished\n');
+
+      let now = 1_000_000;
+      const watcher = createCloudSessionWatcher({ nowMs: () => now });
+      const driver: CloudSessionBrowserDriver = {
+        async invoke(call) {
+          if (call.name === 'browser_snapshot') {
+            const find = call.args.find as { role?: string; name?: string } | undefined;
+            if (find?.name === '停止') {
+              return {
+                text: 'url: https://gemini.google.com/app/51329511\ntitle: Gemini\nmatches: 1\n- button "停止计算机" [ref=r2-1]',
+              };
+            }
+            if (find?.name === 'Stop') {
+              return {
+                text: 'url: https://gemini.google.com/app/51329511\ntitle: Gemini\nmatches: 1\n- button "Stop computer" [ref=r2-2]',
+              };
+            }
+            return {
+              text: [
+                'url: https://gemini.google.com/app/51329511',
+                'title: Gemini',
+                '- button "停止计算机" [ref=r1-1]',
+                '- button "好回复" [ref=r1-2]',
+                '- textbox "接着提问" [ref=r1-3] [editable]',
+              ].join('\n'),
+            };
+          }
+          throw new Error(`Unexpected call: ${call.name}`);
+        },
+      };
+
+      // Simulate service.ts having already synced gitState.latestCommit = pushedSha while running
+      const task: BranchTaskCard = {
+        id: 'task-t05',
+        waveId: 'wave-1',
+        title: 'T05 finished task',
+        branchName,
+        promptText: 'Finish T05',
+        baseCommit: fixture.baseCommit,
+        executor: 'cloud-web',
+        exclusivePaths: ['done.txt'],
+        sharedAppendPaths: [],
+        dependsOnTaskIds: [],
+        verificationCommands: [],
+        status: 'running',
+        gitState: {
+          remoteBranchExists: true,
+          aheadOfParent: 1,
+          behindParent: 0,
+          latestCommit: pushedSha,
+        },
+        cloudBinding: {
+          providerId: 'gemini-web',
+          entryUrl: geminiWebProvider.entryUrl,
+          sessionKind: 'task',
+          launchMode: 'auto-send',
+          repoConnected: true,
+          tabId: 'tab-t05',
+          sessionUrl: 'https://gemini.google.com/app/51329511',
+          turnCount: 1,
+          maxTurns: 3,
+        },
+        createdAt: new Date(now).toISOString(),
+        updatedAt: new Date(now).toISOString(),
+      };
+
+      const first = await watcher.pollTask({
+        task,
+        provider: geminiWebProvider,
+        driver,
+        repoPath: fixture.repoDir,
+        settleMs: 10_000,
+      });
+      assert.equal(first.stopButtonPresent, undefined);
+      assert.equal(first.settled, false);
+      assert.match(first.message, /静默/);
+
+      now += 11_000;
+      const second = await watcher.pollTask({
+        task,
+        provider: geminiWebProvider,
+        driver,
+        repoPath: fixture.repoDir,
+        settleMs: 10_000,
+      });
+      assert.equal(second.settled, true);
+      assert.equal(second.status, 'ready_for_verify');
+      assert.equal(second.newCommit, pushedSha);
+      assert.match(second.message, /检测到远端新提交/);
+
+      // Turn 2: push a second commit onto the same remote branch and pre-sync latestCommit before settle
+      await git(fixture.repoDir, ['fetch', 'origin', branchName]);
+      await git(fixture.repoDir, ['checkout', '-B', branchName, `origin/${branchName}`]);
+      writeFileSync(join(fixture.repoDir, 'done2.txt'), 'turn2\n');
+      await git(fixture.repoDir, ['add', 'done2.txt']);
+      await git(fixture.repoDir, ['commit', '-m', 'feat: turn 2']);
+      const pushedSha2 = await git(fixture.repoDir, ['rev-parse', 'HEAD']);
+      await git(fixture.repoDir, ['push', 'origin', branchName]);
+      await git(fixture.repoDir, ['checkout', 'main']);
+      const baseBinding = task.cloudBinding;
+      assert.ok(baseBinding);
+      const taskTurn2: BranchTaskCard = {
+        ...task,
+        gitState: {
+          remoteBranchExists: true,
+          aheadOfParent: 2,
+          behindParent: 0,
+          latestCommit: pushedSha2,
+        },
+        cloudBinding: {
+          ...baseBinding,
+          turnCount: 2,
+        },
+      };
+      now += 1_000;
+      await watcher.pollTask({
+        task: taskTurn2,
+        provider: geminiWebProvider,
+        driver,
+        repoPath: fixture.repoDir,
+        settleMs: 10_000,
+      });
+      now += 11_000;
+      const turn2Settled = await watcher.pollTask({
+        task: taskTurn2,
+        provider: geminiWebProvider,
+        driver,
+        repoPath: fixture.repoDir,
+        settleMs: 10_000,
+      });
+      assert.equal(turn2Settled.settled, true);
+      assert.equal(turn2Settled.status, 'ready_for_verify');
+      assert.equal(turn2Settled.newCommit, pushedSha2);
     } finally {
       await fixture.cleanup();
     }

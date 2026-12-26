@@ -1,7 +1,7 @@
 /**
  * @file 定义网页面板、工具栏和下载界面。
  * @implementation 按工作区主题组织浏览器控件，保持槽位几何和弹窗内部滚动。
- * @updated 2026-12-23T06:02:00-08:00
+ * @updated 2026-12-25T19:12:00-08:00
  */
 .workspace-browser-panel {
   display: flex;
@@ -317,6 +317,12 @@
 
 .desktop-browser-grid-switch {
   flex: none;
+}
+.desktop-browser-slot[data-maximized='true'] {
+  display: grid;
+  padding: 6px;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
 }
 .desktop-browser-slot[data-grid='2x1'],
 .desktop-browser-slot[data-grid='2x2'],

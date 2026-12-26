@@ -1,7 +1,7 @@
 /**
  * @file 定义浏览器视图和下载记录的双语文案。
  * @implementation 在同一词条中提供中英文，支持项目状态、辅助名称和进度参数。
- * @updated 2026-12-25T10:08:00-08:00
+ * @updated 2026-12-25T19:12:00-08:00
  */
 export const browser = {
   'desktop.label': ['桌面浏览器', 'Desktop browser'],
@@ -540,6 +540,16 @@ export const browser = {
   'branchWaves.slot.closeTabHint': [
     '仅关闭该浏览器标签页，不关闭分支任务卡',
     'Closes this browser tab only without closing the branch task card',
+  ],
+  'branchWaves.slot.maximize': ['全屏查看窗口：{{title}}', 'Maximize window: {{title}}'],
+  'branchWaves.slot.maximizeHint': [
+    '全屏放大查看当前槽位窗口',
+    'Expand this slot to fill the browser area',
+  ],
+  'branchWaves.slot.restore': ['退出全屏并恢复多宫格：{{title}}', 'Restore grid layout: {{title}}'],
+  'branchWaves.slot.restoreHint': [
+    '退出全屏，恢复原有分屏布局（Esc）',
+    'Exit fullscreen and restore previous grid layout (Esc)',
   ],
   'branchWaves.importJsonButton': ['导入 JSON', 'Import JSON'],
   'branchWaves.importJsonHeading': ['批量导入 JSON 波次', 'Batch Import Waves from JSON'],
