@@ -1,7 +1,7 @@
 /**
  * @file 验证前端插件生命周期控制器、单飞互斥锁、三段式左栏派生、启动路由禁用回退与快捷入口过滤。
  * @implementation 覆盖 DisposableStore 幂等释放、availability × lifecycle 正交推导、未安装外部插件路由回退与动作级插件过滤。
- * @updated 2026-12-22T06:15:00-08:00
+ * @updated 2026-12-25T18:38:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -44,6 +44,7 @@ import {
   MAX_PLUGIN_SURFACE_TABS,
   PluginSurfaceRegistry,
 } from './surfaces/surface-store';
+import { buildSlotItemKey, workbenchNavigationStore } from './workbench/workbench-navigation-store';
 
 test('PluginDisposableStore releases items idempotently even if one disposable throws', () => {
   const store = new PluginDisposableStore();
@@ -2173,11 +2174,14 @@ test('M4 hardening: examples/plugins/code-explorer-ide/dist/client/index.mjs act
   assert.ok(quickOpenCmd);
   assert.ok(surfaces.getDefinition(plugin.id, 'workspace-search'));
 
-  // Verify open-search command opens workspace-search surface via OpenPluginSurfaceRequest object
+  // Verify open-search command focuses the registered ide-sidebar workspace-search slot via sdk.ui.focusSlot
+  workbenchNavigationStore.setSidebarOpen(false);
+  workbenchNavigationStore.setActiveSidebarKey(null);
   await openSearchCmd.run();
-  const openTabs = surfaces.getSnapshot().tabs;
-  assert.equal(openTabs.length, 1);
-  assert.equal(openTabs[0]?.surfaceId, 'workspace-search');
+  const navSnapshot = workbenchNavigationStore.getSnapshot();
+  assert.equal(navSnapshot.sidebarOpen, true);
+  assert.equal(navSnapshot.activeSidebarKey, buildSlotItemKey(plugin.id, 'workspace-search'));
+  assert.equal(surfaces.getSnapshot().tabs.length, 0);
 
   // Verify CodeViewerSurface reads { resourceKey, params } and renders CodeViewer with filePath
   const codeSurface = surfaces.getDefinition(plugin.id, 'code-viewer');
