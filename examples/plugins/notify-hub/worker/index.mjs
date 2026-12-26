@@ -1,231 +1,497 @@
-/**
- * Notify Hub — Tier 2 Extension Host Worker
- *
- * Security & architecture:
- * - Webhook URLs and optional signing/bearer tokens are stored ONLY in the host's
- *   AES-256-GCM encrypted credentials vault via `hostCall('credentials', ...)`.
- * - Raw secret values are NEVER returned to the renderer/client; only masked URL
- *   previews and boolean `configured` / `hasToken` flags are exposed.
- * - Supports Slack, Discord, Feishu (Lark), DingTalk, and Custom JSON webhooks.
- * - Handles `onRunCompleted` agent hooks (fail-open, 4s per-request timeout) and
- *   the `/notify-test` worker slash command.
- */
-import { createHmac, randomUUID } from 'node:crypto';
+// Built by scripts/build-plugins.mts from src/worker — do not edit worker/index.mjs directly.
+import { createRequire as __atelierCreateRequire } from 'node:module';
+const require = __atelierCreateRequire(import.meta.url);
 
-const PLUGIN_ID = 'community.notify-hub';
-const MAX_HISTORY = 100;
-const DELIVERY_TIMEOUT_MS = 4000;
-const VALID_PROVIDERS = new Set(['slack', 'discord', 'feishu', 'dingtalk', 'custom']);
-const FAILED_STATUSES = new Set(['failed', 'error', 'errored', 'timeout', 'timed_out', 'aborted']);
+// examples/plugins/notify-hub/src/worker/index.ts
+import { createHmac, randomUUID } from "node:crypto";
 
-const pendingHostCalls = new Map();
-let hostCallSeq = 0;
-
-/** @type {{ enabled: boolean, onlyOnError: boolean, channels: Array<{ id: string, provider: string, label: string, enabled: boolean, maskedUrl: string, hasToken: boolean }> }} */
-let configState = {
-  enabled: true,
-  onlyOnError: false,
-  channels: [],
-};
-
-/** @type {Array<{ id: string, timestamp: string, channelId: string, channelLabel: string, provider: string, trigger: string, ok: boolean, statusCode: number | null, latencyMs: number, summary: string, error: string | null }>} */
-let deliveryHistory = [];
-
-function hostCall(service, method, params) {
-  const id = `nh-hc-${++hostCallSeq}`;
-  return new Promise((resolve, reject) => {
-    pendingHostCalls.set(id, { resolve, reject });
-    process.send?.({ kind: 'host-call', id, service, method, params });
-  });
+// shared/plugins/worker-sdk/host-bridge.ts
+var DEFAULT_HOST_CALL_TIMEOUT_MS = 15e3;
+function resolveDefaultTimeout(options) {
+  if (options?.respectEnvTimeout) {
+    const envVal = Number(process.env.ATELIER_WORKER_HOST_CALL_TIMEOUT_MS);
+    if (Number.isFinite(envVal) && envVal >= 50 && envVal <= 3e5) {
+      return Math.trunc(envVal);
+    }
+  }
+  return Math.max(10, Math.trunc(options?.timeoutMs ?? DEFAULT_HOST_CALL_TIMEOUT_MS));
+}
+function createCodedError(message, code) {
+  const err = new Error(message);
+  if (code) err.code = code;
+  return err;
+}
+function createWorkerHostBridge(options) {
+  const pending = /* @__PURE__ */ new Map();
+  const prefix = options?.idPrefix?.trim() || "plugin-hc";
+  const defaultTimeoutMs = resolveDefaultTimeout(options);
+  let seq = 0;
+  let disposed = false;
+  const sendMessage = (msg) => {
+    if (options?.send) {
+      options.send(msg);
+      return true;
+    }
+    if (typeof process.send === "function") {
+      process.send(msg);
+      return true;
+    }
+    return false;
+  };
+  return {
+    hostCall(service, method, params = {}, timeoutMsOverride) {
+      if (disposed) {
+        return Promise.reject(createCodedError("Host bridge is disposed.", "IPC_DISCONNECTED"));
+      }
+      const timeoutMs = typeof timeoutMsOverride === "number" && Number.isFinite(timeoutMsOverride) ? Math.max(10, Math.trunc(timeoutMsOverride)) : defaultTimeoutMs;
+      const id = `${prefix}-${++seq}`;
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          const entry = pending.get(id);
+          if (!entry) return;
+          pending.delete(id);
+          entry.reject(
+            createCodedError(
+              `Host call "${service}.${method}" timed out after ${timeoutMs}ms.`,
+              "HOST_CALL_TIMEOUT"
+            )
+          );
+        }, timeoutMs);
+        timer.unref?.();
+        pending.set(id, {
+          resolve: (value) => resolve(value),
+          reject,
+          timer
+        });
+        try {
+          const sent = sendMessage({ kind: "host-call", id, service, method, params });
+          if (!sent) {
+            clearTimeout(timer);
+            pending.delete(id);
+            reject(
+              createCodedError(
+                `Host IPC channel is unavailable for "${service}.${method}".`,
+                "IPC_DISCONNECTED"
+              )
+            );
+          }
+        } catch (err) {
+          clearTimeout(timer);
+          pending.delete(id);
+          reject(err instanceof Error ? err : new Error(String(err)));
+        }
+      });
+    },
+    emitEvent(event, payload) {
+      if (disposed) return;
+      sendMessage({ kind: "worker.event", event, payload });
+    },
+    handleHostResult(msg) {
+      const entry = pending.get(msg.id);
+      if (!entry) return;
+      clearTimeout(entry.timer);
+      pending.delete(msg.id);
+      if (msg.ok) {
+        entry.resolve(msg.result);
+      } else {
+        entry.reject(createCodedError(msg.error?.message || "Host service error", msg.error?.code));
+      }
+    },
+    dispose(reason = "Host bridge disconnected.") {
+      disposed = true;
+      const err = createCodedError(reason, "IPC_DISCONNECTED");
+      for (const [id, entry] of Array.from(pending.entries())) {
+        clearTimeout(entry.timer);
+        pending.delete(id);
+        entry.reject(err);
+      }
+    }
+  };
 }
 
-function emitWorkerEvent(event, payload) {
-  process.send?.({ kind: 'worker.event', event, payload });
+// shared/security/url-guard.ts
+var CLOUD_METADATA_HOSTNAMES = /* @__PURE__ */ new Set([
+  "metadata.google.internal",
+  "metadata.goog",
+  "metadata",
+  "instance-data",
+  "instance-data.ec2.internal"
+]);
+function normalizeHost(rawHost) {
+  const trimmed = rawHost.trim().toLowerCase();
+  if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+    return trimmed.slice(1, -1);
+  }
+  return trimmed.replace(/\.+$/u, "");
+}
+function parseIpv4Part(part) {
+  if (!part) return null;
+  if (/^0x[0-9a-f]+$/iu.test(part)) {
+    const value = Number.parseInt(part.slice(2), 16);
+    return Number.isSafeInteger(value) ? value : null;
+  }
+  if (/^0[0-7]+$/u.test(part)) {
+    const value = Number.parseInt(part, 8);
+    return Number.isSafeInteger(value) ? value : null;
+  }
+  if (/^\d+$/u.test(part)) {
+    const value = Number.parseInt(part, 10);
+    return Number.isSafeInteger(value) ? value : null;
+  }
+  return null;
+}
+function parseStrictDottedIpv4(host) {
+  const parts = host.split(".");
+  if (parts.length !== 4) return null;
+  const nums = [];
+  for (const part of parts) {
+    if (!/^\d{1,3}$/u.test(part)) return null;
+    const value = Number.parseInt(part, 10);
+    if (value < 0 || value > 255) return null;
+    nums.push(value);
+  }
+  const [a, b, c, d] = nums;
+  if (a === void 0 || b === void 0 || c === void 0 || d === void 0) return null;
+  return [a, b, c, d];
+}
+function parseIpv4Octets(host) {
+  if (!host || host.includes(":")) return null;
+  const parts = host.split(".");
+  if (parts.length < 1 || parts.length > 4) return null;
+  const values = [];
+  for (const part of parts) {
+    const parsed = parseIpv4Part(part);
+    if (parsed === null || parsed < 0) return null;
+    values.push(parsed);
+  }
+  const last = values[values.length - 1];
+  if (last === void 0) return null;
+  if (values.length === 1) {
+    if (last > 4294967295) return null;
+    return [last >>> 24 & 255, last >>> 16 & 255, last >>> 8 & 255, last & 255];
+  }
+  for (let index = 0; index < values.length - 1; index++) {
+    const octet = values[index];
+    if (octet === void 0 || octet > 255) return null;
+  }
+  if (values.length === 2) {
+    const a2 = values[0];
+    if (a2 === void 0 || last > 16777215) return null;
+    return [a2, last >>> 16 & 255, last >>> 8 & 255, last & 255];
+  }
+  if (values.length === 3) {
+    const a2 = values[0];
+    const b2 = values[1];
+    if (a2 === void 0 || b2 === void 0 || last > 65535) return null;
+    return [a2, b2, last >>> 8 & 255, last & 255];
+  }
+  const [a, b, c, d] = values;
+  if (a === void 0 || b === void 0 || c === void 0 || d === void 0 || d > 255) {
+    return null;
+  }
+  return [a, b, c, d];
+}
+function parseHextetGroups(segment) {
+  if (!segment) return [];
+  const rawGroups = segment.split(":");
+  const groups = [];
+  for (let index = 0; index < rawGroups.length; index++) {
+    const group = rawGroups[index];
+    if (group === void 0 || group === "") return null;
+    if (index === rawGroups.length - 1 && group.includes(".")) {
+      const ipv4 = parseStrictDottedIpv4(group);
+      if (!ipv4) return null;
+      groups.push((ipv4[0] << 8 | ipv4[1]) & 65535);
+      groups.push((ipv4[2] << 8 | ipv4[3]) & 65535);
+    } else {
+      if (!/^[0-9a-f]{1,4}$/iu.test(group)) return null;
+      groups.push(Number.parseInt(group, 16));
+    }
+  }
+  return groups;
+}
+function parseIpv6Hextets(host) {
+  const withoutZone = host.split("%")[0] ?? "";
+  if (!withoutZone || !withoutZone.includes(":")) return null;
+  const halves = withoutZone.split("::");
+  if (halves.length > 2) return null;
+  let expanded;
+  if (halves.length === 2) {
+    const left = parseHextetGroups(halves[0] ?? "");
+    const right = parseHextetGroups(halves[1] ?? "");
+    if (!left || !right) return null;
+    const missing = 8 - (left.length + right.length);
+    if (missing < 1) return null;
+    expanded = [...left, ...new Array(missing).fill(0), ...right];
+  } else {
+    const parsed = parseHextetGroups(withoutZone);
+    if (!parsed || parsed.length !== 8) return null;
+    expanded = parsed;
+  }
+  const [h0, h1, h2, h3, h4, h5, h6, h7] = expanded;
+  if (h0 === void 0 || h1 === void 0 || h2 === void 0 || h3 === void 0 || h4 === void 0 || h5 === void 0 || h6 === void 0 || h7 === void 0) {
+    return null;
+  }
+  return [h0, h1, h2, h3, h4, h5, h6, h7];
+}
+function hextetsToIpv4(hi, lo) {
+  return [hi >>> 8 & 255, hi & 255, lo >>> 8 & 255, lo & 255];
+}
+function extractEmbeddedIpv4(hextets, options) {
+  const [h0, h1, h2, h3, h4, h5, h6, h7] = hextets;
+  if (h0 === 0 && h1 === 0 && h2 === 0 && h3 === 0 && h4 === 0 && h5 === 65535) {
+    return hextetsToIpv4(h6, h7);
+  }
+  if (h0 === 0 && h1 === 0 && h2 === 0 && h3 === 0 && h4 === 65535 && h5 === 0) {
+    return hextetsToIpv4(h6, h7);
+  }
+  if (h0 === 0 && h1 === 0 && h2 === 0 && h3 === 0 && h4 === 0 && h5 === 0 && h6 !== 0) {
+    return hextetsToIpv4(h6, h7);
+  }
+  if (!options.includeTransitionPrefixes) return null;
+  if (h0 === 100 && h1 === 65435 && (h2 === 0 || h2 === 1) && h3 === 0 && h4 === 0 && h5 === 0) {
+    return hextetsToIpv4(h6, h7);
+  }
+  if (h0 === 8194) {
+    return hextetsToIpv4(h1, h2);
+  }
+  return null;
+}
+function isCloudMetadataIpv4(octets) {
+  const [a, b, c, d] = octets;
+  if (a === 169 && b === 254) return true;
+  if (a === 100 && b === 100 && c === 100 && d === 200) return true;
+  return false;
+}
+function isCloudMetadataIpOrHost(hostOrIp) {
+  const host = normalizeHost(hostOrIp);
+  if (!host) return false;
+  if (CLOUD_METADATA_HOSTNAMES.has(host) || host.endsWith(".metadata.google.internal") || host.endsWith(".metadata.goog")) {
+    return true;
+  }
+  const ipv4 = parseIpv4Octets(host);
+  if (ipv4) return isCloudMetadataIpv4(ipv4);
+  if (host.includes(":")) {
+    const hextets = parseIpv6Hextets(host);
+    if (!hextets) return false;
+    const [h0, h1, h2, h3, h4, h5, h6, h7] = hextets;
+    if (h0 === 64768 && h1 === 3778 && h2 === 0 && h3 === 0 && h4 === 0 && h5 === 0 && h6 === 0 && h7 === 596) {
+      return true;
+    }
+    if ((h0 & 65472) === 65152) return true;
+    const embedded = extractEmbeddedIpv4(hextets, { includeTransitionPrefixes: true });
+    if (embedded) return isCloudMetadataIpv4(embedded);
+  }
+  return false;
 }
 
-function urlCredentialKey(channelId) {
-  return `channel:${channelId}:url`;
-}
-
-function tokenCredentialKey(channelId) {
-  return `channel:${channelId}:token`;
-}
-
-function normalizeProvider(raw) {
-  const value = String(raw || '').trim().toLowerCase();
-  return VALID_PROVIDERS.has(value) ? value : 'custom';
-}
-
-function normalizeChannelId(raw) {
-  const value = String(raw || '').trim();
-  if (/^[a-zA-Z0-9._-]{2,64}$/u.test(value)) return value;
-  return `ch-${Date.now().toString(36)}-${randomUUID().slice(0, 8)}`;
-}
-
-function validateWebhookUrl(rawUrl) {
-  const trimmed = String(rawUrl || '').trim();
+// shared/plugins/worker-sdk/ssrf.ts
+function validateRequestUrlSafety(rawUrl, options) {
+  const trimmed = rawUrl.trim();
   if (!trimmed) {
-    throw new Error('Webhook URL is required.');
+    return { allowed: false, reason: "Request URL is required." };
   }
   let parsed;
   try {
     parsed = new URL(trimmed);
   } catch {
-    throw new Error('Invalid webhook URL format.');
+    return { allowed: false, reason: `Invalid URL format: ${trimmed}` };
   }
-  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-    throw new Error('Webhook URL must use https:// or http://.');
+  const allowedProtocols = options?.allowedProtocols ?? ["http:", "https:"];
+  if (!allowedProtocols.includes(parsed.protocol)) {
+    const label = allowedProtocols.map((p) => `${p}//`).join(" and ");
+    return {
+      allowed: false,
+      reason: `Unsupported URL protocol "${parsed.protocol}". Only ${label} are allowed.`
+    };
   }
-  return parsed.toString();
+  if (options?.blockCloudMetadata !== false && isCloudMetadataIpOrHost(parsed.hostname)) {
+    return {
+      allowed: false,
+      reason: `Blocked SSRF target "${parsed.hostname}" (link-local / cloud metadata endpoint is restricted).`
+    };
+  }
+  return { allowed: true, parsed };
 }
 
+// examples/plugins/notify-hub/src/worker/index.ts
+var PLUGIN_ID = "community.notify-hub";
+var MAX_HISTORY = 100;
+var DELIVERY_TIMEOUT_MS = 4e3;
+var VALID_PROVIDERS = /* @__PURE__ */ new Set(["slack", "discord", "feishu", "dingtalk", "custom"]);
+var FAILED_STATUSES = /* @__PURE__ */ new Set(["failed", "error", "errored", "timeout", "timed_out", "aborted"]);
+var bridge = createWorkerHostBridge({ idPrefix: "nh-hc", timeoutMs: 15e3 });
+process.on("disconnect", () => {
+  bridge.dispose("Worker IPC channel disconnected.");
+});
+var configState = {
+  enabled: true,
+  onlyOnError: false,
+  channels: []
+};
+var deliveryHistory = [];
+function urlCredentialKey(channelId) {
+  return `channel:${channelId}:url`;
+}
+function tokenCredentialKey(channelId) {
+  return `channel:${channelId}:token`;
+}
+function normalizeProvider(raw) {
+  const value = String(raw || "").trim().toLowerCase();
+  return VALID_PROVIDERS.has(value) ? value : "custom";
+}
+function normalizeChannelId(raw) {
+  const value = String(raw || "").trim();
+  if (/^[a-zA-Z0-9._-]{2,64}$/u.test(value)) return value;
+  return `ch-${Date.now().toString(36)}-${randomUUID().slice(0, 8)}`;
+}
+function validateWebhookUrl(rawUrl) {
+  const trimmed = String(rawUrl || "").trim();
+  if (!trimmed) {
+    throw new Error("Webhook URL is required.");
+  }
+  const safety = validateRequestUrlSafety(trimmed, {
+    blockCloudMetadata: true,
+    allowedProtocols: ["https:", "http:"]
+  });
+  if (!safety.allowed || !safety.parsed) {
+    throw new Error(safety.reason || "Invalid webhook URL.");
+  }
+  return safety.parsed.toString();
+}
 function maskWebhookUrl(rawUrl) {
   try {
-    const parsed = new URL(String(rawUrl || '').trim());
-    const segments = parsed.pathname.split('/').filter(Boolean);
-    const prefix = segments.length > 0 ? `/${segments[0]}/` : '/';
-    return `${parsed.protocol}//${parsed.host}${prefix}•••`;
+    const parsed = new URL(String(rawUrl || "").trim());
+    const segments = parsed.pathname.split("/").filter(Boolean);
+    const prefix = segments.length > 0 ? `/${segments[0]}/` : "/";
+    return `${parsed.protocol}//${parsed.host}${prefix}\u2022\u2022\u2022`;
   } catch {
-    return 'https://•••';
+    return "https://\u2022\u2022\u2022";
   }
 }
-
 function redactSecretsFromText(text, secrets) {
-  let clean = String(text || '');
+  let clean = String(text || "");
   for (const secret of secrets) {
     if (secret && secret.length >= 6) {
-      clean = clean.split(secret).join('•••');
+      clean = clean.split(secret).join("\u2022\u2022\u2022");
     }
   }
   return clean.slice(0, 300);
 }
-
 function normalizeChannelMetadata(entry) {
-  if (!entry || typeof entry !== 'object') return null;
-  const id = typeof entry.id === 'string' && /^[a-zA-Z0-9._-]{2,64}$/u.test(entry.id.trim())
-    ? entry.id.trim()
-    : null;
+  if (!entry || typeof entry !== "object" || Array.isArray(entry)) return null;
+  const rec = entry;
+  const id = typeof rec.id === "string" && /^[a-zA-Z0-9._-]{2,64}$/u.test(rec.id.trim()) ? rec.id.trim() : null;
   if (!id) return null;
-  const provider = normalizeProvider(entry.provider);
-  const label = String(entry.label || '').trim().slice(0, 64) || `${provider.toUpperCase()} channel`;
-  const enabled = entry.enabled !== false;
-  const maskedUrl = typeof entry.maskedUrl === 'string' && entry.maskedUrl.trim()
-    ? entry.maskedUrl.trim().slice(0, 160)
-    : '';
-  const hasToken = Boolean(entry.hasToken);
+  const provider = normalizeProvider(rec.provider);
+  const label = String(rec.label || "").trim().slice(0, 64) || `${provider.toUpperCase()} channel`;
+  const enabled = rec.enabled !== false;
+  const maskedUrl = typeof rec.maskedUrl === "string" && rec.maskedUrl.trim() ? rec.maskedUrl.trim().slice(0, 160) : "";
+  const hasToken = Boolean(rec.hasToken);
   return { id, provider, label, enabled, maskedUrl, hasToken };
 }
-
 async function listCredentialKeySet() {
   try {
-    const keys = await hostCall('credentials', 'listKeys', {});
-    return new Set(Array.isArray(keys) ? keys.filter((k) => typeof k === 'string') : []);
+    const keys = await bridge.hostCall("credentials", "listKeys", {});
+    return new Set(
+      Array.isArray(keys) ? keys.filter((k) => typeof k === "string") : []
+    );
   } catch {
-    return new Set();
+    return /* @__PURE__ */ new Set();
   }
 }
-
 async function buildSafeConfigSnapshot() {
   const keySet = await listCredentialKeySet();
   const channels = [];
-
   for (const ch of configState.channels) {
     const urlKey = urlCredentialKey(ch.id);
     const tokKey = tokenCredentialKey(ch.id);
     const configured = keySet.has(urlKey);
     const hasToken = keySet.has(tokKey);
     let maskedUrl = ch.maskedUrl;
-
     if (configured && !maskedUrl) {
       try {
-        const storedUrl = await hostCall('credentials', 'get', { key: urlKey });
-        if (typeof storedUrl === 'string' && storedUrl) {
+        const storedUrl = await bridge.hostCall("credentials", "get", { key: urlKey });
+        if (typeof storedUrl === "string" && storedUrl) {
           maskedUrl = maskWebhookUrl(storedUrl);
           ch.maskedUrl = maskedUrl;
         }
       } catch {
-        /* Keep empty masked preview if vault lookup fails transiently. */
       }
     }
-
     channels.push({
       id: ch.id,
       provider: ch.provider,
       label: ch.label,
       enabled: ch.enabled,
-      maskedUrl: configured ? maskedUrl || 'https://•••' : '',
+      maskedUrl: configured ? maskedUrl || "https://\u2022\u2022\u2022" : "",
       hasToken,
-      configured,
+      configured
     });
   }
-
   return {
     enabled: configState.enabled,
     onlyOnError: configState.onlyOnError,
-    channels,
+    channels
   };
 }
-
 function isFailedStatus(status, errorText) {
-  if (typeof errorText === 'string' && errorText.trim().length > 0) return true;
-  return FAILED_STATUSES.has(String(status || '').trim().toLowerCase());
+  if (typeof errorText === "string" && errorText.trim().length > 0) return true;
+  return FAILED_STATUSES.has(
+    String(status || "").trim().toLowerCase()
+  );
 }
-
 function buildRunSummary(event) {
-  const status = String(event.status || 'completed');
-  const runId = event.runId ? String(event.runId).slice(0, 16) : 'unknown';
-  const detail = String(event.error || event.reason || '').trim();
-  if (event.trigger === 'test') {
-    return detail || 'Test notification from Atelier Notify Hub.';
+  const status = String(event.status || "completed");
+  const runId = event.runId ? String(event.runId).slice(0, 16) : "unknown";
+  const detail = String(event.error || event.reason || "").trim();
+  if (event.trigger === "test") {
+    return detail || "Test notification from Atelier Notify Hub.";
   }
   const base = `Run ${runId} finished with status "${status}"`;
   return detail ? `${base}: ${detail.slice(0, 180)}` : base;
 }
-
 function formatProviderRequest(provider, rawUrl, token, event) {
   const isError = isFailedStatus(event.status, event.error);
-  const title = event.trigger === 'test'
-    ? 'Atelier Notify Hub — Test Notification'
-    : isError
-      ? `Atelier Run Failed (${event.status || 'error'})`
-      : `Atelier Run Completed (${event.status || 'completed'})`;
+  const title = event.trigger === "test" ? "Atelier Notify Hub \u2014 Test Notification" : isError ? `Atelier Run Failed (${event.status || "error"})` : `Atelier Run Completed (${event.status || "completed"})`;
   const summary = event.summary || buildRunSummary(event);
   const metaLines = [
-    event.runId ? `Run ID: ${event.runId}` : null,
+    event.runId ? `Run ID: ${String(event.runId)}` : null,
     event.status ? `Status: ${event.status}` : null,
     event.reason ? `Reason: ${event.reason}` : null,
     event.error ? `Error: ${event.error}` : null,
-    `Time: ${event.timestamp}`,
-  ].filter(Boolean);
-
+    `Time: ${event.timestamp}`
+  ].filter((line) => Boolean(line));
   let targetUrl = rawUrl;
   const headers = {
-    'content-type': 'application/json; charset=utf-8',
-    'user-agent': 'Atelier-Notify-Hub/1.0',
+    "content-type": "application/json; charset=utf-8",
+    "user-agent": "Atelier-Notify-Hub/1.0"
   };
-
-  if (provider === 'slack') {
+  if (provider === "slack") {
     if (token) headers.authorization = `Bearer ${token}`;
     return {
       url: targetUrl,
       headers,
       body: {
-        text: `${title} — ${summary}`,
+        text: `${title} \u2014 ${summary}`,
         blocks: [
           {
-            type: 'header',
-            text: { type: 'plain_text', text: title.slice(0, 150) },
+            type: "header",
+            text: { type: "plain_text", text: title.slice(0, 150) }
           },
           {
-            type: 'section',
-            text: { type: 'mrkdwn', text: `*${summary}*\n${metaLines.map((l) => `• ${l}`).join('\n')}` },
-          },
-        ],
-      },
+            type: "section",
+            text: {
+              type: "mrkdwn",
+              text: `*${summary}*
+${metaLines.map((l) => `\u2022 ${l}`).join("\n")}`
+            }
+          }
+        ]
+      }
     };
   }
-
-  if (provider === 'discord') {
+  if (provider === "discord") {
     if (token) headers.authorization = `Bearer ${token}`;
     return {
       url: targetUrl,
@@ -236,58 +502,62 @@ function formatProviderRequest(provider, rawUrl, token, event) {
           {
             title: title.slice(0, 256),
             description: summary.slice(0, 2048),
-            color: event.trigger === 'test' ? 0x2f6f4e : isError ? 0xdc2626 : 0x16a34a,
+            color: event.trigger === "test" ? 3108686 : isError ? 14427686 : 1483594,
             fields: [
-              ...(event.runId ? [{ name: 'Run ID', value: `\`${String(event.runId).slice(0, 64)}\``, inline: true }] : []),
-              { name: 'Status', value: String(event.status || 'completed'), inline: true },
-              ...(event.error
-                ? [{ name: 'Error', value: String(event.error).slice(0, 512), inline: false }]
-                : event.reason
-                  ? [{ name: 'Reason', value: String(event.reason).slice(0, 512), inline: false }]
-                  : []),
+              ...event.runId ? [
+                {
+                  name: "Run ID",
+                  value: `\`${String(event.runId).slice(0, 64)}\``,
+                  inline: true
+                }
+              ] : [],
+              { name: "Status", value: String(event.status || "completed"), inline: true },
+              ...event.error ? [{ name: "Error", value: String(event.error).slice(0, 512), inline: false }] : event.reason ? [{ name: "Reason", value: String(event.reason).slice(0, 512), inline: false }] : []
             ],
-            timestamp: event.timestamp,
-          },
-        ],
-      },
+            timestamp: event.timestamp
+          }
+        ]
+      }
     };
   }
-
-  if (provider === 'feishu') {
+  if (provider === "feishu") {
     const body = {
-      msg_type: 'interactive',
+      msg_type: "interactive",
       card: {
         header: {
-          title: { tag: 'plain_text', content: title.slice(0, 120) },
-          template: event.trigger === 'test' ? 'blue' : isError ? 'red' : 'green',
+          title: { tag: "plain_text", content: title.slice(0, 120) },
+          template: event.trigger === "test" ? "blue" : isError ? "red" : "green"
         },
         elements: [
           {
-            tag: 'markdown',
-            content: `**${summary}**\n\n${metaLines.map((l) => `- ${l}`).join('\n')}`,
-          },
-        ],
-      },
+            tag: "markdown",
+            content: `**${summary}**
+
+${metaLines.map((l) => `- ${l}`).join("\n")}`
+          }
+        ]
+      }
     };
     if (token) {
-      const ts = String(Math.floor(Date.now() / 1000));
-      const sign = createHmac('sha256', `${ts}\n${token}`).digest('base64');
+      const ts = String(Math.floor(Date.now() / 1e3));
+      const sign = createHmac("sha256", `${ts}
+${token}`).digest("base64");
       body.timestamp = ts;
       body.sign = sign;
     }
     return { url: targetUrl, headers, body };
   }
-
-  if (provider === 'dingtalk') {
+  if (provider === "dingtalk") {
     if (token) {
-      if (token.startsWith('SEC')) {
+      if (token.startsWith("SEC")) {
         const ts = String(Date.now());
         const sign = encodeURIComponent(
-          createHmac('sha256', token).update(`${ts}\n${token}`).digest('base64'),
+          createHmac("sha256", token).update(`${ts}
+${token}`).digest("base64")
         );
         const parsed = new URL(targetUrl);
-        parsed.searchParams.set('timestamp', ts);
-        parsed.searchParams.set('sign', sign);
+        parsed.searchParams.set("timestamp", ts);
+        parsed.searchParams.set("sign", sign);
         targetUrl = parsed.toString();
       } else {
         headers.authorization = `Bearer ${token}`;
@@ -297,18 +567,20 @@ function formatProviderRequest(provider, rawUrl, token, event) {
       url: targetUrl,
       headers,
       body: {
-        msgtype: 'markdown',
+        msgtype: "markdown",
         markdown: {
           title: title.slice(0, 120),
-          text: `### ${title}\n\n${summary}\n\n${metaLines.map((l) => `- ${l}`).join('\n')}`,
-        },
-      },
+          text: `### ${title}
+
+${summary}
+
+${metaLines.map((l) => `- ${l}`).join("\n")}`
+        }
+      }
     };
   }
-
-  // Custom JSON webhook
   if (token) {
-    headers.authorization = token.startsWith('Bearer ') ? token : `Bearer ${token}`;
+    headers.authorization = token.startsWith("Bearer ") ? token : `Bearer ${token}`;
   }
   return {
     url: targetUrl,
@@ -324,23 +596,23 @@ function formatProviderRequest(provider, rawUrl, token, event) {
       projectId: event.projectId ?? null,
       reason: event.reason ?? null,
       error: event.error ?? null,
-      timestamp: event.timestamp,
-    },
+      timestamp: event.timestamp
+    }
   };
 }
-
 function pushHistory(record) {
   deliveryHistory.unshift(record);
   if (deliveryHistory.length > MAX_HISTORY) {
     deliveryHistory = deliveryHistory.slice(0, MAX_HISTORY);
   }
 }
-
 async function deliverToChannel(channel, event) {
   const start = Date.now();
-  const timestamp = event.timestamp || new Date().toISOString();
-  const rawUrl = await hostCall('credentials', 'get', { key: urlCredentialKey(channel.id) });
-  if (typeof rawUrl !== 'string' || !rawUrl.trim()) {
+  const timestamp = event.timestamp || (/* @__PURE__ */ new Date()).toISOString();
+  const rawUrl = await bridge.hostCall("credentials", "get", {
+    key: urlCredentialKey(channel.id)
+  });
+  if (typeof rawUrl !== "string" || !rawUrl.trim()) {
     const record = {
       id: `dlv-${randomUUID().slice(0, 12)}`,
       timestamp,
@@ -352,15 +624,15 @@ async function deliverToChannel(channel, event) {
       statusCode: null,
       latencyMs: Date.now() - start,
       summary: event.summary,
-      error: 'Webhook credential not found in host vault.',
+      error: "Webhook credential not found in host vault."
     };
     pushHistory(record);
     return record;
   }
-
-  const rawToken = await hostCall('credentials', 'get', { key: tokenCredentialKey(channel.id) });
-  const token = typeof rawToken === 'string' && rawToken.trim() ? rawToken.trim() : '';
-
+  const rawToken = await bridge.hostCall("credentials", "get", {
+    key: tokenCredentialKey(channel.id)
+  });
+  const token = typeof rawToken === "string" && rawToken.trim() ? rawToken.trim() : "";
   let req;
   try {
     const validUrl = validateWebhookUrl(rawUrl);
@@ -377,33 +649,28 @@ async function deliverToChannel(channel, event) {
       statusCode: null,
       latencyMs: Date.now() - start,
       summary: event.summary,
-      error: redactSecretsFromText(err?.message || err, [rawUrl, token]),
+      error: redactSecretsFromText(err instanceof Error ? err.message : err, [rawUrl, token])
     };
     pushHistory(record);
     return record;
   }
-
   try {
     const response = await fetch(req.url, {
-      method: 'POST',
+      method: "POST",
       headers: req.headers,
       body: JSON.stringify(req.body),
-      signal: AbortSignal.timeout(DELIVERY_TIMEOUT_MS),
+      signal: AbortSignal.timeout(DELIVERY_TIMEOUT_MS)
     });
     const latencyMs = Date.now() - start;
     let errorDetail = null;
     if (!response.ok) {
-      let snippet = '';
+      let snippet = "";
       try {
         snippet = (await response.text()).trim().slice(0, 140);
       } catch {
-        /* Ignore unreadable error body. */
       }
-      errorDetail = snippet
-        ? `HTTP ${response.status}: ${redactSecretsFromText(snippet, [rawUrl, token])}`
-        : `HTTP ${response.status} ${response.statusText || ''}`.trim();
+      errorDetail = snippet ? `HTTP ${response.status}: ${redactSecretsFromText(snippet, [rawUrl, token])}` : `HTTP ${response.status} ${response.statusText || ""}`.trim();
     }
-
     const record = {
       id: `dlv-${randomUUID().slice(0, 12)}`,
       timestamp,
@@ -415,16 +682,15 @@ async function deliverToChannel(channel, event) {
       statusCode: response.status,
       latencyMs,
       summary: event.summary,
-      error: errorDetail,
+      error: errorDetail
     };
     pushHistory(record);
     return record;
   } catch (err) {
     const latencyMs = Date.now() - start;
-    const isTimeout = err?.name === 'TimeoutError' || err?.name === 'AbortError';
-    const message = isTimeout
-      ? `Request timed out after ${DELIVERY_TIMEOUT_MS}ms`
-      : redactSecretsFromText(err?.message || err, [rawUrl, token]);
+    const errName = err instanceof Error ? err.name : "";
+    const isTimeout = errName === "TimeoutError" || errName === "AbortError";
+    const message = isTimeout ? `Request timed out after ${DELIVERY_TIMEOUT_MS}ms` : redactSecretsFromText(err instanceof Error ? err.message : err, [rawUrl, token]);
     const record = {
       id: `dlv-${randomUUID().slice(0, 12)}`,
       timestamp,
@@ -436,18 +702,17 @@ async function deliverToChannel(channel, event) {
       statusCode: null,
       latencyMs,
       summary: event.summary,
-      error: message,
+      error: message
     };
     pushHistory(record);
     return record;
   }
 }
-
 async function deliverToChannels(channels, event) {
   const settled = await Promise.allSettled(channels.map((ch) => deliverToChannel(ch, event)));
   const results = [];
   for (const outcome of settled) {
-    if (outcome.status === 'fulfilled') {
+    if (outcome.status === "fulfilled") {
       results.push(outcome.value);
     }
   }
@@ -455,34 +720,29 @@ async function deliverToChannels(channels, event) {
   const failed = results.length - delivered;
   return { delivered, failed, results };
 }
-
 async function handleRpc(method, params) {
-  const input = params && typeof params === 'object' ? params : {};
-
+  const input = params && typeof params === "object" && !Array.isArray(params) ? params : {};
   switch (method) {
-    case 'ping':
+    case "ping":
       return {
         ok: true,
         pluginId: PLUGIN_ID,
         enabled: configState.enabled,
         channelCount: configState.channels.length,
-        historyCount: deliveryHistory.length,
+        historyCount: deliveryHistory.length
       };
-
-    case 'config.get': {
+    case "config.get":
       return await buildSafeConfigSnapshot();
-    }
-
-    case 'config.save': {
-      if (typeof input.enabled === 'boolean') {
+    case "config.save": {
+      if (typeof input.enabled === "boolean") {
         configState.enabled = input.enabled;
       }
-      if (typeof input.onlyOnError === 'boolean') {
+      if (typeof input.onlyOnError === "boolean") {
         configState.onlyOnError = input.onlyOnError;
       }
       if (Array.isArray(input.channels)) {
         const deduped = [];
-        const seen = new Set();
+        const seen = /* @__PURE__ */ new Set();
         for (const item of input.channels) {
           const normalized = normalizeChannelMetadata(item);
           if (!normalized || seen.has(normalized.id)) continue;
@@ -492,48 +752,44 @@ async function handleRpc(method, params) {
         configState.channels = deduped.slice(0, 32);
       }
       const snapshot = await buildSafeConfigSnapshot();
-      emitWorkerEvent('notify.updated', {
-        reason: 'config.save',
+      bridge.emitEvent("notify.updated", {
+        reason: "config.save",
         enabled: snapshot.enabled,
         onlyOnError: snapshot.onlyOnError,
         channelCount: snapshot.channels.filter((c) => c.enabled && c.configured).length,
-        historyCount: deliveryHistory.length,
+        historyCount: deliveryHistory.length
       });
       return snapshot;
     }
-
-    case 'credentials.setChannel': {
+    case "credentials.setChannel": {
       const id = normalizeChannelId(input.id);
       const provider = normalizeProvider(input.provider);
-      const label = String(input.label || '').trim().slice(0, 64) || `${provider.toUpperCase()} Webhook`;
+      const label = String(input.label || "").trim().slice(0, 64) || `${provider.toUpperCase()} Webhook`;
       const enabled = input.enabled !== false;
       const validUrl = validateWebhookUrl(input.webhookUrl);
       const maskedUrl = maskWebhookUrl(validUrl);
-
-      await hostCall('credentials', 'set', {
+      await bridge.hostCall("credentials", "set", {
         key: urlCredentialKey(id),
-        value: validUrl,
+        value: validUrl
       });
-
-      const hasExplicitToken = typeof input.token === 'string';
+      const hasExplicitToken = typeof input.token === "string";
       let hasToken = false;
       if (hasExplicitToken) {
         const trimmedToken = input.token.trim();
         if (trimmedToken) {
-          await hostCall('credentials', 'set', {
+          await bridge.hostCall("credentials", "set", {
             key: tokenCredentialKey(id),
-            value: trimmedToken,
+            value: trimmedToken
           });
           hasToken = true;
         } else {
-          await hostCall('credentials', 'delete', { key: tokenCredentialKey(id) });
+          await bridge.hostCall("credentials", "delete", { key: tokenCredentialKey(id) });
           hasToken = false;
         }
       } else {
         const existingKeys = await listCredentialKeySet();
         hasToken = existingKeys.has(tokenCredentialKey(id));
       }
-
       const nextChannel = { id, provider, label, enabled, maskedUrl, hasToken };
       const existingIdx = configState.channels.findIndex((c) => c.id === id);
       if (existingIdx >= 0) {
@@ -541,198 +797,170 @@ async function handleRpc(method, params) {
       } else {
         configState.channels.push(nextChannel);
       }
-
       const snapshot = await buildSafeConfigSnapshot();
-      const savedChannel = snapshot.channels.find((c) => c.id === id) || { ...nextChannel, configured: true };
-      emitWorkerEvent('notify.updated', {
-        reason: 'credentials.setChannel',
+      const savedChannel = snapshot.channels.find((c) => c.id === id) || {
+        ...nextChannel,
+        configured: true
+      };
+      bridge.emitEvent("notify.updated", {
+        reason: "credentials.setChannel",
         channelId: id,
         enabled: snapshot.enabled,
         channelCount: snapshot.channels.filter((c) => c.enabled && c.configured).length,
-        historyCount: deliveryHistory.length,
+        historyCount: deliveryHistory.length
       });
       return { channel: savedChannel, config: snapshot };
     }
-
-    case 'credentials.removeChannel': {
-      const id = typeof input.id === 'string' ? input.id.trim() : '';
+    case "credentials.removeChannel": {
+      const id = typeof input.id === "string" ? input.id.trim() : "";
       if (!id) {
-        throw new Error('Channel id is required.');
+        throw new Error("Channel id is required.");
       }
-      await hostCall('credentials', 'delete', { key: urlCredentialKey(id) });
-      await hostCall('credentials', 'delete', { key: tokenCredentialKey(id) }).catch(() => false);
+      await bridge.hostCall("credentials", "delete", { key: urlCredentialKey(id) });
+      await bridge.hostCall("credentials", "delete", { key: tokenCredentialKey(id) }).catch(() => false);
       configState.channels = configState.channels.filter((c) => c.id !== id);
-
       const snapshot = await buildSafeConfigSnapshot();
-      emitWorkerEvent('notify.updated', {
-        reason: 'credentials.removeChannel',
+      bridge.emitEvent("notify.updated", {
+        reason: "credentials.removeChannel",
         channelId: id,
         enabled: snapshot.enabled,
         channelCount: snapshot.channels.filter((c) => c.enabled && c.configured).length,
-        historyCount: deliveryHistory.length,
+        historyCount: deliveryHistory.length
       });
       return { removed: true, id, config: snapshot };
     }
-
-    case 'notify.sendTest': {
-      const targetId = typeof input.channelId === 'string' ? input.channelId.trim() : '';
-      const customMsg = typeof input.message === 'string' ? input.message.trim() : '';
-      const targets = targetId
-        ? configState.channels.filter((c) => c.id === targetId)
-        : configState.channels.filter((c) => c.enabled);
-
+    case "notify.sendTest": {
+      const targetId = typeof input.channelId === "string" ? input.channelId.trim() : "";
+      const customMsg = typeof input.message === "string" ? input.message.trim() : "";
+      const targets = targetId ? configState.channels.filter((c) => c.id === targetId) : configState.channels.filter((c) => c.enabled);
       if (targets.length === 0) {
         throw new Error(
-          targetId
-            ? `Channel "${targetId}" not found.`
-            : 'No enabled webhook channels configured.',
+          targetId ? `Channel "${targetId}" not found.` : "No enabled webhook channels configured."
         );
       }
-
       const event = {
-        trigger: 'test',
-        status: 'ok',
+        trigger: "test",
+        status: "ok",
         runId: null,
         sessionId: null,
         projectId: null,
-        reason: customMsg || 'Manual test notification from Notify Hub',
+        reason: customMsg || "Manual test notification from Notify Hub",
         error: null,
-        summary: customMsg || 'Test notification from Atelier Notify Hub.',
-        timestamp: new Date().toISOString(),
+        summary: customMsg || "Test notification from Atelier Notify Hub.",
+        timestamp: (/* @__PURE__ */ new Date()).toISOString()
       };
-
       const outcome = await deliverToChannels(targets, event);
-      emitWorkerEvent('notify.updated', {
-        reason: 'test',
+      bridge.emitEvent("notify.updated", {
+        reason: "test",
         delivered: outcome.delivered,
         failed: outcome.failed,
-        historyCount: deliveryHistory.length,
+        historyCount: deliveryHistory.length
       });
       return outcome;
     }
-
-    case 'history.list': {
+    case "history.list": {
       const limit = Math.max(1, Math.min(MAX_HISTORY, Number(input.limit) || 50));
       return {
         items: deliveryHistory.slice(0, limit),
-        total: deliveryHistory.length,
+        total: deliveryHistory.length
       };
     }
-
-    case 'history.clear': {
+    case "history.clear": {
       deliveryHistory = [];
-      emitWorkerEvent('notify.updated', {
-        reason: 'history.clear',
-        historyCount: 0,
+      bridge.emitEvent("notify.updated", {
+        reason: "history.clear",
+        historyCount: 0
       });
       return { cleared: true };
     }
-
-    case 'commands.testNotify': {
-      const customMsg = typeof input.args === 'string' ? input.args.trim() : '';
+    case "commands.testNotify": {
+      const customMsg = typeof input.args === "string" ? input.args.trim() : "";
       const snapshot = await buildSafeConfigSnapshot();
       const targets = snapshot.channels.filter((c) => c.enabled && c.configured);
-
       if (targets.length === 0) {
         return {
-          message: 'Notify Hub: no configured channels',
-          detail: 'Open Notify Hub from the status bar or command palette to add an encrypted webhook channel first.',
+          message: "Notify Hub: no configured channels",
+          detail: "Open Notify Hub from the status bar or command palette to add an encrypted webhook channel first."
         };
       }
-
       const event = {
-        trigger: 'test',
-        status: 'ok',
+        trigger: "test",
+        status: "ok",
         runId: null,
         sessionId: null,
         projectId: null,
-        reason: customMsg || 'Slash command /notify-test',
+        reason: customMsg || "Slash command /notify-test",
         error: null,
-        summary: customMsg || 'Test notification triggered via /notify-test.',
-        timestamp: new Date().toISOString(),
+        summary: customMsg || "Test notification triggered via /notify-test.",
+        timestamp: (/* @__PURE__ */ new Date()).toISOString()
       };
-
       const outcome = await deliverToChannels(targets, event);
-      emitWorkerEvent('notify.updated', {
-        reason: 'command.testNotify',
+      bridge.emitEvent("notify.updated", {
+        reason: "command.testNotify",
         delivered: outcome.delivered,
         failed: outcome.failed,
-        historyCount: deliveryHistory.length,
+        historyCount: deliveryHistory.length
       });
-
       const detailLines = outcome.results.map((r) => {
-        const code = r.statusCode !== null ? `HTTP ${r.statusCode}` : 'ERR';
-        const suffix = r.error ? ` — ${r.error}` : '';
-        return `[${r.ok ? 'OK' : 'FAIL'}] ${r.channelLabel} (${r.provider}) · ${code} · ${r.latencyMs}ms${suffix}`;
+        const code = r.statusCode !== null ? `HTTP ${r.statusCode}` : "ERR";
+        const suffix = r.error ? ` \u2014 ${r.error}` : "";
+        return `[${r.ok ? "OK" : "FAIL"}] ${r.channelLabel} (${r.provider}) \xB7 ${code} \xB7 ${r.latencyMs}ms${suffix}`;
       });
-
       return {
-        message: `Notify Hub test · ${outcome.delivered}/${outcome.results.length} delivered`,
-        detail: detailLines.join('\n'),
+        message: `Notify Hub test \xB7 ${outcome.delivered}/${outcome.results.length} delivered`,
+        detail: detailLines.join("\n")
       };
     }
-
-    case 'hooks.onRunCompleted': {
+    case "hooks.onRunCompleted": {
       if (!configState.enabled) {
-        return { delivered: 0, failed: 0, skipped: 'disabled' };
+        return { delivered: 0, failed: 0, skipped: "disabled" };
       }
-
-      const status = String(input.status || 'completed');
-      const reason = typeof input.reason === 'string' && input.reason.trim() ? input.reason.trim() : null;
-      const error = typeof input.error === 'string' && input.error.trim() ? input.error.trim() : null;
+      const status = String(input.status || "completed");
+      const reason = typeof input.reason === "string" && input.reason.trim() ? input.reason.trim() : null;
+      const error = typeof input.error === "string" && input.error.trim() ? input.error.trim() : null;
       const failedRun = isFailedStatus(status, error);
-
       if (configState.onlyOnError && !failedRun) {
-        return { delivered: 0, failed: 0, skipped: 'only-on-error' };
+        return { delivered: 0, failed: 0, skipped: "only-on-error" };
       }
-
       const activeChannels = configState.channels.filter((c) => c.enabled);
       if (activeChannels.length === 0) {
-        return { delivered: 0, failed: 0, skipped: 'no-channels' };
+        return { delivered: 0, failed: 0, skipped: "no-channels" };
       }
-
       const event = {
-        trigger: 'run-completed',
+        trigger: "run-completed",
         status,
         runId: input.runId ?? null,
         sessionId: input.sessionId ?? null,
         projectId: input.projectId ?? null,
         reason,
         error,
-        timestamp: new Date().toISOString(),
+        summary: "",
+        timestamp: (/* @__PURE__ */ new Date()).toISOString()
       };
       event.summary = buildRunSummary(event);
-
       const outcome = await deliverToChannels(activeChannels, event);
-      emitWorkerEvent('notify.updated', {
-        reason: 'run-completed',
+      bridge.emitEvent("notify.updated", {
+        reason: "run-completed",
         runId: event.runId,
         status: event.status,
         delivered: outcome.delivered,
         failed: outcome.failed,
-        historyCount: deliveryHistory.length,
+        historyCount: deliveryHistory.length
       });
       return outcome;
     }
-
     default:
       throw new Error(`Unknown worker method: ${method}`);
   }
 }
-
-process.on('message', async (msg) => {
-  if (!msg || typeof msg !== 'object') return;
-
-  if (msg.kind === 'host-result') {
-    const entry = pendingHostCalls.get(msg.id);
-    if (!entry) return;
-    pendingHostCalls.delete(msg.id);
-    if (msg.ok) entry.resolve(msg.result);
-    else entry.reject(new Error(msg.error?.message || 'Host service error'));
+process.on("message", async (rawMsg) => {
+  if (!rawMsg || typeof rawMsg !== "object") return;
+  const msg = rawMsg;
+  if (msg.kind === "host-result" && typeof msg.id === "string") {
+    bridge.handleHostResult(msg);
     return;
   }
-
-  if (typeof msg.id === 'string' && typeof msg.method === 'string') {
+  if (typeof msg.id === "string" && typeof msg.method === "string") {
     try {
       const result = await handleRpc(msg.method, msg.params);
       process.send?.({ id: msg.id, ok: true, result });
@@ -740,7 +968,10 @@ process.on('message', async (msg) => {
       process.send?.({
         id: msg.id,
         ok: false,
-        error: { code: 'WORKER_ERROR', message: String(error?.message || error) },
+        error: {
+          code: "WORKER_ERROR",
+          message: error instanceof Error ? error.message : String(error)
+        }
       });
     }
   }

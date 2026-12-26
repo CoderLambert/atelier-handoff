@@ -1,125 +1,22 @@
 /**
- * @file 封装 Tier 2 ExtensionHost Worker 双向 host-call IPC、凭据键命名规范与事件广播。
- * @implementation 按 projectId + envId 隔离加密凭据键，确保所有环境变量 Secret 与 Apifox Access Token 仅在 Worker 内经宿主 AES-256-GCM 凭据库存取，并为 pendingHostCalls 提供超时与 IPC 断开清理保护。
- * @updated 2026-12-26T00:35:00-06:00
+ * @file 封装 api-studio Worker 宿主 IPC 桥接与凭据键命名规范。
+ * @implementation 复用 @atelier/plugin-sdk/worker 的 createWorkerHostBridge 提供超时与断连保护，并保留按 projectId/scopeId 隔离的加密凭据键构造函数。
+ * @updated 2026-12-26T03:30:00-06:00
  */
+import {
+  createWorkerHostBridge,
+  type CreateWorkerHostBridgeOptions,
+  type WorkerHostBridge,
+} from '@atelier/plugin-sdk/worker';
 
-const DEFAULT_HOST_CALL_TIMEOUT_MS = 15_000;
-
-export interface HostBridge {
-  hostCall<T = unknown>(
-    service: string,
-    method: string,
-    params?: Record<string, unknown>,
-  ): Promise<T>;
-  emitEvent(event: string, payload?: unknown): void;
-  handleHostResult(msg: {
-    id: string;
-    ok: boolean;
-    result?: unknown;
-    error?: { code?: string; message?: string };
-  }): void;
-  dispose(reason?: string): void;
-}
-
-export interface CreateHostBridgeOptions {
-  timeoutMs?: number;
-  send?: (msg: unknown) => void;
-}
-
-interface PendingHostCall {
-  resolve: (v: unknown) => void;
-  reject: (e: Error) => void;
-  timer: ReturnType<typeof setTimeout>;
-}
+export type HostBridge = WorkerHostBridge;
+export type CreateHostBridgeOptions = CreateWorkerHostBridgeOptions;
 
 export function createHostBridge(options?: CreateHostBridgeOptions): HostBridge {
-  const pending = new Map<string, PendingHostCall>();
-  const timeoutMs = Math.max(10, Math.trunc(options?.timeoutMs ?? DEFAULT_HOST_CALL_TIMEOUT_MS));
-  let seq = 0;
-  let disposed = false;
-
-  const sendMessage = (msg: unknown): boolean => {
-    if (options?.send) {
-      options.send(msg);
-      return true;
-    }
-    if (typeof process.send === 'function') {
-      process.send(msg);
-      return true;
-    }
-    return false;
-  };
-
-  return {
-    hostCall<T = unknown>(
-      service: string,
-      method: string,
-      params: Record<string, unknown> = {},
-    ): Promise<T> {
-      if (disposed) {
-        return Promise.reject(new Error('Host bridge is disposed.'));
-      }
-      const id = `api-studio-hc-${++seq}`;
-      return new Promise<T>((resolve, reject) => {
-        const timer = setTimeout(() => {
-          const entry = pending.get(id);
-          if (!entry) return;
-          pending.delete(id);
-          entry.reject(
-            new Error(`Host call "${service}.${method}" timed out after ${timeoutMs}ms.`),
-          );
-        }, timeoutMs);
-        timer.unref?.();
-
-        pending.set(id, {
-          resolve: (v) => resolve(v as T),
-          reject,
-          timer,
-        });
-
-        try {
-          const sent = sendMessage({ kind: 'host-call', id, service, method, params });
-          if (!sent) {
-            clearTimeout(timer);
-            pending.delete(id);
-            reject(new Error(`Host IPC channel is unavailable for "${service}.${method}".`));
-          }
-        } catch (err) {
-          clearTimeout(timer);
-          pending.delete(id);
-          reject(err instanceof Error ? err : new Error(String(err)));
-        }
-      });
-    },
-
-    emitEvent(event: string, payload?: unknown): void {
-      if (disposed) return;
-      sendMessage({ kind: 'worker.event', event, payload });
-    },
-
-    handleHostResult(msg): void {
-      const entry = pending.get(msg.id);
-      if (!entry) return;
-      clearTimeout(entry.timer);
-      pending.delete(msg.id);
-      if (msg.ok) {
-        entry.resolve(msg.result);
-      } else {
-        entry.reject(new Error(msg.error?.message || 'Host service error'));
-      }
-    },
-
-    dispose(reason = 'Host bridge disconnected.'): void {
-      disposed = true;
-      const err = new Error(reason);
-      for (const [id, entry] of Array.from(pending.entries())) {
-        clearTimeout(entry.timer);
-        pending.delete(id);
-        entry.reject(err);
-      }
-    },
-  };
+  return createWorkerHostBridge({
+    idPrefix: 'api-studio-hc',
+    ...options,
+  });
 }
 
 function sanitizeSegment(raw: string): string {

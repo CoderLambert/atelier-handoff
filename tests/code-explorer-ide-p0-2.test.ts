@@ -1,7 +1,7 @@
 /**
  * @file 验证 Code Explorer IDE Batch P0-2 的全局搜索增强（wholeWord/glob 过滤）与安全替换（单条/单文件/多文件、CRLF 保留、二进制/脏标签跳过与静态护栏）。
  * @implementation 覆盖 search-utils.mjs 纯函数单测、真实 worker IPC search.grep/search.replace 集成单测，以及 WorkspaceSearchSurface CSS/RPC/零原生弹窗静态契约。
- * @updated 2026-12-20T23:12:00-08:00
+ * @updated 2026-12-26T03:42:00-06:00
  */
 import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
@@ -16,7 +16,7 @@ import {
   findFirstLineMatch,
   parseGlobPatterns,
   replaceInContent,
-} from '../examples/plugins/code-explorer-ide/worker/search-utils.mjs';
+} from '../examples/plugins/code-explorer-ide/src/worker/search-utils.js';
 
 const PLUGIN_ROOT = resolve(process.cwd(), 'examples/plugins/code-explorer-ide');
 

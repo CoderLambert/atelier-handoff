@@ -1,122 +1,208 @@
-/**
- * Project Memory — Tier 2 Extension Host Worker
- *
- * Persists project conventions, ADRs, pitfalls, commands, and notes in
- * `.atelier/project-memory.json` (with graceful in-memory fallback when the
- * project filesystem is read-only or unavailable), exports `docs/PROJECT_MEMORY.md`,
- * provides worker MCP tools & slash commands, and auto-injects pinned/relevant
- * context via `hooks.beforePromptAssemble`.
- */
+// Built by scripts/build-plugins.mts from src/worker — do not edit worker/index.mjs directly.
+import { createRequire as __atelierCreateRequire } from 'node:module';
+const require = __atelierCreateRequire(import.meta.url);
 
-const PLUGIN_ID = 'community.project-memory';
-const STORE_DIR = '.atelier';
-const STORE_PATH = '.atelier/project-memory.json';
-const EXPORT_DIR = 'docs';
-const EXPORT_PATH = 'docs/PROJECT_MEMORY.md';
-const MAX_PROMPT_CONTEXT_CHARS = 1800;
+// shared/plugins/worker-sdk/host-bridge.ts
+var DEFAULT_HOST_CALL_TIMEOUT_MS = 15e3;
+function resolveDefaultTimeout(options) {
+  if (options?.respectEnvTimeout) {
+    const envVal = Number(process.env.ATELIER_WORKER_HOST_CALL_TIMEOUT_MS);
+    if (Number.isFinite(envVal) && envVal >= 50 && envVal <= 3e5) {
+      return Math.trunc(envVal);
+    }
+  }
+  return Math.max(10, Math.trunc(options?.timeoutMs ?? DEFAULT_HOST_CALL_TIMEOUT_MS));
+}
+function createCodedError(message, code) {
+  const err = new Error(message);
+  if (code) err.code = code;
+  return err;
+}
+function createWorkerHostBridge(options) {
+  const pending = /* @__PURE__ */ new Map();
+  const prefix = options?.idPrefix?.trim() || "plugin-hc";
+  const defaultTimeoutMs = resolveDefaultTimeout(options);
+  let seq = 0;
+  let disposed = false;
+  const sendMessage = (msg) => {
+    if (options?.send) {
+      options.send(msg);
+      return true;
+    }
+    if (typeof process.send === "function") {
+      process.send(msg);
+      return true;
+    }
+    return false;
+  };
+  return {
+    hostCall(service, method, params = {}, timeoutMsOverride) {
+      if (disposed) {
+        return Promise.reject(createCodedError("Host bridge is disposed.", "IPC_DISCONNECTED"));
+      }
+      const timeoutMs = typeof timeoutMsOverride === "number" && Number.isFinite(timeoutMsOverride) ? Math.max(10, Math.trunc(timeoutMsOverride)) : defaultTimeoutMs;
+      const id = `${prefix}-${++seq}`;
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          const entry = pending.get(id);
+          if (!entry) return;
+          pending.delete(id);
+          entry.reject(
+            createCodedError(
+              `Host call "${service}.${method}" timed out after ${timeoutMs}ms.`,
+              "HOST_CALL_TIMEOUT"
+            )
+          );
+        }, timeoutMs);
+        timer.unref?.();
+        pending.set(id, {
+          resolve: (value) => resolve(value),
+          reject,
+          timer
+        });
+        try {
+          const sent = sendMessage({ kind: "host-call", id, service, method, params });
+          if (!sent) {
+            clearTimeout(timer);
+            pending.delete(id);
+            reject(
+              createCodedError(
+                `Host IPC channel is unavailable for "${service}.${method}".`,
+                "IPC_DISCONNECTED"
+              )
+            );
+          }
+        } catch (err) {
+          clearTimeout(timer);
+          pending.delete(id);
+          reject(err instanceof Error ? err : new Error(String(err)));
+        }
+      });
+    },
+    emitEvent(event, payload) {
+      if (disposed) return;
+      sendMessage({ kind: "worker.event", event, payload });
+    },
+    handleHostResult(msg) {
+      const entry = pending.get(msg.id);
+      if (!entry) return;
+      clearTimeout(entry.timer);
+      pending.delete(msg.id);
+      if (msg.ok) {
+        entry.resolve(msg.result);
+      } else {
+        entry.reject(createCodedError(msg.error?.message || "Host service error", msg.error?.code));
+      }
+    },
+    dispose(reason = "Host bridge disconnected.") {
+      disposed = true;
+      const err = createCodedError(reason, "IPC_DISCONNECTED");
+      for (const [id, entry] of Array.from(pending.entries())) {
+        clearTimeout(entry.timer);
+        pending.delete(id);
+        entry.reject(err);
+      }
+    }
+  };
+}
 
-const VALID_CATEGORIES = ['rule', 'adr', 'pitfall', 'command', 'note'];
-const CATEGORY_SET = new Set(VALID_CATEGORIES);
-const CATEGORY_PRIORITY = {
+// examples/plugins/project-memory/src/worker/index.ts
+var PLUGIN_ID = "community.project-memory";
+var STORE_DIR = ".atelier";
+var STORE_PATH = ".atelier/project-memory.json";
+var EXPORT_DIR = "docs";
+var EXPORT_PATH = "docs/PROJECT_MEMORY.md";
+var MAX_PROMPT_CONTEXT_CHARS = 1800;
+var VALID_CATEGORIES = ["rule", "adr", "pitfall", "command", "note"];
+var CATEGORY_SET = new Set(VALID_CATEGORIES);
+var CATEGORY_PRIORITY = {
   rule: 0,
   adr: 1,
   pitfall: 2,
   command: 3,
-  note: 4,
+  note: 4
 };
-const CATEGORY_TITLES = {
-  rule: 'Rules & Conventions',
-  adr: 'Architecture Decision Records (ADRs)',
-  pitfall: 'Pitfalls & Gotchas',
-  command: 'Commands & Workflows',
-  note: 'Notes',
+var CATEGORY_TITLES = {
+  rule: "Rules & Conventions",
+  adr: "Architecture Decision Records (ADRs)",
+  pitfall: "Pitfalls & Gotchas",
+  command: "Commands & Workflows",
+  note: "Notes"
 };
-
-const STOPWORDS = new Set([
-  'the',
-  'and',
-  'for',
-  'with',
-  'that',
-  'this',
-  'from',
-  'have',
-  'are',
-  'was',
-  'were',
-  'will',
-  'can',
-  'not',
-  'but',
-  'you',
-  'your',
-  'our',
-  'all',
-  'any',
-  'how',
-  'why',
-  'what',
-  'when',
-  'where',
-  'which',
-  'into',
-  'onto',
-  'about',
-  'after',
-  'before',
-  'please',
-  'help',
-  'make',
-  'need',
-  'want',
-  'should',
-  'could',
-  'would',
+var STOPWORDS = /* @__PURE__ */ new Set([
+  "the",
+  "and",
+  "for",
+  "with",
+  "that",
+  "this",
+  "from",
+  "have",
+  "are",
+  "was",
+  "were",
+  "will",
+  "can",
+  "not",
+  "but",
+  "you",
+  "your",
+  "our",
+  "all",
+  "any",
+  "how",
+  "why",
+  "what",
+  "when",
+  "where",
+  "which",
+  "into",
+  "onto",
+  "about",
+  "after",
+  "before",
+  "please",
+  "help",
+  "make",
+  "need",
+  "want",
+  "should",
+  "could",
+  "would"
 ]);
-
-const pendingHostCalls = new Map();
-let hostCallSeq = 0;
-
-let storeLoaded = false;
-let storageMode = 'fs'; // 'fs' | 'memory'
-let store = {
+var bridge = createWorkerHostBridge({ idPrefix: "pm-hc" });
+var storeLoaded = false;
+var storageMode = "fs";
+var store = {
   version: 1,
   autoInject: true,
-  items: [],
+  items: []
 };
-
-function hostCall(service, method, params) {
-  const id = `pm-hc-${++hostCallSeq}`;
-  return new Promise((resolve, reject) => {
-    pendingHostCalls.set(id, { resolve, reject });
-    process.send?.({ kind: 'host-call', id, service, method, params });
-  });
+function isRecord(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
-
-function emitWorkerEvent(event, payload) {
-  process.send?.({ kind: 'worker.event', event, payload });
+function getErrorMessage(error) {
+  if (error instanceof Error) return error.message;
+  return String(error);
 }
-
 function createId() {
   return `mem_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 }
-
 function normalizeCategory(raw) {
-  const value = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
-  return CATEGORY_SET.has(value) ? value : 'note';
+  const value = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+  return CATEGORY_SET.has(value) ? value : "note";
 }
-
 function normalizeTags(raw) {
   let parts = [];
   if (Array.isArray(raw)) {
-    parts = raw.map((x) => String(x ?? ''));
-  } else if (typeof raw === 'string') {
+    parts = raw.map((x) => String(x ?? ""));
+  } else if (typeof raw === "string") {
     parts = raw.split(/[,\n]+/u);
   }
-  const seen = new Set();
+  const seen = /* @__PURE__ */ new Set();
   const out = [];
   for (const part of parts) {
-    const cleaned = part.trim().replace(/^#+/u, '').toLowerCase();
+    const cleaned = part.trim().replace(/^#+/u, "").toLowerCase();
     if (!cleaned || seen.has(cleaned)) continue;
     seen.add(cleaned);
     out.push(cleaned.slice(0, 40));
@@ -124,18 +210,13 @@ function normalizeTags(raw) {
   }
   return out;
 }
-
 function normalizeItem(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const title = typeof raw.title === 'string' ? raw.title.trim() : '';
-  const content = typeof raw.content === 'string' ? raw.content.trim() : '';
+  if (!isRecord(raw)) return null;
+  const title = typeof raw.title === "string" ? raw.title.trim() : "";
+  const content = typeof raw.content === "string" ? raw.content.trim() : "";
   if (!title && !content) return null;
-  const id =
-    typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : createId();
-  const updatedAt =
-    typeof raw.updatedAt === 'string' && raw.updatedAt.trim()
-      ? raw.updatedAt.trim()
-      : new Date().toISOString();
+  const id = typeof raw.id === "string" && raw.id.trim() ? raw.id.trim() : createId();
+  const updatedAt = typeof raw.updatedAt === "string" && raw.updatedAt.trim() ? raw.updatedAt.trim() : (/* @__PURE__ */ new Date()).toISOString();
   return {
     id,
     title: (title || content.slice(0, 64)).slice(0, 140),
@@ -143,25 +224,24 @@ function normalizeItem(raw) {
     category: normalizeCategory(raw.category),
     pinned: Boolean(raw.pinned),
     tags: normalizeTags(raw.tags),
-    updatedAt,
+    updatedAt
   };
 }
-
 function sortItems(items) {
   return [...items].sort((a, b) => {
     if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
-    return String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''));
+    return String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""));
   });
 }
-
 async function ensureLoaded() {
   if (storeLoaded) return store;
   try {
-    const raw = await hostCall('fs', 'readFile', { path: STORE_PATH });
-    const text = typeof raw === 'string' ? raw : String(raw ?? '');
+    const raw = await bridge.hostCall("fs", "readFile", { path: STORE_PATH });
+    const text = typeof raw === "string" ? raw : String(raw ?? "");
     if (text.trim()) {
       const parsed = JSON.parse(text);
-      const rawItems = Array.isArray(parsed?.items) ? parsed.items : [];
+      const parsedObj = isRecord(parsed) ? parsed : {};
+      const rawItems = Array.isArray(parsedObj.items) ? parsedObj.items : [];
       const items = [];
       for (const entry of rawItems) {
         const normalized = normalizeItem(entry);
@@ -169,43 +249,39 @@ async function ensureLoaded() {
       }
       store = {
         version: 1,
-        autoInject: parsed?.autoInject !== false,
-        items: sortItems(items),
+        autoInject: parsedObj.autoInject !== false,
+        items: sortItems(items)
       };
     }
-    storageMode = 'fs';
+    storageMode = "fs";
   } catch {
-    // Missing store file on first run or read-only/unavailable workspace FS.
-    // Keep default in-memory store; write attempt during mutation will determine fs vs memory.
   }
   storeLoaded = true;
   return store;
 }
-
 async function persistStore() {
   store.items = sortItems(store.items);
-  const serialized = `${JSON.stringify(store, null, 2)}\n`;
+  const serialized = `${JSON.stringify(store, null, 2)}
+`;
   try {
     try {
-      await hostCall('fs', 'mkdir', { path: STORE_DIR });
+      await bridge.hostCall("fs", "mkdir", { path: STORE_DIR });
     } catch {
-      // Directory may already exist; proceed to writeFile.
     }
-    await hostCall('fs', 'writeFile', { path: STORE_PATH, content: serialized });
-    storageMode = 'fs';
+    await bridge.hostCall("fs", "writeFile", { path: STORE_PATH, content: serialized });
+    storageMode = "fs";
   } catch {
-    storageMode = 'memory';
+    storageMode = "memory";
   }
   const pinnedCount = store.items.filter((item) => item.pinned).length;
-  emitWorkerEvent('memory.updated', {
+  bridge.emitEvent("memory.updated", {
     autoInject: store.autoInject,
     count: store.items.length,
     pinnedCount,
     storageMode,
-    updatedAt: new Date().toISOString(),
+    updatedAt: (/* @__PURE__ */ new Date()).toISOString()
   });
 }
-
 function buildStateSummary(items = store.items) {
   const pinnedCount = store.items.filter((item) => item.pinned).length;
   return {
@@ -213,58 +289,34 @@ function buildStateSummary(items = store.items) {
     items,
     total: store.items.length,
     pinnedCount,
-    storageMode,
+    storageMode
   };
 }
-
 function upsertMemory(input) {
-  const now = new Date().toISOString();
-  const requestedId =
-    typeof input.id === 'string' && input.id.trim() ? input.id.trim() : '';
-  const rawTitle = typeof input.title === 'string' ? input.title.trim() : '';
-  const rawContent =
-    typeof input.content === 'string' ? input.content.trim() : '';
-
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  const requestedId = typeof input.id === "string" && input.id.trim() ? input.id.trim() : "";
+  const rawTitle = typeof input.title === "string" ? input.title.trim() : "";
+  const rawContent = typeof input.content === "string" ? input.content.trim() : "";
   if (!rawTitle && !rawContent) {
     throw new Error('Either "title" or "content" must be provided.');
   }
-
   let existingIndex = -1;
   if (requestedId) {
     existingIndex = store.items.findIndex((item) => item.id === requestedId);
   } else if (rawTitle) {
     const titleLower = rawTitle.toLowerCase();
-    existingIndex = store.items.findIndex(
-      (item) => item.title.toLowerCase() === titleLower,
-    );
+    existingIndex = store.items.findIndex((item) => item.title.toLowerCase() === titleLower);
   }
-
-  const existing = existingIndex >= 0 ? store.items[existingIndex] : null;
+  const existing = existingIndex >= 0 ? store.items[existingIndex] ?? null : null;
   const nextItem = {
     id: existing ? existing.id : requestedId || createId(),
     title: (rawTitle || existing?.title || rawContent.slice(0, 64)).slice(0, 140),
     content: rawContent || existing?.content || rawTitle,
-    category:
-      input.category !== undefined
-        ? normalizeCategory(input.category)
-        : existing
-          ? existing.category
-          : 'note',
-    pinned:
-      input.pinned !== undefined
-        ? Boolean(input.pinned)
-        : existing
-          ? existing.pinned
-          : false,
-    tags:
-      input.tags !== undefined
-        ? normalizeTags(input.tags)
-        : existing
-          ? existing.tags
-          : [],
-    updatedAt: now,
+    category: input.category !== void 0 ? normalizeCategory(input.category) : existing ? existing.category : "note",
+    pinned: input.pinned !== void 0 ? Boolean(input.pinned) : existing ? existing.pinned : false,
+    tags: input.tags !== void 0 ? normalizeTags(input.tags) : existing ? existing.tags : [],
+    updatedAt: now
   };
-
   if (existingIndex >= 0) {
     store.items[existingIndex] = nextItem;
   } else {
@@ -273,38 +325,23 @@ function upsertMemory(input) {
   store.items = sortItems(store.items);
   return { item: nextItem, updated: existingIndex >= 0 };
 }
-
 function tokenizeQuery(text) {
-  return String(text || '')
-    .toLowerCase()
-    .split(/[^a-z0-9_./-]+/u)
-    .map((t) => t.trim())
-    .filter((t) => t.length >= 2);
+  return String(text || "").toLowerCase().split(/[^a-z0-9_./-]+/u).map((t) => t.trim()).filter((t) => t.length >= 2);
 }
-
 function searchMemories(items, options = {}) {
-  const categoryFilter =
-    typeof options.category === 'string' && CATEGORY_SET.has(options.category.trim().toLowerCase())
-      ? options.category.trim().toLowerCase()
-      : '';
-  const rawQuery = typeof options.query === 'string' ? options.query.trim() : '';
+  const categoryFilter = typeof options.category === "string" && CATEGORY_SET.has(options.category.trim().toLowerCase()) ? options.category.trim().toLowerCase() : "";
+  const rawQuery = typeof options.query === "string" ? options.query.trim() : "";
   const terms = tokenizeQuery(rawQuery);
-
-  let pool = categoryFilter
-    ? items.filter((item) => item.category === categoryFilter)
-    : [...items];
-
+  const pool = categoryFilter ? items.filter((item) => item.category === categoryFilter) : [...items];
   if (terms.length === 0) {
     return sortItems(pool);
   }
-
   const scored = [];
   for (const item of pool) {
     const titleLower = item.title.toLowerCase();
     const contentLower = item.content.toLowerCase();
     const tagsLower = item.tags.map((t) => t.toLowerCase());
     let score = 0;
-
     for (const term of terms) {
       if (titleLower.includes(term)) score += 5;
       if (tagsLower.includes(term)) score += 4;
@@ -312,58 +349,46 @@ function searchMemories(items, options = {}) {
       if (contentLower.includes(term)) score += 2;
       if (item.category === term) score += 2;
     }
-
     if (score > 0) {
       if (item.pinned) score += 1;
       scored.push({ item, score });
     }
   }
-
   scored.sort((a, b) => {
     if (b.score !== a.score) return b.score - a.score;
-    return String(b.item.updatedAt || '').localeCompare(String(a.item.updatedAt || ''));
+    return String(b.item.updatedAt || "").localeCompare(String(a.item.updatedAt || ""));
   });
   return scored.map((entry) => entry.item);
 }
-
 function formatPromptLine(item) {
-  const compactContent = item.content.replace(/\s+/gu, ' ').trim();
-  const tagSuffix = item.tags.length > 0 ? ` [${item.tags.join(', ')}]` : '';
+  const compactContent = item.content.replace(/\s+/gu, " ").trim();
+  const tagSuffix = item.tags.length > 0 ? ` [${item.tags.join(", ")}]` : "";
   return `- [${item.category.toUpperCase()}] ${item.title}: ${compactContent}${tagSuffix}`;
 }
-
 function buildPromptContext(inputText) {
   if (!store.autoInject || store.items.length === 0) {
-    return '';
+    return "";
   }
-
-  const pinned = store.items
-    .filter((item) => item.pinned)
-    .sort((a, b) => {
-      const pa = CATEGORY_PRIORITY[a.category] ?? 9;
-      const pb = CATEGORY_PRIORITY[b.category] ?? 9;
-      if (pa !== pb) return pa - pb;
-      return String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''));
-    });
-
+  const pinned = store.items.filter((item) => item.pinned).sort((a, b) => {
+    const pa = CATEGORY_PRIORITY[a.category] ?? 9;
+    const pb = CATEGORY_PRIORITY[b.category] ?? 9;
+    if (pa !== pb) return pa - pb;
+    return String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""));
+  });
   const pinnedIds = new Set(pinned.map((item) => item.id));
   const keywords = tokenizeQuery(inputText).filter(
-    (token) => token.length >= 3 && !STOPWORDS.has(token),
+    (token) => token.length >= 3 && !STOPWORDS.has(token)
   );
-
   let relevant = [];
   if (keywords.length > 0) {
     const unpinned = store.items.filter((item) => !pinnedIds.has(item.id));
-    relevant = searchMemories(unpinned, { query: keywords.slice(0, 12).join(' ') }).slice(0, 6);
+    relevant = searchMemories(unpinned, { query: keywords.slice(0, 12).join(" ") }).slice(0, 6);
   }
-
   const ordered = [...pinned, ...relevant];
-  if (ordered.length === 0) return '';
-
-  const header = '[Project Memory]';
+  if (ordered.length === 0) return "";
+  const header = "[Project Memory]";
   const lines = [header];
   let totalChars = header.length;
-
   for (const item of ordered) {
     const line = formatPromptLine(item);
     const needed = line.length + 1;
@@ -377,111 +402,85 @@ function buildPromptContext(inputText) {
     lines.push(line);
     totalChars += needed;
   }
-
-  return lines.length > 1 ? lines.join('\n') : '';
+  return lines.length > 1 ? lines.join("\n") : "";
 }
-
 function renderMarkdownDocument() {
   const lines = [
-    '# Project Memory',
-    '',
-    `> Auto-generated by Atelier Project Memory on ${new Date().toISOString()}.`,
-    `> Total entries: ${store.items.length} · Pinned: ${store.items.filter((i) => i.pinned).length} · Auto-Inject: ${store.autoInject ? 'Enabled' : 'Disabled'}`,
-    '',
+    "# Project Memory",
+    "",
+    `> Auto-generated by Atelier Project Memory on ${(/* @__PURE__ */ new Date()).toISOString()}.`,
+    `> Total entries: ${store.items.length} \xB7 Pinned: ${store.items.filter((i) => i.pinned).length} \xB7 Auto-Inject: ${store.autoInject ? "Enabled" : "Disabled"}`,
+    ""
   ];
-
   if (store.items.length === 0) {
-    lines.push('_No project memories recorded yet._', '');
-    return lines.join('\n');
+    lines.push("_No project memories recorded yet._", "");
+    return lines.join("\n");
   }
-
   for (const category of VALID_CATEGORIES) {
     const group = store.items.filter((item) => item.category === category);
     if (group.length === 0) continue;
-    lines.push(`## ${CATEGORY_TITLES[category]}`, '');
+    lines.push(`## ${CATEGORY_TITLES[category]}`, "");
     for (const item of group) {
-      const pinBadge = item.pinned ? ' *(pinned)*' : '';
-      const tagText =
-        item.tags.length > 0
-          ? ` — ${item.tags.map((t) => `\`#${t}\``).join(' ')}`
-          : '';
-      lines.push(`### ${item.title}${pinBadge}`, '');
-      if (category === 'command') {
-        lines.push('```bash', item.content, '```', '');
+      const pinBadge = item.pinned ? " *(pinned)*" : "";
+      const tagText = item.tags.length > 0 ? ` \u2014 ${item.tags.map((t) => `\`#${t}\``).join(" ")}` : "";
+      lines.push(`### ${item.title}${pinBadge}`, "");
+      if (category === "command") {
+        lines.push("```bash", item.content, "```", "");
       } else {
-        lines.push(item.content, '');
+        lines.push(item.content, "");
       }
-      lines.push(`- **ID:** \`${item.id}\` · **Updated:** ${item.updatedAt}${tagText}`, '');
+      lines.push(`- **ID:** \`${item.id}\` \xB7 **Updated:** ${item.updatedAt}${tagText}`, "");
     }
   }
-
-  return lines.join('\n');
+  return lines.join("\n");
 }
-
 function parseRememberCommandArgs(rawArgs) {
-  let text = String(rawArgs || '').trim();
+  let text = String(rawArgs || "").trim();
   if (!text) return null;
-
-  let category = 'rule';
-  let pinned = true;
-
-  // Optional leading [category] or category:
+  let category = "rule";
+  const pinned = true;
   const bracketMatch = text.match(/^\[(rule|adr|pitfall|command|note)\]\s*/iu);
-  if (bracketMatch) {
-    category = bracketMatch[1].toLowerCase();
+  if (bracketMatch && bracketMatch[1]) {
+    category = normalizeCategory(bracketMatch[1]);
     text = text.slice(bracketMatch[0].length).trim();
   } else {
     const colonMatch = text.match(/^(rule|adr|pitfall|command|note):\s*/iu);
-    if (colonMatch) {
-      category = colonMatch[1].toLowerCase();
+    if (colonMatch && colonMatch[1]) {
+      category = normalizeCategory(colonMatch[1]);
       text = text.slice(colonMatch[0].length).trim();
     }
   }
-
-  // Extract inline #tags
   const tags = [];
-  text = text
-    .replace(/(?:^|\s)#([a-zA-Z0-9_-]{1,32})\b/gu, (_m, tag) => {
-      tags.push(tag.toLowerCase());
-      return '';
-    })
-    .trim();
-
+  text = text.replace(/(?:^|\s)#([a-zA-Z0-9_-]{1,32})\b/gu, (_m, tag) => {
+    tags.push(tag.toLowerCase());
+    return "";
+  }).trim();
   if (!text) return null;
-
-  // Support "Title :: Content" or "Title — Content"
-  let title = '';
+  let title = "";
   let content = text;
-  const sepIdx = text.indexOf('::');
+  const sepIdx = text.indexOf("::");
   if (sepIdx > 0) {
     title = text.slice(0, sepIdx).trim();
     content = text.slice(sepIdx + 2).trim() || title;
   } else {
-    const firstLine = text.split('\n')[0].trim();
+    const firstLine = (text.split("\n")[0] ?? "").trim();
     title = firstLine.length > 64 ? `${firstLine.slice(0, 61).trimEnd()}...` : firstLine;
   }
-
   return { title, content, category, pinned, tags };
 }
-
 async function handleRpc(method, params) {
-  const input = params && typeof params === 'object' ? params : {};
-
+  const input = isRecord(params) ? params : {};
   switch (method) {
-    case 'ping':
+    case "ping":
       await ensureLoaded();
       return { ok: true, pluginId: PLUGIN_ID, ...buildStateSummary() };
-
-    case 'memory.list': {
+    case "memory.list": {
       await ensureLoaded();
       const pinnedOnly = Boolean(input.pinnedOnly);
-      const items = pinnedOnly
-        ? store.items.filter((item) => item.pinned)
-        : store.items;
+      const items = pinnedOnly ? store.items.filter((item) => item.pinned) : store.items;
       return buildStateSummary(items);
     }
-
-    case 'memory.upsert': {
+    case "memory.upsert": {
       await ensureLoaded();
       const { item, updated } = upsertMemory(input);
       await persistStore();
@@ -489,13 +488,12 @@ async function handleRpc(method, params) {
         ok: true,
         updated,
         item,
-        ...buildStateSummary(),
+        ...buildStateSummary()
       };
     }
-
-    case 'memory.delete': {
+    case "memory.delete": {
       await ensureLoaded();
-      const id = typeof input.id === 'string' ? input.id.trim() : '';
+      const id = typeof input.id === "string" ? input.id.trim() : "";
       if (!id) throw new Error('Parameter "id" is required.');
       const before = store.items.length;
       store.items = store.items.filter((item) => item.id !== id);
@@ -507,37 +505,34 @@ async function handleRpc(method, params) {
         ok: true,
         deleted,
         id,
-        ...buildStateSummary(),
+        ...buildStateSummary()
       };
     }
-
-    case 'memory.setAutoInject': {
+    case "memory.setAutoInject": {
       await ensureLoaded();
       store.autoInject = Boolean(input.enabled ?? input.autoInject);
       await persistStore();
       return {
         ok: true,
-        ...buildStateSummary(),
+        ...buildStateSummary()
       };
     }
-
-    case 'memory.exportMarkdown': {
+    case "memory.exportMarkdown": {
       await ensureLoaded();
       const markdown = renderMarkdownDocument();
-      const bytes = Buffer.byteLength(markdown, 'utf8');
+      const bytes = Buffer.byteLength(markdown, "utf8");
       try {
         try {
-          await hostCall('fs', 'mkdir', { path: EXPORT_DIR });
+          await bridge.hostCall("fs", "mkdir", { path: EXPORT_DIR });
         } catch {
-          // docs/ may already exist.
         }
-        await hostCall('fs', 'writeFile', { path: EXPORT_PATH, content: markdown });
+        await bridge.hostCall("fs", "writeFile", { path: EXPORT_PATH, content: markdown });
         return {
           ok: true,
           written: true,
           path: EXPORT_PATH,
           count: store.items.length,
-          bytes,
+          bytes
         };
       } catch (err) {
         return {
@@ -546,69 +541,59 @@ async function handleRpc(method, params) {
           path: EXPORT_PATH,
           count: store.items.length,
           bytes,
-          error: String(err?.message || err),
-          markdown,
+          error: getErrorMessage(err),
+          markdown
         };
       }
     }
-
-    case 'commands.remember': {
+    case "commands.remember": {
       await ensureLoaded();
       const parsed = parseRememberCommandArgs(input.args);
       if (!parsed) {
         return {
-          message: 'Usage: /remember [rule|adr|pitfall|command|note] Title :: Details #tag',
-          detail:
-            'Examples:\n  /remember [rule] Strict ESM :: Always use .js extensions in relative TypeScript imports #typescript\n  /remember [command] Run tests :: pnpm test -- --run #testing',
+          message: "Usage: /remember [rule|adr|pitfall|command|note] Title :: Details #tag",
+          detail: "Examples:\n  /remember [rule] Strict ESM :: Always use .js extensions in relative TypeScript imports #typescript\n  /remember [command] Run tests :: pnpm test -- --run #testing"
         };
       }
       const { item, updated } = upsertMemory(parsed);
       await persistStore();
       return {
-        message: `${updated ? 'Updated' : 'Saved'} [${item.category.toUpperCase()}] ${item.title}`,
-        detail: `${item.content}${item.tags.length ? `\nTags: ${item.tags.map((t) => `#${t}`).join(' ')}` : ''}`,
-        item,
+        message: `${updated ? "Updated" : "Saved"} [${item.category.toUpperCase()}] ${item.title}`,
+        detail: `${item.content}${item.tags.length ? `
+Tags: ${item.tags.map((t) => `#${t}`).join(" ")}` : ""}`,
+        item
       };
     }
-
-    case 'commands.recall': {
+    case "commands.recall": {
       await ensureLoaded();
-      const rawArgs = typeof input.args === 'string' ? input.args.trim() : '';
-      let category = '';
-      const cleanedQuery = rawArgs
-        .replace(/\bcategory:(rule|adr|pitfall|command|note)\b/giu, (_m, cat) => {
-          category = cat.toLowerCase();
-          return '';
-        })
-        .trim();
+      const rawArgs = typeof input.args === "string" ? input.args.trim() : "";
+      let category = "";
+      const cleanedQuery = rawArgs.replace(/\bcategory:(rule|adr|pitfall|command|note)\b/giu, (_m, cat) => {
+        category = cat.toLowerCase();
+        return "";
+      }).trim();
       const matches = searchMemories(store.items, {
         query: cleanedQuery,
-        category,
+        category
       });
       return {
-        message: `Project Memory · ${matches.length} match(es)${cleanedQuery ? ` for "${cleanedQuery}"` : ''}`,
-        detail: matches.length
-          ? matches
-              .slice(0, 15)
-              .map(
-                (m) =>
-                  `${m.pinned ? '★ ' : '  '}[${m.category.toUpperCase()}] ${m.title} (${m.id})\n    ${m.content.replace(/\s+/gu, ' ').slice(0, 180)}`,
-              )
-              .join('\n')
-          : 'No matching project memories found.',
-        items: matches,
+        message: `Project Memory \xB7 ${matches.length} match(es)${cleanedQuery ? ` for "${cleanedQuery}"` : ""}`,
+        detail: matches.length ? matches.slice(0, 15).map(
+          (m) => `${m.pinned ? "\u2605 " : "  "}[${m.category.toUpperCase()}] ${m.title} (${m.id})
+    ${m.content.replace(/\s+/gu, " ").slice(0, 180)}`
+        ).join("\n") : "No matching project memories found.",
+        items: matches
       };
     }
-
-    case 'tools.remember': {
+    case "tools.remember": {
       await ensureLoaded();
       const { item, updated } = upsertMemory({
         id: input.id,
         title: input.title,
         content: input.content,
-        category: input.category ?? 'rule',
-        pinned: input.pinned !== undefined ? Boolean(input.pinned) : true,
-        tags: input.tags,
+        category: input.category ?? "rule",
+        pinned: input.pinned !== void 0 ? Boolean(input.pinned) : true,
+        tags: input.tags
       });
       await persistStore();
       return {
@@ -616,36 +601,30 @@ async function handleRpc(method, params) {
         updated,
         item,
         total: store.items.length,
-        storageMode,
+        storageMode
       };
     }
-
-    case 'tools.recall': {
+    case "tools.recall": {
       await ensureLoaded();
-      const query = typeof input.query === 'string' ? input.query.trim() : '';
-      const category =
-        typeof input.category === 'string' ? input.category.trim().toLowerCase() : '';
+      const query = typeof input.query === "string" ? input.query.trim() : "";
+      const category = typeof input.category === "string" ? input.category.trim().toLowerCase() : "";
       const matches = searchMemories(store.items, { query, category });
       return {
         query,
         category: category || null,
         matches,
-        total: store.items.length,
+        total: store.items.length
       };
     }
-
-    case 'tools.list': {
+    case "tools.list": {
       await ensureLoaded();
       const pinnedOnly = Boolean(input.pinnedOnly);
-      const items = pinnedOnly
-        ? store.items.filter((item) => item.pinned)
-        : store.items;
+      const items = pinnedOnly ? store.items.filter((item) => item.pinned) : store.items;
       return buildStateSummary(items);
     }
-
-    case 'tools.forget': {
+    case "tools.forget": {
       await ensureLoaded();
-      const id = typeof input.id === 'string' ? input.id.trim() : '';
+      const id = typeof input.id === "string" ? input.id.trim() : "";
       if (!id) throw new Error('Parameter "id" is required.');
       const before = store.items.length;
       store.items = store.items.filter((item) => item.id !== id);
@@ -657,38 +636,30 @@ async function handleRpc(method, params) {
         ok: true,
         deleted,
         id,
-        remaining: store.items.length,
+        remaining: store.items.length
       };
     }
-
-    case 'hooks.beforePromptAssemble': {
+    case "hooks.beforePromptAssemble": {
       try {
         await ensureLoaded();
-        const inputText =
-          typeof input.inputText === 'string' ? input.inputText : '';
+        const inputText = typeof input.inputText === "string" ? input.inputText : "";
         const context = buildPromptContext(inputText);
         return { context };
       } catch {
-        return { context: '' };
+        return { context: "" };
       }
     }
-
     default:
       throw new Error(`Unknown worker method: ${method}`);
   }
 }
-
-process.on('message', async (msg) => {
-  if (!msg || typeof msg !== 'object') return;
-  if (msg.kind === 'host-result') {
-    const entry = pendingHostCalls.get(msg.id);
-    if (!entry) return;
-    pendingHostCalls.delete(msg.id);
-    if (msg.ok) entry.resolve(msg.result);
-    else entry.reject(new Error(msg.error?.message || 'Host service error'));
+process.on("message", async (msg) => {
+  if (!isRecord(msg)) return;
+  if (msg.kind === "host-result" && typeof msg.id === "string") {
+    bridge.handleHostResult(msg);
     return;
   }
-  if (typeof msg.id === 'string' && typeof msg.method === 'string') {
+  if (typeof msg.id === "string" && typeof msg.method === "string") {
     try {
       const result = await handleRpc(msg.method, msg.params);
       process.send?.({ id: msg.id, ok: true, result });
@@ -696,7 +667,7 @@ process.on('message', async (msg) => {
       process.send?.({
         id: msg.id,
         ok: false,
-        error: { code: 'WORKER_ERROR', message: String(error?.message || error) },
+        error: { code: "WORKER_ERROR", message: getErrorMessage(error) }
       });
     }
   }

@@ -15020,7 +15020,111 @@ function applyPathParamsToUrl(url, pathParams, resolveValue = (v) => v, encodePa
   return `${origin}${nextPath}${suffix}`;
 }
 
-// examples/plugins/api-studio/src/shared/ssrf.ts
+// shared/plugins/worker-sdk/host-bridge.ts
+var DEFAULT_HOST_CALL_TIMEOUT_MS = 15e3;
+function resolveDefaultTimeout(options) {
+  if (options?.respectEnvTimeout) {
+    const envVal = Number(process.env.ATELIER_WORKER_HOST_CALL_TIMEOUT_MS);
+    if (Number.isFinite(envVal) && envVal >= 50 && envVal <= 3e5) {
+      return Math.trunc(envVal);
+    }
+  }
+  return Math.max(10, Math.trunc(options?.timeoutMs ?? DEFAULT_HOST_CALL_TIMEOUT_MS));
+}
+function createCodedError(message, code) {
+  const err = new Error(message);
+  if (code) err.code = code;
+  return err;
+}
+function createWorkerHostBridge(options) {
+  const pending = /* @__PURE__ */ new Map();
+  const prefix = options?.idPrefix?.trim() || "plugin-hc";
+  const defaultTimeoutMs = resolveDefaultTimeout(options);
+  let seq = 0;
+  let disposed = false;
+  const sendMessage = (msg) => {
+    if (options?.send) {
+      options.send(msg);
+      return true;
+    }
+    if (typeof process.send === "function") {
+      process.send(msg);
+      return true;
+    }
+    return false;
+  };
+  return {
+    hostCall(service, method, params = {}, timeoutMsOverride) {
+      if (disposed) {
+        return Promise.reject(createCodedError("Host bridge is disposed.", "IPC_DISCONNECTED"));
+      }
+      const timeoutMs = typeof timeoutMsOverride === "number" && Number.isFinite(timeoutMsOverride) ? Math.max(10, Math.trunc(timeoutMsOverride)) : defaultTimeoutMs;
+      const id = `${prefix}-${++seq}`;
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          const entry = pending.get(id);
+          if (!entry) return;
+          pending.delete(id);
+          entry.reject(
+            createCodedError(
+              `Host call "${service}.${method}" timed out after ${timeoutMs}ms.`,
+              "HOST_CALL_TIMEOUT"
+            )
+          );
+        }, timeoutMs);
+        timer.unref?.();
+        pending.set(id, {
+          resolve: (value) => resolve(value),
+          reject,
+          timer
+        });
+        try {
+          const sent = sendMessage({ kind: "host-call", id, service, method, params });
+          if (!sent) {
+            clearTimeout(timer);
+            pending.delete(id);
+            reject(
+              createCodedError(
+                `Host IPC channel is unavailable for "${service}.${method}".`,
+                "IPC_DISCONNECTED"
+              )
+            );
+          }
+        } catch (err) {
+          clearTimeout(timer);
+          pending.delete(id);
+          reject(err instanceof Error ? err : new Error(String(err)));
+        }
+      });
+    },
+    emitEvent(event, payload) {
+      if (disposed) return;
+      sendMessage({ kind: "worker.event", event, payload });
+    },
+    handleHostResult(msg) {
+      const entry = pending.get(msg.id);
+      if (!entry) return;
+      clearTimeout(entry.timer);
+      pending.delete(msg.id);
+      if (msg.ok) {
+        entry.resolve(msg.result);
+      } else {
+        entry.reject(createCodedError(msg.error?.message || "Host service error", msg.error?.code));
+      }
+    },
+    dispose(reason = "Host bridge disconnected.") {
+      disposed = true;
+      const err = createCodedError(reason, "IPC_DISCONNECTED");
+      for (const [id, entry] of Array.from(pending.entries())) {
+        clearTimeout(entry.timer);
+        pending.delete(id);
+        entry.reject(err);
+      }
+    }
+  };
+}
+
+// shared/security/url-guard.ts
 var CLOUD_METADATA_HOSTNAMES = /* @__PURE__ */ new Set([
   "metadata.google.internal",
   "metadata.goog",
@@ -15029,11 +15133,11 @@ var CLOUD_METADATA_HOSTNAMES = /* @__PURE__ */ new Set([
   "instance-data.ec2.internal"
 ]);
 function normalizeHost(rawHost) {
-  const lower = rawHost.trim().toLowerCase();
-  if (lower.startsWith("[") && lower.endsWith("]")) {
-    return lower.slice(1, -1);
+  const trimmed = rawHost.trim().toLowerCase();
+  if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+    return trimmed.slice(1, -1);
   }
-  return lower.replace(/\.+$/u, "");
+  return trimmed.replace(/\.+$/u, "");
 }
 function parseIpv4Part(part) {
   if (!part) return null;
@@ -15081,7 +15185,7 @@ function parseIpv4Octets(host) {
     if (last > 4294967295) return null;
     return [last >>> 24 & 255, last >>> 16 & 255, last >>> 8 & 255, last & 255];
   }
-  for (let index = 0; index < values.length - 1; index += 1) {
+  for (let index = 0; index < values.length - 1; index++) {
     const octet = values[index];
     if (octet === void 0 || octet > 255) return null;
   }
@@ -15106,7 +15210,7 @@ function parseHextetGroups(segment) {
   if (!segment) return [];
   const rawGroups = segment.split(":");
   const groups = [];
-  for (let index = 0; index < rawGroups.length; index += 1) {
+  for (let index = 0; index < rawGroups.length; index++) {
     const group = rawGroups[index];
     if (group === void 0 || group === "") return null;
     if (index === rawGroups.length - 1 && group.includes(".")) {
@@ -15148,7 +15252,7 @@ function parseIpv6Hextets(host) {
 function hextetsToIpv4(hi, lo) {
   return [hi >>> 8 & 255, hi & 255, lo >>> 8 & 255, lo & 255];
 }
-function extractEmbeddedIpv4(hextets) {
+function extractEmbeddedIpv4(hextets, options) {
   const [h0, h1, h2, h3, h4, h5, h6, h7] = hextets;
   if (h0 === 0 && h1 === 0 && h2 === 0 && h3 === 0 && h4 === 0 && h5 === 65535) {
     return hextetsToIpv4(h6, h7);
@@ -15156,9 +15260,10 @@ function extractEmbeddedIpv4(hextets) {
   if (h0 === 0 && h1 === 0 && h2 === 0 && h3 === 0 && h4 === 65535 && h5 === 0) {
     return hextetsToIpv4(h6, h7);
   }
-  if (h0 === 0 && h1 === 0 && h2 === 0 && h3 === 0 && h4 === 0 && h5 === 0 && (h6 !== 0 || h7 > 1)) {
+  if (h0 === 0 && h1 === 0 && h2 === 0 && h3 === 0 && h4 === 0 && h5 === 0 && h6 !== 0) {
     return hextetsToIpv4(h6, h7);
   }
+  if (!options.includeTransitionPrefixes) return null;
   if (h0 === 100 && h1 === 65435 && (h2 === 0 || h2 === 1) && h3 === 0 && h4 === 0 && h5 === 0) {
     return hextetsToIpv4(h6, h7);
   }
@@ -15167,35 +15272,42 @@ function extractEmbeddedIpv4(hextets) {
   }
   return null;
 }
-function isBlockedIpv4(octets) {
+function isCloudMetadataIpv4(octets) {
   const [a, b, c, d] = octets;
   if (a === 169 && b === 254) return true;
   if (a === 100 && b === 100 && c === 100 && d === 200) return true;
   return false;
 }
-function isCloudMetadataOrLinkLocalIpv6(host) {
-  const hextets = parseIpv6Hextets(host);
-  if (!hextets) return false;
-  const [h0, h1, h2, h3, h4, h5, h6, h7] = hextets;
-  if (h0 === 64768 && h1 === 3778 && h2 === 0 && h3 === 0 && h4 === 0 && h5 === 0 && h6 === 0 && h7 === 596) {
+function isCloudMetadataIpOrHost(hostOrIp) {
+  const host = normalizeHost(hostOrIp);
+  if (!host) return false;
+  if (CLOUD_METADATA_HOSTNAMES.has(host) || host.endsWith(".metadata.google.internal") || host.endsWith(".metadata.goog")) {
     return true;
   }
-  if ((h0 & 65472) === 65152) return true;
-  const embedded = extractEmbeddedIpv4(hextets);
-  if (embedded) return isBlockedIpv4(embedded);
-  return false;
-}
-function isBlockedIpAddress(ip) {
-  const host = normalizeHost(ip);
-  if (!host) return false;
   const ipv4 = parseIpv4Octets(host);
-  if (ipv4) return isBlockedIpv4(ipv4);
-  if (host.includes(":")) return isCloudMetadataOrLinkLocalIpv6(host);
+  if (ipv4) return isCloudMetadataIpv4(ipv4);
+  if (host.includes(":")) {
+    const hextets = parseIpv6Hextets(host);
+    if (!hextets) return false;
+    const [h0, h1, h2, h3, h4, h5, h6, h7] = hextets;
+    if (h0 === 64768 && h1 === 3778 && h2 === 0 && h3 === 0 && h4 === 0 && h5 === 0 && h6 === 0 && h7 === 596) {
+      return true;
+    }
+    if ((h0 & 65472) === 65152) return true;
+    const embedded = extractEmbeddedIpv4(hextets, { includeTransitionPrefixes: true });
+    if (embedded) return isCloudMetadataIpv4(embedded);
+  }
   return false;
 }
 function isIpLiteralHost(hostname) {
   const host = normalizeHost(hostname);
   return parseIpv4Octets(host) !== null || parseIpv6Hextets(host) !== null;
+}
+
+// shared/plugins/worker-sdk/ssrf.ts
+function isBlockedIpAddress(ip) {
+  if (!isIpLiteralHost(ip)) return false;
+  return isCloudMetadataIpOrHost(ip);
 }
 function validateRequestUrlSafety(rawUrl, options) {
   const trimmed = rawUrl.trim();
@@ -15216,27 +15328,11 @@ function validateRequestUrlSafety(rawUrl, options) {
       reason: `Unsupported URL protocol "${parsed.protocol}". Only ${label} are allowed.`
     };
   }
-  if (options?.blockCloudMetadata !== false) {
-    const host = normalizeHost(parsed.hostname);
-    if (CLOUD_METADATA_HOSTNAMES.has(host) || host.endsWith(".metadata.google.internal") || host.endsWith(".metadata.goog")) {
-      return {
-        allowed: false,
-        reason: `Blocked SSRF target "${parsed.hostname}" (cloud metadata endpoint is restricted).`
-      };
-    }
-    const ipv4 = parseIpv4Octets(host);
-    if (ipv4 && isBlockedIpv4(ipv4)) {
-      return {
-        allowed: false,
-        reason: `Blocked SSRF target "${parsed.hostname}" (link-local / cloud metadata IP is restricted).`
-      };
-    }
-    if (host.includes(":") && isCloudMetadataOrLinkLocalIpv6(host)) {
-      return {
-        allowed: false,
-        reason: `Blocked SSRF target "${parsed.hostname}" (link-local / cloud metadata IPv6 is restricted).`
-      };
-    }
+  if (options?.blockCloudMetadata !== false && isCloudMetadataIpOrHost(parsed.hostname)) {
+    return {
+      allowed: false,
+      reason: `Blocked SSRF target "${parsed.hostname}" (link-local / cloud metadata endpoint is restricted).`
+    };
   }
   return { allowed: true, parsed };
 }
@@ -15624,83 +15720,11 @@ async function syncApifoxProject(options) {
 }
 
 // examples/plugins/api-studio/src/worker/host-bridge.ts
-var DEFAULT_HOST_CALL_TIMEOUT_MS = 15e3;
 function createHostBridge(options) {
-  const pending = /* @__PURE__ */ new Map();
-  const timeoutMs = Math.max(10, Math.trunc(options?.timeoutMs ?? DEFAULT_HOST_CALL_TIMEOUT_MS));
-  let seq = 0;
-  let disposed = false;
-  const sendMessage = (msg) => {
-    if (options?.send) {
-      options.send(msg);
-      return true;
-    }
-    if (typeof process.send === "function") {
-      process.send(msg);
-      return true;
-    }
-    return false;
-  };
-  return {
-    hostCall(service, method, params = {}) {
-      if (disposed) {
-        return Promise.reject(new Error("Host bridge is disposed."));
-      }
-      const id = `api-studio-hc-${++seq}`;
-      return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => {
-          const entry = pending.get(id);
-          if (!entry) return;
-          pending.delete(id);
-          entry.reject(
-            new Error(`Host call "${service}.${method}" timed out after ${timeoutMs}ms.`)
-          );
-        }, timeoutMs);
-        timer.unref?.();
-        pending.set(id, {
-          resolve: (v) => resolve(v),
-          reject,
-          timer
-        });
-        try {
-          const sent = sendMessage({ kind: "host-call", id, service, method, params });
-          if (!sent) {
-            clearTimeout(timer);
-            pending.delete(id);
-            reject(new Error(`Host IPC channel is unavailable for "${service}.${method}".`));
-          }
-        } catch (err) {
-          clearTimeout(timer);
-          pending.delete(id);
-          reject(err instanceof Error ? err : new Error(String(err)));
-        }
-      });
-    },
-    emitEvent(event, payload) {
-      if (disposed) return;
-      sendMessage({ kind: "worker.event", event, payload });
-    },
-    handleHostResult(msg) {
-      const entry = pending.get(msg.id);
-      if (!entry) return;
-      clearTimeout(entry.timer);
-      pending.delete(msg.id);
-      if (msg.ok) {
-        entry.resolve(msg.result);
-      } else {
-        entry.reject(new Error(msg.error?.message || "Host service error"));
-      }
-    },
-    dispose(reason = "Host bridge disconnected.") {
-      disposed = true;
-      const err = new Error(reason);
-      for (const [id, entry] of Array.from(pending.entries())) {
-        clearTimeout(entry.timer);
-        pending.delete(id);
-        entry.reject(err);
-      }
-    }
-  };
+  return createWorkerHostBridge({
+    idPrefix: "api-studio-hc",
+    ...options
+  });
 }
 function sanitizeSegment(raw) {
   return raw.replace(/[^a-zA-Z0-9._-]/gu, "_").slice(0, 64) || "default";

@@ -1,7 +1,7 @@
 /**
  * @file 提供全仓单源 URL 解析、环回地址、云元数据与工作台管理端口安全判定原语。
  * @implementation 纯 TypeScript 实现（兼容 Node/Electron/浏览器），统一解析 IPv4（含十进制/十六进制/八进制与简写）与 IPv6（含 IPv4-mapped、IPv4-translated、IPv4-compatible、NAT64、6to4 与链路本地地址）。
- * @updated 2026-12-25T23:56:00-06:00
+ * @updated 2026-12-26T03:30:00-06:00
  */
 
 type Ipv4Octets = readonly [number, number, number, number];
@@ -309,4 +309,9 @@ export function isWorkbenchAdminTarget(
   if (!targetPort || targetPort !== originPort) return false;
 
   return isLoopbackOrLocalhostHost(target.hostname) || target.origin === origin.origin;
+}
+
+export function isIpLiteralHost(hostname: string): boolean {
+  const host = normalizeHost(hostname);
+  return parseIpv4Octets(host) !== null || parseIpv6Hextets(host) !== null;
 }
