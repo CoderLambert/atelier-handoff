@@ -1,7 +1,7 @@
 /**
  * @file 验证跨层导入、宿主循环、共享动作纯声明约束和运行时入口边界。
  * @implementation 在临时源码树中覆盖解析规则、允许的依赖方向、循环检查扩展、shared/actions 白名单与热点文件行数上限。
- * @updated 2026-12-26T10:38:00-06:00
+ * @updated 2026-12-26T11:09:00-06:00
  */
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -568,4 +568,23 @@ test('SRP naming guard rejects compound "-and-" source files across core and plu
   assert.ok(srpErrors.some((error) => error.includes('use-vim-and-nav.ts')));
   assert.ok(srpErrors.some((error) => error.includes('foo-and-bar.ts')));
   assert.ok(srpErrors.some((error) => error.includes('state-and-ipc.ts')));
+});
+
+test('plugin import guard rejects escaping relative paths and host internal aliases while allowing @atelier/plugin-sdk and intra-plugin imports', async () => {
+  const errors = await check({
+    'examples/plugins/demo-plugin/src/shared/types.ts': 'export type Ok = true;',
+    'examples/plugins/demo-plugin/src/client/ok.tsx': `import type { Ok } from '../shared/types'; import '@atelier/plugin-sdk'; export type X = Ok;`,
+    'examples/plugins/demo-plugin/src/client/escape.tsx': `import '../../../../../shared/desktop-host';`,
+    'examples/plugins/demo-plugin/src/client/host-alias.tsx': `import '@shared/desktop-host'; import '#server/main.js';`,
+  });
+  assert.ok(
+    errors.some((e) => e.includes('escape.tsx') && e.includes('escapes plugin root')),
+    errors.join('\n'),
+  );
+  assert.equal(
+    errors.filter((e) => e.includes('host-alias.tsx') && e.includes('host internal alias')).length,
+    2,
+    errors.join('\n'),
+  );
+  assert.equal(errors.filter((e) => e.includes('ok.tsx')).length, 0, errors.join('\n'));
 });

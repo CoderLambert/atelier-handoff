@@ -1,7 +1,7 @@
 /**
  * @file 检查桌面宿主、运行时及共享契约的静态模块边界。
- * @implementation 解析导入与重导出，报告 desktop/host、shared、server/modules 循环依赖、shared/actions 纯声明白名单、SRP 复合命名（-and-）拦截（含 examples/plugins/<name>/src）及三级行数治理（>400 软提示 / >800 零豁免棘轮 / >1200 强制上限，支持 --report 与 --self-test）。
- * @updated 2026-12-26T10:38:00-06:00
+ * @implementation 解析导入与重导出，报告 desktop/host、shared、server/modules 循环依赖、shared/actions 纯声明白名单、SRP 复合命名（-and-）与插件越界导入拦截（含 examples/plugins/<name>/src）及三级行数治理（>400 软提示 / >800 零豁免棘轮 / >1200 强制上限，支持 --report 与 --self-test）。
+ * @updated 2026-12-26T11:09:00-06:00
  */
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
@@ -486,6 +486,34 @@ export function evaluateSrpFileName(file: string): string | undefined {
   return undefined;
 }
 
+const HOST_INTERNAL_ALIAS_RE = /^(?:@(?:shared|features|components)?\/|#(server|shared|desktop)\/)/;
+
+/**
+ * Enforce plugin isolation boundaries inside examples/plugins/<name>/src/:
+ * disallow relative imports that escape the plugin root directory and disallow host internal aliases.
+ */
+export function evaluatePluginImportSpecifier(
+  pluginDirAbs: string,
+  fileAbs: string,
+  relFile: string,
+  specifier: string,
+  line: number,
+): string | undefined {
+  if (isTest(relFile)) return undefined;
+  const clean = specifier.replace(/\?.*$/, '').replace(/(?!^)#.*$/, '');
+  if (HOST_INTERNAL_ALIAS_RE.test(clean)) {
+    return `${relFile}:${line}: ${JSON.stringify(specifier)}: plugin source cannot import host internal alias; use @atelier/plugin-sdk*.`;
+  }
+  if (clean.startsWith('.')) {
+    const resolvedTarget = resolve(dirname(fileAbs), clean);
+    const relToPlugin = relative(pluginDirAbs, resolvedTarget).split('\\').join('/');
+    if (relToPlugin === '..' || relToPlugin.startsWith('../') || isAbsolute(relToPlugin)) {
+      return `${relFile}:${line}: ${JSON.stringify(specifier)}: plugin relative import escapes plugin root; import from @atelier/plugin-sdk* instead.`;
+    }
+  }
+  return undefined;
+}
+
 /** Local architectural enforcement only: does not inspect installed packages or execute imports. */
 export async function checkImportBoundaries(root: string): Promise<string[]> {
   const files = new Map<string, string>();
@@ -792,13 +820,14 @@ export async function checkImportBoundaries(root: string): Promise<string[]> {
   };
   for (const file of fullGraph.keys()) visit(file);
 
-  // Also enforce SRP "-and-" filename hygiene inside example plugin sources.
+  // Also enforce SRP "-and-" filename hygiene and plugin-root import isolation inside example plugin sources.
   const pluginsDir = resolve(root, 'examples/plugins');
   try {
     const pluginEntries = await readdir(pluginsDir, { withFileTypes: true });
     for (const pluginEntry of pluginEntries) {
       if (!pluginEntry.isDirectory()) continue;
-      const pluginSrcDir = resolve(pluginsDir, pluginEntry.name, 'src');
+      const pluginDirAbs = resolve(pluginsDir, pluginEntry.name);
+      const pluginSrcDir = resolve(pluginDirAbs, 'src');
       try {
         const srcEntries = await readdir(pluginSrcDir, {
           withFileTypes: true,
@@ -811,6 +840,20 @@ export async function checkImportBoundaries(root: string): Promise<string[]> {
           if (relFile.includes('/node_modules/') || relFile.includes('/dist/')) continue;
           const srpError = evaluateSrpFileName(relFile);
           if (srpError) errors.push(srpError);
+          if (!isTest(relFile)) {
+            const pluginSource = await readFile(absPath, 'utf8');
+            const { references } = analyzeSource(pluginSource, relFile);
+            for (const { specifier, line } of references) {
+              const pluginImportError = evaluatePluginImportSpecifier(
+                pluginDirAbs,
+                absPath,
+                relFile,
+                specifier,
+                line,
+              );
+              if (pluginImportError) errors.push(pluginImportError);
+            }
+          }
         }
       } catch {
         // Plugin directory without src/ is ignored.
@@ -946,6 +989,46 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     );
     assert.equal(
       evaluateSrpFileName('frontend/src/components/code/monaco/use-vim-and-nav.test.ts'),
+      undefined,
+    );
+
+    // Plugin import isolation guardrail
+    assert.ok(
+      evaluatePluginImportSpecifier(
+        '/repo/examples/plugins/demo',
+        '/repo/examples/plugins/demo/src/client/modal.tsx',
+        'examples/plugins/demo/src/client/modal.tsx',
+        '../../../../../shared/editor-extensions/vim-cheatsheet',
+        13,
+      )?.includes('escapes plugin root'),
+    );
+    assert.ok(
+      evaluatePluginImportSpecifier(
+        '/repo/examples/plugins/demo',
+        '/repo/examples/plugins/demo/src/client/modal.tsx',
+        'examples/plugins/demo/src/client/modal.tsx',
+        '@shared/editor-extensions/vim-cheatsheet',
+        14,
+      )?.includes('host internal alias'),
+    );
+    assert.equal(
+      evaluatePluginImportSpecifier(
+        '/repo/examples/plugins/demo',
+        '/repo/examples/plugins/demo/src/client/modal.tsx',
+        'examples/plugins/demo/src/client/modal.tsx',
+        '@atelier/plugin-sdk',
+        8,
+      ),
+      undefined,
+    );
+    assert.equal(
+      evaluatePluginImportSpecifier(
+        '/repo/examples/plugins/demo',
+        '/repo/examples/plugins/demo/src/client/modal.tsx',
+        'examples/plugins/demo/src/client/modal.tsx',
+        '../shared/types',
+        9,
+      ),
       undefined,
     );
 

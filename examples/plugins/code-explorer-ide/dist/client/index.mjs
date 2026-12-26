@@ -29025,57 +29025,57 @@ function VimCheatsheetModal({
             /* @__PURE__ */ jsx6("span", { children: t("vimCheatsheet.showDisabled") })
           ] })
         ] }),
-        /* @__PURE__ */ jsxs5("div", { className: "ce-vim-sheet-tabs", role: "tablist", "aria-label": t("vimCheatsheet.categoriesAria"), children: [
-          /* @__PURE__ */ jsx6(
-            "button",
-            {
-              type: "button",
-              role: "tab",
-              "aria-selected": category === "all",
-              className: "ce-ext-tab",
-              "data-active": category === "all",
-              onClick: () => setCategory("all"),
-              children: t("vimCheatsheet.categoryAll")
-            }
-          ),
-          cheatsheet.categories.map((cat) => /* @__PURE__ */ jsx6(
-            "button",
-            {
-              type: "button",
-              role: "tab",
-              "aria-selected": category === cat.id,
-              className: "ce-ext-tab",
-              "data-active": category === cat.id,
-              onClick: () => setCategory(cat.id),
-              children: cat.label[lang]
-            },
-            cat.id
-          ))
-        ] }),
+        /* @__PURE__ */ jsxs5(
+          "div",
+          {
+            className: "ce-vim-sheet-tabs",
+            role: "tablist",
+            "aria-label": t("vimCheatsheet.categoriesAria"),
+            children: [
+              /* @__PURE__ */ jsx6(
+                "button",
+                {
+                  type: "button",
+                  role: "tab",
+                  "aria-selected": category === "all",
+                  className: "ce-ext-tab",
+                  "data-active": category === "all",
+                  onClick: () => setCategory("all"),
+                  children: t("vimCheatsheet.categoryAll")
+                }
+              ),
+              cheatsheet.categories.map((cat) => /* @__PURE__ */ jsx6(
+                "button",
+                {
+                  type: "button",
+                  role: "tab",
+                  "aria-selected": category === cat.id,
+                  className: "ce-ext-tab",
+                  "data-active": category === cat.id,
+                  onClick: () => setCategory(cat.id),
+                  children: cat.label[lang]
+                },
+                cat.id
+              ))
+            ]
+          }
+        ),
         /* @__PURE__ */ jsx6("div", { className: "ce-vim-sheet-body", children: grouped.length === 0 ? /* @__PURE__ */ jsx6("div", { className: "ce-vim-sheet-empty", children: t("vimCheatsheet.empty") }) : grouped.map(({ category: cat, items }) => /* @__PURE__ */ jsxs5("section", { className: "ce-vim-sheet-section", children: [
           /* @__PURE__ */ jsx6("h4", { className: "ce-vim-sheet-section-title", children: cat.label[lang] }),
-          /* @__PURE__ */ jsx6("div", { className: "ce-vim-sheet-list", children: items.map((item) => /* @__PURE__ */ jsxs5(
-            "div",
-            {
-              className: "ce-vim-sheet-row",
-              "data-disabled": !item.enabled,
-              children: [
-                /* @__PURE__ */ jsx6("div", { className: "ce-vim-sheet-keys", children: item.keys.map((k) => /* @__PURE__ */ jsx6("kbd", { className: "ce-vim-kbd", children: k }, k)) }),
-                /* @__PURE__ */ jsxs5("div", { className: "ce-vim-sheet-info", children: [
-                  /* @__PURE__ */ jsxs5("div", { className: "ce-vim-sheet-row-top", children: [
-                    /* @__PURE__ */ jsx6("span", { className: "ce-vim-sheet-row-title", children: item.title[lang] }),
-                    /* @__PURE__ */ jsx6("span", { className: "ce-vim-sheet-mode", "data-mode": item.mode.toLowerCase(), children: item.mode }),
-                    /* @__PURE__ */ jsxs5("span", { className: "ce-vim-sheet-ext-tag", children: [
-                      item.extensionName[lang],
-                      !item.enabled ? ` \xB7 ${t("vimCheatsheet.disabledTag")}` : ""
-                    ] })
-                  ] }),
-                  /* @__PURE__ */ jsx6("p", { className: "ce-vim-sheet-row-desc", children: item.description[lang] })
+          /* @__PURE__ */ jsx6("div", { className: "ce-vim-sheet-list", children: items.map((item) => /* @__PURE__ */ jsxs5("div", { className: "ce-vim-sheet-row", "data-disabled": !item.enabled, children: [
+            /* @__PURE__ */ jsx6("div", { className: "ce-vim-sheet-keys", children: item.keys.map((k) => /* @__PURE__ */ jsx6("kbd", { className: "ce-vim-kbd", children: k }, k)) }),
+            /* @__PURE__ */ jsxs5("div", { className: "ce-vim-sheet-info", children: [
+              /* @__PURE__ */ jsxs5("div", { className: "ce-vim-sheet-row-top", children: [
+                /* @__PURE__ */ jsx6("span", { className: "ce-vim-sheet-row-title", children: item.title[lang] }),
+                /* @__PURE__ */ jsx6("span", { className: "ce-vim-sheet-mode", "data-mode": item.mode.toLowerCase(), children: item.mode }),
+                /* @__PURE__ */ jsxs5("span", { className: "ce-vim-sheet-ext-tag", children: [
+                  item.extensionName[lang],
+                  !item.enabled ? ` \xB7 ${t("vimCheatsheet.disabledTag")}` : ""
                 ] })
-              ]
-            },
-            item.id
-          )) })
+              ] }),
+              /* @__PURE__ */ jsx6("p", { className: "ce-vim-sheet-row-desc", children: item.description[lang] })
+            ] })
+          ] }, item.id)) })
         ] }, cat.id)) })
       ] })
     }
