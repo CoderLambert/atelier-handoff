@@ -560,14 +560,16 @@ test('SRP naming guard rejects compound "-and-" source files across core and plu
     'frontend/src/features/demo/use-vim-and-nav.ts': 'export const ok = true;',
     'shared/i18n/catalogs/en/foo-and-bar.ts': 'export const messages = {};',
     'examples/plugins/demo-plugin/src/client/state-and-ipc.ts': 'export const state = {};',
+    'examples/plugins/demo-plugin/src/client/styles/base-and-shell.css': '.demo { color: red; }',
     'frontend/src/features/demo/use-vim-and-nav.test.ts': 'export {};',
     'frontend/src/features/demo/use-vim-mode.ts': 'export const vim = true;',
   });
   const srpErrors = errors.filter((error) => error.includes('Single Responsibility Principle'));
-  assert.equal(srpErrors.length, 3, srpErrors.join('\n'));
+  assert.equal(srpErrors.length, 4, srpErrors.join('\n'));
   assert.ok(srpErrors.some((error) => error.includes('use-vim-and-nav.ts')));
   assert.ok(srpErrors.some((error) => error.includes('foo-and-bar.ts')));
   assert.ok(srpErrors.some((error) => error.includes('state-and-ipc.ts')));
+  assert.ok(srpErrors.some((error) => error.includes('base-and-shell.css')));
 });
 
 test('plugin import guard rejects escaping relative paths and host internal aliases while allowing @atelier/plugin-sdk and intra-plugin imports', async () => {

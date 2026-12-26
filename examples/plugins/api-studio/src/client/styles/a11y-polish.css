@@ -1,0 +1,199 @@
+/**
+ * @file examples/plugins/api-studio/src/client/styles/a11y-polish.css
+ * @implementation API Studio 语义状态类、焦点环、等宽数字与无障碍动效降级样式。
+ * @updated 2026-12-26
+ */
+
+/* ── UX Polish: Missing Semantic Classes, Focus-Visible Rings, Tabular Numerals & Reduced Motion ── */
+
+[data-plugin-id='community.api-studio'] .as-muted {
+  color: var(--ui-muted-foreground, #595d66);
+}
+
+[data-plugin-id='community.api-studio'] .as-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  color: var(--ui-muted-foreground, #595d66);
+}
+
+[data-plugin-id='community.api-studio'] .as-sidebar-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px 12px;
+  text-align: center;
+}
+
+[data-plugin-id='community.api-studio'] .as-sidebar-empty-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ui-muted-foreground, #595d66);
+}
+
+[data-plugin-id='community.api-studio'] .as-search-clear-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ui-muted-foreground, #595d66);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+[data-plugin-id='community.api-studio'] .as-search-clear-btn:hover {
+  background: var(--ui-accent, #e9ebef);
+  color: var(--ui-foreground, #141518);
+}
+
+[data-plugin-id='community.api-studio'] .as-status-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}
+
+[data-plugin-id='community.api-studio'] .as-status-badge[data-tone='ok'] {
+  color: var(--ui-success, #15803d);
+  background: color-mix(in srgb, var(--ui-success, #16a34a) 14%, transparent);
+}
+
+[data-plugin-id='community.api-studio'] .as-status-badge[data-tone='warn'] {
+  color: var(--ui-warning, #b45309);
+  background: color-mix(in srgb, var(--ui-warning, #f59e0b) 16%, transparent);
+}
+
+[data-plugin-id='community.api-studio'] .as-status-badge[data-tone='err'] {
+  color: var(--ui-destructive, #b91c1c);
+  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 14%, transparent);
+}
+
+[data-plugin-id='community.api-studio'] .as-tree-toggle {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+  border: none;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+[data-plugin-id='community.api-studio'] .as-tree-item-btn {
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+[data-plugin-id='community.api-studio'] .as-modal:focus {
+  outline: none;
+}
+
+[data-plugin-id='community.api-studio'] .as-tryit-resp-meta,
+[data-plugin-id='community.api-studio'] .as-resp-meta,
+[data-plugin-id='community.api-studio'] .as-doc-resp-pill,
+[data-plugin-id='community.api-studio'] .as-doc-chip-muted,
+[data-plugin-id='community.api-studio'] .as-status-pill {
+  font-variant-numeric: tabular-nums;
+}
+
+[data-plugin-id='community.api-studio'] .as-icon-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+[data-plugin-id='community.api-studio'] .as-tree-row,
+[data-plugin-id='community.api-studio'] .as-dropdown-item,
+[data-plugin-id='community.api-studio'] .as-segmented-btn,
+[data-plugin-id='community.api-studio'] .as-subtab-btn,
+[data-plugin-id='community.api-studio'] .as-doc-card-head,
+[data-plugin-id='community.api-studio'] .as-doc-copy-btn,
+[data-plugin-id='community.api-studio'] .as-doc-resp-pill,
+[data-plugin-id='community.api-studio'] .as-doc-code-tab,
+[data-plugin-id='community.api-studio'] .as-doc-mini-seg-btn,
+[data-plugin-id='community.api-studio'] .as-tryit-tab,
+[data-plugin-id='community.api-studio'] .as-tryit-link-btn,
+[data-plugin-id='community.api-studio'] .as-tryit-del-btn {
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+[data-plugin-id='community.api-studio'] .as-tree-row:focus-within .as-hover-run,
+[data-plugin-id='community.api-studio'] .as-tree-case-row:focus-within .as-hover-run {
+  opacity: 1;
+}
+
+[data-plugin-id='community.api-studio']
+  :is(
+    .as-icon-btn,
+    .as-mode-btn,
+    .as-segmented-btn,
+    .as-subtab-btn,
+    .as-dropdown-item,
+    .as-tree-row,
+    .as-tree-toggle,
+    .as-hover-run,
+    .as-req-tab,
+    .as-env-select,
+    .as-method-select,
+    .as-doc-server-select,
+    .as-doc-copy-btn,
+    .as-doc-card-head,
+    .as-doc-resp-pill,
+    .as-doc-code-tab,
+    .as-doc-mini-seg-btn,
+    .as-tryit-mini-select,
+    .as-tryit-link-btn,
+    .as-tryit-del-btn,
+    .as-tryit-tab,
+    .as-search-clear-btn,
+    .as-hub-jump-btn,
+    .as-hub-cat-btn,
+    .as-import-url-input,
+    .as-export-fmt-btn,
+    .as-runner-row,
+    .as-status-pill,
+    .as-textarea,
+    .as-tryit-textarea
+  ):focus-visible {
+  outline: 2px solid var(--ui-ring, var(--ui-primary, #2563eb));
+  outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-plugin-id='community.api-studio'] .as-spin {
+    animation: none;
+  }
+  [data-plugin-id='community.api-studio'] * {
+    transition-duration: 0.01ms !important;
+  }
+}

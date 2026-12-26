@@ -1,0 +1,174 @@
+/**
+ * @file examples/plugins/api-studio/src/client/styles/cookie-manager.css
+ * @implementation API Studio Cookie 管理器与 Cookie Jar 预览样式。
+ * @updated 2026-12-26
+ */
+
+/* ── Cookie Manager & Jar Preview (P2-02) ── */
+.as-scope .as-cookie-count-pill {
+  font-size: 11px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--ui-muted);
+  color: var(--ui-muted-foreground);
+}
+
+.as-scope .as-cookie-add-form {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1.2fr) minmax(0, 0.7fr) minmax(0, 1fr) minmax(0, 1.2fr)
+    auto auto auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.as-scope .as-cookie-add-form input:not([type='checkbox']) {
+  min-width: 0;
+  width: 100%;
+}
+
+.as-scope .as-cookie-flag-chk {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--ui-muted-foreground);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.as-scope .as-cookie-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 360px;
+  overflow: auto;
+}
+
+.as-scope .as-cookie-domain-group {
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--ui-card);
+}
+
+.as-scope .as-cookie-domain-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  background: var(--ui-muted);
+  border-bottom: 1px solid var(--ui-border);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.as-scope .as-cookie-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.as-scope .as-cookie-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-border) 60%, transparent);
+}
+
+.as-scope .as-cookie-row:last-child {
+  border-bottom: 0;
+}
+
+.as-scope .as-cookie-row[data-enabled='false'] {
+  opacity: 0.55;
+}
+
+.as-scope .as-cookie-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.as-scope .as-cookie-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.as-scope .as-cookie-name {
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--ui-foreground);
+}
+
+.as-scope .as-cookie-path {
+  font-size: 11px;
+  color: var(--ui-muted-foreground);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.as-scope .as-cookie-badge {
+  font-size: 10px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--ui-muted);
+  color: var(--ui-muted-foreground);
+  border: 1px solid var(--ui-border);
+}
+
+.as-scope .as-cookie-val-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11.5px;
+}
+
+.as-scope .as-cookie-exp {
+  font-size: 11px;
+  color: var(--ui-muted-foreground);
+}
+
+.as-scope .as-cookie-actions {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.as-scope .as-jar-preview-card {
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: color-mix(in srgb, var(--ui-muted) 35%, var(--ui-card));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.as-scope .as-jar-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.as-scope .as-jar-preview-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.as-scope .as-jar-preview-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  padding: 3px 6px;
+  border-radius: 5px;
+  background: var(--ui-background);
+}

@@ -846,13 +846,16 @@ export async function checkImportBoundaries(root: string): Promise<string[]> {
           recursive: true,
         });
         for (const entry of srcEntries) {
-          if (!entry.isFile() || !/\.[cm]?tsx?$/.test(entry.name)) continue;
+          if (!entry.isFile()) continue;
+          const isCodeFile = /\.[cm]?tsx?$/.test(entry.name);
+          const isCssFile = entry.name.endsWith('.css');
+          if (!isCodeFile && !isCssFile) continue;
           const absPath = resolve(entry.parentPath, entry.name);
           const relFile = relative(root, absPath).split('\\').join('/');
           if (relFile.includes('/node_modules/') || relFile.includes('/dist/')) continue;
           const srpError = evaluateSrpFileName(relFile);
           if (srpError) errors.push(srpError);
-          if (!isTest(relFile)) {
+          if (isCodeFile && !isTest(relFile)) {
             const pluginSource = await readFile(absPath, 'utf8');
             const { references } = analyzeSource(pluginSource, relFile);
             for (const { specifier, line } of references) {

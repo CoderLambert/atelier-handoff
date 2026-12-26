@@ -1,0 +1,242 @@
+/**
+ * @file examples/plugins/api-studio/src/client/styles/request-pipeline.css
+ * @implementation API Studio 前置脚本管线、单请求设置与文档响应紧凑行样式。
+ * @updated 2026-12-26
+ */
+
+/* ── Pre-Request Pipeline (P2-03) ── */
+.as-scope .as-prereq-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.as-scope .as-prereq-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.as-scope .as-prereq-card {
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  background: var(--ui-card);
+  overflow: hidden;
+}
+
+.as-scope .as-prereq-card[data-enabled='false'] {
+  opacity: 0.55;
+}
+
+.as-scope .as-prereq-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  background: var(--ui-muted);
+  border-bottom: 1px solid var(--ui-border);
+  font-size: 12px;
+}
+
+.as-scope .as-prereq-index {
+  font-size: 11px;
+  color: var(--ui-muted-foreground);
+  font-weight: 600;
+}
+
+.as-scope .as-prereq-type-label {
+  font-weight: 600;
+  color: var(--ui-foreground);
+}
+
+.as-scope .as-prereq-card-body {
+  padding: 8px 10px;
+}
+
+.as-scope .as-prereq-setvar-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.5fr auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.as-scope .as-prereq-log-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.as-scope .as-prereq-log-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-card);
+  font-size: 12px;
+}
+
+.as-scope .as-prereq-log-row[data-ok='true'] .as-prereq-log-status {
+  color: var(--ui-success, #16a34a);
+  font-weight: 700;
+}
+
+.as-scope .as-prereq-log-row[data-ok='false'] .as-prereq-log-status {
+  color: var(--ui-destructive, #dc2626);
+  font-weight: 700;
+}
+
+.as-scope .as-prereq-log-summary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.as-scope .as-prereq-log-ms {
+  font-size: 11px;
+  color: var(--ui-muted-foreground);
+}
+
+/* ── Per-Request Settings (P2-04) ── */
+.as-scope .as-settings-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 680px;
+}
+
+.as-scope .as-settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  background: var(--ui-card);
+}
+
+.as-scope .as-settings-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.as-scope .as-settings-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ui-foreground);
+}
+
+.as-scope .as-settings-desc {
+  font-size: 11.5px;
+  color: var(--ui-muted-foreground);
+}
+
+.as-scope .as-settings-ssl-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ui-primary) 7%, var(--ui-card));
+  border: 1px solid color-mix(in srgb, var(--ui-primary) 22%, var(--ui-border));
+  font-size: 12px;
+  color: var(--ui-muted-foreground);
+}
+
+/* ── DocView Flat Response Rows & TryIt Compact Chips (P2-06) ── */
+.as-scope .as-doc-flat-fields {
+  display: flex;
+  flex-direction: column;
+  border-bottom: 1px solid var(--ui-border);
+  margin-bottom: 8px;
+}
+
+.as-scope .as-doc-flat-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-border) 55%, transparent);
+  font-size: 12.5px;
+}
+
+.as-scope .as-doc-flat-row:last-child {
+  border-bottom: 0;
+}
+
+.as-scope .as-doc-flat-main {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.as-scope .as-doc-flat-name {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 600;
+  color: var(--ui-foreground);
+}
+
+.as-scope .as-doc-flat-type {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  color: var(--ui-muted-foreground);
+}
+
+.as-scope .as-doc-flat-desc {
+  font-size: 12px;
+  color: var(--ui-muted-foreground);
+}
+
+.as-scope .as-doc-flat-req {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ui-warning, #d97706);
+}
+
+.as-scope .as-tryit-chip-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 6px 0 2px;
+}
+
+.as-scope .as-tryit-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border: 1px dashed var(--ui-border);
+  border-radius: 999px;
+  background: var(--ui-background);
+  color: var(--ui-muted-foreground);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.as-scope .as-tryit-chip:hover {
+  border-style: solid;
+  border-color: var(--ui-primary);
+  color: var(--ui-primary);
+  background: color-mix(in srgb, var(--ui-primary) 7%, var(--ui-background));
+}
+
+.as-scope .as-jtv-btn:focus-visible,
+.as-scope .as-jtv-icon-btn:focus-visible,
+.as-scope .as-jtv-extract-btn:focus-visible,
+.as-scope .as-jtv-fold-btn:focus-visible,
+.as-scope .as-tryit-chip:focus-visible {
+  outline: 2px solid var(--ui-primary, #2563eb);
+  outline-offset: 1px;
+}
