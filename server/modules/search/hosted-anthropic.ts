@@ -19,12 +19,8 @@ import {
   parseUpstreamErrorBody,
 } from '#server/modules/providers/index.js';
 import { redactSecrets } from '#server/infra/tools/secret-redaction.js';
-import {
-  addVerifiedSource,
-  buildHostedSearchPrompt,
-  emptySearchMessage,
-  rankSearchSources,
-} from './helpers.js';
+import { buildHostedSearchPrompt } from './http-client.js';
+import { addVerifiedSource, emptySearchMessage, rankSearchSources } from './sources.js';
 import {
   ANTHROPIC_VERSION,
   type GatewaySearchResult,

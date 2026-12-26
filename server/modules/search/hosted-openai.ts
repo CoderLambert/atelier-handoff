@@ -7,12 +7,8 @@ import { APICallError, generateText } from 'ai';
 import { AppError, type AppConfig } from '#shared/types.js';
 import { createOpenAiProvider, redactTokenAndSecrets } from '#server/modules/providers/index.js';
 import type { ResolvedModelTarget } from '#server/modules/providers/index.js';
-import {
-  addVerifiedSource,
-  buildHostedSearchPrompt,
-  emptySearchMessage,
-  rankSearchSources,
-} from './helpers.js';
+import { buildHostedSearchPrompt } from './http-client.js';
+import { addVerifiedSource, emptySearchMessage, rankSearchSources } from './sources.js';
 import { markModelFailed, resolveOpenAiSearchCandidates } from './hosted-target.js';
 import type {
   GatewaySearchResult,

@@ -84,7 +84,8 @@ const hooks = registerHooks({
 
 const electronMock = (await import(mockElectronUrl)) as { state: ElectronMockState };
 const { createNativeFileActionsService } = await import('../desktop/host/files/service.mjs');
-const { handleRuntimeBrowserCall } = await import('../desktop/bootstrap/ipc-and-window.mjs');
+const { handleRuntimeBrowserCall } =
+  await import('../desktop/bootstrap/runtime-browser-bridge.mjs');
 
 const owner = {} as Parameters<
   ReturnType<typeof createNativeFileActionsService>['pickDirectory']

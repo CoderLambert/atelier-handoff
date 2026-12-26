@@ -7,15 +7,15 @@ import { APICallError, generateText } from 'ai';
 import { AppError, type AppConfig } from '#shared/types.js';
 import { createGoogleProvider, redactTokenAndSecrets } from '#server/modules/providers/index.js';
 import type { ResolvedModelTarget } from '#server/modules/providers/index.js';
+import { buildGeminiSearchThinkingConfig } from './gemini-models.js';
+import { buildHostedSearchPrompt } from './http-client.js';
 import {
   addVerifiedSource,
-  buildGeminiSearchThinkingConfig,
-  buildHostedSearchPrompt,
   emptySearchMessage,
   isGoogleGroundingRedirectUrl,
   isRecord,
   rankSearchSources,
-} from './helpers.js';
+} from './sources.js';
 import {
   isThinkingConfigUnsupported,
   markModelFailed,

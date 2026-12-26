@@ -7,10 +7,15 @@
 import { useEffect, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
 import { detectDefaultLocale } from './i18n.js';
-import { createCollectionsAndSchemasActions } from './store/actions-collections-and-schemas.js';
-import { createEndpointsAndAuthActions } from './store/actions-endpoints-and-auth.js';
-import { createRealtimeAndMockActions } from './store/actions-realtime-and-mock.js';
-import { createRequestsAndImportActions } from './store/actions-requests-and-import.js';
+import { createAuthActions } from './store/actions-auth.js';
+import { createCollectionsActions } from './store/actions-collections.js';
+import { createEndpointsActions } from './store/actions-endpoints.js';
+import { createImportActions } from './store/actions-import.js';
+import { createMockActions } from './store/actions-mock.js';
+import { createRealtimeActions } from './store/actions-realtime.js';
+import { createRequestsActions } from './store/actions-requests.js';
+import { createSchemasActions } from './store/actions-schemas.js';
+import { createUiActions } from './store/actions-ui.js';
 import { createStoreHydration } from './store/hydration.js';
 import { createDefaultEnvironment, createScratchTab } from './store/storage-helpers.js';
 import type {
@@ -177,10 +182,15 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
   const hydration = createStoreHydration(runtime);
 
   const actions: ApiStudioStoreController['actions'] = {
-    ...createEndpointsAndAuthActions(runtime, hydration),
-    ...createCollectionsAndSchemasActions(runtime, hydration),
-    ...createRequestsAndImportActions(runtime, hydration),
-    ...createRealtimeAndMockActions(runtime, hydration),
+    ...createUiActions(runtime),
+    ...createAuthActions(runtime, hydration),
+    ...createEndpointsActions(runtime, hydration),
+    ...createCollectionsActions(runtime, hydration),
+    ...createSchemasActions(runtime, hydration),
+    ...createRequestsActions(runtime, hydration),
+    ...createImportActions(runtime, hydration),
+    ...createMockActions(runtime),
+    ...createRealtimeActions(runtime, hydration),
   };
   actionsRef.current = actions;
 

@@ -7,12 +7,9 @@ import { app, type BrowserWindow, type Event as ElectronEvent } from 'electron';
 import { join } from 'node:path';
 import { createDesktopChannelsStack } from './bootstrap/channels.mjs';
 import { bootstrapDesktopEnvironment, resolveSystemProxyUrl } from './bootstrap/environment.mjs';
-import {
-  bindDesktopIpcAndTray,
-  bindUpdateAndDevRestart,
-  handleRuntimeBrowserCall,
-  type DesktopRuntimeConnection,
-} from './bootstrap/ipc-and-window.mjs';
+import { bindDesktopIpcAndTray, type DesktopRuntimeConnection } from './bootstrap/ipc-registry.mjs';
+import { handleRuntimeBrowserCall } from './bootstrap/runtime-browser-bridge.mjs';
+import { bindUpdateAndDevRestart } from './bootstrap/update-lifecycle.mjs';
 import { createBrowserController } from './browser/controller.mjs';
 import { createBrowserExtensions } from './browser/extensions.mjs';
 import { createClipboardActions } from './host/clipboard/ipc.mjs';

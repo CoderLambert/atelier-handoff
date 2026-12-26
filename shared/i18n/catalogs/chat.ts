@@ -5,12 +5,18 @@
  */
 import { chatConversation } from './chat/conversation.js';
 import { chatComposer } from './chat/composer.js';
-import { chatCommandsAndTools } from './chat/commands-and-tools.js';
-import { chatAdvisorsAndVoice } from './chat/advisors-and-voice.js';
+import { chatCommands } from './chat/commands.js';
+import { chatTools } from './chat/tools.js';
+import { chatSideChat } from './chat/side-chat.js';
+import { chatAdvisors } from './chat/advisors.js';
+import { chatVoice } from './chat/voice.js';
 
 export const chat = {
   ...chatConversation,
   ...chatComposer,
-  ...chatCommandsAndTools,
-  ...chatAdvisorsAndVoice,
+  ...chatCommands,
+  ...chatTools,
+  ...chatSideChat,
+  ...chatAdvisors,
+  ...chatVoice,
 } as const;

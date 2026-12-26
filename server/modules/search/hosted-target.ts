@@ -17,12 +17,11 @@ import {
   type ResolvedModelTarget,
 } from '#server/modules/providers/index.js';
 import {
-  hostnameOf,
-  isHostedAnthropicSearchEndpoint,
   pickFastestGeminiSearchModel,
   pickLatestGeminiFlashModel,
   supportsMinimalOrOffThinking,
-} from './helpers.js';
+} from './gemini-models.js';
+import { hostnameOf, isHostedAnthropicSearchEndpoint } from './sources.js';
 import {
   DISCOVERED_FLASH_TTL_MS,
   FAILED_MODEL_COOLDOWN_MS,

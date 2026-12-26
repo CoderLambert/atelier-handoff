@@ -1,7 +1,7 @@
 /**
- * @file 定义桌面浏览器状态、布局、命令、下载预览与访问控制 IPC 契约。
- * @implementation 维护协议版本、默认 URL、地址解析、IPC 通道常量、下载预览 MIME 映射与桌面桥接接口。
- * @updated 2026-12-26T06:10:00-06:00
+ * @file 定义桌面浏览器状态、布局、下载预览与访问控制契约。
+ * @implementation 维护协议版本、默认 URL、地址解析、布局边界、下载预览 MIME 映射与访问控制 Schema。
+ * @updated 2026-12-26T10:10:00-06:00
  */
 import { z } from 'zod';
 
@@ -20,13 +20,6 @@ export function resolveDesktopBrowserInput(raw: string): string {
   if (looksLikeHost) return `https://${value}`;
   return `https://www.google.com/search?q=${encodeURIComponent(value)}`;
 }
-
-export const desktopBrowserChannels = {
-  layout: 'browser:layout',
-  command: 'browser:command',
-  readDownload: 'browser:read-download',
-  state: 'browser:state',
-} as const;
 
 export const desktopBrowserProjectIdSchema = z.uuid();
 export const desktopBrowserRequestIdSchema = z.uuid();
@@ -62,33 +55,6 @@ export const desktopBrowserLayoutSchema = z.strictObject({
   slots: z.array(desktopBrowserSlotSchema).max(MAX_DESKTOP_BROWSER_LIVE_SLOTS).optional(),
 });
 
-export const desktopBrowserCommandSchema = z.discriminatedUnion('action', [
-  z.strictObject({
-    projectId: desktopBrowserProjectIdSchema,
-    action: z.literal(['state', 'reload', 'back', 'forward', 'new-tab', 'open-download-directory']),
-  }),
-  z.strictObject({
-    projectId: desktopBrowserProjectIdSchema,
-    action: z.literal(['take', 'release']),
-    tabId: z.uuid().optional(),
-  }),
-  z.strictObject({
-    projectId: desktopBrowserProjectIdSchema,
-    action: z.literal(['select-tab', 'close-tab']),
-    tabId: z.uuid(),
-  }),
-  z.strictObject({
-    projectId: desktopBrowserProjectIdSchema,
-    action: z.literal(['cancel-download', 'reveal-download', 'open-download']),
-    downloadId: z.uuid(),
-  }),
-  z.strictObject({
-    projectId: desktopBrowserProjectIdSchema,
-    action: z.literal(['navigate', 'open-tab', 'open-external']),
-    url: desktopBrowserUrlSchema,
-  }),
-]);
-
 export const desktopBrowserDownloadSchema = z.strictObject({
   id: z.uuid(),
   filename: z.string(),
@@ -120,7 +86,7 @@ const browserDownloadPreviewTypes = new Map([
 ]);
 
 export function browserDownloadPreviewMime(filename: string): string | undefined {
-  const extension = /\.([^.\/\\]+)$/u.exec(filename)?.[1];
+  const extension = /\.([^./\\]+)$/u.exec(filename)?.[1];
   return extension ? browserDownloadPreviewTypes.get(extension.toLowerCase()) : undefined;
 }
 
@@ -170,21 +136,4 @@ export type DesktopBrowserAccessState = z.infer<typeof desktopBrowserAccessState
 
 export type DesktopBrowserSlot = z.infer<typeof desktopBrowserSlotSchema>;
 export type DesktopBrowserLayout = z.infer<typeof desktopBrowserLayoutSchema>;
-export type DesktopBrowserCommand = z.infer<typeof desktopBrowserCommandSchema>;
-export type DesktopBrowserAction = DesktopBrowserCommand['action'];
 export type DesktopBrowserState = z.infer<typeof desktopBrowserStateSchema>;
-
-export interface DesktopBrowserBridge {
-  layout(
-    projectId: DesktopBrowserLayout['projectId'],
-    bounds: DesktopBrowserLayout['bounds'],
-    slots?: DesktopBrowserLayout['slots'],
-  ): void;
-  command(
-    projectId: DesktopBrowserCommand['projectId'],
-    action: DesktopBrowserAction,
-    value?: string,
-  ): Promise<void>;
-  readDownload(projectId: string, downloadId: string): Promise<DesktopBrowserDownloadPreview>;
-  subscribe(callback: (state: DesktopBrowserState) => void): () => void;
-}

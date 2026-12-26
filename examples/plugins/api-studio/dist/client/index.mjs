@@ -27302,8 +27302,221 @@ function summaryToCollection(summary, indexPayload) {
   };
 }
 
-// examples/plugins/api-studio/src/client/store/actions-collections-and-schemas.ts
-function createCollectionsAndSchemasActions(runtime, hydration) {
+// examples/plugins/api-studio/src/client/store/actions-auth.ts
+function createAuthActions(runtime, hydration) {
+  return {
+    async saveScopeDefaults(target, defaults) {
+      const scopeId = target.kind === "folder" ? target.folderId || "" : target.collectionId;
+      if (!scopeId) return;
+      const extractedScope = extractAuthSecret(defaults.auth);
+      let safeAuth = extractedScope.safeAuth;
+      if (extractedScope.secretValue) {
+        try {
+          await runtime.sdk.worker.call(
+            "secrets.setScopedAuth",
+            { scopeKind: target.kind, scopeId, value: extractedScope.secretValue },
+            { projectId: runtime.getState().projectId }
+          );
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          runtime.sdk.ui.toast({
+            message: `API Studio secret save failed: ${msg}`,
+            tone: "error"
+          });
+          if (safeAuth && safeAuth.type !== "none" && safeAuth.type !== "inherit") {
+            safeAuth = { ...safeAuth, hasStoredSecret: false };
+          }
+        }
+      }
+      const safeDefaults = {
+        ...safeAuth ? { auth: safeAuth } : {},
+        ...defaults.headers ? { headers: defaults.headers } : {},
+        ...defaults.params ? { params: defaults.params } : {},
+        ...defaults.cookies ? { cookies: defaults.cookies } : {}
+      };
+      const now = (/* @__PURE__ */ new Date()).toISOString();
+      if (target.kind === "collection") {
+        const nextCollections = runtime.getState().collections.map(
+          (c) => c.id === target.collectionId ? { ...c, defaults: safeDefaults, updatedAt: now } : c
+        );
+        if (runtime.refs.workerStorageMode === "sqlite") {
+          await runtime.sdk.worker.call(
+            "collections.updateMeta",
+            { collectionId: target.collectionId, defaults: safeDefaults },
+            { projectId: runtime.getState().projectId }
+          );
+        } else {
+          await hydration.syncToWorker(nextCollections);
+        }
+        runtime.setState({
+          collections: nextCollections,
+          activeModal: null,
+          scopeDefaultsTarget: null
+        });
+      } else {
+        let updatedFolders = null;
+        const nextCollections = runtime.getState().collections.map((c) => {
+          if (c.id !== target.collectionId) return c;
+          updatedFolders = c.folders.map(
+            (f) => f.id === target.folderId ? { ...f, defaults: safeDefaults } : f
+          );
+          return { ...c, folders: updatedFolders, updatedAt: now };
+        });
+        if (runtime.refs.workerStorageMode === "sqlite" && updatedFolders) {
+          await runtime.sdk.worker.call(
+            "folders.upsert",
+            { collectionId: target.collectionId, folders: updatedFolders },
+            { projectId: runtime.getState().projectId }
+          );
+        } else {
+          await hydration.syncToWorker(nextCollections);
+        }
+        runtime.setState({
+          collections: nextCollections,
+          activeModal: null,
+          scopeDefaultsTarget: null
+        });
+      }
+      runtime.sdk.ui.toast({
+        message: runtime.getState().locale === "zh" ? "\u5DF2\u4FDD\u5B58\u9ED8\u8BA4\u7EE7\u627F\u914D\u7F6E" : "Saved inherited defaults",
+        tone: "success",
+        durationMs: 2e3
+      });
+    },
+    async fetchOAuth2Token(scopeKind, scopeId, config, grantType = "client_credentials") {
+      const res = await runtime.sdk.worker.call(
+        "oauth2.fetchToken",
+        { scopeKind, scopeId, config, grantType, envId: runtime.getState().activeEnvId },
+        { projectId: runtime.getState().projectId }
+      );
+      if (scopeKind === "endpoint") {
+        const nextTabs = runtime.getState().tabs.map(
+          (t) => t.endpoint.id === scopeId && t.endpoint.auth.type === "oauth2" ? {
+            ...t,
+            endpoint: {
+              ...t.endpoint,
+              auth: {
+                ...t.endpoint.auth,
+                clientSecret: "",
+                hasStoredSecret: res.hasStoredSecret,
+                hasAccessToken: res.hasAccessToken,
+                hasRefreshToken: res.hasRefreshToken,
+                expiresAt: res.expiresAt
+              }
+            }
+          } : t
+        );
+        runtime.setState({ tabs: nextTabs });
+      }
+      return res;
+    },
+    async startOAuth2Pkce(config) {
+      return await runtime.sdk.worker.call(
+        "oauth2.startPkce",
+        { config, envId: runtime.getState().activeEnvId },
+        { projectId: runtime.getState().projectId }
+      );
+    },
+    async pollOAuth2Pkce(sessionId) {
+      return await runtime.sdk.worker.call("oauth2.pollPkce", { sessionId }, { projectId: runtime.getState().projectId });
+    },
+    async exchangeOAuth2Code(scopeKind, scopeId, sessionId, config, codeOrUrl) {
+      const res = await runtime.sdk.worker.call(
+        "oauth2.exchangeCode",
+        { scopeKind, scopeId, sessionId, config, codeOrUrl, envId: runtime.getState().activeEnvId },
+        { projectId: runtime.getState().projectId }
+      );
+      if (scopeKind === "endpoint") {
+        const nextTabs = runtime.getState().tabs.map(
+          (t) => t.endpoint.id === scopeId && t.endpoint.auth.type === "oauth2" ? {
+            ...t,
+            endpoint: {
+              ...t.endpoint,
+              auth: {
+                ...t.endpoint.auth,
+                clientSecret: "",
+                hasStoredSecret: res.hasStoredSecret,
+                hasAccessToken: res.hasAccessToken,
+                hasRefreshToken: res.hasRefreshToken,
+                expiresAt: res.expiresAt
+              }
+            }
+          } : t
+        );
+        runtime.setState({ tabs: nextTabs });
+      }
+      return res;
+    },
+    async clearOAuth2Token(scopeKind, scopeId) {
+      await runtime.sdk.worker.call(
+        "oauth2.clearToken",
+        { scopeKind, scopeId },
+        { projectId: runtime.getState().projectId }
+      );
+      if (scopeKind === "endpoint") {
+        const nextTabs = runtime.getState().tabs.map(
+          (t) => t.endpoint.id === scopeId && t.endpoint.auth.type === "oauth2" ? {
+            ...t,
+            endpoint: {
+              ...t.endpoint,
+              auth: {
+                ...t.endpoint.auth,
+                hasAccessToken: false,
+                hasRefreshToken: false,
+                expiresAt: void 0
+              }
+            }
+          } : t
+        );
+        runtime.setState({ tabs: nextTabs });
+      }
+    },
+    async setActiveEnv(envId) {
+      runtime.setState({ activeEnvId: envId });
+      if (runtime.refs.workerStorageMode === "sqlite") {
+        await runtime.sdk.worker.call(
+          "environments.save",
+          { activeEnvironmentId: envId },
+          { projectId: runtime.getState().projectId }
+        );
+      } else {
+        await hydration.syncToWorker(
+          runtime.getState().collections,
+          runtime.getState().environments,
+          envId
+        );
+      }
+    },
+    async upsertCookie(entry) {
+      const snapshot = await runtime.sdk.worker.call("cookies.upsert", entry, {
+        projectId: runtime.getState().projectId
+      });
+      hydration.applySnapshot(snapshot);
+      await hydration.persistState(snapshot);
+    },
+    async deleteCookie(id) {
+      const snapshot = await runtime.sdk.worker.call(
+        "cookies.delete",
+        { id },
+        { projectId: runtime.getState().projectId }
+      );
+      hydration.applySnapshot(snapshot);
+      await hydration.persistState(snapshot);
+    },
+    async clearCookies(domain) {
+      const snapshot = await runtime.sdk.worker.call(
+        "cookies.clear",
+        domain ? { domain } : {},
+        { projectId: runtime.getState().projectId }
+      );
+      hydration.applySnapshot(snapshot);
+      await hydration.persistState(snapshot);
+    }
+  };
+}
+
+// examples/plugins/api-studio/src/client/store/actions-collections.ts
+function createCollectionsActions(runtime, hydration) {
   return {
     selectCollection(collectionId) {
       if (collectionId === null) {
@@ -27490,274 +27703,6 @@ function createCollectionsAndSchemasActions(runtime, hydration) {
       } else {
         await hydration.syncToWorker(next);
       }
-    },
-    async openSchemaTab(collectionId, schemaId) {
-      const tabId = `schema-tab-${schemaId}`;
-      const existing = runtime.getState().schemaTabs.find((st) => st.tabId === tabId);
-      if (existing) {
-        runtime.setState({ activeSchemaTabId: existing.tabId, batchRun: null });
-        void hydration.ensureSchemaMapLoaded(collectionId);
-        return;
-      }
-      try {
-        const res = await runtime.sdk.worker.call("schemas.get", { schemaId }, { projectId: runtime.getState().projectId });
-        if (!res?.schema) return;
-        const tab = {
-          tabId,
-          collectionId: res.collectionId,
-          model: structuredClone(res.schema),
-          dirty: false
-        };
-        runtime.setState({
-          schemaTabs: [...runtime.getState().schemaTabs.filter((st) => st.tabId !== tabId), tab],
-          activeSchemaTabId: tabId,
-          batchRun: null
-        });
-        void hydration.ensureSchemaMapLoaded(res.collectionId);
-      } catch (err) {
-        runtime.sdk.ui.toast({
-          message: err instanceof Error ? err.message : "Failed to open data model",
-          tone: "error"
-        });
-      }
-    },
-    async jumpToSchemaByName(collectionId, schemaName) {
-      const targetColId = collectionId || runtime.getState().activeCollectionId || runtime.getState().collections[0]?.id;
-      if (!targetColId || !schemaName.trim()) return;
-      let list = runtime.getState().schemasByCollection[targetColId];
-      if (!list) {
-        try {
-          const res = await runtime.sdk.worker.call(
-            "schemas.list",
-            { collectionId: targetColId },
-            { projectId: runtime.getState().projectId }
-          );
-          list = res?.schemas ?? [];
-          runtime.setState({
-            schemasByCollection: { ...runtime.getState().schemasByCollection, [targetColId]: list }
-          });
-        } catch {
-          list = [];
-        }
-      }
-      const match = list.find((s) => s.name === schemaName);
-      if (match) {
-        await runtime.getActions().openSchemaTab(targetColId, match.id);
-      } else {
-        runtime.sdk.ui.toast({ message: `Data model "${schemaName}" not found`, tone: "warning" });
-      }
-    },
-    async createNewSchema(collectionId, name, folderPath, initialSchema) {
-      const cleanName = name.trim();
-      if (!collectionId || !cleanName) return null;
-      const model = createEmptyDataModel(collectionId, {
-        name: cleanName,
-        ...folderPath?.trim() ? { folderPath: folderPath.trim() } : {},
-        ...initialSchema ? { schema: initialSchema } : {}
-      });
-      try {
-        const res = await runtime.sdk.worker.call(
-          "schemas.upsert",
-          { collectionId, schema: model },
-          { projectId: runtime.getState().projectId }
-        );
-        const tabId = `schema-tab-${model.id}`;
-        const tab = {
-          tabId,
-          collectionId,
-          model: structuredClone(model),
-          dirty: false
-        };
-        runtime.setState({
-          schemasByCollection: {
-            ...runtime.getState().schemasByCollection,
-            [collectionId]: res?.index?.schemas ?? [
-              ...runtime.getState().schemasByCollection[collectionId] ?? [],
-              {
-                id: model.id,
-                collectionId,
-                name: model.name,
-                ...model.folderPath ? { folderPath: model.folderPath } : {},
-                rootType: inferSchemaRootType(model.schema),
-                updatedAt: model.updatedAt
-              }
-            ]
-          },
-          schemaMapByCollection: res?.schemaMap ? { ...runtime.getState().schemaMapByCollection, [collectionId]: res.schemaMap } : runtime.getState().schemaMapByCollection,
-          schemaTabs: [...runtime.getState().schemaTabs, tab],
-          activeSchemaTabId: tabId,
-          batchRun: null
-        });
-        runtime.refs.loadedSchemaMapIds.add(collectionId);
-        return model;
-      } catch (err) {
-        runtime.sdk.ui.toast({
-          message: err instanceof Error ? err.message : "Failed to create data model",
-          tone: "error"
-        });
-        return null;
-      }
-    },
-    updateActiveSchema(updater) {
-      if (!runtime.getState().activeSchemaTabId) return;
-      const nextTabs = runtime.getState().schemaTabs.map(
-        (tab) => tab.tabId === runtime.getState().activeSchemaTabId ? { ...tab, model: updater(tab.model), dirty: true } : tab
-      );
-      runtime.setState({ schemaTabs: nextTabs });
-    },
-    async saveActiveSchema() {
-      const tab = runtime.getState().schemaTabs.find((st) => st.tabId === runtime.getState().activeSchemaTabId);
-      if (!tab) return;
-      const updatedModel = {
-        ...tab.model,
-        name: tab.model.name.trim() || "UntitledModel",
-        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-      };
-      runtime.setState({
-        schemaTabs: runtime.getState().schemaTabs.map((st) => st.tabId === tab.tabId ? { ...st, saving: true } : st)
-      });
-      try {
-        const res = await runtime.sdk.worker.call(
-          "schemas.upsert",
-          { collectionId: tab.collectionId, schema: updatedModel },
-          { projectId: runtime.getState().projectId }
-        );
-        const renamedFrom = res?.renamedFrom;
-        const rewriteEp = (ep) => {
-          if (!renamedFrom) return ep;
-          const rReq = ep.requestSchema ? rewriteSchemaRefs(ep.requestSchema, renamedFrom, updatedModel.name) : null;
-          const rRes = ep.responseSchema ? rewriteSchemaRefs(ep.responseSchema, renamedFrom, updatedModel.name) : null;
-          const rDoc = ep.docMeta ? rewriteSchemaRefs(ep.docMeta, renamedFrom, updatedModel.name) : null;
-          if (!rReq?.changed && !rRes?.changed && !rDoc?.changed) return ep;
-          return {
-            ...ep,
-            ...rReq?.changed ? { requestSchema: rReq.value } : {},
-            ...rRes?.changed ? { responseSchema: rRes.value } : {},
-            ...rDoc?.changed ? { docMeta: rDoc.value } : {}
-          };
-        };
-        const nextSchemaTabs = runtime.getState().schemaTabs.map((st) => {
-          if (st.tabId === tab.tabId) {
-            return { ...st, model: structuredClone(updatedModel), dirty: false, saving: false };
-          }
-          if (renamedFrom && st.collectionId === tab.collectionId) {
-            const rw = rewriteSchemaRefs(st.model.schema, renamedFrom, updatedModel.name);
-            if (rw.changed) {
-              return { ...st, model: { ...st.model, schema: rw.value } };
-            }
-          }
-          return st;
-        });
-        const nextTabs = renamedFrom ? runtime.getState().tabs.map(
-          (t) => t.collectionId === tab.collectionId ? { ...t, endpoint: rewriteEp(t.endpoint) } : t
-        ) : runtime.getState().tabs;
-        const nextCols = renamedFrom ? runtime.getState().collections.map(
-          (c) => c.id === tab.collectionId ? { ...c, endpoints: c.endpoints.map(rewriteEp) } : c
-        ) : runtime.getState().collections;
-        runtime.setState({
-          schemaTabs: nextSchemaTabs,
-          tabs: nextTabs,
-          collections: nextCols,
-          schemasByCollection: res?.index?.schemas ? { ...runtime.getState().schemasByCollection, [tab.collectionId]: res.index.schemas } : runtime.getState().schemasByCollection,
-          schemaMapByCollection: res?.schemaMap ? { ...runtime.getState().schemaMapByCollection, [tab.collectionId]: res.schemaMap } : runtime.getState().schemaMapByCollection
-        });
-        runtime.refs.loadedSchemaMapIds.add(tab.collectionId);
-        if (res?.renamedFrom && ((res.rewrittenEndpoints ?? 0) > 0 || (res.rewrittenSchemas ?? 0) > 0)) {
-          runtime.refs.hydratedEndpointIds.clear();
-          runtime.sdk.ui.toast({
-            message: `Saved "${updatedModel.name}" and updated ${(res.rewrittenEndpoints ?? 0) + (res.rewrittenSchemas ?? 0)} $ref(s)`,
-            tone: "success"
-          });
-        } else {
-          runtime.sdk.ui.toast({
-            message: `Saved "${updatedModel.name}"`,
-            tone: "success",
-            durationMs: 2e3
-          });
-        }
-      } catch (err) {
-        runtime.setState({
-          schemaTabs: runtime.getState().schemaTabs.map((st) => st.tabId === tab.tabId ? { ...st, saving: false } : st)
-        });
-        runtime.sdk.ui.toast({
-          message: err instanceof Error ? err.message : "Failed to save data model",
-          tone: "error"
-        });
-      }
-    },
-    async deleteSchema(collectionId, schemaId) {
-      try {
-        const res = await runtime.sdk.worker.call(
-          "schemas.delete",
-          { collectionId, schemaId },
-          { projectId: runtime.getState().projectId }
-        );
-        const targetTabId = `schema-tab-${schemaId}`;
-        const nextSchemaTabs = runtime.getState().schemaTabs.filter((st) => st.tabId !== targetTabId);
-        const nextActiveSchemaTabId = runtime.getState().activeSchemaTabId === targetTabId ? nextSchemaTabs[nextSchemaTabs.length - 1]?.tabId ?? null : runtime.getState().activeSchemaTabId;
-        runtime.setState({
-          schemaTabs: nextSchemaTabs,
-          activeSchemaTabId: nextActiveSchemaTabId,
-          schemasByCollection: res?.index?.schemas ? { ...runtime.getState().schemasByCollection, [collectionId]: res.index.schemas } : {
-            ...runtime.getState().schemasByCollection,
-            [collectionId]: (runtime.getState().schemasByCollection[collectionId] ?? []).filter(
-              (s) => s.id !== schemaId
-            )
-          },
-          schemaMapByCollection: res?.schemaMap ? { ...runtime.getState().schemaMapByCollection, [collectionId]: res.schemaMap } : runtime.getState().schemaMapByCollection
-        });
-        runtime.sdk.ui.toast({ message: "Data model deleted", tone: "info" });
-      } catch (err) {
-        runtime.sdk.ui.toast({
-          message: err instanceof Error ? err.message : "Failed to delete data model",
-          tone: "error"
-        });
-      }
-    },
-    async duplicateSchema(collectionId, schemaId) {
-      try {
-        const res = await runtime.sdk.worker.call("schemas.get", { schemaId }, { projectId: runtime.getState().projectId });
-        if (!res?.schema) return;
-        const existingNames = new Set(
-          (runtime.getState().schemasByCollection[collectionId] ?? []).map((s) => s.name)
-        );
-        let candidate = `${res.schema.name}Copy`;
-        let counter = 2;
-        while (existingNames.has(candidate)) {
-          candidate = `${res.schema.name}Copy${counter++}`;
-        }
-        await runtime.getActions().createNewSchema(
-          collectionId,
-          candidate,
-          res.schema.folderPath,
-          structuredClone(res.schema.schema)
-        );
-      } catch (err) {
-        runtime.sdk.ui.toast({
-          message: err instanceof Error ? err.message : "Failed to duplicate data model",
-          tone: "error"
-        });
-      }
-    },
-    async loadSchemaUsages(collectionId, schemaName) {
-      try {
-        const res = await runtime.sdk.worker.call(
-          "schemas.usages",
-          { collectionId, name: schemaName },
-          { projectId: runtime.getState().projectId }
-        );
-        return res?.usages ?? [];
-      } catch {
-        return [];
-      }
-    },
-    selectSchemaTab(tabId) {
-      runtime.setState({ activeSchemaTabId: tabId, batchRun: null });
-    },
-    closeSchemaTab(tabId) {
-      const nextSchemaTabs = runtime.getState().schemaTabs.filter((st) => st.tabId !== tabId);
-      const nextActiveSchemaTabId = runtime.getState().activeSchemaTabId === tabId ? nextSchemaTabs[nextSchemaTabs.length - 1]?.tabId ?? null : runtime.getState().activeSchemaTabId;
-      runtime.setState({ schemaTabs: nextSchemaTabs, activeSchemaTabId: nextActiveSchemaTabId });
     }
   };
 }
@@ -27822,240 +27767,9 @@ function deleteEndpointCase(existing, caseId) {
   return existing.filter((c) => c.id !== caseId);
 }
 
-// examples/plugins/api-studio/src/client/store/actions-endpoints-and-auth.ts
-function createEndpointsAndAuthActions(runtime, hydration) {
+// examples/plugins/api-studio/src/client/store/actions-endpoints.ts
+function createEndpointsActions(runtime, hydration) {
   return {
-    setLocale(locale) {
-      runtime.setState({ locale });
-    },
-    toggleSidebar() {
-      runtime.setState({ sidebarCollapsed: !runtime.getState().sidebarCollapsed });
-    },
-    setSidebarMode(mode) {
-      runtime.setState({ sidebarMode: mode });
-    },
-    setViewMode(mode) {
-      const nextTabs = runtime.getState().activeTabId ? runtime.getState().tabs.map(
-        (tab) => tab.tabId === runtime.getState().activeTabId ? { ...tab, subView: mode } : tab
-      ) : runtime.getState().tabs;
-      runtime.setState({ viewMode: mode, tabs: nextTabs });
-    },
-    setTabSubView(tabId, subView) {
-      const nextTabs = runtime.getState().tabs.map((tab) => tab.tabId === tabId ? { ...tab, subView } : tab);
-      const nextViewMode = tabId === runtime.getState().activeTabId && (subView === "doc" || subView === "debug") ? subView : runtime.getState().viewMode;
-      runtime.setState({ tabs: nextTabs, viewMode: nextViewMode });
-    },
-    toggleTryItDrawer(open) {
-      runtime.setState({
-        tryItDrawerOpen: typeof open === "boolean" ? open : !runtime.getState().tryItDrawerOpen
-      });
-    },
-    toggleSplitDirection() {
-      runtime.setState({
-        splitDirection: runtime.getState().splitDirection === "vertical" ? "horizontal" : "vertical"
-      });
-    },
-    setSplitRatio(ratio) {
-      const clamped = Math.max(0.2, Math.min(0.8, Number.isFinite(ratio) ? ratio : 0.5));
-      runtime.setState({ splitRatio: clamped });
-    },
-    setActiveModal(modal) {
-      runtime.setState({
-        activeModal: modal,
-        exportCollectionId: modal === "export-collection" ? runtime.getState().exportCollectionId : null
-      });
-    },
-    openExportCollectionModal(collectionId) {
-      runtime.setState({ activeModal: "export-collection", exportCollectionId: collectionId });
-    },
-    openScopeDefaultsModal(target) {
-      runtime.setState({ activeModal: "scope-defaults", scopeDefaultsTarget: target });
-    },
-    openDatasetRunModal(target) {
-      runtime.setState({ activeModal: "run-dataset", datasetRunTarget: target });
-    },
-    async saveScopeDefaults(target, defaults) {
-      const scopeId = target.kind === "folder" ? target.folderId || "" : target.collectionId;
-      if (!scopeId) return;
-      const extractedScope = extractAuthSecret(defaults.auth);
-      let safeAuth = extractedScope.safeAuth;
-      if (extractedScope.secretValue) {
-        try {
-          await runtime.sdk.worker.call(
-            "secrets.setScopedAuth",
-            { scopeKind: target.kind, scopeId, value: extractedScope.secretValue },
-            { projectId: runtime.getState().projectId }
-          );
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err);
-          runtime.sdk.ui.toast({
-            message: `API Studio secret save failed: ${msg}`,
-            tone: "error"
-          });
-          if (safeAuth && safeAuth.type !== "none" && safeAuth.type !== "inherit") {
-            safeAuth = { ...safeAuth, hasStoredSecret: false };
-          }
-        }
-      }
-      const safeDefaults = {
-        ...safeAuth ? { auth: safeAuth } : {},
-        ...defaults.headers ? { headers: defaults.headers } : {},
-        ...defaults.params ? { params: defaults.params } : {},
-        ...defaults.cookies ? { cookies: defaults.cookies } : {}
-      };
-      const now = (/* @__PURE__ */ new Date()).toISOString();
-      if (target.kind === "collection") {
-        const nextCollections = runtime.getState().collections.map(
-          (c) => c.id === target.collectionId ? { ...c, defaults: safeDefaults, updatedAt: now } : c
-        );
-        if (runtime.refs.workerStorageMode === "sqlite") {
-          await runtime.sdk.worker.call(
-            "collections.updateMeta",
-            { collectionId: target.collectionId, defaults: safeDefaults },
-            { projectId: runtime.getState().projectId }
-          );
-        } else {
-          await hydration.syncToWorker(nextCollections);
-        }
-        runtime.setState({
-          collections: nextCollections,
-          activeModal: null,
-          scopeDefaultsTarget: null
-        });
-      } else {
-        let updatedFolders = null;
-        const nextCollections = runtime.getState().collections.map((c) => {
-          if (c.id !== target.collectionId) return c;
-          updatedFolders = c.folders.map(
-            (f) => f.id === target.folderId ? { ...f, defaults: safeDefaults } : f
-          );
-          return { ...c, folders: updatedFolders, updatedAt: now };
-        });
-        if (runtime.refs.workerStorageMode === "sqlite" && updatedFolders) {
-          await runtime.sdk.worker.call(
-            "folders.upsert",
-            { collectionId: target.collectionId, folders: updatedFolders },
-            { projectId: runtime.getState().projectId }
-          );
-        } else {
-          await hydration.syncToWorker(nextCollections);
-        }
-        runtime.setState({
-          collections: nextCollections,
-          activeModal: null,
-          scopeDefaultsTarget: null
-        });
-      }
-      runtime.sdk.ui.toast({
-        message: runtime.getState().locale === "zh" ? "\u5DF2\u4FDD\u5B58\u9ED8\u8BA4\u7EE7\u627F\u914D\u7F6E" : "Saved inherited defaults",
-        tone: "success",
-        durationMs: 2e3
-      });
-    },
-    async fetchOAuth2Token(scopeKind, scopeId, config, grantType = "client_credentials") {
-      const res = await runtime.sdk.worker.call(
-        "oauth2.fetchToken",
-        { scopeKind, scopeId, config, grantType, envId: runtime.getState().activeEnvId },
-        { projectId: runtime.getState().projectId }
-      );
-      if (scopeKind === "endpoint") {
-        const nextTabs = runtime.getState().tabs.map(
-          (t) => t.endpoint.id === scopeId && t.endpoint.auth.type === "oauth2" ? {
-            ...t,
-            endpoint: {
-              ...t.endpoint,
-              auth: {
-                ...t.endpoint.auth,
-                clientSecret: "",
-                hasStoredSecret: res.hasStoredSecret,
-                hasAccessToken: res.hasAccessToken,
-                hasRefreshToken: res.hasRefreshToken,
-                expiresAt: res.expiresAt
-              }
-            }
-          } : t
-        );
-        runtime.setState({ tabs: nextTabs });
-      }
-      return res;
-    },
-    async startOAuth2Pkce(config) {
-      return await runtime.sdk.worker.call(
-        "oauth2.startPkce",
-        { config, envId: runtime.getState().activeEnvId },
-        { projectId: runtime.getState().projectId }
-      );
-    },
-    async pollOAuth2Pkce(sessionId) {
-      return await runtime.sdk.worker.call("oauth2.pollPkce", { sessionId }, { projectId: runtime.getState().projectId });
-    },
-    async exchangeOAuth2Code(scopeKind, scopeId, sessionId, config, codeOrUrl) {
-      const res = await runtime.sdk.worker.call(
-        "oauth2.exchangeCode",
-        { scopeKind, scopeId, sessionId, config, codeOrUrl, envId: runtime.getState().activeEnvId },
-        { projectId: runtime.getState().projectId }
-      );
-      if (scopeKind === "endpoint") {
-        const nextTabs = runtime.getState().tabs.map(
-          (t) => t.endpoint.id === scopeId && t.endpoint.auth.type === "oauth2" ? {
-            ...t,
-            endpoint: {
-              ...t.endpoint,
-              auth: {
-                ...t.endpoint.auth,
-                clientSecret: "",
-                hasStoredSecret: res.hasStoredSecret,
-                hasAccessToken: res.hasAccessToken,
-                hasRefreshToken: res.hasRefreshToken,
-                expiresAt: res.expiresAt
-              }
-            }
-          } : t
-        );
-        runtime.setState({ tabs: nextTabs });
-      }
-      return res;
-    },
-    async clearOAuth2Token(scopeKind, scopeId) {
-      await runtime.sdk.worker.call(
-        "oauth2.clearToken",
-        { scopeKind, scopeId },
-        { projectId: runtime.getState().projectId }
-      );
-      if (scopeKind === "endpoint") {
-        const nextTabs = runtime.getState().tabs.map(
-          (t) => t.endpoint.id === scopeId && t.endpoint.auth.type === "oauth2" ? {
-            ...t,
-            endpoint: {
-              ...t.endpoint,
-              auth: {
-                ...t.endpoint.auth,
-                hasAccessToken: false,
-                hasRefreshToken: false,
-                expiresAt: void 0
-              }
-            }
-          } : t
-        );
-        runtime.setState({ tabs: nextTabs });
-      }
-    },
-    async setActiveEnv(envId) {
-      runtime.setState({ activeEnvId: envId });
-      if (runtime.refs.workerStorageMode === "sqlite") {
-        await runtime.sdk.worker.call(
-          "environments.save",
-          { activeEnvironmentId: envId },
-          { projectId: runtime.getState().projectId }
-        );
-      } else {
-        await hydration.syncToWorker(
-          runtime.getState().collections,
-          runtime.getState().environments,
-          envId
-        );
-      }
-    },
     openEndpointTab(collectionId, endpoint) {
       const existing = runtime.getState().tabs.find((t) => t.endpoint.id === endpoint.id && !t.activeCaseId);
       if (existing) {
@@ -28508,37 +28222,226 @@ function createEndpointsAndAuthActions(runtime, hydration) {
         } : t
       );
       runtime.setState({ tabs: nextTabs, activeTabId: baseTabId });
+    }
+  };
+}
+
+// examples/plugins/api-studio/src/client/store/actions-import.ts
+function createImportActions(runtime, hydration) {
+  return {
+    async previewImportRawText(content, origin = "import") {
+      return runtime.sdk.worker.call(
+        "import.previewParse",
+        { content, origin },
+        { projectId: runtime.getState().projectId }
+      );
     },
-    async upsertCookie(entry) {
-      const snapshot = await runtime.sdk.worker.call("cookies.upsert", entry, {
+    async previewImportFromUrl(url) {
+      const trimmed = url.trim();
+      if (!trimmed) {
+        throw new Error("Please enter a valid http(s) OpenAPI, Swagger, or Postman URL.");
+      }
+      return runtime.sdk.worker.call(
+        "import.previewUrl",
+        { url: trimmed },
+        { projectId: runtime.getState().projectId }
+      );
+    },
+    async importRawText(content, origin = "import", selectedKeys) {
+      const res = await runtime.sdk.worker.call(
+        "import.parse",
+        {
+          content,
+          origin,
+          ...selectedKeys ? { selectedKeys } : {}
+        },
+        { projectId: runtime.getState().projectId }
+      );
+      if (res.kind === "curl") {
+        runtime.getActions().openScratchTab(res.endpoint);
+        return { message: `Imported cURL: ${res.endpoint.method} ${res.endpoint.name}` };
+      }
+      let firstEp;
+      const compactRes = res;
+      if (runtime.refs.workerStorageMode === "sqlite" && Array.isArray(compactRes.collections)) {
+        const projected = hydration.applyCompactCollectionUpdate(
+          compactRes.collections,
+          compactRes.collectionIndex,
+          res.collectionId
+        );
+        hydration.applySnapshot(res.snapshot, { preserveCollections: true });
+        firstEp = projected.find((c) => c.id === res.collectionId)?.endpoints[0];
+      } else {
+        hydration.applySnapshot(res.snapshot);
+        runtime.setState({ activeCollectionId: res.collectionId });
+        await hydration.persistState(res.snapshot);
+        firstEp = res.snapshot.collections?.find((c) => c.id === res.collectionId)?.endpoints[0];
+      }
+      if (firstEp) {
+        runtime.getActions().openEndpointTab(res.collectionId, firstEp);
+        if (res.kind === "openapi") {
+          runtime.setState({ viewMode: "doc", tryItDrawerOpen: true });
+        }
+      }
+      return {
+        message: `Imported ${res.collectionName}: +${res.added} new, ${res.updated} updated`
+      };
+    },
+    async importFromUrl(url) {
+      const trimmed = url.trim();
+      if (!trimmed) {
+        throw new Error("Please enter a valid http(s) OpenAPI, Swagger, or Postman URL.");
+      }
+      const res = await runtime.sdk.worker.call("import.fetchUrl", { url: trimmed }, { projectId: runtime.getState().projectId });
+      let firstEp;
+      const compactRes = res;
+      if (runtime.refs.workerStorageMode === "sqlite" && Array.isArray(compactRes.collections)) {
+        const projected = hydration.applyCompactCollectionUpdate(
+          compactRes.collections,
+          compactRes.collectionIndex,
+          res.collectionId
+        );
+        hydration.applySnapshot(res.snapshot, { preserveCollections: true });
+        firstEp = projected.find((c) => c.id === res.collectionId)?.endpoints[0];
+      } else {
+        hydration.applySnapshot(res.snapshot);
+        runtime.setState({ activeCollectionId: res.collectionId });
+        await hydration.persistState(res.snapshot);
+        firstEp = res.snapshot.collections?.find((c) => c.id === res.collectionId)?.endpoints[0];
+      }
+      if (firstEp) {
+        runtime.getActions().openEndpointTab(res.collectionId, firstEp);
+        if (res.kind === "openapi") {
+          runtime.setState({ viewMode: "doc", tryItDrawerOpen: true });
+        }
+      }
+      return {
+        message: `Imported ${res.collectionName}: +${res.added} new, ${res.updated} updated`
+      };
+    },
+    async importHubOfficialSpec(templateId, options) {
+      const id = templateId.trim();
+      if (!id) {
+        throw new Error("Hub template ID is required.");
+      }
+      const startProjectId = runtime.getState().projectId;
+      const useCompact = runtime.refs.workerStorageMode === "sqlite";
+      const res = await runtime.sdk.worker.call(
+        "hub.importOfficialSpec",
+        {
+          templateId: id,
+          ...options?.forceRefresh ? { forceRefresh: true } : {},
+          ...useCompact ? { compactResponse: true } : {}
+        },
+        { projectId: startProjectId }
+      );
+      if (runtime.getState().projectId !== startProjectId) {
+        return {
+          message: `Imported ${res.collectionName}: ${res.endpointCount} endpoints (${res.folderCount} groups)`,
+          cached: res.cached,
+          endpointCount: res.endpointCount,
+          folderCount: res.folderCount
+        };
+      }
+      let firstEp;
+      if (useCompact && res.collections) {
+        hydration.applyCompactCollectionUpdate(
+          res.collections,
+          res.collectionIndex,
+          res.collectionId
+        );
+        firstEp = runtime.getState().collections.find((c) => c.id === res.collectionId)?.endpoints[0];
+      } else if (res.snapshot) {
+        hydration.applySnapshot(res.snapshot);
+        runtime.setState({ activeCollectionId: res.collectionId });
+        await hydration.persistState(res.snapshot);
+        firstEp = res.snapshot.collections.find((c) => c.id === res.collectionId)?.endpoints[0];
+      }
+      if (firstEp) {
+        runtime.getActions().openEndpointTab(res.collectionId, firstEp);
+        if (res.kind === "openapi") {
+          runtime.setState({ viewMode: "doc", tryItDrawerOpen: true });
+        }
+      }
+      return {
+        message: `Imported ${res.collectionName}: ${res.endpointCount} endpoints (${res.folderCount} groups)${res.cached ? " [cached]" : ""}`,
+        cached: res.cached,
+        endpointCount: res.endpointCount,
+        folderCount: res.folderCount
+      };
+    },
+    async scanWorkspace() {
+      const res = await runtime.sdk.worker.call("workspace.scan", {}, { projectId: runtime.getState().projectId });
+      if (runtime.refs.workerStorageMode === "sqlite" && Array.isArray(res.collections)) {
+        hydration.applyCompactCollectionUpdate(res.collections, res.activeCollectionIndex);
+        hydration.applySnapshot(res.snapshot, { preserveCollections: true });
+      } else {
+        hydration.applySnapshot(res.snapshot);
+        await hydration.persistState(res.snapshot);
+      }
+      return {
+        message: `Scanned ${res.discoveredFiles.length} specs (+${res.added} new, ${res.updated} updated, ${res.cliTools.length} CLI configs)`
+      };
+    },
+    async saveEnvironments(envs, activeId) {
+      runtime.setState({ environments: envs, activeEnvId: activeId });
+      if (runtime.refs.workerStorageMode === "sqlite") {
+        await runtime.sdk.worker.call(
+          "environments.save",
+          { environments: stripSecretsFromEnvs(envs), activeEnvironmentId: activeId },
+          { projectId: runtime.getState().projectId }
+        );
+      } else {
+        await hydration.syncToWorker(runtime.getState().collections, envs, activeId);
+      }
+    },
+    async setEnvSecret(envId, key, value) {
+      const snapshot = await runtime.sdk.worker.call(
+        "env.setSecret",
+        { envId, key, value },
+        { projectId: runtime.getState().projectId }
+      );
+      hydration.applySnapshot(snapshot);
+      await hydration.persistState(snapshot);
+    },
+    async deleteEnvSecret(envId, key) {
+      const snapshot = await runtime.sdk.worker.call(
+        "env.deleteSecret",
+        { envId, key },
+        { projectId: runtime.getState().projectId }
+      );
+      hydration.applySnapshot(snapshot);
+      await hydration.persistState(snapshot);
+    },
+    async saveApifoxConfig(cfg) {
+      const snapshot = await runtime.sdk.worker.call("apifox.setConfig", cfg, {
         projectId: runtime.getState().projectId
       });
       hydration.applySnapshot(snapshot);
       await hydration.persistState(snapshot);
     },
-    async deleteCookie(id) {
-      const snapshot = await runtime.sdk.worker.call(
-        "cookies.delete",
-        { id },
-        { projectId: runtime.getState().projectId }
-      );
-      hydration.applySnapshot(snapshot);
-      await hydration.persistState(snapshot);
-    },
-    async clearCookies(domain) {
-      const snapshot = await runtime.sdk.worker.call(
-        "cookies.clear",
-        domain ? { domain } : {},
-        { projectId: runtime.getState().projectId }
-      );
-      hydration.applySnapshot(snapshot);
-      await hydration.persistState(snapshot);
+    async syncApifox() {
+      const res = await runtime.sdk.worker.call("apifox.sync", {}, { projectId: runtime.getState().projectId });
+      if (runtime.refs.workerStorageMode === "sqlite" && Array.isArray(res.collections)) {
+        hydration.applyCompactCollectionUpdate(
+          res.collections,
+          res.collectionIndex,
+          res.collectionId
+        );
+        hydration.applySnapshot(res.snapshot, { preserveCollections: true });
+      } else {
+        hydration.applySnapshot(res.snapshot);
+        await hydration.persistState(res.snapshot);
+      }
+      return {
+        message: `Synced Apifox "${res.collectionName}": +${res.added} new, ${res.updated} updated`
+      };
     }
   };
 }
 
-// examples/plugins/api-studio/src/client/store/actions-realtime-and-mock.ts
-function createRealtimeAndMockActions(runtime, hydration) {
+// examples/plugins/api-studio/src/client/store/actions-mock.ts
+function createMockActions(runtime) {
   return {
     async startMockServer(port) {
       const mock = await runtime.sdk.worker.call(
@@ -28594,7 +28497,13 @@ function createRealtimeAndMockActions(runtime, hydration) {
         tone: "success",
         durationMs: 2500
       });
-    },
+    }
+  };
+}
+
+// examples/plugins/api-studio/src/client/store/actions-realtime.ts
+function createRealtimeActions(runtime, hydration) {
+  return {
     async wsConnect(opts) {
       const next = await runtime.sdk.worker.call(
         "ws.connect",
@@ -28917,8 +28826,8 @@ function createRealtimeAndMockActions(runtime, hydration) {
   };
 }
 
-// examples/plugins/api-studio/src/client/store/actions-requests-and-import.ts
-function createRequestsAndImportActions(runtime, hydration) {
+// examples/plugins/api-studio/src/client/store/actions-requests.ts
+function createRequestsActions(runtime, hydration) {
   return {
     async runLoadTest(config) {
       const tab = runtime.getState().tabs.find((t) => t.tabId === runtime.getState().activeTabId);
@@ -29010,214 +28919,6 @@ function createRequestsAndImportActions(runtime, hydration) {
           )
         });
       }
-    },
-    async previewImportRawText(content, origin = "import") {
-      return runtime.sdk.worker.call(
-        "import.previewParse",
-        { content, origin },
-        { projectId: runtime.getState().projectId }
-      );
-    },
-    async previewImportFromUrl(url) {
-      const trimmed = url.trim();
-      if (!trimmed) {
-        throw new Error("Please enter a valid http(s) OpenAPI, Swagger, or Postman URL.");
-      }
-      return runtime.sdk.worker.call(
-        "import.previewUrl",
-        { url: trimmed },
-        { projectId: runtime.getState().projectId }
-      );
-    },
-    async importRawText(content, origin = "import", selectedKeys) {
-      const res = await runtime.sdk.worker.call(
-        "import.parse",
-        {
-          content,
-          origin,
-          ...selectedKeys ? { selectedKeys } : {}
-        },
-        { projectId: runtime.getState().projectId }
-      );
-      if (res.kind === "curl") {
-        runtime.getActions().openScratchTab(res.endpoint);
-        return { message: `Imported cURL: ${res.endpoint.method} ${res.endpoint.name}` };
-      }
-      let firstEp;
-      const compactRes = res;
-      if (runtime.refs.workerStorageMode === "sqlite" && Array.isArray(compactRes.collections)) {
-        const projected = hydration.applyCompactCollectionUpdate(
-          compactRes.collections,
-          compactRes.collectionIndex,
-          res.collectionId
-        );
-        hydration.applySnapshot(res.snapshot, { preserveCollections: true });
-        firstEp = projected.find((c) => c.id === res.collectionId)?.endpoints[0];
-      } else {
-        hydration.applySnapshot(res.snapshot);
-        runtime.setState({ activeCollectionId: res.collectionId });
-        await hydration.persistState(res.snapshot);
-        firstEp = res.snapshot.collections?.find((c) => c.id === res.collectionId)?.endpoints[0];
-      }
-      if (firstEp) {
-        runtime.getActions().openEndpointTab(res.collectionId, firstEp);
-        if (res.kind === "openapi") {
-          runtime.setState({ viewMode: "doc", tryItDrawerOpen: true });
-        }
-      }
-      return {
-        message: `Imported ${res.collectionName}: +${res.added} new, ${res.updated} updated`
-      };
-    },
-    async importFromUrl(url) {
-      const trimmed = url.trim();
-      if (!trimmed) {
-        throw new Error("Please enter a valid http(s) OpenAPI, Swagger, or Postman URL.");
-      }
-      const res = await runtime.sdk.worker.call("import.fetchUrl", { url: trimmed }, { projectId: runtime.getState().projectId });
-      let firstEp;
-      const compactRes = res;
-      if (runtime.refs.workerStorageMode === "sqlite" && Array.isArray(compactRes.collections)) {
-        const projected = hydration.applyCompactCollectionUpdate(
-          compactRes.collections,
-          compactRes.collectionIndex,
-          res.collectionId
-        );
-        hydration.applySnapshot(res.snapshot, { preserveCollections: true });
-        firstEp = projected.find((c) => c.id === res.collectionId)?.endpoints[0];
-      } else {
-        hydration.applySnapshot(res.snapshot);
-        runtime.setState({ activeCollectionId: res.collectionId });
-        await hydration.persistState(res.snapshot);
-        firstEp = res.snapshot.collections?.find((c) => c.id === res.collectionId)?.endpoints[0];
-      }
-      if (firstEp) {
-        runtime.getActions().openEndpointTab(res.collectionId, firstEp);
-        if (res.kind === "openapi") {
-          runtime.setState({ viewMode: "doc", tryItDrawerOpen: true });
-        }
-      }
-      return {
-        message: `Imported ${res.collectionName}: +${res.added} new, ${res.updated} updated`
-      };
-    },
-    async importHubOfficialSpec(templateId, options) {
-      const id = templateId.trim();
-      if (!id) {
-        throw new Error("Hub template ID is required.");
-      }
-      const startProjectId = runtime.getState().projectId;
-      const useCompact = runtime.refs.workerStorageMode === "sqlite";
-      const res = await runtime.sdk.worker.call(
-        "hub.importOfficialSpec",
-        {
-          templateId: id,
-          ...options?.forceRefresh ? { forceRefresh: true } : {},
-          ...useCompact ? { compactResponse: true } : {}
-        },
-        { projectId: startProjectId }
-      );
-      if (runtime.getState().projectId !== startProjectId) {
-        return {
-          message: `Imported ${res.collectionName}: ${res.endpointCount} endpoints (${res.folderCount} groups)`,
-          cached: res.cached,
-          endpointCount: res.endpointCount,
-          folderCount: res.folderCount
-        };
-      }
-      let firstEp;
-      if (useCompact && res.collections) {
-        hydration.applyCompactCollectionUpdate(
-          res.collections,
-          res.collectionIndex,
-          res.collectionId
-        );
-        firstEp = runtime.getState().collections.find((c) => c.id === res.collectionId)?.endpoints[0];
-      } else if (res.snapshot) {
-        hydration.applySnapshot(res.snapshot);
-        runtime.setState({ activeCollectionId: res.collectionId });
-        await hydration.persistState(res.snapshot);
-        firstEp = res.snapshot.collections.find((c) => c.id === res.collectionId)?.endpoints[0];
-      }
-      if (firstEp) {
-        runtime.getActions().openEndpointTab(res.collectionId, firstEp);
-        if (res.kind === "openapi") {
-          runtime.setState({ viewMode: "doc", tryItDrawerOpen: true });
-        }
-      }
-      return {
-        message: `Imported ${res.collectionName}: ${res.endpointCount} endpoints (${res.folderCount} groups)${res.cached ? " [cached]" : ""}`,
-        cached: res.cached,
-        endpointCount: res.endpointCount,
-        folderCount: res.folderCount
-      };
-    },
-    async scanWorkspace() {
-      const res = await runtime.sdk.worker.call("workspace.scan", {}, { projectId: runtime.getState().projectId });
-      if (runtime.refs.workerStorageMode === "sqlite" && Array.isArray(res.collections)) {
-        hydration.applyCompactCollectionUpdate(res.collections, res.activeCollectionIndex);
-        hydration.applySnapshot(res.snapshot, { preserveCollections: true });
-      } else {
-        hydration.applySnapshot(res.snapshot);
-        await hydration.persistState(res.snapshot);
-      }
-      return {
-        message: `Scanned ${res.discoveredFiles.length} specs (+${res.added} new, ${res.updated} updated, ${res.cliTools.length} CLI configs)`
-      };
-    },
-    async saveEnvironments(envs, activeId) {
-      runtime.setState({ environments: envs, activeEnvId: activeId });
-      if (runtime.refs.workerStorageMode === "sqlite") {
-        await runtime.sdk.worker.call(
-          "environments.save",
-          { environments: stripSecretsFromEnvs(envs), activeEnvironmentId: activeId },
-          { projectId: runtime.getState().projectId }
-        );
-      } else {
-        await hydration.syncToWorker(runtime.getState().collections, envs, activeId);
-      }
-    },
-    async setEnvSecret(envId, key, value) {
-      const snapshot = await runtime.sdk.worker.call(
-        "env.setSecret",
-        { envId, key, value },
-        { projectId: runtime.getState().projectId }
-      );
-      hydration.applySnapshot(snapshot);
-      await hydration.persistState(snapshot);
-    },
-    async deleteEnvSecret(envId, key) {
-      const snapshot = await runtime.sdk.worker.call(
-        "env.deleteSecret",
-        { envId, key },
-        { projectId: runtime.getState().projectId }
-      );
-      hydration.applySnapshot(snapshot);
-      await hydration.persistState(snapshot);
-    },
-    async saveApifoxConfig(cfg) {
-      const snapshot = await runtime.sdk.worker.call("apifox.setConfig", cfg, {
-        projectId: runtime.getState().projectId
-      });
-      hydration.applySnapshot(snapshot);
-      await hydration.persistState(snapshot);
-    },
-    async syncApifox() {
-      const res = await runtime.sdk.worker.call("apifox.sync", {}, { projectId: runtime.getState().projectId });
-      if (runtime.refs.workerStorageMode === "sqlite" && Array.isArray(res.collections)) {
-        hydration.applyCompactCollectionUpdate(
-          res.collections,
-          res.collectionIndex,
-          res.collectionId
-        );
-        hydration.applySnapshot(res.snapshot, { preserveCollections: true });
-      } else {
-        hydration.applySnapshot(res.snapshot);
-        await hydration.persistState(res.snapshot);
-      }
-      return {
-        message: `Synced Apifox "${res.collectionName}": +${res.added} new, ${res.updated} updated`
-      };
     },
     async runCollectionStream(collectionId, folderId = null, endpointIds, datasetOptions) {
       runtime.refs.activeStreamSub?.cancel();
@@ -29344,6 +29045,335 @@ function createRequestsAndImportActions(runtime, hydration) {
     },
     clearBatchRun() {
       runtime.setState({ batchRun: null });
+    }
+  };
+}
+
+// examples/plugins/api-studio/src/client/store/actions-schemas.ts
+function createSchemasActions(runtime, hydration) {
+  return {
+    async openSchemaTab(collectionId, schemaId) {
+      const tabId = `schema-tab-${schemaId}`;
+      const existing = runtime.getState().schemaTabs.find((st) => st.tabId === tabId);
+      if (existing) {
+        runtime.setState({ activeSchemaTabId: existing.tabId, batchRun: null });
+        void hydration.ensureSchemaMapLoaded(collectionId);
+        return;
+      }
+      try {
+        const res = await runtime.sdk.worker.call("schemas.get", { schemaId }, { projectId: runtime.getState().projectId });
+        if (!res?.schema) return;
+        const tab = {
+          tabId,
+          collectionId: res.collectionId,
+          model: structuredClone(res.schema),
+          dirty: false
+        };
+        runtime.setState({
+          schemaTabs: [...runtime.getState().schemaTabs.filter((st) => st.tabId !== tabId), tab],
+          activeSchemaTabId: tabId,
+          batchRun: null
+        });
+        void hydration.ensureSchemaMapLoaded(res.collectionId);
+      } catch (err) {
+        runtime.sdk.ui.toast({
+          message: err instanceof Error ? err.message : "Failed to open data model",
+          tone: "error"
+        });
+      }
+    },
+    async jumpToSchemaByName(collectionId, schemaName) {
+      const targetColId = collectionId || runtime.getState().activeCollectionId || runtime.getState().collections[0]?.id;
+      if (!targetColId || !schemaName.trim()) return;
+      let list = runtime.getState().schemasByCollection[targetColId];
+      if (!list) {
+        try {
+          const res = await runtime.sdk.worker.call(
+            "schemas.list",
+            { collectionId: targetColId },
+            { projectId: runtime.getState().projectId }
+          );
+          list = res?.schemas ?? [];
+          runtime.setState({
+            schemasByCollection: { ...runtime.getState().schemasByCollection, [targetColId]: list }
+          });
+        } catch {
+          list = [];
+        }
+      }
+      const match = list.find((s) => s.name === schemaName);
+      if (match) {
+        await runtime.getActions().openSchemaTab(targetColId, match.id);
+      } else {
+        runtime.sdk.ui.toast({ message: `Data model "${schemaName}" not found`, tone: "warning" });
+      }
+    },
+    async createNewSchema(collectionId, name, folderPath, initialSchema) {
+      const cleanName = name.trim();
+      if (!collectionId || !cleanName) return null;
+      const model = createEmptyDataModel(collectionId, {
+        name: cleanName,
+        ...folderPath?.trim() ? { folderPath: folderPath.trim() } : {},
+        ...initialSchema ? { schema: initialSchema } : {}
+      });
+      try {
+        const res = await runtime.sdk.worker.call(
+          "schemas.upsert",
+          { collectionId, schema: model },
+          { projectId: runtime.getState().projectId }
+        );
+        const tabId = `schema-tab-${model.id}`;
+        const tab = {
+          tabId,
+          collectionId,
+          model: structuredClone(model),
+          dirty: false
+        };
+        runtime.setState({
+          schemasByCollection: {
+            ...runtime.getState().schemasByCollection,
+            [collectionId]: res?.index?.schemas ?? [
+              ...runtime.getState().schemasByCollection[collectionId] ?? [],
+              {
+                id: model.id,
+                collectionId,
+                name: model.name,
+                ...model.folderPath ? { folderPath: model.folderPath } : {},
+                rootType: inferSchemaRootType(model.schema),
+                updatedAt: model.updatedAt
+              }
+            ]
+          },
+          schemaMapByCollection: res?.schemaMap ? { ...runtime.getState().schemaMapByCollection, [collectionId]: res.schemaMap } : runtime.getState().schemaMapByCollection,
+          schemaTabs: [...runtime.getState().schemaTabs, tab],
+          activeSchemaTabId: tabId,
+          batchRun: null
+        });
+        runtime.refs.loadedSchemaMapIds.add(collectionId);
+        return model;
+      } catch (err) {
+        runtime.sdk.ui.toast({
+          message: err instanceof Error ? err.message : "Failed to create data model",
+          tone: "error"
+        });
+        return null;
+      }
+    },
+    updateActiveSchema(updater) {
+      if (!runtime.getState().activeSchemaTabId) return;
+      const nextTabs = runtime.getState().schemaTabs.map(
+        (tab) => tab.tabId === runtime.getState().activeSchemaTabId ? { ...tab, model: updater(tab.model), dirty: true } : tab
+      );
+      runtime.setState({ schemaTabs: nextTabs });
+    },
+    async saveActiveSchema() {
+      const tab = runtime.getState().schemaTabs.find((st) => st.tabId === runtime.getState().activeSchemaTabId);
+      if (!tab) return;
+      const updatedModel = {
+        ...tab.model,
+        name: tab.model.name.trim() || "UntitledModel",
+        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+      };
+      runtime.setState({
+        schemaTabs: runtime.getState().schemaTabs.map((st) => st.tabId === tab.tabId ? { ...st, saving: true } : st)
+      });
+      try {
+        const res = await runtime.sdk.worker.call(
+          "schemas.upsert",
+          { collectionId: tab.collectionId, schema: updatedModel },
+          { projectId: runtime.getState().projectId }
+        );
+        const renamedFrom = res?.renamedFrom;
+        const rewriteEp = (ep) => {
+          if (!renamedFrom) return ep;
+          const rReq = ep.requestSchema ? rewriteSchemaRefs(ep.requestSchema, renamedFrom, updatedModel.name) : null;
+          const rRes = ep.responseSchema ? rewriteSchemaRefs(ep.responseSchema, renamedFrom, updatedModel.name) : null;
+          const rDoc = ep.docMeta ? rewriteSchemaRefs(ep.docMeta, renamedFrom, updatedModel.name) : null;
+          if (!rReq?.changed && !rRes?.changed && !rDoc?.changed) return ep;
+          return {
+            ...ep,
+            ...rReq?.changed ? { requestSchema: rReq.value } : {},
+            ...rRes?.changed ? { responseSchema: rRes.value } : {},
+            ...rDoc?.changed ? { docMeta: rDoc.value } : {}
+          };
+        };
+        const nextSchemaTabs = runtime.getState().schemaTabs.map((st) => {
+          if (st.tabId === tab.tabId) {
+            return { ...st, model: structuredClone(updatedModel), dirty: false, saving: false };
+          }
+          if (renamedFrom && st.collectionId === tab.collectionId) {
+            const rw = rewriteSchemaRefs(st.model.schema, renamedFrom, updatedModel.name);
+            if (rw.changed) {
+              return { ...st, model: { ...st.model, schema: rw.value } };
+            }
+          }
+          return st;
+        });
+        const nextTabs = renamedFrom ? runtime.getState().tabs.map(
+          (t) => t.collectionId === tab.collectionId ? { ...t, endpoint: rewriteEp(t.endpoint) } : t
+        ) : runtime.getState().tabs;
+        const nextCols = renamedFrom ? runtime.getState().collections.map(
+          (c) => c.id === tab.collectionId ? { ...c, endpoints: c.endpoints.map(rewriteEp) } : c
+        ) : runtime.getState().collections;
+        runtime.setState({
+          schemaTabs: nextSchemaTabs,
+          tabs: nextTabs,
+          collections: nextCols,
+          schemasByCollection: res?.index?.schemas ? { ...runtime.getState().schemasByCollection, [tab.collectionId]: res.index.schemas } : runtime.getState().schemasByCollection,
+          schemaMapByCollection: res?.schemaMap ? { ...runtime.getState().schemaMapByCollection, [tab.collectionId]: res.schemaMap } : runtime.getState().schemaMapByCollection
+        });
+        runtime.refs.loadedSchemaMapIds.add(tab.collectionId);
+        if (res?.renamedFrom && ((res.rewrittenEndpoints ?? 0) > 0 || (res.rewrittenSchemas ?? 0) > 0)) {
+          runtime.refs.hydratedEndpointIds.clear();
+          runtime.sdk.ui.toast({
+            message: `Saved "${updatedModel.name}" and updated ${(res.rewrittenEndpoints ?? 0) + (res.rewrittenSchemas ?? 0)} $ref(s)`,
+            tone: "success"
+          });
+        } else {
+          runtime.sdk.ui.toast({
+            message: `Saved "${updatedModel.name}"`,
+            tone: "success",
+            durationMs: 2e3
+          });
+        }
+      } catch (err) {
+        runtime.setState({
+          schemaTabs: runtime.getState().schemaTabs.map((st) => st.tabId === tab.tabId ? { ...st, saving: false } : st)
+        });
+        runtime.sdk.ui.toast({
+          message: err instanceof Error ? err.message : "Failed to save data model",
+          tone: "error"
+        });
+      }
+    },
+    async deleteSchema(collectionId, schemaId) {
+      try {
+        const res = await runtime.sdk.worker.call(
+          "schemas.delete",
+          { collectionId, schemaId },
+          { projectId: runtime.getState().projectId }
+        );
+        const targetTabId = `schema-tab-${schemaId}`;
+        const nextSchemaTabs = runtime.getState().schemaTabs.filter((st) => st.tabId !== targetTabId);
+        const nextActiveSchemaTabId = runtime.getState().activeSchemaTabId === targetTabId ? nextSchemaTabs[nextSchemaTabs.length - 1]?.tabId ?? null : runtime.getState().activeSchemaTabId;
+        runtime.setState({
+          schemaTabs: nextSchemaTabs,
+          activeSchemaTabId: nextActiveSchemaTabId,
+          schemasByCollection: res?.index?.schemas ? { ...runtime.getState().schemasByCollection, [collectionId]: res.index.schemas } : {
+            ...runtime.getState().schemasByCollection,
+            [collectionId]: (runtime.getState().schemasByCollection[collectionId] ?? []).filter(
+              (s) => s.id !== schemaId
+            )
+          },
+          schemaMapByCollection: res?.schemaMap ? { ...runtime.getState().schemaMapByCollection, [collectionId]: res.schemaMap } : runtime.getState().schemaMapByCollection
+        });
+        runtime.sdk.ui.toast({ message: "Data model deleted", tone: "info" });
+      } catch (err) {
+        runtime.sdk.ui.toast({
+          message: err instanceof Error ? err.message : "Failed to delete data model",
+          tone: "error"
+        });
+      }
+    },
+    async duplicateSchema(collectionId, schemaId) {
+      try {
+        const res = await runtime.sdk.worker.call("schemas.get", { schemaId }, { projectId: runtime.getState().projectId });
+        if (!res?.schema) return;
+        const existingNames = new Set(
+          (runtime.getState().schemasByCollection[collectionId] ?? []).map((s) => s.name)
+        );
+        let candidate = `${res.schema.name}Copy`;
+        let counter = 2;
+        while (existingNames.has(candidate)) {
+          candidate = `${res.schema.name}Copy${counter++}`;
+        }
+        await runtime.getActions().createNewSchema(
+          collectionId,
+          candidate,
+          res.schema.folderPath,
+          structuredClone(res.schema.schema)
+        );
+      } catch (err) {
+        runtime.sdk.ui.toast({
+          message: err instanceof Error ? err.message : "Failed to duplicate data model",
+          tone: "error"
+        });
+      }
+    },
+    async loadSchemaUsages(collectionId, schemaName) {
+      try {
+        const res = await runtime.sdk.worker.call(
+          "schemas.usages",
+          { collectionId, name: schemaName },
+          { projectId: runtime.getState().projectId }
+        );
+        return res?.usages ?? [];
+      } catch {
+        return [];
+      }
+    },
+    selectSchemaTab(tabId) {
+      runtime.setState({ activeSchemaTabId: tabId, batchRun: null });
+    },
+    closeSchemaTab(tabId) {
+      const nextSchemaTabs = runtime.getState().schemaTabs.filter((st) => st.tabId !== tabId);
+      const nextActiveSchemaTabId = runtime.getState().activeSchemaTabId === tabId ? nextSchemaTabs[nextSchemaTabs.length - 1]?.tabId ?? null : runtime.getState().activeSchemaTabId;
+      runtime.setState({ schemaTabs: nextSchemaTabs, activeSchemaTabId: nextActiveSchemaTabId });
+    }
+  };
+}
+
+// examples/plugins/api-studio/src/client/store/actions-ui.ts
+function createUiActions(runtime) {
+  return {
+    setLocale(locale) {
+      runtime.setState({ locale });
+    },
+    toggleSidebar() {
+      runtime.setState({ sidebarCollapsed: !runtime.getState().sidebarCollapsed });
+    },
+    setSidebarMode(mode) {
+      runtime.setState({ sidebarMode: mode });
+    },
+    setViewMode(mode) {
+      const nextTabs = runtime.getState().activeTabId ? runtime.getState().tabs.map(
+        (tab) => tab.tabId === runtime.getState().activeTabId ? { ...tab, subView: mode } : tab
+      ) : runtime.getState().tabs;
+      runtime.setState({ viewMode: mode, tabs: nextTabs });
+    },
+    setTabSubView(tabId, subView) {
+      const nextTabs = runtime.getState().tabs.map((tab) => tab.tabId === tabId ? { ...tab, subView } : tab);
+      const nextViewMode = tabId === runtime.getState().activeTabId && (subView === "doc" || subView === "debug") ? subView : runtime.getState().viewMode;
+      runtime.setState({ tabs: nextTabs, viewMode: nextViewMode });
+    },
+    toggleTryItDrawer(open) {
+      runtime.setState({
+        tryItDrawerOpen: typeof open === "boolean" ? open : !runtime.getState().tryItDrawerOpen
+      });
+    },
+    toggleSplitDirection() {
+      runtime.setState({
+        splitDirection: runtime.getState().splitDirection === "vertical" ? "horizontal" : "vertical"
+      });
+    },
+    setSplitRatio(ratio) {
+      const clamped = Math.max(0.2, Math.min(0.8, Number.isFinite(ratio) ? ratio : 0.5));
+      runtime.setState({ splitRatio: clamped });
+    },
+    setActiveModal(modal) {
+      runtime.setState({
+        activeModal: modal,
+        exportCollectionId: modal === "export-collection" ? runtime.getState().exportCollectionId : null
+      });
+    },
+    openExportCollectionModal(collectionId) {
+      runtime.setState({ activeModal: "export-collection", exportCollectionId: collectionId });
+    },
+    openScopeDefaultsModal(target) {
+      runtime.setState({ activeModal: "scope-defaults", scopeDefaultsTarget: target });
+    },
+    openDatasetRunModal(target) {
+      runtime.setState({ activeModal: "run-dataset", datasetRunTarget: target });
     }
   };
 }
@@ -30254,10 +30284,15 @@ function createApiStudioStore(sdk) {
   };
   const hydration = createStoreHydration(runtime);
   const actions = {
-    ...createEndpointsAndAuthActions(runtime, hydration),
-    ...createCollectionsAndSchemasActions(runtime, hydration),
-    ...createRequestsAndImportActions(runtime, hydration),
-    ...createRealtimeAndMockActions(runtime, hydration)
+    ...createUiActions(runtime),
+    ...createAuthActions(runtime, hydration),
+    ...createEndpointsActions(runtime, hydration),
+    ...createCollectionsActions(runtime, hydration),
+    ...createSchemasActions(runtime, hydration),
+    ...createRequestsActions(runtime, hydration),
+    ...createImportActions(runtime, hydration),
+    ...createMockActions(runtime),
+    ...createRealtimeActions(runtime, hydration)
   };
   actionsRef.current = actions;
   function useStore(projectId) {

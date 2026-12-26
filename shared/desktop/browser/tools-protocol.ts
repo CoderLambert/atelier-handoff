@@ -9,7 +9,7 @@ import {
   desktopBrowserProtocolVersion,
   desktopBrowserRequestIdSchema,
   desktopBrowserUrlSchema,
-} from './state-and-ipc.js';
+} from './state.js';
 
 const callHeader = {
   type: z.literal('desktop-browser-call'),

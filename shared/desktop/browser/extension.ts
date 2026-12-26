@@ -4,7 +4,7 @@
  * @updated 2026-12-26T06:10:00-06:00
  */
 import { z } from 'zod';
-import { desktopBrowserProjectIdSchema } from './state-and-ipc.js';
+import { desktopBrowserProjectIdSchema } from './state.js';
 
 export const desktopBrowserExtensionChannel = 'browser:vimium';
 export const desktopBrowserExtensionModeSchema = z.enum(['inherit', 'on', 'off']);

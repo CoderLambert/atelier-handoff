@@ -21737,6 +21737,924 @@ async function handleStreamOpen(streamId, method, rawParams) {
   }
 }
 
+// examples/plugins/api-studio/src/worker/handlers/auth.ts
+async function handleAuthRpc(method, input) {
+  switch (method) {
+    case "secrets.setEndpointAuth": {
+      const endpointId = String(input.endpointId ?? "").trim();
+      const value = String(input.value ?? "");
+      if (!endpointId) throw new Error("endpointId is required.");
+      const credKey = endpointAuthCredentialKey(PROJECT_ID, endpointId);
+      if (value) {
+        await bridge.hostCall("credentials", "set", { key: credKey, value });
+      } else {
+        await bridge.hostCall("credentials", "delete", { key: credKey });
+      }
+      return { ok: true, hasStoredSecret: Boolean(value) };
+    }
+    case "secrets.setScopedAuth": {
+      const scopeKindRaw = String(input.scopeKind ?? "endpoint").trim();
+      const scopeKind = scopeKindRaw === "collection" || scopeKindRaw === "folder" ? scopeKindRaw : "endpoint";
+      const scopeId = String(input.scopeId ?? "").trim();
+      const value = String(input.value ?? "");
+      if (!scopeId) throw new Error("scopeId is required.");
+      const credKey = scopedAuthSecretCredentialKey(PROJECT_ID, scopeKind, scopeId);
+      if (value) {
+        await bridge.hostCall("credentials", "set", { key: credKey, value });
+      } else {
+        await bridge.hostCall("credentials", "delete", { key: credKey });
+      }
+      return { ok: true, hasStoredSecret: Boolean(value) };
+    }
+    case "oauth2.fetchToken": {
+      const scopeKindRaw = String(input.scopeKind ?? "endpoint").trim();
+      const scopeKind = scopeKindRaw === "collection" || scopeKindRaw === "folder" ? scopeKindRaw : "endpoint";
+      const scopeId = String(input.scopeId ?? "").trim();
+      const config = input.config;
+      if (!scopeId || !config || config.type !== "oauth2") {
+        throw new Error("scopeId and oauth2 config are required.");
+      }
+      const envId = typeof input.envId === "string" ? input.envId : workerState.activeEnvId;
+      const resolveTemplate = await buildEnvTemplateResolver(envId);
+      let clientSecret = config.clientSecret?.trim() || "";
+      if (clientSecret && !isTemplateExpr(clientSecret)) {
+        await bridge.hostCall("credentials", "set", {
+          key: scopedAuthSecretCredentialKey(PROJECT_ID, scopeKind, scopeId),
+          value: clientSecret
+        });
+      } else if (!clientSecret) {
+        clientSecret = await secretResolver.getScopedAuthSecret?.(scopeKind, scopeId) || "";
+      }
+      const grantType = input.grantType === "refresh_token" ? "refresh_token" : "client_credentials";
+      const refreshToken = grantType === "refresh_token" ? await secretResolver.getOAuth2Token?.(scopeKind, scopeId, "refresh") || void 0 : void 0;
+      const tokenRes = await fetchOAuth2Token({
+        config,
+        grantType,
+        clientSecret,
+        refreshToken,
+        resolveTemplate,
+        blockCloudMetadata: input.blockCloudMetadata !== false
+      });
+      await secretResolver.setOAuth2Tokens?.(scopeKind, scopeId, {
+        accessToken: tokenRes.accessToken,
+        refreshToken: tokenRes.refreshToken ?? refreshToken,
+        expiresAt: tokenRes.expiresAt
+      });
+      return {
+        ok: true,
+        hasAccessToken: true,
+        hasRefreshToken: Boolean(tokenRes.refreshToken || refreshToken),
+        hasStoredSecret: Boolean(clientSecret),
+        tokenType: tokenRes.tokenType,
+        scope: tokenRes.scope,
+        expiresAt: tokenRes.expiresAt
+      };
+    }
+    case "oauth2.startPkce": {
+      const config = input.config;
+      if (!config || config.type !== "oauth2") {
+        throw new Error("oauth2 config is required.");
+      }
+      const envId = typeof input.envId === "string" ? input.envId : workerState.activeEnvId;
+      const resolveTemplate = await buildEnvTemplateResolver(envId);
+      return await pkceSessions.startSession(config, resolveTemplate);
+    }
+    case "oauth2.pollPkce": {
+      const sessionId = String(input.sessionId ?? "").trim();
+      if (!sessionId) throw new Error("sessionId is required.");
+      return pkceSessions.getSessionStatus(sessionId);
+    }
+    case "oauth2.exchangeCode": {
+      const scopeKindRaw = String(input.scopeKind ?? "endpoint").trim();
+      const scopeKind = scopeKindRaw === "collection" || scopeKindRaw === "folder" ? scopeKindRaw : "endpoint";
+      const scopeId = String(input.scopeId ?? "").trim();
+      const sessionId = String(input.sessionId ?? "").trim();
+      const manualInput = typeof input.codeOrUrl === "string" ? input.codeOrUrl : void 0;
+      const config = input.config;
+      if (!scopeId || !config || config.type !== "oauth2") {
+        throw new Error("scopeId and oauth2 config are required.");
+      }
+      const consumed = pkceSessions.consumeSession(sessionId, manualInput);
+      const envId = typeof input.envId === "string" ? input.envId : workerState.activeEnvId;
+      const resolveTemplate = await buildEnvTemplateResolver(envId);
+      let clientSecret = config.clientSecret?.trim() || "";
+      if (clientSecret && !isTemplateExpr(clientSecret)) {
+        await bridge.hostCall("credentials", "set", {
+          key: scopedAuthSecretCredentialKey(PROJECT_ID, scopeKind, scopeId),
+          value: clientSecret
+        });
+      } else if (!clientSecret) {
+        clientSecret = await secretResolver.getScopedAuthSecret?.(scopeKind, scopeId) || "";
+      }
+      const tokenRes = await fetchOAuth2Token({
+        config,
+        grantType: "authorization_code",
+        clientSecret,
+        code: consumed.code,
+        codeVerifier: consumed.codeVerifier,
+        redirectUri: consumed.redirectUri || config.redirectUri,
+        resolveTemplate,
+        blockCloudMetadata: input.blockCloudMetadata !== false
+      });
+      await secretResolver.setOAuth2Tokens?.(scopeKind, scopeId, {
+        accessToken: tokenRes.accessToken,
+        refreshToken: tokenRes.refreshToken,
+        expiresAt: tokenRes.expiresAt
+      });
+      return {
+        ok: true,
+        hasAccessToken: true,
+        hasRefreshToken: Boolean(tokenRes.refreshToken),
+        hasStoredSecret: Boolean(clientSecret),
+        tokenType: tokenRes.tokenType,
+        scope: tokenRes.scope,
+        expiresAt: tokenRes.expiresAt
+      };
+    }
+    case "oauth2.clearToken": {
+      const scopeKindRaw = String(input.scopeKind ?? "endpoint").trim();
+      const scopeKind = scopeKindRaw === "collection" || scopeKindRaw === "folder" ? scopeKindRaw : "endpoint";
+      const scopeId = String(input.scopeId ?? "").trim();
+      if (!scopeId) throw new Error("scopeId is required.");
+      await bridge.hostCall("credentials", "delete", {
+        key: oauth2TokenCredentialKey(PROJECT_ID, scopeKind, scopeId, "access")
+      }).catch(() => void 0);
+      await bridge.hostCall("credentials", "delete", {
+        key: oauth2TokenCredentialKey(PROJECT_ID, scopeKind, scopeId, "refresh")
+      }).catch(() => void 0);
+      updateScopeOAuth2Meta(scopeKind, scopeId, {
+        hasAccessToken: false,
+        hasRefreshToken: false,
+        expiresAt: void 0
+      });
+      return { ok: true };
+    }
+    case "env.setSecret": {
+      const envId = String(input.envId ?? "").trim();
+      const key = String(input.key ?? "").trim();
+      const value = String(input.value ?? "");
+      if (!envId || !key) {
+        throw new Error("envId and key are required.");
+      }
+      if (value.trim()) {
+        await secretResolver.setEnvSecret(envId, key, value);
+      } else {
+        await bridge.hostCall("credentials", "delete", {
+          key: envSecretCredentialKey(PROJECT_ID, envId, key)
+        });
+      }
+      return await buildSafeSnapshot({ omitCollections: Boolean(workerState.studioDb) });
+    }
+    case "env.deleteSecret": {
+      const envId = String(input.envId ?? "").trim();
+      const key = String(input.key ?? "").trim();
+      if (!envId || !key) throw new Error("envId and key are required.");
+      await bridge.hostCall("credentials", "delete", {
+        key: envSecretCredentialKey(PROJECT_ID, envId, key)
+      });
+      return await buildSafeSnapshot({ omitCollections: Boolean(workerState.studioDb) });
+    }
+    case "cookies.upsert": {
+      const domain = normalizeCookieDomain(String(input.domain ?? ""));
+      const name = String(input.name ?? "").trim();
+      const value = String(input.value ?? "");
+      const path = normalizeCookiePath(typeof input.path === "string" ? input.path : "/");
+      if (!domain || !name) {
+        throw new Error("domain and name are required.");
+      }
+      const entry = {
+        id: typeof input.id === "string" && input.id.trim() ? input.id.trim() : `ck:${domain}:${path}:${name}`,
+        domain,
+        hostOnly: input.hostOnly === true,
+        path,
+        name,
+        value,
+        ...typeof input.expires === "string" && input.expires.trim() ? { expires: input.expires.trim() } : {},
+        ...input.httpOnly === true ? { httpOnly: true } : {},
+        ...input.secure === true ? { secure: true } : {},
+        ...typeof input.sameSite === "string" && input.sameSite.trim() ? { sameSite: input.sameSite.trim() } : {},
+        enabled: input.enabled !== false,
+        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+      };
+      workerState.cookies = applySetCookiesToJar(workerState.cookies, [{ entry, deleted: false }]);
+      workerState.studioDb?.setMeta("cookieJar", workerState.cookies);
+      return await buildSafeSnapshot({ omitCollections: Boolean(workerState.studioDb) });
+    }
+    case "cookies.delete": {
+      const id = String(input.id ?? "").trim();
+      if (id) {
+        workerState.cookies = workerState.cookies.filter((c) => c.id !== id);
+        workerState.studioDb?.setMeta("cookieJar", workerState.cookies);
+      }
+      return await buildSafeSnapshot({ omitCollections: Boolean(workerState.studioDb) });
+    }
+    case "cookies.clear": {
+      const domain = typeof input.domain === "string" ? normalizeCookieDomain(input.domain) : "";
+      workerState.cookies = domain ? workerState.cookies.filter((c) => normalizeCookieDomain(c.domain) !== domain) : [];
+      workerState.studioDb?.setMeta("cookieJar", workerState.cookies);
+      return await buildSafeSnapshot({ omitCollections: Boolean(workerState.studioDb) });
+    }
+    default:
+      throw new Error(`Unknown RPC method: ${method}`);
+  }
+}
+
+// examples/plugins/api-studio/src/worker/handlers/collections.ts
+async function handleCollectionsRpc(method, input) {
+  switch (method) {
+    case "collections.getIndex": {
+      const collectionId = String(input.collectionId ?? "").trim();
+      if (!collectionId) throw new Error("collectionId is required.");
+      const payload = getCollectionIndexPayload(collectionId);
+      if (!payload) throw new Error(`Collection "${collectionId}" not found.`);
+      workerState.activeCollectionId = collectionId;
+      workerState.studioDb?.setMeta("activeCollectionId", collectionId);
+      return payload;
+    }
+    case "collections.setActive": {
+      const collectionId = typeof input.collectionId === "string" && input.collectionId.trim() ? input.collectionId.trim() : null;
+      workerState.activeCollectionId = collectionId;
+      workerState.studioDb?.setMeta("activeCollectionId", collectionId);
+      return { ok: true, activeCollectionId: workerState.activeCollectionId };
+    }
+    case "collections.upsert": {
+      const col = input.collection;
+      if (!col || !col.id || !col.name) throw new Error("Valid collection is required.");
+      workerState.studioDb?.upsertCollection(col);
+      workerState.studioDb?.setMeta("activeCollectionId", col.id);
+      const idx = workerState.collections.findIndex((c) => c.id === col.id);
+      if (idx >= 0) {
+        workerState.collections[idx] = col;
+      } else {
+        workerState.collections.push(col);
+      }
+      workerState.activeCollectionId = col.id;
+      if (mockServer.getState().running) mockServer.updateRoutes(workerState.collections);
+      return {
+        ok: true,
+        collectionIndex: getCollectionIndexPayload(col.id),
+        collections: listAllCollectionSummaries()
+      };
+    }
+    case "collections.delete": {
+      const collectionId = String(input.collectionId ?? "").trim();
+      if (!collectionId) throw new Error("collectionId is required.");
+      const nextCollections = workerState.collections.filter((c) => c.id !== collectionId);
+      const nextActiveId = workerState.activeCollectionId === collectionId ? nextCollections[0]?.id ?? null : workerState.activeCollectionId;
+      workerState.studioDb?.deleteCollection(collectionId);
+      if (workerState.activeCollectionId === collectionId) {
+        workerState.studioDb?.setMeta("activeCollectionId", nextActiveId);
+      }
+      workerState.collections = nextCollections;
+      workerState.activeCollectionId = nextActiveId;
+      if (mockServer.getState().running) mockServer.updateRoutes(workerState.collections);
+      return {
+        ok: true,
+        activeCollectionId: workerState.activeCollectionId,
+        collections: listAllCollectionSummaries(),
+        activeCollectionIndex: workerState.activeCollectionId ? getCollectionIndexPayload(workerState.activeCollectionId) : null
+      };
+    }
+    case "folders.upsert": {
+      const collectionId = String(input.collectionId ?? "").trim();
+      const folders = Array.isArray(input.folders) ? input.folders : null;
+      if (!collectionId || !folders) {
+        throw new Error("collectionId and folders array are required.");
+      }
+      const col = workerState.collections.find((c) => c.id === collectionId);
+      if (!col) throw new Error(`Collection "${collectionId}" not found.`);
+      const safeFolders = [];
+      for (const f of folders) {
+        if (f.defaults) {
+          safeFolders.push({
+            ...f,
+            defaults: await sanitizeScopeDefaultsForPersistence("folder", f.id, f.defaults)
+          });
+        } else {
+          safeFolders.push(f);
+        }
+      }
+      workerState.studioDb?.replaceCollectionFolders(collectionId, safeFolders);
+      col.folders = safeFolders;
+      col.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
+      return { ok: true, folders: col.folders };
+    }
+    case "collections.updateMeta": {
+      const collectionId = String(input.collectionId ?? "").trim();
+      if (!collectionId) throw new Error("collectionId is required.");
+      const col = workerState.collections.find((c) => c.id === collectionId);
+      if (!col) throw new Error(`Collection "${collectionId}" not found.`);
+      const patch = { updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
+      if (typeof input.name === "string" && input.name.trim()) {
+        col.name = input.name.trim();
+        patch.name = col.name;
+      }
+      if (typeof input.version === "string") {
+        col.version = input.version;
+        patch.version = col.version;
+      }
+      if (typeof input.description === "string") {
+        col.description = input.description;
+        patch.description = col.description;
+      }
+      if (Array.isArray(input.servers)) {
+        col.servers = input.servers;
+        patch.servers = col.servers;
+      }
+      if ("defaults" in input) {
+        col.defaults = await sanitizeScopeDefaultsForPersistence(
+          "collection",
+          collectionId,
+          input.defaults
+        );
+        patch.defaults = col.defaults;
+      }
+      if (Array.isArray(input.wsSessions)) {
+        col.wsSessions = input.wsSessions;
+        patch.wsSessions = col.wsSessions;
+      }
+      if ("source" in input) {
+        col.source = input.source;
+        patch.source = col.source;
+      }
+      col.updatedAt = patch.updatedAt;
+      workerState.studioDb?.updateCollectionMeta(collectionId, patch);
+      return {
+        ok: true,
+        collection: buildCollectionSummaryFromMemory(col)
+      };
+    }
+    case "endpoints.get": {
+      const endpointId = String(input.endpointId ?? "").trim();
+      if (!endpointId) throw new Error("endpointId is required.");
+      if (workerState.studioDb) {
+        const found2 = workerState.studioDb.getEndpoint(endpointId);
+        if (!found2) throw new Error(`Endpoint "${endpointId}" not found.`);
+        return found2;
+      }
+      const found = findEndpointById(endpointId);
+      if (!found) throw new Error(`Endpoint "${endpointId}" not found.`);
+      return {
+        collectionId: found.collection.id,
+        collectionName: found.collection.name,
+        endpoint: found.endpoint
+      };
+    }
+    case "endpoints.upsert": {
+      const collectionId = String(input.collectionId ?? "").trim();
+      const endpoint = input.endpoint;
+      if (!collectionId || !endpoint || !endpoint.id) {
+        throw new Error("collectionId and valid endpoint are required.");
+      }
+      const col = workerState.collections.find((c) => c.id === collectionId);
+      if (!col) throw new Error(`Collection "${collectionId}" not found.`);
+      workerState.studioDb?.upsertEndpoint(collectionId, endpoint);
+      const epIdx = col.endpoints.findIndex((e) => e.id === endpoint.id);
+      if (epIdx >= 0) {
+        col.endpoints[epIdx] = endpoint;
+      } else {
+        col.endpoints.push(endpoint);
+      }
+      col.updatedAt = endpoint.updatedAt || (/* @__PURE__ */ new Date()).toISOString();
+      if (mockServer.getState().running) mockServer.updateRoutes(workerState.collections);
+      return {
+        ok: true,
+        indexItem: toEndpointIndexItem(endpoint)
+      };
+    }
+    case "endpoints.delete": {
+      const collectionId = String(input.collectionId ?? "").trim();
+      const endpointId = String(input.endpointId ?? "").trim();
+      if (!collectionId || !endpointId) {
+        throw new Error("collectionId and endpointId are required.");
+      }
+      workerState.studioDb?.deleteEndpoint(collectionId, endpointId);
+      const col = workerState.collections.find((c) => c.id === collectionId);
+      if (col) {
+        col.endpoints = col.endpoints.filter((e) => e.id !== endpointId);
+      }
+      if (mockServer.getState().running) mockServer.updateRoutes(workerState.collections);
+      return { ok: true };
+    }
+    case "environments.save": {
+      if (Array.isArray(input.environments)) {
+        workerState.environments = input.environments;
+      }
+      if ("activeEnvironmentId" in input) {
+        workerState.activeEnvId = typeof input.activeEnvironmentId === "string" ? input.activeEnvironmentId : null;
+      }
+      workerState.studioDb?.replaceEnvironments(workerState.environments);
+      workerState.studioDb?.setMeta("activeEnvironmentId", workerState.activeEnvId);
+      return { ok: true };
+    }
+    case "history.append": {
+      const entry = input.entry;
+      if (!entry || !entry.id) throw new Error("Valid history entry is required.");
+      workerState.history = [entry, ...workerState.history.filter((h) => h.id !== entry.id)].slice(
+        0,
+        MAX_HISTORY_ENTRIES
+      );
+      workerState.studioDb?.appendHistory(entry);
+      return { ok: true };
+    }
+    case "history.clear": {
+      workerState.history = [];
+      workerState.studioDb?.clearHistory();
+      return { ok: true };
+    }
+    case "state.migrateFromKv": {
+      let payload = input;
+      const syncId = typeof input.syncId === "string" ? input.syncId.trim() : "";
+      if (syncId) {
+        const buf = pendingSyncBuffers.get(syncId);
+        pendingSyncBuffers.delete(syncId);
+        if (!buf || buf.received !== buf.total) {
+          throw new Error("Incomplete chunked state.migrateFromKv payload.");
+        }
+        payload = JSON.parse(buf.chunks.join(""));
+      }
+      const nextCollections = Array.isArray(payload.collections) ? payload.collections : workerState.collections;
+      const nextEnvironments = Array.isArray(payload.environments) ? payload.environments.map((env) => ({
+        ...env,
+        variables: (env.variables ?? []).map((v) => ({
+          ...v,
+          value: v.secret ? "" : v.value
+        }))
+      })) : workerState.environments;
+      const nextActiveEnvId = "activeEnvironmentId" in payload ? typeof payload.activeEnvironmentId === "string" ? payload.activeEnvironmentId : null : workerState.activeEnvId;
+      const nextActiveCollectionId = "activeCollectionId" in payload ? typeof payload.activeCollectionId === "string" ? payload.activeCollectionId : null : workerState.activeCollectionId;
+      const nextCookies = Array.isArray(payload.cookies) ? sanitizeCookieJarEntries(payload.cookies) : workerState.cookies;
+      const nextHistory = Array.isArray(payload.history) ? payload.history.slice(0, MAX_HISTORY_ENTRIES) : workerState.history;
+      const nextApifoxConfig = payload.apifoxConfig && typeof payload.apifoxConfig === "object" ? { ...workerState.apifoxConfig, ...payload.apifoxConfig } : workerState.apifoxConfig;
+      if (workerState.studioDb) {
+        workerState.studioDb.replaceAllState({
+          collections: nextCollections,
+          environments: nextEnvironments,
+          activeEnvironmentId: nextActiveEnvId,
+          activeCollectionId: nextActiveCollectionId,
+          apifoxConfig: nextApifoxConfig,
+          cookieJar: nextCookies,
+          history: nextHistory
+        });
+        workerState.studioDb.markMigratedFromKv();
+      }
+      workerState.collections = nextCollections;
+      workerState.environments = nextEnvironments;
+      workerState.activeEnvId = nextActiveEnvId;
+      workerState.activeCollectionId = nextActiveCollectionId;
+      workerState.cookies = nextCookies;
+      workerState.history = nextHistory;
+      workerState.apifoxConfig = nextApifoxConfig;
+      if (mockServer.getState().running) mockServer.updateRoutes(workerState.collections);
+      return await buildBootstrapPayload(workerState.activeCollectionId);
+    }
+    case "state.syncChunk": {
+      const syncId = typeof input.syncId === "string" ? input.syncId.trim() : "";
+      const index = typeof input.index === "number" && Number.isInteger(input.index) ? input.index : -1;
+      const total = typeof input.total === "number" && Number.isInteger(input.total) ? input.total : 0;
+      const data = typeof input.data === "string" ? input.data : "";
+      if (!syncId || total < 1 || total > 500 || index < 0 || index >= total) {
+        throw new Error("Invalid state.syncChunk payload.");
+      }
+      const now = Date.now();
+      prunePendingSyncBuffers(now);
+      let buf = pendingSyncBuffers.get(syncId);
+      if (!buf) {
+        if (pendingSyncBuffers.size >= MAX_PENDING_SYNC_BUFFERS) {
+          const oldest = pendingSyncBuffers.keys().next().value;
+          if (oldest !== void 0) pendingSyncBuffers.delete(oldest);
+        }
+        buf = { total, chunks: new Array(total), received: 0, totalBytes: 0, updatedAt: now };
+        pendingSyncBuffers.set(syncId, buf);
+      } else if (buf.total !== total) {
+        throw new Error("Mismatched chunk total for state.syncChunk.");
+      }
+      const prevLen = buf.chunks[index]?.length ?? 0;
+      const nextBytes = buf.totalBytes - prevLen + data.length;
+      if (nextBytes > MAX_PENDING_SYNC_BYTES) {
+        pendingSyncBuffers.delete(syncId);
+        throw new Error("Chunked state.sync payload exceeds safety limit.");
+      }
+      if (buf.chunks[index] === void 0) {
+        buf.received += 1;
+      }
+      buf.chunks[index] = data;
+      buf.totalBytes = nextBytes;
+      buf.updatedAt = now;
+      return { ok: true, received: buf.received, total: buf.total };
+    }
+    case "state.sync": {
+      const syncId = typeof input.syncId === "string" ? input.syncId.trim() : "";
+      const allowCollectionReplace = !workerState.studioDb || workerState.studioDb.isEmpty() || input.forceReplaceAll === true;
+      let incomingCollections = null;
+      if (syncId) {
+        const buf = pendingSyncBuffers.get(syncId);
+        pendingSyncBuffers.delete(syncId);
+        if (!buf || buf.received !== buf.total || buf.chunks.some((c) => typeof c !== "string")) {
+          throw new Error("Incomplete chunked state.sync buffer.");
+        }
+        const parsedCols = JSON.parse(buf.chunks.join(""));
+        if (!Array.isArray(parsedCols)) {
+          throw new Error("Chunked state.sync collections payload must be an array.");
+        }
+        incomingCollections = parsedCols;
+      } else if (Array.isArray(input.collections)) {
+        incomingCollections = input.collections;
+      }
+      if (incomingCollections && allowCollectionReplace) {
+        workerState.collections = incomingCollections;
+      }
+      if (Array.isArray(input.environments)) {
+        workerState.environments = input.environments.map((env) => ({
+          ...env,
+          variables: (env.variables ?? []).map((v) => ({
+            ...v,
+            value: v.secret ? "" : v.value
+          }))
+        }));
+      }
+      if (typeof input.activeEnvId === "string" || input.activeEnvId === null) {
+        workerState.activeEnvId = input.activeEnvId;
+      }
+      if (Array.isArray(input.history)) {
+        workerState.history = input.history.slice(0, MAX_HISTORY_ENTRIES);
+      }
+      if (Array.isArray(input.cookies)) {
+        workerState.cookies = sanitizeCookieJarEntries(input.cookies);
+      }
+      if (input.apifox && typeof input.apifox === "object") {
+        const cfg = input.apifox;
+        workerState.apifoxConfig = {
+          baseUrl: cfg.baseUrl || workerState.apifoxConfig.baseUrl || "https://api.apifox.com",
+          projectId: cfg.projectId ?? workerState.apifoxConfig.projectId,
+          branchId: cfg.branchId,
+          folderId: cfg.folderId,
+          locale: cfg.locale || "zh-CN",
+          hasToken: workerState.apifoxConfig.hasToken,
+          lastSyncedAt: cfg.lastSyncedAt ?? workerState.apifoxConfig.lastSyncedAt
+        };
+      }
+      if (workerState.studioDb) {
+        if (allowCollectionReplace && incomingCollections) {
+          workerState.studioDb.replaceAllState({
+            collections: workerState.collections,
+            environments: workerState.environments,
+            activeEnvironmentId: workerState.activeEnvId,
+            activeCollectionId: workerState.activeCollectionId,
+            apifoxConfig: workerState.apifoxConfig,
+            cookieJar: workerState.cookies,
+            history: workerState.history
+          });
+        } else {
+          if (Array.isArray(input.environments)) {
+            workerState.studioDb.replaceEnvironments(workerState.environments);
+          }
+          if (typeof input.activeEnvId === "string" || input.activeEnvId === null) {
+            workerState.studioDb.setMeta("activeEnvironmentId", workerState.activeEnvId);
+          }
+          if (Array.isArray(input.history)) {
+            workerState.studioDb.replaceHistory(workerState.history);
+          }
+          if (Array.isArray(input.cookies)) {
+            workerState.studioDb.setMeta("cookieJar", workerState.cookies);
+          }
+          if (input.apifox && typeof input.apifox === "object") {
+            workerState.studioDb.setMeta("apifoxConfig", workerState.apifoxConfig);
+          }
+        }
+      }
+      if (mockServer.getState().running) {
+        mockServer.updateRoutes(workerState.collections);
+      }
+      return await buildSafeSnapshot({ omitCollections: Boolean(workerState.studioDb) });
+    }
+    default:
+      throw new Error(`Unknown RPC method: ${method}`);
+  }
+}
+
+// examples/plugins/api-studio/src/worker/handlers/commands.ts
+async function handleCommandsRpc(method, input) {
+  switch (method) {
+    case "commands.apiScan": {
+      const res = await runWorkspaceScan();
+      const totalEndpoints = workerState.collections.reduce(
+        (sum, c) => sum + c.endpoints.length,
+        0
+      );
+      const lines = [
+        `Discovered spec files: ${res.discoveredFiles.length ? res.discoveredFiles.join(", ") : "(none)"}`,
+        `Imported: +${res.added} new, ${res.updated} updated (${totalEndpoints} total endpoints across ${workerState.collections.length} workerState.collections)`
+      ];
+      if (res.cliTools.length > 0) {
+        lines.push(
+          `External CLI configs: ${res.cliTools.map((t) => `${t.kind} (${t.configPath})`).join(", ")}`
+        );
+      }
+      if (res.errors.length > 0) {
+        lines.push(`Parse errors: ${res.errors.map((e) => `${e.file}: ${e.message}`).join("; ")}`);
+      }
+      return {
+        message: `API Studio scan \xB7 ${res.discoveredFiles.length} specs \xB7 ${totalEndpoints} endpoints`,
+        detail: lines.join("\n")
+      };
+    }
+    case "commands.apiRun": {
+      const rawArgs = typeof input.args === "string" ? input.args.trim() : "";
+      const summary = await executeCollectionRun({
+        collectionId: rawArgs || void 0,
+        blockCloudMetadata: true
+      });
+      const detailLines = summary.items.map((item) => {
+        const statusStr = item.status !== null ? `HTTP ${item.status}` : "ERR";
+        const assertStr = item.assertionsTotal > 0 ? ` \xB7 assertions ${item.assertionsPassed}/${item.assertionsTotal}` : "";
+        const schemaStr = item.schemaValid === false ? ` \xB7 schema ${item.schemaViolations?.length ?? 0} issues` : item.schemaValid === true ? " \xB7 schema OK" : "";
+        return `[${item.passed ? "PASS" : "FAIL"}] ${item.method} ${item.url} \xB7 ${statusStr} \xB7 ${item.durationMs}ms${assertStr}${schemaStr}${item.error ? ` \u2014 ${item.error}` : ""}`;
+      });
+      return {
+        message: `API Run (${summary.collectionName}) \xB7 ${summary.passed}/${summary.total} passed \xB7 ${summary.durationMs}ms`,
+        detail: detailLines.join("\n") || "(no endpoints executed)"
+      };
+    }
+    default:
+      throw new Error(`Unknown RPC method: ${method}`);
+  }
+}
+
+// examples/plugins/api-studio/src/shared/load-test.ts
+var MAX_LOAD_TEST_REQUESTS = 200;
+var MAX_LOAD_TEST_CONCURRENCY = 20;
+var MAX_LOAD_TEST_DURATION_MS = 3e4;
+function clampLoadTestConfig(input) {
+  const rawTotal = typeof input?.totalRequests === "number" && Number.isFinite(input.totalRequests) ? Math.trunc(input.totalRequests) : 20;
+  const totalRequests = Math.max(1, Math.min(MAX_LOAD_TEST_REQUESTS, rawTotal));
+  const rawConc = typeof input?.concurrency === "number" && Number.isFinite(input.concurrency) ? Math.trunc(input.concurrency) : 5;
+  const concurrency = Math.max(1, Math.min(MAX_LOAD_TEST_CONCURRENCY, Math.min(totalRequests, rawConc)));
+  const rawTimeout = typeof input?.timeoutMs === "number" && Number.isFinite(input.timeoutMs) ? Math.trunc(input.timeoutMs) : 1e4;
+  const timeoutMs = Math.max(500, Math.min(MAX_LOAD_TEST_DURATION_MS, rawTimeout));
+  return { totalRequests, concurrency, timeoutMs };
+}
+function computePercentile(sortedAsc, p) {
+  if (sortedAsc.length === 0) return 0;
+  const idx = Math.min(
+    sortedAsc.length - 1,
+    Math.max(0, Math.ceil(p / 100 * sortedAsc.length) - 1)
+  );
+  return Math.round(sortedAsc[idx]);
+}
+function computeLatencyStats(params) {
+  const sorted = [...params.latenciesMs].sort((a, b) => a - b);
+  const completed = sorted.length;
+  const sum = sorted.reduce((acc, v) => acc + v, 0);
+  const safeDuration = Math.max(1, Math.round(params.totalDurationMs));
+  const rps = Math.round(completed / (safeDuration / 1e3) * 10) / 10;
+  return {
+    url: params.url,
+    method: params.method,
+    totalPlanned: params.totalPlanned,
+    completed,
+    concurrency: params.concurrency,
+    successCount: params.successCount,
+    errorCount: params.errorCount,
+    cancelled: params.cancelled,
+    totalDurationMs: safeDuration,
+    rps,
+    minMs: completed > 0 ? Math.round(sorted[0]) : 0,
+    avgMs: completed > 0 ? Math.round(sum / completed) : 0,
+    p50Ms: computePercentile(sorted, 50),
+    p90Ms: computePercentile(sorted, 90),
+    p95Ms: computePercentile(sorted, 95),
+    p99Ms: computePercentile(sorted, 99),
+    maxMs: completed > 0 ? Math.round(sorted[completed - 1]) : 0,
+    statusCounts: { ...params.statusCounts },
+    sampleErrors: params.sampleErrors.slice(0, 5)
+  };
+}
+
+// examples/plugins/api-studio/src/worker/handlers/http.ts
+async function handleHttpRpc(method, input) {
+  switch (method) {
+    case "http.send": {
+      const endpoint = input.endpoint;
+      if (!endpoint || typeof endpoint !== "object") {
+        throw new Error("endpoint object is required.");
+      }
+      const envId = typeof input.envId === "string" ? input.envId : workerState.activeEnvId;
+      const env = resolveActiveEnvironment(envId);
+      const sendColId = (typeof input.collectionId === "string" && input.collectionId.trim() ? input.collectionId.trim() : null) ?? workerState.studioDb?.getEndpoint(endpoint.id)?.collectionId ?? findEndpointById(endpoint.id)?.collection.id ?? workerState.activeCollectionId;
+      const sendCol = sendColId ? workerState.collections.find((c) => c.id === sendColId) ?? null : null;
+      const result = await executeHttpRequest({
+        endpoint,
+        collection: sendCol,
+        environment: env,
+        secrets: secretResolver,
+        cookieJar: workerState.cookies,
+        schemaRootDoc: resolveSchemaRootDocForCollection(sendColId),
+        resolveEndpointById: (id) => findEndpointById(id)?.endpoint ?? null,
+        timeoutMs: typeof input.timeoutMs === "number" ? input.timeoutMs : void 0,
+        blockCloudMetadata: input.blockCloudMetadata !== false,
+        onNonSecretExtracted: upsertNonSecretEnvVar
+      });
+      if (result.updatedCookieJar) {
+        workerState.cookies = result.updatedCookieJar;
+        workerState.studioDb?.setMeta("cookieJar", workerState.cookies);
+      }
+      pushHistory(result.historyEntry);
+      const snapshot = await buildSafeSnapshot({ omitCollections: Boolean(workerState.studioDb) });
+      return {
+        response: buildRedactedResponseForMcp(result.response, result.secretValues),
+        historyEntry: result.historyEntry,
+        extractedNonSecrets: result.extractedNonSecrets,
+        extractedSecrets: result.extractedSecrets,
+        snapshot
+      };
+    }
+    case "http.loadTest.cancel": {
+      if (!workerState.activeLoadTestController) return { ok: true, cancelled: false };
+      workerState.activeLoadTestController.abort(new Error("Load test cancelled by user."));
+      return { ok: true, cancelled: true };
+    }
+    case "http.loadTest": {
+      if (workerState.activeLoadTestController) {
+        throw new Error(
+          "A load test is already in progress. Wait for it to finish before starting another."
+        );
+      }
+      const endpoint = input.endpoint;
+      if (!endpoint || typeof endpoint !== "object" || !String(endpoint.url ?? "").trim()) {
+        throw new Error("endpoint object with a non-empty url is required.");
+      }
+      const loadController = new AbortController();
+      workerState.activeLoadTestController = loadController;
+      try {
+        const cfg = clampLoadTestConfig({
+          totalRequests: typeof input.totalRequests === "number" ? input.totalRequests : void 0,
+          concurrency: typeof input.concurrency === "number" ? input.concurrency : void 0,
+          timeoutMs: typeof input.timeoutMs === "number" ? input.timeoutMs : void 0
+        });
+        const envId = typeof input.envId === "string" ? input.envId : workerState.activeEnvId;
+        const env = resolveActiveEnvironment(envId);
+        const sendColId = (typeof input.collectionId === "string" && input.collectionId.trim() ? input.collectionId.trim() : null) ?? workerState.studioDb?.getEndpoint(endpoint.id)?.collectionId ?? findEndpointById(endpoint.id)?.collection.id ?? workerState.activeCollectionId;
+        const sendCol = sendColId ? workerState.collections.find((c) => c.id === sendColId) ?? null : null;
+        const readonlySecrets = {
+          ...secretResolver,
+          setEnvSecret: async () => {
+          },
+          setOAuth2Tokens: async () => {
+          }
+        };
+        const latenciesMs = [];
+        const statusCounts = {};
+        const sampleErrors = [];
+        let successCount = 0;
+        let errorCount = 0;
+        let nextIdx = 0;
+        let cancelled = false;
+        let redactedFinalUrl = redactUrl(endpoint.url);
+        const startedAtMs = Date.now();
+        const worker = async () => {
+          while (true) {
+            if (loadController.signal.aborted || Date.now() - startedAtMs >= MAX_LOAD_TEST_DURATION_MS) {
+              cancelled = true;
+              return;
+            }
+            const idx = nextIdx;
+            if (idx >= cfg.totalRequests) return;
+            nextIdx += 1;
+            const remaining = MAX_LOAD_TEST_DURATION_MS - (Date.now() - startedAtMs);
+            if (remaining <= 0) {
+              cancelled = true;
+              return;
+            }
+            const reqTimeout = Math.min(cfg.timeoutMs, remaining);
+            const budgetedEndpoint = endpoint.settings?.timeoutMs && endpoint.settings.timeoutMs > reqTimeout ? { ...endpoint, settings: { ...endpoint.settings, timeoutMs: reqTimeout } } : endpoint;
+            const execRes = await executeHttpRequest({
+              endpoint: budgetedEndpoint,
+              collection: sendCol,
+              environment: env,
+              secrets: readonlySecrets,
+              cookieJar: workerState.cookies,
+              schemaRootDoc: resolveSchemaRootDocForCollection(sendColId),
+              resolveEndpointById: (id) => findEndpointById(id)?.endpoint ?? null,
+              timeoutMs: reqTimeout,
+              allowLongTimeout: true,
+              blockCloudMetadata: true,
+              signal: loadController.signal,
+              onNonSecretExtracted: void 0
+            });
+            if (loadController.signal.aborted) {
+              cancelled = true;
+              return;
+            }
+            redactedFinalUrl = redactUrl(
+              execRes.response.resolvedUrl || endpoint.url,
+              execRes.secretValues
+            );
+            latenciesMs.push(execRes.response.durationMs);
+            if (execRes.response.status !== null) {
+              const key = String(execRes.response.status);
+              statusCounts[key] = (statusCounts[key] ?? 0) + 1;
+            } else {
+              statusCounts["ERR"] = (statusCounts["ERR"] ?? 0) + 1;
+            }
+            if (!execRes.response.error && execRes.response.ok) {
+              successCount += 1;
+            } else {
+              errorCount += 1;
+              if (sampleErrors.length < 5) {
+                const rawErr = execRes.response.error || (execRes.response.status !== null ? `HTTP ${execRes.response.status}` : "Request failed");
+                const cleanErr = redactSecretsInString(rawErr, execRes.secretValues);
+                if (!sampleErrors.includes(cleanErr)) sampleErrors.push(cleanErr);
+              }
+            }
+          }
+        };
+        const pool = Array.from({ length: cfg.concurrency }, () => worker());
+        await Promise.all(pool);
+        return computeLatencyStats({
+          url: redactedFinalUrl,
+          method: endpoint.method,
+          totalPlanned: cfg.totalRequests,
+          concurrency: cfg.concurrency,
+          latenciesMs,
+          totalDurationMs: Date.now() - startedAtMs,
+          successCount,
+          errorCount,
+          cancelled,
+          statusCounts,
+          sampleErrors
+        });
+      } finally {
+        if (workerState.activeLoadTestController === loadController) {
+          workerState.activeLoadTestController = null;
+        }
+      }
+    }
+    case "graphql.introspect": {
+      const endpoint = input.endpoint;
+      if (!endpoint || typeof endpoint !== "object" || !String(endpoint.url ?? "").trim()) {
+        throw new Error("endpoint object with a non-empty url is required.");
+      }
+      const envId = typeof input.envId === "string" ? input.envId : workerState.activeEnvId;
+      const env = resolveActiveEnvironment(envId);
+      const introspectEndpoint = {
+        ...endpoint,
+        method: "POST",
+        body: {
+          mode: "graphql",
+          content: "",
+          graphql: {
+            query: GRAPHQL_INTROSPECTION_QUERY,
+            operationName: "IntrospectionQuery",
+            variables: ""
+          }
+        },
+        assertions: [],
+        extractions: []
+      };
+      const gqlColId = (typeof input.collectionId === "string" && input.collectionId.trim() ? input.collectionId.trim() : null) ?? findEndpointById(endpoint.id)?.collection.id ?? workerState.activeCollectionId;
+      const gqlCol = gqlColId ? workerState.collections.find((c) => c.id === gqlColId) ?? null : null;
+      const result = await executeHttpRequest({
+        endpoint: introspectEndpoint,
+        collection: gqlCol,
+        environment: env,
+        secrets: secretResolver,
+        timeoutMs: typeof input.timeoutMs === "number" && Number.isFinite(input.timeoutMs) ? Math.min(Math.max(Math.round(input.timeoutMs), 1e3), 6e4) : 15e3,
+        blockCloudMetadata: true
+      });
+      const sourceUrl = redactUrl(result.response.resolvedUrl || endpoint.url, result.secretValues);
+      if (result.response.error) {
+        return {
+          ok: false,
+          error: redactSecretsInString(result.response.error, result.secretValues),
+          status: result.response.status,
+          sourceUrl
+        };
+      }
+      const parsed = parseGraphqlIntrospection(result.response.body);
+      if (!parsed.ok) {
+        const statusPrefix = (result.response.status ?? 0) >= 400 ? `HTTP ${result.response.status} ${result.response.statusText}: ` : "";
+        return {
+          ok: false,
+          error: redactSecretsInString(`${statusPrefix}${parsed.error}`, result.secretValues),
+          status: result.response.status,
+          sourceUrl
+        };
+      }
+      return {
+        ok: true,
+        schema: parsed.schema,
+        durationMs: result.response.durationMs,
+        status: result.response.status,
+        sourceUrl,
+        fetchedAt: (/* @__PURE__ */ new Date()).toISOString()
+      };
+    }
+    default:
+      throw new Error(`Unknown RPC method: ${method}`);
+  }
+}
+
 // examples/plugins/api-studio/src/shared/hub-templates.ts
 var API_HUB_TEMPLATES = [
   {
@@ -22807,183 +23725,9 @@ async function syncApifoxProject(options) {
   };
 }
 
-// examples/plugins/api-studio/src/worker/handlers/auth-and-import.ts
-async function handleAuthAndImportRpc(method, input) {
+// examples/plugins/api-studio/src/worker/handlers/import.ts
+async function handleImportRpc(method, input) {
   switch (method) {
-    case "secrets.setEndpointAuth": {
-      const endpointId = String(input.endpointId ?? "").trim();
-      const value = String(input.value ?? "");
-      if (!endpointId) throw new Error("endpointId is required.");
-      const credKey = endpointAuthCredentialKey(PROJECT_ID, endpointId);
-      if (value) {
-        await bridge.hostCall("credentials", "set", { key: credKey, value });
-      } else {
-        await bridge.hostCall("credentials", "delete", { key: credKey });
-      }
-      return { ok: true, hasStoredSecret: Boolean(value) };
-    }
-    case "secrets.setScopedAuth": {
-      const scopeKindRaw = String(input.scopeKind ?? "endpoint").trim();
-      const scopeKind = scopeKindRaw === "collection" || scopeKindRaw === "folder" ? scopeKindRaw : "endpoint";
-      const scopeId = String(input.scopeId ?? "").trim();
-      const value = String(input.value ?? "");
-      if (!scopeId) throw new Error("scopeId is required.");
-      const credKey = scopedAuthSecretCredentialKey(PROJECT_ID, scopeKind, scopeId);
-      if (value) {
-        await bridge.hostCall("credentials", "set", { key: credKey, value });
-      } else {
-        await bridge.hostCall("credentials", "delete", { key: credKey });
-      }
-      return { ok: true, hasStoredSecret: Boolean(value) };
-    }
-    case "oauth2.fetchToken": {
-      const scopeKindRaw = String(input.scopeKind ?? "endpoint").trim();
-      const scopeKind = scopeKindRaw === "collection" || scopeKindRaw === "folder" ? scopeKindRaw : "endpoint";
-      const scopeId = String(input.scopeId ?? "").trim();
-      const config = input.config;
-      if (!scopeId || !config || config.type !== "oauth2") {
-        throw new Error("scopeId and oauth2 config are required.");
-      }
-      const envId = typeof input.envId === "string" ? input.envId : workerState.activeEnvId;
-      const resolveTemplate = await buildEnvTemplateResolver(envId);
-      let clientSecret = config.clientSecret?.trim() || "";
-      if (clientSecret && !isTemplateExpr(clientSecret)) {
-        await bridge.hostCall("credentials", "set", {
-          key: scopedAuthSecretCredentialKey(PROJECT_ID, scopeKind, scopeId),
-          value: clientSecret
-        });
-      } else if (!clientSecret) {
-        clientSecret = await secretResolver.getScopedAuthSecret?.(scopeKind, scopeId) || "";
-      }
-      const grantType = input.grantType === "refresh_token" ? "refresh_token" : "client_credentials";
-      const refreshToken = grantType === "refresh_token" ? await secretResolver.getOAuth2Token?.(scopeKind, scopeId, "refresh") || void 0 : void 0;
-      const tokenRes = await fetchOAuth2Token({
-        config,
-        grantType,
-        clientSecret,
-        refreshToken,
-        resolveTemplate,
-        blockCloudMetadata: input.blockCloudMetadata !== false
-      });
-      await secretResolver.setOAuth2Tokens?.(scopeKind, scopeId, {
-        accessToken: tokenRes.accessToken,
-        refreshToken: tokenRes.refreshToken ?? refreshToken,
-        expiresAt: tokenRes.expiresAt
-      });
-      return {
-        ok: true,
-        hasAccessToken: true,
-        hasRefreshToken: Boolean(tokenRes.refreshToken || refreshToken),
-        hasStoredSecret: Boolean(clientSecret),
-        tokenType: tokenRes.tokenType,
-        scope: tokenRes.scope,
-        expiresAt: tokenRes.expiresAt
-      };
-    }
-    case "oauth2.startPkce": {
-      const config = input.config;
-      if (!config || config.type !== "oauth2") {
-        throw new Error("oauth2 config is required.");
-      }
-      const envId = typeof input.envId === "string" ? input.envId : workerState.activeEnvId;
-      const resolveTemplate = await buildEnvTemplateResolver(envId);
-      return await pkceSessions.startSession(config, resolveTemplate);
-    }
-    case "oauth2.pollPkce": {
-      const sessionId = String(input.sessionId ?? "").trim();
-      if (!sessionId) throw new Error("sessionId is required.");
-      return pkceSessions.getSessionStatus(sessionId);
-    }
-    case "oauth2.exchangeCode": {
-      const scopeKindRaw = String(input.scopeKind ?? "endpoint").trim();
-      const scopeKind = scopeKindRaw === "collection" || scopeKindRaw === "folder" ? scopeKindRaw : "endpoint";
-      const scopeId = String(input.scopeId ?? "").trim();
-      const sessionId = String(input.sessionId ?? "").trim();
-      const manualInput = typeof input.codeOrUrl === "string" ? input.codeOrUrl : void 0;
-      const config = input.config;
-      if (!scopeId || !config || config.type !== "oauth2") {
-        throw new Error("scopeId and oauth2 config are required.");
-      }
-      const consumed = pkceSessions.consumeSession(sessionId, manualInput);
-      const envId = typeof input.envId === "string" ? input.envId : workerState.activeEnvId;
-      const resolveTemplate = await buildEnvTemplateResolver(envId);
-      let clientSecret = config.clientSecret?.trim() || "";
-      if (clientSecret && !isTemplateExpr(clientSecret)) {
-        await bridge.hostCall("credentials", "set", {
-          key: scopedAuthSecretCredentialKey(PROJECT_ID, scopeKind, scopeId),
-          value: clientSecret
-        });
-      } else if (!clientSecret) {
-        clientSecret = await secretResolver.getScopedAuthSecret?.(scopeKind, scopeId) || "";
-      }
-      const tokenRes = await fetchOAuth2Token({
-        config,
-        grantType: "authorization_code",
-        clientSecret,
-        code: consumed.code,
-        codeVerifier: consumed.codeVerifier,
-        redirectUri: consumed.redirectUri || config.redirectUri,
-        resolveTemplate,
-        blockCloudMetadata: input.blockCloudMetadata !== false
-      });
-      await secretResolver.setOAuth2Tokens?.(scopeKind, scopeId, {
-        accessToken: tokenRes.accessToken,
-        refreshToken: tokenRes.refreshToken,
-        expiresAt: tokenRes.expiresAt
-      });
-      return {
-        ok: true,
-        hasAccessToken: true,
-        hasRefreshToken: Boolean(tokenRes.refreshToken),
-        hasStoredSecret: Boolean(clientSecret),
-        tokenType: tokenRes.tokenType,
-        scope: tokenRes.scope,
-        expiresAt: tokenRes.expiresAt
-      };
-    }
-    case "oauth2.clearToken": {
-      const scopeKindRaw = String(input.scopeKind ?? "endpoint").trim();
-      const scopeKind = scopeKindRaw === "collection" || scopeKindRaw === "folder" ? scopeKindRaw : "endpoint";
-      const scopeId = String(input.scopeId ?? "").trim();
-      if (!scopeId) throw new Error("scopeId is required.");
-      await bridge.hostCall("credentials", "delete", {
-        key: oauth2TokenCredentialKey(PROJECT_ID, scopeKind, scopeId, "access")
-      }).catch(() => void 0);
-      await bridge.hostCall("credentials", "delete", {
-        key: oauth2TokenCredentialKey(PROJECT_ID, scopeKind, scopeId, "refresh")
-      }).catch(() => void 0);
-      updateScopeOAuth2Meta(scopeKind, scopeId, {
-        hasAccessToken: false,
-        hasRefreshToken: false,
-        expiresAt: void 0
-      });
-      return { ok: true };
-    }
-    case "env.setSecret": {
-      const envId = String(input.envId ?? "").trim();
-      const key = String(input.key ?? "").trim();
-      const value = String(input.value ?? "");
-      if (!envId || !key) {
-        throw new Error("envId and key are required.");
-      }
-      if (value.trim()) {
-        await secretResolver.setEnvSecret(envId, key, value);
-      } else {
-        await bridge.hostCall("credentials", "delete", {
-          key: envSecretCredentialKey(PROJECT_ID, envId, key)
-        });
-      }
-      return await buildSafeSnapshot({ omitCollections: Boolean(workerState.studioDb) });
-    }
-    case "env.deleteSecret": {
-      const envId = String(input.envId ?? "").trim();
-      const key = String(input.key ?? "").trim();
-      if (!envId || !key) throw new Error("envId and key are required.");
-      await bridge.hostCall("credentials", "delete", {
-        key: envSecretCredentialKey(PROJECT_ID, envId, key)
-      });
-      return await buildSafeSnapshot({ omitCollections: Boolean(workerState.studioDb) });
-    }
     case "apifox.setConfig": {
       const projectId = String(input.projectId ?? "").trim();
       const baseUrl = String(input.baseUrl ?? "https://api.apifox.com").trim() || "https://api.apifox.com";
@@ -23270,254 +24014,107 @@ async function handleAuthAndImportRpc(method, input) {
         snapshot
       };
     }
-    case "cookies.upsert": {
-      const domain = normalizeCookieDomain(String(input.domain ?? ""));
-      const name = String(input.name ?? "").trim();
-      const value = String(input.value ?? "");
-      const path = normalizeCookiePath(typeof input.path === "string" ? input.path : "/");
-      if (!domain || !name) {
-        throw new Error("domain and name are required.");
-      }
-      const entry = {
-        id: typeof input.id === "string" && input.id.trim() ? input.id.trim() : `ck:${domain}:${path}:${name}`,
-        domain,
-        hostOnly: input.hostOnly === true,
-        path,
-        name,
-        value,
-        ...typeof input.expires === "string" && input.expires.trim() ? { expires: input.expires.trim() } : {},
-        ...input.httpOnly === true ? { httpOnly: true } : {},
-        ...input.secure === true ? { secure: true } : {},
-        ...typeof input.sameSite === "string" && input.sameSite.trim() ? { sameSite: input.sameSite.trim() } : {},
-        enabled: input.enabled !== false,
-        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-      };
-      workerState.cookies = applySetCookiesToJar(workerState.cookies, [{ entry, deleted: false }]);
-      workerState.studioDb?.setMeta("cookieJar", workerState.cookies);
-      return await buildSafeSnapshot({ omitCollections: Boolean(workerState.studioDb) });
-    }
-    case "cookies.delete": {
-      const id = String(input.id ?? "").trim();
-      if (id) {
-        workerState.cookies = workerState.cookies.filter((c) => c.id !== id);
-        workerState.studioDb?.setMeta("cookieJar", workerState.cookies);
-      }
-      return await buildSafeSnapshot({ omitCollections: Boolean(workerState.studioDb) });
-    }
-    case "cookies.clear": {
-      const domain = typeof input.domain === "string" ? normalizeCookieDomain(input.domain) : "";
-      workerState.cookies = domain ? workerState.cookies.filter((c) => normalizeCookieDomain(c.domain) !== domain) : [];
-      workerState.studioDb?.setMeta("cookieJar", workerState.cookies);
-      return await buildSafeSnapshot({ omitCollections: Boolean(workerState.studioDb) });
-    }
     default:
-      throw new Error(`Unhandled auth/import RPC: ${method}`);
+      throw new Error(`Unknown RPC method: ${method}`);
   }
 }
 
-// examples/plugins/api-studio/src/worker/handlers/collections-and-schemas.ts
-async function handleCollectionsAndSchemasRpc(method, input) {
+// examples/plugins/api-studio/src/worker/handlers/realtime.ts
+async function handleRealtimeRpc(method, input) {
   switch (method) {
-    case "collections.getIndex": {
-      const collectionId = String(input.collectionId ?? "").trim();
-      if (!collectionId) throw new Error("collectionId is required.");
-      const payload = getCollectionIndexPayload(collectionId);
-      if (!payload) throw new Error(`Collection "${collectionId}" not found.`);
-      workerState.activeCollectionId = collectionId;
-      workerState.studioDb?.setMeta("activeCollectionId", collectionId);
-      return payload;
-    }
-    case "collections.setActive": {
-      const collectionId = typeof input.collectionId === "string" && input.collectionId.trim() ? input.collectionId.trim() : null;
-      workerState.activeCollectionId = collectionId;
-      workerState.studioDb?.setMeta("activeCollectionId", collectionId);
-      return { ok: true, activeCollectionId: workerState.activeCollectionId };
-    }
-    case "collections.upsert": {
-      const col = input.collection;
-      if (!col || !col.id || !col.name) throw new Error("Valid collection is required.");
-      workerState.studioDb?.upsertCollection(col);
-      workerState.studioDb?.setMeta("activeCollectionId", col.id);
-      const idx = workerState.collections.findIndex((c) => c.id === col.id);
-      if (idx >= 0) {
-        workerState.collections[idx] = col;
-      } else {
-        workerState.collections.push(col);
-      }
-      workerState.activeCollectionId = col.id;
-      if (mockServer.getState().running) mockServer.updateRoutes(workerState.collections);
-      return {
-        ok: true,
-        collectionIndex: getCollectionIndexPayload(col.id),
-        collections: listAllCollectionSummaries()
-      };
-    }
-    case "collections.delete": {
-      const collectionId = String(input.collectionId ?? "").trim();
-      if (!collectionId) throw new Error("collectionId is required.");
-      const nextCollections = workerState.collections.filter((c) => c.id !== collectionId);
-      const nextActiveId = workerState.activeCollectionId === collectionId ? nextCollections[0]?.id ?? null : workerState.activeCollectionId;
-      workerState.studioDb?.deleteCollection(collectionId);
-      if (workerState.activeCollectionId === collectionId) {
-        workerState.studioDb?.setMeta("activeCollectionId", nextActiveId);
-      }
-      workerState.collections = nextCollections;
-      workerState.activeCollectionId = nextActiveId;
-      if (mockServer.getState().running) mockServer.updateRoutes(workerState.collections);
-      return {
-        ok: true,
-        activeCollectionId: workerState.activeCollectionId,
-        collections: listAllCollectionSummaries(),
-        activeCollectionIndex: workerState.activeCollectionId ? getCollectionIndexPayload(workerState.activeCollectionId) : null
-      };
-    }
-    case "folders.upsert": {
-      const collectionId = String(input.collectionId ?? "").trim();
-      const folders = Array.isArray(input.folders) ? input.folders : null;
-      if (!collectionId || !folders) {
-        throw new Error("collectionId and folders array are required.");
-      }
-      const col = workerState.collections.find((c) => c.id === collectionId);
-      if (!col) throw new Error(`Collection "${collectionId}" not found.`);
-      const safeFolders = [];
-      for (const f of folders) {
-        if (f.defaults) {
-          safeFolders.push({
-            ...f,
-            defaults: await sanitizeScopeDefaultsForPersistence("folder", f.id, f.defaults)
-          });
-        } else {
-          safeFolders.push(f);
-        }
-      }
-      workerState.studioDb?.replaceCollectionFolders(collectionId, safeFolders);
-      col.folders = safeFolders;
-      col.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
-      return { ok: true, folders: col.folders };
-    }
-    case "collections.updateMeta": {
-      const collectionId = String(input.collectionId ?? "").trim();
-      if (!collectionId) throw new Error("collectionId is required.");
-      const col = workerState.collections.find((c) => c.id === collectionId);
-      if (!col) throw new Error(`Collection "${collectionId}" not found.`);
-      const patch = { updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
-      if (typeof input.name === "string" && input.name.trim()) {
-        col.name = input.name.trim();
-        patch.name = col.name;
-      }
-      if (typeof input.version === "string") {
-        col.version = input.version;
-        patch.version = col.version;
-      }
-      if (typeof input.description === "string") {
-        col.description = input.description;
-        patch.description = col.description;
-      }
-      if (Array.isArray(input.servers)) {
-        col.servers = input.servers;
-        patch.servers = col.servers;
-      }
-      if ("defaults" in input) {
-        col.defaults = await sanitizeScopeDefaultsForPersistence(
-          "collection",
-          collectionId,
-          input.defaults
-        );
-        patch.defaults = col.defaults;
-      }
-      if (Array.isArray(input.wsSessions)) {
-        col.wsSessions = input.wsSessions;
-        patch.wsSessions = col.wsSessions;
-      }
-      if ("source" in input) {
-        col.source = input.source;
-        patch.source = col.source;
-      }
-      col.updatedAt = patch.updatedAt;
-      workerState.studioDb?.updateCollectionMeta(collectionId, patch);
-      return {
-        ok: true,
-        collection: buildCollectionSummaryFromMemory(col)
-      };
-    }
-    case "endpoints.get": {
-      const endpointId = String(input.endpointId ?? "").trim();
-      if (!endpointId) throw new Error("endpointId is required.");
-      if (workerState.studioDb) {
-        const found2 = workerState.studioDb.getEndpoint(endpointId);
-        if (!found2) throw new Error(`Endpoint "${endpointId}" not found.`);
-        return found2;
-      }
-      const found = findEndpointById(endpointId);
-      if (!found) throw new Error(`Endpoint "${endpointId}" not found.`);
-      return {
-        collectionId: found.collection.id,
-        collectionName: found.collection.name,
-        endpoint: found.endpoint
-      };
-    }
-    case "endpoints.upsert": {
-      const collectionId = String(input.collectionId ?? "").trim();
-      const endpoint = input.endpoint;
-      if (!collectionId || !endpoint || !endpoint.id) {
-        throw new Error("collectionId and valid endpoint are required.");
-      }
-      const col = workerState.collections.find((c) => c.id === collectionId);
-      if (!col) throw new Error(`Collection "${collectionId}" not found.`);
-      workerState.studioDb?.upsertEndpoint(collectionId, endpoint);
-      const epIdx = col.endpoints.findIndex((e) => e.id === endpoint.id);
-      if (epIdx >= 0) {
-        col.endpoints[epIdx] = endpoint;
-      } else {
-        col.endpoints.push(endpoint);
-      }
-      col.updatedAt = endpoint.updatedAt || (/* @__PURE__ */ new Date()).toISOString();
-      if (mockServer.getState().running) mockServer.updateRoutes(workerState.collections);
-      return {
-        ok: true,
-        indexItem: toEndpointIndexItem(endpoint)
-      };
-    }
-    case "endpoints.delete": {
-      const collectionId = String(input.collectionId ?? "").trim();
-      const endpointId = String(input.endpointId ?? "").trim();
-      if (!collectionId || !endpointId) {
-        throw new Error("collectionId and endpointId are required.");
-      }
-      workerState.studioDb?.deleteEndpoint(collectionId, endpointId);
-      const col = workerState.collections.find((c) => c.id === collectionId);
-      if (col) {
-        col.endpoints = col.endpoints.filter((e) => e.id !== endpointId);
-      }
-      if (mockServer.getState().running) mockServer.updateRoutes(workerState.collections);
-      return { ok: true };
-    }
-    case "environments.save": {
-      if (Array.isArray(input.environments)) {
-        workerState.environments = input.environments;
-      }
-      if ("activeEnvironmentId" in input) {
-        workerState.activeEnvId = typeof input.activeEnvironmentId === "string" ? input.activeEnvironmentId : null;
-      }
-      workerState.studioDb?.replaceEnvironments(workerState.environments);
-      workerState.studioDb?.setMeta("activeEnvironmentId", workerState.activeEnvId);
-      return { ok: true };
-    }
-    case "history.append": {
-      const entry = input.entry;
-      if (!entry || !entry.id) throw new Error("Valid history entry is required.");
-      workerState.history = [entry, ...workerState.history.filter((h) => h.id !== entry.id)].slice(
-        0,
-        MAX_HISTORY_ENTRIES
+    case "mock.start": {
+      const port = typeof input.port === "number" ? input.port : 0;
+      return await mockServer.start(
+        workerState.studioDb ? workerState.studioDb.loadAllFullCollections() : workerState.collections,
+        port
       );
-      workerState.studioDb?.appendHistory(entry);
-      return { ok: true };
     }
-    case "history.clear": {
-      workerState.history = [];
-      workerState.studioDb?.clearHistory();
-      return { ok: true };
+    case "mock.stop": {
+      return await mockServer.stop();
     }
+    case "mock.status":
+    case "mock.keepalive": {
+      return mockServer.getState();
+    }
+    /* ── WebSocket Real-Time Debugger ── */
+    case "ws.getState":
+    case "ws.keepalive": {
+      return wsClient.getState();
+    }
+    case "ws.connect": {
+      const url = typeof input.url === "string" ? input.url : "";
+      const headers = Array.isArray(input.headers) ? input.headers : [];
+      const protocols = Array.isArray(input.protocols) ? input.protocols.filter((p) => typeof p === "string") : [];
+      const heartbeat = input.heartbeat && typeof input.heartbeat === "object" ? input.heartbeat : void 0;
+      const reconnect = input.reconnect && typeof input.reconnect === "object" ? input.reconnect : void 0;
+      const env = resolveActiveEnvironment(
+        typeof input.envId === "string" ? input.envId : void 0
+      );
+      return await wsClient.connect({
+        url,
+        headers,
+        protocols,
+        heartbeat,
+        reconnect,
+        environment: env,
+        secrets: secretResolver,
+        blockCloudMetadata: true
+      });
+    }
+    case "ws.send": {
+      const payload = typeof input.payload === "string" ? input.payload : "";
+      return wsClient.send(payload);
+    }
+    case "ws.disconnect": {
+      const code = typeof input.code === "number" ? input.code : void 0;
+      const reason = typeof input.reason === "string" ? input.reason : void 0;
+      return wsClient.disconnect(code, reason);
+    }
+    case "ws.clear": {
+      return wsClient.clear();
+    }
+    /* ── SSE Real-Time Stream Debugger ── */
+    case "sse.getState":
+    case "sse.keepalive": {
+      return sseClient.getState();
+    }
+    case "sse.connect": {
+      const rawMethod = typeof input.method === "string" ? input.method.toUpperCase() : "GET";
+      const method2 = METHOD_SET2.has(rawMethod) ? rawMethod : "GET";
+      const url = typeof input.url === "string" ? input.url : "";
+      const params = Array.isArray(input.params) ? input.params : [];
+      const headers = Array.isArray(input.headers) ? input.headers : [];
+      const auth = input.auth && typeof input.auth === "object" ? input.auth : void 0;
+      const body = input.body && typeof input.body === "object" ? input.body : void 0;
+      const env = resolveActiveEnvironment(
+        typeof input.envId === "string" ? input.envId : void 0
+      );
+      return await sseClient.connect({
+        method: method2,
+        url,
+        params,
+        headers,
+        auth,
+        body,
+        environment: env,
+        secrets: secretResolver,
+        blockCloudMetadata: input.blockCloudMetadata !== false
+      });
+    }
+    case "sse.stop": {
+      return sseClient.stop();
+    }
+    case "sse.clear": {
+      return sseClient.clear();
+    }
+    default:
+      throw new Error(`Unknown RPC method: ${method}`);
+  }
+}
+
+// examples/plugins/api-studio/src/worker/handlers/schemas.ts
+async function handleSchemasRpc(method, input) {
+  switch (method) {
     case "schemas.list": {
       const collectionId = String(
         input.collectionId ?? workerState.activeCollectionId ?? ""
@@ -23636,221 +24233,14 @@ async function handleCollectionsAndSchemasRpc(method, input) {
       if (!col) return { usages: [] };
       return { usages: findSchemaUsages(name, col.endpoints, col.schemas ?? []) };
     }
-    case "state.migrateFromKv": {
-      let payload = input;
-      const syncId = typeof input.syncId === "string" ? input.syncId.trim() : "";
-      if (syncId) {
-        const buf = pendingSyncBuffers.get(syncId);
-        pendingSyncBuffers.delete(syncId);
-        if (!buf || buf.received !== buf.total) {
-          throw new Error("Incomplete chunked state.migrateFromKv payload.");
-        }
-        payload = JSON.parse(buf.chunks.join(""));
-      }
-      const nextCollections = Array.isArray(payload.collections) ? payload.collections : workerState.collections;
-      const nextEnvironments = Array.isArray(payload.environments) ? payload.environments.map((env) => ({
-        ...env,
-        variables: (env.variables ?? []).map((v) => ({
-          ...v,
-          value: v.secret ? "" : v.value
-        }))
-      })) : workerState.environments;
-      const nextActiveEnvId = "activeEnvironmentId" in payload ? typeof payload.activeEnvironmentId === "string" ? payload.activeEnvironmentId : null : workerState.activeEnvId;
-      const nextActiveCollectionId = "activeCollectionId" in payload ? typeof payload.activeCollectionId === "string" ? payload.activeCollectionId : null : workerState.activeCollectionId;
-      const nextCookies = Array.isArray(payload.cookies) ? sanitizeCookieJarEntries(payload.cookies) : workerState.cookies;
-      const nextHistory = Array.isArray(payload.history) ? payload.history.slice(0, MAX_HISTORY_ENTRIES) : workerState.history;
-      const nextApifoxConfig = payload.apifoxConfig && typeof payload.apifoxConfig === "object" ? { ...workerState.apifoxConfig, ...payload.apifoxConfig } : workerState.apifoxConfig;
-      if (workerState.studioDb) {
-        workerState.studioDb.replaceAllState({
-          collections: nextCollections,
-          environments: nextEnvironments,
-          activeEnvironmentId: nextActiveEnvId,
-          activeCollectionId: nextActiveCollectionId,
-          apifoxConfig: nextApifoxConfig,
-          cookieJar: nextCookies,
-          history: nextHistory
-        });
-        workerState.studioDb.markMigratedFromKv();
-      }
-      workerState.collections = nextCollections;
-      workerState.environments = nextEnvironments;
-      workerState.activeEnvId = nextActiveEnvId;
-      workerState.activeCollectionId = nextActiveCollectionId;
-      workerState.cookies = nextCookies;
-      workerState.history = nextHistory;
-      workerState.apifoxConfig = nextApifoxConfig;
-      if (mockServer.getState().running) mockServer.updateRoutes(workerState.collections);
-      return await buildBootstrapPayload(workerState.activeCollectionId);
-    }
-    case "state.syncChunk": {
-      const syncId = typeof input.syncId === "string" ? input.syncId.trim() : "";
-      const index = typeof input.index === "number" && Number.isInteger(input.index) ? input.index : -1;
-      const total = typeof input.total === "number" && Number.isInteger(input.total) ? input.total : 0;
-      const data = typeof input.data === "string" ? input.data : "";
-      if (!syncId || total < 1 || total > 500 || index < 0 || index >= total) {
-        throw new Error("Invalid state.syncChunk payload.");
-      }
-      const now = Date.now();
-      prunePendingSyncBuffers(now);
-      let buf = pendingSyncBuffers.get(syncId);
-      if (!buf) {
-        if (pendingSyncBuffers.size >= MAX_PENDING_SYNC_BUFFERS) {
-          const oldest = pendingSyncBuffers.keys().next().value;
-          if (oldest !== void 0) pendingSyncBuffers.delete(oldest);
-        }
-        buf = { total, chunks: new Array(total), received: 0, totalBytes: 0, updatedAt: now };
-        pendingSyncBuffers.set(syncId, buf);
-      } else if (buf.total !== total) {
-        throw new Error("Mismatched chunk total for state.syncChunk.");
-      }
-      const prevLen = buf.chunks[index]?.length ?? 0;
-      const nextBytes = buf.totalBytes - prevLen + data.length;
-      if (nextBytes > MAX_PENDING_SYNC_BYTES) {
-        pendingSyncBuffers.delete(syncId);
-        throw new Error("Chunked state.sync payload exceeds safety limit.");
-      }
-      if (buf.chunks[index] === void 0) {
-        buf.received += 1;
-      }
-      buf.chunks[index] = data;
-      buf.totalBytes = nextBytes;
-      buf.updatedAt = now;
-      return { ok: true, received: buf.received, total: buf.total };
-    }
-    case "state.sync": {
-      const syncId = typeof input.syncId === "string" ? input.syncId.trim() : "";
-      const allowCollectionReplace = !workerState.studioDb || workerState.studioDb.isEmpty() || input.forceReplaceAll === true;
-      let incomingCollections = null;
-      if (syncId) {
-        const buf = pendingSyncBuffers.get(syncId);
-        pendingSyncBuffers.delete(syncId);
-        if (!buf || buf.received !== buf.total || buf.chunks.some((c) => typeof c !== "string")) {
-          throw new Error("Incomplete chunked state.sync buffer.");
-        }
-        const parsedCols = JSON.parse(buf.chunks.join(""));
-        if (!Array.isArray(parsedCols)) {
-          throw new Error("Chunked state.sync collections payload must be an array.");
-        }
-        incomingCollections = parsedCols;
-      } else if (Array.isArray(input.collections)) {
-        incomingCollections = input.collections;
-      }
-      if (incomingCollections && allowCollectionReplace) {
-        workerState.collections = incomingCollections;
-      }
-      if (Array.isArray(input.environments)) {
-        workerState.environments = input.environments.map((env) => ({
-          ...env,
-          variables: (env.variables ?? []).map((v) => ({
-            ...v,
-            value: v.secret ? "" : v.value
-          }))
-        }));
-      }
-      if (typeof input.activeEnvId === "string" || input.activeEnvId === null) {
-        workerState.activeEnvId = input.activeEnvId;
-      }
-      if (Array.isArray(input.history)) {
-        workerState.history = input.history.slice(0, MAX_HISTORY_ENTRIES);
-      }
-      if (Array.isArray(input.cookies)) {
-        workerState.cookies = sanitizeCookieJarEntries(input.cookies);
-      }
-      if (input.apifox && typeof input.apifox === "object") {
-        const cfg = input.apifox;
-        workerState.apifoxConfig = {
-          baseUrl: cfg.baseUrl || workerState.apifoxConfig.baseUrl || "https://api.apifox.com",
-          projectId: cfg.projectId ?? workerState.apifoxConfig.projectId,
-          branchId: cfg.branchId,
-          folderId: cfg.folderId,
-          locale: cfg.locale || "zh-CN",
-          hasToken: workerState.apifoxConfig.hasToken,
-          lastSyncedAt: cfg.lastSyncedAt ?? workerState.apifoxConfig.lastSyncedAt
-        };
-      }
-      if (workerState.studioDb) {
-        if (allowCollectionReplace && incomingCollections) {
-          workerState.studioDb.replaceAllState({
-            collections: workerState.collections,
-            environments: workerState.environments,
-            activeEnvironmentId: workerState.activeEnvId,
-            activeCollectionId: workerState.activeCollectionId,
-            apifoxConfig: workerState.apifoxConfig,
-            cookieJar: workerState.cookies,
-            history: workerState.history
-          });
-        } else {
-          if (Array.isArray(input.environments)) {
-            workerState.studioDb.replaceEnvironments(workerState.environments);
-          }
-          if (typeof input.activeEnvId === "string" || input.activeEnvId === null) {
-            workerState.studioDb.setMeta("activeEnvironmentId", workerState.activeEnvId);
-          }
-          if (Array.isArray(input.history)) {
-            workerState.studioDb.replaceHistory(workerState.history);
-          }
-          if (Array.isArray(input.cookies)) {
-            workerState.studioDb.setMeta("cookieJar", workerState.cookies);
-          }
-          if (input.apifox && typeof input.apifox === "object") {
-            workerState.studioDb.setMeta("apifoxConfig", workerState.apifoxConfig);
-          }
-        }
-      }
-      if (mockServer.getState().running) {
-        mockServer.updateRoutes(workerState.collections);
-      }
-      return await buildSafeSnapshot({ omitCollections: Boolean(workerState.studioDb) });
-    }
     default:
-      throw new Error(`Unhandled collections/schemas RPC: ${method}`);
+      throw new Error(`Unknown RPC method: ${method}`);
   }
 }
 
-// examples/plugins/api-studio/src/worker/handlers/commands-and-tools.ts
-async function handleCommandsAndToolsRpc(method, input) {
+// examples/plugins/api-studio/src/worker/handlers/tools.ts
+async function handleToolsRpc(method, input) {
   switch (method) {
-    case "commands.apiScan": {
-      const res = await runWorkspaceScan();
-      const totalEndpoints = workerState.collections.reduce(
-        (sum, c) => sum + c.endpoints.length,
-        0
-      );
-      const lines = [
-        `Discovered spec files: ${res.discoveredFiles.length ? res.discoveredFiles.join(", ") : "(none)"}`,
-        `Imported: +${res.added} new, ${res.updated} updated (${totalEndpoints} total endpoints across ${workerState.collections.length} workerState.collections)`
-      ];
-      if (res.cliTools.length > 0) {
-        lines.push(
-          `External CLI configs: ${res.cliTools.map((t) => `${t.kind} (${t.configPath})`).join(", ")}`
-        );
-      }
-      if (res.errors.length > 0) {
-        lines.push(`Parse errors: ${res.errors.map((e) => `${e.file}: ${e.message}`).join("; ")}`);
-      }
-      return {
-        message: `API Studio scan \xB7 ${res.discoveredFiles.length} specs \xB7 ${totalEndpoints} endpoints`,
-        detail: lines.join("\n")
-      };
-    }
-    case "commands.apiRun": {
-      const rawArgs = typeof input.args === "string" ? input.args.trim() : "";
-      const summary = await executeCollectionRun({
-        collectionId: rawArgs || void 0,
-        blockCloudMetadata: true
-      });
-      const detailLines = summary.items.map((item) => {
-        const statusStr = item.status !== null ? `HTTP ${item.status}` : "ERR";
-        const assertStr = item.assertionsTotal > 0 ? ` \xB7 assertions ${item.assertionsPassed}/${item.assertionsTotal}` : "";
-        const schemaStr = item.schemaValid === false ? ` \xB7 schema ${item.schemaViolations?.length ?? 0} issues` : item.schemaValid === true ? " \xB7 schema OK" : "";
-        return `[${item.passed ? "PASS" : "FAIL"}] ${item.method} ${item.url} \xB7 ${statusStr} \xB7 ${item.durationMs}ms${assertStr}${schemaStr}${item.error ? ` \u2014 ${item.error}` : ""}`;
-      });
-      return {
-        message: `API Run (${summary.collectionName}) \xB7 ${summary.passed}/${summary.total} passed \xB7 ${summary.durationMs}ms`,
-        detail: detailLines.join("\n") || "(no endpoints executed)"
-      };
-    }
-    /* ── MCP Worker Tools ── */
     case "tools.listEndpoints": {
       const query = typeof input.query === "string" ? input.query.trim().toLowerCase() : "";
       const collectionId = typeof input.collectionId === "string" ? input.collectionId.trim() : "";
@@ -24187,367 +24577,7 @@ async function handleCommandsAndToolsRpc(method, input) {
       };
     }
     default:
-      throw new Error(`Unhandled commands/tools RPC: ${method}`);
-  }
-}
-
-// examples/plugins/api-studio/src/shared/load-test.ts
-var MAX_LOAD_TEST_REQUESTS = 200;
-var MAX_LOAD_TEST_CONCURRENCY = 20;
-var MAX_LOAD_TEST_DURATION_MS = 3e4;
-function clampLoadTestConfig(input) {
-  const rawTotal = typeof input?.totalRequests === "number" && Number.isFinite(input.totalRequests) ? Math.trunc(input.totalRequests) : 20;
-  const totalRequests = Math.max(1, Math.min(MAX_LOAD_TEST_REQUESTS, rawTotal));
-  const rawConc = typeof input?.concurrency === "number" && Number.isFinite(input.concurrency) ? Math.trunc(input.concurrency) : 5;
-  const concurrency = Math.max(1, Math.min(MAX_LOAD_TEST_CONCURRENCY, Math.min(totalRequests, rawConc)));
-  const rawTimeout = typeof input?.timeoutMs === "number" && Number.isFinite(input.timeoutMs) ? Math.trunc(input.timeoutMs) : 1e4;
-  const timeoutMs = Math.max(500, Math.min(MAX_LOAD_TEST_DURATION_MS, rawTimeout));
-  return { totalRequests, concurrency, timeoutMs };
-}
-function computePercentile(sortedAsc, p) {
-  if (sortedAsc.length === 0) return 0;
-  const idx = Math.min(
-    sortedAsc.length - 1,
-    Math.max(0, Math.ceil(p / 100 * sortedAsc.length) - 1)
-  );
-  return Math.round(sortedAsc[idx]);
-}
-function computeLatencyStats(params) {
-  const sorted = [...params.latenciesMs].sort((a, b) => a - b);
-  const completed = sorted.length;
-  const sum = sorted.reduce((acc, v) => acc + v, 0);
-  const safeDuration = Math.max(1, Math.round(params.totalDurationMs));
-  const rps = Math.round(completed / (safeDuration / 1e3) * 10) / 10;
-  return {
-    url: params.url,
-    method: params.method,
-    totalPlanned: params.totalPlanned,
-    completed,
-    concurrency: params.concurrency,
-    successCount: params.successCount,
-    errorCount: params.errorCount,
-    cancelled: params.cancelled,
-    totalDurationMs: safeDuration,
-    rps,
-    minMs: completed > 0 ? Math.round(sorted[0]) : 0,
-    avgMs: completed > 0 ? Math.round(sum / completed) : 0,
-    p50Ms: computePercentile(sorted, 50),
-    p90Ms: computePercentile(sorted, 90),
-    p95Ms: computePercentile(sorted, 95),
-    p99Ms: computePercentile(sorted, 99),
-    maxMs: completed > 0 ? Math.round(sorted[completed - 1]) : 0,
-    statusCounts: { ...params.statusCounts },
-    sampleErrors: params.sampleErrors.slice(0, 5)
-  };
-}
-
-// examples/plugins/api-studio/src/worker/handlers/http-and-realtime.ts
-async function handleHttpAndRealtimeRpc(method, input) {
-  switch (method) {
-    case "http.send": {
-      const endpoint = input.endpoint;
-      if (!endpoint || typeof endpoint !== "object") {
-        throw new Error("endpoint object is required.");
-      }
-      const envId = typeof input.envId === "string" ? input.envId : workerState.activeEnvId;
-      const env = resolveActiveEnvironment(envId);
-      const sendColId = (typeof input.collectionId === "string" && input.collectionId.trim() ? input.collectionId.trim() : null) ?? workerState.studioDb?.getEndpoint(endpoint.id)?.collectionId ?? findEndpointById(endpoint.id)?.collection.id ?? workerState.activeCollectionId;
-      const sendCol = sendColId ? workerState.collections.find((c) => c.id === sendColId) ?? null : null;
-      const result = await executeHttpRequest({
-        endpoint,
-        collection: sendCol,
-        environment: env,
-        secrets: secretResolver,
-        cookieJar: workerState.cookies,
-        schemaRootDoc: resolveSchemaRootDocForCollection(sendColId),
-        resolveEndpointById: (id) => findEndpointById(id)?.endpoint ?? null,
-        timeoutMs: typeof input.timeoutMs === "number" ? input.timeoutMs : void 0,
-        blockCloudMetadata: input.blockCloudMetadata !== false,
-        onNonSecretExtracted: upsertNonSecretEnvVar
-      });
-      if (result.updatedCookieJar) {
-        workerState.cookies = result.updatedCookieJar;
-        workerState.studioDb?.setMeta("cookieJar", workerState.cookies);
-      }
-      pushHistory(result.historyEntry);
-      const snapshot = await buildSafeSnapshot({ omitCollections: Boolean(workerState.studioDb) });
-      return {
-        response: buildRedactedResponseForMcp(result.response, result.secretValues),
-        historyEntry: result.historyEntry,
-        extractedNonSecrets: result.extractedNonSecrets,
-        extractedSecrets: result.extractedSecrets,
-        snapshot
-      };
-    }
-    case "http.loadTest.cancel": {
-      if (!workerState.activeLoadTestController) return { ok: true, cancelled: false };
-      workerState.activeLoadTestController.abort(new Error("Load test cancelled by user."));
-      return { ok: true, cancelled: true };
-    }
-    case "http.loadTest": {
-      if (workerState.activeLoadTestController) {
-        throw new Error(
-          "A load test is already in progress. Wait for it to finish before starting another."
-        );
-      }
-      const endpoint = input.endpoint;
-      if (!endpoint || typeof endpoint !== "object" || !String(endpoint.url ?? "").trim()) {
-        throw new Error("endpoint object with a non-empty url is required.");
-      }
-      const loadController = new AbortController();
-      workerState.activeLoadTestController = loadController;
-      try {
-        const cfg = clampLoadTestConfig({
-          totalRequests: typeof input.totalRequests === "number" ? input.totalRequests : void 0,
-          concurrency: typeof input.concurrency === "number" ? input.concurrency : void 0,
-          timeoutMs: typeof input.timeoutMs === "number" ? input.timeoutMs : void 0
-        });
-        const envId = typeof input.envId === "string" ? input.envId : workerState.activeEnvId;
-        const env = resolveActiveEnvironment(envId);
-        const sendColId = (typeof input.collectionId === "string" && input.collectionId.trim() ? input.collectionId.trim() : null) ?? workerState.studioDb?.getEndpoint(endpoint.id)?.collectionId ?? findEndpointById(endpoint.id)?.collection.id ?? workerState.activeCollectionId;
-        const sendCol = sendColId ? workerState.collections.find((c) => c.id === sendColId) ?? null : null;
-        const readonlySecrets = {
-          ...secretResolver,
-          setEnvSecret: async () => {
-          },
-          setOAuth2Tokens: async () => {
-          }
-        };
-        const latenciesMs = [];
-        const statusCounts = {};
-        const sampleErrors = [];
-        let successCount = 0;
-        let errorCount = 0;
-        let nextIdx = 0;
-        let cancelled = false;
-        let redactedFinalUrl = redactUrl(endpoint.url);
-        const startedAtMs = Date.now();
-        const worker = async () => {
-          while (true) {
-            if (loadController.signal.aborted || Date.now() - startedAtMs >= MAX_LOAD_TEST_DURATION_MS) {
-              cancelled = true;
-              return;
-            }
-            const idx = nextIdx;
-            if (idx >= cfg.totalRequests) return;
-            nextIdx += 1;
-            const remaining = MAX_LOAD_TEST_DURATION_MS - (Date.now() - startedAtMs);
-            if (remaining <= 0) {
-              cancelled = true;
-              return;
-            }
-            const reqTimeout = Math.min(cfg.timeoutMs, remaining);
-            const budgetedEndpoint = endpoint.settings?.timeoutMs && endpoint.settings.timeoutMs > reqTimeout ? { ...endpoint, settings: { ...endpoint.settings, timeoutMs: reqTimeout } } : endpoint;
-            const execRes = await executeHttpRequest({
-              endpoint: budgetedEndpoint,
-              collection: sendCol,
-              environment: env,
-              secrets: readonlySecrets,
-              cookieJar: workerState.cookies,
-              schemaRootDoc: resolveSchemaRootDocForCollection(sendColId),
-              resolveEndpointById: (id) => findEndpointById(id)?.endpoint ?? null,
-              timeoutMs: reqTimeout,
-              allowLongTimeout: true,
-              blockCloudMetadata: true,
-              signal: loadController.signal,
-              onNonSecretExtracted: void 0
-            });
-            if (loadController.signal.aborted) {
-              cancelled = true;
-              return;
-            }
-            redactedFinalUrl = redactUrl(
-              execRes.response.resolvedUrl || endpoint.url,
-              execRes.secretValues
-            );
-            latenciesMs.push(execRes.response.durationMs);
-            if (execRes.response.status !== null) {
-              const key = String(execRes.response.status);
-              statusCounts[key] = (statusCounts[key] ?? 0) + 1;
-            } else {
-              statusCounts["ERR"] = (statusCounts["ERR"] ?? 0) + 1;
-            }
-            if (!execRes.response.error && execRes.response.ok) {
-              successCount += 1;
-            } else {
-              errorCount += 1;
-              if (sampleErrors.length < 5) {
-                const rawErr = execRes.response.error || (execRes.response.status !== null ? `HTTP ${execRes.response.status}` : "Request failed");
-                const cleanErr = redactSecretsInString(rawErr, execRes.secretValues);
-                if (!sampleErrors.includes(cleanErr)) sampleErrors.push(cleanErr);
-              }
-            }
-          }
-        };
-        const pool = Array.from({ length: cfg.concurrency }, () => worker());
-        await Promise.all(pool);
-        return computeLatencyStats({
-          url: redactedFinalUrl,
-          method: endpoint.method,
-          totalPlanned: cfg.totalRequests,
-          concurrency: cfg.concurrency,
-          latenciesMs,
-          totalDurationMs: Date.now() - startedAtMs,
-          successCount,
-          errorCount,
-          cancelled,
-          statusCounts,
-          sampleErrors
-        });
-      } finally {
-        if (workerState.activeLoadTestController === loadController) {
-          workerState.activeLoadTestController = null;
-        }
-      }
-    }
-    case "graphql.introspect": {
-      const endpoint = input.endpoint;
-      if (!endpoint || typeof endpoint !== "object" || !String(endpoint.url ?? "").trim()) {
-        throw new Error("endpoint object with a non-empty url is required.");
-      }
-      const envId = typeof input.envId === "string" ? input.envId : workerState.activeEnvId;
-      const env = resolveActiveEnvironment(envId);
-      const introspectEndpoint = {
-        ...endpoint,
-        method: "POST",
-        body: {
-          mode: "graphql",
-          content: "",
-          graphql: {
-            query: GRAPHQL_INTROSPECTION_QUERY,
-            operationName: "IntrospectionQuery",
-            variables: ""
-          }
-        },
-        assertions: [],
-        extractions: []
-      };
-      const gqlColId = (typeof input.collectionId === "string" && input.collectionId.trim() ? input.collectionId.trim() : null) ?? findEndpointById(endpoint.id)?.collection.id ?? workerState.activeCollectionId;
-      const gqlCol = gqlColId ? workerState.collections.find((c) => c.id === gqlColId) ?? null : null;
-      const result = await executeHttpRequest({
-        endpoint: introspectEndpoint,
-        collection: gqlCol,
-        environment: env,
-        secrets: secretResolver,
-        timeoutMs: typeof input.timeoutMs === "number" && Number.isFinite(input.timeoutMs) ? Math.min(Math.max(Math.round(input.timeoutMs), 1e3), 6e4) : 15e3,
-        blockCloudMetadata: true
-      });
-      const sourceUrl = redactUrl(result.response.resolvedUrl || endpoint.url, result.secretValues);
-      if (result.response.error) {
-        return {
-          ok: false,
-          error: redactSecretsInString(result.response.error, result.secretValues),
-          status: result.response.status,
-          sourceUrl
-        };
-      }
-      const parsed = parseGraphqlIntrospection(result.response.body);
-      if (!parsed.ok) {
-        const statusPrefix = (result.response.status ?? 0) >= 400 ? `HTTP ${result.response.status} ${result.response.statusText}: ` : "";
-        return {
-          ok: false,
-          error: redactSecretsInString(`${statusPrefix}${parsed.error}`, result.secretValues),
-          status: result.response.status,
-          sourceUrl
-        };
-      }
-      return {
-        ok: true,
-        schema: parsed.schema,
-        durationMs: result.response.durationMs,
-        status: result.response.status,
-        sourceUrl,
-        fetchedAt: (/* @__PURE__ */ new Date()).toISOString()
-      };
-    }
-    case "mock.start": {
-      const port = typeof input.port === "number" ? input.port : 0;
-      return await mockServer.start(
-        workerState.studioDb ? workerState.studioDb.loadAllFullCollections() : workerState.collections,
-        port
-      );
-    }
-    case "mock.stop": {
-      return await mockServer.stop();
-    }
-    case "mock.status":
-    case "mock.keepalive": {
-      return mockServer.getState();
-    }
-    /* ── WebSocket Real-Time Debugger ── */
-    case "ws.getState":
-    case "ws.keepalive": {
-      return wsClient.getState();
-    }
-    case "ws.connect": {
-      const url = typeof input.url === "string" ? input.url : "";
-      const headers = Array.isArray(input.headers) ? input.headers : [];
-      const protocols = Array.isArray(input.protocols) ? input.protocols.filter((p) => typeof p === "string") : [];
-      const heartbeat = input.heartbeat && typeof input.heartbeat === "object" ? input.heartbeat : void 0;
-      const reconnect = input.reconnect && typeof input.reconnect === "object" ? input.reconnect : void 0;
-      const env = resolveActiveEnvironment(
-        typeof input.envId === "string" ? input.envId : void 0
-      );
-      return await wsClient.connect({
-        url,
-        headers,
-        protocols,
-        heartbeat,
-        reconnect,
-        environment: env,
-        secrets: secretResolver,
-        blockCloudMetadata: true
-      });
-    }
-    case "ws.send": {
-      const payload = typeof input.payload === "string" ? input.payload : "";
-      return wsClient.send(payload);
-    }
-    case "ws.disconnect": {
-      const code = typeof input.code === "number" ? input.code : void 0;
-      const reason = typeof input.reason === "string" ? input.reason : void 0;
-      return wsClient.disconnect(code, reason);
-    }
-    case "ws.clear": {
-      return wsClient.clear();
-    }
-    /* ── SSE Real-Time Stream Debugger ── */
-    case "sse.getState":
-    case "sse.keepalive": {
-      return sseClient.getState();
-    }
-    case "sse.connect": {
-      const rawMethod = typeof input.method === "string" ? input.method.toUpperCase() : "GET";
-      const method2 = METHOD_SET2.has(rawMethod) ? rawMethod : "GET";
-      const url = typeof input.url === "string" ? input.url : "";
-      const params = Array.isArray(input.params) ? input.params : [];
-      const headers = Array.isArray(input.headers) ? input.headers : [];
-      const auth = input.auth && typeof input.auth === "object" ? input.auth : void 0;
-      const body = input.body && typeof input.body === "object" ? input.body : void 0;
-      const env = resolveActiveEnvironment(
-        typeof input.envId === "string" ? input.envId : void 0
-      );
-      return await sseClient.connect({
-        method: method2,
-        url,
-        params,
-        headers,
-        auth,
-        body,
-        environment: env,
-        secrets: secretResolver,
-        blockCloudMetadata: input.blockCloudMetadata !== false
-      });
-    }
-    case "sse.stop": {
-      return sseClient.stop();
-    }
-    case "sse.clear": {
-      return sseClient.clear();
-    }
-    /* ── Slash Commands ── */
-    default:
-      throw new Error(`Unhandled http/realtime RPC: ${method}`);
+      throw new Error(`Unknown RPC method: ${method}`);
   }
 }
 
@@ -24581,16 +24611,17 @@ async function handleRpc(method, rawParams) {
     case "environments.save":
     case "history.append":
     case "history.clear":
+    case "state.migrateFromKv":
+    case "state.syncChunk":
+    case "state.sync":
+      return await handleCollectionsRpc(method, input);
     case "schemas.list":
     case "schemas.get":
     case "schemas.getMap":
     case "schemas.upsert":
     case "schemas.delete":
     case "schemas.usages":
-    case "state.migrateFromKv":
-    case "state.syncChunk":
-    case "state.sync":
-      return await handleCollectionsAndSchemasRpc(method, input);
+      return await handleSchemasRpc(method, input);
     case "secrets.setEndpointAuth":
     case "secrets.setScopedAuth":
     case "oauth2.fetchToken":
@@ -24600,6 +24631,10 @@ async function handleRpc(method, rawParams) {
     case "oauth2.clearToken":
     case "env.setSecret":
     case "env.deleteSecret":
+    case "cookies.upsert":
+    case "cookies.delete":
+    case "cookies.clear":
+      return await handleAuthRpc(method, input);
     case "apifox.setConfig":
     case "apifox.sync":
     case "import.previewParse":
@@ -24608,14 +24643,12 @@ async function handleRpc(method, rawParams) {
     case "import.fetchUrl":
     case "hub.importOfficialSpec":
     case "workspace.scan":
-    case "cookies.upsert":
-    case "cookies.delete":
-    case "cookies.clear":
-      return await handleAuthAndImportRpc(method, input);
+      return await handleImportRpc(method, input);
     case "http.send":
     case "http.loadTest.cancel":
     case "http.loadTest":
     case "graphql.introspect":
+      return await handleHttpRpc(method, input);
     case "mock.start":
     case "mock.stop":
     case "mock.status":
@@ -24631,9 +24664,10 @@ async function handleRpc(method, rawParams) {
     case "sse.connect":
     case "sse.stop":
     case "sse.clear":
-      return await handleHttpAndRealtimeRpc(method, input);
+      return await handleRealtimeRpc(method, input);
     case "commands.apiScan":
     case "commands.apiRun":
+      return await handleCommandsRpc(method, input);
     case "tools.listEndpoints":
     case "tools.getEndpoint":
     case "tools.sendRequest":
@@ -24641,7 +24675,7 @@ async function handleRpc(method, rawParams) {
     case "tools.listSchemas":
     case "tools.getSchema":
     case "tools.schemaUsages":
-      return await handleCommandsAndToolsRpc(method, input);
+      return await handleToolsRpc(method, input);
     default:
       throw new Error(`Unknown worker method: ${method}`);
   }

@@ -5,12 +5,8 @@
  */
 import { z } from 'zod';
 import { AppError, isSafeProviderEndpointUrl } from '#shared/types.js';
-import {
-  addVerifiedSource,
-  emptySearchMessage,
-  fetchJsonBackend,
-  rankSearchSources,
-} from './helpers.js';
+import { fetchJsonBackend } from './http-client.js';
+import { addVerifiedSource, emptySearchMessage, rankSearchSources } from './sources.js';
 import type {
   GatewaySearchResult,
   GatewaySearchSource,

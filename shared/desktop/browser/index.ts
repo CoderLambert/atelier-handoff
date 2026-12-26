@@ -1,7 +1,7 @@
 /**
- * @file 显式命名聚合导出桌面浏览器协议、工具调用、云会话导航与扩展契约。
- * @implementation 汇总 state-and-ipc、tools-protocol、cloud-navigation 与 extension 四个子模块，零 export *。
- * @updated 2026-12-26T06:10:00-06:00
+ * @file 显式命名聚合导出桌面浏览器状态、IPC、工具调用、云会话导航与扩展契约。
+ * @implementation 汇总 state、ipc、tools-protocol、cloud-navigation 与 extension 五个子模块，零 export *。
+ * @updated 2026-12-26T10:10:00-06:00
  */
 export {
   browserDownloadPreviewMaxBytes,
@@ -9,8 +9,6 @@ export {
   desktopBrowserAccessStateSchema,
   desktopBrowserAccessUpdateSchema,
   desktopBrowserBoundsSchema,
-  desktopBrowserChannels,
-  desktopBrowserCommandSchema,
   desktopBrowserDefaultUrl,
   desktopBrowserDownloadPreviewSchema,
   desktopBrowserDownloadSchema,
@@ -26,15 +24,20 @@ export {
   resolveDesktopBrowserInput,
   type DesktopBrowserAccessState,
   type DesktopBrowserAccessUpdate,
-  type DesktopBrowserAction,
-  type DesktopBrowserBridge,
-  type DesktopBrowserCommand,
   type DesktopBrowserDownload,
   type DesktopBrowserDownloadPreview,
   type DesktopBrowserLayout,
   type DesktopBrowserSlot,
   type DesktopBrowserState,
-} from './state-and-ipc.js';
+} from './state.js';
+
+export {
+  desktopBrowserChannels,
+  desktopBrowserCommandSchema,
+  type DesktopBrowserAction,
+  type DesktopBrowserBridge,
+  type DesktopBrowserCommand,
+} from './ipc.js';
 
 export {
   desktopBrowserArgs,
