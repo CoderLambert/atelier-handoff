@@ -477,7 +477,8 @@ export function activate(sdk: AtelierHostSDK): void {
               <div className="nh-toggle-text">
                 <div className="nh-toggle-label">Only notify on failed runs</div>
                 <div className="nh-toggle-desc">
-                  Skip notifications for successful completions and alert only on errors or timeouts.
+                  Skip notifications for successful completions and alert only on errors or
+                  timeouts.
                 </div>
               </div>
               <HostSwitch
@@ -491,20 +492,48 @@ export function activate(sdk: AtelierHostSDK): void {
 
           {/* Add Channel Form */}
           <form className="nh-form" onSubmit={(e) => void handleAddChannel(e)}>
-            <label className="nh-field">
-              <span>Provider</span>
-              <select
-                className="nh-select"
-                value={provider}
-                onChange={(e) => setProvider(e.target.value as NotifyProviderId)}
+            <div className="nh-field nh-field-full">
+              <span id="nh-provider-label">Provider</span>
+              <div
+                className="nh-provider-group"
+                role="radiogroup"
+                aria-labelledby="nh-provider-label"
               >
-                {PROVIDERS.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+                {PROVIDERS.map((p, index) => {
+                  const active = provider === p.id;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      tabIndex={active ? 0 : -1}
+                      className={`nh-provider-pill${active ? ' is-active' : ''}`}
+                      onClick={() => setProvider(p.id)}
+                      onKeyDown={(event) => {
+                        let nextIndex = -1;
+                        if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+                          nextIndex = (index + 1) % PROVIDERS.length;
+                        } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+                          nextIndex = (index - 1 + PROVIDERS.length) % PROVIDERS.length;
+                        } else if (event.key === 'Home') {
+                          nextIndex = 0;
+                        } else if (event.key === 'End') {
+                          nextIndex = PROVIDERS.length - 1;
+                        }
+                        if (nextIndex >= 0) {
+                          event.preventDefault();
+                          const next = PROVIDERS[nextIndex];
+                          if (next) setProvider(next.id);
+                        }
+                      }}
+                    >
+                      {p.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
 
             <label className="nh-field">
               <span>Label</span>
@@ -646,7 +675,11 @@ export function activate(sdk: AtelierHostSDK): void {
                 title="Refresh channels and delivery history"
                 onClick={() => void refreshAll()}
               >
-                <RefreshCw size={12} className={loading ? 'nh-spin' : undefined} aria-hidden="true" />
+                <RefreshCw
+                  size={12}
+                  className={loading ? 'nh-spin' : undefined}
+                  aria-hidden="true"
+                />
                 <span>Refresh</span>
               </HostButton>
               <HostButton
@@ -673,9 +706,7 @@ export function activate(sdk: AtelierHostSDK): void {
           </div>
 
           {history.length === 0 ? (
-            <div className="nh-empty">
-              No notifications delivered yet in this worker session.
-            </div>
+            <div className="nh-empty">No notifications delivered yet in this worker session.</div>
           ) : (
             <div className="nh-table-wrap">
               <table className="nh-table">
@@ -736,9 +767,7 @@ export function activate(sdk: AtelierHostSDK): void {
                           </div>
                         )}
                       </td>
-                      <td className="nh-mono nh-col-right nh-cell-latency">
-                        {item.latencyMs} ms
-                      </td>
+                      <td className="nh-mono nh-col-right nh-cell-latency">{item.latencyMs} ms</td>
                     </tr>
                   ))}
                 </tbody>

@@ -1,7 +1,7 @@
 /**
  * @file 基于 happy-dom + React 19 createRoot 的 genui 全交互组件真实 DOM 事件测试。
  * @implementation 覆盖 Button（含 props.on / on.click 归一化与 4 类动作）、Tabs、Input、Textarea、Select、Switch、CheckboxGroup 的真实点击/输入事件、状态绑定与 on.change 触发链路。
- * @updated 2026-12-10T08:25:00-08:00
+ * @updated 2026-12-26T02:38:00-06:00
  */
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
@@ -376,15 +376,15 @@ test('all interactive components (Tabs, Input, Textarea, Select, Switch, Checkbo
 
     // 5. CheckboxGroup 勾选第二项
     const checkboxes = Array.from(
-      container.querySelectorAll('input[type="checkbox"]:not([role="switch"])'),
-    ) as HTMLInputElement[];
+      container.querySelectorAll('[role="checkbox"]'),
+    ) as HTMLButtonElement[];
     assert.equal(checkboxes.length, 2);
-    assert.equal(checkboxes[0]?.checked, true);
-    assert.equal(checkboxes[1]?.checked, false);
+    assert.equal(checkboxes[0]?.getAttribute('aria-checked'), 'true');
+    assert.equal(checkboxes[1]?.getAttribute('aria-checked'), 'false');
     await act(async () => {
       checkboxes[1]?.click();
     });
-    assert.equal(checkboxes[1]?.checked, true);
+    assert.equal(checkboxes[1]?.getAttribute('aria-checked'), 'true');
 
     // 6. Button 点击触发 send_reply 并携带全部更新后状态与 on.change 标记
     const submitBtn = Array.from(container.querySelectorAll('button')).find(
@@ -699,8 +699,8 @@ test('RenderUiCard validates required fields inline, filters pure UI state, and 
       inputEl?.dispatchEvent(new Event('input', { bubbles: true }));
     });
     const checkboxEl = mounted.container.querySelector(
-      'input[type="checkbox"]',
-    ) as HTMLInputElement | null;
+      '[role="checkbox"]',
+    ) as HTMLButtonElement | null;
     await act(async () => {
       checkboxEl?.click();
     });
@@ -829,8 +829,8 @@ test('RadioGroup validates required selection and Accordion toggles sections whi
 
     // 3. Selecting a radio option fires change and allows submission; Accordion-only openSection is excluded
     const canaryRadio = mounted.container.querySelector(
-      'input[type="radio"][value="canary"]',
-    ) as HTMLInputElement | null;
+      '[role="radio"][data-value="canary"]',
+    ) as HTMLButtonElement | null;
     assert.ok(canaryRadio, 'Canary radio input should mount');
     await act(async () => {
       canaryRadio.click();
@@ -1148,8 +1148,8 @@ test('RenderUiCard executes client-side cascading Watchers without LLM roundtrip
 
   try {
     const prodRadio = mounted.container.querySelector(
-      'input[type="radio"][value="prod"]',
-    ) as HTMLInputElement | null;
+      '[role="radio"][data-value="prod"]',
+    ) as HTMLButtonElement | null;
     assert.ok(prodRadio, 'prod radio option should exist');
     await act(async () => {
       prodRadio.click();

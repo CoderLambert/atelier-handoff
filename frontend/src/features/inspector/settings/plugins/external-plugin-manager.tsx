@@ -1,7 +1,7 @@
 /**
  * @file 提供外部独立插件的安装/升级预览弹窗、官方示例目录与卸载确认弹窗组件。
  * @implementation 承接 GitHub URL 与本地目录扫描双模式严格隔离的请求作用域、本地扫描目录 localStorage 持久化与自动回填重扫、多选批量预览授权与顺序容错安装，以及单条安全预览与卸载流程。
- * @updated 2026-12-25T09:07:00-08:00
+ * @updated 2026-12-26T02:38:00-06:00
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -23,6 +23,7 @@ import type {
 } from '@shared/plugins';
 import { Badge } from '@components/ui/badge';
 import { Button } from '@components/ui/button';
+import { Checkbox } from '@components/ui/checkbox';
 import {
   Dialog,
   DialogContent,
@@ -903,13 +904,12 @@ export function ExternalPluginInstallDialog({
                       <div className="border-border/60 bg-card/60 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2">
                         <div className="flex items-center gap-3">
                           <label className="text-foreground flex cursor-pointer items-center gap-2 select-none">
-                            <input
-                              type="checkbox"
+                            <Checkbox
                               data-local-select-all="true"
-                              className="accent-primary size-3.5 rounded"
+                              className="size-3.5"
                               checked={allLocalSelected}
                               disabled={isInstalling}
-                              onChange={handleToggleSelectAll}
+                              onCheckedChange={handleToggleSelectAll}
                             />
                             <span className="font-medium">
                               {t(allLocalSelected ? 'external.deselectAll' : 'external.selectAll')}
@@ -963,14 +963,13 @@ export function ExternalPluginInstallDialog({
                               }`}
                             >
                               <div className="flex min-w-0 flex-1 items-start gap-2.5">
-                                <input
-                                  type="checkbox"
+                                <Checkbox
                                   data-local-plugin-checkbox={item.id}
                                   aria-label={item.name}
-                                  className="accent-primary mt-0.5 size-3.5 shrink-0 rounded"
+                                  className="mt-0.5 size-3.5 shrink-0"
                                   checked={isChecked}
                                   disabled={isInstalling}
-                                  onChange={() => handleToggleSelectPlugin(item)}
+                                  onCheckedChange={() => handleToggleSelectPlugin(item)}
                                 />
                                 <div className="min-w-0 flex-1 space-y-1">
                                   <div className="flex flex-wrap items-center gap-1.5">

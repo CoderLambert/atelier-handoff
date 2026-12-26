@@ -1,8 +1,9 @@
 /**
  * @file 管理按主会话隔离的侧边标签偏好。
  * @implementation 校验本地存储并与服务端线程列表调和，存储不可用时退回内存。
- * @updated 2026-11-30T00:32+08:00
+ * @updated 2026-12-26T02:18:00-06:00
  */
+import { storageKeyForSideChatTabs } from '@/app/storage-keys';
 import { z } from 'zod';
 import type { SideChatInfo } from '@shared/sessions/side-chat';
 
@@ -42,7 +43,7 @@ export function closeSideChatTab(tabs: SideChatTabs, id: string): SideChatTabs {
   };
 }
 
-const key = (parentId: string) => `atelier:side-chat-tabs:${parentId}`;
+const key = storageKeyForSideChatTabs;
 const changes = new EventTarget();
 const fallback = new Map<string, string>();
 

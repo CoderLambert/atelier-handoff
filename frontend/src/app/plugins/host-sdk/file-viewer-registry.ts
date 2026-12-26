@@ -1,15 +1,16 @@
 /**
  * @file 宿主通用自定义文件查看器注册表与按扩展名默认查看器偏好存储。
  * @implementation 支持插件动态注册自定义查看器（如 Excalidraw、CSV、3D、Mermaid），按优先级匹配文件，并在插件卸载时自动注销，同时持久化用户“设为 .ext 默认打开方式”偏好。
- * @updated 2026-12-22T19:08:00-08:00
+ * @updated 2026-12-26T02:18:00-06:00
  */
+import { STORAGE_KEYS } from '@/app/storage-keys';
 import type {
   AtelierFileViewerRegistration,
   AtelierRegisteredFileViewer,
 } from '@shared/plugins/host-sdk-contract';
 
 const DEFAULT_PRIORITY = 100;
-const STORAGE_KEY = 'atelier.ide.preferredFileViewers.v1';
+const STORAGE_KEY = STORAGE_KEYS.preferredFileViewers;
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 

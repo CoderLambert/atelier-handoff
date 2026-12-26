@@ -1,7 +1,13 @@
+/**
+ * @file 维护跨标签页同步的会话删除中状态集合。
+ * @implementation 复用 storage-keys 持久化进行中的删除操作 ID，并在存储不可用时退回内存状态。
+ * @updated 2026-12-26T02:55:00-06:00
+ */
+import { STORAGE_KEYS } from '@/app/storage-keys';
 import { useMemo, useSyncExternalStore } from 'react';
 import { z } from 'zod';
 
-const storageKey = 'atelier:session-deletions';
+const storageKey = STORAGE_KEYS.sessionDeletions;
 const changes = new EventTarget();
 const operationsSchema = z.array(z.uuid());
 let fallback: string | undefined;

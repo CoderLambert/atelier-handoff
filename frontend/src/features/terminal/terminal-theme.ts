@@ -1,7 +1,7 @@
 /**
  * @file 为 xterm 解析工作台主题及 ANSI 色板。
  * @implementation 提供 TokyoNight 暗色终端画布与完整 ANSI 色板及严格等宽 Nerd Font Mono 字体栈，避免浅色工作台下暗色 TUI 透明背景割裂。
- * @updated 2026-12-23T22:15:00-08:00
+ * @updated 2026-12-26T02:26:00-06:00
  */
 import type { ITheme } from '@xterm/xterm';
 
@@ -60,6 +60,9 @@ export const TOKYO_NIGHT_SURFACE = {
   selectionBackground: '#33467c',
   selectionForeground: '#c0caf5',
 } as const;
+
+/** Terminal surface uses a fixed dark TokyoNight palette independent of host data-theme. */
+export const TERMINAL_THEME_IS_DYNAMIC = false;
 
 export function resolveTerminalContrastRatio(_container?: HTMLElement): number {
   return 1;

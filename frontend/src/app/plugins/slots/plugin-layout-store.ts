@@ -1,9 +1,10 @@
 /**
  * @file 维护工作台插件统一布局治理状态（停靠方位 bottom/right/left、拖拽停靠会话、底部抽屉开关/激活标签、可拖拽尺寸、最大化与侧栏折叠态）。
  * @implementation 采用轻量发布-订阅 store 并安全持久化至 localStorage，协调多插件表面与底部抽屉在底部/左侧/右侧三区停靠、尺寸记忆与侧栏折叠，避免多插件同时堆叠遮挡主工作区。
- * @updated 2026-12-18T15:00:00+08:00
+ * @updated 2026-12-26T02:18:00-06:00
  */
-const STORAGE_KEY = 'atelier.pluginLayout.v1';
+import { STORAGE_KEYS } from '@/app/storage-keys';
+const STORAGE_KEY = STORAGE_KEYS.pluginLayout;
 
 export type PluginDockPosition = 'bottom' | 'right' | 'left';
 
@@ -262,8 +263,12 @@ export class PluginLayoutStore {
     if (persist) {
       writePersistedState(this.snapshot);
     }
-    for (const listener of this.listeners) {
-      listener();
+    for (const listener of [...this.listeners]) {
+      try {
+        listener();
+      } catch (error) {
+        console.error('[plugin-layout-store] listener threw:', error);
+      }
     }
   }
 }

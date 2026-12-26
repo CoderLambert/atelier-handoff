@@ -1,11 +1,12 @@
 /**
  * @file 专家顾问前端纯逻辑模型（筛选、斜杠解析、清单项解析、组合审查成员解析与项目级执行专家哈希信任记录）。
  * @implementation 零组件依赖，便于单元测试直接验证过滤、安全门禁、组合维度映射与本地持久化逻辑。
- * @updated 2026-12-13T23:48:00-08:00
+ * @updated 2026-12-26T02:18:00-06:00
  */
+import { STORAGE_KEYS } from '@/app/storage-keys';
 import type { AdvisorCatalogItem, RunAdvisorSnapshot } from '@shared/advisors';
 
-const TRUST_STORAGE_KEY = 'atelier:trusted-project-advisors:v1';
+const TRUST_STORAGE_KEY = STORAGE_KEYS.trustedProjectAdvisors;
 
 export function advisorTrustKey(projectId: string, advisorId: string, hash: string): string {
   return `${projectId}:${advisorId}:${hash}`;

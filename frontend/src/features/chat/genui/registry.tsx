@@ -1,7 +1,7 @@
 /**
  * @file 将 Atelier UI Catalog 的 24 个受控组件映射到工作台原生 React UI 组件。
  * @implementation 使用 defineRegistry 与 useBoundProp 绑定表单/页签双向状态，复用 @components/ui/* 与 chat/markdown 保持视觉和无障碍一致。
- * @updated 2026-12-14T00:20:00-08:00
+ * @updated 2026-12-26T02:38:00-06:00
  */
 import {
   createContext,
@@ -25,6 +25,9 @@ import { defineRegistry, useBoundProp } from '@json-render/react';
 import { atelierUiCatalog } from '@shared/ui-catalog';
 import { Badge, type BadgeProps } from '@components/ui/badge';
 import { Button } from '@components/ui/button';
+import { Checkbox } from '@components/ui/checkbox';
+import { RadioItem } from '@components/ui/radio-group';
+import { renderChoiceCopy, renderChoiceLegend } from './choice-helpers';
 import { Input } from '@components/ui/input';
 import {
   Select as UiSelect,
@@ -998,12 +1001,7 @@ export const { registry: atelierUiRegistry } = defineRegistry(atelierUiCatalog, 
           disabled={props.disabled}
           aria-invalid={showError || undefined}
         >
-          {props.label ? (
-            <legend className="genui-field-label">
-              {props.label}
-              {props.required ? <span className="text-destructive ml-0.5">*</span> : null}
-            </legend>
-          ) : null}
+          {renderChoiceLegend(props.label, props.required)}
           <div className="genui-checkbox-group">
             {(Array.isArray(props.options) ? props.options : []).map((option) => {
               const checked = selected.includes(option.value);
@@ -1012,18 +1010,13 @@ export const { registry: atelierUiRegistry } = defineRegistry(atelierUiCatalog, 
                   key={option.value}
                   className={cn('genui-checkbox-item', checked && 'is-checked')}
                 >
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={checked}
                     disabled={props.disabled}
-                    onChange={() => toggle(option.value)}
+                    aria-label={option.label}
+                    onCheckedChange={() => toggle(option.value)}
                   />
-                  <span className="genui-checkbox-copy">
-                    <span className="genui-checkbox-label">{option.label}</span>
-                    {option.description ? (
-                      <span className="genui-field-hint">{option.description}</span>
-                    ) : null}
-                  </span>
+                  {renderChoiceCopy(option.label, option.description)}
                 </label>
               );
             })}
@@ -1063,12 +1056,7 @@ export const { registry: atelierUiRegistry } = defineRegistry(atelierUiCatalog, 
           disabled={props.disabled}
           aria-invalid={showError || undefined}
         >
-          {props.label ? (
-            <legend className="genui-field-label">
-              {props.label}
-              {props.required ? <span className="text-destructive ml-0.5">*</span> : null}
-            </legend>
-          ) : null}
+          {renderChoiceLegend(props.label, props.required)}
           <div
             className={cn(
               'genui-radio-group',
@@ -1076,27 +1064,24 @@ export const { registry: atelierUiRegistry } = defineRegistry(atelierUiCatalog, 
             )}
             role="radiogroup"
           >
-            {(Array.isArray(props.options) ? props.options : []).map((option) => {
+            {(Array.isArray(props.options) ? props.options : []).map((option, index, list) => {
               const checked = selected === option.value;
               return (
                 <label
                   key={option.value}
                   className={cn('genui-checkbox-item', checked && 'is-checked')}
                 >
-                  <input
-                    type="radio"
-                    name={id}
+                  <RadioItem
                     value={option.value}
                     checked={checked}
                     disabled={props.disabled}
-                    onChange={() => selectOption(option.value)}
+                    tabIndex={checked || (!selected && index === 0) ? 0 : -1}
+                    aria-label={option.label}
+                    optionValues={list.map((item) => item.value)}
+                    optionIndex={index}
+                    onSelectValue={selectOption}
                   />
-                  <span className="genui-checkbox-copy">
-                    <span className="genui-checkbox-label">{option.label}</span>
-                    {option.description ? (
-                      <span className="genui-field-hint">{option.description}</span>
-                    ) : null}
-                  </span>
+                  {renderChoiceCopy(option.label, option.description)}
                 </label>
               );
             })}

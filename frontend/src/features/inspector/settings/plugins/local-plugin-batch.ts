@@ -1,8 +1,9 @@
 /**
  * @file 维护本地插件目录持久化、扫描项安装状态分类以及批量预览/授权汇总的纯逻辑工具。
  * @implementation 安全读写 localStorage 中的最近一次本地扫描路径，汇总多选插件的去重权限与 Tier 2 受信宿主风险，并构建与单条安装一致的安装请求载荷。
- * @updated 2026-12-18T17:58:00+08:00
+ * @updated 2026-12-26T02:18:00-06:00
  */
+import { STORAGE_KEYS } from '@/app/storage-keys';
 import {
   externalPluginPermissions,
   type ExternalPluginInstallRequest,
@@ -12,7 +13,7 @@ import {
   type ScannedLocalPlugin,
 } from '@shared/plugins';
 
-export const LAST_LOCAL_SCAN_DIR_STORAGE_KEY = 'atelier.plugins.lastLocalScanDir';
+export const LAST_LOCAL_SCAN_DIR_STORAGE_KEY = STORAGE_KEYS.lastLocalPluginScanDir;
 
 export function readLastLocalScanDir(storage?: Pick<Storage, 'getItem'>): string | undefined {
   const target = storage ?? (typeof window !== 'undefined' ? window.localStorage : undefined);

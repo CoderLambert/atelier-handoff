@@ -1,7 +1,7 @@
 /**
  * @file 持有人工终端的解析器、连接与可移动视图。
- * @implementation 有界注册表按 runtime/terminal 唯一建实例，视图租约管理 DOM，输出分批解析并即时处理输入回执。剪贴板复制读取当前选区，粘贴前核对连接、视图租约和输入焦点。
- * @updated 2026-12-25T19:00:00+08:00
+ * @implementation 有界注册表按 runtime/terminal 唯一建实例，视图租约管理 DOM，动态读取运行时快捷键表绕过 xterm 并移除静态暗色主题下的空转 MutationObserver。
+ * @updated 2026-12-26T02:26:00-06:00
  */
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
@@ -23,12 +23,7 @@ import {
   type TerminalDisposeScope,
 } from '@/use-query/terminal/runtime-lifecycle';
 import type { DesktopClipboardSelection } from '@shared/desktop/clipboard';
-import {
-  getShortcutBinding,
-  matchShortcut,
-  shortcutInputFromKeyboardEvent,
-} from '@shared/shortcuts';
-import { getRuntimeShortcutPreferences } from '@features/shortcuts';
+import { shouldBypassTerminalKeyEvent } from './terminal-shortcuts';
 import { isDesktopClipboardAvailable } from '@/desktop-rpc/clipboard';
 import { readClipboardText, writeClipboardText } from '@/utils/clipboard';
 import {
@@ -155,9 +150,7 @@ export class TerminalClientSession {
   private terminal?: Terminal;
   private fitAddon?: FitAddon;
   private webglAddon?: WebglAddon;
-  private themeObserver?: MutationObserver;
   private clipboardListeners?: AbortController;
-  private appliedTheme?: string;
   private socket?: WebSocket;
   private request?: AbortController;
   private view?: HTMLElement;
@@ -214,7 +207,6 @@ export class TerminalClientSession {
     const lease = ++this.lease;
     this.view = view;
     view.append(this.container);
-    this.syncTheme();
     const measure = (immediate = false) => {
       if (lease !== this.lease || !view.isConnected) return;
       const bounds = view.getBoundingClientRect();
@@ -279,48 +271,14 @@ export class TerminalClientSession {
         }
         const terminal = this.terminal;
         terminal.attachCustomKeyEventHandler((event) => {
-          // Allow whitelisted framework shortcuts (Ctrl+`, Alt+\, and configured terminal.fullscreen)
-          // to bypass xterm so they never emit raw escape bytes into the PTY.
-          if (
-            event.ctrlKey &&
-            !event.metaKey &&
-            !event.altKey &&
-            !event.shiftKey &&
-            event.code === 'Backquote'
-          ) {
-            return false;
-          }
-          if (
-            event.altKey &&
-            !event.ctrlKey &&
-            !event.metaKey &&
-            !event.shiftKey &&
-            (event.code === 'Backslash' || event.key === '\\')
-          ) {
-            return false;
-          }
-          const prefs = getRuntimeShortcutPreferences();
-          const fsBinding = getShortcutBinding(prefs, 'terminal.fullscreen');
-          if (
-            prefs.enabled &&
-            fsBinding &&
-            matchShortcut(
-              shortcutInputFromKeyboardEvent(event),
-              fsBinding,
-              isMacPlatform ? 'mac' : 'other',
-            )
-          ) {
+          // Dynamically consult workbench & runtime shortcut tables so configured framework
+          // shortcuts bypass xterm without emitting raw escape bytes into the PTY.
+          if (shouldBypassTerminalKeyEvent(event, isMacPlatform ? 'mac' : 'other')) {
             return false;
           }
           return this.handleClipboardKey(terminal, event, isMacPlatform);
         });
         this.bindClipboardDomListeners(terminal);
-        this.appliedTheme = document.documentElement.dataset.theme;
-        this.themeObserver = new MutationObserver(() => this.syncTheme());
-        this.themeObserver.observe(document.documentElement, {
-          attributes: true,
-          attributeFilter: ['data-theme'],
-        });
         this.terminal.onData((data) => this.sendInput(data));
         this.terminal.onBinary((data) => this.sendBinary(data));
         void this.connect();
@@ -470,13 +428,6 @@ export class TerminalClientSession {
       this.pasteFromClipboard(terminal, 'clipboard');
     }
     return false;
-  }
-  private syncTheme(): void {
-    const theme = document.documentElement.dataset.theme;
-    if (!this.terminal || !this.container.isConnected || this.appliedTheme === theme) return;
-    this.terminal.options.theme = resolveTerminalTheme(this.container);
-    this.terminal.options.minimumContrastRatio = resolveTerminalContrastRatio(this.container);
-    this.appliedTheme = theme;
   }
   clear(): void {
     this.terminal?.clear();
@@ -899,7 +850,6 @@ export class TerminalClientSession {
     this.socket?.close();
     this.clipboardListeners?.abort();
     this.clipboardListeners = undefined;
-    this.themeObserver?.disconnect();
     this.webglAddon?.dispose();
     this.webglAddon = undefined;
     this.terminal?.dispose();

@@ -1,15 +1,16 @@
 /**
  * @file 管理内置桌面浏览器的默认主页地址读写与校验。
  * @implementation 默认指向 https://gemini.google.com/app，支持在浏览器设置中持久化自定义主页并一键恢复默认。
- * @updated 2026-12-22T21:05:00-08:00
+ * @updated 2026-12-26T02:18:00-06:00
  */
+import { STORAGE_KEYS } from '@/app/storage-keys';
 import {
   desktopBrowserDefaultUrl,
   desktopBrowserUrlSchema,
   resolveDesktopBrowserInput,
 } from '@shared/desktop/browser';
 
-const STORAGE_KEY = 'atelier.desktopBrowser.homeUrl';
+const STORAGE_KEY = STORAGE_KEYS.desktopBrowserHomeUrl;
 
 export function readBrowserHomeUrl(): string {
   try {

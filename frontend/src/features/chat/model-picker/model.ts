@@ -1,8 +1,9 @@
 /**
  * @file 提供模型选择器的数据分组、能力标签派生、关键词筛选与本地使用频次排序。
  * @implementation 结合 CatalogModel.capabilities 与默认 ModelProfile 画像生成统一能力徽章（推理、可关思考、识图、PDF、音视频、上下文窗口）及静态端点模型来源徽章（models.dev / 静态兜底），按服务商分组并支持按本地使用次数优先排序。
- * @updated 2026-12-25T15:05:00+08:00
+ * @updated 2026-12-26T02:18:00-06:00
  */
+import { STORAGE_KEYS } from '@/app/storage-keys';
 import {
   defaultModelCapabilities,
   parseProviderModelRef,
@@ -33,7 +34,7 @@ export interface ModelProviderGroup {
   readonly count: number;
 }
 
-const USAGE_STORAGE_KEY = 'atelier:model-usage-counts:v1';
+const USAGE_STORAGE_KEY = STORAGE_KEYS.modelUsageCounts;
 
 export function readModelUsageCounts(): Record<string, number> {
   if (typeof window === 'undefined' || !window.localStorage) return {};
