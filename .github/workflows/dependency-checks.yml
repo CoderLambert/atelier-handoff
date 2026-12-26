@@ -67,7 +67,7 @@ jobs:
 
       - name: Build frontend and desktop
         run: |
-          npm run build
+          npm run build:frontend
           npm run build:desktop
 
       - name: Verify Terminal in an isolated Electron window
@@ -120,7 +120,7 @@ jobs:
         run: npm run check
 
       - name: Run cross-platform platform and sandbox unit tests
-        run: npx tsx --test tests/platform-primitives.test.ts tests/macos-seatbelt.test.ts tests/desktop-tray.test.ts tests/architecture-boundaries.test.ts
+        run: npm run test:cross-platform
 
       - name: Verify macOS Seatbelt command sandbox probe
         if: ${{ runner.os == 'macOS' }}
@@ -147,5 +147,5 @@ jobs:
 
       - name: Build frontend and desktop
         run: |
-          npm run build
+          npm run build:frontend
           npm run build:desktop
