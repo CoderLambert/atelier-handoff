@@ -1,7 +1,7 @@
 /**
  * @file API Studio Tier 2 ExtensionHost Worker 入口。
  * @implementation 承担无 CORS HTTP 代理执行、AES-256-GCM 凭据存取、cURL/OpenAPI/Swagger/Postman 解析、工作区扫描、Apifox 开放 API 同步、流式 Collection Runner（stream.runCollection）、本地 127.0.0.1 Mock Server，以及 MCP 工具与斜杠命令调度。
- * @updated 2026-12-20T07:36:00-08:00
+ * @updated 2026-12-26T00:38:00-06:00
  */
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
@@ -27,10 +27,26 @@ import {
   inferSchemaRootType,
   resolveSchemaDeep,
 } from '../shared/data-models.js';
-import { applySetCookiesToJar, normalizeCookieDomain, normalizeCookiePath, sanitizeCookieJarEntries } from '../shared/cookie-jar.js';
+import {
+  applySetCookiesToJar,
+  normalizeCookieDomain,
+  normalizeCookiePath,
+  sanitizeCookieJarEntries,
+} from '../shared/cookie-jar.js';
 import { GRAPHQL_INTROSPECTION_QUERY, parseGraphqlIntrospection } from '../shared/graphql.js';
-import { autoImportSpec, computeCollectionMergeDiff, filterIncomingCollectionByKeys, mergeImportedCollection } from '../shared/importers.js';
-import { redactAssertions, redactEndpointForExternal, redactSchemaViolations, redactSecretsInString, redactUrl } from '../shared/redaction.js';
+import {
+  autoImportSpec,
+  computeCollectionMergeDiff,
+  filterIncomingCollectionByKeys,
+  mergeImportedCollection,
+} from '../shared/importers.js';
+import {
+  redactAssertions,
+  redactEndpointForExternal,
+  redactSchemaViolations,
+  redactSecretsInString,
+  redactUrl,
+} from '../shared/redaction.js';
 import {
   HTTP_METHODS,
   MAX_HISTORY_ENTRIES,
@@ -212,7 +228,9 @@ function listAllCollectionSummaries(): CollectionSummary[] {
   return collections.map(buildCollectionSummaryFromMemory);
 }
 
-async function buildBootstrapPayload(requestedCollectionId?: string | null): Promise<WorkspaceBootstrapPayload> {
+async function buildBootstrapPayload(
+  requestedCollectionId?: string | null,
+): Promise<WorkspaceBootstrapPayload> {
   const summaries = listAllCollectionSummaries();
   const preferredId = requestedCollectionId ?? activeCollectionId;
   const resolvedActiveId =
@@ -251,7 +269,6 @@ async function buildBootstrapPayload(requestedCollectionId?: string | null): Pro
     mock: mockServer.getState(),
   };
 }
-
 
 const officialHubSpecCache = createOfficialHubSpecCache({ ttlMs: 30 * 60 * 1000, maxEntries: 4 });
 
@@ -406,7 +423,9 @@ function updateScopeOAuth2Meta(
           auth: {
             ...folder.defaults.auth,
             hasAccessToken: meta.hasAccessToken,
-            ...(meta.hasRefreshToken !== undefined ? { hasRefreshToken: meta.hasRefreshToken } : {}),
+            ...(meta.hasRefreshToken !== undefined
+              ? { hasRefreshToken: meta.hasRefreshToken }
+              : {}),
             expiresAt: meta.expiresAt,
           },
         };
@@ -446,18 +465,29 @@ async function sanitizeScopeDefaultsForPersistence(
   if (auth.type === 'bearer' && auth.token?.trim() && !isTemplateExpr(auth.token.trim())) {
     secretValue = auth.token.trim();
     safeAuth = { ...auth, token: '', hasStoredSecret: true };
-  } else if (auth.type === 'basic' && auth.password?.trim() && !isTemplateExpr(auth.password.trim())) {
+  } else if (
+    auth.type === 'basic' &&
+    auth.password?.trim() &&
+    !isTemplateExpr(auth.password.trim())
+  ) {
     secretValue = auth.password.trim();
     safeAuth = { ...auth, password: '', hasStoredSecret: true };
   } else if (auth.type === 'apikey' && auth.value?.trim() && !isTemplateExpr(auth.value.trim())) {
     secretValue = auth.value.trim();
     safeAuth = { ...auth, value: '', hasStoredSecret: true };
-  } else if (auth.type === 'oauth2' && auth.clientSecret?.trim() && !isTemplateExpr(auth.clientSecret.trim())) {
+  } else if (
+    auth.type === 'oauth2' &&
+    auth.clientSecret?.trim() &&
+    !isTemplateExpr(auth.clientSecret.trim())
+  ) {
     secretValue = auth.clientSecret.trim();
     safeAuth = { ...auth, clientSecret: '', hasStoredSecret: true };
   }
   if (secretValue) {
-    await bridge.hostCall('credentials', 'set', { key: scopedAuthSecretCredentialKey(PROJECT_ID, scopeKind, scopeId), value: secretValue });
+    await bridge.hostCall('credentials', 'set', {
+      key: scopedAuthSecretCredentialKey(PROJECT_ID, scopeKind, scopeId),
+      value: secretValue,
+    });
   }
   return { ...defaults, auth: safeAuth };
 }
@@ -508,16 +538,18 @@ function pushHistory(entry: HistoryEntry): void {
   studioDb?.appendHistory(entry);
 }
 
-async function buildSafeSnapshot(
-  options?: { omitCollections?: boolean },
-): Promise<Omit<WorkspaceSnapshot, 'collections'> & { collections?: ApiCollection[] }> {
+async function buildSafeSnapshot(options?: {
+  omitCollections?: boolean;
+}): Promise<Omit<WorkspaceSnapshot, 'collections'> & { collections?: ApiCollection[] }> {
   const keySet = await listCredentialKeys();
   const safeEnvs = environments.map((env) => ({
     ...env,
     variables: env.variables.map((v) => ({
       ...v,
       value: v.secret ? '' : v.value,
-      hasSecret: v.secret ? keySet.has(envSecretCredentialKey(PROJECT_ID, env.id, v.key)) : undefined,
+      hasSecret: v.secret
+        ? keySet.has(envSecretCredentialKey(PROJECT_ID, env.id, v.key))
+        : undefined,
     })),
   }));
   const hasApifoxToken = keySet.has(apifoxTokenCredentialKey(PROJECT_ID));
@@ -535,7 +567,9 @@ async function buildSafeSnapshot(
   };
 }
 
-function findEndpointById(endpointId: string): { collection: ApiCollection; endpoint: ApiEndpoint } | null {
+function findEndpointById(
+  endpointId: string,
+): { collection: ApiCollection; endpoint: ApiEndpoint } | null {
   for (const col of collections) {
     const ep = col.endpoints.find((e) => e.id === endpointId);
     if (ep) return { collection: col, endpoint: ep };
@@ -558,11 +592,9 @@ async function runWorkspaceScan(): Promise<{
 }> {
   const result = await scanWorkspaceSpecs({
     readdir: async (path) => {
-      const raw = await bridge.hostCall<Array<{ name: string; type?: string; isDirectory?: boolean }>>(
-        'fs',
-        'readdir',
-        path ? { path } : {},
-      );
+      const raw = await bridge.hostCall<
+        Array<{ name: string; type?: string; isDirectory?: boolean }>
+      >('fs', 'readdir', path ? { path } : {});
       return Array.isArray(raw) ? raw : [];
     },
     readFile: async (path) => {
@@ -610,7 +642,9 @@ interface RunCollectionParams {
   allowLongTimeout?: boolean;
 }
 
-function resolveSchemaRootDocForCollection(collectionId?: string | null): Record<string, unknown> | undefined {
+function resolveSchemaRootDocForCollection(
+  collectionId?: string | null,
+): Record<string, unknown> | undefined {
   const targetColId = collectionId ?? activeCollectionId ?? collections[0]?.id ?? null;
   if (!targetColId) return undefined;
   if (studioDb) {
@@ -669,7 +703,8 @@ async function executeCollectionRun(params: RunCollectionParams): Promise<Collec
         if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
           for (const [k, v] of Object.entries(raw)) {
             const key = k.trim();
-            if (!key || key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
+            if (!key || key === '__proto__' || key === 'constructor' || key === 'prototype')
+              continue;
             clean[key] = typeof v === 'string' ? v : String(v ?? '');
           }
         }
@@ -679,7 +714,9 @@ async function executeCollectionRun(params: RunCollectionParams): Promise<Collec
   if (safeDatasetRows.length > 0) {
     const serializedBytes = Buffer.byteLength(JSON.stringify(safeDatasetRows), 'utf8');
     if (serializedBytes > MAX_TEST_DATASET_BYTES) {
-      throw new Error(`Test dataset exceeds the ${Math.round(MAX_TEST_DATASET_BYTES / 1024)} KB limit.`);
+      throw new Error(
+        `Test dataset exceeds the ${Math.round(MAX_TEST_DATASET_BYTES / 1024)} KB limit.`,
+      );
     }
   }
   const iterations: Array<{ row: TestDatasetRow | null; label?: string }> =
@@ -747,7 +784,7 @@ async function executeCollectionRun(params: RunCollectionParams): Promise<Collec
         resolveEndpointById: (id) => findEndpointById(id)?.endpoint ?? null,
         timeoutMs: remainingTimeoutMs,
         allowLongTimeout: params.allowLongTimeout,
-        blockCloudMetadata: params.blockCloudMetadata ?? false,
+        blockCloudMetadata: params.blockCloudMetadata !== false,
         extraSecretValues: iterSecrets,
         extraSecretKeys: iterSecretKeys,
         onNonSecretExtracted: iter.row ? undefined : env ? upsertNonSecretEnvVar : undefined,
@@ -869,7 +906,11 @@ function enqueueStreamChunk(state: ActiveStreamState, chunk: CollectionRunStream
   drainStream(state);
 }
 
-async function handleStreamOpen(streamId: string, method: string, rawParams: unknown): Promise<void> {
+async function handleStreamOpen(
+  streamId: string,
+  method: string,
+  rawParams: unknown,
+): Promise<void> {
   if (method !== 'stream.runCollection') {
     process.send?.({
       kind: 'stream.error',
@@ -879,7 +920,10 @@ async function handleStreamOpen(streamId: string, method: string, rawParams: unk
     return;
   }
 
-  const input = (rawParams && typeof rawParams === 'object' ? rawParams : {}) as Record<string, unknown>;
+  const input = (rawParams && typeof rawParams === 'object' ? rawParams : {}) as Record<
+    string,
+    unknown
+  >;
   const state: ActiveStreamState = {
     streamId,
     cancelled: false,
@@ -900,10 +944,12 @@ async function handleStreamOpen(streamId: string, method: string, rawParams: unk
       folderId: typeof input.folderId === 'string' ? input.folderId : undefined,
       endpointIds: endpointIds && endpointIds.length > 0 ? endpointIds : undefined,
       envId: typeof input.envId === 'string' ? input.envId : undefined,
-      datasetRows: Array.isArray(input.datasetRows) ? (input.datasetRows as TestDatasetRow[]) : undefined,
+      datasetRows: Array.isArray(input.datasetRows)
+        ? (input.datasetRows as TestDatasetRow[])
+        : undefined,
       datasetName: typeof input.datasetName === 'string' ? input.datasetName : undefined,
       stopOnError: Boolean(input.stopOnError),
-      blockCloudMetadata: false,
+      blockCloudMetadata: input.blockCloudMetadata !== false,
       onChunk: (chunk) => enqueueStreamChunk(state, chunk),
       isCancelled: () => state.cancelled,
     });
@@ -928,7 +974,10 @@ async function handleStreamOpen(streamId: string, method: string, rawParams: unk
 /* ── RPC Dispatcher ── */
 
 async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
-  const input = (rawParams && typeof rawParams === 'object' ? rawParams : {}) as Record<string, unknown>;
+  const input = (rawParams && typeof rawParams === 'object' ? rawParams : {}) as Record<
+    string,
+    unknown
+  >;
 
   switch (method) {
     case 'ping':
@@ -995,7 +1044,8 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
       const collectionId = String(input.collectionId ?? '').trim();
       if (!collectionId) throw new Error('collectionId is required.');
       const nextCollections = collections.filter((c) => c.id !== collectionId);
-      const nextActiveId = activeCollectionId === collectionId ? (nextCollections[0]?.id ?? null) : activeCollectionId;
+      const nextActiveId =
+        activeCollectionId === collectionId ? (nextCollections[0]?.id ?? null) : activeCollectionId;
       studioDb?.deleteCollection(collectionId);
       if (activeCollectionId === collectionId) {
         studioDb?.setMeta('activeCollectionId', nextActiveId);
@@ -1007,7 +1057,9 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
         ok: true,
         activeCollectionId,
         collections: listAllCollectionSummaries(),
-        activeCollectionIndex: activeCollectionId ? getCollectionIndexPayload(activeCollectionId) : null,
+        activeCollectionIndex: activeCollectionId
+          ? getCollectionIndexPayload(activeCollectionId)
+          : null,
       };
     }
 
@@ -1068,7 +1120,11 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
         patch.servers = col.servers;
       }
       if ('defaults' in input) {
-        col.defaults = await sanitizeScopeDefaultsForPersistence('collection', collectionId, input.defaults as SharedRequestDefaults | undefined);
+        col.defaults = await sanitizeScopeDefaultsForPersistence(
+          'collection',
+          collectionId,
+          input.defaults as SharedRequestDefaults | undefined,
+        );
         patch.defaults = col.defaults;
       }
       if (Array.isArray(input.wsSessions)) {
@@ -1147,7 +1203,8 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
         environments = input.environments as ApiEnvironment[];
       }
       if ('activeEnvironmentId' in input) {
-        activeEnvId = typeof input.activeEnvironmentId === 'string' ? input.activeEnvironmentId : null;
+        activeEnvId =
+          typeof input.activeEnvironmentId === 'string' ? input.activeEnvironmentId : null;
       }
       studioDb?.replaceEnvironments(environments);
       studioDb?.setMeta('activeEnvironmentId', activeEnvId);
@@ -1349,11 +1406,12 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
       return await buildBootstrapPayload(activeCollectionId);
     }
 
-
     case 'state.syncChunk': {
       const syncId = typeof input.syncId === 'string' ? input.syncId.trim() : '';
-      const index = typeof input.index === 'number' && Number.isInteger(input.index) ? input.index : -1;
-      const total = typeof input.total === 'number' && Number.isInteger(input.total) ? input.total : 0;
+      const index =
+        typeof input.index === 'number' && Number.isInteger(input.index) ? input.index : -1;
+      const total =
+        typeof input.total === 'number' && Number.isInteger(input.total) ? input.total : 0;
       const data = typeof input.data === 'string' ? input.data : '';
       if (!syncId || total < 1 || total > 500 || index < 0 || index >= total) {
         throw new Error('Invalid state.syncChunk payload.');
@@ -1388,7 +1446,8 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
 
     case 'state.sync': {
       const syncId = typeof input.syncId === 'string' ? input.syncId.trim() : '';
-      const allowCollectionReplace = !studioDb || studioDb.isEmpty() || input.forceReplaceAll === true;
+      const allowCollectionReplace =
+        !studioDb || studioDb.isEmpty() || input.forceReplaceAll === true;
       let incomingCollections: ApiCollection[] | null = null;
       if (syncId) {
         const buf = pendingSyncBuffers.get(syncId);
@@ -1622,12 +1681,16 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
         scopeKindRaw === 'collection' || scopeKindRaw === 'folder' ? scopeKindRaw : 'endpoint';
       const scopeId = String(input.scopeId ?? '').trim();
       if (!scopeId) throw new Error('scopeId is required.');
-      await bridge.hostCall('credentials', 'delete', {
-        key: oauth2TokenCredentialKey(PROJECT_ID, scopeKind, scopeId, 'access'),
-      }).catch(() => undefined);
-      await bridge.hostCall('credentials', 'delete', {
-        key: oauth2TokenCredentialKey(PROJECT_ID, scopeKind, scopeId, 'refresh'),
-      }).catch(() => undefined);
+      await bridge
+        .hostCall('credentials', 'delete', {
+          key: oauth2TokenCredentialKey(PROJECT_ID, scopeKind, scopeId, 'access'),
+        })
+        .catch(() => undefined);
+      await bridge
+        .hostCall('credentials', 'delete', {
+          key: oauth2TokenCredentialKey(PROJECT_ID, scopeKind, scopeId, 'refresh'),
+        })
+        .catch(() => undefined);
       updateScopeOAuth2Meta(scopeKind, scopeId, {
         hasAccessToken: false,
         hasRefreshToken: false,
@@ -1665,10 +1728,18 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
 
     case 'apifox.setConfig': {
       const projectId = String(input.projectId ?? '').trim();
-      const baseUrl = String(input.baseUrl ?? 'https://api.apifox.com').trim() || 'https://api.apifox.com';
-      const branchId = typeof input.branchId === 'string' && input.branchId.trim() ? input.branchId.trim() : undefined;
-      const folderId = typeof input.folderId === 'string' && input.folderId.trim() ? input.folderId.trim() : undefined;
-      const locale = typeof input.locale === 'string' && input.locale.trim() ? input.locale.trim() : 'zh-CN';
+      const baseUrl =
+        String(input.baseUrl ?? 'https://api.apifox.com').trim() || 'https://api.apifox.com';
+      const branchId =
+        typeof input.branchId === 'string' && input.branchId.trim()
+          ? input.branchId.trim()
+          : undefined;
+      const folderId =
+        typeof input.folderId === 'string' && input.folderId.trim()
+          ? input.folderId.trim()
+          : undefined;
+      const locale =
+        typeof input.locale === 'string' && input.locale.trim() ? input.locale.trim() : 'zh-CN';
       apifoxConfig = { ...apifoxConfig, baseUrl, projectId, branchId, folderId, locale };
       studioDb?.setMeta('apifoxConfig', apifoxConfig);
 
@@ -1699,6 +1770,7 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
         config: apifoxConfig,
         token,
         existingCollections: collections,
+        blockCloudMetadata: input.blockCloudMetadata !== false,
       });
       collections = syncResult.collections;
       apifoxConfig = { ...apifoxConfig, lastSyncedAt: syncResult.syncedAt, hasToken: true };
@@ -1708,7 +1780,10 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
         mockServer.updateRoutes(collections);
       }
       const snapshot = await buildSafeSnapshot({ omitCollections: Boolean(studioDb) });
-      bridge.emitEvent('state.updated', { reason: 'apifox.sync', collectionId: syncResult.collectionId });
+      bridge.emitEvent('state.updated', {
+        reason: 'apifox.sync',
+        collectionId: syncResult.collectionId,
+      });
       if (studioDb) {
         const { collections: _fullCols, ...restSync } = syncResult;
         return {
@@ -1726,10 +1801,13 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
 
     case 'import.previewParse': {
       const content = String(input.content ?? '');
-      const origin = typeof input.origin === 'string' && input.origin.trim() ? input.origin.trim() : 'import';
+      const origin =
+        typeof input.origin === 'string' && input.origin.trim() ? input.origin.trim() : 'import';
       const parsed = autoImportSpec(content, origin);
       if (parsed.kind === 'curl') {
-        throw new Error('Diff preview is only available for OpenAPI, Swagger, or Postman collections.');
+        throw new Error(
+          'Diff preview is only available for OpenAPI, Swagger, or Postman collections.',
+        );
       }
       const diff = computeCollectionMergeDiff(collections, parsed.collection);
       return {
@@ -1767,7 +1845,8 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
 
     case 'import.parse': {
       const content = String(input.content ?? '');
-      const origin = typeof input.origin === 'string' && input.origin.trim() ? input.origin.trim() : 'import';
+      const origin =
+        typeof input.origin === 'string' && input.origin.trim() ? input.origin.trim() : 'import';
       const parsed = autoImportSpec(content, origin);
       if (parsed.kind === 'curl') {
         return parsed;
@@ -1833,7 +1912,10 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
         mockServer.updateRoutes(collections);
       }
       const snapshot = await buildSafeSnapshot({ omitCollections: Boolean(studioDb) });
-      bridge.emitEvent('state.updated', { reason: 'import.fetchUrl', collectionId: merged.collectionId });
+      bridge.emitEvent('state.updated', {
+        reason: 'import.fetchUrl',
+        collectionId: merged.collectionId,
+      });
       return {
         kind: parsed.kind,
         collectionId: merged.collectionId,
@@ -1887,7 +1969,9 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
 
       const parsed = autoImportSpec(specText, `api-hub-official:${tpl.id}`);
       if (parsed.kind === 'curl') {
-        throw new Error('Official Hub spec URL did not return an OpenAPI, Swagger, or Postman specification.');
+        throw new Error(
+          'Official Hub spec URL did not return an OpenAPI, Swagger, or Postman specification.',
+        );
       }
       if (!cached) {
         officialHubSpecCache.set(tpl.id, {
@@ -1962,16 +2046,23 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
         throw new Error('domain and name are required.');
       }
       const entry: CookieJarEntry = {
-        id: typeof input.id === 'string' && input.id.trim() ? input.id.trim() : `ck:${domain}:${path}:${name}`,
+        id:
+          typeof input.id === 'string' && input.id.trim()
+            ? input.id.trim()
+            : `ck:${domain}:${path}:${name}`,
         domain,
         hostOnly: input.hostOnly === true,
         path,
         name,
         value,
-        ...(typeof input.expires === 'string' && input.expires.trim() ? { expires: input.expires.trim() } : {}),
+        ...(typeof input.expires === 'string' && input.expires.trim()
+          ? { expires: input.expires.trim() }
+          : {}),
         ...(input.httpOnly === true ? { httpOnly: true } : {}),
         ...(input.secure === true ? { secure: true } : {}),
-        ...(typeof input.sameSite === 'string' && input.sameSite.trim() ? { sameSite: input.sameSite.trim() } : {}),
+        ...(typeof input.sameSite === 'string' && input.sameSite.trim()
+          ? { sameSite: input.sameSite.trim() }
+          : {}),
         enabled: input.enabled !== false,
         updatedAt: new Date().toISOString(),
       };
@@ -2004,11 +2095,13 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
       const envId = typeof input.envId === 'string' ? input.envId : activeEnvId;
       const env = resolveActiveEnvironment(envId);
       const sendColId =
-        (typeof input.collectionId === 'string' && input.collectionId.trim() ? input.collectionId.trim() : null) ??
+        (typeof input.collectionId === 'string' && input.collectionId.trim()
+          ? input.collectionId.trim()
+          : null) ??
         studioDb?.getEndpoint(endpoint.id)?.collectionId ??
         findEndpointById(endpoint.id)?.collection.id ??
         activeCollectionId;
-      const sendCol = sendColId ? collections.find((c) => c.id === sendColId) ?? null : null;
+      const sendCol = sendColId ? (collections.find((c) => c.id === sendColId) ?? null) : null;
       const result = await executeHttpRequest({
         endpoint,
         collection: sendCol,
@@ -2018,7 +2111,7 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
         schemaRootDoc: resolveSchemaRootDocForCollection(sendColId),
         resolveEndpointById: (id) => findEndpointById(id)?.endpoint ?? null,
         timeoutMs: typeof input.timeoutMs === 'number' ? input.timeoutMs : undefined,
-        blockCloudMetadata: Boolean(input.blockCloudMetadata),
+        blockCloudMetadata: input.blockCloudMetadata !== false,
         onNonSecretExtracted: upsertNonSecretEnvVar,
       });
       if (result.updatedCookieJar) {
@@ -2036,7 +2129,6 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
       };
     }
 
-
     case 'http.loadTest.cancel': {
       if (!activeLoadTestController) return { ok: true, cancelled: false };
       activeLoadTestController.abort(new Error('Load test cancelled by user.'));
@@ -2045,7 +2137,9 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
 
     case 'http.loadTest': {
       if (activeLoadTestController) {
-        throw new Error('A load test is already in progress. Wait for it to finish before starting another.');
+        throw new Error(
+          'A load test is already in progress. Wait for it to finish before starting another.',
+        );
       }
       const endpoint = input.endpoint as ApiEndpoint | undefined;
       if (!endpoint || typeof endpoint !== 'object' || !String(endpoint.url ?? '').trim()) {
@@ -2054,108 +2148,122 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
       const loadController = new AbortController();
       activeLoadTestController = loadController;
       try {
-      const cfg = clampLoadTestConfig({
-        totalRequests: typeof input.totalRequests === 'number' ? input.totalRequests : undefined,
-        concurrency: typeof input.concurrency === 'number' ? input.concurrency : undefined,
-        timeoutMs: typeof input.timeoutMs === 'number' ? input.timeoutMs : undefined,
-      });
-      const envId = typeof input.envId === 'string' ? input.envId : activeEnvId;
-      const env = resolveActiveEnvironment(envId);
-      const sendColId =
-        (typeof input.collectionId === 'string' && input.collectionId.trim() ? input.collectionId.trim() : null) ??
-        studioDb?.getEndpoint(endpoint.id)?.collectionId ??
-        findEndpointById(endpoint.id)?.collection.id ??
-        activeCollectionId;
-      const sendCol = sendColId ? collections.find((c) => c.id === sendColId) ?? null : null;
-      const readonlySecrets = { ...secretResolver, setEnvSecret: async () => {}, setOAuth2Tokens: async () => {} };
+        const cfg = clampLoadTestConfig({
+          totalRequests: typeof input.totalRequests === 'number' ? input.totalRequests : undefined,
+          concurrency: typeof input.concurrency === 'number' ? input.concurrency : undefined,
+          timeoutMs: typeof input.timeoutMs === 'number' ? input.timeoutMs : undefined,
+        });
+        const envId = typeof input.envId === 'string' ? input.envId : activeEnvId;
+        const env = resolveActiveEnvironment(envId);
+        const sendColId =
+          (typeof input.collectionId === 'string' && input.collectionId.trim()
+            ? input.collectionId.trim()
+            : null) ??
+          studioDb?.getEndpoint(endpoint.id)?.collectionId ??
+          findEndpointById(endpoint.id)?.collection.id ??
+          activeCollectionId;
+        const sendCol = sendColId ? (collections.find((c) => c.id === sendColId) ?? null) : null;
+        const readonlySecrets = {
+          ...secretResolver,
+          setEnvSecret: async () => {},
+          setOAuth2Tokens: async () => {},
+        };
 
-      const latenciesMs: number[] = [];
-      const statusCounts: Record<string, number> = {};
-      const sampleErrors: string[] = [];
-      let successCount = 0;
-      let errorCount = 0;
-      let nextIdx = 0;
-      let cancelled = false;
-      let redactedFinalUrl = redactUrl(endpoint.url);
-      const startedAtMs = Date.now();
+        const latenciesMs: number[] = [];
+        const statusCounts: Record<string, number> = {};
+        const sampleErrors: string[] = [];
+        let successCount = 0;
+        let errorCount = 0;
+        let nextIdx = 0;
+        let cancelled = false;
+        let redactedFinalUrl = redactUrl(endpoint.url);
+        const startedAtMs = Date.now();
 
-      const worker = async (): Promise<void> => {
-        while (true) {
-          if (loadController.signal.aborted || Date.now() - startedAtMs >= MAX_LOAD_TEST_DURATION_MS) {
-            cancelled = true;
-            return;
-          }
-          const idx = nextIdx;
-          if (idx >= cfg.totalRequests) return;
-          nextIdx += 1;
+        const worker = async (): Promise<void> => {
+          while (true) {
+            if (
+              loadController.signal.aborted ||
+              Date.now() - startedAtMs >= MAX_LOAD_TEST_DURATION_MS
+            ) {
+              cancelled = true;
+              return;
+            }
+            const idx = nextIdx;
+            if (idx >= cfg.totalRequests) return;
+            nextIdx += 1;
 
-          const remaining = MAX_LOAD_TEST_DURATION_MS - (Date.now() - startedAtMs);
-          if (remaining <= 0) {
-            cancelled = true;
-            return;
-          }
-          const reqTimeout = Math.min(cfg.timeoutMs, remaining);
-          const budgetedEndpoint: ApiEndpoint =
-            endpoint.settings?.timeoutMs && endpoint.settings.timeoutMs > reqTimeout
-              ? { ...endpoint, settings: { ...endpoint.settings, timeoutMs: reqTimeout } }
-              : endpoint;
-          const execRes = await executeHttpRequest({
-            endpoint: budgetedEndpoint,
-            collection: sendCol,
-            environment: env,
-            secrets: readonlySecrets,
-            cookieJar: cookies,
-            schemaRootDoc: resolveSchemaRootDocForCollection(sendColId),
-            resolveEndpointById: (id) => findEndpointById(id)?.endpoint ?? null,
-            timeoutMs: reqTimeout,
-            allowLongTimeout: true,
-            blockCloudMetadata: true,
-            signal: loadController.signal,
-            onNonSecretExtracted: undefined,
-          });
-          if (loadController.signal.aborted) {
-            cancelled = true;
-            return;
-          }
-          redactedFinalUrl = redactUrl(execRes.response.resolvedUrl || endpoint.url, execRes.secretValues);
-          latenciesMs.push(execRes.response.durationMs);
-          if (execRes.response.status !== null) {
-            const key = String(execRes.response.status);
-            statusCounts[key] = (statusCounts[key] ?? 0) + 1;
-          } else {
-            statusCounts['ERR'] = (statusCounts['ERR'] ?? 0) + 1;
-          }
-          if (!execRes.response.error && execRes.response.ok) {
-            successCount += 1;
-          } else {
-            errorCount += 1;
-            if (sampleErrors.length < 5) {
-              const rawErr =
-                execRes.response.error ||
-                (execRes.response.status !== null ? `HTTP ${execRes.response.status}` : 'Request failed');
-              const cleanErr = redactSecretsInString(rawErr, execRes.secretValues);
-              if (!sampleErrors.includes(cleanErr)) sampleErrors.push(cleanErr);
+            const remaining = MAX_LOAD_TEST_DURATION_MS - (Date.now() - startedAtMs);
+            if (remaining <= 0) {
+              cancelled = true;
+              return;
+            }
+            const reqTimeout = Math.min(cfg.timeoutMs, remaining);
+            const budgetedEndpoint: ApiEndpoint =
+              endpoint.settings?.timeoutMs && endpoint.settings.timeoutMs > reqTimeout
+                ? { ...endpoint, settings: { ...endpoint.settings, timeoutMs: reqTimeout } }
+                : endpoint;
+            const execRes = await executeHttpRequest({
+              endpoint: budgetedEndpoint,
+              collection: sendCol,
+              environment: env,
+              secrets: readonlySecrets,
+              cookieJar: cookies,
+              schemaRootDoc: resolveSchemaRootDocForCollection(sendColId),
+              resolveEndpointById: (id) => findEndpointById(id)?.endpoint ?? null,
+              timeoutMs: reqTimeout,
+              allowLongTimeout: true,
+              blockCloudMetadata: true,
+              signal: loadController.signal,
+              onNonSecretExtracted: undefined,
+            });
+            if (loadController.signal.aborted) {
+              cancelled = true;
+              return;
+            }
+            redactedFinalUrl = redactUrl(
+              execRes.response.resolvedUrl || endpoint.url,
+              execRes.secretValues,
+            );
+            latenciesMs.push(execRes.response.durationMs);
+            if (execRes.response.status !== null) {
+              const key = String(execRes.response.status);
+              statusCounts[key] = (statusCounts[key] ?? 0) + 1;
+            } else {
+              statusCounts['ERR'] = (statusCounts['ERR'] ?? 0) + 1;
+            }
+            if (!execRes.response.error && execRes.response.ok) {
+              successCount += 1;
+            } else {
+              errorCount += 1;
+              if (sampleErrors.length < 5) {
+                const rawErr =
+                  execRes.response.error ||
+                  (execRes.response.status !== null
+                    ? `HTTP ${execRes.response.status}`
+                    : 'Request failed');
+                const cleanErr = redactSecretsInString(rawErr, execRes.secretValues);
+                if (!sampleErrors.includes(cleanErr)) sampleErrors.push(cleanErr);
+              }
             }
           }
-        }
-      };
+        };
 
-      const pool = Array.from({ length: cfg.concurrency }, () => worker());
-      await Promise.all(pool);
+        const pool = Array.from({ length: cfg.concurrency }, () => worker());
+        await Promise.all(pool);
 
-      return computeLatencyStats({
-        url: redactedFinalUrl,
-        method: endpoint.method,
-        totalPlanned: cfg.totalRequests,
-        concurrency: cfg.concurrency,
-        latenciesMs,
-        totalDurationMs: Date.now() - startedAtMs,
-        successCount,
-        errorCount,
-        cancelled,
-        statusCounts,
-        sampleErrors,
-      });
+        return computeLatencyStats({
+          url: redactedFinalUrl,
+          method: endpoint.method,
+          totalPlanned: cfg.totalRequests,
+          concurrency: cfg.concurrency,
+          latenciesMs,
+          totalDurationMs: Date.now() - startedAtMs,
+          successCount,
+          errorCount,
+          cancelled,
+          statusCounts,
+          sampleErrors,
+        });
       } finally {
         if (activeLoadTestController === loadController) {
           activeLoadTestController = null;
@@ -2186,10 +2294,12 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
         extractions: [],
       };
       const gqlColId =
-        (typeof input.collectionId === 'string' && input.collectionId.trim() ? input.collectionId.trim() : null) ??
+        (typeof input.collectionId === 'string' && input.collectionId.trim()
+          ? input.collectionId.trim()
+          : null) ??
         findEndpointById(endpoint.id)?.collection.id ??
         activeCollectionId;
-      const gqlCol = gqlColId ? collections.find((c) => c.id === gqlColId) ?? null : null;
+      const gqlCol = gqlColId ? (collections.find((c) => c.id === gqlColId) ?? null) : null;
       const result = await executeHttpRequest({
         endpoint: introspectEndpoint,
         collection: gqlCol,
@@ -2235,7 +2345,10 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
 
     case 'mock.start': {
       const port = typeof input.port === 'number' ? input.port : 0;
-      return await mockServer.start(studioDb ? studioDb.loadAllFullCollections() : collections, port);
+      return await mockServer.start(
+        studioDb ? studioDb.loadAllFullCollections() : collections,
+        port,
+      );
     }
 
     case 'mock.stop': {
@@ -2270,7 +2383,9 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
         input.reconnect && typeof input.reconnect === 'object'
           ? (input.reconnect as Partial<WsReconnectConfig>)
           : undefined;
-      const env = resolveActiveEnvironment(typeof input.envId === 'string' ? input.envId : undefined);
+      const env = resolveActiveEnvironment(
+        typeof input.envId === 'string' ? input.envId : undefined,
+      );
       return await wsClient.connect({
         url,
         headers,
@@ -2315,9 +2430,17 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
       const headers = Array.isArray(input.headers)
         ? (input.headers as Array<{ id: string; key: string; value: string; enabled: boolean }>)
         : [];
-      const auth = input.auth && typeof input.auth === 'object' ? (input.auth as ApiEndpoint['auth']) : undefined;
-      const body = input.body && typeof input.body === 'object' ? (input.body as ApiEndpoint['body']) : undefined;
-      const env = resolveActiveEnvironment(typeof input.envId === 'string' ? input.envId : undefined);
+      const auth =
+        input.auth && typeof input.auth === 'object'
+          ? (input.auth as ApiEndpoint['auth'])
+          : undefined;
+      const body =
+        input.body && typeof input.body === 'object'
+          ? (input.body as ApiEndpoint['body'])
+          : undefined;
+      const env = resolveActiveEnvironment(
+        typeof input.envId === 'string' ? input.envId : undefined,
+      );
       return await sseClient.connect({
         method,
         url,
@@ -2349,7 +2472,9 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
         `Imported: +${res.added} new, ${res.updated} updated (${totalEndpoints} total endpoints across ${collections.length} collections)`,
       ];
       if (res.cliTools.length > 0) {
-        lines.push(`External CLI configs: ${res.cliTools.map((t) => `${t.kind} (${t.configPath})`).join(', ')}`);
+        lines.push(
+          `External CLI configs: ${res.cliTools.map((t) => `${t.kind} (${t.configPath})`).join(', ')}`,
+        );
       }
       if (res.errors.length > 0) {
         lines.push(`Parse errors: ${res.errors.map((e) => `${e.file}: ${e.message}`).join('; ')}`);
@@ -2369,7 +2494,9 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
       const detailLines = summary.items.map((item) => {
         const statusStr = item.status !== null ? `HTTP ${item.status}` : 'ERR';
         const assertStr =
-          item.assertionsTotal > 0 ? ` · assertions ${item.assertionsPassed}/${item.assertionsTotal}` : '';
+          item.assertionsTotal > 0
+            ? ` · assertions ${item.assertionsPassed}/${item.assertionsTotal}`
+            : '';
         const schemaStr =
           item.schemaValid === false
             ? ` · schema ${item.schemaViolations?.length ?? 0} issues`
@@ -2389,7 +2516,8 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
     case 'tools.listEndpoints': {
       const query = typeof input.query === 'string' ? input.query.trim().toLowerCase() : '';
       const collectionId = typeof input.collectionId === 'string' ? input.collectionId.trim() : '';
-      const methodFilter = typeof input.method === 'string' ? input.method.trim().toUpperCase() : '';
+      const methodFilter =
+        typeof input.method === 'string' ? input.method.trim().toUpperCase() : '';
 
       if (studioDb && !studioDb.isEmpty()) {
         const hits = studioDb.searchEndpointsFts({
@@ -2518,38 +2646,49 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
         endpoint = { ...endpoint, url: input.url.trim() };
       }
       if (input.headers && typeof input.headers === 'object' && !Array.isArray(input.headers)) {
-        const extraHeaders = Object.entries(input.headers as Record<string, unknown>).map(([k, v]) => ({
-          id: `mcp-h-${k}`,
-          key: k,
-          value: String(v ?? ''),
-          enabled: true,
-        }));
+        const extraHeaders = Object.entries(input.headers as Record<string, unknown>).map(
+          ([k, v]) => ({
+            id: `mcp-h-${k}`,
+            key: k,
+            value: String(v ?? ''),
+            enabled: true,
+          }),
+        );
         endpoint = { ...endpoint, headers: [...endpoint.headers, ...extraHeaders] };
       }
       if (input.query && typeof input.query === 'object' && !Array.isArray(input.query)) {
-        const extraParams = Object.entries(input.query as Record<string, unknown>).map(([k, v]) => ({
-          id: `mcp-q-${k}`,
-          key: k,
-          value: String(v ?? ''),
-          enabled: true,
-        }));
+        const extraParams = Object.entries(input.query as Record<string, unknown>).map(
+          ([k, v]) => ({
+            id: `mcp-q-${k}`,
+            key: k,
+            value: String(v ?? ''),
+            enabled: true,
+          }),
+        );
         endpoint = { ...endpoint, params: [...endpoint.params, ...extraParams] };
       }
       if (typeof input.body === 'string') {
         endpoint = {
           ...endpoint,
           body: {
-            mode: input.body.trim().startsWith('{') || input.body.trim().startsWith('[') ? 'json' : 'text',
+            mode:
+              input.body.trim().startsWith('{') || input.body.trim().startsWith('[')
+                ? 'json'
+                : 'text',
             content: input.body,
           },
         };
       }
 
-      const env = resolveActiveEnvironment(typeof input.envId === 'string' ? input.envId : undefined);
+      const env = resolveActiveEnvironment(
+        typeof input.envId === 'string' ? input.envId : undefined,
+      );
       const mcpColId = endpointId
-        ? (studioDb?.getEndpoint(endpointId)?.collectionId ?? findEndpointById(endpointId)?.collection.id ?? activeCollectionId)
+        ? (studioDb?.getEndpoint(endpointId)?.collectionId ??
+          findEndpointById(endpointId)?.collection.id ??
+          activeCollectionId)
         : activeCollectionId;
-      const mcpCol = mcpColId ? collections.find((c) => c.id === mcpColId) ?? null : null;
+      const mcpCol = mcpColId ? (collections.find((c) => c.id === mcpColId) ?? null) : null;
       const result = await executeHttpRequest({
         endpoint,
         collection: mcpCol,
@@ -2578,7 +2717,8 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
 
     case 'tools.listSchemas': {
       const query = typeof input.query === 'string' ? input.query.trim() : '';
-      const collectionId = typeof input.collectionId === 'string' ? input.collectionId.trim() : undefined;
+      const collectionId =
+        typeof input.collectionId === 'string' ? input.collectionId.trim() : undefined;
       const limit =
         typeof input.limit === 'number' && Number.isFinite(input.limit)
           ? Math.max(1, Math.min(Math.round(input.limit), 200))
@@ -2626,13 +2766,21 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
         throw new Error('Either schemaId or name is required.');
       }
 
-      let found: { collectionId: string; collectionName: string; schema: ApiDataModel } | null = null;
+      let found: { collectionId: string; collectionName: string; schema: ApiDataModel } | null =
+        null;
       if (studioDb && !studioDb.isEmpty()) {
         if (schemaId) {
           found = studioDb.getSchema(schemaId);
         } else if (name) {
           const targetCols = collectionId
-            ? [{ id: collectionId, name: studioDb.listCollectionSummaries().find((c) => c.id === collectionId)?.name ?? collectionId }]
+            ? [
+                {
+                  id: collectionId,
+                  name:
+                    studioDb.listCollectionSummaries().find((c) => c.id === collectionId)?.name ??
+                    collectionId,
+                },
+              ]
             : studioDb.listCollectionSummaries().map((c) => ({ id: c.id, name: c.name }));
           for (const c of targetCols) {
             const byName = studioDb.getSchemaByName(c.id, name);
@@ -2647,7 +2795,9 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
         if (collections.length === 0) await runWorkspaceScan();
         for (const col of collections) {
           if (collectionId && col.id !== collectionId) continue;
-          const match = (col.schemas ?? []).find((s) => (schemaId ? s.id === schemaId : s.name === name));
+          const match = (col.schemas ?? []).find((s) =>
+            schemaId ? s.id === schemaId : s.name === name,
+          );
           if (match) {
             found = { collectionId: col.id, collectionName: col.name, schema: match };
             break;
@@ -2754,7 +2904,9 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
           ? studioDb.getSchemaUsages(targetCollectionId, targetSchemaName)
           : (() => {
               const col = collections.find((c) => c.id === targetCollectionId);
-              return col ? findSchemaUsages(targetSchemaName, col.endpoints, col.schemas ?? []) : [];
+              return col
+                ? findSchemaUsages(targetSchemaName, col.endpoints, col.schemas ?? [])
+                : [];
             })();
 
       return {
@@ -2787,7 +2939,11 @@ process.on('message', async (msg: unknown) => {
     return;
   }
 
-  if (record.kind === 'stream.open' && typeof record.streamId === 'string' && typeof record.method === 'string') {
+  if (
+    record.kind === 'stream.open' &&
+    typeof record.streamId === 'string' &&
+    typeof record.method === 'string'
+  ) {
     void handleStreamOpen(record.streamId, record.method, record.params);
     return;
   }
@@ -2829,6 +2985,8 @@ process.on('message', async (msg: unknown) => {
 });
 
 async function shutdownWorkerResources(): Promise<void> {
+  bridge.dispose('Worker shutting down.');
+  pkceSessions.disposeAll();
   wsClient.dispose();
   sseClient.dispose();
   try {
@@ -2839,6 +2997,10 @@ async function shutdownWorkerResources(): Promise<void> {
   studioDb?.close();
   studioDb = null;
 }
+
+process.on('disconnect', () => {
+  bridge.dispose('Worker IPC channel disconnected.');
+});
 
 const workerHostGlobal = globalThis as unknown as {
   __ATELIER_WORKER_HOST__?: { onShutdown?: (fn: () => Promise<void> | void) => void };

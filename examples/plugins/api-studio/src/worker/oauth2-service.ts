@@ -1,10 +1,9 @@
 /**
  * @file 实现 Worker 侧 OAuth 2.0 令牌获取（Client Credentials / Authorization Code + PKCE / Refresh Token）与本地 127.0.0.1 临时回调监听。
- * @implementation 所有 Token 端点请求均经过 SSRF 与 DNS 安全校验，支持环境变量模板替换与 PKCE S256 防拦截，凭据仅由调用方写入宿主 AES-256-GCM 凭据库，绝不落盘明文。
- * @updated 2026-12-19T22:28:00-08:00
+ * @implementation 所有 Token 端点请求均经过 SSRF 与 Pinned DNS 安全传输层（消除二次解析 TOCTOU）且禁止 3xx 重定向，支持环境变量模板替换与 PKCE S256 防拦截，凭据仅由调用方写入宿主 AES-256-GCM 凭据库，绝不落盘明文。
+ * @updated 2026-12-26T00:38:00-06:00
  */
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
-import { lookup as dnsLookupDefault } from 'node:dns/promises';
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import {
@@ -14,9 +13,9 @@ import {
   parseOAuth2CallbackInput,
 } from '../shared/oauth2.js';
 import { redactSecretsInString } from '../shared/redaction.js';
-import { isBlockedIpAddress, isIpLiteralHost, validateRequestUrlSafety } from '../shared/ssrf.js';
+import { validateRequestUrlSafety } from '../shared/ssrf.js';
 import type { OAuth2AuthConfig } from '../shared/types.js';
-import type { DnsLookupFn } from './http-executor.js';
+import { createSafeTransport, type DnsLookupFn } from './safe-http.js';
 
 export interface OAuth2TokenResponse {
   accessToken: string;
@@ -60,35 +59,13 @@ function safeStateEqual(a: string, b: string): boolean {
   return timingSafeEqual(bufA, bufB);
 }
 
-async function validateTokenEndpointSafety(
+function validateTokenEndpointSafety(
   rawUrl: string,
   blockCloudMetadata: boolean,
-  dnsLookup?: DnsLookupFn,
-): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
+): { ok: true; url: string } | { ok: false; error: string } {
   const check = validateRequestUrlSafety(rawUrl, { blockCloudMetadata });
   if (!check.allowed || !check.parsed) {
     return { ok: false, error: check.reason || 'Invalid or blocked OAuth 2.0 token URL.' };
-  }
-  if (blockCloudMetadata && dnsLookup) {
-    const hostname = check.parsed.hostname.trim().toLowerCase();
-    if (hostname && hostname !== 'localhost' && !isIpLiteralHost(hostname)) {
-      try {
-        const records = await dnsLookup(hostname, { all: true });
-        for (const rec of records) {
-          if (isBlockedIpAddress(rec.address)) {
-            return {
-              ok: false,
-              error: `Blocked SSRF OAuth token host "${check.parsed.hostname}" (resolved to ${rec.address}).`,
-            };
-          }
-        }
-      } catch {
-        return {
-          ok: false,
-          error: `Blocked SSRF check: DNS resolution failed for OAuth host "${check.parsed.hostname}".`,
-        };
-      }
-    }
   }
   return { ok: true, url: check.parsed.toString() };
 }
@@ -104,14 +81,16 @@ export async function fetchOAuth2Token(
     fetchImpl = fetch,
     timeoutMs = 9_000,
   } = options;
-  const dnsLookup =
-    options.dnsLookup ?? (fetchImpl === fetch ? (dnsLookupDefault as DnsLookupFn) : undefined);
-
   const tokenUrlRaw = resolveTemplate(config.tokenUrl.trim());
-  const safety = await validateTokenEndpointSafety(tokenUrlRaw, blockCloudMetadata, dnsLookup);
+  const safety = validateTokenEndpointSafety(tokenUrlRaw, blockCloudMetadata);
   if (!safety.ok) {
     throw new Error(safety.error);
   }
+  const safeTransport = createSafeTransport({
+    fetchImpl,
+    blockCloudMetadata,
+    dnsLookup: options.dnsLookup,
+  });
 
   const clientId = resolveTemplate(config.clientId.trim());
   const clientSecret = resolveTemplate((options.clientSecret ?? config.clientSecret ?? '').trim());
@@ -136,7 +115,7 @@ export async function fetchOAuth2Token(
     form.set('refresh_token', rt);
   }
 
-  const res = await fetchImpl(safety.url, {
+  const res = await safeTransport(safety.url, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/x-www-form-urlencoded',
@@ -148,7 +127,10 @@ export async function fetchOAuth2Token(
   });
 
   if (res.status >= 300 && res.status < 400) {
-    throw new Error(`OAuth 2.0 token endpoint returned HTTP ${res.status} redirect, which is blocked for security.`);
+    await res.body?.cancel().catch(() => undefined);
+    throw new Error(
+      `OAuth 2.0 token endpoint returned HTTP ${res.status} redirect, which is blocked for security.`,
+    );
   }
 
   const text = await res.text();
@@ -162,9 +144,7 @@ export async function fetchOAuth2Token(
   if (!res.ok) {
     const errCode = typeof json?.error === 'string' ? json.error : `HTTP ${res.status}`;
     const rawDesc =
-      typeof json?.error_description === 'string'
-        ? json.error_description
-        : text.slice(0, 200);
+      typeof json?.error_description === 'string' ? json.error_description : text.slice(0, 200);
     const secretsToScrub = [
       options.clientSecret,
       options.refreshToken,
@@ -191,9 +171,7 @@ export async function fetchOAuth2Token(
         ? json.token_type.trim()
         : config.tokenPrefix || 'Bearer',
     scope: typeof json?.scope === 'string' ? json.scope.trim() : undefined,
-    expiresAt: computeExpiresAtIso(
-      json?.expires_in as number | string | undefined,
-    ),
+    expiresAt: computeExpiresAtIso(json?.expires_in as number | string | undefined),
   };
 }
 
@@ -351,7 +329,11 @@ export function createPkceSessionManager(): PkceSessionManager {
         );
       } catch (err) {
         if (server) {
-          try { server.close(); } catch { /* ignore */ }
+          try {
+            server.close();
+          } catch {
+            /* ignore */
+          }
         }
         throw err;
       }
@@ -398,7 +380,9 @@ export function createPkceSessionManager(): PkceSessionManager {
       pruneExpired();
       const s = sessions.get(sessionId);
       if (!s) {
-        throw new Error('OAuth 2.0 authorization session expired or not found. Please restart authorization.');
+        throw new Error(
+          'OAuth 2.0 authorization session expired or not found. Please restart authorization.',
+        );
       }
 
       let code = s.receivedCode || '';
@@ -425,10 +409,15 @@ export function createPkceSessionManager(): PkceSessionManager {
         }
         throw new Error('Authorization code not received yet. Paste the code or callback URL.');
       }
-      if ((pastedUrlWithQuery || retState !== undefined) && !safeStateEqual(retState || '', s.state)) {
+      if (
+        (pastedUrlWithQuery || retState !== undefined) &&
+        !safeStateEqual(retState || '', s.state)
+      ) {
         closeSession(s);
         sessions.delete(sessionId);
-        throw new Error('OAuth 2.0 state mismatch or missing state (possible CSRF). Please restart authorization.');
+        throw new Error(
+          'OAuth 2.0 state mismatch or missing state (possible CSRF). Please restart authorization.',
+        );
       }
 
       const result = {

@@ -9588,13 +9588,13 @@ var require_websocket = __commonJS({
   "node_modules/ws/lib/websocket.js"(exports, module) {
     "use strict";
     var EventEmitter = __require("events");
-    var https2 = __require("https");
-    var http4 = __require("http");
+    var https3 = __require("https");
+    var http5 = __require("http");
     var net = __require("net");
     var querystring = __require("querystring");
     var tls = __require("tls");
     var { randomBytes: randomBytes2, createHash: createHash2 } = __require("crypto");
-    var { Duplex, Readable } = __require("stream");
+    var { Duplex, Readable: Readable2 } = __require("stream");
     var { URL: URL2 } = __require("url");
     var PerMessageDeflate2 = require_permessage_deflate();
     var Receiver2 = require_receiver();
@@ -10148,7 +10148,7 @@ var require_websocket = __commonJS({
       }
       const defaultPort = isSecure ? 443 : 80;
       const key = randomBytes2(16).toString("base64");
-      const request = isSecure ? https2.request : http4.request;
+      const request = isSecure ? https3.request : http5.request;
       const protocolSet = /* @__PURE__ */ new Set();
       let perMessageDeflate;
       opts.createConnection = opts.createConnection || (isSecure ? tlsConnect : netConnect);
@@ -10667,7 +10667,7 @@ var require_websocket_server = __commonJS({
   "node_modules/ws/lib/websocket-server.js"(exports, module) {
     "use strict";
     var EventEmitter = __require("events");
-    var http4 = __require("http");
+    var http5 = __require("http");
     var { Duplex } = __require("stream");
     var { createHash: createHash2 } = __require("crypto");
     var extension2 = require_extension();
@@ -10751,8 +10751,8 @@ var require_websocket_server = __commonJS({
           );
         }
         if (options.port != null) {
-          this._server = http4.createServer((req, res) => {
-            const body = http4.STATUS_CODES[426];
+          this._server = http5.createServer((req, res) => {
+            const body = http5.STATUS_CODES[426];
             res.writeHead(426, {
               "Content-Length": body.length,
               "Content-Type": "text/plain"
@@ -11041,7 +11041,7 @@ var require_websocket_server = __commonJS({
       this.destroy();
     }
     function abortHandshake(socket, code, message, headers) {
-      message = message || http4.STATUS_CODES[code];
+      message = message || http5.STATUS_CODES[code];
       headers = {
         Connection: "close",
         "Content-Type": "text/html",
@@ -11050,7 +11050,7 @@ var require_websocket_server = __commonJS({
       };
       socket.once("finish", socket.destroy);
       socket.end(
-        `HTTP/1.1 ${code} ${http4.STATUS_CODES[code]}\r
+        `HTTP/1.1 ${code} ${http5.STATUS_CODES[code]}\r
 ` + Object.keys(headers).map((h) => `${h}: ${headers[h]}`).join("\r\n") + "\r\n\r\n" + message
       );
     }
@@ -15020,9 +15020,501 @@ function applyPathParamsToUrl(url, pathParams, resolveValue = (v) => v, encodePa
   return `${origin}${nextPath}${suffix}`;
 }
 
+// examples/plugins/api-studio/src/shared/ssrf.ts
+var CLOUD_METADATA_HOSTNAMES = /* @__PURE__ */ new Set([
+  "metadata.google.internal",
+  "metadata.goog",
+  "metadata",
+  "instance-data",
+  "instance-data.ec2.internal"
+]);
+function normalizeHost(rawHost) {
+  const lower = rawHost.trim().toLowerCase();
+  if (lower.startsWith("[") && lower.endsWith("]")) {
+    return lower.slice(1, -1);
+  }
+  return lower.replace(/\.+$/u, "");
+}
+function parseIpv4Part(part) {
+  if (!part) return null;
+  if (/^0x[0-9a-f]+$/iu.test(part)) {
+    const value = Number.parseInt(part.slice(2), 16);
+    return Number.isSafeInteger(value) ? value : null;
+  }
+  if (/^0[0-7]+$/u.test(part)) {
+    const value = Number.parseInt(part, 8);
+    return Number.isSafeInteger(value) ? value : null;
+  }
+  if (/^\d+$/u.test(part)) {
+    const value = Number.parseInt(part, 10);
+    return Number.isSafeInteger(value) ? value : null;
+  }
+  return null;
+}
+function parseStrictDottedIpv4(host) {
+  const parts = host.split(".");
+  if (parts.length !== 4) return null;
+  const nums = [];
+  for (const part of parts) {
+    if (!/^\d{1,3}$/u.test(part)) return null;
+    const value = Number.parseInt(part, 10);
+    if (value < 0 || value > 255) return null;
+    nums.push(value);
+  }
+  const [a, b, c, d] = nums;
+  if (a === void 0 || b === void 0 || c === void 0 || d === void 0) return null;
+  return [a, b, c, d];
+}
+function parseIpv4Octets(host) {
+  if (!host || host.includes(":")) return null;
+  const parts = host.split(".");
+  if (parts.length < 1 || parts.length > 4) return null;
+  const values = [];
+  for (const part of parts) {
+    const parsed = parseIpv4Part(part);
+    if (parsed === null || parsed < 0) return null;
+    values.push(parsed);
+  }
+  const last = values[values.length - 1];
+  if (last === void 0) return null;
+  if (values.length === 1) {
+    if (last > 4294967295) return null;
+    return [last >>> 24 & 255, last >>> 16 & 255, last >>> 8 & 255, last & 255];
+  }
+  for (let index = 0; index < values.length - 1; index += 1) {
+    const octet = values[index];
+    if (octet === void 0 || octet > 255) return null;
+  }
+  if (values.length === 2) {
+    const a2 = values[0];
+    if (a2 === void 0 || last > 16777215) return null;
+    return [a2, last >>> 16 & 255, last >>> 8 & 255, last & 255];
+  }
+  if (values.length === 3) {
+    const a2 = values[0];
+    const b2 = values[1];
+    if (a2 === void 0 || b2 === void 0 || last > 65535) return null;
+    return [a2, b2, last >>> 8 & 255, last & 255];
+  }
+  const [a, b, c, d] = values;
+  if (a === void 0 || b === void 0 || c === void 0 || d === void 0 || d > 255) {
+    return null;
+  }
+  return [a, b, c, d];
+}
+function parseHextetGroups(segment) {
+  if (!segment) return [];
+  const rawGroups = segment.split(":");
+  const groups = [];
+  for (let index = 0; index < rawGroups.length; index += 1) {
+    const group = rawGroups[index];
+    if (group === void 0 || group === "") return null;
+    if (index === rawGroups.length - 1 && group.includes(".")) {
+      const ipv4 = parseStrictDottedIpv4(group);
+      if (!ipv4) return null;
+      groups.push((ipv4[0] << 8 | ipv4[1]) & 65535);
+      groups.push((ipv4[2] << 8 | ipv4[3]) & 65535);
+    } else {
+      if (!/^[0-9a-f]{1,4}$/iu.test(group)) return null;
+      groups.push(Number.parseInt(group, 16));
+    }
+  }
+  return groups;
+}
+function parseIpv6Hextets(host) {
+  const withoutZone = host.split("%")[0] ?? "";
+  if (!withoutZone || !withoutZone.includes(":")) return null;
+  const halves = withoutZone.split("::");
+  if (halves.length > 2) return null;
+  let expanded;
+  if (halves.length === 2) {
+    const left = parseHextetGroups(halves[0] ?? "");
+    const right = parseHextetGroups(halves[1] ?? "");
+    if (!left || !right) return null;
+    const missing = 8 - (left.length + right.length);
+    if (missing < 1) return null;
+    expanded = [...left, ...new Array(missing).fill(0), ...right];
+  } else {
+    const parsed = parseHextetGroups(withoutZone);
+    if (!parsed || parsed.length !== 8) return null;
+    expanded = parsed;
+  }
+  const [h0, h1, h2, h3, h4, h5, h6, h7] = expanded;
+  if (h0 === void 0 || h1 === void 0 || h2 === void 0 || h3 === void 0 || h4 === void 0 || h5 === void 0 || h6 === void 0 || h7 === void 0) {
+    return null;
+  }
+  return [h0, h1, h2, h3, h4, h5, h6, h7];
+}
+function hextetsToIpv4(hi, lo) {
+  return [hi >>> 8 & 255, hi & 255, lo >>> 8 & 255, lo & 255];
+}
+function extractEmbeddedIpv4(hextets) {
+  const [h0, h1, h2, h3, h4, h5, h6, h7] = hextets;
+  if (h0 === 0 && h1 === 0 && h2 === 0 && h3 === 0 && h4 === 0 && h5 === 65535) {
+    return hextetsToIpv4(h6, h7);
+  }
+  if (h0 === 0 && h1 === 0 && h2 === 0 && h3 === 0 && h4 === 65535 && h5 === 0) {
+    return hextetsToIpv4(h6, h7);
+  }
+  if (h0 === 0 && h1 === 0 && h2 === 0 && h3 === 0 && h4 === 0 && h5 === 0 && (h6 !== 0 || h7 > 1)) {
+    return hextetsToIpv4(h6, h7);
+  }
+  if (h0 === 100 && h1 === 65435 && (h2 === 0 || h2 === 1) && h3 === 0 && h4 === 0 && h5 === 0) {
+    return hextetsToIpv4(h6, h7);
+  }
+  if (h0 === 8194) {
+    return hextetsToIpv4(h1, h2);
+  }
+  return null;
+}
+function isBlockedIpv4(octets) {
+  const [a, b, c, d] = octets;
+  if (a === 169 && b === 254) return true;
+  if (a === 100 && b === 100 && c === 100 && d === 200) return true;
+  return false;
+}
+function isCloudMetadataOrLinkLocalIpv6(host) {
+  const hextets = parseIpv6Hextets(host);
+  if (!hextets) return false;
+  const [h0, h1, h2, h3, h4, h5, h6, h7] = hextets;
+  if (h0 === 64768 && h1 === 3778 && h2 === 0 && h3 === 0 && h4 === 0 && h5 === 0 && h6 === 0 && h7 === 596) {
+    return true;
+  }
+  if ((h0 & 65472) === 65152) return true;
+  const embedded = extractEmbeddedIpv4(hextets);
+  if (embedded) return isBlockedIpv4(embedded);
+  return false;
+}
+function isBlockedIpAddress(ip) {
+  const host = normalizeHost(ip);
+  if (!host) return false;
+  const ipv4 = parseIpv4Octets(host);
+  if (ipv4) return isBlockedIpv4(ipv4);
+  if (host.includes(":")) return isCloudMetadataOrLinkLocalIpv6(host);
+  return false;
+}
+function isIpLiteralHost(hostname) {
+  const host = normalizeHost(hostname);
+  return parseIpv4Octets(host) !== null || parseIpv6Hextets(host) !== null;
+}
+function validateRequestUrlSafety(rawUrl, options) {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    return { allowed: false, reason: "Request URL is required." };
+  }
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return { allowed: false, reason: `Invalid URL format: ${trimmed}` };
+  }
+  const allowedProtocols = options?.allowedProtocols ?? ["http:", "https:"];
+  if (!allowedProtocols.includes(parsed.protocol)) {
+    const label = allowedProtocols.map((p) => `${p}//`).join(" and ");
+    return {
+      allowed: false,
+      reason: `Unsupported URL protocol "${parsed.protocol}". Only ${label} are allowed.`
+    };
+  }
+  if (options?.blockCloudMetadata !== false) {
+    const host = normalizeHost(parsed.hostname);
+    if (CLOUD_METADATA_HOSTNAMES.has(host) || host.endsWith(".metadata.google.internal") || host.endsWith(".metadata.goog")) {
+      return {
+        allowed: false,
+        reason: `Blocked SSRF target "${parsed.hostname}" (cloud metadata endpoint is restricted).`
+      };
+    }
+    const ipv4 = parseIpv4Octets(host);
+    if (ipv4 && isBlockedIpv4(ipv4)) {
+      return {
+        allowed: false,
+        reason: `Blocked SSRF target "${parsed.hostname}" (link-local / cloud metadata IP is restricted).`
+      };
+    }
+    if (host.includes(":") && isCloudMetadataOrLinkLocalIpv6(host)) {
+      return {
+        allowed: false,
+        reason: `Blocked SSRF target "${parsed.hostname}" (link-local / cloud metadata IPv6 is restricted).`
+      };
+    }
+  }
+  return { allowed: true, parsed };
+}
+function validateWebSocketUrlSafety(rawUrl, options) {
+  return validateRequestUrlSafety(rawUrl, {
+    blockCloudMetadata: options?.blockCloudMetadata,
+    allowedProtocols: ["ws:", "wss:"]
+  });
+}
+
+// examples/plugins/api-studio/src/worker/safe-http.ts
+import { lookup as dnsLookupDefault } from "node:dns/promises";
+import http from "node:http";
+import https from "node:https";
+import { Readable } from "node:stream";
+var NULL_BODY_STATUSES = /* @__PURE__ */ new Set([101, 204, 205, 304]);
+function isSsrfBlockedError(err) {
+  return err instanceof Error && err.code === "ERR_SSRF_BLOCKED";
+}
+async function checkResolvedDnsSafety(parsed, dnsLookup, failClosedOnDnsError = false) {
+  if (!dnsLookup) return { allowed: true };
+  const hostname = parsed.hostname.trim().toLowerCase();
+  if (!hostname || hostname === "localhost" || isIpLiteralHost(hostname)) {
+    return { allowed: true };
+  }
+  try {
+    const records = await dnsLookup(hostname, { all: true });
+    for (const rec of records) {
+      if (isBlockedIpAddress(rec.address)) {
+        return {
+          allowed: false,
+          reason: `Blocked SSRF target "${parsed.hostname}" (resolved to restricted IP ${rec.address}).`
+        };
+      }
+    }
+  } catch {
+    if (failClosedOnDnsError) {
+      return {
+        allowed: false,
+        reason: `Blocked SSRF check: DNS resolution failed for "${parsed.hostname}".`
+      };
+    }
+  }
+  return { allowed: true };
+}
+function buildSafeLookup(blockCloudMetadata, customDnsLookup) {
+  return ((hostname, options, callback) => {
+    const cb = typeof options === "function" ? options : callback;
+    const opts = typeof options === "object" && options !== null ? options : typeof options === "number" ? { family: options } : {};
+    if (!cb) return;
+    const lookupImpl = customDnsLookup ?? (async (host, o) => {
+      const raw = await dnsLookupDefault(host, o);
+      return Array.isArray(raw) ? raw : [raw];
+    });
+    void lookupImpl(hostname, { all: true }).then((records) => {
+      if (!records || records.length === 0) {
+        const err = new Error(`ENOTFOUND ${hostname}`);
+        err.code = "ENOTFOUND";
+        cb(err);
+        return;
+      }
+      if (blockCloudMetadata) {
+        for (const rec of records) {
+          if (isBlockedIpAddress(rec.address)) {
+            const err = new Error(
+              `Blocked SSRF target "${hostname}" (resolved to restricted IP ${rec.address}).`
+            );
+            err.code = "ERR_SSRF_BLOCKED";
+            cb(err);
+            return;
+          }
+        }
+      }
+      const filtered = opts.family === 4 || opts.family === 6 ? records.filter((r) => r.family === opts.family) : records;
+      if (filtered.length === 0) {
+        if (opts.all) {
+          cb(null, []);
+        } else {
+          const err = new Error(`ENOTFOUND ${hostname}`);
+          err.code = "ENOTFOUND";
+          cb(err);
+        }
+        return;
+      }
+      if (opts.all) {
+        cb(null, filtered);
+      } else {
+        const first = filtered[0];
+        if (!first) {
+          const err = new Error(`ENOTFOUND ${hostname}`);
+          err.code = "ENOTFOUND";
+          cb(err);
+          return;
+        }
+        cb(null, first.address, first.family);
+      }
+    }).catch((err) => {
+      cb(err instanceof Error ? err : new Error(String(err)));
+    });
+  });
+}
+function normalizeInitHeaders(rawHeaders) {
+  const out = {};
+  if (!rawHeaders) return out;
+  if (rawHeaders instanceof Headers) {
+    rawHeaders.forEach((value, key) => {
+      out[key] = value;
+    });
+    return out;
+  }
+  if (Array.isArray(rawHeaders)) {
+    for (const pair of rawHeaders) {
+      const k = pair[0];
+      const v = pair[1];
+      if (typeof k === "string" && typeof v === "string") {
+        out[k] = v;
+      }
+    }
+    return out;
+  }
+  for (const [k, v] of Object.entries(rawHeaders)) {
+    if (typeof v === "string") {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+async function serializeBodyForNodeRequest(body, headers) {
+  if (body === void 0 || body === null) return void 0;
+  if (typeof body === "string") {
+    return Buffer.from(body, "utf8");
+  }
+  if (body instanceof Uint8Array) {
+    return Buffer.from(body.buffer, body.byteOffset, body.byteLength);
+  }
+  if (body instanceof ArrayBuffer) {
+    return Buffer.from(body);
+  }
+  if (ArrayBuffer.isView(body)) {
+    return Buffer.from(body.buffer, body.byteOffset, body.byteLength);
+  }
+  if (body instanceof URLSearchParams) {
+    return Buffer.from(body.toString(), "utf8");
+  }
+  const temp = new Response(body);
+  const generatedContentType = temp.headers.get("content-type");
+  const hasContentType = Object.keys(headers).some((k) => k.toLowerCase() === "content-type");
+  if (generatedContentType && !hasContentType) {
+    headers["Content-Type"] = generatedContentType;
+  }
+  const ab = await temp.arrayBuffer();
+  return Buffer.from(ab);
+}
+function toWebResponse(res) {
+  const status = res.statusCode ?? 200;
+  const statusText = res.statusMessage ?? "";
+  const headers = new Headers();
+  for (const [key, val] of Object.entries(res.headers)) {
+    if (val === void 0) continue;
+    if (Array.isArray(val)) {
+      for (const item of val) {
+        headers.append(key, item);
+      }
+    } else {
+      headers.set(key, val);
+    }
+  }
+  if (NULL_BODY_STATUSES.has(status)) {
+    res.resume();
+    return new Response(null, { status, statusText, headers });
+  }
+  const webStream = Readable.toWeb(res);
+  return new Response(webStream, { status, statusText, headers });
+}
+async function pinnedFetch(rawUrl, init, options) {
+  const parsed = new URL(rawUrl);
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error(`Unsupported protocol "${parsed.protocol}" in pinnedFetch.`);
+  }
+  const isHttps = parsed.protocol === "https:";
+  const transport = isHttps ? https : http;
+  const headers = normalizeInitHeaders(init.headers);
+  const bodyBuf = await serializeBodyForNodeRequest(init.body, headers);
+  if (bodyBuf !== void 0 && !Object.keys(headers).some((k) => k.toLowerCase() === "content-length")) {
+    headers["Content-Length"] = String(bodyBuf.byteLength);
+  }
+  const safeLookup = buildSafeLookup(options.blockCloudMetadata, options.dnsLookup);
+  return await new Promise((resolve, reject) => {
+    const signal = init.signal ?? void 0;
+    if (signal?.aborted) {
+      const reason = signal.reason;
+      if (reason instanceof Error) {
+        reject(reason);
+      } else {
+        const abortErr = new Error("The operation was aborted.");
+        abortErr.name = "AbortError";
+        reject(abortErr);
+      }
+      return;
+    }
+    let settled = false;
+    const req = transport.request(
+      parsed,
+      {
+        method: init.method ?? "GET",
+        headers,
+        lookup: safeLookup,
+        agent: false,
+        signal
+      },
+      (res) => {
+        if (settled) {
+          res.destroy();
+          return;
+        }
+        settled = true;
+        resolve(toWebResponse(res));
+      }
+    );
+    req.on("error", (err) => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    });
+    if (bodyBuf !== void 0 && bodyBuf.byteLength > 0) {
+      req.write(bodyBuf);
+    }
+    req.end();
+  });
+}
+function createSafeTransport(options) {
+  const { fetchImpl, blockCloudMetadata, dnsLookup } = options;
+  const useCustomFetch = typeof fetchImpl === "function" && fetchImpl !== fetch;
+  if (!useCustomFetch) {
+    return (url, init) => pinnedFetch(url, init, {
+      blockCloudMetadata,
+      dnsLookup
+    });
+  }
+  return async (url, init) => {
+    if (blockCloudMetadata && dnsLookup) {
+      const parsed = new URL(url);
+      const dnsCheck = await checkResolvedDnsSafety(parsed, dnsLookup, true);
+      if (!dnsCheck.allowed) {
+        const err = new Error(
+          dnsCheck.reason || `Blocked SSRF DNS target "${parsed.hostname}".`
+        );
+        err.code = "ERR_SSRF_BLOCKED";
+        throw err;
+      }
+    }
+    return await fetchImpl(url, init);
+  };
+}
+
 // examples/plugins/api-studio/src/worker/apifox-sync.ts
+var MAX_APIFOX_REDIRECTS = 5;
+var REDIRECT_STATUSES = /* @__PURE__ */ new Set([301, 302, 303, 307, 308]);
+function stripAuthAndSensitiveHeaders(headers) {
+  const next = {};
+  for (const [key, val] of Object.entries(headers)) {
+    const lower = key.toLowerCase();
+    if (lower === "authorization" || lower === "proxy-authorization" || isSensitiveHeaderName(key)) {
+      continue;
+    }
+    next[key] = val;
+  }
+  return next;
+}
 async function syncApifoxProject(options) {
-  const { config, token, existingCollections, fetchImpl = fetch } = options;
+  const {
+    config,
+    token,
+    existingCollections,
+    blockCloudMetadata = true,
+    fetchImpl = fetch,
+    dnsLookup
+  } = options;
   const projectId = config.projectId.trim();
   if (!projectId) {
     throw new Error("Apifox Project ID is required.");
@@ -15033,6 +15525,10 @@ async function syncApifoxProject(options) {
   const baseUrl = (config.baseUrl || "https://api.apifox.com").trim().replace(/\/+$/u, "");
   const locale = config.locale || "zh-CN";
   const endpointUrl = `${baseUrl}/v1/projects/${encodeURIComponent(projectId)}/export-openapi?locale=${encodeURIComponent(locale)}`;
+  const initialSafety = validateRequestUrlSafety(endpointUrl, { blockCloudMetadata });
+  if (!initialSafety.allowed || !initialSafety.parsed) {
+    throw new Error(initialSafety.reason || `Blocked Apifox URL: ${redactUrl(endpointUrl)}`);
+  }
   const scope = config.folderId?.trim() ? {
     type: "SELECTED_FOLDERS",
     selectedFolderIds: [Number(config.folderId) || config.folderId.trim()]
@@ -15049,16 +15545,62 @@ async function syncApifoxProject(options) {
   if (config.branchId?.trim()) {
     requestBody.branchId = Number(config.branchId) || config.branchId.trim();
   }
-  const res = await fetchImpl(endpointUrl, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${token.trim()}`,
-      "X-Apifox-Api-Version": "2024-03-28",
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify(requestBody),
-    signal: AbortSignal.timeout(DEFAULT_HTTP_TIMEOUT_MS)
+  const transport = createSafeTransport({
+    fetchImpl,
+    blockCloudMetadata,
+    dnsLookup
   });
+  const deadlineSignal = AbortSignal.timeout(DEFAULT_HTTP_TIMEOUT_MS);
+  let currentUrl = initialSafety.parsed.toString();
+  let currentMethod = "POST";
+  let currentHeaders = {
+    Authorization: `Bearer ${token.trim()}`,
+    "X-Apifox-Api-Version": "2024-03-28",
+    "Content-Type": "application/json"
+  };
+  let currentBody = JSON.stringify(requestBody);
+  let res = null;
+  for (let hop = 0; hop <= MAX_APIFOX_REDIRECTS; hop += 1) {
+    res = await transport(currentUrl, {
+      method: currentMethod,
+      headers: currentHeaders,
+      body: currentBody,
+      redirect: "manual",
+      signal: deadlineSignal
+    });
+    if (!REDIRECT_STATUSES.has(res.status)) {
+      break;
+    }
+    const location = res.headers.get("location");
+    if (!location) {
+      break;
+    }
+    await res.body?.cancel().catch(() => void 0);
+    if (hop >= MAX_APIFOX_REDIRECTS) {
+      throw new Error(`Apifox export failed: too many redirects (>${MAX_APIFOX_REDIRECTS}).`);
+    }
+    const nextUrlObj = new URL(location, currentUrl);
+    const hopSafety = validateRequestUrlSafety(nextUrlObj.toString(), { blockCloudMetadata });
+    if (!hopSafety.allowed || !hopSafety.parsed) {
+      throw new Error(hopSafety.reason || `Blocked SSRF redirect target "${nextUrlObj.hostname}".`);
+    }
+    currentHeaders = stripAuthAndSensitiveHeaders(currentHeaders);
+    if (res.status === 303 || (res.status === 301 || res.status === 302) && currentMethod === "POST") {
+      currentMethod = "GET";
+      currentBody = void 0;
+      const cleanedHeaders = {};
+      for (const [k, v] of Object.entries(currentHeaders)) {
+        const lower = k.toLowerCase();
+        if (lower === "content-type" || lower === "content-length") continue;
+        cleanedHeaders[k] = v;
+      }
+      currentHeaders = cleanedHeaders;
+    }
+    currentUrl = hopSafety.parsed.toString();
+  }
+  if (!res) {
+    throw new Error("Apifox export failed: no response received.");
+  }
   if (!res.ok) {
     const snippet = await res.text().catch(() => "");
     throw new Error(
@@ -15082,31 +15624,80 @@ async function syncApifoxProject(options) {
 }
 
 // examples/plugins/api-studio/src/worker/host-bridge.ts
-function createHostBridge() {
+var DEFAULT_HOST_CALL_TIMEOUT_MS = 15e3;
+function createHostBridge(options) {
   const pending = /* @__PURE__ */ new Map();
+  const timeoutMs = Math.max(10, Math.trunc(options?.timeoutMs ?? DEFAULT_HOST_CALL_TIMEOUT_MS));
   let seq = 0;
+  let disposed = false;
+  const sendMessage = (msg) => {
+    if (options?.send) {
+      options.send(msg);
+      return true;
+    }
+    if (typeof process.send === "function") {
+      process.send(msg);
+      return true;
+    }
+    return false;
+  };
   return {
     hostCall(service, method, params = {}) {
+      if (disposed) {
+        return Promise.reject(new Error("Host bridge is disposed."));
+      }
       const id = `api-studio-hc-${++seq}`;
       return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          const entry = pending.get(id);
+          if (!entry) return;
+          pending.delete(id);
+          entry.reject(
+            new Error(`Host call "${service}.${method}" timed out after ${timeoutMs}ms.`)
+          );
+        }, timeoutMs);
+        timer.unref?.();
         pending.set(id, {
           resolve: (v) => resolve(v),
-          reject
+          reject,
+          timer
         });
-        process.send?.({ kind: "host-call", id, service, method, params });
+        try {
+          const sent = sendMessage({ kind: "host-call", id, service, method, params });
+          if (!sent) {
+            clearTimeout(timer);
+            pending.delete(id);
+            reject(new Error(`Host IPC channel is unavailable for "${service}.${method}".`));
+          }
+        } catch (err) {
+          clearTimeout(timer);
+          pending.delete(id);
+          reject(err instanceof Error ? err : new Error(String(err)));
+        }
       });
     },
     emitEvent(event, payload) {
-      process.send?.({ kind: "worker.event", event, payload });
+      if (disposed) return;
+      sendMessage({ kind: "worker.event", event, payload });
     },
     handleHostResult(msg) {
       const entry = pending.get(msg.id);
       if (!entry) return;
+      clearTimeout(entry.timer);
       pending.delete(msg.id);
       if (msg.ok) {
         entry.resolve(msg.result);
       } else {
         entry.reject(new Error(msg.error?.message || "Host service error"));
+      }
+    },
+    dispose(reason = "Host bridge disconnected.") {
+      disposed = true;
+      const err = new Error(reason);
+      for (const [id, entry] of Array.from(pending.entries())) {
+        clearTimeout(entry.timer);
+        pending.delete(id);
+        entry.reject(err);
       }
     }
   };
@@ -15132,8 +15723,7 @@ function oauth2TokenCredentialKey(projectId, scopeKind, scopeId, tokenKind) {
 
 // examples/plugins/api-studio/src/worker/oauth2-service.ts
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
-import { lookup as dnsLookupDefault } from "node:dns/promises";
-import http from "node:http";
+import http2 from "node:http";
 
 // examples/plugins/api-studio/src/shared/oauth2.ts
 function base64UrlEncode(bytes) {
@@ -15207,131 +15797,6 @@ function parseOAuth2CallbackInput(rawInput) {
   return { code: trimmed };
 }
 
-// examples/plugins/api-studio/src/shared/ssrf.ts
-var BLOCKED_HOSTNAMES = /* @__PURE__ */ new Set([
-  "metadata.google.internal",
-  "metadata.goog",
-  "metadata",
-  "instance-data",
-  "instance-data.ec2.internal",
-  "169.254.169.254",
-  "169.254.170.2",
-  "100.100.100.200",
-  "fd00:ec2::254",
-  "[fd00:ec2::254]"
-]);
-function normalizeHost(rawHost) {
-  const lower = rawHost.trim().toLowerCase();
-  if (lower.startsWith("[") && lower.endsWith("]")) {
-    return lower.slice(1, -1);
-  }
-  return lower.replace(/\.+$/u, "");
-}
-function parseIpv4(host) {
-  const parts = host.split(".");
-  if (parts.length === 4 && parts.every((p) => /^\d{1,3}$/u.test(p))) {
-    const nums = parts.map((p) => Number(p));
-    if (nums.every((n) => n >= 0 && n <= 255)) {
-      return [nums[0], nums[1], nums[2], nums[3]];
-    }
-  }
-  if (/^(?:0x[0-9a-f]+|\d+)$/iu.test(host)) {
-    const n = Number(host);
-    if (Number.isInteger(n) && n >= 0 && n <= 4294967295) {
-      return [n >>> 24 & 255, n >>> 16 & 255, n >>> 8 & 255, n & 255];
-    }
-  }
-  return null;
-}
-function parseIpv4MappedHex(mapped) {
-  const match = /^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/iu.exec(mapped);
-  if (!match) return null;
-  const hi = Number.parseInt(match[1], 16);
-  const lo = Number.parseInt(match[2], 16);
-  if (Number.isNaN(hi) || Number.isNaN(lo)) return null;
-  return [hi >>> 8 & 255, hi & 255, lo >>> 8 & 255, lo & 255];
-}
-function isBlockedIpv4(octets) {
-  const [a, b, c, d] = octets;
-  if (a === 169 && b === 254) return true;
-  if (a === 100 && b === 100 && c === 100 && d === 200) return true;
-  return false;
-}
-function isCloudMetadataOrLinkLocalIpv6(host) {
-  const clean = host.toLowerCase().split("%")[0] ?? "";
-  if (clean === "fd00:ec2::254") return true;
-  if (/^fe[89ab][0-9a-f]:/u.test(clean)) {
-    return true;
-  }
-  const ffffIdx = clean.lastIndexOf(":ffff:");
-  if (clean.startsWith("::ffff:") || ffffIdx !== -1) {
-    const mapped = clean.startsWith("::ffff:") ? clean.slice("::ffff:".length) : clean.slice(ffffIdx + ":ffff:".length);
-    const v4 = parseIpv4(mapped) ?? parseIpv4MappedHex(mapped);
-    if (v4 && isBlockedIpv4(v4)) return true;
-  }
-  return false;
-}
-function isBlockedIpAddress(ip) {
-  const host = normalizeHost(ip);
-  const ipv4 = parseIpv4(host);
-  if (ipv4) return isBlockedIpv4(ipv4);
-  if (host.includes(":")) return isCloudMetadataOrLinkLocalIpv6(host);
-  return false;
-}
-function isIpLiteralHost(hostname) {
-  const host = normalizeHost(hostname);
-  return parseIpv4(host) !== null || host.includes(":");
-}
-function validateRequestUrlSafety(rawUrl, options) {
-  const trimmed = rawUrl.trim();
-  if (!trimmed) {
-    return { allowed: false, reason: "Request URL is required." };
-  }
-  let parsed;
-  try {
-    parsed = new URL(trimmed);
-  } catch {
-    return { allowed: false, reason: `Invalid URL format: ${trimmed}` };
-  }
-  const allowedProtocols = options?.allowedProtocols ?? ["http:", "https:"];
-  if (!allowedProtocols.includes(parsed.protocol)) {
-    const label = allowedProtocols.map((p) => `${p}//`).join(" and ");
-    return {
-      allowed: false,
-      reason: `Unsupported URL protocol "${parsed.protocol}". Only ${label} are allowed.`
-    };
-  }
-  if (options?.blockCloudMetadata !== false) {
-    const host = normalizeHost(parsed.hostname);
-    if (BLOCKED_HOSTNAMES.has(host) || host.endsWith(".metadata.google.internal")) {
-      return {
-        allowed: false,
-        reason: `Blocked SSRF target "${parsed.hostname}" (cloud metadata endpoint is restricted).`
-      };
-    }
-    const ipv4 = parseIpv4(host);
-    if (ipv4 && isBlockedIpv4(ipv4)) {
-      return {
-        allowed: false,
-        reason: `Blocked SSRF target "${parsed.hostname}" (link-local / cloud metadata IP is restricted).`
-      };
-    }
-    if (host.includes(":") && isCloudMetadataOrLinkLocalIpv6(host)) {
-      return {
-        allowed: false,
-        reason: `Blocked SSRF target "${parsed.hostname}" (link-local / cloud metadata IPv6 is restricted).`
-      };
-    }
-  }
-  return { allowed: true, parsed };
-}
-function validateWebSocketUrlSafety(rawUrl, options) {
-  return validateRequestUrlSafety(rawUrl, {
-    blockCloudMetadata: options?.blockCloudMetadata,
-    allowedProtocols: ["ws:", "wss:"]
-  });
-}
-
 // examples/plugins/api-studio/src/worker/oauth2-service.ts
 function generatePkcePair() {
   const codeVerifier = base64UrlEncode(randomBytes(32));
@@ -15349,31 +15814,10 @@ function safeStateEqual(a, b) {
   if (bufA.length !== bufB.length) return false;
   return timingSafeEqual(bufA, bufB);
 }
-async function validateTokenEndpointSafety(rawUrl, blockCloudMetadata, dnsLookup) {
+function validateTokenEndpointSafety(rawUrl, blockCloudMetadata) {
   const check = validateRequestUrlSafety(rawUrl, { blockCloudMetadata });
   if (!check.allowed || !check.parsed) {
     return { ok: false, error: check.reason || "Invalid or blocked OAuth 2.0 token URL." };
-  }
-  if (blockCloudMetadata && dnsLookup) {
-    const hostname = check.parsed.hostname.trim().toLowerCase();
-    if (hostname && hostname !== "localhost" && !isIpLiteralHost(hostname)) {
-      try {
-        const records = await dnsLookup(hostname, { all: true });
-        for (const rec of records) {
-          if (isBlockedIpAddress(rec.address)) {
-            return {
-              ok: false,
-              error: `Blocked SSRF OAuth token host "${check.parsed.hostname}" (resolved to ${rec.address}).`
-            };
-          }
-        }
-      } catch {
-        return {
-          ok: false,
-          error: `Blocked SSRF check: DNS resolution failed for OAuth host "${check.parsed.hostname}".`
-        };
-      }
-    }
   }
   return { ok: true, url: check.parsed.toString() };
 }
@@ -15386,12 +15830,16 @@ async function fetchOAuth2Token(options) {
     fetchImpl = fetch,
     timeoutMs = 9e3
   } = options;
-  const dnsLookup = options.dnsLookup ?? (fetchImpl === fetch ? dnsLookupDefault : void 0);
   const tokenUrlRaw = resolveTemplate(config.tokenUrl.trim());
-  const safety = await validateTokenEndpointSafety(tokenUrlRaw, blockCloudMetadata, dnsLookup);
+  const safety = validateTokenEndpointSafety(tokenUrlRaw, blockCloudMetadata);
   if (!safety.ok) {
     throw new Error(safety.error);
   }
+  const safeTransport = createSafeTransport({
+    fetchImpl,
+    blockCloudMetadata,
+    dnsLookup: options.dnsLookup
+  });
   const clientId = resolveTemplate(config.clientId.trim());
   const clientSecret = resolveTemplate((options.clientSecret ?? config.clientSecret ?? "").trim());
   const scope = config.scope ? resolveTemplate(config.scope.trim()) : "";
@@ -15412,7 +15860,7 @@ async function fetchOAuth2Token(options) {
     if (!rt) throw new Error("Refresh token is unavailable.");
     form.set("refresh_token", rt);
   }
-  const res = await fetchImpl(safety.url, {
+  const res = await safeTransport(safety.url, {
     method: "POST",
     headers: {
       "Content-Type": "application/x-www-form-urlencoded",
@@ -15423,7 +15871,10 @@ async function fetchOAuth2Token(options) {
     signal: AbortSignal.timeout(Math.max(1e3, Math.min(15e3, timeoutMs)))
   });
   if (res.status >= 300 && res.status < 400) {
-    throw new Error(`OAuth 2.0 token endpoint returned HTTP ${res.status} redirect, which is blocked for security.`);
+    await res.body?.cancel().catch(() => void 0);
+    throw new Error(
+      `OAuth 2.0 token endpoint returned HTTP ${res.status} redirect, which is blocked for security.`
+    );
   }
   const text = await res.text();
   let json = null;
@@ -15453,9 +15904,7 @@ async function fetchOAuth2Token(options) {
     refreshToken: typeof json?.refresh_token === "string" && json.refresh_token.trim() ? json.refresh_token.trim() : void 0,
     tokenType: typeof json?.token_type === "string" && json.token_type.trim() ? json.token_type.trim() : config.tokenPrefix || "Bearer",
     scope: typeof json?.scope === "string" ? json.scope.trim() : void 0,
-    expiresAt: computeExpiresAtIso(
-      json?.expires_in
-    )
+    expiresAt: computeExpiresAtIso(json?.expires_in)
   };
 }
 var PKCE_SESSION_TTL_MS = 18e4;
@@ -15497,7 +15946,7 @@ function createPkceSessionManager() {
       let server;
       let listeningLocalhost = false;
       if (!redirectUri || redirectUri.toLowerCase() === "auto") {
-        server = http.createServer((req, res) => {
+        server = http2.createServer((req, res) => {
           const parsed = new URL(req.url || "/", "http://127.0.0.1");
           if (parsed.pathname !== "/oauth2/callback") {
             res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
@@ -15603,7 +16052,9 @@ function createPkceSessionManager() {
       pruneExpired();
       const s = sessions.get(sessionId);
       if (!s) {
-        throw new Error("OAuth 2.0 authorization session expired or not found. Please restart authorization.");
+        throw new Error(
+          "OAuth 2.0 authorization session expired or not found. Please restart authorization."
+        );
       }
       let code = s.receivedCode || "";
       let retState = s.receivedState;
@@ -15632,7 +16083,9 @@ function createPkceSessionManager() {
       if ((pastedUrlWithQuery || retState !== void 0) && !safeStateEqual(retState || "", s.state)) {
         closeSession(s);
         sessions.delete(sessionId);
-        throw new Error("OAuth 2.0 state mismatch or missing state (possible CSRF). Please restart authorization.");
+        throw new Error(
+          "OAuth 2.0 state mismatch or missing state (possible CSRF). Please restart authorization."
+        );
       }
       const result = {
         code,
@@ -16587,7 +17040,6 @@ function findHubTemplateById(templateId, templates = API_HUB_TEMPLATES) {
 
 // examples/plugins/api-studio/src/worker/http-executor.ts
 import { randomUUID as randomUUID2 } from "node:crypto";
-import { lookup as dnsLookupDefault2 } from "node:dns/promises";
 
 // examples/plugins/api-studio/src/shared/inheritance.ts
 function normalizeKey(kind, key) {
@@ -17017,33 +17469,7 @@ function runAssertions(rules, response) {
 
 // examples/plugins/api-studio/src/worker/http-executor.ts
 var MAX_SSRF_REDIRECTS = 5;
-var REDIRECT_STATUSES = /* @__PURE__ */ new Set([301, 302, 303, 307, 308]);
-async function checkResolvedDnsSafety(parsed, dnsLookup, failClosedOnDnsError = false) {
-  if (!dnsLookup) return { allowed: true };
-  const hostname = parsed.hostname.trim().toLowerCase();
-  if (!hostname || hostname === "localhost" || isIpLiteralHost(hostname)) {
-    return { allowed: true };
-  }
-  try {
-    const records = await dnsLookup(hostname, { all: true });
-    for (const rec of records) {
-      if (isBlockedIpAddress(rec.address)) {
-        return {
-          allowed: false,
-          reason: `Blocked SSRF target "${parsed.hostname}" (resolved to restricted IP ${rec.address}).`
-        };
-      }
-    }
-  } catch {
-    if (failClosedOnDnsError) {
-      return {
-        allowed: false,
-        reason: `Blocked SSRF check: DNS resolution failed for "${parsed.hostname}".`
-      };
-    }
-  }
-  return { allowed: true };
-}
+var REDIRECT_STATUSES2 = /* @__PURE__ */ new Set([301, 302, 303, 307, 308]);
 function isBinaryContentType(contentType, contentDisposition = "") {
   const ct = contentType.toLowerCase().split(";")[0]?.trim() ?? "";
   if (ct === "image/svg+xml") return false;
@@ -17169,12 +17595,14 @@ function extractRawSetCookies(res) {
 function getManualCookieHeaderKey(headers) {
   return Object.keys(headers).find((k) => k.toLowerCase() === "cookie");
 }
-function stripSensitiveHeadersForCrossOrigin(headers) {
+function stripSensitiveHeadersForCrossOrigin(headers, customApiKeyHeaderLower = null) {
   const next = {};
   for (const [key, val] of Object.entries(headers)) {
-    if (!isSensitiveHeaderName(key)) {
-      next[key] = val;
+    const lower = key.trim().toLowerCase();
+    if (isSensitiveHeaderName(key) || lower === "apikey" || lower === "api_key" || customApiKeyHeaderLower !== null && lower === customApiKeyHeaderLower) {
+      continue;
     }
+    next[key] = val;
   }
   return next;
 }
@@ -17184,12 +17612,17 @@ async function executeHttpRequest(options) {
     collection = null,
     environment,
     secrets,
-    blockCloudMetadata = false,
+    blockCloudMetadata = true,
     allowLongTimeout = false,
     fetchImpl = fetch,
     onNonSecretExtracted
   } = options;
-  const dnsLookup = options.dnsLookup ?? (fetchImpl === fetch ? dnsLookupDefault2 : void 0);
+  const dnsLookup = options.dnsLookup;
+  const safeTransport = createSafeTransport({
+    fetchImpl,
+    blockCloudMetadata,
+    dnsLookup
+  });
   const settings = endpoint.settings ?? {};
   const maxAllowedTimeout = allowLongTimeout ? 3e4 : MAX_RPC_HTTP_TIMEOUT_MS;
   const requestedTimeout = typeof settings.timeoutMs === "number" && Number.isFinite(settings.timeoutMs) && settings.timeoutMs > 0 ? settings.timeoutMs : Number(options.timeoutMs) || DEFAULT_HTTP_TIMEOUT_MS;
@@ -17471,12 +17904,6 @@ async function executeHttpRequest(options) {
   if (!urlCheck.allowed || !urlCheck.parsed) {
     return makeBlockedResult(urlCheck.reason || "Invalid or blocked request URL.", resolvedUrl);
   }
-  if (blockCloudMetadata) {
-    const dnsCheck = await checkResolvedDnsSafety(urlCheck.parsed, dnsLookup, true);
-    if (!dnsCheck.allowed) {
-      return makeBlockedResult(dnsCheck.reason || "Blocked SSRF DNS target.", resolvedUrl);
-    }
-  }
   const targetUrl = urlCheck.parsed;
   const effectiveParams = mergeEffectiveKeyValueRows(collection, endpoint, "params");
   for (const row of effectiveParams) {
@@ -17494,6 +17921,7 @@ async function executeHttpRequest(options) {
   const authScopeKind = resolvedAuthInfo.source.kind === "folder" || resolvedAuthInfo.source.kind === "collection" ? resolvedAuthInfo.source.kind : "endpoint";
   const authScopeId = resolvedAuthInfo.source.id || endpoint.id;
   let storedScopeSecret = null;
+  let authApiKeyHeaderLower = null;
   if (effectiveAuth.type !== "none" && effectiveAuth.type !== "inherit" && effectiveAuth.hasStoredSecret) {
     if (secrets.getScopedAuthSecret) {
       storedScopeSecret = await secrets.getScopedAuthSecret(authScopeKind, authScopeId);
@@ -17525,6 +17953,7 @@ async function executeHttpRequest(options) {
       targetUrl.searchParams.set(k, v);
     } else {
       headers[k] = v;
+      authApiKeyHeaderLower = k.trim().toLowerCase();
     }
   } else if (effectiveAuth.type === "oauth2") {
     let accessToken = secrets.getOAuth2Token ? await secrets.getOAuth2Token(authScopeKind, authScopeId, "access") : null;
@@ -17706,14 +18135,14 @@ ${summaryLines.join("\n")}` : "[multipart/form-data (empty)]";
     let currentHeaders = headers;
     let currentBody = bodyPayload;
     let res;
-    if (blockCloudMetadata || !followRedirects || useCookieJar) {
+    {
       let hops = 0;
       while (true) {
         lastOutboundMethod = currentMethod;
         lastOutboundUrl = currentUrl;
         lastOutboundHeaders = { ...currentHeaders };
         lastOutboundBody = typeof currentBody === "string" ? currentBody : currentBody ? outboundBodySummary : void 0;
-        res = await fetchImpl(currentUrl, {
+        res = await safeTransport(currentUrl, {
           method: currentMethod,
           headers: currentHeaders,
           body: currentBody,
@@ -17729,9 +18158,10 @@ ${summaryLines.join("\n")}` : "[multipart/form-data (empty)]";
             }
           }
         }
-        if (!followRedirects || !REDIRECT_STATUSES.has(res.status)) break;
+        if (!followRedirects || !REDIRECT_STATUSES2.has(res.status)) break;
         const location = res.headers.get("location");
         if (!location) break;
+        await res.body?.cancel().catch(() => void 0);
         hops += 1;
         if (hops > maxRedirects) {
           throw new Error(`Too many redirects (exceeded ${maxRedirects} hops).`);
@@ -17744,17 +18174,12 @@ ${summaryLines.join("\n")}` : "[multipart/form-data (empty)]";
           );
         }
         if (blockCloudMetadata) {
-          const hopCheck = validateRequestUrlSafety(nextUrlObj.toString(), { blockCloudMetadata: true });
+          const hopCheck = validateRequestUrlSafety(nextUrlObj.toString(), {
+            blockCloudMetadata: true
+          });
           if (!hopCheck.allowed || !hopCheck.parsed) {
             return makeBlockedResult(
               hopCheck.reason || `Blocked SSRF redirect target "${nextUrlObj.hostname}".`,
-              nextUrlObj.toString()
-            );
-          }
-          const hopDnsCheck = await checkResolvedDnsSafety(hopCheck.parsed, dnsLookup, true);
-          if (!hopDnsCheck.allowed) {
-            return makeBlockedResult(
-              hopDnsCheck.reason || `Blocked SSRF redirect DNS target "${nextUrlObj.hostname}".`,
               nextUrlObj.toString()
             );
           }
@@ -17762,7 +18187,10 @@ ${summaryLines.join("\n")}` : "[multipart/form-data (empty)]";
         const isSameOrigin = nextUrlObj.origin === currentOrigin;
         if (!isSameOrigin) {
           isInitialOrigin = false;
-          currentHeaders = stripSensitiveHeadersForCrossOrigin(currentHeaders);
+          currentHeaders = stripSensitiveHeadersForCrossOrigin(
+            currentHeaders,
+            authApiKeyHeaderLower
+          );
           currentOrigin = nextUrlObj.origin;
         }
         if (useCookieJar) {
@@ -17797,13 +18225,6 @@ ${summaryLines.join("\n")}` : "[multipart/form-data (empty)]";
         }
         currentUrl = nextUrlObj.toString();
       }
-    } else {
-      res = await fetchImpl(currentUrl, {
-        method: currentMethod,
-        headers: currentHeaders,
-        body: currentBody,
-        signal: deadlineSignal
-      });
     }
     const durationMs = Math.max(0, Date.now() - start);
     const responseHeaders = {};
@@ -17815,11 +18236,12 @@ ${summaryLines.join("\n")}` : "[multipart/form-data (empty)]";
     const isBinary = isBinaryContentType(contentType, contentDisposition);
     const fileName = parseContentDispositionFileName(contentDisposition);
     const bodyCap = isBinary ? MAX_BINARY_RESPONSE_BYTES : MAX_RESPONSE_BYTES;
-    const { text: rawText, bytes: rawBytes, sizeBytes, truncated } = await readBodyCapped(
-      res,
-      bodyCap,
-      isBinary
-    );
+    const {
+      text: rawText,
+      bytes: rawBytes,
+      sizeBytes,
+      truncated
+    } = await readBodyCapped(res, bodyCap, isBinary);
     const rawBody = isBinary ? `[Binary response: ${contentType || "application/octet-stream"}, ${sizeBytes} B${truncated ? ", truncated" : ""}]` : rawText;
     const bodyBase64 = isBinary ? rawBytes.toString("base64") : void 0;
     let parsedJson = void 0;
@@ -17861,9 +18283,14 @@ ${summaryLines.join("\n")}` : "[multipart/form-data (empty)]";
     });
     const validationTarget = endpoint.validationEnabled === false ? null : resolveTargetResponseSchema(endpoint, res.status);
     const schemaValidation = validationTarget ? hasJson ? {
-      ...validateResponseAgainstSchema(parsedJson, validationTarget.schema, options.schemaRootDoc, {
-        strictAdditionalProperties: Boolean(endpoint.settings?.strictAdditionalProperties)
-      }),
+      ...validateResponseAgainstSchema(
+        parsedJson,
+        validationTarget.schema,
+        options.schemaRootDoc,
+        {
+          strictAdditionalProperties: Boolean(endpoint.settings?.strictAdditionalProperties)
+        }
+      ),
       ...validationTarget.statusCode ? { statusCode: validationTarget.statusCode } : {}
     } : {
       checked: true,
@@ -17918,6 +18345,9 @@ ${summaryLines.join("\n")}` : "[multipart/form-data (empty)]";
       updatedCookieJar: workingJar
     };
   } catch (err) {
+    if (isSsrfBlockedError(err)) {
+      return makeBlockedResult(err.message, lastOutboundUrl);
+    }
     const durationMs = Math.max(0, Date.now() - start);
     const e = err;
     const isTimeout = e?.name === "TimeoutError" || e?.name === "AbortError";
@@ -18032,8 +18462,13 @@ var MAX_OFFICIAL_HUB_SPEC_TIMEOUT_MS = 3e4;
 var DEFAULT_SPEC_FETCH_TIMEOUT_MS = MAX_RPC_HTTP_TIMEOUT_MS;
 async function fetchRemoteSpecSafely(options) {
   const fetchImpl = options.fetchImpl ?? fetch;
-  const dnsLookup = options.dnsLookup ?? dnsLookupDefault2;
+  const dnsLookup = options.dnsLookup;
   const blockCloudMetadata = options.blockCloudMetadata !== false;
+  const safeTransport = createSafeTransport({
+    fetchImpl,
+    blockCloudMetadata,
+    dnsLookup
+  });
   const maxBytes = Math.max(
     1024,
     Math.min(options.maxBytes ?? MAX_REMOTE_SPEC_BYTES, MAX_OFFICIAL_HUB_SPEC_BYTES)
@@ -18048,18 +18483,12 @@ async function fetchRemoteSpecSafely(options) {
     const safeReason = initialSafety.reason ? initialSafety.reason.startsWith("Invalid URL format:") ? `Invalid URL format: ${redactUrl(currentUrl)}` : initialSafety.reason : "Invalid remote spec URL.";
     throw new Error(safeReason);
   }
-  if (blockCloudMetadata) {
-    const dnsCheck = await checkResolvedDnsSafety(initialSafety.parsed, dnsLookup, true);
-    if (!dnsCheck.allowed) {
-      throw new Error(dnsCheck.reason ?? "Blocked SSRF DNS target.");
-    }
-  }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     let response = null;
     for (let hop = 0; hop <= MAX_SSRF_REDIRECTS; hop += 1) {
-      response = await fetchImpl(currentUrl, {
+      response = await safeTransport(currentUrl, {
         method: "GET",
         headers: {
           Accept: "application/json, application/yaml, text/yaml, text/plain, */*"
@@ -18067,7 +18496,7 @@ async function fetchRemoteSpecSafely(options) {
         redirect: "manual",
         signal: controller.signal
       });
-      if (!REDIRECT_STATUSES.has(response.status)) {
+      if (!REDIRECT_STATUSES2.has(response.status)) {
         break;
       }
       const location = response.headers.get("location");
@@ -18084,12 +18513,6 @@ async function fetchRemoteSpecSafely(options) {
       if (!hopSafety.allowed || !hopSafety.parsed) {
         const safeHopReason = hopSafety.reason ? hopSafety.reason.startsWith("Invalid URL format:") ? `Invalid redirect URL format: ${redactUrl(nextUrl)}` : hopSafety.reason : "Blocked SSRF redirect target.";
         throw new Error(safeHopReason);
-      }
-      if (blockCloudMetadata) {
-        const hopDns = await checkResolvedDnsSafety(hopSafety.parsed, dnsLookup, true);
-        if (!hopDns.allowed) {
-          throw new Error(hopDns.reason ?? "Blocked SSRF redirect DNS target.");
-        }
       }
       currentUrl = nextUrl;
     }
@@ -18192,7 +18615,7 @@ function createOfficialHubSpecCache(options) {
 }
 
 // examples/plugins/api-studio/src/worker/mock-server.ts
-import http2 from "node:http";
+import http3 from "node:http";
 
 // examples/plugins/api-studio/src/shared/mock-rules.ts
 var MAX_MOCK_DELAY_MS = 5e3;
@@ -18548,7 +18971,7 @@ function createLocalMockServer(onStatusChange) {
         return { ...state };
       }
       routes = compileMockRoutes(collections2);
-      const nextServer = http2.createServer((req, res) => {
+      const nextServer = http3.createServer((req, res) => {
         void handleRequest(req, res).catch((err) => {
           sendJson(res, 500, {
             error: "MOCK_INTERNAL_ERROR",
@@ -18613,9 +19036,9 @@ function createLocalMockServer(onStatusChange) {
 
 // examples/plugins/api-studio/src/worker/sse-client.ts
 import { randomUUID as randomUUID3 } from "node:crypto";
-import { lookup as dnsLookupDefault3 } from "node:dns/promises";
-import http3 from "node:http";
-import https from "node:https";
+import { lookup as dnsLookupDefault2 } from "node:dns/promises";
+import http4 from "node:http";
+import https2 from "node:https";
 
 // examples/plugins/api-studio/src/shared/sse.ts
 var RAW_JSON_SENSITIVE_PAIR_RE2 = /("(?:[^"\\]*(?:password|passwd|secret|token|api[-_]?key|access[-_]?key|private[-_]?key|client[-_]?secret|authorization|cookie|credential)[^"\\]*)"\s*:\s*")((?:\\.|[^"\\])*)("|$)/giu;
@@ -18886,13 +19309,13 @@ function createInitialSseState() {
     events: []
   };
 }
-function buildSafeLookup(blockCloudMetadata, customDnsLookup) {
+function buildSafeLookup2(blockCloudMetadata, customDnsLookup) {
   return ((hostname, options, callback) => {
     const cb = typeof options === "function" ? options : callback;
     const opts = typeof options === "object" && options !== null ? options : typeof options === "number" ? { family: options } : {};
     if (!cb) return;
     const lookupImpl = customDnsLookup ?? (async (host, o) => {
-      const raw = await dnsLookupDefault3(host, o);
+      const raw = await dnsLookupDefault2(host, o);
       return Array.isArray(raw) ? raw : [raw];
     });
     void lookupImpl(hostname, { all: true }).then((records) => {
@@ -19214,7 +19637,7 @@ function createSseClientManager(onEvent) {
         return snapshot();
       }
       const lookupImpl = options.dnsLookup ?? (async (host, o) => {
-        const raw = await dnsLookupDefault3(host, o);
+        const raw = await dnsLookupDefault2(host, o);
         return Array.isArray(raw) ? raw : [raw];
       });
       const verifyTargetHost = async (targetUrl) => {
@@ -19259,7 +19682,7 @@ function createSseClientManager(onEvent) {
         startedAt
       };
       emitState();
-      const safeLookup = buildSafeLookup(blockCloudMetadata, options.dnsLookup);
+      const safeLookup = buildSafeLookup2(blockCloudMetadata, options.dnsLookup);
       const openHop = async (targetUrl, hopMethod, hopHeaders, hopBody, redirectCount) => {
         if (mySeq !== connSeq || disposed) return snapshot();
         return new Promise((resolve) => {
@@ -19270,7 +19693,7 @@ function createSseClientManager(onEvent) {
               resolve(snapshot());
             }
           };
-          const transport = targetUrl.protocol === "https:" ? https : http3;
+          const transport = targetUrl.protocol === "https:" ? https2 : http4;
           const req = transport.request(
             targetUrl,
             {
@@ -19695,7 +20118,7 @@ function createSseClientManager(onEvent) {
 
 // examples/plugins/api-studio/src/worker/ws-client.ts
 import { randomUUID as randomUUID4 } from "node:crypto";
-import { lookup as dnsLookupDefault4 } from "node:dns/promises";
+import { lookup as dnsLookupDefault3 } from "node:dns/promises";
 
 // node_modules/ws/wrapper.mjs
 var import_stream = __toESM(require_stream(), 1);
@@ -19845,13 +20268,13 @@ function rawDataToText(data) {
     truncated: true
   };
 }
-function buildSafeLookup2(blockCloudMetadata, customDnsLookup) {
+function buildSafeLookup3(blockCloudMetadata, customDnsLookup) {
   return ((hostname, options, callback) => {
     const cb = typeof options === "function" ? options : callback;
     const opts = typeof options === "object" && options !== null ? options : typeof options === "number" ? { family: options } : {};
     if (!cb) return;
     const lookupImpl = customDnsLookup ?? (async (host, o) => {
-      const raw = await dnsLookupDefault4(host, o);
+      const raw = await dnsLookupDefault3(host, o);
       return Array.isArray(raw) ? raw : [raw];
     });
     void lookupImpl(hostname, { all: true }).then((records) => {
@@ -20117,7 +20540,7 @@ function createWsClientManager(onEvent) {
     const parsedHost = urlCheck.parsed.hostname.trim().toLowerCase();
     if (blockCloudMetadata && parsedHost && parsedHost !== "localhost" && !isIpLiteralHost(parsedHost)) {
       const lookupImpl = options.dnsLookup ?? (async (host, o) => {
-        const raw = await dnsLookupDefault4(host, o);
+        const raw = await dnsLookupDefault3(host, o);
         return Array.isArray(raw) ? raw : [raw];
       });
       try {
@@ -20185,7 +20608,7 @@ function createWsClientManager(onEvent) {
           headers,
           handshakeTimeout: WS_HANDSHAKE_TIMEOUT_MS,
           maxPayload: WS_MAX_PAYLOAD_BYTES,
-          lookup: buildSafeLookup2(blockCloudMetadata, options.dnsLookup)
+          lookup: buildSafeLookup3(blockCloudMetadata, options.dnsLookup)
         });
       } catch (err) {
         const msg = redactSecretsInString(
@@ -20546,14 +20969,15 @@ function openApiStudioDb(dbPath) {
   }
   const db = new DatabaseSync(dbPath);
   let closed = false;
-  db.exec("PRAGMA busy_timeout = 5000;");
-  db.exec("PRAGMA journal_mode = WAL;");
-  db.exec("PRAGMA synchronous = NORMAL;");
-  db.exec("PRAGMA foreign_keys = ON;");
-  const versionRow = db.prepare("PRAGMA user_version").get();
-  const currentVersion = Number(versionRow?.user_version ?? 0);
-  if (currentVersion < API_STUDIO_DB_SCHEMA_VERSION) {
-    db.exec(`
+  try {
+    db.exec("PRAGMA busy_timeout = 5000;");
+    db.exec("PRAGMA journal_mode = WAL;");
+    db.exec("PRAGMA synchronous = NORMAL;");
+    db.exec("PRAGMA foreign_keys = ON;");
+    const versionRow = db.prepare("PRAGMA user_version").get();
+    const currentVersion = Number(versionRow?.user_version ?? 0);
+    if (currentVersion < API_STUDIO_DB_SCHEMA_VERSION) {
+      db.exec(`
       CREATE TABLE IF NOT EXISTS collections (
         id TEXT PRIMARY KEY,
         name TEXT NOT NULL,
@@ -20630,10 +21054,10 @@ function openApiStudioDb(dbPath) {
       );
       CREATE INDEX IF NOT EXISTS idx_history_created ON request_history(created_at DESC);
     `);
-    db.exec("BEGIN IMMEDIATE");
-    try {
-      if (currentVersion < 2) {
-        db.exec(`
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        if (currentVersion < 2) {
+          db.exec(`
           CREATE TABLE IF NOT EXISTS schemas (
             id TEXT PRIMARY KEY,
             collection_id TEXT NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
@@ -20658,20 +21082,27 @@ function openApiStudioDb(dbPath) {
             tokenize = 'unicode61'
           );
         `);
+        }
+        const folderCols = db.prepare("PRAGMA table_info(folders)").all();
+        if (!folderCols.some((c) => c.name === "defaults_json")) {
+          db.exec("ALTER TABLE folders ADD COLUMN defaults_json TEXT;");
+        }
+        db.exec(`PRAGMA user_version = ${API_STUDIO_DB_SCHEMA_VERSION};`);
+        db.exec("COMMIT");
+      } catch (err) {
+        try {
+          db.exec("ROLLBACK");
+        } catch {
+        }
+        throw err;
       }
-      const folderCols = db.prepare("PRAGMA table_info(folders)").all();
-      if (!folderCols.some((c) => c.name === "defaults_json")) {
-        db.exec("ALTER TABLE folders ADD COLUMN defaults_json TEXT;");
-      }
-      db.exec(`PRAGMA user_version = ${API_STUDIO_DB_SCHEMA_VERSION};`);
-      db.exec("COMMIT");
-    } catch (err) {
-      try {
-        db.exec("ROLLBACK");
-      } catch {
-      }
-      throw err;
     }
+  } catch (initErr) {
+    try {
+      db.close();
+    } catch {
+    }
+    throw initErr;
   }
   function runInTransaction(fn) {
     db.exec("BEGIN IMMEDIATE");
@@ -20729,7 +21160,9 @@ function openApiStudioDb(dbPath) {
   function upsertCollectionInternal(collection, sortOrder) {
     const existingOrderRow = db.prepare("SELECT sort_order FROM collections WHERE id = ?").get(collection.id);
     const resolvedOrder = sortOrder !== void 0 ? sortOrder : existingOrderRow?.sort_order !== void 0 ? existingOrderRow.sort_order : Number(
-      db.prepare("SELECT COALESCE(MAX(sort_order), -1) + 1 AS next_order FROM collections").get()?.next_order ?? 0
+      db.prepare(
+        "SELECT COALESCE(MAX(sort_order), -1) + 1 AS next_order FROM collections"
+      ).get()?.next_order ?? 0
     );
     const metaJson = JSON.stringify({
       ...collection.servers ? { servers: collection.servers } : {},
@@ -20814,6 +21247,7 @@ function openApiStudioDb(dbPath) {
     if (collection.schemas !== void 0) {
       db.prepare("DELETE FROM schemas WHERE collection_id = ?").run(collection.id);
       db.prepare("DELETE FROM schemas_fts WHERE collection_id = ?").run(collection.id);
+      const deleteSchemaFtsById = db.prepare("DELETE FROM schemas_fts WHERE schema_id = ?");
       const insertSchema = db.prepare(
         `INSERT OR REPLACE INTO schemas (
           id, collection_id, name, folder_path, description, root_type, schema_json, source_json, sort_order, updated_at
@@ -20829,6 +21263,7 @@ function openApiStudioDb(dbPath) {
         if (!cleanName || seenNames.has(cleanName)) return;
         seenNames.add(cleanName);
         const rootType = inferSchemaRootType(model.schema);
+        deleteSchemaFtsById.run(model.id);
         insertSchema.run(
           model.id,
           collection.id,
@@ -20931,7 +21366,9 @@ function openApiStudioDb(dbPath) {
       ).get(collectionId);
       if (!row) return null;
       const summary = buildCollectionSummaryFromRow(row);
-      const epRows = db.prepare("SELECT definition_json FROM endpoints WHERE collection_id = ? ORDER BY sort_order ASC").all(collectionId);
+      const epRows = db.prepare(
+        "SELECT definition_json FROM endpoints WHERE collection_id = ? ORDER BY sort_order ASC"
+      ).all(collectionId);
       const endpoints = epRows.map((r) => safeJsonParse(r.definition_json, null)).filter((ep) => ep !== null);
       return {
         id: summary.id,
@@ -20955,7 +21392,10 @@ function openApiStudioDb(dbPath) {
             name: r.name,
             ...r.folder_path ? { folderPath: r.folder_path } : {},
             ...r.description ? { description: r.description } : {},
-            schema: safeJsonParse(r.schema_json, { type: "object", properties: {} }),
+            schema: safeJsonParse(r.schema_json, {
+              type: "object",
+              properties: {}
+            }),
             ...r.source_json ? { source: safeJsonParse(r.source_json, void 0) } : {},
             updatedAt: r.updated_at
           }));
@@ -21115,7 +21555,10 @@ function openApiStudioDb(dbPath) {
           JSON.stringify(endpoint),
           updatedAt
         );
-        db.prepare("DELETE FROM endpoints_fts WHERE endpoint_id = ? AND collection_id = ?").run(endpoint.id, collectionId);
+        db.prepare("DELETE FROM endpoints_fts WHERE endpoint_id = ? AND collection_id = ?").run(
+          endpoint.id,
+          collectionId
+        );
         db.prepare(
           `INSERT INTO endpoints_fts (endpoint_id, collection_id, name, method, url, description, tags)
            VALUES (?, ?, ?, ?, ?, ?, ?)`
@@ -21259,7 +21702,10 @@ function openApiStudioDb(dbPath) {
           name: row.name,
           ...row.folder_path ? { folderPath: row.folder_path } : {},
           ...row.description ? { description: row.description } : {},
-          schema: safeJsonParse(row.schema_json, { type: "object", properties: {} }),
+          schema: safeJsonParse(row.schema_json, {
+            type: "object",
+            properties: {}
+          }),
           ...row.source_json ? { source: safeJsonParse(row.source_json, void 0) } : {},
           updatedAt: row.updated_at
         }
@@ -21278,13 +21724,18 @@ function openApiStudioDb(dbPath) {
         name: row.name,
         ...row.folder_path ? { folderPath: row.folder_path } : {},
         ...row.description ? { description: row.description } : {},
-        schema: safeJsonParse(row.schema_json, { type: "object", properties: {} }),
+        schema: safeJsonParse(row.schema_json, {
+          type: "object",
+          properties: {}
+        }),
         ...row.source_json ? { source: safeJsonParse(row.source_json, void 0) } : {},
         updatedAt: row.updated_at
       };
     },
     getSchemaMapForCollection(collectionId) {
-      const rows = db.prepare("SELECT name, schema_json FROM schemas WHERE collection_id = ? ORDER BY sort_order ASC, name ASC").all(collectionId);
+      const rows = db.prepare(
+        "SELECT name, schema_json FROM schemas WHERE collection_id = ? ORDER BY sort_order ASC, name ASC"
+      ).all(collectionId);
       const map = /* @__PURE__ */ Object.create(null);
       for (const r of rows) {
         const parsed = safeJsonParse(r.schema_json, null);
@@ -21358,7 +21809,9 @@ function openApiStudioDb(dbPath) {
         let rewrittenSchemas = 0;
         if (renamedFrom) {
           const otherSchemas = db.prepare("SELECT id, schema_json FROM schemas WHERE collection_id = ? AND id != ?").all(collectionId, model.id);
-          const updateSchemaJson = db.prepare("UPDATE schemas SET schema_json = ?, updated_at = ? WHERE id = ?");
+          const updateSchemaJson = db.prepare(
+            "UPDATE schemas SET schema_json = ?, updated_at = ? WHERE id = ?"
+          );
           for (const row of otherSchemas) {
             const parsed = safeJsonParse(row.schema_json, null);
             if (!parsed) continue;
@@ -21369,7 +21822,9 @@ function openApiStudioDb(dbPath) {
             }
           }
           const colEndpoints = db.prepare("SELECT id, definition_json FROM endpoints WHERE collection_id = ?").all(collectionId);
-          const updateEpJson = db.prepare("UPDATE endpoints SET definition_json = ?, updated_at = ? WHERE id = ?");
+          const updateEpJson = db.prepare(
+            "UPDATE endpoints SET definition_json = ?, updated_at = ? WHERE id = ?"
+          );
           for (const row of colEndpoints) {
             const parsed = safeJsonParse(row.definition_json, null);
             if (!parsed) continue;
@@ -21380,7 +21835,10 @@ function openApiStudioDb(dbPath) {
             }
           }
         }
-        db.prepare("UPDATE collections SET updated_at = ? WHERE id = ?").run(updatedAt, collectionId);
+        db.prepare("UPDATE collections SET updated_at = ? WHERE id = ?").run(
+          updatedAt,
+          collectionId
+        );
         return { ...renamedFrom ? { renamedFrom } : {}, rewrittenEndpoints, rewrittenSchemas };
       });
     },
@@ -21399,7 +21857,9 @@ function openApiStudioDb(dbPath) {
       });
     },
     getSchemaUsages(collectionId, schemaName) {
-      const epRows = db.prepare("SELECT definition_json FROM endpoints WHERE collection_id = ? ORDER BY sort_order ASC").all(collectionId);
+      const epRows = db.prepare(
+        "SELECT definition_json FROM endpoints WHERE collection_id = ? ORDER BY sort_order ASC"
+      ).all(collectionId);
       const endpoints = epRows.map((r) => safeJsonParse(r.definition_json, null)).filter((e) => e !== null);
       const sRows = db.prepare(
         "SELECT id, collection_id, name, folder_path, description, schema_json, updated_at FROM schemas WHERE collection_id = ?"
@@ -21417,9 +21877,10 @@ function openApiStudioDb(dbPath) {
     },
     searchSchemasFts(options) {
       const limit = Math.max(1, Math.min(options.limit ?? 40, 200));
-      const ftsQuery = options.query ? buildSafeFtsQuery(options.query) : null;
+      const query = (options.query ?? "").trim();
+      const ftsQuery = query ? buildSafeFtsQuery(query) : null;
       if (ftsQuery) {
-        const whereCol2 = options.collectionId ? "AND f.collection_id = ?" : "";
+        const whereCol = options.collectionId ? "AND f.collection_id = ?" : "";
         const params2 = [ftsQuery];
         if (options.collectionId) params2.push(options.collectionId);
         params2.push(limit);
@@ -21427,9 +21888,9 @@ function openApiStudioDb(dbPath) {
           `SELECT s.id AS schema_id, s.collection_id, c.name AS collection_name,
                     s.name, s.folder_path, s.root_type, s.description
              FROM schemas_fts f
-             JOIN schemas s ON s.id = f.schema_id
+             JOIN schemas s ON s.id = f.schema_id AND s.collection_id = f.collection_id
              JOIN collections c ON c.id = s.collection_id
-             WHERE schemas_fts MATCH ? ${whereCol2}
+             WHERE schemas_fts MATCH ? ${whereCol}
              ORDER BY bm25(schemas_fts), s.name ASC
              LIMIT ?`
         ).all(...params2);
@@ -21443,16 +21904,28 @@ function openApiStudioDb(dbPath) {
           ...r.description ? { description: r.description.slice(0, 160) } : {}
         }));
       }
-      const whereCol = options.collectionId ? "WHERE s.collection_id = ?" : "";
+      const conditions = [];
       const params = [];
-      if (options.collectionId) params.push(options.collectionId);
+      if (options.collectionId) {
+        conditions.push("s.collection_id = ?");
+        params.push(options.collectionId);
+      }
+      if (query) {
+        const escapedQuery = query.toLowerCase().replace(/[\\%_]/g, "\\$&");
+        const pattern = `%${escapedQuery}%`;
+        conditions.push(
+          "(LOWER(s.name) LIKE ? ESCAPE '\\' OR LOWER(s.folder_path) LIKE ? ESCAPE '\\' OR LOWER(s.description) LIKE ? ESCAPE '\\')"
+        );
+        params.push(pattern, pattern, pattern);
+      }
       params.push(limit);
+      const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
       const rows = db.prepare(
         `SELECT s.id AS schema_id, s.collection_id, c.name AS collection_name,
                   s.name, s.folder_path, s.root_type, s.description
            FROM schemas s
            JOIN collections c ON c.id = s.collection_id
-           ${whereCol}
+           ${whereClause}
            ORDER BY s.sort_order ASC, s.name ASC
            LIMIT ?`
       ).all(...params);
@@ -21499,7 +21972,9 @@ function openApiStudioDb(dbPath) {
       ).run(key, JSON.stringify(value ?? null), now);
     },
     listHistory(limit = MAX_HISTORY_ENTRIES) {
-      const rows = db.prepare("SELECT entry_json FROM request_history ORDER BY created_at DESC LIMIT ?").all(Math.max(1, Math.min(200, limit)));
+      const rows = db.prepare(
+        "SELECT entry_json FROM request_history ORDER BY created_at DESC, rowid DESC LIMIT ?"
+      ).all(Math.max(1, Math.min(200, limit)));
       return rows.map((r) => safeJsonParse(r.entry_json, null)).filter((h) => h !== null);
     },
     appendHistory(entry) {
@@ -21519,7 +21994,7 @@ function openApiStudioDb(dbPath) {
         );
         db.prepare(
           `DELETE FROM request_history WHERE id NOT IN (
-             SELECT id FROM request_history ORDER BY created_at DESC LIMIT ?
+             SELECT id FROM request_history ORDER BY created_at DESC, rowid DESC LIMIT ?
            )`
         ).run(MAX_HISTORY_ENTRIES);
       });
@@ -21938,7 +22413,10 @@ async function sanitizeScopeDefaultsForPersistence(scopeKind, scopeId, defaults)
     safeAuth = { ...auth, clientSecret: "", hasStoredSecret: true };
   }
   if (secretValue) {
-    await bridge.hostCall("credentials", "set", { key: scopedAuthSecretCredentialKey(PROJECT_ID, scopeKind, scopeId), value: secretValue });
+    await bridge.hostCall("credentials", "set", {
+      key: scopedAuthSecretCredentialKey(PROJECT_ID, scopeKind, scopeId),
+      value: secretValue
+    });
   }
   return { ...defaults, auth: safeAuth };
 }
@@ -22023,11 +22501,7 @@ function resolveActiveEnvironment(envId) {
 async function runWorkspaceScan() {
   const result = await scanWorkspaceSpecs({
     readdir: async (path) => {
-      const raw = await bridge.hostCall(
-        "fs",
-        "readdir",
-        path ? { path } : {}
-      );
+      const raw = await bridge.hostCall("fs", "readdir", path ? { path } : {});
       return Array.isArray(raw) ? raw : [];
     },
     readFile: async (path) => {
@@ -22094,7 +22568,8 @@ async function executeCollectionRun(params) {
     if (raw && typeof raw === "object" && !Array.isArray(raw)) {
       for (const [k, v] of Object.entries(raw)) {
         const key = k.trim();
-        if (!key || key === "__proto__" || key === "constructor" || key === "prototype") continue;
+        if (!key || key === "__proto__" || key === "constructor" || key === "prototype")
+          continue;
         clean[key] = typeof v === "string" ? v : String(v ?? "");
       }
     }
@@ -22103,7 +22578,9 @@ async function executeCollectionRun(params) {
   if (safeDatasetRows.length > 0) {
     const serializedBytes = Buffer.byteLength(JSON.stringify(safeDatasetRows), "utf8");
     if (serializedBytes > MAX_TEST_DATASET_BYTES) {
-      throw new Error(`Test dataset exceeds the ${Math.round(MAX_TEST_DATASET_BYTES / 1024)} KB limit.`);
+      throw new Error(
+        `Test dataset exceeds the ${Math.round(MAX_TEST_DATASET_BYTES / 1024)} KB limit.`
+      );
     }
   }
   const iterations = safeDatasetRows.length > 0 ? safeDatasetRows.map((row, idx) => ({ row, label: buildDatasetRowLabel(row, idx) })) : [{ row: null }];
@@ -22158,7 +22635,7 @@ async function executeCollectionRun(params) {
         resolveEndpointById: (id) => findEndpointById(id)?.endpoint ?? null,
         timeoutMs: remainingTimeoutMs,
         allowLongTimeout: params.allowLongTimeout,
-        blockCloudMetadata: params.blockCloudMetadata ?? false,
+        blockCloudMetadata: params.blockCloudMetadata !== false,
         extraSecretValues: iterSecrets,
         extraSecretKeys: iterSecretKeys,
         onNonSecretExtracted: iter.row ? void 0 : env ? upsertNonSecretEnvVar : void 0
@@ -22279,7 +22756,7 @@ async function handleStreamOpen(streamId, method, rawParams) {
       datasetRows: Array.isArray(input.datasetRows) ? input.datasetRows : void 0,
       datasetName: typeof input.datasetName === "string" ? input.datasetName : void 0,
       stopOnError: Boolean(input.stopOnError),
-      blockCloudMetadata: false,
+      blockCloudMetadata: input.blockCloudMetadata !== false,
       onChunk: (chunk) => enqueueStreamChunk(state, chunk),
       isCancelled: () => state.cancelled
     });
@@ -22416,7 +22893,11 @@ async function handleRpc(method, rawParams) {
         patch.servers = col.servers;
       }
       if ("defaults" in input) {
-        col.defaults = await sanitizeScopeDefaultsForPersistence("collection", collectionId, input.defaults);
+        col.defaults = await sanitizeScopeDefaultsForPersistence(
+          "collection",
+          collectionId,
+          input.defaults
+        );
         patch.defaults = col.defaults;
       }
       if (Array.isArray(input.wsSessions)) {
@@ -22989,7 +23470,8 @@ async function handleRpc(method, rawParams) {
       const syncResult = await syncApifoxProject({
         config: apifoxConfig,
         token,
-        existingCollections: collections
+        existingCollections: collections,
+        blockCloudMetadata: input.blockCloudMetadata !== false
       });
       collections = syncResult.collections;
       apifoxConfig = { ...apifoxConfig, lastSyncedAt: syncResult.syncedAt, hasToken: true };
@@ -22999,7 +23481,10 @@ async function handleRpc(method, rawParams) {
         mockServer.updateRoutes(collections);
       }
       const snapshot = await buildSafeSnapshot({ omitCollections: Boolean(studioDb) });
-      bridge.emitEvent("state.updated", { reason: "apifox.sync", collectionId: syncResult.collectionId });
+      bridge.emitEvent("state.updated", {
+        reason: "apifox.sync",
+        collectionId: syncResult.collectionId
+      });
       if (studioDb) {
         const { collections: _fullCols, ...restSync } = syncResult;
         return {
@@ -23019,7 +23504,9 @@ async function handleRpc(method, rawParams) {
       const origin = typeof input.origin === "string" && input.origin.trim() ? input.origin.trim() : "import";
       const parsed = autoImportSpec(content, origin);
       if (parsed.kind === "curl") {
-        throw new Error("Diff preview is only available for OpenAPI, Swagger, or Postman collections.");
+        throw new Error(
+          "Diff preview is only available for OpenAPI, Swagger, or Postman collections."
+        );
       }
       const diff = computeCollectionMergeDiff(collections, parsed.collection);
       return {
@@ -23114,7 +23601,10 @@ async function handleRpc(method, rawParams) {
         mockServer.updateRoutes(collections);
       }
       const snapshot = await buildSafeSnapshot({ omitCollections: Boolean(studioDb) });
-      bridge.emitEvent("state.updated", { reason: "import.fetchUrl", collectionId: merged.collectionId });
+      bridge.emitEvent("state.updated", {
+        reason: "import.fetchUrl",
+        collectionId: merged.collectionId
+      });
       return {
         kind: parsed.kind,
         collectionId: merged.collectionId,
@@ -23162,7 +23652,9 @@ async function handleRpc(method, rawParams) {
       }
       const parsed = autoImportSpec(specText, `api-hub-official:${tpl.id}`);
       if (parsed.kind === "curl") {
-        throw new Error("Official Hub spec URL did not return an OpenAPI, Swagger, or Postman specification.");
+        throw new Error(
+          "Official Hub spec URL did not return an OpenAPI, Swagger, or Postman specification."
+        );
       }
       if (!cached) {
         officialHubSpecCache.set(tpl.id, {
@@ -23278,7 +23770,7 @@ async function handleRpc(method, rawParams) {
         schemaRootDoc: resolveSchemaRootDocForCollection(sendColId),
         resolveEndpointById: (id) => findEndpointById(id)?.endpoint ?? null,
         timeoutMs: typeof input.timeoutMs === "number" ? input.timeoutMs : void 0,
-        blockCloudMetadata: Boolean(input.blockCloudMetadata),
+        blockCloudMetadata: input.blockCloudMetadata !== false,
         onNonSecretExtracted: upsertNonSecretEnvVar
       });
       if (result.updatedCookieJar) {
@@ -23302,7 +23794,9 @@ async function handleRpc(method, rawParams) {
     }
     case "http.loadTest": {
       if (activeLoadTestController) {
-        throw new Error("A load test is already in progress. Wait for it to finish before starting another.");
+        throw new Error(
+          "A load test is already in progress. Wait for it to finish before starting another."
+        );
       }
       const endpoint = input.endpoint;
       if (!endpoint || typeof endpoint !== "object" || !String(endpoint.url ?? "").trim()) {
@@ -23320,9 +23814,13 @@ async function handleRpc(method, rawParams) {
         const env = resolveActiveEnvironment(envId);
         const sendColId = (typeof input.collectionId === "string" && input.collectionId.trim() ? input.collectionId.trim() : null) ?? studioDb?.getEndpoint(endpoint.id)?.collectionId ?? findEndpointById(endpoint.id)?.collection.id ?? activeCollectionId;
         const sendCol = sendColId ? collections.find((c) => c.id === sendColId) ?? null : null;
-        const readonlySecrets = { ...secretResolver, setEnvSecret: async () => {
-        }, setOAuth2Tokens: async () => {
-        } };
+        const readonlySecrets = {
+          ...secretResolver,
+          setEnvSecret: async () => {
+          },
+          setOAuth2Tokens: async () => {
+          }
+        };
         const latenciesMs = [];
         const statusCounts = {};
         const sampleErrors = [];
@@ -23366,7 +23864,10 @@ async function handleRpc(method, rawParams) {
               cancelled = true;
               return;
             }
-            redactedFinalUrl = redactUrl(execRes.response.resolvedUrl || endpoint.url, execRes.secretValues);
+            redactedFinalUrl = redactUrl(
+              execRes.response.resolvedUrl || endpoint.url,
+              execRes.secretValues
+            );
             latenciesMs.push(execRes.response.durationMs);
             if (execRes.response.status !== null) {
               const key = String(execRes.response.status);
@@ -23469,7 +23970,10 @@ async function handleRpc(method, rawParams) {
     }
     case "mock.start": {
       const port = typeof input.port === "number" ? input.port : 0;
-      return await mockServer.start(studioDb ? studioDb.loadAllFullCollections() : collections, port);
+      return await mockServer.start(
+        studioDb ? studioDb.loadAllFullCollections() : collections,
+        port
+      );
     }
     case "mock.stop": {
       return await mockServer.stop();
@@ -23489,7 +23993,9 @@ async function handleRpc(method, rawParams) {
       const protocols = Array.isArray(input.protocols) ? input.protocols.filter((p) => typeof p === "string") : [];
       const heartbeat = input.heartbeat && typeof input.heartbeat === "object" ? input.heartbeat : void 0;
       const reconnect = input.reconnect && typeof input.reconnect === "object" ? input.reconnect : void 0;
-      const env = resolveActiveEnvironment(typeof input.envId === "string" ? input.envId : void 0);
+      const env = resolveActiveEnvironment(
+        typeof input.envId === "string" ? input.envId : void 0
+      );
       return await wsClient.connect({
         url,
         headers,
@@ -23526,7 +24032,9 @@ async function handleRpc(method, rawParams) {
       const headers = Array.isArray(input.headers) ? input.headers : [];
       const auth = input.auth && typeof input.auth === "object" ? input.auth : void 0;
       const body = input.body && typeof input.body === "object" ? input.body : void 0;
-      const env = resolveActiveEnvironment(typeof input.envId === "string" ? input.envId : void 0);
+      const env = resolveActiveEnvironment(
+        typeof input.envId === "string" ? input.envId : void 0
+      );
       return await sseClient.connect({
         method: method2,
         url,
@@ -23554,7 +24062,9 @@ async function handleRpc(method, rawParams) {
         `Imported: +${res.added} new, ${res.updated} updated (${totalEndpoints} total endpoints across ${collections.length} collections)`
       ];
       if (res.cliTools.length > 0) {
-        lines.push(`External CLI configs: ${res.cliTools.map((t) => `${t.kind} (${t.configPath})`).join(", ")}`);
+        lines.push(
+          `External CLI configs: ${res.cliTools.map((t) => `${t.kind} (${t.configPath})`).join(", ")}`
+        );
       }
       if (res.errors.length > 0) {
         lines.push(`Parse errors: ${res.errors.map((e) => `${e.file}: ${e.message}`).join("; ")}`);
@@ -23692,21 +24202,25 @@ async function handleRpc(method, rawParams) {
         endpoint = { ...endpoint, url: input.url.trim() };
       }
       if (input.headers && typeof input.headers === "object" && !Array.isArray(input.headers)) {
-        const extraHeaders = Object.entries(input.headers).map(([k, v]) => ({
-          id: `mcp-h-${k}`,
-          key: k,
-          value: String(v ?? ""),
-          enabled: true
-        }));
+        const extraHeaders = Object.entries(input.headers).map(
+          ([k, v]) => ({
+            id: `mcp-h-${k}`,
+            key: k,
+            value: String(v ?? ""),
+            enabled: true
+          })
+        );
         endpoint = { ...endpoint, headers: [...endpoint.headers, ...extraHeaders] };
       }
       if (input.query && typeof input.query === "object" && !Array.isArray(input.query)) {
-        const extraParams = Object.entries(input.query).map(([k, v]) => ({
-          id: `mcp-q-${k}`,
-          key: k,
-          value: String(v ?? ""),
-          enabled: true
-        }));
+        const extraParams = Object.entries(input.query).map(
+          ([k, v]) => ({
+            id: `mcp-q-${k}`,
+            key: k,
+            value: String(v ?? ""),
+            enabled: true
+          })
+        );
         endpoint = { ...endpoint, params: [...endpoint.params, ...extraParams] };
       }
       if (typeof input.body === "string") {
@@ -23718,7 +24232,9 @@ async function handleRpc(method, rawParams) {
           }
         };
       }
-      const env = resolveActiveEnvironment(typeof input.envId === "string" ? input.envId : void 0);
+      const env = resolveActiveEnvironment(
+        typeof input.envId === "string" ? input.envId : void 0
+      );
       const mcpColId = endpointId ? studioDb?.getEndpoint(endpointId)?.collectionId ?? findEndpointById(endpointId)?.collection.id ?? activeCollectionId : activeCollectionId;
       const mcpCol = mcpColId ? collections.find((c) => c.id === mcpColId) ?? null : null;
       const result = await executeHttpRequest({
@@ -23790,7 +24306,12 @@ async function handleRpc(method, rawParams) {
         if (schemaId) {
           found = studioDb.getSchema(schemaId);
         } else if (name) {
-          const targetCols = collectionId ? [{ id: collectionId, name: studioDb.listCollectionSummaries().find((c) => c.id === collectionId)?.name ?? collectionId }] : studioDb.listCollectionSummaries().map((c) => ({ id: c.id, name: c.name }));
+          const targetCols = collectionId ? [
+            {
+              id: collectionId,
+              name: studioDb.listCollectionSummaries().find((c) => c.id === collectionId)?.name ?? collectionId
+            }
+          ] : studioDb.listCollectionSummaries().map((c) => ({ id: c.id, name: c.name }));
           for (const c of targetCols) {
             const byName = studioDb.getSchemaByName(c.id, name);
             if (byName) {
@@ -23804,7 +24325,9 @@ async function handleRpc(method, rawParams) {
         if (collections.length === 0) await runWorkspaceScan();
         for (const col of collections) {
           if (collectionId && col.id !== collectionId) continue;
-          const match = (col.schemas ?? []).find((s) => schemaId ? s.id === schemaId : s.name === name);
+          const match = (col.schemas ?? []).find(
+            (s) => schemaId ? s.id === schemaId : s.name === name
+          );
           if (match) {
             found = { collectionId: col.id, collectionName: col.name, schema: match };
             break;
@@ -23954,6 +24477,8 @@ process.on("message", async (msg) => {
   }
 });
 async function shutdownWorkerResources() {
+  bridge.dispose("Worker shutting down.");
+  pkceSessions.disposeAll();
   wsClient.dispose();
   sseClient.dispose();
   try {
@@ -23963,6 +24488,9 @@ async function shutdownWorkerResources() {
   studioDb?.close();
   studioDb = null;
 }
+process.on("disconnect", () => {
+  bridge.dispose("Worker IPC channel disconnected.");
+});
 var workerHostGlobal = globalThis;
 workerHostGlobal.__ATELIER_WORKER_HOST__?.onShutdown?.(() => shutdownWorkerResources());
 process.on("beforeExit", () => {

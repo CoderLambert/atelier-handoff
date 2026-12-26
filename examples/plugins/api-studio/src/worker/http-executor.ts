@@ -1,10 +1,10 @@
 /**
- * @file 实现基于 Node 24 原生 fetch 的 HTTP 代理执行引擎。
- * @implementation 支持环境变量与加密 Secret 模板替换、端点凭据库注入、SSRF 云元数据拦截（含 3xx 重定向逐跳校验、跨源剥离凭据头与 DNS 解析 IP 校验）、对齐宿主 RPC 的安全超时、512 KB 响应体安全流式截断、JSONPath 后置提取、断言评估与 OpenAPI 响应契约校验。
- * @updated 2026-12-19T07:25:00-08:00
+ * @file 实现带 Pinned DNS Lookup 与 SSRF 防护的 HTTP 代理执行引擎。
+ * @implementation 支持环境变量与加密 Secret 模板替换、端点凭据库注入、默认开启的 SSRF 云元数据拦截（含 pinned DNS 防 TOCTOU、3xx 重定向逐跳校验、未读流 cancel、跨源剥离敏感与自定义 apikey 头）、对齐宿主 RPC 的安全超时、512 KB 响应体安全流式截断、JSONPath 后置提取、断言评估与 OpenAPI 响应契约校验。
+ * @updated 2026-12-26T00:38:00-06:00
  */
 import { randomUUID } from 'node:crypto';
-import { lookup as dnsLookupDefault } from 'node:dns/promises';
+import { createSafeTransport, isSsrfBlockedError, type DnsLookupFn } from './safe-http.js';
 import {
   applySetCookiesToJar,
   buildMergedCookieHeader,
@@ -33,11 +33,7 @@ import {
   redactUrl,
 } from '../shared/redaction.js';
 import { validateResponseAgainstSchema } from '../shared/schema-engine.js';
-import {
-  isBlockedIpAddress,
-  isIpLiteralHost,
-  validateRequestUrlSafety,
-} from '../shared/ssrf.js';
+import { validateRequestUrlSafety } from '../shared/ssrf.js';
 import { applyPathParamsToUrl, resolveTemplateString, syncPathParams } from '../shared/template.js';
 import {
   DEFAULT_HTTP_TIMEOUT_MS,
@@ -61,7 +57,10 @@ export interface SecretResolver {
   getEnvSecret(envId: string, varKey: string): Promise<string | null>;
   setEnvSecret(envId: string, varKey: string, value: string): Promise<void>;
   getEndpointAuthSecret?(endpointId: string): Promise<string | null>;
-  getScopedAuthSecret?(scopeKind: 'endpoint' | 'folder' | 'collection', scopeId: string): Promise<string | null>;
+  getScopedAuthSecret?(
+    scopeKind: 'endpoint' | 'folder' | 'collection',
+    scopeId: string,
+  ): Promise<string | null>;
   getOAuth2Token?(
     scopeKind: 'endpoint' | 'folder' | 'collection',
     scopeId: string,
@@ -74,10 +73,7 @@ export interface SecretResolver {
   ): Promise<void>;
 }
 
-export type DnsLookupFn = (
-  hostname: string,
-  options: { all: true },
-) => Promise<Array<{ address: string; family: number }>>;
+export type { DnsLookupFn };
 
 export interface ExecuteHttpRequestOptions {
   endpoint: ApiEndpoint;
@@ -106,38 +102,6 @@ export interface ExecuteHttpRequestResult {
   extractedSecrets: string[];
   secretValues: string[];
   updatedCookieJar?: CookieJarEntry[];
-}
-
-async function checkResolvedDnsSafety(
-  parsed: URL,
-  dnsLookup?: DnsLookupFn,
-  failClosedOnDnsError = false,
-): Promise<{ allowed: boolean; reason?: string }> {
-  if (!dnsLookup) return { allowed: true };
-  const hostname = parsed.hostname.trim().toLowerCase();
-  if (!hostname || hostname === 'localhost' || isIpLiteralHost(hostname)) {
-    return { allowed: true };
-  }
-  try {
-    const records = await dnsLookup(hostname, { all: true });
-    for (const rec of records) {
-      if (isBlockedIpAddress(rec.address)) {
-        return {
-          allowed: false,
-          reason: `Blocked SSRF target "${parsed.hostname}" (resolved to restricted IP ${rec.address}).`,
-        };
-      }
-    }
-  } catch {
-    if (failClosedOnDnsError) {
-      return {
-        allowed: false,
-        reason: `Blocked SSRF check: DNS resolution failed for "${parsed.hostname}".`,
-      };
-    }
-    /* Let fetch surface DNS resolution errors naturally. */
-  }
-  return { allowed: true };
 }
 
 export function isBinaryContentType(contentType: string, contentDisposition = ''): boolean {
@@ -284,7 +248,6 @@ function resolveTargetResponseSchema(
   return null;
 }
 
-
 function extractRawSetCookies(res: Response): string[] {
   const headersWithGetSetCookie = res.headers as Headers & { getSetCookie?: () => string[] };
   if (typeof headersWithGetSetCookie.getSetCookie === 'function') {
@@ -301,12 +264,20 @@ function getManualCookieHeaderKey(headers: Record<string, string>): string | und
 
 function stripSensitiveHeadersForCrossOrigin(
   headers: Readonly<Record<string, string>>,
+  customApiKeyHeaderLower: string | null = null,
 ): Record<string, string> {
   const next: Record<string, string> = {};
   for (const [key, val] of Object.entries(headers)) {
-    if (!isSensitiveHeaderName(key)) {
-      next[key] = val;
+    const lower = key.trim().toLowerCase();
+    if (
+      isSensitiveHeaderName(key) ||
+      lower === 'apikey' ||
+      lower === 'api_key' ||
+      (customApiKeyHeaderLower !== null && lower === customApiKeyHeaderLower)
+    ) {
+      continue;
     }
+    next[key] = val;
   }
   return next;
 }
@@ -319,19 +290,25 @@ export async function executeHttpRequest(
     collection = null,
     environment,
     secrets,
-    blockCloudMetadata = false,
+    blockCloudMetadata = true,
     allowLongTimeout = false,
     fetchImpl = fetch,
     onNonSecretExtracted,
   } = options;
 
-  const dnsLookup =
-    options.dnsLookup ?? (fetchImpl === fetch ? (dnsLookupDefault as DnsLookupFn) : undefined);
+  const dnsLookup = options.dnsLookup;
+  const safeTransport = createSafeTransport({
+    fetchImpl,
+    blockCloudMetadata,
+    dnsLookup,
+  });
 
   const settings = endpoint.settings ?? {};
   const maxAllowedTimeout = allowLongTimeout ? 30_000 : MAX_RPC_HTTP_TIMEOUT_MS;
   const requestedTimeout =
-    typeof settings.timeoutMs === 'number' && Number.isFinite(settings.timeoutMs) && settings.timeoutMs > 0
+    typeof settings.timeoutMs === 'number' &&
+    Number.isFinite(settings.timeoutMs) &&
+    settings.timeoutMs > 0
       ? settings.timeoutMs
       : Number(options.timeoutMs) || DEFAULT_HTTP_TIMEOUT_MS;
   const timeoutMs = Math.max(500, Math.min(maxAllowedTimeout, requestedTimeout));
@@ -352,7 +329,10 @@ export async function executeHttpRequest(
   const variables: Record<string, string> = {};
   const secretKeys = new Set<string>(
     Array.isArray(options.extraSecretKeys)
-      ? options.extraSecretKeys.filter((k): k is string => typeof k === 'string').map((k) => k.trim()).filter(Boolean)
+      ? options.extraSecretKeys
+          .filter((k): k is string => typeof k === 'string')
+          .map((k) => k.trim())
+          .filter(Boolean)
       : [],
   );
   const secretValues: string[] = Array.isArray(options.extraSecretValues)
@@ -636,12 +616,6 @@ export async function executeHttpRequest(
   if (!urlCheck.allowed || !urlCheck.parsed) {
     return makeBlockedResult(urlCheck.reason || 'Invalid or blocked request URL.', resolvedUrl);
   }
-  if (blockCloudMetadata) {
-    const dnsCheck = await checkResolvedDnsSafety(urlCheck.parsed, dnsLookup, true);
-    if (!dnsCheck.allowed) {
-      return makeBlockedResult(dnsCheck.reason || 'Blocked SSRF DNS target.', resolvedUrl);
-    }
-  }
 
   const targetUrl = urlCheck.parsed;
   const effectiveParams = mergeEffectiveKeyValueRows(collection, endpoint, 'params');
@@ -667,7 +641,12 @@ export async function executeHttpRequest(
   const authScopeId = resolvedAuthInfo.source.id || endpoint.id;
 
   let storedScopeSecret: string | null = null;
-  if (effectiveAuth.type !== 'none' && effectiveAuth.type !== 'inherit' && effectiveAuth.hasStoredSecret) {
+  let authApiKeyHeaderLower: string | null = null;
+  if (
+    effectiveAuth.type !== 'none' &&
+    effectiveAuth.type !== 'inherit' &&
+    effectiveAuth.hasStoredSecret
+  ) {
     if (secrets.getScopedAuthSecret) {
       storedScopeSecret = await secrets.getScopedAuthSecret(authScopeKind, authScopeId);
     } else if (authScopeKind === 'endpoint' && secrets.getEndpointAuthSecret) {
@@ -701,6 +680,7 @@ export async function executeHttpRequest(
       targetUrl.searchParams.set(k, v);
     } else {
       headers[k] = v;
+      authApiKeyHeaderLower = k.trim().toLowerCase();
     }
   } else if (effectiveAuth.type === 'oauth2') {
     let accessToken = secrets.getOAuth2Token
@@ -847,12 +827,17 @@ export async function executeHttpRequest(
         } else {
           const val = resolveStr(row.value);
           fd.append(fieldKey, val);
-          const safeVal = isSensitiveBodyKey(fieldKey) ? REDACTED_VALUE : redactSecretsInString(val, secretValues);
+          const safeVal = isSensitiveBodyKey(fieldKey)
+            ? REDACTED_VALUE
+            : redactSecretsInString(val, secretValues);
           summaryLines.push(`${fieldKey}: ${safeVal}`);
         }
       }
       bodyPayload = fd;
-      outboundBodySummary = summaryLines.length > 0 ? `[multipart/form-data]\n${summaryLines.join('\n')}` : '[multipart/form-data (empty)]';
+      outboundBodySummary =
+        summaryLines.length > 0
+          ? `[multipart/form-data]\n${summaryLines.join('\n')}`
+          : '[multipart/form-data (empty)]';
     } else if (endpoint.body.mode === 'binary' && endpoint.body.binary?.base64Data) {
       const bytes = Buffer.from(endpoint.body.binary.base64Data, 'base64');
       if (bytes.byteLength > MAX_UPLOAD_FILE_BYTES) {
@@ -895,14 +880,19 @@ export async function executeHttpRequest(
     let currentBody = bodyPayload;
     let res: Response;
 
-    if (blockCloudMetadata || !followRedirects || useCookieJar) {
+    {
       let hops = 0;
       while (true) {
         lastOutboundMethod = currentMethod;
         lastOutboundUrl = currentUrl;
         lastOutboundHeaders = { ...currentHeaders };
-        lastOutboundBody = typeof currentBody === 'string' ? currentBody : currentBody ? outboundBodySummary : undefined;
-        res = await fetchImpl(currentUrl, {
+        lastOutboundBody =
+          typeof currentBody === 'string'
+            ? currentBody
+            : currentBody
+              ? outboundBodySummary
+              : undefined;
+        res = await safeTransport(currentUrl, {
           method: currentMethod,
           headers: currentHeaders,
           body: currentBody,
@@ -921,6 +911,7 @@ export async function executeHttpRequest(
         if (!followRedirects || !REDIRECT_STATUSES.has(res.status)) break;
         const location = res.headers.get('location');
         if (!location) break;
+        await res.body?.cancel().catch(() => undefined);
         hops += 1;
         if (hops > maxRedirects) {
           throw new Error(`Too many redirects (exceeded ${maxRedirects} hops).`);
@@ -933,17 +924,12 @@ export async function executeHttpRequest(
           );
         }
         if (blockCloudMetadata) {
-          const hopCheck = validateRequestUrlSafety(nextUrlObj.toString(), { blockCloudMetadata: true });
+          const hopCheck = validateRequestUrlSafety(nextUrlObj.toString(), {
+            blockCloudMetadata: true,
+          });
           if (!hopCheck.allowed || !hopCheck.parsed) {
             return makeBlockedResult(
               hopCheck.reason || `Blocked SSRF redirect target "${nextUrlObj.hostname}".`,
-              nextUrlObj.toString(),
-            );
-          }
-          const hopDnsCheck = await checkResolvedDnsSafety(hopCheck.parsed, dnsLookup, true);
-          if (!hopDnsCheck.allowed) {
-            return makeBlockedResult(
-              hopDnsCheck.reason || `Blocked SSRF redirect DNS target "${nextUrlObj.hostname}".`,
               nextUrlObj.toString(),
             );
           }
@@ -951,7 +937,10 @@ export async function executeHttpRequest(
         const isSameOrigin = nextUrlObj.origin === currentOrigin;
         if (!isSameOrigin) {
           isInitialOrigin = false;
-          currentHeaders = stripSensitiveHeadersForCrossOrigin(currentHeaders);
+          currentHeaders = stripSensitiveHeadersForCrossOrigin(
+            currentHeaders,
+            authApiKeyHeaderLower,
+          );
           currentOrigin = nextUrlObj.origin;
         }
         if (useCookieJar) {
@@ -975,7 +964,10 @@ export async function executeHttpRequest(
             currentHeaders = { ...currentHeaders, Cookie: nextMerged.cookieHeader };
           }
         }
-        if (res.status === 303 || ((res.status === 301 || res.status === 302) && currentMethod === 'POST')) {
+        if (
+          res.status === 303 ||
+          ((res.status === 301 || res.status === 302) && currentMethod === 'POST')
+        ) {
           currentMethod = 'GET';
           currentBody = undefined;
           const cleanedHeaders: Record<string, string> = {};
@@ -988,13 +980,6 @@ export async function executeHttpRequest(
         }
         currentUrl = nextUrlObj.toString();
       }
-    } else {
-      res = await fetchImpl(currentUrl, {
-        method: currentMethod,
-        headers: currentHeaders,
-        body: currentBody,
-        signal: deadlineSignal,
-      });
     }
 
     const durationMs = Math.max(0, Date.now() - start);
@@ -1007,11 +992,12 @@ export async function executeHttpRequest(
     const isBinary = isBinaryContentType(contentType, contentDisposition);
     const fileName = parseContentDispositionFileName(contentDisposition);
     const bodyCap = isBinary ? MAX_BINARY_RESPONSE_BYTES : MAX_RESPONSE_BYTES;
-    const { text: rawText, bytes: rawBytes, sizeBytes, truncated } = await readBodyCapped(
-      res,
-      bodyCap,
-      isBinary,
-    );
+    const {
+      text: rawText,
+      bytes: rawBytes,
+      sizeBytes,
+      truncated,
+    } = await readBodyCapped(res, bodyCap, isBinary);
     const rawBody = isBinary
       ? `[Binary response: ${contentType || 'application/octet-stream'}, ${sizeBytes} B${truncated ? ', truncated' : ''}]`
       : rawText;
@@ -1072,9 +1058,14 @@ export async function executeHttpRequest(
     const schemaValidation = validationTarget
       ? hasJson
         ? {
-            ...validateResponseAgainstSchema(parsedJson, validationTarget.schema, options.schemaRootDoc, {
-              strictAdditionalProperties: Boolean(endpoint.settings?.strictAdditionalProperties),
-            }),
+            ...validateResponseAgainstSchema(
+              parsedJson,
+              validationTarget.schema,
+              options.schemaRootDoc,
+              {
+                strictAdditionalProperties: Boolean(endpoint.settings?.strictAdditionalProperties),
+              },
+            ),
             ...(validationTarget.statusCode ? { statusCode: validationTarget.statusCode } : {}),
           }
         : {
@@ -1134,6 +1125,9 @@ export async function executeHttpRequest(
       updatedCookieJar: workingJar,
     };
   } catch (err) {
+    if (isSsrfBlockedError(err)) {
+      return makeBlockedResult(err.message, lastOutboundUrl);
+    }
     const durationMs = Math.max(0, Date.now() - start);
     const e = err as { name?: string; message?: string } | null;
     const isTimeout = e?.name === 'TimeoutError' || e?.name === 'AbortError';
@@ -1207,7 +1201,9 @@ export function buildHistoryEntry(
       method: endpoint.method,
       url: redactUrl(endpoint.url, secretValues),
       headers: redactKeyValueRows(endpoint.headers, 'header', secretValues),
-      ...(endpoint.pathParams ? { pathParams: redactKeyValueRows(endpoint.pathParams, 'query', secretValues) } : {}),
+      ...(endpoint.pathParams
+        ? { pathParams: redactKeyValueRows(endpoint.pathParams, 'query', secretValues) }
+        : {}),
       params: redactKeyValueRows(endpoint.params, 'query', secretValues),
       body: {
         ...endpoint.body,
@@ -1224,7 +1220,12 @@ export function buildHistoryEntry(
         formDataRows: endpoint.body.formDataRows
           ? endpoint.body.formDataRows.map((r) => ({
               ...r,
-              value: r.fieldType === 'text' ? (isSensitiveBodyKey(r.key) ? REDACTED_VALUE : redactSecretsInString(r.value, secretValues)) : '',
+              value:
+                r.fieldType === 'text'
+                  ? isSensitiveBodyKey(r.key)
+                    ? REDACTED_VALUE
+                    : redactSecretsInString(r.value, secretValues)
+                  : '',
               base64Data: undefined,
             }))
           : undefined,
@@ -1291,8 +1292,13 @@ export async function fetchRemoteSpecSafely(
   options: FetchRemoteSpecOptions,
 ): Promise<FetchRemoteSpecResult> {
   const fetchImpl = options.fetchImpl ?? fetch;
-  const dnsLookup = options.dnsLookup ?? dnsLookupDefault;
+  const dnsLookup = options.dnsLookup;
   const blockCloudMetadata = options.blockCloudMetadata !== false;
+  const safeTransport = createSafeTransport({
+    fetchImpl,
+    blockCloudMetadata,
+    dnsLookup,
+  });
   const maxBytes = Math.max(
     1024,
     Math.min(options.maxBytes ?? MAX_REMOTE_SPEC_BYTES, MAX_OFFICIAL_HUB_SPEC_BYTES),
@@ -1312,21 +1318,13 @@ export async function fetchRemoteSpecSafely(
       : 'Invalid remote spec URL.';
     throw new Error(safeReason);
   }
-  if (blockCloudMetadata) {
-    // Note: native fetch performs its own DNS resolution (standard pre-flight check without custom Agent IP pinning).
-    const dnsCheck = await checkResolvedDnsSafety(initialSafety.parsed, dnsLookup, true);
-    if (!dnsCheck.allowed) {
-      throw new Error(dnsCheck.reason ?? 'Blocked SSRF DNS target.');
-    }
-  }
-
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
     let response: Response | null = null;
     for (let hop = 0; hop <= MAX_SSRF_REDIRECTS; hop += 1) {
-      response = await fetchImpl(currentUrl, {
+      response = await safeTransport(currentUrl, {
         method: 'GET',
         headers: {
           Accept: 'application/json, application/yaml, text/yaml, text/plain, */*',
@@ -1358,12 +1356,6 @@ export async function fetchRemoteSpecSafely(
             : hopSafety.reason
           : 'Blocked SSRF redirect target.';
         throw new Error(safeHopReason);
-      }
-      if (blockCloudMetadata) {
-        const hopDns = await checkResolvedDnsSafety(hopSafety.parsed, dnsLookup, true);
-        if (!hopDns.allowed) {
-          throw new Error(hopDns.reason ?? 'Blocked SSRF redirect DNS target.');
-        }
       }
       currentUrl = nextUrl;
     }
@@ -1462,7 +1454,11 @@ export function createOfficialHubSpecCache(options?: {
       entries.set(templateId, hit);
       return hit;
     },
-    set(templateId: string, entry: Omit<OfficialHubSpecCacheEntry, 'fetchedAt'>, now = Date.now()): void {
+    set(
+      templateId: string,
+      entry: Omit<OfficialHubSpecCacheEntry, 'fetchedAt'>,
+      now = Date.now(),
+    ): void {
       for (const [key, existing] of Array.from(entries.entries())) {
         if (now - existing.fetchedAt > ttlMs) {
           removeEntry(key);
@@ -1475,7 +1471,10 @@ export function createOfficialHubSpecCache(options?: {
       if (entryBytes > maxTotalBytes) {
         return;
       }
-      while (entries.size >= maxEntries || (entries.size > 0 && totalBytes + entryBytes > maxTotalBytes)) {
+      while (
+        entries.size >= maxEntries ||
+        (entries.size > 0 && totalBytes + entryBytes > maxTotalBytes)
+      ) {
         const oldestKey = entries.keys().next().value;
         if (oldestKey === undefined) break;
         removeEntry(oldestKey);
