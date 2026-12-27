@@ -1,7 +1,7 @@
 /**
  * @file 提供非重叠逆序 LspTextEdit 应用器与零污染内存 Dry-Run 门禁（AST + 虚拟兄弟 URI TS 复检）。
  * @implementation 先校验区间合法性与非重叠并按 (endLine, endColumn) 逆序打补丁，再通过 ast-grep --stdin 与虚拟兄弟路径 .__atelier_ast_dryrun_<uuid> 验证零残留与零新增 TS 错误。
- * @updated 2026-12-27T10:14:00-08:00
+ * @updated 2026-12-27T10:52:00-08:00
  */
 import { randomUUID } from 'node:crypto';
 import { dirname, extname } from 'node:path';
@@ -46,14 +46,21 @@ function positionToOffset(
   line: number,
   column: number,
 ): number {
-  const lineIndex = Math.max(0, Math.min(lineStarts.length - 1, line - 1));
+  const lineIndex = line - 1;
+  if (lineIndex < 0 || lineIndex >= lineStarts.length) {
+    throw new Error(`Edit line ${line} is out of bounds (1..${lineStarts.length}).`);
+  }
   const lineStart = lineStarts[lineIndex] ?? 0;
   const nextLineStart = lineStarts[lineIndex + 1];
   let lineEnd = nextLineStart !== undefined ? nextLineStart - 1 : content.length;
   if (lineEnd > lineStart && content.charCodeAt(lineEnd - 1) === 13) {
     lineEnd -= 1;
   }
-  return Math.max(lineStart, Math.min(lineEnd, lineStart + Math.max(0, column - 1)));
+  const maxColumn = lineEnd - lineStart + 1;
+  if (column < 1 || column > maxColumn) {
+    throw new Error(`Edit column ${column} at line ${line} is out of bounds (1..${maxColumn}).`);
+  }
+  return lineStart + (column - 1);
 }
 
 export function applyNonOverlappingTextEdits(
@@ -182,6 +189,7 @@ export async function runAstFixDryRunGate(params: DryRunGateParams): Promise<Dry
         projectRoot: input.projectRoot,
         filePath: input.filePath,
         content: input.content,
+        ...(input.signal ? { signal: input.signal } : {}),
       }));
 
   const targetCode = diagnostic.code !== undefined ? String(diagnostic.code) : null;

@@ -1,14 +1,16 @@
 /**
  * @file 组装无状态行内 AI 修复的最小安全上下文，并强制校验工作区路径边界与敏感文件黑名单。
  * @implementation 抽取文件顶层完整 import 块（上限 120 行 / 4 KB）、违规行前后 ±40 行窗口与 referenceFiles 导出签名摘要（≤ 2 KB），并对仓库规则提示词包裹 <untrusted_repo_rule_hint> 围栏。
- * @updated 2026-12-27T10:14:00-08:00
+ * @updated 2026-12-27T10:52:00-08:00
  */
 import { readFile, realpath } from 'node:fs/promises';
-import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, dirname, extname, join, resolve } from 'node:path';
 import { AST_FIX_ERROR_CODES, type AstFixRequest } from '#shared/code-actions/ast-fix.js';
 import { AppError } from '#shared/errors.js';
 import { loadAstRuleCatalog, normalizeCanonicalRuleId } from '#server/modules/ast-rules/index.js';
 import { isAstDryRunVirtualPath } from '#server/modules/lsp/index.js';
+import { sensitiveProjectPath } from '#server/infra/attachments/path-policy.js';
+import { isPathInside } from '#server/infra/platform/path.js';
 
 const MAX_IMPORT_LINES = 120;
 const MAX_IMPORT_BYTES = 4_096;
@@ -43,12 +45,8 @@ export interface BuildAstFixContextParams {
   readonly request: AstFixRequest;
 }
 
-function isInsideRoot(candidateReal: string, rootReal: string): boolean {
-  const rel = relative(rootReal, candidateReal);
-  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
-}
-
 function isSensitiveRelativePath(normalizedRel: string): boolean {
+  if (sensitiveProjectPath(normalizedRel)) return true;
   const base = basename(normalizedRel);
   if (SENSITIVE_BASENAME_PATTERNS.some((re) => re.test(base))) return true;
   return SENSITIVE_PATH_PATTERNS.some((re) => re.test(normalizedRel));
@@ -93,11 +91,11 @@ export async function validateAstFixFilePath(
 
   const rootReal = await realpath(projectRoot);
   const candidateAbs = resolve(rootReal, normalized);
-  if (!isInsideRoot(candidateAbs, rootReal)) {
+  if (!isPathInside(rootReal, candidateAbs)) {
     throw new AppError(AST_FIX_ERROR_CODES.INVALID_PATH, '文件路径越出项目工作区。', 400);
   }
   const nearestReal = await resolveNearestRealPath(candidateAbs);
-  if (!nearestReal || !isInsideRoot(nearestReal, rootReal)) {
+  if (!nearestReal || !isPathInside(rootReal, nearestReal)) {
     throw new AppError(AST_FIX_ERROR_CODES.INVALID_PATH, '符号链接路径越出项目工作区。', 400);
   }
   return normalized;

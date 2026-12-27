@@ -1,7 +1,7 @@
 /**
  * @file 装配工作台运行时的全部 HTTP 领域路由。
  * @implementation 聚合核心领域路由并保持匹配顺序，避免顶层 app.ts 超过热点行数上限。
- * @updated 2026-12-27T10:21:00-08:00
+ * @updated 2026-12-27T10:52:00-08:00
  */
 import { createSessionDeletionRoutes } from './sessions/deletion-routes.js';
 import type { SessionDeletion } from '#server/modules/sessions/index.js';
@@ -247,20 +247,27 @@ export function buildRuntimeRoutes(deps: {
             signal,
           }),
         ]);
-        const baselineTsErrors = new Set(
-          (baseline?.diagnostics ?? [])
-            .filter(
-              (d) =>
-                d.severity === 'error' &&
-                (d.serverId === 'typescript' || d.source === 'typescript'),
-            )
-            .map((d) => `${d.code ?? ''}:${d.message}`),
-        );
-        return virtualDiags
-          .filter(
-            (d) => d.severity === 'error' && !baselineTsErrors.has(`${d.code ?? ''}:${d.message}`),
-          )
-          .map((d) => `${d.code ? `${d.code}: ` : ''}${d.message}`);
+        const isTsError = (d: { severity: string; serverId?: string; source?: string }) =>
+          d.severity === 'error' &&
+          (!d.serverId || d.serverId === 'typescript' || d.source === 'typescript');
+        const baselineCounts = new Map<string, number>();
+        for (const d of baseline?.diagnostics ?? []) {
+          if (!isTsError(d)) continue;
+          const key = `${d.code ?? ''}:${d.message}`;
+          baselineCounts.set(key, (baselineCounts.get(key) ?? 0) + 1);
+        }
+        const addedErrors: string[] = [];
+        for (const d of virtualDiags) {
+          if (!isTsError(d)) continue;
+          const key = `${d.code ?? ''}:${d.message}`;
+          const remaining = baselineCounts.get(key) ?? 0;
+          if (remaining > 0) {
+            baselineCounts.set(key, remaining - 1);
+          } else {
+            addedErrors.push(`${d.code ? `${d.code}: ` : ''}${d.message}`);
+          }
+        }
+        return addedErrors;
       },
     }),
     createLspRoutes({

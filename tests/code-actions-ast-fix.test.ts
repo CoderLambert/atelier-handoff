@@ -1,10 +1,10 @@
 /**
  * @file 验证无状态 AST 行内 AI 修复（context-builder、dry-run-gate、ast-fix-runner 与 HTTP SSE 路由）。
  * @implementation 覆盖路径穿越/敏感文件/保留前缀 400、二次微调 400、256 KB 413、逆序非重叠补丁无漂移、虚拟兄弟 URI Dry-Run 自愈 1 次、自愈失败降级 degraded 与超时 504。
- * @updated 2026-12-27T10:15:00-08:00
+ * @updated 2026-12-27T10:55:00-08:00
  */
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -27,6 +27,7 @@ import {
 import {
   applyNonOverlappingTextEdits,
   buildAstFixContext,
+  validateAstFixFilePath,
   runAstFixSession,
 } from '#server/modules/code-actions/index.js';
 
@@ -470,4 +471,54 @@ test('applyInlineDiffEdits enforces documentVersion conflict guard and single un
   });
   assert.deepEqual(appliedRes, { status: 'applied', appliedCount: 1 });
   assert.deepEqual(calls, ['undoStop', 'executeEdits:atelier.ast-fix:1', 'undoStop']);
+});
+
+test('validateAstFixFilePath blocks repo credential directories and symlink escape outside root', async () => {
+  const projectRoot = await mkdtemp(join(tmpdir(), 'atelier-ast-fix-sec-'));
+  const outsideDir = await mkdtemp(join(tmpdir(), 'atelier-ast-fix-outside-'));
+  try {
+    await writeFile(join(outsideDir, 'secret.ts'), 'export const s = 1;\n', 'utf8');
+    await mkdir(join(projectRoot, 'src'), { recursive: true });
+    await symlink(join(outsideDir, 'secret.ts'), join(projectRoot, 'src', 'escape.ts'));
+
+    for (const credPath of ['.aws/config', '.ssh/config', '.claude/settings.json', '.pypirc']) {
+      await assert.rejects(
+        () => validateAstFixFilePath(projectRoot, credPath),
+        (err: unknown) =>
+          err instanceof AppError &&
+          err.status === 400 &&
+          err.code === AST_FIX_ERROR_CODES.INVALID_PATH,
+        `Expected credential path ${credPath} to be rejected`,
+      );
+    }
+
+    await assert.rejects(
+      () => validateAstFixFilePath(projectRoot, 'src/escape.ts'),
+      (err: unknown) =>
+        err instanceof AppError &&
+        err.status === 400 &&
+        err.code === AST_FIX_ERROR_CODES.INVALID_PATH,
+    );
+  } finally {
+    await rm(projectRoot, { recursive: true, force: true });
+    await rm(outsideDir, { recursive: true, force: true });
+  }
+});
+
+test('applyNonOverlappingTextEdits rejects out-of-bounds line or column coordinates instead of clamping', () => {
+  const content = 'const a = 1;\nconst b = 2;\n';
+  assert.throws(
+    () =>
+      applyNonOverlappingTextEdits(content, [
+        { range: { line: 99, column: 1, endLine: 99, endColumn: 2 }, newText: 'x' },
+      ]),
+    /out of bounds/i,
+  );
+  assert.throws(
+    () =>
+      applyNonOverlappingTextEdits(content, [
+        { range: { line: 1, column: 1, endLine: 1, endColumn: 500 }, newText: 'x' },
+      ]),
+    /out of bounds/i,
+  );
 });

@@ -1,7 +1,7 @@
 /**
  * @file 提供无状态行内 AI 修复的 HTTP SSE 路由（POST /api/projects/:id/ast-fix）。
  * @implementation 在开启 SSE 响应前完成停机、项目归属、256 KB 字节上限、1 轮微调上限与路径安全边界校验，随后流式推送 AstFixSseEvent 并支持客户端断连中止。
- * @updated 2026-12-27T10:14:00-08:00
+ * @updated 2026-12-27T10:52:00-08:00
  */
 import {
   AST_FIX_ERROR_CODES,
@@ -76,11 +76,7 @@ export function createAstFixRoutes(deps: AstFixRoutesDependencies): RouteHandler
       const hasInstruction =
         typeof rawBody.refineInstruction === 'string' &&
         rawBody.refineInstruction.trim().length > 0;
-      if (
-        (typeof rawRound === 'number' && rawRound > 1) ||
-        (hasInstruction && rawRound !== 1) ||
-        (!hasInstruction && rawRound === 1)
-      ) {
+      if ((typeof rawRound === 'number' && rawRound > 1) || (hasInstruction && rawRound !== 1)) {
         throw new AppError(
           AST_FIX_ERROR_CODES.REFINE_LIMIT_REACHED,
           '原位微调最多支持 1 轮，如需继续调整请转主会话处理。',
@@ -99,6 +95,7 @@ export function createAstFixRoutes(deps: AstFixRoutesDependencies): RouteHandler
     });
 
     const emitSse = (event: AstFixSseEvent): void => {
+      if (res.destroyed || res.writableEnded) return;
       res.write(`data: ${JSON.stringify(event)}\n\n`);
     };
 
@@ -128,7 +125,9 @@ export function createAstFixRoutes(deps: AstFixRoutesDependencies): RouteHandler
       }
       emitSse({ type: 'done' });
     } finally {
-      res.end();
+      if (!res.destroyed && !res.writableEnded) {
+        res.end();
+      }
     }
 
     return true;

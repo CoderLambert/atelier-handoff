@@ -1,7 +1,7 @@
 /**
  * @file 提供 Monaco 行内 AI 修复 Diff 预览区、折叠步骤弹层、1 轮原位微调与版本冲突保护组件。
  * @implementation 复用 monaco-inline-diff-logic.ts 的版本校验与单次 Undo Stop 原子写入模型，refineRound===1 时自动收起微调输入，versionId 不一致时禁用 Accept 防止覆盖用户后续编辑。
- * @updated 2026-12-27T10:26:00-08:00
+ * @updated 2026-12-27T10:55:00-08:00
  */
 import { useState, type FormEvent } from 'react';
 import type { AtelierInlineDiffPreview } from '@shared/plugins';
@@ -29,6 +29,7 @@ export interface MonacoInlineDiffOverlayProps {
   readonly onAccept?: () => void;
   readonly onReject?: () => void;
   readonly onRefine?: (instruction: string) => void;
+  readonly onRegenerate?: () => void;
   readonly onEscalate?: () => void;
 }
 
@@ -38,6 +39,7 @@ export function MonacoInlineDiffOverlay({
   onAccept,
   onReject,
   onRefine,
+  onRegenerate,
   onEscalate,
 }: MonacoInlineDiffOverlayProps) {
   const { t } = useUiTranslation('workbench');
@@ -110,12 +112,12 @@ export function MonacoInlineDiffOverlay({
           className="border-destructive/40 bg-destructive/10 text-destructive flex flex-wrap items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-xs"
         >
           <span>{t('inlineFix.conflictMessage')}</span>
-          {onRefine ? (
+          {onRegenerate ? (
             <Button
               type="button"
               variant="outline"
               size="xs"
-              onClick={() => onRefine('')}
+              onClick={onRegenerate}
               data-testid="inline-diff-regenerate-btn"
             >
               {t('inlineFix.regenerate')}
