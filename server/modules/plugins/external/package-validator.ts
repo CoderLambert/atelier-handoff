@@ -1,7 +1,7 @@
 /**
  * @file 校验外部插件包路径安全、清单完整性、包摘要并执行原子安全落盘。
  * @implementation 拒绝路径穿越、大小写冲突、非法文件名、缺失入口与越权声明，按目录 0o700 / 文件 0o600 原子写入隔离安装目录。
- * @updated 2026-12-26T01:19:00-06:00
+ * @updated 2026-12-27T12:03:00-08:00
  */
 import { createHash } from 'node:crypto';
 import { isIP } from 'node:net';
@@ -19,7 +19,7 @@ import {
 export const EXTERNAL_PLUGIN_MANIFEST_FILE = 'atelier-plugin.json';
 
 export const EXTERNAL_PLUGIN_LIMITS = {
-  maxEntries: 250,
+  maxEntries: 1000,
   maxFileBytes: 5 * 1024 * 1024,
   maxTotalBytes: 20 * 1024 * 1024,
   maxManifestBytes: 128 * 1024,

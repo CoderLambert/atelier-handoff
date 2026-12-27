@@ -1,7 +1,7 @@
 /**
  * @file 实现受控本地开发目录外部插件加载器（local:<absPath>）。
  * @implementation 仅在 ATELIER_ENABLE_LOCAL_PLUGINS=1 或运行时显式授权路径集合命中时放行加载与扫描；遍历目录拒绝符号链接、越界路径与超限文件并计算包摘要。
- * @updated 2026-12-25T10:02:00-08:00
+ * @updated 2026-12-27T12:03:00-08:00
  */
 import { lstat, readdir, readFile, realpath } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -96,7 +96,11 @@ export async function loadLocalPluginPackage(
       }
       visitedEntries += 1;
       if (visitedEntries > EXTERNAL_PLUGIN_LIMITS.maxEntries) {
-        throw new AppError('PLUGIN_PACKAGE_TOO_LARGE', '本地插件目录文件数量超过上限。', 413);
+        throw new AppError(
+          'PLUGIN_PACKAGE_TOO_LARGE',
+          `本地插件目录文件数量超过上限（最多 ${EXTERNAL_PLUGIN_LIMITS.maxEntries} 项）。`,
+          413,
+        );
       }
       const fullPath = join(currentDir, entry.name);
       const st = await lstat(fullPath);

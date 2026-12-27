@@ -1,7 +1,7 @@
 /**
  * @file 验证 5 个官方生态插件（agent-guard、project-memory、task-runner、git-release-pilot、notify-hub）的扫描安装、Worker 宿主服务、Agent Hooks 与前端激活渲染端到端闭环。
  * @implementation 通过真实临时 Git 仓库、SQLite Store、HostServiceContainer 与 ExtensionHost 子进程，逐项验证安全护栏拦截、项目记忆自动注入与 Markdown 导出、脚本发现、Git 变更日志生成、AES-256-GCM 凭据隔离脱敏以及 React 槽位/面板渲染。
- * @updated 2026-12-18T11:45:00+08:00
+ * @updated 2026-12-27T12:03:00-08:00
  */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -12,6 +12,7 @@ import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { loadLocalPluginPackage } from '#server/modules/plugins/external/local-loader.js';
 import {
   createExternalPluginInstallerService,
   createExternalPluginWorkerHost,
@@ -364,5 +365,30 @@ test('Official plugin suite: scan, install, execute workers & hooks, and activat
     hostRuntime.dispose();
     store.close();
     await rm(workDir, { recursive: true, force: true });
+  }
+});
+
+test('Local plugin loader accepts every bundled example plugin including api-studio and code-explorer-ide', async () => {
+  const examplesRoot = join(REPO_ROOT, 'examples', 'plugins');
+  const expectedPlugins = [
+    'agent-guard',
+    'api-studio',
+    'code-explorer-ide',
+    'git-release-pilot',
+    'notify-hub',
+    'project-memory',
+    'task-runner',
+    'todo-kanban',
+  ];
+  for (const dirName of expectedPlugins) {
+    const pluginDir = join(examplesRoot, dirName);
+    const loaded = await loadLocalPluginPackage(`local:${pluginDir}`, {
+      isEnvEnabled: () => true,
+    });
+    assert.ok(loaded.files.length > 0, `${dirName} should load non-empty package files`);
+    assert.ok(
+      loaded.packageDigest.length === 64,
+      `${dirName} should compute sha256 package digest`,
+    );
   }
 });
