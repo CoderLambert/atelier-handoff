@@ -1,7 +1,7 @@
 /**
  * @file 文件树数据加载、目录缓存、展开折叠与 Git 状态刷新 Hook。
  * @implementation 维护目录缓存、并发代数保护、run.completed 事件自动刷新 Git 状态及折叠/展开操作。
- * @updated 2026-12-27T10:45:00-06:00
+ * @updated 2026-12-27T11:25:00-06:00
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
@@ -14,7 +14,7 @@ import type {
   ListDirResponse,
   ListDirTreeResponse,
 } from '../types';
-import { mergeExpandedDirTree } from './expand-all-state';
+import { runExpandAllFolders } from './expand-all-state';
 
 export interface UseFileTreeDataOptions {
   readonly projectId: string | null;
@@ -91,7 +91,7 @@ export function useFileTreeData({
         setGitFiles([]);
       }
     }
-  }, [projectId, sdk, t]);
+  }, [projectId, sdk]);
 
   const refreshAll = useCallback(() => {
     refreshGenRef.current += 1;
@@ -203,39 +203,23 @@ export function useFileTreeData({
   );
 
   const handleExpandAll = useCallback(async () => {
-    const gen = refreshGenRef.current;
-    const expandGen = expandAllGenRef.current + 1;
-    expandAllGenRef.current = expandGen;
-    setExpandingAll(true);
-    try {
-      const res = await sdk.worker.call<ListDirTreeResponse>(
-        'fs.listDirTree',
-        { dir: '' },
-        { projectId },
-      );
-      if (refreshGenRef.current !== gen || expandAllGenRef.current !== expandGen) return;
-      const merged = mergeExpandedDirTree(dirCacheRef.current, expandedRef.current, res);
-      setDirCache(merged.dirCache);
-      setExpanded(merged.expanded);
-      setError('');
-      if (res?.truncated) {
-        const count = res.dirCount ?? res.expandedPaths?.length ?? 0;
-        sdk.ui.toast({
-          message: t('explorer.expandAllTruncated', { count }),
-          tone: 'info',
-          durationMs: 3200,
-        });
-      }
-    } catch (err) {
-      if (refreshGenRef.current === gen && expandAllGenRef.current === expandGen) {
-        setError(err instanceof Error ? err.message : String(err));
-      }
-    } finally {
-      if (refreshGenRef.current === gen && expandAllGenRef.current === expandGen) {
-        setExpandingAll(false);
-      }
-    }
-  }, [projectId, sdk]);
+    await runExpandAllFolders({
+      refreshGenRef,
+      expandAllGenRef,
+      getDirCache: () => dirCacheRef.current,
+      getExpanded: () => expandedRef.current,
+      setDirCache,
+      setExpanded,
+      setError,
+      setExpandingAll,
+      fetchDirTree: () =>
+        sdk.worker.call<ListDirTreeResponse>('fs.listDirTree', { dir: '' }, { projectId }),
+      toast: (opts) => {
+        sdk.ui.toast(opts);
+      },
+      t,
+    });
+  }, [projectId, sdk, t]);
 
   const handleCollapseAll = useCallback(() => {
     expandAllGenRef.current += 1;

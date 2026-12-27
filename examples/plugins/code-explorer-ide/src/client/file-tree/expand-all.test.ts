@@ -1,9 +1,11 @@
 /**
- * @file 验证文件树一键展开所有目录的状态合并逻辑与头部工具栏按钮渲染。
- * @implementation 覆盖 ListDirTreeResponse 合并到 dirCache/expanded、空响应防御、已有手动展开目录保留、展平可见节点及 FileTreeHeader 双语按钮无障碍属性。
- * @updated 2026-12-27T10:42:00-06:00
+ * @file 验证文件树一键展开所有目录的状态合并、异步竞态/错误处理与头部工具栏按钮渲染。
+ * @implementation 覆盖 ListDirTreeResponse 合并、runExpandAllFolders 截断提示/异常兜底/刷新与折叠竞态取消、useFileTreeData 钩子依赖契约及 FileTreeHeader 双语按钮无障碍属性。
+ * @updated 2026-12-27T11:20:00-06:00
  */
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import React, { createElement } from 'react';
 
@@ -11,9 +13,9 @@ Object.assign(globalThis, { React });
 import { renderToStaticMarkup } from 'react-dom/server';
 import { flattenVisibleTree } from '../file-tree-navigation';
 import { formatPluginMessage, type PluginMessageKey } from '../i18n';
-import type { DirEntry } from '../types';
+import type { DirEntry, ListDirTreeResponse } from '../types';
 import { FileTreeHeader } from './FileTreeHeader';
-import { mergeExpandedDirTree } from './expand-all-state';
+import { mergeExpandedDirTree, runExpandAllFolders } from './expand-all-state';
 
 test('mergeExpandedDirTree merges loaded dirs and expands all discovered folders while keeping prior expanded folders', () => {
   const prevCache: Record<string, readonly DirEntry[]> = {
@@ -135,5 +137,225 @@ test('explorer.expandAllTruncated formats bilingual truncation notices with coun
   assert.equal(
     formatPluginMessage('en', 'explorer.expandAllTruncated', { count: 500 }),
     'Expanded first 500 folders (truncated)',
+  );
+});
+
+test('runExpandAllFolders emits localized truncation toast and updates state on truncated response', async () => {
+  const refreshGenRef = { current: 1 };
+  const expandAllGenRef = { current: 0 };
+  let dirCache: Record<string, readonly DirEntry[]> = { '': [{ name: 'src', isDirectory: true }] };
+  let expanded = new Set<string>(['']);
+  let error = 'stale error';
+  const busyTrace: boolean[] = [];
+  const toasts: Array<{ message: string; tone?: string; durationMs?: number }> = [];
+
+  await runExpandAllFolders({
+    refreshGenRef,
+    expandAllGenRef,
+    getDirCache: () => dirCache,
+    getExpanded: () => expanded,
+    setDirCache: (next) => {
+      dirCache = next;
+    },
+    setExpanded: (next) => {
+      expanded = next;
+    },
+    setError: (next) => {
+      error = next;
+    },
+    setExpandingAll: (busy) => {
+      busyTrace.push(busy);
+    },
+    fetchDirTree: async () => ({
+      dir: '',
+      dirs: {
+        '': [{ name: 'src', isDirectory: true }],
+        src: [{ name: 'app.ts', isDirectory: false }],
+      },
+      expandedPaths: ['', 'src'],
+      truncated: true,
+      dirCount: 500,
+    }),
+    toast: (opts) => {
+      toasts.push(opts);
+    },
+    t: (key, params) => formatPluginMessage('zh', key, params),
+  });
+
+  assert.deepEqual(busyTrace, [true, false]);
+  assert.equal(error, '');
+  assert.equal(expanded.has('src'), true);
+  assert.deepEqual(toasts, [
+    {
+      message: '已展开前 500 个文件夹（目录较多已截断）',
+      tone: 'info',
+      durationMs: 3200,
+    },
+  ]);
+});
+
+test('runExpandAllFolders surfaces worker error and resets expandingAll on failure', async () => {
+  const refreshGenRef = { current: 2 };
+  const expandAllGenRef = { current: 0 };
+  let error = '';
+  const busyTrace: boolean[] = [];
+  const toasts: unknown[] = [];
+
+  await runExpandAllFolders({
+    refreshGenRef,
+    expandAllGenRef,
+    getDirCache: () => ({}),
+    getExpanded: () => new Set(['']),
+    setDirCache: () => {
+      assert.fail('should not update dirCache on failure');
+    },
+    setExpanded: () => {
+      assert.fail('should not update expanded on failure');
+    },
+    setError: (next) => {
+      error = next;
+    },
+    setExpandingAll: (busy) => {
+      busyTrace.push(busy);
+    },
+    fetchDirTree: async () => {
+      throw new Error('EACCES: root unreadable');
+    },
+    toast: (opts) => {
+      toasts.push(opts);
+    },
+    t: (key, params) => formatPluginMessage('en', key, params),
+  });
+
+  assert.deepEqual(busyTrace, [true, false]);
+  assert.equal(error, 'EACCES: root unreadable');
+  assert.equal(toasts.length, 0);
+});
+
+test('runExpandAllFolders discards stale response when refresh or collapse invalidates generation mid-flight', async () => {
+  const refreshGenRef = { current: 1 };
+  const expandAllGenRef = { current: 0 };
+  let dirCacheUpdated = false;
+  let expandedUpdated = false;
+  let errorUpdated = false;
+  const busyTrace: boolean[] = [];
+  const toasts: unknown[] = [];
+
+  const deferredResolve: { fn?: (value: ListDirTreeResponse) => void } = {};
+  const pending = runExpandAllFolders({
+    refreshGenRef,
+    expandAllGenRef,
+    getDirCache: () => ({}),
+    getExpanded: () => new Set(['']),
+    setDirCache: () => {
+      dirCacheUpdated = true;
+    },
+    setExpanded: () => {
+      expandedUpdated = true;
+    },
+    setError: () => {
+      errorUpdated = true;
+    },
+    setExpandingAll: (busy) => {
+      busyTrace.push(busy);
+    },
+    fetchDirTree: () =>
+      new Promise<ListDirTreeResponse>((resolve) => {
+        deferredResolve.fn = resolve;
+      }),
+    toast: (opts) => {
+      toasts.push(opts);
+    },
+    t: (key, params) => formatPluginMessage('en', key, params),
+  });
+
+  // Simulate user clicking Collapse All / Collapse Subfolders mid-flight
+  expandAllGenRef.current += 1;
+  deferredResolve.fn?.({
+    dir: '',
+    dirs: { '': [{ name: 'a', isDirectory: true }] },
+    expandedPaths: ['', 'a'],
+    truncated: true,
+    dirCount: 2,
+  });
+  await pending;
+
+  assert.equal(dirCacheUpdated, false);
+  assert.equal(expandedUpdated, false);
+  assert.equal(errorUpdated, false);
+  assert.equal(toasts.length, 0);
+  // Only the initial setExpandingAll(true) ran; stale finally did not toggle busy state
+  assert.deepEqual(busyTrace, [true]);
+
+  // Simulate refreshAll / project switch mid-flight
+  const busyTraceRefresh: boolean[] = [];
+  const deferredReject: { fn?: (reason?: unknown) => void } = {};
+  const pendingRefresh = runExpandAllFolders({
+    refreshGenRef,
+    expandAllGenRef,
+    getDirCache: () => ({}),
+    getExpanded: () => new Set(['']),
+    setDirCache: () => {
+      dirCacheUpdated = true;
+    },
+    setExpanded: () => {
+      expandedUpdated = true;
+    },
+    setError: () => {
+      errorUpdated = true;
+    },
+    setExpandingAll: (busy) => {
+      busyTraceRefresh.push(busy);
+    },
+    fetchDirTree: () =>
+      new Promise<ListDirTreeResponse>((_resolve, reject) => {
+        deferredReject.fn = reject;
+      }),
+    toast: (opts) => {
+      toasts.push(opts);
+    },
+    t: (key, params) => formatPluginMessage('en', key, params),
+  });
+
+  refreshGenRef.current += 1;
+  deferredReject.fn?.(new Error('aborted'));
+  await pendingRefresh;
+
+  assert.equal(errorUpdated, false);
+  assert.deepEqual(busyTraceRefresh, [true]);
+});
+
+test('useFileTreeData keeps refreshGit independent of locale t while handleExpandAll tracks t', () => {
+  const hookSource = fs.readFileSync(
+    path.join(
+      process.cwd(),
+      'examples/plugins/code-explorer-ide/src/client/file-tree/useFileTreeData.ts',
+    ),
+    'utf8',
+  );
+  const refreshGitBlock = hookSource.match(
+    /const refreshGit = useCallback\([\s\S]*?\n  \}, \[([^\]]*)\]\);/u,
+  );
+  assert.ok(refreshGitBlock, 'expected refreshGit useCallback block');
+  assert.equal(
+    refreshGitBlock[1]
+      .split(',')
+      .map((d) => d.trim())
+      .includes('t'),
+    false,
+    'refreshGit must not depend on t (locale changes must not reset file tree)',
+  );
+
+  const expandAllBlock = hookSource.match(
+    /const handleExpandAll = useCallback\([\s\S]*?\n  \}, \[([^\]]*)\]\);/u,
+  );
+  assert.ok(expandAllBlock, 'expected handleExpandAll useCallback block');
+  assert.equal(
+    expandAllBlock[1]
+      .split(',')
+      .map((d) => d.trim())
+      .includes('t'),
+    true,
+    'handleExpandAll must depend on t so truncation toast uses the active locale',
   );
 });
