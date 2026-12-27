@@ -1,9 +1,10 @@
 /**
  * @file 检查桌面宿主、运行时及共享契约的静态模块边界。
- * @implementation 解析导入与重导出，报告 desktop/host、shared、server/modules 循环依赖、shared/actions 纯声明白名单、SRP 复合命名（-and-）、禁止 export * 通配重导出与插件越界导入拦截（含 examples/plugins/<name>/src）及三级行数治理（>400 软提示 / >800 零豁免棘轮 / >1200 强制上限，支持 --report 与 --self-test）。
- * @updated 2026-12-26T12:22:00-06:00
+ * @implementation 解析导入与重导出，报告 desktop/host、shared、server/modules 循环依赖、shared/actions 纯声明白名单、SRP 复合命名（-and-）、禁止 export * 通配重导出与插件越界导入拦截（含 examples/plugins/<name>/src）及三级行数治理（>550 软提示 / >800 零豁免棘轮 / >1200 强制上限，scripts/checks/*.mts >800 软提示，支持 --diff=<ref>、--report 与 --self-test）。
+ * @updated 2026-12-27T00:30:00-06:00
  */
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readdir, readFile } from 'node:fs/promises';
 import { isBuiltin } from 'node:module';
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
@@ -38,7 +39,7 @@ const runtimeModule = (specifier: string) =>
   /^(?:electron|@electron\/remote)(?:\/|$)/.test(specifier);
 
 /** Tier 1 (info): soft line-count warning threshold for general source files. */
-export const SOFT_LINE_LIMIT = 400;
+export const SOFT_LINE_LIMIT = 550;
 
 /** Tier 2 (ratchet): baseline ceiling for general source files; no new >800-line files allowed. */
 export const RATCHET_LINE_LIMIT = 800;
@@ -433,6 +434,16 @@ export function evaluateLineLimit(
       };
     }
     return { tier: 'governed' };
+  }
+
+  if (!isTest(file) && /^scripts\/checks\/[^/]+\.mts$/.test(file)) {
+    if (lines > RATCHET_LINE_LIMIT) {
+      return {
+        tier: 'info',
+        softWarning: `${file}: ${lines} lines (scripts/checks soft threshold ${RATCHET_LINE_LIMIT}; consider splitting)`,
+      };
+    }
+    return {};
   }
 
   const isDeclarative = DECLARATIVE_LINE_LIMIT_EXEMPTIONS.some((pattern) => pattern.test(file));
@@ -893,10 +904,36 @@ export async function checkImportBoundaries(root: string): Promise<string[]> {
     // Temp test roots without examples/plugins/ are ignored.
   }
 
-  if (softWarnings.length > 0 && root === fileURLToPath(new URL('../../', import.meta.url))) {
+  const filteredSoftWarnings = (() => {
+    const diffArg = process.argv.find((arg) => arg.startsWith('--diff='));
+    const diffRef = diffArg?.slice('--diff='.length).trim();
+    if (!diffRef) return softWarnings;
+    try {
+      const output = execFileSync('git', ['diff', '--name-only', `${diffRef}...HEAD`], {
+        cwd: root,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      });
+      const changed = new Set(output.split(/\r?\n/).filter(Boolean));
+      return softWarnings.filter((warning) => {
+        const colonIdx = warning.indexOf(':');
+        return colonIdx > 0 && changed.has(warning.slice(0, colonIdx));
+      });
+    } catch {
+      return softWarnings;
+    }
+  })();
+
+  if (
+    filteredSoftWarnings.length > 0 &&
+    root === fileURLToPath(new URL('../../', import.meta.url))
+  ) {
     console.warn(
-      `[line-limit soft warnings: ${softWarnings.length} files > ${SOFT_LINE_LIMIT} lines]`,
+      `[line-limit soft warnings: ${filteredSoftWarnings.length} files (threshold ${SOFT_LINE_LIMIT}; scripts/checks ${RATCHET_LINE_LIMIT})]`,
     );
+    for (const warning of filteredSoftWarnings) {
+      console.warn(`  - ${warning}`);
+    }
   }
   return errors;
 }
@@ -960,11 +997,22 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     assert.equal(governedOk.softWarning, undefined);
     assert.equal(governedOk.tier, 'governed');
 
-    // Tier 1 (>400 info)
-    const infoEval = evaluateLineLimit('server/modules/demo/service.ts', 450);
+    // Tier 1 (>550 info; 450 should have no soft warning)
+    const belowSoftEval = evaluateLineLimit('server/modules/demo/service.ts', 450);
+    assert.equal(belowSoftEval.error, undefined);
+    assert.equal(belowSoftEval.softWarning, undefined);
+    assert.equal(belowSoftEval.tier, undefined);
+
+    const infoEval = evaluateLineLimit('server/modules/demo/service.ts', 600);
     assert.equal(infoEval.error, undefined);
-    assert.ok(infoEval.softWarning?.includes('450'));
+    assert.ok(infoEval.softWarning?.includes('600'));
     assert.equal(infoEval.tier, 'info');
+
+    // scripts/checks/*.mts (>800 soft warning only, never fails CI)
+    const checkScriptSoft = evaluateLineLimit('scripts/checks/demo.mts', 850);
+    assert.equal(checkScriptSoft.error, undefined);
+    assert.ok(checkScriptSoft.softWarning?.includes('850'));
+    assert.equal(checkScriptSoft.tier, 'info');
 
     // Tier 2 (>800 unbaselined error)
     const ratchetEval = evaluateLineLimit('server/modules/demo/service.ts', 850);

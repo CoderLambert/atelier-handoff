@@ -1,7 +1,7 @@
 /**
  * @file 检查前端与插件基础控件的主题、控件、焦点环与动效约定。
- * @implementation 用 Babel 和 PostCSS 识别宿主静态展示层写法及示例插件基础原生控件，禁止裸 radio、可见 file 与无替代焦点环的 outline: none/0，并通过 scripts/checks/ui-legacy.json 只减不增棘轮管控存量遗留项。
- * @updated 2026-12-26T04:19:00-08:00
+ * @implementation 用 Babel 和 PostCSS 识别宿主静态展示层写法及示例插件基础原生控件，禁止裸 radio、可见 file、无替代焦点环的 outline: none/0、Tailwind 任意像素字号与缺少显式 type 的原生 button，并通过 scripts/checks/ui-legacy.json 只减不增棘轮管控存量遗留项。
+ * @updated 2026-12-27T00:30:00-06:00
  */
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
@@ -13,7 +13,13 @@ import postcss from 'postcss';
 import { z } from 'zod';
 
 export type LegacyUiBucket =
-  'rawCheckbox' | 'rawRadio' | 'rawFile' | 'focusOutlineNone' | 'pluginRawSelect';
+  | 'rawCheckbox'
+  | 'rawRadio'
+  | 'rawFile'
+  | 'focusOutlineNone'
+  | 'pluginRawSelect'
+  | 'arbitraryFontSize'
+  | 'buttonMissingType';
 
 export interface Violation {
   rule:
@@ -25,7 +31,8 @@ export interface Violation {
     | 'focus-outline'
     | 'raw-control'
     | 'raw-font-size'
-    | 'legacy-token';
+    | 'legacy-token'
+    | 'button-type';
   detail: string;
   line: number;
   legacyBucket?: LegacyUiBucket;
@@ -37,6 +44,8 @@ const uiLegacySchema = z.object({
   rawFile: z.record(z.string(), z.number().int().positive()),
   focusOutlineNone: z.record(z.string(), z.number().int().positive()),
   pluginRawSelect: z.record(z.string(), z.number().int().positive()),
+  arbitraryFontSize: z.record(z.string(), z.number().int().positive()),
+  buttonMissingType: z.record(z.string(), z.number().int().positive()),
 });
 
 export type UiLegacyBudget = z.infer<typeof uiLegacySchema>;
@@ -47,6 +56,8 @@ const LEGACY_BUCKETS: readonly LegacyUiBucket[] = [
   'rawFile',
   'focusOutlineNone',
   'pluginRawSelect',
+  'arbitraryFontSize',
+  'buttonMissingType',
 ];
 
 const paletteClass =
@@ -158,6 +169,8 @@ function isHiddenFileInput(attributes: ReadonlyMap<string, t.JSXAttribute['value
   return false;
 }
 
+const arbitraryFontSizeClass = /\btext-\[\d+(?:\.\d+)?px\]/;
+
 function checkClasses(value: string, line: number, violations: Violation[]) {
   for (const token of value.split(/\s+/)) {
     if (oldControlClass.test(token))
@@ -168,6 +181,14 @@ function checkClasses(value: string, line: number, violations: Violation[]) {
         (hexColor.test(token) || colorFunction.test(token)))
     ) {
       violations.push({ rule: 'color', detail: token, line });
+    }
+    if (arbitraryFontSizeClass.test(token)) {
+      violations.push({
+        rule: 'raw-font-size',
+        detail: token,
+        line,
+        legacyBucket: 'arbitraryFontSize',
+      });
     }
   }
 }
@@ -250,6 +271,18 @@ export function checkTsx(source: string, file = ''): Violation[] {
             line,
           });
         }
+      }
+    }
+    if (t.isJSXIdentifier(node.name) && node.name.name === 'button') {
+      const hasType = attributes.has('type');
+      const hasSpread = node.attributes.some((attribute) => t.isJSXSpreadAttribute(attribute));
+      if (!hasType && !hasSpread) {
+        violations.push({
+          rule: 'button-type',
+          detail: '<button> missing explicit type attribute ("button", "submit", or "reset")',
+          line,
+          legacyBucket: 'buttonMissingType',
+        });
       }
     }
     const size = literal(attributes.get('size'));
@@ -506,6 +539,8 @@ export function createEmptyLegacyBudget(): UiLegacyBudget {
     rawFile: {},
     focusOutlineNone: {},
     pluginRawSelect: {},
+    arbitraryFontSize: {},
+    buttonMissingType: {},
   };
 }
 
@@ -782,6 +817,32 @@ function runSelfTest(): void {
     ),
     [],
     'whitespace-delimited sr-only in template literal should exempt hidden file input',
+  );
+
+  // Arbitrary pixel font sizes (ratcheted)
+  const arbFontRes = checkTsx(
+    `const a = <span className="text-[11px] sm:text-[12.5px] text-xs" />;`,
+    'features/demo.tsx',
+  );
+  assert.deepEqual(
+    arbFontRes.map(({ rule, detail, legacyBucket }) => [rule, detail, legacyBucket]),
+    [
+      ['raw-font-size', 'text-[11px]', 'arbitraryFontSize'],
+      ['raw-font-size', 'sm:text-[12.5px]', 'arbitraryFontSize'],
+    ],
+  );
+
+  // Native <button> missing explicit type (ratcheted)
+  const buttonTypeRes = checkTsx(
+    `const a = <button onClick={fn}>Click</button>;
+     const b = <button type="button" onClick={fn}>Ok</button>;
+     const c = <button type="submit">Send</button>;
+     const d = <button {...props}>Spread</button>;`,
+    'features/demo.tsx',
+  );
+  assert.deepEqual(
+    buttonTypeRes.map(({ rule, legacyBucket }) => [rule, legacyBucket]),
+    [['button-type', 'buttonMissingType']],
   );
   console.log('UI semantics self-test passed.');
 }

@@ -35,18 +35,19 @@ Atelier 工作区面向在同一窗口内管理项目、推进对话、核对执
 - 状态语义色（`info`、`success`、`warning`、`destructive`）均配有 `*-soft` 浅底与 `*-border` 描边；正文与状态文字在明暗两套主题下均须满足 WCAG AA 对比度下限（**≥ 4.5:1**），且状态表达必须同时提供文字或图标。
 - **等宽数字**：状态码、耗时、字节数、计数、百分比与时间戳统一应用 `font-variant-numeric: tabular-nums`。
 
-### 2. 字号与排版阶梯（锁定 6 档）
+### 2. 字号与排版阶梯（锁定 7 档）
 
-使用系统本机中英文无衬线字体（`--font-body` / `--font-display`）与等宽字体（`--font-mono`）。业务样式仅允许使用以下 6 档字号变量，**禁止裸写 `10.5px`、`11.5px`、`12.5px` 等零散像素字号**（由 `check:ui` 的 `raw-font-size` 规则拦截）：
+使用系统本机中英文无衬线字体（`--font-body` / `--font-display`）与等宽字体（`--font-mono`）。业务样式仅允许使用以下 7 档字号变量，**禁止裸写 `10.5px`、`11.5px`、`12.5px` 等零散像素字号**（CSS 由 `check:ui` 的 `raw-font-size` 规则拦截；TSX 中存量 Tailwind 任意像素字号 `text-[...px]` 由 `scripts/checks/ui-legacy.json` 的 `arbitraryFontSize` 只减不增棘轮管控）：
 
-| 变量          | 尺寸                 | 适用场景                               |
-| ------------- | -------------------- | -------------------------------------- |
-| `--text-xs`   | `12px` (`0.75rem`)   | 元信息、时间戳、副标题、辅助说明、表头 |
-| `--text-sm`   | `13px` (`0.8125rem`) | 密集列表项、侧边栏会话、菜单项、标签页 |
-| `--text-ui`   | `14px` (`0.875rem`)  | 常规按钮、输入框、下拉选择器、表单值   |
-| `--text-base` | `15px` (`0.9375rem`) | 会话正文、文档预览、说明段落           |
-| `--text-xl`   | `20px` (`1.25rem`)   | 区块标题、弹窗主标题                   |
-| `--text-2xl`  | `24px` (`1.5rem`)    | 全页管理视图主标题                     |
+| 变量          | 尺寸                 | 适用场景                                                 |
+| ------------- | -------------------- | -------------------------------------------------------- |
+| `--text-2xs`  | `11px` (`0.6875rem`) | 极紧凑徽标、快捷键提示、状态标签（Decision 1A 正式收编） |
+| `--text-xs`   | `12px` (`0.75rem`)   | 元信息、时间戳、副标题、辅助说明、表头                   |
+| `--text-sm`   | `13px` (`0.8125rem`) | 密集列表项、侧边栏会话、菜单项、标签页                   |
+| `--text-ui`   | `14px` (`0.875rem`)  | 常规按钮、输入框、下拉选择器、表单值                     |
+| `--text-base` | `15px` (`0.9375rem`) | 会话正文、文档预览、说明段落                             |
+| `--text-xl`   | `20px` (`1.25rem`)   | 区块标题、弹窗主标题                                     |
+| `--text-2xl`  | `24px` (`1.5rem`)    | 全页管理视图主标题                                       |
 
 ### 3. 控件高度、间距与圆角
 
@@ -59,7 +60,7 @@ Atelier 工作区面向在同一窗口内管理项目、推进对话、核对执
 
 - **表单输入与按钮**：聚焦时采用柔和焦点环（`border-ring` + `ring-[3px] ring-ring/20` 或 `ring-ring/25`），普通元素键盘 `:focus-visible` 由 `styles.css` 全局规则提供轻柔细焦环（`1.5px solid var(--ui-focus-outline)`）。
 - **菜单项、下拉选项与列表行**：**严禁画 `2px solid` 实线外框**；悬停/高亮使用 `bg-accent`，当前选中项使用 `bg-selected` 配合主色勾选图标或左侧指示条。
-- **门禁约束**：业务 CSS 中**禁止手写 `outline: 2px solid`**，同时**禁止在无替代焦点指示器（同规则或对应 `:focus-visible` / `:focus-within` 中的 `box-shadow`、`border-color`、`outline` 等）的情况下写 `outline: none` / `outline: 0`**（由 `check:ui` 的 `focus-outline` 规则拦截）。
+- **门禁约束**：业务 CSS 中**禁止手写 `outline: 2px solid`**，同时**禁止在无替代焦点指示器（同规则或对应 `:focus-visible` / `:focus-within` 中的 `box-shadow`、`border-color`、`outline` 等）的情况下写 `outline: none` / `outline: 0`**（由 `check:ui` 的 `focus-outline` 规则拦截；存量遗留项由 `scripts/checks/ui-legacy.json` 的 `focusOutlineNone` 只减不增棘轮管控）。
 
 ### 5. 全局滚动条规范
 
@@ -93,7 +94,8 @@ Atelier 工作区面向在同一窗口内管理项目、推进对话、核对执
   - `Separator`：统一水平/垂直细分隔线（`bg-border-subtle`）。
 - **原生表单控件门禁（零未样式化 OS 默认控件）**：
   - **下拉与多行文本**：禁止在业务层直接使用 `<select>`、`<textarea>` 与文本类 `<input>`，统一使用共享 `Select`、`Textarea`、`Input`。
-  - **互斥单选（2–6 项）**：使用分段切换（`Tabs` pill / `role="radiogroup"` + `role="radio"`），禁止新增裸 `<input type="radio">`。
+  - **互斥单选（2–6 项）**：使用分段切换（`Tabs` pill / `role="radiogroup"` + `role="radio"`），禁止新增裸 `<input type="radio">`；存量遗留项由 `scripts/checks/ui-legacy.json` 的 `rawRadio` 只减不增棘轮管控。
+  - **原生按钮显式 `type`**：所有原生 `<button>` 须显式声明 `type="button" | "submit" | "reset"`（`check:ui` 的 `button-type` 规则拦截，存量基线由 `scripts/checks/ui-legacy.json` 的 `buttonMissingType` 棘轮管控，当前已清零）。
   - **文件选择**：使用自定义按钮或 `<label>` 触发隐藏文件输入（`hidden`、`sr-only` 或 `style={{ display: 'none' }}`），禁止渲染可见的裸 `<input type="file">`。
   - **复选框**：禁止新增裸 `<input type="checkbox">`；存量遗留项由 `scripts/checks/ui-legacy.json` 只减不增棘轮管控。
   - **数字输入**：隐藏系统原生微调箭头并应用 `tabular-nums`。

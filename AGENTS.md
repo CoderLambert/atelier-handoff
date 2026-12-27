@@ -37,11 +37,16 @@
 ## 语言、架构与质量门槛
 
 - **成熟方案优先（禁止闭门造车与敷衍拼凑）**：实现任何非平凡能力（文件监听、文本 Diff、语法解析、LSP/协议接入、编辑器同步、虚拟列表、调度队列、鉴权加密等）前，必须先盘点仓库现有依赖（`package.json`）与业界成熟开源方案/主流 IDE 参考实现，优先复用成熟库（如 `chokidar`、`diff`、`vscode-languageserver-protocol`、`emmet`、`@tanstack/react-query`、`shadcn/ui`）与生产级模式，**严禁**为了省事手写脆弱的临时替代（例如用裸 `fs.watch` 忽略原子写替换、全量 `setValue` 破坏光标与撤销栈、或仅靠单一内部钩子漏掉外部修改）。
-- **严格 TypeScript**：产品与发行工具可执行源码统一用 `.ts`/`.tsx`/`.mts`/`.cts`（开启 `strict`、`noUncheckedIndexedAccess`）；新边界从 `unknown` 解析并做运行时校验，核心契约单源推导；禁止 `any`、`@ts-nocheck`、`as never` 或放宽编译选项。`npm run check:type-safety`（`scripts/checks/type-safety-legacy.json`）已将 `nonNullAssertions`（`!`）与 `apiLegacy` 清零锁死，并禁止新增 `doubleAssertions`（`as unknown as`，全仓仅保留 2 处已登记的第三方 `.d.ts` 边界）。
+- **严格 TypeScript（门禁职责划分）**：产品与发行工具可执行源码统一用 `.ts`/`.tsx`/`.mts`/`.cts`（开启 `strict`、`noUncheckedIndexedAccess`）；新边界从 `unknown` 解析并做运行时校验，**Schema-first `z.infer` SSOT**（契约与 DTO 统一由 Zod Schema 单源推导，禁止手写重复接口）。
+  - `check:architecture`（`scripts/checks/import-boundaries.mts`）零容忍拦截：`any`、`as any`、`@ts-ignore`、`@ts-expect-error`、`@ts-nocheck`。
+  - `check:type-safety`（`scripts/checks/type-safety-legacy.json`）棘轮管控：`nonNullAssertions`（`!`）与 `apiLegacy` 已清零锁死，`asNever` 严禁新增，并禁止新增 `doubleAssertions`（`as unknown as`，全仓仅保留 2 处已登记的第三方 `.d.ts` 边界）。
 - **通用 UI 组件库优先（宿主与插件复用）**：凡属跨功能或插件共用的 UI 渲染与交互能力（如代码/JSON 格式化与高亮、结构树、Diff、基础控件等），一律优先在 `frontend/src/components/` 实现或升级并通过 `sdk.ui.components` 透出，禁止在业务功能或单个插件内重复手写粗糙渲染（详见 `.claude/rules/component-ui.md` 与 `docs/plugin-development.md` 第 7 节）。
 - **双语 i18n**：新增自有界面文案、无障碍名称与原生对话框须同步补齐中英文类型化词条（`check:i18n` 强制校验），验收时在双语下核对提示与错误态。
-- **状态与查询边界**：React 服务端状态统一走 TanStack Query（`frontend/src/use-query/<领域>/`，`scripts/checks/query-legacy.json` 已清零不得新增豁免）。局部高频状态就近留在消费面板或子控制器内，不挂回 `Workspace`；交互信号（聚焦、滚动等）保持单一权威通道，乐观覆盖态确认后显式释放。
-- **模块化、单文件 SRP 与防回归**：严格遵循单文件单一职责（禁止 `*-and-*` 复合命名与多域混装的 `helpers`/`utils`，声明式文件免行数不免职责，全仓 `LEGACY_LARGE_FILE_LIMITS` 已清零为 `{}`，由 `scripts/checks/import-boundaries.mts` 机械拦截）；共享类型独立放 `types.ts`，禁止同目录子模块反向导入 `index.ts` 与任何循环依赖；前端新增重型三方库须同步配置 `vite.config.ts` `vendor-*` 分包与 chunk 预算；桌面 IPC 复用 `desktop/host/rpc/trusted-guard.mts` 并在组合入口显式绑定；Git 持久状态与 Worktree 变更走安全原子 I/O 与租约包装；高吞吐流式通道明确背压水位。
+- **状态与查询边界**：React 服务端状态统一走 TanStack Query（`frontend/src/use-query/<领域>/`，`scripts/checks/query-legacy.json` 已清零不得新增豁免）。例外白名单：Monaco 命令式 LSP 调用允许直接走 `@/api/lsp`；后端轻量 HTTP 路由允许直接读取 `store.get`。局部高频状态就近留在消费面板或子控制器内，不挂回 `Workspace`；交互信号（聚焦、滚动等）保持单一权威通道，乐观覆盖态确认后显式释放。
+- **模块化、单文件 SRP 与防回归**：严格遵循单文件单一职责（禁止 `*-and-*` 复合命名与多域混装的 `helpers`/`utils`，声明式文件免行数不免职责，全仓 `LEGACY_LARGE_FILE_LIMITS` 已清零为 `{}`，由 `scripts/checks/import-boundaries.mts` 机械拦截）。新增未登记硬规则速查：`server/http/` 单文件 **≤ 350 行**、生产源码禁止 `export *` / `export * as ns` 通配重导出、禁止 `../..` 深层相对导入（改用 `@/*`、`@features/*`、`@components/*`、`#server/*`、`#shared/*`、`#desktop/*`）、受管目录根层仅允许 `ROOT_FILE_ALLOWLIST` 已登记文件；三级行数门禁为 `>550` 软提示 / `>800` 零豁免棘轮 / `>1200` 强制上限（`scripts/checks/*.mts` 为 `>800` 软提示，支持 `--diff=<ref>` 仅报告变更文件）。共享类型独立放 `types.ts`，禁止同目录子模块反向导入 `index.ts` 与任何循环依赖；前端新增重型三方库须同步配置 `vite.config.ts` `vendor-*` 分包与 chunk 预算；桌面 IPC 复用 `desktop/host/rpc/trusted-guard.mts` 并在组合入口显式绑定；Git 持久状态与 Worktree 变更走安全原子 I/O 与租约包装；高吞吐流式通道明确背压水位。
+- **零噪声棘轮原则（Zero-Noise Ratchet）**：`*-legacy.json` 只减不增，任何存量债务下降后必须同步收紧基线；新增门禁对存量采用精确棘轮锁定、对增量零容忍。
+- **三层键盘快捷键优先级契约（Decision 3A）**：① 终端全屏 `window` 捕获阶段监听 → ② 工作台外壳键位映射（`Ctrl+B` 等侧栏/编辑器通用键显式透传）→ ③ `document` 级 `ShortcutHost` → ④ `xterm` 内部消费，避免多处监听互相吞键或抢占。
+- **并行分支 `exclusivePaths` 纪律**：波次拆分与多 Worktree 协作时严格遵守各分支 `exclusivePaths` 文件边界，禁止跨界顺手改动他人目录，公共注册表/聚合入口由协调者按序合并。
 - **原生 SDK 对齐**：Agent 执行行为以 Claude CLI 与项目锁定的原生 Claude Agent SDK 为基准（含环境变量透传、统一原生权限/审批体系及同批前台子代理调度，见[统一原生执行与审批决策](docs/decisions/2026-12-06-unified-native-execution-and-approval.md)）。任何偏离原生行为的限制或语义变更必须先说明差异并获用户确认。
 - **隔离验收**：使用隔离项目、临时数据根与独立 `userData` 测试；桌面改动在真实 Electron 窗口验证，发行改动从实际安装件验证。汇报明确区分替身、真实 SDK、实际模型与系统包测试，失败保留复现步骤。
 
