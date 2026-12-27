@@ -24141,7 +24141,10 @@ var STATIC_SEEDS = [
     keys: [":w", ":wa"],
     mode: "Ex",
     title: { zh: "\u4FDD\u5B58\u5F53\u524D\u6587\u4EF6 / \u4FDD\u5B58\u5168\u90E8", en: "Save file / Save all" },
-    description: { zh: "\u89E6\u53D1\u5F53\u524D\u7F16\u8F91\u5668\u4FDD\u5B58\u6216\u4FDD\u5B58\u6240\u6709\u5DF2\u4FEE\u6539\u6807\u7B7E\u9875", en: "Save active buffer or all dirty tabs" },
+    description: {
+      zh: "\u89E6\u53D1\u5F53\u524D\u7F16\u8F91\u5668\u4FDD\u5B58\u6216\u4FDD\u5B58\u6240\u6709\u5DF2\u4FEE\u6539\u6807\u7B7E\u9875",
+      en: "Save active buffer or all dirty tabs"
+    },
     extensionId: null,
     extensionName: CORE_NAME
   },
@@ -24151,7 +24154,10 @@ var STATIC_SEEDS = [
     keys: [":q", ":wq"],
     mode: "Ex",
     title: { zh: "\u5173\u95ED\u6807\u7B7E / \u4FDD\u5B58\u5E76\u5173\u95ED", en: "Close tab / Save & close" },
-    description: { zh: "\u5173\u95ED\u5F53\u524D\u7F16\u8F91\u5668\u6807\u7B7E\u9875\uFF0C:wq \u4F1A\u5148\u7B49\u5F85\u4FDD\u5B58\u5B8C\u6210", en: "Close active tab; :wq waits for save first" },
+    description: {
+      zh: "\u5173\u95ED\u5F53\u524D\u7F16\u8F91\u5668\u6807\u7B7E\u9875\uFF0C:wq \u4F1A\u5148\u7B49\u5F85\u4FDD\u5B58\u5B8C\u6210",
+      en: "Close active tab; :wq waits for save first"
+    },
     extensionId: null,
     extensionName: CORE_NAME
   },
@@ -24161,7 +24167,10 @@ var STATIC_SEEDS = [
     keys: ["<Space>ff", "<Space>fg", "<Space>e"],
     mode: "Normal",
     title: { zh: "\u5FEB\u901F\u6253\u5F00 / \u5168\u5C40\u641C\u7D22 / \u6587\u4EF6\u6811", en: "Quick Open / Workspace Search / Explorer" },
-    description: { zh: "Neovim Leader \u952E\u5FEB\u901F\u5524\u8D77\u5DE5\u4F5C\u53F0\u6587\u4EF6\u8DF3\u8F6C\u3001\u5168\u6587\u68C0\u7D22\u4E0E\u4FA7\u680F\u6587\u4EF6\u6811", en: "Leader shortcuts for Quick Open, global search, and file tree focus" },
+    description: {
+      zh: "Neovim Leader \u952E\u5FEB\u901F\u5524\u8D77\u5DE5\u4F5C\u53F0\u6587\u4EF6\u8DF3\u8F6C\u3001\u5168\u6587\u68C0\u7D22\u4E0E\u4FA7\u680F\u6587\u4EF6\u6811",
+      en: "Leader shortcuts for Quick Open, global search, and file tree focus"
+    },
     extensionId: null,
     extensionName: CORE_NAME
   },
@@ -24171,7 +24180,10 @@ var STATIC_SEEDS = [
     keys: ["gt", "gT"],
     mode: "Normal",
     title: { zh: "\u5207\u6362\u4E0B\u4E00\u4E2A / \u4E0A\u4E00\u4E2A\u6807\u7B7E\u9875", en: "Next / Previous tab" },
-    description: { zh: "\u5728\u5F53\u524D\u5DE5\u4F5C\u53F0\u5DF2\u6253\u5F00\u7684\u6587\u4EF6\u6807\u7B7E\u95F4\u5FAA\u73AF\u5207\u6362", en: "Cycle forward or backward across open editor tabs" },
+    description: {
+      zh: "\u5728\u5F53\u524D\u5DE5\u4F5C\u53F0\u5DF2\u6253\u5F00\u7684\u6587\u4EF6\u6807\u7B7E\u95F4\u5FAA\u73AF\u5207\u6362",
+      en: "Cycle forward or backward across open editor tabs"
+    },
     extensionId: "builtin.vim-tab-navigation",
     extensionName: { zh: "\u6807\u7B7E\u9875\u5207\u6362", en: "Tab Navigation" }
   },
@@ -24181,7 +24193,10 @@ var STATIC_SEEDS = [
     keys: ["g?", "<Space>?"],
     mode: "Normal",
     title: { zh: "\u6253\u5F00 Vim \u5FEB\u6377\u952E\u5E2E\u52A9\u9762\u677F", en: "Open Vim keymap cheatsheet" },
-    description: { zh: "\u67E5\u770B\u5F53\u524D\u5DF2\u542F\u7528 Vim \u6269\u5C55\u7684\u5206\u7C7B\u5FEB\u6377\u952E\u8BF4\u660E\u4E0E\u5B9E\u65F6\u641C\u7D22", en: "Inspect and search active Vim extension shortcuts by category" },
+    description: {
+      zh: "\u67E5\u770B\u5F53\u524D\u5DF2\u542F\u7528 Vim \u6269\u5C55\u7684\u5206\u7C7B\u5FEB\u6377\u952E\u8BF4\u660E\u4E0E\u5B9E\u65F6\u641C\u7D22",
+      en: "Inspect and search active Vim extension shortcuts by category"
+    },
     extensionId: "builtin.vim-cheatsheet",
     extensionName: { zh: "Vim \u5FEB\u6377\u952E\u5E2E\u52A9\u9762\u677F", en: "Vim Cheatsheet" }
   },
@@ -24191,8 +24206,14 @@ var STATIC_SEEDS = [
     category: "navigation",
     keys: ["gd", "gI", "gy", "gr"],
     mode: "Normal",
-    title: { zh: "\u5B9A\u4E49 / \u5B9E\u73B0 / \u7C7B\u578B\u5B9A\u4E49 / \u5F15\u7528", en: "Definition / Implementation / Type / References" },
-    description: { zh: "\u4F7F\u7528 LSP \u8DF3\u8F6C\u5230\u7B26\u53F7\u5B9A\u4E49\u3001\u63A5\u53E3\u5B9E\u73B0\u3001\u7C7B\u578B\u5B9A\u4E49\u6216\u67E5\u627E\u5168\u90E8\u5F15\u7528", en: "Jump via LSP to definition, implementation, type definition, or references" },
+    title: {
+      zh: "\u5B9A\u4E49 / \u5B9E\u73B0 / \u7C7B\u578B\u5B9A\u4E49 / \u5F15\u7528",
+      en: "Definition / Implementation / Type / References"
+    },
+    description: {
+      zh: "\u4F7F\u7528 LSP \u8DF3\u8F6C\u5230\u7B26\u53F7\u5B9A\u4E49\u3001\u63A5\u53E3\u5B9E\u73B0\u3001\u7C7B\u578B\u5B9A\u4E49\u6216\u67E5\u627E\u5168\u90E8\u5F15\u7528",
+      en: "Jump via LSP to definition, implementation, type definition, or references"
+    },
     extensionId: null,
     extensionName: CORE_NAME
   },
@@ -24202,7 +24223,10 @@ var STATIC_SEEDS = [
     keys: ["K"],
     mode: "Normal",
     title: { zh: "\u67E5\u770B\u7B26\u53F7\u60AC\u505C\u6587\u6863", en: "Show symbol hover" },
-    description: { zh: "\u5728\u5149\u6807\u5904\u5F39\u51FA\u7C7B\u578B\u7B7E\u540D\u4E0E\u6587\u6863\u8BF4\u660E", en: "Show hover signature and documentation at cursor" },
+    description: {
+      zh: "\u5728\u5149\u6807\u5904\u5F39\u51FA\u7C7B\u578B\u7B7E\u540D\u4E0E\u6587\u6863\u8BF4\u660E",
+      en: "Show hover signature and documentation at cursor"
+    },
     extensionId: null,
     extensionName: CORE_NAME
   },
@@ -24212,7 +24236,10 @@ var STATIC_SEEDS = [
     keys: ["<C-o>", "<C-i>"],
     mode: "Normal",
     title: { zh: "\u8DE8\u6587\u4EF6\u8DF3\u8F6C\u540E\u9000 / \u524D\u8FDB", en: "Jump back / forward" },
-    description: { zh: "\u5728\u4EE3\u7801\u8DF3\u8F6C\u5386\u53F2\u4E2D\u56DE\u5230\u4E0A\u4E00\u4F4D\u7F6E\u6216\u524D\u8FDB\u5230\u4E0B\u4E00\u4F4D\u7F6E", en: "Navigate backward or forward across jump history" },
+    description: {
+      zh: "\u5728\u4EE3\u7801\u8DF3\u8F6C\u5386\u53F2\u4E2D\u56DE\u5230\u4E0A\u4E00\u4F4D\u7F6E\u6216\u524D\u8FDB\u5230\u4E0B\u4E00\u4F4D\u7F6E",
+      en: "Navigate backward or forward across jump history"
+    },
     extensionId: null,
     extensionName: CORE_NAME
   },
@@ -24222,7 +24249,10 @@ var STATIC_SEEDS = [
     keys: ["[d", "]d"],
     mode: "Normal",
     title: { zh: "\u4E0A\u4E00\u6761 / \u4E0B\u4E00\u6761\u8BCA\u65AD\u95EE\u9898", en: "Previous / Next diagnostic" },
-    description: { zh: "\u5728\u5F53\u524D\u6587\u4EF6\u7684\u9519\u8BEF\u4E0E\u8B66\u544A\u6807\u8BB0\u95F4\u5FEB\u901F\u8DF3\u8F6C", en: "Jump to previous or next error/warning marker" },
+    description: {
+      zh: "\u5728\u5F53\u524D\u6587\u4EF6\u7684\u9519\u8BEF\u4E0E\u8B66\u544A\u6807\u8BB0\u95F4\u5FEB\u901F\u8DF3\u8F6C",
+      en: "Jump to previous or next error/warning marker"
+    },
     extensionId: "builtin.vim-diagnostic-nav",
     extensionName: { zh: "\u8BCA\u65AD\u8DF3\u8F6C", en: "Diagnostic Nav" }
   },
@@ -24233,7 +24263,10 @@ var STATIC_SEEDS = [
     keys: ["zz", "zt", "zb"],
     mode: "Normal",
     title: { zh: "\u5149\u6807\u884C\u5C45\u4E2D / \u7F6E\u9876 / \u7F6E\u5E95", en: "Center / Top / Bottom cursor line" },
-    description: { zh: "\u6EDA\u52A8\u89C6\u53E3\u5C06\u5F53\u524D\u5149\u6807\u6240\u5728\u884C\u5BF9\u9F50\u5230\u5C4F\u5E55\u4E2D\u592E\u3001\u9876\u90E8\u6216\u5E95\u90E8", en: "Scroll viewport to align current line to center, top, or bottom" },
+    description: {
+      zh: "\u6EDA\u52A8\u89C6\u53E3\u5C06\u5F53\u524D\u5149\u6807\u6240\u5728\u884C\u5BF9\u9F50\u5230\u5C4F\u5E55\u4E2D\u592E\u3001\u9876\u90E8\u6216\u5E95\u90E8",
+      en: "Scroll viewport to align current line to center, top, or bottom"
+    },
     extensionId: null,
     extensionName: CORE_NAME
   },
@@ -24243,7 +24276,10 @@ var STATIC_SEEDS = [
     keys: ["za", "zc", "zo"],
     mode: "Normal",
     title: { zh: "\u5207\u6362 / \u6298\u53E0 / \u5C55\u5F00\u5F53\u524D\u4EE3\u7801\u5757", en: "Toggle / Fold / Unfold block" },
-    description: { zh: "\u63A7\u5236\u5149\u6807\u6240\u5728\u4EE3\u7801\u5757\u6216\u4F5C\u7528\u57DF\u7684\u6298\u53E0\u72B6\u6001", en: "Toggle, collapse, or expand the current code block" },
+    description: {
+      zh: "\u63A7\u5236\u5149\u6807\u6240\u5728\u4EE3\u7801\u5757\u6216\u4F5C\u7528\u57DF\u7684\u6298\u53E0\u72B6\u6001",
+      en: "Toggle, collapse, or expand the current code block"
+    },
     extensionId: "builtin.vim-folding",
     extensionName: { zh: "\u4EE3\u7801\u6298\u53E0", en: "Code Folding" }
   },
@@ -24253,7 +24289,10 @@ var STATIC_SEEDS = [
     keys: ["zC", "zO", "zM", "zR"],
     mode: "Normal",
     title: { zh: "\u9012\u5F52\u6298\u53E0\u5C55\u5F00 / \u5168\u6587\u4EF6\u6298\u53E0\u5C55\u5F00", en: "Recursive / All fold & unfold" },
-    description: { zh: "zC/zO \u9012\u5F52\u64CD\u4F5C\u5F53\u524D\u5757\u53CA\u5B50\u5757\uFF0CzM/zR \u6298\u53E0\u6216\u5C55\u5F00\u6574\u4E2A\u6587\u4EF6", en: "zC/zO act recursively; zM/zR fold or unfold the entire file" },
+    description: {
+      zh: "zC/zO \u9012\u5F52\u64CD\u4F5C\u5F53\u524D\u5757\u53CA\u5B50\u5757\uFF0CzM/zR \u6298\u53E0\u6216\u5C55\u5F00\u6574\u4E2A\u6587\u4EF6",
+      en: "zC/zO act recursively; zM/zR fold or unfold the entire file"
+    },
     extensionId: "builtin.vim-folding",
     extensionName: { zh: "\u4EE3\u7801\u6298\u53E0", en: "Code Folding" }
   },
@@ -24263,7 +24302,10 @@ var STATIC_SEEDS = [
     keys: ["5j", "8k"],
     mode: "Normal",
     title: { zh: "\u6DF7\u5408\u76F8\u5BF9\u884C\u53F7\u8DF3\u8F6C\u8F85\u52A9", en: "Hybrid relative line numbers" },
-    description: { zh: "\u5DE6\u4FA7\u884C\u53F7\u69FD\u663E\u793A\u5F53\u524D\u884C\u7EDD\u5BF9\u884C\u53F7\u4E0E\u4E0A\u4E0B\u884C\u76F8\u5BF9\u8DDD\u79BB\uFF0C\u914D\u5408\u6570\u5B57+j/k \u7CBE\u51C6\u8DF3\u8F6C", en: "Shows absolute line number on cursor line and relative distances elsewhere" },
+    description: {
+      zh: "\u5DE6\u4FA7\u884C\u53F7\u69FD\u663E\u793A\u5F53\u524D\u884C\u7EDD\u5BF9\u884C\u53F7\u4E0E\u4E0A\u4E0B\u884C\u76F8\u5BF9\u8DDD\u79BB\uFF0C\u914D\u5408\u6570\u5B57+j/k \u7CBE\u51C6\u8DF3\u8F6C",
+      en: "Shows absolute line number on cursor line and relative distances elsewhere"
+    },
     extensionId: "builtin.vim-relative-numbers",
     extensionName: { zh: "\u6DF7\u5408\u76F8\u5BF9\u884C\u53F7", en: "Relative Line Numbers" }
   },
@@ -24273,7 +24315,10 @@ var STATIC_SEEDS = [
     keys: ["n", "N"],
     mode: "Normal",
     title: { zh: "\u641C\u7D22\u8DF3\u8F6C\u540E\u81EA\u52A8\u5C45\u4E2D", en: "Center viewport on search" },
-    description: { zh: "\u6309 n / N \u8DF3\u8F6C\u5230\u4E0B\u4E00\u4E2A\u6216\u4E0A\u4E00\u4E2A\u641C\u7D22\u7ED3\u679C\u540E\u81EA\u52A8\u5C06\u5149\u6807\u884C\u5C45\u4E2D", en: "Automatically centers the cursor line after jumping with n or N" },
+    description: {
+      zh: "\u6309 n / N \u8DF3\u8F6C\u5230\u4E0B\u4E00\u4E2A\u6216\u4E0A\u4E00\u4E2A\u641C\u7D22\u7ED3\u679C\u540E\u81EA\u52A8\u5C06\u5149\u6807\u884C\u5C45\u4E2D",
+      en: "Automatically centers the cursor line after jumping with n or N"
+    },
     extensionId: "builtin.vim-center-on-search",
     extensionName: { zh: "\u641C\u7D22\u8DF3\u8F6C\u81EA\u52A8\u5C45\u4E2D", en: "Center on Search" }
   },
@@ -24284,7 +24329,10 @@ var STATIC_SEEDS = [
     keys: ["gcc", "gc"],
     mode: "Normal",
     title: { zh: "\u5207\u6362\u884C\u6CE8\u91CA / \u9009\u533A\u6CE8\u91CA", en: "Toggle line / selection comment" },
-    description: { zh: "Normal \u6A21\u5F0F\u6309 gcc \u6CE8\u91CA\u5F53\u524D\u884C\uFF0CVisual \u6A21\u5F0F\u9009\u4E2D\u540E\u6309 gc \u6279\u91CF\u6CE8\u91CA", en: "gcc toggles current line comment in Normal mode; gc comments selection in Visual mode" },
+    description: {
+      zh: "Normal \u6A21\u5F0F\u6309 gcc \u6CE8\u91CA\u5F53\u524D\u884C\uFF0CVisual \u6A21\u5F0F\u9009\u4E2D\u540E\u6309 gc \u6279\u91CF\u6CE8\u91CA",
+      en: "gcc toggles current line comment in Normal mode; gc comments selection in Visual mode"
+    },
     extensionId: "builtin.vim-comment",
     extensionName: { zh: "\u4EE3\u7801\u6CE8\u91CA\u64CD\u4F5C\u7B26", en: "Comment Operator" }
   },
@@ -24294,7 +24342,10 @@ var STATIC_SEEDS = [
     keys: ["J", "K", ">", "<"],
     mode: "Visual",
     title: { zh: "\u79FB\u52A8\u9009\u4E2D\u884C / \u8C03\u6574\u7F29\u8FDB", en: "Move selected lines / Indent" },
-    description: { zh: "Visual \u6A21\u5F0F\u4E0B J/K \u5411\u4E0B\u6216\u5411\u4E0A\u79FB\u52A8\u9009\u4E2D\u884C\uFF0C>/< \u589E\u52A0\u6216\u51CF\u5C11\u7F29\u8FDB", en: "Move selected lines down/up with J/K and indent/outdent with >/< in Visual mode" },
+    description: {
+      zh: "Visual \u6A21\u5F0F\u4E0B J/K \u5411\u4E0B\u6216\u5411\u4E0A\u79FB\u52A8\u9009\u4E2D\u884C\uFF0C>/< \u589E\u52A0\u6216\u51CF\u5C11\u7F29\u8FDB",
+      en: "Move selected lines down/up with J/K and indent/outdent with >/< in Visual mode"
+    },
     extensionId: "builtin.vim-move-and-indent",
     extensionName: { zh: "Visual \u79FB\u52A8\u884C\u4E0E\u7F29\u8FDB", en: "Visual Move & Indent" }
   },
@@ -24304,7 +24355,10 @@ var STATIC_SEEDS = [
     keys: ["<Esc>"],
     mode: "Normal",
     title: { zh: "\u6E05\u9664\u641C\u7D22\u9AD8\u4EAE", en: "Clear search highlights" },
-    description: { zh: "Normal \u6A21\u5F0F\u4E0B\u6309 Esc \u81EA\u52A8\u6267\u884C :nohlsearch \u6E05\u9664\u9AD8\u4EAE", en: "Pressing Esc in Normal mode clears active search highlights" },
+    description: {
+      zh: "Normal \u6A21\u5F0F\u4E0B\u6309 Esc \u81EA\u52A8\u6267\u884C :nohlsearch \u6E05\u9664\u9AD8\u4EAE",
+      en: "Pressing Esc in Normal mode clears active search highlights"
+    },
     extensionId: "builtin.vim-escape-clear-search",
     extensionName: { zh: "Esc \u6E05\u9664\u641C\u7D22\u9AD8\u4EAE", en: "Esc Clears Search" }
   }
