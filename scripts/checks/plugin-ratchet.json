@@ -2,13 +2,10 @@
   "largeFiles": {
     "examples/plugins/api-studio/src/client/components/AuthConfigPanel.tsx": 611,
     "examples/plugins/api-studio/src/client/components/DesignView.tsx": 697,
-    "examples/plugins/api-studio/src/client/components/DocView.tsx": 1068,
     "examples/plugins/api-studio/src/client/components/GraphqlSchemaExplorer.tsx": 712,
     "examples/plugins/api-studio/src/client/components/JsonTreeViewer.tsx": 616,
-    "examples/plugins/api-studio/src/client/components/RequestEditor.tsx": 1029,
     "examples/plugins/api-studio/src/client/components/ResponseViewer.tsx": 937,
     "examples/plugins/api-studio/src/client/components/SchemaEditorView.tsx": 655,
-    "examples/plugins/api-studio/src/client/components/Sidebar.tsx": 1230,
     "examples/plugins/api-studio/src/client/components/SseModal.tsx": 753,
     "examples/plugins/api-studio/src/client/components/TryItDrawer.tsx": 883,
     "examples/plugins/api-studio/src/client/components/WebSocketModal.tsx": 848,

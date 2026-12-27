@@ -1,47 +1,25 @@
 /**
  * @file 渲染可折叠左侧栏：搜索框（Ctrl+K / ⌘K）、筛选漏斗（Method / 已弃用）、紧凑「+」新建菜单（HTTP/GraphQL/WS/SSE/目录/集合）、纯文本彩色短 Method 目录树与底部「集合 | 历史」切换。
- * @implementation 对标 Apifox 侧栏高密度扫视体验：使用 GET/POST/DEL/PUT/PAT 纯文本彩色标识、目录接口计数、deprecated 灰色删除线样式、筛选漏斗与悬停一键批量回归。
- * @updated 2026-12-19T09:08:00-08:00
+ * @implementation 对标 Apifox 侧栏高密度扫视体验，编排 SidebarProjectSwitcher、SidebarToolbar、SidebarTreeRow、SidebarSchemasPane 与 SidebarHistoryPane。
+ * @updated 2026-12-27T04:36:00-06:00
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Activity,
-  Box,
-  Braces,
-  Check,
-  ChevronDown,
-  ChevronRight,
-  Clock,
-  Database,
-  Download,
-  Filter,
-  FlaskConical,
-  Folder,
-  FolderOpen,
-  FolderPlus,
-  Globe,
-  Layers,
-  Play,
-  PlugZap,
-  Plus,
-  Search,
-  SlidersHorizontal,
-  Trash2,
-  X,
-} from 'lucide-react';
+import { Box, Clock, Layers, Plus } from 'lucide-react';
 import {
   buildSidebarFlatRows,
   computeVirtualWindow,
   SIDEBAR_ROW_HEIGHT,
   type SidebarDeprecatedFilter,
-  type SidebarFlatRow,
 } from '../../shared/sidebar-virtual.js';
 import type { ApiEndpoint, HttpMethod } from '../../shared/types.js';
 import type { StudioMessageKey } from '../i18n.js';
 import type { ApiStudioStoreController, ApiStudioStoreState } from '../store.js';
 import type { HostUiKit } from './ui-types.js';
 import { SidebarHistoryPane } from './sidebar/SidebarHistoryPane.js';
+import { SidebarProjectSwitcher } from './sidebar/SidebarProjectSwitcher.js';
 import { SidebarSchemasPane } from './sidebar/SidebarSchemasPane.js';
+import { SidebarToolbar, type SidebarInlinePrompt } from './sidebar/SidebarToolbar.js';
+import { SidebarTreeRow } from './sidebar/SidebarTreeRow.js';
 
 interface SidebarProps {
   store: ApiStudioStoreState;
@@ -53,8 +31,6 @@ interface SidebarProps {
 
 type DeprecatedFilter = SidebarDeprecatedFilter;
 const SEARCH_DEBOUNCE_MS = 120;
-
-const FILTER_METHODS: ReadonlyArray<HttpMethod> = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
 
 function isMacPlatform(): boolean {
   if (typeof navigator === 'undefined') return false;
@@ -90,10 +66,7 @@ export function Sidebar({
   const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [pendingDeleteColId, setPendingDeleteColId] = useState<string | null>(null);
-  const [inlinePrompt, setInlinePrompt] = useState<null | {
-    kind: 'folder' | 'collection' | 'schema';
-    value: string;
-  }>(null);
+  const [inlinePrompt, setInlinePrompt] = useState<SidebarInlinePrompt | null>(null);
   const [collapsedCols, setCollapsedCols] = useState<Record<string, boolean>>({});
   const [collapsedFolders, setCollapsedFolders] = useState<Record<string, boolean>>({});
   const [expandedCaseEndpoints, setExpandedCaseEndpoints] = useState<Record<string, boolean>>({});
@@ -311,236 +284,6 @@ export function Sidebar({
     });
   };
 
-  const totalFlatRows = flatTree.rows.length;
-  const renderFlatRow = (row: SidebarFlatRow, rowIndex: number) => {
-    const indentPx = Math.min(row.depth, 6) * 10;
-    const treeItemAria = {
-      role: 'treeitem' as const,
-      'aria-level': row.depth + 1,
-      'aria-setsize': totalFlatRows,
-      'aria-posinset': rowIndex + 1,
-    };
-    if (row.kind === 'collection') {
-      const { collection: col, collapsed: colCollapsed, visibleCount } = row;
-      return (
-        <div
-          key={row.key}
-          className="as-virtual-row"
-          style={{ paddingLeft: indentPx }}
-          {...treeItemAria}
-        >
-          <div className="as-tree-row">
-            <button
-              type="button"
-              className="as-tree-toggle"
-              aria-expanded={!colCollapsed}
-              onClick={() => setCollapsedCols((prev) => ({ ...prev, [col.id]: !prev[col.id] }))}
-            >
-              {colCollapsed ? (
-                <ChevronRight size={12} aria-hidden="true" />
-              ) : (
-                <ChevronDown size={12} aria-hidden="true" />
-              )}
-              <span className="as-tree-label" style={{ fontWeight: 600 }}>
-                {col.name}
-              </span>
-              <span className="as-tree-count as-tabular">({visibleCount})</span>
-            </button>
-            <button
-              type="button"
-              className="as-hover-run"
-              title={t('scopeDefaultsBtn')}
-              aria-label={`${t('scopeDefaultsBtn')} ${col.name}`}
-              onClick={() => {
-                actions.openScopeDefaultsModal({ kind: 'collection', collectionId: col.id });
-              }}
-            >
-              <SlidersHorizontal size={11} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className="as-hover-run"
-              title={t('exportCollection')}
-              aria-label={`${t('exportCollection')} ${col.name}`}
-              onClick={() => {
-                actions.openExportCollectionModal(col.id);
-              }}
-            >
-              <Download size={11} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className="as-hover-run"
-              title={t('runnerDatasetBtn')}
-              aria-label={`${t('runnerDatasetBtn')} ${col.name}`}
-              onClick={() => {
-                actions.openDatasetRunModal({
-                  collectionId: col.id,
-                  folderId: null,
-                  collectionName: col.name,
-                });
-              }}
-            >
-              <Database size={11} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className="as-hover-run"
-              title={t('runCollection')}
-              aria-label={`${t('runCollection')} ${col.name}`}
-              onClick={() => {
-                void actions.runCollectionStream(col.id, null);
-              }}
-            >
-              <Play size={11} aria-hidden="true" />
-            </button>
-          </div>
-        </div>
-      );
-    }
-
-    if (row.kind === 'folder') {
-      const { collectionId, folder, displayCount, collapsed: fldCollapsed } = row;
-      return (
-        <div
-          key={row.key}
-          className="as-virtual-row"
-          style={{ paddingLeft: indentPx }}
-          {...treeItemAria}
-        >
-          <div className="as-tree-row">
-            <button
-              type="button"
-              className="as-tree-toggle"
-              aria-expanded={!fldCollapsed}
-              onClick={() =>
-                setCollapsedFolders((prev) => ({
-                  ...prev,
-                  [folder.id]: !prev[folder.id],
-                }))
-              }
-            >
-              {fldCollapsed ? (
-                <Folder size={12} aria-hidden="true" />
-              ) : (
-                <FolderOpen size={12} aria-hidden="true" />
-              )}
-              <span className="as-tree-label">{folder.name}</span>
-              <span className="as-tree-count as-tabular">({displayCount})</span>
-            </button>
-            <button
-              type="button"
-              className="as-hover-run"
-              title={t('scopeDefaultsBtn')}
-              aria-label={`${t('scopeDefaultsBtn')} ${folder.name}`}
-              onClick={() => {
-                actions.openScopeDefaultsModal({
-                  kind: 'folder',
-                  collectionId,
-                  folderId: folder.id,
-                });
-              }}
-            >
-              <SlidersHorizontal size={11} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className="as-hover-run"
-              title={t('runFolder')}
-              aria-label={`${t('runFolder')} ${folder.name}`}
-              onClick={() => {
-                void actions.runCollectionStream(collectionId, folder.id);
-              }}
-            >
-              <Play size={11} aria-hidden="true" />
-            </button>
-          </div>
-        </div>
-      );
-    }
-
-    if (row.kind === 'endpoint') {
-      const { collectionId, endpoint: ep, casesCount, casesExpanded } = row;
-      const isDep = Boolean(ep.docMeta?.deprecated);
-      return (
-        <div
-          key={row.key}
-          className="as-virtual-row"
-          style={{ paddingLeft: indentPx }}
-          {...treeItemAria}
-        >
-          <div className="as-tree-ep-row">
-            <button
-              type="button"
-              className="as-tree-row as-tree-item-btn"
-              style={{ flex: 1 }}
-              data-active={ep.id === activeEndpointId && !activeCaseId}
-              data-deprecated={isDep}
-              onClick={() => actions.openEndpointTab(collectionId, ep)}
-            >
-              <span className="as-tree-main">
-                <span className="as-method-text" data-method={ep.method} data-deprecated={isDep}>
-                  {formatShortMethod(ep.method)}
-                </span>
-                <span
-                  className="as-tree-label"
-                  title={isDep ? `${ep.url} (${t('deprecatedBadge')})` : ep.url}
-                >
-                  {ep.name}
-                </span>
-              </span>
-            </button>
-            {casesCount > 0 && (
-              <button
-                type="button"
-                className="as-case-toggle-pill as-tabular"
-                aria-expanded={casesExpanded}
-                title={`${casesCount} cases`}
-                onClick={() =>
-                  setExpandedCaseEndpoints((prev) => ({ ...prev, [ep.id]: !prev[ep.id] }))
-                }
-              >
-                <FlaskConical size={10} aria-hidden="true" />
-                <span>{casesCount}</span>
-              </button>
-            )}
-          </div>
-        </div>
-      );
-    }
-
-    const { collectionId, endpoint: ep, testCase: tc } = row;
-    return (
-      <div
-        key={row.key}
-        className="as-virtual-row"
-        style={{ paddingLeft: indentPx }}
-        {...treeItemAria}
-      >
-        <div className="as-tree-case-row">
-          <button
-            type="button"
-            className="as-tree-row as-tree-item-btn as-tree-case-btn"
-            data-active={ep.id === activeEndpointId && activeCaseId === tc.id}
-            onClick={() => actions.openEndpointCaseTab(collectionId, ep, tc)}
-          >
-            <FlaskConical size={11} aria-hidden="true" className="as-case-icon" />
-            <span className="as-tree-label">{tc.name}</span>
-          </button>
-          <button
-            type="button"
-            className="as-hover-run"
-            title={t('caseDeleteAria')}
-            aria-label={`${t('caseDeleteAria')} ${tc.name}`}
-            onClick={() => void actions.deleteEndpointCase(collectionId, ep.id, tc.id)}
-          >
-            <X size={10} aria-hidden="true" />
-          </button>
-        </div>
-      </div>
-    );
-  };
-
   const handleCreateHttp = () => {
     setCreateMenuOpen(false);
     if (targetCollectionId) {
@@ -596,460 +339,86 @@ export function Sidebar({
     setInlinePrompt(null);
   };
 
+  const renderTreeRow = (row: (typeof flatTree.rows)[number], rowIndex: number) => (
+    <SidebarTreeRow
+      key={row.key}
+      row={row}
+      rowIndex={rowIndex}
+      totalRows={flatTree.rows.length}
+      activeEndpointId={activeEndpointId}
+      activeCaseId={activeCaseId}
+      actions={actions}
+      t={t}
+      formatShortMethod={formatShortMethod}
+      onToggleCollection={(colId) =>
+        setCollapsedCols((prev) => ({ ...prev, [colId]: !prev[colId] }))
+      }
+      onToggleFolder={(folderId) =>
+        setCollapsedFolders((prev) => ({ ...prev, [folderId]: !prev[folderId] }))
+      }
+      onToggleEndpointCases={(epId) =>
+        setExpandedCaseEndpoints((prev) => ({ ...prev, [epId]: !prev[epId] }))
+      }
+    />
+  );
+
   return (
     <aside className="as-sidebar" aria-label="API Collections & History">
       {(store.sidebarMode === 'collections' || store.sidebarMode === 'schemas') && (
-        <div className="as-project-switcher" ref={switcherWrapRef}>
-          <button
-            ref={switcherTriggerRef}
-            type="button"
-            className="as-project-trigger"
-            aria-haspopup="menu"
-            aria-expanded={switcherOpen}
-            title={activeCollection ? activeCollection.name : t('projectSwitcherTitle')}
-            onClick={() => {
-              setSwitcherOpen((v) => !v);
-              setPendingDeleteColId(null);
-              setFilterOpen(false);
-              setCreateMenuOpen(false);
-            }}
-          >
-            <Layers size={13} aria-hidden="true" className="as-project-icon" />
-            <span className="as-project-name">
-              {activeCollection ? activeCollection.name : t('projectSwitcherEmpty')}
-            </span>
-            {activeCollection && (
-              <span className="as-project-count as-tabular">
-                {store.collectionEndpointCounts?.[activeCollection.id] ??
-                  activeCollection.endpoints.length}
-              </span>
-            )}
-            <ChevronDown size={12} aria-hidden="true" className="as-project-chevron" />
-          </button>
-
-          {switcherOpen && (
-            <div className="as-project-popover" role="menu" aria-label={t('projectSwitcherTitle')}>
-              <div className="as-project-popover-head">
-                <span>{t('projectSwitcherTitle')}</span>
-                <span className="as-tabular">{store.collections.length}</span>
-              </div>
-
-              {store.collections.length === 0 ? (
-                <div className="as-project-popover-empty">{t('projectSwitcherEmpty')}</div>
-              ) : (
-                <div className="as-project-list">
-                  {store.collections.map((col) => {
-                    const isActive = col.id === activeCollection?.id;
-                    const isConfirming = pendingDeleteColId === col.id;
-                    if (isConfirming) {
-                      return (
-                        <div key={col.id} className="as-project-delete-confirm">
-                          <span className="as-project-delete-label" title={col.name}>
-                            {t('deleteCollectionConfirm')}「{col.name}」?
-                          </span>
-                          <div className="as-project-delete-btns">
-                            <button
-                              type="button"
-                              className="as-project-confirm-btn"
-                              onClick={() => {
-                                setPendingDeleteColId(null);
-                                void actions.deleteCollection(col.id);
-                              }}
-                            >
-                              {t('deleteCollectionConfirm')}
-                            </button>
-                            <button
-                              type="button"
-                              className="as-project-cancel-btn"
-                              onClick={() => setPendingDeleteColId(null)}
-                            >
-                              {t('deleteCollectionCancel')}
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    }
-                    return (
-                      <div key={col.id} className="as-project-item" data-active={isActive}>
-                        <button
-                          type="button"
-                          role="menuitemradio"
-                          aria-checked={isActive}
-                          className="as-project-item-btn"
-                          onClick={() => {
-                            actions.selectCollection(col.id);
-                            setSwitcherOpen(false);
-                            setPendingDeleteColId(null);
-                          }}
-                        >
-                          <span className="as-project-check" aria-hidden="true">
-                            {isActive && <Check size={12} />}
-                          </span>
-                          <span className="as-project-item-name" title={col.name}>
-                            {col.name}
-                          </span>
-                          <span className="as-project-item-count as-tabular">
-                            {store.collectionEndpointCounts?.[col.id] ?? col.endpoints.length}
-                          </span>
-                        </button>
-                        <div className="as-project-item-actions">
-                          <button
-                            type="button"
-                            className="as-project-act-btn"
-                            title={t('runCollection')}
-                            aria-label={`${t('runCollection')} ${col.name}`}
-                            onClick={() => {
-                              setSwitcherOpen(false);
-                              void actions.runCollectionStream(col.id, null);
-                            }}
-                          >
-                            <Play size={11} aria-hidden="true" />
-                          </button>
-                          <button
-                            type="button"
-                            className="as-project-act-btn"
-                            title={t('scopeDefaultsBtn')}
-                            aria-label={`${t('scopeDefaultsBtn')} ${col.name}`}
-                            onClick={() => {
-                              setSwitcherOpen(false);
-                              actions.openScopeDefaultsModal({
-                                kind: 'collection',
-                                collectionId: col.id,
-                              });
-                            }}
-                          >
-                            <SlidersHorizontal size={11} aria-hidden="true" />
-                          </button>
-                          <button
-                            type="button"
-                            className="as-project-act-btn"
-                            title={t('exportCollection')}
-                            aria-label={`${t('exportCollection')} ${col.name}`}
-                            onClick={() => {
-                              setSwitcherOpen(false);
-                              actions.openExportCollectionModal(col.id);
-                            }}
-                          >
-                            <Download size={11} aria-hidden="true" />
-                          </button>
-                          <button
-                            type="button"
-                            className="as-project-act-btn as-project-act-danger"
-                            title={t('deleteCollection')}
-                            aria-label={`${t('deleteCollection')} ${col.name}`}
-                            onClick={() => setPendingDeleteColId(col.id)}
-                          >
-                            <Trash2 size={11} aria-hidden="true" />
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-
-              <div className="as-project-footer">
-                <button
-                  type="button"
-                  className="as-project-footer-btn"
-                  onClick={() => {
-                    setSwitcherOpen(false);
-                    setPendingDeleteColId(null);
-                    setInlinePrompt({ kind: 'collection', value: '' });
-                  }}
-                >
-                  <Plus size={12} aria-hidden="true" />
-                  <span>{t('newProjectBtn')}</span>
-                </button>
-                <button
-                  type="button"
-                  className="as-project-footer-btn"
-                  onClick={() => {
-                    setSwitcherOpen(false);
-                    setPendingDeleteColId(null);
-                    actions.setActiveModal('import-hub');
-                  }}
-                >
-                  <Globe size={12} aria-hidden="true" />
-                  <span>API Hub</span>
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
+        <SidebarProjectSwitcher
+          store={store}
+          actions={actions}
+          t={t}
+          activeCollection={activeCollection}
+          switcherOpen={switcherOpen}
+          pendingDeleteColId={pendingDeleteColId}
+          switcherWrapRef={switcherWrapRef}
+          switcherTriggerRef={switcherTriggerRef}
+          onToggleOpen={() => {
+            setSwitcherOpen((v) => !v);
+            setPendingDeleteColId(null);
+            setFilterOpen(false);
+            setCreateMenuOpen(false);
+          }}
+          onClose={() => {
+            setSwitcherOpen(false);
+            setPendingDeleteColId(null);
+          }}
+          onSetPendingDeleteColId={setPendingDeleteColId}
+          onStartNewCollection={() => setInlinePrompt({ kind: 'collection', value: '' })}
+        />
       )}
 
-      <div className="as-sidebar-search">
-        <div className="as-sidebar-search-wrap">
-          <Search size={12} className="as-sidebar-search-icon" aria-hidden="true" />
-          <input
-            ref={searchInputRef}
-            type="text"
-            spellCheck={false}
-            value={search}
-            placeholder={
-              store.sidebarMode === 'schemas'
-                ? t('searchSchemasPlaceholder')
-                : t('searchPlaceholder')
-            }
-            aria-label={
-              store.sidebarMode === 'schemas'
-                ? t('searchSchemasPlaceholder')
-                : t('searchPlaceholder')
-            }
-            className="as-sidebar-search-input"
-            onChange={(e) => setSearch(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') {
-                setSearch('');
-                e.currentTarget.blur();
-              }
-            }}
-          />
-          {search ? (
-            <button
-              type="button"
-              className="as-search-clear-btn"
-              aria-label={t('clearSearch')}
-              title={t('clearSearch')}
-              onClick={() => {
-                setSearch('');
-                searchInputRef.current?.focus();
-              }}
-            >
-              <X size={11} aria-hidden="true" />
-            </button>
-          ) : (
-            <kbd className="as-kbd-hint" aria-hidden="true">
-              {shortcutLabel}
-            </kbd>
-          )}
-        </div>
-
-        {/* Filter Funnel Popover */}
-        <div className="as-dropdown-wrap" ref={filterWrapRef}>
-          <button
-            ref={filterTriggerRef}
-            type="button"
-            className="as-sidebar-tool-btn"
-            data-active={hasActiveFilter}
-            aria-expanded={filterOpen}
-            aria-label={t('sidebarFilterBtn')}
-            title={t('sidebarFilterBtn')}
-            onClick={() => setFilterOpen((v) => !v)}
-          >
-            <Filter size={12} aria-hidden="true" />
-            {hasActiveFilter && <span className="as-filter-dot" aria-hidden="true" />}
-          </button>
-
-          {filterOpen && (
-            <div className="as-filter-popover" role="dialog" aria-label={t('sidebarFilterBtn')}>
-              <div className="as-filter-section">
-                <div className="as-filter-title">{t('sidebarFilterMethod')}</div>
-                <div className="as-filter-pills">
-                  <button
-                    type="button"
-                    className="as-filter-pill"
-                    data-active={methodFilter === 'ALL'}
-                    onClick={() => setMethodFilter('ALL')}
-                  >
-                    {t('sidebarFilterAll')}
-                  </button>
-                  {FILTER_METHODS.map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      className="as-filter-pill"
-                      data-active={methodFilter === m}
-                      onClick={() => setMethodFilter(m)}
-                    >
-                      {formatShortMethod(m)}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="as-filter-section">
-                <div className="as-filter-title">{t('sidebarFilterDeprecated')}</div>
-                <div className="as-filter-pills">
-                  {(
-                    [
-                      ['all', t('sidebarFilterDepAll')],
-                      ['only', t('sidebarFilterDepOnly')],
-                      ['hide', t('sidebarFilterDepHide')],
-                    ] as const
-                  ).map(([val, label]) => (
-                    <button
-                      key={val}
-                      type="button"
-                      className="as-filter-pill"
-                      data-active={deprecatedFilter === val}
-                      onClick={() => setDeprecatedFilter(val)}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {hasActiveFilter && (
-                <button
-                  type="button"
-                  className="as-filter-reset-btn"
-                  onClick={() => {
-                    setMethodFilter('ALL');
-                    setDeprecatedFilter('all');
-                  }}
-                >
-                  {t('sidebarFilterReset')}
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Compact "+" Create Menu */}
-        <div className="as-dropdown-wrap" ref={createWrapRef}>
-          <button
-            ref={createTriggerRef}
-            type="button"
-            className="as-sidebar-create-btn"
-            aria-expanded={createMenuOpen}
-            aria-haspopup="menu"
-            aria-label={t('newBtn')}
-            title={t('newBtn')}
-            onClick={() => setCreateMenuOpen((v) => !v)}
-          >
-            <Plus size={13} aria-hidden="true" />
-          </button>
-
-          {createMenuOpen && (
-            <div className="as-dropdown-menu as-create-menu" role="menu">
-              <button
-                type="button"
-                role="menuitem"
-                className="as-dropdown-item"
-                onClick={handleCreateHttp}
-              >
-                <Globe size={13} aria-hidden="true" />
-                <span>{t('createMenuHttp')}</span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                className="as-dropdown-item"
-                onClick={handleCreateGraphql}
-              >
-                <Braces size={13} aria-hidden="true" />
-                <span>{t('createMenuGraphql')}</span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                className="as-dropdown-item"
-                onClick={() => {
-                  setCreateMenuOpen(false);
-                  actions.setActiveModal('ws');
-                }}
-              >
-                <PlugZap size={13} aria-hidden="true" />
-                <span>{t('createMenuWs')}</span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                className="as-dropdown-item"
-                onClick={() => {
-                  setCreateMenuOpen(false);
-                  actions.setActiveModal('sse');
-                }}
-              >
-                <Activity size={13} aria-hidden="true" />
-                <span>{t('createMenuSse')}</span>
-              </button>
-              <div className="as-dropdown-sep" role="separator" />
-              {targetCollectionId && (
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="as-dropdown-item"
-                  onClick={() => {
-                    setCreateMenuOpen(false);
-                    actions.setSidebarMode('schemas');
-                    setInlinePrompt({ kind: 'schema', value: '' });
-                  }}
-                >
-                  <Box size={13} aria-hidden="true" />
-                  <span>{t('createNewSchemaMenu')}</span>
-                </button>
-              )}
-              {targetCollectionId && (
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="as-dropdown-item"
-                  onClick={() => {
-                    setCreateMenuOpen(false);
-                    setInlinePrompt({ kind: 'folder', value: '' });
-                  }}
-                >
-                  <FolderPlus size={13} aria-hidden="true" />
-                  <span>{t('createMenuFolder')}</span>
-                </button>
-              )}
-              <button
-                type="button"
-                role="menuitem"
-                className="as-dropdown-item"
-                onClick={() => {
-                  setCreateMenuOpen(false);
-                  setInlinePrompt({ kind: 'collection', value: '' });
-                }}
-              >
-                <Layers size={13} aria-hidden="true" />
-                <span>{t('createMenuCollection')}</span>
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {inlinePrompt && (
-        <form
-          className="as-sidebar-inline-prompt"
-          onSubmit={(e) => void handleSubmitInlinePrompt(e)}
-        >
-          <input
-            type="text"
-            autoFocus
-            className="as-sidebar-search-input"
-            value={inlinePrompt.value}
-            placeholder={
-              inlinePrompt.kind === 'schema'
-                ? t('schemaNamePlaceholder')
-                : inlinePrompt.kind === 'folder'
-                  ? t('newFolderPrompt')
-                  : t('newCollectionPrompt')
-            }
-            onChange={(e) => setInlinePrompt({ ...inlinePrompt, value: e.target.value })}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') setInlinePrompt(null);
-            }}
-          />
-          <button type="submit" className="as-icon-btn" style={{ height: 24, padding: '0 7px' }}>
-            OK
-          </button>
-          <button
-            type="button"
-            className="as-icon-btn"
-            style={{ height: 24, padding: '0 5px' }}
-            onClick={() => setInlinePrompt(null)}
-            aria-label={t('close')}
-          >
-            <X size={11} />
-          </button>
-        </form>
-      )}
+      <SidebarToolbar
+        sidebarMode={store.sidebarMode}
+        search={search}
+        shortcutLabel={shortcutLabel}
+        methodFilter={methodFilter}
+        deprecatedFilter={deprecatedFilter}
+        hasActiveFilter={hasActiveFilter}
+        filterOpen={filterOpen}
+        createMenuOpen={createMenuOpen}
+        targetCollectionId={targetCollectionId}
+        inlinePrompt={inlinePrompt}
+        searchInputRef={searchInputRef}
+        filterWrapRef={filterWrapRef}
+        filterTriggerRef={filterTriggerRef}
+        createWrapRef={createWrapRef}
+        createTriggerRef={createTriggerRef}
+        actions={actions}
+        t={t}
+        formatShortMethod={formatShortMethod}
+        onSearchChange={setSearch}
+        onToggleFilterOpen={() => setFilterOpen((v) => !v)}
+        onToggleCreateMenuOpen={() => setCreateMenuOpen((v) => !v)}
+        onCloseCreateMenu={() => setCreateMenuOpen(false)}
+        onSetMethodFilter={setMethodFilter}
+        onSetDeprecatedFilter={setDeprecatedFilter}
+        onCreateHttp={handleCreateHttp}
+        onCreateGraphql={handleCreateGraphql}
+        onSetInlinePrompt={setInlinePrompt}
+        onSubmitInlinePrompt={(e) => void handleSubmitInlinePrompt(e)}
+      />
 
       <div className="as-sidebar-list" ref={listRef} onScroll={handleListScroll}>
         {store.sidebarMode === 'collections' ? (
@@ -1106,7 +475,7 @@ export function Sidebar({
               >
                 {flatTree.rows
                   .slice(virtualWindow.startIndex, virtualWindow.endIndex)
-                  .map((row, sliceIdx) => renderFlatRow(row, virtualWindow.startIndex + sliceIdx))}
+                  .map((row, sliceIdx) => renderTreeRow(row, virtualWindow.startIndex + sliceIdx))}
               </div>
             </div>
           ) : (
@@ -1116,7 +485,7 @@ export function Sidebar({
               className="as-virtual-plain"
               data-virtualized="false"
             >
-              {flatTree.rows.map((row, idx) => renderFlatRow(row, idx))}
+              {flatTree.rows.map((row, idx) => renderTreeRow(row, idx))}
             </div>
           )
         ) : store.sidebarMode === 'schemas' ? (
