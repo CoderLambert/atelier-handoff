@@ -4,12 +4,18 @@
  * @updated 2026-12-28T03:20:00+08:00
  */
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { getCheckCachePaths, prepareCheckCaches } from '../scripts/check-runner/cache-guard.mjs';
+import {
+  matchesPrettierTarget,
+  requiresFullFormatCheck,
+  resolveFormatTargets,
+} from '../scripts/check-runner/format-targets.mjs';
 import {
   computeConcurrencyProfile,
   runScheduledTasks,
@@ -384,5 +390,122 @@ test('shared SourceSnapshot caches AST parses and reports single-file syntax err
     );
   } finally {
     await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('format-targets accurately matches PRETTIER_GLOBS and full-check config triggers', () => {
+  assert.equal(matchesPrettierTarget('server/main.ts'), true);
+  assert.equal(matchesPrettierTarget('scripts/check-runner/format-targets.mts'), true);
+  assert.equal(matchesPrettierTarget('frontend/src/app/store.ts'), true);
+  assert.equal(matchesPrettierTarget('examples/plugins/api-studio/src/client/index.tsx'), true);
+  assert.equal(matchesPrettierTarget('examples/plugins/api-studio/dist/client/index.mjs'), false);
+  assert.equal(matchesPrettierTarget('docs/README.md'), false);
+
+  assert.equal(requiresFullFormatCheck(['.prettierrc.json']), true);
+  assert.equal(requiresFullFormatCheck(['.prettierignore']), true);
+  assert.equal(requiresFullFormatCheck(['.editorconfig']), true);
+  assert.equal(requiresFullFormatCheck(['package.json']), true);
+  assert.equal(requiresFullFormatCheck(['package-lock.json']), true);
+  assert.equal(requiresFullFormatCheck(['frontend/.prettierrc.cjs']), true);
+  assert.equal(requiresFullFormatCheck(['server/main.ts', 'frontend/src/a.tsx']), false);
+});
+
+test('resolveFormatTargets scopes to changed git files and safely falls back to full check', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'atelier-format-targets-'));
+  const nonGitRoot = await mkdtemp(join(tmpdir(), 'atelier-format-nongit-'));
+  const git = (args: string[]) =>
+    execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  try {
+    // Non-git directory must fail-safe to full check
+    const nonGitRes = resolveFormatTargets(nonGitRoot, { forceFull: false, env: {} });
+    assert.equal(nonGitRes.mode, 'full');
+
+    git(['init', '-b', 'main']);
+    git(['config', 'user.email', 'test@example.com']);
+    git(['config', 'user.name', 'Test']);
+    await writeFixtureFiles(root, {
+      'server/main.ts': 'export const a = 1;\n',
+      'server/delete-me.ts': 'export const dead = 1;\n',
+      'frontend/src/app.tsx': 'export const App = () => <div />;\n',
+      '.prettierrc.json': '{"singleQuote":true}\n',
+    });
+    git(['add', '.']);
+    git(['commit', '-m', 'init']);
+    git(['update-ref', 'refs/remotes/origin/main', 'HEAD']);
+
+    // Clean tree on main -> skip
+    const cleanRes = resolveFormatTargets(root, { forceFull: false, env: {} });
+    assert.equal(cleanRes.mode, 'skip');
+    assert.deepEqual(cleanRes.files, []);
+
+    // Feature branch: committed edit + deleted file + unstaged edit + untracked file + non-prettier doc
+    git(['checkout', '-b', 'feat/demo']);
+    await writeFile(join(root, 'server/main.ts'), 'export const a = 2;\n');
+    await rm(join(root, 'server/delete-me.ts'));
+    git(['add', '-A']);
+    git(['commit', '-m', 'feat change']);
+
+    await writeFile(join(root, 'frontend/src/app.tsx'), 'export const App = () => <main />;\n');
+    await writeFixtureFiles(root, {
+      'frontend/src/new-file.tsx': 'export const New = () => <span />;\n',
+      'docs/notes.md': '# Not prettier-scoped\n',
+    });
+
+    const incRes = resolveFormatTargets(root, { forceFull: false, env: {} });
+    assert.equal(incRes.mode, 'incremental');
+    assert.deepEqual(incRes.files, [
+      'frontend/src/app.tsx',
+      'frontend/src/new-file.tsx',
+      'server/main.ts',
+    ]);
+
+    // Large changeset cap falls back to full
+    const largeRes = resolveFormatTargets(root, {
+      forceFull: false,
+      env: {},
+      maxIncrementalFiles: 2,
+    });
+    assert.equal(largeRes.mode, 'full');
+    assert.equal(largeRes.reason, 'large-changeset');
+
+    // CI pull_request resolves origin/main cleanly
+    const ciPrRes = resolveFormatTargets(root, {
+      forceFull: false,
+      env: {
+        GITHUB_ACTIONS: 'true',
+        GITHUB_EVENT_NAME: 'pull_request',
+        GITHUB_BASE_REF: 'main',
+      },
+    });
+    assert.equal(ciPrRes.mode, 'incremental');
+    assert.deepEqual(ciPrRes.files, [
+      'frontend/src/app.tsx',
+      'frontend/src/new-file.tsx',
+      'server/main.ts',
+    ]);
+
+    // CI workflow_dispatch falls back to full
+    const ciDispatchRes = resolveFormatTargets(root, {
+      forceFull: false,
+      env: {
+        GITHUB_ACTIONS: 'true',
+        GITHUB_EVENT_NAME: 'workflow_dispatch',
+      },
+    });
+    assert.equal(ciDispatchRes.mode, 'full');
+
+    // Forced full mode always returns full
+    const forcedRes = resolveFormatTargets(root, { forceFull: true, env: {} });
+    assert.equal(forcedRes.mode, 'full');
+    assert.equal(forcedRes.reason, 'forced');
+
+    // Config edit triggers automatic full fallback
+    await writeFile(join(root, '.prettierrc.json'), '{"singleQuote":false}\n');
+    const configRes = resolveFormatTargets(root, { forceFull: false, env: {} });
+    assert.equal(configRes.mode, 'full');
+    assert.equal(configRes.reason, 'config-changed');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+    await rm(nonGitRoot, { recursive: true, force: true });
   }
 });
