@@ -11,8 +11,11 @@ export function useEnhanceText() {
   return useMutation({
     retry: false,
     mutationFn: async ({ input, signal }: { input: TextEnhancementRequest; signal: AbortSignal }) =>
-      textEnhancementResult.parse(
-        await api('/api/text-enhancements', { method: 'POST', body: input, signal }),
-      ),
+      await api('/api/text-enhancements', {
+        method: 'POST',
+        body: input,
+        signal,
+        schema: textEnhancementResult,
+      }),
   });
 }

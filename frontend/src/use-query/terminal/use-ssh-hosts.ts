@@ -12,7 +12,7 @@ export function useSshHosts(enabled: boolean) {
   return useQuery({
     queryKey: terminalKeys.sshHosts,
     queryFn: async ({ signal }) =>
-      sshHostsResponseSchema.parse(await api('/api/terminals/ssh-hosts', { signal })),
+      await api('/api/terminals/ssh-hosts', { signal, schema: sshHostsResponseSchema }),
     enabled,
     staleTime: 30_000,
     retry: false,

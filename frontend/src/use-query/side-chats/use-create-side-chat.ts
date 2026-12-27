@@ -15,12 +15,11 @@ export function useCreateSideChat(parentId: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: async (input: CreateSideChatInput) =>
-      sideChatReceiptSchema.parse(
-        await api(sideChatUrl(parentId), {
-          method: 'POST',
-          body: createSideChatSchema.parse(input),
-        }),
-      ),
+      await api(sideChatUrl(parentId), {
+        method: 'POST',
+        body: createSideChatSchema.parse(input),
+        schema: sideChatReceiptSchema,
+      }),
     onSuccess: ({ thread }) =>
       refreshSideChatList(
         client,

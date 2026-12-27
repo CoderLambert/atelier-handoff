@@ -17,8 +17,11 @@ export function useChannelSessions(channel: ChannelId, enabled: boolean) {
     meta: { refreshOnSseReconnect: true },
     enabled,
     queryFn: async ({ signal }) =>
-      response.parse(
-        await api(`/api/channels/sessions?channel=${encodeURIComponent(channel)}`, { signal }),
+      (
+        await api(`/api/channels/sessions?channel=${encodeURIComponent(channel)}`, {
+          signal,
+          schema: response,
+        })
       ).items,
   });
 }

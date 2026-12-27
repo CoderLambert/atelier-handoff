@@ -1,23 +1,10 @@
 /**
  * @file 专业 PDF 预览适配器，基于 pdfjs-dist 提供目录大纲、页缩略图、全文搜索与高清缩放渲染。
  * @implementation 替代 FileVista 基础 PDF 插件，支持 Cmd/Ctrl+F 跨页检索、可编辑页码跳转、目录与缩略图侧边栏、适宽缩放及严格的渲染任务与文档生命周期清理。
- * @updated 2026-12-22T18:58:00-08:00
+ * @updated 2026-12-27T04:02:00-06:00
  */
 import { useUiTranslation } from '@/i18n';
-import { Input } from '@components/ui/input';
 import { PreviewError, type FileInfo } from '@lamberl-lee/file-preview';
-import {
-  ChevronLeft,
-  ChevronRight,
-  ListTree,
-  PanelLeft,
-  Search,
-  X,
-  ZoomIn,
-  ZoomOut,
-  Maximize2,
-  LayoutGrid,
-} from 'lucide-react';
 import {
   useCallback,
   useEffect,
@@ -35,13 +22,14 @@ import {
   type FlatPdfOutlineItem,
   type PdfOutlineTreeNode,
 } from './pro-pdf-utils';
+import { ProPdfSidebar, type PdfDocumentProxy } from './pro-pdf-sidebar';
+import { ProPdfSearchBar, ProPdfToolbar } from './pro-pdf-toolbar';
 
 const PDF_WORKER_URL = '/vendor/pdfjs/pdf.worker.min.mjs';
 const ZOOM_STEP = 0.25;
 const MAX_THUMBNAIL_PAGES = 60;
 
 type PdfJsModule = typeof import('pdfjs-dist');
-type PdfDocumentProxy = Awaited<ReturnType<PdfJsModule['getDocument']>['promise']>;
 type PdfRenderTask = ReturnType<Awaited<ReturnType<PdfDocumentProxy['getPage']>>['render']>;
 
 interface RawOutlineNode {
@@ -101,68 +89,6 @@ function extractTextFromItems(items: readonly unknown[]): string {
     }
   }
   return parts.join(' ');
-}
-
-function PdfThumbnailItem({
-  doc,
-  pageNumber,
-  active,
-  onSelect,
-  pageLabel,
-}: {
-  doc: PdfDocumentProxy;
-  pageNumber: number;
-  active: boolean;
-  onSelect: (page: number) => void;
-  pageLabel: string;
-}) {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-
-  useEffect(() => {
-    let canceled = false;
-    let renderTask: PdfRenderTask | null = null;
-
-    const renderThumb = async () => {
-      try {
-        const page = await doc.getPage(pageNumber);
-        if (canceled) return;
-        const canvas = canvasRef.current;
-        if (!canvas) return;
-        const baseViewport = page.getViewport({ scale: 1 });
-        const targetWidth = 128;
-        const scale = baseViewport.width > 0 ? targetWidth / baseViewport.width : 0.25;
-        const viewport = page.getViewport({ scale });
-        canvas.width = Math.max(1, Math.floor(viewport.width));
-        canvas.height = Math.max(1, Math.floor(viewport.height));
-        const context = canvas.getContext('2d');
-        if (!context) return;
-        renderTask = page.render({ canvasContext: context, viewport });
-        await renderTask.promise;
-      } catch {
-        // Ignore cancellation or transient thumbnail render failures.
-      }
-    };
-
-    void renderThumb();
-    return () => {
-      canceled = true;
-      renderTask?.cancel();
-    };
-  }, [doc, pageNumber]);
-
-  return (
-    <button
-      type="button"
-      className="atelier-pro-pdf__thumb"
-      data-active={active ? 'true' : 'false'}
-      onClick={() => onSelect(pageNumber)}
-      aria-current={active ? 'page' : undefined}
-      aria-label={pageLabel}
-    >
-      <canvas ref={canvasRef} className="atelier-pro-pdf__thumb-canvas" />
-      <span className="atelier-pro-pdf__thumb-num">{pageNumber}</span>
-    </button>
-  );
 }
 
 interface ProPdfPreviewProps {
@@ -473,232 +399,49 @@ export default function ProPdfPreviewAdapter({
 
   return (
     <div ref={rootRef} className="atelier-pro-pdf" tabIndex={-1} onKeyDown={handleRootKeyDown}>
-      <div className="atelier-pro-pdf__toolbar" role="toolbar" aria-label={file.name}>
-        <div className="atelier-pro-pdf__group">
-          <button
-            type="button"
-            className="atelier-pro-btn"
-            data-active={sidebarOpen ? 'true' : 'false'}
-            onClick={() => setSidebarOpen((prev) => !prev)}
-            title={t('preview.pdfSidebar')}
-            aria-label={t('preview.pdfSidebar')}
-            aria-pressed={sidebarOpen}
-          >
-            <PanelLeft size={14} />
-          </button>
-          <span className="atelier-pro-divider" aria-hidden="true" />
-          <button
-            type="button"
-            className="atelier-pro-btn"
-            onClick={() => goToPage(currentPage - 1)}
-            disabled={currentPage <= 1 || totalPages <= 0}
-            title={t('common.previous')}
-            aria-label={t('common.previous')}
-          >
-            <ChevronLeft size={14} />
-          </button>
-          <form className="atelier-pro-pdf__page-form" onSubmit={handlePageSubmit}>
-            <Input
-              type="text"
-              inputMode="numeric"
-              className="atelier-pro-pdf__page-input"
-              value={pageInput}
-              onChange={(event) => setPageInput(event.target.value)}
-              onBlur={handlePageSubmit}
-              aria-label={t('preview.pdfPageNumber')}
-              disabled={totalPages <= 0}
-            />
-            <span className="atelier-pro-pdf__page-total">/ {totalPages || 0}</span>
-          </form>
-          <button
-            type="button"
-            className="atelier-pro-btn"
-            onClick={() => goToPage(currentPage + 1)}
-            disabled={currentPage >= totalPages || totalPages <= 0}
-            title={t('common.next')}
-            aria-label={t('common.next')}
-          >
-            <ChevronRight size={14} />
-          </button>
-        </div>
-
-        <div className="atelier-pro-pdf__group">
-          <button
-            type="button"
-            className="atelier-pro-btn"
-            onClick={() => setZoom((z) => clampPdfZoom(z - ZOOM_STEP))}
-            title={t('preview.zoomOut')}
-            aria-label={t('preview.zoomOut')}
-          >
-            <ZoomOut size={14} />
-          </button>
-          <span className="atelier-pro-image__zoom-readout">{Math.round(zoom * 100)}%</span>
-          <button
-            type="button"
-            className="atelier-pro-btn"
-            onClick={() => setZoom((z) => clampPdfZoom(z + ZOOM_STEP))}
-            title={t('preview.zoomIn')}
-            aria-label={t('preview.zoomIn')}
-          >
-            <ZoomIn size={14} />
-          </button>
-          <button
-            type="button"
-            className="atelier-pro-btn"
-            onClick={() => void handleFitWidth()}
-            title={t('preview.pdfFitWidth')}
-            aria-label={t('preview.pdfFitWidth')}
-          >
-            <Maximize2 size={14} />
-          </button>
-          <span className="atelier-pro-divider" aria-hidden="true" />
-          <button
-            type="button"
-            className="atelier-pro-btn"
-            data-active={searchOpen ? 'true' : 'false'}
-            onClick={() => (searchOpen ? setSearchOpen(false) : openSearch())}
-            title={t('preview.pdfSearch')}
-            aria-label={t('preview.pdfSearch')}
-            aria-pressed={searchOpen}
-          >
-            <Search size={14} />
-          </button>
-        </div>
-      </div>
+      <ProPdfToolbar
+        fileName={file.name}
+        sidebarOpen={sidebarOpen}
+        onToggleSidebar={() => setSidebarOpen((prev) => !prev)}
+        currentPage={currentPage}
+        totalPages={totalPages}
+        pageInput={pageInput}
+        onPageInputChange={setPageInput}
+        onPageSubmit={handlePageSubmit}
+        onGoToPage={goToPage}
+        zoom={zoom}
+        onZoomOut={() => setZoom((z) => clampPdfZoom(z - ZOOM_STEP))}
+        onZoomIn={() => setZoom((z) => clampPdfZoom(z + ZOOM_STEP))}
+        onFitWidth={() => void handleFitWidth()}
+        searchOpen={searchOpen}
+        onToggleSearch={() => (searchOpen ? setSearchOpen(false) : openSearch())}
+      />
 
       {searchOpen && (
-        <div className="atelier-pro-pdf__searchbar">
-          <Search size={13} className="atelier-pro-pdf__search-icon" aria-hidden="true" />
-          <Input
-            ref={searchInputRef}
-            type="search"
-            className="atelier-pro-pdf__search-input"
-            value={searchQuery}
-            onChange={(event) => setSearchQuery(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
-                event.preventDefault();
-                stepSearchMatch(event.shiftKey ? -1 : 1);
-              }
-            }}
-            placeholder={t('preview.pdfSearchPlaceholder')}
-            aria-label={t('preview.pdfSearch')}
-          />
-          <span className="atelier-pro-pdf__search-status">
-            {searchIndexing
-              ? t('common.loading')
-              : searchQuery.trim()
-                ? searchMatches.length > 0
-                  ? `${activeMatchIndex + 1} / ${searchMatches.length}`
-                  : t('preview.pdfNoMatches')
-                : ''}
-          </span>
-          <button
-            type="button"
-            className="atelier-pro-btn"
-            onClick={() => stepSearchMatch(-1)}
-            disabled={searchMatches.length === 0}
-            aria-label={t('common.previous')}
-          >
-            <ChevronLeft size={14} />
-          </button>
-          <button
-            type="button"
-            className="atelier-pro-btn"
-            onClick={() => stepSearchMatch(1)}
-            disabled={searchMatches.length === 0}
-            aria-label={t('common.next')}
-          >
-            <ChevronRight size={14} />
-          </button>
-          <button
-            type="button"
-            className="atelier-pro-btn"
-            onClick={() => setSearchOpen(false)}
-            aria-label={t('artifact.closePreview')}
-          >
-            <X size={14} />
-          </button>
-          {activeMatch && (
-            <div className="atelier-pro-pdf__search-snippet" title={activeMatch.snippet}>
-              {`#${activeMatch.pageNumber}: ${activeMatch.snippet}`}
-            </div>
-          )}
-        </div>
+        <ProPdfSearchBar
+          searchInputRef={searchInputRef}
+          searchQuery={searchQuery}
+          onSearchQueryChange={setSearchQuery}
+          searchIndexing={searchIndexing}
+          matchCount={searchMatches.length}
+          activeMatchIndex={activeMatchIndex}
+          activeMatch={activeMatch}
+          onStepMatch={stepSearchMatch}
+          onClose={() => setSearchOpen(false)}
+        />
       )}
 
       <div className="atelier-pro-pdf__body">
         {sidebarOpen && (
-          <aside className="atelier-pro-pdf__sidebar" aria-label={t('preview.pdfSidebar')}>
-            <div className="atelier-pro-pdf__sidebar-tabs" role="tablist">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={sidebarTab === 'outline'}
-                className="atelier-pro-pdf__sidebar-tab"
-                data-active={sidebarTab === 'outline' ? 'true' : 'false'}
-                onClick={() => setSidebarTab('outline')}
-              >
-                <ListTree size={13} />
-                <span>{t('preview.pdfOutline')}</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={sidebarTab === 'thumbnails'}
-                className="atelier-pro-pdf__sidebar-tab"
-                data-active={sidebarTab === 'thumbnails' ? 'true' : 'false'}
-                onClick={() => setSidebarTab('thumbnails')}
-              >
-                <LayoutGrid size={13} />
-                <span>{t('preview.pdfThumbnails')}</span>
-              </button>
-            </div>
-            <div className="atelier-pro-pdf__sidebar-content">
-              {sidebarTab === 'outline' ? (
-                outline.length > 0 ? (
-                  <ul className="atelier-pro-pdf__outline-list">
-                    {outline.map((item, idx) => (
-                      <li key={`${item.title}-${idx}`}>
-                        <button
-                          type="button"
-                          className="atelier-pro-pdf__outline-item"
-                          style={{ paddingInlineStart: `${10 + Math.min(item.depth, 4) * 14}px` }}
-                          disabled={item.pageNumber === null}
-                          data-active={item.pageNumber === currentPage ? 'true' : 'false'}
-                          onClick={() => {
-                            if (item.pageNumber !== null) {
-                              goToPage(item.pageNumber);
-                            }
-                          }}
-                        >
-                          <span className="atelier-pro-pdf__outline-title">{item.title}</span>
-                          {item.pageNumber !== null && (
-                            <span className="atelier-pro-pdf__outline-page">{item.pageNumber}</span>
-                          )}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <div className="atelier-pro-pdf__sidebar-empty">{t('preview.pdfNoOutline')}</div>
-                )
-              ) : doc ? (
-                <div className="atelier-pro-pdf__thumbs">
-                  {thumbnailPages.map((pageNum) => (
-                    <PdfThumbnailItem
-                      key={pageNum}
-                      doc={doc}
-                      pageNumber={pageNum}
-                      active={pageNum === currentPage}
-                      onSelect={goToPage}
-                      pageLabel={`${t('preview.pdfPageNumber')} ${pageNum}`}
-                    />
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          </aside>
+          <ProPdfSidebar
+            doc={doc}
+            sidebarTab={sidebarTab}
+            onSidebarTabChange={setSidebarTab}
+            outline={outline}
+            thumbnailPages={thumbnailPages}
+            currentPage={currentPage}
+            onGoToPage={goToPage}
+          />
         )}
 
         <div ref={stageRef} className="atelier-pro-pdf__stage">

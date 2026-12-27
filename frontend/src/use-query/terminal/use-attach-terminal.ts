@@ -12,12 +12,14 @@ export async function requestTerminalAttachment(
   terminal: Pick<TerminalRecord, 'runtimeId' | 'sessionId' | 'terminalId'>,
   signal?: AbortSignal,
 ) {
-  const ticket = terminalTicketResponseSchema.parse(
-    await api(`${terminalUrl(terminal.sessionId, terminal.terminalId)}/attach-ticket`, {
+  const ticket = await api(
+    `${terminalUrl(terminal.sessionId, terminal.terminalId)}/attach-ticket`,
+    {
       method: 'POST',
       body: { runtimeId: terminal.runtimeId },
       signal,
-    }),
+      schema: terminalTicketResponseSchema,
+    },
   );
   if (ticket.runtimeId !== terminal.runtimeId)
     throw new ApiError('Terminal runtime changed', 409, 'TERMINAL_RUNTIME_CHANGED');

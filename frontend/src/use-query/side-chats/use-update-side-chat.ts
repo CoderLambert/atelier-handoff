@@ -12,12 +12,11 @@ export function useUpdateSideChat(parentId: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: async ({ childId, mode }: { childId: string; mode: SideChatMode }) =>
-      sideChatReceiptSchema.parse(
-        await api(sideChatUrl(parentId, childId), {
-          method: 'PATCH',
-          body: updateSideChatSchema.parse({ mode }),
-        }),
-      ),
+      await api(sideChatUrl(parentId, childId), {
+        method: 'PATCH',
+        body: updateSideChatSchema.parse({ mode }),
+        schema: sideChatReceiptSchema,
+      }),
     onSuccess: ({ thread }) =>
       refreshSideChatList(
         client,

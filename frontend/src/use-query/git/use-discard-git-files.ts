@@ -12,9 +12,11 @@ export function useDiscardGitFiles(projectId: string, treeId: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: async (body: GitFileDiscardRequest) =>
-      gitFileIndexReceipt.parse(
-        await api(gitTreeUrl(projectId, treeId) + '/file-discard', { method: 'POST', body }),
-      ),
+      await api(gitTreeUrl(projectId, treeId) + '/file-discard', {
+        method: 'POST',
+        body,
+        schema: gitFileIndexReceipt,
+      }),
     onSettled: async () => {
       await Promise.all([
         client.invalidateQueries({ queryKey: gitKeys.files(projectId, treeId) }),

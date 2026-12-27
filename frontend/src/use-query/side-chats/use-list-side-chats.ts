@@ -14,11 +14,9 @@ export function listSideChatsOptions(parentId?: string, projectId?: string) {
     enabled: Boolean(parentId),
     queryFn: async ({ signal }) =>
       parentId
-        ? sideChatListSchema.parse(
-            await api(
-              `${sideChatUrl(parentId)}${projectId ? `?${new URLSearchParams({ projectId })}` : ''}`,
-              { signal },
-            ),
+        ? await api(
+            `${sideChatUrl(parentId)}${projectId ? `?${new URLSearchParams({ projectId })}` : ''}`,
+            { signal, schema: sideChatListSchema },
           )
         : { threads: [] },
   });

@@ -13,12 +13,11 @@ export function useCloseTerminal() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: async (terminal: TerminalRecord) => {
-      const result = terminalCloseResponseSchema.parse(
-        await api(terminalUrl(terminal.sessionId, terminal.terminalId), {
-          method: 'DELETE',
-          body: { runtimeId: terminal.runtimeId },
-        }),
-      );
+      const result = await api(terminalUrl(terminal.sessionId, terminal.terminalId), {
+        method: 'DELETE',
+        body: { runtimeId: terminal.runtimeId },
+        schema: terminalCloseResponseSchema,
+      });
       if (result.runtimeId !== terminal.runtimeId || result.terminalId !== terminal.terminalId)
         throw new ApiError('Terminal response changed', 409, 'TERMINAL_RUNTIME_CHANGED');
       return result;

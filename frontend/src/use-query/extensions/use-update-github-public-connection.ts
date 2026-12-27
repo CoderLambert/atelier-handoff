@@ -14,9 +14,11 @@ export function useUpdateGithubPublicConnection() {
     mutationKey: githubConnection.key,
     scope: { id: 'github-public-connection' },
     mutationFn: (connect: boolean) =>
-      api(githubConnection.endpoint, { method: 'PUT', body: { connect } }).then((data) =>
-        githubPublicAuthView.parse(data),
-      ),
+      api(githubConnection.endpoint, {
+        method: 'PUT',
+        body: { connect },
+        schema: githubPublicAuthView,
+      }),
     onSuccess: async (view) => {
       await client.cancelQueries({ queryKey: githubConnection.key });
       client.setQueryData(githubConnection.key, view);

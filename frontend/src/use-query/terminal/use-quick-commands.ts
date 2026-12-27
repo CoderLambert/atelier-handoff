@@ -17,9 +17,10 @@ export function useQuickCommands(projectId: string | null, enabled: boolean) {
   return useQuery({
     queryKey: terminalKeys.quickCommands(projectId),
     queryFn: async ({ signal }) =>
-      quickCommandsListResponseSchema.parse(
-        await api(buildQuickCommandsQueryUrl(projectId), { signal }),
-      ),
+      await api(buildQuickCommandsQueryUrl(projectId), {
+        signal,
+        schema: quickCommandsListResponseSchema,
+      }),
     enabled,
     staleTime: 10_000,
     retry: false,

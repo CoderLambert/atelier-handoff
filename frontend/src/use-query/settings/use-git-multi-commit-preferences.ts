@@ -12,9 +12,10 @@ export function useGitMultiCommitPreferences() {
   return useQuery({
     queryKey: gitMultiCommitPreferencesKey,
     queryFn: async ({ signal }) =>
-      gitMultiCommitPreferences.parse(
-        await api('/api/settings/git-multi-commit-preferences', { signal }),
-      ),
+      await api('/api/settings/git-multi-commit-preferences', {
+        signal,
+        schema: gitMultiCommitPreferences,
+      }),
     staleTime: Infinity,
     retry: false,
   });

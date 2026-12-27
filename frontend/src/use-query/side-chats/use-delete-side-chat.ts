@@ -23,13 +23,12 @@ export function deleteSideChatOptions() {
       childId: string;
       version: string;
     }) =>
-      sessionDeletionStatusSchema.parse(
-        await api(sideChatUrl(parentId, childId), {
-          method: 'DELETE',
-          signal: AbortSignal.timeout(15_000),
-          body: sessionDeletionConfirmSchema.parse({ version }),
-        }),
-      ),
+      await api(sideChatUrl(parentId, childId), {
+        method: 'DELETE',
+        signal: AbortSignal.timeout(15_000),
+        body: sessionDeletionConfirmSchema.parse({ version }),
+        schema: sessionDeletionStatusSchema,
+      }),
   });
 }
 

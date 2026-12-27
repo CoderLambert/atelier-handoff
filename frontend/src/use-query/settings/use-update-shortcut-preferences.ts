@@ -15,9 +15,11 @@ export function useUpdateShortcutPreferences() {
     mutationKey: [...settingsKeys.shortcuts, 'update'],
     scope: { id: 'shortcut-preferences' },
     mutationFn: async (preferences: ShortcutPreferences) =>
-      shortcutPreferencesSchema.parse(
-        await api('/api/settings/shortcuts', { method: 'PATCH', body: preferences }),
-      ),
+      await api('/api/settings/shortcuts', {
+        method: 'PATCH',
+        body: preferences,
+        schema: shortcutPreferencesSchema,
+      }),
     onSuccess: async (preferences) => {
       await client.cancelQueries({ queryKey: settingsKeys.shortcuts, exact: true });
       client.setQueryData(settingsKeys.shortcuts, preferences);

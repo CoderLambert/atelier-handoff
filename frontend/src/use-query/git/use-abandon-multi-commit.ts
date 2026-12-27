@@ -13,12 +13,11 @@ export function useAbandonMultiCommit(projectId: string, treeId: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: async (operationId: string) =>
-      z.strictObject({ operationId: z.uuid(), aborted: z.literal(true) }).parse(
-        await api(gitTreeUrl(projectId, treeId) + '/commit-plan-abandon', {
-          method: 'POST',
-          body: { operationId },
-        }),
-      ),
+      await api(gitTreeUrl(projectId, treeId) + '/commit-plan-abandon', {
+        method: 'POST',
+        body: { operationId },
+        schema: z.strictObject({ operationId: z.uuid(), aborted: z.literal(true) }),
+      }),
     onSettled: () => {
       void client.invalidateQueries({ queryKey: pendingMultiCommitKey(projectId, treeId) });
     },

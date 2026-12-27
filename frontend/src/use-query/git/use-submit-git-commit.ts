@@ -12,9 +12,11 @@ export function useSubmitGitCommit(projectId: string, treeId: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: async (body: GitCommitRequest) =>
-      gitCommitReceipt.parse(
-        await api(gitTreeUrl(projectId, treeId) + '/commit', { method: 'POST', body }),
-      ),
+      await api(gitTreeUrl(projectId, treeId) + '/commit', {
+        method: 'POST',
+        body,
+        schema: gitCommitReceipt,
+      }),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: gitKeys.overview(projectId) });
       void client.invalidateQueries({ queryKey: gitKeys.files(projectId, treeId) });

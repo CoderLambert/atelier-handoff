@@ -16,8 +16,9 @@ export function useGitCommitSummary(projectId: string, treeId: string, enabled: 
     gcTime: 30_000,
     retry: false,
     queryFn: async ({ signal }) =>
-      gitCommitSummary.parse(
-        await api(gitTreeUrl(projectId, treeId) + '/commit-summary', { signal }),
-      ),
+      await api(gitTreeUrl(projectId, treeId) + '/commit-summary', {
+        signal,
+        schema: gitCommitSummary,
+      }),
   });
 }

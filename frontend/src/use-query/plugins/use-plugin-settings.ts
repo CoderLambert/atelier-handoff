@@ -37,7 +37,7 @@ export function usePluginSettings(initial?: {
     queryKey: pluginKeys.settings,
     meta: { refreshOnSseReconnect: true },
     queryFn: async ({ signal }) =>
-      pluginSettingsResponseSchema.parse(await api('/api/settings/plugins', { signal })),
+      await api('/api/settings/plugins', { signal, schema: pluginSettingsResponseSchema }),
     initialData,
     staleTime: Infinity,
     retry: false,

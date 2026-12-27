@@ -14,12 +14,11 @@ import { gitTreeUrl } from './keys';
 export function useReviseMultiCommit(projectId: string, treeId: string) {
   return useMutation({
     mutationFn: async ({ signal, ...body }: MultiCommitRevisionRequest & { signal: AbortSignal }) =>
-      multiCommitRevisionResponse.parse(
-        await api(gitTreeUrl(projectId, treeId) + '/commit-plan-revise', {
-          method: 'POST',
-          body,
-          signal,
-        }),
-      ),
+      await api(gitTreeUrl(projectId, treeId) + '/commit-plan-revise', {
+        method: 'POST',
+        body,
+        signal,
+        schema: multiCommitRevisionResponse,
+      }),
   });
 }

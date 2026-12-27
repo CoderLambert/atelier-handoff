@@ -11,11 +11,10 @@ import { gitTreeUrl } from './keys';
 export function useValidateMultiCommit(projectId: string, treeId: string) {
   return useMutation({
     mutationFn: async (body: MultiCommitValidate) =>
-      multiCommitPreview.parse(
-        await api(gitTreeUrl(projectId, treeId) + '/commit-plan-validate', {
-          method: 'POST',
-          body,
-        }),
-      ),
+      await api(gitTreeUrl(projectId, treeId) + '/commit-plan-validate', {
+        method: 'POST',
+        body,
+        schema: multiCommitPreview,
+      }),
   });
 }

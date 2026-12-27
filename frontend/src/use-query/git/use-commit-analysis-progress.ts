@@ -20,13 +20,14 @@ export function useCommitAnalysisProgress(
     queryKey: gitKeys.analysisProgress(projectId, treeId, input?.analysisId, input?.version),
     queryFn: input
       ? async ({ signal }) =>
-          multiCommitProgressResponse.parse(
-            await api(
-              gitTreeUrl(projectId, treeId) +
-                '/commit-analysis-progress?' +
-                new URLSearchParams(input),
-              { signal: AbortSignal.any([signal, AbortSignal.timeout(4000)]) },
-            ),
+          await api(
+            gitTreeUrl(projectId, treeId) +
+              '/commit-analysis-progress?' +
+              new URLSearchParams(input),
+            {
+              signal: AbortSignal.any([signal, AbortSignal.timeout(4000)]),
+              schema: multiCommitProgressResponse,
+            },
           )
       : skipToken,
     refetchInterval: input ? 900 : false,
