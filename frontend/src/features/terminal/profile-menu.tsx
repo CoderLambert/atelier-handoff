@@ -81,7 +81,7 @@ export function TerminalProfileMenu({
                     />
                   )}
                   <span className="truncate text-xs font-medium">{profile.label}</span>
-                  <span className="ml-auto shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                  <span className="ml-auto shrink-0 rounded bg-muted px-1.5 py-0.5 text-2xs text-muted-foreground">
                     {kindLabel}
                   </span>
                 </Button>

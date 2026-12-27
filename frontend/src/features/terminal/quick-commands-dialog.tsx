@@ -254,7 +254,7 @@ export function QuickCommandsDialog({
                 <p className="text-xs font-medium text-foreground">
                   {t('quickCommands.aiCallableLabel')}
                 </p>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-2xs text-muted-foreground">
                   {t('quickCommands.aiCallableHint')}
                 </p>
               </div>
@@ -274,7 +274,7 @@ export function QuickCommandsDialog({
                     </Badge>
                   )}
                 </div>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-2xs text-muted-foreground">
                   {form.scope === 'project'
                     ? t('quickCommands.confirmProjectForced')
                     : t('quickCommands.confirmBeforeRunHint')}

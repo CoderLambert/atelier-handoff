@@ -16,10 +16,6 @@
     "features/git/styles/workspace-shell.css": 1
   },
   "pluginRawSelect": {},
-  "arbitraryFontSize": {
-    "features/terminal/profile-menu.tsx": 1,
-    "features/terminal/quick-commands-dialog.tsx": 2,
-    "features/terminal/ssh-hosts-menu.tsx": 2
-  },
+  "arbitraryFontSize": {},
   "buttonMissingType": {}
 }
