@@ -1,7 +1,7 @@
 /**
  * @file 显式命名聚合导出 shared/desktop 桌面宿主与渲染层共享契约。
  * @implementation 汇总 browser、ui、clipboard、cloud-sessions、development-restart、files、git、host、icon、local-update 与 shortcuts，零 export *。
- * @updated 2026-12-26T06:12:00-06:00
+ * @updated 2026-12-27T05:23:00-08:00
  */
 export {
   browserDownloadPreviewMaxBytes,
@@ -182,12 +182,16 @@ export {
 } from './git.js';
 
 export {
+  desktopHostAuthorizeLocalPluginDirAckSchema,
+  desktopHostAuthorizeLocalPluginDirSchema,
   desktopHostDeadlines,
   desktopHostHelloSchema,
   desktopHostReplySchema,
   desktopHostSystemResumeSchema,
   desktopHostVersion,
   desktopPairingHeader,
+  type DesktopHostAuthorizeLocalPluginDir,
+  type DesktopHostAuthorizeLocalPluginDirAck,
   type DesktopHostFailure,
   type DesktopHostHello,
   type DesktopHostReply,

@@ -1,7 +1,7 @@
 /**
  * @file 提供工作台原生文件对话框、交付物原子另存、本机定位与诊断导出服务。
  * @implementation 下沉文件对话框、运行时流式限额下载、临时文件原子重命名与诊断快照原子写入逻辑，与 IPC 传输绑定解耦。
- * @updated 2026-12-25T23:30:00-08:00
+ * @updated 2026-12-27T05:23:00-08:00
  */
 import { randomUUID } from 'node:crypto';
 import { access, rename, rm, stat, writeFile } from 'node:fs/promises';
@@ -17,6 +17,9 @@ import { desktopPairingHeader } from '#shared/desktop/host.js';
 import { desktopT } from '../i18n.mjs';
 
 export type NativeFileRuntimeConnection = { origin: string; pairing: string };
+export interface NativeFileActionsOptions {
+  readonly onDirectoryPicked?: (dirPath: string) => Promise<void> | void;
+}
 
 const MAX_ARTIFACT_BYTES = 20 * 1024 * 1024;
 
@@ -73,7 +76,7 @@ async function writeAtomically(
   }
 }
 
-export function createNativeFileActionsService() {
+export function createNativeFileActionsService(options?: NativeFileActionsOptions) {
   const copies = new Map<string, string>();
 
   async function pickDirectory(
@@ -86,7 +89,12 @@ export function createNativeFileActionsService() {
       properties: ['openDirectory'],
     });
     assertCurrentConnection();
-    return result.canceled ? null : (result.filePaths[0] ?? null);
+    const picked = result.canceled ? null : (result.filePaths[0] ?? null);
+    if (picked) {
+      await options?.onDirectoryPicked?.(picked);
+      assertCurrentConnection();
+    }
+    return picked;
   }
 
   async function saveArtifact(

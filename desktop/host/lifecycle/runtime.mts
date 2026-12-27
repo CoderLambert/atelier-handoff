@@ -1,7 +1,7 @@
 /**
  * @file 监督独立的 Node 工作台运行时。
  * @implementation 校验私有握手，传递内置网关，按连接代次清理子进程并向当前运行时发起开发重启探测。
- * @updated 2026-12-05T15:20:00+08:00
+ * @updated 2026-12-27T05:23:00-08:00
  */
 import { fork, spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -9,6 +9,8 @@ import { delimiter, join } from 'node:path';
 import { applyRuntimeProxyEnvironment } from '#shared/providers/proxy-env.js';
 import type { ManagedShuntConnection } from './managed-shunt.mjs';
 import {
+  desktopHostAuthorizeLocalPluginDirAckSchema,
+  desktopHostAuthorizeLocalPluginDirSchema,
   desktopHostDeadlines,
   desktopHostReplySchema,
   desktopHostVersion,
@@ -102,6 +104,39 @@ export class RuntimeSupervisor {
       protocolVersion: desktopHostVersion,
     };
     active.child.send(message, () => undefined);
+  }
+
+  authorizeLocalPluginDirectory(dirPath: string): Promise<boolean> {
+    const child = this.current?.child;
+    if (!child || !this.connected) return Promise.resolve(false);
+    return new Promise((resolve) => {
+      const id = randomUUID();
+      const finish = (ok: boolean) => {
+        clearTimeout(timeout);
+        child.off('message', receive);
+        child.off('disconnect', disconnect);
+        resolve(ok);
+      };
+      const receive = (input: unknown) => {
+        const ack = desktopHostAuthorizeLocalPluginDirAckSchema.safeParse(input);
+        if (ack.success && ack.data.id === id) finish(ack.data.ok && this.owns(child));
+      };
+      const disconnect = () => finish(false);
+      const timeout = setTimeout(disconnect, 2_000);
+      child.on('message', receive);
+      child.once('disconnect', disconnect);
+      child.send(
+        desktopHostAuthorizeLocalPluginDirSchema.parse({
+          protocolVersion: desktopHostVersion,
+          type: 'atelier-host:authorize-local-plugin-dir',
+          id,
+          path: dirPath,
+        }),
+        (error) => {
+          if (error) finish(false);
+        },
+      );
+    });
   }
 
   prepareDevelopmentRestart(): Promise<boolean> {
@@ -213,7 +248,10 @@ export class RuntimeSupervisor {
         child.on('message', (message: unknown) => {
           if (launch.retired || failed) return;
           if (launch.ready) {
-            if (!developmentRestartResult.safeParse(message).success)
+            if (
+              !developmentRestartResult.safeParse(message).success &&
+              !desktopHostAuthorizeLocalPluginDirAckSchema.safeParse(message).success
+            )
               this.onMessage(child, message);
             return;
           }

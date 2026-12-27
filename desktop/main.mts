@@ -1,7 +1,7 @@
 /**
  * @file 管理桌面应用、内置网关及原生操作入口的生命周期。
  * @implementation 保留应用启动、窗口挂载、异常恢复、单实例锁与优雅退出主流程，兼容 macOS 原生菜单、Dock activate 窗口重建与关闭保活。
- * @updated 2026-12-04T20:05:00+08:00
+ * @updated 2026-12-27T05:23:00-08:00
  */
 import { app, type BrowserWindow, type Event as ElectronEvent } from 'electron';
 import { join } from 'node:path';
@@ -54,6 +54,11 @@ const nativeFiles = createNativeFileActions(
   windowHost.getWindow,
   () => runtimeConnection,
   windowHost.isStopping,
+  {
+    onDirectoryPicked: async (dirPath) => {
+      await supervisor.authorizeLocalPluginDirectory(dirPath);
+    },
+  },
 );
 const clipboardActions = createClipboardActions(
   windowHost.getWindow,

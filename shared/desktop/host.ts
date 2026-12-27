@@ -1,7 +1,7 @@
 /**
  * @file 定义桌面宿主与运行时生命周期协议。
- * @implementation 校验私有 IPC 握手、就绪和启动故障，规定配对头与时间上限。
- * @updated 2026-11-20T02:00+08:00
+ * @implementation 校验私有 IPC 握手、就绪、本地插件目录授权和启动故障，规定配对头与时间上限。
+ * @updated 2026-12-27T05:22:00-08:00
  */
 import { z } from 'zod';
 
@@ -34,6 +34,24 @@ export const desktopHostSystemResumeSchema = z.strictObject({
   protocolVersion: z.literal(desktopHostVersion),
   type: z.literal('atelier-host:system-resume'),
 });
+export const desktopHostAuthorizeLocalPluginDirSchema = z.strictObject({
+  protocolVersion: z.literal(desktopHostVersion),
+  type: z.literal('atelier-host:authorize-local-plugin-dir'),
+  id: z.uuid(),
+  path: z.string().min(1).max(4096),
+});
+export const desktopHostAuthorizeLocalPluginDirAckSchema = z.strictObject({
+  protocolVersion: z.literal(desktopHostVersion),
+  type: z.literal('atelier-host:authorize-local-plugin-dir-ack'),
+  id: z.uuid(),
+  ok: z.boolean(),
+});
 export type DesktopHostReply = z.infer<typeof desktopHostReplySchema>;
 export type DesktopHostSystemResume = z.infer<typeof desktopHostSystemResumeSchema>;
+export type DesktopHostAuthorizeLocalPluginDir = z.infer<
+  typeof desktopHostAuthorizeLocalPluginDirSchema
+>;
+export type DesktopHostAuthorizeLocalPluginDirAck = z.infer<
+  typeof desktopHostAuthorizeLocalPluginDirAckSchema
+>;
 export type DesktopHostFailure = Extract<DesktopHostReply, { type: 'atelier-host:failed' }>['code'];
