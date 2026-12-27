@@ -8,15 +8,14 @@ import {
   MAX_OPEN_EDITOR_TABS,
   type EditorTabRevealRange,
   type RecentlyClosedTabEntry,
-} from '../editor-tabs-store';
+} from '../editor-tabs-store.js';
 import {
   MAX_EDITOR_GROUPS,
-  type EditorGroupBranch,
   type EditorGroupLeaf,
   type EditorGroupNode,
   type EditorGroupsState,
   type SplitOrientation,
-} from './types';
+} from './types.js';
 import {
   appendRecentlyClosed,
   buildRevealTarget,
@@ -25,14 +24,13 @@ import {
   findGroupLeaf,
   getActiveGroup,
   listGroupLeaves,
-  mapLeaves,
   normalizeSizes,
   pruneUnusedBuffers,
   removeLeafAndCollapse,
   removePathFromRecentlyClosed,
   resolveValidActiveGroupId,
   updateLeafById,
-} from './tree';
+} from './tree.js';
 
 export function focusGroup(state: EditorGroupsState, groupId: string): EditorGroupsState {
   if (state.activeGroupId === groupId) return state;

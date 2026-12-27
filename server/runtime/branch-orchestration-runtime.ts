@@ -223,6 +223,7 @@ export function createBranchOrchestrationRuntime({
       if (runner && runner.branchOrchestration === mcpHost) {
         runner.branchOrchestration = undefined;
       }
+      service.closeDesignDocWatchers();
       await Promise.all([scheduler.stop(), logStreams.close()]);
     },
   };

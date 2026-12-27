@@ -5,9 +5,9 @@
  */
 
 import { discoverTasks, findDiscoveredTask } from './discovery';
-import { cloneRun, getErrorMessage, isRecord, summarizeRun, tailLines } from './output';
+import { cloneRun, getErrorMessage, isRecord, tailLines } from './output';
 import { startTaskRun, stopTaskRun, waitForRunWithTimeout } from './runner';
-import { drainStream, finishStream, pushToStream } from './stream-queue';
+import { finishStream, pushToStream } from './stream-queue';
 import {
   activeStreams,
   DEFAULT_WAIT_TIMEOUT_MS,
@@ -16,12 +16,8 @@ import {
   PLUGIN_ID,
   runContextsById,
   runHistory,
-  STREAM_WINDOW_BYTES,
-  type DiscoveredTask,
   type RunContext,
   type StreamState,
-  type TaskRun,
-  type TaskSource,
 } from './types';
 
 export async function resolveTaskInput(

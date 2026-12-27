@@ -6,12 +6,7 @@
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
 import type { PluginMessageKey } from '../i18n';
-import {
-  getParentDir,
-  normalizeTreePath,
-  validateEntryName,
-  type VisibleTreeNode,
-} from '../file-tree-navigation';
+import { getParentDir, validateEntryName, type VisibleTreeNode } from '../file-tree-navigation';
 import {
   basename,
   type CodeExplorerActions,
@@ -77,7 +72,6 @@ export function useFileTreeCrud(opts: UseFileTreeCrudOptions) {
     refreshGit,
     focusTreeRow,
     setTab,
-    setFilter,
     setExpanded,
     setDirCache,
     setContextMenu,

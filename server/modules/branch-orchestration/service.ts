@@ -197,6 +197,14 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
         hooks?.onMutation?.(projectId, event.waveId, 'design_doc_drift_detected');
       }
     },
+    onError: (waveId, error) => {
+      const projectId = designDocWatchProjects.get(waveId);
+      if (hooks?.onDesignDocWatchError) {
+        hooks.onDesignDocWatchError(projectId, waveId, error);
+        return;
+      }
+      console.error(`[branch-orchestration] design doc watcher error (wave=${waveId}):`, error);
+    },
   });
 
   const cloudLaunchOps = createCloudLaunchOps({
@@ -344,14 +352,15 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
     if (!wave.designDocPath) {
       throw new AppError('DESIGN_DOC_PATH_MISSING', '当前波次未绑定设计文档路径。', 400);
     }
-    designDocWatchProjects.set(wave.id, projectId);
-    return designDocWatcher.watchWave({
+    const state = designDocWatcher.watchWave({
       waveId: wave.id,
       repoPath,
       baseCommit: wave.baseCommit,
       designDocPath: wave.designDocPath,
       getTasks: () => deps.repo.listTasksByWave(wave.id),
     });
+    designDocWatchProjects.set(wave.id, projectId);
+    return state;
   };
 
   const stopDesignDocWatch = (waveId: string) => {

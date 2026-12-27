@@ -7,27 +7,23 @@ import {
   isTransientExternalTabPath,
   MAX_OPEN_EDITOR_TABS,
   parsePersistedEditorTabs,
-} from '../editor-tabs-store';
+} from '../editor-tabs-store.js';
 import {
   DEFAULT_GROUP_ID,
-  MAX_EDITOR_GROUPS,
   type EditorGroupNode,
   type EditorGroupsState,
   type PersistedEditorGroupsV2,
-  type PersistedGroupBranch,
-  type PersistedGroupLeaf,
   type PersistedGroupNode,
   type SharedFileBuffer,
   type SplitOrientation,
-} from './types';
+} from './types.js';
 import {
   createEmptyBuffer,
-  createEmptyEditorGroupsState,
   getAllOpenPaths,
   listGroupLeaves,
   normalizeSizes,
   resolveValidActiveGroupId,
-} from './tree';
+} from './tree.js';
 
 function serializeNode(node: EditorGroupNode): PersistedGroupNode {
   if (node.kind === 'leaf') {

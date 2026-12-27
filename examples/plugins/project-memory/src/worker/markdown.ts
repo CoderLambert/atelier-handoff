@@ -4,14 +4,8 @@
  * @updated 2026-12-26
  */
 
-import { getStore, normalizeCategory, normalizeTags, sortItems } from './store';
-import {
-  CATEGORY_SET,
-  CATEGORY_TITLES,
-  VALID_CATEGORIES,
-  type MemoryCategory,
-  type MemoryItem,
-} from './types';
+import { getStore, normalizeCategory } from './store';
+import { CATEGORY_TITLES, VALID_CATEGORIES, type MemoryCategory } from './types';
 
 export function renderMarkdownDocument(): string {
   const lines = [

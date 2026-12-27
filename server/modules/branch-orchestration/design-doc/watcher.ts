@@ -163,7 +163,9 @@ export function createDesignDocWatcher(options: DesignDocWatcherOptions = {}) {
     fsWatcher.on('add', onFileChange);
     fsWatcher.on('unlink', onFileChange);
     fsWatcher.on('error', (error) => {
-      options.onError?.(input.waveId, error);
+      if (!entry.closed) {
+        options.onError?.(input.waveId, error);
+      }
     });
 
     entries.set(input.waveId, entry);

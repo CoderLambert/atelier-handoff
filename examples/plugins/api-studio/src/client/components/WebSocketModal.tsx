@@ -7,20 +7,15 @@ import { StudioSelect } from './StudioSelect.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
 import {
-  Activity,
   ArrowDownLeft,
   ArrowUpRight,
   BookmarkPlus,
   Check,
-  ChevronDown,
-  ChevronRight,
   Copy,
   Download,
   Info,
   Plug,
   PlugZap,
-  Plus,
-  RefreshCw,
   Search,
   Send,
   Sparkles,
@@ -36,9 +31,7 @@ import type {
   KeyValueRow,
   WsFrameRecord,
   WsHeartbeatConfig,
-  WsHeartbeatMode,
   WsReconnectConfig,
-  WsSavedSession,
 } from '../../shared/types.js';
 import type { StudioMessageKey } from '../i18n.js';
 import type { ApiStudioStoreController, ApiStudioStoreState } from '../store.js';
@@ -75,8 +68,6 @@ const DEFAULT_RECONNECT: WsReconnectConfig = {
 import {
   formatBytes,
   formatTimeMs,
-  makeHeaderRow,
-  parsePositiveInt,
   triggerFileDownload,
   tryPrettyJson,
   type SavedSessionOption,

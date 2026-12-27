@@ -48,7 +48,7 @@ export function RequestBodyPanel({
   setGqlExplorerOpen,
   makeRowId,
 }: RequestBodyPanelProps): React.ReactElement {
-  const { Button, Input } = ui;
+  const { Input } = ui;
   const readFileAsBase64 = (
     file: File,
     onLoaded: (meta: {

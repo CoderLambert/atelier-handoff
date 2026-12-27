@@ -4,16 +4,7 @@
  * @updated 2026-12-26T19:52:00-08:00
  */
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  ArrowLeft,
-  ArrowRight,
-  Check,
-  CloudDownload,
-  Globe,
-  Library,
-  RefreshCw,
-  Upload,
-} from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, CloudDownload, Globe, Library, Upload } from 'lucide-react';
 import type { ImportPreviewResult } from '../../store.js';
 import type { StudioModalSharedProps } from './types.js';
 
@@ -26,7 +17,7 @@ export function ImportSpecModal({
   close,
   renderModalShell,
 }: StudioModalSharedProps): React.ReactElement {
-  const { Button, Input, Badge } = ui;
+  const { Button } = ui;
   const [importText, setImportText] = useState('');
   const [importUrl, setImportUrl] = useState('');
   const [importBusy, setImportBusy] = useState(false);
@@ -123,6 +114,7 @@ export function ImportSpecModal({
 
   const handleConfirmMerge = async () => {
     if (!importPreview || selectedDiffKeys.size === 0 || importBusy) return;
+    const reqId = ++previewReqIdRef.current;
     setImportBusy(true);
     try {
       const res = await actions.importRawText(
@@ -130,18 +122,22 @@ export function ImportSpecModal({
         importPreview.origin,
         Array.from(selectedDiffKeys),
       );
+      if (reqId !== previewReqIdRef.current) return;
       sdk.ui.toast({ message: res.message, tone: 'success', durationMs: 3000 });
       setImportPreview(null);
       setImportUrl('');
       setImportText('');
       close();
     } catch (err) {
+      if (reqId !== previewReqIdRef.current) return;
       sdk.ui.toast({
         message: err instanceof Error ? err.message : String(err),
         tone: 'error',
       });
     } finally {
-      setImportBusy(false);
+      if (reqId === previewReqIdRef.current) {
+        setImportBusy(false);
+      }
     }
   };
 

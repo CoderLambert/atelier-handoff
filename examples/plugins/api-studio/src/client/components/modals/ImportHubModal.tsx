@@ -4,17 +4,7 @@
  * @updated 2026-12-26T19:52:00-08:00
  */
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  ArrowRight,
-  Check,
-  CloudDownload,
-  Globe,
-  Library,
-  RefreshCw,
-  Search,
-  ShieldCheck,
-  X,
-} from 'lucide-react';
+import { Check, CloudDownload, Globe, Search, X } from 'lucide-react';
 import {
   API_HUB_CATEGORIES,
   API_HUB_TEMPLATES,
@@ -34,7 +24,7 @@ export function ImportHubModal({
   close,
   renderModalShell,
 }: StudioModalSharedProps): React.ReactElement {
-  const { Button, Input, Badge } = ui;
+  const { Button } = ui;
   const [hubQuery, setHubQuery] = useState('');
   const [hubCategory, setHubCategory] = useState<ApiHubCategory>('all');
   const [hubImportingKey, setHubImportingKey] = useState<string | null>(null);

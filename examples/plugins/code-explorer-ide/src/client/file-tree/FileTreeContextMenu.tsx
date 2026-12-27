@@ -4,7 +4,7 @@
  * @updated 2026-12-26
  */
 
-import type { MutableRefObject, RefObject } from 'react';
+import type { RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
 import {
@@ -43,7 +43,6 @@ import {
   copyText,
   PLUGIN_ID,
   type CodeExplorerActions,
-  type CopyPathResponse,
   type DirEntry,
   type GitStatusFile,
 } from '../types';

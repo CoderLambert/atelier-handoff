@@ -3,47 +3,15 @@
  * @implementation 遵循 DESIGN.md Operate 模式与 WAI-ARIA tree/tablist 规范，通过受控行内编辑与 Portal 弹层实现零原生弹窗 CRUD，并同步多标签与置顶状态。
  * @updated 2026-12-26
  */
-import type {
-  ComponentType,
-  DragEvent as ReactDragEvent,
-  KeyboardEvent as ReactKeyboardEvent,
-  MouseEvent as ReactMouseEvent,
-} from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import type {
-  AtelierHostDiffBlockProps,
-  AtelierHostSDK,
-  PluginSlotRenderProps,
-} from '@atelier/plugin-sdk';
 import {
-  AlertTriangle,
-  ArrowLeftRight,
-  ChevronDown,
-  ChevronRight,
   ChevronsDownUp,
-  ClipboardPaste,
-  Copy,
-  CopyPlus,
   Crosshair,
-  FileCode2,
-  FileDiff,
   FilePlus2,
-  FileType,
-  Folder,
-  FolderOpen,
   FolderPlus,
-  FolderSearch,
-  MessageSquarePlus,
-  Pencil,
-  Pin,
-  Play,
   RefreshCw,
-  Scissors,
   Search,
-  Sparkles,
-  Terminal,
-  Trash2,
   X,
 } from 'lucide-react';
 import { aggregateDiagnosticsByTreePath } from './diagnostics-tree-counts';
@@ -53,45 +21,20 @@ import { TimelinePanel } from './TimelinePanel';
 import {
   flattenVisibleTree,
   getAncestorDirs,
-  getParentDir,
   normalizeTreePath,
   resolveTreeKeyAction,
-  validateEntryName,
 } from './file-tree-navigation';
 import {
-  buildDuplicateName,
-  buildFolderIncludeGlob,
   canPasteIntoTarget,
   resolvePasteDestinationDir,
   type FileTreeClipboardEntry,
 } from './file-tree-context-actions';
 import {
-  buildBatchChatPromptInstruction,
-  buildRunTestCommand,
-  buildUnifiedFileDiff,
-  canDropTreeNodes,
-  filterMinimalBatchTargets,
-  isTestFilePath,
-  resolveDropDestinationDir,
-  resolveTreeSelection,
-} from './file-tree-enhancements';
-import {
-  basename,
-  copyText,
-  fileAccentClass,
-  gitStatusBadge,
   PLUGIN_ID,
-  type CodeExplorerActions,
-  type CopyPathResponse,
-  type CreateDirResponse,
-  type CreateFileResponse,
-  type DeletePathResponse,
   type DirEntry,
   type GitStatusFile,
   type GitStatusResponse,
   type ListDirResponse,
-  type ReadFileResponse,
-  type RenamePathResponse,
 } from './types';
 import { FileTreeCompareModal } from './file-tree/FileTreeCompareModal';
 import { useFileTreeClipboard } from './file-tree/useFileTreeClipboard';
@@ -102,8 +45,6 @@ import { FileTreeContextMenu } from './file-tree/FileTreeContextMenu';
 import { FileTreeList } from './file-tree/FileTreeList';
 import { PinnedFilesList } from './file-tree/PinnedFilesList';
 import {
-  MAX_DROPPED_FILE_BYTES,
-  TREE_DRAG_MIME,
   type CompareModalState,
   type ContextMenuState,
   type FileTreeSidebarProps,

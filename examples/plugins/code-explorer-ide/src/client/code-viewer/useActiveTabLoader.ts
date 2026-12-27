@@ -15,12 +15,7 @@ import type { EditorTabEntry } from '../editor-tabs-store';
 import { isOversizedMediaFile, type classifyEditorFile } from '../media-preview-utils';
 import type { PluginMessageKey } from '../i18n';
 import type { EditorTabsActions, FileStatResponse, ReadFileResponse } from '../types';
-import {
-  isDependencyReadOnlyPath,
-  isNotFoundFileError,
-  type ConflictState,
-  type PendingHistoryNav,
-} from './types';
+import { isNotFoundFileError, type ConflictState, type PendingHistoryNav } from './types';
 
 export interface UseActiveTabLoaderOptions {
   readonly projectId: string | null;
@@ -66,11 +61,6 @@ export function useActiveTabLoader(opts: UseActiveTabLoaderOptions): void {
     sdk,
     editorTabs,
     filePath,
-    activeTab,
-    paramPath,
-    paramHighlightLine,
-    paramHighlightColumn,
-    refreshSeq,
     reloadNonce,
     isMediaPreviewActive,
     isCustomViewerActive,

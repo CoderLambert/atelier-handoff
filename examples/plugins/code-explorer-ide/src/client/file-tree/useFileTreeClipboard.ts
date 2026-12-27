@@ -19,11 +19,7 @@ import {
   resolvePasteDestinationDir,
   type FileTreeClipboardEntry,
 } from '../file-tree-context-actions';
-import {
-  canDropTreeNodes,
-  filterMinimalBatchTargets,
-  resolveDropDestinationDir,
-} from '../file-tree-enhancements';
+import { canDropTreeNodes, filterMinimalBatchTargets } from '../file-tree-enhancements';
 import {
   basename,
   type CodeExplorerActions,
@@ -80,7 +76,6 @@ export function useFileTreeClipboard(opts: UseFileTreeClipboardOptions) {
     dirCacheRef,
     refreshGenRef,
     dragPathsRef,
-    lastTriggerPathRef,
     selectionAnchorRef,
     fetchDir,
     refreshGit,
@@ -90,7 +85,6 @@ export function useFileTreeClipboard(opts: UseFileTreeClipboardOptions) {
     setSelectedPaths,
     setDropTargetDir,
     setExpanded,
-    setDirCache,
     setPendingConfirm,
     setConfirmError,
     setMutating,
@@ -410,6 +404,7 @@ export function useFileTreeClipboard(opts: UseFileTreeClipboardOptions) {
       setContextMenu(null);
       const destDir = resolvePasteDestinationDir(targetPath, isDirectory);
       if (!clipboard || !canPasteIntoTarget(clipboard, destDir) || mutating) return;
+      const gen = refreshGenRef.current;
       setMutating(true);
       try {
         const sourceName = basename(clipboard.path);
@@ -419,17 +414,20 @@ export function useFileTreeClipboard(opts: UseFileTreeClipboardOptions) {
           clipboard.isDirectory,
           true,
         );
+        if (refreshGenRef.current !== gen) return;
         if (clipboard.mode === 'cut') {
           await sdk.worker.call<RenamePathResponse>(
             'fs.rename',
             { fromPath: clipboard.path, toPath: destPath },
             { projectId },
           );
+          if (refreshGenRef.current !== gen) return;
           editorTabs.renamePath(clipboard.path, destPath);
           actions.renamePinnedPath(projectId, clipboard.path, destPath);
           const sourceParent = getParentDir(clipboard.path);
           setClipboard(null);
           await Promise.all([fetchDir(sourceParent), fetchDir(destDir), refreshGit()]);
+          if (refreshGenRef.current !== gen) return;
           sdk.ui.toast({
             message: t('explorer.toastMoved', { path: destPath }),
             tone: 'success',
@@ -441,7 +439,9 @@ export function useFileTreeClipboard(opts: UseFileTreeClipboardOptions) {
             { fromPath: clipboard.path, toPath: destPath },
             { projectId },
           );
+          if (refreshGenRef.current !== gen) return;
           await Promise.all([fetchDir(destDir), refreshGit()]);
+          if (refreshGenRef.current !== gen) return;
           sdk.ui.toast({
             message: t('explorer.toastPasted', { name: basename(destPath) }),
             tone: 'success',
@@ -457,13 +457,16 @@ export function useFileTreeClipboard(opts: UseFileTreeClipboardOptions) {
         }
         focusTreeRow(destPath);
       } catch (err) {
+        if (refreshGenRef.current !== gen) return;
         sdk.ui.toast({
           message: err instanceof Error ? err.message : 'Paste failed.',
           tone: 'error',
           durationMs: 2800,
         });
       } finally {
-        setMutating(false);
+        if (refreshGenRef.current === gen) {
+          setMutating(false);
+        }
       }
     },
     [
@@ -486,6 +489,7 @@ export function useFileTreeClipboard(opts: UseFileTreeClipboardOptions) {
       setContextMenu(null);
       const clean = normalizeTreePath(targetPath);
       if (!clean || mutating) return;
+      const gen = refreshGenRef.current;
       setMutating(true);
       try {
         const parentDir = getParentDir(clean);
@@ -495,12 +499,15 @@ export function useFileTreeClipboard(opts: UseFileTreeClipboardOptions) {
           isDirectory,
           false,
         );
+        if (refreshGenRef.current !== gen) return;
         await sdk.worker.call<CopyPathResponse>(
           'fs.copy',
           { fromPath: clean, toPath: destPath },
           { projectId },
         );
+        if (refreshGenRef.current !== gen) return;
         await Promise.all([fetchDir(parentDir), refreshGit()]);
+        if (refreshGenRef.current !== gen) return;
         sdk.ui.toast({
           message: t('explorer.toastDuplicated', { name: basename(destPath) }),
           tone: 'success',
@@ -511,13 +518,16 @@ export function useFileTreeClipboard(opts: UseFileTreeClipboardOptions) {
           actions.openFileSurface(destPath, undefined, undefined, projectId);
         }
       } catch (err) {
+        if (refreshGenRef.current !== gen) return;
         sdk.ui.toast({
           message: err instanceof Error ? err.message : 'Duplicate failed.',
           tone: 'error',
           durationMs: 2800,
         });
       } finally {
-        setMutating(false);
+        if (refreshGenRef.current === gen) {
+          setMutating(false);
+        }
       }
     },
     [

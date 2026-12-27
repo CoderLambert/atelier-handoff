@@ -27,7 +27,7 @@ import { createDiagnosticsRuntime } from './runtime/diagnostics-channel';
 import { createEditorGroupsRuntime } from './runtime/editor-groups-runtime';
 import { injectStyles } from './runtime/styles-injector';
 import { createWorkspacePanelsRuntime } from './runtime/workspace-panels-runtime';
-import { CODE_EDITOR_RESOURCE_KEY, PLUGIN_ID, type CodeExplorerActions } from './types';
+import { CODE_EDITOR_RESOURCE_KEY, type CodeExplorerActions } from './types';
 import { WorkspaceSearchSurface } from './WorkspaceSearchSurface';
 
 let cleanupStyles: (() => void) | null = null;

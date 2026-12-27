@@ -18,7 +18,6 @@ import {
   FilePlus2,
   Folder,
   FolderOpen,
-  FolderPlus,
   Pencil,
   Pin,
   X,

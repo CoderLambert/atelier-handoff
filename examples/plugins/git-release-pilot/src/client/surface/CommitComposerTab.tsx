@@ -5,14 +5,14 @@
  */
 
 import type { ComponentType, FormEvent } from 'react';
-import { Check, CheckCircle2, FileDiff, GitCommitHorizontal, Rocket } from 'lucide-react';
+import { CheckCircle2, FileDiff, Rocket } from 'lucide-react';
 import type {
   AtelierHostButtonProps,
   AtelierHostDiffBlockProps,
   AtelierHostInputProps,
 } from '@atelier/plugin-sdk';
 import { COMMIT_TYPES, gitStatusBadge } from '../format';
-import type { CommitTypeKey, GitFileStatus, GitOverviewResult } from '../types';
+import type { CommitTypeKey, GitFileStatus } from '../types';
 
 export interface CommitComposerTabProps {
   readonly Button: ComponentType<AtelierHostButtonProps>;

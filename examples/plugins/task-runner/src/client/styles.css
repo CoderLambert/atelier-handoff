@@ -151,18 +151,3 @@
 [data-plugin-id='community.task-runner'] .tr-history-row-meta {
   font-variant-numeric: tabular-nums;
 }
-
-@media (prefers-reduced-motion: reduce) {
-  [data-plugin-id='community.task-runner'] .tr-spin {
-    animation: none;
-  }
-
-  [data-plugin-id='community.task-runner'] .tr-tab-btn,
-  [data-plugin-id='community.task-runner'] .tr-filter-chip,
-  [data-plugin-id='community.task-runner'] .tr-task-row,
-  [data-plugin-id='community.task-runner'] .tr-row-icon-btn,
-  [data-plugin-id='community.task-runner'] .tr-history-row,
-  [data-plugin-id='community.task-runner'] .tr-status-btn {
-    transition: none;
-  }
-}

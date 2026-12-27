@@ -41,7 +41,7 @@ export function MemoryStudioSurface({
   onSaveMemory,
   onDeleteMemory,
 }: MemoryStudioSurfaceProps) {
-  const { Button, Badge, Input, Switch } = ui;
+  const { Button, Input, Switch } = ui;
 
   const [search, setSearch] = useState('');
   const [activeCategory, setActiveCategory] = useState<MemoryFilterCategory>('all');

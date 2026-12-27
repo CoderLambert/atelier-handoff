@@ -8,7 +8,6 @@ import { getStore, sortItems } from './store';
 import {
   CATEGORY_PRIORITY,
   CATEGORY_SET,
-  CATEGORY_TITLES,
   MAX_PROMPT_CONTEXT_CHARS,
   STOPWORDS,
   type MemoryItem,

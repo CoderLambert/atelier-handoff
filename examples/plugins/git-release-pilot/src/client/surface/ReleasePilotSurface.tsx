@@ -8,13 +8,10 @@ import type { ComponentType, FormEvent } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  CheckCircle2,
   ExternalLink,
-  FileDiff,
   GitBranch,
   GitCommitHorizontal,
   RefreshCw,
-  Rocket,
   Tag,
 } from 'lucide-react';
 import type {

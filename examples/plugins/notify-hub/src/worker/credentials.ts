@@ -9,7 +9,6 @@ import { validateRequestUrlSafety } from '@atelier/plugin-sdk/worker';
 import {
   bridge,
   configState,
-  PLUGIN_ID,
   VALID_PROVIDERS,
   type ChannelConfig,
   type NotifyProvider,

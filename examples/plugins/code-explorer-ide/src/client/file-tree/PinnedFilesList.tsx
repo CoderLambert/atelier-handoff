@@ -4,17 +4,11 @@
  * @updated 2026-12-26
  */
 
-import { FileCode2, Pin, Sparkles, X } from 'lucide-react';
+import { FileCode2, X } from 'lucide-react';
 import type { AiTouchedFileEntry } from '../types';
 import { usePluginI18n } from '../i18n';
 import { getParentDir } from '../file-tree-navigation';
-import {
-  basename,
-  fileAccentClass,
-  gitStatusBadge,
-  type CodeExplorerActions,
-  type GitStatusFile,
-} from '../types';
+import { basename, fileAccentClass, type CodeExplorerActions, type GitStatusFile } from '../types';
 
 export interface PinnedFilesListProps {
   readonly filteredPinned: readonly string[];

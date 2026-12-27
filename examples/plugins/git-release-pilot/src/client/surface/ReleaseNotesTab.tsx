@@ -5,14 +5,13 @@
  */
 
 import type { ComponentType } from 'react';
-import { Check, Copy, FileText, RefreshCw, Save } from 'lucide-react';
+import { Check, Copy, FileText, Save } from 'lucide-react';
 import type {
   AtelierHostBadgeProps,
   AtelierHostButtonProps,
   AtelierHostInputProps,
 } from '@atelier/plugin-sdk';
 import { COMMIT_LIMIT_OPTIONS } from '../format';
-import type { ChangelogPreviewResult } from '../types';
 
 export interface ReleaseNotesTabProps {
   readonly Badge: ComponentType<AtelierHostBadgeProps>;
