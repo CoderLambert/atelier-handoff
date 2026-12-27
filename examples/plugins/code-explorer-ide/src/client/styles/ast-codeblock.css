@@ -1,20 +1,33 @@
 /**
  * @file examples/plugins/code-explorer-ide/src/client/styles/ast-codeblock.css
- * @implementation AST 规则正反例、YAML 与命中样本的语法高亮代码展示块样式（纯 --ui-* 语义主题令牌，零硬编码 Hex 色值）。
- * @updated 2026-12-27T12:44:00-08:00
+ * @implementation AST 规则语法高亮代码块与可编辑代码输入框样式（使用 CSS light-dark 与 --ui-syntax-* 语义令牌，亮暗双主题高对比度且零硬编码 Hex 色值）。
+ * @updated 2026-12-27T12:55:00-08:00
  */
 
-/* Syntax-Highlighted Code Block (Zero Hardcoded Hex) */
+/* Vibrant Dual-Theme Syntax Palette (Zero Hardcoded Hex) */
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-codeblock,
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-editor-shell {
+  --ce-syn-keyword: var(--ui-syntax-keyword, light-dark(hsl(265 65% 46%), hsl(270 90% 76%)));
+  --ce-syn-key: var(--ui-syntax-key, light-dark(hsl(214 82% 36%), hsl(208 92% 72%)));
+  --ce-syn-string: var(--ui-syntax-string, light-dark(hsl(154 72% 28%), hsl(136 62% 68%)));
+  --ce-syn-number: var(--ui-syntax-number, light-dark(hsl(24 88% 38%), hsl(30 92% 68%)));
+  --ce-syn-func: var(--ui-syntax-func, light-dark(hsl(236 68% 46%), hsl(232 90% 78%)));
+  --ce-syn-tag: var(--ui-syntax-tag, light-dark(hsl(352 72% 44%), hsl(4 88% 72%)));
+  --ce-syn-metavar: var(--ui-syntax-metavar, light-dark(hsl(22 86% 36%), hsl(42 96% 64%)));
+  --ce-syn-comment: var(--ui-muted-foreground);
+}
+
+/* Read-only Syntax-Highlighted Code Block */
 [data-plugin-id='community.code-explorer-ide'] .ce-ast-codeblock {
   margin: 0;
-  padding: 7px 9px;
-  border-radius: 5px;
+  padding: 8px 10px;
+  border-radius: 6px;
   border: 1px solid var(--ui-border);
   background: var(--ui-card, var(--ui-background));
   color: var(--ui-foreground);
   font-family: var(--ce-font-mono);
-  font-size: 11px;
-  line-height: 1.5;
+  font-size: 11.5px;
+  line-height: 1.55;
   overflow-x: auto;
   white-space: pre;
 }
@@ -22,7 +35,7 @@
 [data-plugin-id='community.code-explorer-ide'] .ce-ast-codeblock-line {
   display: flex;
   align-items: baseline;
-  min-height: 1.5em;
+  min-height: 1.55em;
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-ast-codeblock-ln {
@@ -30,7 +43,7 @@
   padding-right: 10px;
   text-align: right;
   color: var(--ui-muted-foreground);
-  opacity: 0.6;
+  opacity: 0.55;
   user-select: none;
   font-variant-numeric: tabular-nums;
 }
@@ -41,40 +54,104 @@
   word-break: break-word;
 }
 
-[data-plugin-id='community.code-explorer-ide'] .ce-tok--comment {
+/* Editable Syntax-Highlighted Code Input */
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-editor-shell {
+  position: relative;
+  display: grid;
+  width: 100%;
+  border-radius: 6px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-card, var(--ui-background));
+  overflow: hidden;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-editor-shell:focus-within {
+  border-color: var(--ui-ring, var(--ui-primary));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-ring, var(--ui-primary)) 18%, transparent);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-editor-highlight,
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-editor-input {
+  grid-area: 1 / 1;
+  margin: 0;
+  padding: 8px 10px;
+  font-family: var(--ce-font-mono);
+  font-size: 12px;
+  line-height: 1.55;
+  tab-size: 2;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow: auto;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-editor-highlight {
+  pointer-events: none;
+  color: var(--ui-foreground);
+  user-select: none;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-editor-placeholder {
   color: var(--ui-muted-foreground);
+  opacity: 0.65;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-editor-input {
+  border: none;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--ui-foreground);
+  -webkit-text-fill-color: transparent;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-editor-input::selection {
+  background: color-mix(in srgb, var(--ui-primary) 26%, transparent);
+  -webkit-text-fill-color: transparent;
+}
+
+/* Syntax Token Colors */
+[data-plugin-id='community.code-explorer-ide'] .ce-tok--comment {
+  color: var(--ce-syn-comment);
   font-style: italic;
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-tok--keyword {
-  color: var(--ui-primary);
+  color: var(--ce-syn-keyword);
   font-weight: 600;
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-tok--key {
-  color: var(--ui-primary);
+  color: var(--ce-syn-key);
+  font-weight: 550;
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-tok--string {
-  color: var(--ui-success);
+  color: var(--ce-syn-string);
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-tok--number {
-  color: var(--ui-warning);
+  color: var(--ce-syn-number);
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-tok--tag {
-  color: var(--ui-destructive);
+  color: var(--ce-syn-tag);
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-tok--func {
-  color: color-mix(in srgb, var(--ui-primary) 78%, var(--ui-foreground));
+  color: var(--ce-syn-func);
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-tok--metavar {
-  color: var(--ui-warning);
+  color: var(--ce-syn-metavar);
   font-weight: 650;
-  background: color-mix(in srgb, var(--ui-warning) 14%, transparent);
+  background: color-mix(in srgb, var(--ce-syn-metavar) 15%, transparent);
   border-radius: 3px;
   padding: 0 2px;
 }
@@ -83,8 +160,8 @@
   color: var(--ui-muted-foreground);
 }
 
-[data-plugin-id='community.code-explorer-ide'] .ce-ast-yaml-details,
-[data-plugin-id='community.code-explorer-ide'] .ce-ast-examples-details {
+/* Collapsible YAML & Test Output Helpers */
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-yaml-details {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -92,7 +169,7 @@
 
 [data-plugin-id='community.code-explorer-ide'] .ce-ast-yaml-summary {
   font-size: 11px;
-  font-weight: 550;
+  font-weight: 600;
   color: var(--ui-muted-foreground);
   cursor: pointer;
   user-select: none;
@@ -103,6 +180,229 @@
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-ast-yaml-preview {
-  max-height: 220px;
+  max-height: 210px;
   overflow: auto;
+  border: none;
+  border-radius: 0;
+}
+
+/* Right Pane Preview & Structured Output Cards */
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-preview-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-height: 220px;
+  padding: 20px;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ui-muted-foreground);
+  border: 1px dashed var(--ui-border);
+  border-radius: 8px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-preview-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-preview-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-status-icon--pass {
+  color: var(--ui-success);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-status-icon--fail {
+  color: var(--ui-destructive);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-output-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: 7px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-card, var(--ui-background));
+  overflow: hidden;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-output-card--test[data-status='fail'] {
+  border-left: 3px solid var(--ui-destructive);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-output-card--test[data-status='pass'] {
+  border-left: 3px solid var(--ui-success);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-output-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--ui-border);
+  background: color-mix(in srgb, var(--ui-muted) 55%, var(--ui-card, var(--ui-background)));
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-output-card-summary {
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-output-card-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ui-foreground);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-blast-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.45;
+  background: color-mix(in srgb, var(--ui-warning) 16%, transparent);
+  color: var(--ui-foreground);
+  border: 1px solid color-mix(in srgb, var(--ui-warning) 55%, var(--ui-border));
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-blast-warning-icon {
+  color: var(--ui-warning);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-test-output {
+  margin: 0;
+  padding: 8px 10px;
+  background: transparent;
+  color: var(--ui-foreground);
+  font-family: var(--ce-font-mono);
+  font-size: 11px;
+  line-height: 1.5;
+  overflow: auto;
+  max-height: 185px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-test-line {
+  display: block;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-test-line--fail {
+  color: var(--ui-destructive);
+  font-weight: 550;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-test-line--pass {
+  color: var(--ui-success);
+  font-weight: 550;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-test-line--warn {
+  color: var(--ui-warning);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-test-line--meta {
+  color: var(--ui-muted-foreground);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-samples-list {
+  display: flex;
+  flex-direction: column;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-sample-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--ui-border);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-sample-item:last-child {
+  border-bottom: none;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-sample-loc-row {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 1px;
+  font-family: var(--ce-font-mono);
+  font-size: 10.5px;
+  min-width: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-sample-file {
+  color: var(--ui-muted-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-sample-line {
+  color: var(--ui-primary);
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-sample-code {
+  border: none;
+  padding: 2px 0 0;
+  background: transparent;
+}
+
+@media (max-width: 820px) {
+  [data-plugin-id='community.code-explorer-ide'] .ce-ast-header {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  [data-plugin-id='community.code-explorer-ide'] .ce-ast-header-tabs {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+
+  [data-plugin-id='community.code-explorer-ide'] .ce-modal-body--split {
+    overflow-y: auto;
+  }
+
+  [data-plugin-id='community.code-explorer-ide'] .ce-ast-builder-split {
+    grid-template-columns: minmax(0, 1fr);
+    overflow: visible;
+  }
+
+  [data-plugin-id='community.code-explorer-ide'] .ce-ast-builder-editor {
+    border-right: none;
+    border-bottom: 1px solid var(--ui-border);
+    overflow: visible;
+  }
+
+  [data-plugin-id='community.code-explorer-ide'] .ce-ast-builder-preview-pane {
+    overflow: visible;
+  }
+
+  [data-plugin-id='community.code-explorer-ide'] .ce-ast-meta-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
