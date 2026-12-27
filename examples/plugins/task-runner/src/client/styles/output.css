@@ -1,0 +1,186 @@
+/**
+ * @file examples/plugins/task-runner/src/client/styles/output.css
+ * @implementation Task Runner 输出视口与状态来源徽章样式。
+ * @updated 2026-12-26
+ */
+
+/* ── Output Viewport ── */
+
+[data-plugin-id='community.task-runner'] .tr-output-pane {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+[data-plugin-id='community.task-runner'] .tr-output-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+[data-plugin-id='community.task-runner'] .tr-output-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+[data-plugin-id='community.task-runner'] .tr-run-title {
+  font-size: 12px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-plugin-id='community.task-runner'] .tr-muted-label {
+  font-size: 12px;
+  color: var(--ui-muted-foreground, #595d66);
+}
+
+[data-plugin-id='community.task-runner'] .tr-duration {
+  font-size: 11px;
+  color: var(--ui-muted-foreground, #595d66);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.task-runner'] .tr-output-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.task-runner'] .tr-compact-btn {
+  gap: 4px !important;
+  font-size: 11px !important;
+}
+
+[data-plugin-id='community.task-runner'] .tr-command-line {
+  font-size: 11px;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+  color: var(--ui-muted-foreground, #595d66);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-plugin-id='community.task-runner'] .tr-log {
+  margin: 0;
+  padding: 10px 12px;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+  font-size: 11.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow: auto;
+  flex: 1;
+  min-height: 0;
+  color: var(--ui-foreground, #141518);
+  background: var(--ui-card, #ffffff);
+  border: 1px solid var(--ui-border, #e4e5e9);
+  border-radius: var(--radius-sm, 6px);
+}
+
+/* ── Badges (Status & Source) ── */
+
+[data-plugin-id='community.task-runner'] .tr-status-badge {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  height: 18px !important;
+  padding: 0 7px !important;
+  font-size: 10px !important;
+  font-family: var(
+    --font-mono,
+    ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Monaco,
+    Consolas,
+    monospace
+  ) !important;
+  font-weight: 600 !important;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+[data-plugin-id='community.task-runner'] .tr-tone-running {
+  color: var(--ui-info, #2563eb) !important;
+  background: color-mix(in srgb, var(--ui-info, #2563eb) 14%, transparent) !important;
+  border-color: color-mix(in srgb, var(--ui-info, #2563eb) 32%, transparent) !important;
+}
+
+[data-plugin-id='community.task-runner'] .tr-tone-passed {
+  color: var(--ui-success, #16a34a) !important;
+  background: color-mix(in srgb, var(--ui-success, #16a34a) 14%, transparent) !important;
+  border-color: color-mix(in srgb, var(--ui-success, #16a34a) 32%, transparent) !important;
+}
+
+[data-plugin-id='community.task-runner'] .tr-tone-failed {
+  color: var(--ui-destructive, #dc2626) !important;
+  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 14%, transparent) !important;
+  border-color: color-mix(in srgb, var(--ui-destructive, #dc2626) 32%, transparent) !important;
+}
+
+[data-plugin-id='community.task-runner'] .tr-tone-stopped {
+  color: var(--ui-warning, #d97706) !important;
+  background: color-mix(in srgb, var(--ui-warning, #d97706) 14%, transparent) !important;
+  border-color: color-mix(in srgb, var(--ui-warning, #d97706) 32%, transparent) !important;
+}
+
+[data-plugin-id='community.task-runner'] .tr-tone-idle {
+  color: var(--ui-muted-foreground, #595d66) !important;
+  background: var(--ui-muted, #eceef3) !important;
+  border-color: var(--ui-border, #e4e5e9) !important;
+}
+
+[data-plugin-id='community.task-runner'] .tr-source-badge {
+  height: 17px !important;
+  padding: 0 6px !important;
+  font-size: 10px !important;
+  font-family: var(
+    --font-mono,
+    ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Monaco,
+    Consolas,
+    monospace
+  ) !important;
+  font-weight: 600 !important;
+  flex-shrink: 0;
+  border: none !important;
+}
+
+[data-plugin-id='community.task-runner'] .tr-src-npm {
+  color: var(--ui-destructive, #dc2626) !important;
+  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 13%, transparent) !important;
+}
+
+[data-plugin-id='community.task-runner'] .tr-src-make {
+  color: var(--ui-info, #2563eb) !important;
+  background: color-mix(in srgb, var(--ui-info, #2563eb) 13%, transparent) !important;
+}
+
+[data-plugin-id='community.task-runner'] .tr-src-python {
+  color: var(--ui-success, #059669) !important;
+  background: color-mix(in srgb, var(--ui-success, #059669) 13%, transparent) !important;
+}
+
+[data-plugin-id='community.task-runner'] .tr-src-cargo {
+  color: var(--ui-warning, #d97706) !important;
+  background: color-mix(in srgb, var(--ui-warning, #d97706) 13%, transparent) !important;
+}
+
+[data-plugin-id='community.task-runner'] .tr-src-custom {
+  color: var(--ui-primary, #18181b) !important;
+  background: color-mix(in srgb, var(--ui-primary, #18181b) 12%, transparent) !important;
+}

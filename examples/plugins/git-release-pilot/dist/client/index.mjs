@@ -1,7 +1,118 @@
 // Built by scripts/build-plugins.mts from src/client — do not edit dist/ directly.
 
-// examples/plugins/git-release-pilot/src/client/index.tsx
-import { useCallback as useCallback2, useEffect as useEffect2, useMemo as useMemo3, useRef as useRef2, useState as useState2 } from "react";
+// examples/plugins/git-release-pilot/src/client/diff-request-store.ts
+var GLOBAL_PROJECT_KEY = "__global__";
+function toProjectKey(projectId) {
+  return typeof projectId === "string" && projectId.trim().length > 0 ? projectId.trim() : GLOBAL_PROJECT_KEY;
+}
+function parseOpenDiffArgs(args) {
+  if (typeof args === "string") {
+    return { path: args.trim(), projectId: null };
+  }
+  if (args && typeof args === "object") {
+    const obj = args;
+    const path = typeof obj.path === "string" ? obj.path.trim() : "";
+    const projectId = typeof obj.projectId === "string" && obj.projectId.trim().length > 0 ? obj.projectId.trim() : null;
+    return { path, projectId };
+  }
+  return { path: "", projectId: null };
+}
+function createPendingDiffStore() {
+  let seq = 0;
+  const latestByProject = /* @__PURE__ */ new Map();
+  const listeners = /* @__PURE__ */ new Set();
+  return {
+    publish(path, projectId) {
+      seq += 1;
+      const normalizedProject = typeof projectId === "string" && projectId.trim().length > 0 ? projectId.trim() : null;
+      const req = { path: path.trim(), projectId: normalizedProject, seq };
+      latestByProject.set(toProjectKey(normalizedProject), req);
+      for (const listener of listeners) {
+        listener(req);
+      }
+      return req;
+    },
+    getLatest(projectId) {
+      const scoped = latestByProject.get(toProjectKey(projectId));
+      if (scoped) return scoped;
+      if (projectId) {
+        return latestByProject.get(GLOBAL_PROJECT_KEY) ?? null;
+      }
+      return null;
+    },
+    consume(projectId) {
+      const key = toProjectKey(projectId);
+      const scoped = latestByProject.get(key);
+      if (scoped) {
+        latestByProject.delete(key);
+        return scoped;
+      }
+      if (projectId) {
+        const globalReq = latestByProject.get(GLOBAL_PROJECT_KEY);
+        if (globalReq) {
+          latestByProject.delete(GLOBAL_PROJECT_KEY);
+          return globalReq;
+        }
+      }
+      return null;
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    clear() {
+      latestByProject.clear();
+      listeners.clear();
+    }
+  };
+}
+
+// examples/plugins/git-release-pilot/src/client/format.ts
+var PLUGIN_ID = "community.git-release-pilot";
+var STYLE_SELECTOR = `style[data-atelier-plugin="${PLUGIN_ID}"]`;
+var COMMIT_TYPES = [
+  { key: "feat", label: "feat", desc: "New feature" },
+  { key: "fix", label: "fix", desc: "Bug fix" },
+  { key: "refactor", label: "refactor", desc: "Code refactoring" },
+  { key: "docs", label: "docs", desc: "Documentation" },
+  { key: "chore", label: "chore", desc: "Maintenance / chores" }
+];
+var COMMIT_LIMIT_OPTIONS = [10, 20, 30];
+function getErrorMessage(err) {
+  if (err instanceof Error && err.message) return err.message;
+  if (typeof err === "object" && err !== null && "message" in err) {
+    return String(err.message ?? err);
+  }
+  return String(err);
+}
+function gitStatusBadge(file) {
+  const idx = String(file.indexStatus ?? "").trim();
+  const wt = String(file.workingTreeStatus ?? "").trim();
+  if (idx === "?" || wt === "?") {
+    return { code: "U", label: "Untracked", toneClass: "grp-pill-success" };
+  }
+  if (idx === "D" || wt === "D") {
+    return { code: "D", label: "Deleted", toneClass: "grp-pill-destructive" };
+  }
+  if (idx === "A" || wt === "A") {
+    return { code: "A", label: "Added", toneClass: "grp-pill-success" };
+  }
+  if (idx === "R" || wt === "R") {
+    return { code: "R", label: "Renamed", toneClass: "grp-pill-info" };
+  }
+  return { code: "M", label: "Modified", toneClass: "grp-pill-warning" };
+}
+function copyText(text) {
+  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+    return navigator.clipboard.writeText(text);
+  }
+  return Promise.reject(new Error("Clipboard unavailable"));
+}
+
+// examples/plugins/git-release-pilot/src/client/GitSidebarSlot.tsx
+import { useCallback, useEffect, useMemo as useMemo2, useRef, useState } from "react";
 
 // node_modules/lucide-react/dist/esm/createLucideIcon.mjs
 import { forwardRef as forwardRef2, createElement as createElement3 } from "react";
@@ -444,80 +555,7 @@ var __iconData13 = {
 __iconData13.node;
 var TriangleExclamationPoint = createLucideIcon(__iconData13);
 
-// examples/plugins/git-release-pilot/src/client/styles.css
-var styles_default = "[data-plugin-id='community.git-release-pilot'] {\n  --grp-radius: var(--radius-sm, 6px);\n  --grp-bg: var(--ui-background, #f4f5f8);\n  --grp-fg: var(--ui-foreground, #141518);\n  --grp-card: var(--ui-card, #ffffff);\n  --grp-sidebar: var(--ui-sidebar, #f8f9fb);\n  --grp-muted-bg: var(--ui-muted, #eceef3);\n  --grp-muted-fg: var(--ui-muted-foreground, #595d66);\n  --grp-accent: var(--ui-accent, #e9ebef);\n  --grp-selected: var(--ui-selected, #e2e4ea);\n  --grp-primary: var(--ui-primary, #18181b);\n  --grp-primary-fg: var(--ui-primary-foreground, #ffffff);\n  --grp-border: var(--ui-border, #e4e5e9);\n  --grp-success: var(--ui-success, #16a34a);\n  --grp-warning: var(--ui-warning, #d97706);\n  --grp-destructive: var(--ui-destructive, #dc2626);\n  --grp-info: var(--ui-info, #2563eb);\n  --grp-font-body: var(--font-body, system-ui, -apple-system, sans-serif);\n  --grp-font-mono: var(\n    --font-mono,\n    ui-monospace,\n    SFMono-Regular,\n    Menlo,\n    Monaco,\n    Consolas,\n    monospace\n  );\n\n  color: var(--grp-fg);\n  font-family: var(--grp-font-body);\n}\n\n/* Status Bar Trigger */\n[data-plugin-id='community.git-release-pilot'] .grp-status-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  padding: 2px 6px;\n  border: 1px solid transparent;\n  border-radius: var(--grp-radius);\n  background: transparent;\n  color: inherit;\n  font-size: 11px;\n  line-height: 1.4;\n  cursor: pointer;\n  white-space: nowrap;\n  transition:\n    background-color 120ms ease,\n    color 120ms ease;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-status-btn:hover {\n  background: var(--grp-accent);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-status-label {\n  font-family: var(--grp-font-mono);\n  font-weight: 500;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-status-dot {\n  width: 6px;\n  height: 6px;\n  border-radius: 999px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-status-dot[data-state='dirty'] {\n  background: var(--grp-warning);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-status-dot[data-state='clean'] {\n  background: var(--grp-success);\n}\n\n/* Main Surface Layout */\n[data-plugin-id='community.git-release-pilot'].grp-surface,\n[data-plugin-id='community.git-release-pilot'] .grp-surface {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  width: 100%;\n  height: 100%;\n  min-width: 0;\n  min-height: 0;\n  padding: 10px 12px;\n  box-sizing: border-box;\n  overflow: auto;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-header {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-header-left {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-header-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-tabs {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n  padding: 2px;\n  border-radius: calc(var(--grp-radius) + 1px);\n  background: var(--grp-muted-bg);\n  border: 1px solid var(--grp-border);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-tab {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 5px;\n  border: 1px solid transparent;\n  background: transparent;\n  color: var(--grp-muted-fg);\n  border-radius: var(--grp-radius);\n  padding: 3px 9px;\n  font-size: 11.5px;\n  line-height: 1.4;\n  cursor: pointer;\n  white-space: nowrap;\n  transition:\n    background-color 120ms ease,\n    border-color 120ms ease,\n    color 120ms ease;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-tab:hover {\n  color: var(--grp-fg);\n  background: var(--grp-accent);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-tab[data-active='true'] {\n  background: var(--grp-card);\n  border-color: var(--grp-border);\n  color: var(--grp-fg);\n  font-weight: 500;\n  box-shadow: 0 1px 2px var(--ui-shadow, rgb(0 0 0 / 0.06));\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-branch-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  font-size: 11px;\n  color: var(--grp-muted-fg);\n  font-family: var(--grp-font-mono);\n}\n\n/* Error Banner */\n[data-plugin-id='community.git-release-pilot'] .grp-error {\n  display: flex;\n  align-items: center;\n  gap: 7px;\n  font-size: 12px;\n  color: var(--grp-destructive);\n  padding: 6px 10px;\n  border-radius: var(--grp-radius);\n  border: 1px solid color-mix(in srgb, var(--grp-destructive) 35%, transparent);\n  background: color-mix(in srgb, var(--grp-destructive) 9%, transparent);\n}\n\n/* Panels & Cards */\n[data-plugin-id='community.git-release-pilot'] .grp-section {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  min-height: 0;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-split {\n  display: flex;\n  gap: 10px;\n  min-height: 0;\n  align-items: stretch;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-card {\n  border: 1px solid var(--grp-border);\n  border-radius: calc(var(--grp-radius) + 2px);\n  background: var(--grp-card);\n  box-shadow: 0 1px 2px var(--ui-shadow, rgb(0 0 0 / 0.04));\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-card-muted {\n  border: 1px solid var(--grp-border);\n  border-radius: calc(var(--grp-radius) + 2px);\n  background: var(--grp-card);\n  box-shadow: 0 1px 2px var(--ui-shadow, rgb(0 0 0 / 0.04));\n}\n\n/* Left Changed Files Pane */\n[data-plugin-id='community.git-release-pilot'] .grp-files-pane {\n  width: 248px;\n  flex-shrink: 0;\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-files-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 4px;\n  padding: 5px 8px;\n  border-bottom: 1px solid var(--grp-border);\n  background: color-mix(in srgb, var(--grp-muted-bg) 65%, var(--grp-card));\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-files-count {\n  font-size: 11px;\n  font-weight: 600;\n  color: var(--grp-muted-fg);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-files-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-files-list {\n  display: flex;\n  flex-direction: column;\n  gap: 1px;\n  padding: 4px;\n  max-height: 28vh;\n  overflow-y: auto;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-row {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  width: 100%;\n  min-width: 0;\n  padding: 4px 6px;\n  border: none;\n  border-radius: calc(var(--grp-radius) - 1px);\n  background: transparent;\n  color: inherit;\n  font-size: 11.5px;\n  line-height: 1.35;\n  text-align: left;\n  cursor: pointer;\n  transition: background-color 100ms ease;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-row:hover {\n  background: var(--grp-accent);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-row[data-active='true'] {\n  background: var(--grp-selected);\n  font-weight: 500;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-row-path {\n  flex: 1;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-empty-tree {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 11.5px;\n  color: var(--grp-muted-fg);\n  padding: 10px 6px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-empty-icon {\n  color: var(--grp-success);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-checkbox {\n  width: 13px;\n  height: 13px;\n  margin: 0;\n  accent-color: var(--grp-primary);\n  cursor: pointer;\n  flex-shrink: 0;\n}\n\n/* Status & Count Pills */\n[data-plugin-id='community.git-release-pilot'] .grp-pill {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  border-radius: 999px;\n  padding: 0 6px;\n  min-width: 18px;\n  height: 16px;\n  font-size: 10px;\n  font-family: var(--grp-font-mono);\n  font-weight: 600;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-pill-neutral {\n  background: var(--grp-accent);\n  color: var(--grp-muted-fg);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-pill-warning {\n  color: var(--grp-warning);\n  background: color-mix(in srgb, var(--grp-warning) 15%, transparent);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-pill-success {\n  color: var(--grp-success);\n  background: color-mix(in srgb, var(--grp-success) 15%, transparent);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-pill-destructive {\n  color: var(--grp-destructive);\n  background: color-mix(in srgb, var(--grp-destructive) 15%, transparent);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-pill-info {\n  color: var(--grp-info);\n  background: color-mix(in srgb, var(--grp-info) 15%, transparent);\n}\n\n/* Right Diff Pane */\n[data-plugin-id='community.git-release-pilot'] .grp-diff-pane {\n  flex: 1;\n  min-width: 0;\n}\n\n/* Commit Composer Form */\n[data-plugin-id='community.git-release-pilot'] .grp-composer-form {\n  padding: 10px 12px;\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-composer-top {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-type-group {\n  display: flex;\n  align-items: center;\n  gap: 4px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-chip-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 4px;\n  padding: 2px 8px;\n  border-radius: var(--grp-radius);\n  border: 1px solid var(--grp-border);\n  background: var(--grp-bg);\n  color: var(--grp-muted-fg);\n  font-size: 11px;\n  font-family: var(--grp-font-mono);\n  line-height: 1.4;\n  cursor: pointer;\n  transition:\n    background-color 120ms ease,\n    border-color 120ms ease,\n    color 120ms ease;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-chip-btn:hover {\n  background: var(--grp-accent);\n  color: var(--grp-fg);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-chip-btn[data-active='true'] {\n  background: var(--grp-selected);\n  border-color: color-mix(in srgb, var(--grp-primary) 35%, transparent);\n  color: var(--ui-selected-foreground, var(--grp-fg));\n  font-weight: 600;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-preview-msg {\n  font-size: 11px;\n  font-family: var(--grp-font-mono);\n  color: var(--grp-muted-fg);\n  max-width: 360px;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-composer-inputs {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-scope-input {\n  width: 140px;\n  height: 28px;\n  font-size: 12px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-subject-input {\n  flex: 1;\n  min-width: 180px;\n  height: 28px;\n  font-size: 12px;\n}\n\n/* Release Notes Controls */\n[data-plugin-id='community.git-release-pilot'] .grp-release-controls {\n  padding: 10px 12px;\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-release-left {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-release-right {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-version-label {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 11.5px;\n  color: var(--grp-muted-fg);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-version-input {\n  width: 148px;\n  height: 28px;\n  font-size: 12px;\n  font-family: var(--grp-font-mono);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-limit-group {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-limit-label {\n  font-size: 11.5px;\n  color: var(--grp-muted-fg);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-breakdown {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  flex-wrap: wrap;\n  font-size: 11.5px;\n  color: var(--grp-muted-fg);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-pre {\n  margin: 0;\n  padding: 12px 14px;\n  font-family: var(--grp-font-mono);\n  font-size: 12px;\n  line-height: 1.55;\n  white-space: pre-wrap;\n  word-break: break-word;\n  overflow-y: auto;\n  max-height: 36vh;\n  background: var(--grp-muted-bg);\n  color: var(--grp-fg);\n  border-radius: calc(var(--grp-radius) + 1px);\n  border: 1px solid var(--grp-border);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-spin {\n  animation: grp-spin 0.8s linear infinite;\n}\n\n@keyframes grp-spin {\n  from {\n    transform: rotate(0deg);\n  }\n  to {\n    transform: rotate(360deg);\n  }\n}\n\n/* \u2500\u2500 Workbench ide-sidebar Slot (Compact Source Control) \u2500\u2500 */\n[data-plugin-id='community.git-release-pilot'].grp-sidebar-root,\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-root {\n  display: flex;\n  flex-direction: column;\n  width: 100%;\n  height: 100%;\n  min-width: 0;\n  min-height: 0;\n  overflow: hidden;\n  box-sizing: border-box;\n  background: transparent;\n  color: var(--grp-fg);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 6px 8px;\n  border-bottom: 1px solid var(--grp-border);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-branch {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  min-width: 0;\n  flex: 1;\n  font-size: 11.5px;\n  font-family: var(--grp-font-mono);\n  color: var(--grp-fg);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-branch-name {\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-weight: 500;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-subbar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 4px;\n  padding: 4px 8px;\n  border-bottom: 1px solid var(--grp-border);\n  background: color-mix(in srgb, var(--grp-muted-bg) 55%, transparent);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-count,\n[data-plugin-id='community.git-release-pilot'] .grp-files-count,\n[data-plugin-id='community.git-release-pilot'] .grp-pill {\n  font-variant-numeric: tabular-nums;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-count {\n  font-size: 11px;\n  font-weight: 500;\n  color: var(--grp-muted-fg);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-error {\n  margin: 6px 8px 0;\n  padding: 5px 8px;\n  font-size: 11px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-list {\n  flex: 1 1 auto;\n  min-height: 0;\n  overflow-y: auto;\n  display: flex;\n  flex-direction: column;\n  gap: 1px;\n  padding: 4px 6px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-row {\n  padding: 2px 5px;\n  cursor: default;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-file-btn {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  flex: 1;\n  min-width: 0;\n  padding: 2px 0;\n  border: none;\n  border-radius: calc(var(--grp-radius) - 2px);\n  background: transparent;\n  color: inherit;\n  font: inherit;\n  text-align: left;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-file-btn:focus-visible {\n  outline: 2px solid var(--grp-primary);\n  outline-offset: 1px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-file-meta {\n  display: flex;\n  align-items: baseline;\n  gap: 5px;\n  flex: 1;\n  min-width: 0;\n  overflow: hidden;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-file-meta .grp-row-path {\n  flex: 1 1 auto;\n  min-width: 0;\n  font-weight: 500;\n}\n\n[data-plugin-id='community.git-release-pilot']\n  .grp-sidebar-file-meta:has(.grp-sidebar-file-dir)\n  .grp-row-path {\n  flex: 0 1 auto;\n  max-width: 68%;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-file-dir {\n  flex: 1 1 0;\n  min-width: 0;\n  font-size: 10.5px;\n  color: var(--grp-muted-fg);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-composer {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  padding: 8px;\n  border-top: 1px solid var(--grp-border);\n  background: color-mix(in srgb, var(--grp-muted-bg) 45%, transparent);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-chip-btn--compact {\n  padding: 1px 6px;\n  font-size: 10.5px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-subject {\n  width: 100%;\n  min-width: 0;\n  height: 26px;\n  font-size: 11.5px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-submit {\n  width: 100%;\n  justify-content: center;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  [data-plugin-id='community.git-release-pilot'] .grp-spin {\n    animation: none;\n  }\n\n  [data-plugin-id='community.git-release-pilot'] .grp-status-btn,\n  [data-plugin-id='community.git-release-pilot'] .grp-tab,\n  [data-plugin-id='community.git-release-pilot'] .grp-row,\n  [data-plugin-id='community.git-release-pilot'] .grp-chip-btn {\n    transition: none;\n  }\n}\n";
-
-// examples/plugins/git-release-pilot/src/client/diff-request-store.ts
-var GLOBAL_PROJECT_KEY = "__global__";
-function toProjectKey(projectId) {
-  return typeof projectId === "string" && projectId.trim().length > 0 ? projectId.trim() : GLOBAL_PROJECT_KEY;
-}
-function parseOpenDiffArgs(args) {
-  if (typeof args === "string") {
-    return { path: args.trim(), projectId: null };
-  }
-  if (args && typeof args === "object") {
-    const obj = args;
-    const path = typeof obj.path === "string" ? obj.path.trim() : "";
-    const projectId = typeof obj.projectId === "string" && obj.projectId.trim().length > 0 ? obj.projectId.trim() : null;
-    return { path, projectId };
-  }
-  return { path: "", projectId: null };
-}
-function createPendingDiffStore() {
-  let seq = 0;
-  const latestByProject = /* @__PURE__ */ new Map();
-  const listeners = /* @__PURE__ */ new Set();
-  return {
-    publish(path, projectId) {
-      seq += 1;
-      const normalizedProject = typeof projectId === "string" && projectId.trim().length > 0 ? projectId.trim() : null;
-      const req = { path: path.trim(), projectId: normalizedProject, seq };
-      latestByProject.set(toProjectKey(normalizedProject), req);
-      for (const listener of listeners) {
-        listener(req);
-      }
-      return req;
-    },
-    getLatest(projectId) {
-      const scoped = latestByProject.get(toProjectKey(projectId));
-      if (scoped) return scoped;
-      if (projectId) {
-        return latestByProject.get(GLOBAL_PROJECT_KEY) ?? null;
-      }
-      return null;
-    },
-    consume(projectId) {
-      const key = toProjectKey(projectId);
-      const scoped = latestByProject.get(key);
-      if (scoped) {
-        latestByProject.delete(key);
-        return scoped;
-      }
-      if (projectId) {
-        const globalReq = latestByProject.get(GLOBAL_PROJECT_KEY);
-        if (globalReq) {
-          latestByProject.delete(GLOBAL_PROJECT_KEY);
-          return globalReq;
-        }
-      }
-      return null;
-    },
-    subscribe(listener) {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-    clear() {
-      latestByProject.clear();
-      listeners.clear();
-    }
-  };
-}
-
 // examples/plugins/git-release-pilot/src/client/GitSidebarSlot.tsx
-import { useCallback, useEffect, useMemo as useMemo2, useRef, useState } from "react";
 import { jsx, jsxs } from "react/jsx-runtime";
 function splitDisplayPath(filePath) {
   const idx = filePath.lastIndexOf("/");
@@ -819,18 +857,835 @@ function GitSidebarSlot({
   ] });
 }
 
-// examples/plugins/git-release-pilot/src/client/index.tsx
+// examples/plugins/git-release-pilot/src/client/ReleaseStatusSlot.tsx
+import { useEffect as useEffect2, useState as useState2 } from "react";
 import { jsx as jsx2, jsxs as jsxs2 } from "react/jsx-runtime";
-var PLUGIN_ID = "community.git-release-pilot";
-var STYLE_SELECTOR = `style[data-atelier-plugin="${PLUGIN_ID}"]`;
-var COMMIT_TYPES = [
-  { key: "feat", label: "feat", desc: "New feature" },
-  { key: "fix", label: "fix", desc: "Bug fix" },
-  { key: "refactor", label: "refactor", desc: "Code refactoring" },
-  { key: "docs", label: "docs", desc: "Documentation" },
-  { key: "chore", label: "chore", desc: "Maintenance / chores" }
-];
-var COMMIT_LIMIT_OPTIONS = [10, 20, 30];
+function ReleaseStatusSlot({ projectId, sdk, onOpenPilot }) {
+  const openPilotSurface = onOpenPilot;
+  const [branch, setBranch] = useState2("HEAD");
+  const [dirtyCount, setDirtyCount] = useState2(0);
+  const [offline, setOffline] = useState2(false);
+  useEffect2(() => {
+    let alive = true;
+    const refresh = async () => {
+      try {
+        const overview = await sdk.worker.call("git.overview", { limit: 1 });
+        if (!alive) return;
+        setBranch(overview?.branch || "HEAD");
+        setDirtyCount(
+          typeof overview?.dirtyCount === "number" ? overview.dirtyCount : Array.isArray(overview?.files) ? overview.files.length : 0
+        );
+        setOffline(false);
+      } catch {
+        if (alive) setOffline(true);
+      }
+    };
+    void refresh();
+    let unsubEvent = null;
+    void sdk.worker.onEvent((evt) => {
+      if (!alive) return;
+      if (evt?.event === "git.committed" || evt?.event === "changelog.written") {
+        void refresh();
+      }
+    }).then((fn) => {
+      if (alive) unsubEvent = fn;
+      else fn?.();
+    }).catch(() => void 0);
+    return () => {
+      alive = false;
+      unsubEvent?.();
+    };
+  }, [projectId]);
+  return /* @__PURE__ */ jsxs2(
+    "button",
+    {
+      type: "button",
+      className: "grp-status-btn",
+      onClick: openPilotSurface,
+      title: "Open Git Release Pilot (Commit Composer & Release Notes)",
+      children: [
+        /* @__PURE__ */ jsx2(GitBranch, { size: 12, "aria-hidden": "true" }),
+        /* @__PURE__ */ jsx2("span", { className: "grp-status-label", children: offline ? "Release \xB7 offline" : `Release \xB7 ${branch} \xB7 ${dirtyCount}` }),
+        !offline && /* @__PURE__ */ jsx2(
+          "span",
+          {
+            className: "grp-status-dot",
+            "data-state": dirtyCount > 0 ? "dirty" : "clean",
+            "aria-hidden": "true"
+          }
+        )
+      ]
+    }
+  );
+}
+
+// examples/plugins/git-release-pilot/src/client/styles.css
+var styles_default = "/**\n * @file examples/plugins/git-release-pilot/src/client/styles.css\n * @implementation Git Release Pilot \u6839\u53D8\u91CF\u3001\u72B6\u6001\u680F\u89E6\u53D1\u5668\u4E0E\u5DE5\u4F5C\u53F0\u4FA7\u8FB9\u680F\u63D2\u69FD\u6837\u5F0F\u3002\n * @updated 2026-12-26\n */\n\n[data-plugin-id='community.git-release-pilot'] {\n  --grp-radius: var(--radius-sm, 6px);\n  --grp-bg: var(--ui-background, #f4f5f8);\n  --grp-fg: var(--ui-foreground, #141518);\n  --grp-card: var(--ui-card, #ffffff);\n  --grp-sidebar: var(--ui-sidebar, #f8f9fb);\n  --grp-muted-bg: var(--ui-muted, #eceef3);\n  --grp-muted-fg: var(--ui-muted-foreground, #595d66);\n  --grp-accent: var(--ui-accent, #e9ebef);\n  --grp-selected: var(--ui-selected, #e2e4ea);\n  --grp-primary: var(--ui-primary, #18181b);\n  --grp-primary-fg: var(--ui-primary-foreground, #ffffff);\n  --grp-border: var(--ui-border, #e4e5e9);\n  --grp-success: var(--ui-success, #16a34a);\n  --grp-warning: var(--ui-warning, #d97706);\n  --grp-destructive: var(--ui-destructive, #dc2626);\n  --grp-info: var(--ui-info, #2563eb);\n  --grp-font-body: var(--font-body, system-ui, -apple-system, sans-serif);\n  --grp-font-mono: var(\n    --font-mono,\n    ui-monospace,\n    SFMono-Regular,\n    Menlo,\n    Monaco,\n    Consolas,\n    monospace\n  );\n\n  color: var(--grp-fg);\n  font-family: var(--grp-font-body);\n}\n\n/* Status Bar Trigger */\n[data-plugin-id='community.git-release-pilot'] .grp-status-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  padding: 2px 6px;\n  border: 1px solid transparent;\n  border-radius: var(--grp-radius);\n  background: transparent;\n  color: inherit;\n  font-size: 11px;\n  line-height: 1.4;\n  cursor: pointer;\n  white-space: nowrap;\n  transition:\n    background-color 120ms ease,\n    color 120ms ease;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-status-btn:hover {\n  background: var(--grp-accent);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-status-label {\n  font-family: var(--grp-font-mono);\n  font-weight: 500;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-status-dot {\n  width: 6px;\n  height: 6px;\n  border-radius: 999px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-status-dot[data-state='dirty'] {\n  background: var(--grp-warning);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-status-dot[data-state='clean'] {\n  background: var(--grp-success);\n}\n\n/* \u2500\u2500 Workbench ide-sidebar Slot (Compact Source Control) \u2500\u2500 */\n[data-plugin-id='community.git-release-pilot'].grp-sidebar-root,\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-root {\n  display: flex;\n  flex-direction: column;\n  width: 100%;\n  height: 100%;\n  min-width: 0;\n  min-height: 0;\n  overflow: hidden;\n  box-sizing: border-box;\n  background: transparent;\n  color: var(--grp-fg);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 6px 8px;\n  border-bottom: 1px solid var(--grp-border);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-branch {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  min-width: 0;\n  flex: 1;\n  font-size: 11.5px;\n  font-family: var(--grp-font-mono);\n  color: var(--grp-fg);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-branch-name {\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-weight: 500;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-subbar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 4px;\n  padding: 4px 8px;\n  border-bottom: 1px solid var(--grp-border);\n  background: color-mix(in srgb, var(--grp-muted-bg) 55%, transparent);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-count,\n[data-plugin-id='community.git-release-pilot'] .grp-files-count,\n[data-plugin-id='community.git-release-pilot'] .grp-pill {\n  font-variant-numeric: tabular-nums;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-count {\n  font-size: 11px;\n  font-weight: 500;\n  color: var(--grp-muted-fg);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-error {\n  margin: 6px 8px 0;\n  padding: 5px 8px;\n  font-size: 11px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-list {\n  flex: 1 1 auto;\n  min-height: 0;\n  overflow-y: auto;\n  display: flex;\n  flex-direction: column;\n  gap: 1px;\n  padding: 4px 6px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-row {\n  padding: 2px 5px;\n  cursor: default;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-file-btn {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  flex: 1;\n  min-width: 0;\n  padding: 2px 0;\n  border: none;\n  border-radius: calc(var(--grp-radius) - 2px);\n  background: transparent;\n  color: inherit;\n  font: inherit;\n  text-align: left;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-file-btn:focus-visible {\n  outline: 2px solid var(--grp-primary);\n  outline-offset: 1px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-file-meta {\n  display: flex;\n  align-items: baseline;\n  gap: 5px;\n  flex: 1;\n  min-width: 0;\n  overflow: hidden;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-file-meta .grp-row-path {\n  flex: 1 1 auto;\n  min-width: 0;\n  font-weight: 500;\n}\n\n[data-plugin-id='community.git-release-pilot']\n  .grp-sidebar-file-meta:has(.grp-sidebar-file-dir)\n  .grp-row-path {\n  flex: 0 1 auto;\n  max-width: 68%;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-file-dir {\n  flex: 1 1 0;\n  min-width: 0;\n  font-size: 10.5px;\n  color: var(--grp-muted-fg);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-composer {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  padding: 8px;\n  border-top: 1px solid var(--grp-border);\n  background: color-mix(in srgb, var(--grp-muted-bg) 45%, transparent);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-chip-btn--compact {\n  padding: 1px 6px;\n  font-size: 10.5px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-subject {\n  width: 100%;\n  min-width: 0;\n  height: 26px;\n  font-size: 11.5px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-submit {\n  width: 100%;\n  justify-content: center;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  [data-plugin-id='community.git-release-pilot'] .grp-spin {\n    animation: none;\n  }\n\n  [data-plugin-id='community.git-release-pilot'] .grp-status-btn,\n  [data-plugin-id='community.git-release-pilot'] .grp-tab,\n  [data-plugin-id='community.git-release-pilot'] .grp-row,\n  [data-plugin-id='community.git-release-pilot'] .grp-chip-btn {\n    transition: none;\n  }\n}\n";
+
+// examples/plugins/git-release-pilot/src/client/styles/composer.css
+var composer_default = "/**\n * @file examples/plugins/git-release-pilot/src/client/styles/composer.css\n * @implementation Git Release Pilot Diff \u89C6\u56FE\u3001\u63D0\u4EA4\u8868\u5355\u4E0E\u53D1\u5E03\u8BF4\u660E\u63A7\u5236\u680F\u6837\u5F0F\u3002\n * @updated 2026-12-26\n */\n\n/* Right Diff Pane */\n[data-plugin-id='community.git-release-pilot'] .grp-diff-pane {\n  flex: 1;\n  min-width: 0;\n}\n\n/* Commit Composer Form */\n[data-plugin-id='community.git-release-pilot'] .grp-composer-form {\n  padding: 10px 12px;\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-composer-top {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-type-group {\n  display: flex;\n  align-items: center;\n  gap: 4px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-chip-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 4px;\n  padding: 2px 8px;\n  border-radius: var(--grp-radius);\n  border: 1px solid var(--grp-border);\n  background: var(--grp-bg);\n  color: var(--grp-muted-fg);\n  font-size: 11px;\n  font-family: var(--grp-font-mono);\n  line-height: 1.4;\n  cursor: pointer;\n  transition:\n    background-color 120ms ease,\n    border-color 120ms ease,\n    color 120ms ease;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-chip-btn:hover {\n  background: var(--grp-accent);\n  color: var(--grp-fg);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-chip-btn[data-active='true'] {\n  background: var(--grp-selected);\n  border-color: color-mix(in srgb, var(--grp-primary) 35%, transparent);\n  color: var(--ui-selected-foreground, var(--grp-fg));\n  font-weight: 600;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-preview-msg {\n  font-size: 11px;\n  font-family: var(--grp-font-mono);\n  color: var(--grp-muted-fg);\n  max-width: 360px;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-composer-inputs {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-scope-input {\n  width: 140px;\n  height: 28px;\n  font-size: 12px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-subject-input {\n  flex: 1;\n  min-width: 180px;\n  height: 28px;\n  font-size: 12px;\n}\n\n/* Release Notes Controls */\n[data-plugin-id='community.git-release-pilot'] .grp-release-controls {\n  padding: 10px 12px;\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-release-left {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-release-right {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-version-label {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 11.5px;\n  color: var(--grp-muted-fg);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-version-input {\n  width: 148px;\n  height: 28px;\n  font-size: 12px;\n  font-family: var(--grp-font-mono);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-limit-group {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-limit-label {\n  font-size: 11.5px;\n  color: var(--grp-muted-fg);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-breakdown {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  flex-wrap: wrap;\n  font-size: 11.5px;\n  color: var(--grp-muted-fg);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-pre {\n  margin: 0;\n  padding: 12px 14px;\n  font-family: var(--grp-font-mono);\n  font-size: 12px;\n  line-height: 1.55;\n  white-space: pre-wrap;\n  word-break: break-word;\n  overflow-y: auto;\n  max-height: 36vh;\n  background: var(--grp-muted-bg);\n  color: var(--grp-fg);\n  border-radius: calc(var(--grp-radius) + 1px);\n  border: 1px solid var(--grp-border);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-spin {\n  animation: grp-spin 0.8s linear infinite;\n}\n\n@keyframes grp-spin {\n  from {\n    transform: rotate(0deg);\n  }\n  to {\n    transform: rotate(360deg);\n  }\n}\n";
+
+// examples/plugins/git-release-pilot/src/client/styles/surface.css
+var surface_default = "/**\n * @file examples/plugins/git-release-pilot/src/client/styles/surface.css\n * @implementation Git Release Pilot \u4E3B\u9762\u677F\u5E03\u5C40\u3001\u9519\u8BEF\u6A2A\u5E45\u3001\u5361\u7247\u3001\u6587\u4EF6\u5217\u8868\u4E0E\u72B6\u6001\u5FBD\u7AE0\u6837\u5F0F\u3002\n * @updated 2026-12-26\n */\n\n/* Main Surface Layout */\n[data-plugin-id='community.git-release-pilot'].grp-surface,\n[data-plugin-id='community.git-release-pilot'] .grp-surface {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  width: 100%;\n  height: 100%;\n  min-width: 0;\n  min-height: 0;\n  padding: 10px 12px;\n  box-sizing: border-box;\n  overflow: auto;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-header {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-header-left {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-header-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-tabs {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n  padding: 2px;\n  border-radius: calc(var(--grp-radius) + 1px);\n  background: var(--grp-muted-bg);\n  border: 1px solid var(--grp-border);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-tab {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 5px;\n  border: 1px solid transparent;\n  background: transparent;\n  color: var(--grp-muted-fg);\n  border-radius: var(--grp-radius);\n  padding: 3px 9px;\n  font-size: 11.5px;\n  line-height: 1.4;\n  cursor: pointer;\n  white-space: nowrap;\n  transition:\n    background-color 120ms ease,\n    border-color 120ms ease,\n    color 120ms ease;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-tab:hover {\n  color: var(--grp-fg);\n  background: var(--grp-accent);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-tab[data-active='true'] {\n  background: var(--grp-card);\n  border-color: var(--grp-border);\n  color: var(--grp-fg);\n  font-weight: 500;\n  box-shadow: 0 1px 2px var(--ui-shadow, rgb(0 0 0 / 0.06));\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-branch-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  font-size: 11px;\n  color: var(--grp-muted-fg);\n  font-family: var(--grp-font-mono);\n}\n\n/* Error Banner */\n[data-plugin-id='community.git-release-pilot'] .grp-error {\n  display: flex;\n  align-items: center;\n  gap: 7px;\n  font-size: 12px;\n  color: var(--grp-destructive);\n  padding: 6px 10px;\n  border-radius: var(--grp-radius);\n  border: 1px solid color-mix(in srgb, var(--grp-destructive) 35%, transparent);\n  background: color-mix(in srgb, var(--grp-destructive) 9%, transparent);\n}\n\n/* Panels & Cards */\n[data-plugin-id='community.git-release-pilot'] .grp-section {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  min-height: 0;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-split {\n  display: flex;\n  gap: 10px;\n  min-height: 0;\n  align-items: stretch;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-card {\n  border: 1px solid var(--grp-border);\n  border-radius: calc(var(--grp-radius) + 2px);\n  background: var(--grp-card);\n  box-shadow: 0 1px 2px var(--ui-shadow, rgb(0 0 0 / 0.04));\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-card-muted {\n  border: 1px solid var(--grp-border);\n  border-radius: calc(var(--grp-radius) + 2px);\n  background: var(--grp-card);\n  box-shadow: 0 1px 2px var(--ui-shadow, rgb(0 0 0 / 0.04));\n}\n\n/* Left Changed Files Pane */\n[data-plugin-id='community.git-release-pilot'] .grp-files-pane {\n  width: 248px;\n  flex-shrink: 0;\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-files-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 4px;\n  padding: 5px 8px;\n  border-bottom: 1px solid var(--grp-border);\n  background: color-mix(in srgb, var(--grp-muted-bg) 65%, var(--grp-card));\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-files-count {\n  font-size: 11px;\n  font-weight: 600;\n  color: var(--grp-muted-fg);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-files-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-files-list {\n  display: flex;\n  flex-direction: column;\n  gap: 1px;\n  padding: 4px;\n  max-height: 28vh;\n  overflow-y: auto;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-row {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  width: 100%;\n  min-width: 0;\n  padding: 4px 6px;\n  border: none;\n  border-radius: calc(var(--grp-radius) - 1px);\n  background: transparent;\n  color: inherit;\n  font-size: 11.5px;\n  line-height: 1.35;\n  text-align: left;\n  cursor: pointer;\n  transition: background-color 100ms ease;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-row:hover {\n  background: var(--grp-accent);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-row[data-active='true'] {\n  background: var(--grp-selected);\n  font-weight: 500;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-row-path {\n  flex: 1;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-empty-tree {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 11.5px;\n  color: var(--grp-muted-fg);\n  padding: 10px 6px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-empty-icon {\n  color: var(--grp-success);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-checkbox {\n  width: 13px;\n  height: 13px;\n  margin: 0;\n  accent-color: var(--grp-primary);\n  cursor: pointer;\n  flex-shrink: 0;\n}\n\n/* Status & Count Pills */\n[data-plugin-id='community.git-release-pilot'] .grp-pill {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  border-radius: 999px;\n  padding: 0 6px;\n  min-width: 18px;\n  height: 16px;\n  font-size: 10px;\n  font-family: var(--grp-font-mono);\n  font-weight: 600;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-pill-neutral {\n  background: var(--grp-accent);\n  color: var(--grp-muted-fg);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-pill-warning {\n  color: var(--grp-warning);\n  background: color-mix(in srgb, var(--grp-warning) 15%, transparent);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-pill-success {\n  color: var(--grp-success);\n  background: color-mix(in srgb, var(--grp-success) 15%, transparent);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-pill-destructive {\n  color: var(--grp-destructive);\n  background: color-mix(in srgb, var(--grp-destructive) 15%, transparent);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-pill-info {\n  color: var(--grp-info);\n  background: color-mix(in srgb, var(--grp-info) 15%, transparent);\n}\n";
+
+// examples/plugins/git-release-pilot/src/client/surface/ReleasePilotSurface.tsx
+import { useCallback as useCallback2, useEffect as useEffect3, useMemo as useMemo3, useRef as useRef2, useState as useState3 } from "react";
+
+// examples/plugins/git-release-pilot/src/client/surface/CommitComposerTab.tsx
+import { jsx as jsx3, jsxs as jsxs3 } from "react/jsx-runtime";
+function CommitComposerTab({
+  Button,
+  Input,
+  DiffBlock,
+  files,
+  selectedPaths,
+  activeFilePath,
+  loadingOverview,
+  diffText,
+  loadingDiff,
+  commitType,
+  commitScope,
+  commitSubject,
+  committing,
+  formattedCommitMessage,
+  setActiveFilePath,
+  toggleFileSelection,
+  selectAllFiles,
+  selectNoFiles,
+  setCommitType,
+  setCommitScope,
+  setCommitSubject,
+  handleStageAndCommit
+}) {
+  return /* @__PURE__ */ jsxs3("div", { className: "grp-section", children: [
+    /* @__PURE__ */ jsxs3("div", { className: "grp-split", children: [
+      /* @__PURE__ */ jsxs3("div", { className: "grp-card grp-files-pane", children: [
+        /* @__PURE__ */ jsxs3("div", { className: "grp-files-header", children: [
+          /* @__PURE__ */ jsxs3("span", { className: "grp-files-count", children: [
+            selectedPaths.size,
+            "/",
+            files.length,
+            " selected"
+          ] }),
+          /* @__PURE__ */ jsxs3("div", { className: "grp-files-actions", children: [
+            /* @__PURE__ */ jsx3(
+              Button,
+              {
+                type: "button",
+                variant: "ghost",
+                size: "xs",
+                onClick: selectAllFiles,
+                disabled: files.length === 0,
+                children: "All"
+              }
+            ),
+            /* @__PURE__ */ jsx3(
+              Button,
+              {
+                type: "button",
+                variant: "ghost",
+                size: "xs",
+                onClick: selectNoFiles,
+                disabled: selectedPaths.size === 0,
+                children: "None"
+              }
+            )
+          ] })
+        ] }),
+        /* @__PURE__ */ jsxs3("div", { className: "grp-files-list", children: [
+          /* @__PURE__ */ jsxs3(
+            "button",
+            {
+              type: "button",
+              className: "grp-row",
+              "data-active": activeFilePath === "",
+              onClick: () => setActiveFilePath(""),
+              children: [
+                /* @__PURE__ */ jsx3(FileDiff, { size: 13, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx3("span", { className: "grp-row-path", children: "All Changes" }),
+                /* @__PURE__ */ jsx3("span", { className: "grp-pill grp-pill-neutral", children: files.length })
+              ]
+            }
+          ),
+          files.length === 0 ? /* @__PURE__ */ jsxs3("div", { className: "grp-empty-tree", children: [
+            !loadingOverview && /* @__PURE__ */ jsx3(CircleCheck, { size: 13, className: "grp-empty-icon", "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx3("span", { children: loadingOverview ? "Loading Git status..." : "Working tree clean." })
+          ] }) : files.map((file) => {
+            const badge = gitStatusBadge(file);
+            const checked = selectedPaths.has(file.path);
+            return /* @__PURE__ */ jsxs3(
+              "div",
+              {
+                className: "grp-row grp-sidebar-row",
+                "data-active": activeFilePath === file.path,
+                children: [
+                  /* @__PURE__ */ jsx3(
+                    "input",
+                    {
+                      type: "checkbox",
+                      className: "grp-checkbox",
+                      checked,
+                      onChange: () => toggleFileSelection(file.path),
+                      "aria-label": `Select ${file.path} for commit`
+                    }
+                  ),
+                  /* @__PURE__ */ jsxs3(
+                    "button",
+                    {
+                      type: "button",
+                      className: "grp-sidebar-file-btn",
+                      onClick: () => setActiveFilePath(file.path),
+                      title: `${file.path} (${badge.label})`,
+                      children: [
+                        /* @__PURE__ */ jsx3("span", { className: `grp-pill ${badge.toneClass}`, children: badge.code }),
+                        /* @__PURE__ */ jsx3("span", { className: "grp-row-path", children: file.path })
+                      ]
+                    }
+                  )
+                ]
+              },
+              file.path
+            );
+          })
+        ] })
+      ] }),
+      /* @__PURE__ */ jsx3("div", { className: "grp-diff-pane", children: /* @__PURE__ */ jsx3(
+        DiffBlock,
+        {
+          diff: diffText || "",
+          filePath: activeFilePath || "All Working Tree Changes",
+          defaultMode: "unified",
+          labels: {
+            empty: loadingDiff ? "Loading diff..." : "No diff output for this selection."
+          }
+        }
+      ) })
+    ] }),
+    /* @__PURE__ */ jsxs3("form", { onSubmit: handleStageAndCommit, className: "grp-card-muted grp-composer-form", children: [
+      /* @__PURE__ */ jsxs3("div", { className: "grp-composer-top", children: [
+        /* @__PURE__ */ jsx3("div", { className: "grp-type-group", children: COMMIT_TYPES.map((t) => /* @__PURE__ */ jsx3(
+          "button",
+          {
+            type: "button",
+            className: "grp-chip-btn",
+            "data-active": commitType === t.key,
+            onClick: () => setCommitType(t.key),
+            title: t.desc,
+            children: t.label
+          },
+          t.key
+        )) }),
+        formattedCommitMessage && /* @__PURE__ */ jsx3("span", { className: "grp-preview-msg", title: formattedCommitMessage, children: formattedCommitMessage })
+      ] }),
+      /* @__PURE__ */ jsxs3("div", { className: "grp-composer-inputs", children: [
+        /* @__PURE__ */ jsx3(
+          Input,
+          {
+            type: "text",
+            className: "grp-scope-input",
+            value: commitScope,
+            onChange: (e) => setCommitScope(e.target.value),
+            placeholder: "scope (optional)",
+            "aria-label": "Commit scope"
+          }
+        ),
+        /* @__PURE__ */ jsx3(
+          Input,
+          {
+            type: "text",
+            className: "grp-subject-input",
+            value: commitSubject,
+            onChange: (e) => setCommitSubject(e.target.value),
+            placeholder: "Commit subject (imperative summary)...",
+            "aria-label": "Commit subject"
+          }
+        ),
+        /* @__PURE__ */ jsxs3(
+          Button,
+          {
+            type: "submit",
+            variant: "default",
+            size: "sm",
+            disabled: committing || !commitSubject.trim(),
+            children: [
+              /* @__PURE__ */ jsx3(Rocket, { size: 13, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx3("span", { children: committing ? "Committing..." : selectedPaths.size > 0 ? `Stage (${selectedPaths.size}) & Commit` : "Stage & Commit" })
+            ]
+          }
+        )
+      ] })
+    ] })
+  ] });
+}
+
+// examples/plugins/git-release-pilot/src/client/surface/ReleaseNotesTab.tsx
+import { jsx as jsx4, jsxs as jsxs4 } from "react/jsx-runtime";
+function ReleaseNotesTab({
+  Badge,
+  Button,
+  Input,
+  releaseVersion,
+  commitLimit,
+  changelogMarkdown,
+  changelogTotal,
+  groupBadges,
+  loadingChangelog,
+  copiedMarkdown,
+  writingChangelog,
+  setReleaseVersion,
+  setCommitLimit,
+  handleCopyChangelog,
+  handleWriteChangelog
+}) {
+  return /* @__PURE__ */ jsxs4("div", { className: "grp-section", children: [
+    /* @__PURE__ */ jsxs4("div", { className: "grp-card-muted grp-release-controls", children: [
+      /* @__PURE__ */ jsxs4("div", { className: "grp-release-left", children: [
+        /* @__PURE__ */ jsxs4("label", { className: "grp-version-label", children: [
+          /* @__PURE__ */ jsx4("span", { children: "Version" }),
+          /* @__PURE__ */ jsx4(
+            Input,
+            {
+              type: "text",
+              className: "grp-version-input",
+              value: releaseVersion,
+              onChange: (e) => setReleaseVersion(e.target.value),
+              placeholder: "Unreleased or v1.2.0",
+              "aria-label": "Release version"
+            }
+          )
+        ] }),
+        /* @__PURE__ */ jsxs4("div", { className: "grp-limit-group", children: [
+          /* @__PURE__ */ jsx4("span", { className: "grp-limit-label", children: "Commits:" }),
+          COMMIT_LIMIT_OPTIONS.map((n) => /* @__PURE__ */ jsx4(
+            "button",
+            {
+              type: "button",
+              className: "grp-chip-btn",
+              "data-active": commitLimit === n,
+              onClick: () => setCommitLimit(n),
+              children: n
+            },
+            n
+          ))
+        ] })
+      ] }),
+      /* @__PURE__ */ jsxs4("div", { className: "grp-release-right", children: [
+        /* @__PURE__ */ jsxs4(
+          Button,
+          {
+            type: "button",
+            variant: "outline",
+            size: "sm",
+            onClick: handleCopyChangelog,
+            disabled: !changelogMarkdown || loadingChangelog,
+            children: [
+              copiedMarkdown ? /* @__PURE__ */ jsx4(Check, { size: 13, "aria-hidden": "true" }) : /* @__PURE__ */ jsx4(Copy, { size: 13, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx4("span", { children: copiedMarkdown ? "Copied" : "Copy Markdown" })
+            ]
+          }
+        ),
+        /* @__PURE__ */ jsxs4(
+          Button,
+          {
+            type: "button",
+            variant: "default",
+            size: "sm",
+            onClick: handleWriteChangelog,
+            disabled: writingChangelog || loadingChangelog || !changelogMarkdown,
+            children: [
+              /* @__PURE__ */ jsx4(Save, { size: 13, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx4("span", { children: writingChangelog ? "Writing..." : "Write CHANGELOG.md" })
+            ]
+          }
+        )
+      ] })
+    ] }),
+    /* @__PURE__ */ jsxs4("div", { className: "grp-breakdown", children: [
+      /* @__PURE__ */ jsx4(FileText, { size: 13, "aria-hidden": "true" }),
+      /* @__PURE__ */ jsxs4("span", { children: [
+        changelogTotal,
+        " commit(s) analyzed"
+      ] }),
+      groupBadges.map(([groupKey, count]) => /* @__PURE__ */ jsxs4(Badge, { variant: "secondary", children: [
+        groupKey,
+        ": ",
+        count
+      ] }, groupKey))
+    ] }),
+    /* @__PURE__ */ jsx4("pre", { className: "grp-pre", children: loadingChangelog ? "Generating Conventional Changelog preview..." : changelogMarkdown || "No commits found." })
+  ] });
+}
+
+// examples/plugins/git-release-pilot/src/client/surface/ReleasePilotSurface.tsx
+import { jsx as jsx5, jsxs as jsxs5 } from "react/jsx-runtime";
+function ReleasePilotSurface({
+  refreshSeq,
+  projectId,
+  params,
+  sdk,
+  pendingDiffStore,
+  DiffBlock,
+  Button,
+  Badge,
+  Input
+}) {
+  const initialDiffPath = useMemo3(() => {
+    const fromParams = parseOpenDiffArgs(params).path;
+    if (fromParams) return fromParams;
+    return pendingDiffStore.getLatest(projectId)?.path ?? "";
+  }, [params, projectId]);
+  const [activeTab, setActiveTab] = useState3("composer");
+  const [branch, setBranch] = useState3("HEAD");
+  const [files, setFiles] = useState3([]);
+  const [selectedPaths, setSelectedPaths] = useState3(() => /* @__PURE__ */ new Set());
+  const [activeFilePath, setActiveFilePath] = useState3(initialDiffPath);
+  const [diffText, setDiffText] = useState3("");
+  const [loadingOverview, setLoadingOverview] = useState3(false);
+  const [loadingDiff, setLoadingDiff] = useState3(false);
+  const [error, setError] = useState3("");
+  const [localRefresh, setLocalRefresh] = useState3(0);
+  const projectGenRef = useRef2(0);
+  const overviewGenRef = useRef2(0);
+  const changelogGenRef = useRef2(0);
+  const explicitDiffPathRef = useRef2(initialDiffPath);
+  const prevProjectIdRef = useRef2(projectId);
+  const initializedSelectionRef = useRef2(false);
+  const copyTimerRef = useRef2(null);
+  const [commitType, setCommitType] = useState3("feat");
+  const [commitScope, setCommitScope] = useState3("");
+  const [commitSubject, setCommitSubject] = useState3("");
+  const [committing, setCommitting] = useState3(false);
+  const [releaseVersion, setReleaseVersion] = useState3("Unreleased");
+  const [commitLimit, setCommitLimit] = useState3(20);
+  const [changelogMarkdown, setChangelogMarkdown] = useState3("");
+  const [changelogCounts, setChangelogCounts] = useState3({});
+  const [changelogTotal, setChangelogTotal] = useState3(0);
+  const [loadingChangelog, setLoadingChangelog] = useState3(false);
+  const [writingChangelog, setWritingChangelog] = useState3(false);
+  const [copiedMarkdown, setCopiedMarkdown] = useState3(false);
+  useEffect3(() => {
+    return () => {
+      projectGenRef.current += 1;
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
+      }
+    };
+  }, []);
+  useEffect3(() => {
+    return pendingDiffStore.subscribe((req) => {
+      if (req.projectId !== null && req.projectId !== projectId) return;
+      pendingDiffStore.consume(projectId);
+      explicitDiffPathRef.current = req.path;
+      setActiveTab("composer");
+      setActiveFilePath(req.path);
+      setLocalRefresh((n) => n + 1);
+    });
+  }, [projectId]);
+  useEffect3(() => {
+    const paramPath = parseOpenDiffArgs(params).path;
+    if (paramPath) {
+      pendingDiffStore.consume(projectId);
+      explicitDiffPathRef.current = paramPath;
+      setActiveTab("composer");
+      setActiveFilePath(paramPath);
+      return;
+    }
+    const pending = pendingDiffStore.consume(projectId);
+    if (pending) {
+      explicitDiffPathRef.current = pending.path;
+      setActiveTab("composer");
+      setActiveFilePath(pending.path);
+    }
+  }, [params, projectId]);
+  const loadOverview = useCallback2(async () => {
+    const gen = ++overviewGenRef.current;
+    setLoadingOverview(true);
+    setError("");
+    try {
+      const res = await sdk.worker.call("git.overview", { limit: 30 });
+      if (overviewGenRef.current !== gen) return;
+      const nextFiles = Array.isArray(res?.files) ? res.files : [];
+      setBranch(res?.branch || "HEAD");
+      setFiles(nextFiles);
+      setSelectedPaths((prev) => {
+        const validPaths = new Set(nextFiles.map((f) => f.path));
+        if (!initializedSelectionRef.current) {
+          initializedSelectionRef.current = true;
+          return validPaths;
+        }
+        const next = /* @__PURE__ */ new Set();
+        for (const p of prev) {
+          if (validPaths.has(p)) next.add(p);
+        }
+        return next;
+      });
+      setActiveFilePath((prev) => {
+        if (prev && (nextFiles.some((f) => f.path === prev) || explicitDiffPathRef.current === prev)) {
+          return prev;
+        }
+        return nextFiles[0]?.path || "";
+      });
+    } catch (err) {
+      if (overviewGenRef.current !== gen) return;
+      setError(getErrorMessage(err));
+    } finally {
+      if (overviewGenRef.current === gen) {
+        setLoadingOverview(false);
+      }
+    }
+  }, []);
+  useEffect3(() => {
+    overviewGenRef.current += 1;
+    changelogGenRef.current += 1;
+    if (prevProjectIdRef.current !== projectId) {
+      prevProjectIdRef.current = projectId;
+      projectGenRef.current += 1;
+      explicitDiffPathRef.current = "";
+      initializedSelectionRef.current = false;
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
+      }
+      setBranch("HEAD");
+      setFiles([]);
+      setSelectedPaths(/* @__PURE__ */ new Set());
+      setActiveFilePath("");
+      setDiffText("");
+      setError("");
+      setCommitSubject("");
+      setCommitScope("");
+      setCommitting(false);
+      setWritingChangelog(false);
+      setCopiedMarkdown(false);
+      setChangelogMarkdown("");
+      setChangelogCounts({});
+      setChangelogTotal(0);
+    }
+    void loadOverview();
+    return () => {
+      overviewGenRef.current += 1;
+      changelogGenRef.current += 1;
+    };
+  }, [loadOverview, refreshSeq, localRefresh, projectId]);
+  useEffect3(() => {
+    if (activeTab !== "composer") return;
+    let alive = true;
+    setLoadingDiff(true);
+    void sdk.worker.call("git.fileDiff", activeFilePath ? { path: activeFilePath } : {}).then((res) => {
+      if (alive) setDiffText(String(res?.diff ?? ""));
+    }).catch((err) => {
+      if (alive) setError(getErrorMessage(err));
+    }).finally(() => {
+      if (alive) setLoadingDiff(false);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [activeTab, activeFilePath, refreshSeq, localRefresh, projectId]);
+  const loadChangelogPreview = useCallback2(async () => {
+    const gen = ++changelogGenRef.current;
+    setLoadingChangelog(true);
+    setError("");
+    try {
+      const res = await sdk.worker.call("release.previewChangelog", {
+        version: releaseVersion,
+        limit: commitLimit
+      });
+      if (changelogGenRef.current !== gen) return;
+      setChangelogMarkdown(String(res?.markdown ?? ""));
+      setChangelogCounts(
+        res?.groupCounts && typeof res.groupCounts === "object" ? res.groupCounts : {}
+      );
+      setChangelogTotal(Number(res?.totalCommits || 0));
+    } catch (err) {
+      if (changelogGenRef.current !== gen) return;
+      setError(getErrorMessage(err));
+    } finally {
+      if (changelogGenRef.current === gen) {
+        setLoadingChangelog(false);
+      }
+    }
+  }, [releaseVersion, commitLimit]);
+  useEffect3(() => {
+    if (activeTab !== "release") return;
+    void loadChangelogPreview();
+  }, [activeTab, loadChangelogPreview, refreshSeq, localRefresh, projectId]);
+  const toggleFileSelection = (filePath) => {
+    setSelectedPaths((prev) => {
+      const next = new Set(prev);
+      if (next.has(filePath)) next.delete(filePath);
+      else next.add(filePath);
+      return next;
+    });
+  };
+  const selectAllFiles = () => {
+    setSelectedPaths(new Set(files.map((f) => f.path)));
+  };
+  const selectNoFiles = () => {
+    setSelectedPaths(/* @__PURE__ */ new Set());
+  };
+  const formattedCommitMessage = useMemo3(() => {
+    const subject = commitSubject.trim();
+    if (!subject) return "";
+    const scope = commitScope.trim();
+    return scope ? `${commitType}(${scope}): ${subject}` : `${commitType}: ${subject}`;
+  }, [commitType, commitScope, commitSubject]);
+  const handleStageAndCommit = async (e) => {
+    e.preventDefault();
+    if (!formattedCommitMessage) {
+      sdk.ui.toast({
+        message: "Enter a commit subject before committing.",
+        tone: "warning",
+        durationMs: 2200
+      });
+      return;
+    }
+    const gen = projectGenRef.current;
+    setCommitting(true);
+    setError("");
+    try {
+      const paths = [...selectedPaths];
+      const res = await sdk.worker.call("git.stageAndCommit", {
+        paths,
+        message: formattedCommitMessage
+      });
+      if (projectGenRef.current !== gen) return;
+      const shortOid = String(res?.oid || "").slice(0, 7);
+      sdk.ui.toast({
+        message: shortOid ? `Committed ${shortOid}: ${formattedCommitMessage}` : `Committed: ${formattedCommitMessage}`,
+        tone: "success",
+        durationMs: 2800
+      });
+      setCommitSubject("");
+      setCommitScope("");
+      initializedSelectionRef.current = false;
+      setLocalRefresh((n) => n + 1);
+    } catch (err) {
+      if (projectGenRef.current !== gen) return;
+      const msg = getErrorMessage(err);
+      setError(msg);
+      sdk.ui.toast({
+        message: "Commit failed",
+        detail: msg,
+        tone: "error",
+        durationMs: 3600
+      });
+    } finally {
+      if (projectGenRef.current === gen) {
+        setCommitting(false);
+      }
+    }
+  };
+  const handleCopyChangelog = () => {
+    if (!changelogMarkdown) return;
+    void copyText(changelogMarkdown).then(() => {
+      setCopiedMarkdown(true);
+      sdk.ui.toast({
+        message: "Copied release notes Markdown to clipboard.",
+        tone: "success",
+        durationMs: 1800
+      });
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => {
+        setCopiedMarkdown(false);
+        copyTimerRef.current = null;
+      }, 1600);
+    }).catch(() => {
+      sdk.ui.toast({
+        message: "Clipboard unavailable in this environment.",
+        tone: "warning",
+        durationMs: 2200
+      });
+    });
+  };
+  const handleWriteChangelog = async () => {
+    const gen = projectGenRef.current;
+    setWritingChangelog(true);
+    setError("");
+    try {
+      const res = await sdk.worker.call("release.writeChangelog", {
+        version: releaseVersion,
+        limit: commitLimit,
+        markdown: changelogMarkdown
+      });
+      if (projectGenRef.current !== gen) return;
+      sdk.ui.toast({
+        message: res?.created ? `Created CHANGELOG.md (${res.version || releaseVersion})` : `Updated CHANGELOG.md (${res?.version || releaseVersion})`,
+        tone: "success",
+        durationMs: 2600
+      });
+      setLocalRefresh((n) => n + 1);
+    } catch (err) {
+      if (projectGenRef.current !== gen) return;
+      const msg = getErrorMessage(err);
+      setError(msg);
+      sdk.ui.toast({
+        message: "Failed to write CHANGELOG.md",
+        detail: msg,
+        tone: "error",
+        durationMs: 3600
+      });
+    } finally {
+      if (projectGenRef.current === gen) {
+        setWritingChangelog(false);
+      }
+    }
+  };
+  const groupBadges = useMemo3(() => {
+    return Object.entries(changelogCounts).filter(([, count]) => Number(count) > 0);
+  }, [changelogCounts]);
+  const isRefreshing = loadingOverview || loadingDiff || loadingChangelog;
+  return /* @__PURE__ */ jsxs5("div", { "data-plugin-id": PLUGIN_ID, className: "grp-surface", children: [
+    /* @__PURE__ */ jsxs5("div", { className: "grp-header", children: [
+      /* @__PURE__ */ jsxs5("div", { className: "grp-header-left", children: [
+        /* @__PURE__ */ jsxs5("div", { className: "grp-tabs", role: "tablist", "aria-label": "Git Release Pilot views", children: [
+          /* @__PURE__ */ jsxs5(
+            "button",
+            {
+              type: "button",
+              role: "tab",
+              "aria-selected": activeTab === "composer",
+              className: "grp-tab",
+              "data-active": activeTab === "composer",
+              onClick: () => setActiveTab("composer"),
+              children: [
+                /* @__PURE__ */ jsx5(GitCommitHorizontal, { size: 13, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx5("span", { children: "Commit Composer" }),
+                files.length > 0 && /* @__PURE__ */ jsx5("span", { className: "grp-pill grp-pill-warning", children: files.length })
+              ]
+            }
+          ),
+          /* @__PURE__ */ jsxs5(
+            "button",
+            {
+              type: "button",
+              role: "tab",
+              "aria-selected": activeTab === "release",
+              className: "grp-tab",
+              "data-active": activeTab === "release",
+              onClick: () => setActiveTab("release"),
+              children: [
+                /* @__PURE__ */ jsx5(Tag, { size: 13, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx5("span", { children: "Release Notes" })
+              ]
+            }
+          )
+        ] }),
+        /* @__PURE__ */ jsxs5("span", { className: "grp-branch-pill", children: [
+          /* @__PURE__ */ jsx5(GitBranch, { size: 12, "aria-hidden": "true" }),
+          /* @__PURE__ */ jsx5("span", { children: branch })
+        ] })
+      ] }),
+      /* @__PURE__ */ jsxs5("div", { className: "grp-header-actions", children: [
+        sdk.workbench?.git?.isAvailable?.() && /* @__PURE__ */ jsxs5(
+          Button,
+          {
+            type: "button",
+            variant: "outline",
+            size: "xs",
+            onClick: () => {
+              const req = activeTab === "release" ? sdk.workbench.git.openPanel?.({ tab: "history" }) : activeFilePath ? sdk.workbench.git.openDiff?.({ path: activeFilePath }) : sdk.workbench.git.openPanel?.({ tab: "files" });
+              void req?.then((res) => {
+                if (!res.ok) {
+                  sdk.ui.toast({
+                    message: res.message || "Unable to open host Git panel.",
+                    tone: "warning",
+                    durationMs: 2200
+                  });
+                }
+              }).catch((err) => {
+                sdk.ui.toast({
+                  message: err instanceof Error ? err.message : "Unable to open host Git panel.",
+                  tone: "warning",
+                  durationMs: 2200
+                });
+              });
+            },
+            title: "Open in Workbench Git Panel",
+            children: [
+              /* @__PURE__ */ jsx5(ExternalLink, { size: 12, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx5("span", { children: "Host Git" })
+            ]
+          }
+        ),
+        /* @__PURE__ */ jsx5(
+          Button,
+          {
+            type: "button",
+            variant: "ghost",
+            size: "icon-xs",
+            onClick: () => setLocalRefresh((n) => n + 1),
+            title: "Refresh Git state",
+            "aria-label": "Refresh Git state",
+            children: /* @__PURE__ */ jsx5(
+              RefreshCw,
+              {
+                size: 13,
+                className: isRefreshing ? "grp-spin" : void 0,
+                "aria-hidden": "true"
+              }
+            )
+          }
+        )
+      ] })
+    ] }),
+    error && /* @__PURE__ */ jsxs5("div", { className: "grp-error", role: "alert", children: [
+      /* @__PURE__ */ jsx5(TriangleExclamationPoint, { size: 14, "aria-hidden": "true" }),
+      /* @__PURE__ */ jsx5("span", { children: error })
+    ] }),
+    activeTab === "composer" ? /* @__PURE__ */ jsx5(
+      CommitComposerTab,
+      {
+        Button,
+        Input,
+        DiffBlock,
+        files,
+        selectedPaths,
+        activeFilePath,
+        loadingOverview,
+        diffText,
+        loadingDiff,
+        commitType,
+        commitScope,
+        commitSubject,
+        committing,
+        formattedCommitMessage,
+        setActiveFilePath,
+        toggleFileSelection,
+        selectAllFiles,
+        selectNoFiles,
+        setCommitType,
+        setCommitScope,
+        setCommitSubject,
+        handleStageAndCommit
+      }
+    ) : /* @__PURE__ */ jsx5(
+      ReleaseNotesTab,
+      {
+        Badge,
+        Button,
+        Input,
+        releaseVersion,
+        commitLimit,
+        changelogMarkdown,
+        changelogTotal,
+        groupBadges,
+        loadingChangelog,
+        copiedMarkdown,
+        writingChangelog,
+        setReleaseVersion,
+        setCommitLimit,
+        handleCopyChangelog,
+        handleWriteChangelog
+      }
+    )
+  ] });
+}
+
+// examples/plugins/git-release-pilot/src/client/index.tsx
+import { jsx as jsx6 } from "react/jsx-runtime";
+var stylesText = [styles_default, surface_default, composer_default].join("\n\n");
 function injectStyles() {
   if (typeof document === "undefined") return () => {
   };
@@ -838,43 +1693,13 @@ function injectStyles() {
   if (!styleEl) {
     styleEl = document.createElement("style");
     styleEl.setAttribute("data-atelier-plugin", PLUGIN_ID);
-    styleEl.textContent = styles_default;
+    styleEl.textContent = stylesText;
     document.head.appendChild(styleEl);
   }
   return () => {
     const existing = document.head.querySelector(STYLE_SELECTOR);
-    existing?.remove();
+    if (existing) existing.remove();
   };
-}
-function getErrorMessage(err) {
-  if (err instanceof Error && err.message) return err.message;
-  if (typeof err === "object" && err !== null && "message" in err) {
-    return String(err.message ?? err);
-  }
-  return String(err);
-}
-function gitStatusBadge(file) {
-  const idx = String(file.indexStatus ?? "").trim();
-  const wt = String(file.workingTreeStatus ?? "").trim();
-  if (idx === "?" || wt === "?") {
-    return { code: "U", label: "Untracked", toneClass: "grp-pill-success" };
-  }
-  if (idx === "D" || wt === "D") {
-    return { code: "D", label: "Deleted", toneClass: "grp-pill-destructive" };
-  }
-  if (idx === "A" || wt === "A") {
-    return { code: "A", label: "Added", toneClass: "grp-pill-success" };
-  }
-  if (idx === "R" || wt === "R") {
-    return { code: "R", label: "Renamed", toneClass: "grp-pill-info" };
-  }
-  return { code: "M", label: "Modified", toneClass: "grp-pill-warning" };
-}
-function copyText(text) {
-  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-    return navigator.clipboard.writeText(text);
-  }
-  return Promise.reject(new Error("Clipboard unavailable"));
 }
 var activeCleanup = null;
 function activate(sdk) {
@@ -911,711 +1736,16 @@ function activate(sdk) {
     });
     return { opened: true, path: cleanPath || null };
   };
-  function ReleaseStatusSlot({ projectId }) {
-    const [branch, setBranch] = useState2("HEAD");
-    const [dirtyCount, setDirtyCount] = useState2(0);
-    const [offline, setOffline] = useState2(false);
-    useEffect2(() => {
-      let alive = true;
-      const refresh = async () => {
-        try {
-          const overview = await sdk.worker.call("git.overview", { limit: 1 });
-          if (!alive) return;
-          setBranch(overview?.branch || "HEAD");
-          setDirtyCount(
-            typeof overview?.dirtyCount === "number" ? overview.dirtyCount : Array.isArray(overview?.files) ? overview.files.length : 0
-          );
-          setOffline(false);
-        } catch {
-          if (alive) setOffline(true);
-        }
-      };
-      void refresh();
-      let unsubEvent = null;
-      void sdk.worker.onEvent((evt) => {
-        if (!alive) return;
-        if (evt?.event === "git.committed" || evt?.event === "changelog.written") {
-          void refresh();
-        }
-      }).then((fn) => {
-        if (alive) unsubEvent = fn;
-        else fn?.();
-      }).catch(() => void 0);
-      return () => {
-        alive = false;
-        unsubEvent?.();
-      };
-    }, [projectId]);
-    return /* @__PURE__ */ jsxs2(
-      "button",
-      {
-        type: "button",
-        className: "grp-status-btn",
-        onClick: openPilotSurface,
-        title: "Open Git Release Pilot (Commit Composer & Release Notes)",
-        children: [
-          /* @__PURE__ */ jsx2(GitBranch, { size: 12, "aria-hidden": "true" }),
-          /* @__PURE__ */ jsx2("span", { className: "grp-status-label", children: offline ? "Release \xB7 offline" : `Release \xB7 ${branch} \xB7 ${dirtyCount}` }),
-          !offline && /* @__PURE__ */ jsx2(
-            "span",
-            {
-              className: "grp-status-dot",
-              "data-state": dirtyCount > 0 ? "dirty" : "clean",
-              "aria-hidden": "true"
-            }
-          )
-        ]
-      }
-    );
-  }
-  function ReleasePilotSurface({ refreshSeq, projectId, params }) {
-    const initialDiffPath = useMemo3(() => {
-      const fromParams = parseOpenDiffArgs(params).path;
-      if (fromParams) return fromParams;
-      return pendingDiffStore.getLatest(projectId)?.path ?? "";
-    }, [params, projectId]);
-    const [activeTab, setActiveTab] = useState2("composer");
-    const [branch, setBranch] = useState2("HEAD");
-    const [files, setFiles] = useState2([]);
-    const [selectedPaths, setSelectedPaths] = useState2(() => /* @__PURE__ */ new Set());
-    const [activeFilePath, setActiveFilePath] = useState2(initialDiffPath);
-    const [diffText, setDiffText] = useState2("");
-    const [loadingOverview, setLoadingOverview] = useState2(false);
-    const [loadingDiff, setLoadingDiff] = useState2(false);
-    const [error, setError] = useState2("");
-    const [localRefresh, setLocalRefresh] = useState2(0);
-    const projectGenRef = useRef2(0);
-    const overviewGenRef = useRef2(0);
-    const changelogGenRef = useRef2(0);
-    const explicitDiffPathRef = useRef2(initialDiffPath);
-    const prevProjectIdRef = useRef2(projectId);
-    const initializedSelectionRef = useRef2(false);
-    const copyTimerRef = useRef2(null);
-    const [commitType, setCommitType] = useState2("feat");
-    const [commitScope, setCommitScope] = useState2("");
-    const [commitSubject, setCommitSubject] = useState2("");
-    const [committing, setCommitting] = useState2(false);
-    const [releaseVersion, setReleaseVersion] = useState2("Unreleased");
-    const [commitLimit, setCommitLimit] = useState2(20);
-    const [changelogMarkdown, setChangelogMarkdown] = useState2("");
-    const [changelogCounts, setChangelogCounts] = useState2({});
-    const [changelogTotal, setChangelogTotal] = useState2(0);
-    const [loadingChangelog, setLoadingChangelog] = useState2(false);
-    const [writingChangelog, setWritingChangelog] = useState2(false);
-    const [copiedMarkdown, setCopiedMarkdown] = useState2(false);
-    useEffect2(() => {
-      return () => {
-        projectGenRef.current += 1;
-        if (copyTimerRef.current) {
-          clearTimeout(copyTimerRef.current);
-          copyTimerRef.current = null;
-        }
-      };
-    }, []);
-    useEffect2(() => {
-      return pendingDiffStore.subscribe((req) => {
-        if (req.projectId !== null && req.projectId !== projectId) return;
-        pendingDiffStore.consume(projectId);
-        explicitDiffPathRef.current = req.path;
-        setActiveTab("composer");
-        setActiveFilePath(req.path);
-        setLocalRefresh((n) => n + 1);
-      });
-    }, [projectId]);
-    useEffect2(() => {
-      const paramPath = parseOpenDiffArgs(params).path;
-      if (paramPath) {
-        pendingDiffStore.consume(projectId);
-        explicitDiffPathRef.current = paramPath;
-        setActiveTab("composer");
-        setActiveFilePath(paramPath);
-        return;
-      }
-      const pending = pendingDiffStore.consume(projectId);
-      if (pending) {
-        explicitDiffPathRef.current = pending.path;
-        setActiveTab("composer");
-        setActiveFilePath(pending.path);
-      }
-    }, [params, projectId]);
-    const loadOverview = useCallback2(async () => {
-      const gen = ++overviewGenRef.current;
-      setLoadingOverview(true);
-      setError("");
-      try {
-        const res = await sdk.worker.call("git.overview", { limit: 30 });
-        if (overviewGenRef.current !== gen) return;
-        const nextFiles = Array.isArray(res?.files) ? res.files : [];
-        setBranch(res?.branch || "HEAD");
-        setFiles(nextFiles);
-        setSelectedPaths((prev) => {
-          const validPaths = new Set(nextFiles.map((f) => f.path));
-          if (!initializedSelectionRef.current) {
-            initializedSelectionRef.current = true;
-            return validPaths;
-          }
-          const next = /* @__PURE__ */ new Set();
-          for (const p of prev) {
-            if (validPaths.has(p)) next.add(p);
-          }
-          return next;
-        });
-        setActiveFilePath((prev) => {
-          if (prev && (nextFiles.some((f) => f.path === prev) || explicitDiffPathRef.current === prev)) {
-            return prev;
-          }
-          return nextFiles[0]?.path || "";
-        });
-      } catch (err) {
-        if (overviewGenRef.current !== gen) return;
-        setError(getErrorMessage(err));
-      } finally {
-        if (overviewGenRef.current === gen) {
-          setLoadingOverview(false);
-        }
-      }
-    }, []);
-    useEffect2(() => {
-      overviewGenRef.current += 1;
-      changelogGenRef.current += 1;
-      if (prevProjectIdRef.current !== projectId) {
-        prevProjectIdRef.current = projectId;
-        projectGenRef.current += 1;
-        explicitDiffPathRef.current = "";
-        initializedSelectionRef.current = false;
-        if (copyTimerRef.current) {
-          clearTimeout(copyTimerRef.current);
-          copyTimerRef.current = null;
-        }
-        setBranch("HEAD");
-        setFiles([]);
-        setSelectedPaths(/* @__PURE__ */ new Set());
-        setActiveFilePath("");
-        setDiffText("");
-        setError("");
-        setCommitSubject("");
-        setCommitScope("");
-        setCommitting(false);
-        setWritingChangelog(false);
-        setCopiedMarkdown(false);
-        setChangelogMarkdown("");
-        setChangelogCounts({});
-        setChangelogTotal(0);
-      }
-      void loadOverview();
-      return () => {
-        overviewGenRef.current += 1;
-        changelogGenRef.current += 1;
-      };
-    }, [loadOverview, refreshSeq, localRefresh, projectId]);
-    useEffect2(() => {
-      if (activeTab !== "composer") return;
-      let alive = true;
-      setLoadingDiff(true);
-      void sdk.worker.call("git.fileDiff", activeFilePath ? { path: activeFilePath } : {}).then((res) => {
-        if (alive) setDiffText(String(res?.diff ?? ""));
-      }).catch((err) => {
-        if (alive) setError(getErrorMessage(err));
-      }).finally(() => {
-        if (alive) setLoadingDiff(false);
-      });
-      return () => {
-        alive = false;
-      };
-    }, [activeTab, activeFilePath, refreshSeq, localRefresh, projectId]);
-    const loadChangelogPreview = useCallback2(async () => {
-      const gen = ++changelogGenRef.current;
-      setLoadingChangelog(true);
-      setError("");
-      try {
-        const res = await sdk.worker.call("release.previewChangelog", {
-          version: releaseVersion,
-          limit: commitLimit
-        });
-        if (changelogGenRef.current !== gen) return;
-        setChangelogMarkdown(String(res?.markdown ?? ""));
-        setChangelogCounts(
-          res?.groupCounts && typeof res.groupCounts === "object" ? res.groupCounts : {}
-        );
-        setChangelogTotal(Number(res?.totalCommits || 0));
-      } catch (err) {
-        if (changelogGenRef.current !== gen) return;
-        setError(getErrorMessage(err));
-      } finally {
-        if (changelogGenRef.current === gen) {
-          setLoadingChangelog(false);
-        }
-      }
-    }, [releaseVersion, commitLimit]);
-    useEffect2(() => {
-      if (activeTab !== "release") return;
-      void loadChangelogPreview();
-    }, [activeTab, loadChangelogPreview, refreshSeq, localRefresh, projectId]);
-    const toggleFileSelection = (filePath) => {
-      setSelectedPaths((prev) => {
-        const next = new Set(prev);
-        if (next.has(filePath)) next.delete(filePath);
-        else next.add(filePath);
-        return next;
-      });
-    };
-    const selectAllFiles = () => {
-      setSelectedPaths(new Set(files.map((f) => f.path)));
-    };
-    const selectNoFiles = () => {
-      setSelectedPaths(/* @__PURE__ */ new Set());
-    };
-    const formattedCommitMessage = useMemo3(() => {
-      const subject = commitSubject.trim();
-      if (!subject) return "";
-      const scope = commitScope.trim();
-      return scope ? `${commitType}(${scope}): ${subject}` : `${commitType}: ${subject}`;
-    }, [commitType, commitScope, commitSubject]);
-    const handleStageAndCommit = async (e) => {
-      e.preventDefault();
-      if (!formattedCommitMessage) {
-        sdk.ui.toast({
-          message: "Enter a commit subject before committing.",
-          tone: "warning",
-          durationMs: 2200
-        });
-        return;
-      }
-      const gen = projectGenRef.current;
-      setCommitting(true);
-      setError("");
-      try {
-        const paths = [...selectedPaths];
-        const res = await sdk.worker.call("git.stageAndCommit", {
-          paths,
-          message: formattedCommitMessage
-        });
-        if (projectGenRef.current !== gen) return;
-        const shortOid = String(res?.oid || "").slice(0, 7);
-        sdk.ui.toast({
-          message: shortOid ? `Committed ${shortOid}: ${formattedCommitMessage}` : `Committed: ${formattedCommitMessage}`,
-          tone: "success",
-          durationMs: 2800
-        });
-        setCommitSubject("");
-        setCommitScope("");
-        initializedSelectionRef.current = false;
-        setLocalRefresh((n) => n + 1);
-      } catch (err) {
-        if (projectGenRef.current !== gen) return;
-        const msg = getErrorMessage(err);
-        setError(msg);
-        sdk.ui.toast({
-          message: "Commit failed",
-          detail: msg,
-          tone: "error",
-          durationMs: 3600
-        });
-      } finally {
-        if (projectGenRef.current === gen) {
-          setCommitting(false);
-        }
-      }
-    };
-    const handleCopyChangelog = () => {
-      if (!changelogMarkdown) return;
-      void copyText(changelogMarkdown).then(() => {
-        setCopiedMarkdown(true);
-        sdk.ui.toast({
-          message: "Copied release notes Markdown to clipboard.",
-          tone: "success",
-          durationMs: 1800
-        });
-        if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
-        copyTimerRef.current = setTimeout(() => {
-          setCopiedMarkdown(false);
-          copyTimerRef.current = null;
-        }, 1600);
-      }).catch(() => {
-        sdk.ui.toast({
-          message: "Clipboard unavailable in this environment.",
-          tone: "warning",
-          durationMs: 2200
-        });
-      });
-    };
-    const handleWriteChangelog = async () => {
-      const gen = projectGenRef.current;
-      setWritingChangelog(true);
-      setError("");
-      try {
-        const res = await sdk.worker.call("release.writeChangelog", {
-          version: releaseVersion,
-          limit: commitLimit,
-          markdown: changelogMarkdown
-        });
-        if (projectGenRef.current !== gen) return;
-        sdk.ui.toast({
-          message: res?.created ? `Created CHANGELOG.md (${res.version || releaseVersion})` : `Updated CHANGELOG.md (${res?.version || releaseVersion})`,
-          tone: "success",
-          durationMs: 2600
-        });
-        setLocalRefresh((n) => n + 1);
-      } catch (err) {
-        if (projectGenRef.current !== gen) return;
-        const msg = getErrorMessage(err);
-        setError(msg);
-        sdk.ui.toast({
-          message: "Failed to write CHANGELOG.md",
-          detail: msg,
-          tone: "error",
-          durationMs: 3600
-        });
-      } finally {
-        if (projectGenRef.current === gen) {
-          setWritingChangelog(false);
-        }
-      }
-    };
-    const groupBadges = useMemo3(() => {
-      return Object.entries(changelogCounts).filter(([, count]) => Number(count) > 0);
-    }, [changelogCounts]);
-    const isRefreshing = loadingOverview || loadingDiff || loadingChangelog;
-    return /* @__PURE__ */ jsxs2("div", { "data-plugin-id": PLUGIN_ID, className: "grp-surface", children: [
-      /* @__PURE__ */ jsxs2("div", { className: "grp-header", children: [
-        /* @__PURE__ */ jsxs2("div", { className: "grp-header-left", children: [
-          /* @__PURE__ */ jsxs2("div", { className: "grp-tabs", role: "tablist", "aria-label": "Git Release Pilot views", children: [
-            /* @__PURE__ */ jsxs2(
-              "button",
-              {
-                type: "button",
-                role: "tab",
-                "aria-selected": activeTab === "composer",
-                className: "grp-tab",
-                "data-active": activeTab === "composer",
-                onClick: () => setActiveTab("composer"),
-                children: [
-                  /* @__PURE__ */ jsx2(GitCommitHorizontal, { size: 13, "aria-hidden": "true" }),
-                  /* @__PURE__ */ jsx2("span", { children: "Commit Composer" }),
-                  files.length > 0 && /* @__PURE__ */ jsx2("span", { className: "grp-pill grp-pill-warning", children: files.length })
-                ]
-              }
-            ),
-            /* @__PURE__ */ jsxs2(
-              "button",
-              {
-                type: "button",
-                role: "tab",
-                "aria-selected": activeTab === "release",
-                className: "grp-tab",
-                "data-active": activeTab === "release",
-                onClick: () => setActiveTab("release"),
-                children: [
-                  /* @__PURE__ */ jsx2(Tag, { size: 13, "aria-hidden": "true" }),
-                  /* @__PURE__ */ jsx2("span", { children: "Release Notes" })
-                ]
-              }
-            )
-          ] }),
-          /* @__PURE__ */ jsxs2("span", { className: "grp-branch-pill", children: [
-            /* @__PURE__ */ jsx2(GitBranch, { size: 12, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsx2("span", { children: branch })
-          ] })
-        ] }),
-        /* @__PURE__ */ jsxs2("div", { className: "grp-header-actions", children: [
-          sdk.workbench?.git?.isAvailable?.() && /* @__PURE__ */ jsxs2(
-            Button,
-            {
-              type: "button",
-              variant: "outline",
-              size: "xs",
-              onClick: () => {
-                const req = activeTab === "release" ? sdk.workbench.git.openPanel?.({ tab: "history" }) : activeFilePath ? sdk.workbench.git.openDiff?.({ path: activeFilePath }) : sdk.workbench.git.openPanel?.({ tab: "files" });
-                void req?.then((res) => {
-                  if (!res.ok) {
-                    sdk.ui.toast({
-                      message: res.message || "Unable to open host Git panel.",
-                      tone: "warning",
-                      durationMs: 2200
-                    });
-                  }
-                }).catch((err) => {
-                  sdk.ui.toast({
-                    message: err instanceof Error ? err.message : "Unable to open host Git panel.",
-                    tone: "warning",
-                    durationMs: 2200
-                  });
-                });
-              },
-              title: "Open in Workbench Git Panel",
-              children: [
-                /* @__PURE__ */ jsx2(ExternalLink, { size: 12, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx2("span", { children: "Host Git" })
-              ]
-            }
-          ),
-          /* @__PURE__ */ jsx2(
-            Button,
-            {
-              type: "button",
-              variant: "ghost",
-              size: "icon-xs",
-              onClick: () => setLocalRefresh((n) => n + 1),
-              title: "Refresh Git state",
-              "aria-label": "Refresh Git state",
-              children: /* @__PURE__ */ jsx2(
-                RefreshCw,
-                {
-                  size: 13,
-                  className: isRefreshing ? "grp-spin" : void 0,
-                  "aria-hidden": "true"
-                }
-              )
-            }
-          )
-        ] })
-      ] }),
-      error && /* @__PURE__ */ jsxs2("div", { className: "grp-error", role: "alert", children: [
-        /* @__PURE__ */ jsx2(TriangleExclamationPoint, { size: 14, "aria-hidden": "true" }),
-        /* @__PURE__ */ jsx2("span", { children: error })
-      ] }),
-      activeTab === "composer" ? /* @__PURE__ */ jsxs2("div", { className: "grp-section", children: [
-        /* @__PURE__ */ jsxs2("div", { className: "grp-split", children: [
-          /* @__PURE__ */ jsxs2("div", { className: "grp-card grp-files-pane", children: [
-            /* @__PURE__ */ jsxs2("div", { className: "grp-files-header", children: [
-              /* @__PURE__ */ jsxs2("span", { className: "grp-files-count", children: [
-                selectedPaths.size,
-                "/",
-                files.length,
-                " selected"
-              ] }),
-              /* @__PURE__ */ jsxs2("div", { className: "grp-files-actions", children: [
-                /* @__PURE__ */ jsx2(
-                  Button,
-                  {
-                    type: "button",
-                    variant: "ghost",
-                    size: "xs",
-                    onClick: selectAllFiles,
-                    disabled: files.length === 0,
-                    children: "All"
-                  }
-                ),
-                /* @__PURE__ */ jsx2(
-                  Button,
-                  {
-                    type: "button",
-                    variant: "ghost",
-                    size: "xs",
-                    onClick: selectNoFiles,
-                    disabled: selectedPaths.size === 0,
-                    children: "None"
-                  }
-                )
-              ] })
-            ] }),
-            /* @__PURE__ */ jsxs2("div", { className: "grp-files-list", children: [
-              /* @__PURE__ */ jsxs2(
-                "button",
-                {
-                  type: "button",
-                  className: "grp-row",
-                  "data-active": activeFilePath === "",
-                  onClick: () => setActiveFilePath(""),
-                  children: [
-                    /* @__PURE__ */ jsx2(FileDiff, { size: 13, "aria-hidden": "true" }),
-                    /* @__PURE__ */ jsx2("span", { className: "grp-row-path", children: "All Changes" }),
-                    /* @__PURE__ */ jsx2("span", { className: "grp-pill grp-pill-neutral", children: files.length })
-                  ]
-                }
-              ),
-              files.length === 0 ? /* @__PURE__ */ jsxs2("div", { className: "grp-empty-tree", children: [
-                !loadingOverview && /* @__PURE__ */ jsx2(CircleCheck, { size: 13, className: "grp-empty-icon", "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx2("span", { children: loadingOverview ? "Loading Git status..." : "Working tree clean." })
-              ] }) : files.map((file) => {
-                const badge = gitStatusBadge(file);
-                const checked = selectedPaths.has(file.path);
-                return /* @__PURE__ */ jsxs2(
-                  "div",
-                  {
-                    className: "grp-row grp-sidebar-row",
-                    "data-active": activeFilePath === file.path,
-                    children: [
-                      /* @__PURE__ */ jsx2(
-                        "input",
-                        {
-                          type: "checkbox",
-                          className: "grp-checkbox",
-                          checked,
-                          onChange: () => toggleFileSelection(file.path),
-                          "aria-label": `Select ${file.path} for commit`
-                        }
-                      ),
-                      /* @__PURE__ */ jsxs2(
-                        "button",
-                        {
-                          type: "button",
-                          className: "grp-sidebar-file-btn",
-                          onClick: () => setActiveFilePath(file.path),
-                          title: `${file.path} (${badge.label})`,
-                          children: [
-                            /* @__PURE__ */ jsx2("span", { className: `grp-pill ${badge.toneClass}`, children: badge.code }),
-                            /* @__PURE__ */ jsx2("span", { className: "grp-row-path", children: file.path })
-                          ]
-                        }
-                      )
-                    ]
-                  },
-                  file.path
-                );
-              })
-            ] })
-          ] }),
-          /* @__PURE__ */ jsx2("div", { className: "grp-diff-pane", children: /* @__PURE__ */ jsx2(
-            DiffBlock,
-            {
-              diff: diffText || "",
-              filePath: activeFilePath || "All Working Tree Changes",
-              defaultMode: "unified",
-              labels: {
-                empty: loadingDiff ? "Loading diff..." : "No diff output for this selection."
-              }
-            }
-          ) })
-        ] }),
-        /* @__PURE__ */ jsxs2("form", { onSubmit: handleStageAndCommit, className: "grp-card-muted grp-composer-form", children: [
-          /* @__PURE__ */ jsxs2("div", { className: "grp-composer-top", children: [
-            /* @__PURE__ */ jsx2("div", { className: "grp-type-group", children: COMMIT_TYPES.map((t) => /* @__PURE__ */ jsx2(
-              "button",
-              {
-                type: "button",
-                className: "grp-chip-btn",
-                "data-active": commitType === t.key,
-                onClick: () => setCommitType(t.key),
-                title: t.desc,
-                children: t.label
-              },
-              t.key
-            )) }),
-            formattedCommitMessage && /* @__PURE__ */ jsx2("span", { className: "grp-preview-msg", title: formattedCommitMessage, children: formattedCommitMessage })
-          ] }),
-          /* @__PURE__ */ jsxs2("div", { className: "grp-composer-inputs", children: [
-            /* @__PURE__ */ jsx2(
-              Input,
-              {
-                type: "text",
-                className: "grp-scope-input",
-                value: commitScope,
-                onChange: (e) => setCommitScope(e.target.value),
-                placeholder: "scope (optional)",
-                "aria-label": "Commit scope"
-              }
-            ),
-            /* @__PURE__ */ jsx2(
-              Input,
-              {
-                type: "text",
-                className: "grp-subject-input",
-                value: commitSubject,
-                onChange: (e) => setCommitSubject(e.target.value),
-                placeholder: "Commit subject (imperative summary)...",
-                "aria-label": "Commit subject"
-              }
-            ),
-            /* @__PURE__ */ jsxs2(
-              Button,
-              {
-                type: "submit",
-                variant: "default",
-                size: "sm",
-                disabled: committing || !commitSubject.trim(),
-                children: [
-                  /* @__PURE__ */ jsx2(Rocket, { size: 13, "aria-hidden": "true" }),
-                  /* @__PURE__ */ jsx2("span", { children: committing ? "Committing..." : selectedPaths.size > 0 ? `Stage (${selectedPaths.size}) & Commit` : "Stage & Commit" })
-                ]
-              }
-            )
-          ] })
-        ] })
-      ] }) : (
-        /* TAB 2: RELEASE NOTES */
-        /* @__PURE__ */ jsxs2("div", { className: "grp-section", children: [
-          /* @__PURE__ */ jsxs2("div", { className: "grp-card-muted grp-release-controls", children: [
-            /* @__PURE__ */ jsxs2("div", { className: "grp-release-left", children: [
-              /* @__PURE__ */ jsxs2("label", { className: "grp-version-label", children: [
-                /* @__PURE__ */ jsx2("span", { children: "Version" }),
-                /* @__PURE__ */ jsx2(
-                  Input,
-                  {
-                    type: "text",
-                    className: "grp-version-input",
-                    value: releaseVersion,
-                    onChange: (e) => setReleaseVersion(e.target.value),
-                    placeholder: "Unreleased or v1.2.0",
-                    "aria-label": "Release version"
-                  }
-                )
-              ] }),
-              /* @__PURE__ */ jsxs2("div", { className: "grp-limit-group", children: [
-                /* @__PURE__ */ jsx2("span", { className: "grp-limit-label", children: "Commits:" }),
-                COMMIT_LIMIT_OPTIONS.map((n) => /* @__PURE__ */ jsx2(
-                  "button",
-                  {
-                    type: "button",
-                    className: "grp-chip-btn",
-                    "data-active": commitLimit === n,
-                    onClick: () => setCommitLimit(n),
-                    children: n
-                  },
-                  n
-                ))
-              ] })
-            ] }),
-            /* @__PURE__ */ jsxs2("div", { className: "grp-release-right", children: [
-              /* @__PURE__ */ jsxs2(
-                Button,
-                {
-                  type: "button",
-                  variant: "outline",
-                  size: "sm",
-                  onClick: handleCopyChangelog,
-                  disabled: !changelogMarkdown || loadingChangelog,
-                  children: [
-                    copiedMarkdown ? /* @__PURE__ */ jsx2(Check, { size: 13, "aria-hidden": "true" }) : /* @__PURE__ */ jsx2(Copy, { size: 13, "aria-hidden": "true" }),
-                    /* @__PURE__ */ jsx2("span", { children: copiedMarkdown ? "Copied" : "Copy Markdown" })
-                  ]
-                }
-              ),
-              /* @__PURE__ */ jsxs2(
-                Button,
-                {
-                  type: "button",
-                  variant: "default",
-                  size: "sm",
-                  onClick: handleWriteChangelog,
-                  disabled: writingChangelog || loadingChangelog || !changelogMarkdown,
-                  children: [
-                    /* @__PURE__ */ jsx2(Save, { size: 13, "aria-hidden": "true" }),
-                    /* @__PURE__ */ jsx2("span", { children: writingChangelog ? "Writing..." : "Write CHANGELOG.md" })
-                  ]
-                }
-              )
-            ] })
-          ] }),
-          /* @__PURE__ */ jsxs2("div", { className: "grp-breakdown", children: [
-            /* @__PURE__ */ jsx2(FileText, { size: 13, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsxs2("span", { children: [
-              changelogTotal,
-              " commit(s) analyzed"
-            ] }),
-            groupBadges.map(([groupKey, count]) => /* @__PURE__ */ jsxs2(Badge, { variant: "secondary", children: [
-              groupKey,
-              ": ",
-              count
-            ] }, groupKey))
-          ] }),
-          /* @__PURE__ */ jsx2("pre", { className: "grp-pre", children: loadingChangelog ? "Generating Conventional Changelog preview..." : changelogMarkdown || "No commits found." })
-        ] })
-      )
-    ] });
-  }
-  function ReleaseSidebarSlot({ projectId }) {
-    return /* @__PURE__ */ jsx2(
+  sdk.ui.registerSlot({
+    id: "git-changes",
+    slot: "ide-sidebar",
+    title: "Source Control",
+    label: "Git",
+    icon: "git-branch",
+    order: 30,
+    keepAlive: true,
+    projectScoped: true,
+    render: ({ projectId }) => /* @__PURE__ */ jsx6(
       GitSidebarSlot,
       {
         pluginId: PLUGIN_ID,
@@ -1631,32 +1761,32 @@ function activate(sdk) {
         },
         onOpenStudio: openPilotSurface
       }
-    );
-  }
-  sdk.ui.registerSlot({
-    id: "git-changes",
-    slot: "ide-sidebar",
-    title: "Source Control",
-    label: "Git",
-    icon: "git-branch",
-    order: 30,
-    keepAlive: true,
-    projectScoped: true,
-    render: ReleaseSidebarSlot
+    )
   });
   sdk.ui.registerSlot({
     id: "release-status",
     slot: "status-bar",
     title: "Git Release Pilot",
     order: 35,
-    render: ReleaseStatusSlot
+    render: (props) => /* @__PURE__ */ jsx6(ReleaseStatusSlot, { ...props, sdk, onOpenPilot: openPilotSurface })
   });
   sdk.ui.registerSurface({
     id: "release-pilot",
     title: "Git Release Pilot",
     singleton: true,
     hostGroup: "ide-main",
-    render: ReleasePilotSurface
+    render: (props) => /* @__PURE__ */ jsx6(
+      ReleasePilotSurface,
+      {
+        ...props,
+        sdk,
+        pendingDiffStore,
+        DiffBlock,
+        Button,
+        Badge,
+        Input
+      }
+    )
   });
   sdk.ui.registerCommand({
     id: "open-pilot",

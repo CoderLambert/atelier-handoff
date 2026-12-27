@@ -126,7 +126,7 @@ function createWorkerHostBridge(options) {
   return bridge2;
 }
 
-// examples/plugins/task-runner/src/worker/index.ts
+// examples/plugins/task-runner/src/worker/types.ts
 var PLUGIN_ID = "community.task-runner";
 var MAX_HISTORY = 20;
 var MAX_OUTPUT_BYTES = 40 * 1024;
@@ -140,6 +140,17 @@ var earlyExitByTerminal = /* @__PURE__ */ new Map();
 var runHistory = [];
 var runSeq = 0;
 var activeRunId = null;
+function nextRunSeq() {
+  return ++runSeq;
+}
+function getActiveRunId() {
+  return activeRunId;
+}
+function setActiveRunId(next) {
+  activeRunId = next;
+}
+
+// examples/plugins/task-runner/src/worker/output.ts
 function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
@@ -195,6 +206,8 @@ function summarizeRun(run) {
     durationMs: run.durationMs
   };
 }
+
+// examples/plugins/task-runner/src/worker/discovery.ts
 async function readWorkspaceFile(path) {
   try {
     const content = await bridge.hostCall("fs", "readFile", { path });
@@ -347,6 +360,8 @@ function findDiscoveredTask(tasks, query) {
   const lower = needle.toLowerCase();
   return tasks.find((t) => t.name === needle || t.id === needle || t.command === needle) ?? tasks.find((t) => t.name.toLowerCase() === lower || t.id.toLowerCase() === lower) ?? null;
 }
+
+// examples/plugins/task-runner/src/worker/stream-queue.ts
 function pushToStream(streamState, chunk) {
   if (!streamState || streamState.cancelled || !chunk) return;
   const bytes = Buffer.byteLength(chunk, "utf8");
@@ -382,6 +397,8 @@ function finishStream(streamState, result) {
   streamState.pendingEnd = result;
   drainStream(streamState);
 }
+
+// examples/plugins/task-runner/src/worker/runner.ts
 function recordRunInHistory(run) {
   runHistory.unshift(run);
   while (runHistory.length > MAX_HISTORY) {
@@ -398,8 +415,8 @@ function finalizeRun(ctx, status, exitCode) {
   if (ctx.terminalId) {
     runsByTerminal.delete(ctx.terminalId);
   }
-  if (activeRunId === ctx.run.runId) {
-    activeRunId = null;
+  if (getActiveRunId() === ctx.run.runId) {
+    setActiveRunId(null);
   }
   bridge.emitEvent("task.status", summarizeRun(ctx.run));
   const finalSummary = cloneRun(ctx.run);
@@ -418,7 +435,7 @@ async function startTaskRun({
     throw new Error("Command is required to run a task.");
   }
   const cleanName = String(name || cleanCommand).trim();
-  const runId = `run-${Date.now()}-${++runSeq}`;
+  const runId = `run-${Date.now()}-${nextRunSeq()}`;
   const startedAtMs = Date.now();
   const run = {
     runId,
@@ -446,7 +463,7 @@ async function startTaskRun({
   };
   recordRunInHistory(run);
   runContextsById.set(runId, ctx);
-  activeRunId = runId;
+  setActiveRunId(runId);
   bridge.emitEvent("task.status", summarizeRun(run));
   try {
     const created = await bridge.hostCall("terminal", "create", { cols: 100, rows: 28 });
@@ -490,7 +507,7 @@ async function startTaskRun({
   }
 }
 async function stopTaskRun(targetRunId) {
-  const id = targetRunId || activeRunId;
+  const id = targetRunId || getActiveRunId();
   if (!id) return { stopped: false, run: null };
   const ctx = runContextsById.get(id);
   if (!ctx || ctx.finished) {
@@ -524,6 +541,8 @@ async function waitForRunWithTimeout(ctx, timeoutMs = DEFAULT_WAIT_TIMEOUT_MS) {
   if (timer) clearTimeout(timer);
   return result;
 }
+
+// examples/plugins/task-runner/src/worker/rpc.ts
 async function resolveTaskInput(input) {
   const rawCommand = typeof input.command === "string" ? input.command.trim() : "";
   const rawName = typeof input.name === "string" ? input.name.trim() : "";
@@ -549,7 +568,7 @@ async function handleRpc(method, params) {
       return {
         ok: true,
         pluginId: PLUGIN_ID,
-        activeRunId,
+        activeRunId: getActiveRunId(),
         historyCount: runHistory.length
       };
     case "tasks.discover":
@@ -590,7 +609,7 @@ async function handleRpc(method, params) {
         const durationMs = r.status === "running" && ctx ? Math.max(0, Date.now() - ctx.startedAtMs) : r.durationMs;
         return { ...cloneRun(r), durationMs };
       });
-      return { activeRunId, runs };
+      return { activeRunId: getActiveRunId(), runs };
     }
     case "tasks.lastOutput":
     case "tools.getLastOutput": {
@@ -726,6 +745,8 @@ async function handleStreamOpen(streamId, method, params) {
     });
   }
 }
+
+// examples/plugins/task-runner/src/worker/index.ts
 process.on("disconnect", () => {
   bridge.dispose("Worker IPC channel disconnected.");
 });
