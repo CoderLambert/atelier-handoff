@@ -44,7 +44,7 @@ function PluginErrorFallback({
           data-plugin-error-retry={pluginId}
           aria-label={t('slot.retryPlugin')}
           title={t('slot.retryPlugin')}
-          className={compact ? 'h-5 px-1.5 text-[11px]' : 'h-6 px-2 text-[11px]'}
+          className={compact ? 'h-5 px-1.5 text-2xs' : 'h-6 px-2 text-2xs'}
           onClick={onRetry}
         >
           <RotateCcw size={11} className={compact ? undefined : 'mr-1'} aria-hidden="true" />
@@ -56,7 +56,7 @@ function PluginErrorFallback({
             size="sm"
             variant="outline"
             data-plugin-error-disable={pluginId}
-            className="h-6 px-2 text-[11px]"
+            className="h-6 px-2 text-2xs"
             onClick={() => onDisablePlugin(pluginId)}
           >
             {t('slot.disablePlugin')}

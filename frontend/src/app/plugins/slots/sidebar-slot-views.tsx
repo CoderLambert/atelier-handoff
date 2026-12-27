@@ -56,7 +56,7 @@ export function SidebarSectionSlotView({
               aria-expanded={!collapsed}
               aria-label={t('sidebar.toggleSection', { title: sectionTitle })}
               onClick={() => pluginLayoutStore.toggleSidebarSection(sectionKey)}
-              className="text-muted-foreground hover:bg-accent/50 hover:text-foreground flex w-full items-center gap-1.5 px-2.5 py-1.5 text-left text-[11px] font-medium transition-colors"
+              className="text-muted-foreground hover:bg-accent/50 hover:text-foreground flex w-full items-center gap-1.5 px-2.5 py-1.5 text-left text-2xs font-medium transition-colors"
             >
               {collapsed ? (
                 <ChevronRight className="size-3.5 shrink-0" aria-hidden="true" />
@@ -111,7 +111,7 @@ export function TerminalSidebarSlotView({
     >
       <div className="border-border/60 flex items-center justify-between gap-1 border-b px-1.5 py-1">
         {!collapsed ? (
-          <span className="text-muted-foreground truncate pl-1 text-[11px] font-medium">
+          <span className="text-muted-foreground truncate pl-1 text-2xs font-medium">
             {items.length === 1
               ? (items[0]?.title ?? t('terminal.sidebarTitle'))
               : t('terminal.sidebarTitle')}

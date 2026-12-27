@@ -300,10 +300,7 @@ export function BranchWaveJsonImportPanel({
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                         <span className="text-xs font-semibold truncate">{wave.title}</span>
-                        <Badge
-                          variant="outline"
-                          className="font-mono text-[11px] whitespace-nowrap"
-                        >
+                        <Badge variant="outline" className="font-mono text-2xs whitespace-nowrap">
                           {wave.parentBranch}
                         </Badge>
                       </div>
@@ -312,7 +309,7 @@ export function BranchWaveJsonImportPanel({
                           <Badge
                             key={groupKey}
                             variant="secondary"
-                            className="font-mono text-[11px] whitespace-nowrap"
+                            className="font-mono text-2xs whitespace-nowrap"
                           >
                             {groupKey}
                           </Badge>
@@ -331,17 +328,15 @@ export function BranchWaveJsonImportPanel({
                               {groupInfo.taskCode ? (
                                 <Badge
                                   variant="outline"
-                                  className="font-mono text-[10px] px-1 py-0 whitespace-nowrap"
+                                  className="font-mono text-2xs px-1 py-0 whitespace-nowrap"
                                 >
                                   {groupInfo.taskCode}
                                 </Badge>
                               ) : null}
                               <span className="text-foreground truncate">{task.title}</span>
-                              <span className="font-mono text-[11px] truncate">
-                                {task.branchName}
-                              </span>
+                              <span className="font-mono text-2xs truncate">{task.branchName}</span>
                             </div>
-                            <span className="font-mono text-[11px] tabular-nums shrink-0">
+                            <span className="font-mono text-2xs tabular-nums shrink-0">
                               {task.exclusivePaths.length > 0
                                 ? t('branchWaves.importJsonPathCount', {
                                     count: task.exclusivePaths.length,

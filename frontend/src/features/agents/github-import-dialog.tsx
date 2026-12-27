@@ -143,7 +143,7 @@ export function AgentGithubImportDialog({
                     type="button"
                     onClick={() => setRepoId('all')}
                     className={cn(
-                      'rounded-full border px-2 py-0.5 text-[11px] transition-colors',
+                      'rounded-full border px-2 py-0.5 text-2xs transition-colors',
                       repoId === 'all'
                         ? 'border-primary/40 bg-primary/10 font-medium text-primary'
                         : 'border-border bg-background text-muted-foreground hover:text-foreground',
@@ -158,7 +158,7 @@ export function AgentGithubImportDialog({
                       title={repo.description}
                       onClick={() => setRepoId(repo.id)}
                       className={cn(
-                        'rounded-full border px-2 py-0.5 text-[11px] transition-colors',
+                        'rounded-full border px-2 py-0.5 text-2xs transition-colors',
                         repoId === repo.id
                           ? 'border-primary/40 bg-primary/10 font-medium text-primary'
                           : 'border-border bg-background text-muted-foreground hover:text-foreground',
@@ -168,7 +168,7 @@ export function AgentGithubImportDialog({
                     </button>
                   ))}
                 </div>
-                <div className="text-[11px] text-muted-foreground">
+                <div className="text-2xs text-muted-foreground">
                   {searchQuery.isFetching
                     ? t('agents.importGithubLoading')
                     : t('agents.importGithubMatched', { count: totalMatched })}
@@ -176,7 +176,7 @@ export function AgentGithubImportDialog({
                 {warnings.length > 0 ? (
                   <div
                     role="status"
-                    className="rounded-md border border-border bg-muted/60 px-2.5 py-1.5 text-[11px] text-foreground"
+                    className="rounded-md border border-border bg-muted/60 px-2.5 py-1.5 text-2xs text-foreground"
                   >
                     {warnings.join('；')}
                   </div>
@@ -209,11 +209,11 @@ export function AgentGithubImportDialog({
                             <span className="truncate text-xs font-medium text-foreground">
                               {item.title}
                             </span>
-                            <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                            <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-2xs text-muted-foreground">
                               {item.repoLabel}
                             </span>
                           </div>
-                          <span className="truncate text-[11px] text-muted-foreground">
+                          <span className="truncate text-2xs text-muted-foreground">
                             {item.path}
                           </span>
                         </button>
@@ -245,9 +245,7 @@ export function AgentGithubImportDialog({
                     {t('agents.importGithubPreview')}
                   </Button>
                 </div>
-                <p className="text-[11px] text-muted-foreground">
-                  {t('agents.importGithubUrlHint')}
-                </p>
+                <p className="text-2xs text-muted-foreground">{t('agents.importGithubUrlHint')}</p>
               </div>
             )}
           </div>
@@ -275,7 +273,7 @@ export function AgentGithubImportDialog({
                       </p>
                     ) : null}
                   </div>
-                  <div className="flex shrink-0 items-center gap-1.5 text-[11px] text-muted-foreground">
+                  <div className="flex shrink-0 items-center gap-1.5 text-2xs text-muted-foreground">
                     <span className="rounded bg-muted px-1.5 py-0.5">
                       {preview.mode === 'edit' ? t('agents.editMode') : t('agents.readonlyMode')}
                     </span>
@@ -293,7 +291,7 @@ export function AgentGithubImportDialog({
                     </a>
                   </div>
                 </div>
-                <pre className="min-h-0 flex-1 overflow-y-auto whitespace-pre-wrap rounded-md bg-muted/35 p-2.5 font-mono text-[11px] leading-relaxed text-foreground/90">
+                <pre className="min-h-0 flex-1 overflow-y-auto whitespace-pre-wrap rounded-md bg-muted/35 p-2.5 font-mono text-2xs leading-relaxed text-foreground/90">
                   {preview.instructions}
                 </pre>
               </>

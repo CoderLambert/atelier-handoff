@@ -297,22 +297,22 @@ export function WaveTimelinePanel({
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                    <Badge variant={categoryBadgeVariant(ev.category)} className="text-[11px]">
+                    <Badge variant={categoryBadgeVariant(ev.category)} className="text-2xs">
                       {t(`branchWaves.timeline.category.${ev.category}`)}
                     </Badge>
                     <span className="text-xs font-medium text-foreground">{ev.title}</span>
                     {task ? (
-                      <Badge variant="outline" className="font-mono text-[11px]">
+                      <Badge variant="outline" className="font-mono text-2xs">
                         {task.branchName}
                       </Badge>
                     ) : null}
                     {ev.commitSha ? (
-                      <Badge variant="outline" className="font-mono text-[11px]">
+                      <Badge variant="outline" className="font-mono text-2xs">
                         {formatShortSha(ev.commitSha)}
                       </Badge>
                     ) : null}
                   </div>
-                  <span className="text-[11px] text-muted-foreground font-mono shrink-0">
+                  <span className="text-2xs text-muted-foreground font-mono shrink-0">
                     {new Date(ev.createdAt).toLocaleString()}
                   </span>
                 </div>

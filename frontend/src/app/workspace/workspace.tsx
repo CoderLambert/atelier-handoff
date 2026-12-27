@@ -1,99 +1,40 @@
 /**
  * @file 编排工作区外壳、布局面板与功能视图组合。
- * @implementation 组合导航、查询缓存、表驱动工作区面板与统一快捷键宿主，将会话头部、快捷入口和弹窗抽屉委托给独立子模块。
- * @updated 2026-12-22T16:08:00-08:00
+ * @implementation 组合导航、查询缓存、表驱动工作区面板与统一快捷键宿主，将中心区视图、对话主体、输入框焦点和面板插槽委托给独立子模块。
+ * @updated 2026-12-27T02:40:00-06:00
  */
 import { channelAssistantProjectId } from '@shared/channels/channels';
-import {
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react';
-import type { Run } from '@shared/types';
+import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '@components/ui/utils';
-import type { QuoteGitCode } from '@features/git';
 import { ShortcutHost } from '@features/shortcuts';
-import { translateError, useUiTranslation } from '@/i18n';
-import { useSessionSnapshot } from '@/use-query/sessions/use-session-snapshot';
+import { useUiTranslation } from '@/i18n';
 import { useUpgradeSessionAgent } from '@/use-query/sessions/use-upgrade-session-agent';
 import { useBootstrap } from '@/use-query/workspace/use-bootstrap';
 import { useWorkspaceCache } from '@/use-query/workspace/use-workspace-cache';
 import { useWorkspaceEvents } from '@/use-query/workspace/use-workspace-events';
-import {
-  appendFileQuote,
-  defaultNewSessionDraft,
-  lastSession,
-  newSessionDraftId,
-  standaloneDraftKey,
-} from '../drafts';
-import { PanelHost } from '../panels/panel-host';
 import { WorkspaceRightPanel } from '../panels/workspace-right-panel';
-import { panels } from '../panels/registry';
 import { useWorkspacePanel } from '../panels/use-workspace-panel';
-import {
-  SessionTopbarEntry,
-  WorkbenchHostFrame,
-  WorkspacePluginChrome,
-  useIsWorkbenchAgentDocked,
-  useWorkbenchPlugins,
-} from '../plugins';
+import { WorkbenchHostFrame, WorkspacePluginChrome, useIsWorkbenchAgentDocked } from '../plugins';
 import { useWorkbenchPluginBridge } from './use-workbench-plugin-bridge';
 import { Sidebar } from '../sidebar/sidebar';
 import { actions, useAppDispatch, useWorkspace } from '../store';
 import { useSessionManagement } from '../session/use-management';
-import { WorkspaceSessionTabs } from './session-tabs';
 import { useWorkspaceLayoutSync } from './use-layout-sync';
 import { useWorkspaceNavigation } from './use-navigation';
-import {
-  resolveWorkspaceActiveProjectId,
-  usePluginFallbackGuard,
-} from './use-plugin-fallback-guard';
-import { QuickActionLauncher } from '../quick-actions/quick-action-launcher';
+import { usePluginFallbackGuard } from './use-plugin-fallback-guard';
 import { useWorkspaceShortcuts } from './use-shortcuts';
 import { useSoftCollapse } from './use-soft-collapse';
 import { WorkspaceAreaShell } from './activity-rail';
 import { WorkspaceOverlays } from './overlays';
 import { WorkspacePanels, useWorkspaceViewport } from './panels';
-import { WorkspaceSessionHeader } from './session-header';
-import { composerSession } from './state';
-import { WorkspaceToolbar } from './toolbar';
-import {
-  SessionChangesTrigger,
-  WorkspaceEmptyFallback,
-  WorkspaceErrorBanner,
-} from './workspace-empty-fallback';
-
-const NewSessionChat = lazy(() => import('../session/new-chat'));
-const SessionChat = lazy(() => import('../session/chat'));
-const ExtensionsPage = lazy(() => import('@features/extensions'));
-const AgentsPage = lazy(() => import('@features/agents'));
-const SchedulesPage = lazy(() => import('@features/schedules'));
-
-const RunTrace = lazy(() =>
-  import('@features/inspector').then(({ RunTrace }) => ({ default: RunTrace })),
-);
-const Collections = lazy(() =>
-  import('@features/inspector').then(({ Collections }) => ({ default: Collections })),
-);
-const Settings = lazy(() =>
-  import('@features/inspector').then(({ SettingsPage }) => ({ default: SettingsPage })),
-);
-
-const sectionNames = {
-  runs: 'section.runs',
-  artifacts: 'section.artifacts',
-  extensions: 'section.extensions',
-  agents: 'section.agents',
-  schedules: 'section.schedules',
-  settings: 'section.settings',
-} as const;
-
-const active = new Set(['queued', 'running', 'awaiting_permission', 'stopping']);
+import { WorkspaceCenterContent } from './workspace-center-content';
+import { WorkspaceConversationPane } from './workspace-conversation-pane';
+import { WorkspaceHeaderToolbar } from './workspace-header-toolbar';
+import { buildWorkspacePanelSlots } from './workspace-panel-slots';
+import { useWorkspaceComposerFocus } from './use-workspace-composer-focus';
+import { useWorkspaceContext } from './use-workspace-context';
+import { useWorkspaceRailPanelToggle } from './use-workspace-rail-panel-toggle';
+import { useWorkspaceShellActions } from './use-workspace-shell-actions';
 
 export default function Workspace() {
   const { t, locale } = useUiTranslation('workbench');
@@ -112,7 +53,7 @@ export default function Workspace() {
   const ready = useBootstrap();
   const [projectsOpen, setProjectsOpen] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
-  const [notice, setNotice] = useState('');
+  const openBrowserRef = useRef<(() => void) | undefined>(undefined);
 
   const openProjectsOnEmpty = useCallback(() => setProjectsOpen(true), []);
   const nav = useWorkspaceNavigation({
@@ -120,39 +61,32 @@ export default function Workspace() {
     onNoProjects: openProjectsOnEmpty,
   });
   const { pathname, sessionId, routePanel, trace, messageId, view, tab, section, canGoBack } = nav;
-  const standaloneDraft = nav.draftProjectId === standaloneDraftKey;
-  const draftProject = standaloneDraft
-    ? undefined
-    : ready.data?.projects.find(({ id }) => id === nav.draftProjectId);
 
-  const session = useSessionSnapshot(sessionId);
-  const snapshot = session.data;
-  const selectedRun =
-    snapshot?.runs.find((run) => run.id === trace) ??
-    snapshot?.runs.find((run) => active.has(run.status)) ??
-    snapshot?.runs.at(-1);
-  const sessionProjectId = ready.data?.sessions.find((item) => item.id === sessionId)?.projectId;
-  const activeProjectId = resolveWorkspaceActiveProjectId({
-    snapshotProjectId: snapshot?.project?.id,
-    draftProjectId: draftProject?.id,
-    sessionProjectId,
-    contextProjectId: nav.contextProjectId,
-    fallbackProjectId: ready.data?.projects[0]?.id,
-  });
-  const project =
-    snapshot?.project ??
-    draftProject ??
-    ready.data?.projects.find((item) => item.id === activeProjectId) ??
-    ready.data?.projects[0];
-  const previewProject = view === 'chat' ? project?.id : undefined;
-  const desktop = Boolean(window.atelierDesktop);
-  const nativeExecution = ready.data?.capabilities.nativeExecution === true;
-  const workbenchPlugins = useWorkbenchPlugins({
-    bootstrap: ready.data,
+  const {
+    standaloneDraft,
+    draftProject,
+    session,
+    snapshot,
+    selectedRun,
     activeProjectId,
+    project,
+    previewProject,
+    desktop,
+    nativeExecution,
+    workbenchPlugins,
+    isPluginEnabled,
+    isStreamingRun,
+    handleOpenDesktopLink,
+  } = useWorkspaceContext({
+    bootstrap: ready.data,
+    sessionId,
+    draftProjectId: nav.draftProjectId,
+    contextProjectId: nav.contextProjectId,
+    trace,
+    view,
+    openBrowserRef,
+    browserDisabledMessage: t('browser.disabled'),
   });
-  const { isPluginEnabled } = workbenchPlugins;
-  const isStreamingRun = snapshot?.runs.some((r) => active.has(r.status)) ?? false;
 
   const width = useWorkspaceViewport();
   const panel = useWorkspacePanel({
@@ -176,18 +110,29 @@ export default function Workspace() {
   const browserActive = panel.activePanel === 'browser';
   const terminalActive = panel.activePanel === 'terminal';
 
-  const { layout, changeLayout, updateLayout } = useWorkspaceLayoutSync(setNotice);
-  const showLeft = width >= 768;
-
   const upgradeAgent = useUpgradeSessionAgent();
-  const focusGeneration = useRef(0);
-  const drawerTrigger = useRef<HTMLElement | null>(null);
-  const openBrowserRef = useRef(openBrowser);
   useLayoutEffect(() => {
     openBrowserRef.current = openBrowser;
   });
 
   const { mainRef, openSessionAction, sessionManagement } = useSessionManagement(nav);
+  const { notice, setNotice, drawerTrigger, showSessionError, openDrawer, sideProps } =
+    useWorkspaceShellActions({
+      project,
+      projects: ready.data?.projects,
+      sessions: ready.data?.sessions,
+      sessionsFailed: ready.isError,
+      onRetrySessions: () => void ready.refetch(),
+      sessionId,
+      view,
+      onSessionAction: openSessionAction,
+      onOpenDraft: nav.openDraft,
+      onOpenSession: nav.openSession,
+      onOpenProjects: () => setProjectsOpen(true),
+    });
+  const { layout, changeLayout, updateLayout } = useWorkspaceLayoutSync(setNotice);
+  const showLeft = width >= 768;
+
   useWorkspaceEvents(ready.data?.cursor, view === 'chat' ? sessionId : undefined);
 
   usePluginFallbackGuard({
@@ -211,131 +156,28 @@ export default function Workspace() {
     clearExternalPlugin: panel.clearExternalPlugin,
   });
 
-  useEffect(() => {
-    if (!notice) return;
-    const timer = setTimeout(() => setNotice(''), 4500);
-    return () => clearTimeout(timer);
-  }, [notice]);
-
-  const showSessionError = useCallback(
-    (error: unknown) => {
-      setNotice(translateError(error, t('session.actionFailed')));
-    },
-    [t],
-  );
-
-  const openDrawer = useCallback(
-    (next: 'navigation' | 'details') => {
-      drawerTrigger.current =
-        document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      dispatch(actions.setDrawer(next));
-    },
-    [dispatch],
-  );
-
-  const snapshotProjectId = snapshot?.project?.id;
-  const handleOpenDesktopLink = useCallback(
-    async (url: string, destination: 'internal' | 'external') => {
-      const bridge = window.atelierDesktop;
-      if (!bridge || !snapshotProjectId) throw new Error(t('browser.disabled'));
-      const openInternally = destination === 'internal' && isPluginEnabled('atelier.browser');
-      if (openInternally) openBrowserRef.current();
-      await bridge.command(snapshotProjectId, openInternally ? 'open-tab' : 'open-external', url);
-    },
-    [isPluginEnabled, snapshotProjectId, t],
-  );
-
-  const canQuoteGit =
-    view === 'chat' &&
-    Boolean(gitBoard?.project && gitBoard.project.id === project?.id) &&
-    (Boolean(draftProject) ||
-      (snapshot?.session.id === sessionId && snapshot?.session.status === 'active'));
-
-  const quoteGitCode: QuoteGitCode = (file, text) => {
-    if (!canQuoteGit) return 'unavailable';
-    const target = draftProject
-      ? {
-          id: `new:${newSessionDraftId(draftProject.id)}`,
-          draft: defaultNewSessionDraft(nativeExecution),
-        }
-      : snapshot?.session;
-    if (!target) return 'unavailable';
-    const result = appendFileQuote(target.id, target.draft, file, text);
-    if (result === 'added' || result === 'duplicate') {
-      if (tab !== 'conversation') nav.selectTab('conversation');
-      if (panel.canDock && panel.fullWindow) panel.dockRight();
-      if (panel.canDock && tab === 'conversation') {
-        dispatch(actions.requestComposerFocus({ sessionId: target.id }));
-      }
-    }
-    return result;
-  };
-
-  const inputTarget = snapshot?.session ?? composerSession(ready.data, sessionId, lastSession());
-  const inputSubmitting = useWorkspace((state) =>
-    Boolean(!draftProject && inputTarget && state.workspace.submitting[inputTarget.id]),
-  );
-
-  async function focusComposer() {
-    if (draftProject && !gitBusy) {
-      if (panel.fullWindow) panel.collapseRight(false);
-      dispatch(
-        actions.requestComposerFocus({ sessionId: `new:${newSessionDraftId(draftProject.id)}` }),
-      );
-      return;
-    }
-    if (
-      !inputTarget ||
-      inputTarget.status === 'archived' ||
-      inputTarget.creatingFork ||
-      inputSubmitting ||
-      gitBusy
-    )
-      return;
-    const targetId = inputTarget.id;
-    const generation = ++focusGeneration.current;
-    dispatch(actions.setDrawer(undefined));
-    if (panel.fullWindow) panel.collapseRight(false);
-    if (targetId !== sessionId || tab !== 'conversation' || messageId || view !== 'chat') {
-      await nav.navigateToConversation(targetId);
-    }
-    if (
-      focusGeneration.current === generation &&
-      nav.currentContentPath(targetId) === `/sessions/${targetId}`
-    ) {
-      dispatch(actions.requestComposerFocus({ sessionId: targetId }));
-    }
-  }
-
-  function openShortcutSession(id: string) {
-    if (gitBusy) return;
-    focusGeneration.current++;
-    dispatch(actions.clearComposerFocus());
-    if (panel.fullWindow) panel.collapseRight(false);
-    nav.openSession(id);
-  }
-
-  const sideProps = {
-    project,
-    current: sessionId,
-    view,
-    projects: ready.data?.projects,
-    onSessionAction: openSessionAction,
-    onNewProject: (id: string) => void nav.openDraft(id).catch(showSessionError),
-    onNewStandalone: () => void nav.openDraft(standaloneDraftKey).catch(showSessionError),
-    sessions: ready.data?.sessions,
-    sessionsFailed: ready.isError,
-    onRetrySessions: () => void ready.refetch(),
-    onSession: nav.openSession,
-    onNew: () =>
-      project?.available && ready.data?.projects.some(({ id }) => id === project.id)
-        ? void nav.openDraft(project.id).catch(showSessionError)
-        : setProjectsOpen(true),
-    onProjects: () => {
-      dispatch(actions.setDrawer(undefined));
-      setProjectsOpen(true);
-    },
-  };
+  const { canQuoteGit, quoteGitCode, canFocusComposer, focusComposer, openShortcutSession } =
+    useWorkspaceComposerFocus({
+      bootstrap: ready.data,
+      snapshot,
+      project,
+      draftProject,
+      gitBoard,
+      gitBusy,
+      nativeExecution,
+      sessionId,
+      messageId,
+      view,
+      tab,
+      canDock: panel.canDock,
+      fullWindow: panel.fullWindow,
+      dockRight: panel.dockRight,
+      collapseRight: panel.collapseRight,
+      selectTab: nav.selectTab,
+      navigateToConversation: nav.navigateToConversation,
+      currentContentPath: nav.currentContentPath,
+      openSession: nav.openSession,
+    });
 
   const pendingPermissions =
     snapshot?.permissions.filter((item) => item.status === 'pending').length ?? 0;
@@ -350,44 +192,22 @@ export default function Workspace() {
     onRequestHide: () => panel.collapseRight(),
   };
 
-  const browserPanel =
-    previewProject && isPluginEnabled('atelier.browser') ? (
-      <PanelHost
-        definition={panels.browser}
-        view={{
-          instance: {
-            instanceId: `browser:${previewProject}`,
-            panelId: 'atelier.browser',
-            target: { scope: 'project', projectId: previewProject },
-          },
-          visible: browserActive,
-          collapsed: panel.rightCollapsed,
-          ...panelActions,
-          desktop,
-        }}
-      />
-    ) : null;
-
-  const terminalPanel =
-    sessionId && project && isPluginEnabled('atelier.terminal') ? (
-      <PanelHost
-        definition={panels.terminal}
-        view={{
-          instance: {
-            instanceId: `terminal:${sessionId}`,
-            panelId: 'atelier.terminal',
-            target: { scope: 'session', projectId: project.id, sessionId },
-          },
-          visible: terminalActive,
-          autoCreateWhenEmpty: true,
-          ...panelActions,
-          expectedWorkspaceId: panel.expectedWorkspaceId,
-          canCreate: panel.terminalCanCreate,
-          archived: snapshot?.session.status === 'archived',
-          launch: panel.terminalLaunch,
-        }}
-      />
-    ) : null;
+  const { browserPanel, terminalPanel } = buildWorkspacePanelSlots({
+    previewProject,
+    browserEnabled: isPluginEnabled('atelier.browser'),
+    browserActive,
+    rightCollapsed: panel.rightCollapsed,
+    desktop,
+    sessionId,
+    project,
+    terminalEnabled: isPluginEnabled('atelier.terminal'),
+    terminalActive,
+    expectedWorkspaceId: panel.expectedWorkspaceId,
+    terminalCanCreate: panel.terminalCanCreate,
+    snapshot,
+    terminalLaunch: panel.terminalLaunch,
+    panelActions,
+  });
 
   const sideChatAvailable = Boolean(
     isPluginEnabled('atelier.side-chat') &&
@@ -419,10 +239,7 @@ export default function Workspace() {
     fullWindow: panel.fullWindow,
     gitBusy,
     terminalLoading: panel.terminalLoading,
-    canFocusComposer:
-      Boolean(draftProject || (inputTarget?.status === 'active' && !inputTarget.creatingFork)) &&
-      !inputSubmitting &&
-      !gitBusy,
+    canFocusComposer,
     toggleLeft,
     closeDrawer: () => dispatch(actions.setDrawer(undefined)),
     openDrawer,
@@ -439,41 +256,25 @@ export default function Workspace() {
     isPluginEnabled,
   });
 
-  const handleToggleRailRightPanel = useCallback(
-    (panelId: string, mode: 'toggle' | 'open' = 'toggle') => {
-      if (panelId === 'atelier.git') {
-        if (mode === 'toggle' && gitBoard) panel.toggleRight();
-        else panel.showGit(project, ready.data?.projects);
-        return;
-      }
-      if (panelId === 'atelier.terminal') {
-        if (mode === 'open') panel.openTerminal();
-        else panel.toggleTerminal();
-        return;
-      }
-      if (panelId === 'atelier.browser') {
-        if (mode === 'open') openBrowser();
-        else panel.toggleBrowser();
-        return;
-      }
-      if (
-        panelId === 'atelier.side-chat' ||
-        panelId === 'atelier.schedule' ||
-        panelId === 'atelier.plan'
-      ) {
-        panel.openPanel(panelId, {
-          fallbackProject: project,
-          projects: ready.data?.projects,
-        });
-        return;
-      }
-      if (workbenchPlugins.installed.some((item) => item.id === panelId)) {
-        if (mode === 'open') panel.openExternalPlugin(panelId);
-        else panel.toggleExternalPlugin(panelId);
-      }
-    },
-    [gitBoard, openBrowser, panel, project, ready.data?.projects, workbenchPlugins.installed],
+  const installedPluginIds = useMemo(
+    () => workbenchPlugins.installed.map((item) => item.id),
+    [workbenchPlugins.installed],
   );
+  const handleToggleRailRightPanel = useWorkspaceRailPanelToggle({
+    gitBoard,
+    project,
+    projects: ready.data?.projects,
+    installedPluginIds,
+    toggleRight: panel.toggleRight,
+    showGit: panel.showGit,
+    openTerminal: panel.openTerminal,
+    toggleTerminal: panel.toggleTerminal,
+    openBrowser,
+    toggleBrowser: panel.toggleBrowser,
+    openPanel: panel.openPanel,
+    openExternalPlugin: panel.openExternalPlugin,
+    toggleExternalPlugin: panel.toggleExternalPlugin,
+  });
 
   useWorkbenchPluginBridge({
     sessionId,
@@ -489,69 +290,52 @@ export default function Workspace() {
 
   const isWorkbenchAgentDocked = useIsWorkbenchAgentDocked();
   const renderAgentConversation = () => (
-    <Suspense fallback={loading}>
-      {snapshot ? (
-        <SessionChat
-          key={snapshot.session.id}
-          snapshot={snapshot}
-          defaultModel={ready.data?.config.model ?? ''}
-          nativeExecution={nativeExecution}
-          planCapability={
-            isPluginEnabled('atelier.plan') && desktop && ready.data?.capabilities.commands === true
-          }
-          onOpenLink={desktop ? handleOpenDesktopLink : undefined}
-          focusMessageId={messageId}
-          onSent={cache.revalidateSession}
-          onError={setNotice}
-          sideChatToggle={
-            sideChatAvailable
-              ? {
-                  pressed: panel.activePanel === 'side-chat' && !panel.rightCollapsed,
-                  triggerRef: panel.sideChatTrigger,
-                  disabled: gitBusy,
-                  onToggle: panel.toggleSideChat,
-                }
-              : undefined
-          }
-          onStartSideChat={
-            sideChatAvailable && snapshot.session.status === 'active' && !gitBusy
-              ? panel.openSideChatFromMessage
-              : undefined
-          }
-          onOpenPlan={isPluginEnabled('atelier.plan') && !gitBusy ? panel.openPlan : undefined}
-          onTrace={nav.openTrace}
-          onOpenSchedule={
-            isPluginEnabled('atelier.schedules')
-              ? (taskId) => snapshot.project && openSchedule(snapshot.project.id, taskId)
-              : undefined
-          }
-          onOpenSession={nav.openSession}
-          onOpenVoiceSettings={() => nav.openSettingsSection('voice')}
-          getLocationPath={nav.getCurrentPath}
-        />
-      ) : null}
-      {draftProject || standaloneDraft ? (
-        <NewSessionChat
-          key={standaloneDraft ? standaloneDraftKey : draftProject?.id}
-          project={standaloneDraft ? null : (draftProject ?? null)}
-          defaultModel={ready.data?.config.model ?? ''}
-          nativeExecution={nativeExecution}
-          onSent={nav.replaceDraft}
-          onError={setNotice}
-          onBindProject={sideProps.onProjects}
-        />
-      ) : null}
-      {!snapshot && !draftProject && !standaloneDraft ? (
-        <WorkspaceEmptyFallback
-          isError={session.isError}
-          error={session.error}
-          isLoading={Boolean(sessionId || ready.isPending)}
-          loading={loading}
-          onRetry={() => void session.refetch()}
-          onBindProject={sideProps.onProjects}
-        />
-      ) : null}
-    </Suspense>
+    <WorkspaceConversationPane
+      loading={loading}
+      snapshot={snapshot}
+      defaultModel={ready.data?.config.model ?? ''}
+      nativeExecution={nativeExecution}
+      planCapability={
+        isPluginEnabled('atelier.plan') && desktop && ready.data?.capabilities.commands === true
+      }
+      onOpenLink={desktop ? handleOpenDesktopLink : undefined}
+      focusMessageId={messageId}
+      onSent={cache.revalidateSession}
+      onError={setNotice}
+      sideChatToggle={
+        sideChatAvailable
+          ? {
+              pressed: panel.activePanel === 'side-chat' && !panel.rightCollapsed,
+              triggerRef: panel.sideChatTrigger,
+              disabled: gitBusy,
+              onToggle: panel.toggleSideChat,
+            }
+          : undefined
+      }
+      onStartSideChat={
+        sideChatAvailable && snapshot?.session.status === 'active' && !gitBusy
+          ? panel.openSideChatFromMessage
+          : undefined
+      }
+      onOpenPlan={isPluginEnabled('atelier.plan') && !gitBusy ? panel.openPlan : undefined}
+      onTrace={nav.openTrace}
+      onOpenSchedule={
+        isPluginEnabled('atelier.schedules')
+          ? (taskId) => snapshot?.project && openSchedule(snapshot.project.id, taskId)
+          : undefined
+      }
+      onOpenSession={nav.openSession}
+      onOpenVoiceSettings={() => nav.openSettingsSection('voice')}
+      getLocationPath={nav.getCurrentPath}
+      draftProject={draftProject}
+      standaloneDraft={standaloneDraft}
+      onDraftSent={nav.replaceDraft}
+      onBindProject={sideProps.onProjects}
+      sessionIsError={session.isError}
+      sessionError={session.error}
+      sessionIsLoading={Boolean(sessionId || ready.isPending)}
+      onRetrySession={() => void session.refetch()}
+    />
   );
 
   return (
@@ -645,201 +429,85 @@ export default function Workspace() {
             }
             center={
               <main ref={mainRef} className="main" tabIndex={-1}>
-                <WorkspaceToolbar
-                  projectName={project?.name}
-                  projectPath={project?.path}
-                  sessionContext={view === 'chat' && sessionId ? snapshot : undefined}
-                  openGit={openGit}
-                  onOpenProjects={sideProps.onProjects}
-                  sessionNavigation={
-                    view === 'chat' && sessionId ? (
-                      <WorkspaceSessionTabs
-                        sessionContentId={sessionContentId}
-                        tab={tab}
-                        toolCount={snapshot?.tools.length ?? 0}
-                        artifactCount={snapshot?.artifacts.length ?? 0}
-                        numberFormat={numberFormat}
-                        onSelectTab={nav.selectTab}
-                      />
-                    ) : undefined
-                  }
-                  title={
-                    view === 'chat' ? sessionTitle || t('tab.newSession') : t(sectionNames[view])
-                  }
+                <WorkspaceHeaderToolbar
+                  project={project}
+                  projects={ready.data?.projects ?? []}
+                  activeProjectId={activeProjectId}
+                  view={view}
+                  sessionId={sessionId}
+                  snapshot={snapshot}
+                  sessionTitle={sessionTitle}
+                  sessionContentId={sessionContentId}
+                  tab={tab}
+                  numberFormat={numberFormat}
                   connected={connected}
                   canGoBack={canGoBack}
-                  sessionTopbar={
-                    view === 'chat' ? (
-                      <SessionTopbarEntry projectId={activeProjectId ?? null} />
-                    ) : undefined
-                  }
-                  quickActions={
-                    <QuickActionLauncher
-                      open={panel.quickActionsOpen}
-                      onOpenChange={panel.setQuickActionsOpen}
-                      context={{
-                        hasSession: Boolean(sessionId),
-                        hasSnapshot: Boolean(snapshot),
-                        projectAvailable: Boolean(project?.available),
-                        gitBusy,
-                        terminalLoading: panel.terminalLoading,
-                      }}
-                      sessionId={sessionId}
-                      currentProjectId={project?.id}
-                      projects={ready.data?.projects ?? []}
-                      isPluginEnabled={isPluginEnabled}
-                      handlers={{
-                        openView: nav.openView,
-                        openPanel: (panelId, opts) =>
-                          panel.openPanel(panelId, {
-                            tab: opts?.tab,
-                            fallbackProject: project,
-                            projects: ready.data?.projects,
-                            forceProject: opts?.preferCurrentProject ? project : undefined,
-                            skipAutoLaunch: opts?.skipAutoLaunch,
-                          }),
-                      }}
-                    />
-                  }
                   gitBusy={gitBusy}
                   gitEnabled={isPluginEnabled('atelier.git')}
+                  terminalLoading={panel.terminalLoading}
+                  quickActionsOpen={panel.quickActionsOpen}
+                  onQuickActionsOpenChange={panel.setQuickActionsOpen}
+                  isPluginEnabled={isPluginEnabled}
+                  openGit={openGit}
+                  openView={nav.openView}
+                  openPanel={panel.openPanel}
+                  onOpenProjects={sideProps.onProjects}
+                  onSelectTab={nav.selectTab}
                   onBack={nav.goBack}
                   onForward={nav.goForward}
                   onOpenNavigation={view === 'chat' ? () => openDrawer('navigation') : undefined}
                   leftDrawer={showLeft && view === 'chat' ? leftDrawer : undefined}
                 />
                 <WorkspacePluginChrome projectId={activeProjectId ?? null}>
-                  <div className="react-center">
-                    {ready.isError ? (
-                      <WorkspaceErrorBanner
-                        error={ready.error}
-                        onRetry={() => void ready.refetch()}
-                      />
-                    ) : null}
-                    <Suspense fallback={loading}>
-                      {view === 'settings' && (
-                        <Settings
-                          section={section}
-                          onSectionChange={nav.openSettingsSection}
-                          onBack={() => nav.openView('chat')}
-                          layout={{
-                            layout,
-                            pending: updateLayout.isPending,
-                            error: updateLayout.error?.message,
-                            onApply: changeLayout,
-                          }}
-                        />
-                      )}
-                      {view === 'agents' ? (
-                        <div className="react-collections">
-                          <AgentsPage
-                            projects={ready.data?.projects ?? []}
-                            projectId={project?.id}
-                            onOpenSession={(id) => nav.openSession(id)}
-                          />
-                        </div>
-                      ) : null}
-                      {view === 'schedules' && isPluginEnabled('atelier.schedules') && (
-                        <div className="react-collections">
-                          <SchedulesPage
-                            projects={ready.data?.projects ?? []}
-                            sessions={ready.data?.sessions ?? []}
-                            projectId={project?.id}
-                            onOpenSession={nav.openSession}
-                          />
-                        </div>
-                      )}
-                      {view === 'extensions' ? (
-                        <div className="react-collections">
-                          <ExtensionsPage
-                            projects={ready.data?.projects ?? []}
-                            projectId={project?.id}
-                            onStartSkill={nav.startSkillDraft}
-                          />
-                        </div>
-                      ) : null}
-                      {view === 'runs' || view === 'artifacts' ? (
-                        <div className="react-collections">
-                          <Collections
-                            view={view}
-                            projects={ready.data?.projects ?? []}
-                            onOpenRun={(run) => nav.openSession(run.sessionId, run.id)}
-                          />
-                        </div>
-                      ) : null}
-                      {view === 'chat' ? (
-                        <section
-                          className="conversation-screen"
-                          aria-label={t('session.workspace')}
-                          data-has-session={Boolean(sessionId || draftProject || standaloneDraft)}
-                        >
-                          {sessionId && snapshot ? (
-                            <WorkspaceSessionHeader
-                              snapshot={snapshot}
-                              sessions={ready.data?.sessions ?? []}
-                              upgradePending={upgradeAgent.isPending}
-                              onUpgradeAgent={(targetSessionId, revisionId) =>
-                                upgradeAgent.mutate(
-                                  { sessionId: targetSessionId, revisionId },
-                                  { onError: showSessionError },
-                                )
-                              }
-                              onOpenAgents={() => nav.openView('agents')}
-                              onShowWorktree={
-                                isPluginEnabled('atelier.git') && snapshot.project
-                                  ? () => snapshot.project && openGit(snapshot.project, 'worktrees')
-                                  : undefined
-                              }
-                              onRefreshWorktree={async () => {
-                                await cache.revalidateSession(snapshot.session.id);
-                                void cache.invalidateBootstrap();
-                              }}
-                              onOpenOriginMessage={nav.openMessage}
-                            />
-                          ) : null}
-                          <div
-                            className="react-conversation-body"
-                            id={sessionId ? `${sessionContentId}-panel` : undefined}
-                            role={sessionId ? 'tabpanel' : undefined}
-                            aria-labelledby={sessionId ? `${sessionContentId}-${tab}` : undefined}
-                          >
-                            {sessionId && tab === 'trace' ? (
-                              <SessionChangesTrigger
-                                pendingPermissions={pendingPermissions}
-                                changesLabel={changesLabel}
-                                onOpenDetails={() => openDrawer('details')}
-                              />
-                            ) : null}
-                            <Suspense fallback={loading}>
-                              {!isWorkbenchAgentDocked &&
-                              ((snapshot && tab === 'conversation') || !snapshot)
-                                ? renderAgentConversation()
-                                : null}
-                              {snapshot && tab === 'trace' ? (
-                                <div className="react-scroll-view">
-                                  <RunTrace
-                                    snapshot={snapshot}
-                                    runId={selectedRun?.id}
-                                    onSelect={nav.openTrace}
-                                  />
-                                </div>
-                              ) : null}
-                              {snapshot && tab === 'artifacts' ? (
-                                <div className="react-scroll-view">
-                                  <Collections
-                                    view="artifacts"
-                                    projects={snapshot.project ? [snapshot.project] : []}
-                                    sessionId={snapshot.session.id}
-                                    onOpenRun={(run: Run) => nav.openSession(run.sessionId, run.id)}
-                                  />
-                                </div>
-                              ) : null}
-                            </Suspense>
-                          </div>
-                        </section>
-                      ) : null}
-                    </Suspense>
-                  </div>
+                  <WorkspaceCenterContent
+                    readyError={ready.error}
+                    isReadyError={ready.isError}
+                    onRetryReady={() => void ready.refetch()}
+                    loading={loading}
+                    view={view}
+                    section={section}
+                    onSectionChange={nav.openSettingsSection}
+                    onOpenView={nav.openView}
+                    layout={layout}
+                    layoutPending={updateLayout.isPending}
+                    layoutError={updateLayout.error?.message}
+                    onApplyLayout={changeLayout}
+                    projects={ready.data?.projects ?? []}
+                    sessions={ready.data?.sessions ?? []}
+                    project={project}
+                    sessionId={sessionId}
+                    snapshot={snapshot}
+                    draftActive={Boolean(draftProject || standaloneDraft)}
+                    tab={tab}
+                    sessionContentId={sessionContentId}
+                    selectedRunId={selectedRun?.id}
+                    pendingPermissions={pendingPermissions}
+                    changesLabel={changesLabel}
+                    schedulesEnabled={isPluginEnabled('atelier.schedules')}
+                    gitEnabled={isPluginEnabled('atelier.git')}
+                    isWorkbenchAgentDocked={isWorkbenchAgentDocked}
+                    upgradePending={upgradeAgent.isPending}
+                    onUpgradeAgent={(targetSessionId, revisionId) =>
+                      upgradeAgent.mutate(
+                        { sessionId: targetSessionId, revisionId },
+                        { onError: showSessionError },
+                      )
+                    }
+                    onOpenSession={nav.openSession}
+                    onStartSkill={nav.startSkillDraft}
+                    onShowWorktree={() =>
+                      snapshot?.project && openGit(snapshot.project, 'worktrees')
+                    }
+                    onRefreshWorktree={async () => {
+                      if (!snapshot) return;
+                      await cache.revalidateSession(snapshot.session.id);
+                      void cache.invalidateBootstrap();
+                    }}
+                    onOpenOriginMessage={nav.openMessage}
+                    onOpenDetails={() => openDrawer('details')}
+                    onOpenTrace={nav.openTrace}
+                    renderAgentConversation={renderAgentConversation}
+                  />
                 </WorkspacePluginChrome>
               </main>
             }

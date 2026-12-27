@@ -174,7 +174,7 @@ export function PluginSlotHost({
             variant={
               layout.bottomDrawerOpen && surfaceSnapshot.tabs.length === 0 ? 'secondary' : 'ghost'
             }
-            className="h-6 shrink-0 gap-1 px-2 text-[11px] whitespace-nowrap"
+            className="h-6 shrink-0 gap-1 px-2 text-2xs whitespace-nowrap"
             onClick={() => {
               if (surfaceSnapshot.tabs.length > 0) {
                 pluginSurfaceRegistry.closeAllTabs();

@@ -149,14 +149,14 @@ export function WaveTaskListSection({
                       <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                         <Badge
                           variant="secondary"
-                          className="font-mono text-[11px] whitespace-nowrap shrink-0"
+                          className="font-mono text-2xs whitespace-nowrap shrink-0"
                         >
                           {branchGroup.groupKey}
                         </Badge>
                         {branchGroup.taskCode ? (
                           <Badge
                             variant="outline"
-                            className="font-mono text-[11px] whitespace-nowrap shrink-0"
+                            className="font-mono text-2xs whitespace-nowrap shrink-0"
                           >
                             {branchGroup.taskCode}
                           </Badge>
@@ -228,7 +228,7 @@ export function WaveTaskListSection({
                         {task.exclusivePaths.map((path) => (
                           <span
                             key={path}
-                            className="rounded border border-border bg-muted/40 px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground"
+                            className="rounded border border-border bg-muted/40 px-1.5 py-0.5 font-mono text-2xs text-muted-foreground"
                           >
                             {path}
                           </span>
@@ -299,7 +299,7 @@ export function WaveTaskListSection({
                             <Badge
                               key={`${act.role}-${act.name}-${idx}`}
                               variant="outline"
-                              className="font-mono text-[11px] whitespace-nowrap shrink-0"
+                              className="font-mono text-2xs whitespace-nowrap shrink-0"
                             >
                               {act.name}
                             </Badge>
@@ -531,7 +531,7 @@ export function WaveTaskListSection({
                           role="region"
                           aria-label={t('branchWaves.confirmCloseTask')}
                         >
-                          <span className="text-[11px] text-muted-foreground">
+                          <span className="text-2xs text-muted-foreground">
                             {t('branchWaves.confirmCloseHint')}
                           </span>
                           <Button

@@ -138,7 +138,7 @@ export function WorkbenchHeader({
                       className="flex flex-col items-start gap-0.5 py-1.5"
                     >
                       <span className="max-w-full truncate font-medium">{item.name}</span>
-                      <span className="max-w-full truncate text-[11px] text-muted-foreground">
+                      <span className="max-w-full truncate text-2xs text-muted-foreground">
                         {item.path}
                       </span>
                     </DropdownMenuRadioItem>

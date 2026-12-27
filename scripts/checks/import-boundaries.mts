@@ -65,6 +65,55 @@ export const DECLARATIVE_LINE_LIMIT_EXEMPTIONS: readonly RegExp[] = [
  */
 export const LEGACY_LARGE_FILE_LIMITS: Readonly<Record<string, number>> = {};
 
+/**
+ * Only-shrink ratchet baseline for hardcoded `'atelier.*'` literals in
+ * `frontend/src/app/workspace/**` and `frontend/src/app/panels/**` (excluding `registry.ts`).
+ */
+export const HOST_ATELIER_LITERAL_RE = /['"]atelier\.[a-z0-9-]+(?::[^'"]*)?['"]/g;
+export const HOST_ATELIER_LITERAL_LIMITS: Readonly<Record<string, number>> = {
+  'frontend/src/app/panels/browser-panel.tsx': 2,
+  'frontend/src/app/panels/git-board-request.ts': 2,
+  'frontend/src/app/panels/git-panel.tsx': 1,
+  'frontend/src/app/panels/panel-host.tsx': 1,
+  'frontend/src/app/panels/plan-panel.tsx': 1,
+  'frontend/src/app/panels/schedule-panel-view.ts': 1,
+  'frontend/src/app/panels/schedule-panel.tsx': 1,
+  'frontend/src/app/panels/use-workspace-panel-intent.ts': 2,
+  'frontend/src/app/panels/use-workspace-panel-triggers.ts': 3,
+  'frontend/src/app/panels/use-workspace-panel.ts': 27,
+  'frontend/src/app/panels/use-workspace-plan-panel.ts': 3,
+  'frontend/src/app/panels/workspace-right-panel.tsx': 1,
+  'frontend/src/app/workspace/activity-rail.tsx': 6,
+  'frontend/src/app/workspace/use-plugin-fallback-guard.ts': 3,
+  'frontend/src/app/workspace/use-shortcuts.ts': 7,
+  'frontend/src/app/workspace/use-workbench-plugin-bridge.ts': 15,
+  'frontend/src/app/workspace/use-workspace-context.ts': 1,
+  'frontend/src/app/workspace/use-workspace-rail-panel-toggle.ts': 6,
+  'frontend/src/app/workspace/workspace-panel-slots.tsx': 2,
+  'frontend/src/app/workspace/workspace.tsx': 15,
+};
+
+export function evaluateHostAtelierLiterals(relFile: string, source: string): string | undefined {
+  if (
+    relFile === 'frontend/src/app/panels/registry.ts' ||
+    isTest(relFile) ||
+    (!relFile.startsWith('frontend/src/app/workspace/') &&
+      !relFile.startsWith('frontend/src/app/panels/'))
+  ) {
+    return undefined;
+  }
+  const matches = source.match(HOST_ATELIER_LITERAL_RE);
+  const count = matches ? matches.length : 0;
+  if (count === 0) return undefined;
+  const baseline = Object.hasOwn(HOST_ATELIER_LITERAL_LIMITS, relFile)
+    ? (HOST_ATELIER_LITERAL_LIMITS[relFile] ?? 0)
+    : 0;
+  if (count > baseline) {
+    return `${relFile}: has ${count} hardcoded 'atelier.*' literal(s), exceeding ratchet baseline ${baseline} (use PanelManifest helpers in frontend/src/app/panels/registry.ts instead)`;
+  }
+  return undefined;
+}
+
 const FILE_LINE_LIMITS: Readonly<Record<string, number>> = {
   'server/app.ts': 360,
   'shared/types.ts': 300,
@@ -76,7 +125,8 @@ const FILE_LINE_LIMITS: Readonly<Record<string, number>> = {
   'server/modules/git/development-worktrees.ts': 600,
   'server/modules/git/commit-journal.ts': 560,
   'desktop/browser/controller.mts': 820,
-  'frontend/src/app/workspace/workspace.tsx': 880,
+  'frontend/src/app/workspace/workspace.tsx': 550,
+  'frontend/src/app/panels/use-workspace-panel.ts': 550,
   'frontend/src/app/browser/desktop-browser.tsx': 430,
   'frontend/src/app/sidebar/sidebar.tsx': 400,
   'frontend/src/app/browser/downloads.tsx': 520,
@@ -651,6 +701,10 @@ export async function checkImportBoundaries(root: string): Promise<string[]> {
     const srpError = evaluateSrpFileName(file);
     if (srpError) {
       errors.push(srpError);
+    }
+    const atelierLiteralError = evaluateHostAtelierLiterals(file, source);
+    if (atelierLiteralError) {
+      errors.push(atelierLiteralError);
     }
     const lines = source.replace(/\r?\n$/, '').split(/\r?\n/).length;
     const lineEval = evaluateLineLimit(file, lines);

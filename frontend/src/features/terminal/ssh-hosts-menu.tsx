@@ -172,14 +172,14 @@ export function SshHostsMenu({ sessionId, projectId, disabled }: SshHostsMenuPro
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium">{host.alias}</span>
                       {subtitle && (
-                        <span className="block truncate text-[11px] text-muted-foreground">
+                        <span className="block truncate text-2xs text-muted-foreground">
                           {subtitle}
                         </span>
                       )}
                     </span>
                     {host.proxyJump && (
                       <span
-                        className="shrink-0 rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground"
+                        className="shrink-0 rounded bg-muted px-1 py-0.5 text-2xs text-muted-foreground"
                         title={t('ssh.proxyJump', { host: host.proxyJump })}
                       >
                         {t('ssh.proxyJumpBadge')}
