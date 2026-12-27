@@ -33,7 +33,7 @@
 **三级行数治理与拆分红线**：
 
 - 业务模块目标 **≤ 350–400 行**，受 `import-boundaries.mts` 三级行数治理约束（可用 `tsx scripts/checks/import-boundaries.mts --report` 查看明细）：
-  - **Info 软提示（`> 400` 行）**：提示按职责审视拆分（跳过 `FILE_LINE_LIMITS` 已管控文件、测试、声明式豁免与 `scripts/`）。
+  - **Info 软提示（`> 550` 行，`scripts/checks/*.mts` 为 `> 800` 行）**：提示按职责审视拆分（跳过 `FILE_LINE_LIMITS` 已管控文件、测试与声明式豁免）。
   - **零豁免棘轮（`> 800` 行）**：`LEGACY_LARGE_FILE_LIMITS` 已彻底清零（`{}`），全仓禁止新增或留存超过 800 行的非管控业务模块，超过直接阻断。
   - **强制上限（`> 1200` 行）**：未登记的新文件超过 1200 行直接阻断；列入 `FILE_LINE_LIMITS` 的热点文件按各自上限强制报错。
 - **单文件单一职责（SRP）硬红线**：

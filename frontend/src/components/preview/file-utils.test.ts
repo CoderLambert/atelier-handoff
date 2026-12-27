@@ -159,7 +159,11 @@ test('toFileInfo and previewRegistry route pptx, zip, rtf, epub to FileVista nat
       url: `/api/projects/p1/files/raw?path=${encodeURIComponent(name)}`,
     });
     assert.equal(info.fileType, 'zip', `expected zip fileType for ${name}`);
-    assert.equal(registry.resolve(info)?.id, 'atelier.pro-archive', `expected pro-archive for ${name}`);
+    assert.equal(
+      registry.resolve(info)?.id,
+      'atelier.pro-archive',
+      `expected pro-archive for ${name}`,
+    );
   }
 
   const pptx = toFileInfo({

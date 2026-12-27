@@ -250,7 +250,10 @@ function automaticMessage(
   }
   if (step === 6) {
     const written = toolResultText(messages, automaticToolIds.write);
-    assert.ok(written.includes(automaticReceiptName), 'Write result must identify the written receipt');
+    assert.ok(
+      written.includes(automaticReceiptName),
+      'Write result must identify the written receipt',
+    );
     evidence.writeResultReturned = true;
     return invoke(automaticToolIds.mcp, string(external[0]?.name), { arguments: {} });
   }

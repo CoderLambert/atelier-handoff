@@ -1303,7 +1303,9 @@ async function automaticToolsSdk(run: Launch, fixture: Fixtures, projectId: stri
       // The full-window browser layout is modal; open it only while the run
       // needs the native view, then collapse it before further composer use.
       await openBrowserPanel(page);
-      await page.getByRole('button', { name: '人工接管', exact: true }).waitFor({ state: 'visible' });
+      await page
+        .getByRole('button', { name: '人工接管', exact: true })
+        .waitFor({ state: 'visible' });
     }
     const submitted = record(sent.request().postDataJSON() as unknown);
     assert.equal(submitted.text, automaticPrompt);

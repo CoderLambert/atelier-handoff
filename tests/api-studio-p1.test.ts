@@ -131,7 +131,10 @@ test('P7-01: mergeEnvWithDatasetRow overrides base env without mutating it and s
     assert.equal(res.response.status, 200);
     assert.ok(res.response.resolvedUrl.includes('/users/row-99'));
     // Secret value from dataset column must be scrubbed from history & redactedCurl
-    assert.equal((res.response.redactedCurl ?? '').includes('super_secret_dataset_token_999'), false);
+    assert.equal(
+      (res.response.redactedCurl ?? '').includes('super_secret_dataset_token_999'),
+      false,
+    );
     assert.equal(
       JSON.stringify(res.historyEntry).includes('super_secret_dataset_token_999'),
       false,

@@ -87,7 +87,11 @@ test('default editor shortcuts register editor.quickFix (Mod+.) and editor.autoF
 test('runLspAutoFixAll applies source.fixAll edits, closed-file edits, and commands atomically', async () => {
   const model = createMockModel('import { A } from "./types";\nconst x = 1;\n');
   const { editor, executed, getUndoStops } = createMockEditor(model);
-  const requests: Array<{ readonly only?: readonly string[]; readonly line: number; readonly endLine: number }> = [];
+  const requests: Array<{
+    readonly only?: readonly string[];
+    readonly line: number;
+    readonly endLine: number;
+  }> = [];
   const closedApplied: LspWorkspaceFileEdit[] = [];
   const commandsRun: string[] = [];
 
@@ -168,7 +172,9 @@ test('runLspAutoFixAll applies source.fixAll edits, closed-file edits, and comma
 });
 
 test('runLspAutoFixAll falls back to preferred non-overlapping quickfix actions when source.fixAll returns empty', async () => {
-  const model = createMockModel('import { A } from "./types";\nimport { B } from "./b";\nconst y = 2;\n');
+  const model = createMockModel(
+    'import { A } from "./types";\nimport { B } from "./b";\nconst y = 2;\n',
+  );
   const { editor, executed } = createMockEditor(model);
 
   const deps: AutoFixAllDependencies = {
@@ -189,7 +195,9 @@ test('runLspAutoFixAll falls back to preferred non-overlapping quickfix actions 
               changes: [
                 {
                   path: 'src/demo.ts',
-                  edits: [{ range: { line: 1, column: 1, endLine: 1, endColumn: 10 }, newText: 'NO' }],
+                  edits: [
+                    { range: { line: 1, column: 1, endLine: 1, endColumn: 10 }, newText: 'NO' },
+                  ],
                 },
               ],
             },
@@ -262,7 +270,9 @@ test('runLspAutoFixAll aborts without mutating when model version changes during
             changes: [
               {
                 path: 'src/demo.ts',
-                edits: [{ range: { line: 1, column: 1, endLine: 1, endColumn: 2 }, newText: 'let' }],
+                edits: [
+                  { range: { line: 1, column: 1, endLine: 1, endColumn: 2 }, newText: 'let' },
+                ],
               },
             ],
           },

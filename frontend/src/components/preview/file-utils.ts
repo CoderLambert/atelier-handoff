@@ -110,8 +110,7 @@ function inferUrlMediaMeta(
   if (ext === 'pptx') {
     return {
       mimeType:
-        mimeType ||
-        'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        mimeType || 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
       fileType: 'pptx',
     };
   }

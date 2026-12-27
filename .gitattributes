@@ -19,3 +19,7 @@
 *.pdf binary
 *.zst binary
 *.zip binary
+
+# Generated plugin build artifacts.
+examples/plugins/*/dist/** linguist-generated=true
+examples/plugins/*/worker/index.mjs linguist-generated=true

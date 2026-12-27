@@ -54,8 +54,20 @@ describe('pro-archive-utils', () => {
 
   it('filters entries, classifies preview kinds, formats sizes, and clamps zoom', () => {
     const entries = [
-      { path: 'docs/guide.md', name: 'guide.md', isDirectory: false as const, size: 10, compressedSize: 5 },
-      { path: 'assets/logo.png', name: 'logo.png', isDirectory: false as const, size: 20, compressedSize: 15 },
+      {
+        path: 'docs/guide.md',
+        name: 'guide.md',
+        isDirectory: false as const,
+        size: 10,
+        compressedSize: 5,
+      },
+      {
+        path: 'assets/logo.png',
+        name: 'logo.png',
+        isDirectory: false as const,
+        size: 20,
+        compressedSize: 15,
+      },
     ];
     assert.equal(filterArchiveEntries(entries, 'GUIDE').length, 1);
     assert.equal(filterArchiveEntries(entries, '   ').length, 2);

@@ -427,9 +427,8 @@ test('registerGoToImplementationAction binds Cmd/Ctrl+F12 and triggers Monaco ed
 });
 
 test('registerGoToTypeDefinitionAction and registerDiagnosticNavigationActions bind Alt+Shift+F12, F8, and Shift+F8 cleanly', async () => {
-  const { registerGoToTypeDefinitionAction, registerDiagnosticNavigationActions } = await import(
-    './monaco-reveal'
-  );
+  const { registerGoToTypeDefinitionAction, registerDiagnosticNavigationActions } =
+    await import('./monaco-reveal');
 
   const registered: Array<{
     readonly id: string;
@@ -497,14 +496,8 @@ test('shortcutBindingToMonacoKeybinding converts custom ShortcutBinding to Monac
 
   assert.equal(convert(null, keyMod, keyCode, 'mac'), null);
   assert.equal(convert({ code: 'F8', modifiers: [] }, keyMod, keyCode, 'mac'), 66);
-  assert.equal(
-    convert({ code: 'F8', modifiers: ['Shift'] }, keyMod, keyCode, 'other'),
-    1024 | 66,
-  );
-  assert.equal(
-    convert({ code: 'F12', modifiers: ['Mod'] }, keyMod, keyCode, 'mac'),
-    2048 | 70,
-  );
+  assert.equal(convert({ code: 'F8', modifiers: ['Shift'] }, keyMod, keyCode, 'other'), 1024 | 66);
+  assert.equal(convert({ code: 'F12', modifiers: ['Mod'] }, keyMod, keyCode, 'mac'), 2048 | 70);
   assert.equal(
     convert({ code: 'KeyG', modifiers: ['Mod', 'Shift'] }, keyMod, keyCode, 'other'),
     2048 | 1024 | 37,

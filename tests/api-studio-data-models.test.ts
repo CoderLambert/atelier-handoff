@@ -255,7 +255,10 @@ test('P5-01 & P5-02: SQLite v1->v2 migration, FTS5 schema search, atomic rename 
 
     // 2. Re-opening with openApiStudioDb migrates cleanly from v1 -> v2
     const db = openApiStudioDb(dbPath);
-    const col: ApiCollection = { ...expectImportedCollection(autoImportSpec(OPENAPI_3_WITH_MODELS)), id: 'col-shop' };
+    const col: ApiCollection = {
+      ...expectImportedCollection(autoImportSpec(OPENAPI_3_WITH_MODELS)),
+      id: 'col-shop',
+    };
     db.upsertCollection(col);
 
     // 3. Collection summary & index include schemaCount and lightweight schemas list
@@ -552,7 +555,10 @@ test('P5-02, P5-03 & P5-05: Client store schema lifecycle & SSR rendering of Sch
   const dir = mkdtempSync(join(tmpdir(), 'api-studio-schema-ui-'));
   const db = openApiStudioDb(join(dir, 'studio.db'));
   try {
-    const col: ApiCollection = { ...expectImportedCollection(autoImportSpec(OPENAPI_3_WITH_MODELS)), id: 'col-ui' };
+    const col: ApiCollection = {
+      ...expectImportedCollection(autoImportSpec(OPENAPI_3_WITH_MODELS)),
+      id: 'col-ui',
+    };
     db.upsertCollection(col);
     db.markMigratedFromKv();
 
