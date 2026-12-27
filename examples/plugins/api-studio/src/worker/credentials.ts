@@ -9,7 +9,6 @@ import {
   type ApiCollection,
   type ApifoxConfig,
   type AuthConfig,
-  type OAuth2AuthConfig,
   type SharedRequestDefaults,
   type WorkspaceBootstrapPayload,
   type WorkspaceSnapshot,
@@ -30,7 +29,6 @@ import {
   getCollectionIndexPayload,
   listAllCollectionSummaries,
   mockServer,
-  persistMergedCollection,
   resolveActiveEnvironment,
   workerState,
 } from './runtime-state.js';

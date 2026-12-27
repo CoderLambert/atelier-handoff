@@ -10,7 +10,6 @@ import type {
   AtelierHostCodeViewerProps,
   AtelierHostSDK,
   AtelierHostSplitPaneProps,
-  DynamicLspLanguageRule,
   LspDiagnostic,
   LspLocation,
 } from '@atelier/plugin-sdk';

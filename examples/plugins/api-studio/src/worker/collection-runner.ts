@@ -15,7 +15,6 @@ import {
   mergeEnvWithDatasetRow,
 } from '../shared/test-data.js';
 import { buildSchemaRootDoc } from '../shared/data-models.js';
-import { applySetCookiesToJar } from '../shared/cookie-jar.js';
 import {
   redactAssertions,
   redactSchemaViolations,
@@ -23,7 +22,6 @@ import {
   redactUrl,
 } from '../shared/redaction.js';
 import {
-  type ApiCollection,
   type CollectionRunItemResult,
   type CollectionRunStreamChunk,
   type CollectionRunSummary,
