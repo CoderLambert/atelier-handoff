@@ -1,12 +1,12 @@
 /**
  * @file 检查项目架构规则、共享动作注册完整性与源码边界。
- * @implementation 全量扫描 .claude/rules/*.md 校验规则引用、路径范围与源码扩展名，校验 shared/actions 与 shared/plugins 聚合、全 server/ 裸 fs.watch 及 server/http/** 直调 node:fs 禁令，并执行导入与数据库边界检查。
- * @updated 2026-12-27T04:25:00-08:00
+ * @implementation 全量扫描 .claude/rules/*.md 校验规则引用、路径范围与源码扩展名，校验 shared/actions 与 shared/plugins 聚合、全 server/ 裸 fs.watch 及 server/http/** 直调 node:fs 禁令，并复用共享 SourceSnapshot 执行导入与数据库边界检查。
+ * @updated 2026-12-28T03:25:00+08:00
  */
 import assert from 'node:assert/strict';
 import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, matchesGlob, relative, resolve } from 'node:path';
+import { dirname, join, matchesGlob, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseDocument } from 'yaml';
 import { z } from 'zod';
@@ -14,6 +14,7 @@ import type { WorkbenchActionDefinition } from '#shared/actions/index.js';
 import type { PluginManifest } from '#shared/plugins/index.js';
 import { checkImportBoundaries } from './import-boundaries.mjs';
 import { checkDatabaseBoundaries } from './database-boundaries.mjs';
+import { createSourceSnapshot, type SourceSnapshot } from './shared-snapshot.mjs';
 
 const defaultRoot = fileURLToPath(new URL('../../', import.meta.url));
 const PROJECT_WIDE_RULES = new Set(['technical-decisions', 'repo-structure']);
@@ -374,22 +375,24 @@ export async function checkRuleFiles(
   return { checkedCount: entries.length, errors };
 }
 
-export async function checkMaturePlatformGuardrails(root: string): Promise<string[]> {
+export async function checkMaturePlatformGuardrails(
+  root: string,
+  snapshotOverride?: SourceSnapshot,
+): Promise<string[]> {
+  const snapshot = snapshotOverride ?? createSourceSnapshot(root);
   const errors: string[] = [];
 
   const scanDir = async (
     relDir: string,
     matcher: (fileRel: string, content: string) => void,
   ): Promise<void> => {
-    const base = resolve(root, relDir);
-    const entries = await readdir(base, { withFileTypes: true, recursive: true });
-    for (const entry of entries) {
-      if (!entry.isFile() || !/\.(?:ts|tsx|mts)$/.test(entry.name)) continue;
-      if (/\.(?:test|spec)\.(?:ts|tsx|mts)$/.test(entry.name)) continue;
-      const absPath = resolve(entry.parentPath, entry.name);
-      const fileRel = relative(root, absPath).replace(/\\/gu, '/');
-      const content = await readFile(absPath, 'utf8');
-      matcher(fileRel, content);
+    const files = await snapshot.listFiles(
+      [relDir],
+      (_rel, name) =>
+        /\.(?:ts|tsx|mts)$/.test(name) && !/\.(?:test|spec)\.(?:ts|tsx|mts)$/.test(name),
+    );
+    for (const file of files) {
+      matcher(file.relPath, file.content);
     }
   };
 
@@ -402,8 +405,15 @@ export async function checkMaturePlatformGuardrails(root: string): Promise<strin
     }
   });
 
-  // 2. Forbid raw node:fs / fs / node:fs/promises watch() across entire server/ (must use chokidar).
-  await scanDir('server', (fileRel, content) => {
+  // 2. Forbid raw node:fs / fs / node:fs/promises watch() across entire server/ (must use chokidar),
+  // 2b. Forbid direct node:fs imports in server/http/**,
+  // 4. Forbid bare createWriteStream() in server/infra/archives/.
+  const serverFiles = await snapshot.listFiles(
+    ['server'],
+    (_rel, name) =>
+      /\.(?:ts|tsx|mts)$/.test(name) && !/\.(?:test|spec)\.(?:ts|tsx|mts)$/.test(name),
+  );
+  for (const { relPath: fileRel, content } of serverFiles) {
     const hasNamedFsWatch =
       /import\s*\{[^}]*\bwatch\b[^}]*\}\s*from\s*['"](?:node:)?fs(?:\/promises)?['"]/.test(content);
     const nsMatches = content.matchAll(
@@ -421,21 +431,29 @@ export async function checkMaturePlatformGuardrails(root: string): Promise<strin
         `${fileRel}: raw node:fs watch() is forbidden in server/; use chokidar for atomic-save safe file watching.`,
       );
     }
-  });
 
-  // 2b. Forbid direct node:fs / fs / node:fs/promises imports in server/http/** (must route through server/infra/platform/fs-safe.ts).
-  await scanDir('server/http', (fileRel, content) => {
-    const stripped = content.replace(/\/\*[\s\S]*?\*\//gu, '').replace(/\/\/.*$/gmu, '');
-    if (
-      /(?:import|from)\s*['"](?:node:)?fs(?:\/promises)?['"]|\b(?:import|require)\s*\(\s*['"](?:node:)?fs(?:\/promises)?['"]\s*\)/u.test(
-        stripped,
-      )
-    ) {
-      errors.push(
-        `${fileRel}: direct node:fs import is forbidden in server/http/**; route filesystem access through server/infra/platform/fs-safe.ts.`,
-      );
+    if (fileRel.startsWith('server/http/')) {
+      const stripped = content.replace(/\/\*[\s\S]*?\*\//gu, '').replace(/\/\/.*$/gmu, '');
+      if (
+        /(?:import|from)\s*['"](?:node:)?fs(?:\/promises)?['"]|\b(?:import|require)\s*\(\s*['"](?:node:)?fs(?:\/promises)?['"]\s*\)/u.test(
+          stripped,
+        )
+      ) {
+        errors.push(
+          `${fileRel}: direct node:fs import is forbidden in server/http/**; route filesystem access through server/infra/platform/fs-safe.ts.`,
+        );
+      }
     }
-  });
+
+    if (fileRel.startsWith('server/infra/archives/')) {
+      const stripped = content.replace(/\/\*[\s\S]*?\*\//gu, '').replace(/\/\/.*$/gmu, '');
+      if (/(?<![.\w$])createWriteStream\s*\(/u.test(stripped)) {
+        errors.push(
+          `${fileRel}: bare createWriteStream() is forbidden in server/infra/archives/; open with O_NOFOLLOW and use handle.createWriteStream().`,
+        );
+      }
+    }
+  }
 
   // 3. Forbid bare global fetch() in plugin worker sources (must use @atelier/plugin-sdk/worker-http for DNS-pinned SSRF protection).
   const pluginsBase = resolve(root, 'examples/plugins');
@@ -463,25 +481,10 @@ export async function checkMaturePlatformGuardrails(root: string): Promise<strin
     // examples/plugins may not exist in minimal self-test fixtures.
   }
 
-  // 4. Forbid bare createWriteStream() in server/infra/archives (must open with O_NOFOLLOW via fs/promises.open).
-  try {
-    await access(resolve(root, 'server/infra/archives'));
-    await scanDir('server/infra/archives', (fileRel, content) => {
-      const stripped = content.replace(/\/\*[\s\S]*?\*\//gu, '').replace(/\/\/.*$/gmu, '');
-      if (/(?<![.\w$])createWriteStream\s*\(/u.test(stripped)) {
-        errors.push(
-          `${fileRel}: bare createWriteStream() is forbidden in server/infra/archives/; open with O_NOFOLLOW and use handle.createWriteStream().`,
-        );
-      }
-    });
-  } catch {
-    // server/infra/archives may not exist in minimal self-test fixtures.
-  }
-
   return errors;
 }
 
-async function runSelfTest(): Promise<void> {
+export async function runArchitectureSelfTest(): Promise<void> {
   const tempRoot = await mkdtemp(join(tmpdir(), 'atelier-arch-selftest-'));
   try {
     const write = async (rel: string, content: string) => {
@@ -586,15 +589,18 @@ export const out = createWriteStream('/tmp/x');
   }
 }
 
-async function main() {
-  if (process.argv.includes('--self-test')) {
-    await runSelfTest();
-    return;
+export async function runArchitectureCheck(
+  root: string = defaultRoot,
+  snapshotOverride?: SourceSnapshot,
+): Promise<{ errors: string[]; summary: string }> {
+  const snapshot = snapshotOverride ?? createSourceSnapshot(root);
+  const errors: string[] = [];
+  const claude = await snapshot.readText(resolve(root, 'CLAUDE.md'));
+  if (!/^@AGENTS\.md$/m.test(claude)) {
+    errors.push('CLAUDE.md must load the project-wide instructions');
   }
-  const claude = await readFile(resolve(defaultRoot, 'CLAUDE.md'), 'utf8');
-  assert.match(claude, /^@AGENTS\.md$/m, 'CLAUDE.md must load the project-wide instructions');
-  const ruleCheck = await checkRuleFiles(defaultRoot);
-  assert.equal(ruleCheck.errors.length, 0, ruleCheck.errors.join('\n'));
+  const ruleCheck = await checkRuleFiles(root);
+  errors.push(...ruleCheck.errors);
 
   // Workbench code is authored in TypeScript. Platform manifests and built assets have their own formats.
   const sourceDirs = [
@@ -606,28 +612,47 @@ async function main() {
     'packages/markdown/src',
     'packages/markdown/scripts',
   ];
-  for (const dir of sourceDirs) {
-    const base = resolve(defaultRoot, dir);
-    const entries = await readdir(base, { withFileTypes: true, recursive: true });
+  const dirLists = await Promise.all(sourceDirs.map((dir) => snapshot.walkDir(dir)));
+  for (const entries of dirLists) {
     for (const entry of entries) {
-      if (entry.isFile() && /\.[cm]?jsx?$/.test(entry.name)) {
-        throw new Error(
-          `Use TypeScript source for ${relative(defaultRoot, resolve(entry.parentPath, entry.name))}`,
-        );
+      if (/\.[cm]?jsx?$/.test(entry.name)) {
+        errors.push(`Use TypeScript source for ${entry.relPath}`);
       }
     }
   }
-  const errors = [
-    ...(await checkImportBoundaries(defaultRoot)),
-    ...(await checkDatabaseBoundaries(defaultRoot)),
-    ...(await checkWorkbenchActions(defaultRoot)),
-    ...(await checkWorkbenchPlugins(defaultRoot)),
-    ...(await checkMaturePlatformGuardrails(defaultRoot)),
-  ];
+
+  const [actionsMod, catalogsMod] = await Promise.all([
+    import(pathToFileURL(resolve(root, 'shared/actions/index.ts')).href) as Promise<{
+      allWorkbenchActions: readonly WorkbenchActionDefinition[];
+    }>,
+    import(pathToFileURL(resolve(root, 'shared/i18n/index.ts')).href) as Promise<{
+      catalogs: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+    }>,
+  ]);
+
+  const [importErrors, dbErrors, actionErrors, pluginErrors, guardrailErrors] = await Promise.all([
+    checkImportBoundaries(root, snapshot),
+    checkDatabaseBoundaries(root, snapshot),
+    checkWorkbenchActions(root, actionsMod.allWorkbenchActions, catalogsMod.catalogs),
+    checkWorkbenchPlugins(root, undefined, actionsMod.allWorkbenchActions, catalogsMod.catalogs),
+    checkMaturePlatformGuardrails(root, snapshot),
+  ]);
+  errors.push(...importErrors, ...dbErrors, ...actionErrors, ...pluginErrors, ...guardrailErrors);
+
+  return {
+    errors,
+    summary: `Checked ${ruleCheck.checkedCount} rule files, workbench action & plugin registries, source and import boundaries, and database access sites.`,
+  };
+}
+
+async function main() {
+  if (process.argv.includes('--self-test')) {
+    await runArchitectureSelfTest();
+    return;
+  }
+  const { errors, summary } = await runArchitectureCheck(defaultRoot);
   assert.equal(errors.length, 0, errors.join('\n'));
-  console.log(
-    `Checked ${ruleCheck.checkedCount} rule files, workbench action & plugin registries, source and import boundaries, and database access sites.`,
-  );
+  console.log(summary);
 }
 
 if (import.meta.main) await main();

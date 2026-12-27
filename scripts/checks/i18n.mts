@@ -1,15 +1,16 @@
 /**
  * @file 检查界面文案入口与双语词条。
- * @implementation 解析生产源码定位可显示字面量，校验语义键、插值和复数分支。
- * @updated 2026-11-22T15:00:00+08:00
+ * @implementation 复用共享只读 Babel AST 定位可显示字面量，校验语义键、插值和复数分支，并在单文件语法错误时显式报路径不阻断其余检查。
+ * @updated 2026-12-28T03:27:00+08:00
  */
 import { createHash } from 'node:crypto';
-import { readdir, readFile } from 'node:fs/promises';
-import { join, relative } from 'node:path';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from '@babel/parser';
 import * as ast from '@babel/types';
 import { z } from 'zod';
+import { SourceParseError, createSourceSnapshot, type SourceSnapshot } from './shared-snapshot.mjs';
 
 const sourceRoots = ['frontend/src', 'desktop', 'packages/markdown/src'];
 const presentationProps = new Set([
@@ -57,11 +58,7 @@ function objectKey(node: ast.Node): string | undefined {
   return ast.isIdentifier(node) ? node.name : ast.isStringLiteral(node) ? node.value : undefined;
 }
 
-export function scanI18nSource(source: string, jsx: boolean): I18nFinding[] {
-  const root = parse(source, {
-    sourceType: 'module',
-    plugins: jsx ? ['typescript', 'jsx'] : ['typescript'],
-  });
+export function scanI18nTree(root: ast.File, jsx: boolean): I18nFinding[] {
   const findings: I18nFinding[] = [];
   const scopes = new Map<ast.Node, Map<string, ast.Node | null>>();
   const isScope = (node: ast.Node) =>
@@ -179,6 +176,15 @@ export function scanI18nSource(source: string, jsx: boolean): I18nFinding[] {
   return findings;
 }
 
+export function scanI18nSource(source: string, jsx: boolean): I18nFinding[] {
+  const root = parse(source, {
+    sourceType: 'unambiguous',
+    createImportExpressions: true,
+    plugins: jsx ? ['typescript', 'jsx'] : ['typescript'],
+  });
+  return scanI18nTree(root, jsx);
+}
+
 const messageKey = /^[a-z][a-zA-Z0-9]*(?:\.[a-zA-Z0-9]+)*(?:_(?:zero|one|two|few|many|other))?$/u;
 const pluralSuffix = /_(zero|one|two|few|many|other)$/u;
 const placeholders = (value: string): string[] =>
@@ -232,51 +238,65 @@ const exceptionSchema = z.array(
   }),
 );
 
-async function main() {
+export async function runI18nCheck(
+  repoRoot: string = fileURLToPath(new URL('../../', import.meta.url)),
+  snapshotOverride?: SourceSnapshot,
+): Promise<{ errors: string[]; summary: string }> {
+  const snapshot = snapshotOverride ?? createSourceSnapshot(repoRoot);
   const { catalogs } = await import('#shared/i18n/index.js');
-  const root = fileURLToPath(new URL('../../', import.meta.url));
   const problems = Object.entries(catalogs).flatMap(([namespace, catalog]) =>
     checkCatalog(catalog).map((error) => `shared/i18n/catalogs/${namespace}.ts: ${error}`),
   );
   const exceptions = exceptionSchema.parse(
-    JSON.parse(await readFile(new URL('./i18n-exceptions.json', import.meta.url), 'utf8')),
+    JSON.parse(await readFile(join(repoRoot, 'scripts/checks/i18n-exceptions.json'), 'utf8')),
   );
-  for (const directory of sourceRoots) {
-    for (const entry of await readdir(join(root, directory), {
-      recursive: true,
-      withFileTypes: true,
-    })) {
-      if (
-        !entry.isFile() ||
-        !/\.(?:tsx?|mts|cts)$/u.test(entry.name) ||
-        /\.(?:test|spec|stories)\./u.test(entry.name)
-      )
+  const sourceFiles = await snapshot.listFiles(
+    sourceRoots,
+    (_rel, name) => /\.(?:tsx?|mts|cts)$/u.test(name) && !/\.(?:test|spec|stories)\./u.test(name),
+  );
+  for (const entry of sourceFiles) {
+    const file = entry.relPath;
+    const isJsx = entry.name.endsWith('.tsx');
+    let findings: I18nFinding[];
+    try {
+      const tree = snapshot.parseAst(file, entry.content, { jsx: isJsx });
+      findings = scanI18nTree(tree, isJsx);
+    } catch (error) {
+      if (error instanceof SourceParseError) {
+        problems.push(error.message);
         continue;
-      const path = join(entry.parentPath, entry.name);
-      const file = relative(root, path).split('\\').join('/');
-      const source = await readFile(path, 'utf8');
-      for (const finding of scanI18nSource(source, entry.name.endsWith('.tsx'))) {
-        const exception = exceptions.findIndex(
-          (item) => item.file === file && item.fingerprint === finding.fingerprint,
-        );
-        if (exception >= 0) exceptions.splice(exception, 1);
-        else
-          problems.push(
-            `${file}:${finding.line}: ${finding.sink} ${JSON.stringify(finding.text)} [${finding.fingerprint}]`,
-          );
       }
+      throw error;
+    }
+    for (const finding of findings) {
+      const exception = exceptions.findIndex(
+        (item) => item.file === file && item.fingerprint === finding.fingerprint,
+      );
+      if (exception >= 0) exceptions.splice(exception, 1);
+      else
+        problems.push(
+          `${file}:${finding.line}: ${finding.sink} ${JSON.stringify(finding.text)} [${finding.fingerprint}]`,
+        );
     }
   }
-  const html = await readFile(join(root, 'frontend/index.html'), 'utf8');
+  const html = await snapshot.readText(join(repoRoot, 'frontend/index.html'));
   if (/<title>(?!atelier<\/title>)[^<]*\p{L}[^<]*<\/title>/iu.test(html)) {
     problems.push('frontend/index.html: the translated title belongs in the application catalog');
   }
-  for (const { file, fingerprint } of exceptions)
-    problems.push(`${file}: obsolete i18n exception ${fingerprint}`);
-  if (problems.length) {
-    console.error(problems.join('\n'));
+  for (const { file, fingerprint: fp } of exceptions)
+    problems.push(`${file}: obsolete i18n exception ${fp}`);
+  return {
+    errors: problems,
+    summary: 'UI translations and message boundaries checked.',
+  };
+}
+
+async function main() {
+  const { errors, summary } = await runI18nCheck();
+  if (errors.length) {
+    console.error(errors.join('\n'));
     process.exitCode = 1;
-  } else console.log('UI translations and message boundaries checked.');
+  } else console.log(summary);
 }
 
 if (import.meta.main) await main();

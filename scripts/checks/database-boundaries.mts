@@ -1,17 +1,24 @@
 /**
  * @file 检查运行时代码中的 SQL 和 ORM 导入边界。
- * @implementation 用语法树定位数据库访问；对 server/db/migrations/*.ts 实行目录级白名单（仍校验每个迁移文件存在对应测试），对其余非迁移例外按路径、指纹和次数核对决策与测试文件，并报告失效条目。
- * @updated 2026-12-27T04:08:00-06:00
+ * @implementation 用真超集词法快筛与共享只读 Babel AST 定位数据库访问；对 server/db/migrations/*.ts 实行目录级白名单（仍校验每个迁移文件存在对应测试），对其余非迁移例外按路径、指纹和次数核对决策与测试文件，并报告失效条目与单文件语法错误。
+ * @updated 2026-12-28T03:38:00+08:00
  */
 import { createHash } from 'node:crypto';
-import { readdir, readFile } from 'node:fs/promises';
-import { join, relative, posix } from 'node:path';
+import { readFile } from 'node:fs/promises';
+import { join, posix } from 'node:path';
 import { parse } from '@babel/parser';
 import * as t from '@babel/types';
 import { z } from 'zod';
+import { SourceParseError, createSourceSnapshot, type SourceSnapshot } from './shared-snapshot.mjs';
 
 const rawStatement =
   /^\s*(?:select\s+[\s\S]+?\sfrom\s|insert\s+(?:or\s+\w+\s+)?into\s|update\s+[\w$"`[.]+\s+set\s|delete\s+from\s|(?:create|alter|drop)\s+(?:unique\s+)?(?:table|index|trigger|view)\s|pragma\s|begin\s+(?:immediate|exclusive|deferred)\b|(?:rollback|commit)\s+(?:transaction|work)\b)/i;
+// Strict superset lexical pre-screen covering every AST branch of databaseSitesFromTree (including TS generics, comments, escaped whitespace/quotes/slashes, line continuations, and cross-dir server/db/ imports).
+const FAST_SQL_RAW_RE =
+  /(?:select(?:\s|\\[nrtfv])+[\s\S]+?(?:\s|\\[nrtfv])+from(?:\s|\\[nrtfv])|insert(?:\s|\\[nrtfv])+(?:or(?:\s|\\[nrtfv])+\w+(?:\s|\\[nrtfv])+)?into(?:\s|\\[nrtfv])|update(?:\s|\\[nrtfv])+[\w$"`[.\\]+(?:\s|\\[nrtfv])+set(?:\s|\\[nrtfv])|delete(?:\s|\\[nrtfv])+from(?:\s|\\[nrtfv])|(?:create|alter|drop)(?:\s|\\[nrtfv])+(?:unique(?:\s|\\[nrtfv])+)?(?:table|index|trigger|view)(?:\s|\\[nrtfv])|pragma(?:\s|\\[nrtfv])|begin(?:\s|\\[nrtfv])+(?:immediate|exclusive|deferred)\b|(?:rollback|commit)(?:\s|\\[nrtfv])+(?:transaction|work)\b)/i;
+const FAST_DB_TOKEN_RE = /(?:sqlite|drizzle-orm|\$client|\bsql\b|\b(?:exec|prepare)\b)/i;
+const FAST_RELATIVE_DB_IMPORT_RE = /['"`]\.[^'"`]*\bdb(?:\/|\\\/)/;
+const FAST_ESCAPED_CHAR_RE = /\\(?:x[0-9a-f]{2}|u[0-9a-f]{4}|u\{[0-9a-f]+\}|\r?\n|\/)/i;
 const transactionStatement = /^\s*(?:begin|commit|rollback)\s*;?\s*$/i;
 const drivers = /^(?:node:sqlite|better-sqlite3)(?:\/|$)/;
 const orm = /^drizzle-orm(?:\/|$)/;
@@ -59,8 +66,17 @@ const ALLOWED_MAINTENANCE_IMPORTS: Readonly<Record<string, string>> = {
 
 export type DatabaseSite = { key: string; line: number };
 
-export function databaseSites(file: string, text: string): DatabaseSite[] {
-  const tree = parse(text, { sourceType: 'module', plugins: ['typescript', 'jsx'] });
+export function mightContainDatabaseSite(file: string, text: string): boolean {
+  if (file.startsWith('server/db/')) return true;
+  if (FAST_DB_TOKEN_RE.test(text)) return true;
+  if (FAST_RELATIVE_DB_IMPORT_RE.test(text)) return true;
+  if (FAST_SQL_RAW_RE.test(text)) return true;
+  // Conservative fallback if hex/unicode escapes, escaped slashes, or JS line continuations could obscure a string literal.
+  if (FAST_ESCAPED_CHAR_RE.test(text)) return true;
+  return false;
+}
+
+export function databaseSitesFromTree(file: string, text: string, tree: t.File): DatabaseSite[] {
   const sites: DatabaseSite[] = [];
   const sqlNames = new Set(['sql']);
   const allowedOrm =
@@ -151,6 +167,16 @@ export function databaseSites(file: string, text: string): DatabaseSite[] {
   return sites;
 }
 
+export function databaseSites(file: string, text: string): DatabaseSite[] {
+  if (!mightContainDatabaseSite(file, text)) return [];
+  const tree = parse(text, {
+    sourceType: 'unambiguous',
+    createImportExpressions: true,
+    plugins: file.endsWith('.tsx') ? ['typescript', 'jsx'] : ['typescript'],
+  });
+  return databaseSitesFromTree(file, text, tree);
+}
+
 export function unexpectedSites(
   sites: DatabaseSite[],
   baseline: readonly string[],
@@ -184,10 +210,14 @@ async function resolveMigrationTest(root: string, file: string): Promise<string 
   }
 }
 
-export async function checkDatabaseBoundaries(root: string) {
+export async function checkDatabaseBoundaries(
+  root: string,
+  snapshotOverride?: SourceSnapshot,
+): Promise<string[]> {
+  const snapshot = snapshotOverride ?? createSourceSnapshot(root);
   const baseline = z
     .record(z.string(), z.array(z.string()))
-    .parse(JSON.parse(await readFile(join(root, 'scripts/checks/database-legacy.json'), 'utf8')));
+    .parse(JSON.parse(await snapshot.readText(join(root, 'scripts/checks/database-legacy.json'))));
   // New non-migration exceptions live separately from the shrinking legacy inventory.
   const exceptions = z
     .array(
@@ -199,7 +229,7 @@ export async function checkDatabaseBoundaries(root: string) {
       }),
     )
     .parse(
-      JSON.parse(await readFile(join(root, 'scripts/checks/database-exceptions.json'), 'utf8')),
+      JSON.parse(await snapshot.readText(join(root, 'scripts/checks/database-exceptions.json'))),
     );
   for (const item of exceptions) {
     await Promise.all([readFile(join(root, item.decision)), readFile(join(root, item.test))]);
@@ -207,49 +237,47 @@ export async function checkDatabaseBoundaries(root: string) {
   }
   const visited = new Set<string>();
   const errors: string[] = [];
-  for (const directory of [
-    'server',
-    'shared',
-    'desktop',
-    'frontend/src',
-    'packages/markdown/src',
-  ]) {
-    for (const entry of await readdir(join(root, directory), {
-      recursive: true,
-      withFileTypes: true,
-    })) {
-      if (
-        !entry.isFile() ||
-        !/\.[mc]?tsx?$/.test(entry.name) ||
-        /\.test\.[mc]?tsx?$/.test(entry.name)
-      )
-        continue;
-      const path = join(entry.parentPath, entry.name);
-      const file = relative(root, path).split('\\').join('/');
-      visited.add(file);
-      if (migrationFilePattern.test(file)) {
-        const testFile = await resolveMigrationTest(root, file);
-        if (!testFile) {
-          errors.push(
-            `${file} — 迁移文件缺少对应测试文件，请在 MIGRATION_TESTS 登记或新增 tests/ 测试。`,
-          );
-        }
-        continue;
-      }
-      const sites = databaseSites(file, await readFile(path, 'utf8'));
-      for (const site of unexpectedSites(sites, baseline[file] ?? []))
+  const sourceFiles = await snapshot.listFiles(
+    ['server', 'shared', 'desktop', 'frontend/src', 'packages/markdown/src'],
+    (_rel, name) => /\.[mc]?tsx?$/.test(name) && !/\.test\.[mc]?tsx?$/.test(name),
+  );
+  for (const entry of sourceFiles) {
+    const file = entry.relPath;
+    visited.add(file);
+    if (migrationFilePattern.test(file)) {
+      const testFile = await resolveMigrationTest(root, file);
+      if (!testFile) {
         errors.push(
-          `${file}:${site.line} ${site.key} — 请使用类型化仓储，SQLite 特例按 database.md 单独审查。`,
+          `${file} — 迁移文件缺少对应测试文件，请在 MIGRATION_TESTS 登记或新增 tests/ 测试。`,
         );
-      // Removing a grandfathered query must also retire its allowance.
-      if (
-        unexpectedSites(
-          (baseline[file] ?? []).map((key) => ({ key, line: 0 })),
-          sites.map((site) => site.key),
-        ).length
-      )
-        errors.push(`${file} — 删除已迁移的历史数据库调用指纹。`);
+      }
+      continue;
     }
+    let sites: DatabaseSite[] = [];
+    if (mightContainDatabaseSite(file, entry.content)) {
+      try {
+        const tree = snapshot.parseAst(file, entry.content);
+        sites = databaseSitesFromTree(file, entry.content, tree);
+      } catch (error) {
+        if (error instanceof SourceParseError) {
+          errors.push(error.message);
+          continue;
+        }
+        throw error;
+      }
+    }
+    for (const site of unexpectedSites(sites, baseline[file] ?? []))
+      errors.push(
+        `${file}:${site.line} ${site.key} — 请使用类型化仓储，SQLite 特例按 database.md 单独审查。`,
+      );
+    // Removing a grandfathered query must also retire its allowance.
+    if (
+      unexpectedSites(
+        (baseline[file] ?? []).map((key) => ({ key, line: 0 })),
+        sites.map((site) => site.key),
+      ).length
+    )
+      errors.push(`${file} — 删除已迁移的历史数据库调用指纹。`);
   }
   for (const file of Object.keys(baseline)) {
     if (!visited.has(file)) errors.push(`${file} — 请移除已删除文件的数据库调用指纹。`);

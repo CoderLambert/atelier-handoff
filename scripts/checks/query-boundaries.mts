@@ -1,18 +1,19 @@
 /**
  * @file 检查前端数据请求与查询层边界。
- * @implementation 解析源码识别请求及查询调用，对照遗留清单检查新增调用与陈旧豁免条目，并禁止向 api() 的内联 options.body 属性传入 JSON.stringify(...)（含模板字面量、字符串拼接与 String() 包装；完整类型边界由 client.ts RejectStringBody 兜底）。
- * @updated 2026-12-25T18:35:00-08:00
+ * @implementation 复用共享只读 Babel AST 识别请求及查询调用，对照遗留清单检查新增调用与陈旧豁免条目，禁止向 api() 的内联 options.body 属性传入 JSON.stringify(...)，并隔离上报单文件语法错误。
+ * @updated 2026-12-28T03:25:00+08:00
  */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readdir, readFile } from 'node:fs/promises';
-import { join, relative } from 'node:path';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from '@babel/parser';
 import * as t from '@babel/types';
 import { z } from 'zod';
+import { SourceParseError, createSourceSnapshot, type SourceSnapshot } from './shared-snapshot.mjs';
 
-const root = fileURLToPath(new URL('../../frontend/src/', import.meta.url));
+const defaultRepoRoot = fileURLToPath(new URL('../../', import.meta.url));
 const budget = z.record(z.string(), z.array(z.string()));
 const queryMethods = new Set([
   'useQuery',
@@ -188,7 +189,7 @@ export function checkLegacyBudget(
   return errors;
 }
 
-function runSelfTest(): void {
+export function runQueryBoundariesSelfTest(): void {
   const cases: ReadonlyArray<{ name: string; source: string; expectError: boolean }> = [
     {
       name: 'direct JSON.stringify in api body',
@@ -268,20 +269,33 @@ function runSelfTest(): void {
   console.log(`Query boundaries self-test passed (${cases.length + 4} cases).`);
 }
 
-if (process.argv.includes('--self-test')) {
-  runSelfTest();
-} else if (process.argv[1] === fileURLToPath(import.meta.url)) {
+export async function scanQueryBoundaries(
+  repoRoot: string = defaultRepoRoot,
+  snapshotOverride?: SourceSnapshot,
+): Promise<{ oldSites: Record<string, string[]>; errors: string[] }> {
+  const snapshot = snapshotOverride ?? createSourceSnapshot(repoRoot);
   const oldSites: Record<string, string[]> = {};
   const errors: string[] = [];
 
-  for (const entry of await readdir(root, { recursive: true, withFileTypes: true })) {
-    if (!entry.isFile() || !/\.tsx?$/.test(entry.name) || /\.test\.tsx?$/.test(entry.name))
-      continue;
-    const path = join(entry.parentPath, entry.name);
-    const file = relative(root, path).split('\\').join('/');
+  const sourceFiles = await snapshot.listFiles(
+    ['frontend/src'],
+    (_rel, name) => /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name),
+  );
+
+  for (const entry of sourceFiles) {
+    const file = entry.relPath.slice('frontend/src/'.length);
     if (file === 'api/client.ts') continue;
-    const source = await readFile(path, 'utf8');
-    const tree = parse(source, { sourceType: 'module', plugins: ['typescript', 'jsx'] });
+    const source = entry.content;
+    let tree: t.File;
+    try {
+      tree = snapshot.parseAst(entry.relPath, source);
+    } catch (error) {
+      if (error instanceof SourceParseError) {
+        errors.push(error.message);
+        continue;
+      }
+      throw error;
+    }
     errors.push(...findApiStringifiedBodyErrors(file, tree));
 
     const hooks = new Map<string, string>();
@@ -329,16 +343,33 @@ if (process.argv.includes('--self-test')) {
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([file, sites]) => [file, sites.sort()]),
   );
-  if (process.argv.includes('--inventory')) {
-    console.log(JSON.stringify(sorted, null, 2));
+  return { oldSites: sorted, errors };
+}
+
+export async function runQueryBoundariesCheck(
+  repoRoot: string = defaultRepoRoot,
+  snapshotOverride?: SourceSnapshot,
+): Promise<{ errors: string[]; summary: string }> {
+  const { oldSites, errors } = await scanQueryBoundaries(repoRoot, snapshotOverride);
+  const legacy = budget.parse(
+    JSON.parse(await readFile(join(repoRoot, 'scripts/checks/query-legacy.json'), 'utf8')),
+  );
+  errors.push(...checkLegacyBudget(oldSites, legacy));
+  return {
+    errors,
+    summary: `Query boundaries checked; ${Object.keys(oldSites).length} legacy files tracked for migration.`,
+  };
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  if (process.argv.includes('--self-test')) {
+    runQueryBoundariesSelfTest();
+  } else if (process.argv.includes('--inventory')) {
+    const { oldSites } = await scanQueryBoundaries(defaultRepoRoot);
+    console.log(JSON.stringify(oldSites, null, 2));
   } else {
-    const legacy = budget.parse(
-      JSON.parse(await readFile(new URL('./query-legacy.json', import.meta.url), 'utf8')),
-    );
-    errors.push(...checkLegacyBudget(oldSites, legacy));
+    const { errors, summary } = await runQueryBoundariesCheck(defaultRepoRoot);
     assert.equal(errors.length, 0, errors.join('\n'));
-    console.log(
-      `Query boundaries checked; ${Object.keys(oldSites).length} legacy files tracked for migration.`,
-    );
+    console.log(summary);
   }
 }
