@@ -496,9 +496,7 @@ export function RequestEditor({
                 .join('')}`}
         </span>
         {ep.responseSchema && (
-          <span style={{ fontSize: 10.5, color: 'var(--ui-primary, #2563eb)' }}>
-            OpenAPI Schema Linked
-          </span>
+          <span style={{ fontSize: 10.5, color: 'var(--ui-primary)' }}>OpenAPI Schema Linked</span>
         )}
       </div>
     </section>

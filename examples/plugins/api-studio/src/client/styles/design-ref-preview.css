@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/api-studio/src/client/styles/design-ref-preview.css
  * @implementation API Studio 设计视图描述头、参数表头与只读 $ref 模型预览样式。
- * @updated 2026-12-26
+ * @updated 2026-12-27T05:25:00-06:00
  */
 
 /* ==========================================================================
@@ -33,7 +33,7 @@
 }
 
 [data-plugin-id='community.api-studio'] .as-md-link {
-  color: var(--ui-primary, #2563eb);
+  color: var(--ui-primary);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -62,9 +62,9 @@
 [data-plugin-id='community.api-studio'] .as-md-callout {
   padding: 8px 12px;
   border-radius: 7px;
-  border: 1px solid color-mix(in srgb, var(--ui-primary, #2563eb) 28%, transparent);
-  border-left: 3px solid var(--ui-primary, #2563eb);
-  background: color-mix(in srgb, var(--ui-primary, #2563eb) 7%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ui-primary) 28%, transparent);
+  border-left: 3px solid var(--ui-primary);
+  background: color-mix(in srgb, var(--ui-primary) 7%, transparent);
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -72,15 +72,15 @@
 
 [data-plugin-id='community.api-studio'] .as-md-callout[data-kind='warning'],
 [data-plugin-id='community.api-studio'] .as-md-callout[data-kind='caution'] {
-  border-color: color-mix(in srgb, #d97706 32%, transparent);
-  border-left-color: #d97706;
-  background: color-mix(in srgb, #d97706 8%, transparent);
+  border-color: color-mix(in srgb, var(--ui-warning) 32%, transparent);
+  border-left-color: var(--ui-warning);
+  background: color-mix(in srgb, var(--ui-warning) 8%, transparent);
 }
 
 [data-plugin-id='community.api-studio'] .as-md-callout[data-kind='tip'] {
-  border-color: color-mix(in srgb, #059669 30%, transparent);
-  border-left-color: #059669;
-  background: color-mix(in srgb, #059669 8%, transparent);
+  border-color: color-mix(in srgb, var(--ui-success) 30%, transparent);
+  border-left-color: var(--ui-success);
+  background: color-mix(in srgb, var(--ui-success) 8%, transparent);
 }
 
 [data-plugin-id='community.api-studio'] .as-md-callout-title {
@@ -88,16 +88,16 @@
   font-weight: 700;
   letter-spacing: 0.02em;
   text-transform: uppercase;
-  color: var(--ui-primary, #2563eb);
+  color: var(--ui-primary);
 }
 
 [data-plugin-id='community.api-studio'] .as-md-callout[data-kind='warning'] .as-md-callout-title,
 [data-plugin-id='community.api-studio'] .as-md-callout[data-kind='caution'] .as-md-callout-title {
-  color: #b45309;
+  color: var(--ui-warning);
 }
 
 [data-plugin-id='community.api-studio'] .as-md-callout[data-kind='tip'] .as-md-callout-title {
-  color: #047857;
+  color: var(--ui-success);
 }
 
 :is(.dark, [data-theme='dark'])
@@ -108,14 +108,14 @@
   [data-plugin-id='community.api-studio']
   .as-md-callout[data-kind='caution']
   .as-md-callout-title {
-  color: #fbbf24;
+  color: var(--ui-warning);
 }
 
 :is(.dark, [data-theme='dark'])
   [data-plugin-id='community.api-studio']
   .as-md-callout[data-kind='tip']
   .as-md-callout-title {
-  color: #34d399;
+  color: var(--ui-success);
 }
 
 [data-plugin-id='community.api-studio'] .as-md-callout-body {
@@ -161,7 +161,7 @@
 }
 
 [data-plugin-id='community.api-studio'] .as-design-desc-empty:hover {
-  border-color: var(--ui-primary, #2563eb);
+  border-color: var(--ui-primary);
   color: var(--ui-foreground);
 }
 
@@ -236,7 +236,7 @@
 
 [data-plugin-id='community.api-studio'] .as-schema-ref-preview-type {
   font-size: 11.5px;
-  color: var(--ui-primary, #2563eb);
+  color: var(--ui-primary);
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

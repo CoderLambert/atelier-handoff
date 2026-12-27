@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/api-studio/src/client/styles/import-export.css
  * @implementation API Studio 远程导入、整包导出、环境工具栏与集合运行器样式。
- * @updated 2026-12-26
+ * @updated 2026-12-27T05:25:00-06:00
  */
 
 /* ── Remote URL Import & Whole-Collection Export Modals ── */
@@ -12,8 +12,8 @@
   gap: 6px;
   padding: 10px 12px;
   border-radius: var(--radius-md, 8px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-background, #f7f8fa);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-background);
 }
 
 [data-plugin-id='community.api-studio'] .as-import-url-label {
@@ -22,7 +22,7 @@
   gap: 5px;
   font-size: 13px;
   font-weight: 600;
-  color: var(--ui-foreground, #141518);
+  color: var(--ui-foreground);
 }
 
 [data-plugin-id='community.api-studio'] .as-import-url-row {
@@ -37,9 +37,9 @@
   height: 28px;
   padding: 0 9px;
   border-radius: var(--radius-sm, 6px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-card, #ffffff);
-  color: var(--ui-foreground, #141518);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-card);
+  color: var(--ui-foreground);
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 13px;
 }
@@ -54,7 +54,7 @@
   align-items: center;
   gap: 8px;
   font-size: 12.5px;
-  color: var(--ui-muted-foreground, #595d66);
+  color: var(--ui-muted-foreground);
 }
 
 [data-plugin-id='community.api-studio'] .as-import-divider::before,
@@ -62,7 +62,7 @@
   content: '';
   flex: 1;
   height: 1px;
-  background: var(--ui-border, #e4e5e9);
+  background: var(--ui-border);
 }
 
 [data-plugin-id='community.api-studio'] .as-export-head {
@@ -78,13 +78,13 @@
   align-items: baseline;
   gap: 8px;
   font-size: 14px;
-  color: var(--ui-foreground, #141518);
+  color: var(--ui-foreground);
 }
 
 [data-plugin-id='community.api-studio'] .as-export-meta span {
   font-size: 12.5px;
   font-variant-numeric: tabular-nums;
-  color: var(--ui-muted-foreground, #595d66);
+  color: var(--ui-muted-foreground);
 }
 
 [data-plugin-id='community.api-studio'] .as-export-tabs {
@@ -93,8 +93,8 @@
   gap: 4px;
   padding: 2px;
   border-radius: var(--radius-sm, 6px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-background, #f4f5f8);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-background);
 }
 
 [data-plugin-id='community.api-studio'] .as-export-fmt-btn {
@@ -103,7 +103,7 @@
   border-radius: 5px;
   border: none;
   background: transparent;
-  color: var(--ui-muted-foreground, #595d66);
+  color: var(--ui-muted-foreground);
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
@@ -113,12 +113,12 @@
 }
 
 [data-plugin-id='community.api-studio'] .as-export-fmt-btn:hover {
-  color: var(--ui-foreground, #141518);
+  color: var(--ui-foreground);
 }
 
 [data-plugin-id='community.api-studio'] .as-export-fmt-btn[data-active='true'] {
-  background: var(--ui-card, #ffffff);
-  color: var(--ui-foreground, #141518);
+  background: var(--ui-card);
+  color: var(--ui-foreground);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 }
 
@@ -128,9 +128,9 @@
   gap: 7px;
   padding: 8px 10px;
   border-radius: var(--radius-sm, 6px);
-  border: 1px solid color-mix(in srgb, var(--ui-success, #16a34a) 30%, var(--ui-border, #e4e5e9));
-  background: color-mix(in srgb, var(--ui-success, #16a34a) 8%, var(--ui-background, #f7f8fa));
-  color: var(--ui-foreground, #141518);
+  border: 1px solid color-mix(in srgb, var(--ui-success) 30%, var(--ui-border));
+  background: color-mix(in srgb, var(--ui-success) 8%, var(--ui-background));
+  color: var(--ui-foreground);
   font-size: 13px;
   line-height: 1.45;
 }
@@ -138,7 +138,7 @@
 [data-plugin-id='community.api-studio'] .as-export-note svg {
   flex-shrink: 0;
   margin-top: 1px;
-  color: var(--ui-success, #15803d);
+  color: var(--ui-success);
 }
 
 [data-plugin-id='community.api-studio'] .as-export-preview {
@@ -147,9 +147,9 @@
   overflow: auto;
   padding: 10px 12px;
   border-radius: var(--radius-sm, 6px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-background, #f7f8fa);
-  color: var(--ui-foreground, #141518);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-background);
+  color: var(--ui-foreground);
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 13px;
   line-height: 1.5;
@@ -170,8 +170,8 @@
   flex-wrap: wrap;
   padding: 6px 8px;
   border-radius: var(--radius-sm, 6px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-background, #f7f8fa);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-background);
 }
 
 [data-plugin-id='community.api-studio'] .as-env-toolbar-group {
@@ -187,8 +187,8 @@
   gap: 6px;
   padding: 8px 10px;
   border-radius: var(--radius-sm, 6px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-background, #f7f8fa);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-background);
 }
 
 [data-plugin-id='community.api-studio'] .as-runner-toolbar {
@@ -197,7 +197,7 @@
   justify-content: space-between;
   gap: 8px;
   padding: 6px 10px;
-  border-bottom: 1px solid var(--ui-border, #e4e5e9);
+  border-bottom: 1px solid var(--ui-border);
 }
 
 [data-plugin-id='community.api-studio'] .as-runner-row {
@@ -208,9 +208,9 @@
   gap: 8px;
   padding: 6px 8px;
   border-radius: 6px;
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-background, #f4f5f8);
-  color: var(--ui-foreground, #141518);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-background);
+  color: var(--ui-foreground);
   text-align: left;
   cursor: pointer;
   transition:
@@ -219,21 +219,21 @@
 }
 
 [data-plugin-id='community.api-studio'] .as-runner-row[data-passed='false'] {
-  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 7%, transparent);
-  border-color: color-mix(in srgb, var(--ui-destructive, #dc2626) 28%, var(--ui-border, #e4e5e9));
+  background: color-mix(in srgb, var(--ui-destructive) 7%, transparent);
+  border-color: color-mix(in srgb, var(--ui-destructive) 28%, var(--ui-border));
 }
 
 [data-plugin-id='community.api-studio'] .as-runner-row:hover {
-  border-color: var(--ui-primary, #2563eb);
+  border-color: var(--ui-primary);
 }
 
 [data-plugin-id='community.api-studio'] .as-runner-icon-pass {
-  color: var(--ui-success, #16a34a);
+  color: var(--ui-success);
   flex-shrink: 0;
 }
 
 [data-plugin-id='community.api-studio'] .as-runner-icon-fail {
-  color: var(--ui-destructive, #dc2626);
+  color: var(--ui-destructive);
   flex-shrink: 0;
 }
 

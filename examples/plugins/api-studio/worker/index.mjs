@@ -13331,60 +13331,7 @@ function parseStructuredDocument(rawText) {
   return parsed;
 }
 
-// examples/plugins/api-studio/src/shared/importers/openapi.ts
-function substituteServerVariables(rawUrl, rawVars) {
-  if (!rawVars || typeof rawVars !== "object" || Array.isArray(rawVars)) return rawUrl;
-  let resolved = rawUrl;
-  for (const [varName, rawDef] of Object.entries(rawVars)) {
-    if (!rawDef || typeof rawDef !== "object" || Array.isArray(rawDef)) continue;
-    const defVal = rawDef.default;
-    if (defVal !== void 0 && defVal !== null) {
-      resolved = resolved.split(`{${varName}}`).join(String(defVal));
-    }
-  }
-  return resolved;
-}
-function extractOpenApiServers(doc) {
-  const seen = /* @__PURE__ */ new Set();
-  const servers = [];
-  const pushServer = (rawUrl, desc) => {
-    const trimmed = rawUrl.trim();
-    if (!trimmed) return;
-    const normalized = trimmed === "/" ? "/" : trimmed.replace(/\/+$/u, "");
-    if (!normalized || seen.has(normalized)) return;
-    seen.add(normalized);
-    servers.push({
-      url: normalized,
-      ...desc && desc.trim() ? { description: desc.trim() } : {}
-    });
-  };
-  if (Array.isArray(doc.servers) && doc.servers.length > 0) {
-    for (const rawItem of doc.servers) {
-      if (!rawItem || typeof rawItem !== "object" || Array.isArray(rawItem)) continue;
-      const item = rawItem;
-      if (typeof item.url !== "string") continue;
-      const resolvedUrl = substituteServerVariables(item.url, item.variables);
-      const desc = typeof item.description === "string" ? item.description : void 0;
-      pushServer(resolvedUrl, desc);
-    }
-    if (servers.length > 0) return servers;
-  }
-  if (typeof doc.host === "string" && doc.host.trim()) {
-    const rawSchemes = Array.isArray(doc.schemes) ? doc.schemes.filter((s) => typeof s === "string" && s.trim().length > 0) : [];
-    const schemes = rawSchemes.length > 0 ? rawSchemes : ["https"];
-    const rawBasePath = typeof doc.basePath === "string" ? doc.basePath.trim() : "";
-    const basePath = rawBasePath && !rawBasePath.startsWith("/") ? `/${rawBasePath}` : rawBasePath;
-    for (const scheme of schemes) {
-      pushServer(`${scheme.trim()}://${doc.host.trim()}${basePath}`);
-    }
-  }
-  return servers;
-}
-function extractOpenApiBaseUrl(doc) {
-  const servers = extractOpenApiServers(doc);
-  const firstUsable = servers.find((s) => s.url !== "/");
-  return firstUsable ? firstUsable.url : "{{baseUrl}}";
-}
+// examples/plugins/api-studio/src/shared/importers/openapi/schema-deref.ts
 function dereferenceSchema(raw, doc, seenRefs = /* @__PURE__ */ new Set(), depth = 0, knownSchemaNames) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return void 0;
   if (depth > 8) return raw;
@@ -13460,6 +13407,87 @@ function dereferenceSchema(raw, doc, seenRefs = /* @__PURE__ */ new Set(), depth
   }
   return out;
 }
+function extractMediaExample(media) {
+  if (media.example !== void 0) return media.example;
+  if (media.examples && typeof media.examples === "object" && !Array.isArray(media.examples)) {
+    for (const entry of Object.values(media.examples)) {
+      if (entry && typeof entry === "object" && entry.value !== void 0) {
+        return entry.value;
+      }
+    }
+  }
+  return void 0;
+}
+function formatParamType(schema, param) {
+  const rawType = typeof schema?.type === "string" ? schema.type : Array.isArray(schema?.type) ? schema.type.filter((t) => typeof t === "string").join(" | ") : typeof param.type === "string" ? param.type : "string";
+  let type = rawType;
+  if (rawType === "array") {
+    const items = schema?.items && typeof schema.items === "object" ? schema.items : param.items && typeof param.items === "object" ? param.items : void 0;
+    const itemType = typeof items?.type === "string" ? items.type : "any";
+    type = `array<${itemType}>`;
+  }
+  const format = typeof schema?.format === "string" ? schema.format : typeof param.format === "string" ? param.format : void 0;
+  const rawEnum = Array.isArray(schema?.enum) ? schema.enum : Array.isArray(param.enum) ? param.enum : void 0;
+  const enumValues = rawEnum && rawEnum.length > 0 ? rawEnum.slice(0, 12).map((v) => String(v)) : void 0;
+  const rawDefault = schema?.default !== void 0 ? schema.default : param.default;
+  const defaultValue = rawDefault !== void 0 ? String(rawDefault) : void 0;
+  return { type, format, enumValues, defaultValue };
+}
+
+// examples/plugins/api-studio/src/shared/importers/openapi/metadata-extractors.ts
+function substituteServerVariables(rawUrl, rawVars) {
+  if (!rawVars || typeof rawVars !== "object" || Array.isArray(rawVars)) return rawUrl;
+  let resolved = rawUrl;
+  for (const [varName, rawDef] of Object.entries(rawVars)) {
+    if (!rawDef || typeof rawDef !== "object" || Array.isArray(rawDef)) continue;
+    const defVal = rawDef.default;
+    if (defVal !== void 0 && defVal !== null) {
+      resolved = resolved.split(`{${varName}}`).join(String(defVal));
+    }
+  }
+  return resolved;
+}
+function extractOpenApiServers(doc) {
+  const seen = /* @__PURE__ */ new Set();
+  const servers = [];
+  const pushServer = (rawUrl, desc) => {
+    const trimmed = rawUrl.trim();
+    if (!trimmed) return;
+    const normalized = trimmed === "/" ? "/" : trimmed.replace(/\/+$/u, "");
+    if (!normalized || seen.has(normalized)) return;
+    seen.add(normalized);
+    servers.push({
+      url: normalized,
+      ...desc && desc.trim() ? { description: desc.trim() } : {}
+    });
+  };
+  if (Array.isArray(doc.servers) && doc.servers.length > 0) {
+    for (const rawItem of doc.servers) {
+      if (!rawItem || typeof rawItem !== "object" || Array.isArray(rawItem)) continue;
+      const item = rawItem;
+      if (typeof item.url !== "string") continue;
+      const resolvedUrl = substituteServerVariables(item.url, item.variables);
+      const desc = typeof item.description === "string" ? item.description : void 0;
+      pushServer(resolvedUrl, desc);
+    }
+    if (servers.length > 0) return servers;
+  }
+  if (typeof doc.host === "string" && doc.host.trim()) {
+    const rawSchemes = Array.isArray(doc.schemes) ? doc.schemes.filter((s) => typeof s === "string" && s.trim().length > 0) : [];
+    const schemes = rawSchemes.length > 0 ? rawSchemes : ["https"];
+    const rawBasePath = typeof doc.basePath === "string" ? doc.basePath.trim() : "";
+    const basePath = rawBasePath && !rawBasePath.startsWith("/") ? `/${rawBasePath}` : rawBasePath;
+    for (const scheme of schemes) {
+      pushServer(`${scheme.trim()}://${doc.host.trim()}${basePath}`);
+    }
+  }
+  return servers;
+}
+function extractOpenApiBaseUrl(doc) {
+  const servers = extractOpenApiServers(doc);
+  const firstUsable = servers.find((s) => s.url !== "/");
+  return firstUsable ? firstUsable.url : "{{baseUrl}}";
+}
 function sortStatusCodes(codes) {
   const rank = (code) => {
     if (code === "200") return 0;
@@ -13472,17 +13500,6 @@ function sortStatusCodes(codes) {
     return 9500;
   };
   return [...codes].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
-}
-function extractMediaExample(media) {
-  if (media.example !== void 0) return media.example;
-  if (media.examples && typeof media.examples === "object" && !Array.isArray(media.examples)) {
-    for (const entry of Object.values(media.examples)) {
-      if (entry && typeof entry === "object" && entry.value !== void 0) {
-        return entry.value;
-      }
-    }
-  }
-  return void 0;
 }
 function extractResponsesMeta(operation, doc, knownSchemaNames) {
   const responsesRaw = operation.responses;
@@ -13529,21 +13546,6 @@ function extractResponsesMeta(operation, doc, knownSchemaNames) {
   }
   const primary = responses.find((r) => r.statusCode === "200" && r.schema) ?? responses.find((r) => r.statusCode === "201" && r.schema) ?? responses.find((r) => /^2\d\d$/u.test(r.statusCode) && r.schema) ?? responses.find((r) => r.statusCode === "default" && r.schema);
   return { responses, primarySchema: primary?.schema };
-}
-function formatParamType(schema, param) {
-  const rawType = typeof schema?.type === "string" ? schema.type : Array.isArray(schema?.type) ? schema.type.filter((t) => typeof t === "string").join(" | ") : typeof param.type === "string" ? param.type : "string";
-  let type = rawType;
-  if (rawType === "array") {
-    const items = schema?.items && typeof schema.items === "object" ? schema.items : param.items && typeof param.items === "object" ? param.items : void 0;
-    const itemType = typeof items?.type === "string" ? items.type : "any";
-    type = `array<${itemType}>`;
-  }
-  const format = typeof schema?.format === "string" ? schema.format : typeof param.format === "string" ? param.format : void 0;
-  const rawEnum = Array.isArray(schema?.enum) ? schema.enum : Array.isArray(param.enum) ? param.enum : void 0;
-  const enumValues = rawEnum && rawEnum.length > 0 ? rawEnum.slice(0, 12).map((v) => String(v)) : void 0;
-  const rawDefault = schema?.default !== void 0 ? schema.default : param.default;
-  const defaultValue = rawDefault !== void 0 ? String(rawDefault) : void 0;
-  return { type, format, enumValues, defaultValue };
 }
 function extractSecurityDocs(operation, doc) {
   const rawSecurity = Array.isArray(operation.security) ? operation.security : Array.isArray(doc.security) ? doc.security : [];
@@ -13639,6 +13641,125 @@ function extractSecurityDocs(operation, doc) {
   }
   return { securityDocs, inferredAuth };
 }
+
+// examples/plugins/api-studio/src/shared/importers/openapi/request-body.ts
+function parseOpenApiRequestBody(operation, rawBodyParams, doc, knownSchemaNames) {
+  let requestSchema;
+  let requestBodyContentType;
+  let requestBodyDescription;
+  let requestBodyRequired;
+  let body = { mode: "none", content: "" };
+  for (const param of rawBodyParams) {
+    if (!param.schema) continue;
+    const resolvedBodySchema = dereferenceSchema(param.schema, doc, /* @__PURE__ */ new Set(), 0, knownSchemaNames);
+    if (resolvedBodySchema) {
+      requestSchema = resolvedBodySchema;
+      requestBodyContentType = "application/json";
+      if (typeof param.description === "string" && param.description.trim()) {
+        requestBodyDescription = param.description.trim();
+      }
+      if (param.required === true) requestBodyRequired = true;
+      const example = generateExampleFromSchema(resolvedBodySchema, doc);
+      body = { mode: "json", content: JSON.stringify(example, null, 2) };
+    }
+  }
+  if (operation.requestBody) {
+    const reqBody = resolveSchemaRef(operation.requestBody, doc) ?? operation.requestBody;
+    if (typeof reqBody?.description === "string" && reqBody.description.trim()) {
+      requestBodyDescription = reqBody.description.trim();
+    }
+    if (reqBody?.required === true) {
+      requestBodyRequired = true;
+    }
+    const content = reqBody?.content;
+    if (content && typeof content === "object" && !Array.isArray(content)) {
+      const contentMap = content;
+      const entries = Object.entries(contentMap);
+      const jsonEntry = entries.find(([k]) => k.toLowerCase() === "application/json") ?? entries.find(([k]) => k.toLowerCase().includes("json"));
+      const formEntry = entries.find(
+        ([k]) => k.toLowerCase() === "application/x-www-form-urlencoded"
+      );
+      const multipartEntry = entries.find(([k]) => k.toLowerCase() === "multipart/form-data");
+      const binaryEntry = entries.find(([k]) => k.toLowerCase() === "application/octet-stream");
+      if (jsonEntry && jsonEntry[1] && typeof jsonEntry[1] === "object") {
+        requestBodyContentType = jsonEntry[0];
+        const media = jsonEntry[1];
+        const resolvedSchema = dereferenceSchema(media.schema, doc, /* @__PURE__ */ new Set(), 0, knownSchemaNames);
+        if (resolvedSchema) {
+          requestSchema = resolvedSchema;
+        }
+        const mediaExample = extractMediaExample(media);
+        const example = mediaExample !== void 0 ? mediaExample : resolvedSchema ? generateExampleFromSchema(resolvedSchema, doc) : {};
+        body = { mode: "json", content: JSON.stringify(example, null, 2) };
+      } else if (formEntry && formEntry[1] && typeof formEntry[1] === "object") {
+        requestBodyContentType = formEntry[0];
+        const media = formEntry[1];
+        const resolvedSchema = dereferenceSchema(media.schema, doc, /* @__PURE__ */ new Set(), 0, knownSchemaNames);
+        if (resolvedSchema) {
+          requestSchema = resolvedSchema;
+        }
+        const props = resolvedSchema?.properties && typeof resolvedSchema.properties === "object" ? resolvedSchema.properties : {};
+        body = {
+          mode: "form-urlencoded",
+          content: "",
+          formRows: Object.keys(props).map((k) => kvRow(k, ""))
+        };
+      } else if (multipartEntry && multipartEntry[1] && typeof multipartEntry[1] === "object") {
+        requestBodyContentType = multipartEntry[0];
+        const media = multipartEntry[1];
+        const resolvedSchema = dereferenceSchema(media.schema, doc, /* @__PURE__ */ new Set(), 0, knownSchemaNames);
+        if (resolvedSchema) {
+          requestSchema = resolvedSchema;
+        }
+        const props = resolvedSchema?.properties && typeof resolvedSchema.properties === "object" ? resolvedSchema.properties : {};
+        body = {
+          mode: "form-data",
+          content: "",
+          formDataRows: Object.entries(props).map(([k, propSchema], idx) => {
+            const ps = propSchema && typeof propSchema === "object" ? propSchema : {};
+            const isFile = ps.format === "binary" || ps.format === "byte" || ps.contentMediaType !== void 0;
+            return {
+              id: `fd-${idx}-${k}`,
+              key: k,
+              fieldType: isFile ? "file" : "text",
+              value: isFile ? "" : ps.example !== void 0 ? String(ps.example) : "",
+              enabled: true,
+              ...typeof ps.description === "string" && ps.description.trim() ? { description: ps.description.trim() } : {}
+            };
+          })
+        };
+      } else if (binaryEntry && binaryEntry[1] && typeof binaryEntry[1] === "object") {
+        requestBodyContentType = binaryEntry[0];
+        const media = binaryEntry[1];
+        const resolvedSchema = dereferenceSchema(media.schema, doc, /* @__PURE__ */ new Set(), 0, knownSchemaNames);
+        if (resolvedSchema) {
+          requestSchema = resolvedSchema;
+        }
+        body = {
+          mode: "binary",
+          content: "",
+          binary: { mimeType: "application/octet-stream" }
+        };
+      } else if (entries[0] && entries[0][1] && typeof entries[0][1] === "object") {
+        requestBodyContentType = entries[0][0];
+        const media = entries[0][1];
+        const resolvedSchema = dereferenceSchema(media.schema, doc, /* @__PURE__ */ new Set(), 0, knownSchemaNames);
+        if (resolvedSchema) {
+          requestSchema = resolvedSchema;
+        }
+      }
+    }
+  }
+  return {
+    body,
+    requestSchema,
+    requestBodyContentType,
+    requestBodyDescription,
+    requestBodyRequired
+  };
+}
+
+// examples/plugins/api-studio/src/shared/importers/openapi.ts
 function importOpenApiDocument(rawOrDoc, origin = "openapi", sourceKind = "openapi") {
   const doc = typeof rawOrDoc === "string" ? parseStructuredDocument(rawOrDoc) : rawOrDoc;
   const isOpenApi3 = typeof doc.openapi === "string";
@@ -13740,11 +13861,6 @@ function importOpenApiDocument(rawOrDoc, origin = "openapi", sourceKind = "opena
       const queryParams = [];
       const headers = [];
       const parameterDocs = [];
-      let requestSchema;
-      let requestBodyContentType;
-      let requestBodyDescription;
-      let requestBodyRequired;
-      let body = { mode: "none", content: "" };
       for (const param of dedupedParamsMap.values()) {
         const pIn = String(param.in ?? "").toLowerCase();
         const pName = typeof param.name === "string" ? param.name : "";
@@ -13779,143 +13895,13 @@ function importOpenApiDocument(rawOrDoc, origin = "openapi", sourceKind = "opena
           );
         }
       }
-      for (const param of rawBodyParams) {
-        if (!param.schema) continue;
-        const resolvedBodySchema = dereferenceSchema(
-          param.schema,
-          doc,
-          /* @__PURE__ */ new Set(),
-          0,
-          knownSchemaNames
-        );
-        if (resolvedBodySchema) {
-          requestSchema = resolvedBodySchema;
-          requestBodyContentType = "application/json";
-          if (typeof param.description === "string" && param.description.trim()) {
-            requestBodyDescription = param.description.trim();
-          }
-          if (param.required === true) requestBodyRequired = true;
-          const example = generateExampleFromSchema(resolvedBodySchema, doc);
-          body = { mode: "json", content: JSON.stringify(example, null, 2) };
-        }
-      }
-      if (operation.requestBody) {
-        const reqBody = resolveSchemaRef(operation.requestBody, doc) ?? operation.requestBody;
-        if (typeof reqBody?.description === "string" && reqBody.description.trim()) {
-          requestBodyDescription = reqBody.description.trim();
-        }
-        if (reqBody?.required === true) {
-          requestBodyRequired = true;
-        }
-        const content = reqBody?.content;
-        if (content && typeof content === "object" && !Array.isArray(content)) {
-          const contentMap = content;
-          const entries = Object.entries(contentMap);
-          const jsonEntry = entries.find(([k]) => k.toLowerCase() === "application/json") ?? entries.find(([k]) => k.toLowerCase().includes("json"));
-          const formEntry = entries.find(
-            ([k]) => k.toLowerCase() === "application/x-www-form-urlencoded"
-          );
-          const multipartEntry = entries.find(([k]) => k.toLowerCase() === "multipart/form-data");
-          const binaryEntry = entries.find(([k]) => k.toLowerCase() === "application/octet-stream");
-          if (jsonEntry && jsonEntry[1] && typeof jsonEntry[1] === "object") {
-            requestBodyContentType = jsonEntry[0];
-            const media = jsonEntry[1];
-            const resolvedSchema = dereferenceSchema(
-              media.schema,
-              doc,
-              /* @__PURE__ */ new Set(),
-              0,
-              knownSchemaNames
-            );
-            if (resolvedSchema) {
-              requestSchema = resolvedSchema;
-            }
-            const mediaExample = extractMediaExample(media);
-            const example = mediaExample !== void 0 ? mediaExample : resolvedSchema ? generateExampleFromSchema(resolvedSchema, doc) : {};
-            body = { mode: "json", content: JSON.stringify(example, null, 2) };
-          } else if (formEntry && formEntry[1] && typeof formEntry[1] === "object") {
-            requestBodyContentType = formEntry[0];
-            const media = formEntry[1];
-            const resolvedSchema = dereferenceSchema(
-              media.schema,
-              doc,
-              /* @__PURE__ */ new Set(),
-              0,
-              knownSchemaNames
-            );
-            if (resolvedSchema) {
-              requestSchema = resolvedSchema;
-            }
-            const props = resolvedSchema?.properties && typeof resolvedSchema.properties === "object" ? resolvedSchema.properties : {};
-            body = {
-              mode: "form-urlencoded",
-              content: "",
-              formRows: Object.keys(props).map((k) => kvRow(k, ""))
-            };
-          } else if (multipartEntry && multipartEntry[1] && typeof multipartEntry[1] === "object") {
-            requestBodyContentType = multipartEntry[0];
-            const media = multipartEntry[1];
-            const resolvedSchema = dereferenceSchema(
-              media.schema,
-              doc,
-              /* @__PURE__ */ new Set(),
-              0,
-              knownSchemaNames
-            );
-            if (resolvedSchema) {
-              requestSchema = resolvedSchema;
-            }
-            const props = resolvedSchema?.properties && typeof resolvedSchema.properties === "object" ? resolvedSchema.properties : {};
-            body = {
-              mode: "form-data",
-              content: "",
-              formDataRows: Object.entries(props).map(([k, propSchema], idx) => {
-                const ps = propSchema && typeof propSchema === "object" ? propSchema : {};
-                const isFile = ps.format === "binary" || ps.format === "byte" || ps.contentMediaType !== void 0;
-                return {
-                  id: `fd-${idx}-${k}`,
-                  key: k,
-                  fieldType: isFile ? "file" : "text",
-                  value: isFile ? "" : ps.example !== void 0 ? String(ps.example) : "",
-                  enabled: true,
-                  ...typeof ps.description === "string" && ps.description.trim() ? { description: ps.description.trim() } : {}
-                };
-              })
-            };
-          } else if (binaryEntry && binaryEntry[1] && typeof binaryEntry[1] === "object") {
-            requestBodyContentType = binaryEntry[0];
-            const media = binaryEntry[1];
-            const resolvedSchema = dereferenceSchema(
-              media.schema,
-              doc,
-              /* @__PURE__ */ new Set(),
-              0,
-              knownSchemaNames
-            );
-            if (resolvedSchema) {
-              requestSchema = resolvedSchema;
-            }
-            body = {
-              mode: "binary",
-              content: "",
-              binary: { mimeType: "application/octet-stream" }
-            };
-          } else if (entries[0] && entries[0][1] && typeof entries[0][1] === "object") {
-            requestBodyContentType = entries[0][0];
-            const media = entries[0][1];
-            const resolvedSchema = dereferenceSchema(
-              media.schema,
-              doc,
-              /* @__PURE__ */ new Set(),
-              0,
-              knownSchemaNames
-            );
-            if (resolvedSchema) {
-              requestSchema = resolvedSchema;
-            }
-          }
-        }
-      }
+      const {
+        body,
+        requestSchema,
+        requestBodyContentType,
+        requestBodyDescription,
+        requestBodyRequired
+      } = parseOpenApiRequestBody(operation, rawBodyParams, doc, knownSchemaNames);
       const { responses: responseDocs, primarySchema: responseSchema } = extractResponsesMeta(
         operation,
         doc,
@@ -16393,6 +16379,422 @@ function runAssertions(rules, response) {
   return results;
 }
 
+// examples/plugins/api-studio/src/worker/http/auth-injector.ts
+async function resolveAndInjectAuth(params) {
+  const {
+    endpoint,
+    effectiveAuth,
+    authScopeKind,
+    authScopeId,
+    headers,
+    targetUrl,
+    secretValues,
+    secrets,
+    resolveStr,
+    blockCloudMetadata,
+    fetchImpl,
+    dnsLookup
+  } = params;
+  let storedScopeSecret = null;
+  let authApiKeyHeaderLower = null;
+  if (effectiveAuth.type !== "none" && effectiveAuth.type !== "inherit" && effectiveAuth.hasStoredSecret) {
+    if (secrets.getScopedAuthSecret) {
+      storedScopeSecret = await secrets.getScopedAuthSecret(authScopeKind, authScopeId);
+    } else if (authScopeKind === "endpoint" && secrets.getEndpointAuthSecret) {
+      storedScopeSecret = await secrets.getEndpointAuthSecret(endpoint.id);
+    }
+  }
+  if (effectiveAuth.type === "bearer") {
+    const rawToken = effectiveAuth.token.trim() || storedScopeSecret || "";
+    const resolvedToken = rawToken ? resolveStr(rawToken) : "";
+    if (resolvedToken) {
+      secretValues.push(resolvedToken);
+      headers.Authorization = resolvedToken.startsWith("Bearer ") ? resolvedToken : `Bearer ${resolvedToken}`;
+    }
+  } else if (effectiveAuth.type === "basic") {
+    const u = resolveStr(effectiveAuth.username);
+    const rawPass = effectiveAuth.password || storedScopeSecret || "";
+    const p = resolveStr(rawPass);
+    if (p) secretValues.push(p);
+    const encoded = Buffer.from(`${u}:${p}`, "utf8").toString("base64");
+    secretValues.push(encoded);
+    headers.Authorization = `Basic ${encoded}`;
+  } else if (effectiveAuth.type === "apikey" && effectiveAuth.key.trim()) {
+    const k = resolveStr(effectiveAuth.key.trim());
+    const rawVal = effectiveAuth.value || storedScopeSecret || "";
+    const v = resolveStr(rawVal);
+    if (v) secretValues.push(v);
+    if (effectiveAuth.in === "query") {
+      targetUrl.searchParams.set(k, v);
+    } else {
+      headers[k] = v;
+      authApiKeyHeaderLower = k.trim().toLowerCase();
+    }
+  } else if (effectiveAuth.type === "oauth2") {
+    let accessToken = secrets.getOAuth2Token ? await secrets.getOAuth2Token(authScopeKind, authScopeId, "access") : null;
+    const expired = isOAuth2TokenExpired(effectiveAuth.expiresAt, 30);
+    if ((!accessToken || expired) && effectiveAuth.tokenUrl.trim()) {
+      const refreshToken = secrets.getOAuth2Token ? await secrets.getOAuth2Token(authScopeKind, authScopeId, "refresh") : null;
+      if (refreshToken) secretValues.push(refreshToken);
+      const clientSecret = effectiveAuth.clientSecret.trim() || storedScopeSecret || "";
+      if (clientSecret) secretValues.push(clientSecret);
+      try {
+        let fetched = null;
+        if (refreshToken) {
+          fetched = await fetchOAuth2Token({
+            config: effectiveAuth,
+            grantType: "refresh_token",
+            clientSecret,
+            refreshToken,
+            resolveTemplate: resolveStr,
+            blockCloudMetadata,
+            fetchImpl,
+            dnsLookup
+          });
+        } else if (effectiveAuth.grantType === "client_credentials") {
+          fetched = await fetchOAuth2Token({
+            config: effectiveAuth,
+            grantType: "client_credentials",
+            clientSecret,
+            resolveTemplate: resolveStr,
+            blockCloudMetadata,
+            fetchImpl,
+            dnsLookup
+          });
+        }
+        if (fetched?.accessToken) {
+          accessToken = fetched.accessToken;
+          if (secrets.setOAuth2Tokens) {
+            await secrets.setOAuth2Tokens(authScopeKind, authScopeId, {
+              accessToken: fetched.accessToken,
+              refreshToken: fetched.refreshToken ?? refreshToken ?? void 0,
+              expiresAt: fetched.expiresAt
+            });
+          }
+        }
+      } catch (oauthErr) {
+        return {
+          ok: false,
+          error: oauthErr instanceof Error ? oauthErr.message : "OAuth 2.0 token acquisition failed."
+        };
+      }
+    }
+    if (accessToken) {
+      secretValues.push(accessToken);
+      const prefix = (effectiveAuth.tokenPrefix || "Bearer").trim();
+      headers.Authorization = prefix ? `${prefix} ${accessToken}` : accessToken;
+    }
+  }
+  return { ok: true, authApiKeyHeaderLower };
+}
+
+// examples/plugins/api-studio/src/worker/http/body-builder.ts
+function buildHttpRequestBody(params) {
+  const { endpoint, headers, secretValues, resolveStr } = params;
+  let bodyPayload;
+  let outboundBodySummary;
+  if (endpoint.method === "GET" || endpoint.method === "HEAD") {
+    return { ok: true, bodyPayload, outboundBodySummary };
+  }
+  const hasContentType = Object.keys(headers).some((k) => k.toLowerCase() === "content-type");
+  if (endpoint.body.mode === "graphql") {
+    if (!hasContentType) headers["Content-Type"] = "application/json";
+    const built = buildGraphqlRequestPayload(
+      endpoint.body.graphql,
+      endpoint.body.content,
+      resolveStr
+    );
+    if (!built.ok) {
+      return { ok: false, error: built.error };
+    }
+    bodyPayload = built.json;
+    outboundBodySummary = built.json;
+  } else if (endpoint.body.mode === "json") {
+    if (!hasContentType) headers["Content-Type"] = "application/json";
+    bodyPayload = resolveStr(endpoint.body.content);
+    outboundBodySummary = bodyPayload;
+  } else if (endpoint.body.mode === "text" || endpoint.body.mode === "raw") {
+    if (!hasContentType && endpoint.body.contentType) {
+      headers["Content-Type"] = endpoint.body.contentType;
+    }
+    bodyPayload = resolveStr(endpoint.body.content);
+    outboundBodySummary = bodyPayload;
+  } else if (endpoint.body.mode === "form-urlencoded") {
+    if (!hasContentType) headers["Content-Type"] = "application/x-www-form-urlencoded";
+    const usp = new URLSearchParams();
+    for (const row of endpoint.body.formRows ?? []) {
+      if (!row.enabled || !row.key.trim()) continue;
+      usp.append(resolveStr(row.key.trim()), resolveStr(row.value));
+    }
+    bodyPayload = usp.toString();
+    outboundBodySummary = bodyPayload;
+  } else if (endpoint.body.mode === "form-data") {
+    for (const k of Object.keys(headers)) {
+      if (k.toLowerCase() === "content-type") delete headers[k];
+    }
+    const fd = new FormData();
+    const summaryLines = [];
+    let totalUploadBytes = 0;
+    for (const row of endpoint.body.formDataRows ?? []) {
+      if (!row.enabled || !row.key.trim()) continue;
+      const fieldKey = resolveStr(row.key.trim());
+      if (row.fieldType === "file") {
+        if (!row.base64Data) continue;
+        const bytes = Buffer.from(row.base64Data, "base64");
+        totalUploadBytes += bytes.byteLength;
+        if (totalUploadBytes > MAX_UPLOAD_FILE_BYTES) {
+          return {
+            ok: false,
+            error: `Multipart upload exceeded the ${Math.round(MAX_UPLOAD_FILE_BYTES / (1024 * 1024))} MB limit.`
+          };
+        }
+        const mime = row.mimeType || "application/octet-stream";
+        const fname = row.fileName || "file.bin";
+        fd.append(fieldKey, new Blob([bytes], { type: mime }), fname);
+        summaryLines.push(`${fieldKey}: @${fname} (${mime}, ${bytes.byteLength} B)`);
+      } else {
+        const val = resolveStr(row.value);
+        fd.append(fieldKey, val);
+        const safeVal = isSensitiveBodyKey(fieldKey) ? REDACTED_VALUE : redactSecretsInString(val, secretValues);
+        summaryLines.push(`${fieldKey}: ${safeVal}`);
+      }
+    }
+    bodyPayload = fd;
+    outboundBodySummary = summaryLines.length > 0 ? `[multipart/form-data]
+${summaryLines.join("\n")}` : "[multipart/form-data (empty)]";
+  } else if (endpoint.body.mode === "binary" && endpoint.body.binary?.base64Data) {
+    const bytes = Buffer.from(endpoint.body.binary.base64Data, "base64");
+    if (bytes.byteLength > MAX_UPLOAD_FILE_BYTES) {
+      return {
+        ok: false,
+        error: `Binary upload exceeded the ${Math.round(MAX_UPLOAD_FILE_BYTES / (1024 * 1024))} MB limit.`
+      };
+    }
+    const mime = endpoint.body.binary.mimeType || "application/octet-stream";
+    if (!hasContentType) headers["Content-Type"] = mime;
+    bodyPayload = new Uint8Array(bytes);
+    outboundBodySummary = `[binary: ${endpoint.body.binary.fileName || "file.bin"}, ${mime}, ${bytes.byteLength} B]`;
+  }
+  return { ok: true, bodyPayload, outboundBodySummary };
+}
+
+// examples/plugins/api-studio/src/worker/http/preprocessors.ts
+async function runPreProcessors(params) {
+  const {
+    endpoint,
+    collection,
+    environment,
+    secrets,
+    variables,
+    secretKeys,
+    secretValues,
+    timeoutMs,
+    allowLongTimeout,
+    blockCloudMetadata,
+    preProcessorDepth,
+    fetchImpl,
+    dnsLookup,
+    resolveStr,
+    resolveEndpointById,
+    onNonSecretExtracted,
+    executeSubRequest
+  } = params;
+  let workingJar = params.workingJar;
+  const preExtractedNonSecrets = [];
+  const preExtractedSecrets = [];
+  const preProcessorResults = [];
+  if (!Array.isArray(endpoint.preProcessors) || endpoint.preProcessors.length === 0) {
+    return { preProcessorResults, preExtractedNonSecrets, preExtractedSecrets, workingJar };
+  }
+  const preBudgetMs = Math.min(timeoutMs, 8e3);
+  const preStart = Date.now();
+  const templateRefRe = /\{\{\s*([^}\s]+)\s*\}\}/gu;
+  const valueReferencesSecret = (rawTemplate, resolved) => {
+    for (const match of rawTemplate.matchAll(templateRefRe)) {
+      const refKey = match[1]?.trim();
+      if (refKey && secretKeys.has(refKey)) return true;
+    }
+    if (resolved) {
+      for (const sv of secretValues) {
+        const trimmed = sv.trim();
+        if (trimmed.length >= 4 && resolved.includes(trimmed)) return true;
+      }
+    }
+    return false;
+  };
+  for (const step of endpoint.preProcessors) {
+    if (!step.enabled) continue;
+    const stepStart = Date.now();
+    const remainingBudgetMs = preBudgetMs - (stepStart - preStart);
+    if (step.type === "setVar") {
+      const varName = step.targetVar.trim();
+      if (!varName) {
+        preProcessorResults.push({
+          stepId: step.id,
+          type: "setVar",
+          ok: false,
+          durationMs: 0,
+          summary: "Skipped empty variable name",
+          error: "Target variable name is empty."
+        });
+        continue;
+      }
+      const resolvedVal = resolveStr(step.value);
+      variables[varName] = resolvedVal;
+      const mustTreatAsSecret = Boolean(step.secret) || secretKeys.has(varName) || isSensitiveEnvKey(varName) || valueReferencesSecret(step.value, resolvedVal);
+      if (mustTreatAsSecret) {
+        secretKeys.add(varName);
+        if (resolvedVal && !secretValues.includes(resolvedVal)) {
+          secretValues.push(resolvedVal);
+        }
+        if (environment) {
+          await secrets.setEnvSecret(environment.id, varName, resolvedVal);
+          preExtractedSecrets.push(varName);
+        }
+        preProcessorResults.push({
+          stepId: step.id,
+          type: "setVar",
+          ok: true,
+          durationMs: Math.max(0, Date.now() - stepStart),
+          summary: `Set secret {{${varName}}}`
+        });
+      } else {
+        if (environment) {
+          onNonSecretExtracted?.(environment.id, varName, resolvedVal);
+          preExtractedNonSecrets.push({ key: varName, value: resolvedVal });
+        }
+        const safePreview = redactSecretsInString(resolvedVal, secretValues);
+        preProcessorResults.push({
+          stepId: step.id,
+          type: "setVar",
+          ok: true,
+          durationMs: Math.max(0, Date.now() - stepStart),
+          summary: `Set {{${varName}}} = ${safePreview.slice(0, 60)}`
+        });
+      }
+    } else if (step.type === "wait") {
+      if (remainingBudgetMs <= 0) {
+        preProcessorResults.push({
+          stepId: step.id,
+          type: "wait",
+          ok: false,
+          durationMs: 0,
+          summary: "Skipped wait (pre-request time budget exhausted)",
+          error: `Pre-request aggregate time budget (${preBudgetMs}ms) exhausted.`
+        });
+        continue;
+      }
+      const requestedMs = Math.max(0, Math.min(5e3, Math.trunc(Number(step.delayMs) || 0)));
+      const clampedMs = Math.min(requestedMs, remainingBudgetMs);
+      if (clampedMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, clampedMs));
+      }
+      preProcessorResults.push({
+        stepId: step.id,
+        type: "wait",
+        ok: true,
+        durationMs: Math.max(0, Date.now() - stepStart),
+        summary: `Waited ${clampedMs}ms`
+      });
+    } else if (step.type === "runEndpoint") {
+      if (remainingBudgetMs <= 0) {
+        preProcessorResults.push({
+          stepId: step.id,
+          type: "runEndpoint",
+          ok: false,
+          durationMs: 0,
+          summary: "Skipped prerequisite endpoint (pre-request time budget exhausted)",
+          error: `Pre-request aggregate time budget (${preBudgetMs}ms) exhausted.`
+        });
+        continue;
+      }
+      if (preProcessorDepth >= 1) {
+        preProcessorResults.push({
+          stepId: step.id,
+          type: "runEndpoint",
+          ok: false,
+          durationMs: 0,
+          summary: "Blocked nested pre-request endpoint (max depth 1)",
+          error: "Pre-request runEndpoint max recursion depth (1) reached."
+        });
+        continue;
+      }
+      if (!step.endpointId || step.endpointId === endpoint.id) {
+        preProcessorResults.push({
+          stepId: step.id,
+          type: "runEndpoint",
+          ok: false,
+          durationMs: 0,
+          summary: "Blocked self-referential pre-request endpoint",
+          error: "Cannot invoke the same endpoint as its own pre-processor."
+        });
+        continue;
+      }
+      const prereqEp = resolveEndpointById?.(step.endpointId) ?? null;
+      if (!prereqEp) {
+        preProcessorResults.push({
+          stepId: step.id,
+          type: "runEndpoint",
+          ok: false,
+          durationMs: 0,
+          summary: `Endpoint not found (${step.endpointId})`,
+          error: `Prerequisite endpoint "${step.endpointId}" could not be found.`
+        });
+        continue;
+      }
+      const subResult = await executeSubRequest({
+        endpoint: prereqEp,
+        collection,
+        environment,
+        secrets,
+        cookieJar: workingJar,
+        resolveEndpointById,
+        preProcessorDepth: preProcessorDepth + 1,
+        timeoutMs: Math.max(500, Math.min(timeoutMs, remainingBudgetMs)),
+        allowLongTimeout,
+        blockCloudMetadata,
+        fetchImpl,
+        dnsLookup,
+        onNonSecretExtracted
+      });
+      for (const sv of subResult.secretValues) {
+        if (sv && !secretValues.includes(sv)) secretValues.push(sv);
+      }
+      if (subResult.updatedCookieJar) {
+        workingJar = subResult.updatedCookieJar;
+      }
+      for (const item of subResult.extractedNonSecrets) {
+        variables[item.key] = item.value;
+        preExtractedNonSecrets.push(item);
+      }
+      for (const key of subResult.extractedSecrets) {
+        secretKeys.add(key);
+        preExtractedSecrets.push(key);
+        if (environment) {
+          const val = await secrets.getEnvSecret(environment.id, key);
+          if (typeof val === "string" && val.length > 0) {
+            variables[key] = val;
+            if (!secretValues.includes(val)) secretValues.push(val);
+          }
+        }
+      }
+      const subOk = subResult.response.ok;
+      preProcessorResults.push({
+        stepId: step.id,
+        type: "runEndpoint",
+        ok: subOk,
+        durationMs: Math.max(0, Date.now() - stepStart),
+        summary: redactSecretsInString(
+          `${prereqEp.method} ${prereqEp.name} \u2192 ${subResult.response.status ?? subResult.response.statusText}`,
+          secretValues
+        ),
+        ...subResult.response.error ? { error: redactSecretsInString(subResult.response.error, secretValues) } : {}
+      });
+    }
+  }
+  return { preProcessorResults, preExtractedNonSecrets, preExtractedSecrets, workingJar };
+}
+
 // examples/plugins/api-studio/src/worker/http/response-codec.ts
 import { randomUUID as randomUUID2 } from "node:crypto";
 var MAX_SSRF_REDIRECTS = 5;
@@ -16596,6 +16998,262 @@ function buildRedactedResponseForMcp(response, secretValues) {
   return redactExecutionResponse(response, secretValues);
 }
 
+// examples/plugins/api-studio/src/worker/http/redirect-loop.ts
+async function executeWithRedirects(params) {
+  const {
+    endpoint,
+    outboundBodySummary,
+    manualCookieHeader,
+    authApiKeyHeaderLower,
+    followRedirects,
+    maxRedirects,
+    useCookieJar,
+    blockCloudMetadata,
+    secretValues,
+    deadlineSignal,
+    safeTransport,
+    resolveStr
+  } = params;
+  let currentUrl = params.resolvedUrl;
+  let currentOrigin = params.initialOrigin;
+  let isInitialOrigin = true;
+  let currentMethod = endpoint.method;
+  let currentHeaders = { ...params.headers };
+  let currentBody = params.bodyPayload;
+  let workingJar = params.workingJar;
+  let lastOutboundMethod = endpoint.method;
+  let lastOutboundUrl = params.resolvedUrl;
+  let lastOutboundHeaders = { ...params.headers };
+  let lastOutboundBody = outboundBodySummary;
+  let hops = 0;
+  while (true) {
+    lastOutboundMethod = currentMethod;
+    lastOutboundUrl = currentUrl;
+    lastOutboundHeaders = { ...currentHeaders };
+    lastOutboundBody = typeof currentBody === "string" ? currentBody : currentBody ? outboundBodySummary : void 0;
+    const res = await safeTransport(currentUrl, {
+      method: currentMethod,
+      headers: currentHeaders,
+      body: currentBody,
+      redirect: "manual",
+      signal: deadlineSignal
+    });
+    if (useCookieJar) {
+      const hopSetCookies = extractRawSetCookies(res);
+      if (hopSetCookies.length > 0) {
+        const parsedHopCookies = parseSetCookiesForUrl(hopSetCookies, currentUrl);
+        if (parsedHopCookies.length > 0) {
+          workingJar = applySetCookiesToJar(workingJar, parsedHopCookies);
+        }
+      }
+    }
+    const meta = {
+      lastOutboundMethod,
+      lastOutboundUrl,
+      lastOutboundHeaders,
+      lastOutboundBody,
+      workingJar
+    };
+    if (!followRedirects || !REDIRECT_STATUSES.has(res.status)) {
+      return { blocked: false, res, meta };
+    }
+    const location = res.headers.get("location");
+    if (!location) {
+      return { blocked: false, res, meta };
+    }
+    await res.body?.cancel().catch(() => void 0);
+    hops += 1;
+    if (hops > maxRedirects) {
+      throw new Error(`Too many redirects (exceeded ${maxRedirects} hops).`);
+    }
+    const nextUrlObj = new URL(location, currentUrl);
+    if (nextUrlObj.protocol !== "http:" && nextUrlObj.protocol !== "https:") {
+      return {
+        blocked: true,
+        reason: `Blocked unsupported redirect protocol "${nextUrlObj.protocol}".`,
+        url: nextUrlObj.toString(),
+        meta
+      };
+    }
+    if (blockCloudMetadata) {
+      const hopCheck = validateRequestUrlSafety(nextUrlObj.toString(), {
+        blockCloudMetadata: true
+      });
+      if (!hopCheck.allowed || !hopCheck.parsed) {
+        return {
+          blocked: true,
+          reason: hopCheck.reason || `Blocked SSRF redirect target "${nextUrlObj.hostname}".`,
+          url: nextUrlObj.toString(),
+          meta
+        };
+      }
+    }
+    const isSameOrigin = nextUrlObj.origin === currentOrigin;
+    if (!isSameOrigin) {
+      isInitialOrigin = false;
+      currentHeaders = stripSensitiveHeadersForCrossOrigin(currentHeaders, authApiKeyHeaderLower);
+      currentOrigin = nextUrlObj.origin;
+    }
+    if (useCookieJar) {
+      const nextJarMatches = matchCookiesForUrl(workingJar, nextUrlObj.toString());
+      const ckKey = getManualCookieHeaderKey(currentHeaders);
+      if (ckKey) delete currentHeaders[ckKey];
+      const nextMerged = buildMergedCookieHeader(
+        isInitialOrigin ? {
+          jarCookies: nextJarMatches,
+          endpointCookies: endpoint.cookies,
+          manualCookieHeader,
+          resolveValue: resolveStr
+        } : { jarCookies: nextJarMatches }
+      );
+      for (const sv of nextMerged.cookieSecretValues) {
+        if (sv && !secretValues.includes(sv)) secretValues.push(sv);
+      }
+      if (nextMerged.cookieHeader) {
+        currentHeaders = { ...currentHeaders, Cookie: nextMerged.cookieHeader };
+      }
+    }
+    if (res.status === 303 || (res.status === 301 || res.status === 302) && currentMethod === "POST") {
+      currentMethod = "GET";
+      currentBody = void 0;
+      const cleanedHeaders = {};
+      for (const [k, v] of Object.entries(currentHeaders)) {
+        const lower = k.toLowerCase();
+        if (lower === "content-type" || lower === "content-length") continue;
+        cleanedHeaders[k] = v;
+      }
+      currentHeaders = cleanedHeaders;
+    }
+    currentUrl = nextUrlObj.toString();
+  }
+}
+
+// examples/plugins/api-studio/src/worker/http/response-evaluator.ts
+async function evaluateHttpResponse(params) {
+  const {
+    res,
+    endpoint,
+    environment,
+    secrets,
+    schemaRootDoc,
+    durationMs,
+    timestamp,
+    safeResolvedUrl,
+    redactedCurl,
+    lastOutboundMethod,
+    lastOutboundUrl,
+    lastOutboundHeaders,
+    lastOutboundBody,
+    secretValues,
+    preProcessorResults,
+    onNonSecretExtracted
+  } = params;
+  const responseHeaders = {};
+  res.headers.forEach((value, key) => {
+    responseHeaders[key] = value;
+  });
+  const contentType = responseHeaders["content-type"] ?? "";
+  const contentDisposition = responseHeaders["content-disposition"] ?? "";
+  const isBinary = isBinaryContentType(contentType, contentDisposition);
+  const fileName = parseContentDispositionFileName(contentDisposition);
+  const bodyCap = isBinary ? MAX_BINARY_RESPONSE_BYTES : MAX_RESPONSE_BYTES;
+  const {
+    text: rawText,
+    bytes: rawBytes,
+    sizeBytes,
+    truncated
+  } = await readBodyCapped(res, bodyCap, isBinary);
+  const rawBody = isBinary ? `[Binary response: ${contentType || "application/octet-stream"}, ${sizeBytes} B${truncated ? ", truncated" : ""}]` : rawText;
+  const bodyBase64 = isBinary ? rawBytes.toString("base64") : void 0;
+  let parsedJson = void 0;
+  let hasJson = false;
+  if (rawBody.trim().startsWith("{") || rawBody.trim().startsWith("[") || contentType.includes("json")) {
+    try {
+      parsedJson = JSON.parse(rawBody);
+      hasJson = true;
+    } catch {
+      hasJson = false;
+    }
+  }
+  const evaluatedExtractions = runExtractions(endpoint.extractions, {
+    status: res.status,
+    headers: responseHeaders,
+    parsedJson,
+    hasJson
+  });
+  const extractedNonSecrets = [];
+  const extractedSecrets = [];
+  if (environment) {
+    for (const item of evaluatedExtractions) {
+      if (!item.result.ok || item.rawValue === void 0) continue;
+      if (item.result.secret) {
+        await secrets.setEnvSecret(environment.id, item.result.targetVar, item.rawValue);
+        extractedSecrets.push(item.result.targetVar);
+        secretValues.push(item.rawValue);
+      } else {
+        onNonSecretExtracted?.(environment.id, item.result.targetVar, item.rawValue);
+        extractedNonSecrets.push({ key: item.result.targetVar, value: item.rawValue });
+      }
+    }
+  }
+  const assertions = runAssertions(endpoint.assertions, {
+    status: res.status,
+    durationMs,
+    parsedJson,
+    hasJson
+  });
+  const validationTarget = endpoint.validationEnabled === false ? null : resolveTargetResponseSchema(endpoint, res.status);
+  const schemaValidation = validationTarget ? hasJson ? {
+    ...validateResponseAgainstSchema(parsedJson, validationTarget.schema, schemaRootDoc, {
+      strictAdditionalProperties: Boolean(endpoint.settings?.strictAdditionalProperties)
+    }),
+    ...validationTarget.statusCode ? { statusCode: validationTarget.statusCode } : {}
+  } : {
+    checked: true,
+    valid: false,
+    ...validationTarget.statusCode ? { statusCode: validationTarget.statusCode } : {},
+    violations: [
+      {
+        path: "$",
+        kind: "type-mismatch",
+        expected: "JSON",
+        actual: contentType || "text",
+        message: "Response body is not valid JSON matching the OpenAPI response schema."
+      }
+    ],
+    checkedAt: (/* @__PURE__ */ new Date()).toISOString()
+  } : void 0;
+  const actualRequest = buildRedactedActualRequest({
+    method: lastOutboundMethod,
+    url: lastOutboundUrl,
+    headers: lastOutboundHeaders,
+    body: lastOutboundBody,
+    secretValues
+  });
+  const responseRecord = {
+    status: res.status,
+    statusText: res.statusText || "",
+    ok: res.ok,
+    durationMs,
+    sizeBytes,
+    truncated,
+    headers: responseHeaders,
+    body: rawBody,
+    contentType,
+    ...isBinary ? { isBinary: true, bodyBase64 } : {},
+    ...fileName ? { fileName } : {},
+    assertions,
+    extractions: evaluatedExtractions.map((e) => e.result),
+    schemaValidation,
+    resolvedUrl: safeResolvedUrl,
+    redactedCurl,
+    actualRequest,
+    ...preProcessorResults.length > 0 ? { preProcessorResults } : {},
+    timestamp
+  };
+  return { responseRecord, extractedNonSecrets, extractedSecrets };
+}
+
 // examples/plugins/api-studio/src/worker/http/remote-spec-fetcher.ts
 var MAX_REMOTE_SPEC_BYTES = 2 * 1024 * 1024;
 var MAX_OFFICIAL_HUB_SPEC_BYTES = 25 * 1024 * 1024;
@@ -16783,8 +17441,6 @@ async function executeHttpRequest(options) {
   const useCookieJar = settings.useCookieJar !== false;
   const preProcessorDepth = options.preProcessorDepth ?? 0;
   let workingJar = Array.isArray(options.cookieJar) ? [...options.cookieJar] : [];
-  const preExtractedNonSecrets = [];
-  const preExtractedSecrets = [];
   const variables = {};
   const secretKeys = new Set(
     Array.isArray(options.extraSecretKeys) ? options.extraSecretKeys.filter((k) => typeof k === "string").map((k) => k.trim()).filter(Boolean) : []
@@ -16812,195 +17468,28 @@ async function executeHttpRequest(options) {
   }
   const tplCtx = { variables, secretKeys };
   const resolveStr = (s) => resolveTemplateString(s, tplCtx);
-  const preProcessorResults = [];
-  const preBudgetMs = Math.min(timeoutMs, 8e3);
-  const preStart = Date.now();
-  const templateRefRe = /\{\{\s*([^}\s]+)\s*\}\}/gu;
-  const valueReferencesSecret = (rawTemplate, resolved) => {
-    for (const match of rawTemplate.matchAll(templateRefRe)) {
-      const refKey = match[1]?.trim();
-      if (refKey && secretKeys.has(refKey)) return true;
-    }
-    if (resolved) {
-      for (const sv of secretValues) {
-        const trimmed = sv.trim();
-        if (trimmed.length >= 4 && resolved.includes(trimmed)) return true;
-      }
-    }
-    return false;
-  };
-  if (Array.isArray(endpoint.preProcessors) && endpoint.preProcessors.length > 0) {
-    for (const step of endpoint.preProcessors) {
-      if (!step.enabled) continue;
-      const stepStart = Date.now();
-      const remainingBudgetMs = preBudgetMs - (stepStart - preStart);
-      if (step.type === "setVar") {
-        const varName = step.targetVar.trim();
-        if (!varName) {
-          preProcessorResults.push({
-            stepId: step.id,
-            type: "setVar",
-            ok: false,
-            durationMs: 0,
-            summary: "Skipped empty variable name",
-            error: "Target variable name is empty."
-          });
-          continue;
-        }
-        const resolvedVal = resolveStr(step.value);
-        variables[varName] = resolvedVal;
-        const mustTreatAsSecret = Boolean(step.secret) || secretKeys.has(varName) || isSensitiveEnvKey(varName) || valueReferencesSecret(step.value, resolvedVal);
-        if (mustTreatAsSecret) {
-          secretKeys.add(varName);
-          if (resolvedVal && !secretValues.includes(resolvedVal)) {
-            secretValues.push(resolvedVal);
-          }
-          if (environment) {
-            await secrets.setEnvSecret(environment.id, varName, resolvedVal);
-            preExtractedSecrets.push(varName);
-          }
-          preProcessorResults.push({
-            stepId: step.id,
-            type: "setVar",
-            ok: true,
-            durationMs: Math.max(0, Date.now() - stepStart),
-            summary: `Set secret {{${varName}}}`
-          });
-        } else {
-          if (environment) {
-            onNonSecretExtracted?.(environment.id, varName, resolvedVal);
-            preExtractedNonSecrets.push({ key: varName, value: resolvedVal });
-          }
-          const safePreview = redactSecretsInString(resolvedVal, secretValues);
-          preProcessorResults.push({
-            stepId: step.id,
-            type: "setVar",
-            ok: true,
-            durationMs: Math.max(0, Date.now() - stepStart),
-            summary: `Set {{${varName}}} = ${safePreview.slice(0, 60)}`
-          });
-        }
-      } else if (step.type === "wait") {
-        if (remainingBudgetMs <= 0) {
-          preProcessorResults.push({
-            stepId: step.id,
-            type: "wait",
-            ok: false,
-            durationMs: 0,
-            summary: "Skipped wait (pre-request time budget exhausted)",
-            error: `Pre-request aggregate time budget (${preBudgetMs}ms) exhausted.`
-          });
-          continue;
-        }
-        const requestedMs = Math.max(0, Math.min(5e3, Math.trunc(Number(step.delayMs) || 0)));
-        const clampedMs = Math.min(requestedMs, remainingBudgetMs);
-        if (clampedMs > 0) {
-          await new Promise((resolve) => setTimeout(resolve, clampedMs));
-        }
-        preProcessorResults.push({
-          stepId: step.id,
-          type: "wait",
-          ok: true,
-          durationMs: Math.max(0, Date.now() - stepStart),
-          summary: `Waited ${clampedMs}ms`
-        });
-      } else if (step.type === "runEndpoint") {
-        if (remainingBudgetMs <= 0) {
-          preProcessorResults.push({
-            stepId: step.id,
-            type: "runEndpoint",
-            ok: false,
-            durationMs: 0,
-            summary: "Skipped prerequisite endpoint (pre-request time budget exhausted)",
-            error: `Pre-request aggregate time budget (${preBudgetMs}ms) exhausted.`
-          });
-          continue;
-        }
-        if (preProcessorDepth >= 1) {
-          preProcessorResults.push({
-            stepId: step.id,
-            type: "runEndpoint",
-            ok: false,
-            durationMs: 0,
-            summary: "Blocked nested pre-request endpoint (max depth 1)",
-            error: "Pre-request runEndpoint max recursion depth (1) reached."
-          });
-          continue;
-        }
-        if (!step.endpointId || step.endpointId === endpoint.id) {
-          preProcessorResults.push({
-            stepId: step.id,
-            type: "runEndpoint",
-            ok: false,
-            durationMs: 0,
-            summary: "Blocked self-referential pre-request endpoint",
-            error: "Cannot invoke the same endpoint as its own pre-processor."
-          });
-          continue;
-        }
-        const prereqEp = options.resolveEndpointById?.(step.endpointId) ?? null;
-        if (!prereqEp) {
-          preProcessorResults.push({
-            stepId: step.id,
-            type: "runEndpoint",
-            ok: false,
-            durationMs: 0,
-            summary: `Endpoint not found (${step.endpointId})`,
-            error: `Prerequisite endpoint "${step.endpointId}" could not be found.`
-          });
-          continue;
-        }
-        const subResult = await executeHttpRequest({
-          endpoint: prereqEp,
-          collection,
-          environment,
-          secrets,
-          cookieJar: workingJar,
-          resolveEndpointById: options.resolveEndpointById,
-          preProcessorDepth: preProcessorDepth + 1,
-          timeoutMs: Math.max(500, Math.min(timeoutMs, remainingBudgetMs)),
-          allowLongTimeout,
-          blockCloudMetadata,
-          fetchImpl,
-          dnsLookup,
-          onNonSecretExtracted
-        });
-        for (const sv of subResult.secretValues) {
-          if (sv && !secretValues.includes(sv)) secretValues.push(sv);
-        }
-        if (subResult.updatedCookieJar) {
-          workingJar = subResult.updatedCookieJar;
-        }
-        for (const item of subResult.extractedNonSecrets) {
-          variables[item.key] = item.value;
-          preExtractedNonSecrets.push(item);
-        }
-        for (const key of subResult.extractedSecrets) {
-          secretKeys.add(key);
-          preExtractedSecrets.push(key);
-          if (environment) {
-            const val = await secrets.getEnvSecret(environment.id, key);
-            if (typeof val === "string" && val.length > 0) {
-              variables[key] = val;
-              if (!secretValues.includes(val)) secretValues.push(val);
-            }
-          }
-        }
-        const subOk = subResult.response.ok;
-        preProcessorResults.push({
-          stepId: step.id,
-          type: "runEndpoint",
-          ok: subOk,
-          durationMs: Math.max(0, Date.now() - stepStart),
-          summary: redactSecretsInString(
-            `${prereqEp.method} ${prereqEp.name} \u2192 ${subResult.response.status ?? subResult.response.statusText}`,
-            secretValues
-          ),
-          ...subResult.response.error ? { error: redactSecretsInString(subResult.response.error, secretValues) } : {}
-        });
-      }
-    }
-  }
+  const preResult = await runPreProcessors({
+    endpoint,
+    collection,
+    environment,
+    secrets,
+    variables,
+    secretKeys,
+    secretValues,
+    workingJar,
+    timeoutMs,
+    allowLongTimeout,
+    blockCloudMetadata,
+    preProcessorDepth,
+    fetchImpl,
+    dnsLookup,
+    resolveStr,
+    resolveEndpointById: options.resolveEndpointById,
+    onNonSecretExtracted,
+    executeSubRequest: executeHttpRequest
+  });
+  const { preProcessorResults, preExtractedNonSecrets, preExtractedSecrets } = preResult;
+  workingJar = preResult.workingJar;
   const makeBlockedResult = (reason, rawUrl) => {
     const timestamp2 = (/* @__PURE__ */ new Date()).toISOString();
     const safeUrl = redactUrl(rawUrl || endpoint.url, secretValues);
@@ -17070,96 +17559,24 @@ async function executeHttpRequest(options) {
   const effectiveAuth = resolvedAuthInfo.auth;
   const authScopeKind = resolvedAuthInfo.source.kind === "folder" || resolvedAuthInfo.source.kind === "collection" ? resolvedAuthInfo.source.kind : "endpoint";
   const authScopeId = resolvedAuthInfo.source.id || endpoint.id;
-  let storedScopeSecret = null;
-  let authApiKeyHeaderLower = null;
-  if (effectiveAuth.type !== "none" && effectiveAuth.type !== "inherit" && effectiveAuth.hasStoredSecret) {
-    if (secrets.getScopedAuthSecret) {
-      storedScopeSecret = await secrets.getScopedAuthSecret(authScopeKind, authScopeId);
-    } else if (authScopeKind === "endpoint" && secrets.getEndpointAuthSecret) {
-      storedScopeSecret = await secrets.getEndpointAuthSecret(endpoint.id);
-    }
+  const authResult = await resolveAndInjectAuth({
+    endpoint,
+    effectiveAuth,
+    authScopeKind,
+    authScopeId,
+    headers,
+    targetUrl,
+    secretValues,
+    secrets,
+    resolveStr,
+    blockCloudMetadata,
+    fetchImpl,
+    dnsLookup
+  });
+  if (!authResult.ok) {
+    return makeBlockedResult(authResult.error, targetUrl.toString());
   }
-  if (effectiveAuth.type === "bearer") {
-    const rawToken = effectiveAuth.token.trim() || storedScopeSecret || "";
-    const resolvedToken = rawToken ? resolveStr(rawToken) : "";
-    if (resolvedToken) {
-      secretValues.push(resolvedToken);
-      headers.Authorization = resolvedToken.startsWith("Bearer ") ? resolvedToken : `Bearer ${resolvedToken}`;
-    }
-  } else if (effectiveAuth.type === "basic") {
-    const u = resolveStr(effectiveAuth.username);
-    const rawPass = effectiveAuth.password || storedScopeSecret || "";
-    const p = resolveStr(rawPass);
-    if (p) secretValues.push(p);
-    const encoded = Buffer.from(`${u}:${p}`, "utf8").toString("base64");
-    secretValues.push(encoded);
-    headers.Authorization = `Basic ${encoded}`;
-  } else if (effectiveAuth.type === "apikey" && effectiveAuth.key.trim()) {
-    const k = resolveStr(effectiveAuth.key.trim());
-    const rawVal = effectiveAuth.value || storedScopeSecret || "";
-    const v = resolveStr(rawVal);
-    if (v) secretValues.push(v);
-    if (effectiveAuth.in === "query") {
-      targetUrl.searchParams.set(k, v);
-    } else {
-      headers[k] = v;
-      authApiKeyHeaderLower = k.trim().toLowerCase();
-    }
-  } else if (effectiveAuth.type === "oauth2") {
-    let accessToken = secrets.getOAuth2Token ? await secrets.getOAuth2Token(authScopeKind, authScopeId, "access") : null;
-    const expired = isOAuth2TokenExpired(effectiveAuth.expiresAt, 30);
-    if ((!accessToken || expired) && effectiveAuth.tokenUrl.trim()) {
-      const refreshToken = secrets.getOAuth2Token ? await secrets.getOAuth2Token(authScopeKind, authScopeId, "refresh") : null;
-      if (refreshToken) secretValues.push(refreshToken);
-      const clientSecret = effectiveAuth.clientSecret.trim() || storedScopeSecret || "";
-      if (clientSecret) secretValues.push(clientSecret);
-      try {
-        let fetched = null;
-        if (refreshToken) {
-          fetched = await fetchOAuth2Token({
-            config: effectiveAuth,
-            grantType: "refresh_token",
-            clientSecret,
-            refreshToken,
-            resolveTemplate: resolveStr,
-            blockCloudMetadata,
-            fetchImpl,
-            dnsLookup
-          });
-        } else if (effectiveAuth.grantType === "client_credentials") {
-          fetched = await fetchOAuth2Token({
-            config: effectiveAuth,
-            grantType: "client_credentials",
-            clientSecret,
-            resolveTemplate: resolveStr,
-            blockCloudMetadata,
-            fetchImpl,
-            dnsLookup
-          });
-        }
-        if (fetched?.accessToken) {
-          accessToken = fetched.accessToken;
-          if (secrets.setOAuth2Tokens) {
-            await secrets.setOAuth2Tokens(authScopeKind, authScopeId, {
-              accessToken: fetched.accessToken,
-              refreshToken: fetched.refreshToken ?? refreshToken ?? void 0,
-              expiresAt: fetched.expiresAt
-            });
-          }
-        }
-      } catch (oauthErr) {
-        return makeBlockedResult(
-          oauthErr instanceof Error ? oauthErr.message : "OAuth 2.0 token acquisition failed.",
-          targetUrl.toString()
-        );
-      }
-    }
-    if (accessToken) {
-      secretValues.push(accessToken);
-      const prefix = (effectiveAuth.tokenPrefix || "Bearer").trim();
-      headers.Authorization = prefix ? `${prefix} ${accessToken}` : accessToken;
-    }
-  }
+  const { authApiKeyHeaderLower } = authResult;
   const effectiveCookies = mergeEffectiveKeyValueRows(collection, endpoint, "cookies");
   const manualCookieKey = getManualCookieHeaderKey(headers);
   const manualCookieHeader = manualCookieKey ? headers[manualCookieKey] : "";
@@ -17179,89 +17596,16 @@ async function executeHttpRequest(options) {
     if (manualCookieKey) delete headers[manualCookieKey];
     headers.Cookie = mergedCookies.cookieHeader;
   }
-  let bodyPayload;
-  let outboundBodySummary;
-  const hasContentType = Object.keys(headers).some((k) => k.toLowerCase() === "content-type");
-  if (endpoint.method !== "GET" && endpoint.method !== "HEAD") {
-    if (endpoint.body.mode === "graphql") {
-      if (!hasContentType) headers["Content-Type"] = "application/json";
-      const built = buildGraphqlRequestPayload(
-        endpoint.body.graphql,
-        endpoint.body.content,
-        resolveStr
-      );
-      if (!built.ok) {
-        return makeBlockedResult(built.error, targetUrl.toString());
-      }
-      bodyPayload = built.json;
-      outboundBodySummary = built.json;
-    } else if (endpoint.body.mode === "json") {
-      if (!hasContentType) headers["Content-Type"] = "application/json";
-      bodyPayload = resolveStr(endpoint.body.content);
-      outboundBodySummary = bodyPayload;
-    } else if (endpoint.body.mode === "text" || endpoint.body.mode === "raw") {
-      if (!hasContentType && endpoint.body.contentType) {
-        headers["Content-Type"] = endpoint.body.contentType;
-      }
-      bodyPayload = resolveStr(endpoint.body.content);
-      outboundBodySummary = bodyPayload;
-    } else if (endpoint.body.mode === "form-urlencoded") {
-      if (!hasContentType) headers["Content-Type"] = "application/x-www-form-urlencoded";
-      const usp = new URLSearchParams();
-      for (const row of endpoint.body.formRows ?? []) {
-        if (!row.enabled || !row.key.trim()) continue;
-        usp.append(resolveStr(row.key.trim()), resolveStr(row.value));
-      }
-      bodyPayload = usp.toString();
-      outboundBodySummary = bodyPayload;
-    } else if (endpoint.body.mode === "form-data") {
-      for (const k of Object.keys(headers)) {
-        if (k.toLowerCase() === "content-type") delete headers[k];
-      }
-      const fd = new FormData();
-      const summaryLines = [];
-      let totalUploadBytes = 0;
-      for (const row of endpoint.body.formDataRows ?? []) {
-        if (!row.enabled || !row.key.trim()) continue;
-        const fieldKey = resolveStr(row.key.trim());
-        if (row.fieldType === "file") {
-          if (!row.base64Data) continue;
-          const bytes = Buffer.from(row.base64Data, "base64");
-          totalUploadBytes += bytes.byteLength;
-          if (totalUploadBytes > MAX_UPLOAD_FILE_BYTES) {
-            return makeBlockedResult(
-              `Multipart upload exceeded the ${Math.round(MAX_UPLOAD_FILE_BYTES / (1024 * 1024))} MB limit.`,
-              targetUrl.toString()
-            );
-          }
-          const mime = row.mimeType || "application/octet-stream";
-          const fname = row.fileName || "file.bin";
-          fd.append(fieldKey, new Blob([bytes], { type: mime }), fname);
-          summaryLines.push(`${fieldKey}: @${fname} (${mime}, ${bytes.byteLength} B)`);
-        } else {
-          const val = resolveStr(row.value);
-          fd.append(fieldKey, val);
-          const safeVal = isSensitiveBodyKey(fieldKey) ? REDACTED_VALUE : redactSecretsInString(val, secretValues);
-          summaryLines.push(`${fieldKey}: ${safeVal}`);
-        }
-      }
-      bodyPayload = fd;
-      outboundBodySummary = summaryLines.length > 0 ? `[multipart/form-data]
-${summaryLines.join("\n")}` : "[multipart/form-data (empty)]";
-    } else if (endpoint.body.mode === "binary" && endpoint.body.binary?.base64Data) {
-      const bytes = Buffer.from(endpoint.body.binary.base64Data, "base64");
-      if (bytes.byteLength > MAX_UPLOAD_FILE_BYTES) {
-        return makeBlockedResult(
-          `Binary upload exceeded the ${Math.round(MAX_UPLOAD_FILE_BYTES / (1024 * 1024))} MB limit.`,
-          targetUrl.toString()
-        );
-      }
-      const mime = endpoint.body.binary.mimeType || "application/octet-stream";
-      if (!hasContentType) headers["Content-Type"] = mime;
-      bodyPayload = new Uint8Array(bytes);
-      outboundBodySummary = `[binary: ${endpoint.body.binary.fileName || "file.bin"}, ${mime}, ${bytes.byteLength} B]`;
-    }
+  const bodyResult = buildHttpRequestBody({
+    endpoint,
+    headers,
+    secretValues,
+    resolveStr
+  });
+  if (!bodyResult.ok) {
+    return makeBlockedResult(bodyResult.error, targetUrl.toString());
   }
+  const { bodyPayload, outboundBodySummary } = bodyResult;
   resolvedUrl = targetUrl.toString();
   const safeResolvedUrl = redactUrl(resolvedUrl, secretValues);
   const redactedCurl = buildRedactedCurl(
@@ -17278,213 +17622,51 @@ ${summaryLines.join("\n")}` : "[multipart/form-data (empty)]";
   const timeoutSignal = AbortSignal.timeout(timeoutMs);
   const deadlineSignal = options.signal ? AbortSignal.any([timeoutSignal, options.signal]) : timeoutSignal;
   try {
-    let currentUrl = resolvedUrl;
-    let currentOrigin = targetUrl.origin;
-    let isInitialOrigin = true;
-    let currentMethod = endpoint.method;
-    let currentHeaders = headers;
-    let currentBody = bodyPayload;
-    let res;
-    {
-      let hops = 0;
-      while (true) {
-        lastOutboundMethod = currentMethod;
-        lastOutboundUrl = currentUrl;
-        lastOutboundHeaders = { ...currentHeaders };
-        lastOutboundBody = typeof currentBody === "string" ? currentBody : currentBody ? outboundBodySummary : void 0;
-        res = await safeTransport(currentUrl, {
-          method: currentMethod,
-          headers: currentHeaders,
-          body: currentBody,
-          redirect: "manual",
-          signal: deadlineSignal
-        });
-        if (useCookieJar) {
-          const hopSetCookies = extractRawSetCookies(res);
-          if (hopSetCookies.length > 0) {
-            const parsedHopCookies = parseSetCookiesForUrl(hopSetCookies, currentUrl);
-            if (parsedHopCookies.length > 0) {
-              workingJar = applySetCookiesToJar(workingJar, parsedHopCookies);
-            }
-          }
-        }
-        if (!followRedirects || !REDIRECT_STATUSES.has(res.status)) break;
-        const location = res.headers.get("location");
-        if (!location) break;
-        await res.body?.cancel().catch(() => void 0);
-        hops += 1;
-        if (hops > maxRedirects) {
-          throw new Error(`Too many redirects (exceeded ${maxRedirects} hops).`);
-        }
-        const nextUrlObj = new URL(location, currentUrl);
-        if (nextUrlObj.protocol !== "http:" && nextUrlObj.protocol !== "https:") {
-          return makeBlockedResult(
-            `Blocked unsupported redirect protocol "${nextUrlObj.protocol}".`,
-            nextUrlObj.toString()
-          );
-        }
-        if (blockCloudMetadata) {
-          const hopCheck = validateRequestUrlSafety(nextUrlObj.toString(), {
-            blockCloudMetadata: true
-          });
-          if (!hopCheck.allowed || !hopCheck.parsed) {
-            return makeBlockedResult(
-              hopCheck.reason || `Blocked SSRF redirect target "${nextUrlObj.hostname}".`,
-              nextUrlObj.toString()
-            );
-          }
-        }
-        const isSameOrigin = nextUrlObj.origin === currentOrigin;
-        if (!isSameOrigin) {
-          isInitialOrigin = false;
-          currentHeaders = stripSensitiveHeadersForCrossOrigin(
-            currentHeaders,
-            authApiKeyHeaderLower
-          );
-          currentOrigin = nextUrlObj.origin;
-        }
-        if (useCookieJar) {
-          const nextJarMatches = matchCookiesForUrl(workingJar, nextUrlObj.toString());
-          const ckKey = getManualCookieHeaderKey(currentHeaders);
-          if (ckKey) delete currentHeaders[ckKey];
-          const nextMerged = buildMergedCookieHeader(
-            isInitialOrigin ? {
-              jarCookies: nextJarMatches,
-              endpointCookies: endpoint.cookies,
-              manualCookieHeader,
-              resolveValue: resolveStr
-            } : { jarCookies: nextJarMatches }
-          );
-          for (const sv of nextMerged.cookieSecretValues) {
-            if (sv && !secretValues.includes(sv)) secretValues.push(sv);
-          }
-          if (nextMerged.cookieHeader) {
-            currentHeaders = { ...currentHeaders, Cookie: nextMerged.cookieHeader };
-          }
-        }
-        if (res.status === 303 || (res.status === 301 || res.status === 302) && currentMethod === "POST") {
-          currentMethod = "GET";
-          currentBody = void 0;
-          const cleanedHeaders = {};
-          for (const [k, v] of Object.entries(currentHeaders)) {
-            const lower = k.toLowerCase();
-            if (lower === "content-type" || lower === "content-length") continue;
-            cleanedHeaders[k] = v;
-          }
-          currentHeaders = cleanedHeaders;
-        }
-        currentUrl = nextUrlObj.toString();
-      }
+    const redirectResult = await executeWithRedirects({
+      endpoint,
+      resolvedUrl,
+      initialOrigin: targetUrl.origin,
+      headers,
+      bodyPayload,
+      outboundBodySummary,
+      manualCookieHeader: manualCookieHeader ?? "",
+      authApiKeyHeaderLower,
+      followRedirects,
+      maxRedirects,
+      useCookieJar,
+      blockCloudMetadata,
+      workingJar,
+      secretValues,
+      deadlineSignal,
+      safeTransport,
+      resolveStr
+    });
+    lastOutboundMethod = redirectResult.meta.lastOutboundMethod;
+    lastOutboundUrl = redirectResult.meta.lastOutboundUrl;
+    lastOutboundHeaders = redirectResult.meta.lastOutboundHeaders;
+    lastOutboundBody = redirectResult.meta.lastOutboundBody;
+    workingJar = redirectResult.meta.workingJar;
+    if (redirectResult.blocked) {
+      return makeBlockedResult(redirectResult.reason, redirectResult.url);
     }
-    const durationMs = Math.max(0, Date.now() - start);
-    const responseHeaders = {};
-    res.headers.forEach((value, key) => {
-      responseHeaders[key] = value;
-    });
-    const contentType = responseHeaders["content-type"] ?? "";
-    const contentDisposition = responseHeaders["content-disposition"] ?? "";
-    const isBinary = isBinaryContentType(contentType, contentDisposition);
-    const fileName = parseContentDispositionFileName(contentDisposition);
-    const bodyCap = isBinary ? MAX_BINARY_RESPONSE_BYTES : MAX_RESPONSE_BYTES;
-    const {
-      text: rawText,
-      bytes: rawBytes,
-      sizeBytes,
-      truncated
-    } = await readBodyCapped(res, bodyCap, isBinary);
-    const rawBody = isBinary ? `[Binary response: ${contentType || "application/octet-stream"}, ${sizeBytes} B${truncated ? ", truncated" : ""}]` : rawText;
-    const bodyBase64 = isBinary ? rawBytes.toString("base64") : void 0;
-    let parsedJson = void 0;
-    let hasJson = false;
-    if (rawBody.trim().startsWith("{") || rawBody.trim().startsWith("[") || contentType.includes("json")) {
-      try {
-        parsedJson = JSON.parse(rawBody);
-        hasJson = true;
-      } catch {
-        hasJson = false;
-      }
-    }
-    const evaluatedExtractions = runExtractions(endpoint.extractions, {
-      status: res.status,
-      headers: responseHeaders,
-      parsedJson,
-      hasJson
-    });
-    const extractedNonSecrets = [];
-    const extractedSecrets = [];
-    if (environment) {
-      for (const item of evaluatedExtractions) {
-        if (!item.result.ok || item.rawValue === void 0) continue;
-        if (item.result.secret) {
-          await secrets.setEnvSecret(environment.id, item.result.targetVar, item.rawValue);
-          extractedSecrets.push(item.result.targetVar);
-          secretValues.push(item.rawValue);
-        } else {
-          onNonSecretExtracted?.(environment.id, item.result.targetVar, item.rawValue);
-          extractedNonSecrets.push({ key: item.result.targetVar, value: item.rawValue });
-        }
-      }
-    }
-    const assertions = runAssertions(endpoint.assertions, {
-      status: res.status,
-      durationMs,
-      parsedJson,
-      hasJson
-    });
-    const validationTarget = endpoint.validationEnabled === false ? null : resolveTargetResponseSchema(endpoint, res.status);
-    const schemaValidation = validationTarget ? hasJson ? {
-      ...validateResponseAgainstSchema(
-        parsedJson,
-        validationTarget.schema,
-        options.schemaRootDoc,
-        {
-          strictAdditionalProperties: Boolean(endpoint.settings?.strictAdditionalProperties)
-        }
-      ),
-      ...validationTarget.statusCode ? { statusCode: validationTarget.statusCode } : {}
-    } : {
-      checked: true,
-      valid: false,
-      ...validationTarget.statusCode ? { statusCode: validationTarget.statusCode } : {},
-      violations: [
-        {
-          path: "$",
-          kind: "type-mismatch",
-          expected: "JSON",
-          actual: contentType || "text",
-          message: "Response body is not valid JSON matching the OpenAPI response schema."
-        }
-      ],
-      checkedAt: (/* @__PURE__ */ new Date()).toISOString()
-    } : void 0;
-    const actualRequest = buildRedactedActualRequest({
-      method: lastOutboundMethod,
-      url: lastOutboundUrl,
-      headers: lastOutboundHeaders,
-      body: lastOutboundBody,
-      secretValues
-    });
-    const responseRecord = {
-      status: res.status,
-      statusText: res.statusText || "",
-      ok: res.ok,
-      durationMs,
-      sizeBytes,
-      truncated,
-      headers: responseHeaders,
-      body: rawBody,
-      contentType,
-      ...isBinary ? { isBinary: true, bodyBase64 } : {},
-      ...fileName ? { fileName } : {},
-      assertions,
-      extractions: evaluatedExtractions.map((e) => e.result),
-      schemaValidation,
-      resolvedUrl: safeResolvedUrl,
+    const { responseRecord, extractedNonSecrets, extractedSecrets } = await evaluateHttpResponse({
+      res: redirectResult.res,
+      endpoint,
+      environment,
+      secrets,
+      schemaRootDoc: options.schemaRootDoc,
+      durationMs: Math.max(0, Date.now() - start),
+      timestamp,
+      safeResolvedUrl,
       redactedCurl,
-      actualRequest,
-      ...preProcessorResults.length > 0 ? { preProcessorResults } : {},
-      timestamp
-    };
+      lastOutboundMethod,
+      lastOutboundUrl,
+      lastOutboundHeaders,
+      lastOutboundBody,
+      secretValues,
+      preProcessorResults,
+      onNonSecretExtracted
+    });
     const historyEntry = buildHistoryEntry(endpoint, responseRecord, secretValues);
     return {
       response: responseRecord,
@@ -18002,7 +18184,6 @@ function createLocalMockServer(onStatusChange) {
 }
 
 // examples/plugins/api-studio/src/worker/sse-client.ts
-import { randomUUID as randomUUID3 } from "node:crypto";
 import { lookup as dnsLookupDefault3 } from "node:dns/promises";
 import http4 from "node:http";
 import https2 from "node:https";
@@ -18397,6 +18578,356 @@ async function resolveSseEnvVars(env, secrets) {
   return { vars, secretValues };
 }
 
+// examples/plugins/api-studio/src/worker/sse/request-builder.ts
+function buildSseRequestSpec(params) {
+  const { options, method, rawUrl, blockCloudMetadata, vars, secretValues, startedAt } = params;
+  let resolvedUrl = resolveTemplateString(rawUrl, { variables: vars }).trim();
+  if (!resolvedUrl) {
+    return {
+      ok: false,
+      errorState: {
+        ...createInitialSseState(),
+        status: "error",
+        method,
+        lastError: "SSE URL is required."
+      }
+    };
+  }
+  const queryEntries = [];
+  for (const p of options.params ?? []) {
+    if (!p.enabled || !p.key.trim()) continue;
+    const k = resolveTemplateString(p.key.trim(), { variables: vars });
+    const v = resolveTemplateString(p.value, { variables: vars });
+    queryEntries.push([k, v]);
+    if (isSensitiveQueryKey(k) && v.trim().length >= 4) {
+      secretValues.push(v.trim());
+    }
+  }
+  const headersRecord = {};
+  const deleteHeaderCI = (rec, target) => {
+    const lower = target.toLowerCase();
+    for (const k of Object.keys(rec)) {
+      if (k.toLowerCase() === lower) delete rec[k];
+    }
+  };
+  for (const h of options.headers ?? []) {
+    if (!h.enabled || !h.key.trim()) continue;
+    const key = resolveTemplateString(h.key.trim(), { variables: vars });
+    const val = resolveTemplateString(h.value, { variables: vars });
+    deleteHeaderCI(headersRecord, key);
+    headersRecord[key] = val;
+    if (isSensitiveHeaderName(key) && val.trim().length >= 4) {
+      const trimmedVal = val.trim();
+      secretValues.push(trimmedVal);
+      const schemeMatch = /^(?:Bearer|Basic)\s+(.+)$/iu.exec(trimmedVal);
+      if (schemeMatch && schemeMatch[1] && schemeMatch[1].trim().length >= 4) {
+        secretValues.push(schemeMatch[1].trim());
+      }
+    }
+  }
+  const auth = options.auth;
+  let authApiKeyHeaderLower = null;
+  if (auth && auth.type === "bearer" && auth.token) {
+    const tok = resolveTemplateString(auth.token, { variables: vars });
+    if (tok) {
+      deleteHeaderCI(headersRecord, "Authorization");
+      headersRecord["Authorization"] = `Bearer ${tok}`;
+      secretValues.push(tok);
+    }
+  } else if (auth && auth.type === "basic" && (auth.username || auth.password)) {
+    const u = resolveTemplateString(auth.username, { variables: vars });
+    const p = resolveTemplateString(auth.password, { variables: vars });
+    const encoded = Buffer.from(`${u}:${p}`, "utf8").toString("base64");
+    deleteHeaderCI(headersRecord, "Authorization");
+    headersRecord["Authorization"] = `Basic ${encoded}`;
+    if (p) secretValues.push(p);
+    secretValues.push(encoded);
+  } else if (auth && auth.type === "apikey" && auth.key && auth.value) {
+    const k = resolveTemplateString(auth.key, { variables: vars });
+    const v = resolveTemplateString(auth.value, { variables: vars });
+    if (v) secretValues.push(v);
+    if (auth.in === "query") {
+      queryEntries.push([k, v]);
+    } else {
+      deleteHeaderCI(headersRecord, k);
+      headersRecord[k] = v;
+      authApiKeyHeaderLower = k.toLowerCase();
+    }
+  }
+  if (queryEntries.length > 0) {
+    try {
+      const parsedForQuery = new URL(resolvedUrl);
+      for (const [k, v] of queryEntries) {
+        parsedForQuery.searchParams.append(k, v);
+      }
+      resolvedUrl = parsedForQuery.toString();
+    } catch {
+    }
+  }
+  collectUrlSecrets(resolvedUrl, secretValues);
+  let requestBodyBuf;
+  const bodyCfg = options.body;
+  const hasBody = method !== "GET" && method !== "HEAD" && bodyCfg && bodyCfg.mode !== "none";
+  if (hasBody && bodyCfg) {
+    if (bodyCfg.mode === "graphql") {
+      const gqlRes = buildGraphqlRequestPayload(
+        bodyCfg.graphql,
+        bodyCfg.content,
+        (s) => resolveTemplateString(s, { variables: vars })
+      );
+      if (!gqlRes.ok) {
+        return {
+          ok: false,
+          errorState: {
+            ...createInitialSseState(),
+            status: "error",
+            method,
+            url: redactUrl(rawUrl, secretValues),
+            redactedUrl: redactUrl(resolvedUrl, secretValues),
+            lastError: redactSecretsInString(
+              gqlRes.error ?? "Invalid GraphQL payload.",
+              secretValues
+            )
+          }
+        };
+      }
+      for (const s of extractGraphqlVariableSecrets(bodyCfg.graphql?.variables ?? "")) {
+        secretValues.push(s);
+      }
+      requestBodyBuf = Buffer.from(gqlRes.json ?? "", "utf8");
+      if (!Object.keys(headersRecord).some((k) => k.toLowerCase() === "content-type")) {
+        headersRecord["Content-Type"] = "application/json";
+      }
+    } else if (bodyCfg.mode === "form-urlencoded") {
+      const form = new URLSearchParams();
+      for (const row of bodyCfg.formRows ?? []) {
+        if (!row.enabled || !row.key.trim()) continue;
+        const k = resolveTemplateString(row.key.trim(), { variables: vars });
+        const v = resolveTemplateString(row.value, { variables: vars });
+        form.append(k, v);
+        if (isSensitiveQueryKey(k) && v.trim().length >= 4) {
+          secretValues.push(v.trim());
+        }
+      }
+      requestBodyBuf = Buffer.from(form.toString(), "utf8");
+      if (!Object.keys(headersRecord).some((k) => k.toLowerCase() === "content-type")) {
+        headersRecord["Content-Type"] = "application/x-www-form-urlencoded";
+      }
+    } else {
+      const resolvedBody = resolveTemplateString(bodyCfg.content ?? "", { variables: vars });
+      if (resolvedBody) {
+        requestBodyBuf = Buffer.from(resolvedBody, "utf8");
+        if (bodyCfg.mode === "json" && !Object.keys(headersRecord).some((k) => k.toLowerCase() === "content-type")) {
+          headersRecord["Content-Type"] = "application/json";
+        }
+      }
+    }
+  }
+  if (!Object.keys(headersRecord).some((k) => k.toLowerCase() === "accept")) {
+    headersRecord["Accept"] = "text/event-stream";
+  }
+  if (!Object.keys(headersRecord).some((k) => k.toLowerCase() === "cache-control")) {
+    headersRecord["Cache-Control"] = "no-cache";
+  }
+  if (requestBodyBuf && !Object.keys(headersRecord).some((k) => k.toLowerCase() === "content-length")) {
+    headersRecord["Content-Length"] = String(requestBodyBuf.byteLength);
+  }
+  const safeUrl = redactUrl(resolvedUrl, secretValues);
+  const safety = validateRequestUrlSafety(resolvedUrl, { blockCloudMetadata });
+  if (!safety.allowed || !safety.parsed) {
+    return {
+      ok: false,
+      errorState: {
+        ...createInitialSseState(),
+        status: "error",
+        method,
+        url: redactUrl(rawUrl, secretValues),
+        redactedUrl: safeUrl,
+        startedAt,
+        lastError: redactSecretsInString(safety.reason ?? "Blocked SSE target URL.", secretValues)
+      }
+    };
+  }
+  return {
+    ok: true,
+    parsedUrl: safety.parsed,
+    safeUrl,
+    headersRecord,
+    requestBodyBuf,
+    authApiKeyHeaderLower
+  };
+}
+
+// examples/plugins/api-studio/src/worker/sse/stream-parser.ts
+import { randomUUID as randomUUID3 } from "node:crypto";
+function attachSseStreamHandlers(params) {
+  const {
+    res,
+    startedMs,
+    isStale,
+    isDisposed,
+    getState,
+    setState,
+    getActiveSecrets,
+    destroyTransport,
+    emitState,
+    onEvent
+  } = params;
+  const parser = createSseParser(MAX_SSE_EVENT_CHARS);
+  const decoder = new TextDecoder("utf-8");
+  const emitParsedEvents = (events) => {
+    for (const parsed of events) {
+      if (isStale()) return;
+      const currentState = getState();
+      const activeSecrets = getActiveSecrets();
+      const seq = currentState.eventCount + 1;
+      const nowMs = Date.now();
+      const elapsedMs = nowMs - startedMs;
+      const ttftMs = currentState.ttftMs === void 0 ? elapsedMs : currentState.ttftMs;
+      const safeData = redactSseText(parsed.data, activeSecrets);
+      const safeEventName = redactSecretsInString(parsed.event, activeSecrets);
+      const safeEventId = parsed.eventId !== void 0 ? redactSecretsInString(parsed.eventId, activeSecrets) : void 0;
+      const llm = extractLlmStreamDelta(safeData, safeEventName);
+      let aggregatedText = currentState.aggregatedText;
+      let aggregatedReasoning = currentState.aggregatedReasoning;
+      let aggregatedTruncated = Boolean(currentState.aggregatedTruncated);
+      if (llm.text) {
+        const nextText = appendCapped(aggregatedText, llm.text, MAX_SSE_AGGREGATED_CHARS);
+        aggregatedText = nextText.value;
+        if (nextText.truncated) aggregatedTruncated = true;
+      }
+      if (llm.reasoning) {
+        const nextReason = appendCapped(
+          aggregatedReasoning,
+          llm.reasoning,
+          MAX_SSE_AGGREGATED_CHARS
+        );
+        aggregatedReasoning = nextReason.value;
+        if (nextReason.truncated) aggregatedTruncated = true;
+      }
+      const record = {
+        id: randomUUID3(),
+        seq,
+        event: safeEventName,
+        ...safeEventId !== void 0 ? { eventId: safeEventId } : {},
+        ...parsed.retryMs !== void 0 ? { retryMs: parsed.retryMs } : {},
+        data: safeData,
+        sizeBytes: parsed.sizeBytes,
+        ...parsed.truncated ? { truncated: true } : {},
+        timestamp: new Date(nowMs).toISOString(),
+        elapsedMs,
+        ...llm.text ? { llmDelta: llm.text } : {},
+        ...llm.reasoning ? { llmReasoningDelta: llm.reasoning } : {}
+      };
+      let nextEvents = [...currentState.events, record];
+      let dropped = currentState.droppedEvents;
+      if (nextEvents.length > MAX_SSE_EVENTS) {
+        dropped += nextEvents.length - MAX_SSE_EVENTS;
+        nextEvents = nextEvents.slice(nextEvents.length - MAX_SSE_EVENTS);
+      }
+      const nextState = {
+        ...currentState,
+        ttftMs,
+        durationMs: elapsedMs,
+        eventCount: seq,
+        droppedEvents: dropped,
+        aggregatedText,
+        aggregatedReasoning,
+        ...aggregatedTruncated ? { aggregatedTruncated: true } : {},
+        events: nextEvents
+      };
+      setState(nextState);
+      if (!isDisposed()) {
+        onEvent({
+          type: "event",
+          event: record,
+          stats: {
+            ttftMs: nextState.ttftMs,
+            durationMs: elapsedMs,
+            totalBytes: nextState.totalBytes,
+            eventCount: nextState.eventCount,
+            droppedEvents: nextState.droppedEvents,
+            ...nextState.aggregatedTruncated ? { aggregatedTruncated: true } : {}
+          }
+        });
+      }
+    }
+  };
+  res.on("data", (chunk) => {
+    if (isStale()) return;
+    const currentState = getState();
+    const chunkBytes = chunk.byteLength;
+    currentState.totalBytes += chunkBytes;
+    if (currentState.ttftMs === void 0 && chunkBytes > 0) {
+      currentState.ttftMs = Date.now() - startedMs;
+    }
+    if (currentState.totalBytes > SSE_MAX_TOTAL_BYTES) {
+      destroyTransport();
+      setState({
+        ...currentState,
+        status: "stopped",
+        completedAt: (/* @__PURE__ */ new Date()).toISOString(),
+        durationMs: Date.now() - startedMs,
+        lastError: `SSE stream reached safety cap (${Math.round(SSE_MAX_TOTAL_BYTES / (1024 * 1024))} MiB) and was stopped automatically.`
+      });
+      emitState();
+      return;
+    }
+    const textChunk = decoder.decode(chunk, { stream: true });
+    const events = parser.feed(textChunk);
+    if (events.length > 0) {
+      emitParsedEvents(events);
+    }
+  });
+  res.on("end", () => {
+    if (isStale()) return;
+    const trailing = decoder.decode();
+    if (trailing) {
+      const evs = parser.feed(trailing);
+      if (evs.length > 0) emitParsedEvents(evs);
+    }
+    const flushed = parser.flush();
+    if (flushed.length > 0) emitParsedEvents(flushed);
+    destroyTransport();
+    setState({
+      ...getState(),
+      status: "completed",
+      completedAt: (/* @__PURE__ */ new Date()).toISOString(),
+      durationMs: Date.now() - startedMs
+    });
+    emitState();
+  });
+  res.on("error", (err) => {
+    if (isStale()) return;
+    destroyTransport();
+    setState({
+      ...getState(),
+      status: "error",
+      completedAt: (/* @__PURE__ */ new Date()).toISOString(),
+      durationMs: Date.now() - startedMs,
+      lastError: redactSecretsInString(
+        err.message || "SSE stream interrupted.",
+        getActiveSecrets()
+      )
+    });
+    emitState();
+  });
+  res.on("close", () => {
+    if (isStale()) return;
+    if (getState().status === "streaming" && !res.complete) {
+      destroyTransport();
+      setState({
+        ...getState(),
+        status: "error",
+        completedAt: (/* @__PURE__ */ new Date()).toISOString(),
+        durationMs: Date.now() - startedMs,
+        lastError: "SSE connection closed prematurely before stream ended."
+      });
+      emitState();
+    }
+  });
+}
+
 // examples/plugins/api-studio/src/worker/sse-client.ts
 function createSseClientManager(onEvent) {
   let activeReq = null;
@@ -18448,175 +18979,23 @@ function createSseClientManager(onEvent) {
       if (mySeq !== connSeq || disposed) {
         return snapshot();
       }
-      let resolvedUrl = resolveTemplateString(rawUrl, { variables: vars }).trim();
-      if (!resolvedUrl) {
-        state = {
-          ...createInitialSseState(),
-          status: "error",
-          method,
-          lastError: "SSE URL is required."
-        };
-        emitState();
-        return snapshot();
-      }
-      const queryEntries = [];
-      for (const p of options.params ?? []) {
-        if (!p.enabled || !p.key.trim()) continue;
-        const k = resolveTemplateString(p.key.trim(), { variables: vars });
-        const v = resolveTemplateString(p.value, { variables: vars });
-        queryEntries.push([k, v]);
-        if (isSensitiveQueryKey(k) && v.trim().length >= 4) {
-          secretValues.push(v.trim());
-        }
-      }
-      const headersRecord = {};
-      const deleteHeaderCI = (rec, target) => {
-        const lower = target.toLowerCase();
-        for (const k of Object.keys(rec)) {
-          if (k.toLowerCase() === lower) delete rec[k];
-        }
-      };
-      for (const h of options.headers ?? []) {
-        if (!h.enabled || !h.key.trim()) continue;
-        const key = resolveTemplateString(h.key.trim(), { variables: vars });
-        const val = resolveTemplateString(h.value, { variables: vars });
-        deleteHeaderCI(headersRecord, key);
-        headersRecord[key] = val;
-        if (isSensitiveHeaderName(key) && val.trim().length >= 4) {
-          const trimmedVal = val.trim();
-          secretValues.push(trimmedVal);
-          const schemeMatch = /^(?:Bearer|Basic)\s+(.+)$/iu.exec(trimmedVal);
-          if (schemeMatch && schemeMatch[1] && schemeMatch[1].trim().length >= 4) {
-            secretValues.push(schemeMatch[1].trim());
-          }
-        }
-      }
-      const auth = options.auth;
-      let authApiKeyHeaderLower = null;
-      if (auth && auth.type === "bearer" && auth.token) {
-        const tok = resolveTemplateString(auth.token, { variables: vars });
-        if (tok) {
-          deleteHeaderCI(headersRecord, "Authorization");
-          headersRecord["Authorization"] = `Bearer ${tok}`;
-          secretValues.push(tok);
-        }
-      } else if (auth && auth.type === "basic" && (auth.username || auth.password)) {
-        const u = resolveTemplateString(auth.username, { variables: vars });
-        const p = resolveTemplateString(auth.password, { variables: vars });
-        const encoded = Buffer.from(`${u}:${p}`, "utf8").toString("base64");
-        deleteHeaderCI(headersRecord, "Authorization");
-        headersRecord["Authorization"] = `Basic ${encoded}`;
-        if (p) secretValues.push(p);
-        secretValues.push(encoded);
-      } else if (auth && auth.type === "apikey" && auth.key && auth.value) {
-        const k = resolveTemplateString(auth.key, { variables: vars });
-        const v = resolveTemplateString(auth.value, { variables: vars });
-        if (v) secretValues.push(v);
-        if (auth.in === "query") {
-          queryEntries.push([k, v]);
-        } else {
-          deleteHeaderCI(headersRecord, k);
-          headersRecord[k] = v;
-          authApiKeyHeaderLower = k.toLowerCase();
-        }
-      }
-      if (queryEntries.length > 0) {
-        try {
-          const parsedForQuery = new URL(resolvedUrl);
-          for (const [k, v] of queryEntries) {
-            parsedForQuery.searchParams.append(k, v);
-          }
-          resolvedUrl = parsedForQuery.toString();
-        } catch {
-        }
-      }
-      collectUrlSecrets(resolvedUrl, secretValues);
-      let requestBodyBuf;
-      const bodyCfg = options.body;
-      const hasBody = method !== "GET" && method !== "HEAD" && bodyCfg && bodyCfg.mode !== "none";
-      if (hasBody && bodyCfg) {
-        if (bodyCfg.mode === "graphql") {
-          const gqlRes = buildGraphqlRequestPayload(
-            bodyCfg.graphql,
-            bodyCfg.content,
-            (s) => resolveTemplateString(s, { variables: vars })
-          );
-          if (!gqlRes.ok) {
-            state = {
-              ...createInitialSseState(),
-              status: "error",
-              method,
-              url: redactUrl(rawUrl, secretValues),
-              redactedUrl: redactUrl(resolvedUrl, secretValues),
-              lastError: redactSecretsInString(
-                gqlRes.error ?? "Invalid GraphQL payload.",
-                secretValues
-              )
-            };
-            emitState();
-            return snapshot();
-          }
-          for (const s of extractGraphqlVariableSecrets(bodyCfg.graphql?.variables ?? "")) {
-            secretValues.push(s);
-          }
-          requestBodyBuf = Buffer.from(gqlRes.json ?? "", "utf8");
-          if (!Object.keys(headersRecord).some((k) => k.toLowerCase() === "content-type")) {
-            headersRecord["Content-Type"] = "application/json";
-          }
-        } else if (bodyCfg.mode === "form-urlencoded") {
-          const form = new URLSearchParams();
-          for (const row of bodyCfg.formRows ?? []) {
-            if (!row.enabled || !row.key.trim()) continue;
-            const k = resolveTemplateString(row.key.trim(), { variables: vars });
-            const v = resolveTemplateString(row.value, { variables: vars });
-            form.append(k, v);
-            if (isSensitiveQueryKey(k) && v.trim().length >= 4) {
-              secretValues.push(v.trim());
-            }
-          }
-          requestBodyBuf = Buffer.from(form.toString(), "utf8");
-          if (!Object.keys(headersRecord).some((k) => k.toLowerCase() === "content-type")) {
-            headersRecord["Content-Type"] = "application/x-www-form-urlencoded";
-          }
-        } else {
-          const resolvedBody = resolveTemplateString(bodyCfg.content ?? "", { variables: vars });
-          if (resolvedBody) {
-            requestBodyBuf = Buffer.from(resolvedBody, "utf8");
-            if (bodyCfg.mode === "json" && !Object.keys(headersRecord).some((k) => k.toLowerCase() === "content-type")) {
-              headersRecord["Content-Type"] = "application/json";
-            }
-          }
-        }
-      }
-      if (!Object.keys(headersRecord).some((k) => k.toLowerCase() === "accept")) {
-        headersRecord["Accept"] = "text/event-stream";
-      }
-      if (!Object.keys(headersRecord).some((k) => k.toLowerCase() === "cache-control")) {
-        headersRecord["Cache-Control"] = "no-cache";
-      }
-      if (requestBodyBuf && !Object.keys(headersRecord).some((k) => k.toLowerCase() === "content-length")) {
-        headersRecord["Content-Length"] = String(requestBodyBuf.byteLength);
-      }
-      const safeUrl = redactUrl(resolvedUrl, secretValues);
       const startedMs = Date.now();
       const startedAt = new Date(startedMs).toISOString();
-      const safety = validateRequestUrlSafety(resolvedUrl, { blockCloudMetadata });
-      if (!safety.allowed || !safety.parsed) {
-        state = {
-          ...createInitialSseState(),
-          status: "error",
-          method,
-          url: redactUrl(rawUrl, secretValues),
-          redactedUrl: safeUrl,
-          startedAt,
-          lastError: redactSecretsInString(
-            safety.reason ?? "Blocked SSE target URL.",
-            secretValues
-          )
-        };
+      const reqSpec = buildSseRequestSpec({
+        options,
+        method,
+        rawUrl,
+        blockCloudMetadata,
+        vars,
+        secretValues,
+        startedAt
+      });
+      if (!reqSpec.ok) {
+        state = reqSpec.errorState;
         emitState();
         return snapshot();
       }
+      const { parsedUrl, safeUrl, headersRecord, requestBodyBuf, authApiKeyHeaderLower } = reqSpec;
       const lookupImpl = options.dnsLookup ?? (async (host, o) => {
         const raw = await dnsLookupDefault3(host, o);
         return Array.isArray(raw) ? raw : [raw];
@@ -18636,7 +19015,7 @@ function createSseClientManager(onEvent) {
           return `DNS lookup failed for "${targetUrl.hostname}": ${err instanceof Error ? err.message : String(err)}`;
         }
       };
-      const initialDnsError = await verifyTargetHost(safety.parsed);
+      const initialDnsError = await verifyTargetHost(parsedUrl);
       if (mySeq !== connSeq || disposed) {
         return snapshot();
       }
@@ -18866,159 +19245,19 @@ function createSseClientManager(onEvent) {
               };
               emitState();
               finish();
-              const parser = createSseParser(MAX_SSE_EVENT_CHARS);
-              const decoder = new TextDecoder("utf-8");
-              const emitParsedEvents = (events) => {
-                for (const parsed of events) {
-                  if (mySeq !== connSeq || disposed) return;
-                  const seq = state.eventCount + 1;
-                  const nowMs = Date.now();
-                  const elapsedMs = nowMs - startedMs;
-                  if (state.ttftMs === void 0) {
-                    state.ttftMs = elapsedMs;
-                  }
-                  const safeData = redactSseText(parsed.data, activeSecrets);
-                  const safeEventName = redactSecretsInString(parsed.event, activeSecrets);
-                  const safeEventId = parsed.eventId !== void 0 ? redactSecretsInString(parsed.eventId, activeSecrets) : void 0;
-                  const llm = extractLlmStreamDelta(safeData, safeEventName);
-                  let aggregatedText = state.aggregatedText;
-                  let aggregatedReasoning = state.aggregatedReasoning;
-                  let aggregatedTruncated = Boolean(state.aggregatedTruncated);
-                  if (llm.text) {
-                    const nextText = appendCapped(
-                      aggregatedText,
-                      llm.text,
-                      MAX_SSE_AGGREGATED_CHARS
-                    );
-                    aggregatedText = nextText.value;
-                    if (nextText.truncated) aggregatedTruncated = true;
-                  }
-                  if (llm.reasoning) {
-                    const nextReason = appendCapped(
-                      aggregatedReasoning,
-                      llm.reasoning,
-                      MAX_SSE_AGGREGATED_CHARS
-                    );
-                    aggregatedReasoning = nextReason.value;
-                    if (nextReason.truncated) aggregatedTruncated = true;
-                  }
-                  const record = {
-                    id: randomUUID3(),
-                    seq,
-                    event: safeEventName,
-                    ...safeEventId !== void 0 ? { eventId: safeEventId } : {},
-                    ...parsed.retryMs !== void 0 ? { retryMs: parsed.retryMs } : {},
-                    data: safeData,
-                    sizeBytes: parsed.sizeBytes,
-                    ...parsed.truncated ? { truncated: true } : {},
-                    timestamp: new Date(nowMs).toISOString(),
-                    elapsedMs,
-                    ...llm.text ? { llmDelta: llm.text } : {},
-                    ...llm.reasoning ? { llmReasoningDelta: llm.reasoning } : {}
-                  };
-                  let nextEvents = [...state.events, record];
-                  let dropped = state.droppedEvents;
-                  if (nextEvents.length > MAX_SSE_EVENTS) {
-                    dropped += nextEvents.length - MAX_SSE_EVENTS;
-                    nextEvents = nextEvents.slice(nextEvents.length - MAX_SSE_EVENTS);
-                  }
-                  state = {
-                    ...state,
-                    durationMs: elapsedMs,
-                    eventCount: seq,
-                    droppedEvents: dropped,
-                    aggregatedText,
-                    aggregatedReasoning,
-                    ...aggregatedTruncated ? { aggregatedTruncated: true } : {},
-                    events: nextEvents
-                  };
-                  if (!disposed) {
-                    onEvent({
-                      type: "event",
-                      event: record,
-                      stats: {
-                        ttftMs: state.ttftMs,
-                        durationMs: elapsedMs,
-                        totalBytes: state.totalBytes,
-                        eventCount: state.eventCount,
-                        droppedEvents: state.droppedEvents,
-                        ...state.aggregatedTruncated ? { aggregatedTruncated: true } : {}
-                      }
-                    });
-                  }
-                }
-              };
-              res.on("data", (chunk) => {
-                if (mySeq !== connSeq || disposed) return;
-                const chunkBytes = chunk.byteLength;
-                state.totalBytes += chunkBytes;
-                if (state.ttftMs === void 0 && chunkBytes > 0) {
-                  state.ttftMs = Date.now() - startedMs;
-                }
-                if (state.totalBytes > SSE_MAX_TOTAL_BYTES) {
-                  destroyTransport();
-                  state = {
-                    ...state,
-                    status: "stopped",
-                    completedAt: (/* @__PURE__ */ new Date()).toISOString(),
-                    durationMs: Date.now() - startedMs,
-                    lastError: `SSE stream reached safety cap (${Math.round(SSE_MAX_TOTAL_BYTES / (1024 * 1024))} MiB) and was stopped automatically.`
-                  };
-                  emitState();
-                  return;
-                }
-                const textChunk = decoder.decode(chunk, { stream: true });
-                const events = parser.feed(textChunk);
-                if (events.length > 0) {
-                  emitParsedEvents(events);
-                }
-              });
-              res.on("end", () => {
-                if (mySeq !== connSeq || disposed) return;
-                const trailing = decoder.decode();
-                if (trailing) {
-                  const evs = parser.feed(trailing);
-                  if (evs.length > 0) emitParsedEvents(evs);
-                }
-                const flushed = parser.flush();
-                if (flushed.length > 0) emitParsedEvents(flushed);
-                destroyTransport();
-                state = {
-                  ...state,
-                  status: "completed",
-                  completedAt: (/* @__PURE__ */ new Date()).toISOString(),
-                  durationMs: Date.now() - startedMs
-                };
-                emitState();
-              });
-              res.on("error", (err) => {
-                if (mySeq !== connSeq || disposed) return;
-                destroyTransport();
-                state = {
-                  ...state,
-                  status: "error",
-                  completedAt: (/* @__PURE__ */ new Date()).toISOString(),
-                  durationMs: Date.now() - startedMs,
-                  lastError: redactSecretsInString(
-                    err.message || "SSE stream interrupted.",
-                    activeSecrets
-                  )
-                };
-                emitState();
-              });
-              res.on("close", () => {
-                if (mySeq !== connSeq || disposed) return;
-                if (state.status === "streaming" && !res.complete) {
-                  destroyTransport();
-                  state = {
-                    ...state,
-                    status: "error",
-                    completedAt: (/* @__PURE__ */ new Date()).toISOString(),
-                    durationMs: Date.now() - startedMs,
-                    lastError: "SSE connection closed prematurely before stream ended."
-                  };
-                  emitState();
-                }
+              attachSseStreamHandlers({
+                res,
+                startedMs,
+                isStale: () => mySeq !== connSeq || disposed,
+                isDisposed: () => disposed,
+                getState: () => state,
+                setState: (next) => {
+                  state = next;
+                },
+                getActiveSecrets: () => activeSecrets,
+                destroyTransport,
+                emitState,
+                onEvent
               });
             }
           );
@@ -19064,7 +19303,7 @@ function createSseClientManager(onEvent) {
           req.end();
         });
       };
-      return openHop(safety.parsed, method, headersRecord, requestBodyBuf, 0);
+      return openHop(parsedUrl, method, headersRecord, requestBodyBuf, 0);
     },
     stop() {
       connSeq += 1;
@@ -19108,7 +19347,6 @@ function createSseClientManager(onEvent) {
 
 // examples/plugins/api-studio/src/worker/ws-client.ts
 import { randomUUID as randomUUID4 } from "node:crypto";
-import { lookup as dnsLookupDefault4 } from "node:dns/promises";
 
 // node_modules/ws/wrapper.mjs
 var import_stream = __toESM(require_stream(), 1);
@@ -19121,59 +19359,8 @@ var import_websocket = __toESM(require_websocket(), 1);
 var import_websocket_server = __toESM(require_websocket_server(), 1);
 var wrapper_default = import_websocket.default;
 
-// examples/plugins/api-studio/src/shared/exporters/redaction.ts
-function isTemplatePlaceholder2(value) {
-  return /^\s*\{\{[^{}]+\}\}\s*$/u.test(value);
-}
-function redactJsonValue(value, depth = 0) {
-  if (value === null || typeof value !== "object") return value;
-  if (depth > 8) return "[Truncated]";
-  if (Array.isArray(value)) return value.map((item) => redactJsonValue(item, depth + 1));
-  const out = {};
-  for (const [k, v] of Object.entries(value)) {
-    if (isSensitiveHeaderName(k) || isSensitiveQueryKey(k)) {
-      out[k] = typeof v === "string" && isTemplatePlaceholder2(v) ? v : REDACTED_VALUE;
-    } else {
-      out[k] = redactJsonValue(v, depth + 1);
-    }
-  }
-  return out;
-}
-
-// examples/plugins/api-studio/src/shared/exporters/ws-transcript.ts
-function redactWsPayloadText(raw, secrets = []) {
-  let clean = redactSecretsInString(raw, secrets);
-  clean = clean.replace(
-    /\b(Bearer|Basic)\s+(?!\{\{[^{}]+\}\})[A-Za-z0-9._~+/=-]{3,}/giu,
-    `$1 ${REDACTED_VALUE}`
-  );
-  try {
-    const parsed = JSON.parse(clean);
-    return JSON.stringify(redactJsonValue(parsed), null, 2);
-  } catch {
-    clean = clean.replace(
-      /(^|[?&#\s])([a-zA-Z0-9_-]+)=([^&#\s]+)/gu,
-      (full, prefix, key, val) => {
-        if ((isSensitiveQueryKey(key) || isSensitiveHeaderName(key)) && !isTemplatePlaceholder2(val)) {
-          return `${prefix}${key}=${REDACTED_VALUE}`;
-        }
-        return full;
-      }
-    );
-    clean = clean.replace(
-      /"([a-zA-Z0-9_-]+)"(\s*:\s*)"((?:\\.|[^"\\])*)"/gu,
-      (full, key, sep, val) => {
-        if ((isSensitiveQueryKey(key) || isSensitiveHeaderName(key)) && !isTemplatePlaceholder2(val)) {
-          return `"${key}"${sep}"${REDACTED_VALUE}"`;
-        }
-        return full;
-      }
-    );
-    return clean;
-  }
-}
-
-// examples/plugins/api-studio/src/worker/ws-client.ts
+// examples/plugins/api-studio/src/worker/ws/config.ts
+import { lookup as dnsLookupDefault4 } from "node:dns/promises";
 var WS_HANDSHAKE_TIMEOUT_MS = 8e3;
 var WS_MAX_PAYLOAD_BYTES = 1024 * 1024;
 var WS_HEARTBEAT_MIN_MS = 100;
@@ -19309,14 +19496,245 @@ function buildSafeLookup3(blockCloudMetadata, customDnsLookup) {
     });
   });
 }
+async function resolveWsEnvVars(environment, secrets) {
+  const varMap = {};
+  const secretValues = [];
+  if (!environment) return { varMap, secretValues };
+  const hasExplicitBaseUrlRow = environment.variables.some((v) => v.key.trim() === "baseUrl");
+  if (environment.baseUrl && !hasExplicitBaseUrlRow) {
+    varMap.baseUrl = environment.baseUrl;
+  }
+  for (const v of environment.variables) {
+    const key = v.key.trim();
+    if (!v.enabled || !key) continue;
+    if (v.secret) {
+      const secretVal = await secrets.getEnvSecret(environment.id, key);
+      if (secretVal !== null && secretVal !== "") {
+        varMap[key] = secretVal;
+        secretValues.push(secretVal);
+      } else if (v.value) {
+        varMap[key] = v.value;
+        secretValues.push(v.value);
+      }
+    } else {
+      varMap[key] = v.value;
+    }
+  }
+  return { varMap, secretValues };
+}
+
+// examples/plugins/api-studio/src/shared/exporters/redaction.ts
+function isTemplatePlaceholder2(value) {
+  return /^\s*\{\{[^{}]+\}\}\s*$/u.test(value);
+}
+function redactJsonValue(value, depth = 0) {
+  if (value === null || typeof value !== "object") return value;
+  if (depth > 8) return "[Truncated]";
+  if (Array.isArray(value)) return value.map((item) => redactJsonValue(item, depth + 1));
+  const out = {};
+  for (const [k, v] of Object.entries(value)) {
+    if (isSensitiveHeaderName(k) || isSensitiveQueryKey(k)) {
+      out[k] = typeof v === "string" && isTemplatePlaceholder2(v) ? v : REDACTED_VALUE;
+    } else {
+      out[k] = redactJsonValue(v, depth + 1);
+    }
+  }
+  return out;
+}
+
+// examples/plugins/api-studio/src/shared/exporters/ws-transcript.ts
+function redactWsPayloadText(raw, secrets = []) {
+  let clean = redactSecretsInString(raw, secrets);
+  clean = clean.replace(
+    /\b(Bearer|Basic)\s+(?!\{\{[^{}]+\}\})[A-Za-z0-9._~+/=-]{3,}/giu,
+    `$1 ${REDACTED_VALUE}`
+  );
+  try {
+    const parsed = JSON.parse(clean);
+    return JSON.stringify(redactJsonValue(parsed), null, 2);
+  } catch {
+    clean = clean.replace(
+      /(^|[?&#\s])([a-zA-Z0-9_-]+)=([^&#\s]+)/gu,
+      (full, prefix, key, val) => {
+        if ((isSensitiveQueryKey(key) || isSensitiveHeaderName(key)) && !isTemplatePlaceholder2(val)) {
+          return `${prefix}${key}=${REDACTED_VALUE}`;
+        }
+        return full;
+      }
+    );
+    clean = clean.replace(
+      /"([a-zA-Z0-9_-]+)"(\s*:\s*)"((?:\\.|[^"\\])*)"/gu,
+      (full, key, sep, val) => {
+        if ((isSensitiveQueryKey(key) || isSensitiveHeaderName(key)) && !isTemplatePlaceholder2(val)) {
+          return `"${key}"${sep}"${REDACTED_VALUE}"`;
+        }
+        return full;
+      }
+    );
+    return clean;
+  }
+}
+
+// examples/plugins/api-studio/src/worker/ws/heartbeat.ts
+function createWsHeartbeatController(deps) {
+  let heartbeatTimer = null;
+  let pendingPingSentAt = null;
+  let activePongSocket = null;
+  let activePongHandler = null;
+  function stop() {
+    if (heartbeatTimer) {
+      clearInterval(heartbeatTimer);
+      heartbeatTimer = null;
+    }
+    if (activePongSocket && activePongHandler) {
+      activePongSocket.off("pong", activePongHandler);
+    }
+    activePongSocket = null;
+    activePongHandler = null;
+    pendingPingSentAt = null;
+  }
+  function start(ws, mySeq, config, resolveStr) {
+    stop();
+    if (!config?.enabled) return;
+    if (config.mode === "ping") {
+      const onPong = () => {
+        if (!deps.isActive(ws, mySeq)) return;
+        const rtt = pendingPingSentAt !== null ? Math.max(0, Date.now() - pendingPingSentAt) : void 0;
+        pendingPingSentAt = null;
+        const cur = deps.getState();
+        deps.setState({
+          ...cur,
+          pongsReceived: (cur.pongsReceived ?? 0) + 1,
+          ...rtt !== void 0 ? { lastRttMs: rtt } : {}
+        });
+        deps.emitState();
+      };
+      activePongSocket = ws;
+      activePongHandler = onPong;
+      ws.on("pong", onPong);
+    }
+    heartbeatTimer = setInterval(() => {
+      if (!deps.isActive(ws, mySeq) || ws.readyState !== wrapper_default.OPEN) {
+        stop();
+        return;
+      }
+      if (config.mode === "ping") {
+        try {
+          pendingPingSentAt = Date.now();
+          ws.ping();
+          const cur = deps.getState();
+          deps.setState({
+            ...cur,
+            pingsSent: (cur.pingsSent ?? 0) + 1
+          });
+          deps.emitState();
+        } catch {
+          stop();
+        }
+        return;
+      }
+      const rawPayload = config.payload ?? "";
+      const resolvedPayload = resolveStr(rawPayload);
+      if (!resolvedPayload) return;
+      const byteLen = Buffer.byteLength(resolvedPayload, "utf8");
+      if (byteLen > WS_MAX_PAYLOAD_BYTES) return;
+      try {
+        ws.send(resolvedPayload);
+        const truncated = resolvedPayload.length > MAX_WS_FRAME_CHARS;
+        const storedText = truncated ? `${resolvedPayload.slice(0, MAX_WS_FRAME_CHARS)}
+\u2026 [truncated ${byteLen} bytes]` : resolvedPayload;
+        const scrubbedText = redactWsPayloadText(storedText, deps.getActiveSecrets());
+        deps.pushFrame("sent", scrubbedText, byteLen, truncated);
+        const cur = deps.getState();
+        deps.setState({
+          ...cur,
+          pingsSent: (cur.pingsSent ?? 0) + 1
+        });
+        deps.emitState();
+      } catch {
+        stop();
+      }
+    }, config.intervalMs);
+  }
+  return { start, stop };
+}
+
+// examples/plugins/api-studio/src/worker/ws/preflight.ts
+import { lookup as dnsLookupDefault5 } from "node:dns/promises";
+async function runWsConnectPreflight(params) {
+  const { options, blockCloudMetadata, secretValues, heartbeat, resolveStr, isStale } = params;
+  const rawUrl = options.url.trim();
+  const resolvedUrl = resolveStr(rawUrl);
+  try {
+    const parsedForSecrets = new URL(resolvedUrl);
+    parsedForSecrets.searchParams.forEach((val, key) => {
+      if (isSensitiveQueryKey(key) && val.trim() && !/^\{\{[^{}]+\}\}$/u.test(val.trim())) {
+        secretValues.push(val.trim());
+      }
+    });
+  } catch {
+  }
+  const headers = {};
+  for (const row of options.headers ?? []) {
+    if (!row.enabled || !row.key.trim()) continue;
+    const k = row.key.trim();
+    const v = resolveStr(row.value);
+    headers[k] = v;
+    if (isSensitiveHeaderName(k) && v.trim()) {
+      secretValues.push(v.trim());
+      const stripped = v.trim().replace(/^(?:Bearer|Basic)\s+/iu, "").trim();
+      if (stripped && stripped !== v.trim()) {
+        secretValues.push(stripped);
+      }
+    }
+  }
+  const protocols = (options.protocols ?? []).map((p) => resolveStr(p).trim()).filter(Boolean);
+  const safeUrl = redactUrl(resolvedUrl || rawUrl, secretValues);
+  const safeHeartbeat = heartbeat ? {
+    ...heartbeat,
+    ...heartbeat.payload !== void 0 ? { payload: redactWsPayloadText(heartbeat.payload, secretValues) } : {}
+  } : void 0;
+  const urlCheck = validateWebSocketUrlSafety(resolvedUrl, { blockCloudMetadata });
+  if (!urlCheck.allowed || !urlCheck.parsed) {
+    const reason = redactSecretsInString(
+      urlCheck.reason || "Invalid or blocked WebSocket URL.",
+      secretValues
+    );
+    return { status: "blocked", safeUrl, safeHeartbeat, reason };
+  }
+  const parsedHost = urlCheck.parsed.hostname.trim().toLowerCase();
+  if (blockCloudMetadata && parsedHost && parsedHost !== "localhost" && !isIpLiteralHost(parsedHost)) {
+    const lookupImpl = options.dnsLookup ?? (async (host, o) => {
+      const raw = await dnsLookupDefault5(host, o);
+      return Array.isArray(raw) ? raw : [raw];
+    });
+    try {
+      const records = await lookupImpl(parsedHost, { all: true });
+      if (isStale()) {
+        return { status: "stale" };
+      }
+      for (const rec of records) {
+        if (isBlockedIpAddress(rec.address)) {
+          const reason = `Blocked SSRF target "${urlCheck.parsed.hostname}" (resolved to restricted IP ${rec.address}).`;
+          return { status: "blocked", safeUrl, safeHeartbeat, reason };
+        }
+      }
+    } catch {
+    }
+  }
+  if (isStale()) {
+    return { status: "stale" };
+  }
+  return { status: "ok", resolvedUrl, safeUrl, safeHeartbeat, headers, protocols };
+}
+
+// examples/plugins/api-studio/src/worker/ws-client.ts
 function createWsClientManager(onEvent) {
   let socket = null;
   let connSeq = 0;
   let activeSecrets = [];
   let disposed = false;
   let manualDisconnect = false;
-  let heartbeatTimer = null;
-  let pendingPingSentAt = null;
   let reconnectTimer = null;
   let state = {
     status: "disconnected",
@@ -19335,13 +19753,6 @@ function createWsClientManager(onEvent) {
   function emitState() {
     if (disposed) return;
     onEvent({ type: "state", state: snapshot() });
-  }
-  function stopHeartbeat() {
-    if (heartbeatTimer) {
-      clearInterval(heartbeatTimer);
-      heartbeatTimer = null;
-    }
-    pendingPingSentAt = null;
   }
   function cancelReconnectTimer() {
     if (reconnectTimer) {
@@ -19365,6 +19776,16 @@ function createWsClientManager(onEvent) {
     }
     return frame;
   }
+  const heartbeatController = createWsHeartbeatController({
+    isActive: (ws, mySeq) => mySeq === connSeq && !disposed && socket === ws,
+    getState: () => state,
+    setState: (next) => {
+      state = next;
+    },
+    getActiveSecrets: () => activeSecrets,
+    emitState,
+    pushFrame
+  });
   function closeExistingSocket(code = 1e3, reason = "Client reconnecting") {
     if (!socket) return;
     const prev = socket;
@@ -19382,190 +19803,46 @@ function createWsClientManager(onEvent) {
       }
     }
   }
-  async function resolveEnvVars(environment, secrets) {
-    const varMap = {};
-    const secretValues = [];
-    if (!environment) return { varMap, secretValues };
-    const hasExplicitBaseUrlRow = environment.variables.some((v) => v.key.trim() === "baseUrl");
-    if (environment.baseUrl && !hasExplicitBaseUrlRow) {
-      varMap.baseUrl = environment.baseUrl;
-    }
-    for (const v of environment.variables) {
-      const key = v.key.trim();
-      if (!v.enabled || !key) continue;
-      if (v.secret) {
-        const secretVal = await secrets.getEnvSecret(environment.id, key);
-        if (secretVal !== null && secretVal !== "") {
-          varMap[key] = secretVal;
-          secretValues.push(secretVal);
-        } else if (v.value) {
-          varMap[key] = v.value;
-          secretValues.push(v.value);
-        }
-      } else {
-        varMap[key] = v.value;
-      }
-    }
-    return { varMap, secretValues };
-  }
-  function startHeartbeat(ws, mySeq, config, resolveStr) {
-    stopHeartbeat();
-    if (!config?.enabled) return;
-    if (config.mode === "ping") {
-      ws.on("pong", () => {
-        if (mySeq !== connSeq || disposed || socket !== ws) return;
-        const rtt = pendingPingSentAt !== null ? Math.max(0, Date.now() - pendingPingSentAt) : void 0;
-        pendingPingSentAt = null;
-        state = {
-          ...state,
-          pongsReceived: (state.pongsReceived ?? 0) + 1,
-          ...rtt !== void 0 ? { lastRttMs: rtt } : {}
-        };
-        emitState();
-      });
-    }
-    heartbeatTimer = setInterval(() => {
-      if (mySeq !== connSeq || disposed || socket !== ws || ws.readyState !== wrapper_default.OPEN) {
-        stopHeartbeat();
-        return;
-      }
-      if (config.mode === "ping") {
-        try {
-          pendingPingSentAt = Date.now();
-          ws.ping();
-          state = {
-            ...state,
-            pingsSent: (state.pingsSent ?? 0) + 1
-          };
-          emitState();
-        } catch {
-          stopHeartbeat();
-        }
-        return;
-      }
-      const rawPayload = config.payload ?? "";
-      const resolvedPayload = resolveStr(rawPayload);
-      if (!resolvedPayload) return;
-      const byteLen = Buffer.byteLength(resolvedPayload, "utf8");
-      if (byteLen > WS_MAX_PAYLOAD_BYTES) return;
-      try {
-        ws.send(resolvedPayload);
-        const truncated = resolvedPayload.length > MAX_WS_FRAME_CHARS;
-        const storedText = truncated ? `${resolvedPayload.slice(0, MAX_WS_FRAME_CHARS)}
-\u2026 [truncated ${byteLen} bytes]` : resolvedPayload;
-        const scrubbedText = redactWsPayloadText(storedText, activeSecrets);
-        pushFrame("sent", scrubbedText, byteLen, truncated);
-        state = {
-          ...state,
-          pingsSent: (state.pingsSent ?? 0) + 1
-        };
-        emitState();
-      } catch {
-        stopHeartbeat();
-      }
-    }, config.intervalMs);
-  }
   async function openAttempt(options, mySeq, attempt, heartbeat, reconnect) {
     if (mySeq !== connSeq || disposed || manualDisconnect) {
       return snapshot();
     }
     const blockCloudMetadata = options.blockCloudMetadata !== false;
-    const { varMap, secretValues } = await resolveEnvVars(options.environment, options.secrets);
+    const { varMap, secretValues } = await resolveWsEnvVars(options.environment, options.secrets);
     if (mySeq !== connSeq || disposed || manualDisconnect) {
       return snapshot();
     }
     const resolveStr = (input) => resolveTemplateString(input, { variables: varMap });
-    const rawUrl = options.url.trim();
-    const resolvedUrl = resolveStr(rawUrl);
-    try {
-      const parsedForSecrets = new URL(resolvedUrl);
-      parsedForSecrets.searchParams.forEach((val, key) => {
-        if (isSensitiveQueryKey(key) && val.trim() && !/^\{\{[^{}]+\}\}$/u.test(val.trim())) {
-          secretValues.push(val.trim());
-        }
-      });
-    } catch {
-    }
-    const headers = {};
-    for (const row of options.headers ?? []) {
-      if (!row.enabled || !row.key.trim()) continue;
-      const k = row.key.trim();
-      const v = resolveStr(row.value);
-      headers[k] = v;
-      if (isSensitiveHeaderName(k) && v.trim()) {
-        secretValues.push(v.trim());
-        const stripped = v.trim().replace(/^(?:Bearer|Basic)\s+/iu, "").trim();
-        if (stripped && stripped !== v.trim()) {
-          secretValues.push(stripped);
-        }
-      }
-    }
-    const protocols = (options.protocols ?? []).map((p) => resolveStr(p).trim()).filter(Boolean);
+    const preflight = await runWsConnectPreflight({
+      options,
+      blockCloudMetadata,
+      secretValues,
+      heartbeat,
+      resolveStr,
+      isStale: () => mySeq !== connSeq || disposed || manualDisconnect
+    });
     activeSecrets = secretValues;
-    const safeUrl = redactUrl(resolvedUrl || rawUrl, secretValues);
-    const safeHeartbeat = heartbeat ? {
-      ...heartbeat,
-      ...heartbeat.payload !== void 0 ? { payload: redactWsPayloadText(heartbeat.payload, secretValues) } : {}
-    } : void 0;
-    const urlCheck = validateWebSocketUrlSafety(resolvedUrl, { blockCloudMetadata });
-    if (!urlCheck.allowed || !urlCheck.parsed) {
-      const reason = redactSecretsInString(
-        urlCheck.reason || "Invalid or blocked WebSocket URL.",
-        secretValues
-      );
+    if (preflight.status === "stale") {
+      return snapshot();
+    }
+    if (preflight.status === "blocked") {
       state = {
         ...state,
         status: "error",
-        url: safeUrl,
-        redactedUrl: safeUrl,
+        url: preflight.safeUrl,
+        redactedUrl: preflight.safeUrl,
         protocol: void 0,
         connectedAt: void 0,
-        heartbeat: safeHeartbeat,
+        heartbeat: preflight.safeHeartbeat,
         reconnect,
         nextReconnectAt: void 0,
-        lastError: reason
+        lastError: preflight.reason
       };
-      pushFrame("system", `Connection blocked: ${reason}`);
+      pushFrame("system", `Connection blocked: ${preflight.reason}`);
       emitState();
       return snapshot();
     }
-    const parsedHost = urlCheck.parsed.hostname.trim().toLowerCase();
-    if (blockCloudMetadata && parsedHost && parsedHost !== "localhost" && !isIpLiteralHost(parsedHost)) {
-      const lookupImpl = options.dnsLookup ?? (async (host, o) => {
-        const raw = await dnsLookupDefault4(host, o);
-        return Array.isArray(raw) ? raw : [raw];
-      });
-      try {
-        const records = await lookupImpl(parsedHost, { all: true });
-        if (mySeq !== connSeq || disposed || manualDisconnect) {
-          return snapshot();
-        }
-        for (const rec of records) {
-          if (isBlockedIpAddress(rec.address)) {
-            const reason = `Blocked SSRF target "${urlCheck.parsed.hostname}" (resolved to restricted IP ${rec.address}).`;
-            state = {
-              ...state,
-              status: "error",
-              url: safeUrl,
-              redactedUrl: safeUrl,
-              protocol: void 0,
-              connectedAt: void 0,
-              heartbeat: safeHeartbeat,
-              reconnect,
-              nextReconnectAt: void 0,
-              lastError: reason
-            };
-            pushFrame("system", `Connection blocked: ${reason}`);
-            emitState();
-            return snapshot();
-          }
-        }
-      } catch {
-      }
-    }
-    if (mySeq !== connSeq || disposed || manualDisconnect) {
-      return snapshot();
-    }
+    const { resolvedUrl, safeUrl, safeHeartbeat, headers, protocols } = preflight;
     state = {
       ...state,
       status: attempt > 0 ? "reconnecting" : "connecting",
@@ -19639,7 +19916,7 @@ function createWsClientManager(onEvent) {
           "system",
           `Connected to ${safeUrl}${ws.protocol ? ` (subprotocol: ${ws.protocol})` : ""}`
         );
-        startHeartbeat(ws, mySeq, heartbeat, resolveStr);
+        heartbeatController.start(ws, mySeq, heartbeat, resolveStr);
         emitState();
         finish();
       });
@@ -19674,7 +19951,7 @@ function createWsClientManager(onEvent) {
           finish();
           return;
         }
-        stopHeartbeat();
+        heartbeatController.stop();
         if (socket === ws) {
           socket = null;
         }
@@ -19730,7 +20007,7 @@ function createWsClientManager(onEvent) {
     const mySeq = ++connSeq;
     manualDisconnect = false;
     cancelReconnectTimer();
-    stopHeartbeat();
+    heartbeatController.stop();
     closeExistingSocket(1e3, "Switching WebSocket connection");
     const heartbeat = normalizeHeartbeatConfig(options.heartbeat);
     const reconnect = normalizeReconnectConfig(options.reconnect);
@@ -19777,7 +20054,7 @@ function createWsClientManager(onEvent) {
     connSeq += 1;
     const wasReconnecting = state.status === "reconnecting" || Boolean(reconnectTimer);
     cancelReconnectTimer();
-    stopHeartbeat();
+    heartbeatController.stop();
     const hadSocket = Boolean(socket);
     closeExistingSocket(code, reason);
     state = {
@@ -19809,7 +20086,7 @@ function createWsClientManager(onEvent) {
     manualDisconnect = true;
     connSeq += 1;
     cancelReconnectTimer();
-    stopHeartbeat();
+    heartbeatController.stop();
     closeExistingSocket(1e3, "Worker shutting down");
   }
   return {
@@ -22870,349 +23147,170 @@ async function handleHttpRpc(method, input) {
   }
 }
 
-// examples/plugins/api-studio/src/shared/hub-templates.ts
-var API_HUB_TEMPLATES = [
-  {
-    id: "openai-chat",
-    name: "OpenAI Chat & Models API",
-    provider: "OpenAI",
-    category: "ai",
-    version: "v1",
-    authSummary: "Bearer Token",
-    baseUrl: "https://api.openai.com/v1",
-    endpointCount: 3,
-    officialSpecUrl: "https://raw.githubusercontent.com/openai/openai-openapi/main/openapi.json",
-    officialEndpointEstimate: "100+",
-    officialSpecSizeHint: "~4.5 MB",
-    description: {
-      zh: "\u5BF9\u8BDD\u8865\u5168\u3001\u5411\u91CF\u5D4C\u5165\u4E0E\u6A21\u578B\u5217\u8868\u63A5\u53E3\uFF0C\u5185\u7F6E\u5B98\u65B9\u5730\u5740\u4E0E\u672C\u5730\u517C\u5BB9\u7F51\u5173\u53CC\u670D\u52A1\u5207\u6362\u3002",
-      en: "Chat completions, embeddings, and model listing with official and local OpenAI-compatible server presets."
+// examples/plugins/api-studio/src/shared/hub-templates/ai-templates.ts
+var openaiChatTemplate = {
+  id: "openai-chat",
+  name: "OpenAI Chat & Models API",
+  provider: "OpenAI",
+  category: "ai",
+  version: "v1",
+  authSummary: "Bearer Token",
+  baseUrl: "https://api.openai.com/v1",
+  endpointCount: 3,
+  officialSpecUrl: "https://raw.githubusercontent.com/openai/openai-openapi/main/openapi.json",
+  officialEndpointEstimate: "100+",
+  officialSpecSizeHint: "~4.5 MB",
+  description: {
+    zh: "\u5BF9\u8BDD\u8865\u5168\u3001\u5411\u91CF\u5D4C\u5165\u4E0E\u6A21\u578B\u5217\u8868\u63A5\u53E3\uFF0C\u5185\u7F6E\u5B98\u65B9\u5730\u5740\u4E0E\u672C\u5730\u517C\u5BB9\u7F51\u5173\u53CC\u670D\u52A1\u5207\u6362\u3002",
+    en: "Chat completions, embeddings, and model listing with official and local OpenAI-compatible server presets."
+  },
+  tags: ["LLM", "Chat", "OpenAI", "AI", "Embeddings"],
+  openApiSpec: {
+    openapi: "3.0.3",
+    info: {
+      title: "OpenAI Chat & Models API",
+      version: "1.0.0",
+      description: "OpenAI-compatible REST endpoints for chat completions, embeddings, and model discovery."
     },
-    tags: ["LLM", "Chat", "OpenAI", "AI", "Embeddings"],
-    openApiSpec: {
-      openapi: "3.0.3",
-      info: {
-        title: "OpenAI Chat & Models API",
-        version: "1.0.0",
-        description: "OpenAI-compatible REST endpoints for chat completions, embeddings, and model discovery."
+    servers: [
+      { url: "https://api.openai.com/v1", description: "OpenAI Production" },
+      { url: "http://127.0.0.1:11434/v1", description: "Local OpenAI-Compatible Gateway" }
+    ],
+    components: {
+      securitySchemes: {
+        bearerAuth: {
+          type: "http",
+          scheme: "bearer",
+          bearerFormat: "API Key"
+        }
       },
-      servers: [
-        { url: "https://api.openai.com/v1", description: "OpenAI Production" },
-        { url: "http://127.0.0.1:11434/v1", description: "Local OpenAI-Compatible Gateway" }
-      ],
-      components: {
-        securitySchemes: {
-          bearerAuth: {
-            type: "http",
-            scheme: "bearer",
-            bearerFormat: "API Key"
+      schemas: {
+        ChatMessage: {
+          type: "object",
+          required: ["role", "content"],
+          properties: {
+            role: {
+              type: "string",
+              enum: ["system", "user", "assistant"],
+              example: "user"
+            },
+            content: {
+              type: "string",
+              example: "Explain REST idempotency in two sentences."
+            }
           }
         },
-        schemas: {
-          ChatMessage: {
-            type: "object",
-            required: ["role", "content"],
-            properties: {
-              role: {
-                type: "string",
-                enum: ["system", "user", "assistant"],
-                example: "user"
-              },
-              content: {
-                type: "string",
-                example: "Explain REST idempotency in two sentences."
+        ChatCompletionRequest: {
+          type: "object",
+          required: ["model", "messages"],
+          properties: {
+            model: { type: "string", example: "gpt-4o-mini" },
+            messages: {
+              type: "array",
+              items: { $ref: "#/components/schemas/ChatMessage" }
+            },
+            temperature: { type: "number", default: 0.7, example: 0.7 },
+            max_tokens: { type: "integer", example: 512 },
+            stream: { type: "boolean", default: false, example: false }
+          }
+        },
+        ChatCompletionResponse: {
+          type: "object",
+          required: ["id", "model", "choices"],
+          properties: {
+            id: { type: "string", example: "chatcmpl-9x8y7z" },
+            object: { type: "string", example: "chat.completion" },
+            model: { type: "string", example: "gpt-4o-mini" },
+            choices: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  index: { type: "integer", example: 0 },
+                  message: { $ref: "#/components/schemas/ChatMessage" },
+                  finish_reason: { type: "string", example: "stop" }
+                }
+              }
+            },
+            usage: {
+              type: "object",
+              properties: {
+                prompt_tokens: { type: "integer", example: 24 },
+                completion_tokens: { type: "integer", example: 48 },
+                total_tokens: { type: "integer", example: 72 }
+              }
+            }
+          }
+        }
+      }
+    },
+    security: [{ bearerAuth: [] }],
+    paths: {
+      "/chat/completions": {
+        post: {
+          tags: ["Chat"],
+          summary: "Create Chat Completion",
+          description: "Creates a model response for the given chat conversation.",
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/ChatCompletionRequest" }
               }
             }
           },
-          ChatCompletionRequest: {
-            type: "object",
-            required: ["model", "messages"],
-            properties: {
-              model: { type: "string", example: "gpt-4o-mini" },
-              messages: {
-                type: "array",
-                items: { $ref: "#/components/schemas/ChatMessage" }
-              },
-              temperature: { type: "number", default: 0.7, example: 0.7 },
-              max_tokens: { type: "integer", example: 512 },
-              stream: { type: "boolean", default: false, example: false }
+          responses: {
+            "200": {
+              description: "Successful completion response",
+              content: {
+                "application/json": {
+                  schema: { $ref: "#/components/schemas/ChatCompletionResponse" }
+                }
+              }
             }
-          },
-          ChatCompletionResponse: {
-            type: "object",
-            required: ["id", "model", "choices"],
-            properties: {
-              id: { type: "string", example: "chatcmpl-9x8y7z" },
-              object: { type: "string", example: "chat.completion" },
-              model: { type: "string", example: "gpt-4o-mini" },
-              choices: {
-                type: "array",
-                items: {
+          }
+        }
+      },
+      "/embeddings": {
+        post: {
+          tags: ["Embeddings"],
+          summary: "Create Embeddings",
+          description: "Creates an embedding vector representing the input text.",
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
                   type: "object",
+                  required: ["model", "input"],
                   properties: {
-                    index: { type: "integer", example: 0 },
-                    message: { $ref: "#/components/schemas/ChatMessage" },
-                    finish_reason: { type: "string", example: "stop" }
-                  }
-                }
-              },
-              usage: {
-                type: "object",
-                properties: {
-                  prompt_tokens: { type: "integer", example: 24 },
-                  completion_tokens: { type: "integer", example: 48 },
-                  total_tokens: { type: "integer", example: 72 }
-                }
-              }
-            }
-          }
-        }
-      },
-      security: [{ bearerAuth: [] }],
-      paths: {
-        "/chat/completions": {
-          post: {
-            tags: ["Chat"],
-            summary: "Create Chat Completion",
-            description: "Creates a model response for the given chat conversation.",
-            requestBody: {
-              required: true,
-              content: {
-                "application/json": {
-                  schema: { $ref: "#/components/schemas/ChatCompletionRequest" }
-                }
-              }
-            },
-            responses: {
-              "200": {
-                description: "Successful completion response",
-                content: {
-                  "application/json": {
-                    schema: { $ref: "#/components/schemas/ChatCompletionResponse" }
+                    model: { type: "string", example: "text-embedding-3-small" },
+                    input: { type: "string", example: "Semantic search for API documentation" }
                   }
                 }
               }
             }
-          }
-        },
-        "/embeddings": {
-          post: {
-            tags: ["Embeddings"],
-            summary: "Create Embeddings",
-            description: "Creates an embedding vector representing the input text.",
-            requestBody: {
-              required: true,
+          },
+          responses: {
+            "200": {
+              description: "Embedding vector list",
               content: {
                 "application/json": {
                   schema: {
                     type: "object",
-                    required: ["model", "input"],
                     properties: {
+                      object: { type: "string", example: "list" },
                       model: { type: "string", example: "text-embedding-3-small" },
-                      input: { type: "string", example: "Semantic search for API documentation" }
-                    }
-                  }
-                }
-              }
-            },
-            responses: {
-              "200": {
-                description: "Embedding vector list",
-                content: {
-                  "application/json": {
-                    schema: {
-                      type: "object",
-                      properties: {
-                        object: { type: "string", example: "list" },
-                        model: { type: "string", example: "text-embedding-3-small" },
-                        data: {
-                          type: "array",
-                          items: {
-                            type: "object",
-                            properties: {
-                              index: { type: "integer", example: 0 },
-                              embedding: {
-                                type: "array",
-                                items: { type: "number", example: 0.0123 }
-                              }
-                            }
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "/models": {
-          get: {
-            tags: ["Models"],
-            summary: "List Available Models",
-            description: "Lists the currently available models and their owners.",
-            responses: {
-              "200": {
-                description: "Model catalog",
-                content: {
-                  "application/json": {
-                    schema: {
-                      type: "object",
-                      properties: {
-                        object: { type: "string", example: "list" },
-                        data: {
-                          type: "array",
-                          items: {
-                            type: "object",
-                            properties: {
-                              id: { type: "string", example: "gpt-4o-mini" },
-                              owned_by: { type: "string", example: "openai" }
-                            }
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-  },
-  {
-    id: "anthropic-messages",
-    name: "Anthropic Messages API",
-    provider: "Anthropic",
-    category: "ai",
-    version: "2023-06-01",
-    authSummary: "API Key (x-api-key)",
-    baseUrl: "https://api.anthropic.com/v1",
-    endpointCount: 2,
-    description: {
-      zh: "Claude Messages \u5BF9\u8BDD\u4E0E Token \u8BA1\u6570\u63A5\u53E3\uFF0C\u542B x-api-key \u9274\u6743\u4E0E\u7248\u672C\u5934\u793A\u4F8B\u3002",
-      en: "Claude Messages generation and token counting endpoints with x-api-key header auth."
-    },
-    tags: ["Claude", "AI", "LLM", "Messages"],
-    openApiSpec: {
-      openapi: "3.0.3",
-      info: {
-        title: "Anthropic Messages API",
-        version: "2023-06-01",
-        description: "Send structured messages to Claude models and estimate token counts."
-      },
-      servers: [{ url: "https://api.anthropic.com/v1", description: "Anthropic Production" }],
-      components: {
-        securitySchemes: {
-          apiKeyAuth: {
-            type: "apiKey",
-            in: "header",
-            name: "x-api-key"
-          }
-        }
-      },
-      security: [{ apiKeyAuth: [] }],
-      paths: {
-        "/messages": {
-          post: {
-            tags: ["Messages"],
-            summary: "Create a Message",
-            parameters: [
-              {
-                name: "anthropic-version",
-                in: "header",
-                required: true,
-                schema: { type: "string", default: "2023-06-01", example: "2023-06-01" },
-                description: "Anthropic API version header"
-              }
-            ],
-            requestBody: {
-              required: true,
-              content: {
-                "application/json": {
-                  schema: {
-                    type: "object",
-                    required: ["model", "max_tokens", "messages"],
-                    properties: {
-                      model: { type: "string", example: "claude-3-5-sonnet-latest" },
-                      max_tokens: { type: "integer", example: 1024 },
-                      messages: {
-                        type: "array",
-                        items: {
-                          type: "object",
-                          required: ["role", "content"],
-                          properties: {
-                            role: { type: "string", example: "user" },
-                            content: { type: "string", example: "Summarize OpenAPI 3.1 benefits." }
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            },
-            responses: {
-              "200": {
-                description: "Generated message",
-                content: {
-                  "application/json": {
-                    schema: {
-                      type: "object",
-                      properties: {
-                        id: { type: "string", example: "msg_01XFDUDYJgAACzvnptvVoYEL" },
-                        type: { type: "string", example: "message" },
-                        role: { type: "string", example: "assistant" },
-                        content: {
-                          type: "array",
-                          items: {
-                            type: "object",
-                            properties: {
-                              type: { type: "string", example: "text" },
-                              text: {
-                                type: "string",
-                                example: "OpenAPI 3.1 aligns fully with JSON Schema 2020-12."
-                              }
-                            }
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "/messages/count_tokens": {
-          post: {
-            tags: ["Messages"],
-            summary: "Count Message Tokens",
-            parameters: [
-              {
-                name: "anthropic-version",
-                in: "header",
-                required: true,
-                schema: { type: "string", default: "2023-06-01", example: "2023-06-01" }
-              }
-            ],
-            requestBody: {
-              required: true,
-              content: {
-                "application/json": {
-                  schema: {
-                    type: "object",
-                    required: ["model", "messages"],
-                    properties: {
-                      model: { type: "string", example: "claude-3-5-sonnet-latest" },
-                      messages: {
+                      data: {
                         type: "array",
                         items: {
                           type: "object",
                           properties: {
-                            role: { type: "string", example: "user" },
-                            content: { type: "string", example: "Hello, Claude!" }
+                            index: { type: "integer", example: 0 },
+                            embedding: {
+                              type: "array",
+                              items: { type: "number", example: 0.0123 }
+                            }
                           }
                         }
                       }
@@ -23220,653 +23318,32 @@ var API_HUB_TEMPLATES = [
                   }
                 }
               }
-            },
-            responses: {
-              "200": {
-                description: "Input token count",
-                content: {
-                  "application/json": {
-                    schema: {
-                      type: "object",
-                      properties: {
-                        input_tokens: { type: "integer", example: 14 }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-  },
-  {
-    id: "github-rest",
-    name: "GitHub REST API (Repos & Issues)",
-    provider: "GitHub",
-    category: "devtools",
-    version: "2022-11-28",
-    authSummary: "Bearer Token",
-    baseUrl: "https://api.github.com",
-    endpointCount: 3,
-    officialSpecUrl: "https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json",
-    officialEndpointEstimate: "1,000+",
-    officialSpecSizeHint: "~15 MB",
-    description: {
-      zh: "\u4ED3\u5E93\u8BE6\u60C5\u3001Issue \u5217\u8868\u5206\u9875\u67E5\u8BE2\u4E0E\u521B\u5EFA Issue \u5E38\u7528\u5F00\u53D1\u534F\u4F5C\u63A5\u53E3\u3002",
-      en: "Repository metadata, paginated issue queries, and issue creation endpoints."
-    },
-    tags: ["GitHub", "Git", "Issues", "DevTools"],
-    openApiSpec: {
-      openapi: "3.0.3",
-      info: {
-        title: "GitHub REST API (Repos & Issues)",
-        version: "2022-11-28",
-        description: "Core GitHub repository and issue tracking endpoints."
-      },
-      servers: [{ url: "https://api.github.com", description: "GitHub REST API" }],
-      components: {
-        securitySchemes: {
-          bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "PAT" }
-        },
-        schemas: {
-          Issue: {
-            type: "object",
-            properties: {
-              id: { type: "integer", example: 1001 },
-              number: { type: "integer", example: 42 },
-              title: { type: "string", example: "Add API Hub template gallery" },
-              state: { type: "string", enum: ["open", "closed"], example: "open" },
-              html_url: {
-                type: "string",
-                example: "https://github.com/octocat/hello-world/issues/42"
-              }
             }
           }
         }
       },
-      security: [{ bearerAuth: [] }],
-      paths: {
-        "/repos/{owner}/{repo}": {
-          get: {
-            tags: ["Repositories"],
-            summary: "Get a Repository",
-            parameters: [
-              {
-                name: "owner",
-                in: "path",
-                required: true,
-                schema: { type: "string", example: "octocat" }
-              },
-              {
-                name: "repo",
-                in: "path",
-                required: true,
-                schema: { type: "string", example: "Hello-World" }
-              }
-            ],
-            responses: {
-              "200": {
-                description: "Repository details",
-                content: {
-                  "application/json": {
-                    schema: {
-                      type: "object",
-                      properties: {
-                        id: { type: "integer", example: 1296269 },
-                        full_name: { type: "string", example: "octocat/Hello-World" },
-                        stargazers_count: { type: "integer", example: 2500 },
-                        default_branch: { type: "string", example: "main" }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "/repos/{owner}/{repo}/issues": {
-          get: {
-            tags: ["Issues"],
-            summary: "List Repository Issues",
-            parameters: [
-              {
-                name: "owner",
-                in: "path",
-                required: true,
-                schema: { type: "string", example: "octocat" }
-              },
-              {
-                name: "repo",
-                in: "path",
-                required: true,
-                schema: { type: "string", example: "Hello-World" }
-              },
-              {
-                name: "state",
-                in: "query",
-                required: false,
-                schema: {
-                  type: "string",
-                  enum: ["open", "closed", "all"],
-                  default: "open",
-                  example: "open"
-                }
-              },
-              {
-                name: "per_page",
-                in: "query",
-                required: false,
-                schema: { type: "integer", default: 20, example: 20 }
-              }
-            ],
-            responses: {
-              "200": {
-                description: "List of issues",
-                content: {
-                  "application/json": {
-                    schema: { type: "array", items: { $ref: "#/components/schemas/Issue" } }
-                  }
-                }
-              }
-            }
-          },
-          post: {
-            tags: ["Issues"],
-            summary: "Create an Issue",
-            parameters: [
-              {
-                name: "owner",
-                in: "path",
-                required: true,
-                schema: { type: "string", example: "octocat" }
-              },
-              {
-                name: "repo",
-                in: "path",
-                required: true,
-                schema: { type: "string", example: "Hello-World" }
-              }
-            ],
-            requestBody: {
-              required: true,
-              content: {
-                "application/json": {
-                  schema: {
-                    type: "object",
-                    required: ["title"],
-                    properties: {
-                      title: { type: "string", example: "Support offline API templates" },
-                      body: {
-                        type: "string",
-                        example: "Users should be able to import curated specs with one click."
-                      },
-                      labels: { type: "array", items: { type: "string", example: "enhancement" } }
-                    }
-                  }
-                }
-              }
-            },
-            responses: {
-              "201": {
-                description: "Created issue",
-                content: {
-                  "application/json": {
-                    schema: { $ref: "#/components/schemas/Issue" }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-  },
-  {
-    id: "stripe-payments",
-    name: "Stripe Payments API",
-    provider: "Stripe",
-    category: "payments",
-    version: "2024-06-20",
-    authSummary: "Bearer Token",
-    baseUrl: "https://api.stripe.com/v1",
-    endpointCount: 3,
-    officialSpecUrl: "https://raw.githubusercontent.com/stripe/openapi/master/openapi/spec3.json",
-    officialEndpointEstimate: "500+",
-    officialSpecSizeHint: "~6.5 MB",
-    description: {
-      zh: "PaymentIntent \u521B\u5EFA\u3001\u72B6\u6001\u67E5\u8BE2\u4E0E\u9000\u6B3E\u6807\u51C6\u652F\u4ED8\u94FE\u8DEF\uFF0C\u542B\u751F\u4EA7/\u6C99\u76D2\u53CC\u73AF\u5883\u914D\u7F6E\u3002",
-      en: "PaymentIntent creation, retrieval, and refund workflows with live and sandbox servers."
-    },
-    tags: ["Stripe", "Payments", "Checkout", "Billing"],
-    openApiSpec: {
-      openapi: "3.0.3",
-      info: {
-        title: "Stripe Payments API",
-        version: "2024-06-20",
-        description: "PaymentIntents and Refunds endpoints for online checkout flows."
-      },
-      servers: [
-        { url: "https://api.stripe.com/v1", description: "Stripe API" },
-        { url: "http://127.0.0.1:12111/v1", description: "Local stripe-mock" }
-      ],
-      components: {
-        securitySchemes: {
-          bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "Secret Key" }
-        },
-        schemas: {
-          PaymentIntent: {
-            type: "object",
-            properties: {
-              id: { type: "string", example: "pi_3Pq1Ab2eZvKYlo2C0xyz" },
-              amount: {
-                type: "integer",
-                example: 2e3,
-                description: "Amount in smallest currency unit (cents)."
-              },
-              currency: { type: "string", example: "usd" },
-              status: { type: "string", example: "requires_payment_method" }
-            }
-          }
-        }
-      },
-      security: [{ bearerAuth: [] }],
-      paths: {
-        "/payment_intents": {
-          post: {
-            tags: ["PaymentIntents"],
-            summary: "Create a PaymentIntent",
-            requestBody: {
-              required: true,
-              content: {
-                "application/json": {
-                  schema: {
-                    type: "object",
-                    required: ["amount", "currency"],
-                    properties: {
-                      amount: { type: "integer", example: 2e3 },
-                      currency: { type: "string", example: "usd" },
-                      description: { type: "string", example: "Pro Plan Monthly Subscription" }
-                    }
-                  }
-                }
-              }
-            },
-            responses: {
-              "200": {
-                description: "Created PaymentIntent",
-                content: {
-                  "application/json": {
-                    schema: { $ref: "#/components/schemas/PaymentIntent" }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "/payment_intents/{id}": {
-          get: {
-            tags: ["PaymentIntents"],
-            summary: "Retrieve a PaymentIntent",
-            parameters: [
-              {
-                name: "id",
-                in: "path",
-                required: true,
-                schema: { type: "string", example: "pi_3Pq1Ab2eZvKYlo2C0xyz" }
-              }
-            ],
-            responses: {
-              "200": {
-                description: "PaymentIntent object",
-                content: {
-                  "application/json": {
-                    schema: { $ref: "#/components/schemas/PaymentIntent" }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "/refunds": {
-          post: {
-            tags: ["Refunds"],
-            summary: "Create a Refund",
-            requestBody: {
-              required: true,
-              content: {
-                "application/json": {
-                  schema: {
-                    type: "object",
-                    required: ["payment_intent"],
-                    properties: {
-                      payment_intent: { type: "string", example: "pi_3Pq1Ab2eZvKYlo2C0xyz" },
-                      amount: { type: "integer", example: 1e3 },
-                      reason: {
-                        type: "string",
-                        enum: ["duplicate", "fraudulent", "requested_by_customer"],
-                        example: "requested_by_customer"
-                      }
-                    }
-                  }
-                }
-              }
-            },
-            responses: {
-              "200": {
-                description: "Refund object",
-                content: {
-                  "application/json": {
-                    schema: {
-                      type: "object",
-                      properties: {
-                        id: { type: "string", example: "re_3Pq1Ab2eZvKYlo2C0abc" },
-                        amount: { type: "integer", example: 1e3 },
-                        status: { type: "string", example: "succeeded" }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-  },
-  {
-    id: "swagger-petstore-v3",
-    name: "Swagger Petstore v3",
-    provider: "OpenAPI",
-    category: "demo",
-    version: "1.0.19",
-    authSummary: "API Key (api_key)",
-    baseUrl: "https://petstore3.swagger.io/api/v3",
-    endpointCount: 4,
-    officialSpecUrl: "https://petstore3.swagger.io/api/v3/openapi.json",
-    officialEndpointEstimate: "19",
-    officialSpecSizeHint: "~35 KB",
-    description: {
-      zh: "\u7ECF\u5178 OpenAPI 3.0 \u5BA0\u7269\u5546\u5E97\u793A\u4F8B\uFF0C\u5B8C\u6574\u6F14\u793A\u5D4C\u5957 Schema\u3001\u679A\u4E3E\u67E5\u8BE2\u53C2\u6570\u4E0E\u8BA2\u5355\u63A5\u53E3\u3002",
-      en: "Classic OpenAPI 3.0 Petstore showcase with nested schemas, enum query filters, and store orders."
-    },
-    tags: ["OpenAPI", "Petstore", "Demo", "Schema"],
-    openApiSpec: {
-      openapi: "3.0.3",
-      info: {
-        title: "Swagger Petstore v3",
-        version: "1.0.19",
-        description: "Sample Pet Store Server based on the OpenAPI 3.0 specification."
-      },
-      servers: [
-        { url: "https://petstore3.swagger.io/api/v3", description: "Swagger Petstore Public" },
-        { url: "http://127.0.0.1:4010/api/v3", description: "Local Mock Server" }
-      ],
-      components: {
-        securitySchemes: {
-          api_key: { type: "apiKey", in: "header", name: "api_key" }
-        },
-        schemas: {
-          Pet: {
-            type: "object",
-            required: ["name", "photoUrls"],
-            properties: {
-              id: { type: "integer", example: 10 },
-              name: { type: "string", example: "doggie" },
-              status: {
-                type: "string",
-                enum: ["available", "pending", "sold"],
-                example: "available"
-              },
-              photoUrls: {
-                type: "array",
-                items: { type: "string", example: "https://example.com/dog.png" }
-              },
-              category: {
-                type: "object",
-                properties: {
-                  id: { type: "integer", example: 1 },
-                  name: { type: "string", example: "Dogs" }
-                }
-              }
-            }
-          }
-        }
-      },
-      paths: {
-        "/pet/findByStatus": {
-          get: {
-            tags: ["Pet"],
-            summary: "Find Pets by Status",
-            parameters: [
-              {
-                name: "status",
-                in: "query",
-                required: true,
-                schema: {
-                  type: "string",
-                  enum: ["available", "pending", "sold"],
-                  default: "available",
-                  example: "available"
-                }
-              }
-            ],
-            responses: {
-              "200": {
-                description: "Matching pets",
-                content: {
-                  "application/json": {
-                    schema: { type: "array", items: { $ref: "#/components/schemas/Pet" } }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "/pet/{petId}": {
-          get: {
-            tags: ["Pet"],
-            summary: "Find Pet by ID",
-            security: [{ api_key: [] }],
-            parameters: [
-              {
-                name: "petId",
-                in: "path",
-                required: true,
-                schema: { type: "integer", example: 10 }
-              }
-            ],
-            responses: {
-              "200": {
-                description: "Pet record",
-                content: { "application/json": { schema: { $ref: "#/components/schemas/Pet" } } }
-              }
-            }
-          }
-        },
-        "/pet": {
-          post: {
-            tags: ["Pet"],
-            summary: "Add a New Pet",
-            security: [{ api_key: [] }],
-            requestBody: {
-              required: true,
-              content: { "application/json": { schema: { $ref: "#/components/schemas/Pet" } } }
-            },
-            responses: {
-              "200": {
-                description: "Created pet",
-                content: { "application/json": { schema: { $ref: "#/components/schemas/Pet" } } }
-              }
-            }
-          }
-        },
-        "/store/order": {
-          post: {
-            tags: ["Store"],
-            summary: "Place an Order for a Pet",
-            requestBody: {
-              required: true,
+      "/models": {
+        get: {
+          tags: ["Models"],
+          summary: "List Available Models",
+          description: "Lists the currently available models and their owners.",
+          responses: {
+            "200": {
+              description: "Model catalog",
               content: {
                 "application/json": {
                   schema: {
                     type: "object",
                     properties: {
-                      petId: { type: "integer", example: 10 },
-                      quantity: { type: "integer", example: 2 },
-                      status: {
-                        type: "string",
-                        enum: ["placed", "approved", "delivered"],
-                        example: "placed"
-                      }
-                    }
-                  }
-                }
-              }
-            },
-            responses: {
-              "200": {
-                description: "Placed order",
-                content: {
-                  "application/json": {
-                    schema: {
-                      type: "object",
-                      properties: {
-                        id: { type: "integer", example: 101 },
-                        petId: { type: "integer", example: 10 },
-                        status: { type: "string", example: "placed" }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-  },
-  {
-    id: "jsonplaceholder-demo",
-    name: "JSONPlaceholder Live Sandbox",
-    provider: "JSONPlaceholder",
-    category: "demo",
-    version: "v1",
-    authSummary: "No Auth (Live)",
-    baseUrl: "https://jsonplaceholder.typicode.com",
-    endpointCount: 4,
-    description: {
-      zh: "\u514D\u9274\u6743\u516C\u7F51\u5B9E\u65F6\u6C99\u76D2\uFF0C\u5BFC\u5165\u540E\u5373\u53EF\u5728\u53F3\u4FA7\u300C\u5728\u7EBF\u8FD0\u884C\u300D\u76F4\u63A5\u70B9\u51FB\u53D1\u9001\u4F53\u9A8C\u771F\u5B9E 200 \u54CD\u5E94\u3002",
-      en: "Zero-auth live public REST sandbox ready for instant Try-It-Out requests right after import."
-    },
-    tags: ["Sandbox", "Free", "No Auth", "REST", "Demo"],
-    openApiSpec: {
-      openapi: "3.0.3",
-      info: {
-        title: "JSONPlaceholder Live Sandbox",
-        version: "1.0.0",
-        description: "Free fake REST API for instant testing and prototyping without authentication."
-      },
-      servers: [
-        { url: "https://jsonplaceholder.typicode.com", description: "Public Live Sandbox" }
-      ],
-      components: {
-        schemas: {
-          Post: {
-            type: "object",
-            properties: {
-              userId: { type: "integer", example: 1 },
-              id: { type: "integer", example: 1 },
-              title: { type: "string", example: "sunt aut facere repellat provident" },
-              body: { type: "string", example: "quia et suscipit recusandae consequuntur" }
-            }
-          }
-        }
-      },
-      paths: {
-        "/posts": {
-          get: {
-            tags: ["Posts"],
-            summary: "List Posts",
-            parameters: [
-              {
-                name: "userId",
-                in: "query",
-                required: false,
-                schema: { type: "integer", example: 1 }
-              }
-            ],
-            responses: {
-              "200": {
-                description: "Array of posts",
-                content: {
-                  "application/json": {
-                    schema: { type: "array", items: { $ref: "#/components/schemas/Post" } }
-                  }
-                }
-              }
-            }
-          },
-          post: {
-            tags: ["Posts"],
-            summary: "Create a Post",
-            requestBody: {
-              required: true,
-              content: {
-                "application/json": {
-                  schema: {
-                    type: "object",
-                    required: ["title", "body", "userId"],
-                    properties: {
-                      title: { type: "string", example: "Hello from API Studio" },
-                      body: { type: "string", example: "Testing live POST request." },
-                      userId: { type: "integer", example: 1 }
-                    }
-                  }
-                }
-              }
-            },
-            responses: {
-              "201": {
-                description: "Created post",
-                content: { "application/json": { schema: { $ref: "#/components/schemas/Post" } } }
-              }
-            }
-          }
-        },
-        "/posts/{id}": {
-          get: {
-            tags: ["Posts"],
-            summary: "Get Post by ID",
-            parameters: [
-              { name: "id", in: "path", required: true, schema: { type: "integer", example: 1 } }
-            ],
-            responses: {
-              "200": {
-                description: "Single post",
-                content: { "application/json": { schema: { $ref: "#/components/schemas/Post" } } }
-              }
-            }
-          }
-        },
-        "/users": {
-          get: {
-            tags: ["Users"],
-            summary: "List Users",
-            responses: {
-              "200": {
-                description: "Array of users",
-                content: {
-                  "application/json": {
-                    schema: {
-                      type: "array",
-                      items: {
-                        type: "object",
-                        properties: {
-                          id: { type: "integer", example: 1 },
-                          name: { type: "string", example: "Leanne Graham" },
-                          email: { type: "string", example: "Sincere@april.biz" }
+                      object: { type: "string", example: "list" },
+                      data: {
+                        type: "array",
+                        items: {
+                          type: "object",
+                          properties: {
+                            id: { type: "string", example: "gpt-4o-mini" },
+                            owned_by: { type: "string", example: "openai" }
+                          }
                         }
                       }
                     }
@@ -23879,6 +23356,818 @@ var API_HUB_TEMPLATES = [
       }
     }
   }
+};
+var anthropicMessagesTemplate = {
+  id: "anthropic-messages",
+  name: "Anthropic Messages API",
+  provider: "Anthropic",
+  category: "ai",
+  version: "2023-06-01",
+  authSummary: "API Key (x-api-key)",
+  baseUrl: "https://api.anthropic.com/v1",
+  endpointCount: 2,
+  description: {
+    zh: "Claude Messages \u5BF9\u8BDD\u4E0E Token \u8BA1\u6570\u63A5\u53E3\uFF0C\u542B x-api-key \u9274\u6743\u4E0E\u7248\u672C\u5934\u793A\u4F8B\u3002",
+    en: "Claude Messages generation and token counting endpoints with x-api-key header auth."
+  },
+  tags: ["Claude", "AI", "LLM", "Messages"],
+  openApiSpec: {
+    openapi: "3.0.3",
+    info: {
+      title: "Anthropic Messages API",
+      version: "2023-06-01",
+      description: "Send structured messages to Claude models and estimate token counts."
+    },
+    servers: [{ url: "https://api.anthropic.com/v1", description: "Anthropic Production" }],
+    components: {
+      securitySchemes: {
+        apiKeyAuth: {
+          type: "apiKey",
+          in: "header",
+          name: "x-api-key"
+        }
+      }
+    },
+    security: [{ apiKeyAuth: [] }],
+    paths: {
+      "/messages": {
+        post: {
+          tags: ["Messages"],
+          summary: "Create a Message",
+          parameters: [
+            {
+              name: "anthropic-version",
+              in: "header",
+              required: true,
+              schema: { type: "string", default: "2023-06-01", example: "2023-06-01" },
+              description: "Anthropic API version header"
+            }
+          ],
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["model", "max_tokens", "messages"],
+                  properties: {
+                    model: { type: "string", example: "claude-3-5-sonnet-latest" },
+                    max_tokens: { type: "integer", example: 1024 },
+                    messages: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        required: ["role", "content"],
+                        properties: {
+                          role: { type: "string", example: "user" },
+                          content: { type: "string", example: "Summarize OpenAPI 3.1 benefits." }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          responses: {
+            "200": {
+              description: "Generated message",
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    properties: {
+                      id: { type: "string", example: "msg_01XFDUDYJgAACzvnptvVoYEL" },
+                      type: { type: "string", example: "message" },
+                      role: { type: "string", example: "assistant" },
+                      content: {
+                        type: "array",
+                        items: {
+                          type: "object",
+                          properties: {
+                            type: { type: "string", example: "text" },
+                            text: {
+                              type: "string",
+                              example: "OpenAPI 3.1 aligns fully with JSON Schema 2020-12."
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/messages/count_tokens": {
+        post: {
+          tags: ["Messages"],
+          summary: "Count Message Tokens",
+          parameters: [
+            {
+              name: "anthropic-version",
+              in: "header",
+              required: true,
+              schema: { type: "string", default: "2023-06-01", example: "2023-06-01" }
+            }
+          ],
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["model", "messages"],
+                  properties: {
+                    model: { type: "string", example: "claude-3-5-sonnet-latest" },
+                    messages: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        properties: {
+                          role: { type: "string", example: "user" },
+                          content: { type: "string", example: "Hello, Claude!" }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          responses: {
+            "200": {
+              description: "Input token count",
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    properties: {
+                      input_tokens: { type: "integer", example: 14 }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+};
+
+// examples/plugins/api-studio/src/shared/hub-templates/demo-templates.ts
+var swaggerPetstoreV3Template = {
+  id: "swagger-petstore-v3",
+  name: "Swagger Petstore v3",
+  provider: "OpenAPI",
+  category: "demo",
+  version: "1.0.19",
+  authSummary: "API Key (api_key)",
+  baseUrl: "https://petstore3.swagger.io/api/v3",
+  endpointCount: 4,
+  officialSpecUrl: "https://petstore3.swagger.io/api/v3/openapi.json",
+  officialEndpointEstimate: "19",
+  officialSpecSizeHint: "~35 KB",
+  description: {
+    zh: "\u7ECF\u5178 OpenAPI 3.0 \u5BA0\u7269\u5546\u5E97\u793A\u4F8B\uFF0C\u5B8C\u6574\u6F14\u793A\u5D4C\u5957 Schema\u3001\u679A\u4E3E\u67E5\u8BE2\u53C2\u6570\u4E0E\u8BA2\u5355\u63A5\u53E3\u3002",
+    en: "Classic OpenAPI 3.0 Petstore showcase with nested schemas, enum query filters, and store orders."
+  },
+  tags: ["OpenAPI", "Petstore", "Demo", "Schema"],
+  openApiSpec: {
+    openapi: "3.0.3",
+    info: {
+      title: "Swagger Petstore v3",
+      version: "1.0.19",
+      description: "Sample Pet Store Server based on the OpenAPI 3.0 specification."
+    },
+    servers: [
+      { url: "https://petstore3.swagger.io/api/v3", description: "Swagger Petstore Public" },
+      { url: "http://127.0.0.1:4010/api/v3", description: "Local Mock Server" }
+    ],
+    components: {
+      securitySchemes: {
+        api_key: { type: "apiKey", in: "header", name: "api_key" }
+      },
+      schemas: {
+        Pet: {
+          type: "object",
+          required: ["name", "photoUrls"],
+          properties: {
+            id: { type: "integer", example: 10 },
+            name: { type: "string", example: "doggie" },
+            status: {
+              type: "string",
+              enum: ["available", "pending", "sold"],
+              example: "available"
+            },
+            photoUrls: {
+              type: "array",
+              items: { type: "string", example: "https://example.com/dog.png" }
+            },
+            category: {
+              type: "object",
+              properties: {
+                id: { type: "integer", example: 1 },
+                name: { type: "string", example: "Dogs" }
+              }
+            }
+          }
+        }
+      }
+    },
+    paths: {
+      "/pet/findByStatus": {
+        get: {
+          tags: ["Pet"],
+          summary: "Find Pets by Status",
+          parameters: [
+            {
+              name: "status",
+              in: "query",
+              required: true,
+              schema: {
+                type: "string",
+                enum: ["available", "pending", "sold"],
+                default: "available",
+                example: "available"
+              }
+            }
+          ],
+          responses: {
+            "200": {
+              description: "Matching pets",
+              content: {
+                "application/json": {
+                  schema: { type: "array", items: { $ref: "#/components/schemas/Pet" } }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/pet/{petId}": {
+        get: {
+          tags: ["Pet"],
+          summary: "Find Pet by ID",
+          security: [{ api_key: [] }],
+          parameters: [
+            {
+              name: "petId",
+              in: "path",
+              required: true,
+              schema: { type: "integer", example: 10 }
+            }
+          ],
+          responses: {
+            "200": {
+              description: "Pet record",
+              content: { "application/json": { schema: { $ref: "#/components/schemas/Pet" } } }
+            }
+          }
+        }
+      },
+      "/pet": {
+        post: {
+          tags: ["Pet"],
+          summary: "Add a New Pet",
+          security: [{ api_key: [] }],
+          requestBody: {
+            required: true,
+            content: { "application/json": { schema: { $ref: "#/components/schemas/Pet" } } }
+          },
+          responses: {
+            "200": {
+              description: "Created pet",
+              content: { "application/json": { schema: { $ref: "#/components/schemas/Pet" } } }
+            }
+          }
+        }
+      },
+      "/store/order": {
+        post: {
+          tags: ["Store"],
+          summary: "Place an Order for a Pet",
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    petId: { type: "integer", example: 10 },
+                    quantity: { type: "integer", example: 2 },
+                    status: {
+                      type: "string",
+                      enum: ["placed", "approved", "delivered"],
+                      example: "placed"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          responses: {
+            "200": {
+              description: "Placed order",
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    properties: {
+                      id: { type: "integer", example: 101 },
+                      petId: { type: "integer", example: 10 },
+                      status: { type: "string", example: "placed" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+};
+var jsonPlaceholderDemoTemplate = {
+  id: "jsonplaceholder-demo",
+  name: "JSONPlaceholder Live Sandbox",
+  provider: "JSONPlaceholder",
+  category: "demo",
+  version: "v1",
+  authSummary: "No Auth (Live)",
+  baseUrl: "https://jsonplaceholder.typicode.com",
+  endpointCount: 4,
+  description: {
+    zh: "\u514D\u9274\u6743\u516C\u7F51\u5B9E\u65F6\u6C99\u76D2\uFF0C\u5BFC\u5165\u540E\u5373\u53EF\u5728\u53F3\u4FA7\u300C\u5728\u7EBF\u8FD0\u884C\u300D\u76F4\u63A5\u70B9\u51FB\u53D1\u9001\u4F53\u9A8C\u771F\u5B9E 200 \u54CD\u5E94\u3002",
+    en: "Zero-auth live public REST sandbox ready for instant Try-It-Out requests right after import."
+  },
+  tags: ["Sandbox", "Free", "No Auth", "REST", "Demo"],
+  openApiSpec: {
+    openapi: "3.0.3",
+    info: {
+      title: "JSONPlaceholder Live Sandbox",
+      version: "1.0.0",
+      description: "Free fake REST API for instant testing and prototyping without authentication."
+    },
+    servers: [{ url: "https://jsonplaceholder.typicode.com", description: "Public Live Sandbox" }],
+    components: {
+      schemas: {
+        Post: {
+          type: "object",
+          properties: {
+            userId: { type: "integer", example: 1 },
+            id: { type: "integer", example: 1 },
+            title: { type: "string", example: "sunt aut facere repellat provident" },
+            body: { type: "string", example: "quia et suscipit recusandae consequuntur" }
+          }
+        }
+      }
+    },
+    paths: {
+      "/posts": {
+        get: {
+          tags: ["Posts"],
+          summary: "List Posts",
+          parameters: [
+            {
+              name: "userId",
+              in: "query",
+              required: false,
+              schema: { type: "integer", example: 1 }
+            }
+          ],
+          responses: {
+            "200": {
+              description: "Array of posts",
+              content: {
+                "application/json": {
+                  schema: { type: "array", items: { $ref: "#/components/schemas/Post" } }
+                }
+              }
+            }
+          }
+        },
+        post: {
+          tags: ["Posts"],
+          summary: "Create a Post",
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["title", "body", "userId"],
+                  properties: {
+                    title: { type: "string", example: "Hello from API Studio" },
+                    body: { type: "string", example: "Testing live POST request." },
+                    userId: { type: "integer", example: 1 }
+                  }
+                }
+              }
+            }
+          },
+          responses: {
+            "201": {
+              description: "Created post",
+              content: { "application/json": { schema: { $ref: "#/components/schemas/Post" } } }
+            }
+          }
+        }
+      },
+      "/posts/{id}": {
+        get: {
+          tags: ["Posts"],
+          summary: "Get Post by ID",
+          parameters: [
+            { name: "id", in: "path", required: true, schema: { type: "integer", example: 1 } }
+          ],
+          responses: {
+            "200": {
+              description: "Single post",
+              content: { "application/json": { schema: { $ref: "#/components/schemas/Post" } } }
+            }
+          }
+        }
+      },
+      "/users": {
+        get: {
+          tags: ["Users"],
+          summary: "List Users",
+          responses: {
+            "200": {
+              description: "Array of users",
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "array",
+                    items: {
+                      type: "object",
+                      properties: {
+                        id: { type: "integer", example: 1 },
+                        name: { type: "string", example: "Leanne Graham" },
+                        email: { type: "string", example: "Sincere@april.biz" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+};
+
+// examples/plugins/api-studio/src/shared/hub-templates/github-template.ts
+var githubRestTemplate = {
+  id: "github-rest",
+  name: "GitHub REST API (Repos & Issues)",
+  provider: "GitHub",
+  category: "devtools",
+  version: "2022-11-28",
+  authSummary: "Bearer Token",
+  baseUrl: "https://api.github.com",
+  endpointCount: 3,
+  officialSpecUrl: "https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json",
+  officialEndpointEstimate: "1,000+",
+  officialSpecSizeHint: "~15 MB",
+  description: {
+    zh: "\u4ED3\u5E93\u8BE6\u60C5\u3001Issue \u5217\u8868\u5206\u9875\u67E5\u8BE2\u4E0E\u521B\u5EFA Issue \u5E38\u7528\u5F00\u53D1\u534F\u4F5C\u63A5\u53E3\u3002",
+    en: "Repository metadata, paginated issue queries, and issue creation endpoints."
+  },
+  tags: ["GitHub", "Git", "Issues", "DevTools"],
+  openApiSpec: {
+    openapi: "3.0.3",
+    info: {
+      title: "GitHub REST API (Repos & Issues)",
+      version: "2022-11-28",
+      description: "Core GitHub repository and issue tracking endpoints."
+    },
+    servers: [{ url: "https://api.github.com", description: "GitHub REST API" }],
+    components: {
+      securitySchemes: {
+        bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "PAT" }
+      },
+      schemas: {
+        Issue: {
+          type: "object",
+          properties: {
+            id: { type: "integer", example: 1001 },
+            number: { type: "integer", example: 42 },
+            title: { type: "string", example: "Add API Hub template gallery" },
+            state: { type: "string", enum: ["open", "closed"], example: "open" },
+            html_url: {
+              type: "string",
+              example: "https://github.com/octocat/hello-world/issues/42"
+            }
+          }
+        }
+      }
+    },
+    security: [{ bearerAuth: [] }],
+    paths: {
+      "/repos/{owner}/{repo}": {
+        get: {
+          tags: ["Repositories"],
+          summary: "Get a Repository",
+          parameters: [
+            {
+              name: "owner",
+              in: "path",
+              required: true,
+              schema: { type: "string", example: "octocat" }
+            },
+            {
+              name: "repo",
+              in: "path",
+              required: true,
+              schema: { type: "string", example: "Hello-World" }
+            }
+          ],
+          responses: {
+            "200": {
+              description: "Repository details",
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    properties: {
+                      id: { type: "integer", example: 1296269 },
+                      full_name: { type: "string", example: "octocat/Hello-World" },
+                      stargazers_count: { type: "integer", example: 2500 },
+                      default_branch: { type: "string", example: "main" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/repos/{owner}/{repo}/issues": {
+        get: {
+          tags: ["Issues"],
+          summary: "List Repository Issues",
+          parameters: [
+            {
+              name: "owner",
+              in: "path",
+              required: true,
+              schema: { type: "string", example: "octocat" }
+            },
+            {
+              name: "repo",
+              in: "path",
+              required: true,
+              schema: { type: "string", example: "Hello-World" }
+            },
+            {
+              name: "state",
+              in: "query",
+              required: false,
+              schema: {
+                type: "string",
+                enum: ["open", "closed", "all"],
+                default: "open",
+                example: "open"
+              }
+            },
+            {
+              name: "per_page",
+              in: "query",
+              required: false,
+              schema: { type: "integer", default: 20, example: 20 }
+            }
+          ],
+          responses: {
+            "200": {
+              description: "List of issues",
+              content: {
+                "application/json": {
+                  schema: { type: "array", items: { $ref: "#/components/schemas/Issue" } }
+                }
+              }
+            }
+          }
+        },
+        post: {
+          tags: ["Issues"],
+          summary: "Create an Issue",
+          parameters: [
+            {
+              name: "owner",
+              in: "path",
+              required: true,
+              schema: { type: "string", example: "octocat" }
+            },
+            {
+              name: "repo",
+              in: "path",
+              required: true,
+              schema: { type: "string", example: "Hello-World" }
+            }
+          ],
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["title"],
+                  properties: {
+                    title: { type: "string", example: "Support offline API templates" },
+                    body: {
+                      type: "string",
+                      example: "Users should be able to import curated specs with one click."
+                    },
+                    labels: { type: "array", items: { type: "string", example: "enhancement" } }
+                  }
+                }
+              }
+            }
+          },
+          responses: {
+            "201": {
+              description: "Created issue",
+              content: {
+                "application/json": {
+                  schema: { $ref: "#/components/schemas/Issue" }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+};
+
+// examples/plugins/api-studio/src/shared/hub-templates/stripe-template.ts
+var stripePaymentsTemplate = {
+  id: "stripe-payments",
+  name: "Stripe Payments API",
+  provider: "Stripe",
+  category: "payments",
+  version: "2024-06-20",
+  authSummary: "Bearer Token",
+  baseUrl: "https://api.stripe.com/v1",
+  endpointCount: 3,
+  officialSpecUrl: "https://raw.githubusercontent.com/stripe/openapi/master/openapi/spec3.json",
+  officialEndpointEstimate: "500+",
+  officialSpecSizeHint: "~6.5 MB",
+  description: {
+    zh: "PaymentIntent \u521B\u5EFA\u3001\u72B6\u6001\u67E5\u8BE2\u4E0E\u9000\u6B3E\u6807\u51C6\u652F\u4ED8\u94FE\u8DEF\uFF0C\u542B\u751F\u4EA7/\u6C99\u76D2\u53CC\u73AF\u5883\u914D\u7F6E\u3002",
+    en: "PaymentIntent creation, retrieval, and refund workflows with live and sandbox servers."
+  },
+  tags: ["Stripe", "Payments", "Checkout", "Billing"],
+  openApiSpec: {
+    openapi: "3.0.3",
+    info: {
+      title: "Stripe Payments API",
+      version: "2024-06-20",
+      description: "PaymentIntents and Refunds endpoints for online checkout flows."
+    },
+    servers: [
+      { url: "https://api.stripe.com/v1", description: "Stripe API" },
+      { url: "http://127.0.0.1:12111/v1", description: "Local stripe-mock" }
+    ],
+    components: {
+      securitySchemes: {
+        bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "Secret Key" }
+      },
+      schemas: {
+        PaymentIntent: {
+          type: "object",
+          properties: {
+            id: { type: "string", example: "pi_3Pq1Ab2eZvKYlo2C0xyz" },
+            amount: {
+              type: "integer",
+              example: 2e3,
+              description: "Amount in smallest currency unit (cents)."
+            },
+            currency: { type: "string", example: "usd" },
+            status: { type: "string", example: "requires_payment_method" }
+          }
+        }
+      }
+    },
+    security: [{ bearerAuth: [] }],
+    paths: {
+      "/payment_intents": {
+        post: {
+          tags: ["PaymentIntents"],
+          summary: "Create a PaymentIntent",
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["amount", "currency"],
+                  properties: {
+                    amount: { type: "integer", example: 2e3 },
+                    currency: { type: "string", example: "usd" },
+                    description: { type: "string", example: "Pro Plan Monthly Subscription" }
+                  }
+                }
+              }
+            }
+          },
+          responses: {
+            "200": {
+              description: "Created PaymentIntent",
+              content: {
+                "application/json": {
+                  schema: { $ref: "#/components/schemas/PaymentIntent" }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/payment_intents/{id}": {
+        get: {
+          tags: ["PaymentIntents"],
+          summary: "Retrieve a PaymentIntent",
+          parameters: [
+            {
+              name: "id",
+              in: "path",
+              required: true,
+              schema: { type: "string", example: "pi_3Pq1Ab2eZvKYlo2C0xyz" }
+            }
+          ],
+          responses: {
+            "200": {
+              description: "PaymentIntent object",
+              content: {
+                "application/json": {
+                  schema: { $ref: "#/components/schemas/PaymentIntent" }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/refunds": {
+        post: {
+          tags: ["Refunds"],
+          summary: "Create a Refund",
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["payment_intent"],
+                  properties: {
+                    payment_intent: { type: "string", example: "pi_3Pq1Ab2eZvKYlo2C0xyz" },
+                    amount: { type: "integer", example: 1e3 },
+                    reason: {
+                      type: "string",
+                      enum: ["duplicate", "fraudulent", "requested_by_customer"],
+                      example: "requested_by_customer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          responses: {
+            "200": {
+              description: "Refund object",
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    properties: {
+                      id: { type: "string", example: "re_3Pq1Ab2eZvKYlo2C0abc" },
+                      amount: { type: "integer", example: 1e3 },
+                      status: { type: "string", example: "succeeded" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+};
+
+// examples/plugins/api-studio/src/shared/hub-templates.ts
+var API_HUB_TEMPLATES = [
+  openaiChatTemplate,
+  anthropicMessagesTemplate,
+  githubRestTemplate,
+  stripePaymentsTemplate,
+  swaggerPetstoreV3Template,
+  jsonPlaceholderDemoTemplate
 ];
 function findHubTemplateById(templateId, templates = API_HUB_TEMPLATES) {
   const key = templateId.trim();

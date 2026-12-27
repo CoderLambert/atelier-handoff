@@ -1,7 +1,7 @@
 /**
  * @file 渲染 API Studio 侧边栏请求历史记录列表与过滤视图。
  * @implementation 支持按 HTTP 方法与关键词筛选历史请求、一键清空历史及点击回放至临时标签页。
- * @updated 2026-12-26T19:56:00-08:00
+ * @updated 2026-12-27T05:25:00-06:00
  */
 import React from 'react';
 import { Trash2 } from 'lucide-react';
@@ -108,7 +108,7 @@ export function SidebarHistoryPane({
               fontSize: 10.5,
               fontFamily: 'var(--font-mono, monospace)',
               fontVariantNumeric: 'tabular-nums',
-              color: item.ok ? 'var(--ui-success, #15803d)' : 'var(--ui-destructive, #b91c1c)',
+              color: item.ok ? 'var(--ui-success)' : 'var(--ui-destructive)',
               flexShrink: 0,
             }}
           >

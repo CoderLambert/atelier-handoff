@@ -1,37 +1,21 @@
 /**
  * @file 提供 API Studio 的 SSE (Server-Sent Events) 实时流式调试工作台弹窗。
  * @implementation 支持 GET/POST 流式请求配置（可一键从当前接口带入 URL/Headers/Auth/Body）、首包耗时 TTFT 与实时吞吐指标、事件流过滤与 JSON 格式化、AI/LLM 增量文本与思考过程实时聚合预览、暂停自动滚动以及一键脱敏 Ask AI 诊断。
- * @updated 2026-12-19T03:16:00-08:00
+ * @updated 2026-12-27T05:25:00-06:00
  */
 import { StudioSelect } from './StudioSelect.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
-import {
-  Activity,
-  Check,
-  ChevronDown,
-  ChevronRight,
-  Copy,
-  Pause,
-  Play,
-  Plus,
-  Search,
-  Sparkles,
-  Square,
-  Trash2,
-  X,
-} from 'lucide-react';
+import { Activity, Pause, Play, Sparkles, Square, Trash2 } from 'lucide-react';
 import { buildSseDiagnosticPrompt } from '../../shared/sse.js';
-import type {
-  AuthConfig,
-  BodyConfig,
-  HttpMethod,
-  KeyValueRow,
-  SseEventRecord,
-} from '../../shared/types.js';
+import type { AuthConfig, BodyConfig, HttpMethod, KeyValueRow } from '../../shared/types.js';
 import type { StudioMessageKey } from '../i18n.js';
 import type { ApiStudioStoreController, ApiStudioStoreState } from '../store.js';
 import type { HostUiKit } from './ui-types.js';
+import { SseRequestConfigPanel, type SseConfigTab } from './sse/SseRequestConfigPanel.js';
+import { SseEventsPanel } from './sse/SseEventsPanel.js';
+import { SseAiPreviewPanel } from './sse/SseAiPreviewPanel.js';
+import { SseHeadersTable } from './sse/SseHeadersTable.js';
 
 interface SseModalProps {
   store: ApiStudioStoreState;
@@ -42,7 +26,6 @@ interface SseModalProps {
 }
 
 type SseViewTab = 'events' | 'ai-preview' | 'headers';
-type SseConfigTab = 'headers' | 'body';
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -323,144 +306,20 @@ export function SseModalContent({ store, actions, sdk, ui, t }: SseModalProps): 
         )}
       </div>
 
-      {/* Collapsible Request Headers / Body Config */}
-      <div className="as-sse-options">
-        <button
-          type="button"
-          className="as-sse-options-toggle"
-          aria-expanded={showConfig}
-          onClick={() => setShowConfig((v) => !v)}
-        >
-          {showConfig ? (
-            <ChevronDown size={13} aria-hidden="true" />
-          ) : (
-            <ChevronRight size={13} aria-hidden="true" />
-          )}
-          <span>{t('sseRequestConfig')}</span>
-          {(headers.some((h) => h.enabled && h.key.trim()) || bodyContent.trim()) && (
-            <span className="as-sse-options-badge">
-              {headers.filter((h) => h.enabled && h.key.trim()).length}H
-              {bodyContent.trim() ? ' + Body' : ''}
-            </span>
-          )}
-        </button>
-
-        {showConfig && (
-          <div className="as-sse-options-body">
-            <div className="as-sse-subtabs" role="tablist" aria-label={t('sseRequestConfig')}>
-              {(['headers', 'body'] as const).map((tab, idx) => (
-                <button
-                  key={tab}
-                  type="button"
-                  role="tab"
-                  aria-selected={configTab === tab}
-                  tabIndex={configTab === tab ? 0 : -1}
-                  className="as-sse-subtab"
-                  data-active={configTab === tab}
-                  onClick={() => setConfigTab(tab)}
-                  onKeyDown={(e) => handleConfigTabKeyDown(e, idx)}
-                >
-                  {tab === 'headers' ? t('tabHeaders') : t('tabBody')}
-                </button>
-              ))}
-            </div>
-
-            {configTab === 'headers' ? (
-              <div className="as-sse-headers-list">
-                {headers.map((h) => (
-                  <div key={h.id} className="as-sse-header-row">
-                    <input
-                      type="checkbox"
-                      checked={h.enabled}
-                      disabled={isActive}
-                      aria-label={`Enable header ${h.key || 'row'}`}
-                      onChange={(e) =>
-                        setHeaders((prev) =>
-                          prev.map((row) =>
-                            row.id === h.id ? { ...row, enabled: e.target.checked } : row,
-                          ),
-                        )
-                      }
-                    />
-                    <Input
-                      value={h.key}
-                      disabled={isActive}
-                      spellCheck={false}
-                      placeholder="Authorization"
-                      aria-label={t('tabHeaders')}
-                      className="h-7 flex-1 font-mono text-xs"
-                      onChange={(e) =>
-                        setHeaders((prev) =>
-                          prev.map((row) =>
-                            row.id === h.id ? { ...row, key: e.target.value } : row,
-                          ),
-                        )
-                      }
-                    />
-                    <Input
-                      value={h.value}
-                      disabled={isActive}
-                      spellCheck={false}
-                      placeholder="Bearer {{apiKey}}"
-                      aria-label={t('sseAddHeader')}
-                      className="h-7 flex-1 font-mono text-xs"
-                      onChange={(e) =>
-                        setHeaders((prev) =>
-                          prev.map((row) =>
-                            row.id === h.id ? { ...row, value: e.target.value } : row,
-                          ),
-                        )
-                      }
-                    />
-                    <button
-                      type="button"
-                      className="as-icon-btn"
-                      disabled={isActive}
-                      aria-label={t('tryItRemoveRow')}
-                      onClick={() => setHeaders((prev) => prev.filter((row) => row.id !== h.id))}
-                    >
-                      <Trash2 size={11} aria-hidden="true" />
-                    </button>
-                  </div>
-                ))}
-                <div>
-                  <button
-                    type="button"
-                    className="as-icon-btn"
-                    disabled={isActive}
-                    onClick={() =>
-                      setHeaders((prev) => [
-                        ...prev,
-                        {
-                          id: `sse-h-${Date.now().toString(36)}-${prev.length}`,
-                          key: '',
-                          value: '',
-                          enabled: true,
-                        },
-                      ])
-                    }
-                  >
-                    <Plus size={11} aria-hidden="true" />
-                    <span>{t('sseAddHeader')}</span>
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="as-sse-body-editor">
-                <textarea
-                  className="as-code-textarea as-sse-body-textarea"
-                  value={bodyContent}
-                  disabled={isActive}
-                  spellCheck={false}
-                  aria-label={t('tabBody')}
-                  placeholder={t('sseBodyPlaceholder')}
-                  onChange={(e) => setBodyContent(e.target.value)}
-                />
-              </div>
-            )}
-          </div>
-        )}
-      </div>
+      <SseRequestConfigPanel
+        showConfig={showConfig}
+        configTab={configTab}
+        headers={headers}
+        bodyContent={bodyContent}
+        isActive={isActive}
+        ui={ui}
+        t={t}
+        onToggleShowConfig={() => setShowConfig((v) => !v)}
+        onSelectConfigTab={setConfigTab}
+        onConfigTabKeyDown={handleConfigTabKeyDown}
+        onChangeHeaders={setHeaders}
+        onChangeBodyContent={setBodyContent}
+      />
 
       {/* Live Metrics Strip */}
       <div className="as-sse-metrics" aria-label={t('sseMetricsLabel')}>
@@ -583,171 +442,34 @@ export function SseModalContent({ store, actions, sdk, ui, t }: SseModalProps): 
 
       {/* Main Content Area */}
       {viewTab === 'events' && (
-        <div
-          id="as-sse-panel-events"
-          className="as-sse-panel"
-          role="tabpanel"
-          aria-labelledby="as-sse-tab-events"
-        >
-          <div className="as-sse-filter-bar">
-            <Search size={12} aria-hidden="true" className="as-sse-filter-icon" />
-            <input
-              type="text"
-              className="as-sse-filter-input"
-              value={searchQuery}
-              spellCheck={false}
-              placeholder={t('sseFilterPlaceholder')}
-              aria-label={t('sseFilterPlaceholder')}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                className="as-icon-btn"
-                aria-label={t('sseClearFilter')}
-                onClick={() => setSearchQuery('')}
-              >
-                <X size={11} aria-hidden="true" />
-              </button>
-            )}
-          </div>
-
-          <div className="as-sse-event-list" role="log" aria-live="polite">
-            {filteredEvents.length === 0 ? (
-              <div className="as-sse-empty">
-                {sse.events.length === 0 ? (
-                  <span>{t('sseEmptyEvents')}</span>
-                ) : (
-                  <>
-                    <span>{t('sseEmptyFiltered')}</span>
-                    <button
-                      type="button"
-                      className="as-icon-btn"
-                      onClick={() => setSearchQuery('')}
-                    >
-                      {t('sseClearFilter')}
-                    </button>
-                  </>
-                )}
-              </div>
-            ) : (
-              filteredEvents.map((ev: SseEventRecord) => (
-                <div key={ev.id} className="as-sse-event-card">
-                  <div className="as-sse-event-head">
-                    <span className="as-sse-event-seq">#{ev.seq}</span>
-                    <span className="as-sse-event-type">{ev.event}</span>
-                    {ev.eventId && <span className="as-sse-event-meta">id: {ev.eventId}</span>}
-                    <span className="as-sse-event-meta">+{ev.elapsedMs} ms</span>
-                    <span className="as-sse-event-meta">{formatBytes(ev.sizeBytes)}</span>
-                    <button
-                      type="button"
-                      className="as-icon-btn as-sse-event-copy"
-                      aria-label={t('sseCopyEvent')}
-                      onClick={() => copyText(ev.data, ev.id)}
-                    >
-                      {copiedKey === ev.id ? (
-                        <Check size={11} aria-hidden="true" />
-                      ) : (
-                        <Copy size={11} aria-hidden="true" />
-                      )}
-                    </button>
-                  </div>
-                  <pre className="as-sse-event-data">{formatEventPayload(ev.data, prettyJson)}</pre>
-                </div>
-              ))
-            )}
-            <div ref={listEndRef} />
-          </div>
-        </div>
+        <SseEventsPanel
+          totalCount={sse.events.length}
+          filteredEvents={filteredEvents}
+          searchQuery={searchQuery}
+          prettyJson={prettyJson}
+          copiedKey={copiedKey}
+          listEndRef={listEndRef}
+          t={t}
+          formatBytes={formatBytes}
+          formatEventPayload={formatEventPayload}
+          onChangeSearch={setSearchQuery}
+          onCopyEvent={copyText}
+        />
       )}
 
       {viewTab === 'ai-preview' && (
-        <div
-          id="as-sse-panel-ai-preview"
-          className="as-sse-panel as-sse-ai-panel"
-          role="tabpanel"
-          aria-labelledby="as-sse-tab-ai-preview"
-        >
-          {!hasAiText ? (
-            <div className="as-sse-empty">{t('sseAiPreviewEmpty')}</div>
-          ) : (
-            <>
-              {sse.aggregatedReasoning && (
-                <div className="as-sse-reasoning-box">
-                  <button
-                    type="button"
-                    className="as-sse-options-toggle"
-                    aria-expanded={showReasoning}
-                    onClick={() => setShowReasoning((v) => !v)}
-                  >
-                    {showReasoning ? (
-                      <ChevronDown size={12} aria-hidden="true" />
-                    ) : (
-                      <ChevronRight size={12} aria-hidden="true" />
-                    )}
-                    <span>{t('sseReasoningBlock')}</span>
-                  </button>
-                  {showReasoning && (
-                    <pre className="as-sse-reasoning-pre">{sse.aggregatedReasoning}</pre>
-                  )}
-                </div>
-              )}
-
-              <div className="as-sse-ai-output-head">
-                <strong>{t('sseAggregatedOutput')}</strong>
-                <button
-                  type="button"
-                  className="as-icon-btn"
-                  onClick={() => copyText(sse.aggregatedText, 'ai-all')}
-                >
-                  {copiedKey === 'ai-all' ? (
-                    <Check size={11} aria-hidden="true" />
-                  ) : (
-                    <Copy size={11} aria-hidden="true" />
-                  )}
-                  <span>{t('sseCopyEvent')}</span>
-                </button>
-              </div>
-              <pre className="as-sse-ai-output-pre">
-                {sse.aggregatedText || '(empty)'}
-                {sse.aggregatedTruncated
-                  ? '\n\n… [aggregated preview truncated at 200K chars]'
-                  : ''}
-              </pre>
-            </>
-          )}
-        </div>
+        <SseAiPreviewPanel
+          sse={sse}
+          hasAiText={hasAiText}
+          showReasoning={showReasoning}
+          copiedKey={copiedKey}
+          t={t}
+          onToggleReasoning={() => setShowReasoning((v) => !v)}
+          onCopyText={copyText}
+        />
       )}
 
-      {viewTab === 'headers' && (
-        <div
-          id="as-sse-panel-headers"
-          className="as-sse-panel"
-          role="tabpanel"
-          aria-labelledby="as-sse-tab-headers"
-        >
-          {responseHeaderEntries.length === 0 ? (
-            <div className="as-sse-empty">{t('sseEmptyHeaders')}</div>
-          ) : (
-            <table className="as-sse-headers-table">
-              <thead>
-                <tr>
-                  <th>Header</th>
-                  <th>Value</th>
-                </tr>
-              </thead>
-              <tbody>
-                {responseHeaderEntries.map(([k, v]) => (
-                  <tr key={k}>
-                    <td className="font-mono">{k}</td>
-                    <td className="font-mono">{v}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
-      )}
+      {viewTab === 'headers' && <SseHeadersTable entries={responseHeaderEntries} t={t} />}
     </div>
   );
 }

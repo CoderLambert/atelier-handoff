@@ -1,0 +1,516 @@
+/**
+ * @file examples/plugins/api-studio/src/client/styles/workbench-v2-chrome.css
+ * @implementation API Studio V2 精简顶栏、Tab 子模式切换器、底栏与一体化胶囊地址栏样式（P1-01 / P1-02）。
+ * @updated 2026-12-27T05:25:00-06:00
+ */
+
+/* ── P1-01: Slim TopBar Quick Search & Env Capsule ── */
+
+[data-plugin-id='community.api-studio'] .as-topbar-search-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 8px;
+  margin-left: 4px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-muted);
+  color: var(--ui-muted-foreground);
+  font-size: 12px;
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    color 120ms ease,
+    background-color 120ms ease;
+}
+
+[data-plugin-id='community.api-studio'] .as-topbar-search-pill:hover {
+  border-color: var(--ui-primary);
+  color: var(--ui-foreground);
+  background: var(--ui-card);
+}
+
+[data-plugin-id='community.api-studio'] .as-kbd-hint {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 3px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-card);
+  color: var(--ui-muted-foreground);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+[data-plugin-id='community.api-studio'] .as-env-capsule {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-card);
+  overflow: hidden;
+}
+
+[data-plugin-id='community.api-studio'] .as-env-lock-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 100%;
+  border: none;
+  border-right: 1px solid var(--ui-border);
+  background: transparent;
+  color: var(--ui-muted-foreground);
+  cursor: pointer;
+}
+
+[data-plugin-id='community.api-studio'] .as-env-lock-btn:hover {
+  background: var(--ui-accent);
+  color: var(--ui-foreground);
+}
+
+[data-plugin-id='community.api-studio'] .as-env-lock-btn[data-active='true'] {
+  color: var(--ui-success);
+}
+
+[data-plugin-id='community.api-studio'] .as-env-select-inline {
+  border: none;
+  border-radius: 0;
+  height: 100%;
+  background: transparent;
+}
+
+/* ── P1-01: Per-Tab Sub-Mode Switcher (调试 | 文档预览 | Mock) & BottomBar ── */
+
+[data-plugin-id='community.api-studio'] .as-tab-close-btn {
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  opacity: 0.65;
+}
+
+[data-plugin-id='community.api-studio'] .as-tab-close-btn:hover {
+  opacity: 1;
+}
+
+[data-plugin-id='community.api-studio'] .as-submode-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 34px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--ui-border);
+  background: var(--ui-card);
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.api-studio'] .as-submode-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 100%;
+}
+
+[data-plugin-id='community.api-studio'] .as-submode-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 100%;
+  padding: 0 10px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--ui-muted-foreground);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    color 120ms ease,
+    border-color 120ms ease;
+}
+
+[data-plugin-id='community.api-studio'] .as-submode-btn:hover {
+  color: var(--ui-foreground);
+}
+
+[data-plugin-id='community.api-studio'] .as-submode-btn[data-active='true'] {
+  color: var(--ui-primary);
+  border-bottom-color: var(--ui-primary);
+  font-weight: 600;
+}
+
+[data-plugin-id='community.api-studio'] .as-submode-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+[data-plugin-id='community.api-studio'] .as-bottombar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 28px;
+  padding: 0 10px;
+  border-top: 1px solid var(--ui-border);
+  background: var(--ui-card);
+  color: var(--ui-muted-foreground);
+  font-size: 11.5px;
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.api-studio'] .as-bottombar-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+[data-plugin-id='community.api-studio'] .as-bottom-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ui-muted-foreground);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+[data-plugin-id='community.api-studio'] .as-bottom-btn:hover {
+  background: var(--ui-accent);
+  color: var(--ui-foreground);
+}
+
+[data-plugin-id='community.api-studio'] .as-bottom-btn[data-mock='running'] {
+  color: var(--ui-success);
+  font-weight: 600;
+}
+
+[data-plugin-id='community.api-studio'] .as-bottom-mode-switch {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px;
+  border-radius: 5px;
+  background: var(--ui-muted);
+  border: 1px solid var(--ui-border);
+}
+
+[data-plugin-id='community.api-studio'] .as-bottom-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 19px;
+  padding: 0 7px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ui-muted-foreground);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+[data-plugin-id='community.api-studio'] .as-bottom-mode-btn[data-active='true'] {
+  background: var(--ui-card);
+  color: var(--ui-foreground);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+[data-plugin-id='community.api-studio'] .as-endpoint-mock {
+  flex: 1;
+  overflow: auto;
+  padding: 16px;
+}
+
+[data-plugin-id='community.api-studio'] .as-endpoint-mock-card {
+  max-width: 820px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md, 8px);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-card);
+}
+
+[data-plugin-id='community.api-studio'] .as-endpoint-mock-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+[data-plugin-id='community.api-studio'] .as-endpoint-mock-hint {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--ui-muted-foreground);
+}
+
+[data-plugin-id='community.api-studio'] .as-endpoint-mock-url-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-muted);
+}
+
+[data-plugin-id='community.api-studio'] .as-endpoint-mock-url {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+/* ── P1-02: Unified Capsule Address Bar ── */
+
+[data-plugin-id='community.api-studio'] .as-url-capsule {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-card);
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+[data-plugin-id='community.api-studio'] .as-url-capsule:focus-within {
+  border-color: var(--ui-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-primary) 16%, transparent);
+}
+
+[data-plugin-id='community.api-studio'] .as-capsule-method {
+  height: 100%;
+  padding: 0 8px 0 10px;
+  border: none;
+  background: transparent;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  outline: none;
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.api-studio'] .as-capsule-method[data-method='GET'] {
+  color: var(--ui-success);
+}
+[data-plugin-id='community.api-studio'] .as-capsule-method[data-method='POST'] {
+  color: var(--ui-warning);
+}
+[data-plugin-id='community.api-studio'] .as-capsule-method[data-method='PUT'] {
+  color: var(--ui-info);
+}
+[data-plugin-id='community.api-studio'] .as-capsule-method[data-method='PATCH'] {
+  color: var(--as-accent-purple);
+}
+[data-plugin-id='community.api-studio'] .as-capsule-method[data-method='DELETE'] {
+  color: var(--ui-destructive);
+}
+[data-plugin-id='community.api-studio'] .as-capsule-method[data-method='HEAD'],
+[data-plugin-id='community.api-studio'] .as-capsule-method[data-method='OPTIONS'] {
+  color: var(--ui-muted-foreground);
+}
+
+[data-plugin-id='community.api-studio'] .as-capsule-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--ui-border);
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.api-studio'] .as-baseurl-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 100%;
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.api-studio'] .as-baseurl-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  max-width: 230px;
+  margin-left: 6px;
+  padding: 0 7px;
+  border-radius: 4px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-muted);
+  color: var(--ui-muted-foreground);
+  font-size: 11.5px;
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+[data-plugin-id='community.api-studio'] .as-baseurl-chip:hover {
+  border-color: var(--ui-primary);
+  color: var(--ui-foreground);
+}
+
+[data-plugin-id='community.api-studio'] .as-baseurl-chip-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-plugin-id='community.api-studio'] .as-baseurl-bind-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-left: 4px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ui-muted-foreground);
+  cursor: pointer;
+}
+
+[data-plugin-id='community.api-studio'] .as-baseurl-bind-btn:hover {
+  background: var(--ui-accent);
+  color: var(--ui-primary);
+}
+
+[data-plugin-id='community.api-studio'] .as-baseurl-popover {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 40;
+  min-width: 260px;
+  max-width: 340px;
+  padding: 6px;
+  border-radius: var(--radius-md, 8px);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-card);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+[data-plugin-id='community.api-studio'] .as-baseurl-popover-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ui-muted-foreground);
+  padding: 2px 6px 4px;
+}
+
+[data-plugin-id='community.api-studio'] .as-baseurl-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  color: var(--ui-foreground);
+}
+
+[data-plugin-id='community.api-studio'] .as-baseurl-option:hover,
+[data-plugin-id='community.api-studio'] .as-baseurl-option[data-active='true'] {
+  background: color-mix(in srgb, var(--ui-primary) 10%, transparent);
+}
+
+[data-plugin-id='community.api-studio'] .as-baseurl-option-label {
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+[data-plugin-id='community.api-studio'] .as-baseurl-option-url {
+  font-size: 11px;
+  color: var(--ui-muted-foreground);
+  word-break: break-all;
+}
+
+[data-plugin-id='community.api-studio'] .as-baseurl-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ui-muted-foreground);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+[data-plugin-id='community.api-studio'] .as-baseurl-action:hover {
+  background: var(--ui-accent);
+  color: var(--ui-foreground);
+}
+
+[data-plugin-id='community.api-studio'] .as-capsule-input {
+  flex: 1;
+  min-width: 80px;
+  height: 100%;
+  padding: 0 10px;
+  border: none;
+  background: transparent;
+  color: var(--ui-foreground);
+  font-size: 12.5px;
+  outline: none;
+}
+
+[data-plugin-id='community.api-studio'] .as-split-send {
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.api-studio'] .as-split-send-main {
+  border-top-right-radius: 0 !important;
+  border-bottom-right-radius: 0 !important;
+}
+
+[data-plugin-id='community.api-studio'] .as-split-send-caret {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  border: 1px solid var(--ui-primary);
+  border-left: 1px solid color-mix(in srgb, var(--ui-primary-foreground) 25%, transparent);
+  border-radius: 0 var(--radius-sm, 6px) var(--radius-sm, 6px) 0;
+  background: var(--ui-primary);
+  color: var(--ui-primary-foreground);
+  cursor: pointer;
+}
+
+[data-plugin-id='community.api-studio'] .as-split-send-caret:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

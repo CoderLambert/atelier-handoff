@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/api-studio/src/client/styles/design-view.css
  * @implementation API Studio 接口设计视图与多用例树样式。
- * @updated 2026-12-26
+ * @updated 2026-12-27T05:25:00-06:00
  */
 
 /* ── Sprint 3: Design View (P3-01) & Multi-Case (P3-02) ── */
@@ -320,5 +320,5 @@
 }
 .as-scope .as-design-error {
   font-size: 12px;
-  color: var(--ui-destructive, #dc2626);
+  color: var(--ui-destructive);
 }
