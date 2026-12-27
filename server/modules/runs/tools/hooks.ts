@@ -1,7 +1,7 @@
 /**
  * @file 构造 Claude SDK 工具调用和回执钩子。
  * @implementation 校验工具权限，签发关联 SDK 提示的工具票据，并处理计划写入和工具结果。
- * @updated 2026-12-21T01:02:00-08:00
+ * @updated 2026-12-27T09:20:00-08:00
  */
 import { taskPlanSteps } from '../plan/guidance.js';
 import { isSdkTaskGraphTool, type RunTaskGraph } from '../plan/task-graph.js';
@@ -41,6 +41,8 @@ import type {
   PluginAgentHookRunContext,
   PluginAgentHooksDispatcher,
 } from '#server/modules/plugins/index.js';
+import { createAstPostEditInspector } from '#server/modules/ast-rules/index.js';
+import type { AstPostEditInspector } from '#server/modules/ast-rules/index.js';
 import type { ToolInvocationGate } from './invocation-gate.js';
 
 export interface RunToolHooksDeps {
@@ -74,6 +76,7 @@ export interface RunToolHooksDeps {
   workerTools: string[];
   pagedOutputIds: Set<string>;
   projectRules?: ProjectRuleInjector;
+  astPostEdit?: AstPostEditInspector;
   appToolId: (id: string, agentId?: string) => string;
   createTool: (
     id: string,
@@ -136,6 +139,7 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
     workerTools,
     pagedOutputIds,
     projectRules: explicitProjectRules,
+    astPostEdit: explicitAstPostEdit,
     appToolId,
     createTool,
     finishTool,
@@ -153,11 +157,11 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
       : { ...pluginHookContext, workspacePath: workingDirectory }
     : undefined;
 
+  const hasRules = Boolean(projectId && !proposal && !run.sideChat);
   const projectRules =
-    explicitProjectRules ??
-    (projectId && !proposal && !run.sideChat
-      ? createProjectRuleInjector(workingDirectory)
-      : undefined);
+    explicitProjectRules ?? (hasRules ? createProjectRuleInjector(workingDirectory) : undefined);
+  const astPostEdit =
+    explicitAstPostEdit ?? (hasRules ? createAstPostEditInspector(workingDirectory) : undefined);
 
   const preTool: HookCallback = async (event) => {
     const decision = (
@@ -272,6 +276,7 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
           await validateControlledWriteInput(workingDirectory, event.tool_name, args);
           signal.throwIfAborted();
         }
+        await astPostEdit?.captureBeforeWrite(event);
       } else if (event.tool_name === 'Bash') {
         if (!native) {
           const currentRun = store.get('runs', run.id);
@@ -319,6 +324,7 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
       }
       return decision('allow', '受控工具，审批由工作台执行器按本轮设置处理。', updatedInput);
     } catch (error) {
+      if (event.hook_event_name === 'PreToolUse') astPostEdit?.discardSnapshot(event.tool_use_id);
       if (event.hook_event_name === 'PreToolUse' && !signal.aborted) {
         const id = appToolId(event.tool_use_id, event.agent_id);
         if (ledger.hasSeenTool(id)) finishTool(id, false, cleanError(error));
@@ -428,7 +434,8 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
       event.tool_input,
       event.agent_id,
     );
-    const context = [feedbackFor(id), replacement?.context, logNote, scopedRules]
+    const astNote = await astPostEdit?.inspectAfterWrite(event);
+    const context = [feedbackFor(id), replacement?.context, logNote, scopedRules, astNote]
       .filter(Boolean)
       .join('\n');
     if (!replacement && !context) return {};
@@ -443,6 +450,7 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
 
   const postToolFailure: HookCallback = async (event) => {
     if (event.hook_event_name === 'PostToolUseFailure') {
+      astPostEdit?.discardSnapshot(event.tool_use_id);
       const id = appToolId(event.tool_use_id, event.agent_id);
       const error = cleanError(event.error, Infinity);
       if (event.tool_name === 'Bash' && bash?.deferFailureDuringStop(id, error)) return {};
