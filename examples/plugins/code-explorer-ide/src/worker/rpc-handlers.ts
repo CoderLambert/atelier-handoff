@@ -34,7 +34,11 @@ export async function handleRpc(method: string, params: unknown): Promise<unknow
       : {};
   switch (method) {
     case 'ping':
-      return { ok: true, pluginId: 'community.code-explorer-ide', getRecentToolCalls() };
+      return {
+        ok: true,
+        pluginId: 'community.code-explorer-ide',
+        recentToolCalls: getRecentToolCalls(),
+      };
 
     case 'fs.listAllFiles':
       return await listAllFiles(bridge, input);
@@ -387,7 +391,7 @@ export async function handleRpc(method: string, params: unknown): Promise<unknow
         recentToolCalls: getRecentToolCalls(),
         toolName: toolName || null,
       });
-      return { recorded: true, getRecentToolCalls() };
+      return { recorded: true, recentToolCalls: getRecentToolCalls() };
     }
 
     case 'hooks.onRunCompleted': {
