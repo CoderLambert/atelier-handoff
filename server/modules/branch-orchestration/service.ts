@@ -26,6 +26,8 @@ import { createCloudFollowUpOps } from './cloud/follow-up.js';
 import { createCloudLaunchOps } from './cloud/launch.js';
 import { createCloudPollingOps } from './cloud/polling.js';
 import { createDesignDocDeltaOps } from './design-doc/delta.js';
+import { createDesignDocWatcher } from './design-doc/watcher.js';
+import { createLocalLaunchOps } from './local/launch.js';
 import { createCloudSessionWatcher } from './cloud/watcher.js';
 import { detectWaveConflicts } from './git/conflict-radar.js';
 import { openWaveCoordinatorSession } from './wave/coordinator-session.js';
@@ -149,7 +151,11 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
     buildWaveDetail,
     clearWatcherTask: (taskId) => watcher.clearTask(taskId),
     clearWaveSnapshots: (waveId) => verificationCoordinator.clearWaveSnapshots(waveId),
-    clearWaveSyncState: (waveId) => parentSyncCoordinator.clearWaveSyncState(waveId),
+    clearWaveSyncState: (waveId) => {
+      parentSyncCoordinator.clearWaveSyncState(waveId);
+      designDocWatcher.unwatchWave(waveId);
+      designDocWatchProjects.delete(waveId);
+    },
     refreshParentSyncStatus: (projectId, waveId) =>
       parentSyncCoordinator.refreshParentSyncStatus(projectId, waveId),
     onMutation: hooks?.onMutation,
@@ -166,6 +172,31 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
     refreshParentSyncStatus: (projectId, waveId) =>
       parentSyncCoordinator.refreshParentSyncStatus(projectId, waveId),
     now,
+  });
+
+  const localLaunchOps = createLocalLaunchOps({
+    repo: deps.repo,
+    inFlightLaunch,
+    requireProjectRoot,
+    requireWorktreeRoot,
+    requireWave,
+    buildWaveDetail,
+    executor: deps.localWorktreeExecutor,
+    onMutation: hooks?.onMutation,
+    now,
+  });
+
+  const designDocWatchProjects = new Map<string, string>();
+  const designDocWatcher = createDesignDocWatcher({
+    debounceMs: deps.designDocWatchDebounceMs,
+    now,
+    onDriftDetected: (event) => {
+      const projectId = designDocWatchProjects.get(event.waveId);
+      if (projectId) {
+        hooks?.onDesignDocDrift?.(projectId, event);
+        hooks?.onMutation?.(projectId, event.waveId, 'design_doc_drift_detected');
+      }
+    },
   });
 
   const cloudLaunchOps = createCloudLaunchOps({
@@ -307,6 +338,29 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
   const refreshParentSyncStatus = (projectId: string, waveId: string) =>
     parentSyncCoordinator.refreshParentSyncStatus(projectId, waveId);
 
+  const startDesignDocWatch = (projectId: string, waveId: string) => {
+    const repoPath = requireProjectRoot(projectId);
+    const wave = requireWave(projectId, waveId);
+    if (!wave.designDocPath) {
+      throw new AppError('DESIGN_DOC_PATH_MISSING', '当前波次未绑定设计文档路径。', 400);
+    }
+    designDocWatchProjects.set(wave.id, projectId);
+    return designDocWatcher.watchWave({
+      waveId: wave.id,
+      repoPath,
+      baseCommit: wave.baseCommit,
+      designDocPath: wave.designDocPath,
+      getTasks: () => deps.repo.listTasksByWave(wave.id),
+    });
+  };
+
+  const stopDesignDocWatch = (waveId: string) => {
+    designDocWatchProjects.delete(waveId);
+    return designDocWatcher.unwatchWave(waveId);
+  };
+
+  const getDesignDocWatchState = (waveId: string) => designDocWatcher.getState(waveId);
+
   return {
     createWave: waveCrudOps.createWave,
     listWaves: waveCrudOps.listWaves,
@@ -317,6 +371,7 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
     updateTaskStatus: waveCrudOps.updateTaskStatus,
     preflightWave: waveCrudOps.preflightWave,
     launchCloudTasks: cloudLaunchOps.launchCloudTasks,
+    launchLocalTasks: localLaunchOps.launchLocalTasks,
     verifyTask,
     startVerifyTask,
     dryRunMergeWave,
@@ -339,6 +394,13 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
     openCoordinatorSession,
     startSyncParentToSubBranches,
     refreshParentSyncStatus,
+    startDesignDocWatch,
+    stopDesignDocWatch,
+    getDesignDocWatchState,
+    closeDesignDocWatchers: () => {
+      designDocWatchProjects.clear();
+      designDocWatcher.close();
+    },
   };
 }
 

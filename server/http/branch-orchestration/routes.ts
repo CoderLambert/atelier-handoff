@@ -1,7 +1,7 @@
 /**
  * @file 注册并行分支编排工作台的运行时 HTTP 路由。
- * @implementation 提供波次 CRUD、Git Preflight 校验、任务卡编辑/状态流转、云端批量发射，以及 M3 单分支隔离验证、Dry-Run 预合并、Checkpoint 安全合并与回滚接口，全部经共享 Zod schema 严格校验。
- * @updated 2026-12-26T12:20:00+08:00
+ * @implementation 提供波次 CRUD、Git Preflight 校验、本地 worktree/云端批量发射、Dry-Run 预合并、Checkpoint 安全合并与回滚及设计文档增量规划接口，并将单任务路由委托至 task-routes.ts。
+ * @updated 2026-12-26T18:15:00-08:00
  */
 import { AppError } from '#shared/errors.js';
 import {
@@ -9,18 +9,13 @@ import {
   createWaveRequestSchema,
   dispatchDesignDocDeltaRequestSchema,
   dryRunMergeWaveRequestSchema,
-  feedbackTaskFailureRequestSchema,
   launchWaveCloudTasksRequestSchema,
+  launchWaveLocalTasksRequestSchema,
   mergeWaveRequestSchema,
   planDesignDocDiffRequestSchema,
   pollWaveCloudSessionsRequestSchema,
-  resolveCloudTaskApprovalRequestSchema,
   rollbackWaveMergeRequestSchema,
-  sendCloudTaskFollowUpRequestSchema,
-  syncCloudSessionRequestSchema,
-  updateTaskStatusRequestSchema,
   updateWaveStatusRequestSchema,
-  verifyBranchTaskRequestSchema,
 } from '#shared/branch-orchestration/index.js';
 import type {
   BranchOrchestrationService,
@@ -30,6 +25,7 @@ import { body } from '../body.js';
 import { withClientDisconnect } from '../disconnect.js';
 import { json } from '../response.js';
 import type { RouteHandler } from '../types.js';
+import { handleBranchTaskRoute } from './task-routes.js';
 
 function requireProjectId(url: URL): string {
   const projectId = url.searchParams.get('projectId')?.trim();
@@ -50,7 +46,6 @@ export function createBranchOrchestrationRoutes(
       return false;
     }
 
-    // GET /api/branch-orchestration/active-summary?projectId=...
     if (method === 'GET' && parts.length === 3 && parts[2] === 'active-summary') {
       const projectId = requireProjectId(url);
       if (options?.scheduler) {
@@ -66,7 +61,6 @@ export function createBranchOrchestrationRoutes(
       });
     }
 
-    // GET /api/branch-orchestration/actionable-events?projectId=...
     if (method === 'GET' && parts.length === 3 && parts[2] === 'actionable-events') {
       const projectId = requireProjectId(url);
       return json(res, {
@@ -79,38 +73,29 @@ export function createBranchOrchestrationRoutes(
       return false;
     }
 
-    // GET /api/branch-orchestration/waves?projectId=...
     if (method === 'GET' && parts.length === 3) {
       const projectId = requireProjectId(url);
       return json(res, { waves: service.listWaves(projectId) });
     }
 
-    // POST /api/branch-orchestration/waves
     if (method === 'POST' && parts.length === 3) {
       return withClientDisconnect(res, async () => {
         const input = createWaveRequestSchema.parse(await body(req, 512 * 1024));
-        const detail = await service.createWave(input);
-        return json(res, detail);
+        return json(res, await service.createWave(input));
       });
     }
 
     const waveId = parts[3];
     if (!waveId) return false;
 
-    // GET /api/branch-orchestration/waves/:waveId?projectId=...
     if (method === 'GET' && parts.length === 4) {
-      const projectId = requireProjectId(url);
-      return json(res, service.getWaveDetail(projectId, waveId));
+      return json(res, service.getWaveDetail(requireProjectId(url), waveId));
     }
 
-    // DELETE /api/branch-orchestration/waves/:waveId?projectId=...
     if (method === 'DELETE' && parts.length === 4) {
-      const projectId = requireProjectId(url);
-      const deleted = service.deleteWave(projectId, waveId);
-      return json(res, { deleted });
+      return json(res, { deleted: service.deleteWave(requireProjectId(url), waveId) });
     }
 
-    // PATCH /api/branch-orchestration/waves/:waveId/status?projectId=...
     if (method === 'PATCH' && parts.length === 5 && parts[4] === 'status') {
       return withClientDisconnect(res, async () => {
         const projectId = requireProjectId(url);
@@ -122,16 +107,12 @@ export function createBranchOrchestrationRoutes(
       });
     }
 
-    // POST /api/branch-orchestration/waves/:waveId/preflight?projectId=...
     if (method === 'POST' && parts.length === 5 && parts[4] === 'preflight') {
       return withClientDisconnect(res, async () => {
-        const projectId = requireProjectId(url);
-        const result = await service.preflightWave(projectId, waveId);
-        return json(res, result);
+        return json(res, await service.preflightWave(requireProjectId(url), waveId));
       });
     }
 
-    // POST /api/branch-orchestration/waves/:waveId/tasks?projectId=...
     if (method === 'POST' && parts.length === 5 && parts[4] === 'tasks') {
       return withClientDisconnect(res, async () => {
         const projectId = requireProjectId(url);
@@ -140,55 +121,22 @@ export function createBranchOrchestrationRoutes(
       });
     }
 
-    // PATCH /api/branch-orchestration/waves/:waveId/tasks/:taskId/status?projectId=...
-    if (method === 'PATCH' && parts.length === 7 && parts[4] === 'tasks' && parts[6] === 'status') {
-      const taskId = parts[5];
-      if (!taskId) return false;
-      return withClientDisconnect(res, async () => {
-        const projectId = requireProjectId(url);
-        const input = updateTaskStatusRequestSchema.parse(await body(req, 64 * 1024));
-        return json(res, service.updateTaskStatus(projectId, waveId, taskId, input.status));
-      });
-    }
-
-    // POST /api/branch-orchestration/waves/:waveId/tasks/:taskId/verify?projectId=...
-    if (method === 'POST' && parts.length === 7 && parts[4] === 'tasks' && parts[6] === 'verify') {
-      const taskId = parts[5];
-      if (!taskId) return false;
-      return withClientDisconnect(res, async (signal) => {
-        const projectId = requireProjectId(url);
-        const input = verifyBranchTaskRequestSchema.parse(await body(req, 64 * 1024));
-        return json(res, await service.verifyTask(projectId, waveId, taskId, input, signal));
-      });
-    }
-
-    // POST /api/branch-orchestration/waves/:waveId/tasks/:taskId/verify-start?projectId=...
-    if (
-      method === 'POST' &&
-      parts.length === 7 &&
-      parts[4] === 'tasks' &&
-      parts[6] === 'verify-start'
-    ) {
-      const taskId = parts[5];
-      if (!taskId) return false;
-      return withClientDisconnect(res, async () => {
-        const projectId = requireProjectId(url);
-        const input = verifyBranchTaskRequestSchema.parse(await body(req, 64 * 1024));
-        return json(res, service.startVerifyTask(projectId, waveId, taskId, input));
-      });
-    }
-
-    // POST /api/branch-orchestration/waves/:waveId/launch-cloud?projectId=...
     if (method === 'POST' && parts.length === 5 && parts[4] === 'launch-cloud') {
       return withClientDisconnect(res, async (signal) => {
         const projectId = requireProjectId(url);
         const input = launchWaveCloudTasksRequestSchema.parse(await body(req, 128 * 1024));
-        const response = await service.launchCloudTasks(projectId, waveId, input, signal);
-        return json(res, response);
+        return json(res, await service.launchCloudTasks(projectId, waveId, input, signal));
       });
     }
 
-    // POST /api/branch-orchestration/waves/:waveId/dry-run-merge?projectId=...
+    if (method === 'POST' && parts.length === 5 && parts[4] === 'launch-local') {
+      return withClientDisconnect(res, async (signal) => {
+        const projectId = requireProjectId(url);
+        const input = launchWaveLocalTasksRequestSchema.parse(await body(req, 128 * 1024));
+        return json(res, await service.launchLocalTasks(projectId, waveId, input, signal));
+      });
+    }
+
     if (method === 'POST' && parts.length === 5 && parts[4] === 'dry-run-merge') {
       return withClientDisconnect(res, async (signal) => {
         const projectId = requireProjectId(url);
@@ -197,7 +145,6 @@ export function createBranchOrchestrationRoutes(
       });
     }
 
-    // POST /api/branch-orchestration/waves/:waveId/dry-run-merge-start?projectId=...
     if (method === 'POST' && parts.length === 5 && parts[4] === 'dry-run-merge-start') {
       return withClientDisconnect(res, async () => {
         const projectId = requireProjectId(url);
@@ -206,7 +153,6 @@ export function createBranchOrchestrationRoutes(
       });
     }
 
-    // POST /api/branch-orchestration/waves/:waveId/merge?projectId=...
     if (method === 'POST' && parts.length === 5 && parts[4] === 'merge') {
       return withClientDisconnect(res, async (signal) => {
         const projectId = requireProjectId(url);
@@ -215,7 +161,6 @@ export function createBranchOrchestrationRoutes(
       });
     }
 
-    // POST /api/branch-orchestration/waves/:waveId/rollback?projectId=...
     if (method === 'POST' && parts.length === 5 && parts[4] === 'rollback') {
       return withClientDisconnect(res, async () => {
         const projectId = requireProjectId(url);
@@ -224,7 +169,6 @@ export function createBranchOrchestrationRoutes(
       });
     }
 
-    // POST /api/branch-orchestration/waves/:waveId/poll-cloud?projectId=...
     if (method === 'POST' && parts.length === 5 && parts[4] === 'poll-cloud') {
       return withClientDisconnect(res, async (signal) => {
         const projectId = requireProjectId(url);
@@ -233,61 +177,6 @@ export function createBranchOrchestrationRoutes(
       });
     }
 
-    // POST /api/branch-orchestration/waves/:waveId/tasks/:taskId/follow-up?projectId=...
-    if (
-      method === 'POST' &&
-      parts.length === 7 &&
-      parts[4] === 'tasks' &&
-      parts[6] === 'follow-up'
-    ) {
-      const taskId = parts[5];
-      if (!taskId) return false;
-      return withClientDisconnect(res, async (signal) => {
-        const projectId = requireProjectId(url);
-        const input = sendCloudTaskFollowUpRequestSchema.parse(await body(req, 128 * 1024));
-        return json(res, await service.sendTaskFollowUp(projectId, waveId, taskId, input, signal));
-      });
-    }
-
-    // POST /api/branch-orchestration/waves/:waveId/tasks/:taskId/feedback-failure?projectId=...
-    if (
-      method === 'POST' &&
-      parts.length === 7 &&
-      parts[4] === 'tasks' &&
-      parts[6] === 'feedback-failure'
-    ) {
-      const taskId = parts[5];
-      if (!taskId) return false;
-      return withClientDisconnect(res, async (signal) => {
-        const projectId = requireProjectId(url);
-        const input = feedbackTaskFailureRequestSchema.parse(await body(req, 256 * 1024));
-        return json(
-          res,
-          await service.feedbackTaskFailure(projectId, waveId, taskId, input, signal),
-        );
-      });
-    }
-
-    // POST /api/branch-orchestration/waves/:waveId/tasks/:taskId/approval?projectId=...
-    if (
-      method === 'POST' &&
-      parts.length === 7 &&
-      parts[4] === 'tasks' &&
-      parts[6] === 'approval'
-    ) {
-      const taskId = parts[5];
-      if (!taskId) return false;
-      return withClientDisconnect(res, async (signal) => {
-        const projectId = requireProjectId(url);
-        const input = resolveCloudTaskApprovalRequestSchema.parse(await body(req, 64 * 1024));
-        return json(
-          res,
-          await service.resolveTaskApproval(projectId, waveId, taskId, input, signal),
-        );
-      });
-    }
-
-    // POST /api/branch-orchestration/waves/:waveId/design-doc-diff?projectId=...
     if (method === 'POST' && parts.length === 5 && parts[4] === 'design-doc-diff') {
       return withClientDisconnect(res, async (signal) => {
         const projectId = requireProjectId(url);
@@ -296,7 +185,6 @@ export function createBranchOrchestrationRoutes(
       });
     }
 
-    // POST /api/branch-orchestration/waves/:waveId/dispatch-doc-delta?projectId=...
     if (method === 'POST' && parts.length === 5 && parts[4] === 'dispatch-doc-delta') {
       return withClientDisconnect(res, async (signal) => {
         const projectId = requireProjectId(url);
@@ -305,44 +193,19 @@ export function createBranchOrchestrationRoutes(
       });
     }
 
-    // POST /api/branch-orchestration/waves/:waveId/cleanup-merged?projectId=...
     if (method === 'POST' && parts.length === 5 && parts[4] === 'cleanup-merged') {
-      const projectId = requireProjectId(url);
-      return json(res, service.cleanupMergedTasks(projectId, waveId));
+      return json(res, service.cleanupMergedTasks(requireProjectId(url), waveId));
     }
 
-    // POST /api/branch-orchestration/waves/:waveId/tasks/:taskId/close?projectId=...
-    if (method === 'POST' && parts.length === 7 && parts[4] === 'tasks' && parts[6] === 'close') {
-      const taskId = parts[5];
-      if (!taskId) return false;
-      const projectId = requireProjectId(url);
-      return json(res, service.closeTask(projectId, waveId, taskId));
-    }
-
-    // POST /api/branch-orchestration/waves/:waveId/tasks/:taskId/reopen?projectId=...
-    if (method === 'POST' && parts.length === 7 && parts[4] === 'tasks' && parts[6] === 'reopen') {
-      const taskId = parts[5];
-      if (!taskId) return false;
-      const projectId = requireProjectId(url);
-      return json(res, service.reopenTask(projectId, waveId, taskId));
-    }
-
-    // PATCH /api/branch-orchestration/waves/:waveId/tasks/:taskId/cloud-session?projectId=...
-    if (
-      method === 'PATCH' &&
-      parts.length === 7 &&
-      parts[4] === 'tasks' &&
-      parts[6] === 'cloud-session'
-    ) {
-      const taskId = parts[5];
-      if (!taskId) return false;
-      return withClientDisconnect(res, async () => {
-        const projectId = requireProjectId(url);
-        const input = syncCloudSessionRequestSchema.parse(await body(req, 16 * 1024));
-        return json(res, service.syncTaskCloudSession(projectId, waveId, taskId, input));
-      });
-    }
-
-    return false;
+    return handleBranchTaskRoute({
+      service,
+      requireProjectId,
+      req,
+      res,
+      method,
+      parts,
+      url,
+      waveId,
+    });
   };
 }

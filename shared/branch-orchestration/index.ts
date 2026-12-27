@@ -24,6 +24,10 @@ export {
   waveTimelineCategorySchema,
   waveTimelineActorSchema,
   waveTimelineEventSchema,
+  SUPPORTED_CLOUD_PROVIDER_IDS,
+  supportedCloudProviderIdSchema,
+  designDocWatchEventSchema,
+  designDocWatchStateSchema,
 } from './types.js';
 export type {
   ExecutorKind,
@@ -46,6 +50,9 @@ export type {
   WaveTimelineCategory,
   WaveTimelineActor,
   WaveTimelineEvent,
+  SupportedCloudProviderId,
+  DesignDocWatchEvent,
+  DesignDocWatchState,
 } from './types.js';
 
 export {
@@ -105,6 +112,9 @@ export {
   openCoordinatorSessionResponseSchema,
   startSyncParentRequestSchema,
   startSyncParentResponseSchema,
+  launchWaveLocalTasksRequestSchema,
+  launchLocalTaskResultItemSchema,
+  launchWaveLocalTasksResponseSchema,
 } from './api.js';
 export type {
   CreateBranchTaskInput,
@@ -163,6 +173,9 @@ export type {
   OpenCoordinatorSessionResponse,
   StartSyncParentRequest,
   StartSyncParentResponse,
+  LaunchWaveLocalTasksRequest,
+  LaunchLocalTaskResultItem,
+  LaunchWaveLocalTasksResponse,
 } from './api.js';
 
 export {

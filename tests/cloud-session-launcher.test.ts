@@ -14,6 +14,8 @@ import {
   desktopBrowserProtocolVersion,
 } from '../shared/desktop/browser.js';
 import {
+  claudeWebProvider,
+  cloudSessionProviders,
   geminiWebProvider,
   launchCloudSession,
   launchCloudSessionBatch,
@@ -1308,5 +1310,26 @@ describe('task mode post-click verification (strict verify-before-operate)', () 
       driver,
     );
     assert.equal(res.status, 'prefilled');
+  });
+});
+
+describe('claude-web provider URL classification and registry', () => {
+  test('registers claude-web alongside gemini-web and classifies auth walls vs session URLs', () => {
+    assert.equal(cloudSessionProviders.get('claude-web'), claudeWebProvider);
+    assert.equal(claudeWebProvider.entryUrl, 'https://claude.ai/new');
+    assert.deepEqual(claudeWebProvider.writeOrigins, ['https://claude.ai']);
+    assert.equal(claudeWebProvider.isAuthWallUrl('https://claude.ai/login'), true);
+    assert.equal(
+      claudeWebProvider.isAuthWallUrl('https://accounts.google.com/o/oauth2/auth'),
+      true,
+    );
+    assert.equal(claudeWebProvider.isAuthWallUrl('https://claude.ai/new'), false);
+    assert.equal(claudeWebProvider.extractSessionUrl('https://claude.ai/new'), undefined);
+    assert.equal(
+      claudeWebProvider.extractSessionUrl(
+        'https://claude.ai/chat/7c9e6679-7425-40de-944b-e07fc1f90ae7',
+      ),
+      'https://claude.ai/chat/7c9e6679-7425-40de-944b-e07fc1f90ae7',
+    );
   });
 });

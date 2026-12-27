@@ -546,3 +546,28 @@ export const startSyncParentResponseSchema = z.looseObject({
   detail: branchWaveDetailSchema,
 });
 export type StartSyncParentResponse = z.infer<typeof startSyncParentResponseSchema>;
+
+export const launchWaveLocalTasksRequestSchema = z.strictObject({
+  taskIds: z.array(z.string().trim().min(1)).max(16).optional(),
+  baseRef: z.string().trim().min(1).max(255).optional(),
+  createBranchIfMissing: z.boolean().default(true),
+  linkNodeModules: z.boolean().default(true),
+});
+export type LaunchWaveLocalTasksRequest = z.infer<typeof launchWaveLocalTasksRequestSchema>;
+
+export const launchLocalTaskResultItemSchema = z.looseObject({
+  taskId: z.string().min(1),
+  branchName: z.string().min(1),
+  status: z.enum(['launched', 'reused', 'failed']),
+  worktreeId: z.string().min(1).optional(),
+  worktreePath: z.string().min(1).optional(),
+  baseCommit: z.string().min(7).max(64).optional(),
+  error: z.string().optional(),
+});
+export type LaunchLocalTaskResultItem = z.infer<typeof launchLocalTaskResultItemSchema>;
+
+export const launchWaveLocalTasksResponseSchema = z.looseObject({
+  results: z.array(launchLocalTaskResultItemSchema),
+  detail: branchWaveDetailSchema,
+});
+export type LaunchWaveLocalTasksResponse = z.infer<typeof launchWaveLocalTasksResponseSchema>;

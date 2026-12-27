@@ -20,6 +20,8 @@ import type {
   CloudSessionBrowserDriver,
   LaunchCloudSessionRequest,
 } from '#server/modules/cloud-sessions/index.js';
+import type { DesignDocWatchEvent } from '#shared/branch-orchestration/index.js';
+import type { LocalWorktreeExecutor } from './local/types.js';
 import type { CoordinatorSessionAdapter } from './wave/coordinator-session.js';
 
 export const LAUNCHABLE_CLOUD_TASK_STATUSES: ReadonlySet<BranchTaskStatus> = new Set([
@@ -34,6 +36,8 @@ export interface BranchOrchestrationServiceDeps {
   readonly repo: Omit<BranchOrchestrationRepository, 'listActiveWaves'>;
   readonly logStreams?: LogStreamService;
   readonly coordinatorSessionAdapter?: CoordinatorSessionAdapter;
+  readonly localWorktreeExecutor?: LocalWorktreeExecutor;
+  readonly designDocWatchDebounceMs?: number;
   readonly resolveProjectRoot: (projectId: string) => string | null;
   readonly resolveWorktreeRoot?: () => string;
   readonly resolveBaseCommit?: (repoPath: string, parentBranch: string) => Promise<string>;
@@ -57,6 +61,7 @@ export interface BranchOrchestrationServiceDeps {
     readonly onHeavyOpStart?: (projectId: string) => void;
     readonly onHeavyOpEnd?: (projectId: string) => void;
     readonly onMutation?: (projectId: string, waveId: string, reason: string) => void;
+    readonly onDesignDocDrift?: (projectId: string, event: DesignDocWatchEvent) => void;
   };
   readonly nowMs?: () => number;
   readonly now?: () => string;

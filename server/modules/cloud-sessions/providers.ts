@@ -3,24 +3,10 @@
  * @implementation 通过无障碍角色语义定位输入区与发送按钮，避免依赖脆弱的混淆 CSS 选择器，并识别登录重定向与会话持久化 URL。
  * @updated 2026-12-25T18:35:00-08:00
  */
-import type { DesktopBrowserSnapshotFind } from '#shared/desktop/browser.js';
+import { claudeWebProvider } from './providers/claude-web.js';
+import type { CloudSessionProvider } from './types.js';
 
-export interface CloudSessionProvider {
-  readonly id: string;
-  readonly displayName: string;
-  readonly entryUrl: string;
-  readonly writeOrigins: readonly string[];
-  readonly navigationOrigins: readonly string[];
-  readonly taskModeFindQueries?: readonly DesktopBrowserSnapshotFind[];
-  readonly taskModeInputPatterns?: readonly RegExp[];
-  readonly chatModeInputPatterns?: readonly RegExp[];
-  readonly inputFindQueries: readonly DesktopBrowserSnapshotFind[];
-  readonly sendButtonFindQueries: readonly DesktopBrowserSnapshotFind[];
-  readonly stopButtonFindQueries?: readonly DesktopBrowserSnapshotFind[];
-  readonly submitViaEnterFallback: boolean;
-  isAuthWallUrl(url: string): boolean;
-  extractSessionUrl(url: string): string | undefined;
-}
+export type { CloudSessionProvider };
 
 const GEMINI_AUTH_HOST_PATTERNS = [/^accounts\.google\.com$/i, /^myaccount\.google\.com$/i];
 const GEMINI_AUTH_PATH_PATTERNS = [/\/signin\b/i, /\/ServiceLogin\b/i, /\/challenge\b/i];
@@ -93,8 +79,11 @@ export const geminiWebProvider: CloudSessionProvider = {
   },
 };
 
+export { claudeWebProvider };
+
 export const cloudSessionProviders: ReadonlyMap<string, CloudSessionProvider> = new Map([
   [geminiWebProvider.id, geminiWebProvider],
+  [claudeWebProvider.id, claudeWebProvider],
 ]);
 
 export function isOriginAllowed(rawUrl: string, allowedOrigins: readonly string[]): boolean {

@@ -4,6 +4,7 @@
  * @updated 2026-12-26T13:32:00Z
  */
 export {
+  claudeWebProvider,
   cloudSessionProviders,
   geminiWebProvider,
   isOriginAllowed,

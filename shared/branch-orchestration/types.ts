@@ -221,3 +221,27 @@ export const waveTimelineEventSchema = z.looseObject({
   createdAt: z.string(),
 });
 export type WaveTimelineEvent = z.infer<typeof waveTimelineEventSchema>;
+
+export const SUPPORTED_CLOUD_PROVIDER_IDS = ['gemini-web', 'claude-web'] as const;
+export const supportedCloudProviderIdSchema = z.enum(SUPPORTED_CLOUD_PROVIDER_IDS);
+export type SupportedCloudProviderId = z.infer<typeof supportedCloudProviderIdSchema>;
+
+export const designDocWatchEventSchema = z.looseObject({
+  waveId: z.string().min(1),
+  designDocPath: z.string().min(1),
+  hasChanges: z.boolean(),
+  diffSummary: z.string(),
+  diffExcerpt: z.string(),
+  affectedTaskIds: z.array(z.string()),
+  detectedAt: z.string().min(1),
+});
+export type DesignDocWatchEvent = z.infer<typeof designDocWatchEventSchema>;
+
+export const designDocWatchStateSchema = z.looseObject({
+  waveId: z.string().min(1),
+  designDocPath: z.string().min(1),
+  watching: z.boolean(),
+  lastCheckedAt: z.string().nullable(),
+  lastEvent: designDocWatchEventSchema.nullable(),
+});
+export type DesignDocWatchState = z.infer<typeof designDocWatchStateSchema>;
