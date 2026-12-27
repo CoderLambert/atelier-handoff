@@ -1,7 +1,7 @@
 /**
  * @file AST 规则客户端纯函数单元测试：覆盖 SSE 分片解析、InlineDiffPreview 归约、偏好合并与 Before/After 校验。
  * @implementation 使用 Node 内置 test/assert 运行，零 DOM 与外部网络依赖。
- * @updated 2026-12-27T13:12:00-08:00
+ * @updated 2026-12-27T13:18:00-08:00
  */
 import assert from 'node:assert/strict';
 import { classifyTestOutputLine, tokenizeAstSnippet } from './ast-syntax-highlight.js';
@@ -18,6 +18,7 @@ import {
   createEmptyRuleBuilderDraft,
   formatEscalatedFixQuote,
   mergeRulesWithPreferences,
+  splitExamples,
   validateAstRuleBuilderInput,
 } from './ast-rules-state.js';
 import { lineColToOffset } from '../code-viewer/useAstInlineFix.js';
@@ -235,6 +236,7 @@ describe('validateAstRuleBuilderInput', () => {
       severity: 'error',
       message: 'Remove debugger',
       beforeCode: 'debugger;',
+      afterCode: 'retainedReplacement()',
       removeMatch: true,
       invalidExamplesText: 'debugger;',
     });
@@ -376,4 +378,9 @@ it('classifyTestOutputLine classifies ast-grep test pass/fail/meta lines and YAM
   assert.ok(yamlTokens.some((tok) => tok.kind === 'key' && tok.text === 'pattern'));
   assert.ok(yamlTokens.some((tok) => tok.kind === 'func' && tok.text === 'debug'));
   assert.ok(yamlTokens.some((tok) => tok.kind === 'metavar' && tok.text === '$$$A'));
+});
+
+it('splitExamples handles CRLF, whitespace blank lines, --- separators, and clamps to 5', () => {
+  const input = 'a()\r\n   \r\nb()\r\n---\r\nc()\n\nd()\n\ne()\n\nf()';
+  assert.deepEqual(splitExamples(input), ['a()', 'b()', 'c()', 'd()', 'e()']);
 });

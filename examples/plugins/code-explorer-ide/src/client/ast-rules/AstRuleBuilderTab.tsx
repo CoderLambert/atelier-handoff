@@ -1,7 +1,7 @@
 /**
  * @file AST Before/After 造规则双栏工作区组件（左侧高亮编辑 + 右侧实时改写与影响面预览）。
  * @implementation 左侧提供紧凑元信息、实时语法高亮 Before/After（含删除命中代码 fix:'' 模式）与错误/正确高亮示例编辑；右侧常驻展示测试状态、修改过期提示、Before→After 示例改写预览、YAML 定义、测试日志与工作区命中样本。
- * @updated 2026-12-27T13:10:00-08:00
+ * @updated 2026-12-27T13:18:00-08:00
  */
 import { useMemo, useState, type Dispatch, type SetStateAction } from 'react';
 import {
@@ -20,7 +20,7 @@ import type { PluginMessageKey } from '../i18n';
 import { AST_RULES_BLAST_RADIUS_THRESHOLD } from '../runtime/ast-fix-client';
 import { AstCodeBlock } from './AstCodeBlock';
 import { AstCodeEditor } from './AstCodeEditor';
-import { AST_RULE_LANGUAGES, type AstRuleBuilderDraft } from './ast-rules-state';
+import { AST_RULE_LANGUAGES, splitExamples, type AstRuleBuilderDraft } from './ast-rules-state';
 import { classifyTestOutputLine } from './ast-syntax-highlight';
 
 export interface AstRuleBuilderTabProps {
@@ -45,13 +45,6 @@ const LANGUAGE_SHORT_LABELS: Readonly<Record<AstRuleLanguage, string>> = {
   html: 'HTML',
 };
 
-function countExampleBlocks(raw: string): number {
-  return raw
-    .split(/\r?\n\s*\r?\n/u)
-    .map((item) => item.trim())
-    .filter(Boolean).length;
-}
-
 export function AstRuleBuilderTab({
   draft,
   setDraft,
@@ -67,11 +60,11 @@ export function AstRuleBuilderTab({
   const [exampleTab, setExampleTab] = useState<'invalid' | 'valid'>('invalid');
 
   const invalidCount = useMemo(
-    () => countExampleBlocks(draft.invalidExamplesText),
+    () => splitExamples(draft.invalidExamplesText).length,
     [draft.invalidExamplesText],
   );
   const validCount = useMemo(
-    () => countExampleBlocks(draft.validExamplesText),
+    () => splitExamples(draft.validExamplesText).length,
     [draft.validExamplesText],
   );
   const testOutputLines = useMemo(
@@ -185,7 +178,6 @@ export function AstRuleBuilderTab({
                 setDraft((prev) => ({
                   ...prev,
                   removeMatch: !prev.removeMatch,
-                  afterCode: !prev.removeMatch ? '' : prev.afterCode,
                 }))
               }
             >
@@ -219,6 +211,12 @@ export function AstRuleBuilderTab({
               className="ce-ast-example-tabs"
               role="tablist"
               aria-label={t('astRules.testExamplesSection')}
+              onKeyDown={(ev) => {
+                if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') {
+                  ev.preventDefault();
+                  setExampleTab((prev) => (prev === 'invalid' ? 'valid' : 'invalid'));
+                }
+              }}
             >
               <button
                 type="button"

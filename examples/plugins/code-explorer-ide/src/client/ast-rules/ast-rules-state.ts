@@ -1,7 +1,7 @@
 /**
  * @file AST 规则管理弹窗与行内 AI 修复预览的纯状态归约与校验辅助函数。
  * @implementation 零 React/DOM/Node 依赖，提供 SSE 事件到 AtelierInlineDiffPreview 的纯转换、规则目录与本地偏好合并、Before/After 表单校验（含 removeMatch 删除模式）及聊天引用升级格式化。
- * @updated 2026-12-27T13:10:00-08:00
+ * @updated 2026-12-27T13:18:00-08:00
  */
 import type { AtelierInlineDiffPreview, LspDiagnostic } from '@atelier/plugin-sdk';
 import type {
@@ -181,12 +181,14 @@ export function mergeRulesWithPreferences(
   });
 }
 
-function splitExamples(raw: string): string[] {
+export const AST_RULE_MAX_EXAMPLES = 5;
+
+export function splitExamples(raw: string): string[] {
   return raw
-    .split(/\n-{3,}\n|\n\n+/u)
+    .split(/\r?\n-{3,}\r?\n|\r?\n\s*\r?\n/u)
     .map((block) => block.trim())
     .filter(Boolean)
-    .slice(0, 5);
+    .slice(0, AST_RULE_MAX_EXAMPLES);
 }
 
 export function validateAstRuleBuilderInput(
@@ -215,7 +217,7 @@ export function validateAstRuleBuilderInput(
       severity: draft.severity,
       message,
       beforeCode,
-      ...(afterCode ? { afterCode } : draft.removeMatch ? { removeMatch: true } : {}),
+      ...(draft.removeMatch ? { removeMatch: true } : afterCode ? { afterCode } : {}),
       validExamples: splitExamples(draft.validExamplesText),
       invalidExamples: splitExamples(draft.invalidExamplesText),
     },

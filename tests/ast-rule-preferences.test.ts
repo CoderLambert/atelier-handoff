@@ -1,7 +1,7 @@
 /**
  * @file 验证 SQLite 迁移 0034、AST 规则本地偏好仓储、Before/After 造规则预览（含 Blast Radius 预警）与 REST 路由。
  * @implementation 使用隔离临时目录、内存/文件 SQLite 与内置 ast-grep 二进制覆盖幂等迁移、CRUD 隔离、无副作用预览与参数校验。
- * @updated 2026-12-27T13:12:00-08:00
+ * @updated 2026-12-27T13:18:00-08:00
  */
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
@@ -22,6 +22,7 @@ import { applyAstRulePreferences } from '../server/db/migrations/apply-ast-rule-
 import { Store } from '../server/store.js';
 import {
   buildAstRuleYamlFromBeforeAfter,
+  parseAstRuleYamlDocuments,
   previewAstRule,
 } from '../server/modules/ast-rules/index.js';
 import { createAstRulesRoutes } from '../server/http/ast-rules/routes.js';
@@ -260,6 +261,48 @@ test('previewAstRule runs bundled ast-grep test & blast radius scan without muta
     assert.equal(delParsed.exampleResults[1]?.changed, true);
     assert.equal(delParsed.exampleResults[1]?.after?.includes('debugger'), false);
     assert.equal(delParsed.exampleResults[1]?.after?.includes('return true;'), true);
+
+    // removeMatch takes precedence over retained afterCode
+    const removePrecedenceYaml = buildAstRuleYamlFromBeforeAfter({
+      id: 'no-debugger',
+      language: 'tsx',
+      severity: 'error',
+      message: 'Remove debugger',
+      beforeCode: 'debugger;',
+      afterCode: 'retained()',
+      removeMatch: true,
+      validExamples: [],
+      invalidExamples: [],
+    });
+    assert.equal((parse(removePrecedenceYaml) as Record<string, unknown>).fix, '');
+
+    // Object-form FixConfig in YAML does not break rule catalog loading
+    const objFixDocs = parseAstRuleYamlDocuments(
+      'id: obj-fix-rule\nlanguage: typescript\nseverity: warning\nmessage: Rewrite\nrule:\n  pattern: foo($A)\nfix:\n  template: bar($A)\n',
+      'rules/obj-fix.yml',
+    );
+    assert.equal(objFixDocs.length, 1);
+    assert.equal(objFixDocs[0]?.summary.ruleFix, undefined);
+
+    // No-fix rule returns matched: true, after: null; unmatched example returns matched: false
+    const noFixPreview = await previewAstRule({
+      projectRoot,
+      request: {
+        id: 'flag-eval',
+        language: 'typescript',
+        severity: 'error',
+        message: 'Disallow eval',
+        beforeCode: 'eval($A)',
+        validExamples: ['safe(1);'],
+        invalidExamples: ['eval(x);', 'notEval(x);'],
+      },
+    });
+    const noFixParsed = astRulePreviewResponseSchema.parse(noFixPreview);
+    assert.equal(noFixParsed.exampleResults.length, 2);
+    assert.equal(noFixParsed.exampleResults[0]?.matched, true);
+    assert.equal(noFixParsed.exampleResults[0]?.after, null);
+    assert.equal(noFixParsed.exampleResults[1]?.matched, false);
+    assert.equal(noFixParsed.exampleResults[1]?.changed, false);
 
     // Strictly verify projectRoot was NOT mutated
     assert.equal(existsSync(join(projectRoot, '.atelier')), false);
