@@ -3,10 +3,14 @@
  * @implementation 在已校验会话下收发附件，负责流式响应及文档预览的断连和临时目录清理。
  * @updated 2026-11-27T21:25:00+08:00
  */
-import { createReadStream } from 'node:fs';
-import { lstat, mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
+import {
+  createTempDirectory,
+  openFileReadStream,
+  rmWithRetry,
+  statFileEntry,
+} from '#server/infra/platform/fs-safe.js';
 import { z } from 'zod';
 import { isDocumentAttachmentMime } from '#shared/sessions/document-attachments.js';
 import { AppError } from '#shared/errors.js';
@@ -39,7 +43,7 @@ export function createAttachmentRoutes({
       const { attachment, path } = files.attachmentFile(attachmentId, id);
       const document = isDocumentAttachmentMime(attachment.mime);
       if (parts[5] === 'document-preview' && document) {
-        const temporary = await mkdtemp(join(directory, 'attachment-preview-'));
+        const temporary = await createTempDirectory(join(directory, 'attachment-preview-'));
         const abort = new AbortController();
         const disconnect = () => abort.abort();
         res.once('close', disconnect);
@@ -54,7 +58,7 @@ export function createAttachmentRoutes({
           return json(res, { text: preview });
         } finally {
           res.removeListener('close', disconnect);
-          await rm(temporary, { recursive: true, force: true });
+          await rmWithRetry(temporary, { recursive: true, force: true });
         }
       }
       if (parts[5] === 'download' || parts[5] === 'content') {
@@ -64,7 +68,7 @@ export function createAttachmentRoutes({
           const { bytes } = await files.attachmentContent(attachment.id, id);
           return json(res, { text: bytes.toString('utf8') });
         }
-        const metadata = await lstat(path);
+        const metadata = await statFileEntry(path);
         if (!metadata.isFile() || metadata.size !== attachment.size)
           throw new AppError('ATTACHMENT_UNAVAILABLE', '附件原件不可用。', 404);
         files.attachmentFile(attachment.id, id);
@@ -78,7 +82,7 @@ export function createAttachmentRoutes({
               }
             : {}),
         });
-        await pipeline(createReadStream(path), res);
+        await pipeline(openFileReadStream(path), res);
         return true;
       }
     }

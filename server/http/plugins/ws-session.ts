@@ -16,6 +16,7 @@ import type {
   PluginLifecycleService,
   PluginWorkerStreamHandle,
 } from '#server/modules/plugins/index.js';
+import { handlePluginStreamOpen } from './ws-stream-open.js';
 
 const WS_BUFFERED_HIGH_WATER_BYTES = PLUGIN_STREAM_WINDOW_BYTES * 2;
 const WS_BUFFERED_HARD_CAP_BYTES = PLUGIN_STREAM_WINDOW_BYTES * 4;
@@ -246,94 +247,20 @@ export function attachPluginWsSession(options: {
       return;
     }
     if (frame.type === 'stream.open') {
-      if (openStreams.has(frame.streamId) || pendingStreams.has(frame.streamId)) {
-        releaseBytes();
-        sendFrame({
-          type: 'stream.error',
-          streamId: frame.streamId,
-          error: {
-            code: 'PLUGIN_STREAM_DUPLICATE',
-            message: `流标识符 "${frame.streamId}" 已在使用中。`,
-          },
-        });
-        return;
-      }
-
-      const pendingEntry = { cancelled: false };
-      pendingStreams.set(frame.streamId, pendingEntry);
-      let openedSent = false;
-      let endedOrFailed = false;
-      const emitOpenedOnce = () => {
-        if (openedSent || endedOrFailed || pendingEntry.cancelled || closed) return;
-        openedSent = true;
-        sendFrame({ type: 'stream.opened', streamId: frame.streamId });
-      };
-
-      void workerHost
-        .openStream(
-          ticket.pluginId,
-          {
-            streamId: frame.streamId,
-            method: frame.method,
-            params: frame.params,
-            projectId: ticket.projectId,
-          },
-          {
-            onOpened: emitOpenedOnce,
-            onChunk: (data, chunkBytes) => {
-              if (pendingEntry.cancelled || closed) return;
-              emitOpenedOnce();
-              sendFrame({
-                type: 'stream.chunk',
-                streamId: frame.streamId,
-                data,
-                bytes: chunkBytes,
-              });
-            },
-            onEnd: (result) => {
-              pendingStreams.delete(frame.streamId);
-              deferredAcks.delete(frame.streamId);
-              endedOrFailed = true;
-              openStreams.delete(frame.streamId);
-              if (pendingEntry.cancelled || closed) return;
-              emitOpenedOnce();
-              sendFrame({ type: 'stream.end', streamId: frame.streamId, result });
-            },
-            onError: (error) => {
-              pendingStreams.delete(frame.streamId);
-              deferredAcks.delete(frame.streamId);
-              endedOrFailed = true;
-              openStreams.delete(frame.streamId);
-              if (pendingEntry.cancelled || closed) return;
-              sendFrame({ type: 'stream.error', streamId: frame.streamId, error });
-            },
-          },
-        )
-        .then((handle) => {
-          pendingStreams.delete(frame.streamId);
-          if (closed || pendingEntry.cancelled) {
-            handle.cancel();
-            return;
-          }
-          if (!endedOrFailed) {
-            openStreams.set(frame.streamId, handle);
-            emitOpenedOnce();
-          }
-        })
-        .catch((error: unknown) => {
-          pendingStreams.delete(frame.streamId);
-          deferredAcks.delete(frame.streamId);
-          if (closed || pendingEntry.cancelled) return;
-          sendFrame({
-            type: 'stream.error',
-            streamId: frame.streamId,
-            error: {
-              code: error instanceof AppError ? error.code : 'PLUGIN_STREAM_OPEN_FAILED',
-              message: error instanceof Error ? error.message : '打开插件流失败。',
-            },
-          });
-        })
-        .finally(releaseBytes);
+      handlePluginStreamOpen({
+        workerHost,
+        pluginId: ticket.pluginId,
+        projectId: ticket.projectId,
+        streamId: frame.streamId,
+        method: frame.method,
+        params: frame.params,
+        openStreams,
+        pendingStreams,
+        deferredAcks,
+        isClosed: () => closed,
+        sendFrame,
+        releaseBytes,
+      });
     }
   });
 }

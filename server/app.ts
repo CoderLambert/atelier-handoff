@@ -1,18 +1,9 @@
 /**
  * @file 组装 Atelier 运行时并注册 HTTP 领域路由。
- * @implementation 装配运行时用例及存储，透传本机自动化令牌，协调请求、连接和关停。开发重启前检查写请求、活动终端和运行，并预留关停状态。
- * @updated 2026-12-26T07:32:00-06:00
+ * @implementation 委托 core-services 装配核心依赖，透传本机自动化令牌，协调请求、连接和关停。开发重启前检查写请求、活动终端和运行，并预留关停状态。
+ * @updated 2026-12-27T04:14:00-06:00
  */
 import { randomBytes } from 'node:crypto';
-import { realpath } from 'node:fs/promises';
-import { type Run } from '../shared/types.js';
-import { AgentRunner } from './modules/runs/runner/agent-runner.js';
-import { AgentProfiles } from './infra/agent/profiles.js';
-import { FileRecords } from './infra/attachments/artifacts.js';
-import { desktopBrowserEnabled } from './infra/desktop/browser.js';
-import { DesktopBrowserAccess } from './infra/desktop/browser-access.js';
-import { McpSessions } from './infra/skills/extension-mcp.js';
-import { ProjectExtensions } from './infra/skills/extensions.js';
 import { createPluginWsUpgradeRoute } from './http/plugins/ws-transport.js';
 import { createProjectRoutes } from './http/projects/routes.js';
 import { createRequestHandler } from './http/request-handler.js';
@@ -21,42 +12,27 @@ import { buildRuntimeRoutes } from './http/runtime-routes.js';
 import { createRuntimeHttpServer } from './http/server.js';
 import { validateTerminalUpgrade } from './http/terminal/upgrade.js';
 import { registerUpgradeDispatcher } from './http/upgrade-dispatcher.js';
-import { MessageQueue, createRunControls } from './modules/runs/index.js';
-import { createExecutionSlots } from './modules/runs/execution-slots.js';
-import { CommitAnalysisSessions, DevelopmentWorktrees } from './modules/git/index.js';
+import { createRunControls } from './modules/runs/index.js';
 import { createProjectService } from './modules/projects/service.js';
 import {
-  SessionForks,
   createGetSessionSnapshot,
   createSessionAttachments,
   createSessionLifecycle,
-  createSessionOperations,
-  forkSessionTranscriptForRun,
 } from './modules/sessions/index.js';
-import { createAdvisorService } from './modules/advisors/index.js';
-import { createSkillScope } from './modules/skills/scope.js';
-import { TerminalManager, defaultQuickCommandsStore } from './modules/terminal/index.js';
 import { createTerminalUpgradeRoute } from '#server/http/terminal/ws-transport.js';
-import { PermissionService } from './infra/agent/permissions.js';
 import { pickProjectDirectory } from './infra/attachments/project-picker.js';
-import { createRuntimeGateway } from './runtime/gateway-runtime.js';
-import { createLspRuntime } from './runtime/lsp-runtime.js';
 import { createSessionDeletionRuntime } from './runtime/session-deletion-runtime.js';
 import { createAppLifecycle } from './runtime/app-shutdown.js';
 import { createBranchOrchestrationRuntime } from './runtime/branch-orchestration-runtime.js';
 import { createTicketRuntime } from './runtime/ticket-runtime.js';
 import { createMessageRuntime } from './runtime/message-runtime.js';
 import { createTelegramRuntime } from './runtime/telegram-runtime.js';
+import { createCoreRuntimeServices } from './runtime/core-services.js';
 import type { CreateAppOptions } from './runtime/types.js';
-import { createSchedulesRuntime } from './modules/schedules/index.js';
-import { SkillInheritance } from './infra/skills/inheritance.js';
 import { Store } from './store.js';
 import { getPlatformCapabilities } from './infra/platform/capabilities.js';
-import {
-  createWorkbenchPluginRuntime,
-  registerBuiltinPluginLifecycleHooks,
-} from './runtime/plugin-hooks.js';
 import { shutdownTerminal } from './runtime/shutdown-terminal.js';
+
 export async function createApp(options: CreateAppOptions) {
   const desktopPaired = Boolean(options.desktopPairing);
   const platformCaps = getPlatformCapabilities();
@@ -65,107 +41,41 @@ export async function createApp(options: CreateAppOptions) {
   const isShuttingDown = () => shuttingDown;
   const store = new Store(options.data);
   store.recover();
-  const plugins = createWorkbenchPluginRuntime({
-    dataDir: options.data,
-    store,
-    publicSourceFetch: options.publicSourceFetch,
-  });
-  const lsp = createLspRuntime(store, options.data);
-  const messageQueue = new MessageQueue(store);
-  const mcpSessions = new McpSessions();
-  const commitAnalyses = new CommitAnalysisSessions();
   let scheduler: { wake(): void } | undefined;
-  const wakeQueue = () => scheduler?.wake();
-  const operations = createSessionOperations(store.repos.sessionDeletion.contains, wakeQueue);
-  const hasPending = messageQueue.hasPending.bind(messageQueue);
-  const execution = createExecutionSlots({
-    store,
-    directory: (session, scope): string => worktrees.directory(session, scope),
-    assertUnlocked: (path): void => worktrees.assertUnlocked(path),
-    hasPending,
-    usingForkSource: (id): boolean => forks.usingSource(id),
-  });
-  const worktrees = new DevelopmentWorktrees(store, await realpath(store.directory), {
-    inUse: execution.directoryInUse,
-    closeDirectory: (path) => mcpSessions.closeDirectory(path),
-    released: wakeQueue,
-  });
-  const forks = new SessionForks(store, undefined, hasPending, (session, scope) =>
-    worktrees.resolveSession(session, scope),
-  );
-  await forks.recover();
-  await worktrees.recover();
-  const verifyWorkspace = (run: Run) => worktrees.verifyRun(run);
-  const permissions = new PermissionService(store, options.permissionTtlMs, verifyWorkspace);
-  const files = new FileRecords(store);
-  const browserAccess = new DesktopBrowserAccess(
-    store,
-    () => desktopPaired && desktopBrowserEnabled(),
-  );
-  const extensions = new ProjectExtensions(store, desktopPaired);
-  extensions.assignLegacyProviders();
-  const agents = new AgentProfiles(store, extensions);
-  const inheritance = new SkillInheritance(store.skillInheritance);
-  const advisors = createAdvisorService();
-  const skills = createSkillScope({
-    store,
-    worktrees,
-    agents,
-    extensions,
-    inheritance,
-    nativeExecution,
-  });
-  const schedulesRuntime = createSchedulesRuntime({
-    store,
-    agents,
-    nativeExecution,
-    sameSessionRunning: execution.sameSessionRunning,
-    isShuttingDown,
-  });
-  const runner =
-    options.runnerFactory?.(store, permissions, files) ??
-    new AgentRunner(
-      store,
-      permissions,
-      files,
-      mcpSessions,
-      browserAccess,
-      verifyWorkspace,
-      (id) => (hasPending(id) ? wakeQueue() : undefined),
-      schedulesRuntime.mcpHost,
-      undefined,
-      forkSessionTranscriptForRun,
-    );
-  runner.pluginLifecycle = plugins.pluginLifecycle;
-  runner.pluginStorage = plugins.pluginStorage;
-  runner.pluginWorkerHost = plugins.externalPluginWorkerHost;
-  const csrfToken = randomBytes(32).toString('hex');
-  const gateway = createRuntimeGateway(store, runner, nativeExecution, options.magpie);
-  const terminals = new TerminalManager({
-    store,
-    worktrees,
-    supported: nativeExecution && platformCaps.supportsTerminal,
-    unavailableReason: !desktopPaired
-      ? 'desktop-required'
-      : !platformCaps.supportsTerminal
-        ? 'platform-unsupported'
-        : 'native-execution-disabled',
-    isSessionDeleting: operations.isDeleting,
-  });
-  Object.assign(runner, { terminals, lsp, quickCommands: defaultQuickCommandsStore });
-  const { syncDesktopPluginPolicies, pluginHostServices } = registerBuiltinPluginLifecycleHooks({
-    pluginLifecycle: plugins.pluginLifecycle,
-    terminals,
+  const {
+    plugins,
+    lsp,
+    messageQueue,
+    mcpSessions,
     commitAnalyses,
+    wakeQueue,
+    operations,
+    execution,
     worktrees,
-    schedules: schedulesRuntime.service,
-    dataDir: options.data,
-    projects: { getProject: (id) => store.get('projects', id) },
-    terminalSupported: nativeExecution && platformCaps.supportsTerminal,
-    workerHost: plugins.externalPluginWorkerHost,
+    forks,
+    permissions,
+    files,
+    browserAccess,
+    extensions,
+    agents,
+    inheritance,
+    advisors,
+    skills,
+    schedulesRuntime,
+    runner,
+    gateway,
+    terminals,
+    syncDesktopPluginPolicies,
+    pluginHostServices,
+  } = await createCoreRuntimeServices({
+    options,
+    store,
+    desktopPaired,
+    nativeExecution,
+    isShuttingDown,
+    getScheduler: () => scheduler,
   });
-  if (pluginHostServices)
-    plugins.bindSecretCleaner((id) => pluginHostServices.container.clearPluginCredentials(id));
+  const csrfToken = randomBytes(32).toString('hex');
   const { createRun, queue, queueScheduler, readQueue } = createMessageRuntime({
     store,
     worktrees,

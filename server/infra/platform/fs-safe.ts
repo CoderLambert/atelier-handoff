@@ -3,8 +3,18 @@
  * @implementation 屏蔽 Windows 缺失的 POSIX open flags 与 chmod 位语义，并提供 EBUSY/EPERM 重试与防符号链接读取。
  * @updated 2026-12-27T03:25:00-06:00
  */
-import { accessSync, chmodSync, constants, openSync, statSync } from 'node:fs';
-import { chmod, lstat, open, rename, rm, rmdir, type FileHandle } from 'node:fs/promises';
+import { accessSync, chmodSync, constants, createReadStream, openSync, statSync } from 'node:fs';
+import {
+  chmod,
+  lstat,
+  mkdtemp,
+  open,
+  realpath,
+  rename,
+  rm,
+  rmdir,
+  type FileHandle,
+} from 'node:fs/promises';
 import { extname } from 'node:path';
 import { isErrnoException } from '#shared/errors.js';
 
@@ -225,4 +235,20 @@ export async function readRegularFileNoFollow(
     platform: options?.platform,
   });
   return content ?? Buffer.alloc(0);
+}
+
+export async function resolveRealPathOrOriginal(targetPath: string): Promise<string> {
+  return realpath(targetPath).catch(() => targetPath);
+}
+
+export async function createTempDirectory(prefix: string): Promise<string> {
+  return mkdtemp(prefix);
+}
+
+export async function statFileEntry(targetPath: string) {
+  return lstat(targetPath);
+}
+
+export function openFileReadStream(targetPath: string) {
+  return createReadStream(targetPath);
 }
