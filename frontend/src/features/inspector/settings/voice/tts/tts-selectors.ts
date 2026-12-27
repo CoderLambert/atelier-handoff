@@ -10,10 +10,7 @@ import type {
   VoiceTtsVoicePreset,
 } from '@shared/types';
 import { translateDynamic } from '@/i18n';
-import {
-  mergeDiscoveredVoicePresets,
-  modelPresetsForTtsEngine,
-} from '@features/inspector/settings/voice-tts-options';
+import { mergeDiscoveredVoicePresets, modelPresetsForTtsEngine } from '../../voice-tts-options';
 
 export function buildTtsPresetOptions(
   engine: VoiceTtsEngine,

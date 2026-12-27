@@ -17,10 +17,7 @@ import {
   SelectValue,
 } from '@components/ui/select';
 import { useUiTranslation } from '@/i18n';
-import {
-  CUSTOM_STT_PROVIDER_VALUE,
-  filterVoiceSttProviders,
-} from '@features/inspector/voice-stt-options';
+import { CUSTOM_STT_PROVIDER_VALUE, filterVoiceSttProviders } from '../../../voice-stt-options';
 import type { VoiceSttDraft } from './stt-draft';
 
 export interface SttDetailsFieldsProps {

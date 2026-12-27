@@ -12,7 +12,7 @@ import type { DetectedTerminalProfile } from '../profiles.js';
 import type { TerminalAttachmentSession } from '../attachment-session.js';
 import type { TerminalInstance } from '../terminal-instance.js';
 
-export interface Ticket {
+export interface TerminalTicket {
   sessionId: string;
   terminalId: string;
   origin: string;

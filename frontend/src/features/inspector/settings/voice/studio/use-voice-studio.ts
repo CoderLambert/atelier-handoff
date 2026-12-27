@@ -16,7 +16,7 @@ import { useDeleteVoiceTtsPreset } from '@/use-query/settings/use-delete-voice-t
 import { useDesignVoiceTts } from '@/use-query/settings/use-design-voice-tts';
 import { useSaveVoiceTtsPreset } from '@/use-query/settings/use-save-voice-tts-preset';
 import { useUpdateAppConfig } from '@/use-query/settings/use-update-app-config';
-import { errorMessage } from '@features/inspector/shared';
+import { errorMessage } from '../../../shared';
 import { base64ToBlob, playVoicePreview, stopVoicePreview } from '../voice-preview';
 import type { VoiceFeedback } from '../types';
 import { DEFAULT_STUDIO_TEMPLATE, STUDIO_TEMPLATES, type StudioLanguage } from './studio-templates';

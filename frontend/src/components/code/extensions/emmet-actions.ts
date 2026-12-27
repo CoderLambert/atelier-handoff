@@ -441,9 +441,9 @@ function openInlineWrapInput(
   bar.style.gap = '6px';
   bar.style.padding = '6px 10px';
   bar.style.borderRadius = '8px';
-  bar.style.border = '1px solid var(--border, #d4d4d8)';
-  bar.style.background = 'var(--popover, var(--background, #ffffff))';
-  bar.style.color = 'var(--popover-foreground, var(--foreground, #18181b))';
+  bar.style.border = '1px solid var(--border)';
+  bar.style.background = 'var(--popover, var(--background))';
+  bar.style.color = 'var(--popover-foreground, var(--foreground))';
   bar.style.boxShadow = '0 6px 20px rgba(0,0,0,0.16)';
   bar.style.fontSize = '12px';
 
@@ -457,7 +457,7 @@ function openInlineWrapInput(
   input.style.width = '210px';
   input.style.padding = '3px 6px';
   input.style.borderRadius = '4px';
-  input.style.border = '1px solid var(--border, #d4d4d8)';
+  input.style.border = '1px solid var(--border)';
   input.style.background = 'transparent';
   input.style.color = 'inherit';
   input.style.outline = 'none';

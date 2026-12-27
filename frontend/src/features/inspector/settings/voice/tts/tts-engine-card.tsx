@@ -20,10 +20,7 @@ import {
   SelectValue,
 } from '@components/ui/select';
 import { useUiTranslation } from '@/i18n';
-import {
-  CUSTOM_TTS_PROVIDER_VALUE,
-  filterVoiceTtsProviders,
-} from '@features/inspector/settings/voice-tts-options';
+import { CUSTOM_TTS_PROVIDER_VALUE, filterVoiceTtsProviders } from '../../voice-tts-options';
 import { FeedbackBanner } from '../voice-feedback';
 import type { InlineFeedback } from '../types';
 import { ttsEngineLabelKey } from './tts-labels';

@@ -14,13 +14,13 @@ import type {
   PublicEntry as PublicEntryDto,
 } from '#shared/extensions/public-extensions.js';
 import { previewGithubSkill } from './github-skill.js';
-import type { PublicEntry } from './types.js';
+import type { SkillPublicEntry } from './types.js';
 import { fingerprint } from '../attachments/files.js';
 import { previewSkillHub } from './skillhub.js';
 
 const registry = 'https://registry.modelcontextprotocol.io/v0.1/servers';
 export type PublicKind = PublicEntryDto['kind'];
-export type { PublicEntry };
+export type { SkillPublicEntry };
 
 const object = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' && !Array.isArray(value)
@@ -253,7 +253,7 @@ export async function previewPublic(
     packageDigest?: string;
     signal?: AbortSignal;
   } = {},
-): Promise<PublicEntry[]> {
+): Promise<SkillPublicEntry[]> {
   const invalidConfig = '此声明需要当前尚未支持的启动参数、传输方式或凭据格式。';
   try {
     if (source.startsWith('skillhub:') && kind === 'skill')

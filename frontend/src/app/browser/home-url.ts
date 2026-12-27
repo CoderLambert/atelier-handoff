@@ -3,7 +3,12 @@
  * @implementation 默认指向 https://gemini.google.com/app，支持在浏览器设置中持久化自定义主页并一键恢复默认。
  * @updated 2026-12-26T02:18:00-06:00
  */
-import { STORAGE_KEYS } from '@/app/storage-keys';
+import {
+  STORAGE_KEYS,
+  readLocalStorageItem,
+  removeLocalStorageItem,
+  writeLocalStorageItem,
+} from '@/app/storage-keys';
 import {
   desktopBrowserDefaultUrl,
   desktopBrowserUrlSchema,
@@ -13,13 +18,9 @@ import {
 const STORAGE_KEY = STORAGE_KEYS.desktopBrowserHomeUrl;
 
 export function readBrowserHomeUrl(): string {
-  try {
-    const saved = window.localStorage.getItem(STORAGE_KEY);
-    if (saved && desktopBrowserUrlSchema.safeParse(saved).success) {
-      return saved;
-    }
-  } catch {
-    // Ignore storage unavailability in restricted contexts.
+  const saved = readLocalStorageItem(STORAGE_KEY);
+  if (saved && desktopBrowserUrlSchema.safeParse(saved).success) {
+    return saved;
   }
   return desktopBrowserDefaultUrl;
 }
@@ -34,19 +35,11 @@ export function normalizeBrowserHomeUrl(raw: string): string | null {
 export function saveBrowserHomeUrl(raw: string): string | null {
   const normalized = normalizeBrowserHomeUrl(raw);
   if (!normalized) return null;
-  try {
-    window.localStorage.setItem(STORAGE_KEY, normalized);
-  } catch {
-    // Ignore storage errors and still return normalized value.
-  }
+  writeLocalStorageItem(STORAGE_KEY, normalized);
   return normalized;
 }
 
 export function resetBrowserHomeUrl(): string {
-  try {
-    window.localStorage.removeItem(STORAGE_KEY);
-  } catch {
-    // Ignore storage errors.
-  }
+  removeLocalStorageItem(STORAGE_KEY);
   return desktopBrowserDefaultUrl;
 }

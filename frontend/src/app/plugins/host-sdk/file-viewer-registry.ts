@@ -3,7 +3,12 @@
  * @implementation 支持插件动态注册自定义查看器（如 Excalidraw、CSV、3D、Mermaid），按优先级匹配文件，并在插件卸载时自动注销，同时持久化用户“设为 .ext 默认打开方式”偏好。
  * @updated 2026-12-26T02:18:00-06:00
  */
-import { STORAGE_KEYS } from '@/app/storage-keys';
+import {
+  STORAGE_KEYS,
+  readLocalStorageItem,
+  removeLocalStorageItem,
+  writeLocalStorageItem,
+} from '@/app/storage-keys';
 import type {
   AtelierFileViewerRegistration,
   AtelierRegisteredFileViewer,
@@ -42,15 +47,12 @@ function extractFileExtension(filePath: string): string {
   return base.slice(dot + 1).toLowerCase();
 }
 
-function getDefaultStorage(): StorageLike | null {
-  try {
-    if (typeof window !== 'undefined' && window.localStorage) {
-      return window.localStorage;
-    }
-  } catch {
-    return null;
-  }
-  return null;
+function getDefaultStorage(): StorageLike {
+  return {
+    getItem: readLocalStorageItem,
+    setItem: writeLocalStorageItem,
+    removeItem: removeLocalStorageItem,
+  };
 }
 
 function readPreferences(storage: StorageLike | null): Map<string, string> {

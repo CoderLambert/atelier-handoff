@@ -9,6 +9,7 @@ import { useId, useRef, useState, type FormEvent } from 'react';
 import type { AgentCard, AgentConfig } from '@shared/types';
 import { Plus, RefreshCw } from 'lucide-react';
 import { Button } from '@components/ui/button';
+import { Checkbox } from '@components/ui/checkbox';
 import { messageOf, useExtensions } from '@features/extensions';
 import { useFetchFreshExtensions } from '@/use-query/extensions/use-extensions';
 import { useAgents, useFetchFreshAgents } from '@/use-query/agents/use-agents';
@@ -312,14 +313,13 @@ export function AgentEditor({
               <div className="agent-capability-grid">
                 {capabilityOptions.map((capability) => (
                   <label className="agent-check agent-capability" key={capability}>
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       checked={config.capabilities.includes(capability)}
                       disabled={config.mode === 'readonly' && needsEdit(capability)}
-                      onChange={(event) =>
+                      onCheckedChange={(checked) =>
                         change({
                           ...config,
-                          capabilities: event.target.checked
+                          capabilities: checked
                             ? [...config.capabilities, capability]
                             : config.capabilities.filter((value) => value !== capability),
                         })

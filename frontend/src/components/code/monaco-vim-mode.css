@@ -22,6 +22,11 @@
   font: inherit;
 }
 
+.atelier-vim-statusbar input:focus-visible {
+  box-shadow: 0 0 0 1px var(--ui-ring);
+  border-radius: 2px;
+}
+
 .atelier-vim-statusbar .vim-notification {
   margin-left: 8px;
   color: var(--color-muted-foreground);

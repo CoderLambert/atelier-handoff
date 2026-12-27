@@ -52,7 +52,7 @@ import {
   type TerminalLifecycleHost,
   type TerminalManagerOptions,
   type TerminalScopeFilter,
-  type Ticket,
+  type TerminalTicket,
 } from './types.js';
 
 export type {
@@ -66,7 +66,7 @@ export type {
 export class TerminalManager {
   private readonly runtimeId = randomUUID();
   private readonly entries = new Map<string, TerminalInstance>();
-  private readonly tickets = new Map<string, Ticket>();
+  private readonly tickets = new Map<string, TerminalTicket>();
   private readonly provider?: TerminalProcessProvider;
   private readonly profiles: readonly DetectedTerminalProfile[];
   private readonly unavailableReason: TerminalCapabilities['reason'];

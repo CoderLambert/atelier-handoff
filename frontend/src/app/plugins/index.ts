@@ -16,7 +16,6 @@ export {
   defaultPluginLifecycleController,
   PluginDisposableStore,
   PluginLifecycleController,
-  type PluginDisposable,
 } from './lifecycle';
 export {
   builtinPluginAdapters,

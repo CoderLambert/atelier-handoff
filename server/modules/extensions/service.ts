@@ -20,7 +20,7 @@ import {
   authenticatedGithubFetch,
   currentGithubLogin,
 } from '#server/infra/skills/github-public-auth.js';
-import { previewPublic, type PublicEntry } from '#server/infra/skills/public-extensions.js';
+import { previewPublic, type SkillPublicEntry } from '#server/infra/skills/public-extensions.js';
 
 export interface ExtensionServiceOptions {
   extensions: Pick<
@@ -63,7 +63,7 @@ export function publicExtension(item: Extension) {
   };
 }
 
-export function publicPreviewEntries(items: PublicEntry[]) {
+export function publicPreviewEntries(items: SkillPublicEntry[]) {
   return items.map(({ package: pkg, ...entry }) =>
     pkg
       ? {
@@ -154,7 +154,7 @@ export function createExtensionService({
   async function installPublicImport(
     projectId: string | null,
     input: PublicImportInput,
-    items: PublicEntry[],
+    items: SkillPublicEntry[],
   ) {
     const item = items.find(
       (entry) =>

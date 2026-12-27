@@ -4,7 +4,7 @@
  * @updated 2026-12-16T12:00:00+08:00
  */
 import { voiceSttConfigSchema, type VoiceSttConfig, type VoiceSttProtocol } from '@shared/types';
-import { CUSTOM_STT_PROVIDER_VALUE } from '@features/inspector/voice-stt-options';
+import { CUSTOM_STT_PROVIDER_VALUE } from '../../../voice-stt-options';
 
 export interface VoiceSttDraft {
   protocol: VoiceSttProtocol;

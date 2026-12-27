@@ -1,20 +1,8 @@
 {
-  "rawCheckbox": {
-    "features/agents/dependencies.tsx": 2,
-    "features/agents/editor.tsx": 1,
-    "features/extensions/mcp/extension-form.tsx": 1,
-    "features/extensions/public-import.tsx": 1,
-    "features/schedules/script-advanced.tsx": 1
-  },
+  "rawCheckbox": {},
   "rawRadio": {},
   "rawFile": {},
-  "focusOutlineNone": {
-    "components/code/monaco-vim-mode.css": 1,
-    "features/chat/styles/composer.css": 1,
-    "features/extensions/inheritance/inheritance.css": 1,
-    "features/git/styles/board.css": 1,
-    "features/git/styles/workspace-shell.css": 1
-  },
+  "focusOutlineNone": {},
   "pluginRawSelect": {},
   "arbitraryFontSize": {},
   "buttonMissingType": {}

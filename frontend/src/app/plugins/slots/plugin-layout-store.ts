@@ -3,7 +3,7 @@
  * @implementation 采用轻量发布-订阅 store 并安全持久化至 localStorage，协调多插件表面与底部抽屉在底部/左侧/右侧三区停靠、尺寸记忆与侧栏折叠，避免多插件同时堆叠遮挡主工作区。
  * @updated 2026-12-26T02:18:00-06:00
  */
-import { STORAGE_KEYS } from '@/app/storage-keys';
+import { STORAGE_KEYS, readLocalStorageItem, writeLocalStorageItem } from '@/app/storage-keys';
 const STORAGE_KEY = STORAGE_KEYS.pluginLayout;
 
 export type PluginDockPosition = 'bottom' | 'right' | 'left';
@@ -82,10 +82,9 @@ export function resolveDockDropZone(
 }
 
 function readPersistedState(): PersistedLayoutState {
-  if (typeof window === 'undefined' || !window.localStorage) return {};
+  const raw = readLocalStorageItem(STORAGE_KEY);
+  if (!raw) return {};
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return {};
     const parsed = JSON.parse(raw) as unknown;
     if (!parsed || typeof parsed !== 'object') return {};
     const record = parsed as Record<string, unknown>;
@@ -115,18 +114,13 @@ function readPersistedState(): PersistedLayoutState {
 }
 
 function writePersistedState(snapshot: PluginLayoutSnapshot): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
-  try {
-    const payload: PersistedLayoutState = {
-      dockPosition: snapshot.dockPosition,
-      bottomDockHeightPx: snapshot.bottomDockHeightPx,
-      sideDockWidthPx: snapshot.sideDockWidthPx,
-      collapsedSidebarSections: { ...snapshot.collapsedSidebarSections },
-    };
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-  } catch {
-    // Ignore storage quota or private-mode errors.
-  }
+  const payload: PersistedLayoutState = {
+    dockPosition: snapshot.dockPosition,
+    bottomDockHeightPx: snapshot.bottomDockHeightPx,
+    sideDockWidthPx: snapshot.sideDockWidthPx,
+    collapsedSidebarSections: { ...snapshot.collapsedSidebarSections },
+  };
+  writeLocalStorageItem(STORAGE_KEY, JSON.stringify(payload));
 }
 
 export class PluginLayoutStore {

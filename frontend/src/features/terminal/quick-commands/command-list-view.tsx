@@ -201,7 +201,7 @@ export function QuickCommandListView({
                     >
                       <button
                         type="button"
-                        className="min-w-0 flex-1 text-left focus-visible:outline-none"
+                        className="min-w-0 flex-1 rounded-xs text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                         onClick={() => onTriggerItem(item, item.defaultMode ?? 'run')}
                       >
                         <span className="flex items-center gap-1.5">

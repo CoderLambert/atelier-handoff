@@ -28,6 +28,7 @@ Atelier 工作区面向在同一窗口内管理项目、推进对话、核对执
 - 业务样式仅允许使用 `--ui-*` 变量或对应语义类（`bg-background`、`bg-card`、`bg-muted`、`text-foreground`、`text-muted-foreground`、`border-border` 等），**停止新增** `--fg`、`--muted`、`--surface`、`--accent`、`--border-soft` 等旧别名（由 `check:ui` 的 `legacy-token` 规则拦截）。
 - 业务样式表与 TSX 中**禁止硬编码色值**（`#hex`、`rgb()`、`hsl()`、`bg-slate-*` 等），统一由 `check:ui` 的 `color` 规则拦截。
 - **Token Fallback 显式豁免**：`frontend/src/components/code/monaco-theme-sync.ts` 负责将运行时计算后的 `--ui-*` CSS 变量同步为 Monaco `defineTheme` 所需的 `#RRGGBB[AA]` 色值，其内部的 `DARK_FALLBACK` / `LIGHT_FALLBACK` 静态回退映射表仅在 CSS 变量不可解析时兜底，**显式豁免**裸十六进制色值禁令（不得将该豁免扩散至业务组件或样式表）。
+- **终端 ANSI 色板受控豁免**：`frontend/src/features/terminal/terminal-theme.ts` 内的 xterm 16 色 ANSI 标准色板（`black`/`red`/`green`/`yellow`/`blue`/`magenta`/`cyan`/`white` 及 bright 变体）属于终端仿真协议层色彩常量，**受控豁免**裸十六进制色值禁令；前景色、背景色、光标与选区等宿主表面颜色仍须从运行时 `--ui-*` 主题令牌读取。
 - 页面严格遵守三层表面层级：
   1. **导航轨表面**：`--ui-sidebar`（左侧栏、辅助轨）
   2. **画布底表面**：`--ui-background`（主内容底面）

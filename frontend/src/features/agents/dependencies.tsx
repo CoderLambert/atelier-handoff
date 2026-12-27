@@ -7,6 +7,7 @@ import { OptionsSelect } from '@components/options-select';
 import { useUiTranslation } from '@/i18n';
 import type { AgentConfig, Extension } from '@shared/types';
 import { Button } from '@components/ui/button';
+import { Checkbox } from '@components/ui/checkbox';
 import { mcpReason, selectableTools, skillReason } from './api';
 
 export function AgentDependencies({
@@ -54,12 +55,11 @@ export function AgentDependencies({
               <div className="agent-dependency" key={item.id}>
                 <div className="agent-dependency-heading">
                   <label className="agent-check">
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       checked={Boolean(selection)}
                       disabled={!selection && unavailable}
-                      onChange={(event) => {
-                        if (!event.target.checked) removeSkill(item.id);
+                      onCheckedChange={(checked) => {
+                        if (!checked) removeSkill(item.id);
                         else
                           onChange({
                             ...config,
@@ -220,12 +220,11 @@ export function AgentDependencies({
                             : '');
                     return (
                       <label className="agent-check agent-tool" key={name}>
-                        <input
-                          type="checkbox"
+                        <Checkbox
                           checked={checked}
                           disabled={!checked && (!allowed || stale)}
-                          onChange={(event) => {
-                            const tools = event.target.checked
+                          onCheckedChange={(nextChecked) => {
+                            const tools = nextChecked
                               ? [...(selection?.tools ?? []), name]
                               : (selection?.tools ?? []).filter((value) => value !== name);
                             const others = config.mcp.filter((value) => value.id !== item.id);

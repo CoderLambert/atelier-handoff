@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { posix } from 'node:path';
 import { z } from 'zod';
 import type { GithubSkillVersion } from '#shared/extensions/public-extensions.js';
-import type { PublicEntry, PublicEntryWithPackage } from './types.js';
+import type { SkillPublicEntry, PublicEntryWithPackage } from './types.js';
 import { AppError } from '#shared/types.js';
 import { inspectMarkdown } from './extensions.js';
 import { fingerprint } from '../attachments/files.js';
@@ -445,7 +445,7 @@ export async function previewGithubSkill(
         };
       }
     });
-    const claude = (item: PublicEntry) => /(?:^|\/)\.claude\/skills\//i.test(item.key);
+    const claude = (item: SkillPublicEntry) => /(?:^|\/)\.claude\/skills\//i.test(item.key);
     discovered.sort(
       (a, b) =>
         a.name.localeCompare(b.name) ||

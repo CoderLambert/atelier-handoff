@@ -11,7 +11,7 @@ import {
   type TerminalTicketResponse,
 } from '#shared/terminal.js';
 import { isTerminalClosedOrClosing, type TerminalInstance } from '../terminal-instance.js';
-import { terminalError, type Ticket } from './types.js';
+import { terminalError, type TerminalTicket } from './types.js';
 
 export interface TicketHost {
   assertRuntime(runtimeId: string): void;
@@ -20,7 +20,10 @@ export interface TicketHost {
   assertTerminalSession(entry: TerminalInstance): void;
 }
 
-export function revokeTerminalTickets(tickets: Map<string, Ticket>, terminalId: string): void {
+export function revokeTerminalTickets(
+  tickets: Map<string, TerminalTicket>,
+  terminalId: string,
+): void {
   for (const [token, claim] of tickets) {
     if (claim.terminalId === terminalId || claim.expiresAt <= Date.now()) {
       tickets.delete(token);
@@ -29,7 +32,7 @@ export function revokeTerminalTickets(tickets: Map<string, Ticket>, terminalId: 
 }
 
 export function issueTerminalTicket(
-  tickets: Map<string, Ticket>,
+  tickets: Map<string, TerminalTicket>,
   host: TicketHost,
   sessionId: string,
   runtimeId: string,
@@ -61,7 +64,7 @@ export function issueTerminalTicket(
 }
 
 export function consumeTerminalTicket(
-  tickets: Map<string, Ticket>,
+  tickets: Map<string, TerminalTicket>,
   host: TicketHost,
   ticket: string,
   origin: string,

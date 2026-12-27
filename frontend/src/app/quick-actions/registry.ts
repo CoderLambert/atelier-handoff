@@ -3,7 +3,7 @@
  * @implementation 从 panels/registry.ts 的 manifest.views 单源展开面板项，消费 shared/actions 纯元数据并映射图标、展示面与用户描述，提供钉选与二次确认本地偏好读写。
  * @updated 2026-12-26T02:18:00-06:00
  */
-import { STORAGE_KEYS } from '@/app/storage-keys';
+import { STORAGE_KEYS, readLocalStorageItem, writeLocalStorageItem } from '@/app/storage-keys';
 import {
   ArrowDown,
   ArrowUp,
@@ -250,9 +250,9 @@ export function evaluateQuickActionWhen(
 }
 
 export function readPinnedQuickActionIds(): string[] {
+  const raw = readLocalStorageItem(PINNED_STORAGE_KEY);
+  if (!raw) return [];
   try {
-    const raw = window.localStorage.getItem(PINNED_STORAGE_KEY);
-    if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     return Array.isArray(parsed)
       ? parsed.filter((item): item is string => typeof item === 'string')
@@ -263,17 +263,13 @@ export function readPinnedQuickActionIds(): string[] {
 }
 
 export function writePinnedQuickActionIds(ids: readonly string[]): void {
-  try {
-    window.localStorage.setItem(PINNED_STORAGE_KEY, JSON.stringify([...new Set(ids)]));
-  } catch {
-    // Ignore storage quota or sandbox restrictions.
-  }
+  writeLocalStorageItem(PINNED_STORAGE_KEY, JSON.stringify([...new Set(ids)]));
 }
 
 export function readQuickActionConfirmOverrides(): Record<string, boolean> {
+  const raw = readLocalStorageItem(CONFIRM_OVERRIDE_STORAGE_KEY);
+  if (!raw) return {};
   try {
-    const raw = window.localStorage.getItem(CONFIRM_OVERRIDE_STORAGE_KEY);
-    if (!raw) return {};
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
     const result: Record<string, boolean> = {};
@@ -289,11 +285,7 @@ export function readQuickActionConfirmOverrides(): Record<string, boolean> {
 export function writeQuickActionConfirmOverrides(
   overrides: Readonly<Record<string, boolean>>,
 ): void {
-  try {
-    window.localStorage.setItem(CONFIRM_OVERRIDE_STORAGE_KEY, JSON.stringify(overrides));
-  } catch {
-    // Ignore storage quota or sandbox restrictions.
-  }
+  writeLocalStorageItem(CONFIRM_OVERRIDE_STORAGE_KEY, JSON.stringify(overrides));
 }
 
 export type QuickActionTab = 'all' | QuickActionGroup;
