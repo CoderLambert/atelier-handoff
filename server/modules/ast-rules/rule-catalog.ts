@@ -145,7 +145,7 @@ export function parseAstRuleYamlDocuments(
       ...(extractPatternFromRuleNode(parsed.rule)
         ? { rulePattern: extractPatternFromRuleNode(parsed.rule) }
         : {}),
-      ...(typeof parsed.fix === 'string' && parsed.fix.trim() ? { ruleFix: parsed.fix } : {}),
+      ...(typeof parsed.fix === 'string' ? { ruleFix: parsed.fix } : {}),
     });
     results.push({ summary, rawYaml });
   }

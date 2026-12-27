@@ -1,7 +1,7 @@
 /**
  * @file 按需打开的 AST 规则管理与 Before/After 造规则预览弹窗。
- * @implementation 采用一体化顶栏（标题 + 分段标签切换）与底部锚定操作栏，提供高信息密度项目规则列表与左右分栏 Before/After 高亮造规则实时预览工作区。
- * @updated 2026-12-27T12:56:00-08:00
+ * @implementation 采用一体化顶栏（标题 + 分段标签切换）与底部锚定操作栏，提供高信息密度项目规则列表与左右分栏 Before/After 高亮造规则实时预览工作区（含删除模式识别与预览过期检测）。
+ * @updated 2026-12-27T13:10:00-08:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Play, RefreshCw, Search, Sparkles, X } from 'lucide-react';
@@ -58,6 +58,7 @@ export function AstRulesModal({ projectId, onClose }: AstRulesModalProps) {
   const [builderError, setBuilderError] = useState('');
   const [previewing, setPreviewing] = useState(false);
   const [previewResult, setPreviewResult] = useState<AstRulePreviewResponse | null>(null);
+  const [lastPreviewedDraftJson, setLastPreviewedDraftJson] = useState<string | null>(null);
   const [copiedYaml, setCopiedYaml] = useState(false);
 
   const mountedRef = useRef(true);
@@ -146,6 +147,11 @@ export function AstRulesModal({ projectId, onClose }: AstRulesModalProps) {
     });
   }, [mergedRules, searchQuery, filterMode]);
 
+  const isPreviewStale = useMemo(
+    () => Boolean(previewResult) && lastPreviewedDraftJson !== JSON.stringify(draft),
+    [draft, lastPreviewedDraftJson, previewResult],
+  );
+
   const persistPreference = useCallback(
     async (ruleId: string, enabled: boolean, localNote: string) => {
       if (!projectId) return;
@@ -202,6 +208,7 @@ export function AstRulesModal({ projectId, onClose }: AstRulesModalProps) {
     previewAbortRef.current?.abort();
     const controller = new AbortController();
     previewAbortRef.current = controller;
+    const draftSnapshot = JSON.stringify(draft);
 
     setBuilderError('');
     setPreviewing(true);
@@ -209,6 +216,7 @@ export function AstRulesModal({ projectId, onClose }: AstRulesModalProps) {
       const result = await previewAstRule(projectId, validation.payload, controller.signal);
       if (controller.signal.aborted || !mountedRef.current) return;
       setPreviewResult(result);
+      setLastPreviewedDraftJson(draftSnapshot);
     } catch (err) {
       if (controller.signal.aborted || !mountedRef.current) return;
       setBuilderError(err instanceof Error ? err.message : t('astRules.previewFailed'));
@@ -241,11 +249,13 @@ export function AstRulesModal({ projectId, onClose }: AstRulesModalProps) {
       message: rule.message,
       beforeCode: rule.rulePattern ?? invalidList[0] ?? '',
       afterCode: rule.ruleFix ?? '',
+      removeMatch: rule.ruleFix === '',
       validExamplesText: validList.join('\n\n'),
       invalidExamplesText: invalidList.join('\n\n'),
     });
     setBuilderError('');
     setPreviewResult(null);
+    setLastPreviewedDraftJson(null);
     setActiveTab('builder');
   }, []);
 
@@ -452,6 +462,7 @@ export function AstRulesModal({ projectId, onClose }: AstRulesModalProps) {
               builderError={builderError}
               previewing={previewing}
               previewResult={previewResult}
+              isPreviewStale={isPreviewStale}
               copiedYaml={copiedYaml}
               onCopyYaml={() => void handleCopyYaml()}
               onRunPreview={() => void handleTestAndPreview()}

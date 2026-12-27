@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/code-explorer-ide/src/client/styles/ast-codeblock.css
  * @implementation AST 规则语法高亮代码块与可编辑代码输入框样式（使用 CSS light-dark 与 --ui-syntax-* 语义令牌，亮暗双主题高对比度且零硬编码 Hex 色值）。
- * @updated 2026-12-27T12:55:00-08:00
+ * @updated 2026-12-27T13:10:00-08:00
  */
 
 /* Vibrant Dual-Theme Syntax Palette (Zero Hardcoded Hex) */
@@ -371,6 +371,162 @@
   border: none;
   padding: 2px 0 0;
   background: transparent;
+}
+
+/* Remove-match toggle, stale preview banner & Before->After example rewrite diff */
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-remove-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-card, var(--ui-background));
+  color: var(--ui-muted-foreground);
+  font-size: 10.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-remove-toggle:hover {
+  color: var(--ui-foreground);
+  border-color: var(--ui-ring, var(--ui-primary));
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-remove-toggle[data-active='true'] {
+  background: color-mix(in srgb, var(--ui-success) 16%, transparent);
+  border-color: color-mix(in srgb, var(--ui-success) 55%, var(--ui-border));
+  color: var(--ui-success);
+  font-weight: 600;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-remove-mode-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
+  border-radius: 6px;
+  border: 1px dashed color-mix(in srgb, var(--ui-success) 50%, var(--ui-border));
+  background: color-mix(in srgb, var(--ui-success) 8%, var(--ui-card, var(--ui-background)));
+  color: var(--ui-foreground);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-stale-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  background: color-mix(in srgb, var(--ui-warning) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ui-warning) 48%, var(--ui-border));
+  color: var(--ui-foreground);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-stale-refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 5px;
+  border: 1px solid color-mix(in srgb, var(--ui-warning) 55%, var(--ui-border));
+  background: var(--ui-card, var(--ui-background));
+  color: var(--ui-foreground);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-example-results {
+  display: flex;
+  flex-direction: column;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-example-result-item {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--ui-border);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-example-result-item:last-child {
+  border-bottom: none;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-example-result-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-example-index {
+  font-family: var(--ce-font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ui-muted-foreground);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-diff-block {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 5px 8px;
+  border-radius: 5px;
+  border-left: 3px solid var(--ui-border);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-diff-block--before {
+  border-left-color: var(--ui-destructive);
+  background: color-mix(in srgb, var(--ui-destructive) 7%, transparent);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-diff-block--after {
+  border-left-color: var(--ui-success);
+  background: color-mix(in srgb, var(--ui-success) 8%, transparent);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-diff-tag {
+  font-size: 10px;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--ui-muted-foreground);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-diff-code {
+  border: none;
+  padding: 0;
+  background: transparent;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-diff-arrow {
+  display: flex;
+  align-items: center;
+  padding-left: 6px;
+  color: var(--ui-muted-foreground);
+  opacity: 0.7;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-diff-deleted {
+  font-size: 11.5px;
+  font-style: italic;
+  color: var(--ui-success);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-diff-hint {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--ui-muted-foreground);
 }
 
 @media (max-width: 820px) {

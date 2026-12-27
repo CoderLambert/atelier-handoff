@@ -20,6 +20,7 @@ export {
 export {
   AST_RULE_BLAST_RADIUS_WARNING_THRESHOLD,
   astRuleBlastRadiusMatchSchema,
+  astRuleExamplePreviewSchema,
   astRuleIdSchema,
   astRulePreferenceSchema,
   astRulePreferencesResponseSchema,
@@ -27,6 +28,7 @@ export {
   astRulePreviewRequestSchema,
   astRulePreviewResponseSchema,
   type AstRuleBlastRadiusMatch,
+  type AstRuleExamplePreview,
   type AstRulePreference,
   type AstRulePreferencesResponse,
   type AstRulePreferenceUpsert,

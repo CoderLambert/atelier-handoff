@@ -1,7 +1,7 @@
 /**
  * @file AST 规则客户端纯函数单元测试：覆盖 SSE 分片解析、InlineDiffPreview 归约、偏好合并与 Before/After 校验。
  * @implementation 使用 Node 内置 test/assert 运行，零 DOM 与外部网络依赖。
- * @updated 2026-12-27T11:10:00-08:00
+ * @updated 2026-12-27T13:12:00-08:00
  */
 import assert from 'node:assert/strict';
 import { classifyTestOutputLine, tokenizeAstSnippet } from './ast-syntax-highlight.js';
@@ -225,6 +225,23 @@ describe('validateAstRuleBuilderInput', () => {
       assert.equal(valid.payload.id, 'no-console-debug');
       assert.deepEqual(valid.payload.validExamples, ['logger.info(1)', 'logger.warn(2)']);
       assert.deepEqual(valid.payload.invalidExamples, ['console.debug("a")']);
+      assert.equal(valid.payload.removeMatch, undefined);
+    }
+
+    const deletion = validateAstRuleBuilderInput({
+      ...createEmptyRuleBuilderDraft(),
+      id: 'no-debugger-custom',
+      language: 'tsx',
+      severity: 'error',
+      message: 'Remove debugger',
+      beforeCode: 'debugger;',
+      removeMatch: true,
+      invalidExamplesText: 'debugger;',
+    });
+    assert.equal(deletion.ok, true);
+    if (deletion.ok) {
+      assert.equal(deletion.payload.removeMatch, true);
+      assert.equal(deletion.payload.afterCode, undefined);
     }
   });
 });
