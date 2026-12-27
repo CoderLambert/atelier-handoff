@@ -1,7 +1,7 @@
 /**
  * @file 渲染 Code Explorer IDE 侧边栏文件树与置顶列表，支持文件/目录 CRUD、右键菜单、键盘导航与实时诊断/Git 状态角标。
  * @implementation 遵循 DESIGN.md Operate 模式与 WAI-ARIA tree/tablist 规范，通过受控行内编辑与 Portal 弹层实现零原生弹窗 CRUD，并同步多标签与置顶状态。
- * @updated 2026-12-27T02:40:00-06:00
+ * @updated 2026-12-27T10:40:00-06:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { aggregateDiagnosticsByTreePath } from './diagnostics-tree-counts';
@@ -113,6 +113,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
     expanded,
     setExpanded,
     loadingDirs,
+    expandingAll,
     gitFiles,
     error,
     refreshGenRef,
@@ -124,6 +125,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
     collapseFolder,
     handleCollapseSubfolders,
     handleRefreshFolder,
+    handleExpandAll,
     handleCollapseAll,
   } = useFileTreeData({ projectId, sdk, onResetOverlays, onResetFocus, onCloseContextMenu });
 
@@ -374,6 +376,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
         setFilter={setFilter}
         selectedCount={selectedPaths.size}
         activeFilePath={activeFilePath}
+        expandingAll={expandingAll}
         onOpenSearch={actions.openSearchSurface}
         onClearSelection={() => {
           setSelectedPaths(new Set());
@@ -382,6 +385,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
         onCreateFile={() => void startInlineCreate('create-file')}
         onCreateFolder={() => void startInlineCreate('create-dir')}
         onRevealActive={() => void handleRevealActiveFile()}
+        onExpandAll={() => void handleExpandAll()}
         onCollapseAll={handleCollapseAll}
         onRefreshAll={refreshAll}
         t={t}

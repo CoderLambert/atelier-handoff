@@ -1,11 +1,12 @@
 /**
  * @file 文件树侧边栏粘性头部组件：包含视图 Tab 切换、过滤输入框与工具栏按钮。
- * @implementation 遵循 WAI-ARIA tablist 键盘规范，支持新建文件/文件夹、定位当前文件、折叠全部与刷新操作。
- * @updated 2026-12-27T02:40:00-06:00
+ * @implementation 遵循 WAI-ARIA tablist 键盘规范，支持新建文件/文件夹、定位当前文件、展开全部、折叠全部与刷新操作。
+ * @updated 2026-12-27T10:40:00-06:00
  */
 import type { KeyboardEvent as ReactKeyboardEvent, MutableRefObject } from 'react';
 import {
   ChevronsDownUp,
+  ChevronsUpDown,
   Crosshair,
   FilePlus2,
   FolderPlus,
@@ -25,11 +26,13 @@ export interface FileTreeHeaderProps {
   readonly setFilter: (next: string) => void;
   readonly selectedCount: number;
   readonly activeFilePath: string | null;
+  readonly expandingAll?: boolean;
   readonly onOpenSearch: () => void;
   readonly onClearSelection: () => void;
   readonly onCreateFile: () => void;
   readonly onCreateFolder: () => void;
   readonly onRevealActive: () => void;
+  readonly onExpandAll: () => void;
   readonly onCollapseAll: () => void;
   readonly onRefreshAll: () => void;
   readonly t: (key: PluginMessageKey, params?: Record<string, string | number>) => string;
@@ -44,11 +47,13 @@ export function FileTreeHeader({
   setFilter,
   selectedCount,
   activeFilePath,
+  expandingAll = false,
   onOpenSearch,
   onClearSelection,
   onCreateFile,
   onCreateFolder,
   onRevealActive,
+  onExpandAll,
   onCollapseAll,
   onRefreshAll,
   t,
@@ -195,6 +200,17 @@ export function FileTreeHeader({
               onClick={onRevealActive}
             >
               <Crosshair size={13} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="ce-icon-btn ce-icon-btn--sm"
+              title={t('explorer.expandAll')}
+              aria-label={t('explorer.expandAll')}
+              aria-busy={expandingAll || undefined}
+              disabled={expandingAll}
+              onClick={onExpandAll}
+            >
+              <ChevronsUpDown size={13} aria-hidden="true" />
             </button>
             <button
               type="button"

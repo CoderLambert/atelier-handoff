@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/code-explorer-ide/src/client/i18n/zh-core.ts
  * @implementation Code Explorer IDE 中文核心界面文案词典。
- * @updated 2026-12-26
+ * @updated 2026-12-27T10:40:00-06:00
  */
 
 export const ZH_CORE_MESSAGES = {
@@ -40,6 +40,7 @@ export const ZH_CORE_MESSAGES = {
   'explorer.newFile': '新建文件',
   'explorer.newFolder': '新建文件夹',
   'explorer.revealActive': '在文件树中定位当前文件',
+  'explorer.expandAll': '展开全部文件夹',
   'explorer.collapseAll': '折叠全部文件夹',
   'explorer.refreshTree': '刷新文件树',
   'explorer.loadingRoot': '正在加载工作区...',

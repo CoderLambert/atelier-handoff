@@ -1,10 +1,11 @@
 /**
  * @file examples/plugins/code-explorer-ide/src/worker/rpc-handlers.ts
  * @implementation Code Explorer IDE Worker RPC 请求处理（文件系统、搜索替换、Git 与 AI 钩子）。
- * @updated 2026-12-26
+ * @updated 2026-12-27T10:40:00-06:00
  */
 
 import { extractTouchedPathsFromToolInput, mergeAiTouchedFiles } from './ai-activity-utils.js';
+import { listDirTree } from './dir-tree.js';
 import { reconcileWatchedFiles } from './file-watcher.js';
 import {
   bridge,
@@ -42,6 +43,9 @@ export async function handleRpc(method: string, params: unknown): Promise<unknow
 
     case 'fs.listAllFiles':
       return await listAllFiles(bridge, input);
+
+    case 'fs.listDirTree':
+      return await listDirTree(bridge, input);
 
     case 'fs.listDir':
     case 'tools.listFiles': {
