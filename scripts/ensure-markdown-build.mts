@@ -1,7 +1,7 @@
 /**
  * @file 增量检查 @atelier/markdown 构建产物新鲜度，未变更时跳过重复构建。
- * @implementation 比较 packages/markdown/dist 最早产物 mtime 与 src/、package.json、tsconfig.json、scripts/ 最新源码 mtime；产物缺失或过期时调用 npm run build:markdown。
- * @updated 2026-12-27T00:30:00-06:00
+ * @implementation 比较 packages/markdown/dist 最早产物 mtime 与 src/、package.json、tsconfig.json、vite.config.ts、scripts/ 最新源码 mtime；产物缺失或过期时跨平台安全调用 npm run build:markdown（兼容 Windows Node 24 禁止裸 spawn .cmd），并导出 ensureMarkdownBuild 供 check 编排器复用。
+ * @updated 2026-12-28T03:38:00+08:00
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -12,12 +12,13 @@ import { fileURLToPath } from 'node:url';
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const MARKDOWN_DIR = join(REPO_ROOT, 'packages', 'markdown');
 const DIST_DIR = join(MARKDOWN_DIR, 'dist');
-const REQUIRED_OUTPUTS = ['index.js', 'index.d.ts', 'style.css'];
+const REQUIRED_OUTPUTS = ['index.js', 'index.d.ts', 'style.css', 'style.css.d.ts'];
 const INPUT_PATHS = [
   join(MARKDOWN_DIR, 'src'),
   join(MARKDOWN_DIR, 'scripts'),
   join(MARKDOWN_DIR, 'package.json'),
   join(MARKDOWN_DIR, 'tsconfig.json'),
+  join(MARKDOWN_DIR, 'vite.config.ts'),
 ];
 
 async function collectMtimes(targetPath: string): Promise<number[]> {
@@ -54,19 +55,38 @@ async function isMarkdownBuildFresh(): Promise<boolean> {
   return newestInputMtime > 0 && oldestOutputMtime >= newestInputMtime;
 }
 
-async function main(): Promise<void> {
+export async function ensureMarkdownBuild(): Promise<void> {
   if (await isMarkdownBuildFresh()) {
     console.log('[ensure-markdown-build] packages/markdown/dist is up to date; skipping rebuild.');
     return;
   }
-  const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-  const result = spawnSync(npmCmd, ['run', 'build:markdown'], {
-    cwd: REPO_ROOT,
-    stdio: 'inherit',
-    env: process.env,
-  });
+  const npmExecPath = process.env.npm_execpath;
+  const result =
+    npmExecPath && existsSync(npmExecPath)
+      ? spawnSync(process.execPath, [npmExecPath, 'run', 'build:markdown'], {
+          cwd: REPO_ROOT,
+          stdio: 'inherit',
+          env: process.env,
+          windowsHide: true,
+        })
+      : spawnSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['run', 'build:markdown'], {
+          cwd: REPO_ROOT,
+          stdio: 'inherit',
+          env: process.env,
+          shell: process.platform === 'win32',
+          windowsHide: true,
+        });
   if (result.error) throw result.error;
-  process.exitCode = result.status ?? 1;
+  if ((result.status ?? 1) !== 0) {
+    throw new Error(`npm run build:markdown failed with exit code ${String(result.status ?? 1)}`);
+  }
 }
 
-await main();
+if (import.meta.main) {
+  try {
+    await ensureMarkdownBuild();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
+  }
+}

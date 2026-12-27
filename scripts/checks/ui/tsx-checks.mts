@@ -1,7 +1,7 @@
 /**
  * @file 提供宿主与示例插件 TSX 的静态 UI 语义检查。
- * @implementation 使用 Babel 解析 JSX 节点，检测硬编码色板、旧控件类、Tailwind 任意像素字号、缺少显式 type 的原生 button、无标签图标按钮及裸原生表单控件。
- * @updated 2026-12-27T04:05:00-06:00
+ * @implementation 使用 Babel 解析或复用共享只读 AST 节点，检测硬编码色板、旧控件类、Tailwind 任意像素字号、缺少显式 type 的原生 button、无标签图标按钮及裸原生表单控件。
+ * @updated 2026-12-28T03:27:00+08:00
  */
 import { parse } from '@babel/parser';
 import * as t from '@babel/types';
@@ -134,8 +134,7 @@ function checkClasses(value: string, line: number, violations: Violation[]) {
   }
 }
 
-export function checkTsx(source: string, file = ''): Violation[] {
-  const tree = parse(source, { sourceType: 'module', plugins: ['typescript', 'jsx'] });
+export function checkTsxTree(tree: t.File, file = ''): Violation[] {
   const buttons = new Set<string>();
   const violations: Violation[] = [];
   for (const node of tree.program.body) {
@@ -241,9 +240,17 @@ export function checkTsx(source: string, file = ''): Violation[] {
   return violations;
 }
 
+export function checkTsx(source: string, file = ''): Violation[] {
+  const tree = parse(source, {
+    sourceType: 'unambiguous',
+    createImportExpressions: true,
+    plugins: ['typescript', 'jsx'],
+  });
+  return checkTsxTree(tree, file);
+}
+
 /** Basic native control guard for examples/plugins/src TSX files. */
-export function checkPluginControls(source: string): Violation[] {
-  const tree = parse(source, { sourceType: 'module', plugins: ['typescript', 'jsx'] });
+export function checkPluginControlsTree(tree: t.File): Violation[] {
   const violations: Violation[] = [];
   t.traverseFast(tree, (node) => {
     if (!t.isJSXOpeningElement(node) || !t.isJSXIdentifier(node.name)) return;
@@ -279,4 +286,13 @@ export function checkPluginControls(source: string): Violation[] {
     }
   });
   return violations;
+}
+
+export function checkPluginControls(source: string): Violation[] {
+  const tree = parse(source, {
+    sourceType: 'unambiguous',
+    createImportExpressions: true,
+    plugins: ['typescript', 'jsx'],
+  });
+  return checkPluginControlsTree(tree);
 }

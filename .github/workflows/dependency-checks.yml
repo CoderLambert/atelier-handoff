@@ -43,10 +43,9 @@ jobs:
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Check formatting
-        run: npm run format:check
-
-      - name: Check types and source boundaries
+      - name: Check formatting, types, and source boundaries
+        env:
+          GITHUB_EVENT_BEFORE: ${{ github.event.before }}
         run: npm run check
 
       - name: Check file maintenance headers

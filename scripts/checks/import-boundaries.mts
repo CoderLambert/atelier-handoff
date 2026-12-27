@@ -1,7 +1,7 @@
 /**
  * @file 检查桌面宿主、运行时及共享契约的静态模块边界。
- * @implementation 作为薄入口编排规则定义、AST 评估与自测子模块（scripts/checks/import-boundaries/），并保留全部历史具名导出与 --self-test / --report CLI 行为。
- * @updated 2026-12-27T04:05:00-06:00
+ * @implementation 作为薄入口编排规则定义、AST 评估与自测子模块（scripts/checks/import-boundaries/），支持复用共享 SourceSnapshot 缓存与单文件语法错误隔离上报，并保留全部历史具名导出与 --self-test / --report CLI 行为。
+ * @updated 2026-12-28T03:25:00+08:00
  */
 import { execFileSync } from 'node:child_process';
 import { readdir, readFile } from 'node:fs/promises';
@@ -9,7 +9,7 @@ import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import {
-  analyzeSource,
+  analyzeTree,
   evaluateAppDirectLocalStorage,
   evaluateFeatureSelfImport,
   evaluateHostAtelierLiterals,
@@ -19,6 +19,7 @@ import {
   evaluateSrpFileName,
   type LineLimitEvaluation,
 } from './import-boundaries/evaluators.mjs';
+import { SourceParseError, createSourceSnapshot, type SourceSnapshot } from './shared-snapshot.mjs';
 import {
   DECLARATIVE_LINE_LIMIT_EXEMPTIONS,
   HARD_LINE_LIMIT,
@@ -56,6 +57,7 @@ export {
   evaluatePluginImportSpecifier,
   evaluateSharedSchemaInterfaceDuplicate,
   evaluateSrpFileName,
+  runImportBoundariesSelfTest,
   type LineLimitEvaluation,
 };
 
@@ -66,22 +68,21 @@ const configSchema = z.object({
 });
 
 /** Local architectural enforcement only: does not inspect installed packages or execute imports. */
-export async function checkImportBoundaries(root: string): Promise<string[]> {
+export async function checkImportBoundaries(
+  root: string,
+  snapshotOverride?: SourceSnapshot,
+): Promise<string[]> {
+  const snapshot = snapshotOverride ?? createSourceSnapshot(root);
+  const cachedSourceFiles = await snapshot.listFiles(sourceDirs, (_rel, name) =>
+    /\.[cm]?tsx?$/.test(name),
+  );
   const files = new Map<string, string>();
-  for (const directory of sourceDirs) {
-    const entries = await readdir(resolve(root, directory), {
-      withFileTypes: true,
-      recursive: true,
-    });
-    for (const entry of entries) {
-      if (!entry.isFile() || !/\.[cm]?tsx?$/.test(entry.name)) continue;
-      const path = resolve(entry.parentPath, entry.name);
-      files.set(path, relative(root, path).split('\\').join('/'));
-    }
+  for (const entry of cachedSourceFiles) {
+    files.set(entry.absPath, entry.relPath);
   }
   // Match the aliases used by the renderer's tsconfig and Vite; do not invent aliases for other layers.
   const configPath = resolve(root, 'frontend/tsconfig.json');
-  const config = configSchema.parse(JSON.parse(await readFile(configPath, 'utf8')));
+  const config = configSchema.parse(JSON.parse(await snapshot.readText(configPath)));
   const aliases = Object.entries(config.compilerOptions.paths).sort(
     ([left], [right]) =>
       Number(left.includes('*')) - Number(right.includes('*')) ||
@@ -144,7 +145,10 @@ export async function checkImportBoundaries(root: string): Promise<string[]> {
   const activeAllowlists = Object.entries(ROOT_FILE_ALLOWLIST).filter(([, rule]) =>
     [...files.values()].some((file) => inDirectory(file, rule.markerDir)),
   );
-  for (const [path, file] of files) {
+  for (const entry of cachedSourceFiles) {
+    const path = entry.absPath;
+    const file = entry.relPath;
+    const source = entry.content;
     for (const [dir, rule] of activeAllowlists) {
       if (inDirectory(file, dir)) {
         const rest = file.slice(dir.length + 1);
@@ -155,8 +159,21 @@ export async function checkImportBoundaries(root: string): Promise<string[]> {
         }
       }
     }
-    const source = await readFile(path, 'utf8');
-    const { references, typeEscapes, exportAllLines } = analyzeSource(source, file);
+    let references: { specifier: string; line: number }[] = [];
+    let typeEscapes: { kind: string; line: number }[] = [];
+    let exportAllLines: number[] = [];
+    try {
+      const analysis = analyzeTree(snapshot.parseAst(file, source));
+      references = analysis.references;
+      typeEscapes = analysis.typeEscapes;
+      exportAllLines = analysis.exportAllLines;
+    } catch (error) {
+      if (error instanceof SourceParseError) {
+        errors.push(error.message);
+        continue;
+      }
+      throw error;
+    }
     if (
       !isTest(file) &&
       (inDirectory(file, 'server') ||
@@ -363,14 +380,11 @@ export async function checkImportBoundaries(root: string): Promise<string[]> {
   }
 
   // Enforce SRP "-and-" filename hygiene across all frontend/src CSS stylesheets.
-  const frontendSrcDir = resolve(root, 'frontend/src');
   try {
-    const cssEntries = await readdir(frontendSrcDir, { withFileTypes: true, recursive: true });
-    for (const entry of cssEntries) {
-      if (!entry.isFile() || !entry.name.endsWith('.css')) continue;
-      const absPath = resolve(entry.parentPath, entry.name);
-      const relFile = relative(root, absPath).split('\\').join('/');
-      const srpError = evaluateSrpFileName(relFile);
+    const frontendEntries = await snapshot.walkDir('frontend/src');
+    for (const entry of frontendEntries) {
+      if (!entry.name.endsWith('.css')) continue;
+      const srpError = evaluateSrpFileName(entry.relPath);
       if (srpError) errors.push(srpError);
     }
   } catch {
@@ -401,9 +415,18 @@ export async function checkImportBoundaries(root: string): Promise<string[]> {
           const srpError = evaluateSrpFileName(relFile);
           if (srpError) errors.push(srpError);
           if (isCodeFile && !isTest(relFile)) {
-            const pluginSource = await readFile(absPath, 'utf8');
-            const { references } = analyzeSource(pluginSource, relFile);
-            for (const { specifier, line } of references) {
+            const pluginSource = await snapshot.readText(absPath);
+            let pluginRefs: { specifier: string; line: number }[] = [];
+            try {
+              pluginRefs = analyzeTree(snapshot.parseAst(relFile, pluginSource)).references;
+            } catch (error) {
+              if (error instanceof SourceParseError) {
+                errors.push(error.message);
+                continue;
+              }
+              throw error;
+            }
+            for (const { specifier, line } of pluginRefs) {
               const pluginImportError = evaluatePluginImportSpecifier(
                 pluginDirAbs,
                 absPath,

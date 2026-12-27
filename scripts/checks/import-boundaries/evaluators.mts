@@ -1,7 +1,7 @@
 /**
  * @file 提供导入边界检查器的 AST 提取与单项静态规则评估纯函数。
- * @implementation 使用 Babel 解析模块引用、类型逃逸与 export * 通配重导出，并实现行数分级、SRP 复合命名、插件导入隔离、自穿透、宿主 localStorage 与 shared Schema 重复定义检查。
- * @updated 2026-12-27T04:05:00-06:00
+ * @implementation 使用 Babel 解析或复用共享 AST 提取模块引用、类型逃逸与 export * 通配重导出，并实现行数分级、SRP 复合命名、插件导入隔离、自穿透、宿主 localStorage 与 shared Schema 重复定义检查。
+ * @updated 2026-12-28T03:25:00+08:00
  */
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { parse } from '@babel/parser';
@@ -48,20 +48,13 @@ export function evaluateHostAtelierLiterals(relFile: string, source: string): st
   return undefined;
 }
 
-export function analyzeSource(
-  source: string,
-  filename: string,
-): {
-  references: { specifier: string; line: number }[];
-  typeEscapes: { kind: string; line: number }[];
-  exportAllLines: number[];
-} {
-  const tree = parse(source, {
-    sourceFilename: filename,
-    sourceType: 'unambiguous',
-    createImportExpressions: true,
-    plugins: filename.endsWith('.tsx') ? ['typescript', 'jsx'] : ['typescript'],
-  });
+export interface SourceAnalysis {
+  readonly references: { specifier: string; line: number }[];
+  readonly typeEscapes: { kind: string; line: number }[];
+  readonly exportAllLines: number[];
+}
+
+export function analyzeTree(tree: t.File): SourceAnalysis {
   const references: { specifier: string; line: number }[] = [];
   const typeEscapes: { kind: string; line: number }[] = [];
   const exportAllLines: number[] = [];
@@ -106,6 +99,16 @@ export function analyzeSource(
     }
   }
   return { references, typeEscapes, exportAllLines };
+}
+
+export function analyzeSource(source: string, filename: string): SourceAnalysis {
+  const tree = parse(source, {
+    sourceFilename: filename,
+    sourceType: 'unambiguous',
+    createImportExpressions: true,
+    plugins: filename.endsWith('.tsx') ? ['typescript', 'jsx'] : ['typescript'],
+  });
+  return analyzeTree(tree);
 }
 
 export interface LineLimitEvaluation {

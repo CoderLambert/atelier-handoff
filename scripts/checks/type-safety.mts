@@ -1,15 +1,16 @@
 /**
  * @file 检查生产源码中的类型逃逸与未校验请求调用预算。
- * @implementation 解析 server、shared、desktop、frontend/src 与 packages/markdown/src，统计非空断言、双重断言和 apiLegacy 调用，禁止 as never 并要求遗留预算随清理同步收紧。
- * @updated 2026-12-25T20:15:00-08:00
+ * @implementation 复用共享只读 Babel AST 检查 server、shared、desktop、frontend/src 与 packages/markdown/src，统计非空断言、双重断言和 apiLegacy 调用，禁止 as never 并要求遗留预算随清理同步收紧，单文件语法错误显式报路径不吞掉其余检查。
+ * @updated 2026-12-28T03:27:00+08:00
  */
 import assert from 'node:assert/strict';
-import { readdir, readFile } from 'node:fs/promises';
-import { join, relative } from 'node:path';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from '@babel/parser';
 import * as t from '@babel/types';
 import { z } from 'zod';
+import { SourceParseError, createSourceSnapshot, type SourceSnapshot } from './shared-snapshot.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 export const sourceRoots: readonly string[] = [
@@ -19,7 +20,6 @@ export const sourceRoots: readonly string[] = [
   'frontend/src',
   'packages/markdown/src',
 ];
-const budgetUrl = new URL('./type-safety-legacy.json', import.meta.url);
 
 const budgetSchema = z.object({
   nonNullAssertions: z.record(z.string(), z.number().int().nonnegative()),
@@ -37,12 +37,7 @@ export interface SourceEscapes {
   asNever: number;
 }
 
-export function inspectSource(source: string, filename: string): SourceEscapes {
-  const tree = parse(source, {
-    sourceFilename: filename,
-    sourceType: 'unambiguous',
-    plugins: filename.endsWith('.tsx') ? ['typescript', 'jsx'] : ['typescript'],
-  });
+export function inspectTree(tree: t.File): SourceEscapes {
   const escapes: SourceEscapes = {
     nonNullAssertions: 0,
     doubleAssertions: 0,
@@ -67,39 +62,54 @@ export function inspectSource(source: string, filename: string): SourceEscapes {
   return escapes;
 }
 
+export function inspectSource(source: string, filename: string): SourceEscapes {
+  const tree = parse(source, {
+    sourceFilename: filename,
+    sourceType: 'unambiguous',
+    createImportExpressions: true,
+    plugins: filename.endsWith('.tsx') ? ['typescript', 'jsx'] : ['typescript'],
+  });
+  return inspectTree(tree);
+}
+
 function isCheckedSource(file: string): boolean {
   if (/\.(?:test|spec)\.[cm]?[tj]sx?$/.test(file)) return false;
   if (file.endsWith('.d.ts')) return false;
   return /\.(?:ts|tsx|mts|cts)$/.test(file);
 }
 
-async function sources(): Promise<Array<{ file: string; path: string }>> {
-  const result: Array<{ file: string; path: string }> = [];
-  for (const dir of sourceRoots) {
-    for (const entry of await readdir(join(root, dir), { recursive: true, withFileTypes: true })) {
-      if (!entry.isFile()) continue;
-      const path = join(entry.parentPath, entry.name);
-      const file = relative(root, path).split('\\').join('/');
-      if (isCheckedSource(file)) result.push({ file, path });
+async function collectEscapesWithErrors(
+  repoRoot: string = root,
+  snapshotOverride?: SourceSnapshot,
+): Promise<{ escapes: Record<string, SourceEscapes>; parseErrors: string[] }> {
+  const snapshot = snapshotOverride ?? createSourceSnapshot(repoRoot);
+  const files = await snapshot.listFiles(sourceRoots, (rel) => isCheckedSource(rel));
+  const escapes: Record<string, SourceEscapes> = {};
+  const parseErrors: string[] = [];
+  for (const entry of files) {
+    let counts: SourceEscapes;
+    try {
+      counts = inspectTree(snapshot.parseAst(entry.relPath, entry.content));
+    } catch (error) {
+      if (error instanceof SourceParseError) {
+        parseErrors.push(error.message);
+        continue;
+      }
+      throw error;
+    }
+    if (counts.nonNullAssertions || counts.doubleAssertions || counts.apiLegacy || counts.asNever) {
+      escapes[entry.relPath] = counts;
     }
   }
-  return result.sort((a, b) => a.file.localeCompare(b.file));
+  return { escapes, parseErrors };
 }
 
 export async function collectEscapes(): Promise<Record<string, SourceEscapes>> {
-  const result: Record<string, SourceEscapes> = {};
-  for (const { file, path } of await sources()) {
-    const escapes = inspectSource(await readFile(path, 'utf8'), file);
-    if (
-      escapes.nonNullAssertions ||
-      escapes.doubleAssertions ||
-      escapes.apiLegacy ||
-      escapes.asNever
-    ) {
-      result[file] = escapes;
-    }
+  const { escapes, parseErrors } = await collectEscapesWithErrors(root);
+  if (parseErrors.length > 0) {
+    throw new Error(parseErrors.join('\n'));
   }
-  return result;
+  return escapes;
 }
 
 function inventory(escapes: Record<string, SourceEscapes>): Budget {
@@ -145,7 +155,7 @@ export function checkBudget(escapes: Record<string, SourceEscapes>, budget: Budg
   return errors;
 }
 
-function runSelfTest(): void {
+export function runTypeSafetySelfTest(): void {
   assert.ok(
     sourceRoots.includes('packages/markdown/src'),
     'sourceRoots must include packages/markdown/src',
@@ -197,20 +207,30 @@ function runSelfTest(): void {
   console.log('Type safety self-test passed.');
 }
 
+export async function runTypeSafetyCheck(
+  repoRoot: string = root,
+  snapshotOverride?: SourceSnapshot,
+): Promise<{ errors: string[]; summary: string }> {
+  const { escapes, parseErrors } = await collectEscapesWithErrors(repoRoot, snapshotOverride);
+  const budget = budgetSchema.parse(
+    JSON.parse(await readFile(join(repoRoot, 'scripts/checks/type-safety-legacy.json'), 'utf8')),
+  );
+  const errors = [...parseErrors, ...checkBudget(escapes, budget)];
+  return {
+    errors,
+    summary: `Type safety checked; ${Object.keys(budget.apiLegacy).length} files still use apiLegacy.`,
+  };
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (process.argv.includes('--self-test')) {
-    runSelfTest();
-  } else {
+    runTypeSafetySelfTest();
+  } else if (process.argv.includes('--inventory')) {
     const escapes = await collectEscapes();
-    if (process.argv.includes('--inventory')) {
-      console.log(JSON.stringify(inventory(escapes), null, 2));
-    } else {
-      const budget = budgetSchema.parse(JSON.parse(await readFile(budgetUrl, 'utf8')));
-      const errors = checkBudget(escapes, budget);
-      assert.equal(errors.length, 0, errors.join('\n'));
-      console.log(
-        `Type safety checked; ${Object.keys(budget.apiLegacy).length} files still use apiLegacy.`,
-      );
-    }
+    console.log(JSON.stringify(inventory(escapes), null, 2));
+  } else {
+    const { errors, summary } = await runTypeSafetyCheck(root);
+    assert.equal(errors.length, 0, errors.join('\n'));
+    console.log(summary);
   }
 }
