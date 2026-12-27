@@ -7,9 +7,7 @@ import type { Query } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import type { Subagent } from '#shared/run/subagents.js';
 import { AppError, now, type Run } from '#shared/types.js';
-import { agentTaskFrames } from '#server/modules/runs/sdk/task-frames.js';
-
-export { ProjectWrites } from '#server/modules/runs/tools/invocation-gate.js';
+import { agentTaskFrames } from './task-frames.js';
 
 export const agentKinds = { 'atelier-explore': 'explore', 'atelier-worker': 'worker' } as const;
 const dispatchSchema = z.object({

@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { z } from 'zod';
-import { AgentRunner } from '../server/infra/agent/agent.js';
+import { AgentRunner } from '../server/modules/runs/runner/agent-runner.js';
 import { SkillInheritance, applySkillScope } from '../server/infra/skills/inheritance.js';
 import { Store } from '../server/store.js';
 import { PermissionService } from '../server/infra/agent/permissions.js';

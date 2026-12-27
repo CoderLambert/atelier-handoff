@@ -4,7 +4,7 @@
  * @updated 2026-12-26T01:26:00-06:00
  */
 import { join } from 'node:path';
-import type { Runner } from '../infra/agent/agent.js';
+import type { Runner } from '../modules/runs/index.js';
 import { createGatewayService } from '#server/modules/gateway/index.js';
 import { createModelsDevCatalog, ProviderSecretStore } from '../modules/providers/index.js';
 import { stopSideChatsOnRouteChange } from '#server/modules/runs/index.js';

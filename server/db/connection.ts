@@ -10,6 +10,13 @@ import { documentTablesRepository } from './repositories/document-tables.js';
 import { sessionSnapshotRepository } from './repositories/session-snapshot.js';
 import { sessionEventRepository } from './repositories/session-events.js';
 import { runReceiptRepository } from './repositories/run-receipts.js';
+import {
+  applyBootstrapV1,
+  applyBootstrapV2,
+  applyBootstrapV3,
+  applyBootstrapV4,
+  applyBootstrapV5,
+} from './migrations/apply-bootstrap-v1-v5.js';
 import { applySnapshotIndexes } from './migrations/apply-snapshot-indexes.js';
 import { applySubagents } from './migrations/apply-subagents.js';
 import { subagentRepository } from './repositories/subagents.js';
@@ -76,6 +83,11 @@ export function openWorkbenchDatabase(path: string) {
   const db: LegacyDatabase = native;
   const orm = drizzle({ client: native });
   const migrations: readonly SchemaMigration[] = [
+    { version: 1, apply: () => applyBootstrapV1(native.exec.bind(native)) },
+    { version: 2, apply: () => applyBootstrapV2(native.exec.bind(native)) },
+    { version: 3, apply: () => applyBootstrapV3(native.exec.bind(native)) },
+    { version: 4, apply: () => applyBootstrapV4(native.exec.bind(native)) },
+    { version: 5, apply: () => applyBootstrapV5(native.exec.bind(native)) },
     { version: 6, apply: () => applySnapshotIndexes(db) },
     { version: 7, apply: () => applySubagents(db) },
     { version: 8, apply: () => applyGitWorktrees(db) },
@@ -233,6 +245,12 @@ export function openWorkbenchDatabase(path: string) {
   };
   return {
     db,
+    configurePragmas: () => {
+      native.pragma('journal_mode = WAL');
+      native.pragma('busy_timeout = 5000');
+      native.pragma('foreign_keys = ON');
+    },
+    readUserVersion: () => Number(native.pragma('user_version', { simple: true }) ?? 0),
     readTransaction: <T>(work: () => T): T => native.transaction(work).deferred(),
     writeTransaction: <T>(work: () => T): T => native.transaction(work).immediate(),
     assertForeignKeyIntegrity: () => assertForeignKeyIntegrity(db),

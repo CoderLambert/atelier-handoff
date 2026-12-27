@@ -65,3 +65,4 @@ export { readWorktreeRootSettings, updateWorktreeRootSettings } from './worktree
 export { WorktreeLeaseManager, type ActiveWorktreeLease } from './worktree/lease-manager.js';
 export { parseGitBlamePorcelain, readGitLineBlame, type GitLineBlame } from './git-blame.js';
 export { createPluginHostGitAdapter } from './plugin-host/git-adapter.js';
+export { watchGitChanges, type GitChangesWatchHandlers } from './git-changes-watcher.js';

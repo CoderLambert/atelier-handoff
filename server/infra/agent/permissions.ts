@@ -5,7 +5,8 @@
  */
 import { randomUUID } from 'node:crypto';
 import { AppError, activeStatuses, now, type Permission, type Run } from '#shared/types.js';
-import { CONTROLLED_APPROVAL_TTL_MS } from '#server/modules/runs/execution-policy.js';
+/** Controlled manual approval TTL (120s). */
+export const CONTROLLED_APPROVAL_TTL_MS = 120_000;
 import { Store } from '#server/store.js';
 import { fingerprint, readProjectText, textDiff } from '../attachments/files.js';
 

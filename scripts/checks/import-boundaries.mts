@@ -68,7 +68,6 @@ export const LEGACY_LARGE_FILE_LIMITS: Readonly<Record<string, number>> = {};
 const FILE_LINE_LIMITS: Readonly<Record<string, number>> = {
   'server/app.ts': 360,
   'shared/types.ts': 300,
-  'server/infra/agent/agent.ts': 850,
   'server/infra/skills/package-execution.ts': 320,
   'server/modules/terminal/manager.ts': 40,
   'server/modules/gateway/search.ts': 60,
@@ -992,7 +991,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       'dead regex shared/types.ts must be removed',
     );
     // FILE_LINE_LIMITS governed file should skip soft warnings when within its limit
-    const governedOk = evaluateLineLimit('server/infra/agent/agent.ts', 500);
+    const governedOk = evaluateLineLimit('server/modules/git/development-worktrees.ts', 500);
     assert.equal(governedOk.error, undefined);
     assert.equal(governedOk.softWarning, undefined);
     assert.equal(governedOk.tier, 'governed');

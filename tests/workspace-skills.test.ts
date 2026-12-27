@@ -10,7 +10,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { AgentRunner } from '../server/infra/agent/agent.js';
+import { AgentRunner } from '../server/modules/runs/runner/agent-runner.js';
 import { PermissionService } from '../server/infra/agent/permissions.js';
 import { FileRecords } from '../server/infra/attachments/artifacts.js';
 import {

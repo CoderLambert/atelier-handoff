@@ -106,3 +106,4 @@ export {
   parseUpstreamErrorBody,
   readBoundedResponseBytes,
 } from './transport-types.js';
+export { sideChatRouteKey } from './side-chat-route.js';

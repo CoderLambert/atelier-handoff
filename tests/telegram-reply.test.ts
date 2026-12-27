@@ -14,7 +14,7 @@ import type {
   SDKAssistantMessage,
   SDKPartialAssistantMessage,
 } from '@anthropic-ai/claude-agent-sdk';
-import { AgentRunner } from '../server/infra/agent/agent.js';
+import { AgentRunner } from '../server/modules/runs/runner/agent-runner.js';
 import { FileRecords } from '../server/infra/attachments/artifacts.js';
 import { readTelegramReply } from '../server/modules/channels/telegram/reply.js';
 import { recoverInterruptedRuntime } from '../server/modules/runs/recovery.js';

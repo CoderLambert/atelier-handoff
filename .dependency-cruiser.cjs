@@ -91,6 +91,17 @@ module.exports = {
         path: '^(?:frontend|server|desktop)/',
       },
     },
+    {
+      name: 'no-infra-to-modules',
+      severity: 'error',
+      comment: 'server/infra/ must not depend on server/modules/.',
+      from: {
+        path: '^server/infra',
+      },
+      to: {
+        path: '^server/modules',
+      },
+    },
   ],
   options: {
     doNotFollow: {

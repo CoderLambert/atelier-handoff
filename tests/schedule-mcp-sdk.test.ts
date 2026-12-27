@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { z } from 'zod';
 import { AgentProfiles } from '../server/infra/agent/profiles.js';
-import { AgentRunner } from '../server/infra/agent/agent.js';
+import { AgentRunner } from '../server/modules/runs/runner/agent-runner.js';
 import { FileRecords } from '../server/infra/attachments/artifacts.js';
 import { ProjectExtensions } from '../server/infra/skills/extensions.js';
 import { createScheduleService } from '../server/modules/schedules/service.js';

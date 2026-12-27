@@ -7,7 +7,7 @@ import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { z } from 'zod';
 import { AppError } from '#shared/types.js';
-import { readBoundedResponseBytes } from '#server/modules/providers/transport-types.js';
+import { readBoundedResponseBytes } from './read-bounded-response.js';
 
 export const webFetchArgs = {
   url: z.string().trim().min(1).max(2048),

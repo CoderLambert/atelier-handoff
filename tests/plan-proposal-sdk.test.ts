@@ -12,7 +12,7 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
-import { AgentRunner } from '../server/infra/agent/agent.js';
+import { AgentRunner } from '../server/modules/runs/runner/agent-runner.js';
 import { decideLivePlan, livePlanRevision } from '../server/modules/runs/plan/live-review.js';
 import { FileRecords } from '../server/infra/attachments/artifacts.js';
 import { PermissionService } from '../server/infra/agent/permissions.js';

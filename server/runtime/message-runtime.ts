@@ -4,7 +4,7 @@
  * @updated 2026-12-26T01:26:00-06:00
  */
 import type { Run } from '#shared/types.js';
-import type { Runner } from '../infra/agent/agent.js';
+import type { Runner } from '../modules/runs/index.js';
 import type { AgentProfiles } from '../infra/agent/profiles.js';
 import type { FileRecords } from '../infra/attachments/artifacts.js';
 import type { DesktopBrowserAccess } from '../infra/desktop/browser-access.js';

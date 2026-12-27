@@ -1,0 +1,17 @@
+CREATE TABLE projects (id TEXT PRIMARY KEY, data TEXT NOT NULL CHECK(json_valid(data))) STRICT;
+CREATE TABLE sessions (id TEXT PRIMARY KEY, data TEXT NOT NULL CHECK(json_valid(data))) STRICT;
+CREATE TABLE runs (id TEXT PRIMARY KEY, data TEXT NOT NULL CHECK(json_valid(data))) STRICT;
+CREATE TABLE messages (id TEXT PRIMARY KEY, data TEXT NOT NULL CHECK(json_valid(data))) STRICT;
+CREATE TABLE tools (id TEXT PRIMARY KEY, data TEXT NOT NULL CHECK(json_valid(data))) STRICT;
+CREATE TABLE permissions (id TEXT PRIMARY KEY, data TEXT NOT NULL CHECK(json_valid(data))) STRICT;
+CREATE TABLE artifacts (id TEXT PRIMARY KEY, data TEXT NOT NULL CHECK(json_valid(data))) STRICT;
+CREATE TABLE attachments (id TEXT PRIMARY KEY, data TEXT NOT NULL CHECK(json_valid(data))) STRICT;
+CREATE TABLE events (id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT NOT NULL, session_id TEXT NOT NULL, seq INTEGER NOT NULL, type TEXT NOT NULL, at TEXT NOT NULL, payload TEXT NOT NULL, UNIQUE(run_id,seq)) STRICT;
+CREATE INDEX events_session ON events(session_id,id);
+CREATE TABLE idempotency (key TEXT PRIMARY KEY, body_hash TEXT NOT NULL, run_id TEXT NOT NULL) STRICT;
+CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
+CREATE UNIQUE INDEX project_path ON projects(json_extract(data,'$.path'));
+CREATE INDEX sessions_project ON sessions(json_extract(data,'$.projectId'));
+CREATE INDEX runs_session ON runs(json_extract(data,'$.sessionId'));
+CREATE INDEX messages_session ON messages(json_extract(data,'$.sessionId'));
+PRAGMA user_version=1;

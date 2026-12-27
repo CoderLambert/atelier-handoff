@@ -114,32 +114,7 @@ export function buildProviderAuthHeaders(
   return { Authorization: `Bearer ${token}` };
 }
 
-export async function readBoundedResponseBytes(
-  response: Response,
-  maxBytes: number,
-  onActivity?: () => void,
-): Promise<{ ok: true; text: string } | { ok: false; reason: 'invalid' | 'too-large' }> {
-  const reader = response.body?.getReader();
-  if (!reader) return { ok: false, reason: 'invalid' };
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      onActivity?.();
-      size += value.length;
-      if (size > maxBytes) {
-        await reader.cancel();
-        return { ok: false, reason: 'too-large' };
-      }
-      chunks.push(value);
-    }
-    return { ok: true, text: Buffer.concat(chunks, size).toString('utf8') };
-  } finally {
-    reader.releaseLock();
-  }
-}
+export { readBoundedResponseBytes } from '#server/infra/tools/read-bounded-response.js';
 
 export async function parseUpstreamErrorBody(
   response: Response,
