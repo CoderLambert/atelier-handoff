@@ -1,0 +1,45 @@
+id: no-debugger-statement
+language: typescript
+severity: error
+message: Remove debugger statement from source code.
+note: Debugger statements pause execution when DevTools is attached and must not ship in production code.
+metadata:
+  fixStrategy: deterministic
+  referenceFiles: []
+  category: hygiene
+rule:
+  kind: debugger_statement
+fix: ''
+ignores:
+  - '**/node_modules/**'
+  - '**/dist/**'
+  - 'examples/plugins/*/worker/**'
+  - 'prototype/**'
+  - 'openwiki/**'
+  - 'tests/**'
+  - '**/*.test.*'
+  - '**/*.spec.*'
+  - '**/*.stories.*'
+---
+id: no-debugger-statement-tsx
+language: tsx
+severity: error
+message: Remove debugger statement from source code.
+note: Debugger statements pause execution when DevTools is attached and must not ship in production code.
+metadata:
+  fixStrategy: deterministic
+  referenceFiles: []
+  category: hygiene
+rule:
+  kind: debugger_statement
+fix: ''
+ignores:
+  - '**/node_modules/**'
+  - '**/dist/**'
+  - 'examples/plugins/*/worker/**'
+  - 'prototype/**'
+  - 'openwiki/**'
+  - 'tests/**'
+  - '**/*.test.*'
+  - '**/*.spec.*'
+  - '**/*.stories.*'

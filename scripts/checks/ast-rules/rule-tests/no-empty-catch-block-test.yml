@@ -1,0 +1,7 @@
+id: no-empty-catch-block
+valid:
+  - 'try { run(); } catch { /* expected */ }'
+  - 'try { run(); } catch (err) { log(err); }'
+invalid:
+  - 'try { run(); } catch {}'
+  - 'try { run(); } catch (err) {   }'

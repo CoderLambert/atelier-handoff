@@ -1,0 +1,51 @@
+id: no-dynamic-code-eval
+language: typescript
+severity: error
+message: Avoid dynamic code execution via eval() or new Function().
+note: Dynamic code evaluation introduces code-injection risks and breaks static analysis and CSP guarantees.
+metadata:
+  fixStrategy: ai-assisted
+  referenceFiles: []
+  category: security
+rule:
+  any:
+    - pattern: eval($$$A)
+    - pattern: window.eval($$$A)
+    - pattern: globalThis.eval($$$A)
+    - pattern: new Function($$$A)
+ignores:
+  - '**/node_modules/**'
+  - '**/dist/**'
+  - 'examples/plugins/*/worker/**'
+  - 'prototype/**'
+  - 'openwiki/**'
+  - 'tests/**'
+  - '**/*.test.*'
+  - '**/*.spec.*'
+  - '**/*.stories.*'
+---
+id: no-dynamic-code-eval-tsx
+language: tsx
+severity: error
+message: Avoid dynamic code execution via eval() or new Function().
+note: Dynamic code evaluation introduces code-injection risks and breaks static analysis and CSP guarantees.
+metadata:
+  fixStrategy: ai-assisted
+  referenceFiles: []
+  category: security
+rule:
+  any:
+    - pattern: eval($$$A)
+    - pattern: window.eval($$$A)
+    - pattern: globalThis.eval($$$A)
+    - pattern: new Function($$$A)
+ignores:
+  - '**/node_modules/**'
+  - '**/dist/**'
+  - 'examples/plugins/*/worker/**'
+  - 'prototype/**'
+  - 'openwiki/**'
+  - 'tests/**'
+  - '**/*.test.*'
+  - '**/*.spec.*'
+  - '**/*.stories.*'

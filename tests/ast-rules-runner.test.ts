@@ -1,0 +1,368 @@
+/**
+ * @file 验证 ast-grep 二进制解析、配置发现、规则元数据目录、UTF-16 坐标换算、扫描执行器与打包白名单。
+ * @implementation 覆盖代理对偏移换算、缺失/不可执行二进制降级、多文档规则索引、超时 fail-open、256 KB 跳过与路径逃逸拦截。
+ * @updated 2026-12-27T08:55:00-08:00
+ */
+import assert from 'node:assert/strict';
+import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import test from 'node:test';
+import { AppError } from '#shared/errors.js';
+import {
+  discoverAstRulesConfig,
+  loadAstRuleCatalog,
+  parseAstRuleYamlDocuments,
+  resolveBundledAstGrepBinary,
+  scanFileWithAstGrep,
+  scanStdinWithAstGrep,
+  toOneBasedLspRange,
+} from '#server/modules/ast-rules/index.js';
+import {
+  astGrepCliPackage,
+  astGrepLicenseFile,
+  astGrepNativeTargets,
+} from '../scripts/desktop-ast-grep-release.mjs';
+import {
+  selectWindowsRuntimePackageFiles,
+  WINDOWS_RUNTIME_ROOTS,
+} from '../scripts/windows/package-helpers.mjs';
+
+test('toOneBasedLspRange converts 0-based Unicode scalar columns to 1-based UTF-16 columns', () => {
+  const sourceLines = ['const s = "中文🚀"; debugger;', 'const next = "😀a"; eval(next);'];
+  // "const s = \"中文🚀\"; " has 17 Unicode scalar values, but 18 UTF-16 code units because 🚀 is 2 units.
+  const first = toOneBasedLspRange(
+    {
+      start: { line: 0, column: 17 },
+      end: { line: 0, column: 26 },
+    },
+    sourceLines,
+  );
+  assert.deepEqual(first, {
+    line: 1,
+    column: 19,
+    endLine: 1,
+    endColumn: 28,
+  });
+
+  // Multi-line range with surrogate pair on end line.
+  const multi = toOneBasedLspRange(
+    {
+      start: { line: 0, column: 12 },
+      end: { line: 1, column: 16 },
+    },
+    sourceLines,
+  );
+  // Line 0: 'const s = "中' -> 12 scalars = 12 UTF-16 units -> 1-based 13
+  // Line 1: 'const next = "😀a' -> 16 scalars = 17 UTF-16 units -> 1-based 18
+  assert.deepEqual(multi, {
+    line: 1,
+    column: 13,
+    endLine: 2,
+    endColumn: 18,
+  });
+});
+
+test('resolveBundledAstGrepBinary locates bundled binary and fails closed when missing or non-executable', async () => {
+  const realBin = resolveBundledAstGrepBinary();
+  assert.match(realBin, /@ast-grep\/cli-[^/\\]+[/\\]ast-grep(?:\.exe)?$/u);
+
+  const work = await mkdtemp(join(tmpdir(), 'atelier-ast-bin-'));
+  try {
+    // Missing binary must throw 503 AST_RULES_BINARY_UNAVAILABLE (never fall back to PATH or /usr/bin/sg).
+    assert.throws(
+      () =>
+        resolveBundledAstGrepBinary({
+          packagedRuntimeRoot: join(work, 'missing-runtime'),
+          devRepoRoot: join(work, 'missing-repo'),
+          platform: 'linux',
+          arch: 'x64',
+        }),
+      (error: unknown) =>
+        error instanceof AppError &&
+        error.code === 'AST_RULES_BINARY_UNAVAILABLE' &&
+        error.status === 503,
+    );
+
+    // Packaged runtime binary takes precedence over dev repo root.
+    const pkgBinDir = join(work, 'pkg-runtime/node_modules/@ast-grep/cli-linux-x64-gnu');
+    const devBinDir = join(work, 'dev-repo/node_modules/@ast-grep/cli-linux-x64-gnu');
+    await mkdir(pkgBinDir, { recursive: true });
+    await mkdir(devBinDir, { recursive: true });
+    const pkgBin = join(pkgBinDir, 'ast-grep');
+    const devBin = join(devBinDir, 'ast-grep');
+    await writeFile(pkgBin, '#!/bin/sh\necho pkg\n');
+    await writeFile(devBin, '#!/bin/sh\necho dev\n');
+    await chmod(pkgBin, 0o755);
+    await chmod(devBin, 0o755);
+
+    assert.equal(
+      resolveBundledAstGrepBinary({
+        packagedRuntimeRoot: join(work, 'pkg-runtime'),
+        devRepoRoot: join(work, 'dev-repo'),
+        platform: 'linux',
+        arch: 'x64',
+      }),
+      pkgBin,
+    );
+
+    // Non-executable binary on Unix must fail closed.
+    await chmod(pkgBin, 0o644);
+    await chmod(devBin, 0o644);
+    assert.throws(
+      () =>
+        resolveBundledAstGrepBinary({
+          packagedRuntimeRoot: join(work, 'pkg-runtime'),
+          devRepoRoot: join(work, 'dev-repo'),
+          platform: 'linux',
+          arch: 'x64',
+        }),
+      (error: unknown) =>
+        error instanceof AppError &&
+        error.code === 'AST_RULES_BINARY_UNAVAILABLE' &&
+        error.status === 503,
+    );
+  } finally {
+    await rm(work, { recursive: true, force: true });
+  }
+});
+
+test('discoverAstRulesConfig resolves workspace-root -> atelier-dir -> builtin without mutating target repo', async () => {
+  const work = await mkdtemp(join(tmpdir(), 'atelier-ast-cfg-'));
+  try {
+    const builtin = await discoverAstRulesConfig(work);
+    assert.equal(builtin.configSource, 'builtin');
+    assert.match(builtin.configPath, /scripts\/checks\/ast-rules\/sgconfig\.yml$/u);
+
+    const atelierDir = join(work, '.atelier/ast-rules');
+    await mkdir(atelierDir, { recursive: true });
+    await writeFile(join(atelierDir, 'sgconfig.yml'), 'ruleDirs:\n  - rules\n');
+    const fromAtelier = await discoverAstRulesConfig(work);
+    assert.equal(fromAtelier.configSource, 'atelier-dir');
+    assert.equal(fromAtelier.configPath, join(atelierDir, 'sgconfig.yml'));
+
+    await writeFile(join(work, 'sgconfig.yaml'), 'ruleDirs:\n  - rules\n');
+    const fromYaml = await discoverAstRulesConfig(work);
+    assert.equal(fromYaml.configSource, 'workspace-root');
+    assert.equal(fromYaml.configPath, join(work, 'sgconfig.yaml'));
+
+    await writeFile(join(work, 'sgconfig.yml'), 'ruleDirs:\n  - rules\n');
+    const fromYml = await discoverAstRulesConfig(work);
+    assert.equal(fromYml.configSource, 'workspace-root');
+    assert.equal(fromYml.configPath, join(work, 'sgconfig.yml'));
+  } finally {
+    await rm(work, { recursive: true, force: true });
+  }
+});
+
+test('loadAstRuleCatalog parses multi-document YAML rules, metadata, and -tsx canonicalId', async () => {
+  const work = await mkdtemp(join(tmpdir(), 'atelier-ast-cat-'));
+  try {
+    const builtinCatalog = await loadAstRuleCatalog('proj-1', work);
+    assert.equal(builtinCatalog.projectId, 'proj-1');
+    assert.equal(builtinCatalog.configSource, 'builtin');
+
+    const byId = new Map(builtinCatalog.rules.map((rule) => [rule.id, rule]));
+    const dbgTs = byId.get('no-debugger-statement');
+    const dbgTsx = byId.get('no-debugger-statement-tsx');
+    assert.ok(dbgTs, 'expected no-debugger-statement rule');
+    assert.ok(dbgTsx, 'expected no-debugger-statement-tsx rule');
+    assert.equal(dbgTs.canonicalId, 'no-debugger-statement');
+    assert.equal(dbgTsx.canonicalId, 'no-debugger-statement');
+    assert.equal(dbgTs.language, 'typescript');
+    assert.equal(dbgTsx.language, 'tsx');
+    assert.equal(dbgTs.fixStrategy, 'deterministic');
+
+    const dangerHtml = byId.get('no-dangerously-set-inner-html');
+    assert.ok(dangerHtml, 'expected no-dangerously-set-inner-html rule');
+    assert.equal(dangerHtml.fixStrategy, 'ai-assisted');
+    assert.deepEqual(dangerHtml.referenceFiles, ['packages/markdown/src/index.tsx']);
+  } finally {
+    await rm(work, { recursive: true, force: true });
+  }
+});
+
+test('scanFileWithAstGrep and scanStdinWithAstGrep handle UTF-16 offsets, negatives, >256KB, timeout, and path escape', async () => {
+  const work = await mkdtemp(join(tmpdir(), 'atelier-ast-scan-'));
+  const outside = await mkdtemp(join(tmpdir(), 'atelier-ast-outside-'));
+  try {
+    await mkdir(join(work, 'src'), { recursive: true });
+    const emojiFile = join(work, 'src/sample.ts');
+    await writeFile(emojiFile, 'const s = "中文🚀"; debugger;\n', 'utf8');
+
+    const matches = await scanFileWithAstGrep({
+      projectRoot: work,
+      filePath: 'src/sample.ts',
+    });
+    assert.equal(matches.length, 1);
+    const hit = matches[0];
+    assert.ok(hit);
+    assert.equal(hit.ruleId, 'no-debugger-statement');
+    assert.equal(hit.canonicalRuleId, 'no-debugger-statement');
+    assert.equal(hit.fixStrategy, 'deterministic');
+    assert.equal(hit.diagnostic.path, 'src/sample.ts');
+    assert.equal(hit.diagnostic.source, 'ast-grep');
+    assert.equal(hit.diagnostic.line, 1);
+    assert.equal(hit.diagnostic.column, 19);
+    assert.equal(hit.diagnostic.endLine, 1);
+    assert.equal(hit.diagnostic.endColumn, 28);
+    assert.deepEqual(hit.deterministicEdit, {
+      range: { line: 1, column: 19, endLine: 1, endColumn: 28 },
+      newText: '',
+    });
+
+    // Negative example: property access wc.debugger and commented catch block must have 0 hits.
+    await writeFile(
+      join(work, 'src/clean.ts'),
+      'export function ok(wc: { debugger: boolean }) { try { return wc.debugger; } catch { /* expected */ } }\n',
+      'utf8',
+    );
+    const cleanMatches = await scanFileWithAstGrep({
+      projectRoot: work,
+      filePath: 'src/clean.ts',
+    });
+    assert.deepEqual(cleanMatches, []);
+
+    // Stdin scan with TSX content.
+    const stdinHits = await scanStdinWithAstGrep({
+      projectRoot: work,
+      filePath: 'src/Link.tsx',
+      content: 'export const L = () => <a href="https://example.com" target="_blank">x</a>;\n',
+    });
+    assert.equal(stdinHits.length, 1);
+    assert.equal(stdinHits[0]?.ruleId, 'no-target-blank-without-noreferrer');
+    assert.equal(stdinHits[0]?.fixStrategy, 'deterministic');
+    assert.equal(
+      stdinHits[0]?.deterministicEdit?.newText,
+      'target="_blank" rel="noopener noreferrer"',
+    );
+
+    // >256 KB file is skipped safely.
+    const largeContent = `const pad = "${'a'.repeat(270_000)}";\ndebugger;\n`;
+    await writeFile(join(work, 'src/large.ts'), largeContent, 'utf8');
+    const largeMatches = await scanFileWithAstGrep({
+      projectRoot: work,
+      filePath: 'src/large.ts',
+    });
+    assert.deepEqual(largeMatches, []);
+
+    const largeStdinMatches = await scanStdinWithAstGrep({
+      projectRoot: work,
+      filePath: 'src/large.ts',
+      content: largeContent,
+    });
+    assert.deepEqual(largeStdinMatches, []);
+
+    // Timeout fail-open returns [].
+    const slowBin = join(work, 'slow-ast-grep');
+    await writeFile(slowBin, '#!/bin/sh\nsleep 2\n', 'utf8');
+    await chmod(slowBin, 0o755);
+    const timedOut = await scanFileWithAstGrep({
+      projectRoot: work,
+      filePath: 'src/sample.ts',
+      timeoutMs: 50,
+      binaryPath: slowBin,
+    });
+    assert.deepEqual(timedOut, []);
+
+    // Path traversal, absolute path, symlink escape, reserved prefix, sensitive path -> 400 AST_FIX_INVALID_PATH.
+    const outsideFile = join(outside, 'secret.ts');
+    await writeFile(outsideFile, 'debugger;\n', 'utf8');
+    await symlink(outsideFile, join(work, 'src/escape.ts'));
+    await writeFile(join(work, '.env'), 'SECRET=1\n', 'utf8');
+
+    for (const badPath of [
+      '../outside.ts',
+      resolve(outsideFile),
+      'src/escape.ts',
+      'src/.__atelier_ast_dryrun_abc.ts',
+      '.env',
+    ]) {
+      await assert.rejects(
+        () =>
+          scanFileWithAstGrep({
+            projectRoot: work,
+            filePath: badPath,
+          }),
+        (error: unknown) =>
+          error instanceof AppError &&
+          error.code === 'AST_FIX_INVALID_PATH' &&
+          error.status === 400,
+        `expected AST_FIX_INVALID_PATH for ${badPath}`,
+      );
+    }
+  } finally {
+    await rm(work, { recursive: true, force: true });
+    await rm(outside, { recursive: true, force: true });
+  }
+});
+
+test('ast-grep release manifest and Windows package whitelist include single ast-grep binary and exclude sg', async () => {
+  assert.equal(astGrepCliPackage, '@ast-grep/cli');
+  assert.equal(astGrepLicenseFile, 'docs/licenses/ast-grep-cli-MIT.txt');
+  assert.equal(astGrepNativeTargets['linux-x64'].binary, 'ast-grep');
+  assert.equal(astGrepNativeTargets['darwin-arm64'].binary, 'ast-grep');
+  assert.equal(astGrepNativeTargets['darwin-x64'].binary, 'ast-grep');
+  assert.equal(astGrepNativeTargets['win32-x64'].binary, 'ast-grep.exe');
+
+  const work = await mkdtemp(join(tmpdir(), 'atelier-ast-win-pkg-'));
+  try {
+    const winDir = join(work, 'cli-win32');
+    await mkdir(winDir, { recursive: true });
+    await writeFile(
+      join(winDir, 'package.json'),
+      JSON.stringify({ name: astGrepNativeTargets['win32-x64'].name, version: '0.51.4' }),
+    );
+    await writeFile(join(winDir, 'ast-grep.exe'), 'bin');
+    await writeFile(join(winDir, 'sg.exe'), 'deprecated-duplicate');
+    await writeFile(join(winDir, 'README.md'), 'readme');
+
+    const selected = await selectWindowsRuntimePackageFiles(winDir, {
+      name: astGrepNativeTargets['win32-x64'].name,
+      version: '0.51.4',
+    });
+    assert.deepEqual(selected, ['ast-grep.exe', 'package.json']);
+    assert.equal(selected.includes('sg.exe'), false);
+  } finally {
+    await rm(work, { recursive: true, force: true });
+  }
+});
+
+test('parseAstRuleYamlDocuments rejects invalid rule metadata and WINDOWS_RUNTIME_ROOTS excludes @ast-grep/cli wrapper', async () => {
+  assert.throws(() =>
+    parseAstRuleYamlDocuments(
+      `id: bad-rule
+language: typescript
+severity: error
+message: Bad metadata
+metadata:
+  fixStrategy: unknown-mode
+rule:
+  kind: debugger_statement
+`,
+      'rules/bad-rule.yml',
+    ),
+  );
+
+  assert.equal(WINDOWS_RUNTIME_ROOTS.includes(astGrepNativeTargets['win32-x64'].name), true);
+  assert.equal(WINDOWS_RUNTIME_ROOTS.includes(astGrepCliPackage), false);
+
+  const work = await mkdtemp(join(tmpdir(), 'atelier-ast-win-missing-'));
+  try {
+    await writeFile(
+      join(work, 'package.json'),
+      JSON.stringify({ name: astGrepNativeTargets['win32-x64'].name, version: '0.51.4' }),
+    );
+    await writeFile(join(work, 'sg.exe'), 'deprecated-only');
+    await assert.rejects(
+      () =>
+        selectWindowsRuntimePackageFiles(work, {
+          name: astGrepNativeTargets['win32-x64'].name,
+          version: '0.51.4',
+        }),
+      /ast-grep\.exe/u,
+    );
+  } finally {
+    await rm(work, { recursive: true, force: true });
+  }
+});

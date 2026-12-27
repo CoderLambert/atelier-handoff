@@ -2,12 +2,12 @@
 /**
  * @file 组织已安装 Linux 应用的冒烟验收。
  * @implementation 在隔离环境运行安装态验收驱动，支持 Xvfb 优先与单 socket Wayland 回退，核对 SQLite 原生绑定与迁移与 PTY 资源；迁移清单复用 release-manifest 的 RUNTIME_MIGRATIONS 单一来源。
- * @updated 2026-12-25T16:10:00+08:00
+ * @updated 2026-12-27T08:58:00-08:00
  */
 // Controller only. esbuild emits the driver into a private test-resource directory;
 // neither the driver nor its dependencies are copied into the distributed app.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { constants, createReadStream, existsSync } from 'node:fs';
 import {
@@ -26,6 +26,7 @@ import { arch, cpus, release, tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
+import { astGrepNativeTargets } from '../desktop-ast-grep-release.mjs';
 import { RUNTIME_MIGRATIONS } from '../linux/release-manifest.mjs';
 import {
   assertPtyNativeFiles,
@@ -252,6 +253,21 @@ async function verifyResources(
   );
   for (const migration of migrations)
     assert.ok(seen.has(migration), `${migration} must be distributed`);
+  const astGrepLinux = astGrepNativeTargets['linux-x64'];
+  const astGrepRel = `resources/runtime/node_modules/${astGrepLinux.name}/${astGrepLinux.binary}`;
+  const deprecatedSgRel = `resources/runtime/node_modules/${astGrepLinux.name}/sg`;
+  assert.ok(seen.has(astGrepRel), `${astGrepRel} must be distributed`);
+  assert.equal(
+    seen.has(deprecatedSgRel),
+    false,
+    `Deprecated ${deprecatedSgRel} must not be distributed`,
+  );
+  const astGrepProbe = spawnSync(join(install, astGrepRel), ['--version'], {
+    encoding: 'utf8',
+    timeout: 15_000,
+  });
+  assert.equal(astGrepProbe.status, 0, 'Installed ast-grep --version must exit 0');
+  assert.match(astGrepProbe.stdout.trim(), /^ast-grep /u, 'Installed ast-grep --version output');
   const release = record(
     JSON.parse(await readFile(join(install, 'resources/release.json'), 'utf8')) as unknown,
   );

@@ -1,0 +1,59 @@
+id: no-console-debug-in-runtime
+language: typescript
+severity: warning
+message: Remove console.debug() statements from runtime code.
+note: Leftover console.debug() calls clutter runtime logs; remove them or route through structured diagnostics.
+metadata:
+  fixStrategy: deterministic
+  referenceFiles: []
+  category: hygiene
+rule:
+  kind: expression_statement
+  has:
+    pattern: console.debug($$$A)
+  inside:
+    any:
+      - kind: statement_block
+      - kind: program
+fix: ''
+ignores:
+  - '**/node_modules/**'
+  - '**/dist/**'
+  - 'examples/plugins/*/worker/**'
+  - 'prototype/**'
+  - 'openwiki/**'
+  - 'tests/**'
+  - '**/*.test.*'
+  - '**/*.spec.*'
+  - '**/*.stories.*'
+  - 'scripts/**'
+---
+id: no-console-debug-in-runtime-tsx
+language: tsx
+severity: warning
+message: Remove console.debug() statements from runtime code.
+note: Leftover console.debug() calls clutter runtime logs; remove them or route through structured diagnostics.
+metadata:
+  fixStrategy: deterministic
+  referenceFiles: []
+  category: hygiene
+rule:
+  kind: expression_statement
+  has:
+    pattern: console.debug($$$A)
+  inside:
+    any:
+      - kind: statement_block
+      - kind: program
+fix: ''
+ignores:
+  - '**/node_modules/**'
+  - '**/dist/**'
+  - 'examples/plugins/*/worker/**'
+  - 'prototype/**'
+  - 'openwiki/**'
+  - 'tests/**'
+  - '**/*.test.*'
+  - '**/*.spec.*'
+  - '**/*.stories.*'
+  - 'scripts/**'

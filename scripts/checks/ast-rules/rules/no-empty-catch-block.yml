@@ -1,0 +1,51 @@
+id: no-empty-catch-block
+language: typescript
+severity: warning
+message: Avoid empty catch blocks; handle, log, or explicitly document why the error is ignored.
+note: Add an explanatory comment (e.g. /* expected */) if ignoring the exception is intentional, or propagate/log the failure.
+metadata:
+  fixStrategy: ai-assisted
+  referenceFiles: []
+  category: correctness
+rule:
+  kind: catch_clause
+  has:
+    field: body
+    kind: statement_block
+    regex: '^\{\s*\}$'
+ignores:
+  - '**/node_modules/**'
+  - '**/dist/**'
+  - 'examples/plugins/*/worker/**'
+  - 'prototype/**'
+  - 'openwiki/**'
+  - 'tests/**'
+  - '**/*.test.*'
+  - '**/*.spec.*'
+  - '**/*.stories.*'
+---
+id: no-empty-catch-block-tsx
+language: tsx
+severity: warning
+message: Avoid empty catch blocks; handle, log, or explicitly document why the error is ignored.
+note: Add an explanatory comment (e.g. /* expected */) if ignoring the exception is intentional, or propagate/log the failure.
+metadata:
+  fixStrategy: ai-assisted
+  referenceFiles: []
+  category: correctness
+rule:
+  kind: catch_clause
+  has:
+    field: body
+    kind: statement_block
+    regex: '^\{\s*\}$'
+ignores:
+  - '**/node_modules/**'
+  - '**/dist/**'
+  - 'examples/plugins/*/worker/**'
+  - 'prototype/**'
+  - 'openwiki/**'
+  - 'tests/**'
+  - '**/*.test.*'
+  - '**/*.spec.*'
+  - '**/*.stories.*'

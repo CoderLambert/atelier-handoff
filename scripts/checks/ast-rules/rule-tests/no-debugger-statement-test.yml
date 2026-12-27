@@ -1,0 +1,7 @@
+id: no-debugger-statement
+valid:
+  - 'wc.debugger.attach("1.3");'
+  - 'const debuggerEnabled = false;'
+invalid:
+  - 'debugger;'
+  - 'function check() { debugger; return true; }'
