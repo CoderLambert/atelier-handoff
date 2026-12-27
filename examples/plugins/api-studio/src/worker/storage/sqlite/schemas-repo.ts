@@ -338,7 +338,7 @@ export function createSchemasRepo(ctx: SqliteContext): SchemasRepo {
       const query = (options.query ?? '').trim();
       const ftsQuery = query ? buildSafeFtsQuery(query) : null;
       if (ftsQuery) {
-        const whereCol = options.collectionId ? 'AND f.collection_id = ?' : '';
+        const whereCol = options.collectionId ? 'AND schemas_fts.collection_id = ?' : '';
         const params: Array<string | number> = [ftsQuery];
         if (options.collectionId) params.push(options.collectionId);
         params.push(limit);
@@ -346,8 +346,8 @@ export function createSchemasRepo(ctx: SqliteContext): SchemasRepo {
           .prepare(
             `SELECT s.id AS schema_id, s.collection_id, c.name AS collection_name,
                     s.name, s.folder_path, s.root_type, s.description
-             FROM schemas_fts f
-             JOIN schemas s ON s.id = f.schema_id AND s.collection_id = f.collection_id
+             FROM schemas_fts
+             JOIN schemas s ON s.id = schemas_fts.schema_id AND s.collection_id = schemas_fts.collection_id
              JOIN collections c ON c.id = s.collection_id
              WHERE schemas_fts MATCH ? ${whereCol}
              ORDER BY bm25(schemas_fts), s.name ASC

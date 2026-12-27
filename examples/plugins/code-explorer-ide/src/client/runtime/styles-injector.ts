@@ -21,5 +21,3 @@ export function injectStyles(): () => void {
     existing?.remove();
   };
 }
-
-let cleanupStyles: (() => void) | null = null;

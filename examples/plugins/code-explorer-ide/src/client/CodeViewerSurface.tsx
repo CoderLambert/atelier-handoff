@@ -322,7 +322,6 @@ export function CodeViewerSurface({
   const referencesPanel = actions.useReferencesPanel(projectId);
   const setDrawerTab = referencesPanel.setActiveTab;
   const referencesState = referencesPanel.referencesState;
-  const setReferencesState = referencesPanel.setReferencesState;
 
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const closeConfirmRef = useRef<HTMLDivElement | null>(null);

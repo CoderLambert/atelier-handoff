@@ -31686,7 +31686,6 @@ function CodeViewerSurface({
   const referencesPanel = actions.useReferencesPanel(projectId);
   const setDrawerTab = referencesPanel.setActiveTab;
   const referencesState = referencesPanel.referencesState;
-  const setReferencesState = referencesPanel.setReferencesState;
   const copyTimerRef = useRef8(null);
   const closeConfirmRef = useRef8(null);
   const loadGenRef = useRef8(0);
