@@ -72,67 +72,16 @@ const DEFAULT_RECONNECT: WsReconnectConfig = {
   maxDelayMs: 30_000,
 };
 
-function makeHeaderRow(): KeyValueRow {
-  return {
-    id: `wsh-${Math.random().toString(36).slice(2, 8)}`,
-    key: '',
-    value: '',
-    enabled: true,
-  };
-}
-
-function formatTimeMs(iso: string): string {
-  try {
-    const d = new Date(iso);
-    const hh = String(d.getHours()).padStart(2, '0');
-    const mm = String(d.getMinutes()).padStart(2, '0');
-    const ss = String(d.getSeconds()).padStart(2, '0');
-    const ms = String(d.getMilliseconds()).padStart(3, '0');
-    return `${hh}:${mm}:${ss}.${ms}`;
-  } catch {
-    return iso;
-  }
-}
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-}
-
-function tryPrettyJson(raw: string): string {
-  const trimmed = raw.trim();
-  if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return raw;
-  try {
-    return JSON.stringify(JSON.parse(trimmed), null, 2);
-  } catch {
-    return raw;
-  }
-}
-
-function parsePositiveInt(raw: string, fallback: number): number {
-  const parsed = Number.parseInt(raw, 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
-}
-
-function triggerFileDownload(content: string, filename: string, mimeType: string): void {
-  const blob = new Blob([content], { type: mimeType });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-interface SavedSessionOption {
-  compositeKey: string;
-  collectionId: string;
-  collectionName: string;
-  session: WsSavedSession;
-}
+import {
+  formatBytes,
+  formatTimeMs,
+  makeHeaderRow,
+  parsePositiveInt,
+  triggerFileDownload,
+  tryPrettyJson,
+  type SavedSessionOption,
+} from './websocket-modal/ws-format.js';
+import { WsConnectionOptionsPanel } from './websocket-modal/WsConnectionOptionsPanel.js';
 
 export function WebSocketModalContent({
   store,
@@ -278,21 +227,28 @@ export function WebSocketModalContent({
         .filter(Boolean);
       const targetColId = saveCollectionId || store.collections[0]?.id || null;
       const existingId =
-        selectedSavedOption && selectedSavedOption.collectionId === targetColId &&
+        selectedSavedOption &&
+        selectedSavedOption.collectionId === targetColId &&
         selectedSavedOption.session.name.trim() === saveName.trim()
           ? selectedSavedOption.session.id
           : undefined;
 
-      const { collectionId: resolvedColId, session: saved } = await actions.saveWsSession(targetColId, {
-        ...(existingId ? { id: existingId } : {}),
-        name: saveName.trim() || trimmedUrl.replace(/^wss?:\/\//iu, '').slice(0, 40) || 'WebSocket Session',
-        url: trimmedUrl,
-        protocols,
-        headers: headers.filter((h) => h.key.trim()),
-        heartbeat: { ...heartbeat },
-        reconnect: { ...reconnect },
-        samplePayload: messageInput,
-      });
+      const { collectionId: resolvedColId, session: saved } = await actions.saveWsSession(
+        targetColId,
+        {
+          ...(existingId ? { id: existingId } : {}),
+          name:
+            saveName.trim() ||
+            trimmedUrl.replace(/^wss?:\/\//iu, '').slice(0, 40) ||
+            'WebSocket Session',
+          url: trimmedUrl,
+          protocols,
+          headers: headers.filter((h) => h.key.trim()),
+          heartbeat: { ...heartbeat },
+          reconnect: { ...reconnect },
+          samplePayload: messageInput,
+        },
+      );
       setSaveCollectionId(resolvedColId);
       setSelectedSessionKey(`${resolvedColId}::${saved.id}`);
       setSaveName(saved.name);
@@ -311,7 +267,10 @@ export function WebSocketModalContent({
     if (!selectedSavedOption || savingSession) return;
     setSavingSession(true);
     try {
-      await actions.deleteWsSession(selectedSavedOption.collectionId, selectedSavedOption.session.id);
+      await actions.deleteWsSession(
+        selectedSavedOption.collectionId,
+        selectedSavedOption.session.id,
+      );
       setSelectedSessionKey('');
     } finally {
       setSavingSession(false);
@@ -416,7 +375,8 @@ export function WebSocketModalContent({
         ? exportWsTranscriptAsMarkdown(ws, filteredMessages)
         : exportWsTranscriptAsJson(ws, filteredMessages);
     const filename = buildWsTranscriptFilename(ws.redactedUrl || urlInput || 'websocket', format);
-    const mime = format === 'markdown' ? 'text/markdown;charset=utf-8' : 'application/json;charset=utf-8';
+    const mime =
+      format === 'markdown' ? 'text/markdown;charset=utf-8' : 'application/json;charset=utf-8';
     triggerFileDownload(content, filename, mime);
   };
 
@@ -528,7 +488,10 @@ export function WebSocketModalContent({
             if (!saveName.trim()) {
               setSaveName(
                 selectedSavedOption?.session.name ||
-                  urlInput.trim().replace(/^wss?:\/\//iu, '').slice(0, 32) ||
+                  urlInput
+                    .trim()
+                    .replace(/^wss?:\/\//iu, '')
+                    .slice(0, 32) ||
                   '',
               );
             }
@@ -630,281 +593,23 @@ export function WebSocketModalContent({
         )}
       </div>
 
-      {/* Collapsible Connection Options (Subprotocols, Headers, Heartbeat, Auto-Reconnect) + Live Telemetry */}
-      <div className="as-ws-options-bar">
-        <button
-          type="button"
-          className="as-ws-toggle-btn"
-          aria-expanded={optionsOpen}
-          onClick={() => setOptionsOpen((v) => !v)}
-        >
-          {optionsOpen ? (
-            <ChevronDown size={12} aria-hidden="true" />
-          ) : (
-            <ChevronRight size={12} aria-hidden="true" />
-          )}
-          <span>{t('wsOptionsTitle')}</span>
-          {activeOptionsCount > 0 && (
-            <span className="as-ws-count-chip">{activeOptionsCount}</span>
-          )}
-        </button>
-
-        <div className="as-ws-telemetry">
-          {ws.protocol && (
-            <span className="as-ws-proto-badge">
-              {t('wsSubprotocolLabel')}: {ws.protocol}
-            </span>
-          )}
-          {ws.heartbeat?.enabled && (
-            <span className="as-ws-metric-chip">
-              <Activity size={10} aria-hidden="true" />
-              <span>
-                {ws.heartbeat.mode === 'ping'
-                  ? `Ping ${ws.pingsSent ?? 0}/${ws.pongsReceived ?? 0}`
-                  : `HB ${ws.pingsSent ?? 0}`}
-              </span>
-              {typeof ws.lastRttMs === 'number' && (
-                <span className="as-ws-rtt-badge">{ws.lastRttMs} ms</span>
-              )}
-            </span>
-          )}
-          {ws.reconnect?.enabled && (
-            <span className="as-ws-metric-chip">
-              <RefreshCw size={10} aria-hidden="true" />
-              <span>
-                {ws.reconnectAttempt ?? 0}/{ws.reconnect.maxAttempts}
-              </span>
-            </span>
-          )}
-        </div>
-      </div>
-
-      {optionsOpen && (
-        <div className="as-ws-options-panel">
-          {/* Subprotocols */}
-          <div className="as-ws-proto-row">
-            <span className="as-ws-field-label">{t('wsSubprotocols')}</span>
-            <Input
-              aria-label={t('wsSubprotocols')}
-              value={protocolsInput}
-              onChange={(e) => setProtocolsInput(e.target.value)}
-              placeholder="graphql-transport-ws, json"
-              spellCheck={false}
-              disabled={isActiveSocket}
-              className="h-7 flex-1 font-mono text-xs"
-            />
-          </div>
-
-          {/* Heartbeat Config */}
-          <div className="as-ws-policy-section">
-            <div className="as-ws-policy-row">
-              <label className="as-ws-checkbox-label">
-                <input
-                  type="checkbox"
-                  checked={heartbeat.enabled}
-                  disabled={isActiveSocket}
-                  onChange={(e) =>
-                    setHeartbeat((prev) => ({ ...prev, enabled: e.target.checked }))
-                  }
-                />
-                <span>{t('wsHeartbeatEnable')}</span>
-              </label>
-
-              {heartbeat.enabled && (
-                <div className="as-ws-policy-controls">
-                  <StudioSelect
-                    size="xs"
-                    ariaLabel={t('wsHeartbeatModeLabel')}
-                    value={heartbeat.mode}
-                    disabled={isActiveSocket}
-                    options={[
-                      { value: 'ping', label: t('wsHeartbeatModePing') },
-                      { value: 'payload', label: t('wsHeartbeatModePayload') },
-                    ]}
-                    onChange={(val) =>
-                      setHeartbeat((prev) => ({
-                        ...prev,
-                        mode: (val === 'payload' ? 'payload' : 'ping') as WsHeartbeatMode,
-                      }))
-                    }
-                  />
-
-                  <label className="as-ws-num-field">
-                    <span>{t('wsHeartbeatIntervalMs')}</span>
-                    <input
-                      type="number"
-                      min={100}
-                      max={300000}
-                      step={1000}
-                      disabled={isActiveSocket}
-                      value={heartbeat.intervalMs}
-                      onChange={(e) =>
-                        setHeartbeat((prev) => ({
-                          ...prev,
-                          intervalMs: parsePositiveInt(e.target.value, prev.intervalMs),
-                        }))
-                      }
-                      className="as-ws-num-input"
-                    />
-                  </label>
-                </div>
-              )}
-            </div>
-
-            {heartbeat.enabled && heartbeat.mode === 'payload' && (
-              <Input
-                value={heartbeat.payload ?? ''}
-                onChange={(e) =>
-                  setHeartbeat((prev) => ({ ...prev, payload: e.target.value }))
-                }
-                placeholder={t('wsHeartbeatPayloadPlaceholder')}
-                aria-label={t('wsHeartbeatModePayload')}
-                spellCheck={false}
-                disabled={isActiveSocket}
-                className="h-7 font-mono text-xs"
-              />
-            )}
-          </div>
-
-          {/* Auto-Reconnect Config */}
-          <div className="as-ws-policy-section">
-            <div className="as-ws-policy-row">
-              <label className="as-ws-checkbox-label">
-                <input
-                  type="checkbox"
-                  checked={reconnect.enabled}
-                  disabled={isActiveSocket}
-                  onChange={(e) =>
-                    setReconnect((prev) => ({ ...prev, enabled: e.target.checked }))
-                  }
-                />
-                <span>{t('wsReconnectEnable')}</span>
-              </label>
-
-              {reconnect.enabled && (
-                <div className="as-ws-policy-controls">
-                  <label className="as-ws-num-field">
-                    <span>{t('wsReconnectMaxAttempts')}</span>
-                    <input
-                      type="number"
-                      min={1}
-                      max={20}
-                      disabled={isActiveSocket}
-                      value={reconnect.maxAttempts}
-                      onChange={(e) =>
-                        setReconnect((prev) => ({
-                          ...prev,
-                          maxAttempts: parsePositiveInt(e.target.value, prev.maxAttempts),
-                        }))
-                      }
-                      className="as-ws-num-input as-ws-num-input--sm"
-                    />
-                  </label>
-                  <label className="as-ws-num-field">
-                    <span>{t('wsReconnectInitialDelayMs')}</span>
-                    <input
-                      type="number"
-                      min={50}
-                      max={60000}
-                      step={500}
-                      disabled={isActiveSocket}
-                      value={reconnect.initialDelayMs}
-                      onChange={(e) =>
-                        setReconnect((prev) => ({
-                          ...prev,
-                          initialDelayMs: parsePositiveInt(e.target.value, prev.initialDelayMs),
-                        }))
-                      }
-                      className="as-ws-num-input"
-                    />
-                  </label>
-                  <label className="as-ws-num-field">
-                    <span>{t('wsReconnectMaxDelayMs')}</span>
-                    <input
-                      type="number"
-                      min={50}
-                      max={60000}
-                      step={1000}
-                      disabled={isActiveSocket}
-                      value={reconnect.maxDelayMs}
-                      onChange={(e) =>
-                        setReconnect((prev) => ({
-                          ...prev,
-                          maxDelayMs: parsePositiveInt(e.target.value, prev.maxDelayMs),
-                        }))
-                      }
-                      className="as-ws-num-input"
-                    />
-                  </label>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Handshake Headers */}
-          <div className="as-kv-grid">
-            {headers.map((row) => (
-              <div key={row.id} className="as-kv-row">
-                <input
-                  type="checkbox"
-                  checked={row.enabled}
-                  disabled={isActiveSocket}
-                  aria-label={t('tryItEnableRow')}
-                  onChange={(e) =>
-                    setHeaders((prev) =>
-                      prev.map((r) => (r.id === row.id ? { ...r, enabled: e.target.checked } : r)),
-                    )
-                  }
-                />
-                <Input
-                  value={row.key}
-                  placeholder="Authorization"
-                  spellCheck={false}
-                  disabled={isActiveSocket}
-                  className="h-7 flex-1 font-mono text-xs"
-                  onChange={(e) =>
-                    setHeaders((prev) =>
-                      prev.map((r) => (r.id === row.id ? { ...r, key: e.target.value } : r)),
-                    )
-                  }
-                />
-                <Input
-                  value={row.value}
-                  placeholder="Bearer {{token}}"
-                  spellCheck={false}
-                  disabled={isActiveSocket}
-                  className="h-7 flex-1 font-mono text-xs"
-                  onChange={(e) =>
-                    setHeaders((prev) =>
-                      prev.map((r) => (r.id === row.id ? { ...r, value: e.target.value } : r)),
-                    )
-                  }
-                />
-                <button
-                  type="button"
-                  className="as-tryit-del-btn"
-                  disabled={isActiveSocket}
-                  aria-label={t('tryItRemoveRow')}
-                  onClick={() => setHeaders((prev) => prev.filter((r) => r.id !== row.id))}
-                >
-                  <X size={12} aria-hidden="true" />
-                </button>
-              </div>
-            ))}
-            <div>
-              <button
-                type="button"
-                className="as-icon-btn"
-                disabled={isActiveSocket}
-                onClick={() => setHeaders((prev) => [...prev, makeHeaderRow()])}
-              >
-                <Plus size={11} aria-hidden="true" />
-                <span>{t('tryItAddHeader')}</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <WsConnectionOptionsPanel
+        ws={ws}
+        ui={ui}
+        t={t}
+        isActiveSocket={isActiveSocket}
+        optionsOpen={optionsOpen}
+        setOptionsOpen={setOptionsOpen}
+        activeOptionsCount={activeOptionsCount}
+        protocolsInput={protocolsInput}
+        setProtocolsInput={setProtocolsInput}
+        heartbeat={heartbeat}
+        setHeartbeat={setHeartbeat}
+        reconnect={reconnect}
+        setReconnect={setReconnect}
+        headers={headers}
+        setHeaders={setHeaders}
+      />
 
       {ws.lastError && (
         <div className="as-ws-error-banner" role="alert">
@@ -975,7 +680,12 @@ export function WebSocketModalContent({
             if (jsonError) setJsonError(null);
           }}
           onKeyDown={(e) => {
-            if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && isConnected && messageInput.trim()) {
+            if (
+              (e.metaKey || e.ctrlKey) &&
+              e.key === 'Enter' &&
+              isConnected &&
+              messageInput.trim()
+            ) {
               e.preventDefault();
               void handleSend();
             }
@@ -991,11 +701,7 @@ export function WebSocketModalContent({
       {/* Live Timeline */}
       <div className="as-ws-timeline-wrap">
         <div className="as-ws-timeline-head">
-          <div
-            className="as-ws-filter-tabs"
-            role="tablist"
-            aria-label={t('wsTimelineFilterLabel')}
-          >
+          <div className="as-ws-filter-tabs" role="tablist" aria-label={t('wsTimelineFilterLabel')}>
             {DIRECTION_FILTERS.map((dir, idx) => (
               <button
                 key={dir}
@@ -1112,11 +818,7 @@ export function WebSocketModalContent({
             </div>
           ) : (
             filteredMessages.map((frame: WsFrameRecord) => (
-              <div
-                key={frame.id}
-                className="as-ws-frame-row"
-                data-direction={frame.direction}
-              >
+              <div key={frame.id} className="as-ws-frame-row" data-direction={frame.direction}>
                 <div className="as-ws-frame-meta">
                   <span className="as-ws-dir-badge" data-direction={frame.direction}>
                     {frame.direction === 'sent' ? (

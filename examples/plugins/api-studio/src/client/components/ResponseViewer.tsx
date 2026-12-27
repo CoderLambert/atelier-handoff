@@ -3,7 +3,7 @@
  * @implementation 复用宿主 CodeViewer 展示 Body/Headers/Schema；当请求报错、状态码>=400、断言失败或契约不符时浮出紧凑红色诊断条并将「Ask AI 排查」提升为主按钮，一键脱敏注入聊天输入框；同时保留「复制 cURL」与流式 Collection Runner 实时进度视图。
  * @updated 2026-12-19T07:36:00-08:00
  */
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
 import {
   AlertTriangle,
@@ -12,28 +12,14 @@ import {
   Copy,
   Download,
   FileCode2,
-  Loader2,
-  RotateCcw,
   Rows2,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
-  Square,
-  X,
   XCircle,
 } from 'lucide-react';
-import {
-  buildResponseDownloadFilename,
-  buildRunReportDownloadFilename,
-  exportCollectionRunAsJson,
-  exportCollectionRunAsMarkdown,
-  parseSetCookieHeaders,
-} from '../../shared/exporters.js';
-import {
-  buildAskAiDiagnosticPrompt,
-  buildCollectionFailurePrompt,
-  buildRedactedCurl,
-} from '../../shared/redaction.js';
+import { buildResponseDownloadFilename, parseSetCookieHeaders } from '../../shared/exporters.js';
+import { buildAskAiDiagnosticPrompt, buildRedactedCurl } from '../../shared/redaction.js';
 import type { StudioMessageKey } from '../i18n.js';
 import type { ApiStudioStoreController, ApiStudioStoreState, RequestTabState } from '../store.js';
 import { computeLineDiff, formatBodyForDiff } from '../../shared/response-diff.js';
@@ -41,6 +27,7 @@ import { inferJsonSchemaFromValue } from '../../shared/schema-engine.js';
 import { JsonTreeViewer } from './JsonTreeViewer.js';
 import { StudioSelect } from './StudioSelect.js';
 import type { HostUiKit } from './ui-types.js';
+import { CollectionRunView } from './response-viewer/CollectionRunView.js';
 
 type ResponseSubTab = 'body' | 'cookies' | 'headers' | 'actual' | 'diff' | 'assertions' | 'schema';
 
@@ -58,7 +45,10 @@ function formatBytes(bytes: number): string {
   return `${(bytes / 1024).toFixed(1)} KB`;
 }
 
-function formatBodyForDisplay(body: string, contentType: string): { code: string; language: string } {
+function formatBodyForDisplay(
+  body: string,
+  contentType: string,
+): { code: string; language: string } {
   if (contentType.includes('json') || body.trim().startsWith('{') || body.trim().startsWith('[')) {
     try {
       return { code: JSON.stringify(JSON.parse(body), null, 2), language: 'json' };
@@ -86,7 +76,9 @@ export function ResponseViewer({
     if (!activeTab) return [];
     const history = Array.isArray(store.history) ? store.history : [];
     const epHistory = history.filter(
-      (h) => h.endpointId === activeTab.endpoint.id || (activeTab.response?.resolvedUrl && h.url === activeTab.response.resolvedUrl),
+      (h) =>
+        h.endpointId === activeTab.endpoint.id ||
+        (activeTab.response?.resolvedUrl && h.url === activeTab.response.resolvedUrl),
     );
     return epHistory.length > 0 ? epHistory : history.slice(0, 20);
   }, [store.history, activeTab?.endpoint.id, activeTab?.response?.resolvedUrl]);
@@ -115,315 +107,28 @@ export function ResponseViewer({
         }
       }
     }
-    const isPreviewTruncated = rawBefore.length >= 1536 && (rawAfter.length > 1536 || beforeInvalidJson);
+    const isPreviewTruncated =
+      rawBefore.length >= 1536 && (rawAfter.length > 1536 || beforeInvalidJson);
     const leftText = isPreviewTruncated ? rawBefore.slice(0, 1536) : formatBodyForDiff(rawBefore);
     const rightText = isPreviewTruncated ? rawAfter.slice(0, 1536) : formatBodyForDiff(rawAfter);
     const result = computeLineDiff(leftText, rightText);
     return { ...result, truncated: result.truncated || isPreviewTruncated };
   }, [subTab, selectedDiffHistory, activeTab?.response]);
-  const [runnerFilter, setRunnerFilter] = useState<'all' | 'passed' | 'failed'>('all');
   const subTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-
-  useEffect(() => {
-    setRunnerFilter('all');
-  }, [store.batchRun?.runId]);
 
   /* ── Collection Runner Streaming Summary View ── */
   if (store.batchRun) {
-    const run = store.batchRun;
-    const passed = run.items.filter((i) => i.passed).length;
-    const failed = run.items.length - passed;
-    const failedEndpointIds = run.items.filter((i) => !i.passed).map((i) => i.endpointId);
-    const filteredItems =
-      runnerFilter === 'all'
-        ? run.items
-        : runnerFilter === 'passed'
-          ? run.items.filter((i) => i.passed)
-          : run.items.filter((i) => !i.passed);
-
-    const buildCurrentSummary = () =>
-      run.summary ?? {
-        runId: run.runId,
-        collectionId: run.collectionId,
-        collectionName: run.collectionName,
-        folderName: run.folderName,
-        startedAt: new Date().toISOString(),
-        finishedAt: new Date().toISOString(),
-        durationMs: run.items.reduce((s, i) => s + i.durationMs, 0),
-        total: run.total || run.items.length,
-        passed,
-        failed,
-        items: run.items,
-      };
-
-    const handleSendFailuresToAi = async () => {
-      const prompt = buildCollectionFailurePrompt(buildCurrentSummary());
-      const res = await sdk.workbench.chat.insertToComposer({
-        text: prompt,
-        mode: 'replace',
-        focus: true,
-      });
-      if (res.ok) {
-        sdk.ui.toast({ message: 'Inserted failure report into chat composer', tone: 'success' });
-      } else {
-        sdk.ui.toast({ message: res.message || `Failed: ${res.reason}`, tone: 'error' });
-      }
-    };
-
-    const handleDownloadRunReport = (format: 'markdown' | 'json') => {
-      if (typeof document === 'undefined' || typeof URL === 'undefined') return;
-      const summary = buildCurrentSummary();
-      const content =
-        format === 'markdown'
-          ? exportCollectionRunAsMarkdown(summary)
-          : exportCollectionRunAsJson(summary);
-      const filename = buildRunReportDownloadFilename(run.collectionName, format);
-      const mime =
-        format === 'markdown' ? 'text/markdown;charset=utf-8' : 'application/json;charset=utf-8';
-      const blob = new Blob([content], { type: mime });
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = filename;
-      anchor.style.display = 'none';
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    };
-
-    const filterOptions: ReadonlyArray<{
-      id: 'all' | 'passed' | 'failed';
-      label: string;
-      count: number;
-    }> = [
-      { id: 'all', label: t('runnerFilterAll'), count: run.items.length },
-      { id: 'passed', label: t('runnerFilterPassed'), count: passed },
-      { id: 'failed', label: t('runnerFilterFailed'), count: failed },
-    ];
-
-    const handleFilterKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, idx: number) => {
-      let nextIdx = -1;
-      if (e.key === 'ArrowRight') nextIdx = (idx + 1) % filterOptions.length;
-      else if (e.key === 'ArrowLeft')
-        nextIdx = (idx - 1 + filterOptions.length) % filterOptions.length;
-      else if (e.key === 'Home') nextIdx = 0;
-      else if (e.key === 'End') nextIdx = filterOptions.length - 1;
-      if (nextIdx >= 0) {
-        e.preventDefault();
-        const opt = filterOptions[nextIdx];
-        if (opt) {
-          setRunnerFilter(opt.id);
-          const tablist = e.currentTarget.parentElement;
-          const btns = tablist?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
-          btns?.[nextIdx]?.focus();
-        }
-      }
-    };
-
     return (
-      <section className="as-pane" aria-label="Collection Runner Output">
-        <div className="as-resp-meta">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-            {run.running && <Loader2 size={13} className="as-spin" aria-hidden="true" />}
-            <strong>
-              {run.collectionName}
-              {run.folderName ? ` / ${run.folderName}` : ''}
-            </strong>
-            <Badge variant="secondary" className="as-tabular">
-              {run.items.length}/{run.total || run.items.length}
-            </Badge>
-            <Badge variant={failed > 0 ? 'destructive' : 'default'} className="as-tabular">
-              {passed} Pass / {failed} Fail
-            </Badge>
-            {run.datasetName && (
-              <Badge variant="outline" className="as-tabular">
-                {run.datasetName} ({run.iterationCount ?? 1})
-              </Badge>
-            )}
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
-            {run.running ? (
-              <Button type="button" variant="destructive" size="xs" onClick={actions.cancelCollectionRun}>
-                <Square size={11} aria-hidden="true" />
-                <span>{t('stopRun')}</span>
-              </Button>
-            ) : (
-              <>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  onClick={() => void actions.runCollectionStream(run.collectionId, run.folderId)}
-                >
-                  <RotateCcw size={11} aria-hidden="true" />
-                  <span>{t('runnerRerunAll')}</span>
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  onClick={() =>
-                    actions.openDatasetRunModal({
-                      collectionId: run.collectionId,
-                      folderId: run.folderId,
-                      collectionName: run.collectionName,
-                      folderName: run.folderName,
-                    })
-                  }
-                >
-                  <span>{t('runnerDatasetBtn')}</span>
-                </Button>
-                {failedEndpointIds.length > 0 && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="xs"
-                    onClick={() =>
-                      void actions.runCollectionStream(
-                        run.collectionId,
-                        run.folderId,
-                        failedEndpointIds,
-                      )
-                    }
-                  >
-                    <RotateCcw size={11} aria-hidden="true" />
-                    <span>{t('runnerRerunFailed')}</span>
-                  </Button>
-                )}
-                {run.items.length > 0 && (
-                  <>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="xs"
-                      onClick={() => handleDownloadRunReport('markdown')}
-                    >
-                      <Download size={11} aria-hidden="true" />
-                      <span>{t('runnerExportMd')}</span>
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="xs"
-                      onClick={() => handleDownloadRunReport('json')}
-                    >
-                      <Download size={11} aria-hidden="true" />
-                      <span>{t('runnerExportJson')}</span>
-                    </Button>
-                  </>
-                )}
-                {failed > 0 && (
-                  <Button type="button" variant="default" size="xs" onClick={() => void handleSendFailuresToAi()}>
-                    <Sparkles size={11} aria-hidden="true" />
-                    <span>{t('sendFailedToAi')}</span>
-                  </Button>
-                )}
-              </>
-            )}
-            <button type="button" className="as-icon-btn" onClick={actions.clearBatchRun} aria-label="Close Batch Run">
-              <X size={12} aria-hidden="true" />
-            </button>
-          </div>
-        </div>
-
-        <div className="as-runner-toolbar">
-          <div className="as-export-tabs" role="tablist" aria-label="Filter run results">
-            {filterOptions.map((opt, idx) => {
-              const selected = runnerFilter === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  id={`as-runner-filter-${opt.id}`}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  aria-controls="as-runner-results-panel"
-                  tabIndex={selected ? 0 : -1}
-                  className="as-export-fmt-btn as-tabular"
-                  data-active={selected}
-                  onKeyDown={(e) => handleFilterKeyDown(e, idx)}
-                  onClick={() => setRunnerFilter(opt.id)}
-                >
-                  {opt.label} ({opt.count})
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {run.error && <div className="as-diag-banner">{run.error}</div>}
-
-        <div
-          id="as-runner-results-panel"
-          role="tabpanel"
-          aria-labelledby={`as-runner-filter-${runnerFilter}`}
-          className="as-pane-scroll"
-        >
-          {filteredItems.length === 0 && run.items.length > 0 ? (
-            <div className="as-empty">
-              <p>{t('runnerEmptyFilter')}</p>
-              <Button type="button" variant="outline" size="xs" onClick={() => setRunnerFilter('all')}>
-                {t('runnerFilterAll')}
-              </Button>
-            </div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-              {filteredItems.map((item) => (
-                <button
-                  key={`${item.endpointId}-${item.index}`}
-                  type="button"
-                  className="as-runner-row"
-                  data-passed={item.passed}
-                  title={t('runnerOpenEndpoint')}
-                  onClick={() => {
-                    const col = store.collections.find((c) => c.id === run.collectionId);
-                    const ep = col?.endpoints.find((e) => e.id === item.endpointId);
-                    if (col && ep) actions.openEndpointTab(col.id, ep);
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                    {item.passed ? (
-                      <CheckCircle2 size={13} className="as-runner-icon-pass" aria-hidden="true" />
-                    ) : (
-                      <XCircle size={13} className="as-runner-icon-fail" aria-hidden="true" />
-                    )}
-                    <span className="as-method" data-method={item.method}>
-                      {item.method}
-                    </span>
-                    {item.rowLabel && (
-                      <Badge variant="secondary" className="as-tabular">
-                        {item.rowLabel}
-                      </Badge>
-                    )}
-                    <span className="as-tree-label" style={{ fontWeight: 500 }}>
-                      {item.endpointName}
-                    </span>
-                    <span className="as-tree-label" style={{ color: 'var(--ui-muted-foreground)' }}>
-                      {item.url}
-                    </span>
-                  </div>
-                  <div className="as-runner-metrics">
-                    <span>{item.status !== null ? `HTTP ${item.status}` : 'ERR'}</span>
-                    <span>{item.durationMs}ms</span>
-                    {item.assertionsTotal > 0 && (
-                      <Badge variant={item.assertionsPassed === item.assertionsTotal ? 'secondary' : 'destructive'}>
-                        {item.assertionsPassed}/{item.assertionsTotal}
-                      </Badge>
-                    )}
-                    {item.schemaValid === false && (
-                      <Badge variant="destructive">Schema ({item.schemaViolations?.length ?? 0})</Badge>
-                    )}
-                  </div>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      </section>
+      <CollectionRunView
+        store={store}
+        run={store.batchRun}
+        actions={actions}
+        sdk={sdk}
+        ui={ui}
+        t={t}
+      />
     );
   }
-
   /* ── Single Request Response View ── */
   const resp = activeTab.response;
   const ep = activeTab.endpoint;
@@ -439,8 +144,7 @@ export function ResponseViewer({
         : undefined) ?? ep.responseSchema;
 
   const handleCopyCurl = async () => {
-    const curl =
-      resp?.redactedCurl || buildRedactedCurl(ep, resp?.resolvedUrl || ep.url);
+    const curl = resp?.redactedCurl || buildRedactedCurl(ep, resp?.resolvedUrl || ep.url);
     try {
       await navigator.clipboard.writeText(curl);
       sdk.ui.toast({ message: t('copied'), tone: 'success', durationMs: 1800 });
@@ -452,11 +156,7 @@ export function ResponseViewer({
   const handleDownloadBody = () => {
     if (!resp || typeof document === 'undefined' || typeof URL === 'undefined') return;
     const filename =
-      resp.fileName ||
-      buildResponseDownloadFilename(
-        ep.name || 'response',
-        resp.contentType || '',
-      );
+      resp.fileName || buildResponseDownloadFilename(ep.name || 'response', resp.contentType || '');
     let blob: Blob;
     if (resp.isBinary && resp.bodyBase64) {
       const binStr = atob(resp.bodyBase64);
@@ -548,11 +248,7 @@ export function ResponseViewer({
           className="as-icon-btn"
           style={{ height: 22, padding: '0 6px' }}
           onClick={actions.toggleSplitDirection}
-          title={
-            store.splitDirection === 'vertical'
-              ? t('splitHorizontal')
-              : t('splitVertical')
-          }
+          title={store.splitDirection === 'vertical' ? t('splitHorizontal') : t('splitVertical')}
           aria-label="Toggle Split Layout"
         >
           {store.splitDirection === 'vertical' ? (
@@ -601,7 +297,11 @@ export function ResponseViewer({
     schemaFailed;
 
   let parsedRespJson: { ok: true; value: unknown } | { ok: false } = { ok: false };
-  if (resp.body.trim().startsWith('{') || resp.body.trim().startsWith('[') || resp.contentType.includes('json')) {
+  if (
+    resp.body.trim().startsWith('{') ||
+    resp.body.trim().startsWith('[') ||
+    resp.contentType.includes('json')
+  ) {
     try {
       parsedRespJson = { ok: true, value: JSON.parse(resp.body) };
     } catch {
@@ -654,7 +354,8 @@ export function ResponseViewer({
         .join('\n')
     : '';
   const actualReqContentType = actualReq
-    ? (Object.entries(actualReq.headers).find(([k]) => k.toLowerCase() === 'content-type')?.[1] ?? '')
+    ? (Object.entries(actualReq.headers).find(([k]) => k.toLowerCase() === 'content-type')?.[1] ??
+      '')
     : '';
   const formattedActualBody =
     actualReq?.body !== undefined
@@ -707,7 +408,9 @@ export function ResponseViewer({
       <div className="as-resp-meta">
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
           <Badge variant={resp.ok ? 'default' : 'destructive'}>
-            {resp.status !== null ? `${resp.status} ${resp.statusText}` : resp.statusText || 'Error'}
+            {resp.status !== null
+              ? `${resp.status} ${resp.statusText}`
+              : resp.statusText || 'Error'}
           </Badge>
           <span style={{ fontSize: 11, color: 'var(--ui-muted-foreground)' }}>
             {resp.durationMs}ms · {formatBytes(resp.sizeBytes)}
@@ -727,7 +430,8 @@ export function ResponseViewer({
                 </span>
               ) : (
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                  <ShieldAlert size={11} /> {t('schemaFail')} ({resp.schemaValidation.violations.length})
+                  <ShieldAlert size={11} /> {t('schemaFail')} (
+                  {resp.schemaValidation.violations.length})
                 </span>
               )}
             </Badge>
@@ -835,82 +539,99 @@ export function ResponseViewer({
 
       {/* Response Sub-Tab Content */}
       <div className="as-pane-scroll">
-        {subTab === 'body' && resp.isBinary && resp.bodyBase64 ? (
-          (() => {
-            const mime = (resp.contentType || 'application/octet-stream').split(';')[0]?.trim().toLowerCase() || 'application/octet-stream';
-            const dataUrl = `data:${mime};base64,${resp.bodyBase64}`;
-            const isImg = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/bmp', 'image/avif'].includes(mime);
-            const isPdf = mime === 'application/pdf';
-            const isAudio = mime.startsWith('audio/');
-            return (
-              <div className="as-binary-preview">
-                <div className="as-binary-preview-bar">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <strong>{resp.fileName || t('binaryPreviewTitle')}</strong>
-                    <span className="as-doc-meta-chip">{mime}</span>
-                    <span className="as-muted-text as-tabular" style={{ fontSize: 11 }}>
-                      {formatBytes(resp.sizeBytes)}
-                    </span>
-                  </div>
-                  <Button type="button" variant="outline" size="xs" onClick={handleDownloadBody}>
-                    <Download size={11} aria-hidden="true" />
-                    <span>{t('binaryDownloadFile')}</span>
-                  </Button>
-                </div>
-                {resp.truncated && (
-                  <div className="as-muted-text" style={{ fontSize: 11.5 }}>
-                    {t('binaryTruncatedNotice')}
-                  </div>
-                )}
-                {isImg ? (
-                  <div className="as-binary-img-stage">
-                    <img src={dataUrl} alt={resp.fileName || 'Response preview'} className="as-binary-img" />
-                  </div>
-                ) : isPdf ? (
-                  <iframe
-                    src={dataUrl}
-                    sandbox=""
-                    title={resp.fileName || 'PDF Preview'}
-                    className="as-binary-pdf-frame"
-                  />
-                ) : isAudio ? (
-                  <div className="as-binary-audio-stage">
-                    <audio controls src={dataUrl} />
-                  </div>
-                ) : (
-                  <div className="as-binary-file-card">
-                    <div style={{ fontWeight: 600 }}>{resp.fileName || 'download.bin'}</div>
-                    <div className="as-muted-text as-tabular" style={{ fontSize: 12 }}>
-                      {mime} · {formatBytes(resp.sizeBytes)}
+        {subTab === 'body' && resp.isBinary && resp.bodyBase64
+          ? (() => {
+              const mime =
+                (resp.contentType || 'application/octet-stream')
+                  .split(';')[0]
+                  ?.trim()
+                  .toLowerCase() || 'application/octet-stream';
+              const dataUrl = `data:${mime};base64,${resp.bodyBase64}`;
+              const isImg = [
+                'image/png',
+                'image/jpeg',
+                'image/gif',
+                'image/webp',
+                'image/bmp',
+                'image/avif',
+              ].includes(mime);
+              const isPdf = mime === 'application/pdf';
+              const isAudio = mime.startsWith('audio/');
+              return (
+                <div className="as-binary-preview">
+                  <div className="as-binary-preview-bar">
+                    <div
+                      style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}
+                    >
+                      <strong>{resp.fileName || t('binaryPreviewTitle')}</strong>
+                      <span className="as-doc-meta-chip">{mime}</span>
+                      <span className="as-muted-text as-tabular" style={{ fontSize: 11 }}>
+                        {formatBytes(resp.sizeBytes)}
+                      </span>
                     </div>
+                    <Button type="button" variant="outline" size="xs" onClick={handleDownloadBody}>
+                      <Download size={11} aria-hidden="true" />
+                      <span>{t('binaryDownloadFile')}</span>
+                    </Button>
                   </div>
-                )}
-              </div>
-            );
-          })()
-        ) : subTab === 'body' && (
-          <JsonTreeViewer
-            body={resp.body || (resp.error ? `Error: ${resp.error}` : '(empty body)')}
-            contentType={resp.contentType}
-            t={t}
-            extraToolbar={
-              parsedRespJson.ok ? (
-                <button
-                  type="button"
-                  className="as-jtv-extract-btn"
-                  onClick={handleExtractToSpec}
-                  title={t('extractToSpecTitle')}
-                >
-                  <FileCode2 size={11} aria-hidden="true" />
-                  <span>{t('extractToSpec')}</span>
-                </button>
-              ) : null
-            }
-          />
-        )}
+                  {resp.truncated && (
+                    <div className="as-muted-text" style={{ fontSize: 11.5 }}>
+                      {t('binaryTruncatedNotice')}
+                    </div>
+                  )}
+                  {isImg ? (
+                    <div className="as-binary-img-stage">
+                      <img
+                        src={dataUrl}
+                        alt={resp.fileName || 'Response preview'}
+                        className="as-binary-img"
+                      />
+                    </div>
+                  ) : isPdf ? (
+                    <iframe
+                      src={dataUrl}
+                      sandbox=""
+                      title={resp.fileName || 'PDF Preview'}
+                      className="as-binary-pdf-frame"
+                    />
+                  ) : isAudio ? (
+                    <div className="as-binary-audio-stage">
+                      <audio controls src={dataUrl} />
+                    </div>
+                  ) : (
+                    <div className="as-binary-file-card">
+                      <div style={{ fontWeight: 600 }}>{resp.fileName || 'download.bin'}</div>
+                      <div className="as-muted-text as-tabular" style={{ fontSize: 12 }}>
+                        {mime} · {formatBytes(resp.sizeBytes)}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })()
+          : subTab === 'body' && (
+              <JsonTreeViewer
+                body={resp.body || (resp.error ? `Error: ${resp.error}` : '(empty body)')}
+                contentType={resp.contentType}
+                t={t}
+                extraToolbar={
+                  parsedRespJson.ok ? (
+                    <button
+                      type="button"
+                      className="as-jtv-extract-btn"
+                      onClick={handleExtractToSpec}
+                      title={t('extractToSpecTitle')}
+                    >
+                      <FileCode2 size={11} aria-hidden="true" />
+                      <span>{t('extractToSpec')}</span>
+                    </button>
+                  ) : null
+                }
+              />
+            )}
 
-        {subTab === 'cookies' && (
-          parsedCookies.length === 0 ? (
+        {subTab === 'cookies' &&
+          (parsedCookies.length === 0 ? (
             <div style={{ color: 'var(--ui-muted-foreground)', fontSize: 12 }}>
               {t('respNoCookies')}
             </div>
@@ -928,16 +649,24 @@ export function ResponseViewer({
                 <tbody>
                   {parsedCookies.map((c, idx) => (
                     <tr key={`${c.name}-${idx}`}>
-                      <td><code>{c.name}</code></td>
-                      <td className="as-cookie-val"><code>{c.value}</code></td>
+                      <td>
+                        <code>{c.name}</code>
+                      </td>
+                      <td className="as-cookie-val">
+                        <code>{c.value}</code>
+                      </td>
                       <td>{[c.domain, c.path].filter(Boolean).join('') || '/'}</td>
                       <td>
                         <div className="as-cookie-flags">
                           {c.httpOnly && <span className="as-doc-meta-chip">HttpOnly</span>}
                           {c.secure && <span className="as-doc-meta-chip">Secure</span>}
-                          {c.sameSite && <span className="as-doc-meta-chip">SameSite={c.sameSite}</span>}
+                          {c.sameSite && (
+                            <span className="as-doc-meta-chip">SameSite={c.sameSite}</span>
+                          )}
                           {c.maxAge && <span className="as-doc-meta-chip">Max-Age={c.maxAge}</span>}
-                          {c.expires && <span className="as-doc-meta-chip">Expires={c.expires}</span>}
+                          {c.expires && (
+                            <span className="as-doc-meta-chip">Expires={c.expires}</span>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -945,8 +674,7 @@ export function ResponseViewer({
                 </tbody>
               </table>
             </div>
-          )
-        )}
+          ))}
 
         {subTab === 'headers' && (
           <CodeViewer
@@ -958,8 +686,8 @@ export function ResponseViewer({
           />
         )}
 
-        {subTab === 'actual' && (
-          !actualReq ? (
+        {subTab === 'actual' &&
+          (!actualReq ? (
             <div style={{ color: 'var(--ui-muted-foreground)', fontSize: 12 }}>
               {t('actualReqEmpty')}
             </div>
@@ -972,7 +700,11 @@ export function ResponseViewer({
                   </div>
                   <div className="as-prereq-log-list">
                     {resp.preProcessorResults.map((pr, idx) => (
-                      <div key={`${pr.stepId}-${idx}`} className="as-prereq-log-row" data-ok={pr.ok}>
+                      <div
+                        key={`${pr.stepId}-${idx}`}
+                        className="as-prereq-log-row"
+                        data-ok={pr.ok}
+                      >
                         <span className="as-prereq-log-status">{pr.ok ? '✓' : '✕'}</span>
                         <span className="as-prereq-log-summary">{pr.summary}</span>
                         <span className="as-prereq-log-ms as-tabular">{pr.durationMs}ms</span>
@@ -1020,8 +752,12 @@ export function ResponseViewer({
                       <tbody>
                         {actualReq.cookies.map((c, idx) => (
                           <tr key={`${c.name}-${idx}`}>
-                            <td><code>{c.name}</code></td>
-                            <td className="as-cookie-val"><code>{c.value}</code></td>
+                            <td>
+                              <code>{c.name}</code>
+                            </td>
+                            <td className="as-cookie-val">
+                              <code>{c.value}</code>
+                            </td>
                           </tr>
                         ))}
                       </tbody>
@@ -1035,7 +771,10 @@ export function ResponseViewer({
                   <div className="as-actual-section-title">
                     {t('actualReqBody')}
                     {actualReq.bodyTruncated && (
-                      <span className="as-actual-truncated-badge"> · {t('actualReqTruncated')}</span>
+                      <span className="as-actual-truncated-badge">
+                        {' '}
+                        · {t('actualReqTruncated')}
+                      </span>
                     )}
                   </div>
                   <CodeViewer
@@ -1048,13 +787,13 @@ export function ResponseViewer({
                 </div>
               )}
             </div>
-          )
-        )}
+          ))}
 
-
-        {subTab === 'diff' && (
-          !selectedDiffHistory || !computedDiff ? (
-            <div className="as-empty"><p>{t('respDiffEmpty')}</p></div>
+        {subTab === 'diff' &&
+          (!selectedDiffHistory || !computedDiff ? (
+            <div className="as-empty">
+              <p>{t('respDiffEmpty')}</p>
+            </div>
           ) : (
             <div className="as-diff-panel">
               <div className="as-resp-diff-toolbar">
@@ -1091,12 +830,18 @@ export function ResponseViewer({
                       : `${resp.durationMs - selectedDiffHistory.durationMs}ms`}
                   </span>
                   <span className="as-diff-stat as-diff-stat--add">+{computedDiff.addedCount}</span>
-                  <span className="as-diff-stat as-diff-stat--remove">-{computedDiff.removedCount}</span>
+                  <span className="as-diff-stat as-diff-stat--remove">
+                    -{computedDiff.removedCount}
+                  </span>
                 </div>
               </div>
-              {computedDiff.truncated && <div className="as-diag-banner">{t('respDiffTruncated')}</div>}
+              {computedDiff.truncated && (
+                <div className="as-diag-banner">{t('respDiffTruncated')}</div>
+              )}
               {computedDiff.addedCount === 0 && computedDiff.removedCount === 0 ? (
-                <div className="as-empty"><p>{t('respDiffIdentical')}</p></div>
+                <div className="as-empty">
+                  <p>{t('respDiffIdentical')}</p>
+                </div>
               ) : (
                 <div className="as-diff-lines font-mono">
                   {computedDiff.lines.map((line, i) => (
@@ -1112,8 +857,7 @@ export function ResponseViewer({
                 </div>
               )}
             </div>
-          )
-        )}
+          ))}
 
         {subTab === 'assertions' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
