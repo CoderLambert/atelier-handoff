@@ -94,8 +94,12 @@ import {
   type RenamePathResponse,
 } from './types';
 import { FileTreeCompareModal } from './file-tree/FileTreeCompareModal';
+import { useFileTreeClipboard } from './file-tree/useFileTreeClipboard';
+import { useFileTreeContextActions } from './file-tree/useFileTreeContextActions';
+import { useFileTreeCrud } from './file-tree/useFileTreeCrud';
 import { FileTreeConfirmDialog } from './file-tree/FileTreeConfirmDialog';
 import { FileTreeContextMenu } from './file-tree/FileTreeContextMenu';
+import { FileTreeList } from './file-tree/FileTreeList';
 import { PinnedFilesList } from './file-tree/PinnedFilesList';
 import {
   MAX_DROPPED_FILE_BYTES,
@@ -462,287 +466,45 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
     });
   }, []);
 
-  const resolveCreationTargetDir = useCallback((): string => {
-    const anchor = focusedPath || activeFilePath;
-    if (!anchor) return '';
-    const node = visibleNodeByPath.get(anchor);
-    if (node) {
-      return node.isDirectory ? node.path : node.parentPath;
-    }
-    return getParentDir(anchor);
-  }, [activeFilePath, focusedPath, visibleNodeByPath]);
-
-  const startInlineCreate = useCallback(
-    async (mode: 'create-file' | 'create-dir', explicitParentDir?: string) => {
-      const parentDir =
-        explicitParentDir !== undefined ? explicitParentDir : resolveCreationTargetDir();
-      setTab('files');
-      setContextMenu(null);
-      setInlineError('');
-      setInlineDraft('');
-      if (parentDir) {
-        await expandFolder(parentDir);
-      } else if (!dirCacheRef.current['']) {
-        await fetchDir('');
-      }
-      setInlineEdit({ mode, parentDir });
-    },
-    [expandFolder, fetchDir, resolveCreationTargetDir],
-  );
-
-  const startInlineRename = useCallback((targetPath: string, isDirectory: boolean) => {
-    setContextMenu(null);
-    setInlineError('');
-    const originalName = basename(targetPath);
-    setInlineDraft(originalName);
-    setInlineEdit({
-      mode: 'rename',
-      targetPath,
-      isDirectory,
-      originalName,
-    });
-  }, []);
-
-  const requestDelete = useCallback(
-    (targetPath: string, isDirectory: boolean) => {
-      setContextMenu(null);
-      setInlineEdit(null);
-      lastTriggerPathRef.current = targetPath;
-      const dirtyTabs = editorTabs.findDirtyByPrefix(targetPath);
-      setConfirmError('');
-      setPendingConfirm({
-        kind: 'delete',
-        targetPath,
-        isDirectory,
-        dirtyPaths: dirtyTabs.map((t) => t.path),
-      });
-    },
-    [editorTabs],
-  );
-
-  const performRename = useCallback(
-    async (fromPath: string, toPath: string, isDirectory: boolean, fromConfirmDialog = false) => {
-      const gen = refreshGenRef.current;
-      setMutating(true);
-      try {
-        await sdk.worker.call<RenamePathResponse>('fs.rename', { fromPath, toPath }, { projectId });
-        if (refreshGenRef.current !== gen) return;
-        editorTabs.renamePath(fromPath, toPath);
-        actions.renamePinnedPath(projectId, fromPath, toPath);
-        const parentDir = getParentDir(fromPath);
-        const prefix = `${fromPath}/`;
-        setExpanded((prev) => {
-          const next = new Set<string>();
-          for (const dir of prev) {
-            if (dir === fromPath) next.add(toPath);
-            else if (dir.startsWith(prefix)) next.add(`${toPath}/${dir.slice(prefix.length)}`);
-            else next.add(dir);
-          }
-          return next;
-        });
-        setDirCache((prev) => {
-          const next: Record<string, readonly DirEntry[]> = {};
-          for (const [key, val] of Object.entries(prev)) {
-            if (key === fromPath) next[toPath] = val;
-            else if (key.startsWith(prefix)) next[`${toPath}/${key.slice(prefix.length)}`] = val;
-            else next[key] = val;
-          }
-          return next;
-        });
-        await fetchDir(parentDir);
-        if (refreshGenRef.current !== gen) return;
-        if (isDirectory) {
-          void fetchDir(toPath);
-        }
-        void refreshGit();
-        setInlineEdit(null);
-        setPendingConfirm(null);
-        setConfirmError('');
-        focusTreeRow(toPath);
-        sdk.ui.toast({
-          message: t('explorer.toastRenamed', { name: basename(toPath) }),
-          tone: 'info',
-          durationMs: 1800,
-        });
-      } catch (err) {
-        if (refreshGenRef.current !== gen) return;
-        const message = err instanceof Error ? err.message : String(err);
-        if (fromConfirmDialog) setConfirmError(message);
-        else setInlineError(message);
-        sdk.ui.toast({ message, tone: 'error', durationMs: 3200 });
-      } finally {
-        if (refreshGenRef.current === gen) {
-          setMutating(false);
-        }
-      }
-    },
-    [actions, editorTabs, fetchDir, focusTreeRow, projectId, refreshGit, sdk, t],
-  );
-
-  const performDelete = useCallback(
-    async (targetPath: string, isDirectory: boolean) => {
-      const gen = refreshGenRef.current;
-      setMutating(true);
-      try {
-        await sdk.worker.call<DeletePathResponse>(
-          'fs.delete',
-          {
-            path: targetPath,
-            recursive: isDirectory,
-          },
-          { projectId },
-        );
-        if (refreshGenRef.current !== gen) return;
-        editorTabs.closeByPrefix(targetPath);
-        actions.removePinnedByPrefix(projectId, targetPath);
-        const parentDir = getParentDir(targetPath);
-        const prefix = `${targetPath}/`;
-        setExpanded((prev) => {
-          const next = new Set<string>();
-          for (const dir of prev) {
-            if (dir !== targetPath && !dir.startsWith(prefix)) next.add(dir);
-          }
-          return next;
-        });
-        setDirCache((prev) => {
-          const next: Record<string, readonly DirEntry[]> = {};
-          for (const [key, val] of Object.entries(prev)) {
-            if (key !== targetPath && !key.startsWith(prefix)) next[key] = val;
-          }
-          return next;
-        });
-        await fetchDir(parentDir);
-        if (refreshGenRef.current !== gen) return;
-        void refreshGit();
-        setPendingConfirm(null);
-        setConfirmError('');
-        if (parentDir) focusTreeRow(parentDir);
-        else setFocusedPath(null);
-        sdk.ui.toast({
-          message: t('explorer.toastDeleted', { name: basename(targetPath) }),
-          tone: 'info',
-          durationMs: 1800,
-        });
-      } catch (err) {
-        if (refreshGenRef.current !== gen) return;
-        const message = err instanceof Error ? err.message : String(err);
-        setConfirmError(message);
-        sdk.ui.toast({ message, tone: 'error', durationMs: 3200 });
-      } finally {
-        if (refreshGenRef.current === gen) {
-          setMutating(false);
-        }
-      }
-    },
-    [actions, editorTabs, fetchDir, projectId, refreshGit, sdk, t],
-  );
-
-  const submitInlineEdit = useCallback(async () => {
-    if (!inlineEdit || mutating) return;
-    const validation = validateEntryName(inlineDraft);
-    if (!validation.ok) {
-      setInlineError(validation.error);
-      return;
-    }
-
-    if (inlineEdit.mode === 'rename') {
-      if (validation.name === inlineEdit.originalName) {
-        setInlineEdit(null);
-        focusTreeRow(inlineEdit.targetPath);
-        return;
-      }
-      const parentDir = getParentDir(inlineEdit.targetPath);
-      const toPath = parentDir ? `${parentDir}/${validation.name}` : validation.name;
-      const dirtyTabs = editorTabs.findDirtyByPrefix(inlineEdit.targetPath);
-      if (dirtyTabs.length > 0) {
-        setInlineEdit(null);
-        lastTriggerPathRef.current = inlineEdit.targetPath;
-        setConfirmError('');
-        setPendingConfirm({
-          kind: 'rename-dirty',
-          fromPath: inlineEdit.targetPath,
-          toPath,
-          isDirectory: inlineEdit.isDirectory,
-          dirtyPaths: dirtyTabs.map((t) => t.path),
-        });
-        return;
-      }
-      await performRename(inlineEdit.targetPath, toPath, inlineEdit.isDirectory);
-      return;
-    }
-
-    const targetPath = inlineEdit.parentDir
-      ? `${inlineEdit.parentDir}/${validation.name}`
-      : validation.name;
-    const gen = refreshGenRef.current;
-    setMutating(true);
-    try {
-      if (inlineEdit.mode === 'create-file') {
-        const res = await sdk.worker.call<CreateFileResponse>(
-          'fs.createFile',
-          {
-            path: targetPath,
-            content: '',
-          },
-          { projectId },
-        );
-        if (refreshGenRef.current !== gen) return;
-        await fetchDir(inlineEdit.parentDir);
-        if (refreshGenRef.current !== gen) return;
-        void refreshGit();
-        setInlineEdit(null);
-        focusTreeRow(res.path);
-        actions.openFileSurface(res.path, undefined, undefined, projectId);
-        sdk.ui.toast({
-          message: `Created ${basename(res.path)}`,
-          tone: 'info',
-          durationMs: 1800,
-        });
-      } else {
-        const res = await sdk.worker.call<CreateDirResponse>(
-          'fs.createDir',
-          {
-            path: targetPath,
-          },
-          { projectId },
-        );
-        if (refreshGenRef.current !== gen) return;
-        await fetchDir(inlineEdit.parentDir);
-        if (refreshGenRef.current !== gen) return;
-        await expandFolder(res.path);
-        if (refreshGenRef.current !== gen) return;
-        void refreshGit();
-        setInlineEdit(null);
-        focusTreeRow(res.path);
-        sdk.ui.toast({
-          message: `Created folder ${basename(res.path)}`,
-          tone: 'info',
-          durationMs: 1800,
-        });
-      }
-    } catch (err) {
-      if (refreshGenRef.current !== gen) return;
-      const message = err instanceof Error ? err.message : String(err);
-      setInlineError(message);
-    } finally {
-      if (refreshGenRef.current === gen) {
-        setMutating(false);
-      }
-    }
-  }, [
+  const {
+    startInlineCreate,
+    startInlineRename,
+    requestDelete,
+    performRename,
+    performDelete,
+    submitInlineEdit,
+  } = useFileTreeCrud({
+    projectId,
+    sdk,
     actions,
     editorTabs,
-    expandFolder,
-    fetchDir,
-    focusTreeRow,
-    inlineDraft,
+    focusedPath,
+    activeFilePath,
+    visibleNodeByPath,
+    dirCacheRef,
+    refreshGenRef,
+    lastTriggerPathRef,
     inlineEdit,
+    inlineDraft,
     mutating,
-    performRename,
-    projectId,
+    fetchDir,
+    expandFolder,
     refreshGit,
-    sdk,
-  ]);
+    focusTreeRow,
+    setTab,
+    setFilter,
+    setExpanded,
+    setDirCache,
+    setContextMenu,
+    setInlineEdit,
+    setInlineDraft,
+    setInlineError,
+    setPendingConfirm,
+    setConfirmError,
+    setMutating,
+    setFocusedPath,
+    t,
+  });
 
   const revealPathInTree = useCallback(
     async (targetPath: string) => {
@@ -779,688 +541,65 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
     });
   }, [actions, revealPathInTree]);
 
-  const handleBatchAddToChat = useCallback(
-    async (paths: readonly string[]) => {
-      setContextMenu(null);
-      const minimal = filterMinimalBatchTargets(paths)
-        .map((p) => normalizeTreePath(p))
-        .filter((p) => p.length > 0);
-      if (minimal.length === 0 || !sdk.workbench?.chat?.insertToComposer) return;
-      const result = await sdk.workbench.chat.insertToComposer({
-        contextPaths: minimal,
-        focus: true,
-      });
-      if (result.ok) {
-        sdk.ui.toast({
-          message: t('explorer.toastBatchAddedToChat', { count: minimal.length }),
-          tone: 'info',
-          durationMs: 1800,
-        });
-      } else {
-        sdk.ui.toast({
-          message: result.message || 'Unable to add paths to chat.',
-          tone: 'error',
-          durationMs: 2400,
-        });
-      }
-    },
-    [sdk, t],
-  );
+  const {
+    handleBatchAddToChat,
+    handleAskAiPrompt,
+    handleRunTestInTerminal,
+    handleOpenCompare,
+    handleFindInFolder,
+    handleRevealInFileManager,
+    handleOpenInTerminal,
+    handleAddToChat,
+  } = useFileTreeContextActions({
+    projectId,
+    sdk,
+    actions,
+    workspaceSearch,
+    compareModal,
+    compareReqSeqRef,
+    compareCloseBtnRef,
+    lastTriggerPathRef,
+    focusTreeRow,
+    setContextMenu,
+    setCompareModal,
+    locale,
+    t,
+  });
 
-  const handleAskAiPrompt = useCallback(
-    async (paths: readonly string[], kind: 'review-changes' | 'explain-folder') => {
-      setContextMenu(null);
-      const minimal = filterMinimalBatchTargets(paths)
-        .map((p) => normalizeTreePath(p))
-        .filter((p) => p.length > 0);
-      if (minimal.length === 0 || !sdk.workbench?.chat?.insertToComposer) return;
-      const promptText = buildBatchChatPromptInstruction(kind, locale);
-      const result = await sdk.workbench.chat.insertToComposer({
-        contextPaths: minimal,
-        text: promptText,
-        mode: 'append',
-        focus: true,
-      });
-      if (result.ok) {
-        sdk.ui.toast({
-          message: t('explorer.toastAiPromptInserted'),
-          tone: 'info',
-          durationMs: 1800,
-        });
-      } else {
-        sdk.ui.toast({
-          message: result.message || 'Unable to insert prompt into chat.',
-          tone: 'error',
-          durationMs: 2400,
-        });
-      }
-    },
-    [locale, sdk, t],
-  );
-
-  const handleRunTestInTerminal = useCallback(
-    async (targetPath: string) => {
-      setContextMenu(null);
-      const command = buildRunTestCommand(targetPath);
-      if (!command) return;
-      if (!sdk.workbench?.terminal?.isAvailable()) {
-        sdk.ui.toast({
-          message: t('explorer.toastTerminalUnavailable'),
-          tone: 'info',
-          durationMs: 2400,
-        });
-        return;
-      }
-      const result = await sdk.workbench.terminal.runInTab({
-        command,
-        title: `Test: ${basename(targetPath)}`,
-        reuseByTitle: true,
-        focus: true,
-      });
-      if (result.ok) {
-        sdk.ui.toast({
-          message: t('explorer.toastTestStarted', { name: basename(targetPath) }),
-          tone: 'info',
-          durationMs: 1800,
-        });
-      } else {
-        sdk.ui.toast({
-          message: result.message || t('explorer.toastTerminalUnavailable'),
-          tone: 'error',
-          durationMs: 2800,
-        });
-      }
-    },
-    [sdk, t],
-  );
-
-  const handleOpenCompare = useCallback(
-    async (leftPath: string, rightPath: string) => {
-      setContextMenu(null);
-      const seq = ++compareReqSeqRef.current;
-      setCompareModal({
-        leftPath,
-        rightPath,
-        loading: true,
-        diff: '',
-        additions: 0,
-        deletions: 0,
-        identical: false,
-        error: '',
-      });
-      try {
-        const [leftRes, rightRes] = await Promise.all([
-          sdk.worker.call<ReadFileResponse>('fs.readFile', { path: leftPath }, { projectId }),
-          sdk.worker.call<ReadFileResponse>('fs.readFile', { path: rightPath }, { projectId }),
-        ]);
-        if (compareReqSeqRef.current !== seq) return;
-        const leftContent = typeof leftRes?.content === 'string' ? leftRes.content : '';
-        const rightContent = typeof rightRes?.content === 'string' ? rightRes.content : '';
-        const computed = buildUnifiedFileDiff(leftPath, leftContent, rightPath, rightContent);
-        setCompareModal({
-          leftPath,
-          rightPath,
-          loading: false,
-          diff: computed.diff,
-          additions: computed.additions,
-          deletions: computed.deletions,
-          identical: computed.identical,
-          error: '',
-        });
-      } catch (err) {
-        if (compareReqSeqRef.current !== seq) return;
-        const message = err instanceof Error ? err.message : String(err);
-        setCompareModal({
-          leftPath,
-          rightPath,
-          loading: false,
-          diff: '',
-          additions: 0,
-          deletions: 0,
-          identical: false,
-          error: message,
-        });
-      }
-    },
-    [projectId, sdk],
-  );
-
-  const isCompareModalOpen = Boolean(compareModal);
-  useEffect(() => {
-    if (!isCompareModalOpen) return;
-    const rafId = window.requestAnimationFrame(() => {
-      compareCloseBtnRef.current?.focus();
-    });
-    const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.stopPropagation();
-        setCompareModal(null);
-        if (lastTriggerPathRef.current) focusTreeRow(lastTriggerPathRef.current);
-      }
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.cancelAnimationFrame(rafId);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [isCompareModalOpen, focusTreeRow]);
-
-  const requestBatchDelete = useCallback(
-    (rawPaths: readonly string[]) => {
-      setContextMenu(null);
-      const minimal = filterMinimalBatchTargets(rawPaths);
-      if (minimal.length === 0) return;
-      const targets = minimal.map((targetPath) => {
-        const parent = getParentDir(targetPath);
-        const name = basename(targetPath);
-        const entry = (dirCacheRef.current[parent] ?? []).find((e) => e.name === name);
-        const isDir = Boolean(entry && (entry.isDirectory || entry.kind === 'directory'));
-        return { path: targetPath, isDirectory: isDir };
-      });
-      const dirtySet = new Set<string>();
-      for (const item of targets) {
-        for (const tab of editorTabs.findDirtyByPrefix(item.path)) {
-          dirtySet.add(tab.path);
-        }
-      }
-      setConfirmError('');
-      setPendingConfirm({
-        kind: 'delete-batch',
-        targets,
-        dirtyPaths: [...dirtySet],
-      });
-    },
-    [editorTabs],
-  );
-
-  const performBatchDelete = useCallback(
-    async (targets: readonly { readonly path: string; readonly isDirectory: boolean }[]) => {
-      if (targets.length === 0) return;
-      const gen = refreshGenRef.current;
-      setMutating(true);
-      setConfirmError('');
-      const parentsToRefresh = new Set<string>();
-      let deletedCount = 0;
-      try {
-        for (const target of targets) {
-          await sdk.worker.call<DeletePathResponse>(
-            'fs.delete',
-            { path: target.path, recursive: target.isDirectory },
-            { projectId },
-          );
-          if (refreshGenRef.current !== gen) return;
-          deletedCount += 1;
-          parentsToRefresh.add(getParentDir(target.path));
-          editorTabs.closeByPrefix(target.path);
-          actions.removePinnedByPrefix(projectId, target.path);
-        }
-        setSelectedPaths(new Set());
-        selectionAnchorRef.current = null;
-        setPendingConfirm(null);
-        setConfirmError('');
-        sdk.ui.toast({
-          message: t('explorer.toastBatchDeleted', { count: deletedCount }),
-          tone: 'info',
-          durationMs: 2000,
-        });
-      } catch (err) {
-        if (refreshGenRef.current !== gen) return;
-        const message = err instanceof Error ? err.message : String(err);
-        setConfirmError(message);
-        sdk.ui.toast({ message, tone: 'error', durationMs: 3200 });
-      } finally {
-        if (refreshGenRef.current === gen) {
-          if (deletedCount > 0) {
-            for (const parent of parentsToRefresh) {
-              await fetchDir(parent);
-              if (refreshGenRef.current !== gen) break;
-            }
-            if (refreshGenRef.current === gen) {
-              void refreshGit();
-            }
-          }
-          if (refreshGenRef.current === gen) {
-            setMutating(false);
-          }
-        }
-      }
-    },
-    [actions, editorTabs, fetchDir, projectId, refreshGit, sdk, t],
-  );
-
-  const handleDropOnDir = useCallback(
-    async (event: ReactDragEvent, targetDir: string) => {
-      event.preventDefault();
-      event.stopPropagation();
-      setDropTargetDir(null);
-      if (mutating) return;
-
-      const cleanDest = normalizeTreePath(targetDir);
-
-      // 1. Internal tree drag-and-drop move
-      let internalSources = dragPathsRef.current;
-      if (internalSources.length === 0) {
-        const rawJson = event.dataTransfer.getData(TREE_DRAG_MIME);
-        if (rawJson) {
-          try {
-            const parsed: unknown = JSON.parse(rawJson);
-            if (Array.isArray(parsed)) {
-              internalSources = parsed.filter((x): x is string => typeof x === 'string');
-            }
-          } catch {
-            // ignore malformed drag payload
-          }
-        }
-      }
-      dragPathsRef.current = [];
-
-      if (internalSources.length > 0) {
-        if (!canDropTreeNodes(internalSources, cleanDest)) return;
-        const minimal = filterMinimalBatchTargets(internalSources).filter(
-          (src) => getParentDir(src) !== cleanDest,
-        );
-        if (minimal.length === 0) return;
-
-        const gen = refreshGenRef.current;
-        setMutating(true);
-        const dirsToRefresh = new Set<string>([cleanDest]);
-        let movedCount = 0;
-        try {
-          for (const src of minimal) {
-            const toPath = cleanDest ? `${cleanDest}/${basename(src)}` : basename(src);
-            await sdk.worker.call<RenamePathResponse>(
-              'fs.rename',
-              { fromPath: src, toPath },
-              { projectId },
-            );
-            if (refreshGenRef.current !== gen) return;
-            movedCount += 1;
-            dirsToRefresh.add(getParentDir(src));
-            editorTabs.renamePath(src, toPath);
-            actions.renamePinnedPath(projectId, src, toPath);
-          }
-          setSelectedPaths(new Set());
-          selectionAnchorRef.current = null;
-          sdk.ui.toast({
-            message: t('explorer.toastBatchMoved', {
-              count: movedCount,
-              dest: cleanDest || '/',
-            }),
-            tone: 'info',
-            durationMs: 2000,
-          });
-        } catch (err) {
-          if (refreshGenRef.current !== gen) return;
-          sdk.ui.toast({
-            message: err instanceof Error ? err.message : String(err),
-            tone: 'error',
-            durationMs: 3200,
-          });
-        } finally {
-          if (refreshGenRef.current === gen) {
-            if (movedCount > 0) {
-              if (cleanDest) {
-                setExpanded((prev) => {
-                  const next = new Set(prev);
-                  next.add(cleanDest);
-                  return next;
-                });
-              }
-              for (const dir of dirsToRefresh) {
-                await fetchDir(dir);
-                if (refreshGenRef.current !== gen) break;
-              }
-              if (refreshGenRef.current === gen) {
-                void refreshGit();
-              }
-            }
-            if (refreshGenRef.current === gen) {
-              setMutating(false);
-            }
-          }
-        }
-        return;
-      }
-
-      // 2. External OS files dropped into workspace folder
-      const droppedFiles = Array.from(event.dataTransfer.files ?? []);
-      if (droppedFiles.length === 0) return;
-
-      const gen = refreshGenRef.current;
-      setMutating(true);
-      let uploaded = 0;
-      let skipped = 0;
-      const decoder = new TextDecoder('utf-8', { fatal: true });
-      try {
-        for (const file of droppedFiles) {
-          if (!file.name || file.size > MAX_DROPPED_FILE_BYTES) {
-            skipped += 1;
-            continue;
-          }
-          const validation = validateEntryName(file.name);
-          if (!validation.ok) {
-            skipped += 1;
-            continue;
-          }
-          let content: string;
-          try {
-            const buf = await file.arrayBuffer();
-            content = decoder.decode(buf);
-          } catch {
-            skipped += 1;
-            continue;
-          }
-          if (content.includes('\u0000')) {
-            skipped += 1;
-            continue;
-          }
-          const destPath = cleanDest ? `${cleanDest}/${validation.name}` : validation.name;
-          try {
-            await sdk.worker.call<CreateFileResponse>(
-              'fs.createFile',
-              { path: destPath, content },
-              { projectId },
-            );
-            if (refreshGenRef.current !== gen) return;
-            uploaded += 1;
-          } catch {
-            skipped += 1;
-          }
-        }
-      } finally {
-        if (refreshGenRef.current === gen) {
-          if (uploaded > 0) {
-            if (cleanDest) {
-              setExpanded((prev) => {
-                const next = new Set(prev);
-                next.add(cleanDest);
-                return next;
-              });
-            }
-            await fetchDir(cleanDest);
-            if (refreshGenRef.current === gen) {
-              void refreshGit();
-              sdk.ui.toast({
-                message: t('explorer.toastUploadedFiles', {
-                  count: uploaded,
-                  dest: cleanDest || '/',
-                }),
-                tone: 'info',
-                durationMs: 2200,
-              });
-            }
-          }
-          if (skipped > 0 && refreshGenRef.current === gen) {
-            sdk.ui.toast({
-              message: t('explorer.toastUploadSkipped', { count: skipped }),
-              tone: 'warning',
-              durationMs: 2800,
-            });
-          }
-          setMutating(false);
-        }
-      }
-    },
-    [actions, editorTabs, fetchDir, mutating, projectId, refreshGit, sdk, t],
-  );
-
-  const handleFindInFolder = useCallback(
-    (dirPath: string) => {
-      workspaceSearch.setIncludePattern(buildFolderIncludeGlob(dirPath));
-      actions.openSearchSurface();
-      setContextMenu(null);
-    },
-    [actions, workspaceSearch],
-  );
-
-  const handleRevealInFileManager = useCallback(
-    async (targetPath: string) => {
-      setContextMenu(null);
-      try {
-        await sdk.worker.call('fs.reveal', { path: targetPath }, { projectId });
-      } catch (err) {
-        const message = err instanceof Error ? err.message : t('explorer.toastRevealFailed');
-        sdk.ui.toast({
-          message: message || t('explorer.toastRevealFailed'),
-          tone: 'error',
-          durationMs: 2800,
-        });
-      }
-    },
-    [projectId, sdk, t],
-  );
-
-  const handleOpenInTerminal = useCallback(
-    async (targetPath: string, isDirectory: boolean) => {
-      setContextMenu(null);
-      if (!sdk.workbench?.terminal?.isAvailable()) {
-        sdk.ui.toast({
-          message: t('explorer.toastTerminalUnavailable'),
-          tone: 'info',
-          durationMs: 2400,
-        });
-        return;
-      }
-      const cwdRelative = resolvePasteDestinationDir(targetPath, isDirectory);
-      const result = await sdk.workbench.terminal.runInTab({
-        command: 'pwd',
-        cwdRelative: cwdRelative || undefined,
-        title: cwdRelative ? basename(cwdRelative) : 'Terminal',
-        focus: true,
-      });
-      if (!result.ok) {
-        sdk.ui.toast({
-          message: result.message || t('explorer.toastTerminalUnavailable'),
-          tone: 'error',
-          durationMs: 2800,
-        });
-      }
-    },
-    [sdk, t],
-  );
-
-  const handleAddToChat = useCallback(
-    async (targetPath: string, _isDirectory: boolean) => {
-      setContextMenu(null);
-      const cleanPath = normalizeTreePath(targetPath);
-      if (!cleanPath || !sdk.workbench?.chat?.insertToComposer) return;
-      const result = await sdk.workbench.chat.insertToComposer({
-        contextPaths: [cleanPath],
-        focus: true,
-      });
-      if (result.ok) {
-        sdk.ui.toast({
-          message: t('explorer.toastAddedToChat', { name: basename(targetPath) }),
-          tone: 'info',
-          durationMs: 1600,
-        });
-      } else {
-        sdk.ui.toast({
-          message: result.message || 'Unable to add path to chat.',
-          tone: 'error',
-          durationMs: 2400,
-        });
-      }
-    },
-    [sdk, t],
-  );
-
-  const handleCut = useCallback(
-    (targetPath: string, isDirectory: boolean) => {
-      const clean = normalizeTreePath(targetPath);
-      if (!clean) return;
-      setClipboard({ path: clean, mode: 'cut', isDirectory });
-      setContextMenu(null);
-      sdk.ui.toast({
-        message: t('explorer.toastCut', { name: basename(clean) }),
-        tone: 'info',
-        durationMs: 1800,
-      });
-    },
-    [sdk, t],
-  );
-
-  const handleCopy = useCallback(
-    (targetPath: string, isDirectory: boolean) => {
-      const clean = normalizeTreePath(targetPath);
-      if (!clean) return;
-      setClipboard({ path: clean, mode: 'copy', isDirectory });
-      setContextMenu(null);
-      sdk.ui.toast({
-        message: t('explorer.toastCopied', { name: basename(clean) }),
-        tone: 'info',
-        durationMs: 1400,
-      });
-    },
-    [sdk, t],
-  );
-
-  const resolveUniqueDestPath = useCallback(
-    async (destDir: string, sourceName: string, isDirectory: boolean, allowOriginal: boolean) => {
-      const listing = await sdk.worker.call<ListDirResponse>(
-        'fs.listDir',
-        { dir: destDir },
-        { projectId },
-      );
-      const existingNames = new Set(
-        (Array.isArray(listing?.entries) ? listing.entries : []).map((entry) => entry.name),
-      );
-      const finalName =
-        allowOriginal && !existingNames.has(sourceName)
-          ? sourceName
-          : buildDuplicateName(sourceName, existingNames, isDirectory);
-      return destDir ? `${destDir}/${finalName}` : finalName;
-    },
-    [projectId, sdk],
-  );
-
-  const handlePaste = useCallback(
-    async (targetPath: string, isDirectory: boolean) => {
-      setContextMenu(null);
-      const destDir = resolvePasteDestinationDir(targetPath, isDirectory);
-      if (!clipboard || !canPasteIntoTarget(clipboard, destDir) || mutating) return;
-      setMutating(true);
-      try {
-        const sourceName = basename(clipboard.path);
-        const destPath = await resolveUniqueDestPath(
-          destDir,
-          sourceName,
-          clipboard.isDirectory,
-          true,
-        );
-        if (clipboard.mode === 'cut') {
-          await sdk.worker.call<RenamePathResponse>(
-            'fs.rename',
-            { fromPath: clipboard.path, toPath: destPath },
-            { projectId },
-          );
-          editorTabs.renamePath(clipboard.path, destPath);
-          actions.renamePinnedPath(projectId, clipboard.path, destPath);
-          const sourceParent = getParentDir(clipboard.path);
-          setClipboard(null);
-          await Promise.all([fetchDir(sourceParent), fetchDir(destDir), refreshGit()]);
-          sdk.ui.toast({
-            message: t('explorer.toastMoved', { path: destPath }),
-            tone: 'success',
-            durationMs: 2000,
-          });
-        } else {
-          await sdk.worker.call<CopyPathResponse>(
-            'fs.copy',
-            { fromPath: clipboard.path, toPath: destPath },
-            { projectId },
-          );
-          await Promise.all([fetchDir(destDir), refreshGit()]);
-          sdk.ui.toast({
-            message: t('explorer.toastPasted', { name: basename(destPath) }),
-            tone: 'success',
-            durationMs: 2000,
-          });
-        }
-        if (destDir) {
-          setExpanded((prev) => {
-            const next = new Set(prev);
-            next.add(destDir);
-            return next;
-          });
-        }
-        focusTreeRow(destPath);
-      } catch (err) {
-        sdk.ui.toast({
-          message: err instanceof Error ? err.message : 'Paste failed.',
-          tone: 'error',
-          durationMs: 2800,
-        });
-      } finally {
-        setMutating(false);
-      }
-    },
-    [
-      actions,
-      clipboard,
-      editorTabs,
-      focusTreeRow,
-      fetchDir,
-      refreshGit,
-      mutating,
-      projectId,
-      resolveUniqueDestPath,
-      sdk,
-      t,
-    ],
-  );
-
-  const handleDuplicate = useCallback(
-    async (targetPath: string, isDirectory: boolean) => {
-      setContextMenu(null);
-      const clean = normalizeTreePath(targetPath);
-      if (!clean || mutating) return;
-      setMutating(true);
-      try {
-        const parentDir = getParentDir(clean);
-        const destPath = await resolveUniqueDestPath(
-          parentDir,
-          basename(clean),
-          isDirectory,
-          false,
-        );
-        await sdk.worker.call<CopyPathResponse>(
-          'fs.copy',
-          { fromPath: clean, toPath: destPath },
-          { projectId },
-        );
-        await Promise.all([fetchDir(parentDir), refreshGit()]);
-        sdk.ui.toast({
-          message: t('explorer.toastDuplicated', { name: basename(destPath) }),
-          tone: 'success',
-          durationMs: 2000,
-        });
-        focusTreeRow(destPath);
-        if (!isDirectory) {
-          actions.openFileSurface(destPath, undefined, undefined, projectId);
-        }
-      } catch (err) {
-        sdk.ui.toast({
-          message: err instanceof Error ? err.message : 'Duplicate failed.',
-          tone: 'error',
-          durationMs: 2800,
-        });
-      } finally {
-        setMutating(false);
-      }
-    },
-    [
-      actions,
-      focusTreeRow,
-      fetchDir,
-      refreshGit,
-      mutating,
-      projectId,
-      resolveUniqueDestPath,
-      sdk,
-      t,
-    ],
-  );
+  const {
+    requestBatchDelete,
+    performBatchDelete,
+    handleDropOnDir,
+    handleCut,
+    handleCopy,
+    handlePaste,
+    handleDuplicate,
+  } = useFileTreeClipboard({
+    projectId,
+    sdk,
+    actions,
+    editorTabs,
+    clipboard,
+    mutating,
+    dirCacheRef,
+    refreshGenRef,
+    dragPathsRef,
+    lastTriggerPathRef,
+    selectionAnchorRef,
+    fetchDir,
+    refreshGit,
+    focusTreeRow,
+    setContextMenu,
+    setClipboard,
+    setSelectedPaths,
+    setDropTargetDir,
+    setExpanded,
+    setDirCache,
+    setPendingConfirm,
+    setConfirmError,
+    setMutating,
+    t,
+  });
 
   const handleCollapseSubfolders = useCallback((dirPath: string) => {
     const clean = normalizeTreePath(dirPath);
@@ -1614,86 +753,6 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
       setTab(nextTab);
       tabRefs.current[nextTab]?.focus();
     }
-  };
-
-  const renderIndentGuides = (depth: number) => {
-    if (depth <= 0) return null;
-    const guides = [];
-    for (let i = 0; i < depth; i += 1) {
-      guides.push(
-        <span
-          key={i}
-          className="ce-indent-guide"
-          style={{ left: `${i * 14 + 13}px` }}
-          aria-hidden="true"
-        />,
-      );
-    }
-    return guides;
-  };
-
-  const renderInlineCreateRow = (parentDir: string, depth: number) => {
-    if (!inlineEdit || inlineEdit.mode === 'rename' || inlineEdit.parentDir !== parentDir) {
-      return null;
-    }
-    const isDir = inlineEdit.mode === 'create-dir';
-    return (
-      <div
-        key={`inline-create:${parentDir}`}
-        className="ce-inline-edit-wrap"
-        style={{ paddingLeft: `${depth * 14 + 8}px` }}
-      >
-        {renderIndentGuides(depth)}
-        {isDir ? (
-          <Folder size={14} className="ce-folder-icon" aria-hidden="true" />
-        ) : (
-          <FileCode2 size={14} className="ce-file-icon ce-file-icon--ts" aria-hidden="true" />
-        )}
-        <div className="ce-inline-input-col">
-          <input
-            ref={inlineInputRef}
-            type="text"
-            className="ce-inline-input"
-            value={inlineDraft}
-            disabled={mutating}
-            placeholder={isDir ? 'Folder name...' : 'File name...'}
-            aria-label={isDir ? 'New folder name' : 'New file name'}
-            aria-invalid={inlineError ? true : undefined}
-            spellCheck={false}
-            autoComplete="off"
-            onChange={(e) => {
-              setInlineDraft(e.target.value);
-              if (inlineError) setInlineError('');
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                void submitInlineEdit();
-              } else if (e.key === 'Escape') {
-                e.preventDefault();
-                setInlineEdit(null);
-                setInlineError('');
-                if (parentDir) focusTreeRow(parentDir);
-              }
-            }}
-          />
-          {inlineError && <div className="ce-inline-error">{inlineError}</div>}
-        </div>
-        <button
-          type="button"
-          className="ce-icon-btn ce-icon-btn--sm"
-          title="Cancel"
-          aria-label="Cancel"
-          onClick={() => {
-            setInlineEdit(null);
-            setInlineError('');
-            if (parentDir) focusTreeRow(parentDir);
-          }}
-        >
-          <X size={12} aria-hidden="true" />
-        </button>
-      </div>
-    );
   };
 
   const needle = filter.trim().toLowerCase();
@@ -1863,427 +922,49 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
       {error && <div className="ce-error">{error}</div>}
 
       {tab === 'files' && (
-        <div
-          className="ce-list ce-tree"
-          role="tree"
-          aria-label="Workspace files"
-          aria-multiselectable="true"
-          data-drop-target={dropTargetDir === '' || undefined}
-          onKeyDown={handleTreeKeyDown}
-          onDragOver={(e) => {
-            if (e.target !== e.currentTarget) return;
-            const sources = dragPathsRef.current;
-            if (sources.length > 0 && !canDropTreeNodes(sources, '')) return;
-            e.preventDefault();
-            e.dataTransfer.dropEffect = sources.length > 0 ? 'move' : 'copy';
-            if (dropTargetDir !== '') setDropTargetDir('');
-          }}
-          onDragLeave={(e) => {
-            if (e.target === e.currentTarget && dropTargetDir === '') {
-              setDropTargetDir(null);
-            }
-          }}
-          onDrop={(e) => {
-            if (e.target === e.currentTarget) {
-              void handleDropOnDir(e, '');
-            }
-          }}
-          onContextMenu={(e) => {
-            if (e.target === e.currentTarget) {
-              openContextMenu(e, '', true, true);
-            }
-          }}
-        >
-          {renderInlineCreateRow('', 0)}
-
-          {loadingDirs.has('') && visibleNodes.length === 0 ? (
-            <div className="ce-loading-row">Loading files...</div>
-          ) : needle && visibleNodes.length === 0 ? (
-            <div className="ce-empty">
-              <span>No loaded files match filter.</span>
-              <button type="button" className="ce-btn ce-empty-reset" onClick={() => setFilter('')}>
-                Clear filter
-              </button>
-            </div>
-          ) : (
-            visibleNodes.map((node) => {
-              const isRenaming =
-                inlineEdit?.mode === 'rename' && inlineEdit.targetPath === node.path;
-              const isFocused = effectiveFocusPath === node.path;
-              const isActive = !node.isDirectory && activeFilePath === node.path;
-
-              if (isRenaming) {
-                return (
-                  <div
-                    key={node.path}
-                    className="ce-inline-edit-wrap"
-                    style={{ paddingLeft: `${node.depth * 14 + 8}px` }}
-                  >
-                    {renderIndentGuides(node.depth)}
-                    {node.isDirectory ? (
-                      <Folder size={14} className="ce-folder-icon" aria-hidden="true" />
-                    ) : (
-                      <FileCode2
-                        size={14}
-                        className={`ce-file-icon ${fileAccentClass(node.name)}`}
-                        aria-hidden="true"
-                      />
-                    )}
-                    <div className="ce-inline-input-col">
-                      <input
-                        ref={inlineInputRef}
-                        type="text"
-                        className="ce-inline-input"
-                        value={inlineDraft}
-                        disabled={mutating}
-                        aria-label={`Rename ${node.name}`}
-                        aria-invalid={inlineError ? true : undefined}
-                        spellCheck={false}
-                        autoComplete="off"
-                        onChange={(e) => {
-                          setInlineDraft(e.target.value);
-                          if (inlineError) setInlineError('');
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            void submitInlineEdit();
-                          } else if (e.key === 'Escape') {
-                            e.preventDefault();
-                            setInlineEdit(null);
-                            setInlineError('');
-                            focusTreeRow(node.path);
-                          }
-                        }}
-                      />
-                      {inlineError && <div className="ce-inline-error">{inlineError}</div>}
-                    </div>
-                    <button
-                      type="button"
-                      className="ce-icon-btn ce-icon-btn--sm"
-                      title="Cancel rename"
-                      aria-label="Cancel rename"
-                      onClick={() => {
-                        setInlineEdit(null);
-                        setInlineError('');
-                        focusTreeRow(node.path);
-                      }}
-                    >
-                      <X size={12} aria-hidden="true" />
-                    </button>
-                  </div>
-                );
-              }
-
-              if (node.isDirectory) {
-                const hasDirtyChild = dirtyDirs.has(node.path);
-                const dirDiag = treeDiagnostics.byDir.get(node.path);
-                return (
-                  <div key={node.path} className="ce-tree-branch">
-                    <div
-                      className={
-                        clipboard?.mode === 'cut' && clipboard.path === node.path
-                          ? 'ce-tree-row ce-tree-row--cut'
-                          : 'ce-tree-row'
-                      }
-                      draggable={!mutating}
-                      data-focused={focusedPath === node.path || undefined}
-                      data-selected={selectedPaths.has(node.path) || undefined}
-                      data-drop-target={dropTargetDir === node.path || undefined}
-                      onDragStart={(e) => {
-                        const dragList =
-                          selectedPaths.has(node.path) && selectedPaths.size > 1
-                            ? filterMinimalBatchTargets([...selectedPaths])
-                            : [node.path];
-                        dragPathsRef.current = dragList;
-                        e.dataTransfer.setData(TREE_DRAG_MIME, JSON.stringify(dragList));
-                        e.dataTransfer.effectAllowed = 'move';
-                      }}
-                      onDragEnd={() => {
-                        dragPathsRef.current = [];
-                        setDropTargetDir(null);
-                      }}
-                      onDragOver={(e) => {
-                        const sources = dragPathsRef.current;
-                        if (sources.length > 0 && !canDropTreeNodes(sources, node.path)) return;
-                        e.preventDefault();
-                        e.stopPropagation();
-                        e.dataTransfer.dropEffect = sources.length > 0 ? 'move' : 'copy';
-                        if (dropTargetDir !== node.path) setDropTargetDir(node.path);
-                      }}
-                      onDragLeave={(e) => {
-                        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-                          if (dropTargetDir === node.path) setDropTargetDir(null);
-                        }
-                      }}
-                      onDrop={(e) => void handleDropOnDir(e, node.path)}
-                      onContextMenu={(e) => openContextMenu(e, node.path, true)}
-                    >
-                      {renderIndentGuides(node.depth)}
-                      <button
-                        ref={(el) => {
-                          if (el) rowRefs.current.set(node.path, el);
-                          else rowRefs.current.delete(node.path);
-                        }}
-                        type="button"
-                        role="treeitem"
-                        aria-expanded={node.isExpanded}
-                        aria-selected={selectedPaths.has(node.path) || focusedPath === node.path}
-                        aria-level={node.depth + 1}
-                        tabIndex={isFocused ? 0 : -1}
-                        className="ce-tree-row-main"
-                        style={{ paddingLeft: `${node.depth * 14 + 6}px` }}
-                        onFocus={() => setFocusedPath(node.path)}
-                        onClick={(e) => {
-                          setFocusedPath(node.path);
-                          if (e.metaKey || e.ctrlKey || e.shiftKey) {
-                            const nextSel = resolveTreeSelection(
-                              selectedPaths,
-                              selectionAnchorRef.current,
-                              visibleNodes.map((n) => n.path),
-                              node.path,
-                              { multi: e.metaKey || e.ctrlKey, range: e.shiftKey },
-                            );
-                            setSelectedPaths(nextSel.selected);
-                            selectionAnchorRef.current = nextSel.anchor;
-                            return;
-                          }
-                          setSelectedPaths(new Set([node.path]));
-                          selectionAnchorRef.current = node.path;
-                          toggleFolder(node.path);
-                        }}
-                        title={node.path}
-                      >
-                        {node.isExpanded ? (
-                          <ChevronDown size={13} className="ce-icon-muted" aria-hidden="true" />
-                        ) : (
-                          <ChevronRight size={13} className="ce-icon-muted" aria-hidden="true" />
-                        )}
-                        {node.isExpanded ? (
-                          <FolderOpen size={14} className="ce-folder-icon" aria-hidden="true" />
-                        ) : (
-                          <Folder size={14} className="ce-folder-icon" aria-hidden="true" />
-                        )}
-                        <span className="ce-row-label">{node.name}</span>
-                        {dirDiag && (dirDiag.errors > 0 || dirDiag.warnings > 0) && (
-                          <span className="ce-tree-meta">
-                            {dirDiag.errors > 0 && (
-                              <span
-                                className="ce-diag-num ce-diag-num--error"
-                                title={`${dirDiag.errors} errors`}
-                              >
-                                {dirDiag.errors}
-                              </span>
-                            )}
-                            {dirDiag.warnings > 0 && (
-                              <span
-                                className="ce-diag-num ce-diag-num--warning"
-                                title={`${dirDiag.warnings} warnings`}
-                              >
-                                {dirDiag.warnings}
-                              </span>
-                            )}
-                          </span>
-                        )}
-                        {hasDirtyChild && (
-                          <span
-                            className="ce-dot ce-dot--warning"
-                            title="Contains modified files"
-                          />
-                        )}
-                      </button>
-                      <span className="ce-row-actions">
-                        <button
-                          type="button"
-                          className="ce-icon-btn ce-icon-btn--sm"
-                          title={`New file in ${node.name}`}
-                          aria-label={`New file in ${node.name}`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void startInlineCreate('create-file', node.path);
-                          }}
-                        >
-                          <FilePlus2 size={11} aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          className="ce-icon-btn ce-icon-btn--sm"
-                          title={`Rename ${node.name}`}
-                          aria-label={`Rename ${node.name}`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            startInlineRename(node.path, true);
-                          }}
-                        >
-                          <Pencil size={11} aria-hidden="true" />
-                        </button>
-                      </span>
-                    </div>
-                    {node.isExpanded && renderInlineCreateRow(node.path, node.depth + 1)}
-                    {node.isExpanded && loadingDirs.has(node.path) && (
-                      <div
-                        className="ce-loading-row"
-                        style={{ paddingLeft: `${(node.depth + 1) * 14 + 22}px` }}
-                      >
-                        Loading...
-                      </div>
-                    )}
-                  </div>
-                );
-              }
-
-              const gitInfo = gitMap.get(node.path);
-              const badge = gitInfo ? gitStatusBadge(gitInfo) : null;
-              const fileDiag = treeDiagnostics.byFile.get(node.path);
-              const isPinned = pinned.includes(node.path);
-
-              return (
-                <div
-                  key={node.path}
-                  className={
-                    clipboard?.mode === 'cut' && clipboard.path === node.path
-                      ? 'ce-tree-row ce-tree-row--cut'
-                      : 'ce-tree-row'
-                  }
-                  draggable={!mutating}
-                  data-active={isActive || undefined}
-                  data-focused={focusedPath === node.path || undefined}
-                  data-selected={selectedPaths.has(node.path) || undefined}
-                  onDragStart={(e) => {
-                    const dragList =
-                      selectedPaths.has(node.path) && selectedPaths.size > 1
-                        ? filterMinimalBatchTargets([...selectedPaths])
-                        : [node.path];
-                    dragPathsRef.current = dragList;
-                    e.dataTransfer.setData(TREE_DRAG_MIME, JSON.stringify(dragList));
-                    e.dataTransfer.effectAllowed = 'move';
-                  }}
-                  onDragEnd={() => {
-                    dragPathsRef.current = [];
-                    setDropTargetDir(null);
-                  }}
-                  onDragOver={(e) => {
-                    const dest = resolveDropDestinationDir(node.path, false);
-                    const sources = dragPathsRef.current;
-                    if (sources.length > 0 && !canDropTreeNodes(sources, dest)) return;
-                    e.preventDefault();
-                    e.stopPropagation();
-                    e.dataTransfer.dropEffect = sources.length > 0 ? 'move' : 'copy';
-                    if (dropTargetDir !== dest) setDropTargetDir(dest);
-                  }}
-                  onDrop={(e) =>
-                    void handleDropOnDir(e, resolveDropDestinationDir(node.path, false))
-                  }
-                  onContextMenu={(e) => openContextMenu(e, node.path, false)}
-                >
-                  {renderIndentGuides(node.depth)}
-                  <button
-                    ref={(el) => {
-                      if (el) rowRefs.current.set(node.path, el);
-                      else rowRefs.current.delete(node.path);
-                    }}
-                    type="button"
-                    role="treeitem"
-                    aria-selected={
-                      selectedPaths.has(node.path) || isActive || focusedPath === node.path
-                    }
-                    aria-level={node.depth + 1}
-                    tabIndex={isFocused ? 0 : -1}
-                    className="ce-tree-row-main"
-                    style={{ paddingLeft: `${node.depth * 14 + 22}px` }}
-                    onFocus={() => setFocusedPath(node.path)}
-                    onClick={(e) => {
-                      setFocusedPath(node.path);
-                      if (e.metaKey || e.ctrlKey || e.shiftKey) {
-                        const nextSel = resolveTreeSelection(
-                          selectedPaths,
-                          selectionAnchorRef.current,
-                          visibleNodes.map((n) => n.path),
-                          node.path,
-                          { multi: e.metaKey || e.ctrlKey, range: e.shiftKey },
-                        );
-                        setSelectedPaths(nextSel.selected);
-                        selectionAnchorRef.current = nextSel.anchor;
-                        return;
-                      }
-                      setSelectedPaths(new Set([node.path]));
-                      selectionAnchorRef.current = node.path;
-                      actions.openFileSurface(node.path, undefined, undefined, projectId);
-                    }}
-                    title={node.path}
-                  >
-                    <FileCode2
-                      size={14}
-                      className={`ce-file-icon ${fileAccentClass(node.name)}`}
-                      aria-hidden="true"
-                    />
-                    <span className="ce-row-label">{node.name}</span>
-                    {fileDiag && (fileDiag.errors > 0 || fileDiag.warnings > 0) && (
-                      <span className="ce-tree-meta">
-                        {fileDiag.errors > 0 && (
-                          <span
-                            className="ce-diag-num ce-diag-num--error"
-                            title={`${fileDiag.errors} errors`}
-                          >
-                            {fileDiag.errors}
-                          </span>
-                        )}
-                        {fileDiag.warnings > 0 && (
-                          <span
-                            className="ce-diag-num ce-diag-num--warning"
-                            title={`${fileDiag.warnings} warnings`}
-                          >
-                            {fileDiag.warnings}
-                          </span>
-                        )}
-                      </span>
-                    )}
-                    {aiTouchedSet.has(node.path) && (
-                      <span className="ce-ai-badge" title={t('explorer.aiBadgeTitle')}>
-                        {t('explorer.aiBadge')}
-                      </span>
-                    )}
-                    {badge && (
-                      <span
-                        className={`ce-git-letter ce-git-letter--${badge.tone}`}
-                        title={`Git status: ${badge.code}`}
-                      >
-                        {badge.code}
-                      </span>
-                    )}
-                  </button>
-                  <span className="ce-row-actions">
-                    <button
-                      type="button"
-                      className="ce-icon-btn ce-icon-btn--sm"
-                      data-pinned={isPinned || undefined}
-                      title={isPinned ? t('editor.unpin') : t('editor.pin')}
-                      aria-label={isPinned ? `Unpin ${node.name}` : `Pin ${node.name}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        togglePin(node.path);
-                      }}
-                    >
-                      <Pin size={11} aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      className="ce-icon-btn ce-icon-btn--sm"
-                      title={`Rename ${node.name}`}
-                      aria-label={`Rename ${node.name}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        startInlineRename(node.path, false);
-                      }}
-                    >
-                      <Pencil size={11} aria-hidden="true" />
-                    </button>
-                  </span>
-                </div>
-              );
-            })
-          )}
-        </div>
+        <FileTreeList
+          projectId={projectId}
+          actions={actions}
+          visibleNodes={visibleNodes}
+          loadingDirs={loadingDirs}
+          needle={needle}
+          activeFilePath={activeFilePath}
+          focusedPath={focusedPath}
+          effectiveFocusPath={effectiveFocusPath}
+          selectedPaths={selectedPaths}
+          dropTargetDir={dropTargetDir}
+          clipboard={clipboard}
+          inlineEdit={inlineEdit}
+          inlineDraft={inlineDraft}
+          inlineError={inlineError}
+          mutating={mutating}
+          pinned={pinned}
+          gitMap={gitMap}
+          dirtyDirs={dirtyDirs}
+          treeDiagnostics={treeDiagnostics}
+          aiTouchedSet={aiTouchedSet}
+          rowRefs={rowRefs}
+          inlineInputRef={inlineInputRef}
+          selectionAnchorRef={selectionAnchorRef}
+          dragPathsRef={dragPathsRef}
+          handleTreeKeyDown={handleTreeKeyDown}
+          handleDropOnDir={handleDropOnDir}
+          openContextMenu={openContextMenu}
+          focusTreeRow={focusTreeRow}
+          toggleFolder={toggleFolder}
+          startInlineCreate={startInlineCreate}
+          startInlineRename={startInlineRename}
+          submitInlineEdit={submitInlineEdit}
+          togglePin={togglePin}
+          setFilter={setFilter}
+          setFocusedPath={setFocusedPath}
+          setSelectedPaths={setSelectedPaths}
+          setDropTargetDir={setDropTargetDir}
+          setInlineEdit={setInlineEdit}
+          setInlineDraft={setInlineDraft}
+          setInlineError={setInlineError}
+          t={t}
+        />
       )}
 
       {tab === 'files' && (
