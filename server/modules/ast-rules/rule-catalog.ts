@@ -44,7 +44,7 @@ const rawRuleDocSchema = z.looseObject({
   note: z.string().max(2000).optional(),
   ignores: z.array(z.string()).default([]),
   rule: z.unknown().optional(),
-  fix: z.string().max(4000).optional(),
+  fix: z.union([z.string().max(4000), z.record(z.string(), z.unknown())]).optional(),
   metadata: astRuleMetadataSchema.optional(),
 });
 
@@ -130,6 +130,7 @@ export function parseAstRuleYamlDocuments(
       .toString()
       .replace(/^---\s*\n/u, '')
       .trim();
+    const rulePattern = extractPatternFromRuleNode(parsed.rule);
     const summary = astRuleSummarySchema.parse({
       id: parsed.id,
       canonicalId: normalizeCanonicalRuleId(parsed.id),
@@ -142,9 +143,7 @@ export function parseAstRuleYamlDocuments(
       ignores: parsed.ignores,
       sourcePath,
       yamlSnippet: rawYaml.slice(0, MAX_YAML_SNIPPET_CHARS),
-      ...(extractPatternFromRuleNode(parsed.rule)
-        ? { rulePattern: extractPatternFromRuleNode(parsed.rule) }
-        : {}),
+      ...(rulePattern ? { rulePattern } : {}),
       ...(typeof parsed.fix === 'string' ? { ruleFix: parsed.fix } : {}),
     });
     results.push({ summary, rawYaml });

@@ -1,7 +1,7 @@
 /**
  * @file 按需打开的 AST 规则管理与 Before/After 造规则预览弹窗。
  * @implementation 采用一体化顶栏（标题 + 分段标签切换）与底部锚定操作栏，提供高信息密度项目规则列表与左右分栏 Before/After 高亮造规则实时预览工作区（含删除模式识别与预览过期检测）。
- * @updated 2026-12-27T13:10:00-08:00
+ * @updated 2026-12-27T13:18:00-08:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Play, RefreshCw, Search, Sparkles, X } from 'lucide-react';
@@ -117,6 +117,7 @@ export function AstRulesModal({ projectId, onClose }: AstRulesModalProps) {
 
   useEffect(() => {
     const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.isComposing || ev.defaultPrevented) return;
       if (ev.key === 'Escape') {
         ev.preventDefault();
         onClose();

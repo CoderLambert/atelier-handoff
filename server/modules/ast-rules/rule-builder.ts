@@ -89,9 +89,9 @@ export function buildAstRuleYamlFromBeforeAfter(input: AstRulePreviewRequest): s
     return override;
   }
 
+  const isDeleteFix = validated.removeMatch === true;
   const trimmedAfter = validated.afterCode?.trim();
-  const hasReplaceFix = typeof trimmedAfter === 'string' && trimmedAfter.length > 0;
-  const isDeleteFix = validated.removeMatch === true && !hasReplaceFix;
+  const hasReplaceFix = !isDeleteFix && typeof trimmedAfter === 'string' && trimmedAfter.length > 0;
   const hasFix = hasReplaceFix || isDeleteFix;
   const ruleObject: Record<string, unknown> = {
     id: validated.id,
@@ -101,7 +101,7 @@ export function buildAstRuleYamlFromBeforeAfter(input: AstRulePreviewRequest): s
     rule: {
       pattern: validated.beforeCode,
     },
-    ...(hasReplaceFix ? { fix: trimmedAfter } : isDeleteFix ? { fix: '' } : {}),
+    ...(isDeleteFix ? { fix: '' } : hasReplaceFix ? { fix: trimmedAfter } : {}),
     metadata: {
       fixStrategy: hasFix ? 'deterministic' : 'ai-assisted',
     },
@@ -288,7 +288,7 @@ function yamlHasFixField(yamlText: string): boolean {
   try {
     const docs = parseAllDocuments(yamlText);
     const parsed: unknown = docs[0]?.toJS();
-    return isPlainObject(parsed) && typeof parsed.fix === 'string';
+    return isPlainObject(parsed) && (typeof parsed.fix === 'string' || isPlainObject(parsed.fix));
   } catch {
     return false;
   }
@@ -341,6 +341,7 @@ async function runExampleFixPreviews(params: {
   }
 
   let rewrittenByFile = new Map<string, string>();
+  let rewriteSucceeded = false;
   if (hasFix) {
     const rewriteRes = await runAstGrepCommand(
       binary,
@@ -349,25 +350,26 @@ async function runExampleFixPreviews(params: {
       PREVIEW_COMMAND_TIMEOUT_MS,
       signal,
     );
-    if (!rewriteRes.timedOut) {
+    if (!rewriteRes.timedOut && (rewriteRes.exitCode === 0 || rewriteRes.exitCode === 1)) {
       const contents = await Promise.all(
         entries.map(async (entry) => {
           const text = await readFile(entry.filePath, 'utf8');
-          return [entry.fileName, truncateText(text, 2_000)] as const;
+          return [entry.fileName, text] as const;
         }),
       );
       rewrittenByFile = new Map(contents);
+      rewriteSucceeded = true;
     }
   }
 
   return entries.map((entry) => {
     const matched = matchedFiles.has(entry.fileName);
-    const after = hasFix ? (rewrittenByFile.get(entry.fileName) ?? entry.before) : null;
+    const rawAfter = rewriteSucceeded ? (rewrittenByFile.get(entry.fileName) ?? null) : null;
     return {
       before: truncateText(entry.before, 2_000),
-      after,
+      after: rawAfter !== null ? truncateText(rawAfter, 2_000) : null,
       matched,
-      changed: after !== null && after !== entry.before,
+      changed: rawAfter !== null && rawAfter !== entry.before,
     };
   });
 }
