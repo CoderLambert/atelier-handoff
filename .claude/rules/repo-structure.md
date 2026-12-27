@@ -1,6 +1,6 @@
 # 目录结构、文件拆分与命名规范
 
-本规则全仓始终生效，用于约束新增代码落点、模块边界与单文件职责纯净度。完整白名单与行数上限以 `scripts/checks/import-boundaries.mts`（`ROOT_FILE_ALLOWLIST`、`FILE_LINE_LIMITS`、`LEGACY_LARGE_FILE_LIMITS`）为唯一权威源，由 `npm run check:architecture` 强制拦截。
+本规则全仓始终生效，用于约束新增代码落点、模块边界与单文件职责纯净度。完整白名单、行数上限与宿主零硬编码门禁以 `scripts/checks/import-boundaries/rules.mts`（`ROOT_FILE_ALLOWLIST`、`FILE_LINE_LIMITS`、`LEGACY_LARGE_FILE_LIMITS`、`HOST_ATELIER_LITERAL_LIMITS = {}`）为唯一权威源，由 `npm run check:architecture` 强制拦截。
 
 ## 一、目录定位与防平铺
 

@@ -70,7 +70,7 @@ export const HOST_ATELIER_LITERAL_RE = /['"]atelier\.[a-z0-9-]+(?::[^'"]*)?['"]/
 export const HOST_ATELIER_LITERAL_LIMITS: Readonly<Record<string, number>> = {};
 
 export const FILE_LINE_LIMITS: Readonly<Record<string, number>> = {
-  'server/app.ts': 360,
+  'server/app.ts': 280,
   'shared/types.ts': 220,
   'server/infra/skills/package-execution.ts': 320,
   'server/modules/terminal/manager.ts': 25,
@@ -89,7 +89,7 @@ export const FILE_LINE_LIMITS: Readonly<Record<string, number>> = {
   'desktop/host/git/branch.mts': 220,
   'desktop/channels/telegram/adapter.mts': 580,
   'desktop/channels/telegram/menu-commands.mts': 230,
-  'frontend/src/features/chat/composer/composer.tsx': 730,
+  'frontend/src/features/chat/composer/composer.tsx': 260,
   'frontend/src/features/chat/conversation.tsx': 315,
   'frontend/src/features/extensions/editor.tsx': 70,
   'frontend/src/features/extensions/picker/picker.tsx': 580,

@@ -237,6 +237,10 @@ export async function readRegularFileNoFollow(
   return content ?? Buffer.alloc(0);
 }
 
+export async function resolveRealPath(targetPath: string): Promise<string> {
+  return realpath(targetPath);
+}
+
 export async function resolveRealPathOrOriginal(targetPath: string): Promise<string> {
   return realpath(targetPath).catch(() => targetPath);
 }

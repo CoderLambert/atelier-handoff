@@ -1,22 +1,14 @@
 /**
  * @file 定义外部插件安装、更新、卸载与通用插件存储的前后端共享 HTTP 契约。
  * @implementation 区分请求校验（严格）与响应 DTO 类型，覆盖 GitHub 链接/受控本地目录两阶段预览确认、Tier 2 高危信任确认、提权识别及卸载数据清理选项，并声明本机脚本更新窄口的路径与令牌请求头。
- * @updated 2026-12-19T00:10:00+08:00
+ * @updated 2026-12-27T06:15:00-06:00
  */
 import { z } from 'zod';
-import {
-  externalPluginPermissions,
-  pluginTrustLevels,
-  type ExternalPluginPermission,
-  type PluginTrustLevel,
-} from './types.js';
+import { externalPluginPermissions, pluginTrustLevels } from './types.js';
 import {
   externalPluginManifestSchema,
   externalPluginSourceSchema,
   installedExternalPluginSchema,
-  type ExternalPluginManifestFile,
-  type ExternalPluginSource,
-  type InstalledExternalPlugin,
 } from './external-manifest.js';
 
 export const externalPluginUpdateAllLocalPath = '/api/plugins/external/update-all-local';
@@ -67,30 +59,14 @@ export const externalPluginPreviewResponseSchema = z.looseObject({
   addedPermissions: z.array(z.enum(externalPluginPermissions)),
 });
 
-export interface ExternalPluginPreviewResponse {
-  manifest: ExternalPluginManifestFile;
-  source: ExternalPluginSource;
-  files: string[];
-  totalBytes: number;
-  packageDigest: string;
-  trustLevel: PluginTrustLevel;
-  existingTrustLevel?: PluginTrustLevel;
-  trustEscalation: boolean;
-  requiresTrustedHostApproval: boolean;
-  existingVersion?: string;
-  existingCommitSha?: string;
-  addedPermissions: ExternalPluginPermission[];
-}
+export type ExternalPluginPreviewResponse = z.infer<typeof externalPluginPreviewResponseSchema>;
 
 export const externalPluginInstallResponseSchema = z.looseObject({
   installed: installedExternalPluginSchema,
   upgraded: z.boolean(),
 });
 
-export interface ExternalPluginInstallResponse {
-  installed: InstalledExternalPlugin;
-  upgraded: boolean;
-}
+export type ExternalPluginInstallResponse = z.infer<typeof externalPluginInstallResponseSchema>;
 
 export const externalPluginCheckUpdateResponseSchema = z.looseObject({
   pluginId: z.string(),
@@ -103,16 +79,9 @@ export const externalPluginCheckUpdateResponseSchema = z.looseObject({
   preview: externalPluginPreviewResponseSchema.optional(),
 });
 
-export interface ExternalPluginCheckUpdateResponse {
-  pluginId: string;
-  hasUpdate: boolean;
-  currentVersion: string;
-  currentCommitSha?: string;
-  latestVersion?: string;
-  latestCommitSha?: string;
-  addedPermissions: ExternalPluginPermission[];
-  preview?: ExternalPluginPreviewResponse;
-}
+export type ExternalPluginCheckUpdateResponse = z.infer<
+  typeof externalPluginCheckUpdateResponseSchema
+>;
 
 export const externalPluginUninstallResponseSchema = z.looseObject({
   pluginId: z.string(),
@@ -120,11 +89,7 @@ export const externalPluginUninstallResponseSchema = z.looseObject({
   clearedStorageItems: z.number().int().nonnegative(),
 });
 
-export interface ExternalPluginUninstallResponse {
-  pluginId: string;
-  uninstalled: boolean;
-  clearedStorageItems: number;
-}
+export type ExternalPluginUninstallResponse = z.infer<typeof externalPluginUninstallResponseSchema>;
 
 export const externalPluginScanLocalRequestSchema = z.strictObject({
   path: z.string().trim().min(1).max(2048),
@@ -144,17 +109,7 @@ export const scannedLocalPluginSchema = z.looseObject({
   installedVersion: z.string().optional(),
 });
 
-export interface ScannedLocalPlugin {
-  id: string;
-  name: string;
-  description: string;
-  version: string;
-  trustLevel: PluginTrustLevel;
-  path: string;
-  source: string;
-  permissions: ExternalPluginPermission[];
-  installedVersion?: string;
-}
+export type ScannedLocalPlugin = z.infer<typeof scannedLocalPluginSchema>;
 
 export const externalPluginScanLocalResponseSchema = z.looseObject({
   rootPath: z.string(),
@@ -162,11 +117,7 @@ export const externalPluginScanLocalResponseSchema = z.looseObject({
   skippedInvalid: z.number().int().nonnegative().default(0),
 });
 
-export interface ExternalPluginScanLocalResponse {
-  rootPath: string;
-  plugins: ScannedLocalPlugin[];
-  skippedInvalid: number;
-}
+export type ExternalPluginScanLocalResponse = z.infer<typeof externalPluginScanLocalResponseSchema>;
 
 export const externalPluginLocalUpdateStatuses = [
   'updated',
@@ -188,16 +139,7 @@ export const externalPluginLocalUpdateItemSchema = z.looseObject({
   trustEscalation: z.boolean().optional(),
 });
 
-export interface ExternalPluginLocalUpdateItem {
-  pluginId: string;
-  name: string;
-  status: ExternalPluginLocalUpdateStatus;
-  previousVersion: string;
-  version?: string;
-  reason?: string;
-  addedPermissions?: ExternalPluginPermission[];
-  trustEscalation?: boolean;
-}
+export type ExternalPluginLocalUpdateItem = z.infer<typeof externalPluginLocalUpdateItemSchema>;
 
 export const externalPluginUpdateAllLocalResponseSchema = z.looseObject({
   total: z.number().int().nonnegative(),
@@ -208,11 +150,6 @@ export const externalPluginUpdateAllLocalResponseSchema = z.looseObject({
   results: z.array(externalPluginLocalUpdateItemSchema),
 });
 
-export interface ExternalPluginUpdateAllLocalResponse {
-  total: number;
-  updatedCount: number;
-  upToDateCount: number;
-  needsConfirmationCount: number;
-  failedCount: number;
-  results: ExternalPluginLocalUpdateItem[];
-}
+export type ExternalPluginUpdateAllLocalResponse = z.infer<
+  typeof externalPluginUpdateAllLocalResponseSchema
+>;

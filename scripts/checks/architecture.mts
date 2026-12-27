@@ -1,7 +1,7 @@
 /**
  * @file 检查项目架构规则、共享动作注册完整性与源码边界。
- * @implementation 全量扫描 .claude/rules/*.md 校验规则引用、路径范围与源码扩展名，校验 shared/actions 与 shared/plugins 聚合、全 server/ 裸 fs.watch 禁令，并执行导入与数据库边界检查。
- * @updated 2026-12-26T04:19:00-08:00
+ * @implementation 全量扫描 .claude/rules/*.md 校验规则引用、路径范围与源码扩展名，校验 shared/actions 与 shared/plugins 聚合、全 server/ 裸 fs.watch 及 server/http/** 直调 node:fs 禁令，并执行导入与数据库边界检查。
+ * @updated 2026-12-27T04:25:00-08:00
  */
 import assert from 'node:assert/strict';
 import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -423,6 +423,20 @@ export async function checkMaturePlatformGuardrails(root: string): Promise<strin
     }
   });
 
+  // 2b. Forbid direct node:fs / fs / node:fs/promises imports in server/http/** (must route through server/infra/platform/fs-safe.ts).
+  await scanDir('server/http', (fileRel, content) => {
+    const stripped = content.replace(/\/\*[\s\S]*?\*\//gu, '').replace(/\/\/.*$/gmu, '');
+    if (
+      /(?:import|from)\s*['"](?:node:)?fs(?:\/promises)?['"]|\b(?:import|require)\s*\(\s*['"](?:node:)?fs(?:\/promises)?['"]\s*\)/u.test(
+        stripped,
+      )
+    ) {
+      errors.push(
+        `${fileRel}: direct node:fs import is forbidden in server/http/**; route filesystem access through server/infra/platform/fs-safe.ts.`,
+      );
+    }
+  });
+
   // 3. Forbid bare global fetch() in plugin worker sources (must use @atelier/plugin-sdk/worker-http for DNS-pinned SSRF protection).
   const pluginsBase = resolve(root, 'examples/plugins');
   try {
@@ -511,6 +525,14 @@ async function runSelfTest(): Promise<void> {
       'server/http/demo/route.ts',
       `import * as fs from 'node:fs/promises';\nfs.watch('.');\n`,
     );
+    await write(
+      'server/http/demo/direct-fs.ts',
+      `import { realpath } from 'node:fs/promises';\nexport const p = realpath('.');\n`,
+    );
+    await write(
+      'server/http/demo/comment-only.ts',
+      `// Route through fs-safe instead of importing from 'node:fs/promises'\nexport const ok = true;\n`,
+    );
     const guardErrors = await checkMaturePlatformGuardrails(tempRoot);
     assert.ok(
       guardErrors.some((e) => e.includes('server/modules/demo/watcher.ts')),
@@ -519,6 +541,18 @@ async function runSelfTest(): Promise<void> {
     assert.ok(
       guardErrors.some((e) => e.includes('server/http/demo/route.ts')),
       `expected server/http fs.watch error, got ${JSON.stringify(guardErrors)}`,
+    );
+    assert.ok(
+      guardErrors.some(
+        (e) =>
+          e.includes('server/http/demo/direct-fs.ts') &&
+          e.includes('direct node:fs import is forbidden'),
+      ),
+      `expected server/http direct node:fs error, got ${JSON.stringify(guardErrors)}`,
+    );
+    assert.ok(
+      !guardErrors.some((e) => e.includes('server/http/demo/comment-only.ts')),
+      `expected comment-only server/http file to pass, got ${JSON.stringify(guardErrors)}`,
     );
     assert.ok(
       guardErrors.some((e) => e.includes('server/modules/demo/multi-import.ts')),

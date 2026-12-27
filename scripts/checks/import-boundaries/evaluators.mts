@@ -291,18 +291,19 @@ export function evaluateAppDirectLocalStorage(relFile: string, source: string): 
  */
 export function evaluateSharedSchemaInterfaceDuplicate(relFile: string, source: string): string[] {
   if (isTest(relFile) || !inDirectory(relFile, 'shared')) return [];
-  const schemas = new Set<string>();
+  const schemas = new Map<string, string>();
   for (const match of source.matchAll(/\b(?:export\s+)?const\s+([A-Za-z0-9_]+)Schema\s*=/g)) {
-    if (match[1]) schemas.add(match[1]);
+    if (match[1]) schemas.set(match[1].toLowerCase(), `${match[1]}Schema`);
   }
   if (schemas.size === 0) return [];
   const issues: string[] = [];
   for (const match of source.matchAll(/\bexport\s+interface\s+([A-Za-z0-9_]+)\b/g)) {
     const name = match[1];
-    if (name && schemas.has(name)) {
+    const schemaName = name ? schemas.get(name.toLowerCase()) : undefined;
+    if (name && schemaName) {
       const line = source.slice(0, match.index ?? 0).split(/\r?\n/).length;
       issues.push(
-        `${relFile}:${line}: "${name}" duplicates "${name}Schema"; derive with z.infer<typeof ${name}Schema> instead of handwritten export interface ${name}.`,
+        `${relFile}:${line}: "${name}" duplicates "${schemaName}"; derive with z.infer<typeof ${schemaName}> instead of handwritten export interface ${name}.`,
       );
     }
   }
