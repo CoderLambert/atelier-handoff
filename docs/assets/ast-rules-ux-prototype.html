@@ -1,0 +1,2247 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Atelier AST 规则中心 — 校准精简版原型</title>
+    <style>
+      :root,
+      [data-theme='light'] {
+        --ui-sidebar: #f4f3ef;
+        --ui-background: #faf9f6;
+        --ui-card: #ffffff;
+        --ui-popover: #ffffff;
+        --ui-muted: #f0eee8;
+        --ui-muted-hover: #e7e4dc;
+        --ui-foreground: #1c1b18;
+        --ui-muted-foreground: #625f57;
+        --ui-border: #e3e0d7;
+        --ui-border-strong: #cfcbb9;
+        --ui-primary: #2f5d50;
+        --ui-primary-hover: #254b40;
+        --ui-primary-fg: #ffffff;
+        --ui-primary-soft: #e6f0ec;
+        --ui-primary-border: #b6d2c8;
+        --ui-info: #255b8a;
+        --ui-info-soft: #eaf2fa;
+        --ui-info-border: #b8d3eb;
+        --ui-success: #1f6e43;
+        --ui-success-soft: #e7f5ed;
+        --ui-success-border: #b1dec4;
+        --ui-warning: #9a5b13;
+        --ui-warning-soft: #fdf3e2;
+        --ui-warning-border: #edd09e;
+        --ui-destructive: #b42318;
+        --ui-destructive-soft: #fef0ee;
+        --ui-destructive-border: #f5c2bc;
+        --ui-code-bg: #f6f5f1;
+        --ui-shadow: 0 1px 2px rgba(28, 27, 24, 0.05);
+        --ui-shadow-overlay: 0 10px 30px rgba(28, 27, 24, 0.14), 0 2px 6px rgba(28, 27, 24, 0.06);
+      }
+
+      [data-theme='dark'] {
+        --ui-sidebar: #16171a;
+        --ui-background: #1b1c20;
+        --ui-card: #22242a;
+        --ui-popover: #262930;
+        --ui-muted: #2a2d35;
+        --ui-muted-hover: #343842;
+        --ui-foreground: #eceef2;
+        --ui-muted-foreground: #9ea3b0;
+        --ui-border: #323640;
+        --ui-border-strong: #454a57;
+        --ui-primary: #52a38b;
+        --ui-primary-hover: #64b69e;
+        --ui-primary-fg: #0e1714;
+        --ui-primary-soft: rgba(82, 163, 139, 0.16);
+        --ui-primary-border: rgba(82, 163, 139, 0.38);
+        --ui-info: #6cb0eb;
+        --ui-info-soft: rgba(108, 176, 235, 0.14);
+        --ui-info-border: rgba(108, 176, 235, 0.35);
+        --ui-success: #5cc489;
+        --ui-success-soft: rgba(92, 196, 137, 0.15);
+        --ui-success-border: rgba(92, 196, 137, 0.36);
+        --ui-warning: #e5a84b;
+        --ui-warning-soft: rgba(229, 168, 75, 0.15);
+        --ui-warning-border: rgba(229, 168, 75, 0.38);
+        --ui-destructive: #f06d65;
+        --ui-destructive-soft: rgba(240, 109, 101, 0.16);
+        --ui-destructive-border: rgba(240, 109, 101, 0.38);
+        --ui-code-bg: #15161a;
+        --ui-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+        --ui-shadow-overlay: 0 14px 36px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.28);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: var(--ui-background);
+        color: var(--ui-foreground);
+        font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+        font-size: 14px;
+        line-height: 1.55;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      button,
+      input,
+      textarea {
+        font-family: inherit;
+        color: inherit;
+      }
+
+      button {
+        cursor: pointer;
+      }
+
+      button:focus-visible,
+      input:focus-visible,
+      textarea:focus-visible {
+        outline: 2px solid var(--ui-primary);
+        outline-offset: 2px;
+      }
+
+      .mono {
+        font-family: ui-monospace, 'SFMono-Regular', 'JetBrains Mono', Menlo, Consolas, monospace;
+      }
+
+      .tabular {
+        font-variant-numeric: tabular-nums;
+      }
+
+      .app-shell {
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+      }
+
+      .topbar {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        background: var(--ui-sidebar);
+        border-bottom: 1px solid var(--ui-border);
+        padding: 10px 20px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+      }
+
+      .brand-mark {
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
+        background: var(--ui-primary);
+        color: var(--ui-primary-fg);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 700;
+        font-size: 12px;
+        flex-shrink: 0;
+      }
+
+      .brand-title {
+        font-size: 14px;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+
+      .brand-sub {
+        font-size: 12px;
+        color: var(--ui-muted-foreground);
+        white-space: nowrap;
+      }
+
+      .nav-tabs {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        background: var(--ui-muted);
+        padding: 3px;
+        border-radius: 8px;
+        border: 1px solid var(--ui-border);
+        overflow-x: auto;
+      }
+
+      .nav-tab {
+        border: none;
+        background: transparent;
+        color: var(--ui-muted-foreground);
+        height: 30px;
+        padding: 0 12px;
+        border-radius: 6px;
+        font-size: 13px;
+        font-weight: 500;
+        white-space: nowrap;
+        flex-shrink: 0;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        transition: background 0.15s, color 0.15s;
+      }
+
+      .nav-tab:hover {
+        color: var(--ui-foreground);
+      }
+
+      .nav-tab[aria-selected='true'] {
+        background: var(--ui-card);
+        color: var(--ui-foreground);
+        box-shadow: var(--ui-shadow);
+      }
+
+      .topbar-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-shrink: 0;
+      }
+
+      .btn {
+        height: 34px;
+        padding: 0 12px;
+        border-radius: 8px;
+        border: 1px solid var(--ui-border);
+        background: var(--ui-card);
+        color: var(--ui-foreground);
+        font-size: 13px;
+        font-weight: 500;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        white-space: nowrap;
+        transition: background 0.15s, border-color 0.15s;
+      }
+
+      .btn:hover {
+        background: var(--ui-muted);
+      }
+
+      .btn:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
+
+      .btn-sm {
+        height: 28px;
+        padding: 0 10px;
+        font-size: 12px;
+        border-radius: 6px;
+      }
+
+      .btn-primary {
+        background: var(--ui-primary);
+        border-color: var(--ui-primary);
+        color: var(--ui-primary-fg);
+      }
+
+      .btn-primary:hover {
+        background: var(--ui-primary-hover);
+        border-color: var(--ui-primary-hover);
+      }
+
+      .btn-ghost {
+        background: transparent;
+        border-color: transparent;
+        color: var(--ui-muted-foreground);
+      }
+
+      .btn-ghost:hover {
+        background: var(--ui-muted);
+        color: var(--ui-foreground);
+      }
+
+      .main-container {
+        width: 100%;
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 24px 20px 48px;
+        flex: 1;
+      }
+
+      .view-panel {
+        display: none;
+      }
+
+      .view-panel.active {
+        display: block;
+      }
+
+      /* Badges */
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        height: 22px;
+        padding: 0 8px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 500;
+        white-space: nowrap;
+        flex-shrink: 0;
+        border: 1px solid transparent;
+      }
+
+      .badge-error {
+        background: var(--ui-destructive-soft);
+        color: var(--ui-destructive);
+        border-color: var(--ui-destructive-border);
+      }
+
+      .badge-warning {
+        background: var(--ui-warning-soft);
+        color: var(--ui-warning);
+        border-color: var(--ui-warning-border);
+      }
+
+      .badge-success {
+        background: var(--ui-success-soft);
+        color: var(--ui-success);
+        border-color: var(--ui-success-border);
+      }
+
+      .badge-info {
+        background: var(--ui-info-soft);
+        color: var(--ui-info);
+        border-color: var(--ui-info-border);
+      }
+
+      .badge-neutral {
+        background: var(--ui-muted);
+        color: var(--ui-muted-foreground);
+        border-color: var(--ui-border);
+      }
+
+      /* Switch */
+      .switch {
+        position: relative;
+        width: 38px;
+        height: 22px;
+        border-radius: 999px;
+        border: 1px solid var(--ui-border-strong);
+        background: var(--ui-muted);
+        padding: 0;
+        flex-shrink: 0;
+        transition: background 0.15s, border-color 0.15s;
+      }
+
+      .switch::after {
+        content: '';
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: var(--ui-card);
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+        transition: transform 0.15s;
+      }
+
+      .switch[aria-checked='true'] {
+        background: var(--ui-primary);
+        border-color: var(--ui-primary);
+      }
+
+      .switch[aria-checked='true']::after {
+        transform: translateX(16px);
+      }
+
+      .page-header {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 16px;
+        margin-bottom: 18px;
+        flex-wrap: wrap;
+      }
+
+      .page-title {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+
+      .page-desc {
+        margin: 4px 0 0;
+        font-size: 13px;
+        color: var(--ui-muted-foreground);
+      }
+
+      .stats-strip {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+
+      .stat-chip {
+        background: var(--ui-card);
+        border: 1px solid var(--ui-border);
+        border-radius: 8px;
+        padding: 6px 12px;
+        font-size: 12px;
+        color: var(--ui-muted-foreground);
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .stat-chip strong {
+        color: var(--ui-foreground);
+        font-size: 14px;
+      }
+
+      .toolbar-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 16px;
+        flex-wrap: wrap;
+      }
+
+      .pill-group {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+
+      .pill-btn {
+        height: 30px;
+        padding: 0 12px;
+        border-radius: 999px;
+        border: 1px solid var(--ui-border);
+        background: var(--ui-card);
+        color: var(--ui-muted-foreground);
+        font-size: 12px;
+        font-weight: 500;
+        white-space: nowrap;
+        transition: all 0.15s;
+      }
+
+      .pill-btn:hover {
+        background: var(--ui-muted);
+        color: var(--ui-foreground);
+      }
+
+      .pill-btn[aria-pressed='true'] {
+        background: var(--ui-primary-soft);
+        color: var(--ui-primary);
+        border-color: var(--ui-primary-border);
+      }
+
+      .search-input {
+        height: 34px;
+        width: 240px;
+        max-width: 100%;
+        padding: 0 12px;
+        border-radius: 8px;
+        border: 1px solid var(--ui-border);
+        background: var(--ui-card);
+        font-size: 13px;
+      }
+
+      .segmented {
+        display: inline-flex;
+        background: var(--ui-muted);
+        border: 1px solid var(--ui-border);
+        border-radius: 8px;
+        padding: 3px;
+        gap: 3px;
+      }
+
+      .segmented button {
+        border: none;
+        background: transparent;
+        color: var(--ui-muted-foreground);
+        height: 28px;
+        padding: 0 12px;
+        border-radius: 6px;
+        font-size: 12px;
+        font-weight: 500;
+        white-space: nowrap;
+      }
+
+      .segmented button[aria-checked='true'] {
+        background: var(--ui-card);
+        color: var(--ui-foreground);
+        box-shadow: var(--ui-shadow);
+      }
+
+      /* Rules List */
+      .rules-grid {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .rule-card {
+        background: var(--ui-card);
+        border: 1px solid var(--ui-border);
+        border-radius: 12px;
+        padding: 16px 18px;
+        box-shadow: var(--ui-shadow);
+      }
+
+      .rule-card.disabled {
+        opacity: 0.66;
+      }
+
+      .rule-card-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 16px;
+      }
+
+      .rule-meta {
+        min-width: 0;
+        flex: 1;
+      }
+
+      .rule-title-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .rule-title {
+        font-size: 14px;
+        font-weight: 600;
+      }
+
+      .rule-desc {
+        margin: 4px 0 8px;
+        font-size: 13px;
+        color: var(--ui-muted-foreground);
+      }
+
+      .rule-footer-tags {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        font-size: 12px;
+        color: var(--ui-muted-foreground);
+      }
+
+      .local-pref-note {
+        margin-top: 8px;
+        padding: 6px 10px;
+        border-radius: 6px;
+        background: var(--ui-primary-soft);
+        border: 1px solid var(--ui-primary-border);
+        font-size: 12px;
+        color: var(--ui-primary);
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .rule-actions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-shrink: 0;
+      }
+
+      .rule-detail {
+        margin-top: 14px;
+        padding-top: 14px;
+        border-top: 1px solid var(--ui-border);
+        display: none;
+      }
+
+      .rule-detail.open {
+        display: block;
+      }
+
+      .diff-pair {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+      }
+
+      .code-box {
+        background: var(--ui-code-bg);
+        border: 1px solid var(--ui-border);
+        border-radius: 8px;
+        overflow: hidden;
+      }
+
+      .code-box-head {
+        padding: 6px 10px;
+        font-size: 11px;
+        font-weight: 600;
+        border-bottom: 1px solid var(--ui-border);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .code-box-head.bad {
+        background: var(--ui-destructive-soft);
+        color: var(--ui-destructive);
+      }
+
+      .code-box-head.good {
+        background: var(--ui-success-soft);
+        color: var(--ui-success);
+      }
+
+      .code-box pre {
+        margin: 0;
+        padding: 10px 12px;
+        font-size: 12px;
+        line-height: 1.55;
+        overflow-x: auto;
+      }
+
+      /* Builder View (Before/After + Blast Radius) */
+      .ai-bar {
+        background: var(--ui-card);
+        border: 1px solid var(--ui-primary-border);
+        border-radius: 12px;
+        padding: 16px 18px;
+        margin-bottom: 18px;
+        box-shadow: var(--ui-shadow);
+      }
+
+      .ai-bar-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 10px;
+        flex-wrap: wrap;
+      }
+
+      .ai-bar-title {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 14px;
+        font-weight: 600;
+      }
+
+      .ai-input-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 10px;
+        align-items: center;
+      }
+
+      .ai-prompt-chips {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+        margin-top: 10px;
+      }
+
+      .builder-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+        gap: 18px;
+        align-items: start;
+      }
+
+      .card {
+        background: var(--ui-card);
+        border: 1px solid var(--ui-border);
+        border-radius: 12px;
+        padding: 18px;
+        box-shadow: var(--ui-shadow);
+      }
+
+      .card-title {
+        margin: 0 0 4px;
+        font-size: 15px;
+        font-weight: 600;
+      }
+
+      .card-sub {
+        margin: 0 0 14px;
+        font-size: 12px;
+        color: var(--ui-muted-foreground);
+      }
+
+      .field {
+        margin-bottom: 14px;
+      }
+
+      .field label {
+        display: block;
+        font-size: 12px;
+        font-weight: 600;
+        margin-bottom: 6px;
+      }
+
+      .field-hint {
+        font-weight: 400;
+        color: var(--ui-muted-foreground);
+        margin-left: 6px;
+        font-size: 12px;
+      }
+
+      .text-input,
+      .code-textarea {
+        width: 100%;
+        border: 1px solid var(--ui-border);
+        border-radius: 8px;
+        background: var(--ui-background);
+        padding: 8px 11px;
+        font-size: 13px;
+      }
+
+      .text-input {
+        height: 36px;
+      }
+
+      .code-textarea {
+        min-height: 78px;
+        resize: vertical;
+        line-height: 1.5;
+      }
+
+      .blast-card {
+        border-radius: 10px;
+        padding: 12px 14px;
+        border: 1px solid var(--ui-success-border);
+        background: var(--ui-success-soft);
+        margin-bottom: 14px;
+      }
+
+      .blast-card.warn {
+        border-color: var(--ui-warning-border);
+        background: var(--ui-warning-soft);
+      }
+
+      .blast-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 13px;
+        font-weight: 600;
+        margin-bottom: 4px;
+      }
+
+      .blast-desc {
+        font-size: 12px;
+        color: var(--ui-foreground);
+      }
+
+      .test-case-summary {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+        margin-bottom: 14px;
+      }
+
+      .tc-box {
+        border: 1px solid var(--ui-border);
+        border-radius: 8px;
+        padding: 8px 10px;
+        background: var(--ui-background);
+        font-size: 12px;
+      }
+
+      .tc-box-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-weight: 600;
+        margin-bottom: 4px;
+      }
+
+      .tc-code {
+        font-size: 11px;
+        color: var(--ui-muted-foreground);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .yaml-drawer {
+        margin-top: 12px;
+        border: 1px solid var(--ui-border);
+        border-radius: 8px;
+        overflow: hidden;
+      }
+
+      .yaml-drawer-toggle {
+        width: 100%;
+        border: none;
+        background: var(--ui-muted);
+        padding: 8px 12px;
+        font-size: 12px;
+        font-weight: 500;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        color: var(--ui-muted-foreground);
+      }
+
+      .yaml-drawer-body {
+        display: none;
+        background: var(--ui-code-bg);
+        padding: 10px 12px;
+        border-top: 1px solid var(--ui-border);
+      }
+
+      .yaml-drawer-body.open {
+        display: block;
+      }
+
+      .yaml-drawer-body pre {
+        margin: 0;
+        font-size: 12px;
+        line-height: 1.5;
+        overflow-x: auto;
+      }
+
+      /* IDE Native-First Inline Diff (No Side Drawer!) */
+      .ide-frame {
+        border: 1px solid var(--ui-border);
+        border-radius: 12px;
+        overflow: hidden;
+        background: var(--ui-card);
+        box-shadow: var(--ui-shadow);
+      }
+
+      .ide-tabbar {
+        background: var(--ui-sidebar);
+        border-bottom: 1px solid var(--ui-border);
+        padding: 8px 14px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+
+      .ide-file-tab {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12px;
+        font-weight: 500;
+        background: var(--ui-card);
+        border: 1px solid var(--ui-border);
+        padding: 4px 10px;
+        border-radius: 6px;
+      }
+
+      .ide-editor {
+        background: var(--ui-code-bg);
+        padding: 14px 0;
+        min-height: 260px;
+        font-size: 13px;
+        line-height: 1.75;
+        overflow-x: auto;
+      }
+
+      .ide-line {
+        display: flex;
+        align-items: baseline;
+        padding: 0 16px;
+        gap: 14px;
+      }
+
+      .ide-line.has-issue {
+        background: var(--ui-warning-soft);
+      }
+
+      .ide-line.diff-del {
+        background: var(--ui-destructive-soft);
+        color: var(--ui-destructive);
+      }
+
+      .ide-line.diff-add {
+        background: var(--ui-success-soft);
+        color: var(--ui-success);
+      }
+
+      .ide-gutter {
+        width: 28px;
+        text-align: right;
+        color: var(--ui-muted-foreground);
+        user-select: none;
+        flex-shrink: 0;
+      }
+
+      .squiggle-btn {
+        background: transparent;
+        border: none;
+        padding: 0;
+        font: inherit;
+        color: inherit;
+        text-decoration: underline wavy var(--ui-destructive);
+        text-underline-offset: 3px;
+        border-radius: 3px;
+      }
+
+      .squiggle-btn:hover {
+        background: var(--ui-destructive-soft);
+      }
+
+      .hover-card {
+        margin: 8px 16px 6px 58px;
+        max-width: 590px;
+        background: var(--ui-popover);
+        border: 1px solid var(--ui-border-strong);
+        border-radius: 10px;
+        box-shadow: var(--ui-shadow-overlay);
+        padding: 14px;
+      }
+
+      .hover-section {
+        margin-bottom: 10px;
+      }
+
+      .hover-section-label {
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--ui-muted-foreground);
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        margin-bottom: 3px;
+      }
+
+      .hover-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 12px;
+        flex-wrap: wrap;
+      }
+
+      /* Inline Diff Zone (Cursor Cmd+K style) */
+      .inline-zone {
+        margin: 8px 16px 8px 58px;
+        max-width: 680px;
+        background: var(--ui-popover);
+        border: 1px solid var(--ui-primary-border);
+        border-radius: 10px;
+        box-shadow: var(--ui-shadow-overlay);
+        overflow: hidden;
+      }
+
+      .inline-zone-bar {
+        padding: 8px 12px;
+        background: var(--ui-sidebar);
+        border-bottom: 1px solid var(--ui-border);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .inline-zone-actions {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+
+      .steps-popover {
+        padding: 10px 12px;
+        background: var(--ui-background);
+        border-bottom: 1px solid var(--ui-border);
+        font-size: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+      }
+
+      .step-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .step-meta {
+        font-size: 11px;
+        color: var(--ui-muted-foreground);
+        flex-shrink: 0;
+      }
+
+      .inline-refine-bar {
+        padding: 10px 12px;
+        background: var(--ui-card);
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .inline-refine-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 8px;
+      }
+
+      .conflict-banner {
+        padding: 8px 12px;
+        background: var(--ui-warning-soft);
+        border-bottom: 1px solid var(--ui-warning-border);
+        color: var(--ui-warning);
+        font-size: 12px;
+        font-weight: 500;
+      }
+
+      .local-mem-bar {
+        padding: 8px 12px;
+        background: var(--ui-primary-soft);
+        border-top: 1px solid var(--ui-primary-border);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 12px;
+        flex-wrap: wrap;
+      }
+
+      .ide-problems {
+        border-top: 1px solid var(--ui-border);
+        background: var(--ui-card);
+      }
+
+      .ide-problems-head {
+        padding: 8px 14px;
+        background: var(--ui-sidebar);
+        border-bottom: 1px solid var(--ui-border);
+        font-size: 12px;
+        font-weight: 600;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .problem-row {
+        width: 100%;
+        border: none;
+        background: transparent;
+        text-align: left;
+        padding: 10px 14px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        font-size: 12px;
+      }
+
+      .problem-row:hover {
+        background: var(--ui-muted);
+      }
+
+      .clean-banner {
+        padding: 12px 14px;
+        font-size: 13px;
+        color: var(--ui-success);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+
+      .ide-statusbar {
+        border-top: 1px solid var(--ui-border);
+        background: var(--ui-sidebar);
+        padding: 6px 14px;
+        font-size: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        color: var(--ui-muted-foreground);
+      }
+
+      .pulse-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--ui-primary);
+        display: inline-block;
+        animation: pulseFade 1s infinite ease-in-out;
+      }
+
+      @keyframes pulseFade {
+        0%, 100% { opacity: 0.35; }
+        50% { opacity: 1; }
+      }
+
+      .toast-container {
+        position: fixed;
+        right: 20px;
+        bottom: 20px;
+        z-index: 50;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .toast {
+        background: var(--ui-popover);
+        color: var(--ui-foreground);
+        border: 1px solid var(--ui-border-strong);
+        border-radius: 10px;
+        padding: 10px 14px;
+        box-shadow: var(--ui-shadow-overlay);
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        font-size: 13px;
+      }
+
+      @media (max-width: 900px) {
+        .builder-layout,
+        .diff-pair,
+        .ai-input-row,
+        .test-case-summary {
+          grid-template-columns: 1fr;
+        }
+        .hover-card,
+        .inline-zone {
+          margin-left: 16px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-mark">AST</span>
+          <div>
+            <div class="brand-title">Atelier 代码规范中心</div>
+            <div class="brand-sub">单一 ast-grep lsp 引擎 · 无状态行内修复 · 不占主会话</div>
+          </div>
+        </div>
+
+        <nav class="nav-tabs" role="tablist" aria-label="功能视图切换">
+          <button type="button" class="nav-tab" id="tab-editor" role="tab" aria-selected="true" aria-controls="panel-editor" data-tab="editor">
+            编辑器行内修复
+          </button>
+          <button type="button" class="nav-tab" id="tab-builder" role="tab" aria-selected="false" aria-controls="panel-builder" data-tab="builder">
+            Before/After 造规则
+            <span class="badge badge-neutral">Phase 3</span>
+          </button>
+          <button type="button" class="nav-tab" id="tab-library" role="tab" aria-selected="false" aria-controls="panel-library" data-tab="library">
+            规则库
+            <span class="badge badge-neutral tabular" id="tab-rule-count">4</span>
+          </button>
+        </nav>
+
+        <div class="topbar-actions">
+          <button type="button" class="btn btn-sm" id="theme-toggle" aria-label="切换明暗主题">
+            深色主题
+          </button>
+          <button type="button" class="btn btn-sm btn-primary" id="quick-create-btn">
+            + 新建规则
+          </button>
+        </div>
+      </header>
+
+      <main class="main-container">
+        <!-- TAB 1 (Default): 编辑器行内修复（去侧边抽屉，纯行内 Inline Diff + 折叠步骤弹层） -->
+        <section id="panel-editor" class="view-panel active" role="tabpanel" aria-labelledby="tab-editor">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">内置编辑器行内修复（零新抽屉）</h1>
+              <p class="page-desc">
+                不改 SideChat、不占主会话、不新增常驻侧边抽屉：由无状态 <code>/api/projects/:id/ast-fix</code> 产出经 <code>ast-grep + tsc</code> 复检的 <code>TextEdit[]</code>，直接以行内 Diff 呈现并接入原生 <code>Ctrl+Z</code>。
+              </p>
+            </div>
+            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+              <button type="button" class="pill-btn" id="simulate-dirty-btn" aria-pressed="false">
+                模拟期间手动改代码（versionId 保护）
+              </button>
+              <div class="segmented" role="radiogroup" aria-label="编辑器状态模拟">
+                <button type="button" class="ide-mode-btn" data-mode="issue" role="radio" aria-checked="true">
+                  存在违规
+                </button>
+                <button type="button" class="ide-mode-btn" data-mode="clean" role="radio" aria-checked="false">
+                  合规静默态
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="ide-frame">
+            <div class="ide-tabbar">
+              <div class="ide-file-tab mono">
+                <span>MarkdownPreview.tsx</span>
+                <span class="badge badge-error tabular" id="ide-tab-badge">1 问题</span>
+              </div>
+              <div style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ui-muted-foreground); flex-wrap: wrap;">
+                <span>托管 ast-grep lsp · 按 source 分桶</span>
+                <span class="badge badge-neutral mono tabular" id="ide-version-badge">versionId: 12</span>
+              </div>
+            </div>
+
+            <div class="ide-editor mono" id="ide-editor-body"></div>
+
+            <div class="ide-problems">
+              <div class="ide-problems-head">
+                <span>Problems（复用现有 ProblemsDrawer · 按 source 分桶）</span>
+                <span class="tabular" id="ide-problems-count">1 Error (ast-grep) · 0 Errors (typescript)</span>
+              </div>
+              <div id="ide-problems-list"></div>
+            </div>
+
+            <div class="ide-statusbar">
+              <span id="ide-status-left">主对话窗口：完全未受打扰 · 无常驻工具抽屉</span>
+              <span class="mono">Ctrl+Z 原生撤销栈就绪</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 2: Before/After + Blast Radius 预警（去掉脆弱的词块点选 $VAR） -->
+        <section id="panel-builder" class="view-panel" role="tabpanel" aria-labelledby="tab-builder">
+          <div class="page-header">
+            <div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <h1 class="page-title">Before / After 造规则（含误报爆炸半径预警）</h1>
+                <span class="badge badge-neutral">Phase 3 Backlog</span>
+              </div>
+              <p class="page-desc">
+                Phase 3 规划能力：无需手写或点选 <code>$VAR</code>，贴出「坏代码 vs 好代码」由 AI 生成标准 YAML 与 <code>ast-grep test</code> 正反例，并实时统计当前仓库命中数防误报。
+              </p>
+            </div>
+          </div>
+
+          <div class="ai-bar">
+            <div class="ai-bar-head">
+              <div class="ai-bar-title">
+                <span class="badge badge-info">AI 辅助生成</span>
+                <span>一句话生成 Before/After、YAML 与正反测试样例</span>
+              </div>
+              <span class="field-hint" id="ai-gen-status" style="margin-left: 0;">支持验证宽泛规则的误报预警</span>
+            </div>
+            <div class="ai-input-row">
+              <input
+                type="text"
+                id="ai-prompt-input"
+                class="text-input"
+                placeholder="例如：禁止组件内使用 dangerouslySetInnerHTML，改用 Markdown 并传入 LSP 类型参考"
+                aria-label="用一句话描述规则"
+              />
+              <button type="button" class="btn btn-primary" id="ai-generate-btn">
+                生成规则与校验
+              </button>
+            </div>
+            <div class="ai-prompt-chips">
+              <span style="font-size:12px;color:var(--ui-muted-foreground);">试试场景：</span>
+              <button type="button" class="pill-btn ai-quick-prompt" data-key="xss">
+                精准规则：禁用 dangerouslySetInnerHTML（命中 2 处）
+              </button>
+              <button type="button" class="pill-btn ai-quick-prompt" data-key="console-debug">
+                确定性秒修：禁用 console.debug（0 Token）
+              </button>
+              <button type="button" class="pill-btn ai-quick-prompt" data-key="too-broad">
+                高误报预警测试：过宽规则（命中 64 处）
+              </button>
+            </div>
+          </div>
+
+          <div class="builder-layout">
+            <div class="card">
+              <h2 class="card-title">1. Before / After 代码对与修复策略</h2>
+              <p class="card-sub">贴真实坏代码与期望好代码，宿主自动交由 ast-grep 验证合法 AST。</p>
+
+              <div class="field">
+                <label for="b-title">规则名称</label>
+                <input type="text" id="b-title" class="text-input" value="禁止使用 dangerouslySetInnerHTML" />
+              </div>
+
+              <div class="field">
+                <label for="b-bad">Before（不想看到的坏代码）</label>
+                <textarea id="b-bad" class="code-textarea mono" spellcheck="false"><div dangerouslySetInnerHTML={{ __html: html }} /></textarea>
+              </div>
+
+              <div class="field">
+                <label for="b-good">After（希望改成的好代码）</label>
+                <textarea id="b-good" class="code-textarea mono" spellcheck="false"><Markdown text={markdown} /></textarea>
+              </div>
+
+              <div class="field" style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px;">
+                <div>
+                  <label>修复策略（严格互斥）</label>
+                  <div class="segmented" role="radiogroup" aria-label="修复策略">
+                    <button type="button" class="strat-btn" data-strat="ai-assisted" role="radio" aria-checked="true">
+                      AI 辅助（带类型签名）
+                    </button>
+                    <button type="button" class="strat-btn" data-strat="deterministic" role="radio" aria-checked="false">
+                      确定性 fix（0 Token）
+                    </button>
+                  </div>
+                </div>
+                <div>
+                  <label for="b-ref">参考类型文件（防幻觉）</label>
+                  <input type="text" id="b-ref" class="text-input mono" spellcheck="false" value="packages/markdown/src/index.tsx" />
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="b-hint">团队 FixHint 说明（仅客观规范，不含个人偏好）</label>
+                <input
+                  type="text"
+                  id="b-hint"
+                  class="text-input"
+                  value="Markdown 源文本统一改用 <Markdown text={...} />（读取 packages/markdown/src/index.tsx 的 MarkdownProps.text 签名）。"
+                />
+              </div>
+
+              <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px;">
+                <button type="button" class="btn btn-primary" id="builder-save-btn">保存到 .atelier/ast-rules/</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <h2 class="card-title">2. 实跑校验与爆炸半径预警</h2>
+              <p class="card-sub">启用前强制跑通 <code>ast-grep test</code> 正反例，并扫描全仓估算命中数。</p>
+
+              <div class="blast-card" id="blast-card">
+                <div class="blast-head">
+                  <span id="blast-title">仓库命中数健康（Blast Radius）</span>
+                  <span class="badge badge-success tabular" id="blast-count-badge">预计命中 3 处</span>
+                </div>
+                <div class="blast-desc" id="blast-desc">
+                  命中集中在 2 个组件文件，低于 50 处高误报阈值，可安全启用。
+                </div>
+              </div>
+
+              <div class="test-case-summary">
+                <div class="tc-box">
+                  <div class="tc-box-head">
+                    <span>ast-grep test 正例（必命中）</span>
+                    <span class="badge badge-success">通过 ✓</span>
+                  </div>
+                  <div class="tc-code mono" id="tc-bad-preview"></div>
+                </div>
+                <div class="tc-box">
+                  <div class="tc-box-head">
+                    <span>ast-grep test 反例（不误报）</span>
+                    <span class="badge badge-success">通过 ✓</span>
+                  </div>
+                  <div class="tc-code mono" id="tc-good-preview"></div>
+                </div>
+              </div>
+
+              <div class="yaml-drawer">
+                <button type="button" class="yaml-drawer-toggle" id="yaml-toggle" aria-expanded="true">
+                  <span>自动生成的 .atelier/ast-rules/*.yml（带围栏与 ignores）</span>
+                  <span id="yaml-arrow">收起</span>
+                </button>
+                <div id="yaml-body" class="yaml-drawer-body open">
+                  <div style="display: flex; justify-content: flex-end; margin-bottom: 6px;">
+                    <button type="button" class="btn btn-sm" id="copy-yaml-btn">复制 YAML</button>
+                  </div>
+                  <pre id="yaml-output" class="mono"></pre>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 3: 规则库（团队规则 vs 本地个人偏好物理隔离） -->
+        <section id="panel-library" class="view-panel" role="tabpanel" aria-labelledby="tab-library">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">项目规则库（团队规则与个人偏好分离）</h1>
+              <p class="page-desc">
+                团队规则保存在 <code>.atelier/ast-rules/</code> 随 Git 共享；个人偏好仅存本机 SQLite（绝不脏化 Git 工作区）。
+              </p>
+            </div>
+            <div class="stats-strip">
+              <div class="stat-chip">已启用 <strong class="tabular" id="stat-enabled">4</strong></div>
+              <div class="stat-chip">本地偏好 <strong class="tabular" id="stat-local-prefs">0</strong></div>
+            </div>
+          </div>
+
+          <div class="toolbar-row">
+            <div class="pill-group" id="category-filters" role="group" aria-label="规则分类筛选">
+              <button type="button" class="pill-btn" data-cat="all" aria-pressed="true">全部</button>
+              <button type="button" class="pill-btn" data-cat="deterministic" aria-pressed="false">0 Token 秒修</button>
+              <button type="button" class="pill-btn" data-cat="ai-assisted" aria-pressed="false">AI 辅助（带类型）</button>
+            </div>
+            <input type="search" id="rule-search" class="search-input" placeholder="搜索规则..." aria-label="搜索规则" />
+          </div>
+
+          <div id="rules-list" class="rules-grid"></div>
+        </section>
+      </main>
+    </div>
+
+    <div class="toast-container" id="toast-container" aria-live="polite"></div>
+
+    <script>
+      const INITIAL_RULES = [
+        {
+          id: 'no-dangerously-set-inner-html',
+          title: '禁止直接使用 dangerouslySetInnerHTML',
+          strategy: 'ai-assisted',
+          severity: 'error',
+          enabled: true,
+          hits: 0,
+          refFile: 'packages/markdown/src/index.tsx',
+          description: '防止 XSS 注入：Markdown 源文本跨组件替换需匹配 MarkdownProps.text: string 签名，由后端 LSP 注入类型并走虚拟 URI 内存复检行内 Diff。',
+          localPreference: '',
+          badCode: '<div dangerouslySetInnerHTML={{ __html: html }} />',
+          goodCode: '<Markdown text={markdown} />',
+        },
+        {
+          id: 'no-console-debug-in-runtime',
+          title: '禁止业务运行时残留 console.debug 独立语句',
+          strategy: 'deterministic',
+          severity: 'warning',
+          enabled: true,
+          hits: 1,
+          refFile: '',
+          description: '限定块级独立 expression_statement，通过 ast-grep 原生 fix 模板 0 Token 整句移除，绝不破坏箭头函数表达式语法。',
+          localPreference: '',
+          badCode: 'console.debug(payload);',
+          goodCode: '// removed console.debug statement',
+        },
+        {
+          id: 'no-target-blank-without-noreferrer',
+          title: 'target="_blank" 外链必须声明 rel="noopener noreferrer"',
+          strategy: 'deterministic',
+          severity: 'error',
+          enabled: true,
+          hits: 0,
+          refFile: '',
+          description: '防止外链窗口反向劫持（tabnabbing），与现有 import-boundaries 门禁零重叠，支持 0 Token 单属性精准补齐。',
+          localPreference: '',
+          badCode: '<a href={url} target="_blank">查看文档</a>',
+          goodCode: '<a href={url} target="_blank" rel="noopener noreferrer">查看文档</a>',
+        },
+        {
+          id: 'no-debugger-statement',
+          title: '禁止源码残留 debugger 语句',
+          strategy: 'deterministic',
+          severity: 'error',
+          enabled: true,
+          hits: 0,
+          refFile: '',
+          description: '调试断点语句由 ast-grep 确定性规则 0 Token 一键清除，防止进入生产构建。',
+          localPreference: '',
+          badCode: 'debugger;',
+          goodCode: '// removed debugger statement',
+        },
+      ];
+
+      const BUILDER_SCENARIOS = {
+        xss: {
+          title: '禁止直接使用 dangerouslySetInnerHTML',
+          bad: '<div dangerouslySetInnerHTML={{ __html: html }} />',
+          good: '<Markdown text={markdown} />',
+          strategy: 'ai-assisted',
+          refFile: 'packages/markdown/src/index.tsx',
+          hint: 'Markdown 源文本统一改用 <Markdown text={...} />（读取 packages/markdown/src/index.tsx 的 MarkdownProps.text 签名）。',
+          pattern: 'dangerouslySetInnerHTML={$V}',
+          estimatedHits: 1,
+          filesHit: 1,
+        },
+        'console-debug': {
+          title: '禁止业务运行时残留 console.debug 独立语句',
+          bad: 'console.debug(payload);',
+          good: '// removed console.debug statement',
+          strategy: 'deterministic',
+          refFile: '',
+          hint: '限定块级独立 expression_statement，通过确定性 fix 模板（空替换）零 Token 整句移除。',
+          pattern: 'console.debug($$$ARGS)',
+          estimatedHits: 1,
+          filesHit: 1,
+        },
+        'too-broad': {
+          title: '禁止所有函数调用传入字面量（示例：过宽规则）',
+          bad: 'fn("text")',
+          good: 'fn(CONST_TEXT)',
+          strategy: 'ai-assisted',
+          refFile: '',
+          hint: '过宽模式会命中大量合法代码，应缩小到特定 API 或补充约束。',
+          pattern: '$FN($ARG)',
+          estimatedHits: 64,
+          filesHit: 31,
+        },
+      };
+
+      const state = {
+        theme: 'light',
+        activeTab: 'editor',
+        filterCat: 'all',
+        search: '',
+        expandedRules: new Set(['no-dangerously-set-inner-html']),
+        rules: INITIAL_RULES.map((r) => ({ ...r })),
+        builder: {
+          strategy: 'ai-assisted',
+          pattern: 'dangerouslySetInnerHTML={$V}',
+          estimatedHits: 1,
+          filesHit: 1,
+          yamlOpen: true,
+        },
+        ide: {
+          mode: 'issue',
+          versionId: 12,
+          simulateDirtyConflict: false,
+          hoverOpen: true,
+          phase: 'idle', // idle | running | preview | applied
+          stepsOpen: false,
+          conflictDetected: false,
+          refinedOnce: false,
+          localPrefSaved: false,
+          pendingPrefText: '',
+          proposedLine: '<Markdown text={markdown} />',
+          appliedLine: '<Markdown text={markdown} />',
+          appliedHistory: [],
+          steps: [],
+        },
+      };
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function showToast(message, undoFn) {
+        const container = document.getElementById('toast-container');
+        const el = document.createElement('div');
+        el.className = 'toast';
+        const span = document.createElement('span');
+        span.textContent = message;
+        el.appendChild(span);
+        if (undoFn) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'btn btn-sm';
+          btn.textContent = '撤销';
+          btn.addEventListener('click', () => {
+            undoFn();
+            el.remove();
+          });
+          el.appendChild(btn);
+        }
+        container.appendChild(el);
+        setTimeout(() => el.remove(), 6000);
+      }
+
+      /* Tab Navigation */
+      function setActiveTab(tabName) {
+        state.activeTab = tabName;
+        document.querySelectorAll('.nav-tab').forEach((btn) => {
+          btn.setAttribute('aria-selected', String(btn.dataset.tab === tabName));
+        });
+        document.querySelectorAll('.view-panel').forEach((panel) => {
+          panel.classList.toggle('active', panel.id === `panel-${tabName}`);
+        });
+      }
+
+      document.querySelectorAll('.nav-tab').forEach((btn) => {
+        btn.addEventListener('click', () => setActiveTab(btn.dataset.tab));
+      });
+
+      document.getElementById('quick-create-btn').addEventListener('click', () => setActiveTab('builder'));
+
+      document.getElementById('theme-toggle').addEventListener('click', (e) => {
+        state.theme = state.theme === 'light' ? 'dark' : 'light';
+        document.documentElement.setAttribute('data-theme', state.theme);
+        e.currentTarget.textContent = state.theme === 'light' ? '深色主题' : '浅色主题';
+      });
+
+      /* TAB 1: IDE Inline Diff Preview (No Side Drawer) */
+      let fixTimer = null;
+
+      function startAiInlineFix(refinePrompt, options = {}) {
+        clearTimeout(fixTimer);
+        const startVersion = state.ide.versionId;
+        state.ide.hoverOpen = false;
+        state.ide.phase = 'running';
+        state.ide.conflictDetected = false;
+        renderIde();
+
+        fixTimer = setTimeout(() => {
+          if (state.ide.simulateDirtyConflict && !options.ignoreSimulatedConflict) {
+            state.ide.versionId += 1;
+            state.ide.conflictDetected = state.ide.versionId !== startVersion;
+          }
+          if (refinePrompt) {
+            state.ide.refinedOnce = true;
+            state.ide.localPrefSaved = false;
+            if (refinePrompt.includes('prose')) {
+              state.ide.proposedLine = '<Markdown text={markdown} className="prose-sm" />';
+              state.ide.pendingPrefText = 'Markdown 默认补充 className="prose-sm"';
+            } else {
+              state.ide.proposedLine = `<Markdown text={markdown} className="${refinePrompt.slice(0, 16)}" />`;
+              state.ide.pendingPrefText = refinePrompt.slice(0, 28);
+            }
+            state.ide.steps = [
+              { label: '复用 LSP 类型签名（MarkdownProps.text: string）', meta: '缓存命中 0ms' },
+              { label: `原位微调（第 1/1 轮）「${refinePrompt.slice(0, 20)}」→ UTF-16 1-based TextEdit[]`, meta: '310ms' },
+              { label: '虚拟兄弟 URI Dry-Run：ast-grep 0 违规 & tsc 0 新增报错 ✓', meta: '14ms' },
+            ];
+          } else {
+            state.ide.refinedOnce = false;
+            state.ide.localPrefSaved = false;
+            state.ide.pendingPrefText = '';
+            state.ide.proposedLine = '<Markdown text={markdown} />';
+            state.ide.steps = [
+              { label: '通过后端 LSP 抽取 MarkdownProps.text: string 签名（packages/markdown/src/index.tsx）', meta: '7ms' },
+              { label: '无状态 CodeAction（零 MCP / 零 Skill）产出 UTF-16 1-based TextEdit[]', meta: '390ms' },
+              { label: '虚拟兄弟 URI Dry-Run：ast-grep 0 违规 & tsc 0 新增报错 ✓', meta: '16ms' },
+            ];
+          }
+          state.ide.phase = 'preview';
+          renderIde();
+        }, 420);
+      }
+
+      function applyInlineEdit(lineText, sourceLabel) {
+        if (state.ide.conflictDetected) {
+          showToast('当前存在 versionId 冲突（AST_FIX_VERSION_CONFLICT），已禁止覆盖，请先基于最新代码重新生成');
+          return;
+        }
+        state.ide.appliedHistory.push(state.ide.appliedLine);
+        state.ide.appliedLine = lineText;
+        state.ide.versionId += 1;
+        state.ide.phase = 'applied';
+        state.ide.hoverOpen = false;
+        state.ide.stepsOpen = false;
+        renderIde();
+        showToast(`${sourceLabel}已写入 Monaco（支持 Ctrl+Z 原生撤销）`, () => {
+          state.ide.phase = 'idle';
+          state.ide.hoverOpen = true;
+          state.ide.versionId += 1;
+          renderIde();
+        });
+      }
+
+      function renderIde() {
+        const isClean = state.ide.mode === 'clean' || state.ide.phase === 'applied';
+        const tabBadge = document.getElementById('ide-tab-badge');
+        const verBadge = document.getElementById('ide-version-badge');
+        const bodyEl = document.getElementById('ide-editor-body');
+        const probCount = document.getElementById('ide-problems-count');
+        const probList = document.getElementById('ide-problems-list');
+        const statusLeft = document.getElementById('ide-status-left');
+
+        verBadge.textContent = `versionId: ${state.ide.versionId}`;
+
+        if (isClean) {
+          tabBadge.textContent = '0 问题';
+          tabBadge.className = 'badge badge-success tabular';
+          probCount.textContent = '0 Errors (ast-grep) · 0 Errors (typescript)';
+          statusLeft.textContent =
+            state.ide.phase === 'applied'
+              ? '✓ 已通过 Monaco executeEdits 应用补丁（可按 Ctrl+Z 或点右侧撤销）'
+              : '主对话窗口：完全未受打扰 · 代码合规静默态';
+
+          bodyEl.innerHTML = `
+            <div class="ide-line"><span class="ide-gutter tabular">1</span><span>import { Markdown } from '@atelier/markdown';</span></div>
+            <div class="ide-line"><span class="ide-gutter tabular">2</span><span></span></div>
+            <div class="ide-line"><span class="ide-gutter tabular">3</span><span>export function MarkdownPreview({ markdown, html }: { markdown: string; html: string }) {</span></div>
+            <div class="ide-line"><span class="ide-gutter tabular">4</span><span>  return (</span></div>
+            <div class="ide-line"><span class="ide-gutter tabular">5</span><span>    &lt;section className="preview-box"&gt;</span></div>
+            <div class="ide-line"><span class="ide-gutter tabular">6</span><span>      ${escapeHtml(state.ide.appliedLine)}</span></div>
+            <div class="ide-line"><span class="ide-gutter tabular">7</span><span>    &lt;/section&gt;</span></div>
+            <div class="ide-line"><span class="ide-gutter tabular">8</span><span>  );</span></div>
+            <div class="ide-line"><span class="ide-gutter tabular">9</span><span>}</span></div>
+          `;
+          probList.innerHTML = `
+            <div class="clean-banner">
+              <span>✓ 当前缓冲区无 ast-grep 与 TypeScript 违规，界面完全静默。</span>
+              ${state.ide.phase === 'applied' ? '<button type="button" class="btn btn-sm" id="ide-ctrlz-btn">模拟 Ctrl+Z 撤销</button>' : ''}
+            </div>
+          `;
+          const ctrlZ = document.getElementById('ide-ctrlz-btn');
+          if (ctrlZ) {
+            ctrlZ.addEventListener('click', () => {
+              state.ide.phase = 'idle';
+              state.ide.hoverOpen = true;
+              state.ide.versionId += 1;
+              renderIde();
+            });
+          }
+          return;
+        }
+
+        tabBadge.textContent = '1 问题';
+        tabBadge.className = 'badge badge-error tabular';
+        probCount.textContent = '1 Error (ast-grep) · 0 Errors (typescript)';
+
+        let widgetHtml = '';
+        if (state.ide.phase === 'running') {
+          statusLeft.innerHTML = '<span style="display:inline-flex;align-items:center;gap:8px;color:var(--ui-info);"><span class="pulse-dot"></span><span>行内修复中 · 拉取 LSP 签名 → 生成补丁 → 内存 ast-grep + tsc 复检...</span></span>';
+          widgetHtml = `
+            <div class="inline-zone">
+              <div class="inline-zone-bar">
+                <span style="display:inline-flex;align-items:center;gap:8px;font-size:12px;">
+                  <span class="pulse-dot"></span>
+                  <span>正在生成安全补丁并运行 Dry-Run（主对话未受打扰）...</span>
+                </span>
+              </div>
+            </div>
+          `;
+        } else if (state.ide.phase === 'preview') {
+          statusLeft.textContent = state.ide.conflictDetected
+            ? '⚠ 检测到期间手动修改（AST_FIX_VERSION_CONFLICT），已禁用 Accept 防止盲写覆盖'
+            : '✓ 内存 Dry-Run 通过（ast-grep 0 违规 / tsc 0 新增报错）· 等待行内确认';
+
+          const conflictHtml = state.ide.conflictDetected
+            ? '<div class="conflict-banner">⚠ 检测到你在推理期间修改了当前文件（versionId 已变更，409 AST_FIX_VERSION_CONFLICT）：Accept 按钮已禁用，防止盲写覆盖，请点击「基于最新代码重新生成」。</div>'
+            : '';
+
+          const stepsHtml = state.ide.stepsOpen
+            ? `<div class="steps-popover">${state.ide.steps
+                .map(
+                  (s, i) =>
+                    `<div class="step-row"><span>${i + 1}. ${escapeHtml(s.label)}</span><span class="step-meta mono tabular">${escapeHtml(s.meta)}</span></div>`,
+                )
+                .join('')}</div>`
+            : '';
+
+          const localMemHtml = state.ide.pendingPrefText
+            ? `
+              <div class="local-mem-bar">
+                <span><span class="badge badge-neutral" style="margin-right:6px;">Phase 3 · SQLite 0034</span>仅本机记住偏好（绝不改写仓库 YAML）：<strong>${escapeHtml(state.ide.pendingPrefText)}</strong></span>
+                <button type="button" class="btn btn-sm ${state.ide.localPrefSaved ? '' : 'btn-primary'}" id="save-local-pref-btn" ${state.ide.localPrefSaved ? 'disabled' : ''}>
+                  ${state.ide.localPrefSaved ? '已存本地 ✓' : '仅本地记住'}
+                </button>
+              </div>
+            `
+            : '';
+
+          const conflictActionsHtml = state.ide.conflictDetected
+            ? `
+              <button type="button" class="btn btn-sm btn-primary" id="inline-regenerate-btn">基于最新代码重新生成</button>
+              <button type="button" class="btn btn-sm" id="inline-accept-btn" disabled title="versionId 冲突，禁止直接应用">Accept (已禁用)</button>
+            `
+            : `
+              <button type="button" class="btn btn-sm btn-primary" id="inline-accept-btn">Accept (Enter)</button>
+            `;
+
+          widgetHtml = `
+            <div class="inline-zone" role="region" aria-label="行内 Diff 预览">
+              ${conflictHtml}
+              <div class="inline-zone-bar">
+                <div style="display:flex;align-items:center;gap:8px;">
+                  <span class="badge ${state.ide.conflictDetected ? 'badge-warning' : 'badge-success'}">${state.ide.conflictDetected ? 'versionId 冲突' : 'Dry-Run 通过 ✓'}</span>
+                  <span style="font-size:12px;color:var(--ui-muted-foreground);">零 MCP / 零 Skill 无状态修复</span>
+                </div>
+                <div class="inline-zone-actions">
+                  ${conflictActionsHtml}
+                  <button type="button" class="btn btn-sm" id="inline-reject-btn">Reject (Esc)</button>
+                  <button type="button" class="btn btn-sm btn-ghost" id="inline-steps-btn" aria-expanded="${state.ide.stepsOpen}">
+                    ${state.ide.stepsOpen ? '收起步骤' : `查看步骤 (${state.ide.steps.length})`}
+                  </button>
+                  <button type="button" class="btn btn-sm btn-ghost" id="inline-escalate-btn">转主会话</button>
+                </div>
+              </div>
+              ${stepsHtml}
+              ${
+                state.ide.refinedOnce
+                  ? `<div class="inline-refine-bar"><span style="font-size:12px;color:var(--ui-muted-foreground);">✓ 已完成 1/1 轮原位微调（单行微调硬上限 1 轮；若需多轮跨文件重构，请点击上方「转主会话」）。</span></div>`
+                  : `<div class="inline-refine-bar">
+                <div class="pill-group">
+                  <span style="font-size:11px;color:var(--ui-muted-foreground);">原位微调（最多 1 轮）：</span>
+                  <button type="button" class="pill-btn inline-quick-refine" data-text='加上 className="prose-sm"' style="height:24px;font-size:11px;">
+                    加上 className="prose-sm"
+                  </button>
+                </div>
+                <div class="inline-refine-row">
+                  <input type="text" id="inline-refine-input" class="text-input" style="height:30px;font-size:12px;" placeholder="不满意？原位补一句重跑 1 次（关掉即释放）..." aria-label="原位微调指令" />
+                  <button type="button" class="btn btn-sm" id="inline-refine-btn" style="height:30px;">重跑</button>
+                </div>
+              </div>`
+              }
+              ${localMemHtml}
+            </div>
+          `;
+        } else if (state.ide.hoverOpen) {
+          statusLeft.textContent = '主对话窗口：完全未受打扰 · 无常驻工具抽屉';
+          widgetHtml = `
+            <div class="hover-card" role="dialog" aria-label="规则诊断详情">
+              <div class="hover-section">
+                <div class="hover-section-label">发生了什么 · MarkdownPreview.tsx:6（source: ast-grep）</div>
+                <div style="font-size:13px;">检测到高风险 <code>dangerouslySetInnerHTML</code>（规则 <code>no-dangerously-set-inner-html</code> · <code>fixStrategy: ai-assisted</code>）</div>
+              </div>
+              <div class="hover-section">
+                <div class="hover-section-label">修复策略（互斥路由：仅 AI 辅助）</div>
+                <div style="font-size:13px;">跨组件安全替换需读取 <code>packages/markdown/src/index.tsx</code> 中 <code>Markdown</code> Props 签名；策略互斥不显示 0 Token 模板直替，仅提供经 <code>ast-grep + tsc</code> 内存复检的行内 Diff 预览。</div>
+              </div>
+              <div class="hover-actions">
+                <button type="button" class="btn btn-sm btn-primary" id="ide-ai-fix-btn">AI 行内修复（预览 Diff）</button>
+                <button type="button" class="btn btn-sm btn-ghost" id="ide-close-hover-btn">收起</button>
+              </div>
+            </div>
+          `;
+        }
+
+        const line6Html =
+          state.ide.phase === 'preview'
+            ? `
+              <div class="ide-line diff-del"><span class="ide-gutter tabular">-6</span><span>      &lt;div dangerouslySetInnerHTML={{ __html: html }} /&gt;</span></div>
+              <div class="ide-line diff-add"><span class="ide-gutter tabular">+6</span><span>      ${escapeHtml(state.ide.proposedLine)}</span></div>
+            `
+            : `
+              <div class="ide-line has-issue">
+                <span class="ide-gutter tabular">6</span>
+                <span>      <button type="button" class="squiggle-btn" id="ide-squiggle-trigger">&lt;div dangerouslySetInnerHTML={{ __html: html }} /&gt;</button></span>
+              </div>
+            `;
+
+        bodyEl.innerHTML = `
+          <div class="ide-line"><span class="ide-gutter tabular">1</span><span>import { Markdown } from '@atelier/markdown';</span></div>
+          <div class="ide-line"><span class="ide-gutter tabular">2</span><span></span></div>
+          <div class="ide-line"><span class="ide-gutter tabular">3</span><span>export function MarkdownPreview({ markdown, html }: { markdown: string; html: string }) {</span></div>
+          <div class="ide-line"><span class="ide-gutter tabular">4</span><span>  return (</span></div>
+          <div class="ide-line"><span class="ide-gutter tabular">5</span><span>    &lt;section className="preview-box"&gt;</span></div>
+          ${line6Html}
+          ${widgetHtml}
+          <div class="ide-line"><span class="ide-gutter tabular">7</span><span>    &lt;/section&gt;</span></div>
+          <div class="ide-line"><span class="ide-gutter tabular">8</span><span>  );</span></div>
+          <div class="ide-line"><span class="ide-gutter tabular">9</span><span>}</span></div>
+        `;
+
+        probList.innerHTML = `
+          <button type="button" class="problem-row" id="ide-problem-item">
+            <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+              <span class="badge badge-error">ast-grep</span>
+              <span>禁止使用 dangerouslySetInnerHTML — 改用 Markdown（no-dangerously-set-inner-html）</span>
+            </div>
+            <span class="mono tabular" style="color:var(--ui-muted-foreground);flex-shrink:0;">MarkdownPreview.tsx:6</span>
+          </button>
+        `;
+
+        const trig = document.getElementById('ide-squiggle-trigger');
+        if (trig) {
+          trig.addEventListener('click', () => {
+            state.ide.hoverOpen = !state.ide.hoverOpen;
+            renderIde();
+          });
+        }
+
+        document.getElementById('ide-problem-item').addEventListener('click', () => {
+          state.ide.hoverOpen = true;
+          renderIde();
+        });
+
+        const aiFixBtn = document.getElementById('ide-ai-fix-btn');
+        if (aiFixBtn) aiFixBtn.addEventListener('click', () => startAiInlineFix());
+
+        const regenBtn = document.getElementById('inline-regenerate-btn');
+        if (regenBtn) {
+          regenBtn.addEventListener('click', () => {
+            startAiInlineFix(undefined, { ignoreSimulatedConflict: true });
+          });
+        }
+
+        const closeHover = document.getElementById('ide-close-hover-btn');
+        if (closeHover) {
+          closeHover.addEventListener('click', () => {
+            state.ide.hoverOpen = false;
+            renderIde();
+          });
+        }
+
+        const acceptBtn = document.getElementById('inline-accept-btn');
+        if (acceptBtn) {
+          acceptBtn.addEventListener('click', () => applyInlineEdit(state.ide.proposedLine, 'AI 行内修复'));
+        }
+
+        const rejectBtn = document.getElementById('inline-reject-btn');
+        if (rejectBtn) {
+          rejectBtn.addEventListener('click', () => {
+            state.ide.phase = 'idle';
+            state.ide.hoverOpen = true;
+            state.ide.stepsOpen = false;
+            state.ide.conflictDetected = false;
+            renderIde();
+          });
+        }
+
+        const stepsBtn = document.getElementById('inline-steps-btn');
+        if (stepsBtn) {
+          stepsBtn.addEventListener('click', () => {
+            state.ide.stepsOpen = !state.ide.stepsOpen;
+            renderIde();
+          });
+        }
+
+        const escBtn = document.getElementById('inline-escalate-btn');
+        if (escBtn) {
+          escBtn.addEventListener('click', () => {
+            showToast('已将 MarkdownPreview.tsx:6 诊断上下文发送至主会话（由完整 Agent 接管）');
+          });
+        }
+
+        const refineBtn = document.getElementById('inline-refine-btn');
+        const refineInput = document.getElementById('inline-refine-input');
+        if (refineBtn && refineInput) {
+          refineBtn.addEventListener('click', () => {
+            const val = refineInput.value.trim();
+            if (!val) {
+              showToast('请先输入一句原位微调要求');
+              refineInput.focus();
+              return;
+            }
+            startAiInlineFix(val, { ignoreSimulatedConflict: true });
+          });
+          refineInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              refineBtn.click();
+            }
+          });
+        }
+
+        document.querySelectorAll('.inline-quick-refine').forEach((btn) => {
+          btn.addEventListener('click', () => startAiInlineFix(btn.dataset.text, { ignoreSimulatedConflict: true }));
+        });
+
+        const savePrefBtn = document.getElementById('save-local-pref-btn');
+        if (savePrefBtn) {
+          savePrefBtn.addEventListener('click', () => {
+            state.ide.localPrefSaved = true;
+            const target = state.rules.find((r) => r.id === 'no-dangerously-set-inner-html');
+            const prevPref = target ? target.localPreference : '';
+            if (target) target.localPreference = state.ide.pendingPrefText;
+            renderRules();
+            renderIde();
+            showToast('已存入本机 SQLite 偏好（Phase 3 Migration 0034，不会修改 Git 中的 rules/*.yml）', () => {
+              state.ide.localPrefSaved = false;
+              if (target) target.localPreference = prevPref;
+              renderRules();
+              renderIde();
+            });
+          });
+        }
+      }
+
+      document.querySelectorAll('.ide-mode-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.ide.mode = btn.dataset.mode;
+          state.ide.phase = 'idle';
+          state.ide.conflictDetected = false;
+          state.ide.hoverOpen = state.ide.mode === 'issue';
+          document.querySelectorAll('.ide-mode-btn').forEach((b) => {
+            b.setAttribute('aria-checked', String(b === btn));
+          });
+          renderIde();
+        });
+      });
+
+      document.getElementById('simulate-dirty-btn').addEventListener('click', (e) => {
+        state.ide.simulateDirtyConflict = !state.ide.simulateDirtyConflict;
+        e.currentTarget.setAttribute('aria-pressed', String(state.ide.simulateDirtyConflict));
+        showToast(
+          state.ide.simulateDirtyConflict
+            ? '已开启「期间手动改代码」模拟：下次 AI 修复将触发 409 versionId 保护并禁用 Accept'
+            : '已关闭「期间手动改代码」模拟',
+        );
+      });
+
+      /* TAB 2: Before/After + Blast Radius Builder (Phase 3) */
+      function renderBuilder() {
+        const title = document.getElementById('b-title').value.trim() || '自定义规则';
+        const bad = document.getElementById('b-bad').value.trim();
+        const good = document.getElementById('b-good').value.trim();
+        const refFile = document.getElementById('b-ref').value.trim();
+        const hint = document.getElementById('b-hint').value.trim();
+
+        document.getElementById('tc-bad-preview').textContent = bad || '(空)';
+        document.getElementById('tc-good-preview').textContent = good || '(空)';
+
+        const isBroad = state.builder.estimatedHits > 50;
+        const blastCard = document.getElementById('blast-card');
+        const blastTitle = document.getElementById('blast-title');
+        const blastBadge = document.getElementById('blast-count-badge');
+        const blastDesc = document.getElementById('blast-desc');
+
+        blastCard.classList.toggle('warn', isBroad);
+        blastTitle.textContent = isBroad ? '⚠ 规则过宽警告（高误报风险）' : '仓库命中数健康（Blast Radius）';
+        blastBadge.textContent = `预计命中 ${state.builder.estimatedHits} 处`;
+        blastBadge.className = `badge tabular ${isBroad ? 'badge-warning' : 'badge-success'}`;
+        blastDesc.textContent = isBroad
+          ? `扫描当前仓库命中 ${state.builder.estimatedHits} 处（跨 ${state.builder.filesHit} 个文件，超过 50 处阈值），请收窄匹配范围或补充约束后再启用。`
+          : `扫描当前仓库命中 ${state.builder.estimatedHits} 处（分布于 ${state.builder.filesHit} 个文件），符合低噪声要求，可安全启用。`;
+
+        const id = title
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '') || `custom-rule-${state.rules.length + 1}`;
+
+        const yamlLines = [
+          `id: ${id}`,
+          `language: tsx`,
+          `severity: error`,
+          `message: "${title}"`,
+          `note: "${hint}"`,
+          `metadata:`,
+          `  fixStrategy: ${state.builder.strategy}`,
+        ];
+        if (state.builder.strategy === 'ai-assisted' && refFile) {
+          yamlLines.push(`  referenceFiles:`, `    - "${refFile}"`);
+        }
+        yamlLines.push(
+          `ignores:`,
+          `  - "**/*.stories.tsx"`,
+          `  - "tests/**"`,
+          `rule:`,
+          `  pattern: '${state.builder.pattern}'`,
+        );
+        if (state.builder.strategy === 'deterministic' && good) {
+          yamlLines.push(`fix: '${good.replace(/'/g, "''")}'`);
+        }
+        document.getElementById('yaml-output').textContent = yamlLines.join('\n');
+      }
+
+      function loadBuilderScenario(key) {
+        const s = BUILDER_SCENARIOS[key];
+        if (!s) return;
+        document.getElementById('b-title').value = s.title;
+        document.getElementById('b-bad').value = s.bad;
+        document.getElementById('b-good').value = s.good;
+        document.getElementById('b-ref').value = s.refFile;
+        document.getElementById('b-hint').value = s.hint;
+        state.builder.strategy = s.strategy;
+        state.builder.pattern = s.pattern;
+        state.builder.estimatedHits = s.estimatedHits;
+        state.builder.filesHit = s.filesHit;
+        document.querySelectorAll('.strat-btn').forEach((b) => {
+          b.setAttribute('aria-checked', String(b.dataset.strat === s.strategy));
+        });
+        document.getElementById('ai-gen-status').textContent =
+          s.estimatedHits > 50 ? '已检测出高误报风险，建议收窄后再保存' : '已生成 Before/After、YAML 与正反测试样例';
+        renderBuilder();
+      }
+
+      document.querySelectorAll('.ai-quick-prompt').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.getElementById('ai-prompt-input').value = btn.textContent.trim();
+          loadBuilderScenario(btn.dataset.key);
+        });
+      });
+
+      document.getElementById('ai-generate-btn').addEventListener('click', () => {
+        const text = document.getElementById('ai-prompt-input').value.trim().toLowerCase();
+        if (!text) {
+          showToast('请先输入一句规则描述或点下方场景示例');
+          return;
+        }
+        if (text.includes('console')) loadBuilderScenario('console-debug');
+        else if (text.includes('宽') || text.includes('误报') || text.includes('函数')) loadBuilderScenario('too-broad');
+        else loadBuilderScenario('xss');
+      });
+
+      ['b-title', 'b-bad', 'b-good', 'b-ref', 'b-hint'].forEach((id) => {
+        document.getElementById(id).addEventListener('input', renderBuilder);
+      });
+
+      document.querySelectorAll('.strat-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.builder.strategy = btn.dataset.strat;
+          document.querySelectorAll('.strat-btn').forEach((b) => {
+            b.setAttribute('aria-checked', String(b === btn));
+          });
+          renderBuilder();
+        });
+      });
+
+      document.getElementById('yaml-toggle').addEventListener('click', () => {
+        state.builder.yamlOpen = !state.builder.yamlOpen;
+        document.getElementById('yaml-body').classList.toggle('open', state.builder.yamlOpen);
+        document.getElementById('yaml-toggle').setAttribute('aria-expanded', String(state.builder.yamlOpen));
+        document.getElementById('yaml-arrow').textContent = state.builder.yamlOpen ? '收起' : '展开';
+      });
+
+      document.getElementById('copy-yaml-btn').addEventListener('click', () => {
+        const text = document.getElementById('yaml-output').textContent;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).catch(() => {});
+        } else {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          ta.remove();
+        }
+        showToast('已复制生成的 YAML 配置');
+      });
+
+      document.getElementById('builder-save-btn').addEventListener('click', () => {
+        if (state.builder.estimatedHits > 50) {
+          showToast('当前规则命中超过 50 处，建议先收窄条件再保存到团队规则库');
+          return;
+        }
+        const title = document.getElementById('b-title').value.trim();
+        const bad = document.getElementById('b-bad').value.trim();
+        const good = document.getElementById('b-good').value.trim();
+        const refFile = document.getElementById('b-ref').value.trim();
+        const hint = document.getElementById('b-hint').value.trim();
+        if (!title || !bad) {
+          showToast('请填写规则名称与 Before 坏代码');
+          return;
+        }
+        const newRule = {
+          id: `custom-${Date.now().toString(36).slice(-4)}`,
+          title,
+          strategy: state.builder.strategy,
+          severity: 'error',
+          enabled: true,
+          hits: state.builder.estimatedHits,
+          refFile,
+          description: hint || '团队自定义 AST 规则。',
+          localPreference: '',
+          badCode: bad,
+          goodCode: good || '// 仅诊断提示',
+        };
+        state.rules.unshift(newRule);
+        state.expandedRules.add(newRule.id);
+        renderRules();
+        setActiveTab('library');
+        showToast(`已保存团队规则「${title}」到 .atelier/ast-rules/`, () => {
+          state.rules = state.rules.filter((r) => r.id !== newRule.id);
+          renderRules();
+        });
+      });
+
+      /* TAB 3: Rules Library */
+      function renderRules() {
+        const listEl = document.getElementById('rules-list');
+        const q = state.search.trim().toLowerCase();
+        const filtered = state.rules.filter((r) => {
+          if (state.filterCat !== 'all' && r.strategy !== state.filterCat) return false;
+          if (!q) return true;
+          return r.title.toLowerCase().includes(q) || r.description.toLowerCase().includes(q);
+        });
+
+        document.getElementById('stat-enabled').textContent = String(state.rules.filter((r) => r.enabled).length);
+        document.getElementById('stat-local-prefs').textContent = String(state.rules.filter((r) => r.localPreference).length);
+        document.getElementById('tab-rule-count').textContent = String(state.rules.length);
+
+        listEl.innerHTML = filtered
+          .map((r) => {
+            const isOpen = state.expandedRules.has(r.id);
+            const stratBadge =
+              r.strategy === 'deterministic'
+                ? '<span class="badge badge-success">0 Token 秒修</span>'
+                : '<span class="badge badge-info">AI 辅助（带类型签名）</span>';
+            const localPrefHtml = r.localPreference
+              ? `<div class="local-pref-note">本地 SQLite 偏好（Phase 3 · 不入 Git）：${escapeHtml(r.localPreference)}</div>`
+              : '';
+            return `
+              <article class="rule-card ${r.enabled ? '' : 'disabled'}">
+                <div class="rule-card-head">
+                  <div class="rule-meta">
+                    <div class="rule-title-row">
+                      <span class="rule-title">${escapeHtml(r.title)}</span>
+                      ${stratBadge}
+                      <span class="badge ${r.hits > 0 ? 'badge-warning' : 'badge-neutral'} tabular">命中 ${r.hits} 处</span>
+                    </div>
+                    <p class="rule-desc">${escapeHtml(r.description)}</p>
+                    <div class="rule-footer-tags">
+                      <span class="mono">团队规则: .atelier/ast-rules/${escapeHtml(r.id)}.yml</span>
+                      ${r.refFile ? `<span>·</span><span class="mono">LSP 参考: ${escapeHtml(r.refFile)}</span>` : ''}
+                    </div>
+                    ${localPrefHtml}
+                  </div>
+                  <div class="rule-actions">
+                    <button type="button" class="btn btn-sm btn-ghost toggle-detail-btn" data-id="${escapeHtml(r.id)}">
+                      ${isOpen ? '收起示例' : '查看示例'}
+                    </button>
+                    <button type="button" class="switch rule-enable-switch" role="switch" aria-checked="${r.enabled}" aria-label="切换规则 ${escapeHtml(r.title)}" data-id="${escapeHtml(r.id)}"></button>
+                  </div>
+                </div>
+                <div class="rule-detail ${isOpen ? 'open' : ''}">
+                  <div class="diff-pair">
+                    <div class="code-box">
+                      <div class="code-box-head bad"><span>Before（触发诊断）</span></div>
+                      <pre class="mono">${escapeHtml(r.badCode)}</pre>
+                    </div>
+                    <div class="code-box">
+                      <div class="code-box-head good"><span>After（目标形态）</span></div>
+                      <pre class="mono">${escapeHtml(r.goodCode)}</pre>
+                    </div>
+                  </div>
+                </div>
+              </article>
+            `;
+          })
+          .join('');
+
+        listEl.querySelectorAll('.toggle-detail-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const id = btn.dataset.id;
+            if (state.expandedRules.has(id)) state.expandedRules.delete(id);
+            else state.expandedRules.add(id);
+            renderRules();
+          });
+        });
+
+        listEl.querySelectorAll('.rule-enable-switch').forEach((sw) => {
+          sw.addEventListener('click', () => {
+            const target = state.rules.find((r) => r.id === sw.dataset.id);
+            if (!target) return;
+            const prev = target.enabled;
+            target.enabled = !prev;
+            renderRules();
+            showToast(`已${target.enabled ? '启用' : '停用'}规则「${target.title}」`, () => {
+              target.enabled = prev;
+              renderRules();
+            });
+          });
+        });
+      }
+
+      document.querySelectorAll('#category-filters .pill-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.filterCat = btn.dataset.cat;
+          document.querySelectorAll('#category-filters .pill-btn').forEach((b) => {
+            b.setAttribute('aria-pressed', String(b === btn));
+          });
+          renderRules();
+        });
+      });
+
+      document.getElementById('rule-search').addEventListener('input', (e) => {
+        state.search = e.target.value;
+        renderRules();
+      });
+
+      /* Initial Render */
+      renderIde();
+      renderBuilder();
+      renderRules();
+    </script>
+  </body>
+</html>
