@@ -1,7 +1,7 @@
 /**
  * @file 为 Tier 2 插件构建受权限守卫的 sdk.workbench 能力表面。
  * @implementation 封装 capabilityRunner、editorExtensions 权限包装、raw 文件 URL 生成及诊断/终端/Git/快捷键能力封装。
- * @updated 2026-12-26T06:55:00-08:00
+ * @updated 2026-12-27T03:25:00-06:00
  */
 import {
   evaluatePluginCapability,
@@ -191,6 +191,8 @@ export function createGuardedWorkbenchSdk(options: {
       options.isDisposed()
         ? { enabled: false, availability: 'unavailable' }
         : workbenchPluginBridge.getModuleStatus(moduleId),
+    // Unprivileged UI navigation contract: shared/plugins/capabilities.ts defines no
+    // PluginCapabilityId for generic panel toggling; fails closed only when disposed.
     openPanel: async (panelId) =>
       options.isDisposed()
         ? { ok: false, reason: 'aborted' }
@@ -209,6 +211,8 @@ export function createGuardedWorkbenchSdk(options: {
           Boolean(ctx.projectId)
         );
       },
+      // Unprivileged UI navigation contract: opens the terminal panel without executing
+      // commands; command execution remains gated by 'workbench.terminal.runInTab'.
       open: async () =>
         options.isDisposed()
           ? { ok: false, reason: 'aborted' }
@@ -300,6 +304,8 @@ export function createGuardedWorkbenchSdk(options: {
         ),
     }),
     chat: Object.freeze<AtelierHostSDK['workbench']['chat']>({
+      // Unprivileged UI contract: shared/plugins/capabilities.ts defines no
+      // PluginCapabilityId for composer insertion; inserts text only without auto-sending.
       insertToComposer: async (request) =>
         options.isDisposed()
           ? { ok: false, reason: 'aborted' }

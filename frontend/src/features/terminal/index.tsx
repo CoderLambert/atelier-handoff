@@ -1,7 +1,7 @@
 /**
  * @file 提供会话内的人工终端面板（支持任意嵌套横向/纵向分屏与拖拽调宽）。
  * @implementation 编排工作区状态、全屏/分屏快捷键与插件运行总线，将顶栏、全屏条与分屏视图委托给 view/ 子组件，并显式命名导出客户端门面。
- * @updated 2026-12-26T06:44:00-08:00
+ * @updated 2026-12-27T03:25:00-06:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { TerminalRecord } from '@shared/terminal';
@@ -17,6 +17,7 @@ import {
 } from '@shared/shortcuts';
 import {
   getRuntimeShortcutPreferences,
+  isShortcutRecordingActive,
   subscribeRuntimeShortcutPreferences,
 } from '@features/shortcuts';
 import { useUiTranslation } from '@/i18n';
@@ -193,6 +194,7 @@ export default function TerminalPanel(props: TerminalPanelProps) {
   useEffect(() => {
     if (!props.visible || !fullscreenBinding) return;
     const onCaptureKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (isShortcutRecordingActive()) return;
       if (event.isComposing || event.repeat) return;
       if (!matchShortcut(shortcutInputFromKeyboardEvent(event), fullscreenBinding, platform)) {
         return;
