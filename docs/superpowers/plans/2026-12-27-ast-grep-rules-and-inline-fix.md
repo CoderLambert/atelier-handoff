@@ -59,7 +59,7 @@
 
 #### Step 1A.2 — 8 条经 CST 实测的零冲突规则与 `check:ast` 门禁
 
-- **源码锚点**：`scripts/checks/import-boundaries/evaluators.mts:97-102,210`、`scripts/checks/ui-legacy.json`、`package.json:19,58`。
+- **源码锚点**：`scripts/checks/import-boundaries/evaluators.mts:72-107,210`、`scripts/checks/ui-legacy.json`、`package.json:19,58`。
 - **实施步骤**：
   1. 新增 `scripts/checks/ast-rules/sgconfig.yml`，声明 `ruleDirs: [rules]`、`testConfigs: [{ testDir: rule-tests }]` 与 `languageGlobs: { typescript: ['*.ts', '*.mts', '*.cts'] }`。
   2. 落地设计文档第 3 节全部 8 条规则（跨 TS/TSX 规则使用 YAML 多文档 `---` 同时覆盖 `typescript` 与 `tsx`，统一包含 `COMMON_IGNORES` 排除 `**/dist/**`、`examples/plugins/*/worker/**`、`prototype/**`、`openwiki/**`、`tests/**`、`**/*.test.*`、`**/*.spec.*`、`**/*.stories.*`，且 `no-dangerously-set-inner-html` 显式登记唯一受控基线 `frontend/src/features/extensions/components.tsx`）及 8 份 `rule-tests/<id>-test.yml`：
@@ -90,7 +90,7 @@
 
 #### Step 1B.2 — 独立检查器封装并薄接入 `server/modules/runs/tools/hooks.ts`
 
-- **源码锚点**：`server/modules/runs/tools/hooks.ts:46-58`（`RunToolHooksDeps`，当前 513 行）、`hooks.ts:242-248`（`Write`/`Edit` 分支）、`hooks.ts:412,426-441`（`postTool`）。
+- **源码锚点**：`server/modules/runs/tools/hooks.ts:46-58`（`RunToolHooksDeps`，当前 513 行）、`hooks.ts:268,316`（`Write`/`Edit` 分支）、`hooks.ts:412,426-441`（`postTool`）。
 - **实施步骤**：
   1. 新增 `server/modules/ast-rules/post-edit-inspector.ts`：统一在写前对 **`Write` 与 `Edit`**（非子代理 `!event.agent_id`、已存在且 ≤ 256 KB）按 `tool_use_id` 缓存快照（上限 16 条，`postTool` / `postToolFailure` 必清），写后统一用 `computeChangedLineSpans` + `AbortSignal.timeout(80)` 执行增量扫描并包裹 `<untrusted_repo_rule_hint>`。
   2. 在 `hooks.ts` 的 `RunToolHooksDeps` 新增可选 `astPostEdit?: AstPostEditInspector`，以 ≤10 行薄委托接入 `preTool`、`postTool`（拼接在 `[feedbackFor(id), replacement?.context, logNote, scopedRules, astPostEditNote]` 末尾）与 `postToolFailure`。
