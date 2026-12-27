@@ -126,3 +126,14 @@ test('FileTreeHeader renders accessible Expand All Folders button with busy/disa
   assert.match(htmlEnBusy, /aria-busy="true"/u);
   assert.match(htmlEnBusy, /disabled=""/u);
 });
+
+test('explorer.expandAllTruncated formats bilingual truncation notices with count', () => {
+  assert.equal(
+    formatPluginMessage('zh', 'explorer.expandAllTruncated', { count: 500 }),
+    '已展开前 500 个文件夹（目录较多已截断）',
+  );
+  assert.equal(
+    formatPluginMessage('en', 'explorer.expandAllTruncated', { count: 500 }),
+    'Expanded first 500 folders (truncated)',
+  );
+});

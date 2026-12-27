@@ -1,7 +1,7 @@
 /**
  * @file 提供 Code Explorer IDE Worker 端有界广度优先递归目录树加载逻辑（用于一键展开全部目录）。
  * @implementation 复用 workspace-ops 的路径越界校验、排序与忽略目录集合，通过 8 路并发 BFS 批量返回目录条目与展开路径，并受 maxDirs/maxDepth 预算保护。
- * @updated 2026-12-27T10:38:00-06:00
+ * @updated 2026-12-27T10:45:00-06:00
  */
 import type { WorkerHostBridge } from '@atelier/plugin-sdk/worker';
 import {
@@ -34,9 +34,17 @@ interface QueueItem {
 }
 
 function clampInt(raw: unknown, fallback: number, min: number, max: number): number {
+  if (raw === null || raw === undefined || typeof raw === 'boolean') return fallback;
+  if (typeof raw === 'string' && raw.trim() === '') return fallback;
   const num = Number(raw);
   if (!Number.isFinite(num)) return fallback;
   return Math.max(min, Math.min(max, Math.floor(num)));
+}
+
+function isSafeEntryName(name: string): boolean {
+  return (
+    name.length > 0 && name !== '.' && name !== '..' && !name.includes('/') && !name.includes('\\')
+  );
 }
 
 export async function listDirTree(
@@ -85,12 +93,20 @@ export async function listDirTree(
       expandedPaths.push(item.path);
 
       if (item.depth >= maxDepth) {
+        const hasDeeperDir = sorted.some((entry) => {
+          const name = String(entry?.name || '');
+          const isDir = Boolean(entry?.isDirectory || entry?.kind === 'directory');
+          return isDir && isSafeEntryName(name) && !IGNORED_DIRS.has(name);
+        });
+        if (hasDeeperDir) {
+          truncated = true;
+        }
         continue;
       }
 
       for (const entry of sorted) {
         const name = String(entry?.name || '');
-        if (!name) continue;
+        if (!isSafeEntryName(name)) continue;
         const isDir = Boolean(entry?.isDirectory || entry?.kind === 'directory');
         if (!isDir || IGNORED_DIRS.has(name)) continue;
 

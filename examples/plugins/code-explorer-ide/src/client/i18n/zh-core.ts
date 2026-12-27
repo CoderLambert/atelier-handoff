@@ -41,6 +41,7 @@ export const ZH_CORE_MESSAGES = {
   'explorer.newFolder': '新建文件夹',
   'explorer.revealActive': '在文件树中定位当前文件',
   'explorer.expandAll': '展开全部文件夹',
+  'explorer.expandAllTruncated': '已展开前 {count} 个文件夹（目录较多已截断）',
   'explorer.collapseAll': '折叠全部文件夹',
   'explorer.refreshTree': '刷新文件树',
   'explorer.loadingRoot': '正在加载工作区...',

@@ -41,6 +41,7 @@ export const EN_CORE_MESSAGES = {
   'explorer.newFolder': 'New folder',
   'explorer.revealActive': 'Reveal active file in Explorer',
   'explorer.expandAll': 'Expand all folders in Explorer',
+  'explorer.expandAllTruncated': 'Expanded first {count} folders (truncated)',
   'explorer.collapseAll': 'Collapse folders in Explorer',
   'explorer.refreshTree': 'Refresh explorer tree',
   'explorer.loadingRoot': 'Loading workspace...',

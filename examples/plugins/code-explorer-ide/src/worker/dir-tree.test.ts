@@ -113,6 +113,7 @@ test('listDirTree enforces maxDepth cap', async () => {
 
   assert.deepEqual(res.expandedPaths, ['', 'l1', 'l1/l2']);
   assert.equal(res.dirs['l1/l2/l3'], undefined);
+  assert.equal(res.truncated, true);
 });
 
 test('listDirTree rejects path traversal on dir parameter', async () => {
@@ -140,4 +141,23 @@ test('listDirTree skips unreadable nested subdirectories but throws when root re
     '': new Error('ENOENT: workspace missing'),
   });
   await assert.rejects(() => listDirTree(failingRootBridge, {}), /workspace missing/u);
+});
+
+test('listDirTree treats null, empty string, and boolean bounds as fallback defaults and skips unsafe entry names', async () => {
+  const { bridge, calls } = createMockBridge({
+    '': [
+      { name: 'a', isDirectory: true },
+      { name: 'b', isDirectory: true },
+      { name: '..', isDirectory: true },
+      { name: 'bad/name', isDirectory: true },
+    ],
+    a: [{ name: 'file.ts', isDirectory: false }],
+    b: [{ name: 'other.ts', isDirectory: false }],
+  });
+
+  const res = await listDirTree(bridge, { maxDirs: null, maxDepth: '' });
+  assert.equal(res.truncated, false);
+  assert.deepEqual(res.expandedPaths, ['', 'a', 'b']);
+  assert.equal(calls.includes('..'), false);
+  assert.equal(calls.includes('bad/name'), false);
 });

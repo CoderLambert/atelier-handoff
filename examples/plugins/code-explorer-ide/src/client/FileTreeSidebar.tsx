@@ -127,7 +127,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
     handleRefreshFolder,
     handleExpandAll,
     handleCollapseAll,
-  } = useFileTreeData({ projectId, sdk, onResetOverlays, onResetFocus, onCloseContextMenu });
+  } = useFileTreeData({ projectId, sdk, onResetOverlays, onResetFocus, onCloseContextMenu, t });
 
   const treeDiagnostics = useMemo(() => aggregateDiagnosticsByTreePath(diagnostics), [diagnostics]);
   const gitMap = useMemo(() => {

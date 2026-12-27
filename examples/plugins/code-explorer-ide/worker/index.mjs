@@ -1200,9 +1200,14 @@ var DEFAULT_MAX_EXPAND_DEPTH = 20;
 var MAX_EXPAND_DEPTH_LIMIT = 50;
 var BFS_CONCURRENCY = 8;
 function clampInt(raw, fallback, min, max) {
+  if (raw === null || raw === void 0 || typeof raw === "boolean") return fallback;
+  if (typeof raw === "string" && raw.trim() === "") return fallback;
   const num = Number(raw);
   if (!Number.isFinite(num)) return fallback;
   return Math.max(min, Math.min(max, Math.floor(num)));
+}
+function isSafeEntryName(name) {
+  return name.length > 0 && name !== "." && name !== ".." && !name.includes("/") && !name.includes("\\");
 }
 async function listDirTree(bridge2, options) {
   const rawDir = typeof options.dir === "string" ? options.dir.trim() : "";
@@ -1241,11 +1246,19 @@ async function listDirTree(bridge2, options) {
       dirs[item.path] = sorted;
       expandedPaths.push(item.path);
       if (item.depth >= maxDepth) {
+        const hasDeeperDir = sorted.some((entry) => {
+          const name = String(entry?.name || "");
+          const isDir = Boolean(entry?.isDirectory || entry?.kind === "directory");
+          return isDir && isSafeEntryName(name) && !IGNORED_DIRS.has(name);
+        });
+        if (hasDeeperDir) {
+          truncated = true;
+        }
         continue;
       }
       for (const entry of sorted) {
         const name = String(entry?.name || "");
-        if (!name) continue;
+        if (!isSafeEntryName(name)) continue;
         const isDir = Boolean(entry?.isDirectory || entry?.kind === "directory");
         if (!isDir || IGNORED_DIRS.has(name)) continue;
         const childPath = item.path ? `${item.path}/${name}` : name;

@@ -1,10 +1,11 @@
 /**
  * @file 文件树数据加载、目录缓存、展开折叠与 Git 状态刷新 Hook。
  * @implementation 维护目录缓存、并发代数保护、run.completed 事件自动刷新 Git 状态及折叠/展开操作。
- * @updated 2026-12-27T10:40:00-06:00
+ * @updated 2026-12-27T10:45:00-06:00
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
+import type { PluginMessageKey } from '../i18n';
 import { normalizeTreePath } from '../file-tree-navigation';
 import type {
   DirEntry,
@@ -21,6 +22,7 @@ export interface UseFileTreeDataOptions {
   readonly onResetOverlays: () => void;
   readonly onResetFocus: () => void;
   readonly onCloseContextMenu: () => void;
+  readonly t: (key: PluginMessageKey, params?: Record<string, string | number>) => string;
 }
 
 export function useFileTreeData({
@@ -29,6 +31,7 @@ export function useFileTreeData({
   onResetOverlays,
   onResetFocus,
   onCloseContextMenu,
+  t,
 }: UseFileTreeDataOptions) {
   const [dirCache, setDirCache] = useState<Record<string, readonly DirEntry[]>>({});
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(['']));
@@ -88,7 +91,7 @@ export function useFileTreeData({
         setGitFiles([]);
       }
     }
-  }, [projectId, sdk]);
+  }, [projectId, sdk, t]);
 
   const refreshAll = useCallback(() => {
     refreshGenRef.current += 1;
@@ -171,6 +174,8 @@ export function useFileTreeData({
   const handleCollapseSubfolders = useCallback(
     (dirPath: string) => {
       const clean = normalizeTreePath(dirPath);
+      expandAllGenRef.current += 1;
+      setExpandingAll(false);
       onCloseContextMenu();
       setExpanded((prev) => {
         const next = new Set<string>();
@@ -213,6 +218,14 @@ export function useFileTreeData({
       setDirCache(merged.dirCache);
       setExpanded(merged.expanded);
       setError('');
+      if (res?.truncated) {
+        const count = res.dirCount ?? res.expandedPaths?.length ?? 0;
+        sdk.ui.toast({
+          message: t('explorer.expandAllTruncated', { count }),
+          tone: 'info',
+          durationMs: 3200,
+        });
+      }
     } catch (err) {
       if (refreshGenRef.current === gen && expandAllGenRef.current === expandGen) {
         setError(err instanceof Error ? err.message : String(err));
