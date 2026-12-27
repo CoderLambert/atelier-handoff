@@ -5,7 +5,7 @@
  */
 import type { BrowserWindow } from 'electron';
 import type { DesktopUiNotifications } from '#shared/desktop/ui-notifications.js';
-import { uiNotificationsRpcContract } from '#shared/desktop-rpc/ui-notifications.js';
+import { uiNotificationsRpcContract } from '#shared/desktop-rpc/domains/ui/notifications.js';
 import { bindTrustedRpcProcedures } from '../rpc/registry.mjs';
 import {
   focusAndAlertWindow,

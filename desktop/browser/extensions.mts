@@ -5,7 +5,7 @@
  */
 import type { Session } from 'electron';
 import { desktopBrowserExtensionStateSchema } from '#shared/desktop/browser-extension.js';
-import { browserExtensionsRpcContract } from '#shared/desktop-rpc/browser-extensions.js';
+import { browserExtensionsRpcContract } from '#shared/desktop-rpc/domains/browser-extensions.js';
 import { isWorkbenchAdminTarget, tryParseUrl } from '#shared/security/url-guard.js';
 import type { TrustedRpcBinder } from '../rpc-types.mjs';
 import { desktopPairingHeader } from '#shared/desktop/host.js';

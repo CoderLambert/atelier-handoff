@@ -4,7 +4,7 @@
  * @updated 2026-12-14T17:30:00+08:00
  */
 import type { BrowserWindow } from 'electron';
-import { gitRpcContract } from '#shared/desktop-rpc/git.js';
+import { gitRpcContract } from '#shared/desktop-rpc/domains/git.js';
 import {
   getGitCommitStats,
   getGitRepoStatusOrNull,

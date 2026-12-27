@@ -12,7 +12,7 @@ import {
   desktopUiNotificationChannels,
 } from '../shared/desktop/ui-notifications.js';
 import { createDesktopRpcBridge } from '../shared/desktop-rpc/bridge.js';
-import { uiNotificationsRpcContract } from '../shared/desktop-rpc/ui-notifications.js';
+import { uiNotificationsRpcContract } from '../shared/desktop-rpc/domains/ui/notifications.js';
 import {
   browserExtensionsRpcContract,
   channelsRpcContract,
