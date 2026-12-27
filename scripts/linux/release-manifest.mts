@@ -40,10 +40,15 @@ export const manifestSchema = z.looseObject({
 
 export type Manifest = z.infer<typeof manifestSchema>;
 
-// SQL migrations staged into every release. The repository has no migrations
-// below 0006; tests assert this list stays an exact match of the migrations
-// directory so a new migration cannot be left out of the package silently.
+// SQL migrations staged into every release. Tests assert this list stays an
+// exact match of the migrations directory so a new migration cannot be left
+// out of the package silently.
 export const RUNTIME_MIGRATIONS = [
+  'server/db/migrations/0001-bootstrap.sql',
+  'server/db/migrations/0002-extensions.sql',
+  'server/db/migrations/0003-agents.sql',
+  'server/db/migrations/0004-pending-messages.sql',
+  'server/db/migrations/0005-pending-messages-priority.sql',
   'server/db/migrations/0006-session-snapshot-indexes.sql',
   'server/db/migrations/0007-subagents.sql',
   'server/db/migrations/0008-git-worktrees.sql',
