@@ -1,0 +1,117 @@
+/**
+ * @file 侧边栏列表头部工具栏、筛选菜单与空态图标样式。
+ * @implementation 从 shell-and-toolbar.css 按单一职责拆分，保持原有级联顺序。
+ * @updated 2026-12-26T18:35:00-08:00
+ */
+.sidebar-list-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 4px 4px 12px;
+  border-top: 1px solid color-mix(in srgb, var(--ui-border-subtle) 72%, transparent);
+}
+
+.sidebar-list-header-title {
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  user-select: none;
+}
+
+.sidebar-list-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.atelier-sidebar .sidebar-list-header-btn {
+  position: relative;
+  width: var(--ui-size-xs);
+  height: var(--ui-size-xs);
+  min-width: var(--ui-size-xs);
+  min-height: var(--ui-size-xs);
+  border-radius: var(--radius-sm);
+  color: var(--ui-muted-foreground);
+}
+
+.atelier-sidebar .sidebar-list-header-btn:hover,
+.atelier-sidebar .sidebar-list-header-btn[data-state='open'] {
+  background: var(--sidebar-row-hover);
+  color: var(--ui-foreground);
+}
+
+.atelier-sidebar .sidebar-list-header-btn[data-active='true'] {
+  color: var(--ui-primary);
+}
+
+.atelier-sidebar .sidebar-list-header-btn > svg {
+  width: 14px;
+  height: 14px;
+}
+
+.sidebar-filter-dot {
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-end: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--ui-primary);
+}
+
+.sidebar-view-menu {
+  min-width: 224px;
+}
+
+.sidebar-view-submenu {
+  min-width: 176px;
+}
+
+.sidebar-view-menu-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--ui-primary);
+}
+
+.sidebar-view-menu-check > svg {
+  width: 14px;
+  height: 14px;
+}
+
+.sidebar-view-menu-badge {
+  margin-inline-start: auto;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--ui-selected);
+  color: var(--ui-selected-foreground);
+  font: 600 var(--text-xs)/1.5 var(--font-mono);
+}
+
+.atelier-sidebar .history-wrap {
+  min-height: 0;
+  padding: 4px 0 8px;
+}
+
+.sidebar-empty {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  padding: 8px 12px;
+}
+
+.atelier-sidebar .sidebar-icon {
+  position: relative;
+  border-radius: var(--radius-md);
+}
+
+.atelier-sidebar .sidebar-icon[aria-current='page'] {
+  background: var(--sidebar-row-selected);
+  color: var(--ui-selected-foreground);
+}

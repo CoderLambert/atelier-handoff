@@ -832,6 +832,21 @@ export async function checkImportBoundaries(root: string): Promise<string[]> {
   };
   for (const file of fullGraph.keys()) visit(file);
 
+  // Enforce SRP "-and-" filename hygiene across all frontend/src CSS stylesheets.
+  const frontendSrcDir = resolve(root, 'frontend/src');
+  try {
+    const cssEntries = await readdir(frontendSrcDir, { withFileTypes: true, recursive: true });
+    for (const entry of cssEntries) {
+      if (!entry.isFile() || !entry.name.endsWith('.css')) continue;
+      const absPath = resolve(entry.parentPath, entry.name);
+      const relFile = relative(root, absPath).split('\\').join('/');
+      const srpError = evaluateSrpFileName(relFile);
+      if (srpError) errors.push(srpError);
+    }
+  } catch {
+    // frontend/src may not exist in minimal test fixtures
+  }
+
   // Also enforce SRP "-and-" filename hygiene and plugin-root import isolation inside example plugin sources.
   const pluginsDir = resolve(root, 'examples/plugins');
   try {

@@ -1,0 +1,60 @@
+/**
+ * @file 侧边栏项目与会话拖拽排序视觉反馈样式。
+ * @implementation 从 menus-and-dnd.css 按单一职责拆分，保持原有级联顺序。
+ * @updated 2026-12-26T18:35:00-08:00
+ */
+.sidebar-project[data-dragging='true'],
+.atelier-sidebar .sidebar-session-row[data-dragging='true'] {
+  opacity: 0.45;
+}
+
+.sidebar-project[data-drop-position='before']::before,
+.sidebar-project[data-drop-position='after']::after,
+.atelier-sidebar .sidebar-session-row[data-drop-position='before']::before,
+.atelier-sidebar .sidebar-session-row[data-drop-position='after']::after {
+  content: '';
+  position: absolute;
+  inset-inline: 8px;
+  height: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--ui-primary);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.sidebar-project[data-drop-position='before']::before,
+.atelier-sidebar .sidebar-session-row[data-drop-position='before']::before {
+  inset-block-start: -1px;
+}
+
+.sidebar-project[data-drop-position='after']::after,
+.atelier-sidebar .sidebar-session-row[data-drop-position='after']::after {
+  inset-block-end: -1px;
+}
+
+.sidebar-project-heading[draggable='true'],
+.atelier-sidebar .sidebar-session-row[draggable='true'] {
+  cursor: grab;
+}
+
+.sidebar-project-heading[draggable='true']:active,
+.atelier-sidebar .sidebar-session-row[draggable='true']:active {
+  cursor: grabbing;
+}
+
+.atelier-sidebar .sidebar-bottom {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  height: 48px;
+  padding: 4px 0;
+  margin-top: auto;
+  border-top: 1px solid color-mix(in srgb, var(--ui-border-subtle) 72%, transparent);
+}
+
+.atelier-sidebar .sidebar-footer-item {
+  flex: 1;
+  min-width: 0;
+}

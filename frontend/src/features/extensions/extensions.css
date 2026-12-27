@@ -4,7 +4,10 @@
  * @updated 2026-12-26T03:15:00-06:00
  */
 @import './styles/catalog.css';
-@import './styles/editor-and-bindings.css';
-@import './styles/completion-and-chips.css';
+@import './styles/editor.css';
+@import './styles/bindings.css';
+@import './styles/completion.css';
+@import './styles/chips.css';
 @import './styles/market-catalog.css';
-@import './styles/import-and-mcp.css';
+@import './styles/import.css';
+@import './styles/mcp.css';

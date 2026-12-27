@@ -1,7 +1,7 @@
 /**
- * @file 定义 Git 文件详情、补丁差异表与代码阅读器样式。
- * @implementation 按功能区块拆分自 git.css，保持 @layer components 级联顺序不变。
- * @updated 2026-12-04T04:05:00-06:00
+ * @file Git 文件阅读器详情头部、工具栏与搜索高亮样式。
+ * @implementation 从 diff-and-reader.css 按单一职责拆分，保留 @layer components 与原有级联顺序。
+ * @updated 2026-12-26T18:35:00-08:00
  */
 @layer components {
   .git-detail {
@@ -259,118 +259,5 @@
   }
   .git-search-match[data-active='true'] .git-syntax-token {
     color: var(--ui-primary-foreground);
-  }
-  .git-patch-stats {
-    margin-inline-start: auto;
-    flex: none;
-  }
-  .git-patch-stats span:first-child {
-    color: var(--ui-success);
-  }
-  .git-patch-stats span:last-child {
-    color: var(--ui-destructive);
-  }
-  .git-patch-raw {
-    padding: 10px 12px;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    font: 12px / 1.6 var(--font-mono);
-  }
-  /* raw 降级显示时仍为 diff 行着色：+ 行绿、- 行红。 */
-  .git-patch-raw > .git-raw-line[data-kind='added'] {
-    display: block;
-    background: var(--ui-success-soft);
-    color: var(--ui-success);
-  }
-  .git-patch-raw > .git-raw-line[data-kind='removed'] {
-    display: block;
-    background: var(--ui-destructive-soft);
-    color: var(--ui-destructive);
-  }
-  .git-diff-table {
-    width: 100%;
-    table-layout: fixed;
-    border-collapse: collapse;
-    font: 12px / 1.65 var(--font-mono);
-    tab-size: 4;
-  }
-  .git-diff-table-split th {
-    padding: 5px 10px;
-    text-align: start;
-    color: var(--ui-muted-foreground);
-    background: var(--ui-muted);
-  }
-  .git-diff-table-split th + th,
-  .git-diff-split-row td:nth-child(3) {
-    border-inline-start: 1px solid var(--ui-border);
-  }
-  .git-diff-split-row td[data-kind='added'] {
-    background: var(--ui-success-soft);
-  }
-  .git-diff-split-row td[data-kind='removed'] {
-    background: var(--ui-destructive-soft);
-  }
-  .git-diff-split-row td:not([data-kind]) {
-    background: var(--ui-muted);
-  }
-  .git-diff-number-column {
-    width: max(4ch, 36px);
-  }
-  .git-diff-sign-column {
-    width: 20px;
-  }
-  .git-diff-table td {
-    vertical-align: top;
-  }
-  .git-diff-hunk {
-    color: var(--ui-muted-foreground);
-    background: var(--ui-muted);
-  }
-  .git-diff-hunk td {
-    padding: 4px 12px;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-  .git-diff-line[data-kind='added'] {
-    background: var(--ui-success-soft);
-  }
-  .git-diff-line[data-kind='removed'] {
-    background: var(--ui-destructive-soft);
-  }
-  .git-diff-line[data-kind='added'] :is(.git-diff-number, .git-diff-sign) {
-    color: var(--ui-success);
-  }
-  .git-diff-line[data-kind='removed'] :is(.git-diff-number, .git-diff-sign) {
-    color: var(--ui-destructive);
-  }
-  .git-diff-number {
-    padding-inline: 2px 5px;
-    color: var(--ui-muted-foreground);
-    text-align: end;
-    border-inline-end: 1px solid var(--ui-border);
-  }
-  .git-diff-sign {
-    text-align: center;
-  }
-  .git-diff-number,
-  .git-diff-sign,
-  .git-line-note {
-    user-select: none;
-  }
-  .git-diff-text {
-    padding-inline: 2px 12px;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-  .git-line-note {
-    margin-inline-start: 8px;
-    color: var(--ui-muted-foreground);
-    font-size: var(--text-xs);
-  }
-  .git-syntax-token {
-    color: var(--git-token-light, inherit);
-  }
-  :root[data-theme='midnight'] .git-syntax-token {
-    color: var(--git-token-dark, inherit);
   }
 }
