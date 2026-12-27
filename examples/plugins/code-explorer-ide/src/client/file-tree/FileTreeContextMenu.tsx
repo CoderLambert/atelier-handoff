@@ -9,7 +9,6 @@ import { createPortal } from 'react-dom';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
 import {
   ArrowLeftRight,
-  ChevronsDownUp,
   ClipboardPaste,
   Copy,
   CopyPlus,
@@ -24,7 +23,6 @@ import {
   Pencil,
   Pin,
   Play,
-  RefreshCw,
   Scissors,
   Sparkles,
   Terminal,
@@ -46,6 +44,7 @@ import {
   type DirEntry,
   type GitStatusFile,
 } from '../types';
+import { FolderTreeMenuSection } from './FolderTreeMenuSection';
 import type { ContextMenuState } from './types';
 
 export interface FileTreeContextMenuProps {
@@ -61,6 +60,7 @@ export interface FileTreeContextMenuProps {
   readonly dirCacheRef: RefObject<Record<string, readonly DirEntry[]>>;
   readonly pinned: readonly string[];
   readonly mutating: boolean;
+  readonly expandingAll: boolean;
   readonly compareAnchorPath: string | null;
   readonly setContextMenu: (next: ContextMenuState | null) => void;
   readonly setCompareAnchorPath: (next: string | null) => void;
@@ -84,6 +84,7 @@ export interface FileTreeContextMenuProps {
   ) => Promise<void>;
   readonly handleRunTestInTerminal: (filePath: string) => void;
   readonly handleOpenCompare: (leftPath: string, rightPath: string) => void;
+  readonly handleExpandSubfolders: (dirPath: string) => void | Promise<void>;
   readonly handleCollapseSubfolders: (dirPath: string) => void;
   readonly handleRefreshFolder: (dirPath: string) => void;
 }
@@ -101,6 +102,7 @@ export function FileTreeContextMenu({
   dirCacheRef,
   pinned,
   mutating,
+  expandingAll,
   compareAnchorPath,
   setContextMenu,
   setCompareAnchorPath,
@@ -121,6 +123,7 @@ export function FileTreeContextMenu({
   handleAskAiPrompt,
   handleRunTestInTerminal,
   handleOpenCompare,
+  handleExpandSubfolders,
   handleCollapseSubfolders,
   handleRefreshFolder,
 }: FileTreeContextMenuProps) {
@@ -425,25 +428,14 @@ export function FileTreeContextMenu({
                 <span>{t('explorer.menuPaste')}</span>
                 <span className="ce-context-kbd">{`${modKey}V`}</span>
               </button>
-              <div className="ce-context-sep" role="separator" />
-              <button
-                type="button"
-                role="menuitem"
-                className="ce-context-item"
-                onClick={() => handleCollapseSubfolders('')}
-              >
-                <ChevronsDownUp size={13} aria-hidden="true" />
-                <span>{t('explorer.menuCollapseSubfolders')}</span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                className="ce-context-item"
-                onClick={() => handleRefreshFolder('')}
-              >
-                <RefreshCw size={13} aria-hidden="true" />
-                <span>{t('explorer.menuRefreshFolder')}</span>
-              </button>
+              <FolderTreeMenuSection
+                dirPath=""
+                expandingAll={expandingAll}
+                onExpandSubfolders={handleExpandSubfolders}
+                onCollapseSubfolders={handleCollapseSubfolders}
+                onRefreshFolder={handleRefreshFolder}
+                t={t}
+              />
             </>
           ) : (
             <>
@@ -533,27 +525,14 @@ export function FileTreeContextMenu({
                 <span>{t('explorer.menuCopyName')}</span>
               </button>
               {contextMenu.isDirectory && (
-                <>
-                  <div className="ce-context-sep" role="separator" />
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="ce-context-item"
-                    onClick={() => handleCollapseSubfolders(contextMenu.targetPath)}
-                  >
-                    <ChevronsDownUp size={13} aria-hidden="true" />
-                    <span>{t('explorer.menuCollapseSubfolders')}</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="ce-context-item"
-                    onClick={() => handleRefreshFolder(contextMenu.targetPath)}
-                  >
-                    <RefreshCw size={13} aria-hidden="true" />
-                    <span>{t('explorer.menuRefreshFolder')}</span>
-                  </button>
-                </>
+                <FolderTreeMenuSection
+                  dirPath={contextMenu.targetPath}
+                  expandingAll={expandingAll}
+                  onExpandSubfolders={handleExpandSubfolders}
+                  onCollapseSubfolders={handleCollapseSubfolders}
+                  onRefreshFolder={handleRefreshFolder}
+                  t={t}
+                />
               )}
               <div className="ce-context-sep" role="separator" />
               <button
