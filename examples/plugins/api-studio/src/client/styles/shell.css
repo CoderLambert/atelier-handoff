@@ -20,7 +20,9 @@
   box-sizing: border-box;
 }
 
-:is(.dark, [data-theme='dark']) [data-plugin-id='community.api-studio'] .as-scope {
+:is(.dark, [data-theme='dark'], [data-theme='midnight'])
+  [data-plugin-id='community.api-studio']
+  .as-scope {
   --as-accent-purple: hsl(262 83% 76%);
   --as-accent-purple-tint: hsl(262 83% 68%);
 }

@@ -42,12 +42,19 @@ export function createWsHeartbeatController(
 ): WsHeartbeatController {
   let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   let pendingPingSentAt: number | null = null;
+  let activePongSocket: WebSocket | null = null;
+  let activePongHandler: (() => void) | null = null;
 
   function stop(): void {
     if (heartbeatTimer) {
       clearInterval(heartbeatTimer);
       heartbeatTimer = null;
     }
+    if (activePongSocket && activePongHandler) {
+      activePongSocket.off('pong', activePongHandler);
+    }
+    activePongSocket = null;
+    activePongHandler = null;
     pendingPingSentAt = null;
   }
 
@@ -61,7 +68,7 @@ export function createWsHeartbeatController(
     if (!config?.enabled) return;
 
     if (config.mode === 'ping') {
-      ws.on('pong', () => {
+      const onPong = () => {
         if (!deps.isActive(ws, mySeq)) return;
         const rtt =
           pendingPingSentAt !== null ? Math.max(0, Date.now() - pendingPingSentAt) : undefined;
@@ -73,7 +80,10 @@ export function createWsHeartbeatController(
           ...(rtt !== undefined ? { lastRttMs: rtt } : {}),
         });
         deps.emitState();
-      });
+      };
+      activePongSocket = ws;
+      activePongHandler = onPong;
+      ws.on('pong', onPong);
     }
 
     heartbeatTimer = setInterval(() => {

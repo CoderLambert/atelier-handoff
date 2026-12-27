@@ -332,7 +332,7 @@ export async function executeHttpRequest(
       headers,
       bodyPayload,
       outboundBodySummary,
-      manualCookieHeader,
+      manualCookieHeader: manualCookieHeader ?? '',
       authApiKeyHeaderLower,
       followRedirects,
       maxRedirects,

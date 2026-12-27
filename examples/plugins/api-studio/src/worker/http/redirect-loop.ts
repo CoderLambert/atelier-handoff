@@ -81,7 +81,7 @@ export async function executeWithRedirects(
   let currentOrigin = params.initialOrigin;
   let isInitialOrigin = true;
   let currentMethod = endpoint.method;
-  let currentHeaders = params.headers;
+  let currentHeaders = { ...params.headers };
   let currentBody = params.bodyPayload;
   let workingJar = params.workingJar;
   let lastOutboundMethod = endpoint.method;
