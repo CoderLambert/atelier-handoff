@@ -77,21 +77,21 @@ export function ExternalPluginPreviewCard({
         {preview.source.kind === 'github' ? (
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-muted-foreground shrink-0">{t('external.commitSha')}:</span>
-            <code className="bg-muted rounded px-1.5 py-0.5 font-mono text-[11px] break-all">
+            <code className="bg-muted rounded px-1.5 py-0.5 font-mono text-2xs break-all">
               {preview.source.commitSha}
             </code>
           </div>
         ) : (
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-muted-foreground shrink-0">{t('external.localSource')}:</span>
-            <code className="bg-muted rounded px-1.5 py-0.5 font-mono text-[11px] break-all">
+            <code className="bg-muted rounded px-1.5 py-0.5 font-mono text-2xs break-all">
               {preview.source.path}
             </code>
           </div>
         )}
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-muted-foreground shrink-0">{t('trusted.digestLabel')}:</span>
-          <code className="bg-muted rounded px-1.5 py-0.5 font-mono text-[11px] break-all">
+          <code className="bg-muted rounded px-1.5 py-0.5 font-mono text-2xs break-all">
             {preview.packageDigest}
           </code>
         </div>

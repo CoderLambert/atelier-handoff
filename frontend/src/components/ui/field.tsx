@@ -15,7 +15,7 @@ function FieldLabel({ className, ...props }: React.ComponentProps<'label'>) {
     <label
       data-slot="field-label"
       className={cn(
-        'inline-flex items-center gap-1.5 text-[13px] font-medium leading-snug text-foreground',
+        'inline-flex items-center gap-1.5 text-sm font-medium leading-snug text-foreground',
         'peer-disabled:cursor-not-allowed peer-disabled:opacity-50',
         className,
       )}

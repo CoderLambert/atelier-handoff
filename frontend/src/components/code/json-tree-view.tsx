@@ -142,7 +142,7 @@ function JsonNode({
               <button
                 type="button"
                 onClick={() => setExpanded(true)}
-                className="mx-1 rounded bg-muted/80 px-1 py-0 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
+                className="mx-1 rounded bg-muted/80 px-1 py-0 text-2xs text-muted-foreground hover:bg-muted hover:text-foreground"
               >
                 {isArray
                   ? t('code.treeItems', { count: totalCount })

@@ -23,7 +23,7 @@ export function AdvisorSnapshotPill({ advisor }: { advisor: RunAdvisorSnapshot }
       <UserCheck aria-hidden="true" className="size-3 shrink-0 text-primary" />
       <span className="font-medium">{advisor.name}</span>
       {memberCount > 0 ? (
-        <span className="inline-flex items-center gap-0.5 rounded-sm bg-selected px-1 text-[11px] text-foreground">
+        <span className="inline-flex items-center gap-0.5 rounded-sm bg-selected px-1 text-2xs text-foreground">
           <Layers aria-hidden="true" className="size-2.5" />
           <span>{t('advisors.compositeBadge', { count: memberCount })}</span>
         </span>

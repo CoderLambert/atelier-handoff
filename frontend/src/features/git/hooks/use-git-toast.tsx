@@ -81,7 +81,7 @@ export function useGitToast() {
                       type="button"
                       variant="link"
                       size="sm"
-                      className="p-0 h-auto text-[11px] text-destructive underline mt-1"
+                      className="p-0 h-auto text-2xs text-destructive underline mt-1"
                       onClick={() => {
                         if (toast.stderr) {
                           setActiveStderr({ message: toast.message, stderr: toast.stderr });

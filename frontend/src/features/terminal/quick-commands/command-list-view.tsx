@@ -151,7 +151,7 @@ export function QuickCommandListView({
               tabIndex={active ? 0 : -1}
               onClick={() => onScopeFilterChange(scope)}
               onKeyDown={(event) => handleScopeTabKeyDown(event, idx)}
-              className={`flex-1 rounded-sm px-2 py-1 text-[11px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring motion-reduce:transition-none ${
+              className={`flex-1 rounded-sm px-2 py-1 text-2xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring motion-reduce:transition-none ${
                 active
                   ? 'bg-card font-medium text-foreground shadow-xs'
                   : 'text-muted-foreground hover:text-foreground'
@@ -164,7 +164,7 @@ export function QuickCommandListView({
       </div>
 
       {runError && (
-        <p role="alert" className="mb-1.5 px-1 text-[11px] text-destructive">
+        <p role="alert" className="mb-1.5 px-1 text-2xs text-destructive">
           {runError}
         </p>
       )}
@@ -185,7 +185,7 @@ export function QuickCommandListView({
             {grouped.map((group) => (
               <div key={group.scope} className="flex flex-col gap-0.5">
                 {scopeFilter === 'all' && (
-                  <div className="px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                  <div className="px-2 py-0.5 text-2xs font-medium text-muted-foreground">
                     {scopeLabel(group.scope)}
                   </div>
                 )}
@@ -209,22 +209,22 @@ export function QuickCommandListView({
                             {item.label}
                           </span>
                           {item.kind === 'script' && (
-                            <Badge variant="info" className="px-1.5 py-0 text-[10px]">
+                            <Badge variant="info" className="px-1.5 py-0 text-2xs">
                               {t('quickCommands.scriptBadge')}
                             </Badge>
                           )}
                           {paramCount > 0 && (
-                            <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+                            <Badge variant="secondary" className="px-1.5 py-0 text-2xs">
                               {t('quickCommands.paramsBadge', { count: paramCount })}
                             </Badge>
                           )}
                           {requiresConfirm && (
-                            <Badge variant="warning" className="px-1.5 py-0 text-[10px]">
+                            <Badge variant="warning" className="px-1.5 py-0 text-2xs">
                               {t('quickCommands.confirmBadge')}
                             </Badge>
                           )}
                         </span>
-                        <span className="mt-0.5 block truncate font-mono text-[11px] text-muted-foreground">
+                        <span className="mt-0.5 block truncate font-mono text-2xs text-muted-foreground">
                           {item.kind === 'script'
                             ? (item.scriptPath ?? item.interpreter ?? '')
                             : (item.command ?? '')}

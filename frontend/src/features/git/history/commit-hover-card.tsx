@@ -117,7 +117,7 @@ export function GitCommitHoverCard({ commit, rect, cwd, dateFormat }: GitCommitH
           ) : (
             <Copy className="git-copy-icon" aria-hidden="true" />
           )}
-          <span className="font-mono text-[11px]">{commit.oid.slice(0, 10)}</span>
+          <span className="font-mono text-2xs">{commit.oid.slice(0, 10)}</span>
         </button>
       </div>
 
@@ -129,9 +129,9 @@ export function GitCommitHoverCard({ commit, rect, cwd, dateFormat }: GitCommitH
       {/* 统计信息（文件数、+新增绿色、-删除红色） */}
       <div className="git-card-stats-row">
         {loading ? (
-          <span className="text-[11px] text-muted-foreground">{t('card.loadingStats')}</span>
+          <span className="text-2xs text-muted-foreground">{t('card.loadingStats')}</span>
         ) : stats ? (
-          <div className="flex items-center gap-2 text-[11.5px]">
+          <div className="flex items-center gap-2 text-2xs">
             <span className="flex items-center gap-1 text-muted-foreground">
               <FileText className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{t('card.changes', { count: stats.filesChanged })}</span>

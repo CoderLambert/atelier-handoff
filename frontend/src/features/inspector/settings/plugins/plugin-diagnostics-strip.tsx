@@ -170,11 +170,11 @@ export function PluginDiagnosticsStrip({
   return (
     <div
       data-plugin-diagnostics={installed.id}
-      className="text-muted-foreground flex flex-wrap items-center gap-1.5 pt-1 text-[11px]"
+      className="text-muted-foreground flex flex-wrap items-center gap-1.5 pt-1 text-2xs"
     >
       <Activity size={12} className="shrink-0" aria-hidden="true" />
       {effectiveState ? (
-        <Badge variant={stateVariant} className="h-5 px-1.5 text-[10px]">
+        <Badge variant={stateVariant} className="h-5 px-1.5 text-2xs">
           {t(`diagnostics.state.${effectiveState}`)}
         </Badge>
       ) : null}
@@ -189,12 +189,12 @@ export function PluginDiagnosticsStrip({
         </span>
       ) : null}
       {workerDiagnostics?.running ? (
-        <Badge variant="outline" className="h-5 px-1.5 text-[10px]">
+        <Badge variant="outline" className="h-5 px-1.5 text-2xs">
           {t('diagnostics.workerRunning')}
         </Badge>
       ) : null}
       {circuitRemainingSeconds !== null ? (
-        <Badge variant="destructive" className="h-5 gap-1 px-1.5 font-mono text-[10px]">
+        <Badge variant="destructive" className="h-5 gap-1 px-1.5 font-mono text-2xs">
           <Clock size={10} className="shrink-0" aria-hidden="true" />
           {t('diagnostics.circuitOpen', { seconds: circuitRemainingSeconds })}
         </Badge>

@@ -72,13 +72,13 @@ function PermissionCard({ permission, onOpen }: { permission: Permission; onOpen
   return (
     <article className="rounded-xl border border-border bg-card text-card-foreground p-3.5">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[10px] font-medium text-muted-foreground">
+        <span className="text-2xs font-medium text-muted-foreground">
           {permissionOperation(permission)}
           {permission.decisionSource === 'automatic' ? t('common.approvalAutomaticSuffix') : ''}
         </span>
         <StatusBadge status={permission.status} />
       </div>
-      <p className="break-all font-mono text-[11px] leading-5">
+      <p className="break-all font-mono text-2xs leading-5">
         {permission.path || permission.command || permission.reason}
       </p>
       <Button type="button" variant="link" size="xs" onClick={onOpen} className="mt-3">

@@ -67,7 +67,7 @@ export function UrlSourceTab({
             {urlPreviewing ? t('external.previewing') : t('external.previewButton')}
           </Button>
         </div>
-        <p className="text-muted-foreground text-[11px] leading-relaxed">{t('external.urlHint')}</p>
+        <p className="text-muted-foreground text-2xs leading-relaxed">{t('external.urlHint')}</p>
       </div>
 
       {urlErrorText ? (

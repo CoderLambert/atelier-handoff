@@ -35,7 +35,7 @@ export function ActiveAdvisorChip({
           <span className="truncate font-semibold">{advisor.name}</span>
           <Badge
             variant={isAdvisory ? 'secondary' : 'default'}
-            className="h-5 gap-1 rounded-md px-1.5 py-0 text-[11px] font-normal"
+            className="h-5 gap-1 rounded-md px-1.5 py-0 text-2xs font-normal"
           >
             {isAdvisory ? (
               <Eye aria-hidden="true" className="size-3" />
@@ -47,14 +47,14 @@ export function ActiveAdvisorChip({
           {advisor.members?.length ? (
             <Badge
               variant="outline"
-              className="h-5 gap-1 rounded-md px-1.5 py-0 text-[11px] font-normal"
+              className="h-5 gap-1 rounded-md px-1.5 py-0 text-2xs font-normal"
             >
               <Layers aria-hidden="true" className="size-3" />
               <span>{t('advisors.compositeBadge', { count: advisor.members.length })}</span>
             </Badge>
           ) : null}
           {advisor.source !== 'builtin' ? (
-            <Badge variant="outline" className="h-5 rounded-md px-1.5 py-0 text-[11px]">
+            <Badge variant="outline" className="h-5 rounded-md px-1.5 py-0 text-2xs">
               {advisor.source === 'project'
                 ? t('advisors.sourceProject')
                 : t('advisors.sourceUser')}
@@ -85,13 +85,13 @@ export function ActiveAdvisorChip({
                     <span className="text-sm font-semibold text-foreground">{advisor.name}</span>
                     <Badge
                       variant={isAdvisory ? 'secondary' : 'default'}
-                      className="rounded-md px-2 py-0.5 text-[11px] font-normal"
+                      className="rounded-md px-2 py-0.5 text-2xs font-normal"
                     >
                       {isAdvisory
                         ? t('advisors.modeAdvisoryDetail')
                         : t('advisors.modeExecutionDetail')}
                     </Badge>
-                    <span className="rounded-md bg-sidebar px-2 py-0.5 text-[11px] text-muted-foreground">
+                    <span className="rounded-md bg-sidebar px-2 py-0.5 text-2xs text-muted-foreground">
                       {t('advisors.tokenEstimate', { count: advisor.estimatedTokens })}
                     </span>
                   </div>

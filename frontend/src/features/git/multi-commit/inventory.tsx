@@ -7,6 +7,8 @@ import { Fragment, useId, useRef, useState, type RefObject } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { Badge } from '@components/ui/badge';
 import { Button } from '@components/ui/button';
+import { Checkbox } from '@components/ui/checkbox';
+import { RadioItem } from '@components/ui/radio-group';
 import {
   Select,
   SelectContent,
@@ -137,33 +139,39 @@ export function GitMultiCommitInventory({
   return (
     <section className="git-multi-commit-inventory" aria-labelledby={fieldsPrefix + '-units'}>
       <h4 id={fieldsPrefix + '-units'}>{t('multi.units')}</h4>
-      <fieldset
-        ref={inventoryViewsRef}
-        className="git-multi-commit-views"
-        aria-controls={fieldsPrefix + '-inventory'}
-      >
-        <legend className="sr-only">{t('multi.views')}</legend>
-        {(['group', 'pending', 'unanalyzed', 'all', 'retained'] as const)
+      {(() => {
+        const viewOptions = (['group', 'pending', 'unanalyzed', 'all', 'retained'] as const)
           .filter(
             (option) => option !== 'unanalyzed' || unanalyzed.length > 0 || view === 'unanalyzed',
           )
-          .filter((option) => option !== 'group' || Boolean(activeGroup))
-          .map((option) => (
-            <label key={option} className="git-multi-commit-view">
-              <input
-                type="radio"
-                name={fieldsPrefix + '-view'}
-                value={option}
-                checked={view === option}
-                onChange={() => onViewChange(option)}
-              />
-              <span>{t(viewLabelKeys[option])}</span>
-              <Badge variant="outline" aria-hidden="true">
-                {visible[option].length}
-              </Badge>
-            </label>
-          ))}
-      </fieldset>
+          .filter((option) => option !== 'group' || Boolean(activeGroup));
+        return (
+          <fieldset
+            ref={inventoryViewsRef}
+            className="git-multi-commit-views"
+            role="radiogroup"
+            aria-controls={fieldsPrefix + '-inventory'}
+          >
+            <legend className="sr-only">{t('multi.views')}</legend>
+            {viewOptions.map((option, index) => (
+              <label key={option} className="git-multi-commit-view">
+                <RadioItem
+                  value={option}
+                  checked={view === option}
+                  optionValues={viewOptions}
+                  optionIndex={index}
+                  tabIndex={view === option ? 0 : -1}
+                  onSelectValue={() => onViewChange(option)}
+                />
+                <span>{t(viewLabelKeys[option])}</span>
+                <Badge variant="outline" aria-hidden="true">
+                  {visible[option].length}
+                </Badge>
+              </label>
+            ))}
+          </fieldset>
+        );
+      })()}
       {view === 'pending' && pendingUnits.length > 1 ? (
         <BatchCheckbox
           label={t('multi.batch.all')}
@@ -383,14 +391,11 @@ function BatchCheckbox({
   const count = candidates.filter(({ id }) => selectedIds.has(id)).length;
   return (
     <label className="git-multi-commit-selection">
-      <input
-        type="checkbox"
-        ref={(input) => {
-          if (input) input.indeterminate = count > 0 && count < candidates.length;
-        }}
+      <Checkbox
         checked={count === candidates.length}
+        indeterminate={count > 0 && count < candidates.length}
         disabled={disabled}
-        onChange={(event) => onSelect(candidates, event.target.checked)}
+        onCheckedChange={(checked) => onSelect(candidates, checked)}
       />
       {label}
     </label>
@@ -432,8 +437,7 @@ function UnitAssignmentRow({
     <li className="git-multi-commit-unit">
       <div className="git-multi-commit-unit-heading">
         {view === 'pending' ? (
-          <input
-            type="checkbox"
+          <Checkbox
             className="git-multi-commit-unit-select"
             aria-label={t('multi.batch.unit', {
               path: unit.path,
@@ -442,7 +446,7 @@ function UnitAssignmentRow({
             })}
             checked={selected}
             disabled={disabled}
-            onChange={(event) => onSelect([unit], event.target.checked)}
+            onCheckedChange={(checked) => onSelect([unit], checked)}
           />
         ) : null}
         <code id={field + '-path'}>{unit.path}</code>

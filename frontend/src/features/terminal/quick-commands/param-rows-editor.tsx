@@ -75,7 +75,7 @@ export function QuickCommandParamRowsEditor({
                 placeholder={t('quickCommands.paramDefaultPlaceholder')}
                 className="col-span-3 h-7 font-mono text-xs"
               />
-              <label className="col-span-2 flex items-center justify-end gap-1.5 text-[11px] text-muted-foreground">
+              <label className="col-span-2 flex items-center justify-end gap-1.5 text-2xs text-muted-foreground">
                 <span>{t('quickCommands.paramRequired')}</span>
                 <Switch
                   checked={row.required}

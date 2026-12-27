@@ -116,7 +116,7 @@ export function LocalScanTab({
               <div
                 data-local-scan-root-path="true"
                 title={localScanResult?.rootPath ?? localDirPath}
-                className="text-muted-foreground truncate font-mono text-[11px]"
+                className="text-muted-foreground truncate font-mono text-2xs"
               >
                 {localScanResult?.rootPath ?? localDirPath}
               </div>
@@ -172,10 +172,7 @@ export function LocalScanTab({
                       {t(allLocalSelected ? 'external.deselectAll' : 'external.selectAll')}
                     </span>
                   </label>
-                  <span
-                    data-local-selected-count="true"
-                    className="text-muted-foreground text-[11px]"
-                  >
+                  <span data-local-selected-count="true" className="text-muted-foreground text-2xs">
                     {t('external.selectedCount', {
                       selected: selectedLocalPluginsCount,
                       total: localScanResult.plugins.length,
@@ -256,7 +253,7 @@ export function LocalScanTab({
                               </Badge>
                             ) : null}
                           </div>
-                          <p className="text-muted-foreground line-clamp-2 text-[11px] leading-relaxed">
+                          <p className="text-muted-foreground line-clamp-2 text-2xs leading-relaxed">
                             {item.description}
                           </p>
                         </div>

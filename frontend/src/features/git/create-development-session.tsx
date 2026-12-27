@@ -26,6 +26,7 @@ import {
   type GitCheckoutMode,
 } from '@shared/git/git-workbench';
 import { Input } from '@components/ui/input';
+import { RadioItem } from '@components/ui/radio-group';
 
 interface DevelopmentFormProps {
   projectId: string;
@@ -186,23 +187,29 @@ export function DevelopmentWorktreeForm({
             </label>
           )}
           {!linkedOnly && (
-            <fieldset className="git-checkout-choices" disabled={busy}>
+            <fieldset className="git-checkout-choices" role="radiogroup" disabled={busy}>
               <legend>{t('create.mode')}</legend>
-              <label>
-                <input
-                  type="radio"
-                  name="git-checkout-mode"
+              <label className="flex items-center gap-2 cursor-pointer">
+                <RadioItem
+                  value="linked"
                   checked={mode === 'linked'}
-                  onChange={() => setMode('linked')}
+                  disabled={busy}
+                  optionValues={['linked', 'in_place']}
+                  optionIndex={0}
+                  tabIndex={mode === 'linked' ? 0 : -1}
+                  onSelectValue={() => setMode('linked')}
                 />
                 <span>{t('create.linked')}</span>
               </label>
-              <label>
-                <input
-                  type="radio"
-                  name="git-checkout-mode"
+              <label className="flex items-center gap-2 cursor-pointer">
+                <RadioItem
+                  value="in_place"
                   checked={mode === 'in_place'}
-                  onChange={() => setMode('in_place')}
+                  disabled={busy}
+                  optionValues={['linked', 'in_place']}
+                  optionIndex={1}
+                  tabIndex={mode === 'in_place' ? 0 : -1}
+                  onSelectValue={() => setMode('in_place')}
                 />
                 <span>{t('create.inPlace')}</span>
               </label>

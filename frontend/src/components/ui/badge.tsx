@@ -9,7 +9,7 @@ import type { ComponentProps } from 'react';
 import { cn } from './utils';
 
 const badgeVariants = cva(
-  'inline-flex max-w-full min-w-0 shrink-0 items-center justify-center gap-1.5 rounded-full border px-2 py-1 text-[11px] font-medium leading-none [overflow-wrap:anywhere] transition-colors [&>[data-icon]]:size-3 [&>[data-icon]]:shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+  'inline-flex max-w-full min-w-0 shrink-0 items-center justify-center gap-1.5 rounded-full border px-2 py-1 text-2xs font-medium leading-none [overflow-wrap:anywhere] transition-colors [&>[data-icon]]:size-3 [&>[data-icon]]:shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
   {
     variants: {
       variant: {
