@@ -12,7 +12,6 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
-  Copy,
   Database,
   Download,
   Filter,
@@ -41,6 +40,8 @@ import type { ApiEndpoint, HttpMethod } from '../../shared/types.js';
 import type { StudioMessageKey } from '../i18n.js';
 import type { ApiStudioStoreController, ApiStudioStoreState } from '../store.js';
 import type { HostUiKit } from './ui-types.js';
+import { SidebarHistoryPane } from './sidebar/SidebarHistoryPane.js';
+import { SidebarSchemasPane } from './sidebar/SidebarSchemasPane.js';
 
 interface SidebarProps {
   store: ApiStudioStoreState;
@@ -89,7 +90,10 @@ export function Sidebar({
   const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [pendingDeleteColId, setPendingDeleteColId] = useState<string | null>(null);
-  const [inlinePrompt, setInlinePrompt] = useState<null | { kind: 'folder' | 'collection' | 'schema'; value: string }>(null);
+  const [inlinePrompt, setInlinePrompt] = useState<null | {
+    kind: 'folder' | 'collection' | 'schema';
+    value: string;
+  }>(null);
   const [collapsedCols, setCollapsedCols] = useState<Record<string, boolean>>({});
   const [collapsedFolders, setCollapsedFolders] = useState<Record<string, boolean>>({});
   const [expandedCaseEndpoints, setExpandedCaseEndpoints] = useState<Record<string, boolean>>({});
@@ -128,7 +132,14 @@ export function Sidebar({
       el.scrollTop = 0;
     }
     setScrollTop(0);
-  }, [debouncedSearch, methodFilter, deprecatedFilter, store.sidebarMode, store.projectId, store.activeCollectionId]);
+  }, [
+    debouncedSearch,
+    methodFilter,
+    deprecatedFilter,
+    store.sidebarMode,
+    store.projectId,
+    store.activeCollectionId,
+  ]);
 
   useEffect(() => {
     if (store.sidebarCollapsed) return;
@@ -275,7 +286,8 @@ export function Sidebar({
   const activeTab = store.tabs.find((tab) => tab.tabId === store.activeTabId);
   const activeEndpointId = activeTab?.endpoint.id ?? null;
   const activeCaseId = activeTab?.activeCaseId ?? null;
-  const targetCollectionId = activeCollection?.id ?? activeTab?.collectionId ?? store.collections[0]?.id ?? null;
+  const targetCollectionId =
+    activeCollection?.id ?? activeTab?.collectionId ?? store.collections[0]?.id ?? null;
 
   const resetAllFilters = () => {
     setSearch('');
@@ -311,15 +323,18 @@ export function Sidebar({
     if (row.kind === 'collection') {
       const { collection: col, collapsed: colCollapsed, visibleCount } = row;
       return (
-        <div key={row.key} className="as-virtual-row" style={{ paddingLeft: indentPx }} {...treeItemAria}>
+        <div
+          key={row.key}
+          className="as-virtual-row"
+          style={{ paddingLeft: indentPx }}
+          {...treeItemAria}
+        >
           <div className="as-tree-row">
             <button
               type="button"
               className="as-tree-toggle"
               aria-expanded={!colCollapsed}
-              onClick={() =>
-                setCollapsedCols((prev) => ({ ...prev, [col.id]: !prev[col.id] }))
-              }
+              onClick={() => setCollapsedCols((prev) => ({ ...prev, [col.id]: !prev[col.id] }))}
             >
               {colCollapsed ? (
                 <ChevronRight size={12} aria-hidden="true" />
@@ -387,7 +402,12 @@ export function Sidebar({
     if (row.kind === 'folder') {
       const { collectionId, folder, displayCount, collapsed: fldCollapsed } = row;
       return (
-        <div key={row.key} className="as-virtual-row" style={{ paddingLeft: indentPx }} {...treeItemAria}>
+        <div
+          key={row.key}
+          className="as-virtual-row"
+          style={{ paddingLeft: indentPx }}
+          {...treeItemAria}
+        >
           <div className="as-tree-row">
             <button
               type="button"
@@ -443,7 +463,12 @@ export function Sidebar({
       const { collectionId, endpoint: ep, casesCount, casesExpanded } = row;
       const isDep = Boolean(ep.docMeta?.deprecated);
       return (
-        <div key={row.key} className="as-virtual-row" style={{ paddingLeft: indentPx }} {...treeItemAria}>
+        <div
+          key={row.key}
+          className="as-virtual-row"
+          style={{ paddingLeft: indentPx }}
+          {...treeItemAria}
+        >
           <div className="as-tree-ep-row">
             <button
               type="button"
@@ -454,11 +479,7 @@ export function Sidebar({
               onClick={() => actions.openEndpointTab(collectionId, ep)}
             >
               <span className="as-tree-main">
-                <span
-                  className="as-method-text"
-                  data-method={ep.method}
-                  data-deprecated={isDep}
-                >
+                <span className="as-method-text" data-method={ep.method} data-deprecated={isDep}>
                   {formatShortMethod(ep.method)}
                 </span>
                 <span
@@ -490,7 +511,12 @@ export function Sidebar({
 
     const { collectionId, endpoint: ep, testCase: tc } = row;
     return (
-      <div key={row.key} className="as-virtual-row" style={{ paddingLeft: indentPx }} {...treeItemAria}>
+      <div
+        key={row.key}
+        className="as-virtual-row"
+        style={{ paddingLeft: indentPx }}
+        {...treeItemAria}
+      >
         <div className="as-tree-case-row">
           <button
             type="button"
@@ -594,7 +620,8 @@ export function Sidebar({
             </span>
             {activeCollection && (
               <span className="as-project-count as-tabular">
-                {store.collectionEndpointCounts?.[activeCollection.id] ?? activeCollection.endpoints.length}
+                {store.collectionEndpointCounts?.[activeCollection.id] ??
+                  activeCollection.endpoints.length}
               </span>
             )}
             <ChevronDown size={12} aria-hidden="true" className="as-project-chevron" />
@@ -643,11 +670,7 @@ export function Sidebar({
                       );
                     }
                     return (
-                      <div
-                        key={col.id}
-                        className="as-project-item"
-                        data-active={isActive}
-                      >
+                      <div key={col.id} className="as-project-item" data-active={isActive}>
                         <button
                           type="button"
                           role="menuitemradio"
@@ -689,7 +712,10 @@ export function Sidebar({
                             aria-label={`${t('scopeDefaultsBtn')} ${col.name}`}
                             onClick={() => {
                               setSwitcherOpen(false);
-                              actions.openScopeDefaultsModal({ kind: 'collection', collectionId: col.id });
+                              actions.openScopeDefaultsModal({
+                                kind: 'collection',
+                                collectionId: col.id,
+                              });
                             }}
                           >
                             <SlidersHorizontal size={11} aria-hidden="true" />
@@ -761,8 +787,16 @@ export function Sidebar({
             type="text"
             spellCheck={false}
             value={search}
-            placeholder={store.sidebarMode === 'schemas' ? t('searchSchemasPlaceholder') : t('searchPlaceholder')}
-            aria-label={store.sidebarMode === 'schemas' ? t('searchSchemasPlaceholder') : t('searchPlaceholder')}
+            placeholder={
+              store.sidebarMode === 'schemas'
+                ? t('searchSchemasPlaceholder')
+                : t('searchPlaceholder')
+            }
+            aria-label={
+              store.sidebarMode === 'schemas'
+                ? t('searchSchemasPlaceholder')
+                : t('searchPlaceholder')
+            }
             className="as-sidebar-search-input"
             onChange={(e) => setSearch(e.target.value)}
             onKeyDown={(e) => {
@@ -981,14 +1015,21 @@ export function Sidebar({
       </div>
 
       {inlinePrompt && (
-        <form className="as-sidebar-inline-prompt" onSubmit={(e) => void handleSubmitInlinePrompt(e)}>
+        <form
+          className="as-sidebar-inline-prompt"
+          onSubmit={(e) => void handleSubmitInlinePrompt(e)}
+        >
           <input
             type="text"
             autoFocus
             className="as-sidebar-search-input"
             value={inlinePrompt.value}
             placeholder={
-              inlinePrompt.kind === 'schema' ? t('schemaNamePlaceholder') : inlinePrompt.kind === 'folder' ? t('newFolderPrompt') : t('newCollectionPrompt')
+              inlinePrompt.kind === 'schema'
+                ? t('schemaNamePlaceholder')
+                : inlinePrompt.kind === 'folder'
+                  ? t('newFolderPrompt')
+                  : t('newCollectionPrompt')
             }
             onChange={(e) => setInlinePrompt({ ...inlinePrompt, value: e.target.value })}
             onKeyDown={(e) => {
@@ -1025,15 +1066,12 @@ export function Sidebar({
                 <span>{t('importBtn')}</span>
               </Button>
             </div>
-          ) : activeCollection && activeCollection.endpoints.length === 0 && activeCollection.folders.length === 0 ? (
+          ) : activeCollection &&
+            activeCollection.endpoints.length === 0 &&
+            activeCollection.folders.length === 0 ? (
             <div className="as-sidebar-empty">
               <p className="as-sidebar-empty-text">{t('emptyActiveCollection')}</p>
-              <Button
-                type="button"
-                variant="outline"
-                size="xs"
-                onClick={handleCreateHttp}
-              >
+              <Button type="button" variant="outline" size="xs" onClick={handleCreateHttp}>
                 <Plus size={11} aria-hidden="true" />
                 <span>{t('createMenuHttp')}</span>
               </Button>
@@ -1081,261 +1119,33 @@ export function Sidebar({
               {flatTree.rows.map((row, idx) => renderFlatRow(row, idx))}
             </div>
           )
-        ) : store.sidebarMode === 'schemas' ? (() => {
-          const colId = targetCollectionId ?? '';
-          const allModels = colId ? store.schemasByCollection?.[colId] ?? [] : [];
-          const q = debouncedSearch.trim().toLowerCase();
-          const filtered = q
-            ? allModels.filter(
-                (m) =>
-                  m.name.toLowerCase().includes(q) ||
-                  (m.folderPath ?? '').toLowerCase().includes(q) ||
-                  (m.description ?? '').toLowerCase().includes(q),
-              )
-            : allModels;
-
-          if (!colId || filtered.length === 0) {
-            return (
-              <div className="as-sidebar-empty">
-                <p className="as-sidebar-empty-text">
-                  {q ? t('noMatchingEndpoints') : t('schemaEmptyTitle')}
-                </p>
-                {!q && (
-                  <>
-                    <p className="as-muted-note" style={{ fontSize: 11.5, margin: '0 0 8px' }}>
-                      {t('schemaEmptyHint')}
-                    </p>
-                    {colId && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="xs"
-                        onClick={() => setInlinePrompt({ kind: 'schema', value: '' })}
-                      >
-                        <Plus size={11} aria-hidden="true" />
-                        <span>{t('createNewSchemaMenu')}</span>
-                      </Button>
-                    )}
-                  </>
-                )}
-              </div>
-            );
-          }
-
-          type SchemaRow =
-            | { kind: 'group'; key: string; label: string; count: number }
-            | { kind: 'model'; key: string; model: (typeof filtered)[number] };
-          const rows: SchemaRow[] = [];
-          const grouped = new Map<string, typeof filtered>();
-          for (const m of filtered) {
-            const g = m.folderPath?.trim() || '';
-            const arr = grouped.get(g) ?? [];
-            arr.push(m);
-            grouped.set(g, arr);
-          }
-          const sortedGroups = [...grouped.keys()].sort((a, b) => {
-            if (!a) return 1;
-            if (!b) return -1;
-            return a.localeCompare(b);
-          });
-          for (const g of sortedGroups) {
-            const items = grouped.get(g) ?? [];
-            if (g) {
-              rows.push({ kind: 'group', key: `sg-${g}`, label: g, count: items.length });
-            }
-            for (const m of items) {
-              rows.push({ kind: 'model', key: `sm-${m.id}`, model: m });
-            }
-          }
-
-          const useVirtual = rows.length >= 120;
-          const win = useVirtual
-            ? computeVirtualWindow({
-                totalCount: rows.length,
-                scrollTop,
-                viewportHeight,
-                rowHeight: SIDEBAR_ROW_HEIGHT,
-                overscan: 10,
-              })
-            : { startIndex: 0, endIndex: rows.length, offsetY: 0, totalHeight: rows.length * SIDEBAR_ROW_HEIGHT, virtualized: false };
-          const visibleRows = rows.slice(win.startIndex, win.endIndex);
-
-          const shortTypeLabel = (rt: string): string => {
-            switch (rt) {
-              case 'object': return 'OBJ';
-              case 'array': return 'ARR';
-              case 'string': return 'STR';
-              case 'integer': return 'INT';
-              case 'number': return 'NUM';
-              case 'boolean': return 'BOOL';
-              case 'enum': return 'ENUM';
-              case '$ref': return 'REF';
-              default: return rt.slice(0, 4).toUpperCase();
-            }
-          };
-
-          const renderSchemaRow = (row: SchemaRow) => {
-            if (row.kind === 'group') {
-              return (
-                <div key={row.key} className="as-schema-group-row" style={{ height: SIDEBAR_ROW_HEIGHT }}>
-                  <Folder size={12} aria-hidden="true" style={{ opacity: 0.7 }} />
-                  <span className="as-tree-label">{row.label}</span>
-                  <span className="as-tree-count as-tabular">{row.count}</span>
-                </div>
-              );
-            }
-            const m = row.model;
-            const isSelected = store.activeSchemaTabId === `schema-tab-${m.id}`;
-            return (
-              <div
-                key={row.key}
-                className="as-tree-row as-schema-row"
-                data-active={isSelected}
-                style={useVirtual ? { height: SIDEBAR_ROW_HEIGHT } : undefined}
-              >
-                <button
-                  type="button"
-                  className="as-tree-ep-btn"
-                  title={m.description ? `${m.name} — ${m.description}` : m.name}
-                  onClick={() => void actions.openSchemaTab(colId, m.id)}
-                >
-                  <span className="as-schema-type-pill font-mono" data-type={m.rootType}>
-                    {shortTypeLabel(m.rootType)}
-                  </span>
-                  <span className="as-tree-label font-mono">{m.name}</span>
-                </button>
-                <div className="as-schema-row-actions">
-                  <button
-                    type="button"
-                    className="as-icon-btn"
-                    title={t('schemaDuplicateBtn')}
-                    aria-label={t('schemaDuplicateBtn')}
-                    onClick={(ev) => {
-                      ev.stopPropagation();
-                      void actions.duplicateSchema(colId, m.id);
-                    }}
-                  >
-                    <Copy size={11} aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    className="as-icon-btn"
-                    title={t('delete')}
-                    aria-label={t('delete')}
-                    onClick={(ev) => {
-                      ev.stopPropagation();
-                      void actions.deleteSchema(colId, m.id);
-                    }}
-                  >
-                    <Trash2 size={11} aria-hidden="true" />
-                  </button>
-                </div>
-              </div>
-            );
-          };
-
-          if (useVirtual) {
-            return (
-              <div style={{ position: 'relative', height: win.totalHeight }} role="tree">
-                <div style={{ transform: `translateY(${win.offsetY}px)` }}>
-                  {visibleRows.map(renderSchemaRow)}
-                </div>
-              </div>
-            );
-          }
-          return (
-            <div className="as-schema-list" role="tree">
-              {visibleRows.map(renderSchemaRow)}
-            </div>
-          );
-        })() : store.history.length === 0 ? (
-          <div style={{ padding: '16px 8px', color: 'var(--ui-muted-foreground)', fontSize: 11.5 }}>
-            {t('emptyHistory')}
-          </div>
-        ) : (() => {
-          const filteredHistory = store.history.filter(
-            (h) =>
-              (methodFilter === 'ALL' || h.method === methodFilter) &&
-              (!keyword ||
-                h.url.toLowerCase().includes(keyword) ||
-                (h.endpointName ?? '').toLowerCase().includes(keyword)),
-          );
-          if ((keyword || methodFilter !== 'ALL') && filteredHistory.length === 0) {
-            return (
-              <div className="as-sidebar-empty">
-                <p className="as-sidebar-empty-text">{t('noMatchingEndpoints')}</p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  onClick={() => {
-                    resetAllFilters();
-                    searchInputRef.current?.focus();
-                  }}
-                >
-                  <span>{t('sidebarFilterReset')}</span>
-                </Button>
-              </div>
-            );
-          }
-          return (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', paddingBottom: 2 }}>
-                <button
-                  type="button"
-                  className="as-icon-btn"
-                  onClick={() => void actions.clearHistory()}
-                  title={t('clearHistory')}
-                >
-                  <Trash2 size={11} aria-hidden="true" />
-                  <span>{t('clearHistory')}</span>
-                </button>
-              </div>
-              {filteredHistory.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className="as-tree-row as-tree-item-btn"
-                  onClick={() =>
-                    actions.openScratchTab({
-                      name: item.endpointName || `${item.method} ${item.url}`,
-                      method: item.requestSnapshot.method,
-                      url: item.requestSnapshot.url,
-                      headers: item.requestSnapshot.headers,
-                      ...(item.requestSnapshot.pathParams
-                        ? { pathParams: item.requestSnapshot.pathParams }
-                        : {}),
-                      params: item.requestSnapshot.params,
-                      body: item.requestSnapshot.body,
-                    })
-                  }
-                >
-                  <span className="as-tree-main">
-                    <span className="as-method-text" data-method={item.method}>
-                      {formatShortMethod(item.method)}
-                    </span>
-                    <span className="as-tree-label" title={item.url}>
-                      {item.endpointName || item.url}
-                    </span>
-                  </span>
-                  <span
-                    style={{
-                      fontSize: 10.5,
-                      fontFamily: 'var(--font-mono, monospace)',
-                      fontVariantNumeric: 'tabular-nums',
-                      color: item.ok
-                        ? 'var(--ui-success, #15803d)'
-                        : 'var(--ui-destructive, #b91c1c)',
-                      flexShrink: 0,
-                    }}
-                  >
-                    {item.status ?? 'ERR'}
-                  </span>
-                </button>
-              ))}
-            </div>
-          );
-        })()}
+        ) : store.sidebarMode === 'schemas' ? (
+          <SidebarSchemasPane
+            store={store}
+            actions={actions}
+            ui={ui}
+            t={t}
+            targetCollectionId={targetCollectionId}
+            debouncedSearch={debouncedSearch}
+            scrollTop={scrollTop}
+            viewportHeight={viewportHeight}
+            onStartNewSchema={() => setInlinePrompt({ kind: 'schema', value: '' })}
+          />
+        ) : (
+          <SidebarHistoryPane
+            store={store}
+            actions={actions}
+            ui={ui}
+            t={t}
+            methodFilter={methodFilter}
+            keyword={keyword}
+            formatShortMethod={formatShortMethod}
+            onResetFilters={() => {
+              resetAllFilters();
+              searchInputRef.current?.focus();
+            }}
+          />
+        )}
       </div>
 
       <div className="as-sidebar-footer">
@@ -1349,7 +1159,12 @@ export function Sidebar({
               'schemas',
               'history',
             ];
-            if (e.key === 'ArrowRight' || e.key === 'ArrowLeft' || e.key === 'Home' || e.key === 'End') {
+            if (
+              e.key === 'ArrowRight' ||
+              e.key === 'ArrowLeft' ||
+              e.key === 'Home' ||
+              e.key === 'End'
+            ) {
               e.preventDefault();
               const curIdx = modes.indexOf(store.sidebarMode);
               const nextIdx =
@@ -1390,7 +1205,8 @@ export function Sidebar({
             <Box size={11} aria-hidden="true" />
             <span>
               {t('sidebarSchemasTab')}
-              {targetCollectionId && (store.schemasByCollection?.[targetCollectionId]?.length ?? 0) > 0
+              {targetCollectionId &&
+              (store.schemasByCollection?.[targetCollectionId]?.length ?? 0) > 0
                 ? ` (${store.schemasByCollection?.[targetCollectionId]!.length})`
                 : ''}
             </span>
