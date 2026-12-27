@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative } from 'node:path';
-import { parseDocument, stringify } from 'yaml';
+import { parseAllDocuments, stringify } from 'yaml';
 import { z } from 'zod';
 import {
   AST_RULE_BLAST_RADIUS_WARNING_THRESHOLD,
@@ -50,6 +50,7 @@ interface CommandResult {
   readonly stdout: string;
   readonly stderr: string;
   readonly timedOut: boolean;
+  readonly stdoutTruncated: boolean;
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -60,7 +61,11 @@ export function buildAstRuleYamlFromBeforeAfter(input: AstRulePreviewRequest): s
   const validated = astRulePreviewRequestSchema.parse(input);
   const override = validated.yamlOverride?.trim();
   if (override) {
-    const doc = parseDocument(override);
+    const docs = parseAllDocuments(override);
+    const [doc] = docs;
+    if (docs.length !== 1 || !doc) {
+      throw new AppError('AST_RULES_CONFIG_INVALID', 'YAML 规则仅支持单个文档。', 400);
+    }
     if (doc.errors.length > 0) {
       throw new AppError(
         'AST_RULES_CONFIG_INVALID',
@@ -71,6 +76,13 @@ export function buildAstRuleYamlFromBeforeAfter(input: AstRulePreviewRequest): s
     const parsed: unknown = doc.toJS();
     if (!isPlainObject(parsed)) {
       throw new AppError('AST_RULES_CONFIG_INVALID', 'YAML 规则根节点必须为映射对象。', 400);
+    }
+    if (typeof parsed.id === 'string' && parsed.id.trim() !== validated.id) {
+      throw new AppError(
+        'AST_RULES_CONFIG_INVALID',
+        `YAML 规则 id（${parsed.id.trim()}）必须与请求规则 ID（${validated.id}）一致。`,
+        400,
+      );
     }
     return override;
   }
@@ -117,11 +129,31 @@ function runAstGrepCommand(
     const stderrChunks: Buffer[] = [];
     let stdoutBytes = 0;
     let stderrBytes = 0;
+    let stdoutTruncated = false;
     let settled = false;
     let timedOut = false;
 
+    let killTimer: ReturnType<typeof setTimeout> | null = null;
+    const terminateChild = () => {
+      child.kill('SIGTERM');
+      if (!killTimer) {
+        killTimer = setTimeout(() => {
+          try {
+            child.kill('SIGKILL');
+          } catch {
+            // Child already exited.
+          }
+        }, 1500);
+        killTimer.unref?.();
+      }
+    };
+
     const cleanup = () => {
       clearTimeout(timer);
+      if (killTimer) {
+        clearTimeout(killTimer);
+        killTimer = null;
+      }
       signal?.removeEventListener('abort', onAbort);
     };
 
@@ -129,20 +161,26 @@ function runAstGrepCommand(
       if (settled) return;
       settled = true;
       cleanup();
-      child.kill('SIGTERM');
+      terminateChild();
       rejectPromise(new AppError('ABORTED', '规则预览已取消。', 499));
     };
 
     const timer = setTimeout(() => {
       if (settled) return;
       timedOut = true;
-      child.kill('SIGTERM');
+      terminateChild();
     }, timeoutMs);
 
     signal?.addEventListener('abort', onAbort, { once: true });
 
     child.stdout.on('data', (chunk: Buffer) => {
-      if (stdoutBytes >= MAX_PROCESS_BUFFER_BYTES) return;
+      if (stdoutBytes >= MAX_PROCESS_BUFFER_BYTES) {
+        stdoutTruncated = true;
+        return;
+      }
+      if (stdoutBytes + chunk.length > MAX_PROCESS_BUFFER_BYTES) {
+        stdoutTruncated = true;
+      }
       const slice =
         stdoutBytes + chunk.length > MAX_PROCESS_BUFFER_BYTES
           ? chunk.subarray(0, MAX_PROCESS_BUFFER_BYTES - stdoutBytes)
@@ -166,7 +204,7 @@ function runAstGrepCommand(
       settled = true;
       cleanup();
       rejectPromise(
-        new AppError('AST_RULES_EXEC_FAILED', `无法执行内置 ast-grep：${error.message}`, 500),
+        new AppError('AST_RULES_EXEC_FAILED', '无法执行内置 ast-grep 二进制文件。', 500),
       );
     });
 
@@ -179,14 +217,20 @@ function runAstGrepCommand(
         stdout: Buffer.concat(stdoutChunks).toString('utf8'),
         stderr: Buffer.concat(stderrChunks).toString('utf8'),
         timedOut,
+        stdoutTruncated,
       });
     });
   });
 }
 
 function formatRelativeMatchPath(projectRoot: string, rawFile: string): string {
-  const rel = isAbsolute(rawFile) ? relative(projectRoot, rawFile) : rawFile;
-  return rel.replaceAll('\\', '/').replace(/^\.\//u, '');
+  const rel = (isAbsolute(rawFile) ? relative(projectRoot, rawFile) : rawFile)
+    .replaceAll('\\', '/')
+    .replace(/^\.\//u, '');
+  if (rel === '..' || rel.startsWith('../')) {
+    return rel.split('/').pop() ?? 'external-file';
+  }
+  return rel;
 }
 
 function truncateText(text: string, maxChars: number): string {
@@ -196,12 +240,25 @@ function truncateText(text: string, maxChars: number): string {
 function parseBlastRadiusMatches(
   projectRoot: string,
   stdout: string,
+  stdoutTruncated: boolean,
 ): { count: number; samples: AstRuleBlastRadiusMatch[] } {
+  if (stdoutTruncated) {
+    throw new AppError(
+      'AST_RULES_OUTPUT_TRUNCATED',
+      '规则匹配范围过大，扫描输出超过 8 MB 上限，请缩小匹配模式后重试。',
+      413,
+    );
+  }
   const trimmed = stdout.trim();
   if (!trimmed) {
     return { count: 0, samples: [] };
   }
-  const parsedJson: unknown = JSON.parse(trimmed);
+  let parsedJson: unknown;
+  try {
+    parsedJson = JSON.parse(trimmed);
+  } catch {
+    throw new AppError('AST_RULES_EXEC_FAILED', '无法解析 ast-grep 扫描结果。', 500);
+  }
   const matches = blastRadiusOutputSchema.parse(parsedJson);
   const samples: AstRuleBlastRadiusMatch[] = matches.slice(0, MAX_SAMPLE_MATCHES).map((item) => {
     const rawSnippet = (item.lines ?? item.text ?? '').trim();
@@ -287,7 +344,11 @@ export async function previewAstRule(
     }
 
     if (scanResult.exitCode === 0 || scanResult.stdout.trim().startsWith('[')) {
-      const parsed = parseBlastRadiusMatches(projectRoot, scanResult.stdout);
+      const parsed = parseBlastRadiusMatches(
+        projectRoot,
+        scanResult.stdout,
+        scanResult.stdoutTruncated,
+      );
       blastRadiusCount = parsed.count;
       sampleMatches = parsed.samples;
     } else if (scanResult.stderr.trim()) {

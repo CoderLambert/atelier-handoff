@@ -62,6 +62,9 @@ test('astRulePreferencesRepository supports CRUD, boolean conversion, and projec
     const conn = openWorkbenchDatabase(join(dir, 'test.sqlite'));
     try {
       for (const migration of conn.migrations) migration.apply();
+      const insertProject = conn.db.prepare('INSERT INTO projects (id, data) VALUES (?, ?)');
+      insertProject.run('proj-a', JSON.stringify({ id: 'proj-a', path: join(dir, 'a') }));
+      insertProject.run('proj-b', JSON.stringify({ id: 'proj-b', path: join(dir, 'b') }));
       const repo = conn.repos.astRulePreferences;
 
       assert.deepEqual(repo.listByProject('proj-a'), []);
@@ -105,6 +108,10 @@ test('astRulePreferencesRepository supports CRUD, boolean conversion, and projec
       assert.equal(repo.remove('proj-a', 'no-console-log'), false);
       assert.equal(repo.get('proj-a', 'no-console-log'), null);
       assert.equal(repo.get('proj-b', 'no-console-log')?.enabled, false);
+
+      // Deleting parent project cascades to ast_rule_preferences
+      conn.db.prepare('DELETE FROM projects WHERE id = ?').run('proj-b');
+      assert.deepEqual(repo.listByProject('proj-b'), []);
     } finally {
       conn.db.close();
     }
@@ -143,7 +150,7 @@ test('buildAstRuleYamlFromBeforeAfter emits deterministic and ai-assisted YAML a
   const overrideYaml = 'id: custom-rule\nlanguage: typescript\nrule:\n  pattern: oldFn()\n';
   assert.equal(
     buildAstRuleYamlFromBeforeAfter({
-      id: 'ignored-id',
+      id: 'custom-rule',
       language: 'typescript',
       severity: 'warning',
       message: 'msg',
@@ -153,6 +160,34 @@ test('buildAstRuleYamlFromBeforeAfter emits deterministic and ai-assisted YAML a
       yamlOverride: overrideYaml,
     }),
     overrideYaml.trim(),
+  );
+
+  // Mismatched id in yamlOverride must be rejected
+  assert.throws(() =>
+    buildAstRuleYamlFromBeforeAfter({
+      id: 'different-id',
+      language: 'typescript',
+      severity: 'warning',
+      message: 'msg',
+      beforeCode: 'foo()',
+      validExamples: [],
+      invalidExamples: [],
+      yamlOverride: overrideYaml,
+    }),
+  );
+
+  // Multi-document YAML override must be rejected
+  assert.throws(() =>
+    buildAstRuleYamlFromBeforeAfter({
+      id: 'custom-rule',
+      language: 'typescript',
+      severity: 'warning',
+      message: 'msg',
+      beforeCode: 'foo()',
+      validExamples: [],
+      invalidExamples: [],
+      yamlOverride: `${overrideYaml}---\nid: second-rule\n`,
+    }),
   );
 
   assert.throws(() =>
@@ -208,6 +243,9 @@ test('AST rules HTTP routes handle preferences CRUD, invalid ruleId 400, and pre
     const dbDir = join(dir, 'db');
     await writeFile(join(dir, 'placeholder.ts'), 'const x = 1;\n', 'utf8');
     const store = new Store(dbDir);
+    store.db
+      .prepare('INSERT INTO projects (id, data) VALUES (?, ?)')
+      .run('proj-1', JSON.stringify({ id: 'proj-1', path: dir }));
     const handler = createAstRulesRoutes({
       resolveProjectRoot: (id) => (id === 'proj-1' ? dir : null),
       isShuttingDown: () => false,

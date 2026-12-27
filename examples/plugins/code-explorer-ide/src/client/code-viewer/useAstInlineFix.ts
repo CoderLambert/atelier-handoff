@@ -15,7 +15,7 @@ import type { PluginMessageKey } from '../i18n';
 import { streamAstInlineFix } from '../runtime/ast-fix-client';
 import type { CodeExplorerActions } from '../types';
 
-function lineColToOffset(text: string, line: number, character: number): number {
+export function lineColToOffset(text: string, line: number, character: number): number {
   const targetLine = Math.max(1, Math.trunc(line));
   const targetCol = Math.max(1, Math.trunc(character));
   let currentLine = 1;
@@ -28,7 +28,11 @@ function lineColToOffset(text: string, line: number, character: number): number 
     currentLine += 1;
   }
 
-  return Math.min(text.length, offset + (targetCol - 1));
+  const nl = text.indexOf('\n', offset);
+  const rawLineEnd = nl === -1 ? text.length : nl;
+  const lineEnd =
+    rawLineEnd > offset && text[rawLineEnd - 1] === '\r' ? rawLineEnd - 1 : rawLineEnd;
+  return Math.min(lineEnd, offset + (targetCol - 1));
 }
 
 function applyLspTextEdits(content: string, edits: readonly LspTextEdit[]): string {
@@ -81,6 +85,7 @@ export function useAstInlineFix({
   const filePathRef = useRef(filePath);
   filePathRef.current = filePath;
   const docVersionsRef = useRef<Map<string, { version: number; lastContent: string }>>(new Map());
+  const pendingTriggerRef = useRef<ActiveFixContext | null>(null);
 
   const getDocumentVersion = useCallback((path: string, currentContent: string): number => {
     const existing = docVersionsRef.current.get(path);
@@ -128,7 +133,11 @@ export function useAstInlineFix({
       const controller = new AbortController();
       abortRef.current = controller;
 
-      const currentText = targetPath === filePathRef.current ? contentRef.current : '';
+      if (targetPath !== filePathRef.current || contentRef.current.length === 0) {
+        pendingTriggerRef.current = { filePath: targetPath, diagnostic };
+        return;
+      }
+      const currentText = contentRef.current;
       const documentVersion = getDocumentVersion(targetPath, currentText);
       activeContextRef.current = { filePath: targetPath, diagnostic };
 
@@ -181,9 +190,24 @@ export function useAstInlineFix({
   useEffect(() => {
     return actions.subscribeAiInlineFix((req) => {
       if (projectId && req.projectId && req.projectId !== projectId) return;
+      if (req.filePath !== filePathRef.current || contentRef.current.length === 0) {
+        pendingTriggerRef.current = { filePath: req.filePath, diagnostic: req.diagnostic };
+        return;
+      }
+      pendingTriggerRef.current = null;
       void runStream(req.filePath, req.diagnostic, { refineRound: 0 });
     });
   }, [actions, projectId, runStream]);
+
+  // Flush deferred cross-file AI Fix trigger once the target tab's buffer is loaded
+  useEffect(() => {
+    const pending = pendingTriggerRef.current;
+    if (!pending) return;
+    if (filePath === pending.filePath && content.length > 0) {
+      pendingTriggerRef.current = null;
+      void runStream(pending.filePath, pending.diagnostic, { refineRound: 0 });
+    }
+  }, [content, filePath, runStream]);
 
   // Clear preview if user switches to a different file than the active fix context
   useEffect(() => {
@@ -197,13 +221,16 @@ export function useAstInlineFix({
   const onAcceptInlineDiff = useCallback(() => {
     const ctx = activeContextRef.current;
     if (!ctx || !inlineDiffPreview || inlineDiffPreview.edits.length === 0) return;
+    if (inlineDiffPreview.conflict) return;
     if (ctx.filePath !== filePathRef.current) return;
+    const currentVersion = getDocumentVersion(ctx.filePath, contentRef.current);
+    if (currentVersion !== inlineDiffPreview.documentVersion) return;
     const nextContent = applyLspTextEdits(contentRef.current, inlineDiffPreview.edits);
     onApplyContent(ctx.filePath, nextContent);
     cancelActiveStream();
     activeContextRef.current = null;
     setInlineDiffPreview(null);
-  }, [cancelActiveStream, inlineDiffPreview, onApplyContent]);
+  }, [cancelActiveStream, getDocumentVersion, inlineDiffPreview, onApplyContent]);
 
   const onRejectInlineDiff = useCallback(() => {
     cancelActiveStream();
@@ -215,14 +242,14 @@ export function useAstInlineFix({
     (instruction: string) => {
       const ctx = activeContextRef.current;
       const trimmed = instruction.trim();
-      if (!ctx || !trimmed) return;
+      if (!ctx || !trimmed || !inlineDiffPreview || inlineDiffPreview.refineRound >= 1) return;
       void runStream(ctx.filePath, ctx.diagnostic, {
         refineRound: 1,
         refineInstruction: trimmed,
-        previousProposal: inlineDiffPreview?.previewAfter,
+        previousProposal: inlineDiffPreview.previewAfter,
       });
     },
-    [inlineDiffPreview?.previewAfter, runStream],
+    [inlineDiffPreview, runStream],
   );
 
   const onRegenerateInlineDiff = useCallback(() => {

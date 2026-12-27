@@ -128,8 +128,17 @@ export function createAstRulesRoutes(deps: AstRulesRoutesDependencies): RouteHan
       const projectRoot = assertActiveProject('服务正在关闭，暂不允许执行 AST 规则预览。');
       const rawBody = await body(req);
       const request = astRulePreviewRequestSchema.parse(rawBody);
-      const payload = await previewAstRule({ projectRoot, request });
-      return json(res, payload);
+      const controller = new AbortController();
+      const onClose = () => {
+        if (!res.writableEnded) controller.abort();
+      };
+      res.on('close', onClose);
+      try {
+        const payload = await previewAstRule({ projectRoot, request, signal: controller.signal });
+        return json(res, payload);
+      } finally {
+        res.off('close', onClose);
+      }
     }
 
     return false;

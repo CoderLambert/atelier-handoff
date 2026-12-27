@@ -3,7 +3,7 @@
  * @implementation 消费项目级共享诊断、多标签编辑器内容与引用结果 Store，以 embedded 模式复用 ProblemsDrawer，并按需挂载 AstRulesModal 与触发 ai-assisted 行内 AI 修复。
  * @updated 2026-12-27T11:12:00-08:00
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LspDiagnostic, LspLocation, PluginSlotRenderProps } from '@atelier/plugin-sdk';
 import { AstRulesModal } from './ast-rules/AstRulesModal';
 import { ProblemsDrawer } from './ProblemsDrawer';
@@ -19,13 +19,15 @@ export function ProblemsPanelSlot({ projectId, actions }: ProblemsPanelSlotProps
   const editorTabs = actions.useEditorTabs(projectId);
   const referencesPanel = actions.useReferencesPanel(projectId);
   const [astRulesOpen, setAstRulesOpen] = useState(false);
-  const [aiAssistedRuleIds, setAiAssistedRuleIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [aiAssistedRuleIds, setAiAssistedRuleIds] = useState<ReadonlySet<string> | null>(null);
+  const pendingFixTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     if (!projectId) {
-      setAiAssistedRuleIds(new Set());
+      setAiAssistedRuleIds(null);
       return;
     }
+    setAiAssistedRuleIds(null);
     const controller = new AbortController();
     fetchAstRulesCatalog(projectId, controller.signal)
       .then((catalog) => {
@@ -68,11 +70,24 @@ export function ProblemsPanelSlot({ projectId, actions }: ProblemsPanelSlotProps
     [actions, projectId],
   );
 
+  useEffect(() => {
+    return () => {
+      if (pendingFixTimerRef.current !== null) {
+        clearTimeout(pendingFixTimerRef.current);
+        pendingFixTimerRef.current = null;
+      }
+    };
+  }, []);
+
   const handleRequestAiInlineFix = useCallback(
     (filePath: string, diagnostic: LspDiagnostic) => {
       actions.openFileSurface(filePath, diagnostic.line, diagnostic.column, projectId);
+      if (pendingFixTimerRef.current !== null) {
+        clearTimeout(pendingFixTimerRef.current);
+      }
       // Defer slightly when switching tabs so CodeViewerSurface is mounted and subscribed.
-      setTimeout(() => {
+      pendingFixTimerRef.current = setTimeout(() => {
+        pendingFixTimerRef.current = null;
         actions.requestAiInlineFix(projectId, filePath, diagnostic);
       }, 0);
     },

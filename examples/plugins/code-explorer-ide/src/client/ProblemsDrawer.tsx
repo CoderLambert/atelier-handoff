@@ -20,7 +20,7 @@ export interface ProblemsDrawerProps {
   readonly currentFilePath: string;
   readonly referencesState: ReferencesQueryState | null;
   readonly tabContentByPath?: ReadonlyMap<string, string>;
-  readonly aiAssistedRuleIds?: ReadonlySet<string>;
+  readonly aiAssistedRuleIds?: ReadonlySet<string> | null;
   readonly onSelectDiagnostic: (diagnostic: LspDiagnostic) => void;
   readonly onSelectReference: (location: LspLocation) => void;
   readonly onRequestAiInlineFix?: (filePath: string, diagnostic: LspDiagnostic) => void;
@@ -337,9 +337,7 @@ export function ProblemsDrawer({
                     const canAiFix =
                       Boolean(onRequestAiInlineFix) &&
                       isAstGrep &&
-                      (!aiAssistedRuleIds ||
-                        aiAssistedRuleIds.size === 0 ||
-                        (ruleCode ? aiAssistedRuleIds.has(ruleCode) : true));
+                      Boolean(aiAssistedRuleIds && ruleCode && aiAssistedRuleIds.has(ruleCode));
                     return (
                       <div
                         key={`${item.path}:${item.line}:${item.column}:${idx}`}

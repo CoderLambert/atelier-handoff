@@ -3,8 +3,8 @@
  * @implementation 复用 CustomLspModal 语义化模态壳与 --ui-* 主题令牌，提供两个标签页：项目规则与本地 SQLite 偏好开关、无 $VAR 令牌点击器的极简 Before/After 造规则预览（含 Blast Radius 预警）。
  * @updated 2026-12-27T11:10:00-08:00
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Check, Copy, Play, RefreshCw, Sparkles, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Play, RefreshCw, Sparkles, X } from 'lucide-react';
 import type {
   AstRulePreference,
   AstRulePreviewResponse,
@@ -12,15 +12,14 @@ import type {
 } from '@atelier/plugin-sdk';
 import { usePluginI18n } from '../i18n';
 import {
-  AST_RULES_BLAST_RADIUS_THRESHOLD,
   fetchAstRulePreferences,
   fetchAstRulesCatalog,
   previewAstRule,
   upsertAstRulePreference,
 } from '../runtime/ast-fix-client';
 import { copyText, PLUGIN_ID } from '../types';
+import { AstRuleBuilderTab } from './AstRuleBuilderTab';
 import {
-  AST_RULE_LANGUAGES,
   createEmptyRuleBuilderDraft,
   mergeRulesWithPreferences,
   validateAstRuleBuilderInput,
@@ -46,7 +45,7 @@ export function AstRulesModal({ projectId, onClose }: AstRulesModalProps) {
   const [rules, setRules] = useState<readonly AstRuleSummary[]>([]);
   const [preferences, setPreferences] = useState<readonly AstRulePreference[]>([]);
   const [noteDrafts, setNoteDrafts] = useState<Readonly<Record<string, string>>>({});
-  const [savingRuleId, setSavingRuleId] = useState<string | null>(null);
+  const [savingRuleIds, setSavingRuleIds] = useState<ReadonlySet<string>>(() => new Set());
   const [saveError, setSaveError] = useState('');
 
   // Tab 2: Before / After Rule Builder
@@ -55,6 +54,23 @@ export function AstRulesModal({ projectId, onClose }: AstRulesModalProps) {
   const [previewing, setPreviewing] = useState(false);
   const [previewResult, setPreviewResult] = useState<AstRulePreviewResponse | null>(null);
   const [copiedYaml, setCopiedYaml] = useState(false);
+  const mountedRef = useRef(true);
+  const loadAbortRef = useRef<AbortController | null>(null);
+  const previewAbortRef = useRef<AbortController | null>(null);
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      loadAbortRef.current?.abort();
+      previewAbortRef.current?.abort();
+      if (copiedTimerRef.current !== null) {
+        clearTimeout(copiedTimerRef.current);
+        copiedTimerRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const onKey = (ev: globalThis.KeyboardEvent) => {
@@ -69,13 +85,17 @@ export function AstRulesModal({ projectId, onClose }: AstRulesModalProps) {
 
   const loadRulesAndPrefs = useCallback(async () => {
     if (!projectId) return;
+    loadAbortRef.current?.abort();
+    const controller = new AbortController();
+    loadAbortRef.current = controller;
     setLoading(true);
     setLoadError('');
     try {
       const [catalogRes, prefsRes] = await Promise.all([
-        fetchAstRulesCatalog(projectId),
-        fetchAstRulePreferences(projectId),
+        fetchAstRulesCatalog(projectId, controller.signal),
+        fetchAstRulePreferences(projectId, controller.signal),
       ]);
+      if (controller.signal.aborted || !mountedRef.current) return;
       setConfigSource(catalogRes.configSource);
       setRules(catalogRes.rules);
       setPreferences(prefsRes.preferences);
@@ -85,9 +105,12 @@ export function AstRulesModal({ projectId, onClose }: AstRulesModalProps) {
       }
       setNoteDrafts(nextNotes);
     } catch (err) {
+      if (controller.signal.aborted || !mountedRef.current) return;
       setLoadError(err instanceof Error ? err.message : t('astRules.loadFailed'));
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted && mountedRef.current) {
+        setLoading(false);
+      }
     }
   }, [projectId, t]);
 
@@ -103,13 +126,18 @@ export function AstRulesModal({ projectId, onClose }: AstRulesModalProps) {
   const persistPreference = useCallback(
     async (ruleId: string, enabled: boolean, localNote: string) => {
       if (!projectId) return;
-      setSavingRuleId(ruleId);
+      setSavingRuleIds((prev) => {
+        const next = new Set(prev);
+        next.add(ruleId);
+        return next;
+      });
       setSaveError('');
       try {
         const updated = await upsertAstRulePreference(projectId, ruleId, {
           enabled,
           localNote,
         });
+        if (!mountedRef.current) return;
         setPreferences((prev) => {
           const idx = prev.findIndex((p) => p.ruleId === updated.ruleId);
           if (idx === -1) return [...prev, updated];
@@ -118,9 +146,16 @@ export function AstRulesModal({ projectId, onClose }: AstRulesModalProps) {
           return copy;
         });
       } catch (err) {
+        if (!mountedRef.current) return;
         setSaveError(err instanceof Error ? err.message : t('astRules.saveFailed'));
       } finally {
-        setSavingRuleId(null);
+        if (mountedRef.current) {
+          setSavingRuleIds((prev) => {
+            const next = new Set(prev);
+            next.delete(ruleId);
+            return next;
+          });
+        }
       }
     },
     [projectId, t],
@@ -139,16 +174,23 @@ export function AstRulesModal({ projectId, onClose }: AstRulesModalProps) {
       return;
     }
 
+    previewAbortRef.current?.abort();
+    const controller = new AbortController();
+    previewAbortRef.current = controller;
     setBuilderError('');
     setPreviewing(true);
     setCopiedYaml(false);
     try {
-      const res = await previewAstRule(projectId, validation.payload);
+      const res = await previewAstRule(projectId, validation.payload, controller.signal);
+      if (controller.signal.aborted || !mountedRef.current) return;
       setPreviewResult(res);
     } catch (err) {
+      if (controller.signal.aborted || !mountedRef.current) return;
       setBuilderError(err instanceof Error ? err.message : t('astRules.previewFailed'));
     } finally {
-      setPreviewing(false);
+      if (!controller.signal.aborted && mountedRef.current) {
+        setPreviewing(false);
+      }
     }
   }, [draft, previewing, projectId, t]);
 
@@ -156,8 +198,13 @@ export function AstRulesModal({ projectId, onClose }: AstRulesModalProps) {
     if (!previewResult?.yaml) return;
     try {
       await copyText(previewResult.yaml);
+      if (!mountedRef.current) return;
       setCopiedYaml(true);
-      setTimeout(() => setCopiedYaml(false), 1600);
+      if (copiedTimerRef.current !== null) clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = setTimeout(() => {
+        copiedTimerRef.current = null;
+        if (mountedRef.current) setCopiedYaml(false);
+      }, 1600);
     } catch {
       // Clipboard may be blocked in restricted contexts.
     }
@@ -195,7 +242,17 @@ export function AstRulesModal({ projectId, onClose }: AstRulesModalProps) {
         </div>
 
         <div className="ce-modal-toolbar">
-          <div className="ce-ext-scope-bar" role="tablist" aria-label={t('astRules.tabsAria')}>
+          <div
+            className="ce-ext-scope-bar"
+            role="tablist"
+            aria-label={t('astRules.tabsAria')}
+            onKeyDown={(ev) => {
+              if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') {
+                ev.preventDefault();
+                setActiveTab((prev) => (prev === 'rules' ? 'builder' : 'rules'));
+              }
+            }}
+          >
             <button
               type="button"
               role="tab"
@@ -260,7 +317,7 @@ export function AstRulesModal({ projectId, onClose }: AstRulesModalProps) {
                 <div className="ce-ast-rules-list">
                   {mergedRules.map(({ rule, enabled, localNote }) => {
                     const noteValue = noteDrafts[rule.id] ?? localNote;
-                    const isSaving = savingRuleId === rule.id;
+                    const isSaving = savingRuleIds.has(rule.id);
                     return (
                       <div key={rule.id} className="ce-ast-rule-card" data-enabled={enabled}>
                         <div className="ce-ast-rule-head">
@@ -336,208 +393,15 @@ export function AstRulesModal({ projectId, onClose }: AstRulesModalProps) {
               )}
             </>
           ) : (
-            <>
-              <p className="ce-ast-caption">{t('astRules.builderCaption')}</p>
-
-              <div className="ce-modal-grid">
-                <label className="ce-modal-field">
-                  <span className="ce-modal-label">{t('astRules.fieldId')}</span>
-                  <input
-                    type="text"
-                    className="ce-input"
-                    spellCheck={false}
-                    placeholder="no-raw-eval"
-                    value={draft.id}
-                    onChange={(ev) => setDraft((prev) => ({ ...prev, id: ev.target.value }))}
-                  />
-                </label>
-
-                <div className="ce-modal-field">
-                  <span className="ce-modal-label">{t('astRules.fieldLanguage')}</span>
-                  <div
-                    className="ce-ast-pills"
-                    role="radiogroup"
-                    aria-label={t('astRules.fieldLanguage')}
-                  >
-                    {AST_RULE_LANGUAGES.map((lang) => {
-                      const active = draft.language === lang;
-                      return (
-                        <button
-                          key={lang}
-                          type="button"
-                          role="radio"
-                          aria-checked={active}
-                          className={`ce-ast-pill${active ? ' is-active' : ''}`}
-                          onClick={() => setDraft((prev) => ({ ...prev, language: lang }))}
-                        >
-                          {lang}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="ce-modal-field">
-                  <span className="ce-modal-label">{t('astRules.fieldSeverity')}</span>
-                  <div
-                    className="ce-ast-pills"
-                    role="radiogroup"
-                    aria-label={t('astRules.fieldSeverity')}
-                  >
-                    {(['warning', 'error'] as const).map((sev) => {
-                      const active = draft.severity === sev;
-                      return (
-                        <button
-                          key={sev}
-                          type="button"
-                          role="radio"
-                          aria-checked={active}
-                          className={`ce-ast-pill${active ? ' is-active' : ''}`}
-                          onClick={() => setDraft((prev) => ({ ...prev, severity: sev }))}
-                        >
-                          {sev}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <label className="ce-modal-field">
-                  <span className="ce-modal-label">{t('astRules.fieldMessage')}</span>
-                  <input
-                    type="text"
-                    className="ce-input"
-                    placeholder={t('astRules.messagePlaceholder')}
-                    value={draft.message}
-                    onChange={(ev) => setDraft((prev) => ({ ...prev, message: ev.target.value }))}
-                  />
-                </label>
-
-                <label className="ce-modal-field ce-modal-span-full">
-                  <span className="ce-modal-label">{t('astRules.fieldBeforeCode')}</span>
-                  <textarea
-                    className="ce-input ce-ast-code-area"
-                    spellCheck={false}
-                    placeholder={t('astRules.beforePlaceholder')}
-                    value={draft.beforeCode}
-                    onChange={(ev) =>
-                      setDraft((prev) => ({ ...prev, beforeCode: ev.target.value }))
-                    }
-                  />
-                </label>
-
-                <label className="ce-modal-field ce-modal-span-full">
-                  <span className="ce-modal-label">{t('astRules.fieldAfterCode')}</span>
-                  <textarea
-                    className="ce-input ce-ast-code-area"
-                    spellCheck={false}
-                    placeholder={t('astRules.afterPlaceholder')}
-                    value={draft.afterCode}
-                    onChange={(ev) => setDraft((prev) => ({ ...prev, afterCode: ev.target.value }))}
-                  />
-                </label>
-
-                <label className="ce-modal-field">
-                  <span className="ce-modal-label">{t('astRules.fieldValidExamples')}</span>
-                  <textarea
-                    className="ce-input ce-ast-code-area"
-                    spellCheck={false}
-                    placeholder={t('astRules.examplesPlaceholder')}
-                    value={draft.validExamplesText}
-                    onChange={(ev) =>
-                      setDraft((prev) => ({ ...prev, validExamplesText: ev.target.value }))
-                    }
-                  />
-                </label>
-
-                <label className="ce-modal-field">
-                  <span className="ce-modal-label">{t('astRules.fieldInvalidExamples')}</span>
-                  <textarea
-                    className="ce-input ce-ast-code-area"
-                    spellCheck={false}
-                    placeholder={t('astRules.beforePlaceholder')}
-                    value={draft.invalidExamplesText}
-                    onChange={(ev) =>
-                      setDraft((prev) => ({ ...prev, invalidExamplesText: ev.target.value }))
-                    }
-                  />
-                </label>
-              </div>
-
-              {builderError && (
-                <div className="ce-ext-error-note" role="alert">
-                  {builderError}
-                </div>
-              )}
-
-              {previewResult && (
-                <div className="ce-ast-preview-section" role="status">
-                  <div className="ce-ast-preview-head">
-                    <div className="ce-ast-rule-meta">
-                      <strong>{t('astRules.previewTestLabel')}</strong>
-                      <span
-                        className={`ce-ast-badge ${
-                          previewResult.testPassed ? 'ce-ast-badge--zero' : 'ce-ast-badge--error'
-                        }`}
-                      >
-                        {previewResult.testPassed
-                          ? t('astRules.testPassed')
-                          : t('astRules.testFailed')}
-                      </span>
-                      <span className="ce-ast-badge ce-tabular-nums">
-                        {t('astRules.blastRadiusCount', { count: previewResult.blastRadiusCount })}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      className="ce-btn ce-btn-outline"
-                      onClick={() => void handleCopyYaml()}
-                    >
-                      {copiedYaml ? (
-                        <Check size={12} aria-hidden="true" />
-                      ) : (
-                        <Copy size={12} aria-hidden="true" />
-                      )}
-                      <span>{copiedYaml ? t('extensions.copied') : t('astRules.copyYaml')}</span>
-                    </button>
-                  </div>
-
-                  {previewResult.blastRadiusWarning && (
-                    <div className="ce-ast-blast-warning" role="alert">
-                      <AlertTriangle
-                        size={16}
-                        className="ce-ast-blast-warning-icon"
-                        aria-hidden="true"
-                      />
-                      <span>
-                        {t('astRules.blastRadiusWarning', {
-                          count: previewResult.blastRadiusCount,
-                          threshold: AST_RULES_BLAST_RADIUS_THRESHOLD,
-                        })}
-                      </span>
-                    </div>
-                  )}
-
-                  {previewResult.testOutput && (
-                    <pre className="ce-modal-test-stderr">{previewResult.testOutput}</pre>
-                  )}
-
-                  <pre className="ce-ast-yaml-pre">{previewResult.yaml}</pre>
-
-                  {previewResult.sampleMatches.length > 0 && (
-                    <div className="ce-ast-samples">
-                      <span className="ce-modal-label">{t('astRules.sampleMatchesLabel')}</span>
-                      {previewResult.sampleMatches.map((m, idx) => (
-                        <div key={`${m.filePath}:${m.line}:${idx}`} className="ce-ast-sample-row">
-                          <span className="ce-ast-sample-loc">{`${m.filePath}:${m.line}`}</span>
-                          <span className="ce-ast-sample-snippet">{m.snippet}</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-            </>
+            <AstRuleBuilderTab
+              draft={draft}
+              setDraft={setDraft}
+              builderError={builderError}
+              previewResult={previewResult}
+              copiedYaml={copiedYaml}
+              onCopyYaml={() => void handleCopyYaml()}
+              t={t}
+            />
           )}
         </div>
 

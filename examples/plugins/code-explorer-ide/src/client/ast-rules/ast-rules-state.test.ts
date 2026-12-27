@@ -15,6 +15,7 @@ import {
   mergeRulesWithPreferences,
   validateAstRuleBuilderInput,
 } from './ast-rules-state.js';
+import { lineColToOffset } from '../code-viewer/useAstInlineFix.js';
 
 const SAMPLE_DIAG: LspDiagnostic = {
   path: 'src/app.ts',
@@ -234,4 +235,16 @@ describe('formatEscalatedFixQuote', () => {
     assert.match(text, /`@src\/app\.ts:L12-L14`/u);
     assert.match(text, /JSON\.parse\(raw\)/u);
   });
+});
+
+it('lineColToOffset clamps out-of-range column to end of target line for LF and CRLF', () => {
+  const lf = 'abc\ndef\n';
+  assert.equal(lineColToOffset(lf, 1, 99), 3);
+  assert.equal(lineColToOffset(lf, 2, 1), 4);
+  assert.equal(lineColToOffset(lf, 2, 50), 7);
+
+  const crlf = 'abc\r\ndef\r\n';
+  assert.equal(lineColToOffset(crlf, 1, 99), 3);
+  assert.equal(lineColToOffset(crlf, 2, 1), 5);
+  assert.equal(lineColToOffset(crlf, 2, 50), 8);
 });
