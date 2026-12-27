@@ -63,14 +63,15 @@ export function materializeEndpointForCase(
 ): ApiEndpoint {
   return {
     ...baseEndpoint,
-    pathParams: testCase.pathParams ? cloneRows(testCase.pathParams) : cloneRows(baseEndpoint.pathParams),
+    pathParams: testCase.pathParams
+      ? cloneRows(testCase.pathParams)
+      : cloneRows(baseEndpoint.pathParams),
     params: cloneRows(testCase.params),
     headers: cloneRows(testCase.headers),
     cookies: testCase.cookies ? cloneRows(testCase.cookies) : cloneRows(baseEndpoint.cookies),
     body: cloneBody(testCase.body),
     assertions: cloneAssertions(testCase.assertions),
-    expectedResponseStatus:
-      testCase.expectedResponseStatus ?? baseEndpoint.expectedResponseStatus,
+    expectedResponseStatus: testCase.expectedResponseStatus ?? baseEndpoint.expectedResponseStatus,
   };
 }
 

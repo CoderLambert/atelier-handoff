@@ -124,7 +124,12 @@ export function computeLineDiff(
         i += 1;
         j += 1;
       } else if (dp[(i + 1) * cols + j]! >= dp[i * cols + (j + 1)]!) {
-        lines.push({ type: 'remove', leftLine: prefix + i + 1, rightLine: null, text: midLeft[i]! });
+        lines.push({
+          type: 'remove',
+          leftLine: prefix + i + 1,
+          rightLine: null,
+          text: midLeft[i]!,
+        });
         removedCount += 1;
         i += 1;
       } else {

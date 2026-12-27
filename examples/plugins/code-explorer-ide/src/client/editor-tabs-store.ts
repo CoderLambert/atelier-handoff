@@ -169,7 +169,11 @@ export function openOrActivateTab(
   if (existingIdx >= 0) {
     const existing = state.tabs[existingIdx];
     if (!existing) return state;
-    if (!normalizedLine && state.activePath === filePath && nextRecentlyClosed === state.recentlyClosed) {
+    if (
+      !normalizedLine &&
+      state.activePath === filePath &&
+      nextRecentlyClosed === state.recentlyClosed
+    ) {
       return state;
     }
     const nextRevealTarget = buildRevealTarget();
@@ -367,7 +371,11 @@ export function closeOtherTabs(state: EditorTabsState, keepPath: string): Editor
   if (nextTabs.length === state.tabs.length) return state;
   const keepStillOpen = nextTabs.some((t) => t.path === keepPath);
   const nextActive = keepStillOpen ? keepPath : (nextTabs[nextTabs.length - 1]?.path ?? null);
-  return withRecentlyClosed(nextTabs, nextActive, appendRecentlyClosed(state.recentlyClosed, closed));
+  return withRecentlyClosed(
+    nextTabs,
+    nextActive,
+    appendRecentlyClosed(state.recentlyClosed, closed),
+  );
 }
 
 /**
@@ -388,7 +396,11 @@ export function closeTabsToRight(state: EditorTabsState, anchorPath: string): Ed
     state.activePath && nextTabs.some((t) => t.path === state.activePath),
   );
   const nextActive = activeStillOpen ? state.activePath : anchorPath;
-  return withRecentlyClosed(nextTabs, nextActive, appendRecentlyClosed(state.recentlyClosed, closed));
+  return withRecentlyClosed(
+    nextTabs,
+    nextActive,
+    appendRecentlyClosed(state.recentlyClosed, closed),
+  );
 }
 
 /**
@@ -409,7 +421,11 @@ export function closeCleanTabs(state: EditorTabsState): EditorTabsState {
   const nextActive = activeStillOpen
     ? state.activePath
     : (nextTabs[nextTabs.length - 1]?.path ?? null);
-  return withRecentlyClosed(nextTabs, nextActive, appendRecentlyClosed(state.recentlyClosed, closed));
+  return withRecentlyClosed(
+    nextTabs,
+    nextActive,
+    appendRecentlyClosed(state.recentlyClosed, closed),
+  );
 }
 
 export function reopenLastClosedTab(state: EditorTabsState): {
@@ -454,10 +470,7 @@ export function cycleEditorTab(
   return withRecentlyClosed(state.tabs, target.path, state.recentlyClosed);
 }
 
-export function activateTabByIndex(
-  state: EditorTabsState,
-  oneBasedIndex: number,
-): EditorTabsState {
+export function activateTabByIndex(state: EditorTabsState, oneBasedIndex: number): EditorTabsState {
   if (!Number.isInteger(oneBasedIndex) || oneBasedIndex < 1) return state;
   const target = state.tabs[oneBasedIndex - 1];
   if (!target || target.path === state.activePath) return state;

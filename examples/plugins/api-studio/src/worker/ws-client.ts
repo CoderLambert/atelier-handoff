@@ -14,11 +14,7 @@ import {
   redactSecretsInString,
   redactUrl,
 } from '../shared/redaction.js';
-import {
-  isBlockedIpAddress,
-  isIpLiteralHost,
-  validateWebSocketUrlSafety,
-} from '../shared/ssrf.js';
+import { isBlockedIpAddress, isIpLiteralHost, validateWebSocketUrlSafety } from '../shared/ssrf.js';
 import { resolveTemplateString } from '../shared/template.js';
 import {
   MAX_WS_FRAME_CHARS,
@@ -157,11 +153,7 @@ function buildSafeLookup(
   blockCloudMetadata: boolean,
   customDnsLookup?: DnsLookupFn,
 ): typeof dns.lookup {
-  return ((
-    hostname: string,
-    options: unknown,
-    callback?: (...args: unknown[]) => void,
-  ) => {
+  return ((hostname: string, options: unknown, callback?: (...args: unknown[]) => void) => {
     const cb = typeof options === 'function' ? (options as (...args: unknown[]) => void) : callback;
     const opts =
       typeof options === 'object' && options !== null
@@ -223,9 +215,7 @@ function buildSafeLookup(
   }) as typeof dns.lookup;
 }
 
-export function createWsClientManager(
-  onEvent: (event: WsEventPayload) => void,
-): WsClientManager {
+export function createWsClientManager(onEvent: (event: WsEventPayload) => void): WsClientManager {
   let socket: WebSocket | null = null;
   let connSeq = 0;
   let activeSecrets: string[] = [];
@@ -426,7 +416,8 @@ export function createWsClientManager(
     if (mySeq !== connSeq || disposed || manualDisconnect) {
       return snapshot();
     }
-    const resolveStr = (input: string): string => resolveTemplateString(input, { variables: varMap });
+    const resolveStr = (input: string): string =>
+      resolveTemplateString(input, { variables: varMap });
 
     const rawUrl = options.url.trim();
     const resolvedUrl = resolveStr(rawUrl);
@@ -452,16 +443,17 @@ export function createWsClientManager(
       headers[k] = v;
       if (isSensitiveHeaderName(k) && v.trim()) {
         secretValues.push(v.trim());
-        const stripped = v.trim().replace(/^(?:Bearer|Basic)\s+/iu, '').trim();
+        const stripped = v
+          .trim()
+          .replace(/^(?:Bearer|Basic)\s+/iu, '')
+          .trim();
         if (stripped && stripped !== v.trim()) {
           secretValues.push(stripped);
         }
       }
     }
 
-    const protocols = (options.protocols ?? [])
-      .map((p) => resolveStr(p).trim())
-      .filter(Boolean);
+    const protocols = (options.protocols ?? []).map((p) => resolveStr(p).trim()).filter(Boolean);
 
     activeSecrets = secretValues;
     const safeUrl = redactUrl(resolvedUrl || rawUrl, secretValues);
@@ -500,7 +492,12 @@ export function createWsClientManager(
 
     // 2. Pre-connect DNS safety check (re-run on every attempt; never auto-reconnect if blocked)
     const parsedHost = urlCheck.parsed.hostname.trim().toLowerCase();
-    if (blockCloudMetadata && parsedHost && parsedHost !== 'localhost' && !isIpLiteralHost(parsedHost)) {
+    if (
+      blockCloudMetadata &&
+      parsedHost &&
+      parsedHost !== 'localhost' &&
+      !isIpLiteralHost(parsedHost)
+    ) {
       const lookupImpl: DnsLookupFn =
         options.dnsLookup ??
         (async (host, o) => {
@@ -709,7 +706,10 @@ export function createWsClientManager(
           nextReconnectAt: undefined,
         };
         const exhaustedNote =
-          !manualDisconnect && !ssrfBlocked && reconnect?.enabled && baseAttempt >= reconnect.maxAttempts
+          !manualDisconnect &&
+          !ssrfBlocked &&
+          reconnect?.enabled &&
+          baseAttempt >= reconnect.maxAttempts
             ? ` (max reconnect attempts ${reconnect.maxAttempts} reached)`
             : '';
         pushFrame(

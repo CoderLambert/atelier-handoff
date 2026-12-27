@@ -11080,15 +11080,7 @@ var MAX_SSE_AGGREGATED_CHARS = 2e5;
 var DEFAULT_HTTP_TIMEOUT_MS = 8500;
 var MAX_RPC_HTTP_TIMEOUT_MS = 9e3;
 var REDACTED_VALUE = "***REDACTED***";
-var HTTP_METHODS = [
-  "GET",
-  "POST",
-  "PUT",
-  "PATCH",
-  "DELETE",
-  "HEAD",
-  "OPTIONS"
-];
+var HTTP_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
 var PARAM_VALUE_TYPES = ["string", "integer", "number", "boolean", "array"];
 function createEmptyEndpoint(overrides) {
   const now = (/* @__PURE__ */ new Date()).toISOString();
@@ -11720,10 +11712,20 @@ function resolveSchemaRef(schema, rootDoc, visited = /* @__PURE__ */ new Set()) 
     if (siblingKeys.length === 0) return resolved;
     const merged = {};
     for (const [k, v] of Object.entries(resolved)) {
-      Object.defineProperty(merged, k, { value: v, enumerable: true, writable: true, configurable: true });
+      Object.defineProperty(merged, k, {
+        value: v,
+        enumerable: true,
+        writable: true,
+        configurable: true
+      });
     }
     for (const k of siblingKeys) {
-      Object.defineProperty(merged, k, { value: obj[k], enumerable: true, writable: true, configurable: true });
+      Object.defineProperty(merged, k, {
+        value: obj[k],
+        enumerable: true,
+        writable: true,
+        configurable: true
+      });
     }
     return merged;
   }
@@ -11738,7 +11740,12 @@ function mergeAllOf(schemas, rootDoc, depth = 0) {
     if (!resolved) continue;
     if (resolved.properties && typeof resolved.properties === "object") {
       for (const [k, v] of Object.entries(resolved.properties)) {
-        Object.defineProperty(mergedProps, k, { value: v, enumerable: true, writable: true, configurable: true });
+        Object.defineProperty(mergedProps, k, {
+          value: v,
+          enumerable: true,
+          writable: true,
+          configurable: true
+        });
       }
     }
     if (Array.isArray(resolved.required)) {
@@ -11750,7 +11757,12 @@ function mergeAllOf(schemas, rootDoc, depth = 0) {
       const sub = mergeAllOf(resolved.allOf, rootDoc, depth + 1);
       if (sub.properties && typeof sub.properties === "object") {
         for (const [k, v] of Object.entries(sub.properties)) {
-          Object.defineProperty(mergedProps, k, { value: v, enumerable: true, writable: true, configurable: true });
+          Object.defineProperty(mergedProps, k, {
+            value: v,
+            enumerable: true,
+            writable: true,
+            configurable: true
+          });
         }
       }
       if (Array.isArray(sub.required)) {
@@ -12467,7 +12479,12 @@ function resolveSchemaDeep(rawSchema, rootDoc, maxDepth = 6, seenRefs = /* @__PU
           configurable: true
         });
       }
-      Object.defineProperty(out, k, { value: props, enumerable: true, writable: true, configurable: true });
+      Object.defineProperty(out, k, {
+        value: props,
+        enumerable: true,
+        writable: true,
+        configurable: true
+      });
     } else if (k === "items" && v && typeof v === "object" && !Array.isArray(v)) {
       Object.defineProperty(out, k, {
         value: resolveSchemaDeep(v, rootDoc, maxDepth - 1, seenRefs),
@@ -12579,7 +12596,9 @@ function generateTypeScriptFromSchema(modelName, schema, rootDoc) {
         default: {
           const props = obj.properties;
           if (props && typeof props === "object" && !Array.isArray(props) && Object.keys(props).length > 0) {
-            const reqSet = new Set(Array.isArray(obj.required) ? obj.required.filter((r) => typeof r === "string") : []);
+            const reqSet = new Set(
+              Array.isArray(obj.required) ? obj.required.filter((r) => typeof r === "string") : []
+            );
             const nextIndent = `${indent}  `;
             const lines = Object.entries(props).map(([k, v]) => {
               const propObj = v && typeof v === "object" && !Array.isArray(v) ? v : null;
@@ -12719,7 +12738,9 @@ function generateZodFromSchema(modelName, schema, rootDoc) {
         default: {
           const props = obj.properties;
           if (props && typeof props === "object" && !Array.isArray(props) && Object.keys(props).length > 0) {
-            const reqSet = new Set(Array.isArray(obj.required) ? obj.required.filter((r) => typeof r === "string") : []);
+            const reqSet = new Set(
+              Array.isArray(obj.required) ? obj.required.filter((r) => typeof r === "string") : []
+            );
             const nextIndent = `${indent}  `;
             const lines = Object.entries(props).map(([k, v]) => {
               let child = renderZod(v, nextIndent, currentModel, depth + 1);
@@ -12974,7 +12995,12 @@ function matchCookiesForUrl(jar, rawUrl, nowMs = Date.now()) {
   return matched;
 }
 function buildMergedCookieHeader(options) {
-  const { jarCookies, endpointCookies = [], manualCookieHeader = "", resolveValue = (v) => v } = options;
+  const {
+    jarCookies,
+    endpointCookies = [],
+    manualCookieHeader = "",
+    resolveValue = (v) => v
+  } = options;
   const pairs = /* @__PURE__ */ new Map();
   const secretValues = [];
   if (manualCookieHeader.trim()) {
@@ -15369,7 +15395,9 @@ function parseOAuth2CallbackInput(rawInput) {
   if (!trimmed) return { code: "" };
   if (/^https?:\/\//iu.test(trimmed) || trimmed.includes("?")) {
     try {
-      const parsed = new URL(trimmed.startsWith("http") ? trimmed : `http://localhost/${trimmed.replace(/^\/+/u, "")}`);
+      const parsed = new URL(
+        trimmed.startsWith("http") ? trimmed : `http://localhost/${trimmed.replace(/^\/+/u, "")}`
+      );
       const error = parsed.searchParams.get("error") || void 0;
       const errorDesc = parsed.searchParams.get("error_description") || void 0;
       if (error) {
@@ -17522,9 +17550,42 @@ import http3 from "node:http";
 
 // examples/plugins/api-studio/src/shared/mock-rules.ts
 var MAX_MOCK_DELAY_MS = 5e3;
-var FIRST_NAMES = ["Alex", "Jordan", "Taylor", "Morgan", "Casey", "Riley", "Quinn", "Avery", "Lin", "Wei"];
-var LAST_NAMES = ["Chen", "Patel", "Kim", "Garcia", "Miller", "Smith", "Wang", "Tanaka", "Silva", "Brown"];
-var CITIES = ["San Francisco", "Seattle", "New York", "Tokyo", "London", "Singapore", "Shanghai", "Berlin", "Austin", "Toronto"];
+var FIRST_NAMES = [
+  "Alex",
+  "Jordan",
+  "Taylor",
+  "Morgan",
+  "Casey",
+  "Riley",
+  "Quinn",
+  "Avery",
+  "Lin",
+  "Wei"
+];
+var LAST_NAMES = [
+  "Chen",
+  "Patel",
+  "Kim",
+  "Garcia",
+  "Miller",
+  "Smith",
+  "Wang",
+  "Tanaka",
+  "Silva",
+  "Brown"
+];
+var CITIES = [
+  "San Francisco",
+  "Seattle",
+  "New York",
+  "Tokyo",
+  "London",
+  "Singapore",
+  "Shanghai",
+  "Berlin",
+  "Austin",
+  "Toronto"
+];
 var DOMAINS = ["example.com", "acme.test", "demo.invalid", "sample.org"];
 function pickOne(arr) {
   return arr[Math.floor(Math.random() * arr.length)];
@@ -17792,7 +17853,10 @@ function createLocalMockServer(onStatusChange) {
           asciiRuleLabel = matchedRule.id;
         }
       }
-      const ruleNameHeader = sanitizeMockHeaderPair("X-API-Studio-Mock-Rule", asciiRuleLabel || matchedRule.id);
+      const ruleNameHeader = sanitizeMockHeaderPair(
+        "X-API-Studio-Mock-Rule",
+        asciiRuleLabel || matchedRule.id
+      );
       if (ruleNameHeader) {
         customHeaders[ruleNameHeader[0]] = ruleNameHeader[1];
       }
@@ -17948,13 +18012,16 @@ var RAW_JSON_SENSITIVE_PAIR_RE2 = /("(?:[^"\\]*(?:password|passwd|secret|token|a
 function redactSseText(text, secretValues = []) {
   if (!text) return text;
   let out = redactSecretsInString(text, secretValues);
-  out = out.replace(RAW_JSON_SENSITIVE_PAIR_RE2, (_m, prefix, val, suffix) => {
-    const trimmed = val.trim();
-    if (!trimmed || /^\{\{[^}]+\}\}$/u.test(trimmed) || trimmed === REDACTED_VALUE) {
-      return `${prefix}${val}${suffix}`;
+  out = out.replace(
+    RAW_JSON_SENSITIVE_PAIR_RE2,
+    (_m, prefix, val, suffix) => {
+      const trimmed = val.trim();
+      if (!trimmed || /^\{\{[^}]+\}\}$/u.test(trimmed) || trimmed === REDACTED_VALUE) {
+        return `${prefix}${val}${suffix}`;
+      }
+      return `${prefix}${REDACTED_VALUE}${suffix || '"'}`;
     }
-    return `${prefix}${REDACTED_VALUE}${suffix || '"'}`;
-  });
+  );
   return out;
 }
 function createSseParser(maxEventChars = MAX_SSE_EVENT_CHARS) {
@@ -22534,7 +22601,10 @@ function clampLoadTestConfig(input) {
   const rawTotal = typeof input?.totalRequests === "number" && Number.isFinite(input.totalRequests) ? Math.trunc(input.totalRequests) : 20;
   const totalRequests = Math.max(1, Math.min(MAX_LOAD_TEST_REQUESTS, rawTotal));
   const rawConc = typeof input?.concurrency === "number" && Number.isFinite(input.concurrency) ? Math.trunc(input.concurrency) : 5;
-  const concurrency = Math.max(1, Math.min(MAX_LOAD_TEST_CONCURRENCY, Math.min(totalRequests, rawConc)));
+  const concurrency = Math.max(
+    1,
+    Math.min(MAX_LOAD_TEST_CONCURRENCY, Math.min(totalRequests, rawConc))
+  );
   const rawTimeout = typeof input?.timeoutMs === "number" && Number.isFinite(input.timeoutMs) ? Math.trunc(input.timeoutMs) : 1e4;
   const timeoutMs = Math.max(500, Math.min(MAX_LOAD_TEST_DURATION_MS, rawTimeout));
   return { totalRequests, concurrency, timeoutMs };
@@ -22961,7 +23031,10 @@ var API_HUB_TEMPLATES = [
                             type: "object",
                             properties: {
                               index: { type: "integer", example: 0 },
-                              embedding: { type: "array", items: { type: "number", example: 0.0123 } }
+                              embedding: {
+                                type: "array",
+                                items: { type: "number", example: 0.0123 }
+                              }
                             }
                           }
                         }
@@ -23097,7 +23170,10 @@ var API_HUB_TEMPLATES = [
                             type: "object",
                             properties: {
                               type: { type: "string", example: "text" },
-                              text: { type: "string", example: "OpenAPI 3.1 aligns fully with JSON Schema 2020-12." }
+                              text: {
+                                type: "string",
+                                example: "OpenAPI 3.1 aligns fully with JSON Schema 2020-12."
+                              }
                             }
                           }
                         }
@@ -23202,7 +23278,10 @@ var API_HUB_TEMPLATES = [
               number: { type: "integer", example: 42 },
               title: { type: "string", example: "Add API Hub template gallery" },
               state: { type: "string", enum: ["open", "closed"], example: "open" },
-              html_url: { type: "string", example: "https://github.com/octocat/hello-world/issues/42" }
+              html_url: {
+                type: "string",
+                example: "https://github.com/octocat/hello-world/issues/42"
+              }
             }
           }
         }
@@ -23214,8 +23293,18 @@ var API_HUB_TEMPLATES = [
             tags: ["Repositories"],
             summary: "Get a Repository",
             parameters: [
-              { name: "owner", in: "path", required: true, schema: { type: "string", example: "octocat" } },
-              { name: "repo", in: "path", required: true, schema: { type: "string", example: "Hello-World" } }
+              {
+                name: "owner",
+                in: "path",
+                required: true,
+                schema: { type: "string", example: "octocat" }
+              },
+              {
+                name: "repo",
+                in: "path",
+                required: true,
+                schema: { type: "string", example: "Hello-World" }
+              }
             ],
             responses: {
               "200": {
@@ -23242,13 +23331,28 @@ var API_HUB_TEMPLATES = [
             tags: ["Issues"],
             summary: "List Repository Issues",
             parameters: [
-              { name: "owner", in: "path", required: true, schema: { type: "string", example: "octocat" } },
-              { name: "repo", in: "path", required: true, schema: { type: "string", example: "Hello-World" } },
+              {
+                name: "owner",
+                in: "path",
+                required: true,
+                schema: { type: "string", example: "octocat" }
+              },
+              {
+                name: "repo",
+                in: "path",
+                required: true,
+                schema: { type: "string", example: "Hello-World" }
+              },
               {
                 name: "state",
                 in: "query",
                 required: false,
-                schema: { type: "string", enum: ["open", "closed", "all"], default: "open", example: "open" }
+                schema: {
+                  type: "string",
+                  enum: ["open", "closed", "all"],
+                  default: "open",
+                  example: "open"
+                }
               },
               {
                 name: "per_page",
@@ -23272,8 +23376,18 @@ var API_HUB_TEMPLATES = [
             tags: ["Issues"],
             summary: "Create an Issue",
             parameters: [
-              { name: "owner", in: "path", required: true, schema: { type: "string", example: "octocat" } },
-              { name: "repo", in: "path", required: true, schema: { type: "string", example: "Hello-World" } }
+              {
+                name: "owner",
+                in: "path",
+                required: true,
+                schema: { type: "string", example: "octocat" }
+              },
+              {
+                name: "repo",
+                in: "path",
+                required: true,
+                schema: { type: "string", example: "Hello-World" }
+              }
             ],
             requestBody: {
               required: true,
@@ -23284,7 +23398,10 @@ var API_HUB_TEMPLATES = [
                     required: ["title"],
                     properties: {
                       title: { type: "string", example: "Support offline API templates" },
-                      body: { type: "string", example: "Users should be able to import curated specs with one click." },
+                      body: {
+                        type: "string",
+                        example: "Users should be able to import curated specs with one click."
+                      },
                       labels: { type: "array", items: { type: "string", example: "enhancement" } }
                     }
                   }
@@ -23343,7 +23460,11 @@ var API_HUB_TEMPLATES = [
             type: "object",
             properties: {
               id: { type: "string", example: "pi_3Pq1Ab2eZvKYlo2C0xyz" },
-              amount: { type: "integer", example: 2e3, description: "Amount in smallest currency unit (cents)." },
+              amount: {
+                type: "integer",
+                example: 2e3,
+                description: "Amount in smallest currency unit (cents)."
+              },
               currency: { type: "string", example: "usd" },
               status: { type: "string", example: "requires_payment_method" }
             }
@@ -23493,8 +23614,15 @@ var API_HUB_TEMPLATES = [
             properties: {
               id: { type: "integer", example: 10 },
               name: { type: "string", example: "doggie" },
-              status: { type: "string", enum: ["available", "pending", "sold"], example: "available" },
-              photoUrls: { type: "array", items: { type: "string", example: "https://example.com/dog.png" } },
+              status: {
+                type: "string",
+                enum: ["available", "pending", "sold"],
+                example: "available"
+              },
+              photoUrls: {
+                type: "array",
+                items: { type: "string", example: "https://example.com/dog.png" }
+              },
               category: {
                 type: "object",
                 properties: {
@@ -23516,7 +23644,12 @@ var API_HUB_TEMPLATES = [
                 name: "status",
                 in: "query",
                 required: true,
-                schema: { type: "string", enum: ["available", "pending", "sold"], default: "available", example: "available" }
+                schema: {
+                  type: "string",
+                  enum: ["available", "pending", "sold"],
+                  default: "available",
+                  example: "available"
+                }
               }
             ],
             responses: {
@@ -23537,7 +23670,12 @@ var API_HUB_TEMPLATES = [
             summary: "Find Pet by ID",
             security: [{ api_key: [] }],
             parameters: [
-              { name: "petId", in: "path", required: true, schema: { type: "integer", example: 10 } }
+              {
+                name: "petId",
+                in: "path",
+                required: true,
+                schema: { type: "integer", example: 10 }
+              }
             ],
             responses: {
               "200": {
@@ -23577,7 +23715,11 @@ var API_HUB_TEMPLATES = [
                     properties: {
                       petId: { type: "integer", example: 10 },
                       quantity: { type: "integer", example: 2 },
-                      status: { type: "string", enum: ["placed", "approved", "delivered"], example: "placed" }
+                      status: {
+                        type: "string",
+                        enum: ["placed", "approved", "delivered"],
+                        example: "placed"
+                      }
                     }
                   }
                 }
@@ -23626,7 +23768,9 @@ var API_HUB_TEMPLATES = [
         version: "1.0.0",
         description: "Free fake REST API for instant testing and prototyping without authentication."
       },
-      servers: [{ url: "https://jsonplaceholder.typicode.com", description: "Public Live Sandbox" }],
+      servers: [
+        { url: "https://jsonplaceholder.typicode.com", description: "Public Live Sandbox" }
+      ],
       components: {
         schemas: {
           Post: {
@@ -23646,12 +23790,21 @@ var API_HUB_TEMPLATES = [
             tags: ["Posts"],
             summary: "List Posts",
             parameters: [
-              { name: "userId", in: "query", required: false, schema: { type: "integer", example: 1 } }
+              {
+                name: "userId",
+                in: "query",
+                required: false,
+                schema: { type: "integer", example: 1 }
+              }
             ],
             responses: {
               "200": {
                 description: "Array of posts",
-                content: { "application/json": { schema: { type: "array", items: { $ref: "#/components/schemas/Post" } } } }
+                content: {
+                  "application/json": {
+                    schema: { type: "array", items: { $ref: "#/components/schemas/Post" } }
+                  }
+                }
               }
             }
           },

@@ -114,7 +114,8 @@ export function formatEditorShortcutHint(
   const custom = overrides[commandId];
   if (!custom) return '';
   const parts: string[] = [];
-  const hasCtrl = custom.modifiers.includes('Control') || (!isMac && custom.modifiers.includes('Mod'));
+  const hasCtrl =
+    custom.modifiers.includes('Control') || (!isMac && custom.modifiers.includes('Mod'));
   const hasAlt = custom.modifiers.includes('Alt');
   const hasShift = custom.modifiers.includes('Shift');
   const hasMeta = custom.modifiers.includes('Meta') || (isMac && custom.modifiers.includes('Mod'));
@@ -159,22 +160,70 @@ export function matchIdeShortcut(
   const key = event.key.toLowerCase();
   const isDefaultModShift = (event.metaKey || event.ctrlKey) && event.shiftKey && !event.altKey;
 
-  if (matchCommandWithPrefs(event, isMac, 'editor.focusSearch', prefs, () => isDefaultModShift && key === 'f')) {
+  if (
+    matchCommandWithPrefs(
+      event,
+      isMac,
+      'editor.focusSearch',
+      prefs,
+      () => isDefaultModShift && key === 'f',
+    )
+  ) {
     return 'focus-search';
   }
-  if (matchCommandWithPrefs(event, isMac, 'editor.focusReplace', prefs, () => isDefaultModShift && key === 'h')) {
+  if (
+    matchCommandWithPrefs(
+      event,
+      isMac,
+      'editor.focusReplace',
+      prefs,
+      () => isDefaultModShift && key === 'h',
+    )
+  ) {
     return 'focus-replace';
   }
-  if (matchCommandWithPrefs(event, isMac, 'editor.quickOpen', prefs, () => isDefaultModShift && key === 'o')) {
+  if (
+    matchCommandWithPrefs(
+      event,
+      isMac,
+      'editor.quickOpen',
+      prefs,
+      () => isDefaultModShift && key === 'o',
+    )
+  ) {
     return 'focus-outline';
   }
-  if (matchCommandWithPrefs(event, isMac, 'editor.focusExplorer', prefs, () => isDefaultModShift && key === 'e')) {
+  if (
+    matchCommandWithPrefs(
+      event,
+      isMac,
+      'editor.focusExplorer',
+      prefs,
+      () => isDefaultModShift && key === 'e',
+    )
+  ) {
     return 'focus-explorer';
   }
-  if (matchCommandWithPrefs(event, isMac, 'editor.focusProblems', prefs, () => isDefaultModShift && key === 'm')) {
+  if (
+    matchCommandWithPrefs(
+      event,
+      isMac,
+      'editor.focusProblems',
+      prefs,
+      () => isDefaultModShift && key === 'm',
+    )
+  ) {
     return 'focus-problems';
   }
-  if (matchCommandWithPrefs(event, isMac, 'editor.focusExtensions', prefs, () => isDefaultModShift && key === 'x')) {
+  if (
+    matchCommandWithPrefs(
+      event,
+      isMac,
+      'editor.focusExtensions',
+      prefs,
+      () => isDefaultModShift && key === 'x',
+    )
+  ) {
     return 'focus-extensions';
   }
   return null;
@@ -287,7 +336,9 @@ export interface ModalDialogElementLike {
 }
 
 export interface DialogQueryRootLike {
-  querySelectorAll(selector: string): Iterable<ModalDialogElementLike> | ArrayLike<ModalDialogElementLike>;
+  querySelectorAll(
+    selector: string,
+  ): Iterable<ModalDialogElementLike> | ArrayLike<ModalDialogElementLike>;
 }
 
 export function isModalDialogOpenInDom(root?: DialogQueryRootLike): boolean {
@@ -326,10 +377,7 @@ export function shouldRenderTabBar(params: {
   readonly recentlyClosedCount: number;
 }): boolean {
   return (
-    params.tabCount > 0 ||
-    params.hasBack ||
-    params.hasForward ||
-    params.recentlyClosedCount > 0
+    params.tabCount > 0 || params.hasBack || params.hasForward || params.recentlyClosedCount > 0
   );
 }
 
@@ -368,21 +416,36 @@ export function matchHistoryNavigationShortcut(
       if (!event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return false;
       return event.code === 'Minus' || event.key === '-' || event.key === '_';
     }
-    return event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.key === 'ArrowLeft';
+    return (
+      event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.shiftKey &&
+      event.key === 'ArrowLeft'
+    );
   };
   const defaultForward = () => {
     if (isMac) {
       if (!event.ctrlKey || event.metaKey || event.altKey || !event.shiftKey) return false;
       return event.code === 'Minus' || event.key === '-' || event.key === '_';
     }
-    return event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.key === 'ArrowRight';
+    return (
+      event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.shiftKey &&
+      event.key === 'ArrowRight'
+    );
   };
   if (matchCommandWithPrefs(event, isMac, 'editor.navigateBack', prefs, defaultBack)) return 'back';
-  if (matchCommandWithPrefs(event, isMac, 'editor.navigateForward', prefs, defaultForward)) return 'forward';
+  if (matchCommandWithPrefs(event, isMac, 'editor.navigateForward', prefs, defaultForward))
+    return 'forward';
   return null;
 }
 
-export function matchHistoryNavigationMouseButton(button: number): HistoryNavigationDirection | null {
+export function matchHistoryNavigationMouseButton(
+  button: number,
+): HistoryNavigationDirection | null {
   if (button === 3) return 'back';
   if (button === 4) return 'forward';
   return null;

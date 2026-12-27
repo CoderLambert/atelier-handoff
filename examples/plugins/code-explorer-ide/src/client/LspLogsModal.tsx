@@ -15,12 +15,7 @@ export interface LspLogsModalProps {
   readonly onClose: () => void;
 }
 
-export function LspLogsModal({
-  serverId,
-  serverName,
-  fetchLogs,
-  onClose,
-}: LspLogsModalProps) {
+export function LspLogsModal({ serverId, serverName, fetchLogs, onClose }: LspLogsModalProps) {
   const { t } = usePluginI18n();
   const [logs, setLogs] = useState<readonly LspLogEntry[]>([]);
   const [loading, setLoading] = useState(true);

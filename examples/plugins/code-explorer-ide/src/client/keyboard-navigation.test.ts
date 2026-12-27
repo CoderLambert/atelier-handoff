@@ -208,9 +208,8 @@ test('i18n covers Quick Open @symbol / :line prompts and FileTree CRUD toasts', 
 });
 
 test('matchHistoryNavigationShortcut aligns with VS Code on Linux/Windows and macOS', async () => {
-  const { matchHistoryNavigationShortcut, matchHistoryNavigationMouseButton } = await import(
-    './keyboard-navigation'
-  );
+  const { matchHistoryNavigationShortcut, matchHistoryNavigationMouseButton } =
+    await import('./keyboard-navigation');
 
   // Linux / Windows: Alt+Left / Alt+Right
   assert.equal(
@@ -276,9 +275,8 @@ test('matchHistoryNavigationShortcut aligns with VS Code on Linux/Windows and ma
 });
 
 test('openOrActivateTab assigns monotonically increasing global revealRequestId even across reopen and repeated jumps', async () => {
-  const { EMPTY_EDITOR_TABS_STATE, openOrActivateTab, closeEditorTab, getEditorTab } = await import(
-    './editor-tabs-store'
-  );
+  const { EMPTY_EDITOR_TABS_STATE, openOrActivateTab, closeEditorTab, getEditorTab } =
+    await import('./editor-tabs-store');
 
   let state = openOrActivateTab(EMPTY_EDITOR_TABS_STATE, 'src/a.ts', 12, 4, {
     endLine: 12,
@@ -583,12 +581,21 @@ test('i18n covers Save All and Quote to Chat shortcut messages in zh and en', as
   const { formatPluginMessage } = await import('./i18n');
   assert.match(formatPluginMessage('zh', 'editor.savedAllCount', { count: 3 }), /3/);
   assert.match(formatPluginMessage('en', 'editor.savedAllCount', { count: 3 }), /3/);
-  assert.match(formatPluginMessage('zh', 'editor.savedAllPartial', { saved: 2, failed: 1 }), /2.*1/);
-  assert.match(formatPluginMessage('en', 'editor.savedAllPartial', { saved: 2, failed: 1 }), /2.*1/);
+  assert.match(
+    formatPluginMessage('zh', 'editor.savedAllPartial', { saved: 2, failed: 1 }),
+    /2.*1/,
+  );
+  assert.match(
+    formatPluginMessage('en', 'editor.savedAllPartial', { saved: 2, failed: 1 }),
+    /2.*1/,
+  );
   assert.ok(formatPluginMessage('zh', 'editor.noDirtyTabsToSave').length > 0);
   assert.ok(formatPluginMessage('en', 'editor.noDirtyTabsToSave').length > 0);
   assert.match(formatPluginMessage('zh', 'editor.quoteToChatShortcut', { shortcut: '⌘L' }), /⌘L/);
-  assert.match(formatPluginMessage('en', 'editor.quoteToChatShortcut', { shortcut: 'Ctrl+L' }), /Ctrl\+L/);
+  assert.match(
+    formatPluginMessage('en', 'editor.quoteToChatShortcut', { shortcut: 'Ctrl+L' }),
+    /Ctrl\+L/,
+  );
 });
 
 test('isNonEditorEditableTarget allows Monaco inputarea while blocking Monaco Find/Rename widgets, standalone inputs, and Shadow DOM inputs', async () => {
@@ -599,7 +606,11 @@ test('isNonEditorEditableTarget allows Monaco inputarea while blocking Monaco Fi
     readonly isContentEditable?: boolean;
     readonly matches: (selector: string) => boolean;
   };
-  const makeEl = (tagName: string, matchedSelectors: readonly string[], isContentEditable = false): MockEl => ({
+  const makeEl = (
+    tagName: string,
+    matchedSelectors: readonly string[],
+    isContentEditable = false,
+  ): MockEl => ({
     tagName,
     isContentEditable,
     matches: (sel: string) => matchedSelectors.includes(sel),
@@ -620,7 +631,10 @@ test('isNonEditorEditableTarget allows Monaco inputarea while blocking Monaco Fi
   assert.equal(isNonEditorEditableTarget(makeEl('TEXTAREA', []) as unknown as EventTarget), true);
   assert.equal(isNonEditorEditableTarget(makeEl('SELECT', []) as unknown as EventTarget), true);
   assert.equal(isNonEditorEditableTarget(makeEl('DIV', [], true) as unknown as EventTarget), true);
-  assert.equal(isNonEditorEditableTarget(makeEl('DIV', [], false) as unknown as EventTarget), false);
+  assert.equal(
+    isNonEditorEditableTarget(makeEl('DIV', [], false) as unknown as EventTarget),
+    false,
+  );
 
   // Shadow DOM retargeted event: event.target is host DIV, composedPath()[0] is inner INPUT
   const shadowHost = makeEl('DIV', []);
@@ -683,32 +697,81 @@ test('editor-tabs-store skips externalChange=deleted from recentlyClosed and kee
 
 test('matchIdeShortcut recognizes Cmd/Ctrl+Shift+E/M/X for Explorer, Problems, and Extensions focus', async () => {
   assert.equal(
-    matchIdeShortcut({ metaKey: true, ctrlKey: false, shiftKey: true, altKey: false, key: 'E', code: 'KeyE' }),
+    matchIdeShortcut({
+      metaKey: true,
+      ctrlKey: false,
+      shiftKey: true,
+      altKey: false,
+      key: 'E',
+      code: 'KeyE',
+    }),
     'focus-explorer',
   );
   assert.equal(
-    matchIdeShortcut({ metaKey: false, ctrlKey: true, shiftKey: true, altKey: false, key: 'e', code: 'KeyE' }),
+    matchIdeShortcut({
+      metaKey: false,
+      ctrlKey: true,
+      shiftKey: true,
+      altKey: false,
+      key: 'e',
+      code: 'KeyE',
+    }),
     'focus-explorer',
   );
   assert.equal(
-    matchIdeShortcut({ metaKey: true, ctrlKey: false, shiftKey: true, altKey: false, key: 'M', code: 'KeyM' }),
+    matchIdeShortcut({
+      metaKey: true,
+      ctrlKey: false,
+      shiftKey: true,
+      altKey: false,
+      key: 'M',
+      code: 'KeyM',
+    }),
     'focus-problems',
   );
   assert.equal(
-    matchIdeShortcut({ metaKey: false, ctrlKey: true, shiftKey: true, altKey: false, key: 'm', code: 'KeyM' }),
+    matchIdeShortcut({
+      metaKey: false,
+      ctrlKey: true,
+      shiftKey: true,
+      altKey: false,
+      key: 'm',
+      code: 'KeyM',
+    }),
     'focus-problems',
   );
   assert.equal(
-    matchIdeShortcut({ metaKey: true, ctrlKey: false, shiftKey: true, altKey: false, key: 'X', code: 'KeyX' }),
+    matchIdeShortcut({
+      metaKey: true,
+      ctrlKey: false,
+      shiftKey: true,
+      altKey: false,
+      key: 'X',
+      code: 'KeyX',
+    }),
     'focus-extensions',
   );
   assert.equal(
-    matchIdeShortcut({ metaKey: false, ctrlKey: true, shiftKey: true, altKey: false, key: 'x', code: 'KeyX' }),
+    matchIdeShortcut({
+      metaKey: false,
+      ctrlKey: true,
+      shiftKey: true,
+      altKey: false,
+      key: 'x',
+      code: 'KeyX',
+    }),
     'focus-extensions',
   );
   // Without Shift -> ignored
   assert.equal(
-    matchIdeShortcut({ metaKey: true, ctrlKey: false, shiftKey: false, altKey: false, key: 'e', code: 'KeyE' }),
+    matchIdeShortcut({
+      metaKey: true,
+      ctrlKey: false,
+      shiftKey: false,
+      altKey: false,
+      key: 'e',
+      code: 'KeyE',
+    }),
     null,
   );
 });
@@ -798,7 +861,9 @@ test('runSaveAllDirtyTabs aborts mid-loop on project switch without saving subse
     dirtyPaths: readonly string[];
     startProjectId: string;
     getCurrentProjectId: () => string;
-    getLatestTab: (path: string) => { path: string; isDirty: boolean; draftContent: string } | undefined;
+    getLatestTab: (
+      path: string,
+    ) => { path: string; isDirty: boolean; draftContent: string } | undefined;
     isReadOnlyPath: (path: string) => boolean;
     saveTab: (path: string, draftContent: string) => Promise<boolean>;
   }) => Promise<{
@@ -810,7 +875,10 @@ test('runSaveAllDirtyTabs aborts mid-loop on project switch without saving subse
 
   let currentProject = 'proj-A';
   const savedCalls: Array<{ project: string; path: string; content: string }> = [];
-  const tabsByProject: Record<string, Record<string, { path: string; isDirty: boolean; draftContent: string }>> = {
+  const tabsByProject: Record<
+    string,
+    Record<string, { path: string; isDirty: boolean; draftContent: string }>
+  > = {
     'proj-A': {
       'src/a.ts': { path: 'src/a.ts', isDirty: true, draftContent: 'A-1' },
       'src/shared.ts': { path: 'src/shared.ts', isDirty: true, draftContent: 'A-shared' },
@@ -850,15 +918,21 @@ test('copyPathWithToast only triggers onCopied when clipboard copy succeeds', as
   ) => Promise<boolean>;
 
   let toastCount = 0;
-  const ok1 = await copyPathWithToast(async () => true, () => {
-    toastCount += 1;
-  });
+  const ok1 = await copyPathWithToast(
+    async () => true,
+    () => {
+      toastCount += 1;
+    },
+  );
   assert.equal(ok1, true);
   assert.equal(toastCount, 1);
 
-  const ok2 = await copyPathWithToast(async () => false, () => {
-    toastCount += 1;
-  });
+  const ok2 = await copyPathWithToast(
+    async () => false,
+    () => {
+      toastCount += 1;
+    },
+  );
   assert.equal(ok2, false);
   assert.equal(toastCount, 1);
 
@@ -955,9 +1029,8 @@ test('shouldRenderTabBar and shouldShowTabBarOverflow keep overflow menu reachab
 });
 
 test('keyboard-navigation matchers honor custom editorBindings overrides and null disables', async () => {
-  const { matchEditorTabShortcut, matchHistoryNavigationShortcut, matchIdeShortcut } = await import(
-    './keyboard-navigation'
-  );
+  const { matchEditorTabShortcut, matchHistoryNavigationShortcut, matchIdeShortcut } =
+    await import('./keyboard-navigation');
   const customPrefs = {
     enabled: true,
     editorBindings: {
@@ -1014,7 +1087,14 @@ test('keyboard-navigation matchers honor custom editorBindings overrides and nul
   // Rebound navigateBack works on Alt+[ and ignores Ctrl+-
   assert.equal(
     matchHistoryNavigationShortcut(
-      { metaKey: false, ctrlKey: false, shiftKey: false, altKey: true, key: '[', code: 'BracketLeft' },
+      {
+        metaKey: false,
+        ctrlKey: false,
+        shiftKey: false,
+        altKey: true,
+        key: '[',
+        code: 'BracketLeft',
+      },
       true,
       customPrefs,
     ),

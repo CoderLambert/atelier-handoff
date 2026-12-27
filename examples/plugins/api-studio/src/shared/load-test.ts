@@ -37,19 +37,25 @@ export interface LoadTestSummary {
 }
 
 export function clampLoadTestConfig(input?: Partial<LoadTestConfig>): LoadTestConfig {
-  const rawTotal = typeof input?.totalRequests === 'number' && Number.isFinite(input.totalRequests)
-    ? Math.trunc(input.totalRequests)
-    : 20;
+  const rawTotal =
+    typeof input?.totalRequests === 'number' && Number.isFinite(input.totalRequests)
+      ? Math.trunc(input.totalRequests)
+      : 20;
   const totalRequests = Math.max(1, Math.min(MAX_LOAD_TEST_REQUESTS, rawTotal));
 
-  const rawConc = typeof input?.concurrency === 'number' && Number.isFinite(input.concurrency)
-    ? Math.trunc(input.concurrency)
-    : 5;
-  const concurrency = Math.max(1, Math.min(MAX_LOAD_TEST_CONCURRENCY, Math.min(totalRequests, rawConc)));
+  const rawConc =
+    typeof input?.concurrency === 'number' && Number.isFinite(input.concurrency)
+      ? Math.trunc(input.concurrency)
+      : 5;
+  const concurrency = Math.max(
+    1,
+    Math.min(MAX_LOAD_TEST_CONCURRENCY, Math.min(totalRequests, rawConc)),
+  );
 
-  const rawTimeout = typeof input?.timeoutMs === 'number' && Number.isFinite(input.timeoutMs)
-    ? Math.trunc(input.timeoutMs)
-    : 10_000;
+  const rawTimeout =
+    typeof input?.timeoutMs === 'number' && Number.isFinite(input.timeoutMs)
+      ? Math.trunc(input.timeoutMs)
+      : 10_000;
   const timeoutMs = Math.max(500, Math.min(MAX_LOAD_TEST_DURATION_MS, rawTimeout));
 
   return { totalRequests, concurrency, timeoutMs };

@@ -79,7 +79,9 @@ export function parseOAuth2CallbackInput(rawInput: string): {
   if (!trimmed) return { code: '' };
   if (/^https?:\/\//iu.test(trimmed) || trimmed.includes('?')) {
     try {
-      const parsed = new URL(trimmed.startsWith('http') ? trimmed : `http://localhost/${trimmed.replace(/^\/+/u, '')}`);
+      const parsed = new URL(
+        trimmed.startsWith('http') ? trimmed : `http://localhost/${trimmed.replace(/^\/+/u, '')}`,
+      );
       const error = parsed.searchParams.get('error') || undefined;
       const errorDesc = parsed.searchParams.get('error_description') || undefined;
       if (error) {

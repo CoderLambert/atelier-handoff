@@ -106,17 +106,27 @@ export function LoadTestModal({
             <Gauge size={14} aria-hidden="true" />
             <span>{t('loadTestModalTitle')}</span>
           </div>
-          <button type="button" className="as-icon-btn" onClick={handleClose} aria-label={t('close')}>
+          <button
+            type="button"
+            className="as-icon-btn"
+            onClick={handleClose}
+            aria-label={t('close')}
+          >
             <X size={13} />
           </button>
         </div>
 
-        <div className="as-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div
+          className="as-modal-body"
+          style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
+        >
           <div className="as-endpoint-mock-url-row">
             <span className="as-method" data-method={endpoint.method}>
               {endpoint.method}
             </span>
-            <code className="as-endpoint-mock-url">{summary?.url ?? (endpoint.url ? redactUrl(endpoint.url) : '—')}</code>
+            <code className="as-endpoint-mock-url">
+              {summary?.url ?? (endpoint.url ? redactUrl(endpoint.url) : '—')}
+            </code>
           </div>
 
           <p className="as-endpoint-mock-hint">{t('loadTestDesc')}</p>
@@ -198,7 +208,11 @@ export function LoadTestModal({
             </div>
           </div>
 
-          {error && <div className="as-diag-banner" role="alert">{error}</div>}
+          {error && (
+            <div className="as-diag-banner" role="alert">
+              {error}
+            </div>
+          )}
 
           {summary && (
             <div className="as-load-summary" aria-live="polite" aria-busy={running}>
@@ -209,7 +223,9 @@ export function LoadTestModal({
                 </div>
                 <div
                   className="as-load-kpi"
-                  data-tone={successRate >= 95 ? 'success' : successRate >= 80 ? 'warning' : 'danger'}
+                  data-tone={
+                    successRate >= 95 ? 'success' : successRate >= 80 ? 'warning' : 'danger'
+                  }
                 >
                   <span className="as-load-kpi-label">{t('loadTestSuccessRate')}</span>
                   <strong className="as-tabular">{successRate}%</strong>

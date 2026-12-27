@@ -29,11 +29,7 @@ import {
 import { generateExampleFromSchema } from '../../shared/schema-engine.js';
 import type { SchemaUsageRef } from '../../shared/types.js';
 import type { StudioMessageKey } from '../i18n.js';
-import type {
-  ApiStudioStoreController,
-  ApiStudioStoreState,
-  SchemaTabState,
-} from '../store.js';
+import type { ApiStudioStoreController, ApiStudioStoreState, SchemaTabState } from '../store.js';
 import { SchemaFieldEditor } from './DesignView.js';
 import type { HostUiKit } from './ui-types.js';
 
@@ -83,7 +79,12 @@ export function SchemaEditorView({
     const existing = store.schemaMapByCollection?.[collectionId];
     if (existing) {
       for (const [k, v] of Object.entries(existing)) {
-        Object.defineProperty(baseMap, k, { value: v, enumerable: true, writable: true, configurable: true });
+        Object.defineProperty(baseMap, k, {
+          value: v,
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
       }
     }
     if (model.name.trim()) {
@@ -276,7 +277,11 @@ export function SchemaEditorView({
               </span>
             </button>
             {usagesOpen && (
-              <div className="as-schema-usage-popover" role="dialog" aria-label={t('schemaUsagesLabel')}>
+              <div
+                className="as-schema-usage-popover"
+                role="dialog"
+                aria-label={t('schemaUsagesLabel')}
+              >
                 {usages.length === 0 ? (
                   <div className="as-muted-note" style={{ padding: '8px 10px', fontSize: 12 }}>
                     {t('schemaNoUsages')}
@@ -290,7 +295,7 @@ export function SchemaEditorView({
                       onClick={() => handleUsageClick(u)}
                     >
                       <span className="as-schema-usage-badge font-mono">
-                        {u.kind === 'endpoint' ? u.method ?? 'API' : 'MODEL'}
+                        {u.kind === 'endpoint' ? (u.method ?? 'API') : 'MODEL'}
                       </span>
                       <span className="as-schema-usage-name">{u.name}</span>
                       {u.location && <span className="as-schema-usage-loc">{u.location}</span>}
@@ -443,7 +448,9 @@ export function SchemaEditorView({
                 <span>{t('schemaMockRefresh')}</span>
               </Button>
             </div>
-            <div style={{ maxHeight: "calc(100vh - 280px)", overflow: "auto" }}><CodeViewer code={mockJson} language="json" /></div>
+            <div style={{ maxHeight: 'calc(100vh - 280px)', overflow: 'auto' }}>
+              <CodeViewer code={mockJson} language="json" />
+            </div>
           </div>
         ) : (
           <SchemaFieldEditor
@@ -465,7 +472,12 @@ export function SchemaEditorView({
 
       {/* Generate from JSON / JSON Schema Modal */}
       {genOpen && (
-        <div className="as-modal-backdrop" role="dialog" aria-modal="true" aria-label={t('schemaGenerateTitle')}>
+        <div
+          className="as-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('schemaGenerateTitle')}
+        >
           <div className="as-modal" style={{ width: 'min(640px, 92vw)' }}>
             <div className="as-modal-header">
               <h3 className="as-schema-modal-title">{t('schemaGenerateTitle')}</h3>
@@ -478,7 +490,10 @@ export function SchemaEditorView({
                 <X size={14} />
               </button>
             </div>
-            <div className="as-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div
+              className="as-modal-body"
+              style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
+            >
               <p className="as-muted-note" style={{ margin: 0, fontSize: 12 }}>
                 {t('schemaGenerateHint')}
               </p>
@@ -487,7 +502,9 @@ export function SchemaEditorView({
                 rows={12}
                 value={genText}
                 spellCheck={false}
-                placeholder={'{\n  // 用户唯一 ID\n  "id": 1001,\n  "email": "dev@example.com",\n  "roles": ["admin"]\n}'}
+                placeholder={
+                  '{\n  // 用户唯一 ID\n  "id": 1001,\n  "email": "dev@example.com",\n  "roles": ["admin"]\n}'
+                }
                 onChange={(e) => {
                   setGenText(e.target.value);
                   setGenError(null);
@@ -522,7 +539,12 @@ export function SchemaEditorView({
 
       {/* Codegen Modal */}
       {codegenOpen && (
-        <div className="as-modal-backdrop" role="dialog" aria-modal="true" aria-label={t('schemaCodegenTitle')}>
+        <div
+          className="as-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('schemaCodegenTitle')}
+        >
           <div className="as-modal" style={{ width: 'min(720px, 94vw)' }}>
             <div className="as-modal-header">
               <h3 className="as-schema-modal-title">
@@ -537,8 +559,18 @@ export function SchemaEditorView({
                 <X size={14} />
               </button>
             </div>
-            <div className="as-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+            <div
+              className="as-modal-body"
+              style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                }}
+              >
                 <div
                   className="as-jtv-mode-group"
                   role="tablist"
@@ -548,14 +580,17 @@ export function SchemaEditorView({
                     const idx = order.indexOf(codegenLang);
                     let nextIdx = -1;
                     if (e.key === 'ArrowRight') nextIdx = (idx + 1) % order.length;
-                    else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + order.length) % order.length;
+                    else if (e.key === 'ArrowLeft')
+                      nextIdx = (idx - 1 + order.length) % order.length;
                     else if (e.key === 'Home') nextIdx = 0;
                     else if (e.key === 'End') nextIdx = order.length - 1;
                     if (nextIdx >= 0) {
                       e.preventDefault();
                       setCodegenLang(order[nextIdx]!);
                       setCopiedCode(false);
-                      e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[nextIdx]?.focus();
+                      e.currentTarget
+                        .querySelectorAll<HTMLButtonElement>('[role="tab"]')
+                        [nextIdx]?.focus();
                     }
                   }}
                 >
@@ -573,12 +608,25 @@ export function SchemaEditorView({
                         setCopiedCode(false);
                       }}
                     >
-                      {lang === 'typescript' ? 'TypeScript' : lang === 'zod' ? 'Zod' : 'JSON Schema'}
+                      {lang === 'typescript'
+                        ? 'TypeScript'
+                        : lang === 'zod'
+                          ? 'Zod'
+                          : 'JSON Schema'}
                     </button>
                   ))}
                 </div>
-                <Button type="button" variant="outline" size="xs" onClick={() => void handleCopyCode()}>
-                  {copiedCode ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  onClick={() => void handleCopyCode()}
+                >
+                  {copiedCode ? (
+                    <Check size={12} aria-hidden="true" />
+                  ) : (
+                    <Copy size={12} aria-hidden="true" />
+                  )}
                   <span>{copiedCode ? 'Copied' : t('schemaCopyCode')}</span>
                 </Button>
               </div>
@@ -590,7 +638,12 @@ export function SchemaEditorView({
               </div>
             </div>
             <div className="as-schema-modal-footer">
-              <Button type="button" variant="outline" size="sm" onClick={() => setCodegenOpen(false)}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setCodegenOpen(false)}
+              >
                 {t('cancel')}
               </Button>
             </div>

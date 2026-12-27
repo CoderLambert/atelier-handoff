@@ -49,10 +49,7 @@ export function normalizeComponentRef(ref: string): string {
 /** Build a prototype-safe `{ components: { schemas } }` root document for `schema-engine.ts`. */
 export function buildSchemaRootDoc(
   schemas:
-    | Readonly<Record<string, Record<string, unknown>>>
-    | readonly ApiDataModel[]
-    | null
-    | undefined,
+    Readonly<Record<string, Record<string, unknown>>> | readonly ApiDataModel[] | null | undefined,
 ): Record<string, unknown> | undefined {
   if (!schemas) return undefined;
   const map = Object.create(null) as Record<string, Record<string, unknown>>;
@@ -106,11 +103,7 @@ export function inferSchemaRootType(schema: unknown): string {
 }
 
 /** Recursively collect all referenced data model names inside a schema or endpoint payload. */
-export function collectSchemaRefs(
-  node: unknown,
-  out = new Set<string>(),
-  depth = 0,
-): Set<string> {
+export function collectSchemaRefs(node: unknown, out = new Set<string>(), depth = 0): Set<string> {
   if (depth > MAX_TRAVERSAL_DEPTH || !node || typeof node !== 'object') return out;
   if (Array.isArray(node)) {
     for (const item of node) {
@@ -297,7 +290,12 @@ export function resolveSchemaDeep(
           configurable: true,
         });
       }
-      Object.defineProperty(out, k, { value: props, enumerable: true, writable: true, configurable: true });
+      Object.defineProperty(out, k, {
+        value: props,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
     } else if (k === 'items' && v && typeof v === 'object' && !Array.isArray(v)) {
       Object.defineProperty(out, k, {
         value: resolveSchemaDeep(v, rootDoc, maxDepth - 1, seenRefs),
@@ -347,7 +345,8 @@ export function parseJsoncWithComments(rawText: string): {
       pendingComment = '';
       continue;
     }
-    const fullLineComment = trimmed.match(/^\/\/\s*(.+)$/u) ?? trimmed.match(/^\/\*\s*(.*?)\s*\*\/$/u);
+    const fullLineComment =
+      trimmed.match(/^\/\/\s*(.+)$/u) ?? trimmed.match(/^\/\*\s*(.*?)\s*\*\/$/u);
     if (fullLineComment) {
       const note = fullLineComment[1]?.trim() ?? '';
       if (note) pendingComment = pendingComment ? `${pendingComment} ${note}` : note;
@@ -539,7 +538,9 @@ export function smartMergeSchemas(
     const existingProps = existing.properties as Record<string, unknown>;
     const mergedProps = merged.properties as Record<string, unknown>;
     for (const [pk, pv] of Object.entries(mergedProps)) {
-      const ev = Object.prototype.hasOwnProperty.call(existingProps, pk) ? existingProps[pk] : undefined;
+      const ev = Object.prototype.hasOwnProperty.call(existingProps, pk)
+        ? existingProps[pk]
+        : undefined;
       if (
         pv &&
         typeof pv === 'object' &&
@@ -600,9 +601,7 @@ function createUniqueIdentifierResolver(): (rawName: string) => string {
 }
 
 function sanitizeTsIdentifier(raw: string): string {
-  const cleaned = raw
-    .replace(/[^a-zA-Z0-9_$]+/gu, '_')
-    .replace(/^_+|_+$/gu, '');
+  const cleaned = raw.replace(/[^a-zA-Z0-9_$]+/gu, '_').replace(/^_+|_+$/gu, '');
   if (!cleaned) return 'Model';
   const pascal = cleaned
     .split('_')
@@ -642,7 +641,11 @@ export function generateTypeScriptFromSchema(
 
   function enqueueRef(refName: string): string {
     const tsName = resolveId(refName);
-    if (!emitted.has(refName) && componentsMap && Object.prototype.hasOwnProperty.call(componentsMap, refName)) {
+    if (
+      !emitted.has(refName) &&
+      componentsMap &&
+      Object.prototype.hasOwnProperty.call(componentsMap, refName)
+    ) {
       const target = componentsMap[refName];
       if (target && typeof target === 'object' && !Array.isArray(target)) {
         queue.push({ name: refName, schema: target });
@@ -687,20 +690,36 @@ export function generateTypeScriptFromSchema(
           break;
         case 'array': {
           const itemType = renderType(obj.items, indent, depth + 1);
-          base = itemType.includes(' | ') || itemType.includes(' & ') ? `Array<${itemType}>` : `${itemType}[]`;
+          base =
+            itemType.includes(' | ') || itemType.includes(' & ')
+              ? `Array<${itemType}>`
+              : `${itemType}[]`;
           break;
         }
         case 'object':
         default: {
           const props = obj.properties;
-          if (props && typeof props === 'object' && !Array.isArray(props) && Object.keys(props).length > 0) {
-            const reqSet = new Set(Array.isArray(obj.required) ? obj.required.filter((r): r is string => typeof r === 'string') : []);
+          if (
+            props &&
+            typeof props === 'object' &&
+            !Array.isArray(props) &&
+            Object.keys(props).length > 0
+          ) {
+            const reqSet = new Set(
+              Array.isArray(obj.required)
+                ? obj.required.filter((r): r is string => typeof r === 'string')
+                : [],
+            );
             const nextIndent = `${indent}  `;
             const lines = Object.entries(props as Record<string, unknown>).map(([k, v]) => {
-              const propObj = v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
-              const desc = typeof propObj?.description === 'string' && propObj.description.trim()
-                ? `${nextIndent}/** ${propObj.description.trim().replace(/\*\//gu, '* /')} */\n`
-                : '';
+              const propObj =
+                v && typeof v === 'object' && !Array.isArray(v)
+                  ? (v as Record<string, unknown>)
+                  : null;
+              const desc =
+                typeof propObj?.description === 'string' && propObj.description.trim()
+                  ? `${nextIndent}/** ${propObj.description.trim().replace(/\*\//gu, '* /')} */\n`
+                  : '';
               const opt = reqSet.has(k) ? '' : '?';
               return `${desc}${nextIndent}${formatTsKey(k)}${opt}: ${renderType(v, nextIndent, depth + 1)};`;
             });
@@ -823,7 +842,9 @@ export function generateZodFromSchema(
       const refName = extractRefSchemaName(obj.$ref);
       if (refName && modelSchemas.has(refName)) {
         const refVar = `${resolveId(refName)}Schema`;
-        const needsLazy = refName === currentModel || cyclicModels.has(refName) ||
+        const needsLazy =
+          refName === currentModel ||
+          cyclicModels.has(refName) ||
           emittedOrder.indexOf(refName) > emittedOrder.indexOf(currentModel);
         expr = needsLazy ? `z.lazy(() => ${refVar})` : refVar;
       } else {
@@ -853,7 +874,11 @@ export function generateZodFromSchema(
           else if (obj.format === 'uri' || obj.format === 'url') expr += '.url()';
           if (typeof obj.minLength === 'number') expr += `.min(${obj.minLength})`;
           if (typeof obj.maxLength === 'number') expr += `.max(${obj.maxLength})`;
-          if (typeof obj.pattern === 'string' && obj.pattern.length > 0 && obj.pattern.length <= 256) {
+          if (
+            typeof obj.pattern === 'string' &&
+            obj.pattern.length > 0 &&
+            obj.pattern.length <= 256
+          ) {
             expr += `.regex(new RegExp(${JSON.stringify(obj.pattern)}))`;
           }
           break;
@@ -879,8 +904,17 @@ export function generateZodFromSchema(
         case 'object':
         default: {
           const props = obj.properties;
-          if (props && typeof props === 'object' && !Array.isArray(props) && Object.keys(props).length > 0) {
-            const reqSet = new Set(Array.isArray(obj.required) ? obj.required.filter((r): r is string => typeof r === 'string') : []);
+          if (
+            props &&
+            typeof props === 'object' &&
+            !Array.isArray(props) &&
+            Object.keys(props).length > 0
+          ) {
+            const reqSet = new Set(
+              Array.isArray(obj.required)
+                ? obj.required.filter((r): r is string => typeof r === 'string')
+                : [],
+            );
             const nextIndent = `${indent}  `;
             const lines = Object.entries(props as Record<string, unknown>).map(([k, v]) => {
               let child = renderZod(v, nextIndent, currentModel, depth + 1);

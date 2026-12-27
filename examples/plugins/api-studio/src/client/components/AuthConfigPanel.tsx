@@ -5,7 +5,16 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
-import { CheckCircle2, Copy, ExternalLink, KeyRound, Loader2, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
+import {
+  CheckCircle2,
+  Copy,
+  ExternalLink,
+  KeyRound,
+  Loader2,
+  RefreshCw,
+  ShieldCheck,
+  Trash2,
+} from 'lucide-react';
 import type { ResolvedEffectiveAuth } from '../../shared/inheritance.js';
 import { isOAuth2TokenExpired } from '../../shared/oauth2.js';
 import type { AuthConfig, OAuth2AuthConfig } from '../../shared/types.js';
@@ -98,7 +107,8 @@ export function AuthConfigPanel({
     else if (nextType === 'inherit') onChange({ type: 'inherit' });
     else if (nextType === 'bearer') onChange({ type: 'bearer', token: '' });
     else if (nextType === 'basic') onChange({ type: 'basic', username: '', password: '' });
-    else if (nextType === 'apikey') onChange({ type: 'apikey', key: 'X-API-Key', value: '', in: 'header' });
+    else if (nextType === 'apikey')
+      onChange({ type: 'apikey', key: 'X-API-Key', value: '', in: 'header' });
     else if (nextType === 'oauth2') onChange(createDefaultOAuth2Config());
   };
 
@@ -174,7 +184,13 @@ export function AuthConfigPanel({
     setBusy(true);
     setOauthError(null);
     try {
-      const res = await actions.exchangeOAuth2Code(scopeKind, scopeId, sessionId, curAuth, codeOrUrl);
+      const res = await actions.exchangeOAuth2Code(
+        scopeKind,
+        scopeId,
+        sessionId,
+        curAuth,
+        codeOrUrl,
+      );
       if (!isMountedRef.current) return;
       setPkceSession(null);
       setManualCodeInput('');
@@ -265,11 +281,11 @@ export function AuthConfigPanel({
             type="text"
             className="as-mono"
             value={auth.token}
-            placeholder={auth.hasStoredSecret ? '••• Stored securely (enter to replace)' : '{{accessToken}}'}
-            spellCheck={false}
-            onChange={(e) =>
-              onChange({ ...auth, token: e.target.value })
+            placeholder={
+              auth.hasStoredSecret ? '••• Stored securely (enter to replace)' : '{{accessToken}}'
             }
+            spellCheck={false}
+            onChange={(e) => onChange({ ...auth, token: e.target.value })}
           />
         </div>
       )}
@@ -283,9 +299,7 @@ export function AuthConfigPanel({
               value={auth.username}
               placeholder="{{username}}"
               spellCheck={false}
-              onChange={(e) =>
-                onChange({ ...auth, username: e.target.value })
-              }
+              onChange={(e) => onChange({ ...auth, username: e.target.value })}
             />
           </div>
           <div className="as-field-row">
@@ -294,9 +308,7 @@ export function AuthConfigPanel({
               type="password"
               value={auth.password}
               placeholder={auth.hasStoredSecret ? '••• Stored securely' : '{{password}}'}
-              onChange={(e) =>
-                onChange({ ...auth, password: e.target.value })
-              }
+              onChange={(e) => onChange({ ...auth, password: e.target.value })}
             />
           </div>
         </div>
@@ -311,9 +323,7 @@ export function AuthConfigPanel({
               value={auth.key}
               placeholder="X-API-Key"
               spellCheck={false}
-              onChange={(e) =>
-                onChange({ ...auth, key: e.target.value })
-              }
+              onChange={(e) => onChange({ ...auth, key: e.target.value })}
             />
           </div>
           <div className="as-field-row">
@@ -324,9 +334,7 @@ export function AuthConfigPanel({
               value={auth.value}
               placeholder={auth.hasStoredSecret ? '••• Stored securely' : '{{apiKey}}'}
               spellCheck={false}
-              onChange={(e) =>
-                onChange({ ...auth, value: e.target.value })
-              }
+              onChange={(e) => onChange({ ...auth, value: e.target.value })}
             />
           </div>
           <div className="as-field-row">
@@ -420,9 +428,7 @@ export function AuthConfigPanel({
                 value={auth.tokenPrefix ?? 'Bearer'}
                 placeholder="Bearer"
                 spellCheck={false}
-                onChange={(e) =>
-                  onChange({ ...auth, tokenPrefix: e.target.value })
-                }
+                onChange={(e) => onChange({ ...auth, tokenPrefix: e.target.value })}
               />
             </div>
             <div className="as-field-row" style={{ gridColumn: '1 / -1' }}>
@@ -433,9 +439,7 @@ export function AuthConfigPanel({
                 value={auth.tokenUrl}
                 placeholder="https://auth.example.com/oauth/token"
                 spellCheck={false}
-                onChange={(e) =>
-                  onChange({ ...auth, tokenUrl: e.target.value })
-                }
+                onChange={(e) => onChange({ ...auth, tokenUrl: e.target.value })}
               />
             </div>
             {auth.grantType === 'authorization_code' && (
@@ -448,9 +452,7 @@ export function AuthConfigPanel({
                     value={auth.authUrl ?? ''}
                     placeholder="https://auth.example.com/oauth/authorize"
                     spellCheck={false}
-                    onChange={(e) =>
-                      onChange({ ...auth, authUrl: e.target.value })
-                    }
+                    onChange={(e) => onChange({ ...auth, authUrl: e.target.value })}
                   />
                 </div>
                 <div className="as-field-row" style={{ gridColumn: '1 / -1' }}>
@@ -461,9 +463,7 @@ export function AuthConfigPanel({
                     value={auth.redirectUri ?? ''}
                     placeholder="auto (http://127.0.0.1:<port>/oauth2/callback)"
                     spellCheck={false}
-                    onChange={(e) =>
-                      onChange({ ...auth, redirectUri: e.target.value })
-                    }
+                    onChange={(e) => onChange({ ...auth, redirectUri: e.target.value })}
                   />
                 </div>
               </>
@@ -476,9 +476,7 @@ export function AuthConfigPanel({
                 value={auth.clientId}
                 placeholder="{{clientId}}"
                 spellCheck={false}
-                onChange={(e) =>
-                  onChange({ ...auth, clientId: e.target.value })
-                }
+                onChange={(e) => onChange({ ...auth, clientId: e.target.value })}
               />
             </div>
             <div className="as-field-row">
@@ -487,9 +485,7 @@ export function AuthConfigPanel({
                 type="password"
                 value={auth.clientSecret}
                 placeholder={auth.hasStoredSecret ? '••• Stored securely' : '{{clientSecret}}'}
-                onChange={(e) =>
-                  onChange({ ...auth, clientSecret: e.target.value })
-                }
+                onChange={(e) => onChange({ ...auth, clientSecret: e.target.value })}
               />
             </div>
             <div className="as-field-row" style={{ gridColumn: '1 / -1' }}>
@@ -500,9 +496,7 @@ export function AuthConfigPanel({
                 value={auth.scope ?? ''}
                 placeholder="read:users write:orders"
                 spellCheck={false}
-                onChange={(e) =>
-                  onChange({ ...auth, scope: e.target.value })
-                }
+                onChange={(e) => onChange({ ...auth, scope: e.target.value })}
               />
             </div>
           </div>
@@ -516,7 +510,11 @@ export function AuthConfigPanel({
                 disabled={busy || !auth.tokenUrl.trim()}
                 onClick={() => void handleFetchToken('client_credentials')}
               >
-                {busy ? <Loader2 size={12} className="as-spin" aria-hidden="true" /> : <KeyRound size={12} aria-hidden="true" />}
+                {busy ? (
+                  <Loader2 size={12} className="as-spin" aria-hidden="true" />
+                ) : (
+                  <KeyRound size={12} aria-hidden="true" />
+                )}
                 <span>{t('oauth2FetchToken')}</span>
               </Button>
             ) : (
@@ -536,7 +534,11 @@ export function AuthConfigPanel({
                   disabled={busy || !auth.authUrl?.trim() || !auth.tokenUrl.trim()}
                   onClick={() => void handleStartPkce()}
                 >
-                  {busy ? <Loader2 size={12} className="as-spin" aria-hidden="true" /> : <ExternalLink size={12} aria-hidden="true" />}
+                  {busy ? (
+                    <Loader2 size={12} className="as-spin" aria-hidden="true" />
+                  ) : (
+                    <ExternalLink size={12} aria-hidden="true" />
+                  )}
                   <span>{t('oauth2StartPkce')}</span>
                 </Button>
               </>
@@ -549,18 +551,15 @@ export function AuthConfigPanel({
                 {t('oauth2WaitingCallback')}
               </div>
               <div className="as-pkce-url-row">
-                <Input
-                  type="text"
-                  readOnly
-                  className="as-mono"
-                  value={pkceSession.authorizeUrl}
-                />
+                <Input type="text" readOnly className="as-mono" value={pkceSession.authorizeUrl} />
                 <Button
                   type="button"
                   size="xs"
                   variant="outline"
                   onClick={async () => {
-                    await navigator.clipboard?.writeText(pkceSession.authorizeUrl).catch(() => undefined);
+                    await navigator.clipboard
+                      ?.writeText(pkceSession.authorizeUrl)
+                      .catch(() => undefined);
                     sdk.ui.toast({ message: t('copied'), tone: 'success', durationMs: 1600 });
                   }}
                 >
@@ -573,7 +572,8 @@ export function AuthConfigPanel({
                   variant="outline"
                   onClick={() => {
                     if (typeof window !== 'undefined') {
-                      if (/^https?:\/\//iu.test(pkceSession.authorizeUrl)) window.open(pkceSession.authorizeUrl, '_blank', 'noopener,noreferrer');
+                      if (/^https?:\/\//iu.test(pkceSession.authorizeUrl))
+                        window.open(pkceSession.authorizeUrl, '_blank', 'noopener,noreferrer');
                     }
                   }}
                 >

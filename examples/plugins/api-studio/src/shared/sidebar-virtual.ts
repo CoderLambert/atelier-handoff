@@ -130,9 +130,7 @@ export function buildSidebarFlatRows(
 ): SidebarFlatTreeResult {
   const keyword = options.keyword.trim().toLowerCase();
   const hasActiveFilter =
-    keyword.length > 0 ||
-    options.methodFilter !== 'ALL' ||
-    options.deprecatedFilter !== 'all';
+    keyword.length > 0 || options.methodFilter !== 'ALL' || options.deprecatedFilter !== 'all';
 
   const rows: SidebarFlatRow[] = [];
   let totalMatchedEndpoints = 0;
@@ -150,7 +148,8 @@ export function buildSidebarFlatRows(
     const childFoldersByParent = new Map<string, ApiFolder[]>();
     for (let fi = 0; fi < col.folders.length; fi += 1) {
       const f = col.folders[fi]!;
-      const pid = f.parentId && f.parentId !== f.id && folderById.has(f.parentId) ? f.parentId : null;
+      const pid =
+        f.parentId && f.parentId !== f.id && folderById.has(f.parentId) ? f.parentId : null;
       if (!pid) {
         rootFolders.push(f);
       } else {
@@ -176,12 +175,7 @@ export function buildSidebarFlatRows(
       }
 
       if (
-        !matchesSidebarEndpointFilter(
-          ep,
-          keyword,
-          options.methodFilter,
-          options.deprecatedFilter,
-        )
+        !matchesSidebarEndpointFilter(ep, keyword, options.methodFilter, options.deprecatedFilter)
       ) {
         continue;
       }
@@ -223,7 +217,10 @@ export function buildSidebarFlatRows(
     // Precompute recursive subtree counts with cycle guard
     const subtreeTotalCache = new Map<string, number>();
     const subtreeVisibleCache = new Map<string, number>();
-    const computeSubtreeCounts = (folderId: string, activePath: Set<string>): { total: number; visible: number } => {
+    const computeSubtreeCounts = (
+      folderId: string,
+      activePath: Set<string>,
+    ): { total: number; visible: number } => {
       if (subtreeTotalCache.has(folderId)) {
         return {
           total: subtreeTotalCache.get(folderId)!,
@@ -319,7 +316,13 @@ export function buildSidebarFlatRows(
     }
 
     for (let ei = 0; ei < rootEndpoints.length; ei += 1) {
-      pushEndpointWithCases(rows, col.id, rootEndpoints[ei]!, baseDepth, options.expandedCaseEndpoints);
+      pushEndpointWithCases(
+        rows,
+        col.id,
+        rootEndpoints[ei]!,
+        baseDepth,
+        options.expandedCaseEndpoints,
+      );
     }
   }
 

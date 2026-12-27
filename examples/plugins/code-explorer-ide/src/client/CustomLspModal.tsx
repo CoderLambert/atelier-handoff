@@ -608,11 +608,7 @@ export function CustomLspModal({
           )}
 
           {testResult && (
-            <div
-              className="ce-modal-test-result"
-              data-ok={testResult.ok}
-              role="status"
-            >
+            <div className="ce-modal-test-result" data-ok={testResult.ok} role="status">
               <div className="ce-modal-test-head">
                 <strong>
                   {testResult.ok ? t('customLsp.testSuccess') : t('customLsp.testFailed')}

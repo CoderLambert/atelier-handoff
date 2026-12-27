@@ -43,7 +43,10 @@ export function buildCollectionChunkKey(collectionId: string, chunkIndex: number
  * Splits a string into UTF-8 & JSON-safe chunks where each chunk's JSON.stringify(chunk)
  * UTF-8 byte size stays strictly <= maxBytes (without splitting UTF-16 surrogate pairs).
  */
-export function splitStringForJsonStorage(input: string, maxBytes = STORAGE_CHUNK_MAX_BYTES): string[] {
+export function splitStringForJsonStorage(
+  input: string,
+  maxBytes = STORAGE_CHUNK_MAX_BYTES,
+): string[] {
   const limit = Math.max(256, maxBytes);
   if (input.length === 0) return [''];
   if (utf8ByteLength(JSON.stringify(input)) <= limit) {

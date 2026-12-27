@@ -147,7 +147,9 @@ export function syncEndpointToSpec(endpoint: ApiEndpoint): ApiEndpoint {
         required: existing?.required ?? Boolean(r.required),
         type: existing?.type ?? (r.type || 'string'),
         ...(existing?.format ? { format: existing.format } : {}),
-        ...(r.description || existing?.description ? { description: r.description || existing?.description } : {}),
+        ...(r.description || existing?.description
+          ? { description: r.description || existing?.description }
+          : {}),
         ...(() => {
           const sensitive =
             loc === 'header'

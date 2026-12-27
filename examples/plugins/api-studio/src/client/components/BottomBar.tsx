@@ -5,14 +5,7 @@
  */
 import React from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
-import {
-  BookOpen,
-  Cookie,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Play,
-  Radio,
-} from 'lucide-react';
+import { BookOpen, Cookie, PanelLeftClose, PanelLeftOpen, Play, Radio } from 'lucide-react';
 import { parseSetCookieHeaders } from '../../shared/exporters.js';
 import type { StudioMessageKey } from '../i18n.js';
 import type { ApiStudioStoreController, ApiStudioStoreState, RequestTabState } from '../store.js';
@@ -102,11 +95,7 @@ export function BottomBar({
           title={store.mock.running ? `${store.mock.baseUrl}` : t('mockModalTitle')}
         >
           <Radio size={12} aria-hidden="true" />
-          <span>
-            {store.mock.running
-              ? `${t('mockOn')} :${store.mock.port}`
-              : t('mockOff')}
-          </span>
+          <span>{store.mock.running ? `${t('mockOn')} :${store.mock.port}` : t('mockOff')}</span>
         </button>
       </div>
     </footer>

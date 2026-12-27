@@ -3,12 +3,21 @@
  * @implementation 按扩展名精确识别图片、SVG、视频、音频、PDF 与 Markdown 文件，结合宿主 FileViewerRegistry 动态解析可用查看器与默认偏好。
  * @updated 2026-12-22T19:12:00-08:00
  */
-import type {
-  AtelierHostFilePreviewProps,
-  AtelierRegisteredFileViewer,
-} from '@atelier/plugin-sdk';
+import type { AtelierHostFilePreviewProps, AtelierRegisteredFileViewer } from '@atelier/plugin-sdk';
 
-export type EditorFileKind = 'code' | 'image' | 'svg' | 'video' | 'audio' | 'pdf' | 'docx' | 'pptx' | 'spreadsheet' | 'csv' | 'archive' | 'binary';
+export type EditorFileKind =
+  | 'code'
+  | 'image'
+  | 'svg'
+  | 'video'
+  | 'audio'
+  | 'pdf'
+  | 'docx'
+  | 'pptx'
+  | 'spreadsheet'
+  | 'csv'
+  | 'archive'
+  | 'binary';
 export type SvgViewMode = 'preview' | 'source';
 
 export const BUILTIN_VIEWER_MEDIA = 'builtin.media-preview';
@@ -407,10 +416,7 @@ export function resolveActiveViewerId(params: {
   return availableViewers[0]?.id ?? BUILTIN_VIEWER_CODE;
 }
 
-export function shouldRenderMediaPreview(
-  filePath: string,
-  svgViewMode: SvgViewMode,
-): boolean {
+export function shouldRenderMediaPreview(filePath: string, svgViewMode: SvgViewMode): boolean {
   const info = classifyEditorFile(filePath);
   if (!info.isMedia) return false;
   if (info.supportsSourceToggle && svgViewMode === 'source') return false;

@@ -20,15 +20,7 @@ export const DEFAULT_HTTP_TIMEOUT_MS = 8_500;
 export const MAX_RPC_HTTP_TIMEOUT_MS = 9_000;
 export const REDACTED_VALUE = '***REDACTED***';
 
-export const HTTP_METHODS = [
-  'GET',
-  'POST',
-  'PUT',
-  'PATCH',
-  'DELETE',
-  'HEAD',
-  'OPTIONS',
-] as const;
+export const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const;
 
 export type HttpMethod = (typeof HTTP_METHODS)[number];
 
@@ -72,18 +64,17 @@ export type AuthConfig =
   | { type: 'inherit' }
   | { type: 'bearer'; token: string; hasStoredSecret?: boolean }
   | { type: 'basic'; username: string; password: string; hasStoredSecret?: boolean }
-  | { type: 'apikey'; key: string; value: string; in: 'header' | 'query'; hasStoredSecret?: boolean }
+  | {
+      type: 'apikey';
+      key: string;
+      value: string;
+      in: 'header' | 'query';
+      hasStoredSecret?: boolean;
+    }
   | OAuth2AuthConfig;
 
 export type BodyMode =
-  | 'none'
-  | 'json'
-  | 'graphql'
-  | 'text'
-  | 'form-urlencoded'
-  | 'form-data'
-  | 'binary'
-  | 'raw';
+  'none' | 'json' | 'graphql' | 'text' | 'form-urlencoded' | 'form-data' | 'binary' | 'raw';
 
 export interface GraphqlBodyConfig {
   query: string;
@@ -138,11 +129,7 @@ export interface ExtractionRule {
 }
 
 export type AssertionType =
-  | 'status'
-  | 'jsonpath-exists'
-  | 'jsonpath-equals'
-  | 'jsonpath-contains'
-  | 'latency-lt';
+  'status' | 'jsonpath-exists' | 'jsonpath-equals' | 'jsonpath-contains' | 'latency-lt';
 
 export interface AssertionRule {
   id: string;
@@ -220,7 +207,6 @@ export interface CookieJarEntry {
   enabled: boolean;
   updatedAt: string;
 }
-
 
 export interface EndpointSourceMeta {
   kind: 'manual' | 'curl' | 'openapi' | 'postman' | 'apifox' | 'workspace-scan';
@@ -403,7 +389,13 @@ export interface ExtractionResult {
 
 export interface SchemaViolation {
   path: string;
-  kind: 'missing-required' | 'type-mismatch' | 'enum-mismatch' | 'format-mismatch' | 'constraint-mismatch' | 'additional-property';
+  kind:
+    | 'missing-required'
+    | 'type-mismatch'
+    | 'enum-mismatch'
+    | 'format-mismatch'
+    | 'constraint-mismatch'
+    | 'additional-property';
   expected: string;
   actual: string;
   message: string;
@@ -530,7 +522,8 @@ export interface MockServerState {
   requestCount: number;
 }
 
-export type WsConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'reconnecting' | 'error';
+export type WsConnectionStatus =
+  'disconnected' | 'connecting' | 'connected' | 'reconnecting' | 'error';
 
 export type WsHeartbeatMode = 'ping' | 'payload';
 
@@ -587,16 +580,10 @@ export interface WsSessionState {
 }
 
 export type WsEventPayload =
-  | { type: 'state'; state: WsSessionState }
-  | { type: 'frame'; frame: WsFrameRecord };
+  { type: 'state'; state: WsSessionState } | { type: 'frame'; frame: WsFrameRecord };
 
 export type SseConnectionStatus =
-  | 'idle'
-  | 'connecting'
-  | 'streaming'
-  | 'completed'
-  | 'stopped'
-  | 'error';
+  'idle' | 'connecting' | 'streaming' | 'completed' | 'stopped' | 'error';
 
 export interface SseEventRecord {
   id: string;
@@ -824,7 +811,9 @@ export function createEmptyDataModel(
 ): ApiDataModel {
   const now = new Date().toISOString();
   return {
-    id: overrides?.id ?? `schema-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+    id:
+      overrides?.id ??
+      `schema-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
     collectionId,
     name: overrides?.name ?? 'NewModel',
     ...(overrides?.folderPath ? { folderPath: overrides.folderPath } : {}),

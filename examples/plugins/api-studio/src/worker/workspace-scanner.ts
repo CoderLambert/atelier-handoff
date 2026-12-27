@@ -31,8 +31,7 @@ const IGNORED_DIRS = new Set([
   '__pycache__',
 ]);
 
-const SPEC_FILENAME_REGEX =
-  /(?:openapi|swagger|api-?spec|postman_collection).*\.(?:json|ya?ml)$/iu;
+const SPEC_FILENAME_REGEX = /(?:openapi|swagger|api-?spec|postman_collection).*\.(?:json|ya?ml)$/iu;
 const APIFOX_CONFIG_REGEX = /^apifox(?:-cli)?\.(?:json|ya?ml)$/iu;
 
 export interface WorkspaceScanResult {
@@ -66,7 +65,7 @@ export async function scanWorkspaceSpecs(fs: WorkspaceFsReader): Promise<Workspa
 
     for (const entry of entries) {
       const name = typeof entry === 'string' ? entry : entry?.name;
-      if (!name || name.startsWith('.') && name !== '.apifox') continue;
+      if (!name || (name.startsWith('.') && name !== '.apifox')) continue;
       const relPath = relDir ? `${relDir}/${name}` : name;
 
       if (typeof entry !== 'string' && isDirEntry(entry)) {

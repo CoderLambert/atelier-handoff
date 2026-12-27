@@ -29,13 +29,16 @@ const RAW_JSON_SENSITIVE_PAIR_RE =
 export function redactSseText(text: string, secretValues: readonly string[] = []): string {
   if (!text) return text;
   let out = redactSecretsInString(text, secretValues);
-  out = out.replace(RAW_JSON_SENSITIVE_PAIR_RE, (_m, prefix: string, val: string, suffix: string) => {
-    const trimmed = val.trim();
-    if (!trimmed || /^\{\{[^}]+\}\}$/u.test(trimmed) || trimmed === REDACTED_VALUE) {
-      return `${prefix}${val}${suffix}`;
-    }
-    return `${prefix}${REDACTED_VALUE}${suffix || '"'}`;
-  });
+  out = out.replace(
+    RAW_JSON_SENSITIVE_PAIR_RE,
+    (_m, prefix: string, val: string, suffix: string) => {
+      const trimmed = val.trim();
+      if (!trimmed || /^\{\{[^}]+\}\}$/u.test(trimmed) || trimmed === REDACTED_VALUE) {
+        return `${prefix}${val}${suffix}`;
+      }
+      return `${prefix}${REDACTED_VALUE}${suffix || '"'}`;
+    },
+  );
   return out;
 }
 
@@ -85,7 +88,11 @@ export function createSseParser(maxEventChars = MAX_SSE_EVENT_CHARS): SseParser 
     out.push({
       event: eventName || 'message',
       data: finalData,
-      ...(currentEventId !== undefined ? { eventId: currentEventId } : lastEventId !== undefined ? { eventId: lastEventId } : {}),
+      ...(currentEventId !== undefined
+        ? { eventId: currentEventId }
+        : lastEventId !== undefined
+          ? { eventId: lastEventId }
+          : {}),
       ...(retryMs !== undefined ? { retryMs } : {}),
       sizeBytes,
       ...(truncated ? { truncated: true } : {}),
@@ -256,11 +263,12 @@ export function extractLlmStreamDelta(data: string, eventName?: string): LlmStre
   }
 
   // 2. OpenAI Responses API: type === 'response.output_text.delta' | 'response.reasoning_summary_text.delta'
-  const typeField = typeof obj.type === 'string' ? obj.type : eventName ?? '';
+  const typeField = typeof obj.type === 'string' ? obj.type : (eventName ?? '');
   if (typeField === 'response.output_text.delta' && typeof obj.delta === 'string') {
     text += obj.delta;
   } else if (
-    (typeField === 'response.reasoning_summary_text.delta' || typeField === 'response.reasoning_text.delta') &&
+    (typeField === 'response.reasoning_summary_text.delta' ||
+      typeField === 'response.reasoning_text.delta') &&
     typeof obj.delta === 'string'
   ) {
     reasoning += obj.delta;
@@ -330,7 +338,9 @@ export function buildSseDiagnosticPrompt(
   );
   lines.push('');
   lines.push(`- **Request**: \`${state.method} ${state.redactedUrl || state.url || '(empty)'}\``);
-  lines.push(`- **Status**: \`${state.status}\`${state.httpStatus ? ` (HTTP ${state.httpStatus}${state.statusText ? ` ${state.statusText}` : ''})` : ''}`);
+  lines.push(
+    `- **Status**: \`${state.status}\`${state.httpStatus ? ` (HTTP ${state.httpStatus}${state.statusText ? ` ${state.statusText}` : ''})` : ''}`,
+  );
   if (state.ttftMs !== undefined) {
     lines.push(`- **TTFT**: ${state.ttftMs} ms`);
   }
@@ -344,7 +354,9 @@ export function buildSseDiagnosticPrompt(
 
   if (state.aggregatedText.trim()) {
     lines.push('');
-    lines.push(isZh ? '### 聚合输出预览（前 2000 字符）' : '### Aggregated Text Preview (first 2000 chars)');
+    lines.push(
+      isZh ? '### 聚合输出预览（前 2000 字符）' : '### Aggregated Text Preview (first 2000 chars)',
+    );
     lines.push('```text');
     lines.push(state.aggregatedText.slice(0, 2000));
     lines.push('```');
@@ -353,7 +365,11 @@ export function buildSseDiagnosticPrompt(
   const tailEvents = state.events.slice(-8);
   if (tailEvents.length > 0) {
     lines.push('');
-    lines.push(isZh ? `### 最近 ${tailEvents.length} 条 SSE 事件` : `### Last ${tailEvents.length} SSE Events`);
+    lines.push(
+      isZh
+        ? `### 最近 ${tailEvents.length} 条 SSE 事件`
+        : `### Last ${tailEvents.length} SSE Events`,
+    );
     lines.push('```text');
     for (const ev of tailEvents) {
       const snippet = ev.data.length > 300 ? `${ev.data.slice(0, 300)}…` : ev.data;

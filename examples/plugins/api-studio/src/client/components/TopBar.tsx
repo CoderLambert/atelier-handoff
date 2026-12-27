@@ -35,13 +35,7 @@ function isMacPlatform(): boolean {
   return /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
 }
 
-export function TopBar({
-  store,
-  actions,
-  sdk,
-  t,
-  onFocusSearch,
-}: TopBarProps): React.ReactElement {
+export function TopBar({ store, actions, sdk, t, onFocusSearch }: TopBarProps): React.ReactElement {
   const [importOpen, setImportOpen] = useState(false);
   const [busyAction, setBusyAction] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);

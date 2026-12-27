@@ -54,17 +54,13 @@ export function ModeIcon({
   size?: number;
   className?: string;
 }) {
-  if (mode === 'strict') return <ShieldAlert size={size} className={className} aria-hidden="true" />;
+  if (mode === 'strict')
+    return <ShieldAlert size={size} className={className} aria-hidden="true" />;
   if (mode === 'observe') return <Eye size={size} className={className} aria-hidden="true" />;
   return <ShieldCheck size={size} className={className} aria-hidden="true" />;
 }
 
-export function AuditConsoleSurface({
-  sdk,
-  snap,
-  actions,
-  refreshSeq,
-}: AuditConsoleSurfaceProps) {
+export function AuditConsoleSurface({ sdk, snap, actions, refreshSeq }: AuditConsoleSurfaceProps) {
   const [activeTab, setActiveTab] = useState<ConsoleTab>('policy');
   const [auditFilter, setAuditFilter] = useState<AuditFilter>('all');
   const [newPath, setNewPath] = useState('');
@@ -137,7 +133,11 @@ export function AuditConsoleSurface({
           <div>
             <div className="ag-header-title-row">
               <span className="ag-header-title">Agent Guard Console</span>
-              <HostBadge variant="outline" className="ag-mode-badge" {...{ 'data-mode': snap.mode }}>
+              <HostBadge
+                variant="outline"
+                className="ag-mode-badge"
+                {...{ 'data-mode': snap.mode }}
+              >
                 {meta.label}
               </HostBadge>
             </div>

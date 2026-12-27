@@ -256,8 +256,7 @@ export function redactEndpointForExternal(
         ? {
             type: 'basic' as const,
             username: endpoint.auth.username,
-            password:
-              endpoint.auth.password || endpoint.auth.hasStoredSecret ? REDACTED_VALUE : '',
+            password: endpoint.auth.password || endpoint.auth.hasStoredSecret ? REDACTED_VALUE : '',
           }
         : endpoint.auth.type === 'apikey'
           ? {
@@ -277,7 +276,9 @@ export function redactEndpointForExternal(
   return {
     ...endpoint,
     url: redactUrl(endpoint.url, secretValues),
-    ...(endpoint.pathParams ? { pathParams: redactKeyValueRows(endpoint.pathParams, 'query', secretValues) } : {}),
+    ...(endpoint.pathParams
+      ? { pathParams: redactKeyValueRows(endpoint.pathParams, 'query', secretValues) }
+      : {}),
     params: redactKeyValueRows(endpoint.params, 'query', secretValues),
     headers: redactKeyValueRows(endpoint.headers, 'header', secretValues),
     auth,
@@ -343,9 +344,16 @@ export function buildRedactedCurl(
     (endpoint.auth.username || endpoint.auth.password || endpoint.auth.hasStoredSecret)
   ) {
     headerMap.set('Authorization', REDACTED_VALUE);
-  } else if (endpoint.auth.type === 'apikey' && endpoint.auth.in === 'header' && endpoint.auth.key) {
+  } else if (
+    endpoint.auth.type === 'apikey' &&
+    endpoint.auth.in === 'header' &&
+    endpoint.auth.key
+  ) {
     headerMap.set(endpoint.auth.key, REDACTED_VALUE);
-  } else if (endpoint.auth.type === 'oauth2' && (endpoint.auth.hasAccessToken || endpoint.auth.clientId)) {
+  } else if (
+    endpoint.auth.type === 'oauth2' &&
+    (endpoint.auth.hasAccessToken || endpoint.auth.clientId)
+  ) {
     headerMap.set('Authorization', REDACTED_VALUE);
   }
 
@@ -363,7 +371,11 @@ export function buildRedactedCurl(
       parts.push('-H', shellQuote('Content-Type: application/json'));
     }
     parts.push('--data-raw', shellQuote(safeGql));
-  } else if (endpoint.body.mode === 'json' || endpoint.body.mode === 'text' || endpoint.body.mode === 'raw') {
+  } else if (
+    endpoint.body.mode === 'json' ||
+    endpoint.body.mode === 'text' ||
+    endpoint.body.mode === 'raw'
+  ) {
     if (endpoint.body.content) {
       if (
         endpoint.body.mode === 'json' &&
@@ -435,7 +447,11 @@ export function buildAskAiDiagnosticPrompt(input: {
   const safeBody = safeResp.body.slice(0, 4000);
   const safeReqBody = (
     input.endpoint.body.mode === 'graphql'
-      ? buildRedactedGraphqlPayload(input.endpoint.body.graphql, input.endpoint.body.content, secrets)
+      ? buildRedactedGraphqlPayload(
+          input.endpoint.body.graphql,
+          input.endpoint.body.content,
+          secrets,
+        )
       : input.endpoint.body.mode === 'form-data'
         ? (input.endpoint.body.formDataRows ?? [])
             .filter((r) => r.enabled && r.key.trim())
@@ -473,7 +489,9 @@ export function buildAskAiDiagnosticPrompt(input: {
   if (failedAssertions.length > 0) {
     lines.push('', isEn ? '### Failed Assertions' : '### 失败断言');
     for (const a of failedAssertions) {
-      lines.push(`- [${a.type}] ${a.message} (expected: \`${a.expected}\`, actual: \`${a.actual}\`)`);
+      lines.push(
+        `- [${a.type}] ${a.message} (expected: \`${a.expected}\`, actual: \`${a.actual}\`)`,
+      );
     }
   }
 
@@ -485,18 +503,36 @@ export function buildAskAiDiagnosticPrompt(input: {
   }
 
   if (safeReqBody) {
-    lines.push('', isEn ? '### Request Body (Redacted)' : '### 请求体（脱敏）', '```json', safeReqBody, '```');
+    lines.push(
+      '',
+      isEn ? '### Request Body (Redacted)' : '### 请求体（脱敏）',
+      '```json',
+      safeReqBody,
+      '```',
+    );
   }
 
   const headerLines = Object.entries(safeHeaders)
     .slice(0, 15)
     .map(([k, v]) => `${k}: ${v}`);
   if (headerLines.length > 0) {
-    lines.push('', isEn ? '### Response Headers (Redacted)' : '### 响应头（脱敏）', '```', headerLines.join('\n'), '```');
+    lines.push(
+      '',
+      isEn ? '### Response Headers (Redacted)' : '### 响应头（脱敏）',
+      '```',
+      headerLines.join('\n'),
+      '```',
+    );
   }
 
   if (safeBody) {
-    lines.push('', isEn ? '### Response Body (Redacted Excerpt)' : '### 响应体（脱敏截取）', '```', safeBody, '```');
+    lines.push(
+      '',
+      isEn ? '### Response Body (Redacted Excerpt)' : '### 响应体（脱敏截取）',
+      '```',
+      safeBody,
+      '```',
+    );
   }
 
   lines.push(

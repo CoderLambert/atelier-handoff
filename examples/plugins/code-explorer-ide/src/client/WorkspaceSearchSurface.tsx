@@ -71,9 +71,7 @@ function renderPreviewWithReplace(
     return (
       <span className="ce-row-label">
         {preview}
-        {extraLines > 0 ? (
-          <span className="ce-search-multiline-badge">+{extraLines}L</span>
-        ) : null}
+        {extraLines > 0 ? <span className="ce-search-multiline-badge">+{extraLines}L</span> : null}
       </span>
     );
   }
@@ -90,9 +88,7 @@ function renderPreviewWithReplace(
         <ins className="ce-search-hit ce-search-hit--ins">{replacePreview}</ins>
       ) : null}
       {after}
-      {extraLines > 0 ? (
-        <span className="ce-search-multiline-badge">+{extraLines}L</span>
-      ) : null}
+      {extraLines > 0 ? <span className="ce-search-multiline-badge">+{extraLines}L</span> : null}
     </span>
   );
 }

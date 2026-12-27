@@ -115,17 +115,15 @@ export function CookieManagerModal({
             <span>{t('cookieManagerTitle')}</span>
             <span className="as-cookie-count-pill as-tabular">{cookies.length}</span>
           </div>
-          <button
-            type="button"
-            className="as-icon-btn"
-            onClick={onClose}
-            aria-label={t('close')}
-          >
+          <button type="button" className="as-icon-btn" onClick={onClose} aria-label={t('close')}>
             <X size={14} aria-hidden="true" />
           </button>
         </div>
 
-        <div className="as-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div
+          className="as-modal-body"
+          style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
+        >
           <p className="as-muted-note" style={{ margin: 0 }}>
             {t('cookieManagerHint')}
           </p>
@@ -224,12 +222,7 @@ export function CookieManagerModal({
                 {cookies.length > 0 && search.trim() !== '' ? (
                   <>
                     <p>{t('noMatchingEndpoints')}</p>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="xs"
-                      onClick={() => setSearch('')}
-                    >
+                    <Button type="button" variant="outline" size="xs" onClick={() => setSearch('')}>
                       {t('clearSearch')}
                     </Button>
                   </>

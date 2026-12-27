@@ -3,7 +3,15 @@
  * @implementation 基于 combobox + listbox 无障碍语义实现，通过 createPortal 挂载至插件根容器并结合 getBoundingClientRect 计算固定定位与向上翻转，避免在弹窗或滚动表格中被 overflow 裁切。
  * @updated 2026-12-20T01:12:00-08:00
  */
-import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown } from 'lucide-react';
 
@@ -123,11 +131,7 @@ export function StudioSelect({
     if (!open) return;
     const handlePointerDown = (e: PointerEvent) => {
       const target = e.target as Node | null;
-      if (
-        target &&
-        !rootRef.current?.contains(target) &&
-        !menuRef.current?.contains(target)
-      ) {
+      if (target && !rootRef.current?.contains(target) && !menuRef.current?.contains(target)) {
         setOpen(false);
       }
     };
@@ -209,60 +213,59 @@ export function StudioSelect({
       ? (rootRef.current?.closest('[data-plugin-id="community.api-studio"]') ?? document.body)
       : null;
 
-  const menuElement = open && menuCoords ? (
-    <div
-      ref={menuRef}
-      id={listboxId}
-      role="listbox"
-      aria-label={ariaLabel}
-      className="as-cselect-menu"
-      data-portal="api-studio"
-      data-align={align}
-      data-placement={menuCoords.placement}
-      style={{
-        position: 'fixed',
-        top: menuCoords.top,
-        bottom: menuCoords.bottom,
-        left: menuCoords.left,
-        right: menuCoords.right,
-        minWidth: menuCoords.minWidth,
-        maxHeight: menuCoords.maxHeight,
-      }}
-    >
-      {options.map((opt, idx) => {
-        const selected = opt.value === value;
-        const highlighted = idx === activeIndex;
-        return (
-          <button
-            key={opt.value}
-            type="button"
-            role="option"
-            aria-selected={selected}
-            disabled={opt.disabled}
-            className="as-cselect-option"
-            data-method={opt.dataMethod}
-            data-selected={selected ? 'true' : 'false'}
-            data-highlighted={highlighted ? 'true' : 'false'}
-            onMouseEnter={() => setActiveIndex(idx)}
-            onClick={() => commitOption(opt)}
-          >
-            <span className="as-cselect-check" aria-hidden="true">
-              {selected && <Check size={12} />}
-            </span>
-            <span className="as-cselect-option-main">
-              <span className="as-cselect-option-label">{opt.label}</span>
-              {opt.description && (
-                <span className="as-cselect-option-desc as-tabular">{opt.description}</span>
-              )}
-            </span>
-            {opt.badge && (
-              <span className="as-cselect-option-badge as-tabular">{opt.badge}</span>
-            )}
-          </button>
-        );
-      })}
-    </div>
-  ) : null;
+  const menuElement =
+    open && menuCoords ? (
+      <div
+        ref={menuRef}
+        id={listboxId}
+        role="listbox"
+        aria-label={ariaLabel}
+        className="as-cselect-menu"
+        data-portal="api-studio"
+        data-align={align}
+        data-placement={menuCoords.placement}
+        style={{
+          position: 'fixed',
+          top: menuCoords.top,
+          bottom: menuCoords.bottom,
+          left: menuCoords.left,
+          right: menuCoords.right,
+          minWidth: menuCoords.minWidth,
+          maxHeight: menuCoords.maxHeight,
+        }}
+      >
+        {options.map((opt, idx) => {
+          const selected = opt.value === value;
+          const highlighted = idx === activeIndex;
+          return (
+            <button
+              key={opt.value}
+              type="button"
+              role="option"
+              aria-selected={selected}
+              disabled={opt.disabled}
+              className="as-cselect-option"
+              data-method={opt.dataMethod}
+              data-selected={selected ? 'true' : 'false'}
+              data-highlighted={highlighted ? 'true' : 'false'}
+              onMouseEnter={() => setActiveIndex(idx)}
+              onClick={() => commitOption(opt)}
+            >
+              <span className="as-cselect-check" aria-hidden="true">
+                {selected && <Check size={12} />}
+              </span>
+              <span className="as-cselect-option-main">
+                <span className="as-cselect-option-label">{opt.label}</span>
+                {opt.description && (
+                  <span className="as-cselect-option-desc as-tabular">{opt.description}</span>
+                )}
+              </span>
+              {opt.badge && <span className="as-cselect-option-badge as-tabular">{opt.badge}</span>}
+            </button>
+          );
+        })}
+      </div>
+    ) : null;
 
   return (
     <div
