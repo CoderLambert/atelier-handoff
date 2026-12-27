@@ -1,7 +1,7 @@
 /**
  * @file 第三方开发者插件脚手架生成器，一键创建符合 Atelier Plan B 现代 TSX 架构或 Tier 1 沙箱架构的插件模板。
- * @implementation 支持命令行参数与交互式向导两种模式，生成通过 externalPluginManifestSchema 校验的清单、现代 React 19 + TypeScript JSX 源码、按 [data-plugin-id] 隔离的 Atelier 语义主题样式、符合宿主 Node IPC 契约的 Worker 入口及开发文档，并在 trusted-host 模式下自动调用 esbuild 生成开箱即用的 dist/client/index.mjs。
- * @updated 2026-12-20T05:35:00-08:00
+ * @implementation 支持命令行参数与交互式向导两种模式，生成通过 externalPluginManifestSchema 校验的清单、现代 React 19 + TypeScript JSX 源码、按 [data-plugin-id] 隔离的 Atelier 语义主题样式、符合宿主 Node IPC 契约的 Worker 入口及开发文档，并在 trusted-host 模式下自动调用与 build-plugins.mts 对齐的 esbuild 选项与路径规范化逻辑生成开箱即用的 dist/client/index.mjs。
+ * @updated 2026-12-27T05:31:00-08:00
  */
 import { existsSync } from 'node:fs';
 import { mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises';
@@ -17,6 +17,7 @@ import {
   externalPluginIdSchema,
   externalPluginManifestSchema,
 } from '#shared/plugins/external-manifest.js';
+import { canonicalizeBundleModuleComments } from './build-plugins-normalize.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DEFAULT_PLUGINS_ROOT = join(REPO_ROOT, 'examples', 'plugins');
@@ -942,9 +943,15 @@ export async function scaffoldPlugin(
       const bannerText = isInRepoExamples
         ? '// Built by scripts/build-plugins.mts from src/client — do not edit dist/ directly.'
         : '// Built by scripts/create-plugin.mts from src/client — rebuild with esbuild after edits (see README.md).';
-      await esbuild.build({
+      const result = await esbuild.build({
         entryPoints: [join(targetDir, 'src', 'client', 'index.tsx')],
         outfile: outFile,
+        ...(isInRepoExamples
+          ? {
+              absWorkingDir: REPO_ROOT,
+              tsconfig: join(DEFAULT_PLUGINS_ROOT, 'tsconfig.json'),
+            }
+          : {}),
         bundle: true,
         format: 'esm',
         platform: 'browser',
@@ -954,11 +961,16 @@ export async function scaffoldPlugin(
         nodePaths: [join(REPO_ROOT, 'node_modules')],
         loader: { '.css': 'text' },
         treeShaking: true,
+        minifySyntax: true,
+        minifyWhitespace: true,
         legalComments: 'none',
         banner: {
           js: bannerText,
         },
+        write: false,
       });
+      const built = canonicalizeBundleModuleComments(result.outputFiles?.[0]?.text ?? '');
+      await writeFile(outFile, built, 'utf8');
       createdFiles.push('dist/client/index.mjs');
       builtBundlePath = outFile;
     }
