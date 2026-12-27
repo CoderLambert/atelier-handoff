@@ -1,10 +1,10 @@
 /**
  * @file 外部插件分区视图（诊断刷新、本地批量更新、已安装列表与官方示例目录）。
  * @implementation 将外部插件工具栏、批量更新结果提示、空态及官方示例插件卡片从主设置面板中拆出。
- * @updated 2026-12-26T06:32:00-08:00
+ * @updated 2026-12-28T00:00:00-08:00
  */
 import type { ReactNode } from 'react';
-import { Download, Plus, Puzzle, RefreshCw, Sparkles, X } from 'lucide-react';
+import { CircleArrowUp, Download, Plus, Puzzle, RefreshCw, Sparkles, X } from 'lucide-react';
 import type {
   ExternalPluginUpdateAllLocalResponse,
   InstalledExternalPlugin,
@@ -83,7 +83,7 @@ export function ExternalPluginsSection({
               disabled={updateAllLocalPending}
               onClick={onUpdateAllLocal}
             >
-              <RefreshCw
+              <CircleArrowUp
                 size={13}
                 className={updateAllLocalPending ? 'mr-1 animate-spin' : 'mr-1'}
                 aria-hidden="true"
