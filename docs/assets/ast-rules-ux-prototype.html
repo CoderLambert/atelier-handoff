@@ -1248,7 +1248,7 @@
                 type="text"
                 id="ai-prompt-input"
                 class="text-input"
-                placeholder="例如：禁止组件内使用 dangerouslySetInnerHTML，改用 SafeMarkdown 并传入 LSP 类型参考"
+                placeholder="例如：禁止组件内使用 dangerouslySetInnerHTML，改用 Markdown 并传入 LSP 类型参考"
                 aria-label="用一句话描述规则"
               />
               <button type="button" class="btn btn-primary" id="ai-generate-btn">
@@ -1286,7 +1286,7 @@
 
               <div class="field">
                 <label for="b-good">After（希望改成的好代码）</label>
-                <textarea id="b-good" class="code-textarea mono" spellcheck="false"><SafeMarkdown content={html} /></textarea>
+                <textarea id="b-good" class="code-textarea mono" spellcheck="false"><Markdown content={html} /></textarea>
               </div>
 
               <div class="field" style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px;">
@@ -1303,7 +1303,7 @@
                 </div>
                 <div>
                   <label for="b-ref">参考类型文件（防幻觉）</label>
-                  <input type="text" id="b-ref" class="text-input mono" spellcheck="false" value="packages/markdown/src/index.ts" />
+                  <input type="text" id="b-ref" class="text-input mono" spellcheck="false" value="packages/markdown/src/index.tsx" />
                 </div>
               </div>
 
@@ -1313,7 +1313,7 @@
                   type="text"
                   id="b-hint"
                   class="text-input"
-                  value="统一改用 SafeMarkdown，通过 LSP 读取 packages/markdown/src/index.ts 导出 Props 签名。"
+                  value="统一改用 Markdown，通过 LSP 读取 packages/markdown/src/index.tsx 导出 Props 签名。"
                 />
               </div>
 
@@ -1409,11 +1409,11 @@
           severity: 'error',
           enabled: true,
           hits: 2,
-          refFile: 'packages/markdown/src/index.ts',
-          description: '防止 XSS 注入：跨组件替换需匹配 SafeMarkdown Props 签名，由后端 LSP 注入类型并走无状态行内 Diff。',
+          refFile: 'packages/markdown/src/index.tsx',
+          description: '防止 XSS 注入：跨组件替换需匹配 Markdown Props 签名，由后端 LSP 注入类型并走无状态行内 Diff。',
           localPreference: '',
           badCode: '<div dangerouslySetInnerHTML={{ __html: html }} />',
-          goodCode: '<SafeMarkdown content={html} />',
+          goodCode: '<Markdown content={html} />',
         },
         {
           id: 'no-console-debug-in-runtime',
@@ -1426,7 +1426,7 @@
           description: '纯语法替换，通过 ast-grep 原生 fix 模板 0 Token 瞬间修复，不唤醒 LLM。',
           localPreference: '',
           badCode: 'console.debug(payload);',
-          goodCode: 'logger.debug(payload);',
+          goodCode: '// removed console.debug',
         },
         {
           id: 'no-ts-ignore-directive',
@@ -1460,10 +1460,10 @@
         xss: {
           title: '禁止使用 dangerouslySetInnerHTML',
           bad: '<div dangerouslySetInnerHTML={{ __html: html }} />',
-          good: '<SafeMarkdown content={html} />',
+          good: '<Markdown content={html} />',
           strategy: 'ai-assisted',
-          refFile: 'packages/markdown/src/index.ts',
-          hint: '统一改用 SafeMarkdown，通过 LSP 读取 packages/markdown/src/index.ts 导出 Props 签名。',
+          refFile: 'packages/markdown/src/index.tsx',
+          hint: '统一改用 Markdown，通过 LSP 读取 packages/markdown/src/index.tsx 导出 Props 签名。',
           pattern: '<$TAG $$$P dangerouslySetInnerHTML={$V} $$$Q />',
           estimatedHits: 2,
           filesHit: 2,
@@ -1471,10 +1471,10 @@
         'console-debug': {
           title: '禁止业务运行时残留 console.debug',
           bad: 'console.debug(payload)',
-          good: 'logger.debug(payload)',
+          good: '// removed console.debug',
           strategy: 'deterministic',
           refFile: '',
-          hint: '移除调试期 console.debug，改用结构化 logger.debug（0 Token 确定性修复）。',
+          hint: '移除调试期 console.debug，使用 fix: '' 零 Token 一键移除调试期 console.debug。',
           pattern: 'console.debug($$$ARGS)',
           estimatedHits: 3,
           filesHit: 2,
@@ -1517,8 +1517,8 @@
           refinedOnce: false,
           localPrefSaved: false,
           pendingPrefText: '',
-          proposedLine: '<SafeMarkdown content={html} />',
-          appliedLine: '<SafeMarkdown content={html} />',
+          proposedLine: '<Markdown content={html} />',
+          appliedLine: '<Markdown content={html} />',
           appliedHistory: [],
           steps: [],
         },
@@ -1597,14 +1597,14 @@
             state.ide.refinedOnce = true;
             state.ide.localPrefSaved = false;
             if (refinePrompt.includes('prose')) {
-              state.ide.proposedLine = '<SafeMarkdown content={html} className="prose-sm" />';
-              state.ide.pendingPrefText = 'SafeMarkdown 默认补充 className="prose-sm"';
+              state.ide.proposedLine = '<Markdown content={html} className="prose-sm" />';
+              state.ide.pendingPrefText = 'Markdown 默认补充 className="prose-sm"';
             } else {
-              state.ide.proposedLine = `<SafeMarkdown content={html} data-note="${refinePrompt.slice(0, 12)}" />`;
+              state.ide.proposedLine = `<Markdown content={html} data-note="${refinePrompt.slice(0, 12)}" />`;
               state.ide.pendingPrefText = refinePrompt.slice(0, 28);
             }
             state.ide.steps = [
-              { label: '复用 LSP 类型签名（SafeMarkdownProps）', meta: '缓存命中 0ms' },
+              { label: '复用 LSP 类型签名（MarkdownProps）', meta: '缓存命中 0ms' },
               { label: `原位微调「${refinePrompt.slice(0, 20)}」→ 生成 1-based TextEdit[]`, meta: '310ms' },
               { label: '内存 Dry-Run：ast-grep 0 违规 & tsc 0 新增报错 ✓', meta: '14ms' },
             ];
@@ -1612,9 +1612,9 @@
             state.ide.refinedOnce = false;
             state.ide.localPrefSaved = false;
             state.ide.pendingPrefText = '';
-            state.ide.proposedLine = '<SafeMarkdown content={html} />';
+            state.ide.proposedLine = '<Markdown content={html} />';
             state.ide.steps = [
-              { label: '通过后端 LSP 抽取 SafeMarkdown Props 类型签名（packages/markdown/src/index.ts）', meta: '7ms' },
+              { label: '通过后端 LSP 抽取 Markdown Props 类型签名（packages/markdown/src/index.tsx）', meta: '7ms' },
               { label: '无状态 CodeAction（零 MCP / 零 Skill）产出 1-based TextEdit[]', meta: '390ms' },
               { label: '内存 Dry-Run：ast-grep 0 违规 & tsc 0 新增报错 ✓', meta: '16ms' },
             ];
@@ -1665,7 +1665,7 @@
               : '主对话窗口：完全未受打扰 · 代码合规静默态';
 
           bodyEl.innerHTML = `
-            <div class="ide-line"><span class="ide-gutter tabular">1</span><span>import { SafeMarkdown } from '@atelier/markdown';</span></div>
+            <div class="ide-line"><span class="ide-gutter tabular">1</span><span>import { Markdown } from '@atelier/markdown';</span></div>
             <div class="ide-line"><span class="ide-gutter tabular">2</span><span></span></div>
             <div class="ide-line"><span class="ide-gutter tabular">3</span><span>export function MarkdownPreview({ html }: { html: string }) {</span></div>
             <div class="ide-line"><span class="ide-gutter tabular">4</span><span>  return (</span></div>
@@ -1791,7 +1791,7 @@
               </div>
               <div class="hover-section">
                 <div class="hover-section-label">修复策略（互斥路由：仅 AI 辅助）</div>
-                <div style="font-size:13px;">跨组件安全替换需读取 <code>packages/markdown/src/index.ts</code> 中 <code>SafeMarkdown</code> Props 签名；策略互斥不显示 0 Token 模板直替，仅提供经 <code>ast-grep + tsc</code> 内存复检的行内 Diff 预览。</div>
+                <div style="font-size:13px;">跨组件安全替换需读取 <code>packages/markdown/src/index.tsx</code> 中 <code>Markdown</code> Props 签名；策略互斥不显示 0 Token 模板直替，仅提供经 <code>ast-grep + tsc</code> 内存复检的行内 Diff 预览。</div>
               </div>
               <div class="hover-actions">
                 <button type="button" class="btn btn-sm btn-primary" id="ide-ai-fix-btn">AI 行内修复（预览 Diff）</button>
@@ -1815,7 +1815,7 @@
             `;
 
         bodyEl.innerHTML = `
-          <div class="ide-line"><span class="ide-gutter tabular">1</span><span>import { SafeMarkdown } from '@atelier/markdown';</span></div>
+          <div class="ide-line"><span class="ide-gutter tabular">1</span><span>import { Markdown } from '@atelier/markdown';</span></div>
           <div class="ide-line"><span class="ide-gutter tabular">2</span><span></span></div>
           <div class="ide-line"><span class="ide-gutter tabular">3</span><span>export function MarkdownPreview({ html }: { html: string }) {</span></div>
           <div class="ide-line"><span class="ide-gutter tabular">4</span><span>  return (</span></div>
@@ -1831,7 +1831,7 @@
           <button type="button" class="problem-row" id="ide-problem-item">
             <div style="display:flex;align-items:center;gap:8px;min-width:0;">
               <span class="badge badge-error">ast-grep</span>
-              <span>禁止使用 dangerouslySetInnerHTML — 改用 SafeMarkdown（no-dangerously-set-inner-html）</span>
+              <span>禁止使用 dangerouslySetInnerHTML — 改用 Markdown（no-dangerously-set-inner-html）</span>
             </div>
             <span class="mono tabular" style="color:var(--ui-muted-foreground);flex-shrink:0;">MarkdownPreview.tsx:6</span>
           </button>

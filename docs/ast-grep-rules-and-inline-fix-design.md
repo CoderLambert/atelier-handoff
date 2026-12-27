@@ -38,7 +38,7 @@
 ### 2.1 `shared/ast-rules/types.ts`（零 Node/React 依赖）
 ```ts
 import { z } from 'zod';
-import { lspDiagnosticSchema, lspRangeSchema, lspSeveritySchema, lspTextEditSchema } from '#shared/lsp/types.js';
+import { lspDiagnosticSchema, lspSeveritySchema, lspTextEditSchema } from '#shared/lsp/types.js';
 
 export const astFixStrategySchema = z.enum(['deterministic', 'ai-assisted']);
 export type AstFixStrategy = z.infer<typeof astFixStrategySchema>;
@@ -141,13 +141,13 @@ export type AstFixSseEvent = z.infer<typeof astFixSseEventSchema>;
 | # | Rule ID | 语言 | 级别 | `fixStrategy` | 核心 Pattern / 意图 | `ignores` | SSOT 零重叠说明 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1 | `no-window-dialog` | ts/tsx | error | `deterministic` | `window.alert($$$A)` / `window.confirm($$$A)` / `window.prompt($$$A)` | `tests/**`, `scripts/**` | `tsx-checks.mts` 未检查浏览器阻塞弹窗 |
-| 2 | `no-dangerously-set-inner-html` | tsx | error | `ai-assisted` (`referenceFiles`: `packages/markdown/src/index.ts`) | `<$TAG $$$P dangerouslySetInnerHTML={$V} $$$Q />` | `tests/**`, `**/*.stories.tsx` | 现有门禁无 XSS `dangerouslySetInnerHTML` 检查 |
+| 2 | `no-dangerously-set-inner-html` | tsx | error | `ai-assisted` (`referenceFiles`: `packages/markdown/src/index.tsx`（导出 `Markdown` / `MarkdownProps`）) | `<$TAG $$$P dangerouslySetInnerHTML={$V} $$$Q />` | `tests/**`, `**/*.stories.tsx` | 现有门禁无 XSS `dangerouslySetInnerHTML` 检查 |
 | 3 | `no-eval-and-new-function` | ts/tsx | error | `ai-assisted` | `eval($$$A)` / `new Function($$$A)` | `tests/**` | 现有门禁无动态代码执行检查 |
 | 4 | `no-document-write` | ts/tsx | error | `deterministic` | `document.write($$$A)` / `document.writeln($$$A)` | `tests/**` | 现有门禁无 `document.write` 检查 |
 | 5 | `no-debugger-statement` | ts/tsx | error | `deterministic`（`fix: ''`） | `debugger` | 无 | 现有门禁无 `debugger` 拦截 |
 | 6 | `no-ts-ignore-directive` | ts/tsx | error | `deterministic`（替换为 `@ts-expect-error`） | 注释含 `@ts-ignore` | 无 | `type-safety-legacy.json` 仅管 `nonNullAssertions` / `doubleAssertions` / `apiLegacy` |
 | 7 | `no-empty-catch-block` | ts/tsx | warning | `ai-assisted` | `catch ($E) {}` / `catch {}`（无注释空吞错） | `tests/**` | 现有门禁无空 `catch` 检查 |
-| 8 | `no-console-debug-in-runtime` | ts/tsx | warning | `deterministic` | `console.debug($$$A)` | `scripts/**`, `tests/**` | 现有门禁无 `console.debug` 拦截 |
+| 8 | `no-console-debug-in-runtime` | ts/tsx | warning | `deterministic`（`fix: ''` 移除调试日志） | `console.debug($$$A)` | `scripts/**`, `tests/**` | 现有门禁无 `console.debug` 拦截 |
 
 > **说明**：原型与早期方案中提到的 `no-native-select` 已从首批 `ast-grep` 规则中移除，因为 `scripts/checks/ui/tsx-checks.mts:264-266` 与 `ui-legacy.json:6` 的 `pluginRawSelect` 已实现零容忍覆盖；原型已同步改为演示上述第 2 条 `no-dangerously-set-inner-html`。
 
