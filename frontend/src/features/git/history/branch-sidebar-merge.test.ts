@@ -254,11 +254,14 @@ test(
   { skip: !browserPath, timeout: 30_000 },
   async () => {
     const root = fileURLToPath(new URL('../../../../', import.meta.url));
-    const boardCss = readFileSync(`${root}/src/features/git/styles/board-and-files.css`, 'utf8');
-    const historyCss = readFileSync(
-      `${root}/src/features/git/styles/history-and-overlays.css`,
-      'utf8',
-    );
+    const boardCss =
+      readFileSync(`${root}/src/features/git/styles/board.css`, 'utf8') +
+      '\n' +
+      readFileSync(`${root}/src/features/git/styles/files.css`, 'utf8');
+    const historyCss =
+      readFileSync(`${root}/src/features/git/styles/history.css`, 'utf8') +
+      '\n' +
+      readFileSync(`${root}/src/features/git/styles/overlays.css`, 'utf8');
     const compiled = await build({
       absWorkingDir: root,
       stdin: {

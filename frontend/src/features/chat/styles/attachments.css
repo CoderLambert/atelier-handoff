@@ -1,0 +1,82 @@
+/**
+ * @file 对话产物列表、附件芯片与附件预览弹窗样式。
+ * @implementation 从 transcript-and-attachments.css 按单一职责拆分，保持原有级联顺序。
+ * @updated 2026-12-26T18:35:00-08:00
+ */
+.chat-deliverables {
+  display: grid;
+  gap: 6px;
+  margin-block-start: 8px;
+  min-width: 0;
+}
+
+.chat-deliverables ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chat-deliverables li {
+  min-width: 0;
+}
+
+.chat-composer .context-chip.attachment-chip,
+.chat-conversation .message-context li.message-attachment {
+  padding: 0;
+  gap: 0;
+}
+
+.attachment-preview-trigger {
+  min-width: 0;
+  max-width: 100%;
+  justify-content: flex-start;
+  border-radius: inherit;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+.attachment-remove {
+  flex: none;
+  border-inline-start: 1px solid var(--ui-border);
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+
+.react-dialog.attachment-preview-dialog {
+  width: min(800px, calc(100% - 32px));
+  gap: 12px;
+  padding: 16px;
+}
+
+.react-dialog.attachment-document-preview-dialog {
+  width: min(1120px, calc(100% - 32px));
+  height: min(800px, calc(100dvh - 32px));
+}
+
+@media (max-width: 640px) {
+  .chat-composer .context-chip {
+    max-width: 100%;
+  }
+
+  .chat-message-queue-item {
+    flex-wrap: wrap;
+  }
+
+  .chat-message-queue-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
+@media (max-width: 620px) {
+  .chat-conversation.conversation-content {
+    padding-block-start: 12px;
+  }
+
+  .chat-conversation .user-message-bubble {
+    max-width: 92%;
+  }
+}

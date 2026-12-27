@@ -1,0 +1,121 @@
+/**
+ * @file 扩展上下文芯片与悬停交互样式。
+ * @implementation 从 completion-and-chips.css 按单一职责拆分，保持原有级联顺序。
+ * @updated 2026-12-26T18:35:00-08:00
+ */
+.ext-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.ext-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 3px 7px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-sm);
+  background: var(--ui-accent);
+  color: var(--ui-secondary-foreground);
+  font-size: var(--text-xs);
+}
+.ext-chip > span:first-child {
+  color: var(--ui-primary);
+  font-family: var(--font-mono);
+}
+.ext-chip > span:nth-child(2) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ext-chip small {
+  display: block;
+  color: var(--ui-warning);
+  font-size: var(--text-xs);
+}
+.ext-chip-unavailable {
+  border-style: dashed;
+  background: var(--ui-muted);
+}
+:where(.ext-page, .ext-dialog, .ext-completion, .ext-chips)
+  :where(button, input, textarea, summary):focus-visible {
+  outline: 1.5px solid color-mix(in srgb, var(--ui-ring) 55%, transparent);
+  outline-offset: 3px;
+}
+
+@media (hover: hover) {
+  .ext-card:hover {
+    border-color: var(--ui-primary);
+    box-shadow: var(--ui-shadow-overlay);
+  }
+  .ext-card-title:hover {
+    color: var(--ui-primary);
+  }
+}
+@media (max-width: 900px) {
+  .ext-page {
+    padding: 28px 24px;
+  }
+  .ext-heading {
+    gap: 20px;
+  }
+  .ext-heading h1 {
+    font-size: var(--text-xl);
+  }
+}
+@media (max-width: 600px) {
+  .ext-page {
+    padding: 24px 16px;
+  }
+  .ext-heading {
+    flex-direction: column;
+    gap: 18px;
+    margin-bottom: 20px;
+  }
+  .ext-search {
+    max-width: none;
+    flex-basis: 100%;
+  }
+  .ext-card-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ext-card {
+    padding: 18px;
+  }
+  .ext-empty {
+    padding: 40px 16px;
+  }
+  .ext-field-pair {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .ext-enable-field {
+    min-height: 32px;
+    margin-top: 0;
+  }
+  .ext-tool {
+    flex-wrap: wrap;
+  }
+  .ext-tool-access {
+    margin-left: 26px;
+  }
+  .ext-option-kind {
+    display: none;
+  }
+  .ext-completion-footer {
+    justify-content: space-between;
+    gap: 6px;
+    font-size: var(--text-xs);
+  }
+  .ext-dialog-actions {
+    gap: 8px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ext-card {
+    transition: none;
+  }
+}

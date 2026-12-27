@@ -3,7 +3,11 @@
  * @implementation 按原级联顺序引入拆分子样式表，保持选择器优先级与覆盖关系不变。
  * @updated 2026-12-04T04:05:00-06:00
  */
-@import './styles/board-and-files.css';
-@import './styles/diff-and-reader.css';
-@import './styles/dialogs-and-worktrees.css';
-@import './styles/history-and-overlays.css';
+@import './styles/board.css';
+@import './styles/files.css';
+@import './styles/reader.css';
+@import './styles/diff.css';
+@import './styles/worktrees.css';
+@import './styles/dialogs.css';
+@import './styles/history.css';
+@import './styles/overlays.css';

@@ -1,0 +1,168 @@
+/**
+ * @file 扩展项目绑定弹窗与字段布局样式。
+ * @implementation 从 editor-and-bindings.css 按单一职责拆分，保持原有级联顺序。
+ * @updated 2026-12-26T18:35:00-08:00
+ */
+.react-dialog.ext-binding-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(920px, calc(100% - 32px));
+  max-height: min(780px, calc(100dvh - 32px));
+  padding: 0;
+  overflow: hidden;
+}
+.ext-binding-dialog .react-dialog-header {
+  flex: none;
+  margin: 0;
+  padding: 20px 56px 18px 24px;
+  border-bottom: 1px solid var(--ui-border-subtle);
+}
+.ext-binding-dialog .react-dialog-header h2 {
+  font-size: 1.3rem;
+}
+.ext-binding-form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.ext-binding-body {
+  min-height: 0;
+  overflow: auto;
+  padding: 18px 24px;
+}
+.ext-binding-layout {
+  display: grid;
+  grid-template-columns: minmax(180px, 0.85fr) minmax(0, 2fr);
+  gap: 22px;
+  align-items: start;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.ext-binding-list {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--ui-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--ui-muted);
+}
+.ext-binding-list-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 3px 6px 7px;
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-xs);
+}
+.ext-binding-list-title h3 {
+  color: var(--ui-foreground);
+  font-size: var(--text-sm);
+}
+.ext-binding-list-item {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  text-align: start;
+}
+.ext-binding-list-item:hover,
+.ext-binding-list-item[aria-pressed='true'] {
+  background: var(--ui-card);
+  border-color: var(--ui-border);
+}
+.ext-binding-list-item[aria-pressed='true'] {
+  box-shadow: inset 2px 0 var(--ui-primary);
+}
+.ext-binding-list-item :is(strong, span) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ext-binding-list-item strong {
+  font-size: var(--text-sm);
+}
+.ext-binding-list-item span {
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-xs);
+}
+.ext-binding-add {
+  margin-top: 4px;
+}
+.ext-binding-refresh {
+  justify-self: start;
+}
+.ext-binding-empty {
+  padding: 20px 0;
+  color: var(--ui-muted-foreground);
+}
+.ext-binding-form > .ext-dialog-actions {
+  flex: none;
+  margin: 0;
+  padding: 12px 24px;
+  background: var(--ui-card);
+}
+.ext-binding-form .ext-save-state {
+  margin-inline-end: auto;
+}
+.ext-binding-pair {
+  align-items: start;
+}
+@media (max-width: 640px) {
+  .ext-binding-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .ext-binding-body,
+  .ext-binding-form > .ext-dialog-actions {
+    padding-inline: 14px;
+  }
+  .ext-binding-dialog .react-dialog-header {
+    padding-inline-start: 14px;
+  }
+}
+
+.ext-binding {
+  min-width: 0;
+  padding: 14px;
+  margin: 0;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-md);
+}
+.ext-binding legend {
+  padding-inline: 6px;
+  color: var(--ui-secondary-foreground);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.ext-binding-fields,
+.ext-binding-mcp-status {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+.ext-binding-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.ext-binding-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.ext-binding-warning {
+  color: var(--ui-warning);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .ext-binding-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

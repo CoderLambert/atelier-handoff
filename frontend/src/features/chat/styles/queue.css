@@ -1,0 +1,159 @@
+/**
+ * @file 对话待发送消息队列样式。
+ * @implementation 从 turn-nav-and-queue.css 按单一职责拆分，保持原有级联顺序。
+ * @updated 2026-12-26T18:35:00-08:00
+ */
+.chat-message-queue {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  min-width: 0;
+  max-width: 756px;
+  width: calc(100% - 24px);
+  margin: 0 auto -1px;
+  padding: 8px 14px;
+  border: 1px solid var(--ui-border);
+  border-bottom: 0;
+  border-radius: 14px 14px 0 0;
+  background: var(--ui-card);
+  color: var(--ui-foreground);
+  font-size: var(--text-xs);
+  box-shadow: 0 -2px 8px -2px var(--ui-shadow);
+}
+
+.chat-message-queue-header,
+.chat-message-queue-item,
+.chat-message-queue-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.chat-message-queue-header {
+  justify-content: space-between;
+  min-height: 28px;
+  color: var(--ui-muted-foreground);
+}
+
+.chat-message-queue[data-paused='true'] .chat-message-queue-header > [role='status'] {
+  color: var(--ui-warning);
+}
+
+.chat-message-queue-items {
+  max-height: min(180px, 24dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+}
+
+.chat-message-queue-item {
+  align-items: flex-start;
+  min-height: 36px;
+  padding-block: 4px;
+}
+
+.chat-message-queue-item + .chat-message-queue-item {
+  border-top: 1px solid var(--ui-border);
+}
+
+.chat-message-queue-position {
+  flex: none;
+  min-width: 1.5em;
+  color: var(--ui-muted-foreground);
+  text-align: center;
+  line-height: 28px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chat-message-queue-copy {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.chat-message-queue-copy summary {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 28px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.chat-message-queue-copy summary::-webkit-details-marker {
+  display: none;
+}
+
+.chat-message-queue-chevron {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--ui-muted-foreground);
+}
+
+.chat-message-queue-copy details[open] .chat-message-queue-chevron {
+  transform: rotate(90deg);
+}
+
+.chat-message-queue-copy summary .truncate {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.chat-message-queue-copy details[open] summary .truncate {
+  display: none;
+}
+
+.chat-message-queue-copy details[open] {
+  position: relative;
+  padding-inline-start: 24px;
+}
+
+.chat-message-queue-copy details[open] summary {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  width: 24px;
+}
+
+.chat-message-queue-copy summary:focus-visible {
+  outline: 1.5px solid color-mix(in srgb, var(--ui-ring) 55%, transparent);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+.chat-message-queue-actions {
+  flex: none;
+  align-self: flex-start;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.chat-message-queue-delivery {
+  margin-inline-end: 4px;
+  color: var(--ui-info);
+}
+
+.chat-message-queue-delivery[data-delivery='unknown'] {
+  color: var(--ui-warning);
+}
+
+.chat-message-queue-text,
+.chat-message-queue-error {
+  margin: 4px 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.chat-message-queue-text {
+  max-height: 120px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.chat-message-queue-error {
+  color: var(--ui-destructive);
+}
