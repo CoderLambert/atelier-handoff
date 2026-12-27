@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/code-explorer-ide/src/client/i18n/en-core.ts
  * @implementation Code Explorer IDE 英文核心界面文案词典。
- * @updated 2026-12-26
+ * @updated 2026-12-27T10:40:00-06:00
  */
 
 export const EN_CORE_MESSAGES = {
@@ -40,6 +40,8 @@ export const EN_CORE_MESSAGES = {
   'explorer.newFile': 'New file',
   'explorer.newFolder': 'New folder',
   'explorer.revealActive': 'Reveal active file in Explorer',
+  'explorer.expandAll': 'Expand all folders in Explorer',
+  'explorer.expandAllTruncated': 'Expanded first {count} folders (truncated)',
   'explorer.collapseAll': 'Collapse folders in Explorer',
   'explorer.refreshTree': 'Refresh explorer tree',
   'explorer.loadingRoot': 'Loading workspace...',

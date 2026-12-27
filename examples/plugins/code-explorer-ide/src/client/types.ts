@@ -1,7 +1,7 @@
 /**
  * @file 定义 Code Explorer IDE 插件共享类型、语言推断与辅助函数。
  * @implementation 包含工作区文件/Git/搜索契约、插件动作接口（含共享诊断与多标签 Store 钩子）及多语言后缀映射。
- * @updated 2026-12-23T20:24:00-08:00
+ * @updated 2026-12-27T10:40:00-06:00
  */
 import { resolveMonacoLanguageId, type LspDiagnostic, type LspLocation } from '@atelier/plugin-sdk';
 import type { EditorNavigationEntry, ProjectNavigationHistoryState } from '@atelier/plugin-sdk';
@@ -23,6 +23,14 @@ export interface DirEntry {
 export interface ListDirResponse {
   readonly dir?: string;
   readonly entries?: readonly DirEntry[];
+}
+
+export interface ListDirTreeResponse {
+  readonly dir?: string;
+  readonly dirs?: Readonly<Record<string, readonly DirEntry[]>>;
+  readonly expandedPaths?: readonly string[];
+  readonly truncated?: boolean;
+  readonly dirCount?: number;
 }
 
 export interface ListAllFilesResponse {

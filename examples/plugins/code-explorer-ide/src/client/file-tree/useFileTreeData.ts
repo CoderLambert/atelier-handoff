@@ -1,12 +1,20 @@
 /**
  * @file 文件树数据加载、目录缓存、展开折叠与 Git 状态刷新 Hook。
  * @implementation 维护目录缓存、并发代数保护、run.completed 事件自动刷新 Git 状态及折叠/展开操作。
- * @updated 2026-12-27T02:40:00-06:00
+ * @updated 2026-12-27T11:25:00-06:00
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
+import type { PluginMessageKey } from '../i18n';
 import { normalizeTreePath } from '../file-tree-navigation';
-import type { DirEntry, GitStatusFile, GitStatusResponse, ListDirResponse } from '../types';
+import type {
+  DirEntry,
+  GitStatusFile,
+  GitStatusResponse,
+  ListDirResponse,
+  ListDirTreeResponse,
+} from '../types';
+import { runExpandAllFolders } from './expand-all-state';
 
 export interface UseFileTreeDataOptions {
   readonly projectId: string | null;
@@ -14,6 +22,7 @@ export interface UseFileTreeDataOptions {
   readonly onResetOverlays: () => void;
   readonly onResetFocus: () => void;
   readonly onCloseContextMenu: () => void;
+  readonly t: (key: PluginMessageKey, params?: Record<string, string | number>) => string;
 }
 
 export function useFileTreeData({
@@ -22,14 +31,19 @@ export function useFileTreeData({
   onResetOverlays,
   onResetFocus,
   onCloseContextMenu,
+  t,
 }: UseFileTreeDataOptions) {
   const [dirCache, setDirCache] = useState<Record<string, readonly DirEntry[]>>({});
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(['']));
   const [loadingDirs, setLoadingDirs] = useState<Set<string>>(() => new Set());
+  const [expandingAll, setExpandingAll] = useState(false);
   const [gitFiles, setGitFiles] = useState<readonly GitStatusFile[]>([]);
   const [error, setError] = useState('');
 
   const refreshGenRef = useRef(0);
+  const expandAllGenRef = useRef(0);
+  const expandedRef = useRef<Set<string>>(expanded);
+  expandedRef.current = expanded;
   const dirCacheRef = useRef<Record<string, readonly DirEntry[]>>(dirCache);
   dirCacheRef.current = dirCache;
 
@@ -81,10 +95,12 @@ export function useFileTreeData({
 
   const refreshAll = useCallback(() => {
     refreshGenRef.current += 1;
+    expandAllGenRef.current += 1;
     setDirCache({});
     setGitFiles([]);
     setError('');
     setLoadingDirs(new Set());
+    setExpandingAll(false);
     setExpanded(new Set(['']));
     onResetOverlays();
     void fetchDir('');
@@ -158,6 +174,8 @@ export function useFileTreeData({
   const handleCollapseSubfolders = useCallback(
     (dirPath: string) => {
       const clean = normalizeTreePath(dirPath);
+      expandAllGenRef.current += 1;
+      setExpandingAll(false);
       onCloseContextMenu();
       setExpanded((prev) => {
         const next = new Set<string>();
@@ -184,7 +202,28 @@ export function useFileTreeData({
     [fetchDir, onCloseContextMenu, refreshGit],
   );
 
+  const handleExpandAll = useCallback(async () => {
+    await runExpandAllFolders({
+      refreshGenRef,
+      expandAllGenRef,
+      getDirCache: () => dirCacheRef.current,
+      getExpanded: () => expandedRef.current,
+      setDirCache,
+      setExpanded,
+      setError,
+      setExpandingAll,
+      fetchDirTree: () =>
+        sdk.worker.call<ListDirTreeResponse>('fs.listDirTree', { dir: '' }, { projectId }),
+      toast: (opts) => {
+        sdk.ui.toast(opts);
+      },
+      t,
+    });
+  }, [projectId, sdk, t]);
+
   const handleCollapseAll = useCallback(() => {
+    expandAllGenRef.current += 1;
+    setExpandingAll(false);
     setExpanded(new Set(['']));
     onResetFocus();
   }, [onResetFocus]);
@@ -196,6 +235,7 @@ export function useFileTreeData({
     expanded,
     setExpanded,
     loadingDirs,
+    expandingAll,
     gitFiles,
     error,
     refreshGenRef,
@@ -207,6 +247,7 @@ export function useFileTreeData({
     collapseFolder,
     handleCollapseSubfolders,
     handleRefreshFolder,
+    handleExpandAll,
     handleCollapseAll,
   };
 }

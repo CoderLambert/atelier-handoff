@@ -1193,6 +1193,97 @@ async function replaceWorkspace(bridge2, options) {
   };
 }
 
+// examples/plugins/code-explorer-ide/src/worker/dir-tree.ts
+var DEFAULT_MAX_EXPAND_DIRS = 500;
+var MAX_EXPAND_DIRS_LIMIT = 2e3;
+var DEFAULT_MAX_EXPAND_DEPTH = 20;
+var MAX_EXPAND_DEPTH_LIMIT = 50;
+var BFS_CONCURRENCY = 8;
+function clampInt(raw, fallback, min, max) {
+  if (raw === null || raw === void 0 || typeof raw === "boolean") return fallback;
+  if (typeof raw === "string" && raw.trim() === "") return fallback;
+  const num = Number(raw);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.max(min, Math.min(max, Math.floor(num)));
+}
+function isSafeEntryName(name) {
+  return name.length > 0 && name !== "." && name !== ".." && !name.includes("/") && !name.includes("\\");
+}
+async function listDirTree(bridge2, options) {
+  const rawDir = typeof options.dir === "string" ? options.dir.trim() : "";
+  const rootDir = rawDir ? normalizeRelativePath(rawDir, "dir") : "";
+  const maxDirs = clampInt(options.maxDirs, DEFAULT_MAX_EXPAND_DIRS, 1, MAX_EXPAND_DIRS_LIMIT);
+  const maxDepth = clampInt(options.maxDepth, DEFAULT_MAX_EXPAND_DEPTH, 1, MAX_EXPAND_DEPTH_LIMIT);
+  const dirs = {};
+  const expandedPaths = [];
+  const visited = /* @__PURE__ */ new Set([rootDir]);
+  const queue = [{ path: rootDir, depth: 0 }];
+  let truncated = false;
+  while (queue.length > 0 && expandedPaths.length < maxDirs) {
+    const remainingBudget = maxDirs - expandedPaths.length;
+    const batchSize = Math.min(BFS_CONCURRENCY, remainingBudget, queue.length);
+    const batch = queue.splice(0, batchSize);
+    const results = await Promise.all(
+      batch.map(async (item) => {
+        try {
+          const rawEntries = await bridge2.hostCall("fs", "readdir", {
+            path: item.path
+          });
+          return { item, entries: rawEntries, err: null };
+        } catch (err) {
+          return { item, entries: null, err };
+        }
+      })
+    );
+    for (const { item, entries, err } of results) {
+      if (err) {
+        if (item.path === rootDir) {
+          throw err;
+        }
+        continue;
+      }
+      const sorted = sortDirEntries(entries).filter((entry) => entry?.name !== ".git");
+      dirs[item.path] = sorted;
+      expandedPaths.push(item.path);
+      if (item.depth >= maxDepth) {
+        const hasDeeperDir = sorted.some((entry) => {
+          const name = String(entry?.name || "");
+          const isDir = Boolean(entry?.isDirectory || entry?.kind === "directory");
+          return isDir && isSafeEntryName(name) && !IGNORED_DIRS.has(name);
+        });
+        if (hasDeeperDir) {
+          truncated = true;
+        }
+        continue;
+      }
+      for (const entry of sorted) {
+        const name = String(entry?.name || "");
+        if (!isSafeEntryName(name)) continue;
+        const isDir = Boolean(entry?.isDirectory || entry?.kind === "directory");
+        if (!isDir || IGNORED_DIRS.has(name)) continue;
+        const childPath = item.path ? `${item.path}/${name}` : name;
+        if (visited.has(childPath)) continue;
+        if (expandedPaths.length + queue.length >= maxDirs) {
+          truncated = true;
+          continue;
+        }
+        visited.add(childPath);
+        queue.push({ path: childPath, depth: item.depth + 1 });
+      }
+    }
+  }
+  if (!truncated && queue.length > 0) {
+    truncated = true;
+  }
+  return {
+    dir: rootDir,
+    dirs,
+    expandedPaths,
+    truncated,
+    dirCount: expandedPaths.length
+  };
+}
+
 // examples/plugins/code-explorer-ide/src/worker/rpc-handlers.ts
 async function handleRpc(method, params) {
   const input = params && typeof params === "object" && !Array.isArray(params) ? params : {};
@@ -1205,6 +1296,8 @@ async function handleRpc(method, params) {
       };
     case "fs.listAllFiles":
       return await listAllFiles(bridge, input);
+    case "fs.listDirTree":
+      return await listDirTree(bridge, input);
     case "fs.listDir":
     case "tools.listFiles": {
       const rawDir = typeof input.dir === "string" ? input.dir.trim() : "";
