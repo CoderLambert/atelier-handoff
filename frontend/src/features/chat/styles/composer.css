@@ -482,10 +482,15 @@
   text-underline-offset: 0.22em;
 }
 
-.chat-composer .composer-editor:focus,
-.chat-composer .composer-editor:focus-visible {
+.chat-composer .composer-editor:focus {
   outline: 0;
   box-shadow: none;
+}
+
+.chat-composer .composer-editor:focus-visible {
+  outline: 0;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-ring) 35%, transparent);
+  border-radius: 4px;
 }
 
 .chat-composer .composer-editor[aria-disabled='true'] {

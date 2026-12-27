@@ -108,6 +108,11 @@
   outline: none;
 }
 
+.session-skills-header h2:focus-visible {
+  box-shadow: 0 0 0 2px var(--ui-ring);
+  border-radius: 4px;
+}
+
 .session-skills-dialog [data-slot='badge'][data-variant='outline'] {
   color: var(--ui-popover-foreground);
   border-color: var(--ui-border);

@@ -3,7 +3,7 @@
  * @implementation 集中管理四区尺寸限制、clamp 函数、槽位回退解析及浏览器持久化读写。
  * @updated 2026-12-26T06:50:00-08:00
  */
-import { STORAGE_KEYS } from '@/app/storage-keys';
+import { STORAGE_KEYS, readLocalStorageItem, writeLocalStorageItem } from '@/app/storage-keys';
 
 const STORAGE_KEY = STORAGE_KEYS.workbenchShell;
 
@@ -128,10 +128,9 @@ export function buildSlotItemKey(pluginId: string, contributionId: string): stri
 }
 
 export function readPersistedWorkbenchState(): PersistedWorkbenchShellState {
-  if (typeof window === 'undefined' || !window.localStorage) return {};
+  const raw = readLocalStorageItem(STORAGE_KEY);
+  if (!raw) return {};
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return {};
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return {};
     const record = parsed as Record<string, unknown>;
@@ -162,19 +161,14 @@ export function readPersistedWorkbenchState(): PersistedWorkbenchShellState {
 }
 
 export function writePersistedWorkbenchState(snapshot: WorkbenchNavigationSnapshot): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
-  try {
-    const payload: PersistedWorkbenchShellState = {
-      sidebarOpen: snapshot.sidebarOpen,
-      sidebarWidthPx: snapshot.sidebarWidthPx,
-      bottomPanelOpen: snapshot.bottomPanelOpen,
-      bottomPanelHeightPx: snapshot.bottomPanelHeightPx,
-      bottomSplitRatio: snapshot.bottomSplitRatio,
-      agentSidebarOpen: snapshot.agentSidebarOpen,
-      agentSidebarWidthPx: snapshot.agentSidebarWidthPx,
-    };
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-  } catch {
-    /* Ignore storage quota or private-mode errors. */
-  }
+  const payload: PersistedWorkbenchShellState = {
+    sidebarOpen: snapshot.sidebarOpen,
+    sidebarWidthPx: snapshot.sidebarWidthPx,
+    bottomPanelOpen: snapshot.bottomPanelOpen,
+    bottomPanelHeightPx: snapshot.bottomPanelHeightPx,
+    bottomSplitRatio: snapshot.bottomSplitRatio,
+    agentSidebarOpen: snapshot.agentSidebarOpen,
+    agentSidebarWidthPx: snapshot.agentSidebarWidthPx,
+  };
+  writeLocalStorageItem(STORAGE_KEY, JSON.stringify(payload));
 }

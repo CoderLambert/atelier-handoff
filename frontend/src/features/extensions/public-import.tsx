@@ -12,6 +12,7 @@ import { useGithubPublicConnection } from '@/use-query/extensions/use-github-pub
 import { useUpdateGithubPublicConnection } from '@/use-query/extensions/use-update-github-public-connection';
 import { useImportPublicExtension } from '@/use-query/extensions/use-import-public-extension';
 import { Badge } from '@components/ui/badge';
+import { Checkbox } from '@components/ui/checkbox';
 import {
   ActionButton,
   BackupActions,
@@ -380,10 +381,9 @@ export function PublicImport({
               <fieldset className="ext-replacement" disabled={busy}>
                 <p>{t('publicImport.replaceWarning')}</p>
                 <label>
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={replaceConfirmed}
-                    onChange={(event) => setReplaceConfirmed(event.target.checked)}
+                    onCheckedChange={(checked) => setReplaceConfirmed(checked)}
                   />
                   {t('publicImport.confirmReplace')}
                 </label>

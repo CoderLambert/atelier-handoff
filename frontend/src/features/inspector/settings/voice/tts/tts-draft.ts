@@ -19,7 +19,7 @@ import {
   defaultVoiceForTtsEngine,
   filterVoiceTtsProviders,
   isPresetVoice,
-} from '@features/inspector/settings/voice-tts-options';
+} from '../../voice-tts-options';
 
 export interface VoiceTtsDraft {
   engine: VoiceTtsEngine;

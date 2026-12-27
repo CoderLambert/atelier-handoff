@@ -16,7 +16,7 @@ import {
   type UsedExtension,
 } from '#shared/extensions/extensions.js';
 import { Store } from '#server/store.js';
-import type { PublicEntry } from './types.js';
+import type { SkillPublicEntry } from './types.js';
 import type { PublicImportInput } from '#shared/extensions/public-extensions.js';
 import { fingerprint } from '../attachments/files.js';
 import {
@@ -316,18 +316,18 @@ export class ProjectExtensions {
     return existing;
   }
 
-  savePublic(projectId: string, entry: PublicEntry, update?: { id: string; version: number }) {
+  savePublic(projectId: string, entry: SkillPublicEntry, update?: { id: string; version: number }) {
     this.requireProject(projectId);
     return this.savePublicScoped(projectId, entry, update);
   }
 
-  saveGlobalPublic(entry: PublicEntry, update?: { id: string; version: number }) {
+  saveGlobalPublic(entry: SkillPublicEntry, update?: { id: string; version: number }) {
     return this.savePublicScoped(globalSkillScope, entry, update);
   }
 
   private savePublicScoped(
     projectId: string,
-    entry: PublicEntry,
+    entry: SkillPublicEntry,
     update?: { id: string; version: number },
   ) {
     if (projectId === globalSkillScope ? entry.kind !== 'skill' : !update && entry.kind === 'skill')

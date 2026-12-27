@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { VoiceTtsConfig, VoiceTtsDiscoveryResult } from '@shared/types';
 import { useDiscoverVoiceTts } from '@/use-query/settings/use-discover-voice-tts';
-import { errorMessage } from '@features/inspector/shared';
+import { errorMessage } from '../../../shared';
 
 export interface UseStudioStatusInput {
   studioBaseUrl: string;

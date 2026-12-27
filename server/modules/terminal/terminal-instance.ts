@@ -8,13 +8,14 @@ import {
   terminalLimits,
   type TerminalCloseResponse,
   type TerminalRecord,
+  type TerminalState,
 } from '#shared/terminal.js';
 import type { TerminalWorkspaceReservation } from '#server/modules/git/index.js';
 import type { TerminalAttachmentSession } from './attachment-session.js';
 import type { TerminalProcess, TerminalSpawner } from './process.js';
 import type { TerminalScreen } from './screen.js';
 
-export type TerminalState = TerminalRecord['state'];
+export type { TerminalState };
 
 export function isTerminalClosedOrClosing(state: TerminalState): boolean {
   return (

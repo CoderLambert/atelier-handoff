@@ -18,7 +18,7 @@ import {
 } from '@components/ui/select';
 import { Switch } from '@components/ui/switch';
 import { useUiTranslation } from '@/i18n';
-import { CUSTOM_TTS_VOICE_VALUE } from '@features/inspector/settings/voice-tts-options';
+import { CUSTOM_TTS_VOICE_VALUE } from '../../voice-tts-options';
 import type { VoiceTtsDraft, VoiceTtsDraftField } from './tts-draft';
 
 export interface TtsReadingCardProps {

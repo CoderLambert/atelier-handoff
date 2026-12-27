@@ -4,8 +4,7 @@
  * @updated 2026-12-17T11:48:00+08:00
  */
 import type { PluginLifecycle } from '@shared/plugins';
-
-export type PluginDisposable = (() => void) | { dispose(): void };
+import type { PluginDisposeHandle } from '@shared/plugins/host-sdk/core';
 
 export class PluginDisposableStore {
   private readonly items = new Set<() => void>();
@@ -15,7 +14,7 @@ export class PluginDisposableStore {
     return this.disposed;
   }
 
-  add(disposable: PluginDisposable): () => void {
+  add(disposable: PluginDisposeHandle): () => void {
     const fn = typeof disposable === 'function' ? disposable : () => disposable.dispose();
     if (this.disposed) {
       try {

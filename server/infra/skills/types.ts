@@ -23,7 +23,7 @@ export type LocalSkill = Pick<
 };
 
 export type PublicEntryWithPackage = SharedPublicEntry & { package?: SkillPackage };
-export type PublicEntry = PublicEntryWithPackage;
+export type SkillPublicEntry = PublicEntryWithPackage;
 
 export type RunSkill = UsedExtension & {
   kind: 'skill';

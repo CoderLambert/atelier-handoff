@@ -17,8 +17,8 @@ import {
   SelectValue,
 } from '@components/ui/select';
 import { useUiTranslation } from '@/i18n';
-import { errorMessage } from '@features/inspector/shared';
-import { isStaleVoiceSttProvider } from '@features/inspector/voice-stt-options';
+import { errorMessage } from '../../../shared';
+import { isStaleVoiceSttProvider } from '../../../voice-stt-options';
 import { useTestVoiceStt } from '@/use-query/settings/use-test-voice-stt';
 import { useUpdateAppConfig } from '@/use-query/settings/use-update-app-config';
 import { FeedbackBanner } from '../voice-feedback';

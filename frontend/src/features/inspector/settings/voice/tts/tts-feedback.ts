@@ -5,7 +5,7 @@
  */
 import type { VoiceTtsDiscoveryResult, VoiceTtsEngine, VoiceTtsTestResult } from '@shared/types';
 import { translateDynamic } from '@/i18n';
-import { errorMessage } from '@features/inspector/shared';
+import { errorMessage } from '../../../shared';
 import type { InlineFeedback } from '../types';
 import type { VoiceTtsDraftField, VoiceTtsValidationIssue } from './tts-draft';
 import { ttsEngineLabelKey } from './tts-labels';

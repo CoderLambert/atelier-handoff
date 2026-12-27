@@ -5,6 +5,7 @@
  */
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { OptionsSelect } from '@components/options-select';
+import { Checkbox } from '@components/ui/checkbox';
 import { Switch } from '@components/ui/switch';
 import { useUiTranslation } from '@/i18n';
 import {
@@ -486,10 +487,9 @@ export function McpExtensionForm({
                 [...toolMap.values()].map((tool) => (
                   <div className="ext-tool" key={tool.name}>
                     <label>
-                      <input
-                        type="checkbox"
+                      <Checkbox
                         checked={permissions.has(tool.name)}
-                        onChange={(event) => toggleTool(tool.name, event.target.checked)}
+                        onCheckedChange={(checked) => toggleTool(tool.name, checked)}
                       />
                       <span>
                         <strong>{tool.name}</strong>

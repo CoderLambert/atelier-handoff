@@ -11,6 +11,7 @@ import type {
   ScheduleNotifyPolicy,
   ScheduleOverlapPolicy,
 } from '@shared/types';
+import { Checkbox } from '@components/ui/checkbox';
 import { Input } from '@components/ui/input';
 import {
   Select,
@@ -280,11 +281,7 @@ export function ScriptFormAdvanced({
           </div>
 
           <label className="schedules-checkbox-row">
-            <input
-              type="checkbox"
-              checked={notifyTelegram}
-              onChange={(e) => onNotifyTelegramChange(e.target.checked)}
-            />
+            <Checkbox checked={notifyTelegram} onCheckedChange={onNotifyTelegramChange} />
             <span>
               <strong>{t('fields.notifyTelegram')}</strong>
               <span className="schedules-checkbox-hint">{t('fields.notifyTelegramHint')}</span>

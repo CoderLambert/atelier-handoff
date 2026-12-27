@@ -10,7 +10,7 @@ import type { atelierUiCatalog } from '@shared/ui-catalog';
 import { Badge } from '@components/ui/badge';
 import { cn } from '@components/ui/utils';
 import { useUiTranslation } from '@/i18n';
-import { Markdown } from '@features/chat/markdown';
+import { Markdown } from '../../markdown';
 import { UiCardBridgeContext } from './context';
 import { CopyCodeButton, mapBadgeVariant, TONE_TEXT } from './shared';
 

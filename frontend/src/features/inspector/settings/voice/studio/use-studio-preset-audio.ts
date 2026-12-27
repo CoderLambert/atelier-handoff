@@ -8,7 +8,7 @@ import type { VoiceTtsConfig } from '@shared/types';
 import { useUiLanguage, useUiTranslation } from '@/i18n';
 import { useTestVoiceTts } from '@/use-query/settings/use-test-voice-tts';
 import { useVoiceTtsPresetAudio } from '@/use-query/settings/use-voice-tts-preset-audio';
-import { errorMessage } from '@features/inspector/shared';
+import { errorMessage } from '../../../shared';
 import { playVoicePreview, stopVoicePreview, useVoicePreviewKey } from '../voice-preview';
 import type { VoiceFeedback } from '../types';
 

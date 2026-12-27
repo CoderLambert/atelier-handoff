@@ -10,10 +10,7 @@ import { useUiLanguage, useUiTranslation } from '@/i18n';
 import { voiceTtsPlayer } from '@features/voice-tts';
 import { useTestVoiceTts } from '@/use-query/settings/use-test-voice-tts';
 import { useUpdateAppConfig } from '@/use-query/settings/use-update-app-config';
-import {
-  CUSTOM_TTS_PROVIDER_VALUE,
-  isStaleVoiceTtsProvider,
-} from '@features/inspector/settings/voice-tts-options';
+import { CUSTOM_TTS_PROVIDER_VALUE, isStaleVoiceTtsProvider } from '../../voice-tts-options';
 import { playVoicePreview, stopVoicePreview, useVoicePreviewKey } from '../voice-preview';
 import {
   buildVoiceTtsPayload,

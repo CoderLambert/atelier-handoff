@@ -1,7 +1,7 @@
 /**
  * @file 检查桌面宿主、运行时及共享契约的静态模块边界。
- * @implementation 解析导入与重导出，报告 desktop/host、shared、server/modules 循环依赖、shared/actions 纯声明白名单、SRP 复合命名（-and-）、禁止 export * 通配重导出与插件越界导入拦截（含 examples/plugins/<name>/src）及三级行数治理（>550 软提示 / >800 零豁免棘轮 / >1200 强制上限，scripts/checks/*.mts >800 软提示，支持 --diff=<ref>、--report 与 --self-test）。
- * @updated 2026-12-27T00:30:00-06:00
+ * @implementation 解析导入与重导出，报告 shared/actions 纯声明白名单、SRP 复合命名（-and-）、禁止 export * 通配重导出、插件越界导入、同 feature 自穿透、宿主直调 localStorage、shared Schema/interface 重复定义及三级行数治理（循环依赖由 .dependency-cruiser.cjs no-circular 负责）。
+ * @updated 2026-12-27T03:25:00-06:00
  */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -116,15 +116,15 @@ export function evaluateHostAtelierLiterals(relFile: string, source: string): st
 
 const FILE_LINE_LIMITS: Readonly<Record<string, number>> = {
   'server/app.ts': 360,
-  'shared/types.ts': 300,
+  'shared/types.ts': 220,
   'server/infra/skills/package-execution.ts': 320,
-  'server/modules/terminal/manager.ts': 40,
-  'server/modules/gateway/search.ts': 60,
-  'server/modules/search/hosted.ts': 40,
+  'server/modules/terminal/manager.ts': 25,
+  'server/modules/gateway/search.ts': 45,
+  'server/modules/search/hosted.ts': 25,
   'server/modules/search/router.ts': 500,
   'server/modules/git/development-worktrees.ts': 600,
   'server/modules/git/commit-journal.ts': 560,
-  'desktop/browser/controller.mts': 820,
+  'desktop/browser/controller.mts': 40,
   'frontend/src/app/workspace/workspace.tsx': 550,
   'frontend/src/app/panels/use-workspace-panel.ts': 550,
   'frontend/src/app/browser/desktop-browser.tsx': 430,
@@ -136,7 +136,7 @@ const FILE_LINE_LIMITS: Readonly<Record<string, number>> = {
   'desktop/channels/telegram/menu-commands.mts': 230,
   'frontend/src/features/chat/composer/composer.tsx': 730,
   'frontend/src/features/chat/conversation.tsx': 315,
-  'frontend/src/features/extensions/editor.tsx': 80,
+  'frontend/src/features/extensions/editor.tsx': 70,
   'frontend/src/features/extensions/picker/picker.tsx': 580,
   'frontend/src/features/schedules/form.tsx': 420,
   'frontend/src/features/schedules/script-form.tsx': 400,
@@ -154,8 +154,6 @@ const FILE_LINE_LIMITS: Readonly<Record<string, number>> = {
   'server/modules/providers/anthropic-bridge.ts': 260,
   'desktop/main.mts': 340,
 };
-
-const CYCLE_SCOPES = ['desktop/host', 'shared', 'server/modules'] as const;
 
 const ROOT_FILE_ALLOWLIST: Readonly<
   Record<string, { markerDir: string; allowed: ReadonlySet<string> }>
@@ -581,6 +579,74 @@ export function evaluatePluginImportSpecifier(
   return undefined;
 }
 
+/**
+ * Forbid frontend/src/features/<name>/** (non-test) from importing its own feature via `@features/<name>/*`.
+ */
+export function evaluateFeatureSelfImport(
+  relFile: string,
+  specifier: string,
+  line: number,
+): string | undefined {
+  if (isTest(relFile)) return undefined;
+  const owner = featureOwner(relFile);
+  if (!owner) return undefined;
+  const clean = specifier.replace(/\?.*$/, '').replace(/(?!^)#.*$/, '');
+  if (clean.startsWith(`@features/${owner}/`)) {
+    return `${relFile}:${line}: ${JSON.stringify(specifier)}: self-penetration "@features/${owner}/*" import is forbidden inside features/${owner}/; use a relative path instead.`;
+  }
+  return undefined;
+}
+
+const DIRECT_LOCAL_STORAGE_RE = /\b(?:window|globalThis)\.localStorage\b/g;
+
+/**
+ * Forbid frontend/src/app/** (except storage-keys.ts and tests) from calling window/globalThis.localStorage directly.
+ */
+export function evaluateAppDirectLocalStorage(relFile: string, source: string): string[] {
+  if (
+    isTest(relFile) ||
+    !inDirectory(relFile, 'frontend/src/app') ||
+    relFile === 'frontend/src/app/storage-keys.ts'
+  ) {
+    return [];
+  }
+  const issues: string[] = [];
+  const lines = source.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i += 1) {
+    const text = lines[i] ?? '';
+    if (DIRECT_LOCAL_STORAGE_RE.test(text)) {
+      DIRECT_LOCAL_STORAGE_RE.lastIndex = 0;
+      issues.push(
+        `${relFile}:${i + 1}: direct window/globalThis.localStorage access is forbidden in frontend/src/app/**; use helpers in frontend/src/app/storage-keys.ts.`,
+      );
+    }
+  }
+  return issues;
+}
+
+/**
+ * Forbid shared/** files (non-test) from declaring both FooSchema and handwritten `export interface Foo`.
+ */
+export function evaluateSharedSchemaInterfaceDuplicate(relFile: string, source: string): string[] {
+  if (isTest(relFile) || !inDirectory(relFile, 'shared')) return [];
+  const schemas = new Set<string>();
+  for (const match of source.matchAll(/\b(?:export\s+)?const\s+([A-Za-z0-9_]+)Schema\s*=/g)) {
+    if (match[1]) schemas.add(match[1]);
+  }
+  if (schemas.size === 0) return [];
+  const issues: string[] = [];
+  for (const match of source.matchAll(/\bexport\s+interface\s+([A-Za-z0-9_]+)\b/g)) {
+    const name = match[1];
+    if (name && schemas.has(name)) {
+      const line = source.slice(0, match.index ?? 0).split(/\r?\n/).length;
+      issues.push(
+        `${relFile}:${line}: "${name}" duplicates "${name}Schema"; derive with z.infer<typeof ${name}Schema> instead of handwritten export interface ${name}.`,
+      );
+    }
+  }
+  return issues;
+}
+
 /** Local architectural enforcement only: does not inspect installed packages or execute imports. */
 export async function checkImportBoundaries(root: string): Promise<string[]> {
   const files = new Map<string, string>();
@@ -657,7 +723,6 @@ export async function checkImportBoundaries(root: string): Promise<string[]> {
 
   const errors: string[] = [];
   const softWarnings: string[] = [];
-  const fullGraph = new Map<string, Set<string>>();
   const activeAllowlists = Object.entries(ROOT_FILE_ALLOWLIST).filter(([, rule]) =>
     [...files.values()].some((file) => inDirectory(file, rule.markerDir)),
   );
@@ -672,7 +737,6 @@ export async function checkImportBoundaries(root: string): Promise<string[]> {
         }
       }
     }
-    if (!isTest(file)) fullGraph.set(file, new Set());
     const source = await readFile(path, 'utf8');
     const { references, typeEscapes, exportAllLines } = analyzeSource(source, file);
     if (
@@ -706,6 +770,8 @@ export async function checkImportBoundaries(root: string): Promise<string[]> {
     if (atelierLiteralError) {
       errors.push(atelierLiteralError);
     }
+    errors.push(...evaluateAppDirectLocalStorage(file, source));
+    errors.push(...evaluateSharedSchemaInterfaceDuplicate(file, source));
     const lines = source.replace(/\r?\n$/, '').split(/\r?\n/).length;
     const lineEval = evaluateLineLimit(file, lines);
     if (lineEval.error) {
@@ -719,8 +785,18 @@ export async function checkImportBoundaries(root: string): Promise<string[]> {
       const target = modulePath(specifier, path);
       const location = `${file}:${line}: ${JSON.stringify(specifier)}`;
       const cleanForPathGuard = specifier.replace(/\?.*$/, '').replace(/(?!^)#.*$/, '');
+      const targetFeature = target ? featureOwner(target) : undefined;
+      const targetModule = target ? serverModuleOwner(target) : undefined;
+      const selfImportError = evaluateFeatureSelfImport(file, specifier, line);
+      if (selfImportError) {
+        errors.push(selfImportError);
+      }
+      const isIntraFeatureRelative = Boolean(
+        fileFeature && targetFeature === fileFeature && cleanForPathGuard.startsWith('.'),
+      );
       if (
         !isTest(file) &&
+        !isIntraFeatureRelative &&
         /^(?:\.\/)*\.\.\/\.\.(?:\/|$)/.test(cleanForPathGuard) &&
         !(
           inDirectory(file, 'scripts/smoke') &&
@@ -739,8 +815,6 @@ export async function checkImportBoundaries(root: string): Promise<string[]> {
           `${location}: intra-module barrel imports (./ or ./index) are forbidden; import the target file directly.`,
         );
       }
-      const targetFeature = target ? featureOwner(target) : undefined;
-      const targetModule = target ? serverModuleOwner(target) : undefined;
       if (
         !isTest(file) &&
         target &&
@@ -867,34 +941,8 @@ export async function checkImportBoundaries(root: string): Promise<string[]> {
         errors.push(
           `${location}: private desktop/host modules are only exposed to desktop/main.mts and desktop/bootstrap/.`,
         );
-      if (!isTest(file) && target && !isTest(target)) {
-        fullGraph.get(file)?.add(target);
-      }
     }
   }
-
-  const visited = new Set<string>();
-  const active = new Set<string>();
-  const stack: string[] = [];
-  const visit = (file: string): void => {
-    if (active.has(file)) {
-      const cycle = [...stack.slice(stack.indexOf(file)), file];
-      const matchedScope = CYCLE_SCOPES.find((candidate) =>
-        cycle.every((node) => inDirectory(node, candidate)),
-      );
-      const prefix = matchedScope ? `${matchedScope} dependency cycle` : 'dependency cycle';
-      errors.push(`${prefix}: ${cycle.join(' -> ')}`);
-      return;
-    }
-    if (visited.has(file)) return;
-    active.add(file);
-    stack.push(file);
-    for (const target of fullGraph.get(file) ?? []) visit(target);
-    stack.pop();
-    active.delete(file);
-    visited.add(file);
-  };
-  for (const file of fullGraph.keys()) visit(file);
 
   // Enforce SRP "-and-" filename hygiene across all frontend/src CSS stylesheets.
   const frontendSrcDir = resolve(root, 'frontend/src');
@@ -1161,6 +1209,77 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         9,
       ),
       undefined,
+    );
+
+    // Self-penetration @features/<self>/* guardrail
+    assert.ok(
+      evaluateFeatureSelfImport(
+        'frontend/src/features/inspector/settings/voice/stt/stt-draft.ts',
+        '@features/inspector/voice-stt-options',
+        7,
+      )?.includes('self-penetration'),
+    );
+    assert.equal(
+      evaluateFeatureSelfImport(
+        'frontend/src/features/inspector/settings/voice/tts/use-voice-tts-settings.ts',
+        '@features/voice-tts',
+        10,
+      ),
+      undefined,
+    );
+    assert.equal(
+      evaluateFeatureSelfImport(
+        'frontend/src/features/inspector/settings/voice/stt/stt-draft.test.ts',
+        '@features/inspector/voice-stt-options',
+        7,
+      ),
+      undefined,
+    );
+
+    // Direct window/globalThis.localStorage guardrail in frontend/src/app/**
+    assert.equal(
+      evaluateAppDirectLocalStorage(
+        'frontend/src/app/browser/home-url.ts',
+        'const v = window.localStorage.getItem("k");',
+      ).length,
+      1,
+    );
+    assert.equal(
+      evaluateAppDirectLocalStorage(
+        'frontend/src/app/browser/home-url.ts',
+        'const v = globalThis.localStorage.getItem("k");',
+      ).length,
+      1,
+    );
+    assert.equal(
+      evaluateAppDirectLocalStorage(
+        'frontend/src/app/storage-keys.ts',
+        'return window.localStorage.getItem(key);',
+      ).length,
+      0,
+    );
+    assert.equal(
+      evaluateAppDirectLocalStorage(
+        'frontend/src/app/drafts.test.ts',
+        'const prev = globalThis.localStorage;',
+      ).length,
+      0,
+    );
+
+    // Shared FooSchema + handwritten export interface Foo duplicate guardrail
+    assert.equal(
+      evaluateSharedSchemaInterfaceDuplicate(
+        'shared/demo.ts',
+        'export const widgetSchema = z.object({});\nexport const WidgetSchema = z.object({});\nexport interface Widget { id: string; }',
+      ).length,
+      1,
+    );
+    assert.equal(
+      evaluateSharedSchemaInterfaceDuplicate(
+        'shared/demo.ts',
+        'export const WidgetSchema = z.object({});\nexport type Widget = z.infer<typeof WidgetSchema>;',
+      ).length,
+      0,
     );
 
     console.log('Import boundaries self-test passed.');
