@@ -1,7 +1,7 @@
 /**
  * @file 测试 Phase 2B-3 多语言 LSP 共享语言契约、Python/Go/Rust 适配器探测与多语言并行隔离。
  * @implementation 覆盖 shared/lsp/languages.ts 扩展名映射、Go 两阶段 go.work 优先根目录解析、Python 虚拟环境优先探测、多段 GOPATH/Cargo/Windows .exe 探测、可执行目录过滤及同项目多语言 LspManager 并行隔离。
- * @updated 2026-12-20T16:36:00-08:00
+ * @updated 2026-12-27T09:58:00-08:00
  */
 import assert from 'node:assert/strict';
 import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -236,6 +236,7 @@ test('Rust adapter resolves Cargo.toml root and probes ~/.cargo/bin/rust-analyze
         'dockerfile',
         'markdown',
         'kotlin',
+        'ast-grep',
       ],
     );
   });

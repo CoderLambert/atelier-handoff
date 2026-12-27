@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/code-explorer-ide/src/client/i18n/zh-panels.ts
  * @implementation Code Explorer IDE 中文扩展面板与高级功能文案词典。
- * @updated 2026-12-26
+ * @updated 2026-12-27T09:56:00-08:00
  */
 
 export const ZH_PANELS_MESSAGES = {
@@ -213,6 +213,9 @@ export const ZH_PANELS_MESSAGES = {
   'editorExtensions.settings.tsEngine.label': '语言服务引擎',
   'editorExtensions.settings.tsEngine.description':
     'auto 优先使用托管/工作区 TSServer（完整 VS Code Quick Fix 与重构），未安装时自动回退至内置 TS7 Native。',
+  'editorExtensions.items.astGrep.name': 'AST 结构规则引擎 (ast-grep LSP)',
+  'editorExtensions.items.astGrep.description':
+    '基于随包内置 ast-grep 提供项目级 AST 结构规则诊断与零 Token 确定性 Quick Fix。',
   'editorExtensions.items.typescript.name': 'TypeScript / JavaScript 语言服务',
   'editorExtensions.items.typescript.description':
     '为 TS/JS 提供实时诊断、补全、悬停导航及一键安装的完整 VS Code Quick Fix 与重构能力。',

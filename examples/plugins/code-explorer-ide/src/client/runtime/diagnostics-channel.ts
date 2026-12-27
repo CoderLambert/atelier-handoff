@@ -1,11 +1,11 @@
 /**
  * @file 管理 Code Explorer IDE 按项目隔离的 LSP 与编辑器诊断融合通道。
  * @implementation 单项目共享唯一 LSP 诊断订阅，融合本地 Monaco 语法诊断与后端 LSP 诊断并按引用计数回收。
- * @updated 2026-12-26T19:15:00-08:00
+ * @updated 2026-12-27T09:56:00-08:00
  */
 import { useEffect, useState } from 'react';
 import type { AtelierHostSDK, LspDiagnostic } from '@atelier/plugin-sdk';
-import { mergeFileDiagnostics } from '../diagnostics-tree-counts';
+import { buildMergedProjectDiagnostics, mergeFileDiagnostics } from '../diagnostics-tree-counts';
 import { scopeKey, type ProjectDiagnosticsSnapshot } from '../types';
 
 const EMPTY_DIAGNOSTICS: ProjectDiagnosticsSnapshot = {
@@ -13,27 +13,6 @@ const EMPTY_DIAGNOSTICS: ProjectDiagnosticsSnapshot = {
   lspDiagnostics: [],
   truncated: false,
 };
-
-function buildMergedProjectDiagnostics(
-  lspDiagnostics: readonly LspDiagnostic[],
-  editorDiagnosticsByPath: ReadonlyMap<string, readonly LspDiagnostic[]>,
-): readonly LspDiagnostic[] {
-  if (editorDiagnosticsByPath.size === 0) return lspDiagnostics;
-  const merged: LspDiagnostic[] = [...lspDiagnostics];
-  const seen = new Set<string>(
-    lspDiagnostics.map((d) => `${d.path}:${d.line}:${d.column}:${d.severity}:${d.message}`),
-  );
-  for (const items of editorDiagnosticsByPath.values()) {
-    for (const item of items) {
-      const key = `${item.path}:${item.line}:${item.column}:${item.severity}:${item.message}`;
-      if (!seen.has(key)) {
-        seen.add(key);
-        merged.push(item);
-      }
-    }
-  }
-  return merged;
-}
 
 function diagnosticsListEqual(a: readonly LspDiagnostic[], b: readonly LspDiagnostic[]): boolean {
   if (a.length !== b.length) return false;

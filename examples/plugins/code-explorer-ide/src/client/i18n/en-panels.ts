@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/code-explorer-ide/src/client/i18n/en-panels.ts
  * @implementation Code Explorer IDE 英文扩展面板与高级功能文案词典。
- * @updated 2026-12-26
+ * @updated 2026-12-27T09:56:00-08:00
  */
 
 export const EN_PANELS_MESSAGES = {
@@ -218,6 +218,9 @@ export const EN_PANELS_MESSAGES = {
   'editorExtensions.settings.tsEngine.label': 'Language Server Engine',
   'editorExtensions.settings.tsEngine.description':
     'auto prefers installed TSServer (full VS Code Quick Fixes & Refactors) and falls back to built-in TS7 Native.',
+  'editorExtensions.items.astGrep.name': 'AST Rules Engine (ast-grep LSP)',
+  'editorExtensions.items.astGrep.description':
+    'Built-in structural AST rule diagnostics and deterministic Quick Fixes powered by bundled ast-grep.',
   'editorExtensions.items.typescript.name': 'TypeScript & JavaScript LSP',
   'editorExtensions.items.typescript.description':
     'Diagnostics, completions, hover, navigation, and full VS Code Quick Fixes & Refactors (installable).',

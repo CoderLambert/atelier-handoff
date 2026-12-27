@@ -1,7 +1,7 @@
 /**
  * @file LSP 管理器诊断查询与多后端聚合调度器。
  * @implementation 负责按单文件或全项目聚合多后端诊断分桶结果、按严重级别过滤与分页截断。
- * @updated 2026-12-26T00:50:00-08:00
+ * @updated 2026-12-27T09:56:00-08:00
  */
 import type { LspDiagnostic, LspDiagnosticsListResponse } from '#shared/lsp/index.js';
 import type { LspManager } from '../types.js';
@@ -69,14 +69,8 @@ export function createLspDiagnosticsDispatcher(
         for (const rec of pool.clients.values()) {
           if (rec.projectId !== projectId) continue;
           rec.lastActivityAt = Date.now();
-          for (const item of rec.client.getDiagnostics()) {
-            collected.push({
-              ...item,
-              serverId: item.serverId ?? rec.client.serverId,
-              source: item.source ?? rec.client.serverId,
-            });
-          }
         }
+        collected = [...pool.diagnosticBuckets.getMergedForProject(projectId)];
       }
 
       const filtered =
