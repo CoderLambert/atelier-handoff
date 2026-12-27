@@ -1139,7 +1139,7 @@
           <span class="brand-mark">AST</span>
           <div>
             <div class="brand-title">Atelier 代码规范中心</div>
-            <div class="brand-sub">单一 sg lsp 引擎 · 无状态行内修复 · 不占主会话</div>
+            <div class="brand-sub">单一 ast-grep lsp 引擎 · 无状态行内修复 · 不占主会话</div>
           </div>
         </div>
 
@@ -1199,7 +1199,7 @@
                 <span class="badge badge-error tabular" id="ide-tab-badge">1 问题</span>
               </div>
               <div style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ui-muted-foreground); flex-wrap: wrap;">
-                <span>托管 sg lsp · 按 source 分桶</span>
+                <span>托管 ast-grep lsp · 按 source 分桶</span>
                 <span class="badge badge-neutral mono tabular" id="ide-version-badge">versionId: 12</span>
               </div>
             </div>
@@ -1230,7 +1230,7 @@
                 <span class="badge badge-neutral">Phase 3 Backlog</span>
               </div>
               <p class="page-desc">
-                Phase 3 规划能力：无需手写或点选 <code>$VAR</code>，贴出「坏代码 vs 好代码」由 AI 生成标准 YAML 与 <code>sg test</code> 正反例，并实时统计当前仓库命中数防误报。
+                Phase 3 规划能力：无需手写或点选 <code>$VAR</code>，贴出「坏代码 vs 好代码」由 AI 生成标准 YAML 与 <code>ast-grep test</code> 正反例，并实时统计当前仓库命中数防误报。
               </p>
             </div>
           </div>
@@ -1286,7 +1286,7 @@
 
               <div class="field">
                 <label for="b-good">After（希望改成的好代码）</label>
-                <textarea id="b-good" class="code-textarea mono" spellcheck="false"><Markdown content={html} /></textarea>
+                <textarea id="b-good" class="code-textarea mono" spellcheck="false"><Markdown text={markdown} /></textarea>
               </div>
 
               <div class="field" style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px;">
@@ -1313,7 +1313,7 @@
                   type="text"
                   id="b-hint"
                   class="text-input"
-                  value="统一改用 Markdown，通过 LSP 读取 packages/markdown/src/index.tsx 导出 Props 签名。"
+                  value="Markdown 源文本统一改用 <Markdown text={...} />（读取 packages/markdown/src/index.tsx 的 MarkdownProps.text 签名）。"
                 />
               </div>
 
@@ -1324,7 +1324,7 @@
 
             <div class="card">
               <h2 class="card-title">2. 实跑校验与爆炸半径预警</h2>
-              <p class="card-sub">启用前强制跑通 <code>sg test</code> 正反例，并扫描全仓估算命中数。</p>
+              <p class="card-sub">启用前强制跑通 <code>ast-grep test</code> 正反例，并扫描全仓估算命中数。</p>
 
               <div class="blast-card" id="blast-card">
                 <div class="blast-head">
@@ -1339,14 +1339,14 @@
               <div class="test-case-summary">
                 <div class="tc-box">
                   <div class="tc-box-head">
-                    <span>sg test 正例（必命中）</span>
+                    <span>ast-grep test 正例（必命中）</span>
                     <span class="badge badge-success">通过 ✓</span>
                   </div>
                   <div class="tc-code mono" id="tc-bad-preview"></div>
                 </div>
                 <div class="tc-box">
                   <div class="tc-box-head">
-                    <span>sg test 反例（不误报）</span>
+                    <span>ast-grep test 反例（不误报）</span>
                     <span class="badge badge-success">通过 ✓</span>
                   </div>
                   <div class="tc-code mono" id="tc-good-preview"></div>
@@ -1404,42 +1404,42 @@
       const INITIAL_RULES = [
         {
           id: 'no-dangerously-set-inner-html',
-          title: '禁止使用 dangerouslySetInnerHTML',
+          title: '禁止直接使用 dangerouslySetInnerHTML',
           strategy: 'ai-assisted',
           severity: 'error',
           enabled: true,
-          hits: 2,
+          hits: 0,
           refFile: 'packages/markdown/src/index.tsx',
-          description: '防止 XSS 注入：跨组件替换需匹配 Markdown Props 签名，由后端 LSP 注入类型并走无状态行内 Diff。',
+          description: '防止 XSS 注入：Markdown 源文本跨组件替换需匹配 MarkdownProps.text: string 签名，由后端 LSP 注入类型并走虚拟 URI 内存复检行内 Diff。',
           localPreference: '',
           badCode: '<div dangerouslySetInnerHTML={{ __html: html }} />',
-          goodCode: '<Markdown content={html} />',
+          goodCode: '<Markdown text={markdown} />',
         },
         {
           id: 'no-console-debug-in-runtime',
-          title: '禁止业务运行时残留 console.debug',
+          title: '禁止业务运行时残留 console.debug 独立语句',
           strategy: 'deterministic',
           severity: 'warning',
           enabled: true,
-          hits: 3,
+          hits: 1,
           refFile: '',
-          description: '纯语法替换，通过 ast-grep 原生 fix 模板 0 Token 瞬间修复，不唤醒 LLM。',
+          description: '限定块级独立 expression_statement，通过 ast-grep 原生 fix 模板 0 Token 整句移除，绝不破坏箭头函数表达式语法。',
           localPreference: '',
           badCode: 'console.debug(payload);',
-          goodCode: '// removed console.debug',
+          goodCode: '// removed console.debug statement',
         },
         {
-          id: 'no-ts-ignore-directive',
-          title: '禁止使用 @ts-ignore 指令',
+          id: 'no-target-blank-without-noreferrer',
+          title: 'target="_blank" 外链必须声明 rel="noopener noreferrer"',
           strategy: 'deterministic',
           severity: 'error',
           enabled: true,
-          hits: 1,
+          hits: 0,
           refFile: '',
-          description: '统一收敛为带原因说明的 @ts-expect-error，避免静默掩盖真实类型回归（0 Token 模板直替）。',
+          description: '防止外链窗口反向劫持（tabnabbing），与现有 import-boundaries 门禁零重叠，支持 0 Token 单属性精准补齐。',
           localPreference: '',
-          badCode: '// @ts-ignore legacy shim',
-          goodCode: '// @ts-expect-error legacy shim',
+          badCode: '<a href={url} target="_blank">查看文档</a>',
+          goodCode: '<a href={url} target="_blank" rel="noopener noreferrer">查看文档</a>',
         },
         {
           id: 'no-debugger-statement',
@@ -1458,26 +1458,26 @@
 
       const BUILDER_SCENARIOS = {
         xss: {
-          title: '禁止使用 dangerouslySetInnerHTML',
+          title: '禁止直接使用 dangerouslySetInnerHTML',
           bad: '<div dangerouslySetInnerHTML={{ __html: html }} />',
-          good: '<Markdown content={html} />',
+          good: '<Markdown text={markdown} />',
           strategy: 'ai-assisted',
           refFile: 'packages/markdown/src/index.tsx',
-          hint: '统一改用 Markdown，通过 LSP 读取 packages/markdown/src/index.tsx 导出 Props 签名。',
-          pattern: '<$TAG $$$P dangerouslySetInnerHTML={$V} $$$Q />',
-          estimatedHits: 2,
-          filesHit: 2,
+          hint: 'Markdown 源文本统一改用 <Markdown text={...} />（读取 packages/markdown/src/index.tsx 的 MarkdownProps.text 签名）。',
+          pattern: 'dangerouslySetInnerHTML={$V}',
+          estimatedHits: 1,
+          filesHit: 1,
         },
         'console-debug': {
-          title: '禁止业务运行时残留 console.debug',
-          bad: 'console.debug(payload)',
-          good: '// removed console.debug',
+          title: '禁止业务运行时残留 console.debug 独立语句',
+          bad: 'console.debug(payload);',
+          good: '// removed console.debug statement',
           strategy: 'deterministic',
           refFile: '',
-          hint: '通过确定性 fix 模板（空替换）零 Token 一键移除调试期 console.debug。',
+          hint: '限定块级独立 expression_statement，通过确定性 fix 模板（空替换）零 Token 整句移除。',
           pattern: 'console.debug($$$ARGS)',
-          estimatedHits: 3,
-          filesHit: 2,
+          estimatedHits: 1,
+          filesHit: 1,
         },
         'too-broad': {
           title: '禁止所有函数调用传入字面量（示例：过宽规则）',
@@ -1501,9 +1501,9 @@
         rules: INITIAL_RULES.map((r) => ({ ...r })),
         builder: {
           strategy: 'ai-assisted',
-          pattern: '<$TAG $$$P dangerouslySetInnerHTML={$V} $$$Q />',
-          estimatedHits: 2,
-          filesHit: 2,
+          pattern: 'dangerouslySetInnerHTML={$V}',
+          estimatedHits: 1,
+          filesHit: 1,
           yamlOpen: true,
         },
         ide: {
@@ -1517,8 +1517,8 @@
           refinedOnce: false,
           localPrefSaved: false,
           pendingPrefText: '',
-          proposedLine: '<Markdown content={html} />',
-          appliedLine: '<Markdown content={html} />',
+          proposedLine: '<Markdown text={markdown} />',
+          appliedLine: '<Markdown text={markdown} />',
           appliedHistory: [],
           steps: [],
         },
@@ -1597,26 +1597,26 @@
             state.ide.refinedOnce = true;
             state.ide.localPrefSaved = false;
             if (refinePrompt.includes('prose')) {
-              state.ide.proposedLine = '<Markdown content={html} className="prose-sm" />';
+              state.ide.proposedLine = '<Markdown text={markdown} className="prose-sm" />';
               state.ide.pendingPrefText = 'Markdown 默认补充 className="prose-sm"';
             } else {
-              state.ide.proposedLine = `<Markdown content={html} data-note="${refinePrompt.slice(0, 12)}" />`;
+              state.ide.proposedLine = `<Markdown text={markdown} className="${refinePrompt.slice(0, 16)}" />`;
               state.ide.pendingPrefText = refinePrompt.slice(0, 28);
             }
             state.ide.steps = [
-              { label: '复用 LSP 类型签名（MarkdownProps）', meta: '缓存命中 0ms' },
-              { label: `原位微调「${refinePrompt.slice(0, 20)}」→ 生成 1-based TextEdit[]`, meta: '310ms' },
-              { label: '内存 Dry-Run：ast-grep 0 违规 & tsc 0 新增报错 ✓', meta: '14ms' },
+              { label: '复用 LSP 类型签名（MarkdownProps.text: string）', meta: '缓存命中 0ms' },
+              { label: `原位微调（第 1/1 轮）「${refinePrompt.slice(0, 20)}」→ UTF-16 1-based TextEdit[]`, meta: '310ms' },
+              { label: '虚拟兄弟 URI Dry-Run：ast-grep 0 违规 & tsc 0 新增报错 ✓', meta: '14ms' },
             ];
           } else {
             state.ide.refinedOnce = false;
             state.ide.localPrefSaved = false;
             state.ide.pendingPrefText = '';
-            state.ide.proposedLine = '<Markdown content={html} />';
+            state.ide.proposedLine = '<Markdown text={markdown} />';
             state.ide.steps = [
-              { label: '通过后端 LSP 抽取 Markdown Props 类型签名（packages/markdown/src/index.tsx）', meta: '7ms' },
-              { label: '无状态 CodeAction（零 MCP / 零 Skill）产出 1-based TextEdit[]', meta: '390ms' },
-              { label: '内存 Dry-Run：ast-grep 0 违规 & tsc 0 新增报错 ✓', meta: '16ms' },
+              { label: '通过后端 LSP 抽取 MarkdownProps.text: string 签名（packages/markdown/src/index.tsx）', meta: '7ms' },
+              { label: '无状态 CodeAction（零 MCP / 零 Skill）产出 UTF-16 1-based TextEdit[]', meta: '390ms' },
+              { label: '虚拟兄弟 URI Dry-Run：ast-grep 0 违规 & tsc 0 新增报错 ✓', meta: '16ms' },
             ];
           }
           state.ide.phase = 'preview';
@@ -1667,7 +1667,7 @@
           bodyEl.innerHTML = `
             <div class="ide-line"><span class="ide-gutter tabular">1</span><span>import { Markdown } from '@atelier/markdown';</span></div>
             <div class="ide-line"><span class="ide-gutter tabular">2</span><span></span></div>
-            <div class="ide-line"><span class="ide-gutter tabular">3</span><span>export function MarkdownPreview({ html }: { html: string }) {</span></div>
+            <div class="ide-line"><span class="ide-gutter tabular">3</span><span>export function MarkdownPreview({ markdown, html }: { markdown: string; html: string }) {</span></div>
             <div class="ide-line"><span class="ide-gutter tabular">4</span><span>  return (</span></div>
             <div class="ide-line"><span class="ide-gutter tabular">5</span><span>    &lt;section className="preview-box"&gt;</span></div>
             <div class="ide-line"><span class="ide-gutter tabular">6</span><span>      ${escapeHtml(state.ide.appliedLine)}</span></div>
@@ -1766,7 +1766,10 @@
                 </div>
               </div>
               ${stepsHtml}
-              <div class="inline-refine-bar">
+              ${
+                state.ide.refinedOnce
+                  ? `<div class="inline-refine-bar"><span style="font-size:12px;color:var(--ui-muted-foreground);">✓ 已完成 1/1 轮原位微调（单行微调硬上限 1 轮；若需多轮跨文件重构，请点击上方「转主会话」）。</span></div>`
+                  : `<div class="inline-refine-bar">
                 <div class="pill-group">
                   <span style="font-size:11px;color:var(--ui-muted-foreground);">原位微调（最多 1 轮）：</span>
                   <button type="button" class="pill-btn inline-quick-refine" data-text='加上 className="prose-sm"' style="height:24px;font-size:11px;">
@@ -1777,7 +1780,8 @@
                   <input type="text" id="inline-refine-input" class="text-input" style="height:30px;font-size:12px;" placeholder="不满意？原位补一句重跑 1 次（关掉即释放）..." aria-label="原位微调指令" />
                   <button type="button" class="btn btn-sm" id="inline-refine-btn" style="height:30px;">重跑</button>
                 </div>
-              </div>
+              </div>`
+              }
               ${localMemHtml}
             </div>
           `;
@@ -1817,7 +1821,7 @@
         bodyEl.innerHTML = `
           <div class="ide-line"><span class="ide-gutter tabular">1</span><span>import { Markdown } from '@atelier/markdown';</span></div>
           <div class="ide-line"><span class="ide-gutter tabular">2</span><span></span></div>
-          <div class="ide-line"><span class="ide-gutter tabular">3</span><span>export function MarkdownPreview({ html }: { html: string }) {</span></div>
+          <div class="ide-line"><span class="ide-gutter tabular">3</span><span>export function MarkdownPreview({ markdown, html }: { markdown: string; html: string }) {</span></div>
           <div class="ide-line"><span class="ide-gutter tabular">4</span><span>  return (</span></div>
           <div class="ide-line"><span class="ide-gutter tabular">5</span><span>    &lt;section className="preview-box"&gt;</span></div>
           ${line6Html}
