@@ -64,7 +64,10 @@ test('localizeMonacoMenuRegistry translates built-in commands and submenus bidir
     title: { value: 'Peek', original: 'Peek' },
   };
 
-  const commands = new Map<string, { id: string; title: string | { value: string; original: string } }>([
+  const commands = new Map<
+    string,
+    { id: string; title: string | { value: string; original: string } }
+  >([
     [revealDefCmd.id, { ...revealDefCmd, title: { ...revealDefCmd.title } }],
     [renameCmd.id, { ...renameCmd }],
     [cutCmd.id, { ...cutCmd, title: { ...cutCmd.title } }],

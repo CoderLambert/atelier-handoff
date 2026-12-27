@@ -124,7 +124,10 @@ export function DesktopBrowserSettingsDialog({
             </div>
           ) : null}
         </section>
-        <section className="desktop-browser-settings-section" aria-label={t('settings.homeUrl.title')}>
+        <section
+          className="desktop-browser-settings-section"
+          aria-label={t('settings.homeUrl.title')}
+        >
           <h3>{t('settings.homeUrl.title')}</h3>
           <p>{t('settings.homeUrl.description')}</p>
           <div className="flex items-center gap-2">

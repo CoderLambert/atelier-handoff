@@ -311,11 +311,7 @@ export function GitFileReader({
           >
             <RefreshCw aria-hidden="true" />
           </Button>
-          <GitOpenInNvimButton
-            projectId={projectId}
-            path={revealPath}
-            onOpenFailed={showToast}
-          />
+          <GitOpenInNvimButton projectId={projectId} path={revealPath} onOpenFailed={showToast} />
           <GitRevealFileButton
             projectId={projectId}
             worktreeId={worktreeId}

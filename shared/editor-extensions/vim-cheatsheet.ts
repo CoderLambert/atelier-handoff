@@ -68,7 +68,10 @@ const STATIC_SEEDS: readonly StaticEntrySeed[] = [
     keys: [':w', ':wa'],
     mode: 'Ex',
     title: { zh: '保存当前文件 / 保存全部', en: 'Save file / Save all' },
-    description: { zh: '触发当前编辑器保存或保存所有已修改标签页', en: 'Save active buffer or all dirty tabs' },
+    description: {
+      zh: '触发当前编辑器保存或保存所有已修改标签页',
+      en: 'Save active buffer or all dirty tabs',
+    },
     extensionId: null,
     extensionName: CORE_NAME,
   },
@@ -78,7 +81,10 @@ const STATIC_SEEDS: readonly StaticEntrySeed[] = [
     keys: [':q', ':wq'],
     mode: 'Ex',
     title: { zh: '关闭标签 / 保存并关闭', en: 'Close tab / Save & close' },
-    description: { zh: '关闭当前编辑器标签页，:wq 会先等待保存完成', en: 'Close active tab; :wq waits for save first' },
+    description: {
+      zh: '关闭当前编辑器标签页，:wq 会先等待保存完成',
+      en: 'Close active tab; :wq waits for save first',
+    },
     extensionId: null,
     extensionName: CORE_NAME,
   },
@@ -88,7 +94,10 @@ const STATIC_SEEDS: readonly StaticEntrySeed[] = [
     keys: ['<Space>ff', '<Space>fg', '<Space>e'],
     mode: 'Normal',
     title: { zh: '快速打开 / 全局搜索 / 文件树', en: 'Quick Open / Workspace Search / Explorer' },
-    description: { zh: 'Neovim Leader 键快速唤起工作台文件跳转、全文检索与侧栏文件树', en: 'Leader shortcuts for Quick Open, global search, and file tree focus' },
+    description: {
+      zh: 'Neovim Leader 键快速唤起工作台文件跳转、全文检索与侧栏文件树',
+      en: 'Leader shortcuts for Quick Open, global search, and file tree focus',
+    },
     extensionId: null,
     extensionName: CORE_NAME,
   },
@@ -98,7 +107,10 @@ const STATIC_SEEDS: readonly StaticEntrySeed[] = [
     keys: ['gt', 'gT'],
     mode: 'Normal',
     title: { zh: '切换下一个 / 上一个标签页', en: 'Next / Previous tab' },
-    description: { zh: '在当前工作台已打开的文件标签间循环切换', en: 'Cycle forward or backward across open editor tabs' },
+    description: {
+      zh: '在当前工作台已打开的文件标签间循环切换',
+      en: 'Cycle forward or backward across open editor tabs',
+    },
     extensionId: 'builtin.vim-tab-navigation',
     extensionName: { zh: '标签页切换', en: 'Tab Navigation' },
   },
@@ -108,7 +120,10 @@ const STATIC_SEEDS: readonly StaticEntrySeed[] = [
     keys: ['g?', '<Space>?'],
     mode: 'Normal',
     title: { zh: '打开 Vim 快捷键帮助面板', en: 'Open Vim keymap cheatsheet' },
-    description: { zh: '查看当前已启用 Vim 扩展的分类快捷键说明与实时搜索', en: 'Inspect and search active Vim extension shortcuts by category' },
+    description: {
+      zh: '查看当前已启用 Vim 扩展的分类快捷键说明与实时搜索',
+      en: 'Inspect and search active Vim extension shortcuts by category',
+    },
     extensionId: 'builtin.vim-cheatsheet',
     extensionName: { zh: 'Vim 快捷键帮助面板', en: 'Vim Cheatsheet' },
   },
@@ -119,8 +134,14 @@ const STATIC_SEEDS: readonly StaticEntrySeed[] = [
     category: 'navigation',
     keys: ['gd', 'gI', 'gy', 'gr'],
     mode: 'Normal',
-    title: { zh: '定义 / 实现 / 类型定义 / 引用', en: 'Definition / Implementation / Type / References' },
-    description: { zh: '使用 LSP 跳转到符号定义、接口实现、类型定义或查找全部引用', en: 'Jump via LSP to definition, implementation, type definition, or references' },
+    title: {
+      zh: '定义 / 实现 / 类型定义 / 引用',
+      en: 'Definition / Implementation / Type / References',
+    },
+    description: {
+      zh: '使用 LSP 跳转到符号定义、接口实现、类型定义或查找全部引用',
+      en: 'Jump via LSP to definition, implementation, type definition, or references',
+    },
     extensionId: null,
     extensionName: CORE_NAME,
   },
@@ -130,7 +151,10 @@ const STATIC_SEEDS: readonly StaticEntrySeed[] = [
     keys: ['K'],
     mode: 'Normal',
     title: { zh: '查看符号悬停文档', en: 'Show symbol hover' },
-    description: { zh: '在光标处弹出类型签名与文档说明', en: 'Show hover signature and documentation at cursor' },
+    description: {
+      zh: '在光标处弹出类型签名与文档说明',
+      en: 'Show hover signature and documentation at cursor',
+    },
     extensionId: null,
     extensionName: CORE_NAME,
   },
@@ -140,7 +164,10 @@ const STATIC_SEEDS: readonly StaticEntrySeed[] = [
     keys: ['<C-o>', '<C-i>'],
     mode: 'Normal',
     title: { zh: '跨文件跳转后退 / 前进', en: 'Jump back / forward' },
-    description: { zh: '在代码跳转历史中回到上一位置或前进到下一位置', en: 'Navigate backward or forward across jump history' },
+    description: {
+      zh: '在代码跳转历史中回到上一位置或前进到下一位置',
+      en: 'Navigate backward or forward across jump history',
+    },
     extensionId: null,
     extensionName: CORE_NAME,
   },
@@ -150,7 +177,10 @@ const STATIC_SEEDS: readonly StaticEntrySeed[] = [
     keys: ['[d', ']d'],
     mode: 'Normal',
     title: { zh: '上一条 / 下一条诊断问题', en: 'Previous / Next diagnostic' },
-    description: { zh: '在当前文件的错误与警告标记间快速跳转', en: 'Jump to previous or next error/warning marker' },
+    description: {
+      zh: '在当前文件的错误与警告标记间快速跳转',
+      en: 'Jump to previous or next error/warning marker',
+    },
     extensionId: 'builtin.vim-diagnostic-nav',
     extensionName: { zh: '诊断跳转', en: 'Diagnostic Nav' },
   },
@@ -162,7 +192,10 @@ const STATIC_SEEDS: readonly StaticEntrySeed[] = [
     keys: ['zz', 'zt', 'zb'],
     mode: 'Normal',
     title: { zh: '光标行居中 / 置顶 / 置底', en: 'Center / Top / Bottom cursor line' },
-    description: { zh: '滚动视口将当前光标所在行对齐到屏幕中央、顶部或底部', en: 'Scroll viewport to align current line to center, top, or bottom' },
+    description: {
+      zh: '滚动视口将当前光标所在行对齐到屏幕中央、顶部或底部',
+      en: 'Scroll viewport to align current line to center, top, or bottom',
+    },
     extensionId: null,
     extensionName: CORE_NAME,
   },
@@ -172,7 +205,10 @@ const STATIC_SEEDS: readonly StaticEntrySeed[] = [
     keys: ['za', 'zc', 'zo'],
     mode: 'Normal',
     title: { zh: '切换 / 折叠 / 展开当前代码块', en: 'Toggle / Fold / Unfold block' },
-    description: { zh: '控制光标所在代码块或作用域的折叠状态', en: 'Toggle, collapse, or expand the current code block' },
+    description: {
+      zh: '控制光标所在代码块或作用域的折叠状态',
+      en: 'Toggle, collapse, or expand the current code block',
+    },
     extensionId: 'builtin.vim-folding',
     extensionName: { zh: '代码折叠', en: 'Code Folding' },
   },
@@ -182,7 +218,10 @@ const STATIC_SEEDS: readonly StaticEntrySeed[] = [
     keys: ['zC', 'zO', 'zM', 'zR'],
     mode: 'Normal',
     title: { zh: '递归折叠展开 / 全文件折叠展开', en: 'Recursive / All fold & unfold' },
-    description: { zh: 'zC/zO 递归操作当前块及子块，zM/zR 折叠或展开整个文件', en: 'zC/zO act recursively; zM/zR fold or unfold the entire file' },
+    description: {
+      zh: 'zC/zO 递归操作当前块及子块，zM/zR 折叠或展开整个文件',
+      en: 'zC/zO act recursively; zM/zR fold or unfold the entire file',
+    },
     extensionId: 'builtin.vim-folding',
     extensionName: { zh: '代码折叠', en: 'Code Folding' },
   },
@@ -192,7 +231,10 @@ const STATIC_SEEDS: readonly StaticEntrySeed[] = [
     keys: ['5j', '8k'],
     mode: 'Normal',
     title: { zh: '混合相对行号跳转辅助', en: 'Hybrid relative line numbers' },
-    description: { zh: '左侧行号槽显示当前行绝对行号与上下行相对距离，配合数字+j/k 精准跳转', en: 'Shows absolute line number on cursor line and relative distances elsewhere' },
+    description: {
+      zh: '左侧行号槽显示当前行绝对行号与上下行相对距离，配合数字+j/k 精准跳转',
+      en: 'Shows absolute line number on cursor line and relative distances elsewhere',
+    },
     extensionId: 'builtin.vim-relative-numbers',
     extensionName: { zh: '混合相对行号', en: 'Relative Line Numbers' },
   },
@@ -202,7 +244,10 @@ const STATIC_SEEDS: readonly StaticEntrySeed[] = [
     keys: ['n', 'N'],
     mode: 'Normal',
     title: { zh: '搜索跳转后自动居中', en: 'Center viewport on search' },
-    description: { zh: '按 n / N 跳转到下一个或上一个搜索结果后自动将光标行居中', en: 'Automatically centers the cursor line after jumping with n or N' },
+    description: {
+      zh: '按 n / N 跳转到下一个或上一个搜索结果后自动将光标行居中',
+      en: 'Automatically centers the cursor line after jumping with n or N',
+    },
     extensionId: 'builtin.vim-center-on-search',
     extensionName: { zh: '搜索跳转自动居中', en: 'Center on Search' },
   },
@@ -214,7 +259,10 @@ const STATIC_SEEDS: readonly StaticEntrySeed[] = [
     keys: ['gcc', 'gc'],
     mode: 'Normal',
     title: { zh: '切换行注释 / 选区注释', en: 'Toggle line / selection comment' },
-    description: { zh: 'Normal 模式按 gcc 注释当前行，Visual 模式选中后按 gc 批量注释', en: 'gcc toggles current line comment in Normal mode; gc comments selection in Visual mode' },
+    description: {
+      zh: 'Normal 模式按 gcc 注释当前行，Visual 模式选中后按 gc 批量注释',
+      en: 'gcc toggles current line comment in Normal mode; gc comments selection in Visual mode',
+    },
     extensionId: 'builtin.vim-comment',
     extensionName: { zh: '代码注释操作符', en: 'Comment Operator' },
   },
@@ -224,7 +272,10 @@ const STATIC_SEEDS: readonly StaticEntrySeed[] = [
     keys: ['J', 'K', '>', '<'],
     mode: 'Visual',
     title: { zh: '移动选中行 / 调整缩进', en: 'Move selected lines / Indent' },
-    description: { zh: 'Visual 模式下 J/K 向下或向上移动选中行，>/< 增加或减少缩进', en: 'Move selected lines down/up with J/K and indent/outdent with >/< in Visual mode' },
+    description: {
+      zh: 'Visual 模式下 J/K 向下或向上移动选中行，>/< 增加或减少缩进',
+      en: 'Move selected lines down/up with J/K and indent/outdent with >/< in Visual mode',
+    },
     extensionId: 'builtin.vim-move-and-indent',
     extensionName: { zh: 'Visual 移动行与缩进', en: 'Visual Move & Indent' },
   },
@@ -234,7 +285,10 @@ const STATIC_SEEDS: readonly StaticEntrySeed[] = [
     keys: ['<Esc>'],
     mode: 'Normal',
     title: { zh: '清除搜索高亮', en: 'Clear search highlights' },
-    description: { zh: 'Normal 模式下按 Esc 自动执行 :nohlsearch 清除高亮', en: 'Pressing Esc in Normal mode clears active search highlights' },
+    description: {
+      zh: 'Normal 模式下按 Esc 自动执行 :nohlsearch 清除高亮',
+      en: 'Pressing Esc in Normal mode clears active search highlights',
+    },
     extensionId: 'builtin.vim-escape-clear-search',
     extensionName: { zh: 'Esc 清除搜索高亮', en: 'Esc Clears Search' },
   },
@@ -262,7 +316,8 @@ export function buildActiveVimCheatsheet(
 
   // Dynamic clipboard entry (reflects unnamedplus setting)
   const clipboardEnabled = isExtensionEnabled('builtin.vim-clipboard');
-  const unnamedplus = clipboardEnabled && Boolean(getSetting('builtin.vim-clipboard', 'unnamedplus'));
+  const unnamedplus =
+    clipboardEnabled && Boolean(getSetting('builtin.vim-clipboard', 'unnamedplus'));
   entries.push({
     id: 'ext.clipboard',
     category: 'editing',

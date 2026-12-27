@@ -75,7 +75,10 @@ export const MONACO_CONTEXT_SUBMENU_KEYS: Readonly<Record<string, PluginsCatalog
   EditorContextShare: 'code.contextMenu.share',
 };
 
-function applyLocalizedTitle(current: MonacoMenuTitle | undefined, nextLabel: string): MonacoMenuTitle {
+function applyLocalizedTitle(
+  current: MonacoMenuTitle | undefined,
+  nextLabel: string,
+): MonacoMenuTitle {
   if (current && typeof current === 'object' && 'value' in current) {
     current.value = nextLabel;
     return current;

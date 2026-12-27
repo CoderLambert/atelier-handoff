@@ -85,15 +85,16 @@ function comparePos(aLine: number, aCol: number, bLine: number, bCol: number): n
   return aCol - bCol;
 }
 
-function rangesOverlap(a: AutoFixEditOperation['range'], b: AutoFixEditOperation['range']): boolean {
+function rangesOverlap(
+  a: AutoFixEditOperation['range'],
+  b: AutoFixEditOperation['range'],
+): boolean {
   const aBeforeB = comparePos(a.endLineNumber, a.endColumn, b.startLineNumber, b.startColumn) <= 0;
   const bBeforeA = comparePos(b.endLineNumber, b.endColumn, a.startLineNumber, a.startColumn) <= 0;
   if (aBeforeB || bBeforeA) {
     // Two zero-width insertions at the exact same offset collide and should not stack blindly.
-    const aEmpty =
-      a.startLineNumber === a.endLineNumber && a.startColumn === a.endColumn;
-    const bEmpty =
-      b.startLineNumber === b.endLineNumber && b.startColumn === b.endColumn;
+    const aEmpty = a.startLineNumber === a.endLineNumber && a.startColumn === a.endColumn;
+    const bEmpty = b.startLineNumber === b.endLineNumber && b.startColumn === b.endColumn;
     if (
       aEmpty &&
       bEmpty &&

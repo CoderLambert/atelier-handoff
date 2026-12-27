@@ -52,7 +52,7 @@
   - **建桶阈值**：某业务域出现 ≥ 2 个不同逻辑类型文件（如 `service` + `ipc`，或组件 + hook/helper），或出现 ≥ 3 个同前缀文件时，**直接新建子目录**，不要先平铺在根目录“以后再拆”。
   - **禁止长期留存过渡 re-export shim**：移动文件时应一次性用 `git mv` 迁移并更新全部调用方（含 `tests/`、`scripts/` 与 `.github/workflows/`），不要留下空壳转发文件。
 - **三级行数治理与 SRP 命名机械拦截**：
-  - 软告警线：**400 行**（触发时审视职责边界，禁止按行号机械切分）；零豁免棘轮线：**800 行**（`LEGACY_LARGE_FILE_LIMITS` 已清零为 `{}`，新增 >800 行业务文件直接阻断）；硬上限线：`FILE_LINE_LIMITS` 与 **1200 行**。纯声明型文件仅在 `DECLARATIVE_LINE_LIMIT_EXEMPTIONS` 中免除行数上限，**不免除单一职责**。
+  - 软告警线：**550 行**（`scripts/checks/*.mts` 为 **800 行**；触发时审视职责边界，禁止按行号机械切分）；零豁免棘轮线：**800 行**（`LEGACY_LARGE_FILE_LIMITS` 已清零为 `{}`，新增 >800 行业务文件直接阻断）；硬上限线：`FILE_LINE_LIMITS` 与 **1200 行**。纯声明型文件仅在 `DECLARATIVE_LINE_LIMIT_EXEMPTIONS` 中免除行数上限，**不免除单一职责**。
   - **SRP 复合命名零容忍**：`scripts/checks/import-boundaries.mts` 已对全仓非测试源码（含 `shared/i18n/catalogs/` 与 `examples/plugins/*/src/`）强制拦截 `*-and-*.{ts,tsx,mts,cts}` 复合命名文件，同时禁止将多域逻辑堆入超大 `helpers.ts`/`utils.ts`。拆分 React Hook 后须同步复核 `useEffect` 依赖数组，避免带入冗余依赖。
 
 ### 4. 前端代码分割、懒加载与 CSS 治理

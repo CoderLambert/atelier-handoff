@@ -66,7 +66,9 @@ type EntryTextState =
   | { readonly status: 'ready'; readonly content: string };
 
 function isMacOsMetadataEntry(path: string): boolean {
-  return path.startsWith('__MACOSX/') || /(^|\/)\._[^/]+$/u.test(path) || /(^|\/)\.DS_Store$/u.test(path);
+  return (
+    path.startsWith('__MACOSX/') || /(^|\/)\._[^/]+$/u.test(path) || /(^|\/)\.DS_Store$/u.test(path)
+  );
 }
 
 function pickInitialEntry(entries: readonly ArchiveEntryItem[]): ArchiveEntryItem | null {
@@ -76,7 +78,9 @@ function pickInitialEntry(entries: readonly ArchiveEntryItem[]): ArchiveEntryIte
   const files = nonMeta.length > 0 ? nonMeta : allFiles;
   const readme = files.find((entry) => /(^|\/)readme(\.[a-z0-9]+)?$/iu.test(entry.path));
   if (readme) return readme;
-  const markdown = files.find((entry) => classifyArchiveEntryPreviewKind(entry.path) === 'markdown');
+  const markdown = files.find(
+    (entry) => classifyArchiveEntryPreviewKind(entry.path) === 'markdown',
+  );
   if (markdown) return markdown;
   const previewable = files.find(
     (entry) => classifyArchiveEntryPreviewKind(entry.path) !== 'binary',
@@ -363,7 +367,12 @@ export default function ProArchivePreview({
         <div className="atelier-pro-archive__empty">
           <p>{t('preview.archiveLoadFailed')}</p>
           {state.detail ? <p className="text-xs opacity-70">{state.detail}</p> : null}
-          <Button type="button" variant="outline" size="sm" onClick={() => setAttempt((n) => n + 1)}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setAttempt((n) => n + 1)}
+          >
             <RotateCcw className="size-3.5" />
             <span>{t('common.retry')}</span>
           </Button>
@@ -426,7 +435,9 @@ export default function ProArchivePreview({
                   {selectedEntry.path}
                 </div>
                 <div className="atelier-pro-archive__entry-actions">
-                  <span className="text-xs opacity-70">{formatArchiveSize(selectedEntry.size)}</span>
+                  <span className="text-xs opacity-70">
+                    {formatArchiveSize(selectedEntry.size)}
+                  </span>
                   <a
                     href={selectedEntryUrl}
                     download={selectedEntry.name}
@@ -441,11 +452,17 @@ export default function ProArchivePreview({
               <div className="atelier-pro-archive__entry-stage">
                 {selectedKind === 'markdown' ? (
                   textState.status === 'loading' ? (
-                    <div className="atelier-pro-archive__empty">{t('preview.archiveEntryLoading')}</div>
+                    <div className="atelier-pro-archive__empty">
+                      {t('preview.archiveEntryLoading')}
+                    </div>
                   ) : textState.status === 'too-large' ? (
-                    <div className="atelier-pro-archive__empty">{t('preview.archiveEntryTooLarge')}</div>
+                    <div className="atelier-pro-archive__empty">
+                      {t('preview.archiveEntryTooLarge')}
+                    </div>
                   ) : textState.status === 'error' ? (
-                    <div className="atelier-pro-archive__empty">{t('preview.archiveEntryLoadFailed')}</div>
+                    <div className="atelier-pro-archive__empty">
+                      {t('preview.archiveEntryLoadFailed')}
+                    </div>
                   ) : textState.status === 'ready' ? (
                     <div className="atelier-pro-archive__markdown">
                       <Markdown text={textState.content} locale={locale} />
@@ -453,18 +470,26 @@ export default function ProArchivePreview({
                   ) : null
                 ) : selectedKind === 'text' ? (
                   textState.status === 'loading' ? (
-                    <div className="atelier-pro-archive__empty">{t('preview.archiveEntryLoading')}</div>
+                    <div className="atelier-pro-archive__empty">
+                      {t('preview.archiveEntryLoading')}
+                    </div>
                   ) : textState.status === 'too-large' ? (
-                    <div className="atelier-pro-archive__empty">{t('preview.archiveEntryTooLarge')}</div>
+                    <div className="atelier-pro-archive__empty">
+                      {t('preview.archiveEntryTooLarge')}
+                    </div>
                   ) : textState.status === 'error' ? (
-                    <div className="atelier-pro-archive__empty">{t('preview.archiveEntryLoadFailed')}</div>
+                    <div className="atelier-pro-archive__empty">
+                      {t('preview.archiveEntryLoadFailed')}
+                    </div>
                   ) : textState.status === 'ready' ? (
                     <pre className="atelier-pro-archive__code">{textState.content}</pre>
                   ) : null
                 ) : selectedKind === 'image' || selectedKind === 'svg' ? (
                   <Suspense
                     fallback={
-                      <div className="atelier-pro-archive__empty">{t('preview.archiveEntryLoading')}</div>
+                      <div className="atelier-pro-archive__empty">
+                        {t('preview.archiveEntryLoading')}
+                      </div>
                     }
                   >
                     <LazyProImagePreview
@@ -475,7 +500,9 @@ export default function ProArchivePreview({
                 ) : selectedKind === 'pdf' ? (
                   <Suspense
                     fallback={
-                      <div className="atelier-pro-archive__empty">{t('preview.archiveEntryLoading')}</div>
+                      <div className="atelier-pro-archive__empty">
+                        {t('preview.archiveEntryLoading')}
+                      </div>
                     }
                   >
                     <LazyProPdfPreview
@@ -486,7 +513,9 @@ export default function ProArchivePreview({
                 ) : selectedKind === 'docx' ? (
                   <Suspense
                     fallback={
-                      <div className="atelier-pro-archive__empty">{t('preview.archiveEntryLoading')}</div>
+                      <div className="atelier-pro-archive__empty">
+                        {t('preview.archiveEntryLoading')}
+                      </div>
                     }
                   >
                     <LazyProDocxPreview
@@ -497,7 +526,9 @@ export default function ProArchivePreview({
                 ) : selectedKind === 'xlsx' ? (
                   <Suspense
                     fallback={
-                      <div className="atelier-pro-archive__empty">{t('preview.archiveEntryLoading')}</div>
+                      <div className="atelier-pro-archive__empty">
+                        {t('preview.archiveEntryLoading')}
+                      </div>
                     }
                   >
                     <LazySpreadsheetPreview

@@ -65,7 +65,8 @@ export function resolveVimExtensionOptionsFromSnapshot(
       : 'jk';
 
   const systemClipboard = isEnabled('builtin.vim-clipboard', true);
-  const unnamedplus = systemClipboard && Boolean(getSetting('builtin.vim-clipboard', 'unnamedplus'));
+  const unnamedplus =
+    systemClipboard && Boolean(getSetting('builtin.vim-clipboard', 'unnamedplus'));
 
   return {
     relativeLineNumbers: isEnabled('builtin.vim-relative-numbers', true),
@@ -89,7 +90,10 @@ export interface ClipboardAdapterLike {
 }
 
 export interface VimClipboardBridge {
-  syncFromOs(options: { readonly systemClipboard: boolean; readonly unnamedplus: boolean }): Promise<boolean>;
+  syncFromOs(options: {
+    readonly systemClipboard: boolean;
+    readonly unnamedplus: boolean;
+  }): Promise<boolean>;
 }
 
 export interface VimExtensionContext {
@@ -308,7 +312,11 @@ export const VIM_EXTENSION_REGISTRY: readonly VimExtensionDefinition[] = [
 
       let hydratingFromOs = false;
       const unnamed = vimApi.getRegisterController?.()?.unnamedRegister;
-      if (unnamed && typeof unnamed.setText === 'function' && typeof unnamed.pushText === 'function') {
+      if (
+        unnamed &&
+        typeof unnamed.setText === 'function' &&
+        typeof unnamed.pushText === 'function'
+      ) {
         const origSetText = unnamed.setText.bind(unnamed);
         const origPushText = unnamed.pushText.bind(unnamed);
         unnamed.setText = (nextText: string, linewise?: boolean, blockwise?: boolean) => {
@@ -325,7 +333,11 @@ export const VIM_EXTENSION_REGISTRY: readonly VimExtensionDefinition[] = [
           if (!hydratingFromOs) {
             const opts = getActiveOptions();
             if (opts.systemClipboard && opts.unnamedplus) {
-              clipboardReg.setText(unnamed.toString(), Boolean(unnamed.linewise), Boolean(unnamed.blockwise));
+              clipboardReg.setText(
+                unnamed.toString(),
+                Boolean(unnamed.linewise),
+                Boolean(unnamed.blockwise),
+              );
             }
           }
         };

@@ -70,9 +70,7 @@ function createGitAdapterForDir(dir: string) {
   return createPluginHostGitAdapter({
     projects: {
       getProject: (id) =>
-        id === 'proj-1'
-          ? ({ id: 'proj-1', name: 'demo', path: dir } as never)
-          : undefined,
+        id === 'proj-1' ? ({ id: 'proj-1', name: 'demo', path: dir } as never) : undefined,
     },
     worktrees: {
       activeWriteSummary: () => ({ count: 0, paths: [] }),
@@ -144,10 +142,7 @@ test('plugin host git.commitDiff returns root commit diff, file diff, working-tr
 
     // 4. Workspace commit diff for c3 lists both alpha.ts and beta.ts
     const wsDiff = await git.commitDiff!('proj-1', c3);
-    assert.deepEqual(
-      wsDiff.files.map((f) => f.path).sort(),
-      ['alpha.ts', 'beta.ts'],
-    );
+    assert.deepEqual(wsDiff.files.map((f) => f.path).sort(), ['alpha.ts', 'beta.ts']);
     assert.match(wsDiff.diff, /alpha\.ts/);
     assert.match(wsDiff.diff, /beta\.ts/);
 
@@ -295,11 +290,19 @@ test('createHostServiceContainer enforces git:read authorization on git.log and 
 
     await assert.rejects(
       async () => services.git.log(10),
-      (err: unknown) => /PERMISSION|git:read/i.test(String((err as { code?: string; message?: string })?.code ?? '') + String((err as { message?: string })?.message ?? '')),
+      (err: unknown) =>
+        /PERMISSION|git:read/i.test(
+          String((err as { code?: string; message?: string })?.code ?? '') +
+            String((err as { message?: string })?.message ?? ''),
+        ),
     );
     await assert.rejects(
       async () => services.git.commitDiff!(c3),
-      (err: unknown) => /PERMISSION|git:read/i.test(String((err as { code?: string; message?: string })?.code ?? '') + String((err as { message?: string })?.message ?? '')),
+      (err: unknown) =>
+        /PERMISSION|git:read/i.test(
+          String((err as { code?: string; message?: string })?.code ?? '') +
+            String((err as { message?: string })?.message ?? ''),
+        ),
     );
 
     grantedPermissions = ['git:read'];
@@ -328,7 +331,9 @@ test('timeline-utils decodes git quoted UTF-8 paths, detects binary sections, an
 
   // UTF-8 octal escape decoding ("文档/中文 笔记.md")
   assert.equal(
-    unescapeGitQuotedPath('"\\346\\226\\207\\346\\241\\243/\\344\\270\\255\\346\\226\\207 \\347\\254\\224\\350\\256\\260.md"'),
+    unescapeGitQuotedPath(
+      '"\\346\\226\\207\\346\\241\\243/\\344\\270\\255\\346\\226\\207 \\347\\254\\224\\350\\256\\260.md"',
+    ),
     '文档/中文 笔记.md',
   );
 

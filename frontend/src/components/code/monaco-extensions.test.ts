@@ -1523,7 +1523,11 @@ test('M4: scanTodoHighlights detects comment markers accurately without false po
     }),
   } as unknown as import('monaco-editor').editor.IStandaloneCodeEditor;
   const editorSub = mountCb?.(fakeEditor);
-  assert.deepEqual(appliedCounts, [], 'model switch must debounce TODO scan off the synchronous path');
+  assert.deepEqual(
+    appliedCounts,
+    [],
+    'model switch must debounce TODO scan off the synchronous path',
+  );
   await new Promise((resolve) => setTimeout(resolve, 260));
   assert.deepEqual(appliedCounts, [1]);
   editorSub?.dispose();

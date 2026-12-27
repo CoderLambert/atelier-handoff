@@ -8,10 +8,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import {
-  loadSshConfigHosts,
-  parseSshConfigText,
-} from '../server/modules/terminal/ssh-config.js';
+import { loadSshConfigHosts, parseSshConfigText } from '../server/modules/terminal/ssh-config.js';
 
 test('parseSshConfigText extracts concrete hosts, skips wildcards, negations, and comments', () => {
   const sample = `

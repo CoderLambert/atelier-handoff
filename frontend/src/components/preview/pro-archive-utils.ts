@@ -95,14 +95,7 @@ export interface ArchiveTreeNode {
 }
 
 export type ArchiveEntryPreviewKind =
-  | 'markdown'
-  | 'image'
-  | 'svg'
-  | 'pdf'
-  | 'docx'
-  | 'xlsx'
-  | 'text'
-  | 'binary';
+  'markdown' | 'image' | 'svg' | 'pdf' | 'docx' | 'xlsx' | 'text' | 'binary';
 
 export const ARCHIVE_INLINE_TEXT_MAX_BYTES = 1 * 1024 * 1024;
 export const PPTX_MIN_ZOOM = 0.5;
@@ -355,7 +348,12 @@ export async function extractHttpErrorMessage(response: Response): Promise<strin
       readonly message?: string;
     };
     if (typeof body.error === 'string' && body.error.trim()) return body.error.trim();
-    if (body.error && typeof body.error === 'object' && typeof body.error.message === 'string' && body.error.message.trim()) {
+    if (
+      body.error &&
+      typeof body.error === 'object' &&
+      typeof body.error.message === 'string' &&
+      body.error.message.trim()
+    ) {
       return body.error.message.trim();
     }
     if (typeof body.message === 'string' && body.message.trim()) return body.message.trim();
