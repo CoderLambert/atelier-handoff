@@ -9,7 +9,7 @@ import {
   desktopChannelsIpc,
   pendingPairingSchema,
 } from '#shared/channels/channels.js';
-import { channelsRpcContract } from '#shared/desktop-rpc/channels.js';
+import { channelsRpcContract } from '#shared/desktop-rpc/domains/channels.js';
 import type { TrustedRpcBinder } from '../rpc-types.mjs';
 import type { ChannelManager } from './channel-manager.mjs';
 

@@ -5,7 +5,7 @@
  */
 import type { BrowserWindow } from 'electron';
 import { uiThemeBackgroundColors } from '#shared/desktop/ui-theme.js';
-import { uiThemeRpcContract } from '#shared/desktop-rpc/ui-theme.js';
+import { uiThemeRpcContract } from '#shared/desktop-rpc/domains/ui/theme.js';
 import { bindTrustedRpcProcedures } from '../rpc/registry.mjs';
 import type { DesktopUiThemePreferences } from './theme.mjs';
 

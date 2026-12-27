@@ -1,7 +1,7 @@
 /**
  * @file 定义专家顾问的共享类型契约、领域元信息与校验 Schema。
  * @implementation 零 I/O 纯模块，供前后端共享前后台目录响应、异常诊断、只读组合审查与单轮专家元数据结构。
- * @updated 2026-12-13T23:45:00-08:00
+ * @updated 2026-12-27T00:30:00-06:00
  */
 import { z } from 'zod';
 
@@ -18,23 +18,24 @@ export const advisorIdSchema = z
   .max(100)
   .regex(/^[a-z0-9][a-z0-9-]*$/, 'Advisor id must be lowercase alphanumeric kebab-case');
 
-export const advisorFrontmatterSchema = z
-  .object({
-    id: advisorIdSchema,
-    name: z.string().trim().min(1).max(80),
-    domain: z
-      .string()
-      .trim()
-      .min(1)
-      .max(40)
-      .regex(/^[a-z0-9][a-z0-9-]*$/),
-    mode: advisorModeSchema,
-    summary: z.string().trim().min(1).max(240),
-    triggers: z.array(z.string().trim().min(1).max(40)).max(12).default([]),
-    members: z.array(advisorIdSchema).min(2).max(4).optional(),
-    uiTemplate: z.string().trim().min(1).max(80).optional(),
-  })
-  .superRefine((data, ctx) => {
+export const advisorFrontmatterBaseObjectSchema = z.object({
+  id: advisorIdSchema,
+  name: z.string().trim().min(1).max(80),
+  domain: z
+    .string()
+    .trim()
+    .min(1)
+    .max(40)
+    .regex(/^[a-z0-9][a-z0-9-]*$/),
+  mode: advisorModeSchema,
+  summary: z.string().trim().min(1).max(240),
+  triggers: z.array(z.string().trim().min(1).max(40)).max(12).default([]),
+  members: z.array(advisorIdSchema).min(2).max(4).optional(),
+  uiTemplate: z.string().trim().min(1).max(80).optional(),
+});
+
+export const advisorFrontmatterSchema = advisorFrontmatterBaseObjectSchema.superRefine(
+  (data, ctx) => {
     if (!data.members) return;
     if (data.mode !== 'advisory') {
       ctx.addIssue({
@@ -57,7 +58,8 @@ export const advisorFrontmatterSchema = z
         message: 'Composite review advisor cannot include itself as a member',
       });
     }
-  });
+  },
+);
 
 export type AdvisorFrontmatter = z.infer<typeof advisorFrontmatterSchema>;
 
@@ -68,18 +70,20 @@ export const advisorSectionsSchema = z.object({
   extraBody: z.string().optional(),
 });
 
-export interface AdvisorSections {
-  mission: string;
-  criticalRules: string[];
-  checklist: string[];
-  extraBody?: string;
-}
+export type AdvisorSections = z.infer<typeof advisorSectionsSchema>;
 
+/**
+ * API / catalog transport schema for loaded advisor definitions.
+ * Intentionally looser than {@link advisorFrontmatterSchema} (authoring validation):
+ * it reuses shared `id`, `mode`, and `members` element primitives from
+ * {@link advisorFrontmatterBaseObjectSchema} while relaxing string length/regex bounds
+ * and omitting composite `superRefine` rules so wire/catalog payloads remain resilient.
+ */
 export const advisorDefinitionSchema = z.object({
-  id: advisorIdSchema,
+  id: advisorFrontmatterBaseObjectSchema.shape.id,
   name: z.string(),
   domain: z.string(),
-  mode: advisorModeSchema,
+  mode: advisorFrontmatterBaseObjectSchema.shape.mode,
   summary: z.string(),
   triggers: z.array(z.string()),
   members: z.array(advisorIdSchema).optional(),
@@ -91,25 +95,23 @@ export const advisorDefinitionSchema = z.object({
   sections: advisorSectionsSchema,
 });
 
-export interface AdvisorDefinition extends AdvisorFrontmatter {
-  source: AdvisorSource;
-  sourcePath?: string;
-  hash: string;
-  estimatedTokens: number;
-  sections: AdvisorSections;
-}
+export type AdvisorDefinition = z.infer<typeof advisorDefinitionSchema>;
 
-export interface AdvisorLoadIssue {
-  source: AdvisorSource;
-  filePath: string;
-  message: string;
-}
+export const advisorLoadIssueSchema = z.object({
+  source: advisorSourceSchema,
+  filePath: z.string(),
+  message: z.string(),
+});
 
-export interface AdvisorDomainMeta {
-  id: string;
-  label: string;
-  labelEn: string;
-}
+export type AdvisorLoadIssue = z.infer<typeof advisorLoadIssueSchema>;
+
+export const advisorDomainMetaSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  labelEn: z.string(),
+});
+
+export type AdvisorDomainMeta = z.infer<typeof advisorDomainMetaSchema>;
 
 export const builtinAdvisorDomains: readonly AdvisorDomainMeta[] = [
   { id: 'engineering', label: '工程与架构', labelEn: 'Engineering' },
@@ -122,55 +124,30 @@ export const builtinAdvisorDomains: readonly AdvisorDomainMeta[] = [
 
 export type AdvisorCatalogItem = AdvisorDefinition;
 
-export const advisorLoadIssueSchema = z.object({
-  source: advisorSourceSchema,
-  filePath: z.string(),
-  message: z.string(),
-});
-
-export const advisorDomainMetaSchema = z.object({
-  id: z.string(),
-  label: z.string(),
-  labelEn: z.string(),
-});
-
-export interface AdvisorCatalogResponse {
-  items: AdvisorCatalogItem[];
-  domains: AdvisorDomainMeta[];
-  issues: AdvisorLoadIssue[];
-}
-
-export const advisorCatalogResponseSchema: z.ZodType<AdvisorCatalogResponse> = z.object({
+export const advisorCatalogResponseSchema = z.object({
   items: z.array(advisorDefinitionSchema),
   domains: z.array(advisorDomainMetaSchema),
   issues: z.array(advisorLoadIssueSchema),
 });
 
-export interface RunAdvisorMemberSnapshot {
-  id: string;
-  name: string;
-}
+export type AdvisorCatalogResponse = z.infer<typeof advisorCatalogResponseSchema>;
 
-export interface RunAdvisorSnapshot {
-  id: string;
-  name: string;
-  mode: AdvisorMode;
-  hash: string;
-  members?: RunAdvisorMemberSnapshot[];
-}
-
-export const runAdvisorMemberSnapshotSchema: z.ZodType<RunAdvisorMemberSnapshot> = z.object({
+export const runAdvisorMemberSnapshotSchema = z.object({
   id: z.string(),
   name: z.string(),
 });
 
-export const runAdvisorSnapshotSchema: z.ZodType<RunAdvisorSnapshot> = z.object({
+export type RunAdvisorMemberSnapshot = z.infer<typeof runAdvisorMemberSnapshotSchema>;
+
+export const runAdvisorSnapshotSchema = z.object({
   id: z.string(),
   name: z.string(),
   mode: advisorModeSchema,
   hash: z.string(),
   members: z.array(runAdvisorMemberSnapshotSchema).optional(),
 });
+
+export type RunAdvisorSnapshot = z.infer<typeof runAdvisorSnapshotSchema>;
 
 export function isCompositeAdvisor(advisor: Pick<AdvisorFrontmatter, 'members'>): boolean {
   return Boolean(advisor.members && advisor.members.length >= 2);
