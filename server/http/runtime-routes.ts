@@ -1,7 +1,7 @@
 /**
  * @file 装配工作台运行时的全部 HTTP 领域路由。
  * @implementation 聚合核心领域路由并保持匹配顺序，避免顶层 app.ts 超过热点行数上限。
- * @updated 2026-12-27T09:56:00-08:00
+ * @updated 2026-12-27T10:21:00-08:00
  */
 import { createSessionDeletionRoutes } from './sessions/deletion-routes.js';
 import type { SessionDeletion } from '#server/modules/sessions/index.js';
@@ -50,6 +50,7 @@ import { createToolOutputRoutes } from './files/tool-output-routes.js';
 import { createGitRoutes } from './git/routes.js';
 import { createEditorExtensionsRoutes } from './editor-extensions/routes.js';
 import { createAstRulesRoutes } from './ast-rules/routes.js';
+import { createAstFixRoutes } from './code-actions/ast-fix-routes.js';
 import { createLspRoutes } from './lsp/routes.js';
 import { createPermissionRoutes } from './permissions/routes.js';
 import { createExternalPluginAssetRoute } from './plugins/asset-route.js';
@@ -210,6 +211,57 @@ export function buildRuntimeRoutes(deps: {
     createAstRulesRoutes({
       resolveProjectRoot,
       isShuttingDown: deps.isShuttingDown,
+    }),
+    createAstFixRoutes({
+      resolveProjectRoot,
+      isShuttingDown: deps.isShuttingDown,
+      resolveModelConfig: () => {
+        const defaults = deps.gateway.effectiveConfig();
+        const resolved = resolveEffectiveModelRoute(defaults, {
+          magpieOrigin: deps.gateway.magpie,
+        });
+        return resolved.ok ? resolved.config : undefined;
+      },
+      checkVirtualTsErrors: async ({
+        projectId,
+        filePath,
+        virtualPath,
+        candidateContent,
+        signal,
+      }) => {
+        if (!deps.lsp.checkVirtualDocumentDiagnostics) return [];
+        const [baseline, virtualDiags] = await Promise.all([
+          deps.lsp
+            .getDiagnostics(projectId, {
+              path: filePath,
+              severity: 'error',
+              waitMs: 500,
+              signal,
+            })
+            .catch(() => null),
+          deps.lsp.checkVirtualDocumentDiagnostics(projectId, {
+            filePath,
+            virtualPath,
+            content: candidateContent,
+            waitMs: 2_000,
+            signal,
+          }),
+        ]);
+        const baselineTsErrors = new Set(
+          (baseline?.diagnostics ?? [])
+            .filter(
+              (d) =>
+                d.severity === 'error' &&
+                (d.serverId === 'typescript' || d.source === 'typescript'),
+            )
+            .map((d) => `${d.code ?? ''}:${d.message}`),
+        );
+        return virtualDiags
+          .filter(
+            (d) => d.severity === 'error' && !baselineTsErrors.has(`${d.code ?? ''}:${d.message}`),
+          )
+          .map((d) => `${d.code ? `${d.code}: ` : ''}${d.message}`);
+      },
     }),
     createLspRoutes({
       lsp: deps.lsp,

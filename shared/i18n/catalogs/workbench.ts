@@ -1,7 +1,7 @@
 /**
  * @file 定义工作区、会话导航、统一快捷入口与高危确认的双语词条。
  * @implementation 词条通过稳定语义键与动态参数映射到工作区视图、快捷入口浮层及运行状态反馈。
- * @updated 2026-12-26T12:30:00+08:00
+ * @updated 2026-12-27T10:26:00-08:00
  */
 export const workbench = {
   'section.runs': ['执行记录', 'Runs'],
@@ -188,4 +188,25 @@ export const workbench = {
   'logStream.lineCount': ['{{count}} 行', '{{count}} lines'],
   'logStream.outputAria': ['实时任务终端日志输出', 'Live task terminal output'],
   'logStream.jumpToLatest': ['回到最新', 'Jump to latest'],
+  'inlineFix.ariaLabel': ['AI 行内修复预览', 'Inline AI Fix Preview'],
+  'inlineFix.title': ['AI 行内修复预览', 'Inline AI Fix Preview'],
+  'inlineFix.conflictBadge': ['版本冲突 · 已禁用写入', 'Version conflict · Apply disabled'],
+  'inlineFix.readyBadge': ['Dry-Run 通过 · L{{line}}', 'Dry-Run passed · L{{line}}'],
+  'inlineFix.refineExhaustedBadge': ['已完成 1/1 轮微调', '1/1 refinement used'],
+  'inlineFix.hideSteps': ['收起步骤', 'Hide steps'],
+  'inlineFix.showSteps': ['校验步骤 ({{count}})', 'Validation steps ({{count}})'],
+  'inlineFix.conflictMessage': [
+    '文件缓冲区已变更（versionId 不一致），请基于最新代码重新生成或取消。',
+    'Buffer changed (versionId mismatch). Regenerate from the latest code or reject.',
+  ],
+  'inlineFix.regenerate': ['基于最新代码重新生成', 'Regenerate on latest'],
+  'inlineFix.stepMeta': ['{{status}} · {{durationMs}}ms', '{{status}} · {{durationMs}}ms'],
+  'inlineFix.refinePlaceholder': [
+    '补充 1 轮原位微调指令（例如：改用现有 toast 工具）',
+    'Add 1 refinement note (e.g. use existing toast helper)',
+  ],
+  'inlineFix.refineSubmit': ['微调 (1/1)', 'Refine (1/1)'],
+  'inlineFix.escalate': ['转主会话', 'Continue in chat'],
+  'inlineFix.reject': ['拒绝', 'Reject'],
+  'inlineFix.accept': ['接受修改', 'Accept'],
 } as const;

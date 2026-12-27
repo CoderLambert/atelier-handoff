@@ -1,7 +1,7 @@
 /**
  * @file 静态聚合内置工作台插件清单与跨端插件契约入口。
  * @implementation 通过显式命名导出汇总 manifests、types、capabilities、preferences、engine-compat、diagnostics、external-manifest、external-api、host-sdk、ws-protocol、sdk-protocol 与 routes，零 export *。
- * @updated 2026-12-26T06:08:00-06:00
+ * @updated 2026-12-27T10:21:00-08:00
  */
 export {
   activityBarGroups,
@@ -207,6 +207,7 @@ export {
   type AtelierHostBadgeProps,
   type AtelierHostButtonProps,
   type AtelierHostCodeEditorProps,
+  type AtelierInlineDiffPreview,
   type AtelierHostCodeViewerProps,
   type AtelierHostCommandsApi,
   type AtelierHostContextApi,

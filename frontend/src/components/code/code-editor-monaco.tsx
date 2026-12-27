@@ -1,7 +1,7 @@
 /**
  * @file 基于原版 Monaco 与 @monaco-editor/react 的懒加载可编辑代码编辑器组件。
  * @implementation 离线加载本地 Monaco，同步宿主主题与扩展宿主，并将模型/LSP 同步、保存格式化动作、Vim 与导航快捷键委托至 ./monaco/* 子模块。
- * @updated 2026-12-26T09:44:00-06:00
+ * @updated 2026-12-27T10:21:00-08:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Editor, { type OnMount } from '@monaco-editor/react';
@@ -54,6 +54,7 @@ import { useMonacoActions } from './monaco/use-monaco-actions';
 import { useMonacoModelSync } from './monaco/use-monaco-model-sync';
 import { useNavigationActions } from './monaco/use-navigation-actions';
 import { useViewState } from './monaco/use-view-state';
+import { applyInlineDiffEdits, MonacoInlineDiffOverlay } from './monaco-inline-diff';
 import { useVimMode } from './monaco/use-vim-mode';
 
 export default function CodeEditorMonaco({
@@ -85,6 +86,11 @@ export default function CodeEditorMonaco({
   keepCurrentModel = true,
   viewStateKey,
   onFocus,
+  inlineDiffPreview,
+  onAcceptInlineDiff,
+  onRejectInlineDiff,
+  onRefineInlineDiff,
+  onEscalateInlineDiff,
 }: AtelierHostCodeEditorProps) {
   const monacoRef = useRef<typeof Monaco | null>(null);
   const { locale } = useUiTranslation('plugins');
@@ -551,6 +557,21 @@ export default function CodeEditorMonaco({
           }}
         />
       </div>
+      {inlineDiffPreview ? (
+        <MonacoInlineDiffOverlay
+          preview={inlineDiffPreview}
+          currentModelVersion={editorRef.current?.getModel()?.getVersionId() ?? null}
+          onAccept={() => {
+            const res = applyInlineDiffEdits(editorRef.current, inlineDiffPreview);
+            if (res.status === 'applied') {
+              onAcceptInlineDiff?.();
+            }
+          }}
+          onReject={onRejectInlineDiff}
+          onRefine={onRefineInlineDiff}
+          onEscalate={onEscalateInlineDiff}
+        />
+      ) : null}
       {isVimMode ? (
         <div
           ref={vimStatusBarRef}
