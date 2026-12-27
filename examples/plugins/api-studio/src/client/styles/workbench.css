@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/api-studio/src/client/styles/workbench.css
  * @implementation API Studio 请求方法徽章、多标签栏、编辑器、响应诊断栏、弹窗与状态栏样式。
- * @updated 2026-12-26
+ * @updated 2026-12-27T05:25:00-06:00
  */
 
 /* ── Method Badges ── */
@@ -18,34 +18,34 @@
 }
 
 [data-plugin-id='community.api-studio'] .as-method[data-method='GET'] {
-  color: #15803d;
-  background: color-mix(in srgb, #16a34a 14%, transparent);
+  color: var(--ui-success);
+  background: color-mix(in srgb, var(--ui-success) 14%, transparent);
 }
 
 [data-plugin-id='community.api-studio'] .as-method[data-method='POST'] {
-  color: #b45309;
-  background: color-mix(in srgb, #f59e0b 16%, transparent);
+  color: var(--ui-warning);
+  background: color-mix(in srgb, var(--ui-warning) 16%, transparent);
 }
 
 [data-plugin-id='community.api-studio'] .as-method[data-method='PUT'] {
-  color: #1d4ed8;
-  background: color-mix(in srgb, #2563eb 14%, transparent);
+  color: var(--ui-info);
+  background: color-mix(in srgb, var(--ui-info) 14%, transparent);
 }
 
 [data-plugin-id='community.api-studio'] .as-method[data-method='PATCH'] {
-  color: #6d28d9;
-  background: color-mix(in srgb, #7c3aed 14%, transparent);
+  color: var(--as-accent-purple);
+  background: color-mix(in srgb, var(--as-accent-purple-tint) 14%, transparent);
 }
 
 [data-plugin-id='community.api-studio'] .as-method[data-method='DELETE'] {
-  color: #b91c1c;
-  background: color-mix(in srgb, #dc2626 14%, transparent);
+  color: var(--ui-destructive);
+  background: color-mix(in srgb, var(--ui-destructive) 14%, transparent);
 }
 
 [data-plugin-id='community.api-studio'] .as-method[data-method='HEAD'],
 [data-plugin-id='community.api-studio'] .as-method[data-method='OPTIONS'] {
-  color: var(--ui-muted-foreground, #595d66);
-  background: var(--ui-muted, #eceef3);
+  color: var(--ui-muted-foreground);
+  background: var(--ui-muted);
 }
 
 /* ── Right Pane: Tabs + Request / Response Split ── */
@@ -64,8 +64,8 @@
   align-items: center;
   gap: 2px;
   padding: 4px 8px 0;
-  border-bottom: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-muted, #eceef3);
+  border-bottom: 1px solid var(--ui-border);
+  background: var(--ui-muted);
   overflow-x: auto;
   flex-shrink: 0;
 }
@@ -80,16 +80,16 @@
   border-bottom: none;
   border-radius: 6px 6px 0 0;
   background: transparent;
-  color: var(--ui-muted-foreground, #595d66);
+  color: var(--ui-muted-foreground);
   font-size: 13px;
   cursor: pointer;
   white-space: nowrap;
 }
 
 [data-plugin-id='community.api-studio'] .as-req-tab[data-active='true'] {
-  background: var(--ui-card, #ffffff);
-  color: var(--ui-foreground, #141518);
-  border-color: var(--ui-border, #e4e5e9);
+  background: var(--ui-card);
+  color: var(--ui-foreground);
+  border-color: var(--ui-border);
   font-weight: 500;
 }
 
@@ -97,7 +97,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--ui-primary, #2563eb);
+  background: var(--ui-primary);
   flex-shrink: 0;
 }
 
@@ -120,7 +120,7 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  background: var(--ui-card, #ffffff);
+  background: var(--ui-card);
   overflow: hidden;
 }
 
@@ -128,14 +128,14 @@
   .as-workspace-split[data-dir='vertical']
   .as-pane
   + .as-pane {
-  border-top: 1px solid var(--ui-border, #e4e5e9);
+  border-top: 1px solid var(--ui-border);
 }
 
 [data-plugin-id='community.api-studio']
   .as-workspace-split[data-dir='horizontal']
   .as-pane
   + .as-pane {
-  border-left: 1px solid var(--ui-border, #e4e5e9);
+  border-left: 1px solid var(--ui-border);
 }
 
 /* ── Request Bar & Template Chips ── */
@@ -152,9 +152,9 @@
   height: 30px;
   padding: 0 6px;
   border-radius: var(--radius-sm, 6px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-background, #f4f5f8);
-  color: var(--ui-foreground, #141518);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-background);
+  color: var(--ui-foreground);
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 13px;
   font-weight: 700;
@@ -175,15 +175,15 @@
   border-radius: 999px;
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 12px;
-  background: color-mix(in srgb, var(--ui-primary, #2563eb) 11%, transparent);
-  color: var(--ui-primary, #2563eb);
-  border: 1px solid color-mix(in srgb, var(--ui-primary, #2563eb) 28%, transparent);
+  background: color-mix(in srgb, var(--ui-primary) 11%, transparent);
+  color: var(--ui-primary);
+  border: 1px solid color-mix(in srgb, var(--ui-primary) 28%, transparent);
 }
 
 [data-plugin-id='community.api-studio'] .as-var-chip[data-resolved='false'] {
-  background: color-mix(in srgb, #dc2626 10%, transparent);
-  color: #b91c1c;
-  border-color: color-mix(in srgb, #dc2626 28%, transparent);
+  background: color-mix(in srgb, var(--ui-destructive) 10%, transparent);
+  color: var(--ui-destructive);
+  border-color: color-mix(in srgb, var(--ui-destructive) 28%, transparent);
 }
 
 /* ── Sub-tabs & Editors ── */
@@ -194,7 +194,7 @@
   justify-content: space-between;
   gap: 6px;
   padding: 0 10px;
-  border-bottom: 1px solid var(--ui-border, #e4e5e9);
+  border-bottom: 1px solid var(--ui-border);
   flex-shrink: 0;
 }
 
@@ -210,7 +210,7 @@
   border: none;
   border-bottom: 2px solid transparent;
   background: transparent;
-  color: var(--ui-muted-foreground, #595d66);
+  color: var(--ui-muted-foreground);
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
@@ -218,8 +218,8 @@
 }
 
 [data-plugin-id='community.api-studio'] .as-subtab-btn[data-active='true'] {
-  color: var(--ui-foreground, #141518);
-  border-bottom-color: var(--ui-primary, #2563eb);
+  color: var(--ui-foreground);
+  border-bottom-color: var(--ui-primary);
 }
 
 [data-plugin-id='community.api-studio'] .as-pane-scroll {
@@ -235,9 +235,9 @@
   height: 100%;
   padding: 8px;
   border-radius: var(--radius-sm, 6px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-background, #f4f5f8);
-  color: var(--ui-foreground, #141518);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-background);
+  color: var(--ui-foreground);
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 13px;
   resize: vertical;
@@ -249,9 +249,9 @@
   justify-content: space-between;
   gap: 8px;
   padding: 4px 10px;
-  border-top: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-background, #f4f5f8);
-  color: var(--ui-muted-foreground, #595d66);
+  border-top: 1px solid var(--ui-border);
+  background: var(--ui-background);
+  color: var(--ui-muted-foreground);
   font-size: 12.5px;
   flex-shrink: 0;
   white-space: nowrap;
@@ -267,9 +267,9 @@
   justify-content: space-between;
   gap: 8px;
   padding: 6px 10px;
-  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 11%, transparent);
-  border-bottom: 1px solid color-mix(in srgb, var(--ui-destructive, #dc2626) 30%, transparent);
-  color: color-mix(in srgb, var(--ui-destructive, #dc2626) 76%, var(--ui-foreground, #141518));
+  background: color-mix(in srgb, var(--ui-destructive) 11%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-destructive) 30%, transparent);
+  color: color-mix(in srgb, var(--ui-destructive) 76%, var(--ui-foreground));
   border-radius: 6px;
   font-size: 13px;
   flex-shrink: 0;
@@ -281,7 +281,7 @@
   justify-content: space-between;
   gap: 6px;
   padding: 6px 10px;
-  border-bottom: 1px solid var(--ui-border, #e4e5e9);
+  border-bottom: 1px solid var(--ui-border);
   flex-shrink: 0;
   flex-wrap: wrap;
 }
@@ -318,8 +318,8 @@
   display: flex;
   flex-direction: column;
   border-radius: var(--radius-md, 10px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-card, #ffffff);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-card);
   box-shadow: 0 20px 50px rgb(0 0 0 / 0.25);
   overflow: hidden;
 }
@@ -329,7 +329,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 10px 14px;
-  border-bottom: 1px solid var(--ui-border, #e4e5e9);
+  border-bottom: 1px solid var(--ui-border);
   font-weight: 600;
   font-size: 14.5px;
 }
@@ -353,15 +353,15 @@
   border: 1px solid transparent;
   border-radius: 999px;
   background: transparent;
-  color: var(--ui-muted-foreground, #595d66);
+  color: var(--ui-muted-foreground);
   font-size: 12.5px;
   cursor: pointer;
 }
 
 [data-plugin-id='community.api-studio'] .as-status-pill[data-running='true'] {
-  color: #15803d;
-  background: color-mix(in srgb, #16a34a 14%, transparent);
-  border-color: color-mix(in srgb, #16a34a 35%, transparent);
+  color: var(--ui-success);
+  background: color-mix(in srgb, var(--ui-success) 14%, transparent);
+  border-color: color-mix(in srgb, var(--ui-success) 35%, transparent);
   font-weight: 600;
 }
 
@@ -369,7 +369,7 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #16a34a;
+  background: var(--ui-success);
 }
 
 @keyframes as-spin {

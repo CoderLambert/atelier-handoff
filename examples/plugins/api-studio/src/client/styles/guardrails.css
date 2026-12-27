@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/api-studio/src/client/styles/guardrails.css
  * @implementation API Studio 共享控件补齐与 TSX 契约类名兜底样式。
- * @updated 2026-12-26
+ * @updated 2026-12-27T05:25:00-06:00
  */
 
 /* ── Hardening Pass: Missing Sprint 2-3 classes, focus-visible & reduced-motion ── */
@@ -73,8 +73,8 @@
 }
 
 [data-plugin-id='community.api-studio'] .as-doc-resp-del:hover {
-  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 12%, transparent);
-  color: var(--ui-destructive, #dc2626);
+  background: color-mix(in srgb, var(--ui-destructive) 12%, transparent);
+  color: var(--ui-destructive);
 }
 
 [data-plugin-id='community.api-studio'] .as-select:focus-visible,

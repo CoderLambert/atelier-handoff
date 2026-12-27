@@ -1,7 +1,7 @@
 /**
  * @file 渲染 API Studio 设置弹窗（界面语言与 Apifox Open API 同步配置）。
  * @implementation 管理语言切换及 Apifox Token（写入宿主加密库）、Project/Branch/Folder ID 保存与立即同步。
- * @updated 2026-12-26T19:52:00-08:00
+ * @updated 2026-12-27T05:25:00-06:00
  */
 import React, { useEffect, useState } from 'react';
 import { CloudDownload } from 'lucide-react';
@@ -57,7 +57,7 @@ export function SettingsModal({
         style={{
           padding: 10,
           borderRadius: 8,
-          border: '1px solid var(--ui-border, #e4e5e9)',
+          border: '1px solid var(--ui-border)',
           display: 'flex',
           flexDirection: 'column',
           gap: 8,

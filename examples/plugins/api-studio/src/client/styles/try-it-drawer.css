@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/api-studio/src/client/styles/try-it-drawer.css
  * @implementation API Studio 右侧可折叠 Try-It-Out 试调抽屉样式。
- * @updated 2026-12-26
+ * @updated 2026-12-27T05:25:00-06:00
  */
 
 /* ── Collapsible Right-Hand Try-It-Out Drawer ── */
@@ -12,8 +12,8 @@
   max-width: 440px;
   display: flex;
   flex-direction: column;
-  border-left: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-card, #ffffff);
+  border-left: 1px solid var(--ui-border);
+  background: var(--ui-card);
   min-height: 0;
   flex-shrink: 0;
 }
@@ -23,14 +23,14 @@
   align-items: center;
   justify-content: space-between;
   padding: 8px 10px;
-  border-bottom: 1px solid var(--ui-border, #e4e5e9);
+  border-bottom: 1px solid var(--ui-border);
   flex-shrink: 0;
 }
 
 [data-plugin-id='community.api-studio'] .as-tryit-title {
   font-size: 14px;
   font-weight: 600;
-  color: var(--ui-foreground, #141518);
+  color: var(--ui-foreground);
 }
 
 [data-plugin-id='community.api-studio'] .as-tryit-sendbar {
@@ -38,7 +38,7 @@
   align-items: center;
   gap: 5px;
   padding: 8px 10px;
-  border-bottom: 1px solid var(--ui-border, #e4e5e9);
+  border-bottom: 1px solid var(--ui-border);
   flex-shrink: 0;
 }
 
@@ -64,16 +64,16 @@
   justify-content: space-between;
   font-size: 13px;
   font-weight: 600;
-  color: var(--ui-foreground, #141518);
+  color: var(--ui-foreground);
 }
 
 [data-plugin-id='community.api-studio'] .as-tryit-mini-select {
   height: 22px;
   padding: 0 6px;
   border-radius: 4px;
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-card, #ffffff);
-  color: var(--ui-foreground, #141518);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-card);
+  color: var(--ui-foreground);
   font-size: 12.5px;
 }
 
@@ -96,7 +96,7 @@
   gap: 3px;
   border: none;
   background: transparent;
-  color: var(--ui-primary, #2563eb);
+  color: var(--ui-primary);
   font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
@@ -105,7 +105,7 @@
 }
 
 [data-plugin-id='community.api-studio'] .as-tryit-link-btn:hover {
-  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);
+  background: color-mix(in srgb, var(--ui-primary) 10%, transparent);
 }
 
 [data-plugin-id='community.api-studio'] .as-tryit-del-btn {
@@ -117,23 +117,23 @@
   border: none;
   border-radius: 4px;
   background: transparent;
-  color: var(--ui-muted-foreground, #6b7280);
+  color: var(--ui-muted-foreground);
   cursor: pointer;
   flex-shrink: 0;
 }
 
 [data-plugin-id='community.api-studio'] .as-tryit-del-btn:hover {
-  background: var(--ui-accent, #e9ebef);
-  color: var(--ui-foreground, #141518);
+  background: var(--ui-accent);
+  color: var(--ui-foreground);
 }
 
 [data-plugin-id='community.api-studio'] .as-tryit-textarea {
   width: 100%;
   padding: 7px 8px;
   border-radius: var(--radius-sm, 6px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-background, #f8f9fb);
-  color: var(--ui-foreground, #141518);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-background);
+  color: var(--ui-foreground);
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 12.5px;
   line-height: 1.45;
@@ -143,7 +143,7 @@
 [data-plugin-id='community.api-studio'] .as-tryit-resp {
   display: flex;
   flex-direction: column;
-  border-top: 1px solid var(--ui-border, #e4e5e9);
+  border-top: 1px solid var(--ui-border);
   height: 46%;
   min-height: 170px;
   flex-shrink: 0;
@@ -155,8 +155,8 @@
   justify-content: space-between;
   gap: 6px;
   padding: 5px 10px;
-  border-bottom: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-muted, #f7f8fa);
+  border-bottom: 1px solid var(--ui-border);
+  background: var(--ui-muted);
   flex-shrink: 0;
 }
 
@@ -176,7 +176,7 @@
 [data-plugin-id='community.api-studio'] .as-tryit-tab {
   border: none;
   background: transparent;
-  color: var(--ui-muted-foreground, #595d66);
+  color: var(--ui-muted-foreground);
   font-size: 12px;
   font-weight: 500;
   padding: 2px 6px;
@@ -187,8 +187,8 @@
 }
 
 [data-plugin-id='community.api-studio'] .as-tryit-tab[data-active='true'] {
-  background: var(--ui-card, #ffffff);
-  color: var(--ui-foreground, #141518);
+  background: var(--ui-card);
+  color: var(--ui-foreground);
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
 }
 
@@ -219,7 +219,7 @@
   justify-content: center;
   text-align: center;
   font-size: 13px;
-  color: var(--ui-muted-foreground, #6b7280);
+  color: var(--ui-muted-foreground);
   padding: 16px;
 }
 
@@ -230,8 +230,8 @@
   gap: 6px;
   padding: 6px 8px;
   border-radius: 6px;
-  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 10%, transparent);
-  color: var(--ui-destructive, #dc2626);
+  background: color-mix(in srgb, var(--ui-destructive) 10%, transparent);
+  color: var(--ui-destructive);
   font-size: 12.5px;
 }
 
@@ -252,19 +252,19 @@
   align-items: baseline;
   gap: 8px;
   padding: 3px 4px;
-  border-bottom: 1px solid var(--ui-border, #e4e5e9);
+  border-bottom: 1px solid var(--ui-border);
   font-size: 12.5px;
 }
 
 [data-plugin-id='community.api-studio'] .as-tryit-header-k {
   font-family: var(--font-mono, ui-monospace, monospace);
   font-weight: 600;
-  color: var(--ui-foreground, #141518);
+  color: var(--ui-foreground);
   flex-shrink: 0;
 }
 
 [data-plugin-id='community.api-studio'] .as-tryit-header-v {
   font-family: var(--font-mono, ui-monospace, monospace);
-  color: var(--ui-muted-foreground, #595d66);
+  color: var(--ui-muted-foreground);
   word-break: break-all;
 }

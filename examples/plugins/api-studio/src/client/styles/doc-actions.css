@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/api-studio/src/client/styles/doc-actions.css
  * @implementation API Studio 文档顶部操作栏、集合概览、多服务器与代码示例样式。
- * @updated 2026-12-26
+ * @updated 2026-12-27T05:25:00-06:00
  */
 
 /* ── Step 3: Doc Top Actions, Cookie Table & Sidebar Shortcut Search ── */
@@ -34,8 +34,8 @@
   height: 28px;
   padding: 0 6px;
   border-radius: var(--radius-sm, 6px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-background, #f4f5f8);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-background);
   gap: 5px;
   transition:
     border-color 120ms ease,
@@ -43,12 +43,12 @@
 }
 
 [data-plugin-id='community.api-studio'] .as-sidebar-search-wrap:focus-within {
-  border-color: var(--ui-ring, var(--ui-primary, #2563eb));
-  background: var(--ui-card, #ffffff);
+  border-color: var(--ui-ring);
+  background: var(--ui-card);
 }
 
 [data-plugin-id='community.api-studio'] .as-sidebar-search-icon {
-  color: var(--ui-muted-foreground, #6b7280);
+  color: var(--ui-muted-foreground);
   flex-shrink: 0;
 }
 
@@ -57,13 +57,13 @@
   min-width: 0;
   border: none;
   background: transparent;
-  color: var(--ui-foreground, #141518);
+  color: var(--ui-foreground);
   font-size: 13px;
   outline: none;
 }
 
 [data-plugin-id='community.api-studio'] .as-sidebar-search-input::placeholder {
-  color: var(--ui-muted-foreground, #6b7280);
+  color: var(--ui-muted-foreground);
 }
 
 [data-plugin-id='community.api-studio'] .as-kbd-hint {
@@ -73,9 +73,9 @@
   height: 18px;
   padding: 0 4px;
   border-radius: 4px;
-  border: 1px solid var(--ui-border, #d8dbe2);
-  background: var(--ui-card, #ffffff);
-  color: var(--ui-muted-foreground, #6b7280);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-card);
+  color: var(--ui-muted-foreground);
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 11px;
   line-height: 1;
@@ -86,7 +86,7 @@
 [data-plugin-id='community.api-studio'] .as-cookie-table-wrap {
   width: 100%;
   overflow-x: auto;
-  border: 1px solid var(--ui-border, #e4e5e9);
+  border: 1px solid var(--ui-border);
   border-radius: var(--radius-sm, 6px);
 }
 
@@ -100,13 +100,13 @@
 [data-plugin-id='community.api-studio'] .as-cookie-table td {
   text-align: left;
   padding: 5px 8px;
-  border-bottom: 1px solid var(--ui-border, #e4e5e9);
+  border-bottom: 1px solid var(--ui-border);
   vertical-align: top;
 }
 
 [data-plugin-id='community.api-studio'] .as-cookie-table th {
-  background: var(--ui-muted, #f7f8fa);
-  color: var(--ui-muted-foreground, #595d66);
+  background: var(--ui-muted);
+  color: var(--ui-muted-foreground);
   font-weight: 600;
   font-size: 12px;
 }
@@ -137,8 +137,8 @@
   gap: 8px 12px;
   padding: 8px 10px;
   border-radius: var(--radius-sm, 6px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-muted, #f4f5f7);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-muted);
 }
 
 [data-plugin-id='community.api-studio'] .as-doc-overview-main {
@@ -152,7 +152,7 @@
 [data-plugin-id='community.api-studio'] .as-doc-overview-name {
   font-size: 13.5px;
   font-weight: 600;
-  color: var(--ui-foreground, #141518);
+  color: var(--ui-foreground);
   white-space: nowrap;
 }
 
@@ -162,14 +162,14 @@
   font-family: var(--font-mono, ui-monospace, monospace);
   padding: 1px 6px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--ui-primary, #2563eb) 12%, transparent);
-  color: var(--ui-primary, #2563eb);
+  background: color-mix(in srgb, var(--ui-primary) 12%, transparent);
+  color: var(--ui-primary);
   white-space: nowrap;
 }
 
 [data-plugin-id='community.api-studio'] .as-doc-overview-desc {
   font-size: 13px;
-  color: var(--ui-muted-foreground, #595d66);
+  color: var(--ui-muted-foreground);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -189,9 +189,9 @@
   max-width: 260px;
   padding: 0 6px;
   border-radius: 4px;
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-card, #ffffff);
-  color: var(--ui-foreground, #141518);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-card);
+  color: var(--ui-foreground);
   font-size: 12.5px;
   font-family: var(--font-mono, ui-monospace, monospace);
 }
@@ -201,14 +201,14 @@
   align-items: center;
   padding: 1px;
   border-radius: 5px;
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-muted, #f4f5f7);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-muted);
 }
 
 [data-plugin-id='community.api-studio'] .as-doc-mini-seg-btn {
   border: none;
   background: transparent;
-  color: var(--ui-muted-foreground, #595d66);
+  color: var(--ui-muted-foreground);
   font-size: 12px;
   font-weight: 500;
   padding: 2px 7px;
@@ -217,8 +217,8 @@
 }
 
 [data-plugin-id='community.api-studio'] .as-doc-mini-seg-btn[data-active='true'] {
-  background: var(--ui-card, #ffffff);
-  color: var(--ui-foreground, #141518);
+  background: var(--ui-card);
+  color: var(--ui-foreground);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 }
 
@@ -248,9 +248,9 @@
 }
 
 [data-plugin-id='community.api-studio'] .as-doc-code-tab {
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-card, #ffffff);
-  color: var(--ui-muted-foreground, #595d66);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-card);
+  color: var(--ui-muted-foreground);
   font-size: 12.5px;
   font-weight: 500;
   padding: 3px 8px;
@@ -259,14 +259,14 @@
 }
 
 [data-plugin-id='community.api-studio'] .as-doc-code-tab:hover {
-  background: var(--ui-accent, #eceef3);
-  color: var(--ui-foreground, #141518);
+  background: var(--ui-accent);
+  color: var(--ui-foreground);
 }
 
 [data-plugin-id='community.api-studio'] .as-doc-code-tab[data-active='true'] {
-  border-color: var(--ui-primary, #2563eb);
-  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);
-  color: var(--ui-primary, #2563eb);
+  border-color: var(--ui-primary);
+  background: color-mix(in srgb, var(--ui-primary) 10%, transparent);
+  color: var(--ui-primary);
 }
 
 [data-plugin-id='community.api-studio'] .as-tryit-body-wrap {

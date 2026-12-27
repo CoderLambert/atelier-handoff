@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/api-studio/src/client/styles/request-pipeline.css
  * @implementation API Studio 前置脚本管线、单请求设置与文档响应紧凑行样式。
- * @updated 2026-12-26
+ * @updated 2026-12-27T05:25:00-06:00
  */
 
 /* ── Pre-Request Pipeline (P2-03) ── */
@@ -80,12 +80,12 @@
 }
 
 .as-scope .as-prereq-log-row[data-ok='true'] .as-prereq-log-status {
-  color: var(--ui-success, #16a34a);
+  color: var(--ui-success);
   font-weight: 700;
 }
 
 .as-scope .as-prereq-log-row[data-ok='false'] .as-prereq-log-status {
-  color: var(--ui-destructive, #dc2626);
+  color: var(--ui-destructive);
   font-weight: 700;
 }
 
@@ -201,7 +201,7 @@
   flex-shrink: 0;
   font-size: 11px;
   font-weight: 600;
-  color: var(--ui-warning, #d97706);
+  color: var(--ui-warning);
 }
 
 .as-scope .as-tryit-chip-bar {
@@ -237,6 +237,6 @@
 .as-scope .as-jtv-extract-btn:focus-visible,
 .as-scope .as-jtv-fold-btn:focus-visible,
 .as-scope .as-tryit-chip:focus-visible {
-  outline: 2px solid var(--ui-primary, #2563eb);
+  outline: 2px solid var(--ui-primary);
   outline-offset: 1px;
 }

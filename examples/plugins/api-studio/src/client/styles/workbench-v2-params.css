@@ -1,0 +1,282 @@
+/**
+ * @file examples/plugins/api-studio/src/client/styles/workbench-v2-params.css
+ * @implementation API Studio V2 无边框 4 列参数表格与动态值魔棒面板样式（P1-03）。
+ * @updated 2026-12-27T05:25:00-06:00
+ */
+
+/* ── P1-03: Borderless 4-Column ParamGrid + Dynamic Value Wand ── */
+
+[data-plugin-id='community.api-studio'] .as-param-grid-wrap {
+  width: 100%;
+  overflow: visible;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--ui-card);
+}
+
+[data-plugin-id='community.api-studio'] .as-param-grid {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 12px;
+}
+
+[data-plugin-id='community.api-studio'] .as-param-grid thead th {
+  height: 28px;
+  padding: 0 8px;
+  text-align: left;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ui-muted-foreground);
+  background: var(--ui-muted);
+  border-bottom: 1px solid var(--ui-border);
+}
+
+[data-plugin-id='community.api-studio'] .as-pg-col-check {
+  width: 28px;
+  text-align: center !important;
+}
+[data-plugin-id='community.api-studio'] .as-pg-col-key {
+  width: 26%;
+}
+[data-plugin-id='community.api-studio'] .as-pg-col-val {
+  width: 32%;
+}
+[data-plugin-id='community.api-studio'] .as-pg-col-type {
+  width: 92px;
+}
+[data-plugin-id='community.api-studio'] .as-pg-col-desc {
+  width: auto;
+}
+[data-plugin-id='community.api-studio'] .as-pg-col-act {
+  width: 30px;
+  text-align: center !important;
+}
+
+[data-plugin-id='community.api-studio'] .as-pg-row {
+  border-bottom: 1px solid var(--ui-border);
+}
+
+[data-plugin-id='community.api-studio'] .as-pg-row:last-child {
+  border-bottom: none;
+}
+
+[data-plugin-id='community.api-studio'] .as-pg-row[data-disabled='true'] {
+  opacity: 0.5;
+}
+
+[data-plugin-id='community.api-studio'] .as-pg-ghost-row {
+  background: color-mix(in srgb, var(--ui-muted) 45%, transparent);
+}
+
+[data-plugin-id='community.api-studio'] .as-pg-cell {
+  height: 30px;
+  padding: 0 4px;
+  border-right: 1px solid color-mix(in srgb, var(--ui-border) 60%, transparent);
+  vertical-align: middle;
+}
+
+[data-plugin-id='community.api-studio'] .as-pg-cell:last-child {
+  border-right: none;
+}
+
+[data-plugin-id='community.api-studio'] .as-pg-checkbox {
+  margin: 0;
+  cursor: pointer;
+}
+
+[data-plugin-id='community.api-studio'] .as-pg-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--ui-primary);
+}
+
+[data-plugin-id='community.api-studio'] .as-pg-ghost-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  border: 1px dashed var(--ui-muted-foreground);
+}
+
+[data-plugin-id='community.api-studio'] .as-pg-path-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 4px;
+  color: var(--ui-foreground);
+  font-weight: 500;
+}
+
+[data-plugin-id='community.api-studio'] .as-pg-input {
+  width: 100%;
+  height: 26px;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ui-foreground);
+  font-size: 12px;
+  outline: none;
+}
+
+[data-plugin-id='community.api-studio'] .as-pg-input:focus {
+  border-color: var(--ui-primary);
+  background: var(--ui-card);
+}
+
+[data-plugin-id='community.api-studio'] .as-pg-select {
+  width: 100%;
+  height: 24px;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ui-muted-foreground);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-size: 11px;
+  cursor: pointer;
+  outline: none;
+}
+
+[data-plugin-id='community.api-studio'] .as-pg-select:focus {
+  border-color: var(--ui-primary);
+  color: var(--ui-foreground);
+}
+
+[data-plugin-id='community.api-studio'] .as-pg-ghost-type {
+  padding: 0 6px;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
+  font-size: 11px;
+  color: var(--ui-muted-foreground);
+  opacity: 0.6;
+}
+
+[data-plugin-id='community.api-studio'] .as-pg-val-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+[data-plugin-id='community.api-studio'] .as-pg-wand-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ui-muted-foreground);
+  cursor: pointer;
+  flex-shrink: 0;
+  opacity: 0.65;
+}
+
+[data-plugin-id='community.api-studio'] .as-pg-row:hover .as-pg-wand-btn,
+[data-plugin-id='community.api-studio'] .as-pg-wand-btn[data-active='true'] {
+  opacity: 1;
+}
+
+[data-plugin-id='community.api-studio'] .as-pg-wand-btn:hover,
+[data-plugin-id='community.api-studio'] .as-pg-wand-btn[data-active='true'] {
+  background: color-mix(in srgb, var(--ui-primary) 12%, transparent);
+  color: var(--ui-primary);
+}
+
+[data-plugin-id='community.api-studio'] .as-pg-del-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ui-muted-foreground);
+  cursor: pointer;
+  opacity: 0.45;
+}
+
+[data-plugin-id='community.api-studio'] .as-pg-row:hover .as-pg-del-btn {
+  opacity: 1;
+}
+
+[data-plugin-id='community.api-studio'] .as-pg-del-btn:hover {
+  color: var(--ui-destructive);
+  background: color-mix(in srgb, var(--ui-destructive) 10%, transparent);
+}
+
+[data-plugin-id='community.api-studio'] .as-wand-popover {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 45;
+  width: 240px;
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: var(--radius-md, 8px);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-card);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+}
+
+[data-plugin-id='community.api-studio'] .as-wand-group-title {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ui-muted-foreground);
+  padding: 4px 6px 2px;
+}
+
+[data-plugin-id='community.api-studio'] .as-wand-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+[data-plugin-id='community.api-studio'] .as-wand-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 6px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ui-foreground);
+  font-size: 11.5px;
+  cursor: pointer;
+  text-align: left;
+}
+
+[data-plugin-id='community.api-studio'] .as-wand-item:hover {
+  background: var(--ui-accent);
+}
+
+[data-plugin-id='community.api-studio'] .as-wand-token {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  color: var(--ui-primary);
+}
+
+[data-plugin-id='community.api-studio'] .as-wand-hint {
+  font-size: 10.5px;
+  color: var(--ui-muted-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 90px;
+}
+
+[data-plugin-id='community.api-studio'] .as-wand-empty {
+  padding: 6px;
+  font-size: 11.5px;
+  color: var(--ui-muted-foreground);
+}
