@@ -20,8 +20,11 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
-import { backup, DatabaseSync } from 'node:sqlite';
 import { acquireDataOwner } from './data-owner.js';
+import {
+  assertQuickCheckIntegrity,
+  backupWorkspaceDatabase,
+} from './db/maintenance/workspace-backup.js';
 import { LATEST_SCHEMA_VERSION, Store } from './store.js';
 import { fingerprint } from './infra/attachments/files.js';
 import { AppError, isErrnoException } from '../shared/errors.js';
@@ -146,8 +149,7 @@ async function copyLibrary(source: string, target: string): Promise<number> {
 function integrity(db: {
   prepare(source: string): { get(): Record<string, unknown> | undefined };
 }): void {
-  if (db.prepare('PRAGMA quick_check').get()?.quick_check !== 'ok')
-    throw new Error('SQLite 数据库完整性检查失败。');
+  assertQuickCheckIntegrity(db);
 }
 
 async function verifyWorktreeMigration(source: string, databaseCopy: string) {
@@ -387,19 +389,9 @@ export async function migrateWorkspace(oldPath: string, newPath: string) {
   let published = false;
   try {
     backupPath = await mkdtemp(join(parent, `${basename(target)}.backup-`));
-    const db = new DatabaseSync(sourceFile, { readOnly: true });
-    let version = 0;
-    try {
-      integrity(db);
-      version = Number(db.prepare('PRAGMA user_version').get()?.user_version);
-      if (version < 1 || version > LATEST_SCHEMA_VERSION)
-        throw new Error('旧版工作台数据库版本不支持。');
-      const copy = join(backupPath, databases);
-      await backup(db, copy);
-      await chmod(copy, 0o600);
-    } finally {
-      db.close();
-    }
+    const copy = join(backupPath, databases);
+    const version = await backupWorkspaceDatabase(sourceFile, copy, LATEST_SCHEMA_VERSION);
+    await chmod(copy, 0o600);
     let files = 0;
     for (const library of fileLibraries) {
       const from = join(source, library);

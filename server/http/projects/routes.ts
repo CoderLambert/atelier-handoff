@@ -3,8 +3,8 @@
  * @implementation 保留取目录窗口的互斥和断连取消，并在读取前核对会话的项目归属；单文件读取附带 mtimeMs 供编辑器乐观锁校验，原始文件流端点支持只读 Range 媒体预览，并暴露只读压缩包目录/条目流与 PPTX 幻灯片解析端点。
  * @updated 2026-12-25T11:30:00-08:00
  */
-import { realpath } from 'node:fs/promises';
 import { z } from 'zod';
+import { resolveRealPathOrOriginal } from '#server/infra/platform/fs-safe.js';
 import { desktopBrowserAccessUpdateSchema } from '#shared/desktop/browser.js';
 import { AppError } from '#shared/errors.js';
 import type { DesktopBrowserAccess } from '#server/infra/desktop/browser-access.js';
@@ -83,7 +83,7 @@ export function createProjectRoutes({
       try {
         const pickedPath = await pickDirectory(picker.signal);
         if (pickedPath) {
-          const resolvedPath = await realpath(pickedPath).catch(() => pickedPath);
+          const resolvedPath = await resolveRealPathOrOriginal(pickedPath);
           onDirectoryPicked?.(resolvedPath);
         }
         return json(res, { path: pickedPath });

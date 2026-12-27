@@ -1,9 +1,8 @@
 /**
  * @file 冻结 AI 多提交规划的 HEAD、索引、工作区及完整候选单元。
- * @implementation 只读 Git 和受保护的本机文件，内存计算索引树；双次采集拒绝竞态，导出可校验的三态和依赖契约。
- * @updated 2026-11-27T21:40:00+08:00
+ * @implementation 只读 Git 和受保护的本机文件，内存计算索引树；双次采集拒绝竞态，并复用 schema 与单元构建子模块导出可校验契约。
+ * @updated 2026-12-27T04:16:00-06:00
  */
-import { applyPatch, structuredPatch } from 'diff';
 import { createHash } from 'node:crypto';
 import { lstat, open } from 'node:fs/promises';
 import { isAbsolute, join, sep } from 'node:path';
@@ -14,129 +13,41 @@ import { fingerprint, MAX_TEXT, resolveProjectPath } from '#server/infra/attachm
 import { fileIdentity, gitError, gitText, type LocalGit } from '../git-cli.js';
 import { readGitStatus } from '../git-reader.js';
 import { OPEN_REGULAR_READ_FLAGS, readHeadTarget, readRegularFileSafely } from '../git-safe-io.js';
+import {
+  fileModeSchema,
+  gitCommitPlanIndexEntrySchema,
+  gitCommitPlanSnapshotSchema,
+  gitCommitPlanStatusSchema,
+  INDEX_INTENT_TO_ADD,
+  INDEX_RELEVANT_FLAGS,
+  MAX_SNAPSHOT_CANDIDATES,
+  MAX_SNAPSHOT_CONTENT,
+  MAX_SNAPSHOT_METADATA,
+  type GitCommitPlanFile,
+  type GitCommitPlanFileState,
+  type GitCommitPlanIndexEntry,
+  type GitCommitPlanReason,
+  type GitCommitPlanSnapshot,
+} from './snapshot-schema.js';
+import { attachUnitDependencies, buildUnitsForFile } from './snapshot-units.js';
 
-const digest = z.string().regex(/^[a-f0-9]{64}$/u);
-const mode = z.string().regex(/^[0-7]{6}$/u);
-export const gitCommitPlanReasonSchema = z.enum([
-  'restrictedPath',
-  'unreadable',
-  'tooLarge',
-  'budget',
-  'specialFile',
-  'specialMode',
-  'conflict',
-  'indexFlags',
-  'intentToAdd',
-  'attributes',
-  'rename',
-  'copy',
-  'binary',
-  'addition',
-  'deletion',
-  'modeChange',
-  'lineEndings',
-  'diffLimit',
-]);
-/** Content is server-owned. Only text from supported units belongs in model context. */
-export const gitCommitPlanFileStateSchema = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('missing') }),
-  z.strictObject({
-    kind: z.literal('file'),
-    mode,
-    oid: gitOid,
-    digest,
-    size: z.int().nonnegative(),
-    encoding: z.enum(['utf8', 'base64']),
-    content: z.string(),
-  }),
-  z.strictObject({
-    kind: z.literal('unavailable'),
-    reason: gitCommitPlanReasonSchema,
-    mode: mode.nullable(),
-    oid: gitOid.nullable(),
-    fingerprint: digest,
-  }),
-]);
-export const gitCommitPlanIndexEntrySchema = z.strictObject({
-  path: gitPath,
-  mode,
-  oid: gitOid,
-  stage: z.int().min(0).max(3),
-  flags: z.int().nonnegative(),
-});
-const statusSchema = z.strictObject({
-  path: z.string(), // Embedded repositories can be reported with a trailing slash.
-  previousPath: gitPath.optional(),
-  index: z.string().length(1),
-  worktree: z.string().length(1),
-  kind: z.enum(['tracked', 'untracked', 'conflict']),
-});
-export const gitCommitPlanFileSchema = z.strictObject({
-  id: digest,
-  path: gitPath,
-  previousPath: gitPath.optional(),
-  statuses: z.array(statusSchema),
-  head: gitCommitPlanFileStateSchema,
-  index: gitCommitPlanFileStateSchema,
-  worktree: gitCommitPlanFileStateSchema,
-  conflictStages: z.array(gitCommitPlanIndexEntrySchema),
-  attributes: z.array(
-    z.strictObject({ source: z.enum(['index', 'worktree']), name: z.string(), value: z.string() }),
-  ),
-});
-export const gitCommitPlanHunkSchema = z.strictObject({
-  oldStart: z.int().nonnegative(),
-  oldLines: z.int().nonnegative(),
-  newStart: z.int().nonnegative(),
-  newLines: z.int().nonnegative(),
-  lines: z.array(z.string()),
-});
-export const gitCommitPlanUnitSchema = z.strictObject({
-  id: digest,
-  fileId: digest,
-  path: gitPath,
-  previousPath: gitPath.optional(),
-  layer: z.enum(['staged', 'unstaged', 'untracked', 'conflict']),
-  kind: z.enum(['hunk', 'atomic', 'unsupported']),
-  reason: gitCommitPlanReasonSchema.nullable(),
-  /** All staged units touching this path must precede a workspace unit. */
-  dependsOn: z.array(digest),
-  hunk: gitCommitPlanHunkSchema.nullable(),
-});
-export const gitCommitPlanSnapshotSchema = z.strictObject({
-  formatVersion: z.literal(1),
-  version: digest,
-  repositoryId: z.string(),
-  rootIdentity: z.string(),
-  adminIdentity: z.string(),
-  objectFormat: z.enum(['sha1', 'sha256']),
-  target: z.strictObject({ ref: z.string(), head: gitOid.nullable(), tree: gitOid.nullable() }),
-  index: z.strictObject({
-    fingerprint: digest.nullable(),
-    tree: gitOid.nullable(),
-    treeUnavailableReason: z.enum(['conflict', 'specialMode']).nullable(),
-    entries: z.array(gitCommitPlanIndexEntrySchema),
-  }),
-  configuration: z.string(),
-  ignored: z.array(gitPath),
-  files: z.array(gitCommitPlanFileSchema),
-  units: z.array(gitCommitPlanUnitSchema),
-});
-export type GitCommitPlanReason = z.infer<typeof gitCommitPlanReasonSchema>;
-export type GitCommitPlanFileState = z.infer<typeof gitCommitPlanFileStateSchema>;
-export type GitCommitPlanIndexEntry = z.infer<typeof gitCommitPlanIndexEntrySchema>;
-export type GitCommitPlanFile = z.infer<typeof gitCommitPlanFileSchema>;
-export type GitCommitPlanHunk = z.infer<typeof gitCommitPlanHunkSchema>;
-export type GitCommitPlanUnit = z.infer<typeof gitCommitPlanUnitSchema>;
-export type GitCommitPlanSnapshot = z.infer<typeof gitCommitPlanSnapshotSchema>;
+export {
+  gitCommitPlanFileSchema,
+  gitCommitPlanFileStateSchema,
+  gitCommitPlanHunkSchema,
+  gitCommitPlanIndexEntrySchema,
+  gitCommitPlanReasonSchema,
+  gitCommitPlanSnapshotSchema,
+  gitCommitPlanUnitSchema,
+  type GitCommitPlanFile,
+  type GitCommitPlanFileState,
+  type GitCommitPlanHunk,
+  type GitCommitPlanIndexEntry,
+  type GitCommitPlanReason,
+  type GitCommitPlanSnapshot,
+  type GitCommitPlanUnit,
+} from './snapshot-schema.js';
 
-const maxMetadata = 32 * 1024 * 1024;
-const maxContent = 16 * 1024 * 1024;
-const maxCandidates = 15_000;
-const intentToAdd = 0x20000000;
-const skipWorktree = 0x40000000;
-const assumeUnchanged = 0x8000;
-const relevantFlags = intentToAdd + skipWorktree + assumeUnchanged;
 const compare = (a: string, b: string) => Buffer.compare(Buffer.from(a), Buffer.from(b));
 const changed = () => gitError('PLAN_STALE', '工作树在规划快照期间发生变化，请重新读取。');
 const isMissing = (error: unknown) =>
@@ -161,7 +72,7 @@ function indexTree(entries: GitCommitPlanIndexEntry[], format: 'sha1' | 'sha256'
   }
   const root: Tree = { files: new Map(), directories: new Map() };
   for (const entry of entries) {
-    if (entry.flags & intentToAdd) continue; // Git excludes CE_INTENT_TO_ADD from write-tree.
+    if (entry.flags & INDEX_INTENT_TO_ADD) continue; // Git excludes CE_INTENT_TO_ADD from write-tree.
     const parts = entry.path.split('/');
     const name = parts.pop();
     if (!name) throw gitError('OUTPUT_INVALID', '无法识别 Git 索引路径。');
@@ -245,7 +156,7 @@ async function target(git: LocalGit, signal?: AbortSignal) {
 
 async function indexFingerprint(git: LocalGit) {
   const result = await readRegularFileSafely(join(git.admin, 'index'), {
-    maxBytes: maxMetadata,
+    maxBytes: MAX_SNAPSHOT_METADATA,
     verifyPathInode: false,
   });
   if (result.status === 'missing') return null;
@@ -271,6 +182,7 @@ function unavailable(
     fingerprint: fingerprint(JSON.stringify(observed)),
   };
 }
+
 function content(
   bytes: Buffer,
   fileMode: string,
@@ -305,11 +217,14 @@ async function capture(git: LocalGit, signal?: AbortSignal) {
         .text(['rev-parse', '--show-object-format'], { signal })
         .then((value) => z.enum(['sha1', 'sha256']).parse(value.trim())),
       readGitStatus(git, signal),
-      git.text(['ls-files', '--stage', '--debug', '-z'], { signal, maxBuffer: maxMetadata }),
+      git.text(['ls-files', '--stage', '--debug', '-z'], {
+        signal,
+        maxBuffer: MAX_SNAPSHOT_METADATA,
+      }),
       initialTarget.head
         ? git.text(['ls-tree', '-r', '-z', '--full-tree', initialTarget.head], {
             signal,
-            maxBuffer: maxMetadata,
+            maxBuffer: MAX_SNAPSHOT_METADATA,
           })
         : '',
       git.text(
@@ -319,7 +234,7 @@ async function capture(git: LocalGit, signal?: AbortSignal) {
           '--get-regexp',
           '^(core\.(autocrlf|eol|filemode|symlinks|ignorecase|precomposeunicode)|filter\.|extensions\.)',
         ],
-        { signal, allowExit: [1], maxBuffer: maxMetadata },
+        { signal, allowExit: [1], maxBuffer: MAX_SNAPSHOT_METADATA },
       ),
       fileIdentity(git.root),
       fileIdentity(git.admin),
@@ -339,22 +254,26 @@ async function capture(git: LocalGit, signal?: AbortSignal) {
   for (const row of treeListing.split('\0').filter(Boolean)) {
     const match = /^(\d{6}) (?:blob|commit) ([a-f0-9]+)\t(.*)$/su.exec(row);
     if (!match) throw gitError('OUTPUT_INVALID', '无法识别 HEAD 文件树。');
-    heads.set(gitPath.parse(match[3]), { mode: mode.parse(match[1]), oid: gitOid.parse(match[2]) });
+    heads.set(gitPath.parse(match[3]), {
+      mode: fileModeSchema.parse(match[1]),
+      oid: gitOid.parse(match[2]),
+    });
   }
-  const candidates = new Map<string, z.infer<typeof statusSchema>[]>();
+  const candidates = new Map<string, z.infer<typeof gitCommitPlanStatusSchema>[]>();
   for (const record of status.files) {
     const path = gitPath.parse(record.path.replace(/\/$/u, ''));
     const rows = candidates.get(path) ?? [];
-    rows.push(statusSchema.parse(record));
+    rows.push(gitCommitPlanStatusSchema.parse(record));
     candidates.set(path, rows);
   }
   // These flags can conceal actual modifications from status. Keep them explicit and non-executable.
   for (const entry of entries) {
-    if (entry.flags & relevantFlags && !candidates.has(entry.path)) candidates.set(entry.path, []);
+    if (entry.flags & INDEX_RELEVANT_FLAGS && !candidates.has(entry.path))
+      candidates.set(entry.path, []);
   }
-  if (candidates.size > maxCandidates)
+  if (candidates.size > MAX_SNAPSHOT_CANDIDATES)
     throw gitError('PLAN_LIMIT', '候选文件超过完整快照读取上限。', 413);
-  let remaining = maxContent;
+  let remaining = MAX_SNAPSHOT_CONTENT;
   const files: GitCommitPlanFile[] = [];
   const blobs = new Map<string, GitCommitPlanFileState>();
   const blob = async (
@@ -412,7 +331,7 @@ async function capture(git: LocalGit, signal?: AbortSignal) {
     const head = await blob(heads.get(previousPath ?? path), restricted);
     const entry = indexed.get(path);
     const index =
-      entry?.flags && entry.flags & intentToAdd
+      entry?.flags && entry.flags & INDEX_INTENT_TO_ADD
         ? { kind: 'missing' as const }
         : await blob(entry, restricted);
     let worktree: GitCommitPlanFileState;
@@ -535,126 +454,6 @@ async function capture(git: LocalGit, signal?: AbortSignal) {
   };
 }
 
-function unitsFor(
-  file: GitCommitPlanFile,
-  entry: GitCommitPlanIndexEntry | undefined,
-  configuration: string,
-): GitCommitPlanUnit[] {
-  const units: GitCommitPlanUnit[] = [];
-  const add = (
-    layer: GitCommitPlanUnit['layer'],
-    kind: GitCommitPlanUnit['kind'],
-    reason: GitCommitPlanReason | null,
-    from: GitCommitPlanFileState,
-    to: GitCommitPlanFileState,
-    hunk: GitCommitPlanHunk | null = null,
-  ) => {
-    const value = {
-      fileId: file.id,
-      path: file.path,
-      ...(file.previousPath ? { previousPath: file.previousPath } : {}),
-      layer,
-      kind,
-      reason,
-      dependsOn: [] as string[],
-      hunk,
-    };
-    const identity = (state: GitCommitPlanFileState) =>
-      state.kind === 'file' ? [state.kind, state.mode, state.oid, state.digest] : state;
-    units.push({
-      id: fingerprint(JSON.stringify([value, identity(from), identity(to)])),
-      ...value,
-    });
-  };
-  if (file.conflictStages.length || file.statuses.some((row) => row.kind === 'conflict')) {
-    add('conflict', 'unsupported', 'conflict', file.index, file.worktree);
-    return units;
-  }
-  const layer = (
-    name: 'staged' | 'unstaged' | 'untracked',
-    from: GitCommitPlanFileState,
-    to: GitCommitPlanFileState,
-  ) => {
-    if (from.kind === 'unavailable') {
-      add(name, 'unsupported', from.reason, from, to);
-      return;
-    }
-    if (to.kind === 'unavailable') {
-      add(name, 'unsupported', to.reason, from, to);
-      return;
-    }
-    if (entry && entry.flags & (skipWorktree + assumeUnchanged)) {
-      add(name, 'unsupported', 'indexFlags', from, to);
-      return;
-    }
-    if (entry && entry.flags & intentToAdd) {
-      add(name, 'unsupported', 'intentToAdd', from, to);
-      return;
-    }
-    if (
-      file.attributes.some((attr) => attr.value !== 'unspecified') ||
-      /core\.autocrlf\n(?:true|input)\0/u.test(configuration)
-    ) {
-      add(name, 'unsupported', 'attributes', from, to);
-      return;
-    }
-    if (file.statuses.some((status) => status.index === 'C' || status.worktree === 'C')) {
-      add(name, 'unsupported', 'copy', from, to);
-      return;
-    }
-    if (name === 'staged' && file.previousPath) {
-      add(name, 'atomic', 'rename', from, to);
-      return;
-    }
-    if (from.kind === 'missing' || to.kind === 'missing') {
-      add(name, 'atomic', from.kind === 'missing' ? 'addition' : 'deletion', from, to);
-      return;
-    }
-    if (from.encoding !== 'utf8' || to.encoding !== 'utf8') {
-      add(name, 'atomic', 'binary', from, to);
-      return;
-    }
-    if (from.mode !== to.mode) {
-      add(name, 'atomic', 'modeChange', from, to);
-      return;
-    }
-    if (from.content.includes('\r') || to.content.includes('\r')) {
-      add(name, 'atomic', 'lineEndings', from, to);
-      return;
-    }
-    const patch = structuredPatch(
-      file.path,
-      file.path,
-      from.content,
-      to.content,
-      undefined,
-      undefined,
-      { context: 3, maxEditLength: 4000 },
-    );
-    if (
-      !patch ||
-      !patch.hunks.length ||
-      applyPatch(from.content, patch, { fuzzFactor: 0, autoConvertLineEndings: false }) !==
-        to.content
-    ) {
-      add(name, 'atomic', 'diffLimit', from, to);
-      return;
-    }
-    for (const hunk of patch.hunks)
-      add(name, 'hunk', null, from, to, gitCommitPlanHunkSchema.parse(hunk));
-  };
-  if (file.statuses.some((row) => row.kind === 'tracked' && row.index !== '.'))
-    layer('staged', file.head, file.index);
-  if (file.statuses.some((row) => row.kind === 'untracked'))
-    layer('untracked', file.index, file.worktree);
-  else if (
-    file.statuses.some((row) => row.kind === 'tracked' && row.worktree !== '.') ||
-    (entry && entry.flags & relevantFlags)
-  )
-    layer('unstaged', file.index, file.worktree);
-  return units;
-}
-
 /**
  * Read only; no index, worktree, object, or reference writes. Callers must hold their worktree
  * lease and revalidate `version` immediately before execution. Two matching observations detect
@@ -673,21 +472,8 @@ export async function readCommitPlanSnapshot(
     first.index.entries.filter((entry) => entry.stage === 0).map((entry) => [entry.path, entry]),
   );
   const units = first.files.flatMap((file) =>
-    unitsFor(file, indexed.get(file.path), first.configuration),
+    buildUnitsForFile(file, indexed.get(file.path), first.configuration),
   );
-  const stagedByPath = new Map<string, string[]>();
-  for (const unit of units) {
-    if (unit.layer !== 'staged') continue;
-    for (const path of [unit.path, ...(unit.previousPath ? [unit.previousPath] : [])]) {
-      const ids = stagedByPath.get(path) ?? [];
-      ids.push(unit.id);
-      stagedByPath.set(path, ids);
-    }
-  }
-  for (const unit of units) {
-    if (unit.layer !== 'unstaged' && unit.layer !== 'untracked') continue;
-    const touched = [unit.path, ...(unit.previousPath ? [unit.previousPath] : [])];
-    unit.dependsOn = [...new Set(touched.flatMap((path) => stagedByPath.get(path) ?? []))];
-  }
+  attachUnitDependencies(units);
   return gitCommitPlanSnapshotSchema.parse({ ...first, version, units });
 }

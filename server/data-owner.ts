@@ -5,8 +5,8 @@
  */
 import { chmodSync, lstatSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { isErrnoException } from '#shared/errors.js';
+import { DataOwnerLeaseBusyError, openDataOwnerLease } from './db/maintenance/data-owner-lease.js';
 
 export class DataOwnerError extends Error {
   constructor(
@@ -32,7 +32,7 @@ export function acquireDataOwner(data: string): () => void {
       return false;
     }
   };
-  let db: DatabaseSync | undefined;
+  let db: { close(): void } | undefined;
   try {
     if (!isAbsolute(data)) throw new DataOwnerError('DATA_PATH', '工作台数据必须使用绝对路径。');
     mkdirSync(data, { recursive: true, mode: 0o700 });
@@ -41,12 +41,12 @@ export function acquireDataOwner(data: string): () => void {
       throw new DataOwnerError('DATA_PATH', '工作台数据目录必须由当前用户所有。');
     if (process.platform !== 'win32' && (info.mode & 0o077) !== 0) chmodSync(data, 0o700);
     safeFile(lease);
-    const owner = new DatabaseSync(lease);
-    db = owner;
+    let owner: { close(): void };
     try {
-      owner.exec('PRAGMA busy_timeout=0; BEGIN IMMEDIATE;');
+      owner = openDataOwnerLease(lease);
+      db = owner;
     } catch (error) {
-      if (typeof error === 'object' && error !== null && 'errcode' in error && error.errcode === 5)
+      if (error instanceof DataOwnerLeaseBusyError)
         throw new DataOwnerError('DATA_LOCKED', '此工作台数据正由另一个运行时使用。');
       throw error;
     }

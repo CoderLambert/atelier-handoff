@@ -11,11 +11,7 @@ import {
   lspExecuteCommandRequestSchema,
   lspCompletionRequestSchema,
   lspCompletionResolveRequestSchema,
-  lspDocumentColorsRequestSchema,
-  lspDocumentSymbolsRequestSchema,
   lspPathEntriesRequestSchema,
-  lspPositionRequestSchema,
-  lspReferencesRequestSchema,
   lspSeveritySchema,
   lspSignatureHelpRequestSchema,
   lspSyncDocumentRequestSchema,
@@ -33,6 +29,7 @@ import { withClientDisconnect } from '../disconnect.js';
 import { json } from '../response.js';
 import type { RouteHandler } from '../types.js';
 import { handleLspEditRoutes } from './edit-routes.js';
+import { handleLspNavigationRoutes } from './navigation-routes.js';
 
 const MAX_CONTENT_BODY_BYTES = MAX_EDITABLE_FILE_BYTES + 256 * 1024;
 const diagnosticsSeverityQuerySchema = z.union([z.literal('all'), lspSeveritySchema]);
@@ -126,102 +123,8 @@ export function createLspRoutes(deps: LspRoutesDependencies): RouteHandler {
       });
     }
 
-    if (action === 'definition' && method === 'POST') {
-      const input = lspPositionRequestSchema.parse(await body(req));
-      return withClientDisconnect(res, async (signal) => {
-        const locations = await lsp.getDefinition(
-          projectId,
-          input.path,
-          input.line,
-          input.column,
-          signal,
-        );
-        return json(res, { locations });
-      });
-    }
-
-    if (action === 'type-definition' && method === 'POST') {
-      const input = lspPositionRequestSchema.parse(await body(req));
-      return withClientDisconnect(res, async (signal) => {
-        const locations =
-          (await lsp.getTypeDefinition?.(
-            projectId,
-            input.path,
-            input.line,
-            input.column,
-            signal,
-          )) ?? [];
-        return json(res, { locations });
-      });
-    }
-
-    if (action === 'implementation' && method === 'POST') {
-      const input = lspPositionRequestSchema.parse(await body(req));
-      return withClientDisconnect(res, async (signal) => {
-        const locations =
-          (await lsp.getImplementation?.(
-            projectId,
-            input.path,
-            input.line,
-            input.column,
-            signal,
-          )) ?? [];
-        return json(res, { locations });
-      });
-    }
-
-    if (action === 'document-highlight' && method === 'POST') {
-      const input = lspPositionRequestSchema.parse(await body(req));
-      return withClientDisconnect(res, async (signal) => {
-        const highlights =
-          (await lsp.getDocumentHighlights?.(
-            projectId,
-            input.path,
-            input.line,
-            input.column,
-            signal,
-          )) ?? [];
-        return json(res, { highlights });
-      });
-    }
-
-    if (action === 'references' && method === 'POST') {
-      const input = lspReferencesRequestSchema.parse(await body(req));
-      return withClientDisconnect(res, async (signal) => {
-        const locations = await lsp.getReferences(
-          projectId,
-          input.path,
-          input.line,
-          input.column,
-          input.includeDeclaration ?? true,
-          signal,
-        );
-        return json(res, { locations });
-      });
-    }
-
-    if (action === 'hover' && method === 'POST') {
-      const input = lspPositionRequestSchema.parse(await body(req));
-      return withClientDisconnect(res, async (signal) => {
-        const hover = await lsp.getHover(projectId, input.path, input.line, input.column, signal);
-        return json(res, { hover });
-      });
-    }
-
-    if (action === 'symbols' && method === 'POST') {
-      const input = lspDocumentSymbolsRequestSchema.parse(await body(req));
-      return withClientDisconnect(res, async (signal) => {
-        const symbols = await lsp.getDocumentSymbols(projectId, input.path, signal);
-        return json(res, { symbols });
-      });
-    }
-
-    if (action === 'colors' && method === 'POST') {
-      const input = lspDocumentColorsRequestSchema.parse(await body(req));
-      return withClientDisconnect(res, async (signal) => {
-        const colors = await lsp.getDocumentColors(projectId, input.path, signal);
-        return json(res, { colors });
-      });
+    if (action && (await handleLspNavigationRoutes({ req, res, action, method, projectId, lsp }))) {
+      return true;
     }
 
     if (action === 'completion' && method === 'POST') {

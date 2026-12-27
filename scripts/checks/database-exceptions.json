@@ -1,140 +1,20 @@
 [
   {
-    "file": "server/db/migrations/apply-snapshot-indexes.ts",
-    "key": "driver-call:f536f29bc9a57547",
-    "decision": "docs/decisions/2026-11-21-orm-architecture.md",
-    "test": "tests/session-snapshot-orm.test.ts"
-  },
-  {
-    "file": "server/db/migrations/apply-subagents.ts",
-    "key": "driver-call:32f79dd292f5d6e4",
-    "decision": "docs/decisions/2026-11-21-subagents.md",
-    "test": "tests/session-snapshot-orm.test.ts"
-  },
-  {
-    "file": "server/db/migrations/apply-git-worktrees.ts",
-    "key": "driver-call:20c533a01219769a",
-    "decision": "docs/decisions/2026-11-24-git-development-sessions.md",
-    "test": "tests/git-workbench.test.ts"
-  },
-  {
-    "file": "server/db/migrations/apply-git-commit-operations.ts",
-    "key": "driver-call:e191b101b96f39b5",
-    "decision": "docs/decisions/2026-11-24-ai-multi-commit.md",
-    "test": "tests/git-commit-operations.test.ts"
-  },
-  {
     "file": "server/db/maintenance/foreign-key-integrity.ts",
     "key": "sql:db3dd82a257d4b7c",
     "decision": "docs/decisions/2026-11-21-orm-architecture.md",
     "test": "tests/git-commit-operations.test.ts"
   },
   {
-    "file": "server/db/migrations/apply-git-commit-operation-lifecycle.ts",
-    "key": "driver-call:add172deab3d920c",
-    "decision": "docs/decisions/2026-11-24-ai-multi-commit.md",
-    "test": "tests/git-commit-operations.test.ts"
+    "file": "server/db/maintenance/data-owner-lease.ts",
+    "key": "sql:cec5ac31f4a5aa5e",
+    "decision": "docs/decisions/2026-11-20-desktop-data-migration.md",
+    "test": "tests/data-migration.test.ts"
   },
   {
-    "file": "server/db/migrations/apply-runtime-hotpath-indexes.ts",
-    "key": "driver-call:6b6d6c89e9578ea9",
-    "decision": "docs/decisions/2026-11-27-orm-queue-and-hotpath-queries.md",
-    "test": "tests/runtime-orm-queries.test.ts"
-  },
-  {
-    "file": "server/db/migrations/apply-scheduled-tasks.ts",
-    "key": "driver-call:7d784e0c97c5e809",
-    "decision": "docs/decisions/2026-11-27-scheduled-tasks.md",
-    "test": "tests/schedules.test.ts"
-  },
-  {
-    "file": "server/db/migrations/apply-schedule-triggers.ts",
-    "key": "driver-call:a467949f4d608d66",
-    "decision": "docs/decisions/2026-11-27-schedule-triggers.md",
-    "test": "tests/schedules.test.ts"
-  },
-  {
-    "file": "server/db/migrations/apply-schedule-execution-preference.ts",
-    "key": "driver-call:5d0950092deb3efe",
-    "decision": "docs/decisions/2026-11-27-schedule-triggers.md",
-    "test": "tests/schedules.test.ts"
-  },
-  {
-    "file": "server/db/migrations/apply-schedule-triggers.ts",
-    "key": "sql:580dc1599b3a834f",
-    "decision": "docs/decisions/2026-11-27-schedule-triggers.md",
-    "test": "tests/schedules.test.ts"
-  },
-  {
-    "file": "server/db/migrations/apply-schedule-triggers.ts",
-    "key": "sql:250649ad04d8560b",
-    "decision": "docs/decisions/2026-11-27-schedule-triggers.md",
-    "test": "tests/schedules.test.ts"
-  },
-  {
-    "file": "server/db/migrations/apply-schedule-execution-preference.ts",
-    "key": "sql:580dc1599b3a834f",
-    "decision": "docs/decisions/2026-11-27-schedule-triggers.md",
-    "test": "tests/schedules.test.ts"
-  },
-  {
-    "file": "server/db/migrations/apply-schedule-execution-preference.ts",
-    "key": "sql:e88dbc4d0943a243",
-    "decision": "docs/decisions/2026-11-27-schedule-triggers.md",
-    "test": "tests/schedules.test.ts"
-  },
-  {
-    "file": "server/db/migrations/apply-schedule-model-effort.ts",
-    "key": "sql:580dc1599b3a834f",
-    "decision": "docs/decisions/2026-11-27-schedule-triggers.md",
-    "test": "tests/schedules.test.ts"
-  },
-  {
-    "file": "server/db/migrations/apply-schedule-model-effort.ts",
-    "key": "sql:4c0ee3a6a9255d88",
-    "decision": "docs/decisions/2026-11-27-schedule-triggers.md",
-    "test": "tests/schedules.test.ts"
-  },
-  {
-    "file": "server/db/migrations/apply-schedule-model-effort.ts",
-    "key": "driver-call:d0175072c05a074e",
-    "decision": "docs/decisions/2026-11-27-schedule-triggers.md",
-    "test": "tests/schedules.test.ts"
-  },
-  {
-    "file": "server/db/migrations/apply-channels.ts",
-    "key": "driver-call:0a07e949f8c3af3e",
-    "decision": "docs/decisions/2026-11-28-telegram-channel.md",
-    "test": "tests/channels-batch1.test.ts"
-  },
-  {
-    "file": "server/db/migrations/apply-channels.ts",
-    "key": "driver-call:ce4e6e903d1d4bfe",
-    "decision": "docs/decisions/2026-11-29-telegram-session-routing.md",
-    "test": "tests/channel-session-routing.test.ts"
-  },
-  {
-    "file": "server/db/migrations/apply-channels.ts",
-    "key": "driver-call:68a4403f7ed63e71",
-    "decision": "docs/decisions/2026-11-29-telegram-session-routing.md",
-    "test": "tests/channel-session-routing.test.ts"
-  },
-  {
-    "file": "server/db/migrations/apply-session-consumer-cutover.ts",
-    "key": "sql:ba9485ae724c5208",
-    "decision": "docs/decisions/2026-11-30-session-consumer-cutover.md",
-    "test": "tests/session-consumer-cutover-migration.test.ts"
-  },
-  {
-    "file": "server/db/migrations/apply-session-consumer-cutover.ts",
-    "key": "sql:08d72d9e1b335f0e",
-    "decision": "docs/decisions/2026-11-30-session-consumer-cutover.md",
-    "test": "tests/session-consumer-cutover-migration.test.ts"
-  },
-  {
-    "file": "server/db/migrations/apply-session-consumer-cutover.ts",
-    "key": "driver-call:1a20d62202ee5212",
-    "decision": "docs/decisions/2026-11-30-session-consumer-cutover.md",
-    "test": "tests/session-consumer-cutover-migration.test.ts"
+    "file": "server/db/maintenance/workspace-backup.ts",
+    "key": "sql:387fd27c84bea8f2",
+    "decision": "docs/decisions/2026-11-20-desktop-data-migration.md",
+    "test": "tests/data-migration.test.ts"
   }
 ]
