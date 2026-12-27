@@ -1,7 +1,7 @@
 /**
  * @file 验证 check 编排器的配置指纹缓存守卫、双信号量调度器与共享源码 AST 快照。
  * @implementation 使用隔离临时目录验证分区缓存失效、--no-cache、异常 manifest 恢复、并发档位与车道互斥，以及单文件语法错误显式报路径且不吞掉其他检查。
- * @updated 2026-12-28T03:20:00+08:00
+ * @updated 2026-12-27T11:51:30-08:00
  */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -403,6 +403,8 @@ test('format-targets accurately matches PRETTIER_GLOBS and full-check config tri
 
   assert.equal(requiresFullFormatCheck(['.prettierrc.json']), true);
   assert.equal(requiresFullFormatCheck(['.prettierignore']), true);
+  assert.equal(requiresFullFormatCheck(['.gitignore']), true);
+  assert.equal(requiresFullFormatCheck(['frontend/.gitignore']), true);
   assert.equal(requiresFullFormatCheck(['.editorconfig']), true);
   assert.equal(requiresFullFormatCheck(['package.json']), true);
   assert.equal(requiresFullFormatCheck(['package-lock.json']), true);

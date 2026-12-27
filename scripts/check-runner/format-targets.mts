@@ -1,7 +1,7 @@
 /**
  * @file 基于 Git 变更范围计算 format:check 增量检查目标，并在配置变更或基线不可靠时自动回退全仓检查。
  * @implementation 合并相对基线分支的已提交变更、暂存区、工作区修改与未跟踪新文件，与 PRETTIER_GLOBS 白名单取交集；命中格式化配置/依赖变更、浅克隆、无可靠 Git 基线、超大变更集或显式 --full-format / --no-cache 时 fail-safe 回退全量 Prettier 检查。
- * @updated 2026-12-28T03:45:00+08:00
+ * @updated 2026-12-27T11:51:30-08:00
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -23,13 +23,14 @@ const ZERO_SHA = '0000000000000000000000000000000000000000';
 const FULL_FORMAT_TRIGGER_FILES = new Set([
   '.prettierrc.json',
   '.prettierignore',
+  '.gitignore',
   '.editorconfig',
   'package.json',
   'package-lock.json',
 ]);
 
 const NESTED_FORMAT_CONFIG_RE =
-  /(?:^|\/)(?:\.prettierrc(?:\.[^/]+)?|prettier\.config\.[^/]+|\.prettierignore|\.editorconfig)$/;
+  /(?:^|\/)(?:\.prettierrc(?:\.[^/]+)?|prettier\.config\.[^/]+|\.prettierignore|\.gitignore|\.editorconfig)$/;
 
 export type FormatTargetPlan =
   | { readonly mode: 'full'; readonly reason: string; readonly files: readonly string[] }
