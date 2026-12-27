@@ -1,12 +1,12 @@
 /**
  * @file 插件 bundle 产物的模块路径注释、esbuild __commonJS/__esm 路径键与换行符规范化纯函数。
  * @implementation 将 CRLF 统一为 LF，并仅整行改写「以 ../ 回溯开头且包含 node_modules/」的 esbuild 模块路径注释与 __commonJS/__esm 方法属性键，截断为从首个 node_modules/ 段起算的路径，使产物与依赖物理位置和平台换行符无关；其余内容逐字保留。决策依据见 docs/decisions/2026-12-23-plugin-bundle-path-canonicalization.md。
- * @updated 2026-12-25T18:36:00-08:00
+ * @updated 2026-12-27T04:26:00-06:00
  */
 
 const OUTSIDE_BASE_DEPS_COMMENT_RE = /^\/\/ ((?:\.\.\/)+\S*node_modules\/\S.*)$/gm;
 const OUTSIDE_BASE_DEPS_WRAPPER_KEY_RE =
-  /^([ \t]*)"((?:\.\.\/)+\S*node_modules\/\S+?)"(\([^)]*\)\s*\{)$/gm;
+  /(^|[ \t,{])"((?:\.\.\/)+[^"\s]*node_modules\/[^"\s]+)"(\([^)]*\)\s*\{)/gm;
 
 function truncateToNodeModules(path: string): string {
   return path.slice(path.indexOf('node_modules/'));
