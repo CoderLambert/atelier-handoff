@@ -3,48 +3,34 @@
  * @implementation 统一管理右栏布局与焦点，同仓库切换 Git 子视图时复用 selectionId 防重挂载，并收口表驱动 openPanel 入口。
  * @updated 2026-12-22T13:12:00-08:00
  */
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from '@tanstack/react-router';
 import type { GitPanelTab, WorkbenchPanelId } from '@shared/actions';
-import { activeStatuses, type Project, type Session } from '@shared/types';
+import type { Project, Session } from '@shared/types';
 import type { Snapshot } from '@/api/types';
-import type {
-  PanelInstance,
-  PanelViewProps,
-  ProjectPanelTarget,
-  SessionPanelTarget,
-} from '@/panel-sdk';
+import type { PanelViewProps } from '@/panel-sdk';
 import { readGitRepositoryPreference, rememberGitRepository } from '@features/git';
-import { planPreviewIdentity, type OpenPlanPreview } from '@features/chat';
 import type { SideChatAnchorIntent } from '@features/side-chat';
 import type { TerminalLaunchIntent } from '@features/terminal';
 import { useTerminalCapabilities } from '@/use-query/terminal/use-terminal-capabilities';
 import { notifyTerminalRuntime } from '@/use-query/terminal/runtime-lifecycle';
-import { buildPanelIntentPayload } from '../quick-actions/panel-action-runtime';
-import { actions, useAppDispatch, useWorkspace, type View } from '../store';
+import { actions, useAppDispatch, type View } from '../store';
 import {
   resolveNextGitBoardRequest,
   type GitPanelFileTarget,
   type GitPanelRequest,
 } from './git-board-request';
 import { panelLocation, type RoutePanel } from './panel-location';
+import { buildSchedulePanelView, type SchedulePanelRequest } from './schedule-panel-view';
 import { terminalWorkspaceTarget } from './terminal-target';
+import { useWorkspacePanelIntent } from './use-workspace-panel-intent';
+import { useWorkspacePanelTriggers } from './use-workspace-panel-triggers';
+import { useWorkspacePlanPanel } from './use-workspace-plan-panel';
 
 export { resolveNextGitBoardRequest, type GitPanelRequest };
 export interface ExternalPluginPanelRequest {
   readonly pluginId: string;
   readonly instanceId: string;
-}
-interface SchedulePanelRequest {
-  instance: PanelInstance<'atelier.schedule', ProjectPanelTarget>;
-  projectId: string;
-  taskId?: string;
-}
-interface PlanPanelRequest {
-  instance: PanelInstance<'atelier.plan', SessionPanelTarget>;
-  runId: string;
-  revision: string;
-  automatic: boolean;
 }
 
 export function useWorkspacePanel({
@@ -76,45 +62,50 @@ export function useWorkspacePanel({
   const location = useLocation();
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
-  const pendingUiAction = useWorkspace((state) => state.workspace.uiAction);
   const [quickActionsOpen, setQuickActionsOpen] = useState(false);
   const route = panelLocation(location.pathname, sessionId, location.state);
   const [gitBoard, setGitBoard] = useState<GitPanelRequest>();
   const [schedulePanel, setSchedulePanel] = useState<SchedulePanelRequest>();
-  const [planRequest, setPlanRequest] = useState<PlanPanelRequest>();
   const [externalPluginPanel, setExternalPluginPanel] = useState<ExternalPluginPanelRequest>();
-  const planTrigger = useRef<HTMLElement | null>(null);
-  const autoPreviewedPlan = useRef(new Map<string, string>());
-  const planReturnLayout = useRef<{ collapsed?: string; expanded?: string } | null>(null);
   const [gitBusy, setGitBusy] = useState(false);
   const busyRef = useRef(false);
   const gitSelection = useRef<string | undefined>(undefined);
-  const gitTrigger = useRef<HTMLButtonElement>(null);
-  const browserTrigger = useRef<HTMLButtonElement>(null);
-  const terminalTrigger = useRef<HTMLButtonElement>(null);
-  const sideChatTrigger = useRef<HTMLButtonElement>(null);
-  const externalToolTriggers = useRef(new Map<string, HTMLButtonElement | null>());
-  const registerRailToolTrigger = useCallback(
-    (panelId: string, element: HTMLButtonElement | null) => {
-      if (panelId === 'atelier.git') {
-        (gitTrigger as { current: HTMLButtonElement | null }).current = element;
-      } else if (panelId === 'atelier.terminal') {
-        (terminalTrigger as { current: HTMLButtonElement | null }).current = element;
-      } else if (panelId === 'atelier.browser') {
-        (browserTrigger as { current: HTMLButtonElement | null }).current = element;
-      } else if (element) {
-        externalToolTriggers.current.set(panelId, element);
-      } else {
-        externalToolTriggers.current.delete(panelId);
-      }
-    },
-    [],
-  );
+  const {
+    gitTrigger,
+    browserTrigger,
+    terminalTrigger,
+    sideChatTrigger,
+    registerRailToolTrigger,
+    focusExternalTrigger,
+    focusActiveTrigger,
+  } = useWorkspacePanelTriggers();
   const [sideChatAnchor, setSideChatAnchor] = useState<SideChatAnchorIntent>();
   const [terminalLaunch, setTerminalLaunch] = useState<TerminalLaunchIntent>();
   const [collapsedPanel, setCollapsedPanel] = useState<string>();
   const [expandedPanel, setExpandedPanel] = useState<string>();
-  const planPanel = planRequest?.instance.target.sessionId === sessionId ? planRequest : undefined;
+  const onBeforeShowPlan = useCallback(() => {
+    dispatch(actions.setDrawer(undefined));
+    gitSelection.current = undefined;
+    setGitBoard(undefined);
+    setSchedulePanel(undefined);
+    setExternalPluginPanel(undefined);
+  }, [dispatch]);
+  const { planPanel, planProjectId, showPlan, clearPlan, restorePlanFocus } = useWorkspacePlanPanel(
+    {
+      sessionId,
+      snapshot,
+      autoPreviewPlans,
+      busyRef,
+      gitBusy,
+      hasOtherPanelOpen: Boolean(gitBoard || schedulePanel || externalPluginPanel),
+      pluginEnabled,
+      collapsedPanel,
+      expandedPanel,
+      setCollapsedPanel,
+      setExpandedPanel,
+      onBeforeShowPlan,
+    },
+  );
   const activePanel = gitBoard
     ? 'git'
     : schedulePanel
@@ -144,110 +135,12 @@ export function useWorkspacePanel({
     setSideChatAnchor((current) => (current?.parentId === sessionId ? current : undefined));
     dispatch(actions.clearPanelIntent({ keepSessionId: sessionId }));
   }, [dispatch, sessionId]);
-  useEffect(() => {
-    if (planRequest && planRequest.instance.target.sessionId !== sessionId) {
-      planTrigger.current = null;
-      planReturnLayout.current = null;
-      setPlanRequest(undefined);
-    }
-  }, [planRequest, sessionId]);
   const canDock = width >= 1120;
   const fullWindow = Boolean(panelKey && (!canDock || expandedPanel === panelKey));
   const { expectedWorkspaceId, canCreate: terminalCanCreate } = terminalWorkspaceTarget(
     sessionId,
     snapshot,
   );
-
-  const planProjectId = snapshot?.session.id === sessionId ? snapshot?.project?.id : undefined;
-  const showPlan = useCallback(
-    (target: Parameters<OpenPlanPreview>[0], trigger?: HTMLButtonElement) => {
-      if (
-        !pluginEnabled('atelier.plan') ||
-        busyRef.current ||
-        target.sessionId !== sessionId ||
-        !planProjectId
-      )
-        return false;
-      const instanceId = planPreviewIdentity(target);
-      planReturnLayout.current ??= { collapsed: collapsedPanel, expanded: expandedPanel };
-      dispatch(actions.setDrawer(undefined));
-      gitSelection.current = undefined;
-      setGitBoard(undefined);
-      setSchedulePanel(undefined);
-      setExternalPluginPanel(undefined);
-      planTrigger.current =
-        trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
-      setCollapsedPanel(undefined);
-      setPlanRequest({
-        instance: {
-          instanceId,
-          panelId: 'atelier.plan',
-          target: { scope: 'session', sessionId, projectId: planProjectId },
-        },
-        runId: target.runId,
-        revision: target.revision,
-        automatic: !trigger,
-      });
-      return true;
-    },
-    [collapsedPanel, dispatch, expandedPanel, planProjectId, pluginEnabled, sessionId],
-  );
-
-  const reviewingRun =
-    autoPreviewPlans && snapshot?.session.status === 'active'
-      ? snapshot.runs.findLast(
-          (run) => activeStatuses.includes(run.status) && run.livePlan?.phase === 'planning',
-        )
-      : undefined;
-  const latestRevision = reviewingRun?.livePlan?.revisions.at(-1);
-  const reviewRunId = reviewingRun?.id;
-  const reviewRevision = latestRevision?.state === 'review' ? latestRevision.revision : undefined;
-  const openPlanId = planPanel?.instance.instanceId;
-  useEffect(() => {
-    // Do not dismiss a Git, scheduling, or external companion panel to bring up a background review.
-    if (
-      !sessionId ||
-      !reviewRunId ||
-      !reviewRevision ||
-      gitBoard ||
-      schedulePanel ||
-      externalPluginPanel ||
-      gitBusy
-    )
-      return;
-    const target = { sessionId, runId: reviewRunId, revision: reviewRevision };
-    const id = planPreviewIdentity(target);
-    if (autoPreviewedPlan.current.get(sessionId) === id) return;
-    if (openPlanId === id || showPlan(target)) autoPreviewedPlan.current.set(sessionId, id);
-  }, [
-    externalPluginPanel,
-    gitBoard,
-    gitBusy,
-    openPlanId,
-    reviewRevision,
-    reviewRunId,
-    schedulePanel,
-    sessionId,
-    showPlan,
-  ]);
-
-  function restorePlanFocus() {
-    const trigger = planTrigger.current;
-    requestAnimationFrame(() => {
-      if (trigger?.isConnected) trigger.focus({ preventScroll: true });
-    });
-  }
-
-  function clearPlan(restoreFocus = false) {
-    if (restoreFocus) {
-      setCollapsedPanel(planReturnLayout.current?.collapsed);
-      setExpandedPanel(planReturnLayout.current?.expanded);
-      restorePlanFocus();
-    }
-    setPlanRequest(undefined);
-    planTrigger.current = null;
-    planReturnLayout.current = null;
-  }
 
   function openGit(
     target?: Project,
@@ -379,13 +272,7 @@ export function useWorkspacePanel({
     setExpandedPanel(undefined);
     setCollapsedPanel(undefined);
     if (restoreFocus && focusWasInRightPanel && closingPluginId) {
-      requestAnimationFrame(() => {
-        const trigger = externalToolTriggers.current.get(closingPluginId);
-        if (trigger?.isConnected) {
-          trigger.scrollIntoView?.({ block: 'nearest' });
-          trigger.focus({ preventScroll: true });
-        }
-      });
+      focusExternalTrigger(closingPluginId);
     }
   }
   function toggleExternalPlugin(pluginId: string) {
@@ -396,7 +283,7 @@ export function useWorkspacePanel({
     openExternalPlugin(pluginId);
   }
   function buildScheduleView(
-    schedule: NonNullable<typeof schedulePanel>,
+    schedule: SchedulePanelRequest,
     layoutActions: Pick<
       PanelViewProps,
       'expanded' | 'expandable' | 'onRequestHide' | 'onRequestExpand'
@@ -405,19 +292,14 @@ export function useWorkspacePanel({
     sessions: readonly Session[],
     onOpenSession: (id: string) => void,
   ) {
-    return {
-      instance: schedule.instance,
-      visible: true,
-      ...layoutActions,
-      panel: {
-        projectId: schedule.projectId,
-        initialTaskId: schedule.taskId,
-        projects,
-        sessions,
-        onOpenSession,
-        onDeleted: clearSchedule,
-      },
-    };
+    return buildSchedulePanelView(
+      schedule,
+      layoutActions,
+      projects,
+      sessions,
+      onOpenSession,
+      clearSchedule,
+    );
   }
   function openRoute(panel: RoutePanel) {
     const requiredPlugin =
@@ -500,22 +382,7 @@ export function useWorkspacePanel({
     if (restoreFocus && activePanel === 'plan') {
       restorePlanFocus();
     } else if (restoreFocus && focusWasInRightPanel) {
-      requestAnimationFrame(() => {
-        const trigger =
-          activePanel === 'git'
-            ? gitTrigger.current
-            : activePanel === 'terminal'
-              ? terminalTrigger.current
-              : activePanel === 'side-chat'
-                ? sideChatTrigger.current
-                : activePanel === 'browser'
-                  ? browserTrigger.current
-                  : activePanel
-                    ? (externalToolTriggers.current.get(activePanel) ?? null)
-                    : null;
-        trigger?.scrollIntoView?.({ block: 'nearest' });
-        trigger?.focus({ preventScroll: true });
-      });
+      focusActiveTrigger(activePanel);
     }
   }
   function toggleRight() {
@@ -585,51 +452,14 @@ export function useWorkspacePanel({
     return handlers[panelId]();
   }
 
-  const handlePendingUiAction = useEffectEvent((pending: NonNullable<typeof pendingUiAction>) => {
-    dispatch(actions.acknowledgeUiAction(pending.requestId));
-    if (pending.sessionId !== sessionId) return;
-    const { target } = pending;
-    if (target.kind === 'view') {
-      if (
-        target.view === 'schedules' &&
-        !pluginEnabled('atelier.schedules', pending.projectId ?? currentProject?.id)
-      ) {
-        return;
-      }
-      openView?.(target.view);
-      return;
-    }
-    const panelPluginId =
-      target.panelId === 'atelier.schedule' ? 'atelier.schedules' : target.panelId;
-    const forcedProject = pending.projectId
-      ? projects.find((item) => item.id === pending.projectId)
-      : currentProject;
-    const targetProjectId = pending.projectId ?? forcedProject?.id ?? currentProject?.id;
-    if (!pluginEnabled(panelPluginId, targetProjectId)) return;
-    const opened = openPanel(target.panelId, {
-      tab: target.tab,
-      fallbackProject: currentProject,
-      projects,
-      forceProject: forcedProject,
-      skipAutoLaunch: Boolean(target.panelAction),
-    });
-    const resolvedProjectId = opened.projectId ?? forcedProject?.id ?? currentProject?.id;
-    const canDispatchIntent = target.panelId !== 'atelier.schedule' || Boolean(resolvedProjectId);
-    const intentPayload = canDispatchIntent
-      ? buildPanelIntentPayload(target.panelId, target.panelAction, {
-          projectId: resolvedProjectId,
-          sessionId,
-        })
-      : undefined;
-    if (intentPayload) {
-      dispatch(actions.requestPanelIntent(intentPayload));
-    }
+  useWorkspacePanelIntent({
+    sessionId,
+    projects,
+    currentProject,
+    openView,
+    pluginEnabled,
+    openPanel,
   });
-
-  useEffect(() => {
-    if (!pendingUiAction) return;
-    handlePendingUiAction(pendingUiAction);
-  }, [pendingUiAction]);
 
   return {
     activePanel,

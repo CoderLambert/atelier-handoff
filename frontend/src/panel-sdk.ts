@@ -30,6 +30,8 @@ export interface PanelManifest {
   titleKey: PanelTitleKey;
   scope: PanelTarget['scope'];
   slot: 'right';
+  pluginId?: string;
+  requiresOpenedProject?: boolean;
   quickActionGroup?: QuickActionGroup;
   quickActionOrder?: number;
   views?: readonly PanelSubViewManifest[];

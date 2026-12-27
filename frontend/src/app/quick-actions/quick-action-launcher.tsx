@@ -242,7 +242,7 @@ export function QuickActionLauncher({
                 )}
                 <span className="truncate">{action.shortTitle ?? action.title}</span>
                 {action.badge ? (
-                  <span className="rounded bg-primary/12 px-1 py-0.5 text-[10px] font-semibold leading-none text-primary">
+                  <span className="rounded bg-primary/12 px-1 py-0.5 text-2xs font-semibold leading-none text-primary">
                     {action.badge}
                   </span>
                 ) : null}
@@ -266,7 +266,7 @@ export function QuickActionLauncher({
             title={t('quickActions.triggerHint')}
           >
             <Zap className="size-3.5 shrink-0" aria-hidden="true" />
-            <kbd className="hidden font-mono text-[11px] leading-none sm:inline">
+            <kbd className="hidden font-mono text-2xs leading-none sm:inline">
               {t(isMac ? 'quickActions.shortcutMac' : 'quickActions.shortcutOther')}
             </kbd>
           </Button>
@@ -290,7 +290,7 @@ export function QuickActionLauncher({
                 aria-label={t('quickActions.searchPlaceholder')}
                 className="h-8 border-0 bg-transparent px-0 text-xs shadow-none focus-visible:ring-0"
               />
-              <kbd className="hidden shrink-0 rounded border border-border/80 bg-muted/70 px-1.5 py-0.5 font-sans text-[10px] font-medium text-muted-foreground sm:inline-block">
+              <kbd className="hidden shrink-0 rounded border border-border/80 bg-muted/70 px-1.5 py-0.5 font-sans text-2xs font-medium text-muted-foreground sm:inline-block">
                 {t(isMac ? 'quickActions.shortcutMac' : 'quickActions.shortcutOther')}
               </kbd>
             </div>
@@ -366,7 +366,7 @@ export function QuickActionLauncher({
             )}
           </div>
 
-          <div className="flex items-center justify-between border-t border-border/70 bg-muted/20 px-3 py-2 text-[11px] text-muted-foreground">
+          <div className="flex items-center justify-between border-t border-border/70 bg-muted/20 px-3 py-2 text-2xs text-muted-foreground">
             <span>{t('quickActions.footerHint')}</span>
             {(!isPluginEnabled || isPluginEnabled('atelier.schedules', currentProjectId)) && (
               <button

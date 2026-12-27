@@ -11,7 +11,9 @@ import {
   MessagesSquare,
   TerminalSquare,
 } from 'lucide-react';
-import type { PanelDefinition } from '@/panel-sdk';
+import type { WorkbenchPanelId } from '@shared/actions';
+import type { BuiltinPluginId } from '@shared/plugins';
+import type { PanelDefinition, PanelManifest } from '@/panel-sdk';
 import type { TerminalPanelProps } from '@features/terminal';
 import type { GitPanelProps } from './git-panel';
 import type { BrowserPanelProps } from './browser-panel';
@@ -51,6 +53,7 @@ export const panels = {
       titleKey: 'git:title',
       scope: 'workspace',
       slot: 'right',
+      requiresOpenedProject: true,
       quickActionGroup: 'git',
       views: [
         {
@@ -104,11 +107,31 @@ export const panels = {
     manifest: {
       apiVersion: 1,
       id: 'atelier.schedule',
+      pluginId: 'atelier.schedules',
       titleKey: 'schedules:title',
       scope: 'project',
       slot: 'right',
+      requiresOpenedProject: true,
     },
     icon: Clock,
     load: () => import('./schedule-panel'),
   } satisfies PanelDefinition<SchedulePanelProps>,
 };
+
+const panelManifestsById = new Map<string, PanelManifest>(
+  Object.values(panels).map((entry) => [entry.manifest.id, entry.manifest]),
+);
+
+export function getPanelManifest(panelId: string): PanelManifest | undefined {
+  return panelManifestsById.get(panelId);
+}
+
+export function getPanelPluginId(panelId: WorkbenchPanelId): BuiltinPluginId;
+export function getPanelPluginId(panelId: string): string;
+export function getPanelPluginId(panelId: string): string {
+  return panelManifestsById.get(panelId)?.pluginId ?? panelId;
+}
+
+export function panelRequiresOpenedProject(panelId: string): boolean {
+  return Boolean(panelManifestsById.get(panelId)?.requiresOpenedProject);
+}

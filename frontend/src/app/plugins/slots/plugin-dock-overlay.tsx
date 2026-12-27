@@ -84,7 +84,7 @@ export function PluginDockDropOverlay() {
         <span className="text-xs font-medium">{t('dock.dropZone.bottom')}</span>
       </div>
 
-      <div className="border-border bg-card/90 text-muted-foreground absolute top-4 left-1/2 -translate-x-1/2 rounded-full border px-3 py-1 text-[11px] font-medium shadow-xs">
+      <div className="border-border bg-card/90 text-muted-foreground absolute top-4 left-1/2 -translate-x-1/2 rounded-full border px-3 py-1 text-2xs font-medium shadow-xs">
         {t('dock.dropHint')}
       </div>
 
@@ -99,7 +99,7 @@ export function PluginDockDropOverlay() {
         <GripVertical className="text-muted-foreground size-3.5 shrink-0" />
         <span className="max-w-44 truncate">{drag.label}</span>
         {drag.target ? (
-          <span className="bg-primary/15 text-primary rounded-sm px-1.5 py-0.5 text-[10px] font-semibold">
+          <span className="bg-primary/15 text-primary rounded-sm px-1.5 py-0.5 text-2xs font-semibold">
             → {renderZoneBadge(drag.target)}
           </span>
         ) : null}

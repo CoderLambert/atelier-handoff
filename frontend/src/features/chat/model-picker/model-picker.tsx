@@ -392,7 +392,7 @@ export function ModelPicker({
               aria-label={t('model.providersHeading')}
               className="flex w-36 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border/70 p-2"
             >
-              <span className="px-2 py-1 text-[11px] font-medium text-muted-foreground">
+              <span className="px-2 py-1 text-2xs font-medium text-muted-foreground">
                 {t('model.providersHeading')}
               </span>
               <button
@@ -406,9 +406,7 @@ export function ModelPicker({
                 )}
               >
                 <span className="truncate">{t('model.allProviders')}</span>
-                <span className="shrink-0 tabular-nums text-[11px] opacity-75">
-                  {models.length}
-                </span>
+                <span className="shrink-0 tabular-nums text-2xs opacity-75">{models.length}</span>
               </button>
               {providerGroups.map((group) => (
                 <button
@@ -423,9 +421,7 @@ export function ModelPicker({
                   )}
                 >
                   <span className="truncate">{group.label}</span>
-                  <span className="shrink-0 tabular-nums text-[11px] opacity-75">
-                    {group.count}
-                  </span>
+                  <span className="shrink-0 tabular-nums text-2xs opacity-75">{group.count}</span>
                 </button>
               ))}
             </aside>
@@ -470,7 +466,7 @@ export function ModelPicker({
                         ? t('model.defaultDisabled')
                         : t('model.useDefault')}
                     </div>
-                    <div className="truncate font-mono text-[11px] text-muted-foreground">
+                    <div className="truncate font-mono text-2xs text-muted-foreground">
                       {workspaceDefault}
                     </div>
                   </div>
@@ -491,7 +487,7 @@ export function ModelPicker({
                     <div className="truncate text-xs font-medium">
                       {modelUnavailable ? t('model.disabledEntry', { model }) : model}
                     </div>
-                    <div className="truncate font-mono text-[11px] text-muted-foreground">
+                    <div className="truncate font-mono text-2xs text-muted-foreground">
                       {t('model.manualBadge')}
                     </div>
                   </div>
@@ -539,18 +535,18 @@ export function ModelPicker({
                         <Check className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
                       ) : null}
                     </div>
-                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                    <div className="flex flex-wrap items-center gap-1.5 text-2xs text-muted-foreground">
                       <span className="font-mono">{providerLabel}</span>
                       <span className="truncate font-mono opacity-80">{upstreamId}</span>
                       {count > 0 ? (
-                        <span className="rounded border border-primary/30 bg-primary/12 px-1.5 py-0 text-[10px] font-medium text-primary tabular-nums">
+                        <span className="rounded border border-primary/30 bg-primary/12 px-1.5 py-0 text-2xs font-medium text-primary tabular-nums">
                           {t('model.usedCount', { count })}
                         </span>
                       ) : null}
                       {badges.map((badge) => (
                         <span
                           key={`${badge.kind}:${badge.label ?? ''}`}
-                          className="rounded border border-border/80 bg-muted/60 px-1.5 py-0 text-[10px] text-muted-foreground"
+                          className="rounded border border-border/80 bg-muted/60 px-1.5 py-0 text-2xs text-muted-foreground"
                         >
                           {renderBadgeLabel(badge)}
                         </span>
@@ -568,10 +564,7 @@ export function ModelPicker({
                   <Zap className="size-3.5 text-muted-foreground" aria-hidden="true" />
                   {t('model.effort')}
                 </div>
-                <p
-                  className="mt-0.5 truncate text-[11px] text-muted-foreground"
-                  title={effortTitle}
-                >
+                <p className="mt-0.5 truncate text-2xs text-muted-foreground" title={effortTitle}>
                   {effortTitle}
                 </p>
               </div>

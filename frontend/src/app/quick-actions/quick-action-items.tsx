@@ -64,7 +64,7 @@ export function QuickActionPinnedStrip({
   if (pinnedActions.length === 0) return null;
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="flex items-center gap-1.5 px-1 text-[11px] font-medium text-muted-foreground">
+      <div className="flex items-center gap-1.5 px-1 text-2xs font-medium text-muted-foreground">
         <Pin className="size-3" aria-hidden="true" />
         <span>{t('quickActions.pinnedSection')}</span>
       </div>
@@ -97,7 +97,7 @@ export function QuickActionPinnedStrip({
               )}
               <span className="truncate">{action.shortTitle ?? action.title}</span>
               {action.badge ? (
-                <span className="rounded bg-primary/12 px-1 py-0.5 text-[10px] font-semibold leading-none text-primary">
+                <span className="rounded bg-primary/12 px-1 py-0.5 text-2xs font-semibold leading-none text-primary">
                   {action.badge}
                 </span>
               ) : null}
@@ -160,13 +160,13 @@ export function ActionCard({
           <span className="flex items-center gap-1.5">
             <span className="truncate text-xs font-medium text-foreground">{action.title}</span>
             {action.badge ? (
-              <span className="shrink-0 rounded-md bg-primary/12 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-primary">
+              <span className="shrink-0 rounded-md bg-primary/12 px-1.5 py-0.5 text-2xs font-semibold leading-none text-primary">
                 {action.badge}
               </span>
             ) : null}
           </span>
           {description ? (
-            <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">
+            <span className="mt-0.5 block truncate text-2xs text-muted-foreground">
               {description}
             </span>
           ) : null}
@@ -244,13 +244,11 @@ export function ScheduleRow({
         <span className="min-w-0 flex-1">
           <span className="block truncate text-xs font-medium text-foreground">{action.title}</span>
           {secondaryText ? (
-            <span className="block truncate text-[11px] text-muted-foreground">
-              {secondaryText}
-            </span>
+            <span className="block truncate text-2xs text-muted-foreground">{secondaryText}</span>
           ) : null}
         </span>
         {action.badge ? (
-          <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+          <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-2xs font-medium text-muted-foreground">
             {action.badge}
           </span>
         ) : null}

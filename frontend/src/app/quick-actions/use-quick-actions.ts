@@ -12,6 +12,7 @@ import { translateUiMessage, useUiTranslation } from '@/i18n';
 import { useGitRepoStatus } from '@/use-query/git/use-git-repo-status';
 import { useRunScheduleNow } from '@/use-query/schedules/use-run-schedule-now';
 import { useSchedules } from '@/use-query/schedules/use-schedules';
+import { getPanelPluginId, panelRequiresOpenedProject } from '../panels/registry';
 import { trustedPluginRegistry } from '../plugins';
 import { actions as workspaceActions, useAppDispatch, type View } from '../store';
 import { buildPanelIntentPayload } from './panel-action-runtime';
@@ -309,14 +310,14 @@ export function useQuickActions({
 
       if (action.target.kind === 'panel') {
         const { panelId, tab, panelAction } = action.target;
-        const panelPluginId = panelId === 'atelier.schedule' ? 'atelier.schedules' : panelId;
+        const panelPluginId = getPanelPluginId(panelId);
         if (isPluginEnabled && !isPluginEnabled(panelPluginId, currentProjectId)) return false;
         const opened = handlers.openPanel(panelId, {
           tab,
           preferCurrentProject: Boolean(panelAction),
           skipAutoLaunch: Boolean(panelAction),
         });
-        const requiresOpenedProject = panelId === 'atelier.git' || panelId === 'atelier.schedule';
+        const requiresOpenedProject = panelRequiresOpenedProject(panelId);
         if (requiresOpenedProject && !opened?.projectId) return false;
         const intentPayload = buildPanelIntentPayload(panelId, panelAction, {
           projectId: opened?.projectId ?? currentProjectId,

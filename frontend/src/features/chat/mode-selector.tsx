@@ -145,7 +145,7 @@ export function ComposerModeSelector({
                       <span className="flex items-center gap-1.5">
                         <span>{t(option.labelKey)}</span>
                         {liveSwitchable ? (
-                          <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-normal text-muted-foreground">
+                          <span className="rounded bg-muted px-1.5 py-0.5 text-2xs font-normal text-muted-foreground">
                             {t(
                               isLiveApprovalMode(value)
                                 ? 'composer.modeLive'

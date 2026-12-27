@@ -1,0 +1,229 @@
+/**
+ * @file 渲染工作区中心区域的主视图切换（设置、代理、定时任务、扩展、运行/产物与会话区）。
+ * @implementation 将中心区的懒加载页面与会话页头/追踪/产物分支从 workspace.tsx 拆出，保持外壳文件聚焦布局与编排。
+ * @updated 2026-12-27T02:40:00-06:00
+ */
+import { lazy, Suspense, type ReactNode } from 'react';
+import type { WorkspaceLayout } from '@shared/workspace/workspace-layout';
+import type { Project, Run, Session } from '@shared/types';
+import type { Snapshot } from '@/api/types';
+import type { StartSkill } from '@features/extensions';
+import { useUiTranslation } from '@/i18n';
+import type { View } from '../store';
+import type { SettingsSection } from '../types';
+import { WorkspaceSessionHeader } from './session-header';
+import { SessionChangesTrigger, WorkspaceErrorBanner } from './workspace-empty-fallback';
+
+const ExtensionsPage = lazy(() => import('@features/extensions'));
+const AgentsPage = lazy(() => import('@features/agents'));
+const SchedulesPage = lazy(() => import('@features/schedules'));
+
+const RunTrace = lazy(() =>
+  import('@features/inspector').then(({ RunTrace }) => ({ default: RunTrace })),
+);
+const Collections = lazy(() =>
+  import('@features/inspector').then(({ Collections }) => ({ default: Collections })),
+);
+const Settings = lazy(() =>
+  import('@features/inspector').then(({ SettingsPage }) => ({ default: SettingsPage })),
+);
+
+export const workspaceSectionNames = {
+  runs: 'section.runs',
+  artifacts: 'section.artifacts',
+  extensions: 'section.extensions',
+  agents: 'section.agents',
+  schedules: 'section.schedules',
+  settings: 'section.settings',
+} as const;
+
+export interface WorkspaceCenterContentProps {
+  readyError: unknown;
+  isReadyError: boolean;
+  onRetryReady: () => void;
+  loading: ReactNode;
+  view: View;
+  section: SettingsSection;
+  onSectionChange: (section: SettingsSection) => void;
+  onOpenView: (view: View) => void;
+  layout: WorkspaceLayout;
+  layoutPending: boolean;
+  layoutError?: string;
+  onApplyLayout: (layout: WorkspaceLayout) => void;
+  projects: Project[];
+  sessions: Session[];
+  project?: Project;
+  sessionId?: string;
+  snapshot?: Snapshot;
+  draftActive: boolean;
+  tab: 'conversation' | 'trace' | 'artifacts';
+  sessionContentId: string;
+  selectedRunId?: string;
+  pendingPermissions: number;
+  changesLabel: string;
+  schedulesEnabled: boolean;
+  gitEnabled: boolean;
+  isWorkbenchAgentDocked: boolean;
+  upgradePending: boolean;
+  onUpgradeAgent: (targetSessionId: string, revisionId: string) => void;
+  onOpenSession: (id: string, runId?: string) => void;
+  onStartSkill: StartSkill;
+  onShowWorktree?: () => void;
+  onRefreshWorktree: () => Promise<void>;
+  onOpenOriginMessage: (sessionId: string, messageId: string) => void;
+  onOpenDetails: () => void;
+  onOpenTrace: (runId: string) => void;
+  renderAgentConversation: () => ReactNode;
+}
+
+export function WorkspaceCenterContent({
+  readyError,
+  isReadyError,
+  onRetryReady,
+  loading,
+  view,
+  section,
+  onSectionChange,
+  onOpenView,
+  layout,
+  layoutPending,
+  layoutError,
+  onApplyLayout,
+  projects,
+  sessions,
+  project,
+  sessionId,
+  snapshot,
+  draftActive,
+  tab,
+  sessionContentId,
+  selectedRunId,
+  pendingPermissions,
+  changesLabel,
+  schedulesEnabled,
+  gitEnabled,
+  isWorkbenchAgentDocked,
+  upgradePending,
+  onUpgradeAgent,
+  onOpenSession,
+  onStartSkill,
+  onShowWorktree,
+  onRefreshWorktree,
+  onOpenOriginMessage,
+  onOpenDetails,
+  onOpenTrace,
+  renderAgentConversation,
+}: WorkspaceCenterContentProps) {
+  const { t } = useUiTranslation('workbench');
+  return (
+    <div className="react-center">
+      {isReadyError ? <WorkspaceErrorBanner error={readyError} onRetry={onRetryReady} /> : null}
+      <Suspense fallback={loading}>
+        {view === 'settings' && (
+          <Settings
+            section={section}
+            onSectionChange={onSectionChange}
+            onBack={() => onOpenView('chat')}
+            layout={{
+              layout,
+              pending: layoutPending,
+              error: layoutError,
+              onApply: onApplyLayout,
+            }}
+          />
+        )}
+        {view === 'agents' ? (
+          <div className="react-collections">
+            <AgentsPage
+              projects={projects}
+              projectId={project?.id}
+              onOpenSession={(id) => onOpenSession(id)}
+            />
+          </div>
+        ) : null}
+        {view === 'schedules' && schedulesEnabled && (
+          <div className="react-collections">
+            <SchedulesPage
+              projects={projects}
+              sessions={sessions}
+              projectId={project?.id}
+              onOpenSession={onOpenSession}
+            />
+          </div>
+        )}
+        {view === 'extensions' ? (
+          <div className="react-collections">
+            <ExtensionsPage
+              projects={projects}
+              projectId={project?.id}
+              onStartSkill={onStartSkill}
+            />
+          </div>
+        ) : null}
+        {view === 'runs' || view === 'artifacts' ? (
+          <div className="react-collections">
+            <Collections
+              view={view}
+              projects={projects}
+              onOpenRun={(run) => onOpenSession(run.sessionId, run.id)}
+            />
+          </div>
+        ) : null}
+        {view === 'chat' ? (
+          <section
+            className="conversation-screen"
+            aria-label={t('session.workspace')}
+            data-has-session={Boolean(sessionId || draftActive)}
+          >
+            {sessionId && snapshot ? (
+              <WorkspaceSessionHeader
+                snapshot={snapshot}
+                sessions={sessions}
+                upgradePending={upgradePending}
+                onUpgradeAgent={onUpgradeAgent}
+                onOpenAgents={() => onOpenView('agents')}
+                onShowWorktree={gitEnabled && snapshot.project ? onShowWorktree : undefined}
+                onRefreshWorktree={onRefreshWorktree}
+                onOpenOriginMessage={onOpenOriginMessage}
+              />
+            ) : null}
+            <div
+              className="react-conversation-body"
+              id={sessionId ? `${sessionContentId}-panel` : undefined}
+              role={sessionId ? 'tabpanel' : undefined}
+              aria-labelledby={sessionId ? `${sessionContentId}-${tab}` : undefined}
+            >
+              {sessionId && tab === 'trace' ? (
+                <SessionChangesTrigger
+                  pendingPermissions={pendingPermissions}
+                  changesLabel={changesLabel}
+                  onOpenDetails={onOpenDetails}
+                />
+              ) : null}
+              <Suspense fallback={loading}>
+                {!isWorkbenchAgentDocked && ((snapshot && tab === 'conversation') || !snapshot)
+                  ? renderAgentConversation()
+                  : null}
+                {snapshot && tab === 'trace' ? (
+                  <div className="react-scroll-view">
+                    <RunTrace snapshot={snapshot} runId={selectedRunId} onSelect={onOpenTrace} />
+                  </div>
+                ) : null}
+                {snapshot && tab === 'artifacts' ? (
+                  <div className="react-scroll-view">
+                    <Collections
+                      view="artifacts"
+                      projects={snapshot.project ? [snapshot.project] : []}
+                      sessionId={snapshot.session.id}
+                      onOpenRun={(run: Run) => onOpenSession(run.sessionId, run.id)}
+                    />
+                  </div>
+                ) : null}
+              </Suspense>
+            </div>
+          </section>
+        ) : null}
+      </Suspense>
+    </div>
+  );
+}

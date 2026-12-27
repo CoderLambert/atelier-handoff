@@ -5,7 +5,6 @@
  */
 import { useEffect, useRef } from 'react';
 import type { GitPanelTab, WorkbenchPanelId } from '@shared/actions';
-import type { BuiltinPluginId } from '@shared/plugins';
 import { composerTextLimit } from '@shared/sessions/message-quotes';
 import { appendDraftQuote } from '@features/chat';
 import { applyWorkbenchComposerInsert } from './composer-insert';
@@ -13,6 +12,7 @@ import type { Session } from '@shared/types';
 import { defaultNewSessionDraft, newSessionDraftId, readDraft, updateDraft } from '../drafts';
 import { actions, store } from '../store';
 import type { GitPanelFileTarget } from '../panels/git-board-request';
+import { getPanelPluginId, panelRequiresOpenedProject } from '../panels/registry';
 import type { ResolvedWorkbenchPlugin } from '../plugins';
 import { builtinTerminalSlotContext } from '../plugins/builtin-terminal-adapter';
 import { workbenchTerminalRunBus } from '../plugins/host-sdk/terminal-run-bus';
@@ -22,11 +22,6 @@ import {
   workbenchPluginBridge,
   type WorkbenchPluginBridgeProvider,
 } from '../plugins/host-sdk/workbench-bridge';
-
-function panelToBuiltinModuleId(panelId: WorkbenchPanelId): BuiltinPluginId {
-  if (panelId === 'atelier.schedule') return 'atelier.schedules';
-  return panelId;
-}
 
 export interface UseWorkbenchPluginBridgeOptions {
   readonly sessionId: string | undefined;
@@ -81,7 +76,7 @@ export function useWorkbenchPluginBridge(options: UseWorkbenchPluginBridgeOption
       },
 
       openPanel: async (panelId) => {
-        const moduleId = panelToBuiltinModuleId(panelId);
+        const moduleId = getPanelPluginId(panelId);
         const status = provider.getModuleStatus(moduleId);
         if (!status.enabled) {
           return { ok: false, reason: 'module-disabled' };
@@ -111,7 +106,7 @@ export function useWorkbenchPluginBridge(options: UseWorkbenchPluginBridgeOption
           return { ok: false, reason: 'busy', message: 'Workspace panel is currently busy.' };
         }
         const opened = optionsRef.current.openPanel(panelId, { focus: true });
-        if ((panelId === 'atelier.git' || panelId === 'atelier.schedule') && !opened?.projectId) {
+        if (panelRequiresOpenedProject(panelId) && !opened?.projectId) {
           return { ok: false, reason: 'no-active-project' };
         }
         if (workbenchNavigationStore.getSnapshot().mode === 'workbench') {

@@ -66,7 +66,7 @@ export function WaveMonitorGrid({
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <div className="text-xs font-medium truncate">{task.title}</div>
-                <div className="text-[11px] font-mono text-muted-foreground truncate">
+                <div className="text-2xs font-mono text-muted-foreground truncate">
                   {task.branchName}
                 </div>
                 {true ? (
@@ -83,7 +83,7 @@ export function WaveMonitorGrid({
                 {task.cloudBinding ? (
                   <Badge
                     variant="outline"
-                    className="tabular-nums whitespace-nowrap shrink-0 text-[10px]"
+                    className="tabular-nums whitespace-nowrap shrink-0 text-2xs"
                   >
                     {t('branchWaves.turnsBadge', {
                       current: task.cloudBinding.turnCount,
@@ -125,10 +125,7 @@ export function WaveMonitorGrid({
               )}
             </div>
             {validThumb && validFeedback ? (
-              <p
-                className="text-[11px] text-muted-foreground truncate"
-                title={validFeedback.message}
-              >
+              <p className="text-2xs text-muted-foreground truncate" title={validFeedback.message}>
                 {validFeedback.message}
               </p>
             ) : null}

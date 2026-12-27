@@ -19,7 +19,7 @@ export function RemoteGitBadge({ task }: { task: BranchTaskCard }) {
     return (
       <Badge
         variant={count > 0 ? 'secondary' : 'outline'}
-        className="font-mono tabular-nums text-[11px] whitespace-nowrap shrink-0"
+        className="font-mono tabular-nums text-2xs whitespace-nowrap shrink-0"
         title={
           gitState.lastFetchedAt
             ? `${task.branchName} @ ${gitState.lastFetchedAt}`
@@ -37,7 +37,7 @@ export function RemoteGitBadge({ task }: { task: BranchTaskCard }) {
     return (
       <Badge
         variant="outline"
-        className="text-[11px] text-muted-foreground whitespace-nowrap shrink-0"
+        className="text-2xs text-muted-foreground whitespace-nowrap shrink-0"
       >
         <GitBranch className="h-3 w-3 mr-1" aria-hidden="true" />
         {t('branchWaves.gitRemoteMissing')}
@@ -48,7 +48,7 @@ export function RemoteGitBadge({ task }: { task: BranchTaskCard }) {
     return (
       <Badge
         variant="outline"
-        className="text-[11px] text-muted-foreground whitespace-nowrap shrink-0"
+        className="text-2xs text-muted-foreground whitespace-nowrap shrink-0"
       >
         {t('branchWaves.gitRemoteUnchecked')}
       </Badge>
@@ -72,7 +72,7 @@ export function SessionJumpBadge({
       type="button"
       size="xs"
       variant="outline"
-      className="h-5 px-1.5 font-mono text-[11px] whitespace-nowrap shrink-0"
+      className="h-5 px-1.5 font-mono text-2xs whitespace-nowrap shrink-0"
       title={sessionUrl}
       onClick={onOpen}
     >

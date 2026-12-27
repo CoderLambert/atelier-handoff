@@ -56,7 +56,7 @@ export function QuickActionSection(props: QuickActionSectionProps) {
   const { titleKey, Icon: SectionIcon } = GROUP_META[group];
 
   const header = (
-    <div className="flex items-center gap-1.5 px-1 text-[11px] font-medium text-muted-foreground">
+    <div className="flex items-center gap-1.5 px-1 text-2xs font-medium text-muted-foreground">
       <SectionIcon className="size-3" aria-hidden="true" />
       <span>{t(titleKey)}</span>
     </div>
@@ -193,7 +193,7 @@ export function QuickActionSection(props: QuickActionSectionProps) {
             type="button"
             aria-expanded={showPausedTasks}
             onClick={onTogglePaused}
-            className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
+            className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-2xs font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
           >
             <span>{t('quickActions.pausedTasks', { count: pausedTasks.length })}</span>
             <ChevronRight

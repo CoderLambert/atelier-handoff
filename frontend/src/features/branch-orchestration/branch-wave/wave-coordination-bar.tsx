@@ -58,11 +58,11 @@ export function WaveCoordinationBar({
               : ''}
           </span>
           {outdatedCount > 0 ? (
-            <Badge variant="outline" className="border-warning/50 text-warning text-[11px]">
+            <Badge variant="outline" className="border-warning/50 text-warning text-2xs">
               {t('branchWaves.coordination.parentDriftBadge', { count: outdatedCount })}
             </Badge>
           ) : detail.parentSyncStatus ? (
-            <Badge variant="outline" className="text-muted-foreground text-[11px]">
+            <Badge variant="outline" className="text-muted-foreground text-2xs">
               {t('branchWaves.coordination.parentUpToDate')}
             </Badge>
           ) : null}
@@ -120,7 +120,7 @@ export function WaveCoordinationBar({
                 <Badge
                   key={item.taskId}
                   variant={item.ok ? 'outline' : 'destructive'}
-                  className="font-mono text-[11px]"
+                  className="font-mono text-2xs"
                 >
                   {item.branchName}:{' '}
                   {item.alreadyUpToDate

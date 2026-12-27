@@ -315,7 +315,7 @@ export function CloudSessionLauncherDialog({
                     </div>
                     <p className="text-muted-foreground">{item.message}</p>
                     {item.sessionUrl ? (
-                      <p className="font-mono text-[11px] break-all text-foreground">
+                      <p className="font-mono text-2xs break-all text-foreground">
                         {t('cloudSessions.sessionUrl', { url: item.sessionUrl })}
                       </p>
                     ) : null}
