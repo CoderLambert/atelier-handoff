@@ -20,7 +20,6 @@ import {
   Sparkles,
   Terminal,
 } from 'lucide-react';
-import { isSensitiveHeaderName, isSensitiveQueryKey } from '../../shared/redaction.js';
 import {
   buildEndpointAiPrompt,
   buildEndpointCodeSample,
@@ -35,7 +34,6 @@ import {
 import { buildSchemaRootDoc, extractRefSchemaName } from '../../shared/data-models.js';
 import { generateExampleFromSchema, resolveSchemaRef } from '../../shared/schema-engine.js';
 import type {
-  ApiEndpoint,
   ApiServerSpec,
   EndpointParameterDoc,
   EndpointParameterLocation,
@@ -68,159 +66,13 @@ const CODE_SAMPLE_LANGS: Array<{ id: CodeSampleLanguage; label: string; highligh
   { id: 'php', label: 'PHP', highlight: 'php' },
 ];
 
-function statusTone(code: string): '2xx' | '3xx' | '4xx' | '5xx' | 'other' {
-  if (/^2\d\d$/u.test(code)) return '2xx';
-  if (/^3\d\d$/u.test(code)) return '3xx';
-  if (/^4\d\d$/u.test(code)) return '4xx';
-  if (/^5\d\d$/u.test(code)) return '5xx';
-  return 'other';
-}
-
-function buildFallbackParams(ep: ApiEndpoint): EndpointParameterDoc[] {
-  const out: EndpointParameterDoc[] = [];
-  for (const row of ep.params) {
-    if (!row.enabled || !row.key.trim()) continue;
-    out.push({
-      name: row.key.trim(),
-      in: 'query',
-      required: Boolean(row.required),
-      type: 'string',
-      description: row.description,
-      example: isSensitiveQueryKey(row.key) ? undefined : row.value || undefined,
-    });
-  }
-  for (const row of ep.headers) {
-    if (!row.enabled || !row.key.trim()) continue;
-    out.push({
-      name: row.key.trim(),
-      in: 'header',
-      required: Boolean(row.required),
-      type: 'string',
-      description: row.description,
-      example: isSensitiveHeaderName(row.key) ? undefined : row.value || undefined,
-    });
-  }
-  return out;
-}
-
-function buildFallbackSecurity(ep: ApiEndpoint): EndpointSecurityDoc[] {
-  if (ep.auth.type === 'bearer') {
-    return [{ name: 'BearerAuth', type: 'http', scheme: 'bearer', in: 'header', paramName: 'Authorization' }];
-  }
-  if (ep.auth.type === 'basic') {
-    return [{ name: 'BasicAuth', type: 'http', scheme: 'basic', in: 'header', paramName: 'Authorization' }];
-  }
-  if (ep.auth.type === 'apikey') {
-    return [{
-      name: 'ApiKeyAuth',
-      type: 'apiKey',
-      in: ep.auth.in,
-      paramName: ep.auth.key || 'X-API-Key',
-    }];
-  }
-  return [];
-}
-
-
-interface FlatSchemaField {
-  name: string;
-  typeLabel: string;
-  required: boolean;
-  refName?: string;
-  description?: string;
-}
-
-function extractTopLevelFields(
-  schema: Record<string, unknown> | undefined,
-  rootDoc?: Record<string, unknown>,
-): FlatSchemaField[] {
-  if (!schema || typeof schema !== 'object') return [];
-  const resolvedRoot = resolveSchemaRef(schema, rootDoc) ?? schema;
-  const rawTarget =
-    resolvedRoot.type === 'array' && resolvedRoot.items && typeof resolvedRoot.items === 'object'
-      ? (resolvedRoot.items as Record<string, unknown>)
-      : resolvedRoot;
-  const target = resolveSchemaRef(rawTarget, rootDoc) ?? rawTarget;
-  const mergedProps: Record<string, unknown> = {};
-  const reqSet = new Set<string>();
-  const collectFrom = (rawNode: Record<string, unknown>, depth = 0) => {
-    if (depth > 6) return;
-    const node = resolveSchemaRef(rawNode, rootDoc) ?? rawNode;
-    if (Array.isArray(node.required)) {
-      for (const x of node.required) {
-        if (typeof x === 'string') reqSet.add(x);
-      }
-    }
-    if (node.properties && typeof node.properties === 'object' && !Array.isArray(node.properties)) {
-      for (const [k, v] of Object.entries(node.properties as Record<string, unknown>)) {
-        Object.defineProperty(mergedProps, k, {
-          value: v,
-          enumerable: true,
-          writable: true,
-          configurable: true,
-        });
-      }
-    }
-    if (Array.isArray(node.allOf)) {
-      for (const sub of node.allOf) {
-        if (sub && typeof sub === 'object' && !Array.isArray(sub)) {
-          collectFrom(sub as Record<string, unknown>, depth + 1);
-        }
-      }
-    }
-  };
-  collectFrom(target);
-  const propEntries = Object.entries(mergedProps);
-  if (propEntries.length === 0) return [];
-  const out: FlatSchemaField[] = [];
-  for (const [name, rawProp] of propEntries) {
-    const rawObj = rawProp && typeof rawProp === 'object' ? (rawProp as Record<string, unknown>) : {};
-    const refName =
-      typeof rawObj.$ref === 'string'
-        ? (extractRefSchemaName(rawObj.$ref) ?? undefined)
-        : rawObj.type === 'array' && rawObj.items && typeof rawObj.items === 'object' && typeof (rawObj.items as Record<string, unknown>).$ref === 'string'
-          ? (extractRefSchemaName((rawObj.items as Record<string, unknown>).$ref) ?? undefined)
-          : undefined;
-    const p = resolveSchemaRef(rawObj, rootDoc) ?? rawObj;
-    const rawType = refName && typeof rawObj.$ref === 'string'
-      ? refName
-      : refName && rawObj.type === 'array'
-        ? `array<${refName}>`
-        : Array.isArray(p.type)
-          ? p.type.filter((x) => x !== 'null').join(' | ') || 'any'
-          : typeof p.type === 'string'
-            ? p.type
-            : p.properties
-              ? 'object'
-              : p.items
-                ? 'array'
-                : 'any';
-    const fmt = typeof p.format === 'string' && p.format ? ` <${p.format}>` : '';
-    const desc =
-      typeof rawObj.description === 'string' && rawObj.description.trim()
-        ? rawObj.description.trim()
-        : typeof p.description === 'string' && p.description.trim()
-          ? p.description.trim()
-          : undefined;
-    out.push({
-      name,
-      typeLabel: `${rawType}${fmt}`,
-      required: reqSet.has(name),
-      ...(refName ? { refName } : {}),
-      description: desc,
-    });
-  }
-  return out;
-}
-
-function formatExampleJson(example: unknown): string {
-  if (typeof example === 'string') return example;
-  try {
-    return JSON.stringify(example, null, 2);
-  } catch {
-    return String(example);
-  }
-}
+import {
+  buildFallbackParams,
+  buildFallbackSecurity,
+  extractTopLevelFields,
+  formatExampleJson,
+  statusTone,
+} from './doc-view/doc-model.js';
 
 export function DocView({
   store,
@@ -284,7 +136,7 @@ export function DocView({
   const activeCollection = useMemo(
     () =>
       activeTab.collectionId
-        ? store.collections.find((c) => c.id === activeTab.collectionId) ?? null
+        ? (store.collections.find((c) => c.id === activeTab.collectionId) ?? null)
         : null,
     [store.collections, activeTab.collectionId],
   );
@@ -315,7 +167,8 @@ export function DocView({
   }, [docMeta?.parameters, ep]);
 
   const groupedParams = useMemo(() => {
-    const groups: Array<{ location: EndpointParameterLocation; items: EndpointParameterDoc[] }> = [];
+    const groups: Array<{ location: EndpointParameterLocation; items: EndpointParameterDoc[] }> =
+      [];
     for (const loc of PARAM_LOCATION_ORDER) {
       const items = allParams.filter((p) => p.in === loc);
       if (items.length > 0) {
@@ -377,29 +230,28 @@ export function DocView({
   const isAutoResponseExample =
     activeResponse?.example === undefined && autoGeneratedExample !== undefined;
 
-  const codeSampleText = useMemo(
-    () => buildEndpointCodeSample(ep, codeLang),
-    [ep, codeLang],
-  );
+  const codeSampleText = useMemo(() => buildEndpointCodeSample(ep, codeLang), [ep, codeLang]);
 
   const hasBodyDoc = Boolean(
     ep.requestSchema || (ep.body.mode !== 'none' && ep.body.content.trim()),
   );
-  const hasAnyRequestParam =
-    securityDocs.length > 0 || groupedParams.length > 0 || hasBodyDoc;
+  const hasAnyRequestParam = securityDocs.length > 0 || groupedParams.length > 0 || hasBodyDoc;
 
   const handleCopyUrl = () => {
     if (typeof navigator === 'undefined' || !navigator.clipboard) {
       sdk.ui.toast({ message: t('docCopyFailed'), tone: 'error' });
       return;
     }
-    void navigator.clipboard.writeText(ep.url).then(() => {
-      setCopiedUrl(true);
-      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = setTimeout(() => setCopiedUrl(false), 1600);
-    }).catch(() => {
-      sdk.ui.toast({ message: t('docCopyFailed'), tone: 'error' });
-    });
+    void navigator.clipboard
+      .writeText(ep.url)
+      .then(() => {
+        setCopiedUrl(true);
+        if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = setTimeout(() => setCopiedUrl(false), 1600);
+      })
+      .catch(() => {
+        sdk.ui.toast({ message: t('docCopyFailed'), tone: 'error' });
+      });
   };
 
   const handleCopyExport = async (kind: 'markdown' | 'openapi' | 'curl' | 'ts') => {
@@ -437,7 +289,10 @@ export function DocView({
     if (res.ok) {
       sdk.ui.toast({ message: t('docSentToAiToast'), tone: 'success', durationMs: 2200 });
     } else {
-      sdk.ui.toast({ message: res.message || `${t('docInsertFailed')}: ${res.reason}`, tone: 'error' });
+      sdk.ui.toast({
+        message: res.message || `${t('docInsertFailed')}: ${res.reason}`,
+        tone: 'error',
+      });
     }
   };
 
@@ -482,7 +337,9 @@ export function DocView({
           <p className="as-doc-sec-text">{sec.description || guide}</p>
           <div className="as-doc-sec-example">
             <span className="as-muted">{t('docExample')}:</span>
-            <code>{sec.in === 'query' ? `?${paramName}=************` : `${paramName}: ************`}</code>
+            <code>
+              {sec.in === 'query' ? `?${paramName}=************` : `${paramName}: ************`}
+            </code>
           </div>
         </>
       );
@@ -664,7 +521,11 @@ export function DocView({
             title={t('copyUrl')}
             aria-label={t('copyUrl')}
           >
-            {copiedUrl ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
+            {copiedUrl ? (
+              <Check size={12} aria-hidden="true" />
+            ) : (
+              <Copy size={12} aria-hidden="true" />
+            )}
           </button>
         </div>
 
@@ -696,9 +557,7 @@ export function DocView({
         <section className="as-doc-section" aria-label={t('docRequestParams')}>
           <h2 className="as-doc-h2">{t('docRequestParams')}</h2>
 
-          {!hasAnyRequestParam && (
-            <p className="as-doc-empty-hint">{t('docNoParams')}</p>
-          )}
+          {!hasAnyRequestParam && <p className="as-doc-empty-hint">{t('docNoParams')}</p>}
 
           {/* Authorization Card */}
           {securityDocs.length > 0 && (
@@ -817,39 +676,47 @@ export function DocView({
                 </div>
               )}
               <div className="as-doc-schema-wrap">
-                {ep.requestSchema ? (() => {
-                  const reqRefName =
-                    typeof ep.requestSchema.$ref === 'string'
-                      ? extractRefSchemaName(ep.requestSchema.$ref)
-                      : ep.requestSchema.type === 'array' &&
-                          ep.requestSchema.items &&
-                          typeof ep.requestSchema.items === 'object' &&
-                          typeof (ep.requestSchema.items as Record<string, unknown>).$ref === 'string'
-                        ? extractRefSchemaName((ep.requestSchema.items as Record<string, unknown>).$ref as string)
-                        : null;
-                  const resolvedReq = resolveSchemaRef(ep.requestSchema, schemaRootDoc) ?? ep.requestSchema;
-                  return (
-                    <>
-                      {reqRefName && docColId && (
-                        <div style={{ marginBottom: 6 }}>
-                          <button
-                            type="button"
-                            className="as-ref-chip"
-                            onClick={() => void actions.jumpToSchemaByName(docColId, reqRefName)}
-                            title={t('schemaJumpToModel')}
-                          >
-                            {ep.requestSchema.type === 'array' ? `array<${reqRefName}>` : reqRefName}
-                          </button>
-                        </div>
-                      )}
-                      <SchemaViewer
-                        schema={resolvedReq}
-                        contentType={docMeta?.requestBodyContentType || 'application/json'}
-                        defaultExpandDepth={2}
-                      />
-                    </>
-                  );
-                })() : (
+                {ep.requestSchema ? (
+                  (() => {
+                    const reqRefName =
+                      typeof ep.requestSchema.$ref === 'string'
+                        ? extractRefSchemaName(ep.requestSchema.$ref)
+                        : ep.requestSchema.type === 'array' &&
+                            ep.requestSchema.items &&
+                            typeof ep.requestSchema.items === 'object' &&
+                            typeof (ep.requestSchema.items as Record<string, unknown>).$ref ===
+                              'string'
+                          ? extractRefSchemaName(
+                              (ep.requestSchema.items as Record<string, unknown>).$ref as string,
+                            )
+                          : null;
+                    const resolvedReq =
+                      resolveSchemaRef(ep.requestSchema, schemaRootDoc) ?? ep.requestSchema;
+                    return (
+                      <>
+                        {reqRefName && docColId && (
+                          <div style={{ marginBottom: 6 }}>
+                            <button
+                              type="button"
+                              className="as-ref-chip"
+                              onClick={() => void actions.jumpToSchemaByName(docColId, reqRefName)}
+                              title={t('schemaJumpToModel')}
+                            >
+                              {ep.requestSchema.type === 'array'
+                                ? `array<${reqRefName}>`
+                                : reqRefName}
+                            </button>
+                          </div>
+                        )}
+                        <SchemaViewer
+                          schema={resolvedReq}
+                          contentType={docMeta?.requestBodyContentType || 'application/json'}
+                          defaultExpandDepth={2}
+                        />
+                      </>
+                    );
+                  })()
+                ) : (
                   <CodeViewer
                     code={ep.body.content}
                     language={ep.body.mode === 'json' ? 'json' : 'text'}
@@ -918,7 +785,9 @@ export function DocView({
                   return (
                     <button
                       key={resp.statusCode}
-                      ref={(el) => { respTabRefs.current[resp.statusCode] = el; }}
+                      ref={(el) => {
+                        respTabRefs.current[resp.statusCode] = el;
+                      }}
                       id={tabId}
                       type="button"
                       role="tab"
@@ -959,7 +828,9 @@ export function DocView({
                       />
                       <span>
                         {activeResponse.statusCode}
-                        {activeResponse.description ? ` · ${activeResponse.description}` : ` ${t('docResponseFallback')}`}
+                        {activeResponse.description
+                          ? ` · ${activeResponse.description}`
+                          : ` ${t('docResponseFallback')}`}
                       </span>
                     </span>
                     <div className="as-doc-card-badges">
@@ -967,7 +838,11 @@ export function DocView({
                         <span className="as-doc-chip-muted">{activeResponse.contentType}</span>
                       )}
                       {activeResponse.schema && resolvedResponseExample !== undefined && (
-                        <div className="as-doc-mini-seg" role="group" aria-label={t('respViewModeLabel')}>
+                        <div
+                          className="as-doc-mini-seg"
+                          role="group"
+                          aria-label={t('respViewModeLabel')}
+                        >
                           <button
                             type="button"
                             className="as-doc-mini-seg-btn"
@@ -1001,10 +876,17 @@ export function DocView({
                               : activeResponse.schema.type === 'array' &&
                                   activeResponse.schema.items &&
                                   typeof activeResponse.schema.items === 'object' &&
-                                  typeof (activeResponse.schema.items as Record<string, unknown>).$ref === 'string'
-                                ? extractRefSchemaName((activeResponse.schema.items as Record<string, unknown>).$ref as string)
+                                  typeof (activeResponse.schema.items as Record<string, unknown>)
+                                    .$ref === 'string'
+                                ? extractRefSchemaName(
+                                    (activeResponse.schema.items as Record<string, unknown>)
+                                      .$ref as string,
+                                  )
                                 : null;
-                          const flatFields = extractTopLevelFields(activeResponse.schema, schemaRootDoc);
+                          const flatFields = extractTopLevelFields(
+                            activeResponse.schema,
+                            schemaRootDoc,
+                          );
                           return (
                             <>
                               {respRefName && docColId && (
@@ -1012,15 +894,23 @@ export function DocView({
                                   <button
                                     type="button"
                                     className="as-ref-chip"
-                                    onClick={() => void actions.jumpToSchemaByName(docColId, respRefName)}
+                                    onClick={() =>
+                                      void actions.jumpToSchemaByName(docColId, respRefName)
+                                    }
                                     title={t('schemaJumpToModel')}
                                   >
-                                    {activeResponse.schema.type === 'array' ? `array<${respRefName}>` : respRefName}
+                                    {activeResponse.schema.type === 'array'
+                                      ? `array<${respRefName}>`
+                                      : respRefName}
                                   </button>
                                 </div>
                               )}
                               {flatFields.length > 0 && (
-                                <div className="as-doc-flat-fields" role="list" aria-label="Response fields">
+                                <div
+                                  className="as-doc-flat-fields"
+                                  role="list"
+                                  aria-label="Response fields"
+                                >
                                   {flatFields.map((f) => (
                                     <div key={f.name} className="as-doc-flat-row" role="listitem">
                                       <div className="as-doc-flat-main">
@@ -1029,7 +919,9 @@ export function DocView({
                                           <button
                                             type="button"
                                             className="as-ref-chip"
-                                            onClick={() => void actions.jumpToSchemaByName(docColId, f.refName!)}
+                                            onClick={() =>
+                                              void actions.jumpToSchemaByName(docColId, f.refName!)
+                                            }
                                             title={t('schemaJumpToModel')}
                                           >
                                             {f.typeLabel}
@@ -1042,7 +934,9 @@ export function DocView({
                                         )}
                                       </div>
                                       {f.required && (
-                                        <span className="as-doc-flat-req">{t('docFlatRequired')}</span>
+                                        <span className="as-doc-flat-req">
+                                          {t('docFlatRequired')}
+                                        </span>
                                       )}
                                     </div>
                                   ))}
@@ -1052,7 +946,10 @@ export function DocView({
                           );
                         })()}
                         <SchemaViewer
-                          schema={resolveSchemaRef(activeResponse.schema, schemaRootDoc) ?? activeResponse.schema}
+                          schema={
+                            resolveSchemaRef(activeResponse.schema, schemaRootDoc) ??
+                            activeResponse.schema
+                          }
                           contentType={activeResponse.contentType || 'application/json'}
                           defaultExpandDepth={2}
                         />
@@ -1128,7 +1025,9 @@ export function DocView({
                 return (
                   <button
                     key={item.id}
-                    ref={(el) => { codeTabRefs.current[item.id] = el; }}
+                    ref={(el) => {
+                      codeTabRefs.current[item.id] = el;
+                    }}
                     id={`as-doc-code-tab-${ep.id}-${item.id}`}
                     type="button"
                     role="tab"
