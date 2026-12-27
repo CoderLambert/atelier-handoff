@@ -1,10 +1,10 @@
 /**
  * @file 渲染可折叠左侧栏：搜索框（Ctrl+K / ⌘K）、筛选漏斗（Method / 已弃用）、紧凑「+」新建菜单（HTTP/GraphQL/WS/SSE/目录/集合）、纯文本彩色短 Method 目录树与底部「集合 | 历史」切换。
- * @implementation 对标 Apifox 侧栏高密度扫视体验，编排 SidebarProjectSwitcher、SidebarToolbar、SidebarTreeRow、SidebarSchemasPane 与 SidebarHistoryPane。
- * @updated 2026-12-27T04:36:00-06:00
+ * @implementation 对标 Apifox 侧栏高密度扫视体验，编排 SidebarProjectSwitcher、SidebarToolbar、SidebarTreeRow、SidebarSchemasPane、SidebarHistoryPane 与 SidebarFooter。
+ * @updated 2026-12-27T05:03:00-06:00
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Box, Clock, Layers, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import {
   buildSidebarFlatRows,
   computeVirtualWindow,
@@ -15,6 +15,7 @@ import type { ApiEndpoint, HttpMethod } from '../../shared/types.js';
 import type { StudioMessageKey } from '../i18n.js';
 import type { ApiStudioStoreController, ApiStudioStoreState } from '../store.js';
 import type { HostUiKit } from './ui-types.js';
+import { SidebarFooter } from './sidebar/SidebarFooter.js';
 import { SidebarHistoryPane } from './sidebar/SidebarHistoryPane.js';
 import { SidebarProjectSwitcher } from './sidebar/SidebarProjectSwitcher.js';
 import { SidebarSchemasPane } from './sidebar/SidebarSchemasPane.js';
@@ -517,83 +518,14 @@ export function Sidebar({
         )}
       </div>
 
-      <div className="as-sidebar-footer">
-        <div
-          className="as-segmented"
-          role="tablist"
-          aria-label="Sidebar View"
-          onKeyDown={(e) => {
-            const modes: ReadonlyArray<'collections' | 'schemas' | 'history'> = [
-              'collections',
-              'schemas',
-              'history',
-            ];
-            if (
-              e.key === 'ArrowRight' ||
-              e.key === 'ArrowLeft' ||
-              e.key === 'Home' ||
-              e.key === 'End'
-            ) {
-              e.preventDefault();
-              const curIdx = modes.indexOf(store.sidebarMode);
-              const nextIdx =
-                e.key === 'Home'
-                  ? 0
-                  : e.key === 'End'
-                    ? modes.length - 1
-                    : e.key === 'ArrowRight'
-                      ? (curIdx + 1) % modes.length
-                      : (curIdx - 1 + modes.length) % modes.length;
-              actions.setSidebarMode(modes[nextIdx]!);
-              const tabs = e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]');
-              tabs[nextIdx]?.focus();
-            }
-          }}
-        >
-          <button
-            type="button"
-            role="tab"
-            tabIndex={store.sidebarMode === 'collections' ? 0 : -1}
-            aria-selected={store.sidebarMode === 'collections'}
-            className="as-segmented-btn"
-            data-active={store.sidebarMode === 'collections'}
-            onClick={() => actions.setSidebarMode('collections')}
-          >
-            <Layers size={11} aria-hidden="true" />
-            <span>{t('collections')}</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            tabIndex={store.sidebarMode === 'schemas' ? 0 : -1}
-            aria-selected={store.sidebarMode === 'schemas'}
-            className="as-segmented-btn"
-            data-active={store.sidebarMode === 'schemas'}
-            onClick={() => actions.setSidebarMode('schemas')}
-          >
-            <Box size={11} aria-hidden="true" />
-            <span>
-              {t('sidebarSchemasTab')}
-              {targetCollectionId &&
-              (store.schemasByCollection?.[targetCollectionId]?.length ?? 0) > 0
-                ? ` (${store.schemasByCollection?.[targetCollectionId]!.length})`
-                : ''}
-            </span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            tabIndex={store.sidebarMode === 'history' ? 0 : -1}
-            aria-selected={store.sidebarMode === 'history'}
-            className="as-segmented-btn"
-            data-active={store.sidebarMode === 'history'}
-            onClick={() => actions.setSidebarMode('history')}
-          >
-            <Clock size={11} aria-hidden="true" />
-            <span>{t('history')}</span>
-          </button>
-        </div>
-      </div>
+      <SidebarFooter
+        sidebarMode={store.sidebarMode}
+        schemaCount={
+          targetCollectionId ? (store.schemasByCollection?.[targetCollectionId]?.length ?? 0) : 0
+        }
+        t={t}
+        onSelectMode={(mode) => actions.setSidebarMode(mode)}
+      />
     </aside>
   );
 }

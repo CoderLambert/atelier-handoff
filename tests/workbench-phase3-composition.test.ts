@@ -1,13 +1,15 @@
 /**
  * @file Phase 3 多插件工作台混排闭环与跨插件命令协作测试。
- * @implementation 验证 git-release-pilot（ide-sidebar + open-diff + ide-main hostGroup）与 task-runner（ide-bottom-panel）的 manifest 契约、多插件槽位排序、零插件间直接 import、跨项目 PendingDiffStore 隔离、以及 CSS 作用域与无 fixed 遮挡契约。
- * @updated 2026-12-27T04:36:00-06:00
+ * @implementation 验证 git-release-pilot（ide-sidebar + open-diff + ide-main hostGroup）与 task-runner（ide-bottom-panel）的 manifest 契约、多插件槽位排序、递归 AST 零插件间直接 import、跨项目 PendingDiffStore 隔离、以及全量 CSS 作用域与无 fixed 遮挡契约。
+ * @updated 2026-12-27T05:03:00-06:00
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { parse } from '@babel/parser';
+import * as t from '@babel/types';
 import {
   executeOpenDiffDelegation,
   GIT_RELEASE_PILOT_OPEN_DIFF_COMMAND,
@@ -20,26 +22,61 @@ import { externalPluginManifestSchema } from '../shared/plugins/external-manifes
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-function collectModuleSpecifiers(sourceText: string): string[] {
-  // Strip block and single-line comments while leaving string literals intact.
-  const withoutComments = sourceText.replace(
-    /\/\*[\s\S]*?\*\/|\/\/[^\n]*|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`/g,
-    (match) => (match.startsWith('//') || match.startsWith('/*') ? '' : match),
-  );
-  const specifiers: string[] = [];
-  const patterns = [
-    /\b(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?['"]([^'"]+)['"]/g,
-    /\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
-    /\brequire\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
-  ];
-  for (const re of patterns) {
-    let match: RegExpExecArray | null = re.exec(withoutComments);
-    while (match !== null) {
-      if (match[1]) specifiers.push(match[1]);
-      match = re.exec(withoutComments);
-    }
+function extractStringSpecifiers(node: t.Node | null | undefined): string[] {
+  if (!node) return [];
+  if (t.isStringLiteral(node)) return [node.value];
+  if (t.isTemplateLiteral(node)) {
+    const joined = node.quasis.map((q) => q.value.cooked ?? q.value.raw).join('');
+    return joined ? [joined] : [];
   }
+  return [];
+}
+
+function collectModuleSpecifiers(sourceText: string, filename = 'module.tsx'): string[] {
+  const tree = parse(sourceText, {
+    sourceFilename: filename,
+    sourceType: 'unambiguous',
+    createImportExpressions: true,
+    plugins: filename.endsWith('.tsx') ? ['typescript', 'jsx'] : ['typescript'],
+  });
+  const specifiers: string[] = [];
+  t.traverseFast(tree, (node) => {
+    let argument: t.Node | null | undefined;
+    if (
+      t.isImportDeclaration(node) ||
+      t.isExportNamedDeclaration(node) ||
+      t.isExportAllDeclaration(node) ||
+      t.isImportExpression(node)
+    ) {
+      argument = node.source;
+    } else if (t.isTSImportType(node)) {
+      argument = node.argument;
+    } else if (t.isTSExternalModuleReference(node)) {
+      argument = node.expression;
+    } else if (
+      t.isCallExpression(node) &&
+      (t.isIdentifier(node.callee, { name: 'require' }) ||
+        (t.isMemberExpression(node.callee) &&
+          t.isIdentifier(node.callee.object, { name: 'require' }) &&
+          t.isIdentifier(node.callee.property, { name: 'resolve' })))
+    ) {
+      argument = node.arguments[0];
+    }
+    specifiers.push(...extractStringSpecifiers(argument));
+  });
   return specifiers;
+}
+
+function collectFilesRecursively(dir: string, predicate: (relPath: string) => boolean): string[] {
+  const entries = fs.readdirSync(dir, { recursive: true, withFileTypes: true });
+  const results: string[] = [];
+  for (const entry of entries) {
+    if (!entry.isFile()) continue;
+    const fullPath = path.join(entry.parentPath, entry.name);
+    const relPath = path.relative(dir, fullPath).split(path.sep).join('/');
+    if (predicate(relPath)) results.push(relPath);
+  }
+  return results.sort();
 }
 
 function loadManifest(pluginDir: string) {
@@ -53,6 +90,20 @@ function loadManifest(pluginDir: string) {
   );
   return parsed.data;
 }
+
+test('AST module specifier collector handles comments, regex literals, template-literal dynamic imports, and strings', () => {
+  const sample = `
+    // import { fake } from '../../task-runner/src/client/index.js';
+    const re = /https?:\\/\\//;
+    export const msg = "hello from " + 'world';
+    import { realA } from './local-a.js';
+    export * from './local-b.js';
+    const dyn = () => import(\`../sibling/mod-\${id}.js\`);
+    const cjs = require('./local-c.js');
+  `;
+  const specs = collectModuleSpecifiers(sample, 'sample.ts');
+  assert.deepEqual(specs, ['./local-a.js', './local-b.js', '../sibling/mod-.js', './local-c.js']);
+});
 
 test('Phase 3 manifests declare ide-sidebar, ide-bottom-panel, ide-main hostGroup, and open-diff command', () => {
   const codeExplorer = loadManifest('code-explorer-ide');
@@ -199,10 +250,14 @@ test('Phase 3 plugins enforce zero direct cross-plugin imports and scoped styles
   const plugins = ['code-explorer-ide', 'git-release-pilot', 'task-runner'] as const;
   for (const plugin of plugins) {
     const srcDir = path.join(REPO_ROOT, 'examples', 'plugins', plugin, 'src', 'client');
-    const files = fs.readdirSync(srcDir).filter((f) => f.endsWith('.ts') || f.endsWith('.tsx'));
+    const files = collectFilesRecursively(
+      srcDir,
+      (rel) => rel.endsWith('.ts') || rel.endsWith('.tsx'),
+    );
+    assert.ok(files.length > 0, `${plugin} must have client TypeScript sources`);
     for (const file of files) {
       const content = fs.readFileSync(path.join(srcDir, file), 'utf-8');
-      const specifiers = collectModuleSpecifiers(content);
+      const specifiers = collectModuleSpecifiers(content, file);
       for (const spec of specifiers) {
         for (const other of plugins) {
           if (other === plugin) continue;
@@ -215,15 +270,18 @@ test('Phase 3 plugins enforce zero direct cross-plugin imports and scoped styles
     }
   }
 
-  // Static CSS build constraints: these stylesheets are bundled assets without a JS runtime AST.
+  // Static CSS build constraints across all split stylesheets under src/client/.
   const stripCssComments = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const readAllPluginCss = (pluginDir: string) => {
+    const clientDir = path.join(REPO_ROOT, 'examples', 'plugins', pluginDir, 'src', 'client');
+    const cssFiles = collectFilesRecursively(clientDir, (rel) => rel.endsWith('.css'));
+    assert.ok(cssFiles.length > 0, `${pluginDir} must have at least one CSS file`);
+    return cssFiles
+      .map((rel) => stripCssComments(fs.readFileSync(path.join(clientDir, rel), 'utf-8')))
+      .join('\n');
+  };
 
-  const grpCss = stripCssComments(
-    fs.readFileSync(
-      path.join(REPO_ROOT, 'examples/plugins/git-release-pilot/src/client/styles.css'),
-      'utf-8',
-    ),
-  );
+  const grpCss = readAllPluginCss('git-release-pilot');
   assert.ok(grpCss.includes("[data-plugin-id='community.git-release-pilot'].grp-sidebar-root"));
   assert.ok(grpCss.includes('font-variant-numeric: tabular-nums'));
   assert.ok(grpCss.includes('@media (prefers-reduced-motion: reduce)'));
@@ -233,12 +291,7 @@ test('Phase 3 plugins enforce zero direct cross-plugin imports and scoped styles
     'git-release-pilot must not use position:fixed',
   );
 
-  const trCss = stripCssComments(
-    fs.readFileSync(
-      path.join(REPO_ROOT, 'examples/plugins/task-runner/src/client/styles.css'),
-      'utf-8',
-    ),
-  );
+  const trCss = readAllPluginCss('task-runner');
   assert.ok(trCss.includes("[data-plugin-id='community.task-runner'].tr-workbench-panel-root"));
   assert.ok(trCss.includes('font-variant-numeric: tabular-nums'));
   assert.ok(trCss.includes('@media (prefers-reduced-motion: reduce)'));
