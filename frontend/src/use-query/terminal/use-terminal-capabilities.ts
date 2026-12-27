@@ -26,7 +26,7 @@ export function useTerminalCapabilities(options: UseTerminalCapabilitiesOptions 
   const query = useQuery({
     queryKey: terminalKeys.capabilities,
     queryFn: async ({ signal }) =>
-      terminalCapabilitiesSchema.parse(await api('/api/terminals/capabilities', { signal })),
+      await api('/api/terminals/capabilities', { signal, schema: terminalCapabilitiesSchema }),
     initialData: bootstrapCapabilities,
     initialDataUpdatedAt: bootstrapCapabilities ? bootstrapUpdatedAt : undefined,
     enabled: poll,

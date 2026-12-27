@@ -15,11 +15,10 @@ export function sideChatDeletionPreviewOptions(parentId?: string, childId?: stri
     queryFn:
       parentId && childId
         ? async ({ signal }) =>
-            sessionDeletionPreviewSchema.parse(
-              await api(`${sideChatUrl(parentId, childId)}/deletion-preview`, {
-                signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
-              }),
-            )
+            await api(`${sideChatUrl(parentId, childId)}/deletion-preview`, {
+              signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
+              schema: sessionDeletionPreviewSchema,
+            })
         : skipToken,
     staleTime: 0,
     retry: false,

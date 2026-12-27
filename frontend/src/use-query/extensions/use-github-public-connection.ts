@@ -12,7 +12,7 @@ export function useGithubPublicConnection(enabled: boolean) {
   return useQuery({
     queryKey: githubConnection.key,
     queryFn: ({ signal }) =>
-      api(githubConnection.endpoint, { signal }).then((data) => githubPublicAuthView.parse(data)),
+      api(githubConnection.endpoint, { signal, schema: githubPublicAuthView }),
     enabled,
     retry: false,
   });

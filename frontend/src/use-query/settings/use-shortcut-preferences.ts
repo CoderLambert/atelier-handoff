@@ -12,7 +12,7 @@ export function useShortcutPreferences() {
   return useQuery({
     queryKey: settingsKeys.shortcuts,
     queryFn: async ({ signal }) =>
-      shortcutPreferencesSchema.parse(await api('/api/settings/shortcuts', { signal })),
+      await api('/api/settings/shortcuts', { signal, schema: shortcutPreferencesSchema }),
     staleTime: Infinity,
     retry: false,
   });

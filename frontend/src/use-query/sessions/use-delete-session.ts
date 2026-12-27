@@ -14,13 +14,12 @@ export function deleteSessionOptions() {
   return mutationOptions({
     retry: false,
     mutationFn: async ({ id, version }: { id: string; version: string }) =>
-      sessionDeletionStatusSchema.parse(
-        await api(`/api/sessions/${encodeURIComponent(id)}`, {
-          method: 'DELETE',
-          signal: AbortSignal.timeout(15_000),
-          body: sessionDeletionConfirmSchema.parse({ version }),
-        }),
-      ),
+      await api(`/api/sessions/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        signal: AbortSignal.timeout(15_000),
+        body: sessionDeletionConfirmSchema.parse({ version }),
+        schema: sessionDeletionStatusSchema,
+      }),
   });
 }
 

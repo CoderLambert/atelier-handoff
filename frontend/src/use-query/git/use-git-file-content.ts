@@ -29,7 +29,10 @@ export function useGitFileContent(projectId: string, target: GitFileContentTarge
           ? gitTreeUrl(projectId, target.worktreeId)
           : `${gitUrl(projectId)}/commits/${encodeURIComponent(target.commitOid)}`;
       const params = new URLSearchParams({ path: target.path, source: target.source });
-      return gitFileContentResponse.parse(await api(`${base}/file-content?${params}`, { signal }));
+      return await api(`${base}/file-content?${params}`, {
+        signal,
+        schema: gitFileContentResponse,
+      });
     },
     retry: false,
     staleTime: target.kind === 'history' ? Infinity : 0,

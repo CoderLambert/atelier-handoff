@@ -12,11 +12,10 @@ export function sessionDeletionStatusOptions(operationId: string) {
   return queryOptions({
     queryKey: sessionDeletionKeys.status(operationId),
     queryFn: async ({ signal }) =>
-      sessionDeletionStatusSchema.parse(
-        await api(`/api/session-deletions/${encodeURIComponent(operationId)}`, {
-          signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
-        }),
-      ),
+      await api(`/api/session-deletions/${encodeURIComponent(operationId)}`, {
+        signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
+        schema: sessionDeletionStatusSchema,
+      }),
     staleTime: ({ state }) => (state.data?.state === 'completed' ? Infinity : 0),
     retry: false,
     refetchInterval: ({ state }) => {

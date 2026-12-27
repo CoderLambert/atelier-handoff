@@ -13,9 +13,10 @@ export function useListTerminals(runtimeId: string | undefined, sessionId: strin
     queryKey: terminalKeys.list(runtimeId ?? '', sessionId),
     enabled: Boolean(runtimeId) && enabled,
     queryFn: async ({ signal }) => {
-      const result = terminalListResponseSchema.parse(
-        await api(terminalSessionUrl(sessionId), { signal }),
-      );
+      const result = await api(terminalSessionUrl(sessionId), {
+        signal,
+        schema: terminalListResponseSchema,
+      });
       if (
         result.runtimeId !== runtimeId ||
         result.terminals.some(

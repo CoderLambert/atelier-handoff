@@ -12,9 +12,11 @@ export function useUpdateGitFileIndex(projectId: string, treeId: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: async (body: GitFileIndexRequest) =>
-      gitFileIndexReceipt.parse(
-        await api(gitTreeUrl(projectId, treeId) + '/file-index', { method: 'POST', body }),
-      ),
+      await api(gitTreeUrl(projectId, treeId) + '/file-index', {
+        method: 'POST',
+        body,
+        schema: gitFileIndexReceipt,
+      }),
     onSettled: async () => {
       await Promise.all([
         client.invalidateQueries({ queryKey: gitKeys.files(projectId, treeId) }),

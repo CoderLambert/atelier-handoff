@@ -23,9 +23,11 @@ export function useUpdateSkillInheritance(scope: SkillInheritanceScope) {
       scope: SkillInheritanceScope;
       patch: SkillInheritancePatch;
     }) =>
-      api(skillInheritanceEndpoint(scope), { method: 'PATCH', body: patch }).then((data) =>
-        skillInheritanceViewSchema.parse(data),
-      ),
+      api(skillInheritanceEndpoint(scope), {
+        method: 'PATCH',
+        body: patch,
+        schema: skillInheritanceViewSchema,
+      }),
     onSuccess: async (view, { scope }) => {
       const queryKey = skillInheritanceKeys.view(scope);
       await client.cancelQueries({ queryKey, exact: true });

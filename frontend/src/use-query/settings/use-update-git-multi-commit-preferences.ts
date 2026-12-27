@@ -17,12 +17,11 @@ export function useUpdateGitMultiCommitPreferences() {
     mutationKey: [...gitMultiCommitPreferencesKey, 'update'],
     scope: { id: 'git-multi-commit-preferences' },
     mutationFn: async (preferences: GitMultiCommitPreferences) =>
-      gitMultiCommitPreferences.parse(
-        await api('/api/settings/git-multi-commit-preferences', {
-          method: 'PATCH',
-          body: preferences,
-        }),
-      ),
+      await api('/api/settings/git-multi-commit-preferences', {
+        method: 'PATCH',
+        body: preferences,
+        schema: gitMultiCommitPreferences,
+      }),
     onMutate: (preferences) => {
       void client.cancelQueries({ queryKey: gitMultiCommitPreferencesKey });
       client.setQueryData(gitMultiCommitPreferencesKey, preferences);

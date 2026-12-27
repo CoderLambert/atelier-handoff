@@ -17,8 +17,11 @@ export function useTranscribeVoice() {
       input: VoiceTranscribeRequest;
       signal?: AbortSignal;
     }) =>
-      voiceTranscribeResultSchema.parse(
-        await api('/api/voice/transcribe', { method: 'POST', body: input, signal }),
-      ),
+      await api('/api/voice/transcribe', {
+        method: 'POST',
+        body: input,
+        signal,
+        schema: voiceTranscribeResultSchema,
+      }),
   });
 }

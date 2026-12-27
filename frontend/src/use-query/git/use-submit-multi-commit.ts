@@ -13,9 +13,11 @@ export function useSubmitMultiCommit(projectId: string, treeId: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: async (body: MultiCommitSubmit) =>
-      multiCommitReceipt.parse(
-        await api(gitTreeUrl(projectId, treeId) + '/commit-plan-execute', { method: 'POST', body }),
-      ),
+      await api(gitTreeUrl(projectId, treeId) + '/commit-plan-execute', {
+        method: 'POST',
+        body,
+        schema: multiCommitReceipt,
+      }),
     onSettled: () => {
       void client.invalidateQueries({ queryKey: pendingMultiCommitKey(projectId, treeId) });
       void client.invalidateQueries({ queryKey: gitKeys.overview(projectId) });

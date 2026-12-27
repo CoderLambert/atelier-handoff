@@ -16,8 +16,9 @@ export function usePendingMultiCommits(projectId: string, treeId: string, enable
     queryKey: pendingMultiCommitKey(projectId, treeId),
     enabled,
     queryFn: async ({ signal }) =>
-      multiCommitPending.parse(
-        await api(gitTreeUrl(projectId, treeId) + '/commit-plan-pending', { signal }),
-      ),
+      await api(gitTreeUrl(projectId, treeId) + '/commit-plan-pending', {
+        signal,
+        schema: multiCommitPending,
+      }),
   });
 }

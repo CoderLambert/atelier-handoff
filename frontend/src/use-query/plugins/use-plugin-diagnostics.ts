@@ -13,7 +13,7 @@ export function usePluginDiagnostics(enabled = true) {
     queryKey: pluginKeys.diagnostics,
     meta: { refreshOnSseReconnect: true },
     queryFn: async ({ signal }) =>
-      pluginDiagnosticsResponseSchema.parse(await api('/api/plugins/diagnostics', { signal })),
+      await api('/api/plugins/diagnostics', { signal, schema: pluginDiagnosticsResponseSchema }),
     enabled,
     staleTime: 10_000,
     retry: false,

@@ -11,12 +11,11 @@ import { gitTreeUrl } from './keys';
 export function useDraftMultiCommit(projectId: string, treeId: string) {
   return useMutation({
     mutationFn: async ({ signal, ...body }: MultiCommitDraftRequest & { signal: AbortSignal }) =>
-      multiCommitDraft.parse(
-        await api(gitTreeUrl(projectId, treeId) + '/commit-plan', {
-          method: 'POST',
-          body,
-          signal,
-        }),
-      ),
+      await api(gitTreeUrl(projectId, treeId) + '/commit-plan', {
+        method: 'POST',
+        body,
+        signal,
+        schema: multiCommitDraft,
+      }),
   });
 }

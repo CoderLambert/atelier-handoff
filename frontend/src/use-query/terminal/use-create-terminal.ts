@@ -23,9 +23,11 @@ export function useCreateTerminal() {
       sessionId: string;
       request: TerminalCreateRequest;
     }) => {
-      const result = terminalCreateResponseSchema.parse(
-        await api(terminalSessionUrl(sessionId), { method: 'POST', body: request }),
-      );
+      const result = await api(terminalSessionUrl(sessionId), {
+        method: 'POST',
+        body: request,
+        schema: terminalCreateResponseSchema,
+      });
       if (
         result.terminal.runtimeId !== request.runtimeId ||
         result.terminal.sessionId !== sessionId ||

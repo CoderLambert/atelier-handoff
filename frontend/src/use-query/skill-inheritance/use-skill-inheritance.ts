@@ -15,7 +15,7 @@ export function useSkillInheritance(scope: SkillInheritanceScope, enabled = true
   return useQuery({
     queryKey: skillInheritanceKeys.view(scope),
     queryFn: async ({ signal }) =>
-      skillInheritanceViewSchema.parse(await api(skillInheritanceEndpoint(scope), { signal })),
+      await api(skillInheritanceEndpoint(scope), { signal, schema: skillInheritanceViewSchema }),
     enabled,
     staleTime: 0,
     retry: false,

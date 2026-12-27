@@ -13,12 +13,11 @@ export function useRecoverMultiCommit(projectId: string, treeId: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: async (operationId: string) =>
-      multiCommitReceipt.parse(
-        await api(gitTreeUrl(projectId, treeId) + '/commit-plan-recover', {
-          method: 'POST',
-          body: { operationId },
-        }),
-      ),
+      await api(gitTreeUrl(projectId, treeId) + '/commit-plan-recover', {
+        method: 'POST',
+        body: { operationId },
+        schema: multiCommitReceipt,
+      }),
     onSettled: () => {
       void client.invalidateQueries({ queryKey: pendingMultiCommitKey(projectId, treeId) });
       void client.invalidateQueries({ queryKey: gitKeys.overview(projectId) });

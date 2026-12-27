@@ -1,0 +1,296 @@
+/**
+ * @file 封装会话输入器的状态、引用、能力派生、附件上传、命令解析、快捷键与提交控制器。
+ * @implementation 从 composer.tsx 抽离，使主组件聚焦于声明式布局与子组件组装。
+ * @updated 2026-12-27T04:10:00-06:00
+ */
+import { useCallback, useId, useRef, useState } from 'react';
+import { useUiTranslation } from '@/i18n';
+import { useSessionSkills, type ExtensionPickerHandle } from '@features/extensions';
+import type { SessionSkillScope } from '@/use-query/skill-inheritance/keys';
+import { useTextEnhancement } from '@features/text-enhancement';
+import { selectContextUsage } from '../context/usage-model';
+import { useComposerCommandInput } from '../hooks/use-composer-command-input';
+import { usePluginSlashCommands } from '../commands/plugin-commands';
+import { useComposerAttachments } from '../hooks/use-composer-attachments';
+import { useComposerKeymap } from '../use-composer-keymap';
+import type { ComposerEditorHandle } from '../editor';
+import { useComposerAdvisorSlot } from './advisor-controls';
+import {
+  computeComposerSendability,
+  deriveComposerCapabilities,
+  type ComposerProps,
+} from './capabilities';
+import { composerErrorText, type ComposerError } from './errors';
+import { hasComposerInstruction } from './policy';
+import { appendVoiceTranscript, useComposerDraftSync } from './use-composer-draft-sync';
+import { useComposerSubmit } from './use-composer-submit';
+
+export function useComposerController(props: ComposerProps) {
+  const {
+    snapshot,
+    newSession = false,
+    sideChatMode,
+    draft,
+    commands,
+    inputRef: externalInputRef,
+    defaultModel,
+    nativeExecution = false,
+    onModeChange,
+    onDraftChange,
+    getDraft,
+    subscribeDraft,
+    onSend,
+    stopPendingRunId,
+    submitting,
+  } = props;
+  const { t } = useUiTranslation('chat');
+  const inputId = useId();
+  const scopedId = (id: string) => (sideChatMode ? `${id}-${inputId}` : id);
+  const [input, setInput] = useState<ComposerEditorHandle | null>(null);
+  const bindInput = useCallback(
+    (element: ComposerEditorHandle | null) => {
+      if (externalInputRef) externalInputRef.current = element;
+      setInput(element);
+    },
+    [externalInputRef],
+  );
+  const pickerKeyHandlerRef = useRef<ExtensionPickerHandle>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const commandLauncher = useRef<HTMLButtonElement>(null);
+  const commandMenuId = useId();
+  const [commandMenuOpen, setCommandMenuOpen] = useState(false);
+  const closeCommandMenu = useCallback(() => setCommandMenuOpen(false), []);
+  const sendLock = useRef(false);
+  const [contextOpen, setContextOpen] = useState(false);
+  const [error, setError] = useState<ComposerError>();
+  const [voiceError, setVoiceError] = useState('');
+  const errorText = composerErrorText(error, t);
+  const sessionId = snapshot.session.id;
+  const agent = snapshot.agent;
+  const caps = deriveComposerCapabilities({
+    snapshot,
+    draft,
+    nativeExecution,
+    sideChatMode,
+    commands,
+    submitting,
+    stopPendingRunId,
+  });
+  const projectId = snapshot.project?.id ?? '';
+  const advisorSlot = useComposerAdvisorSlot({
+    projectId,
+    workspaceFree: caps.workspaceFree,
+    archived: caps.archived,
+    submitting,
+    boundAgent: Boolean(snapshot.session.agentRevisionId),
+    mode: caps.mode,
+    advisorId: draft.advisorId,
+    onAdvisorChange: (advisorId) => onDraftChange((previous) => ({ ...previous, advisorId })),
+    onSwitchControlled: () => onModeChange('edit'),
+    onClearText: () =>
+      onDraftChange((previous) => ({ ...previous, text: '', composerReferences: undefined })),
+  });
+  const skillScope: SessionSkillScope = newSession
+    ? { type: 'draft', projectId, mode: caps.skillMode }
+    : { type: 'session', projectId, sessionId, mode: caps.skillMode };
+  const sessionSkills = useSessionSkills({
+    scope: skillScope,
+    selections: draft.extensionSelections,
+    disabled: caps.skillsDisabled,
+    onDraftChange,
+  });
+  const sendLabel = caps.planningNext
+    ? t('commands.startPlan')
+    : caps.queueing
+      ? t('composer.queue')
+      : t('composer.sendTask');
+  const attachments = useComposerAttachments({
+    sessionId,
+    newSession,
+    draft,
+    attachments: snapshot.attachments,
+    activeModel: draft.model ?? defaultModel,
+    onDraftChange,
+    attachmentsAllowed: caps.attachmentsAllowed,
+    imageOnly: caps.discussion,
+    archived: caps.archived,
+    submitting,
+    onNotice: (key) =>
+      setError({
+        type: 'notice',
+        key: key === 'composer.attachmentsDisabled' ? (caps.planAttachmentHint ?? key) : key,
+      }),
+    onError: (err) => setError({ type: 'attachment', error: err }),
+  });
+  const enhancement = useTextEnhancement({
+    target: sessionId,
+    kind: 'instruction',
+    getText: () => getDraft().text,
+    disabled: caps.archived || submitting,
+    onReplace(expected, text) {
+      if (sendLock.current || getDraft().text !== expected) return false;
+      onDraftChange((previous) => ({ ...previous, text, composerReferences: undefined }));
+      return true;
+    },
+  });
+  const commandInput = useComposerCommandInput(
+    () => getDraft().text,
+    Boolean(commands),
+    (text) => {
+      const references = input?.getReferences();
+      onDraftChange(
+        (previous) => ({
+          ...previous,
+          text,
+          composerReferences: references?.length ? references.slice(0, 128) : undefined,
+        }),
+        'typing',
+      );
+    },
+  );
+  const commandStatusId = scopedId('chat-composer-command-status');
+  const pluginCommands = usePluginSlashCommands({
+    projectId: snapshot.session.projectId,
+    sessionId,
+    disabled: caps.archived || submitting || caps.discussion || caps.workspaceFree,
+    input,
+    onDraftChange,
+    onCancelEnhancement: enhancement.cancel,
+  });
+  const uploadDisabled =
+    !caps.attachmentsAllowed ||
+    caps.archived ||
+    submitting ||
+    attachments.busy ||
+    draft.attachmentIds.length >= 20;
+  const editorDisabled = caps.archived || caps.planPending || (newSession && submitting);
+  const { dropAllowed, ...dragProps } = attachments.dragHandlers(commandInput.transient);
+  const { canSendMessage, canSend } = computeComposerSendability({
+    archived: caps.archived,
+    directoryAvailable: caps.directoryAvailable,
+    submitting,
+    planPending: caps.planPending,
+    busy: attachments.busy,
+    discussion: caps.discussion,
+    hasAgentIssues: Boolean(agent?.issues.length),
+    quoteTooLong: caps.quoteTooLong,
+    hasUnsupportedImageAttachment: attachments.hasUnsupportedImageAttachment,
+    planningNow: caps.planningNow,
+    planBlockedRun: caps.planBlockedRun,
+    planBlockedInput: caps.planBlockedInput,
+    transient: commandInput.transient,
+    command: commandInput.command,
+    commands,
+    hasInstruction: hasComposerInstruction(draft),
+  });
+  const exitCommandMode = () => {
+    if (caps.planPending) return;
+    commandInput.clear();
+    commands?.clearError();
+    input?.focus();
+  };
+  const submit = useComposerSubmit({
+    input,
+    commandInput,
+    commands,
+    canSendMessage,
+    nativeConflict: advisorSlot.nativeConflict,
+    pendingOperations: attachments.pendingOperations,
+    sendLock,
+    planPending: caps.planPending,
+    planningNext: caps.planningNext,
+    submitting,
+    getDraft,
+    cancelEnhancement: enhancement.cancel,
+    setError,
+    onSend,
+    handleAdvisorSlashSubmit: advisorSlot.handleSlashSubmit,
+    handlePluginSlashSubmit: pluginCommands.handleSubmit,
+  });
+  const keymap = useComposerKeymap({
+    insertRunId: caps.insertRunId,
+    disabled: editorDisabled,
+    consumeCompletion: (event) => {
+      // An exact bare /plan is a mode command, not a request to expand its completion.
+      if (event.key === 'Enter' && commandInput.command && !commandMenuOpen) return false;
+      return pickerKeyHandlerRef.current?.handleKeyDown(event) ?? false;
+    },
+    onEscape: commandInput.transient && !commandMenuOpen ? exitCommandMode : undefined,
+    onSubmit: (runId) => void submit(runId),
+  });
+  const launcherDisabled = !input || editorDisabled || submitting || keymap.composing;
+  function leaveTemporaryCommand() {
+    if (!commandInput.transient) return;
+    commandInput.clear();
+    commands?.clearError();
+  }
+  const openUpload = uploadDisabled
+    ? undefined
+    : () => {
+        leaveTemporaryCommand();
+        fileInput.current?.click();
+      };
+  useComposerDraftSync({
+    input,
+    temporaryText: commandInput.transient ? commandInput.text : null,
+    draft,
+    getDraft,
+    subscribeDraft,
+  });
+  const contextSample = selectContextUsage(
+    snapshot.runs,
+    snapshot.session.sdkSessionId,
+    caps.run?.id,
+    draft.model ?? defaultModel,
+  );
+  const handleVoiceTranscript = (transcript: string) => {
+    setVoiceError('');
+    enhancement.cancel();
+    leaveTemporaryCommand();
+    onDraftChange((prev) => ({ ...prev, text: appendVoiceTranscript(prev.text, transcript) }));
+    input?.focus();
+  };
+
+  return {
+    t,
+    scopedId,
+    input,
+    bindInput,
+    pickerKeyHandlerRef,
+    fileInput,
+    commandLauncher,
+    commandMenuId,
+    commandMenuOpen,
+    setCommandMenuOpen,
+    closeCommandMenu,
+    contextOpen,
+    setContextOpen,
+    voiceError,
+    setVoiceError,
+    errorText,
+    sessionId,
+    projectId,
+    caps,
+    advisorSlot,
+    skillScope,
+    sessionSkills,
+    sendLabel,
+    attachments,
+    enhancement,
+    commandInput,
+    commandStatusId,
+    pluginCommands,
+    editorDisabled,
+    dropAllowed,
+    dragProps,
+    canSend,
+    exitCommandMode,
+    submit,
+    keymap,
+    launcherDisabled,
+    leaveTemporaryCommand,
+    openUpload,
+    contextSample,
+    handleVoiceTranscript,
+  };
+}

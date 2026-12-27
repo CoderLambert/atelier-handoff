@@ -29,7 +29,7 @@ export function useChannelProjectSessions(projectId: string | null) {
       const items: z.infer<typeof pageSchema>['items'] = [];
       for (let offset = 0; ;) {
         const query = new URLSearchParams({ projectId, offset: String(offset), limit: '500' });
-        const page = pageSchema.parse(await api(`/api/sessions?${query}`, { signal }));
+        const page = await api(`/api/sessions?${query}`, { signal, schema: pageSchema });
         items.push(...page.items);
         if (page.nextOffset === null) return items;
         if (page.nextOffset <= offset) throw new Error('Invalid next session page offset.');
