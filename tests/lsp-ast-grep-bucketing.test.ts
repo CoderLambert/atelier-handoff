@@ -1,10 +1,10 @@
 /**
  * @file 验证 ast-grep 内置 LSP 钩子、多源诊断分桶、dry-run 虚拟路径过滤、客户端分桶合并与 AST 规则目录接口。
  * @implementation 覆盖 BUILTIN_LSP_EXTENSIONS 注册、astGrepLspHook 动态 -c 注入与 fail-open、LspManager 全项目分桶查询与 dryrun 过滤、mergeFileDiagnostics/buildMergedProjectDiagnostics 与 GET /api/projects/:id/ast-rules。
- * @updated 2026-12-27T09:53:00-08:00
+ * @updated 2026-12-27T10:04:00-08:00
  */
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -237,7 +237,7 @@ test('astGrepLspHook injects -c for .atelier/ast-rules/sgconfig.yml and omits -c
 
     const missingBinaryHook = createAstGrepLspHook({
       resolveBinary: () => {
-        throw new AppError('AST_GREP_UNAVAILABLE', 'missing binary', 503);
+        throw new AppError('AST_RULES_BINARY_UNAVAILABLE', 'missing binary', 503);
       },
     });
     const specMissing = await missingBinaryHook.prepareSpawn!({
@@ -249,6 +249,23 @@ test('astGrepLspHook injects -c for .atelier/ast-rules/sgconfig.yml and omits -c
       runtime: {},
     });
     assert.equal(specMissing, null);
+
+    // Symlink or missing regular config file must skip spawning (return null).
+    const dirSymlink = await mkdtemp(join(tmpdir(), 'ast-grep-hook-symlink-'));
+    try {
+      await symlink(join(dirRoot, 'sgconfig.yml'), join(dirSymlink, 'sgconfig.yml'));
+      const specSymlink = await hook.prepareSpawn!({
+        manifest,
+        launchSpec: manifest.launchSpec,
+        root: dirSymlink,
+        projectRoot: dirSymlink,
+        candidateSpec: null,
+        runtime: {},
+      });
+      assert.equal(specSymlink, null);
+    } finally {
+      await rm(dirSymlink, { recursive: true, force: true });
+    }
   } finally {
     await rm(dirAtelier, { recursive: true, force: true });
     await rm(dirRoot, { recursive: true, force: true });
@@ -315,6 +332,14 @@ test('LspManager uses diagnosticBuckets for project-wide queries and ignores dry
       },
     ]);
     assert.equal(emitted.length, emittedCountBeforeDryRun);
+    await writeFile(
+      join(projectRoot, 'src', '.__atelier_ast_dryrun_12345.ts'),
+      'export const y = 2;\n',
+    );
+    const directDryRun = await manager.getDiagnostics('p1', {
+      path: 'src/.__atelier_ast_dryrun_12345.ts',
+    });
+    assert.equal(directDryRun.total, 0);
 
     const projectAll = await manager.getDiagnostics('p1');
     assert.equal(projectAll.total, 2);
@@ -477,5 +502,57 @@ test('GET /api/projects/:id/ast-rules returns validated catalog or 404/503', asy
   } finally {
     await rm(projectWithRules, { recursive: true, force: true });
     await rm(projectEmpty, { recursive: true, force: true });
+  }
+});
+
+test('GET /api/projects/:id/ast-rules rejects path-escaping ruleDirs with 400 and malformed YAML with 422', async () => {
+  const projectTraversal = await mkdtemp(join(tmpdir(), 'ast-rules-traversal-'));
+  const projectMalformed = await mkdtemp(join(tmpdir(), 'ast-rules-malformed-'));
+  const outsideDir = await mkdtemp(join(tmpdir(), 'ast-rules-outside-'));
+  try {
+    await writeFile(join(projectTraversal, 'sgconfig.yml'), `ruleDirs:\n  - ${outsideDir}\n`);
+    await writeFile(join(projectMalformed, 'sgconfig.yml'), 'ruleDirs:\n  - [unclosed\n');
+
+    const handler = createAstRulesRoutes({
+      resolveProjectRoot: (id) => {
+        if (id === 'p-traversal') return projectTraversal;
+        if (id === 'p-malformed') return projectMalformed;
+        return null;
+      },
+      isShuttingDown: () => false,
+    });
+
+    const invoke = async (projectId: string) => {
+      const mock = createMockResponse();
+      await handler({
+        req: {} as IncomingMessage,
+        res: mock.res,
+        url: new URL(`http://localhost/api/projects/${projectId}/ast-rules`),
+        parts: ['api', 'projects', projectId, 'ast-rules'],
+        method: 'GET',
+      });
+    };
+
+    await assert.rejects(
+      () => invoke('p-traversal'),
+      (err: unknown) => {
+        return (
+          err instanceof AppError && err.status === 400 && err.code === 'AST_RULES_CONFIG_INVALID'
+        );
+      },
+    );
+
+    await assert.rejects(
+      () => invoke('p-malformed'),
+      (err: unknown) => {
+        return (
+          err instanceof AppError && err.status === 422 && err.code === 'AST_RULES_CONFIG_INVALID'
+        );
+      },
+    );
+  } finally {
+    await rm(projectTraversal, { recursive: true, force: true });
+    await rm(projectMalformed, { recursive: true, force: true });
+    await rm(outsideDir, { recursive: true, force: true });
   }
 });

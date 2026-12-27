@@ -1,13 +1,13 @@
 /**
  * @file LSP 进程生命周期池与诊断分桶/外部只读根管理器。
  * @implementation 负责按 (projectId, serverId, nearestRoot) 复用与去重拉起客户端、断路器冷却、空闲回收定时器、代际 epoch 防并发竞态、配置热更新、启停同步及项目/全局释放。
- * @updated 2026-12-27T09:56:00-08:00
+ * @updated 2026-12-27T10:04:00-08:00
  */
 import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AppError } from '#shared/errors.js';
 import type { LspServerStatus } from '#shared/lsp/index.js';
-import { createDiagnosticsBucketStore } from '../aggregation.js';
+import { createDiagnosticsBucketStore, isAstDryRunVirtualPath } from '../aggregation.js';
 import {
   collectAllowedExternalReadRoots,
   createExternalReadRootRegistry,
@@ -207,14 +207,7 @@ export function createLspProcessLifecyclePool(
             : {}),
           onDiagnostics: (event) => {
             if (isStaleSpawn()) return;
-            if (
-              event.path
-                .replace(/\\/gu, '/')
-                .split('/')
-                .some((seg) => seg.startsWith('.__atelier_ast_dryrun_'))
-            ) {
-              return;
-            }
+            if (isAstDryRunVirtualPath(event.path)) return;
             const merged = diagnosticBuckets.setBucket(
               projectId,
               event.path,

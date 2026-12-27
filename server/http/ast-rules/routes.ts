@@ -1,7 +1,7 @@
 /**
  * @file 提供项目生效 AST 规则目录的只读 HTTP REST 路由。
- * @implementation 暴露 GET /api/projects/:id/ast-rules，统一校验停机状态与项目归属，委托 server/modules/ast-rules 的 loadAstRuleCatalog 返回经 Zod 校验的规则摘要列表。
- * @updated 2026-12-27T09:57:00-08:00
+ * @implementation 暴露 GET /api/projects/:id/ast-rules，统一校验停机状态与项目归属，委托 server/modules/ast-rules 的 loadAstRuleCatalog 返回经 Zod 校验的规则摘要列表，并将畸形配置/YAML 错误归一为 4xx AppError。
+ * @updated 2026-12-27T10:03:00-08:00
  */
 import { AppError } from '#shared/errors.js';
 import { loadAstRuleCatalog } from '#server/modules/ast-rules/index.js';
@@ -39,7 +39,16 @@ export function createAstRulesRoutes(deps: AstRulesRoutesDependencies): RouteHan
       throw new AppError('NOT_FOUND', `项目「${projectId}」不存在或已移除。`, 404);
     }
 
-    const payload = await loadAstRuleCatalog(projectId, projectRoot);
-    return json(res, payload);
+    try {
+      const payload = await loadAstRuleCatalog(projectId, projectRoot);
+      return json(res, payload);
+    } catch (error) {
+      if (error instanceof AppError) throw error;
+      throw new AppError(
+        'AST_RULES_CONFIG_INVALID',
+        '项目的 ast-grep 规则配置无效或无法解析。',
+        422,
+      );
+    }
   };
 }

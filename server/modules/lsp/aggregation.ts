@@ -1,7 +1,7 @@
 /**
  * @file 提供多 LSP 诊断按 serverId 分桶合并、双水位超时补全聚合与位置去重辅助逻辑。
  * @implementation 隔离多路聚合状态与超时熔断细节，保持 LspManager 主文件精简可读且无竞态泄漏。
- * @updated 2026-12-21T03:18:00-08:00
+ * @updated 2026-12-27T10:04:00-08:00
  */
 import type {
   LspCompletionList,
@@ -62,6 +62,15 @@ function mergeFileBuckets(
     }
   }
   return merged;
+}
+
+const AST_DRY_RUN_VIRTUAL_PREFIX = '.__atelier_ast_dryrun_';
+
+export function isAstDryRunVirtualPath(relPath: string): boolean {
+  return relPath
+    .replace(/\\/gu, '/')
+    .split('/')
+    .some((segment) => segment.startsWith(AST_DRY_RUN_VIRTUAL_PREFIX));
 }
 
 export function createDiagnosticsBucketStore(): DiagnosticsBucketStore {

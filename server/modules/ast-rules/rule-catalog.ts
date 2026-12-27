@@ -1,10 +1,10 @@
 /**
  * @file 解析 ast-grep YAML 规则目录并构建带元数据与多文档 -tsx 映射的规则索引。
- * @implementation 使用 yaml 包 parseAllDocuments 解析多文档规则，经 Zod 校验提取 fixStrategy 与 referenceFiles，补齐 ast-grep CLI/LSP 剥离 metadata 的缺口。
- * @updated 2026-12-27T08:56:00-08:00
+ * @implementation 使用 yaml 包 parseAllDocuments 解析多文档规则，经 Zod 校验提取 fixStrategy 与 referenceFiles，并强制校验 sgconfig 与 ruleDirs 真实路径不得越出允许根目录。
+ * @updated 2026-12-27T10:03:00-08:00
  */
-import { readdir, readFile } from 'node:fs/promises';
-import { dirname, extname, join, relative, resolve } from 'node:path';
+import { readdir, readFile, realpath } from 'node:fs/promises';
+import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { parse, parseAllDocuments } from 'yaml';
 import { z } from 'zod';
 import {
@@ -15,6 +15,7 @@ import {
   type AstRulesCatalogResponse,
   type AstRuleSummary,
 } from '#shared/ast-rules/types.js';
+import { AppError } from '#shared/errors.js';
 import { lspSeveritySchema } from '#shared/lsp/types.js';
 import { discoverAstRulesConfig, type DiscoverAstRulesConfigOptions } from './config-discovery.js';
 
@@ -37,8 +38,17 @@ export interface IndexedAstRuleDocument {
   readonly rawYaml: string;
 }
 
+export interface LoadIndexedAstRulesOptions {
+  readonly allowedRoot?: string;
+}
+
 export function normalizeCanonicalRuleId(ruleId: string): string {
   return ruleId.endsWith('-tsx') ? ruleId.slice(0, -4) : ruleId;
+}
+
+function isPathInsideRoot(candidateRealPath: string, rootRealPath: string): boolean {
+  const rel = relative(rootRealPath, candidateRealPath);
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
 }
 
 export function parseAstRuleYamlDocuments(
@@ -76,13 +86,15 @@ export function parseAstRuleYamlDocuments(
   return results;
 }
 
-async function collectYamlFiles(directory: string): Promise<string[]> {
+async function collectYamlFiles(directory: string, boundaryRoot: string): Promise<string[]> {
   const entries = await readdir(directory, { withFileTypes: true });
   const files: string[] = [];
   for (const entry of entries) {
+    if (entry.isSymbolicLink()) continue;
     const full = join(directory, entry.name);
+    if (!isPathInsideRoot(full, boundaryRoot)) continue;
     if (entry.isDirectory()) {
-      files.push(...(await collectYamlFiles(full)));
+      files.push(...(await collectYamlFiles(full, boundaryRoot)));
     } else if (entry.isFile()) {
       const ext = extname(entry.name).toLowerCase();
       if (ext === '.yml' || ext === '.yaml') {
@@ -95,17 +107,33 @@ async function collectYamlFiles(directory: string): Promise<string[]> {
 
 export async function loadIndexedAstRulesFromConfig(
   configPath: string,
+  options: LoadIndexedAstRulesOptions = {},
 ): Promise<IndexedAstRuleDocument[]> {
   const configDir = dirname(configPath);
-  const configRaw: unknown = parse(await readFile(configPath, 'utf8'));
+  const boundaryRoot = await realpath(options.allowedRoot ?? configDir);
+  const realConfigPath = await realpath(configPath);
+  if (!isPathInsideRoot(realConfigPath, boundaryRoot)) {
+    throw new AppError('AST_RULES_CONFIG_INVALID', 'AST 规则配置文件越出允许根目录。', 400);
+  }
+  const realConfigDir = dirname(realConfigPath);
+  const configRaw: unknown = parse(await readFile(realConfigPath, 'utf8'));
   const config = sgConfigSchema.parse(configRaw ?? {});
   const indexed: IndexedAstRuleDocument[] = [];
   for (const ruleDir of config.ruleDirs) {
-    const absDir = resolve(configDir, ruleDir);
-    const yamlFiles = await collectYamlFiles(absDir);
+    const absDir = resolve(realConfigDir, ruleDir);
+    let realDir: string;
+    try {
+      realDir = await realpath(absDir);
+    } catch {
+      throw new AppError('AST_RULES_CONFIG_INVALID', `规则目录不存在或无法访问：${ruleDir}`, 422);
+    }
+    if (!isPathInsideRoot(realDir, boundaryRoot)) {
+      throw new AppError('AST_RULES_CONFIG_INVALID', `规则目录越出允许根目录：${ruleDir}`, 400);
+    }
+    const yamlFiles = await collectYamlFiles(realDir, boundaryRoot);
     for (const filePath of yamlFiles) {
       const text = await readFile(filePath, 'utf8');
-      const relSource = relative(configDir, filePath).replaceAll('\\', '/');
+      const relSource = relative(realConfigDir, filePath).replaceAll('\\', '/');
       indexed.push(...parseAstRuleYamlDocuments(text, relSource));
     }
   }
@@ -127,7 +155,8 @@ export async function loadAstRuleCatalog(
   options: DiscoverAstRulesConfigOptions = {},
 ): Promise<AstRulesCatalogResponse> {
   const discovered = await discoverAstRulesConfig(projectRoot, options);
-  const indexed = await loadIndexedAstRulesFromConfig(discovered.configPath);
+  const allowedRoot = discovered.configSource === 'builtin' ? discovered.configDir : projectRoot;
+  const indexed = await loadIndexedAstRulesFromConfig(discovered.configPath, { allowedRoot });
   return astRulesCatalogResponseSchema.parse({
     projectId,
     configSource: discovered.configSource,

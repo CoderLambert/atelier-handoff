@@ -1,9 +1,10 @@
 /**
  * @file LSP 管理器诊断查询与多后端聚合调度器。
  * @implementation 负责按单文件或全项目聚合多后端诊断分桶结果、按严重级别过滤与分页截断。
- * @updated 2026-12-27T09:56:00-08:00
+ * @updated 2026-12-27T10:04:00-08:00
  */
 import type { LspDiagnostic, LspDiagnosticsListResponse } from '#shared/lsp/index.js';
+import { isAstDryRunVirtualPath } from '../aggregation.js';
 import type { LspManager } from '../types.js';
 import type { LspProcessLifecyclePool } from './process-lifecycle.js';
 import type { LspWorkspaceRouter } from './workspace-routing.js';
@@ -36,6 +37,15 @@ export function createLspDiagnosticsDispatcher(
         );
         normalizedPath = normalizedRelative;
         query.signal?.throwIfAborted();
+        if (isAstDryRunVirtualPath(normalizedRelative)) {
+          return {
+            projectId,
+            path: normalizedPath,
+            total: 0,
+            truncated: false,
+            diagnostics: [],
+          };
+        }
         const activeClients = await router.getOrSpawnClientsForPath(
           projectId,
           projectRoot,

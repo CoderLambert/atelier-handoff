@@ -1,7 +1,7 @@
 /**
  * @file 提供内置托管 ast-grep LSP 的正交启动钩子，复用单源二进制并动态注入配置文件路径。
- * @implementation 跳过默认系统 PATH 探测，仅通过 resolveBundledAstGrepBinary 解析随包分发的 ast-grep；在项目根缺失 sgconfig.yml/yaml 且存在 .atelier/ast-rules/sgconfig.yml 时自动附加 -c 参数，二进制不可用时 fail-open 返回 null。
- * @updated 2026-12-27T09:55:00-08:00
+ * @implementation 跳过默认系统 PATH 探测，仅通过 resolveBundledAstGrepBinary 解析随包分发的 ast-grep；在项目根存在常规 sgconfig.yml/yaml 时传 ['lsp']，仅存在常规 .atelier/ast-rules/sgconfig.yml 时附加 -c，缺失常规配置或二进制不可用时均 fail-open 返回 null。
+ * @updated 2026-12-27T10:03:00-08:00
  */
 import { lstat } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -23,7 +23,7 @@ async function isRegularFile(filePath: string): Promise<boolean> {
   }
 }
 
-async function resolveAstGrepLspArgs(root: string): Promise<readonly string[]> {
+async function resolveAstGrepLspArgs(root: string): Promise<readonly string[] | null> {
   const hasRootConfig =
     (await isRegularFile(join(root, 'sgconfig.yml'))) ||
     (await isRegularFile(join(root, 'sgconfig.yaml')));
@@ -33,7 +33,7 @@ async function resolveAstGrepLspArgs(root: string): Promise<readonly string[]> {
   if (await isRegularFile(join(root, ATELIER_AST_CONFIG_REL_PATH))) {
     return ['lsp', '-c', ATELIER_AST_CONFIG_REL_PATH];
   }
-  return ['lsp'];
+  return null;
 }
 
 export function createAstGrepLspHook(options: CreateAstGrepLspHookOptions = {}): LspAdapterHook {
@@ -42,6 +42,9 @@ export function createAstGrepLspHook(options: CreateAstGrepLspHookOptions = {}):
   return {
     replacesDefaultProbe: true,
     async prepareSpawn({ manifest, root }): Promise<LspServerSpawnSpec | null> {
+      const args = await resolveAstGrepLspArgs(root);
+      if (!args) return null;
+
       let binaryPath: string;
       try {
         binaryPath = resolveBinary();
@@ -50,7 +53,6 @@ export function createAstGrepLspHook(options: CreateAstGrepLspHookOptions = {}):
       }
       if (!binaryPath) return null;
 
-      const args = await resolveAstGrepLspArgs(root);
       return {
         serverId: manifest.lspServerId ?? 'ast-grep',
         backend: 'stdio',
