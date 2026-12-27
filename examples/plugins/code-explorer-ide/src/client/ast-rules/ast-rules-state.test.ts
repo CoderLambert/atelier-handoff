@@ -253,7 +253,7 @@ it('lineColToOffset clamps out-of-range column to end of target line for LF and 
   assert.equal(lineColToOffset(crlf, 2, 50), 8);
 });
 
-test('previewAstRule injects X-Atelier-Token from /api/bootstrap, retries on 403 TOKEN_REQUIRED, and surfaces nested error messages', async () => {
+it('previewAstRule injects X-Atelier-Token from /api/bootstrap, retries on 403 TOKEN_REQUIRED, and surfaces nested error messages', async () => {
   resetAstFixClientCsrfCache();
   const originalFetch = globalThis.fetch;
   let bootstrapCalls = 0;
