@@ -1,0 +1,266 @@
+/**
+ * @file examples/plugins/task-runner/src/client/styles/panes.css
+ * @implementation Task Runner 分段标签、任务列表与历史列表面板样式。
+ * @updated 2026-12-26
+ */
+
+/* ── Segmented Tabs (Console) ── */
+
+[data-plugin-id='community.task-runner'] .tr-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-sm, 6px);
+  background: var(--ui-muted, #eceef3);
+  border: 1px solid var(--ui-border, #e4e5e9);
+}
+
+[data-plugin-id='community.task-runner'] .tr-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border: 1px solid transparent;
+  border-radius: calc(var(--radius-sm, 6px) - 2px);
+  background: transparent;
+  color: var(--ui-muted-foreground, #595d66);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    border-color 120ms ease;
+}
+
+[data-plugin-id='community.task-runner'] .tr-tab-btn:hover {
+  color: var(--ui-foreground, #141518);
+  background: var(--ui-accent, #e9ebef);
+}
+
+[data-plugin-id='community.task-runner'] .tr-tab-btn[data-active='true'] {
+  background: var(--ui-card, #ffffff);
+  color: var(--ui-foreground, #141518);
+  border-color: var(--ui-border, #e4e5e9);
+  box-shadow: 0 1px 2px var(--ui-shadow, rgb(0 0 0 / 0.06));
+}
+
+/* ── Left Task / History Pane ── */
+
+[data-plugin-id='community.task-runner'] .tr-list-pane {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  border-right: 1px solid var(--ui-border, #e4e5e9);
+  padding-right: 10px;
+}
+
+[data-plugin-id='community.task-runner'] .tr-list-pane-drawer {
+  width: 268px;
+}
+
+[data-plugin-id='community.task-runner'] .tr-list-pane-console {
+  width: 300px;
+}
+
+[data-plugin-id='community.task-runner'] .tr-history-list {
+  gap: 4px;
+  overflow-y: auto;
+}
+
+[data-plugin-id='community.task-runner'] .tr-toolbar-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+[data-plugin-id='community.task-runner'] .tr-compact-input {
+  height: 26px !important;
+  font-size: 11.5px !important;
+  padding: 0 8px !important;
+  flex: 1;
+  min-width: 0;
+}
+
+[data-plugin-id='community.task-runner'] .tr-mono-input {
+  font-family: var(
+    --font-mono,
+    ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Monaco,
+    Consolas,
+    monospace
+  ) !important;
+}
+
+[data-plugin-id='community.task-runner'] .tr-icon-action {
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.task-runner'] .tr-source-filters {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-wrap: wrap;
+}
+
+[data-plugin-id='community.task-runner'] .tr-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ui-muted-foreground, #595d66);
+  font-size: 10.5px;
+  line-height: 1.5;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 110ms ease,
+    color 110ms ease,
+    border-color 110ms ease;
+}
+
+[data-plugin-id='community.task-runner'] .tr-filter-chip:hover {
+  background: var(--ui-accent, #e9ebef);
+  color: var(--ui-foreground, #141518);
+}
+
+[data-plugin-id='community.task-runner'] .tr-filter-chip[data-active='true'] {
+  background: var(--ui-selected, #e2e4ea);
+  color: var(--ui-foreground, #141518);
+  border-color: color-mix(in srgb, var(--ui-primary, #18181b) 28%, transparent);
+  font-weight: 500;
+}
+
+[data-plugin-id='community.task-runner'] .tr-scroll-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+[data-plugin-id='community.task-runner'] .tr-empty-hint {
+  font-size: 11.5px;
+  color: var(--ui-muted-foreground, #595d66);
+  padding: 8px 4px;
+}
+
+/* ── Task & History Rows ── */
+
+[data-plugin-id='community.task-runner'] .tr-task-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  padding: 4px 6px;
+  border-radius: var(--radius-sm, 6px);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  box-sizing: border-box;
+  transition: background-color 100ms ease;
+}
+
+[data-plugin-id='community.task-runner'] .tr-task-row:hover {
+  background: var(--ui-accent, #e9ebef);
+}
+
+[data-plugin-id='community.task-runner'] .tr-task-row:focus-visible {
+  outline: 1.5px solid var(--ui-primary, #18181b);
+  outline-offset: -1px;
+}
+
+[data-plugin-id='community.task-runner'] .tr-task-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+[data-plugin-id='community.task-runner'] .tr-row-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: calc(var(--radius-sm, 6px) - 1px);
+  background: transparent;
+  color: var(--ui-muted-foreground, #595d66);
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+  transition:
+    background-color 100ms ease,
+    color 100ms ease;
+}
+
+[data-plugin-id='community.task-runner'] .tr-row-icon-btn:hover {
+  background: var(--ui-selected, #e2e4ea);
+  color: var(--ui-foreground, #141518);
+}
+
+[data-plugin-id='community.task-runner'] .tr-play-btn {
+  color: var(--ui-primary, #18181b);
+}
+
+[data-plugin-id='community.task-runner'] .tr-history-row {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm, 6px);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 100ms ease,
+    border-color 100ms ease;
+}
+
+[data-plugin-id='community.task-runner'] .tr-history-row:hover {
+  background: var(--ui-accent, #e9ebef);
+}
+
+[data-plugin-id='community.task-runner'] .tr-history-row[data-active='true'] {
+  background: var(--ui-selected, #e2e4ea);
+  border-color: var(--ui-border, #e4e5e9);
+}
+
+[data-plugin-id='community.task-runner'] .tr-history-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+[data-plugin-id='community.task-runner'] .tr-history-name {
+  font-weight: 500;
+}
+
+[data-plugin-id='community.task-runner'] .tr-history-row-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 10.5px;
+  color: var(--ui-muted-foreground, #595d66);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+}

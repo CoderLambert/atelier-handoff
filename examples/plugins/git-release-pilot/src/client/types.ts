@@ -50,5 +50,6 @@ export interface WriteChangelogResult {
 export interface GitStatusBadgeInfo {
   readonly code: 'U' | 'D' | 'A' | 'R' | 'M';
   readonly label: string;
-  readonly toneClass: 'grp-pill-success' | 'grp-pill-destructive' | 'grp-pill-info' | 'grp-pill-warning';
+  readonly toneClass:
+    'grp-pill-success' | 'grp-pill-destructive' | 'grp-pill-info' | 'grp-pill-warning';
 }

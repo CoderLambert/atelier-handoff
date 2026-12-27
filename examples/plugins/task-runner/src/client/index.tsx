@@ -16,7 +16,11 @@ import type {
   PluginSurfaceRenderProps,
 } from '@atelier/plugin-sdk';
 import { CheckCircle2, Clock, Loader2, RefreshCw, Square, Terminal, XCircle } from 'lucide-react';
-import stylesText from './styles.css';
+import baseStylesText from './styles.css';
+import panesStylesText from './styles/panes.css';
+import outputStylesText from './styles/output.css';
+
+const stylesText = [baseStylesText, panesStylesText, outputStylesText].join('\n\n');
 import { HistoryListPane, OutputViewport, TaskListPane } from './components';
 import { createTaskStore, type TaskStoreController } from './store';
 import type { HostUiComponents, StatusTone } from './types';
