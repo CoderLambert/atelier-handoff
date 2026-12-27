@@ -5,7 +5,7 @@
  */
 import { spawn } from 'node:child_process';
 import { lstat, readFile, realpath } from 'node:fs/promises';
-import { extname, isAbsolute, resolve } from 'node:path';
+import { extname, isAbsolute, posix, resolve } from 'node:path';
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
 import {
@@ -177,7 +177,7 @@ function execAstGrep(
   return new Promise((resolvePromise) => {
     const child = spawn(binaryPath, args, {
       cwd: options.cwd,
-      stdio: ['pipe', 'pipe', 'pipe'],
+      stdio: ['pipe', 'pipe', 'ignore'],
       windowsHide: true,
     });
     const chunks: Buffer[] = [];
@@ -310,7 +310,9 @@ export async function scanFileWithAstGrep(
   if (result.timedOut) return [];
   if (result.exitCode !== 0 && result.exitCode !== 1) return [];
 
-  return buildMatchesFromJson(result.stdout, relativePath, sourceText, ruleMap);
+  return buildMatchesFromJson(result.stdout, relativePath, sourceText, ruleMap).filter(
+    (match) => !isPathIgnoredByRule(relativePath, ruleMap.get(match.ruleId)?.ignores ?? []),
+  );
 }
 
 export interface ScanStdinWithAstGrepOptions {
@@ -322,11 +324,27 @@ export interface ScanStdinWithAstGrepOptions {
   readonly configPath?: string;
 }
 
-function selectRulesForLanguage(
+function isPathIgnoredByRule(relativePath: string, ignores: readonly string[]): boolean {
+  for (const pattern of ignores) {
+    try {
+      if (posix.matchesGlob(relativePath, pattern)) return true;
+    } catch {
+      // Ignore malformed glob patterns from external workspace rules.
+    }
+  }
+  return false;
+}
+
+function selectRulesForTarget(
   indexed: readonly IndexedAstRuleDocument[],
   language: AstRuleLanguage,
+  relativePath: string,
 ): IndexedAstRuleDocument[] {
-  return indexed.filter((entry) => entry.summary.language === language);
+  return indexed.filter(
+    (entry) =>
+      entry.summary.language === language &&
+      !isPathIgnoredByRule(relativePath, entry.summary.ignores),
+  );
 }
 
 export async function scanStdinWithAstGrep(
@@ -344,7 +362,7 @@ export async function scanStdinWithAstGrep(
   const configPath =
     options.configPath ?? (await discoverAstRulesConfig(options.projectRoot)).configPath;
   const indexed = await loadIndexedAstRulesFromConfig(configPath);
-  const matchingRules = selectRulesForLanguage(indexed, language);
+  const matchingRules = selectRulesForTarget(indexed, language, relativePath);
   if (matchingRules.length === 0) return [];
 
   const ruleMap = new Map(matchingRules.map((entry) => [entry.summary.id, entry.summary]));

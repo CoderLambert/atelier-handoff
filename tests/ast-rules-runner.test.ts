@@ -366,3 +366,71 @@ rule:
     await rm(work, { recursive: true, force: true });
   }
 });
+
+test('scanStdinWithAstGrep and scanFileWithAstGrep honor rule ignores and do not deadlock on large stderr', async () => {
+  const work = await mkdtemp(join(tmpdir(), 'atelier-ast-ignores-'));
+  try {
+    // 1. Stdin honors documented baseline exception, scripts/**, and **/*.test.*
+    const ignoredBaseline = await scanStdinWithAstGrep({
+      projectRoot: work,
+      filePath: 'frontend/src/features/extensions/components.tsx',
+      content: 'export const X = () => <div dangerouslySetInnerHTML={{ __html: raw }} />;\n',
+    });
+    assert.deepEqual(ignoredBaseline, []);
+
+    const ignoredScript = await scanStdinWithAstGrep({
+      projectRoot: work,
+      filePath: 'scripts/tool.ts',
+      content: 'window.alert("cli");\nconsole.debug("trace");\n',
+    });
+    assert.deepEqual(ignoredScript, []);
+
+    const ignoredTest = await scanStdinWithAstGrep({
+      projectRoot: work,
+      filePath: 'src/sample.test.ts',
+      content: 'debugger;\n',
+    });
+    assert.deepEqual(ignoredTest, []);
+
+    // 2. File scan honors repo-root-relative ignores (scripts/**) even with builtin config
+    await mkdir(join(work, 'scripts'), { recursive: true });
+    await writeFile(join(work, 'scripts/tool.ts'), 'window.alert("cli");\n', 'utf8');
+    const fileIgnoredScript = await scanFileWithAstGrep({
+      projectRoot: work,
+      filePath: 'scripts/tool.ts',
+    });
+    assert.deepEqual(fileIgnoredScript, []);
+
+    // 3. Large stderr (>128 KB) must not deadlock child process before stdout is read
+    await mkdir(join(work, 'src'), { recursive: true });
+    await writeFile(join(work, 'src/loud.ts'), 'debugger;\n', 'utf8');
+    const loudBin = join(work, 'loud-ast-grep');
+    await writeFile(
+      loudBin,
+      [
+        '#!/usr/bin/env node',
+        'process.stderr.write("x".repeat(160 * 1024));',
+        'process.stdout.write(JSON.stringify([{',
+        '  ruleId: "no-debugger-statement",',
+        '  severity: "error",',
+        '  message: "Remove debugger",',
+        '  replacement: "",',
+        '  range: { start: { line: 0, column: 0 }, end: { line: 0, column: 9 } },',
+        '}]));',
+        'process.exit(1);',
+      ].join('\n') + '\n',
+      'utf8',
+    );
+    await chmod(loudBin, 0o755);
+    const loudMatches = await scanFileWithAstGrep({
+      projectRoot: work,
+      filePath: 'src/loud.ts',
+      binaryPath: loudBin,
+      timeoutMs: 2_000,
+    });
+    assert.equal(loudMatches.length, 1);
+    assert.equal(loudMatches[0]?.ruleId, 'no-debugger-statement');
+  } finally {
+    await rm(work, { recursive: true, force: true });
+  }
+});
