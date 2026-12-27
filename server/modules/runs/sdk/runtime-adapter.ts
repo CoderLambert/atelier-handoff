@@ -60,6 +60,7 @@ export class ClaudeAgentSdkAdapter implements AgentRuntimeAdapter {
         ...(params.systemPrompt !== undefined ? { systemPrompt: params.systemPrompt } : {}),
         ...(params.nativeOptions ?? {}),
         hooks: params.hooks,
+        settingsDelivery: 'initialize',
         spawnClaudeCodeProcess: params.spawnClaudeCodeProcess,
       },
     });
