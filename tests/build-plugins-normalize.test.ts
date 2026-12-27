@@ -1,7 +1,7 @@
 /**
  * @file 验证插件 bundle 产物模块路径注释、esbuild __commonJS 路径键与换行符的跨环境规范化行为。
  * @implementation 覆盖 docs/decisions/2026-12-23-plugin-bundle-path-canonicalization.md 与 Wave 2 T05：基准外依赖注释与 __commonJS/__esm 路径属性键截断到首个 node_modules/ 段，CRLF 统一为 LF，仓库内路径与代码字符串逐字保留。
- * @updated 2026-12-25T18:35:00-08:00
+ * @updated 2026-12-27T04:26:00-06:00
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -127,4 +127,16 @@ test('multiple external dep comments in one bundle are all normalized', () => {
       'var c = 3;',
     ].join('\n'),
   );
+});
+
+test('minified single-line __commonJS and __esm wrapper keys are canonicalized', () => {
+  const input =
+    'var require_identity=__commonJS({"../../../tmp/atelier-deps/node_modules/yaml/dist/nodes/identity.js"(exports){"use strict"}}),' +
+    'require_ws=__commonJS({"../../vendor/node_modules/ws/lib/constants.js"(exports,module){module.exports={}}}),' +
+    'init_esm=__esm({"../../node_modules/.pnpm/yaml@2.8.3/node_modules/yaml/dist/index.js"(){return}});';
+  const expected =
+    'var require_identity=__commonJS({"node_modules/yaml/dist/nodes/identity.js"(exports){"use strict"}}),' +
+    'require_ws=__commonJS({"node_modules/ws/lib/constants.js"(exports,module){module.exports={}}}),' +
+    'init_esm=__esm({"node_modules/.pnpm/yaml@2.8.3/node_modules/yaml/dist/index.js"(){return}});';
+  assert.equal(canonicalizeBundleModuleComments(input), expected);
 });
