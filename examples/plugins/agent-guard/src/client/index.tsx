@@ -7,7 +7,11 @@ import type {
   PluginSurfaceRenderProps,
 } from '@atelier/plugin-sdk';
 import { ShieldAlert, Terminal } from 'lucide-react';
-import stylesText from './styles.css';
+import baseStylesText from './styles.css';
+import controlsStylesText from './styles/controls.css';
+import auditStylesText from './styles/audit.css';
+
+const stylesText = [baseStylesText, controlsStylesText, auditStylesText].join('\n\n');
 import { AuditConsoleSurface, ModeIcon, type AuditConsoleActions } from './AuditConsoleSurface';
 import {
   isGuardMode,

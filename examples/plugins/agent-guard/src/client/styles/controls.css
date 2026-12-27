@@ -1,0 +1,281 @@
+/**
+ * @file examples/plugins/agent-guard/src/client/styles/controls.css
+ * @implementation Agent Guard 分段控件、策略卡片与严重级别徽章样式。
+ * @updated 2026-12-26
+ */
+
+/* ── Segmented Controls ── */
+[data-plugin-id='community.agent-guard'] .ag-segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 7px;
+  background: var(--ag-muted);
+  border: 1px solid var(--ag-border);
+}
+
+[data-plugin-id='community.agent-guard'] .ag-seg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ag-muted-fg);
+  border-radius: calc(var(--ag-radius) - 1px);
+  padding: 4px 9px;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.35;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+[data-plugin-id='community.agent-guard'] .ag-seg-btn:hover {
+  background: var(--ag-accent);
+  color: var(--ag-fg);
+}
+
+[data-plugin-id='community.agent-guard'] .ag-seg-btn[data-active='true'] {
+  background: var(--ag-selected);
+  color: var(--ag-fg);
+  border-color: color-mix(in srgb, var(--ag-primary) 28%, transparent);
+  font-weight: 600;
+}
+
+[data-plugin-id='community.agent-guard'] .ag-seg-btn[data-active='true'][data-mode='strict'] {
+  background: color-mix(in srgb, var(--ag-destructive) 12%, transparent);
+  border-color: color-mix(in srgb, var(--ag-destructive) 30%, transparent);
+  color: var(--ag-destructive);
+}
+
+[data-plugin-id='community.agent-guard'] .ag-seg-btn[data-active='true'][data-mode='standard'] {
+  background: color-mix(in srgb, var(--ag-success) 12%, transparent);
+  border-color: color-mix(in srgb, var(--ag-success) 30%, transparent);
+  color: var(--ag-success);
+}
+
+[data-plugin-id='community.agent-guard'] .ag-seg-btn[data-active='true'][data-mode='observe'] {
+  background: color-mix(in srgb, var(--ag-warning) 12%, transparent);
+  border-color: color-mix(in srgb, var(--ag-warning) 30%, transparent);
+  color: var(--ag-warning);
+}
+
+/* ── Cards & Sections ── */
+[data-plugin-id='community.agent-guard'] .ag-card {
+  border: 1px solid var(--ag-border);
+  border-radius: 8px;
+  background: var(--ag-card);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+[data-plugin-id='community.agent-guard'] .ag-card-flush {
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+
+[data-plugin-id='community.agent-guard'] .ag-mode-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+[data-plugin-id='community.agent-guard'] .ag-section-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ag-fg);
+}
+
+[data-plugin-id='community.agent-guard'] .ag-section-desc {
+  font-size: 11.5px;
+  color: var(--ag-muted-fg);
+  margin-top: 2px;
+  line-height: 1.45;
+}
+
+[data-plugin-id='community.agent-guard'] .ag-rules-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+[data-plugin-id='community.agent-guard'] .ag-rules-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+[data-plugin-id='community.agent-guard'] .ag-eyebrow {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ag-muted-fg);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+[data-plugin-id='community.agent-guard'] .ag-rules-hint {
+  font-size: 11px;
+  color: var(--ag-muted-fg);
+}
+
+[data-plugin-id='community.agent-guard'] .ag-rules-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 10px;
+}
+
+[data-plugin-id='community.agent-guard'] .ag-rule-card {
+  gap: 8px;
+  transition: opacity 120ms ease;
+}
+
+[data-plugin-id='community.agent-guard'] .ag-rule-card[data-inactive='true'] {
+  opacity: 0.65;
+}
+
+[data-plugin-id='community.agent-guard'] .ag-rule-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+[data-plugin-id='community.agent-guard'] .ag-rule-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+[data-plugin-id='community.agent-guard'] .ag-rule-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+[data-plugin-id='community.agent-guard'] .ag-rule-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ag-fg);
+}
+
+[data-plugin-id='community.agent-guard'] .ag-rule-desc {
+  font-size: 11.5px;
+  color: var(--ag-muted-fg);
+  margin-top: 4px;
+  line-height: 1.45;
+}
+
+[data-plugin-id='community.agent-guard'] .ag-rule-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--ag-border);
+  font-size: 11px;
+  font-family: var(--ag-font-mono);
+  color: var(--ag-muted-fg);
+}
+
+[data-plugin-id='community.agent-guard'] .ag-rule-pattern {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-plugin-id='community.agent-guard'] .ag-rule-id {
+  flex-shrink: 0;
+  opacity: 0.8;
+}
+
+/* ── Badges ── */
+[data-plugin-id='community.agent-guard'] .ag-mode-badge[data-mode='strict'] {
+  color: var(--ag-destructive);
+  background: color-mix(in srgb, var(--ag-destructive) 12%, transparent);
+  border-color: color-mix(in srgb, var(--ag-destructive) 30%, transparent);
+}
+
+[data-plugin-id='community.agent-guard'] .ag-mode-badge[data-mode='standard'] {
+  color: var(--ag-success);
+  background: color-mix(in srgb, var(--ag-success) 12%, transparent);
+  border-color: color-mix(in srgb, var(--ag-success) 30%, transparent);
+}
+
+[data-plugin-id='community.agent-guard'] .ag-mode-badge[data-mode='observe'] {
+  color: var(--ag-warning);
+  background: color-mix(in srgb, var(--ag-warning) 12%, transparent);
+  border-color: color-mix(in srgb, var(--ag-warning) 30%, transparent);
+}
+
+[data-plugin-id='community.agent-guard'] .ag-severity-badge[data-severity='critical'] {
+  color: var(--ag-destructive);
+  background: color-mix(in srgb, var(--ag-destructive) 12%, transparent);
+  border-color: transparent;
+}
+
+[data-plugin-id='community.agent-guard'] .ag-severity-badge[data-severity='high'] {
+  color: var(--ag-warning);
+  background: color-mix(in srgb, var(--ag-warning) 12%, transparent);
+  border-color: transparent;
+}
+
+[data-plugin-id='community.agent-guard'] .ag-severity-badge[data-severity='medium'],
+[data-plugin-id='community.agent-guard'] .ag-severity-badge[data-severity='low'] {
+  color: var(--ag-info);
+  background: color-mix(in srgb, var(--ag-info) 12%, transparent);
+  border-color: transparent;
+}
+
+[data-plugin-id='community.agent-guard'] .ag-count-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  padding: 0 5px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.5;
+  background: var(--ag-accent);
+  color: var(--ag-muted-fg);
+}
+
+[data-plugin-id='community.agent-guard'] .ag-count-pill[data-alert='true'] {
+  background: color-mix(in srgb, var(--ag-destructive) 14%, transparent);
+  color: var(--ag-destructive);
+}
+
+[data-plugin-id='community.agent-guard'] .ag-status-badge[data-status='blocked'] {
+  color: var(--ag-destructive);
+  background: color-mix(in srgb, var(--ag-destructive) 14%, transparent);
+  border-color: transparent;
+}
+
+[data-plugin-id='community.agent-guard'] .ag-status-badge[data-status='observed'] {
+  color: var(--ag-warning);
+  background: color-mix(in srgb, var(--ag-warning) 14%, transparent);
+  border-color: transparent;
+}
+
+[data-plugin-id='community.agent-guard'] .ag-status-badge[data-status='allowed'] {
+  color: var(--ag-success);
+  background: color-mix(in srgb, var(--ag-success) 14%, transparent);
+  border-color: transparent;
+}
+
+[data-plugin-id='community.agent-guard'] .ag-rule-chip {
+  font-family: var(--ag-font-mono);
+  margin-right: 6px;
+}

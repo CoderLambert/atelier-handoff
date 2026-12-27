@@ -1,0 +1,158 @@
+/**
+ * @file examples/plugins/project-memory/src/client/styles/cards.css
+ * @implementation Project Memory 卡片内容、空状态、紧凑按钮与动画样式。
+ * @updated 2026-12-26
+ */
+
+/* ── Card Internals ── */
+[data-plugin-id='community.project-memory'] .pm-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+[data-plugin-id='community.project-memory'] .pm-card-heading {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+[data-plugin-id='community.project-memory'] .pm-card-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--pm-fg);
+  word-break: break-word;
+}
+
+[data-plugin-id='community.project-memory'] .pm-pinned-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 10.5px;
+  color: var(--pm-primary);
+  font-weight: 500;
+}
+
+[data-plugin-id='community.project-memory'] .pm-card-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.project-memory'] .pm-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  background: transparent;
+  color: var(--pm-muted);
+  border-radius: 5px;
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+[data-plugin-id='community.project-memory'] .pm-icon-btn:hover {
+  background: var(--pm-hover);
+  color: var(--pm-fg);
+}
+
+[data-plugin-id='community.project-memory'] .pm-icon-btn-danger:hover {
+  background: color-mix(in srgb, var(--pm-danger) 12%, transparent);
+  color: var(--pm-danger);
+}
+
+[data-plugin-id='community.project-memory'] .pm-card-content {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--pm-fg);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+[data-plugin-id='community.project-memory'] .pm-code-block {
+  margin: 0;
+  padding: 7px 10px;
+  border-radius: var(--pm-radius);
+  background: var(--pm-surface);
+  border: 1px solid var(--pm-border);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--pm-fg);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+[data-plugin-id='community.project-memory'] .pm-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+
+[data-plugin-id='community.project-memory'] .pm-tags-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+[data-plugin-id='community.project-memory'] .pm-updated-at {
+  font-size: 10.5px;
+  color: var(--pm-muted);
+}
+
+/* ── Empty State ── */
+[data-plugin-id='community.project-memory'] .pm-empty-state {
+  padding: 32px 16px;
+  text-align: center;
+  color: var(--pm-muted);
+  font-size: 12.5px;
+  border: 1px dashed var(--pm-border);
+  border-radius: calc(var(--pm-radius) + 2px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  background: var(--pm-card);
+}
+
+/* ── Compact Host Button Overrides ── */
+[data-plugin-id='community.project-memory'] .pm-btn-xs {
+  height: 22px;
+  padding: 0 7px;
+  font-size: 11px;
+  gap: 4px;
+}
+
+[data-plugin-id='community.project-memory'] .pm-btn-sm {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 11.5px;
+  gap: 5px;
+}
+
+[data-plugin-id='community.project-memory'] .pm-spin {
+  animation: pm-spin-anim 900ms linear infinite;
+}
+
+@keyframes pm-spin-anim {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}

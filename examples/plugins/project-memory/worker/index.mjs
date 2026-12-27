@@ -126,14 +126,20 @@ function createWorkerHostBridge(options) {
   return bridge2;
 }
 
-// examples/plugins/project-memory/src/worker/index.ts
+// examples/plugins/project-memory/src/worker/types.ts
 var PLUGIN_ID = "community.project-memory";
 var STORE_DIR = ".atelier";
 var STORE_PATH = ".atelier/project-memory.json";
 var EXPORT_DIR = "docs";
 var EXPORT_PATH = "docs/PROJECT_MEMORY.md";
 var MAX_PROMPT_CONTEXT_CHARS = 1800;
-var VALID_CATEGORIES = ["rule", "adr", "pitfall", "command", "note"];
+var VALID_CATEGORIES = [
+  "rule",
+  "adr",
+  "pitfall",
+  "command",
+  "note"
+];
 var CATEGORY_SET = new Set(VALID_CATEGORIES);
 var CATEGORY_PRIORITY = {
   rule: 0,
@@ -190,6 +196,15 @@ var STOPWORDS = /* @__PURE__ */ new Set([
   "could",
   "would"
 ]);
+function isRecord(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+function getErrorMessage(error) {
+  if (error instanceof Error) return error.message;
+  return String(error);
+}
+
+// examples/plugins/project-memory/src/worker/store.ts
 var bridge = createWorkerHostBridge({ idPrefix: "pm-hc" });
 var storeLoaded = false;
 var storageMode = "fs";
@@ -198,12 +213,11 @@ var store = {
   autoInject: true,
   items: []
 };
-function isRecord(value) {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
+function getStore() {
+  return store;
 }
-function getErrorMessage(error) {
-  if (error instanceof Error) return error.message;
-  return String(error);
+function getStorageMode() {
+  return storageMode;
 }
 function createId() {
   return `mem_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
@@ -345,99 +359,22 @@ function upsertMemory(input) {
   store.items = sortItems(store.items);
   return { item: nextItem, updated: existingIndex >= 0 };
 }
-function tokenizeQuery(text) {
-  return String(text || "").toLowerCase().split(/[^a-z0-9_./-]+/u).map((t) => t.trim()).filter((t) => t.length >= 2);
-}
-function searchMemories(items, options = {}) {
-  const categoryFilter = typeof options.category === "string" && CATEGORY_SET.has(options.category.trim().toLowerCase()) ? options.category.trim().toLowerCase() : "";
-  const rawQuery = typeof options.query === "string" ? options.query.trim() : "";
-  const terms = tokenizeQuery(rawQuery);
-  const pool = categoryFilter ? items.filter((item) => item.category === categoryFilter) : [...items];
-  if (terms.length === 0) {
-    return sortItems(pool);
-  }
-  const scored = [];
-  for (const item of pool) {
-    const titleLower = item.title.toLowerCase();
-    const contentLower = item.content.toLowerCase();
-    const tagsLower = item.tags.map((t) => t.toLowerCase());
-    let score = 0;
-    for (const term of terms) {
-      if (titleLower.includes(term)) score += 5;
-      if (tagsLower.includes(term)) score += 4;
-      else if (tagsLower.some((t) => t.includes(term))) score += 2;
-      if (contentLower.includes(term)) score += 2;
-      if (item.category === term) score += 2;
-    }
-    if (score > 0) {
-      if (item.pinned) score += 1;
-      scored.push({ item, score });
-    }
-  }
-  scored.sort((a, b) => {
-    if (b.score !== a.score) return b.score - a.score;
-    return String(b.item.updatedAt || "").localeCompare(String(a.item.updatedAt || ""));
-  });
-  return scored.map((entry) => entry.item);
-}
-function formatPromptLine(item) {
-  const compactContent = item.content.replace(/\s+/gu, " ").trim();
-  const tagSuffix = item.tags.length > 0 ? ` [${item.tags.join(", ")}]` : "";
-  return `- [${item.category.toUpperCase()}] ${item.title}: ${compactContent}${tagSuffix}`;
-}
-function buildPromptContext(inputText) {
-  if (!store.autoInject || store.items.length === 0) {
-    return "";
-  }
-  const pinned = store.items.filter((item) => item.pinned).sort((a, b) => {
-    const pa = CATEGORY_PRIORITY[a.category] ?? 9;
-    const pb = CATEGORY_PRIORITY[b.category] ?? 9;
-    if (pa !== pb) return pa - pb;
-    return String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""));
-  });
-  const pinnedIds = new Set(pinned.map((item) => item.id));
-  const keywords = tokenizeQuery(inputText).filter(
-    (token) => token.length >= 3 && !STOPWORDS.has(token)
-  );
-  let relevant = [];
-  if (keywords.length > 0) {
-    const unpinned = store.items.filter((item) => !pinnedIds.has(item.id));
-    relevant = searchMemories(unpinned, { query: keywords.slice(0, 12).join(" ") }).slice(0, 6);
-  }
-  const ordered = [...pinned, ...relevant];
-  if (ordered.length === 0) return "";
-  const header = "[Project Memory]";
-  const lines = [header];
-  let totalChars = header.length;
-  for (const item of ordered) {
-    const line = formatPromptLine(item);
-    const needed = line.length + 1;
-    if (totalChars + needed > MAX_PROMPT_CONTEXT_CHARS) {
-      const remaining = MAX_PROMPT_CONTEXT_CHARS - totalChars - 1;
-      if (remaining > 48) {
-        lines.push(`${line.slice(0, remaining - 3).trimEnd()}...`);
-      }
-      break;
-    }
-    lines.push(line);
-    totalChars += needed;
-  }
-  return lines.length > 1 ? lines.join("\n") : "";
-}
+
+// examples/plugins/project-memory/src/worker/markdown.ts
 function renderMarkdownDocument() {
   const lines = [
     "# Project Memory",
     "",
     `> Auto-generated by Atelier Project Memory on ${(/* @__PURE__ */ new Date()).toISOString()}.`,
-    `> Total entries: ${store.items.length} \xB7 Pinned: ${store.items.filter((i) => i.pinned).length} \xB7 Auto-Inject: ${store.autoInject ? "Enabled" : "Disabled"}`,
+    `> Total entries: ${getStore().items.length} \xB7 Pinned: ${getStore().items.filter((i) => i.pinned).length} \xB7 Auto-Inject: ${getStore().autoInject ? "Enabled" : "Disabled"}`,
     ""
   ];
-  if (store.items.length === 0) {
+  if (getStore().items.length === 0) {
     lines.push("_No project memories recorded yet._", "");
     return lines.join("\n");
   }
   for (const category of VALID_CATEGORIES) {
-    const group = store.items.filter((item) => item.category === category);
+    const group = getStore().items.filter((item) => item.category === category);
     if (group.length === 0) continue;
     lines.push(`## ${CATEGORY_TITLES[category]}`, "");
     for (const item of group) {
@@ -488,6 +425,89 @@ function parseRememberCommandArgs(rawArgs) {
   }
   return { title, content, category, pinned, tags };
 }
+
+// examples/plugins/project-memory/src/worker/search.ts
+function tokenizeQuery(text) {
+  return String(text || "").toLowerCase().split(/[^a-z0-9_./-]+/u).map((t) => t.trim()).filter((t) => t.length >= 2);
+}
+function searchMemories(items, options = {}) {
+  const categoryFilter = typeof options.category === "string" && CATEGORY_SET.has(options.category.trim().toLowerCase()) ? options.category.trim().toLowerCase() : "";
+  const rawQuery = typeof options.query === "string" ? options.query.trim() : "";
+  const terms = tokenizeQuery(rawQuery);
+  const pool = categoryFilter ? items.filter((item) => item.category === categoryFilter) : [...items];
+  if (terms.length === 0) {
+    return sortItems(pool);
+  }
+  const scored = [];
+  for (const item of pool) {
+    const titleLower = item.title.toLowerCase();
+    const contentLower = item.content.toLowerCase();
+    const tagsLower = item.tags.map((t) => t.toLowerCase());
+    let score = 0;
+    for (const term of terms) {
+      if (titleLower.includes(term)) score += 5;
+      if (tagsLower.includes(term)) score += 4;
+      else if (tagsLower.some((t) => t.includes(term))) score += 2;
+      if (contentLower.includes(term)) score += 2;
+      if (item.category === term) score += 2;
+    }
+    if (score > 0) {
+      if (item.pinned) score += 1;
+      scored.push({ item, score });
+    }
+  }
+  scored.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    return String(b.item.updatedAt || "").localeCompare(String(a.item.updatedAt || ""));
+  });
+  return scored.map((entry) => entry.item);
+}
+function formatPromptLine(item) {
+  const compactContent = item.content.replace(/\s+/gu, " ").trim();
+  const tagSuffix = item.tags.length > 0 ? ` [${item.tags.join(", ")}]` : "";
+  return `- [${item.category.toUpperCase()}] ${item.title}: ${compactContent}${tagSuffix}`;
+}
+function buildPromptContext(inputText) {
+  if (!getStore().autoInject || getStore().items.length === 0) {
+    return "";
+  }
+  const pinned = getStore().items.filter((item) => item.pinned).sort((a, b) => {
+    const pa = CATEGORY_PRIORITY[a.category] ?? 9;
+    const pb = CATEGORY_PRIORITY[b.category] ?? 9;
+    if (pa !== pb) return pa - pb;
+    return String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""));
+  });
+  const pinnedIds = new Set(pinned.map((item) => item.id));
+  const keywords = tokenizeQuery(inputText).filter(
+    (token) => token.length >= 3 && !STOPWORDS.has(token)
+  );
+  let relevant = [];
+  if (keywords.length > 0) {
+    const unpinned = getStore().items.filter((item) => !pinnedIds.has(item.id));
+    relevant = searchMemories(unpinned, { query: keywords.slice(0, 12).join(" ") }).slice(0, 6);
+  }
+  const ordered = [...pinned, ...relevant];
+  if (ordered.length === 0) return "";
+  const header = "[Project Memory]";
+  const lines = [header];
+  let totalChars = header.length;
+  for (const item of ordered) {
+    const line = formatPromptLine(item);
+    const needed = line.length + 1;
+    if (totalChars + needed > MAX_PROMPT_CONTEXT_CHARS) {
+      const remaining = MAX_PROMPT_CONTEXT_CHARS - totalChars - 1;
+      if (remaining > 48) {
+        lines.push(`${line.slice(0, remaining - 3).trimEnd()}...`);
+      }
+      break;
+    }
+    lines.push(line);
+    totalChars += needed;
+  }
+  return lines.length > 1 ? lines.join("\n") : "";
+}
+
+// examples/plugins/project-memory/src/worker/rpc.ts
 async function handleRpc(method, params) {
   const input = isRecord(params) ? params : {};
   switch (method) {
@@ -497,7 +517,7 @@ async function handleRpc(method, params) {
     case "memory.list": {
       await ensureLoaded();
       const pinnedOnly = Boolean(input.pinnedOnly);
-      const items = pinnedOnly ? store.items.filter((item) => item.pinned) : store.items;
+      const items = pinnedOnly ? getStore().items.filter((item) => item.pinned) : getStore().items;
       return buildStateSummary(items);
     }
     case "memory.upsert": {
@@ -515,9 +535,9 @@ async function handleRpc(method, params) {
       await ensureLoaded();
       const id = typeof input.id === "string" ? input.id.trim() : "";
       if (!id) throw new Error('Parameter "id" is required.');
-      const before = store.items.length;
-      store.items = store.items.filter((item) => item.id !== id);
-      const deleted = store.items.length < before;
+      const before = getStore().items.length;
+      getStore().items = getStore().items.filter((item) => item.id !== id);
+      const deleted = getStore().items.length < before;
       if (deleted) {
         await persistStore();
       }
@@ -530,7 +550,7 @@ async function handleRpc(method, params) {
     }
     case "memory.setAutoInject": {
       await ensureLoaded();
-      store.autoInject = Boolean(input.enabled ?? input.autoInject);
+      getStore().autoInject = Boolean(input.enabled ?? input.autoInject);
       await persistStore();
       return {
         ok: true,
@@ -551,7 +571,7 @@ async function handleRpc(method, params) {
           ok: true,
           written: true,
           path: EXPORT_PATH,
-          count: store.items.length,
+          count: getStore().items.length,
           bytes
         };
       } catch (err) {
@@ -559,7 +579,7 @@ async function handleRpc(method, params) {
           ok: false,
           written: false,
           path: EXPORT_PATH,
-          count: store.items.length,
+          count: getStore().items.length,
           bytes,
           error: getErrorMessage(err),
           markdown
@@ -592,7 +612,7 @@ Tags: ${item.tags.map((t) => `#${t}`).join(" ")}` : ""}`,
         category = cat.toLowerCase();
         return "";
       }).trim();
-      const matches = searchMemories(store.items, {
+      const matches = searchMemories(getStore().items, {
         query: cleanedQuery,
         category
       });
@@ -620,35 +640,35 @@ Tags: ${item.tags.map((t) => `#${t}`).join(" ")}` : ""}`,
         ok: true,
         updated,
         item,
-        total: store.items.length,
-        storageMode
+        total: getStore().items.length,
+        storageMode: getStorageMode()
       };
     }
     case "tools.recall": {
       await ensureLoaded();
       const query = typeof input.query === "string" ? input.query.trim() : "";
       const category = typeof input.category === "string" ? input.category.trim().toLowerCase() : "";
-      const matches = searchMemories(store.items, { query, category });
+      const matches = searchMemories(getStore().items, { query, category });
       return {
         query,
         category: category || null,
         matches,
-        total: store.items.length
+        total: getStore().items.length
       };
     }
     case "tools.list": {
       await ensureLoaded();
       const pinnedOnly = Boolean(input.pinnedOnly);
-      const items = pinnedOnly ? store.items.filter((item) => item.pinned) : store.items;
+      const items = pinnedOnly ? getStore().items.filter((item) => item.pinned) : getStore().items;
       return buildStateSummary(items);
     }
     case "tools.forget": {
       await ensureLoaded();
       const id = typeof input.id === "string" ? input.id.trim() : "";
       if (!id) throw new Error('Parameter "id" is required.');
-      const before = store.items.length;
-      store.items = store.items.filter((item) => item.id !== id);
-      const deleted = store.items.length < before;
+      const before = getStore().items.length;
+      getStore().items = getStore().items.filter((item) => item.id !== id);
+      const deleted = getStore().items.length < before;
       if (deleted) {
         await persistStore();
       }
@@ -656,7 +676,7 @@ Tags: ${item.tags.map((t) => `#${t}`).join(" ")}` : ""}`,
         ok: true,
         deleted,
         id,
-        remaining: store.items.length
+        remaining: getStore().items.length
       };
     }
     case "hooks.beforePromptAssemble": {
@@ -673,6 +693,8 @@ Tags: ${item.tags.map((t) => `#${t}`).join(" ")}` : ""}`,
       throw new Error(`Unknown worker method: ${method}`);
   }
 }
+
+// examples/plugins/project-memory/src/worker/index.ts
 process.on("disconnect", () => {
   bridge.dispose("Worker IPC channel disconnected.");
 });

@@ -1,23 +1,10 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import type { AtelierHostSDK, PluginSurfaceRenderProps } from '@atelier/plugin-sdk';
-import {
-  AlertCircle,
-  BookOpen,
-  Brain,
-  Download,
-  Pencil,
-  Pin,
-  Plus,
-  RefreshCw,
-  Search,
-  Trash2,
-  X,
-} from 'lucide-react';
+import { AlertCircle, Brain, Download, Plus, RefreshCw, Search, X } from 'lucide-react';
+import { MemoryCardList } from './studio/MemoryCardList';
+import { MemoryForm } from './studio/MemoryForm';
 import {
   CATEGORIES,
-  CATEGORY_LABELS,
-  FORM_CATEGORIES,
-  formatShortDate,
   type HostUiComponents,
   type MemoryCategory,
   type MemoryExportResponse,
@@ -33,24 +20,14 @@ export interface MemoryStudioSurfaceProps extends PluginSurfaceRenderProps {
   readonly state: MemoryState;
   readonly onRefresh: (projectId: string | null) => Promise<void>;
   readonly onToggleAutoInject: (projectId: string | null, nextValue: boolean) => Promise<void>;
-  readonly onSaveMemory: (projectId: string | null, payload: MemoryUpsertPayload) => Promise<unknown>;
+  readonly onSaveMemory: (
+    projectId: string | null,
+    payload: MemoryUpsertPayload,
+  ) => Promise<unknown>;
   readonly onDeleteMemory: (projectId: string | null, id: string) => Promise<unknown>;
 }
 
-export function CategoryBadge({
-  category,
-  Badge,
-}: {
-  readonly category: MemoryCategory;
-  readonly Badge: HostUiComponents['Badge'];
-}) {
-  const safeCategory: MemoryCategory = category in CATEGORY_LABELS ? category : 'note';
-  return (
-    <Badge variant="outline" className={`pm-cat-badge pm-cat-${safeCategory}`}>
-      {CATEGORY_LABELS[safeCategory]}
-    </Badge>
-  );
-}
+export { CategoryBadge } from './studio/CategoryBadge';
 
 export function MemoryStudioSurface({
   projectId,
@@ -310,7 +287,11 @@ export function MemoryStudioSurface({
             aria-label="Refresh memories"
             onClick={() => void handleManualRefresh()}
           >
-            <RefreshCw size={13} className={refreshing ? 'pm-spin' : undefined} aria-hidden="true" />
+            <RefreshCw
+              size={13}
+              className={refreshing ? 'pm-spin' : undefined}
+              aria-hidden="true"
+            />
           </Button>
 
           <Button
@@ -397,208 +378,38 @@ export function MemoryStudioSurface({
 
         {/* Inline Add / Edit Form */}
         {formOpen && (
-          <form className="pm-card pm-form-card" onSubmit={(e) => void handleSubmit(e)}>
-            <div className="pm-form-header">
-              <span className="pm-form-heading">
-                {editingId ? 'Edit Memory' : 'New Project Memory'}
-              </span>
-              <button
-                type="button"
-                className="pm-icon-btn"
-                onClick={() => {
-                  setFormOpen(false);
-                  resetForm();
-                }}
-                title="Close form"
-                aria-label="Close form"
-              >
-                <X size={13} aria-hidden="true" />
-              </button>
-            </div>
-
-            <div className="pm-form-row">
-              <Input
-                type="text"
-                className="pm-form-title-input"
-                value={title}
-                aria-label="Memory title"
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder='Title (e.g. "ESM Relative Imports" or "ADR-04: Auth Tokens")'
-              />
-              <div className="pm-tabs" role="radiogroup" aria-label="Memory category">
-                {FORM_CATEGORIES.map((cat) => (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={category === cat.id}
-                    className="pm-tab-btn"
-                    data-active={category === cat.id ? 'true' : 'false'}
-                    onClick={() => setCategory(cat.id)}
-                  >
-                    {cat.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <textarea
-              className="pm-textarea"
-              value={content}
-              aria-label="Memory content"
-              onChange={(e) => setContent(e.target.value)}
-              placeholder={
-                category === 'command'
-                  ? 'Enter shell command and brief explanation...'
-                  : 'Write the durable rule, decision, pitfall, or note...'
-              }
-            />
-
-            <div className="pm-form-footer">
-              <div className="pm-form-meta-inputs">
-                <Input
-                  type="text"
-                  className="pm-tags-input"
-                  value={tagsInput}
-                  aria-label="Memory tags"
-                  onChange={(e) => setTagsInput(e.target.value)}
-                  placeholder="Tags (comma-separated)"
-                />
-                <label className="pm-checkbox-label">
-                  <input
-                    type="checkbox"
-                    checked={pinned}
-                    onChange={(e) => setPinned(e.target.checked)}
-                  />
-                  <span>Pin for auto-inject</span>
-                </label>
-              </div>
-
-              <div className="pm-form-actions">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="pm-btn-sm"
-                  onClick={() => {
-                    setFormOpen(false);
-                    resetForm();
-                  }}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  variant="default"
-                  size="sm"
-                  className="pm-btn-sm"
-                  disabled={saving}
-                >
-                  {saving ? 'Saving...' : editingId ? 'Save Changes' : 'Save Memory'}
-                </Button>
-              </div>
-            </div>
-          </form>
+          <MemoryForm
+            editingId={editingId}
+            title={title}
+            category={category}
+            content={content}
+            tagsInput={tagsInput}
+            pinned={pinned}
+            saving={saving}
+            ui={ui}
+            setTitle={setTitle}
+            setCategory={setCategory}
+            setContent={setContent}
+            setTagsInput={setTagsInput}
+            setPinned={setPinned}
+            onClose={() => {
+              setFormOpen(false);
+              resetForm();
+            }}
+            onSubmit={(e) => void handleSubmit(e)}
+          />
         )}
 
-        {/* Memory Cards */}
-        {filteredItems.length === 0 ? (
-          <div className="pm-empty-state">
-            <BookOpen size={22} aria-hidden="true" />
-            <div>
-              {state.items.length === 0
-                ? 'No project memories yet. Add rules, ADRs, pitfalls, or commands—or use /remember in chat.'
-                : 'No memories match the current filter.'}
-            </div>
-            {state.items.length === 0 && !formOpen && (
-              <Button
-                type="button"
-                variant="default"
-                size="sm"
-                className="pm-btn-sm"
-                onClick={openNewForm}
-              >
-                <Plus size={12} aria-hidden="true" />
-                <span>Create First Memory</span>
-              </Button>
-            )}
-          </div>
-        ) : (
-          filteredItems.map((item) => (
-            <article
-              key={item.id}
-              className="pm-card"
-              data-pinned={item.pinned ? 'true' : 'false'}
-            >
-              <div className="pm-card-top">
-                <div className="pm-card-heading">
-                  <CategoryBadge category={item.category} Badge={Badge} />
-                  <span className="pm-card-title">{item.title}</span>
-                  {item.pinned && (
-                    <span
-                      className="pm-pinned-pill"
-                      title="Pinned for automatic prompt injection"
-                    >
-                      <Pin size={11} aria-hidden="true" />
-                      <span>Pinned</span>
-                    </span>
-                  )}
-                </div>
-
-                <div className="pm-card-actions">
-                  <button
-                    type="button"
-                    className="pm-icon-btn"
-                    title={item.pinned ? 'Unpin memory' : 'Pin memory'}
-                    aria-label={item.pinned ? 'Unpin memory' : 'Pin memory'}
-                    onClick={() => void handleTogglePin(item)}
-                  >
-                    <Pin
-                      size={13}
-                      className={item.pinned ? 'pm-icon-active' : undefined}
-                      aria-hidden="true"
-                    />
-                  </button>
-                  <button
-                    type="button"
-                    className="pm-icon-btn"
-                    title="Edit memory"
-                    aria-label="Edit memory"
-                    onClick={() => openEditForm(item)}
-                  >
-                    <Pencil size={13} aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    className="pm-icon-btn pm-icon-btn-danger"
-                    title="Delete memory"
-                    aria-label="Delete memory"
-                    onClick={() => void handleDelete(item)}
-                  >
-                    <Trash2 size={13} aria-hidden="true" />
-                  </button>
-                </div>
-              </div>
-
-              {item.category === 'command' ? (
-                <pre className="pm-code-block">{item.content}</pre>
-              ) : (
-                <div className="pm-card-content">{item.content}</div>
-              )}
-
-              <div className="pm-card-footer">
-                <div className="pm-tags-row">
-                  {item.tags.map((tag) => (
-                    <Badge key={tag} variant="secondary" className="pm-tag">
-                      #{tag}
-                    </Badge>
-                  ))}
-                </div>
-                <span className="pm-updated-at">{formatShortDate(item.updatedAt)}</span>
-              </div>
-            </article>
-          ))
-        )}
+        <MemoryCardList
+          filteredItems={filteredItems}
+          totalItemsCount={state.items.length}
+          formOpen={formOpen}
+          ui={ui}
+          onOpenNewForm={openNewForm}
+          onTogglePin={handleTogglePin}
+          onEdit={openEditForm}
+          onDelete={handleDelete}
+        />
       </div>
     </div>
   );
