@@ -1073,6 +1073,10 @@ function NotifyConsoleSurface({
         history,
         loading,
         busy,
+        testingId,
+        hasEnabledChannels,
+        refreshAll,
+        handleTestChannel,
         handleClearHistory
       }
     )

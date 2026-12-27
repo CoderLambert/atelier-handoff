@@ -423,6 +423,14 @@ export function NotifyConsoleSurface({
         history={history}
         loading={loading}
         busy={busy}
+        testingId={testingId}
+
+        hasEnabledChannels={hasEnabledChannels}
+
+        refreshAll={refreshAll}
+
+        handleTestChannel={handleTestChannel}
+
         handleClearHistory={handleClearHistory}
       />
     </div>
