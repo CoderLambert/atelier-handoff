@@ -60,7 +60,8 @@ export const API_HUB_TEMPLATES: readonly ApiHubTemplate[] = [
       info: {
         title: 'OpenAI Chat & Models API',
         version: '1.0.0',
-        description: 'OpenAI-compatible REST endpoints for chat completions, embeddings, and model discovery.',
+        description:
+          'OpenAI-compatible REST endpoints for chat completions, embeddings, and model discovery.',
       },
       servers: [
         { url: 'https://api.openai.com/v1', description: 'OpenAI Production' },
@@ -197,7 +198,10 @@ export const API_HUB_TEMPLATES: readonly ApiHubTemplate[] = [
                             type: 'object',
                             properties: {
                               index: { type: 'integer', example: 0 },
-                              embedding: { type: 'array', items: { type: 'number', example: 0.0123 } },
+                              embedding: {
+                                type: 'array',
+                                items: { type: 'number', example: 0.0123 },
+                              },
                             },
                           },
                         },
@@ -333,7 +337,10 @@ export const API_HUB_TEMPLATES: readonly ApiHubTemplate[] = [
                             type: 'object',
                             properties: {
                               type: { type: 'string', example: 'text' },
-                              text: { type: 'string', example: 'OpenAPI 3.1 aligns fully with JSON Schema 2020-12.' },
+                              text: {
+                                type: 'string',
+                                example: 'OpenAPI 3.1 aligns fully with JSON Schema 2020-12.',
+                              },
                             },
                           },
                         },
@@ -410,7 +417,8 @@ export const API_HUB_TEMPLATES: readonly ApiHubTemplate[] = [
     authSummary: 'Bearer Token',
     baseUrl: 'https://api.github.com',
     endpointCount: 3,
-    officialSpecUrl: 'https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json',
+    officialSpecUrl:
+      'https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json',
     officialEndpointEstimate: '1,000+',
     officialSpecSizeHint: '~15 MB',
     description: {
@@ -438,7 +446,10 @@ export const API_HUB_TEMPLATES: readonly ApiHubTemplate[] = [
               number: { type: 'integer', example: 42 },
               title: { type: 'string', example: 'Add API Hub template gallery' },
               state: { type: 'string', enum: ['open', 'closed'], example: 'open' },
-              html_url: { type: 'string', example: 'https://github.com/octocat/hello-world/issues/42' },
+              html_url: {
+                type: 'string',
+                example: 'https://github.com/octocat/hello-world/issues/42',
+              },
             },
           },
         },
@@ -450,8 +461,18 @@ export const API_HUB_TEMPLATES: readonly ApiHubTemplate[] = [
             tags: ['Repositories'],
             summary: 'Get a Repository',
             parameters: [
-              { name: 'owner', in: 'path', required: true, schema: { type: 'string', example: 'octocat' } },
-              { name: 'repo', in: 'path', required: true, schema: { type: 'string', example: 'Hello-World' } },
+              {
+                name: 'owner',
+                in: 'path',
+                required: true,
+                schema: { type: 'string', example: 'octocat' },
+              },
+              {
+                name: 'repo',
+                in: 'path',
+                required: true,
+                schema: { type: 'string', example: 'Hello-World' },
+              },
             ],
             responses: {
               '200': {
@@ -478,13 +499,28 @@ export const API_HUB_TEMPLATES: readonly ApiHubTemplate[] = [
             tags: ['Issues'],
             summary: 'List Repository Issues',
             parameters: [
-              { name: 'owner', in: 'path', required: true, schema: { type: 'string', example: 'octocat' } },
-              { name: 'repo', in: 'path', required: true, schema: { type: 'string', example: 'Hello-World' } },
+              {
+                name: 'owner',
+                in: 'path',
+                required: true,
+                schema: { type: 'string', example: 'octocat' },
+              },
+              {
+                name: 'repo',
+                in: 'path',
+                required: true,
+                schema: { type: 'string', example: 'Hello-World' },
+              },
               {
                 name: 'state',
                 in: 'query',
                 required: false,
-                schema: { type: 'string', enum: ['open', 'closed', 'all'], default: 'open', example: 'open' },
+                schema: {
+                  type: 'string',
+                  enum: ['open', 'closed', 'all'],
+                  default: 'open',
+                  example: 'open',
+                },
               },
               {
                 name: 'per_page',
@@ -508,8 +544,18 @@ export const API_HUB_TEMPLATES: readonly ApiHubTemplate[] = [
             tags: ['Issues'],
             summary: 'Create an Issue',
             parameters: [
-              { name: 'owner', in: 'path', required: true, schema: { type: 'string', example: 'octocat' } },
-              { name: 'repo', in: 'path', required: true, schema: { type: 'string', example: 'Hello-World' } },
+              {
+                name: 'owner',
+                in: 'path',
+                required: true,
+                schema: { type: 'string', example: 'octocat' },
+              },
+              {
+                name: 'repo',
+                in: 'path',
+                required: true,
+                schema: { type: 'string', example: 'Hello-World' },
+              },
             ],
             requestBody: {
               required: true,
@@ -520,7 +566,10 @@ export const API_HUB_TEMPLATES: readonly ApiHubTemplate[] = [
                     required: ['title'],
                     properties: {
                       title: { type: 'string', example: 'Support offline API templates' },
-                      body: { type: 'string', example: 'Users should be able to import curated specs with one click.' },
+                      body: {
+                        type: 'string',
+                        example: 'Users should be able to import curated specs with one click.',
+                      },
                       labels: { type: 'array', items: { type: 'string', example: 'enhancement' } },
                     },
                   },
@@ -579,7 +628,11 @@ export const API_HUB_TEMPLATES: readonly ApiHubTemplate[] = [
             type: 'object',
             properties: {
               id: { type: 'string', example: 'pi_3Pq1Ab2eZvKYlo2C0xyz' },
-              amount: { type: 'integer', example: 2000, description: 'Amount in smallest currency unit (cents).' },
+              amount: {
+                type: 'integer',
+                example: 2000,
+                description: 'Amount in smallest currency unit (cents).',
+              },
               currency: { type: 'string', example: 'usd' },
               status: { type: 'string', example: 'requires_payment_method' },
             },
@@ -729,8 +782,15 @@ export const API_HUB_TEMPLATES: readonly ApiHubTemplate[] = [
             properties: {
               id: { type: 'integer', example: 10 },
               name: { type: 'string', example: 'doggie' },
-              status: { type: 'string', enum: ['available', 'pending', 'sold'], example: 'available' },
-              photoUrls: { type: 'array', items: { type: 'string', example: 'https://example.com/dog.png' } },
+              status: {
+                type: 'string',
+                enum: ['available', 'pending', 'sold'],
+                example: 'available',
+              },
+              photoUrls: {
+                type: 'array',
+                items: { type: 'string', example: 'https://example.com/dog.png' },
+              },
               category: {
                 type: 'object',
                 properties: {
@@ -752,7 +812,12 @@ export const API_HUB_TEMPLATES: readonly ApiHubTemplate[] = [
                 name: 'status',
                 in: 'query',
                 required: true,
-                schema: { type: 'string', enum: ['available', 'pending', 'sold'], default: 'available', example: 'available' },
+                schema: {
+                  type: 'string',
+                  enum: ['available', 'pending', 'sold'],
+                  default: 'available',
+                  example: 'available',
+                },
               },
             ],
             responses: {
@@ -773,7 +838,12 @@ export const API_HUB_TEMPLATES: readonly ApiHubTemplate[] = [
             summary: 'Find Pet by ID',
             security: [{ api_key: [] }],
             parameters: [
-              { name: 'petId', in: 'path', required: true, schema: { type: 'integer', example: 10 } },
+              {
+                name: 'petId',
+                in: 'path',
+                required: true,
+                schema: { type: 'integer', example: 10 },
+              },
             ],
             responses: {
               '200': {
@@ -813,7 +883,11 @@ export const API_HUB_TEMPLATES: readonly ApiHubTemplate[] = [
                     properties: {
                       petId: { type: 'integer', example: 10 },
                       quantity: { type: 'integer', example: 2 },
-                      status: { type: 'string', enum: ['placed', 'approved', 'delivered'], example: 'placed' },
+                      status: {
+                        type: 'string',
+                        enum: ['placed', 'approved', 'delivered'],
+                        example: 'placed',
+                      },
                     },
                   },
                 },
@@ -860,9 +934,12 @@ export const API_HUB_TEMPLATES: readonly ApiHubTemplate[] = [
       info: {
         title: 'JSONPlaceholder Live Sandbox',
         version: '1.0.0',
-        description: 'Free fake REST API for instant testing and prototyping without authentication.',
+        description:
+          'Free fake REST API for instant testing and prototyping without authentication.',
       },
-      servers: [{ url: 'https://jsonplaceholder.typicode.com', description: 'Public Live Sandbox' }],
+      servers: [
+        { url: 'https://jsonplaceholder.typicode.com', description: 'Public Live Sandbox' },
+      ],
       components: {
         schemas: {
           Post: {
@@ -882,12 +959,21 @@ export const API_HUB_TEMPLATES: readonly ApiHubTemplate[] = [
             tags: ['Posts'],
             summary: 'List Posts',
             parameters: [
-              { name: 'userId', in: 'query', required: false, schema: { type: 'integer', example: 1 } },
+              {
+                name: 'userId',
+                in: 'query',
+                required: false,
+                schema: { type: 'integer', example: 1 },
+              },
             ],
             responses: {
               '200': {
                 description: 'Array of posts',
-                content: { 'application/json': { schema: { type: 'array', items: { $ref: '#/components/schemas/Post' } } } },
+                content: {
+                  'application/json': {
+                    schema: { type: 'array', items: { $ref: '#/components/schemas/Post' } },
+                  },
+                },
               },
             },
           },

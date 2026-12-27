@@ -75,15 +75,10 @@ export function DatasetRunModal({
 
   const handleStartRun = () => {
     if (!parsedResult.data || parsedResult.data.rows.length === 0) return;
-    void actions.runCollectionStream(
-      target.collectionId,
-      target.folderId ?? null,
-      undefined,
-      {
-        datasetRows: parsedResult.data.rows,
-        datasetName: datasetName.trim() || `${target.collectionName} Dataset`,
-      },
-    );
+    void actions.runCollectionStream(target.collectionId, target.folderId ?? null, undefined, {
+      datasetRows: parsedResult.data.rows,
+      datasetName: datasetName.trim() || `${target.collectionName} Dataset`,
+    });
   };
 
   return (
@@ -105,7 +100,10 @@ export function DatasetRunModal({
           </button>
         </div>
 
-        <div className="as-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div
+          className="as-modal-body"
+          style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
+        >
           <p className="as-endpoint-mock-hint">{t('datasetModalDesc')}</p>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>

@@ -83,20 +83,20 @@ export function parseCsvRecords(rawCsv: string): string[][] {
   return records;
 }
 
-export function parseTestDataset(
-  rawText: string,
-  formatHint?: 'csv' | 'json',
-): ParsedTestDataset {
+export function parseTestDataset(rawText: string, formatHint?: 'csv' | 'json'): ParsedTestDataset {
   const trimmed = rawText.trim();
   if (!trimmed) {
     throw new Error('Test dataset is empty.');
   }
   const byteLen = new TextEncoder().encode(trimmed).byteLength;
   if (byteLen > MAX_TEST_DATASET_BYTES) {
-    throw new Error(`Test dataset exceeds the ${Math.round(MAX_TEST_DATASET_BYTES / 1024)} KB limit.`);
+    throw new Error(
+      `Test dataset exceeds the ${Math.round(MAX_TEST_DATASET_BYTES / 1024)} KB limit.`,
+    );
   }
 
-  const looksJson = formatHint === 'json' || (!formatHint && (trimmed.startsWith('[') || trimmed.startsWith('{')));
+  const looksJson =
+    formatHint === 'json' || (!formatHint && (trimmed.startsWith('[') || trimmed.startsWith('{')));
   if (looksJson) {
     let parsed: unknown;
     try {
@@ -107,7 +107,7 @@ export function parseTestDataset(
     const rawList = Array.isArray(parsed)
       ? parsed
       : parsed && typeof parsed === 'object' && Array.isArray((parsed as { rows?: unknown }).rows)
-        ? ((parsed as { rows: unknown[] }).rows)
+        ? (parsed as { rows: unknown[] }).rows
         : null;
     if (!rawList || rawList.length === 0) {
       throw new Error('JSON dataset must be a non-empty array of objects.');
@@ -125,7 +125,10 @@ export function parseTestDataset(
         const key = k.trim();
         if (!key || FORBIDDEN_KEYS.has(key)) continue;
         colSet.add(key);
-        entries.push([key, v === null || v === undefined ? '' : typeof v === 'string' ? v : JSON.stringify(v)]);
+        entries.push([
+          key,
+          v === null || v === undefined ? '' : typeof v === 'string' ? v : JSON.stringify(v),
+        ]);
       }
       rows.push(safeRecordFromEntries(entries));
     }

@@ -427,15 +427,10 @@ export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: Timeli
 
   const portalRoot = typeof document !== 'undefined' ? document.body : null;
   const DiffBlock = sdk.ui.components.DiffBlock as
-    | ComponentType<AtelierHostDiffBlockProps>
-    | undefined;
+    ComponentType<AtelierHostDiffBlockProps> | undefined;
 
   return (
-    <section
-      ref={sectionRef}
-      className="ce-timeline-section"
-      aria-label={t('timeline.title')}
-    >
+    <section ref={sectionRef} className="ce-timeline-section" aria-label={t('timeline.title')}>
       {expanded && (
         <div
           role="separator"
@@ -506,13 +501,15 @@ export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: Timeli
                 disabled={loading}
                 onClick={() => void fetchCommits({ append: false, skip: 0 })}
               >
-                <RefreshCw size={12} className={loading ? 'ce-spin' : undefined} aria-hidden="true" />
+                <RefreshCw
+                  size={12}
+                  className={loading ? 'ce-spin' : undefined}
+                  aria-hidden="true"
+                />
               </button>
             </>
           )}
-          {commits.length > 0 && (
-            <span className="ce-timeline-count">{commits.length}</span>
-          )}
+          {commits.length > 0 && <span className="ce-timeline-count">{commits.length}</span>}
         </div>
       </div>
 
@@ -522,7 +519,12 @@ export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: Timeli
           style={{ height: `${bodyHeight}px` }}
           onKeyDown={handleTimelineKeyDown}
         >
-          <div ref={listRef} className="ce-timeline-list" role="listbox" aria-label={t('timeline.title')}>
+          <div
+            ref={listRef}
+            className="ce-timeline-list"
+            role="listbox"
+            aria-label={t('timeline.title')}
+          >
             {loading && commits.length === 0 ? (
               <div className="ce-timeline-empty">{t('timeline.loading')}</div>
             ) : error ? (
@@ -550,7 +552,11 @@ export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: Timeli
                         void openCommitDiff(commit, queryPath ?? null, false);
                       }}
                     >
-                      <GitCommitHorizontal size={13} className="ce-timeline-commit-icon" aria-hidden="true" />
+                      <GitCommitHorizontal
+                        size={13}
+                        className="ce-timeline-commit-icon"
+                        aria-hidden="true"
+                      />
                       <span className="ce-timeline-summary">{commit.summary || shortOid}</span>
                       <span className="ce-timeline-meta">{relTime || commit.author}</span>
                     </button>

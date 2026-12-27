@@ -26208,19 +26208,22 @@ function BranchStatusBar({ projectId, sdk, actions }) {
     };
     void refresh();
     let unsubEvent = null;
-    void sdk.worker.onEvent((evt) => {
-      if (!alive) return;
-      const payload = evt?.payload;
-      if (evt?.event === "workspace.activity" && typeof payload?.recentToolCalls === "number") {
-        setToolCalls(payload.recentToolCalls);
-      }
-      if (evt?.event === "run.completed") {
-        if (typeof payload?.recentToolCalls === "number") {
+    void sdk.worker.onEvent(
+      (evt) => {
+        if (!alive) return;
+        const payload = evt?.payload;
+        if (evt?.event === "workspace.activity" && typeof payload?.recentToolCalls === "number") {
           setToolCalls(payload.recentToolCalls);
         }
-        void refresh();
-      }
-    }, { projectId }).then((fn) => {
+        if (evt?.event === "run.completed") {
+          if (typeof payload?.recentToolCalls === "number") {
+            setToolCalls(payload.recentToolCalls);
+          }
+          void refresh();
+        }
+      },
+      { projectId }
+    ).then((fn) => {
       if (alive) unsubEvent = fn;
       else fn?.();
     }).catch(() => void 0);
@@ -26693,22 +26696,58 @@ function matchIdeShortcut(event, isMac = detectMacPlatform(), prefs) {
   if (event.defaultPrevented || event.isComposing || event.repeat) return null;
   const key = event.key.toLowerCase();
   const isDefaultModShift = (event.metaKey || event.ctrlKey) && event.shiftKey && !event.altKey;
-  if (matchCommandWithPrefs(event, isMac, "editor.focusSearch", prefs, () => isDefaultModShift && key === "f")) {
+  if (matchCommandWithPrefs(
+    event,
+    isMac,
+    "editor.focusSearch",
+    prefs,
+    () => isDefaultModShift && key === "f"
+  )) {
     return "focus-search";
   }
-  if (matchCommandWithPrefs(event, isMac, "editor.focusReplace", prefs, () => isDefaultModShift && key === "h")) {
+  if (matchCommandWithPrefs(
+    event,
+    isMac,
+    "editor.focusReplace",
+    prefs,
+    () => isDefaultModShift && key === "h"
+  )) {
     return "focus-replace";
   }
-  if (matchCommandWithPrefs(event, isMac, "editor.quickOpen", prefs, () => isDefaultModShift && key === "o")) {
+  if (matchCommandWithPrefs(
+    event,
+    isMac,
+    "editor.quickOpen",
+    prefs,
+    () => isDefaultModShift && key === "o"
+  )) {
     return "focus-outline";
   }
-  if (matchCommandWithPrefs(event, isMac, "editor.focusExplorer", prefs, () => isDefaultModShift && key === "e")) {
+  if (matchCommandWithPrefs(
+    event,
+    isMac,
+    "editor.focusExplorer",
+    prefs,
+    () => isDefaultModShift && key === "e"
+  )) {
     return "focus-explorer";
   }
-  if (matchCommandWithPrefs(event, isMac, "editor.focusProblems", prefs, () => isDefaultModShift && key === "m")) {
+  if (matchCommandWithPrefs(
+    event,
+    isMac,
+    "editor.focusProblems",
+    prefs,
+    () => isDefaultModShift && key === "m"
+  )) {
     return "focus-problems";
   }
-  if (matchCommandWithPrefs(event, isMac, "editor.focusExtensions", prefs, () => isDefaultModShift && key === "x")) {
+  if (matchCommandWithPrefs(
+    event,
+    isMac,
+    "editor.focusExtensions",
+    prefs,
+    () => isDefaultModShift && key === "x"
+  )) {
     return "focus-extensions";
   }
   return null;
@@ -26842,7 +26881,8 @@ function matchHistoryNavigationShortcut(event, isMac = detectMacPlatform(), pref
     return event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.key === "ArrowRight";
   };
   if (matchCommandWithPrefs(event, isMac, "editor.navigateBack", prefs, defaultBack)) return "back";
-  if (matchCommandWithPrefs(event, isMac, "editor.navigateForward", prefs, defaultForward)) return "forward";
+  if (matchCommandWithPrefs(event, isMac, "editor.navigateForward", prefs, defaultForward))
+    return "forward";
   return null;
 }
 function matchHistoryNavigationMouseButton(button) {
@@ -32993,35 +33033,27 @@ function CustomLspModal({
               ),
               overlapsBuiltin && /* @__PURE__ */ jsx14("div", { className: "ce-modal-notice", role: "note", children: t("customLsp.builtinCoexistHint") }),
               formError && /* @__PURE__ */ jsx14("div", { className: "ce-ext-error-note", role: "alert", children: formError }),
-              testResult && /* @__PURE__ */ jsxs13(
-                "div",
-                {
-                  className: "ce-modal-test-result",
-                  "data-ok": testResult.ok,
-                  role: "status",
-                  children: [
-                    /* @__PURE__ */ jsxs13("div", { className: "ce-modal-test-head", children: [
-                      /* @__PURE__ */ jsx14("strong", { children: testResult.ok ? t("customLsp.testSuccess") : t("customLsp.testFailed") }),
-                      /* @__PURE__ */ jsxs13("span", { className: "ce-tabular-nums", children: [
-                        testResult.durationMs,
-                        " ms"
-                      ] })
-                    ] }),
-                    testResult.ok && testResult.capabilities && /* @__PURE__ */ jsxs13("div", { className: "ce-modal-test-caps", children: [
-                      testResult.serverInfo?.name ? /* @__PURE__ */ jsx14("span", { className: "ce-ext-badge", children: testResult.serverInfo.name }) : null,
-                      testResult.capabilities.hover && /* @__PURE__ */ jsx14("span", { className: "ce-ext-badge", children: "Hover" }),
-                      testResult.capabilities.completion && /* @__PURE__ */ jsx14("span", { className: "ce-ext-badge", children: "Completion" }),
-                      testResult.capabilities.definition && /* @__PURE__ */ jsx14("span", { className: "ce-ext-badge", children: "Definition" }),
-                      testResult.capabilities.formatting && /* @__PURE__ */ jsx14("span", { className: "ce-ext-badge", children: "Formatting" })
-                    ] }),
-                    !testResult.ok && (testResult.error || testResult.stderr) && /* @__PURE__ */ jsxs13("pre", { className: "ce-modal-test-stderr", children: [
-                      testResult.error ?? "",
-                      testResult.stderr ? `
+              testResult && /* @__PURE__ */ jsxs13("div", { className: "ce-modal-test-result", "data-ok": testResult.ok, role: "status", children: [
+                /* @__PURE__ */ jsxs13("div", { className: "ce-modal-test-head", children: [
+                  /* @__PURE__ */ jsx14("strong", { children: testResult.ok ? t("customLsp.testSuccess") : t("customLsp.testFailed") }),
+                  /* @__PURE__ */ jsxs13("span", { className: "ce-tabular-nums", children: [
+                    testResult.durationMs,
+                    " ms"
+                  ] })
+                ] }),
+                testResult.ok && testResult.capabilities && /* @__PURE__ */ jsxs13("div", { className: "ce-modal-test-caps", children: [
+                  testResult.serverInfo?.name ? /* @__PURE__ */ jsx14("span", { className: "ce-ext-badge", children: testResult.serverInfo.name }) : null,
+                  testResult.capabilities.hover && /* @__PURE__ */ jsx14("span", { className: "ce-ext-badge", children: "Hover" }),
+                  testResult.capabilities.completion && /* @__PURE__ */ jsx14("span", { className: "ce-ext-badge", children: "Completion" }),
+                  testResult.capabilities.definition && /* @__PURE__ */ jsx14("span", { className: "ce-ext-badge", children: "Definition" }),
+                  testResult.capabilities.formatting && /* @__PURE__ */ jsx14("span", { className: "ce-ext-badge", children: "Formatting" })
+                ] }),
+                !testResult.ok && (testResult.error || testResult.stderr) && /* @__PURE__ */ jsxs13("pre", { className: "ce-modal-test-stderr", children: [
+                  testResult.error ?? "",
+                  testResult.stderr ? `
 ${testResult.stderr}` : ""
-                    ] })
-                  ]
-                }
-              )
+                ] })
+              ] })
             ] }),
             /* @__PURE__ */ jsxs13("div", { className: "ce-modal-footer", children: [
               onTest && /* @__PURE__ */ jsx14(
@@ -33058,12 +33090,7 @@ ${testResult.stderr}` : ""
 // examples/plugins/code-explorer-ide/src/client/LspLogsModal.tsx
 import { useCallback as useCallback7, useEffect as useEffect11, useState as useState9 } from "react";
 import { jsx as jsx15, jsxs as jsxs14 } from "react/jsx-runtime";
-function LspLogsModal({
-  serverId,
-  serverName,
-  fetchLogs,
-  onClose
-}) {
+function LspLogsModal({ serverId, serverName, fetchLogs, onClose }) {
   const { t } = usePluginI18n();
   const [logs, setLogs] = useState9([]);
   const [loading, setLoading] = useState9(true);
@@ -35908,84 +35935,92 @@ function TimelinePanel({ activePath, sdk, projectId, onOpenFile }) {
   const scopeLabel = effectiveScope === "file" && activePath ? basename(activePath) : t("timeline.scopeWorkspace");
   const portalRoot = typeof document !== "undefined" ? document.body : null;
   const DiffBlock = sdk.ui.components.DiffBlock;
-  return /* @__PURE__ */ jsxs19(
-    "section",
-    {
-      ref: sectionRef,
-      className: "ce-timeline-section",
-      "aria-label": t("timeline.title"),
-      children: [
-        expanded && /* @__PURE__ */ jsx20(
-          "div",
-          {
-            role: "separator",
-            "aria-orientation": "horizontal",
-            "aria-label": t("timeline.resizeAria"),
-            "aria-valuemin": MIN_TIMELINE_HEIGHT,
-            "aria-valuemax": computeMaxHeight(),
-            "aria-valuenow": bodyHeight,
-            tabIndex: 0,
-            title: t("timeline.resizeTitle"),
-            className: "ce-timeline-resizer",
-            "data-resizing": resizing || void 0,
-            onPointerDown: handleResizePointerDown,
-            onDoubleClick: handleResizeDoubleClick,
-            onKeyDown: handleResizeKeyDown
-          }
-        ),
-        /* @__PURE__ */ jsxs19("div", { className: "ce-timeline-header-row", children: [
-          /* @__PURE__ */ jsxs19(
+  return /* @__PURE__ */ jsxs19("section", { ref: sectionRef, className: "ce-timeline-section", "aria-label": t("timeline.title"), children: [
+    expanded && /* @__PURE__ */ jsx20(
+      "div",
+      {
+        role: "separator",
+        "aria-orientation": "horizontal",
+        "aria-label": t("timeline.resizeAria"),
+        "aria-valuemin": MIN_TIMELINE_HEIGHT,
+        "aria-valuemax": computeMaxHeight(),
+        "aria-valuenow": bodyHeight,
+        tabIndex: 0,
+        title: t("timeline.resizeTitle"),
+        className: "ce-timeline-resizer",
+        "data-resizing": resizing || void 0,
+        onPointerDown: handleResizePointerDown,
+        onDoubleClick: handleResizeDoubleClick,
+        onKeyDown: handleResizeKeyDown
+      }
+    ),
+    /* @__PURE__ */ jsxs19("div", { className: "ce-timeline-header-row", children: [
+      /* @__PURE__ */ jsxs19(
+        "button",
+        {
+          type: "button",
+          className: "ce-timeline-header-toggle",
+          "aria-expanded": expanded,
+          onClick: () => setExpanded((prev) => !prev),
+          children: [
+            expanded ? /* @__PURE__ */ jsx20(ChevronDown, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx20(ChevronRight, { size: 12, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx20(RotateCcwClock, { size: 12, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx20("span", { className: "ce-timeline-title", children: t("timeline.title") }),
+            /* @__PURE__ */ jsx20("span", { className: "ce-timeline-scope-tag", title: queryPath || t("timeline.scopeWorkspace"), children: scopeLabel })
+          ]
+        }
+      ),
+      /* @__PURE__ */ jsxs19("div", { className: "ce-timeline-header-actions", children: [
+        expanded && /* @__PURE__ */ jsxs19(Fragment10, { children: [
+          canUseFileScope && /* @__PURE__ */ jsx20(
             "button",
             {
               type: "button",
-              className: "ce-timeline-header-toggle",
-              "aria-expanded": expanded,
-              onClick: () => setExpanded((prev) => !prev),
-              children: [
-                expanded ? /* @__PURE__ */ jsx20(ChevronDown, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx20(ChevronRight, { size: 12, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx20(RotateCcwClock, { size: 12, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx20("span", { className: "ce-timeline-title", children: t("timeline.title") }),
-                /* @__PURE__ */ jsx20("span", { className: "ce-timeline-scope-tag", title: queryPath || t("timeline.scopeWorkspace"), children: scopeLabel })
-              ]
+              className: "ce-timeline-action-btn",
+              "data-active": effectiveScope === "workspace" || void 0,
+              "aria-label": effectiveScope === "file" ? t("timeline.switchToWorkspace") : t("timeline.switchToFile"),
+              title: effectiveScope === "file" ? t("timeline.switchToWorkspace") : t("timeline.switchToFile"),
+              onClick: handleToggleScope,
+              children: effectiveScope === "file" ? /* @__PURE__ */ jsx20(FolderGit2, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx20(FileCodeCorner, { size: 12, "aria-hidden": "true" })
             }
           ),
-          /* @__PURE__ */ jsxs19("div", { className: "ce-timeline-header-actions", children: [
-            expanded && /* @__PURE__ */ jsxs19(Fragment10, { children: [
-              canUseFileScope && /* @__PURE__ */ jsx20(
-                "button",
+          /* @__PURE__ */ jsx20(
+            "button",
+            {
+              type: "button",
+              className: "ce-timeline-action-btn",
+              "aria-label": t("timeline.refresh"),
+              title: t("timeline.refresh"),
+              disabled: loading,
+              onClick: () => void fetchCommits({ append: false, skip: 0 }),
+              children: /* @__PURE__ */ jsx20(
+                RefreshCw,
                 {
-                  type: "button",
-                  className: "ce-timeline-action-btn",
-                  "data-active": effectiveScope === "workspace" || void 0,
-                  "aria-label": effectiveScope === "file" ? t("timeline.switchToWorkspace") : t("timeline.switchToFile"),
-                  title: effectiveScope === "file" ? t("timeline.switchToWorkspace") : t("timeline.switchToFile"),
-                  onClick: handleToggleScope,
-                  children: effectiveScope === "file" ? /* @__PURE__ */ jsx20(FolderGit2, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx20(FileCodeCorner, { size: 12, "aria-hidden": "true" })
-                }
-              ),
-              /* @__PURE__ */ jsx20(
-                "button",
-                {
-                  type: "button",
-                  className: "ce-timeline-action-btn",
-                  "aria-label": t("timeline.refresh"),
-                  title: t("timeline.refresh"),
-                  disabled: loading,
-                  onClick: () => void fetchCommits({ append: false, skip: 0 }),
-                  children: /* @__PURE__ */ jsx20(RefreshCw, { size: 12, className: loading ? "ce-spin" : void 0, "aria-hidden": "true" })
+                  size: 12,
+                  className: loading ? "ce-spin" : void 0,
+                  "aria-hidden": "true"
                 }
               )
-            ] }),
-            commits.length > 0 && /* @__PURE__ */ jsx20("span", { className: "ce-timeline-count", children: commits.length })
-          ] })
+            }
+          )
         ] }),
-        expanded && /* @__PURE__ */ jsx20(
+        commits.length > 0 && /* @__PURE__ */ jsx20("span", { className: "ce-timeline-count", children: commits.length })
+      ] })
+    ] }),
+    expanded && /* @__PURE__ */ jsx20(
+      "div",
+      {
+        className: "ce-timeline-body",
+        style: { height: `${bodyHeight}px` },
+        onKeyDown: handleTimelineKeyDown,
+        children: /* @__PURE__ */ jsx20(
           "div",
           {
-            className: "ce-timeline-body",
-            style: { height: `${bodyHeight}px` },
-            onKeyDown: handleTimelineKeyDown,
-            children: /* @__PURE__ */ jsx20("div", { ref: listRef, className: "ce-timeline-list", role: "listbox", "aria-label": t("timeline.title"), children: loading && commits.length === 0 ? /* @__PURE__ */ jsx20("div", { className: "ce-timeline-empty", children: t("timeline.loading") }) : error62 ? /* @__PURE__ */ jsx20("div", { className: "ce-timeline-empty ce-timeline-empty--error", children: error62 }) : commits.length === 0 ? /* @__PURE__ */ jsx20("div", { className: "ce-timeline-empty", children: t("timeline.empty") }) : /* @__PURE__ */ jsxs19(Fragment10, { children: [
+            ref: listRef,
+            className: "ce-timeline-list",
+            role: "listbox",
+            "aria-label": t("timeline.title"),
+            children: loading && commits.length === 0 ? /* @__PURE__ */ jsx20("div", { className: "ce-timeline-empty", children: t("timeline.loading") }) : error62 ? /* @__PURE__ */ jsx20("div", { className: "ce-timeline-empty ce-timeline-empty--error", children: error62 }) : commits.length === 0 ? /* @__PURE__ */ jsx20("div", { className: "ce-timeline-empty", children: t("timeline.empty") }) : /* @__PURE__ */ jsxs19(Fragment10, { children: [
               commits.map((commit, idx) => {
                 const shortOid = commit.oid.slice(0, 7);
                 const relTime = formatRelativeTimelineTime(commit.authoredAt, Date.now(), locale);
@@ -36006,7 +36041,14 @@ ${commit.author} \xB7 ${commit.authoredAt}`;
                       void openCommitDiff(commit, queryPath ?? null, false);
                     },
                     children: [
-                      /* @__PURE__ */ jsx20(GitCommitHorizontal, { size: 13, className: "ce-timeline-commit-icon", "aria-hidden": "true" }),
+                      /* @__PURE__ */ jsx20(
+                        GitCommitHorizontal,
+                        {
+                          size: 13,
+                          className: "ce-timeline-commit-icon",
+                          "aria-hidden": "true"
+                        }
+                      ),
                       /* @__PURE__ */ jsx20("span", { className: "ce-timeline-summary", children: commit.summary || shortOid }),
                       /* @__PURE__ */ jsx20("span", { className: "ce-timeline-meta", children: relTime || commit.author })
                     ]
@@ -36024,100 +36066,161 @@ ${commit.author} \xB7 ${commit.authoredAt}`;
                   children: loadingMore ? t("timeline.loading") : t("timeline.loadMore")
                 }
               )
-            ] }) })
+            ] })
           }
-        ),
-        diffModal && portalRoot && createPortal2(
-          /* @__PURE__ */ jsx20(
+        )
+      }
+    ),
+    diffModal && portalRoot && createPortal2(
+      /* @__PURE__ */ jsx20(
+        "div",
+        {
+          "data-plugin-id": PLUGIN_ID,
+          className: "ce-portal-layer ce-dialog-backdrop",
+          onMouseDown: (e) => {
+            if (e.target === e.currentTarget) closeDiffModal();
+          },
+          onKeyDown: (e) => {
+            if (e.key === "Escape") {
+              e.stopPropagation();
+              closeDiffModal();
+            }
+          },
+          children: /* @__PURE__ */ jsxs19(
             "div",
             {
-              "data-plugin-id": PLUGIN_ID,
-              className: "ce-portal-layer ce-dialog-backdrop",
-              onMouseDown: (e) => {
-                if (e.target === e.currentTarget) closeDiffModal();
-              },
-              onKeyDown: (e) => {
-                if (e.key === "Escape") {
-                  e.stopPropagation();
-                  closeDiffModal();
-                }
-              },
-              children: /* @__PURE__ */ jsxs19(
-                "div",
-                {
-                  className: "ce-compare-dialog ce-timeline-diff-dialog",
-                  role: "dialog",
-                  "aria-modal": "true",
-                  "aria-label": t("timeline.diffTitle"),
-                  children: [
-                    /* @__PURE__ */ jsxs19("div", { className: "ce-compare-header", children: [
-                      /* @__PURE__ */ jsxs19("div", { className: "ce-compare-title-group", children: [
-                        /* @__PURE__ */ jsx20(GitCommitHorizontal, { size: 14, "aria-hidden": "true" }),
-                        /* @__PURE__ */ jsx20("span", { className: "ce-timeline-diff-oid", children: diffModal.commit.oid.slice(0, 8) }),
-                        /* @__PURE__ */ jsx20("span", { className: "ce-compare-path", title: diffModal.commit.summary, children: diffModal.commit.summary }),
-                        diffModal.scopePath ? /* @__PURE__ */ jsx20("span", { className: "ce-timeline-diff-scope", title: diffModal.scopePath, children: basename(diffModal.scopePath) }) : diffModal.files.length > 0 ? /* @__PURE__ */ jsx20("span", { className: "ce-timeline-diff-scope", children: t("timeline.filesCount", { count: diffModal.files.length }) }) : null
-                      ] }),
-                      /* @__PURE__ */ jsxs19("div", { className: "ce-compare-actions", children: [
-                        diffModal.scopePath && /* @__PURE__ */ jsx20(
-                          "button",
-                          {
-                            type: "button",
-                            className: "ce-btn ce-btn-outline",
-                            disabled: diffModal.loading,
-                            onClick: () => void openCommitDiff(
-                              diffModal.commit,
-                              diffModal.scopePath,
-                              !diffModal.compareWithWorkingTree
-                            ),
-                            children: /* @__PURE__ */ jsx20("span", { children: diffModal.compareWithWorkingTree ? t("timeline.showCommitDiff") : t("timeline.compareWithWorkingTree") })
-                          }
+              className: "ce-compare-dialog ce-timeline-diff-dialog",
+              role: "dialog",
+              "aria-modal": "true",
+              "aria-label": t("timeline.diffTitle"),
+              children: [
+                /* @__PURE__ */ jsxs19("div", { className: "ce-compare-header", children: [
+                  /* @__PURE__ */ jsxs19("div", { className: "ce-compare-title-group", children: [
+                    /* @__PURE__ */ jsx20(GitCommitHorizontal, { size: 14, "aria-hidden": "true" }),
+                    /* @__PURE__ */ jsx20("span", { className: "ce-timeline-diff-oid", children: diffModal.commit.oid.slice(0, 8) }),
+                    /* @__PURE__ */ jsx20("span", { className: "ce-compare-path", title: diffModal.commit.summary, children: diffModal.commit.summary }),
+                    diffModal.scopePath ? /* @__PURE__ */ jsx20("span", { className: "ce-timeline-diff-scope", title: diffModal.scopePath, children: basename(diffModal.scopePath) }) : diffModal.files.length > 0 ? /* @__PURE__ */ jsx20("span", { className: "ce-timeline-diff-scope", children: t("timeline.filesCount", { count: diffModal.files.length }) }) : null
+                  ] }),
+                  /* @__PURE__ */ jsxs19("div", { className: "ce-compare-actions", children: [
+                    diffModal.scopePath && /* @__PURE__ */ jsx20(
+                      "button",
+                      {
+                        type: "button",
+                        className: "ce-btn ce-btn-outline",
+                        disabled: diffModal.loading,
+                        onClick: () => void openCommitDiff(
+                          diffModal.commit,
+                          diffModal.scopePath,
+                          !diffModal.compareWithWorkingTree
                         ),
-                        /* @__PURE__ */ jsxs19(
-                          "button",
-                          {
-                            type: "button",
-                            className: "ce-btn ce-btn-outline",
-                            onClick: () => {
-                              void copyText(diffModal.commit.oid);
-                              sdk.ui.toast({
-                                message: t("timeline.copiedOid", { oid: diffModal.commit.oid.slice(0, 8) }),
-                                tone: "info",
-                                durationMs: 2e3
-                              });
-                            },
-                            children: [
-                              /* @__PURE__ */ jsx20(Copy, { size: 12, "aria-hidden": "true" }),
-                              /* @__PURE__ */ jsx20("span", { children: t("timeline.copyHash") })
-                            ]
-                          }
-                        ),
-                        /* @__PURE__ */ jsx20(
-                          "button",
-                          {
-                            type: "button",
-                            className: "ce-icon-btn",
-                            "aria-label": t("explorer.compareClose"),
-                            title: t("explorer.compareClose"),
-                            onClick: closeDiffModal,
-                            children: /* @__PURE__ */ jsx20(X, { size: 14, "aria-hidden": "true" })
-                          }
-                        )
-                      ] })
+                        children: /* @__PURE__ */ jsx20("span", { children: diffModal.compareWithWorkingTree ? t("timeline.showCommitDiff") : t("timeline.compareWithWorkingTree") })
+                      }
+                    ),
+                    /* @__PURE__ */ jsxs19(
+                      "button",
+                      {
+                        type: "button",
+                        className: "ce-btn ce-btn-outline",
+                        onClick: () => {
+                          void copyText(diffModal.commit.oid);
+                          sdk.ui.toast({
+                            message: t("timeline.copiedOid", { oid: diffModal.commit.oid.slice(0, 8) }),
+                            tone: "info",
+                            durationMs: 2e3
+                          });
+                        },
+                        children: [
+                          /* @__PURE__ */ jsx20(Copy, { size: 12, "aria-hidden": "true" }),
+                          /* @__PURE__ */ jsx20("span", { children: t("timeline.copyHash") })
+                        ]
+                      }
+                    ),
+                    /* @__PURE__ */ jsx20(
+                      "button",
+                      {
+                        type: "button",
+                        className: "ce-icon-btn",
+                        "aria-label": t("explorer.compareClose"),
+                        title: t("explorer.compareClose"),
+                        onClick: closeDiffModal,
+                        children: /* @__PURE__ */ jsx20(X, { size: 14, "aria-hidden": "true" })
+                      }
+                    )
+                  ] })
+                ] }),
+                /* @__PURE__ */ jsxs19("div", { className: "ce-timeline-diff-meta-bar", children: [
+                  /* @__PURE__ */ jsx20("span", { children: diffModal.commit.author }),
+                  /* @__PURE__ */ jsx20("span", { "aria-hidden": "true", children: "\xB7" }),
+                  /* @__PURE__ */ jsx20("span", { children: diffModal.commit.authoredAt }),
+                  diffModal.scopePath && diffModal.compareWithWorkingTree && /* @__PURE__ */ jsxs19(Fragment10, { children: [
+                    /* @__PURE__ */ jsx20("span", { "aria-hidden": "true", children: "\xB7" }),
+                    /* @__PURE__ */ jsx20("span", { className: "ce-timeline-diff-mode-pill", children: t("timeline.workingTreeModeBadge") })
+                  ] })
+                ] }),
+                /* @__PURE__ */ jsx20("div", { className: "ce-compare-body ce-timeline-diff-body", children: diffModal.loading ? /* @__PURE__ */ jsx20("div", { className: "ce-empty", children: t("timeline.diffLoading") }) : diffModal.error ? /* @__PURE__ */ jsx20("div", { className: "ce-error", role: "alert", children: diffModal.error }) : diffSections.length === 0 ? /* @__PURE__ */ jsx20("div", { className: "ce-empty", children: diffModal.binary ? t("timeline.diffBinary") : t("timeline.diffEmpty") }) : diffSections.length === 1 && diffSections[0] ? diffSections[0].binary ? /* @__PURE__ */ jsx20("div", { className: "ce-empty", children: t("timeline.diffBinary") }) : DiffBlock ? /* @__PURE__ */ jsx20(
+                  DiffBlock,
+                  {
+                    diff: diffSections[0].diff,
+                    filePath: diffSections[0].path,
+                    defaultMode: "split",
+                    labels: {
+                      unified: t("explorer.compareUnified"),
+                      split: t("explorer.compareSplit"),
+                      empty: t("timeline.diffEmpty")
+                    }
+                  }
+                ) : /* @__PURE__ */ jsx20("pre", { className: "ce-compare-fallback", children: diffSections[0].diff }) : /* @__PURE__ */ jsx20("div", { className: "ce-timeline-diff-files", children: diffSections.map((section, idx) => {
+                  const sectionKey = `${section.path}#${idx}`;
+                  const isOpen = expandedDiffFiles.has(sectionKey);
+                  const statusCode = statusByPath.get(section.path) ?? "M";
+                  return /* @__PURE__ */ jsxs19("div", { className: "ce-timeline-diff-file-card", children: [
+                    /* @__PURE__ */ jsxs19("div", { className: "ce-timeline-diff-file-header", children: [
+                      /* @__PURE__ */ jsxs19(
+                        "button",
+                        {
+                          type: "button",
+                          className: "ce-timeline-diff-file-toggle",
+                          "aria-expanded": isOpen,
+                          onClick: () => {
+                            setExpandedDiffFiles((prev) => {
+                              const next = new Set(prev);
+                              if (next.has(sectionKey)) next.delete(sectionKey);
+                              else next.add(sectionKey);
+                              return next;
+                            });
+                          },
+                          children: [
+                            isOpen ? /* @__PURE__ */ jsx20(ChevronDown, { size: 13, "aria-hidden": "true" }) : /* @__PURE__ */ jsx20(ChevronRight, { size: 13, "aria-hidden": "true" }),
+                            /* @__PURE__ */ jsx20("span", { className: "ce-timeline-diff-file-name", children: basename(section.path) }),
+                            /* @__PURE__ */ jsx20("span", { className: "ce-timeline-diff-file-path", children: section.path }),
+                            /* @__PURE__ */ jsx20("span", { className: "ce-timeline-diff-file-status", children: statusCode }),
+                            /* @__PURE__ */ jsxs19("span", { className: "ce-compare-stats", children: [
+                              /* @__PURE__ */ jsx20("span", { className: "ce-compare-stat-add", children: `+${section.additions}` }),
+                              /* @__PURE__ */ jsx20("span", { className: "ce-compare-stat-del", children: `-${section.deletions}` })
+                            ] })
+                          ]
+                        }
+                      ),
+                      onOpenFile && statusCode !== "D" && /* @__PURE__ */ jsx20(
+                        "button",
+                        {
+                          type: "button",
+                          className: "ce-icon-btn ce-icon-btn--sm",
+                          title: t("timeline.openFile"),
+                          "aria-label": t("timeline.openFile"),
+                          onClick: () => {
+                            onOpenFile(section.path);
+                            closeDiffModal();
+                          },
+                          children: /* @__PURE__ */ jsx20(ExternalLink, { size: 12, "aria-hidden": "true" })
+                        }
+                      )
                     ] }),
-                    /* @__PURE__ */ jsxs19("div", { className: "ce-timeline-diff-meta-bar", children: [
-                      /* @__PURE__ */ jsx20("span", { children: diffModal.commit.author }),
-                      /* @__PURE__ */ jsx20("span", { "aria-hidden": "true", children: "\xB7" }),
-                      /* @__PURE__ */ jsx20("span", { children: diffModal.commit.authoredAt }),
-                      diffModal.scopePath && diffModal.compareWithWorkingTree && /* @__PURE__ */ jsxs19(Fragment10, { children: [
-                        /* @__PURE__ */ jsx20("span", { "aria-hidden": "true", children: "\xB7" }),
-                        /* @__PURE__ */ jsx20("span", { className: "ce-timeline-diff-mode-pill", children: t("timeline.workingTreeModeBadge") })
-                      ] })
-                    ] }),
-                    /* @__PURE__ */ jsx20("div", { className: "ce-compare-body ce-timeline-diff-body", children: diffModal.loading ? /* @__PURE__ */ jsx20("div", { className: "ce-empty", children: t("timeline.diffLoading") }) : diffModal.error ? /* @__PURE__ */ jsx20("div", { className: "ce-error", role: "alert", children: diffModal.error }) : diffSections.length === 0 ? /* @__PURE__ */ jsx20("div", { className: "ce-empty", children: diffModal.binary ? t("timeline.diffBinary") : t("timeline.diffEmpty") }) : diffSections.length === 1 && diffSections[0] ? diffSections[0].binary ? /* @__PURE__ */ jsx20("div", { className: "ce-empty", children: t("timeline.diffBinary") }) : DiffBlock ? /* @__PURE__ */ jsx20(
+                    isOpen && /* @__PURE__ */ jsx20("div", { className: "ce-timeline-diff-file-body", children: section.binary ? /* @__PURE__ */ jsx20("div", { className: "ce-empty", children: t("timeline.diffBinary") }) : DiffBlock ? /* @__PURE__ */ jsx20(
                       DiffBlock,
                       {
-                        diff: diffSections[0].diff,
-                        filePath: diffSections[0].path,
+                        diff: section.diff,
+                        filePath: section.path,
                         defaultMode: "split",
                         labels: {
                           unified: t("explorer.compareUnified"),
@@ -36125,78 +36228,17 @@ ${commit.author} \xB7 ${commit.authoredAt}`;
                           empty: t("timeline.diffEmpty")
                         }
                       }
-                    ) : /* @__PURE__ */ jsx20("pre", { className: "ce-compare-fallback", children: diffSections[0].diff }) : /* @__PURE__ */ jsx20("div", { className: "ce-timeline-diff-files", children: diffSections.map((section, idx) => {
-                      const sectionKey = `${section.path}#${idx}`;
-                      const isOpen = expandedDiffFiles.has(sectionKey);
-                      const statusCode = statusByPath.get(section.path) ?? "M";
-                      return /* @__PURE__ */ jsxs19("div", { className: "ce-timeline-diff-file-card", children: [
-                        /* @__PURE__ */ jsxs19("div", { className: "ce-timeline-diff-file-header", children: [
-                          /* @__PURE__ */ jsxs19(
-                            "button",
-                            {
-                              type: "button",
-                              className: "ce-timeline-diff-file-toggle",
-                              "aria-expanded": isOpen,
-                              onClick: () => {
-                                setExpandedDiffFiles((prev) => {
-                                  const next = new Set(prev);
-                                  if (next.has(sectionKey)) next.delete(sectionKey);
-                                  else next.add(sectionKey);
-                                  return next;
-                                });
-                              },
-                              children: [
-                                isOpen ? /* @__PURE__ */ jsx20(ChevronDown, { size: 13, "aria-hidden": "true" }) : /* @__PURE__ */ jsx20(ChevronRight, { size: 13, "aria-hidden": "true" }),
-                                /* @__PURE__ */ jsx20("span", { className: "ce-timeline-diff-file-name", children: basename(section.path) }),
-                                /* @__PURE__ */ jsx20("span", { className: "ce-timeline-diff-file-path", children: section.path }),
-                                /* @__PURE__ */ jsx20("span", { className: "ce-timeline-diff-file-status", children: statusCode }),
-                                /* @__PURE__ */ jsxs19("span", { className: "ce-compare-stats", children: [
-                                  /* @__PURE__ */ jsx20("span", { className: "ce-compare-stat-add", children: `+${section.additions}` }),
-                                  /* @__PURE__ */ jsx20("span", { className: "ce-compare-stat-del", children: `-${section.deletions}` })
-                                ] })
-                              ]
-                            }
-                          ),
-                          onOpenFile && statusCode !== "D" && /* @__PURE__ */ jsx20(
-                            "button",
-                            {
-                              type: "button",
-                              className: "ce-icon-btn ce-icon-btn--sm",
-                              title: t("timeline.openFile"),
-                              "aria-label": t("timeline.openFile"),
-                              onClick: () => {
-                                onOpenFile(section.path);
-                                closeDiffModal();
-                              },
-                              children: /* @__PURE__ */ jsx20(ExternalLink, { size: 12, "aria-hidden": "true" })
-                            }
-                          )
-                        ] }),
-                        isOpen && /* @__PURE__ */ jsx20("div", { className: "ce-timeline-diff-file-body", children: section.binary ? /* @__PURE__ */ jsx20("div", { className: "ce-empty", children: t("timeline.diffBinary") }) : DiffBlock ? /* @__PURE__ */ jsx20(
-                          DiffBlock,
-                          {
-                            diff: section.diff,
-                            filePath: section.path,
-                            defaultMode: "split",
-                            labels: {
-                              unified: t("explorer.compareUnified"),
-                              split: t("explorer.compareSplit"),
-                              empty: t("timeline.diffEmpty")
-                            }
-                          }
-                        ) : /* @__PURE__ */ jsx20("pre", { className: "ce-compare-fallback", children: section.diff }) })
-                      ] }, sectionKey);
-                    }) }) })
-                  ]
-                }
-              )
+                    ) : /* @__PURE__ */ jsx20("pre", { className: "ce-compare-fallback", children: section.diff }) })
+                  ] }, sectionKey);
+                }) }) })
+              ]
             }
-          ),
-          portalRoot
-        )
-      ]
-    }
-  );
+          )
+        }
+      ),
+      portalRoot
+    )
+  ] });
 }
 
 // examples/plugins/code-explorer-ide/src/client/file-tree-context-actions.ts

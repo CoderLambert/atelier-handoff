@@ -211,7 +211,10 @@ export function createLocalMockServer(
           asciiRuleLabel = matchedRule.id;
         }
       }
-      const ruleNameHeader = sanitizeMockHeaderPair('X-API-Studio-Mock-Rule', asciiRuleLabel || matchedRule.id);
+      const ruleNameHeader = sanitizeMockHeaderPair(
+        'X-API-Studio-Mock-Rule',
+        asciiRuleLabel || matchedRule.id,
+      );
       if (ruleNameHeader) {
         customHeaders[ruleNameHeader[0]] = ruleNameHeader[1];
       }
@@ -221,7 +224,12 @@ export function createLocalMockServer(
         const pair = sanitizeMockHeaderPair(h.key, expandMockFakerTokens(h.value));
         if (!pair) continue;
         const lowerKey = pair[0].toLowerCase();
-        if (lowerKey === 'access-control-allow-origin' || lowerKey.startsWith('x-api-studio-mock') || lowerKey === 'content-length' || lowerKey === 'transfer-encoding') {
+        if (
+          lowerKey === 'access-control-allow-origin' ||
+          lowerKey.startsWith('x-api-studio-mock') ||
+          lowerKey === 'content-length' ||
+          lowerKey === 'transfer-encoding'
+        ) {
           continue;
         }
         if (lowerKey === 'content-type') hasContentType = true;
@@ -262,7 +270,8 @@ export function createLocalMockServer(
         });
         return;
       }
-      const resolvedReqSchema = resolveSchemaRef(ep.requestSchema!, matched.schemaRootDoc) ?? ep.requestSchema!;
+      const resolvedReqSchema =
+        resolveSchemaRef(ep.requestSchema!, matched.schemaRootDoc) ?? ep.requestSchema!;
       const requiredFields = Array.isArray(resolvedReqSchema.required)
         ? resolvedReqSchema.required.filter((f): f is string => typeof f === 'string')
         : [];
@@ -272,7 +281,8 @@ export function createLocalMockServer(
             ? (parsedBody as Record<string, unknown>)
             : {};
         const missing = requiredFields.filter(
-          (field) => !Object.prototype.hasOwnProperty.call(bodyObj, field) || bodyObj[field] === undefined,
+          (field) =>
+            !Object.prototype.hasOwnProperty.call(bodyObj, field) || bodyObj[field] === undefined,
         );
         if (missing.length > 0) {
           sendJson(res, 400, {

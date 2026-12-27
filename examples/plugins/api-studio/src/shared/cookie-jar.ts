@@ -63,7 +63,10 @@ export function pathMatchesCookie(cookiePath: string, requestPath: string): bool
   return false;
 }
 
-export function isCookieExpired(entry: Pick<CookieJarEntry, 'expires'>, nowMs = Date.now()): boolean {
+export function isCookieExpired(
+  entry: Pick<CookieJarEntry, 'expires'>,
+  nowMs = Date.now(),
+): boolean {
   if (!entry.expires) return false;
   const ts = Date.parse(entry.expires);
   if (Number.isNaN(ts)) return false;
@@ -314,7 +317,12 @@ export function buildMergedCookieHeader(options: {
   manualCookieHeader?: string;
   resolveValue?: (raw: string) => string;
 }): { cookieHeader: string | null; cookieSecretValues: string[] } {
-  const { jarCookies, endpointCookies = [], manualCookieHeader = '', resolveValue = (v) => v } = options;
+  const {
+    jarCookies,
+    endpointCookies = [],
+    manualCookieHeader = '',
+    resolveValue = (v) => v,
+  } = options;
   const pairs = new Map<string, string>();
   const secretValues: string[] = [];
 
@@ -382,9 +390,8 @@ export function sanitizeCookieJarEntries(
     const domain = normalizeCookieDomain(rawDomain);
     if (!domain) continue;
     const path = normalizeCookiePath(typeof item.path === 'string' ? item.path : '/');
-    const expires = typeof item.expires === 'string' && item.expires.trim()
-      ? item.expires.trim()
-      : undefined;
+    const expires =
+      typeof item.expires === 'string' && item.expires.trim() ? item.expires.trim() : undefined;
     const sameSite =
       item.sameSite === 'Strict' || item.sameSite === 'Lax' || item.sameSite === 'None'
         ? item.sameSite
@@ -403,7 +410,8 @@ export function sanitizeCookieJarEntries(
       ...(expires ? { expires } : {}),
       ...(item.hostOnly !== undefined ? { hostOnly: Boolean(item.hostOnly) } : {}),
       enabled: item.enabled !== false,
-      updatedAt: typeof item.updatedAt === 'string' && item.updatedAt.trim() ? item.updatedAt : nowIso,
+      updatedAt:
+        typeof item.updatedAt === 'string' && item.updatedAt.trim() ? item.updatedAt : nowIso,
     };
 
     if (isCookieExpired(entry, nowMs)) continue;

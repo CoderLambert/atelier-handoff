@@ -4,14 +4,7 @@
  * @updated 2026-12-19T07:30:00-08:00
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ChevronDown,
-  ChevronRight,
-  ChevronsDownUp,
-  ChevronsUpDown,
-  Search,
-  X,
-} from 'lucide-react';
+import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Search, X } from 'lucide-react';
 import type { StudioMessageKey } from '../i18n.js';
 
 interface JsonTreeViewerProps {
@@ -35,7 +28,12 @@ interface RenderedLine {
   searchableText: string;
 }
 
-function collectCollapsiblePaths(val: unknown, path = '$', out: Set<string> = new Set(), depth = 0): Set<string> {
+function collectCollapsiblePaths(
+  val: unknown,
+  path = '$',
+  out: Set<string> = new Set(),
+  depth = 0,
+): Set<string> {
   if (depth > 20 || val === null || typeof val !== 'object') return out;
   if (Array.isArray(val)) {
     if (val.length > 0) {
@@ -62,10 +60,7 @@ interface BuildJsonLinesResult {
   truncated: boolean;
 }
 
-function buildJsonLines(
-  value: unknown,
-  collapsedPaths: ReadonlySet<string>,
-): BuildJsonLinesResult {
+function buildJsonLines(value: unknown, collapsedPaths: ReadonlySet<string>): BuildJsonLinesResult {
   const lines: RenderedLine[] = [];
   let lineNo = 1;
   let truncated = false;
@@ -438,11 +433,7 @@ export function JsonTreeViewer({
   };
 
   return (
-    <div
-      className="as-jtv-root"
-      tabIndex={-1}
-      onKeyDown={handleContainerKeyDown}
-    >
+    <div className="as-jtv-root" tabIndex={-1} onKeyDown={handleContainerKeyDown}>
       <div className="as-jtv-toolbar">
         <div className="as-jtv-toolbar-left">
           {parsedJson.ok && (
@@ -505,9 +496,7 @@ export function JsonTreeViewer({
           </button>
         </div>
 
-        <div className="as-jtv-toolbar-right">
-          {extraToolbar}
-        </div>
+        <div className="as-jtv-toolbar-right">{extraToolbar}</div>
       </div>
 
       {searchOpen && (
@@ -599,10 +588,7 @@ export function JsonTreeViewer({
                   </button>
                 ) : null}
               </span>
-              <span
-                className="as-jtv-code"
-                style={{ paddingLeft: line.indent * 16 }}
-              >
+              <span className="as-jtv-code" style={{ paddingLeft: line.indent * 16 }}>
                 {line.keyName !== undefined && (
                   <>
                     <span className="as-jtv-key">

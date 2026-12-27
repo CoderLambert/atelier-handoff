@@ -60,10 +60,20 @@ export function resolveSchemaRef(
     if (siblingKeys.length === 0) return resolved;
     const merged: JsonSchema = {};
     for (const [k, v] of Object.entries(resolved)) {
-      Object.defineProperty(merged, k, { value: v, enumerable: true, writable: true, configurable: true });
+      Object.defineProperty(merged, k, {
+        value: v,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
     }
     for (const k of siblingKeys) {
-      Object.defineProperty(merged, k, { value: obj[k], enumerable: true, writable: true, configurable: true });
+      Object.defineProperty(merged, k, {
+        value: obj[k],
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
     }
     return merged;
   }
@@ -85,7 +95,12 @@ function mergeAllOf(
     if (!resolved) continue;
     if (resolved.properties && typeof resolved.properties === 'object') {
       for (const [k, v] of Object.entries(resolved.properties as Record<string, unknown>)) {
-        Object.defineProperty(mergedProps, k, { value: v, enumerable: true, writable: true, configurable: true });
+        Object.defineProperty(mergedProps, k, {
+          value: v,
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
       }
     }
     if (Array.isArray(resolved.required)) {
@@ -97,7 +112,12 @@ function mergeAllOf(
       const sub = mergeAllOf(resolved.allOf, rootDoc, depth + 1);
       if (sub.properties && typeof sub.properties === 'object') {
         for (const [k, v] of Object.entries(sub.properties as Record<string, unknown>)) {
-          Object.defineProperty(mergedProps, k, { value: v, enumerable: true, writable: true, configurable: true });
+          Object.defineProperty(mergedProps, k, {
+            value: v,
+            enumerable: true,
+            writable: true,
+            configurable: true,
+          });
         }
       }
       if (Array.isArray(sub.required)) {
@@ -166,7 +186,7 @@ export function generateExampleFromSchema(
   }
 
   const rawType = Array.isArray(schema.type)
-    ? schema.type.find((t) => t !== 'null') ?? schema.type[0]
+    ? (schema.type.find((t) => t !== 'null') ?? schema.type[0])
     : schema.type;
 
   const inferredType =
@@ -445,7 +465,11 @@ export function validateResponseAgainstSchema(
 
     // String rules: minLength, maxLength, format, ReDoS-safe pattern
     if (typeof val === 'string') {
-      if (typeof schema.minLength === 'number' && Number.isFinite(schema.minLength) && val.length < schema.minLength) {
+      if (
+        typeof schema.minLength === 'number' &&
+        Number.isFinite(schema.minLength) &&
+        val.length < schema.minLength
+      ) {
         outViolations.push({
           path,
           kind: 'constraint-mismatch',
@@ -454,7 +478,11 @@ export function validateResponseAgainstSchema(
           message: `String length ${val.length} is less than minLength ${schema.minLength}`,
         });
       }
-      if (typeof schema.maxLength === 'number' && Number.isFinite(schema.maxLength) && val.length > schema.maxLength) {
+      if (
+        typeof schema.maxLength === 'number' &&
+        Number.isFinite(schema.maxLength) &&
+        val.length > schema.maxLength
+      ) {
         outViolations.push({
           path,
           kind: 'constraint-mismatch',
@@ -463,7 +491,11 @@ export function validateResponseAgainstSchema(
           message: `String length ${val.length} exceeds maxLength ${schema.maxLength}`,
         });
       }
-      if (typeof schema.format === 'string' && schema.format.trim() && !matchesStringFormat(val, schema.format.trim())) {
+      if (
+        typeof schema.format === 'string' &&
+        schema.format.trim() &&
+        !matchesStringFormat(val, schema.format.trim())
+      ) {
         outViolations.push({
           path,
           kind: 'format-mismatch',
@@ -472,7 +504,11 @@ export function validateResponseAgainstSchema(
           message: `String does not match format "${schema.format.trim()}"`,
         });
       }
-      if (typeof schema.pattern === 'string' && schema.pattern.length > 0 && val.length <= MAX_REGEX_INPUT_LENGTH) {
+      if (
+        typeof schema.pattern === 'string' &&
+        schema.pattern.length > 0 &&
+        val.length <= MAX_REGEX_INPUT_LENGTH
+      ) {
         if (isSafeRegexPattern(schema.pattern)) {
           try {
             const re = new RegExp(schema.pattern, 'u');
@@ -506,7 +542,11 @@ export function validateResponseAgainstSchema(
           });
         }
       }
-      if (typeof schema.exclusiveMinimum === 'number' && Number.isFinite(schema.exclusiveMinimum) && val <= schema.exclusiveMinimum) {
+      if (
+        typeof schema.exclusiveMinimum === 'number' &&
+        Number.isFinite(schema.exclusiveMinimum) &&
+        val <= schema.exclusiveMinimum
+      ) {
         outViolations.push({
           path,
           kind: 'constraint-mismatch',
@@ -527,7 +567,11 @@ export function validateResponseAgainstSchema(
           });
         }
       }
-      if (typeof schema.exclusiveMaximum === 'number' && Number.isFinite(schema.exclusiveMaximum) && val >= schema.exclusiveMaximum) {
+      if (
+        typeof schema.exclusiveMaximum === 'number' &&
+        Number.isFinite(schema.exclusiveMaximum) &&
+        val >= schema.exclusiveMaximum
+      ) {
         outViolations.push({
           path,
           kind: 'constraint-mismatch',
@@ -536,7 +580,11 @@ export function validateResponseAgainstSchema(
           message: `Number ${val} must be < ${schema.exclusiveMaximum}`,
         });
       }
-      if (typeof schema.multipleOf === 'number' && Number.isFinite(schema.multipleOf) && schema.multipleOf > 0) {
+      if (
+        typeof schema.multipleOf === 'number' &&
+        Number.isFinite(schema.multipleOf) &&
+        schema.multipleOf > 0
+      ) {
         const quotient = val / schema.multipleOf;
         const remainder = Math.abs(val - Math.round(quotient) * schema.multipleOf);
         const tolerance = Math.max(1e-9 * Math.abs(schema.multipleOf), 1e-12);
@@ -618,7 +666,11 @@ export function validateResponseAgainstSchema(
         }
       }
     } else if (Array.isArray(val)) {
-      if (typeof schema.minItems === 'number' && Number.isFinite(schema.minItems) && val.length < schema.minItems) {
+      if (
+        typeof schema.minItems === 'number' &&
+        Number.isFinite(schema.minItems) &&
+        val.length < schema.minItems
+      ) {
         outViolations.push({
           path,
           kind: 'constraint-mismatch',
@@ -627,7 +679,11 @@ export function validateResponseAgainstSchema(
           message: `Array has ${val.length} items (minimum ${schema.minItems})`,
         });
       }
-      if (typeof schema.maxItems === 'number' && Number.isFinite(schema.maxItems) && val.length > schema.maxItems) {
+      if (
+        typeof schema.maxItems === 'number' &&
+        Number.isFinite(schema.maxItems) &&
+        val.length > schema.maxItems
+      ) {
         outViolations.push({
           path,
           kind: 'constraint-mismatch',
@@ -680,7 +736,6 @@ export function validateResponseAgainstSchema(
     checkedAt,
   };
 }
-
 
 const ISO_DATETIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/u;
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/u;

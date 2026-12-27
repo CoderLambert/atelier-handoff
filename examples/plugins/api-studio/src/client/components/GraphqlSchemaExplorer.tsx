@@ -53,7 +53,11 @@ export interface GraphqlSchemaExplorerProps {
   onLoadSchemaText: (raw: string, sourceLabel?: string) => { ok: boolean; error?: string };
   onClearSchema: () => void;
   onApplyOperation: (generated: GraphqlGeneratedOperation) => void;
-  onInsertSnippet: (snippet: string, rootKind: 'query' | 'mutation' | 'subscription', field: GraphqlSchemaField) => void;
+  onInsertSnippet: (
+    snippet: string,
+    rootKind: 'query' | 'mutation' | 'subscription',
+    field: GraphqlSchemaField,
+  ) => void;
   onClose: () => void;
 }
 
@@ -130,7 +134,8 @@ export function GraphqlSchemaExplorer({
     const idx = EXPLORER_TABS.indexOf(current);
     let nextIdx = -1;
     if (e.key === 'ArrowRight') nextIdx = (idx + 1) % EXPLORER_TABS.length;
-    else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + EXPLORER_TABS.length) % EXPLORER_TABS.length;
+    else if (e.key === 'ArrowLeft')
+      nextIdx = (idx - 1 + EXPLORER_TABS.length) % EXPLORER_TABS.length;
     else if (e.key === 'Home') nextIdx = 0;
     else if (e.key === 'End') nextIdx = EXPLORER_TABS.length - 1;
     if (nextIdx >= 0) {
@@ -141,32 +146,40 @@ export function GraphqlSchemaExplorer({
     }
   };
 
-  const activeField: { rootKind: 'query' | 'mutation' | 'subscription'; field: GraphqlSchemaField } | null =
-    useMemo(() => {
-      if (!schema || !selected || selected.kind === 'type') return null;
-      const list =
-        selected.kind === 'query'
-          ? schema.queries
-          : selected.kind === 'mutation'
-            ? schema.mutations
-            : schema.subscriptions;
-      const field = list.find((f) => f.name === selected.name);
-      return field ? { rootKind: selected.kind, field } : null;
-    }, [schema, selected]);
+  const activeField: {
+    rootKind: 'query' | 'mutation' | 'subscription';
+    field: GraphqlSchemaField;
+  } | null = useMemo(() => {
+    if (!schema || !selected || selected.kind === 'type') return null;
+    const list =
+      selected.kind === 'query'
+        ? schema.queries
+        : selected.kind === 'mutation'
+          ? schema.mutations
+          : schema.subscriptions;
+    const field = list.find((f) => f.name === selected.name);
+    return field ? { rootKind: selected.kind, field } : null;
+  }, [schema, selected]);
 
   const activeType: GraphqlSchemaType | null = useMemo(() => {
     if (!schema || !selected || selected.kind !== 'type') return null;
     return getSchemaType(schema, selected.name) ?? null;
   }, [schema, selected]);
 
-  const handleApplyGenerated = (rootKind: 'query' | 'mutation' | 'subscription', fieldName: string) => {
+  const handleApplyGenerated = (
+    rootKind: 'query' | 'mutation' | 'subscription',
+    fieldName: string,
+  ) => {
     if (!schema) return;
     const generated = generateGraphqlOperation(schema, rootKind, fieldName, { maxDepth: 2 });
     if (!generated) return;
     onApplyOperation(generated);
   };
 
-  const handleInsertField = (rootKind: 'query' | 'mutation' | 'subscription', field: GraphqlSchemaField) => {
+  const handleInsertField = (
+    rootKind: 'query' | 'mutation' | 'subscription',
+    field: GraphqlSchemaField,
+  ) => {
     if (!schema) return;
     const snippet = generateGraphqlFieldSnippet(schema, field, { maxDepth: 2 });
     onInsertSnippet(snippet, rootKind, field);
@@ -214,7 +227,8 @@ export function GraphqlSchemaExplorer({
           <span>{t('gqlExplorerTitle')}</span>
           {schema && (
             <span className="as-gql-explorer-stats as-tabular">
-              {schema.stats.queries} Q · {schema.stats.mutations} M · {schema.stats.totalTypes} {t('gqlExplorerTabTypes')}
+              {schema.stats.queries} Q · {schema.stats.mutations} M · {schema.stats.totalTypes}{' '}
+              {t('gqlExplorerTabTypes')}
             </span>
           )}
         </div>
@@ -239,11 +253,7 @@ export function GraphqlSchemaExplorer({
               <span>{t('gqlLoadFromResponseBtn')}</span>
             </button>
           )}
-          <button
-            type="button"
-            className="as-icon-btn"
-            onClick={() => setPasteOpen((v) => !v)}
-          >
+          <button type="button" className="as-icon-btn" onClick={() => setPasteOpen((v) => !v)}>
             <span>{t('gqlPasteSchemaBtn')}</span>
           </button>
           {schema && (
@@ -387,7 +397,11 @@ export function GraphqlSchemaExplorer({
                       type="button"
                       className="as-gql-list-item"
                       onClick={() => {
-                        if (hit.category === 'query' || hit.category === 'mutation' || hit.category === 'subscription') {
+                        if (
+                          hit.category === 'query' ||
+                          hit.category === 'mutation' ||
+                          hit.category === 'subscription'
+                        ) {
                           selectWithHistory({ kind: hit.category, name: hit.name });
                         } else if (hit.category === 'type') {
                           selectWithHistory({ kind: 'type', name: hit.name });
@@ -501,7 +515,9 @@ export function GraphqlSchemaExplorer({
                       <button
                         type="button"
                         className="as-icon-btn as-gql-primary-btn"
-                        onClick={() => handleApplyGenerated(activeField.rootKind, activeField.field.name)}
+                        onClick={() =>
+                          handleApplyGenerated(activeField.rootKind, activeField.field.name)
+                        }
                       >
                         <Sparkles size={11} />
                         <span>{t('gqlGenerateOpBtn')}</span>
@@ -520,7 +536,9 @@ export function GraphqlSchemaExplorer({
                   {activeField.field.isDeprecated && (
                     <div className="as-gql-deprecation-note">
                       {t('gqlDeprecated')}
-                      {activeField.field.deprecationReason ? `: ${activeField.field.deprecationReason}` : ''}
+                      {activeField.field.deprecationReason
+                        ? `: ${activeField.field.deprecationReason}`
+                        : ''}
                     </div>
                   )}
                   {activeField.field.description && (
@@ -602,7 +620,11 @@ export function GraphqlSchemaExplorer({
                               <span className="as-gql-arg-name">{f.name}</span>
                               {f.args.length > 0 && (
                                 <span className="as-gql-arg-summary">
-                                  ({f.args.map((a) => `${a.name}: ${formatGraphqlTypeRef(a.type)}`).join(', ')})
+                                  (
+                                  {f.args
+                                    .map((a) => `${a.name}: ${formatGraphqlTypeRef(a.type)}`)
+                                    .join(', ')}
+                                  )
                                 </span>
                               )}
                               <span>: </span>
@@ -611,7 +633,9 @@ export function GraphqlSchemaExplorer({
                                 formatGraphqlTypeRef(f.type),
                               )}
                               {f.isDeprecated && (
-                                <span className="as-gql-deprecated-badge">{t('gqlDeprecated')}</span>
+                                <span className="as-gql-deprecated-badge">
+                                  {t('gqlDeprecated')}
+                                </span>
                               )}
                             </div>
                             {f.description && (
@@ -662,7 +686,9 @@ export function GraphqlSchemaExplorer({
                             <div className="as-gql-field-sig">
                               <span className="as-gql-enum-val">{ev.name}</span>
                               {ev.isDeprecated && (
-                                <span className="as-gql-deprecated-badge">{t('gqlDeprecated')}</span>
+                                <span className="as-gql-deprecated-badge">
+                                  {t('gqlDeprecated')}
+                                </span>
                               )}
                             </div>
                             {ev.description && (

@@ -42,7 +42,10 @@ type ScopeNode = {
   defaults?: SharedRequestDefaults;
 };
 
-type CollectionLike = Pick<ApiCollection | CollectionSummary, 'id' | 'name' | 'folders' | 'defaults'>;
+type CollectionLike = Pick<
+  ApiCollection | CollectionSummary,
+  'id' | 'name' | 'folders' | 'defaults'
+>;
 
 function normalizeKey(kind: 'headers' | 'params' | 'cookies', key: string): string {
   const trimmed = key.trim();
@@ -178,7 +181,10 @@ export function resolveInheritedRows(
 
   // Walk root -> leaf so closer folder overrides collection/parent folder on same key
   const mergedOrder: string[] = [];
-  const mergedMap = new Map<string, Omit<InheritedKeyValueRow, 'overriddenByEndpoint' | 'disabledByEndpoint'>>();
+  const mergedMap = new Map<
+    string,
+    Omit<InheritedKeyValueRow, 'overriddenByEndpoint' | 'disabledByEndpoint'>
+  >();
 
   for (const node of chain) {
     const rows = node.defaults?.[kind] ?? [];

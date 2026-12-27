@@ -93,15 +93,13 @@ export function MockExpectationsPanel({
       value: '',
     };
     updateRules((prev) =>
-      prev.map((r) => (r.id === ruleId ? { ...r, conditions: [...(r.conditions ?? []), cond] } : r)),
+      prev.map((r) =>
+        r.id === ruleId ? { ...r, conditions: [...(r.conditions ?? []), cond] } : r,
+      ),
     );
   };
 
-  const updateCondition = (
-    ruleId: string,
-    condId: string,
-    patch: Partial<MockMatchCondition>,
-  ) => {
+  const updateCondition = (ruleId: string, condId: string, patch: Partial<MockMatchCondition>) => {
     updateRules((prev) =>
       prev.map((r) =>
         r.id === ruleId
@@ -154,9 +152,7 @@ export function MockExpectationsPanel({
   const removeHeader = (ruleId: string, hdrId: string) => {
     updateRules((prev) =>
       prev.map((r) =>
-        r.id === ruleId
-          ? { ...r, headers: (r.headers ?? []).filter((h) => h.id !== hdrId) }
-          : r,
+        r.id === ruleId ? { ...r, headers: (r.headers ?? []).filter((h) => h.id !== hdrId) } : r,
       ),
     );
   };
@@ -198,7 +194,9 @@ export function MockExpectationsPanel({
           {rules.map((rule) => (
             <div key={rule.id} className="as-mock-rule-card" data-enabled={rule.enabled}>
               <div className="as-mock-rule-head">
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
+                <div
+                  style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}
+                >
                   <Switch
                     checked={rule.enabled}
                     onCheckedChange={(checked) => updateRule(rule.id, { enabled: checked })}
@@ -257,7 +255,12 @@ export function MockExpectationsPanel({
               <div className="as-mock-section">
                 <div className="as-mock-section-head">
                   <span>{t('mockRuleConditionsLabel')}</span>
-                  <Button type="button" variant="ghost" size="xs" onClick={() => addCondition(rule.id)}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    onClick={() => addCondition(rule.id)}
+                  >
                     <Plus size={11} aria-hidden="true" />
                     <span>{t('mockRuleAddCondition')}</span>
                   </Button>
@@ -325,7 +328,12 @@ export function MockExpectationsPanel({
               <div className="as-mock-section">
                 <div className="as-mock-section-head">
                   <span>{t('mockRuleHeadersLabel')}</span>
-                  <Button type="button" variant="ghost" size="xs" onClick={() => addHeader(rule.id)}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    onClick={() => addHeader(rule.id)}
+                  >
                     <Plus size={11} aria-hidden="true" />
                     <span>{t('mockRuleAddHeader')}</span>
                   </Button>

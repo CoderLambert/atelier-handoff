@@ -4,7 +4,12 @@
  * @updated 2026-12-19T07:22:00-08:00
  */
 
-import { PARAM_VALUE_TYPES, type EndpointParameterDoc, type KeyValueRow, type ParamValueType } from './types.js';
+import {
+  PARAM_VALUE_TYPES,
+  type EndpointParameterDoc,
+  type KeyValueRow,
+  type ParamValueType,
+} from './types.js';
 
 const VAR_PATTERN = /\{\{\s*([a-zA-Z0-9_$.-]+)\s*\}\}/gu;
 export const MAX_TEMPLATE_DEPTH = 5;
@@ -113,14 +118,19 @@ export function extractTemplateTokens(input: string, ctx: TemplateContext): Temp
     }
 
     const exists = Object.prototype.hasOwnProperty.call(ctx.variables, name) || isSecret;
-    const resolvedVal = exists && !isSecret ? resolveTemplateString(ctx.variables[name] ?? '', ctx) : '';
+    const resolvedVal =
+      exists && !isSecret ? resolveTemplateString(ctx.variables[name] ?? '', ctx) : '';
     tokens.push({
       raw,
       name,
       isBuiltin: false,
       isSecret,
       resolved: exists,
-      preview: isSecret ? '••• (encrypted secret)' : exists ? resolvedVal || '(empty)' : 'undefined',
+      preview: isSecret
+        ? '••• (encrypted secret)'
+        : exists
+          ? resolvedVal || '(empty)'
+          : 'undefined',
     });
   }
   return tokens;
@@ -312,7 +322,8 @@ export function applyPathParamsToUrl(
       })
       .join('/');
   };
-  const formatVal = (val: string) => (encodePath ? encodeURIComponent(val) : sanitizeRawPathSegment(val));
+  const formatVal = (val: string) =>
+    encodePath ? encodeURIComponent(val) : sanitizeRawPathSegment(val);
   let nextPath = path.replace(BRACE_PATH_PARAM_RE, (full, name: string) => {
     const val = valueMap.get(name);
     return val !== undefined ? formatVal(val) : full;
@@ -344,7 +355,10 @@ const FULL_ORIGIN_RE = /^([a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^/?#]+)(.*)$/u;
  * Matches `{{baseUrl}}...`, an explicit activeBaseUrl prefix, or a relative `/...` path
  * when `activeBaseUrl` is available. Standalone full URLs with a different origin remain unbound.
  */
-export function splitEndpointBaseUrl(rawUrl: string, activeBaseUrl?: string | null): SplitBaseUrlResult {
+export function splitEndpointBaseUrl(
+  rawUrl: string,
+  activeBaseUrl?: string | null,
+): SplitBaseUrlResult {
   const url = rawUrl ?? '';
   const cleanActive = (activeBaseUrl ?? '').trim().replace(/\/+$/u, '');
 

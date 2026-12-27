@@ -61,31 +61,21 @@ function formatEventPayload(data: string, pretty: boolean): string {
   }
 }
 
-export function SseModalContent({
-  store,
-  actions,
-  sdk,
-  ui,
-  t,
-}: SseModalProps): React.ReactElement {
+export function SseModalContent({ store, actions, sdk, ui, t }: SseModalProps): React.ReactElement {
   const { Button, Input } = ui;
   const sse = store.sse;
   const isStreaming = sse.status === 'streaming';
   const isConnecting = sse.status === 'connecting';
   const isActive = isStreaming || isConnecting;
 
-  const [method, setMethod] = useState<HttpMethod>(
-    store.sseDraft?.method ?? (sse.method || 'GET'),
-  );
+  const [method, setMethod] = useState<HttpMethod>(store.sseDraft?.method ?? (sse.method || 'GET'));
   const [url, setUrl] = useState(
     store.sseDraft?.url ?? (sse.url || 'http://127.0.0.1:8080/v1/chat/completions'),
   );
   const [params, setParams] = useState<KeyValueRow[]>(store.sseDraft?.params ?? []);
   const [headers, setHeaders] = useState<KeyValueRow[]>(store.sseDraft?.headers ?? []);
   const [auth, setAuth] = useState<AuthConfig | undefined>(store.sseDraft?.auth);
-  const [bodyContent, setBodyContent] = useState<string>(
-    store.sseDraft?.body?.content ?? '',
-  );
+  const [bodyContent, setBodyContent] = useState<string>(store.sseDraft?.body?.content ?? '');
   const [bodyMode, setBodyMode] = useState<BodyConfig['mode']>(
     store.sseDraft?.body?.mode ?? 'json',
   );
@@ -309,7 +299,13 @@ export function SseModalContent({
         />
 
         {isActive ? (
-          <Button type="button" variant="destructive" size="sm" disabled={busy} onClick={() => void handleStop()}>
+          <Button
+            type="button"
+            variant="destructive"
+            size="sm"
+            disabled={busy}
+            onClick={() => void handleStop()}
+          >
             <Square size={12} aria-hidden="true" />
             <span>{t('sseStop')}</span>
           </Button>
@@ -380,7 +376,9 @@ export function SseModalContent({
                       aria-label={`Enable header ${h.key || 'row'}`}
                       onChange={(e) =>
                         setHeaders((prev) =>
-                          prev.map((row) => (row.id === h.id ? { ...row, enabled: e.target.checked } : row)),
+                          prev.map((row) =>
+                            row.id === h.id ? { ...row, enabled: e.target.checked } : row,
+                          ),
                         )
                       }
                     />
@@ -388,12 +386,14 @@ export function SseModalContent({
                       value={h.key}
                       disabled={isActive}
                       spellCheck={false}
-                                  placeholder="Authorization"
+                      placeholder="Authorization"
                       aria-label={t('tabHeaders')}
                       className="h-7 flex-1 font-mono text-xs"
                       onChange={(e) =>
                         setHeaders((prev) =>
-                          prev.map((row) => (row.id === h.id ? { ...row, key: e.target.value } : row)),
+                          prev.map((row) =>
+                            row.id === h.id ? { ...row, key: e.target.value } : row,
+                          ),
                         )
                       }
                     />
@@ -401,12 +401,14 @@ export function SseModalContent({
                       value={h.value}
                       disabled={isActive}
                       spellCheck={false}
-                                  placeholder="Bearer {{apiKey}}"
+                      placeholder="Bearer {{apiKey}}"
                       aria-label={t('sseAddHeader')}
                       className="h-7 flex-1 font-mono text-xs"
                       onChange={(e) =>
                         setHeaders((prev) =>
-                          prev.map((row) => (row.id === h.id ? { ...row, value: e.target.value } : row)),
+                          prev.map((row) =>
+                            row.id === h.id ? { ...row, value: e.target.value } : row,
+                          ),
                         )
                       }
                     />
@@ -429,7 +431,12 @@ export function SseModalContent({
                     onClick={() =>
                       setHeaders((prev) => [
                         ...prev,
-                        { id: `sse-h-${Date.now().toString(36)}-${prev.length}`, key: '', value: '', enabled: true },
+                        {
+                          id: `sse-h-${Date.now().toString(36)}-${prev.length}`,
+                          key: '',
+                          value: '',
+                          enabled: true,
+                        },
                       ])
                     }
                   >
@@ -445,7 +452,7 @@ export function SseModalContent({
                   value={bodyContent}
                   disabled={isActive}
                   spellCheck={false}
-                          aria-label={t('tabBody')}
+                  aria-label={t('tabBody')}
                   placeholder={t('sseBodyPlaceholder')}
                   onChange={(e) => setBodyContent(e.target.value)}
                 />
@@ -576,7 +583,12 @@ export function SseModalContent({
 
       {/* Main Content Area */}
       {viewTab === 'events' && (
-        <div id="as-sse-panel-events" className="as-sse-panel" role="tabpanel" aria-labelledby="as-sse-tab-events">
+        <div
+          id="as-sse-panel-events"
+          className="as-sse-panel"
+          role="tabpanel"
+          aria-labelledby="as-sse-tab-events"
+        >
           <div className="as-sse-filter-bar">
             <Search size={12} aria-hidden="true" className="as-sse-filter-icon" />
             <input
@@ -640,9 +652,7 @@ export function SseModalContent({
                       )}
                     </button>
                   </div>
-                  <pre className="as-sse-event-data">
-                    {formatEventPayload(ev.data, prettyJson)}
-                  </pre>
+                  <pre className="as-sse-event-data">{formatEventPayload(ev.data, prettyJson)}</pre>
                 </div>
               ))
             )}
@@ -652,7 +662,12 @@ export function SseModalContent({
       )}
 
       {viewTab === 'ai-preview' && (
-        <div id="as-sse-panel-ai-preview" className="as-sse-panel as-sse-ai-panel" role="tabpanel" aria-labelledby="as-sse-tab-ai-preview">
+        <div
+          id="as-sse-panel-ai-preview"
+          className="as-sse-panel as-sse-ai-panel"
+          role="tabpanel"
+          aria-labelledby="as-sse-tab-ai-preview"
+        >
           {!hasAiText ? (
             <div className="as-sse-empty">{t('sseAiPreviewEmpty')}</div>
           ) : (
@@ -695,7 +710,9 @@ export function SseModalContent({
               </div>
               <pre className="as-sse-ai-output-pre">
                 {sse.aggregatedText || '(empty)'}
-                {sse.aggregatedTruncated ? '\n\n… [aggregated preview truncated at 200K chars]' : ''}
+                {sse.aggregatedTruncated
+                  ? '\n\n… [aggregated preview truncated at 200K chars]'
+                  : ''}
               </pre>
             </>
           )}
@@ -703,7 +720,12 @@ export function SseModalContent({
       )}
 
       {viewTab === 'headers' && (
-        <div id="as-sse-panel-headers" className="as-sse-panel" role="tabpanel" aria-labelledby="as-sse-tab-headers">
+        <div
+          id="as-sse-panel-headers"
+          className="as-sse-panel"
+          role="tabpanel"
+          aria-labelledby="as-sse-tab-headers"
+        >
           {responseHeaderEntries.length === 0 ? (
             <div className="as-sse-empty">{t('sseEmptyHeaders')}</div>
           ) : (

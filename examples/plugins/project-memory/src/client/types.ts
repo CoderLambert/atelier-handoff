@@ -64,14 +64,15 @@ export interface HostUiComponents {
   readonly Switch: ComponentType<AtelierHostSwitchProps>;
 }
 
-export const CATEGORIES: readonly { readonly id: MemoryFilterCategory; readonly label: string }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'rule', label: 'Rule' },
-  { id: 'adr', label: 'ADR' },
-  { id: 'pitfall', label: 'Pitfall' },
-  { id: 'command', label: 'Command' },
-  { id: 'note', label: 'Note' },
-];
+export const CATEGORIES: readonly { readonly id: MemoryFilterCategory; readonly label: string }[] =
+  [
+    { id: 'all', label: 'All' },
+    { id: 'rule', label: 'Rule' },
+    { id: 'adr', label: 'ADR' },
+    { id: 'pitfall', label: 'Pitfall' },
+    { id: 'command', label: 'Command' },
+    { id: 'note', label: 'Note' },
+  ];
 
 export const FORM_CATEGORIES: readonly { readonly id: MemoryCategory; readonly label: string }[] = [
   { id: 'rule', label: 'Rule' },

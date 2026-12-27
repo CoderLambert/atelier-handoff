@@ -509,7 +509,8 @@ export function flattenVisibleOutlineRows(
     const ordered = sortOutlineSiblings(nodes, options.sortMode);
     for (const node of ordered) {
       const hasChildren = node.children.length > 0;
-      const isExpanded = hasChildren && (queryLower.length > 0 || !options.collapsedIds.has(node.id));
+      const isExpanded =
+        hasChildren && (queryLower.length > 0 || !options.collapsedIds.has(node.id));
       rows.push({
         id: node.id,
         symbol: node.symbol,

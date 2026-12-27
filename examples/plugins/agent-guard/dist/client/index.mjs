@@ -421,16 +421,12 @@ function ModeIcon({
   size = 13,
   className
 }) {
-  if (mode === "strict") return /* @__PURE__ */ jsx(ShieldExclamationPoint, { size, className, "aria-hidden": "true" });
+  if (mode === "strict")
+    return /* @__PURE__ */ jsx(ShieldExclamationPoint, { size, className, "aria-hidden": "true" });
   if (mode === "observe") return /* @__PURE__ */ jsx(Eye, { size, className, "aria-hidden": "true" });
   return /* @__PURE__ */ jsx(ShieldCheck, { size, className, "aria-hidden": "true" });
 }
-function AuditConsoleSurface({
-  sdk,
-  snap,
-  actions,
-  refreshSeq
-}) {
+function AuditConsoleSurface({ sdk, snap, actions, refreshSeq }) {
   const [activeTab, setActiveTab] = useState("policy");
   const [auditFilter, setAuditFilter] = useState("all");
   const [newPath, setNewPath] = useState("");
@@ -491,7 +487,15 @@ function AuditConsoleSurface({
         /* @__PURE__ */ jsxs("div", { children: [
           /* @__PURE__ */ jsxs("div", { className: "ag-header-title-row", children: [
             /* @__PURE__ */ jsx("span", { className: "ag-header-title", children: "Agent Guard Console" }),
-            /* @__PURE__ */ jsx(HostBadge, { variant: "outline", className: "ag-mode-badge", ...{ "data-mode": snap.mode }, children: meta.label })
+            /* @__PURE__ */ jsx(
+              HostBadge,
+              {
+                variant: "outline",
+                className: "ag-mode-badge",
+                ...{ "data-mode": snap.mode },
+                children: meta.label
+              }
+            )
           ] }),
           /* @__PURE__ */ jsx("div", { className: "ag-header-stats", children: `${snap.stats.totalChecks} checked \xB7 ${snap.stats.blockedCount} blocked \xB7 ${snap.stats.allowedCount} allowed \xB7 ${snap.stats.runsCompleted} run(s)` })
         ] })

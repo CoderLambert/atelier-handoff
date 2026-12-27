@@ -14,7 +14,10 @@ export interface LanguagePickerPopoverProps {
   readonly fileAssociations?: Readonly<Record<string, string>>;
   readonly dynamicRules?: readonly DynamicLspLanguageRule[];
   readonly onSelect: (languageId: string | null) => void;
-  readonly onSetFileAssociation?: (pattern: string, languageId: string | null) => Promise<void> | void;
+  readonly onSetFileAssociation?: (
+    pattern: string,
+    languageId: string | null,
+  ) => Promise<void> | void;
 }
 
 function deriveAssociationPattern(filePath?: string): string | null {

@@ -12,9 +12,7 @@ import {
 } from './types.js';
 
 type PathStep =
-  | { kind: 'prop'; key: string }
-  | { kind: 'index'; index: number }
-  | { kind: 'wildcard' };
+  { kind: 'prop'; key: string } | { kind: 'index'; index: number } | { kind: 'wildcard' };
 
 function parseJsonPath(expression: string): PathStep[] {
   const trimmed = expression.trim();
@@ -350,13 +348,16 @@ export function runAssertions(
 
     const evalResult = evaluateJsonPath(response.parsedJson, expr);
     if (rule.type === 'jsonpath-exists') {
-      const passed = evalResult.found && evalResult.value !== undefined && evalResult.value !== null;
+      const passed =
+        evalResult.found && evalResult.value !== undefined && evalResult.value !== null;
       results.push({
         ruleId: rule.id,
         type: rule.type,
         expression: expr,
         expected: 'exists',
-        actual: evalResult.found ? stringifyExtractedValue(evalResult.value).slice(0, 120) : 'missing',
+        actual: evalResult.found
+          ? stringifyExtractedValue(evalResult.value).slice(0, 120)
+          : 'missing',
         passed,
         message: passed ? `${expr} exists` : `${expr} is missing or null`,
       });

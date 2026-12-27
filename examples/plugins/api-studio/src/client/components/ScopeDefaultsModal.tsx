@@ -39,7 +39,9 @@ export function ScopeDefaultsModal({
   const { Button } = ui;
   const col = store.collections.find((c) => c.id === target.collectionId) ?? null;
   const folder =
-    col && target.kind === 'folder' ? col.folders.find((f) => f.id === target.folderId) ?? null : null;
+    col && target.kind === 'folder'
+      ? (col.folders.find((f) => f.id === target.folderId) ?? null)
+      : null;
 
   const initialDefaults: SharedRequestDefaults =
     target.kind === 'folder' ? (folder?.defaults ?? {}) : (col?.defaults ?? {});
@@ -88,9 +90,7 @@ export function ScopeDefaultsModal({
       role="dialog"
       aria-modal="true"
       aria-label={
-        target.kind === 'folder'
-          ? t('scopeDefaultsTitleFolder')
-          : t('scopeDefaultsTitleCollection')
+        target.kind === 'folder' ? t('scopeDefaultsTitleFolder') : t('scopeDefaultsTitleCollection')
       }
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) actions.setActiveModal(null);
@@ -106,7 +106,15 @@ export function ScopeDefaultsModal({
                   ? t('scopeDefaultsTitleFolder')
                   : t('scopeDefaultsTitleCollection')}
               </h3>
-              <div className="as-muted-text" style={{ fontSize: 11, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              <div
+                className="as-muted-text"
+                style={{
+                  fontSize: 11,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
                 {scopeName}
               </div>
             </div>
@@ -121,7 +129,10 @@ export function ScopeDefaultsModal({
           </button>
         </div>
 
-        <div className="as-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div
+          className="as-modal-body"
+          style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
+        >
           <p className="as-muted-text" style={{ fontSize: 12, margin: 0 }}>
             {t('scopeDefaultsHint')}
           </p>
@@ -129,7 +140,11 @@ export function ScopeDefaultsModal({
           <div
             className="as-subtabs"
             role="tablist"
-            aria-label={target.kind === 'folder' ? t('scopeDefaultsTitleFolder') : t('scopeDefaultsTitleCollection')}
+            aria-label={
+              target.kind === 'folder'
+                ? t('scopeDefaultsTitleFolder')
+                : t('scopeDefaultsTitleCollection')
+            }
             onKeyDown={(e) => {
               const order = ['auth', 'headers', 'params', 'cookies'] as const;
               const idx = order.indexOf(tab);
@@ -141,16 +156,27 @@ export function ScopeDefaultsModal({
               if (nextIdx >= 0) {
                 e.preventDefault();
                 setTab(order[nextIdx]!);
-                e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[nextIdx]?.focus();
+                e.currentTarget
+                  .querySelectorAll<HTMLButtonElement>('[role="tab"]')
+                  [nextIdx]?.focus();
               }
             }}
           >
             {(
               [
                 { id: 'auth', label: t('tabAuth') },
-                { id: 'headers', label: `${t('tabHeaders')} (${headers.filter((r) => r.enabled && r.key.trim()).length})` },
-                { id: 'params', label: `${t('tabParams')} (${params.filter((r) => r.enabled && r.key.trim()).length})` },
-                { id: 'cookies', label: `${t('cookiesTab')} (${cookies.filter((r) => r.enabled && r.key.trim()).length})` },
+                {
+                  id: 'headers',
+                  label: `${t('tabHeaders')} (${headers.filter((r) => r.enabled && r.key.trim()).length})`,
+                },
+                {
+                  id: 'params',
+                  label: `${t('tabParams')} (${params.filter((r) => r.enabled && r.key.trim()).length})`,
+                },
+                {
+                  id: 'cookies',
+                  label: `${t('cookiesTab')} (${cookies.filter((r) => r.enabled && r.key.trim()).length})`,
+                },
               ] as const
             ).map((item) => (
               <button
@@ -215,10 +241,21 @@ export function ScopeDefaultsModal({
         </div>
 
         <div className="as-modal-footer">
-          <Button type="button" variant="outline" size="sm" onClick={() => actions.setActiveModal(null)}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => actions.setActiveModal(null)}
+          >
             {t('cancel')}
           </Button>
-          <Button type="button" variant="default" size="sm" disabled={saving} onClick={() => void handleSave()}>
+          <Button
+            type="button"
+            variant="default"
+            size="sm"
+            disabled={saving}
+            onClick={() => void handleSave()}
+          >
             {t('save')}
           </Button>
         </div>

@@ -47,19 +47,22 @@ export function BranchStatusBar({ projectId, sdk, actions }: BranchStatusBarProp
 
     let unsubEvent: (() => void) | null = null;
     void sdk.worker
-      .onEvent((evt) => {
-        if (!alive) return;
-        const payload = evt?.payload as WorkerActivityPayload | undefined;
-        if (evt?.event === 'workspace.activity' && typeof payload?.recentToolCalls === 'number') {
-          setToolCalls(payload.recentToolCalls);
-        }
-        if (evt?.event === 'run.completed') {
-          if (typeof payload?.recentToolCalls === 'number') {
+      .onEvent(
+        (evt) => {
+          if (!alive) return;
+          const payload = evt?.payload as WorkerActivityPayload | undefined;
+          if (evt?.event === 'workspace.activity' && typeof payload?.recentToolCalls === 'number') {
             setToolCalls(payload.recentToolCalls);
           }
-          void refresh();
-        }
-      }, { projectId })
+          if (evt?.event === 'run.completed') {
+            if (typeof payload?.recentToolCalls === 'number') {
+              setToolCalls(payload.recentToolCalls);
+            }
+            void refresh();
+          }
+        },
+        { projectId },
+      )
       .then((fn) => {
         if (alive) unsubEvent = fn;
         else fn?.();

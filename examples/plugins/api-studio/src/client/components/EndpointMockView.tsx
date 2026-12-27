@@ -119,7 +119,11 @@ export function EndpointMockView({
               disabled={busy}
               onClick={() => void handleToggleMock()}
             >
-              {store.mock.running ? <Square size={11} aria-hidden="true" /> : <Play size={11} aria-hidden="true" />}
+              {store.mock.running ? (
+                <Square size={11} aria-hidden="true" />
+              ) : (
+                <Play size={11} aria-hidden="true" />
+              )}
               <span>{store.mock.running ? t('stopMock') : t('startMock')}</span>
             </Button>
             {store.mock.running && (
@@ -140,7 +144,12 @@ export function EndpointMockView({
             {ep.method}
           </span>
           <code className="as-endpoint-mock-url">{fullMockUrl}</code>
-          <Button type="button" variant="outline" size="xs" onClick={() => void handleCopyMockUrl()}>
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            onClick={() => void handleCopyMockUrl()}
+          >
             <Copy size={11} aria-hidden="true" />
             <span>{t('copyUrl')}</span>
           </Button>
@@ -157,12 +166,7 @@ export function EndpointMockView({
           />
         </div>
 
-        <MockExpectationsPanel
-          activeTab={activeTab}
-          actions={actions}
-          ui={ui}
-          t={t}
-        />
+        <MockExpectationsPanel activeTab={activeTab} actions={actions} ui={ui} t={t} />
       </div>
     </div>
   );

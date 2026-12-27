@@ -62,7 +62,8 @@ export function CookiesTabPanel({
   }, [ep.url, activeEnv]);
 
   const matchedJarCookies = useMemo(
-    () => (ep.settings?.useCookieJar === false ? [] : matchCookiesForUrl(cookieJar, resolvedPreviewUrl)),
+    () =>
+      ep.settings?.useCookieJar === false ? [] : matchCookiesForUrl(cookieJar, resolvedPreviewUrl),
     [cookieJar, resolvedPreviewUrl, ep.settings?.useCookieJar],
   );
 

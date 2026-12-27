@@ -22,7 +22,10 @@ interface ParamGridProps {
   activeEnv: ApiEnvironment | null;
   t: (key: StudioMessageKey) => string;
   onChangeRows?: (nextRows: KeyValueRow[]) => void;
-  onUpdatePathParam?: (key: string, patch: Partial<Pick<KeyValueRow, 'value' | 'type' | 'description'>>) => void;
+  onUpdatePathParam?: (
+    key: string,
+    patch: Partial<Pick<KeyValueRow, 'value' | 'type' | 'description'>>,
+  ) => void;
   ariaLabel?: string;
 }
 
@@ -50,7 +53,9 @@ export function ParamGrid({
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const wandTriggerRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const cellInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
-  const pendingFocusRef = useRef<{ rowId: string; field: 'key' | 'value' | 'description' } | null>(null);
+  const pendingFocusRef = useRef<{ rowId: string; field: 'key' | 'value' | 'description' } | null>(
+    null,
+  );
   const isPath = mode === 'path';
 
   useEffect(() => {
@@ -140,12 +145,7 @@ export function ParamGrid({
   const renderWandPopover = (rowKey: string, isGhost: boolean) => {
     if (wandRowKey !== rowKey) return null;
     return (
-      <div
-        ref={popoverRef}
-        className="as-wand-popover"
-        role="dialog"
-        aria-label={t('wandTooltip')}
-      >
+      <div ref={popoverRef} className="as-wand-popover" role="dialog" aria-label={t('wandTooltip')}>
         <div className="as-wand-group-title">{t('wandBuiltins')}</div>
         <div className="as-wand-list">
           {BUILTIN_DYNAMIC_VARS.map((item) => (
@@ -189,9 +189,7 @@ export function ParamGrid({
                     {v.secret && <Lock size={10} aria-hidden="true" />}
                     {token}
                   </code>
-                  <span className="as-wand-hint">
-                    {v.secret ? '•••' : v.value || '(empty)'}
-                  </span>
+                  <span className="as-wand-hint">{v.secret ? '•••' : v.value || '(empty)'}</span>
                 </button>
               );
             })
@@ -295,9 +293,7 @@ export function ParamGrid({
                       data-active={wandRowKey === rowKey}
                       title={t('wandTooltip')}
                       aria-label={t('wandTooltip')}
-                      onClick={() =>
-                        setWandRowKey((prev) => (prev === rowKey ? null : rowKey))
-                      }
+                      onClick={() => setWandRowKey((prev) => (prev === rowKey ? null : rowKey))}
                     >
                       <Wand2 size={11} aria-hidden="true" />
                     </button>

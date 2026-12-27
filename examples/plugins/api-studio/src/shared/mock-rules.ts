@@ -7,9 +7,42 @@ import type { MockExpectationRule, MockMatchCondition } from './types.js';
 
 export const MAX_MOCK_DELAY_MS = 5_000;
 
-const FIRST_NAMES = ['Alex', 'Jordan', 'Taylor', 'Morgan', 'Casey', 'Riley', 'Quinn', 'Avery', 'Lin', 'Wei'];
-const LAST_NAMES = ['Chen', 'Patel', 'Kim', 'Garcia', 'Miller', 'Smith', 'Wang', 'Tanaka', 'Silva', 'Brown'];
-const CITIES = ['San Francisco', 'Seattle', 'New York', 'Tokyo', 'London', 'Singapore', 'Shanghai', 'Berlin', 'Austin', 'Toronto'];
+const FIRST_NAMES = [
+  'Alex',
+  'Jordan',
+  'Taylor',
+  'Morgan',
+  'Casey',
+  'Riley',
+  'Quinn',
+  'Avery',
+  'Lin',
+  'Wei',
+];
+const LAST_NAMES = [
+  'Chen',
+  'Patel',
+  'Kim',
+  'Garcia',
+  'Miller',
+  'Smith',
+  'Wang',
+  'Tanaka',
+  'Silva',
+  'Brown',
+];
+const CITIES = [
+  'San Francisco',
+  'Seattle',
+  'New York',
+  'Tokyo',
+  'London',
+  'Singapore',
+  'Shanghai',
+  'Berlin',
+  'Austin',
+  'Toronto',
+];
 const DOMAINS = ['example.com', 'acme.test', 'demo.invalid', 'sample.org'];
 
 function pickOne<T>(arr: readonly T[]): T {
@@ -68,7 +101,10 @@ export function expandMockFakerTokens(rawText: string): string {
 
 function getNestedJsonValue(obj: unknown, dotPath: string): unknown {
   if (!obj || typeof obj !== 'object') return undefined;
-  const parts = dotPath.split('.').map((p) => p.trim()).filter(Boolean);
+  const parts = dotPath
+    .split('.')
+    .map((p) => p.trim())
+    .filter(Boolean);
   let cur: unknown = obj;
   for (const part of parts) {
     if (part === '__proto__' || part === 'constructor' || part === 'prototype') return undefined;
@@ -85,10 +121,7 @@ export interface MockRequestContext {
   parsedBody: unknown;
 }
 
-export function evaluateMockCondition(
-  cond: MockMatchCondition,
-  ctx: MockRequestContext,
-): boolean {
+export function evaluateMockCondition(cond: MockMatchCondition, ctx: MockRequestContext): boolean {
   const key = cond.key.trim();
   if (!key) return true;
 
