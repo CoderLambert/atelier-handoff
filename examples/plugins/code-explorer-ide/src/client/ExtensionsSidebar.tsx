@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 左侧 Extensions 扩展管理面板组件。
- * @implementation 消费宿主 sdk.workbench.editorExtensions 桥接，提供搜索、分类/推荐筛选、全局与项目级覆盖三态开关、托管安装/卸载、动态设置表单（settingsSchema）与 LSP 运行状态/重启操作，全量遵循 --ce-* / --ui-* 语义令牌与中英双语 i18n。
- * @updated 2026-12-22T21:25:00-08:00
+ * @implementation 消费宿主 sdk.workbench.editorExtensions 桥接，协调筛选状态、RPC 操作与弹窗，卡片与动态表单委托至 extensions/ 子模块。
+ * @updated 2026-12-26T19:12:00-08:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type {
@@ -14,139 +14,20 @@ import type {
 } from '@atelier/plugin-sdk';
 import { CustomLspModal } from './CustomLspModal';
 import { LspLogsModal } from './LspLogsModal';
-import { PLUGIN_I18N_DICTIONARIES, usePluginI18n, type PluginMessageKey } from './i18n';
-import { copyText, PLUGIN_ID, resolvePlatformInstallHint } from './types';
+import { ExtensionCard } from './extensions/ExtensionCard';
+import {
+  FILTER_TABS,
+  filterExtensionItems,
+  isPluginMessageKey,
+  type ExtensionFilterTab,
+} from './extensions/model';
+import { PLUGIN_I18N_DICTIONARIES, usePluginI18n } from './i18n';
+import { copyText, PLUGIN_ID } from './types';
 
-export type ExtensionFilterTab = 'all' | 'recommended' | 'lsp' | 'editor' | 'vim';
+export { filterExtensionItems, type ExtensionFilterTab };
 
 interface ExtensionsSidebarProps extends PluginSlotRenderProps {
   readonly sdk: AtelierHostSDK;
-}
-
-const FILTER_TABS: readonly {
-  readonly id: ExtensionFilterTab;
-  readonly labelKey: PluginMessageKey;
-}[] = [
-  { id: 'all', labelKey: 'extensions.filterAll' },
-  { id: 'recommended', labelKey: 'extensions.filterRecommended' },
-  { id: 'lsp', labelKey: 'extensions.filterLsp' },
-  { id: 'editor', labelKey: 'extensions.filterEditor' },
-  { id: 'vim', labelKey: 'extensions.filterVim' },
-];
-
-function isPluginMessageKey(
-  key: string,
-  dict: Readonly<Record<PluginMessageKey, string>>,
-): key is PluginMessageKey {
-  return Object.prototype.hasOwnProperty.call(dict, key);
-}
-
-function getStatusTone(
-  item: EditorExtensionRuntimeItem,
-  isLocallyInstalling = false,
-): 'ok' | 'warn' | 'err' | 'muted' | 'installing' {
-  if (item.installState === 'installing' || isLocallyInstalling) return 'installing';
-  if (!item.effectiveEnabled) return 'muted';
-  if (item.manifest.kind === 'formatter') {
-    if (item.installState === 'not-installed') return 'warn';
-    if (item.installState === 'failed') return 'err';
-    return 'ok';
-  }
-  if (item.manifest.kind !== 'lsp-server') return 'ok';
-  if (item.installState === 'failed') return 'err';
-  if (item.installState === 'not-installed') return 'muted';
-  switch (item.runtimeState) {
-    case 'ready':
-    case 'idle':
-      return 'ok';
-    case 'starting':
-      return 'warn';
-    case 'unavailable':
-    case 'broken':
-      return 'err';
-    default:
-      return 'muted';
-  }
-}
-
-function getRuntimeLabelKey(
-  item: EditorExtensionRuntimeItem,
-  isLocallyInstalling = false,
-): PluginMessageKey {
-  if (item.installState === 'installing' || isLocallyInstalling) return 'extensions.installing';
-  if (!item.effectiveEnabled) return 'extensions.statusDisabled';
-  if (item.manifest.kind === 'formatter') {
-    if (item.installState === 'not-installed') return 'extensions.statusMissingBinary';
-    if (item.installState === 'failed') return 'extensions.statusError';
-    return 'extensions.statusActive';
-  }
-  if (item.manifest.kind !== 'lsp-server') return 'extensions.statusActive';
-  if (item.installState === 'failed') return 'extensions.statusError';
-  if (item.installState === 'not-installed') return 'extensions.statusNotInstalled';
-  switch (item.runtimeState) {
-    case 'ready':
-      return 'extensions.statusRunning';
-    case 'starting':
-      return 'extensions.statusStarting';
-    case 'idle':
-      return 'extensions.statusIdle';
-    case 'unavailable':
-      return 'extensions.statusMissingBinary';
-    case 'broken':
-      return 'extensions.statusError';
-    default:
-      return 'extensions.statusDisabled';
-  }
-}
-
-function getKindBadgeKey(kind: EditorExtensionRuntimeItem['manifest']['kind']): PluginMessageKey {
-  switch (kind) {
-    case 'lsp-server':
-      return 'extensions.kindLsp';
-    case 'snippet-pack':
-      return 'extensions.kindSnippets';
-    case 'formatter':
-      return 'extensions.kindFormatter';
-    case 'schema-catalog':
-      return 'extensions.kindSchema';
-    case 'vim-extension':
-      return 'extensions.kindVim';
-    default:
-      return 'extensions.kindFeature';
-  }
-}
-
-export function filterExtensionItems(
-  items: readonly EditorExtensionRuntimeItem[],
-  query: string,
-  tab: ExtensionFilterTab,
-  resolveText: (key: string) => string,
-): readonly EditorExtensionRuntimeItem[] {
-  const normalizedQuery = query.trim().toLowerCase();
-  return items.filter((item) => {
-    if (tab === 'recommended' && !item.recommended) return false;
-    if (tab === 'lsp' && item.manifest.kind !== 'lsp-server') return false;
-    if (tab === 'vim' && item.manifest.kind !== 'vim-extension') return false;
-    if (tab === 'editor' && (item.manifest.kind === 'lsp-server' || item.manifest.kind === 'vim-extension')) return false;
-    if (!normalizedQuery) return true;
-    const name = resolveText(item.manifest.nameKey).toLowerCase();
-    const desc = resolveText(item.manifest.descriptionKey).toLowerCase();
-    const id = item.manifest.id.toLowerCase();
-    const langs = item.manifest.languages.join(' ').toLowerCase();
-    return (
-      name.includes(normalizedQuery) ||
-      desc.includes(normalizedQuery) ||
-      id.includes(normalizedQuery) ||
-      langs.includes(normalizedQuery)
-    );
-  });
-}
-
-type SettingField = NonNullable<EditorExtensionRuntimeItem['manifest']['settingsSchema']>[number];
-
-function resolveSettingValue(item: EditorExtensionRuntimeItem, field: SettingField): unknown {
-  const raw = item.effectiveSettings[field.key];
-  return raw !== undefined ? raw : field.defaultValue;
 }
 
 export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
@@ -173,8 +54,13 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
   const [confirmUninstallId, setConfirmUninstallId] = useState<string | null>(null);
   const [confirmDeleteCustomId, setConfirmDeleteCustomId] = useState<string | null>(null);
   const [customModalOpen, setCustomModalOpen] = useState(false);
-  const [editingCustomServer, setEditingCustomServer] = useState<CustomLspServerConfig | null>(null);
-  const [logsTarget, setLogsTarget] = useState<{ readonly id: string; readonly name: string } | null>(null);
+  const [editingCustomServer, setEditingCustomServer] = useState<CustomLspServerConfig | null>(
+    null,
+  );
+  const [logsTarget, setLogsTarget] = useState<{
+    readonly id: string;
+    readonly name: string;
+  } | null>(null);
   const [expandedSettingsId, setExpandedSettingsId] = useState<string | null>(null);
   const [draftInputs, setDraftInputs] = useState<Readonly<Record<string, string>>>({});
   const [copiedHintId, setCopiedHintId] = useState<string | null>(null);
@@ -668,460 +554,62 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
         ) : (
           filteredItems.map((item) => {
             const id = item.manifest.id;
-            const name = resolveManifestText(item.manifest.nameKey);
-            const description = resolveManifestText(item.manifest.descriptionKey);
-            const busy = busyIds.has(id);
             const isInstalling = item.installState === 'installing' || id in installingSince;
             const elapsedSec = isInstalling
               ? Math.max(0, Math.floor((nowMs - (installingSince[id] ?? nowMs)) / 1000))
               : 0;
-            const tone = getStatusTone(item, isInstalling);
-            const statusLabel = t(getRuntimeLabelKey(item, isInstalling));
-            const isLsp = item.manifest.kind === 'lsp-server';
-            const schema = item.manifest.settingsSchema ?? [];
-            const hasSettings = schema.length > 0;
-            const settingsExpanded = expandedSettingsId === id;
-
             return (
-              <div
+              <ExtensionCard
                 key={id}
-                className="ce-ext-card"
-                data-enabled={item.effectiveEnabled}
-                data-installing={isInstalling || undefined}
-              >
-                <div className="ce-ext-card-top">
-                  <div className="ce-ext-card-heading">
-                    <span className="ce-ext-card-name" title={name}>
-                      {name}
-                    </span>
-                    <div className="ce-ext-badges">
-                      <span className="ce-ext-badge">{t(getKindBadgeKey(item.manifest.kind))}</span>
-                      {item.manifest.custom && (
-                        <span className="ce-ext-badge ce-ext-badge--custom">
-                          {t('extensions.customBadge')}
-                        </span>
-                      )}
-                      {item.recommended && (
-                        <span className="ce-ext-badge ce-ext-badge--rec">
-                          {t('extensions.recommendedBadge')}
-                        </span>
-                      )}
-                      {scope === 'global' && item.projectOverride !== null && (
-                        <span className="ce-ext-badge ce-ext-badge--override">
-                          {t('extensions.projectOverrideBadge')}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  {scope === 'global' && (
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={item.globalEnabled}
-                      aria-label={name}
-                      disabled={busy}
-                      className="ce-ext-switch"
-                      data-checked={item.globalEnabled}
-                      onClick={() => handleSetEnabled(id, 'global', !item.globalEnabled)}
-                    >
-                      <span className="ce-ext-switch-thumb" />
-                    </button>
-                  )}
-                </div>
-
-                <div className="ce-ext-card-desc">{description}</div>
-
-                <div className="ce-ext-card-footer">
-                  <div className="ce-ext-footer-meta">
-                    <div className="ce-ext-status" data-tone={tone}>
-                      <span className="ce-ext-status-dot" />
-                      <span className="ce-ext-status-text">{statusLabel}</span>
-                      {item.resolvedVersion && (
-                        <span className="ce-ext-version">v{item.resolvedVersion}</span>
-                      )}
-                    </div>
-                    {item.resolvedSource && item.resolvedSource !== 'builtin' && (
-                      <span className="ce-ext-lang-tag">
-                        {item.resolvedSource === 'workspace'
-                          ? t('extensions.sourceWorkspace')
-                          : item.resolvedSource === 'managed'
-                            ? t('extensions.sourceManaged')
-                            : t('extensions.sourceSystemPath')}
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="ce-ext-footer-actions">
-                    {item.manifest.installable &&
-                      (item.installState === 'not-installed' ||
-                        item.installState === 'failed' ||
-                        isInstalling) && (
-                        <button
-                          type="button"
-                          className="ce-btn ce-btn-outline ce-ext-restart-btn"
-                          data-installing={isInstalling || undefined}
-                          disabled={busy || isInstalling}
-                          onClick={() => handleInstall(id)}
-                        >
-                          {isInstalling && <span className="ce-ext-spinner" aria-hidden="true" />}
-                          <span>
-                            {isInstalling ? t('extensions.installing') : t('extensions.install')}
-                          </span>
-                        </button>
-                      )}
-                    {item.manifest.installable &&
-                      item.installState === 'installed' &&
-                      item.resolvedSource === 'managed' &&
-                      (confirmUninstallId === id ? (
-                        <>
-                          <button
-                            type="button"
-                            className="ce-btn ce-btn-outline ce-ext-restart-btn"
-                            disabled={busy}
-                            onClick={() => handleUninstall(id)}
-                          >
-                            {t('extensions.confirmUninstall')}
-                          </button>
-                          <button
-                            type="button"
-                            className="ce-btn ce-btn-outline ce-ext-restart-btn"
-                            disabled={busy}
-                            onClick={() => setConfirmUninstallId(null)}
-                          >
-                            {t('extensions.cancel')}
-                          </button>
-                        </>
-                      ) : (
-                        <button
-                          type="button"
-                          className="ce-btn ce-btn-outline ce-ext-restart-btn"
-                          disabled={busy}
-                          onClick={() => setConfirmUninstallId(id)}
-                        >
-                          {t('extensions.uninstall')}
-                        </button>
-                      ))}
-                    {hasSettings && (
-                      <button
-                        type="button"
-                        className="ce-btn ce-btn-outline ce-ext-restart-btn"
-                        aria-expanded={settingsExpanded}
-                        onClick={() => setExpandedSettingsId(settingsExpanded ? null : id)}
-                      >
-                        {t('extensions.settings')}
-                      </button>
-                    )}
-                    {item.manifest.custom && extApi.upsertCustomLsp && (
-                      <button
-                        type="button"
-                        className="ce-btn ce-btn-outline ce-ext-restart-btn"
-                        disabled={busy}
-                        onClick={() => {
-                          const spec = item.manifest.launchSpec;
-                          setEditingCustomServer({
-                            id: item.manifest.id,
-                            name: item.manifest.nameKey,
-                            description: item.manifest.descriptionKey,
-                            enabled: item.globalEnabled,
-                            languageId: item.manifest.languages[0] ?? 'plaintext',
-                            extensions: [...(spec?.extensions ?? [])],
-                            filenames: [...(spec?.filenames ?? [])],
-                            command: spec?.binary ?? '',
-                            args: [...(spec?.args ?? [])],
-                            rootMarkers: [...(spec?.rootMarkers ?? ['.git'])],
-                            requireRootMarker: spec?.requireRootMarker ?? false,
-                            ...(spec?.languageIdByExtension
-                              ? { languageIdByExtension: { ...spec.languageIdByExtension } }
-                              : {}),
-                            ...(spec?.env ? { env: { ...spec.env } } : {}),
-                            ...(spec?.initializeTimeoutMs
-                              ? { initializeTimeoutMs: spec.initializeTimeoutMs }
-                              : {}),
-                            ...(spec?.initializationOptions
-                              ? { initializationOptions: { ...spec.initializationOptions } }
-                              : {}),
-                            ...(spec?.defaultSettings
-                              ? { settings: { ...spec.defaultSettings } }
-                              : {}),
-                          });
-                          setCustomModalOpen(true);
-                        }}
-                      >
-                        {t('extensions.edit')}
-                      </button>
-                    )}
-                    {item.manifest.custom &&
-                      extApi.deleteCustomLsp &&
-                      (confirmDeleteCustomId === id ? (
-                        <>
-                          <button
-                            type="button"
-                            className="ce-btn ce-btn-danger ce-ext-restart-btn"
-                            disabled={busy}
-                            onClick={() => {
-                              setConfirmDeleteCustomId(null);
-                              void extApi.deleteCustomLsp?.({ id }).then(() => void loadSnapshot());
-                            }}
-                          >
-                            {t('extensions.confirmDelete')}
-                          </button>
-                          <button
-                            type="button"
-                            className="ce-btn ce-btn-outline ce-ext-restart-btn"
-                            disabled={busy}
-                            onClick={() => setConfirmDeleteCustomId(null)}
-                          >
-                            {t('extensions.cancel')}
-                          </button>
-                        </>
-                      ) : (
-                        <button
-                          type="button"
-                          className="ce-btn ce-btn-outline ce-ext-restart-btn"
-                          disabled={busy}
-                          onClick={() => setConfirmDeleteCustomId(id)}
-                        >
-                          {t('extensions.delete')}
-                        </button>
-                      ))}
-                    {isLsp && projectId && item.effectiveEnabled && extApi.getLspLogs && (
-                      <button
-                        type="button"
-                        className="ce-btn ce-btn-outline ce-ext-restart-btn"
-                        disabled={busy || isInstalling}
-                        onClick={() =>
-                          setLogsTarget({
-                            id: item.manifest.lspServerId ?? id,
-                            name,
-                          })
-                        }
-                      >
-                        {t('extensions.logs')}
-                      </button>
-                    )}
-                    {isLsp && projectId && item.effectiveEnabled && (
-                      <button
-                        type="button"
-                        className="ce-btn ce-btn-outline ce-ext-restart-btn"
-                        disabled={busy || isInstalling}
-                        onClick={() => handleRestart(id)}
-                      >
-                        {t('extensions.restart')}
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {isInstalling && (
-                  <div
-                    className="ce-ext-progress"
-                    role="progressbar"
-                    aria-busy="true"
-                    aria-label={t('extensions.installingProgress')}
-                  >
-                    <div className="ce-ext-progress-meta">
-                      <span>{t('extensions.installingProgress')}</span>
-                      <span className="ce-ext-progress-elapsed">{elapsedSec}s</span>
-                    </div>
-                    <div className="ce-ext-progress-track">
-                      <div className="ce-ext-progress-bar" />
-                    </div>
-                  </div>
-                )}
-
-                {!item.manifest.installable &&
-                  item.effectiveEnabled &&
-                  (item.installState === 'not-installed' ||
-                    (isLsp && item.runtimeState === 'unavailable')) &&
-                  (() => {
-                    const installCmd = resolvePlatformInstallHint(item.manifest.installHints);
-                    if (!installCmd) return null;
-                    const isCopied = copiedHintId === id;
-                    return (
-                      <div className="ce-ext-install-hint">
-                        <code className="ce-ext-install-cmd" title={installCmd}>
-                          {installCmd}
-                        </code>
-                        <button
-                          type="button"
-                          className="ce-btn ce-btn-outline ce-ext-copy-btn"
-                          data-copied={isCopied || undefined}
-                          title={t('extensions.copyInstallCmd')}
-                          onClick={() => handleCopyInstallHint(id, installCmd)}
-                        >
-                          {isCopied ? t('extensions.copied') : t('extensions.copy')}
-                        </button>
-                        <button
-                          type="button"
-                          className="ce-btn ce-btn-outline ce-ext-copy-btn"
-                          disabled={busy}
-                          title={t('extensions.redetectTitle')}
-                          onClick={() => {
-                            if (isLsp && projectId) {
-                              void handleRestart(id);
-                            } else {
-                              void loadSnapshot();
-                            }
-                          }}
-                        >
-                          {t('extensions.redetect')}
-                        </button>
-                      </div>
-                    );
-                  })()}
-
-                {scope === 'project' && projectId && (
-                  <div
-                    className="ce-ext-override-bar"
-                    role="radiogroup"
-                    aria-label={t('extensions.overrideAria', { name })}
-                  >
-                    {(
-                      [
-                        { value: null, labelKey: 'extensions.overrideInherit' },
-                        { value: true, labelKey: 'extensions.overrideOn' },
-                        { value: false, labelKey: 'extensions.overrideOff' },
-                      ] as const
-                    ).map((opt) => {
-                      const active = item.projectOverride === opt.value;
-                      return (
-                        <button
-                          key={String(opt.value)}
-                          type="button"
-                          role="radio"
-                          aria-checked={active}
-                          disabled={busy}
-                          className="ce-ext-override-btn"
-                          data-active={active}
-                          onClick={() => handleSetEnabled(id, 'project', opt.value)}
-                        >
-                          {t(opt.labelKey)}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-
-                {hasSettings && settingsExpanded && (
-                  <div className="ce-ext-settings">
-                    {schema.map((field) => {
-                      const fieldLabel = resolveManifestText(field.labelKey);
-                      const fieldDesc = field.descriptionKey
-                        ? resolveManifestText(field.descriptionKey)
-                        : '';
-                      const currentValue = resolveSettingValue(item, field);
-                      const draftKey = `${id}:${field.key}`;
-
-                      if (field.type === 'boolean') {
-                        const checked = Boolean(currentValue);
-                        return (
-                          <div key={field.key} className="ce-ext-setting-field">
-                            <div className="ce-ext-setting-row">
-                              <span className="ce-ext-setting-label">{fieldLabel}</span>
-                              <button
-                                type="button"
-                                role="switch"
-                                aria-checked={checked}
-                                aria-label={fieldLabel}
-                                disabled={busy}
-                                className="ce-ext-switch"
-                                data-checked={checked}
-                                onClick={() => handleUpdateSetting(id, field.key, !checked)}
-                              >
-                                <span className="ce-ext-switch-thumb" />
-                              </button>
-                            </div>
-                            {fieldDesc && <div className="ce-ext-setting-desc">{fieldDesc}</div>}
-                          </div>
-                        );
-                      }
-
-                      if (
-                        field.type === 'enum' &&
-                        field.enumValues &&
-                        field.enumValues.length > 0
-                      ) {
-                        const activeEnum = String(currentValue ?? '');
-                        return (
-                          <div key={field.key} className="ce-ext-setting-field">
-                            <span className="ce-ext-setting-label">{fieldLabel}</span>
-                            {fieldDesc && <div className="ce-ext-setting-desc">{fieldDesc}</div>}
-                            <div
-                              className="ce-ext-enum-group"
-                              role="radiogroup"
-                              aria-label={fieldLabel}
-                            >
-                              {field.enumValues.map((option) => {
-                                const active = activeEnum === option;
-                                return (
-                                  <button
-                                    key={option}
-                                    type="button"
-                                    role="radio"
-                                    aria-checked={active}
-                                    disabled={busy}
-                                    className="ce-ext-enum-btn"
-                                    data-active={active}
-                                    onClick={() => handleUpdateSetting(id, field.key, option)}
-                                  >
-                                    {option}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        );
-                      }
-
-                      const currentText = String(currentValue ?? '');
-                      const draftText =
-                        draftInputs[draftKey] !== undefined ? draftInputs[draftKey] : currentText;
-
-                      return (
-                        <div key={field.key} className="ce-ext-setting-field">
-                          <span className="ce-ext-setting-label">{fieldLabel}</span>
-                          {fieldDesc && <div className="ce-ext-setting-desc">{fieldDesc}</div>}
-                          <div className="ce-ext-setting-input-row">
-                            <input
-                              type={field.type === 'number' ? 'number' : 'text'}
-                              className="ce-input ce-ext-setting-input"
-                              aria-label={fieldLabel}
-                              value={draftText}
-                              min={field.min}
-                              max={field.max}
-                              onChange={(ev) =>
-                                setDraftInputs((prev) => ({
-                                  ...prev,
-                                  [draftKey]: ev.target.value,
-                                }))
-                              }
-                            />
-                            <button
-                              type="button"
-                              className="ce-btn ce-btn-outline ce-ext-restart-btn"
-                              disabled={busy || draftText === currentText}
-                              onClick={() => {
-                                const nextVal =
-                                  field.type === 'number' ? Number(draftText) : draftText.trim();
-                                handleUpdateSetting(id, field.key, nextVal);
-                              }}
-                            >
-                              {t('extensions.save')}
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-
-                {item.lastError && (
-                  <div className="ce-ext-error-note" title={item.lastError}>
-                    {item.lastError}
-                  </div>
-                )}
-              </div>
+                item={item}
+                projectId={projectId}
+                scope={scope}
+                busy={busyIds.has(id)}
+                isInstalling={isInstalling}
+                elapsedSec={elapsedSec}
+                confirmUninstall={confirmUninstallId === id}
+                confirmDeleteCustom={confirmDeleteCustomId === id}
+                settingsExpanded={expandedSettingsId === id}
+                copiedHint={copiedHintId === id}
+                canEditCustom={Boolean(extApi.upsertCustomLsp)}
+                canDeleteCustom={Boolean(extApi.deleteCustomLsp)}
+                canViewLogs={Boolean(extApi.getLspLogs)}
+                draftInputs={draftInputs}
+                redetectLabel={t('extensions.redetect')}
+                redetectTitle={t('extensions.redetectTitle')}
+                resolveManifestText={resolveManifestText}
+                onSetEnabled={handleSetEnabled}
+                onInstall={handleInstall}
+                onRequestUninstall={setConfirmUninstallId}
+                onConfirmUninstall={handleUninstall}
+                onToggleSettings={(extId) =>
+                  setExpandedSettingsId((prev) => (prev === extId ? null : extId))
+                }
+                onEditCustom={(server) => {
+                  setEditingCustomServer(server);
+                  setCustomModalOpen(true);
+                }}
+                onRequestDeleteCustom={setConfirmDeleteCustomId}
+                onConfirmDeleteCustom={(extId) => {
+                  setConfirmDeleteCustomId(null);
+                  void extApi.deleteCustomLsp?.({ id: extId }).then(() => void loadSnapshot());
+                }}
+                onOpenLogs={setLogsTarget}
+                onRestart={handleRestart}
+                onRedetect={(extId, isLsp) => {
+                  if (isLsp && projectId) {
+                    void handleRestart(extId);
+                  } else {
+                    void loadSnapshot();
+                  }
+                }}
+                onCopyInstallHint={handleCopyInstallHint}
+                onDraftChange={(draftKey, value) =>
+                  setDraftInputs((prev) => ({ ...prev, [draftKey]: value }))
+                }
+                onUpdateSetting={handleUpdateSetting}
+                t={t}
+              />
             );
           })
         )}
