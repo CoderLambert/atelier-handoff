@@ -1,7 +1,7 @@
 /**
  * @file Phase 3 多插件工作台混排闭环与跨插件命令协作测试。
  * @implementation 验证 git-release-pilot（ide-sidebar + open-diff + ide-main hostGroup）与 task-runner（ide-bottom-panel）的 manifest 契约、多插件槽位排序、零插件间直接 import、跨项目 PendingDiffStore 隔离、以及 CSS 作用域与无 fixed 遮挡契约。
- * @updated 2026-12-20T21:28:00-08:00
+ * @updated 2026-12-27T04:36:00-06:00
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -19,6 +19,28 @@ import {
 import { externalPluginManifestSchema } from '../shared/plugins/external-manifest.js';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+function collectModuleSpecifiers(sourceText: string): string[] {
+  // Strip block and single-line comments while leaving string literals intact.
+  const withoutComments = sourceText.replace(
+    /\/\*[\s\S]*?\*\/|\/\/[^\n]*|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`/g,
+    (match) => (match.startsWith('//') || match.startsWith('/*') ? '' : match),
+  );
+  const specifiers: string[] = [];
+  const patterns = [
+    /\b(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?['"]([^'"]+)['"]/g,
+    /\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
+    /\brequire\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
+  ];
+  for (const re of patterns) {
+    let match: RegExpExecArray | null = re.exec(withoutComments);
+    while (match !== null) {
+      if (match[1]) specifiers.push(match[1]);
+      match = re.exec(withoutComments);
+    }
+  }
+  return specifiers;
+}
 
 function loadManifest(pluginDir: string) {
   const filePath = path.join(REPO_ROOT, 'examples', 'plugins', pluginDir, 'atelier-plugin.json');
@@ -173,27 +195,34 @@ test('code-explorer-ide open-diff delegation routes target path to git-release-p
   assert.equal(toasts[0]?.tone, 'info');
 });
 
-test('Phase 3 plugins enforce zero direct cross-plugin imports, zero position:fixed overlays, and scoped theme-safe CSS', () => {
+test('Phase 3 plugins enforce zero direct cross-plugin imports and scoped stylesheet build constraints', () => {
   const plugins = ['code-explorer-ide', 'git-release-pilot', 'task-runner'] as const;
   for (const plugin of plugins) {
     const srcDir = path.join(REPO_ROOT, 'examples', 'plugins', plugin, 'src', 'client');
     const files = fs.readdirSync(srcDir).filter((f) => f.endsWith('.ts') || f.endsWith('.tsx'));
     for (const file of files) {
       const content = fs.readFileSync(path.join(srcDir, file), 'utf-8');
-      for (const other of plugins) {
-        if (other === plugin) continue;
-        assert.ok(
-          !content.includes(`/${other}/`),
-          `${plugin}/${file} must not import directly from sibling plugin ${other}`,
-        );
+      const specifiers = collectModuleSpecifiers(content);
+      for (const spec of specifiers) {
+        for (const other of plugins) {
+          if (other === plugin) continue;
+          assert.ok(
+            !spec.includes(`/${other}/`),
+            `${plugin}/${file} must not import directly from sibling plugin ${other} (found "${spec}")`,
+          );
+        }
       }
     }
   }
 
-  // Verify CSS scoping, no position:fixed overlays, reduced-motion, and tabular-nums in Phase 3 stylesheets
-  const grpCss = fs.readFileSync(
-    path.join(REPO_ROOT, 'examples/plugins/git-release-pilot/src/client/styles.css'),
-    'utf-8',
+  // Static CSS build constraints: these stylesheets are bundled assets without a JS runtime AST.
+  const stripCssComments = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+
+  const grpCss = stripCssComments(
+    fs.readFileSync(
+      path.join(REPO_ROOT, 'examples/plugins/git-release-pilot/src/client/styles.css'),
+      'utf-8',
+    ),
   );
   assert.ok(grpCss.includes("[data-plugin-id='community.git-release-pilot'].grp-sidebar-root"));
   assert.ok(grpCss.includes('font-variant-numeric: tabular-nums'));
@@ -204,9 +233,11 @@ test('Phase 3 plugins enforce zero direct cross-plugin imports, zero position:fi
     'git-release-pilot must not use position:fixed',
   );
 
-  const trCss = fs.readFileSync(
-    path.join(REPO_ROOT, 'examples/plugins/task-runner/src/client/styles.css'),
-    'utf-8',
+  const trCss = stripCssComments(
+    fs.readFileSync(
+      path.join(REPO_ROOT, 'examples/plugins/task-runner/src/client/styles.css'),
+      'utf-8',
+    ),
   );
   assert.ok(trCss.includes("[data-plugin-id='community.task-runner'].tr-workbench-panel-root"));
   assert.ok(trCss.includes('font-variant-numeric: tabular-nums'));

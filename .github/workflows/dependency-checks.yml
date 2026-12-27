@@ -23,7 +23,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: ${{ github.event_name == 'pull_request' && 0 || 1 }}
+          fetch-depth: ${{ (github.event_name == 'pull_request' || github.event_name == 'push') && 0 || 1 }}
 
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -50,8 +50,23 @@ jobs:
         run: npm run check
 
       - name: Check file maintenance headers
-        if: ${{ github.event_name == 'pull_request' }}
-        run: npm run check:headers -- --base "origin/${GITHUB_BASE_REF}"
+        if: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
+        env:
+          GITHUB_EVENT_BEFORE: ${{ github.event.before }}
+        run: |
+          if [[ "${GITHUB_EVENT_NAME}" == "pull_request" ]]; then
+            npm run check:headers -- --base "origin/${GITHUB_BASE_REF}"
+            exit 0
+          fi
+          if [[ -z "${GITHUB_EVENT_BEFORE}" || "${GITHUB_EVENT_BEFORE}" == "0000000000000000000000000000000000000000" ]]; then
+            echo "Skipping push header check: initial push or missing before SHA."
+            exit 0
+          fi
+          if ! git cat-file -e "${GITHUB_EVENT_BEFORE}^{commit}" 2>/dev/null; then
+            echo "Skipping push header check: base commit ${GITHUB_EVENT_BEFORE} not reachable in checkout."
+            exit 0
+          fi
+          npm run check:headers -- --base "${GITHUB_EVENT_BEFORE}"
 
       - name: Run runtime and browser tests
         run: |
