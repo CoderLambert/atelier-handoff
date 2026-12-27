@@ -165,13 +165,13 @@ export function LocalPluginBatchPanel({
               {preview ? (
                 <div
                   title={preview.packageDigest}
-                  className="text-muted-foreground truncate font-mono text-[10px]"
+                  className="text-muted-foreground truncate font-mono text-2xs"
                 >
                   {t('trusted.digestLabel')}: {preview.packageDigest.slice(0, 24)}…
                 </div>
               ) : null}
               {error ? (
-                <p className="text-destructive text-[11px] leading-relaxed" role="alert">
+                <p className="text-destructive text-2xs leading-relaxed" role="alert">
                   {error}
                 </p>
               ) : null}

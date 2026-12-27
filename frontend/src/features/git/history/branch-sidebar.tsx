@@ -433,7 +433,7 @@ export function GitBranchSidebar({
           type="button"
           size="xs"
           variant="ghost"
-          className="h-7 shrink-0 gap-1 px-1.5 text-[11px] text-muted-foreground hover:text-foreground"
+          className="h-7 shrink-0 gap-1 px-1.5 text-2xs text-muted-foreground hover:text-foreground"
           onClick={toggleSortMode}
           aria-label={t(sortMode === 'time' ? 'branch.sortByTime' : 'branch.sortByName')}
           title={t(sortMode === 'time' ? 'branch.sortByTime' : 'branch.sortByName')}

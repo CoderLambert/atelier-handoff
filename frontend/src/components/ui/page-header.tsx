@@ -35,7 +35,7 @@ function PageHeader({ icon, title, description, actions, className, ...props }: 
         <div className="min-w-0">
           <h1 className="text-xl font-semibold tracking-tight text-foreground">{title}</h1>
           {description ? (
-            <p className="mt-0.5 text-[13px] leading-snug text-muted-foreground">{description}</p>
+            <p className="mt-0.5 text-sm leading-snug text-muted-foreground">{description}</p>
           ) : null}
         </div>
       </div>

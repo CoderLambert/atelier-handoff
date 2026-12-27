@@ -60,9 +60,9 @@ export function QuickCommandParamFillForm({
           <label key={param.name} className="flex flex-col gap-1">
             <span className="flex items-center gap-1 text-xs text-foreground">
               <span>{param.label}</span>
-              <span className="font-mono text-[10px] text-muted-foreground">{param.name}</span>
+              <span className="font-mono text-2xs text-muted-foreground">{param.name}</span>
               {param.required && (
-                <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
+                <Badge variant="outline" className="px-1.5 py-0 text-2xs">
                   {t('quickCommands.paramRequired')}
                 </Badge>
               )}
@@ -84,7 +84,7 @@ export function QuickCommandParamFillForm({
       </div>
 
       {state.error && (
-        <p role="alert" className="text-[11px] text-destructive">
+        <p role="alert" className="text-2xs text-destructive">
           {state.error}
         </p>
       )}

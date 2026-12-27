@@ -760,12 +760,7 @@ test(
       const destination = page.getByRole('combobox', { name: 'Batch destination', exact: true });
       const applyBatch = page.getByRole('button', { name: 'Apply to selection', exact: true });
       await fileSelection.check();
-      assert.equal(
-        await modelSelection.evaluate(
-          (input) => input instanceof HTMLInputElement && input.indeterminate,
-        ),
-        true,
-      );
+      assert.equal(await modelSelection.getAttribute('aria-checked'), 'mixed');
       await credentialSelection.check();
       await destination.click();
       assert.equal(

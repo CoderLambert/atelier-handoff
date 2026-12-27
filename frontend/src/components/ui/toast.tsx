@@ -84,7 +84,7 @@ export function HostToastViewport({
                     type="button"
                     variant="link"
                     size="sm"
-                    className="mt-1 h-auto p-0 text-[11px] underline"
+                    className="mt-1 h-auto p-0 text-2xs underline"
                     onClick={() =>
                       store.openDetail({
                         message: toast.message,

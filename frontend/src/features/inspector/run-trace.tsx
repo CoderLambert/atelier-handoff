@@ -565,7 +565,7 @@ function TraceEvent({
         <span className="min-w-0 truncate" title={label}>
           {label}
         </span>
-        <time dateTime={event.at} className="shrink-0 text-[10px] text-muted-foreground">
+        <time dateTime={event.at} className="shrink-0 text-2xs text-muted-foreground">
           {formatDate(event.at)}
         </time>
       </summary>

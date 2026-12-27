@@ -264,7 +264,7 @@ export function DiffBlock({
             parsed.newPath &&
             parsed.oldPath !== parsed.newPath ? (
               <thead>
-                <tr className="border-b border-border/70 bg-muted/50 text-[11px] font-medium text-muted-foreground">
+                <tr className="border-b border-border/70 bg-muted/50 text-2xs font-medium text-muted-foreground">
                   <th
                     colSpan={3}
                     className="truncate border-r-2 border-border px-2.5 py-1 text-left font-mono"
@@ -309,7 +309,7 @@ function DiffHunkRows({
   return (
     <>
       <tr className="border-y border-border/50 bg-muted/40 text-muted-foreground">
-        <td colSpan={mode === 'split' ? 6 : 4} className="px-2 py-0.5 text-[11px]">
+        <td colSpan={mode === 'split' ? 6 : 4} className="px-2 py-0.5 text-2xs">
           {hunk.header}
         </td>
       </tr>

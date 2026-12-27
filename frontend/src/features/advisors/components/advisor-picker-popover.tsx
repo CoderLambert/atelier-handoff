@@ -179,13 +179,13 @@ export function AdvisorPickerTrigger({
                 setOpen(false);
                 onOpenImport();
               }}
-              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-border-subtle bg-sidebar px-2 py-1 text-[11px] font-medium text-foreground transition-colors hover:bg-accent"
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-border-subtle bg-sidebar px-2 py-1 text-2xs font-medium text-foreground transition-colors hover:bg-accent"
             >
               <Download aria-hidden="true" className="size-3" />
               <span>{t('advisors.importButton')}</span>
             </button>
           ) : null}
-          <kbd className="hidden shrink-0 rounded-md border border-border-subtle bg-sidebar px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground sm:inline-block">
+          <kbd className="hidden shrink-0 rounded-md border border-border-subtle bg-sidebar px-1.5 py-0.5 font-mono text-2xs text-muted-foreground sm:inline-block">
             {t('advisors.escHint')}
           </kbd>
         </div>
@@ -288,7 +288,7 @@ export function AdvisorPickerTrigger({
                           </span>
                           <Badge
                             variant={isAdvisory ? 'secondary' : 'default'}
-                            className="h-4.5 gap-1 rounded-md px-1.5 py-0 text-[11px] font-normal"
+                            className="h-4.5 gap-1 rounded-md px-1.5 py-0 text-2xs font-normal"
                           >
                             {isAdvisory ? (
                               <Eye aria-hidden="true" className="size-2.5" />
@@ -304,7 +304,7 @@ export function AdvisorPickerTrigger({
                           {item.members?.length ? (
                             <Badge
                               variant="outline"
-                              className="h-4.5 gap-1 rounded-md px-1.5 py-0 text-[11px] font-normal"
+                              className="h-4.5 gap-1 rounded-md px-1.5 py-0 text-2xs font-normal"
                             >
                               <Layers aria-hidden="true" className="size-2.5" />
                               <span>
@@ -315,7 +315,7 @@ export function AdvisorPickerTrigger({
                           {item.source !== 'builtin' ? (
                             <Badge
                               variant="outline"
-                              className="h-4.5 rounded-md px-1.5 py-0 text-[11px]"
+                              className="h-4.5 rounded-md px-1.5 py-0 text-2xs"
                             >
                               {item.source === 'project'
                                 ? t('advisors.sourceProject')
@@ -347,7 +347,7 @@ export function AdvisorPickerTrigger({
                     <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                       <Badge
                         variant={previewItem.mode === 'advisory' ? 'secondary' : 'default'}
-                        className="rounded-md px-2 py-0.5 text-[11px] font-normal"
+                        className="rounded-md px-2 py-0.5 text-2xs font-normal"
                       >
                         {previewItem.mode === 'advisory'
                           ? t('advisors.modeAdvisoryDetail')
@@ -356,7 +356,7 @@ export function AdvisorPickerTrigger({
                       {previewItem.members?.length ? (
                         <Badge
                           variant="outline"
-                          className="gap-1 rounded-md px-2 py-0.5 text-[11px] font-normal"
+                          className="gap-1 rounded-md px-2 py-0.5 text-2xs font-normal"
                         >
                           <Layers aria-hidden="true" className="size-3" />
                           <span>
@@ -364,7 +364,7 @@ export function AdvisorPickerTrigger({
                           </span>
                         </Badge>
                       ) : null}
-                      <span className="rounded-md bg-sidebar px-2 py-0.5 text-[11px] text-muted-foreground">
+                      <span className="rounded-md bg-sidebar px-2 py-0.5 text-2xs text-muted-foreground">
                         {t('advisors.tokenEstimate', { count: previewItem.estimatedTokens })}
                       </span>
                     </div>

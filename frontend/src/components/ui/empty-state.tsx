@@ -33,7 +33,7 @@ function EmptyState({ icon, title, description, action, className, ...props }: E
       ) : null}
       <h2 className="text-sm font-semibold text-foreground">{title}</h2>
       {description ? (
-        <p className="max-w-md text-[13px] leading-relaxed text-muted-foreground">{description}</p>
+        <p className="max-w-md text-sm leading-relaxed text-muted-foreground">{description}</p>
       ) : null}
       {action ? <div className="mt-2">{action}</div> : null}
     </div>

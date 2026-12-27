@@ -200,7 +200,7 @@ export function AdvisorGithubImportDialog({
                     <button
                       type="button"
                       onClick={() => setRepoId('all')}
-                      className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                      className={`rounded-md px-2 py-0.5 text-2xs font-medium transition-colors ${
                         repoId === 'all'
                           ? 'bg-selected text-foreground'
                           : 'text-muted-foreground hover:bg-accent hover:text-foreground'
@@ -214,7 +214,7 @@ export function AdvisorGithubImportDialog({
                         type="button"
                         onClick={() => setRepoId(repo.id)}
                         title={repo.description}
-                        className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                        className={`rounded-md px-2 py-0.5 text-2xs font-medium transition-colors ${
                           repoId === repo.id
                             ? 'bg-selected text-foreground'
                             : 'text-muted-foreground hover:bg-accent hover:text-foreground'
@@ -254,7 +254,7 @@ export function AdvisorGithubImportDialog({
                     </div>
                   ) : (
                     <div className="space-y-1">
-                      <div className="px-2 py-1 text-[11px] text-muted-foreground">
+                      <div className="px-2 py-1 text-2xs text-muted-foreground">
                         {t('advisors.importSearchCount', { count: searchQuery.data.totalMatched })}
                       </div>
                       {searchQuery.data.items.map((item) => {
@@ -275,12 +275,12 @@ export function AdvisorGithubImportDialog({
                               </span>
                               <Badge
                                 variant="secondary"
-                                className="h-4 shrink-0 rounded px-1.5 py-0 text-[10px] font-normal"
+                                className="h-4 shrink-0 rounded px-1.5 py-0 text-2xs font-normal"
                               >
                                 {item.repoLabel}
                               </Badge>
                             </div>
-                            <div className="truncate font-mono text-[11px] text-muted-foreground">
+                            <div className="truncate font-mono text-2xs text-muted-foreground">
                               {item.path}
                             </div>
                           </button>
@@ -332,7 +332,7 @@ export function AdvisorGithubImportDialog({
                         href={repo.url}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline"
+                        className="inline-flex items-center gap-1 text-2xs text-primary hover:underline"
                       >
                         <span>{t('advisors.importRepoLink')}</span>
                         <ExternalLink aria-hidden="true" className="size-3" />
@@ -361,10 +361,10 @@ export function AdvisorGithubImportDialog({
                     <span className="truncate text-xs font-semibold text-foreground">
                       {preview.frontmatter.name}
                     </span>
-                    <Badge variant="outline" className="h-4.5 px-1.5 text-[10px]">
+                    <Badge variant="outline" className="h-4.5 px-1.5 text-2xs">
                       {preview.frontmatter.domain}
                     </Badge>
-                    <span className="text-[11px] text-muted-foreground">
+                    <span className="text-2xs text-muted-foreground">
                       {t('advisors.tokenEstimate', { count: preview.estimatedTokens })}
                     </span>
                   </div>
@@ -372,7 +372,7 @@ export function AdvisorGithubImportDialog({
                     <button
                       type="button"
                       onClick={() => setPreviewTab('structured')}
-                      className={`rounded px-2 py-0.5 text-[11px] ${
+                      className={`rounded px-2 py-0.5 text-2xs ${
                         previewTab === 'structured'
                           ? 'bg-card font-medium text-foreground'
                           : 'text-muted-foreground'
@@ -383,7 +383,7 @@ export function AdvisorGithubImportDialog({
                     <button
                       type="button"
                       onClick={() => setPreviewTab('source')}
-                      className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] ${
+                      className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-2xs ${
                         previewTab === 'source'
                           ? 'bg-card font-medium text-foreground'
                           : 'text-muted-foreground'
@@ -455,7 +455,7 @@ export function AdvisorGithubImportDialog({
                 setOverwriteConfirm(false);
                 setErrorText('');
               }}
-              className={`rounded-md border px-2 py-1 text-[11px] transition-colors ${
+              className={`rounded-md border px-2 py-1 text-2xs transition-colors ${
                 target === 'user' || !canSaveToProject
                   ? 'border-primary bg-selected font-medium text-foreground'
                   : 'border-border-subtle text-muted-foreground hover:text-foreground'
@@ -471,7 +471,7 @@ export function AdvisorGithubImportDialog({
                 setOverwriteConfirm(false);
                 setErrorText('');
               }}
-              className={`rounded-md border px-2 py-1 text-[11px] transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+              className={`rounded-md border px-2 py-1 text-2xs transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
                 target === 'project' && canSaveToProject
                   ? 'border-primary bg-selected font-medium text-foreground'
                   : 'border-border-subtle text-muted-foreground hover:text-foreground'

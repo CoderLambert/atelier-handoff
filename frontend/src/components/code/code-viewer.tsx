@@ -127,11 +127,11 @@ export function CodeViewer({
         <div className="flex min-w-0 items-center gap-2">
           {filePath ? <span className="truncate font-mono font-medium">{filePath}</span> : null}
           {language ? (
-            <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wide text-muted-foreground">
+            <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-2xs uppercase tracking-wide text-muted-foreground">
               {language}
             </span>
           ) : null}
-          <span className="text-[10px] text-muted-foreground">
+          <span className="text-2xs text-muted-foreground">
             {t('code.lines', { count: lines.length })}
           </span>
         </div>
@@ -148,7 +148,7 @@ export function CodeViewer({
                 aria-pressed={effectiveViewMode === 'code'}
                 onClick={() => setViewMode('code')}
                 className={cn(
-                  'inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] transition-colors',
+                  'inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-2xs transition-colors',
                   effectiveViewMode === 'code'
                     ? 'bg-muted font-medium text-foreground'
                     : 'text-muted-foreground hover:text-foreground',
@@ -162,7 +162,7 @@ export function CodeViewer({
                 aria-pressed={effectiveViewMode === 'tree'}
                 onClick={() => setViewMode('tree')}
                 className={cn(
-                  'inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] transition-colors',
+                  'inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-2xs transition-colors',
                   effectiveViewMode === 'tree'
                     ? 'bg-muted font-medium text-foreground'
                     : 'text-muted-foreground hover:text-foreground',

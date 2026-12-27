@@ -6,6 +6,8 @@
 import { useState } from 'react';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
 import { Button } from '@components/ui/button';
+import { Checkbox } from '@components/ui/checkbox';
+import { RadioItem } from '@components/ui/radio-group';
 import {
   Dialog,
   DialogContent,
@@ -80,14 +82,19 @@ export function GitResetModal({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="py-3 space-y-2.5 text-xs">
+        <div
+          className="py-3 space-y-2.5 text-xs"
+          role="radiogroup"
+          aria-label={t('commit.resetTitle')}
+        >
           <label className="flex items-start gap-2.5 p-2 rounded-md border border-input cursor-pointer hover:bg-accent/40">
-            <input
-              type="radio"
-              name="reset-mode"
+            <RadioItem
               value="soft"
               checked={mode === 'soft'}
-              onChange={() => setMode('soft')}
+              optionValues={['soft', 'mixed', 'hard']}
+              optionIndex={0}
+              tabIndex={mode === 'soft' ? 0 : -1}
+              onSelectValue={() => setMode('soft')}
               className="mt-0.5"
             />
             <div>
@@ -96,12 +103,13 @@ export function GitResetModal({
           </label>
 
           <label className="flex items-start gap-2.5 p-2 rounded-md border border-input cursor-pointer hover:bg-accent/40">
-            <input
-              type="radio"
-              name="reset-mode"
+            <RadioItem
               value="mixed"
               checked={mode === 'mixed'}
-              onChange={() => setMode('mixed')}
+              optionValues={['soft', 'mixed', 'hard']}
+              optionIndex={1}
+              tabIndex={mode === 'mixed' ? 0 : -1}
+              onSelectValue={() => setMode('mixed')}
               className="mt-0.5"
             />
             <div>
@@ -110,20 +118,21 @@ export function GitResetModal({
           </label>
 
           <label className="flex items-start gap-2.5 p-2 rounded-md border border-destructive/40 cursor-pointer bg-destructive/5 hover:bg-destructive/10">
-            <input
-              type="radio"
-              name="reset-mode"
+            <RadioItem
               value="hard"
               checked={mode === 'hard'}
-              onChange={() => {
+              optionValues={['soft', 'mixed', 'hard']}
+              optionIndex={2}
+              tabIndex={mode === 'hard' ? 0 : -1}
+              onSelectValue={() => {
                 setMode('hard');
                 setHardConfirmed(false);
               }}
-              className="mt-0.5 text-destructive"
+              className="mt-0.5"
             />
             <div>
               <div className="font-medium text-destructive">{t('commit.resetHard')}</div>
-              <div className="text-[11px] text-destructive/80 mt-1 leading-relaxed">
+              <div className="text-2xs text-destructive/80 mt-1 leading-relaxed">
                 {t('commit.resetHardWarning')}
               </div>
             </div>
@@ -132,11 +141,7 @@ export function GitResetModal({
           {mode === 'hard' && (
             <div className="pt-2">
               <label className="flex items-center gap-2 p-2 rounded border border-destructive/30 bg-destructive/10 text-xs text-destructive cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={hardConfirmed}
-                  onChange={(e) => setHardConfirmed(e.target.checked)}
-                />
+                <Checkbox checked={hardConfirmed} onCheckedChange={setHardConfirmed} />
                 <span className="font-medium">{t('commit.hardConfirmLabel')}</span>
               </label>
             </div>

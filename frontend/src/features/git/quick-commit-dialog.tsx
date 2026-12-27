@@ -5,6 +5,7 @@
  */
 import { CornerDownLeft, GitBranch } from 'lucide-react';
 import { Button } from '@components/ui/button';
+import { Checkbox } from '@components/ui/checkbox';
 import {
   Dialog,
   DialogContent,
@@ -85,12 +86,7 @@ export function GitQuickCommitDialog({
           }}
         >
           <label className="inline-flex cursor-pointer select-none items-center gap-2 text-sm text-foreground">
-            <input
-              type="checkbox"
-              checked={quick.includeUnstaged}
-              onChange={(event) => quick.setIncludeUnstaged(event.target.checked)}
-              className="h-4 w-4 rounded border-input accent-primary"
-            />
+            <Checkbox checked={quick.includeUnstaged} onCheckedChange={quick.setIncludeUnstaged} />
             <span>{t('commit.includeUnstaged')}</span>
           </label>
 

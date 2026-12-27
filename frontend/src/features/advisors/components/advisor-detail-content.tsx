@@ -67,7 +67,7 @@ export function AdvisorDetailSections({
             {memberTracks.map((track) => (
               <span
                 key={track.id}
-                className="inline-flex items-center rounded-md border border-border bg-card px-2 py-0.5 text-[11px] font-medium text-foreground"
+                className="inline-flex items-center rounded-md border border-border bg-card px-2 py-0.5 text-2xs font-medium text-foreground"
               >
                 {track.name}
               </span>
@@ -123,7 +123,7 @@ export function AdvisorDetailSections({
                 />
                 <div className="min-w-0 flex-1">
                   {entry.tag ? (
-                    <span className="mr-1.5 inline-flex items-center rounded-md bg-selected px-1.5 py-0.5 text-[11px] font-medium text-foreground">
+                    <span className="mr-1.5 inline-flex items-center rounded-md bg-selected px-1.5 py-0.5 text-2xs font-medium text-foreground">
                       {entry.tag}
                     </span>
                   ) : null}

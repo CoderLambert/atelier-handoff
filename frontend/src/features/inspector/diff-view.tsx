@@ -48,7 +48,7 @@ function LineContent({ line }: { line: DiffLine }) {
         <code>
           {bom ? (
             <span
-              className="mr-1 rounded bg-muted px-1 text-[10px] text-muted-foreground"
+              className="mr-1 rounded bg-muted px-1 text-2xs text-muted-foreground"
               title={t('diff.bom')}
             >
               BOM
@@ -61,7 +61,7 @@ function LineContent({ line }: { line: DiffLine }) {
             </span>
           ) : null}
           {line.noFinalNewline ? (
-            <span className="ml-3 rounded bg-muted px-1 text-[10px] text-muted-foreground">
+            <span className="ml-3 rounded bg-muted px-1 text-2xs text-muted-foreground">
               {t('diff.noFinalNewline')}
             </span>
           ) : null}
@@ -179,7 +179,7 @@ export function DiffView({ preview }: { preview: PermissionDiff }) {
             split && 'min-w-[760px]',
           )}
         >
-          <thead className="sticky top-0 bg-muted text-left text-[10px] text-muted-foreground">
+          <thead className="sticky top-0 bg-muted text-left text-2xs text-muted-foreground">
             {split ? (
               <tr>
                 <th colSpan={3} className="border-r border-border px-3 py-1">

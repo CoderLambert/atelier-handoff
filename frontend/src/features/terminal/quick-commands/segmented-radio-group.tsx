@@ -80,9 +80,7 @@ export function SegmentedRadioGroup<T extends string>({
           >
             <span>{option.label}</span>
             {option.hint && (
-              <span className="mt-0.5 font-mono text-[10px] text-muted-foreground">
-                {option.hint}
-              </span>
+              <span className="mt-0.5 font-mono text-2xs text-muted-foreground">{option.hint}</span>
             )}
           </button>
         );

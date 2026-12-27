@@ -90,7 +90,7 @@ function SchemaFieldRow({ node, depth, defaultExpandDepth, expandCommand }: Sche
 
             <span
               className={cn(
-                'inline-flex max-w-full items-center rounded px-1.5 py-0.5 font-mono text-[11.5px] font-medium leading-4 break-all',
+                'inline-flex max-w-full items-center rounded px-1.5 py-0.5 font-mono text-2xs font-medium leading-4 break-all',
                 node.isMapKey
                   ? 'bg-accent text-accent-foreground'
                   : node.isBranch
@@ -103,61 +103,61 @@ function SchemaFieldRow({ node, depth, defaultExpandDepth, expandCommand }: Sche
               {displayName}
             </span>
 
-            <span className="font-mono text-[11.5px] text-muted-foreground">
+            <span className="font-mono text-2xs text-muted-foreground">
               {node.typeLabel}
               {node.format ? ` <${node.format}>` : ''}
             </span>
 
             {node.nullable && (
-              <span className="rounded border border-border/70 px-1 py-0 text-[10px] text-muted-foreground">
+              <span className="rounded border border-border/70 px-1 py-0 text-2xs text-muted-foreground">
                 {t('schema.nullable')}
               </span>
             )}
             {node.deprecated && (
-              <span className="rounded bg-destructive/10 px-1.5 py-0 text-[10px] font-medium text-destructive">
+              <span className="rounded bg-destructive/10 px-1.5 py-0 text-2xs font-medium text-destructive">
                 {t('schema.deprecated')}
               </span>
             )}
             {node.readOnly && (
-              <span className="rounded border border-border/70 px-1 py-0 text-[10px] text-muted-foreground">
+              <span className="rounded border border-border/70 px-1 py-0 text-2xs text-muted-foreground">
                 {t('schema.readOnly')}
               </span>
             )}
             {node.writeOnly && (
-              <span className="rounded border border-border/70 px-1 py-0 text-[10px] text-muted-foreground">
+              <span className="rounded border border-border/70 px-1 py-0 text-2xs text-muted-foreground">
                 {t('schema.writeOnly')}
               </span>
             )}
             {expandable && !expanded && (
-              <span className="text-[11px] text-muted-foreground/75">
+              <span className="text-2xs text-muted-foreground/75">
                 {t('schema.fields', { count: node.children.length })}
               </span>
             )}
           </div>
 
           {node.required && (
-            <span className="shrink-0 pt-0.5 text-[11px] font-medium text-warning">
+            <span className="shrink-0 pt-0.5 text-2xs font-medium text-warning">
               {t('schema.required')}
             </span>
           )}
         </div>
 
         {hasSecondaryDetails && (
-          <div className="mt-1.5 flex flex-col gap-1 pl-7 text-[11.5px] leading-relaxed">
+          <div className="mt-1.5 flex flex-col gap-1 pl-7 text-2xs leading-relaxed">
             {node.description && <p className="m-0 text-muted-foreground">{node.description}</p>}
 
             {(node.enumValues?.length ||
               node.defaultValue !== undefined ||
               node.exampleValue !== undefined ||
               node.constraints?.length) && (
-              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-muted-foreground">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-2xs text-muted-foreground">
                 {node.enumValues && node.enumValues.length > 0 && (
                   <span className="inline-flex flex-wrap items-center gap-1">
                     <span className="text-muted-foreground/80">{t('schema.enum')}:</span>
                     {node.enumValues.map((val, idx) => (
                       <code
                         key={`${val}-${idx}`}
-                        className="rounded bg-muted px-1 py-0 font-mono text-[10.5px] text-foreground"
+                        className="rounded bg-muted px-1 py-0 font-mono text-2xs text-foreground"
                       >
                         {val}
                       </code>
@@ -167,7 +167,7 @@ function SchemaFieldRow({ node, depth, defaultExpandDepth, expandCommand }: Sche
                 {node.defaultValue !== undefined && (
                   <span>
                     <span className="text-muted-foreground/80">{t('schema.default')}: </span>
-                    <code className="rounded bg-muted px-1 py-0 font-mono text-[10.5px] text-foreground">
+                    <code className="rounded bg-muted px-1 py-0 font-mono text-2xs text-foreground">
                       {node.defaultValue}
                     </code>
                   </span>
@@ -175,7 +175,7 @@ function SchemaFieldRow({ node, depth, defaultExpandDepth, expandCommand }: Sche
                 {node.exampleValue !== undefined && (
                   <span>
                     <span className="text-muted-foreground/80">{t('schema.example')}: </span>
-                    <code className="rounded bg-muted px-1 py-0 font-mono text-[10.5px] text-foreground">
+                    <code className="rounded bg-muted px-1 py-0 font-mono text-2xs text-foreground">
                       {node.exampleValue}
                     </code>
                   </span>
@@ -184,7 +184,7 @@ function SchemaFieldRow({ node, depth, defaultExpandDepth, expandCommand }: Sche
                   node.constraints.map((rule, idx) => (
                     <code
                       key={`${rule}-${idx}`}
-                      className="rounded border border-border/60 px-1 py-0 font-mono text-[10px] text-muted-foreground"
+                      className="rounded border border-border/60 px-1 py-0 font-mono text-2xs text-muted-foreground"
                     >
                       {rule}
                     </code>
@@ -207,7 +207,7 @@ function SchemaFieldRow({ node, depth, defaultExpandDepth, expandCommand }: Sche
             />
           ))}
           {node.truncatedChildrenCount && node.truncatedChildrenCount > 0 ? (
-            <div className="ml-3.5 border-l border-border/60 py-1 pl-8 text-[11px] italic text-muted-foreground">
+            <div className="ml-3.5 border-l border-border/60 py-1 pl-8 text-2xs italic text-muted-foreground">
               {t('schema.moreFields', { count: node.truncatedChildrenCount })}
             </div>
           ) : null}
@@ -272,16 +272,16 @@ export function SchemaViewer({
         <div className="flex min-w-0 items-center gap-2">
           {title && <span className="truncate font-medium text-foreground">{title}</span>}
           {contentType && (
-            <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10.5px] text-muted-foreground">
+            <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-2xs text-muted-foreground">
               {contentType}
             </span>
           )}
-          <span className="font-mono text-[11px] text-muted-foreground">
+          <span className="font-mono text-2xs text-muted-foreground">
             {doc.rootTypeLabel}
             {doc.rootFormat ? ` <${doc.rootFormat}>` : ''}
           </span>
           {doc.totalTopLevelCount > 0 && (
-            <span className="text-[11px] text-muted-foreground/80">
+            <span className="text-2xs text-muted-foreground/80">
               · {t('schema.fields', { count: doc.totalTopLevelCount })}
             </span>
           )}
@@ -295,7 +295,7 @@ export function SchemaViewer({
                 onClick={() =>
                   setExpandCommand((prev) => ({ seq: (prev?.seq ?? 0) + 1, expand: true }))
                 }
-                className="rounded px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                className="rounded px-1.5 py-0.5 text-2xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
               >
                 {t('code.expandAll')}
               </button>
@@ -304,7 +304,7 @@ export function SchemaViewer({
                 onClick={() =>
                   setExpandCommand((prev) => ({ seq: (prev?.seq ?? 0) + 1, expand: false }))
                 }
-                className="rounded px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                className="rounded px-1.5 py-0.5 text-2xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
               >
                 {t('code.collapseAll')}
               </button>
@@ -321,7 +321,7 @@ export function SchemaViewer({
               onClick={() => setViewMode('doc')}
               aria-pressed={viewMode === 'doc'}
               className={cn(
-                'inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] transition-colors',
+                'inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-2xs transition-colors',
                 viewMode === 'doc'
                   ? 'bg-accent font-medium text-foreground shadow-2xs'
                   : 'text-muted-foreground hover:text-foreground',
@@ -335,7 +335,7 @@ export function SchemaViewer({
               onClick={() => setViewMode('raw')}
               aria-pressed={viewMode === 'raw'}
               className={cn(
-                'inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] transition-colors',
+                'inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-2xs transition-colors',
                 viewMode === 'raw'
                   ? 'bg-accent font-medium text-foreground shadow-2xs'
                   : 'text-muted-foreground hover:text-foreground',
@@ -380,7 +380,7 @@ export function SchemaViewer({
                 />
               ))}
               {doc.truncatedCount && doc.truncatedCount > 0 ? (
-                <div className="py-1.5 pl-7 text-[11px] italic text-muted-foreground">
+                <div className="py-1.5 pl-7 text-2xs italic text-muted-foreground">
                   {t('schema.moreFields', { count: doc.truncatedCount })}
                 </div>
               ) : null}

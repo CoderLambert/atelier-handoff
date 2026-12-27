@@ -53,7 +53,7 @@ export function GitBranchHoverCard({
       role="tooltip"
     >
       <div className="git-card-header">
-        <span className="flex items-center gap-1.5 min-w-0 font-medium text-[13px] truncate">
+        <span className="flex items-center gap-1.5 min-w-0 font-medium text-sm truncate">
           {isRemote ? (
             <Cloud className="w-4 h-4 git-card-branch-remote shrink-0" aria-hidden="true" />
           ) : (
@@ -100,7 +100,7 @@ export function GitBranchHoverCard({
             <Folder className="w-3.5 h-3.5" aria-hidden="true" />
             <span>{t('card.worktreePath')}:</span>
           </span>
-          <div className="git-card-path font-mono text-[11px]" title={worktreePath}>
+          <div className="git-card-path font-mono text-2xs" title={worktreePath}>
             {worktreePath}
           </div>
         </div>
@@ -112,7 +112,7 @@ export function GitBranchHoverCard({
           <GitCommitHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
           <span>{t('card.latestCommit')}:</span>
         </span>
-        <span className="git-card-value flex items-center gap-2 font-mono text-[11px] text-muted-foreground">
+        <span className="git-card-value flex items-center gap-2 font-mono text-2xs text-muted-foreground">
           <span>{branch.oid.slice(0, 10)}</span>
           {branch.committedAt && !Number.isNaN(Date.parse(branch.committedAt)) ? (
             <span className="font-sans">

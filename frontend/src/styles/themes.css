@@ -203,4 +203,5 @@
   --color-destructive: var(--ui-destructive);
   --color-destructive-soft: var(--ui-destructive-soft);
   --color-destructive-foreground: var(--ui-destructive-foreground);
+  --text-2xs: 11px;
 }

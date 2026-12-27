@@ -76,7 +76,7 @@ export function ArtifactAction({
             <span
               className={cn(
                 'block truncate text-muted-foreground',
-                compact ? 'text-xs' : 'mt-1 text-[10px]',
+                compact ? 'text-xs' : 'mt-1 text-2xs',
               )}
             >
               {available

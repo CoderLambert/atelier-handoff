@@ -110,7 +110,7 @@ function CollectionView({ view, projects, onOpenRun, sessionId }: CollectionsPro
     >
       <div className="flex items-start justify-between gap-4">
         <div>
-          <div className="mb-2 flex items-center gap-2 text-[11px] text-muted-foreground">
+          <div className="mb-2 flex items-center gap-2 text-2xs text-muted-foreground">
             {view === 'runs' ? (
               <Activity aria-hidden="true" className="size-4" />
             ) : (
@@ -142,7 +142,7 @@ function CollectionView({ view, projects, onOpenRun, sessionId }: CollectionsPro
         onSubmit={submitSession}
         className="flex flex-wrap items-end gap-3 rounded-xl border border-border bg-card text-card-foreground p-4"
       >
-        <label className="grid min-w-36 flex-1 gap-2 text-[11px] font-medium text-muted-foreground">
+        <label className="grid min-w-36 flex-1 gap-2 text-2xs font-medium text-muted-foreground">
           {t('common.project')}
           <OptionsSelect
             aria-label={t('common.project')}
@@ -159,7 +159,7 @@ function CollectionView({ view, projects, onOpenRun, sessionId }: CollectionsPro
           />
         </label>
         {view === 'runs' ? (
-          <label className="grid min-w-32 flex-1 gap-2 text-[11px] font-medium text-muted-foreground">
+          <label className="grid min-w-32 flex-1 gap-2 text-2xs font-medium text-muted-foreground">
             {t('collections.runStatus')}
             <OptionsSelect
               aria-label={t('collections.runStatus')}
@@ -174,7 +174,7 @@ function CollectionView({ view, projects, onOpenRun, sessionId }: CollectionsPro
           </label>
         ) : null}
         {!sessionId ? (
-          <label className="grid min-w-40 flex-[1.5] gap-2 text-[11px] font-medium text-muted-foreground">
+          <label className="grid min-w-40 flex-[1.5] gap-2 text-2xs font-medium text-muted-foreground">
             {t('collections.sessionId')}
             <Input
               className={fieldClass}
@@ -256,7 +256,7 @@ function CollectionView({ view, projects, onOpenRun, sessionId }: CollectionsPro
                 <span className="block truncate text-sm font-medium">
                   {run.prompt || t('common.run')}
                 </span>
-                <span className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-muted-foreground">
+                <span className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-2xs text-muted-foreground">
                   <span>
                     {run.projectId
                       ? (projectNames.get(run.projectId) ?? t('collections.projectUnavailable'))
@@ -280,7 +280,7 @@ function CollectionView({ view, projects, onOpenRun, sessionId }: CollectionsPro
           {artifactPage.data.items.map((artifact) => (
             <article key={artifact.id} className="flex min-w-0 flex-col gap-2">
               <ArtifactAction artifact={artifact} />
-              <p className="flex min-w-0 justify-between gap-3 px-1 text-[10px] text-muted-foreground">
+              <p className="flex min-w-0 justify-between gap-3 px-1 text-2xs text-muted-foreground">
                 <span className="truncate">
                   {projectNames.get(artifact.projectId) ?? t('collections.projectUnavailable')}
                 </span>

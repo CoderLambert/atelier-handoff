@@ -82,16 +82,16 @@ export function ExternalPluginRowActions({
       {installed.source.kind === 'github' ? (
         <code
           title={installed.source.commitSha}
-          className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 font-mono text-[10px]"
+          className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 font-mono text-2xs"
         >
           {installed.source.commitSha.slice(0, 10)}
         </code>
       ) : (
-        <Badge variant="outline" className="text-[10px]">
+        <Badge variant="outline" className="text-2xs">
           {t('external.localSource')}
         </Badge>
       )}
-      {statusNote ? <span className="text-muted-foreground text-[11px]">{statusNote}</span> : null}
+      {statusNote ? <span className="text-muted-foreground text-2xs">{statusNote}</span> : null}
       <Button
         type="button"
         variant="ghost"

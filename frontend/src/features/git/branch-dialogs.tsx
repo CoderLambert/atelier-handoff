@@ -16,6 +16,7 @@ import {
 } from '@components/ui/dialog';
 import { useUiTranslation } from '@/i18n';
 import { resolveDesktopGitBridge as getDesktopGitBridge } from '@/desktop-rpc/git';
+import { Checkbox } from '@components/ui/checkbox';
 import { Input } from '@components/ui/input';
 
 // Git 分支名称合法性校验规则
@@ -131,12 +132,7 @@ export function GitCreateBranchModal({
             </div>
 
             <label className="flex items-center gap-2 text-xs cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={switchAfter}
-                onChange={(e) => setSwitchAfter(e.target.checked)}
-                className="rounded border-input text-primary"
-              />
+              <Checkbox checked={switchAfter} onCheckedChange={setSwitchAfter} />
               <span>{t('branch.switchAfterCreate')}</span>
             </label>
           </div>

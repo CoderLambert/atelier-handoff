@@ -6,6 +6,8 @@
 import { useState } from 'react';
 import { AlertTriangle, FolderGit2 } from 'lucide-react';
 import { Button } from '@components/ui/button';
+import { Checkbox } from '@components/ui/checkbox';
+import { RadioItem } from '@components/ui/radio-group';
 import {
   Dialog,
   DialogContent,
@@ -194,7 +196,11 @@ export function WorktreeRemoveDialog({
           </div>
 
           {isManaged ? (
-            <div className="space-y-2">
+            <div
+              className="space-y-2"
+              role="radiogroup"
+              aria-label={t('worktree.remove.modeLabel')}
+            >
               <div className="font-medium">{t('worktree.remove.modeLabel')}</div>
               {worktree.state === 'ready' && (
                 <label
@@ -202,13 +208,14 @@ export function WorktreeRemoveDialog({
                     canUseReclaim ? 'cursor-pointer' : 'opacity-60 cursor-not-allowed'
                   }`}
                 >
-                  <input
-                    type="radio"
-                    name="worktree-remove-mode"
+                  <RadioItem
                     value="reclaim"
                     checked={mode === 'reclaim'}
                     disabled={!canUseReclaim || submitting}
-                    onChange={() => {
+                    optionValues={['reclaim', 'unbind_remove']}
+                    optionIndex={0}
+                    tabIndex={mode === 'reclaim' ? 0 : -1}
+                    onSelectValue={() => {
                       setMode('reclaim');
                       setDeleteBranch(false);
                       setDirtyBlocked(false);
@@ -232,13 +239,16 @@ export function WorktreeRemoveDialog({
               )}
 
               <label className="flex items-start gap-2 rounded-md border border-[var(--ui-border)] p-2.5 cursor-pointer">
-                <input
-                  type="radio"
-                  name="worktree-remove-mode"
+                <RadioItem
                   value="unbind_remove"
                   checked={mode === 'unbind_remove'}
                   disabled={submitting}
-                  onChange={() => {
+                  optionValues={
+                    worktree.state === 'ready' ? ['reclaim', 'unbind_remove'] : ['unbind_remove']
+                  }
+                  optionIndex={worktree.state === 'ready' ? 1 : 0}
+                  tabIndex={mode === 'unbind_remove' ? 0 : -1}
+                  onSelectValue={() => {
                     setMode('unbind_remove');
                     setDirtyBlocked(false);
                     setErrorMessage(null);
@@ -273,11 +283,10 @@ export function WorktreeRemoveDialog({
                   canToggleDeleteBranch ? 'cursor-pointer' : 'opacity-60 cursor-not-allowed'
                 }`}
               >
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={canToggleDeleteBranch && deleteBranch}
                   disabled={!canToggleDeleteBranch || submitting}
-                  onChange={(event) => setDeleteBranch(event.target.checked)}
+                  onCheckedChange={setDeleteBranch}
                 />
                 <span>{t('worktree.remove.deleteBranch', { branch: effectiveBranch })}</span>
               </label>

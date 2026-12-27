@@ -178,9 +178,7 @@ export function DetailField({
 
 export function SectionLabel({ children }: { children: ReactNode }) {
   return (
-    <h3 className="mb-3 text-[11px] font-semibold tracking-wide text-muted-foreground">
-      {children}
-    </h3>
+    <h3 className="mb-3 text-2xs font-semibold tracking-wide text-muted-foreground">{children}</h3>
   );
 }
 

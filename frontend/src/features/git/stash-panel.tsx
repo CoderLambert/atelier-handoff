@@ -167,7 +167,7 @@ export function GitStashPanel({ cwd, onRefreshAll, showToast }: GitStashPanelPro
             aria-hidden="true"
           />
           <span>{t('stash.label')}</span>
-          <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-muted text-muted-foreground font-normal">
+          <span className="px-1.5 py-0.2 rounded-full text-2xs bg-muted text-muted-foreground font-normal">
             {stashes.length}
           </span>
         </button>
@@ -176,7 +176,7 @@ export function GitStashPanel({ cwd, onRefreshAll, showToast }: GitStashPanelPro
           type="button"
           size="sm"
           variant="outline"
-          className="h-6 px-2 text-[11px] font-medium"
+          className="h-6 px-2 text-2xs font-medium"
           onClick={() => setStashModalOpen(true)}
         >
           <Plus className="w-3 h-3 mr-1" aria-hidden="true" />
@@ -204,7 +204,7 @@ export function GitStashPanel({ cwd, onRefreshAll, showToast }: GitStashPanelPro
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
-                    <span className="font-mono text-[10.5px] text-muted-foreground">
+                    <span className="font-mono text-2xs text-muted-foreground">
                       {t('stash.refPrefix')}
                       {`{${s.index}}`}
                     </span>
@@ -217,7 +217,7 @@ export function GitStashPanel({ cwd, onRefreshAll, showToast }: GitStashPanelPro
                     type="button"
                     variant="outline"
                     size="sm"
-                    className="h-5 px-1.5 text-[10.5px]"
+                    className="h-5 px-1.5 text-2xs"
                     disabled={loading}
                     onClick={() => void handlePop(s.index)}
                   >
@@ -227,7 +227,7 @@ export function GitStashPanel({ cwd, onRefreshAll, showToast }: GitStashPanelPro
                     type="button"
                     variant="ghost"
                     size="sm"
-                    className="h-5 px-1.5 text-[10.5px]"
+                    className="h-5 px-1.5 text-2xs"
                     disabled={loading}
                     onClick={() => void handleApply(s.index)}
                   >
@@ -237,7 +237,7 @@ export function GitStashPanel({ cwd, onRefreshAll, showToast }: GitStashPanelPro
                     type="button"
                     variant="ghost"
                     size="sm"
-                    className="h-5 px-1.5 text-[10.5px] text-destructive hover:text-destructive hover:bg-destructive/10"
+                    className="h-5 px-1.5 text-2xs text-destructive hover:text-destructive hover:bg-destructive/10"
                     disabled={loading}
                     onClick={() => setDropIndex(s.index)}
                   >
