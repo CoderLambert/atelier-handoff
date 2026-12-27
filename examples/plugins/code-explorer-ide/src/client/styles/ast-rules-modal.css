@@ -1,13 +1,18 @@
 /**
  * @file examples/plugins/code-explorer-ide/src/client/styles/ast-rules-modal.css
- * @implementation AST 规则目录、搜索筛选栏、语法高亮代码展示块与左右分栏 Before/After 造规则弹窗样式（纯语义主题令牌，零硬编码 Hex 色值）。
- * @updated 2026-12-27T12:43:00-08:00
+ * @implementation AST 规则目录、一体化顶栏、底部锚定操作栏与左右双栏 Before/After 造规则工作区样式（纯语义主题令牌，零硬编码 Hex 色值）。
+ * @updated 2026-12-27T12:56:00-08:00
  */
 
 [data-plugin-id='community.code-explorer-ide'] .ce-modal-dialog--ast-rules {
-  width: min(1040px, calc(100vw - 32px));
-  height: min(86vh, 820px);
-  max-height: min(88vh, 840px);
+  width: min(1080px, calc(100vw - 32px));
+  height: min(86vh, 780px);
+  max-height: min(88vh, 800px);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-modal-dialog--ast-rules > .ce-modal-body {
+  flex: 1 1 0;
+  min-height: 0;
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-modal-body--split {
@@ -15,6 +20,101 @@
   display: flex;
   flex-direction: column;
   padding: 0;
+}
+
+/* Unified Header with Segmented Tabs */
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-header-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 7px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-muted);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-header-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ui-muted-foreground);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    border-color 120ms ease;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-header-tab:hover {
+  color: var(--ui-foreground);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-header-tab[data-active='true'] {
+  background: var(--ui-card, var(--ui-background));
+  color: var(--ui-foreground);
+  border-color: var(--ui-border);
+  font-weight: 600;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-header-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--ui-muted);
+  color: var(--ui-muted-foreground);
+  font-family: var(--ce-font-mono);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-footer {
+  flex-shrink: 0;
+  padding: 10px 16px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-footer-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-kbd {
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-muted);
+  color: var(--ui-muted-foreground);
+  font-family: var(--ce-font-mono);
+  font-size: 10px;
+  line-height: 1.4;
 }
 
 /* Tab 1: Search & Filter Toolbar */
@@ -153,7 +253,10 @@
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-ast-inline-btn:focus-visible,
-[data-plugin-id='community.code-explorer-ide'] .ce-ast-pill:focus-visible {
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-pill:focus-visible,
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-seg-btn:focus-visible,
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-header-tab:focus-visible,
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-example-tab:focus-visible {
   outline: 2px solid var(--ui-ring, var(--ui-primary));
   outline-offset: 1px;
 }
@@ -230,7 +333,7 @@
   white-space: nowrap;
 }
 
-/* Expanded Example Panel */
+/* Tab 1: Expanded Example Panel */
 [data-plugin-id='community.code-explorer-ide'] .ce-ast-example-panel {
   display: flex;
   flex-direction: column;
@@ -299,8 +402,8 @@
 /* Tab 2: Master-Detail Split Workspace */
 [data-plugin-id='community.code-explorer-ide'] .ce-ast-builder-split {
   display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
-  flex: 1 1 auto;
+  grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
+  flex: 1 1 0;
   min-height: 0;
   overflow: hidden;
 }
@@ -321,14 +424,20 @@
   gap: 10px;
   padding: 14px 16px;
   overflow-y: auto;
-  background: color-mix(in srgb, var(--ui-muted) 45%, var(--ui-background));
+  background: color-mix(in srgb, var(--ui-muted) 42%, var(--ui-background));
   min-width: 0;
 }
 
-[data-plugin-id='community.code-explorer-ide'] .ce-ast-builder-row-2 {
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-meta-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 10px;
+  align-items: end;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-mono-input {
+  font-family: var(--ce-font-mono);
+  font-size: 12px;
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-ast-field-label-row {
@@ -344,22 +453,60 @@
   color: var(--ui-muted-foreground);
 }
 
-[data-plugin-id='community.code-explorer-ide'] .ce-ast-code-area {
+/* Compact Segmented Controls (Single-Row Language & Severity) */
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-segmented {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 6px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-muted);
+  gap: 2px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-segmented--langs {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   width: 100%;
-  min-height: 76px;
-  font-family: var(--ce-font-mono);
-  font-size: 12px;
-  line-height: 1.5;
-  resize: vertical;
   box-sizing: border-box;
-  padding: 7px 9px;
 }
 
-[data-plugin-id='community.code-explorer-ide'] .ce-ast-code-area--compact {
-  min-height: 58px;
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-seg-btn {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ui-muted-foreground);
+  font-family: var(--ce-font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
 }
 
-/* Segmented Pills */
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-seg-btn:hover {
+  color: var(--ui-foreground);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-seg-btn[data-active='true'] {
+  background: var(--ui-card, var(--ui-background));
+  color: var(--ui-primary);
+  border-color: var(--ui-border);
+  font-weight: 600;
+}
+
+[data-plugin-id='community.code-explorer-ide']
+  .ce-ast-seg-btn[data-active='true'][data-tone='error'] {
+  color: var(--ui-destructive);
+}
+
+[data-plugin-id='community.code-explorer-ide']
+  .ce-ast-seg-btn[data-active='true'][data-tone='warning'] {
+  color: var(--ui-warning);
+}
+
+/* Tab 1 Filter Pills */
 [data-plugin-id='community.code-explorer-ide'] .ce-ast-pills {
   display: flex;
   flex-wrap: wrap;
@@ -377,15 +524,6 @@
   font-size: 11px;
   font-weight: 500;
   cursor: pointer;
-  transition:
-    background-color 120ms ease,
-    color 120ms ease,
-    border-color 120ms ease;
-}
-
-[data-plugin-id='community.code-explorer-ide'] .ce-ast-pill:hover {
-  color: var(--ui-foreground);
-  background: var(--ui-muted);
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-ast-pill[data-active='true'] {
@@ -395,141 +533,59 @@
   font-weight: 600;
 }
 
-/* Right Pane Preview States */
-[data-plugin-id='community.code-explorer-ide'] .ce-ast-preview-empty {
+/* Tab 2: Tabbed Test Examples Section */
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-examples-box {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  flex: 1 1 auto;
-  min-height: 220px;
-  padding: 20px;
-  text-align: center;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--ui-muted-foreground);
-  border: 1px dashed var(--ui-border);
-  border-radius: 8px;
+  gap: 6px;
 }
 
-[data-plugin-id='community.code-explorer-ide'] .ce-ast-preview-card {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-[data-plugin-id='community.code-explorer-ide'] .ce-ast-preview-head {
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-examples-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  flex-wrap: wrap;
 }
 
-[data-plugin-id='community.code-explorer-ide'] .ce-ast-preview-status {
-  display: flex;
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-example-tabs {
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-  font-size: 12px;
-}
-
-[data-plugin-id='community.code-explorer-ide'] .ce-ast-preview-section {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-[data-plugin-id='community.code-explorer-ide'] .ce-ast-blast-warning {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 9px 11px;
-  border-radius: 6px;
-  font-size: 12px;
-  line-height: 1.45;
-  background: color-mix(in srgb, var(--ui-warning) 16%, transparent);
-  color: var(--ui-foreground);
-  border: 1px solid color-mix(in srgb, var(--ui-warning) 55%, var(--ui-border));
-}
-
-[data-plugin-id='community.code-explorer-ide'] .ce-ast-blast-warning-icon {
-  color: var(--ui-warning);
-  flex-shrink: 0;
-  margin-top: 2px;
-}
-
-[data-plugin-id='community.code-explorer-ide'] .ce-ast-test-output {
-  margin: 0;
-  padding: 8px 10px;
-  border-radius: 6px;
-  border: 1px solid var(--ui-border);
-  background: var(--ui-card, var(--ui-background));
-  color: var(--ui-foreground);
-  font-family: var(--ce-font-mono);
-  font-size: 11px;
-  line-height: 1.45;
-  overflow: auto;
-  max-height: 180px;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
-[data-plugin-id='community.code-explorer-ide'] .ce-ast-samples {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-[data-plugin-id='community.code-explorer-ide'] .ce-ast-sample-item {
-  display: flex;
-  flex-direction: column;
   gap: 4px;
-  padding: 7px 8px;
-  border-radius: 6px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-example-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 25px;
+  padding: 0 9px;
+  border-radius: 5px;
   border: 1px solid var(--ui-border);
-  background: var(--ui-card, var(--ui-background));
-}
-
-[data-plugin-id='community.code-explorer-ide'] .ce-ast-sample-loc {
-  font-family: var(--ce-font-mono);
-  font-size: 10px;
+  background: var(--ui-background);
   color: var(--ui-muted-foreground);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
 }
 
-[data-plugin-id='community.code-explorer-ide'] .ce-ast-sample-code {
-  border: none;
-  padding: 2px 0 0;
-  background: transparent;
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-example-tab[data-active='true'] {
+  background: var(--ui-card, var(--ui-background));
+  color: var(--ui-foreground);
+  border-color: color-mix(in srgb, var(--ui-primary) 48%, var(--ui-border));
+  font-weight: 600;
 }
 
-@media (max-width: 820px) {
-  [data-plugin-id='community.code-explorer-ide'] .ce-modal-body--split {
-    overflow-y: auto;
-  }
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
 
-  [data-plugin-id='community.code-explorer-ide'] .ce-ast-builder-split {
-    grid-template-columns: minmax(0, 1fr);
-    overflow: visible;
-  }
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-dot--invalid {
+  background: var(--ui-destructive);
+}
 
-  [data-plugin-id='community.code-explorer-ide'] .ce-ast-builder-editor {
-    border-right: none;
-    border-bottom: 1px solid var(--ui-border);
-    overflow: visible;
-  }
-
-  [data-plugin-id='community.code-explorer-ide'] .ce-ast-builder-preview-pane {
-    overflow: visible;
-  }
-
-  [data-plugin-id='community.code-explorer-ide'] .ce-ast-builder-row-2 {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  [data-plugin-id='community.code-explorer-ide'] .ce-ast-rule-body-row {
-    flex-direction: column;
-    align-items: flex-start;
-  }
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-dot--valid {
+  background: var(--ui-success);
 }

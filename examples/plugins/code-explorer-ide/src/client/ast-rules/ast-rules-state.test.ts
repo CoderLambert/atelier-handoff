@@ -4,7 +4,7 @@
  * @updated 2026-12-27T11:10:00-08:00
  */
 import assert from 'node:assert/strict';
-import { tokenizeAstSnippet } from './ast-syntax-highlight.js';
+import { classifyTestOutputLine, tokenizeAstSnippet } from './ast-syntax-highlight.js';
 import { describe, it } from 'node:test';
 import type { LspDiagnostic } from '@atelier/plugin-sdk';
 import {
@@ -347,4 +347,16 @@ it('tokenizeAstSnippet highlights keywords, strings, functions, YAML keys, and a
   const yamlTokens = tokenizeAstSnippet('id: demo\nrule:\n  pattern: eval($ARG)', 'yaml');
   assert.ok(yamlTokens.some((tok) => tok.kind === 'key' && tok.text === 'pattern'));
   assert.ok(yamlTokens.some((tok) => tok.kind === 'metavar' && tok.text === '$ARG'));
+});
+
+it('classifyTestOutputLine classifies ast-grep test pass/fail/meta lines and YAML patterns highlight inline calls', () => {
+  assert.equal(classifyTestOutputLine('[Noisy] Expect rule to report no issue'), 'fail');
+  assert.equal(classifyTestOutputLine('FAIL no-console-debug ....N'), 'fail');
+  assert.equal(classifyTestOutputLine('PASS no-console-debug'), 'pass');
+  assert.equal(classifyTestOutputLine('See also: https://ast-grep.github.io/'), 'meta');
+
+  const yamlTokens = tokenizeAstSnippet('  pattern: console.debug($$$A)', 'yaml');
+  assert.ok(yamlTokens.some((tok) => tok.kind === 'key' && tok.text === 'pattern'));
+  assert.ok(yamlTokens.some((tok) => tok.kind === 'func' && tok.text === 'debug'));
+  assert.ok(yamlTokens.some((tok) => tok.kind === 'metavar' && tok.text === '$$$A'));
 });

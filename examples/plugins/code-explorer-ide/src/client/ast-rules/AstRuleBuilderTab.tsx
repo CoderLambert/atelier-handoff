@@ -1,15 +1,17 @@
 /**
- * @file AST Before/After 造规则双栏工作区组件（左侧编辑 + 右侧实时语法高亮测试与影响面预览）。
- * @implementation 采用桌面双栏分屏与窄屏单栏自适应布局：左侧聚焦核心 Before/After 模式与可折叠测试用例，右侧常驻展示 ast-grep test 状态、语法高亮 YAML、爆炸半径预警与命中样本。
- * @updated 2026-12-27T12:42:00-08:00
+ * @file AST Before/After 造规则双栏工作区组件（左侧高亮编辑 + 右侧实时验证与影响面预览）。
+ * @implementation 左侧采用紧凑元信息区、实时语法高亮 Before/After 模式编辑器与可切换的非法/合法高亮测试用例编辑器；右侧常驻展示测试状态、语法高亮 YAML、分级着色测试日志与工作区命中样本。
+ * @updated 2026-12-27T12:56:00-08:00
  */
-import type { Dispatch, SetStateAction } from 'react';
-import { AlertTriangle, Check, Copy, Play } from 'lucide-react';
-import type { AstRulePreviewResponse } from '@atelier/plugin-sdk';
+import { useMemo, useState, type Dispatch, type SetStateAction } from 'react';
+import { AlertTriangle, Check, CheckCircle2, Copy, Play, XCircle } from 'lucide-react';
+import type { AstRuleLanguage, AstRulePreviewResponse } from '@atelier/plugin-sdk';
 import type { PluginMessageKey } from '../i18n';
 import { AST_RULES_BLAST_RADIUS_THRESHOLD } from '../runtime/ast-fix-client';
 import { AstCodeBlock } from './AstCodeBlock';
+import { AstCodeEditor } from './AstCodeEditor';
 import { AST_RULE_LANGUAGES, type AstRuleBuilderDraft } from './ast-rules-state';
+import { classifyTestOutputLine } from './ast-syntax-highlight';
 
 export interface AstRuleBuilderTabProps {
   readonly draft: AstRuleBuilderDraft;
@@ -19,7 +21,24 @@ export interface AstRuleBuilderTabProps {
   readonly previewResult: AstRulePreviewResponse | null;
   readonly copiedYaml: boolean;
   readonly onCopyYaml: () => void;
+  readonly onRunPreview: () => void;
   readonly t: (key: PluginMessageKey, params?: Record<string, string | number>) => string;
+}
+
+const LANGUAGE_SHORT_LABELS: Readonly<Record<AstRuleLanguage, string>> = {
+  typescript: 'TS',
+  tsx: 'TSX',
+  javascript: 'JS',
+  jsx: 'JSX',
+  css: 'CSS',
+  html: 'HTML',
+};
+
+function countExampleBlocks(raw: string): number {
+  return raw
+    .split(/\r?\n\s*\r?\n/u)
+    .map((item) => item.trim())
+    .filter(Boolean).length;
 }
 
 export function AstRuleBuilderTab({
@@ -30,65 +49,44 @@ export function AstRuleBuilderTab({
   previewResult,
   copiedYaml,
   onCopyYaml,
+  onRunPreview,
   t,
 }: AstRuleBuilderTabProps) {
-  const hasTestExamples =
-    draft.validExamplesText.trim().length > 0 || draft.invalidExamplesText.trim().length > 0;
+  const [exampleTab, setExampleTab] = useState<'invalid' | 'valid'>('invalid');
+
+  const invalidCount = useMemo(
+    () => countExampleBlocks(draft.invalidExamplesText),
+    [draft.invalidExamplesText],
+  );
+  const validCount = useMemo(
+    () => countExampleBlocks(draft.validExamplesText),
+    [draft.validExamplesText],
+  );
+  const testOutputLines = useMemo(
+    () => (previewResult?.testOutput ? previewResult.testOutput.split('\n') : []),
+    [previewResult?.testOutput],
+  );
 
   return (
     <div className="ce-ast-builder-split">
       <div className="ce-ast-builder-editor">
-        <div className="ce-ast-builder-row-2">
-          <label className="ce-modal-field">
+        <div className="ce-ast-meta-grid">
+          <label className="ce-modal-field ce-ast-meta-id">
             <span className="ce-modal-label">{t('astRules.fieldId')}</span>
             <input
               type="text"
-              className="ce-input"
+              className="ce-input ce-ast-mono-input"
               placeholder="no-raw-eval"
+              spellCheck={false}
               value={draft.id}
               onChange={(ev) => setDraft((prev) => ({ ...prev, id: ev.target.value }))}
             />
           </label>
-          <label className="ce-modal-field">
-            <span className="ce-modal-label">{t('astRules.fieldMessage')}</span>
-            <input
-              type="text"
-              className="ce-input"
-              placeholder={t('astRules.messagePlaceholder')}
-              value={draft.message}
-              onChange={(ev) => setDraft((prev) => ({ ...prev, message: ev.target.value }))}
-            />
-          </label>
-        </div>
 
-        <div className="ce-ast-builder-row-2">
-          <div className="ce-modal-field">
-            <span className="ce-modal-label">{t('astRules.fieldLanguage')}</span>
-            <div
-              className="ce-ast-pills"
-              role="radiogroup"
-              aria-label={t('astRules.fieldLanguage')}
-            >
-              {AST_RULE_LANGUAGES.map((lang) => (
-                <button
-                  key={lang}
-                  type="button"
-                  role="radio"
-                  aria-checked={draft.language === lang}
-                  className="ce-ast-pill"
-                  data-active={draft.language === lang}
-                  onClick={() => setDraft((prev) => ({ ...prev, language: lang }))}
-                >
-                  {lang}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="ce-modal-field">
+          <div className="ce-modal-field ce-ast-meta-sev">
             <span className="ce-modal-label">{t('astRules.fieldSeverity')}</span>
             <div
-              className="ce-ast-pills"
+              className="ce-ast-segmented"
               role="radiogroup"
               aria-label={t('astRules.fieldSeverity')}
             >
@@ -98,8 +96,9 @@ export function AstRuleBuilderTab({
                   type="button"
                   role="radio"
                   aria-checked={draft.severity === sev}
-                  className="ce-ast-pill"
+                  className="ce-ast-seg-btn"
                   data-active={draft.severity === sev}
+                  data-tone={sev}
                   onClick={() => setDraft((prev) => ({ ...prev, severity: sev }))}
                 >
                   {sev}
@@ -109,56 +108,126 @@ export function AstRuleBuilderTab({
           </div>
         </div>
 
+        <div className="ce-modal-field">
+          <span className="ce-modal-label">{t('astRules.fieldLanguage')}</span>
+          <div
+            className="ce-ast-segmented ce-ast-segmented--langs"
+            role="radiogroup"
+            aria-label={t('astRules.fieldLanguage')}
+          >
+            {AST_RULE_LANGUAGES.map((lang) => (
+              <button
+                key={lang}
+                type="button"
+                role="radio"
+                aria-checked={draft.language === lang}
+                title={lang}
+                className="ce-ast-seg-btn"
+                data-active={draft.language === lang}
+                onClick={() => setDraft((prev) => ({ ...prev, language: lang }))}
+              >
+                {LANGUAGE_SHORT_LABELS[lang]}
+              </button>
+            ))}
+          </div>
+        </div>
+
         <label className="ce-modal-field">
-          <span className="ce-ast-field-label-row">
+          <span className="ce-modal-label">{t('astRules.fieldMessage')}</span>
+          <input
+            type="text"
+            className="ce-input"
+            placeholder={t('astRules.messagePlaceholder')}
+            value={draft.message}
+            onChange={(ev) => setDraft((prev) => ({ ...prev, message: ev.target.value }))}
+          />
+        </label>
+
+        <div className="ce-modal-field">
+          <div className="ce-ast-field-label-row">
             <span className="ce-modal-label">{t('astRules.fieldBeforeCode')}</span>
             <span className="ce-ast-field-hint">{t('astRules.metavarHint')}</span>
-          </span>
-          <textarea
-            className="ce-input ce-ast-code-area"
-            placeholder={t('astRules.beforePlaceholder')}
-            value={draft.beforeCode}
-            onChange={(ev) => setDraft((prev) => ({ ...prev, beforeCode: ev.target.value }))}
-          />
-        </label>
-
-        <label className="ce-modal-field">
-          <span className="ce-modal-label">{t('astRules.fieldAfterCode')}</span>
-          <textarea
-            className="ce-input ce-ast-code-area ce-ast-code-area--compact"
-            placeholder={t('astRules.afterPlaceholder')}
-            value={draft.afterCode}
-            onChange={(ev) => setDraft((prev) => ({ ...prev, afterCode: ev.target.value }))}
-          />
-        </label>
-
-        <details className="ce-ast-examples-details" open={hasTestExamples}>
-          <summary className="ce-ast-yaml-summary">{t('astRules.testExamplesSection')}</summary>
-          <div className="ce-ast-builder-row-2">
-            <label className="ce-modal-field">
-              <span className="ce-modal-label">{t('astRules.fieldValidExamples')}</span>
-              <textarea
-                className="ce-input ce-ast-code-area ce-ast-code-area--compact"
-                placeholder={t('astRules.examplesPlaceholder')}
-                value={draft.validExamplesText}
-                onChange={(ev) =>
-                  setDraft((prev) => ({ ...prev, validExamplesText: ev.target.value }))
-                }
-              />
-            </label>
-            <label className="ce-modal-field">
-              <span className="ce-modal-label">{t('astRules.fieldInvalidExamples')}</span>
-              <textarea
-                className="ce-input ce-ast-code-area ce-ast-code-area--compact"
-                placeholder={t('astRules.beforePlaceholder')}
-                value={draft.invalidExamplesText}
-                onChange={(ev) =>
-                  setDraft((prev) => ({ ...prev, invalidExamplesText: ev.target.value }))
-                }
-              />
-            </label>
           </div>
-        </details>
+          <AstCodeEditor
+            value={draft.beforeCode}
+            onChange={(next) => setDraft((prev) => ({ ...prev, beforeCode: next }))}
+            language={draft.language}
+            placeholder={t('astRules.beforePlaceholder')}
+            ariaLabel={t('astRules.fieldBeforeCode')}
+            minHeight={64}
+            onSubmitShortcut={onRunPreview}
+          />
+        </div>
+
+        <div className="ce-modal-field">
+          <span className="ce-modal-label">{t('astRules.fieldAfterCode')}</span>
+          <AstCodeEditor
+            value={draft.afterCode}
+            onChange={(next) => setDraft((prev) => ({ ...prev, afterCode: next }))}
+            language={draft.language}
+            placeholder={t('astRules.afterPlaceholder')}
+            ariaLabel={t('astRules.fieldAfterCode')}
+            minHeight={50}
+            onSubmitShortcut={onRunPreview}
+          />
+        </div>
+
+        <div className="ce-ast-examples-box">
+          <div className="ce-ast-examples-head">
+            <div
+              className="ce-ast-example-tabs"
+              role="tablist"
+              aria-label={t('astRules.testExamplesSection')}
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={exampleTab === 'invalid'}
+                className="ce-ast-example-tab"
+                data-active={exampleTab === 'invalid'}
+                onClick={() => setExampleTab('invalid')}
+              >
+                <span className="ce-ast-dot ce-ast-dot--invalid" aria-hidden="true" />
+                <span>{t('astRules.invalidExamplesTitle')}</span>
+                <span className="ce-ast-tab-count">{invalidCount}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={exampleTab === 'valid'}
+                className="ce-ast-example-tab"
+                data-active={exampleTab === 'valid'}
+                onClick={() => setExampleTab('valid')}
+              >
+                <span className="ce-ast-dot ce-ast-dot--valid" aria-hidden="true" />
+                <span>{t('astRules.validExamplesTitle')}</span>
+                <span className="ce-ast-tab-count">{validCount}</span>
+              </button>
+            </div>
+          </div>
+
+          {exampleTab === 'invalid' ? (
+            <AstCodeEditor
+              value={draft.invalidExamplesText}
+              onChange={(next) => setDraft((prev) => ({ ...prev, invalidExamplesText: next }))}
+              language={draft.language}
+              placeholder={t('astRules.beforePlaceholder')}
+              ariaLabel={t('astRules.fieldInvalidExamples')}
+              minHeight={96}
+              onSubmitShortcut={onRunPreview}
+            />
+          ) : (
+            <AstCodeEditor
+              value={draft.validExamplesText}
+              onChange={(next) => setDraft((prev) => ({ ...prev, validExamplesText: next }))}
+              language={draft.language}
+              placeholder={t('astRules.examplesPlaceholder')}
+              ariaLabel={t('astRules.fieldValidExamples')}
+              minHeight={96}
+              onSubmitShortcut={onRunPreview}
+            />
+          )}
+        </div>
       </div>
 
       <div className="ce-ast-builder-preview-pane">
@@ -174,13 +243,26 @@ export function AstRuleBuilderTab({
           </div>
         ) : !previewResult ? (
           <div className="ce-ast-preview-empty">
-            <Play size={16} aria-hidden="true" />
+            <Play size={18} aria-hidden="true" />
             <span>{t('astRules.previewEmptyHint')}</span>
           </div>
         ) : (
           <div className="ce-ast-preview-card">
             <div className="ce-ast-preview-head">
               <div className="ce-ast-preview-status">
+                {previewResult.testPassed ? (
+                  <CheckCircle2
+                    size={15}
+                    className="ce-ast-status-icon ce-ast-status-icon--pass"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <XCircle
+                    size={15}
+                    className="ce-ast-status-icon ce-ast-status-icon--fail"
+                    aria-hidden="true"
+                  />
+                )}
                 <strong>{t('astRules.previewTestLabel')}</strong>
                 <span
                   className={`ce-ast-badge ${
@@ -219,8 +301,11 @@ export function AstRuleBuilderTab({
               </div>
             )}
 
-            <div className="ce-ast-preview-section">
-              <span className="ce-modal-label">{t('astRules.ruleYamlTitle')}</span>
+            <div className="ce-ast-output-card">
+              <div className="ce-ast-output-card-head">
+                <span className="ce-ast-output-card-title">{t('astRules.ruleYamlTitle')}</span>
+                <span className="ce-ast-badge">YAML</span>
+              </div>
               <AstCodeBlock
                 code={previewResult.yaml}
                 language="yaml"
@@ -229,31 +314,54 @@ export function AstRuleBuilderTab({
               />
             </div>
 
-            {previewResult.testOutput && (
-              <details className="ce-ast-yaml-details" open={!previewResult.testPassed}>
-                <summary className="ce-ast-yaml-summary">{t('astRules.testOutputTitle')}</summary>
-                <pre className="ce-ast-test-output">{previewResult.testOutput}</pre>
+            {testOutputLines.length > 0 && (
+              <details
+                className="ce-ast-output-card ce-ast-output-card--test"
+                data-status={previewResult.testPassed ? 'pass' : 'fail'}
+                open={!previewResult.testPassed}
+              >
+                <summary className="ce-ast-output-card-head ce-ast-output-card-summary">
+                  <span className="ce-ast-output-card-title">{t('astRules.testOutputTitle')}</span>
+                </summary>
+                <pre className="ce-ast-test-output">
+                  {testOutputLines.map((line, idx) => (
+                    <span
+                      key={idx}
+                      className={`ce-ast-test-line ce-ast-test-line--${classifyTestOutputLine(line)}`}
+                    >
+                      {line || ' '}
+                    </span>
+                  ))}
+                </pre>
               </details>
             )}
 
             {previewResult.sampleMatches.length > 0 && (
-              <div className="ce-ast-samples">
-                <span className="ce-modal-label">{t('astRules.sampleMatchesLabel')}</span>
-                {previewResult.sampleMatches.map((match, idx) => (
-                  <div
-                    key={`${match.filePath}:${match.line}:${idx}`}
-                    className="ce-ast-sample-item"
-                  >
-                    <span className="ce-ast-sample-loc">
-                      {match.filePath}:{match.line}
-                    </span>
-                    <AstCodeBlock
-                      code={match.snippet}
-                      language={draft.language}
-                      className="ce-ast-sample-code"
-                    />
-                  </div>
-                ))}
+              <div className="ce-ast-output-card">
+                <div className="ce-ast-output-card-head">
+                  <span className="ce-ast-output-card-title">
+                    {t('astRules.sampleMatchesLabel')}
+                  </span>
+                  <span className="ce-ast-badge">{previewResult.sampleMatches.length}</span>
+                </div>
+                <div className="ce-ast-samples-list">
+                  {previewResult.sampleMatches.map((match, idx) => (
+                    <div
+                      key={`${match.filePath}:${match.line}:${idx}`}
+                      className="ce-ast-sample-item"
+                    >
+                      <div className="ce-ast-sample-loc-row">
+                        <span className="ce-ast-sample-file">{match.filePath}</span>
+                        <span className="ce-ast-sample-line">:{match.line}</span>
+                      </div>
+                      <AstCodeBlock
+                        code={match.snippet}
+                        language={draft.language}
+                        className="ce-ast-sample-code"
+                      />
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
           </div>

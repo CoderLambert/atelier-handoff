@@ -1,7 +1,7 @@
 /**
  * @file 按需打开的 AST 规则管理与 Before/After 造规则预览弹窗。
- * @implementation 提供高信息密度项目规则列表（搜索/策略筛选 + 折叠语法高亮示例与本地备注）与左右分栏 Before/After 造规则实时预览工作区，严格使用 --ui-* 语义主题令牌。
- * @updated 2026-12-27T12:42:00-08:00
+ * @implementation 采用一体化顶栏（标题 + 分段标签切换）与底部锚定操作栏，提供高信息密度项目规则列表与左右分栏 Before/After 高亮造规则实时预览工作区。
+ * @updated 2026-12-27T12:56:00-08:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Play, RefreshCw, Search, Sparkles, X } from 'lucide-react';
@@ -280,25 +280,15 @@ export function AstRulesModal({ projectId, onClose }: AstRulesModalProps) {
         aria-modal="true"
         aria-label={t('astRules.modalTitle')}
       >
-        <div className="ce-modal-header">
+        <div className="ce-modal-header ce-ast-header">
           <div className="ce-modal-title-group">
             <Sparkles size={15} className="ce-ext-card-icon" aria-hidden="true" />
             <h3 className="ce-modal-title">{t('astRules.modalTitle')}</h3>
             <span className="ce-ast-badge">{configSource}</span>
           </div>
-          <button
-            type="button"
-            className="ce-icon-btn"
-            onClick={onClose}
-            aria-label={t('astRules.close')}
-          >
-            <X size={14} aria-hidden="true" />
-          </button>
-        </div>
 
-        <div className="ce-ext-tabs-bar">
           <div
-            className="ce-ext-tabs"
+            className="ce-ast-header-tabs"
             role="tablist"
             aria-label={t('astRules.tabsAria')}
             onKeyDown={(ev) => {
@@ -313,36 +303,49 @@ export function AstRulesModal({ projectId, onClose }: AstRulesModalProps) {
               role="tab"
               aria-selected={activeTab === 'rules'}
               tabIndex={activeTab === 'rules' ? 0 : -1}
-              className="ce-ext-tab"
+              className="ce-ast-header-tab"
               data-active={activeTab === 'rules'}
               onClick={() => setActiveTab('rules')}
             >
-              {t('astRules.tabRules')}
+              <span>{t('astRules.tabRules')}</span>
+              {mergedRules.length > 0 && (
+                <span className="ce-ast-tab-count">{mergedRules.length}</span>
+              )}
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={activeTab === 'builder'}
               tabIndex={activeTab === 'builder' ? 0 : -1}
-              className="ce-ext-tab"
+              className="ce-ast-header-tab"
               data-active={activeTab === 'builder'}
               onClick={() => setActiveTab('builder')}
             >
-              {t('astRules.tabBuilder')}
+              <span>{t('astRules.tabBuilder')}</span>
             </button>
           </div>
-          <div className="ce-ext-tabs-right">
+
+          <div className="ce-ast-header-actions">
             {activeTab === 'rules' && (
               <button
                 type="button"
-                className="ce-btn ce-btn-outline"
+                className="ce-icon-btn"
                 disabled={loading || !projectId}
                 onClick={() => void loadRulesAndPrefs()}
+                aria-label={t('astRules.refresh')}
+                title={t('astRules.refresh')}
               >
-                <RefreshCw size={12} aria-hidden="true" />
-                <span>{t('astRules.refresh')}</span>
+                <RefreshCw size={13} aria-hidden="true" />
               </button>
             )}
+            <button
+              type="button"
+              className="ce-icon-btn"
+              onClick={onClose}
+              aria-label={t('astRules.close')}
+            >
+              <X size={14} aria-hidden="true" />
+            </button>
           </div>
         </div>
 
@@ -451,22 +454,26 @@ export function AstRulesModal({ projectId, onClose }: AstRulesModalProps) {
               previewResult={previewResult}
               copiedYaml={copiedYaml}
               onCopyYaml={() => void handleCopyYaml()}
+              onRunPreview={() => void handleTestAndPreview()}
               t={t}
             />
           )}
         </div>
 
-        <div className="ce-modal-footer">
+        <div className="ce-modal-footer ce-ast-footer">
           {activeTab === 'builder' ? (
-            <button
-              type="button"
-              className="ce-btn ce-btn-primary"
-              disabled={previewing || !projectId}
-              onClick={() => void handleTestAndPreview()}
-            >
-              <Play size={12} aria-hidden="true" />
-              <span>{previewing ? t('astRules.previewing') : t('astRules.testAndPreview')}</span>
-            </button>
+            <div className="ce-ast-footer-primary">
+              <button
+                type="button"
+                className="ce-btn ce-btn-primary"
+                disabled={previewing || !projectId}
+                onClick={() => void handleTestAndPreview()}
+              >
+                <Play size={12} aria-hidden="true" />
+                <span>{previewing ? t('astRules.previewing') : t('astRules.testAndPreview')}</span>
+              </button>
+              <kbd className="ce-ast-kbd">Ctrl+Enter</kbd>
+            </div>
           ) : (
             <span className="ce-ast-footer-hint">{t('astRules.localPrefsCaption')}</span>
           )}
