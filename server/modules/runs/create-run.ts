@@ -25,7 +25,7 @@ import {
   type Session,
   type SendSessionMessageResult,
 } from '#shared/types.js';
-import type { Runner } from '#server/infra/agent/agent.js';
+import type { Runner } from './runner/agent-runner.js';
 import type { AgentProfiles } from '#server/infra/agent/profiles.js';
 import { agentRunInfo } from '#server/infra/agent/scope.js';
 import type { FileRecords } from '#server/infra/attachments/artifacts.js';

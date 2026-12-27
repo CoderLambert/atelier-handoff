@@ -13,7 +13,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { createApp } from '../server/app.js';
 import { Store } from '../server/store.js';
-import { AgentRunner } from '../server/infra/agent/agent.js';
+import { AgentRunner } from '../server/modules/runs/runner/agent-runner.js';
 import { readRunUsage } from '../server/modules/runs/usage.js';
 import { FileRecords } from '../server/infra/attachments/artifacts.js';
 import { emptyDraft } from '../shared/types.js';
@@ -28,7 +28,7 @@ import {
   type SendSessionMessageResult,
   type SessionMessageQueue,
 } from '../shared/types.js';
-import type { LiveInput } from '../server/infra/agent/agent.js';
+import type { LiveInput } from '../server/modules/runs/runner/agent-runner.js';
 import { MessageQueue } from '../server/modules/runs/message-queue.js';
 import { desktopPairingHeader } from '../shared/desktop/host.js';
 import {

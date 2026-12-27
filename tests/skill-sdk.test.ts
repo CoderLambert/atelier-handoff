@@ -18,7 +18,7 @@ import type {
   BetaToolResultBlockParam,
   MessageCreateParamsStreaming,
 } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs';
-import { AgentRunner } from '../server/infra/agent/agent.js';
+import { AgentRunner } from '../server/modules/runs/runner/agent-runner.js';
 import { FileRecords } from '../server/infra/attachments/artifacts.js';
 import { ProjectExtensions } from '../server/infra/skills/extensions.js';
 import { PermissionService } from '../server/infra/agent/permissions.js';

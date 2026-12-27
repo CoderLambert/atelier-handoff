@@ -16,7 +16,7 @@ export type {
   SessionDeletionParticipant,
 } from './deletion-types.js';
 export { createSessionLifecycle, type SessionLifecycle } from './lifecycle.js';
-export { sideChatRouteKey } from '#server/infra/agent/side-chat-route.js';
+export { sideChatRouteKey } from '#server/modules/providers/index.js';
 export { createSessionAttachments, type SessionAttachments } from './attachments.js';
 export { createSessionDeletion, type SessionDeletion } from './deletion.js';
 export { publicSession, sessionForkRequest, SessionForks } from './forks.js';

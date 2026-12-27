@@ -1,3 +1,8 @@
+/**
+ * @file 验证项目规则加载、注入、越界防护与相关 Agent 运行路径。
+ * @implementation 覆盖项目规则文件发现、符号链接防护与运行上下文测试，并跟随 AgentRunner 模块路径迁移更新导入。
+ * @updated 2026-12-27T00:34:00-08:00
+ */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { access, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
@@ -6,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { z } from 'zod';
-import { AgentRunner } from '../server/infra/agent/agent.js';
+import { AgentRunner } from '../server/modules/runs/runner/agent-runner.js';
 import { FileRecords } from '../server/infra/attachments/artifacts.js';
 import { PermissionService } from '../server/infra/agent/permissions.js';
 import { Store } from '../server/store.js';

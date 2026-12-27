@@ -5,7 +5,7 @@
  */
 import type { RunPermissionModeInput } from '#shared/run/permission-tier.js';
 import { AppError, type Session } from '#shared/types.js';
-import type { Runner } from '#server/infra/agent/agent.js';
+import type { Runner } from '#server/modules/runs/index.js';
 import {
   queueExtensionResend,
   queueScopeChanged,

@@ -14,7 +14,7 @@ import {
   recordTurnAnchor,
   resolveRunSdkResume,
   saveCompletedRunAnchors,
-} from '#server/infra/agent/compact-resume.js';
+} from '#server/modules/runs/runner/compact-resume.js';
 import { projectInstructionContext } from '#server/infra/agent/native-harness.js';
 import { createRunHarnessProgress } from '#server/infra/agent/harness-progress.js';
 import { PermissionService } from '#server/infra/agent/permissions.js';

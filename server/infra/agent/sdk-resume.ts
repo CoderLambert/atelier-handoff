@@ -7,10 +7,9 @@ import { workspaceFreeToolPolicy } from '#shared/run/tool-policy.js';
 import { resolveRunScope, runScopeKey } from '#shared/run/scope.js';
 import { AppError, type Message, type Run, type Session } from '#shared/types.js';
 import { fingerprint } from '../attachments/files.js';
-import type { SessionSnapshotRepository } from '#server/modules/sessions/session-snapshot-repository.js';
 import type { Store } from '#server/store.js';
 
-type Recovery = ReturnType<SessionSnapshotRepository['readRecovery']>;
+type Recovery = ReturnType<Store['sessionSnapshots']['readRecovery']>;
 type ResumeStore = Pick<Store, 'get' | 'readTransaction' | 'sessionSnapshots'>;
 type Compatibility = Pick<
   Run,

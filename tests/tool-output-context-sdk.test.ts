@@ -12,7 +12,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test, { type TestContext } from 'node:test';
 import { z } from 'zod';
-import { AgentRunner } from '../server/infra/agent/agent.js';
+import { AgentRunner } from '../server/modules/runs/runner/agent-runner.js';
 import { FileRecords } from '../server/infra/attachments/artifacts.js';
 import { commandsAvailable } from '../server/infra/tools/commands.js';
 import { PermissionService } from '../server/infra/agent/permissions.js';

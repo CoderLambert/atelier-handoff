@@ -24,16 +24,6 @@ import {
   type AppConfig,
 } from '../shared/types.js';
 
-const tables: Table[] = [
-  'projects',
-  'sessions',
-  'runs',
-  'messages',
-  'tools',
-  'permissions',
-  'artifacts',
-  'attachments',
-];
 export { LATEST_SCHEMA_VERSION, type WorkbenchRepositories };
 export class Store {
   readonly db: LegacyDatabase;
@@ -104,89 +94,25 @@ export class Store {
     this.assertForeignKeyIntegrity = connection.assertForeignKeyIntegrity;
     this.repos = connection.repos;
     try {
-      this.initialize(connection.migrations);
+      this.initialize(
+        connection.migrations,
+        connection.configurePragmas,
+        connection.readUserVersion,
+      );
     } catch (error) {
       this.db.close();
       throw error;
     }
   }
-  private initialize(migrations: readonly SchemaMigration[]): void {
-    this.db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;');
-    const readUserVersion = () =>
-      Number(this.db.prepare('PRAGMA user_version').get()?.user_version ?? 0);
+  private initialize(
+    migrations: readonly SchemaMigration[],
+    configurePragmas: () => void,
+    readUserVersion: () => number,
+  ): void {
+    configurePragmas();
     let version = readUserVersion();
     if (version > LATEST_SCHEMA_VERSION)
       throw new Error('Database schema is newer than this application.');
-    if (version === 0)
-      this.transaction(() => {
-        for (const table of tables)
-          this.db.exec(
-            `CREATE TABLE ${table} (id TEXT PRIMARY KEY, data TEXT NOT NULL CHECK(json_valid(data))) STRICT;`,
-          );
-        this.db.exec(`
-        CREATE TABLE events (id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT NOT NULL, session_id TEXT NOT NULL, seq INTEGER NOT NULL, type TEXT NOT NULL, at TEXT NOT NULL, payload TEXT NOT NULL, UNIQUE(run_id,seq)) STRICT;
-        CREATE INDEX events_session ON events(session_id,id);
-        CREATE TABLE idempotency (key TEXT PRIMARY KEY, body_hash TEXT NOT NULL, run_id TEXT NOT NULL) STRICT;
-        CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
-        CREATE UNIQUE INDEX project_path ON projects(json_extract(data,'$.path'));
-        CREATE INDEX sessions_project ON sessions(json_extract(data,'$.projectId'));
-        CREATE INDEX runs_session ON runs(json_extract(data,'$.sessionId'));
-        CREATE INDEX messages_session ON messages(json_extract(data,'$.sessionId'));
-        PRAGMA user_version=1;
-      `);
-      });
-    if (version < 2)
-      this.transaction(() =>
-        this.db.exec(`
-      CREATE TABLE extensions (id TEXT PRIMARY KEY, data TEXT NOT NULL CHECK(json_valid(data))) STRICT;
-      CREATE INDEX extensions_project ON extensions(json_extract(data,'$.projectId'));
-      PRAGMA user_version=2;
-    `),
-      );
-    if (version < 3)
-      this.transaction(() =>
-        this.db.exec(`
-      CREATE TABLE agents (id TEXT PRIMARY KEY, data TEXT NOT NULL CHECK(json_valid(data))) STRICT;
-      CREATE TABLE agentRevisions (id TEXT PRIMARY KEY, data TEXT NOT NULL CHECK(json_valid(data))) STRICT;
-      CREATE INDEX agents_project ON agents(json_extract(data,'$.projectId'));
-      CREATE INDEX agent_revisions_project ON agentRevisions(json_extract(data,'$.projectId'));
-      CREATE UNIQUE INDEX agent_revision_version ON agentRevisions(json_extract(data,'$.agentId'),json_extract(data,'$.version'));
-      CREATE TRIGGER agent_revisions_immutable_update BEFORE UPDATE ON agentRevisions BEGIN
-        SELECT RAISE(ABORT, 'Agent revisions are immutable.');
-      END;
-      CREATE TRIGGER agent_revisions_immutable_delete BEFORE DELETE ON agentRevisions BEGIN
-        SELECT RAISE(ABORT, 'Agent revisions are immutable.');
-      END;
-      PRAGMA user_version=3;
-    `),
-      );
-    if (version < 4)
-      this.transaction(() =>
-        this.db.exec(`
-        CREATE TABLE pending_messages (
-          seq INTEGER PRIMARY KEY AUTOINCREMENT,
-          id TEXT NOT NULL UNIQUE,
-          session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
-          request_key TEXT NOT NULL UNIQUE,
-          body_hash TEXT NOT NULL,
-          data TEXT NOT NULL CHECK(json_valid(data)),
-          withdrawn INTEGER NOT NULL DEFAULT 0,
-          paused INTEGER NOT NULL DEFAULT 0,
-          error TEXT
-        ) STRICT;
-        CREATE INDEX pending_messages_session ON pending_messages(session_id, seq) WHERE withdrawn=0;
-        PRAGMA user_version=4;
-      `),
-      );
-    if (version < 5)
-      this.transaction(() =>
-        this.db.exec(`
-        ALTER TABLE pending_messages ADD COLUMN priority INTEGER NOT NULL DEFAULT 0;
-        ALTER TABLE pending_messages ADD COLUMN delivery TEXT CHECK(delivery IN ('waiting','sending','unknown'));
-        ALTER TABLE pending_messages ADD COLUMN target_run_id TEXT;
-        PRAGMA user_version=5;
-      `),
-      );
     for (const migration of migrations) {
       if (version < migration.version) {
         this.transaction(() => {

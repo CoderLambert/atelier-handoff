@@ -4,8 +4,8 @@
  * @updated 2026-12-01T01:15:00-06:00
  */
 import { isSafeProviderEndpointUrl, type AppConfig } from '#shared/types.js';
-import { fingerprint } from '../attachments/files.js';
-import { resolveModelTarget } from '#server/modules/providers/index.js';
+import { fingerprint } from '#server/infra/attachments/files.js';
+import { resolveModelTarget } from './resolver.js';
 
 type RouteConfig = Pick<
   AppConfig,

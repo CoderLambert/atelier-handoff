@@ -5,7 +5,7 @@
  */
 import { isDocumentAttachmentMime } from '#shared/sessions/document-attachments.js';
 import { AppError } from '#shared/errors.js';
-import type { AttachmentImages } from '#server/infra/agent/agent.js';
+import type { AttachmentImages } from './runner/agent-runner.js';
 import type { FileRecords } from '#server/infra/attachments/artifacts.js';
 import { readProjectText } from '#server/infra/attachments/files.js';
 

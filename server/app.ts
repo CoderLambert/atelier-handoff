@@ -6,7 +6,7 @@
 import { randomBytes } from 'node:crypto';
 import { realpath } from 'node:fs/promises';
 import { type Run } from '../shared/types.js';
-import { AgentRunner } from './infra/agent/agent.js';
+import { AgentRunner } from './modules/runs/runner/agent-runner.js';
 import { AgentProfiles } from './infra/agent/profiles.js';
 import { FileRecords } from './infra/attachments/artifacts.js';
 import { desktopBrowserEnabled } from './infra/desktop/browser.js';

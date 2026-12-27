@@ -5,12 +5,12 @@
  */
 import { randomUUID } from 'node:crypto';
 import { AppError, type Run, type Session } from '#shared/types.js';
-import {
-  prepareRunSdkResume,
-  type PlanProposalSdk,
-} from '#server/modules/runs/plan/proposal-sdk.js';
+import { prepareRunSdkResume, type PlanProposalSdk } from '../plan/proposal-sdk.js';
 import type { Store } from '#server/store.js';
-import { recentConversationContext, sessionRecoveryContext } from './session-checkpoint.js';
+import {
+  recentConversationContext,
+  sessionRecoveryContext,
+} from '#server/infra/agent/session-checkpoint.js';
 
 export type CompactForkTranscript = (input: {
   projectPath: string;

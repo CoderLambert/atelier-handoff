@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
-import { AgentRunner } from '../server/infra/agent/agent.js';
+import { AgentRunner } from '../server/modules/runs/runner/agent-runner.js';
 import { PermissionService } from '../server/infra/agent/permissions.js';
 import { FileRecords } from '../server/infra/attachments/artifacts.js';
 import { assertNativeExecution } from '../server/modules/runs/execution-policy.js';

@@ -3,7 +3,7 @@
  * @implementation 保留生产、桌面宿主与隔离集成测试使用的输入及替换依赖，并承载本机自动化窄口的单动作令牌。
  * @updated 2026-12-19T00:20:00+08:00
  */
-import type { Runner } from '../infra/agent/agent.js';
+import type { Runner } from '../modules/runs/index.js';
 import type { FileRecords } from '../infra/attachments/artifacts.js';
 import type { PermissionService } from '../infra/agent/permissions.js';
 import type { pickProjectDirectory } from '../infra/attachments/project-picker.js';
