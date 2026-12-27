@@ -1,106 +1,140 @@
-# ast-grep 规则引擎与无状态行内修复 — 分阶段任务拆分计划
+# ast-grep 规则引擎与无状态行内修复 — 工程任务拆分与验收计划
 
 > **关联设计文档**：`docs/ast-grep-rules-and-inline-fix-design.md`  
 > **配套交互原型**：`docs/assets/ast-rules-ux-prototype.html`  
 > **日期**：2026-12-27  
-> **执行原则**：严格遵循 TDD（RED → GREEN → REFACTOR）、单一职责文件拆分、每 PR 独立可合并且必过全量验证门禁（`npm run format:check && npm run check && npm run check:headers -- --base main && npm test`）。
+> **执行铁律**：严格 TDD（RED → GREEN → REFACTOR）、单文件单一职责、每 PR 独立可合并，合并前必过 `npm run format:check && npm run check && npm run check:headers -- --base main && npm test`。
 
-## 总体排期概览
+## 1. Wave 依赖图（DAG）与独占文件边界
 
-| 阶段 | PR 切分 | 核心交付价值 | 预计工期 |
+```text
+[Wave 1: PR 1A (单一 sg 底座 + 打包 + 8条零豁免规则)]
+          │
+          ├──────────────────────────┐
+          ▼                          ▼
+[Wave 1B: PR 1B]            [Wave 2A: PR 2A]
+(PostToolUse 80ms 自愈)     (托管 sg lsp + 分桶 + 0 Token 秒修)
+                                     │
+                                     ▼
+                            [Wave 2B: PR 2B]
+                            (无状态 code-actions + Monaco Inline Diff)
+                                     │
+                           (第 2 周留存验证通过后)
+                                     ▼
+                            [Backlog: PR 3A]
+                            (Before/After 造规则 UI + SQLite 0034 偏好)
+```
+
+| PR | 独占新增/修改路径边界（`exclusivePaths`） | 共享追加路径（`sharedAppendPaths`） | 核心验收门禁 |
 | :--- | :--- | :--- | :--- |
-| **MVP Phase 1** | PR 1A + PR 1B | 单一 `sg` 引擎 + 三端打包接入 + SSOT 规则底座 + Agent 写后 80ms 增量自愈（最高 ROI） | 3–5 天 |
-| **MVP Phase 2** | PR 2A + PR 2B | 托管 `sg lsp` 实时诊断（按 `source` 分桶 + Dirty Buffer）+ 0 Token 秒修 + 无状态行内 AI Diff 修复 | 4–6 天 |
-| **Phase 3（Backlog）** | PR 3A | 待第 2 周误报率与留存数据跑稳后落地：Before/After 造规则 UI + Blast Radius 预警 + 本地 SQLite 偏好 | 按需排期 |
+| **PR 1A** | `scripts/checks/ast-rules/**`, `scripts/desktop-ast-grep-release.mts`, `shared/ast-rules/**`, `server/modules/ast-rules/**`, `docs/licenses/ast-grep-cli-MIT.txt`, `tests/ast-rules-runner.test.ts` | `package.json`, `scripts/linux/package.mts`, `scripts/windows/package-helpers.mts`, `scripts/windows/install.mts`, `scripts/package-platform-preview.mts`, `scripts/smoke/linux.mts` | `npm run check:ast`, `tests/ast-rules-runner.test.ts`, 打包预览脚本 |
+| **PR 1B** | `server/modules/ast-rules/delta-filter.ts`, `tests/ast-rules-delta-filter.test.ts`, `tests/run-tools-ast-post-edit.test.ts` | `server/modules/runs/tools/hooks.ts` | `tests/run-tools-ast-post-edit.test.ts`, 全量 `npm test` |
+| **PR 2A** | `tests/lsp-ast-grep-bucketing.test.ts` | `shared/editor-extensions/catalog-lsp.ts`, `server/modules/lsp/registry.ts`, `server/modules/lsp/manager/diagnostics-dispatch.ts`, `examples/plugins/code-explorer-ide/src/client/diagnostics-tree-counts.ts`, `examples/plugins/code-explorer-ide/src/client/runtime/diagnostics-channel.ts` | `npm run check:plugins`, `npm run test:frontend`, `npm run test:plugins` |
+| **PR 2B** | `shared/code-actions/ast-fix.ts`, `server/modules/code-actions/**`, `server/http/code-actions/ast-fix-routes.ts`, `frontend/src/components/code/monaco-inline-diff.tsx`, `tests/code-actions-ast-fix.test.ts` | `shared/plugins/host-sdk/ui-primitives.ts`, `frontend/src/components/code/code-editor-monaco.tsx`, `examples/plugins/code-explorer-ide/src/client/**` | `npm run check:ui`, `npm run check:plugins`, `tests/code-actions-ast-fix.test.ts`, 双主题截图 |
+| **PR 3A** | `server/db/migrations/0034-ast-rule-preferences.sql`, `server/db/migrations/apply-ast-rule-preferences.ts`, `server/db/repositories/ast-rule-preferences.ts`, `examples/plugins/code-explorer-ide/src/client/ast-rules/**` | `server/db/connection.ts` (`LATEST_SCHEMA_VERSION = 34`) | `npm run check:ui`, `npm run check:plugins`, `npm test`, 双主题截图 |
 
-## MVP Phase 1：单一 `sg` 引擎底座、打包适配与 Agent 写后自愈
+## 2. MVP Phase 1：单一 `sg` 引擎底座与 Agent 写后自愈
 
-### PR 1A：引入 `@ast-grep/cli`、三端打包白名单与 SSOT 规则底座
+### PR 1A：单一 `@ast-grep/cli`、三端打包接入与首批 8 条零豁免规则
 
-**目标**：在不引入 `@ast-grep/napi` 的前提下打通单一 `sg` 二进制的跨平台打包与 CI 门禁，落地首批零豁免高质量规则。
+#### Step 1A.1 — 依赖引入与跨平台打包白名单
+- **源码锚点**：
+  - `scripts/desktop-credential-release.mts`（参照模式，但不混入 keyring 逻辑）
+  - `scripts/linux/package.mts:114-147`（`runtimeRoots`）
+  - `scripts/windows/package-helpers.mts` & `scripts/windows/install.mts`
+  - `scripts/package-platform-preview.mts` & `scripts/smoke/linux.mts:451`
+- **实施步骤**：
+  1. 在 `package.json` 的 `dependencies` 引入 `@ast-grep/cli`（禁止引入 `@ast-grep/napi`）。
+  2. 新增 `scripts/desktop-ast-grep-release.mts`，声明 4 平台可选原生包（`@ast-grep/cli-linux-x64-gnu`、`@ast-grep/cli-win32-x64-msvc`、`@ast-grep/cli-darwin-arm64`、`@ast-grep/cli-darwin-x64`）与许可证路径 `docs/licenses/ast-grep-cli-MIT.txt`。
+  3. 更新 `scripts/linux/package.mts`、`scripts/windows/package-helpers.mts`、`scripts/windows/install.mts`、`scripts/package-platform-preview.mts`，将对应平台二进制落盘至 `resources/runtime/node_modules/@ast-grep/`。
+  4. 在 `scripts/smoke/linux.mts` 增加安装态 `sg --version` 探针，断言退出码为 `0`。
 
-- **Task 1A.1 — 依赖与三端打包适配**
-  - 目标文件：`package.json`、`scripts/desktop-credential-release.mts`（或共享二进制资产清单）、`scripts/linux/package.mts`、`scripts/windows/install.mts`、`scripts/package-platform-preview.mts`、`docs/licenses/`。
-  - 要求：
-    - 仅引入 `@ast-grep/cli`（禁止同时装 `@ast-grep/napi`）；
-    - 将对应平台 `sg` 二进制纳入打包 staging 白名单，补齐许可证文件与安装态 `sg --version` smoke probe。
-- **Task 1A.2 — SSOT 边界与首批 8–10 条零豁免规则**
-  - 目标文件：`scripts/checks/ast-rules/sgconfig.yml`、`scripts/checks/ast-rules/rules/*.yml`、`scripts/checks/ast-rules/rule-tests/*-test.yml`。
-  - 要求：
-    - 严禁与 `scripts/checks/*-legacy.json` 中仍有存量豁免的规则重复；
-    - 每条规则显式标注 `metadata.fixStrategy`（`deterministic` 或 `ai-assisted`）及 `ignores`（跳过 `*.stories.tsx`、`tests/**` 等）；
-    - 每条规则必须配有正例（必命中）与反例（不误报）的 `sg test` 用例；
-    - `package.json` 新增 `check:ast`（`sg test -c scripts/checks/ast-rules/sgconfig.yml && sg scan -c scripts/checks/ast-rules/sgconfig.yml`）并接入 `npm run check`。
-- **Task 1A.3 — 宿主 `sg` 进程封装服务（单一职责）**
-  - 目标文件：
-    - `shared/ast-rules/types.ts`（规则元数据、诊断、补丁与配置路径契约）；
-    - `server/modules/ast-rules/runner.ts`（安全调用 `sg scan --json`，带超时熔断、单文件大小上限 >256KB 跳过与 cwd 路径边界校验）；
-    - `server/modules/ast-rules/config-discovery.ts`（兼容发现目标仓库 `sgconfig.yml` 或 `.atelier/ast-rules/`，绝不强行污染用户仓库根目录）；
-    - `tests/ast-rules-runner.test.ts`（TDD 覆盖命中、放行、超时 fail-open、超大文件跳过与路径穿越拒绝）。
-- **PR 1A 验收标准**：`npm run check:ast`、`npm run check`、`tests/ast-rules-runner.test.ts` 与打包预览脚本全绿。
+#### Step 1A.2 — 8 条零豁免规则与 `check:ast` 接入
+- **源码锚点**：`scripts/checks/ui-legacy.json`、`scripts/checks/type-safety-legacy.json`、`scripts/checks/plugin-ratchet.json`、`package.json:19,58`。
+- **实施步骤**：
+  1. 新增 `scripts/checks/ast-rules/sgconfig.yml`，配置 `ruleDirs: [rules]` 与 `testConfigs: [{ testDir: rule-tests }]`。
+  2. 落地设计文档第 3 节的 8 条零重叠规则与 8 份 `rule-tests/<id>-test.yml`（每份至少包含 2 条 `valid` 反例与 2 条 `invalid` 正例）：
+     `no-window-dialog`、`no-dangerously-set-inner-html`、`no-eval-and-new-function`、`no-document-write`、`no-debugger-statement`、`no-ts-ignore-directive`、`no-empty-catch-block`、`no-console-debug-in-runtime`。
+  3. 在 `package.json` 新增 `"check:ast": "sg test -c scripts/checks/ast-rules/sgconfig.yml && sg scan -c scripts/checks/ast-rules/sgconfig.yml"`，并插入 `npm run check` 中 `npm run check:ui && npm run check:ast && tsc --noEmit` 位置；确认 `format:check` 不误扫 `scripts/checks/ast-rules/**/*.yml` 与 `docs/assets/*.html`。
 
-### PR 1B：宿主文件写工具层 / SDK `PostToolUse` 写后 80ms 增量自愈
+#### Step 1A.3 — 共享契约与 `sg` 扫描封装（TDD）
+- **目标文件**：`shared/ast-rules/types.ts`、`server/modules/ast-rules/config-discovery.ts`、`server/modules/ast-rules/runner.ts`、`tests/ast-rules-runner.test.ts`。
+- **实施步骤**：
+  1. 按设计文档第 2.1 节实现 `shared/ast-rules/types.ts` 的 Zod Schema。
+  2. 在 `config-discovery.ts` 实现目标仓库规则配置发现（优先目标仓 `sgconfig.yml` → 其次 `.atelier/ast-rules/sgconfig.yml` → 兜底内置规则，绝不写入目标仓根目录）。
+  3. 在 `runner.ts` 封装 `scanFileWithAstGrep` 与 `scanStdinWithAstGrep`：统一调用 `toOneBasedLspRange()` 将 0-based 转为 1-based `LspRange`；硬限制文件 ≤ 256 KB、超时熔断、路径必须位于 `projectRoot` 内且禁止符号链接逃逸。
+  4. **测试矩阵（`tests/ast-rules-runner.test.ts`）**：① 正常命中与 1-based 坐标转换准确性（含中文字符）；② 反例 0 命中；③ 超时 fail-open 返回空；④ >256 KB 文件跳过；⑤ `../` 路径穿越抛 `AST_FIX_INVALID_PATH`。
 
-**目标**：让主会话 Agent 写完违规代码时，在当轮推理内自动拿到本次改动触及的增量 `error` 级诊断并自行修好，不污染 `agent-guard`。
+---
 
-- **Task 1B.1 — 增量行范围过滤器**
-  - 目标文件：`server/modules/ast-rules/delta-filter.ts`、`tests/ast-rules-delta-filter.test.ts`。
-  - 要求：对比写入前后 diff 行号区间，仅保留与本次改动行相交的 `error` 级 AST 违规，彻底过滤文件既有老债。
-- **Task 1B.2 — 接入宿主写工具结果层 / SDK `PostToolUse`**
-  - 目标文件：宿主文件编辑工具返回包装层 / Claude Agent SDK `PostToolUse` 注入点（不动 `examples/plugins/agent-guard/`）。
-  - 要求：
-    - 限时 **≤ 80ms**（超时直接 fail-open，不阻塞主会话）；
-    - 仅在有新增 `error` 级违规时，把精简诊断（`ruleId + line + message + fixHint`，仓库来源内容包裹 `<untrusted_repo_rule_hint>`）附加到 `tool_result` 的 `additionalContext`。
-- **PR 1B 验收标准**：新增端到端单测验证写入违规代码时 `tool_result` 收到增量诊断、老债行不误报、超时自动跳过、`agent-guard` 无回归。
+### PR 1B：宿主 `PostToolUse` 80ms 增量写后自愈
 
-## MVP Phase 2：`sg lsp` 实时诊断汇流与无状态行内 AI 修复
+#### Step 1B.1 — 增量行号过滤纯函数（TDD）
+- **目标文件**：`server/modules/ast-rules/delta-filter.ts`、`tests/ast-rules-delta-filter.test.ts`。
+- **实施步骤**：
+  1. 复用仓内已有 `diff` 包实现 `computeChangedLineSpans(beforeText, afterText)` 与 `filterMatchesByChangedSpans(matches, spans)`。
+  2. 仅保留 `severity === 'error'` 且 `[diagnostic.line, diagnostic.endLine]` 与改动区间相交的命中项。
+  3. **测试矩阵**：① 新增行违规命中；② 同文件旧行老债被过滤；③ 新建文件全量命中；④ `warning` 级别不打扰主会话。
 
-### PR 2A：托管 `sg lsp` 子进程、`(filePath, source)` 分桶与 0 Token 确定性修复
+#### Step 1B.2 — 接入 `server/modules/runs/tools/hooks.ts`
+- **源码锚点**：`server/modules/runs/tools/hooks.ts:46-58`（`RunToolHooksDeps`）、`hooks.ts:412`（`!event.agent_id` 过滤）、`hooks.ts:426-441`（`postTool` 拼接 `additionalContext`）。
+- **实施步骤**：
+  1. 在 `RunToolHooksDeps` 新增可选字段 `astPostEdit?: AstPostEditInspector`（不动 `examples/plugins/agent-guard/`）。
+  2. 在 `preTool` 为 `Write` 缓存写前内容（键 `event.tool_use_id`，上限 256 KB，最多 16 条，在 `postTool` 与 `postToolFailure` 清理）；`Edit` 直接根据 `tool_input.new_string` 定位变更行。
+  3. 在 `postTool`（跳过 `event.agent_id` 子代理）以 `AbortSignal.timeout(80)` 调用增量扫描，命中结果包裹 `<untrusted_repo_rule_hint>` 后拼接在 `hooks.ts:431` 的 `[feedbackFor(id), replacement?.context, logNote, scopedRules, astPostEditNote]` 末尾。
+  4. **测试矩阵（`tests/run-tools-ast-post-edit.test.ts`）**：① `Edit` 写入违规触发 `additionalContext`；② `Write` 覆盖旧文件仅报新改动行；③ 超过 80ms 自动 fail-open 不阻塞；④ `event.agent_id` 子代理不触发；⑤ 敏感路径与超时错误不抛出未捕获异常。
 
-**目标**：在 `code-explorer-ide` 中实现未保存缓冲区的实时 AST 波浪线、问题面板聚合与确定性 `fix:` 模板 0 Token 秒修。
+## 3. MVP Phase 2：`sg lsp` 实时诊断与无状态行内 AI 修复
 
-- **Task 2A.1 — 托管 `sg lsp` 子进程生命周期**
-  - 目标文件：`server/modules/lsp/`（新增 `ast-grep` 内置托管 LSP 配置，遵循现有 `declarative-lsp` 注册表模式）。
-  - 要求：项目存在可用规则配置时按需拉起 `sg lsp`，空闲 5 分钟自动回收，支持 `didOpen` / `didChange`（250ms 防抖）与标准 `CodeAction`。
-- **Task 2A.2 — 诊断按 `(filePath, source)` 分桶归并**
-  - 目标文件：`examples/plugins/code-explorer-ide/src/client/runtime/diagnostics-channel.ts`、`frontend/src/components/code/code-editor-monaco.tsx` 及对应前端单测。
-  - 要求：
-    - 升级归并逻辑按 `(filePath, source)` 二元组增量更新，防止 `ast-grep` 与 `typescript` LSP 互相清空覆盖；
-    - 未保存 Dirty Buffer 修改后实时消警，无需先按 `Ctrl+S`。
-- **Task 2A.3 — 三段式 Hover 卡片与 0 Token 确定性 QuickFix**
-  - 目标文件：`examples/plugins/code-explorer-ide/src/client/`（Hover 诊断展示与 QuickFix 动作）。
-  - 要求：展示「发生了什么 / 原因 / 修复策略」，对 `deterministic` 规则直接走 Monaco `executeEdits` 应用 `sg lsp` 补丁，天然接入原生 `Ctrl+Z`。
-- **PR 2A 验收标准**：`npm run check:plugins`、`npm run test:frontend`、`npm run test:plugins` 通过，双主题截图验证波浪线、Problems 面板按 `source` 共存与 0 Token 修复。
+### PR 2A：托管 `sg lsp`、`(filePath, source)` 分桶与 0 Token 确定性修复
 
-### PR 2B：独立无状态 `code-actions` AI 修复接口与 Monaco 行内 Inline Diff
+#### Step 2A.1 — 注册内置托管 `sg lsp`
+- **源码锚点**：`shared/editor-extensions/catalog-lsp.ts:26`（`BUILTIN_LSP_EXTENSIONS`）、`server/modules/lsp/registry.ts:7,62,106`、`server/modules/lsp/generic-adapter.ts:24`、`server/modules/lsp/manager/process-lifecycle.ts:31,46`。
+- **实施步骤**：
+  1. 在 `BUILTIN_LSP_EXTENSIONS` 新增 `lsp.ast-grep`（`lspServerId: 'ast-grep'`，语言 `['typescript', 'typescriptreact', 'javascript', 'javascriptreact']`，`recommendWhen.anyFiles: ['sgconfig.yml', '.atelier/ast-rules/sgconfig.yml']`），启动参数 `['lsp']`。
+  2. 沿用 `process-lifecycle.ts:31` 现有池级 10 分钟空闲回收，不新增额外定时器。
 
-**目标**：彻底绕开 `SideChat` 与 Worktree 限制，交付极简、零 MCP/Skill、带类型签名与内存 Dry-Run 门禁的行内 AI 修复体验。
+#### Step 2A.2 — 修复服务端与客户端按 `(filePath, source)` 分桶归并
+- **源码锚点**：
+  - `server/modules/lsp/manager/diagnostics-dispatch.ts:69-79`
+  - `examples/plugins/code-explorer-ide/src/client/diagnostics-tree-counts.ts:20-28`
+  - `examples/plugins/code-explorer-ide/src/client/runtime/diagnostics-channel.ts:17-36`
+- **实施步骤**：
+  1. 修复 `diagnostics-dispatch.ts:69-79`，项目级全量拉取时经 `pool.diagnosticBuckets` 归并去重。
+  2. 升级 `diagnostics-tree-counts.ts:20-28` 的 `mergeFileDiagnostics(prev, eventPath, nextForPath, eventSource?)`，按 `(path, source)` 增量替换，禁止单方 LSP 推送清空同文件其他 LSP 诊断。
+  3. 升级 `diagnostics-channel.ts:24,28` 去重键，加入 `${d.source ?? ''}:${d.code ?? ''}`。
+  4. **测试矩阵（`tests/lsp-ast-grep-bucketing.test.ts`）**：① `typescript` 与 `ast-grep` 同文件诊断共存不互相覆盖；② 单方清零仅移除对应 `source`；③ 未保存缓冲区 `didChange` 实时消警。
 
-- **Task 2B.1 — 后端无状态 `server/modules/code-actions/` 运行器**
-  - 目标文件：
-    - `shared/code-actions/ast-fix.ts`（请求/响应与 SSE 事件 Zod Schema，含 `filePath`、`documentVersion`、`content`、`diagnostic`、`refineInstruction?`）；
-    - `server/modules/code-actions/context-builder.ts`（组装文件 `import` 头 + 违规前后 ±40 行 + 规则 `referenceFiles` 或后端 LSP 抓取的目标组件类型签名 ≤ 2KB + `<untrusted_repo_rule_hint>` 围栏）；
-    - `server/modules/code-actions/dry-run-gate.ts`（内存运行 `sg scan --json` + LSP/增量 `tsc` 校验，要求目标违规清零且新增 TS Error === 0）；
-    - `server/modules/code-actions/ast-fix-runner.ts`（零 MCP / 零 Skill / 零插件运行器，`maxTurns = 3`，只读路径锁死 `projectRoot` + 敏感路径黑名单，Dry-Run 失败最多自愈 1 次，最终只产出 `TextEdit[]`）；
-    - `server/http/` 注册 `POST /api/projects/:id/ast-fix` 路由；
-    - `tests/code-actions-ast-fix.test.ts`（TDD 覆盖零 MCP/Skill 验证、LSP 签名注入、Dry-Run 拦截编译错误、越权路径拒绝与 Prompt 注入围栏）。
-- **Task 2B.2 — 前端 Monaco Inline Diff Zone + 折叠步骤弹层 + `versionId` 保护**
-  - 目标文件：`examples/plugins/code-explorer-ide/src/client/`（行内 Diff 控件，复用宿主 UI 原语与 `--ui-*` 令牌，严禁新增右侧常驻抽屉）。
-  - 要求：
-    - 仅用户显式点击触发，请求时记录 `model.getVersionId()`；
-    - 推理期间在目标行展示轻量行内 Spinner；
-    - 返回后在 Monaco 展开行内红绿 Diff：`Accept (Enter)` 经 `executeEdits` 写入并入 `Ctrl+Z` 栈、`Reject (Esc)` 关闭、`查看步骤` 展开折叠步骤弹层、原位单行微调（最多 1 轮）、`转主会话` 携带诊断上下文发往主聊天；
-    - 若期间用户继续敲字导致 `versionId` 变更，显示顶部冲突警示条并阻止自动覆写。
-- **PR 2B 验收标准**：`npm run check`、`npm run check:ui`、`npm run check:plugins`、`npm test` 全绿；明暗双主题真 DOM 截图验证 Inline Diff、步骤弹层与 `versionId` 冲突态。
+#### Step 2A.3 — 三段式 Hover 卡片与 0 Token 确定性 QuickFix
+- **源码锚点**：`frontend/src/components/code/monaco-autofix.ts:21-44`。
+- **实施步骤**：
+  1. Hover 诊断卡按 `fixStrategy` 互斥展示动作：`deterministic` 仅显示「0 Token 秒修」（走 `sg lsp` CodeAction + `monaco-autofix.ts` `executeEdits`），`ai-assisted` 仅显示「AI 行内修复（预览 Diff）」。
+  2. 通过 `npm run check:plugins`、`npm run test:frontend`、`npm run test:plugins` 与双主题截图验收。
 
-## Phase 3（Backlog：第 2 周留存验证通过后再启动）
+---
 
-> **准入条件**：MVP Phase 1–2 上线满 1–2 周后，确认内置规则误报率低、用户高频使用行内修复且明确需要自定义规则 GUI 时再启动。
+### PR 2B：独立无状态 `code-actions` 运行器与 Monaco 行内 Inline Diff
 
-### PR 3A：极简规则管理界面与本地 SQLite 个人偏好
-- **Task 3A.1 — 本地个人偏好存储（物理隔离于 Git）**
-  - 目标文件：本机 SQLite 新增 `ast_rule_preferences` 表（按 `projectId + ruleId` 存储开关与个人附加提示），绝不自动改写仓库 `.atelier/ast-rules/*.yml`。
-- **Task 3A.2 — Before / After 造规则向导 + Blast Radius 预警**
-  - 目标文件：`code-explorer-ide` 按需打开的规则管理面板（严格遵循 `docs/assets/ast-rules-ux-prototype.html` 校准版）：
-    - 仅支持「一句话描述 / Before-After 代码对 → AI 生成 YAML 与 `rule-tests` → 宿主实跑 `sg test` + 全仓命中数统计（> 50 处亮黄灯警告）」；
-    - 严禁引入易失效的「任意词块点选 `$VAR`」交互。
+#### Step 2B.1 — 后端无状态 `server/modules/code-actions/` 与路由（TDD）
+- **目标文件**：`shared/code-actions/ast-fix.ts`、`server/modules/code-actions/context-builder.ts`、`server/modules/code-actions/dry-run-gate.ts`、`server/modules/code-actions/ast-fix-runner.ts`、`server/http/code-actions/ast-fix-routes.ts`、`tests/code-actions-ast-fix.test.ts`。
+- **实施步骤**：
+  1. 按设计文档第 2.2–2.3 节实现 `shared/code-actions/ast-fix.ts` 与全部 `AppError` 错误码。
+  2. 实现 `context-builder.ts`：抽取当前文件 `import` 头 + 违规前后 ±40 行 + 通过后端 LSP 抓取 `referenceFiles` 目标符号类型签名（≤ 2 KB）+ `<untrusted_repo_rule_hint>` 围栏；复用仓内敏感路径黑名单与 `projectRoot` 越界检查。
+  3. 实现 `dry-run-gate.ts`：内存应用 `LspTextEdit[]` 后执行 `sg scan --stdin`（目标违规 === 0 且无新增 error）+ LSP/增量 `tsc` 校验（新增 TS Error === 0）。
+  4. 实现 `ast-fix-runner.ts`：显式置空 `mcp_servers/skills/plugins/slash_commands/agents`、`maxTurns = 3`、超时 25s、Dry-Run 失败最多重试 1 次，仍失败推送 `degraded` 事件。
+  5. 注册 `POST /api/projects/:id/ast-fix` SSE 路由。
+  6. **测试矩阵（`tests/code-actions-ast-fix.test.ts`）**：① 路径穿越/敏感文件返回 400 `AST_FIX_INVALID_PATH`；② 超 256 KB 返回 413；③ 确认调用模型时零 MCP/Skill；④ Dry-Run 捕获 TS Error 并触发 1 次自愈；⑤ 自愈仍失败返回 `degraded` 不生成自动应用指令；⑥ 超时返回 504。
+
+#### Step 2B.2 — Host SDK 边界与 Monaco Inline Diff Zone
+- **源码锚点**：`shared/plugins/host-sdk/ui-primitives.ts:106-118`、`frontend/src/components/code/monaco-autofix.ts:21-44`、`frontend/src/components/code/code-editor-monaco.tsx`。
+- **实施步骤**：
+  1. 在 `shared/plugins/host-sdk/ui-primitives.ts` 扩展 `AtelierHostCodeEditorProps` 的 `inlineDiffPreview` 与回调契约，保持插件层零直接 Monaco 私有 API 调用。
+  2. 新增 `frontend/src/components/code/monaco-inline-diff.tsx`，在宿主侧基于 `changeViewZones` 渲染行内红绿 Diff、可折叠步骤弹层、原位单行微调框与「转主会话」按钮；`Accept` 复用 `monaco-autofix.ts` 的 `getVersionId()` + `pushUndoStop()` + `executeEdits()`。
+  3. 当 `model.getVersionId() !== inlineDiffPreview.documentVersion` 时，禁用 `Accept` 并展示冲突横幅与「重新生成」按钮。
+  4. **验收**：`npm run check:ui`、`npm run check:plugins`、`npm test` 全绿 + 明暗双主题真 DOM 截图验收（正常 Diff、折叠步骤弹层、`versionId` 冲突禁用态）。
+
+## 4. Phase 3（Backlog：第 2 周留存验证后再启动）
+
+### PR 3A：本地 SQLite 偏好（Migration `0034`）与精简版 Before/After 造规则界面
+- **Task 3A.1**：新增 `server/db/migrations/0034-ast-rule-preferences.sql`（按设计文档第 4.6 节 DDL）、`apply-ast-rule-preferences.ts`、`server/db/repositories/ast-rule-preferences.ts`，将 `server/db/connection.ts:78` 的 `LATEST_SCHEMA_VERSION` 推进至 `34`。
+- **Task 3A.2**：在 `code-explorer-ide` 落地按需打开的极简规则管理界面（仅支持 Before/After + AI 生成 + `sg test` 正反例 + Blast Radius > 50 处亮黄灯预警，严禁引入词块点选 `$VAR`），个人偏好读写走本机 SQLite，绝不改写仓库 `.atelier/ast-rules/*.yml`。

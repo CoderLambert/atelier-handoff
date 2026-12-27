@@ -1149,6 +1149,7 @@
           </button>
           <button type="button" class="nav-tab" id="tab-builder" role="tab" aria-selected="false" aria-controls="panel-builder" data-tab="builder">
             Before/After 造规则
+            <span class="badge badge-neutral">Phase 3</span>
           </button>
           <button type="button" class="nav-tab" id="tab-library" role="tab" aria-selected="false" aria-controls="panel-library" data-tab="library">
             规则库
@@ -1194,7 +1195,7 @@
           <div class="ide-frame">
             <div class="ide-tabbar">
               <div class="ide-file-tab mono">
-                <span>SettingsPanel.tsx</span>
+                <span>MarkdownPreview.tsx</span>
                 <span class="badge badge-error tabular" id="ide-tab-badge">1 问题</span>
               </div>
               <div style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ui-muted-foreground); flex-wrap: wrap;">
@@ -1224,9 +1225,12 @@
         <section id="panel-builder" class="view-panel" role="tabpanel" aria-labelledby="tab-builder">
           <div class="page-header">
             <div>
-              <h1 class="page-title">Before / After 造规则（含误报爆炸半径预警）</h1>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <h1 class="page-title">Before / After 造规则（含误报爆炸半径预警）</h1>
+                <span class="badge badge-neutral">Phase 3 Backlog</span>
+              </div>
               <p class="page-desc">
-                无需手写或点选 <code>$VAR</code>：直接用一句话或贴出「坏代码 vs 好代码」，由 AI 生成标准 YAML 与 <code>sg test</code> 正反例，并实时统计当前仓库命中数防误报。
+                Phase 3 规划能力：无需手写或点选 <code>$VAR</code>，贴出「坏代码 vs 好代码」由 AI 生成标准 YAML 与 <code>sg test</code> 正反例，并实时统计当前仓库命中数防误报。
               </p>
             </div>
           </div>
@@ -1244,7 +1248,7 @@
                 type="text"
                 id="ai-prompt-input"
                 class="text-input"
-                placeholder="例如：禁止组件内使用原生 <select>，改用 StudioSelect 并传入 LSP 类型参考"
+                placeholder="例如：禁止组件内使用 dangerouslySetInnerHTML，改用 SafeMarkdown 并传入 LSP 类型参考"
                 aria-label="用一句话描述规则"
               />
               <button type="button" class="btn btn-primary" id="ai-generate-btn">
@@ -1253,11 +1257,11 @@
             </div>
             <div class="ai-prompt-chips">
               <span style="font-size:12px;color:var(--ui-muted-foreground);">试试场景：</span>
-              <button type="button" class="pill-btn ai-quick-prompt" data-key="select">
-                精准规则：禁用原生 &lt;select&gt;（命中 3 处）
+              <button type="button" class="pill-btn ai-quick-prompt" data-key="xss">
+                精准规则：禁用 dangerouslySetInnerHTML（命中 2 处）
               </button>
-              <button type="button" class="pill-btn ai-quick-prompt" data-key="console">
-                确定性秒修：禁用 console.log（0 Token）
+              <button type="button" class="pill-btn ai-quick-prompt" data-key="console-debug">
+                确定性秒修：禁用 console.debug（0 Token）
               </button>
               <button type="button" class="pill-btn ai-quick-prompt" data-key="too-broad">
                 高误报预警测试：过宽规则（命中 64 处）
@@ -1272,22 +1276,22 @@
 
               <div class="field">
                 <label for="b-title">规则名称</label>
-                <input type="text" id="b-title" class="text-input" value="禁止使用浏览器原生 <select>" />
+                <input type="text" id="b-title" class="text-input" value="禁止使用 dangerouslySetInnerHTML" />
               </div>
 
               <div class="field">
                 <label for="b-bad">Before（不想看到的坏代码）</label>
-                <textarea id="b-bad" class="code-textarea mono" spellcheck="false"><select value={theme} onChange={(e) => setTheme(e.target.value)}>{options}</select></textarea>
+                <textarea id="b-bad" class="code-textarea mono" spellcheck="false"><div dangerouslySetInnerHTML={{ __html: html }} /></textarea>
               </div>
 
               <div class="field">
                 <label for="b-good">After（希望改成的好代码）</label>
-                <textarea id="b-good" class="code-textarea mono" spellcheck="false"><StudioSelect value={theme} onChange={setTheme} options={options} /></textarea>
+                <textarea id="b-good" class="code-textarea mono" spellcheck="false"><SafeMarkdown content={html} /></textarea>
               </div>
 
               <div class="field" style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px;">
                 <div>
-                  <label>修复策略</label>
+                  <label>修复策略（严格互斥）</label>
                   <div class="segmented" role="radiogroup" aria-label="修复策略">
                     <button type="button" class="strat-btn" data-strat="ai-assisted" role="radio" aria-checked="true">
                       AI 辅助（带类型签名）
@@ -1299,7 +1303,7 @@
                 </div>
                 <div>
                   <label for="b-ref">参考类型文件（防幻觉）</label>
-                  <input type="text" id="b-ref" class="text-input mono" spellcheck="false" value="frontend/src/components/ui/select.tsx" />
+                  <input type="text" id="b-ref" class="text-input mono" spellcheck="false" value="packages/markdown/src/index.ts" />
                 </div>
               </div>
 
@@ -1309,7 +1313,7 @@
                   type="text"
                   id="b-hint"
                   class="text-input"
-                  value="统一改用 StudioSelect，通过 LSP 读取其 onChange 与 options Props 签名。"
+                  value="统一改用 SafeMarkdown，通过 LSP 读取 packages/markdown/src/index.ts 导出 Props 签名。"
                 />
               </div>
 
@@ -1399,81 +1403,81 @@
     <script>
       const INITIAL_RULES = [
         {
-          id: 'no-native-select',
-          title: '禁止使用浏览器原生 <select>',
+          id: 'no-dangerously-set-inner-html',
+          title: '禁止使用 dangerouslySetInnerHTML',
           strategy: 'ai-assisted',
           severity: 'error',
           enabled: true,
-          hits: 3,
-          refFile: 'frontend/src/components/ui/select.tsx',
-          description: '跨组件替换需匹配 StudioSelect 的 onChange 与 options Props，自动复用后端 LSP 注入类型签名。',
+          hits: 2,
+          refFile: 'packages/markdown/src/index.ts',
+          description: '防止 XSS 注入：跨组件替换需匹配 SafeMarkdown Props 签名，由后端 LSP 注入类型并走无状态行内 Diff。',
           localPreference: '',
-          badCode: '<select value={theme} onChange={(e) => setTheme(e.target.value)}>{options}</select>',
-          goodCode: '<StudioSelect value={theme} onChange={setTheme} options={options} />',
+          badCode: '<div dangerouslySetInnerHTML={{ __html: html }} />',
+          goodCode: '<SafeMarkdown content={html} />',
         },
         {
-          id: 'no-console-log',
-          title: '禁止业务代码残留 console.log',
+          id: 'no-console-debug-in-runtime',
+          title: '禁止业务运行时残留 console.debug',
           strategy: 'deterministic',
           severity: 'warning',
           enabled: true,
-          hits: 2,
+          hits: 3,
           refFile: '',
           description: '纯语法替换，通过 ast-grep 原生 fix 模板 0 Token 瞬间修复，不唤醒 LLM。',
           localPreference: '',
-          badCode: 'console.log(payload);',
+          badCode: 'console.debug(payload);',
           goodCode: 'logger.debug(payload);',
         },
         {
-          id: 'no-window-confirm',
-          title: '禁止调用浏览器原生 window.confirm',
+          id: 'no-ts-ignore-directive',
+          title: '禁止使用 @ts-ignore 指令',
+          strategy: 'deterministic',
+          severity: 'error',
+          enabled: true,
+          hits: 1,
+          refFile: '',
+          description: '统一收敛为带原因说明的 @ts-expect-error，避免静默掩盖真实类型回归（0 Token 模板直替）。',
+          localPreference: '',
+          badCode: '// @ts-ignore legacy shim',
+          goodCode: '// @ts-expect-error legacy shim',
+        },
+        {
+          id: 'no-debugger-statement',
+          title: '禁止源码残留 debugger 语句',
           strategy: 'deterministic',
           severity: 'error',
           enabled: true,
           hits: 0,
           refFile: '',
-          description: 'Electron 与插件沙箱禁止阻塞式弹窗，直接通过确定性模板改写为 sdk.ui.confirm。',
+          description: '调试断点语句由 ast-grep 确定性规则 0 Token 一键清除，防止进入生产构建。',
           localPreference: '',
-          badCode: 'window.confirm("确定删除吗？")',
-          goodCode: 'await sdk.ui.confirm({ title: "确定删除吗？" })',
-        },
-        {
-          id: 'no-dangerously-set-html',
-          title: '禁止使用 dangerouslySetInnerHTML',
-          strategy: 'ai-assisted',
-          severity: 'error',
-          enabled: true,
-          hits: 1,
-          refFile: 'frontend/src/components/markdown/safe-markdown.tsx',
-          description: '防止 XSS 注入，结合 SafeMarkdown 类型签名替换为安全渲染组件。',
-          localPreference: '',
-          badCode: '<div dangerouslySetInnerHTML={{ __html: html }} />',
-          goodCode: '<SafeMarkdown content={html} />',
+          badCode: 'debugger;',
+          goodCode: '// removed debugger statement',
         },
       ];
 
       const BUILDER_SCENARIOS = {
-        select: {
-          title: '禁止使用浏览器原生 <select>',
-          bad: '<select value={theme} onChange={(e) => setTheme(e.target.value)}>{options}</select>',
-          good: '<StudioSelect value={theme} onChange={setTheme} options={options} />',
+        xss: {
+          title: '禁止使用 dangerouslySetInnerHTML',
+          bad: '<div dangerouslySetInnerHTML={{ __html: html }} />',
+          good: '<SafeMarkdown content={html} />',
           strategy: 'ai-assisted',
-          refFile: 'frontend/src/components/ui/select.tsx',
-          hint: '统一改用 StudioSelect，通过 LSP 读取其 onChange 与 options Props 签名。',
-          pattern: '<select $$$PROPS>$$$CHILDREN</select>',
-          estimatedHits: 3,
+          refFile: 'packages/markdown/src/index.ts',
+          hint: '统一改用 SafeMarkdown，通过 LSP 读取 packages/markdown/src/index.ts 导出 Props 签名。',
+          pattern: '<$TAG $$$P dangerouslySetInnerHTML={$V} $$$Q />',
+          estimatedHits: 2,
           filesHit: 2,
         },
-        console: {
-          title: '禁止业务代码残留 console.log',
-          bad: 'console.log(debugInfo)',
-          good: 'logger.debug(debugInfo)',
+        'console-debug': {
+          title: '禁止业务运行时残留 console.debug',
+          bad: 'console.debug(payload)',
+          good: 'logger.debug(payload)',
           strategy: 'deterministic',
           refFile: '',
-          hint: '移除调试期 console.log，改用结构化 logger.debug（0 Token 确定性修复）。',
-          pattern: 'console.log($$$ARGS)',
-          estimatedHits: 5,
-          filesHit: 4,
+          hint: '移除调试期 console.debug，改用结构化 logger.debug（0 Token 确定性修复）。',
+          pattern: 'console.debug($$$ARGS)',
+          estimatedHits: 3,
+          filesHit: 2,
         },
         'too-broad': {
           title: '禁止所有函数调用传入字面量（示例：过宽规则）',
@@ -1493,12 +1497,12 @@
         activeTab: 'editor',
         filterCat: 'all',
         search: '',
-        expandedRules: new Set(['no-native-select']),
+        expandedRules: new Set(['no-dangerously-set-inner-html']),
         rules: INITIAL_RULES.map((r) => ({ ...r })),
         builder: {
           strategy: 'ai-assisted',
-          pattern: '<select $$$PROPS>$$$CHILDREN</select>',
-          estimatedHits: 3,
+          pattern: '<$TAG $$$P dangerouslySetInnerHTML={$V} $$$Q />',
+          estimatedHits: 2,
           filesHit: 2,
           yamlOpen: true,
         },
@@ -1513,8 +1517,8 @@
           refinedOnce: false,
           localPrefSaved: false,
           pendingPrefText: '',
-          proposedLine: '<StudioSelect value={theme} onChange={setTheme} options={options} />',
-          appliedLine: '<StudioSelect value={theme} onChange={setTheme} options={options} />',
+          proposedLine: '<SafeMarkdown content={html} />',
+          appliedLine: '<SafeMarkdown content={html} />',
           appliedHistory: [],
           steps: [],
         },
@@ -1576,7 +1580,7 @@
       /* TAB 1: IDE Inline Diff Preview (No Side Drawer) */
       let fixTimer = null;
 
-      function startAiInlineFix(refinePrompt) {
+      function startAiInlineFix(refinePrompt, options = {}) {
         clearTimeout(fixTimer);
         const startVersion = state.ide.versionId;
         state.ide.hoverOpen = false;
@@ -1585,33 +1589,33 @@
         renderIde();
 
         fixTimer = setTimeout(() => {
-          if (state.ide.simulateDirtyConflict) {
+          if (state.ide.simulateDirtyConflict && !options.ignoreSimulatedConflict) {
             state.ide.versionId += 1;
             state.ide.conflictDetected = state.ide.versionId !== startVersion;
           }
           if (refinePrompt) {
             state.ide.refinedOnce = true;
             state.ide.localPrefSaved = false;
-            if (refinePrompt.includes('aria-label')) {
-              state.ide.proposedLine = '<StudioSelect value={theme} onChange={setTheme} options={options} aria-label="主题切换" />';
-              state.ide.pendingPrefText = 'StudioSelect 统一补充 aria-label 无障碍标签';
+            if (refinePrompt.includes('prose')) {
+              state.ide.proposedLine = '<SafeMarkdown content={html} className="prose-sm" />';
+              state.ide.pendingPrefText = 'SafeMarkdown 默认补充 className="prose-sm"';
             } else {
-              state.ide.proposedLine = `<StudioSelect value={theme} onChange={setTheme} options={options} data-hint="${refinePrompt.slice(0, 10)}" />`;
+              state.ide.proposedLine = `<SafeMarkdown content={html} data-note="${refinePrompt.slice(0, 12)}" />`;
               state.ide.pendingPrefText = refinePrompt.slice(0, 28);
             }
             state.ide.steps = [
-              { label: '复用 LSP 类型签名（StudioSelectProps）', meta: '缓存命中 0ms' },
-              { label: `原位微调「${refinePrompt.slice(0, 20)}」→ 生成 TextEdit[]`, meta: '310ms' },
+              { label: '复用 LSP 类型签名（SafeMarkdownProps）', meta: '缓存命中 0ms' },
+              { label: `原位微调「${refinePrompt.slice(0, 20)}」→ 生成 1-based TextEdit[]`, meta: '310ms' },
               { label: '内存 Dry-Run：ast-grep 0 违规 & tsc 0 新增报错 ✓', meta: '14ms' },
             ];
           } else {
             state.ide.refinedOnce = false;
             state.ide.localPrefSaved = false;
             state.ide.pendingPrefText = '';
-            state.ide.proposedLine = '<StudioSelect value={theme} onChange={setTheme} options={options} />';
+            state.ide.proposedLine = '<SafeMarkdown content={html} />';
             state.ide.steps = [
-              { label: '通过后端 LSP 抽取 StudioSelect Props 类型签名（1.1 KB）', meta: '7ms' },
-              { label: '无状态 CodeAction（零 MCP / 零 Skill）产出 TextEdit[]', meta: '390ms' },
+              { label: '通过后端 LSP 抽取 SafeMarkdown Props 类型签名（packages/markdown/src/index.ts）', meta: '7ms' },
+              { label: '无状态 CodeAction（零 MCP / 零 Skill）产出 1-based TextEdit[]', meta: '390ms' },
               { label: '内存 Dry-Run：ast-grep 0 违规 & tsc 0 新增报错 ✓', meta: '16ms' },
             ];
           }
@@ -1621,6 +1625,10 @@
       }
 
       function applyInlineEdit(lineText, sourceLabel) {
+        if (state.ide.conflictDetected) {
+          showToast('当前存在 versionId 冲突（AST_FIX_VERSION_CONFLICT），已禁止覆盖，请先基于最新代码重新生成');
+          return;
+        }
         state.ide.appliedHistory.push(state.ide.appliedLine);
         state.ide.appliedLine = lineText;
         state.ide.versionId += 1;
@@ -1657,13 +1665,13 @@
               : '主对话窗口：完全未受打扰 · 代码合规静默态';
 
           bodyEl.innerHTML = `
-            <div class="ide-line"><span class="ide-gutter tabular">1</span><span>import { StudioSelect } from '@components/ui';</span></div>
+            <div class="ide-line"><span class="ide-gutter tabular">1</span><span>import { SafeMarkdown } from '@atelier/markdown';</span></div>
             <div class="ide-line"><span class="ide-gutter tabular">2</span><span></span></div>
-            <div class="ide-line"><span class="ide-gutter tabular">3</span><span>export function SettingsPanel({ theme, setTheme, options }) {</span></div>
+            <div class="ide-line"><span class="ide-gutter tabular">3</span><span>export function MarkdownPreview({ html }: { html: string }) {</span></div>
             <div class="ide-line"><span class="ide-gutter tabular">4</span><span>  return (</span></div>
-            <div class="ide-line"><span class="ide-gutter tabular">5</span><span>    &lt;div className="settings-row"&gt;</span></div>
+            <div class="ide-line"><span class="ide-gutter tabular">5</span><span>    &lt;section className="preview-box"&gt;</span></div>
             <div class="ide-line"><span class="ide-gutter tabular">6</span><span>      ${escapeHtml(state.ide.appliedLine)}</span></div>
-            <div class="ide-line"><span class="ide-gutter tabular">7</span><span>    &lt;/div&gt;</span></div>
+            <div class="ide-line"><span class="ide-gutter tabular">7</span><span>    &lt;/section&gt;</span></div>
             <div class="ide-line"><span class="ide-gutter tabular">8</span><span>  );</span></div>
             <div class="ide-line"><span class="ide-gutter tabular">9</span><span>}</span></div>
           `;
@@ -1704,11 +1712,11 @@
           `;
         } else if (state.ide.phase === 'preview') {
           statusLeft.textContent = state.ide.conflictDetected
-            ? '⚠ 检测到期间手动修改（versionId 已变化），已自动暂停直写并保留行内 Diff 供确认'
+            ? '⚠ 检测到期间手动修改（AST_FIX_VERSION_CONFLICT），已禁用 Accept 防止盲写覆盖'
             : '✓ 内存 Dry-Run 通过（ast-grep 0 违规 / tsc 0 新增报错）· 等待行内确认';
 
           const conflictHtml = state.ide.conflictDetected
-            ? '<div class="conflict-banner">⚠ 你在推理期间修改了当前文件（versionId 变更），已自动阻止盲写覆盖，请核对下方 Diff 后再 Accept。</div>'
+            ? '<div class="conflict-banner">⚠ 检测到你在推理期间修改了当前文件（versionId 已变更，409 AST_FIX_VERSION_CONFLICT）：Accept 按钮已禁用，防止盲写覆盖，请点击「基于最新代码重新生成」。</div>'
             : '';
 
           const stepsHtml = state.ide.stepsOpen
@@ -1723,7 +1731,7 @@
           const localMemHtml = state.ide.pendingPrefText
             ? `
               <div class="local-mem-bar">
-                <span>仅本机 SQLite 记住偏好（绝不改写仓库 YAML）：<strong>${escapeHtml(state.ide.pendingPrefText)}</strong></span>
+                <span><span class="badge badge-neutral" style="margin-right:6px;">Phase 3 · SQLite 0034</span>仅本机记住偏好（绝不改写仓库 YAML）：<strong>${escapeHtml(state.ide.pendingPrefText)}</strong></span>
                 <button type="button" class="btn btn-sm ${state.ide.localPrefSaved ? '' : 'btn-primary'}" id="save-local-pref-btn" ${state.ide.localPrefSaved ? 'disabled' : ''}>
                   ${state.ide.localPrefSaved ? '已存本地 ✓' : '仅本地记住'}
                 </button>
@@ -1731,16 +1739,25 @@
             `
             : '';
 
+          const conflictActionsHtml = state.ide.conflictDetected
+            ? `
+              <button type="button" class="btn btn-sm btn-primary" id="inline-regenerate-btn">基于最新代码重新生成</button>
+              <button type="button" class="btn btn-sm" id="inline-accept-btn" disabled title="versionId 冲突，禁止直接应用">Accept (已禁用)</button>
+            `
+            : `
+              <button type="button" class="btn btn-sm btn-primary" id="inline-accept-btn">Accept (Enter)</button>
+            `;
+
           widgetHtml = `
             <div class="inline-zone" role="region" aria-label="行内 Diff 预览">
               ${conflictHtml}
               <div class="inline-zone-bar">
                 <div style="display:flex;align-items:center;gap:8px;">
-                  <span class="badge badge-success">Dry-Run 通过 ✓</span>
+                  <span class="badge ${state.ide.conflictDetected ? 'badge-warning' : 'badge-success'}">${state.ide.conflictDetected ? 'versionId 冲突' : 'Dry-Run 通过 ✓'}</span>
                   <span style="font-size:12px;color:var(--ui-muted-foreground);">零 MCP / 零 Skill 无状态修复</span>
                 </div>
                 <div class="inline-zone-actions">
-                  <button type="button" class="btn btn-sm btn-primary" id="inline-accept-btn">Accept (Enter)</button>
+                  ${conflictActionsHtml}
                   <button type="button" class="btn btn-sm" id="inline-reject-btn">Reject (Esc)</button>
                   <button type="button" class="btn btn-sm btn-ghost" id="inline-steps-btn" aria-expanded="${state.ide.stepsOpen}">
                     ${state.ide.stepsOpen ? '收起步骤' : `查看步骤 (${state.ide.steps.length})`}
@@ -1751,9 +1768,9 @@
               ${stepsHtml}
               <div class="inline-refine-bar">
                 <div class="pill-group">
-                  <span style="font-size:11px;color:var(--ui-muted-foreground);">原位微调：</span>
-                  <button type="button" class="pill-btn inline-quick-refine" data-text='加上 aria-label="主题切换"' style="height:24px;font-size:11px;">
-                    加上 aria-label
+                  <span style="font-size:11px;color:var(--ui-muted-foreground);">原位微调（最多 1 轮）：</span>
+                  <button type="button" class="pill-btn inline-quick-refine" data-text='加上 className="prose-sm"' style="height:24px;font-size:11px;">
+                    加上 className="prose-sm"
                   </button>
                 </div>
                 <div class="inline-refine-row">
@@ -1769,16 +1786,15 @@
           widgetHtml = `
             <div class="hover-card" role="dialog" aria-label="规则诊断详情">
               <div class="hover-section">
-                <div class="hover-section-label">发生了什么 · SettingsPanel.tsx:6（source: ast-grep）</div>
-                <div style="font-size:13px;">检测到浏览器原生 <code>&lt;select&gt;</code>（规则 <code>no-native-select</code>）</div>
+                <div class="hover-section-label">发生了什么 · MarkdownPreview.tsx:6（source: ast-grep）</div>
+                <div style="font-size:13px;">检测到高风险 <code>dangerouslySetInnerHTML</code>（规则 <code>no-dangerously-set-inner-html</code> · <code>fixStrategy: ai-assisted</code>）</div>
               </div>
               <div class="hover-section">
-                <div class="hover-section-label">修复策略</div>
-                <div style="font-size:13px;">跨组件替换（需读取 <code>StudioSelect</code> Props 签名），将走无状态行内 Diff 预览，写入前自动通过 <code>ast-grep + tsc</code> 双复检。</div>
+                <div class="hover-section-label">修复策略（互斥路由：仅 AI 辅助）</div>
+                <div style="font-size:13px;">跨组件安全替换需读取 <code>packages/markdown/src/index.ts</code> 中 <code>SafeMarkdown</code> Props 签名；策略互斥不显示 0 Token 模板直替，仅提供经 <code>ast-grep + tsc</code> 内存复检的行内 Diff 预览。</div>
               </div>
               <div class="hover-actions">
                 <button type="button" class="btn btn-sm btn-primary" id="ide-ai-fix-btn">AI 行内修复（预览 Diff）</button>
-                <button type="button" class="btn btn-sm" id="ide-det-fix-btn">0 Token 模板直替</button>
                 <button type="button" class="btn btn-sm btn-ghost" id="ide-close-hover-btn">收起</button>
               </div>
             </div>
@@ -1788,25 +1804,25 @@
         const line6Html =
           state.ide.phase === 'preview'
             ? `
-              <div class="ide-line diff-del"><span class="ide-gutter tabular">-6</span><span>      &lt;select value={theme} onChange={(e) =&gt; setTheme(e.target.value)}&gt;{options}&lt;/select&gt;</span></div>
+              <div class="ide-line diff-del"><span class="ide-gutter tabular">-6</span><span>      &lt;div dangerouslySetInnerHTML={{ __html: html }} /&gt;</span></div>
               <div class="ide-line diff-add"><span class="ide-gutter tabular">+6</span><span>      ${escapeHtml(state.ide.proposedLine)}</span></div>
             `
             : `
               <div class="ide-line has-issue">
                 <span class="ide-gutter tabular">6</span>
-                <span>      <button type="button" class="squiggle-btn" id="ide-squiggle-trigger">&lt;select value={theme} onChange={(e) =&gt; setTheme(e.target.value)}&gt;{options}&lt;/select&gt;</button></span>
+                <span>      <button type="button" class="squiggle-btn" id="ide-squiggle-trigger">&lt;div dangerouslySetInnerHTML={{ __html: html }} /&gt;</button></span>
               </div>
             `;
 
         bodyEl.innerHTML = `
-          <div class="ide-line"><span class="ide-gutter tabular">1</span><span>import { StudioSelect } from '@components/ui';</span></div>
+          <div class="ide-line"><span class="ide-gutter tabular">1</span><span>import { SafeMarkdown } from '@atelier/markdown';</span></div>
           <div class="ide-line"><span class="ide-gutter tabular">2</span><span></span></div>
-          <div class="ide-line"><span class="ide-gutter tabular">3</span><span>export function SettingsPanel({ theme, setTheme, options }) {</span></div>
+          <div class="ide-line"><span class="ide-gutter tabular">3</span><span>export function MarkdownPreview({ html }: { html: string }) {</span></div>
           <div class="ide-line"><span class="ide-gutter tabular">4</span><span>  return (</span></div>
-          <div class="ide-line"><span class="ide-gutter tabular">5</span><span>    &lt;div className="settings-row"&gt;</span></div>
+          <div class="ide-line"><span class="ide-gutter tabular">5</span><span>    &lt;section className="preview-box"&gt;</span></div>
           ${line6Html}
           ${widgetHtml}
-          <div class="ide-line"><span class="ide-gutter tabular">7</span><span>    &lt;/div&gt;</span></div>
+          <div class="ide-line"><span class="ide-gutter tabular">7</span><span>    &lt;/section&gt;</span></div>
           <div class="ide-line"><span class="ide-gutter tabular">8</span><span>  );</span></div>
           <div class="ide-line"><span class="ide-gutter tabular">9</span><span>}</span></div>
         `;
@@ -1815,9 +1831,9 @@
           <button type="button" class="problem-row" id="ide-problem-item">
             <div style="display:flex;align-items:center;gap:8px;min-width:0;">
               <span class="badge badge-error">ast-grep</span>
-              <span>禁止使用浏览器原生 &lt;select&gt; — 改用 StudioSelect</span>
+              <span>禁止使用 dangerouslySetInnerHTML — 改用 SafeMarkdown（no-dangerously-set-inner-html）</span>
             </div>
-            <span class="mono tabular" style="color:var(--ui-muted-foreground);flex-shrink:0;">SettingsPanel.tsx:6</span>
+            <span class="mono tabular" style="color:var(--ui-muted-foreground);flex-shrink:0;">MarkdownPreview.tsx:6</span>
           </button>
         `;
 
@@ -1837,11 +1853,11 @@
         const aiFixBtn = document.getElementById('ide-ai-fix-btn');
         if (aiFixBtn) aiFixBtn.addEventListener('click', () => startAiInlineFix());
 
-        const detFixBtn = document.getElementById('ide-det-fix-btn');
-        if (detFixBtn) {
-          detFixBtn.addEventListener('click', () =>
-            applyInlineEdit('<StudioSelect value={theme} onChange={setTheme} options={options} />', '0 Token 确定性修复'),
-          );
+        const regenBtn = document.getElementById('inline-regenerate-btn');
+        if (regenBtn) {
+          regenBtn.addEventListener('click', () => {
+            startAiInlineFix(undefined, { ignoreSimulatedConflict: true });
+          });
         }
 
         const closeHover = document.getElementById('ide-close-hover-btn');
@@ -1863,6 +1879,7 @@
             state.ide.phase = 'idle';
             state.ide.hoverOpen = true;
             state.ide.stepsOpen = false;
+            state.ide.conflictDetected = false;
             renderIde();
           });
         }
@@ -1878,7 +1895,7 @@
         const escBtn = document.getElementById('inline-escalate-btn');
         if (escBtn) {
           escBtn.addEventListener('click', () => {
-            showToast('已将 SettingsPanel.tsx:6 诊断上下文发送至主会话（由完整 Agent 接管）');
+            showToast('已将 MarkdownPreview.tsx:6 诊断上下文发送至主会话（由完整 Agent 接管）');
           });
         }
 
@@ -1892,7 +1909,7 @@
               refineInput.focus();
               return;
             }
-            startAiInlineFix(val);
+            startAiInlineFix(val, { ignoreSimulatedConflict: true });
           });
           refineInput.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
@@ -1903,19 +1920,19 @@
         }
 
         document.querySelectorAll('.inline-quick-refine').forEach((btn) => {
-          btn.addEventListener('click', () => startAiInlineFix(btn.dataset.text));
+          btn.addEventListener('click', () => startAiInlineFix(btn.dataset.text, { ignoreSimulatedConflict: true }));
         });
 
         const savePrefBtn = document.getElementById('save-local-pref-btn');
         if (savePrefBtn) {
           savePrefBtn.addEventListener('click', () => {
             state.ide.localPrefSaved = true;
-            const target = state.rules.find((r) => r.id === 'no-native-select');
+            const target = state.rules.find((r) => r.id === 'no-dangerously-set-inner-html');
             const prevPref = target ? target.localPreference : '';
             if (target) target.localPreference = state.ide.pendingPrefText;
             renderRules();
             renderIde();
-            showToast('已存入本机 SQLite 偏好（不会修改 Git 中的 rules/*.yml）', () => {
+            showToast('已存入本机 SQLite 偏好（Phase 3 Migration 0034，不会修改 Git 中的 rules/*.yml）', () => {
               state.ide.localPrefSaved = false;
               if (target) target.localPreference = prevPref;
               renderRules();
@@ -1929,6 +1946,7 @@
         btn.addEventListener('click', () => {
           state.ide.mode = btn.dataset.mode;
           state.ide.phase = 'idle';
+          state.ide.conflictDetected = false;
           state.ide.hoverOpen = state.ide.mode === 'issue';
           document.querySelectorAll('.ide-mode-btn').forEach((b) => {
             b.setAttribute('aria-checked', String(b === btn));
@@ -1942,12 +1960,12 @@
         e.currentTarget.setAttribute('aria-pressed', String(state.ide.simulateDirtyConflict));
         showToast(
           state.ide.simulateDirtyConflict
-            ? '已开启「期间手动改代码」模拟：下次 AI 修复将触发 versionId 保护'
+            ? '已开启「期间手动改代码」模拟：下次 AI 修复将触发 409 versionId 保护并禁用 Accept'
             : '已关闭「期间手动改代码」模拟',
         );
       });
 
-      /* TAB 2: Before/After + Blast Radius Builder */
+      /* TAB 2: Before/After + Blast Radius Builder (Phase 3) */
       function renderBuilder() {
         const title = document.getElementById('b-title').value.trim() || '自定义规则';
         const bad = document.getElementById('b-bad').value.trim();
@@ -2035,9 +2053,9 @@
           showToast('请先输入一句规则描述或点下方场景示例');
           return;
         }
-        if (text.includes('console')) loadBuilderScenario('console');
+        if (text.includes('console')) loadBuilderScenario('console-debug');
         else if (text.includes('宽') || text.includes('误报') || text.includes('函数')) loadBuilderScenario('too-broad');
-        else loadBuilderScenario('select');
+        else loadBuilderScenario('xss');
       });
 
       ['b-title', 'b-bad', 'b-good', 'b-ref', 'b-hint'].forEach((id) => {
@@ -2135,7 +2153,7 @@
                 ? '<span class="badge badge-success">0 Token 秒修</span>'
                 : '<span class="badge badge-info">AI 辅助（带类型签名）</span>';
             const localPrefHtml = r.localPreference
-              ? `<div class="local-pref-note">本地 SQLite 偏好（不入 Git）：${escapeHtml(r.localPreference)}</div>`
+              ? `<div class="local-pref-note">本地 SQLite 偏好（Phase 3 · 不入 Git）：${escapeHtml(r.localPreference)}</div>`
               : '';
             return `
               <article class="rule-card ${r.enabled ? '' : 'disabled'}">
