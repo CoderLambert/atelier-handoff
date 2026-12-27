@@ -12,7 +12,7 @@ import type { GitPanelProps } from './git-panel';
 import type { PanelViewProps } from '@/panel-sdk';
 import { ExternalPluginPanel } from './external-plugin-panel';
 import { PanelHost } from './panel-host';
-import { panels } from './registry';
+import { BUILTIN_PANEL_IDS, panels } from './registry';
 import type { useWorkspacePanel } from './use-workspace-panel';
 
 type PanelActions = Omit<PanelViewProps, 'instance' | 'visible'>;
@@ -141,7 +141,7 @@ export function WorkspaceRightPanel({
         view={{
           instance: {
             instanceId: `side-chat:${projectId}:${id}`,
-            panelId: 'atelier.side-chat',
+            panelId: BUILTIN_PANEL_IDS.sideChat,
             target: { scope: 'session', projectId, sessionId: id },
           },
           ...panelActions,

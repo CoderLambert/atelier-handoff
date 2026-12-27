@@ -5,10 +5,15 @@
  */
 import type { ComponentProps } from 'react';
 import { ScheduleInspectorPanel } from '@features/schedules';
-import type { PanelInstance, PanelViewProps, ProjectPanelTarget } from '@/panel-sdk';
+import {
+  BUILTIN_PANEL_IDS,
+  type PanelInstance,
+  type PanelViewProps,
+  type ProjectPanelTarget,
+} from '@/panel-sdk';
 
 export interface SchedulePanelProps extends PanelViewProps<
-  PanelInstance<'atelier.schedule', ProjectPanelTarget>
+  PanelInstance<typeof BUILTIN_PANEL_IDS.schedule, ProjectPanelTarget>
 > {
   panel: Omit<ComponentProps<typeof ScheduleInspectorPanel>, 'layout'>;
 }

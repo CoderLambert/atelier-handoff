@@ -21,6 +21,7 @@ import { translateUiMessage, useUiTranslation } from '@/i18n';
 import { useRouter } from '@tanstack/react-router';
 import type { Snapshot } from '@/api/types';
 import type { PrimaryNavId } from '../types';
+import { resolveBuiltinPanelId } from '../panels/registry';
 import {
   deriveRailPluginGroups,
   pluginSurfaceRegistry,
@@ -320,16 +321,7 @@ export function ActivityRail({
   );
 }
 
-function normalizeActivePanelId(activePanel?: string): string | undefined {
-  if (!activePanel) return undefined;
-  if (activePanel === 'git') return 'atelier.git';
-  if (activePanel === 'terminal') return 'atelier.terminal';
-  if (activePanel === 'browser') return 'atelier.browser';
-  if (activePanel === 'schedule') return 'atelier.schedule';
-  if (activePanel === 'side-chat') return 'atelier.side-chat';
-  if (activePanel === 'plan') return 'atelier.plan';
-  return activePanel;
-}
+const normalizeActivePanelId = resolveBuiltinPanelId;
 
 export function WorkspaceAreaShell({
   pathname,

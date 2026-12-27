@@ -67,28 +67,7 @@ export const LEGACY_LARGE_FILE_LIMITS: Readonly<Record<string, number>> = {};
  * `frontend/src/app/workspace/**` and `frontend/src/app/panels/**` (excluding `registry.ts`).
  */
 export const HOST_ATELIER_LITERAL_RE = /['"]atelier\.[a-z0-9-]+(?::[^'"]*)?['"]/g;
-export const HOST_ATELIER_LITERAL_LIMITS: Readonly<Record<string, number>> = {
-  'frontend/src/app/panels/browser-panel.tsx': 2,
-  'frontend/src/app/panels/git-board-request.ts': 2,
-  'frontend/src/app/panels/git-panel.tsx': 1,
-  'frontend/src/app/panels/panel-host.tsx': 1,
-  'frontend/src/app/panels/plan-panel.tsx': 1,
-  'frontend/src/app/panels/schedule-panel-view.ts': 1,
-  'frontend/src/app/panels/schedule-panel.tsx': 1,
-  'frontend/src/app/panels/use-workspace-panel-intent.ts': 2,
-  'frontend/src/app/panels/use-workspace-panel-triggers.ts': 3,
-  'frontend/src/app/panels/use-workspace-panel.ts': 27,
-  'frontend/src/app/panels/use-workspace-plan-panel.ts': 3,
-  'frontend/src/app/panels/workspace-right-panel.tsx': 1,
-  'frontend/src/app/workspace/activity-rail.tsx': 6,
-  'frontend/src/app/workspace/use-plugin-fallback-guard.ts': 3,
-  'frontend/src/app/workspace/use-shortcuts.ts': 7,
-  'frontend/src/app/workspace/use-workbench-plugin-bridge.ts': 15,
-  'frontend/src/app/workspace/use-workspace-context.ts': 1,
-  'frontend/src/app/workspace/use-workspace-rail-panel-toggle.ts': 6,
-  'frontend/src/app/workspace/workspace-panel-slots.tsx': 2,
-  'frontend/src/app/workspace/workspace.tsx': 15,
-};
+export const HOST_ATELIER_LITERAL_LIMITS: Readonly<Record<string, number>> = {};
 
 export const FILE_LINE_LIMITS: Readonly<Record<string, number>> = {
   'server/app.ts': 360,

@@ -5,9 +5,14 @@
  */
 import type { ComponentProps } from 'react';
 import GitWorkspace from '@features/git';
-import type { PanelInstance, PanelViewProps, WorkspacePanelTarget } from '@/panel-sdk';
+import {
+  BUILTIN_PANEL_IDS,
+  type PanelInstance,
+  type PanelViewProps,
+  type WorkspacePanelTarget,
+} from '@/panel-sdk';
 export interface GitPanelProps extends PanelViewProps<
-  PanelInstance<'atelier.git', WorkspacePanelTarget>
+  PanelInstance<typeof BUILTIN_PANEL_IDS.git, WorkspacePanelTarget>
 > {
   board: Omit<ComponentProps<typeof GitWorkspace>, 'layout'>;
 }

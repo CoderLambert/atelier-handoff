@@ -16,6 +16,7 @@ import { workbenchNavigationStore } from '../plugins/workbench/workbench-navigat
 import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 import type { PanelDefinition, PanelViewProps } from '@/panel-sdk';
+import { BUILTIN_PANEL_IDS } from './registry';
 
 class PanelErrorBoundary extends Component<
   { children: ReactNode; fallback: ReactNode },
@@ -59,7 +60,7 @@ export function PanelHost<Props extends PanelViewProps>({
   // that would steal the shared TerminalClientSession DOM viewport lease.
   if (
     !view.visible ||
-    (view.instance.panelId === 'atelier.terminal' && navState.mode === 'workbench')
+    (view.instance.panelId === BUILTIN_PANEL_IDS.terminal && navState.mode === 'workbench')
   ) {
     return null;
   }

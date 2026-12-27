@@ -13,7 +13,12 @@ import {
 } from 'lucide-react';
 import type { WorkbenchPanelId } from '@shared/actions';
 import type { BuiltinPluginId } from '@shared/plugins';
-import type { PanelDefinition, PanelManifest } from '@/panel-sdk';
+import {
+  BUILTIN_PANEL_IDS,
+  HOST_PLUGIN_IDS,
+  type PanelDefinition,
+  type PanelManifest,
+} from '@/panel-sdk';
 import type { TerminalPanelProps } from '@features/terminal';
 import type { GitPanelProps } from './git-panel';
 import type { BrowserPanelProps } from './browser-panel';
@@ -21,14 +26,17 @@ import type { SideChatPanelProps } from '@features/side-chat';
 import type { SchedulePanelProps } from './schedule-panel';
 import type { PlanPanelProps } from './plan-panel';
 
+export { BUILTIN_PANEL_IDS, HOST_PLUGIN_IDS };
+
 export const panels = {
   plan: {
     manifest: {
       apiVersion: 1,
-      id: 'atelier.plan',
+      id: BUILTIN_PANEL_IDS.plan,
       titleKey: 'chat:commands.previewTitle',
       scope: 'session',
       slot: 'right',
+      railKey: 'plan',
     },
     icon: ClipboardList,
     load: () => import('./plan-panel'),
@@ -36,10 +44,11 @@ export const panels = {
   browser: {
     manifest: {
       apiVersion: 1,
-      id: 'atelier.browser',
+      id: BUILTIN_PANEL_IDS.browser,
       titleKey: 'workbench:browser.title',
       scope: 'project',
       slot: 'right',
+      railKey: 'browser',
       quickActionGroup: 'tools',
       quickActionOrder: 20,
     },
@@ -49,10 +58,11 @@ export const panels = {
   git: {
     manifest: {
       apiVersion: 1,
-      id: 'atelier.git',
+      id: BUILTIN_PANEL_IDS.git,
       titleKey: 'git:title',
       scope: 'workspace',
       slot: 'right',
+      railKey: 'git',
       requiresOpenedProject: true,
       quickActionGroup: 'git',
       views: [
@@ -82,10 +92,12 @@ export const panels = {
   terminal: {
     manifest: {
       apiVersion: 1,
-      id: 'atelier.terminal',
+      id: BUILTIN_PANEL_IDS.terminal,
       titleKey: 'terminal:title',
       scope: 'session',
       slot: 'right',
+      railKey: 'terminal',
+      bottomPanelKey: 'atelier.terminal:terminal',
       quickActionGroup: 'tools',
       quickActionOrder: 10,
     },
@@ -95,10 +107,11 @@ export const panels = {
   sideChat: {
     manifest: {
       apiVersion: 1,
-      id: 'atelier.side-chat',
+      id: BUILTIN_PANEL_IDS.sideChat,
       titleKey: 'chat:sideChat.title',
       scope: 'session',
       slot: 'right',
+      railKey: 'side-chat',
     },
     icon: MessagesSquare,
     load: () => import('@features/side-chat'),
@@ -106,11 +119,12 @@ export const panels = {
   schedule: {
     manifest: {
       apiVersion: 1,
-      id: 'atelier.schedule',
-      pluginId: 'atelier.schedules',
+      id: BUILTIN_PANEL_IDS.schedule,
+      pluginId: HOST_PLUGIN_IDS.schedules,
       titleKey: 'schedules:title',
       scope: 'project',
       slot: 'right',
+      railKey: 'schedule',
       requiresOpenedProject: true,
     },
     icon: Clock,
@@ -120,6 +134,12 @@ export const panels = {
 
 const panelManifestsById = new Map<string, PanelManifest>(
   Object.values(panels).map((entry) => [entry.manifest.id, entry.manifest]),
+);
+
+const panelIdsByRailKey = new Map<string, WorkbenchPanelId>(
+  Object.values(panels).flatMap((entry) =>
+    entry.manifest.railKey ? [[entry.manifest.railKey, entry.manifest.id]] : [],
+  ),
 );
 
 export function getPanelManifest(panelId: string): PanelManifest | undefined {
@@ -134,4 +154,17 @@ export function getPanelPluginId(panelId: string): string {
 
 export function panelRequiresOpenedProject(panelId: string): boolean {
   return Boolean(panelManifestsById.get(panelId)?.requiresOpenedProject);
+}
+
+export function getPanelBottomKey(panelId: string): string | undefined {
+  return panelManifestsById.get(panelId)?.bottomPanelKey;
+}
+
+export function resolveBuiltinPanelId(activePanel?: string): string | undefined {
+  if (!activePanel) return undefined;
+  return panelIdsByRailKey.get(activePanel) ?? activePanel;
+}
+
+export function isBuiltinPanelId(panelId: string): panelId is WorkbenchPanelId {
+  return panelManifestsById.has(panelId);
 }

@@ -8,7 +8,7 @@ import type { Snapshot } from '@/api/types';
 import type { PanelLayoutActions } from '@/panel-sdk';
 import type { TerminalLaunchIntent } from '@features/terminal';
 import { PanelHost } from '../panels/panel-host';
-import { panels } from '../panels/registry';
+import { BUILTIN_PANEL_IDS, panels } from '../panels/registry';
 
 export function buildWorkspacePanelSlots({
   previewProject,
@@ -48,7 +48,7 @@ export function buildWorkspacePanelSlots({
         view={{
           instance: {
             instanceId: `browser:${previewProject}`,
-            panelId: 'atelier.browser',
+            panelId: BUILTIN_PANEL_IDS.browser,
             target: { scope: 'project', projectId: previewProject },
           },
           visible: browserActive,
@@ -66,7 +66,7 @@ export function buildWorkspacePanelSlots({
         view={{
           instance: {
             instanceId: `terminal:${sessionId}`,
-            panelId: 'atelier.terminal',
+            panelId: BUILTIN_PANEL_IDS.terminal,
             target: { scope: 'session', projectId: project.id, sessionId },
           },
           visible: terminalActive,

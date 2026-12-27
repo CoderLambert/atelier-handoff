@@ -4,6 +4,7 @@
  * @updated 2026-12-27T02:40:00-06:00
  */
 import { useCallback, useRef } from 'react';
+import { BUILTIN_PANEL_IDS } from './registry';
 
 export function useWorkspacePanelTriggers() {
   const gitTrigger = useRef<HTMLButtonElement>(null);
@@ -14,11 +15,11 @@ export function useWorkspacePanelTriggers() {
 
   const registerRailToolTrigger = useCallback(
     (panelId: string, element: HTMLButtonElement | null) => {
-      if (panelId === 'atelier.git') {
+      if (panelId === BUILTIN_PANEL_IDS.git) {
         (gitTrigger as { current: HTMLButtonElement | null }).current = element;
-      } else if (panelId === 'atelier.terminal') {
+      } else if (panelId === BUILTIN_PANEL_IDS.terminal) {
         (terminalTrigger as { current: HTMLButtonElement | null }).current = element;
-      } else if (panelId === 'atelier.browser') {
+      } else if (panelId === BUILTIN_PANEL_IDS.browser) {
         (browserTrigger as { current: HTMLButtonElement | null }).current = element;
       } else if (element) {
         externalToolTriggers.current.set(panelId, element);

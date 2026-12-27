@@ -7,6 +7,7 @@ import { useCallback } from 'react';
 import type { WorkbenchPanelId } from '@shared/actions';
 import type { Project } from '@shared/types';
 import type { GitPanelRequest } from '../panels/git-board-request';
+import { BUILTIN_PANEL_IDS } from '../panels/registry';
 
 export function useWorkspaceRailPanelToggle({
   gitBoard,
@@ -42,25 +43,25 @@ export function useWorkspaceRailPanelToggle({
 }) {
   return useCallback(
     (panelId: string, mode: 'toggle' | 'open' = 'toggle') => {
-      if (panelId === 'atelier.git') {
+      if (panelId === BUILTIN_PANEL_IDS.git) {
         if (mode === 'toggle' && gitBoard) toggleRight();
         else showGit(project, projects);
         return;
       }
-      if (panelId === 'atelier.terminal') {
+      if (panelId === BUILTIN_PANEL_IDS.terminal) {
         if (mode === 'open') openTerminal();
         else toggleTerminal();
         return;
       }
-      if (panelId === 'atelier.browser') {
+      if (panelId === BUILTIN_PANEL_IDS.browser) {
         if (mode === 'open') openBrowser();
         else toggleBrowser();
         return;
       }
       if (
-        panelId === 'atelier.side-chat' ||
-        panelId === 'atelier.schedule' ||
-        panelId === 'atelier.plan'
+        panelId === BUILTIN_PANEL_IDS.sideChat ||
+        panelId === BUILTIN_PANEL_IDS.schedule ||
+        panelId === BUILTIN_PANEL_IDS.plan
       ) {
         openPanel(panelId, { fallbackProject: project, projects });
         return;
