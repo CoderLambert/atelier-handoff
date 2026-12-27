@@ -1,0 +1,365 @@
+/**
+ * @file examples/plugins/api-studio/src/client/styles/protocol-graphql-ws.css
+ * @implementation API Studio GraphQL 请求体编辑器与 WebSocket 实时工作台样式（Step 8）。
+ * @updated 2026-12-27T05:25:00-06:00
+ */
+
+/* ── Step 8: GraphQL Body Editor & WebSocket Live Workbench ── */
+
+[data-plugin-id='community.api-studio'] .as-icon-btn[data-ws='connected'] {
+  border-color: color-mix(in srgb, var(--ui-success) 55%, var(--ui-border));
+  color: var(--ui-success);
+  background: color-mix(in srgb, var(--ui-success) 10%, transparent);
+}
+
+[data-plugin-id='community.api-studio'] .as-icon-btn[data-ws='error'] {
+  border-color: color-mix(in srgb, var(--ui-destructive) 50%, var(--ui-border));
+  color: var(--ui-destructive);
+}
+
+[data-plugin-id='community.api-studio'] .as-gql-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  min-height: 0;
+}
+
+[data-plugin-id='community.api-studio'] .as-gql-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+[data-plugin-id='community.api-studio'] .as-gql-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 8px;
+  flex: 1;
+  min-height: 160px;
+}
+
+[data-plugin-id='community.api-studio'] .as-gql-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+}
+
+[data-plugin-id='community.api-studio'] .as-gql-pane-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ui-muted-foreground);
+}
+
+[data-plugin-id='community.api-studio'] .as-gql-textarea {
+  flex: 1;
+  min-height: 140px;
+  resize: vertical;
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-connect-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  border: 1px solid var(--ui-border);
+  color: var(--ui-muted-foreground);
+  background: var(--ui-muted);
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-status-pill[data-tone='ok'] {
+  color: var(--ui-success);
+  border-color: color-mix(in srgb, var(--ui-success) 45%, transparent);
+  background: color-mix(in srgb, var(--ui-success) 12%, transparent);
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-status-pill[data-tone='warn'] {
+  color: var(--ui-warning);
+  border-color: color-mix(in srgb, var(--ui-warning) 45%, transparent);
+  background: color-mix(in srgb, var(--ui-warning) 14%, transparent);
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-status-pill[data-tone='err'] {
+  color: var(--ui-destructive);
+  border-color: color-mix(in srgb, var(--ui-destructive) 45%, transparent);
+  background: color-mix(in srgb, var(--ui-destructive) 12%, transparent);
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-options-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: none;
+  padding: 2px 4px;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ui-muted-foreground);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-toggle-btn:hover {
+  color: var(--ui-foreground);
+  background: var(--ui-accent);
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-count-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  background: var(--ui-accent);
+  color: var(--ui-foreground);
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-proto-badge {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12.5px;
+  color: var(--ui-muted-foreground);
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-options-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--ui-border);
+  border-radius: 6px;
+  background: var(--ui-muted);
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-proto-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-field-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ui-muted-foreground);
+  white-space: nowrap;
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-error-banner {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--ui-destructive) 40%, transparent);
+  background: color-mix(in srgb, var(--ui-destructive) 10%, transparent);
+  color: var(--ui-destructive);
+  font-size: 13px;
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-inline-error {
+  font-size: 12.5px;
+  color: var(--ui-destructive);
+  font-family: var(--font-mono, ui-monospace, monospace);
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-composer-head,
+[data-plugin-id='community.api-studio'] .as-ws-timeline-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-mode-tabs,
+[data-plugin-id='community.api-studio'] .as-ws-filter-tabs,
+[data-plugin-id='community.api-studio'] .as-ws-composer-actions,
+[data-plugin-id='community.api-studio'] .as-ws-timeline-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-textarea {
+  min-height: 82px;
+  max-height: 180px;
+  resize: vertical;
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-timeline-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-tab-count {
+  margin-left: 3px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.78;
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-timeline-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 8px;
+  border: 1px solid var(--ui-border);
+  border-radius: 6px;
+  background: var(--ui-background);
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px 12px;
+  text-align: center;
+  font-size: 13.5px;
+  color: var(--ui-muted-foreground);
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-frame-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  border-radius: 5px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-card);
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-frame-row[data-direction='sent'] {
+  border-left: 3px solid var(--ui-primary);
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-frame-row[data-direction='received'] {
+  border-left: 3px solid var(--ui-success);
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-frame-row[data-direction='system'] {
+  border-left: 3px solid var(--ui-muted-foreground);
+  background: var(--ui-muted);
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-frame-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-dir-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-weight: 600;
+  color: var(--ui-foreground);
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-dir-badge[data-direction='sent'] {
+  color: var(--ui-primary);
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-dir-badge[data-direction='received'] {
+  color: var(--ui-success);
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-dir-badge[data-direction='system'] {
+  color: var(--ui-muted-foreground);
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-meta-num {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-muted-foreground);
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-frame-copy {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ui-muted-foreground);
+  cursor: pointer;
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-frame-copy:hover {
+  background: var(--ui-accent);
+  color: var(--ui-foreground);
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-frame-body {
+  margin: 0;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 13px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--ui-foreground);
+  max-height: 160px;
+  overflow-y: auto;
+}
+
+[data-plugin-id='community.api-studio'] :is(.as-ws-toggle-btn, .as-ws-frame-copy):focus-visible {
+  outline: 2px solid var(--ui-ring);
+  outline-offset: 1px;
+}
+
+@media (max-width: 640px) {
+  [data-plugin-id='community.api-studio'] .as-gql-split {
+    grid-template-columns: 1fr;
+  }
+}

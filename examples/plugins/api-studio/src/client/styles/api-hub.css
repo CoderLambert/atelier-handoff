@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/api-studio/src/client/styles/api-hub.css
  * @implementation API Studio 公共 API Hub 模板库弹窗与卡片网格样式。
- * @updated 2026-12-26
+ * @updated 2026-12-27T05:25:00-06:00
  */
 
 /* ── API Hub Public Template Library Modal ── */
@@ -16,9 +16,9 @@
   gap: 5px;
   padding: 4px 8px;
   border-radius: var(--radius-sm, 6px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-background, #f4f5f8);
-  color: var(--ui-foreground, #141518);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-background);
+  color: var(--ui-foreground);
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
@@ -28,7 +28,7 @@
 }
 
 [data-plugin-id='community.api-studio'] .as-hub-jump-btn:hover {
-  background: var(--ui-accent, #e9ebef);
+  background: var(--ui-accent);
 }
 
 [data-plugin-id='community.api-studio'] .as-hub-toolbar {
@@ -45,13 +45,13 @@
   height: 30px;
   padding: 0 8px;
   border-radius: var(--radius-sm, 6px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-background, #f4f5f8);
-  color: var(--ui-muted-foreground, #595d66);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-background);
+  color: var(--ui-muted-foreground);
 }
 
 [data-plugin-id='community.api-studio'] .as-hub-search:focus-within {
-  outline: 2px solid var(--ui-ring, var(--ui-primary, #2563eb));
+  outline: 2px solid var(--ui-ring);
   outline-offset: 1px;
 }
 
@@ -61,7 +61,7 @@
   border: none;
   outline: none;
   background: transparent;
-  color: var(--ui-foreground, #141518);
+  color: var(--ui-foreground);
   font-size: 13.5px;
 }
 
@@ -76,9 +76,9 @@
   height: 24px;
   padding: 0 10px;
   border-radius: 999px;
-  border: 1px solid var(--ui-border, #e4e5e9);
+  border: 1px solid var(--ui-border);
   background: transparent;
-  color: var(--ui-muted-foreground, #595d66);
+  color: var(--ui-muted-foreground);
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
@@ -89,14 +89,14 @@
 }
 
 [data-plugin-id='community.api-studio'] .as-hub-cat-btn:hover {
-  color: var(--ui-foreground, #141518);
-  background: var(--ui-accent, #eceef3);
+  color: var(--ui-foreground);
+  background: var(--ui-accent);
 }
 
 [data-plugin-id='community.api-studio'] .as-hub-cat-btn[data-active='true'] {
-  background: var(--ui-foreground, #141518);
-  color: var(--ui-card, #ffffff);
-  border-color: var(--ui-foreground, #141518);
+  background: var(--ui-foreground);
+  color: var(--ui-card);
+  border-color: var(--ui-foreground);
 }
 
 [data-plugin-id='community.api-studio'] .as-hub-grid {
@@ -118,15 +118,15 @@
   gap: 8px;
   padding: 11px 12px;
   border-radius: var(--radius-md, 8px);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  background: var(--ui-background, #f7f8fa);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-background);
   transition:
     border-color 120ms ease,
     box-shadow 120ms ease;
 }
 
 [data-plugin-id='community.api-studio'] .as-hub-card:hover {
-  border-color: color-mix(in srgb, var(--ui-foreground, #141518) 25%, var(--ui-border, #e4e5e9));
+  border-color: color-mix(in srgb, var(--ui-foreground) 25%, var(--ui-border));
 }
 
 [data-plugin-id='community.api-studio'] .as-hub-card-head {
@@ -148,13 +148,13 @@
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--ui-muted-foreground, #595d66);
+  color: var(--ui-muted-foreground);
 }
 
 [data-plugin-id='community.api-studio'] .as-hub-title {
   font-size: 14px;
   font-weight: 600;
-  color: var(--ui-foreground, #141518);
+  color: var(--ui-foreground);
   line-height: 1.3;
 }
 
@@ -172,9 +172,9 @@
   font-size: 11.5px;
   padding: 1px 5px;
   border-radius: 4px;
-  border: 1px solid var(--ui-border, #e4e5e9);
-  color: var(--ui-muted-foreground, #595d66);
-  background: var(--ui-card, #ffffff);
+  border: 1px solid var(--ui-border);
+  color: var(--ui-muted-foreground);
+  background: var(--ui-card);
 }
 
 [data-plugin-id='community.api-studio'] .as-hub-imported {
@@ -185,15 +185,15 @@
   font-weight: 600;
   padding: 1px 6px;
   border-radius: 999px;
-  color: var(--ui-success, #15803d);
-  background: color-mix(in srgb, var(--ui-success, #16a34a) 14%, transparent);
+  color: var(--ui-success);
+  background: color-mix(in srgb, var(--ui-success) 14%, transparent);
 }
 
 [data-plugin-id='community.api-studio'] .as-hub-desc {
   margin: 0;
   font-size: 13px;
   line-height: 1.45;
-  color: var(--ui-muted-foreground, #595d66);
+  color: var(--ui-muted-foreground);
 }
 
 [data-plugin-id='community.api-studio'] .as-hub-meta {
@@ -215,15 +215,15 @@
   font-size: 12px;
   padding: 3px 6px;
   border-radius: 4px;
-  background: var(--ui-card, #ffffff);
-  border: 1px solid var(--ui-border, #e4e5e9);
-  color: var(--ui-muted-foreground, #595d66);
+  background: var(--ui-card);
+  border: 1px solid var(--ui-border);
+  color: var(--ui-muted-foreground);
 }
 
 [data-plugin-id='community.api-studio'] .as-hub-hint {
   margin: 0;
   font-size: 12.5px;
-  color: var(--ui-muted-foreground, #595d66);
+  color: var(--ui-muted-foreground);
   line-height: 1.45;
 }
 
@@ -235,10 +235,9 @@
   gap: 8px 12px;
   padding: 8px 10px;
   border-radius: var(--radius-sm, 6px);
-  border: 1px solid
-    color-mix(in srgb, var(--ui-destructive, #dc2626) 40%, var(--ui-border, #e4e5e9));
-  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 8%, var(--ui-card, #ffffff));
-  color: var(--ui-foreground, #141518);
+  border: 1px solid color-mix(in srgb, var(--ui-destructive) 40%, var(--ui-border));
+  background: color-mix(in srgb, var(--ui-destructive) 8%, var(--ui-card));
+  color: var(--ui-foreground);
   font-size: 12.5px;
 }
 
@@ -251,12 +250,12 @@
 }
 
 [data-plugin-id='community.api-studio'] .as-hub-error-copy strong {
-  color: var(--ui-destructive, #dc2626);
+  color: var(--ui-destructive);
   font-size: 12.5px;
 }
 
 [data-plugin-id='community.api-studio'] .as-hub-error-copy span {
-  color: var(--ui-muted-foreground, #595d66);
+  color: var(--ui-muted-foreground);
   word-break: break-word;
 }
 
@@ -267,9 +266,9 @@
   font-variant-numeric: tabular-nums;
   padding: 1px 6px;
   border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--ui-primary, #2563eb) 28%, var(--ui-border, #e4e5e9));
-  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);
-  color: var(--ui-primary, #2563eb);
+  border: 1px solid color-mix(in srgb, var(--ui-primary) 28%, var(--ui-border));
+  background: color-mix(in srgb, var(--ui-primary) 10%, transparent);
+  color: var(--ui-primary);
   white-space: nowrap;
 }
 
@@ -296,7 +295,7 @@
   align-items: center;
   gap: 5px;
   font-size: 12.5px;
-  color: var(--ui-muted-foreground, #595d66);
+  color: var(--ui-muted-foreground);
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -306,7 +305,7 @@
 [data-plugin-id='community.api-studio'] .as-hub-stat-count {
   font-variant-numeric: tabular-nums;
   font-weight: 500;
-  color: var(--ui-foreground, #141518);
+  color: var(--ui-foreground);
 }
 
 [data-plugin-id='community.api-studio'] .as-hub-empty {

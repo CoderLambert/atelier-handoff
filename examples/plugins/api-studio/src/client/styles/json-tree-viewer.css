@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/api-studio/src/client/styles/json-tree-viewer.css
  * @implementation API Studio 代码级 JSON 树形响应查看器与语法配色样式。
- * @updated 2026-12-26
+ * @updated 2026-12-27T05:25:00-06:00
  */
 
 /* ── Code-Grade Response Viewer (JsonTreeViewer, P2-05) ── */
@@ -153,7 +153,7 @@
 }
 
 .as-scope .as-jtv-line[data-active-match='true'] {
-  background: color-mix(in srgb, var(--ui-warning, #f59e0b) 20%, transparent);
+  background: color-mix(in srgb, var(--ui-warning) 20%, transparent);
 }
 
 .as-scope .as-jtv-lineno {
@@ -200,20 +200,20 @@
 }
 
 .as-scope .as-jtv-key {
-  color: var(--ui-primary, #2563eb);
+  color: var(--ui-primary);
 }
 
 .as-scope .as-jtv-val-string {
-  color: var(--ui-success, #16a34a);
+  color: var(--ui-success);
 }
 
 .as-scope .as-jtv-val-number {
-  color: var(--ui-warning, #d97706);
+  color: var(--ui-warning);
 }
 
 .as-scope .as-jtv-val-boolean,
 .as-scope .as-jtv-val-null {
-  color: var(--ui-destructive, #dc2626);
+  color: var(--ui-destructive);
   font-weight: 500;
 }
 
@@ -222,7 +222,7 @@
 }
 
 .as-scope .as-jtv-mark {
-  background: color-mix(in srgb, var(--ui-warning, #f59e0b) 42%, transparent);
+  background: color-mix(in srgb, var(--ui-warning) 42%, transparent);
   color: inherit;
   border-radius: 2px;
   padding: 0 1px;

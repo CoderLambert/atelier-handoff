@@ -1,7 +1,7 @@
 /**
  * @file 渲染本地 Mock Server 控制与 CLI 终端桥接弹窗。
  * @implementation 支持启停内置本地 Mock、配置端口、查看实时请求日志以及通过宿主终端启动 Scalar/Bruno/Apifox CLI。
- * @updated 2026-12-26T19:52:00-08:00
+ * @updated 2026-12-27T05:25:00-06:00
  */
 import React, { useState } from 'react';
 import { Play, Radio, RefreshCw, Sparkles, Square, Terminal } from 'lucide-react';
@@ -78,7 +78,7 @@ export function MockServerModal({
         style={{
           padding: 10,
           borderRadius: 8,
-          border: '1px solid var(--ui-border, #e4e5e9)',
+          border: '1px solid var(--ui-border)',
           display: 'flex',
           flexDirection: 'column',
           gap: 8,
@@ -144,7 +144,7 @@ export function MockServerModal({
         style={{
           padding: 10,
           borderRadius: 8,
-          border: '1px solid var(--ui-border, #e4e5e9)',
+          border: '1px solid var(--ui-border)',
           display: 'flex',
           flexDirection: 'column',
           gap: 8,
@@ -175,7 +175,7 @@ export function MockServerModal({
         style={{
           padding: 10,
           borderRadius: 8,
-          border: '1px solid var(--ui-border, #e4e5e9)',
+          border: '1px solid var(--ui-border)',
           display: 'flex',
           flexDirection: 'column',
           gap: 8,
@@ -222,7 +222,7 @@ export function MockServerModal({
                 gap: 8,
                 padding: '4px 6px',
                 borderRadius: 6,
-                background: 'var(--ui-background, #f4f5f8)',
+                background: 'var(--ui-background)',
               }}
             >
               <div style={{ minWidth: 0 }}>

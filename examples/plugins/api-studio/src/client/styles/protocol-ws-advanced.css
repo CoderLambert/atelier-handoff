@@ -1,0 +1,255 @@
+/**
+ * @file examples/plugins/api-studio/src/client/styles/protocol-ws-advanced.css
+ * @implementation API Studio WebSocket 高级功能（心跳、自动重连、会话、搜索与导出）样式（Step 11）。
+ * @updated 2026-12-27T05:25:00-06:00
+ */
+
+/* ── Step 11: Advanced WebSocket (Heartbeat, Auto-Reconnect, Saved Sessions, Search & Export) ── */
+
+[data-plugin-id='community.api-studio'] .as-icon-btn[data-ws='reconnecting'] {
+  border-color: color-mix(in srgb, var(--ui-warning) 55%, var(--ui-border));
+  color: var(--ui-warning);
+  background: color-mix(in srgb, var(--ui-warning) 12%, transparent);
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-saved-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-select {
+  height: 28px;
+  min-width: 0;
+  flex: 1;
+  padding: 0 8px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-card);
+  color: var(--ui-foreground);
+  font-size: 13px;
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-select--compact {
+  flex: 0 1 auto;
+  height: 26px;
+  max-width: 170px;
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-select:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-save-panel {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 7px 9px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-muted);
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-telemetry {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-metric-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-card);
+  color: var(--ui-muted-foreground);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-rtt-badge {
+  padding-left: 4px;
+  border-left: 1px solid var(--ui-border);
+  color: var(--ui-success);
+  font-weight: 600;
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-policy-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--ui-border);
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-policy-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-checkbox-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ui-foreground);
+  cursor: pointer;
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-policy-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-num-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--ui-muted-foreground);
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-num-input {
+  width: 74px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-card);
+  color: var(--ui-foreground);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-num-input--sm {
+  width: 52px;
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-num-input:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-search-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-card);
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-search-row:focus-within {
+  outline: 2px solid var(--ui-ring);
+  outline-offset: 1px;
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-search-icon {
+  color: var(--ui-muted-foreground);
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-search-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--ui-foreground);
+  font-size: 13px;
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-search-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ui-muted-foreground);
+  cursor: pointer;
+}
+
+[data-plugin-id='community.api-studio'] .as-ws-search-clear:hover {
+  background: var(--ui-accent);
+  color: var(--ui-foreground);
+}
+
+[data-plugin-id='community.api-studio']
+  :is(.as-ws-select, .as-ws-num-input, .as-ws-search-clear):focus-visible {
+  outline: 2px solid var(--ui-ring);
+  outline-offset: 1px;
+}
+
+.as-param-section-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ui-muted-foreground);
+  margin-bottom: 2px;
+}
+
+.as-param-section-count {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--ui-muted);
+  color: var(--ui-muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.as-path-param-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 150px;
+  max-width: 220px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-muted);
+  color: var(--ui-foreground);
+  font-size: 12.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.as-path-param-key-compact {
+  min-width: 96px;
+  max-width: 140px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.as-path-param-req {
+  color: var(--ui-destructive);
+  font-weight: 700;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   Sprint 1 Apifox Parity Styles (P1-01 ~ P1-05, P2-01)
+   Strictly scoped under [data-plugin-id="community.api-studio"]
+   ═══════════════════════════════════════════════════════════════════════ */

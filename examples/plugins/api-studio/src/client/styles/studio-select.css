@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/api-studio/src/client/styles/studio-select.css
  * @implementation API Studio 自定义无障碍下拉选择器 StudioSelect 样式。
- * @updated 2026-12-26
+ * @updated 2026-12-27T05:25:00-06:00
  */
 
 /* ── Custom Accessible Select (StudioSelect) ── */
@@ -48,17 +48,17 @@
 }
 
 [data-plugin-id='community.api-studio'] .as-cselect-trigger:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--ui-primary, #2563eb) 45%, var(--ui-border));
+  border-color: color-mix(in srgb, var(--ui-primary) 45%, var(--ui-border));
   background: color-mix(in srgb, var(--ui-muted) 45%, var(--ui-card));
 }
 
 [data-plugin-id='community.api-studio'] .as-cselect[data-open='true'] .as-cselect-trigger {
-  border-color: var(--ui-primary, #2563eb);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-primary, #2563eb) 18%, transparent);
+  border-color: var(--ui-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-primary) 18%, transparent);
 }
 
 [data-plugin-id='community.api-studio'] .as-cselect-trigger:focus-visible {
-  outline: 2px solid var(--ui-primary, #2563eb);
+  outline: 2px solid var(--ui-primary);
   outline-offset: 1px;
 }
 
@@ -95,7 +95,7 @@
 
 [data-plugin-id='community.api-studio'] .as-cselect[data-open='true'] .as-cselect-chevron {
   transform: rotate(180deg);
-  color: var(--ui-primary, #2563eb);
+  color: var(--ui-primary);
 }
 
 [data-plugin-id='community.api-studio'] .as-cselect-menu {
@@ -147,13 +147,13 @@
 }
 
 [data-plugin-id='community.api-studio'] .as-cselect-option[data-selected='true'] {
-  background: color-mix(in srgb, var(--ui-primary, #2563eb) 11%, transparent);
-  color: color-mix(in srgb, var(--ui-primary, #2563eb) 85%, var(--ui-foreground));
+  background: color-mix(in srgb, var(--ui-primary) 11%, transparent);
+  color: color-mix(in srgb, var(--ui-primary) 85%, var(--ui-foreground));
   font-weight: 600;
 }
 
 [data-plugin-id='community.api-studio'] .as-cselect-option:focus-visible {
-  outline: 2px solid var(--ui-primary, #2563eb);
+  outline: 2px solid var(--ui-primary);
   outline-offset: -2px;
 }
 
@@ -169,7 +169,7 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  color: var(--ui-primary, #2563eb);
+  color: var(--ui-primary);
 }
 
 [data-plugin-id='community.api-studio'] .as-cselect-option-main {
@@ -224,35 +224,35 @@
 [data-plugin-id='community.api-studio']
   .as-cselect-option[data-method='GET']
   .as-cselect-option-label {
-  color: #059669;
+  color: var(--ui-success);
 }
 
 [data-plugin-id='community.api-studio'] .as-cselect-trigger[data-method='POST'],
 [data-plugin-id='community.api-studio']
   .as-cselect-option[data-method='POST']
   .as-cselect-option-label {
-  color: #d97706;
+  color: var(--ui-warning);
 }
 
 [data-plugin-id='community.api-studio'] .as-cselect-trigger[data-method='PUT'],
 [data-plugin-id='community.api-studio']
   .as-cselect-option[data-method='PUT']
   .as-cselect-option-label {
-  color: #2563eb;
+  color: var(--ui-info);
 }
 
 [data-plugin-id='community.api-studio'] .as-cselect-trigger[data-method='PATCH'],
 [data-plugin-id='community.api-studio']
   .as-cselect-option[data-method='PATCH']
   .as-cselect-option-label {
-  color: #7c3aed;
+  color: var(--as-accent-purple);
 }
 
 [data-plugin-id='community.api-studio'] .as-cselect-trigger[data-method='DELETE'],
 [data-plugin-id='community.api-studio']
   .as-cselect-option[data-method='DELETE']
   .as-cselect-option-label {
-  color: #dc2626;
+  color: var(--ui-destructive);
 }
 
 [data-plugin-id='community.api-studio'] .as-cselect--block {
