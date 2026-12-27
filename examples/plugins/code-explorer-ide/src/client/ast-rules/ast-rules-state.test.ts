@@ -6,7 +6,11 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { LspDiagnostic } from '@atelier/plugin-sdk';
-import { parseSseFrames } from '../runtime/ast-fix-client.js';
+import {
+  parseSseFrames,
+  previewAstRule,
+  resetAstFixClientCsrfCache,
+} from '../runtime/ast-fix-client.js';
 import {
   buildInitialInlineDiffPreview,
   buildInlineDiffPreviewFromEvent,
@@ -247,4 +251,87 @@ it('lineColToOffset clamps out-of-range column to end of target line for LF and 
   assert.equal(lineColToOffset(crlf, 1, 99), 3);
   assert.equal(lineColToOffset(crlf, 2, 1), 5);
   assert.equal(lineColToOffset(crlf, 2, 50), 8);
+});
+
+test('previewAstRule injects X-Atelier-Token from /api/bootstrap, retries on 403 TOKEN_REQUIRED, and surfaces nested error messages', async () => {
+  resetAstFixClientCsrfCache();
+  const originalFetch = globalThis.fetch;
+  let bootstrapCalls = 0;
+  let previewCalls = 0;
+  const seenTokens: Array<string | null> = [];
+
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url === '/api/bootstrap') {
+      bootstrapCalls += 1;
+      return new Response(JSON.stringify({ csrfToken: `tok-${bootstrapCalls}` }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    if (url.endsWith('/ast-rules/preview-rule')) {
+      previewCalls += 1;
+      const headers = new Headers(init?.headers);
+      seenTokens.push(headers.get('X-Atelier-Token'));
+      if (previewCalls === 1) {
+        return new Response(
+          JSON.stringify({
+            error: { code: 'TOKEN_REQUIRED', message: '本机应用令牌已更新，请刷新页面后重试。' },
+          }),
+          { status: 403, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          yaml: 'id: demo-rule',
+          testPassed: true,
+          testOutput: 'ok',
+          blastRadiusCount: 0,
+          blastRadiusWarning: false,
+          sampleMatches: [],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    throw new Error(`Unexpected URL: ${url}`);
+  }) as typeof fetch;
+
+  try {
+    const result = await previewAstRule('proj-1', {
+      id: 'demo-rule',
+      language: 'typescript',
+      severity: 'warning',
+      message: 'msg',
+      beforeCode: 'eval(x)',
+      validExamples: [],
+      invalidExamples: [],
+    });
+    assert.equal(result.testPassed, true);
+    assert.deepEqual(seenTokens, ['tok-1', 'tok-2']);
+
+    // Verify nested error.message is surfaced verbatim on 400
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          error: { code: 'AST_RULES_CONFIG_INVALID', message: '自定义规则语法错误' },
+        }),
+        { status: 400, headers: { 'Content-Type': 'application/json' } },
+      )) as typeof fetch;
+    await assert.rejects(
+      () =>
+        previewAstRule('proj-1', {
+          id: 'demo-rule',
+          language: 'typescript',
+          severity: 'warning',
+          message: 'msg',
+          beforeCode: 'eval(x)',
+          validExamples: [],
+          invalidExamples: [],
+        }),
+      /自定义规则语法错误/,
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+    resetAstFixClientCsrfCache();
+  }
 });
