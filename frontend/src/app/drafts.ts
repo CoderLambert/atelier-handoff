@@ -29,7 +29,14 @@ import type {
   SessionMessageBody,
 } from '@/use-query/sessions/use-send-session-message';
 import { updateSessionDraft } from '@/use-query/sessions/use-update-session-draft';
-import { STORAGE_KEYS, storageKeyForDraft, storageKeyForNewSessionDraft } from './storage-keys';
+import {
+  STORAGE_KEYS,
+  readLocalStorageItem,
+  removeLocalStorageItem,
+  storageKeyForDraft,
+  storageKeyForNewSessionDraft,
+  writeLocalStorageItem,
+} from './storage-keys';
 import { actions, store } from './store';
 
 type DraftUpdate = Draft | ((previous: Draft) => Draft);
@@ -75,27 +82,9 @@ export const defaultNewSessionDraft = (nativeExecution: boolean): Draft =>
   nativeExecution ? { ...emptyDraft('edit'), executionPreference: 'native-v1' } : emptyDraft();
 
 export const storage = {
-  get(key: string) {
-    try {
-      return localStorage.getItem(key);
-    } catch {
-      return null;
-    }
-  },
-  set(key: string, value: string) {
-    try {
-      localStorage.setItem(key, value);
-    } catch {
-      /* Keep in-memory draft. */
-    }
-  },
-  remove(key: string) {
-    try {
-      localStorage.removeItem(key);
-    } catch {
-      /* Storage is optional. */
-    }
-  },
+  get: readLocalStorageItem,
+  set: writeLocalStorageItem,
+  remove: removeLocalStorageItem,
 };
 export const standaloneDraftKey = 'standalone';
 const projectDraftKey = storageKeyForNewSessionDraft;
@@ -364,7 +353,6 @@ export async function submitDraft(
   const save = lane(id);
   const draft = readDraft(id, server);
   flushLocalDraft(id, save);
-  const draftFingerprint = JSON.stringify(draft);
   const searchChargeLimit = store.getState().workspace.searchChargeLimits[id];
   const approvalMode =
     workspaceFree || readonlyProfile || sideChatMode ? undefined : draft.approvalMode;
@@ -430,6 +418,7 @@ export async function submitDraft(
   clearTimeout(save.timer);
   try {
     await save.write;
+    const startRevision = getDraftRevision(id);
     const result = await send({
       sessionId: id,
       body: {
@@ -441,7 +430,7 @@ export async function submitDraft(
     if (saves.get(id) !== save) return result;
     if (!plan?.planning && store.getState().workspace.searchChargeLimits[id] === searchChargeLimit)
       store.dispatch(actions.setSearchChargeLimit({ id }));
-    if (JSON.stringify(readDraft(id, server)) === draftFingerprint) {
+    if (getDraftRevision(id) === startRevision) {
       const receipt = result.run ?? result.queuedMessage;
       updateDraft(isNewSessionDraft(id) ? id.slice(newSessionPrefix.length) : id, {
         ...emptyDraft(readonlyProfile ? 'readonly' : draft.mode),

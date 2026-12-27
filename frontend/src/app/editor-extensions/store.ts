@@ -57,6 +57,17 @@ export function refreshEditorExtensionsSnapshot(
   return task;
 }
 
+export function refreshAllSubscribedEditorExtensions(): void {
+  const keysToRefresh = new Set<string>([...snapshots.keys(), ...subscribers.keys()]);
+  for (const key of keysToRefresh) {
+    if (!subscribers.has(key)) {
+      snapshots.delete(key);
+      continue;
+    }
+    void refreshEditorExtensionsSnapshot(key === GLOBAL_KEY ? null : key);
+  }
+}
+
 function ensureSseSubscription(): void {
   if (sseBound) return;
   sseBound = true;

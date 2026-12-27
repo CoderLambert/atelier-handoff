@@ -19,7 +19,7 @@ import type { DesktopBrowserState } from '@shared/desktop/browser';
 type DesktopBrowserTab = DesktopBrowserState['tabs'][number];
 import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
-import { usePollWaveCloudTasks } from '@/use-query/browser/use-branch-orchestration';
+import { usePollWaveCloudTasks } from '@/use-query/branch-orchestration/use-branch-orchestration';
 import { resolveSlotControlBarModel, type GridLayoutMode } from './multi-slot-control-bar';
 
 export interface DesktopBrowserLiveGridProps {

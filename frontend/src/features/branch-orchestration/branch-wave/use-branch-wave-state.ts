@@ -32,7 +32,7 @@ import {
   useStartVerifyBranchTask,
   useSyncCloudSession,
   useUpdateBranchTaskStatus,
-} from '@/use-query/browser/use-branch-orchestration';
+} from '@/use-query/branch-orchestration/use-branch-orchestration';
 import type { BranchWaveFocusTarget, DraftWaveTask } from './types';
 
 export interface UseBranchWaveStateInput {

@@ -50,3 +50,30 @@ export function storageKeyForNewSessionDraft(projectId: string): string {
 export function storageKeyForSideChatTabs(parentId: string): string {
   return `atelier:side-chat-tabs:${parentId}`;
 }
+
+export function readLocalStorageItem(key: string): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+export function writeLocalStorageItem(key: string, value: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // Ignore storage quota or restricted environment errors.
+  }
+}
+
+export function removeLocalStorageItem(key: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    // Ignore storage quota or restricted environment errors.
+  }
+}
