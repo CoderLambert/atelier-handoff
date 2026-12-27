@@ -1586,7 +1586,117 @@ function createEmptyDataModel(collectionId, overrides) {
   };
 }
 
-// examples/plugins/api-studio/src/shared/graphql.ts
+// examples/plugins/api-studio/src/shared/exporters/cookies.ts
+function splitSetCookieHeader(raw) {
+  const out = [];
+  let start = 0;
+  let inExpires = false;
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (ch === "\n") {
+      const part = raw.slice(start, i).trim();
+      if (part) out.push(part);
+      start = i + 1;
+      inExpires = false;
+      continue;
+    }
+    if (ch === ";") {
+      inExpires = false;
+      const tail = raw.slice(i + 1).trimStart().toLowerCase();
+      if (tail.startsWith("expires=")) {
+        inExpires = true;
+      }
+      continue;
+    }
+    if (ch === ",") {
+      if (inExpires) {
+        inExpires = false;
+        continue;
+      }
+      const rest = raw.slice(i + 1).trimStart();
+      if (/^[!#$%&'*+\-.^_`|~0-9A-Za-z]+=/u.test(rest)) {
+        const part = raw.slice(start, i).trim();
+        if (part) out.push(part);
+        start = i + 1;
+      }
+    }
+  }
+  const last = raw.slice(start).trim();
+  if (last) out.push(last);
+  return out;
+}
+function parseSetCookieHeaders(headers) {
+  const rawValues = [];
+  for (const [k, v] of Object.entries(headers)) {
+    if (k.toLowerCase() === "set-cookie" && v.trim()) {
+      rawValues.push(...splitSetCookieHeader(v));
+    }
+  }
+  const cookies = [];
+  for (const line of rawValues) {
+    const parts = line.split(";").map((p) => p.trim()).filter(Boolean);
+    if (parts.length === 0) continue;
+    const first = parts[0];
+    const eqIdx = first.indexOf("=");
+    if (eqIdx <= 0) continue;
+    const cookie = {
+      name: first.slice(0, eqIdx).trim(),
+      value: first.slice(eqIdx + 1).trim(),
+      httpOnly: false,
+      secure: false
+    };
+    for (let i = 1; i < parts.length; i++) {
+      const attr = parts[i];
+      const attrEq = attr.indexOf("=");
+      const attrName = (attrEq >= 0 ? attr.slice(0, attrEq) : attr).trim().toLowerCase();
+      const attrVal = attrEq >= 0 ? attr.slice(attrEq + 1).trim() : "";
+      if (attrName === "domain") cookie.domain = attrVal;
+      else if (attrName === "path") cookie.path = attrVal;
+      else if (attrName === "expires") cookie.expires = attrVal;
+      else if (attrName === "max-age") cookie.maxAge = attrVal;
+      else if (attrName === "samesite") cookie.sameSite = attrVal;
+      else if (attrName === "httponly") cookie.httpOnly = true;
+      else if (attrName === "secure") cookie.secure = true;
+    }
+    cookies.push(cookie);
+  }
+  return cookies;
+}
+function buildResponseDownloadFilename(endpointName, contentType) {
+  const slug = endpointName.toLowerCase().replace(/[^a-z0-9]+/gu, "-").replace(/^-+|-+$/gu, "").slice(0, 48) || "response";
+  const lowerCt = contentType.toLowerCase();
+  const ext = lowerCt.includes("json") ? "json" : lowerCt.includes("html") ? "html" : lowerCt.includes("xml") ? "xml" : lowerCt.includes("csv") ? "csv" : "txt";
+  return `${slug}.${ext}`;
+}
+function parseRequestCookieHeader(raw) {
+  if (!raw || !raw.trim()) return [];
+  const items = [];
+  for (const segment of raw.split(";")) {
+    const trimmed = segment.trim();
+    if (!trimmed) continue;
+    const eqIdx = trimmed.indexOf("=");
+    if (eqIdx <= 0) continue;
+    const key = trimmed.slice(0, eqIdx).trim();
+    const value = trimmed.slice(eqIdx + 1).trim();
+    if (key) {
+      items.push({ key, value, enabled: true });
+    }
+  }
+  return items;
+}
+function serializeRequestCookieHeader(items) {
+  const parts = [];
+  for (const item of items) {
+    if (!item.enabled) continue;
+    const key = item.key.replace(/[;\r\n=]/gu, "").trim();
+    if (!key) continue;
+    const value = item.value.replace(/[;\r\n]/gu, "").trim();
+    parts.push(`${key}=${value}`);
+  }
+  return parts.join("; ");
+}
+
+// examples/plugins/api-studio/src/shared/graphql/payload.ts
 var GRAPHQL_INTROSPECTION_QUERY = `query IntrospectionQuery {
   __schema {
     queryType { name }
@@ -1781,11 +1891,12 @@ function buildRedactedGraphqlPayload(config, fallbackContent = "", secretValues 
   }
   return JSON.stringify(payload);
 }
+
+// examples/plugins/api-studio/src/shared/graphql/schema.ts
 var MAX_SCHEMA_TYPES = 2e3;
 var MAX_FIELDS_PER_TYPE = 500;
 var MAX_ARGS_PER_FIELD = 100;
 var MAX_TYPE_REF_DEPTH = 8;
-var MAX_GENERATED_NODES = 80;
 var VALID_NAMED_KINDS = /* @__PURE__ */ new Set([
   "SCALAR",
   "OBJECT",
@@ -1905,7 +2016,9 @@ function hasGraphqlIntrospectionSchema(raw) {
   const rec = obj;
   const data = rec.data && typeof rec.data === "object" ? rec.data : rec;
   const schema4 = data.__schema;
-  return Boolean(schema4 && typeof schema4 === "object" && Array.isArray(schema4.types));
+  return Boolean(
+    schema4 && typeof schema4 === "object" && Array.isArray(schema4.types)
+  );
 }
 function getSchemaType(schema4, name) {
   if (!schema4 || !name) return void 0;
@@ -2055,6 +2168,9 @@ function parseGraphqlIntrospection(input) {
     }
   };
 }
+
+// examples/plugins/api-studio/src/shared/graphql/generator.ts
+var MAX_GENERATED_NODES = 80;
 function toPascalCase2(name) {
   const parts = name.split(/[^A-Za-z0-9]+/u).filter(Boolean);
   if (parts.length === 0) return "Operation";
@@ -3004,7 +3120,7 @@ function mergeEndpointBaseUrl(basePrefix, nextPathInput) {
   return `${cleanPrefix}/${nextPathInput}`;
 }
 
-// examples/plugins/api-studio/src/shared/exporters.ts
+// examples/plugins/api-studio/src/shared/exporters/redaction.ts
 var MAX_TS_DEPTH = 8;
 var MAX_TS_PROPS = 80;
 function toPascalIdentifier(raw, fallback = "Api") {
@@ -3148,7 +3264,10 @@ function redactEndpointUrl(ep) {
   const raw = ep.url || "/";
   const secrets = collectEndpointSecrets(ep);
   let clean = redactUrl(raw, secrets).replace(/%7B/giu, "{").replace(/%7D/giu, "}");
-  clean = clean.replace(/^([a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^\/@\s:]+):([^@\/\s]+)@/u, `$1:${REDACTED_VALUE}@`);
+  clean = clean.replace(
+    /^([a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^\/@\s:]+):([^@\/\s]+)@/u,
+    `$1:${REDACTED_VALUE}@`
+  );
   const hashIdx = clean.indexOf("#");
   let hashPart = "";
   if (hashIdx >= 0) {
@@ -3255,13 +3374,31 @@ function getEffectiveSecurity(ep) {
     return ep.docMeta.security;
   }
   if (ep.auth.type === "bearer") {
-    return [{ name: "BearerAuth", type: "http", scheme: "bearer", in: "header", paramName: "Authorization" }];
+    return [
+      {
+        name: "BearerAuth",
+        type: "http",
+        scheme: "bearer",
+        in: "header",
+        paramName: "Authorization"
+      }
+    ];
   }
   if (ep.auth.type === "basic") {
-    return [{ name: "BasicAuth", type: "http", scheme: "basic", in: "header", paramName: "Authorization" }];
+    return [
+      {
+        name: "BasicAuth",
+        type: "http",
+        scheme: "basic",
+        in: "header",
+        paramName: "Authorization"
+      }
+    ];
   }
   if (ep.auth.type === "apikey") {
-    return [{ name: "ApiKeyAuth", type: "apiKey", in: ep.auth.in, paramName: ep.auth.key || "X-API-Key" }];
+    return [
+      { name: "ApiKeyAuth", type: "apiKey", in: ep.auth.in, paramName: ep.auth.key || "X-API-Key" }
+    ];
   }
   return [];
 }
@@ -3283,6 +3420,31 @@ function safeJsonStringify(value) {
     return "{}";
   }
 }
+function redactEndpointBodyConfig(ep) {
+  if (!ep.body || ep.body.mode === "none") return ep.body;
+  const secrets = collectEndpointSecrets(ep);
+  const safeContent = (ep.body.content ?? "").trim() ? redactBodyContent2(ep.body.content, ep) : ep.body.content;
+  const safeFormRows = Array.isArray(ep.body.formRows) ? ep.body.formRows.map((row) => ({
+    ...row,
+    value: isSensitiveQueryKey(row.key) || isSensitiveHeaderName(row.key) ? isTemplatePlaceholder2(row.value) ? row.value : REDACTED_VALUE : redactSecretsInString(row.value, secrets)
+  })) : ep.body.formRows;
+  const safeGraphql = ep.body.graphql ? redactGraphqlBodyConfig(ep.body.graphql, secrets) : ep.body.graphql;
+  return {
+    ...ep.body,
+    content: safeContent,
+    ...safeFormRows !== void 0 ? { formRows: safeFormRows } : {},
+    ...safeGraphql !== void 0 ? { graphql: safeGraphql } : {}
+  };
+}
+function slugifyDownloadName(raw, fallback) {
+  return raw.trim().toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5_-]+/gu, "-").replace(/^-+|-+$/gu, "").slice(0, 60) || fallback;
+}
+function toCamelIdentifier(raw, fallback = "callEndpoint") {
+  const pascal = toPascalIdentifier(raw, fallback);
+  return pascal.charAt(0).toLowerCase() + pascal.slice(1);
+}
+
+// examples/plugins/api-studio/src/shared/exporters/endpoint-samples.ts
 function exportEndpointAsTypeScript(ep) {
   const baseName = toPascalIdentifier(ep.source?.operationId || ep.name || "Endpoint", "Endpoint");
   const blocks = [];
@@ -3508,22 +3670,6 @@ function exportEndpointAsOpenApiSnippet(ep) {
   return `${safeJsonStringify(snippet)}
 `;
 }
-function redactEndpointBodyConfig(ep) {
-  if (!ep.body || ep.body.mode === "none") return ep.body;
-  const secrets = collectEndpointSecrets(ep);
-  const safeContent = (ep.body.content ?? "").trim() ? redactBodyContent2(ep.body.content, ep) : ep.body.content;
-  const safeFormRows = Array.isArray(ep.body.formRows) ? ep.body.formRows.map((row) => ({
-    ...row,
-    value: isSensitiveQueryKey(row.key) || isSensitiveHeaderName(row.key) ? isTemplatePlaceholder2(row.value) ? row.value : REDACTED_VALUE : redactSecretsInString(row.value, secrets)
-  })) : ep.body.formRows;
-  const safeGraphql = ep.body.graphql ? redactGraphqlBodyConfig(ep.body.graphql, secrets) : ep.body.graphql;
-  return {
-    ...ep.body,
-    content: safeContent,
-    ...safeFormRows !== void 0 ? { formRows: safeFormRows } : {},
-    ...safeGraphql !== void 0 ? { graphql: safeGraphql } : {}
-  };
-}
 function buildEndpointCurl(ep) {
   const effectivePathParams = syncPathParams(ep.url, ep.pathParams, ep.docMeta?.parameters);
   const secretsForPath = collectEndpointSecrets(ep);
@@ -3563,87 +3709,6 @@ function buildEndpointAiPrompt(ep, locale = "zh") {
     ts,
     "```"
   ].join("\n");
-}
-function splitSetCookieHeader(raw) {
-  const out = [];
-  let start = 0;
-  let inExpires = false;
-  for (let i = 0; i < raw.length; i++) {
-    const ch = raw[i];
-    if (ch === "\n") {
-      const part = raw.slice(start, i).trim();
-      if (part) out.push(part);
-      start = i + 1;
-      inExpires = false;
-      continue;
-    }
-    if (ch === ";") {
-      inExpires = false;
-      const tail = raw.slice(i + 1).trimStart().toLowerCase();
-      if (tail.startsWith("expires=")) {
-        inExpires = true;
-      }
-      continue;
-    }
-    if (ch === ",") {
-      if (inExpires) {
-        inExpires = false;
-        continue;
-      }
-      const rest = raw.slice(i + 1).trimStart();
-      if (/^[!#$%&'*+\-.^_`|~0-9A-Za-z]+=/u.test(rest)) {
-        const part = raw.slice(start, i).trim();
-        if (part) out.push(part);
-        start = i + 1;
-      }
-    }
-  }
-  const last = raw.slice(start).trim();
-  if (last) out.push(last);
-  return out;
-}
-function parseSetCookieHeaders(headers) {
-  const rawValues = [];
-  for (const [k, v] of Object.entries(headers)) {
-    if (k.toLowerCase() === "set-cookie" && v.trim()) {
-      rawValues.push(...splitSetCookieHeader(v));
-    }
-  }
-  const cookies = [];
-  for (const line of rawValues) {
-    const parts = line.split(";").map((p) => p.trim()).filter(Boolean);
-    if (parts.length === 0) continue;
-    const first = parts[0];
-    const eqIdx = first.indexOf("=");
-    if (eqIdx <= 0) continue;
-    const cookie = {
-      name: first.slice(0, eqIdx).trim(),
-      value: first.slice(eqIdx + 1).trim(),
-      httpOnly: false,
-      secure: false
-    };
-    for (let i = 1; i < parts.length; i++) {
-      const attr = parts[i];
-      const attrEq = attr.indexOf("=");
-      const attrName = (attrEq >= 0 ? attr.slice(0, attrEq) : attr).trim().toLowerCase();
-      const attrVal = attrEq >= 0 ? attr.slice(attrEq + 1).trim() : "";
-      if (attrName === "domain") cookie.domain = attrVal;
-      else if (attrName === "path") cookie.path = attrVal;
-      else if (attrName === "expires") cookie.expires = attrVal;
-      else if (attrName === "max-age") cookie.maxAge = attrVal;
-      else if (attrName === "samesite") cookie.sameSite = attrVal;
-      else if (attrName === "httponly") cookie.httpOnly = true;
-      else if (attrName === "secure") cookie.secure = true;
-    }
-    cookies.push(cookie);
-  }
-  return cookies;
-}
-function buildResponseDownloadFilename(endpointName, contentType) {
-  const slug = endpointName.toLowerCase().replace(/[^a-z0-9]+/gu, "-").replace(/^-+|-+$/gu, "").slice(0, 48) || "response";
-  const lowerCt = contentType.toLowerCase();
-  const ext = lowerCt.includes("json") ? "json" : lowerCt.includes("html") ? "html" : lowerCt.includes("xml") ? "xml" : lowerCt.includes("csv") ? "csv" : "txt";
-  return `${slug}.${ext}`;
 }
 function buildSampleRequestUrl(ep) {
   const effectivePathParams = syncPathParams(ep.url, ep.pathParams, ep.docMeta?.parameters);
@@ -3828,12 +3893,17 @@ function buildEndpointCodeSample(ep, lang) {
     } else {
       lines2.push(`    .method(${JSON.stringify(ep.method)}, HttpRequest.BodyPublishers.noBody());`);
     }
-    lines2.push("HttpResponse<String> response = client.send(builder.build(), HttpResponse.BodyHandlers.ofString());");
+    lines2.push(
+      "HttpResponse<String> response = client.send(builder.build(), HttpResponse.BodyHandlers.ofString());"
+    );
     lines2.push('System.out.println(response.statusCode() + " " + response.body());');
     return lines2.join("\n");
   }
   if (lang === "rust") {
-    const rustQuote = (s) => `"${s.replace(/\\/gu, "\\\\").replace(/"/gu, '\\"').replace(/\r/gu, "\\r").replace(/\n/gu, "\\n").replace(/\t/gu, "\\t").replace(/[\u0000-\u001f\u007f]/gu, (ch) => `\\u{${ch.codePointAt(0).toString(16).padStart(4, "0")}}`)}"`;
+    const rustQuote = (s) => `"${s.replace(/\\/gu, "\\\\").replace(/"/gu, '\\"').replace(/\r/gu, "\\r").replace(/\n/gu, "\\n").replace(/\t/gu, "\\t").replace(
+      /[\u0000-\u001f\u007f]/gu,
+      (ch) => `\\u{${ch.codePointAt(0).toString(16).padStart(4, "0")}}`
+    )}"`;
     const methodUpper = String(ep.method || "GET").trim().toUpperCase();
     const safeShorthand = /* @__PURE__ */ new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"]);
     let reqExpr;
@@ -3903,9 +3973,13 @@ function buildEndpointCodeSample(ep, lang) {
   ];
   if (hasBody) {
     lines.push(`	payload := strings.NewReader(${JSON.stringify(rawBody)})`);
-    lines.push(`	req, err := http.NewRequest(${JSON.stringify(ep.method)}, ${JSON.stringify(url)}, payload)`);
+    lines.push(
+      `	req, err := http.NewRequest(${JSON.stringify(ep.method)}, ${JSON.stringify(url)}, payload)`
+    );
   } else {
-    lines.push(`	req, err := http.NewRequest(${JSON.stringify(ep.method)}, ${JSON.stringify(url)}, nil)`);
+    lines.push(
+      `	req, err := http.NewRequest(${JSON.stringify(ep.method)}, ${JSON.stringify(url)}, nil)`
+    );
   }
   lines.push("	if err != nil {");
   lines.push("		panic(err)");
@@ -3922,33 +3996,6 @@ function buildEndpointCodeSample(ep, lang) {
   lines.push("	fmt.Println(res.StatusCode, string(body))");
   lines.push("}");
   return lines.join("\n");
-}
-function parseRequestCookieHeader(raw) {
-  if (!raw || !raw.trim()) return [];
-  const items = [];
-  for (const segment of raw.split(";")) {
-    const trimmed = segment.trim();
-    if (!trimmed) continue;
-    const eqIdx = trimmed.indexOf("=");
-    if (eqIdx <= 0) continue;
-    const key = trimmed.slice(0, eqIdx).trim();
-    const value = trimmed.slice(eqIdx + 1).trim();
-    if (key) {
-      items.push({ key, value, enabled: true });
-    }
-  }
-  return items;
-}
-function serializeRequestCookieHeader(items) {
-  const parts = [];
-  for (const item of items) {
-    if (!item.enabled) continue;
-    const key = item.key.replace(/[;\r\n=]/gu, "").trim();
-    if (!key) continue;
-    const value = item.value.replace(/[;\r\n]/gu, "").trim();
-    parts.push(`${key}=${value}`);
-  }
-  return parts.join("; ");
 }
 function matchEndpointServerUrl(currentUrl, knownServers) {
   const normalizedList = knownServers.map((s) => {
@@ -4012,6 +4059,8 @@ function replaceEndpointServerUrl(currentUrl, knownServers, nextServerUrl) {
     return trimmed.startsWith("/") ? `${nextBase}${trimmed}` : `${nextBase}/${trimmed}`;
   }
 }
+
+// examples/plugins/api-studio/src/shared/exporters/collection-specs.ts
 function stripBaseUrlToOpenApiPath(ep, baseServerUrl) {
   const cleanUrl = redactEndpointUrl(ep);
   const withoutFrag = cleanUrl.split("#")[0] ?? cleanUrl;
@@ -4142,11 +4191,7 @@ function exportCollectionAsOpenApiJson(collection) {
         }
       };
     } else if (ep.body.mode === "graphql") {
-      const safeGql = buildRedactedGraphqlPayload(
-        ep.body.graphql,
-        ep.body.content,
-        secrets
-      );
+      const safeGql = buildRedactedGraphqlPayload(ep.body.graphql, ep.body.content, secrets);
       let exampleVal = safeGql;
       try {
         exampleVal = JSON.parse(safeGql);
@@ -4369,9 +4414,6 @@ function buildCollectionDownloadFilename(collectionName, format) {
   if (format === "ts-sdk") return `${slug}-sdk.ts`;
   return format === "openapi" ? `${slug}.openapi.json` : `${slug}.postman_collection.json`;
 }
-function slugifyDownloadName(raw, fallback) {
-  return raw.trim().toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5_-]+/gu, "-").replace(/^-+|-+$/gu, "").slice(0, 60) || fallback;
-}
 function formatDotEnvValue(value) {
   if (value === "") return "";
   if (/[\s#"'\\\r\n]/u.test(value)) {
@@ -4422,15 +4464,14 @@ function buildEnvironmentDownloadFilename(envName, format) {
   const slug = slugifyDownloadName(envName, "environment");
   return format === "dotenv" ? `${slug}.env` : `${slug}.postman_environment.json`;
 }
+
+// examples/plugins/api-studio/src/shared/exporters/collection-docs.ts
 function escapeMdCell(raw) {
   return raw.replace(/\|/g, "\\|").replace(/[\r\n]+/g, " ");
 }
 function sanitizeRunError(error) {
   if (!error) return void 0;
-  return error.replace(
-    /\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{3,}/gi,
-    `$1 ${REDACTED_VALUE}`
-  );
+  return error.replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{3,}/gi, `$1 ${REDACTED_VALUE}`);
 }
 function exportCollectionRunAsMarkdown(summary) {
   const title = summary.folderName ? `${summary.collectionName} / ${summary.folderName}` : summary.collectionName;
@@ -4442,7 +4483,9 @@ function exportCollectionRunAsMarkdown(summary) {
     `- **Started**: ${summary.startedAt}`,
     `- **Finished**: ${summary.finishedAt}`,
     `- **Duration**: ${summary.durationMs} ms`,
-    ...summary.datasetName ? [`- **Dataset**: ${escapeMdCell(summary.datasetName)} (${summary.iterationCount ?? 1} rows)`] : [],
+    ...summary.datasetName ? [
+      `- **Dataset**: ${escapeMdCell(summary.datasetName)} (${summary.iterationCount ?? 1} rows)`
+    ] : [],
     `- **Result**: ${summary.passed} Passed / ${summary.failed} Failed (${summary.total} Total, ${passRate}%)`,
     "",
     "| # | Method | Endpoint | Status | Duration | Assertions | Schema | Result |",
@@ -4511,6 +4554,252 @@ function buildRunReportDownloadFilename(collectionName, format) {
   const slug = slugifyDownloadName(collectionName, "collection-run");
   return format === "markdown" ? `${slug}-run-report.md` : `${slug}-run-report.json`;
 }
+function escapeHtml(raw) {
+  return raw.replace(/&/gu, "&amp;").replace(/</gu, "&lt;").replace(/>/gu, "&gt;").replace(/"/gu, "&quot;").replace(/'/gu, "&#39;");
+}
+function exportCollectionAsHtmlDoc(collection, extraSecretValues = []) {
+  const safeTitle = escapeHtml(
+    redactSecretsInString(collection.name || "API Documentation", extraSecretValues)
+  );
+  const safeDesc = collection.description ? escapeHtml(redactSecretsInString(collection.description, extraSecretValues)) : "";
+  const generatedAt = (/* @__PURE__ */ new Date()).toISOString();
+  const methodColors = {
+    GET: "#10b981",
+    POST: "#3b82f6",
+    PUT: "#f59e0b",
+    PATCH: "#8b5cf6",
+    DELETE: "#ef4444",
+    HEAD: "#64748b",
+    OPTIONS: "#06b6d4"
+  };
+  const folderNameById = /* @__PURE__ */ new Map();
+  for (const f of collection.folders ?? []) {
+    folderNameById.set(f.id, f.name);
+  }
+  const navItems = [];
+  const sections = [];
+  collection.endpoints.forEach((ep, idx) => {
+    const anchor = `ep-${idx + 1}`;
+    const color = Object.prototype.hasOwnProperty.call(methodColors, ep.method) ? methodColors[ep.method] : "#64748b";
+    const epSecrets = [...collectEndpointSecrets(ep), ...extraSecretValues];
+    const safeUrl = redactSecretsInString(redactEndpointUrl(ep), epSecrets);
+    const safeEpName = redactSecretsInString(ep.name || safeUrl, epSecrets);
+    const safeEpDesc = ep.description ? redactSecretsInString(ep.description, epSecrets) : "";
+    const curl = redactSecretsInString(buildRedactedCurl(ep, safeUrl, epSecrets), epSecrets);
+    const rawFolderLabel = ep.folderId ? folderNameById.get(ep.folderId) : void 0;
+    const folderLabel = rawFolderLabel ? redactSecretsInString(rawFolderLabel, epSecrets) : void 0;
+    const params = getEffectiveParams(ep);
+    navItems.push(
+      `<li><a href="#${anchor}"><span class="m" style="background:${color}">${escapeHtml(ep.method)}</span><span class="t">${escapeHtml(safeEpName)}</span></a></li>`
+    );
+    const paramRows = params.map(
+      (p) => `<tr><td><code>${escapeHtml(p.name)}</code></td><td>${escapeHtml(p.in)}</td><td>${escapeHtml(p.type || "string")}</td><td>${p.required ? "Yes" : "No"}</td><td>${escapeHtml(redactSecretsInString(p.description || "", epSecrets))}</td></tr>`
+    ).join("");
+    const paramsHtml = params.length > 0 ? `<h3>Parameters</h3><table><thead><tr><th>Name</th><th>In</th><th>Type</th><th>Required</th><th>Description</th></tr></thead><tbody>${paramRows}</tbody></table>` : "";
+    const reqSchemaHtml = ep.requestSchema ? `<h3>Request Schema</h3><pre><code>${escapeHtml(redactSecretsInString(JSON.stringify(ep.requestSchema, null, 2), epSecrets))}</code></pre>` : "";
+    const respSchemaHtml = ep.responseSchema ? `<h3>Response Schema</h3><pre><code>${escapeHtml(redactSecretsInString(JSON.stringify(ep.responseSchema, null, 2), epSecrets))}</code></pre>` : "";
+    sections.push(`<section id="${anchor}" class="ep-card">
+  <div class="ep-head">
+    <span class="m-lg" style="background:${color}">${escapeHtml(ep.method)}</span>
+    <h2>${escapeHtml(safeEpName)}</h2>
+    ${folderLabel ? `<span class="tag">${escapeHtml(folderLabel)}</span>` : ""}
+    ${ep.docMeta?.deprecated ? '<span class="tag dep">Deprecated</span>' : ""}
+  </div>
+  <div class="ep-url"><code>${escapeHtml(safeUrl)}</code></div>
+  ${safeEpDesc ? `<p class="ep-desc">${escapeHtml(safeEpDesc)}</p>` : ""}
+  ${paramsHtml}
+  ${reqSchemaHtml}
+  ${respSchemaHtml}
+  <h3>cURL Example</h3>
+  <pre><code>${escapeHtml(curl)}</code></pre>
+</section>`);
+  });
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>${safeTitle} \u2014 API Documentation</title>
+<style>
+  :root { --bg:#ffffff; --fg:#0f172a; --muted:#64748b; --card:#f8fafc; --border:#e2e8f0; --code:#0f172a; --code-bg:#f1f5f9; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0b1120; --fg:#f1f5f9; --muted:#94a3b8; --card:#111827; --border:#1e293b; --code:#e2e8f0; --code-bg:#0f172a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--fg); display:flex; min-height:100vh; }
+  aside { width:280px; flex-shrink:0; border-right:1px solid var(--border); padding:20px 14px; position:sticky; top:0; height:100vh; overflow-y:auto; background:var(--card); }
+  aside h1 { font-size:16px; margin:0 0 6px; }
+  aside .meta { font-size:12px; color:var(--muted); margin-bottom:14px; }
+  aside ul { list-style:none; padding:0; margin:0; display:flex; flex-direction:column; gap:4px; }
+  aside li a { display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:6px; text-decoration:none; color:var(--fg); font-size:13px; }
+  aside li a:hover { background:var(--border); }
+  .m { font-size:10px; font-weight:700; color:#fff; padding:2px 6px; border-radius:4px; min-width:44px; text-align:center; }
+  .m-lg { font-size:12px; font-weight:700; color:#fff; padding:4px 8px; border-radius:5px; }
+  .t { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  main { flex:1; max-width:920px; padding:28px 36px; }
+  .ep-card { border:1px solid var(--border); border-radius:10px; padding:20px; margin-bottom:24px; background:var(--card); }
+  .ep-head { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
+  .ep-head h2 { margin:0; font-size:18px; }
+  .tag { font-size:11px; padding:2px 8px; border-radius:999px; border:1px solid var(--border); color:var(--muted); }
+  .tag.dep { color:#ef4444; border-color:#ef4444; }
+  .ep-url { font-size:13px; background:var(--code-bg); padding:8px 12px; border-radius:6px; overflow-x:auto; margin-bottom:12px; }
+  .ep-desc { color:var(--muted); font-size:14px; line-height:1.5; }
+  h3 { font-size:13px; text-transform:uppercase; letter-spacing:0.04em; color:var(--muted); margin:16px 0 8px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:7px 10px; border-bottom:1px solid var(--border); }
+  pre { background:var(--code-bg); color:var(--code); padding:12px; border-radius:6px; overflow-x:auto; font-size:12px; line-height:1.5; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  @media (max-width: 780px) { body { flex-direction:column; } aside { width:100%; height:auto; position:static; border-right:none; border-bottom:1px solid var(--border); } main { padding:18px; } }
+</style>
+</head>
+<body>
+  <aside>
+    <h1>${safeTitle}</h1>
+    <div class="meta">${collection.endpoints.length} endpoints \xB7 Generated ${escapeHtml(generatedAt)}</div>
+    <ul>${navItems.join("")}</ul>
+  </aside>
+  <main>
+    <header style="margin-bottom:24px;">
+      <h1 style="margin:0 0 8px;">${safeTitle}</h1>
+      ${safeDesc ? `<p class="ep-desc">${safeDesc}</p>` : ""}
+    </header>
+    ${sections.join("\n")}
+  </main>
+</body>
+</html>
+`;
+}
+function exportCollectionAsTsSdk(collection, extraSecretValues = []) {
+  const clientPascal = toPascalIdentifier(collection.name || "Api", "Api");
+  const lines = [
+    `/* Auto-generated TypeScript Fetch SDK for ${redactSecretsInString(collection.name || "API Collection", extraSecretValues).replace(/\*\//gu, "* /")} */`,
+    "/* Zero dependencies \u2014 works in Node 18+, Deno, Bun, and modern browsers. */",
+    "",
+    "export interface ApiClientConfig {",
+    "  baseUrl: string;",
+    "  headers?: Record<string, string>;",
+    "  fetchImpl?: typeof fetch;",
+    "}",
+    "",
+    "export interface ApiCallOptions {",
+    "  pathParams?: Record<string, string | number>;",
+    "  query?: Record<string, string | number | boolean | undefined>;",
+    "  headers?: Record<string, string>;",
+    "  body?: unknown;",
+    "  signal?: AbortSignal;",
+    "}",
+    ""
+  ];
+  const usedTypes = /* @__PURE__ */ new Set(["ApiClientConfig", "ApiCallOptions"]);
+  if (Array.isArray(collection.schemas)) {
+    for (const model of collection.schemas) {
+      if (!model || typeof model.name !== "string" || !model.name.trim()) continue;
+      let typeName = toPascalIdentifier(model.name, "Model");
+      let suffix = 2;
+      while (usedTypes.has(typeName)) {
+        typeName = `${toPascalIdentifier(model.name, "Model")}${suffix}`;
+        suffix += 1;
+      }
+      usedTypes.add(typeName);
+      lines.push(`export type ${typeName} = ${schemaToTsType(model.schema)};`, "");
+    }
+  } else if (collection.schemas && typeof collection.schemas === "object") {
+    for (const [schemaName, schemaObj] of Object.entries(
+      collection.schemas
+    )) {
+      let typeName = toPascalIdentifier(schemaName, "Model");
+      let suffix = 2;
+      while (usedTypes.has(typeName)) {
+        typeName = `${toPascalIdentifier(schemaName, "Model")}${suffix}`;
+        suffix += 1;
+      }
+      usedTypes.add(typeName);
+      lines.push(`export type ${typeName} = ${schemaToTsType(schemaObj)};`, "");
+    }
+  }
+  const usedMethods = /* @__PURE__ */ new Set();
+  const methodBlocks = [];
+  for (const ep of collection.endpoints) {
+    const epSecrets = [...collectEndpointSecrets(ep), ...extraSecretValues];
+    const safeUrl = redactSecretsInString(redactEndpointUrl(ep), epSecrets);
+    let pathTemplate = safeUrl;
+    try {
+      if (/^https?:\/\//iu.test(safeUrl)) {
+        pathTemplate = (new URL(safeUrl).pathname || "/").replace(/%7B/giu, "{").replace(/%7D/giu, "}");
+      }
+    } catch {
+      pathTemplate = safeUrl.replace(/^\{\{\s*[a-zA-Z0-9_$.-]+\s*\}\}/u, "").split(/[?#]/u)[0] || "/";
+    }
+    if (!pathTemplate.startsWith("/")) pathTemplate = `/${pathTemplate}`;
+    const baseFnName = toCamelIdentifier(
+      `${ep.method.toLowerCase()} ${ep.name || pathTemplate}`,
+      "request"
+    );
+    let fnName = baseFnName;
+    let idx = 2;
+    while (usedMethods.has(fnName)) {
+      fnName = `${baseFnName}${idx}`;
+      idx += 1;
+    }
+    usedMethods.add(fnName);
+    const respType = ep.responseSchema ? schemaToTsType(ep.responseSchema) : "unknown";
+    const safeDocName = redactSecretsInString(ep.name || pathTemplate, epSecrets).replace(
+      /\*\//gu,
+      "* /"
+    );
+    methodBlocks.push(
+      `    /** ${ep.method} ${safeDocName} */`,
+      `    async ${fnName}(options: ApiCallOptions = {}): Promise<${respType}> {`,
+      `      return request<${respType}>(${JSON.stringify(ep.method)}, ${JSON.stringify(pathTemplate)}, options);`,
+      "    },"
+    );
+  }
+  lines.push(
+    `export function create${clientPascal}Client(config: ApiClientConfig) {`,
+    "  const fetchFn = config.fetchImpl ?? fetch;",
+    '  const base = config.baseUrl.replace(//+$/u, "");',
+    "",
+    "  async function request<T>(method: string, pathTpl: string, options: ApiCallOptions = {}): Promise<T> {",
+    "    let resolvedPath = pathTpl;",
+    "    if (options.pathParams) {",
+    "      for (const [k, v] of Object.entries(options.pathParams)) {",
+    "        const encoded = encodeURIComponent(String(v));",
+    '        const escapedKey = k.replace(/[.*+?^${}()|[\\]\\\\]/gu, "\\\\$&");',
+    '        resolvedPath = resolvedPath.replaceAll(`{${k}}`, encoded).replace(new RegExp(`:${escapedKey}(?=/|$)`, "gu"), encoded);',
+    "      }",
+    "    }",
+    "    const url = new URL(`${base}${resolvedPath}`);",
+    "    if (options.query) {",
+    "      for (const [k, v] of Object.entries(options.query)) {",
+    "        if (v !== undefined) url.searchParams.set(k, String(v));",
+    "      }",
+    "    }",
+    "    const headers: Record<string, string> = { ...(config.headers ?? {}), ...(options.headers ?? {}) };",
+    "    let body: string | undefined;",
+    '    if (options.body !== undefined && method !== "GET" && method !== "HEAD") {',
+    '      if (!Object.keys(headers).some((k) => k.toLowerCase() === "content-type")) {',
+    '        headers["Content-Type"] = "application/json";',
+    "      }",
+    '      body = typeof options.body === "string" ? options.body : JSON.stringify(options.body);',
+    "    }",
+    "    const res = await fetchFn(url.toString(), { method, headers, body, signal: options.signal });",
+    "    if (!res.ok) {",
+    "      throw new Error(`HTTP ${res.status} ${res.statusText}`);",
+    "    }",
+    '    const ct = res.headers.get("content-type") ?? "";',
+    '    return (ct.includes("application/json") ? await res.json() : await res.text()) as T;',
+    "  }",
+    "",
+    "  return {",
+    ...methodBlocks,
+    "  };",
+    "}",
+    ""
+  );
+  return lines.join("\n");
+}
+
+// examples/plugins/api-studio/src/shared/exporters/ws-transcript.ts
 function extractLiteralUrlSecrets(rawUrl) {
   const out = [];
   const trimmed = rawUrl.trim();
@@ -4554,7 +4843,10 @@ function redactWsUrlPreserveTemplates(rawUrl, extraSecrets = []) {
   const trimmed = rawUrl.trim();
   if (!trimmed) return "";
   let clean = redactUrl(trimmed, extraSecrets).replace(/%7B/giu, "{").replace(/%7D/giu, "}");
-  clean = clean.replace(/^([a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^\/@\s:]+):([^@\/\s]+)@/u, `$1:${REDACTED_VALUE}@`);
+  clean = clean.replace(
+    /^([a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^\/@\s:]+):([^@\/\s]+)@/u,
+    `$1:${REDACTED_VALUE}@`
+  );
   const hashIdx = clean.indexOf("#");
   let hashPart = "";
   if (hashIdx >= 0) {
@@ -4721,244 +5013,6 @@ function buildWsTranscriptFilename(url, format) {
   }
   const slug = slugifyDownloadName(label, "websocket");
   return format === "markdown" ? `${slug}-ws-transcript.md` : `${slug}-ws-transcript.json`;
-}
-function escapeHtml(raw) {
-  return raw.replace(/&/gu, "&amp;").replace(/</gu, "&lt;").replace(/>/gu, "&gt;").replace(/"/gu, "&quot;").replace(/'/gu, "&#39;");
-}
-function exportCollectionAsHtmlDoc(collection, extraSecretValues = []) {
-  const safeTitle = escapeHtml(redactSecretsInString(collection.name || "API Documentation", extraSecretValues));
-  const safeDesc = collection.description ? escapeHtml(redactSecretsInString(collection.description, extraSecretValues)) : "";
-  const generatedAt = (/* @__PURE__ */ new Date()).toISOString();
-  const methodColors = {
-    GET: "#10b981",
-    POST: "#3b82f6",
-    PUT: "#f59e0b",
-    PATCH: "#8b5cf6",
-    DELETE: "#ef4444",
-    HEAD: "#64748b",
-    OPTIONS: "#06b6d4"
-  };
-  const folderNameById = /* @__PURE__ */ new Map();
-  for (const f of collection.folders ?? []) {
-    folderNameById.set(f.id, f.name);
-  }
-  const navItems = [];
-  const sections = [];
-  collection.endpoints.forEach((ep, idx) => {
-    const anchor = `ep-${idx + 1}`;
-    const color = Object.prototype.hasOwnProperty.call(methodColors, ep.method) ? methodColors[ep.method] : "#64748b";
-    const epSecrets = [...collectEndpointSecrets(ep), ...extraSecretValues];
-    const safeUrl = redactSecretsInString(redactEndpointUrl(ep), epSecrets);
-    const safeEpName = redactSecretsInString(ep.name || safeUrl, epSecrets);
-    const safeEpDesc = ep.description ? redactSecretsInString(ep.description, epSecrets) : "";
-    const curl = redactSecretsInString(buildRedactedCurl(ep, safeUrl, epSecrets), epSecrets);
-    const rawFolderLabel = ep.folderId ? folderNameById.get(ep.folderId) : void 0;
-    const folderLabel = rawFolderLabel ? redactSecretsInString(rawFolderLabel, epSecrets) : void 0;
-    const params = getEffectiveParams(ep);
-    navItems.push(
-      `<li><a href="#${anchor}"><span class="m" style="background:${color}">${escapeHtml(ep.method)}</span><span class="t">${escapeHtml(safeEpName)}</span></a></li>`
-    );
-    const paramRows = params.map(
-      (p) => `<tr><td><code>${escapeHtml(p.name)}</code></td><td>${escapeHtml(p.in)}</td><td>${escapeHtml(p.type || "string")}</td><td>${p.required ? "Yes" : "No"}</td><td>${escapeHtml(redactSecretsInString(p.description || "", epSecrets))}</td></tr>`
-    ).join("");
-    const paramsHtml = params.length > 0 ? `<h3>Parameters</h3><table><thead><tr><th>Name</th><th>In</th><th>Type</th><th>Required</th><th>Description</th></tr></thead><tbody>${paramRows}</tbody></table>` : "";
-    const reqSchemaHtml = ep.requestSchema ? `<h3>Request Schema</h3><pre><code>${escapeHtml(redactSecretsInString(JSON.stringify(ep.requestSchema, null, 2), epSecrets))}</code></pre>` : "";
-    const respSchemaHtml = ep.responseSchema ? `<h3>Response Schema</h3><pre><code>${escapeHtml(redactSecretsInString(JSON.stringify(ep.responseSchema, null, 2), epSecrets))}</code></pre>` : "";
-    sections.push(`<section id="${anchor}" class="ep-card">
-  <div class="ep-head">
-    <span class="m-lg" style="background:${color}">${escapeHtml(ep.method)}</span>
-    <h2>${escapeHtml(safeEpName)}</h2>
-    ${folderLabel ? `<span class="tag">${escapeHtml(folderLabel)}</span>` : ""}
-    ${ep.docMeta?.deprecated ? '<span class="tag dep">Deprecated</span>' : ""}
-  </div>
-  <div class="ep-url"><code>${escapeHtml(safeUrl)}</code></div>
-  ${safeEpDesc ? `<p class="ep-desc">${escapeHtml(safeEpDesc)}</p>` : ""}
-  ${paramsHtml}
-  ${reqSchemaHtml}
-  ${respSchemaHtml}
-  <h3>cURL Example</h3>
-  <pre><code>${escapeHtml(curl)}</code></pre>
-</section>`);
-  });
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>${safeTitle} \u2014 API Documentation</title>
-<style>
-  :root { --bg:#ffffff; --fg:#0f172a; --muted:#64748b; --card:#f8fafc; --border:#e2e8f0; --code:#0f172a; --code-bg:#f1f5f9; }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg:#0b1120; --fg:#f1f5f9; --muted:#94a3b8; --card:#111827; --border:#1e293b; --code:#e2e8f0; --code-bg:#0f172a; }
-  }
-  * { box-sizing: border-box; }
-  body { margin:0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--fg); display:flex; min-height:100vh; }
-  aside { width:280px; flex-shrink:0; border-right:1px solid var(--border); padding:20px 14px; position:sticky; top:0; height:100vh; overflow-y:auto; background:var(--card); }
-  aside h1 { font-size:16px; margin:0 0 6px; }
-  aside .meta { font-size:12px; color:var(--muted); margin-bottom:14px; }
-  aside ul { list-style:none; padding:0; margin:0; display:flex; flex-direction:column; gap:4px; }
-  aside li a { display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:6px; text-decoration:none; color:var(--fg); font-size:13px; }
-  aside li a:hover { background:var(--border); }
-  .m { font-size:10px; font-weight:700; color:#fff; padding:2px 6px; border-radius:4px; min-width:44px; text-align:center; }
-  .m-lg { font-size:12px; font-weight:700; color:#fff; padding:4px 8px; border-radius:5px; }
-  .t { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  main { flex:1; max-width:920px; padding:28px 36px; }
-  .ep-card { border:1px solid var(--border); border-radius:10px; padding:20px; margin-bottom:24px; background:var(--card); }
-  .ep-head { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
-  .ep-head h2 { margin:0; font-size:18px; }
-  .tag { font-size:11px; padding:2px 8px; border-radius:999px; border:1px solid var(--border); color:var(--muted); }
-  .tag.dep { color:#ef4444; border-color:#ef4444; }
-  .ep-url { font-size:13px; background:var(--code-bg); padding:8px 12px; border-radius:6px; overflow-x:auto; margin-bottom:12px; }
-  .ep-desc { color:var(--muted); font-size:14px; line-height:1.5; }
-  h3 { font-size:13px; text-transform:uppercase; letter-spacing:0.04em; color:var(--muted); margin:16px 0 8px; }
-  table { width:100%; border-collapse:collapse; font-size:13px; }
-  th, td { text-align:left; padding:7px 10px; border-bottom:1px solid var(--border); }
-  pre { background:var(--code-bg); color:var(--code); padding:12px; border-radius:6px; overflow-x:auto; font-size:12px; line-height:1.5; }
-  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-  @media (max-width: 780px) { body { flex-direction:column; } aside { width:100%; height:auto; position:static; border-right:none; border-bottom:1px solid var(--border); } main { padding:18px; } }
-</style>
-</head>
-<body>
-  <aside>
-    <h1>${safeTitle}</h1>
-    <div class="meta">${collection.endpoints.length} endpoints \xB7 Generated ${escapeHtml(generatedAt)}</div>
-    <ul>${navItems.join("")}</ul>
-  </aside>
-  <main>
-    <header style="margin-bottom:24px;">
-      <h1 style="margin:0 0 8px;">${safeTitle}</h1>
-      ${safeDesc ? `<p class="ep-desc">${safeDesc}</p>` : ""}
-    </header>
-    ${sections.join("\n")}
-  </main>
-</body>
-</html>
-`;
-}
-function toCamelIdentifier(raw, fallback = "callEndpoint") {
-  const pascal = toPascalIdentifier(raw, fallback);
-  return pascal.charAt(0).toLowerCase() + pascal.slice(1);
-}
-function exportCollectionAsTsSdk(collection, extraSecretValues = []) {
-  const clientPascal = toPascalIdentifier(collection.name || "Api", "Api");
-  const lines = [
-    `/* Auto-generated TypeScript Fetch SDK for ${redactSecretsInString(collection.name || "API Collection", extraSecretValues).replace(/\*\//gu, "* /")} */`,
-    "/* Zero dependencies \u2014 works in Node 18+, Deno, Bun, and modern browsers. */",
-    "",
-    "export interface ApiClientConfig {",
-    "  baseUrl: string;",
-    "  headers?: Record<string, string>;",
-    "  fetchImpl?: typeof fetch;",
-    "}",
-    "",
-    "export interface ApiCallOptions {",
-    "  pathParams?: Record<string, string | number>;",
-    "  query?: Record<string, string | number | boolean | undefined>;",
-    "  headers?: Record<string, string>;",
-    "  body?: unknown;",
-    "  signal?: AbortSignal;",
-    "}",
-    ""
-  ];
-  const usedTypes = /* @__PURE__ */ new Set(["ApiClientConfig", "ApiCallOptions"]);
-  if (Array.isArray(collection.schemas)) {
-    for (const model of collection.schemas) {
-      if (!model || typeof model.name !== "string" || !model.name.trim()) continue;
-      let typeName = toPascalIdentifier(model.name, "Model");
-      let suffix = 2;
-      while (usedTypes.has(typeName)) {
-        typeName = `${toPascalIdentifier(model.name, "Model")}${suffix}`;
-        suffix += 1;
-      }
-      usedTypes.add(typeName);
-      lines.push(`export type ${typeName} = ${schemaToTsType(model.schema)};`, "");
-    }
-  } else if (collection.schemas && typeof collection.schemas === "object") {
-    for (const [schemaName, schemaObj] of Object.entries(collection.schemas)) {
-      let typeName = toPascalIdentifier(schemaName, "Model");
-      let suffix = 2;
-      while (usedTypes.has(typeName)) {
-        typeName = `${toPascalIdentifier(schemaName, "Model")}${suffix}`;
-        suffix += 1;
-      }
-      usedTypes.add(typeName);
-      lines.push(`export type ${typeName} = ${schemaToTsType(schemaObj)};`, "");
-    }
-  }
-  const usedMethods = /* @__PURE__ */ new Set();
-  const methodBlocks = [];
-  for (const ep of collection.endpoints) {
-    const epSecrets = [...collectEndpointSecrets(ep), ...extraSecretValues];
-    const safeUrl = redactSecretsInString(redactEndpointUrl(ep), epSecrets);
-    let pathTemplate = safeUrl;
-    try {
-      if (/^https?:\/\//iu.test(safeUrl)) {
-        pathTemplate = (new URL(safeUrl).pathname || "/").replace(/%7B/giu, "{").replace(/%7D/giu, "}");
-      }
-    } catch {
-      pathTemplate = safeUrl.replace(/^\{\{\s*[a-zA-Z0-9_$.-]+\s*\}\}/u, "").split(/[?#]/u)[0] || "/";
-    }
-    if (!pathTemplate.startsWith("/")) pathTemplate = `/${pathTemplate}`;
-    const baseFnName = toCamelIdentifier(`${ep.method.toLowerCase()} ${ep.name || pathTemplate}`, "request");
-    let fnName = baseFnName;
-    let idx = 2;
-    while (usedMethods.has(fnName)) {
-      fnName = `${baseFnName}${idx}`;
-      idx += 1;
-    }
-    usedMethods.add(fnName);
-    const respType = ep.responseSchema ? schemaToTsType(ep.responseSchema) : "unknown";
-    const safeDocName = redactSecretsInString(ep.name || pathTemplate, epSecrets).replace(/\*\//gu, "* /");
-    methodBlocks.push(
-      `    /** ${ep.method} ${safeDocName} */`,
-      `    async ${fnName}(options: ApiCallOptions = {}): Promise<${respType}> {`,
-      `      return request<${respType}>(${JSON.stringify(ep.method)}, ${JSON.stringify(pathTemplate)}, options);`,
-      "    },"
-    );
-  }
-  lines.push(
-    `export function create${clientPascal}Client(config: ApiClientConfig) {`,
-    "  const fetchFn = config.fetchImpl ?? fetch;",
-    '  const base = config.baseUrl.replace(//+$/u, "");',
-    "",
-    "  async function request<T>(method: string, pathTpl: string, options: ApiCallOptions = {}): Promise<T> {",
-    "    let resolvedPath = pathTpl;",
-    "    if (options.pathParams) {",
-    "      for (const [k, v] of Object.entries(options.pathParams)) {",
-    "        const encoded = encodeURIComponent(String(v));",
-    '        const escapedKey = k.replace(/[.*+?^${}()|[\\]\\\\]/gu, "\\\\$&");',
-    '        resolvedPath = resolvedPath.replaceAll(`{${k}}`, encoded).replace(new RegExp(`:${escapedKey}(?=/|$)`, "gu"), encoded);',
-    "      }",
-    "    }",
-    "    const url = new URL(`${base}${resolvedPath}`);",
-    "    if (options.query) {",
-    "      for (const [k, v] of Object.entries(options.query)) {",
-    "        if (v !== undefined) url.searchParams.set(k, String(v));",
-    "      }",
-    "    }",
-    "    const headers: Record<string, string> = { ...(config.headers ?? {}), ...(options.headers ?? {}) };",
-    "    let body: string | undefined;",
-    '    if (options.body !== undefined && method !== "GET" && method !== "HEAD") {',
-    '      if (!Object.keys(headers).some((k) => k.toLowerCase() === "content-type")) {',
-    '        headers["Content-Type"] = "application/json";',
-    "      }",
-    '      body = typeof options.body === "string" ? options.body : JSON.stringify(options.body);',
-    "    }",
-    "    const res = await fetchFn(url.toString(), { method, headers, body, signal: options.signal });",
-    "    if (!res.ok) {",
-    "      throw new Error(`HTTP ${res.status} ${res.statusText}`);",
-    "    }",
-    '    const ct = res.headers.get("content-type") ?? "";',
-    '    return (ct.includes("application/json") ? await res.json() : await res.text()) as T;',
-    "  }",
-    "",
-    "  return {",
-    ...methodBlocks,
-    "  };",
-    "}",
-    ""
-  );
-  return lines.join("\n");
 }
 
 // examples/plugins/api-studio/src/client/components/BottomBar.tsx
@@ -12274,8 +12328,10 @@ var tagChars = new Set("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrst
 var flowIndicatorChars = new Set(",[]{}");
 var invalidAnchorChars = new Set(" ,[]{}\n\r	");
 
-// examples/plugins/api-studio/src/shared/importers.ts
+// examples/plugins/api-studio/src/shared/importers/curl.ts
 var METHOD_SET = new Set(HTTP_METHODS);
+
+// examples/plugins/api-studio/src/shared/importers/environment.ts
 function parseEnvironmentImport(rawText) {
   const trimmed = rawText.trim();
   if (!trimmed) {
@@ -25814,1344 +25870,1344 @@ function TryItDrawer({
   ] });
 }
 
+// examples/plugins/api-studio/src/client/i18n/en.ts
+var EN_MESSAGES = {
+  appTitle: "API Studio",
+  noEnv: "No Env",
+  manageEnvs: "Manage Environments\u2026",
+  importBtn: "Import",
+  importCurl: "Paste cURL",
+  importSpec: "Import OpenAPI / Swagger / Postman",
+  scanWorkspace: "Scan Workspace OpenAPI",
+  syncApifox: "Sync Apifox Project",
+  splitHorizontal: "Split Horizontal",
+  splitVertical: "Split Vertical",
+  mockOn: "Mock Running",
+  mockOff: "Mock",
+  settings: "Settings",
+  searchPlaceholder: "Filter endpoints or paths\u2026",
+  newBtn: "New",
+  collections: "Collections",
+  history: "History",
+  emptyCollections: 'No collections yet. Click "+ Import" or "+ New" to get started.',
+  emptyHistory: "No request history yet.",
+  send: "Send",
+  sending: "Sending\u2026",
+  save: "Save",
+  format: "Format",
+  generateExample: "Generate Example",
+  tabParams: "Params",
+  tabHeaders: "Headers",
+  tabAuth: "Auth",
+  tabBody: "Body",
+  tabRules: "Extract & Assert",
+  respBody: "Body",
+  respHeaders: "Headers",
+  respAssertions: "Assertions",
+  respSchema: "Schema",
+  askAi: "Ask AI to Debug",
+  copyCurl: "Copy cURL",
+  copied: "Copied",
+  sendFailedToAi: "Send Failures to AI",
+  runFolder: "Run Folder",
+  runCollection: "Run Collection",
+  stopRun: "Stop Run",
+  noResponseYet: 'Click "Send" to execute a request, or hover a collection/folder and click \u25B6 to batch run.',
+  schemaOk: "Schema OK",
+  schemaFail: "Schema Mismatch",
+  diagnosticTitle: "Request anomaly detected",
+  rulesSummaryEmpty: "Extract & Assert: no active rules",
+  envModalTitle: "Environments & Encrypted Secrets",
+  importModalTitle: "Import API Definition",
+  mockModalTitle: "Local Mock Server & CLI Bridge",
+  settingsModalTitle: "API Studio Settings",
+  close: "Close",
+  addVar: "Add Variable",
+  addEnv: "New Environment",
+  secretLabel: "Secret (AES-256-GCM)",
+  startMock: "Start Built-in Mock (127.0.0.1)",
+  stopMock: "Stop Mock",
+  useMockBaseUrl: "Set as Active baseUrl",
+  startScalarMock: "Run @scalar/cli Mock in Terminal (Long-lived)",
+  cliBridgeTitle: "Workspace External CLI Bridge (Bruno / Apifox)",
+  runInTerminal: "Run in Terminal",
+  askAiCliError: "CLI Failed? Ask AI",
+  rescanCli: "Rescan Workspace",
+  apifoxTokenLabel: "Apifox Access Token (AES-256-GCM Encrypted)",
+  apifoxProjectId: "Apifox Project ID",
+  apifoxBranchId: "Branch ID (optional)",
+  apifoxFolderId: "Folder ID (optional)",
+  saveConfig: "Save Config",
+  syncNow: "Sync Apifox Now",
+  languageLabel: "Language",
+  unsavedRequest: "Scratch Request",
+  openStudioTooltip: "Open API Studio",
+  mockStatusTooltip: "API Studio Mock Server running at {url} ({count} routes)",
+  modeDoc: "Doc",
+  modeDebug: "Debug",
+  tryItOut: "Try It Out",
+  openInDebugger: "Full Debug",
+  copyUrl: "Copy URL",
+  deprecatedBadge: "Deprecated",
+  docRequestParams: "Request Parameters",
+  docAuthorization: "Authorization",
+  docPathParams: "Path Parameters",
+  docQueryParams: "Query Parameters",
+  docHeaderParams: "Header Parameters",
+  docCookieParams: "Cookie Parameters",
+  docRequestBody: "Request Body",
+  docResponses: "Responses",
+  docRequired: "Required",
+  docOptional: "Optional",
+  docExample: "Example",
+  docDefault: "Default",
+  docNoParams: "No request parameters declared for this endpoint.",
+  docNoResponses: 'No response schema linked yet. Use "Try It Out" on the right to inspect a live response.',
+  docNoResponseSchema: "No response body schema defined for this status code.",
+  docBearerGuide: "Add header Authorization with value prefixed by Bearer followed by your token",
+  docBasicGuide: "Add header Authorization with HTTP Basic Base64 credentials",
+  docApiKeyGuide: "Pass API Key in {location} parameter {param}",
+  docOAuthGuide: "Add header Authorization using an OAuth 2.0 Bearer Token",
+  docScopes: "Scopes",
+  tryItAuthNone: "No Auth",
+  tryItAddParam: "Add Param",
+  tryItAddHeader: "Add Header",
+  tryItResponseEmpty: 'Click "Send" above to execute a live request.',
+  tryItToggleSecret: "Toggle credential visibility",
+  workspaceModeLabel: "Workspace Mode",
+  docAriaLabel: "API Documentation",
+  tryItUrlLabel: "Try It Out URL",
+  tryItApiKeyLocation: "API Key Location",
+  tryItStoredSecretPlaceholder: "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022 (stored)",
+  tryItEmptyBody: "(empty response body)",
+  tryItRemoveRow: "Remove row",
+  tryItEnableRow: "Enable row",
+  tryItKeyPlaceholder: "Key",
+  tryItHeaderPlaceholder: "Header",
+  tryItValuePlaceholder: "Value",
+  tryItUsernamePlaceholder: "Username",
+  tryItPasswordPlaceholder: "Password",
+  docSendToAi: "MCP / Ask AI",
+  docCopyPage: "Copy Page",
+  docCopyMarkdown: "Copy as Markdown",
+  docCopyOpenApi: "Copy OpenAPI 3.0",
+  docCopyCurl: "Copy cURL",
+  docCopyTs: "Copy TypeScript Types",
+  docSentToAiToast: "Inserted API contract into AI composer",
+  docCopyFailed: "Clipboard copy failed",
+  docInsertFailed: "Cannot insert into chat composer",
+  docResponseFallback: "Response",
+  respCookies: "Cookies",
+  respNoCookies: "No Set-Cookie headers returned.",
+  respDownload: "Download",
+  cookiePath: "Path / Domain",
+  cookieFlags: "Flags",
+  docServerLabel: "Server",
+  docCodeSamples: "Code Samples",
+  docSchemaTab: "Schema",
+  docExampleTab: "Example",
+  docAutoExample: "Auto-generated",
+  tryItCookies: "Cookies",
+  tryItAddCookie: "Add Cookie",
+  tryItCookiePlaceholder: "Cookie name",
+  respPretty: "Pretty",
+  respRaw: "Raw",
+  respViewModeLabel: "Response view format",
+  clearHistory: "Clear",
+  clearSearch: "Clear filter",
+  noMatchingEndpoints: "No matching endpoints",
+  importHub: "API Hub Templates",
+  hubModalTitle: "API Hub Public Templates",
+  hubSearchPlaceholder: "Search templates, providers, or tags\u2026",
+  hubCategoryAll: "All",
+  hubCategoryAi: "AI & LLMs",
+  hubCategoryDevtools: "DevTools",
+  hubCategoryPayments: "Payments",
+  hubCategoryDemo: "Sandboxes",
+  hubCategoryLabel: "Template categories",
+  hubImportOneClick: "Import",
+  hubImporting: "Importing\u2026",
+  hubReimport: "Re-import",
+  hubImportOfficial: "Fetch Official Spec",
+  hubImportingOfficial: "Fetching Official\u2026",
+  hubImportSample: "Offline Sample",
+  hubOfficialBadge: "Official Full Spec",
+  hubOfficialHint: "Fetch full official OpenAPI specs (auto-grouped by tags with local cache) or import offline samples.",
+  hubOfficialFailedTitle: "Failed to fetch official spec",
+  hubFallbackToSample: "Use Offline Sample",
+  hubImportedBadge: "Imported",
+  hubEndpointsUnit: "endpoints",
+  hubNoMatch: "No matching public templates",
+  hubBrowseLink: "Or browse API Hub public templates",
+  importUrlLabel: "Import from Remote URL (OpenAPI / Swagger / Postman)",
+  importUrlPlaceholder: "https://petstore3.swagger.io/api/v3/openapi.json",
+  importUrlBtn: "Fetch & Import",
+  importUrlFetching: "Fetching\u2026",
+  importOrDivider: "Or upload a local file / paste raw spec",
+  exportCollection: "Export Collection",
+  projectSwitcherTitle: "Switch Project / Collection",
+  projectSwitcherEmpty: "No Projects",
+  deleteCollection: "Delete Project",
+  deleteCollectionConfirm: "Delete",
+  deleteCollectionCancel: "Cancel",
+  newProjectBtn: "New Project",
+  emptyActiveCollection: "No endpoints in this project yet",
+  exportModalTitle: "Export API Collection",
+  exportFormatLabel: "Export format",
+  exportFormatOpenApi: "OpenAPI 3.0 JSON",
+  exportFormatPostman: "Postman v2.1 JSON",
+  exportRedactedNotice: "Secrets are automatically redacted: literal tokens, sensitive headers, URL credentials, and body secrets are replaced with ***REDACTED*** while {{variable}} placeholders are preserved.",
+  exportDownloadJson: "Download .json",
+  exportCopyJson: "Copy JSON",
+  exportCollectionEmpty: "Collection not found.",
+  envNamePlaceholder: "Staging / Prod\u2026",
+  envSaveSecret: "Save",
+  envSecretLabel: "Secret",
+  envSecretStoredPlaceholder: "\u2022\u2022\u2022 stored in vault (enter to rotate)",
+  envSecretEnterPlaceholder: "Enter secret value",
+  envDuplicate: "Duplicate",
+  envDelete: "Delete Env",
+  envImportToggle: "Import .env / Postman",
+  envImportPlaceholder: "Paste .env (KEY=VALUE) or Postman Environment JSON\u2026",
+  envImportApply: "Merge Import",
+  envImportSuccess: "Imported environment variables",
+  envExportDotEnv: "Export .env",
+  envExportPostman: "Export Postman JSON",
+  envExported: "Exported redacted environment",
+  runnerFilterAll: "All",
+  runnerFilterPassed: "Passed",
+  runnerFilterFailed: "Failed",
+  runnerRerunAll: "Re-run All",
+  runnerRerunFailed: "Re-run Failed",
+  runnerExportMd: "Export MD",
+  runnerExportJson: "Export JSON",
+  runnerEmptyFilter: "No items match the current filter",
+  runnerOpenEndpoint: "Open endpoint in editor",
+  importPreviewBtn: "Preview Diff & Import",
+  importUrlPreviewBtn: "Fetch & Preview Diff",
+  diffPreviewTitle: "Pre-Merge Diff Preview",
+  diffNewCollection: "New collection",
+  diffMergeInto: "Merging into existing collection",
+  diffPreservedManual: "manual endpoints preserved",
+  diffFilterAll: "All",
+  diffFilterAdded: "Added",
+  diffFilterUpdated: "Updated",
+  diffFilterUnchanged: "Unchanged",
+  diffSelectAll: "Select All",
+  diffDeselectAll: "Clear",
+  diffConfirmMerge: "Confirm Merge",
+  diffBackToEdit: "Back",
+  diffEmptyFilter: "No endpoints match this filter",
+  diffStatusAdded: "Added",
+  diffStatusUpdated: "Updated",
+  diffStatusUnchanged: "Unchanged",
+  diffNoChangesNotice: "All endpoints match the existing collection with no field changes.",
+  gqlQueryLabel: "GraphQL Query / Mutation",
+  gqlVariablesLabel: "Variables (JSON)",
+  gqlOperationNameLabel: "Operation Name",
+  gqlOperationNamePlaceholder: "Operation Name (optional)",
+  gqlIntrospectBtn: "Introspect",
+  gqlIntrospectTooltip: "Insert standard GraphQL Schema Introspection query",
+  gqlFormatVarsBtn: "Format Vars",
+  gqlVariablesObjectError: 'GraphQL variables must be a JSON object (e.g. {"id": "1"}).',
+  gqlVariablesInvalidJson: "Invalid JSON in variables.",
+  wsBtn: "WS",
+  wsModalTitle: "WebSocket Live Debugger",
+  wsUrlLabel: "WebSocket URL",
+  wsUrlPlaceholder: "ws://127.0.0.1:8080/ws or wss://echo.websocket.events",
+  wsConnect: "Connect",
+  wsDisconnect: "Disconnect",
+  wsStatusConnected: "Connected",
+  wsStatusConnecting: "Connecting",
+  wsStatusDisconnected: "Disconnected",
+  wsStatusError: "Error",
+  wsHandshakeOptions: "Handshake Options (Subprotocols / Headers)",
+  wsSubprotocols: "Subprotocols (comma-separated)",
+  wsSubprotocolLabel: "Subprotocol",
+  wsPayloadFormat: "Payload Format",
+  wsFormatJson: "Format JSON",
+  wsSend: "Send",
+  wsMessageInputLabel: "WebSocket Outbound Message",
+  wsMessagePlaceholder: "Enter message payload (Ctrl/Cmd + Enter to send)\u2026",
+  wsTimelineFilterLabel: "Message direction filter",
+  wsFilterAll: "All",
+  wsFilterSent: "Sent",
+  wsFilterReceived: "Received",
+  wsFilterSystem: "System",
+  wsCopyTranscript: "Copy Log",
+  wsClearLog: "Clear",
+  wsCopyFrame: "Copy frame",
+  wsEmptyMessages: "Connect to a WebSocket endpoint to inspect live bidirectional frames.",
+  wsEmptyFiltered: "No frames match the selected direction filter.",
+  wsStatusReconnecting: "Reconnecting",
+  wsCancelReconnect: "Cancel",
+  wsOptionsTitle: "Connection Options (Protocols / Headers / Heartbeat / Reconnect)",
+  wsHeartbeatEnable: "Enable Heartbeat",
+  wsHeartbeatModeLabel: "Heartbeat Mode",
+  wsHeartbeatModePing: "Ping Frame",
+  wsHeartbeatModePayload: "Payload",
+  wsHeartbeatIntervalMs: "Interval (ms)",
+  wsHeartbeatPayloadPlaceholder: '{"type": "ping"}',
+  wsReconnectEnable: "Auto-Reconnect (Exponential Backoff)",
+  wsReconnectMaxAttempts: "Max Retries",
+  wsReconnectInitialDelayMs: "Initial (ms)",
+  wsReconnectMaxDelayMs: "Max (ms)",
+  wsSavedSessionsLabel: "Saved WS Sessions",
+  wsSavedSessionsNone: "Load saved session\u2026",
+  wsSaveSessionBtn: "Save Session",
+  wsSessionNamePlaceholder: "Session name (e.g. Realtime Events)",
+  wsTargetCollectionLabel: "Target Collection",
+  wsConfirmSaveSession: "Save",
+  wsDeleteSession: "Delete selected session",
+  wsSearchPlaceholder: "Filter frames by keyword\u2026",
+  wsExportMd: "Export MD",
+  wsExportJson: "Export JSON",
+  sseBtn: "SSE",
+  sseModalTitle: "SSE Live Stream Debugger (Server-Sent Events)",
+  sseStreamCurrent: "Stream active endpoint as SSE",
+  sseStatusIdle: "Idle",
+  sseStatusConnecting: "Connecting",
+  sseStatusStreaming: "Streaming",
+  sseStatusCompleted: "Completed",
+  sseStatusStopped: "Stopped",
+  sseStatusError: "Error",
+  sseMethodLabel: "SSE HTTP Method",
+  sseUrlLabel: "SSE Endpoint URL",
+  sseUrlPlaceholder: "http://127.0.0.1:8080/v1/chat/completions or any text/event-stream URL",
+  sseConnect: "Stream",
+  sseStop: "Stop",
+  sseRequestConfig: "Headers & Request Body (supports {{var}})",
+  sseAddHeader: "Add Header",
+  sseBodyPlaceholder: '{"model": "gpt-4o-mini", "stream": true, "messages": [{"role": "user", "content": "Hello"}]}',
+  sseMetricsLabel: "SSE Stream Metrics",
+  sseElapsed: "Elapsed",
+  sseEventsCount: "Events",
+  sseSize: "Received",
+  sseViewTabsLabel: "SSE View Tabs",
+  sseTabEvents: "Event Stream",
+  sseTabAiPreview: "AI Preview",
+  sseTabHeaders: "Headers",
+  ssePauseScroll: "Pause Scroll",
+  sseResumeScroll: "Auto Scroll",
+  sseFilterPlaceholder: "Filter by event type, id, or payload text\u2026",
+  sseClearFilter: "Clear filter",
+  sseCopyEvent: "Copy event data",
+  sseEmptyEvents: "Click Stream to connect to an SSE endpoint and inspect live frames & TTFT.",
+  sseEmptyFiltered: "No SSE events match the current filter.",
+  sseAiPreviewEmpty: "Streaming deltas from OpenAI, Anthropic, or Gemini SSE payloads will aggregate here automatically.",
+  sseReasoningBlock: "Reasoning / Thinking",
+  sseAggregatedOutput: "Aggregated Output",
+  sseEmptyHeaders: "Redacted response headers will appear here once connected.",
+  sseInsertedToAi: "Inserted redacted SSE diagnostics into chat composer",
+  gqlSchemaBtn: "Schema Explorer",
+  gqlExplorerTitle: "GraphQL Schema Explorer",
+  gqlFetchSchemaBtn: "Fetch Schema",
+  gqlFetchingSchema: "Fetching\u2026",
+  gqlFetchSchemaTooltip: "Run Introspection against the active endpoint without overwriting your current query",
+  gqlLoadFromResponseBtn: "Load from Response",
+  gqlPasteSchemaBtn: "Paste JSON",
+  gqlPasteSchemaPlaceholder: "Paste a GraphQL Introspection JSON payload ({ data: { __schema } } or { __schema })\u2026",
+  gqlParseSchemaBtn: "Parse Schema",
+  gqlClearSchemaBtn: "Clear Schema",
+  gqlExplorerEmpty: 'Click "Fetch Schema" to introspect the active GraphQL endpoint, or paste an Introspection JSON.',
+  gqlExplorerSearchPlaceholder: "Search Queries, Mutations, Types, or Fields\u2026",
+  gqlClearSearch: "Clear search",
+  gqlExplorerTabQueries: "Queries",
+  gqlExplorerTabMutations: "Mutations",
+  gqlExplorerTabSubscriptions: "Subscriptions",
+  gqlExplorerTabTypes: "Types",
+  gqlExplorerNoMatches: "No matching operations, types, or fields found.",
+  gqlExplorerNoItems: "No items in this category.",
+  gqlExplorerSelectHint: "Select an operation or type on the left to inspect fields and generate queries.",
+  gqlBackBtn: "Back",
+  gqlGenerateOpBtn: "Generate Query & Vars",
+  gqlInsertFieldBtn: "Insert Field",
+  gqlDeprecated: "Deprecated",
+  gqlArgumentsTitle: "Arguments",
+  gqlImplementsTitle: "Implements",
+  gqlPossibleTypesTitle: "Possible Types",
+  gqlFieldsTitle: "Fields",
+  gqlInputFieldsTitle: "Input Fields",
+  gqlEnumValuesTitle: "Enum Values",
+  quickSearchHint: "Quick Search\u2026",
+  subViewDebug: "Debug",
+  subViewDoc: "Doc Preview",
+  subViewMock: "Mock",
+  bottomModeDoc: "Doc Mode",
+  bottomModeDebug: "Debug Mode",
+  cookieManager: "Cookies",
+  cookieManagerComingSoon: "Global Cookie Jar arrives in the next sprint; inspect response Set-Cookie headers in the Cookies tab.",
+  endpointMockTitle: "Local Mock Preview",
+  endpointMockNotRunning: "Local Mock Server is not running yet. Start it to hit the mock URL below with auto-generated schema responses.",
+  endpointMockTestBtn: "Debug against Mock",
+  endpointMockPreviewLabel: "Expected Mock Response Example",
+  baseUrlChipTooltip: "Click to switch server Base URL or detach to edit full URL",
+  baseUrlPopoverTitle: "Base URL Prefix",
+  baseUrlEnvOption: "Active Env",
+  baseUrlDetach: "Detach (edit full URL)",
+  baseUrlBindEnv: "Bind active Env Base URL",
+  baseUrlNoServers: "No environment Base URL or collection servers configured.",
+  urlPathPlaceholder: "/v1/users/{id} or paste full URL",
+  sendMenuAria: "More send actions",
+  paramColName: "Name",
+  paramColValue: "Value",
+  paramColType: "Type",
+  paramColDesc: "Description",
+  paramGhostKeyPlaceholder: "Add param",
+  paramGhostHeaderPlaceholder: "Add header",
+  paramDescPlaceholder: "Description (optional)",
+  wandTooltip: "Insert dynamic value or env variable",
+  wandBuiltins: "Dynamic Values",
+  wandEnvVars: "Active Env Variables",
+  wandNoEnvVars: "No variables in active environment",
+  sidebarFilterBtn: "Filter endpoints",
+  sidebarFilterMethod: "HTTP Method",
+  sidebarFilterAll: "All",
+  sidebarFilterDeprecated: "Status",
+  sidebarFilterDepAll: "All",
+  sidebarFilterDepOnly: "Deprecated only",
+  sidebarFilterDepHide: "Hide deprecated",
+  sidebarFilterReset: "Reset filters",
+  createMenuHttp: "New HTTP Request",
+  createMenuGraphql: "New GraphQL Request",
+  createMenuWs: "Open WebSocket Debugger",
+  createMenuSse: "Open SSE Stream Debugger",
+  createMenuFolder: "New Folder",
+  createMenuCollection: "New Collection",
+  newFolderPrompt: "Folder name, press Enter\u2026",
+  newCollectionPrompt: "Collection name, press Enter\u2026",
+  respHeaderTitle: "Response",
+  respValidateToggle: "Validate",
+  respExpectedStatusLabel: "Expected response schema",
+  respStatusAuto: "Auto",
+  respActualRequest: "Actual Request",
+  actualReqUrl: "Final URL",
+  actualReqHeaders: "Outbound Headers (Redacted)",
+  actualReqCookies: "Outbound Cookies (Redacted)",
+  actualReqBody: "Outbound Body (Redacted)",
+  actualReqEmpty: "Send a request to inspect the resolved, redacted outbound request.",
+  actualReqTruncated: "Outbound body truncated at 64 KB safety cap",
+  cookiesTab: "Cookies",
+  preRequestTab: "Pre-Request",
+  settingsTab: "Settings",
+  cookieManagerTitle: "Cookie Manager",
+  cookieManagerHint: "Automatically persists Set-Cookie responses and attaches domain/path-matched cookies on subsequent requests (always redacted in history & Actual Request).",
+  cookieJarMatching: "Auto-matched Cookie Jar entries for current URL",
+  cookieJarEmpty: "No cookies saved in Cookie Jar yet",
+  cookieJarNoMatch: "No Cookie Jar entries match the current request URL",
+  cookiePerRequest: "Per-request Cookies (overrides matching Cookie Jar names)",
+  cookieOpenManager: "Open Cookie Manager",
+  cookieAdd: "Add Cookie",
+  cookieDomain: "Domain",
+  cookieName: "Name",
+  cookieValue: "Value",
+  cookieClearAll: "Clear All",
+  cookieClearDomain: "Clear Domain",
+  cookieSearchPlaceholder: "Filter cookies by domain or name\u2026",
+  cookieRevealValue: "Show/hide cookie value",
+  preReqTitle: "Pre-Request Pipeline (runs sequentially before sending, sandbox-safe)",
+  preReqEmpty: "No pre-request steps yet. Add Set Variable, Wait Delay, or Run Prerequisite Endpoint (e.g., login to fetch a token).",
+  preReqAddSetVar: "+ Set Variable",
+  preReqAddWait: "+ Wait Delay",
+  preReqAddRunEndpoint: "+ Run Endpoint",
+  preReqSetVarLabel: "Set Variable",
+  preReqWaitLabel: "Wait Delay (ms)",
+  preReqRunEndpointLabel: "Run Prerequisite Endpoint",
+  preReqVarNamePlaceholder: "Variable name, e.g. authToken",
+  preReqVarValuePlaceholder: "Value, supports {{var}} or {{$uuid}}",
+  preReqSecretFlag: "Secret Vault",
+  preReqSelectEndpoint: "Select prerequisite endpoint\u2026",
+  preReqResultsTitle: "Pre-Request Execution Log",
+  settingsTitle: "Per-Request Settings",
+  settingsTimeout: "Request Timeout (ms)",
+  settingsTimeoutHint: "Range 500 \u2013 9000 ms; leave empty for default 8500 ms.",
+  settingsFollowRedirects: "Follow 3xx Redirects",
+  settingsFollowRedirectsHint: "Disable to inspect raw 301/302/307/308 responses and Location headers.",
+  settingsMaxRedirects: "Max Redirect Hops",
+  settingsEncodePath: "URL-Encode Path Parameters",
+  settingsEncodePathHint: "Enabled by default (encodeURIComponent); disable if path segments contain literal slashes.",
+  settingsUseCookieJar: "Use Global Cookie Jar",
+  settingsUseCookieJarHint: "Auto-attach matching cookies on send and auto-save Set-Cookie headers from responses.",
+  settingsSslNote: "TLS/SSL verification is enforced by the Node runtime; use 127.0.0.1 HTTP for local development.",
+  extractToSpec: "Extract to Spec",
+  extractToSpecTitle: "Infer OpenAPI JSON Schema and save example from this JSON response into endpoint docs",
+  extractToSpecDone: "Extracted response schema & example into docs ({status})",
+  jsonSearchPlaceholder: "Search keys or values\u2026",
+  jsonExpandAll: "Expand All",
+  jsonCollapseAll: "Collapse All",
+  jsonNoMatches: "No matches",
+  jsonRawToggle: "Raw",
+  jsonPrettyToggle: "Pretty",
+  tryItChipQuery: "+ Query",
+  tryItChipHeader: "+ Header",
+  tryItChipCookie: "+ Cookie",
+  tryItChipBody: "+ Body",
+  docFlatRequired: "Required",
+  splitResetTooltip: "Drag to resize panes, double-click to reset 50/50",
+  preReqToggleStep: "Toggle step",
+  preReqMoveUp: "Move step up",
+  preReqMoveDown: "Move step down",
+  preReqDeleteStep: "Delete step",
+  cookieToggleEnabled: "Toggle cookie",
+  jsonTruncatedNotice: "Response truncated at 2,500 lines for performance; collapse nodes or switch to Raw view for full content.",
+  subViewDesign: "Design",
+  designBasicInfo: "Basic Info",
+  designEndpointName: "Endpoint Name",
+  designEndpointDesc: "Description",
+  designTags: "Tags",
+  designTagsPlaceholder: "Type tag and press Enter\u2026",
+  designDeprecated: "Deprecated",
+  designParamsTitle: "Request Parameter Contract",
+  designSyncFromDebug: "Sync from Debug",
+  designAddParam: "Add Parameter",
+  designRequestSchema: "Request Body Schema",
+  designResponsesTitle: "Response Definitions",
+  designAddStatus: "Add Status",
+  designVisualMode: "Visual",
+  designRawJsonMode: "JSON Schema",
+  designApplyJson: "Apply JSON Schema",
+  designInvalidJson: "Invalid JSON Schema syntax.",
+  designFieldName: "Field",
+  designFieldType: "Type",
+  designFieldReq: "Req",
+  designFieldNull: "Null",
+  designFieldFormat: "Format",
+  designFieldRules: "Rules",
+  designFieldDesc: "Description",
+  designAddField: "Add Field",
+  designAddChild: "Add Child",
+  designStrictProps: "Disallow undeclared properties (additionalProperties: false)",
+  designStatusDescPlaceholder: "Response description, e.g. OK / Bad Request",
+  designSaveBtn: "Save Design",
+  designSavedToast: "Endpoint design saved & synced to docs and validator",
+  saveMenuAria: "More save options",
+  saveEndpointAction: "Save Endpoint",
+  saveUpdateCaseAction: "Update Active Case",
+  saveAsCaseAction: "Save as Case\u2026",
+  saveAsCaseTitle: "Save as Test Case",
+  saveAsCasePlaceholder: "Case name, e.g. Success / Missing Param\u2026",
+  saveAsCaseConfirm: "Save Case",
+  saveAsCaseToast: "Saved test case",
+  caseBannerLabel: "Active Case",
+  caseExitBtn: "Back to Base Spec",
+  caseDeleteAria: "Delete case",
+  caseDeletedToast: "Deleted test case",
+  settingsStrictAdditional: "Strict Additional Properties",
+  settingsStrictAdditionalHint: "Flag undeclared extra fields in JSON responses even when schema omits additionalProperties: false.",
+  delete: "Delete",
+  cancel: "Cancel",
+  sidebarSchemasTab: "Models",
+  createNewSchemaMenu: "New Data Model",
+  schemaNamePlaceholder: "Model name, e.g. User / OrderDTO\u2026",
+  schemaFolderPlaceholder: "Folder group (optional), e.g. User/DTO",
+  schemaDescPlaceholder: "Model description (optional)",
+  schemaSearchPlaceholder: "Search data models\u2026",
+  schemaEmptyTitle: "No data models in this collection",
+  schemaEmptyHint: "Create a new model or import OpenAPI / Swagger to extract components.schemas.",
+  schemaModeVisual: "Visual Builder",
+  schemaModeSource: "JSON Schema",
+  schemaModeMock: "Mock Preview",
+  schemaGenerateBtn: "Generate from JSON / Schema",
+  schemaCodegenBtn: "Generate Code",
+  schemaUsagesLabel: "Used by",
+  schemaNoUsages: "No endpoints or models reference this model yet",
+  schemaRefPickPlaceholder: "Pick a data model to reference\u2026",
+  schemaJumpToModel: "Jump to model",
+  schemaUnlinkRef: "Unlink ($ref)",
+  schemaDuplicateBtn: "Duplicate model",
+  schemaGenerateTitle: "Smart Generate from JSON / JSON Schema",
+  schemaGenerateHint: "Paste a JSON sample (// comments become field descriptions) or a JSON Schema object.",
+  schemaSmartMergeLabel: "Smart merge (preserve existing descriptions, examples & constraints)",
+  schemaGenerateApply: "Generate & Apply",
+  schemaCodegenTitle: "Generate Model Code",
+  schemaCopyCode: "Copy Code",
+  schemaMockRefresh: "Regenerate Sample",
+  schemaInvalidJson: "Invalid JSON syntax.",
+  schemaRootRefBanner: "Referencing data model",
+  authType: "Auth Type",
+  authNone: "No Auth",
+  authBearer: "Bearer Token",
+  authBasic: "Basic Auth",
+  authApiKey: "API Key",
+  bearerToken: "Token",
+  username: "Username",
+  password: "Password",
+  keyName: "Key Name",
+  keyValue: "Key Value",
+  addTo: "Add To",
+  authInherit: "Inherit from parent",
+  authInheritSummary: "Effective auth",
+  authInheritNone: "No parent auth configured (none)",
+  authOAuth2: "OAuth 2.0",
+  oauth2GrantType: "Grant Type",
+  oauth2GrantClientCredentials: "Client Credentials",
+  oauth2GrantAuthCode: "Authorization Code + PKCE",
+  oauth2TokenUrl: "Token URL",
+  oauth2AuthUrl: "Authorization URL",
+  oauth2ClientId: "Client ID",
+  oauth2ClientSecret: "Client Secret",
+  oauth2Scope: "Scope (optional)",
+  oauth2RedirectUri: "Redirect URI (blank = auto 127.0.0.1 callback)",
+  oauth2UsePkce: "Enable PKCE (S256)",
+  oauth2TokenPrefix: "Header Prefix",
+  oauth2FetchToken: "Fetch Token",
+  oauth2RefreshToken: "Refresh Token",
+  oauth2StartPkce: "Start PKCE Auth",
+  oauth2CopyAuthUrl: "Copy Auth URL",
+  oauth2OpenAuthUrl: "Open URL",
+  oauth2PasteCodePlaceholder: "Paste authorization code or full callback URL\u2026",
+  oauth2ExchangeCode: "Exchange Token",
+  oauth2ClearToken: "Clear Token",
+  oauth2TokenActive: "Token active",
+  oauth2TokenExpired: "Token expired (auto-refreshes on send)",
+  oauth2TokenMissing: "No token fetched yet",
+  oauth2WaitingCallback: "Listening on localhost callback, or paste code/URL manually\u2026",
+  scopeDefaultsTitleCollection: "Collection Defaults & Global Params",
+  scopeDefaultsTitleFolder: "Folder Defaults & Global Params",
+  scopeDefaultsHint: "Child folders and endpoints inherit Auth, Global Headers, Query Params, and Cookies configured here. Individual endpoints can override or disable any row.",
+  scopeDefaultsBtn: "Defaults & Global Params",
+  inheritedRowsHeading: "Inherited from Collection / Folder",
+  inheritedFromCollection: "Collection",
+  inheritedFromFolder: "Folder",
+  inheritedOverridden: "Overridden",
+  inheritedOverrideBtn: "Override",
+  formDataAddField: "Add Field",
+  formDataTypeText: "Text",
+  formDataTypeFile: "File",
+  formDataPickFile: "Choose File",
+  formDataReplaceFile: "Replace File",
+  formDataClearFile: "Clear",
+  formDataNoFile: "No file selected",
+  formDataSizeLimitError: "File size exceeds the 10 MB limit.",
+  binaryPickPrompt: "Choose any local binary file to send as the raw request body (max 10 MB).",
+  binaryPreviewTitle: "Binary Response Preview",
+  binaryDownloadFile: "Download File",
+  binaryTruncatedNotice: "Binary response exceeded the 2 MB inline preview cap and was truncated.",
+  searchSchemasPlaceholder: "Search data models or folders\u2026",
+  runnerDatasetBtn: "Run with Dataset",
+  datasetModalTitle: "Data-Driven Collection Runner (CSV / JSON)",
+  datasetModalDesc: "Upload or paste CSV / JSON rows. Each row overrides {{variables}} with highest precedence without mutating saved environments.",
+  datasetNameLabel: "Dataset Name",
+  datasetNamePlaceholder: "e.g. User Edge Cases",
+  datasetUploadBtn: "Choose CSV / JSON File",
+  datasetPastePlaceholder: "Paste CSV (with header row) or JSON array of objects, e.g.:\nuserId,role\n1001,admin\n1002,guest",
+  datasetPreviewRows: "Parsed rows",
+  datasetTruncatedNotice: "Dataset exceeded the 100-row cap and was truncated to the first 100 rows.",
+  datasetStartRun: "Start Data-Driven Run",
+  datasetSensitiveNote: "Columns with sensitive names (token/secret/password/api_key) are automatically scrubbed from reports and history.",
+  mockRulesTitle: "Advanced Mock Expectations & Faker",
+  mockRulesAddBtn: "Add Expectation",
+  mockRulesEmpty: "No custom expectation rules yet. Unmatched requests fall back to Schema-generated mocks.",
+  mockRuleNamePlaceholder: "Rule name (e.g. 401 Unauthorized)",
+  mockRuleStatusLabel: "Status",
+  mockRuleDelayLabel: "Delay(ms)",
+  mockRuleConditionsLabel: "Match Conditions (all must match)",
+  mockRuleAddCondition: "Add Condition",
+  mockRuleHeadersLabel: "Custom Response Headers",
+  mockRuleAddHeader: "Add Header",
+  mockRuleBodyLabel: "Response Body Template",
+  mockRuleFakerHint: "Faker tokens supported: {{$uuid}}, {{$timestamp}}, {{$isoTimestamp}}, {{$randomInt}}, {{$randomBoolean}}, {{$randomName}}, {{$randomEmail}}, {{$randomCity}}, {{$randomPhone}}.",
+  mockRuleDelete: "Delete rule",
+  specDriftTitle: "Debug parameters have drifted from the API specification",
+  specDriftAdded: "Added in debug",
+  specDriftMissing: "Missing required",
+  specDriftRevertBtn: "Revert to Spec",
+  specDriftSyncBtn: "Sync to Spec",
+  exportFormatHtmlDoc: "Offline HTML Docs",
+  exportFormatTsSdk: "TypeScript SDK",
+  respDiff: "Diff",
+  respDiffSelectHistory: "Compare against history snapshot",
+  respDiffEmpty: "No history snapshots available to compare yet. Send at least two requests first.",
+  respDiffIdentical: "Response body is identical to the selected history snapshot.",
+  respDiffTruncated: "Response exceeded the diff line cap and was truncated.",
+  loadTestAction: "Load / Latency Benchmark",
+  loadTestModalTitle: "Lightweight Load Benchmark",
+  loadTestDesc: "Send bounded concurrent requests locally (max 200 reqs / 20 concurrency / 30s budget, SSRF-guarded, zero env/history mutation) to measure RPS and latency percentiles.",
+  loadTestTotalLabel: "Total Requests",
+  loadTestConcurrencyLabel: "Concurrency",
+  loadTestTimeoutLabel: "Timeout (ms)",
+  loadTestStartBtn: "Run Benchmark",
+  loadTestRunning: "Running\u2026",
+  loadTestSuccessRate: "Success Rate",
+  loadTestStopBtn: "Stop"
+};
+
+// examples/plugins/api-studio/src/client/i18n/zh.ts
+var ZH_MESSAGES = {
+  appTitle: "API Studio",
+  noEnv: "\u65E0\u73AF\u5883",
+  manageEnvs: "\u7BA1\u7406\u73AF\u5883\u2026",
+  importBtn: "\u5BFC\u5165",
+  importCurl: "\u7C98\u8D34 cURL",
+  importSpec: "\u5BFC\u5165 OpenAPI / Swagger / Postman",
+  scanWorkspace: "\u626B\u63CF\u9879\u76EE OpenAPI",
+  syncApifox: "\u540C\u6B65 Apifox \u9879\u76EE",
+  splitHorizontal: "\u5DE6\u53F3\u5206\u680F",
+  splitVertical: "\u4E0A\u4E0B\u5206\u680F",
+  mockOn: "Mock \u8FD0\u884C\u4E2D",
+  mockOff: "Mock",
+  settings: "\u8BBE\u7F6E",
+  searchPlaceholder: "\u641C\u7D22\u63A5\u53E3\u6216\u8DEF\u5F84\u2026",
+  newBtn: "\u65B0\u5EFA",
+  collections: "\u96C6\u5408",
+  history: "\u5386\u53F2",
+  emptyCollections: "\u6682\u65E0\u63A5\u53E3\u96C6\u5408\uFF0C\u70B9\u51FB\u4E0A\u65B9\u300C+ \u5BFC\u5165\u300D\u6216\u300C+ \u65B0\u5EFA\u300D\u5F00\u59CB\u3002",
+  emptyHistory: "\u6682\u65E0\u8BF7\u6C42\u5386\u53F2\u3002",
+  send: "\u53D1\u9001",
+  sending: "\u8BF7\u6C42\u4E2D\u2026",
+  save: "\u4FDD\u5B58",
+  format: "\u683C\u5F0F\u5316",
+  generateExample: "\u751F\u6210\u793A\u4F8B",
+  tabParams: "Params",
+  tabHeaders: "Headers",
+  tabAuth: "Auth",
+  tabBody: "Body",
+  tabRules: "\u63D0\u53D6\u4E0E\u65AD\u8A00",
+  respBody: "Body",
+  respHeaders: "Headers",
+  respAssertions: "Assertions",
+  respSchema: "Schema",
+  askAi: "Ask AI \u6392\u67E5",
+  copyCurl: "\u590D\u5236 cURL",
+  copied: "\u5DF2\u590D\u5236",
+  sendFailedToAi: "\u628A\u5931\u8D25\u9879\u53D1\u7ED9 AI",
+  runFolder: "\u8FD0\u884C\u76EE\u5F55",
+  runCollection: "\u8FD0\u884C\u96C6\u5408",
+  stopRun: "\u505C\u6B62\u8FD0\u884C",
+  noResponseYet: "\u70B9\u51FB\u300C\u53D1\u9001\u300D\u53D1\u8D77 HTTP \u8BF7\u6C42\uFF0C\u6216\u60AC\u505C\u96C6\u5408/\u76EE\u5F55\u884C\u70B9\u51FB \u25B6 \u6279\u91CF\u56DE\u5F52\u3002",
+  schemaOk: "\u5951\u7EA6\u901A\u8FC7",
+  schemaFail: "\u5951\u7EA6\u4E0D\u7B26",
+  diagnosticTitle: "\u68C0\u6D4B\u5230\u63A5\u53E3\u5F02\u5E38",
+  rulesSummaryEmpty: "\u63D0\u53D6\u4E0E\u65AD\u8A00\uFF1A\u672A\u914D\u7F6E\u89C4\u5219",
+  envModalTitle: "\u73AF\u5883\u4E0E\u52A0\u5BC6\u53D8\u91CF\u7BA1\u7406",
+  importModalTitle: "\u5BFC\u5165 API \u5B9A\u4E49",
+  mockModalTitle: "\u672C\u5730 Mock Server \u4E0E CLI \u6865\u63A5",
+  settingsModalTitle: "API Studio \u8BBE\u7F6E",
+  close: "\u5173\u95ED",
+  addVar: "\u6DFB\u52A0\u53D8\u91CF",
+  addEnv: "\u65B0\u5EFA\u73AF\u5883",
+  secretLabel: "Secret (AES-256-GCM)",
+  startMock: "\u542F\u52A8\u5185\u7F6E Mock (127.0.0.1)",
+  stopMock: "\u505C\u6B62 Mock",
+  useMockBaseUrl: "\u8BBE\u4E3A\u5F53\u524D\u73AF\u5883 baseUrl",
+  startScalarMock: "\u5728\u5185\u7F6E\u7EC8\u7AEF\u542F\u52A8 @scalar/cli Mock\uFF08\u957F\u9A7B\uFF09",
+  cliBridgeTitle: "\u5DE5\u4F5C\u533A\u5916\u90E8 CLI \u6865\u63A5\uFF08Bruno / Apifox\uFF09",
+  runInTerminal: "\u5728\u7EC8\u7AEF\u8FD0\u884C",
+  askAiCliError: "CLI \u5931\u8D25\uFF1FAsk AI \u6392\u67E5",
+  rescanCli: "\u91CD\u65B0\u626B\u63CF\u5DE5\u4F5C\u533A",
+  apifoxTokenLabel: "Apifox Access Token\uFF08AES-256-GCM \u52A0\u5BC6\u5B58\u50A8\uFF09",
+  apifoxProjectId: "Apifox Project ID",
+  apifoxBranchId: "\u5206\u652F ID\uFF08\u53EF\u9009\uFF09",
+  apifoxFolderId: "\u76EE\u5F55 ID\uFF08\u53EF\u9009\uFF09",
+  saveConfig: "\u4FDD\u5B58\u914D\u7F6E",
+  syncNow: "\u7ACB\u5373\u540C\u6B65 Apifox",
+  languageLabel: "\u754C\u9762\u8BED\u8A00",
+  unsavedRequest: "\u4E34\u65F6\u8BF7\u6C42",
+  openStudioTooltip: "\u6253\u5F00 API Studio",
+  mockStatusTooltip: "API Studio Mock \u670D\u52A1\u8FD0\u884C\u4E2D\uFF1A{url}\uFF08{count} \u6761\u8DEF\u7531\uFF09",
+  modeDoc: "\u6587\u6863",
+  modeDebug: "\u8C03\u8BD5",
+  tryItOut: "\u5728\u7EBF\u8FD0\u884C",
+  openInDebugger: "\u5B8C\u6574\u8C03\u8BD5",
+  copyUrl: "\u590D\u5236\u8DEF\u5F84",
+  deprecatedBadge: "\u5DF2\u5F03\u7528",
+  docRequestParams: "\u8BF7\u6C42\u53C2\u6570",
+  docAuthorization: "\u9274\u6743",
+  docPathParams: "Path \u53C2\u6570",
+  docQueryParams: "Query \u53C2\u6570",
+  docHeaderParams: "Header \u53C2\u6570",
+  docCookieParams: "Cookie \u53C2\u6570",
+  docRequestBody: "Body \u53C2\u6570",
+  docResponses: "\u8FD4\u56DE\u54CD\u5E94",
+  docRequired: "\u5FC5\u9700",
+  docOptional: "\u53EF\u9009",
+  docExample: "\u793A\u4F8B",
+  docDefault: "\u9ED8\u8BA4",
+  docNoParams: "\u6B64\u63A5\u53E3\u672A\u58F0\u660E\u8BF7\u6C42\u53C2\u6570\u3002",
+  docNoResponses: "\u6B64\u63A5\u53E3\u6682\u672A\u5173\u8054\u54CD\u5E94 Schema\uFF0C\u53EF\u5728\u53F3\u4FA7\u300C\u5728\u7EBF\u8FD0\u884C\u300D\u53D1\u9001\u5B9E\u65F6\u8BF7\u6C42\u67E5\u770B\u54CD\u5E94\u3002",
+  docNoResponseSchema: "\u8BE5\u72B6\u6001\u7801\u672A\u5B9A\u4E49\u54CD\u5E94\u4F53 Schema\u3002",
+  docBearerGuide: "\u5728 Header \u6DFB\u52A0\u53C2\u6570 Authorization\uFF0C\u5176\u503C\u4E3A\u5728 Bearer \u4E4B\u540E\u62FC\u63A5 Token",
+  docBasicGuide: "\u5728 Header \u6DFB\u52A0\u53C2\u6570 Authorization\uFF0C\u4F7F\u7528 HTTP Basic Base64 \u51ED\u636E",
+  docApiKeyGuide: "\u5728 {location} \u6DFB\u52A0\u53C2\u6570 {param} \u4F20\u9012 API Key",
+  docOAuthGuide: "\u5728 Header \u6DFB\u52A0\u53C2\u6570 Authorization\uFF0C\u4F7F\u7528 OAuth 2.0 Bearer Token",
+  docScopes: "\u6743\u9650\u8303\u56F4",
+  tryItAuthNone: "\u65E0\u9274\u6743",
+  tryItAddParam: "\u6DFB\u52A0\u53C2\u6570",
+  tryItAddHeader: "\u6DFB\u52A0 Header",
+  tryItResponseEmpty: "\u70B9\u51FB\u4E0A\u65B9\u300C\u53D1\u9001\u300D\u53D1\u8D77\u5B9E\u65F6\u8BF7\u6C42\u3002",
+  tryItToggleSecret: "\u663E\u793A/\u9690\u85CF\u51ED\u636E",
+  workspaceModeLabel: "\u5DE5\u4F5C\u533A\u6A21\u5F0F",
+  docAriaLabel: "\u63A5\u53E3\u6587\u6863",
+  tryItUrlLabel: "\u5728\u7EBF\u8FD0\u884C\u8BF7\u6C42\u5730\u5740",
+  tryItApiKeyLocation: "API Key \u4F4D\u7F6E",
+  tryItStoredSecretPlaceholder: "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\uFF08\u5DF2\u52A0\u5BC6\u4FDD\u5B58\uFF09",
+  tryItEmptyBody: "\uFF08\u7A7A\u54CD\u5E94\u4F53\uFF09",
+  tryItRemoveRow: "\u5220\u9664\u884C",
+  tryItEnableRow: "\u542F\u7528\u884C",
+  tryItKeyPlaceholder: "\u53C2\u6570\u540D",
+  tryItHeaderPlaceholder: "\u8BF7\u6C42\u5934\u540D",
+  tryItValuePlaceholder: "\u53C2\u6570\u503C",
+  tryItUsernamePlaceholder: "\u7528\u6237\u540D",
+  tryItPasswordPlaceholder: "\u5BC6\u7801",
+  docSendToAi: "MCP / \u4EA4\u7ED9 AI",
+  docCopyPage: "\u590D\u5236\u9875\u9762",
+  docCopyMarkdown: "\u590D\u5236 Markdown \u6587\u6863",
+  docCopyOpenApi: "\u590D\u5236 OpenAPI 3.0 \u7247\u6BB5",
+  docCopyCurl: "\u590D\u5236 cURL \u547D\u4EE4",
+  docCopyTs: "\u590D\u5236 TypeScript \u7C7B\u578B",
+  docSentToAiToast: "\u5DF2\u5C06\u63A5\u53E3\u5951\u7EA6\u6CE8\u5165 AI \u5BF9\u8BDD\u6846",
+  docCopyFailed: "\u590D\u5236\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u526A\u8D34\u677F\u6743\u9650",
+  docInsertFailed: "\u65E0\u6CD5\u6CE8\u5165\u5BF9\u8BDD\u8F93\u5165\u6846",
+  docResponseFallback: "\u54CD\u5E94",
+  respCookies: "Cookie",
+  respNoCookies: "\u672C\u6B21\u54CD\u5E94\u672A\u8FD4\u56DE Set-Cookie\u3002",
+  respDownload: "\u4E0B\u8F7D\u54CD\u5E94",
+  cookiePath: "\u8DEF\u5F84 / \u57DF",
+  cookieFlags: "\u5C5E\u6027",
+  docServerLabel: "\u670D\u52A1\u5730\u5740",
+  docCodeSamples: "\u4EE3\u7801\u793A\u4F8B",
+  docSchemaTab: "\u7ED3\u6784",
+  docExampleTab: "\u793A\u4F8B",
+  docAutoExample: "\u81EA\u52A8\u751F\u6210",
+  tryItCookies: "Cookie",
+  tryItAddCookie: "\u6DFB\u52A0 Cookie",
+  tryItCookiePlaceholder: "Cookie \u540D",
+  respPretty: "Pretty",
+  respRaw: "Raw",
+  respViewModeLabel: "\u54CD\u5E94\u89C6\u56FE\u683C\u5F0F",
+  clearHistory: "\u6E05\u7A7A",
+  clearSearch: "\u6E05\u9664\u641C\u7D22",
+  noMatchingEndpoints: "\u672A\u627E\u5230\u5339\u914D\u7684\u63A5\u53E3",
+  importHub: "API Hub \u516C\u5171\u6A21\u677F\u5E93",
+  hubModalTitle: "API Hub \u516C\u5171\u6A21\u677F\u5E93",
+  hubSearchPlaceholder: "\u641C\u7D22\u6A21\u677F\u540D\u79F0\u3001\u5382\u5546\u6216\u6807\u7B7E\u2026",
+  hubCategoryAll: "\u5168\u90E8",
+  hubCategoryAi: "AI \u6A21\u578B",
+  hubCategoryDevtools: "\u5F00\u53D1\u534F\u4F5C",
+  hubCategoryPayments: "\u652F\u4ED8\u91D1\u878D",
+  hubCategoryDemo: "\u6F14\u793A\u6C99\u76D2",
+  hubCategoryLabel: "\u6A21\u677F\u5206\u7C7B",
+  hubImportOneClick: "\u4E00\u952E\u5BFC\u5165",
+  hubImporting: "\u5BFC\u5165\u4E2D\u2026",
+  hubReimport: "\u66F4\u65B0\u5BFC\u5165",
+  hubImportOfficial: "\u62C9\u53D6\u5B98\u65B9\u5B8C\u6574\u89C4\u8303",
+  hubImportingOfficial: "\u62C9\u53D6\u5B98\u65B9\u89C4\u8303\u2026",
+  hubImportSample: "\u79BB\u7EBF\u7CBE\u7B80\u793A\u4F8B",
+  hubOfficialBadge: "\u5B98\u65B9\u5B8C\u6574\u89C4\u8303",
+  hubOfficialHint: "\u652F\u6301\u4E00\u952E\u62C9\u53D6\u5B8C\u6574\u5B98\u65B9 OpenAPI \u89C4\u8303\uFF08\u81EA\u52A8\u6309\u6807\u7B7E\u5206\u7EC4\u5E76\u672C\u5730\u7F13\u5B58\uFF09\uFF0C\u6216\u76F4\u63A5\u5BFC\u5165\u79BB\u7EBF\u7CBE\u7B80\u793A\u4F8B\u3002",
+  hubOfficialFailedTitle: "\u62C9\u53D6\u5B98\u65B9\u89C4\u8303\u5931\u8D25",
+  hubFallbackToSample: "\u6539\u7528\u79BB\u7EBF\u793A\u4F8B\u5BFC\u5165",
+  hubImportedBadge: "\u5DF2\u5BFC\u5165",
+  hubEndpointsUnit: "\u4E2A\u63A5\u53E3",
+  hubNoMatch: "\u672A\u627E\u5230\u5339\u914D\u7684\u516C\u5171\u6A21\u677F",
+  hubBrowseLink: "\u6216\u4ECE API Hub \u516C\u5171\u6A21\u677F\u5E93\u4E00\u952E\u5BFC\u5165",
+  importUrlLabel: "\u4ECE\u8FDC\u7A0B URL \u62C9\u53D6\uFF08OpenAPI / Swagger / Postman\uFF09",
+  importUrlPlaceholder: "https://petstore3.swagger.io/api/v3/openapi.json",
+  importUrlBtn: "\u62C9\u53D6\u5E76\u5BFC\u5165",
+  importUrlFetching: "\u62C9\u53D6\u4E2D\u2026",
+  importOrDivider: "\u6216\u4E0A\u4F20\u672C\u5730\u6587\u4EF6 / \u7C98\u8D34\u6587\u672C",
+  exportCollection: "\u5BFC\u51FA\u96C6\u5408",
+  projectSwitcherTitle: "\u5207\u6362\u9879\u76EE / \u96C6\u5408",
+  projectSwitcherEmpty: "\u6682\u65E0\u9879\u76EE",
+  deleteCollection: "\u5220\u9664\u9879\u76EE",
+  deleteCollectionConfirm: "\u786E\u8BA4\u5220\u9664",
+  deleteCollectionCancel: "\u53D6\u6D88",
+  newProjectBtn: "\u65B0\u5EFA\u9879\u76EE",
+  emptyActiveCollection: "\u5F53\u524D\u9879\u76EE\u6682\u65E0\u63A5\u53E3",
+  exportModalTitle: "\u5BFC\u51FA API \u96C6\u5408",
+  exportFormatLabel: "\u5BFC\u51FA\u683C\u5F0F",
+  exportFormatOpenApi: "OpenAPI 3.0 JSON",
+  exportFormatPostman: "Postman v2.1 JSON",
+  exportRedactedNotice: "\u5BFC\u51FA\u5185\u5BB9\u5DF2\u81EA\u52A8\u8131\u654F\uFF1A\u660E\u6587\u51ED\u636E\u3001\u654F\u611F Header\u3001URL \u51ED\u636E\u4E0E Body \u5BC6\u94A5\u5747\u66FF\u6362\u4E3A ***REDACTED***\uFF0C{{\u53D8\u91CF}} \u5360\u4F4D\u7B26\u5DF2\u4FDD\u7559\u3002",
+  exportDownloadJson: "\u4E0B\u8F7D .json",
+  exportCopyJson: "\u590D\u5236 JSON",
+  exportCollectionEmpty: "\u672A\u627E\u5230\u8981\u5BFC\u51FA\u7684\u96C6\u5408\u3002",
+  envNamePlaceholder: "Staging / Prod\u2026",
+  envSaveSecret: "\u4FDD\u5B58",
+  envSecretLabel: "\u52A0\u5BC6",
+  envSecretStoredPlaceholder: "\u2022\u2022\u2022 \u5DF2\u52A0\u5BC6\u5B58\u50A8\uFF08\u8F93\u5165\u65B0\u503C\u4EE5\u8F6E\u6362\uFF09",
+  envSecretEnterPlaceholder: "\u8F93\u5165\u654F\u611F\u503C\uFF08\u52A0\u5BC6\u5B58\u50A8\uFF09",
+  envDuplicate: "\u590D\u5236\u73AF\u5883",
+  envDelete: "\u5220\u9664\u73AF\u5883",
+  envImportToggle: "\u5BFC\u5165 .env / Postman",
+  envImportPlaceholder: "\u7C98\u8D34 .env \u5185\u5BB9\uFF08KEY=VALUE\uFF09\u6216 Postman Environment JSON\u2026",
+  envImportApply: "\u5408\u5E76\u5BFC\u5165",
+  envImportSuccess: "\u5DF2\u5BFC\u5165\u73AF\u5883\u53D8\u91CF",
+  envExportDotEnv: "\u5BFC\u51FA .env",
+  envExportPostman: "\u5BFC\u51FA Postman JSON",
+  envExported: "\u5DF2\u5BFC\u51FA\u8131\u654F\u73AF\u5883\u914D\u7F6E",
+  runnerFilterAll: "\u5168\u90E8",
+  runnerFilterPassed: "\u901A\u8FC7",
+  runnerFilterFailed: "\u5931\u8D25",
+  runnerRerunAll: "\u5168\u90E8\u91CD\u8DD1",
+  runnerRerunFailed: "\u91CD\u8DD1\u5931\u8D25\u9879",
+  runnerExportMd: "\u5BFC\u51FA Markdown",
+  runnerExportJson: "\u5BFC\u51FA JSON",
+  runnerEmptyFilter: "\u5F53\u524D\u7B5B\u9009\u6761\u4EF6\u4E0B\u6CA1\u6709\u8BB0\u5F55",
+  runnerOpenEndpoint: "\u6253\u5F00\u63A5\u53E3\u8FDB\u884C\u8C03\u8BD5",
+  importPreviewBtn: "\u9884\u89C8\u5DEE\u5F02\u5E76\u5BFC\u5165",
+  importUrlPreviewBtn: "\u62C9\u53D6\u5E76\u9884\u89C8\u5DEE\u5F02",
+  diffPreviewTitle: "\u5BFC\u5165\u524D\u53D8\u66F4\u5DEE\u5F02\u9884\u89C8",
+  diffNewCollection: "\u5C06\u65B0\u5EFA\u96C6\u5408",
+  diffMergeInto: "\u5C06\u5408\u5E76\u81F3\u73B0\u6709\u96C6\u5408",
+  diffPreservedManual: "\u4FDD\u7559\u624B\u52A8\u63A5\u53E3",
+  diffFilterAll: "\u5168\u90E8",
+  diffFilterAdded: "\u65B0\u589E",
+  diffFilterUpdated: "\u53D8\u66F4",
+  diffFilterUnchanged: "\u672A\u53D8\u66F4",
+  diffSelectAll: "\u5168\u9009",
+  diffDeselectAll: "\u6E05\u7A7A\u9009\u62E9",
+  diffConfirmMerge: "\u786E\u8BA4\u5408\u5165",
+  diffBackToEdit: "\u8FD4\u56DE\u4FEE\u6539",
+  diffEmptyFilter: "\u5F53\u524D\u7B5B\u9009\u4E0B\u6CA1\u6709\u63A5\u53E3",
+  diffStatusAdded: "\u65B0\u589E",
+  diffStatusUpdated: "\u53D8\u66F4",
+  diffStatusUnchanged: "\u672A\u53D8\u66F4",
+  diffNoChangesNotice: "\u6240\u6709\u63A5\u53E3\u4E0E\u73B0\u6709\u96C6\u5408\u4E00\u81F4\uFF0C\u672A\u68C0\u6D4B\u5230\u5B57\u6BB5\u5DEE\u5F02\u3002",
+  gqlQueryLabel: "GraphQL \u67E5\u8BE2 (Query / Mutation)",
+  gqlVariablesLabel: "\u53D8\u91CF (Variables JSON)",
+  gqlOperationNameLabel: "\u64CD\u4F5C\u540D (Operation Name)",
+  gqlOperationNamePlaceholder: "Operation Name\uFF08\u53EF\u9009\uFF09",
+  gqlIntrospectBtn: "Introspect",
+  gqlIntrospectTooltip: "\u586B\u5165\u6807\u51C6 GraphQL Schema \u5185\u7701\u67E5\u8BE2",
+  gqlFormatVarsBtn: "\u683C\u5F0F\u5316\u53D8\u91CF",
+  gqlVariablesObjectError: 'GraphQL variables \u5FC5\u987B\u662F JSON \u5BF9\u8C61\uFF08\u5982 {"id": "1"}\uFF09\u3002',
+  gqlVariablesInvalidJson: "Variables JSON \u8BED\u6CD5\u65E0\u6548\u3002",
+  wsBtn: "WS",
+  wsModalTitle: "WebSocket \u5B9E\u65F6\u8C03\u8BD5\u5DE5\u4F5C\u53F0",
+  wsUrlLabel: "WebSocket URL",
+  wsUrlPlaceholder: "ws://127.0.0.1:8080/ws \u6216 wss://echo.websocket.events",
+  wsConnect: "\u8FDE\u63A5",
+  wsDisconnect: "\u65AD\u5F00",
+  wsStatusConnected: "\u5DF2\u8FDE\u63A5",
+  wsStatusConnecting: "\u8FDE\u63A5\u4E2D",
+  wsStatusDisconnected: "\u672A\u8FDE\u63A5",
+  wsStatusError: "\u8FDE\u63A5\u5F02\u5E38",
+  wsHandshakeOptions: "\u63E1\u624B\u9009\u9879\uFF08\u5B50\u534F\u8BAE / Header\uFF09",
+  wsSubprotocols: "\u5B50\u534F\u8BAE\uFF08\u9017\u53F7\u5206\u9694\uFF09",
+  wsSubprotocolLabel: "\u5B50\u534F\u8BAE",
+  wsPayloadFormat: "\u6D88\u606F\u683C\u5F0F",
+  wsFormatJson: "\u683C\u5F0F\u5316 JSON",
+  wsSend: "\u53D1\u9001",
+  wsMessageInputLabel: "WebSocket \u53D1\u9001\u5185\u5BB9",
+  wsMessagePlaceholder: "\u8F93\u5165\u8981\u53D1\u9001\u7684\u6587\u672C\u6D88\u606F\uFF08Ctrl/Cmd + Enter \u53D1\u9001\uFF09\u2026",
+  wsTimelineFilterLabel: "\u6D88\u606F\u65B9\u5411\u7B5B\u9009",
+  wsFilterAll: "\u5168\u90E8",
+  wsFilterSent: "\u5DF2\u53D1\u9001",
+  wsFilterReceived: "\u5DF2\u63A5\u6536",
+  wsFilterSystem: "\u7CFB\u7EDF",
+  wsCopyTranscript: "\u590D\u5236\u8131\u654F\u65E5\u5FD7",
+  wsClearLog: "\u6E05\u7A7A",
+  wsCopyFrame: "\u590D\u5236\u6D88\u606F",
+  wsEmptyMessages: "\u8FDE\u63A5 WebSocket \u540E\uFF0C\u53CC\u5411\u5B9E\u65F6\u62A5\u6587\u4E0E\u7CFB\u7EDF\u4E8B\u4EF6\u5C06\u663E\u793A\u5728\u6B64\u5904\u3002",
+  wsEmptyFiltered: "\u5F53\u524D\u65B9\u5411\u7B5B\u9009\u4E0B\u6682\u65E0\u6D88\u606F\u3002",
+  wsStatusReconnecting: "\u91CD\u8FDE\u4E2D",
+  wsCancelReconnect: "\u505C\u6B62\u91CD\u8FDE",
+  wsOptionsTitle: "\u8FDE\u63A5\u9009\u9879\uFF08\u5B50\u534F\u8BAE / Header / \u5FC3\u8DF3 / \u91CD\u8FDE\uFF09",
+  wsHeartbeatEnable: "\u542F\u7528\u5B9A\u65F6\u5FC3\u8DF3",
+  wsHeartbeatModeLabel: "\u5FC3\u8DF3\u6A21\u5F0F",
+  wsHeartbeatModePing: "Ping \u5E27",
+  wsHeartbeatModePayload: "\u81EA\u5B9A\u4E49\u62A5\u6587",
+  wsHeartbeatIntervalMs: "\u95F4\u9694 (ms)",
+  wsHeartbeatPayloadPlaceholder: '{"type": "ping"}',
+  wsReconnectEnable: "\u65AD\u7EBF\u81EA\u52A8\u91CD\u8FDE\uFF08\u6307\u6570\u9000\u907F\uFF09",
+  wsReconnectMaxAttempts: "\u6700\u5927\u91CD\u8BD5",
+  wsReconnectInitialDelayMs: "\u521D\u59CB\u5EF6\u8FDF (ms)",
+  wsReconnectMaxDelayMs: "\u6700\u5927\u5EF6\u8FDF (ms)",
+  wsSavedSessionsLabel: "\u5DF2\u4FDD\u5B58 WS \u4F1A\u8BDD",
+  wsSavedSessionsNone: "\u9009\u62E9\u5DF2\u4FDD\u5B58\u4F1A\u8BDD\u2026",
+  wsSaveSessionBtn: "\u4FDD\u5B58\u4F1A\u8BDD",
+  wsSessionNamePlaceholder: "\u4F1A\u8BDD\u540D\u79F0\uFF08\u5982 Realtime Events\uFF09",
+  wsTargetCollectionLabel: "\u76EE\u6807\u96C6\u5408",
+  wsConfirmSaveSession: "\u786E\u8BA4\u4FDD\u5B58",
+  wsDeleteSession: "\u5220\u9664\u5DF2\u9009\u4F1A\u8BDD",
+  wsSearchPlaceholder: "\u6309\u5173\u952E\u8BCD\u641C\u7D22\u62A5\u6587\u2026",
+  wsExportMd: "\u5BFC\u51FA MD",
+  wsExportJson: "\u5BFC\u51FA JSON",
+  sseBtn: "SSE",
+  sseModalTitle: "SSE \u5B9E\u65F6\u6D41\u5F0F\u8C03\u8BD5\uFF08Server-Sent Events\uFF09",
+  sseStreamCurrent: "\u4EE5 SSE \u6D41\u5F0F\u8C03\u8BD5\u5F53\u524D\u63A5\u53E3",
+  sseStatusIdle: "\u7A7A\u95F2",
+  sseStatusConnecting: "\u8FDE\u63A5\u4E2D",
+  sseStatusStreaming: "\u6D41\u5F0F\u63A5\u6536\u4E2D",
+  sseStatusCompleted: "\u5DF2\u5B8C\u6210",
+  sseStatusStopped: "\u5DF2\u505C\u6B62",
+  sseStatusError: "\u9519\u8BEF",
+  sseMethodLabel: "SSE \u8BF7\u6C42\u65B9\u6CD5",
+  sseUrlLabel: "SSE \u63A5\u53E3 URL",
+  sseUrlPlaceholder: "http://127.0.0.1:8080/v1/chat/completions \u6216\u4EFB\u610F text/event-stream \u5730\u5740",
+  sseConnect: "\u5F00\u59CB\u6D41\u5F0F",
+  sseStop: "\u505C\u6B62",
+  sseRequestConfig: "\u8BF7\u6C42\u5934\u4E0E\u8BF7\u6C42\u4F53\u914D\u7F6E\uFF08\u652F\u6301 {{var}}\uFF09",
+  sseAddHeader: "\u65B0\u589E\u8BF7\u6C42\u5934",
+  sseBodyPlaceholder: '{"model": "gpt-4o-mini", "stream": true, "messages": [{"role": "user", "content": "Hello"}]}',
+  sseMetricsLabel: "SSE \u6D41\u5F0F\u6307\u6807",
+  sseElapsed: "\u603B\u8017\u65F6",
+  sseEventsCount: "\u4E8B\u4EF6\u6570",
+  sseSize: "\u63A5\u6536\u5927\u5C0F",
+  sseViewTabsLabel: "SSE \u89C6\u56FE\u5207\u6362",
+  sseTabEvents: "\u4E8B\u4EF6\u6D41",
+  sseTabAiPreview: "AI \u6587\u672C\u805A\u5408",
+  sseTabHeaders: "\u54CD\u5E94\u5934",
+  ssePauseScroll: "\u6682\u505C\u6EDA\u52A8",
+  sseResumeScroll: "\u6062\u590D\u6EDA\u52A8",
+  sseFilterPlaceholder: "\u6309 event \u7C7B\u578B\u3001id \u6216 data \u5185\u5BB9\u7B5B\u9009\u2026",
+  sseClearFilter: "\u6E05\u7A7A\u7B5B\u9009",
+  sseCopyEvent: "\u590D\u5236\u4E8B\u4EF6\u5185\u5BB9",
+  sseEmptyEvents: "\u70B9\u51FB\u300C\u5F00\u59CB\u6D41\u5F0F\u300D\u8FDE\u63A5 SSE \u7AEF\u70B9\uFF0C\u5B9E\u65F6\u67E5\u770B\u5206\u5E27\u4E8B\u4EF6\u4E0E\u9996\u5305\u8017\u65F6\uFF08TTFT\uFF09\u3002",
+  sseEmptyFiltered: "\u5F53\u524D\u7B5B\u9009\u6761\u4EF6\u4E0B\u6682\u65E0\u5339\u914D\u7684 SSE \u4E8B\u4EF6\u3002",
+  sseAiPreviewEmpty: "\u5F53\u4E8B\u4EF6\u6D41\u5305\u542B OpenAI\u3001Anthropic \u6216 Gemini \u589E\u91CF\u5757\u65F6\uFF0C\u6B64\u5904\u5C06\u5B9E\u65F6\u62FC\u63A5\u8F93\u51FA\u6587\u672C\u4E0E\u601D\u8003\u8FC7\u7A0B\u3002",
+  sseReasoningBlock: "\u601D\u8003\u8FC7\u7A0B\uFF08Reasoning / Thinking\uFF09",
+  sseAggregatedOutput: "\u805A\u5408\u6587\u672C\u8F93\u51FA",
+  sseEmptyHeaders: "\u8FDE\u63A5\u5EFA\u7ACB\u540E\u5C06\u5728\u6B64\u5C55\u793A\u8131\u654F\u540E\u7684\u54CD\u5E94\u5934\u3002",
+  sseInsertedToAi: "\u5DF2\u5C06\u8131\u654F\u540E\u7684 SSE \u8BCA\u65AD\u4E0A\u4E0B\u6587\u5199\u5165\u804A\u5929\u8F93\u5165\u6846",
+  gqlSchemaBtn: "Schema \u6D4F\u89C8\u5668",
+  gqlExplorerTitle: "GraphQL Schema \u6D4F\u89C8\u5668",
+  gqlFetchSchemaBtn: "\u62C9\u53D6 Schema",
+  gqlFetchingSchema: "\u62C9\u53D6\u4E2D\u2026",
+  gqlFetchSchemaTooltip: "\u5728\u4E0D\u8986\u76D6\u5F53\u524D\u67E5\u8BE2\u7684\u60C5\u51B5\u4E0B\uFF0C\u5411\u5F53\u524D\u63A5\u53E3\u5B89\u5168\u53D1\u9001 Introspection \u67E5\u8BE2\u62C9\u53D6 Schema",
+  gqlLoadFromResponseBtn: "\u4ECE\u54CD\u5E94\u8F7D\u5165",
+  gqlPasteSchemaBtn: "\u7C98\u8D34 JSON",
+  gqlPasteSchemaPlaceholder: "\u7C98\u8D34 GraphQL Introspection \u54CD\u5E94 JSON\uFF08\u542B data.__schema \u6216 __schema\uFF09\u2026",
+  gqlParseSchemaBtn: "\u89E3\u6790 Schema",
+  gqlClearSchemaBtn: "\u6E05\u7A7A Schema",
+  gqlExplorerEmpty: "\u70B9\u51FB\u201C\u62C9\u53D6 Schema\u201D\u5411\u5F53\u524D GraphQL \u63A5\u53E3\u83B7\u53D6\u6587\u6863\uFF0C\u6216\u7C98\u8D34 Introspection JSON\u3002",
+  gqlExplorerSearchPlaceholder: "\u641C\u7D22 Query\u3001Mutation\u3001\u7C7B\u578B\u6216\u5B57\u6BB5\u2026",
+  gqlClearSearch: "\u6E05\u7A7A\u641C\u7D22",
+  gqlExplorerTabQueries: "Queries",
+  gqlExplorerTabMutations: "Mutations",
+  gqlExplorerTabSubscriptions: "Subscriptions",
+  gqlExplorerTabTypes: "Types",
+  gqlExplorerNoMatches: "\u672A\u627E\u5230\u5339\u914D\u7684 Operation\u3001\u7C7B\u578B\u6216\u5B57\u6BB5\u3002",
+  gqlExplorerNoItems: "\u5F53\u524D\u5206\u7C7B\u4E0B\u6682\u65E0\u6761\u76EE\u3002",
+  gqlExplorerSelectHint: "\u9009\u62E9\u5DE6\u4FA7\u4EFB\u610F Operation \u6216\u7C7B\u578B\u4EE5\u67E5\u770B\u53C2\u6570\u3001\u5B57\u6BB5\u8BE6\u60C5\u5E76\u4E00\u952E\u751F\u6210\u67E5\u8BE2\u3002",
+  gqlBackBtn: "\u8FD4\u56DE",
+  gqlGenerateOpBtn: "\u751F\u6210\u67E5\u8BE2\u4E0E\u53D8\u91CF",
+  gqlInsertFieldBtn: "\u63D2\u5165\u5B57\u6BB5",
+  gqlDeprecated: "\u5DF2\u5E9F\u5F03",
+  gqlArgumentsTitle: "\u53C2\u6570 (Arguments)",
+  gqlImplementsTitle: "\u5B9E\u73B0\u63A5\u53E3 (Implements)",
+  gqlPossibleTypesTitle: "\u53EF\u80FD\u7C7B\u578B (Possible Types)",
+  gqlFieldsTitle: "\u5B57\u6BB5 (Fields)",
+  gqlInputFieldsTitle: "\u8F93\u5165\u5B57\u6BB5 (Input Fields)",
+  gqlEnumValuesTitle: "\u679A\u4E3E\u503C (Enum Values)",
+  quickSearchHint: "\u641C\u7D22\u63A5\u53E3\u2026",
+  subViewDebug: "\u8C03\u8BD5",
+  subViewDoc: "\u6587\u6863\u9884\u89C8",
+  subViewMock: "Mock",
+  bottomModeDoc: "\u6587\u6863\u6A21\u5F0F",
+  bottomModeDebug: "\u8C03\u8BD5\u6A21\u5F0F",
+  cookieManager: "Cookie",
+  cookieManagerComingSoon: "\u5168\u5C40 Cookie \u7BA1\u7406\u5668\u5C06\u5728\u4E0B\u4E2A\u8FED\u4EE3\u63A8\u51FA\uFF1B\u53EF\u5728\u54CD\u5E94\u9762\u677F\u300CCookie\u300D\u5B50\u6807\u7B7E\u67E5\u770B\u672C\u6B21 Set-Cookie\u3002",
+  endpointMockTitle: "\u672C\u5730 Mock \u9884\u89C8",
+  endpointMockNotRunning: "\u672C\u5730 Mock \u670D\u52A1\u5C1A\u672A\u542F\u52A8\uFF0C\u542F\u52A8\u540E\u53EF\u76F4\u63A5\u5411\u4E0B\u65B9\u5730\u5740\u53D1\u8D77\u8BF7\u6C42\u83B7\u53D6\u81EA\u52A8\u751F\u6210\u7684\u793A\u4F8B\u54CD\u5E94\u3002",
+  endpointMockTestBtn: "\u5728\u8C03\u8BD5\u4E2D\u8BF7\u6C42 Mock",
+  endpointMockPreviewLabel: "\u9884\u671F Mock \u54CD\u5E94\u793A\u4F8B",
+  baseUrlChipTooltip: "\u70B9\u51FB\u5207\u6362\u670D\u52A1\u5730\u5740\u6216\u89E3\u9664\u524D\u7F6E URL \u7ED1\u5B9A",
+  baseUrlPopoverTitle: "\u524D\u7F6E\u670D\u52A1\u5730\u5740 (Base URL)",
+  baseUrlEnvOption: "\u5F53\u524D\u73AF\u5883",
+  baseUrlDetach: "\u89E3\u9664\u7ED1\u5B9A\uFF08\u7F16\u8F91\u5B8C\u6574 URL\uFF09",
+  baseUrlBindEnv: "\u7ED1\u5B9A\u5F53\u524D\u73AF\u5883 Base URL",
+  baseUrlNoServers: "\u672A\u914D\u7F6E\u73AF\u5883 Base URL \u6216\u96C6\u5408 Server\u3002",
+  urlPathPlaceholder: "/v1/users/{id} \u6216\u7C98\u8D34\u5B8C\u6574 URL",
+  sendMenuAria: "\u66F4\u591A\u53D1\u9001\u9009\u9879",
+  paramColName: "\u53C2\u6570\u540D",
+  paramColValue: "\u53C2\u6570\u503C",
+  paramColType: "\u7C7B\u578B",
+  paramColDesc: "\u8BF4\u660E",
+  paramGhostKeyPlaceholder: "\u6DFB\u52A0\u53C2\u6570",
+  paramGhostHeaderPlaceholder: "\u6DFB\u52A0\u8BF7\u6C42\u5934",
+  paramDescPlaceholder: "\u8BF4\u660E\uFF08\u53EF\u9009\uFF09",
+  wandTooltip: "\u63D2\u5165\u52A8\u6001\u53D8\u91CF\u6216\u73AF\u5883\u53D8\u91CF",
+  wandBuiltins: "\u5185\u7F6E\u52A8\u6001\u503C",
+  wandEnvVars: "\u5F53\u524D\u73AF\u5883\u53D8\u91CF",
+  wandNoEnvVars: "\u5F53\u524D\u73AF\u5883\u6682\u65E0\u53D8\u91CF",
+  sidebarFilterBtn: "\u7B5B\u9009\u63A5\u53E3",
+  sidebarFilterMethod: "\u8BF7\u6C42\u65B9\u6CD5",
+  sidebarFilterAll: "\u5168\u90E8",
+  sidebarFilterDeprecated: "\u63A5\u53E3\u72B6\u6001",
+  sidebarFilterDepAll: "\u5168\u90E8",
+  sidebarFilterDepOnly: "\u4EC5\u5DF2\u5F03\u7528",
+  sidebarFilterDepHide: "\u9690\u85CF\u5DF2\u5F03\u7528",
+  sidebarFilterReset: "\u91CD\u7F6E\u7B5B\u9009",
+  createMenuHttp: "\u65B0\u5EFA HTTP \u63A5\u53E3",
+  createMenuGraphql: "\u65B0\u5EFA GraphQL \u63A5\u53E3",
+  createMenuWs: "\u6253\u5F00 WebSocket \u8C03\u8BD5",
+  createMenuSse: "\u6253\u5F00 SSE \u6D41\u5F0F\u8C03\u8BD5",
+  createMenuFolder: "\u65B0\u5EFA\u76EE\u5F55",
+  createMenuCollection: "\u65B0\u5EFA\u96C6\u5408",
+  newFolderPrompt: "\u8F93\u5165\u76EE\u5F55\u540D\u79F0\uFF0C\u56DE\u8F66\u786E\u8BA4\u2026",
+  newCollectionPrompt: "\u8F93\u5165\u96C6\u5408\u540D\u79F0\uFF0C\u56DE\u8F66\u786E\u8BA4\u2026",
+  respHeaderTitle: "\u8FD4\u56DE\u54CD\u5E94",
+  respValidateToggle: "\u6821\u9A8C\u54CD\u5E94",
+  respExpectedStatusLabel: "\u76EE\u6807\u54CD\u5E94\u5951\u7EA6",
+  respStatusAuto: "\u81EA\u52A8\u5339\u914D",
+  respActualRequest: "\u5B9E\u9645\u8BF7\u6C42",
+  actualReqUrl: "\u8BF7\u6C42\u5730\u5740",
+  actualReqHeaders: "\u5B9E\u9645\u8BF7\u6C42\u5934\uFF08\u5DF2\u8131\u654F\uFF09",
+  actualReqCookies: "\u53D1\u9001\u7684 Cookie\uFF08\u503C\u5DF2\u8131\u654F\uFF09",
+  actualReqBody: "\u5B9E\u9645\u8BF7\u6C42\u4F53\uFF08\u5DF2\u8131\u654F\uFF09",
+  actualReqEmpty: "\u53D1\u9001\u8BF7\u6C42\u540E\u5C06\u5728\u6B64\u5C55\u793A\u7ECF\u6A21\u677F\u66FF\u6362\u4E0E\u8131\u654F\u540E\u7684\u6700\u7EC8\u51FA\u7AD9\u8BF7\u6C42\u3002",
+  actualReqTruncated: "\u8BF7\u6C42\u4F53\u5DF2\u6309 64 KB \u5B89\u5168\u4E0A\u9650\u622A\u65AD",
+  cookiesTab: "Cookies",
+  preRequestTab: "\u524D\u7F6E\u64CD\u4F5C",
+  settingsTab: "\u8BBE\u7F6E",
+  cookieManagerTitle: "Cookie \u7BA1\u7406\u5668",
+  cookieManagerHint: "\u81EA\u52A8\u4FDD\u5B58\u54CD\u5E94\u4E2D\u7684 Set-Cookie\uFF0C\u5E76\u6309\u57DF\u540D\u4E0E\u8DEF\u5F84\u5339\u914D\u9644\u52A0\u5230\u540E\u7EED\u8BF7\u6C42\uFF08\u5386\u53F2\u4E0E\u5B9E\u9645\u8BF7\u6C42\u4E2D\u81EA\u52A8\u8131\u654F\uFF09\u3002",
+  cookieJarMatching: "\u5F53\u524D URL \u81EA\u52A8\u5339\u914D\u7684 Cookie Jar",
+  cookieJarEmpty: "\u6682\u65E0\u5DF2\u4FDD\u5B58\u7684 Cookie",
+  cookieJarNoMatch: "\u5F53\u524D\u8BF7\u6C42 URL \u6682\u65E0\u5339\u914D\u7684 Cookie Jar \u6761\u76EE",
+  cookiePerRequest: "\u5F53\u524D\u63A5\u53E3\u81EA\u5B9A\u4E49 Cookies\uFF08\u4F18\u5148\u8986\u76D6\u540C\u540D Jar Cookie\uFF09",
+  cookieOpenManager: "\u7BA1\u7406\u5168\u5C40 Cookie Jar",
+  cookieAdd: "\u65B0\u589E Cookie",
+  cookieDomain: "\u57DF\u540D (Domain)",
+  cookieName: "\u540D\u79F0",
+  cookieValue: "\u503C",
+  cookieClearAll: "\u6E05\u7A7A\u5168\u90E8",
+  cookieClearDomain: "\u6E05\u7A7A\u8BE5\u57DF\u540D",
+  cookieSearchPlaceholder: "\u6309\u57DF\u540D\u6216\u540D\u79F0\u7B5B\u9009 Cookie\u2026",
+  cookieRevealValue: "\u663E\u793A/\u9690\u85CF Cookie \u503C",
+  preReqTitle: "\u524D\u7F6E\u64CD\u4F5C\u7BA1\u9053\uFF08\u8BF7\u6C42\u53D1\u9001\u524D\u6309\u987A\u5E8F\u6267\u884C\uFF0C\u65E0 eval \u6C99\u7BB1\u98CE\u9669\uFF09",
+  preReqEmpty: "\u6682\u65E0\u524D\u7F6E\u64CD\u4F5C\u3002\u53EF\u6DFB\u52A0\u8BBE\u7F6E\u53D8\u91CF\u3001\u7B49\u5F85\u5EF6\u8FDF\u6216\u8C03\u7528\u524D\u7F6E\u63A5\u53E3\uFF08\u5982\u5148\u767B\u5F55\u83B7\u53D6 Token\uFF09\u3002",
+  preReqAddSetVar: "+ \u8BBE\u7F6E\u53D8\u91CF",
+  preReqAddWait: "+ \u7B49\u5F85\u5EF6\u8FDF",
+  preReqAddRunEndpoint: "+ \u8C03\u7528\u524D\u7F6E\u63A5\u53E3",
+  preReqSetVarLabel: "\u8BBE\u7F6E\u73AF\u5883\u53D8\u91CF",
+  preReqWaitLabel: "\u7B49\u5F85\u5EF6\u8FDF (ms)",
+  preReqRunEndpointLabel: "\u8C03\u7528\u524D\u7F6E\u63A5\u53E3",
+  preReqVarNamePlaceholder: "\u76EE\u6807\u53D8\u91CF\u540D\uFF0C\u5982 authToken",
+  preReqVarValuePlaceholder: "\u53D8\u91CF\u503C\uFF0C\u652F\u6301 {{var}} \u6216 {{$uuid}}",
+  preReqSecretFlag: "\u52A0\u5BC6 Secret",
+  preReqSelectEndpoint: "\u9009\u62E9\u8981\u9884\u5148\u6267\u884C\u7684\u63A5\u53E3\u2026",
+  preReqResultsTitle: "\u524D\u7F6E\u64CD\u4F5C\u6267\u884C\u8BB0\u5F55",
+  settingsTitle: "\u5355\u63A5\u53E3\u8BF7\u6C42\u8BBE\u7F6E",
+  settingsTimeout: "\u8BF7\u6C42\u8D85\u65F6\u65F6\u95F4 (ms)",
+  settingsTimeoutHint: "\u8303\u56F4 500 \u2013 9000 ms\uFF0C\u7559\u7A7A\u4F7F\u7528\u9ED8\u8BA4 8500 ms\u3002",
+  settingsFollowRedirects: "\u81EA\u52A8\u8DDF\u968F 3xx \u91CD\u5B9A\u5411",
+  settingsFollowRedirectsHint: "\u5173\u95ED\u540E\u76F4\u63A5\u8FD4\u56DE 301/302/307/308 \u54CD\u5E94\u53CA Location \u5934\u3002",
+  settingsMaxRedirects: "\u6700\u5927\u91CD\u5B9A\u5411\u8DF3\u6570",
+  settingsEncodePath: "\u81EA\u52A8 URL \u7F16\u7801 Path \u53C2\u6570",
+  settingsEncodePathHint: "\u9ED8\u8BA4\u5F00\u542F\uFF08encodeURIComponent\uFF09\uFF1B\u82E5\u8DEF\u5F84\u53C2\u6570\u9700\u4FDD\u7559\u659C\u6760\u53EF\u5173\u95ED\u3002",
+  settingsUseCookieJar: "\u542F\u7528\u5168\u5C40 Cookie Jar \u81EA\u52A8\u8BFB\u5199",
+  settingsUseCookieJarHint: "\u53D1\u9001\u65F6\u81EA\u52A8\u9644\u52A0\u5339\u914D\u7684 Cookie\uFF0C\u6536\u5230\u54CD\u5E94\u65F6\u81EA\u52A8\u4FDD\u5B58 Set-Cookie\u3002",
+  settingsSslNote: "TLS / SSL \u6821\u9A8C\u7531 Node \u8FD0\u884C\u65F6\u4E25\u683C\u6267\u884C\uFF1B\u672C\u5730\u5F00\u53D1\u73AF\u5883\u53EF\u901A\u8FC7 127.0.0.1 HTTP \u8C03\u8BD5\u3002",
+  extractToSpec: "\u63D0\u53D6\u4E3A\u54CD\u5E94\u5B9A\u4E49",
+  extractToSpecTitle: "\u4ECE\u5F53\u524D JSON \u54CD\u5E94\u81EA\u52A8\u63A8\u65AD OpenAPI Schema \u5E76\u4FDD\u5B58\u793A\u4F8B\u5230\u63A5\u53E3\u6587\u6863",
+  extractToSpecDone: "\u5DF2\u63D0\u53D6\u54CD\u5E94 Schema \u4E0E\u793A\u4F8B\u81F3\u6587\u6863 ({status})",
+  jsonSearchPlaceholder: "\u641C\u7D22\u952E\u540D\u6216\u503C\u2026",
+  jsonExpandAll: "\u5168\u90E8\u5C55\u5F00",
+  jsonCollapseAll: "\u5168\u90E8\u6298\u53E0",
+  jsonNoMatches: "\u65E0\u5339\u914D\u9879",
+  jsonRawToggle: "Raw",
+  jsonPrettyToggle: "Pretty",
+  tryItChipQuery: "+ Query",
+  tryItChipHeader: "+ Header",
+  tryItChipCookie: "+ Cookie",
+  tryItChipBody: "+ Body",
+  docFlatRequired: "\u5FC5\u9700",
+  splitResetTooltip: "\u62D6\u62FD\u8C03\u6574\u9762\u677F\u6BD4\u4F8B\uFF0C\u53CC\u51FB\u91CD\u7F6E\u4E3A 50/50",
+  preReqToggleStep: "\u542F\u7528/\u505C\u7528\u6B65\u9AA4",
+  preReqMoveUp: "\u4E0A\u79FB\u6B65\u9AA4",
+  preReqMoveDown: "\u4E0B\u79FB\u6B65\u9AA4",
+  preReqDeleteStep: "\u5220\u9664\u6B65\u9AA4",
+  cookieToggleEnabled: "\u542F\u7528/\u505C\u7528 Cookie",
+  jsonTruncatedNotice: "\u54CD\u5E94\u4F53\u8FC7\u5927\uFF0C\u5DF2\u5728 2500 \u884C\u5904\u622A\u65AD\u5C55\u793A\uFF1B\u8BF7\u6298\u53E0\u8282\u70B9\u6216\u5207\u6362\u81F3 Raw \u89C6\u56FE\u67E5\u770B\u5B8C\u6574\u5185\u5BB9\u3002",
+  subViewDesign: "\u8BBE\u8BA1",
+  designBasicInfo: "\u57FA\u7840\u4FE1\u606F",
+  designEndpointName: "\u63A5\u53E3\u540D\u79F0",
+  designEndpointDesc: "\u63A5\u53E3\u8BF4\u660E",
+  designTags: "\u6807\u7B7E",
+  designTagsPlaceholder: "\u8F93\u5165\u6807\u7B7E\u6309\u56DE\u8F66\u6DFB\u52A0\u2026",
+  designDeprecated: "\u5DF2\u5F03\u7528 (Deprecated)",
+  designParamsTitle: "\u8BF7\u6C42\u53C2\u6570\u5B9A\u4E49",
+  designSyncFromDebug: "\u4ECE\u8C03\u8BD5\u53C2\u6570\u540C\u6B65",
+  designAddParam: "\u65B0\u589E\u53C2\u6570",
+  designRequestSchema: "\u8BF7\u6C42\u4F53 Schema \u5B9A\u4E49",
+  designResponsesTitle: "\u8FD4\u56DE\u54CD\u5E94\u5B9A\u4E49",
+  designAddStatus: "\u65B0\u589E\u72B6\u6001\u7801",
+  designVisualMode: "\u53EF\u89C6\u5316",
+  designRawJsonMode: "JSON Schema",
+  designApplyJson: "\u5E94\u7528 JSON Schema",
+  designInvalidJson: "JSON Schema \u683C\u5F0F\u65E0\u6548\uFF0C\u8BF7\u68C0\u67E5\u8BED\u6CD5\u3002",
+  designFieldName: "\u5B57\u6BB5\u540D",
+  designFieldType: "\u7C7B\u578B",
+  designFieldReq: "\u5FC5\u9700",
+  designFieldNull: "\u53EF\u7A7A",
+  designFieldFormat: "\u683C\u5F0F",
+  designFieldRules: "\u6821\u9A8C\u89C4\u5219",
+  designFieldDesc: "\u8BF4\u660E",
+  designAddField: "\u6DFB\u52A0\u5B57\u6BB5",
+  designAddChild: "\u6DFB\u52A0\u5B50\u5B57\u6BB5",
+  designStrictProps: "\u7981\u6B62\u672A\u58F0\u660E\u7684\u9644\u52A0\u5B57\u6BB5 (additionalProperties: false)",
+  designStatusDescPlaceholder: "\u54CD\u5E94\u63CF\u8FF0\uFF0C\u5982 \u6210\u529F / \u53C2\u6570\u9519\u8BEF",
+  designSaveBtn: "\u4FDD\u5B58\u8BBE\u8BA1",
+  designSavedToast: "\u63A5\u53E3\u8BBE\u8BA1\u5DF2\u4FDD\u5B58\u5E76\u540C\u6B65\u81F3\u6587\u6863\u4E0E\u6821\u9A8C\u5668",
+  saveMenuAria: "\u66F4\u591A\u4FDD\u5B58\u9009\u9879",
+  saveEndpointAction: "\u4FDD\u5B58\u63A5\u53E3",
+  saveUpdateCaseAction: "\u66F4\u65B0\u5F53\u524D\u7528\u4F8B",
+  saveAsCaseAction: "\u4FDD\u5B58\u4E3A\u7528\u4F8B\u2026",
+  saveAsCaseTitle: "\u4FDD\u5B58\u4E3A\u6D4B\u8BD5\u7528\u4F8B",
+  saveAsCasePlaceholder: "\u8F93\u5165\u7528\u4F8B\u540D\u79F0\uFF0C\u5982 \u6B63\u5E38\u54CD\u5E94 / \u7F3A\u5C11\u5FC5\u586B\u53C2\u6570\u2026",
+  saveAsCaseConfirm: "\u4FDD\u5B58\u7528\u4F8B",
+  saveAsCaseToast: "\u5DF2\u4FDD\u5B58\u7528\u4F8B",
+  caseBannerLabel: "\u5F53\u524D\u7528\u4F8B",
+  caseExitBtn: "\u8FD4\u56DE\u57FA\u7840\u63A5\u53E3",
+  caseDeleteAria: "\u5220\u9664\u7528\u4F8B",
+  caseDeletedToast: "\u5DF2\u5220\u9664\u7528\u4F8B",
+  settingsStrictAdditional: "\u4E25\u683C\u6821\u9A8C\u54CD\u5E94\u9644\u52A0\u5B57\u6BB5",
+  settingsStrictAdditionalHint: "\u5F00\u542F\u540E\uFF0C\u54CD\u5E94 JSON \u51FA\u73B0 Schema \u672A\u58F0\u660E\u7684\u591A\u4F59\u5B57\u6BB5\u65F6\u5C06\u62A5\u9519\u3002",
+  delete: "\u5220\u9664",
+  cancel: "\u53D6\u6D88",
+  sidebarSchemasTab: "\u6570\u636E\u6A21\u578B",
+  createNewSchemaMenu: "\u65B0\u5EFA\u6570\u636E\u6A21\u578B",
+  schemaNamePlaceholder: "\u6A21\u578B\u540D\u79F0\uFF0C\u4F8B\u5982 User / OrderDTO\u2026",
+  schemaFolderPlaceholder: "\u5206\u7EC4\u76EE\u5F55\uFF08\u53EF\u9009\uFF09\uFF0C\u4F8B\u5982 User/DTO",
+  schemaDescPlaceholder: "\u6A21\u578B\u8BF4\u660E\uFF08\u53EF\u9009\uFF09",
+  schemaSearchPlaceholder: "\u641C\u7D22\u6570\u636E\u6A21\u578B\u2026",
+  schemaEmptyTitle: "\u5F53\u524D\u96C6\u5408\u6682\u65E0\u6570\u636E\u6A21\u578B",
+  schemaEmptyHint: "\u53EF\u70B9\u51FB\u300C+ \u65B0\u5EFA\u6570\u636E\u6A21\u578B\u300D\uFF0C\u6216\u5BFC\u5165 OpenAPI / Swagger \u81EA\u52A8\u63D0\u53D6 components.schemas\u3002",
+  schemaModeVisual: "\u53EF\u89C6\u5316\u8BBE\u8BA1",
+  schemaModeSource: "JSON Schema \u6E90\u7801",
+  schemaModeMock: "Mock \u9884\u89C8",
+  schemaGenerateBtn: "\u4ECE JSON / Schema \u751F\u6210",
+  schemaCodegenBtn: "\u751F\u6210\u4EE3\u7801",
+  schemaUsagesLabel: "\u5F15\u7528",
+  schemaNoUsages: "\u6682\u65E0\u63A5\u53E3\u6216\u5176\u4ED6\u6A21\u578B\u5F15\u7528\u6B64\u6A21\u578B",
+  schemaRefPickPlaceholder: "\u9009\u62E9\u8981\u5F15\u7528\u7684\u6570\u636E\u6A21\u578B\u2026",
+  schemaJumpToModel: "\u8DF3\u8F6C\u5230\u539F\u6A21\u578B",
+  schemaUnlinkRef: "\u89E3\u9664\u5173\u8054",
+  schemaDuplicateBtn: "\u590D\u5236\u6A21\u578B",
+  schemaGenerateTitle: "\u4ECE JSON / JSON Schema \u667A\u80FD\u751F\u6210",
+  schemaGenerateHint: "\u7C98\u8D34 JSON \u793A\u4F8B\uFF08\u652F\u6301 // \u6CE8\u91CA\u81EA\u52A8\u8F6C\u4E3A\u5B57\u6BB5\u8BF4\u660E\uFF09\u6216\u5B8C\u6574 JSON Schema\u3002",
+  schemaSmartMergeLabel: "\u667A\u80FD\u5408\u5E76\uFF08\u4FDD\u7559\u5F53\u524D\u6A21\u578B\u5DF2\u6709\u7684\u5B57\u6BB5\u8BF4\u660E\u3001\u793A\u4F8B\u4E0E\u6821\u9A8C\u89C4\u5219\uFF09",
+  schemaGenerateApply: "\u751F\u6210\u5E76\u5E94\u7528",
+  schemaCodegenTitle: "\u751F\u6210\u6570\u636E\u7ED3\u6784\u4EE3\u7801",
+  schemaCopyCode: "\u590D\u5236\u4EE3\u7801",
+  schemaMockRefresh: "\u91CD\u65B0\u751F\u6210\u793A\u4F8B",
+  schemaInvalidJson: "JSON \u683C\u5F0F\u9519\u8BEF\uFF0C\u8BF7\u68C0\u67E5\u8BED\u6CD5\u3002",
+  schemaRootRefBanner: "\u5F53\u524D\u8282\u70B9\u5F15\u7528\u6570\u636E\u6A21\u578B",
+  authType: "\u8BA4\u8BC1\u65B9\u5F0F",
+  authNone: "\u65E0\u8BA4\u8BC1 (None)",
+  authBearer: "Bearer Token",
+  authBasic: "Basic Auth",
+  authApiKey: "API Key",
+  bearerToken: "Token",
+  username: "\u7528\u6237\u540D",
+  password: "\u5BC6\u7801",
+  keyName: "Key \u540D\u79F0",
+  keyValue: "Key \u503C",
+  addTo: "\u6DFB\u52A0\u5230",
+  authInherit: "\u7EE7\u627F\u7236\u7EA7",
+  authInheritSummary: "\u5F53\u524D\u751F\u6548\u8BA4\u8BC1",
+  authInheritNone: "\u7236\u7EA7\u672A\u914D\u7F6E\u8BA4\u8BC1\uFF08\u5F53\u524D\u65E0\u9274\u6743\uFF09",
+  authOAuth2: "OAuth 2.0",
+  oauth2GrantType: "\u6388\u6743\u6A21\u5F0F",
+  oauth2GrantClientCredentials: "Client Credentials\uFF08\u5BA2\u6237\u7AEF\u51ED\u636E\uFF09",
+  oauth2GrantAuthCode: "Authorization Code + PKCE",
+  oauth2TokenUrl: "Token URL",
+  oauth2AuthUrl: "Authorization URL",
+  oauth2ClientId: "Client ID",
+  oauth2ClientSecret: "Client Secret",
+  oauth2Scope: "Scope\uFF08\u53EF\u9009\uFF09",
+  oauth2RedirectUri: "Redirect URI\uFF08\u7559\u7A7A\u81EA\u52A8\u76D1\u542C 127.0.0.1\uFF09",
+  oauth2UsePkce: "\u542F\u7528 PKCE (S256)",
+  oauth2TokenPrefix: "Header \u524D\u7F00",
+  oauth2FetchToken: "\u83B7\u53D6 Token",
+  oauth2RefreshToken: "\u5237\u65B0 Token",
+  oauth2StartPkce: "\u751F\u6210\u6388\u6743\u94FE\u63A5",
+  oauth2CopyAuthUrl: "\u590D\u5236\u6388\u6743\u94FE\u63A5",
+  oauth2OpenAuthUrl: "\u6D4F\u89C8\u5668\u6253\u5F00",
+  oauth2PasteCodePlaceholder: "\u7C98\u8D34\u6388\u6743\u7801 code \u6216\u5B8C\u6574\u56DE\u8C03 URL\u2026",
+  oauth2ExchangeCode: "\u6362\u53D6 Token",
+  oauth2ClearToken: "\u6E05\u9664 Token",
+  oauth2TokenActive: "Token \u5DF2\u5C31\u7EEA",
+  oauth2TokenExpired: "Token \u5DF2\u8FC7\u671F\uFF08\u53D1\u9001\u65F6\u81EA\u52A8\u5237\u65B0\uFF09",
+  oauth2TokenMissing: "\u5C1A\u672A\u83B7\u53D6 Token",
+  oauth2WaitingCallback: "\u6B63\u5728\u76D1\u542C\u672C\u5730\u56DE\u8C03\uFF0C\u4E5F\u53EF\u624B\u52A8\u7C98\u8D34\u56DE\u8C03\u7801\u2026",
+  scopeDefaultsTitleCollection: "\u96C6\u5408\u9ED8\u8BA4\u7EE7\u627F\u914D\u7F6E",
+  scopeDefaultsTitleFolder: "\u76EE\u5F55\u9ED8\u8BA4\u7EE7\u627F\u914D\u7F6E",
+  scopeDefaultsHint: "\u5B50\u76EE\u5F55\u4E0E\u63A5\u53E3\u53EF\u81EA\u52A8\u7EE7\u627F\u6B64\u5904\u7684\u8BA4\u8BC1\u3001\u516C\u5171\u8BF7\u6C42\u5934\u3001Query \u53C2\u6570\u4E0E Cookie\uFF1B\u5355\u63A5\u53E3\u53EF\u6309\u9700\u8986\u76D6\u6216\u7981\u7528\u3002",
+  scopeDefaultsBtn: "\u9ED8\u8BA4\u914D\u7F6E / \u5168\u5C40\u53C2\u6570",
+  inheritedRowsHeading: "\u7EE7\u627F\u81EA\u96C6\u5408/\u76EE\u5F55",
+  inheritedFromCollection: "\u96C6\u5408",
+  inheritedFromFolder: "\u76EE\u5F55",
+  inheritedOverridden: "\u5DF2\u88AB\u672C\u63A5\u53E3\u8986\u76D6",
+  inheritedOverrideBtn: "\u8986\u76D6",
+  formDataAddField: "\u6DFB\u52A0\u5B57\u6BB5",
+  formDataTypeText: "Text",
+  formDataTypeFile: "File",
+  formDataPickFile: "\u9009\u62E9\u6587\u4EF6",
+  formDataReplaceFile: "\u66F4\u6362\u6587\u4EF6",
+  formDataClearFile: "\u6E05\u9664",
+  formDataNoFile: "\u672A\u9009\u62E9\u6587\u4EF6",
+  formDataSizeLimitError: "\u5355\u4E2A\u6587\u4EF6\u4E0D\u80FD\u8D85\u8FC7 10 MB",
+  binaryPickPrompt: "\u9009\u62E9\u4EFB\u610F\u672C\u5730\u4E8C\u8FDB\u5236\u6587\u4EF6\u4F5C\u4E3A\u8BF7\u6C42\u4F53\uFF08\u6700\u5927 10 MB\uFF09",
+  binaryPreviewTitle: "\u4E8C\u8FDB\u5236\u54CD\u5E94\u9884\u89C8",
+  binaryDownloadFile: "\u4E0B\u8F7D\u6587\u4EF6",
+  binaryTruncatedNotice: "\u54CD\u5E94\u4F53\u8D85\u8FC7 2 MB \u9884\u89C8\u4E0A\u9650\uFF0C\u5DF2\u622A\u65AD\u663E\u793A\u3002",
+  searchSchemasPlaceholder: "\u641C\u7D22\u6570\u636E\u6A21\u578B\u540D\u79F0\u6216\u76EE\u5F55\u2026",
+  runnerDatasetBtn: "\u6570\u636E\u96C6\u8FD0\u884C (CSV/JSON)",
+  datasetModalTitle: "\u6570\u636E\u9A71\u52A8\u6279\u91CF\u6D4B\u8BD5 (CSV / JSON)",
+  datasetModalDesc: "\u4E0A\u4F20\u6216\u7C98\u8D34 CSV / JSON \u6570\u7EC4\u6D4B\u8BD5\u6570\u636E\uFF0C\u6BCF\u884C\u5C06\u4EE5\u6700\u9AD8\u4F18\u5148\u7EA7\u8986\u76D6 {{\u53D8\u91CF}} \u6267\u884C\u96C6\u5408\uFF0C\u4E0D\u4FEE\u6539\u5DF2\u4FDD\u5B58\u73AF\u5883\u3002",
+  datasetNameLabel: "\u6570\u636E\u96C6\u540D\u79F0",
+  datasetNamePlaceholder: "\u4F8B\u5982\uFF1A\u7528\u6237\u8FB9\u754C\u6D4B\u8BD5\u7528\u4F8B",
+  datasetUploadBtn: "\u9009\u62E9 CSV / JSON \u6587\u4EF6",
+  datasetPastePlaceholder: "\u7C98\u8D34 CSV\uFF08\u9996\u884C\u4E3A\u8868\u5934\uFF09\u6216 JSON \u5BF9\u8C61\u6570\u7EC4\uFF0C\u4F8B\u5982\uFF1A\nuserId,role\n1001,admin\n1002,guest",
+  datasetPreviewRows: "\u9884\u89C8\u884C\u6570",
+  datasetTruncatedNotice: "\u8D85\u51FA 100 \u884C\u4E0A\u9650\uFF0C\u5DF2\u81EA\u52A8\u622A\u65AD\u81F3\u524D 100 \u884C\u3002",
+  datasetStartRun: "\u5F00\u59CB\u6570\u636E\u9A71\u52A8\u8FD0\u884C",
+  datasetSensitiveNote: "\u5305\u542B token/secret/password/api_key \u7B49\u654F\u611F\u5217\u540D\u7684\u6570\u636E\u5C06\u5728\u62A5\u544A\u4E0E\u5386\u53F2\u4E2D\u81EA\u52A8\u8131\u654F\u3002",
+  mockRulesTitle: "\u9AD8\u7EA7\u671F\u671B\u89C4\u5219\uFF08\u6761\u4EF6\u5339\u914D\u4E0E Faker\uFF09",
+  mockRulesAddBtn: "\u6DFB\u52A0\u671F\u671B\u89C4\u5219",
+  mockRulesEmpty: "\u6682\u65E0\u81EA\u5B9A\u4E49\u671F\u671B\u89C4\u5219\uFF0C\u672A\u547D\u4E2D\u65F6\u81EA\u52A8\u56DE\u9000\u81F3 Schema \u62DF\u771F\u54CD\u5E94\u3002",
+  mockRuleNamePlaceholder: "\u89C4\u5219\u540D\u79F0\uFF08\u5982 401 \u672A\u6388\u6743\u573A\u666F\uFF09",
+  mockRuleStatusLabel: "\u72B6\u6001\u7801",
+  mockRuleDelayLabel: "\u5EF6\u8FDF(ms)",
+  mockRuleConditionsLabel: "\u5339\u914D\u6761\u4EF6\uFF08\u5168\u90E8\u6EE1\u8DB3\u5373\u547D\u4E2D\uFF09",
+  mockRuleAddCondition: "\u6DFB\u52A0\u6761\u4EF6",
+  mockRuleHeadersLabel: "\u81EA\u5B9A\u4E49\u54CD\u5E94\u5934",
+  mockRuleAddHeader: "\u6DFB\u52A0\u54CD\u5E94\u5934",
+  mockRuleBodyLabel: "\u54CD\u5E94\u4F53\u6A21\u677F",
+  mockRuleFakerHint: "\u652F\u6301\u52A8\u6001\u5360\u4F4D\u7B26\uFF1A{{$uuid}}\u3001{{$timestamp}}\u3001{{$isoTimestamp}}\u3001{{$randomInt}}\u3001{{$randomBoolean}}\u3001{{$randomName}}\u3001{{$randomEmail}}\u3001{{$randomCity}}\u3001{{$randomPhone}}\u3002",
+  mockRuleDelete: "\u5220\u9664\u89C4\u5219",
+  specDriftTitle: "\u68C0\u6D4B\u5230\u63A5\u53E3\u8C03\u8BD5\u53C2\u6570\u4E0E\u6587\u6863\u89C4\u8303\u5B58\u5728\u6F02\u79FB",
+  specDriftAdded: "\u8C03\u8BD5\u65B0\u589E",
+  specDriftMissing: "\u7F3A\u5C11\u5FC5\u586B",
+  specDriftRevertBtn: "\u590D\u539F\u4E3A\u6587\u6863",
+  specDriftSyncBtn: "\u540C\u6B65\u5230\u6587\u6863",
+  exportFormatHtmlDoc: "\u79BB\u7EBF HTML \u6587\u6863",
+  exportFormatTsSdk: "TypeScript SDK",
+  respDiff: "\u5BF9\u6BD4",
+  respDiffSelectHistory: "\u9009\u62E9\u5BF9\u6BD4\u7684\u5386\u53F2\u5FEB\u7167",
+  respDiffEmpty: "\u6682\u65E0\u53EF\u5BF9\u6BD4\u7684\u5386\u53F2\u54CD\u5E94\uFF0C\u8BF7\u5148\u53D1\u9001\u4E24\u6B21\u8BF7\u6C42\u540E\u518D\u67E5\u770B\u5DEE\u5F02\u3002",
+  respDiffIdentical: "\u54CD\u5E94\u4F53\u4E0E\u6240\u9009\u5386\u53F2\u5FEB\u7167\u5B8C\u5168\u4E00\u81F4\u3002",
+  respDiffTruncated: "\u54CD\u5E94\u884C\u6570\u8D85\u51FA\u4E0A\u9650\uFF0C\u5DF2\u622A\u65AD\u5BF9\u6BD4\u3002",
+  loadTestAction: "\u5E76\u53D1\u57FA\u51C6\u538B\u6D4B",
+  loadTestModalTitle: "\u8F7B\u91CF\u5E76\u53D1\u57FA\u51C6\u538B\u6D4B",
+  loadTestDesc: "\u5728\u672C\u5730\u5E76\u53D1\u53D1\u9001\u591A\u8F6E\u8BF7\u6C42\uFF08\u4E0A\u9650 200 \u6B21 / 20 \u5E76\u53D1 / 30 \u79D2\uFF0C\u5185\u7F6E SSRF \u6821\u9A8C\u4E14\u4E0D\u6C61\u67D3\u73AF\u5883\u4E0E\u5386\u53F2\uFF09\uFF0C\u5B9E\u65F6\u7EDF\u8BA1 RPS \u4E0E\u5EF6\u8FDF\u5206\u4F4D\u6570\u3002",
+  loadTestTotalLabel: "\u603B\u8BF7\u6C42\u6570",
+  loadTestConcurrencyLabel: "\u5E76\u53D1\u6570",
+  loadTestTimeoutLabel: "\u5355\u6B21\u8D85\u65F6(ms)",
+  loadTestStartBtn: "\u5F00\u59CB\u538B\u6D4B",
+  loadTestRunning: "\u538B\u6D4B\u6267\u884C\u4E2D\u2026",
+  loadTestSuccessRate: "\u6210\u529F\u7387",
+  loadTestStopBtn: "\u505C\u6B62"
+};
+
 // examples/plugins/api-studio/src/client/i18n.ts
 function detectDefaultLocale() {
-  if (typeof document !== "undefined") {
-    const htmlLang = document.documentElement?.lang?.toLowerCase() ?? "";
-    if (htmlLang.startsWith("zh")) return "zh";
-    if (htmlLang.startsWith("en")) return "en";
+  if (typeof navigator !== "undefined" && typeof navigator.language === "string") {
+    return navigator.language.toLowerCase().startsWith("zh") ? "zh" : "en";
   }
-  if (typeof navigator !== "undefined") {
-    const navLang = (navigator.language || "").toLowerCase();
-    if (navLang.startsWith("zh")) return "zh";
-  }
-  return "en";
+  return "zh";
 }
 var MESSAGES = {
-  zh: {
-    appTitle: "API Studio",
-    noEnv: "\u65E0\u73AF\u5883",
-    manageEnvs: "\u7BA1\u7406\u73AF\u5883\u2026",
-    importBtn: "\u5BFC\u5165",
-    importCurl: "\u7C98\u8D34 cURL",
-    importSpec: "\u5BFC\u5165 OpenAPI / Swagger / Postman",
-    scanWorkspace: "\u626B\u63CF\u9879\u76EE OpenAPI",
-    syncApifox: "\u540C\u6B65 Apifox \u9879\u76EE",
-    splitHorizontal: "\u5DE6\u53F3\u5206\u680F",
-    splitVertical: "\u4E0A\u4E0B\u5206\u680F",
-    mockOn: "Mock \u8FD0\u884C\u4E2D",
-    mockOff: "Mock",
-    settings: "\u8BBE\u7F6E",
-    searchPlaceholder: "\u641C\u7D22\u63A5\u53E3\u6216\u8DEF\u5F84\u2026",
-    newBtn: "\u65B0\u5EFA",
-    collections: "\u96C6\u5408",
-    history: "\u5386\u53F2",
-    emptyCollections: "\u6682\u65E0\u63A5\u53E3\u96C6\u5408\uFF0C\u70B9\u51FB\u4E0A\u65B9\u300C+ \u5BFC\u5165\u300D\u6216\u300C+ \u65B0\u5EFA\u300D\u5F00\u59CB\u3002",
-    emptyHistory: "\u6682\u65E0\u8BF7\u6C42\u5386\u53F2\u3002",
-    send: "\u53D1\u9001",
-    sending: "\u8BF7\u6C42\u4E2D\u2026",
-    save: "\u4FDD\u5B58",
-    format: "\u683C\u5F0F\u5316",
-    generateExample: "\u751F\u6210\u793A\u4F8B",
-    tabParams: "Params",
-    tabHeaders: "Headers",
-    tabAuth: "Auth",
-    tabBody: "Body",
-    tabRules: "\u63D0\u53D6\u4E0E\u65AD\u8A00",
-    respBody: "Body",
-    respHeaders: "Headers",
-    respAssertions: "Assertions",
-    respSchema: "Schema",
-    askAi: "Ask AI \u6392\u67E5",
-    copyCurl: "\u590D\u5236 cURL",
-    copied: "\u5DF2\u590D\u5236",
-    sendFailedToAi: "\u628A\u5931\u8D25\u9879\u53D1\u7ED9 AI",
-    runFolder: "\u8FD0\u884C\u76EE\u5F55",
-    runCollection: "\u8FD0\u884C\u96C6\u5408",
-    stopRun: "\u505C\u6B62\u8FD0\u884C",
-    noResponseYet: "\u70B9\u51FB\u300C\u53D1\u9001\u300D\u53D1\u8D77 HTTP \u8BF7\u6C42\uFF0C\u6216\u60AC\u505C\u96C6\u5408/\u76EE\u5F55\u884C\u70B9\u51FB \u25B6 \u6279\u91CF\u56DE\u5F52\u3002",
-    schemaOk: "\u5951\u7EA6\u901A\u8FC7",
-    schemaFail: "\u5951\u7EA6\u4E0D\u7B26",
-    diagnosticTitle: "\u68C0\u6D4B\u5230\u63A5\u53E3\u5F02\u5E38",
-    rulesSummaryEmpty: "\u63D0\u53D6\u4E0E\u65AD\u8A00\uFF1A\u672A\u914D\u7F6E\u89C4\u5219",
-    envModalTitle: "\u73AF\u5883\u4E0E\u52A0\u5BC6\u53D8\u91CF\u7BA1\u7406",
-    importModalTitle: "\u5BFC\u5165 API \u5B9A\u4E49",
-    mockModalTitle: "\u672C\u5730 Mock Server \u4E0E CLI \u6865\u63A5",
-    settingsModalTitle: "API Studio \u8BBE\u7F6E",
-    close: "\u5173\u95ED",
-    addVar: "\u6DFB\u52A0\u53D8\u91CF",
-    addEnv: "\u65B0\u5EFA\u73AF\u5883",
-    secretLabel: "Secret (AES-256-GCM)",
-    startMock: "\u542F\u52A8\u5185\u7F6E Mock (127.0.0.1)",
-    stopMock: "\u505C\u6B62 Mock",
-    useMockBaseUrl: "\u8BBE\u4E3A\u5F53\u524D\u73AF\u5883 baseUrl",
-    startScalarMock: "\u5728\u5185\u7F6E\u7EC8\u7AEF\u542F\u52A8 @scalar/cli Mock\uFF08\u957F\u9A7B\uFF09",
-    cliBridgeTitle: "\u5DE5\u4F5C\u533A\u5916\u90E8 CLI \u6865\u63A5\uFF08Bruno / Apifox\uFF09",
-    runInTerminal: "\u5728\u7EC8\u7AEF\u8FD0\u884C",
-    askAiCliError: "CLI \u5931\u8D25\uFF1FAsk AI \u6392\u67E5",
-    rescanCli: "\u91CD\u65B0\u626B\u63CF\u5DE5\u4F5C\u533A",
-    apifoxTokenLabel: "Apifox Access Token\uFF08AES-256-GCM \u52A0\u5BC6\u5B58\u50A8\uFF09",
-    apifoxProjectId: "Apifox Project ID",
-    apifoxBranchId: "\u5206\u652F ID\uFF08\u53EF\u9009\uFF09",
-    apifoxFolderId: "\u76EE\u5F55 ID\uFF08\u53EF\u9009\uFF09",
-    saveConfig: "\u4FDD\u5B58\u914D\u7F6E",
-    syncNow: "\u7ACB\u5373\u540C\u6B65 Apifox",
-    languageLabel: "\u754C\u9762\u8BED\u8A00",
-    unsavedRequest: "\u4E34\u65F6\u8BF7\u6C42",
-    openStudioTooltip: "\u6253\u5F00 API Studio",
-    mockStatusTooltip: "API Studio Mock \u670D\u52A1\u8FD0\u884C\u4E2D\uFF1A{url}\uFF08{count} \u6761\u8DEF\u7531\uFF09",
-    modeDoc: "\u6587\u6863",
-    modeDebug: "\u8C03\u8BD5",
-    tryItOut: "\u5728\u7EBF\u8FD0\u884C",
-    openInDebugger: "\u5B8C\u6574\u8C03\u8BD5",
-    copyUrl: "\u590D\u5236\u8DEF\u5F84",
-    deprecatedBadge: "\u5DF2\u5F03\u7528",
-    docRequestParams: "\u8BF7\u6C42\u53C2\u6570",
-    docAuthorization: "\u9274\u6743",
-    docPathParams: "Path \u53C2\u6570",
-    docQueryParams: "Query \u53C2\u6570",
-    docHeaderParams: "Header \u53C2\u6570",
-    docCookieParams: "Cookie \u53C2\u6570",
-    docRequestBody: "Body \u53C2\u6570",
-    docResponses: "\u8FD4\u56DE\u54CD\u5E94",
-    docRequired: "\u5FC5\u9700",
-    docOptional: "\u53EF\u9009",
-    docExample: "\u793A\u4F8B",
-    docDefault: "\u9ED8\u8BA4",
-    docNoParams: "\u6B64\u63A5\u53E3\u672A\u58F0\u660E\u8BF7\u6C42\u53C2\u6570\u3002",
-    docNoResponses: "\u6B64\u63A5\u53E3\u6682\u672A\u5173\u8054\u54CD\u5E94 Schema\uFF0C\u53EF\u5728\u53F3\u4FA7\u300C\u5728\u7EBF\u8FD0\u884C\u300D\u53D1\u9001\u5B9E\u65F6\u8BF7\u6C42\u67E5\u770B\u54CD\u5E94\u3002",
-    docNoResponseSchema: "\u8BE5\u72B6\u6001\u7801\u672A\u5B9A\u4E49\u54CD\u5E94\u4F53 Schema\u3002",
-    docBearerGuide: "\u5728 Header \u6DFB\u52A0\u53C2\u6570 Authorization\uFF0C\u5176\u503C\u4E3A\u5728 Bearer \u4E4B\u540E\u62FC\u63A5 Token",
-    docBasicGuide: "\u5728 Header \u6DFB\u52A0\u53C2\u6570 Authorization\uFF0C\u4F7F\u7528 HTTP Basic Base64 \u51ED\u636E",
-    docApiKeyGuide: "\u5728 {location} \u6DFB\u52A0\u53C2\u6570 {param} \u4F20\u9012 API Key",
-    docOAuthGuide: "\u5728 Header \u6DFB\u52A0\u53C2\u6570 Authorization\uFF0C\u4F7F\u7528 OAuth 2.0 Bearer Token",
-    docScopes: "\u6743\u9650\u8303\u56F4",
-    tryItAuthNone: "\u65E0\u9274\u6743",
-    tryItAddParam: "\u6DFB\u52A0\u53C2\u6570",
-    tryItAddHeader: "\u6DFB\u52A0 Header",
-    tryItResponseEmpty: "\u70B9\u51FB\u4E0A\u65B9\u300C\u53D1\u9001\u300D\u53D1\u8D77\u5B9E\u65F6\u8BF7\u6C42\u3002",
-    tryItToggleSecret: "\u663E\u793A/\u9690\u85CF\u51ED\u636E",
-    workspaceModeLabel: "\u5DE5\u4F5C\u533A\u6A21\u5F0F",
-    docAriaLabel: "\u63A5\u53E3\u6587\u6863",
-    tryItUrlLabel: "\u5728\u7EBF\u8FD0\u884C\u8BF7\u6C42\u5730\u5740",
-    tryItApiKeyLocation: "API Key \u4F4D\u7F6E",
-    tryItStoredSecretPlaceholder: "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\uFF08\u5DF2\u52A0\u5BC6\u4FDD\u5B58\uFF09",
-    tryItEmptyBody: "\uFF08\u7A7A\u54CD\u5E94\u4F53\uFF09",
-    tryItRemoveRow: "\u5220\u9664\u884C",
-    tryItEnableRow: "\u542F\u7528\u884C",
-    tryItKeyPlaceholder: "\u53C2\u6570\u540D",
-    tryItHeaderPlaceholder: "\u8BF7\u6C42\u5934\u540D",
-    tryItValuePlaceholder: "\u53C2\u6570\u503C",
-    tryItUsernamePlaceholder: "\u7528\u6237\u540D",
-    tryItPasswordPlaceholder: "\u5BC6\u7801",
-    docSendToAi: "MCP / \u4EA4\u7ED9 AI",
-    docCopyPage: "\u590D\u5236\u9875\u9762",
-    docCopyMarkdown: "\u590D\u5236 Markdown \u6587\u6863",
-    docCopyOpenApi: "\u590D\u5236 OpenAPI 3.0 \u7247\u6BB5",
-    docCopyCurl: "\u590D\u5236 cURL \u547D\u4EE4",
-    docCopyTs: "\u590D\u5236 TypeScript \u7C7B\u578B",
-    docSentToAiToast: "\u5DF2\u5C06\u63A5\u53E3\u5951\u7EA6\u6CE8\u5165 AI \u5BF9\u8BDD\u6846",
-    docCopyFailed: "\u590D\u5236\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u526A\u8D34\u677F\u6743\u9650",
-    docInsertFailed: "\u65E0\u6CD5\u6CE8\u5165\u5BF9\u8BDD\u8F93\u5165\u6846",
-    docResponseFallback: "\u54CD\u5E94",
-    respCookies: "Cookie",
-    respNoCookies: "\u672C\u6B21\u54CD\u5E94\u672A\u8FD4\u56DE Set-Cookie\u3002",
-    respDownload: "\u4E0B\u8F7D\u54CD\u5E94",
-    cookiePath: "\u8DEF\u5F84 / \u57DF",
-    cookieFlags: "\u5C5E\u6027",
-    docServerLabel: "\u670D\u52A1\u5730\u5740",
-    docCodeSamples: "\u4EE3\u7801\u793A\u4F8B",
-    docSchemaTab: "\u7ED3\u6784",
-    docExampleTab: "\u793A\u4F8B",
-    docAutoExample: "\u81EA\u52A8\u751F\u6210",
-    tryItCookies: "Cookie",
-    tryItAddCookie: "\u6DFB\u52A0 Cookie",
-    tryItCookiePlaceholder: "Cookie \u540D",
-    respPretty: "Pretty",
-    respRaw: "Raw",
-    respViewModeLabel: "\u54CD\u5E94\u89C6\u56FE\u683C\u5F0F",
-    clearHistory: "\u6E05\u7A7A",
-    clearSearch: "\u6E05\u9664\u641C\u7D22",
-    noMatchingEndpoints: "\u672A\u627E\u5230\u5339\u914D\u7684\u63A5\u53E3",
-    importHub: "API Hub \u516C\u5171\u6A21\u677F\u5E93",
-    hubModalTitle: "API Hub \u516C\u5171\u6A21\u677F\u5E93",
-    hubSearchPlaceholder: "\u641C\u7D22\u6A21\u677F\u540D\u79F0\u3001\u5382\u5546\u6216\u6807\u7B7E\u2026",
-    hubCategoryAll: "\u5168\u90E8",
-    hubCategoryAi: "AI \u6A21\u578B",
-    hubCategoryDevtools: "\u5F00\u53D1\u534F\u4F5C",
-    hubCategoryPayments: "\u652F\u4ED8\u91D1\u878D",
-    hubCategoryDemo: "\u6F14\u793A\u6C99\u76D2",
-    hubCategoryLabel: "\u6A21\u677F\u5206\u7C7B",
-    hubImportOneClick: "\u4E00\u952E\u5BFC\u5165",
-    hubImporting: "\u5BFC\u5165\u4E2D\u2026",
-    hubReimport: "\u66F4\u65B0\u5BFC\u5165",
-    hubImportOfficial: "\u62C9\u53D6\u5B98\u65B9\u5B8C\u6574\u89C4\u8303",
-    hubImportingOfficial: "\u62C9\u53D6\u5B98\u65B9\u89C4\u8303\u2026",
-    hubImportSample: "\u79BB\u7EBF\u7CBE\u7B80\u793A\u4F8B",
-    hubOfficialBadge: "\u5B98\u65B9\u5B8C\u6574\u89C4\u8303",
-    hubOfficialHint: "\u652F\u6301\u4E00\u952E\u62C9\u53D6\u5B8C\u6574\u5B98\u65B9 OpenAPI \u89C4\u8303\uFF08\u81EA\u52A8\u6309\u6807\u7B7E\u5206\u7EC4\u5E76\u672C\u5730\u7F13\u5B58\uFF09\uFF0C\u6216\u76F4\u63A5\u5BFC\u5165\u79BB\u7EBF\u7CBE\u7B80\u793A\u4F8B\u3002",
-    hubOfficialFailedTitle: "\u62C9\u53D6\u5B98\u65B9\u89C4\u8303\u5931\u8D25",
-    hubFallbackToSample: "\u6539\u7528\u79BB\u7EBF\u793A\u4F8B\u5BFC\u5165",
-    hubImportedBadge: "\u5DF2\u5BFC\u5165",
-    hubEndpointsUnit: "\u4E2A\u63A5\u53E3",
-    hubNoMatch: "\u672A\u627E\u5230\u5339\u914D\u7684\u516C\u5171\u6A21\u677F",
-    hubBrowseLink: "\u6216\u4ECE API Hub \u516C\u5171\u6A21\u677F\u5E93\u4E00\u952E\u5BFC\u5165",
-    importUrlLabel: "\u4ECE\u8FDC\u7A0B URL \u62C9\u53D6\uFF08OpenAPI / Swagger / Postman\uFF09",
-    importUrlPlaceholder: "https://petstore3.swagger.io/api/v3/openapi.json",
-    importUrlBtn: "\u62C9\u53D6\u5E76\u5BFC\u5165",
-    importUrlFetching: "\u62C9\u53D6\u4E2D\u2026",
-    importOrDivider: "\u6216\u4E0A\u4F20\u672C\u5730\u6587\u4EF6 / \u7C98\u8D34\u6587\u672C",
-    exportCollection: "\u5BFC\u51FA\u96C6\u5408",
-    projectSwitcherTitle: "\u5207\u6362\u9879\u76EE / \u96C6\u5408",
-    projectSwitcherEmpty: "\u6682\u65E0\u9879\u76EE",
-    deleteCollection: "\u5220\u9664\u9879\u76EE",
-    deleteCollectionConfirm: "\u786E\u8BA4\u5220\u9664",
-    deleteCollectionCancel: "\u53D6\u6D88",
-    newProjectBtn: "\u65B0\u5EFA\u9879\u76EE",
-    emptyActiveCollection: "\u5F53\u524D\u9879\u76EE\u6682\u65E0\u63A5\u53E3",
-    exportModalTitle: "\u5BFC\u51FA API \u96C6\u5408",
-    exportFormatLabel: "\u5BFC\u51FA\u683C\u5F0F",
-    exportFormatOpenApi: "OpenAPI 3.0 JSON",
-    exportFormatPostman: "Postman v2.1 JSON",
-    exportRedactedNotice: "\u5BFC\u51FA\u5185\u5BB9\u5DF2\u81EA\u52A8\u8131\u654F\uFF1A\u660E\u6587\u51ED\u636E\u3001\u654F\u611F Header\u3001URL \u51ED\u636E\u4E0E Body \u5BC6\u94A5\u5747\u66FF\u6362\u4E3A ***REDACTED***\uFF0C{{\u53D8\u91CF}} \u5360\u4F4D\u7B26\u5DF2\u4FDD\u7559\u3002",
-    exportDownloadJson: "\u4E0B\u8F7D .json",
-    exportCopyJson: "\u590D\u5236 JSON",
-    exportCollectionEmpty: "\u672A\u627E\u5230\u8981\u5BFC\u51FA\u7684\u96C6\u5408\u3002",
-    envNamePlaceholder: "Staging / Prod\u2026",
-    envSaveSecret: "\u4FDD\u5B58",
-    envSecretLabel: "\u52A0\u5BC6",
-    envSecretStoredPlaceholder: "\u2022\u2022\u2022 \u5DF2\u52A0\u5BC6\u5B58\u50A8\uFF08\u8F93\u5165\u65B0\u503C\u4EE5\u8F6E\u6362\uFF09",
-    envSecretEnterPlaceholder: "\u8F93\u5165\u654F\u611F\u503C\uFF08\u52A0\u5BC6\u5B58\u50A8\uFF09",
-    envDuplicate: "\u590D\u5236\u73AF\u5883",
-    envDelete: "\u5220\u9664\u73AF\u5883",
-    envImportToggle: "\u5BFC\u5165 .env / Postman",
-    envImportPlaceholder: "\u7C98\u8D34 .env \u5185\u5BB9\uFF08KEY=VALUE\uFF09\u6216 Postman Environment JSON\u2026",
-    envImportApply: "\u5408\u5E76\u5BFC\u5165",
-    envImportSuccess: "\u5DF2\u5BFC\u5165\u73AF\u5883\u53D8\u91CF",
-    envExportDotEnv: "\u5BFC\u51FA .env",
-    envExportPostman: "\u5BFC\u51FA Postman JSON",
-    envExported: "\u5DF2\u5BFC\u51FA\u8131\u654F\u73AF\u5883\u914D\u7F6E",
-    runnerFilterAll: "\u5168\u90E8",
-    runnerFilterPassed: "\u901A\u8FC7",
-    runnerFilterFailed: "\u5931\u8D25",
-    runnerRerunAll: "\u5168\u90E8\u91CD\u8DD1",
-    runnerRerunFailed: "\u91CD\u8DD1\u5931\u8D25\u9879",
-    runnerExportMd: "\u5BFC\u51FA Markdown",
-    runnerExportJson: "\u5BFC\u51FA JSON",
-    runnerEmptyFilter: "\u5F53\u524D\u7B5B\u9009\u6761\u4EF6\u4E0B\u6CA1\u6709\u8BB0\u5F55",
-    runnerOpenEndpoint: "\u6253\u5F00\u63A5\u53E3\u8FDB\u884C\u8C03\u8BD5",
-    importPreviewBtn: "\u9884\u89C8\u5DEE\u5F02\u5E76\u5BFC\u5165",
-    importUrlPreviewBtn: "\u62C9\u53D6\u5E76\u9884\u89C8\u5DEE\u5F02",
-    diffPreviewTitle: "\u5BFC\u5165\u524D\u53D8\u66F4\u5DEE\u5F02\u9884\u89C8",
-    diffNewCollection: "\u5C06\u65B0\u5EFA\u96C6\u5408",
-    diffMergeInto: "\u5C06\u5408\u5E76\u81F3\u73B0\u6709\u96C6\u5408",
-    diffPreservedManual: "\u4FDD\u7559\u624B\u52A8\u63A5\u53E3",
-    diffFilterAll: "\u5168\u90E8",
-    diffFilterAdded: "\u65B0\u589E",
-    diffFilterUpdated: "\u53D8\u66F4",
-    diffFilterUnchanged: "\u672A\u53D8\u66F4",
-    diffSelectAll: "\u5168\u9009",
-    diffDeselectAll: "\u6E05\u7A7A\u9009\u62E9",
-    diffConfirmMerge: "\u786E\u8BA4\u5408\u5165",
-    diffBackToEdit: "\u8FD4\u56DE\u4FEE\u6539",
-    diffEmptyFilter: "\u5F53\u524D\u7B5B\u9009\u4E0B\u6CA1\u6709\u63A5\u53E3",
-    diffStatusAdded: "\u65B0\u589E",
-    diffStatusUpdated: "\u53D8\u66F4",
-    diffStatusUnchanged: "\u672A\u53D8\u66F4",
-    diffNoChangesNotice: "\u6240\u6709\u63A5\u53E3\u4E0E\u73B0\u6709\u96C6\u5408\u4E00\u81F4\uFF0C\u672A\u68C0\u6D4B\u5230\u5B57\u6BB5\u5DEE\u5F02\u3002",
-    gqlQueryLabel: "GraphQL \u67E5\u8BE2 (Query / Mutation)",
-    gqlVariablesLabel: "\u53D8\u91CF (Variables JSON)",
-    gqlOperationNameLabel: "\u64CD\u4F5C\u540D (Operation Name)",
-    gqlOperationNamePlaceholder: "Operation Name\uFF08\u53EF\u9009\uFF09",
-    gqlIntrospectBtn: "Introspect",
-    gqlIntrospectTooltip: "\u586B\u5165\u6807\u51C6 GraphQL Schema \u5185\u7701\u67E5\u8BE2",
-    gqlFormatVarsBtn: "\u683C\u5F0F\u5316\u53D8\u91CF",
-    gqlVariablesObjectError: 'GraphQL variables \u5FC5\u987B\u662F JSON \u5BF9\u8C61\uFF08\u5982 {"id": "1"}\uFF09\u3002',
-    gqlVariablesInvalidJson: "Variables JSON \u8BED\u6CD5\u65E0\u6548\u3002",
-    wsBtn: "WS",
-    wsModalTitle: "WebSocket \u5B9E\u65F6\u8C03\u8BD5\u5DE5\u4F5C\u53F0",
-    wsUrlLabel: "WebSocket URL",
-    wsUrlPlaceholder: "ws://127.0.0.1:8080/ws \u6216 wss://echo.websocket.events",
-    wsConnect: "\u8FDE\u63A5",
-    wsDisconnect: "\u65AD\u5F00",
-    wsStatusConnected: "\u5DF2\u8FDE\u63A5",
-    wsStatusConnecting: "\u8FDE\u63A5\u4E2D",
-    wsStatusDisconnected: "\u672A\u8FDE\u63A5",
-    wsStatusError: "\u8FDE\u63A5\u5F02\u5E38",
-    wsHandshakeOptions: "\u63E1\u624B\u9009\u9879\uFF08\u5B50\u534F\u8BAE / Header\uFF09",
-    wsSubprotocols: "\u5B50\u534F\u8BAE\uFF08\u9017\u53F7\u5206\u9694\uFF09",
-    wsSubprotocolLabel: "\u5B50\u534F\u8BAE",
-    wsPayloadFormat: "\u6D88\u606F\u683C\u5F0F",
-    wsFormatJson: "\u683C\u5F0F\u5316 JSON",
-    wsSend: "\u53D1\u9001",
-    wsMessageInputLabel: "WebSocket \u53D1\u9001\u5185\u5BB9",
-    wsMessagePlaceholder: "\u8F93\u5165\u8981\u53D1\u9001\u7684\u6587\u672C\u6D88\u606F\uFF08Ctrl/Cmd + Enter \u53D1\u9001\uFF09\u2026",
-    wsTimelineFilterLabel: "\u6D88\u606F\u65B9\u5411\u7B5B\u9009",
-    wsFilterAll: "\u5168\u90E8",
-    wsFilterSent: "\u5DF2\u53D1\u9001",
-    wsFilterReceived: "\u5DF2\u63A5\u6536",
-    wsFilterSystem: "\u7CFB\u7EDF",
-    wsCopyTranscript: "\u590D\u5236\u8131\u654F\u65E5\u5FD7",
-    wsClearLog: "\u6E05\u7A7A",
-    wsCopyFrame: "\u590D\u5236\u6D88\u606F",
-    wsEmptyMessages: "\u8FDE\u63A5 WebSocket \u540E\uFF0C\u53CC\u5411\u5B9E\u65F6\u62A5\u6587\u4E0E\u7CFB\u7EDF\u4E8B\u4EF6\u5C06\u663E\u793A\u5728\u6B64\u5904\u3002",
-    wsEmptyFiltered: "\u5F53\u524D\u65B9\u5411\u7B5B\u9009\u4E0B\u6682\u65E0\u6D88\u606F\u3002",
-    wsStatusReconnecting: "\u91CD\u8FDE\u4E2D",
-    wsCancelReconnect: "\u505C\u6B62\u91CD\u8FDE",
-    wsOptionsTitle: "\u8FDE\u63A5\u9009\u9879\uFF08\u5B50\u534F\u8BAE / Header / \u5FC3\u8DF3 / \u91CD\u8FDE\uFF09",
-    wsHeartbeatEnable: "\u542F\u7528\u5B9A\u65F6\u5FC3\u8DF3",
-    wsHeartbeatModeLabel: "\u5FC3\u8DF3\u6A21\u5F0F",
-    wsHeartbeatModePing: "Ping \u5E27",
-    wsHeartbeatModePayload: "\u81EA\u5B9A\u4E49\u62A5\u6587",
-    wsHeartbeatIntervalMs: "\u95F4\u9694 (ms)",
-    wsHeartbeatPayloadPlaceholder: '{"type": "ping"}',
-    wsReconnectEnable: "\u65AD\u7EBF\u81EA\u52A8\u91CD\u8FDE\uFF08\u6307\u6570\u9000\u907F\uFF09",
-    wsReconnectMaxAttempts: "\u6700\u5927\u91CD\u8BD5",
-    wsReconnectInitialDelayMs: "\u521D\u59CB\u5EF6\u8FDF (ms)",
-    wsReconnectMaxDelayMs: "\u6700\u5927\u5EF6\u8FDF (ms)",
-    wsSavedSessionsLabel: "\u5DF2\u4FDD\u5B58 WS \u4F1A\u8BDD",
-    wsSavedSessionsNone: "\u9009\u62E9\u5DF2\u4FDD\u5B58\u4F1A\u8BDD\u2026",
-    wsSaveSessionBtn: "\u4FDD\u5B58\u4F1A\u8BDD",
-    wsSessionNamePlaceholder: "\u4F1A\u8BDD\u540D\u79F0\uFF08\u5982 Realtime Events\uFF09",
-    wsTargetCollectionLabel: "\u76EE\u6807\u96C6\u5408",
-    wsConfirmSaveSession: "\u786E\u8BA4\u4FDD\u5B58",
-    wsDeleteSession: "\u5220\u9664\u5DF2\u9009\u4F1A\u8BDD",
-    wsSearchPlaceholder: "\u6309\u5173\u952E\u8BCD\u641C\u7D22\u62A5\u6587\u2026",
-    wsExportMd: "\u5BFC\u51FA MD",
-    wsExportJson: "\u5BFC\u51FA JSON",
-    sseBtn: "SSE",
-    sseModalTitle: "SSE \u5B9E\u65F6\u6D41\u5F0F\u8C03\u8BD5\uFF08Server-Sent Events\uFF09",
-    sseStreamCurrent: "\u4EE5 SSE \u6D41\u5F0F\u8C03\u8BD5\u5F53\u524D\u63A5\u53E3",
-    sseStatusIdle: "\u7A7A\u95F2",
-    sseStatusConnecting: "\u8FDE\u63A5\u4E2D",
-    sseStatusStreaming: "\u6D41\u5F0F\u63A5\u6536\u4E2D",
-    sseStatusCompleted: "\u5DF2\u5B8C\u6210",
-    sseStatusStopped: "\u5DF2\u505C\u6B62",
-    sseStatusError: "\u9519\u8BEF",
-    sseMethodLabel: "SSE \u8BF7\u6C42\u65B9\u6CD5",
-    sseUrlLabel: "SSE \u63A5\u53E3 URL",
-    sseUrlPlaceholder: "http://127.0.0.1:8080/v1/chat/completions \u6216\u4EFB\u610F text/event-stream \u5730\u5740",
-    sseConnect: "\u5F00\u59CB\u6D41\u5F0F",
-    sseStop: "\u505C\u6B62",
-    sseRequestConfig: "\u8BF7\u6C42\u5934\u4E0E\u8BF7\u6C42\u4F53\u914D\u7F6E\uFF08\u652F\u6301 {{var}}\uFF09",
-    sseAddHeader: "\u65B0\u589E\u8BF7\u6C42\u5934",
-    sseBodyPlaceholder: '{"model": "gpt-4o-mini", "stream": true, "messages": [{"role": "user", "content": "Hello"}]}',
-    sseMetricsLabel: "SSE \u6D41\u5F0F\u6307\u6807",
-    sseElapsed: "\u603B\u8017\u65F6",
-    sseEventsCount: "\u4E8B\u4EF6\u6570",
-    sseSize: "\u63A5\u6536\u5927\u5C0F",
-    sseViewTabsLabel: "SSE \u89C6\u56FE\u5207\u6362",
-    sseTabEvents: "\u4E8B\u4EF6\u6D41",
-    sseTabAiPreview: "AI \u6587\u672C\u805A\u5408",
-    sseTabHeaders: "\u54CD\u5E94\u5934",
-    ssePauseScroll: "\u6682\u505C\u6EDA\u52A8",
-    sseResumeScroll: "\u6062\u590D\u6EDA\u52A8",
-    sseFilterPlaceholder: "\u6309 event \u7C7B\u578B\u3001id \u6216 data \u5185\u5BB9\u7B5B\u9009\u2026",
-    sseClearFilter: "\u6E05\u7A7A\u7B5B\u9009",
-    sseCopyEvent: "\u590D\u5236\u4E8B\u4EF6\u5185\u5BB9",
-    sseEmptyEvents: "\u70B9\u51FB\u300C\u5F00\u59CB\u6D41\u5F0F\u300D\u8FDE\u63A5 SSE \u7AEF\u70B9\uFF0C\u5B9E\u65F6\u67E5\u770B\u5206\u5E27\u4E8B\u4EF6\u4E0E\u9996\u5305\u8017\u65F6\uFF08TTFT\uFF09\u3002",
-    sseEmptyFiltered: "\u5F53\u524D\u7B5B\u9009\u6761\u4EF6\u4E0B\u6682\u65E0\u5339\u914D\u7684 SSE \u4E8B\u4EF6\u3002",
-    sseAiPreviewEmpty: "\u5F53\u4E8B\u4EF6\u6D41\u5305\u542B OpenAI\u3001Anthropic \u6216 Gemini \u589E\u91CF\u5757\u65F6\uFF0C\u6B64\u5904\u5C06\u5B9E\u65F6\u62FC\u63A5\u8F93\u51FA\u6587\u672C\u4E0E\u601D\u8003\u8FC7\u7A0B\u3002",
-    sseReasoningBlock: "\u601D\u8003\u8FC7\u7A0B\uFF08Reasoning / Thinking\uFF09",
-    sseAggregatedOutput: "\u805A\u5408\u6587\u672C\u8F93\u51FA",
-    sseEmptyHeaders: "\u8FDE\u63A5\u5EFA\u7ACB\u540E\u5C06\u5728\u6B64\u5C55\u793A\u8131\u654F\u540E\u7684\u54CD\u5E94\u5934\u3002",
-    sseInsertedToAi: "\u5DF2\u5C06\u8131\u654F\u540E\u7684 SSE \u8BCA\u65AD\u4E0A\u4E0B\u6587\u5199\u5165\u804A\u5929\u8F93\u5165\u6846",
-    gqlSchemaBtn: "Schema \u6D4F\u89C8\u5668",
-    gqlExplorerTitle: "GraphQL Schema \u6D4F\u89C8\u5668",
-    gqlFetchSchemaBtn: "\u62C9\u53D6 Schema",
-    gqlFetchingSchema: "\u62C9\u53D6\u4E2D\u2026",
-    gqlFetchSchemaTooltip: "\u5728\u4E0D\u8986\u76D6\u5F53\u524D\u67E5\u8BE2\u7684\u60C5\u51B5\u4E0B\uFF0C\u5411\u5F53\u524D\u63A5\u53E3\u5B89\u5168\u53D1\u9001 Introspection \u67E5\u8BE2\u62C9\u53D6 Schema",
-    gqlLoadFromResponseBtn: "\u4ECE\u54CD\u5E94\u8F7D\u5165",
-    gqlPasteSchemaBtn: "\u7C98\u8D34 JSON",
-    gqlPasteSchemaPlaceholder: "\u7C98\u8D34 GraphQL Introspection \u54CD\u5E94 JSON\uFF08\u542B data.__schema \u6216 __schema\uFF09\u2026",
-    gqlParseSchemaBtn: "\u89E3\u6790 Schema",
-    gqlClearSchemaBtn: "\u6E05\u7A7A Schema",
-    gqlExplorerEmpty: "\u70B9\u51FB\u201C\u62C9\u53D6 Schema\u201D\u5411\u5F53\u524D GraphQL \u63A5\u53E3\u83B7\u53D6\u6587\u6863\uFF0C\u6216\u7C98\u8D34 Introspection JSON\u3002",
-    gqlExplorerSearchPlaceholder: "\u641C\u7D22 Query\u3001Mutation\u3001\u7C7B\u578B\u6216\u5B57\u6BB5\u2026",
-    gqlClearSearch: "\u6E05\u7A7A\u641C\u7D22",
-    gqlExplorerTabQueries: "Queries",
-    gqlExplorerTabMutations: "Mutations",
-    gqlExplorerTabSubscriptions: "Subscriptions",
-    gqlExplorerTabTypes: "Types",
-    gqlExplorerNoMatches: "\u672A\u627E\u5230\u5339\u914D\u7684 Operation\u3001\u7C7B\u578B\u6216\u5B57\u6BB5\u3002",
-    gqlExplorerNoItems: "\u5F53\u524D\u5206\u7C7B\u4E0B\u6682\u65E0\u6761\u76EE\u3002",
-    gqlExplorerSelectHint: "\u9009\u62E9\u5DE6\u4FA7\u4EFB\u610F Operation \u6216\u7C7B\u578B\u4EE5\u67E5\u770B\u53C2\u6570\u3001\u5B57\u6BB5\u8BE6\u60C5\u5E76\u4E00\u952E\u751F\u6210\u67E5\u8BE2\u3002",
-    gqlBackBtn: "\u8FD4\u56DE",
-    gqlGenerateOpBtn: "\u751F\u6210\u67E5\u8BE2\u4E0E\u53D8\u91CF",
-    gqlInsertFieldBtn: "\u63D2\u5165\u5B57\u6BB5",
-    gqlDeprecated: "\u5DF2\u5E9F\u5F03",
-    gqlArgumentsTitle: "\u53C2\u6570 (Arguments)",
-    gqlImplementsTitle: "\u5B9E\u73B0\u63A5\u53E3 (Implements)",
-    gqlPossibleTypesTitle: "\u53EF\u80FD\u7C7B\u578B (Possible Types)",
-    gqlFieldsTitle: "\u5B57\u6BB5 (Fields)",
-    gqlInputFieldsTitle: "\u8F93\u5165\u5B57\u6BB5 (Input Fields)",
-    gqlEnumValuesTitle: "\u679A\u4E3E\u503C (Enum Values)",
-    quickSearchHint: "\u641C\u7D22\u63A5\u53E3\u2026",
-    subViewDebug: "\u8C03\u8BD5",
-    subViewDoc: "\u6587\u6863\u9884\u89C8",
-    subViewMock: "Mock",
-    bottomModeDoc: "\u6587\u6863\u6A21\u5F0F",
-    bottomModeDebug: "\u8C03\u8BD5\u6A21\u5F0F",
-    cookieManager: "Cookie",
-    cookieManagerComingSoon: "\u5168\u5C40 Cookie \u7BA1\u7406\u5668\u5C06\u5728\u4E0B\u4E2A\u8FED\u4EE3\u63A8\u51FA\uFF1B\u53EF\u5728\u54CD\u5E94\u9762\u677F\u300CCookie\u300D\u5B50\u6807\u7B7E\u67E5\u770B\u672C\u6B21 Set-Cookie\u3002",
-    endpointMockTitle: "\u672C\u5730 Mock \u9884\u89C8",
-    endpointMockNotRunning: "\u672C\u5730 Mock \u670D\u52A1\u5C1A\u672A\u542F\u52A8\uFF0C\u542F\u52A8\u540E\u53EF\u76F4\u63A5\u5411\u4E0B\u65B9\u5730\u5740\u53D1\u8D77\u8BF7\u6C42\u83B7\u53D6\u81EA\u52A8\u751F\u6210\u7684\u793A\u4F8B\u54CD\u5E94\u3002",
-    endpointMockTestBtn: "\u5728\u8C03\u8BD5\u4E2D\u8BF7\u6C42 Mock",
-    endpointMockPreviewLabel: "\u9884\u671F Mock \u54CD\u5E94\u793A\u4F8B",
-    baseUrlChipTooltip: "\u70B9\u51FB\u5207\u6362\u670D\u52A1\u5730\u5740\u6216\u89E3\u9664\u524D\u7F6E URL \u7ED1\u5B9A",
-    baseUrlPopoverTitle: "\u524D\u7F6E\u670D\u52A1\u5730\u5740 (Base URL)",
-    baseUrlEnvOption: "\u5F53\u524D\u73AF\u5883",
-    baseUrlDetach: "\u89E3\u9664\u7ED1\u5B9A\uFF08\u7F16\u8F91\u5B8C\u6574 URL\uFF09",
-    baseUrlBindEnv: "\u7ED1\u5B9A\u5F53\u524D\u73AF\u5883 Base URL",
-    baseUrlNoServers: "\u672A\u914D\u7F6E\u73AF\u5883 Base URL \u6216\u96C6\u5408 Server\u3002",
-    urlPathPlaceholder: "/v1/users/{id} \u6216\u7C98\u8D34\u5B8C\u6574 URL",
-    sendMenuAria: "\u66F4\u591A\u53D1\u9001\u9009\u9879",
-    paramColName: "\u53C2\u6570\u540D",
-    paramColValue: "\u53C2\u6570\u503C",
-    paramColType: "\u7C7B\u578B",
-    paramColDesc: "\u8BF4\u660E",
-    paramGhostKeyPlaceholder: "\u6DFB\u52A0\u53C2\u6570",
-    paramGhostHeaderPlaceholder: "\u6DFB\u52A0\u8BF7\u6C42\u5934",
-    paramDescPlaceholder: "\u8BF4\u660E\uFF08\u53EF\u9009\uFF09",
-    wandTooltip: "\u63D2\u5165\u52A8\u6001\u53D8\u91CF\u6216\u73AF\u5883\u53D8\u91CF",
-    wandBuiltins: "\u5185\u7F6E\u52A8\u6001\u503C",
-    wandEnvVars: "\u5F53\u524D\u73AF\u5883\u53D8\u91CF",
-    wandNoEnvVars: "\u5F53\u524D\u73AF\u5883\u6682\u65E0\u53D8\u91CF",
-    sidebarFilterBtn: "\u7B5B\u9009\u63A5\u53E3",
-    sidebarFilterMethod: "\u8BF7\u6C42\u65B9\u6CD5",
-    sidebarFilterAll: "\u5168\u90E8",
-    sidebarFilterDeprecated: "\u63A5\u53E3\u72B6\u6001",
-    sidebarFilterDepAll: "\u5168\u90E8",
-    sidebarFilterDepOnly: "\u4EC5\u5DF2\u5F03\u7528",
-    sidebarFilterDepHide: "\u9690\u85CF\u5DF2\u5F03\u7528",
-    sidebarFilterReset: "\u91CD\u7F6E\u7B5B\u9009",
-    createMenuHttp: "\u65B0\u5EFA HTTP \u63A5\u53E3",
-    createMenuGraphql: "\u65B0\u5EFA GraphQL \u63A5\u53E3",
-    createMenuWs: "\u6253\u5F00 WebSocket \u8C03\u8BD5",
-    createMenuSse: "\u6253\u5F00 SSE \u6D41\u5F0F\u8C03\u8BD5",
-    createMenuFolder: "\u65B0\u5EFA\u76EE\u5F55",
-    createMenuCollection: "\u65B0\u5EFA\u96C6\u5408",
-    newFolderPrompt: "\u8F93\u5165\u76EE\u5F55\u540D\u79F0\uFF0C\u56DE\u8F66\u786E\u8BA4\u2026",
-    newCollectionPrompt: "\u8F93\u5165\u96C6\u5408\u540D\u79F0\uFF0C\u56DE\u8F66\u786E\u8BA4\u2026",
-    respHeaderTitle: "\u8FD4\u56DE\u54CD\u5E94",
-    respValidateToggle: "\u6821\u9A8C\u54CD\u5E94",
-    respExpectedStatusLabel: "\u76EE\u6807\u54CD\u5E94\u5951\u7EA6",
-    respStatusAuto: "\u81EA\u52A8\u5339\u914D",
-    respActualRequest: "\u5B9E\u9645\u8BF7\u6C42",
-    actualReqUrl: "\u8BF7\u6C42\u5730\u5740",
-    actualReqHeaders: "\u5B9E\u9645\u8BF7\u6C42\u5934\uFF08\u5DF2\u8131\u654F\uFF09",
-    actualReqCookies: "\u53D1\u9001\u7684 Cookie\uFF08\u503C\u5DF2\u8131\u654F\uFF09",
-    actualReqBody: "\u5B9E\u9645\u8BF7\u6C42\u4F53\uFF08\u5DF2\u8131\u654F\uFF09",
-    actualReqEmpty: "\u53D1\u9001\u8BF7\u6C42\u540E\u5C06\u5728\u6B64\u5C55\u793A\u7ECF\u6A21\u677F\u66FF\u6362\u4E0E\u8131\u654F\u540E\u7684\u6700\u7EC8\u51FA\u7AD9\u8BF7\u6C42\u3002",
-    actualReqTruncated: "\u8BF7\u6C42\u4F53\u5DF2\u6309 64 KB \u5B89\u5168\u4E0A\u9650\u622A\u65AD",
-    cookiesTab: "Cookies",
-    preRequestTab: "\u524D\u7F6E\u64CD\u4F5C",
-    settingsTab: "\u8BBE\u7F6E",
-    cookieManagerTitle: "Cookie \u7BA1\u7406\u5668",
-    cookieManagerHint: "\u81EA\u52A8\u4FDD\u5B58\u54CD\u5E94\u4E2D\u7684 Set-Cookie\uFF0C\u5E76\u6309\u57DF\u540D\u4E0E\u8DEF\u5F84\u5339\u914D\u9644\u52A0\u5230\u540E\u7EED\u8BF7\u6C42\uFF08\u5386\u53F2\u4E0E\u5B9E\u9645\u8BF7\u6C42\u4E2D\u81EA\u52A8\u8131\u654F\uFF09\u3002",
-    cookieJarMatching: "\u5F53\u524D URL \u81EA\u52A8\u5339\u914D\u7684 Cookie Jar",
-    cookieJarEmpty: "\u6682\u65E0\u5DF2\u4FDD\u5B58\u7684 Cookie",
-    cookieJarNoMatch: "\u5F53\u524D\u8BF7\u6C42 URL \u6682\u65E0\u5339\u914D\u7684 Cookie Jar \u6761\u76EE",
-    cookiePerRequest: "\u5F53\u524D\u63A5\u53E3\u81EA\u5B9A\u4E49 Cookies\uFF08\u4F18\u5148\u8986\u76D6\u540C\u540D Jar Cookie\uFF09",
-    cookieOpenManager: "\u7BA1\u7406\u5168\u5C40 Cookie Jar",
-    cookieAdd: "\u65B0\u589E Cookie",
-    cookieDomain: "\u57DF\u540D (Domain)",
-    cookieName: "\u540D\u79F0",
-    cookieValue: "\u503C",
-    cookieClearAll: "\u6E05\u7A7A\u5168\u90E8",
-    cookieClearDomain: "\u6E05\u7A7A\u8BE5\u57DF\u540D",
-    cookieSearchPlaceholder: "\u6309\u57DF\u540D\u6216\u540D\u79F0\u7B5B\u9009 Cookie\u2026",
-    cookieRevealValue: "\u663E\u793A/\u9690\u85CF Cookie \u503C",
-    preReqTitle: "\u524D\u7F6E\u64CD\u4F5C\u7BA1\u9053\uFF08\u8BF7\u6C42\u53D1\u9001\u524D\u6309\u987A\u5E8F\u6267\u884C\uFF0C\u65E0 eval \u6C99\u7BB1\u98CE\u9669\uFF09",
-    preReqEmpty: "\u6682\u65E0\u524D\u7F6E\u64CD\u4F5C\u3002\u53EF\u6DFB\u52A0\u8BBE\u7F6E\u53D8\u91CF\u3001\u7B49\u5F85\u5EF6\u8FDF\u6216\u8C03\u7528\u524D\u7F6E\u63A5\u53E3\uFF08\u5982\u5148\u767B\u5F55\u83B7\u53D6 Token\uFF09\u3002",
-    preReqAddSetVar: "+ \u8BBE\u7F6E\u53D8\u91CF",
-    preReqAddWait: "+ \u7B49\u5F85\u5EF6\u8FDF",
-    preReqAddRunEndpoint: "+ \u8C03\u7528\u524D\u7F6E\u63A5\u53E3",
-    preReqSetVarLabel: "\u8BBE\u7F6E\u73AF\u5883\u53D8\u91CF",
-    preReqWaitLabel: "\u7B49\u5F85\u5EF6\u8FDF (ms)",
-    preReqRunEndpointLabel: "\u8C03\u7528\u524D\u7F6E\u63A5\u53E3",
-    preReqVarNamePlaceholder: "\u76EE\u6807\u53D8\u91CF\u540D\uFF0C\u5982 authToken",
-    preReqVarValuePlaceholder: "\u53D8\u91CF\u503C\uFF0C\u652F\u6301 {{var}} \u6216 {{$uuid}}",
-    preReqSecretFlag: "\u52A0\u5BC6 Secret",
-    preReqSelectEndpoint: "\u9009\u62E9\u8981\u9884\u5148\u6267\u884C\u7684\u63A5\u53E3\u2026",
-    preReqResultsTitle: "\u524D\u7F6E\u64CD\u4F5C\u6267\u884C\u8BB0\u5F55",
-    settingsTitle: "\u5355\u63A5\u53E3\u8BF7\u6C42\u8BBE\u7F6E",
-    settingsTimeout: "\u8BF7\u6C42\u8D85\u65F6\u65F6\u95F4 (ms)",
-    settingsTimeoutHint: "\u8303\u56F4 500 \u2013 9000 ms\uFF0C\u7559\u7A7A\u4F7F\u7528\u9ED8\u8BA4 8500 ms\u3002",
-    settingsFollowRedirects: "\u81EA\u52A8\u8DDF\u968F 3xx \u91CD\u5B9A\u5411",
-    settingsFollowRedirectsHint: "\u5173\u95ED\u540E\u76F4\u63A5\u8FD4\u56DE 301/302/307/308 \u54CD\u5E94\u53CA Location \u5934\u3002",
-    settingsMaxRedirects: "\u6700\u5927\u91CD\u5B9A\u5411\u8DF3\u6570",
-    settingsEncodePath: "\u81EA\u52A8 URL \u7F16\u7801 Path \u53C2\u6570",
-    settingsEncodePathHint: "\u9ED8\u8BA4\u5F00\u542F\uFF08encodeURIComponent\uFF09\uFF1B\u82E5\u8DEF\u5F84\u53C2\u6570\u9700\u4FDD\u7559\u659C\u6760\u53EF\u5173\u95ED\u3002",
-    settingsUseCookieJar: "\u542F\u7528\u5168\u5C40 Cookie Jar \u81EA\u52A8\u8BFB\u5199",
-    settingsUseCookieJarHint: "\u53D1\u9001\u65F6\u81EA\u52A8\u9644\u52A0\u5339\u914D\u7684 Cookie\uFF0C\u6536\u5230\u54CD\u5E94\u65F6\u81EA\u52A8\u4FDD\u5B58 Set-Cookie\u3002",
-    settingsSslNote: "TLS / SSL \u6821\u9A8C\u7531 Node \u8FD0\u884C\u65F6\u4E25\u683C\u6267\u884C\uFF1B\u672C\u5730\u5F00\u53D1\u73AF\u5883\u53EF\u901A\u8FC7 127.0.0.1 HTTP \u8C03\u8BD5\u3002",
-    extractToSpec: "\u63D0\u53D6\u4E3A\u54CD\u5E94\u5B9A\u4E49",
-    extractToSpecTitle: "\u4ECE\u5F53\u524D JSON \u54CD\u5E94\u81EA\u52A8\u63A8\u65AD OpenAPI Schema \u5E76\u4FDD\u5B58\u793A\u4F8B\u5230\u63A5\u53E3\u6587\u6863",
-    extractToSpecDone: "\u5DF2\u63D0\u53D6\u54CD\u5E94 Schema \u4E0E\u793A\u4F8B\u81F3\u6587\u6863 ({status})",
-    jsonSearchPlaceholder: "\u641C\u7D22\u952E\u540D\u6216\u503C\u2026",
-    jsonExpandAll: "\u5168\u90E8\u5C55\u5F00",
-    jsonCollapseAll: "\u5168\u90E8\u6298\u53E0",
-    jsonNoMatches: "\u65E0\u5339\u914D\u9879",
-    jsonRawToggle: "Raw",
-    jsonPrettyToggle: "Pretty",
-    tryItChipQuery: "+ Query",
-    tryItChipHeader: "+ Header",
-    tryItChipCookie: "+ Cookie",
-    tryItChipBody: "+ Body",
-    docFlatRequired: "\u5FC5\u9700",
-    splitResetTooltip: "\u62D6\u62FD\u8C03\u6574\u9762\u677F\u6BD4\u4F8B\uFF0C\u53CC\u51FB\u91CD\u7F6E\u4E3A 50/50",
-    preReqToggleStep: "\u542F\u7528/\u505C\u7528\u6B65\u9AA4",
-    preReqMoveUp: "\u4E0A\u79FB\u6B65\u9AA4",
-    preReqMoveDown: "\u4E0B\u79FB\u6B65\u9AA4",
-    preReqDeleteStep: "\u5220\u9664\u6B65\u9AA4",
-    cookieToggleEnabled: "\u542F\u7528/\u505C\u7528 Cookie",
-    jsonTruncatedNotice: "\u54CD\u5E94\u4F53\u8FC7\u5927\uFF0C\u5DF2\u5728 2500 \u884C\u5904\u622A\u65AD\u5C55\u793A\uFF1B\u8BF7\u6298\u53E0\u8282\u70B9\u6216\u5207\u6362\u81F3 Raw \u89C6\u56FE\u67E5\u770B\u5B8C\u6574\u5185\u5BB9\u3002",
-    subViewDesign: "\u8BBE\u8BA1",
-    designBasicInfo: "\u57FA\u7840\u4FE1\u606F",
-    designEndpointName: "\u63A5\u53E3\u540D\u79F0",
-    designEndpointDesc: "\u63A5\u53E3\u8BF4\u660E",
-    designTags: "\u6807\u7B7E",
-    designTagsPlaceholder: "\u8F93\u5165\u6807\u7B7E\u6309\u56DE\u8F66\u6DFB\u52A0\u2026",
-    designDeprecated: "\u5DF2\u5F03\u7528 (Deprecated)",
-    designParamsTitle: "\u8BF7\u6C42\u53C2\u6570\u5B9A\u4E49",
-    designSyncFromDebug: "\u4ECE\u8C03\u8BD5\u53C2\u6570\u540C\u6B65",
-    designAddParam: "\u65B0\u589E\u53C2\u6570",
-    designRequestSchema: "\u8BF7\u6C42\u4F53 Schema \u5B9A\u4E49",
-    designResponsesTitle: "\u8FD4\u56DE\u54CD\u5E94\u5B9A\u4E49",
-    designAddStatus: "\u65B0\u589E\u72B6\u6001\u7801",
-    designVisualMode: "\u53EF\u89C6\u5316",
-    designRawJsonMode: "JSON Schema",
-    designApplyJson: "\u5E94\u7528 JSON Schema",
-    designInvalidJson: "JSON Schema \u683C\u5F0F\u65E0\u6548\uFF0C\u8BF7\u68C0\u67E5\u8BED\u6CD5\u3002",
-    designFieldName: "\u5B57\u6BB5\u540D",
-    designFieldType: "\u7C7B\u578B",
-    designFieldReq: "\u5FC5\u9700",
-    designFieldNull: "\u53EF\u7A7A",
-    designFieldFormat: "\u683C\u5F0F",
-    designFieldRules: "\u6821\u9A8C\u89C4\u5219",
-    designFieldDesc: "\u8BF4\u660E",
-    designAddField: "\u6DFB\u52A0\u5B57\u6BB5",
-    designAddChild: "\u6DFB\u52A0\u5B50\u5B57\u6BB5",
-    designStrictProps: "\u7981\u6B62\u672A\u58F0\u660E\u7684\u9644\u52A0\u5B57\u6BB5 (additionalProperties: false)",
-    designStatusDescPlaceholder: "\u54CD\u5E94\u63CF\u8FF0\uFF0C\u5982 \u6210\u529F / \u53C2\u6570\u9519\u8BEF",
-    designSaveBtn: "\u4FDD\u5B58\u8BBE\u8BA1",
-    designSavedToast: "\u63A5\u53E3\u8BBE\u8BA1\u5DF2\u4FDD\u5B58\u5E76\u540C\u6B65\u81F3\u6587\u6863\u4E0E\u6821\u9A8C\u5668",
-    saveMenuAria: "\u66F4\u591A\u4FDD\u5B58\u9009\u9879",
-    saveEndpointAction: "\u4FDD\u5B58\u63A5\u53E3",
-    saveUpdateCaseAction: "\u66F4\u65B0\u5F53\u524D\u7528\u4F8B",
-    saveAsCaseAction: "\u4FDD\u5B58\u4E3A\u7528\u4F8B\u2026",
-    saveAsCaseTitle: "\u4FDD\u5B58\u4E3A\u6D4B\u8BD5\u7528\u4F8B",
-    saveAsCasePlaceholder: "\u8F93\u5165\u7528\u4F8B\u540D\u79F0\uFF0C\u5982 \u6B63\u5E38\u54CD\u5E94 / \u7F3A\u5C11\u5FC5\u586B\u53C2\u6570\u2026",
-    saveAsCaseConfirm: "\u4FDD\u5B58\u7528\u4F8B",
-    saveAsCaseToast: "\u5DF2\u4FDD\u5B58\u7528\u4F8B",
-    caseBannerLabel: "\u5F53\u524D\u7528\u4F8B",
-    caseExitBtn: "\u8FD4\u56DE\u57FA\u7840\u63A5\u53E3",
-    caseDeleteAria: "\u5220\u9664\u7528\u4F8B",
-    caseDeletedToast: "\u5DF2\u5220\u9664\u7528\u4F8B",
-    settingsStrictAdditional: "\u4E25\u683C\u6821\u9A8C\u54CD\u5E94\u9644\u52A0\u5B57\u6BB5",
-    settingsStrictAdditionalHint: "\u5F00\u542F\u540E\uFF0C\u54CD\u5E94 JSON \u51FA\u73B0 Schema \u672A\u58F0\u660E\u7684\u591A\u4F59\u5B57\u6BB5\u65F6\u5C06\u62A5\u9519\u3002",
-    delete: "\u5220\u9664",
-    cancel: "\u53D6\u6D88",
-    sidebarSchemasTab: "\u6570\u636E\u6A21\u578B",
-    createNewSchemaMenu: "\u65B0\u5EFA\u6570\u636E\u6A21\u578B",
-    schemaNamePlaceholder: "\u6A21\u578B\u540D\u79F0\uFF0C\u4F8B\u5982 User / OrderDTO\u2026",
-    schemaFolderPlaceholder: "\u5206\u7EC4\u76EE\u5F55\uFF08\u53EF\u9009\uFF09\uFF0C\u4F8B\u5982 User/DTO",
-    schemaDescPlaceholder: "\u6A21\u578B\u8BF4\u660E\uFF08\u53EF\u9009\uFF09",
-    schemaSearchPlaceholder: "\u641C\u7D22\u6570\u636E\u6A21\u578B\u2026",
-    schemaEmptyTitle: "\u5F53\u524D\u96C6\u5408\u6682\u65E0\u6570\u636E\u6A21\u578B",
-    schemaEmptyHint: "\u53EF\u70B9\u51FB\u300C+ \u65B0\u5EFA\u6570\u636E\u6A21\u578B\u300D\uFF0C\u6216\u5BFC\u5165 OpenAPI / Swagger \u81EA\u52A8\u63D0\u53D6 components.schemas\u3002",
-    schemaModeVisual: "\u53EF\u89C6\u5316\u8BBE\u8BA1",
-    schemaModeSource: "JSON Schema \u6E90\u7801",
-    schemaModeMock: "Mock \u9884\u89C8",
-    schemaGenerateBtn: "\u4ECE JSON / Schema \u751F\u6210",
-    schemaCodegenBtn: "\u751F\u6210\u4EE3\u7801",
-    schemaUsagesLabel: "\u5F15\u7528",
-    schemaNoUsages: "\u6682\u65E0\u63A5\u53E3\u6216\u5176\u4ED6\u6A21\u578B\u5F15\u7528\u6B64\u6A21\u578B",
-    schemaRefPickPlaceholder: "\u9009\u62E9\u8981\u5F15\u7528\u7684\u6570\u636E\u6A21\u578B\u2026",
-    schemaJumpToModel: "\u8DF3\u8F6C\u5230\u539F\u6A21\u578B",
-    schemaUnlinkRef: "\u89E3\u9664\u5173\u8054",
-    schemaDuplicateBtn: "\u590D\u5236\u6A21\u578B",
-    schemaGenerateTitle: "\u4ECE JSON / JSON Schema \u667A\u80FD\u751F\u6210",
-    schemaGenerateHint: "\u7C98\u8D34 JSON \u793A\u4F8B\uFF08\u652F\u6301 // \u6CE8\u91CA\u81EA\u52A8\u8F6C\u4E3A\u5B57\u6BB5\u8BF4\u660E\uFF09\u6216\u5B8C\u6574 JSON Schema\u3002",
-    schemaSmartMergeLabel: "\u667A\u80FD\u5408\u5E76\uFF08\u4FDD\u7559\u5F53\u524D\u6A21\u578B\u5DF2\u6709\u7684\u5B57\u6BB5\u8BF4\u660E\u3001\u793A\u4F8B\u4E0E\u6821\u9A8C\u89C4\u5219\uFF09",
-    schemaGenerateApply: "\u751F\u6210\u5E76\u5E94\u7528",
-    schemaCodegenTitle: "\u751F\u6210\u6570\u636E\u7ED3\u6784\u4EE3\u7801",
-    schemaCopyCode: "\u590D\u5236\u4EE3\u7801",
-    schemaMockRefresh: "\u91CD\u65B0\u751F\u6210\u793A\u4F8B",
-    schemaInvalidJson: "JSON \u683C\u5F0F\u9519\u8BEF\uFF0C\u8BF7\u68C0\u67E5\u8BED\u6CD5\u3002",
-    schemaRootRefBanner: "\u5F53\u524D\u8282\u70B9\u5F15\u7528\u6570\u636E\u6A21\u578B",
-    authType: "\u8BA4\u8BC1\u65B9\u5F0F",
-    authNone: "\u65E0\u8BA4\u8BC1 (None)",
-    authBearer: "Bearer Token",
-    authBasic: "Basic Auth",
-    authApiKey: "API Key",
-    bearerToken: "Token",
-    username: "\u7528\u6237\u540D",
-    password: "\u5BC6\u7801",
-    keyName: "Key \u540D\u79F0",
-    keyValue: "Key \u503C",
-    addTo: "\u6DFB\u52A0\u5230",
-    authInherit: "\u7EE7\u627F\u7236\u7EA7",
-    authInheritSummary: "\u5F53\u524D\u751F\u6548\u8BA4\u8BC1",
-    authInheritNone: "\u7236\u7EA7\u672A\u914D\u7F6E\u8BA4\u8BC1\uFF08\u5F53\u524D\u65E0\u9274\u6743\uFF09",
-    authOAuth2: "OAuth 2.0",
-    oauth2GrantType: "\u6388\u6743\u6A21\u5F0F",
-    oauth2GrantClientCredentials: "Client Credentials\uFF08\u5BA2\u6237\u7AEF\u51ED\u636E\uFF09",
-    oauth2GrantAuthCode: "Authorization Code + PKCE",
-    oauth2TokenUrl: "Token URL",
-    oauth2AuthUrl: "Authorization URL",
-    oauth2ClientId: "Client ID",
-    oauth2ClientSecret: "Client Secret",
-    oauth2Scope: "Scope\uFF08\u53EF\u9009\uFF09",
-    oauth2RedirectUri: "Redirect URI\uFF08\u7559\u7A7A\u81EA\u52A8\u76D1\u542C 127.0.0.1\uFF09",
-    oauth2UsePkce: "\u542F\u7528 PKCE (S256)",
-    oauth2TokenPrefix: "Header \u524D\u7F00",
-    oauth2FetchToken: "\u83B7\u53D6 Token",
-    oauth2RefreshToken: "\u5237\u65B0 Token",
-    oauth2StartPkce: "\u751F\u6210\u6388\u6743\u94FE\u63A5",
-    oauth2CopyAuthUrl: "\u590D\u5236\u6388\u6743\u94FE\u63A5",
-    oauth2OpenAuthUrl: "\u6D4F\u89C8\u5668\u6253\u5F00",
-    oauth2PasteCodePlaceholder: "\u7C98\u8D34\u6388\u6743\u7801 code \u6216\u5B8C\u6574\u56DE\u8C03 URL\u2026",
-    oauth2ExchangeCode: "\u6362\u53D6 Token",
-    oauth2ClearToken: "\u6E05\u9664 Token",
-    oauth2TokenActive: "Token \u5DF2\u5C31\u7EEA",
-    oauth2TokenExpired: "Token \u5DF2\u8FC7\u671F\uFF08\u53D1\u9001\u65F6\u81EA\u52A8\u5237\u65B0\uFF09",
-    oauth2TokenMissing: "\u5C1A\u672A\u83B7\u53D6 Token",
-    oauth2WaitingCallback: "\u6B63\u5728\u76D1\u542C\u672C\u5730\u56DE\u8C03\uFF0C\u4E5F\u53EF\u624B\u52A8\u7C98\u8D34\u56DE\u8C03\u7801\u2026",
-    scopeDefaultsTitleCollection: "\u96C6\u5408\u9ED8\u8BA4\u7EE7\u627F\u914D\u7F6E",
-    scopeDefaultsTitleFolder: "\u76EE\u5F55\u9ED8\u8BA4\u7EE7\u627F\u914D\u7F6E",
-    scopeDefaultsHint: "\u5B50\u76EE\u5F55\u4E0E\u63A5\u53E3\u53EF\u81EA\u52A8\u7EE7\u627F\u6B64\u5904\u7684\u8BA4\u8BC1\u3001\u516C\u5171\u8BF7\u6C42\u5934\u3001Query \u53C2\u6570\u4E0E Cookie\uFF1B\u5355\u63A5\u53E3\u53EF\u6309\u9700\u8986\u76D6\u6216\u7981\u7528\u3002",
-    scopeDefaultsBtn: "\u9ED8\u8BA4\u914D\u7F6E / \u5168\u5C40\u53C2\u6570",
-    inheritedRowsHeading: "\u7EE7\u627F\u81EA\u96C6\u5408/\u76EE\u5F55",
-    inheritedFromCollection: "\u96C6\u5408",
-    inheritedFromFolder: "\u76EE\u5F55",
-    inheritedOverridden: "\u5DF2\u88AB\u672C\u63A5\u53E3\u8986\u76D6",
-    inheritedOverrideBtn: "\u8986\u76D6",
-    formDataAddField: "\u6DFB\u52A0\u5B57\u6BB5",
-    formDataTypeText: "Text",
-    formDataTypeFile: "File",
-    formDataPickFile: "\u9009\u62E9\u6587\u4EF6",
-    formDataReplaceFile: "\u66F4\u6362\u6587\u4EF6",
-    formDataClearFile: "\u6E05\u9664",
-    formDataNoFile: "\u672A\u9009\u62E9\u6587\u4EF6",
-    formDataSizeLimitError: "\u5355\u4E2A\u6587\u4EF6\u4E0D\u80FD\u8D85\u8FC7 10 MB",
-    binaryPickPrompt: "\u9009\u62E9\u4EFB\u610F\u672C\u5730\u4E8C\u8FDB\u5236\u6587\u4EF6\u4F5C\u4E3A\u8BF7\u6C42\u4F53\uFF08\u6700\u5927 10 MB\uFF09",
-    binaryPreviewTitle: "\u4E8C\u8FDB\u5236\u54CD\u5E94\u9884\u89C8",
-    binaryDownloadFile: "\u4E0B\u8F7D\u6587\u4EF6",
-    binaryTruncatedNotice: "\u54CD\u5E94\u4F53\u8D85\u8FC7 2 MB \u9884\u89C8\u4E0A\u9650\uFF0C\u5DF2\u622A\u65AD\u663E\u793A\u3002",
-    searchSchemasPlaceholder: "\u641C\u7D22\u6570\u636E\u6A21\u578B\u540D\u79F0\u6216\u76EE\u5F55\u2026",
-    runnerDatasetBtn: "\u6570\u636E\u96C6\u8FD0\u884C (CSV/JSON)",
-    datasetModalTitle: "\u6570\u636E\u9A71\u52A8\u6279\u91CF\u6D4B\u8BD5 (CSV / JSON)",
-    datasetModalDesc: "\u4E0A\u4F20\u6216\u7C98\u8D34 CSV / JSON \u6570\u7EC4\u6D4B\u8BD5\u6570\u636E\uFF0C\u6BCF\u884C\u5C06\u4EE5\u6700\u9AD8\u4F18\u5148\u7EA7\u8986\u76D6 {{\u53D8\u91CF}} \u6267\u884C\u96C6\u5408\uFF0C\u4E0D\u4FEE\u6539\u5DF2\u4FDD\u5B58\u73AF\u5883\u3002",
-    datasetNameLabel: "\u6570\u636E\u96C6\u540D\u79F0",
-    datasetNamePlaceholder: "\u4F8B\u5982\uFF1A\u7528\u6237\u8FB9\u754C\u6D4B\u8BD5\u7528\u4F8B",
-    datasetUploadBtn: "\u9009\u62E9 CSV / JSON \u6587\u4EF6",
-    datasetPastePlaceholder: "\u7C98\u8D34 CSV\uFF08\u9996\u884C\u4E3A\u8868\u5934\uFF09\u6216 JSON \u5BF9\u8C61\u6570\u7EC4\uFF0C\u4F8B\u5982\uFF1A\nuserId,role\n1001,admin\n1002,guest",
-    datasetPreviewRows: "\u9884\u89C8\u884C\u6570",
-    datasetTruncatedNotice: "\u8D85\u51FA 100 \u884C\u4E0A\u9650\uFF0C\u5DF2\u81EA\u52A8\u622A\u65AD\u81F3\u524D 100 \u884C\u3002",
-    datasetStartRun: "\u5F00\u59CB\u6570\u636E\u9A71\u52A8\u8FD0\u884C",
-    datasetSensitiveNote: "\u5305\u542B token/secret/password/api_key \u7B49\u654F\u611F\u5217\u540D\u7684\u6570\u636E\u5C06\u5728\u62A5\u544A\u4E0E\u5386\u53F2\u4E2D\u81EA\u52A8\u8131\u654F\u3002",
-    mockRulesTitle: "\u9AD8\u7EA7\u671F\u671B\u89C4\u5219\uFF08\u6761\u4EF6\u5339\u914D\u4E0E Faker\uFF09",
-    mockRulesAddBtn: "\u6DFB\u52A0\u671F\u671B\u89C4\u5219",
-    mockRulesEmpty: "\u6682\u65E0\u81EA\u5B9A\u4E49\u671F\u671B\u89C4\u5219\uFF0C\u672A\u547D\u4E2D\u65F6\u81EA\u52A8\u56DE\u9000\u81F3 Schema \u62DF\u771F\u54CD\u5E94\u3002",
-    mockRuleNamePlaceholder: "\u89C4\u5219\u540D\u79F0\uFF08\u5982 401 \u672A\u6388\u6743\u573A\u666F\uFF09",
-    mockRuleStatusLabel: "\u72B6\u6001\u7801",
-    mockRuleDelayLabel: "\u5EF6\u8FDF(ms)",
-    mockRuleConditionsLabel: "\u5339\u914D\u6761\u4EF6\uFF08\u5168\u90E8\u6EE1\u8DB3\u5373\u547D\u4E2D\uFF09",
-    mockRuleAddCondition: "\u6DFB\u52A0\u6761\u4EF6",
-    mockRuleHeadersLabel: "\u81EA\u5B9A\u4E49\u54CD\u5E94\u5934",
-    mockRuleAddHeader: "\u6DFB\u52A0\u54CD\u5E94\u5934",
-    mockRuleBodyLabel: "\u54CD\u5E94\u4F53\u6A21\u677F",
-    mockRuleFakerHint: "\u652F\u6301\u52A8\u6001\u5360\u4F4D\u7B26\uFF1A{{$uuid}}\u3001{{$timestamp}}\u3001{{$isoTimestamp}}\u3001{{$randomInt}}\u3001{{$randomBoolean}}\u3001{{$randomName}}\u3001{{$randomEmail}}\u3001{{$randomCity}}\u3001{{$randomPhone}}\u3002",
-    mockRuleDelete: "\u5220\u9664\u89C4\u5219",
-    specDriftTitle: "\u68C0\u6D4B\u5230\u63A5\u53E3\u8C03\u8BD5\u53C2\u6570\u4E0E\u6587\u6863\u89C4\u8303\u5B58\u5728\u6F02\u79FB",
-    specDriftAdded: "\u8C03\u8BD5\u65B0\u589E",
-    specDriftMissing: "\u7F3A\u5C11\u5FC5\u586B",
-    specDriftRevertBtn: "\u590D\u539F\u4E3A\u6587\u6863",
-    specDriftSyncBtn: "\u540C\u6B65\u5230\u6587\u6863",
-    exportFormatHtmlDoc: "\u79BB\u7EBF HTML \u6587\u6863",
-    exportFormatTsSdk: "TypeScript SDK",
-    respDiff: "\u5BF9\u6BD4",
-    respDiffSelectHistory: "\u9009\u62E9\u5BF9\u6BD4\u7684\u5386\u53F2\u5FEB\u7167",
-    respDiffEmpty: "\u6682\u65E0\u53EF\u5BF9\u6BD4\u7684\u5386\u53F2\u54CD\u5E94\uFF0C\u8BF7\u5148\u53D1\u9001\u4E24\u6B21\u8BF7\u6C42\u540E\u518D\u67E5\u770B\u5DEE\u5F02\u3002",
-    respDiffIdentical: "\u54CD\u5E94\u4F53\u4E0E\u6240\u9009\u5386\u53F2\u5FEB\u7167\u5B8C\u5168\u4E00\u81F4\u3002",
-    respDiffTruncated: "\u54CD\u5E94\u884C\u6570\u8D85\u51FA\u4E0A\u9650\uFF0C\u5DF2\u622A\u65AD\u5BF9\u6BD4\u3002",
-    loadTestAction: "\u5E76\u53D1\u57FA\u51C6\u538B\u6D4B",
-    loadTestModalTitle: "\u8F7B\u91CF\u5E76\u53D1\u57FA\u51C6\u538B\u6D4B",
-    loadTestDesc: "\u5728\u672C\u5730\u5E76\u53D1\u53D1\u9001\u591A\u8F6E\u8BF7\u6C42\uFF08\u4E0A\u9650 200 \u6B21 / 20 \u5E76\u53D1 / 30 \u79D2\uFF0C\u5185\u7F6E SSRF \u6821\u9A8C\u4E14\u4E0D\u6C61\u67D3\u73AF\u5883\u4E0E\u5386\u53F2\uFF09\uFF0C\u5B9E\u65F6\u7EDF\u8BA1 RPS \u4E0E\u5EF6\u8FDF\u5206\u4F4D\u6570\u3002",
-    loadTestTotalLabel: "\u603B\u8BF7\u6C42\u6570",
-    loadTestConcurrencyLabel: "\u5E76\u53D1\u6570",
-    loadTestTimeoutLabel: "\u5355\u6B21\u8D85\u65F6(ms)",
-    loadTestStartBtn: "\u5F00\u59CB\u538B\u6D4B",
-    loadTestRunning: "\u538B\u6D4B\u6267\u884C\u4E2D\u2026",
-    loadTestSuccessRate: "\u6210\u529F\u7387",
-    loadTestStopBtn: "\u505C\u6B62"
-  },
-  en: {
-    appTitle: "API Studio",
-    noEnv: "No Env",
-    manageEnvs: "Manage Environments\u2026",
-    importBtn: "Import",
-    importCurl: "Paste cURL",
-    importSpec: "Import OpenAPI / Swagger / Postman",
-    scanWorkspace: "Scan Workspace OpenAPI",
-    syncApifox: "Sync Apifox Project",
-    splitHorizontal: "Split Horizontal",
-    splitVertical: "Split Vertical",
-    mockOn: "Mock Running",
-    mockOff: "Mock",
-    settings: "Settings",
-    searchPlaceholder: "Filter endpoints or paths\u2026",
-    newBtn: "New",
-    collections: "Collections",
-    history: "History",
-    emptyCollections: 'No collections yet. Click "+ Import" or "+ New" to get started.',
-    emptyHistory: "No request history yet.",
-    send: "Send",
-    sending: "Sending\u2026",
-    save: "Save",
-    format: "Format",
-    generateExample: "Generate Example",
-    tabParams: "Params",
-    tabHeaders: "Headers",
-    tabAuth: "Auth",
-    tabBody: "Body",
-    tabRules: "Extract & Assert",
-    respBody: "Body",
-    respHeaders: "Headers",
-    respAssertions: "Assertions",
-    respSchema: "Schema",
-    askAi: "Ask AI to Debug",
-    copyCurl: "Copy cURL",
-    copied: "Copied",
-    sendFailedToAi: "Send Failures to AI",
-    runFolder: "Run Folder",
-    runCollection: "Run Collection",
-    stopRun: "Stop Run",
-    noResponseYet: 'Click "Send" to execute a request, or hover a collection/folder and click \u25B6 to batch run.',
-    schemaOk: "Schema OK",
-    schemaFail: "Schema Mismatch",
-    diagnosticTitle: "Request anomaly detected",
-    rulesSummaryEmpty: "Extract & Assert: no active rules",
-    envModalTitle: "Environments & Encrypted Secrets",
-    importModalTitle: "Import API Definition",
-    mockModalTitle: "Local Mock Server & CLI Bridge",
-    settingsModalTitle: "API Studio Settings",
-    close: "Close",
-    addVar: "Add Variable",
-    addEnv: "New Environment",
-    secretLabel: "Secret (AES-256-GCM)",
-    startMock: "Start Built-in Mock (127.0.0.1)",
-    stopMock: "Stop Mock",
-    useMockBaseUrl: "Set as Active baseUrl",
-    startScalarMock: "Run @scalar/cli Mock in Terminal (Long-lived)",
-    cliBridgeTitle: "Workspace External CLI Bridge (Bruno / Apifox)",
-    runInTerminal: "Run in Terminal",
-    askAiCliError: "CLI Failed? Ask AI",
-    rescanCli: "Rescan Workspace",
-    apifoxTokenLabel: "Apifox Access Token (AES-256-GCM Encrypted)",
-    apifoxProjectId: "Apifox Project ID",
-    apifoxBranchId: "Branch ID (optional)",
-    apifoxFolderId: "Folder ID (optional)",
-    saveConfig: "Save Config",
-    syncNow: "Sync Apifox Now",
-    languageLabel: "Language",
-    unsavedRequest: "Scratch Request",
-    openStudioTooltip: "Open API Studio",
-    mockStatusTooltip: "API Studio Mock Server running at {url} ({count} routes)",
-    modeDoc: "Doc",
-    modeDebug: "Debug",
-    tryItOut: "Try It Out",
-    openInDebugger: "Full Debug",
-    copyUrl: "Copy URL",
-    deprecatedBadge: "Deprecated",
-    docRequestParams: "Request Parameters",
-    docAuthorization: "Authorization",
-    docPathParams: "Path Parameters",
-    docQueryParams: "Query Parameters",
-    docHeaderParams: "Header Parameters",
-    docCookieParams: "Cookie Parameters",
-    docRequestBody: "Request Body",
-    docResponses: "Responses",
-    docRequired: "Required",
-    docOptional: "Optional",
-    docExample: "Example",
-    docDefault: "Default",
-    docNoParams: "No request parameters declared for this endpoint.",
-    docNoResponses: 'No response schema linked yet. Use "Try It Out" on the right to inspect a live response.',
-    docNoResponseSchema: "No response body schema defined for this status code.",
-    docBearerGuide: "Add header Authorization with value prefixed by Bearer followed by your token",
-    docBasicGuide: "Add header Authorization with HTTP Basic Base64 credentials",
-    docApiKeyGuide: "Pass API Key in {location} parameter {param}",
-    docOAuthGuide: "Add header Authorization using an OAuth 2.0 Bearer Token",
-    docScopes: "Scopes",
-    tryItAuthNone: "No Auth",
-    tryItAddParam: "Add Param",
-    tryItAddHeader: "Add Header",
-    tryItResponseEmpty: 'Click "Send" above to execute a live request.',
-    tryItToggleSecret: "Toggle credential visibility",
-    workspaceModeLabel: "Workspace Mode",
-    docAriaLabel: "API Documentation",
-    tryItUrlLabel: "Try It Out URL",
-    tryItApiKeyLocation: "API Key Location",
-    tryItStoredSecretPlaceholder: "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022 (stored)",
-    tryItEmptyBody: "(empty response body)",
-    tryItRemoveRow: "Remove row",
-    tryItEnableRow: "Enable row",
-    tryItKeyPlaceholder: "Key",
-    tryItHeaderPlaceholder: "Header",
-    tryItValuePlaceholder: "Value",
-    tryItUsernamePlaceholder: "Username",
-    tryItPasswordPlaceholder: "Password",
-    docSendToAi: "MCP / Ask AI",
-    docCopyPage: "Copy Page",
-    docCopyMarkdown: "Copy as Markdown",
-    docCopyOpenApi: "Copy OpenAPI 3.0",
-    docCopyCurl: "Copy cURL",
-    docCopyTs: "Copy TypeScript Types",
-    docSentToAiToast: "Inserted API contract into AI composer",
-    docCopyFailed: "Clipboard copy failed",
-    docInsertFailed: "Cannot insert into chat composer",
-    docResponseFallback: "Response",
-    respCookies: "Cookies",
-    respNoCookies: "No Set-Cookie headers returned.",
-    respDownload: "Download",
-    cookiePath: "Path / Domain",
-    cookieFlags: "Flags",
-    docServerLabel: "Server",
-    docCodeSamples: "Code Samples",
-    docSchemaTab: "Schema",
-    docExampleTab: "Example",
-    docAutoExample: "Auto-generated",
-    tryItCookies: "Cookies",
-    tryItAddCookie: "Add Cookie",
-    tryItCookiePlaceholder: "Cookie name",
-    respPretty: "Pretty",
-    respRaw: "Raw",
-    respViewModeLabel: "Response view format",
-    clearHistory: "Clear",
-    clearSearch: "Clear filter",
-    noMatchingEndpoints: "No matching endpoints",
-    importHub: "API Hub Templates",
-    hubModalTitle: "API Hub Public Templates",
-    hubSearchPlaceholder: "Search templates, providers, or tags\u2026",
-    hubCategoryAll: "All",
-    hubCategoryAi: "AI & LLMs",
-    hubCategoryDevtools: "DevTools",
-    hubCategoryPayments: "Payments",
-    hubCategoryDemo: "Sandboxes",
-    hubCategoryLabel: "Template categories",
-    hubImportOneClick: "Import",
-    hubImporting: "Importing\u2026",
-    hubReimport: "Re-import",
-    hubImportOfficial: "Fetch Official Spec",
-    hubImportingOfficial: "Fetching Official\u2026",
-    hubImportSample: "Offline Sample",
-    hubOfficialBadge: "Official Full Spec",
-    hubOfficialHint: "Fetch full official OpenAPI specs (auto-grouped by tags with local cache) or import offline samples.",
-    hubOfficialFailedTitle: "Failed to fetch official spec",
-    hubFallbackToSample: "Use Offline Sample",
-    hubImportedBadge: "Imported",
-    hubEndpointsUnit: "endpoints",
-    hubNoMatch: "No matching public templates",
-    hubBrowseLink: "Or browse API Hub public templates",
-    importUrlLabel: "Import from Remote URL (OpenAPI / Swagger / Postman)",
-    importUrlPlaceholder: "https://petstore3.swagger.io/api/v3/openapi.json",
-    importUrlBtn: "Fetch & Import",
-    importUrlFetching: "Fetching\u2026",
-    importOrDivider: "Or upload a local file / paste raw spec",
-    exportCollection: "Export Collection",
-    projectSwitcherTitle: "Switch Project / Collection",
-    projectSwitcherEmpty: "No Projects",
-    deleteCollection: "Delete Project",
-    deleteCollectionConfirm: "Delete",
-    deleteCollectionCancel: "Cancel",
-    newProjectBtn: "New Project",
-    emptyActiveCollection: "No endpoints in this project yet",
-    exportModalTitle: "Export API Collection",
-    exportFormatLabel: "Export format",
-    exportFormatOpenApi: "OpenAPI 3.0 JSON",
-    exportFormatPostman: "Postman v2.1 JSON",
-    exportRedactedNotice: "Secrets are automatically redacted: literal tokens, sensitive headers, URL credentials, and body secrets are replaced with ***REDACTED*** while {{variable}} placeholders are preserved.",
-    exportDownloadJson: "Download .json",
-    exportCopyJson: "Copy JSON",
-    exportCollectionEmpty: "Collection not found.",
-    envNamePlaceholder: "Staging / Prod\u2026",
-    envSaveSecret: "Save",
-    envSecretLabel: "Secret",
-    envSecretStoredPlaceholder: "\u2022\u2022\u2022 stored in vault (enter to rotate)",
-    envSecretEnterPlaceholder: "Enter secret value",
-    envDuplicate: "Duplicate",
-    envDelete: "Delete Env",
-    envImportToggle: "Import .env / Postman",
-    envImportPlaceholder: "Paste .env (KEY=VALUE) or Postman Environment JSON\u2026",
-    envImportApply: "Merge Import",
-    envImportSuccess: "Imported environment variables",
-    envExportDotEnv: "Export .env",
-    envExportPostman: "Export Postman JSON",
-    envExported: "Exported redacted environment",
-    runnerFilterAll: "All",
-    runnerFilterPassed: "Passed",
-    runnerFilterFailed: "Failed",
-    runnerRerunAll: "Re-run All",
-    runnerRerunFailed: "Re-run Failed",
-    runnerExportMd: "Export MD",
-    runnerExportJson: "Export JSON",
-    runnerEmptyFilter: "No items match the current filter",
-    runnerOpenEndpoint: "Open endpoint in editor",
-    importPreviewBtn: "Preview Diff & Import",
-    importUrlPreviewBtn: "Fetch & Preview Diff",
-    diffPreviewTitle: "Pre-Merge Diff Preview",
-    diffNewCollection: "New collection",
-    diffMergeInto: "Merging into existing collection",
-    diffPreservedManual: "manual endpoints preserved",
-    diffFilterAll: "All",
-    diffFilterAdded: "Added",
-    diffFilterUpdated: "Updated",
-    diffFilterUnchanged: "Unchanged",
-    diffSelectAll: "Select All",
-    diffDeselectAll: "Clear",
-    diffConfirmMerge: "Confirm Merge",
-    diffBackToEdit: "Back",
-    diffEmptyFilter: "No endpoints match this filter",
-    diffStatusAdded: "Added",
-    diffStatusUpdated: "Updated",
-    diffStatusUnchanged: "Unchanged",
-    diffNoChangesNotice: "All endpoints match the existing collection with no field changes.",
-    gqlQueryLabel: "GraphQL Query / Mutation",
-    gqlVariablesLabel: "Variables (JSON)",
-    gqlOperationNameLabel: "Operation Name",
-    gqlOperationNamePlaceholder: "Operation Name (optional)",
-    gqlIntrospectBtn: "Introspect",
-    gqlIntrospectTooltip: "Insert standard GraphQL Schema Introspection query",
-    gqlFormatVarsBtn: "Format Vars",
-    gqlVariablesObjectError: 'GraphQL variables must be a JSON object (e.g. {"id": "1"}).',
-    gqlVariablesInvalidJson: "Invalid JSON in variables.",
-    wsBtn: "WS",
-    wsModalTitle: "WebSocket Live Debugger",
-    wsUrlLabel: "WebSocket URL",
-    wsUrlPlaceholder: "ws://127.0.0.1:8080/ws or wss://echo.websocket.events",
-    wsConnect: "Connect",
-    wsDisconnect: "Disconnect",
-    wsStatusConnected: "Connected",
-    wsStatusConnecting: "Connecting",
-    wsStatusDisconnected: "Disconnected",
-    wsStatusError: "Error",
-    wsHandshakeOptions: "Handshake Options (Subprotocols / Headers)",
-    wsSubprotocols: "Subprotocols (comma-separated)",
-    wsSubprotocolLabel: "Subprotocol",
-    wsPayloadFormat: "Payload Format",
-    wsFormatJson: "Format JSON",
-    wsSend: "Send",
-    wsMessageInputLabel: "WebSocket Outbound Message",
-    wsMessagePlaceholder: "Enter message payload (Ctrl/Cmd + Enter to send)\u2026",
-    wsTimelineFilterLabel: "Message direction filter",
-    wsFilterAll: "All",
-    wsFilterSent: "Sent",
-    wsFilterReceived: "Received",
-    wsFilterSystem: "System",
-    wsCopyTranscript: "Copy Log",
-    wsClearLog: "Clear",
-    wsCopyFrame: "Copy frame",
-    wsEmptyMessages: "Connect to a WebSocket endpoint to inspect live bidirectional frames.",
-    wsEmptyFiltered: "No frames match the selected direction filter.",
-    wsStatusReconnecting: "Reconnecting",
-    wsCancelReconnect: "Cancel",
-    wsOptionsTitle: "Connection Options (Protocols / Headers / Heartbeat / Reconnect)",
-    wsHeartbeatEnable: "Enable Heartbeat",
-    wsHeartbeatModeLabel: "Heartbeat Mode",
-    wsHeartbeatModePing: "Ping Frame",
-    wsHeartbeatModePayload: "Payload",
-    wsHeartbeatIntervalMs: "Interval (ms)",
-    wsHeartbeatPayloadPlaceholder: '{"type": "ping"}',
-    wsReconnectEnable: "Auto-Reconnect (Exponential Backoff)",
-    wsReconnectMaxAttempts: "Max Retries",
-    wsReconnectInitialDelayMs: "Initial (ms)",
-    wsReconnectMaxDelayMs: "Max (ms)",
-    wsSavedSessionsLabel: "Saved WS Sessions",
-    wsSavedSessionsNone: "Load saved session\u2026",
-    wsSaveSessionBtn: "Save Session",
-    wsSessionNamePlaceholder: "Session name (e.g. Realtime Events)",
-    wsTargetCollectionLabel: "Target Collection",
-    wsConfirmSaveSession: "Save",
-    wsDeleteSession: "Delete selected session",
-    wsSearchPlaceholder: "Filter frames by keyword\u2026",
-    wsExportMd: "Export MD",
-    wsExportJson: "Export JSON",
-    sseBtn: "SSE",
-    sseModalTitle: "SSE Live Stream Debugger (Server-Sent Events)",
-    sseStreamCurrent: "Stream active endpoint as SSE",
-    sseStatusIdle: "Idle",
-    sseStatusConnecting: "Connecting",
-    sseStatusStreaming: "Streaming",
-    sseStatusCompleted: "Completed",
-    sseStatusStopped: "Stopped",
-    sseStatusError: "Error",
-    sseMethodLabel: "SSE HTTP Method",
-    sseUrlLabel: "SSE Endpoint URL",
-    sseUrlPlaceholder: "http://127.0.0.1:8080/v1/chat/completions or any text/event-stream URL",
-    sseConnect: "Stream",
-    sseStop: "Stop",
-    sseRequestConfig: "Headers & Request Body (supports {{var}})",
-    sseAddHeader: "Add Header",
-    sseBodyPlaceholder: '{"model": "gpt-4o-mini", "stream": true, "messages": [{"role": "user", "content": "Hello"}]}',
-    sseMetricsLabel: "SSE Stream Metrics",
-    sseElapsed: "Elapsed",
-    sseEventsCount: "Events",
-    sseSize: "Received",
-    sseViewTabsLabel: "SSE View Tabs",
-    sseTabEvents: "Event Stream",
-    sseTabAiPreview: "AI Preview",
-    sseTabHeaders: "Headers",
-    ssePauseScroll: "Pause Scroll",
-    sseResumeScroll: "Auto Scroll",
-    sseFilterPlaceholder: "Filter by event type, id, or payload text\u2026",
-    sseClearFilter: "Clear filter",
-    sseCopyEvent: "Copy event data",
-    sseEmptyEvents: "Click Stream to connect to an SSE endpoint and inspect live frames & TTFT.",
-    sseEmptyFiltered: "No SSE events match the current filter.",
-    sseAiPreviewEmpty: "Streaming deltas from OpenAI, Anthropic, or Gemini SSE payloads will aggregate here automatically.",
-    sseReasoningBlock: "Reasoning / Thinking",
-    sseAggregatedOutput: "Aggregated Output",
-    sseEmptyHeaders: "Redacted response headers will appear here once connected.",
-    sseInsertedToAi: "Inserted redacted SSE diagnostics into chat composer",
-    gqlSchemaBtn: "Schema Explorer",
-    gqlExplorerTitle: "GraphQL Schema Explorer",
-    gqlFetchSchemaBtn: "Fetch Schema",
-    gqlFetchingSchema: "Fetching\u2026",
-    gqlFetchSchemaTooltip: "Run Introspection against the active endpoint without overwriting your current query",
-    gqlLoadFromResponseBtn: "Load from Response",
-    gqlPasteSchemaBtn: "Paste JSON",
-    gqlPasteSchemaPlaceholder: "Paste a GraphQL Introspection JSON payload ({ data: { __schema } } or { __schema })\u2026",
-    gqlParseSchemaBtn: "Parse Schema",
-    gqlClearSchemaBtn: "Clear Schema",
-    gqlExplorerEmpty: 'Click "Fetch Schema" to introspect the active GraphQL endpoint, or paste an Introspection JSON.',
-    gqlExplorerSearchPlaceholder: "Search Queries, Mutations, Types, or Fields\u2026",
-    gqlClearSearch: "Clear search",
-    gqlExplorerTabQueries: "Queries",
-    gqlExplorerTabMutations: "Mutations",
-    gqlExplorerTabSubscriptions: "Subscriptions",
-    gqlExplorerTabTypes: "Types",
-    gqlExplorerNoMatches: "No matching operations, types, or fields found.",
-    gqlExplorerNoItems: "No items in this category.",
-    gqlExplorerSelectHint: "Select an operation or type on the left to inspect fields and generate queries.",
-    gqlBackBtn: "Back",
-    gqlGenerateOpBtn: "Generate Query & Vars",
-    gqlInsertFieldBtn: "Insert Field",
-    gqlDeprecated: "Deprecated",
-    gqlArgumentsTitle: "Arguments",
-    gqlImplementsTitle: "Implements",
-    gqlPossibleTypesTitle: "Possible Types",
-    gqlFieldsTitle: "Fields",
-    gqlInputFieldsTitle: "Input Fields",
-    gqlEnumValuesTitle: "Enum Values",
-    quickSearchHint: "Quick Search\u2026",
-    subViewDebug: "Debug",
-    subViewDoc: "Doc Preview",
-    subViewMock: "Mock",
-    bottomModeDoc: "Doc Mode",
-    bottomModeDebug: "Debug Mode",
-    cookieManager: "Cookies",
-    cookieManagerComingSoon: "Global Cookie Jar arrives in the next sprint; inspect response Set-Cookie headers in the Cookies tab.",
-    endpointMockTitle: "Local Mock Preview",
-    endpointMockNotRunning: "Local Mock Server is not running yet. Start it to hit the mock URL below with auto-generated schema responses.",
-    endpointMockTestBtn: "Debug against Mock",
-    endpointMockPreviewLabel: "Expected Mock Response Example",
-    baseUrlChipTooltip: "Click to switch server Base URL or detach to edit full URL",
-    baseUrlPopoverTitle: "Base URL Prefix",
-    baseUrlEnvOption: "Active Env",
-    baseUrlDetach: "Detach (edit full URL)",
-    baseUrlBindEnv: "Bind active Env Base URL",
-    baseUrlNoServers: "No environment Base URL or collection servers configured.",
-    urlPathPlaceholder: "/v1/users/{id} or paste full URL",
-    sendMenuAria: "More send actions",
-    paramColName: "Name",
-    paramColValue: "Value",
-    paramColType: "Type",
-    paramColDesc: "Description",
-    paramGhostKeyPlaceholder: "Add param",
-    paramGhostHeaderPlaceholder: "Add header",
-    paramDescPlaceholder: "Description (optional)",
-    wandTooltip: "Insert dynamic value or env variable",
-    wandBuiltins: "Dynamic Values",
-    wandEnvVars: "Active Env Variables",
-    wandNoEnvVars: "No variables in active environment",
-    sidebarFilterBtn: "Filter endpoints",
-    sidebarFilterMethod: "HTTP Method",
-    sidebarFilterAll: "All",
-    sidebarFilterDeprecated: "Status",
-    sidebarFilterDepAll: "All",
-    sidebarFilterDepOnly: "Deprecated only",
-    sidebarFilterDepHide: "Hide deprecated",
-    sidebarFilterReset: "Reset filters",
-    createMenuHttp: "New HTTP Request",
-    createMenuGraphql: "New GraphQL Request",
-    createMenuWs: "Open WebSocket Debugger",
-    createMenuSse: "Open SSE Stream Debugger",
-    createMenuFolder: "New Folder",
-    createMenuCollection: "New Collection",
-    newFolderPrompt: "Folder name, press Enter\u2026",
-    newCollectionPrompt: "Collection name, press Enter\u2026",
-    respHeaderTitle: "Response",
-    respValidateToggle: "Validate",
-    respExpectedStatusLabel: "Expected response schema",
-    respStatusAuto: "Auto",
-    respActualRequest: "Actual Request",
-    actualReqUrl: "Final URL",
-    actualReqHeaders: "Outbound Headers (Redacted)",
-    actualReqCookies: "Outbound Cookies (Redacted)",
-    actualReqBody: "Outbound Body (Redacted)",
-    actualReqEmpty: "Send a request to inspect the resolved, redacted outbound request.",
-    actualReqTruncated: "Outbound body truncated at 64 KB safety cap",
-    cookiesTab: "Cookies",
-    preRequestTab: "Pre-Request",
-    settingsTab: "Settings",
-    cookieManagerTitle: "Cookie Manager",
-    cookieManagerHint: "Automatically persists Set-Cookie responses and attaches domain/path-matched cookies on subsequent requests (always redacted in history & Actual Request).",
-    cookieJarMatching: "Auto-matched Cookie Jar entries for current URL",
-    cookieJarEmpty: "No cookies saved in Cookie Jar yet",
-    cookieJarNoMatch: "No Cookie Jar entries match the current request URL",
-    cookiePerRequest: "Per-request Cookies (overrides matching Cookie Jar names)",
-    cookieOpenManager: "Open Cookie Manager",
-    cookieAdd: "Add Cookie",
-    cookieDomain: "Domain",
-    cookieName: "Name",
-    cookieValue: "Value",
-    cookieClearAll: "Clear All",
-    cookieClearDomain: "Clear Domain",
-    cookieSearchPlaceholder: "Filter cookies by domain or name\u2026",
-    cookieRevealValue: "Show/hide cookie value",
-    preReqTitle: "Pre-Request Pipeline (runs sequentially before sending, sandbox-safe)",
-    preReqEmpty: "No pre-request steps yet. Add Set Variable, Wait Delay, or Run Prerequisite Endpoint (e.g., login to fetch a token).",
-    preReqAddSetVar: "+ Set Variable",
-    preReqAddWait: "+ Wait Delay",
-    preReqAddRunEndpoint: "+ Run Endpoint",
-    preReqSetVarLabel: "Set Variable",
-    preReqWaitLabel: "Wait Delay (ms)",
-    preReqRunEndpointLabel: "Run Prerequisite Endpoint",
-    preReqVarNamePlaceholder: "Variable name, e.g. authToken",
-    preReqVarValuePlaceholder: "Value, supports {{var}} or {{$uuid}}",
-    preReqSecretFlag: "Secret Vault",
-    preReqSelectEndpoint: "Select prerequisite endpoint\u2026",
-    preReqResultsTitle: "Pre-Request Execution Log",
-    settingsTitle: "Per-Request Settings",
-    settingsTimeout: "Request Timeout (ms)",
-    settingsTimeoutHint: "Range 500 \u2013 9000 ms; leave empty for default 8500 ms.",
-    settingsFollowRedirects: "Follow 3xx Redirects",
-    settingsFollowRedirectsHint: "Disable to inspect raw 301/302/307/308 responses and Location headers.",
-    settingsMaxRedirects: "Max Redirect Hops",
-    settingsEncodePath: "URL-Encode Path Parameters",
-    settingsEncodePathHint: "Enabled by default (encodeURIComponent); disable if path segments contain literal slashes.",
-    settingsUseCookieJar: "Use Global Cookie Jar",
-    settingsUseCookieJarHint: "Auto-attach matching cookies on send and auto-save Set-Cookie headers from responses.",
-    settingsSslNote: "TLS/SSL verification is enforced by the Node runtime; use 127.0.0.1 HTTP for local development.",
-    extractToSpec: "Extract to Spec",
-    extractToSpecTitle: "Infer OpenAPI JSON Schema and save example from this JSON response into endpoint docs",
-    extractToSpecDone: "Extracted response schema & example into docs ({status})",
-    jsonSearchPlaceholder: "Search keys or values\u2026",
-    jsonExpandAll: "Expand All",
-    jsonCollapseAll: "Collapse All",
-    jsonNoMatches: "No matches",
-    jsonRawToggle: "Raw",
-    jsonPrettyToggle: "Pretty",
-    tryItChipQuery: "+ Query",
-    tryItChipHeader: "+ Header",
-    tryItChipCookie: "+ Cookie",
-    tryItChipBody: "+ Body",
-    docFlatRequired: "Required",
-    splitResetTooltip: "Drag to resize panes, double-click to reset 50/50",
-    preReqToggleStep: "Toggle step",
-    preReqMoveUp: "Move step up",
-    preReqMoveDown: "Move step down",
-    preReqDeleteStep: "Delete step",
-    cookieToggleEnabled: "Toggle cookie",
-    jsonTruncatedNotice: "Response truncated at 2,500 lines for performance; collapse nodes or switch to Raw view for full content.",
-    subViewDesign: "Design",
-    designBasicInfo: "Basic Info",
-    designEndpointName: "Endpoint Name",
-    designEndpointDesc: "Description",
-    designTags: "Tags",
-    designTagsPlaceholder: "Type tag and press Enter\u2026",
-    designDeprecated: "Deprecated",
-    designParamsTitle: "Request Parameter Contract",
-    designSyncFromDebug: "Sync from Debug",
-    designAddParam: "Add Parameter",
-    designRequestSchema: "Request Body Schema",
-    designResponsesTitle: "Response Definitions",
-    designAddStatus: "Add Status",
-    designVisualMode: "Visual",
-    designRawJsonMode: "JSON Schema",
-    designApplyJson: "Apply JSON Schema",
-    designInvalidJson: "Invalid JSON Schema syntax.",
-    designFieldName: "Field",
-    designFieldType: "Type",
-    designFieldReq: "Req",
-    designFieldNull: "Null",
-    designFieldFormat: "Format",
-    designFieldRules: "Rules",
-    designFieldDesc: "Description",
-    designAddField: "Add Field",
-    designAddChild: "Add Child",
-    designStrictProps: "Disallow undeclared properties (additionalProperties: false)",
-    designStatusDescPlaceholder: "Response description, e.g. OK / Bad Request",
-    designSaveBtn: "Save Design",
-    designSavedToast: "Endpoint design saved & synced to docs and validator",
-    saveMenuAria: "More save options",
-    saveEndpointAction: "Save Endpoint",
-    saveUpdateCaseAction: "Update Active Case",
-    saveAsCaseAction: "Save as Case\u2026",
-    saveAsCaseTitle: "Save as Test Case",
-    saveAsCasePlaceholder: "Case name, e.g. Success / Missing Param\u2026",
-    saveAsCaseConfirm: "Save Case",
-    saveAsCaseToast: "Saved test case",
-    caseBannerLabel: "Active Case",
-    caseExitBtn: "Back to Base Spec",
-    caseDeleteAria: "Delete case",
-    caseDeletedToast: "Deleted test case",
-    settingsStrictAdditional: "Strict Additional Properties",
-    settingsStrictAdditionalHint: "Flag undeclared extra fields in JSON responses even when schema omits additionalProperties: false.",
-    delete: "Delete",
-    cancel: "Cancel",
-    sidebarSchemasTab: "Models",
-    createNewSchemaMenu: "New Data Model",
-    schemaNamePlaceholder: "Model name, e.g. User / OrderDTO\u2026",
-    schemaFolderPlaceholder: "Folder group (optional), e.g. User/DTO",
-    schemaDescPlaceholder: "Model description (optional)",
-    schemaSearchPlaceholder: "Search data models\u2026",
-    schemaEmptyTitle: "No data models in this collection",
-    schemaEmptyHint: "Create a new model or import OpenAPI / Swagger to extract components.schemas.",
-    schemaModeVisual: "Visual Builder",
-    schemaModeSource: "JSON Schema",
-    schemaModeMock: "Mock Preview",
-    schemaGenerateBtn: "Generate from JSON / Schema",
-    schemaCodegenBtn: "Generate Code",
-    schemaUsagesLabel: "Used by",
-    schemaNoUsages: "No endpoints or models reference this model yet",
-    schemaRefPickPlaceholder: "Pick a data model to reference\u2026",
-    schemaJumpToModel: "Jump to model",
-    schemaUnlinkRef: "Unlink ($ref)",
-    schemaDuplicateBtn: "Duplicate model",
-    schemaGenerateTitle: "Smart Generate from JSON / JSON Schema",
-    schemaGenerateHint: "Paste a JSON sample (// comments become field descriptions) or a JSON Schema object.",
-    schemaSmartMergeLabel: "Smart merge (preserve existing descriptions, examples & constraints)",
-    schemaGenerateApply: "Generate & Apply",
-    schemaCodegenTitle: "Generate Model Code",
-    schemaCopyCode: "Copy Code",
-    schemaMockRefresh: "Regenerate Sample",
-    schemaInvalidJson: "Invalid JSON syntax.",
-    schemaRootRefBanner: "Referencing data model",
-    authType: "Auth Type",
-    authNone: "No Auth",
-    authBearer: "Bearer Token",
-    authBasic: "Basic Auth",
-    authApiKey: "API Key",
-    bearerToken: "Token",
-    username: "Username",
-    password: "Password",
-    keyName: "Key Name",
-    keyValue: "Key Value",
-    addTo: "Add To",
-    authInherit: "Inherit from parent",
-    authInheritSummary: "Effective auth",
-    authInheritNone: "No parent auth configured (none)",
-    authOAuth2: "OAuth 2.0",
-    oauth2GrantType: "Grant Type",
-    oauth2GrantClientCredentials: "Client Credentials",
-    oauth2GrantAuthCode: "Authorization Code + PKCE",
-    oauth2TokenUrl: "Token URL",
-    oauth2AuthUrl: "Authorization URL",
-    oauth2ClientId: "Client ID",
-    oauth2ClientSecret: "Client Secret",
-    oauth2Scope: "Scope (optional)",
-    oauth2RedirectUri: "Redirect URI (blank = auto 127.0.0.1 callback)",
-    oauth2UsePkce: "Enable PKCE (S256)",
-    oauth2TokenPrefix: "Header Prefix",
-    oauth2FetchToken: "Fetch Token",
-    oauth2RefreshToken: "Refresh Token",
-    oauth2StartPkce: "Start PKCE Auth",
-    oauth2CopyAuthUrl: "Copy Auth URL",
-    oauth2OpenAuthUrl: "Open URL",
-    oauth2PasteCodePlaceholder: "Paste authorization code or full callback URL\u2026",
-    oauth2ExchangeCode: "Exchange Token",
-    oauth2ClearToken: "Clear Token",
-    oauth2TokenActive: "Token active",
-    oauth2TokenExpired: "Token expired (auto-refreshes on send)",
-    oauth2TokenMissing: "No token fetched yet",
-    oauth2WaitingCallback: "Listening on localhost callback, or paste code/URL manually\u2026",
-    scopeDefaultsTitleCollection: "Collection Defaults & Global Params",
-    scopeDefaultsTitleFolder: "Folder Defaults & Global Params",
-    scopeDefaultsHint: "Child folders and endpoints inherit Auth, Global Headers, Query Params, and Cookies configured here. Individual endpoints can override or disable any row.",
-    scopeDefaultsBtn: "Defaults & Global Params",
-    inheritedRowsHeading: "Inherited from Collection / Folder",
-    inheritedFromCollection: "Collection",
-    inheritedFromFolder: "Folder",
-    inheritedOverridden: "Overridden",
-    inheritedOverrideBtn: "Override",
-    formDataAddField: "Add Field",
-    formDataTypeText: "Text",
-    formDataTypeFile: "File",
-    formDataPickFile: "Choose File",
-    formDataReplaceFile: "Replace File",
-    formDataClearFile: "Clear",
-    formDataNoFile: "No file selected",
-    formDataSizeLimitError: "File size exceeds the 10 MB limit.",
-    binaryPickPrompt: "Choose any local binary file to send as the raw request body (max 10 MB).",
-    binaryPreviewTitle: "Binary Response Preview",
-    binaryDownloadFile: "Download File",
-    binaryTruncatedNotice: "Binary response exceeded the 2 MB inline preview cap and was truncated.",
-    searchSchemasPlaceholder: "Search data models or folders\u2026",
-    runnerDatasetBtn: "Run with Dataset",
-    datasetModalTitle: "Data-Driven Collection Runner (CSV / JSON)",
-    datasetModalDesc: "Upload or paste CSV / JSON rows. Each row overrides {{variables}} with highest precedence without mutating saved environments.",
-    datasetNameLabel: "Dataset Name",
-    datasetNamePlaceholder: "e.g. User Edge Cases",
-    datasetUploadBtn: "Choose CSV / JSON File",
-    datasetPastePlaceholder: "Paste CSV (with header row) or JSON array of objects, e.g.:\nuserId,role\n1001,admin\n1002,guest",
-    datasetPreviewRows: "Parsed rows",
-    datasetTruncatedNotice: "Dataset exceeded the 100-row cap and was truncated to the first 100 rows.",
-    datasetStartRun: "Start Data-Driven Run",
-    datasetSensitiveNote: "Columns with sensitive names (token/secret/password/api_key) are automatically scrubbed from reports and history.",
-    mockRulesTitle: "Advanced Mock Expectations & Faker",
-    mockRulesAddBtn: "Add Expectation",
-    mockRulesEmpty: "No custom expectation rules yet. Unmatched requests fall back to Schema-generated mocks.",
-    mockRuleNamePlaceholder: "Rule name (e.g. 401 Unauthorized)",
-    mockRuleStatusLabel: "Status",
-    mockRuleDelayLabel: "Delay(ms)",
-    mockRuleConditionsLabel: "Match Conditions (all must match)",
-    mockRuleAddCondition: "Add Condition",
-    mockRuleHeadersLabel: "Custom Response Headers",
-    mockRuleAddHeader: "Add Header",
-    mockRuleBodyLabel: "Response Body Template",
-    mockRuleFakerHint: "Faker tokens supported: {{$uuid}}, {{$timestamp}}, {{$isoTimestamp}}, {{$randomInt}}, {{$randomBoolean}}, {{$randomName}}, {{$randomEmail}}, {{$randomCity}}, {{$randomPhone}}.",
-    mockRuleDelete: "Delete rule",
-    specDriftTitle: "Debug parameters have drifted from the API specification",
-    specDriftAdded: "Added in debug",
-    specDriftMissing: "Missing required",
-    specDriftRevertBtn: "Revert to Spec",
-    specDriftSyncBtn: "Sync to Spec",
-    exportFormatHtmlDoc: "Offline HTML Docs",
-    exportFormatTsSdk: "TypeScript SDK",
-    respDiff: "Diff",
-    respDiffSelectHistory: "Compare against history snapshot",
-    respDiffEmpty: "No history snapshots available to compare yet. Send at least two requests first.",
-    respDiffIdentical: "Response body is identical to the selected history snapshot.",
-    respDiffTruncated: "Response exceeded the diff line cap and was truncated.",
-    loadTestAction: "Load / Latency Benchmark",
-    loadTestModalTitle: "Lightweight Load Benchmark",
-    loadTestDesc: "Send bounded concurrent requests locally (max 200 reqs / 20 concurrency / 30s budget, SSRF-guarded, zero env/history mutation) to measure RPS and latency percentiles.",
-    loadTestTotalLabel: "Total Requests",
-    loadTestConcurrencyLabel: "Concurrency",
-    loadTestTimeoutLabel: "Timeout (ms)",
-    loadTestStartBtn: "Run Benchmark",
-    loadTestRunning: "Running\u2026",
-    loadTestSuccessRate: "Success Rate",
-    loadTestStopBtn: "Stop"
-  }
+  zh: ZH_MESSAGES,
+  en: EN_MESSAGES
 };
 function createTranslator(locale) {
-  const dict = MESSAGES[locale] ?? MESSAGES.en;
-  return (key) => dict[key];
+  const dict = MESSAGES[locale] ?? MESSAGES.zh;
+  return (key) => dict[key] ?? MESSAGES.en[key] ?? key;
 }
 
 // examples/plugins/api-studio/src/client/store.ts
