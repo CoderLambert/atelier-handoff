@@ -134,13 +134,13 @@ var bridge = createWorkerHostBridge({
 });
 var activeStreams = /* @__PURE__ */ new Map();
 var pendingAiToolPaths = /* @__PURE__ */ new Map();
-var recentToolCalls2 = 0;
+var recentToolCalls = 0;
 var aiTouchedFiles = [];
 function getRecentToolCalls() {
-  return recentToolCalls2;
+  return recentToolCalls;
 }
 function incrementRecentToolCalls() {
-  return ++recentToolCalls2;
+  return ++recentToolCalls;
 }
 function getAiTouchedFiles() {
   return aiTouchedFiles;
@@ -1198,7 +1198,11 @@ async function handleRpc(method, params) {
   const input = params && typeof params === "object" && !Array.isArray(params) ? params : {};
   switch (method) {
     case "ping":
-      return { ok: true, pluginId: "community.code-explorer-ide", recentToolCalls };
+      return {
+        ok: true,
+        pluginId: "community.code-explorer-ide",
+        recentToolCalls: getRecentToolCalls()
+      };
     case "fs.listAllFiles":
       return await listAllFiles(bridge, input);
     case "fs.listDir":
@@ -1494,7 +1498,7 @@ async function handleRpc(method, params) {
         recentToolCalls: getRecentToolCalls(),
         toolName: toolName || null
       });
-      return { recorded: true, recentToolCalls };
+      return { recorded: true, recentToolCalls: getRecentToolCalls() };
     }
     case "hooks.onRunCompleted": {
       const completedRunId = typeof input.runId === "string" ? input.runId : "";
