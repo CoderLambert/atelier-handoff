@@ -395,6 +395,12 @@ export const EN_PANELS_MESSAGES = {
   'astRules.toggleRuleAria': 'Toggle local preference for {id}',
   'astRules.localNotePlaceholder': 'Optional local note...',
   'astRules.localNoteAria': 'Local note for {id}',
+  'astRules.showExamples': 'Preview examples',
+  'astRules.hideExamples': 'Hide examples',
+  'astRules.invalidExamplesTitle': 'Invalid (triggers diagnostic)',
+  'astRules.validExamplesTitle': 'Valid (allowed)',
+  'astRules.ruleYamlTitle': 'Rule YAML',
+  'astRules.loadInBuilder': 'Load in Builder',
   'astRules.builderCaption':
     'Paste concrete Before (bad) and optional After (fixed) code snippets to generate and test an ast-grep rule.',
   'astRules.fieldId': 'Rule ID (kebab-case)',

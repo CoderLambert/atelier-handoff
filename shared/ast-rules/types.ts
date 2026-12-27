@@ -1,7 +1,7 @@
 /**
  * @file 定义 AST 规则引擎的跨端共享 Zod 契约与类型（规则元数据、规则目录与扫描命中项）。
  * @implementation 保持零 Node 与 React 依赖，所有坐标统一复用 #shared/lsp/types.js 的 UTF-16 1-based 行列号契约。
- * @updated 2026-12-27T08:56:00-08:00
+ * @updated 2026-12-27T12:15:00-08:00
  */
 import { z } from 'zod';
 import { lspDiagnosticSchema, lspSeveritySchema, lspTextEditSchema } from '#shared/lsp/types.js';
@@ -26,6 +26,12 @@ export const astRuleMetadataSchema = z.strictObject({
 });
 export type AstRuleMetadata = z.infer<typeof astRuleMetadataSchema>;
 
+export const astRuleExamplesSchema = z.strictObject({
+  valid: z.array(z.string().max(1000)).max(6).default([]),
+  invalid: z.array(z.string().max(1000)).max(6).default([]),
+});
+export type AstRuleExamples = z.infer<typeof astRuleExamplesSchema>;
+
 export const astRuleSummarySchema = z.strictObject({
   id: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u),
   canonicalId: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u),
@@ -37,6 +43,8 @@ export const astRuleSummarySchema = z.strictObject({
   referenceFiles: z.array(z.string()).default([]),
   ignores: z.array(z.string()).default([]),
   sourcePath: z.string(),
+  yamlSnippet: z.string().max(8000).optional(),
+  examples: astRuleExamplesSchema.optional(),
 });
 export type AstRuleSummary = z.infer<typeof astRuleSummarySchema>;
 

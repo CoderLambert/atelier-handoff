@@ -1,7 +1,7 @@
 /**
  * @file 按需打开的 AST 规则管理与 Before/After 造规则预览弹窗。
  * @implementation 复用 CustomLspModal 语义化模态壳与 --ui-* 主题令牌，提供两个标签页：项目规则与本地 SQLite 偏好开关、无 $VAR 令牌点击器的极简 Before/After 造规则预览（含 Blast Radius 预警）。
- * @updated 2026-12-27T11:10:00-08:00
+ * @updated 2026-12-27T12:16:00-08:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Play, RefreshCw, Sparkles, X } from 'lucide-react';
@@ -19,6 +19,7 @@ import {
 } from '../runtime/ast-fix-client';
 import { copyText, PLUGIN_ID } from '../types';
 import { AstRuleBuilderTab } from './AstRuleBuilderTab';
+import { AstRuleCard } from './AstRuleCard';
 import {
   createEmptyRuleBuilderDraft,
   mergeRulesWithPreferences,
@@ -46,6 +47,7 @@ export function AstRulesModal({ projectId, onClose }: AstRulesModalProps) {
   const [preferences, setPreferences] = useState<readonly AstRulePreference[]>([]);
   const [noteDrafts, setNoteDrafts] = useState<Readonly<Record<string, string>>>({});
   const [savingRuleIds, setSavingRuleIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [expandedRuleIds, setExpandedRuleIds] = useState<ReadonlySet<string>>(() => new Set());
   const [saveError, setSaveError] = useState('');
 
   // Tab 2: Before / After Rule Builder
@@ -194,6 +196,36 @@ export function AstRulesModal({ projectId, onClose }: AstRulesModalProps) {
     }
   }, [draft, previewing, projectId, t]);
 
+  const handleToggleRuleExpanded = useCallback((ruleId: string) => {
+    setExpandedRuleIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(ruleId)) {
+        next.delete(ruleId);
+      } else {
+        next.add(ruleId);
+      }
+      return next;
+    });
+  }, []);
+
+  const handleLoadRuleInBuilder = useCallback((rule: AstRuleSummary) => {
+    const invalidList = rule.examples?.invalid ?? [];
+    const validList = rule.examples?.valid ?? [];
+    setDraft({
+      id: `${rule.id}-custom`,
+      language: rule.language,
+      severity: rule.severity === 'error' ? 'error' : 'warning',
+      message: rule.message,
+      beforeCode: invalidList[0] ?? '',
+      afterCode: '',
+      validExamplesText: validList.join('\n\n'),
+      invalidExamplesText: invalidList.join('\n\n'),
+    });
+    setBuilderError('');
+    setPreviewResult(null);
+    setActiveTab('builder');
+  }, []);
+
   const handleCopyYaml = useCallback(async () => {
     if (!previewResult?.yaml) return;
     try {
@@ -319,74 +351,26 @@ export function AstRulesModal({ projectId, onClose }: AstRulesModalProps) {
                     const noteValue = noteDrafts[rule.id] ?? localNote;
                     const isSaving = savingRuleIds.has(rule.id);
                     return (
-                      <div key={rule.id} className="ce-ast-rule-card" data-enabled={enabled}>
-                        <div className="ce-ast-rule-head">
-                          <div className="ce-ast-rule-meta">
-                            <span className="ce-ast-rule-id">{rule.id}</span>
-                            <span className="ce-ast-badge">{rule.language}</span>
-                            <span
-                              className={`ce-ast-badge ${
-                                rule.severity === 'error'
-                                  ? 'ce-ast-badge--error'
-                                  : 'ce-ast-badge--warning'
-                              }`}
-                            >
-                              {rule.severity}
-                            </span>
-                            <span
-                              className={`ce-ast-badge ${
-                                rule.fixStrategy === 'deterministic'
-                                  ? 'ce-ast-badge--zero'
-                                  : 'ce-ast-badge--ai'
-                              }`}
-                            >
-                              {rule.fixStrategy === 'deterministic'
-                                ? t('astRules.badgeZeroToken')
-                                : t('astRules.badgeAiFix')}
-                            </span>
-                          </div>
-                          <button
-                            type="button"
-                            role="switch"
-                            aria-checked={enabled}
-                            aria-label={t('astRules.toggleRuleAria', { id: rule.id })}
-                            disabled={isSaving}
-                            className="ce-ext-switch"
-                            data-checked={enabled}
-                            onClick={() => void persistPreference(rule.id, !enabled, noteValue)}
-                          >
-                            <span className="ce-ext-switch-thumb" />
-                          </button>
-                        </div>
-
-                        <p className="ce-ast-rule-msg">{rule.message}</p>
-                        <div className="ce-ast-rule-source">{rule.sourcePath}</div>
-
-                        <div className="ce-ast-note-row">
-                          <input
-                            type="text"
-                            className="ce-input"
-                            placeholder={t('astRules.localNotePlaceholder')}
-                            aria-label={t('astRules.localNoteAria', { id: rule.id })}
-                            value={noteValue}
-                            maxLength={500}
-                            onChange={(ev) =>
-                              setNoteDrafts((prev) => ({
-                                ...prev,
-                                [rule.id]: ev.target.value,
-                              }))
-                            }
-                          />
-                          <button
-                            type="button"
-                            className="ce-btn ce-btn-outline"
-                            disabled={isSaving || noteValue === localNote}
-                            onClick={() => void persistPreference(rule.id, enabled, noteValue)}
-                          >
-                            {isSaving ? t('customLsp.saving') : t('extensions.save')}
-                          </button>
-                        </div>
-                      </div>
+                      <AstRuleCard
+                        key={rule.id}
+                        rule={rule}
+                        enabled={enabled}
+                        localNote={localNote}
+                        noteValue={noteValue}
+                        isSaving={isSaving}
+                        expanded={expandedRuleIds.has(rule.id)}
+                        onToggleExpanded={() => handleToggleRuleExpanded(rule.id)}
+                        onToggleEnabled={() => void persistPreference(rule.id, !enabled, noteValue)}
+                        onChangeNote={(next) =>
+                          setNoteDrafts((prev) => ({
+                            ...prev,
+                            [rule.id]: next,
+                          }))
+                        }
+                        onSaveNote={() => void persistPreference(rule.id, enabled, noteValue)}
+                        onLoadInBuilder={handleLoadRuleInBuilder}
+                        t={t}
+                      />
                     );
                   })}
                 </div>

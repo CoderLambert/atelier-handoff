@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/code-explorer-ide/src/client/styles/ast-rules-modal.css
  * @implementation AST 规则目录、本地偏好开关与 Before/After 造规则弹窗样式（纯语义主题令牌，零硬编码 Hex 色值）。
- * @updated 2026-12-27T11:10:00-08:00
+ * @updated 2026-12-27T12:16:00-08:00
  */
 
 [data-plugin-id='community.code-explorer-ide'] .ce-modal-dialog--ast-rules {
@@ -279,4 +279,135 @@
   background: var(--ui-selected);
   color: var(--ui-selected-foreground);
   font-weight: 600;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-rule-subrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-rule-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-inline-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-background);
+  color: var(--ui-muted-foreground);
+  font-size: 11px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-inline-btn:hover {
+  color: var(--ui-foreground);
+  background: var(--ui-muted);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-example-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-muted);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-rule-note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--ui-muted-foreground);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-examples-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 8px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-example-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-background);
+  min-width: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-example-box--invalid {
+  border-color: color-mix(in srgb, var(--ui-destructive) 36%, var(--ui-border));
+  background: color-mix(in srgb, var(--ui-destructive) 6%, var(--ui-background));
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-example-box--valid {
+  border-color: color-mix(in srgb, var(--ui-success) 36%, var(--ui-border));
+  background: color-mix(in srgb, var(--ui-success) 6%, var(--ui-background));
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-example-title {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--ui-muted-foreground);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-example-box--invalid .ce-ast-example-title {
+  color: var(--ui-destructive);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-example-box--valid .ce-ast-example-title {
+  color: var(--ui-success);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-example-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-example-code {
+  margin: 0;
+  padding: 5px 7px;
+  border-radius: 4px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-card, var(--ui-background));
+  color: var(--ui-foreground);
+  font-family: var(--ce-font-mono);
+  font-size: 11px;
+  line-height: 1.45;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-yaml-details {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-yaml-summary {
+  font-size: 11px;
+  font-weight: 550;
+  color: var(--ui-muted-foreground);
+  cursor: pointer;
+  user-select: none;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-yaml-summary:hover {
+  color: var(--ui-foreground);
 }

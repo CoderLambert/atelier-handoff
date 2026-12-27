@@ -384,6 +384,12 @@ export const ZH_PANELS_MESSAGES = {
   'astRules.toggleRuleAria': '切换 {id} 的本地启用状态',
   'astRules.localNotePlaceholder': '可选的本地备注...',
   'astRules.localNoteAria': '{id} 的本地备注',
+  'astRules.showExamples': '预览示例',
+  'astRules.hideExamples': '收起示例',
+  'astRules.invalidExamplesTitle': '错误示例（触发告警）',
+  'astRules.validExamplesTitle': '正确示例（放行）',
+  'astRules.ruleYamlTitle': '查看规则 YAML',
+  'astRules.loadInBuilder': '载入到造规则器',
   'astRules.builderCaption':
     '粘贴 Before（错误代码示例）与可选的 After（修复代码示例），即可生成并测试 ast-grep 规则。',
   'astRules.fieldId': '规则 ID（kebab-case）',

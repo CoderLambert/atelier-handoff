@@ -1,7 +1,7 @@
 /**
  * @file 验证 ast-grep 二进制解析、配置发现、规则元数据目录、UTF-16 坐标换算、扫描执行器与打包白名单。
  * @implementation 覆盖代理对偏移换算、缺失/不可执行二进制降级、多文档规则索引、超时 fail-open、256 KB 跳过与路径逃逸拦截。
- * @updated 2026-12-27T08:55:00-08:00
+ * @updated 2026-12-27T12:16:00-08:00
  */
 import assert from 'node:assert/strict';
 import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
@@ -433,4 +433,17 @@ test('scanStdinWithAstGrep and scanFileWithAstGrep honor rule ignores and do not
   } finally {
     await rm(work, { recursive: true, force: true });
   }
+});
+
+test('loadAstRuleCatalog attaches testConfigs valid/invalid examples and yamlSnippet including -tsx canonical fallback', async () => {
+  const repoRoot = resolve(import.meta.dirname, '..');
+  const catalog = await loadAstRuleCatalog('proj-builtin', repoRoot);
+  const tsRule = catalog.rules.find((r) => r.id === 'no-console-debug-in-runtime');
+  const tsxRule = catalog.rules.find((r) => r.id === 'no-console-debug-in-runtime-tsx');
+  assert.ok(tsRule, 'Expected builtin no-console-debug-in-runtime rule');
+  assert.ok(tsxRule, 'Expected builtin no-console-debug-in-runtime-tsx rule');
+  assert.ok(tsRule.yamlSnippet && tsRule.yamlSnippet.includes('no-console-debug-in-runtime'));
+  assert.ok(tsRule.examples && tsRule.examples.invalid.length > 0, 'Expected invalid examples');
+  assert.ok(tsRule.examples && tsRule.examples.valid.length > 0, 'Expected valid examples');
+  assert.deepEqual(tsxRule.examples, tsRule.examples);
 });
