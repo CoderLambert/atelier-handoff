@@ -1,0 +1,282 @@
+/**
+ * @file examples/plugins/code-explorer-ide/src/client/styles/ast-rules-modal.css
+ * @implementation AST 规则目录、本地偏好开关与 Before/After 造规则弹窗样式（纯语义主题令牌，零硬编码 Hex 色值）。
+ * @updated 2026-12-27T11:10:00-08:00
+ */
+
+[data-plugin-id='community.code-explorer-ide'] .ce-modal-dialog--ast-rules {
+  width: min(760px, 100%);
+  max-height: min(88vh, 800px);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-caption {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--ui-muted-foreground);
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--ui-muted);
+  border: 1px solid var(--ui-border);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-rules-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-rule-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-card, var(--ui-background));
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-rule-card[data-enabled='false'] {
+  opacity: 0.72;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-rule-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-rule-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-rule-id {
+  font-family: var(--ce-font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ui-foreground);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-rule-msg {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ui-foreground);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-rule-source {
+  font-family: var(--ce-font-mono);
+  font-size: 10px;
+  color: var(--ui-muted-foreground);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-note-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 550;
+  line-height: 1.5;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-muted);
+  color: var(--ui-muted-foreground);
+  white-space: nowrap;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-badge--zero {
+  background: color-mix(in srgb, var(--ui-success) 12%, transparent);
+  color: var(--ui-success);
+  border-color: color-mix(in srgb, var(--ui-success) 32%, transparent);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-badge--ai {
+  background: color-mix(in srgb, var(--ui-primary) 12%, transparent);
+  color: var(--ui-primary);
+  border-color: color-mix(in srgb, var(--ui-primary) 32%, transparent);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-badge--error {
+  background: color-mix(in srgb, var(--ui-destructive) 12%, transparent);
+  color: var(--ui-destructive);
+  border-color: color-mix(in srgb, var(--ui-destructive) 32%, transparent);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-badge--warning {
+  background: color-mix(in srgb, var(--ui-warning) 14%, transparent);
+  color: var(--ui-warning);
+  border-color: color-mix(in srgb, var(--ui-warning) 36%, transparent);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-code-area {
+  width: 100%;
+  min-height: 84px;
+  font-family: var(--ce-font-mono);
+  font-size: 12px;
+  line-height: 1.45;
+  resize: vertical;
+  box-sizing: border-box;
+  padding: 6px 8px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-select {
+  height: 28px;
+  padding: 2px 8px;
+  border-radius: var(--ce-radius);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-background);
+  color: var(--ui-foreground);
+  font-size: 12px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-blast-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.45;
+  background: color-mix(in srgb, var(--ui-warning) 16%, transparent);
+  color: var(--ui-foreground);
+  border: 1px solid color-mix(in srgb, var(--ui-warning) 55%, var(--ui-border));
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-blast-warning-icon {
+  color: var(--ui-warning);
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-preview-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-muted);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-yaml-pre {
+  margin: 0;
+  max-height: 220px;
+  overflow: auto;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-background);
+  color: var(--ui-foreground);
+  font-family: var(--ce-font-mono);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-samples {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-sample-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  font-family: var(--ce-font-mono);
+  font-size: 11px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  background: var(--ui-background);
+  border: 1px solid var(--ui-border);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-sample-loc {
+  color: var(--ui-primary);
+  white-space: nowrap;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-sample-snippet {
+  color: var(--ui-muted-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-problems-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-problems-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-problems-row .ce-problems-item {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-problems-aifix-btn {
+  flex-shrink: 0;
+  height: 20px;
+  padding: 0 6px;
+  font-size: 10px;
+  border: 1px solid color-mix(in srgb, var(--ui-primary) 36%, transparent);
+  background: color-mix(in srgb, var(--ui-primary) 10%, transparent);
+  color: var(--ui-primary);
+  margin-right: 6px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-problems-aifix-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ui-primary) 18%, transparent);
+}
+
+.ce-ast-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.ce-ast-pill {
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-background);
+  color: var(--ui-muted-foreground);
+  font-size: 11px;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.ce-ast-pill.is-active {
+  border-color: var(--ui-primary);
+  background: var(--ui-selected);
+  color: var(--ui-selected-foreground);
+  font-weight: 600;
+}

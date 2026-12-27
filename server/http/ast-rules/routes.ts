@@ -1,54 +1,137 @@
 /**
- * @file 提供项目生效 AST 规则目录的只读 HTTP REST 路由。
- * @implementation 暴露 GET /api/projects/:id/ast-rules，统一校验停机状态与项目归属，委托 server/modules/ast-rules 的 loadAstRuleCatalog 返回经 Zod 校验的规则摘要列表，并将畸形配置/YAML 错误归一为 4xx AppError。
- * @updated 2026-12-27T10:03:00-08:00
+ * @file 提供项目 AST 规则目录、本地个人偏好 CRUD 与 Before/After 造规则预览 HTTP REST 路由。
+ * @implementation 保留 GET /api/projects/:id/ast-rules 完全向后兼容，新增 preferences GET/PUT/DELETE 与 preview-rule POST 端点；统一校验停机状态、项目归属、ruleId 与 Zod 请求体，并通过结构化接口隔离数据库仓储。
+ * @updated 2026-12-27T11:09:00-08:00
  */
+import {
+  astRuleIdSchema,
+  astRulePreferencesResponseSchema,
+  astRulePreferenceUpsertSchema,
+  astRulePreviewRequestSchema,
+  type AstRulePreference,
+  type AstRulePreferenceUpsert,
+} from '#shared/ast-rules/index.js';
 import { AppError } from '#shared/errors.js';
-import { loadAstRuleCatalog } from '#server/modules/ast-rules/index.js';
+import { loadAstRuleCatalog, previewAstRule } from '#server/modules/ast-rules/index.js';
+import { body } from '../body.js';
 import { json } from '../response.js';
 import type { RouteHandler } from '../types.js';
+
+export interface AstRulePreferencesStore {
+  readonly listByProject: (projectId: string) => AstRulePreference[];
+  readonly upsert: (
+    projectId: string,
+    ruleId: string,
+    input: AstRulePreferenceUpsert,
+  ) => AstRulePreference;
+  readonly remove: (projectId: string, ruleId: string) => boolean;
+}
 
 export interface AstRulesRoutesDependencies {
   readonly resolveProjectRoot: (projectId: string) => string | null;
   readonly isShuttingDown: () => boolean;
+  readonly preferences?: AstRulePreferencesStore;
+}
+
+function parseRuleIdOrThrow(rawRuleId: string): string {
+  const parsed = astRuleIdSchema.safeParse(rawRuleId);
+  if (!parsed.success) {
+    throw new AppError(
+      'INVALID_INPUT',
+      `AST 规则 ID「${rawRuleId}」格式无效，仅允许小写字母、数字与连字符。`,
+      400,
+    );
+  }
+  return parsed.data;
+}
+
+function requirePreferencesStore(
+  preferences: AstRulePreferencesStore | undefined,
+): AstRulePreferencesStore {
+  if (!preferences) {
+    throw new AppError('SERVICE_UNAVAILABLE', 'AST 规则偏好仓储未装配。', 503);
+  }
+  return preferences;
 }
 
 export function createAstRulesRoutes(deps: AstRulesRoutesDependencies): RouteHandler {
-  const { resolveProjectRoot, isShuttingDown } = deps;
+  const { resolveProjectRoot, isShuttingDown, preferences } = deps;
 
-  return async ({ res, parts, method }) => {
-    if (
-      parts.length !== 4 ||
-      parts[0] !== 'api' ||
-      parts[1] !== 'projects' ||
-      parts[3] !== 'ast-rules' ||
-      method !== 'GET'
-    ) {
+  return async ({ req, res, parts, method }) => {
+    if (parts[0] !== 'api' || parts[1] !== 'projects' || parts[3] !== 'ast-rules') {
       return false;
     }
 
     const projectId = parts[2];
     if (!projectId) return false;
 
-    if (isShuttingDown()) {
-      throw new AppError('SHUTTING_DOWN', '服务正在关闭，暂不允许读取 AST 规则目录。', 503);
+    const assertActiveProject = (message: string): string => {
+      if (isShuttingDown()) {
+        throw new AppError('SHUTTING_DOWN', message, 503);
+      }
+      const projectRoot = resolveProjectRoot(projectId);
+      if (!projectRoot) {
+        throw new AppError('NOT_FOUND', `项目「${projectId}」不存在或已移除。`, 404);
+      }
+      return projectRoot;
+    };
+
+    // GET /api/projects/:id/ast-rules
+    if (parts.length === 4 && method === 'GET') {
+      const projectRoot = assertActiveProject('服务正在关闭，暂不允许读取 AST 规则目录。');
+      try {
+        const payload = await loadAstRuleCatalog(projectId, projectRoot);
+        return json(res, payload);
+      } catch (error) {
+        if (error instanceof AppError) throw error;
+        throw new AppError(
+          'AST_RULES_CONFIG_INVALID',
+          '项目的 ast-grep 规则配置无效或无法解析。',
+          422,
+        );
+      }
     }
 
-    const projectRoot = resolveProjectRoot(projectId);
-    if (!projectRoot) {
-      throw new AppError('NOT_FOUND', `项目「${projectId}」不存在或已移除。`, 404);
-    }
-
-    try {
-      const payload = await loadAstRuleCatalog(projectId, projectRoot);
+    // GET /api/projects/:id/ast-rules/preferences
+    if (parts.length === 5 && parts[4] === 'preferences' && method === 'GET') {
+      assertActiveProject('服务正在关闭，暂不允许读取 AST 规则偏好。');
+      const repo = requirePreferencesStore(preferences);
+      const payload = astRulePreferencesResponseSchema.parse({
+        projectId,
+        preferences: repo.listByProject(projectId),
+      });
       return json(res, payload);
-    } catch (error) {
-      if (error instanceof AppError) throw error;
-      throw new AppError(
-        'AST_RULES_CONFIG_INVALID',
-        '项目的 ast-grep 规则配置无效或无法解析。',
-        422,
-      );
     }
+
+    // PUT /api/projects/:id/ast-rules/preferences/:ruleId
+    if (parts.length === 6 && parts[4] === 'preferences' && method === 'PUT') {
+      assertActiveProject('服务正在关闭，暂不允许更新 AST 规则偏好。');
+      const repo = requirePreferencesStore(preferences);
+      const ruleId = parseRuleIdOrThrow(parts[5] ?? '');
+      const rawBody = await body(req);
+      const input = astRulePreferenceUpsertSchema.parse(rawBody);
+      const updated = repo.upsert(projectId, ruleId, input);
+      return json(res, updated);
+    }
+
+    // DELETE /api/projects/:id/ast-rules/preferences/:ruleId
+    if (parts.length === 6 && parts[4] === 'preferences' && method === 'DELETE') {
+      assertActiveProject('服务正在关闭，暂不允许删除 AST 规则偏好。');
+      const repo = requirePreferencesStore(preferences);
+      const ruleId = parseRuleIdOrThrow(parts[5] ?? '');
+      const deleted = repo.remove(projectId, ruleId);
+      return json(res, { deleted });
+    }
+
+    // POST /api/projects/:id/ast-rules/preview-rule
+    if (parts.length === 5 && parts[4] === 'preview-rule' && method === 'POST') {
+      const projectRoot = assertActiveProject('服务正在关闭，暂不允许执行 AST 规则预览。');
+      const rawBody = await body(req);
+      const request = astRulePreviewRequestSchema.parse(rawBody);
+      const payload = await previewAstRule({ projectRoot, request });
+      return json(res, payload);
+    }
+
+    return false;
   };
 }

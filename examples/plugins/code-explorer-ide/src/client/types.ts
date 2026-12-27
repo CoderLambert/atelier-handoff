@@ -347,6 +347,18 @@ export interface CodeExplorerActions {
   readonly subscribeRevealInExplorer: (listener: (filePath: string) => void) => () => void;
   readonly useAiTouchedFiles: (projectId: string | null) => readonly AiTouchedFileEntry[];
   readonly clearAiTouchedFiles: (projectId: string | null) => Promise<void>;
+  readonly requestAiInlineFix: (
+    projectId: string | null,
+    filePath: string,
+    diagnostic: LspDiagnostic,
+  ) => void;
+  readonly subscribeAiInlineFix: (listener: (request: AiInlineFixRequest) => void) => () => void;
+}
+
+export interface AiInlineFixRequest {
+  readonly projectId: string | null;
+  readonly filePath: string;
+  readonly diagnostic: LspDiagnostic;
 }
 
 export { scopeKey } from './project-scoped-store';
