@@ -1,10 +1,20 @@
 /**
- * @file AST Before/After 造规则双栏工作区组件（左侧高亮编辑 + 右侧实时验证与影响面预览）。
- * @implementation 左侧采用紧凑元信息区、实时语法高亮 Before/After 模式编辑器与可切换的非法/合法高亮测试用例编辑器；右侧常驻展示测试状态、语法高亮 YAML、分级着色测试日志与工作区命中样本。
- * @updated 2026-12-27T12:56:00-08:00
+ * @file AST Before/After 造规则双栏工作区组件（左侧高亮编辑 + 右侧实时改写与影响面预览）。
+ * @implementation 左侧提供紧凑元信息、实时语法高亮 Before/After（含删除命中代码 fix:'' 模式）与错误/正确高亮示例编辑；右侧常驻展示测试状态、修改过期提示、Before→After 示例改写预览、YAML 定义、测试日志与工作区命中样本。
+ * @updated 2026-12-27T13:10:00-08:00
  */
 import { useMemo, useState, type Dispatch, type SetStateAction } from 'react';
-import { AlertTriangle, Check, CheckCircle2, Copy, Play, XCircle } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowDown,
+  Check,
+  CheckCircle2,
+  Copy,
+  Play,
+  RefreshCw,
+  Trash2,
+  XCircle,
+} from 'lucide-react';
 import type { AstRuleLanguage, AstRulePreviewResponse } from '@atelier/plugin-sdk';
 import type { PluginMessageKey } from '../i18n';
 import { AST_RULES_BLAST_RADIUS_THRESHOLD } from '../runtime/ast-fix-client';
@@ -19,6 +29,7 @@ export interface AstRuleBuilderTabProps {
   readonly builderError: string;
   readonly previewing: boolean;
   readonly previewResult: AstRulePreviewResponse | null;
+  readonly isPreviewStale: boolean;
   readonly copiedYaml: boolean;
   readonly onCopyYaml: () => void;
   readonly onRunPreview: () => void;
@@ -47,6 +58,7 @@ export function AstRuleBuilderTab({
   builderError,
   previewing,
   previewResult,
+  isPreviewStale,
   copiedYaml,
   onCopyYaml,
   onRunPreview,
@@ -66,6 +78,7 @@ export function AstRuleBuilderTab({
     () => (previewResult?.testOutput ? previewResult.testOutput.split('\n') : []),
     [previewResult?.testOutput],
   );
+  const exampleResults = previewResult?.exampleResults ?? [];
 
   return (
     <div className="ce-ast-builder-split">
@@ -154,22 +167,50 @@ export function AstRuleBuilderTab({
             language={draft.language}
             placeholder={t('astRules.beforePlaceholder')}
             ariaLabel={t('astRules.fieldBeforeCode')}
-            minHeight={64}
+            minHeight={60}
             onSubmitShortcut={onRunPreview}
           />
         </div>
 
         <div className="ce-modal-field">
-          <span className="ce-modal-label">{t('astRules.fieldAfterCode')}</span>
-          <AstCodeEditor
-            value={draft.afterCode}
-            onChange={(next) => setDraft((prev) => ({ ...prev, afterCode: next }))}
-            language={draft.language}
-            placeholder={t('astRules.afterPlaceholder')}
-            ariaLabel={t('astRules.fieldAfterCode')}
-            minHeight={50}
-            onSubmitShortcut={onRunPreview}
-          />
+          <div className="ce-ast-field-label-row">
+            <span className="ce-modal-label">{t('astRules.fieldAfterCode')}</span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={draft.removeMatch}
+              className="ce-ast-remove-toggle"
+              data-active={draft.removeMatch}
+              onClick={() =>
+                setDraft((prev) => ({
+                  ...prev,
+                  removeMatch: !prev.removeMatch,
+                  afterCode: !prev.removeMatch ? '' : prev.afterCode,
+                }))
+              }
+            >
+              <Trash2 size={11} aria-hidden="true" />
+              <span>{t('astRules.removeMatchToggle')}</span>
+            </button>
+          </div>
+          {draft.removeMatch ? (
+            <div className="ce-ast-remove-mode-box">
+              <Trash2 size={13} aria-hidden="true" />
+              <span>{t('astRules.removeMatchHint')}</span>
+            </div>
+          ) : (
+            <AstCodeEditor
+              value={draft.afterCode}
+              onChange={(next) =>
+                setDraft((prev) => ({ ...prev, afterCode: next, removeMatch: false }))
+              }
+              language={draft.language}
+              placeholder={t('astRules.afterPlaceholder')}
+              ariaLabel={t('astRules.fieldAfterCode')}
+              minHeight={48}
+              onSubmitShortcut={onRunPreview}
+            />
+          )}
         </div>
 
         <div className="ce-ast-examples-box">
@@ -289,6 +330,16 @@ export function AstRuleBuilderTab({
               </button>
             </div>
 
+            {isPreviewStale && (
+              <div className="ce-ast-stale-banner" role="status">
+                <span>{t('astRules.previewStaleHint')}</span>
+                <button type="button" className="ce-ast-stale-refresh" onClick={onRunPreview}>
+                  <RefreshCw size={11} aria-hidden="true" />
+                  <span>{t('astRules.refreshPreview')}</span>
+                </button>
+              </div>
+            )}
+
             {previewResult.blastRadiusWarning && (
               <div className="ce-ast-blast-warning" role="alert">
                 <AlertTriangle size={14} className="ce-ast-blast-warning-icon" aria-hidden="true" />
@@ -298,6 +349,70 @@ export function AstRuleBuilderTab({
                     threshold: AST_RULES_BLAST_RADIUS_THRESHOLD,
                   })}
                 </span>
+              </div>
+            )}
+
+            {exampleResults.length > 0 && (
+              <div className="ce-ast-output-card">
+                <div className="ce-ast-output-card-head">
+                  <span className="ce-ast-output-card-title">
+                    {t('astRules.exampleRewriteTitle')}
+                  </span>
+                  <span className="ce-ast-badge">{exampleResults.length}</span>
+                </div>
+                <div className="ce-ast-example-results">
+                  {exampleResults.map((item, idx) => {
+                    const statusBadge = !item.matched
+                      ? { cls: 'ce-ast-badge--error', text: t('astRules.exampleNotMatched') }
+                      : item.after === null
+                        ? { cls: '', text: t('astRules.exampleMatchedNoFix') }
+                        : item.changed
+                          ? { cls: 'ce-ast-badge--zero', text: t('astRules.exampleRewritten') }
+                          : { cls: 'ce-ast-badge--warning', text: t('astRules.exampleUnchanged') };
+
+                    return (
+                      <div key={idx} className="ce-ast-example-result-item">
+                        <div className="ce-ast-example-result-head">
+                          <span className="ce-ast-example-index">#{idx + 1}</span>
+                          <span className={`ce-ast-badge ${statusBadge.cls}`}>
+                            {statusBadge.text}
+                          </span>
+                        </div>
+                        <div className="ce-ast-diff-block ce-ast-diff-block--before">
+                          <span className="ce-ast-diff-tag">Before</span>
+                          <AstCodeBlock
+                            code={item.before}
+                            language={draft.language}
+                            className="ce-ast-diff-code"
+                          />
+                        </div>
+                        {item.matched && item.after !== null ? (
+                          <>
+                            <div className="ce-ast-diff-arrow" aria-hidden="true">
+                              <ArrowDown size={11} />
+                            </div>
+                            <div className="ce-ast-diff-block ce-ast-diff-block--after">
+                              <span className="ce-ast-diff-tag">After</span>
+                              {item.after.trim() === '' ? (
+                                <span className="ce-ast-diff-deleted">
+                                  {t('astRules.exampleDeleted')}
+                                </span>
+                              ) : (
+                                <AstCodeBlock
+                                  code={item.after}
+                                  language={draft.language}
+                                  className="ce-ast-diff-code"
+                                />
+                              )}
+                            </div>
+                          </>
+                        ) : item.matched ? (
+                          <p className="ce-ast-diff-hint">{t('astRules.exampleNoFixHint')}</p>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             )}
 

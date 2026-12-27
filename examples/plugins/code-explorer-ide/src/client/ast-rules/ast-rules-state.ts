@@ -1,7 +1,7 @@
 /**
  * @file AST 规则管理弹窗与行内 AI 修复预览的纯状态归约与校验辅助函数。
- * @implementation 零 React/DOM/Node 依赖，提供 SSE 事件到 AtelierInlineDiffPreview 的纯转换、规则目录与本地偏好合并、Before/After 表单校验及聊天引用升级格式化。
- * @updated 2026-12-27T11:10:00-08:00
+ * @implementation 零 React/DOM/Node 依赖，提供 SSE 事件到 AtelierInlineDiffPreview 的纯转换、规则目录与本地偏好合并、Before/After 表单校验（含 removeMatch 删除模式）及聊天引用升级格式化。
+ * @updated 2026-12-27T13:10:00-08:00
  */
 import type { AtelierInlineDiffPreview, LspDiagnostic } from '@atelier/plugin-sdk';
 import type {
@@ -39,6 +39,7 @@ export interface AstRuleBuilderDraft {
   readonly message: string;
   readonly beforeCode: string;
   readonly afterCode: string;
+  readonly removeMatch: boolean;
   readonly validExamplesText: string;
   readonly invalidExamplesText: string;
 }
@@ -57,6 +58,7 @@ export function createEmptyRuleBuilderDraft(): AstRuleBuilderDraft {
     message: '',
     beforeCode: '',
     afterCode: '',
+    removeMatch: false,
     validExamplesText: '',
     invalidExamplesText: '',
   };
@@ -70,7 +72,10 @@ export function buildInitialInlineDiffPreview(
   const startLine = Math.max(1, diagnostic.line);
   const startCol = Math.max(1, diagnostic.column);
   const endLine = Math.max(startLine, diagnostic.endLine ?? startLine);
-  const endCol = Math.max(1, diagnostic.endColumn ?? startCol + 1);
+  const endCol = Math.max(
+    endLine === startLine ? startCol + 1 : 1,
+    diagnostic.endColumn ?? startCol + 1,
+  );
   return {
     range: {
       line: startLine,
@@ -210,7 +215,7 @@ export function validateAstRuleBuilderInput(
       severity: draft.severity,
       message,
       beforeCode,
-      ...(afterCode ? { afterCode } : {}),
+      ...(afterCode ? { afterCode } : draft.removeMatch ? { removeMatch: true } : {}),
       validExamples: splitExamples(draft.validExamplesText),
       invalidExamples: splitExamples(draft.invalidExamplesText),
     },

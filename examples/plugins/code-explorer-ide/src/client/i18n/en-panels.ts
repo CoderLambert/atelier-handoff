@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/code-explorer-ide/src/client/i18n/en-panels.ts
  * @implementation Code Explorer IDE 英文扩展面板与高级功能文案词典。
- * @updated 2026-12-27T09:56:00-08:00
+ * @updated 2026-12-27T13:10:00-08:00
  */
 
 export const EN_PANELS_MESSAGES = {
@@ -441,6 +441,19 @@ export const EN_PANELS_MESSAGES = {
     'High blast radius: {count} workspace matches exceed the {threshold}-match threshold. Consider narrowing your pattern before saving.',
   'astRules.copyYaml': 'Copy YAML',
   'astRules.sampleMatchesLabel': 'Sample matches',
+  'astRules.removeMatchToggle': "Remove match (fix: '')",
+  'astRules.removeMatchHint':
+    "Deletion mode active: matched AST nodes will be removed automatically (emits fix: '', 0-Token deterministic fix).",
+  'astRules.previewStaleHint': 'Draft or examples changed since last test.',
+  'astRules.refreshPreview': 'Re-run',
+  'astRules.exampleRewriteTitle': 'Example Rewrite Preview (Before → After)',
+  'astRules.exampleNotMatched': 'Not matched',
+  'astRules.exampleMatchedNoFix': 'Matched (no fix)',
+  'astRules.exampleRewritten': 'Rewritten',
+  'astRules.exampleUnchanged': 'Matched (unchanged)',
+  'astRules.exampleDeleted': '(matched code removed)',
+  'astRules.exampleNoFixHint':
+    'Add After code on the left or enable "Remove match" to preview rewritten output.',
   'astRules.fixStarting': 'Starting inline AI fix...',
   'astRules.fixRefining': 'Refining inline AI fix...',
   'astRules.fixFailed': 'Inline AI fix failed.',

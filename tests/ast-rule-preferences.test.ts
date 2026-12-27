@@ -1,7 +1,7 @@
 /**
  * @file 验证 SQLite 迁移 0034、AST 规则本地偏好仓储、Before/After 造规则预览（含 Blast Radius 预警）与 REST 路由。
  * @implementation 使用隔离临时目录、内存/文件 SQLite 与内置 ast-grep 二进制覆盖幂等迁移、CRUD 隔离、无副作用预览与参数校验。
- * @updated 2026-12-27T11:09:00-08:00
+ * @updated 2026-12-27T13:12:00-08:00
  */
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
@@ -231,6 +231,35 @@ test('previewAstRule runs bundled ast-grep test & blast radius scan without muta
     assert.equal(parsed.sampleMatches.length, 10);
     assert.equal(parsed.sampleMatches[0]?.filePath, 'sample.ts');
     assert.equal(parsed.sampleMatches[0]?.line, 1);
+    assert.equal(parsed.exampleResults.length, 1);
+    assert.equal(parsed.exampleResults[0]?.matched, true);
+    assert.equal(parsed.exampleResults[0]?.changed, true);
+    assert.equal(parsed.exampleResults[0]?.after, 'logger.info("bad");');
+
+    // Deletion rule (removeMatch: true -> fix: '') previews removed code
+    const delPreview = await previewAstRule({
+      projectRoot,
+      request: {
+        id: 'no-debugger',
+        language: 'tsx',
+        severity: 'error',
+        message: 'Remove debugger statement',
+        beforeCode: 'debugger;',
+        removeMatch: true,
+        validExamples: ['const ok = 1;'],
+        invalidExamples: ['debugger;', 'function check() { debugger; return true; }'],
+      },
+    });
+    const delParsed = astRulePreviewResponseSchema.parse(delPreview);
+    assert.equal(delParsed.testPassed, true);
+    assert.equal(delParsed.exampleResults.length, 2);
+    assert.equal(delParsed.exampleResults[0]?.matched, true);
+    assert.equal(delParsed.exampleResults[0]?.changed, true);
+    assert.equal(delParsed.exampleResults[0]?.after, '');
+    assert.equal(delParsed.exampleResults[1]?.matched, true);
+    assert.equal(delParsed.exampleResults[1]?.changed, true);
+    assert.equal(delParsed.exampleResults[1]?.after?.includes('debugger'), false);
+    assert.equal(delParsed.exampleResults[1]?.after?.includes('return true;'), true);
 
     // Strictly verify projectRoot was NOT mutated
     assert.equal(existsSync(join(projectRoot, '.atelier')), false);

@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/code-explorer-ide/src/client/i18n/zh-panels.ts
  * @implementation Code Explorer IDE 中文扩展面板与高级功能文案词典。
- * @updated 2026-12-27T09:56:00-08:00
+ * @updated 2026-12-27T13:10:00-08:00
  */
 
 export const ZH_PANELS_MESSAGES = {
@@ -430,6 +430,19 @@ export const ZH_PANELS_MESSAGES = {
     '爆炸半径预警：工作区命中 {count} 处，超过阈值 {threshold} 处。建议收窄匹配模式后再保存。',
   'astRules.copyYaml': '复制 YAML',
   'astRules.sampleMatchesLabel': '命中样本',
+  'astRules.removeMatchToggle': "删除命中代码 (fix: '')",
+  'astRules.removeMatchHint':
+    "已启用删除模式：命中的语法节点将被自动删除（生成 fix: ''，0 Token 确定性修复）。",
+  'astRules.previewStaleHint': '规则或示例已修改，当前结果非最新。',
+  'astRules.refreshPreview': '重新测试',
+  'astRules.exampleRewriteTitle': '示例改写预览（Before → After）',
+  'astRules.exampleNotMatched': '未命中',
+  'astRules.exampleMatchedNoFix': '已命中（未配置修复）',
+  'astRules.exampleRewritten': '已改写',
+  'astRules.exampleUnchanged': '已命中（无变更）',
+  'astRules.exampleDeleted': '（命中代码已删除）',
+  'astRules.exampleNoFixHint':
+    '填写左侧 After 修复代码，或开启「删除命中代码」即可预览改写后的结果。',
   'astRules.fixStarting': '正在启动行内 AI 修复...',
   'astRules.fixRefining': '正在微调行内 AI 修复...',
   'astRules.fixFailed': '行内 AI 修复失败。',

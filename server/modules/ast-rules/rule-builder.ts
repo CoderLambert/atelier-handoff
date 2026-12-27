@@ -1,10 +1,10 @@
 /**
  * @file 基于 Before/After 示例生成 ast-grep YAML 规则并在隔离临时目录中执行单测与全仓 Blast Radius 预扫描。
  * @implementation 使用 yaml 包生成与校验规则 YAML，通过内置 ast-grep 二进制在 os.tmpdir() 下运行 test 与 scan --json=compact，确保绝不修改目标项目目录。
- * @updated 2026-12-27T11:09:00-08:00
+ * @updated 2026-12-27T13:07:00-08:00
  */
 import { spawn } from 'node:child_process';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative } from 'node:path';
 import { parseAllDocuments, stringify } from 'yaml';
@@ -14,6 +14,8 @@ import {
   astRulePreviewRequestSchema,
   astRulePreviewResponseSchema,
   type AstRuleBlastRadiusMatch,
+  type AstRuleExamplePreview,
+  type AstRuleLanguage,
   type AstRulePreviewRequest,
   type AstRulePreviewResponse,
 } from '#shared/ast-rules/index.js';
@@ -88,7 +90,9 @@ export function buildAstRuleYamlFromBeforeAfter(input: AstRulePreviewRequest): s
   }
 
   const trimmedAfter = validated.afterCode?.trim();
-  const hasFix = typeof trimmedAfter === 'string' && trimmedAfter.length > 0;
+  const hasReplaceFix = typeof trimmedAfter === 'string' && trimmedAfter.length > 0;
+  const isDeleteFix = validated.removeMatch === true && !hasReplaceFix;
+  const hasFix = hasReplaceFix || isDeleteFix;
   const ruleObject: Record<string, unknown> = {
     id: validated.id,
     language: validated.language,
@@ -97,7 +101,7 @@ export function buildAstRuleYamlFromBeforeAfter(input: AstRulePreviewRequest): s
     rule: {
       pattern: validated.beforeCode,
     },
-    ...(hasFix ? { fix: trimmedAfter } : {}),
+    ...(hasReplaceFix ? { fix: trimmedAfter } : isDeleteFix ? { fix: '' } : {}),
     metadata: {
       fixStrategy: hasFix ? 'deterministic' : 'ai-assisted',
     },
@@ -271,6 +275,103 @@ function parseBlastRadiusMatches(
   return { count: matches.length, samples };
 }
 
+const LANGUAGE_FILE_EXTENSIONS: Readonly<Record<AstRuleLanguage, string>> = {
+  typescript: '.ts',
+  tsx: '.tsx',
+  javascript: '.js',
+  jsx: '.jsx',
+  css: '.css',
+  html: '.html',
+};
+
+function yamlHasFixField(yamlText: string): boolean {
+  try {
+    const docs = parseAllDocuments(yamlText);
+    const parsed: unknown = docs[0]?.toJS();
+    return isPlainObject(parsed) && typeof parsed.fix === 'string';
+  } catch {
+    return false;
+  }
+}
+
+async function runExampleFixPreviews(params: {
+  readonly binary: string;
+  readonly tempDir: string;
+  readonly rulePath: string;
+  readonly language: AstRuleLanguage;
+  readonly invalidExamples: readonly string[];
+  readonly hasFix: boolean;
+  readonly signal?: AbortSignal;
+}): Promise<AstRuleExamplePreview[]> {
+  const { binary, tempDir, rulePath, language, invalidExamples, hasFix, signal } = params;
+  if (invalidExamples.length === 0) return [];
+
+  const examplesDir = join(tempDir, 'examples');
+  await mkdir(examplesDir, { recursive: true });
+  const ext = LANGUAGE_FILE_EXTENSIONS[language];
+  const entries = invalidExamples.slice(0, 5).map((before, idx) => ({
+    before,
+    fileName: `example-${idx}${ext}`,
+    filePath: join(examplesDir, `example-${idx}${ext}`),
+  }));
+
+  await Promise.all(entries.map((entry) => writeFile(entry.filePath, entry.before, 'utf8')));
+
+  const scanRes = await runAstGrepCommand(
+    binary,
+    ['scan', '--json=compact', '-r', rulePath, examplesDir],
+    tempDir,
+    PREVIEW_COMMAND_TIMEOUT_MS,
+    signal,
+  );
+
+  const matchedFiles = new Set<string>();
+  const trimmedOut = scanRes.stdout.trim();
+  if (!scanRes.timedOut && !scanRes.stdoutTruncated && trimmedOut.startsWith('[')) {
+    try {
+      const parsed = blastRadiusOutputSchema.parse(JSON.parse(trimmedOut));
+      for (const item of parsed) {
+        const normalized = item.file.replaceAll('\\', '/');
+        const base = normalized.split('/').pop();
+        if (base) matchedFiles.add(base);
+      }
+    } catch {
+      // Ignore malformed example scan output and fall back to unmatched state.
+    }
+  }
+
+  let rewrittenByFile = new Map<string, string>();
+  if (hasFix) {
+    const rewriteRes = await runAstGrepCommand(
+      binary,
+      ['scan', '--update-all', '-r', rulePath, examplesDir],
+      tempDir,
+      PREVIEW_COMMAND_TIMEOUT_MS,
+      signal,
+    );
+    if (!rewriteRes.timedOut) {
+      const contents = await Promise.all(
+        entries.map(async (entry) => {
+          const text = await readFile(entry.filePath, 'utf8');
+          return [entry.fileName, truncateText(text, 2_000)] as const;
+        }),
+      );
+      rewrittenByFile = new Map(contents);
+    }
+  }
+
+  return entries.map((entry) => {
+    const matched = matchedFiles.has(entry.fileName);
+    const after = hasFix ? (rewrittenByFile.get(entry.fileName) ?? entry.before) : null;
+    return {
+      before: truncateText(entry.before, 2_000),
+      after,
+      matched,
+      changed: after !== null && after !== entry.before,
+    };
+  });
+}
+
 export async function previewAstRule(
   params: PreviewAstRuleParams,
 ): Promise<AstRulePreviewResponse> {
@@ -359,6 +460,16 @@ export async function previewAstRule(
       );
     }
 
+    const exampleResults = await runExampleFixPreviews({
+      binary,
+      tempDir,
+      rulePath,
+      language: request.language,
+      invalidExamples,
+      hasFix: yamlHasFixField(yaml),
+      signal,
+    });
+
     return astRulePreviewResponseSchema.parse({
       yaml,
       testPassed,
@@ -366,6 +477,7 @@ export async function previewAstRule(
       blastRadiusCount,
       blastRadiusWarning: blastRadiusCount > AST_RULE_BLAST_RADIUS_WARNING_THRESHOLD,
       sampleMatches,
+      exampleResults,
     });
   } finally {
     await rm(tempDir, { recursive: true, force: true });

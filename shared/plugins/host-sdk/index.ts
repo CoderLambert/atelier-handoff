@@ -154,6 +154,7 @@ export {
 export type {
   AstFixStrategy,
   AstRuleBlastRadiusMatch,
+  AstRuleExamplePreview,
   AstRuleLanguage,
   AstRulePreference,
   AstRulePreferencesResponse,
