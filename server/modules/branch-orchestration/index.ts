@@ -100,3 +100,18 @@ export {
   type WaveParentSyncCoordinatorDeps,
 } from './parent-sync/coordinator.js';
 export { computeParentSyncStatus } from './parent-sync/status.js';
+export { createLocalWorktreeExecutor } from './local/executor.js';
+export { createLocalLaunchOps } from './local/launch.js';
+export type {
+  LocalLaunchOpsDeps,
+  LocalWorktreeExecutor,
+  LocalWorktreeProvisionInput,
+  LocalWorktreeProvisionResult,
+} from './local/types.js';
+export {
+  DEFAULT_DESIGN_DOC_WATCH_DEBOUNCE_MS,
+  createDesignDocWatcher,
+  type DesignDocWatcher,
+  type DesignDocWatcherOptions,
+  type WatchWaveDesignDocInput,
+} from './design-doc/watcher.js';

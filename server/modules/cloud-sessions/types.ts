@@ -4,7 +4,24 @@
  * @updated 2026-12-26T13:32:00Z
  */
 import type { DesktopBrowserToolName } from '#shared/desktop/browser.js';
-import type { CloudSessionProvider } from './providers.js';
+import type { DesktopBrowserSnapshotFind } from '#shared/desktop/browser.js';
+
+export interface CloudSessionProvider {
+  readonly id: string;
+  readonly displayName: string;
+  readonly entryUrl: string;
+  readonly writeOrigins: readonly string[];
+  readonly navigationOrigins: readonly string[];
+  readonly taskModeFindQueries?: readonly DesktopBrowserSnapshotFind[];
+  readonly taskModeInputPatterns?: readonly RegExp[];
+  readonly chatModeInputPatterns?: readonly RegExp[];
+  readonly inputFindQueries: readonly DesktopBrowserSnapshotFind[];
+  readonly sendButtonFindQueries: readonly DesktopBrowserSnapshotFind[];
+  readonly stopButtonFindQueries?: readonly DesktopBrowserSnapshotFind[];
+  readonly submitViaEnterFallback: boolean;
+  isAuthWallUrl(url: string): boolean;
+  extractSessionUrl(url: string): string | undefined;
+}
 
 export type CloudSessionLaunchMode = 'prefill' | 'auto-send';
 export type CloudSessionKind = 'task' | 'chat';
