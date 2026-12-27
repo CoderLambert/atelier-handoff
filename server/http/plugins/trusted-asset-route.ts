@@ -1,12 +1,12 @@
 /**
  * @file 提供 Tier 2 受信宿主扩展专属静态资产只读路由（/api/plugins/:pluginId/trusted-assets/:versionKey/*）。
- * @implementation 位于 /api/ 命名空间下天然继承 Desktop Pairing 与非不透明同源校验；每次响应前执行四重运行期门禁（总开关、trustLevel、含按项目开启子模块兼容的启用态、64-hex 摘要严格匹配）、local-<digest16> 版本目录校验、SVG 沙箱 CSP、O_NOFOLLOW 原子打开与体积上限守卫。
- * @updated 2026-12-26T00:10:00-06:00
+ * @implementation 位于 /api/ 命名空间下天然继承 Desktop Pairing 与非不透明同源校验；每次响应前执行四重运行期门禁（总开关、trustLevel、含按项目开启子模块兼容的启用态、64-hex 摘要严格匹配）、local-<digest16> 版本目录校验、SVG 沙箱 CSP，并复用 fs-safe.ts 的 O_NOFOLLOW 与体积上限守卫。
+ * @updated 2026-12-27T03:25:00-06:00
  */
-import { constants as fsConstants } from 'node:fs';
-import { lstat, open, realpath } from 'node:fs/promises';
+import { lstat, realpath } from 'node:fs/promises';
 import { basename, extname, join, sep } from 'node:path';
-import { AppError } from '#shared/errors.js';
+import { AppError, isErrnoException } from '#shared/errors.js';
+import { readRegularFileNoFollowWithMode } from '#server/infra/platform/fs-safe.js';
 import type { PluginLifecycleService } from '#server/modules/plugins/index.js';
 import type { RouteHandler } from '../types.js';
 
@@ -28,14 +28,6 @@ const MIME_BY_EXT: Readonly<Record<string, string>> = {
   '.ttf': 'font/ttf',
   '.txt': 'text/plain; charset=utf-8',
 };
-
-function getErrnoCode(error: unknown): string | undefined {
-  if (typeof error === 'object' && error !== null && 'code' in error) {
-    const code = (error as { code?: unknown }).code;
-    return typeof code === 'string' ? code : undefined;
-  }
-  return undefined;
-}
 
 export function createTrustedPluginAssetRoute(lifecycle: PluginLifecycleService): RouteHandler {
   return async ({ res, url, parts, method }) => {
@@ -136,38 +128,21 @@ export function createTrustedPluginAssetRoute(lifecycle: PluginLifecycleService)
         throw new AppError('PLUGIN_ASSET_FORBIDDEN', '插件资源路径超出已安装根目录。', 403);
       }
 
-      const openFlags = fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0);
-      const handle = await open(realCandidate, openFlags);
-      try {
-        const fdStat = await handle.stat();
-        if (!fdStat.isFile()) {
-          throw new AppError('PLUGIN_ASSET_FORBIDDEN', '插件资源仅允许读取常规文件。', 403);
-        }
-        if (fdStat.size > MAX_TRUSTED_ASSET_BYTES) {
-          throw new AppError(
-            'PLUGIN_ASSET_TOO_LARGE',
-            `受信插件资源文件超过 ${String(MAX_TRUSTED_ASSET_BYTES)} 字节大小上限。`,
-            413,
-          );
-        }
-        if (method === 'GET') {
-          const buf = await handle.readFile();
-          if (buf.length > MAX_TRUSTED_ASSET_BYTES) {
-            throw new AppError(
-              'PLUGIN_ASSET_TOO_LARGE',
-              `受信插件资源文件超过 ${String(MAX_TRUSTED_ASSET_BYTES)} 字节大小上限。`,
-              413,
-            );
-          }
-          content = buf;
-        }
-      } finally {
-        await handle.close().catch(() => undefined);
-      }
+      content = await readRegularFileNoFollowWithMode(realCandidate, {
+        maxBytes: MAX_TRUSTED_ASSET_BYTES,
+        includeContent: method === 'GET',
+      });
     } catch (error) {
       if (error instanceof AppError) throw error;
-      const code = getErrnoCode(error);
-      if (code === 'ELOOP' || code === 'EACCES' || code === 'EPERM') {
+      const code = isErrnoException(error) ? error.code : undefined;
+      if (code === 'EFBIG') {
+        throw new AppError(
+          'PLUGIN_ASSET_TOO_LARGE',
+          `受信插件资源文件超过 ${String(MAX_TRUSTED_ASSET_BYTES)} 字节大小上限。`,
+          413,
+        );
+      }
+      if (code === 'ELOOP' || code === 'EINVAL' || code === 'EACCES' || code === 'EPERM') {
         throw new AppError('PLUGIN_ASSET_FORBIDDEN', '拒绝访问符号链接或无权限的插件资源。', 403);
       }
       throw new AppError('NOT_FOUND', '找不到请求的受信插件资源文件。', 404);

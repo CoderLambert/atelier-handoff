@@ -1,9 +1,10 @@
 /**
  * @file 提供会话页与全屏工作台之间的全局对称快捷键（Alt+\）及工作台面板快捷键（Cmd/Ctrl+B、Ctrl+`）。
  * @implementation 抽离纯事件匹配函数 matchWorkbenchShortcut 便于无 DOM 单测，内置 IME 合成态与长按重复拦截，确保在对话输入框与代码编辑器中均可稳定对称快切。
- * @updated 2026-12-22T16:05:00-08:00
+ * @updated 2026-12-27T03:25:00-06:00
  */
 import { useEffect } from 'react';
+import { isShortcutRecordingActive } from '@features/shortcuts';
 import type { WorkbenchViewMode } from './workbench-navigation-store';
 
 export type WorkbenchShortcutAction =
@@ -115,6 +116,7 @@ export function useWorkbenchKeymap({
 }: UseWorkbenchKeymapOptions): void {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (isShortcutRecordingActive()) return;
       const inTerminal =
         isTerminalKeyEventTarget(event.target) ||
         isTerminalKeyEventTarget(typeof document !== 'undefined' ? document.activeElement : null);

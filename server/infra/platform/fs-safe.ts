@@ -1,7 +1,7 @@
 /**
  * @file 提供跨平台安全文件打开、权限收敛、可执行检测与 Windows 句柄锁重试原语。
  * @implementation 屏蔽 Windows 缺失的 POSIX open flags 与 chmod 位语义，并提供 EBUSY/EPERM 重试与防符号链接读取。
- * @updated 2026-12-04T19:40:00+08:00
+ * @updated 2026-12-27T03:25:00-06:00
  */
 import { accessSync, chmodSync, constants, openSync, statSync } from 'node:fs';
 import { chmod, lstat, open, rename, rm, rmdir, type FileHandle } from 'node:fs/promises';
@@ -175,14 +175,14 @@ export async function rmdirWithRetry(
   }
 }
 
-export async function readRegularFileNoFollow(
+export async function readRegularFileNoFollowWithMode(
   filePath: string,
-  options?: { maxBytes?: number; platform?: NodeJS.Platform },
-): Promise<Buffer> {
+  options: { maxBytes?: number; includeContent: boolean; platform?: NodeJS.Platform },
+): Promise<Buffer | undefined> {
   const handle = await openReadOnly(filePath, {
     noFollow: true,
     nonBlock: true,
-    platform: options?.platform,
+    platform: options.platform,
   });
   try {
     const stat = await handle.stat({ bigint: true });
@@ -191,15 +191,18 @@ export async function readRegularFileNoFollow(
       error.code = 'EINVAL';
       throw error;
     }
-    if (options?.maxBytes !== undefined && stat.size > BigInt(options.maxBytes)) {
+    if (options.maxBytes !== undefined && stat.size > BigInt(options.maxBytes)) {
       const error: NodeJS.ErrnoException = new Error(
         `File exceeds maxBytes (${options.maxBytes}): ${filePath}`,
       );
       error.code = 'EFBIG';
       throw error;
     }
+    if (!options.includeContent) {
+      return undefined;
+    }
     const content = await handle.readFile();
-    if (options?.maxBytes !== undefined && content.byteLength > options.maxBytes) {
+    if (options.maxBytes !== undefined && content.byteLength > options.maxBytes) {
       const error: NodeJS.ErrnoException = new Error(
         `File exceeds maxBytes (${options.maxBytes}): ${filePath}`,
       );
@@ -208,6 +211,18 @@ export async function readRegularFileNoFollow(
     }
     return content;
   } finally {
-    await handle.close();
+    await handle.close().catch(() => undefined);
   }
+}
+
+export async function readRegularFileNoFollow(
+  filePath: string,
+  options?: { maxBytes?: number; platform?: NodeJS.Platform },
+): Promise<Buffer> {
+  const content = await readRegularFileNoFollowWithMode(filePath, {
+    maxBytes: options?.maxBytes,
+    includeContent: true,
+    platform: options?.platform,
+  });
+  return content ?? Buffer.alloc(0);
 }

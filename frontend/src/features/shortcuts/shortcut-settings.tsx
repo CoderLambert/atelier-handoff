@@ -1,7 +1,7 @@
 /**
  * @file 提供快捷入口和浮层导航键的独立设置表单。
  * @implementation 录制候选按键并保留本地草稿，用共享契约验证保留键与重复；只在保存成功后让运行配置生效。
- * @updated 2026-12-23T03:46:00-08:00
+ * @updated 2026-12-27T03:25:00-06:00
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { CircleOff, Keyboard, RotateCcw } from 'lucide-react';
@@ -25,6 +25,7 @@ import { useUiTranslation } from '@/i18n';
 import { useShortcutPreferences } from '@/use-query/settings/use-shortcut-preferences';
 import { useUpdateShortcutPreferences } from '@/use-query/settings/use-update-shortcut-preferences';
 import { useEditorShortcutCommandLabels, useShortcutCommandLabels } from './commands';
+import { setShortcutRecordingActive } from './recording-state';
 import { shortcutPlatform } from './shortcut-host';
 import { createShortcutKeyGuard } from './shortcut-interaction';
 import './shortcuts.css';
@@ -63,6 +64,12 @@ export function ShortcutSettings() {
   useLayoutEffect(() => {
     latest.current = { recording, value, pending: update.isPending };
   }, [recording, value, update.isPending]);
+  useEffect(() => {
+    setShortcutRecordingActive(Boolean(recording));
+    return () => {
+      setShortcutRecordingActive(false);
+    };
+  }, [recording]);
   const parsed = value && shortcutPreferencesSchema.safeParse(value);
   const preview = value && { ...value, enabled: true };
 
@@ -353,7 +360,11 @@ export function ShortcutSettings() {
                                   className="shortcut-record"
                                   aria-label={t('bindingLabel', { action: label })}
                                   aria-describedby={
-                                    error ? errorId : isRecording ? `${formId}-record-help` : undefined
+                                    error
+                                      ? errorId
+                                      : isRecording
+                                        ? `${formId}-record-help`
+                                        : undefined
                                   }
                                   aria-invalid={Boolean(error)}
                                   aria-pressed={isRecording}
@@ -471,8 +482,7 @@ export function ShortcutSettings() {
                         const binding = getEditorShortcutBinding(preview, id, platform);
                         const formatted = binding ? formatShortcutBinding(binding, platform) : '';
                         return (
-                          label.toLowerCase().includes(q) ||
-                          formatted.toLowerCase().includes(q)
+                          label.toLowerCase().includes(q) || formatted.toLowerCase().includes(q)
                         );
                       });
                       if (rows.length === 0) {
@@ -505,7 +515,11 @@ export function ShortcutSettings() {
                                   className="shortcut-record"
                                   aria-label={t('bindingLabel', { action: label })}
                                   aria-describedby={
-                                    error ? errorId : isRecording ? `${formId}-record-help` : undefined
+                                    error
+                                      ? errorId
+                                      : isRecording
+                                        ? `${formId}-record-help`
+                                        : undefined
                                   }
                                   aria-invalid={Boolean(error)}
                                   aria-pressed={isRecording}
@@ -581,7 +595,13 @@ export function ShortcutSettings() {
               variant="ghost"
               disabled={update.isPending}
               onClick={() => {
-                edit({ ...defaultShortcutPreferences, bindings: {}, navigation: {}, editorBindings: {}, editorKeymapMode: 'default' });
+                edit({
+                  ...defaultShortcutPreferences,
+                  bindings: {},
+                  navigation: {},
+                  editorBindings: {},
+                  editorKeymapMode: 'default',
+                });
                 setRecording(undefined);
                 setRecordingError(undefined);
               }}

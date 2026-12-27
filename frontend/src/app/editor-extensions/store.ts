@@ -1,7 +1,7 @@
 /**
  * @file 维护前端单一响应式编辑器扩展状态缓存（EditorExtensionsClientStore）。
- * @implementation 按 projectId 缓存扩展快照、订阅 editor-extensions.updated SSE 自动刷新并向已挂载的 MonacoExtensionHost 推送变更，零 React 依赖。
- * @updated 2026-12-22T16:55:00-08:00
+ * @implementation 按 projectId 缓存扩展快照、维护单调递增 generation 防止乱序请求覆盖新快照、订阅 editor-extensions.updated SSE 自动刷新并向已挂载的 MonacoExtensionHost 推送变更，零 React 依赖。
+ * @updated 2026-12-27T03:25:00-06:00
  */
 import type { EditorExtensionsSnapshot } from '@shared/editor-extensions';
 import { listEditorExtensions } from '@/api/editor-extensions';
@@ -13,12 +13,28 @@ const GLOBAL_KEY = '__global__';
 
 const snapshots = new Map<string, EditorExtensionsSnapshot>();
 const inflight = new Map<string, Promise<EditorExtensionsSnapshot | null>>();
+const generations = new Map<string, number>();
 const subscribers = new Map<string, Set<SnapshotListener>>();
 let sseBound = false;
 
 function keyForProject(projectId?: string | null): string {
   const trimmed = projectId?.trim();
   return trimmed ? trimmed : GLOBAL_KEY;
+}
+
+function nextGeneration(key: string): number {
+  const next = (generations.get(key) ?? 0) + 1;
+  generations.set(key, next);
+  return next;
+}
+
+function isAbortError(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'name' in error &&
+    (error as { name?: unknown }).name === 'AbortError'
+  );
 }
 
 function notifySubscribers(key: string, snapshot: EditorExtensionsSnapshot): void {
@@ -40,13 +56,22 @@ export function refreshEditorExtensionsSnapshot(
   const existingInflight = inflight.get(key);
   if (existingInflight) return existingInflight;
 
+  const gen = nextGeneration(key);
   const task = listEditorExtensions(key === GLOBAL_KEY ? null : key)
     .then((snapshot) => {
+      if (generations.get(key) !== gen) {
+        return snapshots.get(key) ?? null;
+      }
       snapshots.set(key, snapshot);
       notifySubscribers(key, snapshot);
       return snapshot;
     })
-    .catch(() => null)
+    .catch((error: unknown) => {
+      if (!isAbortError(error)) {
+        console.warn('[editor-extensions] Failed to refresh snapshot:', error);
+      }
+      return null;
+    })
     .finally(() => {
       if (inflight.get(key) === task) {
         inflight.delete(key);
@@ -97,6 +122,7 @@ export function publishEditorExtensionsSnapshot(
   snapshot: EditorExtensionsSnapshot,
 ): void {
   const key = keyForProject(projectId);
+  nextGeneration(key);
   snapshots.set(key, snapshot);
   notifySubscribers(key, snapshot);
 }
