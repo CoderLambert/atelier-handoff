@@ -1,0 +1,7 @@
+id: no-dangerously-set-inner-html
+valid:
+  - 'const el = <Markdown text={content} />;'
+  - 'const el = <div className="prose">{text}</div>;'
+invalid:
+  - 'const el = <div dangerouslySetInnerHTML={{ __html: raw }} />;'
+  - 'const el = <section dangerouslySetInnerHTML={{ __html: html }}>x</section>;'

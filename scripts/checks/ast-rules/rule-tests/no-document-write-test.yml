@@ -1,0 +1,7 @@
+id: no-document-write
+valid:
+  - 'const el = document.createElement("div");'
+  - 'writer.write("chunk");'
+invalid:
+  - 'document.write("<p>hello</p>");'
+  - 'document.writeln("line");'

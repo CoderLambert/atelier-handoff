@@ -1,0 +1,47 @@
+id: no-document-write
+language: typescript
+severity: error
+message: Avoid document.write() and document.writeln(); use declarative React or safe DOM APIs.
+note: document.write() can overwrite the active document and creates XSS vectors.
+metadata:
+  fixStrategy: ai-assisted
+  referenceFiles: []
+  category: security
+rule:
+  any:
+    - pattern: document.write($$$A)
+    - pattern: document.writeln($$$A)
+ignores:
+  - '**/node_modules/**'
+  - '**/dist/**'
+  - 'examples/plugins/*/worker/**'
+  - 'prototype/**'
+  - 'openwiki/**'
+  - 'tests/**'
+  - '**/*.test.*'
+  - '**/*.spec.*'
+  - '**/*.stories.*'
+---
+id: no-document-write-tsx
+language: tsx
+severity: error
+message: Avoid document.write() and document.writeln(); use declarative React or safe DOM APIs.
+note: document.write() can overwrite the active document and creates XSS vectors.
+metadata:
+  fixStrategy: ai-assisted
+  referenceFiles: []
+  category: security
+rule:
+  any:
+    - pattern: document.write($$$A)
+    - pattern: document.writeln($$$A)
+ignores:
+  - '**/node_modules/**'
+  - '**/dist/**'
+  - 'examples/plugins/*/worker/**'
+  - 'prototype/**'
+  - 'openwiki/**'
+  - 'tests/**'
+  - '**/*.test.*'
+  - '**/*.spec.*'
+  - '**/*.stories.*'

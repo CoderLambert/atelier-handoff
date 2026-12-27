@@ -1,0 +1,9 @@
+id: no-dynamic-code-eval
+valid:
+  - 'const parsed = JSON.parse(raw);'
+  - 'const fn = (x: number) => x + 1;'
+invalid:
+  - 'eval("1 + 1");'
+  - 'window.eval(expr);'
+  - 'globalThis.eval(expr);'
+  - 'const fn = new Function("a", "return a + 1");'

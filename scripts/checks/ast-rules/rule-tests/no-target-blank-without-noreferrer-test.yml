@@ -1,0 +1,7 @@
+id: no-target-blank-without-noreferrer
+valid:
+  - 'const el = <a href="https://example.com" target="_blank" rel="noopener noreferrer">link</a>;'
+  - 'const el = <a href="https://example.com" target="_self">link</a>;'
+invalid:
+  - 'const el = <a href="https://example.com" target="_blank">link</a>;'
+  - "const el = <a href='https://example.com' target='_blank' />;"

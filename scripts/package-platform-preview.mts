@@ -1,7 +1,7 @@
 /**
  * @file 生成 Windows x64 和 macOS arm64 桌面候选 ZIP。
  * @implementation 从 Linux 工件替换目标平台的 SQLite、钥匙环和 SDK，核对绑定架构、迁移、许可证与归档。
- * @updated 2026-12-25T15:40:00+08:00
+ * @updated 2026-12-27T08:58:00-08:00
  */
 import assert from 'node:assert/strict';
 import { spawnSync, execFileSync } from 'node:child_process';
@@ -28,6 +28,11 @@ import {
   keyringNativeTargets,
   keyringNativeLicense,
 } from './desktop-credential-release.mjs';
+import {
+  astGrepCliPackage,
+  astGrepLicenseFile,
+  astGrepNativeTargets,
+} from './desktop-ast-grep-release.mjs';
 import {
   isPtyRuntimeResource,
   ptyPackagePath,
@@ -257,6 +262,50 @@ const keyringLicensePath = `resources/licenses/${targetKeyringPath}/${keyringNat
 const keyringLicense = join(inputs, keyringLicensePath.slice('resources/'.length));
 await mkdir(dirname(keyringLicense), { recursive: true });
 await copyFile(join(inputs, 'runtime', targetKeyringPath, keyringNativeLicense), keyringLicense);
+const linuxAstGrep = astGrepNativeTargets['linux-x64'].name;
+const targetAstGrep = astGrepNativeTargets[targetName];
+const astGrepVersion = lock.packages[`node_modules/${astGrepCliPackage}`]?.version;
+const lockedAstGrep = lock.packages[`node_modules/${targetAstGrep.name}`];
+assert.ok(astGrepVersion && lockedAstGrep?.version === astGrepVersion);
+const astGrepIntegrity = lockedAstGrep.integrity;
+assert.ok(astGrepIntegrity && astGrepIntegrity.startsWith('sha512-'));
+const packedAstGrep = z
+  .tuple([z.object({ filename: z.string().regex(/^[\w.-]+\.tgz$/u) })])
+  .parse(
+    JSON.parse(
+      execFileSync(
+        'npm',
+        [
+          'pack',
+          '--ignore-scripts',
+          '--json',
+          '--pack-destination',
+          working,
+          `${targetAstGrep.name}@${astGrepVersion}`,
+        ],
+        { encoding: 'utf8', timeout: 120_000 },
+      ),
+    ),
+  )[0];
+const astGrepArchive = join(working, packedAstGrep.filename);
+assert.equal(
+  await hash(astGrepArchive, 'sha512', 'base64'),
+  astGrepIntegrity.slice('sha512-'.length),
+);
+const targetAstGrepPath = `node_modules/${targetAstGrep.name}`;
+await extract(
+  astGrepArchive,
+  'package/package.json',
+  join(inputs, 'runtime', targetAstGrepPath, 'package.json'),
+  0o644,
+);
+const astGrepBinary = join(inputs, 'runtime', targetAstGrepPath, targetAstGrep.binary);
+await extract(astGrepArchive, `package/${targetAstGrep.binary}`, astGrepBinary, 0o755);
+await verifyBinary(astGrepBinary, target.binaryFormat);
+const astGrepLicensePath = `resources/licenses/${targetAstGrepPath}/LICENSE-upstream.txt`;
+const astGrepLicenseDest = join(inputs, astGrepLicensePath.slice('resources/'.length));
+await mkdir(dirname(astGrepLicenseDest), { recursive: true });
+await copyFile(join(root, astGrepLicenseFile), astGrepLicenseDest);
 const inventory = resourceManifest.parse(
   await readJson(join(linux, 'resources/resource-inventory.json')),
 );
@@ -267,6 +316,7 @@ for (const resource of inventory.files) {
   if (
     resource.path.includes(nativeRoot) ||
     resource.path.includes(linuxKeyring) ||
+    resource.path.includes(linuxAstGrep) ||
     isPtyRuntimeResource(resource.path) ||
     resource.path === linuxSqliteBinding ||
     resource.path.startsWith('resources/runtime/bin/') ||
@@ -304,6 +354,8 @@ const terminalPreview = terminalPreviewMetadata(
 const runtimeDependenciesByName = terminalPreview.runtimePackage.dependencies;
 delete runtimeDependenciesByName[linuxKeyring];
 runtimeDependenciesByName[targetKeyring.name] = keyringVersion;
+delete runtimeDependenciesByName[linuxAstGrep];
+runtimeDependenciesByName[targetAstGrep.name] = astGrepVersion;
 await writeFile(
   join(inputs, 'runtime/package.json'),
   JSON.stringify(terminalPreview.runtimePackage, null, 2) + '\n',
@@ -407,7 +459,10 @@ await writeFile(
       node: { ...notices.node, sha256: await hash(nodeLicense) },
       packages: [
         ...notices.packages
-          .filter((pkg) => pkg.name !== nativeRoot && pkg.name !== linuxKeyring)
+          .filter(
+            (pkg) =>
+              pkg.name !== nativeRoot && pkg.name !== linuxKeyring && pkg.name !== linuxAstGrep,
+          )
           .map((pkg) =>
             isPtyRuntimeResource(`resources/runtime/${pkg.dependencyPath}/`)
               ? { ...pkg, shippedAsRuntimePackage: false }
@@ -430,6 +485,15 @@ await writeFile(
           shippedAsRuntimePackage: true,
           missingLicenseText: false,
           texts: [{ path: keyringLicensePath, sha256: await hash(keyringLicense) }],
+        },
+        {
+          name: targetAstGrep.name,
+          version: astGrepVersion,
+          dependencyPath: targetAstGrepPath,
+          license: 'MIT',
+          shippedAsRuntimePackage: true,
+          missingLicenseText: false,
+          texts: [{ path: astGrepLicensePath, sha256: await hash(astGrepLicenseDest) }],
         },
       ],
     },

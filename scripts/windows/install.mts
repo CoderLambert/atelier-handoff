@@ -2,7 +2,7 @@
 /**
  * @file 一键编译、校验、安装并启动 Windows x64 本地桌面应用。
  * @implementation 复用锁定依赖与当前 Node/Electron 组装独立运行目录，停止旧实例并原子切换至用户目录，生成快捷方式后脱离终端启动。
- * @updated 2026-12-25T15:40:00+08:00
+ * @updated 2026-12-27T08:58:00-08:00
  */
 import { spawn, spawnSync, type StdioOptions } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -29,6 +29,7 @@ import { z } from 'zod';
 import { renameWithRetry, rmWithRetry } from '#server/infra/platform/fs-safe.js';
 import { TRAY_ICON_PNG_BASE64 } from '#shared/desktop/icon.js';
 import { keyringNativeTargets, keyringPackage } from '../desktop-credential-release.mjs';
+import { astGrepNativeTargets } from '../desktop-ast-grep-release.mjs';
 import {
   manifestSchema,
   packageName,
@@ -489,6 +490,17 @@ async function stageWindowsApp(stageDir: string): Promise<void> {
   );
   const cliBinary = join(runtimeDir, 'node_modules', WINDOWS_NATIVE_CLI, 'claude.exe');
   await verifyPeFile(cliBinary, 'claude.exe');
+  const astGrepBinary = join(
+    runtimeDir,
+    'node_modules',
+    astGrepNativeTargets['win32-x64'].name,
+    astGrepNativeTargets['win32-x64'].binary,
+  );
+  await verifyPeFile(astGrepBinary, astGrepNativeTargets['win32-x64'].binary);
+  const astGrepVersion = runCommand(astGrepBinary, ['--version'], { cwd: runtimeDir }).trim();
+  if (!astGrepVersion.startsWith('ast-grep ')) {
+    throw new Error(`Unexpected staged ast-grep --version output: ${astGrepVersion}`);
+  }
 
   for (const checkTarget of [
     join(appDir, 'main.mjs'),

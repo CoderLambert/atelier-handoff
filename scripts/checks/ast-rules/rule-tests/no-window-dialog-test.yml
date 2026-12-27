@@ -1,0 +1,8 @@
+id: no-window-dialog
+valid:
+  - 'openConfirmDialog("Delete file?");'
+  - 'const label = "window.alert(1)";'
+invalid:
+  - 'window.alert("hello");'
+  - 'if (window.confirm("Proceed?")) { run(); }'
+  - 'const name = window.prompt("Name:");'

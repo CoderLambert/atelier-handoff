@@ -1,0 +1,51 @@
+id: no-window-dialog
+language: typescript
+severity: error
+message: Avoid blocking browser dialogs (window.alert/confirm/prompt); use controlled UI dialogs instead.
+note: Blocking native browser dialogs freeze the Electron renderer and break keyboard/focus accessibility.
+metadata:
+  fixStrategy: ai-assisted
+  referenceFiles: []
+  category: ui
+rule:
+  any:
+    - pattern: window.alert($$$A)
+    - pattern: window.confirm($$$A)
+    - pattern: window.prompt($$$A)
+ignores:
+  - '**/node_modules/**'
+  - '**/dist/**'
+  - 'examples/plugins/*/worker/**'
+  - 'prototype/**'
+  - 'openwiki/**'
+  - 'tests/**'
+  - '**/*.test.*'
+  - '**/*.spec.*'
+  - '**/*.stories.*'
+  - 'scripts/**'
+---
+id: no-window-dialog-tsx
+language: tsx
+severity: error
+message: Avoid blocking browser dialogs (window.alert/confirm/prompt); use controlled UI dialogs instead.
+note: Blocking native browser dialogs freeze the Electron renderer and break keyboard/focus accessibility.
+metadata:
+  fixStrategy: ai-assisted
+  referenceFiles: []
+  category: ui
+rule:
+  any:
+    - pattern: window.alert($$$A)
+    - pattern: window.confirm($$$A)
+    - pattern: window.prompt($$$A)
+ignores:
+  - '**/node_modules/**'
+  - '**/dist/**'
+  - 'examples/plugins/*/worker/**'
+  - 'prototype/**'
+  - 'openwiki/**'
+  - 'tests/**'
+  - '**/*.test.*'
+  - '**/*.spec.*'
+  - '**/*.stories.*'
+  - 'scripts/**'

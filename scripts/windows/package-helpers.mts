@@ -1,7 +1,7 @@
 /**
  * @file 提供 Windows x64 本地打包、PE64 二进制校验、ICO 图标封装与快捷方式脚本纯逻辑。
  * @implementation 统一处理 Windows 运行时依赖筛选、PE32+ x64 头校验、PowerShell 单引号与 UTF-16LE 编码脚本及安装路径解析。
- * @updated 2026-12-22T03:18:00-08:00
+ * @updated 2026-12-27T08:58:00-08:00
  */
 import { lstat, readdir } from 'node:fs/promises';
 import { extname, isAbsolute, join, win32 } from 'node:path';
@@ -10,6 +10,7 @@ import {
   keyringNativeTargets,
   keyringPackage,
 } from '../desktop-credential-release.mjs';
+import { astGrepNativeTargets } from '../desktop-ast-grep-release.mjs';
 import type { Manifest } from '../linux/release-manifest.mjs';
 import { ptyPackagePath, terminalRuntimeVersions } from '../linux/terminal-resources.mjs';
 
@@ -28,6 +29,7 @@ export const WINDOWS_RUNTIME_ROOTS: readonly string[] = [
   '@json-render/core',
   '@json-render/react',
   '@modelcontextprotocol/sdk',
+  astGrepNativeTargets['win32-x64'].name,
   keyringPackage,
   keyringNativeTargets['win32-x64'].name,
   'ai',
@@ -208,11 +210,13 @@ export async function selectWindowsRuntimePackageFiles(
       const pdfTextAsset =
         value.name === 'pdfjs-dist' &&
         /^(?:cmaps\/[^/]+\.bcmap|standard_fonts\/[^/]+\.(?:pfb|ttf))$/u.test(name);
+      const astGrepWin = astGrepNativeTargets['win32-x64'];
       if (
         legal ||
         code ||
         pdfTextAsset ||
-        (value.name === WINDOWS_NATIVE_CLI && name === 'claude.exe')
+        (value.name === WINDOWS_NATIVE_CLI && name === 'claude.exe') ||
+        (value.name === astGrepWin.name && name === astGrepWin.binary)
       ) {
         selected.push(name);
       }
@@ -233,6 +237,15 @@ export async function selectWindowsRuntimePackageFiles(
     }
     if (value.name === WINDOWS_NATIVE_CLI && !selected.includes('claude.exe')) {
       throw new Error(`Missing Windows x64 CLI binary in ${WINDOWS_NATIVE_CLI}.`);
+    }
+    const astGrepWin = astGrepNativeTargets['win32-x64'];
+    if (
+      value.name === astGrepWin.name &&
+      (!selected.includes(astGrepWin.binary) || selected.includes('sg.exe'))
+    ) {
+      throw new Error(
+        `Windows x64 ast-grep package must contain only ${astGrepWin.binary} in ${astGrepWin.name}.`,
+      );
     }
   }
   return selected.sort();

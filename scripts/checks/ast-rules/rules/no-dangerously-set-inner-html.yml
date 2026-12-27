@@ -1,0 +1,26 @@
+id: no-dangerously-set-inner-html
+language: tsx
+severity: error
+message: Avoid dangerouslySetInnerHTML; render Markdown via <Markdown text={...} /> or sanitize HTML explicitly.
+note: For Markdown source text, use <Markdown text={...} /> from packages/markdown/src/index.tsx. For trusted rich HTML that cannot be rendered as Markdown, sanitize with an explicit allowlist before rendering.
+metadata:
+  fixStrategy: ai-assisted
+  referenceFiles:
+    - packages/markdown/src/index.tsx
+  category: security
+rule:
+  kind: jsx_attribute
+  has:
+    kind: property_identifier
+    regex: '^dangerouslySetInnerHTML$'
+ignores:
+  - '**/node_modules/**'
+  - '**/dist/**'
+  - 'examples/plugins/*/worker/**'
+  - 'prototype/**'
+  - 'openwiki/**'
+  - 'tests/**'
+  - '**/*.test.*'
+  - '**/*.spec.*'
+  - '**/*.stories.*'
+  - 'frontend/src/features/extensions/components.tsx'

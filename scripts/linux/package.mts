@@ -2,7 +2,7 @@
 /**
  * @file 构建 Linux x64 应用发布包。
  * @implementation 构建桌面与运行时，校验钥匙环和其他原生绑定、迁移、依赖许可证与发行工件完整性。
- * @updated 2026-12-25T16:00:00+08:00
+ * @updated 2026-12-27T08:58:00-08:00
  */
 // Linux x64/glibc only: build the production frontend, then run with tsx.
 // Uses installed runtimes; no dependency installs, root, or git.
@@ -52,6 +52,11 @@ import {
   keyringNativeTargets,
   keyringNativeLicense,
 } from '../desktop-credential-release.mjs';
+import {
+  astGrepCliPackage,
+  astGrepLicenseFile,
+  astGrepNativeTargets,
+} from '../desktop-ast-grep-release.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const stageOnly = process.argv[2] === '--stage-only';
@@ -122,6 +127,7 @@ const runtimeRoots = [
   '@json-render/core',
   '@json-render/react',
   '@modelcontextprotocol/sdk',
+  astGrepNativeTargets['linux-x64'].name,
   keyringPackage,
   keyringNativeTargets['linux-x64'].name,
   'ai',
@@ -508,7 +514,14 @@ async function packageFiles(directory: string, value: Manifest, prefix = ''): Pr
       const pdfTextAsset =
         value.name === 'pdfjs-dist' &&
         /^(?:cmaps\/[^/]+\.bcmap|standard_fonts\/[^/]+\.(?:pfb|ttf))$/.test(name);
-      if (legal || code || pdfTextAsset || (value.name === nativeCli && name === 'claude'))
+      const astGrepLinux = astGrepNativeTargets['linux-x64'];
+      if (
+        legal ||
+        code ||
+        pdfTextAsset ||
+        (value.name === nativeCli && name === 'claude') ||
+        (value.name === astGrepLinux.name && name === astGrepLinux.binary)
+      )
         selected.push(name);
     } else throw new Error(`Unexpected dependency input type: ${path}`);
   }
@@ -815,8 +828,20 @@ async function packageRelease(work: string): Promise<string[]> {
         !selected.includes(keyringNativeLicense))
     )
       throw new Error('Keyring release must contain the Linux x64 binding and its license.');
-    for (const name of selected)
-      await copy(join(root, item.path, name), join(runtime, item.path, name));
+    const astGrepLinux = astGrepNativeTargets['linux-x64'];
+    if (
+      item.manifest.name === astGrepLinux.name &&
+      (!selected.includes(astGrepLinux.binary) || selected.includes('sg'))
+    )
+      throw new Error(
+        `ast-grep release must contain only ${astGrepLinux.binary} in ${astGrepLinux.name}.`,
+      );
+    for (const name of selected) {
+      const targetPath = join(runtime, item.path, name);
+      await copy(join(root, item.path, name), targetPath);
+      if (item.manifest.name === astGrepLinux.name && name === astGrepLinux.binary)
+        await chmod(targetPath, 0o755);
+    }
     stagedDependencies.push({
       path: item.path,
       name: item.manifest.name,
@@ -827,7 +852,11 @@ async function packageRelease(work: string): Promise<string[]> {
 
   // License evidence covers compiled renderer/desktop dependencies and the runtime.
   const licensedPackages = await closure(
-    [...Object.keys(project.dependencies), keyringNativeTargets['linux-x64'].name],
+    [
+      ...Object.keys(project.dependencies),
+      keyringNativeTargets['linux-x64'].name,
+      astGrepNativeTargets['linux-x64'].name,
+    ],
     lock,
     false,
   );
@@ -849,6 +878,17 @@ async function packageRelease(work: string): Promise<string[]> {
       const destination = `resources/licenses/${item.path}/${name}`;
       await copy(join(source, name), join(stage, destination));
       texts.push({ path: destination, sha256: await hash(join(stage, destination)) });
+    }
+    if (!texts.length) {
+      if (
+        item.manifest.name === astGrepCliPackage ||
+        item.manifest.name === astGrepNativeTargets['linux-x64'].name
+      ) {
+        const destination = `resources/licenses/${item.path}/LICENSE-upstream.txt`;
+        const source = join(root, astGrepLicenseFile);
+        await copy(source, join(stage, destination));
+        texts.push({ path: destination, sha256: await hash(join(stage, destination)) });
+      }
     }
     if (!texts.length) {
       const supplement = `${item.manifest.name}-${item.manifest.version}`;
@@ -1118,6 +1158,14 @@ async function packageRelease(work: string): Promise<string[]> {
   });
   if (cliOutput !== `${sdk.manifest.claudeCodeVersion} (Claude Code)`)
     throw new Error(`Staged SDK CLI identity mismatch: ${cliOutput}`);
+  const astGrepLinux = astGrepNativeTargets['linux-x64'];
+  const astGrepOutput = run(
+    join(runtime, 'node_modules', astGrepLinux.name, astGrepLinux.binary),
+    ['--version'],
+    { cwd: runtime },
+  );
+  if (!astGrepOutput.startsWith('ast-grep '))
+    throw new Error(`Staged ast-grep binary identity mismatch: ${astGrepOutput}`);
   console.log(
     `Verified staged Node ${runtimeIdentity.node}, SQLite, better-sqlite3 ${SQLITE_DRIVER_VERSION}, Drizzle ${ORM_VERSION}, PTY/screen/WebSocket, runtime imports and SDK CLI ${sdk.manifest.claudeCodeVersion}.`,
   );
@@ -1185,6 +1233,7 @@ async function packageRelease(work: string): Promise<string[]> {
     ...[SHUNT.path, ...shuntLicenseTexts.map((text) => text.path)].map((path) => `atelier/${path}`),
     'atelier/resources/input-inventory.json',
     `atelier/resources/runtime/node_modules/${nativeCli}/claude`,
+    `atelier/resources/runtime/node_modules/${astGrepNativeTargets['linux-x64'].name}/${astGrepNativeTargets['linux-x64'].binary}`,
     `atelier/${sqliteRelease.nativeBinding.path}`,
     `atelier/${terminalRelease.nativeBinding.path}`,
     ...migrations.map((migration) => `atelier/${migration.path}`),

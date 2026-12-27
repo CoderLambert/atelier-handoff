@@ -1,0 +1,39 @@
+id: no-target-blank-without-noreferrer
+language: tsx
+severity: error
+message: Add rel="noopener noreferrer" when using target="_blank".
+note: External links opened with target="_blank" without rel="noopener noreferrer" expose window.opener and referrer metadata.
+metadata:
+  fixStrategy: deterministic
+  referenceFiles: []
+  category: security
+rule:
+  kind: jsx_attribute
+  all:
+    - has:
+        kind: property_identifier
+        regex: '^target$'
+    - has:
+        kind: string
+        regex: '^["'']_blank["'']$'
+    - inside:
+        any:
+          - kind: jsx_opening_element
+          - kind: jsx_self_closing_element
+        not:
+          has:
+            kind: jsx_attribute
+            has:
+              kind: property_identifier
+              regex: '^rel$'
+fix: 'target="_blank" rel="noopener noreferrer"'
+ignores:
+  - '**/node_modules/**'
+  - '**/dist/**'
+  - 'examples/plugins/*/worker/**'
+  - 'prototype/**'
+  - 'openwiki/**'
+  - 'tests/**'
+  - '**/*.test.*'
+  - '**/*.spec.*'
+  - '**/*.stories.*'

@@ -1,0 +1,8 @@
+id: no-console-debug-in-runtime
+valid:
+  - 'const fn = () => console.debug("inline");'
+  - 'if (flag) console.debug("single-branch");'
+  - 'console.info("ready");'
+invalid:
+  - 'console.debug("boot");'
+  - 'function init() { console.debug("step", 1); }'
