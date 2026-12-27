@@ -1,7 +1,7 @@
 /**
  * @file 装配工作台运行时的全部 HTTP 领域路由。
  * @implementation 聚合核心领域路由并保持匹配顺序，避免顶层 app.ts 超过热点行数上限。
- * @updated 2026-12-25T19:40:00+08:00
+ * @updated 2026-12-27T09:56:00-08:00
  */
 import { createSessionDeletionRoutes } from './sessions/deletion-routes.js';
 import type { SessionDeletion } from '#server/modules/sessions/index.js';
@@ -49,6 +49,7 @@ import { createArtifactRoutes } from './files/artifact-routes.js';
 import { createToolOutputRoutes } from './files/tool-output-routes.js';
 import { createGitRoutes } from './git/routes.js';
 import { createEditorExtensionsRoutes } from './editor-extensions/routes.js';
+import { createAstRulesRoutes } from './ast-rules/routes.js';
 import { createLspRoutes } from './lsp/routes.js';
 import { createPermissionRoutes } from './permissions/routes.js';
 import { createExternalPluginAssetRoute } from './plugins/asset-route.js';
@@ -206,6 +207,10 @@ export function buildRuntimeRoutes(deps: {
           }),
         ]
       : []),
+    createAstRulesRoutes({
+      resolveProjectRoot,
+      isShuttingDown: deps.isShuttingDown,
+    }),
     createLspRoutes({
       lsp: deps.lsp,
       resolveProjectRoot,

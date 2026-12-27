@@ -1,7 +1,7 @@
 /**
  * @file 提供 Code Explorer IDE 诊断按单文件增量合并与文件树祖先目录聚合纯函数。
  * @implementation 支持单文件替换语义的 SSE 诊断增量合并，以及按文件与所有祖先目录汇总错误与警告计数，供文件树角标与状态栏共享。
- * @updated 2026-12-20T16:38:00-08:00
+ * @updated 2026-12-27T09:56:00-08:00
  */
 import type { LspDiagnostic } from '@atelier/plugin-sdk';
 
@@ -21,10 +21,41 @@ export function mergeFileDiagnostics(
   prev: readonly LspDiagnostic[],
   eventPath: string,
   nextForPath: readonly LspDiagnostic[],
+  eventSource?: string,
 ): readonly LspDiagnostic[] {
-  const others = prev.filter((item) => item.path !== eventPath);
+  const normalizedSource = eventSource?.trim();
+  const others = normalizedSource
+    ? prev.filter(
+        (item) =>
+          item.path !== eventPath ||
+          (item.source !== normalizedSource && item.serverId !== normalizedSource),
+      )
+    : prev.filter((item) => item.path !== eventPath);
   if (nextForPath.length === 0) return others;
   return [...others, ...nextForPath];
+}
+
+function diagnosticDedupeKey(d: LspDiagnostic): string {
+  return `${d.path}:${d.line}:${d.column}:${d.severity}:${d.source ?? ''}:${d.code ?? ''}:${d.message}`;
+}
+
+export function buildMergedProjectDiagnostics(
+  lspDiagnostics: readonly LspDiagnostic[],
+  editorDiagnosticsByPath: ReadonlyMap<string, readonly LspDiagnostic[]>,
+): readonly LspDiagnostic[] {
+  if (editorDiagnosticsByPath.size === 0) return lspDiagnostics;
+  const merged: LspDiagnostic[] = [...lspDiagnostics];
+  const seen = new Set<string>(lspDiagnostics.map(diagnosticDedupeKey));
+  for (const items of editorDiagnosticsByPath.values()) {
+    for (const item of items) {
+      const key = diagnosticDedupeKey(item);
+      if (!seen.has(key)) {
+        seen.add(key);
+        merged.push(item);
+      }
+    }
+  }
+  return merged;
 }
 
 export function aggregateDiagnosticsByTreePath(

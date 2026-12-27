@@ -1,7 +1,7 @@
 /**
  * @file 定义宿主编辑器扩展体系（5 类正交扩展点、双层配置与运行时状态）的跨端纯契约与 Zod Schema。
  * @implementation 零 Node/React 依赖，供服务端 EditorExtensionService、前端 MonacoExtensionHost、sdk.workbench.editorExtensions 桥接与 Code Explorer IDE 插件共享。
- * @updated 2026-12-22T20:36:00-08:00
+ * @updated 2026-12-27T09:56:00-08:00
  */
 import { z } from 'zod';
 
@@ -114,7 +114,15 @@ export const lspProbeStrategies = [
 export type LspProbeStrategy = (typeof lspProbeStrategies)[number];
 export const lspProbeStrategySchema = z.enum(lspProbeStrategies);
 
-export const lspHookIds = ['typescript', 'go', 'rust', 'java', 'vue', 'json-yaml'] as const;
+export const lspHookIds = [
+  'typescript',
+  'go',
+  'rust',
+  'java',
+  'vue',
+  'json-yaml',
+  'ast-grep',
+] as const;
 export type LspHookId = (typeof lspHookIds)[number];
 export const lspHookIdSchema = z.enum(lspHookIds);
 
