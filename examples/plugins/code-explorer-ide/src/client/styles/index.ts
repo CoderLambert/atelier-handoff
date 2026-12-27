@@ -28,6 +28,7 @@ import lspProgressCss from './lsp-progress.css';
 import timelineCss from './timeline.css';
 import splitGroupsCss from './split-groups.css';
 import astRulesModalCss from './ast-rules-modal.css';
+import astCodeblockCss from './ast-codeblock.css';
 
 export const pluginStylesText = [
   tokensLayoutCss,
@@ -54,4 +55,5 @@ export const pluginStylesText = [
   timelineCss,
   splitGroupsCss,
   astRulesModalCss,
+  astCodeblockCss,
 ].join('\n\n');

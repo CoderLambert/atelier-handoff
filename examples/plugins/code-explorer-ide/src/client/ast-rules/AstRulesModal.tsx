@@ -1,10 +1,10 @@
 /**
  * @file 按需打开的 AST 规则管理与 Before/After 造规则预览弹窗。
- * @implementation 复用 CustomLspModal 语义化模态壳与 --ui-* 主题令牌，提供两个标签页：项目规则与本地 SQLite 偏好开关、无 $VAR 令牌点击器的极简 Before/After 造规则预览（含 Blast Radius 预警）。
- * @updated 2026-12-27T12:16:00-08:00
+ * @implementation 提供高信息密度项目规则列表（搜索/策略筛选 + 折叠语法高亮示例与本地备注）与左右分栏 Before/After 造规则实时预览工作区，严格使用 --ui-* 语义主题令牌。
+ * @updated 2026-12-27T12:42:00-08:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Play, RefreshCw, Sparkles, X } from 'lucide-react';
+import { Play, RefreshCw, Search, Sparkles, X } from 'lucide-react';
 import type {
   AstRulePreference,
   AstRulePreviewResponse,
@@ -32,30 +32,34 @@ export interface AstRulesModalProps {
 }
 
 type ModalTab = 'rules' | 'builder';
+type RuleFilterMode = 'all' | 'deterministic' | 'ai-assisted' | 'disabled';
 
 export function AstRulesModal({ projectId, onClose }: AstRulesModalProps) {
   const { t } = usePluginI18n();
   const [activeTab, setActiveTab] = useState<ModalTab>('rules');
 
-  // Tab 1: Catalog & local SQLite preferences
+  // Tab 1: Project rules + SQLite local preferences
+  const [rules, setRules] = useState<readonly AstRuleSummary[]>([]);
+  const [configSource, setConfigSource] = useState<'workspace-root' | 'atelier-dir' | 'builtin'>(
+    'builtin',
+  );
+  const [preferences, setPreferences] = useState<readonly AstRulePreference[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
-  const [configSource, setConfigSource] = useState<
-    'workspace-root' | 'atelier-dir' | 'builtin' | null
-  >(null);
-  const [rules, setRules] = useState<readonly AstRuleSummary[]>([]);
-  const [preferences, setPreferences] = useState<readonly AstRulePreference[]>([]);
-  const [noteDrafts, setNoteDrafts] = useState<Readonly<Record<string, string>>>({});
   const [savingRuleIds, setSavingRuleIds] = useState<ReadonlySet<string>>(() => new Set());
   const [expandedRuleIds, setExpandedRuleIds] = useState<ReadonlySet<string>>(() => new Set());
   const [saveError, setSaveError] = useState('');
+  const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filterMode, setFilterMode] = useState<RuleFilterMode>('all');
 
-  // Tab 2: Before / After Rule Builder
-  const [draft, setDraft] = useState(createEmptyRuleBuilderDraft);
+  // Tab 2: Before/After rule builder
+  const [draft, setDraft] = useState(() => createEmptyRuleBuilderDraft());
   const [builderError, setBuilderError] = useState('');
   const [previewing, setPreviewing] = useState(false);
   const [previewResult, setPreviewResult] = useState<AstRulePreviewResponse | null>(null);
   const [copiedYaml, setCopiedYaml] = useState(false);
+
   const mountedRef = useRef(true);
   const loadAbortRef = useRef<AbortController | null>(null);
   const previewAbortRef = useRef<AbortController | null>(null);
@@ -74,38 +78,28 @@ export function AstRulesModal({ projectId, onClose }: AstRulesModalProps) {
     };
   }, []);
 
-  useEffect(() => {
-    const onKey = (ev: globalThis.KeyboardEvent) => {
-      if (ev.key === 'Escape') {
-        ev.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
-
   const loadRulesAndPrefs = useCallback(async () => {
     if (!projectId) return;
     loadAbortRef.current?.abort();
     const controller = new AbortController();
     loadAbortRef.current = controller;
+
     setLoading(true);
     setLoadError('');
     try {
-      const [catalogRes, prefsRes] = await Promise.all([
+      const [catalog, prefsResp] = await Promise.all([
         fetchAstRulesCatalog(projectId, controller.signal),
         fetchAstRulePreferences(projectId, controller.signal),
       ]);
       if (controller.signal.aborted || !mountedRef.current) return;
-      setConfigSource(catalogRes.configSource);
-      setRules(catalogRes.rules);
-      setPreferences(prefsRes.preferences);
-      const nextNotes: Record<string, string> = {};
-      for (const p of prefsRes.preferences) {
-        nextNotes[p.ruleId] = p.localNote;
+      setRules(catalog.rules);
+      setConfigSource(catalog.configSource);
+      setPreferences(prefsResp.preferences);
+      const nextDrafts: Record<string, string> = {};
+      for (const pref of prefsResp.preferences) {
+        nextDrafts[pref.ruleId] = pref.localNote;
       }
-      setNoteDrafts(nextNotes);
+      setNoteDrafts(nextDrafts);
     } catch (err) {
       if (controller.signal.aborted || !mountedRef.current) return;
       setLoadError(err instanceof Error ? err.message : t('astRules.loadFailed'));
@@ -120,10 +114,37 @@ export function AstRulesModal({ projectId, onClose }: AstRulesModalProps) {
     void loadRulesAndPrefs();
   }, [loadRulesAndPrefs]);
 
+  useEffect(() => {
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
   const mergedRules = useMemo(
     () => mergeRulesWithPreferences(rules, preferences),
-    [preferences, rules],
+    [rules, preferences],
   );
+
+  const filteredRules = useMemo(() => {
+    const needle = searchQuery.trim().toLowerCase();
+    return mergedRules.filter(({ rule, enabled, localNote }) => {
+      if (filterMode === 'deterministic' && rule.fixStrategy !== 'deterministic') return false;
+      if (filterMode === 'ai-assisted' && rule.fixStrategy !== 'ai-assisted') return false;
+      if (filterMode === 'disabled' && enabled) return false;
+      if (!needle) return true;
+      return (
+        rule.id.toLowerCase().includes(needle) ||
+        rule.message.toLowerCase().includes(needle) ||
+        rule.language.toLowerCase().includes(needle) ||
+        localNote.toLowerCase().includes(needle)
+      );
+    });
+  }, [mergedRules, searchQuery, filterMode]);
 
   const persistPreference = useCallback(
     async (ruleId: string, enabled: boolean, localNote: string) => {
@@ -135,24 +156,26 @@ export function AstRulesModal({ projectId, onClose }: AstRulesModalProps) {
       });
       setSaveError('');
       try {
-        const updated = await upsertAstRulePreference(projectId, ruleId, {
+        const saved = await upsertAstRulePreference(projectId, ruleId, {
           enabled,
           localNote,
         });
         if (!mountedRef.current) return;
         setPreferences((prev) => {
-          const idx = prev.findIndex((p) => p.ruleId === updated.ruleId);
-          if (idx === -1) return [...prev, updated];
-          const copy = [...prev];
-          copy[idx] = updated;
-          return copy;
+          const exists = prev.some((item) => item.ruleId === saved.ruleId);
+          if (exists) {
+            return prev.map((item) => (item.ruleId === saved.ruleId ? saved : item));
+          }
+          return [...prev, saved];
         });
+        setNoteDrafts((prev) => ({ ...prev, [saved.ruleId]: saved.localNote }));
       } catch (err) {
         if (!mountedRef.current) return;
         setSaveError(err instanceof Error ? err.message : t('astRules.saveFailed'));
       } finally {
         if (mountedRef.current) {
           setSavingRuleIds((prev) => {
+            if (!prev.has(ruleId)) return prev;
             const next = new Set(prev);
             next.delete(ruleId);
             return next;
@@ -179,13 +202,13 @@ export function AstRulesModal({ projectId, onClose }: AstRulesModalProps) {
     previewAbortRef.current?.abort();
     const controller = new AbortController();
     previewAbortRef.current = controller;
+
     setBuilderError('');
     setPreviewing(true);
-    setCopiedYaml(false);
     try {
-      const res = await previewAstRule(projectId, validation.payload, controller.signal);
+      const result = await previewAstRule(projectId, validation.payload, controller.signal);
       if (controller.signal.aborted || !mountedRef.current) return;
-      setPreviewResult(res);
+      setPreviewResult(result);
     } catch (err) {
       if (controller.signal.aborted || !mountedRef.current) return;
       setBuilderError(err instanceof Error ? err.message : t('astRules.previewFailed'));
@@ -216,8 +239,8 @@ export function AstRulesModal({ projectId, onClose }: AstRulesModalProps) {
       language: rule.language,
       severity: rule.severity === 'error' ? 'error' : 'warning',
       message: rule.message,
-      beforeCode: invalidList[0] ?? '',
-      afterCode: '',
+      beforeCode: rule.rulePattern ?? invalidList[0] ?? '',
+      afterCode: rule.ruleFix ?? '',
       validExamplesText: validList.join('\n\n'),
       invalidExamplesText: invalidList.join('\n\n'),
     });
@@ -259,27 +282,27 @@ export function AstRulesModal({ projectId, onClose }: AstRulesModalProps) {
       >
         <div className="ce-modal-header">
           <div className="ce-modal-title-group">
-            <Sparkles size={15} aria-hidden="true" />
+            <Sparkles size={15} className="ce-ext-card-icon" aria-hidden="true" />
             <h3 className="ce-modal-title">{t('astRules.modalTitle')}</h3>
-            {configSource && <span className="ce-ast-badge">{configSource}</span>}
+            <span className="ce-ast-badge">{configSource}</span>
           </div>
           <button
             type="button"
             className="ce-icon-btn"
-            aria-label={t('extensions.cancel')}
             onClick={onClose}
+            aria-label={t('astRules.close')}
           >
             <X size={14} aria-hidden="true" />
           </button>
         </div>
 
-        <div className="ce-modal-toolbar">
+        <div className="ce-ext-tabs-bar">
           <div
-            className="ce-ext-scope-bar"
+            className="ce-ext-tabs"
             role="tablist"
             aria-label={t('astRules.tabsAria')}
             onKeyDown={(ev) => {
-              if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') {
+              if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') {
                 ev.preventDefault();
                 setActiveTab((prev) => (prev === 'rules' ? 'builder' : 'rules'));
               }
@@ -290,7 +313,7 @@ export function AstRulesModal({ projectId, onClose }: AstRulesModalProps) {
               role="tab"
               aria-selected={activeTab === 'rules'}
               tabIndex={activeTab === 'rules' ? 0 : -1}
-              className="ce-ext-scope-btn"
+              className="ce-ext-tab"
               data-active={activeTab === 'rules'}
               onClick={() => setActiveTab('rules')}
             >
@@ -301,14 +324,14 @@ export function AstRulesModal({ projectId, onClose }: AstRulesModalProps) {
               role="tab"
               aria-selected={activeTab === 'builder'}
               tabIndex={activeTab === 'builder' ? 0 : -1}
-              className="ce-ext-scope-btn"
+              className="ce-ext-tab"
               data-active={activeTab === 'builder'}
               onClick={() => setActiveTab('builder')}
             >
               {t('astRules.tabBuilder')}
             </button>
           </div>
-          <div className="ce-modal-footer-right">
+          <div className="ce-ext-tabs-right">
             {activeTab === 'rules' && (
               <button
                 type="button"
@@ -323,12 +346,53 @@ export function AstRulesModal({ projectId, onClose }: AstRulesModalProps) {
           </div>
         </div>
 
-        <div className="ce-modal-body">
+        <div className={`ce-modal-body ${activeTab === 'builder' ? 'ce-modal-body--split' : ''}`}>
           {!projectId ? (
             <div className="ce-problems-empty">{t('astRules.noProject')}</div>
           ) : activeTab === 'rules' ? (
             <>
-              <p className="ce-ast-caption">{t('astRules.localPrefsCaption')}</p>
+              <div className="ce-ast-toolbar">
+                <div className="ce-ast-search-wrap">
+                  <Search size={13} className="ce-ast-search-icon" aria-hidden="true" />
+                  <input
+                    type="search"
+                    className="ce-input ce-ast-search-input"
+                    placeholder={t('astRules.searchPlaceholder')}
+                    aria-label={t('astRules.searchPlaceholder')}
+                    value={searchQuery}
+                    onChange={(ev) => setSearchQuery(ev.target.value)}
+                  />
+                </div>
+                <div
+                  className="ce-ast-pills"
+                  role="radiogroup"
+                  aria-label={t('astRules.filterAria')}
+                >
+                  {(
+                    [
+                      ['all', t('astRules.filterAll')],
+                      ['deterministic', t('astRules.badgeZeroToken')],
+                      ['ai-assisted', t('astRules.badgeAiFix')],
+                      ['disabled', t('astRules.filterDisabled')],
+                    ] as const
+                  ).map(([mode, label]) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      role="radio"
+                      aria-checked={filterMode === mode}
+                      className="ce-ast-pill"
+                      data-active={filterMode === mode}
+                      onClick={() => setFilterMode(mode)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <span className="ce-ast-count">
+                  {filteredRules.length} / {mergedRules.length}
+                </span>
+              </div>
 
               {loadError && (
                 <div className="ce-ext-error-note" role="alert">
@@ -345,9 +409,11 @@ export function AstRulesModal({ projectId, onClose }: AstRulesModalProps) {
                 <div className="ce-problems-empty">{t('astRules.loading')}</div>
               ) : mergedRules.length === 0 ? (
                 <div className="ce-problems-empty">{t('astRules.emptyRules')}</div>
+              ) : filteredRules.length === 0 ? (
+                <div className="ce-problems-empty">{t('astRules.noMatchingRules')}</div>
               ) : (
                 <div className="ce-ast-rules-list">
-                  {mergedRules.map(({ rule, enabled, localNote }) => {
+                  {filteredRules.map(({ rule, enabled, localNote }) => {
                     const noteValue = noteDrafts[rule.id] ?? localNote;
                     const isSaving = savingRuleIds.has(rule.id);
                     return (
@@ -381,6 +447,7 @@ export function AstRulesModal({ projectId, onClose }: AstRulesModalProps) {
               draft={draft}
               setDraft={setDraft}
               builderError={builderError}
+              previewing={previewing}
               previewResult={previewResult}
               copiedYaml={copiedYaml}
               onCopyYaml={() => void handleCopyYaml()}
@@ -390,7 +457,7 @@ export function AstRulesModal({ projectId, onClose }: AstRulesModalProps) {
         </div>
 
         <div className="ce-modal-footer">
-          {activeTab === 'builder' && (
+          {activeTab === 'builder' ? (
             <button
               type="button"
               className="ce-btn ce-btn-primary"
@@ -400,10 +467,12 @@ export function AstRulesModal({ projectId, onClose }: AstRulesModalProps) {
               <Play size={12} aria-hidden="true" />
               <span>{previewing ? t('astRules.previewing') : t('astRules.testAndPreview')}</span>
             </button>
+          ) : (
+            <span className="ce-ast-footer-hint">{t('astRules.localPrefsCaption')}</span>
           )}
           <div className="ce-modal-footer-right">
             <button type="button" className="ce-btn ce-btn-outline" onClick={onClose}>
-              {t('extensions.cancel')}
+              {t('astRules.close')}
             </button>
           </div>
         </div>

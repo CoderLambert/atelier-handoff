@@ -4,6 +4,7 @@
  * @updated 2026-12-27T11:10:00-08:00
  */
 import assert from 'node:assert/strict';
+import { tokenizeAstSnippet } from './ast-syntax-highlight.js';
 import { describe, it } from 'node:test';
 import type { LspDiagnostic } from '@atelier/plugin-sdk';
 import {
@@ -334,4 +335,16 @@ it('previewAstRule injects X-Atelier-Token from /api/bootstrap, retries on 403 T
     globalThis.fetch = originalFetch;
     resetAstFixClientCsrfCache();
   }
+});
+
+it('tokenizeAstSnippet highlights keywords, strings, functions, YAML keys, and ast-grep metavariables', () => {
+  const tsTokens = tokenizeAstSnippet('const x = console.debug($$$ARGS); // note', 'typescript');
+  assert.ok(tsTokens.some((tok) => tok.kind === 'keyword' && tok.text === 'const'));
+  assert.ok(tsTokens.some((tok) => tok.kind === 'func' && tok.text === 'debug'));
+  assert.ok(tsTokens.some((tok) => tok.kind === 'metavar' && tok.text === '$$$ARGS'));
+  assert.ok(tsTokens.some((tok) => tok.kind === 'comment' && tok.text.includes('note')));
+
+  const yamlTokens = tokenizeAstSnippet('id: demo\nrule:\n  pattern: eval($ARG)', 'yaml');
+  assert.ok(yamlTokens.some((tok) => tok.kind === 'key' && tok.text === 'pattern'));
+  assert.ok(yamlTokens.some((tok) => tok.kind === 'metavar' && tok.text === '$ARG'));
 });

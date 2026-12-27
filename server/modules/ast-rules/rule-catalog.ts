@@ -1,7 +1,7 @@
 /**
  * @file 解析 ast-grep YAML 规则目录并构建带元数据、正反例代码与多文档 -tsx 映射的规则索引。
  * @implementation 使用 yaml 包 parseAllDocuments 解析多文档规则与 testConfigs 测试用例，经 Zod 校验提取 fixStrategy、yamlSnippet 与 valid/invalid 示例代码，并强制校验 sgconfig、ruleDirs 与 testDir 真实路径不得越出允许根目录。
- * @updated 2026-12-27T12:15:00-08:00
+ * @updated 2026-12-27T12:41:00-08:00
  */
 import { readdir, readFile, realpath } from 'node:fs/promises';
 import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
@@ -43,6 +43,8 @@ const rawRuleDocSchema = z.looseObject({
   message: z.string().min(1).max(300),
   note: z.string().max(2000).optional(),
   ignores: z.array(z.string()).default([]),
+  rule: z.unknown().optional(),
+  fix: z.string().max(4000).optional(),
   metadata: astRuleMetadataSchema.optional(),
 });
 
@@ -82,6 +84,34 @@ function normalizeExampleList(items: readonly unknown[]): string[] {
   return out;
 }
 
+function extractPatternFromRuleNode(node: unknown, depth = 0): string | undefined {
+  if (depth > 6 || !node || typeof node !== 'object') return undefined;
+  if (Array.isArray(node)) {
+    for (const item of node) {
+      const found = extractPatternFromRuleNode(item, depth + 1);
+      if (found) return found;
+    }
+    return undefined;
+  }
+  const rec = node as Record<string, unknown>;
+  if (typeof rec.pattern === 'string' && rec.pattern.trim()) {
+    return rec.pattern.trim().slice(0, 4000);
+  }
+  if (rec.pattern && typeof rec.pattern === 'object') {
+    const pObj = rec.pattern as Record<string, unknown>;
+    if (typeof pObj.context === 'string' && pObj.context.trim()) {
+      return pObj.context.trim().slice(0, 4000);
+    }
+  }
+  for (const key of ['has', 'any', 'all', 'inside']) {
+    if (key in rec) {
+      const found = extractPatternFromRuleNode(rec[key], depth + 1);
+      if (found) return found;
+    }
+  }
+  return undefined;
+}
+
 export function parseAstRuleYamlDocuments(
   yamlText: string,
   sourcePath: string,
@@ -112,6 +142,10 @@ export function parseAstRuleYamlDocuments(
       ignores: parsed.ignores,
       sourcePath,
       yamlSnippet: rawYaml.slice(0, MAX_YAML_SNIPPET_CHARS),
+      ...(extractPatternFromRuleNode(parsed.rule)
+        ? { rulePattern: extractPatternFromRuleNode(parsed.rule) }
+        : {}),
+      ...(typeof parsed.fix === 'string' && parsed.fix.trim() ? { ruleFix: parsed.fix } : {}),
     });
     results.push({ summary, rawYaml });
   }
