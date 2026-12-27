@@ -13,9 +13,15 @@ Object.assign(globalThis, { React });
 import { renderToStaticMarkup } from 'react-dom/server';
 import { flattenVisibleTree } from '../file-tree-navigation';
 import { formatPluginMessage, type PluginMessageKey } from '../i18n';
-import type { DirEntry, ListDirTreeResponse } from '../types';
+import type { CodeExplorerActions, DirEntry, ListDirTreeResponse } from '../types';
 import { FileTreeHeader } from './FileTreeHeader';
-import { mergeExpandedDirTree, runExpandAllFolders } from './expand-all-state';
+import {
+  collapseSubfoldersInSet,
+  mergeExpandedDirTree,
+  runExpandAllFolders,
+} from './expand-all-state';
+import { FileTreeList } from './FileTreeList';
+import { FolderTreeMenuSection } from './FolderTreeMenuSection';
 
 test('mergeExpandedDirTree merges loaded dirs and expands all discovered folders while keeping prior expanded folders', () => {
   const prevCache: Record<string, readonly DirEntry[]> = {
@@ -346,6 +352,19 @@ test('useFileTreeData keeps refreshGit independent of locale t while handleExpan
     'refreshGit must not depend on t (locale changes must not reset file tree)',
   );
 
+  const expandSubfoldersBlock = hookSource.match(
+    /const handleExpandSubfolders = useCallback\([\s\S]*?\n    \},\n    \[([^\]]*)\],\n  \);/u,
+  );
+  assert.ok(expandSubfoldersBlock, 'expected handleExpandSubfolders useCallback block');
+  assert.equal(
+    expandSubfoldersBlock[1]
+      .split(',')
+      .map((d) => d.trim())
+      .includes('t'),
+    true,
+    'handleExpandSubfolders must depend on t so truncation toast uses the active locale',
+  );
+
   const expandAllBlock = hookSource.match(
     /const handleExpandAll = useCallback\([\s\S]*?\n  \}, \[([^\]]*)\]\);/u,
   );
@@ -354,8 +373,165 @@ test('useFileTreeData keeps refreshGit independent of locale t while handleExpan
     expandAllBlock[1]
       .split(',')
       .map((d) => d.trim())
-      .includes('t'),
+      .includes('handleExpandSubfolders'),
     true,
-    'handleExpandAll must depend on t so truncation toast uses the active locale',
+    'handleExpandAll must delegate to handleExpandSubfolders',
   );
+});
+
+test('collapseSubfoldersInSet collapses target subfolder and descendants while preserving siblings', () => {
+  const initial = new Set(['', 'src', 'src/a', 'src/a/deep', 'src/b', 'docs', 'docs/guide']);
+
+  const afterSrcA = collapseSubfoldersInSet(initial, 'src/a');
+  assert.deepEqual([...afterSrcA].sort(), ['', 'docs', 'docs/guide', 'src', 'src/b']);
+
+  const afterRoot = collapseSubfoldersInSet(initial, '');
+  assert.deepEqual([...afterRoot], ['']);
+});
+
+test('mergeExpandedDirTree expands ancestor paths when expanding a nested subfolder', () => {
+  const result = mergeExpandedDirTree(
+    { '': [{ name: 'packages', isDirectory: true }] },
+    new Set(['']),
+    {
+      dir: 'packages/core/src',
+      dirs: {
+        'packages/core/src': [{ name: 'utils', isDirectory: true }],
+        'packages/core/src/utils': [{ name: 'index.ts', isDirectory: false }],
+      },
+      expandedPaths: ['packages/core/src', 'packages/core/src/utils'],
+      truncated: false,
+      dirCount: 2,
+    },
+  );
+
+  assert.equal(result.expanded.has(''), true);
+  assert.equal(result.expanded.has('packages'), true);
+  assert.equal(result.expanded.has('packages/core'), true);
+  assert.equal(result.expanded.has('packages/core/src'), true);
+  assert.equal(result.expanded.has('packages/core/src/utils'), true);
+});
+
+test('subfolder expand/collapse i18n keys format cleanly in zh and en', () => {
+  assert.equal(formatPluginMessage('zh', 'explorer.menuExpandSubfolders'), '展开所有子文件夹');
+  assert.equal(formatPluginMessage('en', 'explorer.menuExpandSubfolders'), 'Expand All Subfolders');
+  assert.equal(
+    formatPluginMessage('zh', 'explorer.rowExpandSubfolders', { name: 'src' }),
+    '展开 src 下所有子文件夹',
+  );
+  assert.equal(
+    formatPluginMessage('en', 'explorer.rowCollapseSubfolders', { name: 'src' }),
+    'Collapse all subfolders in src',
+  );
+});
+
+test('FileTreeList renders subfolder expand/collapse hover buttons on folders only and disables expand when busy', () => {
+  const renderList = (expandingAll: boolean) =>
+    renderToStaticMarkup(
+      React.createElement(FileTreeList, {
+        projectId: 'proj-1',
+        actions: {} as unknown as CodeExplorerActions,
+        visibleNodes: [
+          {
+            path: 'src',
+            name: 'src',
+            parentPath: '',
+            depth: 0,
+            isDirectory: true,
+            isExpanded: true,
+          },
+          {
+            path: 'src/index.ts',
+            name: 'index.ts',
+            parentPath: 'src',
+            depth: 1,
+            isDirectory: false,
+            isExpanded: false,
+          },
+        ],
+        loadingDirs: new Set<string>(),
+        expandingAll,
+        needle: '',
+        activeFilePath: null,
+        focusedPath: null,
+        effectiveFocusPath: 'src',
+        selectedPaths: new Set<string>(),
+        dropTargetDir: null,
+        clipboard: null,
+        inlineEdit: null,
+        inlineDraft: '',
+        inlineError: '',
+        mutating: false,
+        pinned: [],
+        gitMap: new Map(),
+        dirtyDirs: new Set<string>(),
+        treeDiagnostics: { byFile: new Map(), byDir: new Map(), totalErrors: 0, totalWarnings: 0 },
+        aiTouchedSet: new Set<string>(),
+        rowRefs: { current: new Map() },
+        inlineInputRef: { current: null },
+        selectionAnchorRef: { current: null },
+        dragPathsRef: { current: [] },
+        handleTreeKeyDown: () => undefined,
+        handleDropOnDir: async () => undefined,
+        openContextMenu: () => undefined,
+        focusTreeRow: () => undefined,
+        toggleFolder: () => undefined,
+        handleExpandSubfolders: () => undefined,
+        handleCollapseSubfolders: () => undefined,
+        startInlineCreate: async () => undefined,
+        startInlineRename: () => undefined,
+        submitInlineEdit: async () => undefined,
+        togglePin: () => undefined,
+        setFilter: () => undefined,
+        setFocusedPath: () => undefined,
+        setSelectedPaths: () => undefined,
+        setDropTargetDir: () => undefined,
+        setInlineEdit: () => undefined,
+        setInlineDraft: () => undefined,
+        setInlineError: () => undefined,
+        t: (key, params) => formatPluginMessage('zh', key, params),
+      }),
+    );
+
+  const idleHtml = renderList(false);
+  assert.match(idleHtml, /aria-label="展开 src 下所有子文件夹"/u);
+  assert.match(idleHtml, /aria-label="折叠 src 下所有子文件夹"/u);
+  assert.doesNotMatch(idleHtml, /展开 index\.ts 下所有子文件夹/u);
+
+  const busyHtml = renderList(true);
+  assert.match(busyHtml, /<button[^>]*aria-label="展开 src 下所有子文件夹"[^>]*disabled=""/u);
+});
+
+test('FolderTreeMenuSection renders expand/collapse/refresh subfolder actions with busy disabled state', () => {
+  const noop = () => undefined;
+  const zhHtml = renderToStaticMarkup(
+    createElement(FolderTreeMenuSection, {
+      dirPath: 'src/client',
+      expandingAll: false,
+      onExpandSubfolders: noop,
+      onCollapseSubfolders: noop,
+      onRefreshFolder: noop,
+      t: (key, params) => formatPluginMessage('zh', key, params),
+    }),
+  );
+  assert.match(zhHtml, /role="separator"/u);
+  assert.match(zhHtml, /展开所有子文件夹/u);
+  assert.match(zhHtml, /折叠子文件夹/u);
+  assert.match(zhHtml, /<span>刷新<\/span>/u);
+  assert.doesNotMatch(zhHtml, /disabled=""/u);
+
+  const enBusyHtml = renderToStaticMarkup(
+    createElement(FolderTreeMenuSection, {
+      dirPath: 'src/client',
+      expandingAll: true,
+      onExpandSubfolders: noop,
+      onCollapseSubfolders: noop,
+      onRefreshFolder: noop,
+      t: (key, params) => formatPluginMessage('en', key, params),
+    }),
+  );
+  assert.match(enBusyHtml, /Expand All Subfolders/u);
+  assert.match(enBusyHtml, /Collapse Subfolders/u);
+  assert.match(enBusyHtml, /aria-busy="true"/u);
+  assert.match(enBusyHtml, /disabled=""/u);
 });

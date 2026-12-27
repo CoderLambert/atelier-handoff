@@ -15,7 +15,6 @@ import {
   ChevronDown,
   ChevronRight,
   FileCode2,
-  FilePlus2,
   Folder,
   FolderOpen,
   Pencil,
@@ -32,6 +31,7 @@ import {
 } from '../file-tree-enhancements';
 import type { VisibleTreeNode } from '../file-tree-navigation';
 import type { PluginMessageKey } from '../i18n';
+import { FolderRowActions } from './FolderRowActions';
 import {
   fileAccentClass,
   gitStatusBadge,
@@ -45,6 +45,7 @@ export interface FileTreeListProps {
   readonly actions: CodeExplorerActions;
   readonly visibleNodes: readonly VisibleTreeNode[];
   readonly loadingDirs: ReadonlySet<string>;
+  readonly expandingAll: boolean;
   readonly needle: string;
   readonly activeFilePath: string | null;
   readonly focusedPath: string | null;
@@ -78,6 +79,8 @@ export interface FileTreeListProps {
   ) => void;
   readonly focusTreeRow: (targetPath: string | null) => void;
   readonly toggleFolder: (dirPath: string) => void;
+  readonly handleExpandSubfolders: (dirPath: string) => void | Promise<void>;
+  readonly handleCollapseSubfolders: (dirPath: string) => void;
   readonly startInlineCreate: (
     mode: 'create-file' | 'create-dir',
     explicitParentDir?: string,
@@ -101,6 +104,7 @@ export function FileTreeList(props: FileTreeListProps) {
     actions,
     visibleNodes,
     loadingDirs,
+    expandingAll,
     needle,
     activeFilePath,
     focusedPath,
@@ -126,6 +130,8 @@ export function FileTreeList(props: FileTreeListProps) {
     openContextMenu,
     focusTreeRow,
     toggleFolder,
+    handleExpandSubfolders,
+    handleCollapseSubfolders,
     startInlineCreate,
     startInlineRename,
     submitInlineEdit,
@@ -446,32 +452,16 @@ export function FileTreeList(props: FileTreeListProps) {
                       <span className="ce-dot ce-dot--warning" title="Contains modified files" />
                     )}
                   </button>
-                  <span className="ce-row-actions">
-                    <button
-                      type="button"
-                      className="ce-icon-btn ce-icon-btn--sm"
-                      title={`New file in ${node.name}`}
-                      aria-label={`New file in ${node.name}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        void startInlineCreate('create-file', node.path);
-                      }}
-                    >
-                      <FilePlus2 size={11} aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      className="ce-icon-btn ce-icon-btn--sm"
-                      title={`Rename ${node.name}`}
-                      aria-label={`Rename ${node.name}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        startInlineRename(node.path, true);
-                      }}
-                    >
-                      <Pencil size={11} aria-hidden="true" />
-                    </button>
-                  </span>
+                  <FolderRowActions
+                    path={node.path}
+                    name={node.name}
+                    expandingAll={expandingAll}
+                    onExpandSubfolders={handleExpandSubfolders}
+                    onCollapseSubfolders={handleCollapseSubfolders}
+                    onCreateFile={(dir) => startInlineCreate('create-file', dir)}
+                    onRename={(target) => startInlineRename(target, true)}
+                    t={t}
+                  />
                 </div>
                 {node.isExpanded && renderInlineCreateRow(node.path, node.depth + 1)}
                 {node.isExpanded && loadingDirs.has(node.path) && (

@@ -14,7 +14,7 @@ import type {
   ListDirResponse,
   ListDirTreeResponse,
 } from '../types';
-import { runExpandAllFolders } from './expand-all-state';
+import { collapseSubfoldersInSet, runExpandAllFolders } from './expand-all-state';
 
 export interface UseFileTreeDataOptions {
   readonly projectId: string | null;
@@ -173,23 +173,10 @@ export function useFileTreeData({
 
   const handleCollapseSubfolders = useCallback(
     (dirPath: string) => {
-      const clean = normalizeTreePath(dirPath);
       expandAllGenRef.current += 1;
       setExpandingAll(false);
       onCloseContextMenu();
-      setExpanded((prev) => {
-        const next = new Set<string>();
-        for (const item of prev) {
-          if (clean) {
-            if (item === clean || item.startsWith(`${clean}/`)) continue;
-          } else if (item !== '') {
-            continue;
-          }
-          next.add(item);
-        }
-        next.add('');
-        return next;
-      });
+      setExpanded((prev) => collapseSubfoldersInSet(prev, dirPath));
     },
     [onCloseContextMenu],
   );
@@ -202,24 +189,33 @@ export function useFileTreeData({
     [fetchDir, onCloseContextMenu, refreshGit],
   );
 
+  const handleExpandSubfolders = useCallback(
+    async (dirPath: string) => {
+      const clean = normalizeTreePath(dirPath);
+      onCloseContextMenu();
+      await runExpandAllFolders({
+        refreshGenRef,
+        expandAllGenRef,
+        getDirCache: () => dirCacheRef.current,
+        getExpanded: () => expandedRef.current,
+        setDirCache,
+        setExpanded,
+        setError,
+        setExpandingAll,
+        fetchDirTree: () =>
+          sdk.worker.call<ListDirTreeResponse>('fs.listDirTree', { dir: clean }, { projectId }),
+        toast: (opts) => {
+          sdk.ui.toast(opts);
+        },
+        t,
+      });
+    },
+    [onCloseContextMenu, projectId, sdk, t],
+  );
+
   const handleExpandAll = useCallback(async () => {
-    await runExpandAllFolders({
-      refreshGenRef,
-      expandAllGenRef,
-      getDirCache: () => dirCacheRef.current,
-      getExpanded: () => expandedRef.current,
-      setDirCache,
-      setExpanded,
-      setError,
-      setExpandingAll,
-      fetchDirTree: () =>
-        sdk.worker.call<ListDirTreeResponse>('fs.listDirTree', { dir: '' }, { projectId }),
-      toast: (opts) => {
-        sdk.ui.toast(opts);
-      },
-      t,
-    });
-  }, [projectId, sdk, t]);
+    await handleExpandSubfolders('');
+  }, [handleExpandSubfolders]);
 
   const handleCollapseAll = useCallback(() => {
     expandAllGenRef.current += 1;
@@ -245,6 +241,7 @@ export function useFileTreeData({
     toggleFolder,
     expandFolder,
     collapseFolder,
+    handleExpandSubfolders,
     handleCollapseSubfolders,
     handleRefreshFolder,
     handleExpandAll,

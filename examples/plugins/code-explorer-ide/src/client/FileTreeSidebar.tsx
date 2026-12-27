@@ -123,6 +123,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
     toggleFolder,
     expandFolder,
     collapseFolder,
+    handleExpandSubfolders,
     handleCollapseSubfolders,
     handleRefreshFolder,
     handleExpandAll,
@@ -400,6 +401,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
             actions={actions}
             visibleNodes={visibleNodes}
             loadingDirs={loadingDirs}
+            expandingAll={expandingAll}
             needle={needle}
             activeFilePath={activeFilePath}
             focusedPath={focusedPath}
@@ -425,6 +427,8 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
             openContextMenu={openContextMenu}
             focusTreeRow={focusTreeRow}
             toggleFolder={toggleFolder}
+            handleExpandSubfolders={handleExpandSubfolders}
+            handleCollapseSubfolders={handleCollapseSubfolders}
             startInlineCreate={startInlineCreate}
             startInlineRename={startInlineRename}
             submitInlineEdit={submitInlineEdit}
@@ -492,6 +496,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
           dirCacheRef={dirCacheRef}
           pinned={pinned}
           mutating={mutating}
+          expandingAll={expandingAll}
           compareAnchorPath={compareAnchorPath}
           setContextMenu={setContextMenu}
           setCompareAnchorPath={setCompareAnchorPath}
@@ -512,6 +517,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
           handleAskAiPrompt={handleAskAiPrompt}
           handleRunTestInTerminal={handleRunTestInTerminal}
           handleOpenCompare={handleOpenCompare}
+          handleExpandSubfolders={handleExpandSubfolders}
           handleCollapseSubfolders={handleCollapseSubfolders}
           handleRefreshFolder={handleRefreshFolder}
         />

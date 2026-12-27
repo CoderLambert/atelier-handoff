@@ -161,3 +161,30 @@ test('listDirTree treats null, empty string, and boolean bounds as fallback defa
   assert.equal(calls.includes('..'), false);
   assert.equal(calls.includes('bad/name'), false);
 });
+
+test('listDirTree scopes traversal to a nested subfolder without reading siblings', async () => {
+  const { bridge, calls } = createMockBridge({
+    '': [
+      { name: 'src', isDirectory: true },
+      { name: 'docs', isDirectory: true },
+    ],
+    src: [
+      { name: 'components', isDirectory: true },
+      { name: 'utils', isDirectory: true },
+    ],
+    'src/components': [
+      { name: 'button', isDirectory: true },
+      { name: 'index.ts', isDirectory: false },
+    ],
+    'src/components/button': [{ name: 'Button.tsx', isDirectory: false }],
+    'src/utils': [{ name: 'math.ts', isDirectory: false }],
+    docs: [{ name: 'README.md', isDirectory: false }],
+  });
+
+  const res = await listDirTree(bridge, { dir: 'src/components' });
+  assert.equal(res.dir, 'src/components');
+  assert.deepEqual(res.expandedPaths, ['src/components', 'src/components/button']);
+  assert.deepEqual(Object.keys(res.dirs).sort(), ['src/components', 'src/components/button']);
+  assert.equal(calls.includes('src/utils'), false);
+  assert.equal(calls.includes('docs'), false);
+});

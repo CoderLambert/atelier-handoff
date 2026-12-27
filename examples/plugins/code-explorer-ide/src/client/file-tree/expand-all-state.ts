@@ -44,6 +44,18 @@ export function mergeExpandedDirTree(
     }
   }
 
+  if (typeof response?.dir === 'string' && response.dir.trim()) {
+    const cleanRoot = normalizeTreePath(response.dir);
+    if (cleanRoot) {
+      const parts = cleanRoot.split('/');
+      let acc = '';
+      for (const part of parts) {
+        acc = acc ? `${acc}/${part}` : part;
+        nextExpanded.add(acc);
+      }
+    }
+  }
+
   if (Array.isArray(response?.expandedPaths)) {
     for (const rawPath of response.expandedPaths) {
       if (typeof rawPath !== 'string') continue;
@@ -52,6 +64,24 @@ export function mergeExpandedDirTree(
   }
 
   return { dirCache: nextCache, expanded: nextExpanded };
+}
+
+export function collapseSubfoldersInSet(
+  prevExpanded: ReadonlySet<string>,
+  dirPath: string,
+): Set<string> {
+  const clean = normalizeTreePath(dirPath);
+  const next = new Set<string>();
+  for (const item of prevExpanded) {
+    if (clean) {
+      if (item === clean || item.startsWith(`${clean}/`)) continue;
+    } else if (item !== '') {
+      continue;
+    }
+    next.add(item);
+  }
+  next.add('');
+  return next;
 }
 
 export async function runExpandAllFolders(options: RunExpandAllFoldersOptions): Promise<void> {
