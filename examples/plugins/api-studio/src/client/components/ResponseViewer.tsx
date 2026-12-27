@@ -1,23 +1,11 @@
 /**
  * @file 渲染响应展示、OpenAPI 契约高亮、流式批量回归汇总与 AI 诊断联动区。
  * @implementation 复用宿主 CodeViewer 展示 Body/Headers/Schema；当请求报错、状态码>=400、断言失败或契约不符时浮出紧凑红色诊断条并将「Ask AI 排查」提升为主按钮，一键脱敏注入聊天输入框；同时保留「复制 cURL」与流式 Collection Runner 实时进度视图。
- * @updated 2026-12-19T07:36:00-08:00
+ * @updated 2026-12-27T05:25:00-06:00
  */
 import React, { useMemo, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
-import {
-  AlertTriangle,
-  CheckCircle2,
-  Columns2,
-  Copy,
-  Download,
-  FileCode2,
-  Rows2,
-  ShieldAlert,
-  ShieldCheck,
-  Sparkles,
-  XCircle,
-} from 'lucide-react';
+import { Copy, FileCode2 } from 'lucide-react';
 import { buildResponseDownloadFilename, parseSetCookieHeaders } from '../../shared/exporters.js';
 import { buildAskAiDiagnosticPrompt, buildRedactedCurl } from '../../shared/redaction.js';
 import type { StudioMessageKey } from '../i18n.js';
@@ -25,9 +13,16 @@ import type { ApiStudioStoreController, ApiStudioStoreState, RequestTabState } f
 import { computeLineDiff, formatBodyForDiff } from '../../shared/response-diff.js';
 import { inferJsonSchemaFromValue } from '../../shared/schema-engine.js';
 import { JsonTreeViewer } from './JsonTreeViewer.js';
-import { StudioSelect } from './StudioSelect.js';
 import type { HostUiKit } from './ui-types.js';
 import { CollectionRunView } from './response-viewer/CollectionRunView.js';
+import { ResponseHeaderBar } from './response-viewer/ResponseHeaderBar.js';
+import { ResponseMetaBar } from './response-viewer/ResponseMetaBar.js';
+import { ResponseBinaryPreview } from './response-viewer/ResponseBinaryPreview.js';
+import { ResponseCookiesTable } from './response-viewer/ResponseCookiesTable.js';
+import { ResponseActualRequestPanel } from './response-viewer/ResponseActualRequestPanel.js';
+import { ResponseDiffPanel } from './response-viewer/ResponseDiffPanel.js';
+import { ResponseAssertionsPanel } from './response-viewer/ResponseAssertionsPanel.js';
+import { ResponseSchemaPanel } from './response-viewer/ResponseSchemaPanel.js';
 
 type ResponseSubTab = 'body' | 'cookies' | 'headers' | 'actual' | 'diff' | 'assertions' | 'schema';
 
@@ -69,7 +64,7 @@ export function ResponseViewer({
   ui,
   t,
 }: ResponseViewerProps): React.ReactElement {
-  const { Button, Badge, Switch, CodeViewer, SchemaViewer } = ui;
+  const { Button, CodeViewer } = ui;
   const [subTab, setSubTab] = useState<ResponseSubTab>('body');
   const [diffHistoryId, setDiffHistoryId] = useState<string>('');
   const diffCandidates = useMemo(() => {
@@ -202,63 +197,16 @@ export function ResponseViewer({
   };
 
   const renderResponseHeaderBar = () => (
-    <div className="as-resp-header-bar">
-      <div className="as-resp-header-left">
-        <span className="as-resp-header-title">{t('respHeaderTitle')}</span>
-        <label className="as-resp-validate-toggle">
-          <Switch
-            checked={validationEnabled}
-            onCheckedChange={(checked) =>
-              actions.updateActiveEndpoint((cur) => ({
-                ...cur,
-                validationEnabled: checked,
-              }))
-            }
-            aria-label={t('respValidateToggle')}
-          />
-          <span>{t('respValidateToggle')}</span>
-        </label>
-        {(statusOptions.length > 0 || ep.responseSchema) && (
-          <StudioSelect
-            size="xs"
-            ariaLabel={t('respExpectedStatusLabel')}
-            disabled={!validationEnabled}
-            value={expectedStatus}
-            options={[
-              { value: 'auto', label: t('respStatusAuto') },
-              ...statusOptions.map((item) => ({
-                value: item.statusCode,
-                label: item.description ? item.description : `HTTP ${item.statusCode}`,
-                badge: item.statusCode,
-              })),
-            ]}
-            onChange={(val) =>
-              actions.updateActiveEndpoint((cur) => ({
-                ...cur,
-                expectedResponseStatus: val,
-              }))
-            }
-          />
-        )}
-      </div>
-
-      <div className="as-resp-header-right">
-        <button
-          type="button"
-          className="as-icon-btn"
-          style={{ height: 22, padding: '0 6px' }}
-          onClick={actions.toggleSplitDirection}
-          title={store.splitDirection === 'vertical' ? t('splitHorizontal') : t('splitVertical')}
-          aria-label="Toggle Split Layout"
-        >
-          {store.splitDirection === 'vertical' ? (
-            <Columns2 size={12} aria-hidden="true" />
-          ) : (
-            <Rows2 size={12} aria-hidden="true" />
-          )}
-        </button>
-      </div>
-    </div>
+    <ResponseHeaderBar
+      ep={ep}
+      validationEnabled={validationEnabled}
+      expectedStatus={expectedStatus}
+      statusOptions={statusOptions}
+      splitDirection={store.splitDirection}
+      actions={actions}
+      ui={ui}
+      t={t}
+    />
   );
 
   if (!resp) {
@@ -366,101 +314,17 @@ export function ResponseViewer({
     <section className="as-pane" aria-label="Response Viewer">
       {renderResponseHeaderBar()}
 
-      {/* Compact Red Diagnostic Banner when Anomaly Detected */}
-      {isAnomaly && (
-        <div className="as-diag-banner" role="alert">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-            <AlertTriangle size={14} style={{ flexShrink: 0 }} />
-            <span className="as-tree-label">
-              {resp.error
-                ? resp.error
-                : resp.status !== null && resp.status >= 400
-                  ? `HTTP ${resp.status} ${resp.statusText}`
-                  : failedAssertions.length > 0
-                    ? `${failedAssertions.length} assertion(s) failed`
-                    : `${resp.schemaValidation?.violations.length ?? 0} schema violation(s)`}
-            </span>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
-            <Button type="button" variant="default" size="xs" onClick={() => void handleAskAi()}>
-              <Sparkles size={11} />
-              <span>{t('askAi')}</span>
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              onClick={handleDownloadBody}
-              title={t('respDownload')}
-            >
-              <Download size={11} aria-hidden="true" />
-              <span>{t('respDownload')}</span>
-            </Button>
-            <Button type="button" variant="outline" size="xs" onClick={() => void handleCopyCurl()}>
-              <Copy size={11} aria-hidden="true" />
-              <span>{t('copyCurl')}</span>
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {/* Status Meta Bar */}
-      <div className="as-resp-meta">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-          <Badge variant={resp.ok ? 'default' : 'destructive'}>
-            {resp.status !== null
-              ? `${resp.status} ${resp.statusText}`
-              : resp.statusText || 'Error'}
-          </Badge>
-          <span style={{ fontSize: 11, color: 'var(--ui-muted-foreground)' }}>
-            {resp.durationMs}ms · {formatBytes(resp.sizeBytes)}
-            {resp.truncated ? ' (truncated 512KB)' : ''}
-          </span>
-          {resp.assertions.length > 0 && (
-            <Badge variant={failedAssertions.length === 0 ? 'secondary' : 'destructive'}>
-              {resp.assertions.length - failedAssertions.length}/{resp.assertions.length} Assertions
-            </Badge>
-          )}
-          {resp.schemaValidation?.checked && (
-            <Badge variant={resp.schemaValidation.valid ? 'secondary' : 'destructive'}>
-              {resp.schemaValidation.valid ? (
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                  <ShieldCheck size={11} /> {t('schemaOk')}
-                  {resp.schemaValidation.statusCode ? ` (${resp.schemaValidation.statusCode})` : ''}
-                </span>
-              ) : (
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                  <ShieldAlert size={11} /> {t('schemaFail')} (
-                  {resp.schemaValidation.violations.length})
-                </span>
-              )}
-            </Badge>
-          )}
-        </div>
-
-        {!isAnomaly && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              onClick={handleDownloadBody}
-              title={t('respDownload')}
-            >
-              <Download size={11} aria-hidden="true" />
-              <span>{t('respDownload')}</span>
-            </Button>
-            <Button type="button" variant="outline" size="xs" onClick={() => void handleCopyCurl()}>
-              <Copy size={11} aria-hidden="true" />
-              <span>{t('copyCurl')}</span>
-            </Button>
-            <Button type="button" variant="ghost" size="xs" onClick={() => void handleAskAi()}>
-              <Sparkles size={11} aria-hidden="true" />
-              <span>{t('askAi')}</span>
-            </Button>
-          </div>
-        )}
-      </div>
+      <ResponseMetaBar
+        resp={resp}
+        isAnomaly={isAnomaly}
+        failedAssertions={failedAssertions}
+        ui={ui}
+        t={t}
+        formatBytes={formatBytes}
+        onAskAi={() => void handleAskAi()}
+        onDownloadBody={handleDownloadBody}
+        onCopyCurl={() => void handleCopyCurl()}
+      />
 
       {/* Response Sub-Tabs */}
       <div className="as-subtabs">
@@ -539,142 +403,38 @@ export function ResponseViewer({
 
       {/* Response Sub-Tab Content */}
       <div className="as-pane-scroll">
-        {subTab === 'body' && resp.isBinary && resp.bodyBase64
-          ? (() => {
-              const mime =
-                (resp.contentType || 'application/octet-stream')
-                  .split(';')[0]
-                  ?.trim()
-                  .toLowerCase() || 'application/octet-stream';
-              const dataUrl = `data:${mime};base64,${resp.bodyBase64}`;
-              const isImg = [
-                'image/png',
-                'image/jpeg',
-                'image/gif',
-                'image/webp',
-                'image/bmp',
-                'image/avif',
-              ].includes(mime);
-              const isPdf = mime === 'application/pdf';
-              const isAudio = mime.startsWith('audio/');
-              return (
-                <div className="as-binary-preview">
-                  <div className="as-binary-preview-bar">
-                    <div
-                      style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}
-                    >
-                      <strong>{resp.fileName || t('binaryPreviewTitle')}</strong>
-                      <span className="as-doc-meta-chip">{mime}</span>
-                      <span className="as-muted-text as-tabular" style={{ fontSize: 11 }}>
-                        {formatBytes(resp.sizeBytes)}
-                      </span>
-                    </div>
-                    <Button type="button" variant="outline" size="xs" onClick={handleDownloadBody}>
-                      <Download size={11} aria-hidden="true" />
-                      <span>{t('binaryDownloadFile')}</span>
-                    </Button>
-                  </div>
-                  {resp.truncated && (
-                    <div className="as-muted-text" style={{ fontSize: 11.5 }}>
-                      {t('binaryTruncatedNotice')}
-                    </div>
-                  )}
-                  {isImg ? (
-                    <div className="as-binary-img-stage">
-                      <img
-                        src={dataUrl}
-                        alt={resp.fileName || 'Response preview'}
-                        className="as-binary-img"
-                      />
-                    </div>
-                  ) : isPdf ? (
-                    <iframe
-                      src={dataUrl}
-                      sandbox=""
-                      title={resp.fileName || 'PDF Preview'}
-                      className="as-binary-pdf-frame"
-                    />
-                  ) : isAudio ? (
-                    <div className="as-binary-audio-stage">
-                      <audio controls src={dataUrl} />
-                    </div>
-                  ) : (
-                    <div className="as-binary-file-card">
-                      <div style={{ fontWeight: 600 }}>{resp.fileName || 'download.bin'}</div>
-                      <div className="as-muted-text as-tabular" style={{ fontSize: 12 }}>
-                        {mime} · {formatBytes(resp.sizeBytes)}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })()
-          : subTab === 'body' && (
-              <JsonTreeViewer
-                body={resp.body || (resp.error ? `Error: ${resp.error}` : '(empty body)')}
-                contentType={resp.contentType}
-                t={t}
-                extraToolbar={
-                  parsedRespJson.ok ? (
-                    <button
-                      type="button"
-                      className="as-jtv-extract-btn"
-                      onClick={handleExtractToSpec}
-                      title={t('extractToSpecTitle')}
-                    >
-                      <FileCode2 size={11} aria-hidden="true" />
-                      <span>{t('extractToSpec')}</span>
-                    </button>
-                  ) : null
-                }
-              />
-            )}
+        {subTab === 'body' && resp.isBinary && resp.bodyBase64 ? (
+          <ResponseBinaryPreview
+            resp={resp}
+            ui={ui}
+            t={t}
+            formatBytes={formatBytes}
+            onDownloadBody={handleDownloadBody}
+          />
+        ) : (
+          subTab === 'body' && (
+            <JsonTreeViewer
+              body={resp.body || (resp.error ? `Error: ${resp.error}` : '(empty body)')}
+              contentType={resp.contentType}
+              t={t}
+              extraToolbar={
+                parsedRespJson.ok ? (
+                  <button
+                    type="button"
+                    className="as-jtv-extract-btn"
+                    onClick={handleExtractToSpec}
+                    title={t('extractToSpecTitle')}
+                  >
+                    <FileCode2 size={11} aria-hidden="true" />
+                    <span>{t('extractToSpec')}</span>
+                  </button>
+                ) : null
+              }
+            />
+          )
+        )}
 
-        {subTab === 'cookies' &&
-          (parsedCookies.length === 0 ? (
-            <div style={{ color: 'var(--ui-muted-foreground)', fontSize: 12 }}>
-              {t('respNoCookies')}
-            </div>
-          ) : (
-            <div className="as-cookie-table-wrap">
-              <table className="as-cookie-table">
-                <thead>
-                  <tr>
-                    <th>{t('cookieName')}</th>
-                    <th>{t('cookieValue')}</th>
-                    <th>{t('cookiePath')}</th>
-                    <th>{t('cookieFlags')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {parsedCookies.map((c, idx) => (
-                    <tr key={`${c.name}-${idx}`}>
-                      <td>
-                        <code>{c.name}</code>
-                      </td>
-                      <td className="as-cookie-val">
-                        <code>{c.value}</code>
-                      </td>
-                      <td>{[c.domain, c.path].filter(Boolean).join('') || '/'}</td>
-                      <td>
-                        <div className="as-cookie-flags">
-                          {c.httpOnly && <span className="as-doc-meta-chip">HttpOnly</span>}
-                          {c.secure && <span className="as-doc-meta-chip">Secure</span>}
-                          {c.sameSite && (
-                            <span className="as-doc-meta-chip">SameSite={c.sameSite}</span>
-                          )}
-                          {c.maxAge && <span className="as-doc-meta-chip">Max-Age={c.maxAge}</span>}
-                          {c.expires && (
-                            <span className="as-doc-meta-chip">Expires={c.expires}</span>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ))}
+        {subTab === 'cookies' && <ResponseCookiesTable cookies={parsedCookies} t={t} />}
 
         {subTab === 'headers' && (
           <CodeViewer
@@ -686,250 +446,31 @@ export function ResponseViewer({
           />
         )}
 
-        {subTab === 'actual' &&
-          (!actualReq ? (
-            <div style={{ color: 'var(--ui-muted-foreground)', fontSize: 12 }}>
-              {t('actualReqEmpty')}
-            </div>
-          ) : (
-            <div className="as-actual-req">
-              {resp.preProcessorResults && resp.preProcessorResults.length > 0 && (
-                <div className="as-actual-section">
-                  <div className="as-actual-section-title">
-                    {t('preReqResultsTitle')} ({resp.preProcessorResults.length})
-                  </div>
-                  <div className="as-prereq-log-list">
-                    {resp.preProcessorResults.map((pr, idx) => (
-                      <div
-                        key={`${pr.stepId}-${idx}`}
-                        className="as-prereq-log-row"
-                        data-ok={pr.ok}
-                      >
-                        <span className="as-prereq-log-status">{pr.ok ? '✓' : '✕'}</span>
-                        <span className="as-prereq-log-summary">{pr.summary}</span>
-                        <span className="as-prereq-log-ms as-tabular">{pr.durationMs}ms</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-              <div className="as-actual-section">
-                <div className="as-actual-section-title">{t('actualReqUrl')}</div>
-                <div className="as-actual-url-line">
-                  <span className="as-method-text" data-method={actualReq.method}>
-                    {actualReq.method}
-                  </span>
-                  <code className="as-actual-url-code">{actualReq.url}</code>
-                </div>
-              </div>
-
-              <div className="as-actual-section">
-                <div className="as-actual-section-title">
-                  {t('actualReqHeaders')} ({Object.keys(actualReq.headers).length})
-                </div>
-                <CodeViewer
-                  code={actualReqHeadersText || '(no outbound headers)'}
-                  language="http-headers"
-                  showLineNumbers={false}
-                  wrapLines
-                  maxHeightClassName="max-h-60"
-                />
-              </div>
-
-              {actualReq.cookies.length > 0 && (
-                <div className="as-actual-section">
-                  <div className="as-actual-section-title">
-                    {t('actualReqCookies')} ({actualReq.cookies.length})
-                  </div>
-                  <div className="as-cookie-table-wrap">
-                    <table className="as-cookie-table">
-                      <thead>
-                        <tr>
-                          <th>{t('cookieName')}</th>
-                          <th>{t('cookieValue')}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {actualReq.cookies.map((c, idx) => (
-                          <tr key={`${c.name}-${idx}`}>
-                            <td>
-                              <code>{c.name}</code>
-                            </td>
-                            <td className="as-cookie-val">
-                              <code>{c.value}</code>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              )}
-
-              {formattedActualBody && (
-                <div className="as-actual-section">
-                  <div className="as-actual-section-title">
-                    {t('actualReqBody')}
-                    {actualReq.bodyTruncated && (
-                      <span className="as-actual-truncated-badge">
-                        {' '}
-                        · {t('actualReqTruncated')}
-                      </span>
-                    )}
-                  </div>
-                  <CodeViewer
-                    code={formattedActualBody.code || '(empty body)'}
-                    language={formattedActualBody.language}
-                    showLineNumbers
-                    wrapLines
-                    maxHeightClassName="max-h-72"
-                  />
-                </div>
-              )}
-            </div>
-          ))}
-
-        {subTab === 'diff' &&
-          (!selectedDiffHistory || !computedDiff ? (
-            <div className="as-empty">
-              <p>{t('respDiffEmpty')}</p>
-            </div>
-          ) : (
-            <div className="as-diff-panel">
-              <div className="as-resp-diff-toolbar">
-                <div className="as-mock-inline-field" style={{ flex: 1, minWidth: 220 }}>
-                  <span>{t('respDiffSelectHistory')}</span>
-                  <StudioSelect
-                    size="sm"
-                    ariaLabel={t('respDiffSelectHistory')}
-                    value={selectedDiffHistory.id}
-                    options={diffCandidates.map((h) => ({
-                      value: h.id,
-                      label: `${new Date(h.timestamp).toLocaleTimeString()} · ${h.method}`,
-                      description: `${h.durationMs}ms`,
-                      badge: `HTTP ${h.status ?? 'ERR'}`,
-                    }))}
-                    onChange={(val) => setDiffHistoryId(val)}
-                  />
-                </div>
-                <div className="as-diff-stats">
-                  <span className="as-diff-stat">
-                    HTTP {selectedDiffHistory.status ?? 'ERR'} → {resp.status ?? 'ERR'}
-                  </span>
-                  <span
-                    className={`as-diff-stat ${
-                      resp.durationMs - selectedDiffHistory.durationMs < 0
-                        ? 'as-diff-stat--fast'
-                        : resp.durationMs - selectedDiffHistory.durationMs > 0
-                          ? 'as-diff-stat--slow'
-                          : ''
-                    }`}
-                  >
-                    {resp.durationMs - selectedDiffHistory.durationMs >= 0
-                      ? `+${resp.durationMs - selectedDiffHistory.durationMs}ms`
-                      : `${resp.durationMs - selectedDiffHistory.durationMs}ms`}
-                  </span>
-                  <span className="as-diff-stat as-diff-stat--add">+{computedDiff.addedCount}</span>
-                  <span className="as-diff-stat as-diff-stat--remove">
-                    -{computedDiff.removedCount}
-                  </span>
-                </div>
-              </div>
-              {computedDiff.truncated && (
-                <div className="as-diag-banner">{t('respDiffTruncated')}</div>
-              )}
-              {computedDiff.addedCount === 0 && computedDiff.removedCount === 0 ? (
-                <div className="as-empty">
-                  <p>{t('respDiffIdentical')}</p>
-                </div>
-              ) : (
-                <div className="as-diff-lines font-mono">
-                  {computedDiff.lines.map((line, i) => (
-                    <div key={i} className="as-diff-line" data-type={line.type}>
-                      <span className="as-diff-ln">{line.leftLine ?? ''}</span>
-                      <span className="as-diff-ln">{line.rightLine ?? ''}</span>
-                      <span className="as-diff-sig">
-                        {line.type === 'add' ? '+' : line.type === 'remove' ? '-' : ' '}
-                      </span>
-                      <span className="as-diff-text">{line.text}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          ))}
-
-        {subTab === 'assertions' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {resp.assertions.length === 0 ? (
-              <div style={{ color: 'var(--ui-muted-foreground)' }}>No assertions configured.</div>
-            ) : (
-              resp.assertions.map((a) => (
-                <div
-                  key={a.ruleId}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    padding: '5px 8px',
-                    borderRadius: 6,
-                    border: '1px solid var(--ui-border, #e4e5e9)',
-                  }}
-                >
-                  {a.passed ? (
-                    <CheckCircle2 size={13} className="as-assert-icon-pass" aria-hidden="true" />
-                  ) : (
-                    <XCircle size={13} className="as-assert-icon-fail" aria-hidden="true" />
-                  )}
-                  <span>{a.message}</span>
-                </div>
-              ))
-            )}
-
-            {resp.extractions.length > 0 && (
-              <div>
-                <div style={{ fontWeight: 600, marginBottom: 4 }}>Post-Response Extractions</div>
-                {resp.extractions.map((ex) => (
-                  <div key={ex.ruleId} style={{ fontSize: 11.5, padding: '2px 0' }}>
-                    {ex.ok ? '✓' : '✗'} <code>{`{{${ex.targetVar}}}`}</code> ={' '}
-                    <code>{ex.ok ? ex.valuePreview : ex.error}</code>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+        {subTab === 'actual' && (
+          <ResponseActualRequestPanel
+            resp={resp}
+            ui={ui}
+            t={t}
+            actualReqHeadersText={actualReqHeadersText}
+            formattedActualBody={formattedActualBody}
+          />
         )}
 
-        {subTab === 'schema' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {resp.schemaValidation?.violations.length ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                {resp.schemaValidation.violations.map((v, idx) => (
-                  <div key={`${v.path}-${idx}`} className="as-schema-violation-item">
-                    <code>{v.path}</code> ({v.kind}): {v.message}
-                  </div>
-                ))}
-              </div>
-            ) : resp.schemaValidation?.checked ? (
-              <div className="as-schema-valid-banner">
-                ✓ Response matches OpenAPI response schema
-                {resp.schemaValidation.statusCode ? ` (${resp.schemaValidation.statusCode})` : ''}.
-              </div>
-            ) : !activeSchema ? (
-              <div style={{ color: 'var(--ui-muted-foreground)' }}>
-                No OpenAPI response schema attached to this endpoint.
-              </div>
-            ) : null}
+        {subTab === 'diff' && (
+          <ResponseDiffPanel
+            resp={resp}
+            diffCandidates={diffCandidates}
+            selectedDiffHistory={selectedDiffHistory}
+            computedDiff={computedDiff}
+            onSelectDiffHistory={setDiffHistoryId}
+            t={t}
+          />
+        )}
 
-            {activeSchema && (
-              <SchemaViewer
-                schema={activeSchema}
-                contentType={resp.contentType?.split(';')[0]?.trim() || 'application/json'}
-                defaultExpandDepth={2}
-                maxHeightClassName="max-h-80"
-              />
-            )}
-          </div>
+        {subTab === 'assertions' && <ResponseAssertionsPanel resp={resp} />}
+
+        {subTab === 'schema' && (
+          <ResponseSchemaPanel resp={resp} activeSchema={activeSchema} ui={ui} />
         )}
       </div>
     </section>

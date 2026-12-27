@@ -1,18 +1,11 @@
 /**
  * @file 渲染文档模式右侧可折叠「在线运行」（Try-It-Out）调试抽屉。
  * @implementation 对齐 Apifox 文档页右侧在线运行体验，提供精简鉴权输入（支持密文显隐与切换接口自动复位）、Query/Header/Body 快捷编辑、实时发送与复用宿主 CodeViewer/SchemaViewer 的紧凑响应区。
- * @updated 2026-12-19T07:38:00-08:00
+ * @updated 2026-12-27T05:25:00-06:00
  */
-import { StudioSelect } from './StudioSelect.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
-import { Eye, EyeOff, Loader2, Plus, Send, Trash2, X } from 'lucide-react';
-import {
-  buildResponseDownloadFilename,
-  parseRequestCookieHeader,
-  parseSetCookieHeaders,
-  serializeRequestCookieHeader,
-} from '../../shared/exporters.js';
+import { buildResponseDownloadFilename, parseSetCookieHeaders } from '../../shared/exporters.js';
 import { buildAskAiDiagnosticPrompt } from '../../shared/redaction.js';
 import type { AuthConfig, KeyValueRow } from '../../shared/types.js';
 import { syncPathParams } from '../../shared/template.js';
@@ -20,6 +13,10 @@ import type { StudioMessageKey } from '../i18n.js';
 import type { ApiStudioStoreController, RequestTabState } from '../store.js';
 import type { HostUiKit } from './ui-types.js';
 import { TryItResponsePane } from './try-it-drawer/TryItResponsePane.js';
+import { TryItAuthSection } from './try-it/TryItAuthSection.js';
+import { TryItKvSection } from './try-it/TryItKvSection.js';
+import { TryItSendBar } from './try-it/TryItSendBar.js';
+import { useTryItCookies } from './try-it/useTryItCookies.js';
 
 interface TryItDrawerProps {
   activeTab: RequestTabState;
@@ -67,21 +64,11 @@ export function TryItDrawer({
   ui,
   t,
 }: TryItDrawerProps): React.ReactElement {
-  const { Button, Input } = ui;
+  const { Input } = ui;
   const ep = activeTab.endpoint;
   const resp = activeTab.response;
 
-  interface CookieDraftRow {
-    id: string;
-    key: string;
-    value: string;
-    enabled: boolean;
-  }
-
-  const currentCookieHeaderValue = useMemo(
-    () => ep.headers.find((h) => h.enabled && h.key.trim().toLowerCase() === 'cookie')?.value ?? '',
-    [ep.headers],
-  );
+  const { cookieRows, updateCookieRows } = useTryItCookies(ep, actions);
 
   const [showSecret, setShowSecret] = useState(false);
   const [respTab, setRespTab] = useState<DrawerRespTab>('body');
@@ -93,15 +80,6 @@ export function TryItDrawer({
     cookies: boolean;
     body: boolean;
   }>({ query: false, headers: false, cookies: false, body: false });
-  const [cookieRows, setCookieRows] = useState<CookieDraftRow[]>(() =>
-    parseRequestCookieHeader(currentCookieHeaderValue).map((item, idx) => ({
-      id: `ck-init-${idx}`,
-      ...item,
-    })),
-  );
-  const cookieRowsRef = useRef<CookieDraftRow[]>(cookieRows);
-  cookieRowsRef.current = cookieRows;
-  const lastSyncedCookieRef = useRef<string>(currentCookieHeaderValue);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
@@ -116,64 +94,7 @@ export function TryItDrawer({
     setBodyView('pretty');
     setShowSecret(false);
     setExpandedSections({ query: false, headers: false, cookies: false, body: false });
-    const parsed = parseRequestCookieHeader(currentCookieHeaderValue).map((item, idx) => ({
-      id: `ck-${ep.id}-${idx}`,
-      ...item,
-    }));
-    cookieRowsRef.current = parsed;
-    setCookieRows(parsed);
-    lastSyncedCookieRef.current = currentCookieHeaderValue;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ep.id]);
-
-  useEffect(() => {
-    if (currentCookieHeaderValue === lastSyncedCookieRef.current) return;
-    lastSyncedCookieRef.current = currentCookieHeaderValue;
-    const preservedDrafts = cookieRowsRef.current.filter((r) => !r.enabled || !r.key.trim());
-    const existingActive = cookieRowsRef.current.filter((r) => r.enabled && r.key.trim());
-    const parsedActive = parseRequestCookieHeader(currentCookieHeaderValue).map((item, idx) => ({
-      id: existingActive[idx]?.id ?? makeRowId('ck'),
-      ...item,
-    }));
-    const merged = [...parsedActive, ...preservedDrafts];
-    cookieRowsRef.current = merged;
-    setCookieRows(merged);
-  }, [currentCookieHeaderValue]);
-
-  const updateCookieRows = (updater: (rows: CookieDraftRow[]) => CookieDraftRow[]) => {
-    const next = updater(cookieRowsRef.current);
-    cookieRowsRef.current = next;
-    setCookieRows(next);
-    const serialized = serializeRequestCookieHeader(next);
-    lastSyncedCookieRef.current = serialized;
-    actions.updateActiveEndpoint((cur) => {
-      const firstCookieIdx = cur.headers.findIndex((h) => h.key.trim().toLowerCase() === 'cookie');
-      if (!serialized) {
-        if (firstCookieIdx < 0) return cur;
-        return {
-          ...cur,
-          headers: cur.headers.filter((_, i) => i !== firstCookieIdx),
-        };
-      }
-      if (firstCookieIdx >= 0) {
-        return {
-          ...cur,
-          headers: cur.headers.map((h, i) =>
-            i === firstCookieIdx
-              ? { ...h, key: h.key.trim() || 'Cookie', value: serialized, enabled: true }
-              : h,
-          ),
-        };
-      }
-      return {
-        ...cur,
-        headers: [
-          ...cur.headers,
-          { id: makeRowId('h'), key: 'Cookie', value: serialized, enabled: true },
-        ],
-      };
-    });
-  };
 
   const showQuerySection = ep.params.length > 0 || expandedSections.query;
   const showHeadersSection = ep.headers.length > 0 || expandedSections.headers;
@@ -287,239 +208,19 @@ export function TryItDrawer({
 
   return (
     <aside className="as-tryit-drawer" aria-label={t('tryItOut')}>
-      {/* Drawer Header */}
-      <div className="as-tryit-header">
-        <span className="as-tryit-title">{t('tryItOut')}</span>
-        <button
-          type="button"
-          className="as-icon-btn"
-          style={{ height: 22, padding: '0 5px' }}
-          onClick={() => actions.toggleTryItDrawer(false)}
-          title={t('close')}
-          aria-label={t('close')}
-        >
-          <X size={12} aria-hidden="true" />
-        </button>
-      </div>
-
-      {/* Compact Method + URL + Send Bar */}
-      <div className="as-tryit-sendbar">
-        <span className="as-method" data-method={ep.method}>
-          {ep.method}
-        </span>
-        <Input
-          value={ep.url}
-          spellCheck={false}
-          aria-label={t('tryItUrlLabel')}
-          placeholder="https://api.example.com/..."
-          className="h-7 flex-1 font-mono text-xs"
-          onChange={(e) => actions.updateActiveEndpoint((cur) => ({ ...cur, url: e.target.value }))}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !activeTab.sending && ep.url.trim()) {
-              e.preventDefault();
-              void actions.sendActiveRequest();
-            }
-          }}
-        />
-        <Button
-          size="sm"
-          className="h-7 px-2.5 text-xs"
-          disabled={activeTab.sending || !ep.url.trim()}
-          onClick={() => void actions.sendActiveRequest()}
-        >
-          {activeTab.sending ? (
-            <Loader2 size={12} className="as-spin" aria-hidden="true" />
-          ) : (
-            <Send size={12} aria-hidden="true" />
-          )}
-          <span style={{ marginLeft: 4 }}>{activeTab.sending ? t('sending') : t('send')}</span>
-        </Button>
-      </div>
+      <TryItSendBar ep={ep} sending={activeTab.sending} actions={actions} ui={ui} t={t} />
 
       {/* Scrollable Request Inputs */}
       <div className="as-tryit-inputs">
-        {/* Auth Block */}
-        <div className="as-tryit-section">
-          <div className="as-tryit-sec-head">
-            <span>{t('docAuthorization')}</span>
-            <StudioSelect
-              size="xs"
-              ariaLabel={t('docAuthorization')}
-              value={ep.auth.type}
-              options={[
-                { value: 'none', label: t('tryItAuthNone') },
-                { value: 'bearer', label: 'Bearer' },
-                { value: 'apikey', label: 'API Key' },
-                { value: 'basic', label: 'Basic' },
-              ]}
-              onChange={(val) => setAuthType(val as AuthConfig['type'])}
-            />
-          </div>
-
-          {ep.auth.type === 'bearer' && (
-            <div className="as-tryit-auth-row">
-              <Input
-                type={showSecret ? 'text' : 'password'}
-                value={ep.auth.token}
-                placeholder={ep.auth.hasStoredSecret ? t('tryItStoredSecretPlaceholder') : 'Token'}
-                className="h-7 flex-1 font-mono text-xs"
-                onChange={(e) =>
-                  actions.updateActiveEndpoint((cur) => ({
-                    ...cur,
-                    auth: { type: 'bearer', token: e.target.value, hasStoredSecret: false },
-                  }))
-                }
-              />
-              <button
-                type="button"
-                className="as-icon-btn"
-                style={{ height: 26, padding: '0 6px' }}
-                onClick={() => setShowSecret((v) => !v)}
-                title={t('tryItToggleSecret')}
-                aria-label={t('tryItToggleSecret')}
-                aria-pressed={showSecret}
-              >
-                {showSecret ? (
-                  <EyeOff size={12} aria-hidden="true" />
-                ) : (
-                  <Eye size={12} aria-hidden="true" />
-                )}
-              </button>
-            </div>
-          )}
-
-          {ep.auth.type === 'apikey' && (
-            <div className="as-tryit-auth-stack">
-              <div className="as-tryit-auth-row">
-                <Input
-                  value={ep.auth.key}
-                  placeholder={t('tryItKeyPlaceholder')}
-                  className="h-7 flex-1 font-mono text-xs"
-                  onChange={(e) =>
-                    actions.updateActiveEndpoint((cur) =>
-                      cur.auth.type === 'apikey'
-                        ? { ...cur, auth: { ...cur.auth, key: e.target.value } }
-                        : cur,
-                    )
-                  }
-                />
-                <StudioSelect
-                  size="xs"
-                  ariaLabel={t('tryItApiKeyLocation')}
-                  value={ep.auth.in}
-                  options={[
-                    { value: 'header', label: 'Header' },
-                    { value: 'query', label: 'Query' },
-                  ]}
-                  onChange={(val) =>
-                    actions.updateActiveEndpoint((cur) =>
-                      cur.auth.type === 'apikey'
-                        ? { ...cur, auth: { ...cur.auth, in: val as 'header' | 'query' } }
-                        : cur,
-                    )
-                  }
-                />
-              </div>
-              <div className="as-tryit-auth-row">
-                <Input
-                  type={showSecret ? 'text' : 'password'}
-                  value={ep.auth.value}
-                  placeholder={
-                    ep.auth.hasStoredSecret
-                      ? t('tryItStoredSecretPlaceholder')
-                      : t('tryItValuePlaceholder')
-                  }
-                  className="h-7 flex-1 font-mono text-xs"
-                  onChange={(e) =>
-                    actions.updateActiveEndpoint((cur) =>
-                      cur.auth.type === 'apikey'
-                        ? {
-                            ...cur,
-                            auth: {
-                              ...cur.auth,
-                              value: e.target.value,
-                              hasStoredSecret: false,
-                            },
-                          }
-                        : cur,
-                    )
-                  }
-                />
-                <button
-                  type="button"
-                  className="as-icon-btn"
-                  style={{ height: 26, padding: '0 6px' }}
-                  onClick={() => setShowSecret((v) => !v)}
-                  title={t('tryItToggleSecret')}
-                  aria-label={t('tryItToggleSecret')}
-                  aria-pressed={showSecret}
-                >
-                  {showSecret ? (
-                    <EyeOff size={12} aria-hidden="true" />
-                  ) : (
-                    <Eye size={12} aria-hidden="true" />
-                  )}
-                </button>
-              </div>
-            </div>
-          )}
-
-          {ep.auth.type === 'basic' && (
-            <div className="as-tryit-auth-row">
-              <Input
-                value={ep.auth.username}
-                placeholder={t('tryItUsernamePlaceholder')}
-                className="h-7 flex-1 text-xs"
-                onChange={(e) =>
-                  actions.updateActiveEndpoint((cur) =>
-                    cur.auth.type === 'basic'
-                      ? { ...cur, auth: { ...cur.auth, username: e.target.value } }
-                      : cur,
-                  )
-                }
-              />
-              <Input
-                type={showSecret ? 'text' : 'password'}
-                value={ep.auth.password}
-                placeholder={
-                  ep.auth.hasStoredSecret
-                    ? t('tryItStoredSecretPlaceholder')
-                    : t('tryItPasswordPlaceholder')
-                }
-                className="h-7 flex-1 text-xs"
-                onChange={(e) =>
-                  actions.updateActiveEndpoint((cur) =>
-                    cur.auth.type === 'basic'
-                      ? {
-                          ...cur,
-                          auth: {
-                            ...cur.auth,
-                            password: e.target.value,
-                            hasStoredSecret: false,
-                          },
-                        }
-                      : cur,
-                  )
-                }
-              />
-              <button
-                type="button"
-                className="as-icon-btn"
-                style={{ height: 26, padding: '0 6px' }}
-                onClick={() => setShowSecret((v) => !v)}
-                title={t('tryItToggleSecret')}
-                aria-label={t('tryItToggleSecret')}
-                aria-pressed={showSecret}
-              >
-                {showSecret ? (
-                  <EyeOff size={12} aria-hidden="true" />
-                ) : (
-                  <Eye size={12} aria-hidden="true" />
-                )}
-              </button>
-            </div>
-          )}
-        </div>
+        <TryItAuthSection
+          ep={ep}
+          actions={actions}
+          ui={ui}
+          t={t}
+          showSecret={showSecret}
+          onToggleSecret={() => setShowSecret((v) => !v)}
+          onSetAuthType={setAuthType}
+        />
 
         {/* Path Params */}
         {effectivePathParams.length > 0 && (
@@ -620,209 +321,103 @@ export function TryItDrawer({
 
         {/* Query Params */}
         {showQuerySection && (
-          <div className="as-tryit-section">
-            <div className="as-tryit-sec-head">
-              <span>{t('docQueryParams')}</span>
-              <button
-                type="button"
-                className="as-tryit-link-btn"
-                onClick={() =>
-                  updateRows('params', (list) => [
-                    ...list,
-                    { id: makeRowId('p'), key: '', value: '', enabled: true },
-                  ])
-                }
-              >
-                <Plus size={11} aria-hidden="true" />
-                <span>{t('tryItAddParam')}</span>
-              </button>
-            </div>
-            {ep.params.map((row) => (
-              <div key={row.id} className="as-tryit-kv-row">
-                <input
-                  type="checkbox"
-                  checked={row.enabled}
-                  aria-label={`${t('tryItEnableRow')} ${row.key || ''}`.trim()}
-                  onChange={(e) =>
-                    updateRows('params', (list) =>
-                      list.map((r) => (r.id === row.id ? { ...r, enabled: e.target.checked } : r)),
-                    )
-                  }
-                />
-                <Input
-                  value={row.key}
-                  placeholder={t('tryItKeyPlaceholder')}
-                  className="h-7 flex-1 font-mono text-xs"
-                  onChange={(e) =>
-                    updateRows('params', (list) =>
-                      list.map((r) => (r.id === row.id ? { ...r, key: e.target.value } : r)),
-                    )
-                  }
-                />
-                <Input
-                  value={row.value}
-                  placeholder={t('tryItValuePlaceholder')}
-                  className="h-7 flex-1 font-mono text-xs"
-                  onChange={(e) =>
-                    updateRows('params', (list) =>
-                      list.map((r) => (r.id === row.id ? { ...r, value: e.target.value } : r)),
-                    )
-                  }
-                />
-                <button
-                  type="button"
-                  className="as-tryit-del-btn"
-                  aria-label={t('tryItRemoveRow')}
-                  onClick={() => {
-                    if (ep.params.length <= 1) {
-                      setExpandedSections((s) => ({ ...s, query: false }));
-                    }
-                    updateRows('params', (list) => list.filter((r) => r.id !== row.id));
-                  }}
-                >
-                  <Trash2 size={11} aria-hidden="true" />
-                </button>
-              </div>
-            ))}
-          </div>
+          <TryItKvSection
+            title={t('docQueryParams')}
+            addLabel={t('tryItAddParam')}
+            keyPlaceholder={t('tryItKeyPlaceholder')}
+            rows={ep.params}
+            ui={ui}
+            t={t}
+            onAdd={() =>
+              updateRows('params', (list) => [
+                ...list,
+                { id: makeRowId('p'), key: '', value: '', enabled: true },
+              ])
+            }
+            onToggleRow={(id, enabled) =>
+              updateRows('params', (list) => list.map((r) => (r.id === id ? { ...r, enabled } : r)))
+            }
+            onChangeKey={(id, key) =>
+              updateRows('params', (list) => list.map((r) => (r.id === id ? { ...r, key } : r)))
+            }
+            onChangeValue={(id, value) =>
+              updateRows('params', (list) => list.map((r) => (r.id === id ? { ...r, value } : r)))
+            }
+            onRemoveRow={(id) => {
+              if (ep.params.length <= 1) {
+                setExpandedSections((s) => ({ ...s, query: false }));
+              }
+              updateRows('params', (list) => list.filter((r) => r.id !== id));
+            }}
+          />
         )}
 
         {/* Headers */}
         {showHeadersSection && (
-          <div className="as-tryit-section">
-            <div className="as-tryit-sec-head">
-              <span>{t('tabHeaders')}</span>
-              <button
-                type="button"
-                className="as-tryit-link-btn"
-                onClick={() =>
-                  updateRows('headers', (list) => [
-                    ...list,
-                    { id: makeRowId('h'), key: '', value: '', enabled: true },
-                  ])
-                }
-              >
-                <Plus size={11} aria-hidden="true" />
-                <span>{t('tryItAddHeader')}</span>
-              </button>
-            </div>
-            {ep.headers.map((row) => (
-              <div key={row.id} className="as-tryit-kv-row">
-                <input
-                  type="checkbox"
-                  checked={row.enabled}
-                  aria-label={`${t('tryItEnableRow')} ${row.key || ''}`.trim()}
-                  onChange={(e) =>
-                    updateRows('headers', (list) =>
-                      list.map((r) => (r.id === row.id ? { ...r, enabled: e.target.checked } : r)),
-                    )
-                  }
-                />
-                <Input
-                  value={row.key}
-                  placeholder={t('tryItHeaderPlaceholder')}
-                  className="h-7 flex-1 font-mono text-xs"
-                  onChange={(e) =>
-                    updateRows('headers', (list) =>
-                      list.map((r) => (r.id === row.id ? { ...r, key: e.target.value } : r)),
-                    )
-                  }
-                />
-                <Input
-                  value={row.value}
-                  placeholder={t('tryItValuePlaceholder')}
-                  className="h-7 flex-1 font-mono text-xs"
-                  onChange={(e) =>
-                    updateRows('headers', (list) =>
-                      list.map((r) => (r.id === row.id ? { ...r, value: e.target.value } : r)),
-                    )
-                  }
-                />
-                <button
-                  type="button"
-                  className="as-tryit-del-btn"
-                  aria-label={t('tryItRemoveRow')}
-                  onClick={() => {
-                    if (ep.headers.length <= 1) {
-                      setExpandedSections((s) => ({ ...s, headers: false }));
-                    }
-                    updateRows('headers', (list) => list.filter((r) => r.id !== row.id));
-                  }}
-                >
-                  <Trash2 size={11} aria-hidden="true" />
-                </button>
-              </div>
-            ))}
-          </div>
+          <TryItKvSection
+            title={t('tabHeaders')}
+            addLabel={t('tryItAddHeader')}
+            keyPlaceholder={t('tryItHeaderPlaceholder')}
+            rows={ep.headers}
+            ui={ui}
+            t={t}
+            onAdd={() =>
+              updateRows('headers', (list) => [
+                ...list,
+                { id: makeRowId('h'), key: '', value: '', enabled: true },
+              ])
+            }
+            onToggleRow={(id, enabled) =>
+              updateRows('headers', (list) =>
+                list.map((r) => (r.id === id ? { ...r, enabled } : r)),
+              )
+            }
+            onChangeKey={(id, key) =>
+              updateRows('headers', (list) => list.map((r) => (r.id === id ? { ...r, key } : r)))
+            }
+            onChangeValue={(id, value) =>
+              updateRows('headers', (list) => list.map((r) => (r.id === id ? { ...r, value } : r)))
+            }
+            onRemoveRow={(id) => {
+              if (ep.headers.length <= 1) {
+                setExpandedSections((s) => ({ ...s, headers: false }));
+              }
+              updateRows('headers', (list) => list.filter((r) => r.id !== id));
+            }}
+          />
         )}
 
         {/* Request Cookies (syncs with Cookie header) */}
         {showCookiesSection && (
-          <div className="as-tryit-section">
-            <div className="as-tryit-sec-head">
-              <span>{t('tryItCookies')}</span>
-              <button
-                type="button"
-                className="as-tryit-link-btn"
-                onClick={() =>
-                  updateCookieRows((list) => [
-                    ...list,
-                    { id: makeRowId('ck'), key: '', value: '', enabled: true },
-                  ])
-                }
-              >
-                <Plus size={11} aria-hidden="true" />
-                <span>{t('tryItAddCookie')}</span>
-              </button>
-            </div>
-            {cookieRows.map((row) => (
-              <div key={row.id} className="as-tryit-kv-row">
-                <input
-                  type="checkbox"
-                  checked={row.enabled}
-                  aria-label={`${t('tryItEnableRow')} ${row.key || ''}`.trim()}
-                  onChange={(e) =>
-                    updateCookieRows((list) =>
-                      list.map((r) => (r.id === row.id ? { ...r, enabled: e.target.checked } : r)),
-                    )
-                  }
-                />
-                <Input
-                  value={row.key}
-                  placeholder={t('tryItCookiePlaceholder')}
-                  className="h-7 flex-1 font-mono text-xs"
-                  onChange={(e) =>
-                    updateCookieRows((list) =>
-                      list.map((r) => (r.id === row.id ? { ...r, key: e.target.value } : r)),
-                    )
-                  }
-                />
-                <Input
-                  value={row.value}
-                  placeholder={t('tryItValuePlaceholder')}
-                  className="h-7 flex-1 font-mono text-xs"
-                  onChange={(e) =>
-                    updateCookieRows((list) =>
-                      list.map((r) => (r.id === row.id ? { ...r, value: e.target.value } : r)),
-                    )
-                  }
-                />
-                <button
-                  type="button"
-                  className="as-tryit-del-btn"
-                  aria-label={t('tryItRemoveRow')}
-                  onClick={() => {
-                    if (cookieRows.length <= 1) {
-                      setExpandedSections((s) => ({ ...s, cookies: false }));
-                    }
-                    updateCookieRows((list) => list.filter((r) => r.id !== row.id));
-                  }}
-                >
-                  <Trash2 size={11} aria-hidden="true" />
-                </button>
-              </div>
-            ))}
-          </div>
+          <TryItKvSection
+            title={t('tryItCookies')}
+            addLabel={t('tryItAddCookie')}
+            keyPlaceholder={t('tryItCookiePlaceholder')}
+            rows={cookieRows}
+            ui={ui}
+            t={t}
+            onAdd={() =>
+              updateCookieRows((list) => [
+                ...list,
+                { id: makeRowId('ck'), key: '', value: '', enabled: true },
+              ])
+            }
+            onToggleRow={(id, enabled) =>
+              updateCookieRows((list) => list.map((r) => (r.id === id ? { ...r, enabled } : r)))
+            }
+            onChangeKey={(id, key) =>
+              updateCookieRows((list) => list.map((r) => (r.id === id ? { ...r, key } : r)))
+            }
+            onChangeValue={(id, value) =>
+              updateCookieRows((list) => list.map((r) => (r.id === id ? { ...r, value } : r)))
+            }
+            onRemoveRow={(id) => {
+              if (cookieRows.length <= 1) {
+                setExpandedSections((s) => ({ ...s, cookies: false }));
+              }
+              updateCookieRows((list) => list.filter((r) => r.id !== id));
+            }}
+          />
         )}
 
         {/* Compact Body Editor */}
