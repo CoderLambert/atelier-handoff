@@ -15939,9 +15939,6 @@ function createPkceSessionManager() {
   };
 }
 
-// examples/plugins/api-studio/src/worker/http-executor.ts
-import { randomUUID as randomUUID2 } from "node:crypto";
-
 // examples/plugins/api-studio/src/shared/inheritance.ts
 function normalizeKey(kind, key) {
   const trimmed = key.trim();
@@ -16368,7 +16365,8 @@ function runAssertions(rules, response) {
   return results;
 }
 
-// examples/plugins/api-studio/src/worker/http-executor.ts
+// examples/plugins/api-studio/src/worker/http/response-codec.ts
+import { randomUUID as randomUUID2 } from "node:crypto";
 var MAX_SSRF_REDIRECTS = 5;
 var REDIRECT_STATUSES = /* @__PURE__ */ new Set([301, 302, 303, 307, 308]);
 function isBinaryContentType(contentType, contentDisposition = "") {
@@ -16507,6 +16505,229 @@ function stripSensitiveHeadersForCrossOrigin(headers, customApiKeyHeaderLower = 
   }
   return next;
 }
+function buildHistoryEntry(endpoint, response, secretValues) {
+  const assertionsPassed = response.assertions.filter((a) => a.passed).length;
+  return {
+    id: `hist-${randomUUID2().slice(0, 12)}`,
+    timestamp: response.timestamp,
+    method: endpoint.method,
+    url: redactUrl(response.resolvedUrl || endpoint.url, secretValues),
+    endpointId: endpoint.id,
+    endpointName: endpoint.name,
+    status: response.status,
+    durationMs: response.durationMs,
+    sizeBytes: response.sizeBytes,
+    ok: response.ok,
+    error: response.error ? redactSecretsInString(response.error, secretValues) : void 0,
+    requestSnapshot: {
+      method: endpoint.method,
+      url: redactUrl(endpoint.url, secretValues),
+      headers: redactKeyValueRows(endpoint.headers, "header", secretValues),
+      ...endpoint.pathParams ? { pathParams: redactKeyValueRows(endpoint.pathParams, "query", secretValues) } : {},
+      params: redactKeyValueRows(endpoint.params, "query", secretValues),
+      body: {
+        ...endpoint.body,
+        content: redactBodyContent(
+          endpoint.body.content,
+          endpoint.body.mode === "form-urlencoded" ? "application/x-www-form-urlencoded" : endpoint.body.contentType,
+          secretValues
+        ).slice(0, 2048),
+        formRows: endpoint.body.formRows ? redactKeyValueRows(endpoint.body.formRows, "query", secretValues) : void 0,
+        formDataRows: endpoint.body.formDataRows ? endpoint.body.formDataRows.map((r) => ({
+          ...r,
+          value: r.fieldType === "text" ? isSensitiveBodyKey(r.key) ? REDACTED_VALUE : redactSecretsInString(r.value, secretValues) : "",
+          base64Data: void 0
+        })) : void 0,
+        binary: endpoint.body.binary ? {
+          fileName: endpoint.body.binary.fileName,
+          mimeType: endpoint.body.binary.mimeType,
+          sizeBytes: endpoint.body.binary.sizeBytes
+        } : void 0,
+        graphql: endpoint.body.graphql ? (() => {
+          const safe = redactGraphqlBodyConfig(endpoint.body.graphql, secretValues);
+          return {
+            query: safe.query.slice(0, 2048),
+            ...safe.variables ? { variables: safe.variables.slice(0, 2048) } : {},
+            ...safe.operationName ? { operationName: safe.operationName.slice(0, 256) } : {}
+          };
+        })() : void 0
+      }
+    },
+    responseSummary: {
+      status: response.status,
+      statusText: response.statusText,
+      headers: redactHeadersRecord(response.headers, secretValues),
+      bodyPreview: redactSecretsInString(response.body, secretValues).slice(0, 1536),
+      assertionsPassed,
+      assertionsTotal: response.assertions.length,
+      schemaValid: response.schemaValidation?.checked ? response.schemaValidation.valid : void 0
+    }
+  };
+}
+function buildRedactedResponseForMcp(response, secretValues) {
+  return redactExecutionResponse(response, secretValues);
+}
+
+// examples/plugins/api-studio/src/worker/http/remote-spec-fetcher.ts
+var MAX_REMOTE_SPEC_BYTES = 2 * 1024 * 1024;
+var MAX_OFFICIAL_HUB_SPEC_BYTES = 25 * 1024 * 1024;
+var MAX_OFFICIAL_HUB_SPEC_TIMEOUT_MS = 3e4;
+var DEFAULT_SPEC_FETCH_TIMEOUT_MS = MAX_RPC_HTTP_TIMEOUT_MS;
+async function fetchRemoteSpecSafely(options) {
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const dnsLookup = options.dnsLookup;
+  const blockCloudMetadata = options.blockCloudMetadata !== false;
+  const safeTransport = createSafeTransport({
+    fetchImpl,
+    blockCloudMetadata,
+    dnsLookup
+  });
+  const maxBytes = Math.max(
+    1024,
+    Math.min(options.maxBytes ?? MAX_REMOTE_SPEC_BYTES, MAX_OFFICIAL_HUB_SPEC_BYTES)
+  );
+  const timeoutMs = Math.max(
+    1e3,
+    Math.min(options.timeoutMs ?? DEFAULT_SPEC_FETCH_TIMEOUT_MS, MAX_OFFICIAL_HUB_SPEC_TIMEOUT_MS)
+  );
+  let currentUrl = options.url.trim();
+  const initialSafety = validateRequestUrlSafety(currentUrl, { blockCloudMetadata });
+  if (!initialSafety.allowed || !initialSafety.parsed) {
+    const safeReason = initialSafety.reason ? initialSafety.reason.startsWith("Invalid URL format:") ? `Invalid URL format: ${redactUrl(currentUrl)}` : initialSafety.reason : "Invalid remote spec URL.";
+    throw new Error(safeReason);
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    let response = null;
+    for (let hop = 0; hop <= MAX_SSRF_REDIRECTS; hop += 1) {
+      response = await safeTransport(currentUrl, {
+        method: "GET",
+        headers: {
+          Accept: "application/json, application/yaml, text/yaml, text/plain, */*"
+        },
+        redirect: "manual",
+        signal: controller.signal
+      });
+      if (!REDIRECT_STATUSES.has(response.status)) {
+        break;
+      }
+      const location = response.headers.get("location");
+      if (!location) {
+        break;
+      }
+      if (hop >= MAX_SSRF_REDIRECTS) {
+        await response.body?.cancel().catch(() => void 0);
+        throw new Error(`Too many redirects (>${MAX_SSRF_REDIRECTS}) while fetching remote spec.`);
+      }
+      await response.body?.cancel().catch(() => void 0);
+      const nextUrl = new URL(location, currentUrl).toString();
+      const hopSafety = validateRequestUrlSafety(nextUrl, { blockCloudMetadata });
+      if (!hopSafety.allowed || !hopSafety.parsed) {
+        const safeHopReason = hopSafety.reason ? hopSafety.reason.startsWith("Invalid URL format:") ? `Invalid redirect URL format: ${redactUrl(nextUrl)}` : hopSafety.reason : "Blocked SSRF redirect target.";
+        throw new Error(safeHopReason);
+      }
+      currentUrl = nextUrl;
+    }
+    if (!response) {
+      throw new Error("Failed to fetch remote spec: no response received.");
+    }
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => void 0);
+      throw new Error(`Remote spec returned HTTP ${response.status} (${redactUrl(currentUrl)}).`);
+    }
+    const declaredLength = Number(response.headers.get("content-length"));
+    if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+      await response.body?.cancel().catch(() => void 0);
+      const limitLabel = maxBytes >= 1024 * 1024 ? `${Math.round(maxBytes / (1024 * 1024))} MB` : `${Math.round(maxBytes / 1024)} KB`;
+      throw new Error(
+        `Remote spec exceeds the ${limitLabel} size safety limit (${redactUrl(currentUrl)}).`
+      );
+    }
+    const body = await readBodyCapped(response, maxBytes);
+    if (body.truncated) {
+      const limitLabel = maxBytes >= 1024 * 1024 ? `${Math.round(maxBytes / (1024 * 1024))} MB` : `${Math.round(maxBytes / 1024)} KB`;
+      throw new Error(
+        `Remote spec exceeds the ${limitLabel} size safety limit (${redactUrl(currentUrl)}).`
+      );
+    }
+    if (!body.text.trim()) {
+      throw new Error(`Remote spec URL returned an empty body (${redactUrl(currentUrl)}).`);
+    }
+    return {
+      text: body.text,
+      finalUrl: redactUrl(currentUrl),
+      contentType: response.headers.get("content-type") ?? "",
+      sizeBytes: body.sizeBytes
+    };
+  } catch (err) {
+    if (err instanceof Error && err.name === "AbortError") {
+      throw new Error(`Timed out after ${timeoutMs}ms fetching remote spec.`);
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+function createOfficialHubSpecCache(options) {
+  const ttlMs = Math.max(1e3, options?.ttlMs ?? 30 * 60 * 1e3);
+  const maxEntries = Math.max(1, options?.maxEntries ?? 4);
+  const maxTotalBytes = Math.max(1024, options?.maxTotalBytes ?? 32 * 1024 * 1024);
+  const entries = /* @__PURE__ */ new Map();
+  let totalBytes = 0;
+  const removeEntry = (key) => {
+    const existing = entries.get(key);
+    if (!existing) return;
+    entries.delete(key);
+    totalBytes = Math.max(0, totalBytes - Math.max(0, existing.sizeBytes));
+  };
+  return {
+    get(templateId, now = Date.now()) {
+      const hit = entries.get(templateId);
+      if (!hit) return null;
+      if (now - hit.fetchedAt > ttlMs) {
+        removeEntry(templateId);
+        return null;
+      }
+      entries.delete(templateId);
+      entries.set(templateId, hit);
+      return hit;
+    },
+    set(templateId, entry, now = Date.now()) {
+      for (const [key, existing] of Array.from(entries.entries())) {
+        if (now - existing.fetchedAt > ttlMs) {
+          removeEntry(key);
+        }
+      }
+      if (entries.has(templateId)) {
+        removeEntry(templateId);
+      }
+      const entryBytes = Math.max(0, entry.sizeBytes);
+      if (entryBytes > maxTotalBytes) {
+        return;
+      }
+      while (entries.size >= maxEntries || entries.size > 0 && totalBytes + entryBytes > maxTotalBytes) {
+        const oldestKey = entries.keys().next().value;
+        if (oldestKey === void 0) break;
+        removeEntry(oldestKey);
+      }
+      entries.set(templateId, {
+        ...entry,
+        fetchedAt: now
+      });
+      totalBytes += entryBytes;
+    },
+    clear() {
+      entries.clear();
+      totalBytes = 0;
+    },
+    size() {
+      return entries.size;
+    }
+  };
+}
+
+// examples/plugins/api-studio/src/worker/http-executor.ts
 async function executeHttpRequest(options) {
   const {
     endpoint,
@@ -17295,225 +17516,6 @@ ${summaryLines.join("\n")}` : "[multipart/form-data (empty)]";
     };
   }
 }
-function buildHistoryEntry(endpoint, response, secretValues) {
-  const assertionsPassed = response.assertions.filter((a) => a.passed).length;
-  return {
-    id: `hist-${randomUUID2().slice(0, 12)}`,
-    timestamp: response.timestamp,
-    method: endpoint.method,
-    url: redactUrl(response.resolvedUrl || endpoint.url, secretValues),
-    endpointId: endpoint.id,
-    endpointName: endpoint.name,
-    status: response.status,
-    durationMs: response.durationMs,
-    sizeBytes: response.sizeBytes,
-    ok: response.ok,
-    error: response.error ? redactSecretsInString(response.error, secretValues) : void 0,
-    requestSnapshot: {
-      method: endpoint.method,
-      url: redactUrl(endpoint.url, secretValues),
-      headers: redactKeyValueRows(endpoint.headers, "header", secretValues),
-      ...endpoint.pathParams ? { pathParams: redactKeyValueRows(endpoint.pathParams, "query", secretValues) } : {},
-      params: redactKeyValueRows(endpoint.params, "query", secretValues),
-      body: {
-        ...endpoint.body,
-        content: redactBodyContent(
-          endpoint.body.content,
-          endpoint.body.mode === "form-urlencoded" ? "application/x-www-form-urlencoded" : endpoint.body.contentType,
-          secretValues
-        ).slice(0, 2048),
-        formRows: endpoint.body.formRows ? redactKeyValueRows(endpoint.body.formRows, "query", secretValues) : void 0,
-        formDataRows: endpoint.body.formDataRows ? endpoint.body.formDataRows.map((r) => ({
-          ...r,
-          value: r.fieldType === "text" ? isSensitiveBodyKey(r.key) ? REDACTED_VALUE : redactSecretsInString(r.value, secretValues) : "",
-          base64Data: void 0
-        })) : void 0,
-        binary: endpoint.body.binary ? {
-          fileName: endpoint.body.binary.fileName,
-          mimeType: endpoint.body.binary.mimeType,
-          sizeBytes: endpoint.body.binary.sizeBytes
-        } : void 0,
-        graphql: endpoint.body.graphql ? (() => {
-          const safe = redactGraphqlBodyConfig(endpoint.body.graphql, secretValues);
-          return {
-            query: safe.query.slice(0, 2048),
-            ...safe.variables ? { variables: safe.variables.slice(0, 2048) } : {},
-            ...safe.operationName ? { operationName: safe.operationName.slice(0, 256) } : {}
-          };
-        })() : void 0
-      }
-    },
-    responseSummary: {
-      status: response.status,
-      statusText: response.statusText,
-      headers: redactHeadersRecord(response.headers, secretValues),
-      bodyPreview: redactSecretsInString(response.body, secretValues).slice(0, 1536),
-      assertionsPassed,
-      assertionsTotal: response.assertions.length,
-      schemaValid: response.schemaValidation?.checked ? response.schemaValidation.valid : void 0
-    }
-  };
-}
-function buildRedactedResponseForMcp(response, secretValues) {
-  return redactExecutionResponse(response, secretValues);
-}
-var MAX_REMOTE_SPEC_BYTES = 2 * 1024 * 1024;
-var MAX_OFFICIAL_HUB_SPEC_BYTES = 25 * 1024 * 1024;
-var MAX_OFFICIAL_HUB_SPEC_TIMEOUT_MS = 3e4;
-var DEFAULT_SPEC_FETCH_TIMEOUT_MS = MAX_RPC_HTTP_TIMEOUT_MS;
-async function fetchRemoteSpecSafely(options) {
-  const fetchImpl = options.fetchImpl ?? fetch;
-  const dnsLookup = options.dnsLookup;
-  const blockCloudMetadata = options.blockCloudMetadata !== false;
-  const safeTransport = createSafeTransport({
-    fetchImpl,
-    blockCloudMetadata,
-    dnsLookup
-  });
-  const maxBytes = Math.max(
-    1024,
-    Math.min(options.maxBytes ?? MAX_REMOTE_SPEC_BYTES, MAX_OFFICIAL_HUB_SPEC_BYTES)
-  );
-  const timeoutMs = Math.max(
-    1e3,
-    Math.min(options.timeoutMs ?? DEFAULT_SPEC_FETCH_TIMEOUT_MS, MAX_OFFICIAL_HUB_SPEC_TIMEOUT_MS)
-  );
-  let currentUrl = options.url.trim();
-  const initialSafety = validateRequestUrlSafety(currentUrl, { blockCloudMetadata });
-  if (!initialSafety.allowed || !initialSafety.parsed) {
-    const safeReason = initialSafety.reason ? initialSafety.reason.startsWith("Invalid URL format:") ? `Invalid URL format: ${redactUrl(currentUrl)}` : initialSafety.reason : "Invalid remote spec URL.";
-    throw new Error(safeReason);
-  }
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    let response = null;
-    for (let hop = 0; hop <= MAX_SSRF_REDIRECTS; hop += 1) {
-      response = await safeTransport(currentUrl, {
-        method: "GET",
-        headers: {
-          Accept: "application/json, application/yaml, text/yaml, text/plain, */*"
-        },
-        redirect: "manual",
-        signal: controller.signal
-      });
-      if (!REDIRECT_STATUSES.has(response.status)) {
-        break;
-      }
-      const location = response.headers.get("location");
-      if (!location) {
-        break;
-      }
-      if (hop >= MAX_SSRF_REDIRECTS) {
-        await response.body?.cancel().catch(() => void 0);
-        throw new Error(`Too many redirects (>${MAX_SSRF_REDIRECTS}) while fetching remote spec.`);
-      }
-      await response.body?.cancel().catch(() => void 0);
-      const nextUrl = new URL(location, currentUrl).toString();
-      const hopSafety = validateRequestUrlSafety(nextUrl, { blockCloudMetadata });
-      if (!hopSafety.allowed || !hopSafety.parsed) {
-        const safeHopReason = hopSafety.reason ? hopSafety.reason.startsWith("Invalid URL format:") ? `Invalid redirect URL format: ${redactUrl(nextUrl)}` : hopSafety.reason : "Blocked SSRF redirect target.";
-        throw new Error(safeHopReason);
-      }
-      currentUrl = nextUrl;
-    }
-    if (!response) {
-      throw new Error("Failed to fetch remote spec: no response received.");
-    }
-    if (!response.ok) {
-      await response.body?.cancel().catch(() => void 0);
-      throw new Error(`Remote spec returned HTTP ${response.status} (${redactUrl(currentUrl)}).`);
-    }
-    const declaredLength = Number(response.headers.get("content-length"));
-    if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
-      await response.body?.cancel().catch(() => void 0);
-      const limitLabel = maxBytes >= 1024 * 1024 ? `${Math.round(maxBytes / (1024 * 1024))} MB` : `${Math.round(maxBytes / 1024)} KB`;
-      throw new Error(
-        `Remote spec exceeds the ${limitLabel} size safety limit (${redactUrl(currentUrl)}).`
-      );
-    }
-    const body = await readBodyCapped(response, maxBytes);
-    if (body.truncated) {
-      const limitLabel = maxBytes >= 1024 * 1024 ? `${Math.round(maxBytes / (1024 * 1024))} MB` : `${Math.round(maxBytes / 1024)} KB`;
-      throw new Error(
-        `Remote spec exceeds the ${limitLabel} size safety limit (${redactUrl(currentUrl)}).`
-      );
-    }
-    if (!body.text.trim()) {
-      throw new Error(`Remote spec URL returned an empty body (${redactUrl(currentUrl)}).`);
-    }
-    return {
-      text: body.text,
-      finalUrl: redactUrl(currentUrl),
-      contentType: response.headers.get("content-type") ?? "",
-      sizeBytes: body.sizeBytes
-    };
-  } catch (err) {
-    if (err instanceof Error && err.name === "AbortError") {
-      throw new Error(`Timed out after ${timeoutMs}ms fetching remote spec.`);
-    }
-    throw err;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-function createOfficialHubSpecCache(options) {
-  const ttlMs = Math.max(1e3, options?.ttlMs ?? 30 * 60 * 1e3);
-  const maxEntries = Math.max(1, options?.maxEntries ?? 4);
-  const maxTotalBytes = Math.max(1024, options?.maxTotalBytes ?? 32 * 1024 * 1024);
-  const entries = /* @__PURE__ */ new Map();
-  let totalBytes = 0;
-  const removeEntry = (key) => {
-    const existing = entries.get(key);
-    if (!existing) return;
-    entries.delete(key);
-    totalBytes = Math.max(0, totalBytes - Math.max(0, existing.sizeBytes));
-  };
-  return {
-    get(templateId, now = Date.now()) {
-      const hit = entries.get(templateId);
-      if (!hit) return null;
-      if (now - hit.fetchedAt > ttlMs) {
-        removeEntry(templateId);
-        return null;
-      }
-      entries.delete(templateId);
-      entries.set(templateId, hit);
-      return hit;
-    },
-    set(templateId, entry, now = Date.now()) {
-      for (const [key, existing] of Array.from(entries.entries())) {
-        if (now - existing.fetchedAt > ttlMs) {
-          removeEntry(key);
-        }
-      }
-      if (entries.has(templateId)) {
-        removeEntry(templateId);
-      }
-      const entryBytes = Math.max(0, entry.sizeBytes);
-      if (entryBytes > maxTotalBytes) {
-        return;
-      }
-      while (entries.size >= maxEntries || entries.size > 0 && totalBytes + entryBytes > maxTotalBytes) {
-        const oldestKey = entries.keys().next().value;
-        if (oldestKey === void 0) break;
-        removeEntry(oldestKey);
-      }
-      entries.set(templateId, {
-        ...entry,
-        fetchedAt: now
-      });
-      totalBytes += entryBytes;
-    },
-    clear() {
-      entries.clear();
-      totalBytes = 0;
-    },
-    size() {
-      return entries.size;
-    }
-  };
-}
 
 // examples/plugins/api-studio/src/worker/mock-server.ts
 import http3 from "node:http";
@@ -17937,7 +17939,7 @@ function createLocalMockServer(onStatusChange) {
 
 // examples/plugins/api-studio/src/worker/sse-client.ts
 import { randomUUID as randomUUID3 } from "node:crypto";
-import { lookup as dnsLookupDefault2 } from "node:dns/promises";
+import { lookup as dnsLookupDefault3 } from "node:dns/promises";
 import http4 from "node:http";
 import https2 from "node:https";
 
@@ -18192,7 +18194,8 @@ function extractLlmStreamDelta(data, eventName) {
   };
 }
 
-// examples/plugins/api-studio/src/worker/sse-client.ts
+// examples/plugins/api-studio/src/worker/sse/transport.ts
+import { lookup as dnsLookupDefault2 } from "node:dns/promises";
 var SSE_CONNECT_TIMEOUT_MS = 12e3;
 var SSE_MAX_REDIRECTS = 5;
 var SSE_MAX_TOTAL_BYTES = 20 * 1024 * 1024;
@@ -18303,6 +18306,31 @@ function appendCapped(current, delta, maxChars) {
   }
   return { value: current + delta, truncated: false };
 }
+async function resolveSseEnvVars(env, secrets) {
+  const vars = {};
+  const secretValues = [];
+  if (!env) return { vars, secretValues };
+  const hasExplicitBaseUrlRow = env.variables.some((v) => v.enabled && v.key.trim() === "baseUrl");
+  if (env.baseUrl?.trim() && !hasExplicitBaseUrlRow) {
+    vars.baseUrl = env.baseUrl.trim();
+  }
+  for (const v of env.variables) {
+    if (!v.enabled) continue;
+    const key = v.key.trim();
+    if (!key) continue;
+    if (v.secret) {
+      const stored = await secrets.getEnvSecret(env.id, key);
+      const val = stored ?? v.value;
+      vars[key] = val;
+      if (val) secretValues.push(val);
+    } else {
+      vars[key] = v.value;
+    }
+  }
+  return { vars, secretValues };
+}
+
+// examples/plugins/api-studio/src/worker/sse-client.ts
 function createSseClientManager(onEvent) {
   let activeReq = null;
   let activeRes = null;
@@ -18339,31 +18367,6 @@ function createSseClientManager(onEvent) {
       }
     }
   };
-  async function resolveEnvVars(env, secrets) {
-    const vars = {};
-    const secretValues = [];
-    if (!env) return { vars, secretValues };
-    const hasExplicitBaseUrlRow = env.variables.some(
-      (v) => v.enabled && v.key.trim() === "baseUrl"
-    );
-    if (env.baseUrl?.trim() && !hasExplicitBaseUrlRow) {
-      vars.baseUrl = env.baseUrl.trim();
-    }
-    for (const v of env.variables) {
-      if (!v.enabled) continue;
-      const key = v.key.trim();
-      if (!key) continue;
-      if (v.secret) {
-        const stored = await secrets.getEnvSecret(env.id, key);
-        const val = stored ?? v.value;
-        vars[key] = val;
-        if (val) secretValues.push(val);
-      } else {
-        vars[key] = v.value;
-      }
-    }
-    return { vars, secretValues };
-  }
   return {
     getState() {
       return snapshot();
@@ -18374,7 +18377,7 @@ function createSseClientManager(onEvent) {
       const method = options.method ?? "GET";
       const rawUrl = options.url.trim();
       const blockCloudMetadata = options.blockCloudMetadata !== false;
-      const { vars, secretValues } = await resolveEnvVars(options.environment, options.secrets);
+      const { vars, secretValues } = await resolveSseEnvVars(options.environment, options.secrets);
       if (mySeq !== connSeq || disposed) {
         return snapshot();
       }
@@ -18466,7 +18469,11 @@ function createSseClientManager(onEvent) {
       const hasBody = method !== "GET" && method !== "HEAD" && bodyCfg && bodyCfg.mode !== "none";
       if (hasBody && bodyCfg) {
         if (bodyCfg.mode === "graphql") {
-          const gqlRes = buildGraphqlRequestPayload(bodyCfg.graphql, bodyCfg.content, (s) => resolveTemplateString(s, { variables: vars }));
+          const gqlRes = buildGraphqlRequestPayload(
+            bodyCfg.graphql,
+            bodyCfg.content,
+            (s) => resolveTemplateString(s, { variables: vars })
+          );
           if (!gqlRes.ok) {
             state = {
               ...createInitialSseState(),
@@ -18474,7 +18481,10 @@ function createSseClientManager(onEvent) {
               method,
               url: redactUrl(rawUrl, secretValues),
               redactedUrl: redactUrl(resolvedUrl, secretValues),
-              lastError: redactSecretsInString(gqlRes.error ?? "Invalid GraphQL payload.", secretValues)
+              lastError: redactSecretsInString(
+                gqlRes.error ?? "Invalid GraphQL payload.",
+                secretValues
+              )
             };
             emitState();
             return snapshot();
@@ -18532,13 +18542,16 @@ function createSseClientManager(onEvent) {
           url: redactUrl(rawUrl, secretValues),
           redactedUrl: safeUrl,
           startedAt,
-          lastError: redactSecretsInString(safety.reason ?? "Blocked SSE target URL.", secretValues)
+          lastError: redactSecretsInString(
+            safety.reason ?? "Blocked SSE target URL.",
+            secretValues
+          )
         };
         emitState();
         return snapshot();
       }
       const lookupImpl = options.dnsLookup ?? (async (host, o) => {
-        const raw = await dnsLookupDefault2(host, o);
+        const raw = await dnsLookupDefault3(host, o);
         return Array.isArray(raw) ? raw : [raw];
       });
       const verifyTargetHost = async (targetUrl) => {
@@ -18767,7 +18780,10 @@ function createSseClientManager(onEvent) {
                     responseHeaders: safeHeaders,
                     completedAt: (/* @__PURE__ */ new Date()).toISOString(),
                     durationMs: Date.now() - startedMs,
-                    lastError: redactSecretsInString(err.message || "SSE response error", activeSecrets)
+                    lastError: redactSecretsInString(
+                      err.message || "SSE response error",
+                      activeSecrets
+                    )
                   };
                   emitState();
                   finish();
@@ -18916,7 +18932,10 @@ function createSseClientManager(onEvent) {
                   status: "error",
                   completedAt: (/* @__PURE__ */ new Date()).toISOString(),
                   durationMs: Date.now() - startedMs,
-                  lastError: redactSecretsInString(err.message || "SSE stream interrupted.", activeSecrets)
+                  lastError: redactSecretsInString(
+                    err.message || "SSE stream interrupted.",
+                    activeSecrets
+                  )
                 };
                 emitState();
               });
@@ -18964,7 +18983,10 @@ function createSseClientManager(onEvent) {
               status: "error",
               completedAt: (/* @__PURE__ */ new Date()).toISOString(),
               durationMs: Date.now() - startedMs,
-              lastError: redactSecretsInString(err.message || "SSE connection failed.", activeSecrets)
+              lastError: redactSecretsInString(
+                err.message || "SSE connection failed.",
+                activeSecrets
+              )
             };
             emitState();
             finish();
@@ -19019,7 +19041,7 @@ function createSseClientManager(onEvent) {
 
 // examples/plugins/api-studio/src/worker/ws-client.ts
 import { randomUUID as randomUUID4 } from "node:crypto";
-import { lookup as dnsLookupDefault3 } from "node:dns/promises";
+import { lookup as dnsLookupDefault4 } from "node:dns/promises";
 
 // node_modules/ws/wrapper.mjs
 var import_stream = __toESM(require_stream(), 1);
@@ -19177,7 +19199,7 @@ function buildSafeLookup3(blockCloudMetadata, customDnsLookup) {
     const opts = typeof options === "object" && options !== null ? options : typeof options === "number" ? { family: options } : {};
     if (!cb) return;
     const lookupImpl = customDnsLookup ?? (async (host, o) => {
-      const raw = await dnsLookupDefault3(host, o);
+      const raw = await dnsLookupDefault4(host, o);
       return Array.isArray(raw) ? raw : [raw];
     });
     void lookupImpl(hostname, { all: true }).then((records) => {
@@ -19443,7 +19465,7 @@ function createWsClientManager(onEvent) {
     const parsedHost = urlCheck.parsed.hostname.trim().toLowerCase();
     if (blockCloudMetadata && parsedHost && parsedHost !== "localhost" && !isIpLiteralHost(parsedHost)) {
       const lookupImpl = options.dnsLookup ?? (async (host, o) => {
-        const raw = await dnsLookupDefault3(host, o);
+        const raw = await dnsLookupDefault4(host, o);
         return Array.isArray(raw) ? raw : [raw];
       });
       try {
@@ -19833,7 +19855,8 @@ async function scanWorkspaceSpecs(fs) {
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-var API_STUDIO_DB_SCHEMA_VERSION = 3;
+
+// examples/plugins/api-studio/src/worker/storage/sqlite/query-codec.ts
 function safeJsonParse(raw, fallback) {
   if (typeof raw !== "string" || !raw) return fallback;
   try {
@@ -19866,161 +19889,10 @@ function toEndpointIndexItem(ep) {
     updatedAt: ep.updatedAt
   };
 }
-function openApiStudioDb(dbPath) {
-  if (dbPath !== ":memory:") {
-    mkdirSync(dirname(dbPath), { recursive: true, mode: 448 });
-  }
-  const db = new DatabaseSync(dbPath);
-  let closed = false;
-  try {
-    db.exec("PRAGMA busy_timeout = 5000;");
-    db.exec("PRAGMA journal_mode = WAL;");
-    db.exec("PRAGMA synchronous = NORMAL;");
-    db.exec("PRAGMA foreign_keys = ON;");
-    const versionRow = db.prepare("PRAGMA user_version").get();
-    const currentVersion = Number(versionRow?.user_version ?? 0);
-    if (currentVersion < API_STUDIO_DB_SCHEMA_VERSION) {
-      db.exec(`
-      CREATE TABLE IF NOT EXISTS collections (
-        id TEXT PRIMARY KEY,
-        name TEXT NOT NULL,
-        version TEXT,
-        description TEXT NOT NULL DEFAULT '',
-        meta_json TEXT NOT NULL DEFAULT '{}',
-        sort_order INTEGER NOT NULL DEFAULT 0,
-        updated_at TEXT NOT NULL
-      );
 
-      CREATE TABLE IF NOT EXISTS folders (
-        id TEXT PRIMARY KEY,
-        collection_id TEXT NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
-        parent_id TEXT,
-        name TEXT NOT NULL,
-        source_json TEXT,
-        defaults_json TEXT,
-        sort_order INTEGER NOT NULL DEFAULT 0
-      );
-      CREATE INDEX IF NOT EXISTS idx_folders_collection ON folders(collection_id, sort_order);
-
-      CREATE TABLE IF NOT EXISTS endpoints (
-        id TEXT PRIMARY KEY,
-        collection_id TEXT NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
-        folder_id TEXT,
-        method TEXT NOT NULL,
-        url TEXT NOT NULL,
-        name TEXT NOT NULL,
-        description TEXT NOT NULL DEFAULT '',
-        tags_json TEXT NOT NULL DEFAULT '[]',
-        cases_summary_json TEXT NOT NULL DEFAULT '[]',
-        has_response_schema INTEGER NOT NULL DEFAULT 0,
-        sort_order INTEGER NOT NULL DEFAULT 0,
-        definition_json TEXT NOT NULL,
-        updated_at TEXT NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS idx_endpoints_collection ON endpoints(collection_id, sort_order);
-      CREATE INDEX IF NOT EXISTS idx_endpoints_method ON endpoints(collection_id, method);
-
-      CREATE VIRTUAL TABLE IF NOT EXISTS endpoints_fts USING fts5(
-        endpoint_id UNINDEXED,
-        collection_id UNINDEXED,
-        name,
-        method,
-        url,
-        description,
-        tags,
-        tokenize = 'unicode61'
-      );
-
-      CREATE TABLE IF NOT EXISTS environments (
-        id TEXT PRIMARY KEY,
-        name TEXT NOT NULL,
-        sort_order INTEGER NOT NULL DEFAULT 0,
-        data_json TEXT NOT NULL,
-        updated_at TEXT NOT NULL
-      );
-
-      CREATE TABLE IF NOT EXISTS kv_meta (
-        key TEXT PRIMARY KEY,
-        value_json TEXT NOT NULL,
-        updated_at TEXT NOT NULL
-      );
-
-      CREATE TABLE IF NOT EXISTS request_history (
-        id TEXT PRIMARY KEY,
-        endpoint_id TEXT,
-        method TEXT NOT NULL,
-        url TEXT NOT NULL,
-        status INTEGER,
-        duration_ms INTEGER,
-        entry_json TEXT NOT NULL,
-        created_at TEXT NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS idx_history_created ON request_history(created_at DESC);
-    `);
-      db.exec("BEGIN IMMEDIATE");
-      try {
-        if (currentVersion < 2) {
-          db.exec(`
-          CREATE TABLE IF NOT EXISTS schemas (
-            id TEXT PRIMARY KEY,
-            collection_id TEXT NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
-            name TEXT NOT NULL,
-            folder_path TEXT NOT NULL DEFAULT '',
-            description TEXT NOT NULL DEFAULT '',
-            root_type TEXT NOT NULL DEFAULT 'object',
-            schema_json TEXT NOT NULL,
-            source_json TEXT,
-            sort_order INTEGER NOT NULL DEFAULT 0,
-            updated_at TEXT NOT NULL,
-            UNIQUE(collection_id, name)
-          );
-          CREATE INDEX IF NOT EXISTS idx_schemas_collection ON schemas(collection_id, sort_order);
-
-          CREATE VIRTUAL TABLE IF NOT EXISTS schemas_fts USING fts5(
-            schema_id UNINDEXED,
-            collection_id UNINDEXED,
-            name,
-            folder_path,
-            description,
-            tokenize = 'unicode61'
-          );
-        `);
-        }
-        const folderCols = db.prepare("PRAGMA table_info(folders)").all();
-        if (!folderCols.some((c) => c.name === "defaults_json")) {
-          db.exec("ALTER TABLE folders ADD COLUMN defaults_json TEXT;");
-        }
-        db.exec(`PRAGMA user_version = ${API_STUDIO_DB_SCHEMA_VERSION};`);
-        db.exec("COMMIT");
-      } catch (err) {
-        try {
-          db.exec("ROLLBACK");
-        } catch {
-        }
-        throw err;
-      }
-    }
-  } catch (initErr) {
-    try {
-      db.close();
-    } catch {
-    }
-    throw initErr;
-  }
-  function runInTransaction(fn) {
-    db.exec("BEGIN IMMEDIATE");
-    try {
-      const result = fn();
-      db.exec("COMMIT");
-      return result;
-    } catch (error) {
-      try {
-        db.exec("ROLLBACK");
-      } catch {
-      }
-      throw error;
-    }
-  }
+// examples/plugins/api-studio/src/worker/storage/sqlite/collections-repo.ts
+function createCollectionsRepo(ctx) {
+  const { db, runInTransaction } = ctx;
   function loadFoldersForCollection(collectionId) {
     const rows = db.prepare(
       "SELECT id, name, parent_id, source_json, defaults_json FROM folders WHERE collection_id = ? ORDER BY sort_order ASC"
@@ -20189,23 +20061,8 @@ function openApiStudioDb(dbPath) {
       });
     }
   }
-  return {
-    dbPath,
-    isEmpty() {
-      const row = db.prepare("SELECT COUNT(*) AS cnt FROM collections").get();
-      return Number(row?.cnt ?? 0) === 0;
-    },
-    hasMigratedFromKv() {
-      const row = db.prepare("SELECT value_json FROM kv_meta WHERE key = 'migratedFromKv'").get();
-      return safeJsonParse(row?.value_json, false) === true;
-    },
-    markMigratedFromKv() {
-      const now = (/* @__PURE__ */ new Date()).toISOString();
-      db.prepare(
-        `INSERT INTO kv_meta (key, value_json, updated_at) VALUES ('migratedFromKv', 'true', ?)
-         ON CONFLICT(key) DO UPDATE SET value_json = 'true', updated_at = excluded.updated_at`
-      ).run(now);
-    },
+  const repo = {
+    upsertCollectionInternal,
     listCollectionSummaries() {
       const rows = db.prepare(
         `SELECT c.id, c.name, c.version, c.description, c.meta_json, c.updated_at,
@@ -20570,7 +20427,149 @@ function openApiStudioDb(dbPath) {
         ...r.description ? { description: r.description } : {},
         hasResponseSchema: r.has_response_schema === 1
       }));
-    },
+    }
+  };
+  return repo;
+}
+
+// examples/plugins/api-studio/src/worker/storage/sqlite/types.ts
+var API_STUDIO_DB_SCHEMA_VERSION = 3;
+
+// examples/plugins/api-studio/src/worker/storage/sqlite/ddl.ts
+function initializeApiStudioSchema(db) {
+  db.exec("PRAGMA busy_timeout = 5000;");
+  db.exec("PRAGMA journal_mode = WAL;");
+  db.exec("PRAGMA synchronous = NORMAL;");
+  db.exec("PRAGMA foreign_keys = ON;");
+  const versionRow = db.prepare("PRAGMA user_version").get();
+  const currentVersion = Number(versionRow?.user_version ?? 0);
+  if (currentVersion < API_STUDIO_DB_SCHEMA_VERSION) {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS collections (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        version TEXT,
+        description TEXT NOT NULL DEFAULT '',
+        meta_json TEXT NOT NULL DEFAULT '{}',
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS folders (
+        id TEXT PRIMARY KEY,
+        collection_id TEXT NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+        parent_id TEXT,
+        name TEXT NOT NULL,
+        source_json TEXT,
+        defaults_json TEXT,
+        sort_order INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE INDEX IF NOT EXISTS idx_folders_collection ON folders(collection_id, sort_order);
+
+      CREATE TABLE IF NOT EXISTS endpoints (
+        id TEXT PRIMARY KEY,
+        collection_id TEXT NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+        folder_id TEXT,
+        method TEXT NOT NULL,
+        url TEXT NOT NULL,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        tags_json TEXT NOT NULL DEFAULT '[]',
+        cases_summary_json TEXT NOT NULL DEFAULT '[]',
+        has_response_schema INTEGER NOT NULL DEFAULT 0,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        definition_json TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_endpoints_collection ON endpoints(collection_id, sort_order);
+      CREATE INDEX IF NOT EXISTS idx_endpoints_method ON endpoints(collection_id, method);
+
+      CREATE VIRTUAL TABLE IF NOT EXISTS endpoints_fts USING fts5(
+        endpoint_id UNINDEXED,
+        collection_id UNINDEXED,
+        name,
+        method,
+        url,
+        description,
+        tags,
+        tokenize = 'unicode61'
+      );
+
+      CREATE TABLE IF NOT EXISTS environments (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        data_json TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS kv_meta (
+        key TEXT PRIMARY KEY,
+        value_json TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS request_history (
+        id TEXT PRIMARY KEY,
+        endpoint_id TEXT,
+        method TEXT NOT NULL,
+        url TEXT NOT NULL,
+        status INTEGER,
+        duration_ms INTEGER,
+        entry_json TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_history_created ON request_history(created_at DESC);
+    `);
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      if (currentVersion < 2) {
+        db.exec(`
+          CREATE TABLE IF NOT EXISTS schemas (
+            id TEXT PRIMARY KEY,
+            collection_id TEXT NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+            name TEXT NOT NULL,
+            folder_path TEXT NOT NULL DEFAULT '',
+            description TEXT NOT NULL DEFAULT '',
+            root_type TEXT NOT NULL DEFAULT 'object',
+            schema_json TEXT NOT NULL,
+            source_json TEXT,
+            sort_order INTEGER NOT NULL DEFAULT 0,
+            updated_at TEXT NOT NULL,
+            UNIQUE(collection_id, name)
+          );
+          CREATE INDEX IF NOT EXISTS idx_schemas_collection ON schemas(collection_id, sort_order);
+
+          CREATE VIRTUAL TABLE IF NOT EXISTS schemas_fts USING fts5(
+            schema_id UNINDEXED,
+            collection_id UNINDEXED,
+            name,
+            folder_path,
+            description,
+            tokenize = 'unicode61'
+          );
+        `);
+      }
+      const folderCols = db.prepare("PRAGMA table_info(folders)").all();
+      if (!folderCols.some((c) => c.name === "defaults_json")) {
+        db.exec("ALTER TABLE folders ADD COLUMN defaults_json TEXT;");
+      }
+      db.exec(`PRAGMA user_version = ${API_STUDIO_DB_SCHEMA_VERSION};`);
+      db.exec("COMMIT");
+    } catch (err) {
+      try {
+        db.exec("ROLLBACK");
+      } catch {
+      }
+      throw err;
+    }
+  }
+}
+
+// examples/plugins/api-studio/src/worker/storage/sqlite/schemas-repo.ts
+function createSchemasRepo(ctx) {
+  const { db, runInTransaction } = ctx;
+  return {
     listSchemas(collectionId) {
       const rows = db.prepare(
         `SELECT id, collection_id, name, folder_path, description, root_type, updated_at
@@ -20841,6 +20840,29 @@ function openApiStudioDb(dbPath) {
         rootType: r.root_type || "object",
         ...r.description ? { description: r.description.slice(0, 160) } : {}
       }));
+    }
+  };
+}
+
+// examples/plugins/api-studio/src/worker/storage/sqlite/workspace-repo.ts
+function createWorkspaceRepo(ctx, deps) {
+  const { db, runInTransaction } = ctx;
+  const { upsertCollectionInternal } = deps;
+  return {
+    isEmpty() {
+      const row = db.prepare("SELECT COUNT(*) AS cnt FROM collections").get();
+      return Number(row?.cnt ?? 0) === 0;
+    },
+    hasMigratedFromKv() {
+      const row = db.prepare("SELECT value_json FROM kv_meta WHERE key = 'migratedFromKv'").get();
+      return safeJsonParse(row?.value_json, false) === true;
+    },
+    markMigratedFromKv() {
+      const now = (/* @__PURE__ */ new Date()).toISOString();
+      db.prepare(
+        `INSERT INTO kv_meta (key, value_json, updated_at) VALUES ('migratedFromKv', 'true', ?)
+         ON CONFLICT(key) DO UPDATE SET value_json = 'true', updated_at = excluded.updated_at`
+      ).run(now);
     },
     listEnvironments() {
       const rows = db.prepare("SELECT data_json FROM environments ORDER BY sort_order ASC").all();
@@ -20985,7 +21007,49 @@ function openApiStudioDb(dbPath) {
           }
         }
       });
-    },
+    }
+  };
+}
+
+// examples/plugins/api-studio/src/worker/storage/sqlite-store.ts
+function openApiStudioDb(dbPath) {
+  if (dbPath !== ":memory:") {
+    mkdirSync(dirname(dbPath), { recursive: true, mode: 448 });
+  }
+  const db = new DatabaseSync(dbPath);
+  let closed = false;
+  try {
+    initializeApiStudioSchema(db);
+  } catch (initErr) {
+    try {
+      db.close();
+    } catch {
+    }
+    throw initErr;
+  }
+  function runInTransaction(fn) {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const result = fn();
+      db.exec("COMMIT");
+      return result;
+    } catch (error) {
+      try {
+        db.exec("ROLLBACK");
+      } catch {
+      }
+      throw error;
+    }
+  }
+  const ctx = { db, runInTransaction };
+  const { upsertCollectionInternal, ...collectionsRepo } = createCollectionsRepo(ctx);
+  const schemasRepo = createSchemasRepo(ctx);
+  const workspaceRepo = createWorkspaceRepo(ctx, { upsertCollectionInternal });
+  return {
+    dbPath,
+    ...workspaceRepo,
+    ...collectionsRepo,
+    ...schemasRepo,
     close() {
       if (closed) return;
       closed = true;

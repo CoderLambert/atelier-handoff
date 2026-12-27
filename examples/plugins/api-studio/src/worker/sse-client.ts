@@ -1,17 +1,13 @@
 /**
  * @file 提供 API Studio 后端 Worker 的 SSE (Server-Sent Events) 实时流式调试会话管理器。
- * @implementation 基于 Node 原生 http/https 实现带 SSRF 云元数据与 DNS Rebinding（连接期 custom lookup）双重拦截、3xx 重定向逐跳校验与跨源敏感头剥离、环境变量与加密 Secret 解析、WHATWG 增量 SSE 解析、AI/LLM 增量文本聚合、首包耗时 TTFT 统计及全链路脱敏的流式会话引擎。
- * @updated 2026-12-19T03:14:00-08:00
+ * @implementation 基于 Node 原生 http/https 实现带 SSRF 云元数据与 DNS Rebinding 双重拦截、3xx 重定向逐跳校验与跨源敏感头剥离、WHATWG 增量 SSE 解析、AI/LLM 增量文本聚合与全链路脱敏的流式会话引擎。
+ * @updated 2026-12-26T19:45:00-08:00
  */
 import { randomUUID } from 'node:crypto';
-import dns from 'node:dns';
 import { lookup as dnsLookupDefault } from 'node:dns/promises';
 import http from 'node:http';
 import https from 'node:https';
-import {
-  buildGraphqlRequestPayload,
-  extractGraphqlVariableSecrets,
-} from '../shared/graphql.js';
+import { buildGraphqlRequestPayload, extractGraphqlVariableSecrets } from '../shared/graphql.js';
 import {
   isSensitiveHeaderName,
   isSensitiveQueryKey,
@@ -19,194 +15,34 @@ import {
   redactSecretsInString,
   redactUrl,
 } from '../shared/redaction.js';
-import {
-  createSseParser,
-  extractLlmStreamDelta,
-  redactSseText,
-} from '../shared/sse.js';
-import {
-  isBlockedIpAddress,
-  isIpLiteralHost,
-  validateRequestUrlSafety,
-} from '../shared/ssrf.js';
+import { createSseParser, extractLlmStreamDelta, redactSseText } from '../shared/sse.js';
+import { isBlockedIpAddress, isIpLiteralHost, validateRequestUrlSafety } from '../shared/ssrf.js';
 import { resolveTemplateString } from '../shared/template.js';
 import {
   MAX_SSE_AGGREGATED_CHARS,
   MAX_SSE_EVENT_CHARS,
   MAX_SSE_EVENTS,
-  type ApiEnvironment,
-  type AuthConfig,
-  type BodyConfig,
   type HttpMethod,
-  type KeyValueRow,
   type SseEventPayload,
   type SseEventRecord,
   type SseSessionState,
 } from '../shared/types.js';
-import type { DnsLookupFn, SecretResolver } from './http-executor.js';
+import type { DnsLookupFn } from './http-executor.js';
+import {
+  SSE_CONNECT_TIMEOUT_MS,
+  SSE_MAX_REDIRECTS,
+  SSE_MAX_TOTAL_BYTES,
+  appendCapped,
+  buildSafeLookup,
+  collectUrlSecrets,
+  createInitialSseState,
+  flattenResponseHeaders,
+  resolveSseEnvVars,
+  type SseClientManager,
+  type SseConnectOptions,
+} from './sse/transport.js';
 
-const SSE_CONNECT_TIMEOUT_MS = 12_000;
-const SSE_MAX_REDIRECTS = 5;
-const SSE_MAX_TOTAL_BYTES = 20 * 1024 * 1024; // 20 MiB hard stream cap
-
-export interface SseConnectOptions {
-  method?: HttpMethod;
-  url: string;
-  params?: readonly KeyValueRow[];
-  headers?: readonly KeyValueRow[];
-  auth?: AuthConfig;
-  body?: BodyConfig;
-  environment: ApiEnvironment | null;
-  secrets: SecretResolver;
-  blockCloudMetadata?: boolean;
-  dnsLookup?: DnsLookupFn;
-}
-
-export interface SseClientManager {
-  getState(): SseSessionState;
-  connect(options: SseConnectOptions): Promise<SseSessionState>;
-  stop(): SseSessionState;
-  clear(): SseSessionState;
-  dispose(): void;
-}
-
-function createInitialSseState(): SseSessionState {
-  return {
-    status: 'idle',
-    method: 'GET',
-    url: '',
-    redactedUrl: '',
-    totalBytes: 0,
-    eventCount: 0,
-    droppedEvents: 0,
-    aggregatedText: '',
-    aggregatedReasoning: '',
-    events: [],
-  };
-}
-
-function buildSafeLookup(
-  blockCloudMetadata: boolean,
-  customDnsLookup?: DnsLookupFn,
-): typeof dns.lookup {
-  return ((
-    hostname: string,
-    options: unknown,
-    callback?: (...args: unknown[]) => void,
-  ) => {
-    const cb = typeof options === 'function' ? (options as (...args: unknown[]) => void) : callback;
-    const opts =
-      typeof options === 'object' && options !== null
-        ? (options as dns.LookupOptions)
-        : typeof options === 'number'
-          ? { family: options }
-          : {};
-    if (!cb) return;
-
-    const lookupImpl: DnsLookupFn =
-      customDnsLookup ??
-      (async (host, o) => {
-        const raw = await dnsLookupDefault(host, o);
-        return Array.isArray(raw) ? raw : [raw];
-      });
-
-    void lookupImpl(hostname, { all: true })
-      .then((records) => {
-        if (!records || records.length === 0) {
-          const err = new Error(`ENOTFOUND ${hostname}`) as NodeJS.ErrnoException;
-          err.code = 'ENOTFOUND';
-          cb(err);
-          return;
-        }
-        if (blockCloudMetadata) {
-          for (const rec of records) {
-            if (isBlockedIpAddress(rec.address)) {
-              const err = new Error(
-                `Blocked SSRF target "${hostname}" (resolved to restricted IP ${rec.address}).`,
-              ) as NodeJS.ErrnoException;
-              err.code = 'ERR_SSRF_BLOCKED';
-              cb(err);
-              return;
-            }
-          }
-        }
-        const filtered =
-          opts.family === 4 || opts.family === 6
-            ? records.filter((r) => r.family === opts.family)
-            : records;
-        if (filtered.length === 0) {
-          if (opts.all) {
-            cb(null, []);
-          } else {
-            const err = new Error(`ENOTFOUND ${hostname}`) as NodeJS.ErrnoException;
-            err.code = 'ENOTFOUND';
-            cb(err);
-          }
-          return;
-        }
-        if (opts.all) {
-          cb(null, filtered);
-        } else {
-          cb(null, filtered[0]!.address, filtered[0]!.family);
-        }
-      })
-      .catch((err) => {
-        cb(err);
-      });
-  }) as typeof dns.lookup;
-}
-
-function collectUrlSecrets(rawUrl: string, out: string[]): void {
-  try {
-    const u = new URL(rawUrl);
-    if (u.password && !/^\{\{[^}]+\}\}$/u.test(u.password.trim())) {
-      out.push(u.password);
-    }
-    for (const [k, v] of u.searchParams.entries()) {
-      const trimmed = v.trim();
-      if (isSensitiveQueryKey(k) && trimmed.length >= 4 && !/^\{\{[^}]+\}\}$/u.test(trimmed)) {
-        out.push(trimmed);
-      }
-    }
-    if (u.hash && u.hash.length > 1) {
-      const frag = u.hash.slice(1);
-      if (frag.includes('=')) {
-        const fp = new URLSearchParams(frag);
-        for (const [k, v] of fp.entries()) {
-          const trimmed = v.trim();
-          if (isSensitiveQueryKey(k) && trimmed.length >= 4 && !/^\{\{[^}]+\}\}$/u.test(trimmed)) {
-            out.push(trimmed);
-          }
-        }
-      }
-    }
-  } catch {
-    // Ignore malformed URL here; validateRequestUrlSafety will reject it cleanly
-  }
-}
-
-function flattenResponseHeaders(raw: http.IncomingHttpHeaders): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const [k, v] of Object.entries(raw)) {
-    if (v === undefined) continue;
-    out[k] = Array.isArray(v) ? v.join(', ') : v;
-  }
-  return out;
-}
-
-function appendCapped(
-  current: string,
-  delta: string,
-  maxChars: number,
-): { value: string; truncated: boolean } {
-  if (!delta) return { value: current, truncated: false };
-  if (current.length >= maxChars) return { value: current, truncated: true };
-  const remaining = maxChars - current.length;
-  if (delta.length > remaining) {
-    return { value: current + delta.slice(0, remaining), truncated: true };
-  }
-  return { value: current + delta, truncated: false };
-}
+export type { SseClientManager, SseConnectOptions };
 
 export function createSseClientManager(
   onEvent: (payload: SseEventPayload) => void,
@@ -252,37 +88,6 @@ export function createSseClientManager(
     }
   };
 
-  async function resolveEnvVars(
-    env: ApiEnvironment | null,
-    secrets: SecretResolver,
-  ): Promise<{ vars: Record<string, string>; secretValues: string[] }> {
-    const vars: Record<string, string> = {};
-    const secretValues: string[] = [];
-    if (!env) return { vars, secretValues };
-
-    const hasExplicitBaseUrlRow = env.variables.some(
-      (v) => v.enabled && v.key.trim() === 'baseUrl',
-    );
-    if (env.baseUrl?.trim() && !hasExplicitBaseUrlRow) {
-      vars.baseUrl = env.baseUrl.trim();
-    }
-
-    for (const v of env.variables) {
-      if (!v.enabled) continue;
-      const key = v.key.trim();
-      if (!key) continue;
-      if (v.secret) {
-        const stored = await secrets.getEnvSecret(env.id, key);
-        const val = stored ?? v.value;
-        vars[key] = val;
-        if (val) secretValues.push(val);
-      } else {
-        vars[key] = v.value;
-      }
-    }
-    return { vars, secretValues };
-  }
-
   return {
     getState(): SseSessionState {
       return snapshot();
@@ -296,7 +101,7 @@ export function createSseClientManager(
       const rawUrl = options.url.trim();
       const blockCloudMetadata = options.blockCloudMetadata !== false;
 
-      const { vars, secretValues } = await resolveEnvVars(options.environment, options.secrets);
+      const { vars, secretValues } = await resolveSseEnvVars(options.environment, options.secrets);
       if (mySeq !== connSeq || disposed) {
         return snapshot();
       }
@@ -402,7 +207,9 @@ export function createSseClientManager(
       const hasBody = method !== 'GET' && method !== 'HEAD' && bodyCfg && bodyCfg.mode !== 'none';
       if (hasBody && bodyCfg) {
         if (bodyCfg.mode === 'graphql') {
-          const gqlRes = buildGraphqlRequestPayload(bodyCfg.graphql, bodyCfg.content, (s) => resolveTemplateString(s, { variables: vars }));
+          const gqlRes = buildGraphqlRequestPayload(bodyCfg.graphql, bodyCfg.content, (s) =>
+            resolveTemplateString(s, { variables: vars }),
+          );
           if (!gqlRes.ok) {
             state = {
               ...createInitialSseState(),
@@ -410,7 +217,10 @@ export function createSseClientManager(
               method,
               url: redactUrl(rawUrl, secretValues),
               redactedUrl: redactUrl(resolvedUrl, secretValues),
-              lastError: redactSecretsInString(gqlRes.error ?? 'Invalid GraphQL payload.', secretValues),
+              lastError: redactSecretsInString(
+                gqlRes.error ?? 'Invalid GraphQL payload.',
+                secretValues,
+              ),
             };
             emitState();
             return snapshot();
@@ -458,7 +268,10 @@ export function createSseClientManager(
       if (!Object.keys(headersRecord).some((k) => k.toLowerCase() === 'cache-control')) {
         headersRecord['Cache-Control'] = 'no-cache';
       }
-      if (requestBodyBuf && !Object.keys(headersRecord).some((k) => k.toLowerCase() === 'content-length')) {
+      if (
+        requestBodyBuf &&
+        !Object.keys(headersRecord).some((k) => k.toLowerCase() === 'content-length')
+      ) {
         headersRecord['Content-Length'] = String(requestBodyBuf.byteLength);
       }
 
@@ -475,7 +288,10 @@ export function createSseClientManager(
           url: redactUrl(rawUrl, secretValues),
           redactedUrl: safeUrl,
           startedAt,
-          lastError: redactSecretsInString(safety.reason ?? 'Blocked SSE target URL.', secretValues),
+          lastError: redactSecretsInString(
+            safety.reason ?? 'Blocked SSE target URL.',
+            secretValues,
+          ),
         };
         emitState();
         return snapshot();
@@ -655,10 +471,12 @@ export function createSseClientManager(
                   }
                 }
                 const nextMethod: HttpMethod =
-                  statusCode === 303 || ((statusCode === 301 || statusCode === 302) && hopMethod === 'POST')
+                  statusCode === 303 ||
+                  ((statusCode === 301 || statusCode === 302) && hopMethod === 'POST')
                     ? 'GET'
                     : hopMethod;
-                const nextBody = nextMethod === 'GET' || nextMethod === 'HEAD' ? undefined : hopBody;
+                const nextBody =
+                  nextMethod === 'GET' || nextMethod === 'HEAD' ? undefined : hopBody;
                 if (!nextBody) {
                   for (const k of Object.keys(nextHeaders)) {
                     if (k.toLowerCase() === 'content-length') delete nextHeaders[k];
@@ -720,7 +538,10 @@ export function createSseClientManager(
                     return;
                   }
                   destroyTransport();
-                  const rawErrText = Buffer.concat(errChunks).toString('utf8').trim().slice(0, 1000);
+                  const rawErrText = Buffer.concat(errChunks)
+                    .toString('utf8')
+                    .trim()
+                    .slice(0, 1000);
                   const safeErrBody = rawErrText ? redactSseText(rawErrText, activeSecrets) : '';
                   state = {
                     ...state,
@@ -751,7 +572,10 @@ export function createSseClientManager(
                     responseHeaders: safeHeaders,
                     completedAt: new Date().toISOString(),
                     durationMs: Date.now() - startedMs,
-                    lastError: redactSecretsInString(err.message || 'SSE response error', activeSecrets),
+                    lastError: redactSecretsInString(
+                      err.message || 'SSE response error',
+                      activeSecrets,
+                    ),
                   };
                   emitState();
                   finish();
@@ -920,7 +744,10 @@ export function createSseClientManager(
                   status: 'error',
                   completedAt: new Date().toISOString(),
                   durationMs: Date.now() - startedMs,
-                  lastError: redactSecretsInString(err.message || 'SSE stream interrupted.', activeSecrets),
+                  lastError: redactSecretsInString(
+                    err.message || 'SSE stream interrupted.',
+                    activeSecrets,
+                  ),
                 };
                 emitState();
               });
@@ -972,7 +799,10 @@ export function createSseClientManager(
               status: 'error',
               completedAt: new Date().toISOString(),
               durationMs: Date.now() - startedMs,
-              lastError: redactSecretsInString(err.message || 'SSE connection failed.', activeSecrets),
+              lastError: redactSecretsInString(
+                err.message || 'SSE connection failed.',
+                activeSecrets,
+              ),
             };
             emitState();
             finish();
@@ -998,7 +828,9 @@ export function createSseClientManager(
           ...state,
           status: 'stopped',
           completedAt: new Date().toISOString(),
-          durationMs: Number.isFinite(startedMs) ? Math.max(0, Date.now() - startedMs) : state.durationMs,
+          durationMs: Number.isFinite(startedMs)
+            ? Math.max(0, Date.now() - startedMs)
+            : state.durationMs,
         };
         emitState();
       }

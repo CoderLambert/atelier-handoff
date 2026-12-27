@@ -1,18 +1,16 @@
 /**
  * @file 实现带 Pinned DNS Lookup 与 SSRF 防护的 HTTP 代理执行引擎。
- * @implementation 支持环境变量与加密 Secret 模板替换、端点凭据库注入、默认开启的 SSRF 云元数据拦截（含 pinned DNS 防 TOCTOU、3xx 重定向逐跳校验、未读流 cancel、跨源剥离敏感与自定义 apikey 头）、对齐宿主 RPC 的安全超时、512 KB 响应体安全流式截断、JSONPath 后置提取、断言评估与 OpenAPI 响应契约校验。
- * @updated 2026-12-26T00:38:00-06:00
+ * @implementation 支持环境变量与加密 Secret 模板替换、端点凭据库注入、默认开启的 SSRF 云元数据拦截、3xx 重定向逐跳校验、响应体安全截断、JSONPath 后置提取、断言评估与 OpenAPI 响应契约校验。
+ * @updated 2026-12-26T19:45:00-08:00
  */
-import { randomUUID } from 'node:crypto';
 import { createSafeTransport, isSsrfBlockedError, type DnsLookupFn } from './safe-http.js';
 import {
   applySetCookiesToJar,
   buildMergedCookieHeader,
   matchCookiesForUrl,
   parseSetCookiesForUrl,
-  splitCombinedSetCookieHeader,
 } from '../shared/cookie-jar.js';
-import { buildGraphqlRequestPayload, redactGraphqlBodyConfig } from '../shared/graphql.js';
+import { buildGraphqlRequestPayload } from '../shared/graphql.js';
 import { mergeEffectiveKeyValueRows, resolveEffectiveAuth } from '../shared/inheritance.js';
 import { isOAuth2TokenExpired } from '../shared/oauth2.js';
 import { fetchOAuth2Token } from './oauth2-service.js';
@@ -22,13 +20,8 @@ import {
   buildRedactedCurl,
   isSensitiveEnvKey,
   isSensitiveQueryKey,
-  isSensitiveHeaderName,
-  REDACTED_VALUE,
   isSensitiveBodyKey,
-  redactBodyContent,
-  redactExecutionResponse,
-  redactHeadersRecord,
-  redactKeyValueRows,
+  REDACTED_VALUE,
   redactSecretsInString,
   redactUrl,
 } from '../shared/redaction.js';
@@ -41,246 +34,59 @@ import {
   MAX_RESPONSE_BYTES,
   MAX_RPC_HTTP_TIMEOUT_MS,
   MAX_UPLOAD_FILE_BYTES,
-  type ApiCollection,
-  type ApiEndpoint,
-  type ApiEnvironment,
   type CookieJarEntry,
-  type HistoryEntry,
   type HttpResponseRecord,
   type PreProcessorResult,
 } from '../shared/types.js';
+import {
+  MAX_OFFICIAL_HUB_SPEC_BYTES,
+  MAX_OFFICIAL_HUB_SPEC_TIMEOUT_MS,
+  MAX_REMOTE_SPEC_BYTES,
+  createOfficialHubSpecCache,
+  fetchRemoteSpecSafely,
+  type FetchRemoteSpecOptions,
+  type FetchRemoteSpecResult,
+  type OfficialHubSpecCache,
+  type OfficialHubSpecCacheEntry,
+} from './http/remote-spec-fetcher.js';
+import {
+  MAX_SSRF_REDIRECTS,
+  REDIRECT_STATUSES,
+  buildHistoryEntry,
+  buildRedactedResponseForMcp,
+  extractRawSetCookies,
+  getManualCookieHeaderKey,
+  isBinaryContentType,
+  parseContentDispositionFileName,
+  readBodyCapped,
+  resolveTargetResponseSchema,
+  stripSensitiveHeadersForCrossOrigin,
+  type ExecuteHttpRequestOptions,
+  type ExecuteHttpRequestResult,
+  type SecretResolver,
+} from './http/response-codec.js';
 
-const MAX_SSRF_REDIRECTS = 5;
-const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
-
-export interface SecretResolver {
-  getEnvSecret(envId: string, varKey: string): Promise<string | null>;
-  setEnvSecret(envId: string, varKey: string, value: string): Promise<void>;
-  getEndpointAuthSecret?(endpointId: string): Promise<string | null>;
-  getScopedAuthSecret?(
-    scopeKind: 'endpoint' | 'folder' | 'collection',
-    scopeId: string,
-  ): Promise<string | null>;
-  getOAuth2Token?(
-    scopeKind: 'endpoint' | 'folder' | 'collection',
-    scopeId: string,
-    tokenKind: 'access' | 'refresh',
-  ): Promise<string | null>;
-  setOAuth2Tokens?(
-    scopeKind: 'endpoint' | 'folder' | 'collection',
-    scopeId: string,
-    tokens: { accessToken: string; refreshToken?: string; expiresAt?: string },
-  ): Promise<void>;
-}
-
-export type { DnsLookupFn };
-
-export interface ExecuteHttpRequestOptions {
-  endpoint: ApiEndpoint;
-  collection?: ApiCollection | null;
-  environment: ApiEnvironment | null;
-  secrets: SecretResolver;
-  cookieJar?: readonly CookieJarEntry[];
-  schemaRootDoc?: Record<string, unknown>;
-  resolveEndpointById?: (endpointId: string) => ApiEndpoint | null;
-  preProcessorDepth?: number;
-  timeoutMs?: number;
-  allowLongTimeout?: boolean;
-  blockCloudMetadata?: boolean;
-  fetchImpl?: typeof fetch;
-  signal?: AbortSignal;
-  dnsLookup?: DnsLookupFn;
-  extraSecretValues?: readonly string[];
-  extraSecretKeys?: readonly string[];
-  onNonSecretExtracted?: (envId: string, varKey: string, value: string) => void;
-}
-
-export interface ExecuteHttpRequestResult {
-  response: HttpResponseRecord;
-  historyEntry: HistoryEntry;
-  extractedNonSecrets: Array<{ key: string; value: string }>;
-  extractedSecrets: string[];
-  secretValues: string[];
-  updatedCookieJar?: CookieJarEntry[];
-}
-
-export function isBinaryContentType(contentType: string, contentDisposition = ''): boolean {
-  const ct = contentType.toLowerCase().split(';')[0]?.trim() ?? '';
-  if (ct === 'image/svg+xml') return false;
-  if (
-    ct.startsWith('image/') ||
-    ct.startsWith('audio/') ||
-    ct.startsWith('video/') ||
-    ct.startsWith('font/') ||
-    ct === 'application/pdf' ||
-    ct === 'application/octet-stream' ||
-    ct === 'application/zip' ||
-    ct === 'application/gzip' ||
-    ct === 'application/x-tar' ||
-    ct === 'application/wasm' ||
-    ct.startsWith('application/vnd.')
-  ) {
-    return true;
-  }
-  const cd = contentDisposition.toLowerCase();
-  if (
-    cd.includes('attachment') &&
-    !ct.startsWith('text/') &&
-    !ct.includes('json') &&
-    !ct.includes('xml')
-  ) {
-    return true;
-  }
-  return false;
-}
-
-export function parseContentDispositionFileName(header: string): string | undefined {
-  if (!header) return undefined;
-  const utf8Match = /filename\*\s*=\s*UTF-8''([^;\r\n]+)/iu.exec(header);
-  if (utf8Match?.[1]) {
-    try {
-      return decodeURIComponent(utf8Match[1].trim()).replace(/[\\/\r\n]+/gu, '_');
-    } catch {
-      return utf8Match[1].trim().replace(/[\\/\r\n]+/gu, '_');
-    }
-  }
-  const quotedMatch = /filename\s*=\s*"([^"\r\n]+)"/iu.exec(header);
-  if (quotedMatch?.[1]) {
-    return quotedMatch[1].trim().replace(/[\\/\r\n]+/gu, '_');
-  }
-  const plainMatch = /filename\s*=\s*([^;\s\r\n]+)/iu.exec(header);
-  if (plainMatch?.[1]) {
-    return plainMatch[1].trim().replace(/[\\/\r\n]+/gu, '_');
-  }
-  return undefined;
-}
-
-async function readBodyCapped(
-  response: Response,
-  maxBytes: number,
-  asBinary = false,
-): Promise<{ text: string; bytes: Buffer; sizeBytes: number; truncated: boolean }> {
-  if (!response.body) {
-    const ab = await response.arrayBuffer();
-    const buf = Buffer.from(ab);
-    if (buf.length <= maxBytes) {
-      return {
-        text: asBinary ? '' : buf.toString('utf8'),
-        bytes: buf,
-        sizeBytes: buf.length,
-        truncated: false,
-      };
-    }
-    const sliced = buf.subarray(0, maxBytes);
-    return {
-      text: asBinary ? '' : sliced.toString('utf8').replace(/\uFFFD+$/u, ''),
-      bytes: sliced,
-      sizeBytes: buf.length,
-      truncated: true,
-    };
-  }
-
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let keptBytes = 0;
-  let totalBytes = 0;
-  let truncated = false;
-
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (!value) continue;
-      totalBytes += value.byteLength;
-      if (keptBytes < maxBytes) {
-        const remaining = maxBytes - keptBytes;
-        if (value.byteLength <= remaining) {
-          chunks.push(value);
-          keptBytes += value.byteLength;
-        } else {
-          chunks.push(value.subarray(0, remaining));
-          keptBytes += remaining;
-          truncated = true;
-          await reader.cancel().catch(() => undefined);
-          break;
-        }
-      } else {
-        truncated = true;
-        await reader.cancel().catch(() => undefined);
-        break;
-      }
-    }
-  } finally {
-    reader.releaseLock();
-  }
-
-  const merged = Buffer.concat(chunks);
-  const text = asBinary ? '' : merged.toString('utf8').replace(/\uFFFD+$/u, '');
-  return { text, bytes: merged, sizeBytes: totalBytes, truncated };
-}
-
-function resolveTargetResponseSchema(
-  endpoint: ApiEndpoint,
-  actualStatus: number,
-): { schema: Record<string, unknown>; statusCode?: string } | null {
-  const responses = endpoint.docMeta?.responses ?? [];
-  const expected = endpoint.expectedResponseStatus?.trim();
-  if (expected && expected !== 'auto') {
-    const exactExpected = responses.find((r) => r.statusCode === expected && r.schema);
-    if (exactExpected?.schema) {
-      return { schema: exactExpected.schema, statusCode: exactExpected.statusCode };
-    }
-  }
-  const exactActual = responses.find((r) => r.statusCode === String(actualStatus) && r.schema);
-  if (exactActual?.schema) {
-    return { schema: exactActual.schema, statusCode: exactActual.statusCode };
-  }
-  const defaultResp = responses.find((r) => r.statusCode.toLowerCase() === 'default' && r.schema);
-  if (defaultResp?.schema) {
-    return { schema: defaultResp.schema, statusCode: defaultResp.statusCode };
-  }
-  if (endpoint.responseSchema) {
-    return {
-      schema: endpoint.responseSchema,
-      ...(expected && expected !== 'auto' ? {} : { statusCode: String(actualStatus) }),
-    };
-  }
-  return null;
-}
-
-function extractRawSetCookies(res: Response): string[] {
-  const headersWithGetSetCookie = res.headers as Headers & { getSetCookie?: () => string[] };
-  if (typeof headersWithGetSetCookie.getSetCookie === 'function') {
-    const list = headersWithGetSetCookie.getSetCookie();
-    if (Array.isArray(list) && list.length > 0) return list;
-  }
-  const combined = res.headers.get('set-cookie');
-  return combined ? splitCombinedSetCookieHeader(combined) : [];
-}
-
-function getManualCookieHeaderKey(headers: Record<string, string>): string | undefined {
-  return Object.keys(headers).find((k) => k.toLowerCase() === 'cookie');
-}
-
-function stripSensitiveHeadersForCrossOrigin(
-  headers: Readonly<Record<string, string>>,
-  customApiKeyHeaderLower: string | null = null,
-): Record<string, string> {
-  const next: Record<string, string> = {};
-  for (const [key, val] of Object.entries(headers)) {
-    const lower = key.trim().toLowerCase();
-    if (
-      isSensitiveHeaderName(key) ||
-      lower === 'apikey' ||
-      lower === 'api_key' ||
-      (customApiKeyHeaderLower !== null && lower === customApiKeyHeaderLower)
-    ) {
-      continue;
-    }
-    next[key] = val;
-  }
-  return next;
-}
+export {
+  MAX_OFFICIAL_HUB_SPEC_BYTES,
+  MAX_OFFICIAL_HUB_SPEC_TIMEOUT_MS,
+  MAX_REMOTE_SPEC_BYTES,
+  buildHistoryEntry,
+  buildRedactedResponseForMcp,
+  createOfficialHubSpecCache,
+  fetchRemoteSpecSafely,
+  isBinaryContentType,
+  parseContentDispositionFileName,
+};
+export type {
+  DnsLookupFn,
+  ExecuteHttpRequestOptions,
+  ExecuteHttpRequestResult,
+  FetchRemoteSpecOptions,
+  FetchRemoteSpecResult,
+  OfficialHubSpecCache,
+  OfficialHubSpecCacheEntry,
+  SecretResolver,
+};
 
 export async function executeHttpRequest(
   options: ExecuteHttpRequestOptions,
@@ -1177,320 +983,4 @@ export async function executeHttpRequest(
       updatedCookieJar: workingJar,
     };
   }
-}
-
-export function buildHistoryEntry(
-  endpoint: ApiEndpoint,
-  response: HttpResponseRecord,
-  secretValues: readonly string[],
-): HistoryEntry {
-  const assertionsPassed = response.assertions.filter((a) => a.passed).length;
-  return {
-    id: `hist-${randomUUID().slice(0, 12)}`,
-    timestamp: response.timestamp,
-    method: endpoint.method,
-    url: redactUrl(response.resolvedUrl || endpoint.url, secretValues),
-    endpointId: endpoint.id,
-    endpointName: endpoint.name,
-    status: response.status,
-    durationMs: response.durationMs,
-    sizeBytes: response.sizeBytes,
-    ok: response.ok,
-    error: response.error ? redactSecretsInString(response.error, secretValues) : undefined,
-    requestSnapshot: {
-      method: endpoint.method,
-      url: redactUrl(endpoint.url, secretValues),
-      headers: redactKeyValueRows(endpoint.headers, 'header', secretValues),
-      ...(endpoint.pathParams
-        ? { pathParams: redactKeyValueRows(endpoint.pathParams, 'query', secretValues) }
-        : {}),
-      params: redactKeyValueRows(endpoint.params, 'query', secretValues),
-      body: {
-        ...endpoint.body,
-        content: redactBodyContent(
-          endpoint.body.content,
-          endpoint.body.mode === 'form-urlencoded'
-            ? 'application/x-www-form-urlencoded'
-            : endpoint.body.contentType,
-          secretValues,
-        ).slice(0, 2048),
-        formRows: endpoint.body.formRows
-          ? redactKeyValueRows(endpoint.body.formRows, 'query', secretValues)
-          : undefined,
-        formDataRows: endpoint.body.formDataRows
-          ? endpoint.body.formDataRows.map((r) => ({
-              ...r,
-              value:
-                r.fieldType === 'text'
-                  ? isSensitiveBodyKey(r.key)
-                    ? REDACTED_VALUE
-                    : redactSecretsInString(r.value, secretValues)
-                  : '',
-              base64Data: undefined,
-            }))
-          : undefined,
-        binary: endpoint.body.binary
-          ? {
-              fileName: endpoint.body.binary.fileName,
-              mimeType: endpoint.body.binary.mimeType,
-              sizeBytes: endpoint.body.binary.sizeBytes,
-            }
-          : undefined,
-        graphql: endpoint.body.graphql
-          ? (() => {
-              const safe = redactGraphqlBodyConfig(endpoint.body.graphql, secretValues);
-              return {
-                query: safe.query.slice(0, 2048),
-                ...(safe.variables ? { variables: safe.variables.slice(0, 2048) } : {}),
-                ...(safe.operationName ? { operationName: safe.operationName.slice(0, 256) } : {}),
-              };
-            })()
-          : undefined,
-      },
-    },
-    responseSummary: {
-      status: response.status,
-      statusText: response.statusText,
-      headers: redactHeadersRecord(response.headers, secretValues),
-      bodyPreview: redactSecretsInString(response.body, secretValues).slice(0, 1536),
-      assertionsPassed,
-      assertionsTotal: response.assertions.length,
-      schemaValid: response.schemaValidation?.checked ? response.schemaValidation.valid : undefined,
-    },
-  };
-}
-
-export function buildRedactedResponseForMcp(
-  response: HttpResponseRecord,
-  secretValues: readonly string[],
-): HttpResponseRecord {
-  return redactExecutionResponse(response, secretValues);
-}
-
-export const MAX_REMOTE_SPEC_BYTES = 2 * 1024 * 1024;
-export const MAX_OFFICIAL_HUB_SPEC_BYTES = 25 * 1024 * 1024;
-export const MAX_OFFICIAL_HUB_SPEC_TIMEOUT_MS = 30_000;
-const DEFAULT_SPEC_FETCH_TIMEOUT_MS = MAX_RPC_HTTP_TIMEOUT_MS;
-
-export interface FetchRemoteSpecOptions {
-  url: string;
-  timeoutMs?: number;
-  maxBytes?: number;
-  blockCloudMetadata?: boolean;
-  fetchImpl?: typeof fetch;
-  dnsLookup?: DnsLookupFn;
-}
-
-export interface FetchRemoteSpecResult {
-  text: string;
-  finalUrl: string;
-  contentType: string;
-  sizeBytes: number;
-}
-
-export async function fetchRemoteSpecSafely(
-  options: FetchRemoteSpecOptions,
-): Promise<FetchRemoteSpecResult> {
-  const fetchImpl = options.fetchImpl ?? fetch;
-  const dnsLookup = options.dnsLookup;
-  const blockCloudMetadata = options.blockCloudMetadata !== false;
-  const safeTransport = createSafeTransport({
-    fetchImpl,
-    blockCloudMetadata,
-    dnsLookup,
-  });
-  const maxBytes = Math.max(
-    1024,
-    Math.min(options.maxBytes ?? MAX_REMOTE_SPEC_BYTES, MAX_OFFICIAL_HUB_SPEC_BYTES),
-  );
-  const timeoutMs = Math.max(
-    1000,
-    Math.min(options.timeoutMs ?? DEFAULT_SPEC_FETCH_TIMEOUT_MS, MAX_OFFICIAL_HUB_SPEC_TIMEOUT_MS),
-  );
-
-  let currentUrl = options.url.trim();
-  const initialSafety = validateRequestUrlSafety(currentUrl, { blockCloudMetadata });
-  if (!initialSafety.allowed || !initialSafety.parsed) {
-    const safeReason = initialSafety.reason
-      ? initialSafety.reason.startsWith('Invalid URL format:')
-        ? `Invalid URL format: ${redactUrl(currentUrl)}`
-        : initialSafety.reason
-      : 'Invalid remote spec URL.';
-    throw new Error(safeReason);
-  }
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-
-  try {
-    let response: Response | null = null;
-    for (let hop = 0; hop <= MAX_SSRF_REDIRECTS; hop += 1) {
-      response = await safeTransport(currentUrl, {
-        method: 'GET',
-        headers: {
-          Accept: 'application/json, application/yaml, text/yaml, text/plain, */*',
-        },
-        redirect: 'manual',
-        signal: controller.signal,
-      });
-
-      if (!REDIRECT_STATUSES.has(response.status)) {
-        break;
-      }
-
-      const location = response.headers.get('location');
-      if (!location) {
-        break;
-      }
-      if (hop >= MAX_SSRF_REDIRECTS) {
-        await response.body?.cancel().catch(() => undefined);
-        throw new Error(`Too many redirects (>${MAX_SSRF_REDIRECTS}) while fetching remote spec.`);
-      }
-
-      await response.body?.cancel().catch(() => undefined);
-      const nextUrl = new URL(location, currentUrl).toString();
-      const hopSafety = validateRequestUrlSafety(nextUrl, { blockCloudMetadata });
-      if (!hopSafety.allowed || !hopSafety.parsed) {
-        const safeHopReason = hopSafety.reason
-          ? hopSafety.reason.startsWith('Invalid URL format:')
-            ? `Invalid redirect URL format: ${redactUrl(nextUrl)}`
-            : hopSafety.reason
-          : 'Blocked SSRF redirect target.';
-        throw new Error(safeHopReason);
-      }
-      currentUrl = nextUrl;
-    }
-
-    if (!response) {
-      throw new Error('Failed to fetch remote spec: no response received.');
-    }
-    if (!response.ok) {
-      await response.body?.cancel().catch(() => undefined);
-      throw new Error(`Remote spec returned HTTP ${response.status} (${redactUrl(currentUrl)}).`);
-    }
-
-    const declaredLength = Number(response.headers.get('content-length'));
-    if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
-      await response.body?.cancel().catch(() => undefined);
-      const limitLabel =
-        maxBytes >= 1024 * 1024
-          ? `${Math.round(maxBytes / (1024 * 1024))} MB`
-          : `${Math.round(maxBytes / 1024)} KB`;
-      throw new Error(
-        `Remote spec exceeds the ${limitLabel} size safety limit (${redactUrl(currentUrl)}).`,
-      );
-    }
-
-    const body = await readBodyCapped(response, maxBytes);
-    if (body.truncated) {
-      const limitLabel =
-        maxBytes >= 1024 * 1024
-          ? `${Math.round(maxBytes / (1024 * 1024))} MB`
-          : `${Math.round(maxBytes / 1024)} KB`;
-      throw new Error(
-        `Remote spec exceeds the ${limitLabel} size safety limit (${redactUrl(currentUrl)}).`,
-      );
-    }
-    if (!body.text.trim()) {
-      throw new Error(`Remote spec URL returned an empty body (${redactUrl(currentUrl)}).`);
-    }
-
-    return {
-      text: body.text,
-      finalUrl: redactUrl(currentUrl),
-      contentType: response.headers.get('content-type') ?? '',
-      sizeBytes: body.sizeBytes,
-    };
-  } catch (err) {
-    if (err instanceof Error && err.name === 'AbortError') {
-      throw new Error(`Timed out after ${timeoutMs}ms fetching remote spec.`);
-    }
-    throw err;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-export interface OfficialHubSpecCacheEntry {
-  text: string;
-  finalUrl: string;
-  sizeBytes: number;
-  fetchedAt: number;
-}
-
-export interface OfficialHubSpecCache {
-  get(templateId: string, now?: number): OfficialHubSpecCacheEntry | null;
-  set(templateId: string, entry: Omit<OfficialHubSpecCacheEntry, 'fetchedAt'>, now?: number): void;
-  clear(): void;
-  size(): number;
-}
-
-export function createOfficialHubSpecCache(options?: {
-  ttlMs?: number;
-  maxEntries?: number;
-  maxTotalBytes?: number;
-}): OfficialHubSpecCache {
-  const ttlMs = Math.max(1000, options?.ttlMs ?? 30 * 60 * 1000);
-  const maxEntries = Math.max(1, options?.maxEntries ?? 4);
-  const maxTotalBytes = Math.max(1024, options?.maxTotalBytes ?? 32 * 1024 * 1024);
-  const entries = new Map<string, OfficialHubSpecCacheEntry>();
-  let totalBytes = 0;
-
-  const removeEntry = (key: string): void => {
-    const existing = entries.get(key);
-    if (!existing) return;
-    entries.delete(key);
-    totalBytes = Math.max(0, totalBytes - Math.max(0, existing.sizeBytes));
-  };
-
-  return {
-    get(templateId: string, now = Date.now()): OfficialHubSpecCacheEntry | null {
-      const hit = entries.get(templateId);
-      if (!hit) return null;
-      if (now - hit.fetchedAt > ttlMs) {
-        removeEntry(templateId);
-        return null;
-      }
-      entries.delete(templateId);
-      entries.set(templateId, hit);
-      return hit;
-    },
-    set(
-      templateId: string,
-      entry: Omit<OfficialHubSpecCacheEntry, 'fetchedAt'>,
-      now = Date.now(),
-    ): void {
-      for (const [key, existing] of Array.from(entries.entries())) {
-        if (now - existing.fetchedAt > ttlMs) {
-          removeEntry(key);
-        }
-      }
-      if (entries.has(templateId)) {
-        removeEntry(templateId);
-      }
-      const entryBytes = Math.max(0, entry.sizeBytes);
-      if (entryBytes > maxTotalBytes) {
-        return;
-      }
-      while (
-        entries.size >= maxEntries ||
-        (entries.size > 0 && totalBytes + entryBytes > maxTotalBytes)
-      ) {
-        const oldestKey = entries.keys().next().value;
-        if (oldestKey === undefined) break;
-        removeEntry(oldestKey);
-      }
-      entries.set(templateId, {
-        ...entry,
-        fetchedAt: now,
-      });
-      totalBytes += entryBytes;
-    },
-    clear(): void {
-      entries.clear();
-      totalBytes = 0;
-    },
-    size(): number {
-      return entries.size;
-    },
-  };
 }
