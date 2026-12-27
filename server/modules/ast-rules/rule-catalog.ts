@@ -1,17 +1,19 @@
 /**
- * @file 解析 ast-grep YAML 规则目录并构建带元数据与多文档 -tsx 映射的规则索引。
- * @implementation 使用 yaml 包 parseAllDocuments 解析多文档规则，经 Zod 校验提取 fixStrategy 与 referenceFiles，并强制校验 sgconfig 与 ruleDirs 真实路径不得越出允许根目录。
- * @updated 2026-12-27T10:03:00-08:00
+ * @file 解析 ast-grep YAML 规则目录并构建带元数据、正反例代码与多文档 -tsx 映射的规则索引。
+ * @implementation 使用 yaml 包 parseAllDocuments 解析多文档规则与 testConfigs 测试用例，经 Zod 校验提取 fixStrategy、yamlSnippet 与 valid/invalid 示例代码，并强制校验 sgconfig、ruleDirs 与 testDir 真实路径不得越出允许根目录。
+ * @updated 2026-12-27T12:15:00-08:00
  */
 import { readdir, readFile, realpath } from 'node:fs/promises';
 import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { parse, parseAllDocuments } from 'yaml';
 import { z } from 'zod';
 import {
+  astRuleExamplesSchema,
   astRuleLanguageSchema,
   astRuleMetadataSchema,
   astRulesCatalogResponseSchema,
   astRuleSummarySchema,
+  type AstRuleExamples,
   type AstRulesCatalogResponse,
   type AstRuleSummary,
 } from '#shared/ast-rules/types.js';
@@ -19,8 +21,19 @@ import { AppError } from '#shared/errors.js';
 import { lspSeveritySchema } from '#shared/lsp/types.js';
 import { discoverAstRulesConfig, type DiscoverAstRulesConfigOptions } from './config-discovery.js';
 
+const MAX_YAML_SNIPPET_CHARS = 8000;
+const MAX_EXAMPLE_ITEMS = 6;
+const MAX_EXAMPLE_CHARS = 1000;
+
 const sgConfigSchema = z.looseObject({
   ruleDirs: z.array(z.string().min(1)).default([]),
+  testConfigs: z
+    .array(
+      z.looseObject({
+        testDir: z.string().min(1),
+      }),
+    )
+    .default([]),
 });
 
 const rawRuleDocSchema = z.looseObject({
@@ -31,6 +44,12 @@ const rawRuleDocSchema = z.looseObject({
   note: z.string().max(2000).optional(),
   ignores: z.array(z.string()).default([]),
   metadata: astRuleMetadataSchema.optional(),
+});
+
+const rawRuleTestDocSchema = z.looseObject({
+  id: z.string().min(1),
+  valid: z.array(z.unknown()).default([]),
+  invalid: z.array(z.unknown()).default([]),
 });
 
 export interface IndexedAstRuleDocument {
@@ -51,6 +70,18 @@ function isPathInsideRoot(candidateRealPath: string, rootRealPath: string): bool
   return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
 }
 
+function normalizeExampleList(items: readonly unknown[]): string[] {
+  const out: string[] = [];
+  for (const item of items) {
+    if (typeof item !== 'string') continue;
+    const trimmed = item.trim();
+    if (!trimmed) continue;
+    out.push(trimmed.slice(0, MAX_EXAMPLE_CHARS));
+    if (out.length >= MAX_EXAMPLE_ITEMS) break;
+  }
+  return out;
+}
+
 export function parseAstRuleYamlDocuments(
   yamlText: string,
   sourcePath: string,
@@ -65,6 +96,10 @@ export function parseAstRuleYamlDocuments(
     if (raw === null || raw === undefined) continue;
     const parsed = rawRuleDocSchema.parse(raw);
     const metadata = parsed.metadata ?? astRuleMetadataSchema.parse({ fixStrategy: 'ai-assisted' });
+    const rawYaml = doc
+      .toString()
+      .replace(/^---\s*\n/u, '')
+      .trim();
     const summary = astRuleSummarySchema.parse({
       id: parsed.id,
       canonicalId: normalizeCanonicalRuleId(parsed.id),
@@ -76,11 +111,8 @@ export function parseAstRuleYamlDocuments(
       referenceFiles: metadata.referenceFiles,
       ignores: parsed.ignores,
       sourcePath,
+      yamlSnippet: rawYaml.slice(0, MAX_YAML_SNIPPET_CHARS),
     });
-    const rawYaml = doc
-      .toString()
-      .replace(/^---\s*\n/u, '')
-      .trim();
     results.push({ summary, rawYaml });
   }
   return results;
@@ -105,6 +137,63 @@ async function collectYamlFiles(directory: string, boundaryRoot: string): Promis
   return files.sort();
 }
 
+async function loadRuleExamplesFromTestConfigs(
+  realConfigDir: string,
+  testConfigs: ReadonlyArray<{ readonly testDir: string }>,
+  boundaryRoot: string,
+): Promise<Map<string, AstRuleExamples>> {
+  const map = new Map<string, AstRuleExamples>();
+  for (const testConfig of testConfigs) {
+    const absTestDir = resolve(realConfigDir, testConfig.testDir);
+    let realTestDir: string;
+    try {
+      realTestDir = await realpath(absTestDir);
+    } catch {
+      continue;
+    }
+    if (!isPathInsideRoot(realTestDir, boundaryRoot)) {
+      continue;
+    }
+    let testFiles: string[];
+    try {
+      testFiles = await collectYamlFiles(realTestDir, boundaryRoot);
+    } catch {
+      continue;
+    }
+    for (const filePath of testFiles) {
+      try {
+        const text = await readFile(filePath, 'utf8');
+        const docs = parseAllDocuments(text);
+        for (const doc of docs) {
+          if (doc.errors.length > 0) continue;
+          const raw: unknown = doc.toJS();
+          const parsed = rawRuleTestDocSchema.safeParse(raw);
+          if (!parsed.success) continue;
+          const valid = normalizeExampleList(parsed.data.valid);
+          const invalid = normalizeExampleList(parsed.data.invalid);
+          if (valid.length === 0 && invalid.length === 0) continue;
+          const existing = map.get(parsed.data.id);
+          const mergedValid = [...(existing?.valid ?? []), ...valid].slice(0, MAX_EXAMPLE_ITEMS);
+          const mergedInvalid = [...(existing?.invalid ?? []), ...invalid].slice(
+            0,
+            MAX_EXAMPLE_ITEMS,
+          );
+          map.set(
+            parsed.data.id,
+            astRuleExamplesSchema.parse({
+              valid: mergedValid,
+              invalid: mergedInvalid,
+            }),
+          );
+        }
+      } catch {
+        continue;
+      }
+    }
+  }
+  return map;
+}
+
 export async function loadIndexedAstRulesFromConfig(
   configPath: string,
   options: LoadIndexedAstRulesOptions = {},
@@ -118,6 +207,11 @@ export async function loadIndexedAstRulesFromConfig(
   const realConfigDir = dirname(realConfigPath);
   const configRaw: unknown = parse(await readFile(realConfigPath, 'utf8'));
   const config = sgConfigSchema.parse(configRaw ?? {});
+  const examplesById = await loadRuleExamplesFromTestConfigs(
+    realConfigDir,
+    config.testConfigs,
+    boundaryRoot,
+  );
   const indexed: IndexedAstRuleDocument[] = [];
   for (const ruleDir of config.ruleDirs) {
     const absDir = resolve(realConfigDir, ruleDir);
@@ -134,7 +228,15 @@ export async function loadIndexedAstRulesFromConfig(
     for (const filePath of yamlFiles) {
       const text = await readFile(filePath, 'utf8');
       const relSource = relative(realConfigDir, filePath).replaceAll('\\', '/');
-      indexed.push(...parseAstRuleYamlDocuments(text, relSource));
+      const parsedDocs = parseAstRuleYamlDocuments(text, relSource);
+      for (const item of parsedDocs) {
+        const examples =
+          examplesById.get(item.summary.id) ?? examplesById.get(item.summary.canonicalId);
+        indexed.push({
+          rawYaml: item.rawYaml,
+          summary: examples ? { ...item.summary, examples } : item.summary,
+        });
+      }
     }
   }
   return indexed;
