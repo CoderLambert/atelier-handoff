@@ -17,7 +17,7 @@ import { useUiTranslation } from '@/i18n';
 import {
   useAddBranchWaveNote,
   useBranchWaveTimeline,
-} from '@/use-query/browser/use-branch-orchestration';
+} from '@/use-query/branch-orchestration/use-branch-orchestration';
 import {
   Check,
   Copy,

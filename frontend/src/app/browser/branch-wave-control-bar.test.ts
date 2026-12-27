@@ -154,7 +154,7 @@ test('T3: static contracts for ephemeral SSE, zero autoWatch interval, and CSS c
   }
 
   const hookSrc = readFileSync(
-    resolve(root, 'frontend/src/use-query/browser/use-branch-orchestration.ts'),
+    resolve(root, 'frontend/src/use-query/branch-orchestration/use-branch-orchestration.ts'),
     'utf8',
   );
   assert.match(

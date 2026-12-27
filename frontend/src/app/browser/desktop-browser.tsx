@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@components/ui/button';
 import { translateError, useUiTranslation } from '@/i18n';
-import { useActiveBranchWaveSummary } from '@/use-query/browser/use-branch-orchestration';
+import { useActiveBranchWaveSummary } from '@/use-query/branch-orchestration/use-branch-orchestration';
 import { useDesktopBrowserAccess } from '@/use-query/browser/use-desktop-browser-access';
 import { useUpdateDesktopBrowserAccess } from '@/use-query/browser/use-update-desktop-browser-access';
 import { ArrowLeft, ArrowRight, Bot, Globe, Home, Plus, RotateCw, X } from 'lucide-react';

@@ -123,3 +123,38 @@ test('applyTerminalFullscreenToggle calls onRequestExpand when entering fullscre
   assert.match(indexSource, /onToggleFullscreen=\{toggleFullscreen\}/);
   assert.match(headerSource, /onClick=\{onToggleFullscreen\}/);
 });
+
+test('terminal fullscreen window capture handler stops immediate propagation before lower-priority listeners', () => {
+  const indexSource = readFileSync(indexPath, 'utf8');
+  assert.match(indexSource, /window\.addEventListener\('keydown',\s*onCaptureKeyDown,\s*true\);/);
+  assert.match(indexSource, /event\.preventDefault\(\);\s*event\.stopImmediatePropagation\(\);/);
+
+  const target = new EventTarget();
+  const calls: string[] = [];
+
+  target.addEventListener(
+    'keydown',
+    (event) => {
+      calls.push('terminal-fullscreen-capture');
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    },
+    true,
+  );
+  target.addEventListener(
+    'keydown',
+    () => {
+      calls.push('lower-priority-capture');
+    },
+    true,
+  );
+  target.addEventListener('keydown', () => {
+    calls.push('bubble');
+  });
+
+  const event = new Event('keydown', { cancelable: true, bubbles: true });
+  target.dispatchEvent(event);
+
+  assert.equal(event.defaultPrevented, true);
+  assert.deepEqual(calls, ['terminal-fullscreen-capture']);
+});

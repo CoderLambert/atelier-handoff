@@ -5,6 +5,7 @@
  */
 import { useEffect, useEffectEvent } from 'react';
 import { publishEditorExtensionsUpdatedEvent } from './editor-extensions/events-bus';
+import { refreshAllSubscribedEditorExtensions } from './editor-extensions/store';
 import { publishLspDiagnosticsEvent, publishLspProgressEvent } from './lsp/events-bus';
 import {
   notifyLogStreamSseReconnected,
@@ -22,7 +23,7 @@ import {
   resolveTerminalDisposeScopeFromPluginEvent,
 } from '@/use-query/terminal/runtime-lifecycle';
 import { sideChatKeys } from '@/use-query/side-chats/keys';
-import { branchWaveKeys } from '@/use-query/browser/use-branch-orchestration';
+import { branchWaveKeys } from '@/use-query/branch-orchestration/use-branch-orchestration';
 import { ticketKeys } from '@/use-query/tickets/keys';
 import { keys } from '@/use-query/workspace/keys';
 import { acceptSessionDeletionEvent } from '@features/session-deletion';
@@ -250,6 +251,7 @@ export function useRunEvents(client: QueryClient, cursor?: number, viewedSession
       enqueueTarget(SSE_RECONNECT_REFRESH_HASH, {
         filters: { predicate: shouldRefreshQueryOnSseReconnect },
       });
+      refreshAllSubscribedEditorExtensions();
     }
     source.onopen = () => {
       store.dispatch(actions.setConnected(true));
