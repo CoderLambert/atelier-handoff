@@ -1,7 +1,7 @@
 /**
- * @file 检查前端与插件基础控件的主题、控件、焦点环与动效约定。
- * @implementation 用 Babel 和 PostCSS 识别宿主静态展示层写法及示例插件基础原生控件，禁止裸 radio、可见 file、无替代焦点环的 outline: none/0、Tailwind 任意像素字号与缺少显式 type 的原生 button，并通过 scripts/checks/ui-legacy.json 只减不增棘轮管控存量遗留项。
- * @updated 2026-12-27T00:30:00-06:00
+ * @file 检查前端与插件基础控件的主题、控件、焦点环、动效约定及插件行数与硬编码颜色棘轮。
+ * @implementation 用 Babel 和 PostCSS 识别宿主静态展示层写法及示例插件基础原生控件，禁止裸 radio、可见 file、无替代焦点环的 outline: none/0、Tailwind 任意像素字号与缺少显式 type 的原生 button，并通过 ui-legacy.json 与 plugin-ratchet.json 只减不增棘轮管控存量遗留项。
+ * @updated 2026-12-27T02:40:00-06:00
  */
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
@@ -49,6 +49,16 @@ const uiLegacySchema = z.object({
 });
 
 export type UiLegacyBudget = z.infer<typeof uiLegacySchema>;
+
+const pluginRatchetSchema = z.object({
+  largeFiles: z.record(z.string(), z.number().int().positive()),
+  hardcodedHexColors: z.record(z.string(), z.number().int().positive()),
+});
+
+export type PluginRatchetBudget = z.infer<typeof pluginRatchetSchema>;
+
+export const PLUGIN_LARGE_FILE_LIMIT = 600;
+export const PLUGIN_RATCHET_TIGHTEN_DELTA = 10;
 
 const LEGACY_BUCKETS: readonly LegacyUiBucket[] = [
   'rawCheckbox',
@@ -580,14 +590,89 @@ function sortBudget(budget: UiLegacyBudget): UiLegacyBudget {
   return sorted;
 }
 
+export function countLines(source: string): number {
+  if (source.length === 0) return 0;
+  return source.split('\n').length - (source.endsWith('\n') ? 1 : 0);
+}
+
+const hexColorLiteral = /#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})\b/gi;
+
+export function countHexColors(source: string): number {
+  const withoutUrls = source.replace(/url\([^)]*\)/gi, '');
+  return withoutUrls.match(hexColorLiteral)?.length ?? 0;
+}
+
+export function checkPluginRatchet(
+  actual: PluginRatchetBudget,
+  budget: PluginRatchetBudget,
+): string[] {
+  const errors: string[] = [];
+  for (const [file, lines] of Object.entries(actual.largeFiles)) {
+    const cap = budget.largeFiles[file];
+    if (cap === undefined) {
+      errors.push(
+        `${file}: has ${lines} lines (limit ${PLUGIN_LARGE_FILE_LIMIT}); split new oversized plugin file instead of adding to scripts/checks/plugin-ratchet.json.`,
+      );
+    } else if (lines > cap) {
+      errors.push(
+        `${file}: grew from ${cap} to ${lines} lines; keep plugin files within their ratchet cap in scripts/checks/plugin-ratchet.json.`,
+      );
+    } else if (cap - lines >= PLUGIN_RATCHET_TIGHTEN_DELTA) {
+      errors.push(
+        `${file}: shrank from ${cap} to ${lines} lines; tighten scripts/checks/plugin-ratchet.json (run with --plugin-inventory).`,
+      );
+    }
+  }
+  for (const [file, cap] of Object.entries(budget.largeFiles)) {
+    if (!(file in actual.largeFiles)) {
+      errors.push(
+        `${file}: dropped to <= ${PLUGIN_LARGE_FILE_LIMIT} lines (was capped at ${cap}); remove it from scripts/checks/plugin-ratchet.json (run with --plugin-inventory).`,
+      );
+    }
+  }
+  for (const [plugin, count] of Object.entries(actual.hardcodedHexColors)) {
+    const allowed = budget.hardcodedHexColors[plugin] ?? 0;
+    if (count > allowed) {
+      errors.push(
+        `examples/plugins/${plugin}: hardcodedHexColors grew from ${allowed} to ${count}; use semantic CSS variables instead of adding raw hex colors.`,
+      );
+    }
+  }
+  for (const [plugin, allowed] of Object.entries(budget.hardcodedHexColors)) {
+    const count = actual.hardcodedHexColors[plugin] ?? 0;
+    if (count < allowed) {
+      errors.push(
+        `examples/plugins/${plugin}: hardcodedHexColors shrank from ${allowed} to ${count}; tighten scripts/checks/plugin-ratchet.json (run with --plugin-inventory).`,
+      );
+    }
+  }
+  return errors;
+}
+
+function sortPluginRatchet(ratchet: PluginRatchetBudget): PluginRatchetBudget {
+  const largeFiles: Record<string, number> = {};
+  for (const key of Object.keys(ratchet.largeFiles).sort()) {
+    const val = ratchet.largeFiles[key];
+    if (val !== undefined && val > PLUGIN_LARGE_FILE_LIMIT) largeFiles[key] = val;
+  }
+  const hardcodedHexColors: Record<string, number> = {};
+  for (const key of Object.keys(ratchet.hardcodedHexColors).sort()) {
+    const val = ratchet.hardcodedHexColors[key];
+    if (val !== undefined && val > 0) hardcodedHexColors[key] = val;
+  }
+  return { largeFiles, hardcodedHexColors };
+}
+
 async function scanRepository(): Promise<{
   hardErrors: string[];
   legacyCounts: UiLegacyBudget;
+  pluginRatchet: PluginRatchetBudget;
 }> {
   const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
   const frontendRoot = join(repoRoot, 'frontend/src');
   const hardErrors: string[] = [];
   const legacyCounts = createEmptyLegacyBudget();
+  const pluginRatchet: PluginRatchetBudget = { largeFiles: {}, hardcodedHexColors: {} };
 
   for (const entry of await readdir(frontendRoot, { recursive: true, withFileTypes: true })) {
     if (
@@ -613,7 +698,8 @@ async function scanRepository(): Promise<{
   const pluginsRoot = join(repoRoot, 'examples/plugins');
   for (const pluginEntry of await readdir(pluginsRoot, { withFileTypes: true })) {
     if (!pluginEntry.isDirectory()) continue;
-    const srcDir = join(pluginsRoot, pluginEntry.name, 'src');
+    const pluginName = pluginEntry.name;
+    const srcDir = join(pluginsRoot, pluginName, 'src');
     let entries;
     try {
       entries = await readdir(srcDir, { recursive: true, withFileTypes: true });
@@ -623,25 +709,42 @@ async function scanRepository(): Promise<{
     for (const entry of entries) {
       if (
         !entry.isFile() ||
-        !/\.tsx$/.test(entry.name) ||
-        /\.(?:test|spec|stories)\.tsx$/.test(entry.name)
+        !/\.(?:tsx?|css)$/.test(entry.name) ||
+        /\.test\.(?:tsx?|css)$/.test(entry.name)
       )
         continue;
       const path = join(entry.parentPath, entry.name);
       const file = relative(repoRoot, path).replaceAll('\\', '/');
       const source = await readFile(path, 'utf8');
-      for (const violation of checkPluginControls(source)) {
-        if (violation.legacyBucket) {
-          const bucketMap = legacyCounts[violation.legacyBucket];
-          bucketMap[file] = (bucketMap[file] ?? 0) + 1;
-        } else {
-          hardErrors.push(`${file}:${violation.line} ${violation.rule}: ${violation.detail}`);
+      const lines = countLines(source);
+      if (lines > PLUGIN_LARGE_FILE_LIMIT) {
+        pluginRatchet.largeFiles[file] = lines;
+      }
+      if (file.includes(`/src/client/`)) {
+        const hexCount = countHexColors(source);
+        if (hexCount > 0) {
+          pluginRatchet.hardcodedHexColors[pluginName] =
+            (pluginRatchet.hardcodedHexColors[pluginName] ?? 0) + hexCount;
+        }
+      }
+      if (entry.name.endsWith('.tsx') && !/\.(?:spec|stories)\.tsx$/.test(entry.name)) {
+        for (const violation of checkPluginControls(source)) {
+          if (violation.legacyBucket) {
+            const bucketMap = legacyCounts[violation.legacyBucket];
+            bucketMap[file] = (bucketMap[file] ?? 0) + 1;
+          } else {
+            hardErrors.push(`${file}:${violation.line} ${violation.rule}: ${violation.detail}`);
+          }
         }
       }
     }
   }
 
-  return { hardErrors, legacyCounts: sortBudget(legacyCounts) };
+  return {
+    hardErrors,
+    legacyCounts: sortBudget(legacyCounts),
+    pluginRatchet: sortPluginRatchet(pluginRatchet),
+  };
 }
 
 function runSelfTest(): void {
@@ -844,6 +947,45 @@ function runSelfTest(): void {
     buttonTypeRes.map(({ rule, legacyBucket }) => [rule, legacyBucket]),
     [['button-type', 'buttonMissingType']],
   );
+  // Plugin line-limit & hex-color ratchet checks
+  assert.equal(countLines('a\nb\nc\n'), 3);
+  assert.equal(countLines('a\nb\nc'), 3);
+  assert.equal(countLines(''), 0);
+  assert.equal(countHexColors('color: #fff; background: #1a2b3c; fill: url(#abc);'), 2);
+  const pluginBase: PluginRatchetBudget = {
+    largeFiles: { 'examples/plugins/demo/src/client/Big.tsx': 700 },
+    hardcodedHexColors: { demo: 4 },
+  };
+  assert.deepEqual(checkPluginRatchet(pluginBase, pluginBase), []);
+  assert.ok(
+    checkPluginRatchet(
+      {
+        largeFiles: {
+          'examples/plugins/demo/src/client/Big.tsx': 701,
+          'examples/plugins/demo/src/client/New.tsx': 605,
+        },
+        hardcodedHexColors: { demo: 5 },
+      },
+      pluginBase,
+    ).length === 3,
+    'plugin ratchet must catch grown cap, new oversized file, and added hex color',
+  );
+  assert.ok(
+    checkPluginRatchet(
+      {
+        largeFiles: { 'examples/plugins/demo/src/client/Big.tsx': 680 },
+        hardcodedHexColors: { demo: 2 },
+      },
+      pluginBase,
+    ).length === 2,
+    'plugin ratchet must prompt tightening when file shrinks >= 10 lines or hex count drops',
+  );
+  assert.ok(
+    checkPluginRatchet({ largeFiles: {}, hardcodedHexColors: { demo: 4 } }, pluginBase).some((e) =>
+      e.includes('remove it from scripts/checks/plugin-ratchet.json'),
+    ),
+    'plugin ratchet must prompt removal when file drops <= 600 lines',
+  );
   console.log('UI semantics self-test passed.');
 }
 
@@ -851,13 +993,23 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (process.argv.includes('--self-test')) {
     runSelfTest();
   } else {
-    const { hardErrors, legacyCounts } = await scanRepository();
+    const { hardErrors, legacyCounts, pluginRatchet } = await scanRepository();
     if (process.argv.includes('--inventory')) {
       console.log(JSON.stringify(legacyCounts, null, 2));
+    } else if (process.argv.includes('--plugin-inventory')) {
+      console.log(JSON.stringify(pluginRatchet, null, 2));
     } else {
       const legacyUrl = new URL('./ui-legacy.json', import.meta.url);
       const budget = uiLegacySchema.parse(JSON.parse(await readFile(legacyUrl, 'utf8')));
-      const errors = [...hardErrors, ...checkUiLegacyBudget(legacyCounts, budget)];
+      const pluginRatchetUrl = new URL('./plugin-ratchet.json', import.meta.url);
+      const pluginBudget = pluginRatchetSchema.parse(
+        JSON.parse(await readFile(pluginRatchetUrl, 'utf8')),
+      );
+      const errors = [
+        ...hardErrors,
+        ...checkUiLegacyBudget(legacyCounts, budget),
+        ...checkPluginRatchet(pluginRatchet, pluginBudget),
+      ];
       assert.equal(errors.length, 0, errors.join('\n'));
       console.log('UI semantics checked.');
     }
