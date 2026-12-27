@@ -18,6 +18,7 @@ const orm = /^drizzle-orm(?:\/|$)/;
 const migrationFilePattern = /^server\/db\/migrations\/[\w-]+\.ts$/;
 
 const MIGRATION_TESTS: Readonly<Record<string, string>> = {
+  'server/db/migrations/apply-ast-rule-preferences.ts': 'tests/ast-rule-preferences.test.ts',
   'server/db/migrations/apply-bootstrap-v1-v5.ts': 'tests/server-layer-and-migrations.test.ts',
   'server/db/migrations/apply-branch-orchestration-v22.ts':
     'tests/branch-orchestration-v22-coordination.test.ts',

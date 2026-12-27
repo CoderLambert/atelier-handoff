@@ -27,7 +27,11 @@ import { createDiagnosticsRuntime } from './runtime/diagnostics-channel';
 import { createEditorGroupsRuntime } from './runtime/editor-groups-runtime';
 import { injectStyles } from './runtime/styles-injector';
 import { createWorkspacePanelsRuntime } from './runtime/workspace-panels-runtime';
-import { CODE_EDITOR_RESOURCE_KEY, type CodeExplorerActions } from './types';
+import {
+  CODE_EDITOR_RESOURCE_KEY,
+  type AiInlineFixRequest,
+  type CodeExplorerActions,
+} from './types';
 import { WorkspaceSearchSurface } from './WorkspaceSearchSurface';
 
 let cleanupStyles: (() => void) | null = null;
@@ -36,6 +40,7 @@ const quickOpenListeners = new Set<() => void>();
 const focusSearchListeners = new Set<(options?: { readonly showReplace?: boolean }) => void>();
 const focusOutlineListeners = new Set<() => void>();
 const revealInExplorerListeners = new Set<(filePath: string) => void>();
+const aiInlineFixListeners = new Set<(request: AiInlineFixRequest) => void>();
 
 export function activate(sdk: AtelierHostSDK): void {
   cleanupStyles = injectStyles();
@@ -137,6 +142,22 @@ export function activate(sdk: AtelierHostSDK): void {
     },
     useAiTouchedFiles: aiTouched.useAiTouchedFiles,
     clearAiTouchedFiles: aiTouched.clearAiTouchedFiles,
+    requestAiInlineFix(projectId, filePath, diagnostic) {
+      const request: AiInlineFixRequest = { projectId, filePath, diagnostic };
+      for (const listener of aiInlineFixListeners) {
+        try {
+          listener(request);
+        } catch {
+          // isolate individual subscriber errors
+        }
+      }
+    },
+    subscribeAiInlineFix(listener) {
+      aiInlineFixListeners.add(listener);
+      return () => {
+        aiInlineFixListeners.delete(listener);
+      };
+    },
   };
 
   const renderFileTree = (props: PluginSlotRenderProps) => (
@@ -369,6 +390,7 @@ export function deactivate(): void {
   quickOpenListeners.clear();
   focusSearchListeners.clear();
   focusOutlineListeners.clear();
+  aiInlineFixListeners.clear();
   for (const dispose of cleanupDisposables) {
     try {
       dispose();

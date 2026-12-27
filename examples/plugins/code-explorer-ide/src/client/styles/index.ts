@@ -27,6 +27,7 @@ import lspLogsPickerCss from './lsp-logs-picker.css';
 import lspProgressCss from './lsp-progress.css';
 import timelineCss from './timeline.css';
 import splitGroupsCss from './split-groups.css';
+import astRulesModalCss from './ast-rules-modal.css';
 
 export const pluginStylesText = [
   tokensLayoutCss,
@@ -52,4 +53,5 @@ export const pluginStylesText = [
   lspProgressCss,
   timelineCss,
   splitGroupsCss,
+  astRulesModalCss,
 ].join('\n\n');

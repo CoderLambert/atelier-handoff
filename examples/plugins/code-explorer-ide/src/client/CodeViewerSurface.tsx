@@ -23,6 +23,7 @@ import {
   type PendingHistoryNav,
 } from './code-viewer/types';
 import { useActiveTabLoader } from './code-viewer/useActiveTabLoader';
+import { useAstInlineFix } from './code-viewer/useAstInlineFix';
 import {
   useEditorClipboardActions,
   type EditorSelectionState,
@@ -210,6 +211,16 @@ export function CodeViewerSurface({
   const isPinned = Boolean(filePath && pinned.includes(filePath));
   const activeConflict = filePath ? (conflictsByPath[filePath] ?? null) : null;
   const externalChange = !activeConflict ? activeTab?.externalChange : undefined;
+
+  const astInlineFix = useAstInlineFix({
+    projectId,
+    sdk,
+    actions,
+    filePath,
+    content,
+    onApplyContent: (targetPath, nextContent) => editorTabs.updateDraft(targetPath, nextContent),
+    t,
+  });
 
   useActiveTabLoader({
     projectId,
@@ -558,6 +569,7 @@ export function CodeViewerSurface({
         handleFindReferences: nav.handleFindReferences,
         handleEditorMarkersChange,
         executeHistoryNavigation: nav.executeHistoryNavigation,
+        ...astInlineFix,
         t,
       }}
       metaFooter={{

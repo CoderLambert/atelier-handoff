@@ -10,6 +10,7 @@ import type {
   AtelierHostCodeViewerProps,
   AtelierHostFilePreviewProps,
   AtelierHostSDK,
+  AtelierInlineDiffPreview,
   LspDiagnostic,
 } from '@atelier/plugin-sdk';
 import type { PluginMessageKey } from '../i18n';
@@ -92,6 +93,12 @@ export interface EditorMainContentProps {
   readonly handleFindReferences: NonNullable<AtelierHostCodeEditorProps['onFindReferences']>;
   readonly handleEditorMarkersChange: (markers: readonly LspDiagnostic[]) => void;
   readonly executeHistoryNavigation: (direction: HistoryNavigationDirection) => void;
+  readonly inlineDiffPreview?: AtelierInlineDiffPreview | null;
+  readonly onAcceptInlineDiff?: () => void;
+  readonly onRejectInlineDiff?: () => void;
+  readonly onRefineInlineDiff?: (instruction: string) => void;
+  readonly onRegenerateInlineDiff?: () => void;
+  readonly onEscalateInlineDiff?: () => void;
   readonly t: (key: PluginMessageKey, params?: Record<string, string | number>) => string;
 }
 
@@ -152,6 +159,12 @@ export function EditorMainContent({
   handleFindReferences,
   handleEditorMarkersChange,
   executeHistoryNavigation,
+  inlineDiffPreview,
+  onAcceptInlineDiff,
+  onRejectInlineDiff,
+  onRefineInlineDiff,
+  onRegenerateInlineDiff,
+  onEscalateInlineDiff,
   t,
 }: EditorMainContentProps) {
   if (isMediaPreviewActive || isMarkdownPreviewActive) {
@@ -247,6 +260,12 @@ export function EditorMainContent({
           onSelectionChange={setSelection}
           onFindReferences={(req) => void handleFindReferences(req)}
           onMarkersChange={handleEditorMarkersChange}
+          inlineDiffPreview={inlineDiffPreview}
+          onAcceptInlineDiff={onAcceptInlineDiff}
+          onRejectInlineDiff={onRejectInlineDiff}
+          onRefineInlineDiff={onRefineInlineDiff}
+          onRegenerateInlineDiff={onRegenerateInlineDiff}
+          onEscalateInlineDiff={onEscalateInlineDiff}
           onVimCommand={(command) => {
             if (command === 'save-all') {
               void handleSaveAllDirtyTabsRef.current();

@@ -33,6 +33,11 @@ export {
   type IndexedAstRuleDocument,
 } from './rule-catalog.js';
 export {
+  buildAstRuleYamlFromBeforeAfter,
+  previewAstRule,
+  type PreviewAstRuleParams,
+} from './rule-builder.js';
+export {
   DEFAULT_AST_SCAN_TIMEOUT_MS,
   MAX_AST_SCAN_BYTES,
   scanFileWithAstGrep,

@@ -1,7 +1,7 @@
 /**
  * @file 打开工作台 SQLite 连接并装配 Drizzle 仓储。
  * @implementation 让旧 Store 与全部 Drizzle 仓储共用数据库句柄，以 repos 组合暴露仓储，提供读写事务并按版本顺序登记迁移。
- * @updated 2026-12-25T20:50:00-08:00
+ * @updated 2026-12-27T11:09:00-08:00
  */
 import SQLite from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
@@ -68,14 +68,16 @@ import { applyWorkbenchPlugins } from './migrations/apply-workbench-plugins.js';
 import { applyTrustedHostPlugins } from './migrations/apply-trusted-host-plugins.js';
 import { applyBranchOrchestration } from './migrations/apply-branch-orchestration.js';
 import { applyBranchOrchestrationV22 } from './migrations/apply-branch-orchestration-v22.js';
+import { applyAstRulePreferences } from './migrations/apply-ast-rule-preferences.js';
 import { ticketsRepository } from './repositories/tickets.js';
 import { pluginsRepository } from './repositories/plugins.js';
 import { branchOrchestrationRepository } from './repositories/branch-orchestration.js';
+import { createAstRulePreferencesRepository } from './repositories/ast-rule-preferences.js';
 
 import type { LegacyDatabase } from './types.js';
 export type { LegacyDatabase };
 
-export const LATEST_SCHEMA_VERSION = 33;
+export const LATEST_SCHEMA_VERSION = 34;
 export type SchemaMigration = { version: number; apply: () => void };
 
 export function openWorkbenchDatabase(path: string) {
@@ -213,6 +215,12 @@ export function openWorkbenchDatabase(path: string) {
         applyBranchOrchestrationV22(execute);
       },
     },
+    {
+      version: 34,
+      apply: () => {
+        applyAstRulePreferences(native.exec.bind(native));
+      },
+    },
   ];
   const repos = {
     appConfig: appConfigRepository(orm),
@@ -242,6 +250,7 @@ export function openWorkbenchDatabase(path: string) {
     tickets: ticketsRepository(orm),
     plugins: pluginsRepository(orm),
     branchOrchestration: branchOrchestrationRepository(orm),
+    astRulePreferences: createAstRulePreferencesRepository(orm),
   };
   return {
     db,

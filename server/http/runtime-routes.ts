@@ -211,6 +211,7 @@ export function buildRuntimeRoutes(deps: {
     createAstRulesRoutes({
       resolveProjectRoot,
       isShuttingDown: deps.isShuttingDown,
+      preferences: store.repos.astRulePreferences,
     }),
     createAstFixRoutes({
       resolveProjectRoot,

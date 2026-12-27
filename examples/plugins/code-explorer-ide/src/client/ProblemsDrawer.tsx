@@ -6,7 +6,7 @@
 import type { KeyboardEvent } from 'react';
 import { useMemo, useRef, useState } from 'react';
 import type { LspDiagnostic, LspLocation } from '@atelier/plugin-sdk';
-import { AlertCircle, AlertTriangle, Crosshair, Info, X } from 'lucide-react';
+import { AlertCircle, AlertTriangle, Crosshair, Info, Sparkles, X } from 'lucide-react';
 import { usePluginI18n } from './i18n';
 import { basename, type BottomDrawerTab, type ReferencesQueryState } from './types';
 
@@ -20,8 +20,11 @@ export interface ProblemsDrawerProps {
   readonly currentFilePath: string;
   readonly referencesState: ReferencesQueryState | null;
   readonly tabContentByPath?: ReadonlyMap<string, string>;
+  readonly aiAssistedRuleIds?: ReadonlySet<string> | null;
   readonly onSelectDiagnostic: (diagnostic: LspDiagnostic) => void;
   readonly onSelectReference: (location: LspLocation) => void;
+  readonly onRequestAiInlineFix?: (filePath: string, diagnostic: LspDiagnostic) => void;
+  readonly onOpenAstRules?: () => void;
   readonly onClose?: () => void;
   readonly embedded?: boolean;
 }
@@ -72,8 +75,11 @@ export function ProblemsDrawer({
   currentFilePath,
   referencesState,
   tabContentByPath,
+  aiAssistedRuleIds,
   onSelectDiagnostic,
   onSelectReference,
+  onRequestAiInlineFix,
+  onOpenAstRules,
   onClose,
   embedded = false,
 }: ProblemsDrawerProps) {
@@ -276,17 +282,30 @@ export function ProblemsDrawer({
           )}
         </div>
 
-        {!embedded && onClose ? (
-          <button
-            type="button"
-            className="ce-icon-btn"
-            onClick={onClose}
-            title={t('problems.closePanelTitle')}
-            aria-label={t('problems.closePanel')}
-          >
-            <X size={12} aria-hidden="true" />
-          </button>
-        ) : null}
+        <div className="ce-problems-header-actions">
+          {onOpenAstRules ? (
+            <button
+              type="button"
+              className="ce-btn ce-btn-outline"
+              onClick={onOpenAstRules}
+              title={t('problems.astRulesTitle')}
+            >
+              <Sparkles size={12} aria-hidden="true" />
+              <span>{t('problems.astRulesBtn')}</span>
+            </button>
+          ) : null}
+          {!embedded && onClose ? (
+            <button
+              type="button"
+              className="ce-icon-btn"
+              onClick={onClose}
+              title={t('problems.closePanelTitle')}
+              aria-label={t('problems.closePanel')}
+            >
+              <X size={12} aria-hidden="true" />
+            </button>
+          ) : null}
+        </div>
       </div>
 
       <div
@@ -312,36 +331,60 @@ export function ProblemsDrawer({
                     </span>
                     <span className="ce-pill ce-pill--muted">{items.length}</span>
                   </div>
-                  {items.map((item, idx) => (
-                    <button
-                      key={`${item.path}:${item.line}:${item.column}:${idx}`}
-                      type="button"
-                      className="ce-problems-item"
-                      onClick={() => onSelectDiagnostic(item)}
-                    >
-                      <span
-                        className={`ce-problems-icon ce-problems-icon--${item.severity}`}
-                        aria-hidden="true"
+                  {items.map((item, idx) => {
+                    const ruleCode = item.code !== undefined ? String(item.code) : '';
+                    const isAstGrep = item.source === 'ast-grep';
+                    const canAiFix =
+                      Boolean(onRequestAiInlineFix) &&
+                      isAstGrep &&
+                      Boolean(aiAssistedRuleIds && ruleCode && aiAssistedRuleIds.has(ruleCode));
+                    return (
+                      <div
+                        key={`${item.path}:${item.line}:${item.column}:${idx}`}
+                        className="ce-problems-row"
                       >
-                        {item.severity === 'error' ? (
-                          <AlertCircle size={13} />
-                        ) : item.severity === 'warning' ? (
-                          <AlertTriangle size={13} />
-                        ) : (
-                          <Info size={13} />
+                        <button
+                          type="button"
+                          className="ce-problems-item"
+                          onClick={() => onSelectDiagnostic(item)}
+                        >
+                          <span
+                            className={`ce-problems-icon ce-problems-icon--${item.severity}`}
+                            aria-hidden="true"
+                          >
+                            {item.severity === 'error' ? (
+                              <AlertCircle size={13} />
+                            ) : item.severity === 'warning' ? (
+                              <AlertTriangle size={13} />
+                            ) : (
+                              <Info size={13} />
+                            )}
+                          </span>
+                          <span className="ce-problems-message">{item.message}</span>
+                          {(item.source || item.code !== undefined) && (
+                            <span className="ce-problems-code">
+                              {[item.source, ruleCode].filter(Boolean).join(' ')}
+                            </span>
+                          )}
+                          <span className="ce-problems-loc">{`${item.line}:${item.column}`}</span>
+                        </button>
+                        {canAiFix && (
+                          <button
+                            type="button"
+                            className="ce-btn ce-problems-aifix-btn"
+                            title={t('problems.aiFixTitle')}
+                            onClick={(ev) => {
+                              ev.stopPropagation();
+                              onRequestAiInlineFix?.(item.path, item);
+                            }}
+                          >
+                            <Sparkles size={10} aria-hidden="true" />
+                            <span>{t('problems.aiFixBtn')}</span>
+                          </button>
                         )}
-                      </span>
-                      <span className="ce-problems-message">{item.message}</span>
-                      {(item.source || item.code !== undefined) && (
-                        <span className="ce-problems-code">
-                          {[item.source, item.code !== undefined ? String(item.code) : '']
-                            .filter(Boolean)
-                            .join(' ')}
-                        </span>
-                      )}
-                      <span className="ce-problems-loc">{`${item.line}:${item.column}`}</span>
-                    </button>
-                  ))}
+                      </div>
+                    );
+                  })}
                 </div>
               );
             })
