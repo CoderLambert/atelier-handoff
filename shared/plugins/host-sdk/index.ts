@@ -1,44 +1,48 @@
 /**
  * @file 显式命名聚合导出 @atelier/plugin-sdk 宿主前端扩展契约。
- * @implementation 汇总 core、ui-primitives、workbench、sdk、editor-navigation-history 以及面向插件透传的 editor-extensions/lsp 契约，零 export *。
- * @updated 2026-12-26T06:08:00-06:00
+ * @implementation 汇总 core、ui-primitives、workbench、sdk、editor-navigation-history 以及面向插件透传的 editor-extensions/lsp 契约；纯运行时函数直连无 Zod 模块以避免插件产物间接打入 Zod 运行时，零 export *。
+ * @updated 2026-12-27T06:15:00-06:00
  */
+export { CUSTOM_LSP_PRESETS } from '#shared/editor-extensions/custom-lsp-presets.js';
 export {
   buildActiveVimCheatsheet,
-  CUSTOM_LSP_PRESETS,
   filterVimCheatsheetEntries,
-  type CustomLspPreset,
-  type CustomLspServerConfig,
-  type CustomLspTestResult,
-  type EditorExtensionInstallState,
-  type EditorExtensionKind,
-  type EditorExtensionManifest,
-  type EditorExtensionRuntimeItem,
-  type EditorExtensionRuntimeState,
-  type EditorExtensionScope,
-  type EditorExtensionsSnapshot,
-  type EditorExtensionsUpdatedEvent,
-  type VimCheatsheetCategory,
+} from '#shared/editor-extensions/vim-cheatsheet.js';
+export type {
+  CustomLspPreset,
+  CustomLspServerConfig,
+  CustomLspTestResult,
+  EditorExtensionInstallState,
+  EditorExtensionKind,
+  EditorExtensionManifest,
+  EditorExtensionRuntimeItem,
+  EditorExtensionRuntimeState,
+  EditorExtensionScope,
+  EditorExtensionsSnapshot,
+  EditorExtensionsUpdatedEvent,
+  VimCheatsheetCategory,
 } from '#shared/editor-extensions/index.js';
 
 export {
   listAvailableLanguageIds,
   resolveExtensionLanguageId,
   resolveMonacoLanguageId,
-  type DynamicLspLanguageRule,
-  type LspDiagnostic,
-  type LspDiagnosticsEvent,
-  type LspDiagnosticsListResponse,
-  type LspDocumentSymbol,
-  type LspHoverResult,
-  type LspLocation,
-  type LspLogEntry,
-  type LspLogsResponse,
-  type LspProgressEvent,
-  type LspProgressItem,
-  type LspSeverity,
-  type LspStatusSummary,
-  type SaveProjectFileResponse,
+} from '#shared/lsp/languages.js';
+export type {
+  DynamicLspLanguageRule,
+  LspDiagnostic,
+  LspDiagnosticsEvent,
+  LspDiagnosticsListResponse,
+  LspDocumentSymbol,
+  LspHoverResult,
+  LspLocation,
+  LspLogEntry,
+  LspLogsResponse,
+  LspProgressEvent,
+  LspProgressItem,
+  LspSeverity,
+  LspStatusSummary,
+  SaveProjectFileResponse,
 } from '#shared/lsp/index.js';
 
 export {

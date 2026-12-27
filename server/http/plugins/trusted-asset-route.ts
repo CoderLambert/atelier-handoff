@@ -1,12 +1,15 @@
 /**
  * @file 提供 Tier 2 受信宿主扩展专属静态资产只读路由（/api/plugins/:pluginId/trusted-assets/:versionKey/*）。
  * @implementation 位于 /api/ 命名空间下天然继承 Desktop Pairing 与非不透明同源校验；每次响应前执行四重运行期门禁（总开关、trustLevel、含按项目开启子模块兼容的启用态、64-hex 摘要严格匹配）、local-<digest16> 版本目录校验、SVG 沙箱 CSP，并复用 fs-safe.ts 的 O_NOFOLLOW 与体积上限守卫。
- * @updated 2026-12-27T03:25:00-06:00
+ * @updated 2026-12-27T06:15:00-06:00
  */
-import { lstat, realpath } from 'node:fs/promises';
 import { basename, extname, join, sep } from 'node:path';
 import { AppError, isErrnoException } from '#shared/errors.js';
-import { readRegularFileNoFollowWithMode } from '#server/infra/platform/fs-safe.js';
+import {
+  readRegularFileNoFollowWithMode,
+  resolveRealPath,
+  statFileEntry,
+} from '#server/infra/platform/fs-safe.js';
 import type { PluginLifecycleService } from '#server/modules/plugins/index.js';
 import type { RouteHandler } from '../types.js';
 
@@ -117,13 +120,13 @@ export function createTrustedPluginAssetRoute(lifecycle: PluginLifecycleService)
     let realCandidate: string;
     let content: Buffer | undefined;
     try {
-      realRoot = await realpath(record.installDir);
+      realRoot = await resolveRealPath(record.installDir);
       const candidatePath = join(realRoot, ...relSegments);
-      const linkStat = await lstat(candidatePath);
+      const linkStat = await statFileEntry(candidatePath);
       if (linkStat.isSymbolicLink() || !linkStat.isFile()) {
         throw new AppError('PLUGIN_ASSET_FORBIDDEN', '插件资源禁止访问符号链接或非常规文件。', 403);
       }
-      realCandidate = await realpath(candidatePath);
+      realCandidate = await resolveRealPath(candidatePath);
       if (realCandidate !== realRoot && !realCandidate.startsWith(`${realRoot}${sep}`)) {
         throw new AppError('PLUGIN_ASSET_FORBIDDEN', '插件资源路径超出已安装根目录。', 403);
       }

@@ -1,7 +1,7 @@
 /**
  * @file 提供导入边界检查器的自测套件。
- * @implementation 断言行数分级棘轮、死正则清理、SRP 复合命名、插件导入隔离、feature 自穿透、宿主 localStorage 禁用及 shared Schema 重复定义守卫。
- * @updated 2026-12-27T04:05:00-06:00
+ * @implementation 断言行数分级棘轮、死正则清理、SRP 复合命名、插件导入隔离、feature 自穿透、宿主 localStorage 禁用及大小写不敏感的 shared Schema 重复定义守卫。
+ * @updated 2026-12-27T06:15:00-06:00
  */
 import assert from 'node:assert/strict';
 import {
@@ -199,11 +199,18 @@ export function runImportBoundariesSelfTest(): void {
     0,
   );
 
-  // Shared FooSchema + handwritten export interface Foo duplicate guardrail
+  // Shared FooSchema / fooSchema + handwritten export interface Foo duplicate guardrail
   assert.equal(
     evaluateSharedSchemaInterfaceDuplicate(
       'shared/demo.ts',
       'export const widgetSchema = z.object({});\nexport const WidgetSchema = z.object({});\nexport interface Widget { id: string; }',
+    ).length,
+    1,
+  );
+  assert.equal(
+    evaluateSharedSchemaInterfaceDuplicate(
+      'shared/demo.ts',
+      'export const externalPluginPreviewResponseSchema = z.looseObject({});\nexport interface ExternalPluginPreviewResponse { ok: boolean; }',
     ).length,
     1,
   );

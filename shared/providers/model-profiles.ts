@@ -1,8 +1,10 @@
 /**
  * @file 维护 Atelier 内置的跨厂商模型协议兼容画像与上下文窗口动态解析策略。
  * @implementation 仅维护协议兼容属性与显式窗口后缀（`[1m]`/`[200k]`）解析，不在静态规则中硬编码模型上下文窗口；由厂商实时发现、`models.dev` 目录、用户配置覆写与保守兜底按优先级推导单调非降的自动压缩窗口并记录来源。
- * @updated 2026-12-05T01:02:00+08:00
+ * @updated 2026-12-27T06:15:00-06:00
  */
+
+import { z } from 'zod';
 
 export const reasoningEfforts = ['off', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
 export type ReasoningEffort = (typeof reasoningEfforts)[number];
@@ -350,14 +352,16 @@ export const contextWindowSources = [
 ] as const;
 export type ContextWindowSource = (typeof contextWindowSources)[number];
 
-export interface ResolvedContextWindow {
+export const resolvedContextWindowSchema = z.object({
   /** Native/effective model context window when reported by suffix/config/provider/models.dev. */
-  contextWindow?: number;
+  contextWindow: z.number().int().positive().optional(),
   /** Explicit CLAUDE_CODE_AUTO_COMPACT_WINDOW passed to Claude Agent SDK. */
-  autoCompactWindow: number;
+  autoCompactWindow: z.number().int().positive(),
   /** Provenance of the effective context window used for compaction budgeting. */
-  source: ContextWindowSource;
-}
+  source: z.enum(contextWindowSources),
+});
+
+export type ResolvedContextWindow = z.infer<typeof resolvedContextWindowSchema>;
 
 /**
  * Default effective context window passed to Claude Agent SDK when a model's
