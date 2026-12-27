@@ -1,0 +1,102 @@
+/**
+ * @file examples/plugins/code-explorer-ide/src/client/styles/lsp-progress.css
+ * @implementation Code Explorer IDE LSP 索引与进度指示器样式。
+ * @updated 2026-12-26
+ */
+
+/* === LSP Indexing & Progress Indicator === */
+@keyframes ce-lsp-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ce-lsp-topbar-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(350%);
+  }
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-lsp-topbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 6;
+  overflow: hidden;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--ce-accent) 12%, transparent);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-lsp-topbar-track {
+  width: 30%;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--ce-accent);
+  opacity: 0.78;
+  animation: ce-lsp-topbar-slide 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-lsp-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: nowrap;
+  max-width: 220px;
+  transition:
+    opacity 180ms ease,
+    background-color 180ms ease,
+    color 180ms ease;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-lsp-progress--active {
+  color: var(--ce-accent);
+  background: color-mix(in srgb, var(--ce-accent) 10%, transparent);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-lsp-progress--ready {
+  color: var(--ce-success, #16a34a);
+  background: color-mix(in srgb, var(--ce-success, #16a34a) 10%, transparent);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-lsp-spinner {
+  flex-shrink: 0;
+  animation: ce-lsp-spin 0.9s linear infinite;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-lsp-check {
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-lsp-progress-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-lsp-progress-pct {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-lsp-progress-extra {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ce-accent) 16%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-plugin-id='community.code-explorer-ide'] .ce-lsp-spinner,
+  [data-plugin-id='community.code-explorer-ide'] .ce-lsp-topbar-track {
+    animation: none;
+  }
+}

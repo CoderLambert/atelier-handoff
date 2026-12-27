@@ -1,0 +1,257 @@
+/**
+ * @file examples/plugins/code-explorer-ide/src/client/styles/tree-crud.css
+ * @implementation Code Explorer IDE 文件树增删改查、键盘导航与连接式标题栏样式。
+ * @updated 2026-12-26
+ */
+
+/* ── Batch P0-1: File Tree CRUD, Keyboard Nav, Context Menu, Dialog & Connected Editor Header ── */
+[data-plugin-id='community.code-explorer-ide'] .ce-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--ce-hover);
+  color: var(--ce-muted-fg);
+  font-family: var(--ce-font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-filter-icon {
+  position: absolute;
+  left: 8px;
+  color: var(--ce-muted-fg);
+  pointer-events: none;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-input--with-icon {
+  padding-left: 24px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 3px 2px 0;
+  min-height: 22px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-section-title {
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  color: var(--ce-muted-fg);
+  user-select: none;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-section-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-section-actions .ce-icon-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-tree {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  gap: 0;
+  padding-bottom: 12px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-tree-branch {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-tree-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+  min-height: 26px;
+  border-radius: 5px;
+  transition: background-color 100ms ease;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-tree-row:hover {
+  background: var(--ce-hover);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-tree-row[data-active='true'] {
+  background: var(--ce-active);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-tree-row[data-active='true']::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 4px;
+  bottom: 4px;
+  width: 2.5px;
+  border-radius: 0 2px 2px 0;
+  background: var(--ce-primary);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-tree-row-main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  min-height: 26px;
+  padding: 3px 6px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font-size: 12.5px;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-tree-row[data-active='true'] .ce-tree-row-main {
+  font-weight: 550;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-tree-row-main:focus-visible {
+  outline: 2px solid var(--ce-primary);
+  outline-offset: -2px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-tree-row .ce-row-actions {
+  padding-right: 4px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-tree-row:hover .ce-row-actions,
+[data-plugin-id='community.code-explorer-ide'] .ce-tree-row:focus-within .ce-row-actions {
+  opacity: 1;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-indent-guide {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: color-mix(in srgb, var(--ce-border) 75%, transparent);
+  pointer-events: none;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-tree-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-diag-num {
+  font-family: var(--ce-font-mono);
+  font-size: 10.5px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-diag-num--error {
+  color: var(--ce-destructive);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-diag-num--warning {
+  color: var(--ce-warning);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-git-letter {
+  font-family: var(--ce-font-mono);
+  font-size: 10.5px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  width: 12px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-git-letter--warning {
+  color: var(--ce-warning);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-git-letter--success {
+  color: var(--ce-success);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-git-letter--destructive {
+  color: var(--ce-destructive);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-git-letter--info {
+  color: var(--ce-info);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-pinned-dir {
+  font-size: 11px;
+  color: var(--ce-muted-fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 110px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-inline-edit-wrap {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding-top: 3px;
+  padding-bottom: 3px;
+  padding-right: 4px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-inline-edit-wrap > svg {
+  margin-top: 5px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-inline-input-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-inline-input {
+  width: 100%;
+  min-width: 0;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 4px;
+  border: 1px solid var(--ce-primary);
+  background: var(--ce-card);
+  color: var(--ce-fg);
+  font-size: 12px;
+  font-family: var(--ce-font-mono);
+  outline: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ce-primary) 18%, transparent);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-inline-input[aria-invalid='true'] {
+  border-color: var(--ce-destructive);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ce-destructive) 18%, transparent);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-inline-error {
+  font-size: 10.5px;
+  line-height: 1.3;
+  color: var(--ce-destructive);
+}

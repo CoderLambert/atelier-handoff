@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import {
@@ -300,7 +300,11 @@ test('code-explorer-ide worker handles search.grep (wholeWord/glob/truncation) a
 test('Batch P0-2 static contracts: WorkspaceSearchSurface RPC, CSS classes, and zero native dialogs', () => {
   const clientDir = join(PLUGIN_ROOT, 'src/client');
   const workerSrc = readFileSync(join(PLUGIN_ROOT, 'worker/index.mjs'), 'utf8');
-  const cssSrc = readFileSync(join(clientDir, 'styles.css'), 'utf8');
+  const cssSrc = readdirSync(join(clientDir, 'styles'))
+    .filter((f) => f.endsWith('.css'))
+    .sort()
+    .map((f) => readFileSync(join(clientDir, 'styles', f), 'utf8'))
+    .join('\n');
   const searchSrc = readFileSync(join(clientDir, 'WorkspaceSearchSurface.tsx'), 'utf8');
 
   // 1. Zero native dialogs

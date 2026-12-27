@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { createPluginAgentHooksDispatcher } from '../server/modules/plugins/external/agent-hooks.js';
 import type { PluginLifecycleService } from '../server/modules/plugins/types.js';
 import { fork } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { formatCodeReferenceForChat } from '../examples/plugins/code-explorer-ide/src/client/ai-link-utils.js';
@@ -387,7 +387,11 @@ test('P1 static contract: CSS tokens, zero native dialogs, OutlinePanel & Quote-
   );
   assert.ok(bridgeSrc.includes('workbenchNavigationStore.returnToChat()'));
 
-  const css = readFileSync(join(PLUGIN_ROOT, 'src/client/styles.css'), 'utf-8');
+  const css = readdirSync(join(PLUGIN_ROOT, 'src/client/styles'))
+    .filter((f) => f.endsWith('.css'))
+    .sort()
+    .map((f) => readFileSync(join(PLUGIN_ROOT, 'src/client/styles', f), 'utf-8'))
+    .join('\n');
   const definedVars = new Set(Array.from(css.matchAll(/(--ce-[a-z0-9-]+)\s*:/gi), (m) => m[1]));
   const usedVars = new Set(Array.from(css.matchAll(/var\((--ce-[a-z0-9-]+)\)/gi), (m) => m[1]));
   for (const v of usedVars) {

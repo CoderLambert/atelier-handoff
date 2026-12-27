@@ -199,9 +199,7 @@ test('Phase 2A manifest migrates code-explorer-ide to ide-sidebar/ide-main/ide-b
   assert.equal(codeViewer?.singleton, true);
 
   // Workbench slots declared with keepAlive and projectScoped
-  const fileTree = slots.find(
-    (slot) => slot.slot === 'ide-sidebar' && slot.id === 'file-tree',
-  );
+  const fileTree = slots.find((slot) => slot.slot === 'ide-sidebar' && slot.id === 'file-tree');
   const searchSlot = slots.find(
     (slot) => slot.slot === 'ide-sidebar' && slot.id === 'workspace-search',
   );
@@ -228,7 +226,11 @@ test('Phase 2A manifest migrates code-explorer-ide to ide-sidebar/ide-main/ide-b
   }
 
   // Scoped CSS classes for Phase 2A slots exist
-  const css = readFileSync(join(clientDir, 'styles.css'), 'utf8');
+  const css = readdirSync(join(clientDir, 'styles'))
+    .filter((f) => f.endsWith('.css'))
+    .sort()
+    .map((f) => readFileSync(join(clientDir, 'styles', f), 'utf8'))
+    .join('\n');
   for (const cls of [
     '.ce-bottom-slot',
     '.ce-problems-drawer--embedded',
@@ -318,7 +320,11 @@ test('ProjectScopedStore isolates state across projects and clears deterministic
 
 test('code-explorer-ide bilingual polish: ProblemsDrawer, FileTreeSidebar, and BranchStatusBar use i18n keys', () => {
   const clientDir = resolve(process.cwd(), 'examples/plugins/code-explorer-ide/src/client');
-  const i18nSrc = readFileSync(join(clientDir, 'i18n.ts'), 'utf8');
+  const i18nSrc = readdirSync(join(clientDir, 'i18n'))
+    .filter((f) => f.endsWith('.ts'))
+    .sort()
+    .map((f) => readFileSync(join(clientDir, 'i18n', f), 'utf8'))
+    .join('\n');
   const problemsSrc = readFileSync(join(clientDir, 'ProblemsDrawer.tsx'), 'utf8');
   const treeSrc = readFileSync(join(clientDir, 'FileTreeSidebar.tsx'), 'utf8');
 

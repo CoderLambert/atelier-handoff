@@ -352,7 +352,11 @@ test('code-explorer-ide worker handles fs.createFile (anti-overwrite), fs.create
 test('Batch P0-1 static contracts: RPC coverage, CSS class coverage, zero native dialogs, and Phase 3 overlap cleanup', () => {
   const clientDir = join(PLUGIN_ROOT, 'src/client');
   const workerSrc = readFileSync(join(PLUGIN_ROOT, 'worker/index.mjs'), 'utf8');
-  const cssSrc = readFileSync(join(clientDir, 'styles.css'), 'utf8');
+  const cssSrc = readdirSync(join(clientDir, 'styles'))
+    .filter((f) => f.endsWith('.css'))
+    .sort()
+    .map((f) => readFileSync(join(clientDir, 'styles', f), 'utf8'))
+    .join('\n');
   const sidebarSrc = readFileSync(join(clientDir, 'FileTreeSidebar.tsx'), 'utf8');
   const viewerSrc = readFileSync(join(clientDir, 'CodeViewerSurface.tsx'), 'utf8');
 
