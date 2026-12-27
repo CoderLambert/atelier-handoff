@@ -1,7 +1,7 @@
 /**
  * @file 统一构建 examples/plugins 下采用现代 TypeScript + JSX 源码（src/client 与 src/worker）的官方插件产物。
  * @implementation 使用 esbuild 将 src/client/index.tsx 编译为前端 ESM 产物 dist/client/index.mjs（external 宿主单实例 react / react-dom / react/jsx-runtime，启用 minifySyntax 与 minifyWhitespace 压缩体积），并将可选的 src/worker/index.ts 自包含打包为后端 worker/index.mjs（platform: node, format: esm, bundle: true, 零运行时 node_modules）；支持 --watch 开发监听与 --check 产物一致性校验。构建选项显式固定 absWorkingDir 为仓根并在落盘前对模块路径注释做跨环境规范化（scripts/build-plugins-normalize.mts），保证产物与构建 cwd 及依赖物理位置无关（决策见 docs/decisions/2026-12-23-plugin-bundle-path-canonicalization.md）。
- * @updated 2026-12-27T04:05:00-06:00
+ * @updated 2026-12-27T05:31:00-08:00
  */
 import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
@@ -144,9 +144,11 @@ async function validateAllExamplePluginManifests(filterName?: string): Promise<n
         filePaths.add(relative(pluginDir, abs).replaceAll('\\', '/'));
       }
       const manifest = parseAndValidatePluginManifest(rawManifest, filePaths);
-      const declaredEntries = [manifest.uiEntry, manifest.uiBundle, manifest.serverEntry].filter(
-        (value): value is string => Boolean(value),
-      );
+      const declaredEntries = [
+        manifest.trustLevel !== 'trusted-host' || !manifest.uiBundle ? manifest.uiEntry : undefined,
+        manifest.uiBundle,
+        manifest.serverEntry,
+      ].filter((value): value is string => Boolean(value));
       for (const relEntry of declaredEntries) {
         if (!existsSync(join(pluginDir, relEntry))) {
           console.error(
