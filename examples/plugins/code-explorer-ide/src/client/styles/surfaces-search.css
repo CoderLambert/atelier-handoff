@@ -1,0 +1,189 @@
+/**
+ * @file examples/plugins/code-explorer-ide/src/client/styles/surfaces-search.css
+ * @implementation Code Explorer IDE 工作区主面板、基础搜索与状态栏样式。
+ * @updated 2026-12-26
+ */
+
+/* ── Surfaces (CodeViewer, Search) ── */
+[data-plugin-id='community.code-explorer-ide'].ce-surface {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-meta-mono {
+  font-size: 11px;
+  color: var(--ce-muted-fg);
+  font-family: var(--ce-font-mono);
+}
+
+/* ── Workspace Search ── */
+[data-plugin-id='community.code-explorer-ide'] .ce-search-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-search-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'].ce-surface--sidebar-search {
+  padding: 6px 8px;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  overflow-x: hidden;
+}
+
+[data-plugin-id='community.code-explorer-ide'].ce-surface--sidebar-search .ce-search-form {
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  width: 100%;
+}
+
+[data-plugin-id='community.code-explorer-ide'].ce-surface--sidebar-search .ce-input--search {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'].ce-surface--sidebar-search .ce-search-controls {
+  justify-content: space-between;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-search-summary {
+  font-size: 11px;
+  color: var(--ce-muted-fg);
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-search-results {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--ce-muted-fg) 42%, transparent) transparent;
+  padding-right: 2px;
+  padding-bottom: 12px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-search-results::-webkit-scrollbar {
+  width: 6px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-search-results::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-search-results::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--ce-muted-fg) 38%, transparent);
+  border-radius: 999px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-search-results::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--ce-muted-fg) 62%, transparent);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-search-group-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-search-group {
+  flex-shrink: 0;
+  border: 1px solid var(--ce-border);
+  border-radius: var(--ce-radius);
+  overflow: hidden;
+  background: var(--ce-card);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-search-group-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 8px;
+  background: var(--ce-muted);
+  font-size: 11px;
+  font-family: var(--ce-font-mono);
+  font-weight: 600;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-search-match {
+  border-radius: 0;
+  padding: 3px 8px;
+  font-family: var(--ce-font-mono);
+  font-size: 11px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-search-line {
+  color: var(--ce-muted-fg);
+  min-width: 34px;
+  text-align: right;
+  flex-shrink: 0;
+}
+
+/* ── Status Bar ── */
+[data-plugin-id='community.code-explorer-ide'].ce-status-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-status-branch {
+  font-family: var(--ce-font-mono);
+  font-weight: 500;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-status-dirty {
+  color: var(--ce-warning);
+  font-weight: 600;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-status-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  color: var(--ce-muted-fg);
+  padding-left: 2px;
+}

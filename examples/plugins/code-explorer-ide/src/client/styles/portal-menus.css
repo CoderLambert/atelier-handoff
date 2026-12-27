@@ -1,0 +1,184 @@
+/**
+ * @file examples/plugins/code-explorer-ide/src/client/styles/portal-menus.css
+ * @implementation Code Explorer IDE Portal 右键上下文菜单与受控确认弹窗样式。
+ * @updated 2026-12-26
+ */
+
+/* ── Portal Context Menu & Controlled Confirmation Dialog ── */
+[data-plugin-id='community.code-explorer-ide'].ce-portal-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  pointer-events: none;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-context-menu {
+  position: fixed;
+  pointer-events: auto;
+  min-width: 224px;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--ce-border);
+  border-radius: 8px;
+  background: var(--ce-card);
+  color: var(--ce-fg);
+  box-shadow: 0 10px 28px var(--ui-shadow, rgb(0 0 0 / 0.16));
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-context-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ce-fg);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-context-item:hover {
+  background: var(--ce-hover);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-context-item:focus-visible {
+  outline: 2px solid var(--ce-primary);
+  outline-offset: -2px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-context-item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-context-item:disabled:hover {
+  background: transparent;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-tree-row--cut {
+  opacity: 0.55;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-context-item--danger {
+  color: var(--ce-destructive);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-context-item--danger:hover {
+  background: color-mix(in srgb, var(--ce-destructive) 12%, transparent);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-context-kbd {
+  margin-left: auto;
+  font-family: var(--ce-font-mono);
+  font-size: 10.5px;
+  color: var(--ce-muted-fg);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-context-sep {
+  height: 1px;
+  margin: 3px 4px;
+  background: var(--ce-border);
+}
+
+[data-plugin-id='community.code-explorer-ide'].ce-dialog-backdrop {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgb(0 0 0 / 0.42);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-dialog {
+  width: min(420px, 100%);
+  border-radius: 10px;
+  border: 1px solid var(--ce-border);
+  background: var(--ce-card);
+  color: var(--ce-fg);
+  box-shadow: 0 18px 42px var(--ui-shadow, rgb(0 0 0 / 0.24));
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-dialog-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-dialog-warn-icon {
+  color: var(--ce-warning);
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-dialog-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ce-fg);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ce-muted-fg);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-dialog-text {
+  margin: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-dialog-path {
+  font-family: var(--ce-font-mono);
+  font-size: 11.5px;
+  color: var(--ce-fg);
+  background: var(--ce-muted);
+  padding: 1px 5px;
+  border-radius: 4px;
+  word-break: break-all;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-dialog-dirty-box {
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--ce-warning) 42%, var(--ce-border));
+  background: color-mix(in srgb, var(--ce-warning) 10%, var(--ce-card));
+  color: var(--ce-fg);
+  font-size: 11.5px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-dialog-dirty-list {
+  margin: 5px 0 0;
+  padding-left: 16px;
+  font-family: var(--ce-font-mono);
+  font-size: 11px;
+  color: var(--ce-muted-fg);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-dialog-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-dialog-footer .ce-btn {
+  height: 28px;
+  padding: 0 11px;
+  font-size: 12px;
+}

@@ -10,7 +10,7 @@ import type {
   PluginSlotRenderProps,
   PluginSurfaceRenderProps,
 } from '@atelier/plugin-sdk';
-import stylesText from './styles.css';
+import { pluginStylesText as stylesText } from './styles';
 import { BranchStatusBar } from './BranchStatusBar';
 import { CodeViewerSurface } from './CodeViewerSurface';
 import { formatPluginMessage, resolvePluginLocale } from './i18n';

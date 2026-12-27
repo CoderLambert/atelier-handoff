@@ -1,0 +1,90 @@
+/**
+ * @file examples/plugins/code-explorer-ide/src/client/styles/tab-bar-breadcrumbs.css
+ * @implementation Code Explorer IDE 连接式编辑器标签栏与精简面包屑样式。
+ * @updated 2026-12-26
+ */
+
+/* ── Connected Editor Tab Bar & Slim Breadcrumb Strip (v3) ── */
+[data-plugin-id='community.code-explorer-ide'].ce-surface--editor {
+  gap: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-editor-tabs-bar {
+  background: var(--ce-muted);
+  border-bottom: 1px solid var(--ce-border);
+  padding-right: 4px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-editor-tabs {
+  padding: 3px 4px 0;
+  overflow-y: hidden;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-wrap[data-active='true'] {
+  background: var(--ce-bg);
+  border-color: var(--ce-border);
+  margin-bottom: -1px;
+  padding-bottom: 1px;
+  box-shadow: inset 0 2px 0 var(--ce-primary);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-toolbar--editor {
+  min-height: 29px;
+  padding: 2px 8px;
+  background: var(--ce-bg);
+  border-bottom: 1px solid var(--ce-border);
+  gap: 8px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-breadcrumbs {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 11.5px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-breadcrumb-seg {
+  color: var(--ce-muted-fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-breadcrumb-sep {
+  color: var(--ce-muted-fg);
+  opacity: 0.65;
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-breadcrumb-current {
+  color: var(--ce-fg);
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-btn-save-dirty {
+  background: color-mix(in srgb, var(--ce-warning) 16%, transparent);
+  border-color: color-mix(in srgb, var(--ce-warning) 42%, transparent);
+  color: var(--ce-warning);
+  font-weight: 600;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-btn-save-dirty:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ce-warning) 24%, transparent);
+}
+
+[data-plugin-id='community.code-explorer-ide'].ce-surface--editor .ce-editor-shell {
+  border-top: none;
+  border-radius: 0 0 var(--ce-radius) var(--ce-radius);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-plugin-id='community.code-explorer-ide'] .ce-tree-row,
+  [data-plugin-id='community.code-explorer-ide'] .ce-context-item,
+  [data-plugin-id='community.code-explorer-ide'] .ce-inline-input {
+    transition: none;
+  }
+}

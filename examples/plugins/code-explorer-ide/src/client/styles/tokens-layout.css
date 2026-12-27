@@ -1,0 +1,194 @@
+/**
+ * @file examples/plugins/code-explorer-ide/src/client/styles/tokens-layout.css
+ * @implementation Code Explorer IDE 设计令牌（--ce-*）与基础布局样式。
+ * @updated 2026-12-26
+ */
+
+[data-plugin-id='community.code-explorer-ide'] {
+  --ce-radius: var(--radius-sm, 6px);
+  --ce-bg: var(--ui-background);
+  --ce-fg: var(--ui-foreground);
+  --ce-card: var(--ui-card, var(--ui-background));
+  --ce-sidebar: var(--ui-sidebar, var(--ui-background));
+  --ce-muted: var(--ui-muted);
+  --ce-muted-fg: var(--ui-muted-foreground);
+  --ce-hover: var(--ui-accent);
+  --ce-active: var(--ui-selected);
+  --ce-primary: var(--ui-primary);
+  --ce-accent: var(--ui-primary);
+  --ce-surface: var(--ui-card, var(--ui-background));
+  --ce-surface-hover: var(--ui-accent);
+  --ce-surface-muted: var(--ui-muted);
+  --ce-text: var(--ui-foreground);
+  --ce-primary-fg: var(--ui-primary-foreground);
+  --ce-border: var(--ui-border);
+  --ce-success: var(--ui-success);
+  --ce-warning: var(--ui-warning);
+  --ce-destructive: var(--ui-destructive);
+  --ce-info: var(--ui-info);
+  --ce-font-body: var(--font-body, system-ui, -apple-system, sans-serif);
+  --ce-font-mono: var(
+    --font-mono,
+    ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Monaco,
+    Consolas,
+    monospace
+  );
+
+  color: var(--ce-fg);
+  font-family: var(--ce-font-body);
+}
+
+/* ── Shared Controls ── */
+[data-plugin-id='community.code-explorer-ide'] .ce-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+  border-radius: var(--ce-radius);
+  padding: 2px 7px;
+  height: 24px;
+  font-size: 11px;
+  font-weight: 450;
+  line-height: 1.3;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+  white-space: nowrap;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-btn:hover:not(:disabled) {
+  background: var(--ce-hover);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-btn[data-active='true'] {
+  background: var(--ce-active);
+  border-color: color-mix(in srgb, var(--ce-primary) 28%, transparent);
+  color: var(--ce-fg);
+  font-weight: 550;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-btn-outline {
+  border-color: var(--ce-border);
+  background: var(--ce-card);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-btn-primary {
+  background: var(--ce-primary);
+  color: var(--ce-primary-fg);
+  border-color: var(--ce-primary);
+  font-weight: 550;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-btn-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ce-primary) 88%, var(--ce-bg));
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  background: transparent;
+  color: var(--ce-muted-fg);
+  border-radius: 5px;
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-icon-btn:hover {
+  background: var(--ce-hover);
+  color: var(--ce-fg);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-icon-btn--sm {
+  width: 18px;
+  height: 18px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-icon-btn[data-pinned='true'] {
+  color: var(--ce-primary);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-input {
+  width: 100%;
+  min-width: 0;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: var(--ce-radius);
+  border: 1px solid var(--ce-border);
+  background: var(--ce-card);
+  color: var(--ce-fg);
+  font-size: 11px;
+  font-family: var(--ce-font-body);
+  outline: none;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-input::placeholder {
+  color: var(--ce-muted-fg);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-input:focus {
+  border-color: var(--ce-primary);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-input--clearable {
+  padding-right: 22px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-input--find {
+  width: 148px;
+  height: 24px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-input--search {
+  flex: 1;
+  height: 28px;
+  font-size: 12px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: calc(var(--ce-radius) + 1px);
+  background: var(--ce-muted);
+  border: 1px solid var(--ce-border);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-tabs .ce-btn {
+  height: 20px;
+  padding: 0 7px;
+  border-radius: calc(var(--ce-radius) - 2px);
+  color: var(--ce-muted-fg);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-tabs .ce-btn[data-active='true'] {
+  background: var(--ce-card);
+  border-color: var(--ce-border);
+  color: var(--ce-fg);
+  font-weight: 550;
+  box-shadow: 0 1px 2px var(--ui-shadow, rgb(0 0 0 / 0.06));
+}

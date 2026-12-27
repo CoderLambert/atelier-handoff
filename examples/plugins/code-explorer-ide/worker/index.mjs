@@ -126,6 +126,120 @@ function createWorkerHostBridge(options) {
   return bridge2;
 }
 
+// examples/plugins/code-explorer-ide/src/worker/state.ts
+var bridge = createWorkerHostBridge({
+  idPrefix: "ce-hc",
+  timeoutMs: 3e4,
+  respectEnvTimeout: true
+});
+var activeStreams = /* @__PURE__ */ new Map();
+var pendingAiToolPaths = /* @__PURE__ */ new Map();
+var recentToolCalls2 = 0;
+var aiTouchedFiles = [];
+function getRecentToolCalls() {
+  return recentToolCalls2;
+}
+function incrementRecentToolCalls() {
+  return ++recentToolCalls2;
+}
+function getAiTouchedFiles() {
+  return aiTouchedFiles;
+}
+function setAiTouchedFiles(next) {
+  aiTouchedFiles = next;
+}
+
+// examples/plugins/code-explorer-ide/src/worker/file-watcher.ts
+var MAX_WATCHED_DIRS = 12;
+var watchedFileSet = /* @__PURE__ */ new Set();
+var activeDirWatchers = /* @__PURE__ */ new Map();
+var pendingWatchChanges = /* @__PURE__ */ new Map();
+var watchFlushTimer = null;
+var watchGeneration = 0;
+var watchReconcileChain = Promise.resolve();
+function normalizeWatchedRelPath(raw) {
+  if (typeof raw !== "string") return "";
+  return raw.replace(/\\/gu, "/").replace(/^\/+|\/+$/gu, "");
+}
+function parentDirOf(relPath) {
+  const idx = relPath.lastIndexOf("/");
+  return idx >= 0 ? relPath.slice(0, idx) : "";
+}
+function scheduleFlushWatchChanges() {
+  if (watchFlushTimer) return;
+  watchFlushTimer = setTimeout(() => {
+    watchFlushTimer = null;
+    if (pendingWatchChanges.size === 0) return;
+    const changes = Array.from(pendingWatchChanges.entries()).map(([path, eventType]) => ({
+      path,
+      eventType
+    }));
+    pendingWatchChanges.clear();
+    bridge.emitEvent("workspace.filesChanged", { changes });
+  }, 120);
+}
+async function runReconcileWatchedFiles(rawPaths, generation) {
+  if (generation !== watchGeneration) {
+    return {
+      watchedFiles: watchedFileSet.size,
+      watchedDirs: activeDirWatchers.size
+    };
+  }
+  watchedFileSet.clear();
+  const neededDirs = /* @__PURE__ */ new Set();
+  if (Array.isArray(rawPaths)) {
+    for (const raw of rawPaths) {
+      const norm = normalizeWatchedRelPath(raw);
+      if (!norm) continue;
+      watchedFileSet.add(norm);
+      if (neededDirs.size < MAX_WATCHED_DIRS) {
+        neededDirs.add(parentDirOf(norm));
+      }
+    }
+  }
+  for (const [dir, subId] of Array.from(activeDirWatchers.entries())) {
+    if (!neededDirs.has(dir)) {
+      activeDirWatchers.delete(dir);
+      try {
+        await bridge.hostCall("fs", "unwatch", { subscriptionId: subId });
+      } catch {
+      }
+    }
+  }
+  for (const dir of neededDirs) {
+    if (generation !== watchGeneration) break;
+    if (activeDirWatchers.has(dir)) continue;
+    try {
+      const res = await bridge.hostCall("fs", "watch", { path: dir });
+      if (res && typeof res.subscriptionId === "string") {
+        if (generation !== watchGeneration) {
+          try {
+            await bridge.hostCall("fs", "unwatch", { subscriptionId: res.subscriptionId });
+          } catch {
+          }
+          break;
+        }
+        activeDirWatchers.set(dir, res.subscriptionId);
+      }
+    } catch {
+    }
+  }
+  return {
+    watchedFiles: watchedFileSet.size,
+    watchedDirs: activeDirWatchers.size
+  };
+}
+function reconcileWatchedFiles(rawPaths) {
+  const generation = ++watchGeneration;
+  const task = watchReconcileChain.then(
+    () => runReconcileWatchedFiles(rawPaths, generation),
+    () => runReconcileWatchedFiles(rawPaths, generation)
+  );
+  watchReconcileChain = task.catch(() => {
+  });
+  return task;
+}
+
 // examples/plugins/code-explorer-ide/src/worker/ai-activity-utils.ts
 var FILE_MUTATING_TOOL_NAMES = /* @__PURE__ */ new Set([
   "write",
@@ -1079,108 +1193,7 @@ async function replaceWorkspace(bridge2, options) {
   };
 }
 
-// examples/plugins/code-explorer-ide/src/worker/index.ts
-var bridge = createWorkerHostBridge({
-  idPrefix: "ce-hc",
-  timeoutMs: 3e4,
-  respectEnvTimeout: true
-});
-var activeStreams = /* @__PURE__ */ new Map();
-var recentToolCalls = 0;
-var pendingAiToolPaths = /* @__PURE__ */ new Map();
-var aiTouchedFiles = [];
-var MAX_WATCHED_DIRS = 12;
-var watchedFileSet = /* @__PURE__ */ new Set();
-var activeDirWatchers = /* @__PURE__ */ new Map();
-var pendingWatchChanges = /* @__PURE__ */ new Map();
-var watchFlushTimer = null;
-var watchGeneration = 0;
-var watchReconcileChain = Promise.resolve();
-process.on("disconnect", () => {
-  bridge.dispose("Worker IPC channel disconnected.");
-});
-function normalizeWatchedRelPath(raw) {
-  if (typeof raw !== "string") return "";
-  return raw.replace(/\\/gu, "/").replace(/^\/+|\/+$/gu, "");
-}
-function parentDirOf(relPath) {
-  const idx = relPath.lastIndexOf("/");
-  return idx >= 0 ? relPath.slice(0, idx) : "";
-}
-function scheduleFlushWatchChanges() {
-  if (watchFlushTimer) return;
-  watchFlushTimer = setTimeout(() => {
-    watchFlushTimer = null;
-    if (pendingWatchChanges.size === 0) return;
-    const changes = Array.from(pendingWatchChanges.entries()).map(([path, eventType]) => ({
-      path,
-      eventType
-    }));
-    pendingWatchChanges.clear();
-    bridge.emitEvent("workspace.filesChanged", { changes });
-  }, 120);
-}
-async function runReconcileWatchedFiles(rawPaths, generation) {
-  if (generation !== watchGeneration) {
-    return {
-      watchedFiles: watchedFileSet.size,
-      watchedDirs: activeDirWatchers.size
-    };
-  }
-  watchedFileSet.clear();
-  const neededDirs = /* @__PURE__ */ new Set();
-  if (Array.isArray(rawPaths)) {
-    for (const raw of rawPaths) {
-      const norm = normalizeWatchedRelPath(raw);
-      if (!norm) continue;
-      watchedFileSet.add(norm);
-      if (neededDirs.size < MAX_WATCHED_DIRS) {
-        neededDirs.add(parentDirOf(norm));
-      }
-    }
-  }
-  for (const [dir, subId] of Array.from(activeDirWatchers.entries())) {
-    if (!neededDirs.has(dir)) {
-      activeDirWatchers.delete(dir);
-      try {
-        await bridge.hostCall("fs", "unwatch", { subscriptionId: subId });
-      } catch {
-      }
-    }
-  }
-  for (const dir of neededDirs) {
-    if (generation !== watchGeneration) break;
-    if (activeDirWatchers.has(dir)) continue;
-    try {
-      const res = await bridge.hostCall("fs", "watch", { path: dir });
-      if (res && typeof res.subscriptionId === "string") {
-        if (generation !== watchGeneration) {
-          try {
-            await bridge.hostCall("fs", "unwatch", { subscriptionId: res.subscriptionId });
-          } catch {
-          }
-          break;
-        }
-        activeDirWatchers.set(dir, res.subscriptionId);
-      }
-    } catch {
-    }
-  }
-  return {
-    watchedFiles: watchedFileSet.size,
-    watchedDirs: activeDirWatchers.size
-  };
-}
-function reconcileWatchedFiles(rawPaths) {
-  const generation = ++watchGeneration;
-  const task = watchReconcileChain.then(
-    () => runReconcileWatchedFiles(rawPaths, generation),
-    () => runReconcileWatchedFiles(rawPaths, generation)
-  );
-  watchReconcileChain = task.catch(() => {
-  });
-  return task;
-}
+// examples/plugins/code-explorer-ide/src/worker/rpc-handlers.ts
 async function handleRpc(method, params) {
   const input = params && typeof params === "object" && !Array.isArray(params) ? params : {};
   switch (method) {
@@ -1422,13 +1435,13 @@ async function handleRpc(method, params) {
       }
     }
     case "activity.getAiTouchedFiles":
-      return { files: aiTouchedFiles };
+      return { files: getAiTouchedFiles() };
     case "fs.setWatchedFiles":
       return await reconcileWatchedFiles(input.paths);
     case "activity.clearAiTouchedFiles": {
-      aiTouchedFiles = [];
+      setAiTouchedFiles([]);
       pendingAiToolPaths.clear();
-      bridge.emitEvent("workspace.aiTouched", { files: aiTouchedFiles, latestPaths: [] });
+      bridge.emitEvent("workspace.aiTouched", { files: getAiTouchedFiles(), latestPaths: [] });
       return { cleared: true };
     }
     case "hooks.beforeToolCall": {
@@ -1453,7 +1466,7 @@ async function handleRpc(method, params) {
       return { action: "allow" };
     }
     case "hooks.afterToolCall": {
-      recentToolCalls += 1;
+      incrementRecentToolCalls();
       const toolName = typeof input.toolName === "string" ? input.toolName : "";
       const runId = typeof input.runId === "string" ? input.runId : "";
       const toolCallId = typeof input.toolCallId === "string" ? input.toolCallId.trim() : "";
@@ -1465,18 +1478,20 @@ async function handleRpc(method, params) {
         pendingAiToolPaths.delete(key);
       }
       if (input.ok === true && Array.isArray(batch) && batch.length > 0) {
-        aiTouchedFiles = mergeAiTouchedFiles(aiTouchedFiles, batch, {
-          toolName,
-          runId: runId || null,
-          at: Date.now()
-        });
+        setAiTouchedFiles(
+          mergeAiTouchedFiles(getAiTouchedFiles(), batch, {
+            toolName,
+            runId: runId || null,
+            at: Date.now()
+          })
+        );
         bridge.emitEvent("workspace.aiTouched", {
-          files: aiTouchedFiles,
+          files: getAiTouchedFiles(),
           latestPaths: batch
         });
       }
       bridge.emitEvent("workspace.activity", {
-        recentToolCalls,
+        recentToolCalls: getRecentToolCalls(),
         toolName: toolName || null
       });
       return { recorded: true, recentToolCalls };
@@ -1493,7 +1508,7 @@ async function handleRpc(method, params) {
       bridge.emitEvent("run.completed", {
         runId: input.runId ?? null,
         status: input.status ?? "completed",
-        recentToolCalls
+        recentToolCalls: getRecentToolCalls()
       });
       return { notified: true };
     }
@@ -1501,6 +1516,8 @@ async function handleRpc(method, params) {
       throw new Error(`Unknown worker method: ${method}`);
   }
 }
+
+// examples/plugins/code-explorer-ide/src/worker/stream-handlers.ts
 async function handleStreamOpen(streamId, method, params) {
   if (method !== "stream.readFileChunks") {
     process.send?.({
@@ -1564,6 +1581,11 @@ async function handleStreamOpen(streamId, method, params) {
     });
   }
 }
+
+// examples/plugins/code-explorer-ide/src/worker/index.ts
+process.on("disconnect", () => {
+  bridge.dispose("Worker IPC channel disconnected.");
+});
 process.on("message", async (rawMsg) => {
   if (!rawMsg || typeof rawMsg !== "object") return;
   const msg = rawMsg;
