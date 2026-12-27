@@ -1,7 +1,7 @@
 /**
  * @file 维护宿主内置 LSP 语言服务扩展目录（单向依赖 shared/editor-extensions/types）。
  * @implementation 声明内置与社区托管 LSP 扩展清单及声明式 launchSpec 启动契约，供服务端 GenericStdioLspAdapter 单源驱动。
- * @updated 2026-12-27T09:56:00-08:00
+ * @updated 2026-12-27T12:22:00-08:00
  */
 import type { EditorExtensionManifest, EditorExtensionSettingField } from './types.js';
 
@@ -688,7 +688,7 @@ export const BUILTIN_LSP_EXTENSIONS: readonly EditorExtensionManifest[] = [
       binary: 'ast-grep',
       args: ['lsp'],
       rootMarkers: ['sgconfig.yml', 'sgconfig.yaml', '.atelier/ast-rules/sgconfig.yml'],
-      requireRootMarker: true,
+      requireRootMarker: false,
       hookId: 'ast-grep',
     },
   },
