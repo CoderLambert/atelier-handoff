@@ -126,12 +126,20 @@ function createWorkerHostBridge(options) {
   return bridge2;
 }
 
-// examples/plugins/agent-guard/src/worker/index.ts
+// examples/plugins/agent-guard/src/worker/types.ts
 var PLUGIN_ID = "community.agent-guard";
 var VALID_MODES = /* @__PURE__ */ new Set(["strict", "standard", "observe"]);
 var MAX_AUDIT_ENTRIES = 200;
 var MAX_CUSTOM_PATHS = 100;
-var bridge = createWorkerHostBridge({ idPrefix: "ag-hc" });
+function isRecord(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+function getErrorMessage(error) {
+  if (error instanceof Error) return error.message;
+  return String(error);
+}
+
+// examples/plugins/agent-guard/src/worker/rules.ts
 var DEFAULT_RULES = [
   {
     id: "no-rm-rf",
@@ -188,62 +196,6 @@ var DEFAULT_RULES = [
     enabled: true
   }
 ];
-var state = {
-  mode: "standard",
-  rules: DEFAULT_RULES.map((rule) => ({ ...rule })),
-  customBlockedPaths: [],
-  auditLog: [],
-  stats: {
-    totalChecks: 0,
-    blockedCount: 0,
-    allowedCount: 0,
-    observedCount: 0,
-    afterToolCount: 0,
-    runsCompleted: 0,
-    lastEventAt: null
-  }
-};
-var auditSeq = 0;
-function isRecord(value) {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-function getErrorMessage(error) {
-  if (error instanceof Error) return error.message;
-  return String(error);
-}
-function getRuleById(ruleId) {
-  return state.rules.find((r) => r.id === ruleId) ?? null;
-}
-function getPolicySnapshot() {
-  return {
-    pluginId: PLUGIN_ID,
-    mode: state.mode,
-    rules: state.rules.map((r) => ({ ...r })),
-    customBlockedPaths: [...state.customBlockedPaths],
-    stats: { ...state.stats }
-  };
-}
-function emitGuardUpdated(reason) {
-  bridge.emitEvent("guard.updated", {
-    reason,
-    mode: state.mode,
-    stats: { ...state.stats },
-    latestAudit: state.auditLog[0] ?? null
-  });
-}
-function pushAuditEntry(entry) {
-  const record = {
-    id: `ag-${++auditSeq}`,
-    timestamp: (/* @__PURE__ */ new Date()).toISOString(),
-    ...entry
-  };
-  state.auditLog.unshift(record);
-  if (state.auditLog.length > MAX_AUDIT_ENTRIES) {
-    state.auditLog.length = MAX_AUDIT_ENTRIES;
-  }
-  state.stats.lastEventAt = record.timestamp;
-  return record;
-}
 function safeStringify(value, maxLen = 4e3) {
   if (typeof value === "string") return value.slice(0, maxLen);
   if (value == null) return "";
@@ -388,11 +340,11 @@ function matchesCustomPath(pattern, candidates, rawCommand) {
   }
   return false;
 }
-function evaluateToolCall(ctx) {
-  const isStrict = state.mode === "strict";
+function evaluateToolCall(ctx, state2) {
+  const isStrict = state2.mode === "strict";
   const evalText = ctx.commandText || ctx.rawInput;
   const isRuleActive = (ruleId) => {
-    const rule = getRuleById(ruleId);
+    const rule = getRuleById(state2, ruleId);
     if (!rule || !rule.enabled) return false;
     if (rule.strictOnly && !isStrict) return false;
     return true;
@@ -444,8 +396,8 @@ function evaluateToolCall(ctx) {
       explanation: "Strict mode blocked setting world-writable permissions (chmod 777)."
     };
   }
-  if (!ctx.isReadOnlyTool && state.customBlockedPaths.length > 0) {
-    for (const pattern of state.customBlockedPaths) {
+  if (!ctx.isReadOnlyTool && state2.customBlockedPaths.length > 0) {
+    for (const pattern of state2.customBlockedPaths) {
       if (matchesCustomPath(pattern, ctx.paths, ctx.isShellTool ? evalText : "")) {
         return {
           ruleId: "custom-protected-path",
@@ -455,6 +407,61 @@ function evaluateToolCall(ctx) {
     }
   }
   return null;
+}
+function getRuleById(state2, ruleId) {
+  return state2.rules.find((r) => r.id === ruleId) ?? null;
+}
+
+// examples/plugins/agent-guard/src/worker/audit-store.ts
+var bridge = createWorkerHostBridge({ idPrefix: "ag-hc" });
+var state = {
+  mode: "standard",
+  rules: DEFAULT_RULES.map((rule) => ({ ...rule })),
+  customBlockedPaths: [],
+  auditLog: [],
+  stats: {
+    totalChecks: 0,
+    blockedCount: 0,
+    allowedCount: 0,
+    observedCount: 0,
+    afterToolCount: 0,
+    runsCompleted: 0,
+    lastEventAt: null
+  }
+};
+var auditSeq = 0;
+function getRuleById2(ruleId) {
+  return state.rules.find((r) => r.id === ruleId) ?? null;
+}
+function getPolicySnapshot() {
+  return {
+    pluginId: PLUGIN_ID,
+    mode: state.mode,
+    rules: state.rules.map((r) => ({ ...r })),
+    customBlockedPaths: [...state.customBlockedPaths],
+    stats: { ...state.stats }
+  };
+}
+function emitGuardUpdated(reason) {
+  bridge.emitEvent("guard.updated", {
+    reason,
+    mode: state.mode,
+    stats: { ...state.stats },
+    latestAudit: state.auditLog[0] ?? null
+  });
+}
+function pushAuditEntry(entry) {
+  const record = {
+    id: `ag-${++auditSeq}`,
+    timestamp: (/* @__PURE__ */ new Date()).toISOString(),
+    ...entry
+  };
+  state.auditLog.unshift(record);
+  if (state.auditLog.length > MAX_AUDIT_ENTRIES) {
+    state.auditLog.length = MAX_AUDIT_ENTRIES;
+  }
+  state.stats.lastEventAt = record.timestamp;
+  return record;
 }
 function formatGuardStatusDetail() {
   const activeRules = state.rules.filter(
@@ -483,6 +490,8 @@ function redactAuditText(raw, maxLen = 300) {
   ).replace(/\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{16,}\b/g, "[REDACTED]").replace(/\bsk-[A-Za-z0-9_-]{16,}\b/g, "[REDACTED]");
   return text.length > maxLen ? `${text.slice(0, maxLen)}\u2026` : text;
 }
+
+// examples/plugins/agent-guard/src/worker/rpc.ts
 async function handleRpc(method, params) {
   const input = isRecord(params) ? params : {};
   switch (method) {
@@ -501,7 +510,7 @@ async function handleRpc(method, params) {
     }
     case "policy.toggleRule": {
       const ruleId = typeof input.ruleId === "string" ? input.ruleId.trim() : "";
-      const rule = getRuleById(ruleId);
+      const rule = getRuleById2(ruleId);
       if (!rule) {
         throw new Error(`Unknown rule "${ruleId}".`);
       }
@@ -606,7 +615,7 @@ async function handleRpc(method, params) {
       const ctx = extractToolContext(input.toolName, input.toolInput);
       state.stats.totalChecks += 1;
       if (state.mode === "observe") {
-        const wouldMatch = evaluateToolCall(ctx);
+        const wouldMatch = evaluateToolCall(ctx, state);
         state.stats.allowedCount += 1;
         state.stats.observedCount += 1;
         pushAuditEntry({
@@ -624,7 +633,7 @@ async function handleRpc(method, params) {
         emitGuardUpdated("hooks.beforeToolCall");
         return { action: "allow" };
       }
-      const violation = evaluateToolCall(ctx);
+      const violation = evaluateToolCall(ctx, state);
       if (violation) {
         state.stats.blockedCount += 1;
         const formattedReason = `[Agent Guard: ${violation.ruleId}] ${violation.explanation}`;
@@ -699,6 +708,8 @@ async function handleRpc(method, params) {
       throw new Error(`Unknown worker method: ${method}`);
   }
 }
+
+// examples/plugins/agent-guard/src/worker/index.ts
 process.on("disconnect", () => {
   bridge.dispose("Worker IPC channel disconnected.");
 });

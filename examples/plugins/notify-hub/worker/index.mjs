@@ -2,8 +2,8 @@
 import { createRequire as __atelierCreateRequire } from 'node:module';
 const require = __atelierCreateRequire(import.meta.url);
 
-// examples/plugins/notify-hub/src/worker/index.ts
-import { createHmac, randomUUID } from "node:crypto";
+// examples/plugins/notify-hub/src/worker/credentials.ts
+import { randomUUID } from "node:crypto";
 
 // shared/security/url-guard.ts
 var CLOUD_METADATA_HOSTNAMES = /* @__PURE__ */ new Set([
@@ -342,6 +342,311 @@ function createWorkerHostBridge(options) {
   return bridge2;
 }
 
+// examples/plugins/notify-hub/src/worker/types.ts
+var PLUGIN_ID = "community.notify-hub";
+var MAX_HISTORY = 100;
+var DELIVERY_TIMEOUT_MS = 4e3;
+var VALID_PROVIDERS = /* @__PURE__ */ new Set(["slack", "discord", "feishu", "dingtalk", "custom"]);
+var FAILED_STATUSES = /* @__PURE__ */ new Set([
+  "failed",
+  "error",
+  "errored",
+  "timeout",
+  "timed_out",
+  "aborted"
+]);
+var bridge = createWorkerHostBridge({ idPrefix: "nh-hc", timeoutMs: 15e3 });
+var configState = {
+  enabled: true,
+  onlyOnError: false,
+  channels: []
+};
+var deliveryHistory = [];
+function getDeliveryHistory() {
+  return deliveryHistory;
+}
+function setDeliveryHistory(next) {
+  deliveryHistory = next;
+}
+
+// examples/plugins/notify-hub/src/worker/credentials.ts
+function urlCredentialKey(channelId) {
+  return `channel:${channelId}:url`;
+}
+function tokenCredentialKey(channelId) {
+  return `channel:${channelId}:token`;
+}
+function normalizeProvider(raw) {
+  const value = String(raw || "").trim().toLowerCase();
+  return VALID_PROVIDERS.has(value) ? value : "custom";
+}
+function normalizeChannelId(raw) {
+  const value = String(raw || "").trim();
+  if (/^[a-zA-Z0-9._-]{2,64}$/u.test(value)) return value;
+  return `ch-${Date.now().toString(36)}-${randomUUID().slice(0, 8)}`;
+}
+function validateWebhookUrl(rawUrl) {
+  const trimmed = String(rawUrl || "").trim();
+  if (!trimmed) {
+    throw new Error("Webhook URL is required.");
+  }
+  const safety = validateRequestUrlSafety(trimmed, {
+    blockCloudMetadata: true,
+    allowedProtocols: ["https:", "http:"]
+  });
+  if (!safety.allowed || !safety.parsed) {
+    throw new Error(safety.reason || "Invalid webhook URL.");
+  }
+  return safety.parsed.toString();
+}
+function maskWebhookUrl(rawUrl) {
+  try {
+    const parsed = new URL(String(rawUrl || "").trim());
+    const segments = parsed.pathname.split("/").filter(Boolean);
+    const prefix = segments.length > 0 ? `/${segments[0]}/` : "/";
+    return `${parsed.protocol}//${parsed.host}${prefix}\u2022\u2022\u2022`;
+  } catch {
+    return "https://\u2022\u2022\u2022";
+  }
+}
+function redactSecretsFromText(text, secrets) {
+  let clean = String(text || "");
+  for (const secret of secrets) {
+    if (secret && secret.length >= 4) {
+      clean = clean.split(secret).join("\u2022\u2022\u2022");
+    }
+  }
+  return clean.slice(0, 300);
+}
+function normalizeChannelMetadata(entry) {
+  if (!entry || typeof entry !== "object" || Array.isArray(entry)) return null;
+  const rec = entry;
+  const id = typeof rec.id === "string" && /^[a-zA-Z0-9._-]{2,64}$/u.test(rec.id.trim()) ? rec.id.trim() : null;
+  if (!id) return null;
+  const provider = normalizeProvider(rec.provider);
+  const label = String(rec.label || "").trim().slice(0, 64) || `${provider.toUpperCase()} channel`;
+  const enabled = rec.enabled !== false;
+  const maskedUrl = typeof rec.maskedUrl === "string" && rec.maskedUrl.trim() ? rec.maskedUrl.trim().slice(0, 160) : "";
+  const hasToken = Boolean(rec.hasToken);
+  return { id, provider, label, enabled, maskedUrl, hasToken };
+}
+async function listCredentialKeySet() {
+  try {
+    const keys = await bridge.hostCall("credentials", "listKeys", {});
+    return new Set(
+      Array.isArray(keys) ? keys.filter((k) => typeof k === "string") : []
+    );
+  } catch {
+    return /* @__PURE__ */ new Set();
+  }
+}
+async function buildSafeConfigSnapshot() {
+  const keySet = await listCredentialKeySet();
+  const channels = [];
+  for (const ch of configState.channels) {
+    const urlKey = urlCredentialKey(ch.id);
+    const tokKey = tokenCredentialKey(ch.id);
+    const configured = keySet.has(urlKey);
+    const hasToken = keySet.has(tokKey);
+    let maskedUrl = ch.maskedUrl;
+    if (configured && !maskedUrl) {
+      try {
+        const storedUrl = await bridge.hostCall("credentials", "get", { key: urlKey });
+        if (typeof storedUrl === "string" && storedUrl) {
+          maskedUrl = maskWebhookUrl(storedUrl);
+          ch.maskedUrl = maskedUrl;
+        }
+      } catch {
+      }
+    }
+    channels.push({
+      id: ch.id,
+      provider: ch.provider,
+      label: ch.label,
+      enabled: ch.enabled,
+      maskedUrl: configured ? maskedUrl || "https://\u2022\u2022\u2022" : "",
+      hasToken,
+      configured
+    });
+  }
+  return {
+    enabled: configState.enabled,
+    onlyOnError: configState.onlyOnError,
+    channels
+  };
+}
+
+// examples/plugins/notify-hub/src/worker/providers.ts
+import { createHmac } from "node:crypto";
+function isFailedStatus(status, errorText) {
+  if (typeof errorText === "string" && errorText.trim().length > 0) return true;
+  return FAILED_STATUSES.has(
+    String(status || "").trim().toLowerCase()
+  );
+}
+function buildRunSummary(event) {
+  const status = String(event.status || "completed");
+  const runId = event.runId ? String(event.runId).slice(0, 16) : "unknown";
+  const detail = String(event.error || event.reason || "").trim();
+  if (event.trigger === "test") {
+    return detail || "Test notification from Atelier Notify Hub.";
+  }
+  const base = `Run ${runId} finished with status "${status}"`;
+  return detail ? `${base}: ${detail.slice(0, 180)}` : base;
+}
+function formatProviderRequest(provider, rawUrl, token, event) {
+  const isError = isFailedStatus(event.status, event.error);
+  const title = event.trigger === "test" ? "Atelier Notify Hub \u2014 Test Notification" : isError ? `Atelier Run Failed (${event.status || "error"})` : `Atelier Run Completed (${event.status || "completed"})`;
+  const summary = event.summary || buildRunSummary(event);
+  const metaLines = [
+    event.runId ? `Run ID: ${String(event.runId)}` : null,
+    event.status ? `Status: ${event.status}` : null,
+    event.reason ? `Reason: ${event.reason}` : null,
+    event.error ? `Error: ${event.error}` : null,
+    `Time: ${event.timestamp}`
+  ].filter((line) => Boolean(line));
+  let targetUrl = rawUrl;
+  const headers = {
+    "content-type": "application/json; charset=utf-8",
+    "user-agent": "Atelier-Notify-Hub/1.0"
+  };
+  if (provider === "slack") {
+    if (token) headers.authorization = `Bearer ${token}`;
+    return {
+      url: targetUrl,
+      headers,
+      body: {
+        text: `${title} \u2014 ${summary}`,
+        blocks: [
+          {
+            type: "header",
+            text: { type: "plain_text", text: title.slice(0, 150) }
+          },
+          {
+            type: "section",
+            text: {
+              type: "mrkdwn",
+              text: `*${summary}*
+${metaLines.map((l) => `\u2022 ${l}`).join("\n")}`
+            }
+          }
+        ]
+      }
+    };
+  }
+  if (provider === "discord") {
+    if (token) headers.authorization = `Bearer ${token}`;
+    return {
+      url: targetUrl,
+      headers,
+      body: {
+        content: `**${title}**`,
+        embeds: [
+          {
+            title: title.slice(0, 256),
+            description: summary.slice(0, 2048),
+            color: event.trigger === "test" ? 3108686 : isError ? 14427686 : 1483594,
+            fields: [
+              ...event.runId ? [
+                {
+                  name: "Run ID",
+                  value: `\`${String(event.runId).slice(0, 64)}\``,
+                  inline: true
+                }
+              ] : [],
+              { name: "Status", value: String(event.status || "completed"), inline: true },
+              ...event.error ? [{ name: "Error", value: String(event.error).slice(0, 512), inline: false }] : event.reason ? [{ name: "Reason", value: String(event.reason).slice(0, 512), inline: false }] : []
+            ],
+            timestamp: event.timestamp
+          }
+        ]
+      }
+    };
+  }
+  if (provider === "feishu") {
+    const body = {
+      msg_type: "interactive",
+      card: {
+        header: {
+          title: { tag: "plain_text", content: title.slice(0, 120) },
+          template: event.trigger === "test" ? "blue" : isError ? "red" : "green"
+        },
+        elements: [
+          {
+            tag: "markdown",
+            content: `**${summary}**
+
+${metaLines.map((l) => `- ${l}`).join("\n")}`
+          }
+        ]
+      }
+    };
+    if (token) {
+      const ts = String(Math.floor(Date.now() / 1e3));
+      const sign = createHmac("sha256", `${ts}
+${token}`).digest("base64");
+      body.timestamp = ts;
+      body.sign = sign;
+    }
+    return { url: targetUrl, headers, body };
+  }
+  if (provider === "dingtalk") {
+    if (token) {
+      if (token.startsWith("SEC")) {
+        const ts = String(Date.now());
+        const sign = encodeURIComponent(
+          createHmac("sha256", token).update(`${ts}
+${token}`).digest("base64")
+        );
+        const parsed = new URL(targetUrl);
+        parsed.searchParams.set("timestamp", ts);
+        parsed.searchParams.set("sign", sign);
+        targetUrl = parsed.toString();
+      } else {
+        headers.authorization = `Bearer ${token}`;
+      }
+    }
+    return {
+      url: targetUrl,
+      headers,
+      body: {
+        msgtype: "markdown",
+        markdown: {
+          title: title.slice(0, 120),
+          text: `### ${title}
+
+${summary}
+
+${metaLines.map((l) => `- ${l}`).join("\n")}`
+        }
+      }
+    };
+  }
+  if (token) {
+    headers.authorization = token.startsWith("Bearer ") ? token : `Bearer ${token}`;
+  }
+  return {
+    url: targetUrl,
+    headers,
+    body: {
+      source: PLUGIN_ID,
+      trigger: event.trigger,
+      title,
+      summary,
+      status: event.status ?? null,
+      runId: event.runId ?? null,
+      sessionId: event.sessionId ?? null,
+      projectId: event.projectId ?? null,
+      reason: event.reason ?? null,
+      error: event.error ?? null,
+      timestamp: event.timestamp
+    }
+  };
+}
+
+// examples/plugins/notify-hub/src/worker/delivery.ts
+import { randomUUID as randomUUID2 } from "node:crypto";
+
 // server/infra/net/safe-http.ts
 import { lookup as dnsLookupDefault } from "node:dns/promises";
 import http from "node:http";
@@ -639,296 +944,11 @@ async function safeWebhookPost(options) {
   throw new Error(`Too many redirects (exceeded ${maxRedirects}).`);
 }
 
-// examples/plugins/notify-hub/src/worker/index.ts
-var PLUGIN_ID = "community.notify-hub";
-var MAX_HISTORY = 100;
-var DELIVERY_TIMEOUT_MS = 4e3;
-var VALID_PROVIDERS = /* @__PURE__ */ new Set(["slack", "discord", "feishu", "dingtalk", "custom"]);
-var FAILED_STATUSES = /* @__PURE__ */ new Set(["failed", "error", "errored", "timeout", "timed_out", "aborted"]);
-var bridge = createWorkerHostBridge({ idPrefix: "nh-hc", timeoutMs: 15e3 });
-process.on("disconnect", () => {
-  bridge.dispose("Worker IPC channel disconnected.");
-});
-var configState = {
-  enabled: true,
-  onlyOnError: false,
-  channels: []
-};
-var deliveryHistory = [];
-function urlCredentialKey(channelId) {
-  return `channel:${channelId}:url`;
-}
-function tokenCredentialKey(channelId) {
-  return `channel:${channelId}:token`;
-}
-function normalizeProvider(raw) {
-  const value = String(raw || "").trim().toLowerCase();
-  return VALID_PROVIDERS.has(value) ? value : "custom";
-}
-function normalizeChannelId(raw) {
-  const value = String(raw || "").trim();
-  if (/^[a-zA-Z0-9._-]{2,64}$/u.test(value)) return value;
-  return `ch-${Date.now().toString(36)}-${randomUUID().slice(0, 8)}`;
-}
-function validateWebhookUrl(rawUrl) {
-  const trimmed = String(rawUrl || "").trim();
-  if (!trimmed) {
-    throw new Error("Webhook URL is required.");
-  }
-  const safety = validateRequestUrlSafety(trimmed, {
-    blockCloudMetadata: true,
-    allowedProtocols: ["https:", "http:"]
-  });
-  if (!safety.allowed || !safety.parsed) {
-    throw new Error(safety.reason || "Invalid webhook URL.");
-  }
-  return safety.parsed.toString();
-}
-function maskWebhookUrl(rawUrl) {
-  try {
-    const parsed = new URL(String(rawUrl || "").trim());
-    const segments = parsed.pathname.split("/").filter(Boolean);
-    const prefix = segments.length > 0 ? `/${segments[0]}/` : "/";
-    return `${parsed.protocol}//${parsed.host}${prefix}\u2022\u2022\u2022`;
-  } catch {
-    return "https://\u2022\u2022\u2022";
-  }
-}
-function redactSecretsFromText(text, secrets) {
-  let clean = String(text || "");
-  for (const secret of secrets) {
-    if (secret && secret.length >= 4) {
-      clean = clean.split(secret).join("\u2022\u2022\u2022");
-    }
-  }
-  return clean.slice(0, 300);
-}
-function normalizeChannelMetadata(entry) {
-  if (!entry || typeof entry !== "object" || Array.isArray(entry)) return null;
-  const rec = entry;
-  const id = typeof rec.id === "string" && /^[a-zA-Z0-9._-]{2,64}$/u.test(rec.id.trim()) ? rec.id.trim() : null;
-  if (!id) return null;
-  const provider = normalizeProvider(rec.provider);
-  const label = String(rec.label || "").trim().slice(0, 64) || `${provider.toUpperCase()} channel`;
-  const enabled = rec.enabled !== false;
-  const maskedUrl = typeof rec.maskedUrl === "string" && rec.maskedUrl.trim() ? rec.maskedUrl.trim().slice(0, 160) : "";
-  const hasToken = Boolean(rec.hasToken);
-  return { id, provider, label, enabled, maskedUrl, hasToken };
-}
-async function listCredentialKeySet() {
-  try {
-    const keys = await bridge.hostCall("credentials", "listKeys", {});
-    return new Set(
-      Array.isArray(keys) ? keys.filter((k) => typeof k === "string") : []
-    );
-  } catch {
-    return /* @__PURE__ */ new Set();
-  }
-}
-async function buildSafeConfigSnapshot() {
-  const keySet = await listCredentialKeySet();
-  const channels = [];
-  for (const ch of configState.channels) {
-    const urlKey = urlCredentialKey(ch.id);
-    const tokKey = tokenCredentialKey(ch.id);
-    const configured = keySet.has(urlKey);
-    const hasToken = keySet.has(tokKey);
-    let maskedUrl = ch.maskedUrl;
-    if (configured && !maskedUrl) {
-      try {
-        const storedUrl = await bridge.hostCall("credentials", "get", { key: urlKey });
-        if (typeof storedUrl === "string" && storedUrl) {
-          maskedUrl = maskWebhookUrl(storedUrl);
-          ch.maskedUrl = maskedUrl;
-        }
-      } catch {
-      }
-    }
-    channels.push({
-      id: ch.id,
-      provider: ch.provider,
-      label: ch.label,
-      enabled: ch.enabled,
-      maskedUrl: configured ? maskedUrl || "https://\u2022\u2022\u2022" : "",
-      hasToken,
-      configured
-    });
-  }
-  return {
-    enabled: configState.enabled,
-    onlyOnError: configState.onlyOnError,
-    channels
-  };
-}
-function isFailedStatus(status, errorText) {
-  if (typeof errorText === "string" && errorText.trim().length > 0) return true;
-  return FAILED_STATUSES.has(
-    String(status || "").trim().toLowerCase()
-  );
-}
-function buildRunSummary(event) {
-  const status = String(event.status || "completed");
-  const runId = event.runId ? String(event.runId).slice(0, 16) : "unknown";
-  const detail = String(event.error || event.reason || "").trim();
-  if (event.trigger === "test") {
-    return detail || "Test notification from Atelier Notify Hub.";
-  }
-  const base = `Run ${runId} finished with status "${status}"`;
-  return detail ? `${base}: ${detail.slice(0, 180)}` : base;
-}
-function formatProviderRequest(provider, rawUrl, token, event) {
-  const isError = isFailedStatus(event.status, event.error);
-  const title = event.trigger === "test" ? "Atelier Notify Hub \u2014 Test Notification" : isError ? `Atelier Run Failed (${event.status || "error"})` : `Atelier Run Completed (${event.status || "completed"})`;
-  const summary = event.summary || buildRunSummary(event);
-  const metaLines = [
-    event.runId ? `Run ID: ${String(event.runId)}` : null,
-    event.status ? `Status: ${event.status}` : null,
-    event.reason ? `Reason: ${event.reason}` : null,
-    event.error ? `Error: ${event.error}` : null,
-    `Time: ${event.timestamp}`
-  ].filter((line) => Boolean(line));
-  let targetUrl = rawUrl;
-  const headers = {
-    "content-type": "application/json; charset=utf-8",
-    "user-agent": "Atelier-Notify-Hub/1.0"
-  };
-  if (provider === "slack") {
-    if (token) headers.authorization = `Bearer ${token}`;
-    return {
-      url: targetUrl,
-      headers,
-      body: {
-        text: `${title} \u2014 ${summary}`,
-        blocks: [
-          {
-            type: "header",
-            text: { type: "plain_text", text: title.slice(0, 150) }
-          },
-          {
-            type: "section",
-            text: {
-              type: "mrkdwn",
-              text: `*${summary}*
-${metaLines.map((l) => `\u2022 ${l}`).join("\n")}`
-            }
-          }
-        ]
-      }
-    };
-  }
-  if (provider === "discord") {
-    if (token) headers.authorization = `Bearer ${token}`;
-    return {
-      url: targetUrl,
-      headers,
-      body: {
-        content: `**${title}**`,
-        embeds: [
-          {
-            title: title.slice(0, 256),
-            description: summary.slice(0, 2048),
-            color: event.trigger === "test" ? 3108686 : isError ? 14427686 : 1483594,
-            fields: [
-              ...event.runId ? [
-                {
-                  name: "Run ID",
-                  value: `\`${String(event.runId).slice(0, 64)}\``,
-                  inline: true
-                }
-              ] : [],
-              { name: "Status", value: String(event.status || "completed"), inline: true },
-              ...event.error ? [{ name: "Error", value: String(event.error).slice(0, 512), inline: false }] : event.reason ? [{ name: "Reason", value: String(event.reason).slice(0, 512), inline: false }] : []
-            ],
-            timestamp: event.timestamp
-          }
-        ]
-      }
-    };
-  }
-  if (provider === "feishu") {
-    const body = {
-      msg_type: "interactive",
-      card: {
-        header: {
-          title: { tag: "plain_text", content: title.slice(0, 120) },
-          template: event.trigger === "test" ? "blue" : isError ? "red" : "green"
-        },
-        elements: [
-          {
-            tag: "markdown",
-            content: `**${summary}**
-
-${metaLines.map((l) => `- ${l}`).join("\n")}`
-          }
-        ]
-      }
-    };
-    if (token) {
-      const ts = String(Math.floor(Date.now() / 1e3));
-      const sign = createHmac("sha256", `${ts}
-${token}`).digest("base64");
-      body.timestamp = ts;
-      body.sign = sign;
-    }
-    return { url: targetUrl, headers, body };
-  }
-  if (provider === "dingtalk") {
-    if (token) {
-      if (token.startsWith("SEC")) {
-        const ts = String(Date.now());
-        const sign = encodeURIComponent(
-          createHmac("sha256", token).update(`${ts}
-${token}`).digest("base64")
-        );
-        const parsed = new URL(targetUrl);
-        parsed.searchParams.set("timestamp", ts);
-        parsed.searchParams.set("sign", sign);
-        targetUrl = parsed.toString();
-      } else {
-        headers.authorization = `Bearer ${token}`;
-      }
-    }
-    return {
-      url: targetUrl,
-      headers,
-      body: {
-        msgtype: "markdown",
-        markdown: {
-          title: title.slice(0, 120),
-          text: `### ${title}
-
-${summary}
-
-${metaLines.map((l) => `- ${l}`).join("\n")}`
-        }
-      }
-    };
-  }
-  if (token) {
-    headers.authorization = token.startsWith("Bearer ") ? token : `Bearer ${token}`;
-  }
-  return {
-    url: targetUrl,
-    headers,
-    body: {
-      source: PLUGIN_ID,
-      trigger: event.trigger,
-      title,
-      summary,
-      status: event.status ?? null,
-      runId: event.runId ?? null,
-      sessionId: event.sessionId ?? null,
-      projectId: event.projectId ?? null,
-      reason: event.reason ?? null,
-      error: event.error ?? null,
-      timestamp: event.timestamp
-    }
-  };
-}
+// examples/plugins/notify-hub/src/worker/delivery.ts
 function pushHistory(record) {
-  deliveryHistory.unshift(record);
-  if (deliveryHistory.length > MAX_HISTORY) {
-    deliveryHistory = deliveryHistory.slice(0, MAX_HISTORY);
+  getDeliveryHistory().unshift(record);
+  if (getDeliveryHistory().length > MAX_HISTORY) {
+    setDeliveryHistory(getDeliveryHistory().slice(0, MAX_HISTORY));
   }
 }
 async function deliverToChannel(channel, event) {
@@ -939,7 +959,7 @@ async function deliverToChannel(channel, event) {
   });
   if (typeof rawUrl !== "string" || !rawUrl.trim()) {
     const record = {
-      id: `dlv-${randomUUID().slice(0, 12)}`,
+      id: `dlv-${randomUUID2().slice(0, 12)}`,
       timestamp,
       channelId: channel.id,
       channelLabel: channel.label,
@@ -964,7 +984,7 @@ async function deliverToChannel(channel, event) {
     req = formatProviderRequest(channel.provider, validUrl, token, { ...event, timestamp });
   } catch (err) {
     const record = {
-      id: `dlv-${randomUUID().slice(0, 12)}`,
+      id: `dlv-${randomUUID2().slice(0, 12)}`,
       timestamp,
       channelId: channel.id,
       channelLabel: channel.label,
@@ -993,7 +1013,7 @@ async function deliverToChannel(channel, event) {
       errorDetail = snippet ? `HTTP ${response.status}: ${redactSecretsFromText(snippet, [rawUrl, req.url, token])}` : `HTTP ${response.status} ${response.statusText || ""}`.trim();
     }
     const record = {
-      id: `dlv-${randomUUID().slice(0, 12)}`,
+      id: `dlv-${randomUUID2().slice(0, 12)}`,
       timestamp,
       channelId: channel.id,
       channelLabel: channel.label,
@@ -1013,7 +1033,7 @@ async function deliverToChannel(channel, event) {
     const isTimeout = errName === "TimeoutError" || errName === "AbortError";
     const message = isTimeout ? `Request timed out after ${DELIVERY_TIMEOUT_MS}ms` : redactSecretsFromText(err instanceof Error ? err.message : err, [rawUrl, req.url, token]);
     const record = {
-      id: `dlv-${randomUUID().slice(0, 12)}`,
+      id: `dlv-${randomUUID2().slice(0, 12)}`,
       timestamp,
       channelId: channel.id,
       channelLabel: channel.label,
@@ -1041,6 +1061,8 @@ async function deliverToChannels(channels, event) {
   const failed = results.length - delivered;
   return { delivered, failed, results };
 }
+
+// examples/plugins/notify-hub/src/worker/rpc.ts
 async function handleRpc(method, params) {
   const input = params && typeof params === "object" && !Array.isArray(params) ? params : {};
   switch (method) {
@@ -1050,7 +1072,7 @@ async function handleRpc(method, params) {
         pluginId: PLUGIN_ID,
         enabled: configState.enabled,
         channelCount: configState.channels.length,
-        historyCount: deliveryHistory.length
+        historyCount: getDeliveryHistory().length
       };
     case "config.get":
       return await buildSafeConfigSnapshot();
@@ -1078,7 +1100,7 @@ async function handleRpc(method, params) {
         enabled: snapshot.enabled,
         onlyOnError: snapshot.onlyOnError,
         channelCount: snapshot.channels.filter((c) => c.enabled && c.configured).length,
-        historyCount: deliveryHistory.length
+        historyCount: getDeliveryHistory().length
       });
       return snapshot;
     }
@@ -1128,7 +1150,7 @@ async function handleRpc(method, params) {
         channelId: id,
         enabled: snapshot.enabled,
         channelCount: snapshot.channels.filter((c) => c.enabled && c.configured).length,
-        historyCount: deliveryHistory.length
+        historyCount: getDeliveryHistory().length
       });
       return { channel: savedChannel, config: snapshot };
     }
@@ -1146,7 +1168,7 @@ async function handleRpc(method, params) {
         channelId: id,
         enabled: snapshot.enabled,
         channelCount: snapshot.channels.filter((c) => c.enabled && c.configured).length,
-        historyCount: deliveryHistory.length
+        historyCount: getDeliveryHistory().length
       });
       return { removed: true, id, config: snapshot };
     }
@@ -1175,19 +1197,19 @@ async function handleRpc(method, params) {
         reason: "test",
         delivered: outcome.delivered,
         failed: outcome.failed,
-        historyCount: deliveryHistory.length
+        historyCount: getDeliveryHistory().length
       });
       return outcome;
     }
     case "history.list": {
       const limit = Math.max(1, Math.min(MAX_HISTORY, Number(input.limit) || 50));
       return {
-        items: deliveryHistory.slice(0, limit),
-        total: deliveryHistory.length
+        items: getDeliveryHistory().slice(0, limit),
+        total: getDeliveryHistory().length
       };
     }
     case "history.clear": {
-      deliveryHistory = [];
+      setDeliveryHistory([]);
       bridge.emitEvent("notify.updated", {
         reason: "history.clear",
         historyCount: 0
@@ -1220,7 +1242,7 @@ async function handleRpc(method, params) {
         reason: "command.testNotify",
         delivered: outcome.delivered,
         failed: outcome.failed,
-        historyCount: deliveryHistory.length
+        historyCount: getDeliveryHistory().length
       });
       const detailLines = outcome.results.map((r) => {
         const code = r.statusCode !== null ? `HTTP ${r.statusCode}` : "ERR";
@@ -1266,7 +1288,7 @@ async function handleRpc(method, params) {
         status: event.status,
         delivered: outcome.delivered,
         failed: outcome.failed,
-        historyCount: deliveryHistory.length
+        historyCount: getDeliveryHistory().length
       });
       return outcome;
     }
@@ -1274,6 +1296,11 @@ async function handleRpc(method, params) {
       throw new Error(`Unknown worker method: ${method}`);
   }
 }
+
+// examples/plugins/notify-hub/src/worker/index.ts
+process.on("disconnect", () => {
+  bridge.dispose("Worker IPC channel disconnected.");
+});
 process.on("message", async (rawMsg) => {
   if (!rawMsg || typeof rawMsg !== "object") return;
   const msg = rawMsg;

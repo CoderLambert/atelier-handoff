@@ -27,7 +27,11 @@ import {
   type MemoryState,
   type MemoryUpsertPayload,
 } from './types';
-import stylesText from './styles.css';
+import baseStylesText from './styles.css';
+import studioStylesText from './styles/studio.css';
+import cardsStylesText from './styles/cards.css';
+
+const stylesText = [baseStylesText, studioStylesText, cardsStylesText].join('\n\n');
 
 const STYLE_SELECTOR = `style[data-atelier-plugin="${PLUGIN_ID}"]`;
 
@@ -94,8 +98,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
   ): MemoryState {
     const items = Array.isArray(res?.items) ? res.items : fallbackItems;
     return {
-      autoInject:
-        res?.autoInject !== undefined ? Boolean(res.autoInject) : autoInjectDefault,
+      autoInject: res?.autoInject !== undefined ? Boolean(res.autoInject) : autoInjectDefault,
       items,
       pinnedCount:
         typeof res?.pinnedCount === 'number'
@@ -165,10 +168,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
     return res;
   }
 
-  async function deleteMemory(
-    projectId: string | null,
-    id: string,
-  ): Promise<MemoryListResponse> {
+  async function deleteMemory(projectId: string | null, id: string): Promise<MemoryListResponse> {
     const res = await sdk.worker.call<MemoryListResponse>(
       'memory.delete',
       { id },
@@ -343,11 +343,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
             ))}
 
             {state.items.length > pinnedItems.length && (
-              <button
-                type="button"
-                className="pm-view-all-btn"
-                onClick={() => openStudio()}
-              >
+              <button type="button" className="pm-view-all-btn" onClick={() => openStudio()}>
                 <span>View all {state.items.length} memories</span>
                 <ArrowRight size={11} aria-hidden="true" />
               </button>
@@ -370,10 +366,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
       (pid: string | null, payload: MemoryUpsertPayload) => saveMemory(pid, payload),
       [],
     );
-    const stableDelete = useCallback(
-      (pid: string | null, id: string) => deleteMemory(pid, id),
-      [],
-    );
+    const stableDelete = useCallback((pid: string | null, id: string) => deleteMemory(pid, id), []);
 
     return (
       <MemoryStudioSurface
