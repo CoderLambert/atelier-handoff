@@ -27,7 +27,6 @@ import {
   Upload,
   Wand2,
 } from 'lucide-react';
-import { GRAPHQL_INTROSPECTION_QUERY, insertGraphqlFieldSnippet } from '../../shared/graphql.js';
 import {
   resolveEffectiveAuth,
   resolveInheritedRows,
@@ -60,13 +59,19 @@ import {
 } from '../../shared/types.js';
 import type { StudioMessageKey } from '../i18n.js';
 import type { ApiStudioStoreController, ApiStudioStoreState, RequestTabState } from '../store.js';
-import { GraphqlSchemaExplorer } from './GraphqlSchemaExplorer.js';
+import { RequestBodyPanel } from './request-editor/RequestBodyPanel.js';
+import { RequestRulesPanel } from './request-editor/RequestRulesPanel.js';
 import { AuthConfigPanel } from './AuthConfigPanel.js';
 import { ParamGrid } from './ParamGrid.js';
-import { CookiesTabPanel, PreRequestTabPanel, RequestSettingsTabPanel } from './RequestSubPanels.js';
+import {
+  CookiesTabPanel,
+  PreRequestTabPanel,
+  RequestSettingsTabPanel,
+} from './RequestSubPanels.js';
 import type { HostUiKit } from './ui-types.js';
 
-type RequestSubTab = 'params' | 'body' | 'headers' | 'cookies' | 'auth' | 'prereq' | 'rules' | 'settings';
+type RequestSubTab =
+  'params' | 'body' | 'headers' | 'cookies' | 'auth' | 'prereq' | 'rules' | 'settings';
 
 interface RequestEditorProps {
   store: ApiStudioStoreState;
@@ -135,7 +140,7 @@ export function RequestEditor({
 
   const activeEnv = store.environments.find((e) => e.id === store.activeEnvId) ?? null;
   const activeCollection = activeTab.collectionId
-    ? store.collections.find((c) => c.id === activeTab.collectionId) ?? null
+    ? (store.collections.find((c) => c.id === activeTab.collectionId) ?? null)
     : null;
 
   useEffect(() => {
@@ -203,9 +208,7 @@ export function RequestEditor({
     [ep.url, primaryBaseUrl],
   );
   const chipDisplayUrl =
-    urlSplit.basePrefix === '{{baseUrl}}'
-      ? activeEnvBaseUrl || '{{baseUrl}}'
-      : urlSplit.basePrefix;
+    urlSplit.basePrefix === '{{baseUrl}}' ? activeEnvBaseUrl || '{{baseUrl}}' : urlSplit.basePrefix;
 
   const templateTokens = useMemo(() => {
     const vars: Record<string, string> = {};
@@ -241,7 +244,9 @@ export function RequestEditor({
     });
   };
 
-  const activeExtractionCount = ep.extractions.filter((r) => r.enabled && r.targetVar.trim()).length;
+  const activeExtractionCount = ep.extractions.filter(
+    (r) => r.enabled && r.targetVar.trim(),
+  ).length;
   const activeAssertionCount = ep.assertions.filter((r) => r.enabled).length;
   const inheritedHeaders = useMemo(
     () => resolveInheritedRows(activeCollection, ep, 'headers'),
@@ -260,7 +265,11 @@ export function RequestEditor({
     [activeCollection, ep],
   );
 
-  const toggleInheritedDisabled = (kind: 'headers' | 'params' | 'cookies', key: string, disable: boolean) => {
+  const toggleInheritedDisabled = (
+    kind: 'headers' | 'params' | 'cookies',
+    key: string,
+    disable: boolean,
+  ) => {
     const norm = kind === 'headers' ? key.trim().toLowerCase() : key.trim();
     actions.updateActiveEndpoint((cur) => {
       const field =
@@ -277,7 +286,10 @@ export function RequestEditor({
     });
   };
 
-  const overrideInheritedRow = (kind: 'headers' | 'params' | 'cookies', item: InheritedKeyValueRow) => {
+  const overrideInheritedRow = (
+    kind: 'headers' | 'params' | 'cookies',
+    item: InheritedKeyValueRow,
+  ) => {
     actions.updateActiveEndpoint((cur) => {
       const newRow: KeyValueRow = {
         id: makeRowId(kind),
@@ -347,7 +359,12 @@ export function RequestEditor({
 
   const readFileAsBase64 = (
     file: File,
-    onLoaded: (meta: { fileName: string; mimeType: string; base64Data: string; sizeBytes: number }) => void,
+    onLoaded: (meta: {
+      fileName: string;
+      mimeType: string;
+      base64Data: string;
+      sizeBytes: number;
+    }) => void,
   ) => {
     if (file.size > MAX_UPLOAD_FILE_BYTES) {
       sdk.ui.toast({ message: t('formDataSizeLimitError'), tone: 'error', durationMs: 3000 });
@@ -382,7 +399,12 @@ export function RequestEditor({
 
   const handleGenerateExample = () => {
     const example = ep.requestSchema
-      ? generateExampleFromSchema(ep.requestSchema, buildSchemaRootDoc(store.schemaMapByCollection?.[activeTab.collectionId ?? store.activeCollectionId ?? '']))
+      ? generateExampleFromSchema(
+          ep.requestSchema,
+          buildSchemaRootDoc(
+            store.schemaMapByCollection?.[activeTab.collectionId ?? store.activeCollectionId ?? ''],
+          ),
+        )
       : { id: 1, name: 'example', active: true };
     actions.updateActiveEndpoint((cur) => ({
       ...cur,
@@ -421,9 +443,7 @@ export function RequestEditor({
       const currentSplit = splitEndpointBaseUrl(cur.url, primaryBaseUrl);
       if (!currentSplit.bound) return cur;
       const expandedBase =
-        currentSplit.basePrefix === '{{baseUrl}}'
-          ? activeEnvBaseUrl
-          : currentSplit.basePrefix;
+        currentSplit.basePrefix === '{{baseUrl}}' ? activeEnvBaseUrl : currentSplit.basePrefix;
       return {
         ...cur,
         url: expandedBase
@@ -470,7 +490,11 @@ export function RequestEditor({
               </button>
 
               {basePopoverOpen && (
-                <div className="as-baseurl-popover" role="dialog" aria-label={t('baseUrlPopoverTitle')}>
+                <div
+                  className="as-baseurl-popover"
+                  role="dialog"
+                  aria-label={t('baseUrlPopoverTitle')}
+                >
                   <div className="as-baseurl-popover-title">{t('baseUrlPopoverTitle')}</div>
                   {serverChoices.length === 0 ? (
                     <div className="as-wand-empty">{t('baseUrlNoServers')}</div>
@@ -491,11 +515,7 @@ export function RequestEditor({
                     ))
                   )}
                   <div className="as-dropdown-sep" role="separator" />
-                  <button
-                    type="button"
-                    className="as-baseurl-action"
-                    onClick={handleDetachBaseUrl}
-                  >
+                  <button type="button" className="as-baseurl-action" onClick={handleDetachBaseUrl}>
                     <Unlink2 size={12} aria-hidden="true" />
                     <span>{t('baseUrlDetach')}</span>
                   </button>
@@ -517,7 +537,11 @@ export function RequestEditor({
               </button>
 
               {basePopoverOpen && (
-                <div className="as-baseurl-popover" role="dialog" aria-label={t('baseUrlPopoverTitle')}>
+                <div
+                  className="as-baseurl-popover"
+                  role="dialog"
+                  aria-label={t('baseUrlPopoverTitle')}
+                >
                   <div className="as-baseurl-popover-title">{t('baseUrlPopoverTitle')}</div>
                   {serverChoices.map((srv) => (
                     <button
@@ -671,7 +695,9 @@ export function RequestEditor({
                 }}
               >
                 <Save size={13} aria-hidden="true" />
-                <span>{activeTab.activeCaseId ? t('saveUpdateCaseAction') : t('saveEndpointAction')}</span>
+                <span>
+                  {activeTab.activeCaseId ? t('saveUpdateCaseAction') : t('saveEndpointAction')}
+                </span>
               </button>
               <button
                 type="button"
@@ -679,7 +705,9 @@ export function RequestEditor({
                 className="as-dropdown-item"
                 onClick={() => {
                   setSaveMenuOpen(false);
-                  setCaseNameDraft(activeTab.activeCaseName ? `${activeTab.activeCaseName} Copy` : '');
+                  setCaseNameDraft(
+                    activeTab.activeCaseName ? `${activeTab.activeCaseName} Copy` : '',
+                  );
                   setSaveCasePromptOpen(true);
                 }}
               >
@@ -786,11 +814,7 @@ export function RequestEditor({
               {t('caseBannerLabel')}: <strong>{activeTab.activeCaseName}</strong>
             </span>
           </div>
-          <button
-            type="button"
-            className="as-link-btn"
-            onClick={() => actions.exitActiveCase()}
-          >
+          <button type="button" className="as-link-btn" onClick={() => actions.exitActiveCase()}>
             {t('caseExitBtn')}
           </button>
         </div>
@@ -820,7 +844,16 @@ export function RequestEditor({
           className="as-subtabs-left"
           role="tablist"
           onKeyDown={(e) => {
-            const order: RequestSubTab[] = ['params', 'body', 'headers', 'cookies', 'auth', 'prereq', 'rules', 'settings'];
+            const order: RequestSubTab[] = [
+              'params',
+              'body',
+              'headers',
+              'cookies',
+              'auth',
+              'prereq',
+              'rules',
+              'settings',
+            ];
             const idx = order.indexOf(subTab);
             let next: RequestSubTab | null = null;
             if (e.key === 'ArrowRight') next = order[(idx + 1) % order.length] ?? null;
@@ -842,7 +875,10 @@ export function RequestEditor({
                 `${t('tabParams')} (${effectivePathParams.length + ep.params.filter((p) => p.enabled && p.key).length})`,
               ],
               ['body', t('tabBody')],
-              ['headers', `${t('tabHeaders')} (${ep.headers.filter((h) => h.enabled && h.key).length})`],
+              [
+                'headers',
+                `${t('tabHeaders')} (${ep.headers.filter((h) => h.enabled && h.key).length})`,
+              ],
               [
                 'cookies',
                 `${t('cookiesTab')}${(ep.cookies ?? []).filter((c) => c.enabled && c.key).length > 0 ? ` (${(ep.cookies ?? []).filter((c) => c.enabled && c.key).length})` : ''}`,
@@ -952,13 +988,13 @@ export function RequestEditor({
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {renderInheritedStrip('cookies', inheritedCookies)}
             <CookiesTabPanel
-            ep={ep}
-            activeEnv={activeEnv}
-            cookieJar={store.cookies}
-            actions={actions}
-            ui={ui}
-            t={t}
-          />
+              ep={ep}
+              activeEnv={activeEnv}
+              cookieJar={store.cookies}
+              actions={actions}
+              ui={ui}
+              t={t}
+            />
           </div>
         )}
 
@@ -973,12 +1009,7 @@ export function RequestEditor({
         )}
 
         {subTab === 'settings' && (
-          <RequestSettingsTabPanel
-            ep={ep}
-            actions={actions}
-            ui={ui}
-            t={t}
-          />
+          <RequestSettingsTabPanel ep={ep} actions={actions} ui={ui} t={t} />
         )}
 
         {subTab === 'auth' && (
@@ -999,819 +1030,22 @@ export function RequestEditor({
         )}
 
         {subTab === 'body' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, height: '100%' }}>
-            <div
-              className="as-body-mode-group"
-              role="radiogroup"
-              aria-label={t('tabBody')}
-              onKeyDown={(e) => {
-                const modes: BodyMode[] = ['none', 'json', 'graphql', 'form-data', 'form-urlencoded', 'binary', 'text'];
-                const idx = modes.indexOf(ep.body.mode);
-                if (idx < 0) return;
-                let nextIdx = -1;
-                if (e.key === 'ArrowRight' || e.key === 'ArrowDown') nextIdx = (idx + 1) % modes.length;
-                else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') nextIdx = (idx - 1 + modes.length) % modes.length;
-                else if (e.key === 'Home') nextIdx = 0;
-                else if (e.key === 'End') nextIdx = modes.length - 1;
-                if (nextIdx >= 0) {
-                  e.preventDefault();
-                  const nextMode = modes[nextIdx]!;
-                  actions.updateActiveEndpoint((cur) => ({
-                    ...cur,
-                    method: nextMode === 'graphql' && cur.method === 'GET' ? 'POST' : cur.method,
-                    body: {
-                      ...cur.body,
-                      mode: nextMode,
-                      ...(nextMode === 'graphql' && !cur.body.graphql
-                        ? { graphql: { query: '', variables: '' } }
-                        : {}),
-                    },
-                  }));
-                  const btns = e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]');
-                  btns[nextIdx]?.focus();
-                }
-              }}
-            >
-              {(['none', 'json', 'graphql', 'form-data', 'form-urlencoded', 'binary', 'text'] as BodyMode[]).map((mode) => {
-                const active = ep.body.mode === mode;
-                return (
-                  <button
-                    key={mode}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    tabIndex={active ? 0 : -1}
-                    className="as-body-mode-btn"
-                    data-active={active ? 'true' : 'false'}
-                    onClick={() =>
-                      actions.updateActiveEndpoint((cur) => ({
-                        ...cur,
-                        method: mode === 'graphql' && cur.method === 'GET' ? 'POST' : cur.method,
-                        body: {
-                          ...cur.body,
-                          mode,
-                          ...(mode === 'graphql' && !cur.body.graphql
-                            ? { graphql: { query: '', variables: '' } }
-                            : {}),
-                        },
-                      }))
-                    }
-                  >
-                    {mode === 'graphql' ? 'GraphQL' : mode}
-                  </button>
-                );
-              })}
-            </div>
-
-            {ep.body.mode === 'graphql' ? (
-              (() => {
-                const gql = ep.body.graphql ?? { query: '', variables: '', operationName: '' };
-                let varsError: string | null = null;
-                if (gql.variables && gql.variables.trim()) {
-                  try {
-                    const parsed = JSON.parse(gql.variables) as unknown;
-                    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-                      varsError = t('gqlVariablesObjectError');
-                    }
-                  } catch (err) {
-                    varsError = err instanceof Error ? err.message : t('gqlVariablesInvalidJson');
-                  }
-                }
-                return (
-                  <div className="as-gql-editor">
-                    <div className="as-gql-toolbar">
-                      <Input
-                        value={gql.operationName ?? ''}
-                        placeholder={t('gqlOperationNamePlaceholder')}
-                        aria-label={t('gqlOperationNameLabel')}
-                        spellCheck={false}
-                        className="h-7 flex-1 font-mono text-xs"
-                        onChange={(e) =>
-                          actions.updateActiveEndpoint((cur) => ({
-                            ...cur,
-                            body: {
-                              ...cur.body,
-                              graphql: {
-                                query: cur.body.graphql?.query ?? '',
-                                variables: cur.body.graphql?.variables ?? '',
-                                operationName: e.target.value,
-                              },
-                            },
-                          }))
-                        }
-                      />
-                      <button
-                        type="button"
-                        className="as-icon-btn"
-                        title={t('gqlIntrospectTooltip')}
-                        onClick={() =>
-                          actions.updateActiveEndpoint((cur) => ({
-                            ...cur,
-                            method: cur.method === 'GET' ? 'POST' : cur.method,
-                            body: {
-                              ...cur.body,
-                              mode: 'graphql',
-                              graphql: {
-                                query: GRAPHQL_INTROSPECTION_QUERY,
-                                variables: cur.body.graphql?.variables ?? '',
-                                operationName: 'IntrospectionQuery',
-                              },
-                            },
-                          }))
-                        }
-                      >
-                        <span>{t('gqlIntrospectBtn')}</span>
-                      </button>
-                      <button
-                        type="button"
-                        className={`as-icon-btn ${gqlExplorerOpen ? 'as-gql-schema-btn-active' : ''}`}
-                        aria-expanded={gqlExplorerOpen}
-                        aria-controls={gqlExplorerOpen ? 'as-gql-explorer-panel' : undefined}
-                        onClick={() => setGqlExplorerOpen((v) => !v)}
-                      >
-                        <BookOpen size={11} />
-                        <span>{t('gqlSchemaBtn')}</span>
-                        {store.graphqlSchemas[activeTab.tabId] && (
-                          <span className="as-gql-schema-count as-tabular">
-                            {store.graphqlSchemas[activeTab.tabId]!.schema.stats.totalTypes}
-                          </span>
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        className="as-icon-btn"
-                        disabled={!gql.variables?.trim() || Boolean(varsError)}
-                        onClick={() => {
-                          if (!gql.variables?.trim()) return;
-                          try {
-                            const formatted = JSON.stringify(JSON.parse(gql.variables), null, 2);
-                            actions.updateActiveEndpoint((cur) => ({
-                              ...cur,
-                              body: {
-                                ...cur.body,
-                                graphql: {
-                                  query: cur.body.graphql?.query ?? '',
-                                  variables: formatted,
-                                  operationName: cur.body.graphql?.operationName,
-                                },
-                              },
-                            }));
-                          } catch {
-                            /* disabled when invalid */
-                          }
-                        }}
-                      >
-                        <span>{t('gqlFormatVarsBtn')}</span>
-                      </button>
-                    </div>
-
-                    {gqlExplorerOpen && (
-                      <GraphqlSchemaExplorer
-                        key={activeTab.tabId}
-                        ui={ui}
-                        t={t}
-                        schemaEntry={store.graphqlSchemas[activeTab.tabId] ?? null}
-                        introspecting={store.graphqlIntrospectingTabId === activeTab.tabId}
-                        error={store.graphqlSchemaErrors[activeTab.tabId] ?? null}
-                        responseBodyText={activeTab.response?.body ?? null}
-                        onFetchSchema={actions.introspectActiveGraphql}
-                        onLoadSchemaText={actions.loadGraphqlSchemaFromText}
-                        onClearSchema={actions.clearActiveGraphqlSchema}
-                        onApplyOperation={(generated) =>
-                          actions.updateActiveEndpoint((cur) => ({
-                            ...cur,
-                            method: cur.method === 'GET' ? 'POST' : cur.method,
-                            body: {
-                              ...cur.body,
-                              mode: 'graphql',
-                              graphql: {
-                                query: generated.query,
-                                variables: generated.variables,
-                                operationName: generated.operationName,
-                              },
-                            },
-                          }))
-                        }
-                        onInsertSnippet={(snippet, rootKind, field) =>
-                          actions.updateActiveEndpoint((cur) => {
-                            const existing = cur.body.graphql?.query ?? '';
-                            const nextQuery = insertGraphqlFieldSnippet(existing, snippet, rootKind, field);
-                            return {
-                              ...cur,
-                              method: cur.method === 'GET' ? 'POST' : cur.method,
-                              body: {
-                                ...cur.body,
-                                mode: 'graphql',
-                                graphql: {
-                                  query: nextQuery,
-                                  variables: cur.body.graphql?.variables ?? '',
-                                  operationName: cur.body.graphql?.operationName,
-                                },
-                              },
-                            };
-                          })
-                        }
-                        onClose={() => setGqlExplorerOpen(false)}
-                      />
-                    )}
-                    <div className="as-gql-split">
-                      <div className="as-gql-pane">
-                        <div className="as-gql-pane-label">{t('gqlQueryLabel')}</div>
-                        <textarea
-                          className="as-textarea as-gql-textarea"
-                          spellCheck={false}
-                          autoComplete="off"
-                          aria-label={t('gqlQueryLabel')}
-                          placeholder={'query GetUser($id: ID!) {\n  user(id: $id) {\n    id\n    name\n  }\n}'}
-                          value={gql.query}
-                          onChange={(e) =>
-                            actions.updateActiveEndpoint((cur) => ({
-                              ...cur,
-                              body: {
-                                ...cur.body,
-                                graphql: {
-                                  query: e.target.value,
-                                  variables: cur.body.graphql?.variables ?? '',
-                                  operationName: cur.body.graphql?.operationName,
-                                },
-                              },
-                            }))
-                          }
-                        />
-                      </div>
-                      <div className="as-gql-pane">
-                        <div className="as-gql-pane-label">{t('gqlVariablesLabel')}</div>
-                        <textarea
-                          className="as-textarea as-gql-textarea"
-                          spellCheck={false}
-                          autoComplete="off"
-                          aria-label={t('gqlVariablesLabel')}
-                          placeholder={'{\n  "id": "1"\n}'}
-                          value={gql.variables ?? ''}
-                          onChange={(e) =>
-                            actions.updateActiveEndpoint((cur) => ({
-                              ...cur,
-                              body: {
-                                ...cur.body,
-                                graphql: {
-                                  query: cur.body.graphql?.query ?? '',
-                                  variables: e.target.value,
-                                  operationName: cur.body.graphql?.operationName,
-                                },
-                              },
-                            }))
-                          }
-                        />
-                        {varsError && (
-                          <div className="as-ws-inline-error" role="alert">
-                            {varsError}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })()
-            ) : ep.body.mode === 'json' || ep.body.mode === 'text' || ep.body.mode === 'raw' ? (
-              <textarea
-                className="as-textarea"
-                spellCheck={false}
-                value={ep.body.content}
-                placeholder={ep.body.mode === 'json' ? '{\n  "key": "value"\n}' : 'Raw body…'}
-                onChange={(e) =>
-                  actions.updateActiveEndpoint((cur) => ({
-                    ...cur,
-                    body: { ...cur.body, content: e.target.value },
-                  }))
-                }
-              />
-            ) : ep.body.mode === 'form-urlencoded' ? (
-              <div className="as-kv-grid">
-                {(ep.body.formRows ?? []).map((row) => (
-                  <div key={row.id} className="as-kv-row">
-                    <input
-                      type="checkbox"
-                      checked={row.enabled}
-                      onChange={(e) =>
-                        actions.updateActiveEndpoint((cur) => ({
-                          ...cur,
-                          body: {
-                            ...cur.body,
-                            formRows: (cur.body.formRows ?? []).map((r) =>
-                              r.id === row.id ? { ...r, enabled: e.target.checked } : r,
-                            ),
-                          },
-                        }))
-                      }
-                    />
-                    <Input
-                      value={row.key}
-                      placeholder="Field"
-                      className="h-7 flex-1 text-xs"
-                      onChange={(e) =>
-                        actions.updateActiveEndpoint((cur) => ({
-                          ...cur,
-                          body: {
-                            ...cur.body,
-                            formRows: (cur.body.formRows ?? []).map((r) =>
-                              r.id === row.id ? { ...r, key: e.target.value } : r,
-                            ),
-                          },
-                        }))
-                      }
-                    />
-                    <Input
-                      value={row.value}
-                      placeholder="Value"
-                      className="h-7 flex-1 text-xs"
-                      onChange={(e) =>
-                        actions.updateActiveEndpoint((cur) => ({
-                          ...cur,
-                          body: {
-                            ...cur.body,
-                            formRows: (cur.body.formRows ?? []).map((r) =>
-                              r.id === row.id ? { ...r, value: e.target.value } : r,
-                            ),
-                          },
-                        }))
-                      }
-                    />
-                  </div>
-                ))}
-                <div>
-                  <button
-                    type="button"
-                    className="as-icon-btn"
-                    onClick={() =>
-                      actions.updateActiveEndpoint((cur) => ({
-                        ...cur,
-                        body: {
-                          ...cur.body,
-                          formRows: [
-                            ...(cur.body.formRows ?? []),
-                            { id: makeRowId('form'), key: '', value: '', enabled: true },
-                          ],
-                        },
-                      }))
-                    }
-                  >
-                    <Plus size={11} />
-                    <span>Add Field</span>
-                  </button>
-                </div>
-              </div>
-            ) : ep.body.mode === 'form-data' ? (
-              <div className="as-formdata-wrap">
-                {(ep.body.formDataRows ?? []).map((row) => (
-                  <div key={row.id} className="as-formdata-row">
-                    <input
-                      type="checkbox"
-                      checked={row.enabled}
-                      aria-label={`Enable ${row.key || 'field'}`}
-                      onChange={(e) =>
-                        actions.updateActiveEndpoint((cur) => ({
-                          ...cur,
-                          body: {
-                            ...cur.body,
-                            formDataRows: (cur.body.formDataRows ?? []).map((r) =>
-                              r.id === row.id ? { ...r, enabled: e.target.checked } : r,
-                            ),
-                          },
-                        }))
-                      }
-                    />
-                    <Input
-                      value={row.key}
-                      placeholder="Field"
-                      spellCheck={false}
-                      className="h-7 text-xs as-mono"
-                      onChange={(e) =>
-                        actions.updateActiveEndpoint((cur) => ({
-                          ...cur,
-                          body: {
-                            ...cur.body,
-                            formDataRows: (cur.body.formDataRows ?? []).map((r) =>
-                              r.id === row.id ? { ...r, key: e.target.value } : r,
-                            ),
-                          },
-                        }))
-                      }
-                    />
-                    <StudioSelect
-                      size="xs"
-                      ariaLabel="Field Type"
-                      value={row.fieldType}
-                      options={[
-                        { value: 'text', label: t('formDataTypeText') },
-                        { value: 'file', label: t('formDataTypeFile') },
-                      ]}
-                      onChange={(val) => {
-                        const nextType = val === 'file' ? 'file' : 'text';
-                        actions.updateActiveEndpoint((cur) => ({
-                          ...cur,
-                          body: {
-                            ...cur.body,
-                            formDataRows: (cur.body.formDataRows ?? []).map((r) =>
-                              r.id === row.id ? { ...r, fieldType: nextType } : r,
-                            ),
-                          },
-                        }));
-                      }}
-                    />
-                    {row.fieldType === 'file' ? (
-                      <div className="as-file-picker-cell">
-                        <label className="as-file-pick-btn">
-                          <Upload size={11} aria-hidden="true" />
-                          <span>{row.fileName ? t('formDataReplaceFile') : t('formDataPickFile')}</span>
-                          <input
-                            type="file"
-                            style={{ display: 'none' }}
-                            onChange={(e) => {
-                              const file = e.target.files?.[0];
-                              e.target.value = '';
-                              if (!file) return;
-                              readFileAsBase64(file, (meta) => {
-                                actions.updateActiveEndpoint((cur) => ({
-                                  ...cur,
-                                  body: {
-                                    ...cur.body,
-                                    formDataRows: (cur.body.formDataRows ?? []).map((r) =>
-                                      r.id === row.id ? { ...r, ...meta } : r,
-                                    ),
-                                  },
-                                }));
-                              });
-                            }}
-                          />
-                        </label>
-                        {row.fileName ? (
-                          <span className="as-file-chip as-tabular" title={row.fileName}>
-                            {row.fileName} ({Math.max(1, Math.round((row.sizeBytes ?? 0) / 1024))} KB)
-                          </span>
-                        ) : (
-                          <span className="as-muted-text" style={{ fontSize: 11 }}>
-                            {t('formDataNoFile')}
-                          </span>
-                        )}
-                      </div>
-                    ) : (
-                      <Input
-                        value={row.value}
-                        placeholder="Value or {{var}}"
-                        spellCheck={false}
-                        className="h-7 text-xs"
-                        onChange={(e) =>
-                          actions.updateActiveEndpoint((cur) => ({
-                            ...cur,
-                            body: {
-                              ...cur.body,
-                              formDataRows: (cur.body.formDataRows ?? []).map((r) =>
-                                r.id === row.id ? { ...r, value: e.target.value } : r,
-                              ),
-                            },
-                          }))
-                        }
-                      />
-                    )}
-                    <button
-                      type="button"
-                      className="as-icon-btn"
-                      aria-label="Remove field"
-                      onClick={() =>
-                        actions.updateActiveEndpoint((cur) => ({
-                          ...cur,
-                          body: {
-                            ...cur.body,
-                            formDataRows: (cur.body.formDataRows ?? []).filter((r) => r.id !== row.id),
-                          },
-                        }))
-                      }
-                    >
-                      <Trash2 size={11} aria-hidden="true" />
-                    </button>
-                  </div>
-                ))}
-                <div>
-                  <button
-                    type="button"
-                    className="as-icon-btn"
-                    onClick={() =>
-                      actions.updateActiveEndpoint((cur) => {
-                        const newRow: FormDataFieldRow = {
-                          id: makeRowId('fd'),
-                          key: '',
-                          fieldType: 'text',
-                          value: '',
-                          enabled: true,
-                        };
-                        return {
-                          ...cur,
-                          body: {
-                            ...cur.body,
-                            formDataRows: [...(cur.body.formDataRows ?? []), newRow],
-                          },
-                        };
-                      })
-                    }
-                  >
-                    <Plus size={11} aria-hidden="true" />
-                    <span>{t('formDataAddField')}</span>
-                  </button>
-                </div>
-              </div>
-            ) : ep.body.mode === 'binary' ? (
-              <div className="as-binary-upload-box">
-                <div className="as-muted-text" style={{ fontSize: 12 }}>
-                  {t('binaryPickPrompt')}
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <label className="as-file-pick-btn">
-                    <Upload size={12} aria-hidden="true" />
-                    <span>{ep.body.binary?.fileName ? t('formDataReplaceFile') : t('formDataPickFile')}</span>
-                    <input
-                      type="file"
-                      style={{ display: 'none' }}
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        e.target.value = '';
-                        if (!file) return;
-                        readFileAsBase64(file, (meta) => {
-                          actions.updateActiveEndpoint((cur) => ({
-                            ...cur,
-                            body: { ...cur.body, mode: 'binary', binary: meta },
-                          }));
-                        });
-                      }}
-                    />
-                  </label>
-                  {ep.body.binary?.fileName ? (
-                    <>
-                      <span className="as-file-chip as-tabular">
-                        {ep.body.binary.fileName} · {ep.body.binary.mimeType || 'application/octet-stream'} ·{' '}
-                        {Math.max(1, Math.round((ep.body.binary.sizeBytes ?? 0) / 1024))} KB
-                      </span>
-                      <button
-                        type="button"
-                        className="as-icon-btn"
-                        onClick={() =>
-                          actions.updateActiveEndpoint((cur) => ({
-                            ...cur,
-                            body: { ...cur.body, binary: undefined },
-                          }))
-                        }
-                      >
-                        {t('formDataClearFile')}
-                      </button>
-                    </>
-                  ) : (
-                    <span className="as-muted-text" style={{ fontSize: 11.5 }}>
-                      {t('formDataNoFile')}
-                    </span>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <div style={{ color: 'var(--ui-muted-foreground)', fontSize: 11.5 }}>
-                This request does not have a body.
-              </div>
-            )}
-          </div>
+          <RequestBodyPanel
+            store={store}
+            activeTab={activeTab}
+            ep={ep}
+            actions={actions}
+            sdk={sdk}
+            ui={ui}
+            t={t}
+            gqlExplorerOpen={gqlExplorerOpen}
+            setGqlExplorerOpen={setGqlExplorerOpen}
+            makeRowId={makeRowId}
+          />
         )}
 
         {subTab === 'rules' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {/* Post-Response Extractions */}
-            <div>
-              <div style={{ fontWeight: 600, marginBottom: 6 }}>
-                Post-Response Extractions (JSONPath / Header → Active Env)
-              </div>
-              <div className="as-kv-grid">
-                {ep.extractions.map((rule: ExtractionRule) => (
-                  <div key={rule.id} className="as-kv-row">
-                    <input
-                      type="checkbox"
-                      checked={rule.enabled}
-                      onChange={(e) =>
-                        actions.updateActiveEndpoint((cur) => ({
-                          ...cur,
-                          extractions: cur.extractions.map((r) =>
-                            r.id === rule.id ? { ...r, enabled: e.target.checked } : r,
-                          ),
-                        }))
-                      }
-                    />
-                    <StudioSelect
-                      size="xs"
-                      ariaLabel="Extraction source"
-                      value={rule.source}
-                      options={[
-                        { value: 'jsonpath', label: 'JSONPath' },
-                        { value: 'header', label: 'Header' },
-                        { value: 'status', label: 'Status' },
-                      ]}
-                      onChange={(val) =>
-                        actions.updateActiveEndpoint((cur) => ({
-                          ...cur,
-                          extractions: cur.extractions.map((r) =>
-                            r.id === rule.id
-                              ? { ...r, source: val as ExtractionRule['source'] }
-                              : r,
-                          ),
-                        }))
-                      }
-                    />
-                    <Input
-                      value={rule.expression}
-                      placeholder="$.data.token"
-                      className="h-7 flex-1 font-mono text-xs"
-                      onChange={(e) =>
-                        actions.updateActiveEndpoint((cur) => ({
-                          ...cur,
-                          extractions: cur.extractions.map((r) =>
-                            r.id === rule.id ? { ...r, expression: e.target.value } : r,
-                          ),
-                        }))
-                      }
-                    />
-                    <Input
-                      value={rule.targetVar}
-                      placeholder="targetVar"
-                      className="h-7 w-28 font-mono text-xs"
-                      onChange={(e) =>
-                        actions.updateActiveEndpoint((cur) => ({
-                          ...cur,
-                          extractions: cur.extractions.map((r) =>
-                            r.id === rule.id ? { ...r, targetVar: e.target.value } : r,
-                          ),
-                        }))
-                      }
-                    />
-                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 11 }}>
-                      <input
-                        type="checkbox"
-                        checked={Boolean(rule.secret)}
-                        onChange={(e) =>
-                          actions.updateActiveEndpoint((cur) => ({
-                            ...cur,
-                            extractions: cur.extractions.map((r) =>
-                              r.id === rule.id ? { ...r, secret: e.target.checked } : r,
-                            ),
-                          }))
-                        }
-                      />
-                      <span>Secret</span>
-                    </label>
-                    <button
-                      type="button"
-                      className="as-icon-btn"
-                      aria-label={t('tryItRemoveRow')}
-                      title={t('tryItRemoveRow')}
-                      onClick={() =>
-                        actions.updateActiveEndpoint((cur) => ({
-                          ...cur,
-                          extractions: cur.extractions.filter((r) => r.id !== rule.id),
-                        }))
-                      }
-                    >
-                      <Trash2 size={11} aria-hidden="true" />
-                    </button>
-                  </div>
-                ))}
-                <div>
-                  <button
-                    type="button"
-                    className="as-icon-btn"
-                    onClick={() =>
-                      actions.updateActiveEndpoint((cur) => ({
-                        ...cur,
-                        extractions: [
-                          ...cur.extractions,
-                          {
-                            id: makeRowId('ext'),
-                            enabled: true,
-                            source: 'jsonpath',
-                            expression: '$.data.token',
-                            targetVar: 'token',
-                            secret: true,
-                          },
-                        ],
-                      }))
-                    }
-                  >
-                    <Plus size={11} />
-                    <span>Add Extraction</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {/* Assertions */}
-            <div>
-              <div style={{ fontWeight: 600, marginBottom: 6 }}>Assertions</div>
-              <div className="as-kv-grid">
-                {ep.assertions.map((rule: AssertionRule) => (
-                  <div key={rule.id} className="as-kv-row">
-                    <input
-                      type="checkbox"
-                      checked={rule.enabled}
-                      onChange={(e) =>
-                        actions.updateActiveEndpoint((cur) => ({
-                          ...cur,
-                          assertions: cur.assertions.map((r) =>
-                            r.id === rule.id ? { ...r, enabled: e.target.checked } : r,
-                          ),
-                        }))
-                      }
-                    />
-                    <StudioSelect
-                      size="xs"
-                      ariaLabel="Assertion type"
-                      value={rule.type}
-                      options={[
-                        { value: 'status', label: 'Status ==' },
-                        { value: 'jsonpath-exists', label: 'JSONPath Exists' },
-                        { value: 'jsonpath-equals', label: 'JSONPath ==' },
-                        { value: 'jsonpath-contains', label: 'JSONPath Contains' },
-                        { value: 'latency-lt', label: 'Latency < (ms)' },
-                      ]}
-                      onChange={(val) =>
-                        actions.updateActiveEndpoint((cur) => ({
-                          ...cur,
-                          assertions: cur.assertions.map((r) =>
-                            r.id === rule.id
-                              ? { ...r, type: val as AssertionType }
-                              : r,
-                          ),
-                        }))
-                      }
-                    />
-                    {rule.type.startsWith('jsonpath') && (
-                      <Input
-                        value={rule.expression ?? ''}
-                        placeholder="$.code"
-                        className="h-7 flex-1 font-mono text-xs"
-                        onChange={(e) =>
-                          actions.updateActiveEndpoint((cur) => ({
-                            ...cur,
-                            assertions: cur.assertions.map((r) =>
-                              r.id === rule.id ? { ...r, expression: e.target.value } : r,
-                            ),
-                          }))
-                        }
-                      />
-                    )}
-                    {rule.type !== 'jsonpath-exists' && (
-                      <Input
-                        value={rule.expected}
-                        placeholder={rule.type === 'status' ? '200' : 'expected'}
-                        className="h-7 w-28 font-mono text-xs"
-                        onChange={(e) =>
-                          actions.updateActiveEndpoint((cur) => ({
-                            ...cur,
-                            assertions: cur.assertions.map((r) =>
-                              r.id === rule.id ? { ...r, expected: e.target.value } : r,
-                            ),
-                          }))
-                        }
-                      />
-                    )}
-                    <button
-                      type="button"
-                      className="as-icon-btn"
-                      aria-label={t('tryItRemoveRow')}
-                      title={t('tryItRemoveRow')}
-                      onClick={() =>
-                        actions.updateActiveEndpoint((cur) => ({
-                          ...cur,
-                          assertions: cur.assertions.filter((r) => r.id !== rule.id),
-                        }))
-                      }
-                    >
-                      <Trash2 size={11} aria-hidden="true" />
-                    </button>
-                  </div>
-                ))}
-                <div>
-                  <button
-                    type="button"
-                    className="as-icon-btn"
-                    onClick={() =>
-                      actions.updateActiveEndpoint((cur) => ({
-                        ...cur,
-                        assertions: [
-                          ...cur.assertions,
-                          { id: makeRowId('asr'), enabled: true, type: 'status', expected: '200' },
-                        ],
-                      }))
-                    }
-                  >
-                    <Plus size={11} />
-                    <span>Add Assertion</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
+          <RequestRulesPanel ep={ep} actions={actions} ui={ui} t={t} makeRowId={makeRowId} />
         )}
       </div>
 
@@ -1820,13 +1054,11 @@ export function RequestEditor({
         <span>
           {activeExtractionCount === 0 && activeAssertionCount === 0
             ? t('rulesSummaryEmpty')
-            : `Extractions: ${activeExtractionCount} · Assertions: ${activeAssertionCount}${
-                ep.extractions
-                  .filter((r) => r.enabled && r.targetVar)
-                  .slice(0, 2)
-                  .map((r) => ` | ${r.expression}→{{${r.targetVar}}}`)
-                  .join('')
-              }`}
+            : `Extractions: ${activeExtractionCount} · Assertions: ${activeAssertionCount}${ep.extractions
+                .filter((r) => r.enabled && r.targetVar)
+                .slice(0, 2)
+                .map((r) => ` | ${r.expression}→{{${r.targetVar}}}`)
+                .join('')}`}
         </span>
         {ep.responseSchema && (
           <span style={{ fontSize: 10.5, color: 'var(--ui-primary, #2563eb)' }}>
