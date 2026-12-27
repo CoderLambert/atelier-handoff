@@ -1,7 +1,7 @@
 /**
  * @file 显式命名聚合导出 @atelier/plugin-sdk 宿主前端扩展契约。
  * @implementation 汇总 core、ui-primitives、workbench、sdk、editor-navigation-history 以及面向插件透传的 editor-extensions/lsp 契约；纯运行时函数直连无 Zod 模块以避免插件产物间接打入 Zod 运行时，零 export *。
- * @updated 2026-12-27T06:15:00-06:00
+ * @updated 2026-12-27T10:21:00-08:00
  */
 export { CUSTOM_LSP_PRESETS } from '#shared/editor-extensions/custom-lsp-presets.js';
 export {
@@ -77,6 +77,7 @@ export {
   type AtelierHostBadgeProps,
   type AtelierHostButtonProps,
   type AtelierHostCodeEditorProps,
+  type AtelierInlineDiffPreview,
   type AtelierHostCodeViewerProps,
   type AtelierHostDiffBlockProps,
   type AtelierHostFilePreviewProps,

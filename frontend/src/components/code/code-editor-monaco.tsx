@@ -1,7 +1,7 @@
 /**
  * @file 基于原版 Monaco 与 @monaco-editor/react 的懒加载可编辑代码编辑器组件。
  * @implementation 离线加载本地 Monaco，同步宿主主题与扩展宿主，并将模型/LSP 同步、保存格式化动作、Vim 与导航快捷键委托至 ./monaco/* 子模块。
- * @updated 2026-12-26T09:44:00-06:00
+ * @updated 2026-12-27T10:52:00-08:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Editor, { type OnMount } from '@monaco-editor/react';
@@ -54,6 +54,7 @@ import { useMonacoActions } from './monaco/use-monaco-actions';
 import { useMonacoModelSync } from './monaco/use-monaco-model-sync';
 import { useNavigationActions } from './monaco/use-navigation-actions';
 import { useViewState } from './monaco/use-view-state';
+import { applyInlineDiffEdits, MonacoInlineDiffOverlay } from './monaco-inline-diff';
 import { useVimMode } from './monaco/use-vim-mode';
 
 export default function CodeEditorMonaco({
@@ -85,8 +86,16 @@ export default function CodeEditorMonaco({
   keepCurrentModel = true,
   viewStateKey,
   onFocus,
+  inlineDiffPreview,
+  onAcceptInlineDiff,
+  onRejectInlineDiff,
+  onRefineInlineDiff,
+  onRegenerateInlineDiff,
+  onEscalateInlineDiff,
 }: AtelierHostCodeEditorProps) {
   const monacoRef = useRef<typeof Monaco | null>(null);
+  const [modelVersionId, setModelVersionId] = useState<number | null>(null);
+  const [inlineApplyConflict, setInlineApplyConflict] = useState(false);
   const { locale } = useUiTranslation('plugins');
   const editorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
   const lspHandleRef = useRef<AttachedModelLspHandle | null>(null);
@@ -220,6 +229,10 @@ export default function CodeEditorMonaco({
   );
 
   useEffect(() => observeAtelierMonacoTheme(monacoInstance), [monacoInstance]);
+  useEffect(() => {
+    setInlineApplyConflict(false);
+    setModelVersionId(editorRef.current?.getModel()?.getVersionId() ?? null);
+  }, [inlineDiffPreview]);
 
   useEffect(() => {
     const host = getSharedMonacoExtensionHost();
@@ -461,8 +474,13 @@ export default function CodeEditorMonaco({
     ) {
       pendingRevealRef.current = effectiveRevealTarget;
     }
+    setModelVersionId(editor.getModel()?.getVersionId() ?? null);
     for (const d of focusDisposablesRef.current) d.dispose();
     focusDisposablesRef.current = [
+      editor.onDidChangeModel(() => setModelVersionId(editor.getModel()?.getVersionId() ?? null)),
+      editor.onDidChangeModelContent(() =>
+        setModelVersionId(editor.getModel()?.getVersionId() ?? null),
+      ),
       editor.onDidFocusEditorText(() => onFocusRef.current?.()),
       editor.onDidFocusEditorWidget(() => onFocusRef.current?.()),
     ];
@@ -542,6 +560,7 @@ export default function CodeEditorMonaco({
           options={editorOptions}
           onMount={handleMount}
           onChange={(next) => {
+            setModelVersionId(editorRef.current?.getModel()?.getVersionId() ?? null);
             if (suppressExternalSyncRef.current) return;
             const nextValue = next ?? '';
             onChange?.(nextValue);
@@ -551,6 +570,41 @@ export default function CodeEditorMonaco({
           }}
         />
       </div>
+      {inlineDiffPreview ? (
+        <MonacoInlineDiffOverlay
+          preview={
+            inlineApplyConflict ? { ...inlineDiffPreview, conflict: true } : inlineDiffPreview
+          }
+          currentModelVersion={modelVersionId}
+          onAccept={() => {
+            const res = applyInlineDiffEdits(editorRef.current, inlineDiffPreview);
+            if (res.status === 'applied') {
+              setInlineApplyConflict(false);
+              onAcceptInlineDiff?.();
+            } else if (res.status === 'conflict') {
+              setInlineApplyConflict(true);
+            }
+          }}
+          onReject={
+            onRejectInlineDiff
+              ? () => {
+                  setInlineApplyConflict(false);
+                  onRejectInlineDiff();
+                }
+              : undefined
+          }
+          onRefine={onRefineInlineDiff}
+          onRegenerate={
+            onRegenerateInlineDiff
+              ? () => {
+                  setInlineApplyConflict(false);
+                  onRegenerateInlineDiff();
+                }
+              : undefined
+          }
+          onEscalate={onEscalateInlineDiff}
+        />
+      ) : null}
       {isVimMode ? (
         <div
           ref={vimStatusBarRef}

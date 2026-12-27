@@ -1,7 +1,7 @@
 /**
  * @file LSP 管理器诊断查询与多后端聚合调度器。
  * @implementation 负责按单文件或全项目聚合多后端诊断分桶结果、按严重级别过滤与分页截断。
- * @updated 2026-12-27T10:04:00-08:00
+ * @updated 2026-12-27T10:21:00-08:00
  */
 import type { LspDiagnostic, LspDiagnosticsListResponse } from '#shared/lsp/index.js';
 import { isAstDryRunVirtualPath } from '../aggregation.js';
@@ -12,7 +12,10 @@ import type { LspWorkspaceRouter } from './workspace-routing.js';
 const DEFAULT_DIAGNOSTICS_LIMIT = 50;
 const MAX_DIAGNOSTICS_LIMIT = 200;
 
-export type LspDiagnosticsDispatcher = Pick<LspManager, 'getDiagnostics'>;
+export type LspDiagnosticsDispatcher = Pick<
+  LspManager,
+  'getDiagnostics' | 'checkVirtualDocumentDiagnostics'
+>;
 
 export function createLspDiagnosticsDispatcher(
   pool: LspProcessLifecyclePool,
@@ -93,6 +96,34 @@ export function createLspDiagnosticsDispatcher(
         truncated,
         diagnostics: filtered.slice(0, limit),
       };
+    },
+
+    async checkVirtualDocumentDiagnostics(projectId, opts): Promise<readonly LspDiagnostic[]> {
+      const projectRoot = pool.requireProjectRoot(projectId);
+      const { absolutePath } = await router.resolveSafeFile(projectRoot, opts.filePath);
+      opts.signal?.throwIfAborted();
+      const activeClients = await router.getOrSpawnClientsForPath(
+        projectId,
+        projectRoot,
+        absolutePath,
+      );
+      const tsClients = activeClients.filter((client) => client.serverId === 'typescript');
+      if (tsClients.length === 0) return [];
+      const collected: LspDiagnostic[] = [];
+      for (const client of tsClients) {
+        try {
+          await client.syncDocument(opts.virtualPath, opts.content, 1);
+          const list = await client.waitForDiagnostics(
+            opts.virtualPath,
+            opts.waitMs ?? 2_000,
+            opts.signal,
+          );
+          collected.push(...list);
+        } finally {
+          await client.closeDocument(opts.virtualPath).catch(() => undefined);
+        }
+      }
+      return collected;
     },
   };
 }

@@ -1,7 +1,7 @@
 /**
  * @file 封装 ast-grep 文件与标准输入扫描执行器，提供单源 UTF-16 1-based 坐标换算、大小上限、超时熔断与路径逃逸防护。
  * @implementation 复用内置二进制解析、路径安全策略与规则元数据目录，统一输出符合 shared/ast-rules 契约的 AstScanMatch 列表。
- * @updated 2026-12-27T08:56:00-08:00
+ * @updated 2026-12-27T10:52:00-08:00
  */
 import { spawn } from 'node:child_process';
 import { lstat, readFile, realpath } from 'node:fs/promises';
@@ -172,7 +172,12 @@ interface ExecResult {
 function execAstGrep(
   binaryPath: string,
   args: readonly string[],
-  options: { readonly cwd: string; readonly timeoutMs: number; readonly stdin?: string },
+  options: {
+    readonly cwd: string;
+    readonly timeoutMs: number;
+    readonly stdin?: string;
+    readonly signal?: AbortSignal;
+  },
 ): Promise<ExecResult> {
   return new Promise((resolvePromise) => {
     const child = spawn(binaryPath, args, {
@@ -184,6 +189,17 @@ function execAstGrep(
     let settled = false;
     let timedOut = false;
 
+    const onAbort = () => {
+      child.kill('SIGKILL');
+    };
+    if (options.signal) {
+      if (options.signal.aborted) {
+        child.kill('SIGKILL');
+      } else {
+        options.signal.addEventListener('abort', onAbort, { once: true });
+      }
+    }
+
     const timer = setTimeout(() => {
       timedOut = true;
       child.kill('SIGKILL');
@@ -193,6 +209,7 @@ function execAstGrep(
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      options.signal?.removeEventListener('abort', onAbort);
       resolvePromise({
         stdout: Buffer.concat(chunks).toString('utf8'),
         timedOut,
@@ -322,6 +339,7 @@ export interface ScanStdinWithAstGrepOptions {
   readonly timeoutMs?: number;
   readonly binaryPath?: string;
   readonly configPath?: string;
+  readonly signal?: AbortSignal;
 }
 
 function isPathIgnoredByRule(relativePath: string, ignores: readonly string[]): boolean {
@@ -375,6 +393,7 @@ export async function scanStdinWithAstGrep(
       cwd: options.projectRoot,
       timeoutMs: options.timeoutMs ?? DEFAULT_AST_SCAN_TIMEOUT_MS,
       stdin: options.content,
+      ...(options.signal ? { signal: options.signal } : {}),
     },
   );
   if (result.timedOut) return [];
