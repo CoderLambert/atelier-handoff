@@ -21,6 +21,7 @@ import {
   type GitPanelRequest,
 } from './git-board-request';
 import { panelLocation, type RoutePanel } from './panel-location';
+import { BUILTIN_PANEL_IDS, HOST_PLUGIN_IDS } from './registry';
 import { buildSchedulePanelView, type SchedulePanelRequest } from './schedule-panel-view';
 import { terminalWorkspaceTarget } from './terminal-target';
 import { useWorkspacePanelIntent } from './use-workspace-panel-intent';
@@ -148,7 +149,7 @@ export function useWorkspacePanel({
     fileTarget?: GitPanelFileTarget,
     commitOid?: string,
   ) {
-    if (!pluginEnabled('atelier.git', target?.id) || busyRef.current) return;
+    if (!pluginEnabled(HOST_PLUGIN_IDS.git, target?.id) || busyRef.current) return;
     clearPlan();
     setCollapsedPanel(undefined);
     setSchedulePanel(undefined);
@@ -180,27 +181,29 @@ export function useWorkspacePanel({
   ): Project | undefined {
     if (busyRef.current) return gitBoard?.project ?? fallback;
     if (gitBoard && !tab && !fileTarget && !commitOid) {
-      if (!pluginEnabled('atelier.git', gitBoard.project?.id)) return undefined;
+      if (!pluginEnabled(HOST_PLUGIN_IDS.git, gitBoard.project?.id)) return undefined;
       setCollapsedPanel(undefined);
       return gitBoard.project;
     }
     const saved = readGitRepositoryPreference();
     const currentGitProject =
-      gitBoard?.project && pluginEnabled('atelier.git', gitBoard.project.id)
+      gitBoard?.project && pluginEnabled(HOST_PLUGIN_IDS.git, gitBoard.project.id)
         ? gitBoard.project
         : undefined;
     const savedProject = projects.find(
-      (item) => item.id === saved && item.available && pluginEnabled('atelier.git', item.id),
+      (item) => item.id === saved && item.available && pluginEnabled(HOST_PLUGIN_IDS.git, item.id),
     );
     const target = currentGitProject ?? savedProject ?? fallback;
-    if (!pluginEnabled('atelier.git', target?.id)) return undefined;
+    if (!pluginEnabled(HOST_PLUGIN_IDS.git, target?.id)) return undefined;
     openGit(target, tab, fileTarget, commitOid);
     return target;
   }
   function selectGit(selectionId: string, target: Project) {
     if (gitSelection.current !== selectionId || busyRef.current) return;
-    if (!pluginEnabled('atelier.git', target.id)) return;
-    dispatch(actions.clearPanelIntent({ panelId: 'atelier.git', keepProjectId: target.id }));
+    if (!pluginEnabled(HOST_PLUGIN_IDS.git, target.id)) return;
+    dispatch(
+      actions.clearPanelIntent({ panelId: BUILTIN_PANEL_IDS.git, keepProjectId: target.id }),
+    );
     openGit(target);
     rememberGitRepository(target.id);
   }
@@ -216,10 +219,10 @@ export function useWorkspacePanel({
     setGitBusy(false);
     setExpandedPanel(undefined);
     setCollapsedPanel(undefined);
-    dispatch(actions.clearPanelIntent({ panelId: 'atelier.git' }));
+    dispatch(actions.clearPanelIntent({ panelId: BUILTIN_PANEL_IDS.git }));
   }
   function openSchedule(projectId: string, taskId?: string) {
-    if (!pluginEnabled('atelier.schedules', projectId) || busyRef.current) return;
+    if (!pluginEnabled(HOST_PLUGIN_IDS.schedules, projectId) || busyRef.current) return;
     clearPlan();
     setCollapsedPanel(undefined);
     if (gitBoard) clearGit();
@@ -232,7 +235,7 @@ export function useWorkspacePanel({
     setSchedulePanel({
       instance: {
         instanceId: crypto.randomUUID(),
-        panelId: 'atelier.schedule',
+        panelId: BUILTIN_PANEL_IDS.schedule,
         target: { scope: 'project', projectId },
       },
       projectId,
@@ -243,7 +246,7 @@ export function useWorkspacePanel({
     setSchedulePanel(undefined);
     setExpandedPanel(undefined);
     setCollapsedPanel(undefined);
-    dispatch(actions.clearPanelIntent({ panelId: 'atelier.schedule' }));
+    dispatch(actions.clearPanelIntent({ panelId: BUILTIN_PANEL_IDS.schedule }));
   }
   function openExternalPlugin(pluginId: string) {
     if (!pluginEnabled(pluginId, currentProject?.id) || busyRef.current) return;
@@ -304,10 +307,10 @@ export function useWorkspacePanel({
   function openRoute(panel: RoutePanel) {
     const requiredPlugin =
       panel === 'browser'
-        ? 'atelier.browser'
+        ? HOST_PLUGIN_IDS.browser
         : panel === 'terminal'
-          ? 'atelier.terminal'
-          : 'atelier.side-chat';
+          ? HOST_PLUGIN_IDS.terminal
+          : HOST_PLUGIN_IDS.sideChat;
     if (!pluginEnabled(requiredPlugin) || !sessionId || busyRef.current) return;
     clearPlan();
     setCollapsedPanel(undefined);
@@ -318,10 +321,10 @@ export function useWorkspacePanel({
     if (route.routePanel && route.routePanel !== panel) {
       const prevPanelId =
         route.routePanel === 'browser'
-          ? 'atelier.browser'
+          ? BUILTIN_PANEL_IDS.browser
           : route.routePanel === 'terminal'
-            ? 'atelier.terminal'
-            : 'atelier.side-chat';
+            ? BUILTIN_PANEL_IDS.terminal
+            : BUILTIN_PANEL_IDS.sideChat;
       dispatch(actions.clearPanelIntent({ panelId: prevPanelId }));
     }
     if (route.routePanel === panel) return;
@@ -341,7 +344,7 @@ export function useWorkspacePanel({
     });
   }
   function openSideChatFromMessage(messageId: string) {
-    if (!pluginEnabled('atelier.side-chat') || !sessionId || busyRef.current) return;
+    if (!pluginEnabled(HOST_PLUGIN_IDS.sideChat) || !sessionId || busyRef.current) return;
     setSideChatAnchor({
       parentId: sessionId,
       anchorMessageId: messageId,
@@ -350,7 +353,7 @@ export function useWorkspacePanel({
     openRoute('side-chat');
   }
   function openTerminal(options?: { autoLaunch?: boolean }) {
-    if (!pluginEnabled('atelier.terminal') || busyRef.current) return;
+    if (!pluginEnabled(HOST_PLUGIN_IDS.terminal) || busyRef.current) return;
     if (
       options?.autoLaunch !== false &&
       route.routePanel !== 'terminal' &&
@@ -410,9 +413,9 @@ export function useWorkspacePanel({
     },
   ): { projectId?: string } {
     const handlers: Record<WorkbenchPanelId, () => { projectId?: string }> = {
-      'atelier.git': () => {
+      [BUILTIN_PANEL_IDS.git]: () => {
         if (options?.forceProject) {
-          if (!pluginEnabled('atelier.git', options.forceProject.id) || busyRef.current) {
+          if (!pluginEnabled(HOST_PLUGIN_IDS.git, options.forceProject.id) || busyRef.current) {
             return {};
           }
           openGit(options.forceProject, options.tab, options.fileTarget, options.commitOid);
@@ -427,27 +430,27 @@ export function useWorkspacePanel({
         );
         return resolved ? { projectId: resolved.id } : {};
       },
-      'atelier.terminal': () => {
+      [BUILTIN_PANEL_IDS.terminal]: () => {
         openTerminal({ autoLaunch: !options?.skipAutoLaunch });
         return { projectId: snapshot?.project?.id };
       },
-      'atelier.browser': () => {
+      [BUILTIN_PANEL_IDS.browser]: () => {
         openRoute('browser');
         return { projectId: snapshot?.project?.id };
       },
-      'atelier.side-chat': () => {
+      [BUILTIN_PANEL_IDS.sideChat]: () => {
         openRoute('side-chat');
         return { projectId: snapshot?.project?.id };
       },
-      'atelier.schedule': () => {
+      [BUILTIN_PANEL_IDS.schedule]: () => {
         const targetId = options?.forceProject?.id ?? options?.fallbackProject?.id;
-        if (!targetId || !pluginEnabled('atelier.schedules', targetId) || busyRef.current) {
+        if (!targetId || !pluginEnabled(HOST_PLUGIN_IDS.schedules, targetId) || busyRef.current) {
           return {};
         }
         openSchedule(targetId);
         return { projectId: targetId };
       },
-      'atelier.plan': () => ({ projectId: planProjectId }),
+      [BUILTIN_PANEL_IDS.plan]: () => ({ projectId: planProjectId }),
     };
     return handlers[panelId]();
   }

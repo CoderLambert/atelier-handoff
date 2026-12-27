@@ -9,11 +9,16 @@ import { PanelLayoutButtons } from '@components/panel-layout-buttons';
 import { Button } from '@components/ui/button';
 import { Markdown } from '@features/chat';
 import { useUiTranslation } from '@/i18n';
-import type { PanelInstance, PanelViewProps, SessionPanelTarget } from '@/panel-sdk';
+import {
+  BUILTIN_PANEL_IDS,
+  type PanelInstance,
+  type PanelViewProps,
+  type SessionPanelTarget,
+} from '@/panel-sdk';
 import { usePlanRevision } from '@/use-query/sessions/use-plan-revision';
 
 export interface PlanPanelProps extends PanelViewProps<
-  PanelInstance<'atelier.plan', SessionPanelTarget>
+  PanelInstance<typeof BUILTIN_PANEL_IDS.plan, SessionPanelTarget>
 > {
   runId: string;
   revision: string;

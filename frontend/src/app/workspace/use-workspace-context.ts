@@ -9,6 +9,7 @@ import { standaloneDraftKey } from '../drafts';
 import { useWorkbenchPlugins } from '../plugins';
 import { useSessionSnapshot } from '@/use-query/sessions/use-session-snapshot';
 import { resolveWorkspaceActiveProjectId } from './use-plugin-fallback-guard';
+import { HOST_PLUGIN_IDS } from '../panels/registry';
 
 const activeRunStatuses = new Set(['queued', 'running', 'awaiting_permission', 'stopping']);
 
@@ -70,7 +71,7 @@ export function useWorkspaceContext({
     async (url: string, destination: 'internal' | 'external') => {
       const bridge = window.atelierDesktop;
       if (!bridge || !snapshotProjectId) throw new Error(browserDisabledMessage);
-      const openInternally = destination === 'internal' && isPluginEnabled('atelier.browser');
+      const openInternally = destination === 'internal' && isPluginEnabled(HOST_PLUGIN_IDS.browser);
       if (openInternally) openBrowserRef.current?.();
       await bridge.command(snapshotProjectId, openInternally ? 'open-tab' : 'open-external', url);
     },

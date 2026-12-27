@@ -5,8 +5,28 @@
  */
 import type { ComponentType } from 'react';
 import type { LucideIcon } from 'lucide-react';
-import type { ActionIconName, QuickActionGroup } from '@shared/actions';
+import type { ActionIconName, QuickActionGroup, WorkbenchPanelId } from '@shared/actions';
+import type { BuiltinPluginId } from '@shared/plugins';
 import type { resources } from '@shared/i18n';
+
+export const BUILTIN_PANEL_IDS = {
+  plan: 'atelier.plan',
+  browser: 'atelier.browser',
+  git: 'atelier.git',
+  terminal: 'atelier.terminal',
+  sideChat: 'atelier.side-chat',
+  schedule: 'atelier.schedule',
+} as const satisfies Record<string, WorkbenchPanelId>;
+
+export const HOST_PLUGIN_IDS = {
+  plan: 'atelier.plan',
+  browser: 'atelier.browser',
+  git: 'atelier.git',
+  terminal: 'atelier.terminal',
+  sideChat: 'atelier.side-chat',
+  schedules: 'atelier.schedules',
+  tickets: 'atelier.tickets',
+} as const satisfies Record<string, BuiltinPluginId>;
 
 type UiResources = typeof resources.en;
 export type PanelTitleKey = {
@@ -31,6 +51,10 @@ export interface PanelManifest {
   scope: PanelTarget['scope'];
   slot: 'right';
   pluginId?: string;
+  /** Short built-in rail/view alias key (e.g. 'git', 'side-chat') for registry lookup. */
+  railKey?: string;
+  /** Optional bottom-panel key used by workbench navigation for this panel. */
+  bottomPanelKey?: string;
   requiresOpenedProject?: boolean;
   quickActionGroup?: QuickActionGroup;
   quickActionOrder?: number;

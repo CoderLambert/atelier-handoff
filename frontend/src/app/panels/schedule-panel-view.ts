@@ -5,9 +5,10 @@
  */
 import type { Project, Session } from '@shared/types';
 import type { PanelInstance, PanelViewProps, ProjectPanelTarget } from '@/panel-sdk';
+import { BUILTIN_PANEL_IDS } from './registry';
 
 export interface SchedulePanelRequest {
-  instance: PanelInstance<'atelier.schedule', ProjectPanelTarget>;
+  instance: PanelInstance<typeof BUILTIN_PANEL_IDS.schedule, ProjectPanelTarget>;
   projectId: string;
   taskId?: string;
 }

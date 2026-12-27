@@ -6,6 +6,7 @@
 import type { GitPanelTab } from '@shared/actions';
 import type { Project } from '@shared/types';
 import type { PanelInstance, WorkspacePanelTarget } from '@/panel-sdk';
+import { BUILTIN_PANEL_IDS } from './registry';
 
 export interface GitPanelFileTarget {
   readonly path: string;
@@ -24,7 +25,7 @@ export interface GitPanelCommitRequest {
 }
 
 export interface GitPanelRequest {
-  instance: PanelInstance<'atelier.git', WorkspacePanelTarget>;
+  instance: PanelInstance<typeof BUILTIN_PANEL_IDS.git, WorkspacePanelTarget>;
   selectionId: string;
   project?: Project;
   tree?: string;
@@ -81,7 +82,7 @@ export function resolveNextGitBoardRequest(
     next: {
       instance: {
         instanceId: current?.instance.instanceId ?? createId(),
-        panelId: 'atelier.git',
+        panelId: BUILTIN_PANEL_IDS.git,
         target: { scope: 'workspace' },
       },
       selectionId: createId(),

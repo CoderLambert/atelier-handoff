@@ -12,6 +12,7 @@ import { useUpgradeSessionAgent } from '@/use-query/sessions/use-upgrade-session
 import { useBootstrap } from '@/use-query/workspace/use-bootstrap';
 import { useWorkspaceCache } from '@/use-query/workspace/use-workspace-cache';
 import { useWorkspaceEvents } from '@/use-query/workspace/use-workspace-events';
+import { HOST_PLUGIN_IDS } from '../panels/registry';
 import { WorkspaceRightPanel } from '../panels/workspace-right-panel';
 import { useWorkspacePanel } from '../panels/use-workspace-panel';
 import { WorkbenchHostFrame, WorkspacePluginChrome, useIsWorkbenchAgentDocked } from '../plugins';
@@ -89,6 +90,9 @@ export default function Workspace() {
   });
 
   const width = useWorkspaceViewport();
+  const planEnabled = isPluginEnabled(HOST_PLUGIN_IDS.plan);
+  const gitEnabledForProject = (projectId: string) =>
+    isPluginEnabled(HOST_PLUGIN_IDS.git, projectId);
   const panel = useWorkspacePanel({
     sessionId,
     snapshot,
@@ -96,10 +100,10 @@ export default function Workspace() {
     projects: ready.data?.projects,
     currentProject: project,
     openView: nav.openView,
-    terminalEnabled: isPluginEnabled('atelier.terminal'),
+    terminalEnabled: isPluginEnabled(HOST_PLUGIN_IDS.terminal),
     isPluginEnabled,
     autoPreviewPlans:
-      isPluginEnabled('atelier.plan') &&
+      planEnabled &&
       desktop &&
       ready.data?.capabilities.commands === true &&
       view === 'chat' &&
@@ -194,13 +198,13 @@ export default function Workspace() {
 
   const { browserPanel, terminalPanel } = buildWorkspacePanelSlots({
     previewProject,
-    browserEnabled: isPluginEnabled('atelier.browser'),
+    browserEnabled: isPluginEnabled(HOST_PLUGIN_IDS.browser),
     browserActive,
     rightCollapsed: panel.rightCollapsed,
     desktop,
     sessionId,
     project,
-    terminalEnabled: isPluginEnabled('atelier.terminal'),
+    terminalEnabled: isPluginEnabled(HOST_PLUGIN_IDS.terminal),
     terminalActive,
     expectedWorkspaceId: panel.expectedWorkspaceId,
     terminalCanCreate: panel.terminalCanCreate,
@@ -210,7 +214,7 @@ export default function Workspace() {
   });
 
   const sideChatAvailable = Boolean(
-    isPluginEnabled('atelier.side-chat') &&
+    isPluginEnabled(HOST_PLUGIN_IDS.sideChat) &&
     snapshot?.project &&
     snapshot.session.id === sessionId &&
     snapshot.project.id !== channelAssistantProjectId &&
@@ -295,9 +299,7 @@ export default function Workspace() {
       snapshot={snapshot}
       defaultModel={ready.data?.config.model ?? ''}
       nativeExecution={nativeExecution}
-      planCapability={
-        isPluginEnabled('atelier.plan') && desktop && ready.data?.capabilities.commands === true
-      }
+      planCapability={planEnabled && desktop && ready.data?.capabilities.commands === true}
       onOpenLink={desktop ? handleOpenDesktopLink : undefined}
       focusMessageId={messageId}
       onSent={cache.revalidateSession}
@@ -317,10 +319,10 @@ export default function Workspace() {
           ? panel.openSideChatFromMessage
           : undefined
       }
-      onOpenPlan={isPluginEnabled('atelier.plan') && !gitBusy ? panel.openPlan : undefined}
+      onOpenPlan={planEnabled && !gitBusy ? panel.openPlan : undefined}
       onTrace={nav.openTrace}
       onOpenSchedule={
-        isPluginEnabled('atelier.schedules')
+        isPluginEnabled(HOST_PLUGIN_IDS.schedules)
           ? (taskId) => snapshot?.project && openSchedule(snapshot.project.id, taskId)
           : undefined
       }
@@ -365,8 +367,8 @@ export default function Workspace() {
         rightCollapsed={panel.rightCollapsed}
         railGroups={workbenchPlugins.railGroups}
         resolvedPlugins={workbenchPlugins.plugins}
-        isTicketsEnabled={isPluginEnabled('atelier.tickets')}
-        isGitEnabledForProject={(projectId) => isPluginEnabled('atelier.git', projectId)}
+        isTicketsEnabled={isPluginEnabled(HOST_PLUGIN_IDS.tickets)}
+        isGitEnabledForProject={gitEnabledForProject}
         onSelectView={nav.openView}
         onToggleRightPanel={handleToggleRailRightPanel}
         onRegisterRailToolTrigger={panel.registerRailToolTrigger}
@@ -405,7 +407,7 @@ export default function Workspace() {
                 panelActions={panelActions}
                 activeProject={project}
                 projects={ready.data?.projects ?? []}
-                isGitEnabledForProject={(projectId) => isPluginEnabled('atelier.git', projectId)}
+                isGitEnabledForProject={gitEnabledForProject}
                 sessions={ready.data?.sessions ?? []}
                 canQuoteGit={canQuoteGit}
                 onQuoteGitCode={quoteGitCode}
@@ -443,7 +445,7 @@ export default function Workspace() {
                   connected={connected}
                   canGoBack={canGoBack}
                   gitBusy={gitBusy}
-                  gitEnabled={isPluginEnabled('atelier.git')}
+                  gitEnabled={isPluginEnabled(HOST_PLUGIN_IDS.git)}
                   terminalLoading={panel.terminalLoading}
                   quickActionsOpen={panel.quickActionsOpen}
                   onQuickActionsOpenChange={panel.setQuickActionsOpen}
@@ -483,8 +485,8 @@ export default function Workspace() {
                     selectedRunId={selectedRun?.id}
                     pendingPermissions={pendingPermissions}
                     changesLabel={changesLabel}
-                    schedulesEnabled={isPluginEnabled('atelier.schedules')}
-                    gitEnabled={isPluginEnabled('atelier.git')}
+                    schedulesEnabled={isPluginEnabled(HOST_PLUGIN_IDS.schedules)}
+                    gitEnabled={isPluginEnabled(HOST_PLUGIN_IDS.git)}
                     isWorkbenchAgentDocked={isWorkbenchAgentDocked}
                     upgradePending={upgradeAgent.isPending}
                     onUpgradeAgent={(targetSessionId, revisionId) =>
@@ -535,7 +537,7 @@ export default function Workspace() {
             loading={loading}
             onOpenProjectDraft={nav.openDraft}
             onOpenGit={openGit}
-            isGitEnabledForProject={(projectId) => isPluginEnabled('atelier.git', projectId)}
+            isGitEnabledForProject={gitEnabledForProject}
             onOpenSession={nav.openSession}
             {...sessionManagement}
             notice={notice}

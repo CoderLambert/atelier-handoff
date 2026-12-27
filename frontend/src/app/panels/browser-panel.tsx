@@ -8,13 +8,18 @@ import { Globe } from 'lucide-react';
 import { BrowserPreview } from '../browser/preview';
 import { PanelLayoutButtons } from '@components/panel-layout-buttons';
 import { useUiTranslation } from '@/i18n';
-import type { PanelInstance, PanelViewProps, ProjectPanelTarget } from '@/panel-sdk';
+import {
+  BUILTIN_PANEL_IDS,
+  type PanelInstance,
+  type PanelViewProps,
+  type ProjectPanelTarget,
+} from '@/panel-sdk';
 import { useBrowserPreview } from '@/use-query/browser/use-browser-preview';
 import { usePanelActionHandlers } from '../quick-actions/panel-action-runtime';
 import { DesktopBrowser, useDesktopBrowser } from '../browser/desktop-browser';
 
 export interface BrowserPanelProps extends PanelViewProps<
-  PanelInstance<'atelier.browser', ProjectPanelTarget>
+  PanelInstance<typeof BUILTIN_PANEL_IDS.browser, ProjectPanelTarget>
 > {
   desktop: boolean;
   collapsed: boolean;
@@ -48,7 +53,7 @@ function WebBrowserPreviewPanel({
 }) {
   const { t } = useUiTranslation('workbench');
   const browser = useBrowserPreview(collapsed ? undefined : projectId, true);
-  usePanelActionHandlers('atelier.browser', {
+  usePanelActionHandlers(BUILTIN_PANEL_IDS.browser, {
     projectId,
     ready: true,
     handlers: {

@@ -5,6 +5,7 @@
  */
 import { useEffect, type RefObject } from 'react';
 import { resolveEnabledWorkspaceFallbackPath, type PluginManifest } from '@shared/plugins';
+import { HOST_PLUGIN_IDS } from '../panels/registry';
 
 export function resolveWorkspaceActiveProjectId(input: {
   snapshotProjectId?: string | null;
@@ -74,15 +75,15 @@ export function usePluginFallbackGuard({
       mainRef.current?.focus({ preventScroll: true });
     }
     let closedPanel = false;
-    if (hasGitBoard && !isPluginEnabled('atelier.git', gitProjectId)) {
+    if (hasGitBoard && !isPluginEnabled(HOST_PLUGIN_IDS.git, gitProjectId)) {
       clearGit();
       closedPanel = true;
     }
-    if (scheduleProjectId && !isPluginEnabled('atelier.schedules', scheduleProjectId)) {
+    if (scheduleProjectId && !isPluginEnabled(HOST_PLUGIN_IDS.schedules, scheduleProjectId)) {
       clearSchedule();
       closedPanel = true;
     }
-    if (hasPlanPanel && !isPluginEnabled('atelier.plan')) {
+    if (hasPlanPanel && !isPluginEnabled(HOST_PLUGIN_IDS.plan)) {
       clearPlan();
       closedPanel = true;
     }

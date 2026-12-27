@@ -12,7 +12,12 @@ import type { Session } from '@shared/types';
 import { defaultNewSessionDraft, newSessionDraftId, readDraft, updateDraft } from '../drafts';
 import { actions, store } from '../store';
 import type { GitPanelFileTarget } from '../panels/git-board-request';
-import { getPanelPluginId, panelRequiresOpenedProject } from '../panels/registry';
+import {
+  BUILTIN_PANEL_IDS,
+  getPanelBottomKey,
+  getPanelPluginId,
+  panelRequiresOpenedProject,
+} from '../panels/registry';
 import type { ResolvedWorkbenchPlugin } from '../plugins';
 import { builtinTerminalSlotContext } from '../plugins/builtin-terminal-adapter';
 import { workbenchTerminalRunBus } from '../plugins/host-sdk/terminal-run-bus';
@@ -84,7 +89,7 @@ export function useWorkbenchPluginBridge(options: UseWorkbenchPluginBridgeOption
         if (status.availability === 'unavailable') {
           return { ok: false, reason: 'module-unavailable' };
         }
-        if (panelId === 'atelier.plan') {
+        if (panelId === BUILTIN_PANEL_IDS.plan) {
           return {
             ok: false,
             reason: 'invalid-target',
@@ -92,14 +97,14 @@ export function useWorkbenchPluginBridge(options: UseWorkbenchPluginBridgeOption
           };
         }
         if (
-          (panelId === 'atelier.terminal' ||
-            panelId === 'atelier.browser' ||
-            panelId === 'atelier.side-chat') &&
+          (panelId === BUILTIN_PANEL_IDS.terminal ||
+            panelId === BUILTIN_PANEL_IDS.browser ||
+            panelId === BUILTIN_PANEL_IDS.sideChat) &&
           !optionsRef.current.sessionId
         ) {
           return { ok: false, reason: 'no-active-session' };
         }
-        if (panelId === 'atelier.schedule' && !optionsRef.current.activeProjectId) {
+        if (panelId === BUILTIN_PANEL_IDS.schedule && !optionsRef.current.activeProjectId) {
           return { ok: false, reason: 'no-active-project' };
         }
         if (optionsRef.current.gitBusy) {
@@ -238,7 +243,7 @@ export function useWorkbenchPluginBridge(options: UseWorkbenchPluginBridgeOption
             message: 'Command must be a non-empty single-line string.',
           };
         }
-        const status = provider.getModuleStatus('atelier.terminal');
+        const status = provider.getModuleStatus(BUILTIN_PANEL_IDS.terminal);
         if (!status.enabled) {
           return { ok: false, reason: 'module-disabled' };
         }
@@ -262,10 +267,13 @@ export function useWorkbenchPluginBridge(options: UseWorkbenchPluginBridgeOption
         }
         if (inWorkbench) {
           // Focus the workbench bottom terminal slot instead of opening the hidden chat dock panel.
-          workbenchNavigationStore.setActiveBottomPanelKey('atelier.terminal:terminal');
+          const bottomKey = getPanelBottomKey(BUILTIN_PANEL_IDS.terminal);
+          if (bottomKey) {
+            workbenchNavigationStore.setActiveBottomPanelKey(bottomKey);
+          }
         } else {
           // Skip auto-launching a default unnamed shell so the plugin-owned tab is the sole launch.
-          optionsRef.current.openPanel('atelier.terminal', {
+          optionsRef.current.openPanel(BUILTIN_PANEL_IDS.terminal, {
             focus: request.focus !== false,
             skipAutoLaunch: true,
           });
@@ -287,7 +295,7 @@ export function useWorkbenchPluginBridge(options: UseWorkbenchPluginBridgeOption
       },
 
       openFilePreview: async (request) => {
-        const status = provider.getModuleStatus('atelier.git');
+        const status = provider.getModuleStatus(BUILTIN_PANEL_IDS.git);
         if (!status.enabled) return { ok: false, reason: 'module-disabled' };
         if (status.availability === 'unavailable') {
           return { ok: false, reason: 'module-unavailable' };
@@ -298,7 +306,7 @@ export function useWorkbenchPluginBridge(options: UseWorkbenchPluginBridgeOption
         if (optionsRef.current.gitBusy) {
           return { ok: false, reason: 'busy', message: 'Workspace panel is currently busy.' };
         }
-        const opened = optionsRef.current.openPanel('atelier.git', {
+        const opened = optionsRef.current.openPanel(BUILTIN_PANEL_IDS.git, {
           focus: true,
           fileTarget: {
             path: request.path,
@@ -316,7 +324,7 @@ export function useWorkbenchPluginBridge(options: UseWorkbenchPluginBridgeOption
       },
 
       openGitPanel: async (request) => {
-        const status = provider.getModuleStatus('atelier.git');
+        const status = provider.getModuleStatus(BUILTIN_PANEL_IDS.git);
         if (!status.enabled) return { ok: false, reason: 'module-disabled' };
         if (status.availability === 'unavailable') {
           return { ok: false, reason: 'module-unavailable' };
@@ -327,7 +335,7 @@ export function useWorkbenchPluginBridge(options: UseWorkbenchPluginBridgeOption
         if (optionsRef.current.gitBusy) {
           return { ok: false, reason: 'busy', message: 'Workspace panel is currently busy.' };
         }
-        const opened = optionsRef.current.openPanel('atelier.git', {
+        const opened = optionsRef.current.openPanel(BUILTIN_PANEL_IDS.git, {
           focus: true,
           ...(request.tab ? { tab: request.tab } : {}),
         });
@@ -341,7 +349,7 @@ export function useWorkbenchPluginBridge(options: UseWorkbenchPluginBridgeOption
       },
 
       openGitDiff: async (request) => {
-        const status = provider.getModuleStatus('atelier.git');
+        const status = provider.getModuleStatus(BUILTIN_PANEL_IDS.git);
         if (!status.enabled) return { ok: false, reason: 'module-disabled' };
         if (status.availability === 'unavailable') {
           return { ok: false, reason: 'module-unavailable' };
@@ -352,7 +360,7 @@ export function useWorkbenchPluginBridge(options: UseWorkbenchPluginBridgeOption
         if (optionsRef.current.gitBusy) {
           return { ok: false, reason: 'busy', message: 'Workspace panel is currently busy.' };
         }
-        const opened = optionsRef.current.openPanel('atelier.git', {
+        const opened = optionsRef.current.openPanel(BUILTIN_PANEL_IDS.git, {
           focus: true,
           tab: request.ref ? 'history' : 'files',
           ...(request.path
@@ -376,7 +384,7 @@ export function useWorkbenchPluginBridge(options: UseWorkbenchPluginBridgeOption
       },
 
       openBrowserUrl: async (request) => {
-        const status = provider.getModuleStatus('atelier.browser');
+        const status = provider.getModuleStatus(BUILTIN_PANEL_IDS.browser);
         if (!status.enabled) return { ok: false, reason: 'module-disabled' };
         if (status.availability === 'unavailable') {
           return { ok: false, reason: 'module-unavailable' };

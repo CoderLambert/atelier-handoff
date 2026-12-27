@@ -9,7 +9,7 @@ import type { Project } from '@shared/types';
 import { buildPanelIntentPayload } from '../quick-actions/panel-action-runtime';
 import { actions, useAppDispatch, useWorkspace, type View } from '../store';
 import type { GitPanelFileTarget } from './git-board-request';
-import { getPanelPluginId } from './registry';
+import { BUILTIN_PANEL_IDS, getPanelPluginId, HOST_PLUGIN_IDS } from './registry';
 
 export function useWorkspacePanelIntent({
   sessionId,
@@ -47,7 +47,7 @@ export function useWorkspacePanelIntent({
     if (target.kind === 'view') {
       if (
         target.view === 'schedules' &&
-        !pluginEnabled('atelier.schedules', pending.projectId ?? currentProject?.id)
+        !pluginEnabled(HOST_PLUGIN_IDS.schedules, pending.projectId ?? currentProject?.id)
       ) {
         return;
       }
@@ -68,7 +68,8 @@ export function useWorkspacePanelIntent({
       skipAutoLaunch: Boolean(target.panelAction),
     });
     const resolvedProjectId = opened.projectId ?? forcedProject?.id ?? currentProject?.id;
-    const canDispatchIntent = target.panelId !== 'atelier.schedule' || Boolean(resolvedProjectId);
+    const canDispatchIntent =
+      target.panelId !== BUILTIN_PANEL_IDS.schedule || Boolean(resolvedProjectId);
     const intentPayload = canDispatchIntent
       ? buildPanelIntentPayload(target.panelId, target.panelAction, {
           projectId: resolvedProjectId,

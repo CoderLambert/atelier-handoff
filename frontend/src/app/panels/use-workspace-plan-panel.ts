@@ -8,9 +8,10 @@ import { activeStatuses } from '@shared/types';
 import type { Snapshot } from '@/api/types';
 import type { PanelInstance, SessionPanelTarget } from '@/panel-sdk';
 import { planPreviewIdentity, type OpenPlanPreview } from '@features/chat';
+import { BUILTIN_PANEL_IDS } from './registry';
 
 export interface PlanPanelRequest {
-  instance: PanelInstance<'atelier.plan', SessionPanelTarget>;
+  instance: PanelInstance<typeof BUILTIN_PANEL_IDS.plan, SessionPanelTarget>;
   runId: string;
   revision: string;
   automatic: boolean;
@@ -61,7 +62,7 @@ export function useWorkspacePlanPanel({
   const showPlan = useCallback(
     (target: Parameters<OpenPlanPreview>[0], trigger?: HTMLButtonElement) => {
       if (
-        !pluginEnabled('atelier.plan') ||
+        !pluginEnabled(BUILTIN_PANEL_IDS.plan) ||
         busyRef.current ||
         target.sessionId !== sessionId ||
         !planProjectId
@@ -76,7 +77,7 @@ export function useWorkspacePlanPanel({
       setPlanRequest({
         instance: {
           instanceId,
-          panelId: 'atelier.plan',
+          panelId: BUILTIN_PANEL_IDS.plan,
           target: { scope: 'session', sessionId, projectId: planProjectId },
         },
         runId: target.runId,
