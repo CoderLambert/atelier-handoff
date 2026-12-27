@@ -1,7 +1,7 @@
 /**
  * @file 验证基于 diff 包的变更行区间计算与 AST 命中增量过滤器。
- * @implementation 覆盖新增行命中、旧行老债/删除行/重复片段隔离、新建文件全量命中与非 error 级别过滤。
- * @updated 2026-12-27T09:14:00-08:00
+ * @implementation 覆盖新增行命中、旧行老债/删除行/重复片段/CRLF 换行切换/尾部换行隔离、跨行匹配交集、空文件截断、新建文件全量命中与非 error 级别过滤。
+ * @updated 2026-12-27T09:28:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -84,4 +84,30 @@ test('new file (beforeText === undefined) treats entire file as changed and filt
   );
   assert.equal(filtered.length, 1);
   assert.equal(filtered[0]?.ruleId, 'no-debugger-statement');
+});
+
+test('CRLF/LF line-ending flips, missing trailing newline appends, empty truncation, and multi-line overlap behave cleanly', () => {
+  assert.deepEqual(
+    computeChangedLineSpans('debugger;\r\nconst a = 1;\r\n', 'debugger;\nconst a = 1;\n'),
+    [],
+  );
+  assert.deepEqual(
+    computeChangedLineSpans('debugger;\nconst a = 1;\n', 'debugger;\r\nconst a = 1;\r\n'),
+    [],
+  );
+  assert.deepEqual(computeChangedLineSpans('debugger;', 'debugger;\nconst b = 2;'), [
+    { startLine: 2, endLine: 2 },
+  ]);
+  assert.deepEqual(computeChangedLineSpans('debugger;\n', ''), []);
+
+  // Multi-line match spanning unchanged line 2 into changed line 3 must be included.
+  const overlapping = filterMatchesByChangedSpans(
+    [
+      makeMatch(2, 3, 'error', 'no-dynamic-code-eval'),
+      makeMatch(4, 5, 'error', 'no-debugger-statement'),
+    ],
+    [{ startLine: 3, endLine: 3 }],
+  );
+  assert.equal(overlapping.length, 1);
+  assert.equal(overlapping[0]?.ruleId, 'no-dynamic-code-eval');
 });

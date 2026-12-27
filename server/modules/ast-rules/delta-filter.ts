@@ -1,7 +1,7 @@
 /**
  * @file 基于 diff 包计算写前后变更行区间，并按增量区间过滤 AST error 命中项。
- * @implementation 复用成熟库 diff 的 Myers diffLines 算法，确保旧行老债、纯删除与重复片段不产生误报。
- * @updated 2026-12-27T09:16:00-08:00
+ * @implementation 复用成熟库 diff 的 Myers diffLines 算法（忽略 CRLF 差异与尾部换行扰动），确保旧行老债、纯删除与重复片段不产生误报。
+ * @updated 2026-12-27T09:29:00-08:00
  */
 import { diffLines } from 'diff';
 import type { AstScanMatch } from '#shared/ast-rules/types.js';
@@ -9,6 +9,11 @@ import type { AstScanMatch } from '#shared/ast-rules/types.js';
 export interface ChangedLineSpan {
   readonly startLine: number;
   readonly endLine: number;
+}
+
+function normalizeTrailingNewline(text: string): string {
+  if (!text) return '';
+  return text.endsWith('\n') ? text : `${text}\n`;
 }
 
 function countPartLines(value: string): number {
@@ -39,7 +44,11 @@ export function computeChangedLineSpans(
   afterText: string,
 ): ChangedLineSpan[] {
   if (!afterText) return [];
-  const parts = diffLines(beforeText ?? '', afterText);
+  const parts = diffLines(
+    normalizeTrailingNewline(beforeText ?? ''),
+    normalizeTrailingNewline(afterText),
+    { stripTrailingCr: true },
+  );
   const spans: ChangedLineSpan[] = [];
   let currentAfterLine = 1;
 

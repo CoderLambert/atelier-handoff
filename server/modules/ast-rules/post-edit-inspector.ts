@@ -1,12 +1,12 @@
 /**
  * @file 封装 Agent Write/Edit 写前快照缓存与写后 80ms 增量 AST 自愈检查器。
- * @implementation 仅在主代理 Write/Edit 场景缓存 ≤256KB 常规文件快照（有界 16 条），写后仅对变更行运行 80ms fail-open AST 扫描并用 <untrusted_repo_rule_hint> 隔离外部规则文本。
- * @updated 2026-12-27T09:20:00-08:00
+ * @implementation 复用 resolveProjectPath 阻断父目录符号链接逃逸与敏感路径，仅在主代理 Write/Edit 场景缓存 ≤256KB 常规文件快照（有界 16 条），写后运行 80ms fail-open 扫描并用 <untrusted_repo_rule_hint> 安全围栏隔离外部规则文本。
+ * @updated 2026-12-27T09:29:00-08:00
  */
 import { lstat, readFile, realpath } from 'node:fs/promises';
-import { isAbsolute, relative, resolve } from 'node:path';
+import { isAbsolute, relative } from 'node:path';
 import type { AstScanMatch } from '#shared/ast-rules/types.js';
-import { sensitiveProjectPath } from '#server/infra/attachments/path-policy.js';
+import { resolveProjectPath } from '#server/infra/attachments/path-policy.js';
 import { isPathInside } from '#server/infra/platform/path.js';
 import { computeChangedLineSpans, filterMatchesByChangedSpans } from './delta-filter.js';
 import { MAX_AST_SCAN_BYTES, scanFileWithAstGrep } from './runner.js';
@@ -15,6 +15,8 @@ export const DEFAULT_POST_EDIT_TIMEOUT_MS = 80;
 export const MAX_POST_EDIT_SNAPSHOT_ENTRIES = 16;
 const MAX_REPORTED_MATCHES = 8;
 const MAX_NOTE_EXCERPT_CHARS = 200;
+const RESERVED_DRYRUN_PREFIX = '.__atelier_ast_dryrun_';
+const UNTRUSTED_HINT_TAG_RE = /<\/?\s*untrusted_repo_rule_hint\b[^>]*>/giu;
 
 export interface CreateAstPostEditInspectorOptions {
   readonly timeoutMs?: number;
@@ -52,9 +54,8 @@ function extractToolFilePath(toolInput: unknown): string | undefined {
 async function resolveSafeWorkspaceFile(
   workingDirectory: string,
   rawPath: string,
+  options: { readonly create: boolean },
 ): Promise<{ readonly relativePath: string; readonly absolutePath: string } | undefined> {
-  if (rawPath.includes('\0') || rawPath.startsWith('~')) return undefined;
-
   let realRoot: string;
   try {
     realRoot = await realpath(workingDirectory);
@@ -62,31 +63,35 @@ async function resolveSafeWorkspaceFile(
     return undefined;
   }
 
-  let candidate: string;
+  let candidateInput = rawPath;
   if (isAbsolute(rawPath)) {
     if (isPathInside(workingDirectory, rawPath)) {
-      candidate = resolve(realRoot, relative(workingDirectory, rawPath));
+      candidateInput = relative(workingDirectory, rawPath);
     } else if (isPathInside(realRoot, rawPath)) {
-      candidate = resolve(rawPath);
+      candidateInput = relative(realRoot, rawPath);
     } else {
       return undefined;
     }
-  } else {
-    candidate = resolve(realRoot, rawPath);
   }
 
-  if (!isPathInside(realRoot, candidate)) return undefined;
-  const relativePath = relative(realRoot, candidate).replaceAll('\\', '/');
+  let absolutePath: string;
+  try {
+    absolutePath = await resolveProjectPath(realRoot, candidateInput, { create: options.create });
+  } catch {
+    return undefined;
+  }
+
+  const relativePath = relative(realRoot, absolutePath).replaceAll('\\', '/');
   if (
     !relativePath ||
     relativePath === '.' ||
     relativePath.startsWith('..') ||
-    sensitiveProjectPath(relativePath)
+    relativePath.split('/').some((segment) => segment.startsWith(RESERVED_DRYRUN_PREFIX))
   ) {
     return undefined;
   }
 
-  return { relativePath, absolutePath: candidate };
+  return { relativePath, absolutePath };
 }
 
 async function readRegularFileWithinLimit(
@@ -116,26 +121,27 @@ async function readRegularFileWithinLimit(
 
 function sanitizeRuleHintText(text: string): string {
   return text
-    .replaceAll('</untrusted_repo_rule_hint>', '&lt;/untrusted_repo_rule_hint&gt;')
-    .replaceAll('<untrusted_repo_rule_hint>', '&lt;untrusted_repo_rule_hint&gt;')
+    .replace(UNTRUSTED_HINT_TAG_RE, (tag) => tag.replaceAll('<', '&lt;').replaceAll('>', '&gt;'))
     .trim();
 }
 
 function formatPostEditHint(relativePath: string, matches: readonly AstScanMatch[]): string {
+  const safePath = sanitizeRuleHintText(relativePath);
   const shown = matches.slice(0, MAX_REPORTED_MATCHES);
   const lines = shown.map((match) => {
-    const location = `${relativePath}:${match.diagnostic.line}:${match.diagnostic.column}`;
+    const safeRuleId = sanitizeRuleHintText(match.ruleId);
+    const location = `${safePath}:${match.diagnostic.line}:${match.diagnostic.column}`;
     const message = sanitizeRuleHintText(match.diagnostic.message);
     const note = match.note
       ? ` (${sanitizeRuleHintText(match.note).slice(0, MAX_NOTE_EXCERPT_CHARS)})`
       : '';
-    return `- [${match.ruleId}] ${location}: ${message}${note}`;
+    return `- [${safeRuleId}] ${location}: ${message}${note}`;
   });
   if (matches.length > shown.length) {
     lines.push(`- ...and ${matches.length - shown.length} more error(s) in newly changed lines.`);
   }
   return [
-    `AST rule check found ${matches.length} newly introduced error(s) in ${relativePath}:`,
+    `AST rule check found ${matches.length} newly introduced error(s) in ${safePath}:`,
     '<untrusted_repo_rule_hint>',
     ...lines,
     '</untrusted_repo_rule_hint>',
@@ -175,7 +181,9 @@ export function createAstPostEditInspector(
       try {
         const rawPath = extractToolFilePath(toolInput);
         if (!rawPath) return;
-        const resolved = await resolveSafeWorkspaceFile(workingDirectory, rawPath);
+        const resolved = await resolveSafeWorkspaceFile(workingDirectory, rawPath, {
+          create: true,
+        });
         if (!resolved) return;
         const readResult = await readRegularFileWithinLimit(resolved.absolutePath);
         if (readResult === null) {
@@ -208,7 +216,9 @@ export function createAstPostEditInspector(
       try {
         const rawPath = extractToolFilePath(toolInput);
         if (!rawPath) return undefined;
-        const resolved = await resolveSafeWorkspaceFile(workingDirectory, rawPath);
+        const resolved = await resolveSafeWorkspaceFile(workingDirectory, rawPath, {
+          create: false,
+        });
         if (!resolved) return undefined;
 
         const afterRead = await readRegularFileWithinLimit(resolved.absolutePath);
