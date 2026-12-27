@@ -1,47 +1,16 @@
 /**
  * @file 渲染 Code Explorer IDE 侧边栏文件树与置顶列表，支持文件/目录 CRUD、右键菜单、键盘导航与实时诊断/Git 状态角标。
  * @implementation 遵循 DESIGN.md Operate 模式与 WAI-ARIA tree/tablist 规范，通过受控行内编辑与 Portal 弹层实现零原生弹窗 CRUD，并同步多标签与置顶状态。
- * @updated 2026-12-26
+ * @updated 2026-12-27T02:40:00-06:00
  */
-import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import {
-  ChevronsDownUp,
-  Crosshair,
-  FilePlus2,
-  FolderPlus,
-  RefreshCw,
-  Search,
-  X,
-} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { aggregateDiagnosticsByTreePath } from './diagnostics-tree-counts';
-import { usePluginI18n } from './i18n';
-import { OutlinePanel } from './OutlinePanel';
-import { TimelinePanel } from './TimelinePanel';
-import {
-  flattenVisibleTree,
-  getAncestorDirs,
-  normalizeTreePath,
-  resolveTreeKeyAction,
-} from './file-tree-navigation';
-import {
-  canPasteIntoTarget,
-  resolvePasteDestinationDir,
-  type FileTreeClipboardEntry,
-} from './file-tree-context-actions';
-import {
-  PLUGIN_ID,
-  type DirEntry,
-  type GitStatusFile,
-  type GitStatusResponse,
-  type ListDirResponse,
-} from './types';
+import { type FileTreeClipboardEntry } from './file-tree-context-actions';
+import { flattenVisibleTree, getAncestorDirs, normalizeTreePath } from './file-tree-navigation';
 import { FileTreeCompareModal } from './file-tree/FileTreeCompareModal';
-import { useFileTreeClipboard } from './file-tree/useFileTreeClipboard';
-import { useFileTreeContextActions } from './file-tree/useFileTreeContextActions';
-import { useFileTreeCrud } from './file-tree/useFileTreeCrud';
 import { FileTreeConfirmDialog } from './file-tree/FileTreeConfirmDialog';
 import { FileTreeContextMenu } from './file-tree/FileTreeContextMenu';
+import { FileTreeHeader } from './file-tree/FileTreeHeader';
 import { FileTreeList } from './file-tree/FileTreeList';
 import { PinnedFilesList } from './file-tree/PinnedFilesList';
 import {
@@ -52,16 +21,22 @@ import {
   type PendingConfirmState,
   type SidebarTab,
 } from './file-tree/types';
+import { useFileTreeClipboard } from './file-tree/useFileTreeClipboard';
+import { useFileTreeContextActions } from './file-tree/useFileTreeContextActions';
+import { useFileTreeContextMenuState } from './file-tree/useFileTreeContextMenuState';
+import { useFileTreeCrud } from './file-tree/useFileTreeCrud';
+import { useFileTreeData } from './file-tree/useFileTreeData';
+import { useFileTreeKeyboard } from './file-tree/useFileTreeKeyboard';
+import { usePluginI18n } from './i18n';
+import { OutlinePanel } from './OutlinePanel';
+import { TimelinePanel } from './TimelinePanel';
+import { PLUGIN_ID, type GitStatusFile } from './types';
 
 export type { FileTreeSidebarProps } from './file-tree/types';
 
 export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProps) {
   const [tab, setTab] = useState<SidebarTab>('files');
   const [filter, setFilter] = useState('');
-  const [dirCache, setDirCache] = useState<Record<string, readonly DirEntry[]>>({});
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set(['']));
-  const [loadingDirs, setLoadingDirs] = useState<Set<string>>(() => new Set());
-  const [gitFiles, setGitFiles] = useState<readonly GitStatusFile[]>([]);
   const [focusedPath, setFocusedPath] = useState<string | null>(null);
   const [inlineEdit, setInlineEdit] = useState<InlineEditState | null>(null);
   const [inlineDraft, setInlineDraft] = useState('');
@@ -75,12 +50,22 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirmState | null>(null);
   const [confirmError, setConfirmError] = useState('');
   const [mutating, setMutating] = useState(false);
-  const [error, setError] = useState('');
   const [outlineFocusSeq, setOutlineFocusSeq] = useState(0);
+
   const selectionAnchorRef = useRef<string | null>(null);
   const dragPathsRef = useRef<readonly string[]>([]);
   const compareReqSeqRef = useRef(0);
   const compareCloseBtnRef = useRef<HTMLButtonElement | null>(null);
+  const rowRefs = useRef<Map<string, HTMLElement>>(new Map());
+  const tabRefs = useRef<Record<SidebarTab, HTMLButtonElement | null>>({
+    files: null,
+    pinned: null,
+  });
+  const inlineInputRef = useRef<HTMLInputElement | null>(null);
+  const contextMenuRef = useRef<HTMLDivElement | null>(null);
+  const confirmDialogRef = useRef<HTMLDivElement | null>(null);
+  const confirmCancelRef = useRef<HTMLButtonElement | null>(null);
+  const lastTriggerPathRef = useRef<string | null>(null);
 
   useEffect(() => {
     return actions.subscribeFocusOutline(() => {
@@ -111,22 +96,38 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
   );
   const activeFilePath = editorTabs.state.activePath;
 
-  const rowRefs = useRef<Map<string, HTMLElement>>(new Map());
-  const tabRefs = useRef<Record<SidebarTab, HTMLButtonElement | null>>({
-    files: null,
-    pinned: null,
-  });
-  const inlineInputRef = useRef<HTMLInputElement | null>(null);
-  const contextMenuRef = useRef<HTMLDivElement | null>(null);
-  const confirmDialogRef = useRef<HTMLDivElement | null>(null);
-  const confirmCancelRef = useRef<HTMLButtonElement | null>(null);
-  const lastTriggerPathRef = useRef<string | null>(null);
-  const refreshGenRef = useRef(0);
-  const dirCacheRef = useRef<Record<string, readonly DirEntry[]>>(dirCache);
-  dirCacheRef.current = dirCache;
+  const onResetOverlays = useCallback(() => {
+    setInlineEdit(null);
+    setContextMenu(null);
+    setPendingConfirm(null);
+    setConfirmError('');
+    setMutating(false);
+  }, []);
+  const onResetFocus = useCallback(() => setFocusedPath(null), []);
+  const onCloseContextMenu = useCallback(() => setContextMenu(null), []);
+
+  const {
+    dirCache,
+    setDirCache,
+    dirCacheRef,
+    expanded,
+    setExpanded,
+    loadingDirs,
+    gitFiles,
+    error,
+    refreshGenRef,
+    fetchDir,
+    refreshGit,
+    refreshAll,
+    toggleFolder,
+    expandFolder,
+    collapseFolder,
+    handleCollapseSubfolders,
+    handleRefreshFolder,
+    handleCollapseAll,
+  } = useFileTreeData({ projectId, sdk, onResetOverlays, onResetFocus, onCloseContextMenu });
 
   const treeDiagnostics = useMemo(() => aggregateDiagnosticsByTreePath(diagnostics), [diagnostics]);
-
   const gitMap = useMemo(() => {
     const map = new Map<string, GitStatusFile>();
     for (const f of gitFiles) {
@@ -134,7 +135,6 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
     }
     return map;
   }, [gitFiles]);
-
   const dirtyDirs = useMemo(() => {
     const set = new Set<string>();
     for (const f of gitFiles) {
@@ -145,17 +145,13 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
     }
     return set;
   }, [gitFiles]);
-
   const visibleNodes = useMemo(
     () => flattenVisibleTree(dirCache, expanded, filter),
     [dirCache, expanded, filter],
   );
-
   const visibleNodeByPath = useMemo(() => {
     const map = new Map<string, (typeof visibleNodes)[number]>();
-    for (const node of visibleNodes) {
-      map.set(node.path, node);
-    }
+    for (const node of visibleNodes) map.set(node.path, node);
     return map;
   }, [visibleNodes]);
 
@@ -170,90 +166,6 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
       }
     });
   }, []);
-
-  const fetchDir = useCallback(
-    async (dirPath: string): Promise<readonly DirEntry[]> => {
-      const gen = refreshGenRef.current;
-      setLoadingDirs((prev) => new Set(prev).add(dirPath));
-      try {
-        const res = await sdk.worker.call<ListDirResponse>(
-          'fs.listDir',
-          { dir: dirPath },
-          { projectId },
-        );
-        if (refreshGenRef.current !== gen) return [];
-        const entries = Array.isArray(res?.entries) ? res.entries : [];
-        setDirCache((prev) => ({ ...prev, [dirPath]: entries }));
-        setError('');
-        return entries;
-      } catch (err) {
-        if (refreshGenRef.current === gen) {
-          setError(err instanceof Error ? err.message : String(err));
-        }
-        return [];
-      } finally {
-        if (refreshGenRef.current === gen) {
-          setLoadingDirs((prev) => {
-            const next = new Set(prev);
-            next.delete(dirPath);
-            return next;
-          });
-        }
-      }
-    },
-    [projectId, sdk],
-  );
-
-  const refreshGit = useCallback(async () => {
-    const gen = refreshGenRef.current;
-    try {
-      const status = await sdk.worker.call<GitStatusResponse>('git.status', {}, { projectId });
-      if (refreshGenRef.current !== gen) return;
-      setGitFiles(Array.isArray(status?.files) ? status.files : []);
-    } catch {
-      if (refreshGenRef.current === gen) {
-        setGitFiles([]);
-      }
-    }
-  }, [projectId, sdk]);
-
-  const refreshAll = useCallback(() => {
-    refreshGenRef.current += 1;
-    setDirCache({});
-    setGitFiles([]);
-    setError('');
-    setLoadingDirs(new Set());
-    setExpanded(new Set(['']));
-    setInlineEdit(null);
-    setContextMenu(null);
-    setPendingConfirm(null);
-    setConfirmError('');
-    setMutating(false);
-    void fetchDir('');
-    void refreshGit();
-  }, [fetchDir, refreshGit]);
-
-  useEffect(() => {
-    refreshAll();
-    let unsubEvent: (() => void) | null = null;
-    let alive = true;
-    void sdk.worker
-      .onEvent(
-        (evt) => {
-          if (evt?.event === 'run.completed') void refreshGit();
-        },
-        { projectId },
-      )
-      .then((fn) => {
-        if (alive) unsubEvent = fn;
-        else fn?.();
-      })
-      .catch(() => undefined);
-    return () => {
-      alive = false;
-      unsubEvent?.();
-    };
-  }, [projectId, refreshAll, refreshGit, sdk]);
 
   useEffect(() => {
     if (!inlineEdit) return;
@@ -274,138 +186,20 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
 
   useEffect(() => {
     if (!pendingConfirm) return;
-    requestAnimationFrame(() => {
-      confirmCancelRef.current?.focus();
-    });
+    requestAnimationFrame(() => confirmCancelRef.current?.focus());
   }, [pendingConfirm]);
 
-  useLayoutEffect(() => {
-    if (!contextMenu || !contextMenuRef.current || typeof window === 'undefined') return;
-    const el = contextMenuRef.current;
-    el.style.maxHeight = `${Math.max(120, window.innerHeight - 16)}px`;
-    const rect = el.getBoundingClientRect();
-    const maxX = Math.max(8, window.innerWidth - rect.width - 8);
-    const maxY = Math.max(8, window.innerHeight - rect.height - 8);
-    const clampedX = Math.max(8, Math.min(contextMenu.x, maxX));
-    const clampedY = Math.max(8, Math.min(contextMenu.y, maxY));
-    el.style.left = `${clampedX}px`;
-    el.style.top = `${clampedY}px`;
-  }, [contextMenu]);
-
-  useEffect(() => {
-    if (!contextMenu) return;
-    const rafId = window.requestAnimationFrame(() => {
-      const firstItem =
-        contextMenuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]');
-      firstItem?.focus({ preventScroll: true });
-    });
-    const closeMenu = (restoreFocus: boolean) => {
-      setContextMenu(null);
-      if (restoreFocus && lastTriggerPathRef.current) {
-        focusTreeRow(lastTriggerPathRef.current);
-      }
-    };
-    const onPointerDown = (event: MouseEvent) => {
-      if (contextMenuRef.current && !contextMenuRef.current.contains(event.target as Node)) {
-        closeMenu(false);
-      }
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.stopPropagation();
-        closeMenu(true);
-        return;
-      }
-      if (
-        event.key === 'ArrowDown' ||
-        event.key === 'ArrowUp' ||
-        event.key === 'Home' ||
-        event.key === 'End'
-      ) {
-        const items = Array.from(
-          contextMenuRef.current?.querySelectorAll<HTMLButtonElement>(
-            '[role="menuitem"]:not([disabled])',
-          ) ?? [],
-        );
-        if (items.length === 0) return;
-        event.preventDefault();
-        event.stopPropagation();
-        const activeIdx = items.indexOf(document.activeElement as HTMLButtonElement);
-        let nextIdx = 0;
-        if (event.key === 'Home') nextIdx = 0;
-        else if (event.key === 'End') nextIdx = items.length - 1;
-        else if (event.key === 'ArrowDown')
-          nextIdx = activeIdx < 0 ? 0 : (activeIdx + 1) % items.length;
-        else nextIdx = activeIdx <= 0 ? items.length - 1 : activeIdx - 1;
-        items[nextIdx]?.focus({ preventScroll: true });
-      }
-    };
-    const onViewportChange = () => closeMenu(false);
-    const onScroll = (event: Event) => {
-      const target = event.target;
-      // Ignore scrolling inside the context menu itself (e.g. when viewport-clamped near bottom)
-      if (target instanceof Node && contextMenuRef.current?.contains(target)) return;
-      // Ignore unrelated scrollable panes (e.g. streaming Agent chat sidebar)
-      if (target instanceof HTMLElement && contextMenu.targetPath) {
-        const rowEl = rowRefs.current.get(contextMenu.targetPath);
-        if (rowEl && !target.contains(rowEl)) return;
-      }
-      closeMenu(false);
-    };
-    document.addEventListener('mousedown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    window.addEventListener('resize', onViewportChange);
-    window.addEventListener('scroll', onScroll, true);
-    return () => {
-      window.cancelAnimationFrame(rafId);
-      document.removeEventListener('mousedown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('resize', onViewportChange);
-      window.removeEventListener('scroll', onScroll, true);
-    };
-  }, [contextMenu, focusTreeRow]);
-
-  const toggleFolder = useCallback(
-    (dirPath: string) => {
-      setExpanded((prev) => {
-        const next = new Set(prev);
-        if (next.has(dirPath)) {
-          next.delete(dirPath);
-        } else {
-          next.add(dirPath);
-          if (!dirCacheRef.current[dirPath]) {
-            void fetchDir(dirPath);
-          }
-        }
-        return next;
-      });
-    },
-    [fetchDir],
-  );
-
-  const expandFolder = useCallback(
-    async (dirPath: string) => {
-      setExpanded((prev) => {
-        if (prev.has(dirPath)) return prev;
-        const next = new Set(prev);
-        next.add(dirPath);
-        return next;
-      });
-      if (!dirCacheRef.current[dirPath]) {
-        await fetchDir(dirPath);
-      }
-    },
-    [fetchDir],
-  );
-
-  const collapseFolder = useCallback((dirPath: string) => {
-    setExpanded((prev) => {
-      if (!prev.has(dirPath)) return prev;
-      const next = new Set(prev);
-      next.delete(dirPath);
-      return next;
-    });
-  }, []);
+  const { openContextMenu } = useFileTreeContextMenuState({
+    contextMenu,
+    setContextMenu,
+    contextMenuRef,
+    rowRefs,
+    lastTriggerPathRef,
+    selectionAnchorRef,
+    setFocusedPath,
+    setSelectedPaths,
+    focusTreeRow,
+  });
 
   const {
     startInlineCreate,
@@ -455,9 +249,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
       setFilter('');
       const ancestors = getAncestorDirs(clean);
       for (const dir of ancestors) {
-        if (!dirCacheRef.current[dir]) {
-          await fetchDir(dir);
-        }
+        if (!dirCacheRef.current[dir]) await fetchDir(dir);
       }
       setExpanded((prev) => {
         const next = new Set(prev);
@@ -468,7 +260,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
       selectionAnchorRef.current = clean;
       focusTreeRow(clean);
     },
-    [fetchDir, focusTreeRow],
+    [dirCacheRef, fetchDir, focusTreeRow, setExpanded],
   );
 
   const handleRevealActiveFile = useCallback(async () => {
@@ -477,9 +269,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
   }, [activeFilePath, revealPathInTree]);
 
   useEffect(() => {
-    return actions.subscribeRevealInExplorer((targetPath) => {
-      void revealPathInTree(targetPath);
-    });
+    return actions.subscribeRevealInExplorer((targetPath) => void revealPathInTree(targetPath));
   }, [actions, revealPathInTree]);
 
   const {
@@ -542,374 +332,108 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
     t,
   });
 
-  const handleCollapseSubfolders = useCallback((dirPath: string) => {
-    const clean = normalizeTreePath(dirPath);
-    setContextMenu(null);
-    setExpanded((prev) => {
-      const next = new Set<string>();
-      for (const item of prev) {
-        if (clean) {
-          if (item === clean || item.startsWith(`${clean}/`)) continue;
-        } else if (item !== '') {
-          continue;
-        }
-        next.add(item);
-      }
-      next.add('');
-      return next;
-    });
-  }, []);
-
-  const handleRefreshFolder = useCallback(
-    (dirPath: string) => {
-      setContextMenu(null);
-      void Promise.all([fetchDir(normalizeTreePath(dirPath)), refreshGit()]);
-    },
-    [fetchDir, refreshGit],
-  );
-
-  const handleCollapseAll = useCallback(() => {
-    setExpanded(new Set(['']));
-    setFocusedPath(null);
-  }, []);
-
-  const handleTreeKeyDown = useCallback(
-    (event: ReactKeyboardEvent<HTMLDivElement>) => {
-      if (inlineEdit || pendingConfirm || contextMenu) return;
-      if ((event.target as HTMLElement | null)?.tagName === 'INPUT') return;
-      if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && focusedPath) {
-        const lowerKey = event.key.toLowerCase();
-        const focusedNode = visibleNodeByPath.get(focusedPath);
-        if (focusedNode && lowerKey === 'x') {
-          event.preventDefault();
-          handleCut(focusedNode.path, focusedNode.isDirectory);
-          return;
-        }
-        if (focusedNode && lowerKey === 'c') {
-          event.preventDefault();
-          handleCopy(focusedNode.path, focusedNode.isDirectory);
-          return;
-        }
-        if (focusedNode && lowerKey === 'v') {
-          const destDir = resolvePasteDestinationDir(focusedNode.path, focusedNode.isDirectory);
-          if (canPasteIntoTarget(clipboard, destDir)) {
-            event.preventDefault();
-            void handlePaste(focusedNode.path, focusedNode.isDirectory);
-          }
-          return;
-        }
-      }
-      const action = resolveTreeKeyAction(visibleNodes, focusedPath, event.key);
-      if (action.type === 'noop') return;
-      event.preventDefault();
-      if (action.type === 'focus') {
-        focusTreeRow(action.path);
-      } else if (action.type === 'expand') {
-        void expandFolder(action.path);
-      } else if (action.type === 'collapse') {
-        collapseFolder(action.path);
-      } else if (action.type === 'toggle') {
-        toggleFolder(action.path);
-      } else if (action.type === 'open') {
-        actions.openFileSurface(action.path, undefined, undefined, projectId);
-      } else if (action.type === 'rename') {
-        const node = visibleNodeByPath.get(action.path);
-        if (node) startInlineRename(node.path, node.isDirectory);
-      } else if (action.type === 'delete') {
-        const node = visibleNodeByPath.get(action.path);
-        if (node) requestDelete(node.path, node.isDirectory);
-      }
-    },
-    [
-      actions,
-      clipboard,
-      collapseFolder,
-      contextMenu,
-      handleCopy,
-      handleCut,
-      handlePaste,
-      expandFolder,
-      focusedPath,
-      focusTreeRow,
-      inlineEdit,
-      pendingConfirm,
-      projectId,
-      requestDelete,
-      startInlineRename,
-      toggleFolder,
-      visibleNodeByPath,
-      visibleNodes,
-    ],
-  );
-
-  const openContextMenu = useCallback(
-    (event: ReactMouseEvent, targetPath: string, isDirectory: boolean, isRoot = false) => {
-      event.preventDefault();
-      event.stopPropagation();
-      if (!isRoot && targetPath) {
-        setFocusedPath(targetPath);
-        lastTriggerPathRef.current = targetPath;
-        setSelectedPaths((prev) => {
-          if (prev.has(targetPath) && prev.size > 1) return prev;
-          selectionAnchorRef.current = targetPath;
-          return new Set([targetPath]);
-        });
-      } else if (isRoot) {
-        setSelectedPaths(new Set());
-      }
-      const menuWidth = 232;
-      const menuHeight = isRoot ? 260 : isDirectory ? 460 : 560;
-      const x = Math.max(
-        8,
-        Math.min(
-          event.clientX,
-          (typeof window !== 'undefined' ? window.innerWidth : 1024) - menuWidth - 8,
-        ),
-      );
-      const y = Math.max(
-        8,
-        Math.min(
-          event.clientY,
-          (typeof window !== 'undefined' ? window.innerHeight : 768) - menuHeight - 8,
-        ),
-      );
-      setContextMenu({ x, y, targetPath, isDirectory, isRoot });
-    },
-    [],
-  );
-
-  const handleTabKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    const order: readonly SidebarTab[] = ['files', 'pinned'];
-    const idx = order.indexOf(tab);
-    let nextTab: SidebarTab | null = null;
-    if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
-      nextTab = order[(idx + 1) % order.length] ?? 'files';
-    } else if (event.key === 'Home') {
-      nextTab = 'files';
-    } else if (event.key === 'End') {
-      nextTab = 'pinned';
-    }
-    if (nextTab) {
-      event.preventDefault();
-      setTab(nextTab);
-      tabRefs.current[nextTab]?.focus();
-    }
-  };
+  const handleTreeKeyDown = useFileTreeKeyboard({
+    projectId,
+    actions,
+    visibleNodes,
+    visibleNodeByPath,
+    focusedPath,
+    clipboard,
+    inlineEdit,
+    pendingConfirm,
+    contextMenu,
+    focusTreeRow,
+    expandFolder,
+    collapseFolder,
+    toggleFolder,
+    startInlineRename,
+    requestDelete,
+    handleCut,
+    handleCopy,
+    handlePaste,
+  });
 
   const needle = filter.trim().toLowerCase();
   const filteredPinned = useMemo(
     () => (needle ? pinned.filter((p) => p.toLowerCase().includes(needle)) : pinned),
     [pinned, needle],
   );
-
   const firstVisiblePath = visibleNodes[0]?.path ?? null;
   const effectiveFocusPath =
     focusedPath && visibleNodeByPath.has(focusedPath) ? focusedPath : firstVisiblePath;
-
   const portalRoot = typeof document !== 'undefined' ? document.body : null;
 
   return (
     <div data-plugin-id={PLUGIN_ID} className="ce-sidebar">
-      <div className="ce-sidebar-sticky">
-        <div className="ce-sidebar-bar">
-          <div
-            className="ce-tabs"
-            role="tablist"
-            aria-label="Explorer views"
-            onKeyDown={handleTabKeyDown}
-          >
-            <button
-              ref={(el) => {
-                tabRefs.current.files = el;
-              }}
-              type="button"
-              role="tab"
-              aria-selected={tab === 'files'}
-              tabIndex={tab === 'files' ? 0 : -1}
-              className="ce-btn"
-              data-active={tab === 'files'}
-              onClick={() => setTab('files')}
-            >
-              {t('explorer.tabFiles')}
-            </button>
-            <button
-              ref={(el) => {
-                tabRefs.current.pinned = el;
-              }}
-              type="button"
-              role="tab"
-              aria-selected={tab === 'pinned'}
-              tabIndex={tab === 'pinned' ? 0 : -1}
-              className="ce-btn"
-              data-active={tab === 'pinned'}
-              onClick={() => setTab('pinned')}
-            >
-              {t('explorer.tabPinned')}
-              {pinned.length > 0 && <span className="ce-tab-count">{pinned.length}</span>}
-            </button>
-          </div>
-          <div className="ce-sidebar-actions">
-            <button
-              type="button"
-              className="ce-icon-btn"
-              title="Search in workspace"
-              aria-label="Search in workspace"
-              onClick={actions.openSearchSurface}
-            >
-              <Search size={13} aria-hidden="true" />
-            </button>
-          </div>
-        </div>
-
-        <div className="ce-filter-wrap">
-          <Search size={12} className="ce-filter-icon" aria-hidden="true" />
-          <input
-            type="text"
-            className={
-              filter
-                ? 'ce-input ce-input--with-icon ce-input--clearable'
-                : 'ce-input ce-input--with-icon'
-            }
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-            placeholder={t('explorer.filterPlaceholder')}
-            aria-label={t('explorer.filterAria')}
-            spellCheck={false}
-            autoComplete="off"
-          />
-          {filter && (
-            <button
-              type="button"
-              className="ce-icon-btn ce-icon-btn--sm ce-filter-clear"
-              onClick={() => setFilter('')}
-              title="Clear filter"
-              aria-label="Clear filter"
-            >
-              <X size={11} aria-hidden="true" />
-            </button>
-          )}
-        </div>
-
-        {tab === 'files' && (
-          <div className="ce-section-header">
-            <span className="ce-section-title">
-              {t('explorer.sectionTitle')}
-              {selectedPaths.size > 1 && (
-                <button
-                  type="button"
-                  className="ce-selection-pill"
-                  title={t('explorer.clearSelection')}
-                  onClick={() => {
-                    setSelectedPaths(new Set());
-                    selectionAnchorRef.current = null;
-                  }}
-                >
-                  {t('explorer.selectedCount', { count: selectedPaths.size })}
-                </button>
-              )}
-            </span>
-            <div className="ce-section-actions">
-              <button
-                type="button"
-                className="ce-icon-btn ce-icon-btn--sm"
-                title={t('explorer.newFile')}
-                aria-label={t('explorer.newFile')}
-                onClick={() => void startInlineCreate('create-file')}
-              >
-                <FilePlus2 size={13} aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                className="ce-icon-btn ce-icon-btn--sm"
-                title={t('explorer.newFolder')}
-                aria-label={t('explorer.newFolder')}
-                onClick={() => void startInlineCreate('create-dir')}
-              >
-                <FolderPlus size={13} aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                className="ce-icon-btn ce-icon-btn--sm"
-                title={t('explorer.revealActive')}
-                aria-label={t('explorer.revealActive')}
-                disabled={!activeFilePath}
-                onClick={() => void handleRevealActiveFile()}
-              >
-                <Crosshair size={13} aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                className="ce-icon-btn ce-icon-btn--sm"
-                title={t('explorer.collapseAll')}
-                aria-label={t('explorer.collapseAll')}
-                onClick={handleCollapseAll}
-              >
-                <ChevronsDownUp size={13} aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                className="ce-icon-btn ce-icon-btn--sm"
-                title={t('explorer.refreshTree')}
-                aria-label={t('explorer.refreshTree')}
-                onClick={refreshAll}
-              >
-                <RefreshCw size={13} aria-hidden="true" />
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
+      <FileTreeHeader
+        tab={tab}
+        setTab={setTab}
+        tabRefs={tabRefs}
+        pinnedCount={pinned.length}
+        filter={filter}
+        setFilter={setFilter}
+        selectedCount={selectedPaths.size}
+        activeFilePath={activeFilePath}
+        onOpenSearch={actions.openSearchSurface}
+        onClearSelection={() => {
+          setSelectedPaths(new Set());
+          selectionAnchorRef.current = null;
+        }}
+        onCreateFile={() => void startInlineCreate('create-file')}
+        onCreateFolder={() => void startInlineCreate('create-dir')}
+        onRevealActive={() => void handleRevealActiveFile()}
+        onCollapseAll={handleCollapseAll}
+        onRefreshAll={refreshAll}
+        t={t}
+      />
 
       {error && <div className="ce-error">{error}</div>}
 
       {tab === 'files' && (
-        <FileTreeList
-          projectId={projectId}
-          actions={actions}
-          visibleNodes={visibleNodes}
-          loadingDirs={loadingDirs}
-          needle={needle}
-          activeFilePath={activeFilePath}
-          focusedPath={focusedPath}
-          effectiveFocusPath={effectiveFocusPath}
-          selectedPaths={selectedPaths}
-          dropTargetDir={dropTargetDir}
-          clipboard={clipboard}
-          inlineEdit={inlineEdit}
-          inlineDraft={inlineDraft}
-          inlineError={inlineError}
-          mutating={mutating}
-          pinned={pinned}
-          gitMap={gitMap}
-          dirtyDirs={dirtyDirs}
-          treeDiagnostics={treeDiagnostics}
-          aiTouchedSet={aiTouchedSet}
-          rowRefs={rowRefs}
-          inlineInputRef={inlineInputRef}
-          selectionAnchorRef={selectionAnchorRef}
-          dragPathsRef={dragPathsRef}
-          handleTreeKeyDown={handleTreeKeyDown}
-          handleDropOnDir={handleDropOnDir}
-          openContextMenu={openContextMenu}
-          focusTreeRow={focusTreeRow}
-          toggleFolder={toggleFolder}
-          startInlineCreate={startInlineCreate}
-          startInlineRename={startInlineRename}
-          submitInlineEdit={submitInlineEdit}
-          togglePin={togglePin}
-          setFilter={setFilter}
-          setFocusedPath={setFocusedPath}
-          setSelectedPaths={setSelectedPaths}
-          setDropTargetDir={setDropTargetDir}
-          setInlineEdit={setInlineEdit}
-          setInlineDraft={setInlineDraft}
-          setInlineError={setInlineError}
-          t={t}
-        />
-      )}
-
-      {tab === 'files' && (
         <>
+          <FileTreeList
+            projectId={projectId}
+            actions={actions}
+            visibleNodes={visibleNodes}
+            loadingDirs={loadingDirs}
+            needle={needle}
+            activeFilePath={activeFilePath}
+            focusedPath={focusedPath}
+            effectiveFocusPath={effectiveFocusPath}
+            selectedPaths={selectedPaths}
+            dropTargetDir={dropTargetDir}
+            clipboard={clipboard}
+            inlineEdit={inlineEdit}
+            inlineDraft={inlineDraft}
+            inlineError={inlineError}
+            mutating={mutating}
+            pinned={pinned}
+            gitMap={gitMap}
+            dirtyDirs={dirtyDirs}
+            treeDiagnostics={treeDiagnostics}
+            aiTouchedSet={aiTouchedSet}
+            rowRefs={rowRefs}
+            inlineInputRef={inlineInputRef}
+            selectionAnchorRef={selectionAnchorRef}
+            dragPathsRef={dragPathsRef}
+            handleTreeKeyDown={handleTreeKeyDown}
+            handleDropOnDir={handleDropOnDir}
+            openContextMenu={openContextMenu}
+            focusTreeRow={focusTreeRow}
+            toggleFolder={toggleFolder}
+            startInlineCreate={startInlineCreate}
+            startInlineRename={startInlineRename}
+            submitInlineEdit={submitInlineEdit}
+            togglePin={togglePin}
+            setFilter={setFilter}
+            setFocusedPath={setFocusedPath}
+            setSelectedPaths={setSelectedPaths}
+            setDropTargetDir={setDropTargetDir}
+            setInlineEdit={setInlineEdit}
+            setInlineDraft={setInlineDraft}
+            setInlineError={setInlineError}
+            t={t}
+          />
           <OutlinePanel
             activePath={activeFilePath}
             activeContent={
@@ -931,9 +455,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
             activePath={activeFilePath}
             sdk={sdk}
             projectId={projectId}
-            onOpenFile={(targetPath) => {
-              actions.openFileSurface(targetPath, 1, 1, projectId);
-            }}
+            onOpenFile={(targetPath) => actions.openFileSurface(targetPath, 1, 1, projectId)}
           />
         </>
       )}
