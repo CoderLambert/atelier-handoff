@@ -446,4 +446,6 @@ test('loadAstRuleCatalog attaches testConfigs valid/invalid examples and yamlSni
   assert.ok(tsRule.examples && tsRule.examples.invalid.length > 0, 'Expected invalid examples');
   assert.ok(tsRule.examples && tsRule.examples.valid.length > 0, 'Expected valid examples');
   assert.deepEqual(tsxRule.examples, tsRule.examples);
+  assert.equal(tsRule.rulePattern, 'console.debug($$$A)');
+  assert.equal(tsxRule.rulePattern, 'console.debug($$$A)');
 });

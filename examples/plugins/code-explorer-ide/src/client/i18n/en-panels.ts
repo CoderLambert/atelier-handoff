@@ -401,6 +401,18 @@ export const EN_PANELS_MESSAGES = {
   'astRules.validExamplesTitle': 'Valid (allowed)',
   'astRules.ruleYamlTitle': 'Rule YAML',
   'astRules.loadInBuilder': 'Load in Builder',
+  'astRules.searchPlaceholder': 'Filter by rule ID, message, or note...',
+  'astRules.filterAria': 'Filter AST rules',
+  'astRules.filterAll': 'All',
+  'astRules.filterDisabled': 'Disabled',
+  'astRules.noMatchingRules': 'No AST rules match the current filter.',
+  'astRules.metavarHint': 'Supports $A, $$$ARGS wildcards',
+  'astRules.testExamplesSection': 'Test examples (Valid / Invalid)',
+  'astRules.previewEmptyHint':
+    'Enter a Before pattern on the left and click Test & Preview to run ast-grep test, inspect YAML, and measure blast radius.',
+  'astRules.previewRunningHint': 'Running ast-grep test and repository blast radius scan...',
+  'astRules.testOutputTitle': 'ast-grep test output',
+  'astRules.close': 'Close',
   'astRules.builderCaption':
     'Paste concrete Before (bad) and optional After (fixed) code snippets to generate and test an ast-grep rule.',
   'astRules.fieldId': 'Rule ID (kebab-case)',

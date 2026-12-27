@@ -1,0 +1,108 @@
+/**
+ * @file examples/plugins/code-explorer-ide/src/client/styles/ast-codeblock.css
+ * @implementation AST 规则正反例、YAML 与命中样本的语法高亮代码展示块样式（纯 --ui-* 语义主题令牌，零硬编码 Hex 色值）。
+ * @updated 2026-12-27T12:44:00-08:00
+ */
+
+/* Syntax-Highlighted Code Block (Zero Hardcoded Hex) */
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-codeblock {
+  margin: 0;
+  padding: 7px 9px;
+  border-radius: 5px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-card, var(--ui-background));
+  color: var(--ui-foreground);
+  font-family: var(--ce-font-mono);
+  font-size: 11px;
+  line-height: 1.5;
+  overflow-x: auto;
+  white-space: pre;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-codeblock-line {
+  display: flex;
+  align-items: baseline;
+  min-height: 1.5em;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-codeblock-ln {
+  flex: 0 0 26px;
+  padding-right: 10px;
+  text-align: right;
+  color: var(--ui-muted-foreground);
+  opacity: 0.6;
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-codeblock-content {
+  flex: 1 1 auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-tok--comment {
+  color: var(--ui-muted-foreground);
+  font-style: italic;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-tok--keyword {
+  color: var(--ui-primary);
+  font-weight: 600;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-tok--key {
+  color: var(--ui-primary);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-tok--string {
+  color: var(--ui-success);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-tok--number {
+  color: var(--ui-warning);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-tok--tag {
+  color: var(--ui-destructive);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-tok--func {
+  color: color-mix(in srgb, var(--ui-primary) 78%, var(--ui-foreground));
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-tok--metavar {
+  color: var(--ui-warning);
+  font-weight: 650;
+  background: color-mix(in srgb, var(--ui-warning) 14%, transparent);
+  border-radius: 3px;
+  padding: 0 2px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-tok--punct {
+  color: var(--ui-muted-foreground);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-yaml-details,
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-examples-details {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-yaml-summary {
+  font-size: 11px;
+  font-weight: 550;
+  color: var(--ui-muted-foreground);
+  cursor: pointer;
+  user-select: none;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-yaml-summary:hover {
+  color: var(--ui-foreground);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-yaml-preview {
+  max-height: 220px;
+  overflow: auto;
+}

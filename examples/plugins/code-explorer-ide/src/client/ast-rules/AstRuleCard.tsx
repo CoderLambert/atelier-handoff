@@ -1,11 +1,12 @@
 /**
- * @file 单条 AST 规则卡片组件（本地偏好开关、备注及可折叠正反例与 YAML 预览）。
- * @implementation 展示规则元信息、启用开关、本地备注输入，并按需展开 rule-tests 正反例代码对比、规则说明与 YAML 定义，支持一键载入到 Before/After 造规则器。
- * @updated 2026-12-27T12:16:00-08:00
+ * @file 单条 AST 规则紧凑卡片组件（高密度摘要 + 折叠语法高亮正反例、YAML 与本地备注编辑）。
+ * @implementation 默认折叠态仅保留规则 ID、语言/严重度/策略徽标、本地备注指示、启停开关、诊断文案与操作按钮；展开后展示语法高亮的正反例对比、规则说明、YAML 定义与本地备注编辑器。
+ * @updated 2026-12-27T12:42:00-08:00
  */
-import { ChevronDown, ChevronUp, Sparkles } from 'lucide-react';
+import { ChevronDown, ChevronUp, Sparkles, StickyNote } from 'lucide-react';
 import type { AstRuleSummary } from '@atelier/plugin-sdk';
 import type { PluginMessageKey } from '../i18n';
+import { AstCodeBlock } from './AstCodeBlock';
 
 export interface AstRuleCardProps {
   readonly rule: AstRuleSummary;
@@ -39,10 +40,10 @@ export function AstRuleCard({
   const invalidExamples = rule.examples?.invalid ?? [];
   const validExamples = rule.examples?.valid ?? [];
   const hasExamples = invalidExamples.length > 0 || validExamples.length > 0;
-  const hasPreview = Boolean(hasExamples || rule.note || rule.yamlSnippet);
+  const hasNote = localNote.trim().length > 0;
 
   return (
-    <div className="ce-ast-rule-card" data-enabled={enabled}>
+    <div className="ce-ast-rule-card" data-enabled={enabled} data-expanded={expanded}>
       <div className="ce-ast-rule-head">
         <div className="ce-ast-rule-meta">
           <span className="ce-ast-rule-id">{rule.id}</span>
@@ -63,6 +64,12 @@ export function AstRuleCard({
               ? t('astRules.badgeZeroToken')
               : t('astRules.badgeAiFix')}
           </span>
+          {hasNote && !expanded && (
+            <span className="ce-ast-badge ce-ast-badge--note" title={localNote}>
+              <StickyNote size={10} aria-hidden="true" />
+              <span className="ce-ast-note-chip-text">{localNote}</span>
+            </span>
+          )}
         </div>
         <button
           type="button"
@@ -78,40 +85,35 @@ export function AstRuleCard({
         </button>
       </div>
 
-      <p className="ce-ast-rule-msg">{rule.message}</p>
-
-      <div className="ce-ast-rule-subrow">
-        <span className="ce-ast-rule-source">{rule.sourcePath}</span>
-        {hasPreview && (
-          <div className="ce-ast-rule-actions">
-            <button
-              type="button"
-              className="ce-ast-inline-btn"
-              aria-expanded={expanded}
-              onClick={onToggleExpanded}
-            >
-              {expanded ? (
-                <ChevronUp size={12} aria-hidden="true" />
-              ) : (
-                <ChevronDown size={12} aria-hidden="true" />
-              )}
-              <span>{expanded ? t('astRules.hideExamples') : t('astRules.showExamples')}</span>
-            </button>
-            <button
-              type="button"
-              className="ce-ast-inline-btn"
-              onClick={() => onLoadInBuilder(rule)}
-            >
-              <Sparkles size={11} aria-hidden="true" />
-              <span>{t('astRules.loadInBuilder')}</span>
-            </button>
-          </div>
-        )}
+      <div className="ce-ast-rule-body-row">
+        <p className="ce-ast-rule-msg">{rule.message}</p>
+        <div className="ce-ast-rule-actions">
+          <button
+            type="button"
+            className="ce-ast-inline-btn"
+            aria-expanded={expanded}
+            onClick={onToggleExpanded}
+          >
+            {expanded ? (
+              <ChevronUp size={12} aria-hidden="true" />
+            ) : (
+              <ChevronDown size={12} aria-hidden="true" />
+            )}
+            <span>{expanded ? t('astRules.hideExamples') : t('astRules.showExamples')}</span>
+          </button>
+          <button type="button" className="ce-ast-inline-btn" onClick={() => onLoadInBuilder(rule)}>
+            <Sparkles size={11} aria-hidden="true" />
+            <span>{t('astRules.loadInBuilder')}</span>
+          </button>
+        </div>
       </div>
 
-      {expanded && hasPreview && (
+      {expanded && (
         <div className="ce-ast-example-panel">
-          {rule.note && <p className="ce-ast-rule-note">{rule.note}</p>}
+          <div className="ce-ast-detail-meta">
+            {rule.note && <p className="ce-ast-rule-note">{rule.note}</p>}
+            <span className="ce-ast-rule-source">{rule.sourcePath}</span>
+          </div>
 
           {hasExamples && (
             <div className="ce-ast-examples-grid">
@@ -120,9 +122,12 @@ export function AstRuleCard({
                   <div className="ce-ast-example-title">{t('astRules.invalidExamplesTitle')}</div>
                   <div className="ce-ast-example-list">
                     {invalidExamples.map((snippet, idx) => (
-                      <pre key={`inv-${idx}`} className="ce-ast-example-code">
-                        {snippet}
-                      </pre>
+                      <AstCodeBlock
+                        key={`inv-${idx}`}
+                        code={snippet}
+                        language={rule.language}
+                        className="ce-ast-example-code"
+                      />
                     ))}
                   </div>
                 </div>
@@ -133,9 +138,12 @@ export function AstRuleCard({
                   <div className="ce-ast-example-title">{t('astRules.validExamplesTitle')}</div>
                   <div className="ce-ast-example-list">
                     {validExamples.map((snippet, idx) => (
-                      <pre key={`val-${idx}`} className="ce-ast-example-code">
-                        {snippet}
-                      </pre>
+                      <AstCodeBlock
+                        key={`val-${idx}`}
+                        code={snippet}
+                        language={rule.language}
+                        className="ce-ast-example-code"
+                      />
                     ))}
                   </div>
                 </div>
@@ -146,31 +154,36 @@ export function AstRuleCard({
           {rule.yamlSnippet && (
             <details className="ce-ast-yaml-details">
               <summary className="ce-ast-yaml-summary">{t('astRules.ruleYamlTitle')}</summary>
-              <pre className="ce-ast-yaml-preview">{rule.yamlSnippet}</pre>
+              <AstCodeBlock
+                code={rule.yamlSnippet}
+                language="yaml"
+                showLineNumbers
+                className="ce-ast-yaml-preview"
+              />
             </details>
           )}
+
+          <div className="ce-ast-note-row">
+            <input
+              type="text"
+              className="ce-input"
+              placeholder={t('astRules.localNotePlaceholder')}
+              aria-label={t('astRules.localNoteAria', { id: rule.id })}
+              value={noteValue}
+              maxLength={500}
+              onChange={(ev) => onChangeNote(ev.target.value)}
+            />
+            <button
+              type="button"
+              className="ce-btn ce-btn-outline"
+              disabled={isSaving || noteValue === localNote}
+              onClick={onSaveNote}
+            >
+              {isSaving ? t('customLsp.saving') : t('extensions.save')}
+            </button>
+          </div>
         </div>
       )}
-
-      <div className="ce-ast-note-row">
-        <input
-          type="text"
-          className="ce-input"
-          placeholder={t('astRules.localNotePlaceholder')}
-          aria-label={t('astRules.localNoteAria', { id: rule.id })}
-          value={noteValue}
-          maxLength={500}
-          onChange={(ev) => onChangeNote(ev.target.value)}
-        />
-        <button
-          type="button"
-          className="ce-btn ce-btn-outline"
-          disabled={isSaving || noteValue === localNote}
-          onClick={onSaveNote}
-        >
-          {isSaving ? t('customLsp.saving') : t('extensions.save')}
-        </button>
-      </div>
     </div>
   );
 }

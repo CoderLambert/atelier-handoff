@@ -390,6 +390,18 @@ export const ZH_PANELS_MESSAGES = {
   'astRules.validExamplesTitle': '正确示例（放行）',
   'astRules.ruleYamlTitle': '查看规则 YAML',
   'astRules.loadInBuilder': '载入到造规则器',
+  'astRules.searchPlaceholder': '按规则 ID、说明或备注搜索...',
+  'astRules.filterAria': '筛选 AST 规则',
+  'astRules.filterAll': '全部',
+  'astRules.filterDisabled': '已禁用',
+  'astRules.noMatchingRules': '没有符合当前筛选条件的 AST 规则。',
+  'astRules.metavarHint': '支持 $A、$$$ARGS 通配符',
+  'astRules.testExamplesSection': '测试用例（合法 / 非法示例）',
+  'astRules.previewEmptyHint':
+    '在左侧填写 Before 匹配模式后点击「测试并预览」，即可查看 ast-grep 单测结果、YAML 定义与全仓影响面。',
+  'astRules.previewRunningHint': '正在运行 ast-grep test 与全仓影响面预扫描...',
+  'astRules.testOutputTitle': 'ast-grep test 输出详情',
+  'astRules.close': '关闭',
   'astRules.builderCaption':
     '粘贴 Before（错误代码示例）与可选的 After（修复代码示例），即可生成并测试 ast-grep 规则。',
   'astRules.fieldId': '规则 ID（kebab-case）',
