@@ -33,6 +33,7 @@ export interface LocalWorktreeExecutor {
   provisionWorktree(input: LocalWorktreeProvisionInput): Promise<LocalWorktreeProvisionResult>;
   removeWorktree(options: {
     readonly repoPath: string;
+    readonly worktreeRoot: string;
     readonly worktreePath: string;
     readonly signal?: AbortSignal;
   }): Promise<void>;

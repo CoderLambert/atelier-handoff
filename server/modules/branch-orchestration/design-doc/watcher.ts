@@ -94,7 +94,9 @@ export function createDesignDocWatcher(options: DesignDocWatcherOptions = {}) {
       options.onDriftDetected?.(event);
       return event;
     } catch (error) {
-      options.onError?.(entry.waveId, error);
+      if (!entry.closed) {
+        options.onError?.(entry.waveId, error);
+      }
       return null;
     } finally {
       entry.running = false;

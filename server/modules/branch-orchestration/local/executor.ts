@@ -7,7 +7,7 @@ import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { isAbsolute, join, relative, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { AppError } from '#shared/errors.js';
 import { gitNullDevice } from '#server/infra/platform/path.js';
@@ -32,7 +32,8 @@ function sanitizeSlug(raw: string, fallback: string): string {
     .replace(/[^a-z0-9._-]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 48);
-  return cleaned || fallback;
+  if (!cleaned || cleaned === '.' || cleaned === '..') return fallback;
+  return cleaned;
 }
 
 function buildWorktreeId(waveId: string, taskId: string, branchName: string): string {
@@ -50,7 +51,15 @@ async function runHardenedGit(
 ): Promise<string> {
   const { stdout } = await execFileAsync(
     'git',
-    ['-c', `core.hooksPath=${gitNullDevice}`, '-c', 'core.fsmonitor=false', ...args],
+    [
+      '-c',
+      `core.hooksPath=${gitNullDevice}`,
+      '-c',
+      'core.fsmonitor=false',
+      '-c',
+      'submodule.recurse=false',
+      ...args,
+    ],
     {
       cwd,
       timeout: GIT_TIMEOUT_MS,
@@ -93,7 +102,7 @@ export function createLocalWorktreeExecutor(): LocalWorktreeExecutor {
       }
 
       const baseRef = input.baseRef.trim();
-      if (!baseRef || baseRef.startsWith('-')) {
+      if (!baseRef || (!isValidGitRefName(baseRef) && !/^[0-9a-f]{7,64}$/i.test(baseRef))) {
         throw new AppError('GIT_REF_INVALID', `无效的基线引用：${input.baseRef}`, 400);
       }
 
@@ -166,14 +175,31 @@ export function createLocalWorktreeExecutor(): LocalWorktreeExecutor {
     },
 
     async removeWorktree(options): Promise<void> {
+      const safeRoot = assertIsolatedWorktreeRoot(options.repoPath, options.worktreeRoot);
+      const orchestrationRoot = resolve(safeRoot, 'orchestration');
+      const targetPath = resolve(options.worktreePath);
+      const rel = relative(orchestrationRoot, targetPath);
+      if (
+        !rel ||
+        rel === '..' ||
+        rel.startsWith('..' + '/') ||
+        rel.startsWith('..' + '\\') ||
+        isAbsolute(rel)
+      ) {
+        throw new AppError(
+          'WORKTREE_PATH_OUT_OF_BOUNDS',
+          '拒绝清理托管 orchestration 目录之外的工作树路径。',
+          400,
+        );
+      }
       try {
         await runHardenedGit(
           options.repoPath,
-          ['worktree', 'remove', '--force', options.worktreePath],
+          ['worktree', 'remove', '--force', targetPath],
           options.signal,
         );
       } catch {
-        await rm(options.worktreePath, { recursive: true, force: true });
+        await rm(targetPath, { recursive: true, force: true });
         await runHardenedGit(options.repoPath, ['worktree', 'prune'], options.signal).catch(
           () => undefined,
         );

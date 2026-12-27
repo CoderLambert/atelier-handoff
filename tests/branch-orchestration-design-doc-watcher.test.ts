@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
@@ -136,6 +136,48 @@ describe('design-doc-watcher', () => {
       assert.equal(state?.lastEvent?.affectedTaskIds.length, 2);
       assert.equal(watcher.unwatchWave('wave-doc'), true);
       assert.equal(watcher.getState('wave-doc'), null);
+    } finally {
+      watcher.close();
+      env.cleanup();
+    }
+  });
+
+  test('debounces real chokidar file writes and atomic rename saves without manual checkNow', async () => {
+    const env = createTempDocRepo();
+    const events: DesignDocWatchEvent[] = [];
+    const watcher = createDesignDocWatcher({
+      debounceMs: 80,
+      onDriftDetected: (event) => events.push(event),
+    });
+
+    try {
+      const tasks = [makeTask('t-auth', 'feat/auth-tokens', ['src/auth/**'])];
+      watcher.watchWave({
+        waveId: 'wave-fs',
+        repoPath: env.repoDir,
+        baseCommit: env.baseCommit,
+        designDocPath: 'docs/ADR-001.md',
+        getTasks: () => tasks,
+      });
+
+      // Allow chokidar to settle its initial watcher registration
+      await new Promise((r) => setTimeout(r, 120));
+
+      // Perform a rapid write followed by an atomic temp-file rename save
+      writeFileSync(env.docAbsPath, '# ADR-001\n\nDraft 1 for src/auth/\n', 'utf8');
+      const tmpPath = join(env.repoDir, 'docs', '.ADR-001.md.tmp');
+      writeFileSync(tmpPath, '# ADR-001\n\nFinal atomic save for src/auth/ rotation\n', 'utf8');
+      renameSync(tmpPath, env.docAbsPath);
+
+      // Wait for debounce window + git diff execution
+      const deadline = Date.now() + 2_000;
+      while (events.length === 0 && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 40));
+      }
+
+      assert.equal(events.length, 1);
+      assert.deepEqual(events[0]?.affectedTaskIds, ['t-auth']);
+      assert.equal(events[0]?.hasChanges, true);
     } finally {
       watcher.close();
       env.cleanup();

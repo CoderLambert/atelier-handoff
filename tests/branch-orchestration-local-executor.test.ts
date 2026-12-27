@@ -196,7 +196,11 @@ describe('local-worktree-executor', () => {
       assert.equal(second.worktreeId, first.worktreeId);
       assert.equal(second.worktreePath, first.worktreePath);
 
-      await executor.removeWorktree({ repoPath: env.repoDir, worktreePath: first.worktreePath });
+      await executor.removeWorktree({
+        repoPath: env.repoDir,
+        worktreeRoot: env.worktreeRoot,
+        worktreePath: first.worktreePath,
+      });
       assert.equal(existsSync(first.worktreePath), false);
     } finally {
       env.cleanup();

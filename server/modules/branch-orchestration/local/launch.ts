@@ -130,6 +130,9 @@ export function createLocalLaunchOps(deps: LocalLaunchOpsDeps) {
             baseCommit: provisioned.baseCommit,
           });
         } catch (error) {
+          if (signal?.aborted) {
+            throw error;
+          }
           const message = error instanceof Error ? error.message : String(error);
           deps.repo.upsertTask({
             ...task,
@@ -145,16 +148,32 @@ export function createLocalLaunchOps(deps: LocalLaunchOpsDeps) {
         }
       }
 
-      if (wave.status === 'planning' && results.some((item) => item.status !== 'failed')) {
-        deps.repo.updateWaveStatus(projectId, wave.id, 'active', deps.now());
-      }
-      deps.onMutation?.(projectId, wave.id, 'local_tasks_launched');
+      let finalized = false;
+      const finalizeWave = () => {
+        if (finalized || results.length === 0) return;
+        finalized = true;
+        if (wave.status === 'planning' && results.some((item) => item.status !== 'failed')) {
+          deps.repo.updateWaveStatus(projectId, wave.id, 'active', deps.now());
+        }
+        deps.onMutation?.(projectId, wave.id, 'local_tasks_launched');
+      };
+      finalizeWave();
       const updatedWave = deps.requireWave(projectId, wave.id);
       return {
         results,
         detail: deps.buildWaveDetail(updatedWave),
       };
     } finally {
+      if (results.length > 0) {
+        const currentWave = deps.repo.getWave(projectId, wave.id);
+        if (
+          currentWave?.status === 'planning' &&
+          results.some((item) => item.status !== 'failed')
+        ) {
+          deps.repo.updateWaveStatus(projectId, wave.id, 'active', deps.now());
+          deps.onMutation?.(projectId, wave.id, 'local_tasks_launched');
+        }
+      }
       for (const id of lockedTaskIds) {
         deps.inFlightLaunch.delete(id);
       }
