@@ -1,41 +1,26 @@
 /**
  * @file 提供 API Studio WebSocket 实时调试工作台弹窗组件。
  * @implementation 支持 ws/wss 连接管理、自定义握手 Header 与子协议、定时心跳（Ping/Pong RTT 与自定义报文）、指数退避自动重连、调试会话脱敏保存到集合、Text/JSON 报文发送与格式化、实时双向消息时间线（方向与关键词复合筛选、tabular-nums 时间戳/RTT/字节数、单条复制与脱敏 Markdown/JSON 导出）以及完整键盘无障碍交互。
- * @updated 2026-12-19T04:50:00-08:00
+ * @updated 2026-12-27T05:25:00-06:00
  */
-import { StudioSelect } from './StudioSelect.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
-import {
-  ArrowDownLeft,
-  ArrowUpRight,
-  BookmarkPlus,
-  Check,
-  Copy,
-  Download,
-  Info,
-  Plug,
-  PlugZap,
-  Search,
-  Send,
-  Sparkles,
-  Trash2,
-  X,
-} from 'lucide-react';
+import { Info } from 'lucide-react';
 import {
   buildWsTranscriptFilename,
   exportWsTranscriptAsJson,
   exportWsTranscriptAsMarkdown,
 } from '../../shared/exporters.js';
-import type {
-  KeyValueRow,
-  WsFrameRecord,
-  WsHeartbeatConfig,
-  WsReconnectConfig,
-} from '../../shared/types.js';
+import type { KeyValueRow, WsHeartbeatConfig, WsReconnectConfig } from '../../shared/types.js';
 import type { StudioMessageKey } from '../i18n.js';
 import type { ApiStudioStoreController, ApiStudioStoreState } from '../store.js';
 import type { HostUiKit } from './ui-types.js';
+import { triggerFileDownload, type SavedSessionOption } from './websocket-modal/ws-format.js';
+import { WsConnectionOptionsPanel } from './websocket-modal/WsConnectionOptionsPanel.js';
+import { WsSavedSessionsBar } from './websocket/WsSavedSessionsBar.js';
+import { WsConnectBar } from './websocket/WsConnectBar.js';
+import { WsComposer, type WsPayloadMode } from './websocket/WsComposer.js';
+import { WsTimelinePanel, type WsDirectionFilter } from './websocket/WsTimelinePanel.js';
 
 interface WebSocketModalProps {
   store: ApiStudioStoreState;
@@ -45,11 +30,8 @@ interface WebSocketModalProps {
   t: (key: StudioMessageKey) => string;
 }
 
-type DirectionFilter = 'all' | 'sent' | 'received' | 'system';
-type PayloadMode = 'text' | 'json';
-
-const DIRECTION_FILTERS: readonly DirectionFilter[] = ['all', 'sent', 'received', 'system'];
-const PAYLOAD_MODES: readonly PayloadMode[] = ['text', 'json'];
+const DIRECTION_FILTERS: readonly WsDirectionFilter[] = ['all', 'sent', 'received', 'system'];
+const PAYLOAD_MODES: readonly WsPayloadMode[] = ['text', 'json'];
 
 const DEFAULT_HEARTBEAT: WsHeartbeatConfig = {
   enabled: false,
@@ -65,15 +47,6 @@ const DEFAULT_RECONNECT: WsReconnectConfig = {
   maxDelayMs: 30_000,
 };
 
-import {
-  formatBytes,
-  formatTimeMs,
-  triggerFileDownload,
-  tryPrettyJson,
-  type SavedSessionOption,
-} from './websocket-modal/ws-format.js';
-import { WsConnectionOptionsPanel } from './websocket-modal/WsConnectionOptionsPanel.js';
-
 export function WebSocketModalContent({
   store,
   actions,
@@ -81,7 +54,6 @@ export function WebSocketModalContent({
   ui,
   t,
 }: WebSocketModalProps): React.ReactElement {
-  const { Button, Input } = ui;
   const ws = store.ws;
   const isConnected = ws.status === 'connected';
   const isConnecting = ws.status === 'connecting';
@@ -98,10 +70,10 @@ export function WebSocketModalContent({
   const [reconnect, setReconnect] = useState<WsReconnectConfig>(
     ws.reconnect ? { ...DEFAULT_RECONNECT, ...ws.reconnect } : DEFAULT_RECONNECT,
   );
-  const [payloadMode, setPayloadMode] = useState<PayloadMode>('json');
+  const [payloadMode, setPayloadMode] = useState<WsPayloadMode>('json');
   const [messageInput, setMessageInput] = useState('{\n  "type": "ping"\n}');
   const [jsonError, setJsonError] = useState<string | null>(null);
-  const [filter, setFilter] = useState<DirectionFilter>('all');
+  const [filter, setFilter] = useState<WsDirectionFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [copiedAll, setCopiedAll] = useState(false);
@@ -431,7 +403,7 @@ export function WebSocketModalContent({
             ? t('wsStatusError')
             : t('wsStatusDisconnected');
 
-  const filterLabel = (dir: DirectionFilter): string => {
+  const filterLabel = (dir: WsDirectionFilter): string => {
     if (dir === 'sent') return t('wsFilterSent');
     if (dir === 'received') return t('wsFilterReceived');
     if (dir === 'system') return t('wsFilterSystem');
@@ -440,149 +412,53 @@ export function WebSocketModalContent({
 
   return (
     <div className="as-ws-shell">
-      {/* Saved WS Sessions Bar */}
-      <div className="as-ws-saved-bar">
-        <StudioSelect
-          size="sm"
-          ariaLabel={t('wsSavedSessionsLabel')}
-          value={selectedSessionKey}
-          disabled={isActiveSocket}
-          options={[
-            { value: '', label: t('wsSavedSessionsNone') },
-            ...savedSessionOptions.map((opt) => ({
-              value: opt.compositeKey,
-              label: `${opt.collectionName} / ${opt.session.name}`,
-            })),
-          ]}
-          onChange={(val) => handleLoadSession(val)}
-        />
+      <WsSavedSessionsBar
+        collections={store.collections}
+        savedSessionOptions={savedSessionOptions}
+        selectedSessionKey={selectedSessionKey}
+        selectedSavedOption={selectedSavedOption}
+        isActiveSocket={isActiveSocket}
+        savingSession={savingSession}
+        savePanelOpen={savePanelOpen}
+        saveName={saveName}
+        saveCollectionId={saveCollectionId}
+        urlInput={urlInput}
+        ui={ui}
+        t={t}
+        onLoadSession={handleLoadSession}
+        onDeleteSelectedSession={() => void handleDeleteSelectedSession()}
+        onToggleSavePanel={() => {
+          setSavePanelOpen((v) => !v);
+          if (!saveName.trim()) {
+            setSaveName(
+              selectedSavedOption?.session.name ||
+                urlInput
+                  .trim()
+                  .replace(/^wss?:\/\//iu, '')
+                  .slice(0, 32) ||
+                '',
+            );
+          }
+        }}
+        onCloseSavePanel={() => setSavePanelOpen(false)}
+        onChangeSaveName={setSaveName}
+        onChangeSaveCollectionId={setSaveCollectionId}
+        onSaveSession={() => void handleSaveSession()}
+      />
 
-        {selectedSavedOption && (
-          <button
-            type="button"
-            className="as-icon-btn"
-            disabled={isActiveSocket || savingSession}
-            onClick={() => void handleDeleteSelectedSession()}
-            aria-label={t('wsDeleteSession')}
-            title={t('wsDeleteSession')}
-          >
-            <Trash2 size={11} aria-hidden="true" />
-          </button>
-        )}
-
-        <button
-          type="button"
-          className="as-icon-btn"
-          aria-expanded={savePanelOpen}
-          onClick={() => {
-            setSavePanelOpen((v) => !v);
-            if (!saveName.trim()) {
-              setSaveName(
-                selectedSavedOption?.session.name ||
-                  urlInput
-                    .trim()
-                    .replace(/^wss?:\/\//iu, '')
-                    .slice(0, 32) ||
-                  '',
-              );
-            }
-          }}
-        >
-          <BookmarkPlus size={11} aria-hidden="true" />
-          <span>{t('wsSaveSessionBtn')}</span>
-        </button>
-      </div>
-
-      {savePanelOpen && (
-        <div className="as-ws-save-panel">
-          <Input
-            value={saveName}
-            onChange={(e) => setSaveName(e.target.value)}
-            placeholder={t('wsSessionNamePlaceholder')}
-            aria-label={t('wsSessionNamePlaceholder')}
-            className="h-7 flex-1 text-xs"
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && urlInput.trim()) {
-                e.preventDefault();
-                void handleSaveSession();
-              }
-            }}
-          />
-          {store.collections.length > 0 && (
-            <StudioSelect
-              size="xs"
-              ariaLabel={t('wsTargetCollectionLabel')}
-              value={saveCollectionId}
-              options={store.collections.map((c) => ({ value: c.id, label: c.name }))}
-              onChange={(val) => setSaveCollectionId(val)}
-            />
-          )}
-          <Button
-            type="button"
-            variant="default"
-            size="xs"
-            disabled={savingSession || !urlInput.trim()}
-            onClick={() => void handleSaveSession()}
-          >
-            <Check size={11} aria-hidden="true" />
-            <span>{t('wsConfirmSaveSession')}</span>
-          </Button>
-          <button
-            type="button"
-            className="as-tryit-del-btn"
-            aria-label={t('close')}
-            onClick={() => setSavePanelOpen(false)}
-          >
-            <X size={12} aria-hidden="true" />
-          </button>
-        </div>
-      )}
-
-      {/* Connection Bar */}
-      <div className="as-ws-connect-row">
-        <span className="as-ws-status-pill" data-tone={statusTone} role="status" aria-live="polite">
-          <span className="as-ws-status-dot" aria-hidden="true" />
-          <span className="as-tabular">{statusLabel}</span>
-        </span>
-        <Input
-          value={urlInput}
-          onChange={(e) => setUrlInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !isActiveSocket && urlInput.trim()) {
-              e.preventDefault();
-              void handleConnect();
-            }
-          }}
-          placeholder={t('wsUrlPlaceholder')}
-          aria-label={t('wsUrlLabel')}
-          spellCheck={false}
-          disabled={isActiveSocket}
-          className="h-8 flex-1 font-mono text-xs"
-        />
-        {isActiveSocket ? (
-          <Button
-            type="button"
-            variant="destructive"
-            size="xs"
-            disabled={busy}
-            onClick={() => void handleDisconnect()}
-          >
-            <Plug size={12} aria-hidden="true" />
-            <span>{isReconnecting ? t('wsCancelReconnect') : t('wsDisconnect')}</span>
-          </Button>
-        ) : (
-          <Button
-            type="button"
-            variant="default"
-            size="xs"
-            disabled={busy || !urlInput.trim()}
-            onClick={() => void handleConnect()}
-          >
-            <PlugZap size={12} aria-hidden="true" />
-            <span>{t('wsConnect')}</span>
-          </Button>
-        )}
-      </div>
+      <WsConnectBar
+        statusTone={statusTone}
+        statusLabel={statusLabel}
+        urlInput={urlInput}
+        isActiveSocket={isActiveSocket}
+        isReconnecting={isReconnecting}
+        busy={busy}
+        ui={ui}
+        t={t}
+        onChangeUrl={setUrlInput}
+        onConnect={() => void handleConnect()}
+        onDisconnect={() => void handleDisconnect()}
+      />
 
       <WsConnectionOptionsPanel
         ws={ws}
@@ -609,240 +485,49 @@ export function WebSocketModalContent({
         </div>
       )}
 
-      {/* Message Composer */}
-      <div className="as-ws-composer">
-        <div className="as-ws-composer-head">
-          <div className="as-ws-mode-tabs" role="tablist" aria-label={t('wsPayloadFormat')}>
-            {PAYLOAD_MODES.map((mode, idx) => (
-              <button
-                key={mode}
-                type="button"
-                role="tab"
-                aria-selected={payloadMode === mode}
-                tabIndex={payloadMode === mode ? 0 : -1}
-                className="as-doc-mini-seg-btn"
-                data-active={payloadMode === mode}
-                onKeyDown={(e) => handlePayloadModeKeyDown(e, idx)}
-                onClick={() => {
-                  setPayloadMode(mode);
-                  setJsonError(null);
-                }}
-              >
-                {mode.toUpperCase()}
-              </button>
-            ))}
-          </div>
+      <WsComposer
+        payloadMode={payloadMode}
+        messageInput={messageInput}
+        jsonError={jsonError}
+        isConnected={isConnected}
+        ui={ui}
+        t={t}
+        onChangePayloadMode={(mode) => {
+          setPayloadMode(mode);
+          setJsonError(null);
+        }}
+        onPayloadModeKeyDown={handlePayloadModeKeyDown}
+        onFormatJson={handleFormatJson}
+        onChangeMessageInput={(val) => {
+          setMessageInput(val);
+          if (jsonError) setJsonError(null);
+        }}
+        onSend={() => void handleSend()}
+      />
 
-          <div className="as-ws-composer-actions">
-            {payloadMode === 'json' && (
-              <button
-                type="button"
-                className="as-icon-btn"
-                onClick={handleFormatJson}
-                title={t('wsFormatJson')}
-              >
-                <Sparkles size={11} aria-hidden="true" />
-                <span>{t('wsFormatJson')}</span>
-              </button>
-            )}
-            <Button
-              type="button"
-              variant="default"
-              size="xs"
-              disabled={!isConnected || !messageInput.trim()}
-              onClick={() => void handleSend()}
-            >
-              <Send size={11} aria-hidden="true" />
-              <span>{t('wsSend')}</span>
-            </Button>
-          </div>
-        </div>
-
-        <textarea
-          className="as-textarea as-ws-textarea"
-          spellCheck={false}
-          aria-label={t('wsMessageInputLabel')}
-          placeholder={
-            payloadMode === 'json' ? '{\n  "type": "ping"\n}' : t('wsMessagePlaceholder')
-          }
-          value={messageInput}
-          onChange={(e) => {
-            setMessageInput(e.target.value);
-            if (jsonError) setJsonError(null);
-          }}
-          onKeyDown={(e) => {
-            if (
-              (e.metaKey || e.ctrlKey) &&
-              e.key === 'Enter' &&
-              isConnected &&
-              messageInput.trim()
-            ) {
-              e.preventDefault();
-              void handleSend();
-            }
-          }}
-        />
-        {jsonError && (
-          <div className="as-ws-inline-error" role="alert">
-            {jsonError}
-          </div>
-        )}
-      </div>
-
-      {/* Live Timeline */}
-      <div className="as-ws-timeline-wrap">
-        <div className="as-ws-timeline-head">
-          <div className="as-ws-filter-tabs" role="tablist" aria-label={t('wsTimelineFilterLabel')}>
-            {DIRECTION_FILTERS.map((dir, idx) => (
-              <button
-                key={dir}
-                id={`as-ws-filter-tab-${dir}`}
-                type="button"
-                role="tab"
-                aria-selected={filter === dir}
-                aria-controls="as-ws-timeline-panel"
-                tabIndex={filter === dir ? 0 : -1}
-                className="as-doc-mini-seg-btn"
-                data-active={filter === dir}
-                onKeyDown={(e) => handleFilterKeyDown(e, idx)}
-                onClick={() => setFilter(dir)}
-              >
-                <span>{filterLabel(dir)}</span>
-                <span className="as-ws-tab-count">{counts[dir]}</span>
-              </button>
-            ))}
-          </div>
-
-          <div className="as-ws-timeline-actions">
-            <button
-              type="button"
-              className="as-icon-btn"
-              disabled={filteredMessages.length === 0}
-              onClick={handleCopyTranscript}
-              title={t('wsCopyTranscript')}
-            >
-              {copiedAll ? (
-                <Check size={11} aria-hidden="true" />
-              ) : (
-                <Copy size={11} aria-hidden="true" />
-              )}
-              <span>{t('wsCopyTranscript')}</span>
-            </button>
-            <button
-              type="button"
-              className="as-icon-btn"
-              disabled={filteredMessages.length === 0}
-              onClick={() => handleExportTranscript('markdown')}
-              title={t('wsExportMd')}
-            >
-              <Download size={11} aria-hidden="true" />
-              <span>{t('wsExportMd')}</span>
-            </button>
-            <button
-              type="button"
-              className="as-icon-btn"
-              disabled={filteredMessages.length === 0}
-              onClick={() => handleExportTranscript('json')}
-              title={t('wsExportJson')}
-            >
-              <Download size={11} aria-hidden="true" />
-              <span>{t('wsExportJson')}</span>
-            </button>
-            <button
-              type="button"
-              className="as-icon-btn"
-              disabled={ws.messages.length === 0}
-              onClick={() => void actions.wsClear()}
-              title={t('wsClearLog')}
-            >
-              <Trash2 size={11} aria-hidden="true" />
-              <span>{t('wsClearLog')}</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Keyword Search Bar */}
-        <div className="as-ws-search-row">
-          <Search size={12} className="as-ws-search-icon" aria-hidden="true" />
-          <input
-            type="text"
-            className="as-ws-search-input"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={t('wsSearchPlaceholder')}
-            aria-label={t('wsSearchPlaceholder')}
-            spellCheck={false}
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              className="as-ws-search-clear"
-              aria-label={t('clearSearch')}
-              onClick={() => setSearchQuery('')}
-            >
-              <X size={11} aria-hidden="true" />
-            </button>
-          )}
-        </div>
-
-        <div
-          id="as-ws-timeline-panel"
-          role="tabpanel"
-          aria-labelledby={`as-ws-filter-tab-${filter}`}
-          className="as-ws-timeline-list"
-        >
-          {ws.messages.length === 0 ? (
-            <div className="as-ws-empty">{t('wsEmptyMessages')}</div>
-          ) : filteredMessages.length === 0 ? (
-            <div className="as-ws-empty">
-              <span>{t('wsEmptyFiltered')}</span>
-              <button
-                type="button"
-                className="as-icon-btn"
-                onClick={() => {
-                  setFilter('all');
-                  setSearchQuery('');
-                }}
-              >
-                {t('clearSearch')}
-              </button>
-            </div>
-          ) : (
-            filteredMessages.map((frame: WsFrameRecord) => (
-              <div key={frame.id} className="as-ws-frame-row" data-direction={frame.direction}>
-                <div className="as-ws-frame-meta">
-                  <span className="as-ws-dir-badge" data-direction={frame.direction}>
-                    {frame.direction === 'sent' ? (
-                      <ArrowUpRight size={11} aria-hidden="true" />
-                    ) : frame.direction === 'received' ? (
-                      <ArrowDownLeft size={11} aria-hidden="true" />
-                    ) : (
-                      <Info size={11} aria-hidden="true" />
-                    )}
-                    <span>{filterLabel(frame.direction)}</span>
-                  </span>
-                  <span className="as-ws-meta-num">{formatTimeMs(frame.timestamp)}</span>
-                  <span className="as-ws-meta-num">{formatBytes(frame.sizeBytes)}</span>
-                  <button
-                    type="button"
-                    className="as-ws-frame-copy"
-                    aria-label={t('wsCopyFrame')}
-                    onClick={() => void copyText(frame.payload, frame.id)}
-                  >
-                    {copiedId === frame.id ? (
-                      <Check size={11} aria-hidden="true" />
-                    ) : (
-                      <Copy size={11} aria-hidden="true" />
-                    )}
-                  </button>
-                </div>
-                <pre className="as-ws-frame-body">{tryPrettyJson(frame.payload)}</pre>
-              </div>
-            ))
-          )}
-          <div ref={listEndRef} />
-        </div>
-      </div>
+      <WsTimelinePanel
+        totalCount={ws.messages.length}
+        filteredMessages={filteredMessages}
+        counts={counts}
+        filter={filter}
+        searchQuery={searchQuery}
+        copiedId={copiedId}
+        copiedAll={copiedAll}
+        listEndRef={listEndRef}
+        t={t}
+        filterLabel={filterLabel}
+        onSelectFilter={setFilter}
+        onFilterKeyDown={handleFilterKeyDown}
+        onChangeSearch={setSearchQuery}
+        onClearFilters={() => {
+          setFilter('all');
+          setSearchQuery('');
+        }}
+        onCopyTranscript={handleCopyTranscript}
+        onExportTranscript={handleExportTranscript}
+        onClearLog={() => void actions.wsClear()}
+        onCopyFrame={(payload, id) => void copyText(payload, id)}
+      />
     </div>
   );
 }
