@@ -1,7 +1,7 @@
 /**
  * @file 验证 ast-grep 内置 LSP 钩子、多源诊断分桶、dry-run 虚拟路径过滤、客户端分桶合并与 AST 规则目录接口。
  * @implementation 覆盖 BUILTIN_LSP_EXTENSIONS 注册、astGrepLspHook 动态 -c 注入与 fail-open、LspManager 全项目分桶查询与 dryrun 过滤、mergeFileDiagnostics/buildMergedProjectDiagnostics 与 GET /api/projects/:id/ast-rules。
- * @updated 2026-12-27T10:04:00-08:00
+ * @updated 2026-12-27T12:22:00-08:00
  */
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
@@ -183,7 +183,7 @@ test('BUILTIN_LSP_EXTENSIONS registers managed lsp.ast-grep with ast-grep hook',
   assert.equal(ext.defaultEnabled, true);
   assert.equal(ext.installable, false);
   assert.equal(ext.launchSpec.hookId, 'ast-grep');
-  assert.equal(ext.launchSpec.requireRootMarker, true);
+  assert.equal(ext.launchSpec.requireRootMarker, false);
   assert.ok(ext.launchSpec.rootMarkers.includes('sgconfig.yml'));
   assert.ok(ext.launchSpec.rootMarkers.includes('sgconfig.yaml'));
   assert.ok(ext.launchSpec.rootMarkers.includes('.atelier/ast-rules/sgconfig.yml'));
@@ -235,6 +235,43 @@ test('astGrepLspHook injects -c for .atelier/ast-rules/sgconfig.yml and omits -c
     assert.equal(specRoot.command, '/mock/bin/ast-grep');
     assert.deepEqual(specRoot.args, ['lsp']);
 
+    const dirEmpty = await mkdtemp(join(tmpdir(), 'ast-grep-hook-empty-'));
+    try {
+      const specBuiltin = await hook.prepareSpawn!({
+        manifest,
+        launchSpec: manifest.launchSpec,
+        root: dirEmpty,
+        projectRoot: dirEmpty,
+        candidateSpec: null,
+        runtime: {},
+      });
+      assert.ok(
+        specBuiltin,
+        'astGrepLspHook should fall back to builtin sgconfig.yml when no project config exists',
+      );
+      assert.equal(specBuiltin.command, '/mock/bin/ast-grep');
+      assert.ok(specBuiltin.args);
+      assert.equal(specBuiltin.args[0], 'lsp');
+      assert.equal(specBuiltin.args[1], '-c');
+      assert.ok(specBuiltin.args[2]?.endsWith('scripts/checks/ast-rules/sgconfig.yml'));
+
+      const noBuiltinHook = createAstGrepLspHook({
+        resolveBinary: () => '/mock/bin/ast-grep',
+        resolveBuiltinConfigPath: () => join(dirEmpty, 'missing-sgconfig.yml'),
+      });
+      const specMissing = await noBuiltinHook.prepareSpawn!({
+        manifest,
+        launchSpec: manifest.launchSpec,
+        root: dirEmpty,
+        projectRoot: dirEmpty,
+        candidateSpec: null,
+        runtime: {},
+      });
+      assert.equal(specMissing, null);
+    } finally {
+      await rm(dirEmpty, { recursive: true, force: true });
+    }
+
     const missingBinaryHook = createAstGrepLspHook({
       resolveBinary: () => {
         throw new AppError('AST_RULES_BINARY_UNAVAILABLE', 'missing binary', 503);
@@ -250,7 +287,7 @@ test('astGrepLspHook injects -c for .atelier/ast-rules/sgconfig.yml and omits -c
     });
     assert.equal(specMissing, null);
 
-    // Symlink or missing regular config file must skip spawning (return null).
+    // Symlinked project sgconfig.yml must be ignored (never spawned as ['lsp']), falling back to trusted builtin config.
     const dirSymlink = await mkdtemp(join(tmpdir(), 'ast-grep-hook-symlink-'));
     try {
       await symlink(join(dirRoot, 'sgconfig.yml'), join(dirSymlink, 'sgconfig.yml'));
@@ -262,7 +299,10 @@ test('astGrepLspHook injects -c for .atelier/ast-rules/sgconfig.yml and omits -c
         candidateSpec: null,
         runtime: {},
       });
-      assert.equal(specSymlink, null);
+      assert.ok(specSymlink?.args);
+      assert.equal(specSymlink.args[0], 'lsp');
+      assert.equal(specSymlink.args[1], '-c');
+      assert.ok(specSymlink.args[2]?.endsWith('scripts/checks/ast-rules/sgconfig.yml'));
     } finally {
       await rm(dirSymlink, { recursive: true, force: true });
     }
