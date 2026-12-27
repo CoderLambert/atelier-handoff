@@ -253,16 +253,3 @@
   width: 100%;
   justify-content: center;
 }
-
-@media (prefers-reduced-motion: reduce) {
-  [data-plugin-id='community.git-release-pilot'] .grp-spin {
-    animation: none;
-  }
-
-  [data-plugin-id='community.git-release-pilot'] .grp-status-btn,
-  [data-plugin-id='community.git-release-pilot'] .grp-tab,
-  [data-plugin-id='community.git-release-pilot'] .grp-row,
-  [data-plugin-id='community.git-release-pilot'] .grp-chip-btn {
-    transition: none;
-  }
-}

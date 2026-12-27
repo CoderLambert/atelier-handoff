@@ -5,7 +5,7 @@
  */
 
 import React, { useMemo, useState } from 'react';
-import { Loader2, Play, Plus, RefreshCw, Square, Terminal, X } from 'lucide-react';
+import { Play, Plus, RefreshCw, X } from 'lucide-react';
 import {
   getSourceTone,
   type HostUiComponents,

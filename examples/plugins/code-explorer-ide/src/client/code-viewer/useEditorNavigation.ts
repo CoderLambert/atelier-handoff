@@ -20,7 +20,6 @@ import { getEditorTab } from '../editor-tabs-store';
 import type { PluginMessageKey } from '../i18n';
 import {
   copyPathWithToast,
-  detectMacPlatform,
   isModalDialogOpenInDom,
   isNonEditorEditableTarget,
   isWorkbenchVisibleInDom,

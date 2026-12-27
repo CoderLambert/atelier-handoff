@@ -3,7 +3,7 @@
  * @implementation 集中声明 EditorGroupsState 与 PersistedEditorGroupsV2 契约，供 tree/tab-actions/buffer-actions/persistence 共享。
  * @updated 2026-12-26T19:10:00-08:00
  */
-import type { EditorTabRevealTarget, RecentlyClosedTabEntry } from '../editor-tabs-store';
+import type { EditorTabRevealTarget, RecentlyClosedTabEntry } from '../editor-tabs-store.js';
 
 export type SplitOrientation = 'horizontal' | 'vertical';
 

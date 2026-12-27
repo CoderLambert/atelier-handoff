@@ -4,7 +4,7 @@
  * @updated 2026-12-26T20:05:00-08:00
  */
 import React from 'react';
-import { Check, CheckCircle2, Copy, Download, Loader2, Sparkles, XCircle } from 'lucide-react';
+import { Check, Copy, Download, Sparkles } from 'lucide-react';
 import type { ApiEndpoint, HttpResponseRecord } from '../../../shared/types.js';
 import type { StudioMessageKey } from '../../i18n.js';
 import type { HostUiKit } from '../ui-types.js';
@@ -60,7 +60,6 @@ export function TryItResponsePane({
   formatBytes,
 }: TryItResponsePaneProps): React.ReactElement {
   const { CodeViewer, SchemaViewer } = ui;
-  const activeTab = { sending };
   return (
     <div className="as-tryit-resp">
       <div className="as-tryit-resp-bar">

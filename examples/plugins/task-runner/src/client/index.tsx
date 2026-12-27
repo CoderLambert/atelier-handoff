@@ -19,8 +19,14 @@ import { CheckCircle2, Clock, Loader2, RefreshCw, Square, Terminal, XCircle } fr
 import baseStylesText from './styles.css';
 import panesStylesText from './styles/panes.css';
 import outputStylesText from './styles/output.css';
+import reducedMotionStylesText from './styles/reduced-motion.css';
 
-const stylesText = [baseStylesText, panesStylesText, outputStylesText].join('\n\n');
+const stylesText = [
+  baseStylesText,
+  panesStylesText,
+  outputStylesText,
+  reducedMotionStylesText,
+].join('\n\n');
 import { HistoryListPane, OutputViewport, TaskListPane } from './components';
 import { createTaskStore, type TaskStoreController } from './store';
 import type { HostUiComponents, StatusTone } from './types';

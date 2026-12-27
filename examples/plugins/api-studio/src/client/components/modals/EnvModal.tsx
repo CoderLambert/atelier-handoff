@@ -22,7 +22,7 @@ export function EnvModal({
   t,
   renderModalShell,
 }: StudioModalSharedProps): React.ReactElement {
-  const { Button, Input, Badge } = ui;
+  const { Button, Input } = ui;
   const [selectedEnvId, setSelectedEnvId] = useState<string>(
     store.activeEnvId ?? store.environments[0]?.id ?? '',
   );

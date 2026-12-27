@@ -6,7 +6,7 @@
 
 import type { MutableRefObject, RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, Trash2 } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
 import { usePluginI18n } from '../i18n';
 import { PLUGIN_ID } from '../types';
 import type { PendingConfirmState } from './types';

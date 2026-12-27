@@ -31,7 +31,7 @@ export function RequestRulesPanel({
   t,
   makeRowId,
 }: RequestRulesPanelProps): React.ReactElement {
-  const { Button, Input } = ui;
+  const { Input } = ui;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       {/* Post-Response Extractions */}

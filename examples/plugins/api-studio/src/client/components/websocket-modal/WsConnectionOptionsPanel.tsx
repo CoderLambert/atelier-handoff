@@ -4,7 +4,7 @@
  * @updated 2026-12-26T20:05:00-08:00
  */
 import React from 'react';
-import { Activity, ChevronDown, ChevronRight, Plus, RefreshCw, Trash2, X } from 'lucide-react';
+import { Activity, ChevronDown, ChevronRight, Plus, RefreshCw, X } from 'lucide-react';
 import type {
   KeyValueRow,
   WsHeartbeatConfig,

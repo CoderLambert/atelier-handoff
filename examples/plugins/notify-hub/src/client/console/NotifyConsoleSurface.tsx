@@ -14,17 +14,7 @@ import type {
   AtelierHostSwitchProps,
   PluginSurfaceRenderProps,
 } from '@atelier/plugin-sdk';
-import {
-  AlertCircle,
-  Bell,
-  BellRing,
-  CheckCircle2,
-  Lock,
-  RefreshCw,
-  Send,
-  Trash2,
-  XCircle,
-} from 'lucide-react';
+import { AlertCircle, Bell, CheckCircle2, Lock, Send, Trash2, XCircle } from 'lucide-react';
 import { toErrorMessage, type NotifyConfigClient } from '../config-client';
 import {
   PROVIDER_LABELS,

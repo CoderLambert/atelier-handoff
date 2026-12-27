@@ -15,7 +15,7 @@ import {
   urlCredentialKey,
   validateWebhookUrl,
 } from './credentials';
-import { deliverToChannel, deliverToChannels } from './delivery';
+import { deliverToChannels } from './delivery';
 import { buildRunSummary, isFailedStatus } from './providers';
 import {
   bridge,

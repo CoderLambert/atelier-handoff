@@ -67,7 +67,7 @@ export function TryItDrawer({
   ui,
   t,
 }: TryItDrawerProps): React.ReactElement {
-  const { Button, CodeViewer, Input, SchemaViewer } = ui;
+  const { Button, Input } = ui;
   const ep = activeTab.endpoint;
   const resp = activeTab.response;
 

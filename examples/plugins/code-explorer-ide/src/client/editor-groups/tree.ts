@@ -4,21 +4,19 @@
  * @updated 2026-12-26T19:10:00-08:00
  */
 import {
-  isTransientExternalTabPath,
   MAX_RECENTLY_CLOSED_TABS,
   type EditorTabEntry,
   type EditorTabRevealRange,
   type EditorTabRevealTarget,
   type RecentlyClosedTabEntry,
-} from '../editor-tabs-store';
+} from '../editor-tabs-store.js';
 import {
   DEFAULT_GROUP_ID,
-  type EditorGroupBranch,
   type EditorGroupLeaf,
   type EditorGroupNode,
   type EditorGroupsState,
   type SharedFileBuffer,
-} from './types';
+} from './types.js';
 
 let groupRevealRequestSeq = 0;
 

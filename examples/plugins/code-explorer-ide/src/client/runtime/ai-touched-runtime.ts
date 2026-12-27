@@ -24,7 +24,6 @@ export function createAiTouchedRuntime(
   const aiTouchedSubscribedScopes = new Set<string>();
   const aiTouchedRevisions = new Map<string, number>();
   const aiTouchedUnsubscribers = new Map<string, () => void>();
-  const cleanupDisposables: Array<() => void> = [];
 
   const bumpAiTouchedRev = (key: string): number => {
     const next = (aiTouchedRevisions.get(key) ?? 0) + 1;
@@ -141,14 +140,6 @@ export function createAiTouchedRuntime(
     useAiTouchedFiles,
     clearAiTouchedFiles,
     dispose() {
-      for (const fn of cleanupDisposables) {
-        try {
-          fn();
-        } catch {
-          /* ignore */
-        }
-      }
-      cleanupDisposables.length = 0;
       for (const unsub of aiTouchedUnsubscribers.values()) {
         try {
           unsub();

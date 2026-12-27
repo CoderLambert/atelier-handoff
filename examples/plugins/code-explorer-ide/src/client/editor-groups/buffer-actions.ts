@@ -3,17 +3,16 @@
  * @implementation 保持多编辑器组共享同一 SharedFileBuffer，避免脏草稿分裂并同步更新所有引用叶节点。
  * @updated 2026-12-26T19:10:00-08:00
  */
-import { matchesPathOrPrefix, type RecentlyClosedTabEntry } from '../editor-tabs-store';
-import type { EditorGroupsState, SharedFileBuffer } from './types';
+import { matchesPathOrPrefix, type RecentlyClosedTabEntry } from '../editor-tabs-store.js';
+import type { EditorGroupsState, SharedFileBuffer } from './types.js';
 import {
   collapseEmptySplitLeaves,
-  ensureBuffer,
   listGroupLeaves,
   mapLeaves,
   normalizePathSlashes,
   pruneUnusedBuffers,
   resolveValidActiveGroupId,
-} from './tree';
+} from './tree.js';
 
 export function markBufferLoaded(
   state: EditorGroupsState,

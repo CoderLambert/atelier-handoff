@@ -15,7 +15,6 @@ import { randomUUID } from 'node:crypto';
 import { safeWebhookPost } from './safe-webhook-fetch';
 import {
   bridge,
-  configState,
   DELIVERY_TIMEOUT_MS,
   getDeliveryHistory,
   setDeliveryHistory,

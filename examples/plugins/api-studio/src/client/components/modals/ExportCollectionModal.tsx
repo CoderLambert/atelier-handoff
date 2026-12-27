@@ -21,7 +21,7 @@ export function ExportCollectionModal({
   t,
   renderModalShell,
 }: StudioModalSharedProps): React.ReactElement {
-  const { Button, Badge } = ui;
+  const { Button } = ui;
   const [exportFormat, setExportFormat] = useState<'openapi' | 'postman' | 'html' | 'ts-sdk'>(
     'openapi',
   );

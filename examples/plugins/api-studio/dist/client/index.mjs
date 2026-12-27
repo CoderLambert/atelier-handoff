@@ -15373,7 +15373,7 @@ function EnvModal({
   t,
   renderModalShell
 }) {
-  const { Button, Input, Badge } = ui;
+  const { Button, Input } = ui;
   const [selectedEnvId, setSelectedEnvId] = useState14(
     store.activeEnvId ?? store.environments[0]?.id ?? ""
   );
@@ -15851,7 +15851,7 @@ function ExportCollectionModal({
   t,
   renderModalShell
 }) {
-  const { Button, Badge } = ui;
+  const { Button } = ui;
   const [exportFormat, setExportFormat] = useState15(
     "openapi"
   );
@@ -16973,7 +16973,7 @@ function ImportHubModal({
   close: close2,
   renderModalShell
 }) {
-  const { Button, Input, Badge } = ui;
+  const { Button } = ui;
   const [hubQuery, setHubQuery] = useState16("");
   const [hubCategory, setHubCategory] = useState16("all");
   const [hubImportingKey, setHubImportingKey] = useState16(null);
@@ -17243,7 +17243,7 @@ function ImportSpecModal({
   close: close2,
   renderModalShell
 }) {
-  const { Button, Input, Badge } = ui;
+  const { Button } = ui;
   const [importText, setImportText] = useState17("");
   const [importUrl, setImportUrl] = useState17("");
   const [importBusy, setImportBusy] = useState17(false);
@@ -17331,6 +17331,7 @@ function ImportSpecModal({
   };
   const handleConfirmMerge = async () => {
     if (!importPreview || selectedDiffKeys.size === 0 || importBusy) return;
+    const reqId = ++previewReqIdRef.current;
     setImportBusy(true);
     try {
       const res = await actions.importRawText(
@@ -17338,18 +17339,22 @@ function ImportSpecModal({
         importPreview.origin,
         Array.from(selectedDiffKeys)
       );
+      if (reqId !== previewReqIdRef.current) return;
       sdk.ui.toast({ message: res.message, tone: "success", durationMs: 3e3 });
       setImportPreview(null);
       setImportUrl("");
       setImportText("");
       close2();
     } catch (err) {
+      if (reqId !== previewReqIdRef.current) return;
       sdk.ui.toast({
         message: err instanceof Error ? err.message : String(err),
         tone: "error"
       });
     } finally {
-      setImportBusy(false);
+      if (reqId === previewReqIdRef.current) {
+        setImportBusy(false);
+      }
     }
   };
   if (!isCurl && importPreview) {
@@ -19050,7 +19055,7 @@ function RequestBodyPanel({
   setGqlExplorerOpen,
   makeRowId: makeRowId4
 }) {
-  const { Button, Input } = ui;
+  const { Input } = ui;
   const readFileAsBase64 = (file, onLoaded) => {
     if (file.size > MAX_UPLOAD_FILE_BYTES) {
       sdk.ui.toast({ message: t("formDataSizeLimitError"), tone: "error", durationMs: 3e3 });
@@ -19658,7 +19663,7 @@ function RequestRulesPanel({
   t,
   makeRowId: makeRowId4
 }) {
-  const { Button, Input } = ui;
+  const { Input } = ui;
   return /* @__PURE__ */ jsxs27("div", { style: { display: "flex", flexDirection: "column", gap: 12 }, children: [
     /* @__PURE__ */ jsxs27("div", { children: [
       /* @__PURE__ */ jsx27("div", { style: { fontWeight: 600, marginBottom: 6 }, children: "Post-Response Extractions (JSONPath / Header \u2192 Active Env)" }),
@@ -20406,7 +20411,7 @@ function RequestEditor({
   ui,
   t
 }) {
-  const { Button, Input } = ui;
+  const { Button } = ui;
   const [subTab, setSubTab] = useState22("params");
   const [gqlExplorerOpen, setGqlExplorerOpen] = useState22(false);
   const [basePopoverOpen, setBasePopoverOpen] = useState22(false);
@@ -20632,25 +20637,6 @@ function RequestEditor({
         `${item.sourceId}-${item.row.key}`
       )) })
     ] });
-  };
-  const readFileAsBase64 = (file, onLoaded) => {
-    if (file.size > MAX_UPLOAD_FILE_BYTES) {
-      sdk.ui.toast({ message: t("formDataSizeLimitError"), tone: "error", durationMs: 3e3 });
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const res = typeof reader.result === "string" ? reader.result : "";
-      const commaIdx = res.indexOf(",");
-      const base64Data = commaIdx >= 0 ? res.slice(commaIdx + 1) : res;
-      onLoaded({
-        fileName: file.name,
-        mimeType: file.type || "application/octet-stream",
-        base64Data,
-        sizeBytes: file.size
-      });
-    };
-    reader.readAsDataURL(file);
   };
   const handleFormatJson = () => {
     try {
@@ -25495,7 +25481,6 @@ function TryItResponsePane({
   formatBytes: formatBytes5
 }) {
   const { CodeViewer, SchemaViewer } = ui;
-  const activeTab = { sending };
   return /* @__PURE__ */ jsxs38("div", { className: "as-tryit-resp", children: [
     /* @__PURE__ */ jsxs38("div", { className: "as-tryit-resp-bar", children: [
       /* @__PURE__ */ jsxs38(
@@ -25763,7 +25748,7 @@ function TryItDrawer({
   ui,
   t
 }) {
-  const { Button, CodeViewer, Input, SchemaViewer } = ui;
+  const { Button, Input } = ui;
   const ep = activeTab.endpoint;
   const resp = activeTab.response;
   const currentCookieHeaderValue = useMemo19(

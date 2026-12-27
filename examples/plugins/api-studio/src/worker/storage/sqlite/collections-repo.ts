@@ -451,7 +451,7 @@ export function createCollectionsRepo(ctx: SqliteContext): CollectionsRepo {
         .all() as Array<{ id: string }>;
       const results: ApiCollection[] = [];
       for (const row of rows) {
-        const col = this.getFullCollection(row.id);
+        const col = repo.getFullCollection(row.id);
         if (col) results.push(col);
       }
       return results;

@@ -6,7 +6,7 @@
 
 import type { ComponentType } from 'react';
 import type { AtelierHostBadgeProps, AtelierHostButtonProps } from '@atelier/plugin-sdk';
-import { CheckCircle2, Clock, RefreshCw, Send, Trash2, XCircle } from 'lucide-react';
+import { CheckCircle2, RefreshCw, Send, Trash2, XCircle } from 'lucide-react';
 import { formatTime } from '../config-client';
 import { PROVIDER_LABELS, type DeliveryRecord } from '../types';
 

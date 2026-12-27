@@ -20,10 +20,16 @@ import { GitSidebarSlot } from './GitSidebarSlot';
 import { ReleaseStatusSlot } from './ReleaseStatusSlot';
 import baseStylesText from './styles.css';
 import composerStylesText from './styles/composer.css';
+import reducedMotionStylesText from './styles/reduced-motion.css';
 import surfaceStylesText from './styles/surface.css';
 import { ReleasePilotSurface } from './surface/ReleasePilotSurface';
 
-const stylesText = [baseStylesText, surfaceStylesText, composerStylesText].join('\n\n');
+const stylesText = [
+  baseStylesText,
+  surfaceStylesText,
+  composerStylesText,
+  reducedMotionStylesText,
+].join('\n\n');
 
 function injectStyles(): () => void {
   if (typeof document === 'undefined') return () => {};

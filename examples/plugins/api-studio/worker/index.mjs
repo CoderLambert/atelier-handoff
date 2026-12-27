@@ -20170,7 +20170,7 @@ function createCollectionsRepo(ctx) {
       const rows = db.prepare("SELECT id FROM collections ORDER BY sort_order ASC, updated_at DESC").all();
       const results = [];
       for (const row of rows) {
-        const col = this.getFullCollection(row.id);
+        const col = repo.getFullCollection(row.id);
         if (col) results.push(col);
       }
       return results;

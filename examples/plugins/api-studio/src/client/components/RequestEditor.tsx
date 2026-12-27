@@ -8,23 +8,19 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
 import {
   Activity,
-  BookOpen,
   AlertTriangle,
   ChevronDown,
   Copy,
   Link2,
   Loader2,
   Lock,
-  Plus,
   FlaskConical,
   Gauge,
   Save,
   Send,
   ShieldCheck,
   Sparkles,
-  Trash2,
   Unlink2,
-  Upload,
   Wand2,
 } from 'lucide-react';
 import {
@@ -46,17 +42,7 @@ import {
   splitEndpointBaseUrl,
   syncPathParams,
 } from '../../shared/template.js';
-import {
-  HTTP_METHODS,
-  MAX_UPLOAD_FILE_BYTES,
-  type AssertionRule,
-  type FormDataFieldRow,
-  type AssertionType,
-  type BodyMode,
-  type ExtractionRule,
-  type HttpMethod,
-  type KeyValueRow,
-} from '../../shared/types.js';
+import { HTTP_METHODS, type HttpMethod, type KeyValueRow } from '../../shared/types.js';
 import type { StudioMessageKey } from '../i18n.js';
 import type { ApiStudioStoreController, ApiStudioStoreState, RequestTabState } from '../store.js';
 import { RequestBodyPanel } from './request-editor/RequestBodyPanel.js';
@@ -94,7 +80,7 @@ export function RequestEditor({
   ui,
   t,
 }: RequestEditorProps): React.ReactElement {
-  const { Button, Input } = ui;
+  const { Button } = ui;
   const [subTab, setSubTab] = useState<RequestSubTab>('params');
   const [gqlExplorerOpen, setGqlExplorerOpen] = useState(false);
   const [basePopoverOpen, setBasePopoverOpen] = useState(false);
@@ -355,34 +341,6 @@ export function RequestEditor({
         </div>
       </div>
     );
-  };
-
-  const readFileAsBase64 = (
-    file: File,
-    onLoaded: (meta: {
-      fileName: string;
-      mimeType: string;
-      base64Data: string;
-      sizeBytes: number;
-    }) => void,
-  ) => {
-    if (file.size > MAX_UPLOAD_FILE_BYTES) {
-      sdk.ui.toast({ message: t('formDataSizeLimitError'), tone: 'error', durationMs: 3000 });
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const res = typeof reader.result === 'string' ? reader.result : '';
-      const commaIdx = res.indexOf(',');
-      const base64Data = commaIdx >= 0 ? res.slice(commaIdx + 1) : res;
-      onLoaded({
-        fileName: file.name,
-        mimeType: file.type || 'application/octet-stream',
-        base64Data,
-        sizeBytes: file.size,
-      });
-    };
-    reader.readAsDataURL(file);
   };
 
   const handleFormatJson = () => {

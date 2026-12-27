@@ -4,15 +4,8 @@
  * @updated 2026-12-26
  */
 
-import {
-  appendCappedOutput,
-  cloneRun,
-  getErrorMessage,
-  isRecord,
-  stripAnsi,
-  summarizeRun,
-} from './output';
-import { finishStream, pushToStream } from './stream-queue';
+import { appendCappedOutput, cloneRun, getErrorMessage, isRecord, summarizeRun } from './output';
+import { finishStream } from './stream-queue';
 import {
   bridge,
   DEFAULT_WAIT_TIMEOUT_MS,
@@ -28,7 +21,6 @@ import {
   type StreamState,
   type RunStatus,
   type TaskRun,
-  type TaskSource,
 } from './types';
 
 export function recordRunInHistory(run: TaskRun): void {

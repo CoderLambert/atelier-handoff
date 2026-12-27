@@ -16,7 +16,8 @@ import type {
   KeyValueRow,
   SseSessionState,
 } from '../../shared/types.js';
-import type { DnsLookupFn, SecretResolver } from '../http-executor.js';
+import type { DnsLookupFn } from '../safe-http.js';
+import type { SecretResolver } from '../http/response-codec.js';
 
 export const SSE_CONNECT_TIMEOUT_MS = 12_000;
 export const SSE_MAX_REDIRECTS = 5;

@@ -5,13 +5,7 @@
  */
 
 import { createHmac } from 'node:crypto';
-import {
-  FAILED_STATUSES,
-  PLUGIN_ID,
-  type ChannelConfig,
-  type NotifyEvent,
-  type NotifyProvider,
-} from './types';
+import { FAILED_STATUSES, PLUGIN_ID, type NotifyEvent, type NotifyProvider } from './types';
 
 export function isFailedStatus(status: unknown, errorText: unknown): boolean {
   if (typeof errorText === 'string' && errorText.trim().length > 0) return true;

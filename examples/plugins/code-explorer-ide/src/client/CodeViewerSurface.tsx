@@ -7,45 +7,29 @@ import type { ComponentType, ReactNode } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { resolveExtensionLanguageId, resolveMonacoLanguageId } from '@atelier/plugin-sdk';
 import type {
-  AtelierEditorOpenLocationMeta,
   AtelierHostCodeEditorProps,
   AtelierHostCodeViewerProps,
   AtelierHostFilePreviewProps,
   AtelierHostSplitPaneProps,
   AtelierHostSDK,
   EditorExtensionsSnapshot,
-  AtelierHostWorkerStreamSubscription,
   DynamicLspLanguageRule,
   LspDiagnostic,
-  LspLocation,
   PluginSurfaceRenderProps,
 } from '@atelier/plugin-sdk';
-import { AlertCircle, AlertTriangle } from 'lucide-react';
+import { SplitEditorLayout } from './code-viewer/SplitEditorLayout';
 import { aggregateDiagnosticsByTreePath } from './diagnostics-tree-counts';
 import { PLUGIN_I18N_DICTIONARIES, usePluginI18n, type PluginMessageKey } from './i18n';
-import { getEditorTab, runSaveAllDirtyTabs } from './editor-tabs-store';
-import {
-  copyPathWithToast,
-  detectMacPlatform,
-  isModalDialogOpenInDom,
-  isNonEditorEditableTarget,
-  isWorkbenchVisibleInDom,
-  matchEditorTabShortcut,
-  matchHistoryNavigationMouseButton,
-  matchHistoryNavigationShortcut,
-  type HistoryNavigationDirection,
-} from './keyboard-navigation';
+import { getEditorTab } from './editor-tabs-store';
+import { type HistoryNavigationDirection } from './keyboard-navigation';
 import { EditorTabBar } from './EditorTabBar';
-import { EditorGroupGrid } from './EditorGroupGrid';
-import { SplitLeafPane } from './SplitLeafPane';
 import { isSplitLayout, listGroupLeaves } from './editor-groups-store';
-import { LspProgressBar, LspProgressPill, useLspProgressState } from './LspProgressIndicator';
+import { LspProgressBar, useLspProgressState } from './LspProgressIndicator';
 import { VimCheatsheetModal } from './VimCheatsheetModal';
 import { EditorMediaPreview } from './code-viewer/EditorMediaPreview';
 import { EditorMetaFooter } from './code-viewer/EditorMetaFooter';
 import { EditorStatusBanners } from './code-viewer/EditorStatusBanners';
 import { EditorToolbar } from './code-viewer/EditorToolbar';
-import { SplitEditorLayout } from './code-viewer/SplitEditorLayout';
 import { isDependencyReadOnlyPath, type ConflictState } from './code-viewer/types';
 import { useActiveTabLoader } from './code-viewer/useActiveTabLoader';
 import { useEditorNavigation } from './code-viewer/useEditorNavigation';
@@ -53,11 +37,8 @@ import { useTabSaveLifecycle } from './code-viewer/useTabSaveLifecycle';
 import {
   buildRawProjectFileUrl,
   BUILTIN_VIEWER_CODE,
-  BUILTIN_VIEWER_MARKDOWN,
-  BUILTIN_VIEWER_MEDIA,
   classifyEditorFile,
   extractFileExtension,
-  isOversizedMediaFile,
   resolveActiveViewerId,
   resolveAvailableViewers,
   type EditorViewerOption,
@@ -71,8 +52,6 @@ import {
   resolvePlatformInstallHint,
   type BottomDrawerTab,
   type CodeExplorerActions,
-  type FileStatResponse,
-  type ReadFileResponse,
 } from './types';
 
 export interface CodeViewerSurfaceProps extends PluginSurfaceRenderProps {
@@ -115,6 +94,7 @@ export function CodeViewerSurface({
     {},
   );
   const [pendingClosePath, setPendingClosePath] = useState<string | null>(null);
+  const [pendingCloseGroupId, setPendingCloseGroupId] = useState<string | null>(null);
   const { locale, t } = usePluginI18n();
   const lspProgress = useLspProgressState(sdk, projectId);
   const [wrapLines, setWrapLines] = useState(false);
@@ -708,6 +688,7 @@ export function CodeViewerSurface({
       }
       editorTabs.focusGroup(groupId);
       editorTabs.openTabInGroup(groupId, targetPath);
+      setPendingCloseGroupId(groupId);
       setPendingClosePath(targetPath);
     },
     [editorTabs],
@@ -722,36 +703,28 @@ export function CodeViewerSurface({
         editorTabs={editorTabs}
         CodeEditor={CodeEditor}
         CodeViewer={CodeViewer}
-        FilePreview={FilePreview}
         SplitPane={SplitPane}
-        diagnostics={diagnostics}
         lspDiagnostics={lspDiagnostics}
         fileDiagnostics={fileDiagnostics}
         diagSummary={diagSummary}
         activeGroupId={activeGroupId}
         pinned={pinned}
-        dynamicRules={dynamicRules}
-        fileAssociations={fileAssociations}
-        languageOverrides={languageOverrides}
         wrapLines={wrapLines}
-        editorKeymapMode={shortcutPrefs?.editorKeymapMode}
         editorActionRequest={editorActionRequest}
-        refreshSeq={refreshSeq}
-        reloadNonce={reloadNonce}
         isDirty={isDirty}
         cursor={cursor}
         lspProgress={lspProgress}
         pendingClosePath={pendingClosePath}
-        pendingCloseTab={pendingCloseTab}
-        saving={saving}
+        pendingCloseGroupId={pendingCloseGroupId}
         closeConfirmRef={closeConfirmRef}
         sdkRef={sdkRef}
         editorTabsRef={editorTabsRef}
         activeFilePathRef={activeFilePathRef}
         handleSaveAllDirtyTabsRef={handleSaveAllDirtyTabsRef}
-        handleSaveAndClose={handleSaveAndClose}
-        handleDiscardAndClose={handleDiscardAndClose}
-        setPendingClosePath={setPendingClosePath}
+        setPendingClosePath={(next: string | null) => {
+          if (next === null) setPendingCloseGroupId(null);
+          setPendingClosePath(next);
+        }}
         setWrapLines={setWrapLines}
         setSelection={setSelection}
         setVimCheatsheetOpen={setVimCheatsheetOpen}
@@ -761,7 +734,6 @@ export function CodeViewerSurface({
         executeHistoryNavigation={executeHistoryNavigation}
         handleOpenLocation={handleOpenLocation}
         handleFindReferences={handleFindReferences}
-        handleQuoteToChat={handleQuoteToChat}
         focusBottomPanel={focusBottomPanel}
         setCursor={setCursor}
         t={t}

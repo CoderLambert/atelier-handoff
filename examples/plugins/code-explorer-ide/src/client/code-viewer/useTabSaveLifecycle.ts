@@ -5,7 +5,7 @@
  */
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
-import { getEditorTab, runSaveAllDirtyTabs, type EditorTabEntry } from '../editor-tabs-store';
+import { getEditorTab, runSaveAllDirtyTabs } from '../editor-tabs-store';
 import type { PluginMessageKey } from '../i18n';
 import { basename, type EditorTabsActions } from '../types';
 import { isDependencyReadOnlyPath, type ConflictState } from './types';
@@ -53,7 +53,6 @@ export function useTabSaveLifecycle(opts: UseTabSaveLifecycleOptions) {
     savedInCurrentLoadRef,
     prevProjectIdRef,
     setSaving,
-    setError,
     setConflictsByPath,
     setPendingClosePath,
     t,

@@ -1,0 +1,18 @@
+/**
+ * @file Git Release Pilot 减弱动态效果覆盖样式（必须位于所有组件样式之后以保证层叠优先级）。
+ * @implementation 在 prefers-reduced-motion: reduce 下禁用旋转动画与过渡。
+ * @updated 2026-12-26
+ */
+
+@media (prefers-reduced-motion: reduce) {
+  [data-plugin-id='community.git-release-pilot'] .grp-spin {
+    animation: none;
+  }
+
+  [data-plugin-id='community.git-release-pilot'] .grp-status-btn,
+  [data-plugin-id='community.git-release-pilot'] .grp-tab,
+  [data-plugin-id='community.git-release-pilot'] .grp-row,
+  [data-plugin-id='community.git-release-pilot'] .grp-chip-btn {
+    transition: none;
+  }
+}

@@ -62,6 +62,11 @@ export interface BranchOrchestrationServiceDeps {
     readonly onHeavyOpEnd?: (projectId: string) => void;
     readonly onMutation?: (projectId: string, waveId: string, reason: string) => void;
     readonly onDesignDocDrift?: (projectId: string, event: DesignDocWatchEvent) => void;
+    readonly onDesignDocWatchError?: (
+      projectId: string | undefined,
+      waveId: string,
+      error: unknown,
+    ) => void;
   };
   readonly nowMs?: () => number;
   readonly now?: () => string;

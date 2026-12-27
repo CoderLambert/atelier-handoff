@@ -8,7 +8,6 @@ import type {
   AtelierEditorOpenLocationMeta,
   AtelierHostCodeEditorProps,
   AtelierHostCodeViewerProps,
-  AtelierHostFilePreviewProps,
   AtelierHostSDK,
   AtelierHostSplitPaneProps,
   DynamicLspLanguageRule,
@@ -17,9 +16,8 @@ import type {
 } from '@atelier/plugin-sdk';
 import { AlertCircle, AlertTriangle } from 'lucide-react';
 import { EditorGroupGrid } from '../EditorGroupGrid';
-import type { EditorTabEntry } from '../editor-tabs-store';
 import type { PluginMessageKey } from '../i18n';
-import { LspProgressBar, LspProgressPill, type useLspProgressState } from '../LspProgressIndicator';
+import { LspProgressPill, type useLspProgressState } from '../LspProgressIndicator';
 import type { aggregateDiagnosticsByTreePath } from '../diagnostics-tree-counts';
 import { copyPathWithToast, type HistoryNavigationDirection } from '../keyboard-navigation';
 import { SplitLeafPane } from '../SplitLeafPane';
@@ -39,40 +37,29 @@ export interface SplitEditorLayoutProps {
   readonly editorTabs: EditorTabsActions;
   readonly CodeEditor: ComponentType<AtelierHostCodeEditorProps> | undefined;
   readonly CodeViewer: ComponentType<AtelierHostCodeViewerProps>;
-  readonly FilePreview: ComponentType<AtelierHostFilePreviewProps> | undefined;
   readonly SplitPane: ComponentType<AtelierHostSplitPaneProps> | undefined;
-  readonly diagnostics: readonly LspDiagnostic[];
   readonly lspDiagnostics: readonly LspDiagnostic[];
   readonly fileDiagnostics: readonly LspDiagnostic[];
   readonly diagSummary: ReturnType<typeof aggregateDiagnosticsByTreePath>;
   readonly activeGroupId: string;
   readonly pinned: readonly string[];
-  readonly dynamicRules: readonly DynamicLspLanguageRule[];
-  readonly fileAssociations: Readonly<Record<string, string>>;
-  readonly languageOverrides: Readonly<Record<string, string>>;
   readonly wrapLines: boolean;
-  readonly editorKeymapMode: 'default' | 'vim' | undefined;
   readonly editorActionRequest:
     | {
         readonly action: 'find' | 'replace' | 'format' | 'save' | 'quickFix' | 'autoFixAll';
         readonly seq: number;
       }
     | undefined;
-  readonly refreshSeq: number;
-  readonly reloadNonce: number;
   readonly isDirty: boolean;
   readonly cursor: { readonly line: number; readonly column: number };
   readonly lspProgress: ReturnType<typeof useLspProgressState>;
   readonly pendingClosePath: string | null;
-  readonly pendingCloseTab: EditorTabEntry | undefined;
-  readonly saving: boolean;
+  readonly pendingCloseGroupId: string | null;
   readonly closeConfirmRef: MutableRefObject<HTMLDivElement | null>;
   readonly sdkRef: MutableRefObject<AtelierHostSDK>;
   readonly editorTabsRef: MutableRefObject<EditorTabsActions>;
   readonly activeFilePathRef: MutableRefObject<string>;
   readonly handleSaveAllDirtyTabsRef: MutableRefObject<() => Promise<void>>;
-  readonly handleSaveAndClose: () => Promise<void>;
-  readonly handleDiscardAndClose: () => void;
   readonly setPendingClosePath: (path: string | null) => void;
   readonly setWrapLines: Dispatch<SetStateAction<boolean>>;
   readonly setSelection: Dispatch<
@@ -101,7 +88,6 @@ export interface SplitEditorLayoutProps {
     readonly line: number;
     readonly column: number;
   }) => Promise<void>;
-  readonly handleQuoteToChat: () => Promise<void>;
   readonly focusBottomPanel: (tab: BottomDrawerTab) => void;
   readonly setCursor: (next: { readonly line: number; readonly column: number }) => void;
   readonly t: (key: PluginMessageKey, params?: Readonly<Record<string, string | number>>) => string;
@@ -115,35 +101,24 @@ export function SplitEditorLayout(props: SplitEditorLayoutProps) {
     editorTabs,
     CodeEditor,
     CodeViewer,
-    FilePreview,
     SplitPane,
-    diagnostics,
     lspDiagnostics,
     fileDiagnostics,
     diagSummary,
     activeGroupId,
     pinned,
-    dynamicRules,
-    fileAssociations,
-    languageOverrides,
     wrapLines,
-    editorKeymapMode,
     editorActionRequest,
-    refreshSeq,
-    reloadNonce,
     isDirty,
     cursor,
     lspProgress,
     pendingClosePath,
-    pendingCloseTab,
-    saving,
+    pendingCloseGroupId,
     closeConfirmRef,
     sdkRef,
     editorTabsRef,
     activeFilePathRef,
     handleSaveAllDirtyTabsRef,
-    handleSaveAndClose,
-    handleDiscardAndClose,
     setPendingClosePath,
     setWrapLines,
     setSelection,
@@ -154,7 +129,6 @@ export function SplitEditorLayout(props: SplitEditorLayoutProps) {
     executeHistoryNavigation,
     handleOpenLocation,
     handleFindReferences,
-    handleQuoteToChat,
     focusBottomPanel,
     setCursor,
     t,
@@ -177,11 +151,12 @@ export function SplitEditorLayout(props: SplitEditorLayoutProps) {
               className="ce-btn ce-btn-primary"
               onClick={async () => {
                 const target = pendingClosePath;
+                const targetGroupId = pendingCloseGroupId ?? activeGroupId;
                 setPendingClosePath(null);
                 const buf = editorTabs.groupsState.buffers[target];
                 if (buf) {
                   const ok = await saveTabContent(target, buf.draftContent, false);
-                  if (ok) editorTabs.closeTabInGroup(activeGroupId, target);
+                  if (ok) editorTabs.closeTabInGroup(targetGroupId, target);
                 }
               }}
             >
@@ -192,8 +167,9 @@ export function SplitEditorLayout(props: SplitEditorLayoutProps) {
               className="ce-btn ce-btn-danger"
               onClick={() => {
                 const target = pendingClosePath;
+                const targetGroupId = pendingCloseGroupId ?? activeGroupId;
                 setPendingClosePath(null);
-                editorTabs.closeTabInGroup(activeGroupId, target);
+                editorTabs.closeTabInGroup(targetGroupId, target);
               }}
             >
               {t('editor.discardAndClose')}
