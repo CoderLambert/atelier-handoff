@@ -1,7 +1,7 @@
 /**
  * @file 提供导入边界检查器的 AST 提取与单项静态规则评估纯函数。
  * @implementation 使用 Babel 解析或复用共享 AST 提取模块引用（含模板字面量动态 import）、类型逃逸与 export * 通配重导出，并实现行数分级、SRP 复合命名、插件导入隔离、自穿透与基于 Babel tree.program.body 的 shared Schema 重复定义检查。
- * @updated 2026-12-28T04:42:00-06:00
+ * @updated 2026-12-28T12:37:00-08:00
  */
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { parse } from '@babel/parser';
@@ -14,7 +14,9 @@ import {
   SOFT_LINE_LIMIT,
   featureOwner,
   inDirectory,
+  isServerModuleIndex,
   isTest,
+  serverModuleOwner,
 } from './rules.mjs';
 
 function literal(node: t.Node | null | undefined): string | undefined {
@@ -258,4 +260,28 @@ export function evaluateSharedSchemaInterfaceDuplicate(relFile: string, tree: t.
     }
   }
   return issues;
+}
+
+/**
+ * Enforce server/runtime -> server/modules/<name>/index.ts barrel boundary (exempting tests)
+ * and server/infra -> server/modules prohibition (including tests).
+ */
+export function evaluateServerLayerImport(
+  file: string,
+  target: string,
+  location: string,
+): string | undefined {
+  const targetModule = serverModuleOwner(target);
+  if (
+    !isTest(file) &&
+    inDirectory(file, 'server/runtime') &&
+    targetModule &&
+    !isServerModuleIndex(target)
+  ) {
+    return `${location}: runtime composition modules must import server/modules/${targetModule}/ through its root index.ts.`;
+  }
+  if (inDirectory(file, 'server/infra') && inDirectory(target, 'server/modules')) {
+    return `${location}: server/infra modules cannot import server/modules.`;
+  }
+  return undefined;
 }

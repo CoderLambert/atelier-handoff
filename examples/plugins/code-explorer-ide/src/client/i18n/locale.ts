@@ -1,13 +1,13 @@
 /**
  * @file examples/plugins/code-explorer-ide/src/client/i18n/locale.ts
  * @implementation Code Explorer IDE 语言解析、宿主 lang 监听与 React Hook。
- * @updated 2026-12-26
+ * @updated 2026-12-28T12:41:00-08:00
  */
 
 import { useCallback, useSyncExternalStore } from 'react';
-import { formatPluginMessage, type PluginMessageKey } from './format.js';
+import { formatPluginMessage, type PluginLocale, type PluginMessageKey } from './format.js';
 
-export type PluginLocale = 'en' | 'zh';
+export type { PluginLocale };
 
 export function resolvePluginLocale(rawLang?: string | null): PluginLocale {
   const value = (

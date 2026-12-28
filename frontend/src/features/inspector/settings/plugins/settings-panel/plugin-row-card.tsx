@@ -1,8 +1,9 @@
 /**
  * @file 单个工作台插件设置行卡片组件。
  * @implementation 展示插件图标、等级/受信/环境徽章、诊断条、外部插件操作条以及全局开关或按项目三态覆写选择器。
- * @updated 2026-12-26T06:32:00-08:00
+ * @updated 2026-12-28T12:40:00-08:00
  */
+import { createElement } from 'react';
 import type {
   ExternalPluginPreviewResponse,
   InstalledExternalPlugin,
@@ -59,7 +60,6 @@ export function PluginRowCard({
 }: PluginRowCardProps) {
   const { t } = useUiTranslation('plugins');
   const { manifest } = item;
-  const Icon = resolvePluginIcon(manifest.icon);
   const title = manifest.titleKey
     ? translateUiMessage(manifest.titleKey)
     : (manifest.title ?? manifest.id);
@@ -85,7 +85,7 @@ export function PluginRowCard({
     >
       <div className="flex min-w-0 items-start gap-3">
         <div className="bg-muted text-foreground mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg">
-          <Icon size={18} aria-hidden="true" />
+          {createElement(resolvePluginIcon(manifest.icon), { size: 18, 'aria-hidden': true })}
         </div>
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">

@@ -1,9 +1,9 @@
 /**
  * @file 文件树侧边栏粘性头部组件：包含视图 Tab 切换、过滤输入框与工具栏按钮。
  * @implementation 遵循 WAI-ARIA tablist 键盘规范，支持新建文件/文件夹、定位当前文件、展开全部、折叠全部与刷新操作。
- * @updated 2026-12-27T10:40:00-06:00
+ * @updated 2026-12-28T12:41:00-08:00
  */
-import type { KeyboardEvent as ReactKeyboardEvent, MutableRefObject } from 'react';
+import { useRef, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject } from 'react';
 import {
   ChevronsDownUp,
   ChevronsUpDown,
@@ -20,7 +20,7 @@ import type { SidebarTab } from './types';
 export interface FileTreeHeaderProps {
   readonly tab: SidebarTab;
   readonly setTab: (next: SidebarTab) => void;
-  readonly tabRefs: MutableRefObject<Record<SidebarTab, HTMLButtonElement | null>>;
+  readonly tabRefs?: MutableRefObject<Record<SidebarTab, HTMLButtonElement | null>>;
   readonly pinnedCount: number;
   readonly filter: string;
   readonly setFilter: (next: string) => void;
@@ -41,7 +41,6 @@ export interface FileTreeHeaderProps {
 export function FileTreeHeader({
   tab,
   setTab,
-  tabRefs,
   pinnedCount,
   filter,
   setFilter,
@@ -58,6 +57,10 @@ export function FileTreeHeader({
   onRefreshAll,
   t,
 }: FileTreeHeaderProps) {
+  const localTabRefs = useRef<Record<SidebarTab, HTMLButtonElement | null>>({
+    files: null,
+    pinned: null,
+  });
   const handleTabKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     const order: readonly SidebarTab[] = ['files', 'pinned'];
     const idx = order.indexOf(tab);
@@ -72,7 +75,7 @@ export function FileTreeHeader({
     if (nextTab) {
       event.preventDefault();
       setTab(nextTab);
-      tabRefs.current[nextTab]?.focus();
+      localTabRefs.current[nextTab]?.focus();
     }
   };
 
@@ -87,7 +90,7 @@ export function FileTreeHeader({
         >
           <button
             ref={(el) => {
-              tabRefs.current.files = el;
+              localTabRefs.current.files = el;
             }}
             type="button"
             role="tab"
@@ -101,7 +104,7 @@ export function FileTreeHeader({
           </button>
           <button
             ref={(el) => {
-              tabRefs.current.pinned = el;
+              localTabRefs.current.pinned = el;
             }}
             type="button"
             role="tab"

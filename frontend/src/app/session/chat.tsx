@@ -1,7 +1,7 @@
 /**
  * @file 连接会话输入、运行偏好、消息发送与会话级运行动作。
  * @implementation 按会话提供草稿与稳定的操作回调，支持注入草稿首发动作，内聚停止、重试和消息分支或回退。
- * @updated 2026-12-15T13:20:00+08:00
+ * @updated 2026-12-28T12:40:00-08:00
  */
 import { useUiTranslation, translateError } from '@/i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -189,7 +189,7 @@ export default function SessionChat({
   ]);
 
   const getDraft = useCallback(() => readDraft(id, serverDraft), [id, serverDraft]);
-  const fallback = useMemo(getDraft, [getDraft]);
+  const fallback = useMemo(() => getDraft(), [getDraft]);
   const subscribeDraft = useCallback(
     (notify: () => void) => {
       let previous = store.getState().workspace.drafts[id];

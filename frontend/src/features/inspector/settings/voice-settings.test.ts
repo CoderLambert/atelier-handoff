@@ -1,7 +1,7 @@
 /**
  * @file 验证语音设置页的标签页隔离、草稿保存/恢复、结果过期、显式保存与预设删除对话框交互。
  * @implementation 在隔离 Chromium 与回环语音配置替身中渲染 VoiceSettingsPanel，覆盖播报设置、音色工作台与语音识别的关键路径。
- * @updated 2026-12-16T12:00:00+08:00
+ * @updated 2026-12-28T12:40:00-08:00
  */
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
@@ -217,7 +217,10 @@ test(
       await page.getByRole('button', { name: '保存语音设置' }).click();
       await page.getByText('语音识别配置已保存。').waitFor();
       assert.equal(patches.length, 2);
-      assert.equal((patches[1]?.voiceStt as { protocol?: string }).protocol, 'openai-whisper');
+      assert.equal(
+        (patches[1]?.voiceStt as { protocol?: string } | undefined)?.protocol,
+        'openai-whisper',
+      );
 
       await page.getByRole('tab', { name: '播报设置' }).click();
       await autoPlay.click();
@@ -228,7 +231,7 @@ test(
       await page.getByRole('button', { name: '继续切换' }).click();
       await page.getByText('已将聊天朗读音色切换为「剑来_06_阿良」（IndexTTS 2.5）').waitFor();
       assert.equal(patches.length, 3);
-      assert.equal((patches[2]?.voiceTts as { voice?: string }).voice, '剑来_06_阿良');
+      assert.equal((patches[2]?.voiceTts as { voice?: string } | undefined)?.voice, '剑来_06_阿良');
 
       await page.getByRole('button', { name: '更多操作：剑来_06_阿良' }).click();
       await page.getByRole('menuitem', { name: '删除' }).click();

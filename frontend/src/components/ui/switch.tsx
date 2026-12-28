@@ -1,7 +1,7 @@
 /**
  * @file 提供使用原生表单语义的受控开关。
  * @implementation 由 checked 与 onCheckedChange 传递唯一状态，复用 checkbox 的标签、键盘、表单和 fieldset 禁用语义，以主题轨道和滑块呈现开关。
- * @updated 2026-11-23T04:58:09+08:00
+ * @updated 2026-12-28T12:40:00-08:00
  */
 import type { ComponentProps } from 'react';
 import { cn } from './utils';
@@ -25,6 +25,7 @@ export function Switch({ className, checked, onCheckedChange, disabled, ...props
         data-slot="switch"
         type="checkbox"
         role="switch"
+        aria-checked={checked}
         checked={checked}
         disabled={disabled}
         onChange={(event) => onCheckedChange(event.target.checked)}

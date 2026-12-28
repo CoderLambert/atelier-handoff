@@ -1,7 +1,7 @@
 /**
  * @file 提供独立于会话的 Git 工作区外壳。
  * @implementation 保留仓库切换和布局控件，按尝试序号创建可重试的懒加载主体与切仓弹窗，隔离错误边界并消除弹窗加载期 Escape 死区。
- * @updated 2026-12-26T12:20:00-06:00
+ * @updated 2026-12-28T12:40:00-08:00
  */
 import {
   Component,
@@ -10,7 +10,7 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
-  useMemo,
+  createElement,
   useRef,
   useState,
   type ReactNode,
@@ -102,17 +102,13 @@ export default function GitWorkspace({
   const [dialogMounted, setDialogMounted] = useState(false);
   const [boardAttempt, setBoardAttempt] = useState(0);
   const [dialogAttempt, setDialogAttempt] = useState(0);
+  const [boardComponent, setBoardComponent] = useState(() =>
+    lazy(() => import('./board').then((m) => ({ default: m.GitBoard }))),
+  );
+  const [dialogComponent, setDialogComponent] = useState(() =>
+    lazy(() => import('./repository-dialog').then((m) => ({ default: m.GitRepositoryDialog }))),
+  );
   const { expanded, expandable, onRequestExpand, onRequestHide } = layout;
-
-  const GitBoard = useMemo(
-    () => lazy(() => import('./board').then((m) => ({ default: m.GitBoard }))),
-    [boardAttempt],
-  );
-  const GitRepositoryDialog = useMemo(
-    () =>
-      lazy(() => import('./repository-dialog').then((m) => ({ default: m.GitRepositoryDialog }))),
-    [dialogAttempt],
-  );
 
   useLayoutEffect(() => {
     const element = panel.current;
@@ -123,7 +119,16 @@ export default function GitWorkspace({
   const boardFallback = (
     <div className="px-4 py-3" role="alert">
       <p>{tPanel('panelFailed')}</p>
-      <Button size="sm" variant="outline" onClick={() => setBoardAttempt((value) => value + 1)}>
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={() => {
+          setBoardComponent(() =>
+            lazy(() => import('./board').then((m) => ({ default: m.GitBoard }))),
+          );
+          setBoardAttempt((value) => value + 1);
+        }}
+      >
         {t('board.retry')}
       </Button>
       <Button size="sm" variant="ghost" onClick={onRequestHide}>
@@ -135,7 +140,18 @@ export default function GitWorkspace({
   const dialogFallback = (
     <div className="px-4 py-3" role="alert">
       <p>{tPanel('panelFailed')}</p>
-      <Button size="sm" variant="outline" onClick={() => setDialogAttempt((value) => value + 1)}>
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={() => {
+          setDialogComponent(() =>
+            lazy(() =>
+              import('./repository-dialog').then((m) => ({ default: m.GitRepositoryDialog })),
+            ),
+          );
+          setDialogAttempt((value) => value + 1);
+        }}
+      >
         {t('board.retry')}
       </Button>
       <Button
@@ -243,20 +259,20 @@ export default function GitWorkspace({
               </p>
             }
           >
-            <GitBoard
-              key={selectionId}
-              projectId={project.id}
-              initialTree={initialTree}
-              initialTab={initialTab}
-              tabRequestSeq={tabRequestSeq}
-              fileRequest={fileRequest}
-              commitRequest={commitRequest}
-              busy={busy}
-              onBusy={onBusy}
-              onCreated={onCreated}
-              onQuoteCode={onQuoteCode}
-              chooseRepository={() => setChoosing(true)}
-            />
+            {createElement(boardComponent, {
+              key: selectionId,
+              projectId: project.id,
+              initialTree,
+              initialTab,
+              tabRequestSeq,
+              fileRequest,
+              commitRequest,
+              busy,
+              onBusy,
+              onCreated,
+              onQuoteCode,
+              chooseRepository: () => setChoosing(true),
+            })}
           </Suspense>
         </GitLazyBoundary>
       ) : (
@@ -271,14 +287,14 @@ export default function GitWorkspace({
         <GitLazyBoundary key={`dialog:${dialogAttempt}`} fallback={dialogFallback}>
           <Suspense fallback={null}>
             <MountedSignal onMounted={setDialogMounted}>
-              <GitRepositoryDialog
-                open={choosing}
-                onOpenChange={setChoosing}
-                projects={projects}
-                activeId={project?.id}
-                onSelect={onSelect}
-                restoreFocus={() => selector.current?.focus({ preventScroll: true })}
-              />
+              {createElement(dialogComponent, {
+                open: choosing,
+                onOpenChange: setChoosing,
+                projects,
+                activeId: project?.id,
+                onSelect,
+                restoreFocus: () => selector.current?.focus({ preventScroll: true }),
+              })}
             </MountedSignal>
           </Suspense>
         </GitLazyBoundary>

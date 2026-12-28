@@ -1,7 +1,7 @@
 /**
  * @file 展示对话场景专属的项目与会话二级抽屉。
  * @implementation 移除与全局 ActivityRail 重复的一级导航和折叠态图标轨，仅聚焦 48px 抽屉顶栏（新建会话/搜索/收起）、列表筛选顶栏、置顶与多模式会话树及底部添加项目入口。
- * @updated 2026-12-14T21:47:00-08:00
+ * @updated 2026-12-28T12:40:00-08:00
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { type Project, type RunStatus, type Session } from '@shared/types';
@@ -125,7 +125,11 @@ export function Sidebar({
     [activity],
   );
   const activeSessionIds = useMemo(() => new Set(bySession.keys()), [bySession]);
-  const now = useMemo(() => new Date(), [sessions, activity]);
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const handleMarkAllRead = useCallback(() => {
     dispatch(actions.acknowledgeAllRunOutcomes());

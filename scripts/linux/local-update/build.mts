@@ -1,7 +1,7 @@
 /**
  * @file 组装本机菜单更新候选并在隔离环境启动。
  * @implementation 冻结明确的 Git 源码，复用同版发行组装；不生成发行压缩档。
- * @updated 2026-12-09T11:45:00+08:00
+ * @updated 2026-12-28T12:42:00-08:00
  */
 import { spawn, execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -151,6 +151,7 @@ export async function smokeCandidate(executable: string, check?: string) {
         ATELIER_MAGPIE_URL: '',
       },
     });
+    let closed = false;
     try {
       const page = await desktop.firstWindow({ timeout: 25_000 });
       await page.waitForFunction(
@@ -174,11 +175,14 @@ export async function smokeCandidate(executable: string, check?: string) {
       const version = schemaVersion(join(data, 'atelier.sqlite'));
       if (check)
         await run(process.execPath, ['--import', 'tsx', check, executable], { cwd: process.cwd() });
-      return version;
-    } finally {
       await desktop.close();
+      closed = true;
       if (!(await dataIdle(data)))
         throw new Error('Candidate smoke did not release its data lock.');
+      return version;
+    } catch (error) {
+      if (!closed) await desktop.close().catch(() => {});
+      throw error;
     }
   } finally {
     await rm(home, { recursive: true, force: true });

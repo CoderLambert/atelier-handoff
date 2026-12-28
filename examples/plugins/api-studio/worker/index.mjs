@@ -14141,6 +14141,53 @@ function autoImportSpec(rawText, origin = "import") {
   );
 }
 
+// examples/plugins/api-studio/src/shared/redaction-primitives.ts
+var SENSITIVE_HEADER_NAMES = /* @__PURE__ */ new Set([
+  "authorization",
+  "proxy-authorization",
+  "cookie",
+  "set-cookie",
+  "x-api-key",
+  "api-key",
+  "x-auth-token",
+  "x-access-token",
+  "x-apifox-token"
+]);
+var SENSITIVE_QUERY_KEYS = /* @__PURE__ */ new Set([
+  "api_key",
+  "apikey",
+  "token",
+  "access_token",
+  "secret",
+  "password",
+  "passwd",
+  "auth",
+  "key"
+]);
+var SENSITIVE_ENV_KEY_RE = /(?:^|[_-])(token|secret|password|passwd|pwd|api[_-]?key|private[_-]?key|access[_-]?key|credential|auth|bearer|cookie|jwt|signing[_-]?key)(?:$|[_-])/i;
+function isSensitiveHeaderName(name) {
+  const lower = name.trim().toLowerCase();
+  if (SENSITIVE_HEADER_NAMES.has(lower)) return true;
+  return lower.includes("token") || lower.includes("secret") || lower.includes("api-key");
+}
+function isSensitiveQueryKey(name) {
+  return SENSITIVE_QUERY_KEYS.has(name.trim().toLowerCase());
+}
+function isSensitiveEnvKey(name) {
+  const trimmed = name.trim();
+  if (!trimmed) return false;
+  const normalized = trimmed.replace(/([a-z0-9])([A-Z])/g, "$1_$2");
+  return isSensitiveQueryKey(trimmed) || SENSITIVE_ENV_KEY_RE.test(normalized);
+}
+function redactSecretsInString(text, secretValues) {
+  let clean = text;
+  const sorted = [...secretValues].map((v) => v.trim()).filter((v) => v.length >= 4).sort((a, b) => b.length - a.length);
+  for (const secret of sorted) {
+    clean = clean.split(secret).join(REDACTED_VALUE);
+  }
+  return clean;
+}
+
 // examples/plugins/api-studio/src/shared/graphql/payload.ts
 var GRAPHQL_INTROSPECTION_QUERY = `query IntrospectionQuery {
   __schema {
@@ -14600,53 +14647,8 @@ function parseGraphqlIntrospection(input) {
 }
 
 // examples/plugins/api-studio/src/shared/redaction.ts
-var SENSITIVE_HEADER_NAMES = /* @__PURE__ */ new Set([
-  "authorization",
-  "proxy-authorization",
-  "cookie",
-  "set-cookie",
-  "x-api-key",
-  "api-key",
-  "x-auth-token",
-  "x-access-token",
-  "x-apifox-token"
-]);
-var SENSITIVE_QUERY_KEYS = /* @__PURE__ */ new Set([
-  "api_key",
-  "apikey",
-  "token",
-  "access_token",
-  "secret",
-  "password",
-  "passwd",
-  "auth",
-  "key"
-]);
 function shellQuote(value) {
   return `'${value.replace(/'/gu, `'\\''`)}'`;
-}
-function isSensitiveHeaderName(name) {
-  const lower = name.trim().toLowerCase();
-  if (SENSITIVE_HEADER_NAMES.has(lower)) return true;
-  return lower.includes("token") || lower.includes("secret") || lower.includes("api-key");
-}
-function isSensitiveQueryKey(name) {
-  return SENSITIVE_QUERY_KEYS.has(name.trim().toLowerCase());
-}
-var SENSITIVE_ENV_KEY_RE = /(?:^|[_-])(token|secret|password|passwd|pwd|api[_-]?key|private[_-]?key|access[_-]?key|credential|auth|bearer|cookie|jwt|signing[_-]?key)(?:$|[_-])/i;
-function isSensitiveEnvKey(name) {
-  const trimmed = name.trim();
-  if (!trimmed) return false;
-  const normalized = trimmed.replace(/([a-z0-9])([A-Z])/g, "$1_$2");
-  return isSensitiveQueryKey(trimmed) || SENSITIVE_ENV_KEY_RE.test(normalized);
-}
-function redactSecretsInString(text, secretValues) {
-  let clean = text;
-  const sorted = [...secretValues].map((v) => v.trim()).filter((v) => v.length >= 4).sort((a, b) => b.length - a.length);
-  for (const secret of sorted) {
-    clean = clean.split(secret).join(REDACTED_VALUE);
-  }
-  return clean;
 }
 function redactKeyValuePairs(segment, useBodyKeyRules = false) {
   const checkSensitive = useBodyKeyRules ? isSensitiveBodyKey : isSensitiveQueryKey;

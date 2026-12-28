@@ -1,7 +1,7 @@
 /**
  * @file 实现全应用单例语音播报（TTS）播放器编排，组合状态存储、分段预取队列与播放回退链路。
  * @implementation 将 LRU 缓存/预取拆分至 tts-audio-queue.ts，状态与参数辅助拆分至 tts-playback-state.ts；本模块负责播放生命周期、HTML5/WebAudio/WAV 回退与公开单例导出。
- * @updated 2026-12-27T04:36:00-06:00
+ * @updated 2026-12-28T12:40:00-08:00
  */
 import { useSyncExternalStore } from 'react';
 import type { VoiceTtsConfig } from '@shared/types';
@@ -136,7 +136,7 @@ export function createVoiceTtsPlayer(deps: VoiceTtsPlayerDeps = {}): VoiceTtsPla
     });
   }
 
-  async function playChunk(chunkIndex: number, token: number, isAutoPlay: boolean): Promise<void> {
+  async function playChunk(chunkIndex: number, token: number): Promise<void> {
     if (token !== playbackToken) return;
     if (chunkIndex >= activeChunks.length) {
       stopInternal(true);
@@ -169,7 +169,7 @@ export function createVoiceTtsPlayer(deps: VoiceTtsPlayerDeps = {}): VoiceTtsPla
       activeAudio = audio;
       audio.onended = () => {
         if (token !== playbackToken) return;
-        void playChunk(chunkIndex + 1, token, isAutoPlay);
+        void playChunk(chunkIndex + 1, token);
       };
       audio.onerror = () => {
         if (token !== playbackToken) return;
@@ -319,7 +319,7 @@ export function createVoiceTtsPlayer(deps: VoiceTtsPlayerDeps = {}): VoiceTtsPla
       canRetry: true,
     });
 
-    await playChunk(0, token, Boolean(request.isAutoPlay));
+    await playChunk(0, token);
   }
 
   async function toggleMessage(request: TtsPlayRequest): Promise<void> {

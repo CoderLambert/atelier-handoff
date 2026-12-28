@@ -1,7 +1,7 @@
 /**
  * @file 验证跨层导入、宿主循环、共享动作纯声明约束和运行时入口边界。
  * @implementation 在临时源码树中覆盖解析规则、允许的依赖方向、循环检查扩展、shared/actions 白名单与热点文件行数上限。
- * @updated 2026-12-26T12:22:00-06:00
+ * @updated 2026-12-28T12:36:00-08:00
  */
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -610,4 +610,33 @@ test('no-export-star guard rejects wildcard and namespace re-exports in core pro
   assert.ok(starErrors.some((e) => e.includes('server/modules/demo/index.ts:1')));
   assert.ok(starErrors.some((e) => e.includes('shared/demo/index.ts:1')));
   assert.ok(starErrors.some((e) => e.includes('desktop/demo/index.ts:1')));
+});
+
+test('server/runtime must import server/modules through root index.ts while exempting tests', async () => {
+  const errors = await check({
+    'server/modules/git/index.ts': 'export const ok = 1;',
+    'server/modules/git/internal.ts': 'export const secret = 2;',
+    'server/runtime/good.ts': `import { ok } from '#server/modules/git/index.js'; export const a = ok;`,
+    'server/runtime/bad.ts': `import { secret } from '#server/modules/git/internal.js'; export const b = secret;`,
+    'server/runtime/bad.test.ts': `import { secret } from '#server/modules/git/internal.js'; export const c = secret;`,
+  });
+  const runtimeErrors = errors.filter((e) =>
+    e.includes('runtime composition modules must import server/modules/'),
+  );
+  assert.equal(runtimeErrors.length, 1, errors.join('\n'));
+  assert.ok(runtimeErrors[0]?.includes('server/runtime/bad.ts:1'), runtimeErrors[0]);
+});
+
+test('server/infra cannot import server/modules in production or test files', async () => {
+  const errors = await check({
+    'server/modules/git/index.ts': 'export const ok = 1;',
+    'server/infra/bad.ts': `import { ok } from '#server/modules/git/index.js'; export const a = ok;`,
+    'server/infra/bad.test.ts': `import { ok } from '#server/modules/git/index.js'; export const b = ok;`,
+  });
+  const infraErrors = errors.filter((e) =>
+    e.includes('server/infra modules cannot import server/modules'),
+  );
+  assert.equal(infraErrors.length, 2, errors.join('\n'));
+  assert.ok(infraErrors.some((e) => e.includes('server/infra/bad.ts:1')));
+  assert.ok(infraErrors.some((e) => e.includes('server/infra/bad.test.ts:1')));
 });

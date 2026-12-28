@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 侧栏底部可折叠、可上下拖拽调整高度的 VS Code 风格时间线（Timeline）面板。
  * @implementation 支持当前文件（--follow）与整个工作区两种作用域切换、分页加载、键盘导航与点击提交查看分栏/统一 Diff（支持查看本次提交变更、与当前工作区对比及二进制文件提示）。
- * @updated 2026-12-23T18:38:00-08:00
+ * @updated 2026-12-28T12:41:00-08:00
  */
 import {
   useCallback,
@@ -116,6 +116,11 @@ export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: Timeli
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
   const [bodyHeight, setBodyHeight] = useState<number>(() => readStoredTimelineHeight());
   const [resizing, setResizing] = useState(false);
   const [diffModal, setDiffModal] = useState<CommitDiffModalState | null>(null);
@@ -536,7 +541,7 @@ export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: Timeli
               <>
                 {commits.map((commit, idx) => {
                   const shortOid = commit.oid.slice(0, 7);
-                  const relTime = formatRelativeTimelineTime(commit.authoredAt, Date.now(), locale);
+                  const relTime = formatRelativeTimelineTime(commit.authoredAt, nowMs, locale);
                   const isActive = idx === safeActiveIndex;
                   const tooltip = `${shortOid} · ${commit.summary}\n${commit.author} · ${commit.authoredAt}`;
                   return (

@@ -1,7 +1,7 @@
 /**
  * @file 检查桌面宿主、运行时及共享契约的静态模块边界。
  * @implementation 作为薄入口编排规则定义、AST 评估与自测子模块（scripts/checks/import-boundaries/），支持复用共享 SourceSnapshot 缓存与单文件语法错误隔离上报，并保留全部历史具名导出与 --self-test / --report CLI 行为。
- * @updated 2026-12-28T04:24:00-06:00
+ * @updated 2026-12-28T12:37:00-08:00
  */
 import { execFileSync } from 'node:child_process';
 import { readdir, readFile } from 'node:fs/promises';
@@ -14,6 +14,7 @@ import {
   evaluateFeatureSelfImport,
   evaluateLineLimit,
   evaluatePluginImportSpecifier,
+  evaluateServerLayerImport,
   evaluateSharedSchemaInterfaceDuplicate,
   evaluateSrpFileName,
   type LineLimitEvaluation,
@@ -46,6 +47,7 @@ export {
   evaluateFeatureSelfImport,
   evaluateLineLimit,
   evaluatePluginImportSpecifier,
+  evaluateServerLayerImport,
   evaluateSharedSchemaInterfaceDuplicate,
   evaluateSrpFileName,
   runImportBoundariesSelfTest,
@@ -310,6 +312,10 @@ export async function checkImportBoundaries(
         }
       }
       const domain = inDirectory(file, 'server/modules');
+      if (target) {
+        const serverLayerError = evaluateServerLayerImport(file, target, location);
+        if (serverLayerError) errors.push(serverLayerError);
+      }
       if (target && domain && inDirectory(target, 'server/http'))
         errors.push(`${location}: server domain modules cannot import HTTP adapters.`);
       if (

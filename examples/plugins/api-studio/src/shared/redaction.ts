@@ -1,7 +1,7 @@
 /**
  * @file 提供 API Studio 统一敏感信息脱敏（Redaction）、安全 cURL 导出、Shell 参数转义与 Ask AI 诊断上下文构造。
  * @implementation 统一将 Authorization / Cookie / Set-Cookie / X-API-Key 等敏感请求响应头及所有 Secret 环境变量值替换为 ***REDACTED***，覆盖历史记录、复制 cURL、Ask AI 注入、断言/契约结果及 MCP 返回值。
- * @updated 2026-12-19T06:42:00-08:00
+ * @updated 2026-12-28T12:41:00-08:00
  */
 import {
   REDACTED_VALUE,
@@ -15,65 +15,17 @@ import {
   type SchemaViolation,
 } from './types.js';
 import { buildRedactedGraphqlPayload, redactGraphqlBodyConfig } from './graphql.js';
+import {
+  isSensitiveEnvKey,
+  isSensitiveHeaderName,
+  isSensitiveQueryKey,
+  redactSecretsInString,
+} from './redaction-primitives.js';
 
-const SENSITIVE_HEADER_NAMES = new Set([
-  'authorization',
-  'proxy-authorization',
-  'cookie',
-  'set-cookie',
-  'x-api-key',
-  'api-key',
-  'x-auth-token',
-  'x-access-token',
-  'x-apifox-token',
-]);
-
-const SENSITIVE_QUERY_KEYS = new Set([
-  'api_key',
-  'apikey',
-  'token',
-  'access_token',
-  'secret',
-  'password',
-  'passwd',
-  'auth',
-  'key',
-]);
+export { isSensitiveEnvKey, isSensitiveHeaderName, isSensitiveQueryKey, redactSecretsInString };
 
 export function shellQuote(value: string): string {
   return `'${value.replace(/'/gu, `'\\''`)}'`;
-}
-
-export function isSensitiveHeaderName(name: string): boolean {
-  const lower = name.trim().toLowerCase();
-  if (SENSITIVE_HEADER_NAMES.has(lower)) return true;
-  return lower.includes('token') || lower.includes('secret') || lower.includes('api-key');
-}
-
-export function isSensitiveQueryKey(name: string): boolean {
-  return SENSITIVE_QUERY_KEYS.has(name.trim().toLowerCase());
-}
-
-const SENSITIVE_ENV_KEY_RE =
-  /(?:^|[_-])(token|secret|password|passwd|pwd|api[_-]?key|private[_-]?key|access[_-]?key|credential|auth|bearer|cookie|jwt|signing[_-]?key)(?:$|[_-])/i;
-
-export function isSensitiveEnvKey(name: string): boolean {
-  const trimmed = name.trim();
-  if (!trimmed) return false;
-  const normalized = trimmed.replace(/([a-z0-9])([A-Z])/g, '$1_$2');
-  return isSensitiveQueryKey(trimmed) || SENSITIVE_ENV_KEY_RE.test(normalized);
-}
-
-export function redactSecretsInString(text: string, secretValues: readonly string[]): string {
-  let clean = text;
-  const sorted = [...secretValues]
-    .map((v) => v.trim())
-    .filter((v) => v.length >= 4)
-    .sort((a, b) => b.length - a.length);
-  for (const secret of sorted) {
-    clean = clean.split(secret).join(REDACTED_VALUE);
-  }
-  return clean;
 }
 
 function redactKeyValuePairs(segment: string, useBodyKeyRules = false): string {
