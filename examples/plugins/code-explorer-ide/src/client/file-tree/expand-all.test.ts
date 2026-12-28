@@ -1,7 +1,7 @@
 /**
  * @file 验证文件树一键展开所有目录的状态合并、异步竞态/错误处理与头部工具栏按钮渲染。
  * @implementation 覆盖 ListDirTreeResponse 合并、runExpandAllFolders 截断提示/异常兜底/刷新与折叠竞态取消、useFileTreeData 钩子依赖契约及 FileTreeHeader 双语按钮无障碍属性。
- * @updated 2026-12-27T11:20:00-06:00
+ * @updated 2026-12-28T13:17:00-08:00
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -84,7 +84,6 @@ test('FileTreeHeader renders accessible Expand All Folders button with busy/disa
     createElement(FileTreeHeader, {
       tab: 'files',
       setTab: noop,
-      tabRefs: { current: { files: null, pinned: null } },
       pinnedCount: 0,
       filter: '',
       setFilter: noop,
@@ -111,7 +110,6 @@ test('FileTreeHeader renders accessible Expand All Folders button with busy/disa
     createElement(FileTreeHeader, {
       tab: 'files',
       setTab: noop,
-      tabRefs: { current: { files: null, pinned: null } },
       pinnedCount: 0,
       filter: '',
       setFilter: noop,

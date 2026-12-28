@@ -1,7 +1,7 @@
 /**
  * @file 渲染文档模式右侧可折叠「在线运行」（Try-It-Out）调试抽屉。
  * @implementation 对齐 Apifox 文档页右侧在线运行体验，提供精简鉴权输入（支持密文显隐与切换接口自动复位）、Query/Header/Body 快捷编辑、实时发送与复用宿主 CodeViewer/SchemaViewer 的紧凑响应区。
- * @updated 2026-12-27T05:25:00-06:00
+ * @updated 2026-12-28T13:17:00-08:00
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
@@ -81,7 +81,6 @@ export function TryItDrawer({
     body: boolean;
   }>({ query: false, headers: false, cookies: false, body: false });
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   useEffect(() => {
     return () => {
@@ -459,7 +458,6 @@ export function TryItDrawer({
         respTab={respTab}
         setRespTab={setRespTab}
         availableRespTabs={availableRespTabs}
-        tabRefs={tabRefs}
         bodyView={bodyView}
         setBodyView={setBodyView}
         parsedCookies={parsedCookies}
