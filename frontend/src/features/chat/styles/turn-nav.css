@@ -1,16 +1,21 @@
 /**
  * @file 对话轮次导航锚点、高亮跳转与划词引用样式。
- * @implementation 从 turn-nav-and-queue.css 按单一职责拆分，保持原有级联顺序。
- * @updated 2026-12-26T18:35:00-08:00
+ * @implementation 从 turn-nav-and-queue.css 按单一职责拆分，保持原有级联顺序，并避让代码块顶栏操作区。
+ * @updated 2026-12-27T21:08:00-08:00
  */
 .chat-turn-nav-anchor {
   position: sticky;
   top: 0;
-  z-index: 3;
+  z-index: 4;
   height: 0;
+  margin-inline-end: -8px;
   display: flex;
   justify-content: flex-end;
   pointer-events: none;
+}
+
+.chat-conversation:has(.chat-turn-nav-anchor) .message-thread {
+  padding-top: 36px;
 }
 
 .chat-turn-nav {

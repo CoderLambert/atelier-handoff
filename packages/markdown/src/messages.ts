@@ -1,7 +1,7 @@
 /**
  * @file 定义 Markdown 渲染器的独立双语消息接口。
  * @implementation 提供完整 Streamdown 控件和降级消息，允许消费者按语言选择并覆盖个别词条。
- * @updated 2026-11-22T23:00:00+08:00
+ * @updated 2026-12-27T21:08:00-08:00
  */
 import type { StreamdownTranslations } from 'streamdown';
 
@@ -11,6 +11,8 @@ export interface MarkdownMessages extends StreamdownTranslations {
   diagramError: string;
   diagramTooLarge: string;
   diagramCustomConfig: string;
+  copyFailed: string;
+  toggleWrap: string;
 }
 
 export const markdownMessages = {
@@ -18,6 +20,8 @@ export const markdownMessages = {
     close: '关闭',
     copied: '已复制',
     copyCode: '复制代码',
+    copyFailed: '复制失败，已选中代码请按 Ctrl+C',
+    toggleWrap: '切换自动换行',
     copyLink: '复制链接',
     copyTable: '复制表格',
     copyTableAsCsv: '复制为 CSV',
@@ -58,6 +62,8 @@ export const markdownMessages = {
     close: 'Close',
     copied: 'Copied',
     copyCode: 'Copy code',
+    copyFailed: 'Copy failed, code selected — press Ctrl+C',
+    toggleWrap: 'Toggle word wrap',
     copyLink: 'Copy link',
     copyTable: 'Copy table',
     copyTableAsCsv: 'Copy as CSV',
