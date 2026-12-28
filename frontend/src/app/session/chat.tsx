@@ -15,8 +15,8 @@ import {
 } from '@shared/sessions/message-quotes';
 import { shallowEqual } from 'react-redux';
 import type { Snapshot } from '@/api/types';
-import Chat, { type ChatProps } from '@features/chat';
-import {
+import Chat, {
+  type ChatProps,
   canLiveSwitchRunPermissionMode,
   findActiveRun,
   hasComposerInstruction,
@@ -25,9 +25,9 @@ import {
   parseSearchChargeLimit,
   withComposerMode,
   type ComposerMode,
+  commandError,
+  targetPlanMode,
 } from '@features/chat';
-import { commandError } from '@features/chat';
-import { targetPlanMode } from '@features/chat';
 import { stopVoiceTtsPlayback, useAutoTts } from '@features/voice-tts';
 import { useChangeRunPermissionMode } from '@/use-query/runs/use-change-run-permission-mode';
 import { useSyncQueuePermissionMode } from '@/use-query/sessions/use-sync-queue-permission-mode';

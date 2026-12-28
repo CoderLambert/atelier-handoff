@@ -24,13 +24,14 @@ import {
   telegramDeliveryRequestSchema,
   telegramDeliveryResultSchema,
 } from '#shared/channels/telegram-lifecycle.js';
-import type { createTelegramInbox } from '#server/modules/channels/index.js';
+import type {
+  createTelegramInbox,
+  createMobileApprovals,
+  createChannelSessionRouting,
+} from '#server/modules/channels/index.js';
 import type { ScheduleTelegramAlertQueue } from '#server/modules/schedules/index.js';
-import { createTelegramOutbox } from '#server/modules/channels/index.js';
+import { createTelegramOutbox, transcribeVoiceWithGemini } from '#server/modules/channels/index.js';
 import { AppError } from '#shared/errors.js';
-import { transcribeVoiceWithGemini } from '#server/modules/channels/index.js';
-import type { createMobileApprovals } from '#server/modules/channels/index.js';
-import type { createChannelSessionRouting } from '#server/modules/channels/index.js';
 import type { Store } from '#server/store.js';
 import { body } from '../body.js';
 import { json } from '../response.js';

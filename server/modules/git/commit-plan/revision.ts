@@ -14,8 +14,7 @@ import {
 } from '#shared/git/git-multi-commit.js';
 import { gitCommitBody, gitCommitMessage, gitCommitTitle } from '#shared/git/git-workbench.js';
 import { AppError, type AppConfig } from '#shared/types.js';
-import { buildAnthropicMessagesBody } from '#server/modules/providers/index.js';
-import { resolveModelTarget } from '#server/modules/providers/index.js';
+import { buildAnthropicMessagesBody, resolveModelTarget } from '#server/modules/providers/index.js';
 import {
   commitModelEndpoint,
   commitPlanLimits,

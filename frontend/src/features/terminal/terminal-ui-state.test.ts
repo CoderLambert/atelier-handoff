@@ -12,6 +12,12 @@ import {
   terminalAutoCreateReducer,
   terminalSelectionReducer,
   type TerminalAutoCreateInput,
+  findActiveTerminalGroup,
+  getAdjacentTerminalPaneId,
+  migrateLegacyTerminalSelection,
+  terminalLayoutReducer,
+  type TerminalLayoutState,
+  flattenTerminalSplitNode,
 } from './terminal-ui-state';
 
 function makeAutoCreateInput(
@@ -248,14 +254,6 @@ test('auto-create stays inert when capabilities are unavailable, list is loading
     false,
   );
 });
-
-import {
-  findActiveTerminalGroup,
-  getAdjacentTerminalPaneId,
-  migrateLegacyTerminalSelection,
-  terminalLayoutReducer,
-  type TerminalLayoutState,
-} from './terminal-ui-state';
 
 const R_A = '11111111-1111-4111-8111-111111111111';
 const R_B = '22222222-2222-4222-8222-222222222222';
@@ -502,8 +500,6 @@ test('terminalLayoutReducer reconciles duplicate liveTerminalIds safely and pres
   const allIds = state.sessions[S_1]?.groups.flatMap((g) => g.terminalIds) ?? [];
   assert.deepEqual(allIds, [T_1, T_2, T_4]);
 });
-
-import { flattenTerminalSplitNode } from './terminal-ui-state';
 
 test('terminalLayoutReducer merges split target even if reconcile already added newTerminalId as a standalone group (race condition regression)', () => {
   let state: TerminalLayoutState = { runtimeId: R_A, sessions: {} };

@@ -9,14 +9,15 @@ import type { AgentProfiles } from '../infra/agent/profiles.js';
 import type { FileRecords } from '../infra/attachments/artifacts.js';
 import type { DesktopBrowserAccess } from '../infra/desktop/browser-access.js';
 import type { ProjectExtensions } from '../infra/skills/extensions.js';
-import type { MessageQueue } from '#server/modules/runs/index.js';
+import type { MessageQueue, createExecutionSlots } from '#server/modules/runs/index.js';
 import type { GatewayService } from '#server/modules/gateway/index.js';
 import type { DevelopmentWorktrees } from '#server/modules/git/index.js';
-import { createQueueActions } from '#server/modules/message-queue/index.js';
-import { createLiveInsertion } from '#server/modules/message-queue/index.js';
-import { createQueueScheduler } from '#server/modules/message-queue/index.js';
+import {
+  createQueueActions,
+  createLiveInsertion,
+  createQueueScheduler,
+} from '#server/modules/message-queue/index.js';
 import { createRunStarter } from '#server/modules/runs/index.js';
-import type { createExecutionSlots } from '#server/modules/runs/index.js';
 import type { AdvisorService } from '../modules/advisors/index.js';
 import type { SkillScope } from '#server/modules/skills/index.js';
 import type { SkillInheritance } from '../infra/skills/inheritance.js';

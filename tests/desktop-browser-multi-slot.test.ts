@@ -18,6 +18,8 @@ import {
   resolveCloudSessionNavigationTarget,
   selectIdleDefaultTabIds,
   type DesktopBrowserState,
+  selectLiveGridTabs,
+  slotsEqual,
 } from '../shared/desktop/browser.js';
 
 const projectA = '00000000-0000-4000-8000-000000000011';
@@ -510,8 +512,6 @@ describe('Multi-slot parallel live WebContentsView layout', () => {
     }
   });
 });
-
-import { selectLiveGridTabs, slotsEqual } from '../shared/desktop/browser.js';
 
 describe('Multi-slot frontend slot selection & equality helpers', () => {
   test('selectLiveGridTabs keeps stable order when active tab is within grid and pulls active tab into last slot otherwise', () => {

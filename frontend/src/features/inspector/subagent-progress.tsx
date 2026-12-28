@@ -10,10 +10,16 @@ import { activeStatuses, type Permission, type Run, type ToolCall } from '@share
 import { Button } from '@components/ui/button';
 import { Activity, ChevronRight, LoaderCircle, Square } from 'lucide-react';
 import { Badge } from '@components/ui/badge';
-import { StatusBadge, formatDate, formatDuration, permissionOperation } from './shared';
+import {
+  StatusBadge,
+  formatDate,
+  formatDuration,
+  permissionOperation,
+  errorMessage,
+  ErrorNotice,
+} from './shared';
 import { ToolDetail } from './tools/detail';
 import { useStopSubagent } from '@/use-query/runs/use-stop-subagent';
-import { errorMessage, ErrorNotice } from './shared';
 import type { SubagentWork } from './subagent-progress-model';
 
 export {

@@ -5,9 +5,8 @@
  */
 import { isWorkspaceFreeScope, resolveRunScope, runScopeKey } from '#shared/run/scope.js';
 import { AppError, type AppConfig, type Run } from '#shared/types.js';
-import type { Runner } from '#server/modules/runs/index.js';
+import type { Runner, MessageQueue, PendingSessionMessage } from '#server/modules/runs/index.js';
 import { resolveEffectiveModelRoute } from '#server/modules/providers/index.js';
-import type { MessageQueue, PendingSessionMessage } from '#server/modules/runs/index.js';
 import type { Store } from '#server/store.js';
 import type { GatewayService } from '#server/modules/gateway/index.js';
 import { queuedIntent } from '#server/modules/runs/index.js';

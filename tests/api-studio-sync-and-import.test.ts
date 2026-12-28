@@ -5,7 +5,11 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { inferJsonSchemaFromValue } from '../examples/plugins/api-studio/src/shared/schema-engine.js';
+import {
+  inferJsonSchemaFromValue,
+  generateExampleFromSchema,
+  validateResponseAgainstSchema,
+} from '../examples/plugins/api-studio/src/shared/schema-engine.js';
 import { buildSchemaRootDoc } from '../examples/plugins/api-studio/src/shared/data-models.js';
 import { buildEndpointCurl } from '../examples/plugins/api-studio/src/shared/exporters.js';
 import {
@@ -15,10 +19,6 @@ import {
   mergeImportedCollection,
 } from '../examples/plugins/api-studio/src/shared/importers.js';
 import { shellQuote } from '../examples/plugins/api-studio/src/shared/redaction.js';
-import {
-  generateExampleFromSchema,
-  validateResponseAgainstSchema,
-} from '../examples/plugins/api-studio/src/shared/schema-engine.js';
 import {
   applyPathParamsToUrl,
   extractPathParamNames,

@@ -14,6 +14,7 @@ import {
   type AtelierHostSDK,
   type PluginPreferences,
   toRuntimePluginManifest,
+  type InstalledExternalPlugin,
 } from '@shared/plugins';
 import { resolveTerminalDisposeScopeFromPluginEvent } from '@/use-query/terminal/runtime-lifecycle';
 import { deriveStaticQuickActions } from '../quick-actions/registry';
@@ -26,7 +27,6 @@ import { createPluginBridgeSession, resolveExternalPluginAssetUrl } from './exte
 import { installAtelierPluginReactRuntime } from './host-sdk/runtime-bridge';
 import { TrustedPluginContributionRegistry } from './host-sdk/slot-registry';
 import { PluginStreamingWsClient, type MinimalWebSocket } from './host-sdk/ws-client';
-import type { InstalledExternalPlugin } from '@shared/plugins';
 import { buildTrustedAssetUrl, TrustedHostPluginLoader } from './host-sdk/trusted-loader';
 import { computeTrustedPluginSyncTargets } from './host-sdk/use-trusted-plugin-sync';
 import { parseUnifiedDiff } from '@components/code/diff-block';

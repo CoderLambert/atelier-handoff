@@ -9,12 +9,15 @@ import { AppError } from '#shared/errors.js';
 import { getPlatformCapabilities } from '#server/infra/platform/capabilities.js';
 import { workspaceSessionId } from '#shared/workspace/workspace-location.js';
 import type { FileRecords } from '../infra/attachments/artifacts.js';
-import type { SessionForks } from '#server/modules/sessions/index.js';
+import type {
+  SessionForks,
+  DeletionImpact,
+  SessionDeletionParticipant,
+  SessionOperations,
+} from '#server/modules/sessions/index.js';
 import type { Store } from '../store.js';
 import type { TerminalManager } from '#server/modules/terminal/index.js';
 import { createSessionDeletion } from '#server/modules/sessions/index.js';
-import type { DeletionImpact, SessionDeletionParticipant } from '#server/modules/sessions/index.js';
-import type { SessionOperations } from '#server/modules/sessions/index.js';
 import { requireConsumerWorkspace } from '#server/infra/store/consumer-scope.js';
 
 export function createSessionDeletionRuntime({

@@ -4,15 +4,15 @@
  * @updated 2026-11-27T20:10:00+08:00
  */
 import { AppError, type RunEvent } from '#shared/types.js';
-import type { Runner } from '#server/modules/runs/index.js';
 import {
+  type Runner,
   queueExtensionResend,
   queueScopeChanged,
   type MessageQueue,
+  type StartRun,
+  queuedIntent,
 } from '#server/modules/runs/index.js';
 import type { Store } from '#server/store.js';
-import { queuedIntent } from '#server/modules/runs/index.js';
-import type { StartRun } from '#server/modules/runs/index.js';
 import type { LiveInsertion } from './live-insertion.js';
 
 export function createQueueScheduler({

@@ -7,8 +7,7 @@ import { AppError } from '#shared/errors.js';
 import type { Session } from '#shared/types.js';
 import type { AgentProfiles } from '#server/infra/agent/profiles.js';
 import type { Store } from '#server/store.js';
-import type { ConsumerScopeStore } from '#server/modules/runs/index.js';
-import type { StartRun } from '#server/modules/runs/index.js';
+import type { ConsumerScopeStore, StartRun } from '#server/modules/runs/index.js';
 import { createScheduleDeletionParticipant } from './deletion-participant.js';
 import {
   createScheduleScheduler,

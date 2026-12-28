@@ -16,18 +16,21 @@ import {
 } from '#shared/git/git-workbench.js';
 import { AppError, type Project } from '#shared/types.js';
 import { resolveProjectPath } from '#server/infra/attachments/files.js';
-import type { CommitAnalysisSessions } from '#server/modules/git/index.js';
-import { listPendingCommitPlans, type CommitPlanStore } from '#server/modules/git/index.js';
-import type { DevelopmentWorktrees } from '#server/modules/git/index.js';
-import { gitError, LocalGit } from '#server/modules/git/index.js';
-import { readGitFileContent } from '#server/modules/git/index.js';
 import {
+  type CommitAnalysisSessions,
+  listPendingCommitPlans,
+  type CommitPlanStore,
+  type DevelopmentWorktrees,
+  gitError,
+  LocalGit,
+  readGitFileContent,
   readCommitDiff,
   readFileDiff,
   readGitHistory,
   readGitStatus,
+  readCommitSummary,
+  readGitLineBlame,
 } from '#server/modules/git/index.js';
-import { readCommitSummary, readGitLineBlame } from '#server/modules/git/index.js';
 import { json } from '../response.js';
 import type { RouteRequest } from '../types.js';
 import { streamGitChanges } from './changes.js';

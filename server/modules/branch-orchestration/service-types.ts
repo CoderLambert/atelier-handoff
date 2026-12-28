@@ -11,6 +11,7 @@ import type {
   OrchestrationWave,
   SendCloudTaskFollowUpRequest,
   SendCloudTaskFollowUpResponse,
+  DesignDocWatchEvent,
 } from '#shared/branch-orchestration/index.js';
 import type { CloudSessionLaunchResultItem } from '#shared/desktop/cloud-sessions.js';
 import type { BranchOrchestrationRepository } from '#server/db/repositories/branch-orchestration.js';
@@ -20,7 +21,6 @@ import type {
   CloudSessionBrowserDriver,
   LaunchCloudSessionRequest,
 } from '#server/modules/cloud-sessions/index.js';
-import type { DesignDocWatchEvent } from '#shared/branch-orchestration/index.js';
 import type { LocalWorktreeExecutor } from './local/types.js';
 import type { CoordinatorSessionAdapter } from './wave/coordinator-session.js';
 

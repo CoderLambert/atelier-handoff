@@ -4,27 +4,27 @@
  * @updated 2026-12-27T10:52:00-08:00
  */
 import { createSessionDeletionRoutes } from './sessions/deletion-routes.js';
-import type { SessionDeletion } from '#server/modules/sessions/index.js';
+import type {
+  SessionDeletion,
+  SessionOperations,
+  SessionAttachments,
+  createGetSessionSnapshot,
+  SessionLifecycle,
+  SessionForks,
+} from '#server/modules/sessions/index.js';
 import type { ServerResponse } from 'node:http';
 import type { AgentProfiles } from '../infra/agent/profiles.js';
 import type { FileRecords } from '../infra/attachments/artifacts.js';
 import type { McpSessions } from '../infra/skills/extension-mcp.js';
 import type { ProjectExtensions } from '../infra/skills/extensions.js';
 import type { GatewayService } from '#server/modules/gateway/index.js';
-import type { CommitAnalysisSessions } from '#server/modules/git/index.js';
-import type { DevelopmentWorktrees } from '#server/modules/git/index.js';
+import type { CommitAnalysisSessions, DevelopmentWorktrees } from '#server/modules/git/index.js';
 import type { EditorExtensionService } from '#server/modules/editor-extensions/index.js';
 import type { LspManager } from '#server/modules/lsp/index.js';
 import type { ProjectService } from '#server/modules/projects/index.js';
-import type { RunControls } from '#server/modules/runs/index.js';
+import type { RunControls, StartRun } from '#server/modules/runs/index.js';
 import { createSideChats } from '#server/modules/sessions/index.js';
-import type { SessionOperations } from '#server/modules/sessions/index.js';
-import type { StartRun } from '#server/modules/runs/index.js';
-import type { ScheduleScheduler } from '#server/modules/schedules/index.js';
-import type { ScheduleService } from '#server/modules/schedules/index.js';
-import type { SessionAttachments } from '#server/modules/sessions/index.js';
-import type { createGetSessionSnapshot } from '#server/modules/sessions/index.js';
-import type { SessionLifecycle } from '#server/modules/sessions/index.js';
+import type { ScheduleScheduler, ScheduleService } from '#server/modules/schedules/index.js';
 import type { AdvisorService } from '#server/modules/advisors/index.js';
 import type { SkillScope } from '#server/modules/skills/index.js';
 import type { TerminalManager } from '#server/modules/terminal/index.js';
@@ -35,7 +35,6 @@ import type {
   PluginStorageService,
 } from '#server/modules/plugins/index.js';
 import type { PermissionService } from '../infra/agent/permissions.js';
-import type { SessionForks } from '#server/modules/sessions/index.js';
 import type { SkillInheritance } from '../infra/skills/inheritance.js';
 import { readSkillToolBindings, saveSkillToolBindings } from '../infra/skills/tool-bindings.js';
 import type { Store } from '../store.js';

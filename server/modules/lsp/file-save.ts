@@ -9,8 +9,7 @@ import { dirname, join, relative } from 'node:path';
 import { AppError, isErrnoException } from '#shared/errors.js';
 import type { SaveProjectFileResponse } from '#shared/lsp/index.js';
 import { resolveProjectPath, resolveProjectReadTarget } from '#server/infra/attachments/files.js';
-import { openReadOnly } from '#server/infra/platform/fs-safe.js';
-import { renameWithRetry } from '#server/infra/platform/fs-safe.js';
+import { openReadOnly, renameWithRetry } from '#server/infra/platform/fs-safe.js';
 
 export const MAX_EDITABLE_FILE_BYTES = 2 * 1024 * 1024;
 

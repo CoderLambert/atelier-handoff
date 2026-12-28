@@ -29,8 +29,8 @@ import {
   useTestMcpExtension,
   type McpExtension,
   type TestResult,
+  extensionDetail,
 } from '../api';
-import { extensionDetail } from '../api';
 import { ActionButton, ErrorMessage, FeatureDialog, Field } from '../components';
 import { mcpChatOptions } from './sharing';
 import {
