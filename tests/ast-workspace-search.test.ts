@@ -20,6 +20,7 @@ import {
   searchAstWorkspace,
 } from '../server/modules/ast-rules/index.js';
 import { createAstRulesRoutes } from '../server/http/ast-rules/routes.js';
+import { AppError } from '../shared/errors.js';
 import { sendRequestError } from '../server/http/response.js';
 
 async function withTempWorkspace(work: (dir: string) => Promise<void>): Promise<void> {
@@ -341,20 +342,16 @@ test('searchAstWorkspace catches missing bundled runtime gracefully and supports
     assert.equal(dashRes.matches.length, 1);
     assert.equal(dashRes.matches[0]?.replacement, 'negate(value)');
 
-    // Missing runtime without explicit binaryPath injection must return binaryUnavailable: true
-    const prevRoot = process.env.ATELIER_RUNTIME_ROOT;
-    process.env.ATELIER_RUNTIME_ROOT = join(dir, 'nonexistent-runtime');
-    try {
-      const missingRes = await searchAstWorkspace({
-        projectRoot: dir,
-        request: { pattern: '-$A', language: 'typescript' },
-      });
-      assert.equal(missingRes.binaryUnavailable, true);
-      assert.deepEqual(missingRes.matches, []);
-    } finally {
-      if (prevRoot === undefined) delete process.env.ATELIER_RUNTIME_ROOT;
-      else process.env.ATELIER_RUNTIME_ROOT = prevRoot;
-    }
+    // Resolver throwing AST_RULES_BINARY_UNAVAILABLE must return binaryUnavailable: true cleanly
+    const missingRes = await searchAstWorkspace({
+      projectRoot: dir,
+      resolveBinary: () => {
+        throw new AppError('AST_RULES_BINARY_UNAVAILABLE', 'missing binary', 503);
+      },
+      request: { pattern: '-$A', language: 'typescript' },
+    });
+    assert.equal(missingRes.binaryUnavailable, true);
+    assert.deepEqual(missingRes.matches, []);
   });
 });
 

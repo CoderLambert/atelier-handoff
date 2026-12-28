@@ -336,7 +336,7 @@
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-ast-lang-ext {
-  font-family: var(--ce-mono);
+  font-family: var(--ce-font-mono);
   font-size: 10px;
   color: var(--ce-muted-fg);
 }
@@ -359,7 +359,7 @@
   color: var(--ce-muted-fg);
   border-radius: 999px;
   padding: 1px 7px;
-  font-family: var(--ce-mono);
+  font-family: var(--ce-font-mono);
   font-size: 10.5px;
   cursor: pointer;
 }

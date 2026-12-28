@@ -124,7 +124,7 @@ export interface SearchResult {
   readonly matches?: readonly SearchMatch[];
   readonly scannedFiles?: number;
   readonly truncated?: boolean;
-  readonly truncatedReason?: 'maxFiles' | 'maxMatches' | null;
+  readonly truncatedReason?: 'maxFiles' | 'maxMatches' | 'timeout' | null;
   readonly binaryUnavailable?: boolean;
 }
 
@@ -146,7 +146,7 @@ export interface SearchReplaceResult {
   readonly totalReplacements: number;
   readonly skippedFiles: readonly SkippedFileEntry[];
   readonly truncated?: boolean;
-  readonly truncatedReason?: 'maxFiles' | 'maxMatches' | null;
+  readonly truncatedReason?: 'maxFiles' | 'maxMatches' | 'timeout' | null;
 }
 
 export interface ExecutedSearchParams {

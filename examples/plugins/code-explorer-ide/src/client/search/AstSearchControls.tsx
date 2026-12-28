@@ -23,7 +23,17 @@ export function SearchEngineSwitch({ engine, onChange }: SearchEngineSwitchProps
   const { t } = usePluginI18n();
   return (
     <div className="ce-search-engine-bar">
-      <div className="ce-search-engine-switch" role="tablist" aria-label={t('search.engineSwitchAria')}>
+      <div
+        className="ce-search-engine-switch"
+        role="tablist"
+        aria-label={t('search.engineSwitchAria')}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+            e.preventDefault();
+            onChange(engine === 'text' ? 'ast' : 'text');
+          }
+        }}
+      >
         <button
           type="button"
           role="tab"
@@ -60,6 +70,7 @@ export function AstLanguagePicker({ language, isAuto, onChange }: AstLanguagePic
   const { t } = usePluginI18n();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -72,6 +83,7 @@ export function AstLanguagePicker({ language, isAuto, onChange }: AstLanguagePic
       if (ev.key === 'Escape') {
         ev.stopPropagation();
         setOpen(false);
+        triggerRef.current?.focus();
       }
     };
     document.addEventListener('mousedown', onDocClick);
@@ -89,6 +101,7 @@ export function AstLanguagePicker({ language, isAuto, onChange }: AstLanguagePic
   return (
     <div className="ce-ast-lang-picker" ref={rootRef}>
       <button
+        ref={triggerRef}
         type="button"
         className="ce-btn ce-btn-outline ce-ast-lang-trigger"
         aria-haspopup="listbox"

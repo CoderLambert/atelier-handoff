@@ -147,7 +147,8 @@ export function buildAstRuleDraftFromSearch(params: {
     .replace(/\$\$\$?[a-z0-9_]*/gu, '')
     .replace(/[^a-z0-9]+/gu, '-')
     .replace(/^-+|-+$/gu, '')
-    .slice(0, 28);
+    .slice(0, 28)
+    .replace(/-+$/gu, '');
   const id = slug ? `no-${slug}` : 'custom-ast-rule';
   return {
     id,
@@ -175,10 +176,7 @@ export function mapAstSearchResponseToSearchResult(response: AstSearchResponse):
     })),
     scannedFiles: response.scannedFiles,
     truncated: response.truncated,
-    truncatedReason:
-      response.truncatedReason === 'maxMatches' || response.truncatedReason === 'maxFiles'
-        ? response.truncatedReason
-        : null,
+    truncatedReason: response.truncatedReason ?? null,
     binaryUnavailable: response.binaryUnavailable,
   };
 }

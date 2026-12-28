@@ -87,5 +87,6 @@ export const astReplaceResponseSchema = z.object({
   changedPaths: z.array(z.string()),
   skippedPaths: z.array(z.string()),
   conflict: z.boolean().default(false),
+  truncated: z.boolean().default(false),
 });
 export type AstReplaceResponse = z.infer<typeof astReplaceResponseSchema>;
