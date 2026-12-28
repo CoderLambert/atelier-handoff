@@ -4,7 +4,7 @@
  * @updated 2026-12-26T10:02:00-06:00
  */
 import { useEffect, type MutableRefObject } from 'react';
-import type { OnMount } from '@monaco-editor/react';
+import type { DirectMonacoOnMount as OnMount } from './direct-monaco-editor';
 import type * as Monaco from 'monaco-editor';
 import { getEditorShortcutBinding, type ShortcutPreferences } from '@shared/shortcuts';
 import { shortcutPlatform } from '@features/shortcuts/shortcut-host';

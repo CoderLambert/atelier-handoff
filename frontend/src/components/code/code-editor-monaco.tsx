@@ -1,10 +1,13 @@
 /**
- * @file 基于原版 Monaco 与 @monaco-editor/react 的懒加载可编辑代码编辑器组件。
+ * @file 基于原版 Monaco 同步直挂容器的懒加载可编辑代码编辑器组件。
  * @implementation 离线加载本地 Monaco，同步宿主主题与扩展宿主，并将模型/LSP 同步、保存格式化动作、Vim 与导航快捷键委托至 ./monaco/* 子模块。
- * @updated 2026-12-27T10:52:00-08:00
+ * @updated 2026-12-28T13:33:00-08:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import Editor, { type OnMount } from '@monaco-editor/react';
+import {
+  DirectMonacoEditor,
+  type DirectMonacoOnMount as OnMount,
+} from './monaco/direct-monaco-editor';
 import type * as Monaco from 'monaco-editor';
 import type { AtelierEditorRevealTarget, AtelierHostCodeEditorProps } from '@shared/plugins';
 import type { ShortcutPreferences } from '@shared/shortcuts';
@@ -549,7 +552,8 @@ export default function CodeEditorMonaco({
       }}
     >
       <div className="min-h-0 flex-1">
-        <Editor
+        <DirectMonacoEditor
+          monaco={monacoInstance}
           defaultValue={editorValue}
           path={modelPath}
           keepCurrentModel={keepCurrentModel}

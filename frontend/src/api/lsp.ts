@@ -54,7 +54,7 @@ import {
   type ReadProjectFileResponse,
   type SaveProjectFileResponse,
 } from '@shared/lsp';
-import { api } from './client';
+import { api, apiRawResponse } from './client';
 
 const lspLocationsResponseSchema = z.looseObject({
   locations: z.array(lspLocationSchema),
@@ -426,17 +426,46 @@ export async function closeLspDocument(
   });
 }
 
-export function readProjectFileContent(
+function decodeHeaderPath(rawHeader: string | null, fallback: string): string {
+  if (!rawHeader) return fallback;
+  try {
+    return decodeURIComponent(rawHeader);
+  } catch {
+    return rawHeader;
+  }
+}
+
+export async function readProjectFileContent(
   projectId: string,
   request: { readonly path: string },
   signal?: AbortSignal,
 ): Promise<ReadProjectFileResponse> {
   const qs = new URLSearchParams({ path: request.path });
-  return api(`/api/projects/${encodeURIComponent(projectId)}/file?${qs.toString()}`, {
-    method: 'GET',
-    signal,
-    schema: readProjectFileResponseSchema,
-  });
+  const res = await apiRawResponse(
+    `/api/projects/${encodeURIComponent(projectId)}/file?${qs.toString()}`,
+    {
+      signal,
+      headers: { Accept: 'text/plain' },
+    },
+  );
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  if (contentType.startsWith('text/plain')) {
+    const text = await res.text();
+    const mtimeHeader = Number(res.headers.get('x-atelier-mtime-ms'));
+    const byteSizeHeader = Number(res.headers.get('x-atelier-byte-size'));
+    const readOnly = res.headers.get('x-atelier-read-only') === '1';
+    return readProjectFileResponseSchema.parse({
+      path: decodeHeaderPath(res.headers.get('x-atelier-path'), request.path),
+      text,
+      mtimeMs: Number.isFinite(mtimeHeader) && mtimeHeader >= 0 ? mtimeHeader : 0,
+      ...(Number.isInteger(byteSizeHeader) && byteSizeHeader >= 0
+        ? { byteSize: byteSizeHeader }
+        : {}),
+      ...(readOnly ? { readOnly: true } : {}),
+    });
+  }
+  const payload: unknown = await res.json();
+  return readProjectFileResponseSchema.parse(payload);
 }
 
 export function saveProjectFileContent(

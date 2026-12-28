@@ -6,8 +6,10 @@
 export { isAstDryRunVirtualPath } from './aggregation.js';
 export {
   MAX_EDITABLE_FILE_BYTES,
+  readProjectFileRawWithMeta,
   readProjectFileWithMeta,
   saveProjectFile,
+  type ProjectFileRawWithMeta,
   type ProjectFileWithMeta,
 } from './file-save.js';
 export {

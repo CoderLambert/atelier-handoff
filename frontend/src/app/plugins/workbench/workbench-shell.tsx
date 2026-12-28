@@ -7,6 +7,7 @@ import { type ReactNode, useCallback, useEffect, useId, useRef, useSyncExternalS
 import { hostToastStore } from '@components/ui/toast-store';
 import { useUiTranslation } from '@/i18n';
 import { useUpdatePluginPreference } from '@/use-query/plugins/use-update-plugin-preference';
+import { scheduleCodeEditorMonacoIdlePreload } from '@components/code/code-editor';
 import { trustedPluginRegistry } from '../host-sdk/slot-registry';
 import { trustedPluginLoader } from '../host-sdk/trusted-loader';
 import { pluginSurfaceRegistry } from '../surfaces/surface-store';
@@ -94,6 +95,7 @@ export function WorkbenchShell({
     void trustedPluginLoader.activateByEvent('onSlot:ide-main');
     void trustedPluginLoader.activateByEvent('onSlot:ide-bottom-panel');
     void trustedPluginLoader.activateByEvent('onSlot:ide-header-actions');
+    return scheduleCodeEditorMonacoIdlePreload();
   }, [visible]);
 
   useEffect(
