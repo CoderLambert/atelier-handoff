@@ -1,0 +1,19 @@
+id: repo-no-direct-local-storage-in-app
+valid:
+  - 'import { readStorageKey } from "./storage-keys"; const v = readStorageKey("k");'
+  - 'const label = "window.localStorage";'
+  - '// globalThis.localStorage.getItem("k")'
+  - 'const value = customStore.localStorage.getItem("k");'
+invalid:
+  - 'const v = window.localStorage.getItem("k");'
+  - 'globalThis.localStorage.setItem("k", "v");'
+  - 'const storage = window?.localStorage;'
+  - 'const storage = globalThis?.localStorage;'
+---
+id: repo-no-direct-local-storage-in-app-tsx
+valid:
+  - 'export function Demo() { return <div>{"window.localStorage"}</div>; }'
+  - 'export function Demo({ store }: { store: { localStorage: Storage } }) { return <div>{store.localStorage.getItem("k")}</div>; }'
+invalid:
+  - 'export function Demo() { const v = window.localStorage.getItem("k"); return <div>{v}</div>; }'
+  - 'export function Demo() { globalThis.localStorage.removeItem("k"); return null; }'

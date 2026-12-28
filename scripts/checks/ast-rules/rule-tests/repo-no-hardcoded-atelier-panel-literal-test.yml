@@ -1,0 +1,18 @@
+id: repo-no-hardcoded-atelier-panel-literal
+valid:
+  - 'const id = getBuiltinPanelId();'
+  - 'const msg = "my-atelier.git";'
+  - 'const prefix = "atelier.";'
+  - '// const legacy = "atelier.git";'
+invalid:
+  - 'const panelId = "atelier.git";'
+  - "const panelId = 'atelier.code-explorer:files';"
+  - 'const panelId = `atelier.terminal`;'
+---
+id: repo-no-hardcoded-atelier-panel-literal-tsx
+valid:
+  - 'export function Panel() { return <div data-panel="custom.panel" />; }'
+  - 'export function Panel() { return <div>{"atelier."}</div>; }'
+invalid:
+  - 'export function Panel() { return <div data-panel="atelier.git" />; }'
+  - "export function Panel() { const id = 'atelier.browser:main'; return <div>{id}</div>; }"

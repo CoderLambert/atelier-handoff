@@ -1,0 +1,42 @@
+id: repo-no-direct-local-storage-in-app
+language: typescript
+severity: error
+message: Direct window/globalThis.localStorage access is forbidden in frontend/src/app/**; use helpers in frontend/src/app/storage-keys.ts.
+files:
+  - 'frontend/src/app/**/*.ts'
+ignores:
+  - 'frontend/src/app/storage-keys.ts'
+  - '**/*.test.*'
+  - '**/*.spec.*'
+rule:
+  kind: member_expression
+  all:
+    - has:
+        field: object
+        kind: identifier
+        regex: '^(?:window|globalThis)$'
+    - has:
+        field: property
+        kind: property_identifier
+        regex: '^localStorage$'
+---
+id: repo-no-direct-local-storage-in-app-tsx
+language: tsx
+severity: error
+message: Direct window/globalThis.localStorage access is forbidden in frontend/src/app/**; use helpers in frontend/src/app/storage-keys.ts.
+files:
+  - 'frontend/src/app/**/*.tsx'
+ignores:
+  - '**/*.test.*'
+  - '**/*.spec.*'
+rule:
+  kind: member_expression
+  all:
+    - has:
+        field: object
+        kind: identifier
+        regex: '^(?:window|globalThis)$'
+    - has:
+        field: property
+        kind: property_identifier
+        regex: '^localStorage$'
