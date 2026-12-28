@@ -1,7 +1,7 @@
 /**
  * @file 组装 Atelier 运行时并注册 HTTP 领域路由。
  * @implementation 委托 core-services 装配核心依赖，透传本机自动化令牌，协调请求、连接和关停。开发重启前检查写请求、活动终端和运行，并预留关停状态。
- * @updated 2026-12-27T04:14:00-06:00
+ * @updated 2026-12-28T11:32:00-08:00
  */
 import { randomBytes } from 'node:crypto';
 import { createPluginWsUpgradeRoute } from './http/plugins/ws-transport.js';
@@ -12,6 +12,7 @@ import { buildRuntimeRoutes } from './http/runtime-routes.js';
 import { createRuntimeHttpServer } from './http/server.js';
 import { validateTerminalUpgrade } from './http/terminal/upgrade.js';
 import { registerUpgradeDispatcher } from './http/upgrade-dispatcher.js';
+import { disposeOxfmtLspPool } from './modules/lsp/index.js';
 import { createRunControls } from './modules/runs/index.js';
 import { createProjectService } from './modules/projects/service.js';
 import {
@@ -243,6 +244,7 @@ export async function createApp(options: CreateAppOptions) {
       shutdownTerminal(terminals),
       pluginHostServices?.terminal.closeAll(),
       lsp.disposeAll(),
+      disposeOxfmtLspPool(),
       upgradeTransport.dispose(),
     ],
     shutdownMcp: () => mcpSessions.shutdown(),

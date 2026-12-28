@@ -1,7 +1,7 @@
 /**
  * @file 验证受控代码格式化执行器（Prettier / Biome 路由、超时保护、停用拦截与路径穿越护栏）。
  * @implementation 使用临时项目目录与受控 mock JS 格式化脚本验证 workspace node_modules 安全解析、biome.json 优先级与失败降级。
- * @updated 2026-12-28T10:55:00-08:00
+ * @updated 2026-12-28T11:32:00-08:00
  */
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
@@ -748,6 +748,49 @@ test('formatProjectDocument applies project-config-first routing across Oxfmt, P
     await writeFile(join(root, 'biome.json'), '{}\n', 'utf8');
     assert.equal(await pickWinner('app.ts'), 'formatter.biome');
   } finally {
+    await rm(root, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('formatProjectDocument evicts hung oxfmt --lsp on timeout and falls back cleanly to --stdin-filepath subprocess', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'atelier-fmt-oxfmt-fallback-'));
+  const dataDir = await mkdtemp(join(tmpdir(), 'atelier-fmt-oxfmt-fallback-data-'));
+  try {
+    await setupMockPackage(
+      root,
+      'oxfmt',
+      'oxfmt',
+      [
+        "if (process.argv.includes('--lsp')) {",
+        '  setInterval(() => {}, 10_000);',
+        '} else {',
+        "  let input = '';",
+        "  process.stdin.setEncoding('utf8');",
+        "  process.stdin.on('data', (chunk) => { input += chunk; });",
+        "  process.stdin.on('end', () => {",
+        "    process.stdout.write(input.replace('const   x=1;', 'const x = 1;'));",
+        '  });',
+        '}',
+      ].join('\n'),
+    );
+    await writeFile(join(root, 'fallback.ts'), 'const   x=1;\n', 'utf8');
+
+    const res = await formatProjectDocument({
+      projectId: 'p-oxfmt-fallback',
+      projectRoot: root,
+      dataDir,
+      relativePath: 'fallback.ts',
+      content: 'const   x=1;\n',
+      timeoutMs: 400,
+      isExtensionEnabled: (_pid, id) => id === 'formatter.oxfmt',
+    });
+
+    assert.equal(res.formatted, true);
+    assert.equal(res.formatterId, 'formatter.oxfmt');
+    assert.equal(applyLspEdits('const   x=1;\n', res.edits), 'const x = 1;\n');
+  } finally {
+    await disposeOxfmtLspPool();
     await rm(root, { recursive: true, force: true });
     await rm(dataDir, { recursive: true, force: true });
   }

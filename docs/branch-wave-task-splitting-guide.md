@@ -23,7 +23,7 @@
    - 统一复用 `@components/ui/*` 原语与语义 Token，禁止裸 `<select>`、裸单选/复选框、硬编码 `#hex`/`rgb()`；新增文案同步补齐中英文 i18n。
    - 完成后必须构建并使用无头 Chrome（headless Chromium）进行**明暗双主题真实 DOM 渲染与截图验收**，核对布局比例、无截断溢出且 Console 0 报错。
 4. **全量门禁一次过**
-   - 推送前必须通过：`npm run check`、`npm run check:headers -- --base origin/main`、修改文件 `npx prettier --check` 及本任务相关单测全绿。
+   - 推送前必须通过：`npm run check`、`npm run check:headers -- --base origin/main`、全仓 Oxfmt 格式校验（`npm run format:check`） 及本任务相关单测全绿。
 5. **独立代码审查（`agy review` / `independent-code-review`）**
    - 提交推送前必须对完整修改文件与需求基线做一次独立只读审查，清零所有 Critical 与 Important 问题并复验通过后再提交并推送到目标子分支。
 
