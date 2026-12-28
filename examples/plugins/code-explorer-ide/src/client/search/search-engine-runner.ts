@@ -5,6 +5,7 @@
  */
 import type { AstSearchLanguage, AtelierHostSDK } from '@atelier/plugin-sdk';
 import { getEditorTab } from '../editor-tabs-store';
+import type { PluginMessageKey } from '../i18n';
 import { replaceAstWorkspace, searchAstWorkspace } from '../runtime/ast-fix-client';
 import type {
   CodeExplorerActions,
@@ -109,7 +110,7 @@ export interface RunEngineReplaceInput extends RunEngineSearchInput {
     readonly endColumn?: number;
     readonly expectedText?: string;
   };
-  readonly t: (key: string, params?: Record<string, string | number>) => string;
+  readonly t: (key: PluginMessageKey, params?: Readonly<Record<string, string | number>>) => string;
 }
 
 export interface RunEngineReplaceOutput {
