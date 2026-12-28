@@ -17,7 +17,12 @@ export function createLspManager(options: LspManagerOptions): LspManager {
   });
   const pool = createLspProcessLifecyclePool(options, progress);
   const router = createLspWorkspaceRouter(options, pool);
-  const dispatcher = createLspRequestDispatcher(options, pool, router, progress);
+  const { dispatcher, cancelOxlintScans } = createLspRequestDispatcher(
+    options,
+    pool,
+    router,
+    progress,
+  );
 
   return {
     getStatus: pool.getStatus,
@@ -30,7 +35,13 @@ export function createLspManager(options: LspManagerOptions): LspManager {
     syncServerSettings: pool.syncServerSettings,
     registerExternalReadRoots: pool.registerExternalReadRoots,
     readExternalFile: pool.readExternalFile,
-    disposeProject: pool.disposeProject,
-    disposeAll: pool.disposeAll,
+    disposeProject: async (projectId) => {
+      cancelOxlintScans(projectId);
+      await pool.disposeProject(projectId);
+    },
+    disposeAll: async () => {
+      cancelOxlintScans();
+      await pool.disposeAll();
+    },
   };
 }

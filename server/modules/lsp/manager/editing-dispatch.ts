@@ -4,6 +4,7 @@
  * @updated 2026-12-26T00:50:00-08:00
  */
 import type { LspCodeAction } from '#shared/lsp/index.js';
+import { OXLINT_LIVE_SERVER_ID } from '../aggregation.js';
 import type { LspBackendClient, LspManager } from '../types.js';
 import type { LspProcessLifecyclePool } from './process-lifecycle.js';
 import type { LspWorkspaceRouter } from './workspace-routing.js';
@@ -174,6 +175,13 @@ export function createLspEditingDispatcher(
         projectId,
         normalizedRelative,
       );
+      if (matchingServerIds.has(OXLINT_LIVE_SERVER_ID)) {
+        pool.diagnosticBuckets.releaseLiveOwner(
+          projectId,
+          normalizedRelative,
+          OXLINT_LIVE_SERVER_ID,
+        );
+      }
       const activeForProject = [...pool.clients.values()].filter(
         (rec) => rec.projectId === projectId && matchingServerIds.has(rec.client.serverId),
       );

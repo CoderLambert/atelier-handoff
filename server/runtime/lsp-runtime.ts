@@ -90,6 +90,10 @@ export function createLspRuntime(
     ],
     isServerEnabled: (projectId, serverId) =>
       editorExtensions.isLspServerEnabled(projectId, serverId),
+    getServerSettings: (projectId, serverId) => {
+      const manifest = findBuiltinEditorExtensionByLspServerId(serverId);
+      return editorExtensions.getEffectiveSettings(projectId, manifest?.id ?? serverId);
+    },
     onServerStateChange: ({ projectId, serverId }) => {
       try {
         const manifest = findBuiltinEditorExtensionByLspServerId(serverId);

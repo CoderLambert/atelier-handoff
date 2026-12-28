@@ -1,12 +1,16 @@
 /**
- * @file 诊断上下文结构化 AI 修复提示词生成器单元测试。
- * @implementation 验证单条诊断（含未保存缓冲区前后源码行与禁用抑制规则约束）与批量诊断（含上限截断与中英文文案）格式化结果。
- * @updated 2026-12-28T14:48:00-08:00
+ * @file 诊断上下文结构化 AI 修复提示词与 Hover 命令链接生成器单元测试。
+ * @implementation 验证单条/批量诊断提示词、未保存缓冲区上下文、禁用抑制约束，以及 Hover command URI 括号转义与最小权限 isTrusted 白名单。
+ * @updated 2026-12-28T15:05:00-08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { LspDiagnostic } from '@shared/lsp';
-import { buildDiagnosticAiFixPrompt, extractSurroundingCodeSnippet } from './ai-fix-prompt';
+import {
+  buildDiagnosticAiFixPrompt,
+  buildHoverSendToAiMarkdown,
+  extractSurroundingCodeSnippet,
+} from './ai-fix-prompt';
 
 test('extractSurroundingCodeSnippet returns numbered lines around target line with marker', () => {
   const lines = Array.from({ length: 30 }, (_, i) => `const v${i + 1} = ${i + 1};`).join('\n');
@@ -69,4 +73,34 @@ test('buildDiagnosticAiFixPrompt formats batch diagnostics and caps overflow cle
   assert.ok(!prompt.includes('src/file20.ts:21:1'));
   assert.ok(prompt.includes('5 more'));
   assert.ok(prompt.includes('oxlint-disable'));
+});
+
+test('buildHoverSendToAiMarkdown escapes parentheses in URI args and scopes isTrusted to a single command', () => {
+  const md = buildHoverSendToAiMarkdown({
+    commandId: 'atelier.lsp.sendDiagnosticToAi',
+    projectId: 'proj-1',
+    filePath: 'src/app/(routes)/page.tsx',
+    modelUri: 'atelier://proj-1/src/app/(routes)/page.tsx',
+    line: 12,
+    column: 4,
+    locale: 'zh',
+  });
+
+  assert.deepEqual(md.isTrusted, {
+    enabledCommands: ['atelier.lsp.sendDiagnosticToAi'],
+  });
+  const match =
+    /^\[✨ 直接发给 AI 修复\]\(command:atelier\.lsp\.sendDiagnosticToAi\?([^()]+)\)$/u.exec(
+      md.value,
+    );
+  assert.ok(
+    match,
+    `Expected well-formed Markdown command link without raw parentheses: ${md.value}`,
+  );
+  const decoded = JSON.parse(decodeURIComponent(match[1]!)) as Array<Record<string, unknown>>;
+  assert.equal(decoded.length, 1);
+  assert.equal(decoded[0]?.filePath, 'src/app/(routes)/page.tsx');
+  assert.equal(decoded[0]?.line, 12);
+  assert.equal(decoded[0]?.column, 4);
+  assert.equal('diagnostics' in (decoded[0] ?? {}), false);
 });

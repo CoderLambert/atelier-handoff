@@ -64,6 +64,7 @@ export const EN_PANELS_MESSAGES = {
   'problems.scopeOpenFilesOnly': 'Open files only',
   'problems.scanSummary': 'Workspace scan · {duration} · {files} files',
   'problems.scanFailed': 'Workspace scan failed: {message}',
+  'problems.clearFailed': 'Failed to clear workspace scan: {message}',
   'problems.sourceAria': 'Filter problems by source',
   'problems.sourceAll': 'All Sources',
   'problems.sourceOxlint': 'Oxlint',

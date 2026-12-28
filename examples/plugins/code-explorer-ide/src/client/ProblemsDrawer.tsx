@@ -20,8 +20,11 @@ import {
 } from 'lucide-react';
 import { usePluginI18n } from './i18n';
 import {
+  extractLineSnippet,
   filterDiagnostics,
+  formatDurationMs,
   groupDiagnostics,
+  splitDirAndName,
   type ProblemGroupBy,
   type ProblemSeverityFilter,
   type ProblemSourceFilter,
@@ -60,44 +63,6 @@ export interface ProblemsDrawerProps {
 const DRAWER_TABS: readonly BottomDrawerTab[] = ['problems', 'references'];
 const FILTER_ORDER: readonly ProblemSeverityFilter[] = ['all', 'error', 'warning'];
 const SOURCE_ORDER: readonly ProblemSourceFilter[] = ['all', 'oxlint', 'typescript', 'ast-grep'];
-
-function splitDirAndName(filePath: string): { readonly dir: string; readonly name: string } {
-  const normalized = filePath.replace(/\\/gu, '/');
-  const slashIdx = normalized.lastIndexOf('/');
-  if (slashIdx < 0) return { dir: '', name: normalized };
-  return { dir: normalized.slice(0, slashIdx + 1), name: normalized.slice(slashIdx + 1) };
-}
-
-function formatDurationMs(ms: number): string {
-  if (ms < 1000) return `${ms}ms`;
-  return `${(ms / 1000).toFixed(1)}s`;
-}
-
-const splitLinesCache = new WeakMap<ReadonlyMap<string, string>, Map<string, readonly string[]>>();
-
-function extractLineSnippet(
-  tabContentByPath: ReadonlyMap<string, string> | undefined,
-  filePath: string,
-  lineNumber: number,
-): string | null {
-  if (!tabContentByPath || lineNumber < 1) return null;
-  const content = tabContentByPath.get(filePath);
-  if (!content) return null;
-  let perMap = splitLinesCache.get(tabContentByPath);
-  if (!perMap) {
-    perMap = new Map();
-    splitLinesCache.set(tabContentByPath, perMap);
-  }
-  let lines = perMap.get(filePath);
-  if (!lines) {
-    lines = content.split(/\r?\n/);
-    perMap.set(filePath, lines);
-  }
-  const raw = lines[lineNumber - 1];
-  if (typeof raw !== 'string') return null;
-  const trimmed = raw.trim();
-  return trimmed.length > 0 ? trimmed.slice(0, 160) : null;
-}
 
 export function ProblemsDrawer({
   activeTab,
