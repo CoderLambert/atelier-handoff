@@ -1,7 +1,7 @@
 /**
  * @file 提供宿主与插件共享的通用只读代码与 JSON 查看器（CodeViewer）原语组件。
  * @implementation 位于 frontend/src/components/code/，内置轻量语法高亮（JSON/HTTP Headers/YAML/HTML/XML/JS/TS）、JSON 自动格式化（Pretty/Raw 切换）、可折叠结构树视图（Tree/Code 切换）、自动换行开关、行号与一键复制，零重型依赖以守住 workspace chunk 体积预算。
- * @updated 2026-12-18T20:45:00-08:00
+ * @updated 2026-12-28T12:40:00-08:00
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Braces, Check, Code2, Copy, ListTree, WrapText } from 'lucide-react';
@@ -48,7 +48,8 @@ export function CodeViewer({
 }: CodeViewerProps) {
   const { t } = useUiTranslation('plugins');
   const [copied, setCopied] = useState(false);
-  const [wrapEnabled, setWrapEnabled] = useState(wrapLines);
+  const [wrapOverride, setWrapOverride] = useState<{ base: boolean; value: boolean } | null>(null);
+  const wrapEnabled = wrapOverride?.base === wrapLines ? wrapOverride.value : wrapLines;
   const [prettyJson, setPrettyJson] = useState(true);
   const [viewMode, setViewMode] = useState<'code' | 'tree'>('code');
   const [expandCommand, setExpandCommand] = useState<{
@@ -78,10 +79,6 @@ export function CodeViewer({
 
   const lines = useMemo(() => displayCode.replace(/\r\n/gu, '\n').split('\n'), [displayCode]);
   const highlighted = useMemo(() => new Set(highlightLines ?? []), [highlightLines]);
-
-  useEffect(() => {
-    setWrapEnabled(wrapLines);
-  }, [wrapLines]);
 
   useEffect(() => {
     setCopied(false);
@@ -220,7 +217,7 @@ export function CodeViewer({
               aria-pressed={wrapEnabled}
               aria-label={t('code.wrap')}
               title={t('code.wrap')}
-              onClick={() => setWrapEnabled((prev) => !prev)}
+              onClick={() => setWrapOverride({ base: wrapLines, value: !wrapEnabled })}
             >
               <WrapText className="h-3 w-3" aria-hidden="true" />
             </Button>

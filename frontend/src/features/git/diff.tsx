@@ -1,7 +1,7 @@
 /**
  * @file 展示 Git 文件和提交的差异预览。
  * @implementation 支持行内和左右布局、文件卡片操作及按语言延迟加载高亮，为特殊格式保留原始补丁回退。
- * @updated 2026-11-25T16:53:09+08:00
+ * @updated 2026-12-28T12:40:00-08:00
  */
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { ChevronDown, Columns2, FileCode2, List } from 'lucide-react';
@@ -132,18 +132,27 @@ function DiffLineContent({ line, tokens }: { line: GitDiffLine; tokens?: Tokens[
 
 function SplitPatchHunk({ hunk, path }: { hunk: GitDiffHunk; path: string | undefined }) {
   const tokens = useHunkTokens(path, hunk.lines);
+  const rows: Array<{
+    before: ReturnType<typeof splitDiffRows>[number]['before'];
+    after: ReturnType<typeof splitDiffRows>[number]['after'];
+    beforeTokens: NonNullable<NonNullable<typeof tokens>['old']>[number] | undefined;
+    afterTokens: NonNullable<NonNullable<typeof tokens>['new']>[number] | undefined;
+  }> = [];
   let beforeOffset = 0;
   let afterOffset = 0;
+  for (const { before, after } of splitDiffRows(hunk.lines)) {
+    const beforeTokens = before ? tokens?.old?.[beforeOffset] : undefined;
+    const afterTokens = after ? tokens?.new?.[afterOffset] : undefined;
+    if (before) beforeOffset++;
+    if (after) afterOffset++;
+    rows.push({ before, after, beforeTokens, afterTokens });
+  }
   return (
     <tbody>
       <tr className="git-diff-hunk">
         <td colSpan={4}>{hunk.header}</td>
       </tr>
-      {splitDiffRows(hunk.lines).map(({ before, after }, index) => {
-        const beforeTokens = before ? tokens?.old?.[beforeOffset] : undefined;
-        const afterTokens = after ? tokens?.new?.[afterOffset] : undefined;
-        if (before) beforeOffset++;
-        if (after) afterOffset++;
+      {rows.map(({ before, after, beforeTokens, afterTokens }, index) => {
         return (
           <tr className="git-diff-split-row" key={index}>
             <td className="git-diff-number" data-kind={before?.kind}>
@@ -168,18 +177,26 @@ function SplitPatchHunk({ hunk, path }: { hunk: GitDiffHunk; path: string | unde
 function PatchHunk({ hunk, path }: { hunk: GitDiffHunk; path: string | undefined }) {
   const { t } = useUiTranslation('inspector');
   const tokens = useHunkTokens(path, hunk.lines);
+  const rows: Array<{
+    line: GitDiffHunk['lines'][number];
+    previous: NonNullable<NonNullable<typeof tokens>['old']>[number] | undefined;
+    next: NonNullable<NonNullable<typeof tokens>['new']>[number] | undefined;
+  }> = [];
   let oldIndex = 0;
   let newIndex = 0;
+  for (const line of hunk.lines) {
+    const previous = line.oldLine === null ? undefined : tokens?.old?.[oldIndex];
+    const next = line.newLine === null ? undefined : tokens?.new?.[newIndex];
+    if (line.oldLine !== null) oldIndex++;
+    if (line.newLine !== null) newIndex++;
+    rows.push({ line, previous, next });
+  }
   return (
     <tbody>
       <tr className="git-diff-hunk">
         <td colSpan={4}>{hunk.header}</td>
       </tr>
-      {hunk.lines.map((line, index) => {
-        const previous = line.oldLine === null ? undefined : tokens?.old?.[oldIndex];
-        const next = line.newLine === null ? undefined : tokens?.new?.[newIndex];
-        if (line.oldLine !== null) oldIndex++;
-        if (line.newLine !== null) newIndex++;
+      {rows.map(({ line, previous, next }, index) => {
         return (
           <tr className="git-diff-line" data-kind={line.kind} key={index}>
             <td className="git-diff-number">{line.oldLine}</td>

@@ -1,7 +1,7 @@
 /**
  * @file 实现基于 OpenAPI Schema 的轻量内置本地 Mock Server（绑定 127.0.0.1）。
  * @implementation 按当前集合编译路由（支持 {id} / :id 路径参数），自动校验必填查询参数与请求体 required 字段，并基于 responseSchema 生成拟真 JSON 响应，支持随机或指定端口启停与状态同步。
- * @updated 2026-12-18T12:27:00-08:00
+ * @updated 2026-12-28T12:52:00-08:00
  */
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -188,7 +188,9 @@ export function createLocalMockServer(
     if (matchedRule) {
       const delayMs = clampMockDelayMs(matchedRule.delayMs);
       if (delayMs > 0) {
-        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, delayMs);
+        });
       }
       const statusCode =
         Number.isInteger(matchedRule.statusCode) &&

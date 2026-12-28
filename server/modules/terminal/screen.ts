@@ -1,7 +1,7 @@
 /**
  * @file 持有人工终端的有界 headless 屏幕、OSC 语义监听与双坐标系结构化读屏原语。
  * @implementation 使用 @xterm/headless 内置 parser.registerOscHandler 消费 OSC 133/633/7，提供钳制后的 1-based 光标、modes 状态、轻量视口指纹、密码/交互提示检测及 viewport/tail 双坐标系空行折叠。
- * @updated 2026-12-24T23:55:00+08:00
+ * @updated 2026-12-28T12:52:00-08:00
  */
 import headless from '@xterm/headless';
 import { SerializeAddon } from '@xterm/addon-serialize';
@@ -105,7 +105,9 @@ export class TerminalScreen {
   }
 
   write(data: string): Promise<void> {
-    return new Promise((resolve) => this.terminal.write(data, resolve));
+    return new Promise<void>((resolve) => {
+      this.terminal.write(data, resolve);
+    });
   }
 
   resize(cols: number, rows: number): void {

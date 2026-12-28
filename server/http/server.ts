@@ -1,7 +1,7 @@
 /**
  * @file 持有 HTTP 服务与在途请求的生命周期。
  * @implementation 统计在途写请求供重启判断，关闭时结束事件流、等待处理器并释放连接。
- * @updated 2026-12-08T12:00:00+00:00
+ * @updated 2026-12-28T12:52:00-08:00
  */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 
@@ -24,7 +24,10 @@ export function createRuntimeHttpServer(
   return {
     server,
     hasWrites: () => writes > 0,
-    stopListening: () => new Promise<void>((resolve) => server.close(() => resolve())),
+    stopListening: () =>
+      new Promise<void>((resolve) => {
+        server.close(() => resolve());
+      }),
     async drainConnections() {
       for (const stream of streams) stream.end();
       await Promise.allSettled(requests);

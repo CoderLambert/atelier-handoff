@@ -1,7 +1,7 @@
 /**
  * @file 提供应用级和项目扩展目录的修改与缓存同步。
  * @implementation 按范围串行修改并更新目录缓存；应用库修改取消并刷新会话 Skill 查询，项目修改刷新补全目录。
- * @updated 2026-12-14T06:00:00-08:00
+ * @updated 2026-12-28T12:40:00-08:00
  */
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
@@ -103,10 +103,8 @@ export function useExtensionMutation<T>(
 ): ReturnType<typeof useMutation<T, Error, ExtensionOperation>>;
 export function useExtensionMutation<T>(target: ExtensionScope | string, schema?: z.ZodType<T>) {
   const client = useQueryClient();
-  if (schema) {
-    return useMutation(extensionMutationOptions(client, target, schema));
-  }
-  return useMutation(extensionMutationOptions(client, target));
+  const resolvedSchema = (schema ?? extensionMutationItemResponseSchema) as z.ZodType<T>;
+  return useMutation(createExtensionMutationOptions(client, target, resolvedSchema));
 }
 
 export function extensionMutationOptions(

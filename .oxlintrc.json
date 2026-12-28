@@ -1,0 +1,169 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "ignorePatterns": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/dist-desktop/**",
+    "**/.cache/**",
+    "**/coverage/**",
+    "examples/plugins/*/dist/**",
+    "examples/plugins/*/worker/index.mjs",
+    "packages/markdown/dist/**",
+    "frontend/public/**"
+  ],
+  "plugins": [
+    "eslint",
+    "typescript",
+    "unicorn",
+    "oxc",
+    "import",
+    "react",
+    "jsx-a11y",
+    "node",
+    "promise"
+  ],
+  "categories": {
+    "correctness": "off"
+  },
+  "rules": {
+    "import/no-cycle": [
+      "error",
+      {
+        "ignoreTypes": false
+      }
+    ],
+    "import/no-self-import": "error",
+    "import/no-duplicates": "warn",
+    "eslint/no-async-promise-executor": "error",
+    "eslint/no-compare-neg-zero": "error",
+    "eslint/no-cond-assign": "error",
+    "eslint/no-const-assign": "error",
+    "eslint/no-constant-binary-expression": "error",
+    "eslint/no-dupe-class-members": "error",
+    "eslint/no-dupe-keys": "error",
+    "eslint/no-duplicate-case": "error",
+    "eslint/no-loss-of-precision": "error",
+    "eslint/no-promise-executor-return": [
+      "error",
+      {
+        "allowVoid": true
+      }
+    ],
+    "eslint/no-self-assign": "error",
+    "eslint/no-unsafe-finally": "error",
+    "eslint/no-unsafe-negation": "error",
+    "eslint/no-unsafe-optional-chaining": "error",
+    "eslint/use-isnan": "error",
+    "eslint/valid-typeof": "error",
+    "eslint/no-unused-vars": [
+      "warn",
+      {
+        "argsIgnorePattern": "^_",
+        "varsIgnorePattern": "^_"
+      }
+    ],
+    "oxc/bad-comparison-sequence": "error",
+    "oxc/erasing-op": "error",
+    "oxc/only-used-in-recursion": "error",
+    "unicorn/no-invalid-fetch-options": "error",
+    "unicorn/no-invalid-remove-event-listener": "error"
+  },
+  "overrides": [
+    {
+      "files": ["frontend/src/**/*.ts", "frontend/src/**/*.tsx"],
+      "rules": {
+        "react/rules-of-hooks": "error",
+        "react/jsx-key": "error",
+        "react/jsx-no-duplicate-props": "error",
+        "react/no-direct-mutation-state": "error",
+        "react/set-state-in-render": "error",
+        "react/error-boundaries": "error",
+        "react/globals": "error",
+        "react/incompatible-library": "error",
+        "react/use-memo": "error",
+        "react/purity": "error",
+        "react/no-deriving-state-in-effects": "error",
+        "react/static-components": "error",
+        "react/immutability": "error",
+        "react/preserve-manual-memoization": "warn",
+        "react/set-state-in-effect": "warn",
+        "react/refs": "warn",
+        "react/exhaustive-deps": "warn",
+        "jsx-a11y/aria-props": "error",
+        "jsx-a11y/aria-proptypes": "error",
+        "jsx-a11y/role-has-required-aria-props": "error",
+        "jsx-a11y/alt-text": "warn",
+        "jsx-a11y/click-events-have-key-events": "warn",
+        "jsx-a11y/no-static-element-interactions": "warn"
+      }
+    },
+    {
+      "files": ["examples/plugins/*/src/client/**/*.ts", "examples/plugins/*/src/client/**/*.tsx"],
+      "rules": {
+        "react/rules-of-hooks": "error",
+        "react/jsx-key": "error",
+        "react/set-state-in-render": "error",
+        "react/error-boundaries": "error",
+        "react/globals": "error",
+        "react/incompatible-library": "error",
+        "react/purity": "error",
+        "react/immutability": "error",
+        "react/preserve-manual-memoization": "warn",
+        "react/set-state-in-effect": "warn",
+        "react/refs": "warn",
+        "react/exhaustive-deps": "warn",
+        "jsx-a11y/aria-props": "error",
+        "jsx-a11y/role-has-required-aria-props": "error",
+        "jsx-a11y/click-events-have-key-events": "warn",
+        "jsx-a11y/no-static-element-interactions": "warn"
+      }
+    },
+    {
+      "files": [
+        "server/**/*.ts",
+        "desktop/**/*.mts",
+        "scripts/**/*.ts",
+        "scripts/**/*.mts",
+        "packages/markdown/scripts/**/*.mts",
+        "examples/plugins/*/src/worker/**/*.ts"
+      ],
+      "rules": {
+        "promise/valid-params": "error",
+        "node/no-new-require": "error",
+        "node/no-path-concat": "error",
+        "unicorn/prefer-node-protocol": "error"
+      }
+    },
+    {
+      "files": ["shared/**/*.ts", "packages/markdown/src/**/*.ts"],
+      "rules": {
+        "typescript/consistent-type-imports": "error"
+      }
+    },
+    {
+      "files": [
+        "**/*.test.ts",
+        "**/*.test.tsx",
+        "**/*.test.mts",
+        "**/*.spec.ts",
+        "**/*.spec.tsx",
+        "**/*.spec.mts",
+        "**/*.stories.ts",
+        "**/*.stories.tsx"
+      ],
+      "rules": {
+        "import/no-cycle": "off",
+        "eslint/no-unused-vars": "off",
+        "eslint/no-promise-executor-return": "off",
+        "jsx-a11y/click-events-have-key-events": "off",
+        "jsx-a11y/no-static-element-interactions": "off"
+      }
+    },
+    {
+      "files": ["scripts/**/*.ts", "scripts/**/*.mts"],
+      "rules": {
+        "eslint/no-promise-executor-return": "off"
+      }
+    }
+  ]
+}

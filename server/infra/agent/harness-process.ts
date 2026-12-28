@@ -1,7 +1,7 @@
 /**
  * @file 管理一轮原生 Agent SDK 子进程及可观察的 Linux 后代的停止与收尾。
  * @implementation 独立 session 隔离每轮进程，按 /proc stat 身份追踪后代；保留 SDK EOF 宽限后有界升级信号并报告残留。
- * @updated 2026-12-05T15:10:00+08:00
+ * @updated 2026-12-28T12:52:00-08:00
  */
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -331,9 +331,9 @@ export function createHarnessProcess(options: HarnessProcessOptions = {}): Harne
     while (alive()) {
       const remaining = deadline - performance.now();
       if (remaining <= 0) return;
-      await new Promise<void>((resolve) =>
-        setTimeout(resolve, Math.min(observeInterval, remaining)),
-      );
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, Math.min(observeInterval, remaining));
+      });
     }
   }
 

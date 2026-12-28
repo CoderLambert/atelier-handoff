@@ -1,7 +1,7 @@
 /**
  * @file 装配项目工单运行时、ScopeProvider 注册与事件流同步。
  * @implementation 将工单领域服务接入主应用的 Run 调度、Worktree 回收、会话删除保护与 SSE 事件广播，保持 app.ts 精简。
- * @updated 2026-12-26T01:26:00-06:00
+ * @updated 2026-12-28T13:02:00-08:00
  */
 import { randomUUID } from 'node:crypto';
 import { permissionTierToExecutionFields } from '#shared/run/permission-tier.js';
@@ -98,7 +98,7 @@ export function createTicketRuntime({
     stopSessionRun: async (sessionId) => {
       const active = store.repos.runs.listActive().find((run) => run.sessionId === sessionId);
       if (active) {
-        await runControls.stop(active);
+        runControls.stop(active);
       }
     },
     reclaimWorkspace: async (project, ticket) => {

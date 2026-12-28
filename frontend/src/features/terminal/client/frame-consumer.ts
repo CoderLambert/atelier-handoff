@@ -1,7 +1,7 @@
 /**
  * @file 终端服务端有序帧消费器（snapshot、readyAccepted、output、resized、state 与 error）。
  * @implementation 负责按序将服务端帧写入 xterm 并回发 ready/outputAck，通过回调与传输层解耦以避免循环依赖。
- * @updated 2026-12-26T06:40:00-08:00
+ * @updated 2026-12-28T12:52:00-08:00
  */
 import type { TerminalClientFrame, TerminalRecord } from '@shared/terminal';
 import type {
@@ -36,7 +36,9 @@ function updateRecord(
 async function writeToTerminal(state: TerminalSessionState, data: string): Promise<void> {
   const terminal = state.terminal;
   if (!terminal) throw new Error('TERMINAL_PROTOCOL');
-  await new Promise<void>((resolve) => terminal.write(data, resolve));
+  await new Promise<void>((resolve) => {
+    terminal.write(data, resolve);
+  });
 }
 
 export async function consumeTerminalFrame(

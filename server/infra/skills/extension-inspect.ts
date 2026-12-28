@@ -1,7 +1,7 @@
 /**
  * @file 提供 Skill Markdown 静态巡检、作用域判定与共享 MCP 识别函数。
  * @implementation 解析 YAML frontmatter 与引用路径，校验描述长度与包内引用，并隔离全局/当前项目 Skill 判定及斜杠命令解析。
- * @updated 2026-12-26T20:08:00-08:00
+ * @updated 2026-12-28T13:02:00-08:00
  */
 import { posix } from 'node:path';
 import { parseDocument } from 'yaml';
@@ -61,7 +61,8 @@ export function inspectMarkdown(
   if (frontmatterYaml !== undefined) {
     try {
       const document = parseDocument(frontmatterYaml, { uniqueKeys: true });
-      if (document.errors.length) throw document.errors[0];
+      const firstError = document.errors[0];
+      if (firstError) throw firstError;
       const parsed: unknown = document.toJS({ maxAliasCount: 0 });
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error();
       metadata = parsed as Record<string, unknown>;

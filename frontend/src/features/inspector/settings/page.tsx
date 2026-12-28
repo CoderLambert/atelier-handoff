@@ -1,10 +1,10 @@
 /**
  * @file 提供模型、语音、任务规划、布局、快捷操作、通知和诊断设置页面。
  * @implementation 组织设置分区导航、界面语言切换、构建版本信息展示、诊断包导出与配置加载壳层，并挂载各领域设置面板。
- * @updated 2026-12-15T12:45:00+08:00
+ * @updated 2026-12-28T12:40:00-08:00
  */
 import { useUiTranslation, getTranslator, useUiLanguage } from '@/i18n';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import {
   Activity,
   ArrowLeft,
@@ -124,20 +124,18 @@ export default function SettingsPage({
   onBack,
 }: SettingsPageProps) {
   const { t } = useUiTranslation('inspector');
-  const [activeSection, setActiveSection] = useState<SettingsSection>(section);
-
-  useEffect(() => {
-    setActiveSection(section);
-  }, [section]);
-
-  const currentSection = activeSection;
+  const [pendingSection, setPendingSection] = useState<{
+    from: SettingsSection;
+    next: SettingsSection;
+  } | null>(null);
+  const currentSection = pendingSection?.from === section ? pendingSection.next : section;
 
   // Keep visited forms mounted so changing categories preserves an unsaved draft.
   const [visited, setVisited] = useState<SettingsSection[]>([currentSection]);
   if (!visited.includes(currentSection)) setVisited([...visited, currentSection]);
 
   function handleSectionChange(next: SettingsSection) {
-    setActiveSection(next);
+    setPendingSection({ from: section, next });
     onSectionChange(next);
   }
 

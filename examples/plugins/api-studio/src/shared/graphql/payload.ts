@@ -1,14 +1,14 @@
 /**
  * @file GraphQL 请求体构造、变量 JSON 校验与敏感凭据脱敏纯函数。
  * @implementation 支持 {{var}} 模板替换、严格对象变量校验及双重敏感字段脱敏。
- * @updated 2026-12-26T19:35:00-08:00
+ * @updated 2026-12-28T12:41:00-08:00
  */
 import {
   isSensitiveEnvKey,
   isSensitiveHeaderName,
   isSensitiveQueryKey,
   redactSecretsInString,
-} from '../redaction.js';
+} from '../redaction-primitives.js';
 import { REDACTED_VALUE, type GraphqlBodyConfig } from '../types.js';
 
 export const GRAPHQL_INTROSPECTION_QUERY = `query IntrospectionQuery {

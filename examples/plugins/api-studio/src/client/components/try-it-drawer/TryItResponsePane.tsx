@@ -1,7 +1,7 @@
 /**
  * @file 渲染 TryItDrawer 底部的紧凑实时响应预览区域。
  * @implementation 支持 Pretty/Raw 响应体切换、响应头与校验结果标签页及复制/下载操作。
- * @updated 2026-12-26T20:05:00-08:00
+ * @updated 2026-12-28T12:41:00-08:00
  */
 import React from 'react';
 import { Check, Copy, Download, Sparkles } from 'lucide-react';
@@ -21,7 +21,7 @@ export interface TryItResponsePaneProps {
   respTab: TryItRespTab;
   setRespTab: React.Dispatch<React.SetStateAction<TryItRespTab>>;
   availableRespTabs: readonly TryItRespTab[];
-  tabRefs: React.MutableRefObject<Record<TryItRespTab, HTMLButtonElement | null>>;
+  tabRefs?: React.MutableRefObject<Record<TryItRespTab, HTMLButtonElement | null>>;
   bodyView: 'pretty' | 'raw';
   setBodyView: React.Dispatch<React.SetStateAction<'pretty' | 'raw'>>;
   parsedCookies: readonly ParsedCookie[];
@@ -45,7 +45,6 @@ export function TryItResponsePane({
   respTab,
   setRespTab,
   availableRespTabs,
-  tabRefs,
   bodyView,
   setBodyView,
   parsedCookies,
@@ -60,6 +59,12 @@ export function TryItResponsePane({
   formatBytes,
 }: TryItResponsePaneProps): React.ReactElement {
   const { CodeViewer, SchemaViewer } = ui;
+  const localTabRefs = React.useRef<Record<TryItRespTab, HTMLButtonElement | null>>({
+    body: null,
+    cookies: null,
+    headers: null,
+    schema: null,
+  });
   return (
     <div className="as-tryit-resp">
       <div className="as-tryit-resp-bar">
@@ -73,7 +78,7 @@ export function TryItResponsePane({
               e.preventDefault();
               const next = availableRespTabs[(curIdx + 1) % availableRespTabs.length]!;
               setRespTab(next);
-              tabRefs.current[next]?.focus();
+              localTabRefs.current[next]?.focus();
             } else if (e.key === 'ArrowLeft') {
               e.preventDefault();
               const prev =
@@ -81,23 +86,23 @@ export function TryItResponsePane({
                   (curIdx - 1 + availableRespTabs.length) % availableRespTabs.length
                 ]!;
               setRespTab(prev);
-              tabRefs.current[prev]?.focus();
+              localTabRefs.current[prev]?.focus();
             } else if (e.key === 'Home') {
               e.preventDefault();
               const first = availableRespTabs[0]!;
               setRespTab(first);
-              tabRefs.current[first]?.focus();
+              localTabRefs.current[first]?.focus();
             } else if (e.key === 'End') {
               e.preventDefault();
               const last = availableRespTabs[availableRespTabs.length - 1]!;
               setRespTab(last);
-              tabRefs.current[last]?.focus();
+              localTabRefs.current[last]?.focus();
             }
           }}
         >
           <button
             ref={(el) => {
-              tabRefs.current.body = el;
+              localTabRefs.current.body = el;
             }}
             id={`as-tryit-tab-body-${ep.id}`}
             type="button"
@@ -113,7 +118,7 @@ export function TryItResponsePane({
           </button>
           <button
             ref={(el) => {
-              tabRefs.current.cookies = el;
+              localTabRefs.current.cookies = el;
             }}
             id={`as-tryit-tab-cookies-${ep.id}`}
             type="button"
@@ -130,7 +135,7 @@ export function TryItResponsePane({
           </button>
           <button
             ref={(el) => {
-              tabRefs.current.headers = el;
+              localTabRefs.current.headers = el;
             }}
             id={`as-tryit-tab-headers-${ep.id}`}
             type="button"
@@ -148,7 +153,7 @@ export function TryItResponsePane({
           {ep.responseSchema && (
             <button
               ref={(el) => {
-                tabRefs.current.schema = el;
+                localTabRefs.current.schema = el;
               }}
               id={`as-tryit-tab-schema-${ep.id}`}
               type="button"

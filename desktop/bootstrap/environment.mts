@@ -1,7 +1,7 @@
 /**
  * @file 解析桌面端运行根目录、数据目录、Chromium Profile 隔离路径、三端宿主环境补全及系统代理。
  * @implementation 负责开发态与打包态路径解析、macOS login-shell PATH 补全、Windows Git Bash 注入、Linux 渲染避坑委托（Wayland/Vulkan、GPU 光栅化与 WebGL2 SwiftShader 兜底）及 AppUserModelId 设置。
- * @updated 2026-12-24T14:40:00+08:00
+ * @updated 2026-12-28T12:52:00-08:00
  */
 import { app, session } from 'electron';
 import { spawnSync } from 'node:child_process';
@@ -184,7 +184,9 @@ export async function resolveSystemProxyUrl(): Promise<string | undefined> {
   try {
     const resolved = await Promise.race([
       session.defaultSession.resolveProxy('https://generativelanguage.googleapis.com'),
-      new Promise<string>((resolve) => setTimeout(() => resolve('DIRECT'), 1000)),
+      new Promise<string>((resolve) => {
+        setTimeout(() => resolve('DIRECT'), 1000);
+      }),
     ]);
     return parseElectronProxyString(resolved);
   } catch {

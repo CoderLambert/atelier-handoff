@@ -1,7 +1,7 @@
 /**
  * @file 专业 PDF 预览适配器，基于 pdfjs-dist 提供目录大纲、页缩略图、全文搜索与高清缩放渲染。
  * @implementation 替代 FileVista 基础 PDF 插件，支持 Cmd/Ctrl+F 跨页检索、可编辑页码跳转、目录与缩略图侧边栏、适宽缩放及严格的渲染任务与文档生命周期清理。
- * @updated 2026-12-27T04:02:00-06:00
+ * @updated 2026-12-28T12:40:00-08:00
  */
 import { useUiTranslation } from '@/i18n';
 import { PreviewError, type FileInfo } from '@lamberl-lee/file-preview';
@@ -109,7 +109,11 @@ export default function ProPdfPreviewAdapter({
   const [doc, setDoc] = useState<PdfDocumentProxy | null>(null);
   const [totalPages, setTotalPages] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageInput, setPageInput] = useState('1');
+  const [pageInputDraft, setPageInputDraft] = useState<{ page: number; value: string } | null>(
+    null,
+  );
+  const pageInput =
+    pageInputDraft?.page === currentPage ? pageInputDraft.value : String(currentPage);
   const [zoom, setZoom] = useState(1);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -150,7 +154,7 @@ export default function ProPdfPreviewAdapter({
     setDoc(null);
     setTotalPages(0);
     setCurrentPage(1);
-    setPageInput('1');
+    setPageInputDraft(null);
     setOutline([]);
     setPageTexts(null);
     setSearchIndexing(false);
@@ -189,7 +193,7 @@ export default function ProPdfPreviewAdapter({
         setDoc(pdfDoc);
         setTotalPages(pdfDoc.numPages);
         setCurrentPage(1);
-        setPageInput('1');
+        setPageInputDraft(null);
         setLoading(false);
 
         try {
@@ -228,10 +232,6 @@ export default function ProPdfPreviewAdapter({
       }
     };
   }, [sourceKind, sourceUrl, sourceBuffer, sourceBlob, sourceFile, reportError]);
-
-  useEffect(() => {
-    setPageInput(String(currentPage));
-  }, [currentPage]);
 
   // Render active page to HiDPI canvas with strict cancellation.
   useEffect(() => {
@@ -333,10 +333,10 @@ export default function ProPdfPreviewAdapter({
       if (Number.isFinite(parsed)) {
         goToPage(parsed);
       } else {
-        setPageInput(String(currentPage));
+        setPageInputDraft(null);
       }
     },
-    [pageInput, goToPage, currentPage],
+    [pageInput, goToPage],
   );
 
   const handleFitWidth = useCallback(async () => {
@@ -406,7 +406,7 @@ export default function ProPdfPreviewAdapter({
         currentPage={currentPage}
         totalPages={totalPages}
         pageInput={pageInput}
-        onPageInputChange={setPageInput}
+        onPageInputChange={(value) => setPageInputDraft({ page: currentPage, value })}
         onPageSubmit={handlePageSubmit}
         onGoToPage={goToPage}
         zoom={zoom}

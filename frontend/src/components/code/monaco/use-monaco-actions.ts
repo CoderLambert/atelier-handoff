@@ -1,7 +1,7 @@
 /**
  * @file 封装 Monaco 编辑器的保存格式化、手动格式化、自动修复全部与工具栏动作派发 Hook。
  * @implementation 管理保存防重入锁、Format-on-Save、LSP 格式化/AutoFixAll 异步调用与 editorActionRequest 队列去重。
- * @updated 2026-12-26T09:44:00-06:00
+ * @updated 2026-12-28T12:52:00-08:00
  */
 import { useCallback, useEffect, useRef, type MutableRefObject } from 'react';
 import type { OnMount } from '@monaco-editor/react';
@@ -78,7 +78,9 @@ export function useMonacoActions({
             if (!activeSnapshot) {
               activeSnapshot = await Promise.race([
                 refreshEditorExtensionsSnapshot(activeProjectId),
-                new Promise<null>((resolve) => setTimeout(() => resolve(null), 600)),
+                new Promise<null>((resolve) => {
+                  setTimeout(() => resolve(null), 600);
+                }),
               ]);
             }
             finalValue = await runFormatOnSave({

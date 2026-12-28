@@ -1,7 +1,7 @@
 /**
  * @file 桌面端通道模块访问本地 Atelier Server HTTP API 与 SSE 事件流的客户端。
  * @implementation 携带配对头与 CSRF 令牌，提供通道会话、运行、Telegram 持久接收及控制边界和 SSE 订阅。
- * @updated 2026-12-02T23:47:00-06:00
+ * @updated 2026-12-28T12:52:00-08:00
  */
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -103,12 +103,15 @@ export class ChannelServerClient {
       headers['x-atelier-token'] = await this.ensureCsrfToken();
       if (payload !== undefined) headers['content-type'] = 'application/json';
     }
-    const res = await fetch(new URL(path, conn.origin), {
+    const init: RequestInit = {
       method,
       headers,
-      body: payload !== undefined ? JSON.stringify(payload) : undefined,
       signal: AbortSignal.timeout(12_000),
-    });
+    };
+    if (method !== 'GET' && payload !== undefined) {
+      init.body = JSON.stringify(payload);
+    }
+    const res = await fetch(new URL(path, conn.origin), init);
     if (res.status === 403 && retryOnToken && method !== 'GET') {
       this.csrfToken = undefined;
       return this.requestJson<T>(method, path, payload, false);
@@ -538,7 +541,9 @@ export class ChannelServerClient {
       while (!stopped && !controller.signal.aborted) {
         const conn = this.getConnection();
         if (!conn) {
-          await new Promise((r) => setTimeout(r, 1000));
+          await new Promise<void>((r) => {
+            setTimeout(r, 1000);
+          });
           continue;
         }
         try {
@@ -550,7 +555,9 @@ export class ChannelServerClient {
             signal: controller.signal,
           });
           if (!res.ok || !res.body) {
-            await new Promise((r) => setTimeout(r, 1500));
+            await new Promise<void>((r) => {
+              setTimeout(r, 1500);
+            });
             continue;
           }
           const reader = res.body.getReader();
@@ -581,7 +588,9 @@ export class ChannelServerClient {
           }
         } catch {
           if (!stopped && !controller.signal.aborted) {
-            await new Promise((r) => setTimeout(r, 1500));
+            await new Promise<void>((r) => {
+              setTimeout(r, 1500);
+            });
           }
         }
       }

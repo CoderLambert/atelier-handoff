@@ -1,7 +1,7 @@
 /**
  * @file 验证 SdkNoticeGuard 的噪声过滤、内存态限频与终态汇总行为。
  * @implementation 覆盖纯单元测试及 consumeSdkStream 正常/异常结束路径，确保超限事件不写库且仅在终态输出一条汇总。
- * @updated 2026-11-29T19:35:00+08:00
+ * @updated 2026-12-28T12:42:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -255,6 +255,6 @@ test('consumeSdkStream truncates sampled sdk.notice type and subtype fields to 6
   await consumeSdkStream(createConsumerDeps(stream(), events));
   const notice = events.find((event) => event.type === 'sdk.notice');
   assert.deepEqual(notice?.payload, sanitizeSdkNotice(longType, longSub));
-  assert.equal((notice?.payload.type as string).length, 64);
-  assert.equal((notice?.payload.subtype as string).length, 64);
+  assert.equal((notice?.payload.type as string | undefined)?.length, 64);
+  assert.equal((notice?.payload.subtype as string | undefined)?.length, 64);
 });

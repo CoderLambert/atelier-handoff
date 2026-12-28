@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 侧栏底部可折叠、可上下拖拽调整高度的 VS Code 风格时间线（Timeline）面板。
  * @implementation 支持当前文件（--follow）与整个工作区两种作用域切换、分页加载、键盘导航与点击提交查看分栏/统一 Diff（支持查看本次提交变更、与当前工作区对比及二进制文件提示）。
- * @updated 2026-12-23T18:38:00-08:00
+ * @updated 2026-12-28T12:57:00-08:00
  */
 import {
   useCallback,
@@ -37,6 +37,14 @@ import {
   type TimelineCommitDiffResponse,
   type TimelineCommitEntry,
   type TimelineScope,
+  DEFAULT_TIMELINE_HEIGHT,
+  FALLBACK_MAX_TIMELINE_HEIGHT,
+  MIN_TIMELINE_HEIGHT,
+  TIMELINE_SCOPE_STORAGE_KEY,
+  clampTimelineHeight,
+  readStoredTimelineHeight,
+  readStoredTimelineScope,
+  writeStoredTimelineHeight,
 } from './timeline-utils';
 import { basename, copyText, PLUGIN_ID } from './types';
 
@@ -47,51 +55,8 @@ export interface TimelinePanelProps {
   readonly onOpenFile?: (path: string) => void;
 }
 
-const TIMELINE_HEIGHT_STORAGE_KEY = 'ce.timeline.height';
-const TIMELINE_SCOPE_STORAGE_KEY = 'ce.timeline.scope';
-const DEFAULT_TIMELINE_HEIGHT = 220;
-const MIN_TIMELINE_HEIGHT = 80;
-const FALLBACK_MAX_TIMELINE_HEIGHT = 480;
 const KEYBOARD_RESIZE_STEP = 24;
 const PAGE_SIZE = 30;
-
-function clampTimelineHeight(value: number, maxHeight: number): number {
-  const safeMax = Math.max(MIN_TIMELINE_HEIGHT, Math.round(maxHeight));
-  return Math.max(MIN_TIMELINE_HEIGHT, Math.min(safeMax, Math.round(value)));
-}
-
-function readStoredTimelineHeight(): number {
-  if (typeof window === 'undefined') return DEFAULT_TIMELINE_HEIGHT;
-  try {
-    const raw = window.localStorage.getItem(TIMELINE_HEIGHT_STORAGE_KEY);
-    if (!raw) return DEFAULT_TIMELINE_HEIGHT;
-    const parsed = Number.parseInt(raw, 10);
-    if (!Number.isFinite(parsed)) return DEFAULT_TIMELINE_HEIGHT;
-    return clampTimelineHeight(parsed, FALLBACK_MAX_TIMELINE_HEIGHT);
-  } catch {
-    return DEFAULT_TIMELINE_HEIGHT;
-  }
-}
-
-function writeStoredTimelineHeight(height: number): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(TIMELINE_HEIGHT_STORAGE_KEY, String(Math.round(height)));
-  } catch {
-    // Ignore storage quota or sandbox restrictions.
-  }
-}
-
-function readStoredTimelineScope(): TimelineScope {
-  if (typeof window === 'undefined') return 'file';
-  try {
-    return window.localStorage.getItem(TIMELINE_SCOPE_STORAGE_KEY) === 'workspace'
-      ? 'workspace'
-      : 'file';
-  } catch {
-    return 'file';
-  }
-}
 
 interface CommitDiffModalState {
   readonly commit: TimelineCommitEntry;
@@ -116,6 +81,11 @@ export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: Timeli
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
   const [bodyHeight, setBodyHeight] = useState<number>(() => readStoredTimelineHeight());
   const [resizing, setResizing] = useState(false);
   const [diffModal, setDiffModal] = useState<CommitDiffModalState | null>(null);
@@ -536,7 +506,7 @@ export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: Timeli
               <>
                 {commits.map((commit, idx) => {
                   const shortOid = commit.oid.slice(0, 7);
-                  const relTime = formatRelativeTimelineTime(commit.authoredAt, Date.now(), locale);
+                  const relTime = formatRelativeTimelineTime(commit.authoredAt, nowMs, locale);
                   const isActive = idx === safeActiveIndex;
                   const tooltip = `${shortOid} · ${commit.summary}\n${commit.author} · ${commit.authoredAt}`;
                   return (

@@ -1,7 +1,7 @@
 /**
  * @file 展示旧对话运行的进度与折叠历史，以及共享运行摘要。
  * @implementation 复用阶段模型和子任务归组，按运行切片渲染等待状态、工具与任务清单。
- * @updated 2026-11-27T19:30:00+08:00
+ * @updated 2026-12-28T12:40:00-08:00
  */
 import { useEffect, useId, useMemo, useState } from 'react';
 import { Activity, ChevronRight } from 'lucide-react';
@@ -130,7 +130,7 @@ export function RunProgress({
     [sessionId, subagents, tools, permissions, run],
   );
   const active = isActive(run);
-  const now = Date.now();
+  const [now, setNow] = useState(() => Date.now());
   const {
     key,
     label: stage,
@@ -148,11 +148,10 @@ export function RunProgress({
     },
     t,
   );
-  const [, refreshStage] = useState(0);
   useEffect(() => {
     if (!active || key !== 'progress.receiving' || !activity) return;
     const delay = Math.max(0, Date.parse(activity.at) + receivingWindowMs - Date.now());
-    const timer = window.setTimeout(() => refreshStage((value) => value + 1), delay);
+    const timer = window.setTimeout(() => setNow(Date.now()), delay);
     return () => window.clearTimeout(timer);
   }, [active, key, activity]);
   const approved = useMemo(

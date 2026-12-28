@@ -1,7 +1,7 @@
 /**
  * @file 验证原生浏览器操作生命周期管理与 CDP 无障碍/输入驱动。
  * @implementation 覆盖只读取消、交互超时替身、selectAll+Backspace 富文本清空、find.exact 精确查找与 DOM aria-selected 补齐。
- * @updated 2026-12-28T09:45:00Z
+ * @updated 2026-12-28T12:42:00-08:00
  */
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
@@ -392,8 +392,8 @@ describe('cdp-driver', () => {
     );
 
     assert.equal(calls[0]?.method, 'DOM.focus');
-    assert.equal((calls[1]?.params as { modifiers?: number }).modifiers, 4);
-    assert.equal((calls[3]?.params as { key?: string }).key, 'Backspace');
+    assert.equal((calls[1]?.params as { modifiers?: number } | undefined)?.modifiers, 4);
+    assert.equal((calls[3]?.params as { key?: string } | undefined)?.key, 'Backspace');
     assert.ok(!calls.some((c) => c.method === 'Input.insertText'));
 
     calls.length = 0;
@@ -763,10 +763,12 @@ describe('cdp-driver', () => {
     );
 
     assert.equal(calls[0]?.method, 'DOM.focus');
-    assert.deepEqual((calls[1]?.params as { commands?: string[] }).commands, ['selectAll']);
-    assert.equal((calls[3]?.params as { key?: string }).key, 'Backspace');
+    assert.deepEqual((calls[1]?.params as { commands?: string[] } | undefined)?.commands, [
+      'selectAll',
+    ]);
+    assert.equal((calls[3]?.params as { key?: string } | undefined)?.key, 'Backspace');
     assert.equal(calls[5]?.method, 'Input.insertText');
-    assert.equal((calls[5]?.params as { text?: string }).text, 'Clean T02 Prompt');
+    assert.equal((calls[5]?.params as { text?: string } | undefined)?.text, 'Clean T02 Prompt');
 
     const findRefs = new Map<string, BrowserRefTarget>();
     const snap = await snapshotAccessibilityTree({

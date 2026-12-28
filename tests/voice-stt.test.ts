@@ -1,7 +1,7 @@
 /**
  * @file 验证语音识别（STT）提供商兼容性过滤、目标解析守卫与服务端持久化校验。
  * @implementation 用环境变量密钥与本地回环地址覆盖 Gemini/OpenAI Whisper 正常解析，并对 Anthropic/DeepSeek 等聊天协议提供商的绑定、失效 ID 与协议不匹配做硬错误断言。
- * @updated 2026-12-03T23:50:00+08:00
+ * @updated 2026-12-28T12:42:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -305,7 +305,10 @@ test('Gemini STT sends x-goog-api-key header, passes timeout signal, and redacts
   assert.equal(seenRequests.length, 1);
   assert.equal(seenRequests[0]?.url.includes('?key='), false);
   assert.equal(seenRequests[0]?.url.includes(secret), false);
-  assert.equal((seenRequests[0]?.headers as Record<string, string>)['x-goog-api-key'], secret);
+  assert.equal(
+    (seenRequests[0]?.headers as Record<string, string> | undefined)?.['x-goog-api-key'],
+    secret,
+  );
   assert.equal(seenRequests[0]?.hasSignal, true);
   assert.equal(probe.message?.includes(secret), false);
   assert.match(probe.message ?? '', /\[REDACTED\]/);
@@ -349,7 +352,10 @@ test('Gemini STT sends x-goog-api-key header, passes timeout signal, and redacts
       },
     );
     assert.equal(seenRequests[1]?.url.includes('?key='), false);
-    assert.equal((seenRequests[1]?.headers as Record<string, string>)['x-goog-api-key'], secret);
+    assert.equal(
+      (seenRequests[1]?.headers as Record<string, string> | undefined)?.['x-goog-api-key'],
+      secret,
+    );
   } finally {
     if (prevGemini === undefined) delete process.env.GEMINI_API_KEY;
     else process.env.GEMINI_API_KEY = prevGemini;

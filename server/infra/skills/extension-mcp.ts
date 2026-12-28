@@ -1,7 +1,7 @@
 /**
  * @file 管理 MCP 连接、工具发现和调用。
  * @implementation 以服务和工作目录隔离连接，让本地进程在该目录启动，并在调用前复核授权。
- * @updated 2026-12-20T18:27:00-08:00
+ * @updated 2026-12-28T13:02:00-08:00
  */
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -170,7 +170,9 @@ export class McpSessions {
       .reverse()
       .find(
         ([, session]) =>
-          session.projectId === projectId && enabledServerIds.has(session.id) && session.browser,
+          session.projectId === projectId &&
+          enabledServerIds.has(session.id) &&
+          Boolean(session.browser),
       )?.[1];
     const browser = await entry?.browser;
     if (!browser || !entry) return null;

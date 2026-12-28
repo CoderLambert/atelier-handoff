@@ -1,7 +1,7 @@
 /**
  * @file 封装云端任务启动、会话跳转与锁定、人工接管/审批、失败回传、轮询与追问动作。
  * @implementation 负责发射前回收空闲默认标签、重发后清理被替换的孤儿旧标签，以及 Electron 浏览器标签协调与轮询防重入。
- * @updated 2026-12-28T09:45:00Z
+ * @updated 2026-12-28T12:52:00-08:00
  */
 import { useCallback, useEffect, useRef } from 'react';
 import type { BranchTaskCard } from '@shared/branch-orchestration';
@@ -71,7 +71,9 @@ export function useWaveCloudActions({
       // Close the modal first so Electron re-attaches the native WebContentsView before CDP clicks.
       setOpen(false);
       onStatusChange?.(t('cloudSessions.launchingStatus'));
-      await new Promise((resolve) => setTimeout(resolve, 250));
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 250);
+      });
 
       // Reclaim idle default tabs upfront so newly opened task tabs occupy live grid slots & tab quota cleanly.
       for (const idleTabId of idleDefaultTabIds) {

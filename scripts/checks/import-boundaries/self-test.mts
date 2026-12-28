@@ -1,7 +1,7 @@
 /**
  * @file 提供导入边界检查器的自测套件。
  * @implementation 断言行数分级棘轮、死正则清理、SRP 复合命名、插件导入隔离（含模板字面量动态 import 回归）、feature 自穿透及基于 Babel AST 的大小写不敏感 shared Schema 重复定义守卫。
- * @updated 2026-12-28T04:42:00-06:00
+ * @updated 2026-12-28T12:37:00-08:00
  */
 import assert from 'node:assert/strict';
 import { parse } from '@babel/parser';
@@ -10,6 +10,7 @@ import {
   evaluateFeatureSelfImport,
   evaluateLineLimit,
   evaluatePluginImportSpecifier,
+  evaluateServerLayerImport,
   evaluateSharedSchemaInterfaceDuplicate,
   evaluateSrpFileName,
 } from './evaluators.mjs';
@@ -256,6 +257,47 @@ export function runImportBoundariesSelfTest(): void {
       ),
     ).length,
     0,
+  );
+
+  // server/runtime -> server/modules barrel & server/infra -> server/modules prohibition
+  assert.equal(
+    evaluateServerLayerImport(
+      'server/runtime/compose.ts',
+      'server/modules/git/index.ts',
+      'server/runtime/compose.ts:1: "#server/modules/git/index.js"',
+    ),
+    undefined,
+  );
+  assert.ok(
+    evaluateServerLayerImport(
+      'server/runtime/compose.ts',
+      'server/modules/git/internal.ts',
+      'server/runtime/compose.ts:1: "#server/modules/git/internal.js"',
+    )?.includes(
+      'runtime composition modules must import server/modules/git/ through its root index.ts',
+    ),
+  );
+  assert.equal(
+    evaluateServerLayerImport(
+      'server/runtime/compose.test.ts',
+      'server/modules/git/internal.ts',
+      'server/runtime/compose.test.ts:1: "#server/modules/git/internal.js"',
+    ),
+    undefined,
+  );
+  assert.ok(
+    evaluateServerLayerImport(
+      'server/infra/storage.ts',
+      'server/modules/git/index.ts',
+      'server/infra/storage.ts:1: "#server/modules/git/index.js"',
+    )?.includes('server/infra modules cannot import server/modules'),
+  );
+  assert.ok(
+    evaluateServerLayerImport(
+      'server/infra/storage.test.ts',
+      'server/modules/git/index.ts',
+      'server/infra/storage.test.ts:1: "#server/modules/git/index.js"',
+    )?.includes('server/infra modules cannot import server/modules'),
   );
 
   console.log('Import boundaries self-test passed.');
