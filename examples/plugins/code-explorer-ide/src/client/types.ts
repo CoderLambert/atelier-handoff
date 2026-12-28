@@ -4,7 +4,7 @@
  * @updated 2026-12-27T10:40:00-06:00
  */
 import { resolveMonacoLanguageId, type LspDiagnostic, type LspLocation } from '@atelier/plugin-sdk';
-import type { EditorNavigationEntry, ProjectNavigationHistoryState } from '@atelier/plugin-sdk';
+import type { AstSearchLanguage, EditorNavigationEntry, ProjectNavigationHistoryState } from '@atelier/plugin-sdk';
 import type { EditorTabEntry, EditorTabRevealRange, EditorTabsState } from './editor-tabs-store';
 import type { EditorGroupsState, SplitOrientation } from './editor-groups-store';
 

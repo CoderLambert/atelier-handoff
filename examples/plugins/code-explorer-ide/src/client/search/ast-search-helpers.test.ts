@@ -114,6 +114,7 @@ test('mapAstSearchResponseToSearchResult converts server response into Workspace
     durationMs: 12,
   });
 
+  assert.ok(mapped.matches);
   assert.equal(mapped.matches.length, 1);
   assert.equal(mapped.matches[0]?.replacement, 'logger.debug("a")');
   assert.equal(mapped.matches[0]?.endLine, 2);
