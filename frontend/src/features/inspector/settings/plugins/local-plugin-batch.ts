@@ -83,7 +83,12 @@ export function buildInstallRequestFromPreview(
 }
 
 export type BatchItemStatus =
-  'previewing' | 'ready' | 'preview-failed' | 'installing' | 'succeeded' | 'failed';
+  | 'previewing'
+  | 'ready'
+  | 'preview-failed'
+  | 'installing'
+  | 'succeeded'
+  | 'failed';
 
 export interface BatchPluginEntry {
   readonly plugin: ScannedLocalPlugin;

@@ -309,7 +309,8 @@ test('createHostServiceContainer enforces workspace-fs:write for fs.rm and worke
       params: { path: 'folder', recursive: 'yes' },
     });
     const badResult = sent.find((m) => m.id === 'rm-bad') as
-      { ok?: boolean; error?: { code?: string } } | undefined;
+      | { ok?: boolean; error?: { code?: string } }
+      | undefined;
     assert.equal(badResult?.ok, false);
     assert.equal(badResult?.error?.code, 'INVALID_INPUT');
 

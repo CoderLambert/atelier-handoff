@@ -1,21 +1,15 @@
 /**
  * @file 验证 check 编排器的配置指纹缓存守卫、双信号量调度器与共享源码 AST 快照。
  * @implementation 使用隔离临时目录验证分区缓存失效、--no-cache、异常 manifest 恢复、并发档位与车道互斥，以及单文件语法错误显式报路径且不吞掉其他检查。
- * @updated 2026-12-28T04:26:00-06:00
+ * @updated 2026-12-28T04:43:00-08:00
  */
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { getCheckCachePaths, prepareCheckCaches } from '../scripts/check-runner/cache-guard.mjs';
-import {
-  matchesPrettierTarget,
-  requiresFullFormatCheck,
-  resolveFormatTargets,
-} from '../scripts/check-runner/format-targets.mjs';
 import {
   computeConcurrencyProfile,
   runScheduledTasks,
@@ -44,8 +38,6 @@ function baseRepoConfigs(): Record<string, string> {
     'package.json': JSON.stringify({ name: 'fixture', imports: { '#server/*': './server/*' } }),
     'package-lock.json': JSON.stringify({ name: 'fixture', lockfileVersion: 3 }),
     '.dependency-cruiser.cjs': 'module.exports = { forbidden: [] };\n',
-    '.prettierrc.json': JSON.stringify({ printWidth: 100, singleQuote: true }),
-    '.prettierignore': '.cache/\ndist/\n',
     '.gitignore': 'node_modules/\n.cache/\n',
     'tsconfig.json': JSON.stringify({ compilerOptions: { strict: true } }),
     'frontend/tsconfig.json': JSON.stringify({ compilerOptions: { strict: true, paths: {} } }),
@@ -58,7 +50,6 @@ function baseRepoConfigs(): Record<string, string> {
 async function seedDummyCaches(root: string): Promise<void> {
   const paths = getCheckCachePaths(root);
   await writeFixtureFiles(root, {
-    '.cache/prettier-cache.json': '{"cached":true}',
     '.cache/depcruise-srv/cache.json': '{"cached":true}',
     '.cache/depcruise-fe/cache.json': '{"cached":true}',
     '.cache/tsc-root.tsbuildinfo': '{"cached":true}',
@@ -67,7 +58,6 @@ async function seedDummyCaches(root: string): Promise<void> {
     '.cache/tsc-tools.tsbuildinfo': '{"cached":true}',
     '.cache/tsc-plugins.tsbuildinfo': '{"cached":true}',
   });
-  assert.ok(existsSync(paths.prettierCacheFile));
   assert.ok(existsSync(paths.depcruiseSrvDir));
 }
 
@@ -87,7 +77,6 @@ test('cache-guard invalidates only affected domains on config change and keeps u
     const warm = await prepareCheckCaches(root, { noCache: false });
     assert.deepEqual(warm.invalidatedDomains, []);
     assert.ok(existsSync(paths.depcruiseSrvDir));
-    assert.ok(existsSync(paths.prettierCacheFile));
     assert.ok(existsSync(paths.tscBuildInfo.frontend));
 
     // Modify .dependency-cruiser.cjs -> ONLY depcruise cache purged
@@ -99,7 +88,6 @@ test('cache-guard invalidates only affected domains on config change and keeps u
     assert.deepEqual(afterDepRule.invalidatedDomains, ['depcruise']);
     assert.equal(existsSync(paths.depcruiseSrvDir), false);
     assert.equal(existsSync(paths.depcruiseFeDir), false);
-    assert.equal(existsSync(paths.prettierCacheFile), true);
     assert.equal(existsSync(paths.tscBuildInfo.frontend), true);
 
     // Re-seed and modify frontend/tsconfig.json -> invalidates depcruise + tsc:frontend only
@@ -111,34 +99,18 @@ test('cache-guard invalidates only affected domains on config change and keeps u
     const afterFeTsconfig = await prepareCheckCaches(root, { noCache: false });
     assert.ok(afterFeTsconfig.invalidatedDomains.includes('depcruise'));
     assert.ok(afterFeTsconfig.invalidatedDomains.includes('tsc:frontend'));
-    assert.equal(afterFeTsconfig.invalidatedDomains.includes('prettier'), false);
     assert.equal(afterFeTsconfig.invalidatedDomains.includes('tsc:desktop'), false);
     assert.equal(existsSync(paths.depcruiseFeDir), false);
     assert.equal(existsSync(paths.tscBuildInfo.frontend), false);
     assert.equal(existsSync(paths.tscBuildInfo.desktop), true);
-    assert.equal(existsSync(paths.prettierCacheFile), true);
 
-    // Re-seed and modify .prettierrc.json -> invalidates prettier only
-    await seedDummyCaches(root);
-    await writeFile(
-      join(root, '.prettierrc.json'),
-      JSON.stringify({ printWidth: 80, singleQuote: false }),
-    );
-    const afterPrettier = await prepareCheckCaches(root, { noCache: false });
-    assert.deepEqual(afterPrettier.invalidatedDomains, ['prettier']);
-    assert.equal(existsSync(paths.prettierCacheFile), false);
-    assert.equal(existsSync(paths.depcruiseSrvDir), true);
-
-    // --no-cache clears all tool caches including NODE_COMPILE_CACHE and experimental prettier cache
+    // --no-cache clears all tool caches including NODE_COMPILE_CACHE
     await seedDummyCaches(root);
     await writeFixtureFiles(root, {
-      '.cache/prettier-experimental-cache.json': '{"cached":true}',
       '.cache/node-compile-cache/dummy': '1',
     });
     const noCacheRes = await prepareCheckCaches(root, { noCache: true });
-    assert.ok(noCacheRes.invalidatedDomains.length >= 7);
-    assert.equal(existsSync(paths.prettierCacheFile), false);
-    assert.equal(existsSync(paths.prettierExperimentalCacheFile), false);
+    assert.equal(noCacheRes.invalidatedDomains.length, 6);
     assert.equal(existsSync(paths.compileCacheDir), false);
     assert.equal(existsSync(paths.depcruiseSrvDir), false);
     assert.equal(existsSync(paths.tscBuildInfo.root), false);
@@ -147,7 +119,7 @@ test('cache-guard invalidates only affected domains on config change and keeps u
   }
 });
 
-test('cache-guard recovers cleanly from corrupted manifest JSON', async () => {
+test('cache-guard recovers cleanly from corrupted or legacy-schema manifest JSON', async () => {
   const root = await mkdtemp(join(tmpdir(), 'atelier-cache-corrupt-'));
   try {
     await writeFixtureFiles(root, baseRepoConfigs());
@@ -157,9 +129,18 @@ test('cache-guard recovers cleanly from corrupted manifest JSON', async () => {
 
     const res = await prepareCheckCaches(root, { noCache: false });
     assert.ok(res.invalidatedDomains.includes('depcruise'));
-    assert.ok(res.invalidatedDomains.includes('prettier'));
     assert.equal(existsSync(paths.depcruiseSrvDir), false);
-    assert.equal(existsSync(paths.prettierCacheFile), false);
+
+    // Legacy schemaVersion 1 manifest also triggers clean invalidation
+    await seedDummyCaches(root);
+    await writeFile(
+      paths.manifestFile,
+      JSON.stringify({ schemaVersion: 1, nodeVersion: process.version, domains: {} }),
+      'utf8',
+    );
+    const legacyRes = await prepareCheckCaches(root, { noCache: false });
+    assert.equal(legacyRes.invalidatedDomains.length, 6);
+    assert.equal(existsSync(paths.depcruiseSrvDir), false);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -383,124 +364,5 @@ test('shared SourceSnapshot caches AST parses and reports single-file syntax err
     );
   } finally {
     await rm(root, { recursive: true, force: true });
-  }
-});
-
-test('format-targets accurately matches PRETTIER_GLOBS and full-check config triggers', () => {
-  assert.equal(matchesPrettierTarget('server/main.ts'), true);
-  assert.equal(matchesPrettierTarget('scripts/check-runner/format-targets.mts'), true);
-  assert.equal(matchesPrettierTarget('frontend/src/app/store.ts'), true);
-  assert.equal(matchesPrettierTarget('examples/plugins/api-studio/src/client/index.tsx'), true);
-  assert.equal(matchesPrettierTarget('examples/plugins/api-studio/dist/client/index.mjs'), false);
-  assert.equal(matchesPrettierTarget('docs/README.md'), false);
-
-  assert.equal(requiresFullFormatCheck(['.prettierrc.json']), true);
-  assert.equal(requiresFullFormatCheck(['.prettierignore']), true);
-  assert.equal(requiresFullFormatCheck(['.gitignore']), true);
-  assert.equal(requiresFullFormatCheck(['frontend/.gitignore']), true);
-  assert.equal(requiresFullFormatCheck(['.editorconfig']), true);
-  assert.equal(requiresFullFormatCheck(['package.json']), true);
-  assert.equal(requiresFullFormatCheck(['package-lock.json']), true);
-  assert.equal(requiresFullFormatCheck(['frontend/.prettierrc.cjs']), true);
-  assert.equal(requiresFullFormatCheck(['server/main.ts', 'frontend/src/a.tsx']), false);
-});
-
-test('resolveFormatTargets scopes to changed git files and safely falls back to full check', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'atelier-format-targets-'));
-  const nonGitRoot = await mkdtemp(join(tmpdir(), 'atelier-format-nongit-'));
-  const git = (args: string[]) =>
-    execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-  try {
-    // Non-git directory must fail-safe to full check
-    const nonGitRes = resolveFormatTargets(nonGitRoot, { forceFull: false, env: {} });
-    assert.equal(nonGitRes.mode, 'full');
-
-    git(['init', '-b', 'main']);
-    git(['config', 'user.email', 'test@example.com']);
-    git(['config', 'user.name', 'Test']);
-    await writeFixtureFiles(root, {
-      'server/main.ts': 'export const a = 1;\n',
-      'server/delete-me.ts': 'export const dead = 1;\n',
-      'frontend/src/app.tsx': 'export const App = () => <div />;\n',
-      '.prettierrc.json': '{"singleQuote":true}\n',
-    });
-    git(['add', '.']);
-    git(['commit', '-m', 'init']);
-    git(['update-ref', 'refs/remotes/origin/main', 'HEAD']);
-
-    // Clean tree on main -> skip
-    const cleanRes = resolveFormatTargets(root, { forceFull: false, env: {} });
-    assert.equal(cleanRes.mode, 'skip');
-    assert.deepEqual(cleanRes.files, []);
-
-    // Feature branch: committed edit + deleted file + unstaged edit + untracked file + non-prettier doc
-    git(['checkout', '-b', 'feat/demo']);
-    await writeFile(join(root, 'server/main.ts'), 'export const a = 2;\n');
-    await rm(join(root, 'server/delete-me.ts'));
-    git(['add', '-A']);
-    git(['commit', '-m', 'feat change']);
-
-    await writeFile(join(root, 'frontend/src/app.tsx'), 'export const App = () => <main />;\n');
-    await writeFixtureFiles(root, {
-      'frontend/src/new-file.tsx': 'export const New = () => <span />;\n',
-      'docs/notes.md': '# Not prettier-scoped\n',
-    });
-
-    const incRes = resolveFormatTargets(root, { forceFull: false, env: {} });
-    assert.equal(incRes.mode, 'incremental');
-    assert.deepEqual(incRes.files, [
-      'frontend/src/app.tsx',
-      'frontend/src/new-file.tsx',
-      'server/main.ts',
-    ]);
-
-    // Large changeset cap falls back to full
-    const largeRes = resolveFormatTargets(root, {
-      forceFull: false,
-      env: {},
-      maxIncrementalFiles: 2,
-    });
-    assert.equal(largeRes.mode, 'full');
-    assert.equal(largeRes.reason, 'large-changeset');
-
-    // CI pull_request resolves origin/main cleanly
-    const ciPrRes = resolveFormatTargets(root, {
-      forceFull: false,
-      env: {
-        GITHUB_ACTIONS: 'true',
-        GITHUB_EVENT_NAME: 'pull_request',
-        GITHUB_BASE_REF: 'main',
-      },
-    });
-    assert.equal(ciPrRes.mode, 'incremental');
-    assert.deepEqual(ciPrRes.files, [
-      'frontend/src/app.tsx',
-      'frontend/src/new-file.tsx',
-      'server/main.ts',
-    ]);
-
-    // CI workflow_dispatch falls back to full
-    const ciDispatchRes = resolveFormatTargets(root, {
-      forceFull: false,
-      env: {
-        GITHUB_ACTIONS: 'true',
-        GITHUB_EVENT_NAME: 'workflow_dispatch',
-      },
-    });
-    assert.equal(ciDispatchRes.mode, 'full');
-
-    // Forced full mode always returns full
-    const forcedRes = resolveFormatTargets(root, { forceFull: true, env: {} });
-    assert.equal(forcedRes.mode, 'full');
-    assert.equal(forcedRes.reason, 'forced');
-
-    // Config edit triggers automatic full fallback
-    await writeFile(join(root, '.prettierrc.json'), '{"singleQuote":false}\n');
-    const configRes = resolveFormatTargets(root, { forceFull: false, env: {} });
-    assert.equal(configRes.mode, 'full');
-    assert.equal(configRes.reason, 'config-changed');
-  } finally {
-    await rm(root, { recursive: true, force: true });
-    await rm(nonGitRoot, { recursive: true, force: true });
   }
 });

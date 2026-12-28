@@ -14,8 +14,8 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env --import tsx server/main.ts",
     "dev": "vite --config frontend/vite.config.ts",
-    "format": "prettier --write --cache --cache-location .cache/prettier-cache.json \"{desktop,server,shared,scripts,tests}/**/*.{ts,mts,cts,js,mjs}\" packages/markdown/scripts/*.mts package.json \"tsconfig*.json\" .prettierrc.json \"frontend/**/*.{tsx,ts,css,html,json}\" \"examples/plugins/*/src/**/*.{ts,tsx,css}\"",
-    "format:check": "prettier --check --cache --cache-location .cache/prettier-cache.json \"{desktop,server,shared,scripts,tests}/**/*.{ts,mts,cts,js,mjs}\" packages/markdown/scripts/*.mts package.json \"tsconfig*.json\" .prettierrc.json \"frontend/**/*.{tsx,ts,css,html,json}\" \"examples/plugins/*/src/**/*.{ts,tsx,css}\"",
+    "format": "oxfmt --write \"{desktop,server,shared,scripts,tests}/**/*.{ts,mts,cts,js,mjs}\" packages/markdown/scripts/*.mts package.json \"tsconfig*.json\" .oxfmtrc.json \"frontend/**/*.{tsx,ts,css,html,json}\" \"examples/plugins/*/src/**/*.{ts,tsx,css}\"",
+    "format:check": "oxfmt --check \"{desktop,server,shared,scripts,tests}/**/*.{ts,mts,cts,js,mjs}\" packages/markdown/scripts/*.mts package.json \"tsconfig*.json\" .oxfmtrc.json \"frontend/**/*.{tsx,ts,css,html,json}\" \"examples/plugins/*/src/**/*.{ts,tsx,css}\"",
     "check": "tsx scripts/run-check.mts",
     "test": "node --import tsx scripts/run-backend-tests.mts && npm run test:frontend && npm run test:plugins",
     "test:cross-platform": "tsx --test tests/platform-primitives.test.ts tests/macos-seatbelt.test.ts tests/desktop-tray.test.ts tests/architecture-boundaries.test.ts tests/windows-install.test.ts tests/window-permissions.test.ts",
@@ -154,6 +154,7 @@
     "electron": "45.4.1",
     "esbuild": "0.28.2",
     "happy-dom": "^21.0.4",
+    "oxfmt": "0.85.0",
     "postcss": "8.5.33",
     "prettier": "3.10.1",
     "storybook": "^11.0.4",

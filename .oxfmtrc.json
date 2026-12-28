@@ -1,0 +1,22 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 100,
+  "singleQuote": true,
+  "sortPackageJson": false,
+  "ignorePatterns": [
+    ".cache/",
+    ".data/",
+    ".local/",
+    "dist/",
+    "coverage/",
+    "playwright-report/",
+    "test-results/",
+    "package-lock.json",
+    "skills-lock.json",
+    "examples/plugins/*/dist/",
+    "examples/plugins/*/worker/",
+    "packages/*/dist/",
+    "frontend/public/vendor/",
+    "openwiki/"
+  ]
+}

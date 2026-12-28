@@ -27,7 +27,10 @@ import type {
 export type { LspLogEntry };
 
 export type LspNavigationCapability =
-  'definition' | 'references' | 'typeDefinition' | 'implementation';
+  | 'definition'
+  | 'references'
+  | 'typeDefinition'
+  | 'implementation';
 
 export type LspClientCapability = LspNavigationCapability | 'codeAction';
 

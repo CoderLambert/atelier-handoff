@@ -12,7 +12,14 @@ export type ReasoningEffort = (typeof reasoningEfforts)[number];
 export const magpieModelPrefix = 'magpie:';
 
 export type ModelVendor =
-  'anthropic' | 'deepseek' | 'zhipu' | 'openai' | 'google' | 'volcengine' | 'moonshot' | 'unknown';
+  | 'anthropic'
+  | 'deepseek'
+  | 'zhipu'
+  | 'openai'
+  | 'google'
+  | 'volcengine'
+  | 'moonshot'
+  | 'unknown';
 export type ThinkingDefault = 'enabled' | 'disabled';
 export type ThinkingControl = 'toggleable' | 'always-on' | 'unsupported';
 export type ToolChoiceInThinking = 'auto-only' | 'full';

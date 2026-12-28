@@ -17,7 +17,8 @@ export interface VoiceSttDraft {
 }
 
 export type VoiceSttPayloadResult =
-  { ok: true; voiceStt: VoiceSttConfig; voiceSttSecret?: string | null } | { ok: false };
+  | { ok: true; voiceStt: VoiceSttConfig; voiceSttSecret?: string | null }
+  | { ok: false };
 
 export function normalizeVoiceSttConfig(config?: VoiceSttConfig): VoiceSttConfig {
   return {

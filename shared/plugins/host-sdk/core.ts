@@ -49,7 +49,10 @@ export interface PluginCommandRegistration {
 }
 
 export type PluginCommandExecuteFailureReason =
-  'unavailable' | 'invalid-id' | 'aborted' | 'execution-error';
+  | 'unavailable'
+  | 'invalid-id'
+  | 'aborted'
+  | 'execution-error';
 
 export type PluginCommandExecuteResult<TResult = unknown> =
   | { readonly ok: true; readonly data?: TResult }

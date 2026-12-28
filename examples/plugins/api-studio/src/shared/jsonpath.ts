@@ -12,7 +12,9 @@ import {
 } from './types.js';
 
 type PathStep =
-  { kind: 'prop'; key: string } | { kind: 'index'; index: number } | { kind: 'wildcard' };
+  | { kind: 'prop'; key: string }
+  | { kind: 'index'; index: number }
+  | { kind: 'wildcard' };
 
 function parseJsonPath(expression: string): PathStep[] {
   const trimmed = expression.trim();

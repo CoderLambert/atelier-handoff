@@ -37,7 +37,14 @@ import {
 import type { HostUiKit } from './ui-types.js';
 
 type RequestSubTab =
-  'params' | 'body' | 'headers' | 'cookies' | 'auth' | 'prereq' | 'rules' | 'settings';
+  | 'params'
+  | 'body'
+  | 'headers'
+  | 'cookies'
+  | 'auth'
+  | 'prereq'
+  | 'rules'
+  | 'settings';
 
 interface RequestEditorProps {
   store: ApiStudioStoreState;

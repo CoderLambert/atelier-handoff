@@ -29,7 +29,11 @@ export const pluginDiagnosticsResponseSchema = z.looseObject({
 export type PluginDiagnosticsResponse = z.infer<typeof pluginDiagnosticsResponseSchema>;
 
 export type PluginClientLifecycleState =
-  'active' | 'deferred' | 'incompatible' | 'failed' | 'inactive';
+  | 'active'
+  | 'deferred'
+  | 'incompatible'
+  | 'failed'
+  | 'inactive';
 
 export type PluginClientInactiveReason =
   | 'policy-disabled'

@@ -36,7 +36,12 @@ export interface GatewaySearchSource {
 
 export interface GatewaySearchDiagnostics {
   backend:
-    'searxng' | 'tavily' | 'brave' | 'google-gemini' | 'openai-responses' | 'anthropic-messages';
+    | 'searxng'
+    | 'tavily'
+    | 'brave'
+    | 'google-gemini'
+    | 'openai-responses'
+    | 'anthropic-messages';
   model?: string;
   cached: boolean;
   supplementedBy?: string;

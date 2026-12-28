@@ -31,7 +31,8 @@ export interface EditorMetaFooterProps {
   readonly totalWarnings: number;
   readonly referencesCount: number | null;
   readonly shortcutPrefs:
-    ReturnType<NonNullable<AtelierHostSDK['workbench']['getShortcutPreferences']>> | undefined;
+    | ReturnType<NonNullable<AtelierHostSDK['workbench']['getShortcutPreferences']>>
+    | undefined;
   readonly editorExtSnapshot: EditorExtensionsSnapshot | null;
   readonly lspProgress: ReturnType<typeof useLspProgressState>;
   readonly fileAssociations: Readonly<Record<string, string>>;

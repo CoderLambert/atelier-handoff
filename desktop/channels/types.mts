@@ -23,7 +23,9 @@ export interface InboundMessage {
 }
 
 export type ProjectChoice =
-  { kind: 'page'; offset: number } | { kind: 'project'; projectId: string } | { kind: 'assistant' };
+  | { kind: 'page'; offset: number }
+  | { kind: 'project'; projectId: string }
+  | { kind: 'assistant' };
 
 export interface ProjectButton {
   label: string;

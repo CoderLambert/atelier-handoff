@@ -58,7 +58,8 @@ export interface TryApplyPendingRevealParams {
 }
 
 export type TryApplyPendingRevealResult =
-  { readonly applied: false } | { readonly applied: true; readonly appliedRequestId: number };
+  | { readonly applied: false }
+  | { readonly applied: true; readonly appliedRequestId: number };
 
 export function tryApplyPendingReveal(
   params: TryApplyPendingRevealParams,

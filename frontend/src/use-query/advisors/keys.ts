@@ -4,7 +4,8 @@
  * @updated 2026-12-11T04:43:00-08:00
  */
 export type AdvisorCatalogQueryScope =
-  { workspaceFree: true; projectId?: undefined } | { workspaceFree?: false; projectId: string };
+  | { workspaceFree: true; projectId?: undefined }
+  | { workspaceFree?: false; projectId: string };
 
 export const advisorKeys = {
   all: ['advisors'] as const,

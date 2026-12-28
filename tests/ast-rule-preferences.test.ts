@@ -45,7 +45,8 @@ test('migration 0034 sets fresh DB schema version to 34 and applies idempotently
     try {
       const readVersion = () => {
         const row = store.db.prepare('PRAGMA user_version').get() as
-          { user_version?: number } | undefined;
+          | { user_version?: number }
+          | undefined;
         return Number(row?.user_version ?? 0);
       };
       assert.equal(readVersion(), 34);

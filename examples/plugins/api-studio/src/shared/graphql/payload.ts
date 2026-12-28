@@ -85,7 +85,8 @@ fragment TypeRef on __Type {
 }`;
 
 export type GraphqlPayloadBuildResult =
-  { ok: true; json: string; payload: Record<string, unknown> } | { ok: false; error: string };
+  | { ok: true; json: string; payload: Record<string, unknown> }
+  | { ok: false; error: string };
 
 /* ── Secret Redaction & Payload Building ── */
 

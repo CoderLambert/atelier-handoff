@@ -8,7 +8,8 @@ import { AppError, type Session } from '#shared/types.js';
 import type { Store } from '#server/store.js';
 
 export type ChannelRouteTarget =
-  { targetKind: 'assistant'; projectId: null } | { targetKind: 'project'; projectId: string };
+  | { targetKind: 'assistant'; projectId: null }
+  | { targetKind: 'project'; projectId: string };
 type RouteStore = Pick<Store, 'get' | 'repos' | 'sideChats' | 'gitWorktrees'>;
 
 // An unavailable target is not the same as an unconfigured route. Preserve the

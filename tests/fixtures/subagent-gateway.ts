@@ -8,7 +8,8 @@ import type { ServerResponse } from 'node:http';
 
 export type FixtureTool = { name: string; id: string; input: Record<string, unknown> };
 export type FixtureThinking =
-  { thinking: string; signature: string } | { redactedThinking: string };
+  | { thinking: string; signature: string }
+  | { redactedThinking: string };
 
 const defaultUsage = {
   input_tokens: 12,

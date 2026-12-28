@@ -1,7 +1,7 @@
 /**
  * @file 维护 npm run check 持久化缓存目录的配置指纹守卫与按域精确失效机制。
- * @implementation 对 Node 版本、锁文件及各工具配置文件（含 .editorconfig 与 workspace packages/markdown/package.json）计算 SHA-256 指纹并落盘 .cache/check-manifest.json，配置变更时仅清理受影响域缓存（杜绝 depcruise content 策略与 tsc/prettier 假绿灯），支持 --no-cache 全清（含 NODE_COMPILE_CACHE）与损坏账本自动恢复。
- * @updated 2026-12-28T03:38:00+08:00
+ * @implementation 对 Node 版本、锁文件及各工具配置文件（含 workspace packages/markdown/package.json）计算 SHA-256 指纹并落盘 .cache/check-manifest.json，配置变更时仅清理受影响域缓存（杜绝 depcruise content 策略与 tsc 假绿灯），支持 --no-cache 全清（含 NODE_COMPILE_CACHE）与损坏账本自动恢复。
+ * @updated 2026-12-28T04:43:00-08:00
  */
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -9,12 +9,11 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
 
-const MANIFEST_SCHEMA_VERSION = 1;
+const MANIFEST_SCHEMA_VERSION = 2;
 
 export type TscTargetName = 'root' | 'frontend' | 'desktop' | 'tools' | 'plugins';
 
 export type CacheDomain =
-  | 'prettier'
   | 'depcruise'
   | 'tsc:root'
   | 'tsc:frontend'
@@ -23,7 +22,6 @@ export type CacheDomain =
   | 'tsc:plugins';
 
 const cacheDomainsSchema = z.strictObject({
-  prettier: z.string(),
   depcruise: z.string(),
   'tsc:root': z.string(),
   'tsc:frontend': z.string(),
@@ -44,8 +42,6 @@ export interface CheckCachePaths {
   readonly cacheRoot: string;
   readonly manifestFile: string;
   readonly compileCacheDir: string;
-  readonly prettierCacheFile: string;
-  readonly prettierExperimentalCacheFile: string;
   readonly depcruiseSrvDir: string;
   readonly depcruiseFeDir: string;
   readonly tscBuildInfo: Readonly<Record<TscTargetName, string>>;
@@ -57,8 +53,6 @@ export function getCheckCachePaths(root: string): CheckCachePaths {
     cacheRoot,
     manifestFile: join(cacheRoot, 'check-manifest.json'),
     compileCacheDir: join(cacheRoot, 'node-compile-cache'),
-    prettierCacheFile: join(cacheRoot, 'prettier-cache.json'),
-    prettierExperimentalCacheFile: join(cacheRoot, 'prettier-experimental-cache.json'),
     depcruiseSrvDir: join(cacheRoot, 'depcruise-srv'),
     depcruiseFeDir: join(cacheRoot, 'depcruise-fe'),
     tscBuildInfo: {
@@ -72,14 +66,6 @@ export function getCheckCachePaths(root: string): CheckCachePaths {
 }
 
 const DOMAIN_CONFIG_FILES: Readonly<Record<CacheDomain, readonly string[]>> = {
-  prettier: [
-    'package.json',
-    'package-lock.json',
-    '.prettierrc.json',
-    '.prettierignore',
-    '.gitignore',
-    '.editorconfig',
-  ],
   depcruise: [
     'package.json',
     'package-lock.json',
@@ -106,7 +92,6 @@ const DOMAIN_CONFIG_FILES: Readonly<Record<CacheDomain, readonly string[]>> = {
 };
 
 const ALL_DOMAINS: readonly CacheDomain[] = [
-  'prettier',
   'depcruise',
   'tsc:root',
   'tsc:frontend',
@@ -117,8 +102,6 @@ const ALL_DOMAINS: readonly CacheDomain[] = [
 
 function getDomainCacheTargets(paths: CheckCachePaths, domain: CacheDomain): readonly string[] {
   switch (domain) {
-    case 'prettier':
-      return [paths.prettierCacheFile, paths.prettierExperimentalCacheFile];
     case 'depcruise':
       return [paths.depcruiseSrvDir, paths.depcruiseFeDir];
     case 'tsc:root':
@@ -170,7 +153,6 @@ async function computeCurrentManifest(root: string): Promise<CheckCacheManifest>
     schemaVersion: MANIFEST_SCHEMA_VERSION,
     nodeVersion: process.version,
     domains: {
-      prettier: hashDomain('prettier'),
       depcruise: hashDomain('depcruise'),
       'tsc:root': hashDomain('tsc:root'),
       'tsc:frontend': hashDomain('tsc:frontend'),

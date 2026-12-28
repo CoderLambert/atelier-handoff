@@ -81,7 +81,9 @@ export function deriveComposerCapabilities({
   const attachmentsAllowed =
     !workspaceFree && !planningNext && (discussion || policy.attachmentsAllowed);
   const planAttachmentHint:
-    'composer.uploadPlanRunning' | 'composer.uploadPlanUnavailable' | undefined =
+    | 'composer.uploadPlanRunning'
+    | 'composer.uploadPlanUnavailable'
+    | undefined =
     planningNext && policy.attachmentsAllowed
       ? planningNow
         ? 'composer.uploadPlanRunning'
