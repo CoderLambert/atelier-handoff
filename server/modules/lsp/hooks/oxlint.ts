@@ -1,9 +1,11 @@
 /**
  * @file Oxlint (oxlint --lsp) 正交启动钩子：将扩展设置映射为 Oxc LSP 所需的工作区数组初始化载荷。
- * @implementation 仅实现 enrichInitOptions 钩子，将 run、configPath、typeAware 与 unusedDisableDirectives 规范化后封装为 `[{ workspaceUri, options }]`，确保 oxlint --lsp 正常激活工作区诊断与 Quick Fix。
- * @updated 2026-12-28T13:53:00-08:00
+ * @implementation 仅实现 enrichInitOptions 钩子，将 run、configPath（强制校验位于工作区根内且非绝对路径）、typeAware 与 unusedDisableDirectives 规范化后封装为 `[{ workspaceUri, options }]`，确保 oxlint --lsp 正常激活工作区诊断与 Quick Fix。
+ * @updated 2026-12-28T14:05:00-08:00
  */
+import { isAbsolute, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { isPathInside } from '#server/infra/platform/path.js';
 import type { LspAdapterHook } from './types.js';
 
 const ALLOWED_RUN_MODES = new Set(['onType', 'onSave']);
@@ -16,8 +18,20 @@ export interface OxlintWorkspaceOptions {
   readonly unusedDisableDirectives?: 'allow' | 'warn' | 'deny';
 }
 
+function sanitizeConfigPath(raw: unknown, workspaceRoot?: string): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed || isAbsolute(trimmed)) return undefined;
+  if (workspaceRoot) {
+    const resolved = resolve(workspaceRoot, trimmed);
+    if (!isPathInside(workspaceRoot, resolved)) return undefined;
+  }
+  return trimmed;
+}
+
 export function buildOxlintWorkspaceOptions(
   settings: Readonly<Record<string, unknown>> | undefined,
+  workspaceRoot?: string,
 ): OxlintWorkspaceOptions {
   const rawRun = typeof settings?.run === 'string' ? settings.run : 'onType';
   const run: 'onType' | 'onSave' =
@@ -25,7 +39,7 @@ export function buildOxlintWorkspaceOptions(
       ? rawRun
       : 'onType';
 
-  const rawConfigPath = typeof settings?.configPath === 'string' ? settings.configPath.trim() : '';
+  const configPath = sanitizeConfigPath(settings?.configPath, workspaceRoot);
   const typeAware = settings?.typeAware === true;
 
   const rawUnused =
@@ -40,7 +54,7 @@ export function buildOxlintWorkspaceOptions(
 
   return {
     run,
-    ...(rawConfigPath ? { configPath: rawConfigPath } : {}),
+    ...(configPath ? { configPath } : {}),
     ...(typeAware ? { typeAware: true } : {}),
     ...(unusedDisableDirectives !== 'allow' ? { unusedDisableDirectives } : {}),
   };
@@ -49,7 +63,7 @@ export function buildOxlintWorkspaceOptions(
 export const oxlintLspHook: LspAdapterHook = {
   async enrichInitOptions({ root, projectId, runtime }) {
     const userSettings = runtime.getSettings?.(projectId);
-    const options = buildOxlintWorkspaceOptions(userSettings);
+    const options = buildOxlintWorkspaceOptions(userSettings, root);
     return [
       {
         workspaceUri: pathToFileURL(root).href,

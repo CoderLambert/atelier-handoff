@@ -1,7 +1,7 @@
 /**
  * @file 宿主编辑器扩展生命周期协调服务（EditorExtensionService）。
  * @implementation 聚合 Built-in Catalog、双层原子配置、项目特征推荐、悬空软链健康自检、L1/L2 直装与 LspManager 运行态，在启停/配置/重启变更时联动 LSP 进程并广播 editor-extensions.updated 瞬态 SSE。
- * @updated 2026-12-22T20:45:00-08:00
+ * @updated 2026-12-28T14:05:00-08:00
  */
 import { AppError } from '#shared/errors.js';
 import {
@@ -388,6 +388,18 @@ export function createEditorExtensionService(
             } else if (targetProjectId) {
               await bridge?.restartServer(targetProjectId, manifest.lspServerId);
             }
+          }
+        } else if (
+          manifest.id === 'lsp.oxlint' &&
+          ('run' in input.patch ||
+            'configPath' in input.patch ||
+            'typeAware' in input.patch ||
+            'unusedDisableDirectives' in input.patch)
+        ) {
+          if (bridge?.disposeServer) {
+            await bridge.disposeServer(targetProjectId, manifest.lspServerId);
+          } else if (targetProjectId) {
+            await bridge?.restartServer(targetProjectId, manifest.lspServerId);
           }
         } else if (bridge?.syncServerSettings) {
           await bridge.syncServerSettings(targetProjectId, manifest.lspServerId);
