@@ -1,0 +1,45 @@
+id: repo-spawn-require-windows-hide
+language: typescript
+severity: warning
+message: 'Pass { windowsHide: true } to child_process.spawn() to prevent flashing console windows on Windows.'
+files:
+  - 'server/**/*.ts'
+  - 'desktop/**/*.mts'
+ignores:
+  - '**/*.test.*'
+  - '**/*.spec.*'
+  - 'server/modules/terminal/**'
+  - 'server/infra/platform/command-sandbox/macos-seatbelt.ts'
+  - 'server/infra/platform/command-sandbox/linux-bwrap.ts'
+  - 'desktop/bootstrap/environment.mts'
+rule:
+  kind: call_expression
+  all:
+    - has:
+        field: function
+        any:
+          - kind: identifier
+            regex: '^spawn$'
+          - kind: member_expression
+            has:
+              field: property
+              regex: '^spawn$'
+    - any:
+        - has:
+            field: arguments
+            has:
+              kind: object
+              not:
+                has:
+                  kind: pair
+                  has:
+                    field: key
+                    regex: '^windowsHide$'
+        - not:
+            has:
+              field: arguments
+              any:
+                - has:
+                    kind: object
+                - has:
+                    nthChild: 3

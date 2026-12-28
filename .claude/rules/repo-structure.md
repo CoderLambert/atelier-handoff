@@ -1,6 +1,6 @@
 # 目录结构、文件拆分与命名规范
 
-本规则全仓始终生效，用于约束新增代码落点、模块边界与单文件职责纯净度。完整白名单、行数上限与宿主零硬编码门禁以 `scripts/checks/import-boundaries/rules.mts`（`ROOT_FILE_ALLOWLIST`、`FILE_LINE_LIMITS`、`LEGACY_LARGE_FILE_LIMITS`、`HOST_ATELIER_LITERAL_LIMITS = {}`）为唯一权威源，由 `npm run check:architecture` 强制拦截。
+本规则全仓始终生效，用于约束新增代码落点、模块边界与单文件职责纯净度。完整白名单与行数上限以 `scripts/checks/import-boundaries/rules.mts`（`ROOT_FILE_ALLOWLIST`、`FILE_LINE_LIMITS`）为唯一权威源，宿主零 `atelier.*` 面板硬编码与零直接 `localStorage` 访问由 `scripts/checks/ast-rules/repo-rules/` 下的 `ast-grep` 规则（`npm run check:ast`）与 `npm run check:architecture` 强制拦截。
 
 ## 一、目录定位与防平铺
 
@@ -34,7 +34,7 @@
 
 - 业务模块目标 **≤ 350–400 行**，受 `import-boundaries.mts` 三级行数治理约束（可用 `tsx scripts/checks/import-boundaries.mts --report` 查看明细）：
   - **Info 软提示（`> 550` 行，`scripts/checks/*.mts` 为 `> 800` 行）**：提示按职责审视拆分（跳过 `FILE_LINE_LIMITS` 已管控文件、测试与声明式豁免）。
-  - **零豁免棘轮（`> 800` 行）**：`LEGACY_LARGE_FILE_LIMITS` 已彻底清零（`{}`），全仓禁止新增或留存超过 800 行的非管控业务模块，超过直接阻断。
+  - **零豁免棘轮（`> 800` 行）**：历史大文件配额表已清零移除，全仓禁止新增或留存超过 800 行的非管控业务模块，超过直接阻断。
   - **强制上限（`> 1200` 行）**：未登记的新文件超过 1200 行直接阻断；列入 `FILE_LINE_LIMITS` 的热点文件按各自上限强制报错。
 - **单文件单一职责（SRP）硬红线**：
   - **禁止 `-and-` 复合命名**：任何非测试源码文件（含核心源码、`shared/i18n/catalogs/`、`examples/plugins/*/src/`）严禁使用 `*-and-*.{ts,tsx,mts,cts}` 命名，由 `import-boundaries.mts`（`evaluateSrpFileName`）机械拦截；出现“A 和 B”即说明职责混杂，必须拆分为独立文件。

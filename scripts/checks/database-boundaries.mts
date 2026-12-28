@@ -1,7 +1,7 @@
 /**
  * @file 检查运行时代码中的 SQL 和 ORM 导入边界。
- * @implementation 用真超集词法快筛与共享只读 Babel AST 定位数据库访问；对 server/db/migrations/*.ts 实行目录级白名单（仍校验每个迁移文件存在对应测试），对其余非迁移例外按路径、指纹和次数核对决策与测试文件，并报告失效条目与单文件语法错误。
- * @updated 2026-12-28T03:38:00+08:00
+ * @implementation 用真超集词法快筛与共享只读 Babel AST 定位数据库访问；对 server/db/migrations/*.ts 实行目录级白名单（仍校验每个迁移文件存在对应测试），对其余非迁移例外按 database-exceptions.json 的路径、指纹和次数核对决策与测试文件，并报告失效条目与单文件语法错误。
+ * @updated 2026-12-28T04:24:00-06:00
  */
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -216,10 +216,7 @@ export async function checkDatabaseBoundaries(
   snapshotOverride?: SourceSnapshot,
 ): Promise<string[]> {
   const snapshot = snapshotOverride ?? createSourceSnapshot(root);
-  const baseline = z
-    .record(z.string(), z.array(z.string()))
-    .parse(JSON.parse(await snapshot.readText(join(root, 'scripts/checks/database-legacy.json'))));
-  // New non-migration exceptions live separately from the shrinking legacy inventory.
+  const allowedByFile: Record<string, string[]> = {};
   const exceptions = z
     .array(
       z.strictObject({
@@ -234,7 +231,7 @@ export async function checkDatabaseBoundaries(
     );
   for (const item of exceptions) {
     await Promise.all([readFile(join(root, item.decision)), readFile(join(root, item.test))]);
-    (baseline[item.file] ??= []).push(item.key);
+    (allowedByFile[item.file] ??= []).push(item.key);
   }
   const visited = new Set<string>();
   const errors: string[] = [];
@@ -267,20 +264,20 @@ export async function checkDatabaseBoundaries(
         throw error;
       }
     }
-    for (const site of unexpectedSites(sites, baseline[file] ?? []))
+    for (const site of unexpectedSites(sites, allowedByFile[file] ?? []))
       errors.push(
         `${file}:${site.line} ${site.key} — 请使用类型化仓储，SQLite 特例按 database.md 单独审查。`,
       );
-    // Removing a grandfathered query must also retire its allowance.
+    // Removing an approved exception query must also retire its allowance.
     if (
       unexpectedSites(
-        (baseline[file] ?? []).map((key) => ({ key, line: 0 })),
+        (allowedByFile[file] ?? []).map((key) => ({ key, line: 0 })),
         sites.map((site) => site.key),
       ).length
     )
-      errors.push(`${file} — 删除已迁移的历史数据库调用指纹。`);
+      errors.push(`${file} — 删除已迁移的数据库调用例外指纹。`);
   }
-  for (const file of Object.keys(baseline)) {
+  for (const file of Object.keys(allowedByFile)) {
     if (!visited.has(file)) errors.push(`${file} — 请移除已删除文件的数据库调用指纹。`);
   }
   for (const file of Object.keys(MIGRATION_TESTS)) {

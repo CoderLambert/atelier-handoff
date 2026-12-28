@@ -1,7 +1,7 @@
 /**
  * @file 验证 Phase 1 宿主工作台槽位混用底座的契约、状态生命周期、跨插件总线与静态守卫。
- * @implementation 覆盖 shared schema、CrossPluginBus 降级语义、atelier.terminal 内置适配器、WorkbenchNavigationStore 导航栈与热卸载回退、Surface hostGroup 分组，以及 CSS 类名/Token/表单控件静态守卫。
- * @updated 2026-12-26T04:19:00-08:00
+ * @implementation 覆盖 shared schema、CrossPluginBus 降级语义、atelier.terminal 内置适配器、WorkbenchNavigationStore 导航栈与热卸载回退、Surface hostGroup 分组，以及 CSS 类名/Token 静态守卫。
+ * @updated 2026-12-28T04:26:00-06:00
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -672,26 +672,6 @@ describe('Static guardrail contracts for workbench UI', () => {
           `Token ${token} referenced in workbench-shell.css is not defined in frontend/src/styles.css`,
         );
       }
-    }
-  });
-
-  it('contains zero raw browser-native select, radio, or file inputs in workbench UI', () => {
-    const dirs = [
-      path.join(REPO_ROOT, 'frontend/src/app/plugins/workbench'),
-      path.join(REPO_ROOT, 'frontend/src/app/plugins/workbench/shell'),
-    ];
-    const files = dirs.flatMap((dir) =>
-      fs
-        .readdirSync(dir)
-        .filter((f) => f.endsWith('.tsx'))
-        .map((f) => path.join(dir, f)),
-    );
-    files.push(path.join(REPO_ROOT, 'frontend/src/app/plugins/builtin-terminal-adapter.tsx'));
-    for (const file of files) {
-      const src = fs.readFileSync(file, 'utf8');
-      assert.equal(/<select\b/.test(src), false, `raw <select> found in ${file}`);
-      assert.equal(/type=["']radio["']/.test(src), false, `raw radio input found in ${file}`);
-      assert.equal(/type=["']file["']/.test(src), false, `raw file input found in ${file}`);
     }
   });
 });

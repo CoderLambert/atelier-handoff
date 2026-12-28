@@ -1,0 +1,8 @@
+id: repo-no-monaco-delta-decorations
+valid:
+  - 'const collection = editor.createDecorationsCollection([]);'
+  - '// editor.deltaDecorations([], []);'
+  - 'const note = "editor.deltaDecorations";'
+invalid:
+  - 'editor.deltaDecorations([], []);'
+  - 'const fn = editor.deltaDecorations;'

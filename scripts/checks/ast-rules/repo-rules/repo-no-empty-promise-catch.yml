@@ -1,0 +1,45 @@
+id: repo-no-empty-promise-catch
+language: typescript
+severity: warning
+message: Avoid silent .catch() callbacks; handle/log the rejection or add an explanatory comment inside the block.
+files:
+  - 'frontend/src/**/*.ts'
+  - 'examples/plugins/*/src/**/*.ts'
+ignores:
+  - '**/*.test.*'
+  - '**/*.spec.*'
+rule:
+  pattern: $P.catch($FN)
+constraints:
+  FN:
+    all:
+      - any:
+          - kind: arrow_function
+          - kind: function_expression
+      - has:
+          field: body
+          kind: statement_block
+          regex: '^\{\s*\}$'
+---
+id: repo-no-empty-promise-catch-tsx
+language: tsx
+severity: warning
+message: Avoid silent .catch() callbacks; handle/log the rejection or add an explanatory comment inside the block.
+files:
+  - 'frontend/src/**/*.tsx'
+  - 'examples/plugins/*/src/**/*.tsx'
+ignores:
+  - '**/*.test.*'
+  - '**/*.spec.*'
+rule:
+  pattern: $P.catch($FN)
+constraints:
+  FN:
+    all:
+      - any:
+          - kind: arrow_function
+          - kind: function_expression
+      - has:
+          field: body
+          kind: statement_block
+          regex: '^\{\s*\}$'

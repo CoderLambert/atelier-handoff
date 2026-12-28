@@ -1,0 +1,32 @@
+id: repo-no-shell-true
+language: typescript
+severity: warning
+message: 'Avoid shell: true in child_process calls; pass argument arrays instead.'
+files:
+  - 'server/**/*.ts'
+  - 'desktop/**/*.mts'
+  - 'shared/**/*.ts'
+ignores:
+  - '**/*.test.*'
+  - '**/*.spec.*'
+rule:
+  kind: pair
+  all:
+    - has:
+        field: key
+        regex: '^shell$'
+    - has:
+        field: value
+        kind: 'true'
+  inside:
+    stopBy: end
+    kind: call_expression
+    has:
+      field: function
+      any:
+        - kind: identifier
+          regex: '^(?:spawn|spawnSync|execFile|execFileSync|fork)$'
+        - kind: member_expression
+          has:
+            field: property
+            regex: '^(?:spawn|spawnSync|execFile|execFileSync|fork)$'

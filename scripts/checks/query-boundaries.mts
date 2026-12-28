@@ -1,20 +1,15 @@
 /**
  * @file 检查前端数据请求与查询层边界。
- * @implementation 复用共享只读 Babel AST 识别请求及查询调用，对照遗留清单检查新增调用与陈旧豁免条目，禁止向 api() 的内联 options.body 属性传入 JSON.stringify(...)，并隔离上报单文件语法错误。
- * @updated 2026-12-28T03:25:00+08:00
+ * @implementation 复用共享只读 Babel AST 识别请求及查询调用，强制所有前端服务端读写收敛至 frontend/src/use-query/<领域>/use-*.ts，禁止向 api() 的内联 options.body 属性传入 JSON.stringify(...)，并隔离上报单文件语法错误。
+ * @updated 2026-12-28T04:24:00-06:00
  */
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from '@babel/parser';
 import * as t from '@babel/types';
-import { z } from 'zod';
 import { SourceParseError, createSourceSnapshot, type SourceSnapshot } from './shared-snapshot.mjs';
 
 const defaultRepoRoot = fileURLToPath(new URL('../../', import.meta.url));
-const budget = z.record(z.string(), z.array(z.string()));
 const queryMethods = new Set([
   'useQuery',
   'useQueries',
@@ -151,41 +146,45 @@ function findApiStringifiedBodyErrors(file: string, tree: t.File): string[] {
   return found;
 }
 
-export function checkLegacyBudget(
-  oldSites: Readonly<Record<string, readonly string[]>>,
-  legacy: Readonly<Record<string, readonly string[]>>,
-): string[] {
-  const errors: string[] = [];
-  const remainingByFile = new Map<string, string[]>();
-  for (const [file, sites] of Object.entries(legacy)) {
-    remainingByFile.set(file, [...sites]);
-  }
-
-  for (const [file, sites] of Object.entries(oldSites)) {
-    const allowed = remainingByFile.get(file) ?? [];
-    for (const site of sites) {
-      const index = allowed.indexOf(site);
-      if (index >= 0) allowed.splice(index, 1);
-      else
-        errors.push(
-          `${file}: ${site.split(':')[0]} 应移入 frontend/src/use-query/<领域>/，业务编排放入功能 hook。`,
-        );
+function findQueryBoundaryErrorsInTree(file: string, tree: t.File): string[] {
+  const errors: string[] = [...findApiStringifiedBodyErrors(file, tree)];
+  const hooks = new Map<string, string>();
+  const namespaces = new Map<string, string>();
+  for (const node of tree.program.body) {
+    if (!t.isImportDeclaration(node) || node.importKind === 'type') continue;
+    for (const spec of node.specifiers) {
+      if (t.isImportNamespaceSpecifier(spec)) namespaces.set(spec.local.name, node.source.value);
+      if (!t.isImportSpecifier(spec) || spec.importKind === 'type') continue;
+      const name = t.isIdentifier(spec.imported) ? spec.imported.name : spec.imported.value;
+      if (trackedMethod(node.source.value, name)) hooks.set(spec.local.name, name);
     }
   }
-
-  for (const [file, remaining] of remainingByFile.entries()) {
-    const original = legacy[file] ?? [];
-    if (original.length === 0) {
-      errors.push(
-        `${file}: scripts/checks/query-legacy.json 包含空的陈旧豁免条目，请运行 --inventory 清理。`,
-      );
-    } else if (remaining.length > 0) {
-      errors.push(
-        `${file}: scripts/checks/query-legacy.json 包含 ${remaining.length} 处陈旧豁免条目，请运行 --inventory 收紧。`,
-      );
+  let requests = 0;
+  const inQuery = file.startsWith('use-query/');
+  t.traverseFast(tree, (node) => {
+    if (!t.isCallExpression(node)) return;
+    const fn = node.callee;
+    let operation: string | undefined;
+    if (t.isIdentifier(fn)) operation = fn.name === 'fetch' ? 'fetch' : hooks.get(fn.name);
+    if (t.isMemberExpression(fn) && t.isIdentifier(fn.object) && t.isIdentifier(fn.property)) {
+      const mod = namespaces.get(fn.object.name);
+      if (mod && trackedMethod(mod, fn.property.name)) operation = fn.property.name;
+      if (['window', 'globalThis'].includes(fn.object.name) && fn.property.name === 'fetch')
+        operation = 'fetch';
     }
+    if (!operation) return;
+    if (operation === 'api' || operation === 'apiAudio' || operation === 'fetch') requests++;
+    if (inQuery) return;
+    const line = node.loc?.start.line;
+    const location = line ? `${file}:${line}` : file;
+    errors.push(
+      `${location}: ${operation} 应移入 frontend/src/use-query/<领域>/，业务编排放入功能 hook。`,
+    );
+  });
+  if (inQuery && requests) {
+    if (!/^use-query\/[\w-]+\/use-[\w-]+\.ts$/.test(file) || requests > 1)
+      errors.push(`${file}: 每个 API 操作应有独立的 use-query/<领域>/use-*.ts 文件。`);
   }
-
   return errors;
 }
 
@@ -242,39 +241,41 @@ export function runQueryBoundariesSelfTest(): void {
     );
   }
 
-  // Legacy budget stale entry checks
-  assert.deepEqual(
-    checkLegacyBudget({ 'features/a.tsx': ['fetch:1234'] }, { 'features/a.tsx': ['fetch:1234'] }),
-    [],
-  );
-  const staleFileErrors = checkLegacyBudget({}, { 'features/removed.tsx': ['fetch:dead'] });
+  // Zero-tolerance query boundary placement checks
+  const directApiTree = parse(`import { api } from '@/api/client'; api('/api/x');`, {
+    sourceType: 'module',
+    plugins: ['typescript', 'jsx'],
+  });
   assert.ok(
-    staleFileErrors.some((e) => e.includes('query-legacy.json') && e.includes('removed.tsx')),
-    `expected stale file error, got ${JSON.stringify(staleFileErrors)}`,
+    findQueryBoundaryErrorsInTree('features/demo.tsx', directApiTree).some((e) =>
+      e.includes('use-query'),
+    ),
+    'direct api() outside use-query/ must fail',
   );
-  const shrunkSiteErrors = checkLegacyBudget(
-    { 'features/a.tsx': ['fetch:1234'] },
-    { 'features/a.tsx': ['fetch:1234', 'api:5678'] },
+  assert.deepEqual(findQueryBoundaryErrorsInTree('use-query/demo/use-x.ts', directApiTree), []);
+
+  const multiRequestTree = parse(
+    `import { api } from '@/api/client'; api('/api/x'); api('/api/y');`,
+    {
+      sourceType: 'module',
+      plugins: ['typescript', 'jsx'],
+    },
   );
   assert.ok(
-    shrunkSiteErrors.some((e) => e.includes('query-legacy.json') && e.includes('features/a.tsx')),
-    `expected shrunk site error, got ${JSON.stringify(shrunkSiteErrors)}`,
-  );
-  const emptyLegacyErrors = checkLegacyBudget({}, { 'features/empty.tsx': [] });
-  assert.ok(
-    emptyLegacyErrors.some((e) => e.includes('query-legacy.json') && e.includes('empty.tsx')),
-    `expected empty entry error, got ${JSON.stringify(emptyLegacyErrors)}`,
+    findQueryBoundaryErrorsInTree('use-query/demo/use-x.ts', multiRequestTree).some((e) =>
+      e.includes('独立的 use-query'),
+    ),
+    'multiple api() calls in one use-query hook must fail',
   );
 
-  console.log(`Query boundaries self-test passed (${cases.length + 4} cases).`);
+  console.log(`Query boundaries self-test passed (${cases.length + 3} cases).`);
 }
 
-export async function scanQueryBoundaries(
+export async function runQueryBoundariesCheck(
   repoRoot: string = defaultRepoRoot,
   snapshotOverride?: SourceSnapshot,
-): Promise<{ oldSites: Record<string, string[]>; errors: string[] }> {
+): Promise<{ errors: string[]; summary: string }> {
   const snapshot = snapshotOverride ?? createSourceSnapshot(repoRoot);
-  const oldSites: Record<string, string[]> = {};
   const errors: string[] = [];
 
   const sourceFiles = await snapshot.listFiles(
@@ -285,10 +286,9 @@ export async function scanQueryBoundaries(
   for (const entry of sourceFiles) {
     const file = entry.relPath.slice('frontend/src/'.length);
     if (file === 'api/client.ts') continue;
-    const source = entry.content;
     let tree: t.File;
     try {
-      tree = snapshot.parseAst(entry.relPath, source);
+      tree = snapshot.parseAst(entry.relPath, entry.content);
     } catch (error) {
       if (error instanceof SourceParseError) {
         errors.push(error.message);
@@ -296,77 +296,18 @@ export async function scanQueryBoundaries(
       }
       throw error;
     }
-    errors.push(...findApiStringifiedBodyErrors(file, tree));
-
-    const hooks = new Map<string, string>();
-    const namespaces = new Map<string, string>();
-    for (const node of tree.program.body) {
-      if (!t.isImportDeclaration(node) || node.importKind === 'type') continue;
-      for (const spec of node.specifiers) {
-        if (t.isImportNamespaceSpecifier(spec)) namespaces.set(spec.local.name, node.source.value);
-        if (!t.isImportSpecifier(spec) || spec.importKind === 'type') continue;
-        const name = t.isIdentifier(spec.imported) ? spec.imported.name : spec.imported.value;
-        if (trackedMethod(node.source.value, name)) hooks.set(spec.local.name, name);
-      }
-    }
-    let requests = 0;
-    const inQuery = file.startsWith('use-query/');
-    t.traverseFast(tree, (node) => {
-      if (!t.isCallExpression(node)) return;
-      const fn = node.callee;
-      let operation: string | undefined;
-      if (t.isIdentifier(fn)) operation = fn.name === 'fetch' ? 'fetch' : hooks.get(fn.name);
-      if (t.isMemberExpression(fn) && t.isIdentifier(fn.object) && t.isIdentifier(fn.property)) {
-        const mod = namespaces.get(fn.object.name);
-        if (mod && trackedMethod(mod, fn.property.name)) operation = fn.property.name;
-        if (['window', 'globalThis'].includes(fn.object.name) && fn.property.name === 'fetch')
-          operation = 'fetch';
-      }
-      if (!operation) return;
-      if (operation === 'api' || operation === 'apiAudio' || operation === 'fetch') requests++;
-      if (inQuery) return;
-      // Pin exact existing calls, including arguments. Adding a request in a legacy component must fail too.
-      const hash = createHash('sha256')
-        .update(source.slice(node.start ?? 0, node.end ?? 0))
-        .digest('hex')
-        .slice(0, 16);
-      (oldSites[file] ??= []).push(`${operation}:${hash}`);
-    });
-    if (inQuery && requests) {
-      if (!/^use-query\/[\w-]+\/use-[\w-]+\.ts$/.test(file) || requests > 1)
-        errors.push(`${file}: 每个 API 操作应有独立的 use-query/<领域>/use-*.ts 文件。`);
-    }
+    errors.push(...findQueryBoundaryErrorsInTree(file, tree));
   }
 
-  const sorted = Object.fromEntries(
-    Object.entries(oldSites)
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([file, sites]) => [file, sites.sort()]),
-  );
-  return { oldSites: sorted, errors };
-}
-
-export async function runQueryBoundariesCheck(
-  repoRoot: string = defaultRepoRoot,
-  snapshotOverride?: SourceSnapshot,
-): Promise<{ errors: string[]; summary: string }> {
-  const { oldSites, errors } = await scanQueryBoundaries(repoRoot, snapshotOverride);
-  const legacy = budget.parse(
-    JSON.parse(await readFile(join(repoRoot, 'scripts/checks/query-legacy.json'), 'utf8')),
-  );
-  errors.push(...checkLegacyBudget(oldSites, legacy));
   return {
     errors,
-    summary: `Query boundaries checked; ${Object.keys(oldSites).length} legacy files tracked for migration.`,
+    summary: 'Query boundaries checked.',
   };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (process.argv.includes('--self-test')) {
     runQueryBoundariesSelfTest();
-  } else if (process.argv.includes('--inventory')) {
-    const { oldSites } = await scanQueryBoundaries(defaultRepoRoot);
-    console.log(JSON.stringify(oldSites, null, 2));
   } else {
     const { errors, summary } = await runQueryBoundariesCheck(defaultRepoRoot);
     assert.equal(errors.length, 0, errors.join('\n'));

@@ -1,0 +1,32 @@
+id: repo-no-db-http-electron-import
+language: typescript
+severity: error
+message: Reverse imports of server/http or electron are forbidden in server/db/**.
+files:
+  - 'server/db/**/*.ts'
+  - 'server/db/**/*.mts'
+ignores:
+  - '**/*.test.*'
+  - '**/*.spec.*'
+rule:
+  kind: string_fragment
+  regex: '^#?server/http(?:/|$)|^(?:\.\./)+http(?:/|$)|^electron$'
+  inside:
+    kind: string
+    any:
+      - inside:
+          field: source
+          any:
+            - kind: import_statement
+            - kind: export_statement
+      - inside:
+          kind: arguments
+          inside:
+            kind: call_expression
+            has:
+              field: function
+              any:
+                - kind: import
+                - kind: identifier
+                  regex: '^require$'
+                - pattern: require.resolve

@@ -1,7 +1,7 @@
 /**
  * @file 验证 check 编排器的配置指纹缓存守卫、双信号量调度器与共享源码 AST 快照。
  * @implementation 使用隔离临时目录验证分区缓存失效、--no-cache、异常 manifest 恢复、并发档位与车道互斥，以及单文件语法错误显式报路径且不吞掉其他检查。
- * @updated 2026-12-27T11:51:30-08:00
+ * @updated 2026-12-28T04:26:00-06:00
  */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -319,26 +319,19 @@ test('shared SourceSnapshot caches AST parses and reports single-file syntax err
       'frontend/src/bad-i18n.tsx': 'export const BadText = () => <span>未翻译文案</span>;\n',
       'server/broken-db.ts': "const q = 'SELECT id FROM users'; export const x = (;\n",
       'server/bad-db.ts': "import Database from 'better-sqlite3';\nexport const d = Database;\n",
-      'scripts/checks/database-legacy.json': '{}',
       'scripts/checks/database-exceptions.json': '[]',
-      'scripts/checks/query-legacy.json': '{}',
       'scripts/checks/type-safety-legacy.json': JSON.stringify({
         nonNullAssertions: {},
         doubleAssertions: {},
         apiLegacy: {},
       }),
-      'scripts/checks/ui-legacy.json': JSON.stringify({
-        rawCheckbox: {},
-        rawRadio: {},
-        rawFile: {},
-        focusOutlineNone: {},
-        arbitraryFontSize: {},
-        buttonMissingType: {},
-        pluginRawSelect: {},
-      }),
       'scripts/checks/plugin-ratchet.json': JSON.stringify({
         largeFiles: {},
         hardcodedHexColors: {},
+        rawCheckbox: {},
+        rawTextarea: {},
+        nonNullAssertions: {},
+        doubleAssertions: {},
       }),
       'scripts/checks/i18n-exceptions.json': '[]',
     });

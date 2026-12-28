@@ -1,0 +1,39 @@
+id: repo-no-exec-sync
+language: typescript
+severity: error
+message: Avoid synchronous execSync() in runtime code; use async execFile() or spawn() instead.
+files:
+  - 'server/**/*.ts'
+  - 'server/**/*.mts'
+  - 'desktop/**/*.ts'
+  - 'desktop/**/*.mts'
+  - 'desktop/**/*.cts'
+  - 'shared/**/*.ts'
+  - 'shared/**/*.mts'
+ignores:
+  - '**/*.test.*'
+  - '**/*.spec.*'
+rule:
+  any:
+    - kind: call_expression
+      has:
+        field: function
+        any:
+          - kind: identifier
+            regex: '^execSync$'
+          - kind: member_expression
+            has:
+              field: property
+              regex: '^execSync$'
+    - kind: import_specifier
+      has:
+        field: name
+        regex: '^execSync$'
+      inside:
+        stopBy: end
+        kind: import_statement
+        has:
+          field: source
+          has:
+            kind: string_fragment
+            regex: '^(?:node:)?child_process$'

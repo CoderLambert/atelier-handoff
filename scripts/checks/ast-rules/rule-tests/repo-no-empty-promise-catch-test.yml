@@ -1,0 +1,11 @@
+id: repo-no-empty-promise-catch
+valid:
+  - 'fetchData().catch(() => { /* expected abort */ });'
+  - 'fetchData().catch((err) => { console.error(err); });'
+  - 'fetchData().catch(() => fallbackValue);'
+  - 'fetchData().catch(handleError);'
+invalid:
+  - 'fetchData().catch(() => {});'
+  - 'fetchData().catch((_e) => {});'
+  - 'fetchData().catch(function (err) {});'
+  - 'fetchData().catch(() => {   });'

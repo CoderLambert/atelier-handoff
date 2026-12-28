@@ -1,7 +1,7 @@
 /**
  * @file 验证代码工作台 AST 结构化搜索与安全替换服务及 HTTP 路由。
  * @implementation 使用隔离临时工作区与内置 ast-grep 二进制覆盖组合语言扫描（ts-tsx/js-jsx）、真实元变量重写预览、单条乐观锁替换、脏文件跳过保护、宽泛模式拦截与 REST 路由校验。
- * @updated 2026-12-27T20:20:00-08:00
+ * @updated 2026-12-28T04:26:00-06:00
  */
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -9,10 +9,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import {
-  astReplaceResponseSchema,
-  astSearchResponseSchema,
-} from '../shared/ast-rules/index.js';
+import { astReplaceResponseSchema, astSearchResponseSchema } from '../shared/ast-rules/index.js';
 import {
   expandAstSearchLanguages,
   isOverlyBroadAstPattern,
@@ -69,12 +66,9 @@ test('searchAstWorkspace scans ts and tsx together with real metavariable rewrit
     );
     await writeFile(
       join(dir, 'src/b.tsx'),
-      [
-        'export function View() {',
-        '  console.debug("render");',
-        '  return <div />;',
-        '}',
-      ].join('\n'),
+      ['export function View() {', '  console.debug("render");', '  return <div />;', '}'].join(
+        '\n',
+      ),
       'utf8',
     );
 
@@ -150,11 +144,7 @@ test('replaceAstWorkspace supports singleMatch with optimistic concurrency check
   await withTempWorkspace(async (dir) => {
     await mkdir(join(dir, 'src'), { recursive: true });
     const filePath = join(dir, 'src/a.ts');
-    await writeFile(
-      filePath,
-      'console.debug("first");\nconsole.debug("second");\n',
-      'utf8',
-    );
+    await writeFile(filePath, 'console.debug("first");\nconsole.debug("second");\n', 'utf8');
 
     const searchRes = await searchAstWorkspace({
       projectRoot: dir,
@@ -391,5 +381,25 @@ test('replaceAstWorkspace singleMatch handles filenames containing commas', asyn
     assert.equal(rep.conflict, false);
     assert.equal(rep.replacements, 1);
     assert.equal(await readFile(commaPath, 'utf8'), 'logger.debug("comma");\n');
+  });
+});
+
+test('searchAstWorkspace preserves slashless arbitrary-directory case-insensitive glob matching', async () => {
+  await withTempWorkspace(async (dir) => {
+    await mkdir(join(dir, 'src/nested'), { recursive: true });
+    await writeFile(join(dir, 'src/nested/View.tsx'), 'console.debug("tsx");\n', 'utf8');
+    await writeFile(join(dir, 'src/nested/helper.ts'), 'console.debug("ts");\n', 'utf8');
+
+    const res = await searchAstWorkspace({
+      projectRoot: dir,
+      request: {
+        pattern: 'console.debug($A)',
+        language: 'ts-tsx',
+        include: '*.TSX',
+      },
+    });
+
+    assert.equal(res.matches.length, 1);
+    assert.equal(res.matches[0]?.path, 'src/nested/View.tsx');
   });
 });

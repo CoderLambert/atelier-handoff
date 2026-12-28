@@ -1,7 +1,7 @@
 /**
  * @file 提供宿主 CSS 的主题色、滚动条、焦点环、旧令牌与字号静态检查。
  * @implementation 使用 PostCSS 解析规则与声明，校验替代焦点环（含同作用域 :focus-visible/:focus-within）、滚动条集中定义及语义 CSS 变量规范。
- * @updated 2026-12-27T04:05:00-06:00
+ * @updated 2026-12-28T04:24:00-06:00
  */
 import postcss from 'postcss';
 import { colorFunction, hexColor, TOKEN_AND_SCROLLBAR_FILES, type Violation } from './types.mjs';
@@ -154,7 +154,6 @@ export function checkCss(source: string, file: string): Violation[] {
           rule: 'focus-outline',
           detail: `${declaration.prop}:${declaration.value.trim()} (missing replacement focus ring)`,
           line: declaration.source?.start?.line ?? 1,
-          legacyBucket: 'focusOutlineNone',
         });
       }
     }

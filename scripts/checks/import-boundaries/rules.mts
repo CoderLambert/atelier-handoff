@@ -1,7 +1,7 @@
 /**
  * @file 存放导入边界检查器的静态配置常量、目录白名单与路径归属判定函数。
- * @implementation 集中定义受管源目录、三级行数阈值、FILE_LINE_LIMITS、ROOT_FILE_ALLOWLIST、HOST_ATELIER_LITERAL_LIMITS 与层级归属纯函数，供入口与评估器复用。
- * @updated 2026-12-27T04:05:00-06:00
+ * @implementation 集中定义受管源目录、三级行数阈值、FILE_LINE_LIMITS、ROOT_FILE_ALLOWLIST 与层级归属纯函数，供入口与评估器复用。
+ * @updated 2026-12-28T04:24:00-06:00
  */
 import { isBuiltin } from 'node:module';
 
@@ -55,19 +55,6 @@ export const DECLARATIVE_LINE_LIMIT_EXEMPTIONS: readonly RegExp[] = [
   /^server\/modules\/editor-extensions\/curated-tools-lock\.ts$/,
   /^shared\/editor-extensions\/catalog-lsp\.ts$/,
 ];
-
-/**
- * Only-shrink ratchet baseline for legacy files > 800 lines not already governed by FILE_LINE_LIMITS.
- * Existing files cannot grow beyond their recorded line count; new files > 800 lines are rejected.
- */
-export const LEGACY_LARGE_FILE_LIMITS: Readonly<Record<string, number>> = {};
-
-/**
- * Only-shrink ratchet baseline for hardcoded `'atelier.*'` literals in
- * `frontend/src/app/workspace/**` and `frontend/src/app/panels/**` (excluding `registry.ts`).
- */
-export const HOST_ATELIER_LITERAL_RE = /['"]atelier\.[a-z0-9-]+(?::[^'"]*)?['"]/g;
-export const HOST_ATELIER_LITERAL_LIMITS: Readonly<Record<string, number>> = {};
 
 export const FILE_LINE_LIMITS: Readonly<Record<string, number>> = {
   'server/app.ts': 280,
