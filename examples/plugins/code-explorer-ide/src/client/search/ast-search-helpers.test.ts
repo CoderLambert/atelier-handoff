@@ -130,3 +130,79 @@ test('mapAstSearchResponseToSearchResult converts server response into Workspace
   });
   assert.equal(timeoutMapped.truncatedReason, 'timeout');
 });
+
+test('AST_SEARCH_LANGUAGE_OPTIONS provides bundle/single groups and short labels for narrow sidebars', async () => {
+  const mod = (await import('./ast-search-helpers.js')) as Record<string, unknown>;
+  const opts = mod.AST_SEARCH_LANGUAGE_OPTIONS as Array<{
+    value: string;
+    shortLabel?: string;
+    group?: string;
+  }>;
+  assert.ok(opts.length >= 11);
+  const tsBundle = opts.find((o) => o.value === 'ts-tsx');
+  const jsBundle = opts.find((o) => o.value === 'js-jsx');
+  const tsSingle = opts.find((o) => o.value === 'typescript');
+  assert.equal(tsBundle?.group, 'bundle');
+  assert.equal(tsBundle?.shortLabel, 'TS+TSX');
+  assert.equal(jsBundle?.group, 'bundle');
+  assert.equal(jsBundle?.shortLabel, 'JS+JSX');
+  assert.equal(tsSingle?.group, 'single');
+  assert.equal(tsSingle?.shortLabel, 'TS');
+  assert.ok(opts.every((o) => Boolean(o.shortLabel && (o.group === 'bundle' || o.group === 'single'))));
+});
+
+test('computePopoverPosition flips upward when bottom space is tight and clamps horizontal bounds', async () => {
+  const mod = (await import('./ast-search-helpers.js')) as Record<string, unknown>;
+  const computePopoverPosition = mod.computePopoverPosition as (
+    trigger: { top: number; bottom: number; left: number; right: number },
+    viewport: { width: number; height: number },
+    menu: { minWidth: number; preferredHeight: number; align?: 'left' | 'right' },
+  ) => { top?: number; bottom?: number; left: number; maxHeight: number; placement: 'bottom' | 'top' };
+
+  assert.equal(typeof computePopoverPosition, 'function');
+
+  // Normal downward placement
+  const down = computePopoverPosition(
+    { top: 120, bottom: 144, left: 40, right: 200 },
+    { width: 1280, height: 800 },
+    { minWidth: 236, preferredHeight: 260 },
+  );
+  assert.equal(down.placement, 'bottom');
+  assert.equal(down.top, 148);
+  assert.equal(down.left, 40);
+
+  // Flips upward near bottom of viewport
+  const up = computePopoverPosition(
+    { top: 680, bottom: 704, left: 40, right: 200 },
+    { width: 1280, height: 760 },
+    { minWidth: 236, preferredHeight: 260 },
+  );
+  assert.equal(up.placement, 'top');
+  assert.equal(up.bottom, 760 - 680 + 4);
+  assert.ok(up.maxHeight >= 260);
+
+  // Clamps right-aligned menu inside viewport
+  const clamped = computePopoverPosition(
+    { top: 100, bottom: 124, left: 10, right: 34 },
+    { width: 320, height: 700 },
+    { minWidth: 250, preferredHeight: 220, align: 'right' },
+  );
+  assert.equal(clamped.left, 12);
+});
+
+test('getNextListboxIndex wraps ArrowDown/ArrowUp and jumps on Home/End', async () => {
+  const mod = (await import('./ast-search-helpers.js')) as Record<string, unknown>;
+  const getNextListboxIndex = mod.getNextListboxIndex as (
+    current: number,
+    key: string,
+    total: number,
+  ) => number | null;
+
+  assert.equal(typeof getNextListboxIndex, 'function');
+  assert.equal(getNextListboxIndex(0, 'ArrowDown', 5), 1);
+  assert.equal(getNextListboxIndex(4, 'ArrowDown', 5), 0);
+  assert.equal(getNextListboxIndex(0, 'ArrowUp', 5), 4);
+  assert.equal(getNextListboxIndex(2, 'Home', 5), 0);
+  assert.equal(getNextListboxIndex(2, 'End', 5), 4);
+  assert.equal(getNextListboxIndex(2, 'KeyA', 5), null);
+});
