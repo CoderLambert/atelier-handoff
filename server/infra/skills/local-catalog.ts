@@ -1,7 +1,7 @@
 /**
  * @file 发现本机用户目录与项目工作区中的 Claude Skills 与旧版 Commands。
  * @implementation 扫描本机和项目 .claude/skills 与 .claude/commands（支持 worktree 回退主仓、同名 Skill 优先），校验路径边界并有界读取。
- * @updated 2026-12-06T10:05:00-06:00
+ * @updated 2026-12-27T19:00:00-08:00
  */
 import { createHash } from 'node:crypto';
 import {
@@ -14,7 +14,8 @@ import {
   realpathSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, isAbsolute, join, relative } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { extensionDiagnosticMessages } from '#shared/extensions/extensions.js';
 import { inspectMarkdown } from './extensions.js';
 
@@ -79,7 +80,7 @@ function localSkill(
     metadata.compatibility !== extensionDiagnosticMessages.invalidFrontmatter &&
     metadata.compatibility !== extensionDiagnosticMessages.unclosedFrontmatter;
   return {
-    id: stableId([source, root, slug, path]),
+    id: source === 'builtin' ? stableId(['builtin', slug]) : stableId([source, root, slug, path]),
     version: createHash('sha256').update(document).digest().readUIntBE(0, 6) + 1,
     source,
     slug,
@@ -130,6 +131,37 @@ function discoverHostCommands(root: string, seenSlugs: ReadonlySet<string>): Loc
       return [];
     }
   });
+}
+
+const DEFAULT_REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
+
+export function resolveBuiltinSkillsRoot(): string {
+  return join(DEFAULT_REPO_ROOT, 'server/assets/builtin-skills');
+}
+
+export function discoverBuiltinSkills(builtinRoot = resolveBuiltinSkillsRoot()): LocalSkill[] {
+  let rootReal: string;
+  try {
+    rootReal = realpathSync(builtinRoot);
+  } catch {
+    return [];
+  }
+  const names = readDirectoryEntries(rootReal, true).filter((name) => skillName.test(name));
+  const skills: LocalSkill[] = [];
+  for (const slug of names) {
+    const path = join(rootReal, slug, 'SKILL.md');
+    try {
+      const dirReal = realpathSync(dirname(path));
+      const fileReal = realpathSync(path);
+      if (!isInsideRoot(rootReal, dirReal) || !isInsideRoot(rootReal, fileReal)) continue;
+      const document = skillDocument(fileReal);
+      if (!document) continue;
+      skills.push(localSkill('builtin', rootReal, slug, dirReal, fileReal, document));
+    } catch {
+      // Skip unreadable or malformed builtin skill directories.
+    }
+  }
+  return skills;
 }
 
 export function discoverHostSkills(root = homedir()) {

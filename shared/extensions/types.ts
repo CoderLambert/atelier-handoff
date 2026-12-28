@@ -1,7 +1,7 @@
 /**
  * @file 定义 Skill 与扩展的核心数据结构、工具绑定与已使用扩展契约。
  * @implementation 提供前后端共享的 Extension、McpTransport、SkillToolBinding 与 UsedExtension 类型及基础校验 Schema。
- * @updated 2026-12-26T06:15:00-06:00
+ * @updated 2026-12-27T19:00:00-08:00
  */
 import { z } from 'zod';
 
@@ -124,7 +124,7 @@ export interface UsedExtension {
   kind: Extension['kind'];
   name: string;
   version: number;
-  source?: 'atelier' | 'workspace' | 'host';
+  source?: 'atelier' | 'workspace' | 'host' | 'builtin';
   tools?: string[];
 }
 
@@ -133,7 +133,7 @@ export const usedExtensionSchema: z.ZodType<UsedExtension> = z.object({
   kind: z.enum(['command', 'skill', 'mcp']),
   name: z.string(),
   version: z.number(),
-  source: z.enum(['atelier', 'workspace', 'host']).optional(),
+  source: z.enum(['atelier', 'workspace', 'host', 'builtin']).optional(),
   tools: z.array(z.string()).optional(),
 });
 

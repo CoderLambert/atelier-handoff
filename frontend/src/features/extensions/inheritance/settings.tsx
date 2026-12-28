@@ -1,7 +1,7 @@
 /**
  * @file 提供全局本机 Skill 继承设置。
  * @implementation 查询并更新本机 Skill 策略，展示搜索、可用状态及保存反馈。
- * @updated 2026-11-26T00:06:59+08:00
+ * @updated 2026-12-27T19:00:00-08:00
  */
 import { useId, useState } from 'react';
 import { useUiTranslation } from '@/i18n';
@@ -27,7 +27,7 @@ export function GlobalSkillInheritance() {
   const query = useSkillInheritance(scope);
   const update = useUpdateSkillInheritance(scope);
   const view = query.data;
-  const items = view?.items.filter(({ source }) => source === 'host') ?? [];
+  const items = view?.items.filter(({ source }) => source === 'host' || source === 'builtin') ?? [];
   const term = search.trim().toLocaleLowerCase();
   const visible = items.filter(({ name, description }) =>
     `${name} ${description}`.toLocaleLowerCase().includes(term),

@@ -1,7 +1,7 @@
 /**
  * @file 提供 Skill 继承设置共用的展示和策略控件。
  * @implementation 展示来源、可用状态及原因，并提供策略选择、加载和错误反馈。
- * @updated 2026-11-26T00:06:59+08:00
+ * @updated 2026-12-27T19:00:00-08:00
  */
 import { useUiTranslation } from '@/i18n';
 import { Badge } from '@components/ui/badge';
@@ -20,6 +20,7 @@ export const skillSources = {
   atelier: 'inheritance.sourceAtelier',
   workspace: 'inheritance.sourceWorkspace',
   host: 'inheritance.sourceHost',
+  builtin: 'inheritance.sourceBuiltin',
 } as const;
 
 export const policies = {

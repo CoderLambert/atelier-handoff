@@ -1,7 +1,7 @@
 /**
  * @file 准备一轮 SDK 的环境、附件视图、临时目录和提示。
  * @implementation 准备 SDK 临时环境、基于动态上下文窗口的显式自动压缩窗口和受控提示，为独立助手与手动压缩使用直通提示，运行结束后清理临时资源。
- * @updated 2026-12-09T11:20:00+08:00
+ * @updated 2026-12-27T19:00:00-08:00
  */
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
@@ -21,6 +21,7 @@ import {
 import { resolveModelTarget } from '#server/modules/providers/index.js';
 import { openManagedShuntRequestIds } from '#server/modules/gateway/index.js';
 import { hostEnvironment } from '#server/infra/agent/native-harness.js';
+import { resolveBundledToolEnv } from './bundled-tool-env.js';
 import {
   mountLocalRunSkills,
   mountManualSkillPackages,
@@ -146,7 +147,7 @@ export class RunEnvironment {
       }
     }
     signal.throwIfAborted();
-    Object.assign(env, this.requestTraces?.env, {
+    Object.assign(env, resolveBundledToolEnv(env), this.requestTraces?.env, {
       ANTHROPIC_BASE_URL: this.anthropicBridge?.origin ?? this.requestIds?.origin ?? config.gateway,
       ANTHROPIC_AUTH_TOKEN: this.anthropicBridge
         ? this.anthropicBridge.token

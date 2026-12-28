@@ -1,14 +1,14 @@
 /**
  * @file 定义 Skill 继承视图与策略更新的共享契约。
  * @implementation 用 Zod schema 定义来源、策略、可用项和更新请求，并推导 TypeScript 类型。
- * @updated 2026-11-26T00:06:59+08:00
+ * @updated 2026-12-27T19:00:00-08:00
  */
 import { z } from 'zod';
 
 export const skillInheritanceModeSchema = z.enum(['off', 'manual', 'auto']);
 export const skillInheritanceProjectModeSchema = z.enum(['follow', 'block']);
 export const skillInheritanceOverrideSchema = z.enum(['follow', 'off', 'manual']);
-export const skillInheritanceSourceSchema = z.enum(['atelier', 'workspace', 'host']);
+export const skillInheritanceSourceSchema = z.enum(['atelier', 'workspace', 'host', 'builtin']);
 const id = z.string().uuid();
 export const skillInheritanceItemSchema = z.object({
   id,
