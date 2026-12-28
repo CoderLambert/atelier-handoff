@@ -42,7 +42,7 @@ export interface NotifyConsoleSurfaceProps extends PluginSurfaceRenderProps {
 
 export function NotifyConsoleSurface({
   projectId,
-  refreshSeq,
+  refreshSeq: _refreshSeq,
   sdk,
   configClient,
   HostButton,

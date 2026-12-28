@@ -37,10 +37,8 @@ interface WorkspaceIndexCacheEntry {
 }
 
 const workspaceIndexCache = new Map<string, WorkspaceIndexCacheEntry>();
-
 const IS_MAC =
   typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/iu.test(navigator.platform || '');
-
 const SYMBOL_KIND_BADGE: Record<OutlineSymbolKind, string> = {
   function: 'fn',
   class: 'cls',
@@ -444,6 +442,7 @@ export function QuickOpenPalette({ projectId, sdk, actions }: QuickOpenPalettePr
         createPortal(
           <div
             data-plugin-id={PLUGIN_ID}
+            role="presentation"
             className="ce-qo-backdrop"
             onMouseDown={(event) => {
               if (event.target === event.currentTarget) closePalette(true);

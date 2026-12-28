@@ -97,6 +97,9 @@ export function TicketDrawer({
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') onClose();
+      }}
     >
       <div className="ticket-drawer-panel">
         <header className="ticket-drawer-header">

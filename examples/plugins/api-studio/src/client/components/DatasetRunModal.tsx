@@ -82,13 +82,21 @@ export function DatasetRunModal({
   };
 
   return (
-    <div className="as-modal-backdrop" onClick={onClose}>
+    <div
+      role="presentation"
+      className="as-modal-backdrop"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') onClose();
+      }}
+    >
       <div
         className="as-modal as-modal--wide"
         role="dialog"
         aria-modal="true"
         aria-label={t('datasetModalTitle')}
-        onClick={(e) => e.stopPropagation()}
       >
         <div className="as-modal-header">
           <span>

@@ -188,7 +188,7 @@ export function GitRevertModal({
   onOpenChange,
   cwd,
   commitHash,
-  commitSubject,
+  commitSubject: _commitSubject,
   onSuccess,
   showToast,
 }: GitRevertModalProps) {
@@ -263,7 +263,7 @@ export function GitCherryPickModal({
   onOpenChange,
   cwd,
   commitHash,
-  commitSubject,
+  commitSubject: _commitSubject,
   onSuccess,
   showToast,
 }: GitCherryPickModalProps) {

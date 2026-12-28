@@ -93,13 +93,21 @@ export function LoadTestModal({
       : 0;
 
   return (
-    <div className="as-modal-backdrop" onClick={handleClose}>
+    <div
+      role="presentation"
+      className="as-modal-backdrop"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) handleClose();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') handleClose();
+      }}
+    >
       <div
         className="as-modal as-modal--wide"
         role="dialog"
         aria-modal="true"
         aria-label={t('loadTestModalTitle')}
-        onClick={(e) => e.stopPropagation()}
       >
         <div className="as-modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>

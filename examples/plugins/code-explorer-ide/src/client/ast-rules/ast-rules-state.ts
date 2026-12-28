@@ -3,14 +3,16 @@
  * @implementation 零 React/DOM/Node 依赖，提供 SSE 事件到 AtelierInlineDiffPreview 的纯转换、规则目录与本地偏好合并、Before/After 表单校验（含 removeMatch 删除模式）及聊天引用升级格式化。
  * @updated 2026-12-27T13:18:00-08:00
  */
-import type { AtelierInlineDiffPreview, LspDiagnostic } from '@atelier/plugin-sdk';
 import type {
+  AstFixSseEvent,
+  AstFixStep,
   AstRuleLanguage,
   AstRulePreference,
   AstRulePreviewRequest,
   AstRuleSummary,
+  AtelierInlineDiffPreview,
+  LspDiagnostic,
 } from '@atelier/plugin-sdk';
-import type { AstFixSseEvent, AstFixStep } from '@atelier/plugin-sdk';
 import { formatCodeReferenceForChat } from '../ai-link-utils.js';
 
 export const AST_RULE_LANGUAGES: readonly AstRuleLanguage[] = [

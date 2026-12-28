@@ -29,7 +29,20 @@ import {
 import { usePluginI18n } from './i18n';
 import { focusMonacoEditorInput, resolveListNavigationKey } from './keyboard-navigation';
 import {
+  BASE_PADDING_PX,
+  DEFAULT_OUTLINE_HEIGHT,
+  FALLBACK_MAX_OUTLINE_HEIGHT,
+  INDENT_STEP_PX,
+  KEYBOARD_RESIZE_STEP,
+  MIN_OUTLINE_HEIGHT,
+  OUTLINE_SORT_STORAGE_KEY,
+  OUTLINE_STRUCTURE_ONLY_STORAGE_KEY,
   buildOutlineTree,
+  clampOutlineHeight,
+  readStoredOutlineHeight,
+  readStoredSortMode,
+  readStoredStructureOnly,
+  writeStoredOutlineHeight,
   collectExpandableOutlineIds,
   extractDocumentSymbols,
   flattenVisibleOutlineRows,
@@ -47,61 +60,6 @@ export interface OutlinePanelProps {
   readonly projectId?: string | null;
   readonly focusRequestSeq?: number;
   readonly onSelectSymbol: (symbol: OutlineSymbol) => void;
-}
-
-const OUTLINE_HEIGHT_STORAGE_KEY = 'ce.outline.height';
-const OUTLINE_SORT_STORAGE_KEY = 'ce.outline.sortMode';
-const OUTLINE_STRUCTURE_ONLY_STORAGE_KEY = 'ce.outline.structureOnly';
-const DEFAULT_OUTLINE_HEIGHT = 240;
-const MIN_OUTLINE_HEIGHT = 80;
-const FALLBACK_MAX_OUTLINE_HEIGHT = 520;
-const KEYBOARD_RESIZE_STEP = 24;
-const INDENT_STEP_PX = 16;
-const BASE_PADDING_PX = 8;
-
-function clampOutlineHeight(value: number, maxHeight: number): number {
-  const safeMax = Math.max(MIN_OUTLINE_HEIGHT, Math.round(maxHeight));
-  return Math.max(MIN_OUTLINE_HEIGHT, Math.min(safeMax, Math.round(value)));
-}
-
-function readStoredOutlineHeight(): number {
-  if (typeof window === 'undefined') return DEFAULT_OUTLINE_HEIGHT;
-  try {
-    const raw = window.localStorage.getItem(OUTLINE_HEIGHT_STORAGE_KEY);
-    if (!raw) return DEFAULT_OUTLINE_HEIGHT;
-    const parsed = Number.parseInt(raw, 10);
-    if (!Number.isFinite(parsed)) return DEFAULT_OUTLINE_HEIGHT;
-    return clampOutlineHeight(parsed, FALLBACK_MAX_OUTLINE_HEIGHT);
-  } catch {
-    return DEFAULT_OUTLINE_HEIGHT;
-  }
-}
-
-function writeStoredOutlineHeight(height: number): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(OUTLINE_HEIGHT_STORAGE_KEY, String(Math.round(height)));
-  } catch {
-    // Ignore storage quota or sandbox restrictions.
-  }
-}
-
-function readStoredSortMode(): OutlineSortMode {
-  if (typeof window === 'undefined') return 'position';
-  try {
-    return window.localStorage.getItem(OUTLINE_SORT_STORAGE_KEY) === 'name' ? 'name' : 'position';
-  } catch {
-    return 'position';
-  }
-}
-
-function readStoredStructureOnly(): boolean {
-  if (typeof window === 'undefined') return false;
-  try {
-    return window.localStorage.getItem(OUTLINE_STRUCTURE_ONLY_STORAGE_KEY) === '1';
-  } catch {
-    return false;
-  }
 }
 
 const KIND_BADGE: Record<OutlineSymbolKind, { readonly label: string; readonly cls: string }> = {
@@ -345,7 +303,6 @@ export function OutlinePanel({
       return next;
     });
   }, []);
-
   const handleChevronClick = useCallback(
     (event: ReactMouseEvent<HTMLSpanElement>, nodeId: string) => {
       event.preventDefault();
@@ -633,6 +590,13 @@ export function OutlinePanel({
                             className="ce-outline-chevron"
                             aria-label={t('outline.toggleNode', { name: sym.name })}
                             onClick={(e) => handleChevronClick(e, row.id)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                toggleNodeCollapsed(row.id);
+                              }
+                            }}
                           >
                             {row.isExpanded ? (
                               <ChevronDown size={11} aria-hidden="true" />

@@ -122,7 +122,16 @@ export function StudioModals({
   const close = () => actions.setActiveModal(null);
 
   const renderModalShell = (title: string, children: React.ReactNode, wide = false) => (
-    <div className="as-modal-backdrop" onClick={close}>
+    <div
+      role="presentation"
+      className="as-modal-backdrop"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) close();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') close();
+      }}
+    >
       <div
         ref={modalRef}
         tabIndex={-1}
@@ -130,7 +139,6 @@ export function StudioModals({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        onClick={(e) => e.stopPropagation()}
       >
         <div className="as-modal-header">
           <span>{title}</span>

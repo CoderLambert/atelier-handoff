@@ -41,6 +41,7 @@ export function GitCollapsibleSearch({
 
   return (
     <div
+      role="search"
       className="git-collapsible-search"
       data-expanded={expanded}
       onKeyDown={(event) => {

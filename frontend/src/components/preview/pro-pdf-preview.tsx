@@ -398,7 +398,13 @@ export default function ProPdfPreviewAdapter({
   const activeMatch = searchMatches[activeMatchIndex] ?? null;
 
   return (
-    <div ref={rootRef} className="atelier-pro-pdf" tabIndex={-1} onKeyDown={handleRootKeyDown}>
+    <div
+      ref={rootRef}
+      role="group"
+      className="atelier-pro-pdf"
+      tabIndex={-1}
+      onKeyDown={handleRootKeyDown}
+    >
       <ProPdfToolbar
         fileName={file.name}
         sidebarOpen={sidebarOpen}

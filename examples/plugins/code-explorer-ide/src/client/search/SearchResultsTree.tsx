@@ -116,7 +116,7 @@ export function SearchResultsTree({
   const { t } = usePluginI18n();
 
   return (
-    <div ref={resultsRef} className="ce-search-results" onKeyDown={onKeyDown}>
+    <div ref={resultsRef} role="group" className="ce-search-results" onKeyDown={onKeyDown}>
       {grouped.map(([filePath, list]) => {
         const isFileDirty = dirtyTabSet.has(filePath);
         return (

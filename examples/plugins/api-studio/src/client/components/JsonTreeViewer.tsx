@@ -433,7 +433,7 @@ export function JsonTreeViewer({
   };
 
   return (
-    <div className="as-jtv-root" tabIndex={-1} onKeyDown={handleContainerKeyDown}>
+    <div role="group" className="as-jtv-root" tabIndex={-1} onKeyDown={handleContainerKeyDown}>
       <div className="as-jtv-toolbar">
         <div className="as-jtv-toolbar-left">
           {parsedJson.ok && (

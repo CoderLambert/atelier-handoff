@@ -19,7 +19,7 @@
     "examples/plugins/code-explorer-ide/src/client/CustomLspModal.tsx": 673,
     "examples/plugins/code-explorer-ide/src/client/EditorTabBar.tsx": 775,
     "examples/plugins/code-explorer-ide/src/client/ExtensionsSidebar.tsx": 663,
-    "examples/plugins/code-explorer-ide/src/client/OutlinePanel.tsx": 665,
+    "examples/plugins/code-explorer-ide/src/client/OutlinePanel.tsx": 629,
     "examples/plugins/code-explorer-ide/src/client/QuickOpenPalette.tsx": 631,
     "examples/plugins/code-explorer-ide/src/client/TimelinePanel.tsx": 765,
     "examples/plugins/code-explorer-ide/src/client/WorkspaceSearchSurface.tsx": 819,
