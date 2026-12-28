@@ -1,7 +1,7 @@
 /**
  * @file 构造面向 Tier 2 受信宿主插件的 sdk.workbench.diagnostics 与受控文件保存桥接实现。
  * @implementation 统一执行插件 disposed 短路、默认项目上下文回退与切项目失活保护、ApiError 到 WorkbenchActionResult 的规范映射，并在插件卸载或主动退订时即时释放诊断订阅句柄。
- * @updated 2026-12-23T08:37:00-08:00
+ * @updated 2026-12-28T14:06:00-08:00
  */
 import type {
   AtelierHostWorkbenchDiagnosticsApi,
@@ -20,6 +20,7 @@ import {
   getLspHover,
   getLspReferences,
   getLspStatus,
+  prefetchProjectFileContent,
   readProjectFileContent,
   saveProjectFileContent,
   syncLspDocument,
@@ -80,6 +81,7 @@ export function createWorkbenchDiagnosticsBridge(deps: WorkbenchDiagnosticsBridg
   readonly readFileContent: (
     request: ReadWorkspaceFileRequest,
   ) => Promise<WorkbenchActionResult<ReadProjectFileResponse>>;
+  readonly prefetchFileContent: (request: ReadWorkspaceFileRequest) => void;
   readonly saveFileContent: (
     request: SaveWorkspaceFileRequest,
   ) => Promise<WorkbenchActionResult<SaveProjectFileResponse>>;
@@ -266,6 +268,13 @@ export function createWorkbenchDiagnosticsBridge(deps: WorkbenchDiagnosticsBridg
     },
   });
 
+  const prefetchFileContent = (request: ReadWorkspaceFileRequest): void => {
+    if (deps.isDisposed() || deps.signal.aborted) return;
+    const projectId = resolveProjectId(request.projectId);
+    if (!projectId || !request.path) return;
+    void prefetchProjectFileContent(projectId, { path: request.path });
+  };
+
   const readFileContent = (
     request: ReadWorkspaceFileRequest,
   ): Promise<WorkbenchActionResult<ReadProjectFileResponse>> =>
@@ -295,5 +304,5 @@ export function createWorkbenchDiagnosticsBridge(deps: WorkbenchDiagnosticsBridg
       { verifyActiveProjectOnResolve: false },
     );
 
-  return { diagnostics, readFileContent, saveFileContent };
+  return { diagnostics, readFileContent, prefetchFileContent, saveFileContent };
 }

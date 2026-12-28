@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 插件入口：接入宿主工作台 ide-sidebar / ide-main / ide-bottom-panel / status-bar 槽位并编排运行时。
  * @implementation 组合 diagnostics/editor-groups/ai-touched/workspace-panels 四个隔离运行时，并注册宿主槽位、表面、命令与全局快捷键。
- * @updated 2026-12-26T19:15:00-08:00
+ * @updated 2026-12-28T14:06:00-08:00
  */
 import type {
   AtelierHostSDK,
@@ -20,6 +20,7 @@ import {
   isWorkbenchVisibleInDom,
   matchIdeShortcut,
 } from './keyboard-navigation';
+import { classifyEditorFile } from './media-preview-utils';
 import { ProblemsPanelSlot } from './ProblemsPanelSlot';
 import { QuickOpenPalette } from './QuickOpenPalette';
 import { createAiTouchedRuntime } from './runtime/ai-touched-runtime';
@@ -81,6 +82,10 @@ export function activate(sdk: AtelierHostSDK): void {
           ...(highlightColumn ? { highlightColumn } : {}),
         },
       });
+    },
+    prefetchFileContent(filePath: string, projectId?: string | null) {
+      if (!filePath || classifyEditorFile(filePath).isMedia) return;
+      sdk.workbench?.files?.prefetchContent?.({ path: filePath, projectId });
     },
     openDiffSurface(filePath?: string) {
       void executeOpenDiffDelegation(sdk.commands?.execute, sdk.ui.toast, filePath);

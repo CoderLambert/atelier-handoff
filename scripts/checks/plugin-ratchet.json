@@ -24,7 +24,7 @@
     "examples/plugins/code-explorer-ide/src/client/TimelinePanel.tsx": 765,
     "examples/plugins/code-explorer-ide/src/client/WorkspaceSearchSurface.tsx": 819,
     "examples/plugins/code-explorer-ide/src/client/editor-tabs-store.ts": 779,
-    "examples/plugins/code-explorer-ide/src/client/file-tree/FileTreeList.tsx": 630,
+    "examples/plugins/code-explorer-ide/src/client/file-tree/FileTreeList.tsx": 619,
     "examples/plugins/code-explorer-ide/src/client/keyboard-navigation.ts": 605
   },
   "hardcodedHexColors": {

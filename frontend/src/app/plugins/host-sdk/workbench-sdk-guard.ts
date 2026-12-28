@@ -1,7 +1,7 @@
 /**
  * @file 为 Tier 2 插件构建受权限守卫的 sdk.workbench 能力表面。
  * @implementation 封装 capabilityRunner、editorExtensions 权限包装、raw 文件 URL 生成及诊断/终端/Git/快捷键能力封装。
- * @updated 2026-12-27T03:25:00-06:00
+ * @updated 2026-12-28T14:06:00-08:00
  */
 import {
   evaluatePluginCapability,
@@ -254,6 +254,18 @@ export function createGuardedWorkbenchSdk(options: {
             };
           return diagnosticsBridge.readFileContent({ ...request, path: safePath });
         }),
+      prefetchContent: (request) => {
+        if (options.isDisposed() || !guardCapability('workbench.files.readContent').allowed) return;
+        const trimmed = typeof request.path === 'string' ? request.path.trim() : '';
+        if (!trimmed) return;
+        if (trimmed.startsWith('@external/')) {
+          diagnosticsBridge.prefetchFileContent({ ...request, path: trimmed });
+          return;
+        }
+        const safePath = sanitizeWorkbenchFilePath(trimmed);
+        if (!safePath) return;
+        diagnosticsBridge.prefetchFileContent({ ...request, path: safePath });
+      },
       saveContent: (request) =>
         runGuarded('workbench.files.saveContent', request.projectId, async () => {
           const safePath = sanitizeWorkbenchFilePath(request.path);

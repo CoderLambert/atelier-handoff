@@ -1,7 +1,7 @@
 /**
  * @file 定义宿主工作台子域能力 API 契约（Terminal/Chat/Files/Git/Browser/Diagnostics/EditorExtensions/Shortcuts）。
  * @implementation 约束插件通过 sdk.workbench 调用宿主工作台各模块的请求与返回结果类型。
- * @updated 2026-12-26T06:08:00-06:00
+ * @updated 2026-12-28T14:06:00-08:00
  */
 import type { GitPanelTab, WorkbenchPanelId } from '#shared/actions/types.js';
 import type {
@@ -121,6 +121,7 @@ export interface AtelierHostWorkbenchFilesApi {
   readContent?(
     request: ReadWorkspaceFileRequest,
   ): Promise<WorkbenchActionResult<ReadProjectFileResponse>>;
+  prefetchContent?(request: ReadWorkspaceFileRequest): void;
   saveContent(
     request: SaveWorkspaceFileRequest,
   ): Promise<WorkbenchActionResult<SaveProjectFileResponse>>;

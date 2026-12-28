@@ -1,7 +1,7 @@
 /**
  * @file 渲染 Code Explorer IDE 的可展开文件树列表、行内新建/重命名输入框、拖拽目标与诊断/Git/AI 徽章。
  * @implementation 从 FileTreeSidebar 拆分纯树形列表视图，保持 WAI-ARIA tree/treeitem 语义与键盘/多选/拖拽交互一致。
- * @updated 2026-12-26T19:20:00-08:00
+ * @updated 2026-12-28T14:06:00-08:00
  */
 import type {
   Dispatch,
@@ -32,12 +32,14 @@ import {
 import type { VisibleTreeNode } from '../file-tree-navigation';
 import type { PluginMessageKey } from '../i18n';
 import { FolderRowActions } from './FolderRowActions';
+import { IndentGuides } from './IndentGuides';
 import {
   fileAccentClass,
   gitStatusBadge,
   type CodeExplorerActions,
   type GitStatusFile,
 } from '../types';
+import { prefetchOnPrimaryPointerDown } from './prefetch-pointer';
 import { TREE_DRAG_MIME, type InlineEditState } from './types';
 
 export interface FileTreeListProps {
@@ -146,22 +148,6 @@ export function FileTreeList(props: FileTreeListProps) {
     t,
   } = props;
 
-  const renderIndentGuides = (depth: number) => {
-    if (depth <= 0) return null;
-    const guides = [];
-    for (let i = 0; i < depth; i += 1) {
-      guides.push(
-        <span
-          key={i}
-          className="ce-indent-guide"
-          style={{ left: `${i * 14 + 13}px` }}
-          aria-hidden="true"
-        />,
-      );
-    }
-    return guides;
-  };
-
   const renderInlineCreateRow = (parentDir: string, depth: number) => {
     if (!inlineEdit || inlineEdit.mode === 'rename' || inlineEdit.parentDir !== parentDir) {
       return null;
@@ -173,7 +159,7 @@ export function FileTreeList(props: FileTreeListProps) {
         className="ce-inline-edit-wrap"
         style={{ paddingLeft: `${depth * 14 + 8}px` }}
       >
-        {renderIndentGuides(depth)}
+        <IndentGuides depth={depth} />
         {isDir ? (
           <Folder size={14} className="ce-folder-icon" aria-hidden="true" />
         ) : (
@@ -282,7 +268,7 @@ export function FileTreeList(props: FileTreeListProps) {
                 className="ce-inline-edit-wrap"
                 style={{ paddingLeft: `${node.depth * 14 + 8}px` }}
               >
-                {renderIndentGuides(node.depth)}
+                <IndentGuides depth={node.depth} />
                 {node.isDirectory ? (
                   <Folder size={14} className="ce-folder-icon" aria-hidden="true" />
                 ) : (
@@ -382,7 +368,7 @@ export function FileTreeList(props: FileTreeListProps) {
                   onDrop={(e) => void handleDropOnDir(e, node.path)}
                   onContextMenu={(e) => openContextMenu(e, node.path, true)}
                 >
-                  {renderIndentGuides(node.depth)}
+                  <IndentGuides depth={node.depth} />
                   <button
                     ref={(el) => {
                       if (el) rowRefs.current.set(node.path, el);
@@ -518,7 +504,7 @@ export function FileTreeList(props: FileTreeListProps) {
               onDrop={(e) => void handleDropOnDir(e, resolveDropDestinationDir(node.path, false))}
               onContextMenu={(e) => openContextMenu(e, node.path, false)}
             >
-              {renderIndentGuides(node.depth)}
+              <IndentGuides depth={node.depth} />
               <button
                 ref={(el) => {
                   if (el) rowRefs.current.set(node.path, el);
@@ -534,6 +520,9 @@ export function FileTreeList(props: FileTreeListProps) {
                 className="ce-tree-row-main"
                 style={{ paddingLeft: `${node.depth * 14 + 22}px` }}
                 onFocus={() => setFocusedPath(node.path)}
+                onPointerDown={(e) =>
+                  prefetchOnPrimaryPointerDown(e, node.path, projectId, actions)
+                }
                 onClick={(e) => {
                   setFocusedPath(node.path);
                   if (e.metaKey || e.ctrlKey || e.shiftKey) {
