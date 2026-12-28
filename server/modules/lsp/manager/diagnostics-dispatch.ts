@@ -3,6 +3,7 @@
  * @implementation 负责按单文件或全项目聚合多后端诊断分桶结果、按严重级别过滤与分页截断，以及按需触发 Oxlint 全仓扫描并写入自动去重分桶。
  * @updated 2026-12-28T14:48:00-08:00
  */
+import { AppError } from '#shared/errors.js';
 import type {
   LspDiagnostic,
   LspDiagnosticsListResponse,
@@ -28,7 +29,9 @@ export type LspDiagnosticsDispatcher = Pick<
   | 'scanOxlintWorkspace'
   | 'clearOxlintWorkspace'
   | 'checkVirtualDocumentDiagnostics'
->;
+> & {
+  readonly cancelOxlintScans: (projectId?: string) => void;
+};
 
 export function createLspDiagnosticsDispatcher(
   options: LspManagerOptions,
@@ -36,8 +39,32 @@ export function createLspDiagnosticsDispatcher(
   router: LspWorkspaceRouter,
 ): LspDiagnosticsDispatcher {
   const emitDiagnostics = options.emitDiagnostics ?? (() => undefined);
+  const scanGenerations = new Map<string, number>();
+  const activeScanControllers = new Map<string, AbortController>();
+
+  const bumpScanGeneration = (projectId: string): number => {
+    const next = (scanGenerations.get(projectId) ?? 0) + 1;
+    scanGenerations.set(projectId, next);
+    const prevAc = activeScanControllers.get(projectId);
+    if (prevAc) {
+      activeScanControllers.delete(projectId);
+      prevAc.abort();
+    }
+    return next;
+  };
+
+  const cancelOxlintScans = (projectId?: string): void => {
+    if (projectId !== undefined) {
+      bumpScanGeneration(projectId);
+      return;
+    }
+    for (const pid of new Set([...scanGenerations.keys(), ...activeScanControllers.keys()])) {
+      bumpScanGeneration(pid);
+    }
+  };
 
   return {
+    cancelOxlintScans,
     async getDiagnostics(projectId, query = {}): Promise<LspDiagnosticsListResponse> {
       const projectRoot = pool.requireProjectRoot(projectId);
       const severity = query.severity ?? 'all';
@@ -116,13 +143,35 @@ export function createLspDiagnosticsDispatcher(
 
     async scanOxlintWorkspace(projectId, scanOpts = {}): Promise<LspOxlintScanResponse> {
       const projectRoot = pool.requireProjectRoot(projectId);
-      const scan = await runOxlintWorkspaceScan({
-        projectRoot,
-        ...(options.dataDir ? { dataDir: options.dataDir } : {}),
-        ...(scanOpts.signal ? { signal: scanOpts.signal } : {}),
-      });
+      scanOpts.signal?.throwIfAborted();
 
-      const liveOxlintPaths = pool.diagnosticBuckets.getPathsForServer(
+      const myGeneration = bumpScanGeneration(projectId);
+      const scanAc = new AbortController();
+      activeScanControllers.set(projectId, scanAc);
+      const onCallerAbort = () => scanAc.abort();
+      scanOpts.signal?.addEventListener('abort', onCallerAbort, { once: true });
+
+      const oxlintSettings = options.getServerSettings?.(projectId, OXLINT_LIVE_SERVER_ID);
+      let scan;
+      try {
+        scan = await runOxlintWorkspaceScan({
+          projectRoot,
+          ...(options.dataDir ? { dataDir: options.dataDir } : {}),
+          ...(oxlintSettings ? { settings: oxlintSettings } : {}),
+          signal: scanAc.signal,
+        });
+      } finally {
+        scanOpts.signal?.removeEventListener('abort', onCallerAbort);
+        if (activeScanControllers.get(projectId) === scanAc) {
+          activeScanControllers.delete(projectId);
+        }
+      }
+
+      if (scanGenerations.get(projectId) !== myGeneration || scanAc.signal.aborted) {
+        throw new AppError('ABORTED', 'Oxlint 全仓扫描已取消。', 499);
+      }
+
+      const liveOxlintPaths = pool.diagnosticBuckets.getLiveOwnedPaths(
         projectId,
         OXLINT_LIVE_SERVER_ID,
       );
@@ -149,6 +198,7 @@ export function createLspDiagnosticsDispatcher(
 
     clearOxlintWorkspace(projectId): LspOxlintClearResponse {
       pool.requireProjectRoot(projectId);
+      bumpScanGeneration(projectId);
       const events = pool.diagnosticBuckets.clearServer(projectId, OXLINT_WORKSPACE_BUCKET_ID);
       for (const event of events) {
         emitDiagnostics(event);

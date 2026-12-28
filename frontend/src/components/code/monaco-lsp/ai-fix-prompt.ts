@@ -55,8 +55,9 @@ export function buildDiagnosticAiFixPrompt(input: DiagnosticAiFixPromptInput): s
 
   const isZh = locale === 'zh';
 
-  if (diagnostics.length === 1) {
-    const diag = diagnostics[0]!;
+  const firstDiag = diagnostics[0];
+  if (diagnostics.length === 1 && firstDiag) {
+    const diag = firstDiag;
     const loc = `${diag.path}:${diag.line}:${diag.column}`;
     const meta = formatRuleMeta(diag);
     const snippet = extractSurroundingCodeSnippet(fileContentByPath?.get(diag.path), diag.line);
@@ -118,4 +119,38 @@ export function buildDiagnosticAiFixPrompt(input: DiagnosticAiFixPromptInput): s
     : `\nConstraints: Fix the root causes cleanly following \`.oxlintrc.json\` and project conventions. Apply minimal safe edits directly and do NOT bypass with \`// oxlint-disable\` or \`// eslint-disable\` comments.`;
 
   return [header, ...lines, footer].join('\n');
+}
+
+export interface HoverSendToAiLinkInput {
+  readonly commandId: string;
+  readonly projectId: string;
+  readonly filePath: string;
+  readonly modelUri: string;
+  readonly line: number;
+  readonly column: number;
+  readonly locale: 'zh' | 'en';
+}
+
+export function buildHoverSendToAiMarkdown(input: HoverSendToAiLinkInput): {
+  readonly value: string;
+  readonly isTrusted: { readonly enabledCommands: readonly string[] };
+} {
+  const label = input.locale === 'zh' ? '✨ 直接发给 AI 修复' : '✨ Send to AI to fix';
+  const args = encodeURIComponent(
+    JSON.stringify([
+      {
+        projectId: input.projectId,
+        filePath: input.filePath,
+        modelUri: input.modelUri,
+        line: input.line,
+        column: input.column,
+      },
+    ]),
+  )
+    .replace(/\(/gu, '%28')
+    .replace(/\)/gu, '%29');
+  return {
+    value: `[${label}](command:${input.commandId}?${args})`,
+    isTrusted: { enabledCommands: [input.commandId] },
+  };
 }

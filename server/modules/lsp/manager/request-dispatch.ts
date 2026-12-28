@@ -39,16 +39,29 @@ export type LspRequestDispatcher = Pick<
   | 'formatDocument'
 >;
 
+export interface LspRequestDispatcherBundle {
+  readonly dispatcher: LspRequestDispatcher;
+  readonly cancelOxlintScans: (projectId?: string) => void;
+}
+
 export function createLspRequestDispatcher(
   options: LspManagerOptions,
   pool: LspProcessLifecyclePool,
   router: LspWorkspaceRouter,
   progress: LspProgressTracker,
-): LspRequestDispatcher {
+): LspRequestDispatcherBundle {
+  const { cancelOxlintScans, ...diagnosticsDispatcher } = createLspDiagnosticsDispatcher(
+    options,
+    pool,
+    router,
+  );
   return {
-    ...createLspDiagnosticsDispatcher(options, pool, router),
-    ...createLspNavigationDispatcher(pool, router, progress),
-    ...createLspCompletionDispatcher(options, pool, router),
-    ...createLspEditingDispatcher(pool, router),
+    cancelOxlintScans,
+    dispatcher: {
+      ...diagnosticsDispatcher,
+      ...createLspNavigationDispatcher(pool, router, progress),
+      ...createLspCompletionDispatcher(options, pool, router),
+      ...createLspEditingDispatcher(pool, router),
+    },
   };
 }

@@ -43,6 +43,7 @@ import {
   syncLspCompletionTriggerCharacters,
 } from './completion-hover';
 import {
+  collectOverlappingMarkerDiagnostics,
   mapLspDiagnosticsToMarkers,
   registerCodeActionProvider,
   SEND_DIAGNOSTIC_TO_AI_COMMAND_ID,
@@ -167,25 +168,43 @@ export function ensureMonacoLspProviders(monaco: typeof Monaco): void {
       async (_accessor, payloadArg: unknown) => {
         if (!payloadArg || typeof payloadArg !== 'object') return;
         const payload = payloadArg as Partial<SendDiagnosticToAiPayload>;
-        if (
-          !payload.filePath ||
-          !Array.isArray(payload.diagnostics) ||
-          payload.diagnostics.length === 0
-        ) {
-          return;
-        }
+        if (!payload.filePath) return;
         const openModels =
           typeof monaco.editor.getModels === 'function' ? monaco.editor.getModels() : [];
         const targetModel = payload.modelUri
           ? openModels.find((m) => !m.isDisposed() && m.uri.toString() === payload.modelUri)
           : undefined;
+        let diagnostics =
+          Array.isArray(payload.diagnostics) && payload.diagnostics.length > 0
+            ? payload.diagnostics
+            : [];
+        if (
+          diagnostics.length === 0 &&
+          targetModel &&
+          !targetModel.isDisposed() &&
+          typeof payload.line === 'number' &&
+          typeof payload.column === 'number'
+        ) {
+          diagnostics = collectOverlappingMarkerDiagnostics(
+            monaco,
+            targetModel,
+            {
+              startLineNumber: payload.line,
+              startColumn: payload.column,
+              endLineNumber: payload.line,
+              endColumn: payload.column,
+            },
+            payload.filePath,
+          );
+        }
+        if (diagnostics.length === 0) return;
         const fileContentByPath = new Map<string, string>();
         if (targetModel && !targetModel.isDisposed()) {
           fileContentByPath.set(payload.filePath, targetModel.getValue());
         }
         const isZh = uiI18n.resolvedLanguage?.toLowerCase().startsWith('zh') ?? false;
         const prompt = buildDiagnosticAiFixPrompt({
-          diagnostics: payload.diagnostics,
+          diagnostics,
           fileContentByPath,
           locale: isZh ? 'zh' : 'en',
         });

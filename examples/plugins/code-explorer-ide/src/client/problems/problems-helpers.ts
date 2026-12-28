@@ -56,7 +56,7 @@ export function filterDiagnostics(
   });
 }
 
-function splitDirAndName(filePath: string): { readonly dir: string; readonly name: string } {
+export function splitDirAndName(filePath: string): { readonly dir: string; readonly name: string } {
   const normalized = filePath.replace(/\\/gu, '/');
   const slashIdx = normalized.lastIndexOf('/');
   if (slashIdx < 0) return { dir: '', name: normalized };
@@ -140,8 +140,9 @@ export function buildProblemsAiFixPrompt(
   if (diagnostics.length === 0) return '';
   const isZh = locale === 'zh';
 
-  if (diagnostics.length === 1) {
-    const diag = diagnostics[0]!;
+  const firstDiag = diagnostics[0];
+  if (diagnostics.length === 1 && firstDiag) {
+    const diag = firstDiag;
     const loc = `${diag.path}:${diag.line}:${diag.column}`;
     const meta = [diag.source, diag.code !== undefined ? String(diag.code) : '', diag.severity]
       .filter(Boolean)
@@ -198,4 +199,35 @@ export function buildProblemsAiFixPrompt(
     ? `\n要求：请按仓库 \`.oxlintrc.json\` 与既有代码规范根治以上问题，直接应用最小安全改动，禁止使用 \`// oxlint-disable\` 或 \`// eslint-disable\` 注释绕过。`
     : `\nConstraints: Fix the root causes cleanly following \`.oxlintrc.json\` and project conventions. Apply minimal safe edits directly and do NOT bypass with \`// oxlint-disable\` or \`// eslint-disable\` comments.`;
   return [header, ...rows, footer].join('\n');
+}
+
+export function formatDurationMs(ms: number): string {
+  if (ms < 1000) return `${ms}ms`;
+  return `${(ms / 1000).toFixed(1)}s`;
+}
+
+const splitLinesCache = new WeakMap<ReadonlyMap<string, string>, Map<string, readonly string[]>>();
+
+export function extractLineSnippet(
+  tabContentByPath: ReadonlyMap<string, string> | undefined,
+  filePath: string,
+  lineNumber: number,
+): string | null {
+  if (!tabContentByPath || lineNumber < 1) return null;
+  const content = tabContentByPath.get(filePath);
+  if (!content) return null;
+  let perMap = splitLinesCache.get(tabContentByPath);
+  if (!perMap) {
+    perMap = new Map();
+    splitLinesCache.set(tabContentByPath, perMap);
+  }
+  let lines = perMap.get(filePath);
+  if (!lines) {
+    lines = content.split(/\r?\n/);
+    perMap.set(filePath, lines);
+  }
+  const raw = lines[lineNumber - 1];
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  return trimmed.length > 0 ? trimmed.slice(0, 160) : null;
 }

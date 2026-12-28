@@ -20,7 +20,9 @@ export interface SendDiagnosticToAiPayload {
   readonly projectId: string;
   readonly filePath: string;
   readonly modelUri: string;
-  readonly diagnostics: readonly LspDiagnostic[];
+  readonly diagnostics?: readonly LspDiagnostic[];
+  readonly line?: number;
+  readonly column?: number;
 }
 
 function isAtelierLspMarkerOwner(owner?: string): boolean {

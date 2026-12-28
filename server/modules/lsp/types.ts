@@ -109,6 +109,10 @@ export interface LspManagerOptions {
   readonly slowQueryProgressDelayMs?: number;
   readonly onServerStateChange?: (event: LspServerStateChangeEvent) => void;
   readonly isServerEnabled?: (projectId: string, serverId: string) => boolean;
+  readonly getServerSettings?: (
+    projectId: string,
+    serverId: string,
+  ) => Readonly<Record<string, unknown>> | undefined;
   readonly getHostExtensions?: (projectId: string, serverId: string) => readonly string[];
   readonly adapters?: readonly LspServerAdapter[];
   readonly idleTimeoutMs?: number;

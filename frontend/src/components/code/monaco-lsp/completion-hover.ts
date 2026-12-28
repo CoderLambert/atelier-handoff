@@ -18,6 +18,7 @@ import {
   resolveLspCompletionItem,
 } from '@/api/lsp';
 import { uiI18n } from '@/i18n';
+import { buildHoverSendToAiMarkdown } from './ai-fix-prompt';
 import {
   collectOverlappingMarkerDiagnostics,
   SEND_DIAGNOSTIC_TO_AI_COMMAND_ID,
@@ -225,21 +226,17 @@ export function registerCompletionAndHoverProviders(monaco: typeof Monaco, lang:
         }
         if (overlappingDiags.length > 0) {
           const isZh = uiI18n.resolvedLanguage?.toLowerCase().startsWith('zh') ?? false;
-          const label = isZh ? '✨ 直接发给 AI 修复' : '✨ Send to AI to fix';
-          const args = encodeURIComponent(
-            JSON.stringify([
-              {
-                projectId: ctx.projectId,
-                filePath: ctx.filePath,
-                modelUri: model.uri.toString(),
-                diagnostics: overlappingDiags,
-              },
-            ]),
+          contents.push(
+            buildHoverSendToAiMarkdown({
+              commandId: SEND_DIAGNOSTIC_TO_AI_COMMAND_ID,
+              projectId: ctx.projectId,
+              filePath: ctx.filePath,
+              modelUri: model.uri.toString(),
+              line: position.lineNumber,
+              column: position.column,
+              locale: isZh ? 'zh' : 'en',
+            }),
           );
-          contents.push({
-            value: `[${label}](command:${SEND_DIAGNOSTIC_TO_AI_COMMAND_ID}?${args})`,
-            isTrusted: true,
-          });
         }
         if (contents.length === 0) return null;
         return {

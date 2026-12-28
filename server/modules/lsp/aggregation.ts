@@ -30,6 +30,8 @@ export interface DiagnosticsBucketStore {
     skipPaths?: ReadonlySet<string>,
   ): readonly LspDiagnosticsEvent[];
   getPathsForServer(projectId: string, serverId: string): ReadonlySet<string>;
+  getLiveOwnedPaths(projectId: string, serverId: string): ReadonlySet<string>;
+  releaseLiveOwner(projectId: string, relPath: string, serverId: string): void;
   clearServer(projectId: string, serverId: string): readonly LspDiagnosticsEvent[];
   clearProject(projectId: string): void;
   getMergedForFile(projectId: string, relPath: string): readonly LspDiagnostic[];
@@ -90,6 +92,8 @@ export function isAstDryRunVirtualPath(relPath: string): boolean {
 export function createDiagnosticsBucketStore(): DiagnosticsBucketStore {
   // projectId -> relPath -> serverId -> LspDiagnostic[]
   const buckets = new Map<string, Map<string, Map<string, readonly LspDiagnostic[]>>>();
+  // projectId -> Set<relPath> actively owned by live oxlint LSP (even when fixed to 0 diagnostics)
+  const liveOxlintOwnedPaths = new Map<string, Set<string>>();
 
   const getOrCreateProjectMap = (projectId: string) => {
     let projectMap = buckets.get(projectId);
@@ -112,6 +116,12 @@ export function createDiagnosticsBucketStore(): DiagnosticsBucketStore {
       // even when items is empty (user fixed the last issue in an open file).
       if (serverId === OXLINT_LIVE_SERVER_ID) {
         fileMap.delete(OXLINT_WORKSPACE_BUCKET_ID);
+        let owned = liveOxlintOwnedPaths.get(projectId);
+        if (!owned) {
+          owned = new Set();
+          liveOxlintOwnedPaths.set(projectId, owned);
+        }
+        owned.add(relPath);
       }
       if (items.length === 0) {
         fileMap.delete(serverId);
@@ -197,7 +207,41 @@ export function createDiagnosticsBucketStore(): DiagnosticsBucketStore {
       return paths;
     },
 
+    getLiveOwnedPaths(projectId, serverId) {
+      const paths = new Set<string>();
+      const projectMap = buckets.get(projectId);
+      if (projectMap) {
+        for (const [relPath, fileMap] of projectMap.entries()) {
+          if (fileMap.has(serverId)) {
+            paths.add(relPath);
+          }
+        }
+      }
+      if (serverId === OXLINT_LIVE_SERVER_ID) {
+        const owned = liveOxlintOwnedPaths.get(projectId);
+        if (owned) {
+          for (const relPath of owned) {
+            paths.add(relPath);
+          }
+        }
+      }
+      return paths;
+    },
+
+    releaseLiveOwner(projectId, relPath, serverId) {
+      if (serverId !== OXLINT_LIVE_SERVER_ID) return;
+      const owned = liveOxlintOwnedPaths.get(projectId);
+      if (!owned) return;
+      owned.delete(relPath);
+      if (owned.size === 0) {
+        liveOxlintOwnedPaths.delete(projectId);
+      }
+    },
+
     clearServer(projectId, serverId) {
+      if (serverId === OXLINT_LIVE_SERVER_ID) {
+        liveOxlintOwnedPaths.delete(projectId);
+      }
       const projectMap = buckets.get(projectId);
       if (!projectMap) return [];
       const events: LspDiagnosticsEvent[] = [];
@@ -218,6 +262,7 @@ export function createDiagnosticsBucketStore(): DiagnosticsBucketStore {
 
     clearProject(projectId) {
       buckets.delete(projectId);
+      liveOxlintOwnedPaths.delete(projectId);
     },
 
     getMergedForFile(projectId, relPath) {
@@ -236,6 +281,7 @@ export function createDiagnosticsBucketStore(): DiagnosticsBucketStore {
 
     clearAll() {
       buckets.clear();
+      liveOxlintOwnedPaths.clear();
     },
   };
 }

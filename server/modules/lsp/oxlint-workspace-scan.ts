@@ -15,6 +15,7 @@ import { executableExists, findExecutableInDirs } from './probe-helpers.js';
 import { resolveToolchainProbeDirs } from './toolchain-paths.js';
 
 const OXLINT_SCAN_TIMEOUT_MS = 60_000;
+const OXLINT_KILL_GRACE_MS = 3_000;
 const MAX_OXLINT_STDOUT_BYTES = 16 * 1024 * 1024;
 const MAX_OXLINT_STDERR_BYTES = 256 * 1024;
 
@@ -216,6 +217,7 @@ export interface RunOxlintWorkspaceScanOptions {
   readonly settings?: Readonly<Record<string, unknown>>;
   readonly signal?: AbortSignal;
   readonly timeoutMs?: number;
+  readonly maxStdoutBytes?: number;
 }
 
 export async function runOxlintWorkspaceScan(
@@ -223,6 +225,7 @@ export async function runOxlintWorkspaceScan(
 ): Promise<ParsedOxlintScanResult & { readonly durationMs: number }> {
   const { projectRoot, dataDir, settings, signal } = options;
   const timeoutMs = options.timeoutMs ?? OXLINT_SCAN_TIMEOUT_MS;
+  const maxStdoutBytes = options.maxStdoutBytes ?? MAX_OXLINT_STDOUT_BYTES;
   signal?.throwIfAborted();
 
   const binary = await resolveOxlintBinary({ projectRoot, dataDir });
@@ -256,6 +259,33 @@ export async function runOxlintWorkspaceScan(
     const stderrChunks: Buffer[] = [];
     let stderrBytes = 0;
     let settled = false;
+    let killTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const clearKillTimer = () => {
+      if (killTimer) {
+        clearTimeout(killTimer);
+        killTimer = null;
+      }
+    };
+
+    const terminateChild = () => {
+      try {
+        child.kill('SIGTERM');
+      } catch {
+        // Ignore kill error on already exited process.
+      }
+      if (!killTimer) {
+        killTimer = setTimeout(() => {
+          killTimer = null;
+          try {
+            child.kill('SIGKILL');
+          } catch {
+            // Ignore kill error on already exited process.
+          }
+        }, OXLINT_KILL_GRACE_MS);
+        killTimer.unref?.();
+      }
+    };
 
     const cleanup = () => {
       clearTimeout(timer);
@@ -270,20 +300,12 @@ export async function runOxlintWorkspaceScan(
     };
 
     const onAbort = () => {
-      try {
-        child.kill('SIGTERM');
-      } catch {
-        // Ignore kill error on already exited process.
-      }
+      terminateChild();
       fail(new AppError('ABORTED', 'Oxlint 全仓扫描已取消。', 499));
     };
 
     const timer = setTimeout(() => {
-      try {
-        child.kill('SIGTERM');
-      } catch {
-        // Ignore kill error on already exited process.
-      }
+      terminateChild();
       fail(new AppError('TIMEOUT', 'Oxlint 全仓扫描超时。', 504));
     }, timeoutMs);
     timer.unref?.();
@@ -295,10 +317,20 @@ export async function runOxlintWorkspaceScan(
     signal?.addEventListener('abort', onAbort, { once: true });
 
     child.stdout?.on('data', (chunk: Buffer) => {
+      if (settled) return;
       stdoutBytes += chunk.length;
-      if (stdoutBytes <= MAX_OXLINT_STDOUT_BYTES) {
-        stdoutChunks.push(chunk);
+      if (stdoutBytes > maxStdoutBytes) {
+        terminateChild();
+        fail(
+          new AppError(
+            'OXLINT_OUTPUT_TOO_LARGE',
+            `Oxlint 全仓扫描输出超过上限（${Math.round(maxStdoutBytes / (1024 * 1024)) || 1} MiB），请缩小扫描范围或在 .oxlintrc.json 中忽略生成目录。`,
+            413,
+          ),
+        );
+        return;
       }
+      stdoutChunks.push(chunk);
     });
 
     child.stderr?.on('data', (chunk: Buffer) => {
@@ -309,10 +341,12 @@ export async function runOxlintWorkspaceScan(
     });
 
     child.on('error', (err) => {
+      clearKillTimer();
       fail(new AppError('OXLINT_EXEC_ERROR', `启动 Oxlint 全仓扫描失败：${err.message}`, 500));
     });
 
     child.on('close', (code) => {
+      clearKillTimer();
       if (settled) return;
       settled = true;
       cleanup();

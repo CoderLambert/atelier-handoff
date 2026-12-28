@@ -61,6 +61,7 @@ export const ZH_PANELS_MESSAGES = {
   'problems.scopeOpenFilesOnly': '仅已打开文件',
   'problems.scanSummary': '全仓扫描 · {duration} · {files} 文件',
   'problems.scanFailed': '全仓扫描失败：{message}',
+  'problems.clearFailed': '清空全仓结果失败：{message}',
   'problems.sourceAria': '按诊断来源筛选问题',
   'problems.sourceAll': '全部来源',
   'problems.sourceOxlint': 'Oxlint',

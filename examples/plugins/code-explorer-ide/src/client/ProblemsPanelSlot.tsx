@@ -121,12 +121,28 @@ export function ProblemsPanelSlot({ projectId, sdk, actions }: ProblemsPanelSlot
     if (!projectId || scanningWorkspace) return;
     const clearFn = sdk.workbench?.diagnostics?.clearOxlintWorkspace;
     if (!clearFn) return;
-    void clearFn({ projectId }).then((res) => {
-      if (res.ok) {
+    void clearFn({ projectId })
+      .then((res) => {
+        if (!res.ok) {
+          sdk.ui.toast({
+            message: t('problems.clearFailed', { message: res.message || res.reason }),
+            tone: 'warning',
+            durationMs: 3200,
+          });
+          return;
+        }
         setWorkspaceScanMeta(null);
-      }
-    });
-  }, [projectId, scanningWorkspace, sdk]);
+      })
+      .catch((err) => {
+        sdk.ui.toast({
+          message: t('problems.clearFailed', {
+            message: err instanceof Error ? err.message : String(err),
+          }),
+          tone: 'warning',
+          durationMs: 3200,
+        });
+      });
+  }, [projectId, scanningWorkspace, sdk, t]);
 
   const handleSendDiagnosticsToAi = useCallback(
     (items: readonly LspDiagnostic[]) => {
