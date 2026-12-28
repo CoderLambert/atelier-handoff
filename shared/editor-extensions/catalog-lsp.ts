@@ -1,7 +1,7 @@
 /**
  * @file 维护宿主内置 LSP 语言服务扩展目录（单向依赖 shared/editor-extensions/types）。
  * @implementation 声明内置与社区托管 LSP 扩展清单及声明式 launchSpec 启动契约，供服务端 GenericStdioLspAdapter 单源驱动。
- * @updated 2026-12-27T12:22:00-08:00
+ * @updated 2026-12-28T13:54:00-08:00
  */
 import type { EditorExtensionManifest, EditorExtensionSettingField } from './types.js';
 
@@ -691,5 +691,126 @@ export const BUILTIN_LSP_EXTENSIONS: readonly EditorExtensionManifest[] = [
       requireRootMarker: false,
       hookId: 'ast-grep',
     },
+  },
+  {
+    id: 'lsp.oxlint',
+    kind: 'lsp-server',
+    lspServerId: 'oxlint',
+    nameKey: 'editorExtensions.items.oxlint.name',
+    descriptionKey: 'editorExtensions.items.oxlint.description',
+    languages: [
+      'typescript',
+      'typescriptreact',
+      'javascript',
+      'javascriptreact',
+      'vue',
+      'svelte',
+      'astro',
+    ],
+    defaultEnabled: true,
+    installable: true,
+    recommendWhen: {
+      anyFiles: [
+        '.oxlintrc.json',
+        '.oxlintrc.jsonc',
+        'oxlint.config.ts',
+        'oxlint.config.js',
+        'oxlint.config.mjs',
+        'oxlint.config.cjs',
+      ],
+      anyPackageDeps: ['oxlint'],
+    },
+    installHints: {
+      macos: 'npm i -D oxlint',
+      linux: 'npm i -D oxlint',
+      windows: 'npm i -D oxlint',
+    },
+    packageSpec: {
+      packageName: 'oxlint',
+      binName: 'oxlint',
+      defaultEntryRelativePath: 'bin/oxlint',
+      optionalPlatformBindings: {
+        'darwin-arm64': {
+          packageName: '@oxlint/binding-darwin-arm64',
+          targetSubdir: 'node_modules/@oxlint/binding-darwin-arm64',
+        },
+        'darwin-x64': {
+          packageName: '@oxlint/binding-darwin-x64',
+          targetSubdir: 'node_modules/@oxlint/binding-darwin-x64',
+        },
+        'linux-x64-gnu': {
+          packageName: '@oxlint/binding-linux-x64-gnu',
+          targetSubdir: 'node_modules/@oxlint/binding-linux-x64-gnu',
+        },
+        'linux-x64-musl': {
+          packageName: '@oxlint/binding-linux-x64-musl',
+          targetSubdir: 'node_modules/@oxlint/binding-linux-x64-musl',
+        },
+        'linux-arm64-gnu': {
+          packageName: '@oxlint/binding-linux-arm64-gnu',
+          targetSubdir: 'node_modules/@oxlint/binding-linux-arm64-gnu',
+        },
+        'linux-arm64-musl': {
+          packageName: '@oxlint/binding-linux-arm64-musl',
+          targetSubdir: 'node_modules/@oxlint/binding-linux-arm64-musl',
+        },
+        'win32-x64': {
+          packageName: '@oxlint/binding-win32-x64-msvc',
+          targetSubdir: 'node_modules/@oxlint/binding-win32-x64-msvc',
+        },
+        'win32-arm64': {
+          packageName: '@oxlint/binding-win32-arm64-msvc',
+          targetSubdir: 'node_modules/@oxlint/binding-win32-arm64-msvc',
+        },
+      },
+    },
+    launchSpec: {
+      binary: 'oxlint',
+      args: ['--lsp'],
+      rootMarkers: [
+        '.oxlintrc.json',
+        '.oxlintrc.jsonc',
+        'oxlint.config.ts',
+        'oxlint.config.js',
+        'oxlint.config.mjs',
+        'oxlint.config.cjs',
+      ],
+      requireRootMarker: true,
+      probeStrategy: 'node',
+      hookId: 'oxlint',
+    },
+    settingsSchema: [
+      {
+        key: 'run',
+        type: 'enum',
+        labelKey: 'editorExtensions.settings.oxlintRun.label',
+        descriptionKey: 'editorExtensions.settings.oxlintRun.description',
+        defaultValue: 'onType',
+        enumValues: ['onType', 'onSave'],
+      },
+      {
+        key: 'configPath',
+        type: 'string',
+        labelKey: 'editorExtensions.settings.oxlintConfigPath.label',
+        descriptionKey: 'editorExtensions.settings.oxlintConfigPath.description',
+        defaultValue: '',
+      },
+      {
+        key: 'typeAware',
+        type: 'boolean',
+        labelKey: 'editorExtensions.settings.oxlintTypeAware.label',
+        descriptionKey: 'editorExtensions.settings.oxlintTypeAware.description',
+        defaultValue: false,
+      },
+      {
+        key: 'unusedDisableDirectives',
+        type: 'enum',
+        labelKey: 'editorExtensions.settings.oxlintUnusedDisableDirectives.label',
+        descriptionKey: 'editorExtensions.settings.oxlintUnusedDisableDirectives.description',
+        defaultValue: 'allow',
+        enumValues: ['allow', 'warn', 'deny'],
+      },
+      ...REGISTRY_SETTINGS_FIELDS,
+    ],
   },
 ] as const;

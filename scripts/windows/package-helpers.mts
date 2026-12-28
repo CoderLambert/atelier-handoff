@@ -1,7 +1,7 @@
 /**
  * @file 提供 Windows x64 本地打包、PE64 二进制校验、ICO 图标封装与快捷方式脚本纯逻辑。
  * @implementation 统一处理 Windows 运行时依赖与内置 ast-rules 资产清单筛选、完整性校验、PE32+ x64 头校验、PowerShell 单引号与 UTF-16LE 编码脚本及安装路径解析。
- * @updated 2026-12-28T11:32:00-08:00
+ * @updated 2026-12-28T13:54:00-08:00
  */
 import { createHash } from 'node:crypto';
 import { copyFile, lstat, mkdir, readFile, readdir } from 'node:fs/promises';
@@ -76,7 +76,7 @@ const FORBIDDEN_ROOT_DIRECTORIES = new Set([
 const LICENSE_FILE_PATTERN = /^(?:licen[cs]e|copying|notice|copyright)(?:[.-].*)?$/iu;
 const PLAYWRIGHT_NOTICE_PATTERN = /^(?:ThirdPartyNotices\.txt|lib\/[^/]+\.LICENSE)$/u;
 const CONFIG_FILE_PATTERN =
-  /^\.?(?:tsconfig|eslint|prettier|prettierrc|oxfmt|oxfmtrc|rollup|webpack|vite|vitest|jest|gulp|grunt|babel)(?:[.-]|$)/iu;
+  /^\.?(?:tsconfig|eslint|prettier|prettierrc|oxfmt|oxfmtrc|oxlint|oxlintrc|rollup|webpack|vite|vitest|jest|gulp|grunt|babel)(?:[.-]|$)/iu;
 const RELEASE_CODE_EXTENSIONS = new Set(['.js', '.mjs', '.cjs', '.json', '.node', '.wasm']);
 const PTY_EXCLUDED_DIRECTORIES = new Set(['test', 'tests', '__tests__', 'fixtures', 'benchmark']);
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);

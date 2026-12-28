@@ -1,7 +1,7 @@
 /**
  * @file TDD 验证全语言社区成熟 LSP 接入（Python Pyright+Ruff、Go gopls、Rust rust-analyzer、HTML/CSS/JSON、YAML、C/C++ clangd、Java jdtls）与多 LSP 并发 HTTP E2E。
  * @implementation 覆盖 shared/lsp 语言映射、shared/editor-extensions 目录元数据、各语言适配器根探测/命令解析/默认配置，以及 Python 双 LSP（pyright + ruff）并发 HTTP Quick Fix 端到端链路。
- * @updated 2026-12-21T21:55:00-08:00
+ * @updated 2026-12-28T13:57:00-08:00
  */
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -514,17 +514,29 @@ test('security & protocol: Node LSP adapters use resolveWorkspaceNodePackage (ne
     assert.equal(htmlSpawn.command, process.execPath);
     assert.equal(htmlSpawn.args?.[0], htmlJs);
     assert.equal(htmlSpawn.args?.[1], '--stdio');
-    assert.equal(htmlSpawn.initializationOptions?.provideFormatter, true);
+    assert.ok(htmlSpawn.initializationOptions && !Array.isArray(htmlSpawn.initializationOptions));
+    assert.equal(
+      (htmlSpawn.initializationOptions as Readonly<Record<string, unknown>>).provideFormatter,
+      true,
+    );
 
     const cssSpawn = await byId.get('css')?.resolveSpawn(projectDir, projectDir);
     assert(cssSpawn);
     assert.equal(cssSpawn.command, process.execPath);
-    assert.equal(cssSpawn.initializationOptions?.provideFormatter, true);
+    assert.ok(cssSpawn.initializationOptions && !Array.isArray(cssSpawn.initializationOptions));
+    assert.equal(
+      (cssSpawn.initializationOptions as Readonly<Record<string, unknown>>).provideFormatter,
+      true,
+    );
 
     const jsonSpawn = await byId.get('json')?.resolveSpawn(projectDir, projectDir);
     assert(jsonSpawn);
     assert.equal(jsonSpawn.command, process.execPath);
-    assert.equal(jsonSpawn.initializationOptions?.provideFormatter, true);
+    assert.ok(jsonSpawn.initializationOptions && !Array.isArray(jsonSpawn.initializationOptions));
+    assert.equal(
+      (jsonSpawn.initializationOptions as Readonly<Record<string, unknown>>).provideFormatter,
+      true,
+    );
 
     // Untrusted workspace .bin/yaml-language-server must NOT be executed
     const yamlSpawn = await byId.get('yaml')?.resolveSpawn(projectDir, projectDir);

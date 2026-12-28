@@ -1,7 +1,7 @@
 /**
  * @file Rust (rust-analyzer) 特例 Hook：无 Cargo.toml 单文件模式自动注入 detachedFiles。
  * @implementation 仅实现 prepareSpawn 正交钩子，在根目录缺失 Cargo.toml 时向 initializationOptions 与 defaultSettings['rust-analyzer'] 注入 detachedFiles。
- * @updated 2026-12-22T03:58:00-08:00
+ * @updated 2026-12-28T13:54:00-08:00
  */
 import { join } from 'node:path';
 import { fileExists } from '../probe-helpers.js';
@@ -22,7 +22,10 @@ export const rustLspHook: LspAdapterHook = {
     return {
       ...candidateSpec,
       initializationOptions: {
-        ...(candidateSpec.initializationOptions ?? {}),
+        ...(candidateSpec.initializationOptions &&
+        !Array.isArray(candidateSpec.initializationOptions)
+          ? candidateSpec.initializationOptions
+          : {}),
         detachedFiles: [absoluteFilePath],
       },
       defaultSettings: {

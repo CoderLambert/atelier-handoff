@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/code-explorer-ide/src/client/i18n/zh-panels.ts
  * @implementation Code Explorer IDE 中文扩展面板与高级功能文案词典。
- * @updated 2026-12-28T10:52:00-08:00
+ * @updated 2026-12-28T13:54:00-08:00
  */
 
 export const ZH_PANELS_MESSAGES = {
@@ -210,6 +210,18 @@ export const ZH_PANELS_MESSAGES = {
   'editorExtensions.settings.emmetDefaultLang.label': 'HTML 默认语言属性（lang）',
   'editorExtensions.settings.emmetDefaultLang.description':
     '展开 HTML 模板（!）时默认写入的 lang 属性值，例如 en 或 zh-CN。',
+  'editorExtensions.settings.oxlintRun.label': '检查触发时机',
+  'editorExtensions.settings.oxlintRun.description':
+    '选择在输入时实时诊断（onType）或仅在保存文件时触发（onSave）。',
+  'editorExtensions.settings.oxlintConfigPath.label': '配置文件路径',
+  'editorExtensions.settings.oxlintConfigPath.description':
+    '可选，相对于工作区根目录的自定义 .oxlintrc.json 路径（留空则自动就近发现）。',
+  'editorExtensions.settings.oxlintTypeAware.label': '启用类型感知检查（Type-Aware）',
+  'editorExtensions.settings.oxlintTypeAware.description':
+    '在编辑器内开启 Promise 与类型感知规则（需项目已安装 oxlint-tsgolint）。',
+  'editorExtensions.settings.oxlintUnusedDisableDirectives.label': '检查冗余禁用注释',
+  'editorExtensions.settings.oxlintUnusedDisableDirectives.description':
+    '对多余的 // oxlint-disable 注释的处理策略：allow（忽略）、warn（警告）或 deny（报错）。',
   'editorExtensions.settings.tsEngine.label': '语言服务引擎',
   'editorExtensions.settings.tsEngine.description':
     'auto 优先使用托管/工作区 TSServer（完整 VS Code Quick Fix 与重构），未安装时自动回退至内置 TS7 Native。',
@@ -284,6 +296,9 @@ export const ZH_PANELS_MESSAGES = {
   'editorExtensions.items.reactSnippets.name': 'React & TypeScript 代码片段',
   'editorExtensions.items.reactSnippets.description':
     '内置常用 React 组件、Hooks 与 TypeScript 模板片段。',
+  'editorExtensions.items.oxlint.name': 'Oxlint 代码检查 (LSP)',
+  'editorExtensions.items.oxlint.description':
+    '基于 Rust 引擎与常驻 oxlint --lsp 的高速 Linter，提供实时诊断、React/A11y/循环依赖检查与 Quick Fix。',
   'editorExtensions.items.oxfmt.name': 'Oxfmt 代码格式化 (LSP)',
   'editorExtensions.items.oxfmt.description':
     '基于 Rust 引擎与常驻 oxfmt --lsp 的高速 Prettier 兼容格式化器，支持 TS/JS、JSON/JSONC、CSS/SCSS/LESS、HTML、Markdown/MDX、YAML、TOML、GraphQL、Vue、Svelte 与 Astro。',
