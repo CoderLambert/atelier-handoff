@@ -4,6 +4,7 @@
  * @updated 2026-12-26T03:22:00-06:00
  */
 import type * as Monaco from 'monaco-editor';
+import type { PrunedMonaco } from '../monaco/monaco-runtime';
 import {
   getLanguageTriggerCharacters,
   LSP_LANGUAGE_TO_MONACO,
@@ -60,7 +61,7 @@ export function getDefaultCompletionTriggerCharacters(lang: string): readonly st
 }
 
 function registerLanguageCompletionProvider(
-  monaco: typeof Monaco,
+  monaco: PrunedMonaco,
   lang: string,
   triggerCharacters: readonly string[],
 ): void {
@@ -159,7 +160,7 @@ function registerLanguageCompletionProvider(
 }
 
 export function syncLspCompletionTriggerCharacters(
-  monaco: typeof Monaco,
+  monaco: PrunedMonaco,
   status: LspStatusSummary,
 ): void {
   const byLang = new Map<string, Set<string>>();
@@ -191,7 +192,7 @@ function mapMonacoTriggerKind(triggerKind: number): LspCompletionTriggerKind {
   return 1; // Invoked
 }
 
-export function registerCompletionAndHoverProviders(monaco: typeof Monaco, lang: string): void {
+export function registerCompletionAndHoverProviders(monaco: PrunedMonaco, lang: string): void {
   registerLanguageCompletionProvider(monaco, lang, getDefaultCompletionTriggerCharacters(lang));
 
   monaco.languages.registerHoverProvider(lang, {

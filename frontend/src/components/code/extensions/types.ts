@@ -4,10 +4,11 @@
  * @updated 2026-12-21T03:40:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
+import type { PrunedMonaco } from '../monaco/monaco-runtime';
 import type { MonacoModelLspContext } from '../monaco-lsp-bridge';
 
 export interface MonacoExtensionActivationContext {
-  readonly monaco: typeof Monaco;
+  readonly monaco: PrunedMonaco;
   readonly getActiveModelContext: (
     model: Monaco.editor.ITextModel,
   ) => MonacoModelLspContext | undefined;

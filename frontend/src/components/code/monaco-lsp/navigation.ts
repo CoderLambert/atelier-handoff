@@ -4,6 +4,7 @@
  * @updated 2026-12-26T03:22:00-06:00
  */
 import type * as Monaco from 'monaco-editor';
+import type { PrunedMonaco } from '../monaco/monaco-runtime';
 import { hostToastStore } from '@components/ui/toast-store';
 import { buildAtelierModelUri } from '../monaco-uri';
 import type { LspDocumentHighlight, LspDocumentSymbol, LspLocation } from '@shared/lsp';
@@ -75,7 +76,7 @@ export function mapLspDocumentSymbolsToMonaco(
 }
 
 function toMonacoLocations(
-  monaco: typeof Monaco,
+  monaco: PrunedMonaco,
   projectId: string,
   locations: readonly LspLocation[],
 ): Monaco.languages.Location[] {
@@ -100,7 +101,7 @@ function toMonacoLocations(
 }
 
 export function ensureMonacoFormattingProviderForLanguage(
-  monaco: typeof Monaco,
+  monaco: PrunedMonaco,
   lang: string,
 ): void {
   const normalized = lang.trim().toLowerCase();
@@ -195,7 +196,7 @@ export function mapLspDocumentHighlightsToMonaco(
   });
 }
 
-export function registerNavigationAndRenameProviders(monaco: typeof Monaco, lang: string): void {
+export function registerNavigationAndRenameProviders(monaco: PrunedMonaco, lang: string): void {
   {
     const provideLocations = async (
       model: Monaco.editor.ITextModel,

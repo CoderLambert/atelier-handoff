@@ -4,6 +4,7 @@
  * @updated 2026-12-26T03:22:00-06:00
  */
 import type * as Monaco from 'monaco-editor';
+import type { PrunedMonaco } from '../monaco/monaco-runtime';
 import { buildAtelierModelUri } from '../monaco-uri';
 import {
   MONACO_BACKEND_LSP_LANGUAGES,
@@ -53,7 +54,7 @@ import {
   registerNavigationAndRenameProviders,
 } from './navigation';
 
-export function ensureMonacoLspProvidersForLanguage(monaco: typeof Monaco, rawLang: string): void {
+export function ensureMonacoLspProvidersForLanguage(monaco: PrunedMonaco, rawLang: string): void {
   const lang = rawLang.trim().toLowerCase();
   if (!lang || lang === 'plaintext') return;
   let langSet = registeredLspProviderLanguages.get(monaco);
@@ -70,7 +71,7 @@ export function ensureMonacoLspProvidersForLanguage(monaco: typeof Monaco, rawLa
   ensureMonacoFormattingProviderForLanguage(monaco, lang);
 }
 
-export function ensureMonacoLspProviders(monaco: typeof Monaco): void {
+export function ensureMonacoLspProviders(monaco: PrunedMonaco): void {
   if (baseServicesRegistered.has(monaco)) return;
   baseServicesRegistered.add(monaco);
 
@@ -375,7 +376,7 @@ export interface AttachModelLspDeps {
 }
 
 export function attachModelToBackendLsp(
-  monaco: typeof Monaco,
+  monaco: PrunedMonaco,
   model: Monaco.editor.ITextModel,
   ctx: MonacoModelLspContext,
   deps: AttachModelLspDeps = {},

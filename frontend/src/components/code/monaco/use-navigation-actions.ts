@@ -6,6 +6,7 @@
 import { useEffect, type MutableRefObject } from 'react';
 import type { DirectMonacoOnMount as OnMount } from './direct-monaco-editor';
 import type * as Monaco from 'monaco-editor';
+import type { PrunedMonaco } from './monaco-runtime';
 import { getEditorShortcutBinding, type ShortcutPreferences } from '@shared/shortcuts';
 import { shortcutPlatform } from '@features/shortcuts/shortcut-host';
 import { getTranslator } from '@/i18n';
@@ -22,7 +23,7 @@ export interface UseNavigationActionsParams {
   readonly locale: string;
   readonly shortcutPrefs: ShortcutPreferences;
   readonly editorRef: MutableRefObject<Monaco.editor.IStandaloneCodeEditor | null>;
-  readonly monacoRef: MutableRefObject<typeof Monaco | null>;
+  readonly monacoRef: MutableRefObject<PrunedMonaco | null>;
   readonly navActionDisposablesRef: MutableRefObject<Monaco.IDisposable[]>;
   readonly triggerAutoFixAll: (editor: Parameters<OnMount>[0]) => void;
 }

@@ -4,6 +4,7 @@
  * @updated 2026-12-21T10:34:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
+import type { PrunedMonaco } from '../monaco/monaco-runtime';
 import { getLspCompletion, getLspDocumentColors, resolveLspCompletionItem } from '@/api/lsp';
 import type { LspCompletionItem } from '@shared/lsp';
 import {
@@ -214,7 +215,7 @@ const tailwindItemMeta = new WeakMap<
   { readonly item: LspCompletionItem; readonly projectId: string; readonly path: string }
 >();
 
-function getCssDefaults(monaco: typeof Monaco): CssDefaultsLike | null {
+function getCssDefaults(monaco: PrunedMonaco): CssDefaultsLike | null {
   if (!('css' in monaco)) return null;
   const cssNs: unknown = monaco.css;
   if (!cssNs || typeof cssNs !== 'object' || !('cssDefaults' in cssNs)) return null;

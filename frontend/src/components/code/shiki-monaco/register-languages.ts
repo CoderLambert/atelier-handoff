@@ -4,6 +4,7 @@
  * @updated 2026-12-22T18:04:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
+import type { PrunedMonaco } from '../monaco/monaco-runtime';
 import { LANGUAGE_DESCRIPTORS, type LanguageDescriptor } from '@shared/lsp/language-descriptors';
 
 const registeredMonacoInstances = new WeakSet<object>();
@@ -60,7 +61,7 @@ function buildLanguageConfiguration(
   };
 }
 
-export function registerNicheMonacoLanguages(monaco: typeof Monaco): void {
+export function registerNicheMonacoLanguages(monaco: PrunedMonaco): void {
   if (registeredMonacoInstances.has(monaco)) return;
   registeredMonacoInstances.add(monaco);
 

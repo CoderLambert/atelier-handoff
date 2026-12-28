@@ -4,6 +4,7 @@
  * @updated 2026-12-28T10:52:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
+import type { PrunedMonaco } from './monaco/monaco-runtime';
 import type { EditorExtensionsSnapshot } from '@shared/editor-extensions';
 import { resolveExtensionLanguageId } from '@shared/lsp';
 import type { LspFormatResponse } from '@shared/lsp';
@@ -94,7 +95,7 @@ function setBuiltinModeCoordination<T extends FormattingModeConfigLike>(
  * completions, hovers, and symbols whenever the corresponding backend LSP is active.
  */
 export function syncMonacoBuiltinFormattingCoordination(
-  monaco: typeof Monaco,
+  monaco: PrunedMonaco,
   snapshot: EditorExtensionsSnapshot | null,
 ): void {
   const externalLangs = getEnabledFormatterLanguages(snapshot);
