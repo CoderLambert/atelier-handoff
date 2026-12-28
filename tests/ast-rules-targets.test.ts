@@ -1,7 +1,7 @@
 /**
  * @file 验证 shared/ast-rules/targets.ts 零依赖纯数据约束及服务端二进制解析与桌面打包清单的 4 平台一致性。
- * @implementation 覆盖 4 平台目标映射、resolveAstGrepPlatformTarget 边界查询、无 node:/#server/AppError 导入、desktop-ast-grep-release 同步映射与 resolveBundledAstGrepBinary 端到端一致性。
- * @updated 2026-12-28T04:46:00-06:00
+ * @implementation 覆盖 4 平台目标映射、resolveAstGrepPlatformTarget 边界查询、无 node:/#server/#desktop/electron/AppError 导入、desktop-ast-grep-release 同步映射与 resolveBundledAstGrepBinary 端到端一致性。
+ * @updated 2026-12-28T03:07:00-08:00
  */
 import assert from 'node:assert/strict';
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -21,14 +21,16 @@ import { astGrepCliPackage, astGrepNativeTargets } from '../scripts/desktop-ast-
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
+const EXPECTED_TARGET_KEYS: readonly AstGrepPlatformTargetKey[] = [
+  'darwin-arm64',
+  'darwin-x64',
+  'linux-x64',
+  'win32-x64',
+];
+
 test('AST_GREP_PLATFORM_TARGETS declares all 4 platform targets with single ast-grep binary', () => {
   assert.equal(AST_GREP_CLI_PACKAGE, '@ast-grep/cli');
-  assert.deepEqual(Object.keys(AST_GREP_PLATFORM_TARGETS).sort(), [
-    'darwin-arm64',
-    'darwin-x64',
-    'linux-x64',
-    'win32-x64',
-  ]);
+  assert.deepEqual(Object.keys(AST_GREP_PLATFORM_TARGETS).sort(), [...EXPECTED_TARGET_KEYS]);
 
   assert.deepEqual(AST_GREP_PLATFORM_TARGETS['linux-x64'], {
     platform: 'linux',
@@ -56,35 +58,39 @@ test('AST_GREP_PLATFORM_TARGETS declares all 4 platform targets with single ast-
   });
 });
 
-test('resolveAstGrepPlatformTarget resolves supported targets and rejects unsupported or prototype keys', () => {
+test('resolveAstGrepPlatformTarget resolves supported targets and rejects unsupported, mixed-case, empty, or prototype keys', () => {
   for (const target of Object.values(AST_GREP_PLATFORM_TARGETS)) {
     assert.deepEqual(resolveAstGrepPlatformTarget(target.platform, target.arch), target);
   }
 
   assert.equal(resolveAstGrepPlatformTarget('linux', 'arm64'), undefined);
   assert.equal(resolveAstGrepPlatformTarget('freebsd', 'x64'), undefined);
+  assert.equal(resolveAstGrepPlatformTarget('Linux', 'x64'), undefined);
+  assert.equal(resolveAstGrepPlatformTarget('', ''), undefined);
   assert.equal(resolveAstGrepPlatformTarget('__proto__', 'x64'), undefined);
   assert.equal(resolveAstGrepPlatformTarget('constructor', 'toString'), undefined);
+  assert.equal(resolveAstGrepPlatformTarget('hasOwnProperty', 'valueOf'), undefined);
 });
 
-test('shared/ast-rules/targets.ts stays zero-dependency pure data without node:, #server/, or AppError', async () => {
+test('shared/ast-rules/targets.ts stays zero-dependency pure data without node:, #server/, #desktop/, electron, or AppError', async () => {
   const source = await readFile(join(REPO_ROOT, 'shared/ast-rules/targets.ts'), 'utf8');
   assert.doesNotMatch(source, /\bfrom\s+['"][^'"]+['"]/u);
   assert.doesNotMatch(source, /\bimport\s*\(/u);
   assert.doesNotMatch(source, /\brequire\s*\(/u);
   assert.doesNotMatch(source, /\bnode:/u);
   assert.doesNotMatch(source, /#server\//u);
+  assert.doesNotMatch(source, /#desktop\//u);
+  assert.doesNotMatch(source, /\belectron\b/u);
   assert.doesNotMatch(source, /\bAppError\b/u);
 });
 
 test('desktop-ast-grep-release.mts stays in lockstep with shared/ast-rules/targets.ts', () => {
   assert.equal(astGrepCliPackage, AST_GREP_CLI_PACKAGE);
 
-  const sharedKeys = Object.keys(AST_GREP_PLATFORM_TARGETS).sort();
-  const releaseKeys = Object.keys(astGrepNativeTargets).sort();
-  assert.deepEqual(releaseKeys, sharedKeys);
+  assert.deepEqual(Object.keys(astGrepNativeTargets).sort(), [...EXPECTED_TARGET_KEYS]);
+  assert.deepEqual(Object.keys(AST_GREP_PLATFORM_TARGETS).sort(), [...EXPECTED_TARGET_KEYS]);
 
-  for (const key of sharedKeys as AstGrepPlatformTargetKey[]) {
+  for (const key of EXPECTED_TARGET_KEYS) {
     const sharedTarget = AST_GREP_PLATFORM_TARGETS[key];
     const releaseTarget = astGrepNativeTargets[key];
     assert.equal(releaseTarget.name, sharedTarget.packageName);
