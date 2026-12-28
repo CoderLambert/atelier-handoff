@@ -1,7 +1,7 @@
 /**
  * @file 执行桌面原生浏览器的各类工具调用、CDP 挂载、弹窗竞态与导航稳定等待。
  * @implementation 按工具类型分派导航、历史、弹窗决策、快照、截图及键鼠交互，并在操作触发 JS 弹窗时非阻塞回报给 Agent 决策。
- * @updated 2026-12-25T23:58:00-06:00
+ * @updated 2026-12-28T09:05:00Z
  */
 import type { BrowserWindow, WebContents, WebContentsView } from 'electron';
 import { isDesktopBrowserReadOnlyTool, type DesktopBrowserCall } from '#shared/desktop/browser.js';
@@ -206,6 +206,35 @@ async function navigateWithWaitUntil(
   }
 }
 
+async function withAttachedTabView<T>(
+  tab: BrowserToolExecutorDeps['tab'],
+  isVisible: () => boolean,
+  work: () => Promise<T>,
+): Promise<T> {
+  const contentView = tab.owner?.contentView;
+  const canManageView = Boolean(contentView && Array.isArray(contentView.children));
+  const detached = canManageView && !contentView.children.includes(tab.view);
+  if (detached) {
+    const bounds = tab.view.getBounds();
+    if (bounds.width < 1 || bounds.height < 1) {
+      tab.view.setBounds({ x: 0, y: 0, width: 960, height: 640 });
+    }
+    contentView.addChildView(tab.view, 0);
+  }
+  try {
+    return await work();
+  } finally {
+    if (
+      detached &&
+      !isVisible() &&
+      !tab.owner.isDestroyed() &&
+      contentView.children.includes(tab.view)
+    ) {
+      contentView.removeChildView(tab.view);
+    }
+  }
+}
+
 export async function executeBrowserTool(
   deps: BrowserToolExecutorDeps,
 ): Promise<BrowserToolResult> {
@@ -388,15 +417,7 @@ ${formatPendingDialogNotice(dialog, true)}`,
   await ensureCdp(tab, wc, send);
 
   if (request.name === 'browser_take_screenshot') {
-    const detached = !tab.owner.contentView.children.includes(tab.view);
-    if (detached) {
-      const bounds = tab.view.getBounds();
-      if (bounds.width < 1 || bounds.height < 1) {
-        tab.view.setBounds({ x: 0, y: 0, width: 960, height: 640 });
-      }
-      tab.owner.contentView.addChildView(tab.view, 0);
-    }
-    try {
+    return withAttachedTabView(tab, isVisible, async () => {
       try {
         const shot = await executeCdpScreenshot({ send }, { fullPage: request.args.fullPage });
         signal.throwIfAborted();
@@ -409,15 +430,7 @@ ${formatPendingDialogNotice(dialog, true)}`,
         assertOwned();
         return { png: capture.toPNG().toString('base64') };
       }
-    } finally {
-      if (
-        detached &&
-        !isVisible() &&
-        !tab.owner.isDestroyed() &&
-        tab.owner.contentView.children.includes(tab.view)
-      )
-        tab.owner.contentView.removeChildView(tab.view);
-    }
+    });
   }
 
   if (request.name === 'browser_snapshot') {
@@ -442,16 +455,20 @@ ${formatPendingDialogNotice(dialog, true)}`,
   };
 
   if (request.name === 'browser_scroll') {
-    await executeCdpScroll(cdpSession, {
-      direction: request.args.direction,
-      amount: request.args.amount,
-      targetRef: request.args.target ?? request.args.ref,
-    });
+    await withAttachedTabView(tab, isVisible, () =>
+      executeCdpScroll(cdpSession, {
+        direction: request.args.direction,
+        amount: request.args.amount,
+        targetRef: request.args.target ?? request.args.ref,
+      }),
+    );
     assertOwned();
     return withOptionalSnapshot('已滚动页面。', request.args.includeSnapshot);
   }
   if (request.name === 'browser_hover') {
-    await executeCdpHover(cdpSession, request.args.target ?? request.args.ref);
+    await withAttachedTabView(tab, isVisible, () =>
+      executeCdpHover(cdpSession, request.args.target ?? request.args.ref),
+    );
     assertOwned();
     return withOptionalSnapshot('已将指针悬停到目标元素。', request.args.includeSnapshot);
   }
@@ -466,7 +483,7 @@ ${formatPendingDialogNotice(dialog, true)}`,
     return withOptionalSnapshot(waited.text, request.args.includeSnapshot);
   }
 
-  const actionWork = (async (): Promise<string> => {
+  const actionWork = withAttachedTabView(tab, isVisible, async (): Promise<string> => {
     if (request.name === 'browser_type') {
       await executeCdpType(cdpSession, request.args.target ?? request.args.ref, request.args.text, {
         clear: request.args.clear,
@@ -495,7 +512,7 @@ ${formatPendingDialogNotice(dialog, true)}`,
       button: request.args.button,
     });
     return '已点击目标元素。';
-  })();
+  });
 
   const outcome = await raceDialog(actionWork);
   if ('dialog' in outcome) return { text: formatPendingDialogNotice(outcome.dialog, true) };

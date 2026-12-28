@@ -1,7 +1,7 @@
 /**
  * @file 验证原生浏览器按 tabId 隔离控制锁、后台离屏非零视口与不抢焦点建标签行为。
  * @implementation 通过向 createBrowserControllerCore 注入轻量桌面运行时替身，端到端覆盖单标签接管、并发后台工具执行、仅中止目标标签操作、下载链接标题按 tabId 判定、向后兼容缺省 tabId、初始离屏尺寸与关闭清理。
- * @updated 2026-12-23T00:00:00+08:00
+ * @updated 2026-12-28T09:05:00Z
  */
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
@@ -265,6 +265,7 @@ function createFakeDesktopHarness() {
     states,
     lastState,
     viewRecords,
+    children,
     resolveDownloadOrigin: (contents: unknown, url: string) =>
       resolveDownloadOrigin?.(contents, url),
   };
@@ -565,6 +566,157 @@ describe('createBrowserControllerCore tabId-scoped control lock & offscreen boun
 
       await harness.command({ projectId, action: 'close-tab', tabId });
       assert.equal(harness.controller.blocksDevelopmentRestart(), false);
+    } finally {
+      harness.unbind();
+      harness.controller.reset();
+    }
+  });
+
+  test('browser_click and browser_type temporarily attach detached background tab view with non-zero bounds', async () => {
+    const harness = createFakeDesktopHarness();
+    try {
+      await harness.controller.runTool({
+        type: 'desktop-browser-call',
+        protocolVersion: desktopBrowserProtocolVersion,
+        id: '00000000-0000-4000-8000-000000000501',
+        projectId,
+        runId,
+        name: 'browser_open_tab',
+        args: { url: 'https://example.test/a', activate: true },
+      });
+      await harness.controller.runTool({
+        type: 'desktop-browser-call',
+        protocolVersion: desktopBrowserProtocolVersion,
+        id: '00000000-0000-4000-8000-000000000502',
+        projectId,
+        runId,
+        name: 'browser_open_tab',
+        args: { url: 'https://example.test/b', activate: false },
+      });
+
+      const tabB = harness.lastState().tabs[1]?.id;
+      assert.ok(tabB);
+      const recordB = harness.viewRecords[1];
+      assert.ok(recordB);
+      assert.equal(harness.children.length, 0);
+
+      let attachedDuringClick = false;
+      let widthDuringClick = 0;
+      let attachedDuringType = false;
+      let widthDuringType = 0;
+
+      recordB.onCdpSend = async (method) => {
+        if (method === 'Accessibility.getFullAXTree') {
+          return {
+            nodes: [
+              {
+                nodeId: 'n1',
+                role: { value: 'button' },
+                name: { value: '任务' },
+                backendDOMNodeId: 21,
+              },
+              {
+                nodeId: 'n2',
+                role: { value: 'textbox' },
+                name: { value: '输入提示词' },
+                properties: [{ name: 'editable', value: { value: 'plaintext' } }],
+                backendDOMNodeId: 22,
+              },
+            ],
+          };
+        }
+        if (method === 'Page.getLayoutMetrics') {
+          return {
+            cssVisualViewport: { pageY: 0, clientWidth: 960, clientHeight: 640 },
+            cssContentSize: { height: 640 },
+          };
+        }
+        if (method === 'DOM.resolveNode') {
+          return { object: { objectId: 'obj-1' } };
+        }
+        if (method === 'DOM.getContentQuads') {
+          return { quads: [[100, 100, 180, 100, 180, 132, 100, 132]] };
+        }
+        if (method === 'Runtime.callFunctionOn') {
+          return { result: { value: { ok: true } } };
+        }
+        if (method === 'Input.dispatchMouseEvent') {
+          attachedDuringClick = harness.children.length > 0;
+          widthDuringClick = recordB.bounds[recordB.bounds.length - 1]?.width ?? 0;
+          return {};
+        }
+        if (method === 'Input.insertText') {
+          attachedDuringType = harness.children.length > 0;
+          widthDuringType = recordB.bounds[recordB.bounds.length - 1]?.width ?? 0;
+          return {};
+        }
+        return {};
+      };
+
+      const snap = await harness.controller.runTool({
+        type: 'desktop-browser-call',
+        protocolVersion: desktopBrowserProtocolVersion,
+        id: '00000000-0000-4000-8000-000000000503',
+        projectId,
+        runId,
+        tabId: tabB,
+        name: 'browser_snapshot',
+        args: {},
+      });
+      const btnRef = /button "任务" \[ref=(r\d+-\d+)\]/.exec(snap.text ?? '')?.[1];
+      const boxRef = /textbox "输入提示词" \[ref=(r\d+-\d+)\]/.exec(snap.text ?? '')?.[1];
+      assert.ok(btnRef);
+      assert.ok(boxRef);
+
+      await harness.controller.runTool({
+        type: 'desktop-browser-call',
+        protocolVersion: desktopBrowserProtocolVersion,
+        id: '00000000-0000-4000-8000-000000000504',
+        projectId,
+        runId,
+        tabId: tabB,
+        name: 'browser_click',
+        args: { target: btnRef },
+      });
+      assert.equal(
+        attachedDuringClick,
+        true,
+        'detached tab view must be attached during browser_click',
+      );
+      assert.ok(
+        widthDuringClick >= 1,
+        'detached tab view must have non-zero width during browser_click',
+      );
+      assert.equal(
+        harness.children.length,
+        0,
+        'detached tab view must be removed after browser_click',
+      );
+
+      await harness.controller.runTool({
+        type: 'desktop-browser-call',
+        protocolVersion: desktopBrowserProtocolVersion,
+        id: '00000000-0000-4000-8000-000000000505',
+        projectId,
+        runId,
+        tabId: tabB,
+        name: 'browser_type',
+        args: { target: boxRef, text: 't02 prompt', clear: true },
+      });
+      assert.equal(
+        attachedDuringType,
+        true,
+        'detached tab view must be attached during browser_type',
+      );
+      assert.ok(
+        widthDuringType >= 1,
+        'detached tab view must have non-zero width during browser_type',
+      );
+      assert.equal(
+        harness.children.length,
+        0,
+        'detached tab view must be removed after browser_type',
+      );
     } finally {
       harness.unbind();
       harness.controller.reset();
