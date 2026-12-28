@@ -182,6 +182,9 @@ export function reconcileDeferredCommandStubs(params: {
         params.registry.registerCommand(plugin.id, {
           id: cmd.id,
           title: cmd.title,
+          titleZh: cmd.titleZh,
+          description: cmd.description,
+          descriptionZh: cmd.descriptionZh,
           shortcut: cmd.shortcut,
           when: cmd.when,
           run: stubRun,

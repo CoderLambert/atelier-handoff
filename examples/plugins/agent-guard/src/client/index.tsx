@@ -453,6 +453,9 @@ export function activate(sdk: AtelierHostSDK): void {
     sdk.ui.registerCommand({
       id: 'open-console',
       title: 'Agent Guard: Open Security & Audit Console',
+      titleZh: '安全守卫：打开安全与审计控制台',
+      description: 'Inspect blocked calls, guard modes, and path policies',
+      descriptionZh: '查看拦截记录、切换守卫模式与管理路径规则',
       run: openAuditConsole,
     }),
   );

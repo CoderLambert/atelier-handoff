@@ -31,6 +31,7 @@ import {
   evaluateQuickActionWhen,
   filterQuickActionGroups,
 } from './registry';
+import { resolvePluginCommandCopy } from './plugin-command-i18n';
 import { formatScheduleRunMeta, formatUpdateAllLocalFeedback } from './use-quick-actions';
 
 const sampleProject = (id: string, name = id): Project => ({
@@ -688,6 +689,90 @@ test('formatUpdateAllLocalFeedback formats up-to-date, updated+confirm, and fail
     {
       kind: 'error',
       text: 'external.updateAllLocalSummary:{"updated":1,"upToDate":0} external.updateAllLocalFailed:{"count":1}',
+    },
+  );
+});
+
+test('resolvePluginCommandCopy localizes plugin command titles and descriptions across zh and en', () => {
+  // Known official plugin without explicit titleZh still localizes cleanly in zh and en
+  assert.deepEqual(
+    resolvePluginCommandCopy(
+      {
+        pluginId: 'community.code-explorer-ide',
+        id: 'open-search',
+        title: 'Code Explorer: Search in Workspace',
+      },
+      'zh-CN',
+    ),
+    {
+      title: '代码工作台：工作区搜索',
+      subtitle: '在当前项目中搜索文本或 AST 结构代码',
+    },
+  );
+  assert.deepEqual(
+    resolvePluginCommandCopy(
+      {
+        pluginId: 'community.code-explorer-ide',
+        id: 'open-search',
+        title: 'Code Explorer: Search in Workspace',
+      },
+      'en',
+    ),
+    {
+      title: 'Code Explorer: Search in Workspace',
+      subtitle: 'Search text or AST patterns across the workspace',
+    },
+  );
+
+  // Explicit titleZh / descriptionZh from a third-party plugin take precedence
+  assert.deepEqual(
+    resolvePluginCommandCopy(
+      {
+        pluginId: 'thirdparty.custom',
+        id: 'run-lint',
+        title: 'Custom: Run Lint',
+        titleZh: '自定义：运行代码检查',
+        description: 'Run custom lint checks',
+        descriptionZh: '执行自定义代码规范检查',
+      },
+      'zh-CN',
+    ),
+    {
+      title: '自定义：运行代码检查',
+      subtitle: '执行自定义代码规范检查',
+    },
+  );
+  assert.deepEqual(
+    resolvePluginCommandCopy(
+      {
+        pluginId: 'thirdparty.custom',
+        id: 'run-lint',
+        title: 'Custom: Run Lint',
+        titleZh: '自定义：运行代码检查',
+        description: 'Run custom lint checks',
+        descriptionZh: '执行自定义代码规范检查',
+      },
+      'en',
+    ),
+    {
+      title: 'Custom: Run Lint',
+      subtitle: 'Run custom lint checks',
+    },
+  );
+
+  // Unknown third-party plugin without description falls back to pluginId
+  assert.deepEqual(
+    resolvePluginCommandCopy(
+      {
+        pluginId: 'thirdparty.minimal',
+        id: 'ping',
+        title: 'Minimal: Ping',
+      },
+      'zh-CN',
+    ),
+    {
+      title: 'Minimal: Ping',
+      subtitle: 'thirdparty.minimal',
     },
   );
 });
