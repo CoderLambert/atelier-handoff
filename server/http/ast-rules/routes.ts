@@ -1,7 +1,7 @@
 /**
  * @file 提供项目 AST 规则目录、本地个人偏好 CRUD、Before/After 造规则预览与工作区结构化搜索替换 HTTP REST 路由。
- * @implementation 保留 GET /api/projects/:id/ast-rules 完全向后兼容，扩展 search/replace POST 端点；统一校验停机状态、项目归属、ruleId、Zod 请求体与断连自动中止。
- * @updated 2026-12-27T20:22:00-08:00
+ * @implementation 保留 GET /api/projects/:id/ast-rules 完全向后兼容，扩展 search/replace POST 端点；统一校验停机状态、项目归属、ruleId、Zod 请求体，并通过局部 withAbortSignal 去重断连自动中止与监听器清理。
+ * @updated 2026-12-28T03:14:00-08:00
  */
 import {
   astReplaceRequestSchema,
@@ -24,6 +24,13 @@ import { body } from '../body.js';
 import { json } from '../response.js';
 import type { RouteHandler } from '../types.js';
 
+export interface AbortableResponse {
+  readonly writableEnded: boolean;
+  readonly destroyed: boolean;
+  on(event: 'close', listener: () => void): unknown;
+  off(event: 'close', listener: () => void): unknown;
+}
+
 export interface AstRulePreferencesStore {
   readonly listByProject: (projectId: string) => AstRulePreference[];
   readonly upsert: (
@@ -38,6 +45,28 @@ export interface AstRulesRoutesDependencies {
   readonly resolveProjectRoot: (projectId: string) => string | null;
   readonly isShuttingDown: () => boolean;
   readonly preferences?: AstRulePreferencesStore;
+}
+
+export async function withAbortSignal<T>(
+  res: AbortableResponse,
+  fn: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+  const controller = new AbortController();
+  const onClose = () => {
+    if (!res.writableEnded) {
+      controller.abort();
+    }
+  };
+  if (res.destroyed && !res.writableEnded) {
+    controller.abort();
+  } else {
+    res.on('close', onClose);
+  }
+  try {
+    return await fn(controller.signal);
+  } finally {
+    res.off('close', onClose);
+  }
 }
 
 function parseRuleIdOrThrow(rawRuleId: string): string {
@@ -135,17 +164,10 @@ export function createAstRulesRoutes(deps: AstRulesRoutesDependencies): RouteHan
       const projectRoot = assertActiveProject('服务正在关闭，暂不允许执行 AST 规则预览。');
       const rawBody = await body(req);
       const request = astRulePreviewRequestSchema.parse(rawBody);
-      const controller = new AbortController();
-      const onClose = () => {
-        if (!res.writableEnded) controller.abort();
-      };
-      res.on('close', onClose);
-      try {
-        const payload = await previewAstRule({ projectRoot, request, signal: controller.signal });
+      return withAbortSignal(res, async (signal) => {
+        const payload = await previewAstRule({ projectRoot, request, signal });
         return json(res, payload);
-      } finally {
-        res.off('close', onClose);
-      }
+      });
     }
 
     // POST /api/projects/:id/ast-rules/search
@@ -153,21 +175,10 @@ export function createAstRulesRoutes(deps: AstRulesRoutesDependencies): RouteHan
       const projectRoot = assertActiveProject('服务正在关闭，暂不允许执行 AST 结构化搜索。');
       const rawBody = await body(req);
       const request = astSearchRequestSchema.parse(rawBody);
-      const controller = new AbortController();
-      const onClose = () => {
-        if (!res.writableEnded) controller.abort();
-      };
-      res.on('close', onClose);
-      try {
-        const payload = await searchAstWorkspace({
-          projectRoot,
-          request,
-          signal: controller.signal,
-        });
+      return withAbortSignal(res, async (signal) => {
+        const payload = await searchAstWorkspace({ projectRoot, request, signal });
         return json(res, payload);
-      } finally {
-        res.off('close', onClose);
-      }
+      });
     }
 
     // POST /api/projects/:id/ast-rules/replace
@@ -175,21 +186,10 @@ export function createAstRulesRoutes(deps: AstRulesRoutesDependencies): RouteHan
       const projectRoot = assertActiveProject('服务正在关闭，暂不允许执行 AST 结构化替换。');
       const rawBody = await body(req);
       const request = astReplaceRequestSchema.parse(rawBody);
-      const controller = new AbortController();
-      const onClose = () => {
-        if (!res.writableEnded) controller.abort();
-      };
-      res.on('close', onClose);
-      try {
-        const payload = await replaceAstWorkspace({
-          projectRoot,
-          request,
-          signal: controller.signal,
-        });
+      return withAbortSignal(res, async (signal) => {
+        const payload = await replaceAstWorkspace({ projectRoot, request, signal });
         return json(res, payload);
-      } finally {
-        res.off('close', onClose);
-      }
+      });
     }
 
     return false;

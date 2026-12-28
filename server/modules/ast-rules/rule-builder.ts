@@ -1,9 +1,8 @@
 /**
  * @file 基于 Before/After 示例生成 ast-grep YAML 规则并在隔离临时目录中执行单测与全仓 Blast Radius 预扫描。
- * @implementation 使用 yaml 包生成与校验规则 YAML，通过内置 ast-grep 二进制在 os.tmpdir() 下运行 test 与 scan --json=compact，确保绝不修改目标项目目录。
- * @updated 2026-12-27T13:07:00-08:00
+ * @implementation 使用 yaml 包生成与校验规则 YAML，通过统一子进程执行器 execAstGrepProcess 与内置 ast-grep 二进制在 os.tmpdir() 下运行 test 与 scan --json=compact，确保绝不修改目标项目目录。
+ * @updated 2026-12-28T03:14:00-08:00
  */
-import { spawn } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative } from 'node:path';
@@ -21,6 +20,7 @@ import {
 } from '#shared/ast-rules/index.js';
 import { AppError } from '#shared/errors.js';
 import { resolveBundledAstGrepBinary } from './binary.js';
+import { execAstGrepProcess } from './process.js';
 
 const PREVIEW_COMMAND_TIMEOUT_MS = 8_000;
 const MAX_TEST_OUTPUT_CHARS = 4_000;
@@ -110,121 +110,33 @@ export function buildAstRuleYamlFromBeforeAfter(input: AstRulePreviewRequest): s
   return stringify(ruleObject).trimEnd();
 }
 
-function runAstGrepCommand(
+async function runAstGrepCommand(
   binary: string,
   args: readonly string[],
   cwd: string,
   timeoutMs: number,
   signal?: AbortSignal,
 ): Promise<CommandResult> {
-  return new Promise((resolvePromise, rejectPromise) => {
-    if (signal?.aborted) {
-      rejectPromise(new AppError('ABORTED', '规则预览已取消。', 499));
-      return;
-    }
-
-    const child = spawn(binary, [...args], {
+  try {
+    const result = await execAstGrepProcess(binary, args, {
       cwd,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      windowsHide: true,
+      timeoutMs,
+      maxStdoutBytes: MAX_PROCESS_BUFFER_BYTES,
+      maxStderrBytes: MAX_PROCESS_BUFFER_BYTES,
+      abortMessage: '规则预览已取消。',
+      ...(signal ? { signal } : {}),
     });
-
-    const stdoutChunks: Buffer[] = [];
-    const stderrChunks: Buffer[] = [];
-    let stdoutBytes = 0;
-    let stderrBytes = 0;
-    let stdoutTruncated = false;
-    let settled = false;
-    let timedOut = false;
-
-    let killTimer: ReturnType<typeof setTimeout> | null = null;
-    const terminateChild = () => {
-      child.kill('SIGTERM');
-      if (!killTimer) {
-        killTimer = setTimeout(() => {
-          try {
-            child.kill('SIGKILL');
-          } catch {
-            // Child already exited.
-          }
-        }, 1500);
-        killTimer.unref?.();
-      }
+    return {
+      exitCode: result.exitCode ?? 1,
+      stdout: result.stdout,
+      stderr: result.stderr,
+      timedOut: result.timedOut,
+      stdoutTruncated: result.stdoutTruncated,
     };
-
-    const cleanup = () => {
-      clearTimeout(timer);
-      if (killTimer) {
-        clearTimeout(killTimer);
-        killTimer = null;
-      }
-      signal?.removeEventListener('abort', onAbort);
-    };
-
-    const onAbort = () => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      terminateChild();
-      rejectPromise(new AppError('ABORTED', '规则预览已取消。', 499));
-    };
-
-    const timer = setTimeout(() => {
-      if (settled) return;
-      timedOut = true;
-      terminateChild();
-    }, timeoutMs);
-
-    signal?.addEventListener('abort', onAbort, { once: true });
-
-    child.stdout.on('data', (chunk: Buffer) => {
-      if (stdoutBytes >= MAX_PROCESS_BUFFER_BYTES) {
-        stdoutTruncated = true;
-        return;
-      }
-      if (stdoutBytes + chunk.length > MAX_PROCESS_BUFFER_BYTES) {
-        stdoutTruncated = true;
-      }
-      const slice =
-        stdoutBytes + chunk.length > MAX_PROCESS_BUFFER_BYTES
-          ? chunk.subarray(0, MAX_PROCESS_BUFFER_BYTES - stdoutBytes)
-          : chunk;
-      stdoutBytes += slice.length;
-      stdoutChunks.push(slice);
-    });
-
-    child.stderr.on('data', (chunk: Buffer) => {
-      if (stderrBytes >= MAX_PROCESS_BUFFER_BYTES) return;
-      const slice =
-        stderrBytes + chunk.length > MAX_PROCESS_BUFFER_BYTES
-          ? chunk.subarray(0, MAX_PROCESS_BUFFER_BYTES - stderrBytes)
-          : chunk;
-      stderrBytes += slice.length;
-      stderrChunks.push(slice);
-    });
-
-    child.on('error', (error) => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      rejectPromise(
-        new AppError('AST_RULES_EXEC_FAILED', '无法执行内置 ast-grep 二进制文件。', 500),
-      );
-    });
-
-    child.on('close', (code) => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      resolvePromise({
-        exitCode: code ?? 1,
-        stdout: Buffer.concat(stdoutChunks).toString('utf8'),
-        stderr: Buffer.concat(stderrChunks).toString('utf8'),
-        timedOut,
-        stdoutTruncated,
-      });
-    });
-  });
+  } catch (error: unknown) {
+    if (error instanceof AppError) throw error;
+    throw new AppError('AST_RULES_EXEC_FAILED', '无法执行内置 ast-grep 二进制文件。', 500);
+  }
 }
 
 function formatRelativeMatchPath(projectRoot: string, rawFile: string): string {

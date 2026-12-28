@@ -1,11 +1,9 @@
 /**
  * @file 提供面向代码工作台的 ast-grep 工作区结构化搜索与安全替换服务。
- * @implementation 复用 resolveBundledAstGrepBinary、toOneBasedLspRange 与路径安全校验，支持组合语言族并行扫描、include/exclude glob 过滤、宽泛模式熔断、真实元变量重写预览、单条乐观锁替换与脏文件跳过保护。
- * @updated 2026-12-27T20:22:00-08:00
+ * @implementation 复用 execAstGrepProcess、resolveBundledAstGrepBinary、toOneBasedLspRange 与共享 HTTP 只读路径校验，支持组合语言族并行扫描、include/exclude glob 过滤、宽泛模式熔断、真实元变量重写预览、单条乐观锁替换与脏文件跳过保护。
+ * @updated 2026-12-28T03:14:00-08:00
  */
-import { spawn } from 'node:child_process';
-import { lstat, readFile, realpath, writeFile } from 'node:fs/promises';
-import { isAbsolute, resolve } from 'node:path';
+import { readFile, realpath, writeFile } from 'node:fs/promises';
 import { z } from 'zod';
 import {
   DEFAULT_AST_SEARCH_MAX_MATCHES,
@@ -20,10 +18,13 @@ import {
   type AstSearchResponse,
 } from '#shared/ast-rules/index.js';
 import { AppError } from '#shared/errors.js';
-import { sensitiveProjectPath } from '#server/infra/attachments/path-policy.js';
-import { isPathInside } from '#server/infra/platform/path.js';
 import { resolveBundledAstGrepBinary } from './binary.js';
-import { toOneBasedLspRange } from './runner.js';
+import { execAstGrepProcess } from './process.js';
+import {
+  normalizeReadOnlyProjectRelativePath,
+  resolveReadOnlyProjectFile,
+  toOneBasedLspRange,
+} from './runner.js';
 
 const MAX_AST_SEARCH_STDOUT_BYTES = 4 * 1024 * 1024;
 const BARE_METAVAR_RE = /^\s*(?:\$\$\$[A-Z0-9_]*|\$[A-Z0-9_]+|_[A-Z0-9_]*)\s*$/u;
@@ -88,21 +89,6 @@ export function expandAstSearchLanguages(language: AstSearchLanguage): readonly 
   }
 }
 
-function normalizeRelativePath(rawPath: string): string | null {
-  if (!rawPath || rawPath.includes('\0') || rawPath.startsWith('~') || /^[a-zA-Z]:/u.test(rawPath)) {
-    return null;
-  }
-  const normalized = rawPath.replaceAll('\\', '/').replace(/^\.\//u, '');
-  const segments = normalized.split('/').filter(Boolean);
-  if (segments.length === 0 || segments.includes('..') || isAbsolute(normalized)) {
-    return null;
-  }
-  if (sensitiveProjectPath(normalized)) {
-    return null;
-  }
-  return normalized;
-}
-
 function compileGlobList(rawList: string | undefined): readonly RegExp[] {
   if (!rawList || !rawList.trim()) return [];
   const parts = rawList
@@ -114,7 +100,8 @@ function compileGlobList(rawList: string | undefined): readonly RegExp[] {
     const cleaned = raw.replaceAll('\\', '/').replace(/^\.\//u, '');
     let pattern = '';
     for (let i = 0; i < cleaned.length; i += 1) {
-      const ch = cleaned[i]!;
+      const ch = cleaned[i];
+      if (ch === undefined) continue;
       if (ch === '*' && cleaned[i + 1] === '*') {
         if (cleaned[i + 2] === '/') {
           pattern += '(?:.*/)?';
@@ -157,118 +144,6 @@ function matchesGlobFilters(
   return true;
 }
 
-async function resolveSafeTargetFile(
-  realRoot: string,
-  rawPath: string,
-): Promise<{ readonly relativePath: string; readonly absolutePath: string } | null> {
-  const relativePath = normalizeRelativePath(rawPath);
-  if (!relativePath) return null;
-  const candidate = resolve(realRoot, relativePath);
-  if (!isPathInside(realRoot, candidate)) return null;
-  try {
-    const info = await lstat(candidate);
-    if (info.isSymbolicLink() || !info.isFile()) return null;
-    const realTarget = await realpath(candidate);
-    if (!isPathInside(realRoot, realTarget)) return null;
-    return { relativePath, absolutePath: realTarget };
-  } catch {
-    return null;
-  }
-}
-
-interface AstGrepRunResult {
-  readonly stdout: string;
-  readonly stderr: string;
-  readonly timedOut: boolean;
-  readonly stdoutCapped: boolean;
-  readonly exitCode: number | null;
-}
-
-function execAstGrepRun(
-  binaryPath: string,
-  args: readonly string[],
-  options: {
-    readonly cwd: string;
-    readonly timeoutMs: number;
-    readonly signal?: AbortSignal;
-  },
-): Promise<AstGrepRunResult> {
-  return new Promise((resolvePromise, rejectPromise) => {
-    if (options.signal?.aborted) {
-      rejectPromise(new AppError('ABORTED', 'AST search was aborted.', 499));
-      return;
-    }
-
-    const child = spawn(binaryPath, args, {
-      cwd: options.cwd,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      windowsHide: true,
-    });
-
-    const chunks: Buffer[] = [];
-    const errChunks: Buffer[] = [];
-    let totalBytes = 0;
-    let totalErrBytes = 0;
-    let stdoutCapped = false;
-    let timedOut = false;
-    let settled = false;
-
-    const finish = (result: AstGrepRunResult) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      options.signal?.removeEventListener('abort', onAbort);
-      resolvePromise(result);
-    };
-
-    const fail = (err: unknown) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      options.signal?.removeEventListener('abort', onAbort);
-      rejectPromise(err);
-    };
-
-    const onAbort = () => {
-      child.kill('SIGTERM');
-      fail(new AppError('ABORTED', 'AST search was aborted.', 499));
-    };
-
-    options.signal?.addEventListener('abort', onAbort, { once: true });
-
-    const timer = setTimeout(() => {
-      timedOut = true;
-      child.kill('SIGTERM');
-    }, options.timeoutMs);
-
-    child.stdout?.on('data', (chunk: Buffer) => {
-      totalBytes += chunk.length;
-      if (totalBytes <= MAX_AST_SEARCH_STDOUT_BYTES) {
-        chunks.push(chunk);
-      } else if (!stdoutCapped) {
-        stdoutCapped = true;
-        child.kill('SIGTERM');
-      }
-    });
-
-    child.stderr?.on('data', (chunk: Buffer) => {
-      totalErrBytes += chunk.length;
-      if (totalErrBytes <= 32_768) errChunks.push(chunk);
-    });
-
-    child.on('error', (err) => fail(err));
-    child.on('close', (code) => {
-      finish({
-        stdout: Buffer.concat(chunks).toString('utf8'),
-        stderr: Buffer.concat(errChunks).toString('utf8'),
-        timedOut,
-        stdoutCapped,
-        exitCode: code,
-      });
-    });
-  });
-}
-
 function computeLineStarts(content: string): readonly number[] {
   const starts: number[] = [0];
   for (let i = 0; i < content.length; i += 1) {
@@ -286,7 +161,8 @@ function utf16OffsetFromOneBased(
   column: number,
 ): number | null {
   if (line < 1 || column < 1 || line > lineStarts.length) return null;
-  const lineStart = lineStarts[line - 1]!;
+  const lineStart = lineStarts[line - 1];
+  if (lineStart === undefined) return null;
   const offset = lineStart + (column - 1);
   if (offset < 0 || offset > contentLength) return null;
   return offset;
@@ -342,7 +218,7 @@ export async function searchAstWorkspace(
   if (params.targetPaths && params.targetPaths.length > 0) {
     safeTargets = [];
     for (const rawTarget of params.targetPaths) {
-      const resolved = await resolveSafeTargetFile(realRoot, rawTarget);
+      const resolved = await resolveReadOnlyProjectFile(realRoot, rawTarget, { realRoot });
       if (!resolved) {
         throw new AppError('INVALID_INPUT', `文件路径无效或受限：${rawTarget}`, 400);
       }
@@ -358,21 +234,19 @@ export async function searchAstWorkspace(
 
   const runResults = await Promise.all(
     languages.map(async (lang) => {
-      const args = [
-        'run',
-        `--pattern=${request.pattern}`,
-        '--lang',
-        lang,
-        '--json=compact',
-      ];
+      const args = ['run', `--pattern=${request.pattern}`, '--lang', lang, '--json=compact'];
       if (request.rewrite !== undefined) {
         args.push(`--rewrite=${request.rewrite}`);
       }
       args.push('--', ...(safeTargets && safeTargets.length > 0 ? safeTargets : ['.']));
-      const execResult = await execAstGrepRun(binaryPath, args, {
+      const execResult = await execAstGrepProcess(binaryPath, args, {
         cwd: realRoot,
         timeoutMs,
-        signal,
+        maxStdoutBytes: MAX_AST_SEARCH_STDOUT_BYTES,
+        maxStderrBytes: 32_768,
+        killOnStdoutLimit: true,
+        abortMessage: 'AST search was aborted.',
+        ...(signal ? { signal } : {}),
       });
       return { lang, execResult };
     }),
@@ -390,19 +264,20 @@ export async function searchAstWorkspace(
     if (execResult.timedOut) {
       timedOut = true;
     }
-    if (execResult.stdoutCapped) {
+    if (execResult.stdoutTruncated) {
       truncated = true;
       truncatedReason = 'maxMatches';
     }
     const rawStdout = execResult.stdout.trim();
     if (
       !execResult.timedOut &&
-      !execResult.stdoutCapped &&
+      !execResult.stdoutTruncated &&
       execResult.exitCode !== 0 &&
       execResult.exitCode !== 1 &&
       !rawStdout
     ) {
-      const detail = execResult.stderr.trim().split('\n')[0] || 'ast-grep pattern execution failed.';
+      const detail =
+        execResult.stderr.trim().split('\n')[0] || 'ast-grep pattern execution failed.';
       throw new AppError('INVALID_INPUT', detail, 400);
     }
     if (!rawStdout) continue;
@@ -411,12 +286,14 @@ export async function searchAstWorkspace(
     try {
       rawList = sgRunMatchesSchema.parse(JSON.parse(rawStdout));
     } catch {
-      if (execResult.stdoutCapped) {
+      if (execResult.stdoutTruncated) {
         // Recover complete leading JSON objects before the byte cap cut-off.
         const lastObjEnd = rawStdout.lastIndexOf('},');
         if (lastObjEnd > 0) {
           try {
-            rawList = sgRunMatchesSchema.parse(JSON.parse(`${rawStdout.slice(0, lastObjEnd + 1)}]`));
+            rawList = sgRunMatchesSchema.parse(
+              JSON.parse(`${rawStdout.slice(0, lastObjEnd + 1)}]`),
+            );
           } catch {
             continue;
           }
@@ -429,7 +306,7 @@ export async function searchAstWorkspace(
     }
 
     for (const item of rawList) {
-      const safe = await resolveSafeTargetFile(realRoot, item.file);
+      const safe = await resolveReadOnlyProjectFile(realRoot, item.file, { realRoot });
       if (!safe) continue;
       if (!matchesGlobFilters(safe.relativePath, includeRes, excludeRes)) continue;
 
@@ -517,14 +394,19 @@ export async function replaceAstWorkspace(
   // Single-match optimistic concurrency replace
   if (request.singleMatch) {
     const target = request.singleMatch;
-    const safe = await resolveSafeTargetFile(realRoot, target.path);
+    const safe = await resolveReadOnlyProjectFile(realRoot, target.path, { realRoot });
     if (!safe) {
       throw new AppError('INVALID_INPUT', `文件路径无效或受限：${target.path}`, 400);
     }
 
     const content = await readFile(safe.absolutePath, 'utf8');
     const lineStarts = computeLineStarts(content);
-    const startOffset = utf16OffsetFromOneBased(lineStarts, content.length, target.line, target.column);
+    const startOffset = utf16OffsetFromOneBased(
+      lineStarts,
+      content.length,
+      target.line,
+      target.column,
+    );
     const endOffset = utf16OffsetFromOneBased(
       lineStarts,
       content.length,
@@ -564,7 +446,11 @@ export async function replaceAstWorkspace(
       },
     });
     if (searchRes.binaryUnavailable) {
-      throw new AppError('AST_RULES_BINARY_UNAVAILABLE', '当前运行环境未检测到 ast-grep 二进制。', 503);
+      throw new AppError(
+        'AST_RULES_BINARY_UNAVAILABLE',
+        '当前运行环境未检测到 ast-grep 二进制。',
+        503,
+      );
     }
     const matched = searchRes.matches.find(
       (m) =>
@@ -601,13 +487,13 @@ export async function replaceAstWorkspace(
   // Batch / per-file replace with skipPaths (dirty tab protection)
   const skipSet = new Set(
     (request.skipPaths ?? [])
-      .map((p) => normalizeRelativePath(p))
+      .map((p) => normalizeReadOnlyProjectRelativePath(p))
       .filter((p): p is string => Boolean(p)),
   );
   const allowedPathSet = request.paths
     ? new Set(
         request.paths.map((p) => {
-          const normalized = normalizeRelativePath(p);
+          const normalized = normalizeReadOnlyProjectRelativePath(p);
           if (!normalized) {
             throw new AppError('INVALID_INPUT', `文件路径无效或受限：${p}`, 400);
           }
@@ -631,7 +517,11 @@ export async function replaceAstWorkspace(
   });
 
   if (searchRes.binaryUnavailable) {
-    throw new AppError('AST_RULES_BINARY_UNAVAILABLE', '当前运行环境未检测到 ast-grep 二进制。', 503);
+    throw new AppError(
+      'AST_RULES_BINARY_UNAVAILABLE',
+      '当前运行环境未检测到 ast-grep 二进制。',
+      503,
+    );
   }
   const grouped = new Map<string, AstSearchMatch[]>();
   const actuallySkipped = new Set<string>();
@@ -650,7 +540,7 @@ export async function replaceAstWorkspace(
   let totalReplacements = 0;
 
   for (const [relPath, fileMatches] of grouped.entries()) {
-    const safe = await resolveSafeTargetFile(realRoot, relPath);
+    const safe = await resolveReadOnlyProjectFile(realRoot, relPath, { realRoot });
     if (!safe) continue;
     const content = await readFile(safe.absolutePath, 'utf8');
     const lineStarts = computeLineStarts(content);
