@@ -1,0 +1,8 @@
+id: repo-no-raw-plugin-fetch-tsx
+valid:
+  - 'export function View() { void client.fetch("/api/items"); return <div />; }'
+  - 'export function View() { return <div>fetch</div>; }'
+invalid:
+  - 'export function View() { void fetch("/api/items"); return <div />; }'
+  - 'export function View() { void window.fetch("/api/items"); return <div />; }'
+  - 'export function View() { const f = globalThis.fetch; return <div>{String(f)}</div>; }'

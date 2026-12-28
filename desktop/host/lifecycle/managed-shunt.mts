@@ -1,7 +1,7 @@
 /**
  * @file 管理 Linux 桌面包所含的 Shunt 进程和持久配置。
  * @implementation 复用持久账户目录，以系统分配的回环端口启动网关，并在工作台退出时关闭所属进程。
- * @updated 2026-11-20T17:30:00+08:00
+ * @updated 2026-12-28T04:50:00-06:00
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
@@ -105,6 +105,7 @@ export class ManagedShunt {
         NO_COLOR: '1',
       },
       stdio: ['ignore', 'ignore', 'pipe'],
+      windowsHide: true,
     });
     const exited = new Promise<void>((resolve) => {
       child.once('close', () => resolve());

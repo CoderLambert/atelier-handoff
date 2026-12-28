@@ -1,0 +1,13 @@
+id: repo-spawn-require-windows-hide
+valid:
+  - 'spawn("git", ["status"], { windowsHide: true });'
+  - 'cp.spawn("git", ["status"], { cwd: dir, windowsHide: true });'
+  - 'spawn("git", ["status"], spawnOpts);'
+  - 'spawn("git", { windowsHide: true });'
+  - 'otherFn("git", ["status"]);'
+invalid:
+  - 'spawn("git", ["status"], { cwd: dir });'
+  - 'cp.spawn("git", ["status"], { stdio: "pipe" });'
+  - 'spawn("git", ["status"]);'
+  - 'spawn("git");'
+  - 'spawn("git", { cwd: dir });'

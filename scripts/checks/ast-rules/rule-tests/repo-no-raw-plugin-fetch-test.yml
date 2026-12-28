@@ -1,0 +1,12 @@
+id: repo-no-raw-plugin-fetch
+valid:
+  - 'const data = await hostApi.request("/api/items");'
+  - 'const res = await client.fetch("/api/items");'
+  - 'const label = "fetch";'
+invalid:
+  - 'fetch("/api/items");'
+  - 'window.fetch("/api/items");'
+  - 'globalThis.fetch("/api/items");'
+  - 'self.fetch("/api/items");'
+  - 'const rawFetch = fetch;'
+  - 'const rawFetch = window.fetch;'

@@ -1,0 +1,81 @@
+id: repo-no-raw-plugin-fetch
+language: typescript
+severity: warning
+message: Avoid raw fetch() in plugin client code; use the host/plugin client helper so X-Atelier-Token and error envelopes are handled consistently.
+files:
+  - 'examples/plugins/*/src/client/**/*.ts'
+ignores:
+  - '**/*.test.*'
+  - '**/*.spec.*'
+  - 'examples/plugins/code-explorer-ide/src/client/runtime/ast-fix-client.ts'
+  - 'examples/plugins/code-explorer-ide/src/client/code-viewer/useActiveTabLoader.ts'
+rule:
+  any:
+    - kind: call_expression
+      has:
+        field: function
+        any:
+          - kind: identifier
+            regex: '^fetch$'
+          - kind: member_expression
+            all:
+              - has:
+                  field: object
+                  regex: '^(?:globalThis|self|window)$'
+              - has:
+                  field: property
+                  regex: '^fetch$'
+    - kind: variable_declarator
+      has:
+        field: value
+        any:
+          - kind: identifier
+            regex: '^fetch$'
+          - kind: member_expression
+            all:
+              - has:
+                  field: object
+                  regex: '^(?:globalThis|self|window)$'
+              - has:
+                  field: property
+                  regex: '^fetch$'
+---
+id: repo-no-raw-plugin-fetch-tsx
+language: tsx
+severity: warning
+message: Avoid raw fetch() in plugin client code; use the host/plugin client helper so X-Atelier-Token and error envelopes are handled consistently.
+files:
+  - 'examples/plugins/*/src/client/**/*.tsx'
+ignores:
+  - '**/*.test.*'
+  - '**/*.spec.*'
+rule:
+  any:
+    - kind: call_expression
+      has:
+        field: function
+        any:
+          - kind: identifier
+            regex: '^fetch$'
+          - kind: member_expression
+            all:
+              - has:
+                  field: object
+                  regex: '^(?:globalThis|self|window)$'
+              - has:
+                  field: property
+                  regex: '^fetch$'
+    - kind: variable_declarator
+      has:
+        field: value
+        any:
+          - kind: identifier
+            regex: '^fetch$'
+          - kind: member_expression
+            all:
+              - has:
+                  field: object
+                  regex: '^(?:globalThis|self|window)$'
+              - has:
+                  field: property
+                  regex: '^fetch$'
