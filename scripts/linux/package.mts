@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * @file 构建 Linux x64 应用发布包。
- * @implementation 构建桌面与运行时，校验钥匙环和其他原生绑定、迁移、依赖许可证与发行工件完整性。
- * @updated 2026-12-27T08:58:00-08:00
+ * @implementation 构建桌面与运行时，校验钥匙环和其他原生绑定、迁移、内置 ast-rules 资产、依赖许可证与发行工件完整性。
+ * @updated 2026-12-28T03:26:00-06:00
  */
 // Linux x64/glibc only: build the production frontend, then run with tsx.
 // Uses installed runtimes; no dependency installs, root, or git.
@@ -301,6 +301,143 @@ async function exists(path: string): Promise<boolean> {
     throw error;
   }
 }
+export const LINUX_AST_RULES_ASSET_DIR = 'server/assets/ast-rules';
+const AST_RULES_YAML_PATTERN = /\.ya?ml$/iu;
+
+export async function selectLinuxRuntimeAstRulesFiles(sourceRoot: string): Promise<string[]> {
+  const baseDir = join(sourceRoot, LINUX_AST_RULES_ASSET_DIR);
+  const baseInfo = await lstat(baseDir).catch(() => null);
+  if (!baseInfo) {
+    throw new Error(`Linux runtime ast-rules directory is missing: ${LINUX_AST_RULES_ASSET_DIR}`);
+  }
+  if (baseInfo.isSymbolicLink()) {
+    throw new Error(
+      `Linux runtime ast-rules directory cannot be a symlink: ${LINUX_AST_RULES_ASSET_DIR}`,
+    );
+  }
+  if (!baseInfo.isDirectory()) {
+    throw new Error(
+      `Linux runtime ast-rules path is not a directory: ${LINUX_AST_RULES_ASSET_DIR}`,
+    );
+  }
+
+  const selected: string[] = [];
+  let sgconfigSize = 0;
+
+  async function walk(relPrefix: string): Promise<void> {
+    const currentDir = join(sourceRoot, relPrefix);
+    for (const entry of await readdir(currentDir, { withFileTypes: true })) {
+      const relPath = `${relPrefix}/${entry.name}`;
+      if (entry.isSymbolicLink()) {
+        throw new Error(`Linux runtime ast-rules contains unexpected symlink: ${relPath}`);
+      }
+      if (entry.name.startsWith('.')) {
+        continue;
+      }
+      if (entry.isDirectory()) {
+        await walk(relPath);
+      } else if (entry.isFile()) {
+        if (!AST_RULES_YAML_PATTERN.test(entry.name)) {
+          continue;
+        }
+        const fileInfo = await lstat(join(sourceRoot, relPath));
+        if (fileInfo.isSymbolicLink() || !fileInfo.isFile()) {
+          throw new Error(`Linux runtime ast-rules entry must be a regular file: ${relPath}`);
+        }
+        if (fileInfo.size === 0) {
+          throw new Error(`Linux runtime ast-rules YAML file is empty: ${relPath}`);
+        }
+        if (relPath === `${LINUX_AST_RULES_ASSET_DIR}/sgconfig.yml`) {
+          sgconfigSize = fileInfo.size;
+        }
+        selected.push(relPath);
+      } else {
+        throw new Error(`Linux runtime ast-rules contains unexpected entry type: ${relPath}`);
+      }
+    }
+  }
+
+  await walk(LINUX_AST_RULES_ASSET_DIR);
+  const sorted = selected.sort();
+  if (!sorted.includes(`${LINUX_AST_RULES_ASSET_DIR}/sgconfig.yml`) || sgconfigSize === 0) {
+    throw new Error(
+      `Linux runtime ast-rules bundle is missing non-empty ${LINUX_AST_RULES_ASSET_DIR}/sgconfig.yml.`,
+    );
+  }
+  if (
+    !sorted.some(
+      (file) =>
+        file.startsWith(`${LINUX_AST_RULES_ASSET_DIR}/rules/`) && AST_RULES_YAML_PATTERN.test(file),
+    )
+  ) {
+    throw new Error(
+      `Linux runtime ast-rules bundle is missing YAML files under ${LINUX_AST_RULES_ASSET_DIR}/rules/.`,
+    );
+  }
+  if (
+    !sorted.some(
+      (file) =>
+        file.startsWith(`${LINUX_AST_RULES_ASSET_DIR}/rule-tests/`) &&
+        AST_RULES_YAML_PATTERN.test(file),
+    )
+  ) {
+    throw new Error(
+      `Linux runtime ast-rules bundle is missing YAML files under ${LINUX_AST_RULES_ASSET_DIR}/rule-tests/.`,
+    );
+  }
+  return sorted;
+}
+
+export async function assertLinuxBundledAstRulesIntegrity(
+  runtimeDir: string,
+  expectedFiles?: readonly string[],
+): Promise<string[]> {
+  const actualFiles = await selectLinuxRuntimeAstRulesFiles(runtimeDir);
+  if (expectedFiles) {
+    const actualSet = new Set(actualFiles);
+    const expectedSet = new Set(expectedFiles);
+    const missing = expectedFiles.filter((file) => !actualSet.has(file));
+    if (missing.length > 0) {
+      throw new Error(
+        `Linux runtime ast-rules bundle is missing expected files: ${missing.join(', ')}`,
+      );
+    }
+    const extra = actualFiles.filter((file) => !expectedSet.has(file));
+    if (extra.length > 0) {
+      throw new Error(
+        `Linux runtime ast-rules bundle contains unexpected extra files: ${extra.join(', ')}`,
+      );
+    }
+  }
+  return actualFiles;
+}
+
+export async function stageLinuxRuntimeAstRules(
+  sourceRoot: string,
+  runtimeDir: string,
+  copyAsset?: (source: string, destination: string) => Promise<void>,
+): Promise<{ path: string; sha256: string }[]> {
+  const selected = await selectLinuxRuntimeAstRulesFiles(sourceRoot);
+  const staged: { path: string; sha256: string }[] = [];
+  for (const relPath of selected) {
+    const source = join(sourceRoot, relPath);
+    const destination = join(runtimeDir, relPath);
+    if (copyAsset) {
+      await copyAsset(source, destination);
+    } else {
+      await mkdir(dirname(destination), { recursive: true });
+      await copyFile(source, destination);
+      await chmod(destination, 0o644);
+    }
+    staged.push({
+      path: `resources/runtime/${relPath}`,
+      sha256: await hash(destination),
+    });
+  }
+  await assertLinuxBundledAstRulesIntegrity(runtimeDir, selected);
+  return staged;
+}
+
 async function hash(path: string): Promise<string> {
   const digest = createHash('sha256');
   await pipeline(createReadStream(path), digest);
@@ -746,6 +883,9 @@ async function packageRelease(work: string): Promise<string[]> {
     await copy(join(root, path), join(runtime, path));
     migrations.push({ path: `resources/runtime/${path}`, sha256: await hash(join(runtime, path)) });
   }
+  const astRulesAssets = await stageLinuxRuntimeAstRules(root, runtime, (source, destination) =>
+    copy(source, destination, 0o644),
+  );
   await putJson(join(runtime, 'package.json'), {
     name: `${project.name}-runtime`,
     version: project.version,
@@ -1084,6 +1224,10 @@ async function packageRelease(work: string): Promise<string[]> {
     'resources/runtime/server/main.js',
   ])
     run(join(runtime, 'bin/node'), ['--check', join(stage, path)]);
+  await assertLinuxBundledAstRulesIntegrity(
+    runtime,
+    astRulesAssets.map((asset) => asset.path.replace(/^resources\/runtime\//u, '')),
+  );
   const runtimeIdentity = z
     .object({
       node: z.literal(NODE_VERSION),
@@ -1237,6 +1381,7 @@ async function packageRelease(work: string): Promise<string[]> {
     `atelier/${sqliteRelease.nativeBinding.path}`,
     `atelier/${terminalRelease.nativeBinding.path}`,
     ...migrations.map((migration) => `atelier/${migration.path}`),
+    ...astRulesAssets.map((asset) => `atelier/${asset.path}`),
   ])
     if (!portableListing.includes(path)) throw new Error(`Portable archive is missing ${path}`);
   for (const path of [
@@ -1245,6 +1390,7 @@ async function packageRelease(work: string): Promise<string[]> {
     `opt/atelier/${sqliteRelease.nativeBinding.path}`,
     `opt/atelier/${terminalRelease.nativeBinding.path}`,
     ...migrations.map((migration) => `opt/atelier/${migration.path}`),
+    ...astRulesAssets.map((asset) => `opt/atelier/${asset.path}`),
     ...[SHUNT.path, ...shuntLicenseTexts.map((text) => text.path)].map(
       (path) => `opt/atelier/${path}`,
     ),
@@ -1415,7 +1561,9 @@ async function main(): Promise<void> {
     }
   }
 }
-main().catch((error: unknown) => {
-  console.error(error instanceof Error ? (error.stack ?? error.message) : String(error));
-  process.exitCode = 1;
-});
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error: unknown) => {
+    console.error(error instanceof Error ? (error.stack ?? error.message) : String(error));
+    process.exitCode = 1;
+  });
+}
