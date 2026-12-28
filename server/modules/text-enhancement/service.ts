@@ -6,9 +6,12 @@
 import { AppError } from '#shared/errors.js';
 import { textEnhancementResult, type TextEnhancementRequest } from '#shared/text-enhancement.js';
 import type { GatewayService } from '#server/modules/gateway/index.js';
-import { createIdleAbort } from '#server/modules/providers/index.js';
-import { defaultLlmClient, LlmError } from '#server/modules/providers/index.js';
-import { resolveEffectiveModelRoute } from '#server/modules/providers/index.js';
+import {
+  createIdleAbort,
+  defaultLlmClient,
+  LlmError,
+  resolveEffectiveModelRoute,
+} from '#server/modules/providers/index.js';
 
 // 测试接缝：单测可压缩到毫秒级，避免真实等待。空闲阈值依据 Ark 实测健康流最大事件间隔 243ms 设定，余量约 120 倍。
 export const enhancementLimits = {

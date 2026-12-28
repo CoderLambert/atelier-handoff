@@ -6,8 +6,7 @@
 import { desktopBrowserProjectIdSchema } from '#shared/desktop/browser.js';
 import type { PluginPreferences } from '#shared/plugins/index.js';
 import { disposeDesktopBrowser, syncDesktopBrowserPolicy } from '../infra/desktop/browser.js';
-import type { CommitAnalysisSessions } from '#server/modules/git/index.js';
-import type { DevelopmentWorktrees } from '#server/modules/git/index.js';
+import type { CommitAnalysisSessions, DevelopmentWorktrees } from '#server/modules/git/index.js';
 import {
   createExternalPluginInstallerService,
   createExternalPluginWorkerHost,

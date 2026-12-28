@@ -7,10 +7,9 @@ import { AppError, type AppConfig, type Run, type Session } from '#shared/types.
 import { runScopeKey, type RunScope } from '#shared/run/scope.js';
 import { requireConsumerWorkspace } from '#server/infra/store/consumer-scope.js';
 import type { SideChatRecord } from '#shared/sessions/side-chat.js';
-import { resolveEffectiveModelRoute } from '#server/modules/providers/index.js';
+import { resolveEffectiveModelRoute, sideChatRouteKey } from '#server/modules/providers/index.js';
 import type { Store } from '#server/store.js';
 import type { GatewayService } from '#server/modules/gateway/index.js';
-import { sideChatRouteKey } from '#server/modules/providers/index.js';
 import type { SessionMessageInput } from '../message-input.js';
 
 type SideStore = Pick<Store, 'get' | 'sideChats' | 'gitWorktrees' | 'repos'>;

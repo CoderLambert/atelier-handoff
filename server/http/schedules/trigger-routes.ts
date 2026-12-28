@@ -10,8 +10,7 @@ import {
   triggerScheduledTaskBodySchema,
   type TriggerScheduledTaskBody,
 } from '#shared/schedules.js';
-import type { ScheduleScheduler } from '#server/modules/schedules/index.js';
-import type { ScheduleService } from '#server/modules/schedules/index.js';
+import type { ScheduleScheduler, ScheduleService } from '#server/modules/schedules/index.js';
 import { body } from '../body.js';
 import { json } from '../response.js';
 import type { RouteHandler } from '../types.js';

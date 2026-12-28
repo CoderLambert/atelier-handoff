@@ -5,10 +5,15 @@
  */
 
 import { FileCode2, X } from 'lucide-react';
-import type { AiTouchedFileEntry } from '../types';
+import {
+  type AiTouchedFileEntry,
+  basename,
+  fileAccentClass,
+  type CodeExplorerActions,
+  type GitStatusFile,
+} from '../types';
 import { usePluginI18n } from '../i18n';
 import { getParentDir } from '../file-tree-navigation';
-import { basename, fileAccentClass, type CodeExplorerActions, type GitStatusFile } from '../types';
 import { prefetchOnPrimaryPointerDown } from './prefetch-pointer';
 
 export interface PinnedFilesListProps {

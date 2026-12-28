@@ -9,8 +9,8 @@ import {
   type AppConfig,
   type ProviderEndpoint,
 } from '#shared/types.js';
-import { discoverSingleProvider } from '#server/modules/providers/index.js';
 import {
+  discoverSingleProvider,
   resolveGatewayToken,
   resolveModelTarget,
   resolveProviderToken,

@@ -13,8 +13,7 @@ import type { MessageQueue } from '#server/modules/runs/index.js';
 import { publicSession, type SessionForks } from './forks.js';
 import type { Store } from '#server/store.js';
 import type { DevelopmentWorktrees } from '#server/modules/git/index.js';
-import { requireConsumerWorkspace } from '#server/modules/runs/index.js';
-import { assertNativeExecution } from '#server/modules/runs/index.js';
+import { requireConsumerWorkspace, assertNativeExecution } from '#server/modules/runs/index.js';
 import type { TerminalManager } from '#server/modules/terminal/index.js';
 import type { SessionOperations } from './operations.js';
 

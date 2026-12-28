@@ -14,9 +14,13 @@ import {
 import { cn } from '@components/ui/utils';
 import { useUiTranslation } from '@/i18n';
 import { Button } from '@components/ui/button';
-import { ToolDetail } from '@features/inspector';
-import { toolDisplayStatus, toolOutputView } from '@features/inspector';
-import { SubagentProgress, groupRunWork } from '@features/inspector';
+import {
+  ToolDetail,
+  toolDisplayStatus,
+  toolOutputView,
+  SubagentProgress,
+  groupRunWork,
+} from '@features/inspector';
 import {
   parseScheduledTaskFromTool,
   ScheduledRunBanner,

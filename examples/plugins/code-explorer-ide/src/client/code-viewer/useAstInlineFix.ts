@@ -4,8 +4,12 @@
  * @updated 2026-12-27T11:12:00-08:00
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { AtelierHostSDK, AtelierInlineDiffPreview, LspDiagnostic } from '@atelier/plugin-sdk';
-import type { LspTextEdit } from '@atelier/plugin-sdk';
+import type {
+  AtelierHostSDK,
+  AtelierInlineDiffPreview,
+  LspDiagnostic,
+  LspTextEdit,
+} from '@atelier/plugin-sdk';
 import {
   buildInitialInlineDiffPreview,
   buildInlineDiffPreviewFromEvent,

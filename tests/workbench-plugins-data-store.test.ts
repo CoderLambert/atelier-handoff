@@ -16,8 +16,8 @@ import {
   normalizePluginDataProjectSegment,
   resolvePluginDataRoot,
   resolvePluginDataScopeDir,
+  createPluginHostPluginDataAdapter,
 } from '#server/modules/plugins/index.js';
-import { createPluginHostPluginDataAdapter } from '#server/modules/plugins/index.js';
 import { Store } from '../server/store.js';
 
 function createTempDir(prefix: string): string {

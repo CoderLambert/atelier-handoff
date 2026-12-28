@@ -5,7 +5,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import type { Draft, ReasoningEffort } from '#shared/types.js';
+import type { Draft, ReasoningEffort, RunEvent } from '#shared/types.js';
 import {
   channelActivitySchema,
   channelApprovalPreviewSchema,
@@ -34,7 +34,6 @@ import {
   type ScheduledTaskRun,
   type TelegramScheduleAlert,
 } from '#shared/schedules.js';
-import type { RunEvent } from '#shared/types.js';
 import { ChannelRuntimeError } from './runtime-error.mjs';
 import { TelegramServerClient } from './telegram/server-client.mjs';
 

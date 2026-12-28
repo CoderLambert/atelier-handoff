@@ -12,13 +12,12 @@ import type {
   SideChatRecord,
 } from '#shared/sessions/side-chat.js';
 import { AppError, emptyDraft, now, type Session } from '#shared/types.js';
-import { resolveEffectiveModelRoute } from '#server/modules/providers/index.js';
+import { resolveEffectiveModelRoute, sideChatRouteKey } from '#server/modules/providers/index.js';
 import { publicSession } from './forks.js';
 import type { Store } from '#server/store.js';
 import type { GatewayService } from '#server/modules/gateway/index.js';
 import type { DevelopmentWorktrees } from '#server/modules/git/index.js';
 import type { SessionOperations } from './operations.js';
-import { sideChatRouteKey } from '#server/modules/providers/index.js';
 import { emptySideChatSeed, freezeSideChatContext } from './side-question-context.js';
 
 function thread(chat: SideChatRecord, session: Session): SideChatInfo {

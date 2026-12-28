@@ -14,14 +14,12 @@ import type { Project } from '#shared/types.js';
 import {
   prepareCommitPlanDraft,
   type CommitPlanDraftDependencies,
-} from '#server/modules/git/index.js';
-import {
   executeWorktreeCommitPlan,
   previewWorktreeCommitPlan,
   resolveWorktreeCommitPlan,
   type CommitPlanStore,
+  type DevelopmentWorktrees,
 } from '#server/modules/git/index.js';
-import type { DevelopmentWorktrees } from '#server/modules/git/index.js';
 import { body } from '../body.js';
 import { json } from '../response.js';
 import type { RouteRequest } from '../types.js';

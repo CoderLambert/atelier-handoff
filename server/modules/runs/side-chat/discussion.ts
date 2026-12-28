@@ -10,8 +10,8 @@ import { AppError, now, type Run } from '#shared/types.js';
 import {
   openAnthropicBridge,
   type AnthropicBridgeHandle,
+  resolveModelTarget,
 } from '#server/modules/providers/index.js';
-import { resolveModelTarget } from '#server/modules/providers/index.js';
 import { redactSecrets } from '#server/infra/tools/secret-redaction.js';
 import { recentConversationContext } from '#server/infra/agent/session-checkpoint.js';
 import type { Store } from '#server/store.js';

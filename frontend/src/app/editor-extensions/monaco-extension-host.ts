@@ -5,7 +5,10 @@
  */
 import type * as Monaco from 'monaco-editor';
 import type { PrunedMonaco } from '@components/code/monaco/monaco-runtime';
-import type { EditorExtensionsSnapshot } from '@shared/editor-extensions';
+import type {
+  EditorExtensionsSnapshot,
+  ValidatedPluginEditorExtension,
+} from '@shared/editor-extensions';
 import { getModelLspContext } from '@components/code/monaco-lsp-bridge';
 import type {
   MonacoClientExtension,
@@ -20,7 +23,6 @@ import { todoHighlightExtension } from '@components/code/extensions/todo-highlig
 import { jsonSchemasExtension } from '@components/code/extensions/json-schemas';
 import { inlineGitBlameExtension } from '@components/code/extensions/inline-git-blame';
 import { materializeContributedEditorExtension } from '@components/code/extensions/contributed-extensions';
-import type { ValidatedPluginEditorExtension } from '@shared/editor-extensions';
 import { syncMonacoBuiltinFormattingCoordination } from '@components/code/monaco-mode-coordinator';
 import { subscribeEditorExtensionsSnapshot } from './store';
 import { subscribeContributedEditorExtensions } from './contributed-store';

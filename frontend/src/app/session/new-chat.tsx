@@ -7,8 +7,7 @@ import { useCallback, useMemo, useState } from 'react';
 import type { Project } from '@shared/types';
 import type { Snapshot } from '@/api/types';
 import { useWorkspaceCache } from '@/use-query/workspace/use-workspace-cache';
-import { useStartDraftSession } from '@features/chat';
-import { clearStagedAttachments } from '@features/chat';
+import { useStartDraftSession, clearStagedAttachments } from '@features/chat';
 import {
   defaultNewSessionDraft,
   emptyDraft,

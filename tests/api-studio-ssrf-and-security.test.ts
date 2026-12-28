@@ -33,15 +33,8 @@ import {
   parseGraphqlIntrospection,
   redactGraphqlVariablesString,
 } from '../examples/plugins/api-studio/src/shared/graphql.js';
-import { buildEndpointCodeSample } from '../examples/plugins/api-studio/src/shared/exporters.js';
-import { validateWebSocketUrlSafety } from '../examples/plugins/api-studio/src/shared/ssrf.js';
-import { createWsClientManager } from '../examples/plugins/api-studio/src/worker/ws-client.js';
 import {
-  buildSseDiagnosticPrompt,
-  createSseParser,
-} from '../examples/plugins/api-studio/src/shared/sse.js';
-import { createSseClientManager } from '../examples/plugins/api-studio/src/worker/sse-client.js';
-import {
+  buildEndpointCodeSample,
   buildCollectionDownloadFilename,
   buildEndpointAiPrompt,
   buildEnvironmentDownloadFilename,
@@ -59,6 +52,17 @@ import {
   parseSetCookieHeaders,
 } from '../examples/plugins/api-studio/src/shared/exporters.js';
 import {
+  validateWebSocketUrlSafety,
+  isBlockedIpAddress,
+  validateRequestUrlSafety,
+} from '../examples/plugins/api-studio/src/shared/ssrf.js';
+import { createWsClientManager } from '../examples/plugins/api-studio/src/worker/ws-client.js';
+import {
+  buildSseDiagnosticPrompt,
+  createSseParser,
+} from '../examples/plugins/api-studio/src/shared/sse.js';
+import { createSseClientManager } from '../examples/plugins/api-studio/src/worker/sse-client.js';
+import {
   autoImportSpec,
   computeCollectionMergeDiff,
   filterIncomingCollectionByKeys,
@@ -74,12 +78,8 @@ import {
   buildRedactedCurl,
   redactHeadersRecord,
   redactUrl,
+  redactExecutionResponse,
 } from '../examples/plugins/api-studio/src/shared/redaction.js';
-import { redactExecutionResponse } from '../examples/plugins/api-studio/src/shared/redaction.js';
-import {
-  isBlockedIpAddress,
-  validateRequestUrlSafety,
-} from '../examples/plugins/api-studio/src/shared/ssrf.js';
 import { applyPathParamsToUrl } from '../examples/plugins/api-studio/src/shared/template.js';
 import {
   REDACTED_VALUE,

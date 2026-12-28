@@ -23,8 +23,6 @@ import {
   defaultLlmClient,
   LlmError,
   type LlmRequest,
-} from '#server/modules/providers/index.js';
-import {
   resolveMessagesEndpoint,
   resolveModelTarget,
   type ResolvedModelTarget,

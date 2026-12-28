@@ -8,8 +8,7 @@ import { permissionTierToExecutionFields } from '#shared/run/permission-tier.js'
 import type { RunEvent } from '#shared/types.js';
 import { registerSessionScopeProvider } from '#server/infra/store/scope-providers.js';
 import type { DevelopmentWorktrees } from '#server/modules/git/index.js';
-import type { RunControls } from '#server/modules/runs/index.js';
-import type { TicketToolService } from '#server/modules/runs/index.js';
+import type { RunControls, TicketToolService } from '#server/modules/runs/index.js';
 import {
   createTicketDeletionParticipant,
   createTicketService,

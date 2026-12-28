@@ -14,17 +14,18 @@ import {
   SelectValue,
 } from '@components/ui/select';
 import { translateError, useUiTranslation } from '@/i18n';
-import type { GitSessionWorkspace, DevelopmentCreate } from '@shared/git/git-workbench';
-import type { Session } from '@shared/types';
-import type { UseMutationResult } from '@tanstack/react-query';
-import { usePreviewDevelopmentSession } from '@/use-query/git/use-preview-development-session';
-import { useCreateDevelopmentSession } from '@/use-query/git/use-create-development-session';
 import {
+  type GitSessionWorkspace,
+  type DevelopmentCreate,
   developmentPreview,
   type DevelopmentPreview,
   type GitBranch,
   type GitCheckoutMode,
 } from '@shared/git/git-workbench';
+import type { Session } from '@shared/types';
+import type { UseMutationResult } from '@tanstack/react-query';
+import { usePreviewDevelopmentSession } from '@/use-query/git/use-preview-development-session';
+import { useCreateDevelopmentSession } from '@/use-query/git/use-create-development-session';
 import { Input } from '@components/ui/input';
 import { RadioItem } from '@components/ui/radio-group';
 
