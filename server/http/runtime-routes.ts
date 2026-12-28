@@ -172,6 +172,7 @@ export function buildRuntimeRoutes(deps: {
       isHiddenSideChat: (id) => store.sideChats.isHidden(id),
       gitMultiCommitPreferences: store.gitMultiCommitPreferences,
       shortcutPreferences: store.shortcutPreferences,
+      quickActionPreferences: store.quickActionPreferences,
       worktreeRoot: {
         read: () => readWorktreeRootSettings(store),
         save: (raw) => updateWorktreeRootSettings(store, raw),

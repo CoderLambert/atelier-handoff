@@ -67,6 +67,14 @@ export { pluginsActions } from './plugins.js';
 export { scheduleActions } from './schedules.js';
 export { sideChatActions } from './side-chat.js';
 export { terminalActions } from './terminal.js';
+export {
+  quickActionPreferencesSchema,
+  defaultQuickActionPreferences,
+  createDefaultQuickActionPreferences,
+  isQuickActionPreferencesEmpty,
+  reconcileQuickActionPreferences,
+} from './quick-action-preferences.js';
+export type { QuickActionPreferences } from './quick-action-preferences.js';
 
 export const allWorkbenchActions: readonly WorkbenchActionDefinition[] = [
   ...gitActions,

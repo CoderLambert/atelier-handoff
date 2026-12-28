@@ -23,6 +23,7 @@ import { subagentRepository } from './repositories/subagents.js';
 import { workspaceLayoutRepository } from './repositories/workspace-layout.js';
 import { gitMultiCommitPreferencesRepository } from './repositories/git-multi-commit-preferences.js';
 import { shortcutPreferencesRepository } from './repositories/shortcut-preferences.js';
+import { quickActionPreferencesRepository } from './repositories/quick-action-preferences.js';
 import { skillInheritanceRepository } from './repositories/skill-inheritance.js';
 import { skillToolBindingsRepository } from './repositories/skill-tool-bindings.js';
 import { githubPublicAuthRepository } from './repositories/github-public-auth.js';
@@ -234,6 +235,7 @@ export function openWorkbenchDatabase(path: string) {
     workspaceLayout: workspaceLayoutRepository(orm),
     gitMultiCommitPreferences: gitMultiCommitPreferencesRepository(orm),
     shortcutPreferences: shortcutPreferencesRepository(orm),
+    quickActionPreferences: quickActionPreferencesRepository(orm),
     skillInheritance: skillInheritanceRepository(orm),
     skillToolBindings: skillToolBindingsRepository(orm),
     taskPlanning: taskPlanningRepository(orm),
