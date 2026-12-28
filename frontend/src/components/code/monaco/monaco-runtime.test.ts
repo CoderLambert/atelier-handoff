@@ -1,7 +1,7 @@
 /**
- * @file 验证 Monaco 裁剪运行时契约：禁止运行时导入 monaco-editor 全量根入口，确保排除 ts.worker/monaco-lsp-client/diffEditor 且保留核心 IDE 能力与语法高亮。
- * @implementation 扫描 frontend/src 源码与 monaco-runtime.ts 导入清单，防止回归引入 6.9MB ts.worker 或误删核心编辑器功能。
- * @updated 2026-12-28T14:46:00-08:00
+ * @file 验证 Monaco 裁剪运行时契约：禁止运行时导入 monaco-editor 全量根入口、禁止访问已裁剪的 typescript/lsp 命名空间，并确保排除全部 10 项未使用模块且保留核心 IDE 能力。
+ * @implementation 剥离注释后扫描 frontend/src 运行时源码（覆盖多行 import、动态 import()、副作用 import、re-export 与 require）以及 monaco-runtime.ts 的实际导入行。
+ * @updated 2026-12-28T14:52:00-08:00
  */
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -30,42 +30,77 @@ function collectTsFiles(dir: string, out: string[] = []): string[] {
   return out;
 }
 
-test('no frontend runtime source file imports the full monaco-editor root entrypoint', () => {
+function stripComments(source: string): string {
+  return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\])\/\/[^\n]*/g, '$1');
+}
+
+test('no frontend runtime source file imports the full monaco-editor root entrypoint or uses excluded namespaces', () => {
   const files = collectTsFiles(FRONTEND_SRC_DIR);
-  const offenders: string[] = [];
-  const runtimeRootImport = /^\s*import\s+(?!type\b)[^;\n]+\s+from\s+['"]monaco-editor['"]\s*;?/m;
+  const rootImportOffenders: string[] = [];
+  const excludedNamespaceOffenders: string[] = [];
+
+  // Matches static value imports (single/multi-line), side-effect imports, re-exports, dynamic import(), and require()
+  const staticValueImport =
+    /^\s*import\s+(?!type\b)(?:[\s\S]*?\s+from\s+)?['"]monaco-editor['"]\s*$/;
+  const reExportRoot = /^\s*export\s+(?!type\b)[\s\S]*?\s+from\s+['"]monaco-editor['"]\s*$/;
+  const dynamicOrRequire = /\b(?:import|require)\s*\(\s*['"]monaco-editor['"]\s*\)/;
+  const excludedNsAccess = /\bmonaco\s*\.\s*(?:typescript|lsp)\b/;
 
   for (const file of files) {
-    const src = readFileSync(file, 'utf-8');
-    if (runtimeRootImport.test(src)) {
-      offenders.push(file);
+    const code = stripComments(readFileSync(file, 'utf-8'));
+    const statements = code.split(';');
+    const hasRootImport =
+      dynamicOrRequire.test(code) ||
+      statements.some((stmt) => staticValueImport.test(stmt) || reExportRoot.test(stmt));
+    if (hasRootImport) {
+      rootImportOffenders.push(file);
+    }
+    if (excludedNsAccess.test(code)) {
+      excludedNamespaceOffenders.push(file);
     }
   }
 
   assert.deepEqual(
-    offenders,
+    rootImportOffenders,
     [],
-    `Expected zero runtime imports of 'monaco-editor' root entrypoint, found: ${offenders.join(', ')}`,
+    `Expected zero runtime imports of 'monaco-editor' root entrypoint, found: ${rootImportOffenders.join(', ')}`,
+  );
+  assert.deepEqual(
+    excludedNamespaceOffenders,
+    [],
+    `Expected zero runtime accesses to excluded monaco.typescript / monaco.lsp namespaces, found: ${excludedNamespaceOffenders.join(', ')}`,
   );
 });
 
-test('monaco-runtime.ts excludes ts.worker, monaco-lsp-client, and diffEditor while keeping core IDE features', () => {
+test('monaco-runtime.ts excludes all 10 unused heavy modules while keeping core IDE features', () => {
   assert.equal(existsSync(RUNTIME_FILE), true, 'monaco-runtime.ts must exist');
-  const src = readFileSync(RUNTIME_FILE, 'utf-8');
-
-  // Extract only actual import statements (ignore comments)
-  const importLines = src
+  const code = stripComments(readFileSync(RUNTIME_FILE, 'utf-8'));
+  const importLines = code
     .split('\n')
     .filter((line) => /^\s*import\b/.test(line))
     .join('\n');
 
-  // Must exclude heavy unused modules
-  assert.doesNotMatch(importLines, /languages\/features\/typescript\/register/);
-  assert.doesNotMatch(importLines, /monaco-lsp-client/);
-  assert.doesNotMatch(importLines, /diffEditor\.contribution/);
-  assert.doesNotMatch(importLines, /structuralDiff\.contribution/);
+  const excludedModules = [
+    'languages/features/typescript/register',
+    'monaco-lsp-client',
+    'diffEditor.contribution',
+    'diffEditorBreadcrumbs',
+    'structuralDiff.contribution',
+    'gpuActions',
+    'iPadShowKeyboard',
+    'toggleHighContrast',
+    'inspectTokens',
+    'standaloneHelpQuickAccess',
+  ];
 
-  // Must retain core API, TS/JS Monarch syntax highlighting, JSON/CSS/HTML features, and essential IDE contribs
+  for (const excluded of excludedModules) {
+    assert.equal(
+      importLines.includes(excluded),
+      false,
+      `monaco-runtime.ts must not import excluded module ${excluded}`,
+    );
+  }
+
   const requiredImports = [
     'monaco-editor/editor/editor.api',
     'monaco-editor/languages/definitions/typescript/register',
@@ -87,6 +122,9 @@ test('monaco-runtime.ts excludes ts.worker, monaco-lsp-client, and diffEditor wh
   ];
 
   for (const specifier of requiredImports) {
-    assert.ok(src.includes(specifier), `monaco-runtime.ts must import ${specifier}`);
+    assert.ok(
+      importLines.includes(`'${specifier}'`) || importLines.includes(`"${specifier}"`),
+      `monaco-runtime.ts must actively import ${specifier}`,
+    );
   }
 });
