@@ -10,6 +10,7 @@ import { Badge } from '@components/ui/badge';
 import { Button } from '@components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@components/ui/popover';
 import { useUiTranslation } from '@/i18n';
+import { AdvisorCopyPromptButton } from './advisor-copy-prompt-button';
 import { AdvisorDetailSections } from './advisor-detail-content';
 
 export function ActiveAdvisorChip({
@@ -19,7 +20,7 @@ export function ActiveAdvisorChip({
   onSwitch,
 }: {
   advisor: AdvisorCatalogItem;
-  catalogItems?: readonly Pick<AdvisorCatalogItem, 'id' | 'name'>[];
+  catalogItems?: readonly AdvisorCatalogItem[];
   onRemove: () => void;
   onSwitch?: () => void;
 }) {
@@ -99,21 +100,28 @@ export function ActiveAdvisorChip({
                     {advisor.summary}
                   </p>
                 </div>
-                {onSwitch ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      setChecklistOpen(false);
-                      requestAnimationFrame(() => onSwitch());
-                    }}
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <AdvisorCopyPromptButton
+                    advisor={advisor}
+                    catalogItems={catalogItems}
                     className="h-7 shrink-0 gap-1.5 rounded-lg px-2.5 text-xs"
-                  >
-                    <ArrowLeftRight aria-hidden="true" className="size-3" />
-                    <span>{t('advisors.switchAdvisor')}</span>
-                  </Button>
-                ) : null}
+                  />
+                  {onSwitch ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setChecklistOpen(false);
+                        requestAnimationFrame(() => onSwitch());
+                      }}
+                      className="h-7 shrink-0 gap-1.5 rounded-lg px-2.5 text-xs"
+                    >
+                      <ArrowLeftRight aria-hidden="true" className="size-3" />
+                      <span>{t('advisors.switchAdvisor')}</span>
+                    </Button>
+                  ) : null}
+                </div>
               </div>
             </div>
             <div className="max-h-[360px] overflow-y-auto px-5 py-4">

@@ -41,6 +41,12 @@ export const chatAdvisors = {
   'advisors.tokenEstimate': ['~{{count}} tokens', '~{{count}} tokens'],
   'advisors.attachAction': ['挂载此顾问', 'Attach advisor'],
   'advisors.attachedAction': ['当前已挂载', 'Currently attached'],
+  'advisors.copyPrompt': ['复制提示词', 'Copy prompt'],
+  'advisors.copiedPrompt': ['已复制', 'Copied'],
+  'advisors.copyPromptTooltip': [
+    '复制完整顾问提示词以便在其他场景复用',
+    'Copy full advisor prompt for reuse elsewhere',
+  ],
   'advisors.switchAdvisor': ['切换顾问', 'Switch advisor'],
   'advisors.escHint': ['Esc', 'Esc'],
   'advisors.criticalRules': ['硬性红线', 'Critical Rules'],

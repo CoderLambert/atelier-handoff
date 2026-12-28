@@ -55,6 +55,32 @@ export const KNOWN_ADVISOR_REPOS: readonly KnownGithubAdvisorRepo[] = [
     ],
     excludeFileNames: ['README.md', 'CONTRIBUTING.md', 'SECURITY.md'],
   },
+  {
+    id: 'anthropics-skills',
+    label: 'Anthropic Official Skills',
+    owner: 'anthropics',
+    repo: 'skills',
+    branch: 'main',
+    license: 'Apache-2.0',
+    description:
+      'Anthropic 官方 Agent Skills（含 frontend-design、web-artifacts-builder 等高质量设计/工程技能）',
+    url: 'https://github.com/anthropics/skills',
+    includePatterns: ['^skills/[^/]+/SKILL\.md$'],
+    excludeFileNames: ['README.md', 'CONTRIBUTING.md', 'SECURITY.md'],
+  },
+  {
+    id: 'vercel-agent-skills',
+    label: 'Vercel Agent Skills',
+    owner: 'vercel-labs',
+    repo: 'agent-skills',
+    branch: 'main',
+    license: 'MIT',
+    description:
+      'Vercel 官方 Agent Skills（含 web-design-guidelines、react-best-practices 等前端规范）',
+    url: 'https://github.com/vercel-labs/agent-skills',
+    includePatterns: ['^skills/[^/]+/SKILL\.md$'],
+    excludeFileNames: ['README.md', 'CONTRIBUTING.md', 'SECURITY.md'],
+  },
 ];
 
 export interface GithubAdvisorSearchItem {

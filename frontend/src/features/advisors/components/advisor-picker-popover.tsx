@@ -21,6 +21,7 @@ import { Input } from '@components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@components/ui/popover';
 import { useUiTranslation } from '@/i18n';
 import { filterAdvisorItems } from '../advisor-ui-model';
+import { AdvisorCopyPromptButton } from './advisor-copy-prompt-button';
 import { AdvisorDetailSections, AdvisorDomainIcon } from './advisor-detail-content';
 
 export function AdvisorPickerTrigger({
@@ -375,7 +376,8 @@ export function AdvisorPickerTrigger({
                     compact
                   />
                 </div>
-                <div className="flex items-center justify-end border-t border-border-subtle px-4 py-2.5">
+                <div className="flex items-center justify-between gap-2 border-t border-border-subtle px-4 py-2.5">
+                  <AdvisorCopyPromptButton advisor={previewItem} catalogItems={catalog?.items} />
                   <Button
                     type="button"
                     size="sm"

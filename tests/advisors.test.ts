@@ -486,8 +486,17 @@ test('built-in advisor catalog meets quality, token budget, and source manifest 
   };
 
   assert.equal(catalog.issues.length, 0);
-  assert.equal(catalog.items.length, 20);
-  assert.equal(manifest.advisors.length, 20);
+  assert.equal(catalog.items.length, 24);
+  assert.equal(manifest.advisors.length, 24);
+  const ids = new Set(catalog.items.map((item) => item.id));
+  for (const expectedId of [
+    'frontend-design-director',
+    'impeccable-ui-craft',
+    'web-interface-guidelines',
+    'project-acceptance-advisor',
+  ]) {
+    assert.ok(ids.has(expectedId), `missing expected builtin advisor: ${expectedId}`);
+  }
 
   const manifestById = new Map(manifest.advisors.map((entry) => [entry.id, entry]));
   for (const item of catalog.items) {
@@ -1024,4 +1033,28 @@ Updated mission.
     rmSync(root, { recursive: true, force: true });
     clearAdvisorLoaderCache();
   }
+});
+
+test('formatAdvisorCopyPrompt produces clean reusable Markdown without internal overlay XML tags', async () => {
+  const { formatAdvisorCopyPrompt } = await import('../shared/advisors/index.js');
+  clearAdvisorLoaderCache();
+  const service = createAdvisorService({ userDir: join(tmpdir(), 'atelier-copy-prompt-test') });
+  const catalog = service.catalog({ workspaceFree: false, projectPath: null });
+  const acceptance = catalog.items.find((item) => item.id === 'project-acceptance-advisor');
+  assert.ok(acceptance);
+
+  const singlePrompt = formatAdvisorCopyPrompt(acceptance);
+  assert.ok(singlePrompt.startsWith(`# ${acceptance.name}`));
+  assert.ok(singlePrompt.includes('## Mission'));
+  assert.ok(singlePrompt.includes('## Critical Rules'));
+  assert.ok(singlePrompt.includes('## Checklist'));
+  assert.equal(singlePrompt.includes('<advisor_overlay'), false);
+
+  const composite = catalog.items.find((item) => item.id === 'dual-code-security-review');
+  assert.ok(composite);
+  const compositePrompt = formatAdvisorCopyPrompt(composite, catalog.items);
+  assert.ok(compositePrompt.includes('## Parallel Review Tracks'));
+  assert.ok(compositePrompt.includes('### 代码审查'));
+  assert.ok(compositePrompt.includes('### 安全审计'));
+  assert.equal(compositePrompt.includes('<review_track'), false);
 });

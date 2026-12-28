@@ -157,6 +157,21 @@
       "notes": "Phase 2 内置只读双审组合：并行调度代码审查（code-reviewer）与安全审计（security-auditor）。"
     },
     {
+      "id": "frontend-design-director",
+      "domain": "design",
+      "mode": "execution",
+      "builtinPath": "server/modules/advisors/builtins/frontend-design-director.md",
+      "upstream": [
+        {
+          "repo": "anthropics/skills",
+          "path": "skills/frontend-design/SKILL.md",
+          "license": "Apache-2.0",
+          "url": "https://github.com/anthropics/skills/blob/main/skills/frontend-design/SKILL.md"
+        }
+      ],
+      "notes": "提炼 Anthropic 官方 frontend-design Skill：Token 级设计计划、Anti-Slop 反模板化、克制视觉锚点与界面文案规范。"
+    },
+    {
       "id": "frontend-engineer-advisor",
       "domain": "engineering",
       "mode": "advisory",
@@ -170,6 +185,21 @@
         }
       ],
       "notes": "提炼渲染性能、Core Web Vitals、状态边界与可维护组件工程规范。"
+    },
+    {
+      "id": "impeccable-ui-craft",
+      "domain": "design",
+      "mode": "execution",
+      "builtinPath": "server/modules/advisors/builtins/impeccable-ui-craft.md",
+      "upstream": [
+        {
+          "repo": "pbakaus/impeccable",
+          "path": "skill/SKILL.src.md",
+          "license": "Apache-2.0",
+          "url": "https://github.com/pbakaus/impeccable/blob/main/skill/SKILL.src.md"
+        }
+      ],
+      "notes": "提炼 Impeccable 设计工程 Skill：按表面模式校准力度、精修与重构边界、六维精雕透镜与真实脏数据验收。"
     },
     {
       "id": "minimal-change-engineer",
@@ -200,6 +230,14 @@
         }
       ],
       "notes": "提炼问题先行而非方案先行、清晰 Non-Goals 边界、假设验证与可量化成功指标。"
+    },
+    {
+      "id": "project-acceptance-advisor",
+      "domain": "testing",
+      "mode": "advisory",
+      "builtinPath": "server/modules/advisors/builtins/project-acceptance-advisor.md",
+      "upstream": [],
+      "notes": "内置 Copilot 风格项目验收与防御边界顾问：聚焦输入边界、异步竞态、失败回滚、契约兼容与分级阻断判定。"
     },
     {
       "id": "reality-checker",
@@ -329,6 +367,21 @@
         }
       ],
       "notes": "提炼信息架构、设计 Token/布局系统底座、交互流摩擦消除与研发可落地规格。"
+    },
+    {
+      "id": "web-interface-guidelines",
+      "domain": "design",
+      "mode": "advisory",
+      "builtinPath": "server/modules/advisors/builtins/web-interface-guidelines.md",
+      "upstream": [
+        {
+          "repo": "vercel-labs/agent-skills",
+          "path": "skills/web-design-guidelines/SKILL.md",
+          "license": "MIT",
+          "url": "https://github.com/vercel-labs/agent-skills/blob/main/skills/web-design-guidelines/SKILL.md"
+        }
+      ],
+      "notes": "提炼 Vercel Web Interface Guidelines 100+ 界面工程规范：语义 HTML、焦点、表单人体工学、合成层动效与触控热区。"
     }
   ]
 }
