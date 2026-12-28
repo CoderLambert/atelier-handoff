@@ -164,3 +164,65 @@ test('chat message and composer widths scale fluidly on wide screens with curren
     /\.chat-conversation \.run-progress\s*\{[^}]*max-inline-size:\s*100%;/,
   );
 });
+
+test('chat markdown code blocks and tables enforce single-frame tokens, layout, overlay clearance, and responsive rules', () => {
+  const chatCss = readResolvedCss(
+    fileURLToPath(
+      new URL('../frontend/src/features/chat/styles/conversation.css', import.meta.url),
+    ),
+  );
+  const turnNavCss = readResolvedCss(
+    fileURLToPath(new URL('../frontend/src/features/chat/styles/turn-nav.css', import.meta.url)),
+  );
+
+  // Design tokens derived from --ui-*
+  assert.match(chatCss, /--md-block-radius:\s*8px;/);
+  assert.match(chatCss, /--md-block-gap:\s*14px;/);
+  assert.match(chatCss, /--md-block-border:\s*var\(--ui-border\);/);
+  assert.match(chatCss, /--md-block-divider:\s*var\(--ui-border-subtle\);/);
+  assert.match(
+    chatCss,
+    /--md-header-bg:\s*color-mix\(in srgb,\s*var\(--ui-muted\) 72%,\s*var\(--ui-card\)\);/,
+  );
+  assert.match(
+    chatCss,
+    /--md-row-hover-bg:\s*color-mix\(in srgb,\s*var\(--ui-accent\) 45%,\s*transparent\);/,
+  );
+
+  // Single-frame code block: outer border only, zero inner padding/border/shadow
+  assert.match(
+    chatCss,
+    /\.chat-markdown \[data-streamdown='code-block'\]\s*\{[^}]*padding:\s*0;[^}]*border:\s*1px solid var\(--md-block-border\);[^}]*border-radius:\s*var\(--md-block-radius\);[^}]*box-shadow:\s*none;/,
+  );
+  assert.match(
+    chatCss,
+    /\.chat-markdown \[data-streamdown='code-block-body'\]\s*\{[^}]*border:\s*0;[^}]*border-radius:\s*0;/,
+  );
+
+  // Single-frame table: outer border only, inner scroll wrapper border/radius cleared, first column min-width
+  assert.match(
+    chatCss,
+    /\.chat-markdown \[data-streamdown='table-wrapper'\]\s*\{[^}]*padding:\s*0;[^}]*border:\s*1px solid var\(--md-block-border\);[^}]*border-radius:\s*var\(--md-block-radius\);/,
+  );
+  assert.match(
+    chatCss,
+    /\.chat-markdown \[data-streamdown='table-wrapper'\] > div\s*\{[^}]*border:\s*0;[^}]*border-radius:\s*0;/,
+  );
+  assert.match(
+    chatCss,
+    /\.chat-markdown \[data-streamdown='table-wrapper'\] tbody td:first-child\s*\{[^}]*min-width:\s*120px;/,
+  );
+  assert.match(
+    chatCss,
+    /\.chat-markdown \[data-streamdown='table-wrapper'\] tbody tr:last-child td\s*\{[^}]*border-bottom:\s*0;/,
+  );
+
+  // Overlay clearance: bottom padding cushion, sticky scroll-to-bottom at 12px, TurnNavigator z-index >= 4
+  assert.match(chatCss, /\.chat-conversation \.message-thread\s*\{[^}]*padding:\s*12px 0 48px;/);
+  assert.match(chatCss, /\.chat-conversation \.new-messages\s*\{[^}]*bottom:\s*12px;/);
+  assert.match(turnNavCss, /\.chat-turn-nav-anchor\s*\{[^}]*z-index:\s*4;/);
+
+  // Responsive breakpoint (< 768px) and reduced motion
+  assert.match(chatCss, /@media \(max-width:\s*767px\)\s*\{[\s\S]*border-radius:\s*6px;/);
+  assert.match(chatCss, /@media \(prefers-reduced-motion:\s*reduce\)/);
+});

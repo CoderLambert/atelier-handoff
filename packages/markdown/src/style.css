@@ -51,6 +51,12 @@
   min-width: 100%;
 }
 
+.atelier-markdown [data-streamdown='code-block'],
+.atelier-markdown [data-streamdown='table-wrapper'] {
+  padding: 0;
+  gap: 0;
+}
+
 .atelier-markdown [data-streamdown='code-block'] pre {
   margin: 0;
 }
@@ -69,6 +75,8 @@
 
 .atelier-markdown [data-streamdown='code-block-body'] code > span::before {
   color: var(--markdown-line-number);
+  user-select: none;
+  font-variant-numeric: tabular-nums;
 }
 
 .atelier-markdown .atelier-markdown-diagram-error {
