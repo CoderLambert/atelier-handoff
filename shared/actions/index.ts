@@ -6,6 +6,7 @@
 import { browserActions } from './browser.js';
 import { gitActions } from './git.js';
 import { panelActions } from './panels.js';
+import { pluginsActions } from './plugins.js';
 import { scheduleActions } from './schedules.js';
 import { sideChatActions } from './side-chat.js';
 import { terminalActions } from './terminal.js';
@@ -62,6 +63,7 @@ export type {
 export { browserActions } from './browser.js';
 export { gitActions } from './git.js';
 export { panelActions } from './panels.js';
+export { pluginsActions } from './plugins.js';
 export { scheduleActions } from './schedules.js';
 export { sideChatActions } from './side-chat.js';
 export { terminalActions } from './terminal.js';
@@ -72,5 +74,6 @@ export const allWorkbenchActions: readonly WorkbenchActionDefinition[] = [
   ...browserActions,
   ...scheduleActions,
   ...sideChatActions,
+  ...pluginsActions,
   ...panelActions,
 ];

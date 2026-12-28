@@ -31,7 +31,7 @@ import {
   evaluateQuickActionWhen,
   filterQuickActionGroups,
 } from './registry';
-import { formatScheduleRunMeta } from './use-quick-actions';
+import { formatScheduleRunMeta, formatUpdateAllLocalFeedback } from './use-quick-actions';
 
 const sampleProject = (id: string, name = id): Project => ({
   id,
@@ -78,6 +78,7 @@ test('deriveStaticQuickActions derives Git sub-views from panel manifest, exclud
       'browser.newTab',
       'browser.reload',
       'sideChat.new',
+      'plugins.updateAllLocal',
     ],
   );
   assert.deepEqual(
@@ -630,4 +631,63 @@ test('panel action readiness helpers and intent matching isolate projects across
   );
   store.dispatch(actions.clearPanelIntent({ panelId: 'atelier.schedule' }));
   assert.equal(store.getState().workspace.panelIntent, undefined);
+});
+
+test('formatUpdateAllLocalFeedback formats up-to-date, updated+confirm, and failure summaries', () => {
+  const t = (key: string, params?: Record<string, string | number>) =>
+    `${key}:${JSON.stringify(params ?? {})}`;
+
+  assert.deepEqual(
+    formatUpdateAllLocalFeedback(
+      {
+        total: 3,
+        updatedCount: 0,
+        upToDateCount: 3,
+        needsConfirmationCount: 0,
+        failedCount: 0,
+        results: [],
+      },
+      t,
+    ),
+    {
+      kind: 'success',
+      text: 'external.updateAllLocalAllUpToDate:{"count":3}',
+    },
+  );
+
+  assert.deepEqual(
+    formatUpdateAllLocalFeedback(
+      {
+        total: 4,
+        updatedCount: 2,
+        upToDateCount: 1,
+        needsConfirmationCount: 1,
+        failedCount: 0,
+        results: [],
+      },
+      t,
+    ),
+    {
+      kind: 'success',
+      text: 'external.updateAllLocalSummary:{"updated":2,"upToDate":1} external.updateAllLocalNeedsConfirm:{"count":1}',
+    },
+  );
+
+  assert.deepEqual(
+    formatUpdateAllLocalFeedback(
+      {
+        total: 2,
+        updatedCount: 1,
+        upToDateCount: 0,
+        needsConfirmationCount: 0,
+        failedCount: 1,
+        results: [],
+      },
+      t,
+    ),
+    {
+      kind: 'error',
+      text: 'external.updateAllLocalSummary:{"updated":1,"upToDate":0} external.updateAllLocalFailed:{"count":1}',
+    },
+  );
 });

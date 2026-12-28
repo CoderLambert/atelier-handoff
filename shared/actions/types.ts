@@ -133,6 +133,7 @@ export type WorkbenchActionTarget =
       };
     }[ActionablePanelId]
   | { kind: 'schedule-run'; taskId: string }
+  | { kind: 'plugins-update-local' }
   | { kind: 'view'; view: WorkbenchActionView };
 
 export type ActionExposure = 'ui' | 'llm';

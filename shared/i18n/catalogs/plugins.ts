@@ -335,6 +335,10 @@ export const plugins = {
   'external.upToDate': ['已是最新版本', 'Up to date'],
   'external.updateAvailable': ['发现新版本 v{{version}}', 'Update available: v{{version}}'],
   'external.updateAllLocalButton': ['更新全部本地插件', 'Update all local'],
+  'external.updateAllLocalDesc': [
+    '检查并热更新已安装的本地外部插件',
+    'Check and hot-reload installed local external plugins',
+  ],
   'external.updatingAllLocal': ['正在更新本地插件…', 'Updating local plugins…'],
   'external.updateAllLocalAllUpToDate': [
     '全部 {{count}} 个本地插件均已是最新版本。',

@@ -7,9 +7,11 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { Bot, Play, Puzzle } from 'lucide-react';
 import type { GitPanelTab, WorkbenchPanelId } from '@shared/actions';
 import { isHighRiskScheduleScript } from '@shared/schedules';
+import type { ExternalPluginUpdateAllLocalResponse } from '@shared/plugins';
 import type { Project, RunStatus } from '@shared/types';
-import { translateUiMessage, useUiTranslation } from '@/i18n';
+import { translateError, translateUiMessage, useUiTranslation } from '@/i18n';
 import { useGitRepoStatus } from '@/use-query/git/use-git-repo-status';
+import { useUpdateAllLocalPlugins } from '@/use-query/plugins/use-update-all-local-plugins';
 import { useRunScheduleNow } from '@/use-query/schedules/use-run-schedule-now';
 import { useSchedules } from '@/use-query/schedules/use-schedules';
 import { getPanelPluginId, panelRequiresOpenedProject } from '../panels/registry';
@@ -69,6 +71,41 @@ export function formatScheduleRunMeta(
   return parts.length ? ` · ${parts.join(' · ')}` : '';
 }
 
+export function formatUpdateAllLocalFeedback(
+  result: ExternalPluginUpdateAllLocalResponse,
+  tPlugins: (key: string, params?: Record<string, string | number>) => string,
+): QuickActionFeedback {
+  const parts: string[] = [];
+  if (
+    result.updatedCount === 0 &&
+    result.needsConfirmationCount === 0 &&
+    result.failedCount === 0
+  ) {
+    parts.push(tPlugins('external.updateAllLocalAllUpToDate', { count: result.total }));
+  } else {
+    parts.push(
+      tPlugins('external.updateAllLocalSummary', {
+        updated: result.updatedCount,
+        upToDate: result.upToDateCount,
+      }),
+    );
+  }
+  if (result.needsConfirmationCount > 0) {
+    parts.push(
+      tPlugins('external.updateAllLocalNeedsConfirm', {
+        count: result.needsConfirmationCount,
+      }),
+    );
+  }
+  if (result.failedCount > 0) {
+    parts.push(tPlugins('external.updateAllLocalFailed', { count: result.failedCount }));
+  }
+  return {
+    kind: result.failedCount > 0 ? 'error' : 'success',
+    text: parts.join(' '),
+  };
+}
+
 export function useQuickActions({
   context,
   sessionId,
@@ -85,6 +122,7 @@ export function useQuickActions({
   isPluginEnabled?: (pluginId: string, projectId?: string | null) => boolean;
 }) {
   const { t, locale } = useUiTranslation('workbench');
+  const { t: tPlugins } = useUiTranslation('plugins');
   const reduxDispatch = useAppDispatch();
   const [pinnedIds, setPinnedIds] = useState<string[]>(() => readPinnedQuickActionIds());
   const [confirmOverrides, setConfirmOverrides] = useState<Record<string, boolean>>(() =>
@@ -94,6 +132,7 @@ export function useQuickActions({
   const [feedback, setFeedback] = useState<QuickActionFeedback | null>(null);
   const feedbackTimer = useRef<number | null>(null);
   const trackedTasksRef = useRef<Map<string, { title: string; timeoutId: number }>>(new Map());
+  const updatingLocalPluginsRef = useRef(false);
 
   const schedulesQuery = useSchedules();
   const pluginCommands = useSyncExternalStore(
@@ -102,6 +141,7 @@ export function useQuickActions({
     trustedPluginRegistry.getCommands,
   );
   const runScheduleNow = useRunScheduleNow();
+  const updateAllLocalPlugins = useUpdateAllLocalPlugins();
 
   const projectMap = useMemo(() => new Map(projects.map((item) => [item.id, item])), [projects]);
   const activeProject = currentProjectId ? projectMap.get(currentProjectId) : undefined;
@@ -358,6 +398,28 @@ export function useQuickActions({
         return true;
       }
 
+      if (action.target.kind === 'plugins-update-local') {
+        if (updatingLocalPluginsRef.current) return false;
+        updatingLocalPluginsRef.current = true;
+        showFeedback({ kind: 'running', text: tPlugins('external.updatingAllLocal') });
+        try {
+          const result = await updateAllLocalPlugins.mutateAsync();
+          showFeedback(formatUpdateAllLocalFeedback(result, tPlugins), 6000);
+          return true;
+        } catch (cause) {
+          showFeedback(
+            {
+              kind: 'error',
+              text: translateError(cause, tPlugins('error.toggleFailed')),
+            },
+            6000,
+          );
+          return false;
+        } finally {
+          updatingLocalPluginsRef.current = false;
+        }
+      }
+
       if (action.target.kind === 'schedule-run') {
         const { taskId } = action.target;
         const task = (schedulesQuery.data ?? []).find((item) => item.id === taskId);
@@ -424,6 +486,8 @@ export function useQuickActions({
       sessionId,
       showFeedback,
       t,
+      tPlugins,
+      updateAllLocalPlugins,
     ],
   );
 
