@@ -34,7 +34,7 @@ import {
 } from './search/ast-search-helpers';
 import { runEngineReplace, runEngineSearch } from './search/search-engine-runner';
 import { ReplaceAllConfirmBanner, type PendingReplaceAll } from './search/ReplaceAllConfirmBanner';
-import { ClearableCodeInput, SearchFilterDrawer, TextSearchFlags } from './search/SearchInputControls';
+import { ClearableCodeInput, SearchFilterDrawer, syncTextareaHeight, TextSearchFlags } from './search/SearchInputControls';
 import { SearchResultsTree } from './search/SearchResultsTree';
 import { basename, PLUGIN_ID, type CodeExplorerActions, type SearchMatch } from './types';
 
@@ -46,12 +46,6 @@ export interface WorkspaceSearchSurfaceProps {
 }
 
 const MAX_SEARCH_TEXTAREA_HEIGHT = 112;
-
-function syncTextareaHeight(el: HTMLTextAreaElement | null): void {
-  if (!el) return;
-  el.style.height = 'auto';
-  el.style.height = `${Math.min(el.scrollHeight, MAX_SEARCH_TEXTAREA_HEIGHT)}px`;
-}
 
 export function WorkspaceSearchSurface({
   projectId,
@@ -91,6 +85,7 @@ export function WorkspaceSearchSurface({
 
   const searchGenRef = useRef(0);
   const astAbortRef = useRef<AbortController | null>(null);
+  const lastEngineRef = useRef(engine);
   const searchInputRef = useRef<HTMLTextAreaElement | null>(null);
   const replaceInputRef = useRef<HTMLTextAreaElement | null>(null);
   const resultsRef = useRef<HTMLDivElement | null>(null);
@@ -233,6 +228,13 @@ export function WorkspaceSearchSurface({
       wholeWord,
     ],
   );
+
+  useEffect(() => {
+    if (lastEngineRef.current === engine) return;
+    lastEngineRef.current = engine;
+    setActiveMatchIndex(-1);
+    if (query.trim()) void executeSearch(query);
+  }, [engine, executeSearch, query]);
 
   // Debounce AST rewrite preview refresh when replaceQuery or delete mode changes.
   useEffect(() => {
@@ -655,10 +657,7 @@ export function WorkspaceSearchSurface({
 
         {showRegexMisuseHint && (
           <AstRegexMisuseHint
-            onSwitchToRegex={() => {
-              searchPanel.setEngine('text');
-              searchPanel.setUseRegex(true);
-            }}
+            onSwitchToRegex={() => searchPanel.setEngine('text', { carryQuery: query, enableRegex: true })}
           />
         )}
 

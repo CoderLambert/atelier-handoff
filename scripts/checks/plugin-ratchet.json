@@ -22,7 +22,7 @@
     "examples/plugins/code-explorer-ide/src/client/OutlinePanel.tsx": 665,
     "examples/plugins/code-explorer-ide/src/client/QuickOpenPalette.tsx": 631,
     "examples/plugins/code-explorer-ide/src/client/TimelinePanel.tsx": 794,
-    "examples/plugins/code-explorer-ide/src/client/WorkspaceSearchSurface.tsx": 822,
+    "examples/plugins/code-explorer-ide/src/client/WorkspaceSearchSurface.tsx": 821,
     "examples/plugins/code-explorer-ide/src/client/editor-tabs-store.ts": 779,
     "examples/plugins/code-explorer-ide/src/client/file-tree/FileTreeList.tsx": 630,
     "examples/plugins/code-explorer-ide/src/client/keyboard-navigation.ts": 605

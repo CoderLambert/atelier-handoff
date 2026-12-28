@@ -206,3 +206,68 @@ test('getNextListboxIndex wraps ArrowDown/ArrowUp and jumps on Home/End', async 
   assert.equal(getNextListboxIndex(2, 'End', 5), 4);
   assert.equal(getNextListboxIndex(2, 'KeyA', 5), null);
 });
+
+test('switchSearchEngineState isolates query, replaceQuery, and results per engine and supports carryQuery', async () => {
+  const mod = (await import('./ast-search-helpers.js')) as Record<string, unknown>;
+  const switchSearchEngineState = mod.switchSearchEngineState as
+    | ((
+        prev: Record<string, unknown>,
+        nextEngine: 'text' | 'ast',
+        options?: { carryQuery?: string; enableRegex?: boolean },
+      ) => Record<string, unknown>)
+    | undefined;
+
+  assert.equal(typeof switchSearchEngineState, 'function');
+
+  const textResult = { matches: [{ path: 'a.ts', line: 1, column: 1, preview: 'foo' }], scannedFiles: 1, truncated: false };
+  const astResult = { matches: [{ path: 'b.ts', line: 2, column: 1, preview: 'console.log(x)' }], scannedFiles: 1, truncated: false };
+
+  const initialText = {
+    engine: 'text',
+    query: 'foo',
+    replaceQuery: 'bar',
+    useRegex: false,
+    result: textResult,
+    executedParams: { engine: 'text', query: 'foo' },
+    error: '',
+  };
+
+  // Switch text -> ast: AST starts clean with zero leakage from text
+  const inAst = switchSearchEngineState!(initialText, 'ast');
+  assert.equal(inAst.engine, 'ast');
+  assert.equal(inAst.query, '');
+  assert.equal(inAst.replaceQuery, '');
+  assert.equal(inAst.result, null);
+  assert.equal(inAst.executedParams, null);
+
+  // User searches in AST mode, then switches back to text: text query & replace restored, AST results isolated
+  const astSearched = {
+    ...inAst,
+    query: 'console.log($$$ARGS)',
+    replaceQuery: 'logger.info($$$ARGS)',
+    result: astResult,
+    executedParams: { engine: 'ast', query: 'console.log($$$ARGS)' },
+  };
+  const backToText = switchSearchEngineState!(astSearched, 'text');
+  assert.equal(backToText.engine, 'text');
+  assert.equal(backToText.query, 'foo');
+  assert.equal(backToText.replaceQuery, 'bar');
+  assert.equal(backToText.result, textResult);
+
+  // Switch back to AST: AST query & replace restored
+  const backToAst = switchSearchEngineState!(backToText, 'ast');
+  assert.equal(backToAst.engine, 'ast');
+  assert.equal(backToAst.query, 'console.log($$$ARGS)');
+  assert.equal(backToAst.replaceQuery, 'logger.info($$$ARGS)');
+  assert.equal(backToAst.result, astResult);
+
+  // Explicit carryQuery (e.g. "Switch to Text Regex") transfers pattern and enables regex
+  const carriedToText = switchSearchEngineState!(backToAst, 'text', {
+    carryQuery: 'foo.*bar',
+    enableRegex: true,
+  });
+  assert.equal(carriedToText.engine, 'text');
+  assert.equal(carriedToText.query, 'foo.*bar');
+  assert.equal(carriedToText.useRegex, true);
+  assert.equal(carriedToText.result, null);
+});

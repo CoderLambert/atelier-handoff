@@ -158,3 +158,9 @@ export function TextSearchFlags({
     </>
   );
 }
+
+export function syncTextareaHeight(el: HTMLTextAreaElement | null): void {
+  if (!el) return;
+  el.style.height = 'auto';
+  el.style.height = `${Math.min(el.scrollHeight, MAX_SEARCH_TEXTAREA_HEIGHT)}px`;
+}
