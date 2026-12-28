@@ -114,15 +114,24 @@
     "commands": [
       {
         "id": "open-diff",
-        "title": "Code Explorer: Open Git Diff"
+        "title": "Code Explorer: Open Git Diff",
+        "titleZh": "代码工作台：打开 Git 差异",
+        "description": "Inspect Git changes for the current file in Code Explorer",
+        "descriptionZh": "在代码工作台中查看文件的 Git 变更差异"
       },
       {
         "id": "open-search",
-        "title": "Code Explorer: Search in Workspace"
+        "title": "Code Explorer: Search in Workspace",
+        "titleZh": "代码工作台：工作区搜索",
+        "description": "Search text or AST patterns across the workspace",
+        "descriptionZh": "在当前项目中搜索文本或 AST 结构代码"
       },
       {
         "id": "quick-open",
-        "title": "Code Explorer: Quick Open File"
+        "title": "Code Explorer: Quick Open File",
+        "titleZh": "代码工作台：快速打开文件",
+        "description": "Fuzzy-search and open project files by name",
+        "descriptionZh": "按文件名模糊搜索并打开项目文件"
       }
     ],
     "slashCommands": [

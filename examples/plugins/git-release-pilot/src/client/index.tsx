@@ -144,12 +144,18 @@ export function activate(sdk: AtelierHostSDK): () => void {
   sdk.ui.registerCommand({
     id: 'open-pilot',
     title: 'Git Release Pilot: Open Commit & Release Studio',
+    titleZh: 'Git 发布助手：打开提交与发布台',
+    description: 'Review changes, craft commits, and manage releases',
+    descriptionZh: '查看变更、生成提交说明并管理版本发布',
     run: () => openPilotSurface(),
   });
 
   sdk.ui.registerCommand({
     id: 'open-diff',
     title: 'Git Release Pilot: Open File Diff',
+    titleZh: 'Git 发布助手：打开文件差异',
+    description: 'Inspect file changes inside Git Release Pilot',
+    descriptionZh: '在提交与发布台中查看文件变更差异',
     run: (args?: unknown) => {
       const { path, projectId: targetProjectId } = parseOpenDiffArgs(args);
       return openDiffSurface(path, targetProjectId);

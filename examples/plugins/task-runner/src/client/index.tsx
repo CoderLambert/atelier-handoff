@@ -317,6 +317,9 @@ export function activate(sdk: AtelierHostSDK): () => void {
   sdk.ui.registerCommand({
     id: 'open-console',
     title: 'Task Runner: Open Task & Test Console',
+    titleZh: '任务运行器：打开任务与测试控制台',
+    description: 'Discover and run project scripts, builds, and tests',
+    descriptionZh: '发现并运行项目脚本、构建命令与测试任务',
     run: () => openConsoleSurface(),
   });
 

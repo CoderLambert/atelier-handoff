@@ -406,6 +406,9 @@ export function activate(sdk: AtelierHostSDK): () => void {
     sdk.ui.registerCommand({
       id: 'open-studio',
       title: 'Project Memory: Open Memory Studio',
+      titleZh: '项目记忆：打开记忆工作台',
+      description: 'Manage project-level memories and auto-injection rules',
+      descriptionZh: '管理项目级长期记忆、自动注入与知识条目',
       run: () => openStudio(),
     }),
   ];

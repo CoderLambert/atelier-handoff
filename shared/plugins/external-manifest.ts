@@ -140,6 +140,9 @@ export const externalSlotSchema = z.strictObject({
 export const externalCommandSchema = z.strictObject({
   id: z.string().regex(/^[a-z][a-z0-9._-]{1,80}$/u, 'Invalid command id.'),
   title: z.string().trim().min(1).max(120),
+  titleZh: z.string().trim().min(1).max(120).optional(),
+  description: z.string().trim().min(1).max(200).optional(),
+  descriptionZh: z.string().trim().min(1).max(200).optional(),
   shortcut: z.string().trim().min(1).max(64).optional(),
   when: z.string().trim().min(1).max(160).optional(),
 });

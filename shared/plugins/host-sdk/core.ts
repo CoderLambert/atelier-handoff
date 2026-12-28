@@ -40,6 +40,9 @@ export interface PluginSlotRegistration {
 export interface PluginCommandRegistration {
   readonly id: string;
   readonly title: string;
+  readonly titleZh?: string;
+  readonly description?: string;
+  readonly descriptionZh?: string;
   readonly shortcut?: string;
   readonly when?: string;
   readonly run: (args?: unknown) => unknown | Promise<unknown>;

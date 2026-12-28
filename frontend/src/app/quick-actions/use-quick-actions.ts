@@ -24,6 +24,7 @@ import { getPanelPluginId, panelRequiresOpenedProject } from '../panels/registry
 import { trustedPluginRegistry } from '../plugins';
 import { actions as workspaceActions, useAppDispatch, type View } from '../store';
 import { buildPanelIntentPayload } from './panel-action-runtime';
+import { resolvePluginCommandCopy } from './plugin-command-i18n';
 import {
   compareQuickActions,
   deriveStaticQuickActions,
@@ -259,22 +260,25 @@ export function useQuickActions({
   const pluginCommandActions = useMemo<QuickActionItem[]>(() => {
     return pluginCommands
       .filter((cmd) => !isPluginEnabled || isPluginEnabled(cmd.pluginId, currentProjectId))
-      .map((cmd, idx) => ({
-        id: `plugin-cmd:${cmd.pluginId}:${cmd.id}`,
-        group: 'tools' as const,
-        title: cmd.title,
-        subtitle: cmd.pluginId,
-        icon: Puzzle,
-        order: 90 + idx,
-        when: [],
-        target: {
-          kind: 'plugin-command' as const,
-          pluginId: cmd.pluginId,
-          commandId: cmd.id,
-        },
-        source: 'plugin' as const,
-      }));
-  }, [currentProjectId, isPluginEnabled, pluginCommands]);
+      .map((cmd, idx) => {
+        const copy = resolvePluginCommandCopy(cmd, locale);
+        return {
+          id: `plugin-cmd:${cmd.pluginId}:${cmd.id}`,
+          group: 'tools' as const,
+          title: copy.title,
+          subtitle: copy.subtitle,
+          icon: Puzzle,
+          order: 90 + idx,
+          when: [],
+          target: {
+            kind: 'plugin-command' as const,
+            pluginId: cmd.pluginId,
+            commandId: cmd.id,
+          },
+          source: 'plugin' as const,
+        };
+      });
+  }, [currentProjectId, isPluginEnabled, locale, pluginCommands]);
 
   const actions = useMemo(
     () => [...dynamicScheduleActions, ...staticActions, ...pluginCommandActions],

@@ -89,6 +89,9 @@ export function activate(sdk: AtelierHostSDK): void {
   sdk.ui.registerCommand({
     id: 'open-hub',
     title: 'Notify Hub: Configure Webhooks & Notifications',
+    titleZh: '通知中心：配置 Webhook 与通知',
+    description: 'Manage Feishu, DingTalk, Slack, and custom webhooks',
+    descriptionZh: '管理飞书、钉钉、Slack 与自定义 Webhook 通知',
     run: () => openConsoleSurface(),
   });
 }

@@ -353,26 +353,41 @@ export function activate(sdk: AtelierHostSDK): void {
     sdk.ui.registerCommand({
       id: 'open-diff',
       title: 'Code Explorer: Open Git Diff',
+      titleZh: '代码工作台：打开 Git 差异',
+      description: 'Inspect Git changes for the current file in Code Explorer',
+      descriptionZh: '在代码工作台中查看文件的 Git 变更差异',
       run: () => actions.openDiffSurface(''),
     }),
     sdk.ui.registerCommand({
       id: 'open-search',
       title: 'Code Explorer: Search in Workspace',
+      titleZh: '代码工作台：工作区搜索',
+      description: 'Search text or AST patterns across the workspace',
+      descriptionZh: '在当前项目中搜索文本或 AST 结构代码',
       run: () => triggerFocusSearch(false),
     }),
     sdk.ui.registerCommand({
       id: 'open-replace',
       title: 'Code Explorer: Replace in Workspace',
+      titleZh: '代码工作台：工作区替换',
+      description: 'Find and replace across files in the workspace',
+      descriptionZh: '在当前项目中批量查找并替换代码',
       run: () => triggerFocusSearch(true),
     }),
     sdk.ui.registerCommand({
       id: 'focus-outline',
       title: 'Code Explorer: Go to Symbol in Outline',
+      titleZh: '代码工作台：跳转代码符号',
+      description: 'Jump to functions, classes, and symbols in the outline',
+      descriptionZh: '在文件大纲中快速定位函数、类与符号',
       run: () => triggerFocusOutline(),
     }),
     sdk.ui.registerCommand({
       id: 'quick-open',
       title: 'Code Explorer: Quick Open File',
+      titleZh: '代码工作台：快速打开文件',
+      description: 'Fuzzy-search and open project files by name',
+      descriptionZh: '按文件名模糊搜索并打开项目文件',
       run: () => {
         for (const listener of quickOpenListeners) {
           try {

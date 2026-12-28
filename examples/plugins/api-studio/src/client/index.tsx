@@ -592,6 +592,9 @@ export function activate(sdk: AtelierHostSDK): () => void {
   sdk.ui.registerCommand({
     id: 'open-studio',
     title: 'API Studio: Open API Workbench',
+    titleZh: 'API 工作台：打开接口调试台',
+    description: 'Debug HTTP endpoints, API docs, and local mock servers',
+    descriptionZh: '调试 HTTP 接口、管理文档与本地 Mock 服务',
     run: () => openStudioSurface(),
   });
 
