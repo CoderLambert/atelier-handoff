@@ -1,7 +1,7 @@
 /**
  * @file 定义工作台 6 套主题色板与全局语义设计令牌。
  * @implementation 在 :root 中声明所有 --ui-theme-* 色板、默认主题映射、WCAG AA 状态色、字号间距圆角刻度及兼容别名。
- * @updated 2026-12-26T07:15:00-06:00
+ * @updated 2026-12-27T20:54:00-08:00
  */
 :root {
   color-scheme: light;
@@ -255,6 +255,8 @@
   --ui-text-compact: 0.8125rem;
   --ui-text-control: 0.875rem;
   --ui-reading-width: 80ch;
+  --chat-screen-max-width: clamp(1040px, 92%, 1600px);
+  --chat-content-max-width: clamp(780px, 82%, 1280px);
 
   --font-display:
     -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'PingFang SC', 'Segoe UI', system-ui,

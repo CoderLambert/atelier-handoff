@@ -1,7 +1,7 @@
 /**
  * @file 聊天输入框、模式切换、会话提案与内联引用样式。
  * @implementation 定义组合输入框容器、聚焦边界、模式触发器及内联引用标签样式。
- * @updated 2026-12-26T03:15:00-06:00
+ * @updated 2026-12-27T20:54:00-08:00
  */
 .chat-composer.composer {
   position: relative;
@@ -28,7 +28,7 @@
   flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
-  max-width: 780px;
+  max-width: var(--chat-content-max-width);
   margin: 0 auto 14px;
 }
 
@@ -202,7 +202,7 @@
 
 .chat-composer .chat-task-plan,
 .chat-composer .composer-box {
-  max-width: 780px;
+  max-width: var(--chat-content-max-width);
 }
 
 .chat-message-queue + .chat-composer:not(:has(.chat-task-plan)) .composer-box {

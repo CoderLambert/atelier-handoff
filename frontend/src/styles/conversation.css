@@ -1,7 +1,7 @@
 /**
  * @file 定义会话头部、标签页、执行摘要、权限弹窗、欢迎页、文档预览与通用辅助样式。
  * @implementation 严格按原顺序维护 .conversation-screen、.session-*、.tool-detail、.permission-dialog、.document-preview、.sr-only 与悬停规则。
- * @updated 2026-12-26T07:38:00-06:00
+ * @updated 2026-12-27T20:54:00-08:00
  */
 .conversation-screen {
   display: grid;
@@ -9,7 +9,7 @@
   min-width: 0;
   min-height: 0;
   width: 100%;
-  max-width: 1040px;
+  max-width: var(--chat-screen-max-width);
   padding: 0 36px;
   margin-inline: auto;
 }

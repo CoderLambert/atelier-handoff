@@ -1,14 +1,14 @@
 /**
  * @file 对话待发送消息队列样式。
  * @implementation 从 turn-nav-and-queue.css 按单一职责拆分，保持原有级联顺序。
- * @updated 2026-12-26T18:35:00-08:00
+ * @updated 2026-12-27T20:54:00-08:00
  */
 .chat-message-queue {
   position: relative;
   z-index: 2;
   flex: none;
   min-width: 0;
-  max-width: 756px;
+  max-width: calc(var(--chat-content-max-width) - 24px);
   width: calc(100% - 24px);
   margin: 0 auto -1px;
   padding: 8px 14px;

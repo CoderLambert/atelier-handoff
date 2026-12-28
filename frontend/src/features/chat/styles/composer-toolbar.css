@@ -1,7 +1,7 @@
 /**
  * @file 聊天输入工具栏、运行状态指示与错误提示样式。
  * @implementation 定义底部工具栏操作按钮、上下文用量色调、运行状态动画与上传错误条样式。
- * @updated 2026-12-26T03:15:00-06:00
+ * @updated 2026-12-27T20:54:00-08:00
  */
 .chat-composer .composer-toolbar {
   display: flex;
@@ -457,7 +457,7 @@
 }
 
 .chat-composer-error {
-  max-width: 780px;
+  max-width: var(--chat-content-max-width);
   margin: 8px auto 0;
   color: var(--ui-destructive);
   font-size: var(--text-sm);

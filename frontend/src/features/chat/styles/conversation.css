@@ -1,7 +1,7 @@
 /**
  * @file 聊天对话区、Markdown 排版、消息操作与欢迎提示样式。
  * @implementation 定义消息列表、用户与助手气泡、引用徽章、复制反馈及新消息提示样式。
- * @updated 2026-12-26T03:15:00-06:00
+ * @updated 2026-12-27T20:54:00-08:00
  */
 .chat-markdown {
   --markdown-bg: var(--ui-background);
@@ -68,7 +68,7 @@
 }
 
 .chat-conversation .message-thread {
-  max-width: 780px;
+  max-width: var(--chat-content-max-width);
   margin: 0 auto;
   width: 100%;
   padding: 12px 0 32px;
@@ -91,7 +91,7 @@
 
 .chat-conversation .user-message-bubble {
   min-width: 0;
-  max-width: min(78%, var(--ui-reading-width));
+  max-width: min(78%, var(--chat-content-max-width));
   padding: 12px 18px;
   border: 1px solid color-mix(in srgb, var(--ui-border) 85%, transparent);
   border-radius: 18px 18px 6px 18px;
@@ -177,7 +177,7 @@
 
 .chat-markdown :is(p, ul, ol, blockquote, h1, h2, h3, h4, h5, h6),
 .chat-conversation .message-text {
-  max-inline-size: var(--ui-reading-width);
+  max-inline-size: 100%;
 }
 
 .chat-conversation .message-text {

@@ -1,7 +1,7 @@
 /**
  * @file Agent 运行进度、任务计划、工具活动与审批卡片样式。
  * @implementation 定义加载指示器、可折叠任务清单、实时工具调用列表、恢复提示与权限审批栏。
- * @updated 2026-12-26T03:15:00-06:00
+ * @updated 2026-12-27T20:54:00-08:00
  */
 .chat-conversation .model-loading-indicator {
   display: inline-flex;
@@ -60,7 +60,7 @@
 .chat-conversation .run-progress {
   display: grid;
   gap: 8px;
-  max-inline-size: var(--ui-reading-width);
+  max-inline-size: 100%;
   margin-block: 0 12px;
   color: var(--ui-foreground);
   font-size: var(--text-sm);
