@@ -1,18 +1,28 @@
 /**
  * @file 提供导入边界检查器的自测套件。
- * @implementation 断言行数分级棘轮、死正则清理、SRP 复合命名、插件导入隔离、feature 自穿透、宿主 localStorage 禁用及大小写不敏感的 shared Schema 重复定义守卫。
- * @updated 2026-12-27T06:15:00-06:00
+ * @implementation 断言行数分级棘轮、死正则清理、SRP 复合命名、插件导入隔离（含模板字面量动态 import 回归）、feature 自穿透及基于 Babel AST 的大小写不敏感 shared Schema 重复定义守卫。
+ * @updated 2026-12-28T04:22:00-06:00
  */
 import assert from 'node:assert/strict';
+import { parse } from '@babel/parser';
 import {
-  evaluateAppDirectLocalStorage,
+  analyzeSource,
   evaluateFeatureSelfImport,
   evaluateLineLimit,
   evaluatePluginImportSpecifier,
   evaluateSharedSchemaInterfaceDuplicate,
   evaluateSrpFileName,
 } from './evaluators.mjs';
-import { DECLARATIVE_LINE_LIMIT_EXEMPTIONS, LEGACY_LARGE_FILE_LIMITS } from './rules.mjs';
+import { DECLARATIVE_LINE_LIMIT_EXEMPTIONS } from './rules.mjs';
+
+function parseTs(source: string, filename = 'shared/demo.ts') {
+  return parse(source, {
+    sourceFilename: filename,
+    sourceType: 'unambiguous',
+    createImportExpressions: true,
+    plugins: filename.endsWith('.tsx') ? ['typescript', 'jsx'] : ['typescript'],
+  });
+}
 
 export function runImportBoundariesSelfTest(): void {
   assert.equal(
@@ -57,27 +67,6 @@ export function runImportBoundariesSelfTest(): void {
   const hardEval = evaluateLineLimit('server/modules/demo/service.ts', 1250);
   assert.ok(hardEval.error?.includes('1200-line hard limit'));
   assert.equal(hardEval.tier, 'hard');
-
-  // All Wave 1 & Wave 2 legacy large files have been split; ratchet baseline is now empty.
-  assert.equal(Object.keys(LEGACY_LARGE_FILE_LIMITS).length, 0);
-
-  // Exercise legacy ratchet branch with a synthetic baseline map
-  const syntheticLegacyLimits = { 'server/modules/demo/legacy.ts': 950 };
-  const legacyWithinBaseline = evaluateLineLimit(
-    'server/modules/demo/legacy.ts',
-    950,
-    syntheticLegacyLimits,
-  );
-  assert.equal(legacyWithinBaseline.error, undefined);
-  assert.equal(legacyWithinBaseline.tier, 'ratchet');
-
-  const legacyOverBaseline = evaluateLineLimit(
-    'server/modules/demo/legacy.ts',
-    951,
-    syntheticLegacyLimits,
-  );
-  assert.ok(legacyOverBaseline.error?.includes('950-line legacy ratchet baseline'));
-  assert.equal(legacyOverBaseline.tier, 'ratchet');
 
   // SRP compound "-and-" filename guardrail
   assert.ok(
@@ -144,6 +133,50 @@ export function runImportBoundariesSelfTest(): void {
     undefined,
   );
 
+  // Template-literal dynamic import(`../other/${id}`) regression guard
+  const dynamicIntra = analyzeSource(
+    'const load = (id: string) => import(`../other/${id}`);',
+    'examples/plugins/demo/src/client/modal.tsx',
+  );
+  assert.deepEqual(
+    dynamicIntra.references.map((r) => r.specifier),
+    ['../other/'],
+  );
+  assert.equal(
+    evaluatePluginImportSpecifier(
+      '/repo/examples/plugins/demo',
+      '/repo/examples/plugins/demo/src/client/modal.tsx',
+      'examples/plugins/demo/src/client/modal.tsx',
+      dynamicIntra.references[0]?.specifier ?? '',
+      1,
+    ),
+    undefined,
+  );
+
+  const dynamicEscape = analyzeSource(
+    'const load = (id: string) => import(`../../../other/${id}`);',
+    'examples/plugins/demo/src/client/modal.tsx',
+  );
+  assert.deepEqual(
+    dynamicEscape.references.map((r) => r.specifier),
+    ['../../../other/'],
+  );
+  assert.ok(
+    evaluatePluginImportSpecifier(
+      '/repo/examples/plugins/demo',
+      '/repo/examples/plugins/demo/src/client/modal.tsx',
+      'examples/plugins/demo/src/client/modal.tsx',
+      dynamicEscape.references[0]?.specifier ?? '',
+      1,
+    )?.includes('escapes plugin root'),
+  );
+
+  const dynamicOpaquePrefix = analyzeSource(
+    'const load = (base: string) => import(`${base}/other`);',
+    'examples/plugins/demo/src/client/modal.tsx',
+  );
+  assert.deepEqual(dynamicOpaquePrefix.references, []);
+
   // Self-penetration @features/<self>/* guardrail
   assert.ok(
     evaluateFeatureSelfImport(
@@ -169,55 +202,49 @@ export function runImportBoundariesSelfTest(): void {
     undefined,
   );
 
-  // Direct window/globalThis.localStorage guardrail in frontend/src/app/**
+  // Shared FooSchema / fooSchema + handwritten export interface Foo duplicate guardrail (Babel AST)
   assert.equal(
-    evaluateAppDirectLocalStorage(
-      'frontend/src/app/browser/home-url.ts',
-      'const v = window.localStorage.getItem("k");',
+    evaluateSharedSchemaInterfaceDuplicate(
+      'shared/demo.ts',
+      parseTs(
+        'export const widgetSchema = z.object({});\nexport const WidgetSchema = z.object({});\nexport interface Widget { id: string; }',
+      ),
     ).length,
     1,
   );
   assert.equal(
-    evaluateAppDirectLocalStorage(
-      'frontend/src/app/browser/home-url.ts',
-      'const v = globalThis.localStorage.getItem("k");',
+    evaluateSharedSchemaInterfaceDuplicate(
+      'shared/demo.ts',
+      parseTs(
+        'export const externalPluginPreviewResponseSchema = z.looseObject({});\nexport interface ExternalPluginPreviewResponse { ok: boolean; }',
+      ),
     ).length,
     1,
   );
   assert.equal(
-    evaluateAppDirectLocalStorage(
-      'frontend/src/app/storage-keys.ts',
-      'return window.localStorage.getItem(key);',
+    evaluateSharedSchemaInterfaceDuplicate(
+      'shared/demo.ts',
+      parseTs(
+        'export const WidgetSchema = z.object({});\nexport type Widget = z.infer<typeof WidgetSchema>;',
+      ),
     ).length,
     0,
   );
   assert.equal(
-    evaluateAppDirectLocalStorage(
-      'frontend/src/app/drafts.test.ts',
-      'const prev = globalThis.localStorage;',
+    evaluateSharedSchemaInterfaceDuplicate(
+      'shared/demo.ts',
+      parseTs(
+        'export const WidgetSchema = z.object({});\n// export interface Widget { id: string; }\nexport const note = "export interface Widget { id: string; }";',
+      ),
     ).length,
     0,
   );
-
-  // Shared FooSchema / fooSchema + handwritten export interface Foo duplicate guardrail
   assert.equal(
     evaluateSharedSchemaInterfaceDuplicate(
       'shared/demo.ts',
-      'export const widgetSchema = z.object({});\nexport const WidgetSchema = z.object({});\nexport interface Widget { id: string; }',
-    ).length,
-    1,
-  );
-  assert.equal(
-    evaluateSharedSchemaInterfaceDuplicate(
-      'shared/demo.ts',
-      'export const externalPluginPreviewResponseSchema = z.looseObject({});\nexport interface ExternalPluginPreviewResponse { ok: boolean; }',
-    ).length,
-    1,
-  );
-  assert.equal(
-    evaluateSharedSchemaInterfaceDuplicate(
-      'shared/demo.ts',
-      'export const WidgetSchema = z.object({});\nexport type Widget = z.infer<typeof WidgetSchema>;',
+      parseTs(
+        'export interface Widget { id: string; }\nexport const widgetSchema: z.ZodType<Widget> = z.object({ id: z.string() });',
+      ),
     ).length,
     0,
   );

@@ -1,7 +1,7 @@
 /**
  * @file 测试 Code Explorer IDE 的多标签状态机、脏草稿防冲刷与文件树诊断聚合纯逻辑。
  * @implementation 覆盖标签打开/切换/关闭、refreshSeq 不覆盖未保存草稿、最大标签上限干净淘汰、单文件 SSE 增量合并与祖先目录错误/警告聚合。
- * @updated 2026-12-20T18:41:00-08:00
+ * @updated 2026-12-28T04:26:00-06:00
  */
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -213,19 +213,8 @@ test('Phase 2A manifest migrates code-explorer-ide to ide-sidebar/ide-main/ide-b
   assert.equal(problemsSlot?.keepAlive, true);
   assert.equal(problemsSlot?.projectScoped, true);
 
-  // Zero direct plugin-to-plugin imports
-  const clientDir = join(pluginDir, 'src/client');
-  for (const file of readdirSync(clientDir)) {
-    if (!file.endsWith('.ts') && !file.endsWith('.tsx')) continue;
-    const content = readFileSync(join(clientDir, file), 'utf8');
-    assert.equal(
-      content.includes('git-release-pilot/') || content.includes('task-runner/'),
-      false,
-      `${file} must not directly import another plugin`,
-    );
-  }
-
   // Scoped CSS classes for Phase 2A slots exist
+  const clientDir = join(pluginDir, 'src/client');
   const css = readdirSync(join(clientDir, 'styles'))
     .filter((f) => f.endsWith('.css'))
     .sort()

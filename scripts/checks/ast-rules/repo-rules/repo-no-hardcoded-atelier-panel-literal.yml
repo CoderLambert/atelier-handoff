@@ -1,0 +1,36 @@
+id: repo-no-hardcoded-atelier-panel-literal
+language: typescript
+severity: error
+message: Hardcoded 'atelier.*' panel literal is forbidden in frontend/src/app/workspace/** and frontend/src/app/panels/**; use PanelManifest helpers in frontend/src/app/panels/registry.ts instead.
+files:
+  - 'frontend/src/app/workspace/**/*.ts'
+  - 'frontend/src/app/panels/**/*.ts'
+ignores:
+  - 'frontend/src/app/panels/registry.ts'
+  - '**/*.test.*'
+  - '**/*.spec.*'
+rule:
+  kind: string_fragment
+  regex: '^atelier\.[a-z0-9-]+(?::.*)?$'
+  inside:
+    any:
+      - kind: string
+      - kind: template_string
+---
+id: repo-no-hardcoded-atelier-panel-literal-tsx
+language: tsx
+severity: error
+message: Hardcoded 'atelier.*' panel literal is forbidden in frontend/src/app/workspace/** and frontend/src/app/panels/**; use PanelManifest helpers in frontend/src/app/panels/registry.ts instead.
+files:
+  - 'frontend/src/app/workspace/**/*.tsx'
+  - 'frontend/src/app/panels/**/*.tsx'
+ignores:
+  - '**/*.test.*'
+  - '**/*.spec.*'
+rule:
+  kind: string_fragment
+  regex: '^atelier\.[a-z0-9-]+(?::.*)?$'
+  inside:
+    any:
+      - kind: string
+      - kind: template_string

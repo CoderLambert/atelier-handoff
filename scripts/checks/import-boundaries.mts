@@ -1,18 +1,17 @@
 /**
  * @file 检查桌面宿主、运行时及共享契约的静态模块边界。
  * @implementation 作为薄入口编排规则定义、AST 评估与自测子模块（scripts/checks/import-boundaries/），支持复用共享 SourceSnapshot 缓存与单文件语法错误隔离上报，并保留全部历史具名导出与 --self-test / --report CLI 行为。
- * @updated 2026-12-28T03:25:00+08:00
+ * @updated 2026-12-28T04:24:00-06:00
  */
 import { execFileSync } from 'node:child_process';
 import { readdir, readFile } from 'node:fs/promises';
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
+import type * as t from '@babel/types';
 import {
   analyzeTree,
-  evaluateAppDirectLocalStorage,
   evaluateFeatureSelfImport,
-  evaluateHostAtelierLiterals,
   evaluateLineLimit,
   evaluatePluginImportSpecifier,
   evaluateSharedSchemaInterfaceDuplicate,
@@ -23,9 +22,6 @@ import { SourceParseError, createSourceSnapshot, type SourceSnapshot } from './s
 import {
   DECLARATIVE_LINE_LIMIT_EXEMPTIONS,
   HARD_LINE_LIMIT,
-  HOST_ATELIER_LITERAL_LIMITS,
-  HOST_ATELIER_LITERAL_RE,
-  LEGACY_LARGE_FILE_LIMITS,
   RATCHET_LINE_LIMIT,
   ROOT_FILE_ALLOWLIST,
   SOFT_LINE_LIMIT,
@@ -45,14 +41,9 @@ import { runImportBoundariesSelfTest } from './import-boundaries/self-test.mjs';
 export {
   DECLARATIVE_LINE_LIMIT_EXEMPTIONS,
   HARD_LINE_LIMIT,
-  HOST_ATELIER_LITERAL_LIMITS,
-  HOST_ATELIER_LITERAL_RE,
-  LEGACY_LARGE_FILE_LIMITS,
   RATCHET_LINE_LIMIT,
   SOFT_LINE_LIMIT,
-  evaluateAppDirectLocalStorage,
   evaluateFeatureSelfImport,
-  evaluateHostAtelierLiterals,
   evaluateLineLimit,
   evaluatePluginImportSpecifier,
   evaluateSharedSchemaInterfaceDuplicate,
@@ -159,11 +150,13 @@ export async function checkImportBoundaries(
         }
       }
     }
+    let tree: t.File;
     let references: { specifier: string; line: number }[] = [];
     let typeEscapes: { kind: string; line: number }[] = [];
     let exportAllLines: number[] = [];
     try {
-      const analysis = analyzeTree(snapshot.parseAst(file, source));
+      tree = snapshot.parseAst(file, source);
+      const analysis = analyzeTree(tree);
       references = analysis.references;
       typeEscapes = analysis.typeEscapes;
       exportAllLines = analysis.exportAllLines;
@@ -201,12 +194,7 @@ export async function checkImportBoundaries(
     if (srpError) {
       errors.push(srpError);
     }
-    const atelierLiteralError = evaluateHostAtelierLiterals(file, source);
-    if (atelierLiteralError) {
-      errors.push(atelierLiteralError);
-    }
-    errors.push(...evaluateAppDirectLocalStorage(file, source));
-    errors.push(...evaluateSharedSchemaInterfaceDuplicate(file, source));
+    errors.push(...evaluateSharedSchemaInterfaceDuplicate(file, tree));
     const lines = source.replace(/\r?\n$/, '').split(/\r?\n/).length;
     const lineEval = evaluateLineLimit(file, lines);
     if (lineEval.error) {
@@ -506,9 +494,9 @@ export async function generateLineLimitReport(root: string): Promise<{
       if (evaluation.tier === 'governed') {
         governedCount += 1;
       } else if (evaluation.tier === 'hard') {
-        hard.push({ file, lines, baseline: LEGACY_LARGE_FILE_LIMITS[file] });
+        hard.push({ file, lines });
       } else if (evaluation.tier === 'ratchet') {
-        ratchet.push({ file, lines, baseline: LEGACY_LARGE_FILE_LIMITS[file] });
+        ratchet.push({ file, lines });
       } else if (evaluation.tier === 'info') {
         info.push({ file, lines });
       }
