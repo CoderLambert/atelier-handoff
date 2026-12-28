@@ -24,19 +24,27 @@ import {
   createEmptyRuleBuilderDraft,
   mergeRulesWithPreferences,
   validateAstRuleBuilderInput,
+  type AstRuleBuilderDraft,
 } from './ast-rules-state';
-
-export interface AstRulesModalProps {
-  readonly projectId: string | null;
-  readonly onClose: () => void;
-}
 
 type ModalTab = 'rules' | 'builder';
 type RuleFilterMode = 'all' | 'deterministic' | 'ai-assisted' | 'disabled';
 
-export function AstRulesModal({ projectId, onClose }: AstRulesModalProps) {
+export interface AstRulesModalProps {
+  readonly projectId: string | null;
+  readonly onClose: () => void;
+  readonly initialTab?: ModalTab;
+  readonly initialDraft?: Partial<AstRuleBuilderDraft>;
+}
+
+export function AstRulesModal({
+  projectId,
+  onClose,
+  initialTab = 'rules',
+  initialDraft,
+}: AstRulesModalProps) {
   const { t } = usePluginI18n();
-  const [activeTab, setActiveTab] = useState<ModalTab>('rules');
+  const [activeTab, setActiveTab] = useState<ModalTab>(initialTab);
 
   // Tab 1: Project rules + SQLite local preferences
   const [rules, setRules] = useState<readonly AstRuleSummary[]>([]);
@@ -54,7 +62,10 @@ export function AstRulesModal({ projectId, onClose }: AstRulesModalProps) {
   const [filterMode, setFilterMode] = useState<RuleFilterMode>('all');
 
   // Tab 2: Before/After rule builder
-  const [draft, setDraft] = useState(() => createEmptyRuleBuilderDraft());
+  const [draft, setDraft] = useState<AstRuleBuilderDraft>(() => ({
+    ...createEmptyRuleBuilderDraft(),
+    ...(initialDraft ?? {}),
+  }));
   const [builderError, setBuilderError] = useState('');
   const [previewing, setPreviewing] = useState(false);
   const [previewResult, setPreviewResult] = useState<AstRulePreviewResponse | null>(null);

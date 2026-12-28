@@ -7,9 +7,13 @@ import type {
   AstRulePreference,
   AstRulePreferencesResponse,
   AstRulePreferenceUpsert,
+  AstReplaceRequest,
+  AstReplaceResponse,
   AstRulePreviewRequest,
   AstRulePreviewResponse,
   AstRulesCatalogResponse,
+  AstSearchRequest,
+  AstSearchResponse,
 } from '@atelier/plugin-sdk';
 import type { AstFixRequest, AstFixSseEvent } from '@atelier/plugin-sdk';
 
@@ -322,3 +326,44 @@ export async function streamAstInlineFix(params: StreamAstInlineFixParams): Prom
 }
 
 export { buildInlineDiffPreviewFromEvent } from '../ast-rules/ast-rules-state.js';
+export async function searchAstWorkspace(
+  projectId: string,
+  body: AstSearchRequest,
+  signal?: AbortSignal,
+): Promise<AstSearchResponse> {
+  const response = await fetchMutatingWithCsrf(
+    `/api/projects/${encodeURIComponent(projectId)}/ast-rules/search`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify(body),
+      signal,
+    },
+    'Failed to run AST workspace search',
+  );
+  return readJsonOrThrow<AstSearchResponse>(response, 'Failed to run AST workspace search');
+}
+
+export async function replaceAstWorkspace(
+  projectId: string,
+  body: AstReplaceRequest,
+  signal?: AbortSignal,
+): Promise<AstReplaceResponse> {
+  const response = await fetchMutatingWithCsrf(
+    `/api/projects/${encodeURIComponent(projectId)}/ast-rules/replace`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify(body),
+      signal,
+    },
+    'Failed to run AST workspace replace',
+  );
+  return readJsonOrThrow<AstReplaceResponse>(response, 'Failed to run AST workspace replace');
+}
