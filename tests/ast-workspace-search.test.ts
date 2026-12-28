@@ -1,13 +1,13 @@
 /**
  * @file 验证代码工作台 AST 结构化搜索与安全替换服务及 HTTP 路由。
  * @implementation 使用隔离临时工作区与内置 ast-grep 二进制覆盖组合语言扫描（ts-tsx/js-jsx）、真实元变量重写预览、单条乐观锁替换、脏文件跳过保护、宽泛模式拦截与 REST 路由校验。
- * @updated 2026-12-28T04:26:00-06:00
+ * @updated 2026-12-28T03:12:00-08:00
  */
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { astReplaceResponseSchema, astSearchResponseSchema } from '../shared/ast-rules/index.js';
 import {
@@ -360,7 +360,8 @@ test('replaceAstWorkspace singleMatch handles filenames containing commas', asyn
       },
     });
     assert.equal(searchRes.matches.length, 1);
-    const hit = searchRes.matches[0]!;
+    const hit = searchRes.matches[0];
+    assert.ok(hit);
 
     const rep = await replaceAstWorkspace({
       projectRoot: dir,
@@ -384,22 +385,61 @@ test('replaceAstWorkspace singleMatch handles filenames containing commas', asyn
   });
 });
 
-test('searchAstWorkspace preserves slashless arbitrary-directory case-insensitive glob matching', async () => {
-  await withTempWorkspace(async (dir) => {
-    await mkdir(join(dir, 'src/nested'), { recursive: true });
-    await writeFile(join(dir, 'src/nested/View.tsx'), 'console.debug("tsx");\n', 'utf8');
-    await writeFile(join(dir, 'src/nested/helper.ts'), 'console.debug("ts");\n', 'utf8');
+test('searchAstWorkspace preserves slashless case-insensitive glob matching and rejects disallowed targetPaths', async () => {
+  const outside = await mkdtemp(join(tmpdir(), 'atelier-ast-search-outside-'));
+  try {
+    await withTempWorkspace(async (dir) => {
+      await mkdir(join(dir, 'src/nested'), { recursive: true });
+      await writeFile(
+        join(dir, 'src/nested/Widget.tsx'),
+        'export const W = () => { console.debug(1); return <div />; };\n',
+        'utf8',
+      );
+      await writeFile(join(dir, 'src/nested/helper.ts'), 'console.debug(2);\n', 'utf8');
+      await writeFile(join(dir, 'src/.__atelier_ast_dryrun_tmp.ts'), 'console.debug(3);\n', 'utf8');
+      await writeFile(join(dir, '.env'), 'console.debug(4);\n', 'utf8');
+      const outsideFile = join(outside, 'leak.ts');
+      await writeFile(outsideFile, 'console.debug(5);\n', 'utf8');
+      await symlink(outsideFile, join(dir, 'src/leak-link.ts'));
 
-    const res = await searchAstWorkspace({
-      projectRoot: dir,
-      request: {
-        pattern: 'console.debug($A)',
-        language: 'ts-tsx',
-        include: '*.TSX',
-      },
+      // Slashless *.TSX must still match nested src/nested/Widget.tsx case-insensitively
+      const globRes = await searchAstWorkspace({
+        projectRoot: dir,
+        request: {
+          pattern: 'console.debug($A)',
+          language: 'ts-tsx',
+          include: '*.TSX',
+        },
+      });
+      assert.equal(globRes.matches.length, 1);
+      assert.equal(globRes.matches[0]?.path, 'src/nested/Widget.tsx');
+
+      // Disallowed targetPaths (absolute, traversal, symlink, sensitive, reserved dryrun, missing) must reject
+      for (const badTarget of [
+        resolve(dir, 'src/nested/helper.ts'),
+        '../outside.ts',
+        'src/leak-link.ts',
+        '.env',
+        'src/.__atelier_ast_dryrun_tmp.ts',
+        'src/missing.ts',
+      ]) {
+        await assert.rejects(
+          () =>
+            searchAstWorkspace({
+              projectRoot: dir,
+              targetPaths: [badTarget],
+              request: {
+                pattern: 'console.debug($A)',
+                language: 'typescript',
+              },
+            }),
+          (error: unknown) =>
+            error instanceof AppError && error.code === 'INVALID_INPUT' && error.status === 400,
+          `expected INVALID_INPUT for targetPath ${badTarget}`,
+        );
+      }
     });
-
-    assert.equal(res.matches.length, 1);
-    assert.equal(res.matches[0]?.path, 'src/nested/View.tsx');
-  });
+  } finally {
+    await rm(outside, { recursive: true, force: true });
+  }
 });

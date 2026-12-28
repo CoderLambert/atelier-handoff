@@ -1,7 +1,7 @@
 /**
  * @file 验证 ast-grep 二进制解析、配置发现、规则元数据目录、UTF-16 坐标换算、扫描执行器与打包白名单。
  * @implementation 覆盖代理对偏移换算、缺失/不可执行二进制降级、多文档规则索引、超时 fail-open、256 KB 跳过与路径逃逸拦截。
- * @updated 2026-12-28T03:20:00-06:00
+ * @updated 2026-12-28T03:12:00-08:00
  */
 import assert from 'node:assert/strict';
 import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
@@ -11,10 +11,13 @@ import test from 'node:test';
 import { AppError } from '#shared/errors.js';
 import {
   discoverAstRulesConfig,
+  execAstGrepProcess,
   loadAstRuleCatalog,
   parseAstRuleYamlDocuments,
   resolveBuiltinAstRulesConfigPath,
+  normalizeReadOnlyProjectRelativePath,
   resolveBundledAstGrepBinary,
+  resolveReadOnlyProjectFile,
   scanFileWithAstGrep,
   scanStdinWithAstGrep,
   toOneBasedLspRange,
@@ -589,5 +592,169 @@ test('runAstRulesCheck runs ast-grep test and scan and handles abort and binary 
     assert.match(missingBinRes.stderr, /binary missing/u);
   } finally {
     await rm(work, { recursive: true, force: true });
+  }
+});
+
+test('execAstGrepProcess handles normal output, stderr cap without deadlock, SIGTERM->SIGKILL escalation, abort, and binary error passthrough', async () => {
+  const work = await mkdtemp(join(tmpdir(), 'atelier-ast-proc-'));
+  try {
+    // 1. Normal execution with stdin forwarding
+    const okRes = await execAstGrepProcess(
+      process.execPath,
+      [
+        '-e',
+        'let buf=""; process.stdin.on("data", c => buf += c); process.stdin.on("end", () => { process.stdout.write("echo:" + buf); process.stderr.write("warn"); });',
+      ],
+      {
+        cwd: work,
+        timeoutMs: 2_000,
+        stdin: 'hello-ast',
+      },
+    );
+    assert.equal(okRes.exitCode, 0);
+    assert.equal(okRes.timedOut, false);
+    assert.equal(okRes.stdout, 'echo:hello-ast');
+    assert.equal(okRes.stderr, 'warn');
+    assert.equal(okRes.stdoutTruncated, false);
+    assert.equal(okRes.stderrTruncated, false);
+
+    // 2. Large stderr (>128 KB) is capped and drained without deadlocking stdout
+    const loudRes = await execAstGrepProcess(
+      process.execPath,
+      [
+        '-e',
+        'process.stderr.write("e".repeat(160 * 1024)); process.stdout.write("ok-after-stderr");',
+      ],
+      {
+        cwd: work,
+        timeoutMs: 2_000,
+        maxStderrBytes: 1_024,
+      },
+    );
+    assert.equal(loudRes.exitCode, 0);
+    assert.equal(loudRes.timedOut, false);
+    assert.equal(loudRes.stdout, 'ok-after-stderr');
+    assert.equal(loudRes.stderrTruncated, true);
+    assert.equal(Buffer.byteLength(loudRes.stderr, 'utf8'), 1_024);
+
+    // 3. Timeout SIGTERM -> SIGKILL escalation for child that ignores SIGTERM
+    const stubbornScript = join(work, 'ignore-sigterm.sh');
+    await writeFile(
+      stubbornScript,
+      '#!/bin/sh\ntrap "" TERM\nwhile true; do sleep 1; done\n',
+      'utf8',
+    );
+    await chmod(stubbornScript, 0o755);
+    const startedAt = Date.now();
+    const stubbornRes = await execAstGrepProcess(stubbornScript, [], {
+      cwd: work,
+      timeoutMs: 150,
+      killGraceMs: 100,
+    });
+    const elapsedMs = Date.now() - startedAt;
+    assert.equal(stubbornRes.timedOut, true);
+    assert.equal(stubbornRes.signal, 'SIGKILL');
+    assert.ok(
+      elapsedMs < 2_500,
+      `Expected SIGKILL escalation well under 2.5s, took ${elapsedMs}ms`,
+    );
+
+    // 4. AbortSignal cancellation (pre-aborted and in-flight)
+    const preAborted = new AbortController();
+    preAborted.abort();
+    await assert.rejects(
+      () =>
+        execAstGrepProcess(process.execPath, ['-e', 'process.stdout.write("nope")'], {
+          cwd: work,
+          timeoutMs: 2_000,
+          signal: preAborted.signal,
+          abortMessage: 'custom-abort',
+        }),
+      (error: unknown) =>
+        error instanceof AppError &&
+        error.code === 'ABORTED' &&
+        error.status === 499 &&
+        error.message === 'custom-abort',
+    );
+
+    const midAbort = new AbortController();
+    setTimeout(() => midAbort.abort(), 50);
+    await assert.rejects(
+      () =>
+        execAstGrepProcess(
+          process.execPath,
+          ['-e', 'process.on("SIGTERM", () => {}); setInterval(() => {}, 1000);'],
+          {
+            cwd: work,
+            timeoutMs: 5_000,
+            killGraceMs: 80,
+            signal: midAbort.signal,
+          },
+        ),
+      (error: unknown) =>
+        error instanceof AppError && error.code === 'ABORTED' && error.status === 499,
+    );
+
+    // 5. Binary spawn error is passed through directly (ENOENT)
+    await assert.rejects(
+      () =>
+        execAstGrepProcess(join(work, 'non-existent-ast-grep-bin'), ['--version'], {
+          cwd: work,
+          timeoutMs: 2_000,
+        }),
+      (error: unknown) =>
+        Boolean(error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT'),
+    );
+  } finally {
+    await rm(work, { recursive: true, force: true });
+  }
+});
+
+test('resolveReadOnlyProjectFile enforces HTTP read-only contract and rejects absolute, traversal, symlink, sensitive, dryrun, directory, and missing paths', async () => {
+  const work = await mkdtemp(join(tmpdir(), 'atelier-ast-ro-path-'));
+  const outside = await mkdtemp(join(tmpdir(), 'atelier-ast-ro-outside-'));
+  try {
+    await mkdir(join(work, 'src'), { recursive: true });
+    await writeFile(join(work, 'src/ok.ts'), 'export const x = 1;\n', 'utf8');
+    await writeFile(join(work, '.env'), 'SECRET=1\n', 'utf8');
+    await writeFile(join(work, 'src/.__atelier_ast_dryrun_1.ts'), 'export const d = 1;\n', 'utf8');
+
+    const outsideFile = join(outside, 'secret.ts');
+    await writeFile(outsideFile, 'export const s = 1;\n', 'utf8');
+    await symlink(outsideFile, join(work, 'src/escape-link.ts'));
+    await symlink(join(work, 'src/ok.ts'), join(work, 'src/internal-link.ts'));
+    await symlink(outside, join(work, 'src/outside-dir'));
+
+    // Valid existing regular file
+    const ok = await resolveReadOnlyProjectFile(work, './src/ok.ts');
+    assert.ok(ok);
+    assert.equal(ok.relativePath, 'src/ok.ts');
+
+    // Pure relative normalization
+    assert.equal(normalizeReadOnlyProjectRelativePath('./src\\ok.ts'), 'src/ok.ts');
+    assert.equal(normalizeReadOnlyProjectRelativePath('././src/./ok.ts'), 'src/ok.ts');
+    assert.equal(normalizeReadOnlyProjectRelativePath('/etc/passwd'), null);
+    assert.equal(normalizeReadOnlyProjectRelativePath('../outside.ts'), null);
+    assert.equal(normalizeReadOnlyProjectRelativePath('src/.__atelier_ast_dryrun_1.ts'), null);
+    assert.equal(normalizeReadOnlyProjectRelativePath('.env'), null);
+
+    // Rejected targets
+    for (const bad of [
+      resolve(work, 'src/ok.ts'),
+      '../outside.ts',
+      'src/escape-link.ts',
+      'src/internal-link.ts',
+      'src/outside-dir/secret.ts',
+      '.env',
+      'src/.__atelier_ast_dryrun_1.ts',
+      'src/does-not-exist.ts',
+      'src',
+    ]) {
+      const res = await resolveReadOnlyProjectFile(work, bad);
+      assert.equal(res, null, `expected null for disallowed read-only path: ${bad}`);
+    }
+  } finally {
+    await rm(work, { recursive: true, force: true });
+    await rm(outside, { recursive: true, force: true });
   }
 });

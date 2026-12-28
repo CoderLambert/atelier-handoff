@@ -1,9 +1,8 @@
 /**
- * @file 封装 ast-grep 文件与标准输入扫描执行器，提供单源 UTF-16 1-based 坐标换算、大小上限、超时熔断与路径逃逸防护。
- * @implementation 复用内置二进制解析、路径安全策略与规则元数据目录，统一输出符合 shared/ast-rules 契约的 AstScanMatch 列表。
- * @updated 2026-12-27T10:52:00-08:00
+ * @file 封装 ast-grep 文件与标准输入扫描执行器，提供单源 UTF-16 1-based 坐标换算、大小上限、超时熔断与 HTTP 只读路径校验契约。
+ * @implementation 复用统一子进程执行器 execAstGrepProcess、内置二进制解析、路径安全策略与规则元数据目录，统一输出符合 shared/ast-rules 契约的 AstScanMatch 列表。
+ * @updated 2026-12-28T03:14:00-08:00
  */
-import { spawn } from 'node:child_process';
 import { lstat, readFile, realpath } from 'node:fs/promises';
 import { extname, isAbsolute, posix, resolve } from 'node:path';
 import { z } from 'zod';
@@ -19,6 +18,7 @@ import { sensitiveProjectPath } from '#server/infra/attachments/path-policy.js';
 import { isPathInside } from '#server/infra/platform/path.js';
 import { resolveBundledAstGrepBinary } from './binary.js';
 import { discoverAstRulesConfig } from './config-discovery.js';
+import { execAstGrepProcess } from './process.js';
 import {
   loadIndexedAstRulesFromConfig,
   normalizeCanonicalRuleId,
@@ -37,6 +37,16 @@ export interface AstGrepRawPosition {
 export interface AstGrepRawRange {
   readonly start: AstGrepRawPosition;
   readonly end: AstGrepRawPosition;
+}
+
+export interface ReadOnlyProjectFileTarget {
+  readonly relativePath: string;
+  readonly absolutePath: string;
+}
+
+export interface ResolveReadOnlyProjectFileOptions {
+  /** Pre-resolved realpath of projectRoot to avoid repeated realpath() calls in tight loops. */
+  readonly realRoot?: string;
 }
 
 const sgPositionSchema = z.looseObject({
@@ -77,7 +87,11 @@ export function toOneBasedLspRange(
   };
 }
 
-function normalizeAndValidateRelativePath(filePath: string): string {
+/**
+ * Shared HTTP read-only relative path validator: rejects absolute paths, null bytes,
+ * home prefixes, drive prefixes, `..` traversal, reserved dry-run prefixes, and sensitive paths.
+ */
+export function normalizeReadOnlyProjectRelativePath(filePath: string): string | null {
   if (
     !filePath ||
     filePath.includes('\0') ||
@@ -85,58 +99,85 @@ function normalizeAndValidateRelativePath(filePath: string): string {
     isAbsolute(filePath) ||
     /^[a-zA-Z]:/u.test(filePath)
   ) {
-    throw new AppError('AST_FIX_INVALID_PATH', `Invalid workspace file path: ${filePath}`, 400);
+    return null;
   }
-  const normalized = filePath.replaceAll('\\', '/').replace(/^\.\//u, '');
-  const segments = normalized.split('/').filter(Boolean);
+  const normalized = filePath.replaceAll('\\', '/');
+  if (isAbsolute(normalized)) {
+    return null;
+  }
+  const segments = normalized.split('/').filter((segment) => segment.length > 0 && segment !== '.');
+  const canonical = segments.join('/');
   if (
     segments.length === 0 ||
     segments.includes('..') ||
     segments.some((segment) => segment.startsWith(RESERVED_DRYRUN_PREFIX)) ||
-    sensitiveProjectPath(normalized)
+    sensitiveProjectPath(canonical)
   ) {
-    throw new AppError('AST_FIX_INVALID_PATH', `Disallowed workspace file path: ${filePath}`, 400);
+    return null;
+  }
+  return canonical;
+}
+
+/**
+ * Shared HTTP read-only file resolver: enforces relative path validation, forbids symlinks and
+ * root escapes (including via symlinked parent directories), and requires an existing regular file.
+ */
+export async function resolveReadOnlyProjectFile(
+  projectRoot: string,
+  filePath: string,
+  options: ResolveReadOnlyProjectFileOptions = {},
+): Promise<ReadOnlyProjectFileTarget | null> {
+  const relativePath = normalizeReadOnlyProjectRelativePath(filePath);
+  if (!relativePath) return null;
+
+  let realRoot = options.realRoot;
+  if (!realRoot) {
+    try {
+      realRoot = await realpath(projectRoot);
+    } catch {
+      return null;
+    }
+  }
+
+  const candidate = resolve(realRoot, relativePath);
+  if (!isPathInside(realRoot, candidate)) return null;
+
+  try {
+    const info = await lstat(candidate);
+    if (info.isSymbolicLink() || !info.isFile()) return null;
+    const realTarget = await realpath(candidate);
+    if (!isPathInside(realRoot, realTarget)) return null;
+    return { relativePath, absolutePath: realTarget };
+  } catch {
+    return null;
+  }
+}
+
+function requireReadOnlyRelativePath(filePath: string): string {
+  const normalized = normalizeReadOnlyProjectRelativePath(filePath);
+  if (!normalized) {
+    throw new AppError(
+      'AST_FIX_INVALID_PATH',
+      `Invalid or disallowed workspace file path: ${filePath}`,
+      400,
+    );
   }
   return normalized;
 }
 
-async function resolveSafeFileTarget(
+async function requireReadOnlyProjectFile(
   projectRoot: string,
   filePath: string,
-): Promise<{ readonly relativePath: string; readonly absolutePath: string }> {
-  const relativePath = normalizeAndValidateRelativePath(filePath);
-  let realRoot: string;
-  try {
-    realRoot = await realpath(projectRoot);
-  } catch {
-    throw new AppError('AST_FIX_INVALID_PATH', 'Project root is unavailable.', 400);
+): Promise<ReadOnlyProjectFileTarget> {
+  const resolved = await resolveReadOnlyProjectFile(projectRoot, filePath);
+  if (!resolved) {
+    throw new AppError(
+      'AST_FIX_INVALID_PATH',
+      `Invalid or inaccessible workspace file path: ${filePath}`,
+      400,
+    );
   }
-  const candidate = resolve(realRoot, relativePath);
-  if (!isPathInside(realRoot, candidate)) {
-    throw new AppError('AST_FIX_INVALID_PATH', `Path escapes project root: ${filePath}`, 400);
-  }
-  try {
-    const linkInfo = await lstat(candidate);
-    if (linkInfo.isSymbolicLink()) {
-      const realTarget = await realpath(candidate);
-      if (!isPathInside(realRoot, realTarget)) {
-        throw new AppError(
-          'AST_FIX_INVALID_PATH',
-          `Symlink target escapes project root: ${filePath}`,
-          400,
-        );
-      }
-      throw new AppError('AST_FIX_INVALID_PATH', `Symlink paths are not allowed: ${filePath}`, 400);
-    }
-    const realTarget = await realpath(candidate);
-    if (!isPathInside(realRoot, realTarget)) {
-      throw new AppError('AST_FIX_INVALID_PATH', `Path escapes project root: ${filePath}`, 400);
-    }
-    return { relativePath, absolutePath: realTarget };
-  } catch (error: unknown) {
-    if (error instanceof AppError) throw error;
-    throw new AppError('AST_FIX_INVALID_PATH', `Target file is inaccessible: ${filePath}`, 400);
-  }
+  return resolved;
 }
 
 function inferLanguageFromPath(filePath: string): AstRuleLanguage | undefined {
@@ -161,78 +202,6 @@ function inferLanguageFromPath(filePath: string): AstRuleLanguage | undefined {
     default:
       return undefined;
   }
-}
-
-interface ExecResult {
-  readonly stdout: string;
-  readonly timedOut: boolean;
-  readonly exitCode: number | null;
-}
-
-function execAstGrep(
-  binaryPath: string,
-  args: readonly string[],
-  options: {
-    readonly cwd: string;
-    readonly timeoutMs: number;
-    readonly stdin?: string;
-    readonly signal?: AbortSignal;
-  },
-): Promise<ExecResult> {
-  return new Promise((resolvePromise) => {
-    const child = spawn(binaryPath, args, {
-      cwd: options.cwd,
-      stdio: ['pipe', 'pipe', 'ignore'],
-      windowsHide: true,
-    });
-    const chunks: Buffer[] = [];
-    let settled = false;
-    let timedOut = false;
-
-    const onAbort = () => {
-      child.kill('SIGKILL');
-    };
-    if (options.signal) {
-      if (options.signal.aborted) {
-        child.kill('SIGKILL');
-      } else {
-        options.signal.addEventListener('abort', onAbort, { once: true });
-      }
-    }
-
-    const timer = setTimeout(() => {
-      timedOut = true;
-      child.kill('SIGKILL');
-    }, options.timeoutMs);
-
-    const finish = (exitCode: number | null) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      options.signal?.removeEventListener('abort', onAbort);
-      resolvePromise({
-        stdout: Buffer.concat(chunks).toString('utf8'),
-        timedOut,
-        exitCode,
-      });
-    };
-
-    child.stdout.on('data', (chunk: Buffer) => {
-      chunks.push(chunk);
-    });
-    child.on('error', () => {
-      finish(null);
-    });
-    child.on('close', (code) => {
-      finish(code);
-    });
-
-    if (options.stdin !== undefined) {
-      child.stdin.end(options.stdin, 'utf8');
-    } else {
-      child.stdin.end();
-    }
-  });
 }
 
 function buildMatchesFromJson(
@@ -300,7 +269,7 @@ export interface ScanFileWithAstGrepOptions {
 export async function scanFileWithAstGrep(
   options: ScanFileWithAstGrepOptions,
 ): Promise<AstScanMatch[]> {
-  const { relativePath, absolutePath } = await resolveSafeFileTarget(
+  const { relativePath, absolutePath } = await requireReadOnlyProjectFile(
     options.projectRoot,
     options.filePath,
   );
@@ -316,14 +285,19 @@ export async function scanFileWithAstGrep(
   const ruleMap = new Map(indexed.map((entry) => [entry.summary.id, entry.summary]));
   const sourceText = await readFile(absolutePath, 'utf8');
 
-  const result = await execAstGrep(
-    binaryPath,
-    ['scan', '--json=compact', '-c', configPath, absolutePath],
-    {
-      cwd: options.projectRoot,
-      timeoutMs: options.timeoutMs ?? DEFAULT_AST_SCAN_TIMEOUT_MS,
-    },
-  );
+  let result;
+  try {
+    result = await execAstGrepProcess(
+      binaryPath,
+      ['scan', '--json=compact', '-c', configPath, absolutePath],
+      {
+        cwd: options.projectRoot,
+        timeoutMs: options.timeoutMs ?? DEFAULT_AST_SCAN_TIMEOUT_MS,
+      },
+    );
+  } catch {
+    return [];
+  }
   if (result.timedOut) return [];
   if (result.exitCode !== 0 && result.exitCode !== 1) return [];
 
@@ -368,7 +342,7 @@ function selectRulesForTarget(
 export async function scanStdinWithAstGrep(
   options: ScanStdinWithAstGrepOptions,
 ): Promise<AstScanMatch[]> {
-  const relativePath = normalizeAndValidateRelativePath(options.filePath);
+  const relativePath = requireReadOnlyRelativePath(options.filePath);
   if (Buffer.byteLength(options.content, 'utf8') > MAX_AST_SCAN_BYTES) {
     return [];
   }
@@ -386,16 +360,21 @@ export async function scanStdinWithAstGrep(
   const ruleMap = new Map(matchingRules.map((entry) => [entry.summary.id, entry.summary]));
   const inlineRules = matchingRules.map((entry) => entry.rawYaml.trim()).join('\n---\n');
 
-  const result = await execAstGrep(
-    binaryPath,
-    ['scan', '--stdin', '--json=compact', '--inline-rules', inlineRules],
-    {
-      cwd: options.projectRoot,
-      timeoutMs: options.timeoutMs ?? DEFAULT_AST_SCAN_TIMEOUT_MS,
-      stdin: options.content,
-      ...(options.signal ? { signal: options.signal } : {}),
-    },
-  );
+  let result;
+  try {
+    result = await execAstGrepProcess(
+      binaryPath,
+      ['scan', '--stdin', '--json=compact', '--inline-rules', inlineRules],
+      {
+        cwd: options.projectRoot,
+        timeoutMs: options.timeoutMs ?? DEFAULT_AST_SCAN_TIMEOUT_MS,
+        stdin: options.content,
+        ...(options.signal ? { signal: options.signal } : {}),
+      },
+    );
+  } catch {
+    return [];
+  }
   if (result.timedOut) return [];
   if (result.exitCode !== 0 && result.exitCode !== 1) return [];
 
