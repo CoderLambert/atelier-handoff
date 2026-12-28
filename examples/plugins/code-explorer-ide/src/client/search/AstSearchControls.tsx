@@ -1,7 +1,7 @@
 /**
  * @file AST 结构化搜索专属控制栏组件（双引擎切换、Portal 分组语言选择器、按需模板浮层、空态模板卡片与规则沉淀按钮）。
- * @implementation 严格遵循组件单一职责与无原生 select 规范，使用 Portal + 自动翻转定位、语义 Lucide 图标与 --ce-* 主题令牌适配亮/暗双主题及窄侧栏断点。
- * @updated 2026-12-27T21:06:00-08:00
+ * @implementation 严格遵循组件单一职责与无原生 select 规范，使用 Portal + 自动翻转定位、完整键盘无障碍导航、语义 Lucide 图标与 --ce-* 主题令牌适配亮/暗双主题及窄侧栏断点。
+ * @updated 2026-12-27T21:35:00-08:00
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -97,10 +97,16 @@ export function AstLanguagePicker({ language, isAuto, onChange }: AstLanguagePic
   const { t } = usePluginI18n();
   const [open, setOpen] = useState(false);
   const [focusedIndex, setFocusedIndex] = useState(0);
+  const focusedIndexRef = useRef(0);
   const [pos, setPos] = useState<PopoverPositionResult | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
+
+  const setFocused = useCallback((idx: number) => {
+    focusedIndexRef.current = idx;
+    setFocusedIndex(idx);
+  }, []);
 
   const updatePosition = useCallback(() => {
     const el = triggerRef.current;
@@ -118,7 +124,11 @@ export function AstLanguagePicker({ language, isAuto, onChange }: AstLanguagePic
   useEffect(() => {
     if (!open) return;
     const activeIdx = AST_SEARCH_LANGUAGE_OPTIONS.findIndex((o) => o.value === language);
-    setFocusedIndex(activeIdx >= 0 ? activeIdx : 0);
+    setFocused(activeIdx >= 0 ? activeIdx : 0);
+  }, [open, language, setFocused]);
+
+  useEffect(() => {
+    if (!open) return;
     updatePosition();
 
     const onDocClick = (ev: MouseEvent) => {
@@ -137,15 +147,23 @@ export function AstLanguagePicker({ language, isAuto, onChange }: AstLanguagePic
         setOpen(false);
         return;
       }
-      const next = getNextListboxIndex(focusedIndex, ev.key, AST_SEARCH_LANGUAGE_OPTIONS.length);
+      const next = getNextListboxIndex(
+        focusedIndexRef.current,
+        ev.key,
+        AST_SEARCH_LANGUAGE_OPTIONS.length,
+      );
       if (next !== null) {
         ev.preventDefault();
-        setFocusedIndex(next);
+        setFocused(next);
         return;
       }
       if (ev.key === 'Enter' || ev.key === ' ') {
-        const picked = AST_SEARCH_LANGUAGE_OPTIONS[focusedIndex];
-        if (picked && menuRef.current?.contains(document.activeElement)) {
+        const active = document.activeElement;
+        const inControl = Boolean(
+          active && (rootRef.current?.contains(active) || menuRef.current?.contains(active)),
+        );
+        const picked = AST_SEARCH_LANGUAGE_OPTIONS[focusedIndexRef.current];
+        if (inControl && picked) {
           ev.preventDefault();
           onChange(picked.value);
           setOpen(false);
@@ -163,7 +181,7 @@ export function AstLanguagePicker({ language, isAuto, onChange }: AstLanguagePic
       window.removeEventListener('resize', updatePosition);
       window.removeEventListener('scroll', updatePosition, true);
     };
-  }, [open, language, focusedIndex, onChange, updatePosition]);
+  }, [open, onChange, setFocused, updatePosition]);
 
   const activeOption =
     AST_SEARCH_LANGUAGE_OPTIONS.find((opt) => opt.value === language) ??
@@ -185,7 +203,7 @@ export function AstLanguagePicker({ language, isAuto, onChange }: AstLanguagePic
         className="ce-ast-lang-option"
         data-active={selected}
         data-focused={focused}
-        onMouseEnter={() => setFocusedIndex(idx)}
+        onMouseEnter={() => setFocused(idx)}
         onClick={() => {
           onChange(opt.value);
           setOpen(false);
@@ -266,10 +284,17 @@ export function AstTemplatesPopoverButton({
 }: AstTemplatesPopoverButtonProps) {
   const { t } = usePluginI18n();
   const [open, setOpen] = useState(false);
+  const [focusedIndex, setFocusedIndex] = useState(0);
+  const focusedIndexRef = useRef(0);
   const [pos, setPos] = useState<PopoverPositionResult | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const presets = AST_SEARCH_PRESETS[language] ?? AST_SEARCH_PRESETS['ts-tsx'];
+
+  const setFocused = useCallback((idx: number) => {
+    focusedIndexRef.current = idx;
+    setFocusedIndex(idx);
+  }, []);
 
   const updatePosition = useCallback(() => {
     const el = triggerRef.current;
@@ -286,6 +311,12 @@ export function AstTemplatesPopoverButton({
 
   useEffect(() => {
     if (!open) return;
+    const activeIdx = presets.findIndex((p) => p.pattern === currentQuery.trim());
+    setFocused(activeIdx >= 0 ? activeIdx : 0);
+  }, [open, presets, currentQuery, setFocused]);
+
+  useEffect(() => {
+    if (!open) return;
     updatePosition();
     const onDocClick = (ev: MouseEvent) => {
       const target = ev.target as Node;
@@ -297,6 +328,30 @@ export function AstTemplatesPopoverButton({
         ev.stopPropagation();
         setOpen(false);
         triggerRef.current?.focus();
+        return;
+      }
+      if (ev.key === 'Tab') {
+        setOpen(false);
+        return;
+      }
+      const next = getNextListboxIndex(focusedIndexRef.current, ev.key, presets.length);
+      if (next !== null) {
+        ev.preventDefault();
+        setFocused(next);
+        return;
+      }
+      if (ev.key === 'Enter' || ev.key === ' ') {
+        const active = document.activeElement;
+        const inControl = Boolean(
+          active && (triggerRef.current?.contains(active) || menuRef.current?.contains(active)),
+        );
+        const picked = presets[focusedIndexRef.current];
+        if (inControl && picked) {
+          ev.preventDefault();
+          onApplyPreset(picked);
+          setOpen(false);
+          triggerRef.current?.focus();
+        }
       }
     };
     document.addEventListener('mousedown', onDocClick);
@@ -309,7 +364,7 @@ export function AstTemplatesPopoverButton({
       window.removeEventListener('resize', updatePosition);
       window.removeEventListener('scroll', updatePosition, true);
     };
-  }, [open, updatePosition]);
+  }, [open, presets, onApplyPreset, setFocused, updatePosition]);
 
   const portalContainer = open ? resolvePortalContainer(triggerRef.current) : null;
 
@@ -345,16 +400,19 @@ export function AstTemplatesPopoverButton({
             }}
           >
             <div className="ce-ast-portal-group-title">{t('search.astTemplatesMenuTitle')}</div>
-            {presets.map((preset) => (
+            {presets.map((preset, idx) => (
               <button
                 key={preset.label}
                 type="button"
                 role="menuitem"
                 className="ce-ast-lang-option ce-ast-template-menu-item"
                 data-active={currentQuery.trim() === preset.pattern}
+                data-focused={idx === focusedIndex}
+                onMouseEnter={() => setFocused(idx)}
                 onClick={() => {
                   onApplyPreset(preset);
                   setOpen(false);
+                  triggerRef.current?.focus();
                 }}
               >
                 <span className="ce-ast-template-menu-pattern">{preset.pattern}</span>

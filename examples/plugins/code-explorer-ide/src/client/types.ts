@@ -297,7 +297,6 @@ export interface SearchEngineSnapshot {
   readonly executedParams: ExecutedSearchParams | null;
   readonly result: SearchResult | null;
   readonly error: string;
-  readonly engineSnapshots?: Readonly<Partial<Record<SearchEngineMode, SearchEngineSnapshot>>>;
 }
 
 export interface SwitchSearchEngineOptions {
@@ -322,6 +321,7 @@ export interface WorkspaceSearchState {
   readonly executedParams: ExecutedSearchParams | null;
   readonly result: SearchResult | null;
   readonly error: string;
+  readonly engineSnapshots?: Readonly<Partial<Record<SearchEngineMode, SearchEngineSnapshot>>>;
 }
 
 export interface WorkspaceSearchActions {

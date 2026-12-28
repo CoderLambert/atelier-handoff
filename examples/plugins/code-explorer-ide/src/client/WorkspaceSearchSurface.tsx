@@ -45,7 +45,6 @@ export interface WorkspaceSearchSurfaceProps {
   readonly variant?: 'sidebar' | 'surface';
 }
 
-const MAX_SEARCH_TEXTAREA_HEIGHT = 112;
 
 export function WorkspaceSearchSurface({
   projectId,
@@ -537,6 +536,13 @@ export function WorkspaceSearchSurface({
     void executeSearch(preset.pattern, { replace: preset.replace, deleteMatch: false });
   };
 
+  const handleSwitchEngine = (nextEngine: 'text' | 'ast', opts?: { carryQuery?: string; enableRegex?: boolean }) => {
+    astAbortRef.current?.abort();
+    setPendingReplaceAll(null);
+    setReplaceSummary('');
+    searchPanel.setEngine(nextEngine, opts);
+  };
+
   const hasActiveFilters = Boolean(includePattern.trim() || excludePattern.trim());
   const totalMatches = result?.matches?.length ?? 0;
   const showRegexMisuseHint = isAstEngine && detectRegexMisuseInAstPattern(query);
@@ -547,15 +553,7 @@ export function WorkspaceSearchSurface({
       data-plugin-id={PLUGIN_ID}
       className={variant === 'sidebar' ? 'ce-surface ce-surface--sidebar-search' : 'ce-surface'}
     >
-      <SearchEngineSwitch
-        engine={engine}
-        onChange={(nextEngine) => {
-          astAbortRef.current?.abort();
-          setPendingReplaceAll(null);
-          setReplaceSummary('');
-          searchPanel.setEngine(nextEngine);
-        }}
-      />
+      <SearchEngineSwitch engine={engine} onChange={handleSwitchEngine} />
 
       <form className="ce-search-form" onSubmit={runSearch}>
         <div className="ce-search-row">
@@ -657,7 +655,7 @@ export function WorkspaceSearchSurface({
 
         {showRegexMisuseHint && (
           <AstRegexMisuseHint
-            onSwitchToRegex={() => searchPanel.setEngine('text', { carryQuery: query, enableRegex: true })}
+            onSwitchToRegex={() => handleSwitchEngine('text', { carryQuery: query, enableRegex: true })}
           />
         )}
 
