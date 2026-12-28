@@ -269,6 +269,7 @@ export const EN_CORE_MESSAGES = {
   'search.confirmReplaceCapped':
     'Search results are capped ({reason}). Replace All will only modify the {files} matched file(s) currently listed.',
   'search.cappedReasonFiles': 'max files',
+  'search.cappedReasonTimeout': 'the search time limit',
   'search.cappedReasonMatches': 'max matches',
   'search.confirmReplaceSkipping': 'Skipping {count} unsaved open tab(s) — save first to include:',
   'search.confirmReplaceMore': '... and {count} more',

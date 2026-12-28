@@ -12,7 +12,7 @@ export interface PendingReplaceAll {
   readonly dirtyPaths: readonly string[];
   readonly eligibleMatchCount: number;
   readonly truncated: boolean;
-  readonly truncatedReason: 'maxFiles' | 'maxMatches' | null;
+  readonly truncatedReason: 'maxFiles' | 'maxMatches' | 'timeout' | null;
 }
 
 export interface ReplaceAllConfirmBannerProps {
@@ -60,7 +60,9 @@ export function ReplaceAllConfirmBanner({
             reason:
               pending.truncatedReason === 'maxFiles'
                 ? t('search.cappedReasonFiles')
-                : t('search.cappedReasonMatches'),
+                : pending.truncatedReason === 'timeout'
+                  ? t('search.cappedReasonTimeout')
+                  : t('search.cappedReasonMatches'),
             files: pending.eligiblePaths.length,
           })}
         </p>

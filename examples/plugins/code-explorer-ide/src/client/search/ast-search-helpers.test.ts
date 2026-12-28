@@ -81,6 +81,15 @@ test('buildAstRuleDraftFromSearch prefills AstRuleBuilderDraft from active AST s
   assert.equal(deleteDraft.language, 'typescript');
   assert.equal(deleteDraft.removeMatch, true);
   assert.equal(deleteDraft.afterCode, '');
+
+  const longSlugDraft = buildAstRuleDraftFromSearch({
+    pattern: 'veryLongIdentifierNameFooBar.baz($X)',
+    replaceQuery: '',
+    language: 'ts-tsx',
+    deleteMatch: false,
+    firstMatch: null,
+  });
+  assert.match(longSlugDraft.id ?? '', /^[a-z0-9]+(?:-[a-z0-9]+)*$/u);
 });
 
 test('mapAstSearchResponseToSearchResult converts server response into WorkspaceSearchSurface shape', () => {
@@ -110,4 +119,14 @@ test('mapAstSearchResponseToSearchResult converts server response into Workspace
   assert.equal(mapped.matches[0]?.endLine, 2);
   assert.equal(mapped.truncated, true);
   assert.equal(mapped.truncatedReason, 'maxMatches');
+
+  const timeoutMapped = mapAstSearchResponseToSearchResult({
+    matches: [],
+    scannedFiles: 0,
+    truncated: true,
+    truncatedReason: 'timeout',
+    binaryUnavailable: false,
+    durationMs: 15000,
+  });
+  assert.equal(timeoutMapped.truncatedReason, 'timeout');
 });

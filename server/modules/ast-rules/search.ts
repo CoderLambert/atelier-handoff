@@ -52,7 +52,9 @@ export interface SearchAstWorkspaceParams {
   readonly request: AstSearchRequest;
   readonly signal?: AbortSignal;
   readonly binaryPath?: string | null;
+  readonly resolveBinary?: () => string;
   readonly targetPaths?: readonly string[];
+  readonly skipMatchCap?: boolean;
 }
 
 export interface ReplaceAstWorkspaceParams {
@@ -309,7 +311,7 @@ export async function searchAstWorkspace(
     binaryPath = params.binaryPath;
   } else {
     try {
-      binaryPath = resolveBundledAstGrepBinary();
+      binaryPath = (params.resolveBinary ?? resolveBundledAstGrepBinary)();
     } catch (error) {
       if (error instanceof AppError && error.code === 'AST_RULES_BINARY_UNAVAILABLE') {
         binaryPath = null;
@@ -336,6 +338,18 @@ export async function searchAstWorkspace(
     throw new AppError('NOT_FOUND', '项目目录不可用。', 404);
   }
 
+  let safeTargets: string[] | undefined;
+  if (params.targetPaths && params.targetPaths.length > 0) {
+    safeTargets = [];
+    for (const rawTarget of params.targetPaths) {
+      const resolved = await resolveSafeTargetFile(realRoot, rawTarget);
+      if (!resolved) {
+        throw new AppError('INVALID_INPUT', `文件路径无效或受限：${rawTarget}`, 400);
+      }
+      safeTargets.push(resolved.relativePath);
+    }
+  }
+
   const languages = expandAstSearchLanguages(request.language);
   const timeoutMs = request.timeoutMs ?? DEFAULT_AST_SEARCH_TIMEOUT_MS;
   const maxMatches = request.maxMatches ?? DEFAULT_AST_SEARCH_MAX_MATCHES;
@@ -354,7 +368,7 @@ export async function searchAstWorkspace(
       if (request.rewrite !== undefined) {
         args.push(`--rewrite=${request.rewrite}`);
       }
-      args.push('--', ...(params.targetPaths && params.targetPaths.length > 0 ? params.targetPaths : ['.']));
+      args.push('--', ...(safeTargets && safeTargets.length > 0 ? safeTargets : ['.']));
       const execResult = await execAstGrepRun(binaryPath, args, {
         cwd: realRoot,
         timeoutMs,
@@ -461,7 +475,7 @@ export async function searchAstWorkspace(
   });
 
   let finalMatches = matches;
-  if (matches.length > maxMatches) {
+  if (!params.skipMatchCap && matches.length > maxMatches) {
     finalMatches = matches.slice(0, maxMatches);
     truncated = true;
     truncatedReason = 'maxMatches';
@@ -542,11 +556,11 @@ export async function replaceAstWorkspace(
       binaryPath: params.binaryPath,
       signal,
       targetPaths: [safe.relativePath],
+      skipMatchCap: true,
       request: {
         pattern: request.pattern,
         rewrite: request.rewrite,
         language: request.language,
-        maxMatches: 500,
       },
     });
     if (searchRes.binaryUnavailable) {
@@ -678,5 +692,6 @@ export async function replaceAstWorkspace(
     changedPaths,
     skippedPaths: [...actuallySkipped].sort(),
     conflict: false,
+    truncated: searchRes.truncated,
   });
 }

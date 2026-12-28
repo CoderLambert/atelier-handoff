@@ -261,6 +261,7 @@ export const ZH_CORE_MESSAGES = {
   'search.confirmReplaceCapped':
     '搜索结果已达上限（{reason}），全部替换仅修改当前列出的 {files} 个匹配文件。',
   'search.cappedReasonFiles': '文件数上限',
+  'search.cappedReasonTimeout': '搜索超时上限',
   'search.cappedReasonMatches': '匹配数上限',
   'search.confirmReplaceSkipping': '将跳过 {count} 个未保存标签页（保存后方可包含）：',
   'search.confirmReplaceMore': '……以及另外 {count} 项',
