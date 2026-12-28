@@ -1,7 +1,7 @@
 /**
  * @file 提供前端宿主 LSP 诊断/语义导航/补全/签名提示/路径列举与受控文件保存的强类型 HTTP API 客户端。
  * @implementation 复用 api() 统一 CSRF 续期、错误解码与 Zod 边界校验，供 Monaco CodeEditor、sdk.workbench.diagnostics 与工作台插件共享。
- * @updated 2026-12-28T14:06:00-08:00
+ * @updated 2026-12-28T14:34:00-08:00
  */
 import { z } from 'zod';
 import {
@@ -478,10 +478,6 @@ export function prefetchProjectFileContent(
   request: { readonly path: string },
 ): Promise<void> {
   return projectFilePrefetchCache.prefetch(projectId, request.path);
-}
-
-export function invalidateProjectFilePrefetch(projectId: string, path?: string): void {
-  projectFilePrefetchCache.invalidate(projectId, path);
 }
 
 export function readProjectFileContent(
