@@ -9,7 +9,14 @@ import type {
   AstSearchResponse,
 } from '@atelier/plugin-sdk';
 import type { AstRuleBuilderDraft } from '../ast-rules/ast-rules-state.js';
-import type { SearchMatch, SearchResult } from '../types.js';
+import type {
+  ExecutedSearchParams,
+  SearchEngineMode,
+  SearchEngineSnapshot,
+  SearchMatch,
+  SearchResult,
+  SwitchSearchEngineOptions,
+} from '../types.js';
 
 export type AstLanguageGroup = 'bundle' | 'single';
 
@@ -237,5 +244,63 @@ export function mapAstSearchResponseToSearchResult(response: AstSearchResponse):
     truncated: response.truncated,
     truncatedReason: response.truncatedReason ?? null,
     binaryUnavailable: response.binaryUnavailable,
+  };
+}
+
+interface SwitchableSearchState {
+  readonly engine: SearchEngineMode;
+  readonly query: string;
+  readonly replaceQuery: string;
+  readonly useRegex: boolean;
+  readonly executedParams: ExecutedSearchParams | null;
+  readonly result: SearchResult | null;
+  readonly error: string;
+  readonly engineSnapshots?: Readonly<Partial<Record<SearchEngineMode, SearchEngineSnapshot>>>;
+}
+
+export function switchSearchEngineState<T extends SwitchableSearchState>(
+  prev: T,
+  nextEngine: SearchEngineMode,
+  options?: SwitchSearchEngineOptions,
+): T {
+  const carryQuery = options?.carryQuery;
+  const enableRegex = options?.enableRegex;
+  if (prev.engine === nextEngine && carryQuery === undefined && enableRegex === undefined) {
+    return prev;
+  }
+  const savedSnapshots: Partial<Record<SearchEngineMode, SearchEngineSnapshot>> = {
+    ...(prev.engineSnapshots ?? {}),
+    [prev.engine]: {
+      query: prev.query,
+      replaceQuery: prev.replaceQuery,
+      executedParams: prev.executedParams,
+      result: prev.result,
+      error: prev.error,
+    },
+  };
+  const restored = savedSnapshots[nextEngine];
+  if (carryQuery !== undefined) {
+    return {
+      ...prev,
+      engine: nextEngine,
+      query: carryQuery,
+      replaceQuery: restored?.replaceQuery ?? '',
+      useRegex: enableRegex ? true : prev.useRegex,
+      executedParams: null,
+      result: null,
+      error: '',
+      engineSnapshots: savedSnapshots,
+    };
+  }
+  return {
+    ...prev,
+    engine: nextEngine,
+    query: restored?.query ?? '',
+    replaceQuery: restored?.replaceQuery ?? '',
+    useRegex: enableRegex ? true : prev.useRegex,
+    executedParams: restored?.executedParams ?? null,
+    result: restored?.result ?? null,
+    error: restored?.error ?? '',
+    engineSnapshots: savedSnapshots,
   };
 }

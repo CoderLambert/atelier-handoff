@@ -291,6 +291,20 @@ export interface ReferencesPanelActions {
   readonly setReferencesState: (state: ReferencesQueryState | null) => void;
 }
 
+export interface SearchEngineSnapshot {
+  readonly query: string;
+  readonly replaceQuery: string;
+  readonly executedParams: ExecutedSearchParams | null;
+  readonly result: SearchResult | null;
+  readonly error: string;
+  readonly engineSnapshots?: Readonly<Partial<Record<SearchEngineMode, SearchEngineSnapshot>>>;
+}
+
+export interface SwitchSearchEngineOptions {
+  readonly carryQuery?: string;
+  readonly enableRegex?: boolean;
+}
+
 export interface WorkspaceSearchState {
   readonly engine: SearchEngineMode;
   readonly astLanguage: AstSearchLanguage;
@@ -312,7 +326,7 @@ export interface WorkspaceSearchState {
 
 export interface WorkspaceSearchActions {
   readonly state: WorkspaceSearchState;
-  readonly setEngine: (engine: SearchEngineMode) => void;
+  readonly setEngine: (engine: SearchEngineMode, options?: SwitchSearchEngineOptions) => void;
   readonly setAstLanguage: (lang: AstSearchLanguage, auto?: boolean) => void;
   readonly setAstDeleteMatch: (value: boolean) => void;
   readonly setQuery: (query: string) => void;

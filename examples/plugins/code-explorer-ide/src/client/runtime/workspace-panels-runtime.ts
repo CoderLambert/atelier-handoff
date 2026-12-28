@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { AstSearchLanguage, AtelierHostSDK } from '@atelier/plugin-sdk';
 import { ProjectScopedStore } from '../project-scoped-store';
+import { switchSearchEngineState } from '../search/ast-search-helpers';
 import {
   PINNED_STORAGE_KEY,
   scopeKey,
@@ -13,6 +14,7 @@ import {
   type ReferencesPanelActions,
   type ReferencesQueryState,
   type SearchEngineMode,
+  type SwitchSearchEngineOptions,
   type WorkspaceSearchActions,
   type WorkspaceSearchState,
 } from '../types';
@@ -213,10 +215,8 @@ export function createWorkspacePanelsRuntime(sdk: AtelierHostSDK): WorkspacePane
     }, [projectId, scope]);
 
     const setEngine = useCallback(
-      (engine: SearchEngineMode) => {
-        searchStore.update(projectId, (prev) =>
-          prev.engine === engine ? prev : { ...prev, engine, error: '' },
-        );
+      (engine: SearchEngineMode, options?: SwitchSearchEngineOptions) => {
+        searchStore.update(projectId, (prev) => switchSearchEngineState(prev, engine, options));
       },
       [projectId],
     );
