@@ -1,7 +1,7 @@
 /**
  * @file 渲染 TryItDrawer 底部的紧凑实时响应预览区域。
  * @implementation 支持 Pretty/Raw 响应体切换、响应头与校验结果标签页及复制/下载操作。
- * @updated 2026-12-28T12:41:00-08:00
+ * @updated 2026-12-28T13:17:00-08:00
  */
 import React from 'react';
 import { Check, Copy, Download, Sparkles } from 'lucide-react';
@@ -21,7 +21,6 @@ export interface TryItResponsePaneProps {
   respTab: TryItRespTab;
   setRespTab: React.Dispatch<React.SetStateAction<TryItRespTab>>;
   availableRespTabs: readonly TryItRespTab[];
-  tabRefs?: React.MutableRefObject<Record<TryItRespTab, HTMLButtonElement | null>>;
   bodyView: 'pretty' | 'raw';
   setBodyView: React.Dispatch<React.SetStateAction<'pretty' | 'raw'>>;
   parsedCookies: readonly ParsedCookie[];

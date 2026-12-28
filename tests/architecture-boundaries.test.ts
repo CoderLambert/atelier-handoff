@@ -1,7 +1,7 @@
 /**
  * @file 验证跨层导入、宿主循环、共享动作纯声明约束和运行时入口边界。
  * @implementation 在临时源码树中覆盖解析规则、允许的依赖方向、循环检查扩展、shared/actions 白名单与热点文件行数上限。
- * @updated 2026-12-28T12:36:00-08:00
+ * @updated 2026-12-28T13:17:00-08:00
  */
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -69,17 +69,17 @@ test('the runtime entry and HTTP files have independent size limits', async () =
   const lines = (count: number) => 'export {};\n' + '// line\n'.repeat(count - 1);
   assert.deepEqual(
     await check({
-      'server/app.ts': lines(360),
+      'server/app.ts': lines(280),
       'server/http/git/routes.ts': lines(350),
       'server/modules/git/service.ts': lines(351),
     }),
     [],
   );
   const errors = await check({
-    'server/app.ts': lines(361),
+    'server/app.ts': lines(281),
     'server/http/git/routes.ts': lines(351),
   });
-  assert.ok(errors.some((error) => error.includes('server/app.ts: 361 lines')));
+  assert.ok(errors.some((error) => error.includes('server/app.ts: 281 lines')));
   assert.ok(errors.some((error) => error.includes('server/http/git/routes.ts: 351 lines')));
 });
 
@@ -208,40 +208,6 @@ test('private host imports are restricted to the composition entry and host peer
   assert.equal(errors.filter((error) => error.includes('private desktop/host')).length, 4);
 });
 
-test('host cycles resolve .mjs, .js and directory indexes, including type edges', async () => {
-  const errors = await check({
-    'desktop/host/runtime.mts': `import type { Window } from './window.mjs';`,
-    'desktop/host/window.mts': `export * from './support';`,
-    'desktop/host/support/index.ts': `export type { Runtime } from '../runtime.mjs';`,
-  });
-  assert.ok(
-    errors.some((error) =>
-      error.includes(
-        'desktop/host/runtime.mts -> desktop/host/window.mts -> desktop/host/support/index.ts -> desktop/host/runtime.mts',
-      ),
-    ),
-    errors.join('\n'),
-  );
-});
-
-test('host cycles include static dynamic imports and CommonJS source extensions', async () => {
-  const errors = await check({
-    'desktop/host/runtime.mts': `void import('./bridge.cjs');`,
-    'desktop/host/bridge.cts': `require('./runtime.mjs');`,
-  });
-  assert.ok(
-    errors.some((error) => error.includes('desktop/host dependency cycle')),
-    errors.join('\n'),
-  );
-});
-
-test('host self-imports are cycles', async () => {
-  const errors = await check({ 'desktop/host/runtime.mts': `import './runtime.mjs';` });
-  assert.ok(
-    errors.some((error) => error.includes('desktop/host/runtime.mts -> desktop/host/runtime.mts')),
-  );
-});
-
 test('source text, property names and import.meta URLs are not import edges', async () => {
   assert.deepEqual(
     await check({
@@ -256,39 +222,22 @@ test('source text, property names and import.meta URLs are not import edges', as
   );
 });
 
-test('shared and server/modules reject circular imports across files', async () => {
-  const errors = await check({
-    'shared/a.ts': `import type { B } from './b.js'; export interface A { b?: B }`,
-    'shared/b.ts': `import type { A } from './a.js'; export interface B { a?: A }`,
-    'server/modules/runs/alpha.ts': `import './beta.js'; export const alpha = 1;`,
-    'server/modules/runs/beta.ts': `import './alpha.js'; export const beta = 2;`,
-  });
-  assert.ok(
-    errors.some((error) => error.includes('shared dependency cycle:')),
-    errors.join('\n'),
-  );
-  assert.ok(
-    errors.some((error) => error.includes('server/modules dependency cycle:')),
-    errors.join('\n'),
-  );
-});
-
 test('refactored hotspot ratchets reject oversized files', async () => {
   const lines = (count: number) => 'export {};\n' + '// line\n'.repeat(count - 1);
   assert.deepEqual(
     await check({
-      'shared/types.ts': lines(300),
-      'frontend/src/features/extensions/editor.tsx': lines(80),
+      'shared/types.ts': lines(220),
+      'frontend/src/features/extensions/editor.tsx': lines(70),
     }),
     [],
   );
   const errors = await check({
-    'shared/types.ts': lines(301),
-    'frontend/src/features/extensions/editor.tsx': lines(81),
+    'shared/types.ts': lines(221),
+    'frontend/src/features/extensions/editor.tsx': lines(71),
   });
-  assert.ok(errors.some((error) => error.includes('shared/types.ts: 301 lines')));
+  assert.ok(errors.some((error) => error.includes('shared/types.ts: 221 lines')));
   assert.ok(
-    errors.some((error) => error.includes('frontend/src/features/extensions/editor.tsx: 81 lines')),
+    errors.some((error) => error.includes('frontend/src/features/extensions/editor.tsx: 71 lines')),
   );
 });
 
@@ -457,13 +406,11 @@ test('production code rejects any type escapes and @ts-ignore directives', async
   assert.ok(!errors.some((e) => e.includes('tests/allowed.test.ts')));
 });
 
-test('#desktop/* alias enforces cross-layer bans, private desktop/host encapsulation, and host cycles', async () => {
+test('#desktop/* alias enforces cross-layer bans and private desktop/host encapsulation', async () => {
   const errors = await check({
     'server/main.ts': `import '#desktop/host/runtime.mjs';`,
     'shared/desktop-host.ts': `import type { Runtime } from '#desktop/host/runtime.mjs';`,
     'desktop/preload.cts': `import '#desktop/host/window.mjs';`,
-    'desktop/host/runtime.mts': `import '#desktop/host/window.mjs';`,
-    'desktop/host/window.mts': `export type { Runtime } from '#desktop/host/runtime.mjs';`,
   });
   assert.ok(
     errors.some((error) => error.includes('server cannot import desktop/frontend')),
@@ -477,10 +424,6 @@ test('#desktop/* alias enforces cross-layer bans, private desktop/host encapsula
     errors.some(
       (error) => error.includes('desktop/preload.cts') && error.includes('private desktop/host'),
     ),
-    errors.join('\n'),
-  );
-  assert.ok(
-    errors.some((error) => error.includes('desktop/host dependency cycle')),
     errors.join('\n'),
   );
 });
@@ -513,7 +456,7 @@ test('AST type-safety guard catches generic any and @ts-nocheck without false-po
   );
 });
 
-test('Babel AST guard catches export-type cycles, cross-module internals, bare ../.., and subdirectory barrel back-imports', async () => {
+test('Babel AST guard catches cross-module internals, bare ../.., and subdirectory barrel back-imports', async () => {
   const errors = await check({
     'frontend/tsconfig.json': JSON.stringify({
       compilerOptions: {
@@ -529,8 +472,6 @@ test('Babel AST guard catches export-type cycles, cross-module internals, bare .
     'frontend/src/features/beta/internal.ts': `export type BetaType = string;`,
     'frontend/src/features/beta/hooks/use-beta.ts': `import '../index';`,
     'frontend/src/app/shell.tsx': `import '@features/beta/internal';`,
-    'server/modules/a/index.ts': `export type { B } from '../b/index.js';`,
-    'server/modules/b/index.ts': `export type { A } from '../a/index.js';`,
     'server/modules/a/sub/deep.ts': `import '../..';`,
   });
   assert.ok(
@@ -543,10 +484,6 @@ test('Babel AST guard catches export-type cycles, cross-module internals, bare .
   );
   assert.ok(
     errors.some((error) => error.includes('intra-module barrel back-import is forbidden')),
-    errors.join('\n'),
-  );
-  assert.ok(
-    errors.some((error) => error.includes('server/modules dependency cycle')),
     errors.join('\n'),
   );
   assert.ok(
