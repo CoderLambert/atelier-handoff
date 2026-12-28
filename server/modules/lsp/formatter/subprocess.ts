@@ -1,12 +1,13 @@
 /**
- * @file 外部官方 CLI 格式化器（Prettier / Biome / Ruff / gofmt / rustfmt / Taplo / shfmt）受控子进程执行与参数构造模块。
+ * @file 外部官方 CLI 格式化器（Oxfmt / Prettier / Biome / Ruff / gofmt / rustfmt / Taplo / shfmt）受控子进程执行与参数构造模块。
  * @implementation 经由 stdin/stdout 管道隔离执行，强制硬超时、stdout 字节上限与 AbortSignal SIGKILL 保护。
- * @updated 2026-12-26T08:08:00-06:00
+ * @updated 2026-12-28T10:52:00-08:00
  */
 import { spawn } from 'node:child_process';
 import type { ResolvedExtensionExecutable } from '#server/modules/editor-extensions/index.js';
 
 export type SupportedFormatterId =
+  | 'formatter.oxfmt'
   | 'formatter.prettier'
   | 'formatter.biome'
   | 'formatter.ruff'
@@ -141,6 +142,9 @@ export function buildFormatterArgs(
       }
       return args;
     }
+    case 'formatter.oxfmt':
+      // Oxfmt respects local .oxfmtrc.json(c) / .editorconfig automatically with --stdin-filepath.
+      return [...resolved.args, '--stdin-filepath', absPath];
     case 'formatter.prettier':
       // Prettier respects local .prettierrc / prettier.config.* automatically with --stdin-filepath.
       return [...resolved.args, '--stdin-filepath', absPath];

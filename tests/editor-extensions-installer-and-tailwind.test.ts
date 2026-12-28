@@ -1,7 +1,7 @@
 /**
  * @file 编辑器扩展 M2 托管安装器、安全入口解析器与 Tailwind CSS v3/v4 适配器单测。
  * @implementation 覆盖 USTAR 安全解包（拦截路径穿越与软链）、SHA-512 校验、镜像自动回退、工作区 JS 入口安全解析、Tailwind v3/v4 探测与服务安装/卸载闭环。
- * @updated 2026-12-21T04:38:00-08:00
+ * @updated 2026-12-28T10:55:00-08:00
  */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -15,6 +15,7 @@ import {
   createEditorExtensionService,
   extractTarGzSafely,
   installManagedExtensionPackage,
+  resolveOptionalPlatformBinding,
   resolveManagedPackage,
   resolveWorkspaceNodePackage,
   uninstallManagedExtensionPackage,
@@ -744,4 +745,43 @@ test('installManagedExtensionPackage recursively resolves and installs transitiv
   } finally {
     await rm(dataDir, { recursive: true, force: true });
   }
+});
+
+test('resolveOptionalPlatformBinding selects Linux gnu/musl and macOS/Windows platform bindings', () => {
+  const bindings = {
+    'darwin-arm64': {
+      packageName: '@oxfmt/binding-darwin-arm64',
+      targetSubdir: 'node_modules/@oxfmt/binding-darwin-arm64',
+    },
+    'linux-x64-gnu': {
+      packageName: '@oxfmt/binding-linux-x64-gnu',
+      targetSubdir: 'node_modules/@oxfmt/binding-linux-x64-gnu',
+    },
+    'linux-x64-musl': {
+      packageName: '@oxfmt/binding-linux-x64-musl',
+      targetSubdir: 'node_modules/@oxfmt/binding-linux-x64-musl',
+    },
+    'win32-x64': {
+      packageName: '@oxfmt/binding-win32-x64-msvc',
+      targetSubdir: 'node_modules/@oxfmt/binding-win32-x64-msvc',
+    },
+  };
+
+  assert.equal(
+    resolveOptionalPlatformBinding(bindings, 'linux', 'x64', 'gnu')?.packageName,
+    '@oxfmt/binding-linux-x64-gnu',
+  );
+  assert.equal(
+    resolveOptionalPlatformBinding(bindings, 'linux', 'x64', 'musl')?.packageName,
+    '@oxfmt/binding-linux-x64-musl',
+  );
+  assert.equal(
+    resolveOptionalPlatformBinding(bindings, 'darwin', 'arm64', 'gnu')?.packageName,
+    '@oxfmt/binding-darwin-arm64',
+  );
+  assert.equal(
+    resolveOptionalPlatformBinding(bindings, 'win32', 'x64', 'gnu')?.packageName,
+    '@oxfmt/binding-win32-x64-msvc',
+  );
+  assert.equal(resolveOptionalPlatformBinding(bindings, 'freebsd', 'x64', 'gnu'), undefined);
 });

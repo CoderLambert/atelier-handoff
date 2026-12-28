@@ -1,7 +1,7 @@
 /**
  * @file 验证 M5 T5.2 无环单源语言描述符表、无后缀 filenames 路由、hostExtensions 条件激活与 LspLaunchSpec 契约。
  * @implementation 覆盖 shared/lsp/language-descriptors 单源派生、Dockerfile/Makefile/CMakeLists.txt 无后缀解析、LspManager.findAdaptersForPath 双匹配与伴生扩展 hostExtensions 门控、Catalog 拆分完整性及 import-boundaries 纯声明豁免。
- * @updated 2026-12-22T03:51:00-08:00
+ * @updated 2026-12-28T10:55:00-08:00
  */
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -224,6 +224,7 @@ test('T5.2: LspLaunchSpec schema validates declarative launch metadata and catal
   assert.ok(ids.has('lsp.typescript'));
   assert.ok(ids.has('lsp.java'));
   assert.ok(ids.has('builtin.emmet'));
+  assert.ok(ids.has('formatter.oxfmt'));
   assert.ok(ids.has('formatter.prettier'));
   assert.ok(ids.has('builtin.inline-git-blame'));
   assert.ok(BUILTIN_EDITOR_EXTENSIONS.length >= 26);

@@ -1,11 +1,119 @@
 /**
- * @file 维护宿主内置代码格式化器扩展目录（Prettier/Biome/Ruff/gofmt/rustfmt/taplo/shfmt）。
+ * @file 维护宿主内置代码格式化器扩展目录（Oxfmt/Prettier/Biome/Ruff/gofmt/rustfmt/taplo/shfmt）。
  * @implementation 声明官方格式化器元数据与托管包契约，单文件保持在软行数门禁内。
- * @updated 2026-12-22T03:45:00-08:00
+ * @updated 2026-12-28T10:50:00-08:00
  */
 import type { EditorExtensionManifest } from './types.js';
 
+const NPM_FORMATTER_SETTINGS_SCHEMA: EditorExtensionManifest['settingsSchema'] = [
+  {
+    key: 'formatOnSave',
+    type: 'boolean',
+    labelKey: 'editorExtensions.settings.formatOnSave.label',
+    descriptionKey: 'editorExtensions.settings.formatOnSave.description',
+    defaultValue: true,
+  },
+  {
+    key: 'registryMode',
+    type: 'enum',
+    labelKey: 'editorExtensions.settings.registryMode.label',
+    descriptionKey: 'editorExtensions.settings.registryMode.description',
+    defaultValue: 'auto',
+    enumValues: ['auto', 'npmjs', 'npmmirror', 'custom'],
+  },
+  {
+    key: 'customRegistryUrl',
+    type: 'string',
+    labelKey: 'editorExtensions.settings.customRegistryUrl.label',
+    descriptionKey: 'editorExtensions.settings.customRegistryUrl.description',
+    defaultValue: '',
+  },
+];
+
 export const BUILTIN_FORMATTER_EXTENSIONS: readonly EditorExtensionManifest[] = [
+  {
+    id: 'formatter.oxfmt',
+    kind: 'formatter',
+    nameKey: 'editorExtensions.items.oxfmt.name',
+    descriptionKey: 'editorExtensions.items.oxfmt.description',
+    languages: [
+      'typescript',
+      'typescriptreact',
+      'javascript',
+      'javascriptreact',
+      'json',
+      'jsonc',
+      'css',
+      'scss',
+      'less',
+      'html',
+      'markdown',
+      'yaml',
+      'graphql',
+      'toml',
+      'vue',
+      'svelte',
+      'astro',
+    ],
+    defaultEnabled: true,
+    installable: true,
+    recommendWhen: {
+      anyFiles: [
+        '.oxfmtrc.json',
+        '.oxfmtrc.jsonc',
+        'oxfmt.config.ts',
+        'oxfmt.config.js',
+        'oxfmt.config.mjs',
+        'oxfmt.config.cjs',
+      ],
+      anyPackageDeps: ['oxfmt'],
+    },
+    installHints: {
+      macos: 'npm i -D oxfmt',
+      linux: 'npm i -D oxfmt',
+      windows: 'npm i -D oxfmt',
+    },
+    packageSpec: {
+      packageName: 'oxfmt',
+      binName: 'oxfmt',
+      defaultEntryRelativePath: 'bin/oxfmt',
+      optionalPlatformBindings: {
+        'darwin-arm64': {
+          packageName: '@oxfmt/binding-darwin-arm64',
+          targetSubdir: 'node_modules/@oxfmt/binding-darwin-arm64',
+        },
+        'darwin-x64': {
+          packageName: '@oxfmt/binding-darwin-x64',
+          targetSubdir: 'node_modules/@oxfmt/binding-darwin-x64',
+        },
+        'linux-x64-gnu': {
+          packageName: '@oxfmt/binding-linux-x64-gnu',
+          targetSubdir: 'node_modules/@oxfmt/binding-linux-x64-gnu',
+        },
+        'linux-x64-musl': {
+          packageName: '@oxfmt/binding-linux-x64-musl',
+          targetSubdir: 'node_modules/@oxfmt/binding-linux-x64-musl',
+        },
+        'linux-arm64-gnu': {
+          packageName: '@oxfmt/binding-linux-arm64-gnu',
+          targetSubdir: 'node_modules/@oxfmt/binding-linux-arm64-gnu',
+        },
+        'linux-arm64-musl': {
+          packageName: '@oxfmt/binding-linux-arm64-musl',
+          targetSubdir: 'node_modules/@oxfmt/binding-linux-arm64-musl',
+        },
+        'win32-x64': {
+          packageName: '@oxfmt/binding-win32-x64-msvc',
+          targetSubdir: 'node_modules/@oxfmt/binding-win32-x64-msvc',
+        },
+        'win32-arm64': {
+          packageName: '@oxfmt/binding-win32-arm64-msvc',
+          targetSubdir: 'node_modules/@oxfmt/binding-win32-arm64-msvc',
+        },
+      },
+    },
+    settingsSchema: NPM_FORMATTER_SETTINGS_SCHEMA,
+  },
   {
     id: 'formatter.prettier',
     kind: 'formatter',
@@ -26,7 +134,7 @@ export const BUILTIN_FORMATTER_EXTENSIONS: readonly EditorExtensionManifest[] = 
       'yaml',
       'graphql',
     ],
-    defaultEnabled: true,
+    defaultEnabled: false,
     installable: true,
     recommendWhen: {
       anyFiles: [
@@ -48,30 +156,7 @@ export const BUILTIN_FORMATTER_EXTENSIONS: readonly EditorExtensionManifest[] = 
       binName: 'prettier',
       defaultEntryRelativePath: 'bin/prettier.cjs',
     },
-    settingsSchema: [
-      {
-        key: 'formatOnSave',
-        type: 'boolean',
-        labelKey: 'editorExtensions.settings.formatOnSave.label',
-        descriptionKey: 'editorExtensions.settings.formatOnSave.description',
-        defaultValue: true,
-      },
-      {
-        key: 'registryMode',
-        type: 'enum',
-        labelKey: 'editorExtensions.settings.registryMode.label',
-        descriptionKey: 'editorExtensions.settings.registryMode.description',
-        defaultValue: 'auto',
-        enumValues: ['auto', 'npmjs', 'npmmirror', 'custom'],
-      },
-      {
-        key: 'customRegistryUrl',
-        type: 'string',
-        labelKey: 'editorExtensions.settings.customRegistryUrl.label',
-        descriptionKey: 'editorExtensions.settings.customRegistryUrl.description',
-        defaultValue: '',
-      },
-    ],
+    settingsSchema: NPM_FORMATTER_SETTINGS_SCHEMA,
   },
   {
     id: 'formatter.biome',
@@ -111,30 +196,7 @@ export const BUILTIN_FORMATTER_EXTENSIONS: readonly EditorExtensionManifest[] = 
         'win32-arm64': { packageName: '@biomejs/cli-win32-arm64', binaryRelativePath: 'biome.exe' },
       },
     },
-    settingsSchema: [
-      {
-        key: 'formatOnSave',
-        type: 'boolean',
-        labelKey: 'editorExtensions.settings.formatOnSave.label',
-        descriptionKey: 'editorExtensions.settings.formatOnSave.description',
-        defaultValue: true,
-      },
-      {
-        key: 'registryMode',
-        type: 'enum',
-        labelKey: 'editorExtensions.settings.registryMode.label',
-        descriptionKey: 'editorExtensions.settings.registryMode.description',
-        defaultValue: 'auto',
-        enumValues: ['auto', 'npmjs', 'npmmirror', 'custom'],
-      },
-      {
-        key: 'customRegistryUrl',
-        type: 'string',
-        labelKey: 'editorExtensions.settings.customRegistryUrl.label',
-        descriptionKey: 'editorExtensions.settings.customRegistryUrl.description',
-        defaultValue: '',
-      },
-    ],
+    settingsSchema: NPM_FORMATTER_SETTINGS_SCHEMA,
   },
   {
     id: 'formatter.ruff',
@@ -247,30 +309,7 @@ export const BUILTIN_FORMATTER_EXTENSIONS: readonly EditorExtensionManifest[] = 
       binName: 'taplo',
       defaultEntryRelativePath: 'dist/cli.js',
     },
-    settingsSchema: [
-      {
-        key: 'formatOnSave',
-        type: 'boolean',
-        labelKey: 'editorExtensions.settings.formatOnSave.label',
-        descriptionKey: 'editorExtensions.settings.formatOnSave.description',
-        defaultValue: true,
-      },
-      {
-        key: 'registryMode',
-        type: 'enum',
-        labelKey: 'editorExtensions.settings.registryMode.label',
-        descriptionKey: 'editorExtensions.settings.registryMode.description',
-        defaultValue: 'auto',
-        enumValues: ['auto', 'npmjs', 'npmmirror', 'custom'],
-      },
-      {
-        key: 'customRegistryUrl',
-        type: 'string',
-        labelKey: 'editorExtensions.settings.customRegistryUrl.label',
-        descriptionKey: 'editorExtensions.settings.customRegistryUrl.description',
-        defaultValue: '',
-      },
-    ],
+    settingsSchema: NPM_FORMATTER_SETTINGS_SCHEMA,
   },
   {
     id: 'formatter.shfmt',

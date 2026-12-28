@@ -1,7 +1,7 @@
 /**
  * @file 编辑器扩展体系（M1–M4）端到端全链路自动化验收测试。
  * @implementation 启动真实 Atelier HTTP 服务与临时隔离 Git + TS + React + Prettier 项目，免人工点击自动验收扩展目录/推荐、全局与项目双层配置、Prettier 实时格式化、跨文件原子工作区编辑、安全路径拦截与行尾 Git Blame 接口。
- * @updated 2026-12-21T07:36:00-08:00
+ * @updated 2026-12-28T10:55:00-08:00
  */
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -145,6 +145,7 @@ process.stdin.on('end', () => {
       'builtin.jsx-auto-close',
       'builtin.react-snippets',
       'builtin.path-intellisense',
+      'formatter.oxfmt',
       'formatter.prettier',
       'formatter.biome',
       'builtin.todo-highlight',
@@ -155,7 +156,9 @@ process.stdin.on('end', () => {
     }
     assert.equal(byId.get('lsp.typescript')?.recommended, true);
     assert.equal(byId.get('lsp.tailwindcss')?.recommended, true);
+    assert.equal(byId.get('formatter.oxfmt')?.effectiveEnabled, true);
     assert.equal(byId.get('formatter.prettier')?.recommended, true);
+    assert.equal(byId.get('formatter.prettier')?.effectiveEnabled, false);
     assert.equal(byId.get('builtin.json-schemas')?.recommended, true);
 
     // B. Global & project scope override + settings persistence
@@ -194,6 +197,19 @@ process.stdin.on('end', () => {
       },
     );
     assert.equal(updatedSetting.effectiveSettings.formatOnSave, false);
+
+    // Enable opt-in Prettier for this .prettierrc project before verifying Prettier formatting.
+    const prettierOn = await api<{ effectiveEnabled: boolean }>(
+      '/api/editor-extensions/toggle',
+      'POST',
+      {
+        extensionId: 'formatter.prettier',
+        scope: 'project',
+        enabled: true,
+        projectId,
+      },
+    );
+    assert.equal(prettierOn.effectiveEnabled, true);
 
     // C. M3 Prettier formatting endpoint over HTTP
     const formatted = await api<{

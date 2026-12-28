@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/code-explorer-ide/src/client/i18n/zh-panels.ts
  * @implementation Code Explorer IDE 中文扩展面板与高级功能文案词典。
- * @updated 2026-12-27T13:10:00-08:00
+ * @updated 2026-12-28T10:52:00-08:00
  */
 
 export const ZH_PANELS_MESSAGES = {
@@ -284,6 +284,9 @@ export const ZH_PANELS_MESSAGES = {
   'editorExtensions.items.reactSnippets.name': 'React & TypeScript 代码片段',
   'editorExtensions.items.reactSnippets.description':
     '内置常用 React 组件、Hooks 与 TypeScript 模板片段。',
+  'editorExtensions.items.oxfmt.name': 'Oxfmt 代码格式化 (LSP)',
+  'editorExtensions.items.oxfmt.description':
+    '基于 Rust 引擎与常驻 oxfmt --lsp 的高速 Prettier 兼容格式化器，支持 TS/JS、JSON/JSONC、CSS/SCSS/LESS、HTML、Markdown/MDX、YAML、TOML、GraphQL、Vue、Svelte 与 Astro。',
   'editorExtensions.items.prettier.name': 'Prettier 代码格式化',
   'editorExtensions.items.prettier.description':
     '使用工作区或托管 Prettier 格式化 Markdown/MDX、JSON/JSONC、YAML、TS/JS、CSS/SCSS/LESS、HTML 与 GraphQL。',

@@ -1,7 +1,7 @@
 /**
  * @file 验证受控代码格式化执行器（Prettier / Biome 路由、超时保护、停用拦截与路径穿越护栏）。
  * @implementation 使用临时项目目录与受控 mock JS 格式化脚本验证 workspace node_modules 安全解析、biome.json 优先级与失败降级。
- * @updated 2026-12-22T17:20:00-08:00
+ * @updated 2026-12-28T10:55:00-08:00
  */
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
@@ -12,6 +12,7 @@ import {
   buildFormatterArgs,
   computeFullDocumentTextEdit,
   computeMinimalDocumentTextEdits,
+  disposeOxfmtLspPool,
   formatProjectDocument,
   inferFormatterLanguage,
 } from '#server/modules/lsp/index.js';
@@ -524,9 +525,9 @@ test('formatProjectDocument falls back to next candidate formatter when primary 
       },
     });
 
-    assert.deepEqual(attempted, ['formatter.biome', 'formatter.prettier']);
+    assert.deepEqual(attempted, ['formatter.biome', 'formatter.oxfmt']);
     assert.equal(res.formatted, true);
-    assert.equal(res.formatterId, 'formatter.prettier');
+    assert.equal(res.formatterId, 'formatter.oxfmt');
     assert.ok(res.edits.length >= 1);
   } finally {
     await rm(root, { recursive: true, force: true });
@@ -612,6 +613,140 @@ test('formatProjectDocument surfaces sanitized first-line stderr error when form
     assert.equal(res.formatterId, 'formatter.shfmt');
     assert.equal(res.edits.length, 0);
     assert.equal(res.error, 'broken.sh:1:1: reached EOF without matching "if" with "fi"');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true });
+  }
+});
+
+function applyLspEdits(
+  text: string,
+  edits: readonly {
+    readonly range: {
+      readonly line: number;
+      readonly column: number;
+      readonly endLine: number;
+      readonly endColumn: number;
+    };
+    readonly newText: string;
+  }[],
+): string {
+  const lineStarts: number[] = [0];
+  for (let i = 0; i < text.length; i += 1) {
+    if (text[i] === '\n') lineStarts.push(i + 1);
+  }
+  const offsetOf = (line: number, column: number) =>
+    (lineStarts[Math.max(0, Math.min(line - 1, lineStarts.length - 1))] ?? 0) + (column - 1);
+  const sorted = [...edits].sort((a, b) => {
+    const da = offsetOf(b.range.line, b.range.column) - offsetOf(a.range.line, a.range.column);
+    return da !== 0
+      ? da
+      : offsetOf(b.range.endLine, b.range.endColumn) - offsetOf(a.range.endLine, a.range.endColumn);
+  });
+  let out = text;
+  for (const edit of sorted) {
+    const start = offsetOf(edit.range.line, edit.range.column);
+    const end = offsetOf(edit.range.endLine, edit.range.endColumn);
+    out = out.slice(0, start) + edit.newText + out.slice(end);
+  }
+  return out;
+}
+
+test('formatProjectDocument uses pooled resident oxfmt --lsp and respects .oxfmtrc.json', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'atelier-fmt-oxfmt-lsp-'));
+  const dataDir = await mkdtemp(join(tmpdir(), 'atelier-fmt-oxfmt-lsp-data-'));
+  const oxfmtBin = join(process.cwd(), 'node_modules', 'oxfmt', 'bin', 'oxfmt');
+  try {
+    await writeFile(join(root, '.oxfmtrc.json'), JSON.stringify({ singleQuote: true }), 'utf8');
+    await writeFile(join(root, 'sample.ts'), 'const   msg:string="hello";\n', 'utf8');
+
+    const resolveOxfmt = async () => ({
+      source: 'managed' as const,
+      command: process.execPath,
+      args: [oxfmtBin],
+      entryPath: oxfmtBin,
+    });
+
+    const first = await formatProjectDocument({
+      projectId: 'p-oxfmt-lsp',
+      projectRoot: root,
+      dataDir,
+      relativePath: 'sample.ts',
+      content: 'const   msg:string="hello";\n',
+      isExtensionEnabled: (_pid, id) => id === 'formatter.oxfmt',
+      resolveExecutable: resolveOxfmt,
+    });
+    assert.equal(first.formatted, true);
+    assert.equal(first.formatterId, 'formatter.oxfmt');
+    assert.equal(
+      applyLspEdits('const   msg:string="hello";\n', first.edits),
+      "const msg: string = 'hello';\n",
+    );
+
+    // Second call reuses the warm resident oxfmt --lsp instance.
+    const second = await formatProjectDocument({
+      projectId: 'p-oxfmt-lsp',
+      projectRoot: root,
+      dataDir,
+      relativePath: 'sample.ts',
+      content: 'const   ok:boolean=true;\n',
+      isExtensionEnabled: (_pid, id) => id === 'formatter.oxfmt',
+      resolveExecutable: resolveOxfmt,
+    });
+    assert.equal(second.formatted, true);
+    assert.equal(second.formatterId, 'formatter.oxfmt');
+    assert.equal(
+      applyLspEdits('const   ok:boolean=true;\n', second.edits),
+      'const ok: boolean = true;\n',
+    );
+  } finally {
+    await disposeOxfmtLspPool();
+    await rm(root, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('formatProjectDocument applies project-config-first routing across Oxfmt, Prettier, Biome, and Taplo', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'atelier-fmt-routing-'));
+  const dataDir = await mkdtemp(join(tmpdir(), 'atelier-fmt-routing-data-'));
+  try {
+    await writeFile(join(root, 'app.ts'), 'const x=1;\n', 'utf8');
+    await writeFile(join(root, 'Cargo.toml'), 'name="demo"\n', 'utf8');
+
+    const pickWinner = async (relativePath: string) => {
+      const res = await formatProjectDocument({
+        projectId: 'p-route',
+        projectRoot: root,
+        dataDir,
+        relativePath,
+        content: 'const x=1;\n',
+        isExtensionEnabled: () => true,
+        resolveExecutable: async ({ extensionId }) => ({
+          source: 'workspace',
+          command: extensionId,
+          args: [],
+          entryPath: extensionId,
+        }),
+        runProcess: async ({ command }) => ({ ok: true, stdout: `/* ${command} */\n` }),
+      });
+      return res.formatterId;
+    };
+
+    // 1. No config -> defaults to Oxfmt for TS and Taplo for TOML.
+    assert.equal(await pickWinner('app.ts'), 'formatter.oxfmt');
+    assert.equal(await pickWinner('Cargo.toml'), 'formatter.taplo');
+
+    // 2. .prettierrc.json present (without .oxfmtrc) -> routes to Prettier.
+    await writeFile(join(root, '.prettierrc.json'), '{"singleQuote":true}\n', 'utf8');
+    assert.equal(await pickWinner('app.ts'), 'formatter.prettier');
+
+    // 3. .oxfmtrc.json present -> takes precedence over .prettierrc.json.
+    await writeFile(join(root, '.oxfmtrc.json'), '{"singleQuote":true}\n', 'utf8');
+    assert.equal(await pickWinner('app.ts'), 'formatter.oxfmt');
+
+    // 4. biome.json present -> Biome takes precedence.
+    await writeFile(join(root, 'biome.json'), '{}\n', 'utf8');
+    assert.equal(await pickWinner('app.ts'), 'formatter.biome');
   } finally {
     await rm(root, { recursive: true, force: true });
     await rm(dataDir, { recursive: true, force: true });

@@ -156,7 +156,6 @@
     "happy-dom": "^21.0.4",
     "oxfmt": "0.85.0",
     "postcss": "8.5.33",
-    "prettier": "3.10.1",
     "storybook": "^11.0.4",
     "tailwindcss": "4.3.5",
     "tsx": "4.23.15",

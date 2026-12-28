@@ -1,7 +1,7 @@
 /**
  * @file 定义宿主编辑器扩展体系（5 类正交扩展点、双层配置与运行时状态）的跨端纯契约与 Zod Schema。
  * @implementation 零 Node/React 依赖，供服务端 EditorExtensionService、前端 MonacoExtensionHost、sdk.workbench.editorExtensions 桥接与 Code Explorer IDE 插件共享。
- * @updated 2026-12-27T09:56:00-08:00
+ * @updated 2026-12-28T10:50:00-08:00
  */
 import { z } from 'zod';
 
@@ -72,6 +72,12 @@ export const editorExtensionPlatformPackageSchema = z.looseObject({
 });
 export type EditorExtensionPlatformPackage = z.infer<typeof editorExtensionPlatformPackageSchema>;
 
+export const editorExtensionPlatformBindingSchema = z.looseObject({
+  packageName: z.string().min(1),
+  targetSubdir: z.string().min(1),
+});
+export type EditorExtensionPlatformBinding = z.infer<typeof editorExtensionPlatformBindingSchema>;
+
 export const editorExtensionCompanionPackageSchema = z.looseObject({
   packageName: z.string().min(1),
   versionTag: z.string().min(1).optional(),
@@ -85,6 +91,7 @@ export const editorExtensionPackageSpecSchema = z.looseObject({
   binName: z.string().min(1),
   defaultEntryRelativePath: z.string().min(1).optional(),
   platformPackages: z.record(z.string(), editorExtensionPlatformPackageSchema).optional(),
+  optionalPlatformBindings: z.record(z.string(), editorExtensionPlatformBindingSchema).optional(),
   companionPackages: z.array(editorExtensionCompanionPackageSchema).optional(),
 });
 export type EditorExtensionPackageSpec = z.infer<typeof editorExtensionPackageSpecSchema>;

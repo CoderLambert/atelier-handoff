@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/code-explorer-ide/src/client/i18n/en-panels.ts
  * @implementation Code Explorer IDE 英文扩展面板与高级功能文案词典。
- * @updated 2026-12-27T13:10:00-08:00
+ * @updated 2026-12-28T10:52:00-08:00
  */
 
 export const EN_PANELS_MESSAGES = {
@@ -293,6 +293,9 @@ export const EN_PANELS_MESSAGES = {
   'editorExtensions.items.reactSnippets.name': 'React & TypeScript Snippets',
   'editorExtensions.items.reactSnippets.description':
     'Common React component, hooks, and TypeScript boilerplate snippets.',
+  'editorExtensions.items.oxfmt.name': 'Oxfmt Code Formatter (LSP)',
+  'editorExtensions.items.oxfmt.description':
+    'Rust-powered Prettier-compatible formatter via resident oxfmt --lsp for TS/JS, JSON/JSONC, CSS/SCSS/LESS, HTML, Markdown/MDX, YAML, TOML, GraphQL, Vue, Svelte, and Astro.',
   'editorExtensions.items.prettier.name': 'Prettier Code Formatter',
   'editorExtensions.items.prettier.description':
     'Format Markdown/MDX, JSON/JSONC, YAML, TS/JS, CSS/SCSS/LESS, HTML, and GraphQL via workspace or managed Prettier.',

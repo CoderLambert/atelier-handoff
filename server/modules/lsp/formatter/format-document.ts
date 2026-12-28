@@ -1,7 +1,7 @@
 /**
- * @file 宿主受控多语言代码格式化编排入口（按候选优先级调度进程内 Prettier 与官方 CLI 格式化器）。
+ * @file 宿主受控多语言代码格式化编排入口（按项目配置优先路由，调度常驻 oxfmt --lsp、进程内 Prettier 与官方 CLI 格式化器）。
  * @implementation 结合项目配置文件自动排序候选格式化器，发生失败时记录结构化日志并安全回退至下一候选。
- * @updated 2026-12-26T08:08:00-06:00
+ * @updated 2026-12-28T10:52:00-08:00
  */
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -15,6 +15,7 @@ import {
   managedPackageDir,
   resolveExtensionExecutable,
 } from '#server/modules/editor-extensions/index.js';
+import { formatWithOxfmtLsp } from './oxfmt-lsp-pool.js';
 import { fileExists, formatWithPrettierInProcess, loadPrettierApi } from './prettier-in-process.js';
 import {
   buildFormatterArgs,
@@ -27,6 +28,7 @@ import { computeMinimalDocumentTextEdits, inferFormatterLanguage } from './text-
 export type { SupportedFormatterId };
 
 const SUPPORTED_FORMATTER_IDS = new Set<string>([
+  'formatter.oxfmt',
   'formatter.prettier',
   'formatter.biome',
   'formatter.ruff',
@@ -51,6 +53,33 @@ export interface FormatDocumentOptions {
   readonly runProcess?: typeof runFormatterSubprocess;
 }
 
+const OXFMT_CONFIG_FILES = [
+  '.oxfmtrc.json',
+  '.oxfmtrc.jsonc',
+  'oxfmt.config.ts',
+  'oxfmt.config.js',
+  'oxfmt.config.mjs',
+  'oxfmt.config.cjs',
+] as const;
+
+const PRETTIER_CONFIG_FILES = [
+  '.prettierrc',
+  '.prettierrc.json',
+  '.prettierrc.yml',
+  '.prettierrc.yaml',
+  '.prettierrc.js',
+  '.prettierrc.cjs',
+  '.prettierrc.mjs',
+  'prettier.config.js',
+  'prettier.config.cjs',
+  'prettier.config.mjs',
+] as const;
+
+async function hasAnyFile(projectRoot: string, files: readonly string[]): Promise<boolean> {
+  const results = await Promise.all(files.map((file) => fileExists(join(projectRoot, file))));
+  return results.some(Boolean);
+}
+
 async function resolveOrderedFormatterCandidates(
   language: string,
   projectId: string,
@@ -69,19 +98,52 @@ async function resolveOrderedFormatterCandidates(
     return eligible;
   }
 
-  const hasBiome = eligible.includes('formatter.biome');
-  const hasPrettier = eligible.includes('formatter.prettier');
-  if (hasBiome && hasPrettier) {
-    const hasBiomeConfig =
-      (await fileExists(join(projectRoot, 'biome.json'))) ||
-      (await fileExists(join(projectRoot, 'biome.jsonc')));
-    const others = eligible.filter((id) => id !== 'formatter.biome' && id !== 'formatter.prettier');
-    return hasBiomeConfig
-      ? ['formatter.biome', 'formatter.prettier', ...others]
-      : ['formatter.prettier', 'formatter.biome', ...others];
+  // Respect Taplo ahead of Oxfmt for TOML files when both are enabled.
+  if (language === 'toml' && eligible.includes('formatter.taplo')) {
+    const rest = eligible.filter((id) => id !== 'formatter.taplo');
+    return ['formatter.taplo', ...rest];
   }
 
-  return eligible;
+  const webSet = new Set<SupportedFormatterId>([
+    'formatter.oxfmt',
+    'formatter.prettier',
+    'formatter.biome',
+  ]);
+  const webCandidates = eligible.filter((id) => webSet.has(id));
+  if (webCandidates.length <= 1) {
+    return eligible;
+  }
+
+  const others = eligible.filter((id) => !webSet.has(id));
+  const [hasBiomeConfig, hasOxfmtConfig, hasPrettierConfig] = await Promise.all([
+    webCandidates.includes('formatter.biome')
+      ? hasAnyFile(projectRoot, ['biome.json', 'biome.jsonc'])
+      : Promise.resolve(false),
+    webCandidates.includes('formatter.oxfmt')
+      ? hasAnyFile(projectRoot, OXFMT_CONFIG_FILES)
+      : Promise.resolve(false),
+    webCandidates.includes('formatter.prettier')
+      ? hasAnyFile(projectRoot, PRETTIER_CONFIG_FILES)
+      : Promise.resolve(false),
+  ]);
+
+  const preferredOrder: SupportedFormatterId[] = [];
+  const pushIfEligible = (id: SupportedFormatterId) => {
+    if (webCandidates.includes(id) && !preferredOrder.includes(id)) {
+      preferredOrder.push(id);
+    }
+  };
+
+  if (hasBiomeConfig) pushIfEligible('formatter.biome');
+  if (hasOxfmtConfig) pushIfEligible('formatter.oxfmt');
+  if (!hasOxfmtConfig && hasPrettierConfig) pushIfEligible('formatter.prettier');
+
+  // Default fallback order: Oxfmt -> Prettier -> Biome.
+  pushIfEligible('formatter.oxfmt');
+  pushIfEligible('formatter.prettier');
+  pushIfEligible('formatter.biome');
+
+  return [...preferredOrder, ...others];
 }
 
 export async function formatProjectDocument(
@@ -128,7 +190,30 @@ export async function formatProjectDocument(
     let result: { readonly ok: boolean; readonly stdout: string; readonly stderr?: string } | null =
       null;
 
-    // Fast path: run host-managed Prettier via its official ESM Node API in-process
+    // Fast path 1: run Oxfmt via pooled resident `oxfmt --lsp` (~2-10ms warm, auto-discovers
+    // .oxfmtrc.json(c) & .editorconfig). Falls back to `--stdin-filepath` subprocess on failure.
+    if (formatterId === 'formatter.oxfmt' && !options.runProcess) {
+      const lspResult = await formatWithOxfmtLsp({
+        projectId: options.projectId,
+        projectRoot: options.projectRoot,
+        resolved,
+        relativePath: options.relativePath,
+        content,
+        tabSize: options.tabSize,
+        insertSpaces: options.insertSpaces,
+        timeoutMs,
+        signal: options.signal,
+      });
+      if (lspResult?.ok) {
+        return {
+          formatted: lspResult.edits.length > 0,
+          formatterId,
+          edits: [...lspResult.edits],
+        };
+      }
+    }
+
+    // Fast path 2: run host-managed Prettier via its official ESM Node API in-process
     // (~15-40ms vs ~800ms cold Node CLI spawn). Workspace Prettier stays isolated in a
     // subprocess with SIGKILL timeout enforcement to prevent untrusted repo code execution.
     if (

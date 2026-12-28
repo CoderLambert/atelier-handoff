@@ -1,7 +1,7 @@
 /**
  * @file 代码格式化语言推断与基于 jsdiff 的最小行级 LspTextEdit 计算模块。
  * @implementation 从 formatter.ts 拆出，纯函数无外部 I/O，对超大文档自动退化为全文单次替换编辑。
- * @updated 2026-12-26T08:08:00-06:00
+ * @updated 2026-12-28T10:52:00-08:00
  */
 import { extname } from 'node:path';
 import { diffLines } from 'diff';
@@ -55,6 +55,12 @@ export function inferFormatterLanguage(relativePath: string): string | null {
       return 'rust';
     case '.toml':
       return 'toml';
+    case '.vue':
+      return 'vue';
+    case '.svelte':
+      return 'svelte';
+    case '.astro':
+      return 'astro';
     case '.sh':
     case '.bash':
     case '.zsh':
