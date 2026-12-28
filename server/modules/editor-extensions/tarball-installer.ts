@@ -1,7 +1,7 @@
 /**
  * @file 零 npm 白名单 Registry Tarball 直装引擎（Node fetch + zlib + SHA-512 + USTAR/PAX/LongLink 解包）。
  * @implementation 支持 npmjs / npmmirror 自动回退、HTTPS 与私网/回环 SSRF 拦截、wx 原子锁与进程存活探测、流式 SHA-512 完整性校验、PAX/GNU LongLink 长路径与路径穿越/软链逃逸拦截、未打包运行时依赖校验以及带回滚的原子目录切换。
- * @updated 2026-12-22T03:37:00-08:00
+ * @updated 2026-12-28T10:52:00-08:00
  */
 import { createHash, randomUUID } from 'node:crypto';
 import {
@@ -27,6 +27,9 @@ import type {
 import { isPathInside } from '#server/infra/platform/path.js';
 import { assertSafeExternalHttpsUrl, safeFetchBuffer } from './network-guard.js';
 import { installTransitiveNpmDependencies } from './npm-dep-resolver.js';
+import { resolveOptionalPlatformBinding } from './platform-binding.js';
+
+export { resolveOptionalPlatformBinding };
 import { managedPackageDir, readPackageJsonInfo, type InstallReceipt } from './resolver.js';
 
 export { assertSafeExternalHttpsUrl };
@@ -450,6 +453,25 @@ export async function installManagedExtensionPackage(
       options.spec.versionTag ?? 'latest',
       stagingDir,
     );
+    if (options.spec.optionalPlatformBindings) {
+      const binding = resolveOptionalPlatformBinding(options.spec.optionalPlatformBindings);
+      if (!binding) {
+        throw new AppError(
+          'INVALID_INPUT',
+          `当前系统架构 (${platformKey}) 暂不支持托管原生绑定安装，请使用工作区本地依赖或系统命令安装。`,
+          400,
+        );
+      }
+      const bindingDir = resolve(stagingDir, binding.targetSubdir);
+      if (!isPathInside(stagingDir, bindingDir) || bindingDir === resolve(stagingDir)) {
+        throw new AppError(
+          'INVALID_INPUT',
+          `扩展原生绑定目标路径越界: ${binding.targetSubdir}`,
+          400,
+        );
+      }
+      await fetchAndExtractPackage(binding.packageName, meta.version, bindingDir);
+    }
     for (const companion of options.spec.companionPackages ?? []) {
       const companionDir = resolve(stagingDir, companion.targetSubdir);
       if (!isPathInside(stagingDir, companionDir) || companionDir === resolve(stagingDir)) {

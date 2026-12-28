@@ -2,7 +2,7 @@
 /**
  * @file 构建 Linux x64 应用发布包。
  * @implementation 构建桌面与运行时，校验钥匙环和其他原生绑定、迁移、内置 ast-rules 资产、依赖许可证与发行工件完整性。
- * @updated 2026-12-28T03:26:00-06:00
+ * @updated 2026-12-28T10:52:00-08:00
  */
 // Linux x64/glibc only: build the production frontend, then run with tsx.
 // Uses installed runtimes; no dependency installs, root, or git.
@@ -170,7 +170,7 @@ const forbiddenDirectories = new Set([
 const licenseName = /^(?:licen[cs]e|copying|notice|copyright)(?:[.-].*)?$/i;
 const playwrightNotice = /^(?:ThirdPartyNotices\.txt|lib\/[^/]+\.LICENSE)$/;
 const configName =
-  /^(?:tsconfig|eslint|prettier|rollup|webpack|vite|vitest|jest|gulp|grunt|babel)(?:[.-]|$)/i;
+  /^(?:tsconfig|eslint|prettier|oxfmt|oxfmtrc|rollup|webpack|vite|vitest|jest|gulp|grunt|babel)(?:[.-]|$)/i;
 const releaseExtensions = new Set(['.js', '.mjs', '.cjs', '.json', '.node', '.wasm']);
 const electronFiles = [
   'electron',

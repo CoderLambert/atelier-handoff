@@ -1,7 +1,7 @@
 /**
  * @file 提供并行分支编排工作台的 JSON 批量波次导入解析、校验与分支名分组工具。
  * @implementation 支持单波次对象、waves 包装对象及波次数组三种 JSON 格式；强制输出仅用于草稿创建的请求结构，并从分支名提取类型、分组前缀与任务编号以便后续追踪与合并。
- * @updated 2026-12-25T08:25:00-08:00
+ * @updated 2026-12-28T10:50:00-08:00
  */
 import { z } from 'zod';
 import { executorKindSchema } from './types.js';
@@ -46,7 +46,7 @@ export const DEFAULT_BRANCH_WAVE_DEV_STANDARDS: readonly string[] = [
   '严格执行 TDD（test-driven-development）：先编写失败单测并确认红灯，再写最小实现至绿灯，最后重构；严禁先实现后补测或无测试提交。',
   '遵循 AGENTS.md 与 docs/agent-engineering-standards.md（mature-solution-first）：默认严格 TypeScript，禁止 any/as never/非空断言 !；严守路径别名与 0 循环依赖、400 行软护栏及 exclusivePaths/sharedAppendPaths 边界，禁止越界修改；新增或修改文件必须更新 @file/@implementation/@updated 维护头。',
   '凡涉及 UI/前端组件或交互改动，必须先读 DESIGN.md 并应用 UI 三层 Skill（product-ui-architecture / ui-selection-controls / ui-ux-interaction-audit），复用 @components/ui/* 原语与语义 Token（同步补齐中英文 i18n），并使用无头 Chrome（headless Chromium）完成明暗双主题真实 DOM 渲染与截图验收（Console 0 报错）。',
-  '推送前必须通过全量门禁：npm run check、npm run check:headers -- --base origin/main、修改文件 Prettier 校验以及相关单测全绿。',
+  '推送前必须通过全量门禁：npm run check、npm run check:headers -- --base origin/main、修改文件 Oxfmt 格式校验以及相关单测全绿。',
   '提交推送前必须执行独立只读代码审查（agy review / independent-code-review），清零 Critical 与 Important 问题并复验通过后再提交并推送目标分支。',
 ];
 

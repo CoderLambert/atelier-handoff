@@ -1,7 +1,7 @@
 /**
  * @file 导出 server/modules/lsp 领域统一接口（显式命名导出，零 export *）。
  * @implementation 聚合 LSP 管理器、适配器注册表、Tailwind CSS v3/v4 适配器、stdio JSON-RPC 客户端、格式化器、相对路径列举及带乐观锁的受控文件保存模块。
- * @updated 2026-12-27T10:25:00-08:00
+ * @updated 2026-12-28T11:04:00-08:00
  */
 export { isAstDryRunVirtualPath } from './aggregation.js';
 export {
@@ -14,6 +14,7 @@ export {
   buildFormatterArgs,
   computeFullDocumentTextEdit,
   computeMinimalDocumentTextEdits,
+  disposeOxfmtLspPool,
   formatProjectDocument,
   inferFormatterLanguage,
   runFormatterSubprocess,

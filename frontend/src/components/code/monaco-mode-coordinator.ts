@@ -1,7 +1,7 @@
 /**
  * @file 协调 Monaco 0.58 内置语言 Worker 格式化权责与保存前受控格式化（Format on Save）。
- * @implementation 当 Prettier/Biome 等外部格式化器启用时动态让权 monaco.css/html/json 的内置格式化器，并提供带 2500ms 硬超时、model version 竞态校验与单次 executeEdits 撤销栈保护的 runFormatOnSave。
- * @updated 2026-12-22T17:34:00-08:00
+ * @implementation 当 Oxfmt/Prettier/Biome 等外部格式化器启用时动态让权 monaco.css/html/json 的内置格式化器，并提供带 2500ms 硬超时、model version 竞态校验与单次 executeEdits 撤销栈保护的 runFormatOnSave。
+ * @updated 2026-12-28T10:52:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import type { EditorExtensionsSnapshot } from '@shared/editor-extensions';
@@ -90,7 +90,7 @@ function setBuiltinModeCoordination<T extends FormattingModeConfigLike>(
 
 /**
  * Yields Monaco's built-in CSS/SCSS/LESS/HTML/JSON formatting providers whenever an
- * external formatter (Prettier/Biome) is enabled, and yields built-in diagnostics,
+ * external formatter (Oxfmt/Prettier/Biome) is enabled, and yields built-in diagnostics,
  * completions, hovers, and symbols whenever the corresponding backend LSP is active.
  */
 export function syncMonacoBuiltinFormattingCoordination(
