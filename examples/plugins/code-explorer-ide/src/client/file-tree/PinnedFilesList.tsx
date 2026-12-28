@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/code-explorer-ide/src/client/file-tree/PinnedFilesList.tsx
  * @implementation 渲染 Code Explorer 侧边栏「已置顶」文件列表（含 Git 状态、AI 触达标记与诊断角标）。
- * @updated 2026-12-26
+ * @updated 2026-12-28T14:06:00-08:00
  */
 
 import { FileCode2, X } from 'lucide-react';
@@ -9,6 +9,7 @@ import type { AiTouchedFileEntry } from '../types';
 import { usePluginI18n } from '../i18n';
 import { getParentDir } from '../file-tree-navigation';
 import { basename, fileAccentClass, type CodeExplorerActions, type GitStatusFile } from '../types';
+import { prefetchOnPrimaryPointerDown } from './prefetch-pointer';
 
 export interface PinnedFilesListProps {
   readonly filteredPinned: readonly string[];
@@ -65,6 +66,9 @@ export function PinnedFilesList({
                   type="button"
                   className="ce-tree-row-main"
                   style={{ paddingLeft: '10px' }}
+                  onPointerDown={(e) =>
+                    prefetchOnPrimaryPointerDown(e, entry.path, projectId, actions)
+                  }
                   onClick={() =>
                     actions.openFileSurface(entry.path, undefined, undefined, projectId)
                   }
@@ -107,6 +111,7 @@ export function PinnedFilesList({
                 type="button"
                 className="ce-tree-row-main"
                 style={{ paddingLeft: '10px' }}
+                onPointerDown={(e) => prefetchOnPrimaryPointerDown(e, filePath, projectId, actions)}
                 onClick={() => actions.openFileSurface(filePath, undefined, undefined, projectId)}
                 title={filePath}
               >

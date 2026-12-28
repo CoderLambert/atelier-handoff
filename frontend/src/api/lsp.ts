@@ -1,7 +1,7 @@
 /**
  * @file 提供前端宿主 LSP 诊断/语义导航/补全/签名提示/路径列举与受控文件保存的强类型 HTTP API 客户端。
  * @implementation 复用 api() 统一 CSRF 续期、错误解码与 Zod 边界校验，供 Monaco CodeEditor、sdk.workbench.diagnostics 与工作台插件共享。
- * @updated 2026-12-23T01:23:00-08:00
+ * @updated 2026-12-28T14:06:00-08:00
  */
 import { z } from 'zod';
 import {
@@ -55,6 +55,7 @@ import {
   type SaveProjectFileResponse,
 } from '@shared/lsp';
 import { api, apiRawResponse } from './client';
+import { createFileReadPrefetchCache } from './file-read-prefetch';
 
 const lspLocationsResponseSchema = z.looseObject({
   locations: z.array(lspLocationSchema),
@@ -435,12 +436,12 @@ function decodeHeaderPath(rawHeader: string | null, fallback: string): string {
   }
 }
 
-export async function readProjectFileContent(
+async function fetchProjectFileContentRaw(
   projectId: string,
-  request: { readonly path: string },
+  path: string,
   signal?: AbortSignal,
 ): Promise<ReadProjectFileResponse> {
-  const qs = new URLSearchParams({ path: request.path });
+  const qs = new URLSearchParams({ path });
   const res = await apiRawResponse(
     `/api/projects/${encodeURIComponent(projectId)}/file?${qs.toString()}`,
     {
@@ -457,7 +458,7 @@ export async function readProjectFileContent(
     const byteSizeHeader = rawByteSize.length > 0 ? Number(rawByteSize) : Number.NaN;
     const readOnly = res.headers.get('x-atelier-read-only') === '1';
     return readProjectFileResponseSchema.parse({
-      path: decodeHeaderPath(res.headers.get('x-atelier-path'), request.path),
+      path: decodeHeaderPath(res.headers.get('x-atelier-path'), path),
       text,
       mtimeMs: Number.isFinite(mtimeHeader) && mtimeHeader >= 0 ? mtimeHeader : 0,
       ...(Number.isInteger(byteSizeHeader) && byteSizeHeader >= 0
@@ -470,16 +471,40 @@ export async function readProjectFileContent(
   return readProjectFileResponseSchema.parse(payload);
 }
 
+const projectFilePrefetchCache = createFileReadPrefetchCache(fetchProjectFileContentRaw);
+
+export function prefetchProjectFileContent(
+  projectId: string,
+  request: { readonly path: string },
+): Promise<void> {
+  return projectFilePrefetchCache.prefetch(projectId, request.path);
+}
+
+export function invalidateProjectFilePrefetch(projectId: string, path?: string): void {
+  projectFilePrefetchCache.invalidate(projectId, path);
+}
+
+export function readProjectFileContent(
+  projectId: string,
+  request: { readonly path: string },
+  signal?: AbortSignal,
+): Promise<ReadProjectFileResponse> {
+  return projectFilePrefetchCache.readThrough(projectId, request.path, signal);
+}
+
 export function saveProjectFileContent(
   projectId: string,
   request: SaveProjectFileRequest,
   signal?: AbortSignal,
 ): Promise<SaveProjectFileResponse> {
+  projectFilePrefetchCache.invalidate(projectId, request.path);
   return api(`/api/projects/${encodeURIComponent(projectId)}/files/content`, {
     method: 'PUT',
     body: request,
     signal,
     schema: saveProjectFileResponseSchema,
+  }).finally(() => {
+    projectFilePrefetchCache.invalidate(projectId, request.path);
   });
 }
 

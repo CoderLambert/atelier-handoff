@@ -1,7 +1,7 @@
 /**
  * @file 基于原版 Monaco 同步直挂容器的懒加载可编辑代码编辑器组件。
  * @implementation 离线加载本地 Monaco，同步宿主主题与扩展宿主，并将模型/LSP 同步、保存格式化动作、Vim 与导航快捷键委托至 ./monaco/* 子模块。
- * @updated 2026-12-28T13:33:00-08:00
+ * @updated 2026-12-28T14:06:00-08:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -58,6 +58,7 @@ import { useMonacoModelSync } from './monaco/use-monaco-model-sync';
 import { useNavigationActions } from './monaco/use-navigation-actions';
 import { useViewState } from './monaco/use-view-state';
 import { applyInlineDiffEdits, MonacoInlineDiffOverlay } from './monaco-inline-diff';
+import { editorFileLoadPerf } from './monaco/file-load-perf';
 import { useVimMode } from './monaco/use-vim-mode';
 
 export default function CodeEditorMonaco({
@@ -540,6 +541,26 @@ export default function CodeEditorMonaco({
     () => registerAtelierTextModelServiceDelegate(editorOverrideServices.textModelService),
     [editorOverrideServices],
   );
+
+  useEffect(() => {
+    if (!filePath) return;
+    editorFileLoadPerf.beginLoad(filePath);
+  }, [filePath, projectId]);
+
+  useEffect(() => {
+    if (!filePath || !editorMounted || !contentReady) return;
+    editorFileLoadPerf.markContentReady(filePath);
+    if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
+      editorFileLoadPerf.markFirstPaint(filePath);
+      return;
+    }
+    const rafId = window.requestAnimationFrame(() => {
+      editorFileLoadPerf.markFirstPaint(filePath);
+    });
+    return () => {
+      window.cancelAnimationFrame(rafId);
+    };
+  }, [contentReady, editorMounted, filePath, projectId]);
 
   return (
     <div
