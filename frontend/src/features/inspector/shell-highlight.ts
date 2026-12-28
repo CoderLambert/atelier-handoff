@@ -5,7 +5,14 @@
  */
 
 export type ShellTokenKind =
-  'plain' | 'command' | 'keyword' | 'flag' | 'string' | 'variable' | 'operator' | 'comment';
+  | 'plain'
+  | 'command'
+  | 'keyword'
+  | 'flag'
+  | 'string'
+  | 'variable'
+  | 'operator'
+  | 'comment';
 
 export interface ShellToken {
   kind: ShellTokenKind;

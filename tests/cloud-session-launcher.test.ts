@@ -641,7 +641,8 @@ describe('task mode switching (对话 / 任务)', () => {
         }
         if (call.name === 'browser_snapshot') {
           const find = call.args.find as
-            { role?: string; name?: string; editable?: boolean } | undefined;
+            | { role?: string; name?: string; editable?: boolean }
+            | undefined;
           if (find?.role === 'tab' && find?.name === '任务') {
             taskFindRound += 1;
             if (taskFindRound >= 4) {
@@ -954,7 +955,8 @@ describe('task mode post-click verification (strict verify-before-operate)', () 
         }
         if (call.name === 'browser_snapshot') {
           const find = call.args.find as
-            { role?: string; name?: string; editable?: boolean } | undefined;
+            | { role?: string; name?: string; editable?: boolean }
+            | undefined;
           if (find?.name === '任务' && find.role === 'button') {
             return {
               text: confirmed
@@ -1020,7 +1022,8 @@ describe('task mode post-click verification (strict verify-before-operate)', () 
         }
         if (call.name === 'browser_snapshot') {
           const find = call.args.find as
-            { role?: string; name?: string; editable?: boolean } | undefined;
+            | { role?: string; name?: string; editable?: boolean }
+            | undefined;
           if (find?.name === '任务' && find.role === 'button') {
             return {
               text: 'url: https://gemini.google.com/app\ntitle: Gemini\nmatches: 1\n- button "任务" [ref=r1-1]',
@@ -1081,7 +1084,8 @@ describe('task mode post-click verification (strict verify-before-operate)', () 
         }
         if (call.name === 'browser_snapshot') {
           const find = call.args.find as
-            { role?: string; name?: string; editable?: boolean } | undefined;
+            | { role?: string; name?: string; editable?: boolean }
+            | undefined;
           if (find?.name === '任务' && find.role === 'tab') {
             return {
               text: 'url: https://gemini.google.com/app\ntitle: Gemini\nmatches: 1\n- tab "任务" [ref=r1-1] [selected]',
@@ -1411,7 +1415,8 @@ describe('task mode post-click verification (strict verify-before-operate)', () 
         }
         if (call.name === 'browser_snapshot') {
           const find = call.args.find as
-            { role?: string; name?: string; exact?: boolean; editable?: boolean } | undefined;
+            | { role?: string; name?: string; exact?: boolean; editable?: boolean }
+            | undefined;
           if (find?.role === 'button' && find.name === '任务') {
             assert.equal(find.exact, true, 'taskModeFindQueries must request exact name match');
             // Even if a driver returned multiple matches including sidebar items, parser must pick exact "任务"
@@ -1479,7 +1484,8 @@ describe('task mode post-click verification (strict verify-before-operate)', () 
         }
         if (call.name === 'browser_snapshot') {
           const find = call.args.find as
-            { role?: string; name?: string; editable?: boolean } | undefined;
+            | { role?: string; name?: string; editable?: boolean }
+            | undefined;
           if (find?.role === 'button' && find.name === '任务') {
             return {
               text: 'url: https://gemini.google.com/app\ntitle: Gemini\nmatches: 1\n- button "任务" [ref=r1-1]',
@@ -1534,7 +1540,8 @@ describe('task mode post-click verification (strict verify-before-operate)', () 
         }
         if (call.name === 'browser_snapshot') {
           const find = call.args.find as
-            { role?: string; name?: string; editable?: boolean } | undefined;
+            | { role?: string; name?: string; editable?: boolean }
+            | undefined;
           if (find?.role === 'button' && find.name === '任务') {
             return {
               text: 'url: https://gemini.google.com/app\ntitle: Gemini\nmatches: 1\n- button "任务" [ref=r1-1]',

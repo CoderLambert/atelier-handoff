@@ -170,7 +170,8 @@ export function createSchemasRepo(ctx: SqliteContext): SchemasRepo {
         const existingById = db
           .prepare('SELECT collection_id, name, sort_order FROM schemas WHERE id = ?')
           .get(model.id) as
-          { collection_id?: string; name?: string; sort_order?: number } | undefined;
+          | { collection_id?: string; name?: string; sort_order?: number }
+          | undefined;
         if (existingById?.collection_id && existingById.collection_id !== collectionId) {
           throw new Error(
             `Data model "${model.id}" already belongs to collection "${existingById.collection_id}".`,

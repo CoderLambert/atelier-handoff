@@ -141,7 +141,8 @@ export interface CommitPlanOptions {
 }
 
 type PlanResponse =
-  { status: 'ready'; plan: CommitPlan } | { status: 'manual'; reason: CommitPlanManualReason };
+  | { status: 'ready'; plan: CommitPlan }
+  | { status: 'manual'; reason: CommitPlanManualReason };
 const unitsSchema = z.array(commitPlanUnitSchema).max(commitPlanLimits.maxUnits);
 const optionsSchema = z.strictObject({
   timeoutMs: z.number().int().positive().max(commitPlanLimits.maxTimeoutMs).optional(),
@@ -235,7 +236,8 @@ function requestBodyBytes(spec: CommitPlanRequestSpec): number {
 }
 
 type CommitJsonResponse =
-  { status: 'json'; value: unknown } | { status: 'manual'; reason: CommitPlanManualReason };
+  | { status: 'json'; value: unknown }
+  | { status: 'manual'; reason: CommitPlanManualReason };
 
 export async function requestCommitModelJson(
   request: Omit<LlmRequest, 'taskKind' | 'maxResponseBytes' | 'maxContentBlocks'>,

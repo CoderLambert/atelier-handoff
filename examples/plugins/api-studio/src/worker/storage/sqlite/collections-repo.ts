@@ -104,7 +104,8 @@ export function createCollectionsRepo(ctx: SqliteContext): CollectionsRepo {
       schemaCount: Number(
         (
           db.prepare('SELECT COUNT(*) AS cnt FROM schemas WHERE collection_id = ?').get(row.id) as
-            { cnt?: number } | undefined
+            | { cnt?: number }
+            | undefined
         )?.cnt ?? 0,
       ),
       updatedAt: row.updated_at,
@@ -554,7 +555,8 @@ export function createCollectionsRepo(ctx: SqliteContext): CollectionsRepo {
            WHERE e.id = ?`,
         )
         .get(endpointId) as
-        { collection_id: string; collection_name: string; definition_json: string } | undefined;
+        | { collection_id: string; collection_name: string; definition_json: string }
+        | undefined;
       if (!row) return null;
       const endpoint = safeJsonParse<ApiEndpoint | null>(row.definition_json, null);
       if (!endpoint) return null;

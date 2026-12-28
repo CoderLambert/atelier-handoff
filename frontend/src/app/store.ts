@@ -10,7 +10,13 @@ import type { ActionablePanelId, PanelActionMap, UiActionEventPayload } from '@s
 import type { Draft, RunStatus } from '@shared/types';
 
 export type View =
-  'chat' | 'artifacts' | 'runs' | 'extensions' | 'agents' | 'schedules' | 'settings';
+  | 'chat'
+  | 'artifacts'
+  | 'runs'
+  | 'extensions'
+  | 'agents'
+  | 'schedules'
+  | 'settings';
 export type Tab = 'conversation' | 'trace' | 'artifacts';
 type UnseenRunOutcome = Extract<RunStatus, 'completed' | 'failed' | 'interrupted'>;
 

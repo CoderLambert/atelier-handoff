@@ -40,8 +40,8 @@ for (const native of [false, true]) {
       await writeFile(evidence, receipt);
       const requests: unknown[] = [];
       const replies: (() =>
-        Parameters<typeof sendModelReply>[2] | Promise<Parameters<typeof sendModelReply>[2]>)[] =
-        [];
+        | Parameters<typeof sendModelReply>[2]
+        | Promise<Parameters<typeof sendModelReply>[2]>)[] = [];
       let firstResponse: () => void = () => {};
       const firstResponseReady = new Promise<void>((resolve) => {
         firstResponse = resolve;

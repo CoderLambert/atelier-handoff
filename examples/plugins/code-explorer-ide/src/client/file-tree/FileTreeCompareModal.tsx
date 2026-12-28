@@ -36,7 +36,8 @@ export function FileTreeCompareModal({
   const { t } = usePluginI18n();
   return (() => {
     const DiffBlock = sdk.ui.components.DiffBlock as
-      ComponentType<AtelierHostDiffBlockProps> | undefined;
+      | ComponentType<AtelierHostDiffBlockProps>
+      | undefined;
     return createPortal(
       <div
         data-plugin-id={PLUGIN_ID}

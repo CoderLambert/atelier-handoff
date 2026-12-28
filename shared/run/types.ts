@@ -99,7 +99,8 @@ export interface Run {
 }
 
 export type SendSessionMessageResult =
-  { run: Run; queuedMessage?: never } | { queuedMessage: QueuedSessionMessage; run?: never };
+  | { run: Run; queuedMessage?: never }
+  | { queuedMessage: QueuedSessionMessage; run?: never };
 
 export interface ToolCall {
   transcriptOrder?: number;

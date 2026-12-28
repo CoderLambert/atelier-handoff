@@ -4,7 +4,13 @@
  * @updated 2026-12-26T12:30:00+08:00
  */
 export type AnsiSemanticTone =
-  'default' | 'muted' | 'error' | 'success' | 'warning' | 'info' | 'primary';
+  | 'default'
+  | 'muted'
+  | 'error'
+  | 'success'
+  | 'warning'
+  | 'info'
+  | 'primary';
 
 export interface AnsiSegment {
   readonly text: string;

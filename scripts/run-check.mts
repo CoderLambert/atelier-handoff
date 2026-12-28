@@ -1,7 +1,7 @@
 /**
- * @file 并行编排全量 npm run check 验收门禁（含智能增量 format:check、配置指纹缓存守卫、信号收尾与双信号量调度）。
- * @implementation 先内联执行 ensureMarkdownBuild 与 .cache/check-manifest.json 配置指纹失效校验，再按硬件自适应双信号量调度智能增量/全量 prettier、共享 AST 静态检查、5 路原生增量 tsc、带指纹守卫的 depcruise content 缓存、插件 bundle 校验与内置 ast-grep 扫描；直接解析 JS 入口与原生二进制绕过跨平台 .cmd 垫片，处理 SIGINT/SIGTERM 清理全部在途子进程，并在缓存启用时开启 NODE_COMPILE_CACHE。
- * @updated 2026-12-28T03:20:00-06:00
+ * @file 并行编排全量 npm run check 验收门禁（含原生 oxfmt 全仓格式校验、配置指纹缓存守卫、信号收尾与双信号量调度）。
+ * @implementation 先内联执行 ensureMarkdownBuild 与 .cache/check-manifest.json 配置指纹失效校验，再按硬件自适应双信号量调度全仓 oxfmt --check、共享 AST 静态检查、5 路原生增量 tsc、带指纹守卫的 depcruise content 缓存、插件 bundle 校验与内置 ast-grep 扫描；直接解析 JS 入口与原生二进制绕过跨平台 .cmd 垫片，处理 SIGINT/SIGTERM 清理全部在途子进程，并在缓存启用时开启 NODE_COMPILE_CACHE。
+ * @updated 2026-12-28T04:43:00-08:00
  */
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -10,7 +10,6 @@ import { dirname, join, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 import { prepareCheckCaches } from './check-runner/cache-guard.mjs';
-import { PRETTIER_GLOBS, resolveFormatTargets } from './check-runner/format-targets.mjs';
 import {
   computeConcurrencyProfile,
   runScheduledTasks,
@@ -21,6 +20,16 @@ import { runAstRulesCheck } from './checks/ast-rules.mjs';
 import { ensureMarkdownBuild } from './ensure-markdown-build.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+export const FORMAT_GLOBS: readonly string[] = [
+  '{desktop,server,shared,scripts,tests}/**/*.{ts,mts,cts,js,mjs}',
+  'packages/markdown/scripts/*.mts',
+  'package.json',
+  'tsconfig*.json',
+  '.oxfmtrc.json',
+  'frontend/**/*.{tsx,ts,css,html,json}',
+  'examples/plugins/*/src/**/*.{ts,tsx,css}',
+];
 
 interface SpawnCommandSpec {
   readonly command: string;
@@ -50,11 +59,13 @@ function runCommandAsync(spec: SpawnCommandSpec, signal: AbortSignal): Promise<T
 
     const stdoutChunks: Buffer[] = [];
     const stderrChunks: Buffer[] = [];
+    let closed = false;
     let killTimer: ReturnType<typeof setTimeout> | undefined;
     child.stdout?.on('data', (chunk: Buffer) => stdoutChunks.push(chunk));
     child.stderr?.on('data', (chunk: Buffer) => stderrChunks.push(chunk));
 
     const clearTimersAndListeners = () => {
+      closed = true;
       signal.removeEventListener('abort', onAbort);
       if (killTimer !== undefined) {
         clearTimeout(killTimer);
@@ -63,10 +74,10 @@ function runCommandAsync(spec: SpawnCommandSpec, signal: AbortSignal): Promise<T
     };
 
     const onAbort = () => {
-      if (!child.killed) {
+      if (!closed) {
         child.kill();
         killTimer = setTimeout(() => {
-          if (!child.killed) {
+          if (!closed) {
             child.kill('SIGKILL');
           }
         }, SIGKILL_GRACE_MS);
@@ -116,8 +127,6 @@ function resolveNativeTscCommand(): { command: string; prefixArgs: readonly stri
 function parseCliFlags(argv: readonly string[]): {
   noCache: boolean;
   failFast: boolean;
-  fastPrettier: boolean;
-  fullFormat: boolean;
   overrideJobs?: number;
 } {
   const noCache =
@@ -125,14 +134,6 @@ function parseCliFlags(argv: readonly string[]): {
     process.env.ATELIER_CHECK_NO_CACHE === '1' ||
     process.env.ATELIER_CHECK_NO_CACHE === 'true';
   const failFast = argv.includes('--fail-fast');
-  const fullFormat =
-    argv.includes('--full-format') ||
-    process.env.ATELIER_CHECK_FULL_FORMAT === '1' ||
-    process.env.ATELIER_CHECK_FULL_FORMAT === 'true';
-  const fastPrettier =
-    argv.includes('--fast-prettier') ||
-    process.env.ATELIER_PRETTIER_EXPERIMENTAL === '1' ||
-    process.env.ATELIER_PRETTIER_EXPERIMENTAL === 'true';
 
   let rawJobs: string | undefined;
   const jobsEqFlag = argv.find((arg) => arg.startsWith('--jobs='));
@@ -159,7 +160,7 @@ function parseCliFlags(argv: readonly string[]): {
     }
   }
 
-  return { noCache, failFast, fastPrettier, fullFormat, overrideJobs };
+  return { noCache, failFast, overrideJobs };
 }
 
 async function main(): Promise<void> {
@@ -187,18 +188,14 @@ async function main(): Promise<void> {
     childEnv.NODE_COMPILE_CACHE = paths.compileCacheDir;
   }
 
-  const formatPlan = resolveFormatTargets(REPO_ROOT, {
-    forceFull: flags.fullFormat || flags.noCache,
-  });
-
   console.log(
     `[check] concurrency: global=${profile.globalSlots}, tsc=${profile.tscSlots} ` +
-      `(cpus=${cpus}, cache=${flags.noCache ? 'disabled' : 'enabled'}, format=${formatPlan.mode}:${formatPlan.reason}` +
+      `(cpus=${cpus}, cache=${flags.noCache ? 'disabled' : 'enabled'}, format=oxfmt:full` +
       `${cacheResult.invalidatedDomains.length > 0 ? `, invalidated=${cacheResult.invalidatedDomains.join(',')}` : ''})`,
   );
 
   const tscBin = resolveNativeTscCommand();
-  const prettierEntry = join(REPO_ROOT, 'node_modules', 'prettier', 'bin', 'prettier.cjs');
+  const oxfmtEntry = join(REPO_ROOT, 'node_modules', 'oxfmt', 'bin', 'oxfmt');
   const depcruiseEntry = join(
     REPO_ROOT,
     'node_modules',
@@ -228,55 +225,19 @@ async function main(): Promise<void> {
     };
   };
 
-  const formatTask: ScheduledTask =
-    formatPlan.mode === 'skip'
-      ? {
-          id: 'format:check',
-          lane: 'node',
-          run: async () => ({
-            ok: true,
-            exitCode: 0,
-            stdout: 'No changed prettier-scoped files to check.',
-            stderr: '',
-          }),
-        }
-      : {
-          id: 'format:check',
-          lane: 'node',
-          run: (signal) => {
-            const prettierArgs: string[] = [prettierEntry, '--check'];
-            if (formatPlan.mode === 'incremental') {
-              // Direct uncached check on only the changed files is faster (<0.3s) and immune to cache drift.
-              prettierArgs.push(...formatPlan.files);
-            } else {
-              if (flags.fastPrettier) {
-                const prettierWorkers = Math.max(1, Math.min(4, Math.floor(cpus / 2) || 1));
-                prettierArgs.push(
-                  '--experimental-cli',
-                  '--parallel',
-                  '--parallel-workers',
-                  String(prettierWorkers),
-                );
-                if (flags.noCache) {
-                  prettierArgs.push('--no-cache');
-                } else {
-                  prettierArgs.push(
-                    '--cache',
-                    '--cache-location',
-                    paths.prettierExperimentalCacheFile,
-                  );
-                }
-              } else if (!flags.noCache) {
-                prettierArgs.push('--cache', '--cache-location', paths.prettierCacheFile);
-              }
-              prettierArgs.push(...PRETTIER_GLOBS);
-            }
-            return runCommandAsync(
-              { command: process.execPath, args: prettierArgs, env: childEnv },
-              signal,
-            );
-          },
-        };
+  const formatTask: ScheduledTask = {
+    id: 'format:check',
+    lane: 'node',
+    run: (signal) =>
+      runCommandAsync(
+        {
+          command: process.execPath,
+          args: [oxfmtEntry, '--check', ...FORMAT_GLOBS],
+          env: childEnv,
+        },
+        signal,
+      ),
+  };
 
   const makeDepcruiseTask = (
     id: string,
@@ -333,12 +294,9 @@ async function main(): Promise<void> {
       ),
   };
 
-  // LPT (Longest Processing Time first) ordering: start full prettier first when full, otherwise start checks:static immediately.
-  const leadingNodeTasks: readonly ScheduledTask[] =
-    formatPlan.mode === 'full' ? [formatTask, staticChecksTask] : [staticChecksTask, formatTask];
-
+  // LPT (Longest Processing Time first) ordering: start checks:static and heaviest tsc immediately; oxfmt finishes in <1s.
   const tasks: readonly ScheduledTask[] = [
-    ...leadingNodeTasks,
+    staticChecksTask,
     makeTscTask('tsc:frontend', ['-p', 'frontend/tsconfig.json'], paths.tscBuildInfo.frontend),
     makeTscTask('tsc:root', [], paths.tscBuildInfo.root),
     makeDepcruiseTask(
@@ -369,6 +327,7 @@ async function main(): Promise<void> {
       paths.tscBuildInfo.plugins,
     ),
     astRulesTask,
+    formatTask,
   ];
 
   const shutdownController = new AbortController();

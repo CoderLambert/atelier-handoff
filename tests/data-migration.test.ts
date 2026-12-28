@@ -201,7 +201,12 @@ async function migrationFixture(t: TestContext) {
 }
 
 type FixtureCommitState =
-  'prepared' | 'ref_updated' | 'completed' | 'recovery_required' | 'aborting' | 'aborted';
+  | 'prepared'
+  | 'ref_updated'
+  | 'completed'
+  | 'recovery_required'
+  | 'aborting'
+  | 'aborted';
 async function commitFixture(
   t: TestContext,
   state: FixtureCommitState = 'completed',

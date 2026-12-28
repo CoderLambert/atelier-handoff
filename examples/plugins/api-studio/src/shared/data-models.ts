@@ -49,7 +49,10 @@ export function normalizeComponentRef(ref: string): string {
 /** Build a prototype-safe `{ components: { schemas } }` root document for `schema-engine.ts`. */
 export function buildSchemaRootDoc(
   schemas:
-    Readonly<Record<string, Record<string, unknown>>> | readonly ApiDataModel[] | null | undefined,
+    | Readonly<Record<string, Record<string, unknown>>>
+    | readonly ApiDataModel[]
+    | null
+    | undefined,
 ): Record<string, unknown> | undefined {
   if (!schemas) return undefined;
   const map = Object.create(null) as Record<string, Record<string, unknown>>;

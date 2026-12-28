@@ -66,7 +66,8 @@ test('T5.2: shared/lsp exports LANGUAGE_DESCRIPTORS and derives Monaco IDs, trig
   );
 
   const resolveMonaco = (sharedLsp as Record<string, unknown>).resolveMonacoLanguageId as
-    ((filePath?: string, explicitLanguage?: string) => string) | undefined;
+    | ((filePath?: string, explicitLanguage?: string) => string)
+    | undefined;
   assert.equal(typeof resolveMonaco, 'function', 'resolveMonacoLanguageId must be exported');
 
   assert.equal(resolveMonaco!('src/App.tsx'), 'typescript');
@@ -76,13 +77,15 @@ test('T5.2: shared/lsp exports LANGUAGE_DESCRIPTORS and derives Monaco IDs, trig
   assert.equal(resolveMonaco!('C:\\repo\\CMakeLists.txt'), 'cmake');
 
   const getTriggers = (sharedLsp as Record<string, unknown>).getLanguageTriggerCharacters as
-    ((monacoLanguageId: string) => readonly string[]) | undefined;
+    | ((monacoLanguageId: string) => readonly string[])
+    | undefined;
   assert.equal(typeof getTriggers, 'function', 'getLanguageTriggerCharacters must be exported');
   assert.ok(getTriggers!('rust').includes(':'));
   assert.ok(getTriggers!('typescript').includes('.'));
 
   const formattable = (sharedLsp as Record<string, unknown>).MONACO_FORMATTABLE_LANGUAGES as
-    readonly string[] | undefined;
+    | readonly string[]
+    | undefined;
   assert.ok(Array.isArray(formattable) && formattable.includes('typescript'));
   assert.ok(formattable!.includes('python'));
 });

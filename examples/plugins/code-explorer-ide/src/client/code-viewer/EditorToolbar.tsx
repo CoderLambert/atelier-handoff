@@ -74,7 +74,8 @@ export interface EditorToolbarProps {
     readonly endLine: number;
   } | null;
   readonly shortcutPrefs:
-    ReturnType<NonNullable<AtelierHostSDK['workbench']['getShortcutPreferences']>> | undefined;
+    | ReturnType<NonNullable<AtelierHostSDK['workbench']['getShortcutPreferences']>>
+    | undefined;
   readonly canSetPreferredFileViewer: boolean;
   readonly getViewerDisplayLabel: (viewer: EditorViewerOption) => string;
   readonly onSelectViewer: (viewerId: string) => void;

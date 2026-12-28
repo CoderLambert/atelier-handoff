@@ -1078,7 +1078,8 @@ test('emmet audit regressions: split/join safety, JSX Tab context, JSX attrs, wr
   // 5. Important #5: Multi-cursor Tab deduplicates identical ranges & falls back on overlapping ranges.
   const actions: Array<{ id: string; run: (ed: Monaco.editor.ICodeEditor) => void }> = [];
   let mountCb:
-    ((editor: Monaco.editor.IStandaloneCodeEditor) => Monaco.IDisposable | void) | undefined;
+    | ((editor: Monaco.editor.IStandaloneCodeEditor) => Monaco.IDisposable | void)
+    | undefined;
   const mockMonaco = {
     KeyCode: { Tab: 2 },
     Range: class {

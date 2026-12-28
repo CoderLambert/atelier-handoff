@@ -9,7 +9,12 @@ import { redactSecrets } from './secret-redaction.js';
 
 export type ProgressOperation = 'read' | 'search' | 'write' | 'wait' | 'unknown';
 export type ProgressOutcome =
-  'completed' | 'temporary_failure' | 'permanent_failure' | 'running' | 'uncertain' | 'canceled';
+  | 'completed'
+  | 'temporary_failure'
+  | 'permanent_failure'
+  | 'running'
+  | 'uncertain'
+  | 'canceled';
 export type ProgressMode = 'observe' | 'feedback' | 'pause-branch';
 
 /** Only supply semantics/version hints from verified execution metadata, never model guesses. */

@@ -16,7 +16,8 @@ import { attachmentKeys } from './keys';
 
 export type AttachmentPreviewKind = 'image' | 'text' | 'binary' | 'document-text' | 'download';
 export type AttachmentContent =
-  { kind: 'text'; text: string } | { kind: 'binary'; bytes: ArrayBuffer };
+  | { kind: 'text'; text: string }
+  | { kind: 'binary'; bytes: ArrayBuffer };
 const textContent = z.object({ text: z.string() });
 
 export function attachmentPreviewKind({ mime, size }: Attachment): AttachmentPreviewKind {

@@ -28,7 +28,8 @@ import {
 } from './market-model';
 
 export type McpMarketSelection =
-  { kind: 'curated'; item: McpCuratedItem } | { kind: 'entry'; entry: PublicEntry; source: string };
+  | { kind: 'curated'; item: McpCuratedItem }
+  | { kind: 'entry'; entry: PublicEntry; source: string };
 
 export function McpMarketDetail({
   scope,

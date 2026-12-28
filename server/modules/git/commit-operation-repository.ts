@@ -155,7 +155,11 @@ export const commitOperationPage = z.strictObject({
 export type CommitOperationPage = z.input<typeof commitOperationPage>;
 
 export type CommitOperationRepositoryErrorCode =
-  'NOT_FOUND' | 'REQUEST_CONFLICT' | 'REVISION_CONFLICT' | 'INVALID_TRANSITION' | 'WORKTREE_BUSY';
+  | 'NOT_FOUND'
+  | 'REQUEST_CONFLICT'
+  | 'REVISION_CONFLICT'
+  | 'INVALID_TRANSITION'
+  | 'WORKTREE_BUSY';
 export class CommitOperationRepositoryError extends Error {
   constructor(readonly code: CommitOperationRepositoryErrorCode) {
     super(code);

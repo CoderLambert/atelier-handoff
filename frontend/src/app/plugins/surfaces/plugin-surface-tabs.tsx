@@ -236,7 +236,8 @@ export function PluginSurfaceTabs({ projectId, dockPosition, className }: Plugin
           const panelId = `${idPrefix}-panel-${index}`;
           const definition = pluginSurfaceRegistry.getDefinition(tab.pluginId, tab.surfaceId);
           const SurfaceComponent = definition?.render as
-            ComponentType<PluginSurfaceRenderProps> | undefined;
+            | ComponentType<PluginSurfaceRenderProps>
+            | undefined;
           return (
             <div
               key={tab.key}

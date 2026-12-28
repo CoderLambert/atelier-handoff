@@ -6,9 +6,9 @@
 
 - **Node 版本**：要求 `>= 24`（见 `.node-version` 与 `package.json`）。
 - **日常检查与构建**：
-  - `npm run format:check`：Prettier 格式检查（仅改少数文件时可用 `npx prettier --check <files>`）。
+  - `npm run format:check`：Oxfmt 格式检查（仅改少数文件时可用 `npx oxfmt --check <files>`）。
   - `npm run check`：全量门禁（`check:architecture`、`check:deps`、`check:query`、`check:type-safety`、`check:i18n`、`check:ui`、`tsc`、`check:desktop`、`check:tools`、`check:plugins`）。
-  - **小功能 / 小修复精简快车道（默认）**：仅涉及单个模块、插件或局部交互的小改动，不必每次跑全仓全量门禁或重型审查流程。直接跑定向检查即可：`npx prettier --write/--check <变更文件>` + 对应域单项门禁（如插件改动跑 `npm run check:ui && npm run build:plugins && npm run check:plugins`；前端改动跑 `tsc -p frontend/tsconfig.json && npm run check:ui`；后端改动跑 `tsc --noEmit`）+ `npm run check:headers -- --base main` + 受影响的单测文件（`node --import tsx --test <test-files>`）。复用现有样式且无布局变动时，可跳过独立审查子代理与双主题浏览器截图；仅在大型功能、跨层架构重构、安全/权限边界变更或明显布局改版时跑全量 `npm run check`、独立审查与真实浏览器双主题验收。
+  - **小功能 / 小修复精简快车道（默认）**：仅涉及单个模块、插件或局部交互的小改动，不必每次跑全仓全量门禁或重型审查流程。直接跑定向检查即可：`npx oxfmt --write/--check <变更文件>` + 对应域单项门禁（如插件改动跑 `npm run check:ui && npm run build:plugins && npm run check:plugins`；前端改动跑 `tsc -p frontend/tsconfig.json && npm run check:ui`；后端改动跑 `tsc --noEmit`）+ `npm run check:headers -- --base main` + 受影响的单测文件（`node --import tsx --test <test-files>`）。复用现有样式且无布局变动时，可跳过独立审查子代理与双主题浏览器截图；仅在大型功能、跨层架构重构、安全/权限边界变更或明显布局改版时跑全量 `npm run check`、独立审查与真实浏览器双主题验收。
   - `npm run check:headers -- --base <基线提交>`：文件维护头检查（无参数时仅检 `git diff --cached`）。
   - `npm test`：后端与前端单测；`npm run build`：前端生产构建。
   - `npm run desktop`：开发桌面（随 Git 检出自动重建）；`npm run desktop:build`：桌面全量构建；`npm run desktop:update-local`：本机菜单版一键更新。

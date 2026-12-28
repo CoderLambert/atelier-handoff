@@ -8,7 +8,10 @@ import { isShortcutRecordingActive } from '@features/shortcuts';
 import type { WorkbenchViewMode } from './workbench-navigation-store';
 
 export type WorkbenchShortcutAction =
-  'toggle-workbench' | 'toggle-sidebar' | 'toggle-bottom-panel' | 'toggle-agent-sidebar';
+  | 'toggle-workbench'
+  | 'toggle-sidebar'
+  | 'toggle-bottom-panel'
+  | 'toggle-agent-sidebar';
 
 export interface WorkbenchKeyEventLike {
   readonly code: string;

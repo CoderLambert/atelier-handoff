@@ -34,7 +34,8 @@ export function createWorkspaceRepo(
   return {
     isEmpty(): boolean {
       const row = db.prepare('SELECT COUNT(*) AS cnt FROM collections').get() as
-        { cnt?: number } | undefined;
+        | { cnt?: number }
+        | undefined;
       return Number(row?.cnt ?? 0) === 0;
     },
 
@@ -82,7 +83,8 @@ export function createWorkspaceRepo(
 
     getMeta<T>(key: string): T | null {
       const row = db.prepare('SELECT value_json FROM kv_meta WHERE key = ?').get(key) as
-        { value_json?: string } | undefined;
+        | { value_json?: string }
+        | undefined;
       return row ? safeJsonParse<T | null>(row.value_json, null) : null;
     },
 

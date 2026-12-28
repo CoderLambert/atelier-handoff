@@ -5,7 +5,14 @@
  */
 
 export type GraphqlTypeKind =
-  'SCALAR' | 'OBJECT' | 'INTERFACE' | 'UNION' | 'ENUM' | 'INPUT_OBJECT' | 'LIST' | 'NON_NULL';
+  | 'SCALAR'
+  | 'OBJECT'
+  | 'INTERFACE'
+  | 'UNION'
+  | 'ENUM'
+  | 'INPUT_OBJECT'
+  | 'LIST'
+  | 'NON_NULL';
 
 export interface GraphqlTypeRef {
   kind: GraphqlTypeKind;
@@ -74,7 +81,8 @@ export interface GraphqlSchemaModel {
 }
 
 export type GraphqlSchemaParseResult =
-  { ok: true; schema: GraphqlSchemaModel } | { ok: false; error: string };
+  | { ok: true; schema: GraphqlSchemaModel }
+  | { ok: false; error: string };
 
 export interface GraphqlGeneratedOperation {
   operationName: string;

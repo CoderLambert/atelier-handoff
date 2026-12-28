@@ -41,7 +41,8 @@ function createFakeDesktopHarness() {
   const ipcHandlers = new Map<string, (event: unknown, value: unknown) => Promise<unknown>>();
   const ipcListeners = new Map<string, (event: unknown, value: unknown) => void>();
   let resolveDownloadOrigin:
-    ((contents: unknown, url: string) => { projectId: string } | undefined) | undefined;
+    | ((contents: unknown, url: string) => { projectId: string } | undefined)
+    | undefined;
 
   const ownerWindow = {
     isDestroyed: () => false,

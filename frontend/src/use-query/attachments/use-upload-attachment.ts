@@ -14,7 +14,9 @@ import { attachmentKeys } from './keys';
 export class AttachmentValidationError extends Error {
   constructor(
     readonly translationKey:
-      'attachment.supportedFiles' | 'attachment.requireUtf8' | 'attachment.imageUnsupported',
+      | 'attachment.supportedFiles'
+      | 'attachment.requireUtf8'
+      | 'attachment.imageUnsupported',
   ) {
     super(getTranslator('chat')(translationKey));
   }

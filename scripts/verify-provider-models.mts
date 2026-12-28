@@ -89,7 +89,8 @@ async function fetchModelsDevIds(): Promise<{ ok: boolean; ids: string[]; reason
     if (!response.ok) return { ok: false, ids: [], reason: `HTTP ${response.status}` };
     const payload = (await response.json()) as Record<string, unknown>;
     const provider = payload[MODELS_DEV_PLAN_PROVIDER] as
-      { models?: Record<string, unknown> } | undefined;
+      | { models?: Record<string, unknown> }
+      | undefined;
     const ids = Object.keys(provider?.models ?? {}).sort((a, b) => a.localeCompare(b));
     return { ok: true, ids };
   } catch (error) {
@@ -171,7 +172,8 @@ async function probeModel(
       signal: AbortSignal.timeout(25_000),
     });
     const payload = (await response.json().catch(() => undefined)) as
-      { type?: string; error?: { message?: string; code?: string } } | undefined;
+      | { type?: string; error?: { message?: string; code?: string } }
+      | undefined;
     if (response.ok && payload?.type === 'message') return undefined;
     return {
       model,

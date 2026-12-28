@@ -29,7 +29,8 @@ export function wireConnectionHandlers(options: {
   readonly fileWatcherBridge: LspFileWatcherBridge;
   readonly logBuffer: LspLogBuffer;
   readonly getSettings: () =>
-    Readonly<Record<string, Readonly<Record<string, unknown>>>> | undefined;
+    | Readonly<Record<string, Readonly<Record<string, unknown>>>>
+    | undefined;
   readonly getActiveCommandEditCollector: () => CommandEditCollector | null;
   readonly onDiagnosticRefresh: () => void;
   readonly onProgress?: (event: LspProgressEvent) => void;

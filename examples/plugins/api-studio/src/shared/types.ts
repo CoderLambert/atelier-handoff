@@ -74,7 +74,14 @@ export type AuthConfig =
   | OAuth2AuthConfig;
 
 export type BodyMode =
-  'none' | 'json' | 'graphql' | 'text' | 'form-urlencoded' | 'form-data' | 'binary' | 'raw';
+  | 'none'
+  | 'json'
+  | 'graphql'
+  | 'text'
+  | 'form-urlencoded'
+  | 'form-data'
+  | 'binary'
+  | 'raw';
 
 export interface GraphqlBodyConfig {
   query: string;
@@ -129,7 +136,11 @@ export interface ExtractionRule {
 }
 
 export type AssertionType =
-  'status' | 'jsonpath-exists' | 'jsonpath-equals' | 'jsonpath-contains' | 'latency-lt';
+  | 'status'
+  | 'jsonpath-exists'
+  | 'jsonpath-equals'
+  | 'jsonpath-contains'
+  | 'latency-lt';
 
 export interface AssertionRule {
   id: string;
@@ -523,7 +534,11 @@ export interface MockServerState {
 }
 
 export type WsConnectionStatus =
-  'disconnected' | 'connecting' | 'connected' | 'reconnecting' | 'error';
+  | 'disconnected'
+  | 'connecting'
+  | 'connected'
+  | 'reconnecting'
+  | 'error';
 
 export type WsHeartbeatMode = 'ping' | 'payload';
 
@@ -580,10 +595,16 @@ export interface WsSessionState {
 }
 
 export type WsEventPayload =
-  { type: 'state'; state: WsSessionState } | { type: 'frame'; frame: WsFrameRecord };
+  | { type: 'state'; state: WsSessionState }
+  | { type: 'frame'; frame: WsFrameRecord };
 
 export type SseConnectionStatus =
-  'idle' | 'connecting' | 'streaming' | 'completed' | 'stopped' | 'error';
+  | 'idle'
+  | 'connecting'
+  | 'streaming'
+  | 'completed'
+  | 'stopped'
+  | 'error';
 
 export interface SseEventRecord {
   id: string;

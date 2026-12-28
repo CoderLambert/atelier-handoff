@@ -13,7 +13,8 @@ export function initializeApiStudioSchema(db: DatabaseSync): void {
   db.exec('PRAGMA foreign_keys = ON;');
 
   const versionRow = db.prepare('PRAGMA user_version').get() as
-    { user_version?: number } | undefined;
+    | { user_version?: number }
+    | undefined;
   const currentVersion = Number(versionRow?.user_version ?? 0);
   if (currentVersion < API_STUDIO_DB_SCHEMA_VERSION) {
     db.exec(`

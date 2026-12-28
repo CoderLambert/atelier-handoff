@@ -427,7 +427,8 @@ export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: Timeli
 
   const portalRoot = typeof document !== 'undefined' ? document.body : null;
   const DiffBlock = sdk.ui.components.DiffBlock as
-    ComponentType<AtelierHostDiffBlockProps> | undefined;
+    | ComponentType<AtelierHostDiffBlockProps>
+    | undefined;
 
   return (
     <section ref={sectionRef} className="ce-timeline-section" aria-label={t('timeline.title')}>

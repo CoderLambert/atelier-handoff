@@ -95,7 +95,14 @@ export interface ArchiveTreeNode {
 }
 
 export type ArchiveEntryPreviewKind =
-  'markdown' | 'image' | 'svg' | 'pdf' | 'docx' | 'xlsx' | 'text' | 'binary';
+  | 'markdown'
+  | 'image'
+  | 'svg'
+  | 'pdf'
+  | 'docx'
+  | 'xlsx'
+  | 'text'
+  | 'binary';
 
 export const ARCHIVE_INLINE_TEXT_MAX_BYTES = 1 * 1024 * 1024;
 export const PPTX_MIN_ZOOM = 0.5;

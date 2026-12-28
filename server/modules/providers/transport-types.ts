@@ -11,7 +11,10 @@ import type { ProviderAuthScheme, ProviderProtocol, ResolvedModelTarget } from '
 export type LlmTaskKind = 'utility' | 'reasoning';
 
 export type LlmToolChoice =
-  { type: 'auto' } | { type: 'any' } | { type: 'none' } | { type: 'tool'; name: string };
+  | { type: 'auto' }
+  | { type: 'any' }
+  | { type: 'none' }
+  | { type: 'tool'; name: string };
 
 export interface LlmMessage {
   role: 'user' | 'assistant';

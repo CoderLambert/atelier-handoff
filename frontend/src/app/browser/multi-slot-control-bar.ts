@@ -99,7 +99,12 @@ export type SlotStatusBadgeKey =
   | 'branchWaves.slot.tabDetached';
 
 export type SlotStatusBadgeTone =
-  'running' | 'attention' | 'ready' | 'paused' | 'detached' | 'neutral';
+  | 'running'
+  | 'attention'
+  | 'ready'
+  | 'paused'
+  | 'detached'
+  | 'neutral';
 
 export type SlotControlBarModel =
   | {

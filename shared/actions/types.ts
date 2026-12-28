@@ -191,7 +191,8 @@ export type LlmExposedWorkbenchAction<
 };
 
 export type WorkbenchActionDefinition =
-  UiOnlyWorkbenchAction<readonly ['ui']> | LlmExposedWorkbenchAction<readonly ActionExposure[]>;
+  | UiOnlyWorkbenchAction<readonly ['ui']>
+  | LlmExposedWorkbenchAction<readonly ActionExposure[]>;
 
 export function defineAction<const E extends readonly ['ui']>(
   definition: UiOnlyWorkbenchAction<E>,

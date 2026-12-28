@@ -29,7 +29,8 @@ export type TreeKeyAction =
   | { readonly type: 'noop' };
 
 export type EntryNameValidation =
-  { readonly ok: true; readonly name: string } | { readonly ok: false; readonly error: string };
+  | { readonly ok: true; readonly name: string }
+  | { readonly ok: false; readonly error: string };
 
 export function normalizeTreePath(raw: string): string {
   return raw.replace(/\\/gu, '/').replace(/^\/+|\/+$/gu, '');

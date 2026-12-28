@@ -59,13 +59,15 @@ export function CodeViewerSurface({
   actions,
 }: CodeViewerSurfaceProps) {
   const CodeEditor = sdk.ui.components.CodeEditor as
-    ComponentType<AtelierHostCodeEditorProps> | undefined;
+    | ComponentType<AtelierHostCodeEditorProps>
+    | undefined;
   const CodeViewer = sdk.ui.components.CodeViewer as ComponentType<AtelierHostCodeViewerProps>;
   const FilePreview = sdk.ui.components.FilePreview as
-    ComponentType<AtelierHostFilePreviewProps> | undefined;
+    | ComponentType<AtelierHostFilePreviewProps>
+    | undefined;
   const SplitPane = sdk.ui.components.SplitPane as
-    ComponentType<AtelierHostSplitPaneProps> | undefined;
-
+    | ComponentType<AtelierHostSplitPaneProps>
+    | undefined;
   const paramPath = String(
     params?.path || (resourceKey && resourceKey !== CODE_EDITOR_RESOURCE_KEY ? resourceKey : ''),
   );
