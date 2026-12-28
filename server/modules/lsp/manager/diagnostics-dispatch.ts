@@ -1,26 +1,42 @@
 /**
- * @file LSP 管理器诊断查询与多后端聚合调度器。
- * @implementation 负责按单文件或全项目聚合多后端诊断分桶结果、按严重级别过滤与分页截断。
- * @updated 2026-12-27T10:21:00-08:00
+ * @file LSP 管理器诊断查询、Oxlint 全仓扫描分桶与多后端聚合调度器。
+ * @implementation 负责按单文件或全项目聚合多后端诊断分桶结果、按严重级别过滤与分页截断，以及按需触发 Oxlint 全仓扫描并写入自动去重分桶。
+ * @updated 2026-12-28T14:48:00-08:00
  */
-import type { LspDiagnostic, LspDiagnosticsListResponse } from '#shared/lsp/index.js';
-import { isAstDryRunVirtualPath } from '../aggregation.js';
-import type { LspManager } from '../types.js';
+import type {
+  LspDiagnostic,
+  LspDiagnosticsListResponse,
+  LspOxlintClearResponse,
+  LspOxlintScanResponse,
+} from '#shared/lsp/index.js';
+import {
+  OXLINT_LIVE_SERVER_ID,
+  OXLINT_WORKSPACE_BUCKET_ID,
+  isAstDryRunVirtualPath,
+} from '../aggregation.js';
+import { runOxlintWorkspaceScan } from '../oxlint-workspace-scan.js';
+import type { LspManager, LspManagerOptions } from '../types.js';
 import type { LspProcessLifecyclePool } from './process-lifecycle.js';
 import type { LspWorkspaceRouter } from './workspace-routing.js';
 
 const DEFAULT_DIAGNOSTICS_LIMIT = 50;
-const MAX_DIAGNOSTICS_LIMIT = 200;
+const MAX_DIAGNOSTICS_LIMIT = 2000;
 
 export type LspDiagnosticsDispatcher = Pick<
   LspManager,
-  'getDiagnostics' | 'checkVirtualDocumentDiagnostics'
+  | 'getDiagnostics'
+  | 'scanOxlintWorkspace'
+  | 'clearOxlintWorkspace'
+  | 'checkVirtualDocumentDiagnostics'
 >;
 
 export function createLspDiagnosticsDispatcher(
+  options: LspManagerOptions,
   pool: LspProcessLifecyclePool,
   router: LspWorkspaceRouter,
 ): LspDiagnosticsDispatcher {
+  const emitDiagnostics = options.emitDiagnostics ?? (() => undefined);
+
   return {
     async getDiagnostics(projectId, query = {}): Promise<LspDiagnosticsListResponse> {
       const projectRoot = pool.requireProjectRoot(projectId);
@@ -95,6 +111,51 @@ export function createLspDiagnosticsDispatcher(
         total: filtered.length,
         truncated,
         diagnostics: filtered.slice(0, limit),
+      };
+    },
+
+    async scanOxlintWorkspace(projectId, scanOpts = {}): Promise<LspOxlintScanResponse> {
+      const projectRoot = pool.requireProjectRoot(projectId);
+      const scan = await runOxlintWorkspaceScan({
+        projectRoot,
+        ...(options.dataDir ? { dataDir: options.dataDir } : {}),
+        ...(scanOpts.signal ? { signal: scanOpts.signal } : {}),
+      });
+
+      const liveOxlintPaths = pool.diagnosticBuckets.getPathsForServer(
+        projectId,
+        OXLINT_LIVE_SERVER_ID,
+      );
+      const events = pool.diagnosticBuckets.replaceServerBuckets(
+        projectId,
+        OXLINT_WORKSPACE_BUCKET_ID,
+        scan.byPath,
+        liveOxlintPaths,
+      );
+      for (const event of events) {
+        emitDiagnostics(event);
+      }
+
+      return {
+        projectId,
+        totalFiles: scan.totalFiles,
+        errorCount: scan.errorCount,
+        warningCount: scan.warningCount,
+        diagnosticCount: scan.diagnostics.length,
+        durationMs: scan.durationMs,
+        diagnostics: [...scan.diagnostics],
+      };
+    },
+
+    clearOxlintWorkspace(projectId): LspOxlintClearResponse {
+      pool.requireProjectRoot(projectId);
+      const events = pool.diagnosticBuckets.clearServer(projectId, OXLINT_WORKSPACE_BUCKET_ID);
+      for (const event of events) {
+        emitDiagnostics(event);
+      }
+      return {
+        projectId,
+        clearedFiles: events.length,
       };
     },
 

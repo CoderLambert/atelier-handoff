@@ -15,6 +15,8 @@ import type { LspWorkspaceRouter } from './workspace-routing.js';
 export type LspRequestDispatcher = Pick<
   LspManager,
   | 'getDiagnostics'
+  | 'scanOxlintWorkspace'
+  | 'clearOxlintWorkspace'
   | 'checkVirtualDocumentDiagnostics'
   | 'getDefinition'
   | 'getTypeDefinition'
@@ -44,7 +46,7 @@ export function createLspRequestDispatcher(
   progress: LspProgressTracker,
 ): LspRequestDispatcher {
   return {
-    ...createLspDiagnosticsDispatcher(pool, router),
+    ...createLspDiagnosticsDispatcher(options, pool, router),
     ...createLspNavigationDispatcher(pool, router, progress),
     ...createLspCompletionDispatcher(options, pool, router),
     ...createLspEditingDispatcher(pool, router),

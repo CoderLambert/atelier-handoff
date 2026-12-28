@@ -92,7 +92,7 @@ export function createDiagnosticsRuntime(sdk: AtelierHostSDK): DiagnosticsRuntim
     if (diagApi) {
       const pushedPaths = new Set<string>();
       void diagApi
-        .list({ projectId, limit: 200 })
+        .list({ projectId, limit: 2000 })
         .then((res) => {
           if (channel.disposed || !res.ok) return;
           const preserved =

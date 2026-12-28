@@ -1,16 +1,39 @@
 /**
  * @file 渲染 Code Explorer IDE 的底部双视图抽屉（Problems 问题面板 + References 引用面板）。
- * @implementation 遵循 Operate 紧凑密度与 WAI-ARIA tablist 规范，支持 Problems/References 视图切换、All/Errors/Warnings 严重度筛选、无截断定位来源展示、已打开文件源码行内联预览与 tabular-nums 行列号。
- * @updated 2026-12-22T07:55:00-08:00
+ * @implementation 遵循 Operate 紧凑密度与 WAI-ARIA tablist 规范，支持按需 Oxlint 全仓扫描与清空、严重度/来源/关键词多维筛选、按文件/按规则分组切换以及单条与分组批量「✨ 直接发给 AI 修复」。
+ * @updated 2026-12-28T15:04:00-08:00
  */
 import type { KeyboardEvent } from 'react';
 import { useMemo, useRef, useState } from 'react';
 import type { LspDiagnostic, LspLocation } from '@atelier/plugin-sdk';
-import { AlertCircle, AlertTriangle, Crosshair, Info, Sparkles, X } from 'lucide-react';
+import {
+  AlertCircle,
+  AlertTriangle,
+  Crosshair,
+  Info,
+  Loader2,
+  RefreshCw,
+  ScanSearch,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { usePluginI18n } from './i18n';
+import {
+  filterDiagnostics,
+  groupDiagnostics,
+  type ProblemGroupBy,
+  type ProblemSeverityFilter,
+  type ProblemSourceFilter,
+} from './problems/problems-helpers';
 import { basename, type BottomDrawerTab, type ReferencesQueryState } from './types';
 
 export type { BottomDrawerTab, ReferencesQueryState };
+
+export interface WorkspaceScanSummaryMeta {
+  readonly totalFiles: number;
+  readonly durationMs: number;
+}
 
 export interface ProblemsDrawerProps {
   readonly activeTab: BottomDrawerTab;
@@ -21,24 +44,33 @@ export interface ProblemsDrawerProps {
   readonly referencesState: ReferencesQueryState | null;
   readonly tabContentByPath?: ReadonlyMap<string, string>;
   readonly aiAssistedRuleIds?: ReadonlySet<string> | null;
+  readonly scanningWorkspace?: boolean;
+  readonly workspaceScanMeta?: WorkspaceScanSummaryMeta | null;
+  readonly onScanOxlintWorkspace?: () => void;
+  readonly onClearOxlintWorkspace?: () => void;
   readonly onSelectDiagnostic: (diagnostic: LspDiagnostic) => void;
   readonly onSelectReference: (location: LspLocation) => void;
+  readonly onSendDiagnosticsToAi?: (diagnostics: readonly LspDiagnostic[]) => void;
   readonly onRequestAiInlineFix?: (filePath: string, diagnostic: LspDiagnostic) => void;
   readonly onOpenAstRules?: () => void;
   readonly onClose?: () => void;
   readonly embedded?: boolean;
 }
 
-type ProblemFilter = 'all' | 'error' | 'warning';
-
 const DRAWER_TABS: readonly BottomDrawerTab[] = ['problems', 'references'];
-const FILTER_ORDER: readonly ProblemFilter[] = ['all', 'error', 'warning'];
+const FILTER_ORDER: readonly ProblemSeverityFilter[] = ['all', 'error', 'warning'];
+const SOURCE_ORDER: readonly ProblemSourceFilter[] = ['all', 'oxlint', 'typescript', 'ast-grep'];
 
 function splitDirAndName(filePath: string): { readonly dir: string; readonly name: string } {
-  const normalized = filePath.replace(/\\/g, '/');
+  const normalized = filePath.replace(/\\/gu, '/');
   const slashIdx = normalized.lastIndexOf('/');
   if (slashIdx < 0) return { dir: '', name: normalized };
   return { dir: normalized.slice(0, slashIdx + 1), name: normalized.slice(slashIdx + 1) };
+}
+
+function formatDurationMs(ms: number): string {
+  if (ms < 1000) return `${ms}ms`;
+  return `${(ms / 1000).toFixed(1)}s`;
 }
 
 const splitLinesCache = new WeakMap<ReadonlyMap<string, string>, Map<string, readonly string[]>>();
@@ -76,24 +108,40 @@ export function ProblemsDrawer({
   referencesState,
   tabContentByPath,
   aiAssistedRuleIds,
+  scanningWorkspace = false,
+  workspaceScanMeta = null,
+  onScanOxlintWorkspace,
+  onClearOxlintWorkspace,
   onSelectDiagnostic,
   onSelectReference,
+  onSendDiagnosticsToAi,
   onRequestAiInlineFix,
   onOpenAstRules,
   onClose,
   embedded = false,
 }: ProblemsDrawerProps) {
   const { t } = usePluginI18n();
-  const [filter, setFilter] = useState<ProblemFilter>('all');
+  const [severityFilter, setSeverityFilter] = useState<ProblemSeverityFilter>('all');
+  const [sourceFilter, setSourceFilter] = useState<ProblemSourceFilter>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [groupBy, setGroupBy] = useState<ProblemGroupBy>('file');
+
   const drawerTabRefs = useRef<Record<BottomDrawerTab, HTMLButtonElement | null>>({
     problems: null,
     references: null,
   });
-  const filterTabRefs = useRef<Record<ProblemFilter, HTMLButtonElement | null>>({
+  const filterTabRefs = useRef<Record<ProblemSeverityFilter, HTMLButtonElement | null>>({
     all: null,
     error: null,
     warning: null,
   });
+
+  const hasWorkspaceResults = useMemo(
+    () =>
+      Boolean(workspaceScanMeta) ||
+      diagnostics.some((item) => item.serverId === 'oxlint-workspace'),
+    [diagnostics, workspaceScanMeta],
+  );
 
   const counts = useMemo(() => {
     let errors = 0;
@@ -106,20 +154,13 @@ export function ProblemsDrawer({
   }, [diagnostics]);
 
   const groupedDiagnostics = useMemo(() => {
-    const filtered =
-      filter === 'all' ? diagnostics : diagnostics.filter((item) => item.severity === filter);
-    const map = new Map<string, LspDiagnostic[]>();
-    for (const item of filtered) {
-      const list = map.get(item.path) ?? [];
-      list.push(item);
-      map.set(item.path, list);
-    }
-    return [...map.entries()].sort(([a], [b]) => {
-      if (a === currentFilePath) return -1;
-      if (b === currentFilePath) return 1;
-      return a.localeCompare(b);
+    const filtered = filterDiagnostics(diagnostics, {
+      severity: severityFilter,
+      source: sourceFilter,
+      query: searchQuery,
     });
-  }, [currentFilePath, diagnostics, filter]);
+    return groupDiagnostics(filtered, { groupBy, currentFilePath });
+  }, [currentFilePath, diagnostics, groupBy, searchQuery, severityFilter, sourceFilter]);
 
   const groupedReferences = useMemo(() => {
     const locs = referencesState?.locations ?? [];
@@ -157,7 +198,7 @@ export function ProblemsDrawer({
   };
 
   const handleFilterKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const currentIndex = FILTER_ORDER.indexOf(filter);
+    const currentIndex = FILTER_ORDER.indexOf(severityFilter);
     if (currentIndex < 0) return;
     let nextIndex: number | null = null;
     if (event.key === 'ArrowRight') nextIndex = (currentIndex + 1) % FILTER_ORDER.length;
@@ -170,7 +211,7 @@ export function ProblemsDrawer({
       event.preventDefault();
       const nextFilter = FILTER_ORDER[nextIndex];
       if (nextFilter) {
-        setFilter(nextFilter);
+        setSeverityFilter(nextFilter);
         filterTabRefs.current[nextFilter]?.focus();
       }
     }
@@ -179,10 +220,17 @@ export function ProblemsDrawer({
   const refCount = referencesState?.locations.length ?? 0;
   const problemTotalLabel = diagnosticsTruncated ? `${counts.total}+` : String(counts.total);
 
-  const filterLabels: Record<ProblemFilter, string> = {
+  const filterLabels: Record<ProblemSeverityFilter, string> = {
     all: t('problems.filterAll', { count: problemTotalLabel }),
     error: t('problems.filterErrors', { count: counts.errors }),
     warning: t('problems.filterWarnings', { count: counts.warnings }),
+  };
+
+  const sourceLabels: Record<ProblemSourceFilter, string> = {
+    all: t('problems.sourceAll'),
+    oxlint: t('problems.sourceOxlint'),
+    typescript: t('problems.sourceTypeScript'),
+    'ast-grep': t('problems.sourceAstGrep'),
   };
 
   return (
@@ -241,35 +289,14 @@ export function ProblemsDrawer({
           </div>
 
           {activeTab === 'problems' && (
-            <div
-              className="ce-tabs"
-              role="tablist"
-              aria-label={t('problems.filterAria')}
-              onKeyDown={handleFilterKeyDown}
-            >
-              {FILTER_ORDER.map((tab) => {
-                const active = filter === tab;
-                return (
-                  <button
-                    key={tab}
-                    ref={(el) => {
-                      filterTabRefs.current[tab] = el;
-                    }}
-                    type="button"
-                    role="tab"
-                    id={`ce-problems-tab-${tab}`}
-                    aria-selected={active}
-                    aria-controls="ce-drawer-tabpanel"
-                    tabIndex={active ? 0 : -1}
-                    className="ce-btn"
-                    data-active={active}
-                    onClick={() => setFilter(tab)}
-                  >
-                    {filterLabels[tab]}
-                  </button>
-                );
-              })}
-            </div>
+            <span className="ce-problems-scan-meta">
+              {workspaceScanMeta
+                ? t('problems.scanSummary', {
+                    duration: formatDurationMs(workspaceScanMeta.durationMs),
+                    files: workspaceScanMeta.totalFiles,
+                  })
+                : t('problems.scopeOpenFilesOnly')}
+            </span>
           )}
 
           {activeTab === 'references' && referencesState && (
@@ -283,6 +310,40 @@ export function ProblemsDrawer({
         </div>
 
         <div className="ce-problems-header-actions">
+          {activeTab === 'problems' && onScanOxlintWorkspace ? (
+            <button
+              type="button"
+              className="ce-btn ce-btn-outline ce-problems-scan-btn"
+              disabled={scanningWorkspace}
+              onClick={onScanOxlintWorkspace}
+            >
+              {scanningWorkspace ? (
+                <Loader2 size={12} className="ce-spin" aria-hidden="true" />
+              ) : hasWorkspaceResults ? (
+                <RefreshCw size={12} aria-hidden="true" />
+              ) : (
+                <ScanSearch size={12} aria-hidden="true" />
+              )}
+              <span>
+                {scanningWorkspace
+                  ? t('problems.scanningWorkspace')
+                  : hasWorkspaceResults
+                    ? t('problems.rescanWorkspaceBtn')
+                    : t('problems.scanWorkspaceBtn')}
+              </span>
+            </button>
+          ) : null}
+          {activeTab === 'problems' && hasWorkspaceResults && onClearOxlintWorkspace ? (
+            <button
+              type="button"
+              className="ce-btn ce-btn-outline"
+              disabled={scanningWorkspace}
+              onClick={onClearOxlintWorkspace}
+            >
+              <Trash2 size={11} aria-hidden="true" />
+              <span>{t('problems.clearWorkspaceScanBtn')}</span>
+            </button>
+          ) : null}
           {onOpenAstRules ? (
             <button
               type="button"
@@ -308,6 +369,85 @@ export function ProblemsDrawer({
         </div>
       </div>
 
+      {activeTab === 'problems' && (
+        <div className="ce-problems-subbar">
+          <div className="ce-problems-subbar-left">
+            <div
+              className="ce-tabs"
+              role="tablist"
+              aria-label={t('problems.filterAria')}
+              onKeyDown={handleFilterKeyDown}
+            >
+              {FILTER_ORDER.map((tab) => {
+                const active = severityFilter === tab;
+                return (
+                  <button
+                    key={tab}
+                    ref={(el) => {
+                      filterTabRefs.current[tab] = el;
+                    }}
+                    type="button"
+                    role="tab"
+                    id={`ce-problems-tab-${tab}`}
+                    aria-selected={active}
+                    aria-controls="ce-drawer-tabpanel"
+                    tabIndex={active ? 0 : -1}
+                    className="ce-btn"
+                    data-active={active}
+                    onClick={() => setSeverityFilter(tab)}
+                  >
+                    {filterLabels[tab]}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="ce-tabs" role="group" aria-label={t('problems.sourceAria')}>
+              {SOURCE_ORDER.map((src) => (
+                <button
+                  key={src}
+                  type="button"
+                  className="ce-btn"
+                  data-active={sourceFilter === src}
+                  onClick={() => setSourceFilter(src)}
+                >
+                  {sourceLabels[src]}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="ce-problems-subbar-right">
+            <input
+              type="search"
+              className="ce-problems-search"
+              value={searchQuery}
+              onChange={(ev) => setSearchQuery(ev.target.value)}
+              placeholder={t('problems.searchPlaceholder')}
+              aria-label={t('problems.searchAria')}
+            />
+            <div className="ce-tabs" role="group" aria-label={t('problems.groupByAria')}>
+              <button
+                type="button"
+                className="ce-btn"
+                data-active={groupBy === 'file'}
+                onClick={() => setGroupBy('file')}
+              >
+                {t('problems.groupByFile')}
+              </button>
+              <button
+                type="button"
+                className="ce-btn"
+                data-active={groupBy === 'rule'}
+                onClick={() => setGroupBy('rule')}
+              >
+                {t('problems.groupByRule')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div
         id="ce-drawer-tabpanel"
         role="tabpanel"
@@ -320,55 +460,76 @@ export function ProblemsDrawer({
           groupedDiagnostics.length === 0 ? (
             <div className="ce-problems-empty">{t('problems.noProblemsInFilter')}</div>
           ) : (
-            groupedDiagnostics.map(([path, items]) => {
-              const { dir, name } = splitDirAndName(path);
-              return (
-                <div key={path} className="ce-problems-group">
-                  <div className="ce-problems-group-header" title={path}>
-                    <span className="ce-problems-path">
-                      <span className="ce-problems-path-name">{name}</span>
-                      {dir && <span className="ce-problems-path-dir">{dir}</span>}
-                    </span>
-                    <span className="ce-pill ce-pill--muted">{items.length}</span>
-                  </div>
-                  {items.map((item, idx) => {
-                    const ruleCode = item.code !== undefined ? String(item.code) : '';
-                    const isAstGrep = item.source === 'ast-grep';
-                    const canAiFix =
-                      Boolean(onRequestAiInlineFix) &&
-                      isAstGrep &&
-                      Boolean(aiAssistedRuleIds && ruleCode && aiAssistedRuleIds.has(ruleCode));
-                    return (
-                      <div
-                        key={`${item.path}:${item.line}:${item.column}:${idx}`}
-                        className="ce-problems-row"
+            groupedDiagnostics.map((group) => (
+              <div key={group.key} className="ce-problems-group">
+                <div className="ce-problems-group-header" title={group.key}>
+                  <span className="ce-problems-path">
+                    <span className="ce-problems-path-name">{group.label}</span>
+                    {group.dir && <span className="ce-problems-path-dir">{group.dir}</span>}
+                  </span>
+                  <div className="ce-problems-group-actions">
+                    {onSendDiagnosticsToAi && group.items.length > 0 ? (
+                      <button
+                        type="button"
+                        className="ce-btn ce-btn-outline ce-problems-batch-ai-btn"
+                        title={t('problems.batchAiFixTitle')}
+                        onClick={(ev) => {
+                          ev.stopPropagation();
+                          onSendDiagnosticsToAi(group.items);
+                        }}
                       >
-                        <button
-                          type="button"
-                          className="ce-problems-item"
-                          onClick={() => onSelectDiagnostic(item)}
+                        <Sparkles size={10} aria-hidden="true" />
+                        <span>{t('problems.batchAiFixBtn', { count: group.items.length })}</span>
+                      </button>
+                    ) : null}
+                    <span className="ce-pill ce-pill--muted">{group.items.length}</span>
+                  </div>
+                </div>
+                {group.items.map((item, idx) => {
+                  const ruleCode = item.code !== undefined ? String(item.code) : '';
+                  const isAstGrep = item.source === 'ast-grep';
+                  const canAstInlineFix =
+                    Boolean(onRequestAiInlineFix) &&
+                    isAstGrep &&
+                    Boolean(aiAssistedRuleIds && ruleCode && aiAssistedRuleIds.has(ruleCode));
+                  return (
+                    <div
+                      key={`${item.path}:${item.line}:${item.column}:${idx}`}
+                      className="ce-problems-row"
+                    >
+                      <button
+                        type="button"
+                        className="ce-problems-item"
+                        onClick={() => onSelectDiagnostic(item)}
+                      >
+                        <span
+                          className={`ce-problems-icon ce-problems-icon--${item.severity}`}
+                          aria-hidden="true"
                         >
-                          <span
-                            className={`ce-problems-icon ce-problems-icon--${item.severity}`}
-                            aria-hidden="true"
-                          >
-                            {item.severity === 'error' ? (
-                              <AlertCircle size={13} />
-                            ) : item.severity === 'warning' ? (
-                              <AlertTriangle size={13} />
-                            ) : (
-                              <Info size={13} />
-                            )}
+                          {item.severity === 'error' ? (
+                            <AlertCircle size={13} />
+                          ) : item.severity === 'warning' ? (
+                            <AlertTriangle size={13} />
+                          ) : (
+                            <Info size={13} />
+                          )}
+                        </span>
+                        <span className="ce-problems-message">{item.message}</span>
+                        {groupBy === 'rule' ? (
+                          <span className="ce-problems-file-tag" title={item.path}>
+                            {basename(item.path)}
                           </span>
-                          <span className="ce-problems-message">{item.message}</span>
-                          {(item.source || item.code !== undefined) && (
+                        ) : (
+                          (item.source || item.code !== undefined) && (
                             <span className="ce-problems-code">
                               {[item.source, ruleCode].filter(Boolean).join(' ')}
                             </span>
-                          )}
-                          <span className="ce-problems-loc">{`${item.line}:${item.column}`}</span>
-                        </button>
-                        {canAiFix && (
+                          )
+                        )}
+                        <span className="ce-problems-loc">{`${item.line}:${item.column}`}</span>
+                      </button>
+                      <div className="ce-problems-row-actions">
+                        {canAstInlineFix && (
                           <button
                             type="button"
                             className="ce-btn ce-problems-aifix-btn"
@@ -382,12 +543,26 @@ export function ProblemsDrawer({
                             <span>{t('problems.aiFixBtn')}</span>
                           </button>
                         )}
+                        {onSendDiagnosticsToAi && (
+                          <button
+                            type="button"
+                            className="ce-btn ce-problems-aifix-btn"
+                            title={t('problems.sendToAiTitle')}
+                            onClick={(ev) => {
+                              ev.stopPropagation();
+                              onSendDiagnosticsToAi([item]);
+                            }}
+                          >
+                            <Sparkles size={10} aria-hidden="true" />
+                            <span>{t('problems.sendToAiBtn')}</span>
+                          </button>
+                        )}
                       </div>
-                    );
-                  })}
-                </div>
-              );
-            })
+                    </div>
+                  );
+                })}
+              </div>
+            ))
           )
         ) : !referencesState ? (
           <div className="ce-problems-empty">{t('problems.referencesHint')}</div>

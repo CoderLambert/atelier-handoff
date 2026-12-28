@@ -18,6 +18,8 @@ import {
   lspHoverResultSchema,
   lspLocationSchema,
   lspLogsResponseSchema,
+  lspOxlintClearResponseSchema,
+  lspOxlintScanResponseSchema,
   lspPathEntriesResponseSchema,
   lspPrepareRenameResponseSchema,
   lspSignatureHelpSchema,
@@ -43,6 +45,8 @@ import {
   type LspHoverResult,
   type LspLocation,
   type LspLogEntry,
+  type LspOxlintClearResponse,
+  type LspOxlintScanResponse,
   type LspPathEntry,
   type LspPrepareRenameResponse,
   type LspRenameRequest,
@@ -131,6 +135,28 @@ export function getLspDiagnostics(
   return api(`${projectLspBase(projectId)}/diagnostics${suffix ? `?${suffix}` : ''}`, {
     signal,
     schema: lspDiagnosticsListResponseSchema,
+  });
+}
+
+export function scanOxlintWorkspace(
+  projectId: string,
+  signal?: AbortSignal,
+): Promise<LspOxlintScanResponse> {
+  return api(`${projectLspBase(projectId)}/oxlint-scan`, {
+    method: 'POST',
+    signal,
+    schema: lspOxlintScanResponseSchema,
+  });
+}
+
+export function clearOxlintWorkspace(
+  projectId: string,
+  signal?: AbortSignal,
+): Promise<LspOxlintClearResponse> {
+  return api(`${projectLspBase(projectId)}/oxlint-scan`, {
+    method: 'DELETE',
+    signal,
+    schema: lspOxlintClearResponseSchema,
   });
 }
 

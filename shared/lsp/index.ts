@@ -116,6 +116,8 @@ export {
   lspDocumentColorsRequestSchema,
   lspLogEntrySchema,
   lspLogsResponseSchema,
+  lspOxlintScanResponseSchema,
+  lspOxlintClearResponseSchema,
 } from './types.js';
 export type {
   LspSeverity,
@@ -174,4 +176,6 @@ export type {
   LspDocumentColorsRequest,
   LspLogEntry,
   LspLogsResponse,
+  LspOxlintScanResponse,
+  LspOxlintClearResponse,
 } from './types.js';

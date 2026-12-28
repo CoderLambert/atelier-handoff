@@ -98,7 +98,7 @@ export function createLspRoutes(deps: LspRoutesDependencies): RouteHandler {
       const waitMsRaw = url.searchParams.get('waitMs');
       const limit =
         limitRaw !== null && limitRaw !== ''
-          ? z.coerce.number().int().min(1).max(200).parse(limitRaw)
+          ? z.coerce.number().int().min(1).max(2000).parse(limitRaw)
           : undefined;
       const waitMs =
         waitMsRaw !== null && waitMsRaw !== ''
@@ -114,6 +114,19 @@ export function createLspRoutes(deps: LspRoutesDependencies): RouteHandler {
         });
         return json(res, result);
       });
+    }
+
+    if (action === 'oxlint-scan' && method === 'POST') {
+      requireProjectRoot(projectId, '服务正在关闭，暂不允许执行全仓扫描。');
+      return withClientDisconnect(res, async (signal) => {
+        const result = await lsp.scanOxlintWorkspace(projectId, { signal });
+        return json(res, result);
+      });
+    }
+
+    if (action === 'oxlint-scan' && method === 'DELETE') {
+      requireProjectRoot(projectId);
+      return json(res, lsp.clearOxlintWorkspace(projectId));
     }
 
     if (action === 'logs' && method === 'GET') {

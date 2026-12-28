@@ -21,6 +21,10 @@ import {
   syncLspDocument,
 } from '@/api/lsp';
 import { subscribeLspDiagnostics } from '@/app/lsp/events-bus';
+import { workbenchPluginBridge } from '@/app/plugins';
+import { uiI18n } from '@/i18n';
+import { hostToastStore } from '@components/ui/toast-store';
+import { buildDiagnosticAiFixPrompt } from './ai-fix-prompt';
 import {
   ATELIER_LSP_MARKER_OWNER,
   baseServicesRegistered,
@@ -38,7 +42,12 @@ import {
   registerCompletionAndHoverProviders,
   syncLspCompletionTriggerCharacters,
 } from './completion-hover';
-import { mapLspDiagnosticsToMarkers, registerCodeActionProvider } from './diagnostics';
+import {
+  mapLspDiagnosticsToMarkers,
+  registerCodeActionProvider,
+  SEND_DIAGNOSTIC_TO_AI_COMMAND_ID,
+  type SendDiagnosticToAiPayload,
+} from './diagnostics';
 import {
   ensureMonacoFormattingProviderForLanguage,
   registerNavigationAndRenameProviders,
@@ -149,6 +158,52 @@ export function ensureMonacoLspProviders(monaco: typeof Monaco): void {
           }
         } catch (error) {
           console.warn('[LSP] Failed to apply closed workspace edit:', error);
+        }
+      },
+    );
+
+    monaco.editor.registerCommand(
+      SEND_DIAGNOSTIC_TO_AI_COMMAND_ID,
+      async (_accessor, payloadArg: unknown) => {
+        if (!payloadArg || typeof payloadArg !== 'object') return;
+        const payload = payloadArg as Partial<SendDiagnosticToAiPayload>;
+        if (
+          !payload.filePath ||
+          !Array.isArray(payload.diagnostics) ||
+          payload.diagnostics.length === 0
+        ) {
+          return;
+        }
+        const openModels =
+          typeof monaco.editor.getModels === 'function' ? monaco.editor.getModels() : [];
+        const targetModel = payload.modelUri
+          ? openModels.find((m) => !m.isDisposed() && m.uri.toString() === payload.modelUri)
+          : undefined;
+        const fileContentByPath = new Map<string, string>();
+        if (targetModel && !targetModel.isDisposed()) {
+          fileContentByPath.set(payload.filePath, targetModel.getValue());
+        }
+        const isZh = uiI18n.resolvedLanguage?.toLowerCase().startsWith('zh') ?? false;
+        const prompt = buildDiagnosticAiFixPrompt({
+          diagnostics: payload.diagnostics,
+          fileContentByPath,
+          locale: isZh ? 'zh' : 'en',
+        });
+        if (!prompt.trim()) return;
+        const result = await workbenchPluginBridge.insertToComposer({
+          text: prompt,
+          contextPaths: [payload.filePath],
+          mode: 'replace',
+          focus: true,
+          submit: true,
+        });
+        if (!result.ok) {
+          hostToastStore.show({
+            message:
+              result.message ||
+              (isZh ? '发送给 AI 失败，请确认已打开会话。' : 'Failed to send diagnostic to AI.'),
+            tone: 'warning',
+          });
         }
       },
     );

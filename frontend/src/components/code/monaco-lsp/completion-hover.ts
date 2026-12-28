@@ -17,6 +17,11 @@ import {
   getLspSignatureHelp,
   resolveLspCompletionItem,
 } from '@/api/lsp';
+import { uiI18n } from '@/i18n';
+import {
+  collectOverlappingMarkerDiagnostics,
+  SEND_DIAGNOSTIC_TO_AI_COMMAND_ID,
+} from './diagnostics';
 import {
   mapLspCompletionItemToMonaco,
   mapLspSignatureHelpToMonaco,
@@ -196,15 +201,50 @@ export function registerCompletionAndHoverProviders(monaco: typeof Monaco, lang:
       const ac = new AbortController();
       const cancelSub = token.onCancellationRequested(() => ac.abort());
       try {
+        const hoverRange = {
+          startLineNumber: position.lineNumber,
+          startColumn: position.column,
+          endLineNumber: position.lineNumber,
+          endColumn: position.column,
+        };
+        const overlappingDiags = collectOverlappingMarkerDiagnostics(
+          monaco,
+          model,
+          hoverRange,
+          ctx.filePath,
+        );
         const hover = await getLspHover(
           ctx.projectId,
           { path: ctx.filePath, line: position.lineNumber, column: position.column },
           ac.signal,
-        );
-        if (token.isCancellationRequested || !hover || !hover.contents.trim()) return null;
+        ).catch(() => null);
+        if (token.isCancellationRequested) return null;
+        const contents: Monaco.IMarkdownString[] = [];
+        if (hover && hover.contents.trim()) {
+          contents.push({ value: hover.contents });
+        }
+        if (overlappingDiags.length > 0) {
+          const isZh = uiI18n.resolvedLanguage?.toLowerCase().startsWith('zh') ?? false;
+          const label = isZh ? '✨ 直接发给 AI 修复' : '✨ Send to AI to fix';
+          const args = encodeURIComponent(
+            JSON.stringify([
+              {
+                projectId: ctx.projectId,
+                filePath: ctx.filePath,
+                modelUri: model.uri.toString(),
+                diagnostics: overlappingDiags,
+              },
+            ]),
+          );
+          contents.push({
+            value: `[${label}](command:${SEND_DIAGNOSTIC_TO_AI_COMMAND_ID}?${args})`,
+            isTrusted: true,
+          });
+        }
+        if (contents.length === 0) return null;
         return {
-          contents: [{ value: hover.contents }],
-          ...(hover.range
+          contents,
+          ...(hover?.range
             ? {
                 range: {
                   startLineNumber: Math.max(1, hover.range.line),
