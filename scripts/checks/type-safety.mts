@@ -1,10 +1,11 @@
 /**
- * @file 检查生产源码中的类型逃逸与未校验请求调用预算。
- * @implementation 复用共享只读 Babel AST 检查 server、shared、desktop、frontend/src 与 packages/markdown/src，统计非空断言、双重断言和 apiLegacy 调用，禁止 as never 并要求遗留预算随清理同步收紧，单文件语法错误显式报路径不吞掉其余检查。
- * @updated 2026-12-28T03:27:00+08:00
+ * @file 检查宿主与插件生产源码中的类型逃逸与未校验请求调用预算。
+ * @implementation 复用共享只读 Babel AST 检查宿主（server、shared、desktop、frontend/src、packages/markdown/src，对照 type-safety-legacy.json）与插件（examples/plugins/<plugin>/src/，排除测试与 stories），对插件 as never 与 apiLegacy 零容忍，并将插件非空断言与双重断言独立记入 scripts/checks/plugin-ratchet.json 棘轮收紧。
+ * @updated 2026-12-28T04:24:00-06:00
  */
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import type { Dirent } from 'node:fs';
+import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from '@babel/parser';
@@ -27,8 +28,15 @@ const budgetSchema = z.object({
   apiLegacy: z.record(z.string(), z.number().int().nonnegative()),
 });
 
+const pluginTypeSafetyRatchetSchema = z.object({
+  nonNullAssertions: z.record(z.string(), z.number().int().positive()).default({}),
+  doubleAssertions: z.record(z.string(), z.number().int().positive()).default({}),
+});
+
 type Budget = z.infer<typeof budgetSchema>;
 type Kind = keyof Budget;
+export type PluginTypeSafetyBudget = z.infer<typeof pluginTypeSafetyRatchetSchema>;
+type PluginRatchetKind = keyof PluginTypeSafetyBudget;
 
 export interface SourceEscapes {
   nonNullAssertions: number;
@@ -78,15 +86,28 @@ function isCheckedSource(file: string): boolean {
   return /\.(?:ts|tsx|mts|cts)$/.test(file);
 }
 
+export function isCheckedPluginSource(file: string): boolean {
+  if (!/^examples\/plugins\/[^/]+\/src\//.test(file)) return false;
+  if (/\.(?:test|spec|stories)\.[cm]?[tj]sx?$/.test(file)) return false;
+  if (file.endsWith('.d.ts')) return false;
+  return /\.(?:ts|tsx|mts|cts)$/.test(file);
+}
+
 async function collectEscapesWithErrors(
   repoRoot: string = root,
   snapshotOverride?: SourceSnapshot,
-): Promise<{ escapes: Record<string, SourceEscapes>; parseErrors: string[] }> {
+): Promise<{
+  hostEscapes: Record<string, SourceEscapes>;
+  pluginEscapes: Record<string, SourceEscapes>;
+  parseErrors: string[];
+}> {
   const snapshot = snapshotOverride ?? createSourceSnapshot(repoRoot);
-  const files = await snapshot.listFiles(sourceRoots, (rel) => isCheckedSource(rel));
-  const escapes: Record<string, SourceEscapes> = {};
+  const hostFiles = await snapshot.listFiles(sourceRoots, (rel) => isCheckedSource(rel));
+  const hostEscapes: Record<string, SourceEscapes> = {};
+  const pluginEscapes: Record<string, SourceEscapes> = {};
   const parseErrors: string[] = [];
-  for (const entry of files) {
+
+  for (const entry of hostFiles) {
     let counts: SourceEscapes;
     try {
       counts = inspectTree(snapshot.parseAst(entry.relPath, entry.content));
@@ -98,26 +119,80 @@ async function collectEscapesWithErrors(
       throw error;
     }
     if (counts.nonNullAssertions || counts.doubleAssertions || counts.apiLegacy || counts.asNever) {
-      escapes[entry.relPath] = counts;
+      hostEscapes[entry.relPath] = counts;
     }
   }
-  return { escapes, parseErrors };
+
+  const pluginsRoot = join(repoRoot, 'examples/plugins');
+  let pluginDirs: Dirent[];
+  try {
+    pluginDirs = await readdir(pluginsRoot, { withFileTypes: true });
+  } catch {
+    pluginDirs = [];
+  }
+  for (const pluginEntry of pluginDirs) {
+    if (!pluginEntry.isDirectory()) continue;
+    const srcRelDir = `examples/plugins/${pluginEntry.name}/src`;
+    let pluginFiles;
+    try {
+      pluginFiles = await snapshot.listFiles([srcRelDir], (rel) => isCheckedPluginSource(rel));
+    } catch {
+      continue;
+    }
+    for (const entry of pluginFiles) {
+      let counts: SourceEscapes;
+      try {
+        counts = inspectTree(
+          snapshot.parseAst(entry.relPath, entry.content, { jsx: entry.relPath.endsWith('.tsx') }),
+        );
+      } catch (error) {
+        if (error instanceof SourceParseError) {
+          parseErrors.push(error.message);
+          continue;
+        }
+        throw error;
+      }
+      if (
+        counts.nonNullAssertions ||
+        counts.doubleAssertions ||
+        counts.apiLegacy ||
+        counts.asNever
+      ) {
+        pluginEscapes[entry.relPath] = counts;
+      }
+    }
+  }
+
+  return { hostEscapes, pluginEscapes, parseErrors };
 }
 
 export async function collectEscapes(): Promise<Record<string, SourceEscapes>> {
-  const { escapes, parseErrors } = await collectEscapesWithErrors(root);
+  const { hostEscapes, parseErrors } = await collectEscapesWithErrors(root);
   if (parseErrors.length > 0) {
     throw new Error(parseErrors.join('\n'));
   }
-  return escapes;
+  return hostEscapes;
 }
 
 function inventory(escapes: Record<string, SourceEscapes>): Budget {
   const result: Budget = { nonNullAssertions: {}, doubleAssertions: {}, apiLegacy: {} };
-  for (const [file, counts] of Object.entries(escapes)) {
+  for (const file of Object.keys(escapes).sort()) {
+    const counts = escapes[file];
+    if (!counts) continue;
     if (counts.nonNullAssertions) result.nonNullAssertions[file] = counts.nonNullAssertions;
     if (counts.doubleAssertions) result.doubleAssertions[file] = counts.doubleAssertions;
     if (counts.apiLegacy) result.apiLegacy[file] = counts.apiLegacy;
+  }
+  return result;
+}
+
+function pluginInventory(escapes: Record<string, SourceEscapes>): PluginTypeSafetyBudget {
+  const result: PluginTypeSafetyBudget = { nonNullAssertions: {}, doubleAssertions: {} };
+  for (const file of Object.keys(escapes).sort()) {
+    const counts = escapes[file];
+    if (!counts) continue;
+    if (counts.nonNullAssertions) result.nonNullAssertions[file] = counts.nonNullAssertions;
+    if (counts.doubleAssertions) result.doubleAssertions[file] = counts.doubleAssertions;
   }
   return result;
 }
@@ -147,6 +222,47 @@ export function checkBudget(escapes: Record<string, SourceEscapes>, budget: Budg
       if (actual < allowed) {
         errors.push(
           `${file}: ${kind} shrank from ${allowed} to ${actual}; tighten scripts/checks/type-safety-legacy.json (run with --inventory).`,
+        );
+      }
+    }
+  }
+
+  return errors;
+}
+
+export function checkPluginTypeSafetyBudget(
+  escapes: Record<string, SourceEscapes>,
+  budget: PluginTypeSafetyBudget,
+): string[] {
+  const errors: string[] = [];
+  const kinds: readonly PluginRatchetKind[] = ['nonNullAssertions', 'doubleAssertions'];
+
+  for (const [file, counts] of Object.entries(escapes)) {
+    if (counts.asNever > 0) {
+      errors.push(
+        `${file}: "as never" is forbidden in plugins; narrow the value with a guard instead.`,
+      );
+    }
+    if (counts.apiLegacy > 0) {
+      errors.push(`${file}: "apiLegacy" is forbidden in plugins.`);
+    }
+    for (const kind of kinds) {
+      const actual = counts[kind];
+      const allowed = budget[kind][file] ?? 0;
+      if (actual > allowed) {
+        errors.push(
+          `${file}: ${kind} grew from ${allowed} to ${actual}; narrow types instead of adding debt to scripts/checks/plugin-ratchet.json.`,
+        );
+      }
+    }
+  }
+
+  for (const kind of kinds) {
+    for (const [file, allowed] of Object.entries(budget[kind])) {
+      const actual = escapes[file]?.[kind] ?? 0;
+      if (actual < allowed) {
+        errors.push(
+          `${file}: ${kind} shrank from ${allowed} to ${actual}; tighten scripts/checks/plugin-ratchet.json (run with --plugin-inventory).`,
         );
       }
     }
@@ -204,6 +320,46 @@ export function runTypeSafetySelfTest(): void {
     ),
     [],
   );
+
+  // Plugin ratchet & zero-tolerance checks
+  const pluginBudget: PluginTypeSafetyBudget = {
+    nonNullAssertions: { 'examples/plugins/demo/src/a.ts': 2 },
+    doubleAssertions: { 'examples/plugins/demo/src/b.ts': 1 },
+  };
+  assert.ok(
+    checkPluginTypeSafetyBudget(
+      {
+        'examples/plugins/demo/src/a.ts': {
+          nonNullAssertions: 2,
+          doubleAssertions: 0,
+          apiLegacy: 1,
+          asNever: 1,
+        },
+        'examples/plugins/demo/src/b.ts': {
+          nonNullAssertions: 0,
+          doubleAssertions: 1,
+          apiLegacy: 0,
+          asNever: 0,
+        },
+      },
+      pluginBudget,
+    ).length === 2,
+    'plugin check must reject as never and apiLegacy immediately',
+  );
+  assert.ok(
+    checkPluginTypeSafetyBudget(
+      {
+        'examples/plugins/demo/src/a.ts': {
+          nonNullAssertions: 3,
+          doubleAssertions: 0,
+          apiLegacy: 0,
+          asNever: 0,
+        },
+      },
+      pluginBudget,
+    ).length === 2,
+    'plugin check must catch nonNull growth and doubleAssertion shrink',
+  );
   console.log('Type safety self-test passed.');
 }
 
@@ -211,11 +367,21 @@ export async function runTypeSafetyCheck(
   repoRoot: string = root,
   snapshotOverride?: SourceSnapshot,
 ): Promise<{ errors: string[]; summary: string }> {
-  const { escapes, parseErrors } = await collectEscapesWithErrors(repoRoot, snapshotOverride);
+  const { hostEscapes, pluginEscapes, parseErrors } = await collectEscapesWithErrors(
+    repoRoot,
+    snapshotOverride,
+  );
   const budget = budgetSchema.parse(
     JSON.parse(await readFile(join(repoRoot, 'scripts/checks/type-safety-legacy.json'), 'utf8')),
   );
-  const errors = [...parseErrors, ...checkBudget(escapes, budget)];
+  const pluginBudget = pluginTypeSafetyRatchetSchema.parse(
+    JSON.parse(await readFile(join(repoRoot, 'scripts/checks/plugin-ratchet.json'), 'utf8')),
+  );
+  const errors = [
+    ...parseErrors,
+    ...checkBudget(hostEscapes, budget),
+    ...checkPluginTypeSafetyBudget(pluginEscapes, pluginBudget),
+  ];
   return {
     errors,
     summary: `Type safety checked; ${Object.keys(budget.apiLegacy).length} files still use apiLegacy.`,
@@ -228,6 +394,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   } else if (process.argv.includes('--inventory')) {
     const escapes = await collectEscapes();
     console.log(JSON.stringify(inventory(escapes), null, 2));
+  } else if (process.argv.includes('--plugin-inventory')) {
+    const { pluginEscapes, parseErrors } = await collectEscapesWithErrors(root);
+    assert.equal(parseErrors.length, 0, parseErrors.join('\n'));
+    console.log(JSON.stringify(pluginInventory(pluginEscapes), null, 2));
   } else {
     const { errors, summary } = await runTypeSafetyCheck(root);
     assert.equal(errors.length, 0, errors.join('\n'));

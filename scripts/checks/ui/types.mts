@@ -1,18 +1,16 @@
 /**
- * @file 定义 UI 静态检查器的类型契约、棘轮 Schema 与预算校验纯函数。
- * @implementation 维护 LegacyUiBucket、Violation、uiLegacySchema、pluginRatchetSchema 及行数/十六进制颜色计数与只减不增棘轮比对逻辑。
- * @updated 2026-12-27T04:05:00-06:00
+ * @file 定义 UI 静态检查器的类型契约、插件棘轮 Schema 与预算校验纯函数。
+ * @implementation 维护 Violation、PluginControlRatchetBucket、pluginRatchetSchema 及行数、十六进制颜色与插件原生控件（rawCheckbox/rawTextarea）只减不增棘轮比对逻辑。
+ * @updated 2026-12-28T04:24:00-06:00
  */
 import { z } from 'zod';
 
-export type LegacyUiBucket =
-  | 'rawCheckbox'
-  | 'rawRadio'
-  | 'rawFile'
-  | 'focusOutlineNone'
-  | 'pluginRawSelect'
-  | 'arbitraryFontSize'
-  | 'buttonMissingType';
+export type PluginControlRatchetBucket = 'rawCheckbox' | 'rawTextarea';
+
+export const PLUGIN_CONTROL_RATCHET_BUCKETS: readonly PluginControlRatchetBucket[] = [
+  'rawCheckbox',
+  'rawTextarea',
+];
 
 export interface Violation {
   rule:
@@ -28,40 +26,20 @@ export interface Violation {
     | 'button-type';
   detail: string;
   line: number;
-  legacyBucket?: LegacyUiBucket;
+  pluginRatchetBucket?: PluginControlRatchetBucket;
 }
-
-export const uiLegacySchema = z.object({
-  rawCheckbox: z.record(z.string(), z.number().int().positive()),
-  rawRadio: z.record(z.string(), z.number().int().positive()),
-  rawFile: z.record(z.string(), z.number().int().positive()),
-  focusOutlineNone: z.record(z.string(), z.number().int().positive()),
-  pluginRawSelect: z.record(z.string(), z.number().int().positive()),
-  arbitraryFontSize: z.record(z.string(), z.number().int().positive()),
-  buttonMissingType: z.record(z.string(), z.number().int().positive()),
-});
-
-export type UiLegacyBudget = z.infer<typeof uiLegacySchema>;
 
 export const pluginRatchetSchema = z.object({
   largeFiles: z.record(z.string(), z.number().int().positive()),
   hardcodedHexColors: z.record(z.string(), z.number().int().positive()),
+  rawCheckbox: z.record(z.string(), z.number().int().positive()).default({}),
+  rawTextarea: z.record(z.string(), z.number().int().positive()).default({}),
 });
 
 export type PluginRatchetBudget = z.infer<typeof pluginRatchetSchema>;
 
 export const PLUGIN_LARGE_FILE_LIMIT = 600;
 export const PLUGIN_RATCHET_TIGHTEN_DELTA = 10;
-
-export const LEGACY_BUCKETS: readonly LegacyUiBucket[] = [
-  'rawCheckbox',
-  'rawRadio',
-  'rawFile',
-  'focusOutlineNone',
-  'pluginRawSelect',
-  'arbitraryFontSize',
-  'buttonMissingType',
-];
 
 export const TOKEN_AND_SCROLLBAR_FILES = new Set([
   'styles.css',
@@ -75,54 +53,6 @@ export const TOKEN_AND_SCROLLBAR_FILES = new Set([
 
 export const hexColor = /#[\da-f]{3,8}\b/i;
 export const colorFunction = /\b(?:rgba?|hsla?|oklch|oklab|lab|lch)\(\s*[\d.+-]/i;
-
-export function createEmptyLegacyBudget(): UiLegacyBudget {
-  return {
-    rawCheckbox: {},
-    rawRadio: {},
-    rawFile: {},
-    focusOutlineNone: {},
-    pluginRawSelect: {},
-    arbitraryFontSize: {},
-    buttonMissingType: {},
-  };
-}
-
-export function checkUiLegacyBudget(actual: UiLegacyBudget, budget: UiLegacyBudget): string[] {
-  const errors: string[] = [];
-  for (const bucket of LEGACY_BUCKETS) {
-    const actualMap = actual[bucket];
-    const budgetMap = budget[bucket];
-    for (const [file, count] of Object.entries(actualMap)) {
-      const allowed = budgetMap[file] ?? 0;
-      if (count > allowed) {
-        errors.push(
-          `${file}: ${bucket} grew from ${allowed} to ${count}; use shared UI primitives or a replacement focus ring instead of adding legacy debt.`,
-        );
-      }
-    }
-    for (const [file, allowed] of Object.entries(budgetMap)) {
-      const count = actualMap[file] ?? 0;
-      if (count < allowed) {
-        errors.push(
-          `${file}: ${bucket} shrank from ${allowed} to ${count}; tighten scripts/checks/ui-legacy.json (run with --inventory).`,
-        );
-      }
-    }
-  }
-  return errors;
-}
-
-export function sortBudget(budget: UiLegacyBudget): UiLegacyBudget {
-  const sorted = createEmptyLegacyBudget();
-  for (const bucket of LEGACY_BUCKETS) {
-    for (const key of Object.keys(budget[bucket]).sort()) {
-      const val = budget[bucket][key];
-      if (val !== undefined && val > 0) sorted[bucket][key] = val;
-    }
-  }
-  return sorted;
-}
 
 export function countLines(source: string): number {
   if (source.length === 0) return 0;
@@ -180,6 +110,26 @@ export function checkPluginRatchet(
       );
     }
   }
+  for (const bucket of PLUGIN_CONTROL_RATCHET_BUCKETS) {
+    const actualMap = actual[bucket];
+    const budgetMap = budget[bucket];
+    for (const [file, count] of Object.entries(actualMap)) {
+      const allowed = budgetMap[file] ?? 0;
+      if (count > allowed) {
+        errors.push(
+          `${file}: ${bucket} grew from ${allowed} to ${count}; use shared UI primitives instead of adding native controls to plugins.`,
+        );
+      }
+    }
+    for (const [file, allowed] of Object.entries(budgetMap)) {
+      const count = actualMap[file] ?? 0;
+      if (count < allowed) {
+        errors.push(
+          `${file}: ${bucket} shrank from ${allowed} to ${count}; tighten scripts/checks/plugin-ratchet.json (run with --plugin-inventory).`,
+        );
+      }
+    }
+  }
   return errors;
 }
 
@@ -194,5 +144,15 @@ export function sortPluginRatchet(ratchet: PluginRatchetBudget): PluginRatchetBu
     const val = ratchet.hardcodedHexColors[key];
     if (val !== undefined && val > 0) hardcodedHexColors[key] = val;
   }
-  return { largeFiles, hardcodedHexColors };
+  const rawCheckbox: Record<string, number> = {};
+  for (const key of Object.keys(ratchet.rawCheckbox).sort()) {
+    const val = ratchet.rawCheckbox[key];
+    if (val !== undefined && val > 0) rawCheckbox[key] = val;
+  }
+  const rawTextarea: Record<string, number> = {};
+  for (const key of Object.keys(ratchet.rawTextarea).sort()) {
+    const val = ratchet.rawTextarea[key];
+    if (val !== undefined && val > 0) rawTextarea[key] = val;
+  }
+  return { largeFiles, hardcodedHexColors, rawCheckbox, rawTextarea };
 }

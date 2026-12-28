@@ -1,7 +1,7 @@
 /**
- * @file 检查前端与插件基础控件的主题、控件、焦点环、动效约定及插件行数与硬编码颜色棘轮。
- * @implementation 作为薄入口编排 scripts/checks/ui/ 子模块（types、tsx-checks、css-checks、self-test），支持复用共享 SourceSnapshot 与隔离上报单文件语法错误，保留全部历史具名导出及 --self-test / --inventory / --plugin-inventory CLI 行为。
- * @updated 2026-12-28T03:27:00+08:00
+ * @file 检查前端与插件基础控件的主题、控件、焦点环、动效约定及插件行数、硬编码颜色与原生控件棘轮。
+ * @implementation 作为薄入口编排 scripts/checks/ui/ 子模块（types、tsx-checks、css-checks、self-test），支持复用共享 SourceSnapshot 与隔离上报单文件语法错误，宿主规则零容忍，插件行数/硬编码颜色/原生 checkbox/textarea 统一记入 scripts/checks/plugin-ratchet.json。
+ * @updated 2026-12-28T04:24:00-06:00
  */
 import assert from 'node:assert/strict';
 import type { Dirent } from 'node:fs';
@@ -22,17 +22,12 @@ import {
   PLUGIN_RATCHET_TIGHTEN_DELTA,
   TOKEN_AND_SCROLLBAR_FILES,
   checkPluginRatchet,
-  checkUiLegacyBudget,
   countHexColors,
   countLines,
-  createEmptyLegacyBudget,
   pluginRatchetSchema,
-  sortBudget,
   sortPluginRatchet,
-  uiLegacySchema,
-  type LegacyUiBucket,
+  type PluginControlRatchetBucket,
   type PluginRatchetBudget,
-  type UiLegacyBudget,
   type Violation,
 } from './ui/types.mjs';
 
@@ -44,14 +39,11 @@ export {
   checkPluginControls,
   checkPluginRatchet,
   checkTsx,
-  checkUiLegacyBudget,
   countHexColors,
   countLines,
-  createEmptyLegacyBudget,
   runUiSelfTest,
-  type LegacyUiBucket,
+  type PluginControlRatchetBucket,
   type PluginRatchetBudget,
-  type UiLegacyBudget,
   type Violation,
 };
 
@@ -62,13 +54,16 @@ async function scanRepository(
   snapshotOverride?: SourceSnapshot,
 ): Promise<{
   hardErrors: string[];
-  legacyCounts: UiLegacyBudget;
   pluginRatchet: PluginRatchetBudget;
 }> {
   const snapshot = snapshotOverride ?? createSourceSnapshot(repoRoot);
   const hardErrors: string[] = [];
-  const legacyCounts = createEmptyLegacyBudget();
-  const pluginRatchet: PluginRatchetBudget = { largeFiles: {}, hardcodedHexColors: {} };
+  const pluginRatchet: PluginRatchetBudget = {
+    largeFiles: {},
+    hardcodedHexColors: {},
+    rawCheckbox: {},
+    rawTextarea: {},
+  };
 
   const frontendFiles = await snapshot.listFiles(
     ['frontend/src'],
@@ -92,12 +87,7 @@ async function scanRepository(
       }
     }
     for (const violation of violations) {
-      if (violation.legacyBucket) {
-        const bucketMap = legacyCounts[violation.legacyBucket];
-        bucketMap[file] = (bucketMap[file] ?? 0) + 1;
-      } else {
-        hardErrors.push(`${file}:${violation.line} ${violation.rule}: ${violation.detail}`);
-      }
+      hardErrors.push(`${file}:${violation.line} ${violation.rule}: ${violation.detail}`);
     }
   }
 
@@ -148,8 +138,8 @@ async function scanRepository(
           throw error;
         }
         for (const violation of pluginViolations) {
-          if (violation.legacyBucket) {
-            const bucketMap = legacyCounts[violation.legacyBucket];
+          if (violation.pluginRatchetBucket) {
+            const bucketMap = pluginRatchet[violation.pluginRatchetBucket];
             bucketMap[file] = (bucketMap[file] ?? 0) + 1;
           } else {
             hardErrors.push(`${file}:${violation.line} ${violation.rule}: ${violation.detail}`);
@@ -161,7 +151,6 @@ async function scanRepository(
 
   return {
     hardErrors,
-    legacyCounts: sortBudget(legacyCounts),
     pluginRatchet: sortPluginRatchet(pluginRatchet),
   };
 }
@@ -170,30 +159,17 @@ export async function runUiCheck(
   repoRoot: string = defaultRepoRoot,
   snapshotOverride?: SourceSnapshot,
 ): Promise<{ errors: string[]; summary: string }> {
-  const { hardErrors, legacyCounts, pluginRatchet } = await scanRepository(
-    repoRoot,
-    snapshotOverride,
-  );
-  const budget = uiLegacySchema.parse(
-    JSON.parse(await readFile(join(repoRoot, 'scripts/checks/ui-legacy.json'), 'utf8')),
-  );
+  const { hardErrors, pluginRatchet } = await scanRepository(repoRoot, snapshotOverride);
   const pluginBudget = pluginRatchetSchema.parse(
     JSON.parse(await readFile(join(repoRoot, 'scripts/checks/plugin-ratchet.json'), 'utf8')),
   );
-  const errors = [
-    ...hardErrors,
-    ...checkUiLegacyBudget(legacyCounts, budget),
-    ...checkPluginRatchet(pluginRatchet, pluginBudget),
-  ];
+  const errors = [...hardErrors, ...checkPluginRatchet(pluginRatchet, pluginBudget)];
   return { errors, summary: 'UI semantics checked.' };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (process.argv.includes('--self-test')) {
     runUiSelfTest();
-  } else if (process.argv.includes('--inventory')) {
-    const { legacyCounts } = await scanRepository(defaultRepoRoot);
-    console.log(JSON.stringify(legacyCounts, null, 2));
   } else if (process.argv.includes('--plugin-inventory')) {
     const { pluginRatchet } = await scanRepository(defaultRepoRoot);
     console.log(JSON.stringify(pluginRatchet, null, 2));

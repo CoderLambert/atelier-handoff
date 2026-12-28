@@ -1,7 +1,7 @@
 /**
  * @file 提供面向代码工作台的 ast-grep 工作区结构化搜索与安全替换服务。
  * @implementation 复用 resolveBundledAstGrepBinary、toOneBasedLspRange 与路径安全校验，支持组合语言族并行扫描、include/exclude glob 过滤、宽泛模式熔断、真实元变量重写预览、单条乐观锁替换与脏文件跳过保护。
- * @updated 2026-12-27T20:22:00-08:00
+ * @updated 2026-12-28T04:25:00-06:00
  */
 import { spawn } from 'node:child_process';
 import { lstat, readFile, realpath, writeFile } from 'node:fs/promises';
@@ -89,7 +89,12 @@ export function expandAstSearchLanguages(language: AstSearchLanguage): readonly 
 }
 
 function normalizeRelativePath(rawPath: string): string | null {
-  if (!rawPath || rawPath.includes('\0') || rawPath.startsWith('~') || /^[a-zA-Z]:/u.test(rawPath)) {
+  if (
+    !rawPath ||
+    rawPath.includes('\0') ||
+    rawPath.startsWith('~') ||
+    /^[a-zA-Z]:/u.test(rawPath)
+  ) {
     return null;
   }
   const normalized = rawPath.replaceAll('\\', '/').replace(/^\.\//u, '');
@@ -114,7 +119,8 @@ function compileGlobList(rawList: string | undefined): readonly RegExp[] {
     const cleaned = raw.replaceAll('\\', '/').replace(/^\.\//u, '');
     let pattern = '';
     for (let i = 0; i < cleaned.length; i += 1) {
-      const ch = cleaned[i]!;
+      const ch = cleaned[i];
+      if (ch === undefined) continue;
       if (ch === '*' && cleaned[i + 1] === '*') {
         if (cleaned[i + 2] === '/') {
           pattern += '(?:.*/)?';
@@ -286,7 +292,8 @@ function utf16OffsetFromOneBased(
   column: number,
 ): number | null {
   if (line < 1 || column < 1 || line > lineStarts.length) return null;
-  const lineStart = lineStarts[line - 1]!;
+  const lineStart = lineStarts[line - 1];
+  if (lineStart === undefined) return null;
   const offset = lineStart + (column - 1);
   if (offset < 0 || offset > contentLength) return null;
   return offset;
@@ -358,13 +365,7 @@ export async function searchAstWorkspace(
 
   const runResults = await Promise.all(
     languages.map(async (lang) => {
-      const args = [
-        'run',
-        `--pattern=${request.pattern}`,
-        '--lang',
-        lang,
-        '--json=compact',
-      ];
+      const args = ['run', `--pattern=${request.pattern}`, '--lang', lang, '--json=compact'];
       if (request.rewrite !== undefined) {
         args.push(`--rewrite=${request.rewrite}`);
       }
@@ -402,7 +403,8 @@ export async function searchAstWorkspace(
       execResult.exitCode !== 1 &&
       !rawStdout
     ) {
-      const detail = execResult.stderr.trim().split('\n')[0] || 'ast-grep pattern execution failed.';
+      const detail =
+        execResult.stderr.trim().split('\n')[0] || 'ast-grep pattern execution failed.';
       throw new AppError('INVALID_INPUT', detail, 400);
     }
     if (!rawStdout) continue;
@@ -416,7 +418,9 @@ export async function searchAstWorkspace(
         const lastObjEnd = rawStdout.lastIndexOf('},');
         if (lastObjEnd > 0) {
           try {
-            rawList = sgRunMatchesSchema.parse(JSON.parse(`${rawStdout.slice(0, lastObjEnd + 1)}]`));
+            rawList = sgRunMatchesSchema.parse(
+              JSON.parse(`${rawStdout.slice(0, lastObjEnd + 1)}]`),
+            );
           } catch {
             continue;
           }
@@ -524,7 +528,12 @@ export async function replaceAstWorkspace(
 
     const content = await readFile(safe.absolutePath, 'utf8');
     const lineStarts = computeLineStarts(content);
-    const startOffset = utf16OffsetFromOneBased(lineStarts, content.length, target.line, target.column);
+    const startOffset = utf16OffsetFromOneBased(
+      lineStarts,
+      content.length,
+      target.line,
+      target.column,
+    );
     const endOffset = utf16OffsetFromOneBased(
       lineStarts,
       content.length,
@@ -564,7 +573,11 @@ export async function replaceAstWorkspace(
       },
     });
     if (searchRes.binaryUnavailable) {
-      throw new AppError('AST_RULES_BINARY_UNAVAILABLE', '当前运行环境未检测到 ast-grep 二进制。', 503);
+      throw new AppError(
+        'AST_RULES_BINARY_UNAVAILABLE',
+        '当前运行环境未检测到 ast-grep 二进制。',
+        503,
+      );
     }
     const matched = searchRes.matches.find(
       (m) =>
@@ -631,7 +644,11 @@ export async function replaceAstWorkspace(
   });
 
   if (searchRes.binaryUnavailable) {
-    throw new AppError('AST_RULES_BINARY_UNAVAILABLE', '当前运行环境未检测到 ast-grep 二进制。', 503);
+    throw new AppError(
+      'AST_RULES_BINARY_UNAVAILABLE',
+      '当前运行环境未检测到 ast-grep 二进制。',
+      503,
+    );
   }
   const grouped = new Map<string, AstSearchMatch[]>();
   const actuallySkipped = new Set<string>();
