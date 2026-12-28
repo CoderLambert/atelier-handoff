@@ -1,9 +1,10 @@
 /**
- * @file 初始化离线本地打包的 Monaco 编辑器实例与 Worker 路由。
- * @implementation 直接绑定离线本地打包的 monaco-editor（零 CDN 请求、零异步 loader 壳层），使用标准 new Worker(new URL(..., import.meta.url)) 兼容 Vite 生产分包与 esbuild 测试打包，并关闭内置 TS/JS 语言服务（保留词法高亮）以避免与后端 TS7 LSP 冲突。
- * @updated 2026-12-28T13:33:00-08:00
+ * @file 初始化离线本地打包的裁剪版 Monaco 编辑器实例与 Worker 路由。
+ * @implementation 通过 ./monaco/monaco-runtime 绑定离线裁剪版 monaco-editor（剔除未使用的 6.9MB ts.worker、monaco-lsp-client 与 diffEditor，保留全部语法高亮与核心 IDE 能力），使用标准 new Worker(new URL(..., import.meta.url)) 兼容 Vite 生产分包与 esbuild 测试打包。
+ * @updated 2026-12-28T14:46:00-08:00
  */
-import * as monaco from 'monaco-editor';
+import type * as Monaco from 'monaco-editor';
+import { monaco } from './monaco/monaco-runtime';
 import { installMonacoContextMenuI18n } from './monaco-context-menu-i18n';
 import { installAtelierPeekEnhancements } from './monaco-peek-layout';
 import { syncAtelierMonacoTheme } from './monaco-theme-sync';
@@ -11,23 +12,7 @@ import { registerNicheMonacoLanguages } from './shiki-monaco';
 
 let initialized = false;
 
-const DISABLED_BUILTIN_TS_MODE_CONFIG: monaco.typescript.ModeConfiguration = {
-  completionItems: false,
-  hovers: false,
-  documentSymbols: false,
-  definitions: false,
-  references: false,
-  documentHighlights: false,
-  rename: false,
-  diagnostics: false,
-  documentRangeFormattingEdits: false,
-  signatureHelp: false,
-  onTypeFormattingEdits: false,
-  codeActions: false,
-  inlayHints: false,
-};
-
-export function ensureMonacoConfigured(): typeof monaco {
+export function ensureMonacoConfigured(): typeof Monaco {
   if (initialized) return monaco;
   initialized = true;
 
@@ -60,22 +45,6 @@ export function ensureMonacoConfigured(): typeof monaco {
       },
     },
   });
-
-  // Disable Monaco's built-in TS/JS language service providers (diagnostics, rename, formatting, etc.)
-  // because Atelier serves TS/JS semantics via the backend LSP instead of Monaco's ts.worker.
-  // Monarch syntax highlighting remains active.
-  monaco.typescript.typescriptDefaults.setDiagnosticsOptions({
-    noSemanticValidation: true,
-    noSyntaxValidation: true,
-    noSuggestionDiagnostics: true,
-  });
-  monaco.typescript.javascriptDefaults.setDiagnosticsOptions({
-    noSemanticValidation: true,
-    noSyntaxValidation: true,
-    noSuggestionDiagnostics: true,
-  });
-  monaco.typescript.typescriptDefaults.setModeConfiguration(DISABLED_BUILTIN_TS_MODE_CONFIG);
-  monaco.typescript.javascriptDefaults.setModeConfiguration(DISABLED_BUILTIN_TS_MODE_CONFIG);
 
   registerNicheMonacoLanguages(monaco);
   syncAtelierMonacoTheme(monaco);

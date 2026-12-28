@@ -1,0 +1,174 @@
+/**
+ * @file 裁剪后的 Monaco 离线运行时入口（排除未使用的 6.9MB ts.worker、monaco-lsp-client 与 diffEditor）。
+ * @implementation 直接组合 monaco-editor/editor/editor.api、json/css/html 内置语言服务、80 个按需懒加载的 Monarch 词法定义与核心 IDE contrib，保留全部编辑/LSP/补全/跳转/折叠/吸顶能力并显著缩减首包与构建产物。
+ * @updated 2026-12-28T14:46:00-08:00
+ */
+import type * as Monaco from 'monaco-editor';
+import * as editorApi from 'monaco-editor/editor/editor.api';
+import * as css from 'monaco-editor/languages/features/css/register';
+import * as html from 'monaco-editor/languages/features/html/register';
+import * as json from 'monaco-editor/languages/features/json/register';
+
+// Lightweight lazy Monarch syntax registrations (~200B each; grammars load on demand per language)
+import 'monaco-editor/languages/definitions/abap/register';
+import 'monaco-editor/languages/definitions/apex/register';
+import 'monaco-editor/languages/definitions/azcli/register';
+import 'monaco-editor/languages/definitions/bat/register';
+import 'monaco-editor/languages/definitions/bicep/register';
+import 'monaco-editor/languages/definitions/cameligo/register';
+import 'monaco-editor/languages/definitions/clojure/register';
+import 'monaco-editor/languages/definitions/coffee/register';
+import 'monaco-editor/languages/definitions/cpp/register';
+import 'monaco-editor/languages/definitions/csharp/register';
+import 'monaco-editor/languages/definitions/csp/register';
+import 'monaco-editor/languages/definitions/css/register';
+import 'monaco-editor/languages/definitions/cypher/register';
+import 'monaco-editor/languages/definitions/dart/register';
+import 'monaco-editor/languages/definitions/dockerfile/register';
+import 'monaco-editor/languages/definitions/ecl/register';
+import 'monaco-editor/languages/definitions/elixir/register';
+import 'monaco-editor/languages/definitions/flow9/register';
+import 'monaco-editor/languages/definitions/freemarker2/register';
+import 'monaco-editor/languages/definitions/fsharp/register';
+import 'monaco-editor/languages/definitions/go/register';
+import 'monaco-editor/languages/definitions/graphql/register';
+import 'monaco-editor/languages/definitions/handlebars/register';
+import 'monaco-editor/languages/definitions/hcl/register';
+import 'monaco-editor/languages/definitions/html/register';
+import 'monaco-editor/languages/definitions/ini/register';
+import 'monaco-editor/languages/definitions/java/register';
+import 'monaco-editor/languages/definitions/javascript/register';
+import 'monaco-editor/languages/definitions/julia/register';
+import 'monaco-editor/languages/definitions/kotlin/register';
+import 'monaco-editor/languages/definitions/less/register';
+import 'monaco-editor/languages/definitions/lexon/register';
+import 'monaco-editor/languages/definitions/liquid/register';
+import 'monaco-editor/languages/definitions/lua/register';
+import 'monaco-editor/languages/definitions/m3/register';
+import 'monaco-editor/languages/definitions/markdown/register';
+import 'monaco-editor/languages/definitions/mdx/register';
+import 'monaco-editor/languages/definitions/mips/register';
+import 'monaco-editor/languages/definitions/msdax/register';
+import 'monaco-editor/languages/definitions/mysql/register';
+import 'monaco-editor/languages/definitions/objective-c/register';
+import 'monaco-editor/languages/definitions/pascal/register';
+import 'monaco-editor/languages/definitions/pascaligo/register';
+import 'monaco-editor/languages/definitions/perl/register';
+import 'monaco-editor/languages/definitions/pgsql/register';
+import 'monaco-editor/languages/definitions/php/register';
+import 'monaco-editor/languages/definitions/pla/register';
+import 'monaco-editor/languages/definitions/postiats/register';
+import 'monaco-editor/languages/definitions/powerquery/register';
+import 'monaco-editor/languages/definitions/powershell/register';
+import 'monaco-editor/languages/definitions/protobuf/register';
+import 'monaco-editor/languages/definitions/pug/register';
+import 'monaco-editor/languages/definitions/python/register';
+import 'monaco-editor/languages/definitions/qsharp/register';
+import 'monaco-editor/languages/definitions/r/register';
+import 'monaco-editor/languages/definitions/razor/register';
+import 'monaco-editor/languages/definitions/redis/register';
+import 'monaco-editor/languages/definitions/redshift/register';
+import 'monaco-editor/languages/definitions/restructuredtext/register';
+import 'monaco-editor/languages/definitions/ruby/register';
+import 'monaco-editor/languages/definitions/rust/register';
+import 'monaco-editor/languages/definitions/sb/register';
+import 'monaco-editor/languages/definitions/scala/register';
+import 'monaco-editor/languages/definitions/scheme/register';
+import 'monaco-editor/languages/definitions/scss/register';
+import 'monaco-editor/languages/definitions/shell/register';
+import 'monaco-editor/languages/definitions/solidity/register';
+import 'monaco-editor/languages/definitions/sophia/register';
+import 'monaco-editor/languages/definitions/sparql/register';
+import 'monaco-editor/languages/definitions/sql/register';
+import 'monaco-editor/languages/definitions/st/register';
+import 'monaco-editor/languages/definitions/swift/register';
+import 'monaco-editor/languages/definitions/systemverilog/register';
+import 'monaco-editor/languages/definitions/tcl/register';
+import 'monaco-editor/languages/definitions/twig/register';
+import 'monaco-editor/languages/definitions/typescript/register';
+import 'monaco-editor/languages/definitions/typespec/register';
+import 'monaco-editor/languages/definitions/vb/register';
+import 'monaco-editor/languages/definitions/wgsl/register';
+import 'monaco-editor/languages/definitions/xml/register';
+import 'monaco-editor/languages/definitions/yaml/register';
+
+// Core code editor widget, commands, styles, and active IDE contributions
+// Intentionally excluded: languages/features/typescript/register (6.9MB ts.worker),
+// external/monaco-lsp-client, diffEditor, diffEditorBreadcrumbs, structuralDiff,
+// gpuActions, iPadShowKeyboard, toggleHighContrast, inspectTokens, standaloneHelpQuickAccess.
+import 'monaco-editor/features/codicon/register';
+import 'monaco-editor/editor/browser/coreCommands';
+import 'monaco-editor/editor/browser/widget/codeEditor/codeEditorWidget';
+import 'monaco-editor/editor/common/standaloneStrings';
+import 'monaco-editor/editor/contrib/anchorSelect/browser/anchorSelect';
+import 'monaco-editor/editor/contrib/bracketMatching/browser/bracketMatching';
+import 'monaco-editor/editor/contrib/caretOperations/browser/caretOperations';
+import 'monaco-editor/editor/contrib/caretOperations/browser/transpose';
+import 'monaco-editor/editor/contrib/clipboard/browser/clipboard';
+import 'monaco-editor/editor/contrib/codeAction/browser/codeActionContributions';
+import 'monaco-editor/editor/contrib/codelens/browser/codelensController';
+import 'monaco-editor/editor/contrib/colorPicker/browser/colorPickerContribution';
+import 'monaco-editor/editor/contrib/comment/browser/comment';
+import 'monaco-editor/editor/contrib/contextmenu/browser/contextmenu';
+import 'monaco-editor/editor/contrib/cursorUndo/browser/cursorUndo';
+import 'monaco-editor/editor/contrib/dnd/browser/dnd';
+import 'monaco-editor/editor/contrib/documentSymbols/browser/documentSymbols';
+import 'monaco-editor/editor/contrib/dropOrPasteInto/browser/copyPasteContribution';
+import 'monaco-editor/editor/contrib/dropOrPasteInto/browser/dropIntoEditorContribution';
+import 'monaco-editor/editor/contrib/find/browser/findController';
+import 'monaco-editor/editor/contrib/floatingMenu/browser/floatingMenu.contribution';
+import 'monaco-editor/editor/contrib/folding/browser/folding';
+import 'monaco-editor/editor/contrib/fontZoom/browser/fontZoom';
+import 'monaco-editor/editor/contrib/format/browser/formatActions';
+import 'monaco-editor/editor/contrib/gotoError/browser/gotoError';
+import 'monaco-editor/editor/contrib/gotoError/browser/markerSelectionStatus';
+import 'monaco-editor/editor/contrib/gotoSymbol/browser/goToCommands';
+import 'monaco-editor/editor/contrib/gotoSymbol/browser/link/goToDefinitionAtPosition';
+import 'monaco-editor/editor/contrib/hover/browser/hoverContribution';
+import 'monaco-editor/editor/contrib/indentation/browser/indentation';
+import 'monaco-editor/editor/contrib/inlayHints/browser/inlayHintsContribution';
+import 'monaco-editor/editor/contrib/inlineCompletions/browser/inlineCompletions.contribution';
+import 'monaco-editor/editor/contrib/inlineProgress/browser/inlineProgress';
+import 'monaco-editor/editor/contrib/inPlaceReplace/browser/inPlaceReplace';
+import 'monaco-editor/editor/contrib/insertFinalNewLine/browser/insertFinalNewLine';
+import 'monaco-editor/editor/contrib/lineSelection/browser/lineSelection';
+import 'monaco-editor/editor/contrib/linesOperations/browser/linesOperations';
+import 'monaco-editor/editor/contrib/linkedEditing/browser/linkedEditing';
+import 'monaco-editor/editor/contrib/links/browser/links';
+import 'monaco-editor/editor/contrib/longLinesHelper/browser/longLinesHelper';
+import 'monaco-editor/editor/contrib/middleScroll/browser/middleScroll.contribution';
+import 'monaco-editor/editor/contrib/multicursor/browser/multicursor';
+import 'monaco-editor/editor/contrib/parameterHints/browser/parameterHints';
+import 'monaco-editor/editor/contrib/placeholderText/browser/placeholderText.contribution';
+import 'monaco-editor/editor/contrib/readOnlyMessage/browser/contribution';
+import 'monaco-editor/editor/contrib/rename/browser/rename';
+import 'monaco-editor/editor/contrib/sectionHeaders/browser/sectionHeaders';
+import 'monaco-editor/editor/contrib/semanticTokens/browser/documentSemanticTokens';
+import 'monaco-editor/editor/contrib/semanticTokens/browser/viewportSemanticTokens';
+import 'monaco-editor/editor/contrib/smartSelect/browser/smartSelect';
+import 'monaco-editor/editor/contrib/snippet/browser/snippetController2';
+import 'monaco-editor/editor/contrib/stickyScroll/browser/stickyScrollContribution';
+import 'monaco-editor/editor/contrib/suggest/browser/suggestController';
+import 'monaco-editor/editor/contrib/suggest/browser/suggestInlineCompletions';
+import 'monaco-editor/editor/contrib/toggleTabFocusMode/browser/toggleTabFocusMode';
+import 'monaco-editor/editor/contrib/tokenization/browser/tokenization';
+import 'monaco-editor/editor/contrib/unicodeHighlighter/browser/unicodeHighlighter';
+import 'monaco-editor/editor/contrib/unusualLineTerminators/browser/unusualLineTerminators';
+import 'monaco-editor/editor/contrib/wordHighlighter/browser/wordHighlighter';
+import 'monaco-editor/editor/contrib/wordOperations/browser/wordOperations';
+import 'monaco-editor/editor/contrib/wordPartOperations/browser/wordPartOperations';
+import 'monaco-editor/editor/standalone/browser/quickAccess/standaloneCommandsQuickAccess';
+import 'monaco-editor/editor/standalone/browser/quickAccess/standaloneGotoLineQuickAccess';
+import 'monaco-editor/editor/standalone/browser/quickAccess/standaloneGotoSymbolQuickAccess';
+import 'monaco-editor/editor/standalone/browser/referenceSearch/standaloneReferenceSearch';
+import 'monaco-editor/features/find/register';
+
+// Built-in `typescript` and `lsp` namespaces are intentionally excluded (served by Atelier's backend LSP).
+const prunedRuntime: Partial<typeof Monaco> = Object.freeze({
+  ...editorApi,
+  css,
+  html,
+  json,
+});
+
+export const monaco: typeof Monaco = prunedRuntime as typeof Monaco;
