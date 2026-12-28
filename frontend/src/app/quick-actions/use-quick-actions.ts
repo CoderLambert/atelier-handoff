@@ -5,7 +5,11 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Bot, Play, Puzzle } from 'lucide-react';
-import type { GitPanelTab, WorkbenchPanelId } from '@shared/actions';
+import {
+  reconcileQuickActionPreferences,
+  type GitPanelTab,
+  type WorkbenchPanelId,
+} from '@shared/actions';
 import { isHighRiskScheduleScript } from '@shared/schedules';
 import type { ExternalPluginUpdateAllLocalResponse } from '@shared/plugins';
 import type { Project, RunStatus } from '@shared/types';
@@ -14,6 +18,8 @@ import { useGitRepoStatus } from '@/use-query/git/use-git-repo-status';
 import { useUpdateAllLocalPlugins } from '@/use-query/plugins/use-update-all-local-plugins';
 import { useRunScheduleNow } from '@/use-query/schedules/use-run-schedule-now';
 import { useSchedules } from '@/use-query/schedules/use-schedules';
+import { useQuickActionPreferences } from '@/use-query/settings/use-quick-action-preferences';
+import { useUpdateQuickActionPreferences } from '@/use-query/settings/use-update-quick-action-preferences';
 import { getPanelPluginId, panelRequiresOpenedProject } from '../panels/registry';
 import { trustedPluginRegistry } from '../plugins';
 import { actions as workspaceActions, useAppDispatch, type View } from '../store';
@@ -128,6 +134,10 @@ export function useQuickActions({
   const [confirmOverrides, setConfirmOverrides] = useState<Record<string, boolean>>(() =>
     readQuickActionConfirmOverrides(),
   );
+  const pinnedIdsRef = useRef<string[]>(pinnedIds);
+  const confirmOverridesRef = useRef<Record<string, boolean>>(confirmOverrides);
+  const hydratedPreferencesRef = useRef(false);
+  const hasLocalPreferenceMutationRef = useRef(false);
   const [runningTaskIds, setRunningTaskIds] = useState<ReadonlySet<string>>(() => new Set());
   const [feedback, setFeedback] = useState<QuickActionFeedback | null>(null);
   const feedbackTimer = useRef<number | null>(null);
@@ -142,6 +152,36 @@ export function useQuickActions({
   );
   const runScheduleNow = useRunScheduleNow();
   const updateAllLocalPlugins = useUpdateAllLocalPlugins();
+  const quickActionPreferencesQuery = useQuickActionPreferences();
+  const { mutate: saveQuickActionPreferences } = useUpdateQuickActionPreferences();
+
+  useEffect(() => {
+    if (
+      !quickActionPreferencesQuery.data ||
+      hydratedPreferencesRef.current ||
+      hasLocalPreferenceMutationRef.current
+    ) {
+      return;
+    }
+    hydratedPreferencesRef.current = true;
+    const { effective, shouldMigrateToServer } = reconcileQuickActionPreferences(
+      quickActionPreferencesQuery.data,
+      {
+        version: 1,
+        pinnedIds: pinnedIdsRef.current,
+        confirmOverrides: confirmOverridesRef.current,
+      },
+    );
+    pinnedIdsRef.current = effective.pinnedIds;
+    confirmOverridesRef.current = effective.confirmOverrides;
+    setPinnedIds(effective.pinnedIds);
+    setConfirmOverrides(effective.confirmOverrides);
+    writePinnedQuickActionIds(effective.pinnedIds);
+    writeQuickActionConfirmOverrides(effective.confirmOverrides);
+    if (shouldMigrateToServer) {
+      saveQuickActionPreferences(effective);
+    }
+  }, [quickActionPreferencesQuery.data, saveQuickActionPreferences]);
 
   const projectMap = useMemo(() => new Map(projects.map((item) => [item.id, item])), [projects]);
   const activeProject = currentProjectId ? projectMap.get(currentProjectId) : undefined;
@@ -319,23 +359,40 @@ export function useQuickActions({
     };
   }, []);
 
-  const togglePin = useCallback((id: string) => {
-    setPinnedIds((previous) => {
+  const togglePin = useCallback(
+    (id: string) => {
+      hasLocalPreferenceMutationRef.current = true;
+      const previous = pinnedIdsRef.current;
       const next = previous.includes(id)
         ? previous.filter((item) => item !== id)
         : [...previous, id];
+      pinnedIdsRef.current = next;
+      setPinnedIds(next);
       writePinnedQuickActionIds(next);
-      return next;
-    });
-  }, []);
+      saveQuickActionPreferences({
+        version: 1,
+        pinnedIds: next,
+        confirmOverrides: confirmOverridesRef.current,
+      });
+    },
+    [saveQuickActionPreferences],
+  );
 
-  const toggleConfirmOverride = useCallback((id: string, currentValue: boolean) => {
-    setConfirmOverrides((previous) => {
-      const next = { ...previous, [id]: !currentValue };
+  const toggleConfirmOverride = useCallback(
+    (id: string, currentValue: boolean) => {
+      hasLocalPreferenceMutationRef.current = true;
+      const next = { ...confirmOverridesRef.current, [id]: !currentValue };
+      confirmOverridesRef.current = next;
+      setConfirmOverrides(next);
       writeQuickActionConfirmOverrides(next);
-      return next;
-    });
-  }, []);
+      saveQuickActionPreferences({
+        version: 1,
+        pinnedIds: pinnedIdsRef.current,
+        confirmOverrides: next,
+      });
+    },
+    [saveQuickActionPreferences],
+  );
 
   const canRun = useCallback(
     (action: QuickActionItem) =>

@@ -137,6 +137,11 @@ test(
         res.end(JSON.stringify({ version: 1, enabled: true, bindings: {}, navigation: {} }));
         return;
       }
+      if (url.pathname === '/api/settings/quick-actions') {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ version: 1, pinnedIds: [], confirmOverrides: {} }));
+        return;
+      }
       if (url.pathname === '/api/schedules') {
         res.writeHead(200, { 'content-type': 'application/json' });
         res.end(

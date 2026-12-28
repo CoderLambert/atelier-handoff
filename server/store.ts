@@ -52,6 +52,9 @@ export class Store {
   get shortcutPreferences() {
     return this.repos.shortcutPreferences;
   }
+  get quickActionPreferences() {
+    return this.repos.quickActionPreferences;
+  }
   get gitMultiCommitPreferences() {
     return this.repos.gitMultiCommitPreferences;
   }
