@@ -1,7 +1,7 @@
 /**
  * @file 构造标准 LSP 客户端能力声明（ClientCapabilities）。
  * @implementation 从 client/protocol-helpers.ts 拆出，集中声明文档同步、补全、悬停、诊断、重命名与代码操作等客户端协议能力。
- * @updated 2026-12-26T08:15:00-06:00
+ * @updated 2026-12-28T13:54:00-08:00
  */
 import type { ClientCapabilities } from 'vscode-languageserver-protocol';
 
@@ -96,6 +96,7 @@ export function buildClientCapabilities(): ClientCapabilities {
               'source.sortImports.ts',
               'source.fixAll',
               'source.fixAll.ts',
+              'source.fixAll.oxc',
             ],
           },
         },

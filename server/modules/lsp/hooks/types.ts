@@ -1,7 +1,7 @@
 /**
  * @file 定义通用 LSP 适配器的 4 个正交具名 Hook 契约（零循环导入）。
  * @implementation 仅允许从 ../types.js、../probe-helpers.js 与 #shared/editor-extensions 导类型，严禁导入 ../index.js。
- * @updated 2026-12-22T03:58:00-08:00
+ * @updated 2026-12-28T13:54:00-08:00
  */
 import type { EditorExtensionManifest, LspLaunchSpec } from '#shared/editor-extensions/index.js';
 import type { LspProbeEnv } from '../probe-helpers.js';
@@ -40,7 +40,7 @@ export interface LspAdapterHook {
     readonly projectId?: string;
     readonly spawnSpec: LspServerSpawnSpec;
     readonly runtime: LspHookRuntimeContext;
-  }): Promise<Readonly<Record<string, unknown>> | undefined>;
+  }): Promise<Readonly<Record<string, unknown>> | readonly unknown[] | undefined>;
 
   attachSessionBridge?(context: LspSessionBridgeContext): (() => void) | void;
 }

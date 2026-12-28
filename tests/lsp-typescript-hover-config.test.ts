@@ -1,7 +1,7 @@
 /**
  * @file 回归测试：验证 TypeScript LSP Hook 为 typescript-language-server 与 vtsls 注入扩展的 maximumHoverLength 配置。
  * @implementation 分别验证 enrichInitOptions 注入 initializationOptions.preferences.maximumHoverLength（且不覆盖用户显式配置），以及 prepareSpawn 注入 defaultSettings 中的 typescript/javascript hover 长度上限。
- * @updated 2026-12-23T17:44:00-08:00
+ * @updated 2026-12-28T13:57:00-08:00
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -38,8 +38,10 @@ test('typescriptLspHook.enrichInitOptions injects preferences.maximumHoverLength
     runtime: {},
   });
 
+  assert.ok(enriched && !Array.isArray(enriched));
+  const enrichedRecord = enriched as Readonly<Record<string, unknown>>;
   assert.equal(
-    (enriched?.preferences as Record<string, unknown> | undefined)?.maximumHoverLength,
+    (enrichedRecord.preferences as Record<string, unknown> | undefined)?.maximumHoverLength,
     DEFAULT_TYPESCRIPT_MAX_HOVER_LENGTH,
   );
   assert.ok(DEFAULT_TYPESCRIPT_MAX_HOVER_LENGTH >= 2000);
@@ -61,7 +63,8 @@ test('typescriptLspHook.enrichInitOptions injects preferences.maximumHoverLength
     runtime: {},
   });
 
-  assert.deepEqual(customEnriched?.preferences, {
+  assert.ok(customEnriched && !Array.isArray(customEnriched));
+  assert.deepEqual((customEnriched as Readonly<Record<string, unknown>>).preferences, {
     maximumHoverLength: 1200,
     includeInlayParameterNameHints: 'all',
   });

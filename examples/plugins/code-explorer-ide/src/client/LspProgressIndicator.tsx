@@ -1,7 +1,7 @@
 /**
  * @file 编辑器 LSP 启动、索引构建与慢查询进度指示器组件。
  * @implementation 通过 sdk.workbench.diagnostics.getStatus 冷启动回填与 onProgress 实时订阅维护活动进度表，支持多 LSP 合并、防闪烁最小展示时长与就绪短暂停留淡出。
- * @updated 2026-12-23T08:38:00-08:00
+ * @updated 2026-12-28T13:54:00-08:00
  */
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import type { AtelierHostSDK, LspProgressEvent, LspProgressItem } from '@atelier/plugin-sdk';
@@ -19,6 +19,7 @@ const SERVER_DISPLAY_NAMES: Readonly<Record<string, string>> = {
   clangd: 'C/C++',
   tailwindcss: 'Tailwind',
   eslint: 'ESLint',
+  oxlint: 'Oxlint',
   biome: 'Biome',
   vue: 'Vue',
   svelte: 'Svelte',

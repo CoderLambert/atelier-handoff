@@ -1,7 +1,7 @@
 /**
  * @file 定义 LSP 服务端适配器、启动规格与 LspManager 领域核心类型。
  * @implementation 客户端接口拆分至 types-client.ts 并通过显式命名重导出（零 export *），保持对外类型 100% 兼容。
- * @updated 2026-12-27T10:21:00-08:00
+ * @updated 2026-12-28T13:54:00-08:00
  */
 import type { MessageConnection } from 'vscode-jsonrpc';
 import type {
@@ -56,7 +56,7 @@ export interface LspServerSpawnSpec {
   readonly resolveLanguageId?: (relativePath: string) => string | null;
   readonly allowExternalLocations?: boolean;
   readonly initializeTimeoutMs?: number;
-  readonly initializationOptions?: Readonly<Record<string, unknown>>;
+  readonly initializationOptions?: Readonly<Record<string, unknown>> | readonly unknown[];
   readonly defaultSettings?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
   readonly attachSessionBridge?: (context: LspSessionBridgeContext) => (() => void) | void;
 }

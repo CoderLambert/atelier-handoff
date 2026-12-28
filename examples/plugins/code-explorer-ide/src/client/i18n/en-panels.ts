@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/code-explorer-ide/src/client/i18n/en-panels.ts
  * @implementation Code Explorer IDE 英文扩展面板与高级功能文案词典。
- * @updated 2026-12-28T10:52:00-08:00
+ * @updated 2026-12-28T13:54:00-08:00
  */
 
 export const EN_PANELS_MESSAGES = {
@@ -215,6 +215,18 @@ export const EN_PANELS_MESSAGES = {
   'editorExtensions.settings.tailwindClassFunctions.label': 'Class Helper Functions',
   'editorExtensions.settings.tailwindClassFunctions.description':
     'Comma-separated helper function names for className completion (e.g. cn, clsx, cva, twMerge).',
+  'editorExtensions.settings.oxlintRun.label': 'Lint Trigger',
+  'editorExtensions.settings.oxlintRun.description':
+    'Run Oxlint diagnostics live while typing (onType) or only when saving files (onSave).',
+  'editorExtensions.settings.oxlintConfigPath.label': 'Config File Path',
+  'editorExtensions.settings.oxlintConfigPath.description':
+    'Optional custom .oxlintrc.json path relative to the workspace root (leave empty to auto-discover).',
+  'editorExtensions.settings.oxlintTypeAware.label': 'Type-Aware Linting',
+  'editorExtensions.settings.oxlintTypeAware.description':
+    'Enable type-aware Promise and TypeScript rules in the editor (requires oxlint-tsgolint in the project).',
+  'editorExtensions.settings.oxlintUnusedDisableDirectives.label': 'Unused Disable Directives',
+  'editorExtensions.settings.oxlintUnusedDisableDirectives.description':
+    'Report redundant // oxlint-disable comments as allow (ignored), warn, or deny (error).',
   'editorExtensions.settings.tsEngine.label': 'Language Server Engine',
   'editorExtensions.settings.tsEngine.description':
     'auto prefers installed TSServer (full VS Code Quick Fixes & Refactors) and falls back to built-in TS7 Native.',
@@ -293,6 +305,9 @@ export const EN_PANELS_MESSAGES = {
   'editorExtensions.items.reactSnippets.name': 'React & TypeScript Snippets',
   'editorExtensions.items.reactSnippets.description':
     'Common React component, hooks, and TypeScript boilerplate snippets.',
+  'editorExtensions.items.oxlint.name': 'Oxlint Linter (LSP)',
+  'editorExtensions.items.oxlint.description':
+    'Rust-powered Oxc linter via resident oxlint --lsp with real-time diagnostics, React/A11y/Import checks, and Quick Fixes.',
   'editorExtensions.items.oxfmt.name': 'Oxfmt Code Formatter (LSP)',
   'editorExtensions.items.oxfmt.description':
     'Rust-powered Prettier-compatible formatter via resident oxfmt --lsp for TS/JS, JSON/JSONC, CSS/SCSS/LESS, HTML, Markdown/MDX, YAML, TOML, GraphQL, Vue, Svelte, and Astro.',
