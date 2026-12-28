@@ -36,7 +36,7 @@ export type {
 export { estimateAdvisorTokens, parseAdvisorMarkdown } from './parse.js';
 export type { ParsedAdvisorDocument } from './parse.js';
 
-export { compileAdvisorOverlay } from './compile.js';
+export { compileAdvisorOverlay, formatAdvisorCopyPrompt } from './compile.js';
 
 export { convertExternalAgentMarkdown, normalizeGithubRawUrl } from './convert.js';
 export type { ConvertAdvisorOptions } from './convert.js';

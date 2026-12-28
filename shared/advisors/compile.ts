@@ -73,3 +73,57 @@ export function compileAdvisorOverlay(
   lines.push('</advisor_overlay>');
   return lines.join('\n');
 }
+
+/**
+ * Formats an advisor definition into a clean, self-contained Markdown prompt suitable for
+ * one-click clipboard copy and reuse in external LLM tools or system prompts.
+ */
+export function formatAdvisorCopyPrompt(
+  advisor: AdvisorDefinition,
+  memberAdvisors: readonly AdvisorDefinition[] = [],
+): string {
+  const modeLabel = advisor.mode === 'advisory' ? '只读咨询模式（不修改文件）' : '受控执行模式';
+  const lines: string[] = [
+    `# ${advisor.name}`,
+    '',
+    `> 模式：${modeLabel} · ${advisor.summary}`,
+    '',
+    '## Mission',
+    advisor.sections.mission,
+    '',
+    '## Critical Rules',
+    ...advisor.sections.criticalRules.map((rule) => `- ${rule}`),
+  ];
+
+  if (advisor.sections.checklist.length > 0) {
+    lines.push('', '## Checklist', ...advisor.sections.checklist.map((item) => `- ${item}`));
+  }
+
+  if (isCompositeAdvisor(advisor) && advisor.members?.length) {
+    const byId = new Map(memberAdvisors.map((member) => [member.id, member]));
+    lines.push('', '## Parallel Review Tracks');
+    for (const memberId of advisor.members) {
+      const member = byId.get(memberId);
+      if (member) {
+        lines.push(
+          '',
+          `### ${member.name}`,
+          member.sections.mission,
+          '',
+          ...member.sections.criticalRules.map((rule) => `- ${rule}`),
+        );
+        if (member.sections.checklist.length > 0) {
+          lines.push('', ...member.sections.checklist.map((item) => `- ${item}`));
+        }
+      } else {
+        lines.push('', `- ${memberId}`);
+      }
+    }
+  }
+
+  if (advisor.sections.extraBody) {
+    lines.push('', advisor.sections.extraBody);
+  }
+
+  return lines.join('\n');
+}
