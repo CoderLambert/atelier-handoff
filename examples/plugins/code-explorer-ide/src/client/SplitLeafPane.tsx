@@ -162,6 +162,9 @@ export function SplitLeafPane({
         }
       }
     })();
+    return () => {
+      loadGenRef.current += 1;
+    };
   }, [activePath, editorTabs, isLoaded, projectId, sdk]);
 
   const handleSave = useCallback(

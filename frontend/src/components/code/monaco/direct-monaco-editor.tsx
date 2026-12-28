@@ -50,7 +50,12 @@ export function DirectMonacoEditor({
 }: DirectMonacoEditorProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const sessionRef = useRef<DirectMonacoSession<Monaco.editor.IStandaloneCodeEditor> | null>(null);
-  const didMountPathRef = useRef(false);
+  const lastPathRef = useRef<string | undefined>(undefined);
+  const lastLanguageRef = useRef<string | undefined>(undefined);
+  const lastThemeRef = useRef<string | undefined>(undefined);
+  const lastOptionsRef = useRef<Monaco.editor.IStandaloneEditorConstructionOptions | undefined>(
+    undefined,
+  );
 
   const defaultValueRef = useRef(defaultValue);
   defaultValueRef.current = defaultValue;
@@ -90,10 +95,12 @@ export function DirectMonacoEditor({
     });
 
     sessionRef.current = session;
-    didMountPathRef.current = true;
+    lastPathRef.current = path;
+    lastLanguageRef.current = language;
+    lastThemeRef.current = theme;
+    lastOptionsRef.current = options;
 
     return () => {
-      didMountPathRef.current = false;
       sessionRef.current = null;
       session.dispose();
     };
@@ -106,7 +113,8 @@ export function DirectMonacoEditor({
   }, [keepCurrentModel]);
 
   useEffect(() => {
-    if (!didMountPathRef.current || !sessionRef.current) return;
+    if (!sessionRef.current || path === lastPathRef.current) return;
+    lastPathRef.current = path;
     sessionRef.current.switchPath({
       path,
       defaultValue: defaultValueRef.current,
@@ -115,15 +123,21 @@ export function DirectMonacoEditor({
   }, [path]);
 
   useEffect(() => {
-    sessionRef.current?.updateLanguage(language);
+    if (!sessionRef.current || language === lastLanguageRef.current) return;
+    lastLanguageRef.current = language;
+    sessionRef.current.updateLanguage(language);
   }, [language]);
 
   useEffect(() => {
-    sessionRef.current?.updateTheme(theme);
+    if (!sessionRef.current || theme === lastThemeRef.current) return;
+    lastThemeRef.current = theme;
+    sessionRef.current.updateTheme(theme);
   }, [theme]);
 
   useEffect(() => {
-    sessionRef.current?.updateOptions(options as Record<string, unknown> | undefined);
+    if (!sessionRef.current || options === lastOptionsRef.current) return;
+    lastOptionsRef.current = options;
+    sessionRef.current.updateOptions(options as Record<string, unknown> | undefined);
   }, [options]);
 
   return (

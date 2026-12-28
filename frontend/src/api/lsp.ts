@@ -451,8 +451,10 @@ export async function readProjectFileContent(
   const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
   if (contentType.startsWith('text/plain')) {
     const text = await res.text();
-    const mtimeHeader = Number(res.headers.get('x-atelier-mtime-ms'));
-    const byteSizeHeader = Number(res.headers.get('x-atelier-byte-size'));
+    const rawMtime = res.headers.get('x-atelier-mtime-ms')?.trim() ?? '';
+    const mtimeHeader = rawMtime.length > 0 ? Number(rawMtime) : Number.NaN;
+    const rawByteSize = res.headers.get('x-atelier-byte-size')?.trim() ?? '';
+    const byteSizeHeader = rawByteSize.length > 0 ? Number(rawByteSize) : Number.NaN;
     const readOnly = res.headers.get('x-atelier-read-only') === '1';
     return readProjectFileResponseSchema.parse({
       path: decodeHeaderPath(res.headers.get('x-atelier-path'), request.path),

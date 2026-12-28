@@ -73,12 +73,6 @@ function assertMtimeMatches(existingMtimeMs: number | null, expectedMtimeMs?: nu
 
 const UTF8_FATAL_DECODER = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
-function stripUtf8Bom(data: Buffer): Buffer {
-  return data.length >= 3 && data[0] === 0xef && data[1] === 0xbb && data[2] === 0xbf
-    ? data.subarray(3)
-    : data;
-}
-
 async function readValidatedProjectFile(
   projectRoot: string,
   relativePath: string,
@@ -135,7 +129,7 @@ async function readValidatedProjectFile(
     }
     return {
       path: normalizedRelative,
-      bytes: stripUtf8Bom(data),
+      bytes: data,
       ...(text !== undefined ? { text } : {}),
       mtimeMs: info.mtimeMs,
       byteSize: data.length,

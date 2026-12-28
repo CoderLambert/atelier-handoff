@@ -64,3 +64,29 @@ test('readProjectFileContent falls back seamlessly when server responds with app
     globalThis.fetch = originalFetch;
   }
 });
+
+test('readProjectFileContent omits byteSize and falls back mtimeMs when plain headers are missing or empty', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async () =>
+    new Response('plain text without headers', {
+      status: 200,
+      headers: {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'X-Atelier-Byte-Size': '',
+      },
+    })) as typeof fetch;
+
+  try {
+    const result = await readProjectFileContent('proj-1', { path: 'src/minimal.ts' });
+    assert.equal(result.path, 'src/minimal.ts');
+    assert.equal(result.text, 'plain text without headers');
+    assert.equal(
+      result.byteSize,
+      undefined,
+      'empty/missing X-Atelier-Byte-Size must not coerce to 0',
+    );
+    assert.equal(result.mtimeMs, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
