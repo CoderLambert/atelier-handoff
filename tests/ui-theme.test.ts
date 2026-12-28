@@ -1,7 +1,7 @@
 /**
  * @file 验证界面多套主题皮肤切换与存储逻辑。
  * @implementation 验证黑曜工作室、工坊经典、暖纸书卷、冰川冷白、晨曦蔷薇与深空墨夜等主题类型解析、默认值、桌面 profile 持久化与 IPC 契约，并通过 readResolvedCss 校验拆分后的完整主题样式表。
- * @updated 2026-12-27T20:45:00-08:00
+ * @updated 2026-12-27T20:54:00-08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -120,5 +120,47 @@ test('base focus styles replace browser default outlines on focusable regions an
   assert.match(
     stylesheet,
     /:where\(\[role='region'\]\[tabindex\]\):focus-visible\s*\{[^}]*outline:\s*none;[^}]*box-shadow:\s*inset 0 0 0 1px color-mix\(in srgb, var\(--ui-ring\)/,
+  );
+});
+
+test('chat message and composer widths scale fluidly on wide screens with current widths as floor', () => {
+  const tokensCss = readResolvedCss(
+    fileURLToPath(new URL('../frontend/src/styles/tokens.css', import.meta.url)),
+  );
+  const screenCss = readResolvedCss(
+    fileURLToPath(new URL('../frontend/src/styles/conversation.css', import.meta.url)),
+  );
+  const chatCss = readResolvedCss(
+    fileURLToPath(
+      new URL('../frontend/src/features/chat/styles/conversation.css', import.meta.url),
+    ),
+  );
+  const composerCss = readResolvedCss(
+    fileURLToPath(new URL('../frontend/src/features/chat/styles/composer.css', import.meta.url)),
+  );
+  const runProgressCss = readResolvedCss(
+    fileURLToPath(
+      new URL('../frontend/src/features/chat/styles/run-progress.css', import.meta.url),
+    ),
+  );
+
+  assert.match(tokensCss, /--chat-screen-max-width:\s*clamp\(1040px,\s*\d+%,\s*\d+px\);/);
+  assert.match(tokensCss, /--chat-content-max-width:\s*clamp\(780px,\s*\d+%,\s*\d+px\);/);
+  assert.match(
+    screenCss,
+    /\.conversation-screen\s*\{[^}]*max-width:\s*var\(--chat-screen-max-width\);/,
+  );
+  assert.match(
+    chatCss,
+    /\.chat-conversation \.message-thread\s*\{[^}]*max-width:\s*var\(--chat-content-max-width\);/,
+  );
+  assert.match(chatCss, /\.chat-conversation \.message-text\s*\{[^}]*max-inline-size:\s*100%;/);
+  assert.match(
+    composerCss,
+    /\.chat-composer \.composer-box\s*\{[^}]*max-width:\s*var\(--chat-content-max-width\);/,
+  );
+  assert.match(
+    runProgressCss,
+    /\.chat-conversation \.run-progress\s*\{[^}]*max-inline-size:\s*100%;/,
   );
 });
