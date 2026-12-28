@@ -1,7 +1,7 @@
 /**
  * @file 定义云端 Web 会话启动、浏览器驱动调用与输入框检测共享类型。
  * @implementation 供 snapshot-parser、mode-switcher、launch-single、launch-batch 与外部编排模块共享强类型契约。
- * @updated 2026-12-26T13:32:00Z
+ * @updated 2026-12-28T09:45:00Z
  */
 import type { DesktopBrowserToolName } from '#shared/desktop/browser.js';
 import type { DesktopBrowserSnapshotFind } from '#shared/desktop/browser.js';
@@ -14,6 +14,7 @@ export interface CloudSessionProvider {
   readonly navigationOrigins: readonly string[];
   readonly taskModeFindQueries?: readonly DesktopBrowserSnapshotFind[];
   readonly taskModeInputPatterns?: readonly RegExp[];
+  readonly taskModeHeadingPatterns?: readonly RegExp[];
   readonly chatModeInputPatterns?: readonly RegExp[];
   readonly inputFindQueries: readonly DesktopBrowserSnapshotFind[];
   readonly sendButtonFindQueries: readonly DesktopBrowserSnapshotFind[];

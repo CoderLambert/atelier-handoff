@@ -1,7 +1,7 @@
 /**
  * @file 实现原生浏览器 CDP 键鼠输入、表单填充、悬停、点击、滚动与下拉选择动作。
- * @implementation 复用 core.mts 的定位、遮挡检测与受控事件派发守卫，结合 cdp-keys.mjs 的跨平台键码映射执行交互动作。
- * @updated 2026-12-27T04:05:00-06:00
+ * @implementation 复用 core.mts 的定位、遮挡检测与受控事件派发守卫，通过 selectAll 编辑命令与 Backspace 可靠清空跨标签富文本草稿后注入文本。
+ * @updated 2026-12-28T09:45:00Z
  */
 import { z } from 'zod';
 import {
@@ -69,11 +69,11 @@ export async function executeCdpType(
   await runNodeCommand(() => session.send('DOM.focus', { backendNodeId: target.id }));
   if (clear) {
     const selectMask = modifiersBitmask(selectAllModifiers(session.platform));
-    await dispatchExpectedKey(session, 'rawKeyDown', 'a', 'KeyA', 65, selectMask);
+    await dispatchExpectedKey(session, 'rawKeyDown', 'a', 'KeyA', 65, selectMask, undefined, [
+      'selectAll',
+    ]);
     await dispatchExpectedKey(session, 'keyUp', 'a', 'KeyA', 65, selectMask);
-    if (text.length === 0) {
-      await executeCdpPressKey(session, 'Backspace');
-    }
+    await executeCdpPressKey(session, 'Backspace');
   }
   if (text.length > 0) {
     await session.send('Input.insertText', { text });

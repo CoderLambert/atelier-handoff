@@ -1,7 +1,7 @@
 /**
  * @file 解析浏览器多标签与 CDP 无障碍快照输出并检测输入框草稿状态。
- * @implementation 提供标签页 ID/URL 解析、可用节点 ref 提取、陈旧引用判定、输入框内容指纹去重及带重试的语义查找。
- * @updated 2026-12-28T09:05:00Z
+ * @implementation 提供标签页 ID/URL 解析、支持精确标签过滤的节点 ref 提取、输入框前缀指纹防串扰校验及带重试的语义查找。
+ * @updated 2026-12-28T09:45:00Z
  */
 import type {
   CloudSessionBrowserDriver,
@@ -86,12 +86,32 @@ function extractEditableSubtreeText(snapshotText: string): string {
   return normalizePromptText(parts.join(' '));
 }
 
-export function parseSnapshotFirstMatch(text: string): { ref?: string; line?: string } {
+function extractSnapshotLineLabel(line: string): string | undefined {
+  const labelMatch = /^\s*-\s+\S+\s+("(?:[^"\\]|\\.)*")\s+\[ref=/.exec(line);
+  if (!labelMatch?.[1]) return undefined;
+  try {
+    const parsed = JSON.parse(labelMatch[1]) as unknown;
+    return typeof parsed === 'string' ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function parseSnapshotFirstMatch(
+  text: string,
+  options?: { exactName?: string },
+): { ref?: string; line?: string } {
   if (text.includes('(no matching elements)')) return {};
+  const expectedExact = options?.exactName?.replace(/\s+/g, ' ').trim().toLowerCase();
   for (const line of text.split('\n')) {
     if (line.includes('[disabled]')) continue;
     const match = /\[ref=(r[1-9]\d*-[1-9]\d*)\]/.exec(line);
-    if (match?.[1]) return { ref: match[1], line };
+    if (!match?.[1]) continue;
+    if (expectedExact) {
+      const actualLabel = extractSnapshotLineLabel(line)?.replace(/\s+/g, ' ').trim().toLowerCase();
+      if (actualLabel !== expectedExact) continue;
+    }
+    return { ref: match[1], line };
   }
   return {};
 }
@@ -108,6 +128,21 @@ export function matchesAnyPattern(
   // Strip textbox draft value="..." so user prompts quoting "问问 Gemini"/"Ask Gemini" do not spoof mode detection.
   const labelOnly = line.replace(/\bvalue="(?:[^"\\]|\\.)*"/g, '');
   return patterns.some((pattern) => pattern.test(labelOnly));
+}
+
+export function snapshotMatchesAnyLinePattern(
+  snapshotText: string | undefined,
+  patterns: readonly RegExp[] | undefined,
+): boolean {
+  if (!snapshotText || !patterns?.length || snapshotText.includes('(no matching elements)')) {
+    return false;
+  }
+  for (const line of snapshotText.split('\n')) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith('- ')) continue;
+    if (matchesAnyPattern(trimmed, patterns)) return true;
+  }
+  return false;
 }
 
 export async function inspectEditablePrompt(
@@ -133,7 +168,7 @@ export async function inspectEditablePrompt(
     if (!existing) return { state: 'empty', refreshedRef };
     const targetNorm = normalizePromptText(promptText);
     const fingerprint = targetNorm.slice(0, PROMPT_FINGERPRINT_LEN);
-    if (fingerprint && existing.includes(fingerprint)) {
+    if (fingerprint && existing.startsWith(fingerprint)) {
       return { state: 'already_present', refreshedRef };
     }
     return { state: 'has_other_text', refreshedRef };
@@ -176,7 +211,9 @@ export async function findFirstRefWithRetries(
       );
       const text = snap.text ?? '';
       latestUrl = parseSnapshotUrl(text) ?? latestUrl;
-      const matched = parseSnapshotFirstMatch(text);
+      const exactName =
+        find.exact === true && typeof find.name === 'string' ? find.name : undefined;
+      const matched = parseSnapshotFirstMatch(text, exactName ? { exactName } : undefined);
       if (matched.ref) return { ref: matched.ref, line: matched.line, latestUrl };
     }
     if (attempt + 1 < maxAttempts) {

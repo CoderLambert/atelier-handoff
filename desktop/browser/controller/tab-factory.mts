@@ -1,7 +1,7 @@
 /**
  * @file 负责创建并初始化原生浏览器标签页（WebContentsView）及其安全事件守卫。
- * @implementation 配置隔离分区、离屏默认视口、权限拒绝、窗口打开守卫、键鼠输入门控、导航白名单校验与渲染进程崩溃恢复。
- * @updated 2026-12-26T09:42:00-06:00
+ * @implementation 配置隔离分区、禁用后台节流、离屏默认视口、权限拒绝、窗口打开守卫、键鼠输入门控、导航白名单校验与渲染进程崩溃恢复。
+ * @updated 2026-12-28T09:45:00Z
  */
 import type { Event } from 'electron';
 import { createHash, randomUUID } from 'node:crypto';
@@ -32,6 +32,7 @@ export function createBrowserTab(
   const view = new runtime.WebContentsView({
     webPreferences: {
       partition: `persist:atelier-browser-${partition}`,
+      backgroundThrottling: false,
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,

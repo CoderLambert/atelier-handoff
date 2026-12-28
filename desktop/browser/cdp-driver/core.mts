@@ -1,7 +1,7 @@
 /**
  * @file 封装原生浏览器 CDP 驱动的基础类型、Zod 响应校验 Schema、元素定位与受控键鼠守卫。
- * @implementation 提供 withExpectedKey/withExpectedMouse 守卫、失效节点错误转换、getContentQuads 优先的元素中心定位与遮挡检测。
- * @updated 2026-12-27T04:05:00-06:00
+ * @implementation 提供 withExpectedKey/withExpectedMouse 守卫（支持原生编辑命令透传）、失效节点错误转换、getContentQuads 优先的元素中心定位与遮挡检测。
+ * @updated 2026-12-28T09:45:00Z
  */
 import type { Input, MouseInputEvent } from 'electron';
 import { z } from 'zod';
@@ -252,6 +252,7 @@ export async function dispatchExpectedKey(
   windowsVirtualKeyCode: number,
   modifiers = 0,
   text?: string,
+  commands?: readonly string[],
 ): Promise<void> {
   await withExpectedKey(
     session.hooks,
@@ -271,6 +272,7 @@ export async function dispatchExpectedKey(
         windowsVirtualKeyCode,
         modifiers,
         text,
+        ...(commands && commands.length > 0 ? { commands } : {}),
       }),
   );
 }

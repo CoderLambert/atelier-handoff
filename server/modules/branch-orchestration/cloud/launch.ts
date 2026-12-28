@@ -1,7 +1,7 @@
 /**
  * @file 分支编排云端任务批量发射协调器。
- * @implementation 负责 launchCloudTasks 的路径冲突/Git Preflight 门禁、inFlightLaunch 互斥锁、云端会话发射与逐项状态持久化。
- * @updated 2026-12-28T09:05:00Z
+ * @implementation 负责 launchCloudTasks 的串行依赖/路径冲突/Git Preflight 门禁、inFlightLaunch 互斥锁、单任务故障隔离发射与逐项状态持久化。
+ * @updated 2026-12-28T09:45:00Z
  */
 import { randomUUID } from 'node:crypto';
 import { AppError } from '#shared/errors.js';
@@ -44,6 +44,13 @@ export interface CloudLaunchOpsDeps {
     projectId: string,
     options: { staggerMs: number; signal?: AbortSignal },
   ) => Promise<CloudSessionLaunchResultItem[]>;
+  readonly createDriver?: (options: {
+    projectId: string;
+    runId: string;
+    allowedOrigins?: readonly string[];
+    writeOrigins?: readonly string[];
+    navigationOrigins?: readonly string[];
+  }) => import('#server/modules/cloud-sessions/index.js').CloudSessionBrowserDriver;
   readonly onMutation?: (projectId: string, waveId: string, reason: string) => void;
   readonly now: () => string;
 }
@@ -217,7 +224,8 @@ export function createCloudLaunchOps(deps: CloudLaunchOpsDeps) {
           if (task) persistLaunchedItem(task, item, provider, input, timestamp);
         }
       } else {
-        const driver = createDesktopBrowserSessionDriver({
+        const makeDriver = deps.createDriver ?? createDesktopBrowserSessionDriver;
+        const driver = makeDriver({
           projectId,
           runId: randomUUID(),
           writeOrigins: provider.writeOrigins,
@@ -231,8 +239,20 @@ export function createCloudLaunchOps(deps: CloudLaunchOpsDeps) {
           }
           const reqTask = launchTasks[i];
           if (!reqTask) continue;
-          const launched = await launchCloudSession(reqTask, driver);
-          const item: CloudSessionLaunchResultItem = { ...launched };
+          let item: CloudSessionLaunchResultItem;
+          try {
+            const launched = await launchCloudSession(reqTask, driver);
+            item = { ...launched };
+          } catch (error) {
+            if (signal?.aborted) throw error;
+            item = {
+              branchName: reqTask.branchName,
+              providerId: provider.id,
+              status: 'failed',
+              promptText: reqTask.promptText,
+              message: error instanceof Error ? error.message : String(error),
+            };
+          }
           results.push(item);
           const task = taskByBranch.get(item.branchName);
           if (task) persistLaunchedItem(task, item, provider, input, deps.now());

@@ -1,7 +1,7 @@
 /**
  * @file 封装云端任务启动、会话跳转与锁定、人工接管/审批、失败回传、轮询与追问动作。
- * @implementation 从 use-branch-wave-actions 拆分出的云任务动作域 hook，负责 Electron 浏览器标签协调与轮询防重入。
- * @updated 2026-12-27T04:03:00-06:00
+ * @implementation 负责发射前回收空闲默认标签、重发后清理被替换的孤儿旧标签，以及 Electron 浏览器标签协调与轮询防重入。
+ * @updated 2026-12-28T09:45:00Z
  */
 import { useCallback, useEffect, useRef } from 'react';
 import type { BranchTaskCard } from '@shared/branch-orchestration';
@@ -58,17 +58,29 @@ export function useWaveCloudActions({
   async function handleLaunchWaveCloud(taskIds?: string[]) {
     if (!activeWaveId) return;
     setLocalError(null);
-    const boundIds = new Set(
+    const previousBoundIds = new Set(
       (detail?.tasks ?? [])
         .map((item) => item.cloudBinding?.tabId)
         .filter((id): id is string => Boolean(id)),
     );
-    const idleDefaultTabIds = selectIdleDefaultTabIds(state?.tabs ?? [], boundIds);
+    const controlledTabIds = new Set(
+      (state?.tabs ?? []).filter((tab) => Boolean(tab.control)).map((tab) => tab.id),
+    );
+    const idleDefaultTabIds = selectIdleDefaultTabIds(state?.tabs ?? [], previousBoundIds);
     try {
       // Close the modal first so Electron re-attaches the native WebContentsView before CDP clicks.
       setOpen(false);
       onStatusChange?.(t('cloudSessions.launchingStatus'));
       await new Promise((resolve) => setTimeout(resolve, 250));
+
+      // Reclaim idle default tabs upfront so newly opened task tabs occupy live grid slots & tab quota cleanly.
+      for (const idleTabId of idleDefaultTabIds) {
+        try {
+          await bridge.command(projectId, 'close-tab', idleTabId);
+        } catch {
+          // Non-fatal: idle default tab may already be closed.
+        }
+      }
 
       const res = await launchCloud.mutateAsync({
         waveId: activeWaveId,
@@ -80,6 +92,11 @@ export function useWaveCloudActions({
           ...(taskIds && taskIds.length > 0 ? { taskIds } : {}),
         },
       });
+      const activeBoundIds = new Set(
+        res.detail.tasks
+          .map((item) => item.cloudBinding?.tabId)
+          .filter((id): id is string => Boolean(id)),
+      );
       const firstNewTabId = res.results.find((item) => Boolean(item.tabId))?.tabId;
       if (firstNewTabId) {
         try {
@@ -87,13 +104,14 @@ export function useWaveCloudActions({
         } catch {
           // Non-fatal: tab may already be active.
         }
-        for (const idleTabId of idleDefaultTabIds) {
-          if (idleTabId === firstNewTabId) continue;
-          try {
-            await bridge.command(projectId, 'close-tab', idleTabId);
-          } catch {
-            // Non-fatal: idle default tab may already be closed.
-          }
+      }
+      // Close superseded tabs from re-launched tasks (e.g. old fallback_clipboard/failed tabs replaced by fresh tabs).
+      for (const oldTabId of previousBoundIds) {
+        if (activeBoundIds.has(oldTabId) || controlledTabIds.has(oldTabId)) continue;
+        try {
+          await bridge.command(projectId, 'close-tab', oldTabId);
+        } catch {
+          // Non-fatal: superseded tab may already be closed.
         }
       }
       const summary = res.results

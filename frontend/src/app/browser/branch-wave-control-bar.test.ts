@@ -1,13 +1,14 @@
 /**
  * @file 验证多宫格分支任务控制栏、按项目隔离布局、瞬态 SSE 联动与样式/无障碍静态契约（T3）。
- * @implementation 覆盖 projectId 级 gridLayout 隔离、tabId 任务绑定与语义徽章优先级、未处理计数点格式化，以及 events.ts / branch-wave-dialog.tsx / desktop-browser.tsx / browser.css 的静态护栏。
- * @updated 2026-12-26T02:10:00-06:00
+ * @implementation 覆盖 projectId 级 gridLayout 隔离、tabId 任务绑定、多账号 Gemini URL 识别，以及相关组件的静态护栏。
+ * @updated 2026-12-28T09:45:00Z
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
 import type { ActiveWaveTaskSummary } from '@shared/branch-orchestration';
+import { extractConcreteCloudSessionUrl, isIdleDefaultBrowserUrl } from '@shared/desktop/browser';
 import {
   formatAttentionBadge,
   readProjectGridLayout,
@@ -206,4 +207,18 @@ test('T3: resolveLiveGridPresentation maximizes a single slot while preserving u
   assert.equal(singleTab.isMaximized, false);
   assert.equal(singleTab.maximizedTabId, null);
   assert.equal(singleTab.liveGridTabs.length, 0);
+});
+
+test('multi-account Gemini URLs (/u/<idx>/app) are recognized for idle cleanup and session locking', () => {
+  assert.equal(isIdleDefaultBrowserUrl('https://gemini.google.com/u/0/app'), true);
+  assert.equal(isIdleDefaultBrowserUrl('https://gemini.google.com/u/2/app/'), true);
+  assert.equal(isIdleDefaultBrowserUrl('https://gemini.google.com/u/0/app/8f3a92c1'), false);
+  assert.equal(
+    extractConcreteCloudSessionUrl('https://gemini.google.com/u/0/app/8f3a92c1?hl=zh-CN'),
+    'https://gemini.google.com/u/0/app/8f3a92c1',
+  );
+  assert.equal(
+    extractConcreteCloudSessionUrl('https://gemini.google.com/u/1/gem/coder/99ab12cd'),
+    'https://gemini.google.com/u/1/gem/coder/99ab12cd',
+  );
 });

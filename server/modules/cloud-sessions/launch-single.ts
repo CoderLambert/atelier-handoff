@@ -1,7 +1,7 @@
 /**
  * @file 编排单个云端 Web 会话的标签打开、模式切换、语义输入与预填/自动发送流程。
- * @implementation 校验写操作源白名单与登录墙，执行输入框去重注入与陈旧引用自愈，支持预填与点击/回车自动发送及会话 URL 捕获。
- * @updated 2026-12-26T13:32:00Z
+ * @implementation 校验写操作源白名单与登录墙，执行任务模式切换诊断透出、输入框去重注入与陈旧引用自愈，支持预填与自动发送及会话 URL 捕获。
+ * @updated 2026-12-28T09:45:00Z
  */
 import { ensureTaskModeActive } from './mode-switcher.js';
 import { isOriginAllowed } from './providers.js';
@@ -118,6 +118,7 @@ export async function launchCloudSession(
           message: `页面已跳转至 ${provider.displayName} 登录或验证页，请先人工接管。`,
         };
       }
+      const diagSuffix = taskModeCheck.diagnostic ? `（诊断：${taskModeCheck.diagnostic}）` : '';
       return {
         branchName,
         providerId: provider.id,
@@ -126,7 +127,7 @@ export async function launchCloudSession(
         currentUrl: checkedUrl,
         sessionUrl: provider.extractSessionUrl(checkedUrl),
         promptText,
-        message: `未能在 ${provider.displayName} 确认切换到「任务」模式（当前可能仍处于「对话」模式），已中止注入与发送以防误入对话模式，请手动切至「任务」模式后粘贴或重试。`,
+        message: `未能在 ${provider.displayName} 确认切换到「任务」模式（当前可能仍处于「对话」模式），已中止注入与发送以防误入对话模式，请手动切至「任务」模式后粘贴或重试。${diagSuffix}`,
       };
     }
   }

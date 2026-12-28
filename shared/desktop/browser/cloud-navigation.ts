@@ -1,7 +1,7 @@
 /**
  * @file 提供桌面浏览器多槽位网格选择与云端会话 URL 导航纯函数。
- * @implementation 封装槽位比较、空闲默认页识别、云端会话 URL/短 ID 提取与标签页定位策略。
- * @updated 2026-12-26T06:10:00-06:00
+ * @implementation 封装槽位比较、兼容多账号路径的空闲默认页识别、云端会话 URL/短 ID 提取与标签页定位策略。
+ * @updated 2026-12-28T09:45:00Z
  */
 import { MAX_DESKTOP_BROWSER_LIVE_SLOTS, type DesktopBrowserSlot } from './state.js';
 
@@ -49,7 +49,10 @@ export function isIdleDefaultBrowserUrl(rawUrl: string): boolean {
     const parsed = new URL(trimmed);
     const host = parsed.hostname.toLowerCase();
     const path = parsed.pathname.replace(/\/+$/, '');
-    if (host === 'gemini.google.com' && (path === '' || path === '/app')) {
+    if (
+      (host === 'gemini.google.com' || host === 'www.gemini.google.com') &&
+      (path === '' || path === '/app' || /^\/u\/\d+(?:\/app)?$/.test(path))
+    ) {
       return true;
     }
     return false;
@@ -76,11 +79,13 @@ export function extractConcreteCloudSessionUrl(rawUrl: string | undefined): stri
     const host = parsed.hostname.toLowerCase();
     const parts = parsed.pathname.split('/').filter(Boolean);
     if (host === 'gemini.google.com' || host === 'www.gemini.google.com') {
-      if (parts[0] === 'app' && parts[1] && parts[1].length >= 4) {
-        return `${parsed.origin}/app/${parts[1]}`;
+      const prefix = parts[0] === 'u' && parts[1] && /^\d+$/.test(parts[1]) ? `/u/${parts[1]}` : '';
+      const rel = prefix ? parts.slice(2) : parts;
+      if (rel[0] === 'app' && rel[1] && rel[1].length >= 4) {
+        return `${parsed.origin}${prefix}/app/${rel[1]}`;
       }
-      if (parts[0] === 'gem' && parts[1] && parts[2] && parts[2].length >= 4) {
-        return `${parsed.origin}/gem/${parts[1]}/${parts[2]}`;
+      if (rel[0] === 'gem' && rel[1] && rel[2] && rel[2].length >= 4) {
+        return `${parsed.origin}${prefix}/gem/${rel[1]}/${rel[2]}`;
       }
       return null;
     }

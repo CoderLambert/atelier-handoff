@@ -1,18 +1,18 @@
 /**
  * @file 封装原生浏览器 CDP 无障碍树重建、噪声剪枝、状态提取与紧凑树形快照输出。
- * @implementation 保留语义层级与关键控件状态，剔除冗余容器和重复文本节点，按需支持局部子树快照与节点/字符预算控制。
- * @updated 2026-12-23T05:25:00-08:00
+ * @implementation 保留语义层级与关键控件状态，剔除冗余容器和重复文本节点，委托 ax-find.mts 执行精确/模糊控件检索与 DOM 激活态补齐。
+ * @updated 2026-12-28T09:45:00Z
  */
 import { z } from 'zod';
 import type { DesktopBrowserSnapshotFind } from '#shared/desktop/browser.js';
+import {
+  findAccessibilityRefs,
+  type BrowserRefTarget,
+  type CdpCommandSender,
+  type FindableAxNode,
+} from './cdp-driver/ax-find.mjs';
 
-export interface BrowserRefTarget {
-  readonly id: number;
-  readonly editable: boolean;
-  readonly role: string;
-}
-
-export type CdpCommandSender = (name: string, params?: object) => Promise<unknown>;
+export type { BrowserRefTarget, CdpCommandSender };
 
 const axValueSchema = z.object({ value: z.unknown().optional() });
 const axPropertySchema = z.object({
@@ -152,7 +152,7 @@ function readString(value: unknown, maxLen: number): string {
   return '';
 }
 
-function propertyMap(node: AxNode): Map<string, unknown> {
+function propertyMap(node: Pick<FindableAxNode, 'properties'>): Map<string, unknown> {
   const map = new Map<string, unknown>();
   if (!node.properties) return map;
   for (const prop of node.properties) {
@@ -185,6 +185,10 @@ function extractAttrs(node: AxNode, props: Map<string, unknown>): string[] {
   const pressed = props.get('pressed');
   if (pressed === true || pressed === 'true') attrs.push('pressed');
   else if (pressed === 'mixed') attrs.push('pressed=mixed');
+
+  const current = props.get('current');
+  if (current === true || (typeof current === 'string' && current !== 'false' && current !== ''))
+    attrs.push('current');
 
   const expanded = props.get('expanded');
   if (expanded === true) attrs.push('expanded');
@@ -296,67 +300,6 @@ function countRenderedNodes(nodes: readonly RenderedNode[]): number {
   return total;
 }
 
-const MAX_FIND_MATCHES = 10;
-
-function findAccessibilityRefs(
-  nodes: readonly AxNode[],
-  query: DesktopBrowserSnapshotFind,
-  refs: Map<string, BrowserRefTarget>,
-  revision: number,
-): string {
-  const matches: string[] = [];
-  const matchedIds = new Set<number>();
-  const nameQuery = query.name?.replace(/\s+/g, ' ').toLowerCase();
-  refs.clear();
-
-  for (const node of nodes) {
-    const id = node.backendDOMNodeId;
-    const role = node.role?.value || 'element';
-    if (id === undefined || matchedIds.has(id) || node.ignored) continue;
-    if (query.role && role !== query.role) continue;
-
-    const name = readString(node.name?.value, Infinity);
-    if (nameQuery && !name.toLowerCase().includes(nameQuery)) continue;
-
-    const props = propertyMap(node);
-    const editable = isEditableNode(role, props) && props.get('disabled') !== true;
-    if (query.editable && !editable) continue;
-    // Editability can be inherited by static text and nested markup in a contenteditable.
-    const isControl = INTERACTIVE_ROLES.has(role) || (editable && props.get('focusable') === true);
-    if (!isControl && (query.editable || !STRUCTURAL_ROLES.has(role))) continue;
-
-    matchedIds.add(id);
-    if (matches.length >= MAX_FIND_MATCHES) continue;
-    const ref = `r${revision}-${matches.length + 1}`;
-    refs.set(ref, { id, role, editable });
-    const label = name ? ` ${JSON.stringify(name.slice(0, MAX_NAME_CHARS))}` : '';
-    const checked = props.get('checked');
-    const pressed = props.get('pressed');
-    const selected = props.get('selected');
-    const states = [
-      editable && '[editable]',
-      (checked === true || checked === 'true') && '[checked]',
-      checked === 'mixed' && '[checked=mixed]',
-      (selected === true || selected === 'true') && '[selected]',
-      (pressed === true || pressed === 'true') && '[pressed]',
-      pressed === 'mixed' && '[pressed=mixed]',
-      props.get('disabled') === true && '[disabled]',
-      props.get('focused') === true && '[focused]',
-      props.get('readonly') === true && '[readonly]',
-    ].filter(Boolean);
-    const placeholder = readString(props.get('placeholder'), 120);
-    if (placeholder) states.push(`[placeholder=${JSON.stringify(placeholder)}]`);
-    matches.push(`- ${role}${label} [ref=${ref}]${states.length ? ` ${states.join(' ')}` : ''}`);
-  }
-
-  if (matchedIds.size === 0) return '(no matching elements)';
-  const summary =
-    matchedIds.size > 1
-      ? `; showing ${matches.length}. Narrow find if the target is ambiguous.`
-      : '';
-  return [`matches: ${matchedIds.size}${summary}`, ...matches].join('\n');
-}
-
 export async function snapshotAccessibilityTree(options: {
   send: CdpCommandSender;
   refs: Map<string, BrowserRefTarget>;
@@ -381,7 +324,18 @@ export async function snapshotAccessibilityTree(options: {
   const { nodes } = accessibilityTreeSchema.parse(await send('Accessibility.getFullAXTree'));
   assertTabOwned?.();
   if (find) {
-    const results = findAccessibilityRefs(nodes, find, refs, revision);
+    const results = await findAccessibilityRefs({
+      nodes,
+      query: find,
+      refs,
+      revision,
+      send,
+      interactiveRoles: INTERACTIVE_ROLES,
+      structuralRoles: STRUCTURAL_ROLES,
+      readString,
+      propertyMap,
+      isEditableNode,
+    });
     return { text: `url: ${url}\ntitle: ${title}\n${results}` };
   }
 

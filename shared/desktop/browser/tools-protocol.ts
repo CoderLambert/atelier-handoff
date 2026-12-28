@@ -1,7 +1,7 @@
 /**
  * @file 定义桌面浏览器 Agent 工具调用协议、参数校验与分操作时限。
- * @implementation 声明 desktopBrowserArgs、call/cancel/dispose/policy/result Schema 与读写/输入工具分类。
- * @updated 2026-12-26T06:10:00-06:00
+ * @implementation 声明 desktopBrowserArgs（含 find.exact 精确匹配选项）、call/cancel/dispose/policy/result Schema 与读写/输入工具分类。
+ * @updated 2026-12-28T09:45:00Z
  */
 import { z } from 'zod';
 import {
@@ -35,6 +35,7 @@ const snapshotFindSchema = z
   .strictObject({
     role: z.string().trim().min(1).max(64).optional(),
     name: z.string().trim().min(1).max(240).optional(),
+    exact: z.boolean().optional(),
     editable: z.literal(true).optional(),
   })
   .refine(

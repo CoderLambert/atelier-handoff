@@ -1,7 +1,7 @@
 /**
  * @file 验证 M4 CloudSessionWatcher 低频判停、语义审批指纹冒泡、追问回灌与缩略图采集。
- * @implementation 使用可控时钟、模拟 CDP 驱动与临时真实 Git 仓库覆盖 ≥10s 三信号静默判停、登录墙拦截、高/低风险审批提取、远端新 commit 触发 ready_for_verify、maxTurns 熔断与服务层闭环。
- * @updated 2026-12-28T09:05:00Z
+ * @implementation 使用可控时钟、模拟 CDP 驱动与临时真实 Git 仓库覆盖静默判停、串行依赖门禁、单任务故障隔离发射、审批提取与服务层闭环。
+ * @updated 2026-12-28T09:45:00Z
  */
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -1647,6 +1647,97 @@ describe('M4 CloudSessionWatcher (3-signal >=10s settling, approval bubbling, fo
       assert.deepEqual(launchedBranches, ['feat/w1/t01-foundation', 'feat/w1/t02-packaging']);
       assert.equal(batch2.results.length, 1);
       assert.equal(batch2.results[0]?.branchName, 'feat/w1/t02-packaging');
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
+  test('launchCloudTasks isolates per-task driver exceptions so sibling parallel tasks still launch and persist', async () => {
+    const fixture = await setupRemoteGitFixture();
+    const repo = createMemoryRepo();
+    try {
+      let openCount = 0;
+      const service = createBranchOrchestrationService({
+        repo,
+        resolveProjectRoot: () => fixture.repoDir,
+        resolveWorktreeRoot: () => fixture.worktreeRoot,
+        createDriver: () => ({
+          async invoke(call: CloudSessionDriverCall) {
+            if (call.name === 'browser_open_tab') {
+              openCount += 1;
+              if (openCount === 1) {
+                throw new Error('模拟首个标签页渲染进程意外崩溃');
+              }
+              return {
+                text: 'tabId: 11111111-2222-4333-8444-555555555555\n已打开 https://gemini.google.com/app\n页面标题：Gemini',
+              };
+            }
+            if (call.name === 'browser_snapshot') {
+              const find = call.args.find as { name?: string; editable?: boolean } | undefined;
+              if (find?.name === '任务') {
+                return {
+                  text: 'url: https://gemini.google.com/app\ntitle: Gemini\nmatches: 1\n- tab "任务" [ref=r1-1] [selected]',
+                };
+              }
+              return {
+                text: 'url: https://gemini.google.com/app\ntitle: Gemini\nmatches: 1\n- textbox "在这里输入提示" [ref=r2-1] [editable]',
+              };
+            }
+            if (call.name === 'browser_type') {
+              return { text: '已输入文本。\n当前地址：https://gemini.google.com/app' };
+            }
+            return { text: '' };
+          },
+        }),
+      });
+
+      const created = await service.createWave({
+        projectId: 'proj-isolate',
+        title: 'Per-Task Isolation Wave',
+        parentBranch: 'main',
+        tasks: [
+          {
+            title: 'T01 Crash',
+            branchName: 'feat/w1/t01-crash',
+            executor: 'cloud-web',
+            exclusivePaths: ['server/a/**'],
+            sharedAppendPaths: [],
+            verificationCommands: [],
+            promptText: 'Prompt A',
+            dependsOnTaskIds: [],
+          },
+          {
+            title: 'T02 Survives',
+            branchName: 'feat/w1/t02-survives',
+            executor: 'cloud-web',
+            exclusivePaths: ['server/b/**'],
+            sharedAppendPaths: [],
+            verificationCommands: [],
+            promptText: 'Prompt B',
+            dependsOnTaskIds: [],
+          },
+        ],
+      });
+
+      const res = await service.launchCloudTasks('proj-isolate', created.wave.id, {
+        providerId: 'gemini-web',
+        sessionKind: 'task',
+        mode: 'prefill',
+        staggerMs: 0,
+      });
+
+      assert.equal(res.results.length, 2);
+      assert.equal(res.results[0]?.status, 'failed');
+      assert.match(res.results[0]?.message ?? '', /崩溃/);
+      assert.equal(res.results[1]?.status, 'prefilled');
+      assert.equal(res.results[1]?.tabId, '11111111-2222-4333-8444-555555555555');
+
+      const persisted = repo.listTasksByWave(created.wave.id);
+      assert.equal(persisted.find((t) => t.branchName === 'feat/w1/t01-crash')?.status, 'failed');
+      assert.equal(
+        persisted.find((t) => t.branchName === 'feat/w1/t02-survives')?.status,
+        'prefilled',
+      );
     } finally {
       await fixture.cleanup();
     }

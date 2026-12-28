@@ -1,7 +1,7 @@
 /**
  * @file 验证云端会话启动器（以 Gemini Web 为例）与多标签浏览器协议的底层能力。
- * @implementation 覆盖 browser_open_tab/tabId/长文本协议校验、Gemini Web 语义定位注入、预填与自动发送模式、登录拦截、DOM 改版降级与错峰批量调度。
- * @updated 2026-12-28T09:05:00Z
+ * @implementation 覆盖多标签协议校验、精确任务开关匹配（防侧栏污染）、标题回退核验与诊断输出、跨标签草稿清理防串扰及错峰批量调度。
+ * @updated 2026-12-28T09:45:00Z
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -1386,6 +1386,240 @@ describe('task mode post-click verification (strict verify-before-operate)', () 
       {
         branchName: 'feat/rootref-error-safe-clear',
         promptText: 'Unique T02 prompt',
+        provider: geminiWebProvider,
+        sessionKind: 'chat',
+        mode: 'prefill',
+        pollIntervalMs: 1,
+      },
+      driver,
+    );
+    assert.equal(res.status, 'prefilled');
+    assert.equal(typeCalls.length, 1);
+    assert.equal(typeCalls[0]?.clear, true);
+  });
+
+  test('exact taskModeFindQueries skips sidebar history buttons containing "任务" and clicks exact "任务" toggle', async () => {
+    const tabId = randomUUID();
+    const clickedRefs: string[] = [];
+    let taskModeActive = false;
+    const driver: CloudSessionBrowserDriver = {
+      async invoke(call) {
+        if (call.name === 'browser_open_tab') {
+          return {
+            text: `tabId: ${tabId}\n已打开 https://gemini.google.com/app\n页面标题：Gemini`,
+          };
+        }
+        if (call.name === 'browser_snapshot') {
+          const find = call.args.find as
+            { role?: string; name?: string; exact?: boolean; editable?: boolean } | undefined;
+          if (find?.role === 'button' && find.name === '任务') {
+            assert.equal(find.exact, true, 'taskModeFindQueries must request exact name match');
+            // Even if a driver returned multiple matches including sidebar items, parser must pick exact "任务"
+            return {
+              text: [
+                'url: https://gemini.google.com/app',
+                'title: Gemini',
+                'matches: 2; showing 2.',
+                '- button "分支任务 feat/ast-guardrail-w1/t01" [ref=r1-1]',
+                `- button "任务" [ref=r1-2]${taskModeActive ? ' [selected]' : ''}`,
+              ].join('\n'),
+            };
+          }
+          if (find?.editable) {
+            return {
+              text: taskModeActive
+                ? 'url: https://gemini.google.com/app\ntitle: Gemini\nmatches: 1\n- textbox "在这里输入提示" [ref=r2-1] [editable]'
+                : 'url: https://gemini.google.com/app\ntitle: Gemini\nmatches: 1\n- textbox "问问 Gemini" [ref=r2-1] [editable]',
+            };
+          }
+          if (call.args.rootRef) {
+            return {
+              text: 'url: https://gemini.google.com/app\n- textbox "在这里输入提示" [ref=r3-1] [editable]',
+            };
+          }
+          return { text: 'url: https://gemini.google.com/app\n(no matching elements)' };
+        }
+        if (call.name === 'browser_click') {
+          const target = String(call.args.target);
+          clickedRefs.push(target);
+          if (target === 'r1-2') taskModeActive = true;
+          return { text: '已点击目标元素。\n当前地址：https://gemini.google.com/app' };
+        }
+        if (call.name === 'browser_type') {
+          return { text: '已输入文本。\n当前地址：https://gemini.google.com/app' };
+        }
+        throw new Error(`Unexpected call: ${call.name}`);
+      },
+    };
+
+    const res = await launchCloudSession(
+      {
+        branchName: 'feat/exact-toggle-match',
+        promptText: 'Run task T02 cleanly',
+        provider: geminiWebProvider,
+        sessionKind: 'task',
+        mode: 'prefill',
+        pollIntervalMs: 1,
+      },
+      driver,
+    );
+    assert.equal(res.status, 'prefilled');
+    assert.deepEqual(clickedRefs, ['r1-2']);
+  });
+
+  test('confirms task mode via heading "让我来！接下来怎么做？" when custom button lacks ARIA state and emits diagnostics on failure', async () => {
+    const tabId = randomUUID();
+    let clicked = false;
+    const driver: CloudSessionBrowserDriver = {
+      async invoke(call) {
+        if (call.name === 'browser_open_tab') {
+          return {
+            text: `tabId: ${tabId}\n已打开 https://gemini.google.com/app\n页面标题：Gemini`,
+          };
+        }
+        if (call.name === 'browser_snapshot') {
+          const find = call.args.find as
+            { role?: string; name?: string; editable?: boolean } | undefined;
+          if (find?.role === 'button' && find.name === '任务') {
+            return {
+              text: 'url: https://gemini.google.com/app\ntitle: Gemini\nmatches: 1\n- button "任务" [ref=r1-1]',
+            };
+          }
+          if (find?.role === 'heading') {
+            return {
+              text: clicked
+                ? 'url: https://gemini.google.com/app\ntitle: Gemini\nmatches: 1\n- heading "让我来！接下来怎么做？" [ref=r9-1]'
+                : 'url: https://gemini.google.com/app\ntitle: Gemini\nmatches: 1\n- heading "需要我为你做些什么？" [ref=r9-1]',
+            };
+          }
+          if (find?.editable || call.args.rootRef) {
+            return {
+              text: 'url: https://gemini.google.com/app\ntitle: Gemini\nmatches: 1\n- textbox "在这里输入提示" [ref=r2-1] [editable]',
+            };
+          }
+          return { text: 'url: https://gemini.google.com/app\n(no matching elements)' };
+        }
+        if (call.name === 'browser_click') {
+          clicked = true;
+          return { text: '已点击目标元素。\n当前地址：https://gemini.google.com/app' };
+        }
+        if (call.name === 'browser_type') {
+          return { text: '已输入文本。\n当前地址：https://gemini.google.com/app' };
+        }
+        throw new Error(`Unexpected call: ${call.name}`);
+      },
+    };
+
+    const ok = await launchCloudSession(
+      {
+        branchName: 'feat/heading-confirm',
+        promptText: 'Execute task',
+        provider: geminiWebProvider,
+        sessionKind: 'task',
+        mode: 'prefill',
+        pollIntervalMs: 1,
+      },
+      driver,
+    );
+    assert.equal(ok.status, 'prefilled');
+    assert.equal(clicked, true);
+
+    // When heading remains Chat-mode "需要我为你做些什么？" and toggle has no active state, fails closed with diagnostic
+    const stuckDriver: CloudSessionBrowserDriver = {
+      async invoke(call) {
+        if (call.name === 'browser_open_tab') {
+          return {
+            text: `tabId: ${tabId}\n已打开 https://gemini.google.com/app\n页面标题：Gemini`,
+          };
+        }
+        if (call.name === 'browser_snapshot') {
+          const find = call.args.find as
+            { role?: string; name?: string; editable?: boolean } | undefined;
+          if (find?.role === 'button' && find.name === '任务') {
+            return {
+              text: 'url: https://gemini.google.com/app\ntitle: Gemini\nmatches: 1\n- button "任务" [ref=r1-1]',
+            };
+          }
+          if (find?.role === 'heading') {
+            return {
+              text: 'url: https://gemini.google.com/app\ntitle: Gemini\nmatches: 1\n- heading "需要我为你做些什么？" [ref=r9-1]',
+            };
+          }
+          if (find?.editable) {
+            return {
+              text: 'url: https://gemini.google.com/app\ntitle: Gemini\nmatches: 1\n- textbox "在这里输入提示" [ref=r2-1] [editable]',
+            };
+          }
+          return { text: 'url: https://gemini.google.com/app\n(no matching elements)' };
+        }
+        if (call.name === 'browser_click') {
+          return { text: '已点击目标元素。\n当前地址：https://gemini.google.com/app' };
+        }
+        throw new Error(`Unexpected call on stuck chat mode: ${call.name}`);
+      },
+    };
+    const failed = await launchCloudSession(
+      {
+        branchName: 'feat/stuck-chat-heading',
+        promptText: 'Must not inject',
+        provider: geminiWebProvider,
+        sessionKind: 'task',
+        mode: 'prefill',
+        pollIntervalMs: 1,
+      },
+      stuckDriver,
+    );
+    assert.equal(failed.status, 'fallback_clipboard');
+    assert.match(failed.message, /诊断：toggle=- button "任务"/);
+  });
+
+  test('treats prepended cross-tab draft (<T01> + <T02>) as has_other_text so clear:true overwrites it, and parses /u/<idx>/app/<id> URLs', async () => {
+    assert.equal(
+      geminiWebProvider.extractSessionUrl('https://gemini.google.com/u/0/app/8f3a92c1b4d0e712'),
+      'https://gemini.google.com/u/0/app/8f3a92c1b4d0e712',
+    );
+    assert.equal(
+      geminiWebProvider.extractSessionUrl('https://gemini.google.com/u/1/app'),
+      undefined,
+    );
+
+    const tabId = randomUUID();
+    const typeCalls: Array<Record<string, unknown>> = [];
+    const t02Prompt = '目标分支：feat/w1/t02-bundle';
+    const driver: CloudSessionBrowserDriver = {
+      async invoke(call) {
+        if (call.name === 'browser_open_tab') {
+          return {
+            text: `tabId: ${tabId}\n已打开 https://gemini.google.com/app\n页面标题：Gemini`,
+          };
+        }
+        if (call.name === 'browser_snapshot') {
+          if (call.args.rootRef) {
+            return {
+              text: [
+                'url: https://gemini.google.com/app',
+                '- textbox "在这里输入提示" [ref=r2-1] [editable]',
+                '  - text "目标分支：feat/w1/t01-split"',
+                `  - text "${t02Prompt}"`,
+              ].join('\n'),
+            };
+          }
+          return {
+            text: 'url: https://gemini.google.com/app\ntitle: Gemini\nmatches: 1\n- textbox "在这里输入提示" [ref=r1-1] [editable]',
+          };
+        }
+        if (call.name === 'browser_type') {
+          typeCalls.push(call.args);
+          return { text: '已输入文本。\n当前地址：https://gemini.google.com/app' };
+        }
+        throw new Error(`Unexpected call: ${call.name}`);
+      },
+    };
+
+    const res = await launchCloudSession(
+      {
+        branchName: 'feat/w1/t02-bundle',
+        promptText: t02Prompt,
         provider: geminiWebProvider,
         sessionKind: 'chat',
         mode: 'prefill',

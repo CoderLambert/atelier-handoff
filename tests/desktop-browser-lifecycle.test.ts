@@ -1,7 +1,7 @@
 /**
  * @file 验证原生浏览器操作生命周期管理与 CDP 无障碍/输入驱动。
- * @implementation 覆盖只读取消、交互超时替身、输入已派发警告前缀、崩溃标签恢复以及 withExpectedKey/Mouse 在异常退出时的钩子清理。
- * @updated 2026-11-27T22:00:00+08:00
+ * @implementation 覆盖只读取消、交互超时替身、selectAll+Backspace 富文本清空、find.exact 精确查找与 DOM aria-selected 补齐。
+ * @updated 2026-12-28T09:45:00Z
  */
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
@@ -739,5 +739,74 @@ describe('cdp-driver', () => {
     assert.equal(filled.filledCount, 2);
     assert.deepEqual(insertedTexts, ['Alice']);
     assert.equal(selectedCountry, 'CN');
+  });
+
+  test('executeCdpType clear=true dispatches commands:[selectAll] + Backspace before insertText, and find exact=true enriches DOM aria-selected', async () => {
+    const hooks: CdpExpectedInputHooks = {};
+    const refs = new Map<string, BrowserRefTarget>([
+      ['r1-1', { id: 42, editable: true, role: 'textbox' }],
+    ]);
+    const calls: Array<{ method: string; params?: unknown }> = [];
+    await executeCdpType(
+      {
+        refs,
+        hooks,
+        platform: 'linux',
+        send: async (method, params) => {
+          calls.push({ method, params });
+          return {};
+        },
+      },
+      'r1-1',
+      'Clean T02 Prompt',
+      { clear: true },
+    );
+
+    assert.equal(calls[0]?.method, 'DOM.focus');
+    assert.deepEqual((calls[1]?.params as { commands?: string[] }).commands, ['selectAll']);
+    assert.equal((calls[3]?.params as { key?: string }).key, 'Backspace');
+    assert.equal(calls[5]?.method, 'Input.insertText');
+    assert.equal((calls[5]?.params as { text?: string }).text, 'Clean T02 Prompt');
+
+    const findRefs = new Map<string, BrowserRefTarget>();
+    const snap = await snapshotAccessibilityTree({
+      refs: findRefs,
+      revision: 7,
+      url: 'https://gemini.google.com/app',
+      title: 'Gemini',
+      find: { role: 'button', name: '任务', exact: true },
+      send: async (method, params) => {
+        if (method === 'Accessibility.getFullAXTree') {
+          return {
+            nodes: [
+              {
+                nodeId: 'n1',
+                role: { value: 'button' },
+                name: { value: '分支任务 feat/w1/t01' },
+                backendDOMNodeId: 101,
+              },
+              {
+                nodeId: 'n2',
+                role: { value: 'button' },
+                name: { value: '任务' },
+                backendDOMNodeId: 102,
+              },
+            ],
+          };
+        }
+        if (
+          method === 'DOM.describeNode' &&
+          (params as { backendNodeId?: number }).backendNodeId === 102
+        ) {
+          return {
+            node: { attributes: ['type', 'button', 'aria-selected', 'true'] },
+          };
+        }
+        return {};
+      },
+    });
+    assert.doesNotMatch(snap.text, /分支任务/);
+    assert.match(snap.text, /- button "任务" \[ref=r7-1\] \[selected\]/);
+    assert.equal(findRefs.get('r7-1')?.id, 102);
   });
 });
