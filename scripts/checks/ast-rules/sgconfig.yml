@@ -1,7 +1,9 @@
 ruleDirs:
-  - rules
+  - ../../../server/assets/ast-rules/rules
+  - ./repo-rules
 testConfigs:
-  - testDir: rule-tests
+  - testDir: ../../../server/assets/ast-rules/rule-tests
+  - testDir: ./rule-tests
 languageGlobs:
   typescript:
     - '*.ts'

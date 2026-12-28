@@ -1,7 +1,7 @@
 /**
  * @file 验证 ast-grep 内置 LSP 钩子、多源诊断分桶、dry-run 虚拟路径过滤、客户端分桶合并与 AST 规则目录接口。
  * @implementation 覆盖 BUILTIN_LSP_EXTENSIONS 注册、astGrepLspHook 动态 -c 注入与 fail-open、LspManager 全项目分桶查询与 dryrun 过滤、mergeFileDiagnostics/buildMergedProjectDiagnostics 与 GET /api/projects/:id/ast-rules。
- * @updated 2026-12-27T12:22:00-08:00
+ * @updated 2026-12-28T03:20:00-06:00
  */
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
@@ -253,7 +253,7 @@ test('astGrepLspHook injects -c for .atelier/ast-rules/sgconfig.yml and omits -c
       assert.ok(specBuiltin.args);
       assert.equal(specBuiltin.args[0], 'lsp');
       assert.equal(specBuiltin.args[1], '-c');
-      assert.ok(specBuiltin.args[2]?.endsWith('scripts/checks/ast-rules/sgconfig.yml'));
+      assert.ok(specBuiltin.args[2]?.endsWith('server/assets/ast-rules/sgconfig.yml'));
 
       const noBuiltinHook = createAstGrepLspHook({
         resolveBinary: () => '/mock/bin/ast-grep',
@@ -302,7 +302,7 @@ test('astGrepLspHook injects -c for .atelier/ast-rules/sgconfig.yml and omits -c
       assert.ok(specSymlink?.args);
       assert.equal(specSymlink.args[0], 'lsp');
       assert.equal(specSymlink.args[1], '-c');
-      assert.ok(specSymlink.args[2]?.endsWith('scripts/checks/ast-rules/sgconfig.yml'));
+      assert.ok(specSymlink.args[2]?.endsWith('server/assets/ast-rules/sgconfig.yml'));
     } finally {
       await rm(dirSymlink, { recursive: true, force: true });
     }
