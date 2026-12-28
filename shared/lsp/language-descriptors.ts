@@ -1,7 +1,7 @@
 /**
  * @file 维护跨前后端与插件的单源语言描述符表（LSP / Monaco / Shiki 语法 / 无后缀与复合后缀文件名 / 触发字符 / 格式化与词法元数据）。
  * @implementation 处于 shared/lsp 最底层（零 Node/React 依赖、零反向导入 shared/editor-extensions），作为 shared/lsp/languages.ts、前端 Monaco/Shiki 桥接与插件语言推断的唯一事实来源。
- * @updated 2026-12-22T20:30:00-08:00
+ * @updated 2026-12-28T11:32:00-08:00
  */
 
 export interface LanguageCommentConfig {
@@ -431,6 +431,7 @@ export const LANGUAGE_DESCRIPTORS: readonly LanguageDescriptor[] = [
       ['<', '>'],
     ],
     backendLsp: true,
+    formattable: true,
   },
   {
     lspLanguageId: 'svelte',
@@ -447,6 +448,7 @@ export const LANGUAGE_DESCRIPTORS: readonly LanguageDescriptor[] = [
       ['<', '>'],
     ],
     backendLsp: true,
+    formattable: true,
   },
   {
     lspLanguageId: 'astro',
@@ -462,6 +464,7 @@ export const LANGUAGE_DESCRIPTORS: readonly LanguageDescriptor[] = [
       ['(', ')'],
       ['<', '>'],
     ],
+    formattable: true,
   },
   {
     lspLanguageId: 'lua',

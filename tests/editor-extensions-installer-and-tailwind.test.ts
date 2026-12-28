@@ -1,7 +1,7 @@
 /**
  * @file 编辑器扩展 M2 托管安装器、安全入口解析器与 Tailwind CSS v3/v4 适配器单测。
  * @implementation 覆盖 USTAR 安全解包（拦截路径穿越与软链）、SHA-512 校验、镜像自动回退、工作区 JS 入口安全解析、Tailwind v3/v4 探测与服务安装/卸载闭环。
- * @updated 2026-12-28T10:55:00-08:00
+ * @updated 2026-12-28T11:32:00-08:00
  */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -784,4 +784,127 @@ test('resolveOptionalPlatformBinding selects Linux gnu/musl and macOS/Windows pl
     '@oxfmt/binding-win32-x64-msvc',
   );
   assert.equal(resolveOptionalPlatformBinding(bindings, 'freebsd', 'x64', 'gnu'), undefined);
+});
+
+test('installManagedExtensionPackage installs lockstep optionalPlatformBindings and blocks escaping targetSubdir', async () => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'atelier-ext-binding-'));
+  try {
+    const mainTgz = buildSyntheticTarGz([
+      {
+        name: 'package/package.json',
+        content: JSON.stringify({
+          name: 'oxfmt',
+          version: '0.85.0',
+          bin: { oxfmt: './bin/oxfmt' },
+        }),
+      },
+      { name: 'package/bin/oxfmt', content: '#!/usr/bin/env node\nconsole.log("ok");\n' },
+    ]);
+    const bindingTgz = buildSyntheticTarGz([
+      {
+        name: 'package/package.json',
+        content: JSON.stringify({ name: '@oxfmt/binding-test', version: '0.85.0' }),
+      },
+      { name: 'package/oxfmt.node', content: 'fake-napi-binary' },
+    ]);
+    const mainIntegrity = `sha512-${createHash('sha512').update(mainTgz).digest('base64')}`;
+    const bindingIntegrity = `sha512-${createHash('sha512').update(bindingTgz).digest('base64')}`;
+
+    const requestedUrls: string[] = [];
+    const mockFetch: typeof fetch = async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      requestedUrls.push(url);
+      if (url.endsWith('/oxfmt/latest')) {
+        return new Response(
+          JSON.stringify({
+            version: '0.85.0',
+            dist: {
+              tarball: 'https://registry.npmjs.org/oxfmt/-/oxfmt-0.85.0.tgz',
+              integrity: mainIntegrity,
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url.endsWith('/oxfmt/-/oxfmt-0.85.0.tgz')) {
+        return new Response(new Uint8Array(mainTgz), { status: 200 });
+      }
+      if (url.includes('binding-test') && url.endsWith('/0.85.0')) {
+        return new Response(
+          JSON.stringify({
+            version: '0.85.0',
+            dist: {
+              tarball: 'https://registry.npmjs.org/@oxfmt/binding-test/-/binding-test-0.85.0.tgz',
+              integrity: bindingIntegrity,
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url.endsWith('/binding-test-0.85.0.tgz')) {
+        return new Response(new Uint8Array(bindingTgz), { status: 200 });
+      }
+      return new Response('not found', { status: 404 });
+    };
+
+    const platformKey = `${process.platform}-${process.arch}`;
+    const receipt = await installManagedExtensionPackage({
+      dataDir,
+      extensionId: 'formatter.oxfmt',
+      spec: {
+        packageName: 'oxfmt',
+        binName: 'oxfmt',
+        defaultEntryRelativePath: 'bin/oxfmt',
+        optionalPlatformBindings: {
+          [platformKey]: {
+            packageName: '@oxfmt/binding-test',
+            targetSubdir: 'node_modules/@oxfmt/binding-test',
+          },
+        },
+      },
+      registryMode: 'npmjs',
+      fetchImpl: mockFetch,
+    });
+
+    assert.equal(receipt.packageVersion, '0.85.0');
+    assert.ok(requestedUrls.some((u) => u.includes('binding-test') && u.includes('0.85.0')));
+    const installedBinding = await readFile(
+      join(
+        dataDir,
+        'editor-extensions',
+        'packages',
+        'formatter.oxfmt',
+        'node_modules',
+        '@oxfmt',
+        'binding-test',
+        'oxfmt.node',
+      ),
+      'utf8',
+    );
+    assert.equal(installedBinding, 'fake-napi-binary');
+
+    await assert.rejects(
+      () =>
+        installManagedExtensionPackage({
+          dataDir,
+          extensionId: 'formatter.oxfmt',
+          spec: {
+            packageName: 'oxfmt',
+            binName: 'oxfmt',
+            defaultEntryRelativePath: 'bin/oxfmt',
+            optionalPlatformBindings: {
+              [platformKey]: {
+                packageName: '@oxfmt/binding-test',
+                targetSubdir: '../escape',
+              },
+            },
+          },
+          registryMode: 'npmjs',
+          fetchImpl: mockFetch,
+        }),
+      /越界/u,
+    );
+  } finally {
+    await rm(dataDir, { recursive: true, force: true });
+  }
 });
