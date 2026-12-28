@@ -1,10 +1,11 @@
 /**
  * @file 提供 Windows x64 本地打包、PE64 二进制校验、ICO 图标封装与快捷方式脚本纯逻辑。
- * @implementation 统一处理 Windows 运行时依赖筛选、PE32+ x64 头校验、PowerShell 单引号与 UTF-16LE 编码脚本及安装路径解析。
- * @updated 2026-12-27T08:58:00-08:00
+ * @implementation 统一处理 Windows 运行时依赖与内置 ast-rules 资产清单筛选、完整性校验、PE32+ x64 头校验、PowerShell 单引号与 UTF-16LE 编码脚本及安装路径解析。
+ * @updated 2026-12-28T03:26:00-06:00
  */
-import { lstat, readdir } from 'node:fs/promises';
-import { extname, isAbsolute, join, win32 } from 'node:path';
+import { createHash } from 'node:crypto';
+import { copyFile, lstat, mkdir, readFile, readdir } from 'node:fs/promises';
+import { dirname, extname, isAbsolute, join, win32 } from 'node:path';
 import {
   keyringNativeLicense,
   keyringNativeTargets,
@@ -52,6 +53,9 @@ export const WINDOWS_RUNTIME_ROOTS: readonly string[] = [
   'zod',
   ...Object.keys(terminalRuntimeVersions),
 ];
+
+export const WINDOWS_AST_RULES_ASSET_DIR = 'server/assets/ast-rules';
+export const WINDOWS_RUNTIME_ASSET_DIRS: readonly string[] = [WINDOWS_AST_RULES_ASSET_DIR];
 
 const FORBIDDEN_ROOT_DIRECTORIES = new Set([
   'node_modules',
@@ -249,6 +253,139 @@ export async function selectWindowsRuntimePackageFiles(
     }
   }
   return selected.sort();
+}
+
+const AST_RULES_YAML_PATTERN = /\.ya?ml$/iu;
+
+export async function selectWindowsRuntimeAstRulesFiles(sourceRoot: string): Promise<string[]> {
+  const baseDir = join(sourceRoot, WINDOWS_AST_RULES_ASSET_DIR);
+  const baseInfo = await lstat(baseDir).catch(() => null);
+  if (!baseInfo) {
+    throw new Error(
+      `Windows runtime ast-rules directory is missing: ${WINDOWS_AST_RULES_ASSET_DIR}`,
+    );
+  }
+  if (baseInfo.isSymbolicLink()) {
+    throw new Error(
+      `Windows runtime ast-rules directory cannot be a symlink: ${WINDOWS_AST_RULES_ASSET_DIR}`,
+    );
+  }
+  if (!baseInfo.isDirectory()) {
+    throw new Error(
+      `Windows runtime ast-rules path is not a directory: ${WINDOWS_AST_RULES_ASSET_DIR}`,
+    );
+  }
+
+  const selected: string[] = [];
+  let sgconfigSize = 0;
+
+  async function walk(relPrefix: string): Promise<void> {
+    const currentDir = join(sourceRoot, relPrefix);
+    for (const entry of await readdir(currentDir, { withFileTypes: true })) {
+      const relPath = `${relPrefix}/${entry.name}`;
+      if (entry.isSymbolicLink()) {
+        throw new Error(`Windows runtime ast-rules contains unexpected symlink: ${relPath}`);
+      }
+      if (entry.name.startsWith('.')) {
+        continue;
+      }
+      if (entry.isDirectory()) {
+        await walk(relPath);
+      } else if (entry.isFile()) {
+        if (!AST_RULES_YAML_PATTERN.test(entry.name)) {
+          continue;
+        }
+        const fileInfo = await lstat(join(sourceRoot, relPath));
+        if (fileInfo.isSymbolicLink() || !fileInfo.isFile()) {
+          throw new Error(`Windows runtime ast-rules entry must be a regular file: ${relPath}`);
+        }
+        if (fileInfo.size === 0) {
+          throw new Error(`Windows runtime ast-rules YAML file is empty: ${relPath}`);
+        }
+        if (relPath === `${WINDOWS_AST_RULES_ASSET_DIR}/sgconfig.yml`) {
+          sgconfigSize = fileInfo.size;
+        }
+        selected.push(relPath);
+      } else {
+        throw new Error(`Windows runtime ast-rules contains unexpected entry type: ${relPath}`);
+      }
+    }
+  }
+
+  await walk(WINDOWS_AST_RULES_ASSET_DIR);
+  const sorted = selected.sort();
+  if (!sorted.includes(`${WINDOWS_AST_RULES_ASSET_DIR}/sgconfig.yml`) || sgconfigSize === 0) {
+    throw new Error(
+      `Windows runtime ast-rules bundle is missing non-empty ${WINDOWS_AST_RULES_ASSET_DIR}/sgconfig.yml.`,
+    );
+  }
+  if (
+    !sorted.some(
+      (file) =>
+        file.startsWith(`${WINDOWS_AST_RULES_ASSET_DIR}/rules/`) &&
+        AST_RULES_YAML_PATTERN.test(file),
+    )
+  ) {
+    throw new Error(
+      `Windows runtime ast-rules bundle is missing YAML files under ${WINDOWS_AST_RULES_ASSET_DIR}/rules/.`,
+    );
+  }
+  if (
+    !sorted.some(
+      (file) =>
+        file.startsWith(`${WINDOWS_AST_RULES_ASSET_DIR}/rule-tests/`) &&
+        AST_RULES_YAML_PATTERN.test(file),
+    )
+  ) {
+    throw new Error(
+      `Windows runtime ast-rules bundle is missing YAML files under ${WINDOWS_AST_RULES_ASSET_DIR}/rule-tests/.`,
+    );
+  }
+  return sorted;
+}
+
+export async function assertWindowsBundledAstRulesIntegrity(
+  runtimeDir: string,
+  expectedFiles?: readonly string[],
+): Promise<string[]> {
+  const actualFiles = await selectWindowsRuntimeAstRulesFiles(runtimeDir);
+  if (expectedFiles) {
+    const actualSet = new Set(actualFiles);
+    const expectedSet = new Set(expectedFiles);
+    const missing = expectedFiles.filter((file) => !actualSet.has(file));
+    if (missing.length > 0) {
+      throw new Error(
+        `Windows runtime ast-rules bundle is missing expected files: ${missing.join(', ')}`,
+      );
+    }
+    const extra = actualFiles.filter((file) => !expectedSet.has(file));
+    if (extra.length > 0) {
+      throw new Error(
+        `Windows runtime ast-rules bundle contains unexpected extra files: ${extra.join(', ')}`,
+      );
+    }
+  }
+  return actualFiles;
+}
+
+export async function stageWindowsRuntimeAstRules(
+  sourceRoot: string,
+  runtimeDir: string,
+): Promise<string[]> {
+  const selected = await selectWindowsRuntimeAstRulesFiles(sourceRoot);
+  for (const relPath of selected) {
+    const srcPath = join(sourceRoot, relPath);
+    const destPath = join(runtimeDir, relPath);
+    await mkdir(dirname(destPath), { recursive: true });
+    await copyFile(srcPath, destPath);
+    const [srcBytes, destBytes] = await Promise.all([readFile(srcPath), readFile(destPath)]);
+    const srcHash = createHash('sha256').update(srcBytes).digest('hex');
+    const destHash = createHash('sha256').update(destBytes).digest('hex');
+    if (srcHash !== destHash) {
+      throw new Error(`Windows runtime ast-rules copy digest mismatch: ${relPath}`);
+    }
+  }
+  return assertWindowsBundledAstRulesIntegrity(runtimeDir, selected);
 }
 
 export function psSingleQuote(value: string): string {
