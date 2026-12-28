@@ -1,15 +1,17 @@
 /**
- * @file 验证内置 lsp.oxlint 扩展注册、配置映射、平台绑定声明与真实 oxlint --lsp 端到端诊断闭环。
- * @implementation 覆盖 BUILTIN_LSP_EXTENSIONS 元数据与 optionalPlatformBindings、requireRootMarker 根探测、oxlintLspHook 初始化配置映射、client-capabilities 的 source.fixAll.oxc 声明，以及通过 LspManager 真实启动 node_modules/oxlint/bin/oxlint --lsp 的诊断与 Quick Fix 闭环验证。
- * @updated 2026-12-28T13:55:00-08:00
+ * @file 验证内置 lsp.oxlint 扩展注册、配置映射、工作区边界校验、设置热更新重启、本地 node_modules 探测与真实 oxlint --lsp 端到端诊断闭环。
+ * @implementation 覆盖 BUILTIN_LSP_EXTENSIONS 元数据与 optionalPlatformBindings/workspacePackage、requireRootMarker 根探测、oxlintLspHook 初始化配置映射与 configPath 路径越界拦截、EditorExtensionService 设置更新触发重启、client-capabilities 的 source.fixAll.oxc 声明，以及通过 LspManager 真实启动 oxlint --lsp 的诊断与 Quick Fix 验证。
+ * @updated 2026-12-28T14:04:00-08:00
  */
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
+import { createEditorExtensionService } from '#server/modules/editor-extensions/index.js';
 import { buildClientCapabilities } from '#server/modules/lsp/client/client-capabilities.js';
+import { buildOxlintWorkspaceOptions } from '#server/modules/lsp/hooks/oxlint.js';
 import { createGenericLspAdapter, createLspManager } from '#server/modules/lsp/index.js';
 import {
   BUILTIN_LSP_EXTENSIONS,
@@ -29,7 +31,7 @@ const EXPECTED_PLATFORM_BINDING_KEYS = [
   'win32-arm64',
 ] as const;
 
-test('BUILTIN_LSP_EXTENSIONS registers lsp.oxlint with platform bindings, launchSpec, and settings', () => {
+test('BUILTIN_LSP_EXTENSIONS registers lsp.oxlint with platform bindings, workspacePackage, launchSpec, and settings', () => {
   assert.ok(
     (lspHookIds as readonly string[]).includes('oxlint'),
     'lspHookIds must include "oxlint"',
@@ -74,6 +76,11 @@ test('BUILTIN_LSP_EXTENSIONS registers lsp.oxlint with platform bindings, launch
   assert.equal(manifest.launchSpec?.probeStrategy, 'node');
   assert.equal(manifest.launchSpec?.requireRootMarker, true);
   assert.equal(manifest.launchSpec?.hookId, 'oxlint');
+  assert.deepEqual(manifest.launchSpec?.workspacePackage, {
+    packageName: 'oxlint',
+    binName: 'oxlint',
+    defaultEntryRelativePath: 'bin/oxlint',
+  });
 
   const settingKeys = new Set((manifest.settingsSchema ?? []).map((field) => field.key));
   for (const key of [
@@ -99,24 +106,79 @@ test('buildClientCapabilities advertises source.fixAll.oxc for Oxlint autofix', 
   );
 });
 
-test('lsp.oxlint adapter skips projects without config and maps settings into Oxc initializationOptions array', async () => {
+test('buildOxlintWorkspaceOptions enforces workspace boundary on configPath and normalizes invalid values', () => {
+  const root = '/tmp/oxlint-workspace';
+  assert.deepEqual(buildOxlintWorkspaceOptions(undefined, root), { run: 'onType' });
+  assert.deepEqual(
+    buildOxlintWorkspaceOptions(
+      {
+        run: 'invalid-mode',
+        configPath: '   ',
+        typeAware: false,
+        unusedDisableDirectives: 'unknown',
+      },
+      root,
+    ),
+    { run: 'onType' },
+  );
+  // Reject absolute paths and parent-directory traversal
+  assert.deepEqual(
+    buildOxlintWorkspaceOptions({ run: 'onType', configPath: '/etc/passwd' }, root),
+    { run: 'onType' },
+  );
+  assert.deepEqual(
+    buildOxlintWorkspaceOptions({ run: 'onType', configPath: '../../outside.json' }, root),
+    { run: 'onType' },
+  );
+  // Allow relative paths inside workspace root
+  assert.deepEqual(
+    buildOxlintWorkspaceOptions(
+      {
+        run: 'onSave',
+        configPath: 'configs/.oxlintrc.json',
+        typeAware: true,
+        unusedDisableDirectives: 'warn',
+      },
+      root,
+    ),
+    {
+      run: 'onSave',
+      configPath: 'configs/.oxlintrc.json',
+      typeAware: true,
+      unusedDisableDirectives: 'warn',
+    },
+  );
+});
+
+test('lsp.oxlint resolves workspace-local node_modules/oxlint without PATH injection and skips unconfigured projects', async () => {
   const manifest = BUILTIN_LSP_EXTENSIONS.find((item) => item.id === 'lsp.oxlint');
   assert.ok(manifest);
 
   const emptyDir = await mkdtemp(join(tmpdir(), 'atelier-oxlint-empty-'));
-  const configuredDir = await mkdtemp(join(tmpdir(), 'atelier-oxlint-cfg-'));
+  const configuredDir = await mkdtemp(join(tmpdir(), 'atelier-oxlint-ws-'));
   try {
     const emptyFile = join(emptyDir, 'index.ts');
     await writeFile(emptyFile, 'export const a = 1;\n', 'utf8');
 
-    const cfgFile = join(configuredDir, 'index.ts');
     await writeFile(join(configuredDir, '.oxlintrc.json'), '{"rules":{"no-debugger":"error"}}\n');
+    const cfgFile = join(configuredDir, 'index.ts');
     await writeFile(cfgFile, 'debugger;\n', 'utf8');
 
-    const binDir = join(process.cwd(), 'node_modules', '.bin');
+    // Create a workspace-local node_modules/oxlint package with an empty PATH
+    const pkgDir = join(configuredDir, 'node_modules', 'oxlint');
+    await mkdir(join(pkgDir, 'bin'), { recursive: true });
+    await writeFile(
+      join(pkgDir, 'package.json'),
+      JSON.stringify({ name: 'oxlint', version: '1.100.0', bin: { oxlint: './bin/oxlint' } }),
+      'utf8',
+    );
+    const localEntry = join(pkgDir, 'bin', 'oxlint');
+    await writeFile(localEntry, '#!/usr/bin/env node\n', 'utf8');
+
     const adapter = createGenericLspAdapter(manifest, {
       probe: {
-        env: { ...process.env, PATH: `${binDir}:${process.env.PATH ?? ''}` },
+        env: { PATH: '' },
+        includeSystemDefaultDirs: false,
       },
       getSettings: () => ({
         run: 'onSave',
@@ -130,8 +192,10 @@ test('lsp.oxlint adapter skips projects without config and maps settings into Ox
     assert.equal(await adapter.resolveRoot(cfgFile, configuredDir), configuredDir);
 
     const spawnSpec = await adapter.resolveSpawn(configuredDir, configuredDir, cfgFile, 'proj-1');
-    assert.ok(spawnSpec, 'Expected spawnSpec for configured oxlint project');
+    assert.ok(spawnSpec, 'Expected spawnSpec resolved from workspace node_modules/oxlint');
     assert.equal(spawnSpec.serverId, 'oxlint');
+    assert.equal(spawnSpec.command, process.execPath);
+    assert.deepEqual(spawnSpec.args, [localEntry, '--lsp']);
     assert.ok(Array.isArray(spawnSpec.initializationOptions), 'oxlint requires array initOptions');
     assert.deepEqual(spawnSpec.initializationOptions, [
       {
@@ -147,6 +211,45 @@ test('lsp.oxlint adapter skips projects without config and maps settings into Ox
   } finally {
     await rm(emptyDir, { recursive: true, force: true });
     await rm(configuredDir, { recursive: true, force: true });
+  }
+});
+
+test('EditorExtensionService disposes lsp.oxlint on runtime setting changes so updated initializationOptions take effect', async () => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'atelier-oxlint-svc-data-'));
+  const projectDir = await mkdtemp(join(tmpdir(), 'atelier-oxlint-svc-proj-'));
+  try {
+    await writeFile(join(projectDir, '.oxlintrc.json'), '{}\n', 'utf8');
+    const disposed: Array<{ projectId: string | null; serverId: string }> = [];
+    const synced: Array<{ projectId: string | null; serverId: string }> = [];
+
+    const service = createEditorExtensionService({
+      dataDir,
+      resolveProjectRoot: (id) => (id === 'p1' ? projectDir : null),
+      getLspBridge: () => ({
+        getStatus: (pid) => ({ projectId: pid, servers: [], totalErrors: 0, totalWarnings: 0 }),
+        restartServer: async () => undefined,
+        syncServerEnabled: async () => undefined,
+        disposeServer: async (projectId, serverId) => {
+          disposed.push({ projectId, serverId });
+        },
+        syncServerSettings: async (projectId, serverId) => {
+          synced.push({ projectId, serverId });
+        },
+      }),
+    });
+
+    await service.updateSettings({
+      extensionId: 'lsp.oxlint',
+      scope: 'project',
+      projectId: 'p1',
+      patch: { run: 'onSave', typeAware: true },
+    });
+
+    assert.deepEqual(disposed, [{ projectId: 'p1', serverId: 'oxlint' }]);
+    assert.deepEqual(synced, []);
+  } finally {
+    await rm(dataDir, { recursive: true, force: true });
+    await rm(projectDir, { recursive: true, force: true });
   }
 });
 
