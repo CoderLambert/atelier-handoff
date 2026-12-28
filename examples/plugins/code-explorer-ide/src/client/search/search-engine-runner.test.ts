@@ -72,3 +72,53 @@ test('syncCleanOpenTabsAfterAstReplace fetches fs.stat mtimeMs alongside fs.read
   assert.equal(loadedCalls[0]?.options?.fileSize, 42);
   assert.equal(loadedCalls[0]?.options?.forceReload, true);
 });
+
+test('syncCleanOpenTabsAfterAstReplace skips tab that turns dirty mid-flight and handles fs.stat failure gracefully', async () => {
+  let dirtyNow = false;
+  const loadedCalls: Array<{
+    path: string;
+    content: string;
+    options?: { mtimeMs?: number; fileSize?: number; forceReload?: boolean };
+  }> = [];
+
+  await runner.syncCleanOpenTabsAfterAstReplace({
+    changedPaths: ['src/raced.ts', 'src/stat-fail.ts'],
+    projectId: 'proj-1',
+    callWorker: async <T,>(method: string, payload: Record<string, unknown>) => {
+      const p = String(payload.path ?? '');
+      if (p === 'src/raced.ts' && method === 'fs.readFile') {
+        dirtyNow = true;
+        return { path: p, content: 'raced' } as T;
+      }
+      if (p === 'src/stat-fail.ts' && method === 'fs.stat') {
+        throw new Error('stat unavailable');
+      }
+      if (method === 'fs.readFile') return { path: p, content: '中文内容' } as T;
+      return { path: p, mtimeMs: 123, size: 5 } as T;
+    },
+    getLiveEditorTabs: () => ({
+      state: {
+        tabs: [
+          { path: 'src/raced.ts', isDirty: dirtyNow, mtimeMs: 100 },
+          { path: 'src/stat-fail.ts', isDirty: false, mtimeMs: 100 },
+        ] as never,
+      } as never,
+      markLoaded: (path, content, options) => {
+        loadedCalls.push({ path, content, options });
+      },
+    }),
+  });
+
+  assert.equal(loadedCalls.length, 1);
+  assert.equal(loadedCalls[0]?.path, 'src/stat-fail.ts');
+  assert.equal(loadedCalls[0]?.options?.mtimeMs, undefined);
+  assert.equal(loadedCalls[0]?.options?.fileSize, undefined);
+});
+
+test('syncTextareaHeight clamps height to MAX_SEARCH_TEXTAREA_HEIGHT without ReferenceError', async () => {
+  const { MAX_SEARCH_TEXTAREA_HEIGHT, syncTextareaHeight } = await import('./SearchInputControls.js');
+  assert.equal(MAX_SEARCH_TEXTAREA_HEIGHT, 96);
+  const fakeEl = { style: { height: '' }, scrollHeight: 180 } as unknown as HTMLTextAreaElement;
+  syncTextareaHeight(fakeEl);
+  assert.equal(fakeEl.style.height, '96px');
+});

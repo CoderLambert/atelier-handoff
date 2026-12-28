@@ -141,14 +141,16 @@ export async function syncCleanOpenTabsAfterAstReplace(params: {
     const preTab = getEditorTab(getLiveEditorTabs().state, changedPath);
     if (!preTab || preTab.isDirty) continue;
     try {
-      const [statData, fileData] = await Promise.all([
-        callWorker<{ mtimeMs?: number; size?: number }>(
-          'fs.stat',
-          { path: changedPath },
-          { projectId },
-        ).catch(() => null),
-        callWorker<{ content?: string }>('fs.readFile', { path: changedPath }, { projectId }),
-      ]);
+      const fileData = await callWorker<{ content?: string }>(
+        'fs.readFile',
+        { path: changedPath },
+        { projectId },
+      );
+      const statData = await callWorker<{ mtimeMs?: number; size?: number }>(
+        'fs.stat',
+        { path: changedPath },
+        { projectId },
+      ).catch(() => null);
       const liveTabs = getLiveEditorTabs();
       const postTab = getEditorTab(liveTabs.state, changedPath);
       if (postTab && !postTab.isDirty && typeof fileData?.content === 'string') {
@@ -159,7 +161,7 @@ export async function syncCleanOpenTabsAfterAstReplace(params: {
         const fileSize =
           statData?.size !== undefined && Number.isFinite(Number(statData.size))
             ? Number(statData.size)
-            : fileData.content.length;
+            : undefined;
         liveTabs.markLoaded(changedPath, fileData.content, {
           mtimeMs,
           fileSize,

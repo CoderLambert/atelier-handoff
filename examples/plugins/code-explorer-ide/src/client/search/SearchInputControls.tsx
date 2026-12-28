@@ -159,6 +159,8 @@ export function TextSearchFlags({
   );
 }
 
+export const MAX_SEARCH_TEXTAREA_HEIGHT = 96;
+
 export function syncTextareaHeight(el: HTMLTextAreaElement | null): void {
   if (!el) return;
   el.style.height = 'auto';
