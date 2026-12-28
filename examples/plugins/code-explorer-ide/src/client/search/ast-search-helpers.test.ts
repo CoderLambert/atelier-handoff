@@ -149,7 +149,9 @@ test('AST_SEARCH_LANGUAGE_OPTIONS provides bundle/single groups and short labels
   assert.equal(jsBundle?.shortLabel, 'JS+JSX');
   assert.equal(tsSingle?.group, 'single');
   assert.equal(tsSingle?.shortLabel, 'TS');
-  assert.ok(opts.every((o) => Boolean(o.shortLabel && (o.group === 'bundle' || o.group === 'single'))));
+  assert.ok(
+    opts.every((o) => Boolean(o.shortLabel && (o.group === 'bundle' || o.group === 'single'))),
+  );
 });
 
 test('computePopoverPosition flips upward when bottom space is tight and clamps horizontal bounds', async () => {
@@ -158,7 +160,13 @@ test('computePopoverPosition flips upward when bottom space is tight and clamps 
     trigger: { top: number; bottom: number; left: number; right: number },
     viewport: { width: number; height: number },
     menu: { minWidth: number; preferredHeight: number; align?: 'left' | 'right' },
-  ) => { top?: number; bottom?: number; left: number; maxHeight: number; placement: 'bottom' | 'top' };
+  ) => {
+    top?: number;
+    bottom?: number;
+    left: number;
+    maxHeight: number;
+    placement: 'bottom' | 'top';
+  };
 
   assert.equal(typeof computePopoverPosition, 'function');
 
@@ -220,8 +228,16 @@ test('switchSearchEngineState isolates query, replaceQuery, and results per engi
 
   assert.equal(typeof switchSearchEngineState, 'function');
 
-  const textResult = { matches: [{ path: 'a.ts', line: 1, column: 1, preview: 'foo' }], scannedFiles: 1, truncated: false };
-  const astResult = { matches: [{ path: 'b.ts', line: 2, column: 1, preview: 'console.log(x)' }], scannedFiles: 1, truncated: false };
+  const textResult = {
+    matches: [{ path: 'a.ts', line: 1, column: 1, preview: 'foo' }],
+    scannedFiles: 1,
+    truncated: false,
+  };
+  const astResult = {
+    matches: [{ path: 'b.ts', line: 2, column: 1, preview: 'console.log(x)' }],
+    scannedFiles: 1,
+    truncated: false,
+  };
 
   const initialText = {
     engine: 'text',

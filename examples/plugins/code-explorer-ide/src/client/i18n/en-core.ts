@@ -240,7 +240,8 @@ export const EN_CORE_MESSAGES = {
   'search.astLangGroupSingle': 'Single Languages',
   'search.astTemplatesMenuTitle': 'AST Templates',
   'search.astEmptyTemplatesTitle': 'Start from common AST templates',
-  'search.astEmptyTemplatesSub': 'Supports $VAR (single node) and $$$ARGS (variadic), ignoring whitespace and comments.',
+  'search.astEmptyTemplatesSub':
+    'Supports $VAR (single node) and $$$ARGS (variadic), ignoring whitespace and comments.',
   'search.clearQuery': 'Clear input',
   'search.rerunSearch': 'Re-run search (Enter)',
   'search.astPlaceholder': 'AST pattern, e.g. console.debug($$$ARGS)',
@@ -253,11 +254,14 @@ export const EN_CORE_MESSAGES = {
   'search.astPresetsLabel': 'Templates:',
   'search.astRegexHint': 'Regex syntax detected. AST mode uses $VAR / $$$ to match code nodes.',
   'search.astSwitchToRegex': 'Switch to Text Regex',
-  'search.astBroadPattern': 'AST pattern is too broad. Include concrete code structure instead of a bare metavariable.',
-  'search.astBinaryUnavailable': 'ast-grep binary is not available in this runtime. Text search remains fully usable.',
+  'search.astBroadPattern':
+    'AST pattern is too broad. Include concrete code structure instead of a bare metavariable.',
+  'search.astBinaryUnavailable':
+    'ast-grep binary is not available in this runtime. Text search remains fully usable.',
   'search.astSaveAsRule': 'Save as Rule',
   'search.astSaveAsRuleTitle': 'Open AST Rule Builder prefilled with this search pattern',
-  'search.astReplaceConflict': 'Target file changed on disk since last search. Re-run search and try again.',
+  'search.astReplaceConflict':
+    'Target file changed on disk since last search. Re-run search and try again.',
   'search.tip': 'Tip: Click any match or use ↑/↓ + Enter to open that file at the matching line.',
   'search.summary': '{matches} match(es) in {files} file(s) · scanned {scanned} file(s)',
   'search.summaryCapped': ' (capped)',

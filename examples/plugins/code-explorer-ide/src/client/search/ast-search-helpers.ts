@@ -3,11 +3,7 @@
  * @implementation 零 React/DOM 依赖，提供语言推断、分组语言选项、浮层自动翻转定位、键盘导航、正则误用检测、规则草稿转换及搜索结果映射。
  * @updated 2026-12-27T21:05:00-08:00
  */
-import type {
-  AstRuleLanguage,
-  AstSearchLanguage,
-  AstSearchResponse,
-} from '@atelier/plugin-sdk';
+import type { AstRuleLanguage, AstSearchLanguage, AstSearchResponse } from '@atelier/plugin-sdk';
 import type { AstRuleBuilderDraft } from '../ast-rules/ast-rules-state.js';
 import type {
   ExecutedSearchParams,
@@ -50,8 +46,20 @@ export interface PopoverPositionResult {
 }
 
 export const AST_SEARCH_LANGUAGE_OPTIONS: readonly AstSearchLanguageOption[] = [
-  { value: 'ts-tsx', label: 'TypeScript (TS + TSX)', shortLabel: 'TS+TSX', extHint: '.ts/.tsx', group: 'bundle' },
-  { value: 'js-jsx', label: 'JavaScript (JS + JSX)', shortLabel: 'JS+JSX', extHint: '.js/.jsx', group: 'bundle' },
+  {
+    value: 'ts-tsx',
+    label: 'TypeScript (TS + TSX)',
+    shortLabel: 'TS+TSX',
+    extHint: '.ts/.tsx',
+    group: 'bundle',
+  },
+  {
+    value: 'js-jsx',
+    label: 'JavaScript (JS + JSX)',
+    shortLabel: 'JS+JSX',
+    extHint: '.js/.jsx',
+    group: 'bundle',
+  },
   { value: 'typescript', label: 'TypeScript', shortLabel: 'TS', extHint: '.ts', group: 'single' },
   { value: 'tsx', label: 'TSX / React', shortLabel: 'TSX', extHint: '.tsx', group: 'single' },
   { value: 'javascript', label: 'JavaScript', shortLabel: 'JS', extHint: '.js', group: 'single' },
@@ -65,28 +73,42 @@ export const AST_SEARCH_LANGUAGE_OPTIONS: readonly AstSearchLanguageOption[] = [
 
 export const AST_SEARCH_PRESETS: Readonly<Record<AstSearchLanguage, readonly AstSearchPreset[]>> = {
   'ts-tsx': [
-    { label: 'console.debug($$$)', pattern: 'console.debug($$$ARGS)', replace: 'logger.debug($$$ARGS)' },
+    {
+      label: 'console.debug($$$)',
+      pattern: 'console.debug($$$ARGS)',
+      replace: 'logger.debug($$$ARGS)',
+    },
     { label: 'JSON.parse($A)', pattern: 'JSON.parse($A)', replace: 'safeJsonParse($A)' },
-    { label: 'async function $FN($$$)', pattern: 'async function $FN($$$ARGS) { $$$BODY }', replace: '' },
+    {
+      label: 'async function $FN($$$)',
+      pattern: 'async function $FN($$$ARGS) { $$$BODY }',
+      replace: '',
+    },
   ],
   'js-jsx': [
     { label: 'console.log($$$)', pattern: 'console.log($$$ARGS)', replace: 'logger.info($$$ARGS)' },
     { label: 'JSON.parse($A)', pattern: 'JSON.parse($A)', replace: 'safeJsonParse($A)' },
   ],
   typescript: [
-    { label: 'console.debug($$$)', pattern: 'console.debug($$$ARGS)', replace: 'logger.debug($$$ARGS)' },
+    {
+      label: 'console.debug($$$)',
+      pattern: 'console.debug($$$ARGS)',
+      replace: 'logger.debug($$$ARGS)',
+    },
     { label: 'JSON.parse($A)', pattern: 'JSON.parse($A)', replace: 'safeJsonParse($A)' },
   ],
   tsx: [
     { label: 'useEffect($$$)', pattern: 'useEffect($$$ARGS)', replace: '' },
-    { label: 'console.debug($$$)', pattern: 'console.debug($$$ARGS)', replace: 'logger.debug($$$ARGS)' },
+    {
+      label: 'console.debug($$$)',
+      pattern: 'console.debug($$$ARGS)',
+      replace: 'logger.debug($$$ARGS)',
+    },
   ],
   javascript: [
     { label: 'console.log($$$)', pattern: 'console.log($$$ARGS)', replace: 'logger.info($$$ARGS)' },
   ],
-  jsx: [
-    { label: 'useEffect($$$)', pattern: 'useEffect($$$ARGS)', replace: '' },
-  ],
+  jsx: [{ label: 'useEffect($$$)', pattern: 'useEffect($$$ARGS)', replace: '' }],
   python: [
     { label: 'print($$$)', pattern: 'print($$$ARGS)', replace: 'logging.info($$$ARGS)' },
     { label: 'def $FN($$$):', pattern: 'def $FN($$$ARGS): $$$BODY', replace: '' },
@@ -94,15 +116,9 @@ export const AST_SEARCH_PRESETS: Readonly<Record<AstSearchLanguage, readonly Ast
   go: [
     { label: 'fmt.Println($$$)', pattern: 'fmt.Println($$$ARGS)', replace: 'slog.Info($$$ARGS)' },
   ],
-  rust: [
-    { label: '$X.unwrap()', pattern: '$X.unwrap()', replace: '$X?' },
-  ],
-  css: [
-    { label: '!important', pattern: '$PROP: $VAL !important;', replace: '$PROP: $VAL;' },
-  ],
-  html: [
-    { label: '<img $$$>', pattern: '<img $$$ATTRS>', replace: '' },
-  ],
+  rust: [{ label: '$X.unwrap()', pattern: '$X.unwrap()', replace: '$X?' }],
+  css: [{ label: '!important', pattern: '$PROP: $VAL !important;', replace: '$PROP: $VAL;' }],
+  html: [{ label: '<img $$$>', pattern: '<img $$$ATTRS>', replace: '' }],
 };
 
 const BARE_METAVAR_RE = /^\s*(?:\$\$\$[A-Z0-9_]*|\$[A-Z0-9_]+|_[A-Z0-9_]*)\s*$/u;
@@ -111,7 +127,11 @@ const REGEX_MISUSE_RE = /(?:\\d\+|\\w\+|\\s\+|\\\(|\\\)|\\\.|\.\*|\^\w|\[\^)/u;
 export function computePopoverPosition(
   trigger: PopoverTriggerRect,
   viewport: { readonly width: number; readonly height: number },
-  menu: { readonly minWidth: number; readonly preferredHeight: number; readonly align?: 'left' | 'right' },
+  menu: {
+    readonly minWidth: number;
+    readonly preferredHeight: number;
+    readonly align?: 'left' | 'right';
+  },
 ): PopoverPositionResult {
   const padding = 12;
   const gap = 4;
@@ -148,13 +168,25 @@ export function getNextListboxIndex(current: number, key: string, total: number)
   return null;
 }
 
-export function inferAstSearchLanguageFromPath(filePath: string | null | undefined): AstSearchLanguage {
+export function inferAstSearchLanguageFromPath(
+  filePath: string | null | undefined,
+): AstSearchLanguage {
   if (!filePath) return 'ts-tsx';
   const lower = filePath.toLowerCase();
-  if (lower.endsWith('.ts') || lower.endsWith('.mts') || lower.endsWith('.cts') || lower.endsWith('.tsx')) {
+  if (
+    lower.endsWith('.ts') ||
+    lower.endsWith('.mts') ||
+    lower.endsWith('.cts') ||
+    lower.endsWith('.tsx')
+  ) {
     return 'ts-tsx';
   }
-  if (lower.endsWith('.js') || lower.endsWith('.mjs') || lower.endsWith('.cjs') || lower.endsWith('.jsx')) {
+  if (
+    lower.endsWith('.js') ||
+    lower.endsWith('.mjs') ||
+    lower.endsWith('.cjs') ||
+    lower.endsWith('.jsx')
+  ) {
     return 'js-jsx';
   }
   if (lower.endsWith('.py')) return 'python';

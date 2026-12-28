@@ -1,7 +1,7 @@
 /**
  * @file 验证随包专业工具环境变量注册表、应用内置 ast-grep Skill 继承开关与零依赖辅助脚本的增删改查全链路。
  * @implementation 覆盖 bundled-tool-env fail-open/覆写策略、SkillInheritance 默认启用/单独关闭/同名覆盖，以及 ast-grep.mjs 实机 search/replace/delete/cst/scan。
- * @updated 2026-12-27T19:00:00-08:00
+ * @updated 2026-12-28T03:36:00-08:00
  */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -12,7 +12,7 @@ import { describe, it } from 'node:test';
 import {
   resolveBundledToolEnv,
   type BundledToolEnvEntry,
-} from '#server/modules/runs/bundled-tool-env.js';
+} from '#server/modules/runs/tools/bundled-tool-env.js';
 import { discoverBuiltinSkills } from '#server/infra/skills/local-catalog.js';
 import { SkillInheritance } from '#server/infra/skills/inheritance.js';
 import type {

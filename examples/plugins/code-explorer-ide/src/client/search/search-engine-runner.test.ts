@@ -12,7 +12,11 @@ test('syncCleanOpenTabsAfterAstReplace fetches fs.stat mtimeMs alongside fs.read
     | ((params: {
         changedPaths: readonly string[];
         projectId: string;
-        callWorker: <T>(method: string, payload: Record<string, unknown>, opts: { projectId: string }) => Promise<T>;
+        callWorker: <T>(
+          method: string,
+          payload: Record<string, unknown>,
+          opts: { projectId: string },
+        ) => Promise<T>;
         getLiveEditorTabs: () => {
           state: { tabs: ReadonlyArray<{ path: string; isDirty: boolean; mtimeMs?: number }> };
           markLoaded: (
@@ -36,7 +40,7 @@ test('syncCleanOpenTabsAfterAstReplace fetches fs.stat mtimeMs alongside fs.read
   await syncFn!({
     changedPaths: ['src/extension-json.mts', 'src/dirty.mts'],
     projectId: 'proj-1',
-    callWorker: async <T,>(method: string, payload: Record<string, unknown>) => {
+    callWorker: async <T>(method: string, payload: Record<string, unknown>) => {
       const p = String(payload.path ?? '');
       workerCalls.push({ method, path: p });
       if (method === 'fs.stat') {
@@ -61,10 +65,10 @@ test('syncCleanOpenTabsAfterAstReplace fetches fs.stat mtimeMs alongside fs.read
   });
 
   // Clean tab must call BOTH fs.stat and fs.readFile; dirty tab must be untouched
-  assert.deepEqual(
-    workerCalls.map((c) => `${c.method}:${c.path}`).sort(),
-    ['fs.readFile:src/extension-json.mts', 'fs.stat:src/extension-json.mts'],
-  );
+  assert.deepEqual(workerCalls.map((c) => `${c.method}:${c.path}`).sort(), [
+    'fs.readFile:src/extension-json.mts',
+    'fs.stat:src/extension-json.mts',
+  ]);
   assert.equal(loadedCalls.length, 1);
   assert.equal(loadedCalls[0]?.path, 'src/extension-json.mts');
   assert.equal(loadedCalls[0]?.content, 'export const updated = true;\n');
@@ -84,7 +88,7 @@ test('syncCleanOpenTabsAfterAstReplace skips tab that turns dirty mid-flight and
   await runner.syncCleanOpenTabsAfterAstReplace({
     changedPaths: ['src/raced.ts', 'src/stat-fail.ts'],
     projectId: 'proj-1',
-    callWorker: async <T,>(method: string, payload: Record<string, unknown>) => {
+    callWorker: async <T>(method: string, payload: Record<string, unknown>) => {
       const p = String(payload.path ?? '');
       if (p === 'src/raced.ts' && method === 'fs.readFile') {
         dirtyNow = true;
@@ -116,7 +120,8 @@ test('syncCleanOpenTabsAfterAstReplace skips tab that turns dirty mid-flight and
 });
 
 test('syncTextareaHeight clamps height to MAX_SEARCH_TEXTAREA_HEIGHT without ReferenceError', async () => {
-  const { MAX_SEARCH_TEXTAREA_HEIGHT, syncTextareaHeight } = await import('./SearchInputControls.js');
+  const { MAX_SEARCH_TEXTAREA_HEIGHT, syncTextareaHeight } =
+    await import('./SearchInputControls.js');
   assert.equal(MAX_SEARCH_TEXTAREA_HEIGHT, 96);
   const fakeEl = { style: { height: '' }, scrollHeight: 180 } as unknown as HTMLTextAreaElement;
   syncTextareaHeight(fakeEl);
