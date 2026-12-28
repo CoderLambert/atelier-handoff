@@ -1,7 +1,7 @@
 /**
  * @file 检查项目架构规则、共享动作注册完整性与源码边界。
- * @implementation 全量扫描 .claude/rules/*.md 校验规则引用、路径范围与源码扩展名，校验 shared/actions 与 shared/plugins 聚合、全 server/ 裸 fs.watch 及 server/http/** 直调 node:fs 禁令，并复用共享 SourceSnapshot 执行导入与数据库边界检查。
- * @updated 2026-12-28T03:25:00+08:00
+ * @implementation 全量扫描 .claude/rules/*.md 校验规则引用、路径范围与源码扩展名，校验 shared/actions 与 shared/plugins 聚合，并复用共享 SourceSnapshot 执行导入与数据库边界检查（原成熟平台正则守卫已迁至 scripts/checks/ast-rules/repo-rules/）。
+ * @updated 2026-12-28T04:22:00-06:00
  */
 import assert from 'node:assert/strict';
 import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -375,115 +375,6 @@ export async function checkRuleFiles(
   return { checkedCount: entries.length, errors };
 }
 
-export async function checkMaturePlatformGuardrails(
-  root: string,
-  snapshotOverride?: SourceSnapshot,
-): Promise<string[]> {
-  const snapshot = snapshotOverride ?? createSourceSnapshot(root);
-  const errors: string[] = [];
-
-  const scanDir = async (
-    relDir: string,
-    matcher: (fileRel: string, content: string) => void,
-  ): Promise<void> => {
-    const files = await snapshot.listFiles(
-      [relDir],
-      (_rel, name) =>
-        /\.(?:ts|tsx|mts)$/.test(name) && !/\.(?:test|spec)\.(?:ts|tsx|mts)$/.test(name),
-    );
-    for (const file of files) {
-      matcher(file.relPath, file.content);
-    }
-  };
-
-  // 1. Forbid deprecated Monaco deltaDecorations in production frontend source.
-  await scanDir('frontend/src', (fileRel, content) => {
-    if (/\bdeltaDecorations\s*\(/.test(content) || /\.deltaDecorations\b/.test(content)) {
-      errors.push(
-        `${fileRel}: deprecated Monaco API "deltaDecorations" is forbidden; use editor.createDecorationsCollection().`,
-      );
-    }
-  });
-
-  // 2. Forbid raw node:fs / fs / node:fs/promises watch() across entire server/ (must use chokidar),
-  // 2b. Forbid direct node:fs imports in server/http/**,
-  // 4. Forbid bare createWriteStream() in server/infra/archives/.
-  const serverFiles = await snapshot.listFiles(
-    ['server'],
-    (_rel, name) =>
-      /\.(?:ts|tsx|mts)$/.test(name) && !/\.(?:test|spec)\.(?:ts|tsx|mts)$/.test(name),
-  );
-  for (const { relPath: fileRel, content } of serverFiles) {
-    const hasNamedFsWatch =
-      /import\s*\{[^}]*\bwatch\b[^}]*\}\s*from\s*['"](?:node:)?fs(?:\/promises)?['"]/.test(content);
-    const nsMatches = content.matchAll(
-      /import\s+(?:\*\s+as\s+)?(\w+)\s+from\s*['"](?:node:)?fs(?:\/promises)?['"]/g,
-    );
-    let hasNamespaceFsWatch = false;
-    for (const match of nsMatches) {
-      if (match[1] && new RegExp(`\\b${match[1]}\\.watch\\s*\\(`).test(content)) {
-        hasNamespaceFsWatch = true;
-        break;
-      }
-    }
-    if (hasNamedFsWatch || hasNamespaceFsWatch) {
-      errors.push(
-        `${fileRel}: raw node:fs watch() is forbidden in server/; use chokidar for atomic-save safe file watching.`,
-      );
-    }
-
-    if (fileRel.startsWith('server/http/')) {
-      const stripped = content.replace(/\/\*[\s\S]*?\*\//gu, '').replace(/\/\/.*$/gmu, '');
-      if (
-        /(?:import|from)\s*['"](?:node:)?fs(?:\/promises)?['"]|\b(?:import|require)\s*\(\s*['"](?:node:)?fs(?:\/promises)?['"]\s*\)/u.test(
-          stripped,
-        )
-      ) {
-        errors.push(
-          `${fileRel}: direct node:fs import is forbidden in server/http/**; route filesystem access through server/infra/platform/fs-safe.ts.`,
-        );
-      }
-    }
-
-    if (fileRel.startsWith('server/infra/archives/')) {
-      const stripped = content.replace(/\/\*[\s\S]*?\*\//gu, '').replace(/\/\/.*$/gmu, '');
-      if (/(?<![.\w$])createWriteStream\s*\(/u.test(stripped)) {
-        errors.push(
-          `${fileRel}: bare createWriteStream() is forbidden in server/infra/archives/; open with O_NOFOLLOW and use handle.createWriteStream().`,
-        );
-      }
-    }
-  }
-
-  // 3. Forbid bare global fetch() in plugin worker sources (must use @atelier/plugin-sdk/worker-http for DNS-pinned SSRF protection).
-  const pluginsBase = resolve(root, 'examples/plugins');
-  try {
-    await access(pluginsBase);
-    const pluginEntries = await readdir(pluginsBase, { withFileTypes: true });
-    for (const pluginEntry of pluginEntries) {
-      if (!pluginEntry.isDirectory()) continue;
-      const workerSrcRel = `examples/plugins/${pluginEntry.name}/src/worker`;
-      try {
-        await access(resolve(root, workerSrcRel));
-      } catch {
-        continue;
-      }
-      await scanDir(workerSrcRel, (fileRel, content) => {
-        const stripped = content.replace(/\/\*[\s\S]*?\*\//gu, '').replace(/\/\/.*$/gmu, '');
-        if (/(?<![.\w$])fetch\s*\(/u.test(stripped)) {
-          errors.push(
-            `${fileRel}: bare fetch() is forbidden in plugin workers; use pinnedFetch, createSafeTransport, or safeWebhookPost from @atelier/plugin-sdk/worker-http.`,
-          );
-        }
-      });
-    }
-  } catch {
-    // examples/plugins may not exist in minimal self-test fixtures.
-  }
-
-  return errors;
-}
-
 export async function runArchitectureSelfTest(): Promise<void> {
   const tempRoot = await mkdtemp(join(tmpdir(), 'atelier-arch-selftest-'));
   try {
@@ -514,75 +405,6 @@ export async function runArchitectureSelfTest(): Promise<void> {
       `expected unlinked rule error, got ${JSON.stringify(ruleRes.errors)}`,
     );
 
-    await write('frontend/src/ok.ts', 'export {};\n');
-    await write('server/runtime/ok.ts', 'export {};\n');
-    await write(
-      'server/modules/demo/watcher.ts',
-      `import { watch } from 'node:fs';\nwatch('.');\n`,
-    );
-    await write(
-      'server/modules/demo/multi-import.ts',
-      `import fsPromises from 'node:fs/promises';\nimport fs from 'node:fs';\nvoid fsPromises;\nfs.watch('.');\n`,
-    );
-    await write(
-      'server/http/demo/route.ts',
-      `import * as fs from 'node:fs/promises';\nfs.watch('.');\n`,
-    );
-    await write(
-      'server/http/demo/direct-fs.ts',
-      `import { realpath } from 'node:fs/promises';\nexport const p = realpath('.');\n`,
-    );
-    await write(
-      'server/http/demo/comment-only.ts',
-      `// Route through fs-safe instead of importing from 'node:fs/promises'\nexport const ok = true;\n`,
-    );
-    const guardErrors = await checkMaturePlatformGuardrails(tempRoot);
-    assert.ok(
-      guardErrors.some((e) => e.includes('server/modules/demo/watcher.ts')),
-      `expected server/modules fs.watch error, got ${JSON.stringify(guardErrors)}`,
-    );
-    assert.ok(
-      guardErrors.some((e) => e.includes('server/http/demo/route.ts')),
-      `expected server/http fs.watch error, got ${JSON.stringify(guardErrors)}`,
-    );
-    assert.ok(
-      guardErrors.some(
-        (e) =>
-          e.includes('server/http/demo/direct-fs.ts') &&
-          e.includes('direct node:fs import is forbidden'),
-      ),
-      `expected server/http direct node:fs error, got ${JSON.stringify(guardErrors)}`,
-    );
-    assert.ok(
-      !guardErrors.some((e) => e.includes('server/http/demo/comment-only.ts')),
-      `expected comment-only server/http file to pass, got ${JSON.stringify(guardErrors)}`,
-    );
-    assert.ok(
-      guardErrors.some((e) => e.includes('server/modules/demo/multi-import.ts')),
-      `expected multi-import fs.watch error, got ${JSON.stringify(guardErrors)}`,
-    );
-    await write(
-      'examples/plugins/demo-plugin/src/worker/index.ts',
-      `export async function ping() { return await fetch('https://example.com'); }
-`,
-    );
-    await write(
-      'server/infra/archives/unsafe-extract.ts',
-      `import { createWriteStream } from 'node:fs';
-export const out = createWriteStream('/tmp/x');
-`,
-    );
-    const extendedGuardErrors = await checkMaturePlatformGuardrails(tempRoot);
-    assert.ok(
-      extendedGuardErrors.some((e) =>
-        e.includes('examples/plugins/demo-plugin/src/worker/index.ts'),
-      ),
-      `expected plugin worker bare fetch error, got ${JSON.stringify(extendedGuardErrors)}`,
-    );
-    assert.ok(
-      extendedGuardErrors.some((e) => e.includes('server/infra/archives/unsafe-extract.ts')),
-      `expected archive bare createWriteStream error, got ${JSON.stringify(extendedGuardErrors)}`,
-    );
     console.log('Architecture self-test passed.');
   } finally {
     await rm(tempRoot, { recursive: true, force: true });
@@ -630,14 +452,13 @@ export async function runArchitectureCheck(
     }>,
   ]);
 
-  const [importErrors, dbErrors, actionErrors, pluginErrors, guardrailErrors] = await Promise.all([
+  const [importErrors, dbErrors, actionErrors, pluginErrors] = await Promise.all([
     checkImportBoundaries(root, snapshot),
     checkDatabaseBoundaries(root, snapshot),
     checkWorkbenchActions(root, actionsMod.allWorkbenchActions, catalogsMod.catalogs),
     checkWorkbenchPlugins(root, undefined, actionsMod.allWorkbenchActions, catalogsMod.catalogs),
-    checkMaturePlatformGuardrails(root, snapshot),
   ]);
-  errors.push(...importErrors, ...dbErrors, ...actionErrors, ...pluginErrors, ...guardrailErrors);
+  errors.push(...importErrors, ...dbErrors, ...actionErrors, ...pluginErrors);
 
   return {
     errors,

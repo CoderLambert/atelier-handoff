@@ -1,0 +1,8 @@
+id: repo-no-bare-create-write-stream-archives
+valid:
+  - 'const stream = handle.createWriteStream();'
+  - "// createWriteStream('/tmp/out');"
+  - 'const name = "createWriteStream()";'
+invalid:
+  - "const out = createWriteStream('/tmp/x');"
+  - 'export function openOut(p: string) { return createWriteStream(p, { flags: "w" }); }'

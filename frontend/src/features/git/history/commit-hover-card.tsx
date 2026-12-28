@@ -1,7 +1,7 @@
 /**
  * @file 展示提交历史行的悬停元数据卡片。
  * @implementation 经由 Portal 挂载以防截断，按提交 Hash 缓存变更统计并展示完整标题、正文摘要、时间和完整 Hash。
- * @updated 2026-11-25T03:25:00+08:00
+ * @updated 2026-12-28T04:22:00-06:00
  */
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -70,7 +70,9 @@ export function GitCommitHoverCard({ commit, rect, cwd, dateFormat }: GitCommitH
       await navigator.clipboard.writeText(commit.oid);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-    } catch {}
+    } catch {
+      /* Clipboard API may be unavailable or denied; skip copied indicator */
+    }
   };
 
   // 坐标计算：优先渲染于悬停行下方，若靠近屏幕底部则翻转至上方

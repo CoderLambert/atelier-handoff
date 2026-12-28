@@ -1,0 +1,13 @@
+id: repo-no-http-direct-db-cp-import
+valid:
+  - "import { getSession } from '#server/modules/sessions/service.js';"
+  - "const label = 'node:child_process';"
+  - "// import { db } from '#server/db/client.js';"
+invalid:
+  - "import { db } from '#server/db/client.js';"
+  - 'import { schema } from "server/db/schema.js";'
+  - "import { db } from '../../db/client.js';"
+  - "import { spawn } from 'node:child_process';"
+  - 'import { execFile } from "child_process";'
+  - "const cp = await import('node:child_process');"
+  - "const db = require('#server/db/client.js');"

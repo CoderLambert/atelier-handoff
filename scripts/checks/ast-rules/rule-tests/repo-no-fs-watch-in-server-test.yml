@@ -1,0 +1,27 @@
+id: repo-no-fs-watch-in-server
+valid:
+  - |
+    import chokidar from 'chokidar';
+    chokidar.watch('.');
+  - |
+    import { readFile } from 'node:fs/promises';
+    void readFile('a.txt');
+  - |
+    // import { watch } from 'node:fs';
+    const msg = "fs.watch('.')";
+invalid:
+  - |
+    import { watch } from 'node:fs';
+    watch('.');
+  - |
+    import { watch as watchDir } from "node:fs/promises";
+    watchDir('.');
+  - |
+    import * as fs from 'node:fs';
+    fs.watch('.');
+  - |
+    import fs from 'node:fs';
+    fs.watch('.');
+  - |
+    import fsPromises from "fs/promises";
+    fsPromises.watch('.');

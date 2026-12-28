@@ -1,0 +1,48 @@
+id: repo-no-fs-watch-in-server
+language: typescript
+severity: error
+message: Raw node:fs watch() is forbidden in server/; use chokidar for atomic-save safe file watching.
+files:
+  - 'server/**/*.ts'
+  - 'server/**/*.mts'
+ignores:
+  - '**/*.test.*'
+  - '**/*.spec.*'
+rule:
+  any:
+    - kind: import_specifier
+      has:
+        field: name
+        regex: '^watch$'
+      inside:
+        stopBy: end
+        kind: import_statement
+        has:
+          field: source
+          has:
+            kind: string_fragment
+            regex: '^(?:node:)?fs(?:/promises)?$'
+    - pattern: $NS.watch($$$A)
+      inside:
+        stopBy: end
+        kind: program
+        has:
+          kind: import_statement
+          all:
+            - has:
+                field: source
+                has:
+                  kind: string_fragment
+                  regex: '^(?:node:)?fs(?:/promises)?$'
+            - any:
+                - has:
+                    stopBy: end
+                    kind: namespace_import
+                    has:
+                      kind: identifier
+                      pattern: $NS
+                - has:
+                    kind: import_clause
+                    has:
+                      kind: identifier
+                      pattern: $NS
