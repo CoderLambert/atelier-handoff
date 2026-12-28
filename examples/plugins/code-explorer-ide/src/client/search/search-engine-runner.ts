@@ -133,7 +133,11 @@ export async function syncCleanOpenTabsAfterAstReplace(params: {
     readonly markLoaded: (
       path: string,
       content: string,
-      options?: { readonly mtimeMs?: number; readonly fileSize?: number; readonly forceReload?: boolean },
+      options?: {
+        readonly mtimeMs?: number;
+        readonly fileSize?: number;
+        readonly forceReload?: boolean;
+      },
     ) => void;
   };
 }): Promise<void> {

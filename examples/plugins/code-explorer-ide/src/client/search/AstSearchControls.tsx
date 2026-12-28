@@ -6,14 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { AstSearchLanguage } from '@atelier/plugin-sdk';
-import {
-  Check,
-  ChevronDown,
-  LayoutTemplate,
-  Network,
-  ShieldPlus,
-  TextSearch,
-} from 'lucide-react';
+import { Check, ChevronDown, LayoutTemplate, Network, ShieldPlus, TextSearch } from 'lucide-react';
 import { usePluginI18n } from '../i18n';
 import type { SearchEngineMode } from '../types';
 import {
@@ -113,11 +106,15 @@ export function AstLanguagePicker({ language, isAuto, onChange }: AstLanguagePic
     if (!el || typeof window === 'undefined') return;
     const rect = el.getBoundingClientRect();
     setPos(
-      computePopoverPosition(rect, { width: window.innerWidth, height: window.innerHeight }, {
-        minWidth: 236,
-        preferredHeight: 280,
-        align: 'left',
-      }),
+      computePopoverPosition(
+        rect,
+        { width: window.innerWidth, height: window.innerHeight },
+        {
+          minWidth: 236,
+          preferredHeight: 280,
+          align: 'left',
+        },
+      ),
     );
   }, []);
 
@@ -301,11 +298,15 @@ export function AstTemplatesPopoverButton({
     if (!el || typeof window === 'undefined') return;
     const rect = el.getBoundingClientRect();
     setPos(
-      computePopoverPosition(rect, { width: window.innerWidth, height: window.innerHeight }, {
-        minWidth: 244,
-        preferredHeight: 240,
-        align: 'right',
-      }),
+      computePopoverPosition(
+        rect,
+        { width: window.innerWidth, height: window.innerHeight },
+        {
+          minWidth: 244,
+          preferredHeight: 240,
+          align: 'right',
+        },
+      ),
     );
   }, []);
 
@@ -470,11 +471,7 @@ export function AstRegexMisuseHint({ onSwitchToRegex }: AstRegexMisuseHintProps)
   return (
     <div className="ce-ast-inline-hint" role="status">
       <span className="ce-ast-inline-hint-text">{t('search.astRegexHint')}</span>
-      <button
-        type="button"
-        className="ce-ast-preset-chip"
-        onClick={onSwitchToRegex}
-      >
+      <button type="button" className="ce-ast-preset-chip" onClick={onSwitchToRegex}>
         {t('search.astSwitchToRegex')}
       </button>
     </div>

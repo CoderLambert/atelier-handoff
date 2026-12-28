@@ -1,7 +1,7 @@
 /**
  * @file 检查项目架构规则、共享动作注册完整性与源码边界。
  * @implementation 全量扫描 .claude/rules/*.md 校验规则引用、路径范围与源码扩展名，校验 shared/actions 与 shared/plugins 聚合，并复用共享 SourceSnapshot 执行导入与数据库边界检查（原成熟平台正则守卫已迁至 scripts/checks/ast-rules/repo-rules/）。
- * @updated 2026-12-28T04:22:00-06:00
+ * @updated 2026-12-28T03:36:00-08:00
  */
 import assert from 'node:assert/strict';
 import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -437,6 +437,13 @@ export async function runArchitectureCheck(
   const dirLists = await Promise.all(sourceDirs.map((dir) => snapshot.walkDir(dir)));
   for (const entries of dirLists) {
     for (const entry of entries) {
+      if (
+        entry.relPath.startsWith('server/assets/builtin-skills/') &&
+        entry.name.endsWith('.mjs')
+      ) {
+        // Built-in Agent skill scripts are standalone zero-dependency Node ESM assets executed directly without tsx.
+        continue;
+      }
       if (/\.[cm]?jsx?$/.test(entry.name)) {
         errors.push(`Use TypeScript source for ${entry.relPath}`);
       }

@@ -232,7 +232,8 @@ export const ZH_CORE_MESSAGES = {
   'search.astLangGroupSingle': '单语言',
   'search.astTemplatesMenuTitle': '快捷 AST 模板',
   'search.astEmptyTemplatesTitle': '从常用 AST 结构模板开始',
-  'search.astEmptyTemplatesSub': '支持 $VAR（单节点）与 $$$ARGS（多参数），自动忽略空格与注释差异。',
+  'search.astEmptyTemplatesSub':
+    '支持 $VAR（单节点）与 $$$ARGS（多参数），自动忽略空格与注释差异。',
   'search.clearQuery': '清空输入',
   'search.rerunSearch': '重新搜索 (Enter)',
   'search.astPlaceholder': '输入 AST 模式，例如 console.debug($$$ARGS)',

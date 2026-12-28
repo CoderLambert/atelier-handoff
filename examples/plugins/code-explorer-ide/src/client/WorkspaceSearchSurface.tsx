@@ -34,7 +34,12 @@ import {
 } from './search/ast-search-helpers';
 import { runEngineReplace, runEngineSearch } from './search/search-engine-runner';
 import { ReplaceAllConfirmBanner, type PendingReplaceAll } from './search/ReplaceAllConfirmBanner';
-import { ClearableCodeInput, SearchFilterDrawer, syncTextareaHeight, TextSearchFlags } from './search/SearchInputControls';
+import {
+  ClearableCodeInput,
+  SearchFilterDrawer,
+  syncTextareaHeight,
+  TextSearchFlags,
+} from './search/SearchInputControls';
 import { SearchResultsTree } from './search/SearchResultsTree';
 import { basename, PLUGIN_ID, type CodeExplorerActions, type SearchMatch } from './types';
 
@@ -44,7 +49,6 @@ export interface WorkspaceSearchSurfaceProps {
   readonly actions: CodeExplorerActions;
   readonly variant?: 'sidebar' | 'surface';
 }
-
 
 export function WorkspaceSearchSurface({
   projectId,
@@ -73,7 +77,6 @@ export function WorkspaceSearchSurface({
     result,
     error,
   } = searchPanel.state;
-
   const isAstEngine = engine === 'ast';
   const [loading, setLoading] = useState(false);
   const [replacing, setReplacing] = useState(false);
@@ -81,7 +84,6 @@ export function WorkspaceSearchSurface({
   const [replaceSummary, setReplaceSummary] = useState('');
   const [activeMatchIndex, setActiveMatchIndex] = useState(-1);
   const [astRuleModalOpen, setAstRuleModalOpen] = useState(false);
-
   const searchGenRef = useRef(0);
   const astAbortRef = useRef<AbortController | null>(null);
   const lastEngineRef = useRef(engine);
@@ -93,7 +95,6 @@ export function WorkspaceSearchSurface({
   const confirmCancelRef = useRef<HTMLButtonElement | null>(null);
   const editorTabsRef = useRef(editorTabs);
   editorTabsRef.current = editorTabs;
-
   useEffect(() => {
     searchGenRef.current += 1;
     astAbortRef.current?.abort();
@@ -107,7 +108,6 @@ export function WorkspaceSearchSurface({
       astAbortRef.current?.abort();
     };
   }, [projectId]);
-
   const activeEditorPath = editorTabs.state.activePath;
   useEffect(() => {
     if (!astLanguageAuto || !activeEditorPath) return;
@@ -116,7 +116,6 @@ export function WorkspaceSearchSurface({
       searchPanel.setAstLanguage(inferred, true);
     }
   }, [activeEditorPath, astLanguage, astLanguageAuto, searchPanel]);
-
   const dirtyTabSet = useMemo(() => {
     const set = new Set<string>();
     for (const tab of editorTabs.state.tabs) {
@@ -124,22 +123,21 @@ export function WorkspaceSearchSurface({
     }
     return set;
   }, [editorTabs.state.tabs]);
-
   const isResultStale = Boolean(
     result &&
-      executedParams &&
-      ((executedParams.engine ?? 'text') !== engine ||
-        executedParams.query !== query.trim() ||
-        executedParams.includePattern !== includePattern.trim() ||
-        executedParams.excludePattern !== excludePattern.trim() ||
-        (isAstEngine
-          ? executedParams.astLanguage !== astLanguage ||
-            (showReplace &&
-              ((executedParams.astReplaceQuery ?? '') !== (astDeleteMatch ? '' : replaceQuery) ||
-                Boolean(executedParams.astDeleteMatch) !== astDeleteMatch))
-          : executedParams.caseSensitive !== caseSensitive ||
-            executedParams.wholeWord !== wholeWord ||
-            executedParams.useRegex !== useRegex)),
+    executedParams &&
+    ((executedParams.engine ?? 'text') !== engine ||
+      executedParams.query !== query.trim() ||
+      executedParams.includePattern !== includePattern.trim() ||
+      executedParams.excludePattern !== excludePattern.trim() ||
+      (isAstEngine
+        ? executedParams.astLanguage !== astLanguage ||
+          (showReplace &&
+            ((executedParams.astReplaceQuery ?? '') !== (astDeleteMatch ? '' : replaceQuery) ||
+              Boolean(executedParams.astDeleteMatch) !== astDeleteMatch))
+        : executedParams.caseSensitive !== caseSensitive ||
+          executedParams.wholeWord !== wholeWord ||
+          executedParams.useRegex !== useRegex)),
   );
 
   useEffect(() => {
@@ -536,7 +534,10 @@ export function WorkspaceSearchSurface({
     void executeSearch(preset.pattern, { replace: preset.replace, deleteMatch: false });
   };
 
-  const handleSwitchEngine = (nextEngine: 'text' | 'ast', opts?: { carryQuery?: string; enableRegex?: boolean }) => {
+  const handleSwitchEngine = (
+    nextEngine: 'text' | 'ast',
+    opts?: { carryQuery?: string; enableRegex?: boolean },
+  ) => {
     astAbortRef.current?.abort();
     setPendingReplaceAll(null);
     setReplaceSummary('');
@@ -655,7 +656,9 @@ export function WorkspaceSearchSurface({
 
         {showRegexMisuseHint && (
           <AstRegexMisuseHint
-            onSwitchToRegex={() => handleSwitchEngine('text', { carryQuery: query, enableRegex: true })}
+            onSwitchToRegex={() =>
+              handleSwitchEngine('text', { carryQuery: query, enableRegex: true })
+            }
           />
         )}
 
@@ -704,11 +707,7 @@ export function WorkspaceSearchSurface({
               aria-label={loading ? t('search.searching') : t('search.rerunSearch')}
               title={loading ? t('search.searching') : t('search.rerunSearch')}
             >
-              <RefreshCw
-                size={13}
-                className={loading ? 'ce-spin' : undefined}
-                aria-hidden="true"
-              />
+              <RefreshCw size={13} className={loading ? 'ce-spin' : undefined} aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -778,26 +777,26 @@ export function WorkspaceSearchSurface({
         <AstEmptyPresetsView language={astLanguage} onApplyPreset={handleApplyAstPreset} />
       ) : (
         <SearchResultsTree
-        resultsRef={resultsRef}
-        grouped={grouped}
-        dirtyTabSet={dirtyTabSet}
-        flatMatchIndexByKey={flatMatchIndexByKey}
-        activeMatchIndex={activeMatchIndex}
-        showReplace={showReplace}
-        replaceQuery={replaceQuery}
-        caseSensitive={caseSensitive}
-        isAstEngine={isAstEngine}
-        replacing={replacing}
-        isResultStale={isResultStale}
-        onKeyDown={(e) => handleSearchKeyDown(e, false)}
-        onHoverMatch={setActiveMatchIndex}
-        onOpenMatch={(m, flatIdx) => {
-          if (flatIdx >= 0) setActiveMatchIndex(flatIdx);
-          actions.openFileSurface(m.path, m.line, m.column, projectId);
-        }}
-        onReplaceFile={handleReplaceSingleFile}
-        onReplaceMatch={handleReplaceSingleMatch}
-      />
+          resultsRef={resultsRef}
+          grouped={grouped}
+          dirtyTabSet={dirtyTabSet}
+          flatMatchIndexByKey={flatMatchIndexByKey}
+          activeMatchIndex={activeMatchIndex}
+          showReplace={showReplace}
+          replaceQuery={replaceQuery}
+          caseSensitive={caseSensitive}
+          isAstEngine={isAstEngine}
+          replacing={replacing}
+          isResultStale={isResultStale}
+          onKeyDown={(e) => handleSearchKeyDown(e, false)}
+          onHoverMatch={setActiveMatchIndex}
+          onOpenMatch={(m, flatIdx) => {
+            if (flatIdx >= 0) setActiveMatchIndex(flatIdx);
+            actions.openFileSurface(m.path, m.line, m.column, projectId);
+          }}
+          onReplaceFile={handleReplaceSingleFile}
+          onReplaceMatch={handleReplaceSingleMatch}
+        />
       )}
 
       {astRuleModalOpen && (
