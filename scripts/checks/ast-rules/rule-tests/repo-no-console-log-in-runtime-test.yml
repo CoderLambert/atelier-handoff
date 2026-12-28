@@ -1,0 +1,9 @@
+id: repo-no-console-log-in-runtime
+valid:
+  - 'console.warn("degraded");'
+  - 'console.error("failed");'
+  - '// console.log("debug");'
+  - 'const snippet = "console.log($1)";'
+invalid:
+  - 'console.log("hello");'
+  - 'function start() { console.log("booting", 1); }'

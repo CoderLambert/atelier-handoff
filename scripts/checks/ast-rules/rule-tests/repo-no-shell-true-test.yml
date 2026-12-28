@@ -1,0 +1,12 @@
+id: repo-no-shell-true
+valid:
+  - 'spawn("git", ["status"], { shell: false });'
+  - 'spawn("git", ["status"], { cwd: dir });'
+  - 'const config = { shell: true };'
+  - 'openTerminal({ shell: true });'
+invalid:
+  - 'spawn("git", ["status"], { shell: true });'
+  - 'cp.spawnSync("ls", [], { shell: true });'
+  - 'execFile("cmd", ["/c", "dir"], { cwd: dir, shell: true });'
+  - 'childProcess.execFileSync("cmd", [], { shell: true });'
+  - 'fork("./worker.js", [], { shell: true });'

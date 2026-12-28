@@ -1,0 +1,32 @@
+id: repo-no-shared-node-server-import
+language: typescript
+severity: error
+message: shared/** must remain runtime-agnostic; do not import node:, server, desktop, or electron modules.
+files:
+  - 'shared/**/*.ts'
+  - 'shared/**/*.mts'
+ignores:
+  - '**/*.test.*'
+  - '**/*.spec.*'
+rule:
+  kind: string_fragment
+  regex: '^node:|^#?(?:server|desktop)(?:/|$)|^electron$'
+  inside:
+    kind: string
+    any:
+      - inside:
+          field: source
+          any:
+            - kind: import_statement
+            - kind: export_statement
+      - inside:
+          kind: arguments
+          inside:
+            kind: call_expression
+            has:
+              field: function
+              any:
+                - kind: import
+                - kind: identifier
+                  regex: '^require$'
+                - pattern: require.resolve

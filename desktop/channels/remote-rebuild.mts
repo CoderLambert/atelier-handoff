@@ -1,7 +1,7 @@
 /**
  * @file 支持从 Telegram 私聊远程拉取代码、编译并重启桌面应用。
  * @implementation 串行防重入执行 git pull 与构建命令，开发模式直接重启 Electron，打包模式委托 desktop:update-local。
- * @updated 2026-12-25T09:14:00-08:00
+ * @updated 2026-12-28T04:50:00-06:00
  */
 import { spawn } from 'node:child_process';
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
@@ -61,6 +61,7 @@ export const defaultCommandRunner: CommandRunner = (command, args, { cwd, timeou
       cwd,
       env: process.env,
       stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
     });
     let output = '';
     const append = (chunk: Buffer) => {

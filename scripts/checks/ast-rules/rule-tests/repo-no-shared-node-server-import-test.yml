@@ -1,0 +1,14 @@
+id: repo-no-shared-node-server-import
+valid:
+  - "import { z } from 'zod';"
+  - "import type { Foo } from './types.js';"
+  - "const hint = 'node:fs';"
+  - "// import fs from 'node:fs';"
+invalid:
+  - "import { join } from 'node:path';"
+  - "import { app } from 'electron';"
+  - "import { store } from '#server/store.js';"
+  - 'import { win } from "desktop/main.mts";'
+  - "export { x } from 'server/app.js';"
+  - "const m = await import('node:crypto');"
+  - "const cp = require('node:child_process');"

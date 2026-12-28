@@ -1,11 +1,12 @@
 /**
  * @file 验证 SQLite 迁移 0034、AST 规则本地偏好仓储、Before/After 造规则预览（含 Blast Radius 预警）与 REST 路由。
  * @implementation 使用隔离临时目录、内存/文件 SQLite 与内置 ast-grep 二进制覆盖幂等迁移、CRUD 隔离、无副作用预览与参数校验。
- * @updated 2026-12-27T13:18:00-08:00
+ * @updated 2026-12-28T03:12:00-08:00
  */
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { EventEmitter } from 'node:events';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -25,7 +26,7 @@ import {
   parseAstRuleYamlDocuments,
   previewAstRule,
 } from '../server/modules/ast-rules/index.js';
-import { createAstRulesRoutes } from '../server/http/ast-rules/routes.js';
+import { createAstRulesRoutes, withAbortSignal } from '../server/http/ast-rules/routes.js';
 import { sendRequestError } from '../server/http/response.js';
 
 async function withTempDir(work: (dir: string) => Promise<void>): Promise<void> {
@@ -412,4 +413,68 @@ test('AST rules HTTP routes handle preferences CRUD, invalid ruleId 400, and pre
       store.db.close();
     }
   });
+});
+
+test('withAbortSignal aborts on premature client close and always cleans up close listener', async () => {
+  class FakeResponse extends EventEmitter {
+    writableEnded = false;
+    destroyed = false;
+  }
+
+  // 1. Normal completion removes close listener without aborting
+  const okRes = new FakeResponse();
+  let observedSignal: AbortSignal | undefined;
+  const val = await withAbortSignal(okRes, async (signal) => {
+    observedSignal = signal;
+    assert.equal(okRes.listenerCount('close'), 1);
+    assert.equal(signal.aborted, false);
+    return 'done';
+  });
+  assert.equal(val, 'done');
+  assert.equal(observedSignal?.aborted, false);
+  assert.equal(okRes.listenerCount('close'), 0);
+
+  // 2. Thrown error still cleans up close listener
+  const errRes = new FakeResponse();
+  await assert.rejects(
+    () =>
+      withAbortSignal(errRes, async () => {
+        assert.equal(errRes.listenerCount('close'), 1);
+        throw new Error('boom');
+      }),
+    /boom/u,
+  );
+  assert.equal(errRes.listenerCount('close'), 0);
+
+  // 3. Premature close (writableEnded === false) aborts signal and cleans up listener
+  const abortRes = new FakeResponse();
+  let abortedDuringRun = false;
+  await withAbortSignal(abortRes, async (signal) => {
+    abortRes.emit('close');
+    abortedDuringRun = signal.aborted;
+  });
+  assert.equal(abortedDuringRun, true);
+  assert.equal(abortRes.listenerCount('close'), 0);
+
+  // 4. Close after writableEnded === true does NOT abort signal
+  const endedRes = new FakeResponse();
+  let abortedAfterEnd = false;
+  await withAbortSignal(endedRes, async (signal) => {
+    endedRes.writableEnded = true;
+    endedRes.emit('close');
+    abortedAfterEnd = signal.aborted;
+  });
+  assert.equal(abortedAfterEnd, false);
+  assert.equal(endedRes.listenerCount('close'), 0);
+
+  // 5. Already-destroyed response before entry immediately aborts and attaches no listener
+  const destroyedRes = new FakeResponse();
+  destroyedRes.destroyed = true;
+  let abortedImmediately = false;
+  await withAbortSignal(destroyedRes, async (signal) => {
+    abortedImmediately = signal.aborted;
+    assert.equal(destroyedRes.listenerCount('close'), 0);
+  });
+  assert.equal(abortedImmediately, true);
+  assert.equal(destroyedRes.listenerCount('close'), 0);
 });

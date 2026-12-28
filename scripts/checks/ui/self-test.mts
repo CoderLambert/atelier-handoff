@@ -1,17 +1,15 @@
 /**
  * @file 提供 UI 静态检查器的自测套件。
- * @implementation 断言 TSX 控件/颜色/字号/button type、CSS 焦点环/旧令牌/滚动条、隐藏 file 输入判定以及双向棘轮和插件棘轮规则。
- * @updated 2026-12-27T04:05:00-06:00
+ * @implementation 断言 TSX 控件/颜色/字号/button type、CSS 焦点环/旧令牌/滚动条、隐藏 file 输入判定以及插件行数、硬编码颜色与原生控件（checkbox/textarea）双向棘轮规则。
+ * @updated 2026-12-28T04:22:00-06:00
  */
 import assert from 'node:assert/strict';
 import { checkCss } from './css-checks.mjs';
 import { checkPluginControls, checkTsx } from './tsx-checks.mjs';
 import {
   checkPluginRatchet,
-  checkUiLegacyBudget,
   countHexColors,
   countLines,
-  createEmptyLegacyBudget,
   type PluginRatchetBudget,
 } from './types.mjs';
 
@@ -34,17 +32,17 @@ export function runUiSelfTest(): void {
     checkCss('.item:focus-visible { outline: 2px solid var(--ui-ring); }', 'feature.css')[0]?.rule,
     'focus-outline',
   );
-  // Raw controls: text, textarea, checkbox (ratcheted), radio (ratcheted), visible file (ratcheted)
+  // Raw controls in host: text, textarea, checkbox, radio, visible file are all direct hard errors
   const rawControlRes = checkTsx(
     `const a = <input type="text" />; const b = <textarea />; const c = <input type="checkbox" />;`,
     'features/demo.tsx',
   );
   assert.deepEqual(
-    rawControlRes.map(({ rule, legacyBucket }) => [rule, legacyBucket]),
+    rawControlRes.map(({ rule, detail }) => [rule, detail]),
     [
-      ['raw-control', undefined],
-      ['raw-control', undefined],
-      ['raw-control', 'rawCheckbox'],
+      ['raw-control', '<input type="text">'],
+      ['raw-control', '<textarea>'],
+      ['raw-control', '<input type="checkbox">'],
     ],
   );
   assert.equal(checkTsx(`const a = <input />;`, 'components/ui/input.tsx').length, 0);
@@ -54,12 +52,12 @@ export function runUiSelfTest(): void {
   // Radio input banned
   const radioRes = checkTsx(`const r = <input type="radio" name="a" />;`, 'features/demo.tsx');
   assert.equal(radioRes[0]?.rule, 'raw-control');
-  assert.equal(radioRes[0]?.legacyBucket, 'rawRadio');
+  assert.equal(radioRes[0]?.detail, '<input type="radio">');
 
   // File input: visible banned, hidden / sr-only / *-sr-only / display:none allowed
   const visibleFileRes = checkTsx(`const f = <input type="file" />;`, 'features/demo.tsx');
   assert.equal(visibleFileRes[0]?.rule, 'raw-control');
-  assert.equal(visibleFileRes[0]?.legacyBucket, 'rawFile');
+  assert.equal(visibleFileRes[0]?.detail, '<input type="file"> (visible; use hidden/sr-only)');
   assert.equal(
     checkTsx(
       `const a = <input type="file" hidden />;
@@ -74,7 +72,6 @@ export function runUiSelfTest(): void {
   // outline: none / 0 without vs with replacement focus ring
   const bareOutlineNone = checkCss('.btn:focus { outline: none; }', 'feature.css');
   assert.equal(bareOutlineNone[0]?.rule, 'focus-outline');
-  assert.equal(bareOutlineNone[0]?.legacyBucket, 'focusOutlineNone');
   const bareOutlineZero = checkCss('.btn:focus { outline: 0; }', 'feature.css');
   assert.equal(bareOutlineZero[0]?.rule, 'focus-outline');
   assert.equal(
@@ -99,38 +96,25 @@ export function runUiSelfTest(): void {
     0,
   );
 
-  // Plugin basic control checks
+  // Plugin control checks: select/radio/visible file are hard errors; checkbox/textarea are plugin-ratcheted
   const pluginViolations = checkPluginControls(
     `const a = <select><option>1</option></select>;
      const b = <input type="radio" name="x" />;
      const c = <input type="file" />;
-     const d = <input type="file" style={{ display: 'none' }} />;`,
+     const d = <input type="file" style={{ display: 'none' }} />;
+     const e = <input type="checkbox" />;
+     const f = <textarea />;`,
   );
   assert.deepEqual(
-    pluginViolations.map(({ detail, legacyBucket }) => [detail, legacyBucket]),
+    pluginViolations.map(({ detail, pluginRatchetBucket }) => [detail, pluginRatchetBucket]),
     [
-      ['<select>', 'pluginRawSelect'],
+      ['<select>', undefined],
       ['<input type="radio">', undefined],
       ['<input type="file"> (visible; use hidden/sr-only)', undefined],
+      ['<input type="checkbox">', 'rawCheckbox'],
+      ['<textarea>', 'rawTextarea'],
     ],
   );
-
-  // Only-shrink ratchet checks
-  const base = createEmptyLegacyBudget();
-  base.rawCheckbox['a.tsx'] = 2;
-  const grown = createEmptyLegacyBudget();
-  grown.rawCheckbox['a.tsx'] = 3;
-  assert.ok(
-    checkUiLegacyBudget(grown, base).some((e) => e.includes('rawCheckbox grew from 2 to 3')),
-  );
-  const shrunk = createEmptyLegacyBudget();
-  shrunk.rawCheckbox['a.tsx'] = 1;
-  assert.ok(
-    checkUiLegacyBudget(shrunk, base).some((e) => e.includes('rawCheckbox shrank from 2 to 1')),
-  );
-  const exact = createEmptyLegacyBudget();
-  exact.rawCheckbox['a.tsx'] = 2;
-  assert.deepEqual(checkUiLegacyBudget(exact, base), []);
 
   // Resting border/box-shadow must NOT suppress outline: none
   assert.equal(
@@ -190,20 +174,20 @@ export function runUiSelfTest(): void {
     'whitespace-delimited sr-only in template literal should exempt hidden file input',
   );
 
-  // Arbitrary pixel font sizes (ratcheted)
+  // Arbitrary pixel font sizes (hard error)
   const arbFontRes = checkTsx(
     `const a = <span className="text-[11px] sm:text-[12.5px] text-xs" />;`,
     'features/demo.tsx',
   );
   assert.deepEqual(
-    arbFontRes.map(({ rule, detail, legacyBucket }) => [rule, detail, legacyBucket]),
+    arbFontRes.map(({ rule, detail }) => [rule, detail]),
     [
-      ['raw-font-size', 'text-[11px]', 'arbitraryFontSize'],
-      ['raw-font-size', 'sm:text-[12.5px]', 'arbitraryFontSize'],
+      ['raw-font-size', 'text-[11px]'],
+      ['raw-font-size', 'sm:text-[12.5px]'],
     ],
   );
 
-  // Native <button> missing explicit type (ratcheted)
+  // Native <button> missing explicit type (hard error)
   const buttonTypeRes = checkTsx(
     `const a = <button onClick={fn}>Click</button>;
      const b = <button type="button" onClick={fn}>Ok</button>;
@@ -212,10 +196,11 @@ export function runUiSelfTest(): void {
     'features/demo.tsx',
   );
   assert.deepEqual(
-    buttonTypeRes.map(({ rule, legacyBucket }) => [rule, legacyBucket]),
-    [['button-type', 'buttonMissingType']],
+    buttonTypeRes.map(({ rule }) => rule),
+    ['button-type'],
   );
-  // Plugin line-limit & hex-color ratchet checks
+
+  // Plugin line-limit, hex-color, rawCheckbox & rawTextarea ratchet checks
   assert.equal(countLines('a\nb\nc\n'), 3);
   assert.equal(countLines('a\nb\nc'), 3);
   assert.equal(countLines(''), 0);
@@ -223,6 +208,8 @@ export function runUiSelfTest(): void {
   const pluginBase: PluginRatchetBudget = {
     largeFiles: { 'examples/plugins/demo/src/client/Big.tsx': 700 },
     hardcodedHexColors: { demo: 4 },
+    rawCheckbox: { 'examples/plugins/demo/src/client/Form.tsx': 2 },
+    rawTextarea: { 'examples/plugins/demo/src/client/Form.tsx': 1 },
   };
   assert.deepEqual(checkPluginRatchet(pluginBase, pluginBase), []);
   assert.ok(
@@ -233,25 +220,35 @@ export function runUiSelfTest(): void {
           'examples/plugins/demo/src/client/New.tsx': 605,
         },
         hardcodedHexColors: { demo: 5 },
+        rawCheckbox: { 'examples/plugins/demo/src/client/Form.tsx': 3 },
+        rawTextarea: { 'examples/plugins/demo/src/client/Form.tsx': 2 },
       },
       pluginBase,
-    ).length === 3,
-    'plugin ratchet must catch grown cap, new oversized file, and added hex color',
+    ).length === 5,
+    'plugin ratchet must catch grown cap, new oversized file, added hex color, checkbox, and textarea',
   );
   assert.ok(
     checkPluginRatchet(
       {
         largeFiles: { 'examples/plugins/demo/src/client/Big.tsx': 680 },
         hardcodedHexColors: { demo: 2 },
+        rawCheckbox: { 'examples/plugins/demo/src/client/Form.tsx': 1 },
+        rawTextarea: {},
       },
       pluginBase,
-    ).length === 2,
-    'plugin ratchet must prompt tightening when file shrinks >= 10 lines or hex count drops',
+    ).length === 4,
+    'plugin ratchet must prompt tightening when file shrinks >= 10 lines or hex/control counts drop',
   );
   assert.ok(
-    checkPluginRatchet({ largeFiles: {}, hardcodedHexColors: { demo: 4 } }, pluginBase).some((e) =>
-      e.includes('remove it from scripts/checks/plugin-ratchet.json'),
-    ),
+    checkPluginRatchet(
+      {
+        largeFiles: {},
+        hardcodedHexColors: { demo: 4 },
+        rawCheckbox: { 'examples/plugins/demo/src/client/Form.tsx': 2 },
+        rawTextarea: { 'examples/plugins/demo/src/client/Form.tsx': 1 },
+      },
+      pluginBase,
+    ).some((e) => e.includes('remove it from scripts/checks/plugin-ratchet.json')),
     'plugin ratchet must prompt removal when file drops <= 600 lines',
   );
   console.log('UI semantics self-test passed.');

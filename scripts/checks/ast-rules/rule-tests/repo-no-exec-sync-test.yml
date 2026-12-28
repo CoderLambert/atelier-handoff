@@ -1,0 +1,10 @@
+id: repo-no-exec-sync
+valid:
+  - "import { execFile } from 'node:child_process'; execFile('git', ['status']);"
+  - "// execSync('ls');"
+  - 'const msg = "execSync is forbidden";'
+invalid:
+  - "execSync('git status');"
+  - "cp.execSync('git status');"
+  - "import { execSync } from 'node:child_process';"
+  - 'import { execSync as runSync } from "child_process";'

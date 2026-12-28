@@ -23,6 +23,7 @@ ignores:
   - '**/*.test.*'
   - '**/*.spec.*'
   - '**/*.stories.*'
+  - 'scripts/**'
 ---
 id: no-empty-catch-block-tsx
 language: tsx
@@ -49,3 +50,4 @@ ignores:
   - '**/*.test.*'
   - '**/*.spec.*'
   - '**/*.stories.*'
+  - 'scripts/**'

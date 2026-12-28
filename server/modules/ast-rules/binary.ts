@@ -1,36 +1,13 @@
 /**
  * @file 单源解析内置 ast-grep 原生二进制路径，严禁回退至系统 PATH 或 /usr/bin/sg。
- * @implementation 依次探测打包运行态与开发仓根下的 @ast-grep/cli-<target>/ast-grep(.exe) 并校验常规文件与可执行权限，缺失时 fail-closed 抛 503 AppError。
- * @updated 2026-12-27T08:56:00-08:00
+ * @implementation 消费 shared/ast-rules/targets.ts 平台目标映射，依次探测打包运行态与开发仓根下的 @ast-grep/cli-<target>/ast-grep(.exe) 并校验常规文件与可执行权限，缺失时 fail-closed 抛 503 AppError。
+ * @updated 2026-12-28T04:47:00-06:00
  */
 import { accessSync, constants, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolveAstGrepPlatformTarget } from '#shared/ast-rules/targets.js';
 import { AppError } from '#shared/errors.js';
-
-interface PlatformBinarySpec {
-  readonly packageName: string;
-  readonly binaryName: string;
-}
-
-const PLATFORM_BINARY_SPECS: Readonly<Record<string, PlatformBinarySpec>> = {
-  'linux:x64': {
-    packageName: '@ast-grep/cli-linux-x64-gnu',
-    binaryName: 'ast-grep',
-  },
-  'win32:x64': {
-    packageName: '@ast-grep/cli-win32-x64-msvc',
-    binaryName: 'ast-grep.exe',
-  },
-  'darwin:arm64': {
-    packageName: '@ast-grep/cli-darwin-arm64',
-    binaryName: 'ast-grep',
-  },
-  'darwin:x64': {
-    packageName: '@ast-grep/cli-darwin-x64',
-    binaryName: 'ast-grep',
-  },
-};
 
 export interface ResolveAstGrepBinaryOptions {
   readonly packagedRuntimeRoot?: string;
@@ -65,7 +42,7 @@ function isRunnableBinary(candidate: string, platform: NodeJS.Platform): boolean
 export function resolveBundledAstGrepBinary(options: ResolveAstGrepBinaryOptions = {}): string {
   const platform = options.platform ?? process.platform;
   const arch = options.arch ?? process.arch;
-  const spec = PLATFORM_BINARY_SPECS[`${platform}:${arch}`];
+  const spec = resolveAstGrepPlatformTarget(platform, arch);
   if (!spec) {
     throw new AppError(
       'AST_RULES_BINARY_UNAVAILABLE',

@@ -1,0 +1,9 @@
+id: repo-no-empty-promise-catch-tsx
+valid:
+  - 'export function Panel() { void load().catch(() => { /* ignore cancelled */ }); return <div />; }'
+  - 'export function Panel() { void load().catch((err) => console.error(err)); return <div />; }'
+  - 'export function Panel() { void load().catch(() => null); return <div />; }'
+invalid:
+  - 'export function Panel() { void load().catch(() => {}); return <div />; }'
+  - 'export function Panel() { void load().catch((_err) => {}); return <div />; }'
+  - 'export function Panel() { void load().catch(function () {}); return <div />; }'

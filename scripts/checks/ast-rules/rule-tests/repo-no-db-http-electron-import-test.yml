@@ -1,0 +1,13 @@
+id: repo-no-db-http-electron-import
+valid:
+  - "import { sql } from 'drizzle-orm';"
+  - "import { AppError } from '#shared/errors.js';"
+  - "const label = 'electron';"
+  - "// import { router } from '#server/http/router.js';"
+invalid:
+  - "import { router } from '#server/http/router.js';"
+  - 'import { route } from "server/http/index.js";'
+  - "import { route } from '../http/index.js';"
+  - "import { app } from 'electron';"
+  - "const mod = await import('electron');"
+  - "const mod = require('#server/http/router.js');"

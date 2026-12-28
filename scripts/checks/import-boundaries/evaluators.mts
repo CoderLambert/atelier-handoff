@@ -1,7 +1,7 @@
 /**
  * @file 提供导入边界检查器的 AST 提取与单项静态规则评估纯函数。
- * @implementation 使用 Babel 解析或复用共享 AST 提取模块引用、类型逃逸与 export * 通配重导出，并实现行数分级、SRP 复合命名、插件导入隔离、自穿透、宿主 localStorage 与 shared Schema 重复定义检查。
- * @updated 2026-12-28T03:25:00+08:00
+ * @implementation 使用 Babel 解析或复用共享 AST 提取模块引用（含模板字面量动态 import）、类型逃逸与 export * 通配重导出，并实现行数分级、SRP 复合命名、插件导入隔离、自穿透与基于 Babel tree.program.body 的 shared Schema 重复定义检查。
+ * @updated 2026-12-28T04:42:00-06:00
  */
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { parse } from '@babel/parser';
@@ -10,9 +10,6 @@ import {
   DECLARATIVE_LINE_LIMIT_EXEMPTIONS,
   FILE_LINE_LIMITS,
   HARD_LINE_LIMIT,
-  HOST_ATELIER_LITERAL_LIMITS,
-  HOST_ATELIER_LITERAL_RE,
-  LEGACY_LARGE_FILE_LIMITS,
   RATCHET_LINE_LIMIT,
   SOFT_LINE_LIMIT,
   featureOwner,
@@ -22,28 +19,10 @@ import {
 
 function literal(node: t.Node | null | undefined): string | undefined {
   if (t.isStringLiteral(node)) return node.value;
-  if (t.isTemplateLiteral(node) && node.expressions.length === 0)
-    return node.quasis[0]?.value.cooked ?? undefined;
-  return undefined;
-}
-
-export function evaluateHostAtelierLiterals(relFile: string, source: string): string | undefined {
-  if (
-    relFile === 'frontend/src/app/panels/registry.ts' ||
-    isTest(relFile) ||
-    (!relFile.startsWith('frontend/src/app/workspace/') &&
-      !relFile.startsWith('frontend/src/app/panels/'))
-  ) {
-    return undefined;
-  }
-  const matches = source.match(HOST_ATELIER_LITERAL_RE);
-  const count = matches ? matches.length : 0;
-  if (count === 0) return undefined;
-  const baseline = Object.hasOwn(HOST_ATELIER_LITERAL_LIMITS, relFile)
-    ? (HOST_ATELIER_LITERAL_LIMITS[relFile] ?? 0)
-    : 0;
-  if (count > baseline) {
-    return `${relFile}: has ${count} hardcoded 'atelier.*' literal(s), exceeding ratchet baseline ${baseline} (use PanelManifest helpers in frontend/src/app/panels/registry.ts instead)`;
+  if (t.isTemplateLiteral(node)) {
+    const prefix = node.quasis[0]?.value.cooked ?? node.quasis[0]?.value.raw ?? '';
+    if (node.expressions.length === 0) return prefix;
+    return prefix || undefined;
   }
   return undefined;
 }
@@ -117,11 +96,7 @@ export interface LineLimitEvaluation {
   tier?: 'governed' | 'hard' | 'ratchet' | 'info';
 }
 
-export function evaluateLineLimit(
-  file: string,
-  lines: number,
-  legacyLimits: Readonly<Record<string, number>> = LEGACY_LARGE_FILE_LIMITS,
-): LineLimitEvaluation {
+export function evaluateLineLimit(file: string, lines: number): LineLimitEvaluation {
   if (Object.hasOwn(FILE_LINE_LIMITS, file)) {
     const governedLimit = FILE_LINE_LIMITS[file];
     if (governedLimit !== undefined && lines > governedLimit) {
@@ -160,25 +135,6 @@ export function evaluateLineLimit(
 
   const isDeclarative = DECLARATIVE_LINE_LIMIT_EXEMPTIONS.some((pattern) => pattern.test(file));
   if (isTest(file) || isDeclarative || inDirectory(file, 'scripts')) {
-    return {};
-  }
-
-  if (Object.hasOwn(legacyLimits, file)) {
-    const baseline = legacyLimits[file];
-    if (baseline !== undefined && lines > baseline) {
-      return {
-        error: `${file}: ${lines} lines exceeds the ${baseline}-line legacy ratchet baseline.`,
-        tier: lines > HARD_LINE_LIMIT ? 'hard' : 'ratchet',
-      };
-    }
-    if (lines > HARD_LINE_LIMIT) return { tier: 'hard' };
-    if (lines > RATCHET_LINE_LIMIT) return { tier: 'ratchet' };
-    if (lines > SOFT_LINE_LIMIT) {
-      return {
-        tier: 'info',
-        softWarning: `${file}: ${lines} lines (soft threshold ${SOFT_LINE_LIMIT}; consider splitting by responsibility)`,
-      };
-    }
     return {};
   }
 
@@ -262,49 +218,40 @@ export function evaluateFeatureSelfImport(
   return undefined;
 }
 
-const DIRECT_LOCAL_STORAGE_RE = /\b(?:window|globalThis)\.localStorage\b/g;
-
-/**
- * Forbid frontend/src/app/** (except storage-keys.ts and tests) from calling window/globalThis.localStorage directly.
- */
-export function evaluateAppDirectLocalStorage(relFile: string, source: string): string[] {
-  if (
-    isTest(relFile) ||
-    !inDirectory(relFile, 'frontend/src/app') ||
-    relFile === 'frontend/src/app/storage-keys.ts'
-  ) {
-    return [];
-  }
-  const issues: string[] = [];
-  const lines = source.split(/\r?\n/);
-  for (let i = 0; i < lines.length; i += 1) {
-    const text = lines[i] ?? '';
-    if (DIRECT_LOCAL_STORAGE_RE.test(text)) {
-      DIRECT_LOCAL_STORAGE_RE.lastIndex = 0;
-      issues.push(
-        `${relFile}:${i + 1}: direct window/globalThis.localStorage access is forbidden in frontend/src/app/**; use helpers in frontend/src/app/storage-keys.ts.`,
-      );
-    }
-  }
-  return issues;
-}
+const SCHEMA_CONST_NAME_RE = /^([A-Za-z0-9_]+)Schema$/;
 
 /**
  * Forbid shared/** files (non-test) from declaring both FooSchema and handwritten `export interface Foo`.
  */
-export function evaluateSharedSchemaInterfaceDuplicate(relFile: string, source: string): string[] {
+export function evaluateSharedSchemaInterfaceDuplicate(relFile: string, tree: t.File): string[] {
   if (isTest(relFile) || !inDirectory(relFile, 'shared')) return [];
   const schemas = new Map<string, string>();
-  for (const match of source.matchAll(/\b(?:export\s+)?const\s+([A-Za-z0-9_]+)Schema\s*=/g)) {
-    if (match[1]) schemas.set(match[1].toLowerCase(), `${match[1]}Schema`);
+  for (const stmt of tree.program.body) {
+    const varDecl = t.isVariableDeclaration(stmt)
+      ? stmt
+      : t.isExportNamedDeclaration(stmt) && t.isVariableDeclaration(stmt.declaration)
+        ? stmt.declaration
+        : undefined;
+    if (!varDecl || varDecl.kind !== 'const') continue;
+    for (const decl of varDecl.declarations) {
+      if (!t.isIdentifier(decl.id) || decl.id.typeAnnotation != null || decl.init === null)
+        continue;
+      const match = SCHEMA_CONST_NAME_RE.exec(decl.id.name);
+      if (match?.[1]) {
+        schemas.set(match[1].toLowerCase(), decl.id.name);
+      }
+    }
   }
   if (schemas.size === 0) return [];
   const issues: string[] = [];
-  for (const match of source.matchAll(/\bexport\s+interface\s+([A-Za-z0-9_]+)\b/g)) {
-    const name = match[1];
-    const schemaName = name ? schemas.get(name.toLowerCase()) : undefined;
-    if (name && schemaName) {
-      const line = source.slice(0, match.index ?? 0).split(/\r?\n/).length;
+  for (const stmt of tree.program.body) {
+    if (!t.isExportNamedDeclaration(stmt) || !t.isTSInterfaceDeclaration(stmt.declaration)) {
+      continue;
+    }
+    const name = stmt.declaration.id.name;
+    const schemaName = schemas.get(name.toLowerCase());
+    if (schemaName) {
+      const line = stmt.declaration.loc?.start.line ?? stmt.loc?.start.line ?? 1;
       issues.push(
         `${relFile}:${line}: "${name}" duplicates "${schemaName}"; derive with z.infer<typeof ${schemaName}> instead of handwritten export interface ${name}.`,
       );

@@ -1,0 +1,19 @@
+id: repo-no-console-log-in-runtime
+language: typescript
+severity: error
+message: Avoid console.log() in runtime code; use structured logging or explicit stderr diagnostics.
+files:
+  - 'server/**/*.ts'
+  - 'server/**/*.mts'
+  - 'desktop/**/*.ts'
+  - 'desktop/**/*.mts'
+  - 'desktop/**/*.cts'
+  - 'shared/**/*.ts'
+  - 'shared/**/*.mts'
+ignores:
+  - '**/*.test.*'
+  - '**/*.spec.*'
+  - 'server/main.ts'
+  - 'server/migrate-data.ts'
+rule:
+  pattern: console.log($$$A)

@@ -1,7 +1,7 @@
 /**
  * @file 提供宿主与示例插件 TSX 的静态 UI 语义检查。
- * @implementation 使用 Babel 解析或复用共享只读 AST 节点，检测硬编码色板、旧控件类、Tailwind 任意像素字号、缺少显式 type 的原生 button、无标签图标按钮及裸原生表单控件。
- * @updated 2026-12-28T03:27:00+08:00
+ * @implementation 使用 Babel 解析或复用共享只读 AST 节点，检测硬编码色板、旧控件类、Tailwind 任意像素字号、缺少显式 type 的原生 button、无标签图标按钮及裸原生表单控件；插件中 <select>/<input type="radio">/可见 <input type="file"> 直接报错，<input type="checkbox"> 与 <textarea> 归入独立插件棘轮桶。
+ * @updated 2026-12-28T04:24:00-06:00
  */
 import { parse } from '@babel/parser';
 import * as t from '@babel/types';
@@ -128,7 +128,6 @@ function checkClasses(value: string, line: number, violations: Violation[]) {
         rule: 'raw-font-size',
         detail: token,
         line,
-        legacyBucket: 'arbitraryFontSize',
       });
     }
   }
@@ -186,14 +185,12 @@ export function checkTsxTree(tree: t.File, file = ''): Violation[] {
             rule: 'raw-control',
             detail: '<input type="checkbox">',
             line,
-            legacyBucket: 'rawCheckbox',
           });
         } else if (inputType === 'radio') {
           violations.push({
             rule: 'raw-control',
             detail: '<input type="radio">',
             line,
-            legacyBucket: 'rawRadio',
           });
         } else if (inputType === 'file') {
           if (!isHiddenFileInput(attributes)) {
@@ -201,7 +198,6 @@ export function checkTsxTree(tree: t.File, file = ''): Violation[] {
               rule: 'raw-control',
               detail: '<input type="file"> (visible; use hidden/sr-only)',
               line,
-              legacyBucket: 'rawFile',
             });
           }
         } else if (!inputType || !allowedNativeInputTypes.has(inputType)) {
@@ -221,7 +217,6 @@ export function checkTsxTree(tree: t.File, file = ''): Violation[] {
           rule: 'button-type',
           detail: '<button> missing explicit type attribute ("button", "submit", or "reset")',
           line,
-          legacyBucket: 'buttonMissingType',
         });
       }
     }
@@ -249,7 +244,7 @@ export function checkTsx(source: string, file = ''): Violation[] {
   return checkTsxTree(tree, file);
 }
 
-/** Basic native control guard for examples/plugins/src TSX files. */
+/** Native control guard for examples/plugins/src TSX files. */
 export function checkPluginControlsTree(tree: t.File): Violation[] {
   const violations: Violation[] = [];
   t.traverseFast(tree, (node) => {
@@ -270,11 +265,24 @@ export function checkPluginControlsTree(tree: t.File): Violation[] {
         rule: 'raw-control',
         detail: '<select>',
         line,
-        legacyBucket: 'pluginRawSelect',
+      });
+    } else if (tag === 'textarea') {
+      violations.push({
+        rule: 'raw-control',
+        detail: '<textarea>',
+        line,
+        pluginRatchetBucket: 'rawTextarea',
       });
     } else if (tag === 'input') {
       const inputType = literal(attributes.get('type'))?.toLowerCase();
-      if (inputType === 'radio') {
+      if (inputType === 'checkbox') {
+        violations.push({
+          rule: 'raw-control',
+          detail: '<input type="checkbox">',
+          line,
+          pluginRatchetBucket: 'rawCheckbox',
+        });
+      } else if (inputType === 'radio') {
         violations.push({ rule: 'raw-control', detail: '<input type="radio">', line });
       } else if (inputType === 'file' && !isHiddenFileInput(attributes)) {
         violations.push({

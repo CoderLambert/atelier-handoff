@@ -1,0 +1,7 @@
+id: repo-no-monaco-delta-decorations-tsx
+valid:
+  - 'export function EditorView() { const c = editor.createDecorationsCollection([]); return <div />; }'
+  - 'export function EditorView() { /* editor.deltaDecorations([], []); */ return <div />; }'
+invalid:
+  - 'export function EditorView() { editor.deltaDecorations([], []); return <div />; }'
+  - 'export function EditorView() { const ref = editor.deltaDecorations; return <div />; }'
