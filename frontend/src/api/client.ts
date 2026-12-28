@@ -22,6 +22,7 @@ export class ApiError extends Error {
 type RequestOptions = {
   method?: string;
   signal?: AbortSignal;
+  headers?: Readonly<Record<string, string>>;
 } & ({ body?: unknown; rawBody?: never } | { body?: never; rawBody: Blob });
 
 type RejectStringBody<Options> = Options extends { rawBody: Blob }
@@ -63,6 +64,7 @@ async function request(
         : options.body === undefined
           ? {}
           : { 'Content-Type': 'application/json' }),
+      ...(options.headers ?? {}),
       ...(csrf ? { 'X-Atelier-Token': csrf } : {}),
     },
     body:
@@ -109,7 +111,7 @@ async function requestJson(
 
 export async function apiRawResponse(
   path: string,
-  options: { signal?: AbortSignal } = {},
+  options: { signal?: AbortSignal; headers?: Readonly<Record<string, string>> } = {},
 ): Promise<Response> {
   return request(path, options);
 }

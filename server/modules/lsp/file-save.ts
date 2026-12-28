@@ -18,6 +18,15 @@ export interface ProjectFileWithMeta {
   readonly path: string;
   readonly text: string;
   readonly mtimeMs: number;
+  readonly byteSize: number;
+  readonly readOnly?: boolean;
+}
+
+export interface ProjectFileRawWithMeta {
+  readonly path: string;
+  readonly bytes: Buffer;
+  readonly mtimeMs: number;
+  readonly byteSize: number;
   readonly readOnly?: boolean;
 }
 
@@ -62,10 +71,20 @@ function assertMtimeMatches(existingMtimeMs: number | null, expectedMtimeMs?: nu
   }
 }
 
-export async function readProjectFileWithMeta(
+const UTF8_FATAL_DECODER = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+
+async function readValidatedProjectFile(
   projectRoot: string,
   relativePath: string,
-): Promise<ProjectFileWithMeta> {
+  decodeText: boolean,
+): Promise<{
+  readonly path: string;
+  readonly bytes: Buffer;
+  readonly text?: string;
+  readonly mtimeMs: number;
+  readonly byteSize: number;
+  readonly readOnly?: boolean;
+}> {
   const { openPath, normalizedRelative, isReadOnlyDep } = await resolveProjectReadTarget(
     projectRoot,
     relativePath,
@@ -98,9 +117,10 @@ export async function readProjectFileWithMeta(
         `二进制文件，大小 ${data.length} 字节。当前工具仅处理 UTF-8 文本。`,
       );
     }
-    let text: string;
+    let text: string | undefined;
     try {
-      text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(data);
+      const decoded = UTF8_FATAL_DECODER.decode(data);
+      if (decodeText) text = decoded;
     } catch {
       throw new AppError(
         'UNSUPPORTED_ENCODING',
@@ -109,13 +129,43 @@ export async function readProjectFileWithMeta(
     }
     return {
       path: normalizedRelative,
-      text,
+      bytes: data,
+      ...(text !== undefined ? { text } : {}),
       mtimeMs: info.mtimeMs,
+      byteSize: data.length,
       ...(isReadOnlyDep ? { readOnly: true } : {}),
     };
   } finally {
     await handle.close();
   }
+}
+
+export async function readProjectFileRawWithMeta(
+  projectRoot: string,
+  relativePath: string,
+): Promise<ProjectFileRawWithMeta> {
+  const result = await readValidatedProjectFile(projectRoot, relativePath, false);
+  return {
+    path: result.path,
+    bytes: result.bytes,
+    mtimeMs: result.mtimeMs,
+    byteSize: result.byteSize,
+    ...(result.readOnly ? { readOnly: true } : {}),
+  };
+}
+
+export async function readProjectFileWithMeta(
+  projectRoot: string,
+  relativePath: string,
+): Promise<ProjectFileWithMeta> {
+  const result = await readValidatedProjectFile(projectRoot, relativePath, true);
+  return {
+    path: result.path,
+    text: result.text ?? '',
+    mtimeMs: result.mtimeMs,
+    byteSize: result.byteSize,
+    ...(result.readOnly ? { readOnly: true } : {}),
+  };
 }
 
 export async function saveProjectFile(options: {

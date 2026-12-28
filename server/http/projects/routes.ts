@@ -10,7 +10,7 @@ import { AppError } from '#shared/errors.js';
 import type { DesktopBrowserAccess } from '#server/infra/desktop/browser-access.js';
 import { findProjectFiles, listProjectFiles } from '#server/infra/attachments/files.js';
 import type { DevelopmentWorktrees } from '#server/modules/git/index.js';
-import { readProjectFileWithMeta } from '#server/modules/lsp/index.js';
+import { readProjectFileRawWithMeta, readProjectFileWithMeta } from '#server/modules/lsp/index.js';
 import type { ProjectService } from '#server/modules/projects/index.js';
 import type { pickProjectDirectory } from '#server/infra/attachments/project-picker.js';
 import type { Store } from '#server/store.js';
@@ -161,6 +161,24 @@ export function createProjectRoutes({
       const { directory, session } = await resolveProjectDirectory(projectId, url);
       const path = url.searchParams.get('path') || '';
       const query = url.searchParams.get('query');
+      if (parts[3] === 'file') {
+        const accept = (req.headers.accept ?? '').toLowerCase();
+        if (accept.includes('text/plain') && !accept.includes('application/json')) {
+          const raw = await readProjectFileRawWithMeta(directory, path);
+          if (session) store.get('sessions', session.id);
+          res.writeHead(200, {
+            'Content-Type': 'text/plain; charset=utf-8',
+            'Cache-Control': 'no-store',
+            'Content-Length': String(raw.bytes.byteLength),
+            'X-Atelier-Path': encodeURIComponent(raw.path),
+            'X-Atelier-Mtime-Ms': String(raw.mtimeMs),
+            'X-Atelier-Byte-Size': String(raw.byteSize),
+            ...(raw.readOnly ? { 'X-Atelier-Read-Only': '1' } : {}),
+          });
+          res.end(raw.bytes);
+          return true;
+        }
+      }
       const result =
         parts[3] === 'files'
           ? query === null

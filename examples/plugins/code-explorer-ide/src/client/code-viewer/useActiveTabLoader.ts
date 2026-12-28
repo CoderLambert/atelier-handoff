@@ -1,7 +1,7 @@
 /**
  * @file 封装 CodeViewerSurface 激活标签页的流式/普通文件加载、外部只读文件读取与媒体文件 stat 同步。
- * @implementation 按 projectId 与 filePath 隔离异步竞态，自动取消过期 worker 流订阅并更新 editorTabs 共享缓冲区。
- * @updated 2026-12-26T19:22:00-08:00
+ * @implementation 按 projectId 与 filePath 隔离异步竞态，优先通过 loadTabFileFast 直读并单次原子提交内容与元数据，自动取消过期 worker 流订阅。
+ * @updated 2026-12-28T13:28:00-08:00
  */
 import {
   useEffect,
@@ -15,6 +15,7 @@ import type { EditorTabEntry } from '../editor-tabs-store';
 import { isOversizedMediaFile, type classifyEditorFile } from '../media-preview-utils';
 import type { PluginMessageKey } from '../i18n';
 import type { EditorTabsActions, FileStatResponse, ReadFileResponse } from '../types';
+import { loadTabFileFast } from './load-tab-file';
 import { isNotFoundFileError, type ConflictState, type PendingHistoryNav } from './types';
 
 export interface UseActiveTabLoaderOptions {
@@ -219,74 +220,54 @@ export function useActiveTabLoader(opts: UseActiveTabLoaderOptions): void {
     const directReadFn = sdk.workbench?.files?.readContent;
 
     const load = async () => {
-      // Fast path: direct HTTP GET /api/projects/:id/file via Host SDK (~2-5ms, never blocked by worker IPC queue).
+      // Fast path: direct HTTP GET /api/projects/:id/file via Host SDK (~1-3ms, never blocked by worker IPC queue).
       if (typeof directReadFn === 'function') {
-        try {
-          const res = await directReadFn({ path: filePath, projectId });
-          if (!alive || loadGenRef.current !== currentGen) return;
-          if (res.ok && res.data) {
-            const text = String(res.data.text ?? '');
-            const byteSize = new TextEncoder().encode(text).byteLength;
-            if (pendingHistoryNavRef.current?.path === filePath) {
-              pendingHistoryNavRef.current = null;
-            }
-            editorTabs.markLoaded(filePath, text, { forceReload: true });
-            if (!savedInCurrentLoadRef.current) {
-              editorTabs.updateStat(filePath, {
-                fileSize: byteSize,
-                mtimeMs:
-                  typeof res.data.mtimeMs === 'number' && Number.isFinite(res.data.mtimeMs)
-                    ? res.data.mtimeMs
-                    : undefined,
-              });
-            }
-            if (res.data.readOnly) {
-              setReadOnlyPaths((prev) => {
-                if (prev.has(filePath)) return prev;
-                const next = new Set(prev);
-                next.add(filePath);
-                return next;
-              });
-            }
-            setStreaming(false);
-            setStatPending(false);
-            return;
-          }
-          if (!res.ok) {
-            if (res.reason === 'aborted') return;
-            const errMsg = res.message || 'Failed to read file';
-            if (
-              pendingHistoryNavRef.current?.path === filePath &&
-              isNotFoundFileError(errMsg, res.reason)
-            ) {
-              const pending = pendingHistoryNavRef.current;
-              pendingHistoryNavRef.current = null;
-              setStreaming(false);
-              setStatPending(false);
-              handleDeletedHistoryTargetRef.current?.(pending);
-              return;
-            }
-            setStreaming(false);
-            setStatPending(false);
-            setError(errMsg);
-            return;
-          }
-        } catch (err) {
-          if (!alive || loadGenRef.current !== currentGen) return;
-          const errMsg = err instanceof Error ? err.message : String(err);
-          if (pendingHistoryNavRef.current?.path === filePath && isNotFoundFileError(errMsg)) {
-            const pending = pendingHistoryNavRef.current;
+        const res = await loadTabFileFast(sdk, { filePath, projectId });
+        if (!alive || loadGenRef.current !== currentGen) return;
+        if (res.ok) {
+          if (pendingHistoryNavRef.current?.path === filePath) {
             pendingHistoryNavRef.current = null;
-            setStreaming(false);
-            setStatPending(false);
-            handleDeletedHistoryTargetRef.current?.(pending);
-            return;
+          }
+          editorTabs.markLoaded(
+            filePath,
+            res.text,
+            savedInCurrentLoadRef.current
+              ? { forceReload: true }
+              : {
+                  forceReload: true,
+                  fileSize: res.fileSize,
+                  mtimeMs: res.mtimeMs,
+                },
+          );
+          if (res.readOnly) {
+            setReadOnlyPaths((prev) => {
+              if (prev.has(filePath)) return prev;
+              const next = new Set(prev);
+              next.add(filePath);
+              return next;
+            });
           }
           setStreaming(false);
           setStatPending(false);
-          setError(errMsg);
           return;
         }
+        if (res.reason === 'aborted') return;
+        const errMsg = res.message || 'Failed to read file';
+        if (
+          pendingHistoryNavRef.current?.path === filePath &&
+          isNotFoundFileError(errMsg, res.reason)
+        ) {
+          const pending = pendingHistoryNavRef.current;
+          pendingHistoryNavRef.current = null;
+          setStreaming(false);
+          setStatPending(false);
+          handleDeletedHistoryTargetRef.current?.(pending);
+          return;
+        }
+        setStreaming(false);
+        setStatPending(false);
+        setError(errMsg);
+        return;
       }
 
       // Fallback path for older hosts without sdk.workbench.files.readContent.

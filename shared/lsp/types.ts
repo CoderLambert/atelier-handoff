@@ -284,6 +284,7 @@ export const readProjectFileResponseSchema = z.looseObject({
   path: z.string(),
   text: z.string(),
   mtimeMs: z.number().finite().nonnegative(),
+  byteSize: z.number().int().min(0).optional(),
   readOnly: z.boolean().optional(),
 });
 export type ReadProjectFileResponse = z.infer<typeof readProjectFileResponseSchema>;

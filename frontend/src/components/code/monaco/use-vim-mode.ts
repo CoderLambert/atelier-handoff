@@ -4,7 +4,7 @@
  * @updated 2026-12-26T10:02:00-06:00
  */
 import { useEffect, useMemo, useRef, type MutableRefObject } from 'react';
-import type { OnMount } from '@monaco-editor/react';
+import type { DirectMonacoOnMount as OnMount } from './direct-monaco-editor';
 import type * as Monaco from 'monaco-editor';
 import type { EditorExtensionsSnapshot } from '@shared/editor-extensions';
 import type { AtelierHostCodeEditorProps } from '@shared/plugins';

@@ -1,10 +1,9 @@
 /**
  * @file 初始化离线本地打包的 Monaco 编辑器实例与 Worker 路由。
- * @implementation 强制通过 @monaco-editor/react 的 loader.config({ monaco }) 绑定本地模块（零 CDN 请求），使用标准 new Worker(new URL(..., import.meta.url)) 兼容 Vite 生产分包与 esbuild 测试打包，并关闭内置 TS/JS 语言服务（保留词法高亮）以避免与后端 TS7 LSP 冲突或暴露无 ts.worker 支撑的失效菜单项。
- * @updated 2026-12-23T08:59:00-08:00
+ * @implementation 直接绑定离线本地打包的 monaco-editor（零 CDN 请求、零异步 loader 壳层），使用标准 new Worker(new URL(..., import.meta.url)) 兼容 Vite 生产分包与 esbuild 测试打包，并关闭内置 TS/JS 语言服务（保留词法高亮）以避免与后端 TS7 LSP 冲突。
+ * @updated 2026-12-28T13:33:00-08:00
  */
 import * as monaco from 'monaco-editor';
-import { loader } from '@monaco-editor/react';
 import { installMonacoContextMenuI18n } from './monaco-context-menu-i18n';
 import { installAtelierPeekEnhancements } from './monaco-peek-layout';
 import { syncAtelierMonacoTheme } from './monaco-theme-sync';
@@ -61,8 +60,6 @@ export function ensureMonacoConfigured(): typeof monaco {
       },
     },
   });
-
-  loader.config({ monaco });
 
   // Disable Monaco's built-in TS/JS language service providers (diagnostics, rename, formatting, etc.)
   // because Atelier serves TS/JS semantics via the backend LSP instead of Monaco's ts.worker.
