@@ -4,7 +4,7 @@
  * @updated 2026-12-26T19:15:00-08:00
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { AtelierHostSDK } from '@atelier/plugin-sdk';
+import type { AstSearchLanguage, AtelierHostSDK } from '@atelier/plugin-sdk';
 import { ProjectScopedStore } from '../project-scoped-store';
 import {
   PINNED_STORAGE_KEY,
@@ -12,6 +12,7 @@ import {
   type BottomDrawerTab,
   type ReferencesPanelActions,
   type ReferencesQueryState,
+  type SearchEngineMode,
   type WorkspaceSearchActions,
   type WorkspaceSearchState,
 } from '../types';
@@ -27,6 +28,10 @@ const EMPTY_REFERENCES_PANEL: ProjectReferencesPanelState = {
 };
 
 const EMPTY_WORKSPACE_SEARCH: WorkspaceSearchState = {
+  engine: 'text',
+  astLanguage: 'ts-tsx',
+  astLanguageAuto: true,
+  astDeleteMatch: false,
   query: '',
   replaceQuery: '',
   caseSensitive: false,
@@ -207,6 +212,35 @@ export function createWorkspacePanelsRuntime(sdk: AtelierHostSDK): WorkspacePane
       });
     }, [projectId, scope]);
 
+    const setEngine = useCallback(
+      (engine: SearchEngineMode) => {
+        searchStore.update(projectId, (prev) =>
+          prev.engine === engine ? prev : { ...prev, engine, error: '' },
+        );
+      },
+      [projectId],
+    );
+
+    const setAstLanguage = useCallback(
+      (astLanguage: AstSearchLanguage, auto = false) => {
+        searchStore.update(projectId, (prev) =>
+          prev.astLanguage === astLanguage && prev.astLanguageAuto === auto
+            ? prev
+            : { ...prev, astLanguage, astLanguageAuto: auto },
+        );
+      },
+      [projectId],
+    );
+
+    const setAstDeleteMatch = useCallback(
+      (astDeleteMatch: boolean) => {
+        searchStore.update(projectId, (prev) =>
+          prev.astDeleteMatch === astDeleteMatch ? prev : { ...prev, astDeleteMatch },
+        );
+      },
+      [projectId],
+    );
+
     const setQuery = useCallback(
       (query: string) => {
         searchStore.update(projectId, (prev) => (prev.query === query ? prev : { ...prev, query }));
@@ -310,6 +344,9 @@ export function createWorkspacePanelsRuntime(sdk: AtelierHostSDK): WorkspacePane
     return useMemo<WorkspaceSearchActions>(
       () => ({
         state,
+        setEngine,
+        setAstLanguage,
+        setAstDeleteMatch,
         setQuery,
         setReplaceQuery,
         setCaseSensitive,
@@ -324,6 +361,9 @@ export function createWorkspacePanelsRuntime(sdk: AtelierHostSDK): WorkspacePane
       }),
       [
         state,
+        setEngine,
+        setAstLanguage,
+        setAstDeleteMatch,
         setQuery,
         setReplaceQuery,
         setCaseSensitive,

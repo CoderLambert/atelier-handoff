@@ -162,7 +162,14 @@ export type {
   AstRulePreviewRequest,
   AstRulePreviewResponse,
   AstRulesCatalogResponse,
+  AstReplaceRequest,
+  AstReplaceResponse,
+  AstReplaceSingleMatch,
   AstRuleSummary,
+  AstSearchLanguage,
+  AstSearchMatch,
+  AstSearchRequest,
+  AstSearchResponse,
 } from '#shared/ast-rules/index.js';
 export type { AstFixRequest, AstFixSseEvent, AstFixStep } from '#shared/code-actions/ast-fix.js';
 

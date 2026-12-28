@@ -24,6 +24,7 @@ import {
   createEmptyRuleBuilderDraft,
   mergeRulesWithPreferences,
   validateAstRuleBuilderInput,
+  type AstRuleBuilderDraft,
 } from './ast-rules-state';
 
 export interface AstRulesModalProps {

@@ -105,13 +105,18 @@ export interface GitStatusResponse {
   readonly files?: readonly GitStatusFile[];
 }
 
+export type SearchEngineMode = 'text' | 'ast';
+
 export interface SearchMatch {
   readonly path: string;
   readonly line: number;
   readonly column: number;
+  readonly endLine?: number;
+  readonly endColumn?: number;
   readonly preview: string;
   readonly matchText?: string;
   readonly matchLength?: number;
+  readonly replacement?: string;
 }
 
 export interface SearchResult {
@@ -120,6 +125,7 @@ export interface SearchResult {
   readonly scannedFiles?: number;
   readonly truncated?: boolean;
   readonly truncatedReason?: 'maxFiles' | 'maxMatches' | null;
+  readonly binaryUnavailable?: boolean;
 }
 
 export interface ReplacedFileEntry {
@@ -144,12 +150,16 @@ export interface SearchReplaceResult {
 }
 
 export interface ExecutedSearchParams {
+  readonly engine?: SearchEngineMode;
   readonly query: string;
   readonly caseSensitive: boolean;
   readonly wholeWord: boolean;
   readonly useRegex: boolean;
   readonly includePattern: string;
   readonly excludePattern: string;
+  readonly astLanguage?: AstSearchLanguage;
+  readonly astReplaceQuery?: string;
+  readonly astDeleteMatch?: boolean;
 }
 
 export interface WorkerActivityPayload {
@@ -282,6 +292,10 @@ export interface ReferencesPanelActions {
 }
 
 export interface WorkspaceSearchState {
+  readonly engine: SearchEngineMode;
+  readonly astLanguage: AstSearchLanguage;
+  readonly astLanguageAuto: boolean;
+  readonly astDeleteMatch: boolean;
   readonly query: string;
   readonly replaceQuery: string;
   readonly caseSensitive: boolean;
@@ -298,6 +312,9 @@ export interface WorkspaceSearchState {
 
 export interface WorkspaceSearchActions {
   readonly state: WorkspaceSearchState;
+  readonly setEngine: (engine: SearchEngineMode) => void;
+  readonly setAstLanguage: (lang: AstSearchLanguage, auto?: boolean) => void;
+  readonly setAstDeleteMatch: (value: boolean) => void;
   readonly setQuery: (query: string) => void;
   readonly setReplaceQuery: (value: string) => void;
   readonly setCaseSensitive: (value: boolean) => void;
