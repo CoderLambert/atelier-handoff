@@ -1,7 +1,7 @@
 /**
  * @file 验证 M4 CloudSessionWatcher 低频判停、语义审批指纹冒泡、追问回灌与缩略图采集。
  * @implementation 使用可控时钟、模拟 CDP 驱动与临时真实 Git 仓库覆盖 ≥10s 三信号静默判停、登录墙拦截、高/低风险审批提取、远端新 commit 触发 ready_for_verify、maxTurns 熔断与服务层闭环。
- * @updated 2026-12-25T19:12:00-08:00
+ * @updated 2026-12-28T09:05:00Z
  */
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -1520,6 +1520,133 @@ describe('M4 CloudSessionWatcher (3-signal >=10s settling, approval bubbling, fo
       assert.equal(turn2Settled.settled, true);
       assert.equal(turn2Settled.status, 'ready_for_verify');
       assert.equal(turn2Settled.newCommit, pushedSha2);
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
+  test('launchCloudTasks respects dependsOnTaskIds: skips blocked tasks in batch and rejects explicit blocked launch until prerequisite is verified', async () => {
+    const fixture = await setupRemoteGitFixture();
+    try {
+      const repo = createMemoryRepo();
+      const launchedBranches: string[] = [];
+
+      const service = createBranchOrchestrationService({
+        repo,
+        resolveProjectRoot: () => fixture.repoDir,
+        resolveWorktreeRoot: () => fixture.worktreeRoot,
+        launchCloudBatch: async (tasks) => {
+          return tasks.map((task, idx) => {
+            launchedBranches.push(task.branchName);
+            return {
+              branchName: task.branchName,
+              providerId: task.provider.id,
+              status: 'prefilled' as const,
+              tabId: `11111111-1111-4111-8111-11111111111${idx}`,
+              currentUrl: geminiWebProvider.entryUrl,
+              promptText: task.promptText,
+              message: 'ok',
+            };
+          });
+        },
+      });
+
+      const created = await service.createWave({
+        projectId: 'proj-deps',
+        title: 'Serial Wave 1',
+        parentBranch: 'main',
+        tasks: [
+          {
+            title: 'T01 Foundation',
+            branchName: 'feat/w1/t01-foundation',
+            executor: 'cloud-web',
+            exclusivePaths: ['src/t01/**'],
+            sharedAppendPaths: [],
+            verificationCommands: [],
+            promptText: 'Run T01',
+            dependsOnTaskIds: [],
+          },
+          {
+            title: 'T02 Packaging',
+            branchName: 'feat/w1/t02-packaging',
+            executor: 'cloud-web',
+            exclusivePaths: ['src/t02/**'],
+            sharedAppendPaths: [],
+            verificationCommands: [],
+            promptText: 'Run T02',
+            dependsOnTaskIds: [],
+          },
+        ],
+      });
+      const t01 = created.tasks[0]!;
+      const t02 = created.tasks[1]!;
+      repo.upsertTask({
+        ...t02,
+        dependsOnTaskIds: [t01.id],
+        updatedAt: new Date().toISOString(),
+      });
+
+      // Batch launch must ONLY launch T01 and leave T02 in draft
+      const batch1 = await service.launchCloudTasks('proj-deps', created.wave.id, {
+        providerId: 'gemini-web',
+        sessionKind: 'task',
+        mode: 'prefill',
+        staggerMs: 0,
+      });
+      assert.deepEqual(launchedBranches, ['feat/w1/t01-foundation']);
+      assert.equal(batch1.results.length, 1);
+      assert.equal(batch1.detail.tasks.find((t) => t.id === t02.id)?.status, 'draft');
+
+      // Explicit launch of T02 while T01 is not yet verified/merged must reject with BRANCH_DEPENDENCY_BLOCKED
+      await assert.rejects(
+        () =>
+          service.launchCloudTasks('proj-deps', created.wave.id, {
+            providerId: 'gemini-web',
+            sessionKind: 'task',
+            mode: 'prefill',
+            staggerMs: 0,
+            taskIds: [t02.id],
+          }),
+        (err: unknown) => {
+          assert.ok(err instanceof AppError);
+          assert.equal(err.code, 'BRANCH_DEPENDENCY_BLOCKED');
+          assert.equal(err.status, 409);
+          return true;
+        },
+      );
+
+      // Batch launch when all remaining draft tasks are blocked must also reject with BRANCH_DEPENDENCY_BLOCKED
+      await assert.rejects(
+        () =>
+          service.launchCloudTasks('proj-deps', created.wave.id, {
+            providerId: 'gemini-web',
+            sessionKind: 'task',
+            mode: 'prefill',
+            staggerMs: 0,
+          }),
+        (err: unknown) => {
+          assert.ok(err instanceof AppError);
+          assert.equal(err.code, 'BRANCH_DEPENDENCY_BLOCKED');
+          assert.equal(err.status, 409);
+          return true;
+        },
+      );
+
+      // Once T01 reaches verified, T02 can launch cleanly
+      repo.upsertTask({
+        ...repo.listTasksByWave(created.wave.id).find((t) => t.id === t01.id)!,
+        status: 'verified',
+        updatedAt: new Date().toISOString(),
+      });
+      const batch2 = await service.launchCloudTasks('proj-deps', created.wave.id, {
+        providerId: 'gemini-web',
+        sessionKind: 'task',
+        mode: 'prefill',
+        staggerMs: 0,
+      });
+      assert.deepEqual(launchedBranches, ['feat/w1/t01-foundation', 'feat/w1/t02-packaging']);
+      assert.equal(batch2.results.length, 1);
+      assert.equal(batch2.results[0]?.branchName, 'feat/w1/t02-packaging');
     } finally {
       await fixture.cleanup();
     }

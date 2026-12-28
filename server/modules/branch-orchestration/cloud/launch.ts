@@ -1,7 +1,7 @@
 /**
  * @file 分支编排云端任务批量发射协调器。
  * @implementation 负责 launchCloudTasks 的路径冲突/Git Preflight 门禁、inFlightLaunch 互斥锁、云端会话发射与逐项状态持久化。
- * @updated 2026-12-26T00:44:00-08:00
+ * @updated 2026-12-28T09:05:00Z
  */
 import { randomUUID } from 'node:crypto';
 import { AppError } from '#shared/errors.js';
@@ -104,17 +104,53 @@ export function createCloudLaunchOps(deps: CloudLaunchOpsDeps) {
     }
 
     const allTasks = deps.repo.listTasksByWave(wave.id);
+    const taskById = new Map(allTasks.map((task) => [task.id, task]));
+    const dependencySatisfiedStatuses: ReadonlySet<BranchTaskCard['status']> = new Set([
+      'verified',
+      'merged',
+    ]);
     const requestedIds = input.taskIds ? new Set(input.taskIds) : null;
-    const targets = allTasks.filter((task) => {
+    const candidates = allTasks.filter((task) => {
       if (task.executor !== 'cloud-web') return false;
       if (task.status === 'closed' || task.status === 'merged') return false;
       if (requestedIds !== null) return requestedIds.has(task.id);
       return LAUNCHABLE_CLOUD_TASK_STATUSES.has(task.status);
     });
 
-    if (targets.length === 0) {
+    if (candidates.length === 0) {
       throw new AppError('BRANCH_NO_CLOUD_TASKS', '当前波次没有可发射的云端分支任务。', 400);
     }
+
+    const readyTargets: BranchTaskCard[] = [];
+    const blockedTargets: Array<{ task: BranchTaskCard; unmet: BranchTaskCard[] }> = [];
+    for (const task of candidates) {
+      const unmet = task.dependsOnTaskIds
+        .map((depId) => taskById.get(depId))
+        .filter((dep): dep is BranchTaskCard =>
+          Boolean(dep && !dependencySatisfiedStatuses.has(dep.status)),
+        );
+      if (unmet.length > 0) {
+        blockedTargets.push({ task, unmet });
+      } else {
+        readyTargets.push(task);
+      }
+    }
+
+    if ((requestedIds !== null && blockedTargets.length > 0) || readyTargets.length === 0) {
+      const summary = blockedTargets
+        .map(
+          ({ task, unmet }) =>
+            `${task.branchName}（等待前置任务 ${unmet.map((dep) => dep.branchName).join('、')} 验收或合并）`,
+        )
+        .join('；');
+      throw new AppError(
+        'BRANCH_DEPENDENCY_BLOCKED',
+        `存在未满足的串行依赖，暂不可发射：${summary}`,
+        409,
+      );
+    }
+
+    const targets = readyTargets;
 
     const conflicts = detectWaveConflicts(allTasks);
     const targetIds = new Set(targets.map((task) => task.id));

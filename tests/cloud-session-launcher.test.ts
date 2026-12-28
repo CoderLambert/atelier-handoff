@@ -1,7 +1,7 @@
 /**
  * @file 验证云端会话启动器（以 Gemini Web 为例）与多标签浏览器协议的底层能力。
  * @implementation 覆盖 browser_open_tab/tabId/长文本协议校验、Gemini Web 语义定位注入、预填与自动发送模式、登录拦截、DOM 改版降级与错峰批量调度。
- * @updated 2026-12-25T18:42:00-08:00
+ * @updated 2026-12-28T09:05:00Z
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -1310,6 +1310,92 @@ describe('task mode post-click verification (strict verify-before-operate)', () 
       driver,
     );
     assert.equal(res.status, 'prefilled');
+  });
+
+  test('recognizes Gemini Chinese task-mode prompt "来把手头的事情一清吧" when toggle is absent', async () => {
+    const tabId = randomUUID();
+    const driver: CloudSessionBrowserDriver = {
+      async invoke(call) {
+        if (call.name === 'browser_open_tab') {
+          return {
+            text: `tabId: ${tabId}\n已打开 https://gemini.google.com/app\n页面标题：Gemini`,
+          };
+        }
+        if (call.name === 'browser_snapshot') {
+          const find = call.args.find as { name?: string; editable?: boolean } | undefined;
+          if (find?.name) {
+            return { text: 'url: https://gemini.google.com/app\n(no matching elements)' };
+          }
+          if (call.args.rootRef) {
+            return {
+              text: 'url: https://gemini.google.com/app\n- textbox "来把手头的事情一清吧" [ref=r2-1] [editable]',
+            };
+          }
+          return {
+            text: 'url: https://gemini.google.com/app\ntitle: Gemini\nmatches: 1\n- textbox "来把手头的事情一清吧" [ref=r2-1] [editable]',
+          };
+        }
+        if (call.name === 'browser_type') {
+          return { text: '已输入文本。\n当前地址：https://gemini.google.com/app' };
+        }
+        throw new Error(`Unexpected call: ${call.name}`);
+      },
+    };
+
+    const res = await launchCloudSession(
+      {
+        branchName: 'feat/zh-task-headline',
+        promptText: 'Run task T02',
+        provider: geminiWebProvider,
+        sessionKind: 'task',
+        mode: 'prefill',
+        pollIntervalMs: 1,
+      },
+      driver,
+    );
+    assert.equal(res.status, 'prefilled');
+  });
+
+  test('falls back to clear:true when rootRef draft inspection throws to prevent appending onto cross-tab restored drafts', async () => {
+    const tabId = randomUUID();
+    const typeCalls: Array<Record<string, unknown>> = [];
+    const driver: CloudSessionBrowserDriver = {
+      async invoke(call) {
+        if (call.name === 'browser_open_tab') {
+          return {
+            text: `tabId: ${tabId}\n已打开 https://gemini.google.com/app\n页面标题：Gemini`,
+          };
+        }
+        if (call.name === 'browser_snapshot') {
+          if (call.args.rootRef) {
+            throw new Error('AXTree subtree unavailable');
+          }
+          return {
+            text: 'url: https://gemini.google.com/app\ntitle: Gemini\nmatches: 1\n- textbox "Ask Gemini" [ref=r1-1] [editable]',
+          };
+        }
+        if (call.name === 'browser_type') {
+          typeCalls.push(call.args);
+          return { text: '已输入文本。\n当前地址：https://gemini.google.com/app' };
+        }
+        throw new Error(`Unexpected call: ${call.name}`);
+      },
+    };
+
+    const res = await launchCloudSession(
+      {
+        branchName: 'feat/rootref-error-safe-clear',
+        promptText: 'Unique T02 prompt',
+        provider: geminiWebProvider,
+        sessionKind: 'chat',
+        mode: 'prefill',
+        pollIntervalMs: 1,
+      },
+      driver,
+    );
+    assert.equal(res.status, 'prefilled');
+    assert.equal(typeCalls.length, 1);
+    assert.equal(typeCalls[0]?.clear, true);
   });
 });
 

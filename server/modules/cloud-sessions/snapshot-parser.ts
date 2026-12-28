@@ -1,7 +1,7 @@
 /**
  * @file 解析浏览器多标签与 CDP 无障碍快照输出并检测输入框草稿状态。
  * @implementation 提供标签页 ID/URL 解析、可用节点 ref 提取、陈旧引用判定、输入框内容指纹去重及带重试的语义查找。
- * @updated 2026-12-26T13:32:00Z
+ * @updated 2026-12-28T09:05:00Z
  */
 import type {
   CloudSessionBrowserDriver,
@@ -138,8 +138,8 @@ export async function inspectEditablePrompt(
     }
     return { state: 'has_other_text', refreshedRef };
   } catch {
-    // Graceful fallback when rootRef read fails due to site AXTree changes (ADR 5.4)
-    return { state: 'empty' };
+    // Graceful fallback when rootRef read fails: default to clear:true so restored cross-tab drafts are overwritten cleanly.
+    return { state: 'has_other_text' };
   }
 }
 
