@@ -119,6 +119,59 @@ export interface RunEngineReplaceOutput {
   readonly refreshed: RunEngineSearchOutput;
 }
 
+export async function syncCleanOpenTabsAfterAstReplace(params: {
+  readonly changedPaths: readonly string[];
+  readonly projectId: string;
+  readonly callWorker: <T>(
+    method: string,
+    payload: Record<string, unknown>,
+    opts: { readonly projectId: string },
+  ) => Promise<T>;
+  readonly getLiveEditorTabs: () => {
+    readonly state: Parameters<typeof getEditorTab>[0];
+    readonly markLoaded: (
+      path: string,
+      content: string,
+      options?: { readonly mtimeMs?: number; readonly fileSize?: number; readonly forceReload?: boolean },
+    ) => void;
+  };
+}): Promise<void> {
+  const { changedPaths, projectId, callWorker, getLiveEditorTabs } = params;
+  for (const changedPath of changedPaths) {
+    const preTab = getEditorTab(getLiveEditorTabs().state, changedPath);
+    if (!preTab || preTab.isDirty) continue;
+    try {
+      const [statData, fileData] = await Promise.all([
+        callWorker<{ mtimeMs?: number; size?: number }>(
+          'fs.stat',
+          { path: changedPath },
+          { projectId },
+        ).catch(() => null),
+        callWorker<{ content?: string }>('fs.readFile', { path: changedPath }, { projectId }),
+      ]);
+      const liveTabs = getLiveEditorTabs();
+      const postTab = getEditorTab(liveTabs.state, changedPath);
+      if (postTab && !postTab.isDirty && typeof fileData?.content === 'string') {
+        const mtimeMs =
+          typeof statData?.mtimeMs === 'number' && Number.isFinite(statData.mtimeMs)
+            ? statData.mtimeMs
+            : undefined;
+        const fileSize =
+          statData?.size !== undefined && Number.isFinite(Number(statData.size))
+            ? Number(statData.size)
+            : fileData.content.length;
+        liveTabs.markLoaded(changedPath, fileData.content, {
+          mtimeMs,
+          fileSize,
+          forceReload: true,
+        });
+      }
+    } catch {
+      // Ignore transient reload error; user can reopen tab.
+    }
+  }
+}
+
 export async function runEngineReplace(
   input: RunEngineReplaceInput,
 ): Promise<RunEngineReplaceOutput> {
@@ -163,29 +216,12 @@ export async function runEngineReplace(
       toastTone = 'warning';
       toastDurationMs = 3200;
     } else {
-      for (const changedPath of astRes.changedPaths) {
-        const preTab = getEditorTab(getLiveEditorTabs().state, changedPath);
-        if (preTab && !preTab.isDirty) {
-          try {
-            const fileData = await sdk.worker.call<{
-              content?: string;
-              mtimeMs?: number;
-              size?: number;
-            }>('fs.readFile', { path: changedPath }, { projectId });
-            const liveTabs = getLiveEditorTabs();
-            const postTab = getEditorTab(liveTabs.state, changedPath);
-            if (postTab && !postTab.isDirty && typeof fileData?.content === 'string') {
-              liveTabs.markLoaded(changedPath, fileData.content, {
-                mtimeMs: fileData.mtimeMs,
-                fileSize: fileData.size,
-                forceReload: true,
-              });
-            }
-          } catch {
-            // Ignore transient reload error; user can reopen tab.
-          }
-        }
-      }
+      await syncCleanOpenTabsAfterAstReplace({
+        changedPaths: astRes.changedPaths,
+        projectId,
+        callWorker: (method, payload, opts) => sdk.worker.call(method, payload, opts),
+        getLiveEditorTabs,
+      });
       const dirtySkippedSet = new Set<string>([...liveSkip, ...astRes.skippedPaths]);
       const hasSkips = dirtySkippedSet.size > 0;
       summaryMessage = hasSkips
