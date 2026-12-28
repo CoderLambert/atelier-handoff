@@ -1,7 +1,7 @@
 /**
  * @file 裁剪后的 Monaco 离线运行时入口（排除未使用的 6.9MB ts.worker、monaco-lsp-client 与 diffEditor）。
  * @implementation 直接组合 monaco-editor/editor/editor.api、json/css/html 内置语言服务、80 个按需懒加载的 Monarch 词法定义与核心 IDE contrib，保留全部编辑/LSP/补全/跳转/折叠/吸顶能力并显著缩减首包与构建产物。
- * @updated 2026-12-28T14:46:00-08:00
+ * @updated 2026-12-28T15:04:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import * as editorApi from 'monaco-editor/editor/editor.api';
@@ -96,6 +96,9 @@ import 'monaco-editor/languages/definitions/yaml/register';
 // Intentionally excluded: languages/features/typescript/register (6.9MB ts.worker),
 // external/monaco-lsp-client, diffEditor, diffEditorBreadcrumbs, structuralDiff,
 // gpuActions, iPadShowKeyboard, toggleHighContrast, inspectTokens, standaloneHelpQuickAccess.
+// Note: codicon-modifiers.css (spin/disabled states) is transitively loaded via
+// codeActionContributions, suggestController, and standaloneGotoSymbolQuickAccess;
+// re-verify if those contribs are ever pruned in the future.
 import 'monaco-editor/features/codicon/register';
 import 'monaco-editor/editor/browser/coreCommands';
 import 'monaco-editor/editor/browser/widget/codeEditor/codeEditorWidget';
@@ -164,11 +167,13 @@ import 'monaco-editor/editor/standalone/browser/referenceSearch/standaloneRefere
 import 'monaco-editor/features/find/register';
 
 // Built-in `typescript` and `lsp` namespaces are intentionally excluded (served by Atelier's backend LSP).
-const prunedRuntime: Partial<typeof Monaco> = Object.freeze({
+export type PrunedMonaco = Omit<typeof Monaco, 'typescript' | 'lsp'>;
+
+const prunedRuntime: Partial<PrunedMonaco> = Object.freeze({
   ...editorApi,
   css,
   html,
   json,
 });
 
-export const monaco: typeof Monaco = prunedRuntime as typeof Monaco;
+export const monaco: PrunedMonaco = prunedRuntime as PrunedMonaco;

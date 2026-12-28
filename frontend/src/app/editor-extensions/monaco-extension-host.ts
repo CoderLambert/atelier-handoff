@@ -4,6 +4,7 @@
  * @updated 2026-12-21T07:26:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
+import type { PrunedMonaco } from '@components/code/monaco/monaco-runtime';
 import type { EditorExtensionsSnapshot } from '@shared/editor-extensions';
 import { getModelLspContext } from '@components/code/monaco-lsp-bridge';
 import type {
@@ -104,7 +105,7 @@ export class MonacoExtensionHost {
     };
   }
 
-  syncSnapshot(monaco: typeof Monaco, snapshot: EditorExtensionsSnapshot): void {
+  syncSnapshot(monaco: PrunedMonaco, snapshot: EditorExtensionsSnapshot): void {
     this.latestSnapshot = snapshot;
     syncMonacoBuiltinFormattingCoordination(monaco, snapshot);
     const desiredMap = new Map<
@@ -160,7 +161,7 @@ export class MonacoExtensionHost {
     }
   }
 
-  bindProject(monaco: typeof Monaco, projectId?: string | null): Monaco.IDisposable {
+  bindProject(monaco: PrunedMonaco, projectId?: string | null): Monaco.IDisposable {
     const unsubscribe = subscribeEditorExtensionsSnapshot(projectId, (snapshot) => {
       this.syncSnapshot(monaco, snapshot);
     });
@@ -190,7 +191,7 @@ export class MonacoExtensionHost {
   }
 
   registerContributedExtensions(
-    monaco: typeof Monaco,
+    monaco: PrunedMonaco,
     contributions: readonly ValidatedPluginEditorExtension[],
   ): Monaco.IDisposable {
     const mountedIds: string[] = [];
@@ -234,7 +235,7 @@ export class MonacoExtensionHost {
   }
 
   private activate(
-    monaco: typeof Monaco,
+    monaco: PrunedMonaco,
     extension: MonacoClientExtension,
     initialSettings: Readonly<Record<string, unknown>>,
   ): void {

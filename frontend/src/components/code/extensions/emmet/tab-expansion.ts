@@ -4,6 +4,7 @@
  * @updated 2026-12-26T09:46:00-06:00
  */
 import type * as Monaco from 'monaco-editor';
+import type { PrunedMonaco } from '@components/code/monaco/monaco-runtime';
 import {
   detectEmbeddedBlockContext,
   isInSuppressedContext,
@@ -106,7 +107,7 @@ function resolveTabExpansionAtPosition(
 }
 
 export function registerEmmetTabAction(params: {
-  readonly monaco: typeof Monaco;
+  readonly monaco: PrunedMonaco;
   readonly editor: Monaco.editor.IStandaloneCodeEditor;
   readonly getSettings: () => EmmetExtensionSettings;
 }): Monaco.IDisposable {

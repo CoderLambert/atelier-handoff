@@ -4,6 +4,7 @@
  * @updated 2026-12-27T04:36:00-06:00
  */
 import type * as Monaco from 'monaco-editor';
+import type { PrunedMonaco } from '../monaco/monaco-runtime';
 import {
   computeBalanceInward,
   computeBalanceOutward,
@@ -31,7 +32,7 @@ export {
 } from './emmet-engine';
 
 export interface RegisterEmmetActionsDeps {
-  readonly monaco: typeof Monaco;
+  readonly monaco: PrunedMonaco;
   readonly editor: Monaco.editor.IStandaloneCodeEditor;
   readonly wrapSelection: (
     model: Monaco.editor.ITextModel,

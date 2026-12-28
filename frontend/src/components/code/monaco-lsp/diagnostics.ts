@@ -4,6 +4,7 @@
  * @updated 2026-12-28T14:54:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
+import type { PrunedMonaco } from '../monaco/monaco-runtime';
 import type { LspDiagnostic } from '@shared/lsp';
 import { getLspCodeActions } from '@/api/lsp';
 import { uiI18n } from '@/i18n';
@@ -83,7 +84,7 @@ function mapSingleMarkerToDiagnostic(
 }
 
 export function collectOverlappingMarkerDiagnostics(
-  monaco: typeof Monaco,
+  monaco: PrunedMonaco,
   model: Monaco.editor.ITextModel,
   range: Pick<Monaco.IRange, 'startLineNumber' | 'startColumn' | 'endLineNumber' | 'endColumn'>,
   filePath: string,
@@ -209,7 +210,7 @@ export function mapMonacoMarkersToLspDiagnostics(
   return results;
 }
 
-export function registerCodeActionProvider(monaco: typeof Monaco, lang: string): void {
+export function registerCodeActionProvider(monaco: PrunedMonaco, lang: string): void {
   if (typeof monaco.languages.registerCodeActionProvider === 'function') {
     {
       monaco.languages.registerCodeActionProvider(lang, {

@@ -5,6 +5,7 @@
  */
 import { useEffect, useRef } from 'react';
 import type * as Monaco from 'monaco-editor';
+import type { PrunedMonaco } from './monaco-runtime';
 import {
   createDirectMonacoSession,
   type DirectMonacoApiLike,
@@ -15,11 +16,11 @@ import {
 
 export type DirectMonacoOnMount = (
   editor: Monaco.editor.IStandaloneCodeEditor,
-  monaco: typeof Monaco,
+  monaco: PrunedMonaco,
 ) => void;
 
 export interface DirectMonacoEditorProps {
-  readonly monaco: typeof Monaco;
+  readonly monaco: PrunedMonaco;
   readonly defaultValue?: string;
   readonly path?: string;
   readonly language?: string;
@@ -71,12 +72,12 @@ export function DirectMonacoEditor({
     if (!container) return;
 
     const session = createDirectMonacoSession<
-      typeof Monaco &
+      PrunedMonaco &
         DirectMonacoApiLike<Monaco.editor.IStandaloneCodeEditor, Monaco.editor.ITextModel>,
       Monaco.editor.IStandaloneCodeEditor & DirectMonacoEditorLike,
       Monaco.editor.ITextModel & DirectMonacoModelLike
     >({
-      monaco: monaco as typeof Monaco &
+      monaco: monaco as PrunedMonaco &
         DirectMonacoApiLike<Monaco.editor.IStandaloneCodeEditor, Monaco.editor.ITextModel>,
       container,
       defaultValue: defaultValueRef.current,

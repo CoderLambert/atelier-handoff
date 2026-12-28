@@ -3,7 +3,7 @@
  * @implementation 零静态语言表耦合，并对空数组与同签名规则复用引用，避免 SSE 刷新触发编辑器 LSP 桥接抖动重连。
  * @updated 2026-12-23T07:36:00-08:00
  */
-import type * as Monaco from 'monaco-editor';
+import type { PrunedMonaco } from './monaco/monaco-runtime';
 import type { EditorExtensionsSnapshot } from '@shared/editor-extensions';
 import type { DynamicLspLanguageRule } from '@shared/lsp';
 
@@ -55,7 +55,7 @@ export function extractDynamicLspRulesFromSnapshot(
 }
 
 export function ensureDynamicMonacoLanguagesRegistered(
-  monaco: typeof Monaco,
+  monaco: PrunedMonaco,
   rules: readonly DynamicLspLanguageRule[],
 ): void {
   if (rules.length === 0) return;

@@ -9,6 +9,7 @@ import {
   type DirectMonacoOnMount as OnMount,
 } from './monaco/direct-monaco-editor';
 import type * as Monaco from 'monaco-editor';
+import type { PrunedMonaco } from './monaco/monaco-runtime';
 import type { AtelierEditorRevealTarget, AtelierHostCodeEditorProps } from '@shared/plugins';
 import type { ShortcutPreferences } from '@shared/shortcuts';
 import {
@@ -97,7 +98,7 @@ export default function CodeEditorMonaco({
   onRegenerateInlineDiff,
   onEscalateInlineDiff,
 }: AtelierHostCodeEditorProps) {
-  const monacoRef = useRef<typeof Monaco | null>(null);
+  const monacoRef = useRef<PrunedMonaco | null>(null);
   const [modelVersionId, setModelVersionId] = useState<number | null>(null);
   const [inlineApplyConflict, setInlineApplyConflict] = useState(false);
   const { locale } = useUiTranslation('plugins');

@@ -4,6 +4,7 @@
  * @updated 2026-12-23T08:59:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
+import type { PrunedMonaco } from './monaco/monaco-runtime';
 
 export const ATELIER_MONACO_THEME_NAME = 'atelier-active';
 export const MONACO_MENU_VARS_STYLE_ID = 'atelier-monaco-menu-vars';
@@ -331,14 +332,14 @@ export function applyMonacoContextMenuCssVars(
   }
 }
 
-export function syncAtelierMonacoTheme(monaco: typeof Monaco): void {
+export function syncAtelierMonacoTheme(monaco: PrunedMonaco): void {
   const palette = readAtelierThemePalette();
   applyMonacoContextMenuCssVars(palette);
   monaco.editor.defineTheme(ATELIER_MONACO_THEME_NAME, buildMonacoThemeData(palette));
   monaco.editor.setTheme(ATELIER_MONACO_THEME_NAME);
 }
 
-export function observeAtelierMonacoTheme(monaco: typeof Monaco): () => void {
+export function observeAtelierMonacoTheme(monaco: PrunedMonaco): () => void {
   syncAtelierMonacoTheme(monaco);
   if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') {
     return () => undefined;

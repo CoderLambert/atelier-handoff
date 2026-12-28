@@ -4,6 +4,7 @@
  * @updated 2026-12-22T20:30:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
+import type { PrunedMonaco } from '../monaco/monaco-runtime';
 import type { HighlighterCore, LanguageInput } from 'shiki/core';
 import { LANGUAGE_DESCRIPTORS } from '@shared/lsp/language-descriptors';
 import { resolveShikiGrammarId } from '@shared/lsp/languages';
@@ -117,7 +118,7 @@ function hasForceTokenization(
   );
 }
 
-function reTokenizeOpenModels(monaco: typeof Monaco, languageId: string): void {
+function reTokenizeOpenModels(monaco: PrunedMonaco, languageId: string): void {
   const models = monaco.editor?.getModels?.() ?? [];
   for (const model of models) {
     if (!model || model.isDisposed()) continue;
@@ -131,7 +132,7 @@ function reTokenizeOpenModels(monaco: typeof Monaco, languageId: string): void {
 }
 
 export async function ensureShikiLanguageHighlighter(
-  monaco: typeof Monaco,
+  monaco: PrunedMonaco,
   languageId: string,
   model?: ShikiModelSizeLike | null,
 ): Promise<ShikiHighlightLoadStatus> {

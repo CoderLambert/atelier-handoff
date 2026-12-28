@@ -4,6 +4,7 @@
  * @updated 2026-12-26T03:22:00-06:00
  */
 import type * as Monaco from 'monaco-editor';
+import type { PrunedMonaco } from '../monaco/monaco-runtime';
 import { buildAtelierModelUri, isExternalVirtualPath, parseAtelierModelUri } from '../monaco-uri';
 import type { getLspCodeActions } from '@/api/lsp';
 import {
@@ -27,7 +28,7 @@ export interface RegisteredCompletionProviderEntry {
 }
 
 export const completionProvidersByMonaco = new WeakMap<
-  typeof Monaco,
+  PrunedMonaco,
   Map<string, RegisteredCompletionProviderEntry>
 >();
 
@@ -91,9 +92,9 @@ export const completionRawItems = new WeakMap<
 >();
 export const hostBindingsByProject = new Map<string, Set<HostEditorLspBinding>>();
 export const hostBindingByEditor = new WeakMap<Monaco.editor.ICodeEditor, HostEditorLspBinding>();
-export const baseServicesRegistered = new WeakSet<typeof Monaco>();
-export const registeredLspProviderLanguages = new WeakMap<typeof Monaco, Set<string>>();
-export const registeredFormattingProviderLanguages = new WeakMap<typeof Monaco, Set<string>>();
+export const baseServicesRegistered = new WeakSet<PrunedMonaco>();
+export const registeredLspProviderLanguages = new WeakMap<PrunedMonaco, Set<string>>();
+export const registeredFormattingProviderLanguages = new WeakMap<PrunedMonaco, Set<string>>();
 
 export function getModelLspContext(
   model: Monaco.editor.ITextModel,

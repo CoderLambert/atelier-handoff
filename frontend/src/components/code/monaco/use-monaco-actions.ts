@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useRef, type MutableRefObject } from 'react';
 import type { DirectMonacoOnMount as OnMount } from './direct-monaco-editor';
 import type * as Monaco from 'monaco-editor';
+import type { PrunedMonaco } from './monaco-runtime';
 import type { AtelierHostCodeEditorProps } from '@shared/plugins';
 import { getTranslator } from '@/i18n';
 import { getSharedMonacoExtensionHost } from '@/app/editor-extensions/monaco-extension-host';
@@ -29,8 +30,8 @@ import type { AttachedModelLspHandle } from '../monaco-lsp-bridge';
 const inFlightSaves = new Set<string>();
 
 export interface UseMonacoActionsParams {
-  readonly monacoInstance: typeof Monaco;
-  readonly monacoRef: MutableRefObject<typeof Monaco | null>;
+  readonly monacoInstance: PrunedMonaco;
+  readonly monacoRef: MutableRefObject<PrunedMonaco | null>;
   readonly editorRef: MutableRefObject<Monaco.editor.IStandaloneCodeEditor | null>;
   readonly lspHandleRef: MutableRefObject<AttachedModelLspHandle | null>;
   readonly projectIdRef: MutableRefObject<string | null | undefined>;
