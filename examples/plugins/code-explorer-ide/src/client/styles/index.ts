@@ -15,6 +15,7 @@ import treeCrudCss from './tree-crud.css';
 import portalMenusCss from './portal-menus.css';
 import tabBarBreadcrumbsCss from './tab-bar-breadcrumbs.css';
 import searchReplaceCss from './search-replace.css';
+import astSearchCss from './ast-search.css';
 import quickOpenCss from './quick-open.css';
 import outlinePanelCss from './outline-panel.css';
 import aiQuoteActionsCss from './ai-quote-actions.css';
@@ -42,6 +43,7 @@ export const pluginStylesText = [
   portalMenusCss,
   tabBarBreadcrumbsCss,
   searchReplaceCss,
+  astSearchCss,
   quickOpenCss,
   outlinePanelCss,
   aiQuoteActionsCss,

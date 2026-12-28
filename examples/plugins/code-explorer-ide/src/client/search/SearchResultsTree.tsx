@@ -4,7 +4,7 @@
  * @updated 2026-12-27T20:30:00-08:00
  */
 import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from 'react';
-import { Replace, ReplaceAll } from 'lucide-react';
+import { ArrowUpDown, CornerDownRight } from 'lucide-react';
 import { usePluginI18n } from '../i18n';
 import { basename, type SearchMatch } from '../types';
 
@@ -143,7 +143,7 @@ export function SearchResultsTree({
                     aria-label={t('search.replaceInFileAria', { path: filePath })}
                     onClick={() => onReplaceFile(filePath)}
                   >
-                    <ReplaceAll size={11} aria-hidden="true" />
+                    <ArrowUpDown size={12} aria-hidden="true" />
                   </button>
                 )}
               </span>
@@ -190,7 +190,7 @@ export function SearchResultsTree({
                       aria-label={t('search.replaceMatchAria', { path: m.path, line: m.line })}
                       onClick={() => onReplaceMatch(m)}
                     >
-                      <Replace size={11} aria-hidden="true" />
+                      <CornerDownRight size={12} aria-hidden="true" />
                     </button>
                   )}
                 </div>

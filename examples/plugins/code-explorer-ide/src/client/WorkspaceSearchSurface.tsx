@@ -7,20 +7,21 @@ import type { FormEvent, KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
 import {
+  ArrowUpDown,
   ChevronDown,
   ChevronRight,
-  Filter,
-  ReplaceAll,
-  Search,
-  Trash2,
+  Eraser,
+  RefreshCw,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { AstRulesModal } from './ast-rules/AstRulesModal';
 import { usePluginI18n } from './i18n';
 import { focusMonacoEditorInput, resolveListNavigationKey } from './keyboard-navigation';
 import {
+  AstEmptyPresetsView,
   AstLanguagePicker,
   AstRegexMisuseHint,
-  AstSearchPresetsBar,
+  AstTemplatesPopoverButton,
   SaveAsAstRuleButton,
   SearchEngineSwitch,
 } from './search/AstSearchControls';
@@ -33,6 +34,7 @@ import {
 } from './search/ast-search-helpers';
 import { runEngineReplace, runEngineSearch } from './search/search-engine-runner';
 import { ReplaceAllConfirmBanner, type PendingReplaceAll } from './search/ReplaceAllConfirmBanner';
+import { ClearableCodeInput, SearchFilterDrawer, TextSearchFlags } from './search/SearchInputControls';
 import { SearchResultsTree } from './search/SearchResultsTree';
 import { basename, PLUGIN_ID, type CodeExplorerActions, type SearchMatch } from './types';
 
@@ -572,37 +574,37 @@ export function WorkspaceSearchSurface({
               <ChevronRight size={13} aria-hidden="true" />
             )}
           </button>
-          <textarea
-            ref={searchInputRef}
-            rows={1}
-            className="ce-input ce-input--search ce-input--multiline"
+          <ClearableCodeInput
+            inputRef={searchInputRef}
+            className="ce-input ce-input--search"
             value={query}
-            onChange={(e) => {
-              setActiveMatchIndex(-1);
-              searchPanel.setQuery(e.target.value);
-            }}
-            onKeyDown={(e) => handleSearchKeyDown(e, true)}
             placeholder={isAstEngine ? t('search.astPlaceholder') : t('search.placeholder')}
-            aria-label={isAstEngine ? t('search.astPlaceholder') : t('search.placeholder')}
-            aria-activedescendant={
+            ariaLabel={isAstEngine ? t('search.astPlaceholder') : t('search.placeholder')}
+            ariaActiveDescendant={
               activeMatchIndex >= 0 ? `ce-search-match-${activeMatchIndex}` : undefined
             }
-            spellCheck={false}
+            onChange={(val) => {
+              setActiveMatchIndex(-1);
+              searchPanel.setQuery(val);
+            }}
+            onClear={() => {
+              setActiveMatchIndex(-1);
+              setPendingReplaceAll(null);
+              setReplaceSummary('');
+              searchPanel.setQuery('');
+              searchInputRef.current?.focus();
+            }}
+            onKeyDown={(e) => handleSearchKeyDown(e, true)}
           />
         </div>
 
         {showReplace && (
           <div className="ce-search-row ce-search-row--replace">
-            <textarea
-              ref={replaceInputRef}
-              rows={1}
-              className="ce-input ce-input--replace ce-input--multiline"
+            <ClearableCodeInput
+              inputRef={replaceInputRef}
+              className="ce-input ce-input--replace"
               value={astDeleteMatch && isAstEngine ? '' : replaceQuery}
               disabled={isAstEngine && astDeleteMatch}
-              onChange={(e) => {
-                if (astDeleteMatch) searchPanel.setAstDeleteMatch(false);
-                searchPanel.setReplaceQuery(e.target.value);
-              }}
               placeholder={
                 isAstEngine
                   ? astDeleteMatch
@@ -610,35 +612,43 @@ export function WorkspaceSearchSurface({
                     : t('search.astReplacePlaceholder')
                   : t('search.replacePlaceholder')
               }
-              aria-label={
+              ariaLabel={
                 isAstEngine ? t('search.astReplacePlaceholder') : t('search.replacePlaceholder')
               }
-              spellCheck={false}
+              onChange={(val) => {
+                if (astDeleteMatch) searchPanel.setAstDeleteMatch(false);
+                searchPanel.setReplaceQuery(val);
+              }}
+              onClear={() => {
+                searchPanel.setReplaceQuery('');
+                replaceInputRef.current?.focus();
+              }}
             />
             {isAstEngine && (
               <button
                 type="button"
-                className="ce-btn ce-btn-outline ce-search-flag-btn"
+                className="ce-btn ce-btn-outline ce-search-delete-node-btn"
                 data-active={astDeleteMatch}
                 aria-pressed={astDeleteMatch}
                 title={t('search.astDeleteNodeTitle')}
                 aria-label={t('search.astDeleteNode')}
                 onClick={() => searchPanel.setAstDeleteMatch(!astDeleteMatch)}
               >
-                <Trash2 size={11} aria-hidden="true" />
+                <Eraser size={12} aria-hidden="true" />
               </button>
             )}
             <button
               type="button"
-              className="ce-btn ce-btn-outline ce-search-replace-all-btn"
+              className="ce-btn ce-btn-primary ce-search-replace-all-btn"
               disabled={
                 replacing || loading || grouped.length === 0 || !query.trim() || isResultStale
               }
               onClick={handleRequestReplaceAll}
               title={isResultStale ? t('search.replaceStaleTitle') : t('search.replaceAllTitle')}
+              aria-label={t('search.replaceAll')}
             >
-              <ReplaceAll size={12} aria-hidden="true" />
-              <span>{t('search.replaceAll')}</span>
+              <ArrowUpDown size={12} aria-hidden="true" />
+              <span className="ce-replace-all-label">{t('search.replaceAll')}</span>
             </button>
           </div>
         )}
@@ -661,94 +671,58 @@ export function WorkspaceSearchSurface({
                 onChange={(lang) => searchPanel.setAstLanguage(lang, false)}
               />
             ) : (
-              <>
-                <button
-                  type="button"
-                  className="ce-btn ce-btn-outline ce-search-flag-btn"
-                  data-active={caseSensitive}
-                  aria-pressed={caseSensitive}
-                  onClick={() => searchPanel.setCaseSensitive(!caseSensitive)}
-                  title={t('search.caseSensitive')}
-                >
-                  Aa
-                </button>
-                <button
-                  type="button"
-                  className="ce-btn ce-btn-outline ce-search-flag-btn"
-                  data-active={wholeWord}
-                  aria-pressed={wholeWord}
-                  onClick={() => searchPanel.setWholeWord(!wholeWord)}
-                  title={t('search.wholeWord')}
-                >
-                  <span className="ce-search-word-glyph">ab</span>
-                </button>
-                <button
-                  type="button"
-                  className="ce-btn ce-btn-outline ce-search-flag-btn"
-                  data-active={useRegex}
-                  aria-pressed={useRegex}
-                  onClick={() => searchPanel.setUseRegex(!useRegex)}
-                  title={t('search.regex')}
-                >
-                  .*
-                </button>
-              </>
+              <TextSearchFlags
+                caseSensitive={caseSensitive}
+                wholeWord={wholeWord}
+                useRegex={useRegex}
+                onToggleCase={() => searchPanel.setCaseSensitive(!caseSensitive)}
+                onToggleWholeWord={() => searchPanel.setWholeWord(!wholeWord)}
+                onToggleRegex={() => searchPanel.setUseRegex(!useRegex)}
+              />
             )}
             <button
               type="button"
-              className="ce-btn ce-btn-outline ce-search-flag-btn"
+              className="ce-icon-btn ce-search-toolbar-icon-btn"
               data-active={showFilters || hasActiveFilters}
               aria-expanded={showFilters}
               aria-label={t('search.toggleFilters')}
               onClick={() => searchPanel.setShowFilters(!showFilters)}
               title={t('search.toggleFilters')}
             >
-              <Filter size={11} aria-hidden="true" />
+              <SlidersHorizontal size={13} aria-hidden="true" />
             </button>
           </div>
-          <button
-            type="submit"
-            className="ce-btn ce-btn-primary"
-            disabled={loading || replacing || !query.trim()}
-          >
-            <Search size={12} aria-hidden="true" />
-            {loading ? t('search.searching') : t('search.searchBtn')}
-          </button>
+          <div className="ce-search-toolbar-right">
+            {isAstEngine && (
+              <AstTemplatesPopoverButton
+                language={astLanguage}
+                currentQuery={query}
+                onApplyPreset={handleApplyAstPreset}
+              />
+            )}
+            <button
+              type="submit"
+              className="ce-icon-btn ce-search-toolbar-icon-btn"
+              disabled={loading || replacing || !query.trim()}
+              aria-label={loading ? t('search.searching') : t('search.rerunSearch')}
+              title={loading ? t('search.searching') : t('search.rerunSearch')}
+            >
+              <RefreshCw
+                size={13}
+                className={loading ? 'ce-spin' : undefined}
+                aria-hidden="true"
+              />
+            </button>
+          </div>
         </div>
 
-        {isAstEngine && (
-          <AstSearchPresetsBar
-            language={astLanguage}
-            currentQuery={query}
-            onApplyPreset={handleApplyAstPreset}
-          />
-        )}
-
         {showFilters && (
-          <div className="ce-search-filters">
-            <label className="ce-search-filter-field">
-              <span className="ce-search-filter-label">{t('search.filesToInclude')}</span>
-              <input
-                type="text"
-                className="ce-input ce-input--filter"
-                value={includePattern}
-                onChange={(e) => searchPanel.setIncludePattern(e.target.value)}
-                placeholder={t('search.includePlaceholder')}
-                spellCheck={false}
-              />
-            </label>
-            <label className="ce-search-filter-field">
-              <span className="ce-search-filter-label">{t('search.filesToExclude')}</span>
-              <input
-                type="text"
-                className="ce-input ce-input--filter"
-                value={excludePattern}
-                onChange={(e) => searchPanel.setExcludePattern(e.target.value)}
-                placeholder={t('search.excludePlaceholder')}
-                spellCheck={false}
-              />
-            </label>
-          </div>
+          <SearchFilterDrawer
+            includePattern={includePattern}
+            excludePattern={excludePattern}
+            onIncludeChange={searchPanel.setIncludePattern}
+            onExcludeChange={searchPanel.setExcludePattern}
+          />
         )}
       </form>
 
@@ -803,7 +777,10 @@ export function WorkspaceSearchSurface({
         )}
       </div>
 
-      <SearchResultsTree
+      {isAstEngine && !query.trim() && !result && !loading && !error ? (
+        <AstEmptyPresetsView language={astLanguage} onApplyPreset={handleApplyAstPreset} />
+      ) : (
+        <SearchResultsTree
         resultsRef={resultsRef}
         grouped={grouped}
         dirtyTabSet={dirtyTabSet}
@@ -824,6 +801,7 @@ export function WorkspaceSearchSurface({
         onReplaceFile={handleReplaceSingleFile}
         onReplaceMatch={handleReplaceSingleMatch}
       />
+      )}
 
       {astRuleModalOpen && (
         <AstRulesModal

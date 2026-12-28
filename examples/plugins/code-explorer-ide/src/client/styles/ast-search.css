@@ -1,0 +1,374 @@
+/**
+ * @file examples/plugins/code-explorer-ide/src/client/styles/ast-search.css
+ * @implementation Code Explorer IDE 双引擎 AST 结构化搜索专属样式（Portal 语言/模板浮层、空态模板卡片与窄侧栏 Container Query 退化）。
+ * @updated 2026-12-27T21:08:00-08:00
+ */
+
+/* ── Dual-Engine (Text / AST) Structural Search Controls ── */
+[data-plugin-id='community.code-explorer-ide'] .ce-search-engine-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 0 6px;
+  border-bottom: 1px solid color-mix(in srgb, var(--ce-border) 70%, transparent);
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-search-engine-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--ce-radius);
+  border: 1px solid var(--ce-border);
+  background: var(--ce-muted);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-search-engine-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: calc(var(--ce-radius) - 2px);
+  background: transparent;
+  color: var(--ce-muted-fg);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-search-engine-tab[data-active='true'] {
+  background: var(--ce-card);
+  color: var(--ce-fg);
+  font-weight: 600;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--ce-fg) 10%, transparent);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-search-engine-tab--ast[data-active='true'] {
+  color: var(--ce-primary);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-engine-ast-short {
+  display: none;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-lang-picker {
+  position: relative;
+  min-width: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-lang-trigger {
+  height: 24px;
+  max-width: 100%;
+  padding: 0 7px;
+  font-size: 11px;
+  gap: 5px;
+  min-width: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-lang-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-lang-short {
+  display: none;
+  font-family: var(--ce-font-mono);
+  font-size: 10.5px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-lang-auto {
+  font-size: 10px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--ce-muted);
+  color: var(--ce-muted-fg);
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-lang-auto-dot {
+  display: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--ce-primary);
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-portal-menu {
+  position: fixed;
+  z-index: 60;
+  min-width: 236px;
+  width: max-content;
+  max-width: min(290px, calc(100vw - 24px));
+  overflow-y: auto;
+  padding: 4px;
+  border-radius: calc(var(--ce-radius) + 2px);
+  border: 1px solid var(--ce-border);
+  background: var(--ce-surface-elevated);
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--ce-fg) 18%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-portal-group-title {
+  padding: 5px 8px 3px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--ce-muted-fg);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-portal-sep {
+  height: 1px;
+  background: var(--ce-border);
+  margin: 4px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-lang-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: calc(var(--ce-radius) - 1px);
+  background: transparent;
+  color: var(--ce-fg);
+  font-size: 11.5px;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-lang-option:hover,
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-lang-option[data-focused='true'] {
+  background: var(--ce-hover);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-lang-option[data-active='true'] {
+  background: color-mix(in srgb, var(--ce-primary) 14%, transparent);
+  color: var(--ce-primary);
+  font-weight: 600;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-lang-option-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-lang-check {
+  width: 12px;
+  height: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-lang-option-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-lang-ext {
+  font-family: var(--ce-font-mono);
+  font-size: 10.5px;
+  color: var(--ce-muted-fg);
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-template-menu-item {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-template-menu-pattern {
+  font-family: var(--ce-font-mono);
+  font-size: 11px;
+  color: var(--ce-primary);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-empty-presets {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-empty-presets-head {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-empty-presets-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ce-fg);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-empty-presets-sub {
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--ce-muted-fg);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-empty-presets-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-empty-preset-card {
+  width: 100%;
+  text-align: left;
+  padding: 7px 9px;
+  border-radius: var(--ce-radius);
+  border: 1px solid var(--ce-border);
+  background: var(--ce-card);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  cursor: pointer;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-empty-preset-card:hover {
+  border-color: var(--ce-primary);
+  background: var(--ce-hover);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-empty-preset-pattern {
+  font-family: var(--ce-font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ce-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-empty-preset-replace {
+  font-family: var(--ce-font-mono);
+  font-size: 10.5px;
+  color: var(--ce-muted-fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-preset-chip {
+  border: 1px solid var(--ce-border);
+  background: var(--ce-muted);
+  color: var(--ce-muted-fg);
+  border-radius: 999px;
+  padding: 1px 7px;
+  font-family: var(--ce-font-mono);
+  font-size: 10.5px;
+  cursor: pointer;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-preset-chip:hover {
+  border-color: var(--ce-primary);
+  color: var(--ce-primary);
+  background: color-mix(in srgb, var(--ce-primary) 12%, transparent);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-inline-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: var(--ce-radius);
+  border: 1px solid color-mix(in srgb, var(--ce-warning) 35%, transparent);
+  background: color-mix(in srgb, var(--ce-warning) 12%, transparent);
+  color: var(--ce-warning);
+  font-size: 11px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-search-summary--with-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-save-rule-btn {
+  height: 22px;
+  padding: 0 7px;
+  font-size: 11px;
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-search-diff-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-search-diff-line {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@container ce-search-sidebar (max-width: 379px) {
+  [data-plugin-id='community.code-explorer-ide'] .ce-engine-ast-full {
+    display: none;
+  }
+  [data-plugin-id='community.code-explorer-ide'] .ce-engine-ast-short {
+    display: inline;
+  }
+  [data-plugin-id='community.code-explorer-ide'] .ce-ast-lang-auto {
+    display: none;
+  }
+  [data-plugin-id='community.code-explorer-ide'] .ce-ast-lang-auto-dot {
+    display: inline-block;
+  }
+}
+
+@container ce-search-sidebar (max-width: 299px) {
+  [data-plugin-id='community.code-explorer-ide'] .ce-ast-lang-label {
+    display: none;
+  }
+  [data-plugin-id='community.code-explorer-ide'] .ce-ast-lang-short {
+    display: inline;
+  }
+  [data-plugin-id='community.code-explorer-ide'] .ce-replace-all-label {
+    display: none;
+  }
+  [data-plugin-id='community.code-explorer-ide'] .ce-search-replace-all-btn {
+    padding: 0 7px;
+  }
+  [data-plugin-id='community.code-explorer-ide'] .ce-ast-save-rule-label {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-plugin-id='community.code-explorer-ide'] .ce-search-engine-tab,
+  [data-plugin-id='community.code-explorer-ide'] .ce-ast-lang-option,
+  [data-plugin-id='community.code-explorer-ide'] .ce-ast-empty-preset-card,
+  [data-plugin-id='community.code-explorer-ide'] .ce-search-match-replace-btn {
+    transition: none;
+  }
+}

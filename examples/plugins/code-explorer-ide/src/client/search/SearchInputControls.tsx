@@ -1,0 +1,160 @@
+/**
+ * @file 工作区搜索面板的可清空代码输入框与路径筛选抽屉组件。
+ * @implementation 从 WorkspaceSearchSurface 拆离重复输入与筛选表单渲染，统一单/多行高度对齐与清空按钮无障碍语义。
+ * @updated 2026-12-27T21:08:00-08:00
+ */
+import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from 'react';
+import { X } from 'lucide-react';
+import { usePluginI18n } from '../i18n';
+
+export interface ClearableCodeInputProps {
+  readonly inputRef: RefObject<HTMLTextAreaElement | null>;
+  readonly className: string;
+  readonly value: string;
+  readonly disabled?: boolean;
+  readonly placeholder: string;
+  readonly ariaLabel: string;
+  readonly ariaActiveDescendant?: string;
+  readonly onChange: (value: string) => void;
+  readonly onClear: () => void;
+  readonly onKeyDown?: (event: ReactKeyboardEvent<HTMLTextAreaElement>) => void;
+}
+
+export function ClearableCodeInput({
+  inputRef,
+  className,
+  value,
+  disabled = false,
+  placeholder,
+  ariaLabel,
+  ariaActiveDescendant,
+  onChange,
+  onClear,
+  onKeyDown,
+}: ClearableCodeInputProps) {
+  const { t } = usePluginI18n();
+  return (
+    <div className="ce-search-input-wrap">
+      <textarea
+        ref={inputRef}
+        rows={1}
+        className={`${className} ce-input--multiline ce-input--clearable`}
+        value={value}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={onKeyDown}
+        placeholder={placeholder}
+        aria-label={ariaLabel}
+        aria-activedescendant={ariaActiveDescendant}
+        spellCheck={false}
+      />
+      {value && !disabled && (
+        <button
+          type="button"
+          className="ce-search-input-clear"
+          aria-label={t('search.clearQuery')}
+          title={t('search.clearQuery')}
+          onClick={onClear}
+        >
+          <X size={12} aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  );
+}
+
+export interface SearchFilterDrawerProps {
+  readonly includePattern: string;
+  readonly excludePattern: string;
+  readonly onIncludeChange: (value: string) => void;
+  readonly onExcludeChange: (value: string) => void;
+}
+
+export function SearchFilterDrawer({
+  includePattern,
+  excludePattern,
+  onIncludeChange,
+  onExcludeChange,
+}: SearchFilterDrawerProps) {
+  const { t } = usePluginI18n();
+  return (
+    <div className="ce-search-filters">
+      <label className="ce-search-filter-field">
+        <span className="ce-search-filter-label">{t('search.filesToInclude')}</span>
+        <input
+          type="text"
+          className="ce-input ce-input--filter"
+          value={includePattern}
+          onChange={(e) => onIncludeChange(e.target.value)}
+          placeholder={t('search.includePlaceholder')}
+          spellCheck={false}
+        />
+      </label>
+      <label className="ce-search-filter-field">
+        <span className="ce-search-filter-label">{t('search.filesToExclude')}</span>
+        <input
+          type="text"
+          className="ce-input ce-input--filter"
+          value={excludePattern}
+          onChange={(e) => onExcludeChange(e.target.value)}
+          placeholder={t('search.excludePlaceholder')}
+          spellCheck={false}
+        />
+      </label>
+    </div>
+  );
+}
+
+export interface TextSearchFlagsProps {
+  readonly caseSensitive: boolean;
+  readonly wholeWord: boolean;
+  readonly useRegex: boolean;
+  readonly onToggleCase: () => void;
+  readonly onToggleWholeWord: () => void;
+  readonly onToggleRegex: () => void;
+}
+
+export function TextSearchFlags({
+  caseSensitive,
+  wholeWord,
+  useRegex,
+  onToggleCase,
+  onToggleWholeWord,
+  onToggleRegex,
+}: TextSearchFlagsProps) {
+  const { t } = usePluginI18n();
+  return (
+    <>
+      <button
+        type="button"
+        className="ce-btn ce-btn-outline ce-search-flag-btn"
+        data-active={caseSensitive}
+        aria-pressed={caseSensitive}
+        onClick={onToggleCase}
+        title={t('search.caseSensitive')}
+      >
+        Aa
+      </button>
+      <button
+        type="button"
+        className="ce-btn ce-btn-outline ce-search-flag-btn"
+        data-active={wholeWord}
+        aria-pressed={wholeWord}
+        onClick={onToggleWholeWord}
+        title={t('search.wholeWord')}
+      >
+        <span className="ce-search-word-glyph">ab</span>
+      </button>
+      <button
+        type="button"
+        className="ce-btn ce-btn-outline ce-search-flag-btn"
+        data-active={useRegex}
+        aria-pressed={useRegex}
+        onClick={onToggleRegex}
+        title={t('search.regex')}
+      >
+        .*
+      </button>
+    </>
+  );
+}
