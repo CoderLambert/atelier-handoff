@@ -1,7 +1,7 @@
 /**
- * @file 并行编排全量 npm run check 验收门禁（含原生 oxfmt 全仓格式校验、配置指纹缓存守卫、信号收尾与双信号量调度）。
- * @implementation 先内联执行 ensureMarkdownBuild 与 .cache/check-manifest.json 配置指纹失效校验，再按硬件自适应双信号量调度全仓 oxfmt --check、共享 AST 静态检查、5 路原生增量 tsc、带指纹守卫的 depcruise content 缓存、插件 bundle 校验与内置 ast-grep 扫描；直接解析 JS 入口与原生二进制绕过跨平台 .cmd 垫片，处理 SIGINT/SIGTERM 清理全部在途子进程，并在缓存启用时开启 NODE_COMPILE_CACHE。
- * @updated 2026-12-28T04:43:00-08:00
+ * @file 并行编排全量 npm run check 验收门禁（含原生 oxfmt 全仓格式校验、oxlint 全仓 Lint 与循环依赖检测、配置指纹缓存守卫、信号收尾与双信号量调度）。
+ * @implementation 先内联执行 ensureMarkdownBuild 与 .cache/check-manifest.json 配置指纹失效校验，再按硬件自适应双信号量调度全仓 oxfmt --check、oxlint（含 import/no-cycle 与 React/A11y/Node 分域规则）、共享 AST 静态检查、5 路原生增量 tsc、插件 bundle 校验与内置 ast-grep 扫描；直接解析 JS 入口与原生二进制绕过跨平台 .cmd 垫片，处理 SIGINT/SIGTERM 清理全部在途子进程，并在缓存启用时开启 NODE_COMPILE_CACHE。
+ * @updated 2026-12-28T12:55:00-08:00
  */
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -27,6 +27,7 @@ export const FORMAT_GLOBS: readonly string[] = [
   'package.json',
   'tsconfig*.json',
   '.oxfmtrc.json',
+  '.oxlintrc.json',
   'frontend/**/*.{tsx,ts,css,html,json}',
   'examples/plugins/*/src/**/*.{ts,tsx,css}',
 ];
@@ -173,7 +174,7 @@ async function main(): Promise<void> {
     overrideJobs: flags.overrideJobs,
   });
 
-  // Phase 1: Ensure @atelier/markdown dist artifacts are fresh before typechecking/depcruise.
+  // Phase 1: Ensure @atelier/markdown dist artifacts are fresh before typechecking/linting.
   const mdStart = performance.now();
   await ensureMarkdownBuild();
   const mdDurationMs = performance.now() - mdStart;
@@ -196,13 +197,8 @@ async function main(): Promise<void> {
 
   const tscBin = resolveNativeTscCommand();
   const oxfmtEntry = join(REPO_ROOT, 'node_modules', 'oxfmt', 'bin', 'oxfmt');
-  const depcruiseEntry = join(
-    REPO_ROOT,
-    'node_modules',
-    'dependency-cruiser',
-    'bin',
-    'dependency-cruiser.mjs',
-  );
+  const oxlintEntry = join(REPO_ROOT, 'node_modules', 'oxlint', 'bin', 'oxlint');
+  const oxlintThreads = String(Math.max(2, Math.min(4, cpus)));
 
   const makeTscTask = (
     id: string,
@@ -239,34 +235,31 @@ async function main(): Promise<void> {
       ),
   };
 
-  const makeDepcruiseTask = (
-    id: string,
-    targets: readonly string[],
-    extraArgs: readonly string[],
-    cacheDir: string,
-  ): ScheduledTask => {
-    // Only invoke depcruise --cache-strategy content inside run-check after cache-guard has verified .dependency-cruiser.cjs & tsconfig fingerprints.
-    const cacheArgs = flags.noCache ? [] : ['--cache', cacheDir, '--cache-strategy', 'content'];
-    return {
-      id,
-      lane: 'node',
-      run: (signal) =>
-        runCommandAsync(
-          {
-            command: process.execPath,
-            args: [
-              depcruiseEntry,
-              ...targets,
-              '--config',
-              '.dependency-cruiser.cjs',
-              ...extraArgs,
-              ...cacheArgs,
-            ],
-            env: childEnv,
-          },
-          signal,
-        ),
-    };
+  const oxlintTask: ScheduledTask = {
+    id: 'lint:oxlint',
+    lane: 'node',
+    run: (signal) =>
+      runCommandAsync(
+        {
+          command: process.execPath,
+          args: [
+            oxlintEntry,
+            '--threads',
+            oxlintThreads,
+            'server',
+            'shared',
+            'desktop',
+            'frontend/src',
+            'examples/plugins',
+            'packages/markdown/src',
+            'packages/markdown/scripts',
+            'scripts',
+            'tests',
+          ],
+          env: childEnv,
+        },
+        signal,
+      ),
   };
 
   const astRulesTask: ScheduledTask = {
@@ -299,13 +292,7 @@ async function main(): Promise<void> {
     staticChecksTask,
     makeTscTask('tsc:frontend', ['-p', 'frontend/tsconfig.json'], paths.tscBuildInfo.frontend),
     makeTscTask('tsc:root', [], paths.tscBuildInfo.root),
-    makeDepcruiseTask(
-      'deps:frontend',
-      ['frontend/src'],
-      ['--ts-config', 'frontend/tsconfig.json'],
-      paths.depcruiseFeDir,
-    ),
-    makeDepcruiseTask('deps:server', ['server', 'shared', 'desktop'], [], paths.depcruiseSrvDir),
+    oxlintTask,
     {
       id: 'plugins:bundle',
       lane: 'node',

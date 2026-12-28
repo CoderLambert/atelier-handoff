@@ -1,7 +1,7 @@
 /**
  * @file 提供多搜索引擎 Skill 沙箱的受限本地 Unix socket HTTP 代理与参数契约。
  * @implementation 从通用 bwrap Python 执行器中剥离 @zhaopintong/multi-search-engine 路由白名单、响应限额与结账地址重写，对外暴露通用 PackagePythonBrokerSpec 适配。
- * @updated 2026-11-27T22:10:00+08:00
+ * @updated 2026-12-28T12:52:00-08:00
  */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import {
@@ -325,7 +325,9 @@ export async function startSearchSkillBroker(
     });
   });
   const close = () => {
-    const closed = new Promise<void>((done) => server.close(() => done()));
+    const closed = new Promise<void>((done) => {
+      server.close(() => done());
+    });
     server.closeAllConnections();
     return closed;
   };

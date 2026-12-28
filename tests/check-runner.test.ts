@@ -1,7 +1,7 @@
 /**
  * @file 验证 check 编排器的配置指纹缓存守卫、双信号量调度器与共享源码 AST 快照。
  * @implementation 使用隔离临时目录验证分区缓存失效、--no-cache、异常 manifest 恢复、并发档位与车道互斥，以及单文件语法错误显式报路径且不吞掉其他检查。
- * @updated 2026-12-28T04:43:00-08:00
+ * @updated 2026-12-28T12:55:00-08:00
  */
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
@@ -37,7 +37,6 @@ function baseRepoConfigs(): Record<string, string> {
   return {
     'package.json': JSON.stringify({ name: 'fixture', imports: { '#server/*': './server/*' } }),
     'package-lock.json': JSON.stringify({ name: 'fixture', lockfileVersion: 3 }),
-    '.dependency-cruiser.cjs': 'module.exports = { forbidden: [] };\n',
     '.gitignore': 'node_modules/\n.cache/\n',
     'tsconfig.json': JSON.stringify({ compilerOptions: { strict: true } }),
     'frontend/tsconfig.json': JSON.stringify({ compilerOptions: { strict: true, paths: {} } }),
@@ -50,15 +49,13 @@ function baseRepoConfigs(): Record<string, string> {
 async function seedDummyCaches(root: string): Promise<void> {
   const paths = getCheckCachePaths(root);
   await writeFixtureFiles(root, {
-    '.cache/depcruise-srv/cache.json': '{"cached":true}',
-    '.cache/depcruise-fe/cache.json': '{"cached":true}',
     '.cache/tsc-root.tsbuildinfo': '{"cached":true}',
     '.cache/tsc-frontend.tsbuildinfo': '{"cached":true}',
     '.cache/tsc-desktop.tsbuildinfo': '{"cached":true}',
     '.cache/tsc-tools.tsbuildinfo': '{"cached":true}',
     '.cache/tsc-plugins.tsbuildinfo': '{"cached":true}',
   });
-  assert.ok(existsSync(paths.depcruiseSrvDir));
+  assert.ok(existsSync(paths.tscBuildInfo.root));
 }
 
 test('cache-guard invalidates only affected domains on config change and keeps unaffected caches', async () => {
@@ -67,53 +64,41 @@ test('cache-guard invalidates only affected domains on config change and keeps u
     await writeFixtureFiles(root, baseRepoConfigs());
     const paths = getCheckCachePaths(root);
 
-    // Cold run writes manifest
+    // Cold run writes schemaVersion 3 manifest across 5 tsc domains
     const first = await prepareCheckCaches(root, { noCache: false });
-    assert.ok(first.invalidatedDomains.includes('depcruise'));
+    assert.equal(first.manifest.schemaVersion, 3);
+    assert.equal(first.invalidatedDomains.length, 5);
+    assert.ok(first.invalidatedDomains.includes('tsc:root'));
     assert.ok(existsSync(paths.manifestFile));
 
     // Seed caches; unchanged run invalidates nothing
     await seedDummyCaches(root);
     const warm = await prepareCheckCaches(root, { noCache: false });
     assert.deepEqual(warm.invalidatedDomains, []);
-    assert.ok(existsSync(paths.depcruiseSrvDir));
+    assert.ok(existsSync(paths.tscBuildInfo.root));
     assert.ok(existsSync(paths.tscBuildInfo.frontend));
 
-    // Modify .dependency-cruiser.cjs -> ONLY depcruise cache purged
-    await writeFile(
-      join(root, '.dependency-cruiser.cjs'),
-      'module.exports = { forbidden: [{ name: "no-foo" }] };\n',
-    );
-    const afterDepRule = await prepareCheckCaches(root, { noCache: false });
-    assert.deepEqual(afterDepRule.invalidatedDomains, ['depcruise']);
-    assert.equal(existsSync(paths.depcruiseSrvDir), false);
-    assert.equal(existsSync(paths.depcruiseFeDir), false);
-    assert.equal(existsSync(paths.tscBuildInfo.frontend), true);
-
-    // Re-seed and modify frontend/tsconfig.json -> invalidates depcruise + tsc:frontend only
-    await seedDummyCaches(root);
+    // Modify frontend/tsconfig.json -> invalidates ONLY tsc:frontend
     await writeFile(
       join(root, 'frontend/tsconfig.json'),
       JSON.stringify({ compilerOptions: { strict: true, paths: { '@/*': ['./src/*'] } } }),
     );
     const afterFeTsconfig = await prepareCheckCaches(root, { noCache: false });
-    assert.ok(afterFeTsconfig.invalidatedDomains.includes('depcruise'));
-    assert.ok(afterFeTsconfig.invalidatedDomains.includes('tsc:frontend'));
-    assert.equal(afterFeTsconfig.invalidatedDomains.includes('tsc:desktop'), false);
-    assert.equal(existsSync(paths.depcruiseFeDir), false);
+    assert.deepEqual(afterFeTsconfig.invalidatedDomains, ['tsc:frontend']);
     assert.equal(existsSync(paths.tscBuildInfo.frontend), false);
     assert.equal(existsSync(paths.tscBuildInfo.desktop), true);
+    assert.equal(existsSync(paths.tscBuildInfo.root), true);
 
-    // --no-cache clears all tool caches including NODE_COMPILE_CACHE
+    // --no-cache clears all 5 tool caches including NODE_COMPILE_CACHE
     await seedDummyCaches(root);
     await writeFixtureFiles(root, {
       '.cache/node-compile-cache/dummy': '1',
     });
     const noCacheRes = await prepareCheckCaches(root, { noCache: true });
-    assert.equal(noCacheRes.invalidatedDomains.length, 6);
+    assert.equal(noCacheRes.invalidatedDomains.length, 5);
     assert.equal(existsSync(paths.compileCacheDir), false);
-    assert.equal(existsSync(paths.depcruiseSrvDir), false);
     assert.equal(existsSync(paths.tscBuildInfo.root), false);
+    assert.equal(existsSync(paths.tscBuildInfo.frontend), false);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -128,19 +113,19 @@ test('cache-guard recovers cleanly from corrupted or legacy-schema manifest JSON
     await writeFile(paths.manifestFile, '{not valid json', 'utf8');
 
     const res = await prepareCheckCaches(root, { noCache: false });
-    assert.ok(res.invalidatedDomains.includes('depcruise'));
-    assert.equal(existsSync(paths.depcruiseSrvDir), false);
+    assert.equal(res.invalidatedDomains.length, 5);
+    assert.equal(existsSync(paths.tscBuildInfo.root), false);
 
-    // Legacy schemaVersion 1 manifest also triggers clean invalidation
+    // Legacy schemaVersion 2 manifest (pre-depcruise-retirement) also triggers clean invalidation
     await seedDummyCaches(root);
     await writeFile(
       paths.manifestFile,
-      JSON.stringify({ schemaVersion: 1, nodeVersion: process.version, domains: {} }),
+      JSON.stringify({ schemaVersion: 2, nodeVersion: process.version, domains: {} }),
       'utf8',
     );
     const legacyRes = await prepareCheckCaches(root, { noCache: false });
-    assert.equal(legacyRes.invalidatedDomains.length, 6);
-    assert.equal(existsSync(paths.depcruiseSrvDir), false);
+    assert.equal(legacyRes.invalidatedDomains.length, 5);
+    assert.equal(existsSync(paths.tscBuildInfo.root), false);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

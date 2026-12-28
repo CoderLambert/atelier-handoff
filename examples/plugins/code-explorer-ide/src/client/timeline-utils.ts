@@ -1,7 +1,7 @@
 /**
- * @file Code Explorer IDE 时间线（Timeline）纯函数工具集：相对时间格式化、作用域解析与多文件 Unified Diff 拆分。
- * @implementation 零外部依赖，兼容中英文双语相对时间、虚拟路径回退工作区作用域、Git 引号与 UTF-8 八进制路径解码、二进制标记识别，以及仅统计 @@ hunk 内部增删行的按文件 Diff 切片。
- * @updated 2026-12-23T18:38:00-08:00
+ * @file Code Explorer IDE 时间线（Timeline）工具集：相对时间格式化、作用域解析、多文件 Unified Diff 拆分与 SSR 安全 localStorage 持久化。
+ * @implementation 零外部依赖，兼容中英文双语相对时间、虚拟路径回退工作区作用域、Git 引号与 UTF-8 八进制路径解码、二进制标记识别、仅统计 @@ hunk 内部增删行的按文件 Diff 切片，以及带 typeof window 与 try/catch 保护的面板高度与作用域持久化。
+ * @updated 2026-12-28T12:57:00-08:00
  */
 
 export type TimelineScope = 'file' | 'workspace';
@@ -266,4 +266,48 @@ export function splitUnifiedDiffByFile(rawDiff: string): TimelineDiffFileSection
       binary,
     };
   });
+}
+
+const TIMELINE_HEIGHT_STORAGE_KEY = 'ce.timeline.height';
+export const TIMELINE_SCOPE_STORAGE_KEY = 'ce.timeline.scope';
+export const DEFAULT_TIMELINE_HEIGHT = 220;
+export const MIN_TIMELINE_HEIGHT = 80;
+export const FALLBACK_MAX_TIMELINE_HEIGHT = 480;
+
+export function clampTimelineHeight(value: number, maxHeight: number): number {
+  const safeMax = Math.max(MIN_TIMELINE_HEIGHT, Math.round(maxHeight));
+  return Math.max(MIN_TIMELINE_HEIGHT, Math.min(safeMax, Math.round(value)));
+}
+
+export function readStoredTimelineHeight(): number {
+  if (typeof window === 'undefined') return DEFAULT_TIMELINE_HEIGHT;
+  try {
+    const raw = window.localStorage.getItem(TIMELINE_HEIGHT_STORAGE_KEY);
+    if (!raw) return DEFAULT_TIMELINE_HEIGHT;
+    const parsed = Number.parseInt(raw, 10);
+    if (!Number.isFinite(parsed)) return DEFAULT_TIMELINE_HEIGHT;
+    return clampTimelineHeight(parsed, FALLBACK_MAX_TIMELINE_HEIGHT);
+  } catch {
+    return DEFAULT_TIMELINE_HEIGHT;
+  }
+}
+
+export function writeStoredTimelineHeight(height: number): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(TIMELINE_HEIGHT_STORAGE_KEY, String(Math.round(height)));
+  } catch {
+    // Ignore storage quota or sandbox restrictions.
+  }
+}
+
+export function readStoredTimelineScope(): TimelineScope {
+  if (typeof window === 'undefined') return 'file';
+  try {
+    return window.localStorage.getItem(TIMELINE_SCOPE_STORAGE_KEY) === 'workspace'
+      ? 'workspace'
+      : 'file';
+  } catch {
+    return 'file';
+  }
 }

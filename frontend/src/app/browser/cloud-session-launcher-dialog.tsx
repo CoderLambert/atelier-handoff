@@ -1,7 +1,7 @@
 /**
  * @file 提供内置浏览器面板中的云端会话（Gemini Web）联调启动对话框。
  * @implementation 支持双语 i18n、WAI-ARIA radiogroup 分段选择、预填/自动发送模式与多分支任务列表，自动释放人工控制并调用后端一键批量启动接口。
- * @updated 2026-12-23T01:40:00+08:00
+ * @updated 2026-12-28T12:52:00-08:00
  */
 import { useState } from 'react';
 import { Copy, ExternalLink, Plus, Sparkles, Trash2 } from 'lucide-react';
@@ -103,7 +103,9 @@ export function CloudSessionLauncherDialog({
     try {
       setOpen(false);
       onStatusChange?.(t('cloudSessions.launchingStatus'));
-      await new Promise((resolve) => setTimeout(resolve, 250));
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 250);
+      });
 
       if (state?.control) {
         await bridge.command(projectId, 'release');

@@ -40,7 +40,7 @@
 
 ### 2. 零循环依赖与解环原则
 
-- 全仓由 `npm run check:deps`（`.dependency-cruiser.cjs`）和 `scripts/checks/import-boundaries.mts` 双重强制执行 **0 循环依赖**。
+- 全仓由 `npm run check:lint`（`.oxlintrc.json` 中的 `import/no-cycle`；`npm run check:deps` 为其薄别名）和 `scripts/checks/import-boundaries.mts` 双重强制执行 **0 循环依赖**与分层边界。
 - 遇到循环依赖时，只允许通过结构重构解环，**严禁**放宽规则、添加 ignore 注释或拆成无意义的动态 `import()` 绕过：
   1. 抽离共享类型到独立 `types.ts`；
   2. 将跨端纯契约下沉到 `shared/<domain>/`；
@@ -73,7 +73,7 @@
 ### 5. 类型严格度、格式、文件头与 CI 同步
 
 - **`noUnusedLocals: true` 已全仓启用**：所有新增/修改代码不得遗留未使用的导入、变量或类型声明。
-- **生产代码保持零 `any` 逃逸**：延续当前全仓生产代码 0 个 `as any` / `: any` / `@ts-ignore` / `@ts-expect-error` 的纪律，不引入无意义的 `eslint-disable` 注释（仓库无 ESLint）。
+- **生产代码保持零 `any` 逃逸与 Oxlint 门禁纪律**：延续当前全仓生产代码 0 个 `as any` / `: any` / `@ts-ignore` / `@ts-expect-error` 的纪律；全仓静态质量、React / Hooks / React Compiler、A11y 与 Node/Promise 约束由 Oxlint（`npm run check:lint`，已并入 `npm run check`）强制执行，**严禁随意使用 `oxlint-disable` / `eslint-disable` 注释绕过真实缺陷**。编辑代码后建议先跑 `npm run check:lint` 做亚秒级写后自愈。
 - **文件维护头必填**：所有新增或修改的源码文件（含 `.ts`/`.tsx`/`.mts`/`.css`）须带规范的 `@file` / `@implementation` / `@updated` JSDoc 文件头；PR CI 会自动运行 `npm run check:headers`。
 - **移动/删除文件时必查 CI 与脚本**：任何文件搬迁或删改，必须额外 `grep` 检查 `.github/workflows/`、`package.json`、`scripts/` 中的字面量路径引用（避免类似 `./server/commands.ts` 断链直到 CI 才暴露）。
 
@@ -96,7 +96,7 @@
 # 1. 格式对齐与检查（CI 第一道门禁）
 npm run format && npm run format:check
 
-# 2. 全量架构、依赖图、查询边界、i18n、UI 语义与 4 份 tsconfig（含 noUnusedLocals）
+# 2. 全量架构、Oxlint（含循环依赖与 React/A11y/Node 规则）、查询边界、i18n、UI 语义与 5 份 tsconfig（含 noUnusedLocals）
 npm run check
 
 # 3. 文件维护头检查（对比目标基线分支）

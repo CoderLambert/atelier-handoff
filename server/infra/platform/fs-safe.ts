@@ -1,7 +1,7 @@
 /**
  * @file 提供跨平台安全文件打开、权限收敛、可执行检测与 Windows 句柄锁重试原语。
  * @implementation 屏蔽 Windows 缺失的 POSIX open flags 与 chmod 位语义，并提供 EBUSY/EPERM 重试与防符号链接读取。
- * @updated 2026-12-27T03:25:00-06:00
+ * @updated 2026-12-28T12:52:00-08:00
  */
 import { accessSync, chmodSync, constants, createReadStream, openSync, statSync } from 'node:fs';
 import {
@@ -101,7 +101,9 @@ export function isExecutableFile(
 }
 
 function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+  return new Promise<void>((resolve) => {
+    setTimeout(resolve, ms);
+  });
 }
 
 function isWindowsLockError(error: unknown): boolean {

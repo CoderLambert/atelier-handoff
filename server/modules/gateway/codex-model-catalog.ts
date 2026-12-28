@@ -1,7 +1,7 @@
 /**
  * @file 读取本机 Codex 客户端公开的可见模型目录。
  * @implementation 通过有时限的 app-server stdio 握手请求模型列表，解析显示名称与支持的推理深度，并短时间复用结果。
- * @updated 2026-11-23T18:25:00+08:00
+ * @updated 2026-12-28T12:52:00-08:00
  */
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -94,10 +94,11 @@ function fetchCodexModelCatalog(
     try {
       child = start();
     } catch {
-      return resolveCatalog({
+      resolveCatalog({
         models: [],
         discovery: { status: 'unavailable', reason: 'process', modelCount: 0 },
       });
+      return;
     }
     const lines = createInterface({ input: child.stdout });
     let finished = false;

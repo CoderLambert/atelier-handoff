@@ -16689,7 +16689,9 @@ async function runPreProcessors(params) {
       const requestedMs = Math.max(0, Math.min(5e3, Math.trunc(Number(step.delayMs) || 0)));
       const clampedMs = Math.min(requestedMs, remainingBudgetMs);
       if (clampedMs > 0) {
-        await new Promise((resolve) => setTimeout(resolve, clampedMs));
+        await new Promise((resolve) => {
+          setTimeout(resolve, clampedMs);
+        });
       }
       preProcessorResults.push({
         stepId: step.id,
@@ -18019,7 +18021,9 @@ function createLocalMockServer(onStatusChange) {
     if (matchedRule) {
       const delayMs = clampMockDelayMs(matchedRule.delayMs);
       if (delayMs > 0) {
-        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        await new Promise((resolve) => {
+          setTimeout(resolve, delayMs);
+        });
       }
       const statusCode = Number.isInteger(matchedRule.statusCode) && matchedRule.statusCode >= 100 && matchedRule.statusCode <= 599 ? matchedRule.statusCode : 200;
       const customHeaders = {

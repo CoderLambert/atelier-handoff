@@ -14,8 +14,8 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env --import tsx server/main.ts",
     "dev": "vite --config frontend/vite.config.ts",
-    "format": "oxfmt --write \"{desktop,server,shared,scripts,tests}/**/*.{ts,mts,cts,js,mjs}\" packages/markdown/scripts/*.mts package.json \"tsconfig*.json\" .oxfmtrc.json \"frontend/**/*.{tsx,ts,css,html,json}\" \"examples/plugins/*/src/**/*.{ts,tsx,css}\"",
-    "format:check": "oxfmt --check \"{desktop,server,shared,scripts,tests}/**/*.{ts,mts,cts,js,mjs}\" packages/markdown/scripts/*.mts package.json \"tsconfig*.json\" .oxfmtrc.json \"frontend/**/*.{tsx,ts,css,html,json}\" \"examples/plugins/*/src/**/*.{ts,tsx,css}\"",
+    "format": "oxfmt --write \"{desktop,server,shared,scripts,tests}/**/*.{ts,mts,cts,js,mjs}\" packages/markdown/scripts/*.mts package.json \"tsconfig*.json\" .oxfmtrc.json .oxlintrc.json \"frontend/**/*.{tsx,ts,css,html,json}\" \"examples/plugins/*/src/**/*.{ts,tsx,css}\"",
+    "format:check": "oxfmt --check \"{desktop,server,shared,scripts,tests}/**/*.{ts,mts,cts,js,mjs}\" packages/markdown/scripts/*.mts package.json \"tsconfig*.json\" .oxfmtrc.json .oxlintrc.json \"frontend/**/*.{tsx,ts,css,html,json}\" \"examples/plugins/*/src/**/*.{ts,tsx,css}\"",
     "check": "tsx scripts/run-check.mts",
     "test": "node --import tsx scripts/run-backend-tests.mts && npm run test:frontend && npm run test:plugins",
     "test:cross-platform": "tsx --test tests/platform-primitives.test.ts tests/macos-seatbelt.test.ts tests/desktop-tray.test.ts tests/architecture-boundaries.test.ts tests/windows-install.test.ts tests/window-permissions.test.ts",
@@ -56,10 +56,12 @@
     "check:ui": "tsx scripts/checks/ui.mts --self-test && tsx scripts/checks/ui.mts",
     "check:ast": "tsx scripts/checks/ast-rules.mts",
     "check:headers": "tsx scripts/checks/file-headers.mts",
-    "check:deps": "depcruise server shared desktop --config .dependency-cruiser.cjs && depcruise frontend/src --config .dependency-cruiser.cjs --ts-config frontend/tsconfig.json",
+    "check:deps": "oxlint --import-plugin -A all -D import/no-cycle server shared desktop frontend/src",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build -o dist/storybook",
-    "test:genui:e2e": "npm run build-storybook && node --import tsx --test scripts/test-genui-storybook.mts"
+    "test:genui:e2e": "npm run build-storybook && node --import tsx --test scripts/test-genui-storybook.mts",
+    "check:lint": "oxlint server shared desktop frontend/src examples/plugins packages/markdown/src packages/markdown/scripts scripts tests",
+    "check:lint:fix": "oxlint --fix server shared desktop frontend/src examples/plugins packages/markdown/src packages/markdown/scripts scripts tests"
   },
   "dependencies": {
     "@ai-sdk/deepseek": "^3.0.93",
@@ -150,11 +152,11 @@
     "@types/ws": "8.18.2",
     "@types/yauzl": "3.4.0",
     "@vitejs/plugin-react": "6.3.0",
-    "dependency-cruiser": "^18.9.0",
     "electron": "45.4.1",
     "esbuild": "0.28.2",
     "happy-dom": "^21.0.4",
     "oxfmt": "0.85.0",
+    "oxlint": "1.100.0",
     "postcss": "8.5.33",
     "storybook": "^11.0.4",
     "tailwindcss": "4.3.5",

@@ -1,7 +1,7 @@
 /**
  * @file 提供 HTTP 请求执行前的声明式前置操作（Pre-processors）执行器。
  * @implementation 支持 setVar（含 Secret 自动提升与写入凭据库）、wait（受总时间预算约束）及 runEndpoint（最大递归深度 1、防自引用与 CookieJar/变量传递）。
- * @updated 2026-12-27T05:25:00-06:00
+ * @updated 2026-12-28T12:52:00-08:00
  */
 import { isSensitiveEnvKey, redactSecretsInString } from '../../shared/redaction.js';
 import type {
@@ -164,7 +164,9 @@ export async function runPreProcessors(
       const requestedMs = Math.max(0, Math.min(5_000, Math.trunc(Number(step.delayMs) || 0)));
       const clampedMs = Math.min(requestedMs, remainingBudgetMs);
       if (clampedMs > 0) {
-        await new Promise<void>((resolve) => setTimeout(resolve, clampedMs));
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, clampedMs);
+        });
       }
       preProcessorResults.push({
         stepId: step.id,
