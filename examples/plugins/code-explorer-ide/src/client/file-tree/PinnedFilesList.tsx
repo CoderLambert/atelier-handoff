@@ -36,7 +36,7 @@ export function PinnedFilesList({
   setFilter,
   projectId,
   actions,
-  gitMap,
+  gitMap: _gitMap,
   onTogglePin,
 }: PinnedFilesListProps) {
   const { t } = usePluginI18n();

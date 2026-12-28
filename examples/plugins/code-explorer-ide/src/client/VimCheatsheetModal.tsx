@@ -72,6 +72,9 @@ export function VimCheatsheetModal({
       onClick={(ev) => {
         if (ev.target === ev.currentTarget) onClose();
       }}
+      onKeyDown={(ev) => {
+        if (ev.key === 'Escape') onClose();
+      }}
     >
       <div className="ce-vim-sheet-modal">
         <div className="ce-vim-sheet-header">

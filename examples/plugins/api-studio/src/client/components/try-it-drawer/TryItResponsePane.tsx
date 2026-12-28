@@ -38,7 +38,7 @@ export interface TryItResponsePaneProps {
 export function TryItResponsePane({
   ep,
   resp,
-  sending,
+  sending: _sending,
   ui,
   t,
   respTab,

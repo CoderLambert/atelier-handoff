@@ -229,7 +229,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
 
     if (!activeTab && !activeSchemaTab) {
       return (
-        <div className="as-scope as-root" tabIndex={-1} onKeyDown={handleRootKeyDown}>
+        <div role="group" className="as-scope as-root" tabIndex={-1} onKeyDown={handleRootKeyDown}>
           <TopBar
             store={store}
             actions={actions}
@@ -262,7 +262,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
     const secondPanePct = `${((1 - store.splitRatio) * 100).toFixed(2)}%`;
 
     return (
-      <div className="as-scope as-root" tabIndex={-1} onKeyDown={handleRootKeyDown}>
+      <div role="group" className="as-scope as-root" tabIndex={-1} onKeyDown={handleRootKeyDown}>
         <TopBar
           store={store}
           actions={actions}

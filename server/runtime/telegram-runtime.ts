@@ -3,9 +3,11 @@
  * @implementation 保证入站、路由和移动审批共享运行时服务，并提供关停入口。
  * @updated 2026-12-26T01:26:00-06:00
  */
-import { createMobileApprovals } from '#server/modules/channels/index.js';
-import { createChannelSessionRouting } from '#server/modules/channels/index.js';
-import { createTelegramInbox } from '#server/modules/channels/index.js';
+import {
+  createChannelSessionRouting,
+  createMobileApprovals,
+  createTelegramInbox,
+} from '#server/modules/channels/index.js';
 import type { ScheduleTelegramAlertQueue } from '#server/modules/schedules/index.js';
 import type { PermissionService } from '../infra/agent/permissions.js';
 

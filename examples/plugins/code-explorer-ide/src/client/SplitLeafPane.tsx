@@ -216,6 +216,7 @@ export function SplitLeafPane({
 
   return (
     <div
+      role="group"
       className="ce-split-pane"
       data-group-id={group.id}
       data-active-group={isActiveGroup ? 'true' : 'false'}

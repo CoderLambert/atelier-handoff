@@ -110,6 +110,7 @@ export function TerminalViewport({
   }, [state.phase, locale, t]);
   return (
     <div
+      role="presentation"
       className="terminal-screen-area"
       onMouseDown={() => onActivate?.()}
       onFocusCapture={() => onActivate?.()}

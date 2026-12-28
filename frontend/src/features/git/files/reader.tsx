@@ -165,6 +165,7 @@ export function GitFileReader({
 
   return (
     <div
+      role="group"
       className="git-file-reader"
       onKeyDown={(event) => {
         if (

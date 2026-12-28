@@ -529,3 +529,58 @@ export function flattenVisibleOutlineRows(
   visit(pruned, 0);
   return rows;
 }
+
+export const OUTLINE_HEIGHT_STORAGE_KEY = 'ce.outline.height';
+export const OUTLINE_SORT_STORAGE_KEY = 'ce.outline.sortMode';
+export const OUTLINE_STRUCTURE_ONLY_STORAGE_KEY = 'ce.outline.structureOnly';
+export const DEFAULT_OUTLINE_HEIGHT = 240;
+export const MIN_OUTLINE_HEIGHT = 80;
+export const FALLBACK_MAX_OUTLINE_HEIGHT = 520;
+export const KEYBOARD_RESIZE_STEP = 24;
+export const INDENT_STEP_PX = 16;
+export const BASE_PADDING_PX = 8;
+
+export function clampOutlineHeight(value: number, maxHeight: number): number {
+  const safeMax = Math.max(MIN_OUTLINE_HEIGHT, Math.round(maxHeight));
+  return Math.max(MIN_OUTLINE_HEIGHT, Math.min(safeMax, Math.round(value)));
+}
+
+export function readStoredOutlineHeight(): number {
+  if (typeof window === 'undefined') return DEFAULT_OUTLINE_HEIGHT;
+  try {
+    const raw = window.localStorage.getItem(OUTLINE_HEIGHT_STORAGE_KEY);
+    if (!raw) return DEFAULT_OUTLINE_HEIGHT;
+    const parsed = Number.parseInt(raw, 10);
+    if (!Number.isFinite(parsed)) return DEFAULT_OUTLINE_HEIGHT;
+    return clampOutlineHeight(parsed, FALLBACK_MAX_OUTLINE_HEIGHT);
+  } catch {
+    return DEFAULT_OUTLINE_HEIGHT;
+  }
+}
+
+export function writeStoredOutlineHeight(height: number): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(OUTLINE_HEIGHT_STORAGE_KEY, String(Math.round(height)));
+  } catch {
+    // Ignore storage quota or sandbox restrictions.
+  }
+}
+
+export function readStoredSortMode(): OutlineSortMode {
+  if (typeof window === 'undefined') return 'position';
+  try {
+    return window.localStorage.getItem(OUTLINE_SORT_STORAGE_KEY) === 'name' ? 'name' : 'position';
+  } catch {
+    return 'position';
+  }
+}
+
+export function readStoredStructureOnly(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(OUTLINE_STRUCTURE_ONLY_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}

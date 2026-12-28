@@ -47,14 +47,12 @@ import {
   writeStoredTimelineHeight,
 } from './timeline-utils';
 import { basename, copyText, PLUGIN_ID } from './types';
-
 export interface TimelinePanelProps {
   readonly activePath: string | null;
   readonly sdk: AtelierHostSDK;
   readonly projectId: string | null;
   readonly onOpenFile?: (path: string) => void;
 }
-
 const KEYBOARD_RESIZE_STEP = 24;
 const PAGE_SIZE = 30;
 
@@ -358,7 +356,6 @@ export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: Timeli
     const activeEl = listRef.current.querySelector<HTMLElement>('[data-active="true"]');
     activeEl?.scrollIntoView({ block: 'nearest' });
   }, [expanded, safeActiveIndex]);
-
   const handleTimelineKeyDown = useCallback(
     (event: ReactKeyboardEvent<HTMLElement>) => {
       const nav = resolveListNavigationKey(event.key, safeActiveIndex, commits.length);
@@ -486,6 +483,7 @@ export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: Timeli
 
       {expanded && (
         <div
+          role="presentation"
           className="ce-timeline-body"
           style={{ height: `${bodyHeight}px` }}
           onKeyDown={handleTimelineKeyDown}
@@ -554,6 +552,7 @@ export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: Timeli
         createPortal(
           <div
             data-plugin-id={PLUGIN_ID}
+            role="presentation"
             className="ce-portal-layer ce-dialog-backdrop"
             onMouseDown={(e) => {
               if (e.target === e.currentTarget) closeDiffModal();

@@ -226,7 +226,7 @@ export function SchemaEditorView({
   };
 
   return (
-    <div className="as-schema-editor-root" onKeyDown={handleKeyDown}>
+    <div role="group" className="as-schema-editor-root" onKeyDown={handleKeyDown}>
       {/* Top Identity & Actions Bar */}
       <div className="as-schema-editor-header">
         <div className="as-schema-editor-title-row">

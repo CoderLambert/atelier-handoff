@@ -51,6 +51,7 @@ export function FileTreeConfirmDialog({
   return createPortal(
     <div
       data-plugin-id={PLUGIN_ID}
+      role="presentation"
       className="ce-portal-layer ce-dialog-backdrop"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget && !mutating) {

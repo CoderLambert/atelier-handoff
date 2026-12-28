@@ -4,18 +4,19 @@
  * @updated 2026-12-27T12:26:00-08:00
  */
 import type {
+  AstFixRequest,
+  AstFixSseEvent,
+  AstReplaceRequest,
+  AstReplaceResponse,
   AstRulePreference,
   AstRulePreferencesResponse,
   AstRulePreferenceUpsert,
-  AstReplaceRequest,
-  AstReplaceResponse,
   AstRulePreviewRequest,
   AstRulePreviewResponse,
   AstRulesCatalogResponse,
   AstSearchRequest,
   AstSearchResponse,
 } from '@atelier/plugin-sdk';
-import type { AstFixRequest, AstFixSseEvent } from '@atelier/plugin-sdk';
 
 export const AST_RULES_BLAST_RADIUS_THRESHOLD = 50;
 

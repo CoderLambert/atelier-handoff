@@ -33,7 +33,7 @@
       }
     ],
     "import/no-self-import": "error",
-    "import/no-duplicates": "warn",
+    "import/no-duplicates": "error",
     "eslint/no-async-promise-executor": "error",
     "eslint/no-compare-neg-zero": "error",
     "eslint/no-cond-assign": "error",
@@ -56,7 +56,7 @@
     "eslint/use-isnan": "error",
     "eslint/valid-typeof": "error",
     "eslint/no-unused-vars": [
-      "warn",
+      "error",
       {
         "argsIgnorePattern": "^_",
         "varsIgnorePattern": "^_"
@@ -85,9 +85,9 @@
         "react/no-deriving-state-in-effects": "error",
         "react/static-components": "error",
         "react/immutability": "error",
-        "react/preserve-manual-memoization": "warn",
-        "react/set-state-in-effect": "warn",
-        "react/refs": "warn",
+        "react/preserve-manual-memoization": "off",
+        "react/set-state-in-effect": "off",
+        "react/refs": "off",
         "react/exhaustive-deps": "warn",
         "jsx-a11y/aria-props": "error",
         "jsx-a11y/aria-proptypes": "error",
@@ -108,9 +108,9 @@
         "react/incompatible-library": "error",
         "react/purity": "error",
         "react/immutability": "error",
-        "react/preserve-manual-memoization": "warn",
-        "react/set-state-in-effect": "warn",
-        "react/refs": "warn",
+        "react/preserve-manual-memoization": "off",
+        "react/set-state-in-effect": "off",
+        "react/refs": "off",
         "react/exhaustive-deps": "warn",
         "jsx-a11y/aria-props": "error",
         "jsx-a11y/role-has-required-aria-props": "error",

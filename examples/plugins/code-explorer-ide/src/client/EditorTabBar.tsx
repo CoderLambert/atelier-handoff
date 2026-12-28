@@ -252,7 +252,6 @@ export function EditorTabBar({
       }
     }
   };
-
   const openTabContextMenu = (event: ReactMouseEvent, tabPath: string) => {
     event.preventDefault();
     event.stopPropagation();
@@ -291,7 +290,6 @@ export function EditorTabBar({
     event.dataTransfer.dropEffect = 'move';
     setDragOverBar(true);
   };
-
   const handleBarDrop = (event: DragEvent<HTMLDivElement>, targetIndex?: number) => {
     setDragOverBar(false);
     setDragOverTabIdx(null);
@@ -361,6 +359,7 @@ export function EditorTabBar({
           return (
             <div
               key={tab.path}
+              role="presentation"
               className={
                 dragOverTabIdx === tabIdx
                   ? 'ce-editor-tab-wrap ce-editor-tab-wrap--drop-before'

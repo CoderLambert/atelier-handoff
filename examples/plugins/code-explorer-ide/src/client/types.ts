@@ -3,11 +3,13 @@
  * @implementation 包含工作区文件/Git/搜索契约、插件动作接口（含共享诊断与多标签 Store 钩子）及多语言后缀映射。
  * @updated 2026-12-28T14:06:00-08:00
  */
-import { resolveMonacoLanguageId, type LspDiagnostic, type LspLocation } from '@atelier/plugin-sdk';
-import type {
-  AstSearchLanguage,
-  EditorNavigationEntry,
-  ProjectNavigationHistoryState,
+import {
+  resolveMonacoLanguageId,
+  type AstSearchLanguage,
+  type EditorNavigationEntry,
+  type LspDiagnostic,
+  type LspLocation,
+  type ProjectNavigationHistoryState,
 } from '@atelier/plugin-sdk';
 import type { EditorTabEntry, EditorTabRevealRange, EditorTabsState } from './editor-tabs-store';
 import type { EditorGroupsState, SplitOrientation } from './editor-groups-store';
