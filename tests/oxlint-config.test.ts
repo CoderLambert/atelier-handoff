@@ -1,11 +1,11 @@
 /**
- * @file 回归验证 .oxlintrc.json 的关键配置不变量（循环依赖、前端 React/A11y/Compiler、后端 Node 协议、插件 dist 忽略）。
- * @implementation 将仓库真实的 .oxlintrc.json 复制到隔离临时夹具目录，运行本地 oxlint 二进制并解析 JSON 诊断，确保根级 plugins + overrides 分域规则与 ignorePatterns 不会静默失效。
- * @updated 2026-12-28T12:54:00-08:00
+ * @file 回归验证 .oxlintrc.json 与 .oxlintrc.type-aware.json 的关键配置不变量（循环依赖、前端 React/A11y/Compiler、后端 Node 协议、插件 dist 忽略、类型感知 Promise 防线及测试豁免）。
+ * @implementation 将仓库真实的 Oxlint 配置文件复制到隔离临时夹具目录，运行本地 oxlint 二进制并解析 JSON 诊断，确保根级 plugins + overrides 分域规则、ignorePatterns 与 type-aware 规则不会静默失效。
+ * @updated 2026-12-28T13:04:00-08:00
  */
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
@@ -37,11 +37,12 @@ async function writeFixtureFiles(root: string, files: Record<string, string>): P
 async function runOxlintJson(
   cwd: string,
   targets: readonly string[],
+  extraArgs: readonly string[] = [],
 ): Promise<readonly OxlintDiagnostic[]> {
   try {
     const { stdout } = await execFileAsync(
       process.execPath,
-      [OXLINT_BIN, '--format=json', ...targets],
+      [OXLINT_BIN, '--format=json', ...extraArgs, ...targets],
       { cwd },
     );
     const parsed = JSON.parse(stdout) as OxlintJsonReport;
@@ -251,6 +252,67 @@ test('oxlint config enforces eslint/no-promise-executor-return in prod while exe
       exemptedDiags.filter((d) => d.code === 'eslint(no-promise-executor-return)').length,
       0,
       `expected tests and scripts to be exempted, got: ${JSON.stringify(exemptedDiags)}`,
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('type-aware oxlint config catches floating promises and non-thenable awaits while exempting test files from no-floating-promises', async () => {
+  const root = await createBaseFixture();
+  try {
+    await copyFile(
+      join(REPO_ROOT, '.oxlintrc.type-aware.json'),
+      join(root, '.oxlintrc.type-aware.json'),
+    );
+    await symlink(
+      join(REPO_ROOT, 'node_modules'),
+      join(root, 'node_modules'),
+      process.platform === 'win32' ? 'junction' : 'dir',
+    );
+    await writeFixtureFiles(root, {
+      'server/async-defect.ts': [
+        'export async function badProd(): Promise<void> {',
+        '  Promise.resolve(1);',
+        '  await 123;',
+        '}',
+        '',
+      ].join('\n'),
+      'server/async-defect.test.ts': [
+        'export async function badTest(): Promise<void> {',
+        '  Promise.resolve(1);',
+        '  await 123;',
+        '}',
+        '',
+      ].join('\n'),
+    });
+
+    const diagnostics = await runOxlintJson(
+      root,
+      ['server'],
+      ['--type-aware', '-c', '.oxlintrc.type-aware.json'],
+    );
+    const prodDiags = diagnostics.filter((d) => d.filename.endsWith('async-defect.ts'));
+    const testDiags = diagnostics.filter((d) => d.filename.endsWith('async-defect.test.ts'));
+
+    assert.ok(
+      prodDiags.some(
+        (d) => d.code === 'typescript(no-floating-promises)' && d.severity === 'error',
+      ),
+      `expected no-floating-promises error in prod file, got: ${JSON.stringify(prodDiags)}`,
+    );
+    assert.ok(
+      prodDiags.some((d) => d.code === 'typescript(await-thenable)' && d.severity === 'error'),
+      `expected await-thenable error in prod file, got: ${JSON.stringify(prodDiags)}`,
+    );
+    assert.equal(
+      testDiags.filter((d) => d.code === 'typescript(no-floating-promises)').length,
+      0,
+      `expected test file to be exempted from no-floating-promises, got: ${JSON.stringify(testDiags)}`,
+    );
+    assert.ok(
+      testDiags.some((d) => d.code === 'typescript(await-thenable)' && d.severity === 'error'),
+      `expected await-thenable to remain enforced in test file, got: ${JSON.stringify(testDiags)}`,
     );
   } finally {
     await rm(root, { recursive: true, force: true });

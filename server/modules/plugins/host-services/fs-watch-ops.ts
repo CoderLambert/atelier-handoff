@@ -1,7 +1,7 @@
 /**
  * @file 宿主插件文件监听生命周期管理模块（watch/closeWatchersForPlugin/closeAllWatchers）。
  * @implementation 基于 chokidar@4 监听项目内文件与目录变更，限制单插件监听句柄配额并过滤敏感路径。
- * @updated 2026-12-26T07:25:00-06:00
+ * @updated 2026-12-28T13:02:00-08:00
  */
 import { lstat } from 'node:fs/promises';
 import { relative, resolve, sep } from 'node:path';
@@ -97,7 +97,7 @@ export function createPluginHostFsWatchOps(
       const cleanup = () => {
         if (closed) return;
         closed = true;
-        void watcher.close();
+        void watcher.close().catch(() => {});
         bucket?.delete(entry);
         if (bucket && bucket.size === 0 && watchersByPlugin.get(pluginId) === bucket) {
           watchersByPlugin.delete(pluginId);
@@ -116,7 +116,7 @@ export function createPluginHostFsWatchOps(
       if (!bucket) return;
       for (const entry of [...bucket]) {
         if (!matchesResourceScope(entry.projectId, scope)) continue;
-        entry.watcher.close();
+        void entry.watcher.close().catch(() => {});
         bucket.delete(entry);
       }
       if (bucket.size === 0) watchersByPlugin.delete(pluginId);
@@ -125,7 +125,7 @@ export function createPluginHostFsWatchOps(
     closeAllWatchers(): void {
       for (const bucket of watchersByPlugin.values()) {
         for (const entry of bucket) {
-          entry.watcher.close();
+          void entry.watcher.close().catch(() => {});
         }
         bucket.clear();
       }

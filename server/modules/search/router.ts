@@ -1,7 +1,7 @@
 /**
  * @file 两级联网搜索路由编排与短期去重缓存。
  * @implementation 维护搜索结果缓存、并发在途去重与后端冷却状态；优先按模式或 auto 顺序调度独立搜索后端（SearXNG/Tavily/Brave，含稀疏结果补充），未配置或失败时回退至模型托管搜索。
- * @updated 2026-12-04T14:35:00+08:00
+ * @updated 2026-12-28T13:02:00-08:00
  */
 import { z } from 'zod';
 import { AppError, type AppConfig } from '#shared/types.js';
@@ -465,7 +465,7 @@ export async function searchGateway(
       return runModelHostedSearch();
     }
     if (lastEmptyResult) return lastEmptyResult;
-    if (lastError) throw lastError;
+    if (lastError) throw lastError instanceof Error ? lastError : new Error(String(lastError));
   }
 
   // Layer 2: Model-hosted search fallback (Gemini / OpenAI / Anthropic / DeepSeek auto-borrow)

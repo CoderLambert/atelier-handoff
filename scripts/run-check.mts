@@ -1,7 +1,7 @@
 /**
  * @file 并行编排全量 npm run check 验收门禁（含原生 oxfmt 全仓格式校验、oxlint 全仓 Lint 与循环依赖检测、配置指纹缓存守卫、信号收尾与双信号量调度）。
  * @implementation 先内联执行 ensureMarkdownBuild 与 .cache/check-manifest.json 配置指纹失效校验，再按硬件自适应双信号量调度全仓 oxfmt --check、oxlint（含 import/no-cycle 与 React/A11y/Node 分域规则）、共享 AST 静态检查、5 路原生增量 tsc、插件 bundle 校验与内置 ast-grep 扫描；直接解析 JS 入口与原生二进制绕过跨平台 .cmd 垫片，处理 SIGINT/SIGTERM 清理全部在途子进程，并在缓存启用时开启 NODE_COMPILE_CACHE。
- * @updated 2026-12-28T12:55:00-08:00
+ * @updated 2026-12-28T13:02:00-08:00
  */
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -28,6 +28,7 @@ export const FORMAT_GLOBS: readonly string[] = [
   'tsconfig*.json',
   '.oxfmtrc.json',
   '.oxlintrc.json',
+  '.oxlintrc.type-aware.json',
   'frontend/**/*.{tsx,ts,css,html,json}',
   'examples/plugins/*/src/**/*.{ts,tsx,css}',
 ];

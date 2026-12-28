@@ -48,6 +48,9 @@ jobs:
           GITHUB_EVENT_BEFORE: ${{ github.event.before }}
         run: npm run check
 
+      - name: Check type-aware Promise rules (server, shared, desktop)
+        run: npm run check:lint:type-aware
+
       - name: Check file maintenance headers
         if: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
         env:

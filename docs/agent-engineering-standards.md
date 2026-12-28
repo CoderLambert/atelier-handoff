@@ -73,7 +73,7 @@
 ### 5. 类型严格度、格式、文件头与 CI 同步
 
 - **`noUnusedLocals: true` 已全仓启用**：所有新增/修改代码不得遗留未使用的导入、变量或类型声明。
-- **生产代码保持零 `any` 逃逸与 Oxlint 门禁纪律**：延续当前全仓生产代码 0 个 `as any` / `: any` / `@ts-ignore` / `@ts-expect-error` 的纪律；全仓静态质量、React / Hooks / React Compiler、A11y 与 Node/Promise 约束由 Oxlint（`npm run check:lint`，已并入 `npm run check`）强制执行，**严禁随意使用 `oxlint-disable` / `eslint-disable` 注释绕过真实缺陷**。编辑代码后建议先跑 `npm run check:lint` 做亚秒级写后自愈。
+- **生产代码保持零 `any` 逃逸与 Oxlint 门禁纪律**：延续当前全仓生产代码 0 个 `as any` / `: any` / `@ts-ignore` / `@ts-expect-error` 的纪律；全仓静态质量、React / Hooks / React Compiler、A11y 与 Node/Promise 约束由 Oxlint（`npm run check:lint`，已并入 `npm run check`）强制执行；服务端、共享层与桌面端的类型感知异步 Promise 防线由 `npm run check:lint:type-aware`（`.oxlintrc.type-aware.json`）在 CI 中强制执行，**严禁随意使用 `oxlint-disable` / `eslint-disable` 注释绕过真实缺陷**。编辑代码后建议先跑 `npm run check:lint` 做亚秒级写后自愈。
 - **文件维护头必填**：所有新增或修改的源码文件（含 `.ts`/`.tsx`/`.mts`/`.css`）须带规范的 `@file` / `@implementation` / `@updated` JSDoc 文件头；PR CI 会自动运行 `npm run check:headers`。
 - **移动/删除文件时必查 CI 与脚本**：任何文件搬迁或删改，必须额外 `grep` 检查 `.github/workflows/`、`package.json`、`scripts/` 中的字面量路径引用（避免类似 `./server/commands.ts` 断链直到 CI 才暴露）。
 
