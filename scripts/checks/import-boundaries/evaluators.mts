@@ -1,7 +1,7 @@
 /**
  * @file 提供导入边界检查器的 AST 提取与单项静态规则评估纯函数。
  * @implementation 使用 Babel 解析或复用共享 AST 提取模块引用（含模板字面量动态 import）、类型逃逸与 export * 通配重导出，并实现行数分级、SRP 复合命名、插件导入隔离、自穿透与基于 Babel tree.program.body 的 shared Schema 重复定义检查。
- * @updated 2026-12-28T04:24:00-06:00
+ * @updated 2026-12-28T04:42:00-06:00
  */
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { parse } from '@babel/parser';
@@ -20,12 +20,9 @@ import {
 function literal(node: t.Node | null | undefined): string | undefined {
   if (t.isStringLiteral(node)) return node.value;
   if (t.isTemplateLiteral(node)) {
-    if (node.expressions.length === 0) {
-      return node.quasis[0]?.value.cooked ?? node.quasis[0]?.value.raw ?? undefined;
-    }
     const prefix = node.quasis[0]?.value.cooked ?? node.quasis[0]?.value.raw ?? '';
-    if (!prefix) return undefined;
-    return node.quasis.map((q) => q.value.cooked ?? q.value.raw).join('');
+    if (node.expressions.length === 0) return prefix;
+    return prefix || undefined;
   }
   return undefined;
 }

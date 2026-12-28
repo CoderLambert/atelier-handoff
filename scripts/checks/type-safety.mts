@@ -1,7 +1,7 @@
 /**
  * @file 检查宿主与插件生产源码中的类型逃逸与未校验请求调用预算。
  * @implementation 复用共享只读 Babel AST 检查宿主（server、shared、desktop、frontend/src、packages/markdown/src，对照 type-safety-legacy.json）与插件（examples/plugins/<plugin>/src/，排除测试与 stories），对插件 as never 与 apiLegacy 零容忍，并将插件非空断言与双重断言独立记入 scripts/checks/plugin-ratchet.json 棘轮收紧。
- * @updated 2026-12-28T04:24:00-06:00
+ * @updated 2026-12-28T04:42:00-06:00
  */
 import assert from 'node:assert/strict';
 import type { Dirent } from 'node:fs';
@@ -388,6 +388,28 @@ export async function runTypeSafetyCheck(
   };
 }
 
+export async function buildMergedPluginTypeSafetyInventory(
+  repoRoot: string = root,
+): Promise<Record<string, unknown>> {
+  const { pluginEscapes, parseErrors } = await collectEscapesWithErrors(repoRoot);
+  assert.equal(parseErrors.length, 0, parseErrors.join('\n'));
+  let existing: Record<string, unknown> = {};
+  try {
+    const parsed: unknown = JSON.parse(
+      await readFile(join(repoRoot, 'scripts/checks/plugin-ratchet.json'), 'utf8'),
+    );
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      existing = { ...parsed };
+    }
+  } catch {
+    // Missing or unreadable existing file starts from an empty baseline object.
+  }
+  return {
+    ...existing,
+    ...pluginInventory(pluginEscapes),
+  };
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (process.argv.includes('--self-test')) {
     runTypeSafetySelfTest();
@@ -395,9 +417,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const escapes = await collectEscapes();
     console.log(JSON.stringify(inventory(escapes), null, 2));
   } else if (process.argv.includes('--plugin-inventory')) {
-    const { pluginEscapes, parseErrors } = await collectEscapesWithErrors(root);
-    assert.equal(parseErrors.length, 0, parseErrors.join('\n'));
-    console.log(JSON.stringify(pluginInventory(pluginEscapes), null, 2));
+    console.log(JSON.stringify(await buildMergedPluginTypeSafetyInventory(root), null, 2));
   } else {
     const { errors, summary } = await runTypeSafetyCheck(root);
     assert.equal(errors.length, 0, errors.join('\n'));

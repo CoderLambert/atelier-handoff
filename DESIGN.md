@@ -38,7 +38,7 @@ Atelier 工作区面向在同一窗口内管理项目、推进对话、核对执
 
 ### 2. 字号与排版阶梯（锁定 7 档）
 
-使用系统本机中英文无衬线字体（`--font-body` / `--font-display`）与等宽字体（`--font-mono`）。业务样式仅允许使用以下 7 档字号变量，**禁止裸写 `10.5px`、`11.5px`、`12.5px` 等零散像素字号**（CSS 由 `check:ui` 的 `raw-font-size` 规则拦截；TSX 中存量 Tailwind 任意像素字号 `text-[...px]` 由 `scripts/checks/ui-legacy.json` 的 `arbitraryFontSize` 只减不增棘轮管控）：
+使用系统本机中英文无衬线字体（`--font-body` / `--font-display`）与等宽字体（`--font-mono`）。业务样式仅允许使用以下 7 档字号变量，**禁止裸写 `10.5px`、`11.5px`、`12.5px` 等零散像素字号**（CSS 由 `check:ui` 的 `raw-font-size` 规则拦截；TSX 中 Tailwind 任意像素字号 `text-[...px]` 由 `check:ui` 零容忍拦截）：
 
 | 变量          | 尺寸                 | 适用场景                                                 |
 | ------------- | -------------------- | -------------------------------------------------------- |
@@ -61,7 +61,7 @@ Atelier 工作区面向在同一窗口内管理项目、推进对话、核对执
 
 - **表单输入与按钮**：聚焦时采用柔和焦点环（`border-ring` + `ring-[3px] ring-ring/20` 或 `ring-ring/25`），普通元素键盘 `:focus-visible` 由 `styles.css` 全局规则提供轻柔细焦环（`1.5px solid var(--ui-focus-outline)`）。
 - **菜单项、下拉选项与列表行**：**严禁画 `2px solid` 实线外框**；悬停/高亮使用 `bg-accent`，当前选中项使用 `bg-selected` 配合主色勾选图标或左侧指示条。
-- **门禁约束**：业务 CSS 中**禁止手写 `outline: 2px solid`**，同时**禁止在无替代焦点指示器（同规则或对应 `:focus-visible` / `:focus-within` 中的 `box-shadow`、`border-color`、`outline` 等）的情况下写 `outline: none` / `outline: 0`**（由 `check:ui` 的 `focus-outline` 规则拦截；存量遗留项由 `scripts/checks/ui-legacy.json` 的 `focusOutlineNone` 只减不增棘轮管控）。
+- **门禁约束**：业务 CSS 中**禁止手写 `outline: 2px solid`**，同时**禁止在无替代焦点指示器（同规则或对应 `:focus-visible` / `:focus-within` 中的 `box-shadow`、`border-color`、`outline` 等）的情况下写 `outline: none` / `outline: 0`**（由 `check:ui` 的 `focus-outline` 规则零容忍拦截）。
 
 ### 5. 全局滚动条规范
 
@@ -95,10 +95,10 @@ Atelier 工作区面向在同一窗口内管理项目、推进对话、核对执
   - `Separator`：统一水平/垂直细分隔线（`bg-border-subtle`）。
 - **原生表单控件门禁（零未样式化 OS 默认控件）**：
   - **下拉与多行文本**：禁止在业务层直接使用 `<select>`、`<textarea>` 与文本类 `<input>`，统一使用共享 `Select`、`Textarea`、`Input`。
-  - **互斥单选（2–6 项）**：使用分段切换（`Tabs` pill / `role="radiogroup"` + `role="radio"`），禁止新增裸 `<input type="radio">`；存量遗留项由 `scripts/checks/ui-legacy.json` 的 `rawRadio` 只减不增棘轮管控。
-  - **原生按钮显式 `type`**：所有原生 `<button>` 须显式声明 `type="button" | "submit" | "reset"`（`check:ui` 的 `button-type` 规则拦截，存量基线由 `scripts/checks/ui-legacy.json` 的 `buttonMissingType` 棘轮管控，当前已清零）。
+  - **互斥单选（2–6 项）**：使用分段切换（`Tabs` pill / `role="radiogroup"` + `role="radio"`），禁止裸 `<input type="radio">`（`check:ui` 零容忍拦截）。
+  - **原生按钮显式 `type`**：所有原生 `<button>` 须显式声明 `type="button" | "submit" | "reset"`（`check:ui` 的 `button-type` 规则零容忍拦截）。
   - **文件选择**：使用自定义按钮或 `<label>` 触发隐藏文件输入（`hidden`、`sr-only` 或 `style={{ display: 'none' }}`），禁止渲染可见的裸 `<input type="file">`。
-  - **复选框**：禁止新增裸 `<input type="checkbox">`；存量遗留项由 `scripts/checks/ui-legacy.json` 只减不增棘轮管控。
+  - **复选框**：宿主禁止裸 `<input type="checkbox">`（`check:ui` 零容忍拦截）；插件存量由 `scripts/checks/plugin-ratchet.json` 的 `rawCheckbox` 只减不增棘轮管控。
   - **数字输入**：隐藏系统原生微调箭头并应用 `tabular-nums`。
 - **浮层默认值**：`DropdownMenuContent` 与 `PopoverContent` 统一 `rounded-lg`、`sideOffset={8}`、`collisionPadding={12}`、内缩 `bg-border-subtle` 分隔线与柔和悬停态。
 - **图标约定**：统一使用 Lucide 具名图标（常规 `16px`，关键导航 `18px`）；纯装饰图标标 `aria-hidden="true"`，独立图标按钮必须提供本地化 `aria-label`（由 `check:ui` 的 `icon-label` 规则强制拦截）。
@@ -107,6 +107,6 @@ Atelier 工作区面向在同一窗口内管理项目、推进对话、核对执
 
 - **动效时长**：悬停与按下 `120ms`（`--motion-feedback`），选中与局部过渡 `160ms`（`--motion-fast`），较大反馈 `220ms`（`--motion-base`），统一缓动 `--ease-standard`。系统开启 `@media (prefers-reduced-motion: reduce)` 时立即呈现。
 - **提交前验收**：
-  1. `npm run check`（含 `check:ui`、`check:i18n`、`tsc`）与 `npm run check:headers -- --base origin/main` 全部通过，`scripts/checks/ui-legacy.json` 只减不增。
+  1. `npm run check`（含 `check:ui`、`check:i18n`、`tsc`）与 `npm run check:headers -- --base origin/main` 全部通过，`scripts/checks/plugin-ratchet.json` 只减不增。
   2. `npm run format:check`（或改动文件 `npx prettier --check`）与 `npm run build` 通过；涉及插件前端时同步通过 `npm run build:plugins && npm run check:plugins`。
   3. 界面改动在 `1280×800` 与 `1440×900` 视口下核查明/暗主题对比度、真实长内容防溢出与键盘 `:focus-visible` 焦点环。

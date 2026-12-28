@@ -1,7 +1,7 @@
 /**
  * @file 检查前端与插件基础控件的主题、控件、焦点环、动效约定及插件行数、硬编码颜色与原生控件棘轮。
  * @implementation 作为薄入口编排 scripts/checks/ui/ 子模块（types、tsx-checks、css-checks、self-test），支持复用共享 SourceSnapshot 与隔离上报单文件语法错误，宿主规则零容忍，插件行数/硬编码颜色/原生 checkbox/textarea 统一记入 scripts/checks/plugin-ratchet.json。
- * @updated 2026-12-28T04:24:00-06:00
+ * @updated 2026-12-28T04:42:00-06:00
  */
 import assert from 'node:assert/strict';
 import type { Dirent } from 'node:fs';
@@ -106,7 +106,8 @@ async function scanRepository(
     try {
       pluginFiles = await snapshot.listFiles(
         [srcRelDir],
-        (_rel, name) => /\.(?:tsx?|css)$/.test(name) && !/\.test\.(?:tsx?|css)$/.test(name),
+        (_rel, name) =>
+          /\.(?:tsx?|css)$/.test(name) && !/\.(?:test|spec|stories)\.(?:tsx?|css)$/.test(name),
       );
     } catch {
       continue;
@@ -167,12 +168,32 @@ export async function runUiCheck(
   return { errors, summary: 'UI semantics checked.' };
 }
 
+export async function buildMergedUiPluginInventory(
+  repoRoot: string = defaultRepoRoot,
+): Promise<Record<string, unknown>> {
+  const { pluginRatchet } = await scanRepository(repoRoot);
+  let existing: Record<string, unknown> = {};
+  try {
+    const parsed: unknown = JSON.parse(
+      await readFile(join(repoRoot, 'scripts/checks/plugin-ratchet.json'), 'utf8'),
+    );
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      existing = { ...parsed };
+    }
+  } catch {
+    // Missing or unreadable existing file starts from an empty baseline object.
+  }
+  return {
+    ...existing,
+    ...pluginRatchet,
+  };
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (process.argv.includes('--self-test')) {
     runUiSelfTest();
   } else if (process.argv.includes('--plugin-inventory')) {
-    const { pluginRatchet } = await scanRepository(defaultRepoRoot);
-    console.log(JSON.stringify(pluginRatchet, null, 2));
+    console.log(JSON.stringify(await buildMergedUiPluginInventory(defaultRepoRoot), null, 2));
   } else {
     const { errors, summary } = await runUiCheck(defaultRepoRoot);
     assert.equal(errors.length, 0, errors.join('\n'));

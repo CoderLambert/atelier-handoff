@@ -1,7 +1,7 @@
 /**
  * @file 提供导入边界检查器的自测套件。
  * @implementation 断言行数分级棘轮、死正则清理、SRP 复合命名、插件导入隔离（含模板字面量动态 import 回归）、feature 自穿透及基于 Babel AST 的大小写不敏感 shared Schema 重复定义守卫。
- * @updated 2026-12-28T04:22:00-06:00
+ * @updated 2026-12-28T04:42:00-06:00
  */
 import assert from 'node:assert/strict';
 import { parse } from '@babel/parser';
@@ -176,6 +176,15 @@ export function runImportBoundariesSelfTest(): void {
     'examples/plugins/demo/src/client/modal.tsx',
   );
   assert.deepEqual(dynamicOpaquePrefix.references, []);
+
+  const dynamicInterior = analyzeSource(
+    'const load = (pkg: string) => import(`../${pkg}/index.js`);',
+    'frontend/src/features/beta/hooks/use-beta.ts',
+  );
+  assert.deepEqual(
+    dynamicInterior.references.map((r) => r.specifier),
+    ['../'],
+  );
 
   // Self-penetration @features/<self>/* guardrail
   assert.ok(
