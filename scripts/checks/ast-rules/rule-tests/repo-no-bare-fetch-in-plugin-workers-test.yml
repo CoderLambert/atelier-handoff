@@ -1,0 +1,14 @@
+id: repo-no-bare-fetch-in-plugin-workers
+valid:
+  - "import { pinnedFetch } from '@atelier/plugin-sdk/worker-http'; pinnedFetch('https://example.com');"
+  - "client.fetch('https://example.com');"
+  - "// fetch('https://example.com');"
+invalid:
+  - "await fetch('https://example.com');"
+  - "await globalThis.fetch('https://example.com');"
+  - "await self.fetch('https://example.com');"
+  - "await window.fetch('https://example.com');"
+  - 'const rawFetch = fetch;'
+  - 'const rawFetch = globalThis.fetch;'
+  - 'const rawFetch = self.fetch;'
+  - 'const rawFetch = window.fetch;'

@@ -1,7 +1,7 @@
 /**
  * @file 提供 TTS 播放器的状态存储、引擎参数解析、错误分类辅助与默认音频/URL 适配器。
  * @implementation 将无副作用的参数与状态管理逻辑从 tts-player.ts 抽离，便于单测与复用。
- * @updated 2026-12-27T04:36:00-06:00
+ * @updated 2026-12-28T04:22:00-06:00
  */
 import {
   GEMINI_TTS_DEFAULT_MODEL,
@@ -202,9 +202,6 @@ export function createTtsPlaybackStore(): TtsPlaybackStore {
   function setErrorState(error: unknown, canRetry: boolean, detail?: string): void {
     const classified = classifyTtsError(error);
     const rawDetail = detail ?? errorToMessage(error);
-    if (detail) {
-      console.debug('[voice-tts] playback error:', rawDetail);
-    }
     setState({
       status: 'error',
       error: rawDetail,

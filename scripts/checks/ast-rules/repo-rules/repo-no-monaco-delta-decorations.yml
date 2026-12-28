@@ -1,0 +1,27 @@
+id: repo-no-monaco-delta-decorations
+language: typescript
+severity: error
+message: Use editor.createDecorationsCollection() instead of deprecated deltaDecorations().
+files:
+  - 'frontend/src/**/*.ts'
+ignores:
+  - '**/*.test.*'
+  - '**/*.spec.*'
+rule:
+  any:
+    - pattern: $OBJ.deltaDecorations($$$A)
+    - pattern: $OBJ.deltaDecorations
+---
+id: repo-no-monaco-delta-decorations-tsx
+language: tsx
+severity: error
+message: Use editor.createDecorationsCollection() instead of deprecated deltaDecorations().
+files:
+  - 'frontend/src/**/*.tsx'
+ignores:
+  - '**/*.test.*'
+  - '**/*.spec.*'
+rule:
+  any:
+    - pattern: $OBJ.deltaDecorations($$$A)
+    - pattern: $OBJ.deltaDecorations

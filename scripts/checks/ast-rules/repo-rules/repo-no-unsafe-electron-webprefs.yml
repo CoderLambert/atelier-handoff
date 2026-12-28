@@ -1,0 +1,28 @@
+id: repo-no-unsafe-electron-webprefs
+language: typescript
+severity: error
+message: Unsafe Electron webPreferences flag is forbidden (keep nodeIntegration=false, contextIsolation=true, webSecurity=true, sandbox=true).
+files:
+  - 'desktop/**/*.ts'
+  - 'desktop/**/*.mts'
+  - 'desktop/**/*.cts'
+ignores:
+  - '**/*.test.*'
+  - '**/*.spec.*'
+rule:
+  kind: pair
+  any:
+    - all:
+        - has:
+            field: key
+            regex: '^["'']?nodeIntegration["'']?$'
+        - has:
+            field: value
+            kind: 'true'
+    - all:
+        - has:
+            field: key
+            regex: '^["'']?(?:contextIsolation|webSecurity|sandbox)["'']?$'
+        - has:
+            field: value
+            kind: 'false'

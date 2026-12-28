@@ -1,0 +1,13 @@
+id: repo-no-direct-fs-in-server-http
+valid:
+  - "import { readSafeFile } from '#server/infra/platform/fs-safe.js';"
+  - "const label = 'fs';"
+  - 'const desc = "node:fs/promises";'
+  - "// import { readFile } from 'node:fs/promises';"
+invalid:
+  - "import { realpath } from 'node:fs/promises';"
+  - 'import * as fs from "node:fs";'
+  - "export { readFile } from 'fs/promises';"
+  - "const mod = await import('node:fs');"
+  - 'const fs = require("fs");'
+  - "const p = require.resolve('node:fs/promises');"

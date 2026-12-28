@@ -1,0 +1,32 @@
+id: repo-no-http-direct-db-cp-import
+language: typescript
+severity: error
+message: Direct server/db or node:child_process imports are forbidden in server/http/**; delegate to domain modules.
+files:
+  - 'server/http/**/*.ts'
+  - 'server/http/**/*.mts'
+ignores:
+  - '**/*.test.*'
+  - '**/*.spec.*'
+rule:
+  kind: string_fragment
+  regex: '^(?:node:)?child_process$|^#?server/db(?:/|$)|^(?:\.\./)+db(?:/|$)'
+  inside:
+    kind: string
+    any:
+      - inside:
+          field: source
+          any:
+            - kind: import_statement
+            - kind: export_statement
+      - inside:
+          kind: arguments
+          inside:
+            kind: call_expression
+            has:
+              field: function
+              any:
+                - kind: import
+                - kind: identifier
+                  regex: '^require$'
+                - pattern: require.resolve

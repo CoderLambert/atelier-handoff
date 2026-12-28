@@ -1,7 +1,7 @@
 /**
  * @file 展示 Git 提交记录时间线列表与无限滚动加载状态。
  * @implementation 使用 IntersectionObserver 哨兵元素实现自动分页，提供短 Hash 复制、右键菜单与骨架屏反馈。
- * @updated 2026-11-25T03:37:00+08:00
+ * @updated 2026-12-28T04:22:00-06:00
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { RotateCcw, Search } from 'lucide-react';
@@ -96,7 +96,9 @@ export function GitCommitList({
       setTimeout(() => {
         setCopiedHash((prev) => (prev === oid ? null : prev));
       }, 2000);
-    } catch {}
+    } catch {
+      /* Clipboard API may be unavailable or denied; skip copied indicator */
+    }
   }, []);
 
   if (commits.length === 0) {
