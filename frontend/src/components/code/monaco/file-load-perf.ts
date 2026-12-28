@@ -1,7 +1,7 @@
 /**
  * @file 提供零外部依赖的编辑器文件加载端到端首帧性能打点器（基于 Performance API 与有界环形缓冲）。
- * @implementation 跟踪 beginLoad -> markContentReady -> markFirstPaint（rAF）三阶段耗时，并通过 globalThis.__ATELIER_EDITOR_PERF__ 暴露最近 20 条只读样本供 DevTools 诊断。
- * @updated 2026-12-28T14:03:00-08:00
+ * @implementation 按路径并发跟踪 beginLoad -> markContentReady -> markFirstPaint（rAF）三阶段耗时以支持分屏多窗格，并通过 globalThis.__ATELIER_EDITOR_PERF__ 暴露最近 20 条只读样本供 DevTools 诊断。
+ * @updated 2026-12-28T14:12:00-08:00
  */
 
 export interface FileLoadPerfSample {
@@ -25,11 +25,13 @@ export interface FileLoadPerfTrackerOptions {
 
 interface PendingLoad {
   readonly path: string;
+  readonly markSeq: number;
   readonly startedAt: number;
   contentReadyAt: number | null;
 }
 
 const DEFAULT_MAX_SAMPLES = 20;
+const MAX_PENDING_LOADS = 8;
 
 function safePerformanceNow(): number {
   return typeof performance !== 'undefined' && typeof performance.now === 'function'
@@ -62,20 +64,30 @@ export function createFileLoadPerfTracker(
   const maxSamples = Math.max(1, options?.maxSamples ?? DEFAULT_MAX_SAMPLES);
   const now = options?.now ?? safePerformanceNow;
 
-  let pending: PendingLoad | null = null;
+  const pendingByPath = new Map<string, PendingLoad>();
   const samples: FileLoadPerfSample[] = [];
+  let seq = 0;
 
   return {
     beginLoad(path) {
       if (!path) return;
-      pending = {
+      seq += 1;
+      const markSeq = seq;
+      if (pendingByPath.has(path)) {
+        pendingByPath.delete(path);
+      } else if (pendingByPath.size >= MAX_PENDING_LOADS) {
+        const oldestPath = pendingByPath.keys().next().value;
+        if (oldestPath !== undefined) pendingByPath.delete(oldestPath);
+      }
+      pendingByPath.set(path, {
         path,
+        markSeq,
         startedAt: now(),
         contentReadyAt: null,
-      };
+      });
       try {
         if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
-          performance.mark('atelier:editor-file-load:start');
+          performance.mark(`atelier:editor-file-load:start:${markSeq}`);
         }
       } catch {
         /* ignore */
@@ -83,20 +95,21 @@ export function createFileLoadPerfTracker(
     },
 
     markContentReady(path) {
-      if (!pending || pending.path !== path || pending.contentReadyAt !== null) return;
-      pending.contentReadyAt = now();
+      const current = pendingByPath.get(path);
+      if (!current || current.contentReadyAt !== null) return;
+      current.contentReadyAt = now();
     },
 
     markFirstPaint(path) {
-      if (!pending || pending.path !== path) return null;
+      const current = pendingByPath.get(path);
+      if (!current) return null;
       const finishedAt = now();
-      const current = pending;
-      pending = null;
+      pendingByPath.delete(path);
 
       safeEmitPerformanceMeasure(
         'atelier:editor-file-load:first-paint',
-        'atelier:editor-file-load:start',
-        'atelier:editor-file-load:paint',
+        `atelier:editor-file-load:start:${current.markSeq}`,
+        `atelier:editor-file-load:paint:${current.markSeq}`,
       );
 
       const sample: FileLoadPerfSample = {

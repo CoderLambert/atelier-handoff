@@ -255,7 +255,11 @@ export function createGuardedWorkbenchSdk(options: {
           return diagnosticsBridge.readFileContent({ ...request, path: safePath });
         }),
       prefetchContent: (request) => {
-        if (options.isDisposed() || !guardCapability('workbench.files.readContent').allowed) return;
+        if (
+          options.isDisposed() ||
+          !guardCapability('workbench.files.readContent', request.projectId).allowed
+        )
+          return;
         const trimmed = typeof request.path === 'string' ? request.path.trim() : '';
         if (!trimmed) return;
         if (trimmed.startsWith('@external/')) {

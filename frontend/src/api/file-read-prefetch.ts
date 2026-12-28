@@ -1,7 +1,7 @@
 /**
- * @file 提供编辑器文件读取的单飞短 TTL 意图预读缓存（支持一次消费、容量淘汰与保存失效）。
- * @implementation 用于文件树 pointerdown 意图预读：若 click 到达时预读仍在途则直接复用同一 Promise，命中即消费避免脏数据；通过最大条目、总字节上限与 generation 守卫防止内存膨胀和竞态回写。
- * @updated 2026-12-28T14:01:00-08:00
+ * @file 提供编辑器文件读取的单飞短 TTL 意图预读缓存（支持一次消费、容量淘汰、AbortSignal 协作与保存失效）。
+ * @implementation 用于文件树 pointerdown 意图预读：若 click 到达时预读仍在途则直接复用同一 Promise 且响应调用方 AbortSignal，命中即消费避免脏数据；通过最大条目、总字节上限与 generation 守卫防止内存膨胀和竞态回写。
+ * @updated 2026-12-28T14:12:00-08:00
  */
 import type { ReadProjectFileResponse } from '@shared/lsp';
 
@@ -48,6 +48,33 @@ function estimateBytes(data: ReadProjectFileResponse): number {
     return data.byteSize;
   }
   return data.text.length * 2;
+}
+
+function createAbortError(signal: AbortSignal): unknown {
+  if (signal.reason !== undefined) return signal.reason;
+  return new DOMException('The operation was aborted.', 'AbortError');
+}
+
+function raceWithAbortSignal<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.reject(createAbortError(signal));
+
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => {
+      reject(createAbortError(signal));
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      (err: unknown) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(err);
+      },
+    );
+  });
 }
 
 /**
@@ -148,7 +175,7 @@ export function createFileReadPrefetchCache(
       if (active) {
         active.consumed = true;
         inflight.delete(key);
-        return active.promise;
+        return raceWithAbortSignal(active.promise, signal);
       }
 
       return fetcher(projectId, path, signal);

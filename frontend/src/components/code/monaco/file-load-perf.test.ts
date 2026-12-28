@@ -1,7 +1,7 @@
 /**
- * @file 验证编辑器文件加载端到端首帧性能打点器的阶段耗时统计、环形缓冲上限与竞态隔离。
- * @implementation 使用可控单调时钟测试 beginLoad -> markContentReady -> markFirstPaint 全链路，以及过期路径丢弃与环形容量淘汰。
- * @updated 2026-12-28T14:02:00-08:00
+ * @file 验证编辑器文件加载端到端首帧性能打点器的阶段耗时统计、分屏并发、环形缓冲上限与异常路径隔离。
+ * @implementation 使用可控单调时钟测试 beginLoad -> markContentReady -> markFirstPaint 全链路、分屏多窗格并发记录、未触发 contentReady 与环形容量淘汰。
+ * @updated 2026-12-28T14:12:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -24,20 +24,41 @@ test('createFileLoadPerfTracker records contentReadyMs and firstPaintMs accurate
   assert.equal(tracker.getRecentSamples().length, 1);
 });
 
-test('createFileLoadPerfTracker ignores stale paths and enforces ring buffer cap', () => {
+test('createFileLoadPerfTracker tracks concurrent split-pane loads independently and handles missing contentReady', () => {
+  let now = 10;
+  const tracker = createFileLoadPerfTracker({ now: () => now, maxSamples: 5 });
+
+  tracker.beginLoad('pane-a.ts');
+  now = 15;
+  tracker.beginLoad('pane-b.ts');
+  now = 25;
+  tracker.markContentReady('pane-a.ts');
+  now = 30;
+  // pane-b completes first paint without markContentReady
+  const sampleB = tracker.markFirstPaint('pane-b.ts');
+  now = 40;
+  const sampleA = tracker.markFirstPaint('pane-a.ts');
+
+  assert.ok(sampleB);
+  assert.equal(sampleB.path, 'pane-b.ts');
+  assert.equal(sampleB.contentReadyMs, null);
+  assert.equal(sampleB.firstPaintMs, 15);
+
+  assert.ok(sampleA);
+  assert.equal(sampleA.path, 'pane-a.ts');
+  assert.equal(sampleA.contentReadyMs, 15);
+  assert.equal(sampleA.firstPaintMs, 30);
+
+  // Unknown or already-completed paths return null
+  assert.equal(tracker.markFirstPaint('pane-a.ts'), null);
+  assert.equal(tracker.markFirstPaint('never-started.ts'), null);
+});
+
+test('createFileLoadPerfTracker enforces ring buffer cap', () => {
   let now = 0;
   const tracker = createFileLoadPerfTracker({ now: () => now, maxSamples: 2 });
 
-  tracker.beginLoad('a.ts');
-  tracker.beginLoad('b.ts'); // supersedes a.ts
-  now = 10;
-  assert.equal(tracker.markFirstPaint('a.ts'), null, 'stale path completion must be ignored');
-
-  tracker.markContentReady('b.ts');
-  now = 15;
-  assert.ok(tracker.markFirstPaint('b.ts'));
-
-  for (const name of ['c.ts', 'd.ts']) {
+  for (const name of ['a.ts', 'b.ts', 'c.ts', 'd.ts']) {
     now += 10;
     tracker.beginLoad(name);
     now += 5;

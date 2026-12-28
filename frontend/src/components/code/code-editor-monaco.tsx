@@ -545,7 +545,7 @@ export default function CodeEditorMonaco({
   useEffect(() => {
     if (!filePath) return;
     editorFileLoadPerf.beginLoad(filePath);
-  }, [filePath]);
+  }, [filePath, projectId]);
 
   useEffect(() => {
     if (!filePath || !editorMounted || !contentReady) return;
@@ -560,7 +560,7 @@ export default function CodeEditorMonaco({
     return () => {
       window.cancelAnimationFrame(rafId);
     };
-  }, [contentReady, editorMounted, filePath]);
+  }, [contentReady, editorMounted, filePath, projectId]);
 
   return (
     <div
