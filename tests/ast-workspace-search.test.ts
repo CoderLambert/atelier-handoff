@@ -38,6 +38,9 @@ test('isOverlyBroadAstPattern blocks bare metavariables and empty input', () => 
   assert.equal(isOverlyBroadAstPattern('$$$'), true);
   assert.equal(isOverlyBroadAstPattern('$$$ARGS'), true);
   assert.equal(isOverlyBroadAstPattern('$_'), true);
+  assert.equal(isOverlyBroadAstPattern('($A)'), true);
+  assert.equal(isOverlyBroadAstPattern('$A;'), true);
+  assert.equal(isOverlyBroadAstPattern('($$$ARGS);'), true);
   assert.equal(isOverlyBroadAstPattern('console.debug($$$ARGS)'), false);
   assert.equal(isOverlyBroadAstPattern('JSON.parse($A)'), false);
   assert.equal(isOverlyBroadAstPattern('return $X'), false);
@@ -323,5 +326,73 @@ test('HTTP routes POST /api/projects/:id/ast-rules/search and /replace validate 
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
+  });
+});
+
+test('searchAstWorkspace catches missing bundled runtime gracefully and supports leading-dash patterns', async () => {
+  await withTempWorkspace(async (dir) => {
+    await writeFile(join(dir, 'math.ts'), 'const x = -value;\n', 'utf8');
+
+    // Leading-dash pattern must not be parsed as a CLI flag
+    const dashRes = await searchAstWorkspace({
+      projectRoot: dir,
+      request: { pattern: '-$A', rewrite: 'negate($A)', language: 'typescript' },
+    });
+    assert.equal(dashRes.matches.length, 1);
+    assert.equal(dashRes.matches[0]?.replacement, 'negate(value)');
+
+    // Missing runtime without explicit binaryPath injection must return binaryUnavailable: true
+    const prevRoot = process.env.ATELIER_RUNTIME_ROOT;
+    process.env.ATELIER_RUNTIME_ROOT = join(dir, 'nonexistent-runtime');
+    try {
+      const missingRes = await searchAstWorkspace({
+        projectRoot: dir,
+        request: { pattern: '-$A', language: 'typescript' },
+      });
+      assert.equal(missingRes.binaryUnavailable, true);
+      assert.deepEqual(missingRes.matches, []);
+    } finally {
+      if (prevRoot === undefined) delete process.env.ATELIER_RUNTIME_ROOT;
+      else process.env.ATELIER_RUNTIME_ROOT = prevRoot;
+    }
+  });
+});
+
+test('replaceAstWorkspace singleMatch handles filenames containing commas', async () => {
+  await withTempWorkspace(async (dir) => {
+    await mkdir(join(dir, 'src'), { recursive: true });
+    const commaPath = join(dir, 'src/a,b.ts');
+    await writeFile(commaPath, 'console.debug("comma");\n', 'utf8');
+
+    const searchRes = await searchAstWorkspace({
+      projectRoot: dir,
+      request: {
+        pattern: 'console.debug($A)',
+        rewrite: 'logger.debug($A)',
+        language: 'typescript',
+      },
+    });
+    assert.equal(searchRes.matches.length, 1);
+    const hit = searchRes.matches[0]!;
+
+    const rep = await replaceAstWorkspace({
+      projectRoot: dir,
+      request: {
+        pattern: 'console.debug($A)',
+        rewrite: 'logger.debug($A)',
+        language: 'typescript',
+        singleMatch: {
+          path: hit.path,
+          line: hit.line,
+          column: hit.column,
+          endLine: hit.endLine,
+          endColumn: hit.endColumn,
+          expectedText: hit.matchText,
+        },
+      },
+    });
+    assert.equal(rep.conflict, false);
+    assert.equal(rep.replacements, 1);
+    assert.equal(await readFile(commaPath, 'utf8'), 'logger.debug("comma");\n');
   });
 });

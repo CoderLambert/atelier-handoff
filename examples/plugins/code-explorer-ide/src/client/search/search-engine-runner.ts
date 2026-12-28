@@ -101,7 +101,7 @@ export async function runEngineSearch(input: RunEngineSearchInput): Promise<RunE
 export interface RunEngineReplaceInput extends RunEngineSearchInput {
   readonly livePaths: readonly string[];
   readonly liveSkip: ReadonlySet<string>;
-  readonly editorTabs: ReturnType<CodeExplorerActions['useEditorTabs']>;
+  readonly getLiveEditorTabs: () => ReturnType<CodeExplorerActions['useEditorTabs']>;
   readonly singleMatch?: {
     readonly line: number;
     readonly column: number;
@@ -122,7 +122,7 @@ export interface RunEngineReplaceOutput {
 export async function runEngineReplace(
   input: RunEngineReplaceInput,
 ): Promise<RunEngineReplaceOutput> {
-  const { editorTabs, livePaths, liveSkip, projectId, sdk, t } = input;
+  const { getLiveEditorTabs, livePaths, liveSkip, projectId, sdk, t } = input;
   const inc = input.includePattern.trim();
   const exc = input.excludePattern.trim();
 
@@ -164,16 +164,18 @@ export async function runEngineReplace(
       toastDurationMs = 3200;
     } else {
       for (const changedPath of astRes.changedPaths) {
-        const openTab = getEditorTab(editorTabs.state, changedPath);
-        if (openTab && !openTab.isDirty) {
+        const preTab = getEditorTab(getLiveEditorTabs().state, changedPath);
+        if (preTab && !preTab.isDirty) {
           try {
             const fileData = await sdk.worker.call<{
               content?: string;
               mtimeMs?: number;
               size?: number;
             }>('fs.readFile', { path: changedPath }, { projectId });
-            if (typeof fileData?.content === 'string') {
-              editorTabs.markLoaded(changedPath, fileData.content, {
+            const liveTabs = getLiveEditorTabs();
+            const postTab = getEditorTab(liveTabs.state, changedPath);
+            if (postTab && !postTab.isDirty && typeof fileData?.content === 'string') {
+              liveTabs.markLoaded(changedPath, fileData.content, {
                 mtimeMs: fileData.mtimeMs,
                 fileSize: fileData.size,
                 forceReload: true,
@@ -219,10 +221,11 @@ export async function runEngineReplace(
     { projectId },
   );
 
+  const liveTabs = getLiveEditorTabs();
   for (const replaced of res.replacedFiles ?? []) {
-    const openTab = getEditorTab(editorTabs.state, replaced.path);
+    const openTab = getEditorTab(liveTabs.state, replaced.path);
     if (openTab && !openTab.isDirty) {
-      editorTabs.markLoaded(replaced.path, replaced.content, {
+      liveTabs.markLoaded(replaced.path, replaced.content, {
         mtimeMs: replaced.mtimeMs,
         fileSize: replaced.fileSize,
         forceReload: true,

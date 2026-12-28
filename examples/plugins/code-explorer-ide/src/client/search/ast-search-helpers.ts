@@ -106,9 +106,9 @@ export function detectRegexMisuseInAstPattern(pattern: string): boolean {
 }
 
 export function isOverlyBroadAstPatternClient(pattern: string): boolean {
-  const trimmed = pattern.trim();
-  if (!trimmed) return true;
-  return BARE_METAVAR_RE.test(trimmed);
+  const stripped = pattern.trim().replace(/^[\s(;]+|[\s);]+$/gu, '');
+  if (!stripped) return true;
+  return BARE_METAVAR_RE.test(stripped);
 }
 
 function toRuleBuilderLanguage(

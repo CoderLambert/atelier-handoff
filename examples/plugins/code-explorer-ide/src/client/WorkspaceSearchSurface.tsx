@@ -236,7 +236,14 @@ export function WorkspaceSearchSurface({
   useEffect(() => {
     if (!isAstEngine || !showReplace || !result || !executedParams) return;
     if ((executedParams.engine ?? 'text') !== 'ast') return;
-    if (executedParams.query !== query.trim() || executedParams.astLanguage !== astLanguage) return;
+    if (
+      executedParams.query !== query.trim() ||
+      executedParams.astLanguage !== astLanguage ||
+      executedParams.includePattern !== includePattern.trim() ||
+      executedParams.excludePattern !== excludePattern.trim()
+    ) {
+      return;
+    }
     const targetReplace = astDeleteMatch ? '' : replaceQuery;
     if (
       (executedParams.astReplaceQuery ?? '') === targetReplace &&
@@ -250,7 +257,9 @@ export function WorkspaceSearchSurface({
     astDeleteMatch,
     astLanguage,
     executeSearch,
+    excludePattern,
     executedParams,
+    includePattern,
     isAstEngine,
     query,
     replaceQuery,
@@ -402,6 +411,7 @@ export function WorkspaceSearchSurface({
       }
 
       const gen = ++searchGenRef.current;
+      astAbortRef.current?.abort();
       setReplacing(true);
       setPendingReplaceAll(null);
       searchPanel.setError('');
@@ -422,7 +432,7 @@ export function WorkspaceSearchSurface({
           excludePattern,
           livePaths,
           liveSkip,
-          editorTabs: editorTabsRef.current,
+          getLiveEditorTabs: () => editorTabsRef.current,
           singleMatch: options.singleMatch,
           t,
         });
