@@ -1,7 +1,7 @@
 /**
  * @file 定义工作台基础重置、排版基线与插件宿主语义令牌契约。
  * @implementation 在 @layer base 中设置全局盒模型、字体、基础交互态、:focus-visible 焦环以及插件容器的 --ui-* 映射。
- * @updated 2026-12-26T07:15:00-06:00
+ * @updated 2026-12-27T20:45:00-08:00
  */
 @layer base {
   *,
@@ -42,9 +42,28 @@
     cursor: not-allowed;
   }
 
-  :where(button, a, input, textarea, select, summary):focus-visible {
+  :where(
+    button,
+    a,
+    input,
+    textarea,
+    select,
+    summary,
+    [tabindex]:not([tabindex='-1'])
+  ):focus-visible {
     outline: 1.5px solid color-mix(in srgb, var(--ui-ring) 55%, transparent);
     outline-offset: 1px;
+  }
+
+  :where([tabindex='-1']):focus,
+  :where([tabindex]):focus:not(:focus-visible) {
+    outline: none;
+  }
+
+  :where([role='region'][tabindex]):focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ui-ring) 32%, transparent);
+    border-radius: var(--radius-md);
   }
 
   :where(button) svg {

@@ -1,7 +1,7 @@
 /**
  * @file 验证界面多套主题皮肤切换与存储逻辑。
  * @implementation 验证黑曜工作室、工坊经典、暖纸书卷、冰川冷白、晨曦蔷薇与深空墨夜等主题类型解析、默认值、桌面 profile 持久化与 IPC 契约，并通过 readResolvedCss 校验拆分后的完整主题样式表。
- * @updated 2026-12-26T07:15:00-06:00
+ * @updated 2026-12-27T20:45:00-08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -103,4 +103,22 @@ test('desktop theme preference persists in user profile across loads', async () 
     assert.equal(reloaded.get(), 'midnight');
     assert.equal(await loadDesktopUiTheme(directory), 'midnight');
   });
+});
+
+test('base focus styles replace browser default outlines on focusable regions and tabindex elements', () => {
+  const stylesheet = readResolvedCss(
+    fileURLToPath(new URL('../frontend/src/styles.css', import.meta.url)),
+  );
+  assert.match(
+    stylesheet,
+    /:where\([^)]*\[tabindex\]:not\(\[tabindex='-1'\]\)[^)]*\):focus-visible\s*\{[^}]*outline:\s*1\.5px solid color-mix\(in srgb, var\(--ui-ring\)/,
+  );
+  assert.match(
+    stylesheet,
+    /:where\(\[tabindex='-1'\]\):focus,\s*:where\(\[tabindex\]\):focus:not\(:focus-visible\)\s*\{[^}]*outline:\s*none;/,
+  );
+  assert.match(
+    stylesheet,
+    /:where\(\[role='region'\]\[tabindex\]\):focus-visible\s*\{[^}]*outline:\s*none;[^}]*box-shadow:\s*inset 0 0 0 1px color-mix\(in srgb, var\(--ui-ring\)/,
+  );
 });
