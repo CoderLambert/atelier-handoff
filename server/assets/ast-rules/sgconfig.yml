@@ -1,0 +1,9 @@
+ruleDirs:
+  - rules
+testConfigs:
+  - testDir: rule-tests
+languageGlobs:
+  typescript:
+    - '*.ts'
+    - '*.mts'
+    - '*.cts'

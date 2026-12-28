@@ -1,7 +1,7 @@
 /**
  * @file 暴露 server/modules/ast-rules 的公共入口与具名导出，禁止通配重导出。
  * @implementation 聚合二进制解析、配置发现、规则目录索引、扫描执行器、增量过滤、写后自愈检查器与工作区结构化搜索替换的显式具名 API。
- * @updated 2026-12-27T20:22:00-08:00
+ * @updated 2026-12-28T03:20:00-06:00
  */
 export { resolveBundledAstGrepBinary, type ResolveAstGrepBinaryOptions } from './binary.js';
 export {
@@ -10,6 +10,7 @@ export {
   type AstRulesConfigSource,
   type DiscoverAstRulesConfigOptions,
   type DiscoveredAstRulesConfig,
+  type ResolveBuiltinAstRulesConfigOptions,
 } from './config-discovery.js';
 export {
   computeChangedLineSpans,

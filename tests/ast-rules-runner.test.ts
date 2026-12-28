@@ -1,7 +1,7 @@
 /**
  * @file 验证 ast-grep 二进制解析、配置发现、规则元数据目录、UTF-16 坐标换算、扫描执行器与打包白名单。
  * @implementation 覆盖代理对偏移换算、缺失/不可执行二进制降级、多文档规则索引、超时 fail-open、256 KB 跳过与路径逃逸拦截。
- * @updated 2026-12-27T12:16:00-08:00
+ * @updated 2026-12-28T03:20:00-06:00
  */
 import assert from 'node:assert/strict';
 import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
@@ -13,6 +13,7 @@ import {
   discoverAstRulesConfig,
   loadAstRuleCatalog,
   parseAstRuleYamlDocuments,
+  resolveBuiltinAstRulesConfigPath,
   resolveBundledAstGrepBinary,
   scanFileWithAstGrep,
   scanStdinWithAstGrep,
@@ -23,6 +24,7 @@ import {
   astGrepLicenseFile,
   astGrepNativeTargets,
 } from '../scripts/desktop-ast-grep-release.mjs';
+import { runAstRulesCheck } from '../scripts/checks/ast-rules.mjs';
 import {
   selectWindowsRuntimePackageFiles,
   WINDOWS_RUNTIME_ROOTS,
@@ -132,7 +134,7 @@ test('discoverAstRulesConfig resolves workspace-root -> atelier-dir -> builtin w
   try {
     const builtin = await discoverAstRulesConfig(work);
     assert.equal(builtin.configSource, 'builtin');
-    assert.match(builtin.configPath, /scripts\/checks\/ast-rules\/sgconfig\.yml$/u);
+    assert.match(builtin.configPath, /server\/assets\/ast-rules\/sgconfig\.yml$/u);
 
     const atelierDir = join(work, '.atelier/ast-rules');
     await mkdir(atelierDir, { recursive: true });
@@ -448,4 +450,144 @@ test('loadAstRuleCatalog attaches testConfigs valid/invalid examples and yamlSni
   assert.deepEqual(tsxRule.examples, tsRule.examples);
   assert.equal(tsRule.rulePattern, 'console.debug($$$A)');
   assert.equal(tsxRule.rulePattern, 'console.debug($$$A)');
+});
+
+test('resolveBuiltinAstRulesConfigPath prioritizes packaged ATELIER_RUNTIME_ROOT and resourcesPath over dev repo root', async () => {
+  const work = await mkdtemp(join(tmpdir(), 'atelier-ast-builtin-path-'));
+  try {
+    const devRepoRoot = join(work, 'dev-repo');
+    const devConfig = join(devRepoRoot, 'server/assets/ast-rules/sgconfig.yml');
+    await mkdir(join(devRepoRoot, 'server/assets/ast-rules'), { recursive: true });
+    await writeFile(devConfig, 'ruleDirs: [rules]\n', 'utf8');
+
+    // 1. Falls back to dev repo root when no packaged runtime config exists.
+    assert.equal(
+      resolveBuiltinAstRulesConfigPath({
+        packagedRuntimeRoot: join(work, 'missing-runtime'),
+        resourcesPath: join(work, 'missing-resources'),
+        devRepoRoot,
+      }),
+      devConfig,
+    );
+
+    // 2. Uses process.resourcesPath/runtime/server/assets/ast-rules/sgconfig.yml when present.
+    const resourcesRoot = join(work, 'app-resources');
+    const resourcesConfig = join(resourcesRoot, 'runtime/server/assets/ast-rules/sgconfig.yml');
+    await mkdir(join(resourcesRoot, 'runtime/server/assets/ast-rules'), { recursive: true });
+    await writeFile(resourcesConfig, 'ruleDirs: [rules]\n', 'utf8');
+    assert.equal(
+      resolveBuiltinAstRulesConfigPath({
+        packagedRuntimeRoot: '',
+        resourcesPath: resourcesRoot,
+        devRepoRoot,
+      }),
+      resourcesConfig,
+    );
+
+    // 3. ATELIER_RUNTIME_ROOT/server/assets/ast-rules/sgconfig.yml takes precedence over resourcesPath.
+    const runtimeRoot = join(work, 'env-runtime');
+    const runtimeConfig = join(runtimeRoot, 'server/assets/ast-rules/sgconfig.yml');
+    await mkdir(join(runtimeRoot, 'server/assets/ast-rules'), { recursive: true });
+    await writeFile(runtimeConfig, 'ruleDirs: [rules]\n', 'utf8');
+    assert.equal(
+      resolveBuiltinAstRulesConfigPath({
+        packagedRuntimeRoot: runtimeRoot,
+        resourcesPath: resourcesRoot,
+        devRepoRoot,
+      }),
+      runtimeConfig,
+    );
+
+    // 4. Also supports ATELIER_RUNTIME_ROOT containing nested runtime/server/assets/ast-rules/sgconfig.yml.
+    const nestedRuntimeParent = join(work, 'env-runtime-parent');
+    const nestedRuntimeConfig = join(
+      nestedRuntimeParent,
+      'runtime/server/assets/ast-rules/sgconfig.yml',
+    );
+    await mkdir(join(nestedRuntimeParent, 'runtime/server/assets/ast-rules'), { recursive: true });
+    await writeFile(nestedRuntimeConfig, 'ruleDirs: [rules]\n', 'utf8');
+    assert.equal(
+      resolveBuiltinAstRulesConfigPath({
+        packagedRuntimeRoot: nestedRuntimeParent,
+        resourcesPath: resourcesRoot,
+        devRepoRoot,
+      }),
+      nestedRuntimeConfig,
+    );
+
+    // 5. Symlinked sgconfig.yml in packaged runtime root is ignored and falls back to dev repo root.
+    const symlinkRuntime = join(work, 'symlink-runtime');
+    await mkdir(join(symlinkRuntime, 'server/assets/ast-rules'), { recursive: true });
+    await symlink(devConfig, join(symlinkRuntime, 'server/assets/ast-rules/sgconfig.yml'));
+    assert.equal(
+      resolveBuiltinAstRulesConfigPath({
+        packagedRuntimeRoot: symlinkRuntime,
+        resourcesPath: join(work, 'missing-resources'),
+        devRepoRoot,
+      }),
+      devConfig,
+    );
+  } finally {
+    await rm(work, { recursive: true, force: true });
+  }
+});
+
+test('runAstRulesCheck runs ast-grep test and scan and handles abort and binary resolution failure', async () => {
+  const work = await mkdtemp(join(tmpdir(), 'atelier-ast-check-fn-'));
+  try {
+    await mkdir(join(work, 'rules'), { recursive: true });
+    await mkdir(join(work, 'rule-tests'), { recursive: true });
+    await mkdir(join(work, 'src'), { recursive: true });
+    const cfgPath = join(work, 'sgconfig.yml');
+    await writeFile(
+      cfgPath,
+      'ruleDirs:\n  - rules\ntestConfigs:\n  - testDir: rule-tests\n',
+      'utf8',
+    );
+    await writeFile(
+      join(work, 'rules/no-dbg.yml'),
+      'id: no-dbg\nlanguage: typescript\nseverity: error\nmessage: No debugger\nrule:\n  kind: debugger_statement\n',
+      'utf8',
+    );
+    await writeFile(
+      join(work, 'rule-tests/no-dbg-test.yml'),
+      'id: no-dbg\nvalid:\n  - const x = 1;\ninvalid:\n  - debugger;\n',
+      'utf8',
+    );
+    await writeFile(join(work, 'src/ok.ts'), 'export const ok = 1;\n', 'utf8');
+
+    const okRes = await runAstRulesCheck({
+      repoRoot: work,
+      configPath: cfgPath,
+      resolveBinary: () => resolveBundledAstGrepBinary(),
+    });
+    assert.equal(okRes.ok, true);
+    assert.equal(okRes.exitCode, 0);
+
+    // Pre-aborted signal returns aborted immediately.
+    const ac = new AbortController();
+    ac.abort();
+    const abortedRes = await runAstRulesCheck({
+      repoRoot: work,
+      configPath: cfgPath,
+      signal: ac.signal,
+      resolveBinary: () => resolveBundledAstGrepBinary(),
+    });
+    assert.equal(abortedRes.ok, false);
+    assert.equal(abortedRes.aborted, true);
+
+    // Missing binary returns ok: false with error message instead of throwing.
+    const missingBinRes = await runAstRulesCheck({
+      repoRoot: work,
+      configPath: cfgPath,
+      resolveBinary: () => {
+        throw new Error('binary missing');
+      },
+    });
+    assert.equal(missingBinRes.ok, false);
+    assert.equal(missingBinRes.exitCode, 1);
+    assert.match(missingBinRes.stderr, /binary missing/u);
+  } finally {
+    await rm(work, { recursive: true, force: true });
+  }
 });

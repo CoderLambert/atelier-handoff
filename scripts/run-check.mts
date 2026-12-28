@@ -1,7 +1,7 @@
 /**
  * @file 并行编排全量 npm run check 验收门禁（含智能增量 format:check、配置指纹缓存守卫、信号收尾与双信号量调度）。
  * @implementation 先内联执行 ensureMarkdownBuild 与 .cache/check-manifest.json 配置指纹失效校验，再按硬件自适应双信号量调度智能增量/全量 prettier、共享 AST 静态检查、5 路原生增量 tsc、带指纹守卫的 depcruise content 缓存、插件 bundle 校验与内置 ast-grep 扫描；直接解析 JS 入口与原生二进制绕过跨平台 .cmd 垫片，处理 SIGINT/SIGTERM 清理全部在途子进程，并在缓存启用时开启 NODE_COMPILE_CACHE。
- * @updated 2026-12-28T03:45:00+08:00
+ * @updated 2026-12-28T03:20:00-06:00
  */
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -9,7 +9,6 @@ import { availableParallelism, totalmem } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
-import { resolveBundledAstGrepBinary } from '#server/modules/ast-rules/index.js';
 import { prepareCheckCaches } from './check-runner/cache-guard.mjs';
 import { PRETTIER_GLOBS, resolveFormatTargets } from './check-runner/format-targets.mjs';
 import {
@@ -18,6 +17,7 @@ import {
   type ScheduledTask,
   type TaskRunOutput,
 } from './check-runner/scheduler.mjs';
+import { runAstRulesCheck } from './checks/ast-rules.mjs';
 import { ensureMarkdownBuild } from './ensure-markdown-build.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -311,43 +311,12 @@ async function main(): Promise<void> {
   const astRulesTask: ScheduledTask = {
     id: 'ast-rules',
     lane: 'node',
-    run: async (signal) => {
-      let binary: string;
-      try {
-        binary = resolveBundledAstGrepBinary({ devRepoRoot: REPO_ROOT });
-      } catch (error) {
-        return {
-          ok: false,
-          exitCode: 1,
-          stdout: '',
-          stderr: error instanceof Error ? error.message : String(error),
-        };
-      }
-      const configPath = join(REPO_ROOT, 'scripts/checks/ast-rules/sgconfig.yml');
-      const testRes = await runCommandAsync(
-        {
-          command: binary,
-          args: ['test', '--skip-snapshot-tests', '-c', configPath],
-          env: childEnv,
-        },
+    run: (signal) =>
+      runAstRulesCheck({
+        repoRoot: REPO_ROOT,
+        env: childEnv,
         signal,
-      );
-      if (!testRes.ok) return testRes;
-      const scanRes = await runCommandAsync(
-        {
-          command: binary,
-          args: ['scan', '-c', configPath],
-          env: childEnv,
-        },
-        signal,
-      );
-      return {
-        ok: scanRes.ok,
-        exitCode: scanRes.exitCode,
-        stdout: [testRes.stdout, scanRes.stdout].filter(Boolean).join('\n'),
-        stderr: [testRes.stderr, scanRes.stderr].filter(Boolean).join('\n'),
-      };
-    },
+      }),
   };
 
   const staticChecksTask: ScheduledTask = {
