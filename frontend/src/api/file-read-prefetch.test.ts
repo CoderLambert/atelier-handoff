@@ -1,7 +1,7 @@
 /**
- * @file 验证编辑器文件读取单飞短 TTL 预读缓存的命中消费、并发合并、AbortSignal 响应、TTL 过期、容量淘汰与保存失效行为。
- * @implementation 使用可控时钟、AbortController 与延迟 Promise 测试 createFileReadPrefetchCache 的全部边界条件与错误隔离。
- * @updated 2026-12-28T14:12:00-08:00
+ * @file 验证编辑器文件读取单飞短 TTL 预读缓存的命中消费、并发合并、AbortSignal 响应、TTL 过期、容量淘汰与细粒度保存失效行为。
+ * @implementation 使用可控时钟、AbortController 与延迟 Promise 测试 createFileReadPrefetchCache 的全部边界条件、abort 后 reject 隔离与不误伤无关在途预读。
+ * @updated 2026-12-28T14:34:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -57,9 +57,10 @@ test('readThrough joins an in-flight prefetch without issuing a duplicate fetch'
   assert.equal(res.text, 'joined content');
 });
 
-test('readThrough honors AbortSignal both before and during an in-flight prefetch join', async () => {
+test('readThrough honors AbortSignal before, during resolve, and during reject of an in-flight prefetch join', async () => {
   let fetchCount = 0;
-  let resolveFetch!: (val: ReadProjectFileResponse) => void;
+  let resolveSlow!: (val: ReadProjectFileResponse) => void;
+  let rejectFail!: (err: Error) => void;
   const cache = createFileReadPrefetchCache(
     (_projectId, path, signal) =>
       new Promise<ReadProjectFileResponse>((resolve, reject) => {
@@ -72,11 +73,15 @@ test('readThrough honors AbortSignal both before and during an in-flight prefetc
           resolve(makeFile(path, 'cached'));
           return;
         }
-        resolveFetch = resolve;
+        if (path === 'src/fail-after-abort.ts') {
+          rejectFail = reject;
+          return;
+        }
+        resolveSlow = resolve;
       }),
   );
 
-  // 1. Mid-join abort: caller rejects immediately without blocking on slow prefetch
+  // 1. Mid-join abort followed by underlying resolve
   const prefetchPromise = cache.prefetch('p1', 'src/slow.ts');
   const ac = new AbortController();
   const joinedRead = cache.readThrough('p1', 'src/slow.ts', ac.signal);
@@ -87,12 +92,22 @@ test('readThrough honors AbortSignal both before and during an in-flight prefetc
     joinedRead,
     (err: unknown) => err instanceof DOMException && err.name === 'AbortError',
   );
-
-  // Underlying prefetch settling afterwards does not throw unhandled errors
-  resolveFetch(makeFile('src/slow.ts', 'late'));
+  resolveSlow(makeFile('src/slow.ts', 'late'));
   await prefetchPromise;
 
-  // 2. Already-aborted signal bypasses cache
+  // 2. Mid-join abort followed by underlying reject (no unhandled rejection)
+  const failingPrefetch = cache.prefetch('p1', 'src/fail-after-abort.ts');
+  const ac2 = new AbortController();
+  const joinedFailRead = cache.readThrough('p1', 'src/fail-after-abort.ts', ac2.signal);
+  ac2.abort(new DOMException('Cancelled', 'AbortError'));
+  await assert.rejects(
+    joinedFailRead,
+    (err: unknown) => err instanceof DOMException && err.name === 'AbortError',
+  );
+  rejectFail(new Error('network reset after abort'));
+  await failingPrefetch;
+
+  // 3. Already-aborted signal bypasses cache
   await cache.prefetch('p1', 'src/cached.ts');
   const alreadyAborted = new AbortController();
   alreadyAborted.abort(new DOMException('Pre-aborted', 'AbortError'));
@@ -148,15 +163,20 @@ test('cache enforces maxEntries and maxTotalBytes bounds and skips oversized fil
   assert.equal(fetchCount, 6);
 });
 
-test('invalidate drops cached, in-flight, and project-wide entries without poisoning subsequent reads', async () => {
+test('invalidate is scoped to target key/project without dropping unrelated in-flight prefetches', async () => {
   let fetchCount = 0;
-  let resolveInflight!: (val: ReadProjectFileResponse) => void;
+  const resolvers = new Map<string, (val: ReadProjectFileResponse) => void>();
   const cache = createFileReadPrefetchCache(async (projectId, path) => {
     fetchCount += 1;
     if (path === 'src/flaky.ts' && fetchCount === 1) throw new Error('transient network fail');
-    if (path === 'src/race.ts' && fetchCount === 3) {
+    if (path === 'src/race-a.ts' && fetchCount === 3) {
       return new Promise<ReadProjectFileResponse>((resolve) => {
-        resolveInflight = resolve;
+        resolvers.set('race-a', resolve);
+      });
+    }
+    if (path === 'src/race-b.ts' && fetchCount === 4) {
+      return new Promise<ReadProjectFileResponse>((resolve) => {
+        resolvers.set('race-b', resolve);
       });
     }
     return makeFile(path, `${projectId}:v${fetchCount}`);
@@ -164,20 +184,24 @@ test('invalidate drops cached, in-flight, and project-wide entries without poiso
 
   // 1. Prefetch error must be swallowed cleanly
   await cache.prefetch('p1', 'src/flaky.ts');
-  assert.equal(fetchCount, 1);
-
   const recovered = await cache.readThrough('p1', 'src/flaky.ts');
   assert.equal(recovered.text, 'p1:v2');
-  assert.equal(fetchCount, 2);
 
-  // 2. Mid-flight invalidate prevents stale prefetch from writing back into cache
-  const inflightPrefetch = cache.prefetch('p1', 'src/race.ts');
-  cache.invalidate('p1', 'src/race.ts');
-  resolveInflight(makeFile('src/race.ts', 'stale-pre-save'));
-  await inflightPrefetch;
+  // 2. Invalidating race-a must NOT drop unrelated in-flight race-b
+  const pA = cache.prefetch('p1', 'src/race-a.ts');
+  const pB = cache.prefetch('p1', 'src/race-b.ts');
+  cache.invalidate('p1', 'src/race-a.ts');
 
-  const afterRace = await cache.readThrough('p1', 'src/race.ts');
-  assert.equal(afterRace.text, 'p1:v4', 'invalidated in-flight prefetch must not populate cache');
+  resolvers.get('race-a')?.(makeFile('src/race-a.ts', 'stale-a'));
+  resolvers.get('race-b')?.(makeFile('src/race-b.ts', 'fresh-b'));
+  await Promise.all([pA, pB]);
+
+  const bHit = await cache.readThrough('p1', 'src/race-b.ts');
+  assert.equal(bHit.text, 'fresh-b', 'unrelated in-flight prefetch must still populate cache');
+  assert.equal(fetchCount, 4);
+
+  const aMiss = await cache.readThrough('p1', 'src/race-a.ts');
+  assert.equal(aMiss.text, 'p1:v5', 'invalidated in-flight prefetch must not populate cache');
 
   // 3. Project-wide invalidate clears only target project
   await cache.prefetch('p1', 'src/p1.ts');
@@ -185,8 +209,8 @@ test('invalidate drops cached, in-flight, and project-wide entries without poiso
   cache.invalidate('p1');
 
   const p2Hit = await cache.readThrough('p2', 'src/p2.ts');
-  assert.equal(p2Hit.text, 'p2:v6', 'other project cache entry must remain intact');
+  assert.equal(p2Hit.text, 'p2:v7', 'other project cache entry must remain intact');
 
   const p1Miss = await cache.readThrough('p1', 'src/p1.ts');
-  assert.equal(p1Miss.text, 'p1:v7', 'invalidated project entry must refetch');
+  assert.equal(p1Miss.text, 'p1:v8', 'invalidated project entry must refetch');
 });

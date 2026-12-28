@@ -1,9 +1,9 @@
 /**
  * @file 基于原版 Monaco 同步直挂容器的懒加载可编辑代码编辑器组件。
  * @implementation 离线加载本地 Monaco，同步宿主主题与扩展宿主，并将模型/LSP 同步、保存格式化动作、Vim 与导航快捷键委托至 ./monaco/* 子模块。
- * @updated 2026-12-28T14:06:00-08:00
+ * @updated 2026-12-28T14:34:00-08:00
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   DirectMonacoEditor,
   type DirectMonacoOnMount as OnMount,
@@ -542,25 +542,28 @@ export default function CodeEditorMonaco({
     [editorOverrideServices],
   );
 
-  useEffect(() => {
-    if (!filePath) return;
-    editorFileLoadPerf.beginLoad(filePath);
-  }, [filePath, projectId]);
+  const perfInstanceId = useId();
+  const perfLoadKey = filePath ? `${perfInstanceId} ${projectId ?? ''} ${filePath}` : '';
 
   useEffect(() => {
-    if (!filePath || !editorMounted || !contentReady) return;
-    editorFileLoadPerf.markContentReady(filePath);
+    if (!filePath || !perfLoadKey) return;
+    editorFileLoadPerf.beginLoad(filePath, perfLoadKey);
+  }, [filePath, perfLoadKey]);
+
+  useEffect(() => {
+    if (!filePath || !perfLoadKey || !editorMounted || !contentReady) return;
+    editorFileLoadPerf.markContentReady(perfLoadKey);
     if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
-      editorFileLoadPerf.markFirstPaint(filePath);
+      editorFileLoadPerf.markFirstPaint(perfLoadKey);
       return;
     }
     const rafId = window.requestAnimationFrame(() => {
-      editorFileLoadPerf.markFirstPaint(filePath);
+      editorFileLoadPerf.markFirstPaint(perfLoadKey);
     });
     return () => {
       window.cancelAnimationFrame(rafId);
     };
-  }, [contentReady, editorMounted, filePath, projectId]);
+  }, [contentReady, editorMounted, filePath, perfLoadKey]);
 
   return (
     <div

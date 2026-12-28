@@ -1,7 +1,7 @@
 /**
  * @file 提供零外部依赖的编辑器文件加载端到端首帧性能打点器（基于 Performance API 与有界环形缓冲）。
- * @implementation 按路径并发跟踪 beginLoad -> markContentReady -> markFirstPaint（rAF）三阶段耗时以支持分屏多窗格，并通过 globalThis.__ATELIER_EDITOR_PERF__ 暴露最近 20 条只读样本供 DevTools 诊断。
- * @updated 2026-12-28T14:12:00-08:00
+ * @implementation 按唯一加载键（默认路径，可传实例+项目+路径组合键）并发跟踪 beginLoad -> markContentReady -> markFirstPaint（rAF）三阶段耗时，覆盖或淘汰时自动清理孤儿 performance.mark，并通过 globalThis.__ATELIER_EDITOR_PERF__ 暴露最近 20 条只读样本。
+ * @updated 2026-12-28T14:34:00-08:00
  */
 
 export interface FileLoadPerfSample {
@@ -12,14 +12,15 @@ export interface FileLoadPerfSample {
 }
 
 export interface FileLoadPerfTracker {
-  beginLoad(path: string): void;
-  markContentReady(path: string): void;
-  markFirstPaint(path: string): FileLoadPerfSample | null;
+  beginLoad(path: string, loadKey?: string): void;
+  markContentReady(loadKey: string): void;
+  markFirstPaint(loadKey: string): FileLoadPerfSample | null;
   getRecentSamples(): readonly FileLoadPerfSample[];
 }
 
 export interface FileLoadPerfTrackerOptions {
   readonly maxSamples?: number;
+  readonly maxPending?: number;
   readonly now?: () => number;
 }
 
@@ -31,12 +32,30 @@ interface PendingLoad {
 }
 
 const DEFAULT_MAX_SAMPLES = 20;
-const MAX_PENDING_LOADS = 8;
+const DEFAULT_MAX_PENDING = 8;
 
 function safePerformanceNow(): number {
   return typeof performance !== 'undefined' && typeof performance.now === 'function'
     ? performance.now()
     : Date.now();
+}
+
+function startMarkName(markSeq: number): string {
+  return `atelier:editor-file-load:start:${markSeq}`;
+}
+
+function paintMarkName(markSeq: number): string {
+  return `atelier:editor-file-load:paint:${markSeq}`;
+}
+
+function clearStartMark(markSeq: number): void {
+  try {
+    if (typeof performance !== 'undefined' && typeof performance.clearMarks === 'function') {
+      performance.clearMarks(startMarkName(markSeq));
+    }
+  } catch {
+    /* ignore */
+  }
 }
 
 function safeEmitPerformanceMeasure(name: string, startMark: string, endMark: string): void {
@@ -62,24 +81,32 @@ export function createFileLoadPerfTracker(
   options?: FileLoadPerfTrackerOptions,
 ): FileLoadPerfTracker {
   const maxSamples = Math.max(1, options?.maxSamples ?? DEFAULT_MAX_SAMPLES);
+  const maxPending = Math.max(1, options?.maxPending ?? DEFAULT_MAX_PENDING);
   const now = options?.now ?? safePerformanceNow;
 
-  const pendingByPath = new Map<string, PendingLoad>();
+  const pendingByKey = new Map<string, PendingLoad>();
   const samples: FileLoadPerfSample[] = [];
   let seq = 0;
 
   return {
-    beginLoad(path) {
+    beginLoad(path, loadKey) {
       if (!path) return;
+      const key = loadKey ?? path;
       seq += 1;
       const markSeq = seq;
-      if (pendingByPath.has(path)) {
-        pendingByPath.delete(path);
-      } else if (pendingByPath.size >= MAX_PENDING_LOADS) {
-        const oldestPath = pendingByPath.keys().next().value;
-        if (oldestPath !== undefined) pendingByPath.delete(oldestPath);
+      const existing = pendingByKey.get(key);
+      if (existing) {
+        pendingByKey.delete(key);
+        clearStartMark(existing.markSeq);
+      } else if (pendingByKey.size >= maxPending) {
+        const oldestKey = pendingByKey.keys().next().value;
+        if (oldestKey !== undefined) {
+          const evicted = pendingByKey.get(oldestKey);
+          pendingByKey.delete(oldestKey);
+          if (evicted) clearStartMark(evicted.markSeq);
+        }
       }
-      pendingByPath.set(path, {
+      pendingByKey.set(key, {
         path,
         markSeq,
         startedAt: now(),
@@ -87,29 +114,29 @@ export function createFileLoadPerfTracker(
       });
       try {
         if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
-          performance.mark(`atelier:editor-file-load:start:${markSeq}`);
+          performance.mark(startMarkName(markSeq));
         }
       } catch {
         /* ignore */
       }
     },
 
-    markContentReady(path) {
-      const current = pendingByPath.get(path);
+    markContentReady(loadKey) {
+      const current = pendingByKey.get(loadKey);
       if (!current || current.contentReadyAt !== null) return;
       current.contentReadyAt = now();
     },
 
-    markFirstPaint(path) {
-      const current = pendingByPath.get(path);
+    markFirstPaint(loadKey) {
+      const current = pendingByKey.get(loadKey);
       if (!current) return null;
       const finishedAt = now();
-      pendingByPath.delete(path);
+      pendingByKey.delete(loadKey);
 
       safeEmitPerformanceMeasure(
         'atelier:editor-file-load:first-paint',
-        `atelier:editor-file-load:start:${current.markSeq}`,
-        `atelier:editor-file-load:paint:${current.markSeq}`,
+        startMarkName(current.markSeq),
+        paintMarkName(current.markSeq),
       );
 
       const sample: FileLoadPerfSample = {

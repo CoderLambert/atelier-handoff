@@ -1,7 +1,7 @@
 /**
- * @file 提供编辑器文件读取的单飞短 TTL 意图预读缓存（支持一次消费、容量淘汰、AbortSignal 协作与保存失效）。
- * @implementation 用于文件树 pointerdown 意图预读：若 click 到达时预读仍在途则直接复用同一 Promise 且响应调用方 AbortSignal，命中即消费避免脏数据；通过最大条目、总字节上限与 generation 守卫防止内存膨胀和竞态回写。
- * @updated 2026-12-28T14:12:00-08:00
+ * @file 提供编辑器文件读取的单飞短 TTL 意图预读缓存（支持一次消费、容量淘汰、AbortSignal 协作与细粒度保存失效）。
+ * @implementation 用于文件树 pointerdown 意图预读：若 click 到达时预读仍在途则直接复用同一 Promise 且响应调用方 AbortSignal，命中即消费避免脏数据；通过最大条目、总字节上限与条目级 invalidated 标记防止内存膨胀和竞态回写，同时不误伤无关在途预读。
+ * @updated 2026-12-28T14:34:00-08:00
  */
 import type { ReadProjectFileResponse } from '@shared/lsp';
 
@@ -35,8 +35,8 @@ interface CachedEntry {
 
 interface InflightEntry {
   readonly promise: Promise<ReadProjectFileResponse>;
-  readonly generation: number;
   consumed: boolean;
+  invalidated: boolean;
 }
 
 function makeKey(projectId: string, path: string): string {
@@ -96,7 +96,6 @@ export function createFileReadPrefetchCache(
   const entries = new Map<string, CachedEntry>();
   const inflight = new Map<string, InflightEntry>();
   let totalBytes = 0;
-  let generation = 0;
 
   const deleteEntry = (key: string) => {
     const existing = entries.get(key);
@@ -138,9 +137,8 @@ export function createFileReadPrefetchCache(
       pruneExpired();
       if (entries.has(key) || inflight.has(key)) return;
 
-      const gen = generation;
       const promise = fetcher(projectId, path);
-      const record: InflightEntry = { promise, generation: gen, consumed: false };
+      const record: InflightEntry = { promise, consumed: false, invalidated: false };
       inflight.set(key, record);
 
       try {
@@ -148,7 +146,7 @@ export function createFileReadPrefetchCache(
         if (inflight.get(key) === record) {
           inflight.delete(key);
         }
-        if (!record.consumed && generation === gen) {
+        if (!record.consumed && !record.invalidated) {
           storeEntry(key, data);
         }
       } catch {
@@ -182,25 +180,33 @@ export function createFileReadPrefetchCache(
     },
 
     invalidate(projectId, path) {
-      generation += 1;
       if (path !== undefined) {
         const key = makeKey(projectId, path);
         deleteEntry(key);
-        inflight.delete(key);
+        const active = inflight.get(key);
+        if (active) {
+          active.invalidated = true;
+          inflight.delete(key);
+        }
         return;
       }
       const prefix = `${projectId}\0`;
       for (const key of [...entries.keys()]) {
         if (key.startsWith(prefix)) deleteEntry(key);
       }
-      for (const key of [...inflight.keys()]) {
-        if (key.startsWith(prefix)) inflight.delete(key);
+      for (const [key, active] of [...inflight.entries()]) {
+        if (key.startsWith(prefix)) {
+          active.invalidated = true;
+          inflight.delete(key);
+        }
       }
     },
 
     clear() {
-      generation += 1;
       entries.clear();
+      for (const active of inflight.values()) {
+        active.invalidated = true;
+      }
       inflight.clear();
       totalBytes = 0;
     },
