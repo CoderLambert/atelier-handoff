@@ -1,7 +1,7 @@
 /**
  * @file 按显式 RunScope 解析运行的目录、Skill 绑定与工作区隔离上下文。
  * @implementation 为 workspace_free 运行提供独立的私有空目录并清空项目 Skill/扩展/子任务能力，避免 server/agent.ts 膨胀越线。
- * @updated 2026-12-15T01:28:00-08:00
+ * @updated 2026-12-27T19:00:00-08:00
  */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -121,13 +121,16 @@ export function resolveRunExecutionContext({
     (skill) =>
       !skill.manual &&
       !skill.global &&
-      (!skill.local || skill.local.source === 'workspace' || native),
+      (!skill.local ||
+        skill.local.source === 'workspace' ||
+        skill.local.source === 'builtin' ||
+        native),
   );
   const manualLocalSkills = skills.filter(
     (skill) =>
       skill.manual === true &&
       skill.local !== undefined &&
-      (skill.local.source === 'workspace' || native),
+      (skill.local.source === 'workspace' || skill.local.source === 'builtin' || native),
   );
   const selectedSkills = (run.extensions ?? []).filter(({ kind }) => kind === 'skill');
   const installedSelections = selectedSkills.filter((skill) =>

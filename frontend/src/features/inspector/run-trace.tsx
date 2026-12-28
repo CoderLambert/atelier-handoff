@@ -1,7 +1,7 @@
 /**
  * @file 展示单次运行的执行轨迹。
  * @implementation 复用 run-trace-facts 单趟聚合事件摘要与自动审批集合，关联工具、输出、子任务与审批弹窗。
- * @updated 2026-11-27T22:25:00+08:00
+ * @updated 2026-12-27T19:00:00-08:00
  */
 import { OptionsSelect } from '@components/options-select';
 import { useUiTranslation } from '@/i18n';
@@ -43,6 +43,7 @@ const sourceLabels = {
   atelier: 'inheritance.sourceAtelier',
   workspace: 'inheritance.sourceWorkspace',
   host: 'inheritance.sourceHost',
+  builtin: 'inheritance.sourceBuiltin',
 } as const;
 
 export function RunTrace({ snapshot, runId, onSelect }: RunTraceProps) {

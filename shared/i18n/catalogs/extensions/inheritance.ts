@@ -1,7 +1,7 @@
 /**
  * @file 定义扩展继承与依赖关系双语词条。
  * @implementation 维护 inheritance 与 dependency 词条。
- * @updated 2026-12-26T10:12:00-06:00
+ * @updated 2026-12-27T19:00:00-08:00
  */
 export const extensionsInheritance = {
   'dependency.skillsLabel': ['Skill 配置', 'Skill configuration'],
@@ -98,6 +98,7 @@ export const extensionsInheritance = {
   'inheritance.sourceAtelier': ['Atelier 安装', 'Atelier-installed'],
   'inheritance.sourceWorkspace': ['项目目录', 'Workspace directory'],
   'inheritance.sourceHost': ['本机用户目录', 'Local user directory'],
+  'inheritance.sourceBuiltin': ['Atelier 内置', 'Atelier Built-in'],
   'inheritance.version': ['版本 {{version, number}}', 'Version {{version, number}}'],
   'inheritance.statusOff': ['不可用', 'Unavailable'],
   'inheritance.statusManual': ['仅手动', 'Manual only'],

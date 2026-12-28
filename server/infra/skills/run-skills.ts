@@ -1,7 +1,7 @@
 /**
  * @file 准备运行所需的 Skill 及 SDK 临时插件。
  * @implementation 筛选已安装 Skill，并分别为安装项和本机目录项创建临时插件；通过跨平台 linkOrCopy 挂载文件并在失败时清理目录。
- * @updated 2026-12-06T09:50:00-06:00
+ * @updated 2026-12-27T19:00:00-08:00
  */
 import { mkdir, mkdtemp, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, relative } from 'node:path';
@@ -87,12 +87,13 @@ export async function mountLocalRunSkills(
   native: boolean,
 ) {
   const entries = skills.flatMap((runSkill) =>
-    runSkill.local && (runSkill.local.source === 'workspace' || native)
+    runSkill.local &&
+    (runSkill.local.source === 'workspace' || runSkill.local.source === 'builtin' || native)
       ? [{ skill: runSkill.local, manual: Boolean(runSkill.manual) }]
       : [],
   );
   if (!entries.length) return [];
-  const bySource = new Map<'host' | 'workspace', typeof entries>();
+  const bySource = new Map<'host' | 'workspace' | 'builtin', typeof entries>();
   for (const item of entries) {
     const group = bySource.get(item.skill.source) ?? [];
     group.push(item);
@@ -132,7 +133,10 @@ export async function mountLocalRunSkills(
               : skill.document;
         await writeFile(join(destination, 'SKILL.md'), document, { mode: 0o600, flag: 'wx' });
         if (skill.singleFile) continue;
-        const skillDirReal = source === 'workspace' ? await realpath(skill.directory) : undefined;
+        const skillDirReal =
+          source === 'workspace' || source === 'builtin'
+            ? await realpath(skill.directory)
+            : undefined;
         const dirEntries = await readdir(skill.directory, { withFileTypes: true });
         for (const entry of dirEntries) {
           if (

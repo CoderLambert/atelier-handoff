@@ -1,7 +1,7 @@
 /**
  * @file 计算并应用安装 Skill 与本机 Skill 的继承和运行选择。
  * @implementation 合并应用库、旧项目安装项和本机目录的可用性；校验手动选择及自动范围，并处理同名挂载冲突。
- * @updated 2026-11-30T02:49:00+08:00
+ * @updated 2026-12-27T19:00:00-08:00
  */
 import {
   AppError,
@@ -21,6 +21,7 @@ import {
   type ExtensionBundle,
 } from './extensions.js';
 import {
+  discoverBuiltinSkills,
   discoverHostSkills,
   discoverWorkspaceSkills,
   hasSkillShellInjection,
@@ -43,6 +44,7 @@ export class SkillInheritance {
   constructor(
     private readonly policy: Store['skillInheritance'],
     private readonly home?: string,
+    private readonly builtinRoot?: string,
   ) {}
 
   snapshot(context: SkillContext, forRun = false) {
@@ -65,7 +67,14 @@ export class SkillInheritance {
       !boundAuto && (!forRun || (native && enabled && projectMode === 'follow'))
         ? discoverHostSkills(this.home)
         : [];
-    const local = new Map([...workspace, ...host].map((skill) => [skill.id, skill]));
+    const overriddenSlugs = new Set([
+      ...workspace.map(({ slug }) => slug),
+      ...host.map(({ slug }) => slug),
+    ]);
+    const builtin = !boundAuto
+      ? discoverBuiltinSkills(this.builtinRoot).filter(({ slug }) => !overriddenSlugs.has(slug))
+      : [];
+    const local = new Map([...workspace, ...host, ...builtin].map((skill) => [skill.id, skill]));
     const items: SkillInheritanceItem[] = [];
     for (const skill of installed) {
       if (skill.kind !== 'skill') continue;
@@ -157,6 +166,30 @@ export class SkillInheritance {
         ),
       });
     }
+    for (const { id, source, name, description, argumentHint, version, auto, manual } of builtin) {
+      const defaultMode: SkillInheritanceItem['mode'] = auto ? 'auto' : manual ? 'manual' : 'off';
+      const mode = globalModes.get(id) ?? defaultMode;
+      const unavailable =
+        mode === 'off' || (mode === 'manual' && !manual) || (mode === 'auto' && !auto)
+          ? 'disabled'
+          : undefined;
+      items.push({
+        id,
+        name,
+        description,
+        ...(argumentHint ? { argumentHint } : {}),
+        version,
+        source,
+        mode,
+        auto,
+        manual,
+        ...effective(
+          mode,
+          overrides?.get(id) === 'manual' && !manual ? 'off' : overrides?.get(id),
+          unavailable,
+        ),
+      });
+    }
     const view: SkillInheritanceView = { enabled, projectMode, items };
     return { view, local };
   }
@@ -170,7 +203,11 @@ export class SkillInheritance {
     else if (patch.type === 'host' || patch.type === 'session') {
       const item = this.snapshot(context).view.items.find(({ id }) => id === patch.id);
       if (!item) throw invalid();
-      if (patch.type === 'host' && !context.projectId && item.source === 'host') {
+      if (
+        patch.type === 'host' &&
+        !context.projectId &&
+        (item.source === 'host' || item.source === 'builtin')
+      ) {
         if ((patch.mode === 'auto' && !item.auto) || (patch.mode === 'manual' && !item.manual))
           throw invalid();
         this.policy.setHostMode(item.id, patch.mode);

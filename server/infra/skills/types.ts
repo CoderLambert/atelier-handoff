@@ -1,7 +1,7 @@
 /**
  * @file 定义服务端技能基础设施共享契约类型。
  * @implementation 隔离 LocalSkill、PublicEntry、PublicEntryWithPackage 与 RunSkill 纯类型，打破 skills 子模块间的循环依赖。
- * @updated 2026-12-04T08:55:00Z
+ * @updated 2026-12-27T19:00:00-08:00
  */
 import type { PublicEntry as SharedPublicEntry } from '#shared/extensions/public-extensions.js';
 import type { SkillInheritanceItem } from '#shared/extensions/skill-inheritance.js';
@@ -11,7 +11,7 @@ export type LocalSkill = Pick<
   SkillInheritanceItem,
   'id' | 'name' | 'description' | 'version' | 'manual' | 'auto'
 > & {
-  source: 'host' | 'workspace';
+  source: 'host' | 'workspace' | 'builtin';
   directory: string;
   slug: string;
   document: string;
