@@ -156,6 +156,7 @@ class WorkbenchPluginBridgeRegistry {
       ...(sanitizedContextPaths ? { contextPaths: sanitizedContextPaths } : {}),
       mode: request.mode,
       focus: request.focus,
+      ...(request.submit ? { submit: true } : {}),
     });
   }
 

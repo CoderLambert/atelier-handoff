@@ -412,3 +412,20 @@ export const lspLogsResponseSchema = z.object({
   logs: z.array(lspLogEntrySchema),
 });
 export type LspLogsResponse = z.infer<typeof lspLogsResponseSchema>;
+
+export const lspOxlintScanResponseSchema = z.looseObject({
+  projectId: z.string(),
+  totalFiles: z.number().int().min(0),
+  errorCount: z.number().int().min(0),
+  warningCount: z.number().int().min(0),
+  diagnosticCount: z.number().int().min(0),
+  durationMs: z.number().int().min(0),
+  diagnostics: z.array(lspDiagnosticSchema),
+});
+export type LspOxlintScanResponse = z.infer<typeof lspOxlintScanResponseSchema>;
+
+export const lspOxlintClearResponseSchema = z.looseObject({
+  projectId: z.string(),
+  clearedFiles: z.number().int().min(0),
+});
+export type LspOxlintClearResponse = z.infer<typeof lspOxlintClearResponseSchema>;

@@ -20,6 +20,8 @@ import type {
   LspHoverResult,
   LspLocation,
   LspLogEntry,
+  LspOxlintClearResponse,
+  LspOxlintScanResponse,
   LspProgressEvent,
   LspSeverity,
   LspStatusSummary,
@@ -62,6 +64,7 @@ export interface RunInWorkbenchTerminalRequest {
   readonly reuseByTitle?: boolean;
   readonly clearBeforeRun?: boolean;
   readonly focus?: boolean;
+  readonly submit?: boolean;
 }
 
 export interface RunInWorkbenchTerminalResult {
@@ -91,6 +94,8 @@ export interface InsertToComposerRequest {
   readonly contextPaths?: readonly string[];
   readonly mode?: 'append' | 'replace';
   readonly focus?: boolean;
+  /** When true, opens/focuses the Agent Chat composer and submits immediately. */
+  readonly submit?: boolean;
 }
 
 export interface AtelierHostWorkbenchChatApi {
@@ -136,6 +141,12 @@ export interface AtelierHostWorkbenchDiagnosticsApi {
   getStatus(options?: {
     readonly projectId?: string | null;
   }): Promise<WorkbenchActionResult<LspStatusSummary>>;
+  scanOxlintWorkspace?(options?: {
+    readonly projectId?: string | null;
+  }): Promise<WorkbenchActionResult<LspOxlintScanResponse>>;
+  clearOxlintWorkspace?(options?: {
+    readonly projectId?: string | null;
+  }): Promise<WorkbenchActionResult<LspOxlintClearResponse>>;
   list(options?: {
     readonly projectId?: string | null;
     readonly path?: string;

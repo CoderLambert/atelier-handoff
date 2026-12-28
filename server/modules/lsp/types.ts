@@ -18,6 +18,8 @@ import type {
   LspExecuteCommandResponse,
   LspHoverResult,
   LspLocation,
+  LspOxlintClearResponse,
+  LspOxlintScanResponse,
   LspPrepareRenameResponse,
   LspProgressEvent,
   LspRange,
@@ -136,6 +138,11 @@ export interface LspManager {
       readonly signal?: AbortSignal;
     },
   ): Promise<LspDiagnosticsListResponse>;
+  scanOxlintWorkspace(
+    projectId: string,
+    options?: { readonly signal?: AbortSignal },
+  ): Promise<LspOxlintScanResponse>;
+  clearOxlintWorkspace(projectId: string): LspOxlintClearResponse;
   checkVirtualDocumentDiagnostics?(
     projectId: string,
     options: {

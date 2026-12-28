@@ -24,6 +24,7 @@ export interface ComposerFocusRequest {
   sessionId: string;
   requestId: number;
   caretToEnd?: boolean;
+  submit?: boolean;
 }
 
 export type PendingPanelIntentPayload = {
@@ -108,7 +109,7 @@ const workspace = createSlice({
     },
     requestComposerFocus(
       state,
-      action: PayloadAction<{ sessionId: string; caretToEnd?: boolean }>,
+      action: PayloadAction<{ sessionId: string; caretToEnd?: boolean; submit?: boolean }>,
     ) {
       const requestId = state.composerFocusSeq + 1;
       state.composerFocusSeq = requestId;
@@ -116,6 +117,7 @@ const workspace = createSlice({
         sessionId: action.payload.sessionId,
         requestId,
         ...(action.payload.caretToEnd ? { caretToEnd: true } : {}),
+        ...(action.payload.submit ? { submit: true } : {}),
       };
     },
     acknowledgeComposerFocus(state, action: PayloadAction<number>) {

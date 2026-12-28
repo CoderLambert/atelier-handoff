@@ -183,7 +183,7 @@ export function activate(sdk: AtelierHostSDK): void {
   );
 
   const renderProblemsPanel = (props: PluginSlotRenderProps) => (
-    <ProblemsPanelSlot {...props} actions={actions} />
+    <ProblemsPanelSlot {...props} sdk={sdk} actions={actions} />
   );
 
   const renderBranchStatus = (props: PluginSlotRenderProps) => (

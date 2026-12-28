@@ -1,17 +1,27 @@
 /**
- * @file 提供 Monaco LSP 诊断标记双向映射与 CodeAction / QuickFix Provider。
- * @implementation 负责 LSP 诊断与 Monaco Marker 转换、仅 QuickFix 本地短路优化以及工作区编辑与命令动作封装。
- * @updated 2026-12-26T03:22:00-06:00
+ * @file 提供 Monaco LSP 诊断标记双向映射、QuickFix 直接发给 AI 修复与 CodeAction Provider。
+ * @implementation 负责 LSP 诊断与 Monaco Marker 转换、仅 QuickFix 本地短路优化、工作区编辑与命令动作封装，并在存在诊断标记时注入「✨ 直接发给 AI 修复此错误」快捷动作。
+ * @updated 2026-12-28T14:54:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import type { LspDiagnostic } from '@shared/lsp';
 import { getLspCodeActions } from '@/api/lsp';
+import { uiI18n } from '@/i18n';
 import {
   ATELIER_LSP_MARKER_OWNER,
   modelContexts,
   partitionWorkspaceEditByOpenModels,
   type MarkerSeverityLike,
 } from './state';
+
+export const SEND_DIAGNOSTIC_TO_AI_COMMAND_ID = 'atelier.lsp.sendDiagnosticToAi';
+
+export interface SendDiagnosticToAiPayload {
+  readonly projectId: string;
+  readonly filePath: string;
+  readonly modelUri: string;
+  readonly diagnostics: readonly LspDiagnostic[];
+}
 
 function isAtelierLspMarkerOwner(owner?: string): boolean {
   if (!owner) return false;
@@ -38,6 +48,83 @@ function isRangeOverlappingMarker(
     (marker.endLineNumber === range.startLineNumber && marker.endColumn < range.startColumn) ||
     (marker.startLineNumber === range.endLineNumber && marker.startColumn > range.endColumn)
   );
+}
+
+function mapSingleMarkerToDiagnostic(
+  monaco: MarkerSeverityLike,
+  filePath: string,
+  marker: Monaco.editor.IMarkerData,
+): LspDiagnostic {
+  let severity: LspDiagnostic['severity'] = 'info';
+  if (marker.severity === monaco.MarkerSeverity.Error) severity = 'error';
+  else if (marker.severity === monaco.MarkerSeverity.Warning) severity = 'warning';
+  else if (marker.severity === monaco.MarkerSeverity.Hint) severity = 'hint';
+
+  const rawCode =
+    typeof marker.code === 'string'
+      ? marker.code
+      : marker.code && typeof marker.code === 'object' && 'value' in marker.code
+        ? String(marker.code.value)
+        : undefined;
+  const owner = readMarkerOwner(marker);
+  const source = marker.source || owner || undefined;
+
+  return {
+    path: filePath,
+    line: Math.max(1, marker.startLineNumber),
+    column: Math.max(1, marker.startColumn),
+    endLine: Math.max(marker.startLineNumber, marker.endLineNumber),
+    endColumn: Math.max(1, marker.endColumn),
+    severity,
+    message: marker.message,
+    ...(source ? { source } : {}),
+    ...(rawCode !== undefined ? { code: rawCode } : {}),
+  };
+}
+
+export function collectOverlappingMarkerDiagnostics(
+  monaco: typeof Monaco,
+  model: Monaco.editor.ITextModel,
+  range: Pick<Monaco.IRange, 'startLineNumber' | 'startColumn' | 'endLineNumber' | 'endColumn'>,
+  filePath: string,
+  contextMarkers?: readonly Monaco.editor.IMarkerData[],
+): LspDiagnostic[] {
+  const sourceMarkers: readonly Monaco.editor.IMarkerData[] =
+    contextMarkers && contextMarkers.length > 0
+      ? contextMarkers
+      : typeof monaco.editor.getModelMarkers === 'function'
+        ? monaco.editor
+            .getModelMarkers({ resource: model.uri })
+            .filter((marker) => isRangeOverlappingMarker(range, marker))
+        : [];
+  if (sourceMarkers.length === 0) return [];
+
+  const seen = new Set<string>();
+  const result: LspDiagnostic[] = [];
+  for (const marker of sourceMarkers) {
+    const diag = mapSingleMarkerToDiagnostic(monaco, filePath, marker);
+    const key = `${diag.line}:${diag.column}:${diag.code ?? ''}:${diag.message}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(diag);
+  }
+  return result;
+}
+
+export function buildSendDiagnosticToAiCodeAction(
+  payload: SendDiagnosticToAiPayload,
+): Monaco.languages.CodeAction {
+  const isZh = uiI18n.resolvedLanguage?.toLowerCase().startsWith('zh') ?? false;
+  const title = isZh ? '✨ 直接发给 AI 修复此错误' : '✨ Send to AI to fix this issue';
+  return {
+    title,
+    kind: 'quickfix',
+    command: {
+      id: SEND_DIAGNOSTIC_TO_AI_COMMAND_ID,
+      title,
+      arguments: [payload],
+    },
+  };
 }
 
 export function mapLspDiagnosticsToMarkers(
@@ -129,17 +216,36 @@ export function registerCodeActionProvider(monaco: typeof Monaco, lang: string):
         async provideCodeActions(model, range, context, token) {
           const ctx = modelContexts.get(model);
           if (!ctx) return { actions: [], dispose: () => {} };
+
+          const overlappingDiagnostics = collectOverlappingMarkerDiagnostics(
+            monaco,
+            model,
+            range,
+            ctx.filePath,
+            Array.isArray(context.markers) ? context.markers : undefined,
+          );
+          const aiFixAction =
+            overlappingDiagnostics.length > 0
+              ? buildSendDiagnosticToAiCodeAction({
+                  projectId: ctx.projectId,
+                  filePath: ctx.filePath,
+                  modelUri: model.uri.toString(),
+                  diagnostics: overlappingDiagnostics,
+                })
+              : null;
+
           const onlyQuickFix =
             context.only === 'quickfix' || Boolean(context.only?.startsWith('quickfix.'));
+          let shouldQueryBackend = true;
           if (onlyQuickFix) {
             const markers = Array.isArray(context.markers) ? context.markers : [];
             if (markers.length === 0) {
-              return { actions: [], dispose: () => {} };
+              return { actions: aiFixAction ? [aiFixAction] : [], dispose: () => {} };
             }
             const owners = markers.map((marker) => readMarkerOwner(marker));
             if (owners.some((owner) => owner !== undefined)) {
               if (!owners.some((owner) => isAtelierLspMarkerOwner(owner))) {
-                return { actions: [], dispose: () => {} };
+                shouldQueryBackend = false;
               }
             } else if (typeof monaco.editor.getModelMarkers === 'function') {
               const lspMarkers = monaco.editor
@@ -150,10 +256,15 @@ export function registerCodeActionProvider(monaco: typeof Monaco, lang: string):
                     isRangeOverlappingMarker(range, marker),
                 );
               if (lspMarkers.length === 0) {
-                return { actions: [], dispose: () => {} };
+                shouldQueryBackend = false;
               }
             }
           }
+
+          if (!shouldQueryBackend) {
+            return { actions: aiFixAction ? [aiFixAction] : [], dispose: () => {} };
+          }
+
           const ac = new AbortController();
           const cancelSub = token.onCancellationRequested(() => ac.abort());
           try {
@@ -250,9 +361,12 @@ export function registerCodeActionProvider(monaco: typeof Monaco, lang: string):
                 });
               }
             }
+            if (aiFixAction) {
+              mapped.push(aiFixAction);
+            }
             return { actions: mapped, dispose: () => {} };
           } catch {
-            return { actions: [], dispose: () => {} };
+            return { actions: aiFixAction ? [aiFixAction] : [], dispose: () => {} };
           } finally {
             cancelSub.dispose();
           }

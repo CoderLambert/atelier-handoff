@@ -225,11 +225,16 @@ export function useWorkbenchPluginBridge(options: UseWorkbenchPluginBridgeOption
         if (changed) {
           updateDraft(draftId, nextDraft, serverDraft, true);
         }
-        if (request.focus !== false) {
+        if (request.focus !== false || request.submit) {
           if (workbenchNavigationStore.getSnapshot().mode === 'workbench') {
             workbenchNavigationStore.setAgentSidebarOpen(true);
           }
-          store.dispatch(actions.requestComposerFocus({ sessionId: draftId }));
+          store.dispatch(
+            actions.requestComposerFocus({
+              sessionId: draftId,
+              ...(request.submit ? { caretToEnd: true, submit: true } : {}),
+            }),
+          );
         }
         return { ok: true, data: undefined };
       },

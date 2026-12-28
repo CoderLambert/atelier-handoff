@@ -1,7 +1,7 @@
 /**
  * @file 提供多 LSP 诊断按 serverId 分桶合并、双水位超时补全聚合与位置去重辅助逻辑。
- * @implementation 隔离多路聚合状态与超时熔断细节，保持 LspManager 主文件精简可读且无竞态泄漏。
- * @updated 2026-12-27T10:04:00-08:00
+ * @implementation 隔离多路聚合状态与超时熔断细节，支持实时 `oxlint` 诊断自动接管并覆盖 `oxlint-workspace` 全仓扫描桶，保持 LspManager 主文件精简可读且无竞态泄漏。
+ * @updated 2026-12-28T14:46:00-08:00
  */
 import type {
   LspCompletionList,
@@ -13,6 +13,9 @@ import type {
 import { mergeCompletionLists } from './completion.js';
 import type { LspBackendClient } from './types.js';
 
+export const OXLINT_LIVE_SERVER_ID = 'oxlint';
+export const OXLINT_WORKSPACE_BUCKET_ID = 'oxlint-workspace';
+
 export interface DiagnosticsBucketStore {
   setBucket(
     projectId: string,
@@ -20,6 +23,13 @@ export interface DiagnosticsBucketStore {
     serverId: string,
     items: readonly LspDiagnostic[],
   ): LspDiagnosticsEvent;
+  replaceServerBuckets(
+    projectId: string,
+    serverId: string,
+    byPath: ReadonlyMap<string, readonly LspDiagnostic[]>,
+    skipPaths?: ReadonlySet<string>,
+  ): readonly LspDiagnosticsEvent[];
+  getPathsForServer(projectId: string, serverId: string): ReadonlySet<string>;
   clearServer(projectId: string, serverId: string): readonly LspDiagnosticsEvent[];
   clearProject(projectId: string): void;
   getMergedForFile(projectId: string, relPath: string): readonly LspDiagnostic[];
@@ -51,8 +61,12 @@ function mergeFileBuckets(
   fileMap: ReadonlyMap<string, readonly LspDiagnostic[]> | undefined,
 ): LspDiagnostic[] {
   if (!fileMap || fileMap.size === 0) return [];
+  const hasLiveOxlint = fileMap.has(OXLINT_LIVE_SERVER_ID);
   const merged: LspDiagnostic[] = [];
   for (const [serverId, list] of fileMap.entries()) {
+    if (hasLiveOxlint && serverId === OXLINT_WORKSPACE_BUCKET_ID) {
+      continue;
+    }
     for (const item of list) {
       merged.push({
         ...item,
@@ -94,6 +108,11 @@ export function createDiagnosticsBucketStore(): DiagnosticsBucketStore {
         fileMap = new Map();
         projectMap.set(relPath, fileMap);
       }
+      // Live oxlint LSP supersedes workspace scan entries for the same file,
+      // even when items is empty (user fixed the last issue in an open file).
+      if (serverId === OXLINT_LIVE_SERVER_ID) {
+        fileMap.delete(OXLINT_WORKSPACE_BUCKET_ID);
+      }
       if (items.length === 0) {
         fileMap.delete(serverId);
       } else {
@@ -111,6 +130,71 @@ export function createDiagnosticsBucketStore(): DiagnosticsBucketStore {
         projectMap.delete(relPath);
       }
       return buildDiagnosticsEvent(projectId, relPath, merged);
+    },
+
+    replaceServerBuckets(projectId, serverId, byPath, skipPaths) {
+      const projectMap = getOrCreateProjectMap(projectId);
+      const events: LspDiagnosticsEvent[] = [];
+
+      // Clear stale files that previously belonged to this serverId but are absent now.
+      for (const [relPath, fileMap] of [...projectMap.entries()]) {
+        if (!fileMap.has(serverId)) continue;
+        if (skipPaths?.has(relPath) || !byPath.has(relPath)) {
+          fileMap.delete(serverId);
+          const merged = mergeFileBuckets(fileMap);
+          if (fileMap.size === 0) {
+            projectMap.delete(relPath);
+          }
+          events.push(buildDiagnosticsEvent(projectId, relPath, merged));
+        }
+      }
+
+      // Write fresh entries for each non-skipped path.
+      for (const [relPath, items] of byPath.entries()) {
+        if (skipPaths?.has(relPath)) continue;
+        let fileMap = projectMap.get(relPath);
+        if (!fileMap) {
+          fileMap = new Map();
+          projectMap.set(relPath, fileMap);
+        }
+        if (serverId === OXLINT_WORKSPACE_BUCKET_ID && fileMap.has(OXLINT_LIVE_SERVER_ID)) {
+          continue;
+        }
+        if (items.length === 0) {
+          fileMap.delete(serverId);
+        } else {
+          fileMap.set(
+            serverId,
+            items.map((item) => ({
+              ...item,
+              serverId: item.serverId ?? serverId,
+              source: item.source ?? serverId,
+            })),
+          );
+        }
+        const merged = mergeFileBuckets(fileMap);
+        if (fileMap.size === 0) {
+          projectMap.delete(relPath);
+        }
+        events.push(buildDiagnosticsEvent(projectId, relPath, merged));
+      }
+
+      if (projectMap.size === 0) {
+        buckets.delete(projectId);
+      }
+      return events;
+    },
+
+    getPathsForServer(projectId, serverId) {
+      const projectMap = buckets.get(projectId);
+      const paths = new Set<string>();
+      if (!projectMap) return paths;
+      for (const [relPath, fileMap] of projectMap.entries()) {
+        if (fileMap.has(serverId)) {
+          paths.add(relPath);
+        }
+      }
+      return paths;
     },
 
     clearServer(projectId, serverId) {

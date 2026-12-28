@@ -143,8 +143,14 @@ function SessionChat(props: ChatProps) {
     if (!draft.text) setEditing(false);
   }, [draft.text]);
 
+  const { onSend, onOpenFile } = props;
   useLayoutEffect(() => {
     if (!composerFocus || draftDisabled) return;
+    if (composerFocus.submit) {
+      dispatch(actions.acknowledgeComposerFocus(composerFocus.requestId));
+      void onSend();
+      return;
+    }
     const editor = inputRef.current;
     const input = editor?.element;
     if (!editor || !input || input.closest('[inert]')) return;
@@ -153,7 +159,7 @@ function SessionChat(props: ChatProps) {
     if (document.activeElement === input) {
       dispatch(actions.acknowledgeComposerFocus(composerFocus.requestId));
     }
-  }, [composerFocus, dispatch, draftDisabled]);
+  }, [composerFocus, dispatch, draftDisabled, onSend]);
 
   const focusInput = useCallback(() => {
     dispatch(actions.requestComposerFocus({ sessionId, caretToEnd: true }));
@@ -181,7 +187,6 @@ function SessionChat(props: ChatProps) {
     getDraft,
   });
 
-  const { onSend, onOpenFile } = props;
   const sendUiReply = useCallback(
     (text: string) => {
       if (draftDisabled) return false;

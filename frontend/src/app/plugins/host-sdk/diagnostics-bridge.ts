@@ -13,6 +13,7 @@ import type {
 import type { ReadProjectFileResponse, SaveProjectFileResponse } from '@shared/lsp';
 import { ApiError } from '@/api/client';
 import {
+  clearOxlintWorkspace,
   closeLspDocument,
   getLspDefinition,
   getLspDiagnostics,
@@ -23,6 +24,7 @@ import {
   prefetchProjectFileContent,
   readProjectFileContent,
   saveProjectFileContent,
+  scanOxlintWorkspace,
   syncLspDocument,
 } from '@/api/lsp';
 import { subscribeLspDiagnostics, subscribeLspProgress } from '@/app/lsp/events-bus';
@@ -35,6 +37,8 @@ export interface WorkbenchDiagnosticsBridgeDeps {
   readonly client?: {
     readonly getStatus?: typeof getLspStatus;
     readonly getDiagnostics?: typeof getLspDiagnostics;
+    readonly scanOxlintWorkspace?: typeof scanOxlintWorkspace;
+    readonly clearOxlintWorkspace?: typeof clearOxlintWorkspace;
     readonly getDefinition?: typeof getLspDefinition;
     readonly getReferences?: typeof getLspReferences;
     readonly getHover?: typeof getLspHover;
@@ -89,6 +93,8 @@ export function createWorkbenchDiagnosticsBridge(deps: WorkbenchDiagnosticsBridg
   const apiClient = {
     getStatus: deps.client?.getStatus ?? getLspStatus,
     getDiagnostics: deps.client?.getDiagnostics ?? getLspDiagnostics,
+    scanOxlintWorkspace: deps.client?.scanOxlintWorkspace ?? scanOxlintWorkspace,
+    clearOxlintWorkspace: deps.client?.clearOxlintWorkspace ?? clearOxlintWorkspace,
     getDefinition: deps.client?.getDefinition ?? getLspDefinition,
     getReferences: deps.client?.getReferences ?? getLspReferences,
     getHover: deps.client?.getHover ?? getLspHover,
@@ -137,6 +143,16 @@ export function createWorkbenchDiagnosticsBridge(deps: WorkbenchDiagnosticsBridg
   const diagnostics = Object.freeze<AtelierHostWorkbenchDiagnosticsApi>({
     getStatus: (options) =>
       runGuarded(options?.projectId, (projectId) => apiClient.getStatus(projectId, deps.signal)),
+
+    scanOxlintWorkspace: (options) =>
+      runGuarded(options?.projectId, (projectId) =>
+        apiClient.scanOxlintWorkspace(projectId, deps.signal),
+      ),
+
+    clearOxlintWorkspace: (options) =>
+      runGuarded(options?.projectId, (projectId) =>
+        apiClient.clearOxlintWorkspace(projectId, deps.signal),
+      ),
 
     list: (options) =>
       runGuarded(options?.projectId, (projectId) =>
