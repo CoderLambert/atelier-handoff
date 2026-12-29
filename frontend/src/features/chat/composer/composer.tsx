@@ -1,7 +1,7 @@
 /**
  * @file 组合会话输入编辑器、补全、草稿上下文与发送操作。
  * @implementation 连接 useComposerController 与各聚焦子组件（header、extensions、toolbar、footer），保证单一职责与清晰边界。
- * @updated 2026-12-27T04:10:00-06:00
+ * @updated 2026-12-29T00:28:00-08:00
  */
 import { composerTextLimit } from '@shared/sessions/message-quotes';
 import { cn } from '@components/ui/utils';
@@ -204,7 +204,6 @@ export function Composer(props: ComposerProps) {
           planningNext={caps.planningNext}
           hasQueuedMessages={caps.hasQueuedMessages}
           onModeChange={onModeChange}
-          contextSample={ctrl.contextSample}
           draft={draft}
           defaultModel={defaultModel}
           onModelChange={onModelChange}
@@ -239,6 +238,10 @@ export function Composer(props: ComposerProps) {
         errorText={ctrl.errorText}
         archived={caps.archived}
         projectUnavailable={!snapshot.workspace && !caps.directoryAvailable}
+        sessionId={ctrl.sessionId}
+        contextSample={ctrl.contextSample}
+        sessionUsage={ctrl.sessionUsage}
+        compactDisabled={caps.archived || submitting || Boolean(caps.run) || caps.hasQueuedMessages}
         fileInput={ctrl.fileInput}
         fileAccept={attachments.fileAccept}
         onFilesSelected={attachments.queueUpload}

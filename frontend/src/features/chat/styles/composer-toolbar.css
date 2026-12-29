@@ -1,7 +1,7 @@
 /**
  * @file 聊天输入工具栏、运行状态指示与错误提示样式。
  * @implementation 定义底部工具栏操作按钮、上下文用量色调、运行状态动画与上传错误条样式。
- * @updated 2026-12-27T20:54:00-08:00
+ * @updated 2026-12-29T00:28:00-08:00
  */
 .chat-composer .composer-toolbar {
   display: flex;
@@ -267,13 +267,30 @@
 .chat-composer .composer-status-dock {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 2px 8px;
-  margin-top: 4px;
+  gap: 4px 10px;
+  max-width: var(--chat-content-max-width);
+  margin: 6px auto 0;
+  padding-inline: 6px;
 }
 
-.chat-composer .composer-status-dock:not(:has(.composer-run-status:not(:empty))) {
+.chat-composer .composer-status-dock-left {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.chat-composer
+  .composer-status-dock:not(
+    :has(
+      .composer-run-status:not(:empty),
+      .context-usage-trigger,
+      [data-plugin-slot='composer-toolbar']
+    )
+  ) {
   display: none;
 }
 

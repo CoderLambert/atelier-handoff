@@ -1,7 +1,7 @@
 /**
  * @file 聚合多源模型目录缓存并解析模型能力与有效上下文窗口。
  * @implementation 合并 Shunt、Magpie、多 ProviderEndpoint 实时发现与 models.dev 元数据缓存，按配置指纹维护能力记忆与动态上下文窗口解析。
- * @updated 2026-12-26T13:20:00Z
+ * @updated 2026-12-29T00:58:00-08:00
  */
 import {
   defaultModelCapabilities,
@@ -10,6 +10,7 @@ import {
   type AppConfig,
   type GatewayModelCatalog,
   type ModelCapabilities,
+  type ResolvedModelPricing,
   type ResolvedContextWindow,
 } from '#shared/types.js';
 import {
@@ -328,11 +329,40 @@ export function createGatewayCatalogResolver({
     });
   }
 
+  function resolveModelPricing(
+    modelId: string,
+    targetConfig?: TargetConfigOverride,
+  ): ResolvedModelPricing | undefined {
+    const base = effectiveConfig();
+    const config: AppConfig = targetConfig ? { ...base, ...targetConfig } : base;
+    const direct = resolveProviderRef(config, modelId);
+    const provider = direct.provider ?? resolveProviderRef(config, config.model).provider;
+    const configured =
+      provider?.modelPricingOverrides?.[direct.upstreamModelId] ??
+      provider?.modelPricingOverrides?.[modelId];
+    if (configured) return { pricing: configured, basis: 'config' };
+    const key = gatewayCatalogCacheKey(config);
+    const cachedPricing =
+      freshCatalogFor(key)?.models.find((item) => item.id === modelId)?.capabilities?.pricing ??
+      knownCapabilities.get(key)?.get(modelId)?.pricing;
+    if (cachedPricing) return { pricing: cachedPricing, basis: 'models-dev' };
+    const catalogPricing = modelsDev.lookupSync({
+      modelId: direct.upstreamModelId,
+      providerId: provider?.id,
+      baseUrl:
+        provider?.baseUrl ??
+        (magpie && magpieModel(modelId) !== undefined ? magpie : config.gateway),
+      protocol: provider?.protocol,
+    })?.pricing;
+    return catalogPricing ? { pricing: catalogPricing, basis: 'models-dev' } : undefined;
+  }
+
   return {
     models,
     hydrateCapabilitiesContext,
     resolveModelCapabilities,
     resolveContextWindow,
+    resolveModelPricing,
     invalidate() {
       catalogCache = undefined;
       knownCapabilities.clear();

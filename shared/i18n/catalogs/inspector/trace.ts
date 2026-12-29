@@ -1,7 +1,7 @@
 /**
  * @file 定义运行追踪、子代理与事件流双语词条。
  * @implementation 维护 trace、subagents 与 event 词条。
- * @updated 2026-12-26T10:12:00-06:00
+ * @updated 2026-12-29T00:58:00-08:00
  */
 export const inspectorTrace = {
   'trace.empty': ['还没有执行轨迹', 'No execution trace yet'],
@@ -72,7 +72,9 @@ export const inspectorTrace = {
   'trace.retryBeforeStop': ['停止请求前收到', 'Received before stop request'],
   'trace.tokens': ['输入 / 输出 tokens', 'Input / output tokens'],
   'trace.cacheTokens': ['缓存读取 / 写入 tokens', 'Cache read / write tokens'],
+  'trace.reasoningTokens': ['思考 tokens', 'Reasoning tokens'],
   'trace.estimate': ['SDK 估算费用', 'SDK cost estimate'],
+  'trace.costCalibrated': ['估算费用', 'Estimated cost'],
   'trace.unknown': ['未知', 'Unknown'],
   'trace.runId': ['运行 ID', 'Run ID'],
   'trace.skillCandidates': ['自动调用候选', 'Automatic invocation candidates'],
@@ -127,6 +129,14 @@ export const inspectorTrace = {
   'trace.estimateValue': [
     '${{amount}} USD（SDK 估算，未按当前渠道校准）',
     '${{amount}} USD (SDK estimate, uncalibrated for this gateway)',
+  ],
+  'trace.estimateModelsDevValue': [
+    '${{amount}} USD（models.dev 公开单价）',
+    '${{amount}} USD (models.dev public rates)',
+  ],
+  'trace.estimateConfigValue': [
+    '${{amount}} USD（自定义单价配置）',
+    '${{amount}} USD (custom pricing override)',
   ],
   'trace.estimateUnknownTooltip': [
     '该费用仅来自 SDK 参考估算，尚未按当前模型网关或渠道的实际费率校准，不代表最终账单。',

@@ -406,16 +406,16 @@ test(
       await page.evaluate('window.fixture.refresh()');
       await preview.getByRole('heading', { name: 'Current revision Markdown' }).waitFor();
       await page.getByText('待评审', { exact: true }).waitFor();
-      const toolbar = page.locator('.composer-box .composer-toolbar-right');
-      await toolbar.getByRole('button', { name: '上下文详情', exact: true }).waitFor();
+      const statusDock = page.locator('.chat-composer .composer-status-dock');
+      await statusDock.getByRole('button', { name: '上下文详情', exact: true }).waitFor();
       assert.equal(
-        await toolbar.evaluate((node) => {
-          const context = node.querySelector('.context-usage-trigger');
-          const model = node.querySelector('[aria-label="模型与推理深度"]');
+        await page.locator('.chat-composer').evaluate((node) => {
+          const box = node.querySelector('.composer-box');
+          const context = node.querySelector('.composer-status-dock .context-usage-trigger');
           return Boolean(
+            box &&
             context &&
-            model &&
-            context.compareDocumentPosition(model) & Node.DOCUMENT_POSITION_FOLLOWING,
+            box.compareDocumentPosition(context) & Node.DOCUMENT_POSITION_FOLLOWING,
           );
         }),
         true,
@@ -463,7 +463,7 @@ test(
       await review.waitFor({ state: 'detached' });
       assert.equal(await page.getByRole('textbox', { name: 'Feedback (optional)' }).count(), 0);
       assert.equal(
-        await toolbar.getByRole('button', { name: 'Context details', exact: true }).count(),
+        await statusDock.getByRole('button', { name: 'Context details', exact: true }).count(),
         1,
       );
 

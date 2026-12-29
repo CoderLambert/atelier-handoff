@@ -1,0 +1,90 @@
+/**
+ * @file 验证 models.dev 目录投影、反序列化与查询对模型单价字段的保留。
+ * @implementation 覆盖基础单价、cache_read/cache_write、context_over_200k 阶梯定价及旧版本缓存失效。
+ * @updated 2026-12-29T00:58:00-08:00
+ */
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  MODELS_DEV_INDEX_VERSION,
+  lookupModelsDevIndex,
+  parseStoredModelsDevIndex,
+  projectModelsDevApiPayload,
+} from './models-dev-index.js';
+
+test('projectModelsDevApiPayload and parseStoredModelsDevIndex preserve model pricing fields', () => {
+  const payload = {
+    google: {
+      api: 'https://generativelanguage.googleapis.com/v1beta',
+      models: {
+        'gemini-2.5-pro': {
+          id: 'gemini-2.5-pro',
+          limit: { context: 1_048_576, output: 65_536 },
+          cost: {
+            input: 1.25,
+            output: 10,
+            cache_read: 0.31,
+            context_over_200k: {
+              input: 2.5,
+              output: 15,
+              cache_read: 0.625,
+            },
+          },
+        },
+      },
+    },
+  };
+
+  const projected = projectModelsDevApiPayload(payload, 1_700_000_000_000, 'etag-1');
+  assert.ok(projected);
+  assert.ok(MODELS_DEV_INDEX_VERSION >= 2);
+
+  const roundTripped = parseStoredModelsDevIndex(JSON.parse(JSON.stringify(projected)));
+  assert.ok(roundTripped);
+
+  const caps = lookupModelsDevIndex(roundTripped, {
+    modelId: 'gemini-2.5-pro',
+    providerId: 'google',
+  });
+  assert.deepEqual(caps?.pricing, {
+    inputPerMillionUsd: 1.25,
+    outputPerMillionUsd: 10,
+    cacheReadPerMillionUsd: 0.31,
+    contextOver200k: {
+      inputPerMillionUsd: 2.5,
+      outputPerMillionUsd: 15,
+      cacheReadPerMillionUsd: 0.625,
+    },
+  });
+});
+
+test('parseStoredModelsDevIndex invalidates v1 caches that lack pricing fields', () => {
+  assert.equal(
+    parseStoredModelsDevIndex({
+      version: 1,
+      fetchedAt: 1_700_000_000_000,
+      providers: { google: { models: { 'gemini-2.5-pro': { contextWindow: 1_000_000 } } } },
+    }),
+    undefined,
+  );
+});
+
+test('parseStoredModelsDevIndex drops invalid or negative pricing fields safely', () => {
+  const parsed = parseStoredModelsDevIndex({
+    version: MODELS_DEV_INDEX_VERSION,
+    fetchedAt: 1_700_000_000_000,
+    providers: {
+      google: {
+        models: {
+          'gemini-2.5-pro': {
+            contextWindow: 1_000_000,
+            pricing: { inputPerMillionUsd: -1, outputPerMillionUsd: 10 },
+          },
+        },
+      },
+    },
+  });
+  assert.ok(parsed);
+  const caps = lookupModelsDevIndex(parsed, { modelId: 'gemini-2.5-pro', providerId: 'google' });
+  assert.equal(caps?.pricing, undefined);
+});

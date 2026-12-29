@@ -1,11 +1,11 @@
 /**
  * @file 定义智能体运行器契约与内部活跃运行句柄。
  * @implementation 从原 server/infra/agent/agent.ts 拆分至 runs/runner 领域子目录，供运行调度与适配器消费。
- * @updated 2026-12-27T02:01:00-06:00
+ * @updated 2026-12-29T00:52:00-08:00
  */
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { BashControl } from '#shared/run/bash-execution.js';
-import type { Run } from '#shared/types.js';
+import type { ResolvedModelPricing, Run } from '#shared/types.js';
 import type { PermissionService } from '#server/infra/agent/permissions.js';
 import type { FileRecords } from '#server/infra/attachments/artifacts.js';
 import type { DesktopBrowserAccess } from '#server/infra/desktop/browser-access.js';
@@ -50,6 +50,10 @@ export interface Runner extends RunnerMcpServices {
   canInsertNow?(id: string): boolean | undefined;
   controlBash?(runId: string, toolId: string, action: BashControl['action']): Promise<void>;
   stopSubagent?(runId: string, subagentId: string): Promise<void>;
+  resolveModelPricing?: (
+    modelId: string,
+    config?: Run['config'],
+  ) => ResolvedModelPricing | undefined;
   stop(id: string, reason?: RunCancelReason): void;
   shutdown(): Promise<void>;
 }
@@ -66,6 +70,10 @@ export interface AgentRunContext extends RunnerMcpServices {
   onInputCheckpoint?: (sessionId: string) => void;
   schedules?: RunMcpToolHost['schedules'];
   forkTranscript?: CompactForkTranscript;
+  resolveModelPricing?: (
+    modelId: string,
+    config?: Run['config'],
+  ) => ResolvedModelPricing | undefined;
   cancel: (id: string, reason: RunCancelReason) => void;
   cleanError: (error: unknown, maxChars?: number) => string;
 }

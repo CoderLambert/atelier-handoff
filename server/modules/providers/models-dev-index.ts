@@ -1,7 +1,7 @@
 /**
  * @file 提供 models.dev 目录投影、索引反序列化与按端点/模型 ID 的纯查询逻辑。
  * @implementation 从 models.dev 原始负载裁剪出精简上下文与能力索引，直接消费 shared/providers/catalog 的单一真源主机/别名规则；本地代理端点采用精确 ID 的保守最小值策略，并为静态发现端点提供目录模型枚举。
- * @updated 2026-12-25T14:35:00+08:00
+ * @updated 2026-12-29T00:40:00-08:00
  */
 import {
   isLoopbackHostname,
@@ -10,10 +10,12 @@ import {
   stripModelRoutingPrefix,
   type InputModalities,
   type ModelCapabilities,
+  type ModelPricing,
+  type ModelPricingTier,
   type ProviderProtocol,
 } from '#shared/types.js';
 
-export const MODELS_DEV_INDEX_VERSION = 1;
+export const MODELS_DEV_INDEX_VERSION = 2;
 
 export interface ModelsDevModelEntry {
   contextWindow: number;
@@ -22,6 +24,7 @@ export interface ModelsDevModelEntry {
   toolCalling?: boolean;
   imageInput?: boolean;
   inputModalities?: InputModalities;
+  pricing?: ModelPricing;
 }
 
 export interface ModelsDevProviderEntry {
@@ -80,6 +83,62 @@ function asString(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim().length > 0 ? value.trim() : undefined;
 }
 
+function asNonNegativeNumber(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
+}
+
+function parseApiPricingTier(raw: unknown): ModelPricingTier | undefined {
+  const obj = asRecord(raw);
+  if (!obj) return undefined;
+  const input = asNonNegativeNumber(obj.input);
+  const output = asNonNegativeNumber(obj.output);
+  if (input === undefined || output === undefined) return undefined;
+  const cacheRead = asNonNegativeNumber(obj.cache_read);
+  const cacheWrite = asNonNegativeNumber(obj.cache_write);
+  return {
+    inputPerMillionUsd: input,
+    outputPerMillionUsd: output,
+    ...(cacheRead !== undefined ? { cacheReadPerMillionUsd: cacheRead } : {}),
+    ...(cacheWrite !== undefined ? { cacheWritePerMillionUsd: cacheWrite } : {}),
+  };
+}
+
+function parseApiPricing(raw: unknown): ModelPricing | undefined {
+  const base = parseApiPricingTier(raw);
+  if (!base) return undefined;
+  const over200k = parseApiPricingTier(asRecord(raw)?.context_over_200k);
+  return {
+    ...base,
+    ...(over200k ? { contextOver200k: over200k } : {}),
+  };
+}
+
+function parseStoredPricingTier(raw: unknown): ModelPricingTier | undefined {
+  const obj = asRecord(raw);
+  if (!obj) return undefined;
+  const input = asNonNegativeNumber(obj.inputPerMillionUsd);
+  const output = asNonNegativeNumber(obj.outputPerMillionUsd);
+  if (input === undefined || output === undefined) return undefined;
+  const cacheRead = asNonNegativeNumber(obj.cacheReadPerMillionUsd);
+  const cacheWrite = asNonNegativeNumber(obj.cacheWritePerMillionUsd);
+  return {
+    inputPerMillionUsd: input,
+    outputPerMillionUsd: output,
+    ...(cacheRead !== undefined ? { cacheReadPerMillionUsd: cacheRead } : {}),
+    ...(cacheWrite !== undefined ? { cacheWritePerMillionUsd: cacheWrite } : {}),
+  };
+}
+
+function parseStoredPricing(raw: unknown): ModelPricing | undefined {
+  const base = parseStoredPricingTier(raw);
+  if (!base) return undefined;
+  const over200k = parseStoredPricingTier(asRecord(raw)?.contextOver200k);
+  return {
+    ...base,
+    ...(over200k ? { contextOver200k: over200k } : {}),
+  };
+}
+
 function parseInputModalities(raw: unknown): {
   imageInput?: boolean;
   inputModalities?: InputModalities;
@@ -132,6 +191,7 @@ export function projectModelsDevApiPayload(
       const maxOutputTokens = asPositiveInt(limit.output);
       const id = asString(modelObj.id) ?? modelKey;
       const { imageInput, inputModalities } = parseInputModalities(modelObj.modalities);
+      const pricing = parseApiPricing(modelObj.cost);
       models[id] = {
         contextWindow: effectiveContext,
         ...(maxOutputTokens !== undefined ? { maxOutputTokens } : {}),
@@ -139,6 +199,7 @@ export function projectModelsDevApiPayload(
         ...(typeof modelObj.tool_call === 'boolean' ? { toolCalling: modelObj.tool_call } : {}),
         ...(imageInput !== undefined ? { imageInput } : {}),
         ...(inputModalities ? { inputModalities } : {}),
+        ...(pricing ? { pricing } : {}),
       };
     }
     if (Object.keys(models).length > 0) {
@@ -182,6 +243,7 @@ export function parseStoredModelsDevIndex(raw: unknown): ModelsDevIndex | undefi
             ...(rawModalities.video === true ? { video: true } : {}),
           }
         : undefined;
+      const pricing = parseStoredPricing(modelObj.pricing);
       models[modelId] = {
         contextWindow,
         ...(maxOutputTokens !== undefined ? { maxOutputTokens } : {}),
@@ -189,6 +251,7 @@ export function parseStoredModelsDevIndex(raw: unknown): ModelsDevIndex | undefi
         ...(typeof modelObj.toolCalling === 'boolean' ? { toolCalling: modelObj.toolCalling } : {}),
         ...(typeof modelObj.imageInput === 'boolean' ? { imageInput: modelObj.imageInput } : {}),
         ...(inputModalities && Object.keys(inputModalities).length > 0 ? { inputModalities } : {}),
+        ...(pricing ? { pricing } : {}),
       };
     }
     if (Object.keys(models).length > 0) {
@@ -214,6 +277,7 @@ function toModelCapabilities(entry: ModelsDevModelEntry): ModelCapabilities {
     ...(entry.toolCalling !== undefined ? { toolCalling: entry.toolCalling } : {}),
     ...(entry.imageInput !== undefined ? { imageInput: entry.imageInput } : {}),
     ...(entry.inputModalities ? { inputModalities: entry.inputModalities } : {}),
+    ...(entry.pricing ? { pricing: entry.pricing } : {}),
   };
 }
 

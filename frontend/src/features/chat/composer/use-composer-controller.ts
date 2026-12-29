@@ -1,13 +1,14 @@
 /**
  * @file 封装会话输入器的状态、引用、能力派生、附件上传、命令解析、快捷键与提交控制器。
  * @implementation 从 composer.tsx 抽离，使主组件聚焦于声明式布局与子组件组装。
- * @updated 2026-12-27T04:10:00-06:00
+ * @updated 2026-12-29T00:28:00-08:00
  */
 import { useCallback, useId, useRef, useState } from 'react';
 import { useUiTranslation } from '@/i18n';
 import { useSessionSkills, type ExtensionPickerHandle } from '@features/extensions';
 import type { SessionSkillScope } from '@/use-query/skill-inheritance/keys';
 import { useTextEnhancement } from '@features/text-enhancement';
+import { aggregateSessionUsage } from '../context/session-quota';
 import { selectContextUsage } from '../context/usage-model';
 import { useComposerCommandInput } from '../hooks/use-composer-command-input';
 import { usePluginSlashCommands } from '../commands/plugin-commands';
@@ -243,6 +244,7 @@ export function useComposerController(props: ComposerProps) {
     caps.run?.id,
     draft.model ?? defaultModel,
   );
+  const sessionUsage = aggregateSessionUsage(snapshot.runs);
   const handleVoiceTranscript = (transcript: string) => {
     setVoiceError('');
     enhancement.cancel();
@@ -291,6 +293,7 @@ export function useComposerController(props: ComposerProps) {
     leaveTemporaryCommand,
     openUpload,
     contextSample,
+    sessionUsage,
     handleVoiceTranscript,
   };
 }

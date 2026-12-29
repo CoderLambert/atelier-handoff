@@ -1,7 +1,7 @@
 /**
  * @file 编排智能体运行生命周期、实时输入插入与取消控制。
  * @implementation 从原 server/infra/agent/agent.ts 拆分至 runs/runner；单次运行执行委托给 execute-run.ts。
- * @updated 2026-12-27T02:01:00-06:00
+ * @updated 2026-12-29T00:42:00-08:00
  */
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { BashControl } from '#shared/run/bash-execution.js';
@@ -34,6 +34,7 @@ export class AgentRunner implements Runner {
   lsp?: RunMcpToolHost['lsp'];
   terminals?: RunMcpToolHost['terminals'];
   quickCommands?: RunMcpToolHost['quickCommands'];
+  resolveModelPricing?: Runner['resolveModelPricing'];
   private readonly active = new Map<string, LiveRun>();
   private readonly writes = new ProjectWrites();
 
@@ -94,6 +95,7 @@ export class AgentRunner implements Runner {
               lsp: this.lsp,
               terminals: this.terminals,
               quickCommands: this.quickCommands,
+              resolveModelPricing: this.resolveModelPricing,
               cancel: (id, reason) => this.cancel(id, reason),
               cleanError: (error, maxChars) => this.clean(error, maxChars),
             },

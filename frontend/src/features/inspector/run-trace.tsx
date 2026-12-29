@@ -1,7 +1,7 @@
 /**
  * @file 展示单次运行的执行轨迹。
  * @implementation 复用 run-trace-facts 单趟聚合事件摘要与自动审批集合，关联工具、输出、子任务与审批弹窗。
- * @updated 2026-12-27T19:00:00-08:00
+ * @updated 2026-12-29T00:58:00-08:00
  */
 import { OptionsSelect } from '@components/options-select';
 import { useUiTranslation } from '@/i18n';
@@ -238,19 +238,39 @@ function TraceDetail({
             t('trace.cacheTokens'),
             `${run.usage.cacheReadTokens ?? '—'} / ${run.usage.cacheCreationTokens ?? '—'}`,
           ],
+          ...(run.usage.reasoningTokens != null && run.usage.reasoningTokens > 0
+            ? ([
+                [t('trace.reasoningTokens'), run.usage.reasoningTokens.toLocaleString(locale)],
+              ] satisfies [string, unknown][])
+            : []),
           [
-            t('trace.estimate'),
+            run.usage.pricingBasis === 'unknown' ? t('trace.estimate') : t('trace.costCalibrated'),
             (() => {
-              const text =
-                run.usage.sdkEstimateUsd == null
-                  ? t('trace.unknown')
-                  : t('trace.estimateValue', {
-                      amount: run.usage.sdkEstimateUsd.toLocaleString(locale, {
-                        minimumFractionDigits: 6,
-                        maximumFractionDigits: 6,
-                      }),
+              const isCalibrated =
+                (run.usage.pricingBasis === 'config' || run.usage.pricingBasis === 'models-dev') &&
+                run.usage.costEstimateUsd != null;
+              const resolvedCost = isCalibrated
+                ? run.usage.costEstimateUsd
+                : run.usage.sdkEstimateUsd;
+              const formattedAmount =
+                resolvedCost == null
+                  ? null
+                  : resolvedCost.toLocaleString(locale, {
+                      minimumFractionDigits: 6,
+                      maximumFractionDigits: 6,
                     });
-              return run.usage.pricingBasis === 'unknown' ? (
+              const text =
+                formattedAmount == null
+                  ? t('trace.unknown')
+                  : isCalibrated
+                    ? t(
+                        run.usage.pricingBasis === 'config'
+                          ? 'trace.estimateConfigValue'
+                          : 'trace.estimateModelsDevValue',
+                        { amount: formattedAmount },
+                      )
+                    : t('trace.estimateValue', { amount: formattedAmount });
+              return !isCalibrated ? (
                 <span
                   className="cursor-help underline decoration-dotted underline-offset-2"
                   title={t('trace.estimateUnknownTooltip')}
