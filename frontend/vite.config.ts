@@ -71,15 +71,15 @@ export default defineConfig(({ mode }) => {
       __ATELIER_BUILD_INFO__: JSON.stringify(buildInfo),
     },
     plugins: [
-      react(),
+      react({ compiler: true }),
       tailwindcss(),
       {
         name: 'atelier-bundle-guardrails',
         generateBundle(_options, bundle) {
           const chunkLimits: Record<string, number> = {
             index: 480 * 1024,
-            workspace: 300 * 1024,
-            chat: 450 * 1024,
+            workspace: 420 * 1024, // Includes React Compiler auto-memoization overhead (~100 kB raw)
+            chat: 520 * 1024, // Includes React Compiler auto-memoization overhead (~85 kB raw)
             terminal: 250 * 1024,
             'code-editor-monaco': 350 * 1024,
           };

@@ -17,3 +17,4 @@ paths:
 - 以交互行为测试重要路径。共享组件提取应至少有明确的消费者和稳定输入。
 - 视觉角色及控件状态以[前端设计规范](../../frontend/DESIGN.md)为准。共享控件持有视觉变体，功能样式持有页面布局。使用 `npm run check:ui` 检查硬编码颜色、遗留控件类、无名称图标按钮和全量 Motion 入口。
 - 所有应用控制的可见文案和无障碍名称从类型化词条读取。每次变更同步更新简体中文与英文，变量和复数用整句词条，日期、数字与单位按当前界面语言格式化。模块级选项保存词条键，组件渲染时翻译。用户和外部内容按原文显示。产品状态和错误通过稳定标识映射到界面。运行 `npm run check:i18n` 检查常见文案入口与字典完整性。详见[界面国际化决策](../../docs/decisions/2026-11-22-ui-i18n.md)。
+- 遵循当前 `package.json` 中的 React 19 与 React Compiler（Vite 8 `oxc-transform-react`）范式，以 `npm run check:lint`（含 `react/exhaustive-deps` 与 Rules of React `error` 门禁）为硬标准，禁止添加无原因说明的 `oxlint-disable`；使用新 API 前优先结合官方文档或 Context7 核对当前安装版本的用法，不硬编码易过时的假设写法。
