@@ -1,19 +1,27 @@
 /**
  * @file 提供桌面工作台的初始快照和令牌。
- * @implementation 复用项目可用性及网关状态服务，返回当前事件游标和有限的最近记录。
- * @updated 2026-12-07T07:09:00-06:00
+ * @implementation 复用项目可用性及网关状态服务，通过窄端口读取隐藏会话集合、待处理工单数与插件快照，返回当前事件游标和有限的最近记录。
+ * @updated 2026-12-29T04:57:00-08:00
  */
 import { channelAssistantProjectId } from '#shared/channels/channels.js';
-import { defaultPluginPreferences } from '#shared/plugins/index.js';
+import {
+  defaultPluginPreferences,
+  type InstalledExternalPlugin,
+  type PluginPreferences,
+} from '#shared/plugins/index.js';
 import { workspaceSessionId } from '#shared/workspace/workspace-location.js';
 import type { GatewayService } from '#server/modules/gateway/index.js';
 import type { ProjectService } from '#server/modules/projects/index.js';
 import type { TerminalManager } from '#server/modules/terminal/index.js';
-import { listHiddenSessionIds } from '#server/infra/store/scope-providers.js';
 import { publicSession } from '#server/modules/sessions/index.js';
 import type { Store } from '#server/store.js';
 import { json } from '../response.js';
 import type { RouteHandler } from '../types.js';
+
+export interface BootstrapPluginSnapshot {
+  readonly readPreferences: () => PluginPreferences;
+  readonly listInstalled: () => InstalledExternalPlugin[];
+}
 
 export function createBootstrapRoutes({
   store,
@@ -22,22 +30,25 @@ export function createBootstrapRoutes({
   csrfToken,
   sideChatEnabled = false,
   terminals,
+  getHiddenSessionIds,
+  countTicketsNeedingAttention,
+  plugins,
 }: {
-  store: Pick<
-    Store,
-    'cursor' | 'list' | 'workspaceLayout' | 'sideChats' | 'projectSessionRefs' | 'repos'
-  >;
+  store: Pick<Store, 'cursor' | 'list' | 'workspaceLayout' | 'projectSessionRefs'>;
   projects: Pick<ProjectService, 'list'>;
   gateway: Pick<GatewayService, 'configInfo'>;
   csrfToken: string;
   sideChatEnabled?: boolean;
   terminals?: Pick<TerminalManager, 'capabilities'>;
+  getHiddenSessionIds: () => Set<string>;
+  countTicketsNeedingAttention: () => number;
+  plugins?: BootstrapPluginSnapshot;
 }): RouteHandler {
   return async ({ res, url, method }) => {
     if (url.pathname !== '/api/bootstrap' || method !== 'GET') return false;
     const projectList = await projects.list();
     const info = await gateway.configInfo();
-    const hidden = listHiddenSessionIds(store);
+    const hidden = getHiddenSessionIds();
     const referenced = new Set(store.projectSessionRefs.listAllSessionIds());
     const location = store.workspaceLayout.readLocation();
     const locationSession = location && workspaceSessionId(location);
@@ -71,10 +82,10 @@ export function createBootstrapRoutes({
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
         .slice(0, 100),
       ...info,
-      ticketsNeedsAttentionCount: store.repos.tickets.countNeedsAttention(),
+      ticketsNeedsAttentionCount: countTicketsNeedingAttention(),
       capabilities: { ...info.capabilities, sideChat: sideChatEnabled },
-      pluginPreferences: store.repos.plugins?.readPreferences() ?? defaultPluginPreferences,
-      installedPlugins: store.repos.plugins?.listInstalled() ?? [],
+      pluginPreferences: plugins?.readPreferences() ?? defaultPluginPreferences,
+      installedPlugins: plugins?.listInstalled() ?? [],
       ...(terminals ? { terminalCapabilities: terminals.capabilities() } : {}),
     });
   };
