@@ -22,8 +22,27 @@
     },
     {
       "matchPackageNames": [
+        "vite",
+        "@vitejs/plugin-react",
+        "@tailwindcss/vite",
+        "oxc-transform-react"
+      ],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "vite and react compiler toolchain"
+    },
+    {
+      "matchPackageNames": ["oxlint", "oxlint-tsgolint", "oxfmt"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "oxc lint and format toolchain"
+    },
+    {
+      "matchPackageNames": ["react", "react-dom", "@types/react", "@types/react-dom"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "react core and types"
+    },
+    {
+      "matchPackageNames": [
         "@tanstack/react-query",
-        "@types/react",
         "i18next",
         "react-resizable-panels",
         "tailwind-merge"
