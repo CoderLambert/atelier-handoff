@@ -25,7 +25,7 @@ const installed = process.argv[2] ? resolve(process.argv[2]) : undefined;
 // Opt in to the actual pinned resource binary; never synthesize trusted host environment.
 const managed = process.env.ATELIER_TIMING_MANAGED_SHUNT === '1';
 assert.ok(!managed || !installed, 'Managed Shunt mode uses the snapshotted development host');
-const shuntSha256 = '4436580d9bdc93f14304ca794f20e52fd4fcdef03d017cfefec583c53bbe532b';
+const shuntSha256 = '13f6edc78adbc5f01f3204671953824b31d73535a78af01bdb5cf6a092cd076f';
 const evidence = resolve(
   process.env.ATELIER_TIMING_EVIDENCE ?? join(source, '.local/sdk-request-timing'),
 );
@@ -116,7 +116,7 @@ try {
         .update(await readFile(binary))
         .digest('hex'),
       shuntSha256,
-      'Shunt must match the audited 0.64.0 resource in scripts/linux/package.mts',
+      'Shunt must match the audited 0.66.2 resource in scripts/linux/package.mts',
     );
     await mkdir(join(artifact, 'dist/linux/atelier/resources/shunt'), { recursive: true });
     await cp(binary, join(artifact, 'dist/linux/atelier/resources/shunt/shunt'));
@@ -656,7 +656,7 @@ try {
     modelTransport: 'synthetic loopback SSE',
     paidModelCalls: 0,
     managedShuntDynamicPortResume: managed
-      ? { verified: true, shuntVersion: '0.64.0', shuntSha256 }
+      ? { verified: true, shuntVersion: '0.66.2', shuntSha256 }
       : 'not exercised in the external gateway scenario; enable ATELIER_TIMING_MANAGED_SHUNT=1 for the actual pinned Shunt resource',
     results,
   };

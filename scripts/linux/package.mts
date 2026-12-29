@@ -75,21 +75,21 @@ const SQLITE_DRIVER_VERSION = '13.2.0';
 const SQLITE_NATIVE_BINDING = 'prebuilds/linux-x64.node';
 // LICENSE from the official Node 26.13.1 distribution, never host /usr/share.
 const NODE_LICENSE_SHA256 = '8e603aa87c70d36e497004f0dec63111511cb61b7d65ace12e10ea791599286c';
-// Audited Cargo install: shunt-gateway 0.64.0, x86_64-unknown-linux-gnu.
-// This version has no --version flag; the binary hash pins its identity.
+// Audited GitHub Release asset: shunt-linux-x64 v0.66.2, x86_64-unknown-linux-gnu.
+// This binary identity is pinned by SHA-256 from release SHA256SUMS.
 const SHUNT = {
   name: 'shunt-gateway',
-  version: '0.64.0',
+  version: '0.66.2',
   path: 'resources/shunt/shunt',
-  sha256: '4436580d9bdc93f14304ca794f20e52fd4fcdef03d017cfefec583c53bbe532b',
+  sha256: '13f6edc78adbc5f01f3204671953824b31d73535a78af01bdb5cf6a092cd076f',
   platform: 'linux',
   arch: 'x64',
   license: 'MIT OR Apache-2.0',
   attribution: 'Copyright (c) 2026 Passion Factory',
   source: {
     repository: 'https://github.com/pleaseai/shunt',
-    tag: 'v0.64.0',
-    commit: 'ace707b1075ec6bc522f8a1c21904f227ae440c2',
+    tag: 'v0.66.2',
+    commit: '3b2badce8521d519cad1c43804794f4d42e0e183',
   },
 };
 // Byte-for-byte copies from that pinned source, kept alongside npm supplements.
