@@ -1,7 +1,7 @@
 /**
  * @file 提供工作台快捷命令分发、统一 Vim Leader 状态机与 which-key / Rail KeyTips / Hint 导航层。
  * @implementation 捕获阶段处理全局组合键与激活态 Leader/Hint；冒泡阶段先调度 KeyScope 再处理单键 Leader/Hint（Space/g/i/斜杠/f）与 Composer Esc 退焦；桌面端同步委托给 useDesktopShortcutSync，Hint 状态机委托给 useHintMode。
- * @updated 2026-12-29T07:55:00-08:00
+ * @updated 2026-12-29T08:19:00-08:00
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -17,7 +17,10 @@ import { HintLayer } from './hint-layer';
 import {
   buildGoLeaderItems,
   buildRootLeaderItems,
+  consumeKeyEvent as consume,
+  isPlainSingleKey,
   resolveActiveLeaderItems,
+  resolveLeaderLiveMessage,
 } from './leader-menu-items';
 import { isBlackboxFocusTarget } from './hint-scanner';
 import { dispatchKeyScopes } from './key-scope';
@@ -61,11 +64,6 @@ function isComposerTarget(target: EventTarget | null): boolean {
       '.composer-editor, [data-composer-input], .composer-input, .composer textarea, .chat-composer textarea',
     ),
   );
-}
-
-function consume(event: KeyboardEvent) {
-  event.preventDefault();
-  event.stopImmediatePropagation();
 }
 
 export interface ShortcutHostProps {
@@ -215,7 +213,7 @@ export function ShortcutHost({
   const rootItems = useMemo<WhichKeyItem[]>(
     () =>
       buildRootLeaderItems({
-        t: (key) => t(key as Parameters<typeof t>[0]),
+        t: (key) => String(t(key as Parameters<typeof t>[0])),
         onSelectGroup: setLeaderMode,
         onFocusComposer,
         onOpenHintMode: hintMode.openHintMode,
@@ -229,7 +227,13 @@ export function ShortcutHost({
     [railKeyTips],
   );
 
-  const activeItems = resolveActiveLeaderItems({ mode: leaderMode, rootItems, goItems, windowItems: leaderWindowActions, sessionItems: leaderSessionActions });
+  const activeItems = resolveActiveLeaderItems({
+    mode: leaderMode,
+    rootItems,
+    goItems,
+    windowItems: leaderWindowActions,
+    sessionItems: leaderSessionActions,
+  });
 
   const latestSnapshot = {
     commands: allCommands,
@@ -415,9 +419,7 @@ export function ShortcutHost({
         return;
       }
 
-      // Registered KeyScopes (e.g. Git Commit Detail f / / / j / k / v / [ / Esc) are NOT
-      // gated by preferences.enabled so local panel navigation always works even if global
-      // custom shortcuts are disabled or still loading.
+      // Registered KeyScopes stay active regardless of preferences.enabled.
       if (!scopeBlocked(false, false) && (dispatchKeyScopes(event) || event.defaultPrevented)) {
         keyGuard.consume(input.code);
         return;
@@ -425,7 +427,7 @@ export function ShortcutHost({
 
       if (!state.preferences?.enabled || scopeBlocked(false, false)) return;
 
-      // Composer Esc -> blur back to workspace only after inner popups/slash menus have passed.
+      // Composer Esc -> blur back to workspace.
       if (
         isPlainSingleKey({ ...input, repeat: false }, 'escape') &&
         !isImeComposingKeyEvent(input) &&
@@ -438,7 +440,7 @@ export function ShortcutHost({
         return;
       }
 
-      // Bubble-phase single-key `f` -> Smart Live Hint mode (CapsLock-safe, outside inputs/blackbox).
+      // Bubble-phase `f` -> Live Hint mode.
       if (
         isPlainSingleKey(input, 'f') &&
         state.preferences.singleKeyLeaderEnabled !== false &&
@@ -512,7 +514,7 @@ export function ShortcutHost({
   }
 
   const liveMessage = resolveLeaderLiveMessage(leaderMode, (key) =>
-    t(key as Parameters<typeof t>[0]),
+    String(t(key as Parameters<typeof t>[0])),
   );
 
   return (
@@ -536,7 +538,12 @@ export function ShortcutHost({
           ) : null}
         </>
       ) : null}
-      <HintLayer visible={hintMode.hintActive} hints={hintMode.hintTargets} prefix={hintMode.hintPrefix} noMatch={hintMode.hintNoMatch} />
+      <HintLayer
+        visible={hintMode.hintActive}
+        hints={hintMode.hintTargets}
+        prefix={hintMode.hintPrefix}
+        noMatch={hintMode.hintNoMatch}
+      />
     </>
   );
 }

@@ -1,15 +1,15 @@
 /**
  * @file 构建 WhichKeyBar 的根菜单、Go 导航与当前激活 Leader 菜单项。
  * @implementation 从 ShortcutHost 抽离纯函数以保持职责单一并满足文件行数上限。
- * @updated 2026-12-29T08:01:00-08:00
+ * @updated 2026-12-29T08:20:00-08:00
  */
 
-import type { RailKeyTipResult } from './rail-keytips';
-import type { WhichKeyItem, WhichKeyMode } from './which-key-bar';
+import type { RailKeyTipMap } from './rail-keytips';
+import type { LeaderMenuState, WhichKeyItem } from './which-key-bar';
 
 export interface RootLeaderItemOptions {
   readonly t: (key: string) => string;
-  readonly onSelectGroup: (mode: Exclude<WhichKeyMode, 'closed' | 'root'>) => void;
+  readonly onSelectGroup: (mode: Exclude<LeaderMenuState, 'closed' | 'root'>) => void;
   readonly onFocusComposer?: () => void;
   readonly onOpenHintMode: () => void;
   readonly runAfterClose: (action: () => void) => void;
@@ -60,7 +60,7 @@ export function buildRootLeaderItems(options: RootLeaderItemOptions): WhichKeyIt
 }
 
 export function buildGoLeaderItems(
-  railKeyTips: RailKeyTipResult | undefined,
+  railKeyTips: RailKeyTipMap | undefined,
   runAfterClose: (action: () => void) => void,
 ): WhichKeyItem[] {
   if (!railKeyTips) return [];
@@ -76,7 +76,7 @@ export function buildGoLeaderItems(
 }
 
 export function resolveActiveLeaderItems(params: {
-  readonly mode: WhichKeyMode;
+  readonly mode: LeaderMenuState;
   readonly rootItems: readonly WhichKeyItem[];
   readonly goItems: readonly WhichKeyItem[];
   readonly windowItems: readonly WhichKeyItem[];
@@ -89,7 +89,10 @@ export function resolveActiveLeaderItems(params: {
   return [];
 }
 
-export function resolveLeaderLiveMessage(mode: WhichKeyMode, t: (key: string) => string): string {
+export function resolveLeaderLiveMessage(
+  mode: LeaderMenuState,
+  t: (key: string) => string,
+): string {
   if (mode === 'go') return t('whichKeyLiveGo');
   if (mode === 'window') return t('whichKeyLiveWindow');
   if (mode === 'session') return t('whichKeyLiveSession');
@@ -115,4 +118,9 @@ export function isPlainSingleKey(
     !input.altKey &&
     !input.repeat
   );
+}
+
+export function consumeKeyEvent(event: KeyboardEvent): void {
+  event.preventDefault();
+  event.stopPropagation();
 }
