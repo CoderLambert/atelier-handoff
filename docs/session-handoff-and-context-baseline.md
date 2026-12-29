@@ -79,7 +79,8 @@
 
 ## 5. 用户协作习惯与交付偏好
 
-- **沟通风格**：中文交流、结论先行、直击重点，不需要寒暄铺垫或冗长总结；技术决策直接给最优方案与明确取舍。
+- **沟通风格**：中文交流、结论先行、严谨简洁、直击重点，不需要寒暄铺垫或冗长总结；技术讨论优先讲底层原理、生产级案例与明确权衡取舍。
+- **学习节奏**：在专题学习或深度机制探讨场景下，按「原理讲解 → 追问检验 → 纠偏与复测 → 生成专题总结（支持 HTML 可视化）」的节奏推进。
 - **验证优先**：所有代码改动先在本地 VM 沙箱完成构建、门禁与测试验证，不依赖远端 CI 做首次排错。
 - **Git 与 PR 全自动闭环**：本地验证通过后直接批处理 `git commit`、推送到特性分支，并自动执行 `gh pr create` + `gh pr merge --merge --delete-branch` + 快进本地 `main`（除非明确要求保留 PR 待人工审阅）；禁止直接 push 到 `origin/main`。
 - **子代理纪律**：并行调研或独立复审派发只读子代理，明确禁止子代理执行任何 `git` 写操作，由主会话统一掌控提交与合流。
@@ -165,3 +166,61 @@
 ```text
 请按耦合组升级以下依赖：【包名或工具链组】，使用 `npm install -E` 保持精确锁定并同步 package-lock.json（确保无无关 optional 依赖噪声）。升级后依次跑 npm ci、check:lint、format:check、build / build:plugins 与测试，全部绿灯后独立开 PR 合并。
 ```
+
+---
+
+## 9. 跨账号完整迁移与一键还原指南
+
+> 当切换到全新的 Gemini 账号（或重装环境）时，按本节操作即可把 **12 个自定义 Skills + 全部工程/协作/项目长期记忆** 100% 还原到新账号中。
+
+### 9.1 仓库内已同步的 12 个自定义 Skills 路径
+
+全部 12 个自定义 Skills 均已完整落盘在 `.claude/skills/` 下（其中 `test-driven-development` 含附属参考文件 `writing-good-tests.md`）：
+
+1. `.claude/skills/api-client-security-audit/SKILL.md`
+2. `.claude/skills/atelier-feature-design/SKILL.md`
+3. `.claude/skills/guardrail-driven-sprint/SKILL.md`
+4. `.claude/skills/independent-code-review/SKILL.md`
+5. `.claude/skills/mature-solution-first/SKILL.md`
+6. `.claude/skills/module-boundary-architecture/SKILL.md`
+7. `.claude/skills/parallel-branch-orchestration/SKILL.md`
+8. `.claude/skills/product-ui-architecture/SKILL.md`
+9. `.claude/skills/reference-parity-sync/SKILL.md`
+10. `.claude/skills/test-driven-development/`（`SKILL.md` + `writing-good-tests.md`）
+11. `.claude/skills/ui-selection-controls/SKILL.md`
+12. `.claude/skills/ui-ux-interaction-audit/SKILL.md`
+
+### 9.2 新账号一键还原提示词（直接复制发送）
+
+在新账号里打开会话（先确保能访问本仓库或本地目录），直接发送以下提示词：
+
+```text
+我正在将开发工作流迁移到这个新账号，请帮我完整还原 Skills 库与长期记忆：
+
+1. 读取仓库 `AGENTS.md` 与 `docs/session-handoff-and-context-baseline.md`。
+2. 逐个读取 `.claude/skills/` 下的以下 12 个自定义 Skill 并保存到我的 Skills 库（保持原名；`test-driven-development` 需连同目录内的 `writing-good-tests.md` 一起保存为多文件 Skill）：
+   - api-client-security-audit
+   - atelier-feature-design
+   - guardrail-driven-sprint
+   - independent-code-review
+   - mature-solution-first
+   - module-boundary-architecture
+   - parallel-branch-orchestration
+   - product-ui-architecture
+   - reference-parity-sync
+   - test-driven-development
+   - ui-selection-controls
+   - ui-ux-interaction-audit
+3. 将 `docs/session-handoff-and-context-baseline.md` 中的以下 4 类长期上下文写入我的长期记忆：
+   - 工程与代码规范（TypeScript 默认、TDD、SRP、成熟方案优先、小功能精简快车道、共享安全与 UI 原语、React 19 + React Compiler 门禁）
+   - Git 与 PR 自动交付习惯（本地 VM 沙箱先验证、批处理 commit、直接 push 特性分支、自动 `gh pr create` + `gh pr merge --merge --delete-branch` 并快进 `main`）
+   - 沟通与学习偏好（中文结论先行、严谨简洁、原理+生产案例+权衡；学习场景按「讲解 → 追问 → 纠偏复测 → 生成总结」）
+   - `atelier-handoff` 项目基线（架构边界、已完成里程碑 PR #14–#122、以及 P1/P2 剩余待办）
+4. 全部保存完毕后，列出已导入的 12 个 Skill 名称与写入的记忆清单供我核对。
+```
+
+### 9.3 还原后校验清单
+
+- [ ] 新账号 Skills 列表完整包含上述 12 个自定义 Skill（且 `test-driven-development` 包含 `writing-good-tests.md`）。
+- [ ] 新账号长期记忆包含工程规范、Git/PR 自动交付偏好、沟通学习风格与 `atelier-handoff` 项目基线。
+- [ ] 本地或 VM 环境中 `gh auth status` 已登录目标 GitHub 账号，且 Node `>= 24` 可用。
