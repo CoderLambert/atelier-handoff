@@ -118,7 +118,7 @@ export function useEditorNavigation(opts: UseEditorNavigationOptions) {
       });
       setCursor({ line: location.line, column: location.column });
     },
-    [editorTabs, navHistory],
+    [activeFilePathRef, cursorRef, editorTabs, navHistory, pendingHistoryNavRef, setCursor],
   );
 
   const handleNavigationJump = useCallback(
@@ -193,7 +193,7 @@ export function useEditorNavigation(opts: UseEditorNavigationOptions) {
         return;
       }
     },
-    [editorTabs, navHistory, sdk, t],
+    [activeFilePathRef, cursorRef, editorTabs, navHistory, pendingHistoryNavRef, sdk, setCursor, t],
   );
 
   handleDeletedHistoryTargetRef.current = (pending: PendingHistoryNav) => {
@@ -342,7 +342,15 @@ export function useEditorNavigation(opts: UseEditorNavigationOptions) {
       window.removeEventListener('mousedown', onMouseDown, true);
       window.removeEventListener('mouseup', onMouseUp, true);
     };
-  }, [executeHistoryNavigation]);
+  }, [
+    activeFilePathRef,
+    editorTabsRef,
+    executeHistoryNavigation,
+    handleRequestCloseTabRef,
+    handleSaveAllDirtyTabsRef,
+    sdkRef,
+    setWrapLines,
+  ]);
 
   const handleFindReferences = useCallback(
     async (request: { readonly path: string; readonly line: number; readonly column: number }) => {
@@ -400,7 +408,7 @@ export function useEditorNavigation(opts: UseEditorNavigationOptions) {
         });
       }
     },
-    [focusBottomPanel, projectId, sdk, setReferencesState],
+    [focusBottomPanel, projectId, refQueryGenRef, sdk, setReferencesState],
   );
 
   return {

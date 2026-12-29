@@ -86,7 +86,7 @@ export function useFileTreeContextActions(opts: UseFileTreeContextActionsOptions
         });
       }
     },
-    [sdk, t],
+    [sdk, setContextMenu, t],
   );
 
   const handleAskAiPrompt = useCallback(
@@ -117,7 +117,7 @@ export function useFileTreeContextActions(opts: UseFileTreeContextActionsOptions
         });
       }
     },
-    [locale, sdk, t],
+    [locale, sdk, setContextMenu, t],
   );
 
   const handleRunTestInTerminal = useCallback(
@@ -153,7 +153,7 @@ export function useFileTreeContextActions(opts: UseFileTreeContextActionsOptions
         });
       }
     },
-    [sdk, t],
+    [sdk, setContextMenu, t],
   );
 
   const handleOpenCompare = useCallback(
@@ -204,7 +204,7 @@ export function useFileTreeContextActions(opts: UseFileTreeContextActionsOptions
         });
       }
     },
-    [projectId, sdk],
+    [compareReqSeqRef, projectId, sdk, setCompareModal, setContextMenu],
   );
 
   const isCompareModalOpen = Boolean(compareModal);
@@ -225,7 +225,7 @@ export function useFileTreeContextActions(opts: UseFileTreeContextActionsOptions
       window.cancelAnimationFrame(rafId);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [isCompareModalOpen, focusTreeRow]);
+  }, [compareCloseBtnRef, focusTreeRow, isCompareModalOpen, lastTriggerPathRef, setCompareModal]);
 
   const handleFindInFolder = useCallback(
     (dirPath: string) => {
@@ -233,7 +233,7 @@ export function useFileTreeContextActions(opts: UseFileTreeContextActionsOptions
       actions.openSearchSurface();
       setContextMenu(null);
     },
-    [actions, workspaceSearch],
+    [actions, setContextMenu, workspaceSearch],
   );
 
   const handleRevealInFileManager = useCallback(
@@ -250,7 +250,7 @@ export function useFileTreeContextActions(opts: UseFileTreeContextActionsOptions
         });
       }
     },
-    [projectId, sdk, t],
+    [projectId, sdk, setContextMenu, t],
   );
 
   const handleOpenInTerminal = useCallback(
@@ -279,7 +279,7 @@ export function useFileTreeContextActions(opts: UseFileTreeContextActionsOptions
         });
       }
     },
-    [sdk, t],
+    [sdk, setContextMenu, t],
   );
 
   const handleAddToChat = useCallback(
@@ -305,7 +305,7 @@ export function useFileTreeContextActions(opts: UseFileTreeContextActionsOptions
         });
       }
     },
-    [sdk, t],
+    [sdk, setContextMenu, t],
   );
 
   return {

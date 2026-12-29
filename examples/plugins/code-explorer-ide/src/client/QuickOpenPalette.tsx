@@ -162,7 +162,7 @@ export function QuickOpenPalette({ projectId, sdk, actions }: QuickOpenPalettePr
     } finally {
       if (gen === fetchGenRef.current) setLoading(false);
     }
-  }, [projectId, sdk]);
+  }, [projectId, sdk, t]);
 
   const openPalette = useCallback(
     (initialQuery = '') => {

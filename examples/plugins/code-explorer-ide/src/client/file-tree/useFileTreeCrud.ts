@@ -110,21 +110,34 @@ export function useFileTreeCrud(opts: UseFileTreeCrudOptions) {
       }
       setInlineEdit({ mode, parentDir });
     },
-    [expandFolder, fetchDir, resolveCreationTargetDir],
+    [
+      dirCacheRef,
+      expandFolder,
+      fetchDir,
+      resolveCreationTargetDir,
+      setContextMenu,
+      setInlineDraft,
+      setInlineEdit,
+      setInlineError,
+      setTab,
+    ],
   );
 
-  const startInlineRename = useCallback((targetPath: string, isDirectory: boolean) => {
-    setContextMenu(null);
-    setInlineError('');
-    const originalName = basename(targetPath);
-    setInlineDraft(originalName);
-    setInlineEdit({
-      mode: 'rename',
-      targetPath,
-      isDirectory,
-      originalName,
-    });
-  }, []);
+  const startInlineRename = useCallback(
+    (targetPath: string, isDirectory: boolean) => {
+      setContextMenu(null);
+      setInlineError('');
+      const originalName = basename(targetPath);
+      setInlineDraft(originalName);
+      setInlineEdit({
+        mode: 'rename',
+        targetPath,
+        isDirectory,
+        originalName,
+      });
+    },
+    [setContextMenu, setInlineDraft, setInlineEdit, setInlineError],
+  );
 
   const requestDelete = useCallback(
     (targetPath: string, isDirectory: boolean) => {
@@ -140,7 +153,14 @@ export function useFileTreeCrud(opts: UseFileTreeCrudOptions) {
         dirtyPaths: dirtyTabs.map((t) => t.path),
       });
     },
-    [editorTabs],
+    [
+      editorTabs,
+      lastTriggerPathRef,
+      setConfirmError,
+      setContextMenu,
+      setInlineEdit,
+      setPendingConfirm,
+    ],
   );
 
   const performRename = useCallback(
@@ -199,7 +219,24 @@ export function useFileTreeCrud(opts: UseFileTreeCrudOptions) {
         }
       }
     },
-    [actions, editorTabs, fetchDir, focusTreeRow, projectId, refreshGit, sdk, t],
+    [
+      actions,
+      editorTabs,
+      fetchDir,
+      focusTreeRow,
+      projectId,
+      refreshGenRef,
+      refreshGit,
+      sdk,
+      setConfirmError,
+      setDirCache,
+      setExpanded,
+      setInlineEdit,
+      setInlineError,
+      setMutating,
+      setPendingConfirm,
+      t,
+    ],
   );
 
   const performDelete = useCallback(
@@ -257,7 +294,23 @@ export function useFileTreeCrud(opts: UseFileTreeCrudOptions) {
         }
       }
     },
-    [actions, editorTabs, fetchDir, projectId, refreshGit, sdk, t],
+    [
+      actions,
+      editorTabs,
+      fetchDir,
+      focusTreeRow,
+      projectId,
+      refreshGenRef,
+      refreshGit,
+      sdk,
+      setConfirmError,
+      setDirCache,
+      setExpanded,
+      setFocusedPath,
+      setMutating,
+      setPendingConfirm,
+      t,
+    ],
   );
 
   const submitInlineEdit = useCallback(async () => {
@@ -360,11 +413,18 @@ export function useFileTreeCrud(opts: UseFileTreeCrudOptions) {
     focusTreeRow,
     inlineDraft,
     inlineEdit,
+    lastTriggerPathRef,
     mutating,
     performRename,
     projectId,
+    refreshGenRef,
     refreshGit,
     sdk,
+    setConfirmError,
+    setInlineEdit,
+    setInlineError,
+    setMutating,
+    setPendingConfirm,
   ]);
 
   return {
