@@ -105,67 +105,71 @@ export function GitSyncButton({
           branch: status?.currentBranch || 'HEAD',
         });
         if (res.success) {
-          showToast(`已成功发布分支至 origin/${status?.currentBranch}`, 'success');
+          showToast(t('sync.publishDone', { branch: status?.currentBranch ?? 'HEAD' }), 'success');
           onRefreshAll();
         } else {
-          showToast('发布分支失败', 'error', res.stderr);
+          showToast(t('sync.publishFailed'), 'error', res.stderr);
         }
       } else if (action === 'fetch') {
         const res = await bridge.fetch(cwd);
         if (res.success) {
-          showToast('已成功获取全部远端最新引用', 'success');
+          showToast(t('sync.fetchDone'), 'success');
           onRefreshAll();
         } else {
-          showToast('获取远端更新失败', 'error', res.stderr);
+          showToast(t('sync.fetchFailed'), 'error', res.stderr);
         }
       } else if (action === 'pull') {
         const res = await bridge.pull(cwd);
         if (res.success) {
-          showToast('已拉取远端更新', 'success');
+          showToast(t('sync.pullDone'), 'success');
           onRefreshAll();
         } else {
-          showToast('拉取失败', 'error', res.stderr);
+          showToast(t('sync.pullFailed'), 'error', res.stderr);
         }
       } else if (action === 'pull-rebase') {
         const res = await bridge.pull(cwd, { rebase: true });
         if (res.success) {
-          showToast('已变基拉取远端更新', 'success');
+          showToast(t('sync.pullRebaseDone'), 'success');
           onRefreshAll();
         } else {
-          showToast('变基拉取失败', 'error', res.stderr);
+          showToast(t('sync.pullRebaseFailed'), 'error', res.stderr);
         }
       } else if (action === 'push') {
         const res = await bridge.push(cwd);
         if (res.success) {
-          showToast(`已推送 ${ahead || 1} 个提交至远端`, 'success');
+          showToast(t('sync.pushDone', { count: ahead || 1 }), 'success');
           onRefreshAll();
         } else {
-          showToast('推送失败', 'error', res.stderr);
+          showToast(t('sync.pushFailed'), 'error', res.stderr);
         }
       } else if (action === 'sync') {
         const pullRes = await bridge.pull(cwd);
         if (!pullRes.success) {
-          showToast('同步时拉取远端失败', 'error', pullRes.stderr);
+          showToast(t('sync.syncPullFailed'), 'error', pullRes.stderr);
           return;
         }
         const pushRes = await bridge.push(cwd);
         if (pushRes.success) {
-          showToast('已与远端完全同步', 'success');
+          showToast(t('sync.syncDone'), 'success');
           onRefreshAll();
         } else {
-          showToast('同步时推送至远端失败', 'error', pushRes.stderr);
+          showToast(t('sync.syncPushFailed'), 'error', pushRes.stderr);
         }
       } else if (action === 'force-push') {
         const res = await bridge.push(cwd, { forceWithLease: true });
         if (res.success) {
-          showToast('已成功执行强制推送 (--force-with-lease)', 'success');
+          showToast(t('sync.forcePushDone'), 'success');
           onRefreshAll();
         } else {
-          showToast('强制推送失败', 'error', res.stderr);
+          showToast(t('sync.forcePushFailed'), 'error', res.stderr);
         }
       }
     } catch (err) {
-      showToast('Git 操作执行异常', 'error', err instanceof Error ? err.message : String(err));
+      showToast(
+        t('sync.operationError'),
+        'error',
+        err instanceof Error ? err.message : String(err),
+      );
     } finally {
       setIsSyncing(false);
     }
@@ -225,32 +229,36 @@ export function GitSyncButton({
       if (action === 'pull') {
         const res = await bridge.checkoutBranch(cwd, status?.currentBranch || 'HEAD', true);
         if (!res.success) {
-          showToast('自动暂存并拉取失败', 'error', res.stderr);
+          showToast(t('sync.autoStashPullFailed'), 'error', res.stderr);
           return;
         }
         const pullRes = await bridge.pull(cwd, { autoStash: true });
         if (pullRes.success) {
-          showToast('已自动暂存、拉取并恢复改动', 'success');
+          showToast(t('sync.autoStashPullDone'), 'success');
           onRefreshAll();
         } else {
-          showToast('拉取更新失败', 'error', pullRes.stderr);
+          showToast(t('sync.pullUpdatesFailed'), 'error', pullRes.stderr);
         }
       } else if (action === 'sync') {
         const pullRes = await bridge.pull(cwd, { autoStash: true });
         if (!pullRes.success) {
-          showToast('自动暂存并同步失败', 'error', pullRes.stderr);
+          showToast(t('sync.autoStashSyncFailed'), 'error', pullRes.stderr);
           return;
         }
         const pushRes = await bridge.push(cwd);
         if (pushRes.success) {
-          showToast('已自动暂存、同步并恢复改动', 'success');
+          showToast(t('sync.autoStashSyncDone'), 'success');
           onRefreshAll();
         } else {
-          showToast('同步推送失败', 'error', pushRes.stderr);
+          showToast(t('sync.syncPushError'), 'error', pushRes.stderr);
         }
       }
     } catch (err) {
-      showToast('自动暂存执行异常', 'error', err instanceof Error ? err.message : String(err));
+      showToast(
+        t('sync.autoStashError'),
+        'error',
+        err instanceof Error ? err.message : String(err),
+      );
     } finally {
       setIsSyncing(false);
     }

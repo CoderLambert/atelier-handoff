@@ -1,7 +1,7 @@
 /**
  * @file 检查桌面宿主、运行时及共享契约的静态模块边界。
  * @implementation 作为薄入口编排规则定义、AST 评估与自测子模块（scripts/checks/import-boundaries/），支持复用共享 SourceSnapshot 缓存与单文件语法错误隔离上报，并保留全部历史具名导出与 --self-test / --report CLI 行为。
- * @updated 2026-12-28T12:37:00-08:00
+ * @updated 2026-12-29T04:35:00-08:00
  */
 import { execFileSync } from 'node:child_process';
 import { readdir, readFile } from 'node:fs/promises';
@@ -25,7 +25,9 @@ import {
   HARD_LINE_LIMIT,
   RATCHET_LINE_LIMIT,
   ROOT_FILE_ALLOWLIST,
+  SCRIPTS_CHECKS_SOFT_LIMIT,
   SOFT_LINE_LIMIT,
+  SOFT_LINE_RATCHET,
   featureOwner,
   inDirectory,
   isFeatureIndex,
@@ -43,6 +45,8 @@ export {
   DECLARATIVE_LINE_LIMIT_EXEMPTIONS,
   HARD_LINE_LIMIT,
   RATCHET_LINE_LIMIT,
+  SCRIPTS_CHECKS_SOFT_LIMIT,
+  SOFT_LINE_RATCHET,
   SOFT_LINE_LIMIT,
   evaluateFeatureSelfImport,
   evaluateLineLimit,
@@ -465,7 +469,7 @@ export async function checkImportBoundaries(
     root === fileURLToPath(new URL('../../', import.meta.url))
   ) {
     console.warn(
-      `[line-limit soft warnings: ${filteredSoftWarnings.length} files (threshold ${SOFT_LINE_LIMIT}; scripts/checks ${RATCHET_LINE_LIMIT})]`,
+      `[line-limit soft warnings: ${filteredSoftWarnings.length} files (threshold ${SOFT_LINE_LIMIT}; scripts/checks ${SCRIPTS_CHECKS_SOFT_LIMIT})]`,
     );
     for (const warning of filteredSoftWarnings) {
       console.warn(`  - ${warning}`);

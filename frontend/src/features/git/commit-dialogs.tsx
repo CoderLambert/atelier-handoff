@@ -55,14 +55,14 @@ export function GitResetModal({
     try {
       const res = await bridge.reset(cwd, commitHash, mode);
       if (!res.success) {
-        showToast('回退失败', 'error', res.stderr);
+        showToast(t('commit.resetFailed'), 'error', res.stderr);
         return;
       }
-      showToast(`已执行 git reset --${mode} ${commitHash.slice(0, 8)}`, 'success');
+      showToast(t('commit.resetDone', { mode, oid: commitHash.slice(0, 8) }), 'success');
       onOpenChange(false);
       onSuccess();
     } catch (err) {
-      showToast('回退异常', 'error', err instanceof Error ? err.message : String(err));
+      showToast(t('commit.resetError'), 'error', err instanceof Error ? err.message : String(err));
     } finally {
       setLoading(false);
     }
@@ -203,14 +203,14 @@ export function GitRevertModal({
     try {
       const res = await bridge.revert(cwd, commitHash);
       if (!res.success) {
-        showToast('撤销提交失败', 'error', res.stderr);
+        showToast(t('commit.revertFailed'), 'error', res.stderr);
         return;
       }
-      showToast(`已成功撤销提交 ${commitHash.slice(0, 8)}`, 'success');
+      showToast(t('commit.revertDone', { oid: commitHash.slice(0, 8) }), 'success');
       onOpenChange(false);
       onSuccess();
     } catch (err) {
-      showToast('撤销提交异常', 'error', err instanceof Error ? err.message : String(err));
+      showToast(t('commit.revertError'), 'error', err instanceof Error ? err.message : String(err));
     } finally {
       setLoading(false);
     }
@@ -278,14 +278,18 @@ export function GitCherryPickModal({
     try {
       const res = await bridge.cherryPick(cwd, commitHash);
       if (!res.success) {
-        showToast('摘取提交失败', 'error', res.stderr);
+        showToast(t('commit.cherryPickFailed'), 'error', res.stderr);
         return;
       }
-      showToast(`已成功摘取提交 ${commitHash.slice(0, 8)}`, 'success');
+      showToast(t('commit.cherryPickDone', { oid: commitHash.slice(0, 8) }), 'success');
       onOpenChange(false);
       onSuccess();
     } catch (err) {
-      showToast('摘取提交异常', 'error', err instanceof Error ? err.message : String(err));
+      showToast(
+        t('commit.cherryPickError'),
+        'error',
+        err instanceof Error ? err.message : String(err),
+      );
     } finally {
       setLoading(false);
     }

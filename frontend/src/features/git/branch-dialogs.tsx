@@ -73,23 +73,23 @@ export function GitCreateBranchModal({
     try {
       const res = await bridge.createBranch(cwd, branchName, startPoint);
       if (!res.success) {
-        showToast('创建分支失败', 'error', res.stderr);
+        showToast(t('branch.createFailed'), 'error', res.stderr);
         return;
       }
 
       if (switchAfter) {
         const switchRes = await bridge.checkoutBranch(cwd, branchName, false);
         if (!switchRes.success) {
-          showToast('切换分支失败', 'error', switchRes.stderr);
+          showToast(t('branch.switchFailed'), 'error', switchRes.stderr);
         }
       }
 
-      showToast(`已创建分支 ${branchName}`, 'success');
+      showToast(t('branch.createDone', { name: branchName }), 'success');
       onOpenChange(false);
       setName('');
       onSuccess();
     } catch (err) {
-      showToast('创建分支异常', 'error', err instanceof Error ? err.message : String(err));
+      showToast(t('branch.createError'), 'error', err instanceof Error ? err.message : String(err));
     } finally {
       setLoading(false);
     }
@@ -203,14 +203,14 @@ export function GitRenameBranchModal({
     try {
       const res = await bridge.renameBranch(cwd, oldName, trimmed);
       if (!res.success) {
-        showToast('重命名分支失败', 'error', res.stderr);
+        showToast(t('branch.renameFailed'), 'error', res.stderr);
         return;
       }
-      showToast(`已将分支重命名为 ${trimmed}`, 'success');
+      showToast(t('branch.renameDone', { name: trimmed }), 'success');
       onOpenChange(false);
       onSuccess();
     } catch (err) {
-      showToast('重命名分支异常', 'error', err instanceof Error ? err.message : String(err));
+      showToast(t('branch.renameError'), 'error', err instanceof Error ? err.message : String(err));
     } finally {
       setLoading(false);
     }
@@ -426,14 +426,14 @@ export function GitCheckoutDirtyModal({
     try {
       const res = await bridge.checkoutBranch(cwd, targetBranch, autoStash, startPoint);
       if (!res.success) {
-        showToast('切换分支失败', 'error', res.stderr);
+        showToast(t('branch.switchFailed'), 'error', res.stderr);
         return;
       }
-      showToast(`已切换到分支 ${targetBranch}`, 'success');
+      showToast(t('branch.switchDone', { name: targetBranch }), 'success');
       onOpenChange(false);
       onSuccess();
     } catch (err) {
-      showToast('切换分支异常', 'error', err instanceof Error ? err.message : String(err));
+      showToast(t('branch.switchError'), 'error', err instanceof Error ? err.message : String(err));
     } finally {
       setLoading(false);
     }
