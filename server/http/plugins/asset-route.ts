@@ -1,7 +1,7 @@
 /**
  * @file 提供受控外部插件静态资源只读路由（/plugin-assets/:pluginId/:versionKey/*）。
  * @implementation 每次读取前校验已安装记录（明确拒绝 trusted-host 插件防跨轨泄露）、启用态、版本号匹配、realpath 根目录归属与 O_NOFOLLOW/maxBytes 原子读取；严格校验 Host 与 x-forwarded-proto 构造 CSP 防注入，显式返回支持 Origin: null 下 ESM/字体加载的 CORS 头且禁止凭据透传。
- * @updated 2026-12-27T06:15:00-06:00
+ * @updated 2026-12-29T08:45:00-08:00
  */
 import type { IncomingMessage } from 'node:http';
 import { basename, extname, join, sep } from 'node:path';
@@ -13,6 +13,7 @@ import {
 } from '#server/infra/platform/fs-safe.js';
 import type { PluginLifecycleService } from '#server/modules/plugins/index.js';
 import type { RouteHandler } from '../types.js';
+import { injectPluginShellRuntimeHtml } from './shell-runtime-inject.js';
 
 export const MAX_EXTERNAL_ASSET_BYTES = 16 * 1024 * 1024;
 
@@ -225,8 +226,17 @@ export function createExternalPluginAssetRoute(lifecycle: PluginLifecycleService
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Content-Type', contentType);
     res.writeHead(200);
-    if (content) res.end(content);
-    else res.end();
+    if (content) {
+      const normalizedRelPath = relSegments.join('/');
+      const normalizedEntry = record.manifest.uiEntry.replace(/^\.?\//u, '');
+      const isEntryHtml =
+        method === 'GET' &&
+        extname(realCandidate).toLowerCase() === '.html' &&
+        normalizedRelPath === normalizedEntry;
+      res.end(isEntryHtml ? injectPluginShellRuntimeHtml(content.toString('utf8')) : content);
+    } else {
+      res.end();
+    }
     return true;
   };
 }

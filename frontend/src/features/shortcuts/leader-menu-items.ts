@@ -4,7 +4,7 @@
  * @updated 2026-12-29T08:20:00-08:00
  */
 
-import type { RailKeyTipMap } from './rail-keytips';
+import { getRailKeyTipByKey, type RailKeyTipMap } from './rail-keytips';
 import type { LeaderMenuState, WhichKeyItem } from './which-key-bar';
 
 export interface RootLeaderItemOptions {
@@ -123,4 +123,70 @@ export function isPlainSingleKey(
 export function consumeKeyEvent(event: KeyboardEvent): void {
   event.preventDefault();
   event.stopPropagation();
+}
+
+export function isScopeBlocked(allowNavigator = false, allowQuickActions = false): boolean {
+  if (document.activeElement?.closest('[data-shortcuts-block]')) return true;
+  return Array.from(
+    document.querySelectorAll(
+      '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"], [role="menu"][data-state="open"], [role="listbox"][data-state="open"], [data-shortcuts-recording="true"]',
+    ),
+  ).some(
+    (element) =>
+      !(allowNavigator && element.closest('[data-shortcut-surface="navigator"]')) &&
+      !(allowQuickActions && element.closest('[data-shortcut-surface="quick-actions"]')) &&
+      element.getClientRects().length > 0,
+  );
+}
+
+export function isComposerTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  return Boolean(
+    target.closest(
+      '.composer-editor, [data-composer-input], .composer-input, .composer textarea, .chat-composer textarea',
+    ),
+  );
+}
+
+export type OpenLeaderKeyResolution =
+  | { readonly kind: 'mode'; readonly mode: Exclude<LeaderMenuState, 'closed' | 'root'> }
+  | { readonly kind: 'run'; readonly action: () => void };
+
+export function resolveOpenLeaderKeyAction(params: {
+  readonly leaderMode: LeaderMenuState;
+  readonly lowerKey: string;
+  readonly railKeyTips?: RailKeyTipMap;
+  readonly windowActions: readonly WhichKeyItem[];
+  readonly sessionActions: readonly WhichKeyItem[];
+  readonly onFocusComposer?: () => void;
+  readonly onFollowHint: () => void;
+}): OpenLeaderKeyResolution | null {
+  const { leaderMode, lowerKey, railKeyTips, windowActions, sessionActions } = params;
+  if (leaderMode === 'root') {
+    if (lowerKey === 'g' || lowerKey === 'w' || lowerKey === 's') {
+      return {
+        kind: 'mode',
+        mode: lowerKey === 'g' ? 'go' : lowerKey === 'w' ? 'window' : 'session',
+      };
+    }
+    if (lowerKey === 'i' && params.onFocusComposer) {
+      return { kind: 'run', action: params.onFocusComposer };
+    }
+    if (lowerKey === 'f') {
+      return { kind: 'run', action: params.onFollowHint };
+    }
+    return null;
+  }
+  if (leaderMode === 'go' && railKeyTips) {
+    const tip = getRailKeyTipByKey(railKeyTips, lowerKey);
+    return tip?.run ? { kind: 'run', action: tip.run } : null;
+  }
+  if (leaderMode === 'window' || leaderMode === 'session') {
+    const pool = leaderMode === 'window' ? windowActions : sessionActions;
+    const match = pool.find(
+      (item) => !item.disabled && item.key !== null && item.key.toLowerCase() === lowerKey,
+    );
+    return match ? { kind: 'run', action: match.onSelect } : null;
+  }
+  return null;
 }

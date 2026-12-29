@@ -18,13 +18,22 @@ import {
   buildGoLeaderItems,
   buildRootLeaderItems,
   consumeKeyEvent as consume,
+  isComposerTarget,
   isPlainSingleKey,
+  isScopeBlocked as scopeBlocked,
   resolveActiveLeaderItems,
   resolveLeaderLiveMessage,
+  resolveOpenLeaderKeyAction,
 } from './leader-menu-items';
 import { isBlackboxFocusTarget } from './hint-scanner';
 import { dispatchKeyScopes } from './key-scope';
-import { getRailKeyTipByKey, type RailKeyTipMap } from './rail-keytips';
+import {
+  closeAllPluginHints,
+  subscribePluginShellShortcut,
+  syncPluginShellPreferences,
+  tryOpenVisiblePluginHint,
+} from './plugin-shell-bridge';
+import type { RailKeyTipMap } from './rail-keytips';
 import { RailKeytipLayer } from './rail-keytip-layer';
 import {
   canTriggerSingleKeyLeader,
@@ -41,29 +50,6 @@ import './shortcuts.css';
 
 export function shortcutPlatform(): ShortcutPlatform {
   return /Mac|iPhone|iPad/.test(navigator.platform) ? 'mac' : 'other';
-}
-
-function scopeBlocked(allowNavigator = false, allowQuickActions = false): boolean {
-  if (document.activeElement?.closest('[data-shortcuts-block]')) return true;
-  return Array.from(
-    document.querySelectorAll(
-      '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"], [role="menu"][data-state="open"], [role="listbox"][data-state="open"], [data-shortcuts-recording="true"]',
-    ),
-  ).some(
-    (element) =>
-      !(allowNavigator && element.closest('[data-shortcut-surface="navigator"]')) &&
-      !(allowQuickActions && element.closest('[data-shortcut-surface="quick-actions"]')) &&
-      element.getClientRects().length > 0,
-  );
-}
-
-function isComposerTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof Element)) return false;
-  return Boolean(
-    target.closest(
-      '.composer-editor, [data-composer-input], .composer-input, .composer textarea, .chat-composer textarea',
-    ),
-  );
 }
 
 export interface ShortcutHostProps {
@@ -91,6 +77,10 @@ export function ShortcutHost({
   useEffect(() => {
     if (preferences.data) {
       setRuntimeShortcutPreferences(preferences.data);
+      syncPluginShellPreferences({
+        enabled: Boolean(preferences.data.enabled),
+        singleKeyLeaderEnabled: preferences.data.singleKeyLeaderEnabled !== false,
+      });
     }
   }, [preferences.data]);
 
@@ -170,22 +160,34 @@ export function ShortcutHost({
     setLeaderMode('closed');
   }
 
-  function toggleGoOverlay() {
+  function toggleGoOverlay(overrideOrigin?: HTMLElement | null) {
     cancelPendingFocusRestore();
     hintMode.closeHintMode(false);
+    closeAllPluginHints();
     if (latest.current.leaderMode !== 'closed') {
       closeLeader(true);
       return;
     }
-    origin.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    origin.current =
+      overrideOrigin !== undefined
+        ? overrideOrigin
+        : document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null;
     pending.current = null;
     setLeaderMode('go');
   }
 
-  function openRootOverlay() {
+  function openRootOverlay(overrideOrigin?: HTMLElement | null) {
     cancelPendingFocusRestore();
     hintMode.closeHintMode(false);
-    origin.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    closeAllPluginHints();
+    origin.current =
+      overrideOrigin !== undefined
+        ? overrideOrigin
+        : document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null;
     pending.current = null;
     setLeaderMode('root');
   }
@@ -210,16 +212,19 @@ export function ShortcutHost({
     ...entries,
   ];
 
+  const openHintMode = hintMode.openHintMode;
   const rootItems = useMemo<WhichKeyItem[]>(
     () =>
       buildRootLeaderItems({
         t: (key) => String(t(key as Parameters<typeof t>[0])),
         onSelectGroup: setLeaderMode,
         onFocusComposer,
-        onOpenHintMode: hintMode.openHintMode,
+        onOpenHintMode: () => {
+          if (!tryOpenVisiblePluginHint(origin.current)) openHintMode();
+        },
         runAfterClose,
       }),
-    [hintMode.openHintMode, onFocusComposer, t],
+    [openHintMode, onFocusComposer, t],
   );
 
   const goItems = useMemo<WhichKeyItem[]>(
@@ -289,6 +294,20 @@ export function ShortcutHost({
       setLeaderMode('closed');
     }
   }, [preferences.data?.enabled]);
+
+  useEffect(
+    () =>
+      subscribePluginShellShortcut(({ action, sourceIframe }) => {
+        const state = latest.current;
+        if (!state.preferences?.enabled) return;
+        if (action === 'leader-root') state.openRootOverlay(sourceIframe);
+        else if (action === 'leader-go' || action === 'quick-jump')
+          state.toggleGoOverlay(sourceIframe);
+        else if (action === 'focus-composer') state.onFocusComposer?.();
+        else if (action === 'global-search') state.onOpenGlobalSearch?.();
+      }),
+    [],
+  );
 
   useEffect(() => {
     const keyGuard = guard.current;
@@ -369,45 +388,24 @@ export function ShortcutHost({
       if (input.key.length !== 1) return;
       const lower = input.key.toLowerCase();
 
-      if (state.leaderMode === 'root') {
-        if (lower === 'g' || lower === 'w' || lower === 's') {
-          keyGuard.consume(input.code);
-          consume(event);
-          setLeaderMode(lower === 'g' ? 'go' : lower === 'w' ? 'window' : 'session');
-          return;
-        }
-        if (lower === 'i' && state.onFocusComposer) {
-          keyGuard.consume(input.code);
-          consume(event);
-          runAfterClose(state.onFocusComposer);
-          return;
-        }
-        if (lower === 'f') {
-          keyGuard.consume(input.code);
-          consume(event);
-          runAfterClose(state.hintMode.openHintMode);
-          return;
-        }
-      } else if (state.leaderMode === 'go' && state.railKeyTips) {
-        const tip = getRailKeyTipByKey(state.railKeyTips, lower);
-        if (tip?.run) {
-          keyGuard.consume(input.code);
-          consume(event);
-          runAfterClose(tip.run);
-          return;
-        }
-      } else if (state.leaderMode === 'window' || state.leaderMode === 'session') {
-        const pool =
-          state.leaderMode === 'window' ? state.leaderWindowActions : state.leaderSessionActions;
-        const match = pool.find(
-          (item) => !item.disabled && item.key !== null && item.key.toLowerCase() === lower,
-        );
-        if (match) {
-          keyGuard.consume(input.code);
-          consume(event);
-          runAfterClose(match.onSelect);
-          return;
-        }
+      const resolution = resolveOpenLeaderKeyAction({
+        leaderMode: state.leaderMode,
+        lowerKey: lower,
+        railKeyTips: state.railKeyTips,
+        windowActions: state.leaderWindowActions,
+        sessionActions: state.leaderSessionActions,
+        onFocusComposer: state.onFocusComposer,
+        onFollowHint: () => {
+          if (!tryOpenVisiblePluginHint()) state.hintMode.openHintMode();
+        },
+      });
+      if (!resolution) return;
+      keyGuard.consume(input.code);
+      consume(event);
+      if (resolution.kind === 'mode') {
+        setLeaderMode(resolution.mode);
+      } else {
+        runAfterClose(resolution.action);
       }
     }
 
