@@ -113,6 +113,7 @@ test(
             }
             const created = {
               id: 'ext-' + body.key,
+              projectId: 'proj-1',
               kind: 'mcp',
               name: body.key === 'com.notion/mcp' ? 'notion' : body.key,
               description: 'Imported MCP',
@@ -121,8 +122,13 @@ test(
               source: body.source,
               supported: true,
               allowedTools: [],
+              tools: [],
               transport: { type: 'http', url: 'https://mcp.notion.com/mcp' },
-              origin: { source: body.source, location: body.source, key: body.key },
+              origin: {
+                location: body.source,
+                key: body.key,
+                revision: body.revision ?? 'rev-1',
+              },
             };
             installed.push(created);
             return jsonResponse({ item: created, changed: true });

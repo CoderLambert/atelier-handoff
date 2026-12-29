@@ -246,10 +246,14 @@ test('P0-3 static contract: manifest, CSS tokens, zero native dialogs, and Monac
   assert.ok(quickOpenSrc.includes('role="dialog"'));
   assert.ok(quickOpenSrc.includes('role="listbox"'));
 
-  const codeViewerSrc = readFileSync(
-    join(PLUGIN_ROOT, 'src/client/CodeViewerSurface.tsx'),
-    'utf-8',
-  );
+  const codeViewerDir = join(PLUGIN_ROOT, 'src/client/code-viewer');
+  const codeViewerSrc = [
+    readFileSync(join(PLUGIN_ROOT, 'src/client/CodeViewerSurface.tsx'), 'utf-8'),
+    ...readdirSync(codeViewerDir)
+      .filter((f) => f.endsWith('.ts') || f.endsWith('.tsx'))
+      .sort()
+      .map((f) => readFileSync(join(codeViewerDir, f), 'utf-8')),
+  ].join('\n');
   assert.ok(codeViewerSrc.includes("triggerEditorAction('find')"));
   assert.ok(codeViewerSrc.includes("triggerEditorAction('replace')"));
   assert.ok(codeViewerSrc.includes('editorActionRequest={editorActionRequest}'));

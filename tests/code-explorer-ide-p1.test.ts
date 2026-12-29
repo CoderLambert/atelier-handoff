@@ -374,10 +374,14 @@ test('P1 static contract: CSS tokens, zero native dialogs, OutlinePanel & Quote-
   const outlineSrc = readFileSync(join(PLUGIN_ROOT, 'src/client/OutlinePanel.tsx'), 'utf-8');
   assert.equal(/\bwindow\.(prompt|confirm|alert)\b/.test(outlineSrc), false);
 
-  const codeViewerSrc = readFileSync(
-    join(PLUGIN_ROOT, 'src/client/CodeViewerSurface.tsx'),
-    'utf-8',
-  );
+  const codeViewerDir = join(PLUGIN_ROOT, 'src/client/code-viewer');
+  const codeViewerSrc = [
+    readFileSync(join(PLUGIN_ROOT, 'src/client/CodeViewerSurface.tsx'), 'utf-8'),
+    ...readdirSync(codeViewerDir)
+      .filter((f) => f.endsWith('.ts') || f.endsWith('.tsx'))
+      .sort()
+      .map((f) => readFileSync(join(codeViewerDir, f), 'utf-8')),
+  ].join('\n');
   assert.ok(codeViewerSrc.includes('handleQuoteToChat'));
   assert.ok(codeViewerSrc.includes('onSelectionChange={setSelection}'));
 

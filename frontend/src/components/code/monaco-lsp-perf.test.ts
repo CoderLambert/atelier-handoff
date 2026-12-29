@@ -271,7 +271,10 @@ test('provideCodeActions short-circuits onlyQuickFix when no backend LSP markers
             isCancellationRequested: boolean;
             onCancellationRequested: () => { dispose: () => void };
           },
-        ) => Promise<{ actions: Array<{ title: string }>; dispose: () => void }>)
+        ) => Promise<{
+          actions: Array<{ title: string; command?: { id: string } }>;
+          dispose: () => void;
+        }>)
       | null;
   } = { fn: null };
 
@@ -402,7 +405,8 @@ test('provideCodeActions short-circuits onlyQuickFix when no backend LSP markers
     },
     token,
   );
-  assert.equal(nonLspQuickFix.actions.length, 0);
+  assert.equal(nonLspQuickFix.actions.length, 1);
+  assert.equal(nonLspQuickFix.actions[0]?.command?.id, 'atelier.lsp.sendDiagnosticToAi');
   assert.equal(codeActionCalls, 0);
   assert.equal(syncCalls, 0);
 
@@ -422,8 +426,9 @@ test('provideCodeActions short-circuits onlyQuickFix when no backend LSP markers
     },
     token,
   );
-  assert.equal(lspQuickFix.actions.length, 1);
+  assert.equal(lspQuickFix.actions.length, 2);
   assert.equal(lspQuickFix.actions[0]?.title, 'Use canonical class');
+  assert.equal(lspQuickFix.actions[1]?.command?.id, 'atelier.lsp.sendDiagnosticToAi');
   assert.equal(codeActionCalls, 1);
   assert.equal(syncCalls, 1);
 

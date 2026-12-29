@@ -14,10 +14,10 @@ import {
 import { previewGithubAgent, searchGithubAgents } from '#server/infra/agent/github-import.js';
 import { clearGithubTreeCache } from '#server/infra/platform/github-markdown.js';
 
-test('KNOWN_ADVISOR_REPOS prioritizes Chinese agency-agents-zh and excludes Skill/Subagent repos', () => {
+test('KNOWN_ADVISOR_REPOS prioritizes Chinese agency-agents-zh and includes curated advisor/skill repos', () => {
   assert.deepEqual(
     KNOWN_ADVISOR_REPOS.map((repo) => repo.id),
-    ['agency-agents-zh', 'agency-agents'],
+    ['agency-agents-zh', 'agency-agents', 'anthropics-skills', 'vercel-agent-skills'],
   );
   const zhRepo = KNOWN_ADVISOR_REPOS[0]!;
   const matched = matchKnownGithubRepoPaths(zhRepo, [
