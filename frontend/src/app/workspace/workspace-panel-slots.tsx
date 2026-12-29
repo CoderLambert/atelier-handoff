@@ -3,12 +3,14 @@
  * @implementation 通过 PanelHost 绑定清单定义，保持 Electron 桌面端浏览器折叠态与终端工作区目标约束不变。
  * @updated 2026-12-27T02:40:00-06:00
  */
+import type { ComponentProps, RefObject } from 'react';
 import type { Project } from '@shared/types';
 import type { Snapshot } from '@/api/types';
 import type { PanelLayoutActions } from '@/panel-sdk';
 import type { TerminalLaunchIntent } from '@features/terminal';
 import { PanelHost } from '../panels/panel-host';
 import { BUILTIN_PANEL_IDS, panels } from '../panels/registry';
+import { WorkspaceConversationPane } from './workspace-conversation-pane';
 
 export function buildWorkspacePanelSlots({
   previewProject,
@@ -81,4 +83,69 @@ export function buildWorkspacePanelSlots({
     ) : null;
 
   return { browserPanel, terminalPanel };
+}
+
+type ConversationPaneProps = ComponentProps<typeof WorkspaceConversationPane>;
+
+export function buildWorkspaceConversationSlot(
+  params: Omit<
+    ConversationPaneProps,
+    'sideChatToggle' | 'onStartSideChat' | 'onOpenPlan' | 'onOpenSchedule'
+  > & {
+    sideChatAvailable: boolean;
+    activePanel?: string;
+    rightCollapsed: boolean;
+    sideChatTrigger: RefObject<HTMLButtonElement | null>;
+    gitBusy: boolean;
+    toggleSideChat: () => void;
+    openSideChatFromMessage: NonNullable<ConversationPaneProps['onStartSideChat']>;
+    planEnabled: boolean;
+    openPlan: NonNullable<ConversationPaneProps['onOpenPlan']>;
+    schedulesEnabled: boolean;
+    openSchedule: (projectId: string, taskId?: string) => void;
+  },
+) {
+  const {
+    snapshot,
+    sideChatAvailable,
+    activePanel,
+    rightCollapsed,
+    sideChatTrigger,
+    gitBusy,
+    toggleSideChat,
+    openSideChatFromMessage,
+    planEnabled,
+    openPlan,
+    schedulesEnabled,
+    openSchedule,
+    ...rest
+  } = params;
+
+  return () => (
+    <WorkspaceConversationPane
+      {...rest}
+      snapshot={snapshot}
+      sideChatToggle={
+        sideChatAvailable
+          ? {
+              pressed: activePanel === 'side-chat' && !rightCollapsed,
+              triggerRef: sideChatTrigger,
+              disabled: gitBusy,
+              onToggle: toggleSideChat,
+            }
+          : undefined
+      }
+      onStartSideChat={
+        sideChatAvailable && snapshot?.session.status === 'active' && !gitBusy
+          ? openSideChatFromMessage
+          : undefined
+      }
+      onOpenPlan={planEnabled && !gitBusy ? openPlan : undefined}
+      onOpenSchedule={
+        schedulesEnabled
+          ? (taskId) => snapshot?.project && openSchedule(snapshot.project.id, taskId)
+          : undefined
+      }
+    />
+  );
 }

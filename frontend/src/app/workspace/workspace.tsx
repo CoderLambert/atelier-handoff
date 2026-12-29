@@ -29,9 +29,8 @@ import { WorkspaceAreaShell } from './activity-rail';
 import { WorkspaceOverlays } from './overlays';
 import { WorkspacePanels, useWorkspaceViewport } from './panels';
 import { WorkspaceCenterContent } from './workspace-center-content';
-import { WorkspaceConversationPane } from './workspace-conversation-pane';
 import { WorkspaceHeaderToolbar } from './workspace-header-toolbar';
-import { buildWorkspacePanelSlots } from './workspace-panel-slots';
+import { buildWorkspaceConversationSlot, buildWorkspacePanelSlots } from './workspace-panel-slots';
 import { useWorkspaceComposerFocus } from './use-workspace-composer-focus';
 import { useWorkspaceContext } from './use-workspace-context';
 import { useWorkspaceRailPanelToggle } from './use-workspace-rail-panel-toggle';
@@ -296,52 +295,40 @@ export default function Workspace() {
   });
 
   const isWorkbenchAgentDocked = useIsWorkbenchAgentDocked();
-  const renderAgentConversation = () => (
-    <WorkspaceConversationPane
-      loading={loading}
-      snapshot={snapshot}
-      defaultModel={ready.data?.config.model ?? ''}
-      nativeExecution={nativeExecution}
-      planCapability={planEnabled && desktop && ready.data?.capabilities.commands === true}
-      onOpenLink={desktop ? handleOpenDesktopLink : undefined}
-      focusMessageId={messageId}
-      onSent={cache.revalidateSession}
-      onError={setNotice}
-      sideChatToggle={
-        sideChatAvailable
-          ? {
-              pressed: panel.activePanel === 'side-chat' && !panel.rightCollapsed,
-              triggerRef: panel.sideChatTrigger,
-              disabled: gitBusy,
-              onToggle: panel.toggleSideChat,
-            }
-          : undefined
-      }
-      onStartSideChat={
-        sideChatAvailable && snapshot?.session.status === 'active' && !gitBusy
-          ? panel.openSideChatFromMessage
-          : undefined
-      }
-      onOpenPlan={planEnabled && !gitBusy ? panel.openPlan : undefined}
-      onTrace={nav.openTrace}
-      onOpenSchedule={
-        isPluginEnabled(HOST_PLUGIN_IDS.schedules)
-          ? (taskId) => snapshot?.project && openSchedule(snapshot.project.id, taskId)
-          : undefined
-      }
-      onOpenSession={nav.openSession}
-      onOpenVoiceSettings={() => nav.openSettingsSection('voice')}
-      getLocationPath={nav.getCurrentPath}
-      draftProject={draftProject}
-      standaloneDraft={standaloneDraft}
-      onDraftSent={nav.replaceDraft}
-      onBindProject={sideProps.onProjects}
-      sessionIsError={session.isError}
-      sessionError={session.error}
-      sessionIsLoading={Boolean(sessionId || ready.isPending)}
-      onRetrySession={() => void session.refetch()}
-    />
-  );
+  const renderAgentConversation = buildWorkspaceConversationSlot({
+    loading,
+    snapshot,
+    defaultModel: ready.data?.config.model ?? '',
+    nativeExecution,
+    planCapability: planEnabled && desktop && ready.data?.capabilities.commands === true,
+    onOpenLink: desktop ? handleOpenDesktopLink : undefined,
+    focusMessageId: messageId,
+    onSent: cache.revalidateSession,
+    onError: setNotice,
+    sideChatAvailable,
+    activePanel: panel.activePanel,
+    rightCollapsed: panel.rightCollapsed,
+    sideChatTrigger: panel.sideChatTrigger,
+    gitBusy,
+    toggleSideChat: panel.toggleSideChat,
+    openSideChatFromMessage: panel.openSideChatFromMessage,
+    planEnabled,
+    openPlan: panel.openPlan,
+    onTrace: nav.openTrace,
+    schedulesEnabled: isPluginEnabled(HOST_PLUGIN_IDS.schedules),
+    openSchedule,
+    onOpenSession: nav.openSession,
+    onOpenVoiceSettings: () => nav.openSettingsSection('voice'),
+    getLocationPath: nav.getCurrentPath,
+    draftProject,
+    standaloneDraft,
+    onDraftSent: nav.replaceDraft,
+    onBindProject: sideProps.onProjects,
+    sessionIsError: session.isError,
+    sessionError: session.error,
+    sessionIsLoading: Boolean(sessionId || ready.isPending),
+    onRetrySession: () => void session.refetch(),
+  });
 
   return (
     <WorkbenchHostFrame
