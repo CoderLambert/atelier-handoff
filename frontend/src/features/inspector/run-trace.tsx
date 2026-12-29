@@ -1,7 +1,7 @@
 /**
  * @file 展示单次运行的执行轨迹。
  * @implementation 复用 run-trace-facts 单趟聚合事件摘要与自动审批集合，关联工具、输出、子任务与审批弹窗。
- * @updated 2026-12-29T00:44:00-08:00
+ * @updated 2026-12-29T00:54:00-08:00
  */
 import { OptionsSelect } from '@components/options-select';
 import { useUiTranslation } from '@/i18n';
@@ -242,7 +242,8 @@ function TraceDetail({
             t('trace.estimate'),
             (() => {
               const resolvedCost =
-                run.usage.pricingBasis === 'models-dev' && run.usage.costEstimateUsd != null
+                (run.usage.pricingBasis === 'config' || run.usage.pricingBasis === 'models-dev') &&
+                run.usage.costEstimateUsd != null
                   ? run.usage.costEstimateUsd
                   : run.usage.sdkEstimateUsd;
               const text =

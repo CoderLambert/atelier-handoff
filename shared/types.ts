@@ -1,7 +1,7 @@
 /**
  * @file 聚合重导出工作台核心业务类型与分域契约。
  * @implementation 保持纯薄显式命名 barrel 入口，仅导出跨端高频消费的顶层契约，低频符号保留在各自子域出口。
- * @updated 2026-12-29T00:40:00-08:00
+ * @updated 2026-12-29T00:50:00-08:00
  */
 export {
   permissionTierSchema,
@@ -18,6 +18,7 @@ export {
   resolvedContextWindowSchema,
   modelPricingSchema,
   modelPricingTierSchema,
+  pricingBases,
   defaultModelCapabilities,
   resolveImageInputCapability,
   modelSupportsImageInput,
@@ -78,6 +79,8 @@ export type {
   ModelCapabilities,
   ModelPricing,
   ModelPricingTier,
+  PricingBasis,
+  ResolvedModelPricing,
   GatewayModelCatalog,
   AppConfig,
   InputModalities,

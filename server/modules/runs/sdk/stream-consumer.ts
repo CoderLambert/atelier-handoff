@@ -1,19 +1,19 @@
 /**
  * @file 消费 Claude SDK 运行消息流并推进回合、任务与用量状态。
  * @implementation 处理初始化、压缩边界、任务通知、增量流、助手回复、工具结果与终态汇总，在中断前按唯一消息累计部分用量，将状态变化同步到存储和事件流。
- * @updated 2026-12-29T00:42:00-08:00
+ * @updated 2026-12-29T00:52:00-08:00
  */
 import type { query, SDKResultMessage } from '@anthropic-ai/claude-agent-sdk';
 import { draftTools, exitPlanTool } from '../plan/proposal-sdk.js';
 import type { BashControl } from '#shared/run/bash-execution.js';
-import { AppError, type ModelPricing, type Run, type ToolCall } from '#shared/types.js';
+import { AppError, type ResolvedModelPricing, type Run, type ToolCall } from '#shared/types.js';
 import { sampleContextUsage } from '../context-usage.js';
 import type { BashTaskReceipt, NativeBashTasks } from '#server/infra/agent/native-bash.js';
 import type { RequestTiming } from '#server/infra/agent/request-timing.js';
 import type { RunSkill } from '#server/infra/skills/run-skills.js';
 import type { Store } from '#server/store.js';
 import type { SubagentRun } from '#server/infra/agent/subagent-run.js';
-import { calculateModelCostUsd, readRunUsage } from '../usage.js';
+import { createLiveUsageTracker, readRunUsage } from '../usage.js';
 import { sdkInputIds, type LiveTurnCoordinator } from './turn-coordinator.js';
 import type { RunTranscriptLedger } from '../run-transcript-ledger.js';
 import type { SdkTaskCoordinator } from './task-coordinator.js';
@@ -62,7 +62,10 @@ export interface SdkStreamConsumerDeps {
   setAssistantAnchor: (anchor: string | undefined, ownerId?: string) => void;
   cleanError: (error: unknown, maxChars?: number) => string;
   noticeGuard?: SdkNoticeGuard;
-  resolveModelPricing?: (modelId: string, config?: Run['config']) => ModelPricing | undefined;
+  resolveModelPricing?: (
+    modelId: string,
+    config?: Run['config'],
+  ) => ResolvedModelPricing | undefined;
 }
 
 export async function consumeSdkStream(
@@ -106,32 +109,25 @@ export async function consumeSdkStream(
   let compactedMeta:
     | { trigger?: string; pre_tokens?: number; post_tokens?: number; duration_ms?: number }
     | undefined;
-  const assistantUsages = new Map<
-    string,
-    { input: number; output: number; cacheRead: number; cacheCreation: number }
-  >();
+  const liveUsage = createLiveUsageTracker();
+  let liveUsageDirty = false;
   let mainStreamMessageId: string | undefined;
+  const resolvePricing = () =>
+    resolveModelPricing?.(observedModel, run.config) ??
+    (observedModel !== run.config.model
+      ? resolveModelPricing?.(run.config.model, run.config)
+      : undefined);
   const recordMessageUsage = (
     id: string | undefined,
-    raw:
-      | {
-          input_tokens?: unknown;
-          output_tokens?: unknown;
-          cache_read_input_tokens?: unknown;
-          cache_creation_input_tokens?: unknown;
-        }
-      | undefined,
+    raw: Parameters<typeof liveUsage.record>[1],
   ) => {
-    if (!id || !raw) return;
-    const prev = assistantUsages.get(id);
-    const count = (value: unknown) =>
-      typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : 0;
-    assistantUsages.set(id, {
-      input: Math.max(prev?.input ?? 0, count(raw.input_tokens)),
-      output: Math.max(prev?.output ?? 0, count(raw.output_tokens)),
-      cacheRead: Math.max(prev?.cacheRead ?? 0, count(raw.cache_read_input_tokens)),
-      cacheCreation: Math.max(prev?.cacheCreation ?? 0, count(raw.cache_creation_input_tokens)),
-    });
+    if (liveUsage.record(id, raw)) liveUsageDirty = true;
+  };
+  const publishLiveUsage = () => {
+    if (!liveUsageDirty || !liveUsage.hasSamples()) return;
+    liveUsageDirty = false;
+    store.update('runs', run.id, { usage: liveUsage.snapshot(observedModel, resolvePricing()) });
+    store.event(run.id, sessionId, 'usage.updated', {});
   };
   const isPrivatePlanTool = (tool: string) =>
     Boolean(planHandoff && (tool === exitPlanTool || draftTools.includes(tool)));
@@ -230,6 +226,7 @@ export async function consumeSdkStream(
           recordMessageUsage(mainStreamMessageId, event.usage);
         } else if (event.type === 'message_stop') {
           mainStreamMessageId = undefined;
+          publishLiveUsage();
         }
         if (
           firstText &&
@@ -297,8 +294,10 @@ export async function consumeSdkStream(
         });
       } else if (message.type === 'assistant') {
         requestTiming.linkAssistant(message.request_id, message.message.id);
-        if (!message.parent_tool_use_id && !message.agent_id)
+        if (!message.parent_tool_use_id && !message.agent_id) {
           recordMessageUsage(message.message.id, message.message.usage);
+          publishLiveUsage();
+        }
         if (message.parent_tool_use_id || message.agent_id) continue;
         if (!message.error)
           turn.acknowledgeInsertion(message.session_id, sdkInputIds(message), 'reply');
@@ -395,16 +394,11 @@ export async function consumeSdkStream(
             ledger.fallback(assistantId, message.result);
           }
         }
-        const pricing =
-          resolveModelPricing?.(observedModel, run.config) ??
-          (observedModel !== run.config.model
-            ? resolveModelPricing?.(run.config.model, run.config)
-            : undefined);
         const { usage, cumulativeCost } = readRunUsage(
           message,
           observedModel,
           previousCost,
-          pricing,
+          resolvePricing(),
         );
         previousCost = cumulativeCost ?? previousCost;
         if (!planHandoff)
@@ -448,41 +442,10 @@ export async function consumeSdkStream(
       }
     }
   } finally {
-    if (!receivedResult && assistantUsages.size > 0) {
-      let inputTokens = 0;
-      let outputTokens = 0;
-      let cacheReadTokens = 0;
-      let cacheCreationTokens = 0;
-      for (const item of assistantUsages.values()) {
-        inputTokens += item.input;
-        outputTokens += item.output;
-        cacheReadTokens += item.cacheRead;
-        cacheCreationTokens += item.cacheCreation;
-      }
-      const partialPricing =
-        resolveModelPricing?.(observedModel, run.config) ??
-        (observedModel !== run.config.model
-          ? resolveModelPricing?.(run.config.model, run.config)
-          : undefined);
-      const partialCostEstimateUsd = calculateModelCostUsd(
-        { inputTokens, outputTokens, cacheReadTokens, cacheCreationTokens },
-        partialPricing,
-      );
-      store.update('runs', run.id, {
-        usage: {
-          model: observedModel,
-          inputTokens,
-          outputTokens,
-          cacheReadTokens,
-          cacheCreationTokens,
-          sdkEstimateUsd: null,
-          costEstimateUsd: partialCostEstimateUsd,
-          pricingBasis: partialCostEstimateUsd !== null ? 'models-dev' : 'unknown',
-          complete: false,
-        },
-      });
+    if (!receivedResult && liveUsage.hasSamples()) {
+      store.update('runs', run.id, { usage: liveUsage.snapshot(observedModel, resolvePricing()) });
       store.event(run.id, sessionId, 'sdk.partial_summary', {
-        turns: assistantUsages.size,
+        turns: liveUsage.turnCount(),
       });
       store.event(run.id, sessionId, 'usage.updated', {});
     }

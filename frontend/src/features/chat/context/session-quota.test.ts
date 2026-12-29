@@ -220,3 +220,31 @@ test('formatEstimateUsd omits tilde when calibrated via models-dev', () => {
   assert.equal(formatEstimateUsd(0, { calibrated: true }), '$0.00');
   assert.equal(formatEstimateUsd(0.004, { calibrated: true }), '<$0.01');
 });
+
+test('aggregateSessionUsage supports config pricing override and sums reasoningTokens', () => {
+  const result = aggregateSessionUsage([
+    {
+      usage: makeUsage({
+        outputTokens: 3000,
+        reasoningTokens: 1200,
+        sdkEstimateUsd: 0.4,
+        costEstimateUsd: 0.06,
+        pricingBasis: 'config',
+      }),
+    },
+    {
+      usage: makeUsage({
+        outputTokens: 2000,
+        reasoningTokens: 800,
+        sdkEstimateUsd: 0.2,
+        costEstimateUsd: 0.04,
+        pricingBasis: 'config',
+      }),
+    },
+  ]);
+  assert.ok(result);
+  assert.equal(result.pricingSource, 'config');
+  assert.equal(result.hasUnknownPricing, false);
+  assert.equal(result.reasoningTokens, 2000);
+  assert.ok(result.estimateUsd !== null && Math.abs(result.estimateUsd - 0.1) < 1e-9);
+});

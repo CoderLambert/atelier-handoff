@@ -1,9 +1,9 @@
 /**
  * @file 归一化并累计模型运行的 Token 与费用统计。
- * @implementation 解析 SDK/模型返回的 input/output/cache usage 字段，结合 models.dev 单价与超 200K 阶梯计价计算校准费用，输出共享 Usage 结构。
- * @updated 2026-12-29T00:40:00-08:00
+ * @implementation 解析 SDK/模型返回的 input/output/cache/reasoning usage 字段，支持自定义单价覆盖与 models.dev 阶梯计价，并提供流式逐 step 实时累加器。
+ * @updated 2026-12-29T00:52:00-08:00
  */
-import type { ModelPricing, Usage } from '#shared/types.js';
+import type { ModelPricing, PricingBasis, ResolvedModelPricing, Usage } from '#shared/types.js';
 
 const LONG_CONTEXT_TIER_THRESHOLD = 200_000;
 const TOKENS_PER_MILLION = 1_000_000;
@@ -15,19 +15,49 @@ export interface TokenCostInput {
   cacheCreationTokens: number | null;
 }
 
+export interface RawTokenUsage {
+  input_tokens?: unknown;
+  output_tokens?: unknown;
+  cache_read_input_tokens?: unknown;
+  cache_creation_input_tokens?: unknown;
+  reasoning_tokens?: unknown;
+  thinking_tokens?: unknown;
+  output_tokens_details?: unknown;
+}
+
 interface ResultUsage {
-  usage?: {
-    input_tokens?: number;
-    output_tokens?: number;
-    cache_read_input_tokens?: number | null;
-    cache_creation_input_tokens?: number | null;
-  };
+  usage?: RawTokenUsage;
   total_cost_usd?: number;
   is_error: boolean;
 }
 
+type PricingInput = ResolvedModelPricing | ModelPricing | undefined;
+
+function normalizePricing(input: PricingInput): ResolvedModelPricing | undefined {
+  if (!input) return undefined;
+  if ('pricing' in input && 'basis' in input) return input;
+  return { pricing: input, basis: 'models-dev' };
+}
+
 function validTokenCount(value: number | null | undefined): number | null {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+function safeIntCount(value: unknown): number | null {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
+}
+
+export function extractReasoningTokens(raw: RawTokenUsage | undefined): number | null {
+  if (!raw) return null;
+  const details =
+    typeof raw.output_tokens_details === 'object' && raw.output_tokens_details !== null
+      ? (raw.output_tokens_details as Record<string, unknown>)
+      : undefined;
+  return (
+    safeIntCount(raw.reasoning_tokens) ??
+    safeIntCount(details?.reasoning_tokens) ??
+    safeIntCount(raw.thinking_tokens)
+  );
 }
 
 export function calculateModelCostUsd(
@@ -71,15 +101,14 @@ export function readRunUsage(
   result: ResultUsage,
   model: string,
   previousCost: number | null,
-  pricing?: ModelPricing,
+  pricingInput?: PricingInput,
 ) {
-  const count = (value?: number | null) =>
-    typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
   const raw = result.usage;
-  const input = count(raw?.input_tokens);
-  const output = count(raw?.output_tokens);
-  const cacheRead = count(raw?.cache_read_input_tokens);
-  const cacheCreation = count(raw?.cache_creation_input_tokens);
+  const input = safeIntCount(raw?.input_tokens);
+  const output = safeIntCount(raw?.output_tokens);
+  const cacheRead = safeIntCount(raw?.cache_read_input_tokens);
+  const cacheCreation = safeIntCount(raw?.cache_creation_input_tokens);
+  const reasoning = extractReasoningTokens(raw);
   const measured = [input, output, cacheRead, cacheCreation].some((value) => (value ?? 0) > 0);
   const zeroedError = result.is_error && !measured;
   const total = result.total_cost_usd;
@@ -91,6 +120,7 @@ export function readRunUsage(
     cumulativeCost !== null && previousCost !== null && cumulativeCost >= previousCost
       ? cumulativeCost - previousCost
       : null;
+  const resolved = normalizePricing(pricingInput);
   const costEstimateUsd = zeroedError
     ? null
     : calculateModelCostUsd(
@@ -100,18 +130,99 @@ export function readRunUsage(
           cacheReadTokens: cacheRead,
           cacheCreationTokens: cacheCreation,
         },
-        pricing,
+        resolved?.pricing,
       );
+  const pricingBasis: PricingBasis =
+    costEstimateUsd !== null && resolved ? resolved.basis : 'unknown';
   const usage: Usage = {
     model,
     inputTokens: zeroedError ? null : input,
     outputTokens: zeroedError ? null : output,
     cacheReadTokens: zeroedError ? null : cacheRead,
     cacheCreationTokens: zeroedError ? null : cacheCreation,
+    ...(!zeroedError && reasoning !== null ? { reasoningTokens: reasoning } : {}),
     sdkEstimateUsd: estimate,
     costEstimateUsd,
-    pricingBasis: costEstimateUsd !== null ? 'models-dev' : 'unknown',
+    pricingBasis,
     complete: !result.is_error && input !== null && output !== null,
   };
   return { usage, cumulativeCost };
+}
+
+interface StepUsageEntry {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheCreation: number;
+  reasoning: number;
+}
+
+export function createLiveUsageTracker() {
+  const entries = new Map<string, StepUsageEntry>();
+
+  function record(id: string | undefined, raw: RawTokenUsage | undefined): boolean {
+    if (!id || !raw) return false;
+    const prev = entries.get(id);
+    const next: StepUsageEntry = {
+      input: Math.max(prev?.input ?? 0, safeIntCount(raw.input_tokens) ?? 0),
+      output: Math.max(prev?.output ?? 0, safeIntCount(raw.output_tokens) ?? 0),
+      cacheRead: Math.max(prev?.cacheRead ?? 0, safeIntCount(raw.cache_read_input_tokens) ?? 0),
+      cacheCreation: Math.max(
+        prev?.cacheCreation ?? 0,
+        safeIntCount(raw.cache_creation_input_tokens) ?? 0,
+      ),
+      reasoning: Math.max(prev?.reasoning ?? 0, extractReasoningTokens(raw) ?? 0),
+    };
+    if (
+      prev &&
+      prev.input === next.input &&
+      prev.output === next.output &&
+      prev.cacheRead === next.cacheRead &&
+      prev.cacheCreation === next.cacheCreation &&
+      prev.reasoning === next.reasoning
+    ) {
+      return false;
+    }
+    entries.set(id, next);
+    return true;
+  }
+
+  function snapshot(model: string, pricingInput?: PricingInput): Usage {
+    let inputTokens = 0;
+    let outputTokens = 0;
+    let cacheReadTokens = 0;
+    let cacheCreationTokens = 0;
+    let reasoningTokens = 0;
+    for (const item of entries.values()) {
+      inputTokens += item.input;
+      outputTokens += item.output;
+      cacheReadTokens += item.cacheRead;
+      cacheCreationTokens += item.cacheCreation;
+      reasoningTokens += item.reasoning;
+    }
+    const resolved = normalizePricing(pricingInput);
+    const costEstimateUsd = calculateModelCostUsd(
+      { inputTokens, outputTokens, cacheReadTokens, cacheCreationTokens },
+      resolved?.pricing,
+    );
+    return {
+      model,
+      inputTokens,
+      outputTokens,
+      cacheReadTokens,
+      cacheCreationTokens,
+      ...(reasoningTokens > 0 ? { reasoningTokens } : {}),
+      sdkEstimateUsd: null,
+      costEstimateUsd,
+      pricingBasis: costEstimateUsd !== null && resolved ? resolved.basis : 'unknown',
+      complete: false,
+    };
+  }
+
+  return {
+    record,
+    hasSamples: () => entries.size > 0,
+    turnCount: () => entries.size,
+    snapshot,
+  };
 }

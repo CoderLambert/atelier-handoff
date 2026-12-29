@@ -1,7 +1,7 @@
 /**
  * @file 定义对话流、消息、回溯与会话窗口双语词条。
  * @implementation 维护 conversation、message、activity、compactRun、progress、transcript、link、plan、session、rewind 与 window 词条。
- * @updated 2026-12-29T00:44:00-08:00
+ * @updated 2026-12-29T00:54:00-08:00
  */
 export const chatConversation = {
   'activity.calls_one': ['工具调用 · {{count}} 次', 'Tool calls · {{count}}'],
@@ -43,6 +43,11 @@ export const chatConversation = {
     '按 models.dev 公开单价估算，实际账单以服务商为准。',
     'Estimated from models.dev public rates; actual provider billing may vary.',
   ],
+  'window.sessionCostConfigNote': [
+    '按自定义单价配置计算。',
+    'Calculated from custom pricing configuration.',
+  ],
+  'window.sessionReasoningSub': ['含思考 {{tokens}}', 'incl. {{tokens}} thinking'],
   'window.breakdownToggle': ['构成明细', 'Breakdown'],
   'window.sessionOnlySummary': [
     '本会话已用 {{tokens}} tokens',

@@ -1,7 +1,7 @@
 /**
  * @file 验证 ContextUsagePopover 右下角额度条渲染状态与降级逻辑。
  * @implementation 使用 renderToStaticMarkup 校验空会话隐藏、完整指标展示、警告/危险等级及仅累计用量降级态。
- * @updated 2026-12-29T00:45:00-08:00
+ * @updated 2026-12-29T00:54:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -35,6 +35,7 @@ const sessionUsage: SessionUsageSummary = {
   outputTokens: 8_600,
   cacheReadTokens: 120_000,
   cacheCreationTokens: 1_000,
+  reasoningTokens: null,
   totalTokens: 271_900,
   estimateUsd: 0.08,
   hasUnknownPricing: true,
@@ -99,6 +100,7 @@ test('ContextUsagePopover renders calibrated models-dev cost without tilde', () 
         outputTokens: 2_000,
         cacheReadTokens: 100_000,
         cacheCreationTokens: 0,
+        reasoningTokens: 600,
         totalTokens: 112_000,
         estimateUsd: 0.08,
         hasUnknownPricing: false,

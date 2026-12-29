@@ -1,11 +1,11 @@
 /**
- * @file 聚合当前会话的累计 Token、费用估算并提供紧凑额度格式化。
- * @implementation 纯函数汇总 snapshot.runs 中的 Run.usage，优先采用 models.dev 校准费用并在缺失时回退至 SDK 估算，输出可供输入框右下角额度条与速览卡复用的稳定格式。
- * @updated 2026-12-29T00:44:00-08:00
+ * @file 聚合当前会话的累计 Token、思考 Token、费用估算并提供紧凑额度格式化。
+ * @implementation 纯函数汇总 snapshot.runs 中的 Run.usage，优先采用自定义配置或 models.dev 校准费用并在缺失时回退至 SDK 估算，输出可供输入框右下角额度条与速览卡复用的稳定格式。
+ * @updated 2026-12-29T00:54:00-08:00
  */
 import type { Run } from '@shared/types';
 
-export type SessionPricingSource = 'models-dev' | 'sdk' | 'mixed' | 'none';
+export type SessionPricingSource = 'config' | 'models-dev' | 'sdk' | 'mixed' | 'none';
 
 export interface SessionUsageSummary {
   runCount: number;
@@ -13,13 +13,14 @@ export interface SessionUsageSummary {
   outputTokens: number | null;
   cacheReadTokens: number | null;
   cacheCreationTokens: number | null;
+  reasoningTokens: number | null;
   totalTokens: number | null;
   estimateUsd: number | null;
   hasUnknownPricing: boolean;
   pricingSource: SessionPricingSource;
 }
 
-function addCount(current: number | null, value: number | null): number | null {
+function addCount(current: number | null, value: number | null | undefined): number | null {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return current;
   return (current ?? 0) + value;
 }
@@ -36,8 +37,10 @@ export function aggregateSessionUsage(
   let outputTokens: number | null = null;
   let cacheReadTokens: number | null = null;
   let cacheCreationTokens: number | null = null;
+  let reasoningTokens: number | null = null;
   let estimateUsd: number | null = null;
-  let calibratedCount = 0;
+  let configCount = 0;
+  let modelsDevCount = 0;
   let sdkFallbackCount = 0;
 
   for (const run of runs) {
@@ -48,8 +51,9 @@ export function aggregateSessionUsage(
       usage.outputTokens !== null ||
       usage.cacheReadTokens !== null ||
       usage.cacheCreationTokens !== null;
-    const calibratedCost =
-      usage.pricingBasis === 'models-dev' ? validUsd(usage.costEstimateUsd) : null;
+    const isCalibratedBasis =
+      usage.pricingBasis === 'config' || usage.pricingBasis === 'models-dev';
+    const calibratedCost = isCalibratedBasis ? validUsd(usage.costEstimateUsd) : null;
     const fallbackCost = calibratedCost === null ? validUsd(usage.sdkEstimateUsd) : null;
     const chosenCost = calibratedCost ?? fallbackCost;
     if (!hasCount && chosenCost === null) continue;
@@ -59,9 +63,11 @@ export function aggregateSessionUsage(
     outputTokens = addCount(outputTokens, usage.outputTokens);
     cacheReadTokens = addCount(cacheReadTokens, usage.cacheReadTokens);
     cacheCreationTokens = addCount(cacheCreationTokens, usage.cacheCreationTokens);
+    reasoningTokens = addCount(reasoningTokens, usage.reasoningTokens);
     if (calibratedCost !== null) {
       estimateUsd = (estimateUsd ?? 0) + calibratedCost;
-      calibratedCount += 1;
+      if (usage.pricingBasis === 'config') configCount += 1;
+      else modelsDevCount += 1;
     } else if (fallbackCost !== null) {
       estimateUsd = (estimateUsd ?? 0) + fallbackCost;
       sdkFallbackCount += 1;
@@ -78,14 +84,17 @@ export function aggregateSessionUsage(
   const totalTokens = hasAnyToken
     ? (inputTokens ?? 0) + (outputTokens ?? 0) + (cacheReadTokens ?? 0) + (cacheCreationTokens ?? 0)
     : null;
+  const calibratedCount = configCount + modelsDevCount;
   const pricingSource: SessionPricingSource =
     calibratedCount > 0 && sdkFallbackCount > 0
       ? 'mixed'
-      : calibratedCount > 0
-        ? 'models-dev'
-        : sdkFallbackCount > 0
-          ? 'sdk'
-          : 'none';
+      : configCount > 0 && modelsDevCount === 0
+        ? 'config'
+        : calibratedCount > 0
+          ? 'models-dev'
+          : sdkFallbackCount > 0
+            ? 'sdk'
+            : 'none';
 
   return {
     runCount,
@@ -93,6 +102,7 @@ export function aggregateSessionUsage(
     outputTokens,
     cacheReadTokens,
     cacheCreationTokens,
+    reasoningTokens,
     totalTokens,
     estimateUsd,
     hasUnknownPricing: sdkFallbackCount > 0,

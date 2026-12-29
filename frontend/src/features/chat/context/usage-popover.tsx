@@ -1,7 +1,7 @@
 /**
  * @file 展示输入框右下角对话额度条、Hover 2×2 速览卡、按需展开明细与一键压缩入口。
  * @implementation 平时单行呈现上下文占比/参考费用/缓存命中率，悬停 150ms 即出极简速览卡，点击锁定并支持展开分类明细或执行 `/compact`。
- * @updated 2026-12-29T00:44:00-08:00
+ * @updated 2026-12-29T00:54:00-08:00
  */
 import { ChevronRight } from 'lucide-react';
 import { Fragment, useCallback, useEffect, useId, useRef, useState, type MouseEvent } from 'react';
@@ -77,10 +77,12 @@ export function ContextUsagePopover({
   const compactMax = sample ? formatCompactTokens(sample.context.windowTokens) : null;
   const hit = sample ? cacheHitRatio(sample.context.requestUsage) : null;
   const cachePercentText = hit !== null ? formatQuotaPercent(hit) : null;
+  const isConfigCost = sessionUsage?.pricingSource === 'config';
   const isModelsDevCost = sessionUsage?.pricingSource === 'models-dev';
+  const isCalibratedCost = isConfigCost || isModelsDevCost;
   const costText =
     sessionUsage?.estimateUsd != null
-      ? formatEstimateUsd(sessionUsage.estimateUsd, { calibrated: isModelsDevCost })
+      ? formatEstimateUsd(sessionUsage.estimateUsd, { calibrated: isCalibratedCost })
       : null;
 
   const segments: { id: 'tokens' | 'cost' | 'cache'; text: string }[] = [];
@@ -143,6 +145,12 @@ export function ContextUsagePopover({
     sessionUsage?.inputTokens != null ? formatCompactTokens(sessionUsage.inputTokens) : null;
   const outputSummary =
     sessionUsage?.outputTokens != null ? formatCompactTokens(sessionUsage.outputTokens) : null;
+  const reasoningSub =
+    sessionUsage?.reasoningTokens != null && sessionUsage.reasoningTokens > 0
+      ? t('window.sessionReasoningSub', {
+          tokens: formatCompactTokens(sessionUsage.reasoningTokens),
+        })
+      : undefined;
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
@@ -245,11 +253,14 @@ export function ContextUsagePopover({
           <QuotaKpi
             label={t('window.sessionOutput')}
             value={outputSummary ?? t('window.unavailable')}
+            sub={reasoningSub}
           />
         </dl>
 
         {sessionUsage?.hasUnknownPricing ? (
           <p className="m-0 text-xs text-muted-foreground">{t('window.sessionCostNote')}</p>
+        ) : isConfigCost && costText ? (
+          <p className="m-0 text-xs text-muted-foreground">{t('window.sessionCostConfigNote')}</p>
         ) : isModelsDevCost && costText ? (
           <p className="m-0 text-xs text-muted-foreground">
             {t('window.sessionCostModelsDevNote')}
@@ -297,11 +308,12 @@ export function ContextUsagePopover({
   );
 }
 
-function QuotaKpi({ label, value }: { label: string; value: string }) {
+function QuotaKpi({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
     <div className="rounded-md bg-muted/60 px-2.5 py-1.5">
       <dt className="truncate text-xs text-muted-foreground">{label}</dt>
       <dd className="mt-0.5 text-sm font-semibold tabular-nums text-foreground">{value}</dd>
+      {sub ? <p className="m-0 mt-0.5 truncate text-[11px] text-muted-foreground">{sub}</p> : null}
     </div>
   );
 }
