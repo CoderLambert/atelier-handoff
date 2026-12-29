@@ -79,6 +79,7 @@ export function GitHistoryView({
   const lastHandledLatestSeq = useRef(latestCommitRequest?.seq ?? 0);
   const detailPane = useRef<HTMLDivElement>(null);
   const detailTrigger = useRef<HTMLElement>(null);
+  const [isDetailFullscreen, setIsDetailFullscreen] = useState(false);
 
   // 快捷操作菜单与弹窗状态
   const [contextMenu, setContextMenu] = useState<{
@@ -246,6 +247,7 @@ export function GitHistoryView({
     [visibleCommits],
   );
   const handleCloseDetail = () => {
+    setIsDetailFullscreen(false);
     selectCommit(undefined);
     setRequestedCommitOid(undefined);
     window.requestAnimationFrame(() => detailTrigger.current?.focus({ preventScroll: true }));
@@ -310,7 +312,11 @@ export function GitHistoryView({
   );
 
   return (
-    <div className="git-split git-history-split" data-reviewing={Boolean(commit)}>
+    <div
+      className="git-split git-history-split"
+      data-reviewing={Boolean(commit)}
+      data-detail-fullscreen={commit && isDetailFullscreen ? 'true' : undefined}
+    >
       {/* 1. 左侧分支栏 */}
       <GitBranchSidebar
         projectId={projectId}
@@ -391,6 +397,9 @@ export function GitHistoryView({
                   onOpenFile={onOpenFile}
                   commitOid={commit}
                   commitInfo={selection}
+                  isFullscreen={isDetailFullscreen}
+                  onToggleFullscreen={() => setIsDetailFullscreen((prev) => !prev)}
+                  onExitFullscreen={() => setIsDetailFullscreen(false)}
                   onClose={handleCloseDetail}
                   showToast={showToast}
                 />

@@ -1,21 +1,21 @@
 /**
  * @file 展示选中提交的差异详情、压缩文件树与审阅进度。
  * @implementation 采用双栏布局（左侧可折叠压缩文件树 + 右侧按需懒加载 Diff），支持单文件切换/全文件流式双阅读模式持久化、按提交隔离的已审进度及统一守卫下的键盘导航（/、[、J/K、V、Esc）。
- * @updated 2026-12-29T05:11:00-06:00
+ * @updated 2026-12-29T03:46:00-08:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Copy, FileDiff, X } from 'lucide-react';
+import { FileDiff } from 'lucide-react';
 import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 import { useGitCommitFiles } from '@/use-query/git/use-git-commit-files';
+import { useGitCommitReviews } from '@/use-query/git/use-git-commit-reviews';
 import type { GitCommit } from '@shared/git/git-workbench';
 import type { GitOpenFile } from '../open-file';
+import { CommitDetailHeader } from './commit-detail-header';
 import {
   readCommitDetailReadingMode,
-  toggleCommitFileViewed,
   writeCommitDetailReadingMode,
   type CommitDetailReadingMode,
-  type CommitViewedState,
 } from './commit-detail-preferences';
 import { CommitDetailToolbar } from './commit-detail-toolbar';
 import {
@@ -38,6 +38,9 @@ export interface GitCommitDetailPaneProps {
   onOpenFile: (file: GitOpenFile) => void;
   commitOid: string;
   commitInfo?: GitCommit;
+  isFullscreen?: boolean;
+  onToggleFullscreen?: () => void;
+  onExitFullscreen?: () => void;
   onClose: () => void;
   showToast?: (message: string, type?: 'success' | 'error', stderr?: string) => void;
 }
@@ -48,11 +51,15 @@ export function GitCommitDetailPane({
   onOpenFile,
   commitOid,
   commitInfo,
+  isFullscreen = false,
+  onToggleFullscreen,
+  onExitFullscreen,
   onClose,
   showToast,
 }: GitCommitDetailPaneProps) {
   const { t, locale } = useUiTranslation('git');
   const summaryQuery = useGitCommitFiles(projectId, commitOid);
+  const commitReviews = useGitCommitReviews(projectId, commitOid);
   const [selectedState, setSelectedState] = useState<{ oid: string; key: string | null }>({
     oid: commitOid,
     key: null,
@@ -61,10 +68,6 @@ export function GitCommitDetailPane({
     oid: string;
     map: Map<string, boolean>;
   }>({ oid: commitOid, map: new Map() });
-  const [viewedState, setViewedState] = useState<CommitViewedState>(() => ({
-    oid: commitOid,
-    viewed: new Set<string>(),
-  }));
   const [readingMode, setReadingMode] = useState<CommitDetailReadingMode>(() =>
     readCommitDetailReadingMode(),
   );
@@ -103,10 +106,17 @@ export function GitCommitDetailPane({
 
   const filterQuery = filterState.oid === commitOid ? filterState.query : '';
   const activeOverrides = collapseOverride.oid === commitOid ? collapseOverride.map : null;
-  const viewedKeys = useMemo(
-    () => (viewedState.oid === commitOid ? viewedState.viewed : new Set<string>()),
-    [commitOid, viewedState],
+  const indexedFiles = useMemo(
+    () => files.map((file, index) => ({ file, key: commitFileKey(file, index) })),
+    [files],
   );
+  const viewedKeys = useMemo(() => {
+    const next = new Set<string>();
+    for (const { file, key } of indexedFiles) {
+      if (file.path && commitReviews.viewedPaths.has(file.path)) next.add(key);
+    }
+    return next;
+  }, [commitReviews.viewedPaths, indexedFiles]);
 
   const treeModel = useMemo(
     () => buildCompactedCommitFileTree(files, filterQuery),
@@ -235,16 +245,25 @@ export function GitCommitDetailPane({
     [commitOid, isNarrow, readingMode, setKeyCollapsed],
   );
 
+  const keyToPath = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const { file, key } of indexedFiles) {
+      if (file.path) map.set(key, file.path);
+    }
+    return map;
+  }, [indexedFiles]);
+
   const handleToggleViewed = useCallback(
     (key: string) => {
-      const nextViewed = toggleCommitFileViewed(viewedState, commitOid, key);
-      const nowViewed = nextViewed.viewed.has(key);
-      setViewedState(nextViewed);
+      const filePath = keyToPath.get(key);
+      if (!filePath) return;
+      const nowViewed = !commitReviews.viewedPaths.has(filePath);
+      commitReviews.toggleFileViewed(filePath, nowViewed);
       if (nowViewed && readingMode === 'stream') {
         setKeyCollapsed(key, true);
       }
     },
-    [commitOid, readingMode, setKeyCollapsed, viewedState],
+    [commitReviews, keyToPath, readingMode, setKeyCollapsed],
   );
 
   const handleExpandAll = useCallback(() => {
@@ -276,17 +295,15 @@ export function GitCommitDetailPane({
     fileCount: files.length,
     orderedFiles,
     activeFileKey,
+    isFullscreen,
     onClose,
+    onExitFullscreen,
+    onToggleFullscreen,
     onOpenTree: handleOpenTree,
     onToggleTree: handleToggleTree,
     onSelectFile: handleSelectFile,
     onToggleViewed: handleToggleViewed,
   });
-
-  const indexedFiles = useMemo(
-    () => files.map((file, index) => ({ file, key: commitFileKey(file, index) })),
-    [files],
-  );
 
   const isFiltering = filterQuery.trim().length > 0;
   const isEmptyFilter = isFiltering && orderedFiles.length === 0;
@@ -325,66 +342,21 @@ export function GitCommitDetailPane({
   return (
     <div ref={paneRef} className="flex flex-col h-full min-h-0 bg-card overflow-hidden">
       {/* 1. 顶部提交主题与元信息轨 */}
-      <div className="git-commit-detail-header">
-        <div className="git-commit-detail-top-row">
-          <h2 className="git-commit-subject m-0" title={commitInfo?.subject ?? commitOid}>
-            {commitInfo?.subject ?? commitOid.slice(0, 10)}
-          </h2>
-
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            className="h-6 w-6 shrink-0 text-muted-foreground hover:text-foreground"
-            onClick={onClose}
-            aria-label={t('diff.closeDetail')}
-            title={t('diff.closeDetail')}
-          >
-            <X className="w-4 h-4" aria-hidden="true" />
-          </Button>
-        </div>
-
-        <div className="git-commit-detail-meta">
-          <div className="git-commit-meta-identity">
-            <button
-              type="button"
-              className="git-commit-detail-hash-btn"
-              onClick={handleCopyHash}
-              aria-label={t('diff.copyHash')}
-              title={`${t('diff.copyHash')} (${commitOid})`}
-            >
-              <code>{commitOid.slice(0, 10)}</code>
-              {copied ? (
-                <Check className="w-3 h-3 text-primary" aria-hidden="true" />
-              ) : (
-                <Copy className="w-3 h-3 text-muted-foreground" aria-hidden="true" />
-              )}
-            </button>
-
-            {commitInfo?.author && <span className="truncate">{commitInfo.author}</span>}
-            {formattedDate && (
-              <>
-                <span className="git-commit-meta-sep" aria-hidden="true">
-                  ·
-                </span>
-                <span className="whitespace-nowrap">{formattedDate}</span>
-              </>
-            )}
-          </div>
-
-          {Boolean(summaryQuery.data) && (
-            <div className="git-commit-meta-stats">
-              <span>{t('diff.filesCount', { count: files.length })}</span>
-              {totalAdded > 0 && (
-                <span className="git-diff-added font-mono">+{format.format(totalAdded)}</span>
-              )}
-              {totalRemoved > 0 && (
-                <span className="git-diff-removed font-mono">−{format.format(totalRemoved)}</span>
-              )}
-            </div>
-          )}
-        </div>
-      </div>
+      <CommitDetailHeader
+        commitOid={commitOid}
+        commitInfo={commitInfo}
+        formattedDate={formattedDate}
+        copied={copied}
+        onCopyHash={handleCopyHash}
+        hasSummary={Boolean(summaryQuery.data)}
+        fileCount={files.length}
+        totalAdded={totalAdded}
+        totalRemoved={totalRemoved}
+        formatNumber={(value) => format.format(value)}
+        isFullscreen={isFullscreen}
+        onToggleFullscreen={onToggleFullscreen}
+        onClose={onClose}
+      />
 
       {/* 2. 文件树开关、双阅读模式、已审进度与视图操作栏 */}
       {files.length > 0 && (
@@ -396,6 +368,8 @@ export function GitCommitDetailPane({
           onChangeReadingMode={handleChangeReadingMode}
           viewedCount={viewedCount}
           viewedPercent={viewedPercent}
+          onResetViewed={commitReviews.clearCommitViewed}
+          isResettingViewed={commitReviews.isClearing}
           hasTextDiff={displayedFiles.some(({ file }) => !file.binary)}
           split={split}
           onToggleSplit={() => setSplit(!split)}

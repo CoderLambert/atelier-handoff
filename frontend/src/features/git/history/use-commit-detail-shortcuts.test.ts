@@ -179,3 +179,28 @@ it('toggles viewed state with V only when an active file exists', () => {
   assert.equal(vEv.prevented, true);
   assert.deepEqual(withActive.toggledViewed, ['file-1']);
 });
+
+it('toggles fullscreen with F and exits fullscreen before closing on Escape', () => {
+  const { context, calls } = createContext({
+    isFullscreen: false,
+    onExitFullscreen: () => calls.push('exitFullscreen'),
+    onToggleFullscreen: () => calls.push('toggleFullscreen'),
+  });
+  const fEv = createEvent('f');
+  assert.equal(dispatchCommitDetailShortcut(fEv, context), 'toggleFullscreen');
+  assert.equal(fEv.prevented, true);
+
+  const upperF = createEvent('F');
+  assert.equal(dispatchCommitDetailShortcut(upperF, context), 'toggleFullscreen');
+  assert.equal(upperF.prevented, true);
+
+  const fullscreenCtx = createContext({
+    isFullscreen: true,
+    onExitFullscreen: () => calls.push('exitFullscreen'),
+  });
+  const escEv = createEvent('Escape');
+  assert.equal(dispatchCommitDetailShortcut(escEv, fullscreenCtx.context), 'exitFullscreen');
+  assert.equal(escEv.stopped, true);
+  assert.deepEqual(fullscreenCtx.calls, []);
+  assert.deepEqual(calls, ['toggleFullscreen', 'toggleFullscreen', 'exitFullscreen']);
+});

@@ -152,7 +152,7 @@ export function CommitFileTree({
           onKeyDown={handleFilterKeyDown}
           placeholder={t('diff.filterFilesPlaceholder')}
           aria-label={t('diff.filterFilesPlaceholder')}
-          className="git-commit-tree-filter-input"
+          className="git-commit-tree-filter-input pl-7 pr-7"
         />
         {filterQuery.length > 0 && (
           <Button
