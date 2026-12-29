@@ -1,7 +1,7 @@
 /**
  * @file 检查前端数据请求与查询层边界。
- * @implementation 复用共享只读 Babel AST 识别请求及查询调用，强制所有前端服务端读写收敛至 frontend/src/use-query/<领域>/use-*.ts，禁止向 api() 的内联 options.body 属性传入 JSON.stringify(...)，并隔离上报单文件语法错误。
- * @updated 2026-12-28T04:24:00-06:00
+ * @implementation 复用共享只读 Babel AST 识别请求及查询调用，强制所有前端服务端读写收敛至 frontend/src/use-query/<领域>/use-*.ts（排除测试文件与 frontend/src/test-helpers/ 测试辅助目录），禁止向 api() 的内联 options.body 属性传入 JSON.stringify(...)，并隔离上报单文件语法错误。
+ * @updated 2026-12-29T12:00:00+08:00
  */
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
@@ -268,7 +268,24 @@ export function runQueryBoundariesSelfTest(): void {
     'multiple api() calls in one use-query hook must fail',
   );
 
-  console.log(`Query boundaries self-test passed (${cases.length + 3} cases).`);
+  assert.equal(
+    isQueryBoundarySourceFile('frontend/src/test-helpers/browser-mount.ts', 'browser-mount.ts'),
+    false,
+    'frontend/src/test-helpers/ must be excluded from query boundary checks',
+  );
+  assert.equal(
+    isQueryBoundarySourceFile('frontend/src/features/demo.ts', 'demo.ts'),
+    true,
+    'frontend feature source files must remain checked',
+  );
+
+  console.log(`Query boundaries self-test passed (${cases.length + 5} cases).`);
+}
+
+function isQueryBoundarySourceFile(relPath: string, name: string): boolean {
+  if (!/\.tsx?$/.test(name) || /\.test\.tsx?$/.test(name)) return false;
+  if (relPath.startsWith('frontend/src/test-helpers/')) return false;
+  return true;
 }
 
 export async function runQueryBoundariesCheck(
@@ -278,10 +295,7 @@ export async function runQueryBoundariesCheck(
   const snapshot = snapshotOverride ?? createSourceSnapshot(repoRoot);
   const errors: string[] = [];
 
-  const sourceFiles = await snapshot.listFiles(
-    ['frontend/src'],
-    (_rel, name) => /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name),
-  );
+  const sourceFiles = await snapshot.listFiles(['frontend/src'], isQueryBoundarySourceFile);
 
   for (const entry of sourceFiles) {
     const file = entry.relPath.slice('frontend/src/'.length);
