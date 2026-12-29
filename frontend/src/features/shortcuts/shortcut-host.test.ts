@@ -195,9 +195,9 @@ const main = String.raw`
     await click('#settings-toggle');
     await until('settings load', () => read('Boolean(document.querySelector(".shortcut-settings"))'));
     assert.equal(await read('Boolean(document.querySelector("button[role=switch][aria-describedby*=single-key-leader]"))'), true);
-    assert.equal(await read('document.body.textContent.includes("Quick jump rail")'), true);
+    assert.equal(await read('document.body.textContent.includes("Quick jump Activity Rail (KeyTips)")'), true);
     await read('void window.fixtureLocale("zh-CN")');
-    assert.equal(await read('document.body.textContent.includes("导航栏快速跳转")'), true);
+    await until('zh-CN locale renders', () => read('document.body.textContent.includes("导航栏快速跳转")'));
 
     assert.deepEqual(errors, []);
     console.log('shortcut renderer interaction passed');
