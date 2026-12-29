@@ -29,7 +29,10 @@ export interface CommitDetailShortcutContext {
   readonly orderedFiles: readonly CommitFileTreeEntry[];
   readonly activeFileKey: string | null;
   readonly filterInput: EventTarget | null;
+  readonly isFullscreen?: boolean;
   readonly onClose: () => void;
+  readonly onExitFullscreen?: () => void;
+  readonly onToggleFullscreen?: () => void;
   readonly onFocusFilter: () => void;
   readonly onToggleTree: () => void;
   readonly onSelectFile: (entry: CommitFileTreeEntry) => void;
@@ -38,6 +41,8 @@ export interface CommitDetailShortcutContext {
 
 export type CommitDetailShortcutAction =
   | 'close'
+  | 'exitFullscreen'
+  | 'toggleFullscreen'
   | 'focusFilter'
   | 'toggleTree'
   | 'selectFile'
@@ -51,6 +56,10 @@ export function dispatchCommitDetailShortcut(
   if (event.key === 'Escape' && !event.defaultPrevented && !isImeComposingKeyEvent(event)) {
     if (event.target === context.filterInput) return 'none';
     event.stopPropagation();
+    if (context.isFullscreen && context.onExitFullscreen) {
+      context.onExitFullscreen();
+      return 'exitFullscreen';
+    }
     context.onClose();
     return 'close';
   }
@@ -73,6 +82,12 @@ export function dispatchCommitDetailShortcut(
   }
 
   const lowerKey = event.key.toLowerCase();
+  if (lowerKey === 'f' && context.onToggleFullscreen) {
+    event.preventDefault();
+    context.onToggleFullscreen();
+    return 'toggleFullscreen';
+  }
+
   if (lowerKey === 'j' || lowerKey === 'k') {
     const { orderedFiles, activeFileKey } = context;
     if (orderedFiles.length === 0) return 'none';
@@ -106,7 +121,10 @@ export interface UseCommitDetailShortcutsOptions {
   readonly fileCount: number;
   readonly orderedFiles: readonly CommitFileTreeEntry[];
   readonly activeFileKey: string | null;
+  readonly isFullscreen?: boolean;
   readonly onClose: () => void;
+  readonly onExitFullscreen?: () => void;
+  readonly onToggleFullscreen?: () => void;
   readonly onOpenTree: () => void;
   readonly onToggleTree: () => void;
   readonly onSelectFile: (entry: CommitFileTreeEntry) => void;
@@ -119,7 +137,10 @@ export function useCommitDetailShortcuts({
   fileCount,
   orderedFiles,
   activeFileKey,
+  isFullscreen,
   onClose,
+  onExitFullscreen,
+  onToggleFullscreen,
   onOpenTree,
   onToggleTree,
   onSelectFile,
@@ -135,7 +156,10 @@ export function useCommitDetailShortcuts({
         orderedFiles,
         activeFileKey,
         filterInput: filterInputRef.current,
+        isFullscreen,
         onClose,
+        onExitFullscreen,
+        onToggleFullscreen,
         onFocusFilter: () => {
           onOpenTree();
           window.requestAnimationFrame(() => {
@@ -153,9 +177,12 @@ export function useCommitDetailShortcuts({
     activeFileKey,
     fileCount,
     filterInputRef,
+    isFullscreen,
     onClose,
+    onExitFullscreen,
     onOpenTree,
     onSelectFile,
+    onToggleFullscreen,
     onToggleTree,
     onToggleViewed,
     orderedFiles,

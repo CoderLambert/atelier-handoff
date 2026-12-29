@@ -68,6 +68,16 @@
       display: none;
     }
   }
+  .git-split.git-history-split[data-detail-fullscreen='true'] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .git-split.git-history-split[data-detail-fullscreen='true'] > .git-branch-sidebar,
+  .git-split.git-history-split[data-detail-fullscreen='true'] .git-history-commits-pane,
+  .git-split.git-history-split[data-detail-fullscreen='true'] .git-commit-toolbar,
+  .git-split.git-history-split[data-detail-fullscreen='true'] .git-compact-branch-bar {
+    display: none;
+  }
   .git-commit-detail-header {
     padding: 12px 16px 10px;
     border-bottom: 1px solid var(--ui-border);

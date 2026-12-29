@@ -3,7 +3,7 @@
  * @implementation 从 GitCommitDetailPane 拆分出的单一职责工具栏组件，支持 roving tabIndex 方向键切换阅读模式。
  * @updated 2026-12-29T05:11:00-06:00
  */
-import { ChevronsDown, ChevronsUp, PanelLeft } from 'lucide-react';
+import { ChevronsDown, ChevronsUp, PanelLeft, RotateCcw } from 'lucide-react';
 import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 import { GitDiffLayoutButton } from '../diff';
@@ -17,6 +17,8 @@ export interface CommitDetailToolbarProps {
   onChangeReadingMode: (mode: CommitDetailReadingMode) => void;
   viewedCount: number;
   viewedPercent: number;
+  onResetViewed?: () => void;
+  isResettingViewed?: boolean;
   hasTextDiff: boolean;
   split: boolean;
   onToggleSplit: () => void;
@@ -34,6 +36,8 @@ export function CommitDetailToolbar({
   onChangeReadingMode,
   viewedCount,
   viewedPercent,
+  onResetViewed,
+  isResettingViewed = false,
   hasTextDiff,
   split,
   onToggleSplit,
@@ -110,6 +114,20 @@ export function CommitDetailToolbar({
             <span className="git-commit-viewed-fill" style={{ width: `${viewedPercent}%` }} />
           </span>
           <span>{t('diff.viewedProgress', { viewed: viewedCount, total: fileCount })}</span>
+          {viewedCount > 0 && onResetViewed && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              className="h-5 w-5 text-muted-foreground hover:text-foreground"
+              aria-label={t('diff.resetViewed')}
+              title={t('diff.resetViewed')}
+              disabled={isResettingViewed}
+              onClick={onResetViewed}
+            >
+              <RotateCcw className="w-3 h-3" aria-hidden="true" />
+            </Button>
+          )}
         </div>
       </div>
 

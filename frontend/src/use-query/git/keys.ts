@@ -28,6 +28,7 @@ export const gitKeys = {
     ] as const,
   commit: (id: string, oid?: string) => [...project(id), 'commit', oid] as const,
   commitFiles: (id: string, oid?: string) => [...project(id), 'commit-files', oid] as const,
+  commitReviews: (id: string, oid?: string) => [...project(id), 'commit-reviews', oid] as const,
   commitFileDiff: (id: string, oid?: string, path?: string, previousPath?: string) =>
     [...project(id), 'commit-file-diff', oid, path, previousPath ?? ''] as const,
   workingFileContent: (id: string, tree: string, source: string, path: string) =>

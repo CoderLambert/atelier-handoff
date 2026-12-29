@@ -40,7 +40,7 @@ async function withTempDir(work: (dir: string) => Promise<void>): Promise<void> 
 
 test('migration 0034 sets fresh DB schema version to 34 and applies idempotently', async () => {
   await withTempDir(async (dir) => {
-    assert.equal(LATEST_SCHEMA_VERSION, 34);
+    assert.ok(LATEST_SCHEMA_VERSION >= 34);
     const store = new Store(dir);
     try {
       const readVersion = () => {
@@ -49,7 +49,7 @@ test('migration 0034 sets fresh DB schema version to 34 and applies idempotently
           | undefined;
         return Number(row?.user_version ?? 0);
       };
-      assert.equal(readVersion(), 34);
+      assert.equal(readVersion(), LATEST_SCHEMA_VERSION);
 
       // Applying the SQL migration again must remain completely idempotent.
       applyAstRulePreferences(store.db.exec.bind(store.db));
