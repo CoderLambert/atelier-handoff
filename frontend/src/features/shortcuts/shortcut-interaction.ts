@@ -37,10 +37,7 @@ export function createShortcutKeyGuard() {
       return (
         !composing &&
         now >= compositionUntil &&
-        !input.isComposing &&
-        input.keyCode !== 229 &&
-        input.key !== 'Process' &&
-        input.key !== 'Dead' &&
+        !isImeComposingKeyEvent(input) &&
         !input.altGraph &&
         !input.repeat &&
         !input.defaultPrevented

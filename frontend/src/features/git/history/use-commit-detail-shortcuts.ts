@@ -1,0 +1,164 @@
+/**
+ * @file 封装提交详情面板的键盘导航快捷键分发与监听 hook。
+ * @implementation 导出纯函数 dispatchCommitDetailShortcut（便于无 DOM 单元测试）与 useCommitDetailShortcuts hook，统一复用 IME 与可编辑元素守卫，支持 /、 [、J/K、V、Esc。
+ * @updated 2026-12-29T05:10:00-06:00
+ */
+import { useEffect, type RefObject } from 'react';
+import { isImeComposingKeyEvent, shouldIgnoreLocalShortcut } from '@features/shortcuts';
+import type { CommitFileTreeEntry } from './commit-file-tree-model';
+
+export interface CommitDetailShortcutEvent {
+  readonly key: string;
+  readonly keyCode?: number;
+  readonly isComposing?: boolean;
+  readonly repeat?: boolean;
+  readonly defaultPrevented?: boolean;
+  readonly metaKey?: boolean;
+  readonly ctrlKey?: boolean;
+  readonly altKey?: boolean;
+  readonly target:
+    | EventTarget
+    | { readonly tagName?: string; readonly isContentEditable?: boolean }
+    | null;
+  preventDefault(): void;
+  stopPropagation(): void;
+}
+
+export interface CommitDetailShortcutContext {
+  readonly fileCount: number;
+  readonly orderedFiles: readonly CommitFileTreeEntry[];
+  readonly activeFileKey: string | null;
+  readonly filterInput: EventTarget | null;
+  readonly onClose: () => void;
+  readonly onFocusFilter: () => void;
+  readonly onToggleTree: () => void;
+  readonly onSelectFile: (entry: CommitFileTreeEntry) => void;
+  readonly onToggleViewed: (key: string) => void;
+}
+
+export type CommitDetailShortcutAction =
+  | 'close'
+  | 'focusFilter'
+  | 'toggleTree'
+  | 'selectFile'
+  | 'toggleViewed'
+  | 'none';
+
+export function dispatchCommitDetailShortcut(
+  event: CommitDetailShortcutEvent,
+  context: CommitDetailShortcutContext,
+): CommitDetailShortcutAction {
+  if (event.key === 'Escape' && !event.defaultPrevented && !isImeComposingKeyEvent(event)) {
+    if (event.target === context.filterInput) return 'none';
+    event.stopPropagation();
+    context.onClose();
+    return 'close';
+  }
+
+  if (shouldIgnoreLocalShortcut(event)) return 'none';
+  if (event.metaKey || event.ctrlKey || event.altKey) return 'none';
+
+  if (event.key === '/') {
+    if (context.fileCount === 0) return 'none';
+    event.preventDefault();
+    context.onFocusFilter();
+    return 'focusFilter';
+  }
+
+  if (event.key === '[') {
+    if (context.fileCount === 0) return 'none';
+    event.preventDefault();
+    context.onToggleTree();
+    return 'toggleTree';
+  }
+
+  const lowerKey = event.key.toLowerCase();
+  if (lowerKey === 'j' || lowerKey === 'k') {
+    const { orderedFiles, activeFileKey } = context;
+    if (orderedFiles.length === 0) return 'none';
+    event.preventDefault();
+    const currentIndex = orderedFiles.findIndex((item) => item.key === activeFileKey);
+    const delta = lowerKey === 'j' ? 1 : -1;
+    const nextIndex =
+      currentIndex < 0
+        ? delta === 1
+          ? 0
+          : orderedFiles.length - 1
+        : (currentIndex + delta + orderedFiles.length) % orderedFiles.length;
+    const nextEntry = orderedFiles[nextIndex];
+    if (!nextEntry) return 'none';
+    context.onSelectFile(nextEntry);
+    return 'selectFile';
+  }
+
+  if (lowerKey === 'v' && context.activeFileKey) {
+    event.preventDefault();
+    context.onToggleViewed(context.activeFileKey);
+    return 'toggleViewed';
+  }
+
+  return 'none';
+}
+
+export interface UseCommitDetailShortcutsOptions {
+  readonly paneRef: RefObject<HTMLDivElement | null>;
+  readonly filterInputRef: RefObject<HTMLInputElement | null>;
+  readonly fileCount: number;
+  readonly orderedFiles: readonly CommitFileTreeEntry[];
+  readonly activeFileKey: string | null;
+  readonly onClose: () => void;
+  readonly onOpenTree: () => void;
+  readonly onToggleTree: () => void;
+  readonly onSelectFile: (entry: CommitFileTreeEntry) => void;
+  readonly onToggleViewed: (key: string) => void;
+}
+
+export function useCommitDetailShortcuts({
+  paneRef,
+  filterInputRef,
+  fileCount,
+  orderedFiles,
+  activeFileKey,
+  onClose,
+  onOpenTree,
+  onToggleTree,
+  onSelectFile,
+  onToggleViewed,
+}: UseCommitDetailShortcutsOptions): void {
+  useEffect(() => {
+    const node = paneRef.current;
+    if (!node) return;
+    const target = node.closest<HTMLElement>('.git-history-detail-pane') ?? node;
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      dispatchCommitDetailShortcut(event, {
+        fileCount,
+        orderedFiles,
+        activeFileKey,
+        filterInput: filterInputRef.current,
+        onClose,
+        onFocusFilter: () => {
+          onOpenTree();
+          window.requestAnimationFrame(() => {
+            filterInputRef.current?.focus();
+          });
+        },
+        onToggleTree,
+        onSelectFile,
+        onToggleViewed,
+      });
+    };
+    target.addEventListener('keydown', onKeyDown);
+    return () => target.removeEventListener('keydown', onKeyDown);
+  }, [
+    activeFileKey,
+    fileCount,
+    filterInputRef,
+    onClose,
+    onOpenTree,
+    onSelectFile,
+    onToggleTree,
+    onToggleViewed,
+    orderedFiles,
+    paneRef,
+  ]);
+}

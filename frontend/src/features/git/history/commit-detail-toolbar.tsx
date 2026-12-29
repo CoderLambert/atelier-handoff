@@ -1,0 +1,148 @@
+/**
+ * @file 渲染提交详情工具栏（文件树开关、双阅读模式切换、已审进度与差异视图操作）。
+ * @implementation 从 GitCommitDetailPane 拆分出的单一职责工具栏组件，支持 roving tabIndex 方向键切换阅读模式。
+ * @updated 2026-12-29T05:11:00-06:00
+ */
+import { ChevronsDown, ChevronsUp, PanelLeft } from 'lucide-react';
+import { Button } from '@components/ui/button';
+import { useUiTranslation } from '@/i18n';
+import { GitDiffLayoutButton } from '../diff';
+import type { CommitDetailReadingMode } from './commit-detail-preferences';
+
+export interface CommitDetailToolbarProps {
+  fileCount: number;
+  showTree: boolean;
+  onToggleTree: () => void;
+  readingMode: CommitDetailReadingMode;
+  onChangeReadingMode: (mode: CommitDetailReadingMode) => void;
+  viewedCount: number;
+  viewedPercent: number;
+  hasTextDiff: boolean;
+  split: boolean;
+  onToggleSplit: () => void;
+  hasCollapsedFiles: boolean;
+  hasExpandedFiles: boolean;
+  onExpandAll: () => void;
+  onCollapseAll: () => void;
+}
+
+export function CommitDetailToolbar({
+  fileCount,
+  showTree,
+  onToggleTree,
+  readingMode,
+  onChangeReadingMode,
+  viewedCount,
+  viewedPercent,
+  hasTextDiff,
+  split,
+  onToggleSplit,
+  hasCollapsedFiles,
+  hasExpandedFiles,
+  onExpandAll,
+  onCollapseAll,
+}: CommitDetailToolbarProps) {
+  const { t } = useUiTranslation('git');
+
+  return (
+    <div className="git-commit-file-bar">
+      <div className="git-commit-detail-toolbar-left">
+        <Button
+          type="button"
+          variant={showTree ? 'secondary' : 'ghost'}
+          size="icon-xs"
+          aria-pressed={showTree}
+          aria-label={t('diff.toggleFileTree')}
+          title={t('diff.toggleFileTree')}
+          onClick={onToggleTree}
+        >
+          <PanelLeft className="w-3.5 h-3.5" aria-hidden="true" />
+        </Button>
+
+        {fileCount > 1 && (
+          <div
+            className="git-commit-detail-mode-group"
+            role="radiogroup"
+            aria-label={t('diff.readingModeLabel')}
+            onKeyDown={(event) => {
+              if (
+                event.key !== 'ArrowLeft' &&
+                event.key !== 'ArrowRight' &&
+                event.key !== 'ArrowUp' &&
+                event.key !== 'ArrowDown'
+              ) {
+                return;
+              }
+              event.preventDefault();
+              const nextMode: CommitDetailReadingMode =
+                readingMode === 'single' ? 'stream' : 'single';
+              onChangeReadingMode(nextMode);
+              const radios =
+                event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+              radios[nextMode === 'single' ? 0 : 1]?.focus();
+            }}
+          >
+            <button
+              type="button"
+              role="radio"
+              aria-checked={readingMode === 'single'}
+              tabIndex={readingMode === 'single' ? 0 : -1}
+              className="git-commit-detail-mode-btn"
+              onClick={() => onChangeReadingMode('single')}
+            >
+              {t('diff.readingModeSingle')}
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={readingMode === 'stream'}
+              tabIndex={readingMode === 'stream' ? 0 : -1}
+              className="git-commit-detail-mode-btn"
+              onClick={() => onChangeReadingMode('stream')}
+            >
+              {t('diff.readingModeStream')}
+            </button>
+          </div>
+        )}
+
+        <div className="git-commit-viewed-progress">
+          <span className="git-commit-viewed-track" aria-hidden="true">
+            <span className="git-commit-viewed-fill" style={{ width: `${viewedPercent}%` }} />
+          </span>
+          <span>{t('diff.viewedProgress', { viewed: viewedCount, total: fileCount })}</span>
+        </div>
+      </div>
+
+      <div className="git-file-actions ms-auto">
+        {hasTextDiff && <GitDiffLayoutButton split={split} onToggle={onToggleSplit} />}
+        {readingMode === 'stream' && fileCount > 1 && (
+          <>
+            {hasTextDiff && <span className="git-commit-toolbar-divider" aria-hidden="true" />}
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-label={t('diff.expandAll')}
+              title={t('diff.expandAll')}
+              disabled={!hasCollapsedFiles}
+              onClick={onExpandAll}
+            >
+              <ChevronsDown aria-hidden="true" />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-label={t('diff.collapseAll')}
+              title={t('diff.collapseAll')}
+              disabled={!hasExpandedFiles}
+              onClick={onCollapseAll}
+            >
+              <ChevronsUp aria-hidden="true" />
+            </Button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
