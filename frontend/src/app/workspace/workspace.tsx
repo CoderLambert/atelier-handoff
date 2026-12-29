@@ -24,6 +24,7 @@ import { useWorkspaceLayoutSync } from './use-layout-sync';
 import { useWorkspaceNavigation } from './use-navigation';
 import { usePluginFallbackGuard } from './use-plugin-fallback-guard';
 import { useWorkspaceShortcuts } from './use-shortcuts';
+import { useLeaderNavigation } from './use-leader-navigation';
 import { useSoftCollapse } from './use-soft-collapse';
 import { WorkspaceAreaShell } from './activity-rail';
 import { WorkspaceOverlays } from './overlays';
@@ -282,6 +283,26 @@ export default function Workspace() {
     toggleExternalPlugin: panel.toggleExternalPlugin,
   });
 
+  const leaderNav = useLeaderNavigation({
+    railGroups: workbenchPlugins.railGroups,
+    activeView: view,
+    pathname,
+    hasSessionContext: Boolean(
+      sessionId || ready.data?.workspaceLastSession || ready.data?.sessions[0]?.id,
+    ),
+    fullWindow: panel.fullWindow,
+    shortcutCommands,
+    collapseRight: panel.collapseRight,
+    onSelectView: nav.openView,
+    onToggleRightPanel: handleToggleRailRightPanel,
+    onOpenSearch: () => setSwitcherOpen(true),
+    onOpenSettings: () => nav.openView('settings'),
+    onNewSession: () => {
+      const targetId = project?.id ?? ready.data?.projects[0]?.id;
+      if (targetId) void nav.openDraft(targetId);
+    },
+  });
+
   useWorkbenchPluginBridge({
     sessionId,
     activeProjectId,
@@ -380,6 +401,11 @@ export default function Workspace() {
           <ShortcutHost
             commands={shortcutCommands}
             contextKey={`${pathname}:${project?.id ?? ''}:${gitBoard?.instance.instanceId ?? schedulePanel?.instance.instanceId ?? panel.planPanel?.instance.instanceId ?? panel.externalPluginPanel?.instanceId ?? routePanel ?? ''}:${panel.rightCollapsed}`}
+            railKeyTips={leaderNav.railKeyTips}
+            leaderWindowActions={leaderNav.leaderWindowActions}
+            leaderSessionActions={leaderNav.leaderSessionActions}
+            onFocusComposer={canFocusComposer ? () => void focusComposer() : undefined}
+            onOpenGlobalSearch={() => setSwitcherOpen(true)}
           />
           <WorkspacePanels
             layout={layout}

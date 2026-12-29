@@ -62,6 +62,7 @@ export interface ActivityRailPluginEntry {
   readonly surfaceId?: string;
   readonly surfaceTitle?: string;
   readonly badgeKind?: 'tickets-attention';
+  readonly quickKey?: string;
   readonly availability: PluginAvailability;
   readonly missingCapability?: PluginCapability;
 }

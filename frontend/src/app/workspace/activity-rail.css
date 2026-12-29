@@ -220,3 +220,50 @@
     transition: none;
   }
 }
+
+.activity-rail-keytip {
+  position: absolute;
+  bottom: -2px;
+  right: -2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 3px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-sm, 4px);
+  background: var(--ui-background);
+  color: var(--ui-foreground);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(0.92);
+  transition:
+    opacity var(--motion-fast) var(--ease-standard),
+    background-color var(--motion-fast) var(--ease-standard),
+    color var(--motion-fast) var(--ease-standard),
+    border-color var(--motion-fast) var(--ease-standard);
+}
+
+html[data-leader-mode='root'] .activity-rail-btn:not(:disabled) .activity-rail-keytip {
+  opacity: 0.45;
+  transform: scale(1);
+}
+
+html[data-leader-mode='go'] .activity-rail-btn:not(:disabled) .activity-rail-keytip {
+  opacity: 1;
+  transform: scale(1);
+  background: var(--ui-primary);
+  border-color: var(--ui-primary);
+  color: var(--ui-primary-foreground);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .activity-rail-keytip {
+    transition: none;
+  }
+}

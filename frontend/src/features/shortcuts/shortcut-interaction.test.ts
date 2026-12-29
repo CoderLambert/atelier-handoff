@@ -170,3 +170,166 @@ test('shouldIgnoreLocalShortcut ignores composing, defaultPrevented, and editabl
     );
   }
 });
+
+test('resolveShortcutFocusZone classifies workspace, interactive-control, input, and editor-or-terminal', async () => {
+  const { resolveShortcutFocusZone } = await import('./shortcut-interaction.js');
+  assert.equal(resolveShortcutFocusZone(null), 'workspace');
+  assert.equal(
+    resolveShortcutFocusZone({ tagName: 'DIV', isContentEditable: false, closest: () => null }),
+    'workspace',
+  );
+  assert.equal(
+    resolveShortcutFocusZone({
+      tagName: 'BUTTON',
+      isContentEditable: false,
+      closest: (selector) => (selector.includes('button') ? {} : null),
+    }),
+    'interactive-control',
+  );
+  assert.equal(
+    resolveShortcutFocusZone({
+      tagName: 'INPUT',
+      isContentEditable: false,
+      closest: (selector) => (selector.includes('input') ? {} : null),
+    }),
+    'input',
+  );
+  assert.equal(
+    resolveShortcutFocusZone({
+      tagName: 'TEXTAREA',
+      isContentEditable: false,
+      closest: (selector) => (selector.includes('.monaco-editor') ? {} : null),
+    }),
+    'editor-or-terminal',
+  );
+});
+
+test('canTriggerSingleKeyLeader enforces focus zone, modifiers, IME, and preference toggle', async () => {
+  const { canTriggerSingleKeyLeader } = await import('./shortcut-interaction.js');
+  const workspaceTarget = { tagName: 'BODY', isContentEditable: false, closest: () => null };
+  const buttonTarget = {
+    tagName: 'BUTTON',
+    isContentEditable: false,
+    closest: (selector: string) => (selector.includes('button') ? {} : null),
+  };
+  const inputTarget = {
+    tagName: 'TEXTAREA',
+    isContentEditable: false,
+    closest: (selector: string) => (selector.includes('textarea') ? {} : null),
+  };
+  const baseEvent = {
+    key: ' ',
+    ctrlKey: false,
+    metaKey: false,
+    altKey: false,
+    isComposing: false,
+    keyCode: 32,
+    altGraph: false,
+    repeat: false,
+    defaultPrevented: false,
+  };
+
+  assert.equal(
+    canTriggerSingleKeyLeader(baseEvent, workspaceTarget, {
+      enabled: true,
+      singleKeyLeaderEnabled: true,
+    }),
+    ' ',
+  );
+  assert.equal(
+    canTriggerSingleKeyLeader(baseEvent, buttonTarget, {
+      enabled: true,
+      singleKeyLeaderEnabled: true,
+    }),
+    undefined,
+  );
+  assert.equal(
+    canTriggerSingleKeyLeader({ ...baseEvent, key: 'g', keyCode: 71 }, buttonTarget, {
+      enabled: true,
+      singleKeyLeaderEnabled: true,
+    }),
+    'g',
+  );
+  assert.equal(
+    canTriggerSingleKeyLeader({ ...baseEvent, key: 'i', keyCode: 73 }, buttonTarget, {
+      enabled: true,
+      singleKeyLeaderEnabled: true,
+    }),
+    'i',
+  );
+  assert.equal(
+    canTriggerSingleKeyLeader({ ...baseEvent, key: '/', keyCode: 191 }, buttonTarget, {
+      enabled: true,
+      singleKeyLeaderEnabled: true,
+    }),
+    '/',
+  );
+  assert.equal(
+    canTriggerSingleKeyLeader({ ...baseEvent, key: 'g', keyCode: 71 }, inputTarget, {
+      enabled: true,
+      singleKeyLeaderEnabled: true,
+    }),
+    undefined,
+  );
+  assert.equal(
+    canTriggerSingleKeyLeader(baseEvent, workspaceTarget, {
+      enabled: true,
+      singleKeyLeaderEnabled: false,
+    }),
+    undefined,
+  );
+  assert.equal(
+    canTriggerSingleKeyLeader({ ...baseEvent, ctrlKey: true }, workspaceTarget, {
+      enabled: true,
+      singleKeyLeaderEnabled: true,
+    }),
+    undefined,
+  );
+  assert.equal(
+    canTriggerSingleKeyLeader({ ...baseEvent, isComposing: true }, workspaceTarget, {
+      enabled: true,
+      singleKeyLeaderEnabled: true,
+    }),
+    undefined,
+  );
+});
+
+test('shouldAutoCancelLeaderForSystemModifier detects non-modifier chords with Ctrl/Meta/Alt', async () => {
+  const { shouldAutoCancelLeaderForSystemModifier } = await import('./shortcut-interaction.js');
+  assert.equal(
+    shouldAutoCancelLeaderForSystemModifier({
+      ctrlKey: true,
+      metaKey: false,
+      altKey: false,
+      key: 'c',
+    }),
+    true,
+  );
+  assert.equal(
+    shouldAutoCancelLeaderForSystemModifier({
+      ctrlKey: false,
+      metaKey: true,
+      altKey: false,
+      key: 'k',
+    }),
+    true,
+  );
+  assert.equal(
+    shouldAutoCancelLeaderForSystemModifier({
+      ctrlKey: false,
+      metaKey: false,
+      altKey: true,
+      key: 'Alt',
+    }),
+    false,
+  );
+  assert.equal(
+    shouldAutoCancelLeaderForSystemModifier({
+      ctrlKey: false,
+      metaKey: false,
+      altKey: false,
+      key: 'g',
+    }),
+    false,
+  );
+});

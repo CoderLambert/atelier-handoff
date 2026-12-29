@@ -33,6 +33,7 @@ import {
   type ResolvedWorkbenchPlugin,
 } from '../plugins';
 import { subscribeWorkspaceCommand } from '@/utils/workspace-commands';
+import { RAIL_KEYTIP_FOOTER_KEYS, resolveRailKeyTips } from '@features/shortcuts';
 import type { View } from '../store';
 import './activity-rail.css';
 
@@ -115,6 +116,42 @@ export function ActivityRail({
     return () => observer.disconnect();
   }, [railGroups, syncOverflow]);
 
+  const railKeyTipById = useMemo(() => {
+    const allEntries = [...railGroups.workspace, ...railGroups.tools, ...railGroups.manage];
+    return resolveRailKeyTips([
+      ...allEntries.map((entry) => {
+        const isBuiltin = entry.pluginId.startsWith('atelier.');
+        const isRightPanel = entry.kind === 'right-panel' && Boolean(entry.panelId);
+        const disabled =
+          isRightPanel &&
+          (entry.availability === 'unavailable' ||
+            (entry.panelScope === 'session' && !hasSessionContext) ||
+            !onToggleToolPanel);
+        return {
+          id: entry.pluginId,
+          label: entry.labelKey
+            ? translateUiMessage(entry.labelKey)
+            : (entry.label ?? entry.pluginId),
+          source: isBuiltin ? ('builtin' as const) : ('external' as const),
+          quickKey: entry.quickKey,
+          disabled,
+        };
+      }),
+      {
+        id: 'footer.search',
+        label: nav('sidebar.search'),
+        source: 'footer' as const,
+        quickKey: RAIL_KEYTIP_FOOTER_KEYS.search,
+      },
+      {
+        id: 'footer.settings',
+        label: nav('sidebar.settings'),
+        source: 'footer' as const,
+        quickKey: RAIL_KEYTIP_FOOTER_KEYS.settings,
+      },
+    ]).byId;
+  }, [hasSessionContext, nav, onToggleToolPanel, railGroups]);
+
   const renderEntry = (entry: ActivityRailPluginEntry) => {
     const Icon = entry.Icon;
     const baseLabel = entry.labelKey
@@ -122,6 +159,7 @@ export function ActivityRail({
       : (entry.label ?? entry.pluginId);
     const isTickets = entry.badgeKind === 'tickets-attention';
     const ariaLabel = isTickets && attentionLabel ? `${baseLabel}（${attentionLabel}）` : baseLabel;
+    const keyTip = railKeyTipById.get(entry.pluginId)?.key;
 
     if (entry.kind === 'plugin-surface' && entry.surfaceId) {
       const surfaceId = entry.surfaceId;
@@ -138,6 +176,7 @@ export function ActivityRail({
           key={entry.pluginId}
           type="button"
           data-plugin-id={entry.pluginId}
+          data-rail-id={entry.pluginId}
           data-rail-kind="plugin-surface"
           className={cn('activity-rail-btn', isSurfaceOpen && 'is-panel-open')}
           aria-label={ariaLabel}
@@ -161,6 +200,11 @@ export function ActivityRail({
           }}
         >
           <Icon size={18} strokeWidth={1.9} aria-hidden="true" />
+          {keyTip ? (
+            <kbd className="activity-rail-keytip" aria-hidden="true">
+              {keyTip}
+            </kbd>
+          ) : null}
         </button>
       );
     }
@@ -186,6 +230,7 @@ export function ActivityRail({
           ref={(el) => onToolButtonRef?.(panelId, el)}
           type="button"
           data-plugin-id={entry.pluginId}
+          data-rail-id={entry.pluginId}
           data-rail-kind="right-panel"
           className={cn('activity-rail-btn', isPanelOpen && 'is-panel-open')}
           aria-label={ariaLabel}
@@ -197,6 +242,11 @@ export function ActivityRail({
           }}
         >
           <Icon size={18} strokeWidth={1.9} aria-hidden="true" />
+          {!disabled && keyTip ? (
+            <kbd className="activity-rail-keytip" aria-hidden="true">
+              {keyTip}
+            </kbd>
+          ) : null}
         </button>
       );
     }
@@ -210,6 +260,7 @@ export function ActivityRail({
         key={entry.pluginId}
         type="button"
         data-plugin-id={entry.pluginId}
+        data-rail-id={entry.pluginId}
         data-rail-kind="main-view"
         className={cn('activity-rail-btn', isActive && 'is-active')}
         aria-label={ariaLabel}
@@ -236,6 +287,11 @@ export function ActivityRail({
           <span className="activity-rail-badge" aria-hidden="true">
             {needsAttentionCount > 99 ? '99+' : needsAttentionCount}
           </span>
+        ) : null}
+        {keyTip ? (
+          <kbd className="activity-rail-keytip" aria-hidden="true">
+            {keyTip}
+          </kbd>
         ) : null}
       </button>
     );
@@ -299,15 +355,20 @@ export function ActivityRail({
       <div className="activity-rail-footer">
         <button
           type="button"
+          data-rail-id="footer.search"
           className="activity-rail-btn"
           aria-label={nav('sidebar.search')}
           title={nav('sidebar.search')}
           onClick={onOpenSearch}
         >
           <Search size={18} strokeWidth={1.9} aria-hidden="true" />
+          <kbd className="activity-rail-keytip" aria-hidden="true">
+            {RAIL_KEYTIP_FOOTER_KEYS.search}
+          </kbd>
         </button>
         <button
           type="button"
+          data-rail-id="footer.settings"
           className={cn('activity-rail-btn', activeNav === 'settings' && 'is-active')}
           aria-label={nav('sidebar.settings')}
           aria-current={activeNav === 'settings' ? 'page' : undefined}
@@ -315,6 +376,9 @@ export function ActivityRail({
           onClick={onOpenSettings}
         >
           <Settings size={18} strokeWidth={1.9} aria-hidden="true" />
+          <kbd className="activity-rail-keytip" aria-hidden="true">
+            {RAIL_KEYTIP_FOOTER_KEYS.settings}
+          </kbd>
         </button>
       </div>
     </aside>

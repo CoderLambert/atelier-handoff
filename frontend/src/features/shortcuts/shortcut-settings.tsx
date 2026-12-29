@@ -232,6 +232,24 @@ export function ShortcutSettings() {
 
             <div className="settings-field-row">
               <div className="settings-field-copy">
+                <label htmlFor={`${formId}-single-key-leader`}>{t('singleKeyLeaderEnabled')}</label>
+                <p id={`${formId}-single-key-leader-desc`}>
+                  {t('singleKeyLeaderEnabledDescription')}
+                </p>
+              </div>
+              <Switch
+                id={`${formId}-single-key-leader`}
+                checked={value.singleKeyLeaderEnabled ?? true}
+                aria-describedby={`${formId}-single-key-leader-desc`}
+                disabled={update.isPending}
+                onCheckedChange={(singleKeyLeaderEnabled) =>
+                  edit({ ...value, singleKeyLeaderEnabled })
+                }
+              />
+            </div>
+
+            <div className="settings-field-row">
+              <div className="settings-field-copy">
                 <span id={`${formId}-keymap-mode-label`}>{t('editorKeymapModeLabel')}</span>
                 <p id={`${formId}-keymap-mode-desc`}>{t('editorKeymapModeDescription')}</p>
               </div>
@@ -401,7 +419,7 @@ export function ShortcutSettings() {
                               ) : null}
                             </td>
                             <td>
-                              {id !== 'shortcuts.navigator' ? (
+                              {id !== 'shortcuts.navigator' && id !== 'rail.quickJump' ? (
                                 <Input
                                   className="field shortcut-nav-input"
                                   type="text"

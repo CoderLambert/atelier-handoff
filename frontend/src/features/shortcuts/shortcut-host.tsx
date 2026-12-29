@@ -1,36 +1,30 @@
 /**
- * @file 提供不依赖工作台业务的快捷命令分发与导航浮层。
- * @implementation 精确消费可用命令，在模态和输入法边界暂停并支持统一快捷浮层按键开合切换；同步受限原生命令注册，并在弹层退出后交接业务焦点。
- * @updated 2026-12-23T04:05:00-08:00
+ * @file 提供工作台快捷命令分发、统一 Vim Leader 状态机与 which-key / Rail KeyTips 导航层。
+ * @implementation 支持全局热键与单键 Leader（Space/g/i/斜杠）四区焦点隔离、Composer Esc 退焦、系统修饰键自动取消，并同步桌面端受限原生命令注册。
+ * @updated 2026-12-29T05:58:00-08:00
  */
 import { resolveDesktopShortcutsBridge } from '@/desktop-rpc/shortcuts';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  formatShortcutBinding,
-  getNavigationKey,
   getShortcutBinding,
   matchShortcut,
   resolveShortcutBindings,
   shortcutInputFromKeyboardEvent,
   type ShortcutPlatform,
 } from '@shared/shortcuts';
-import { Button } from '@components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@components/ui/dialog';
 import { useUiTranslation } from '@/i18n';
 import { useShortcutPreferences } from '@/use-query/settings/use-shortcut-preferences';
 import { useShortcutCommandLabels, type ShortcutCommand } from './commands';
+import { getRailKeyTipByKey, type RailKeyTipMap } from './rail-keytips';
+import { RailKeytipLayer } from './rail-keytip-layer';
 import {
+  canTriggerSingleKeyLeader,
   createShortcutKeyGuard,
-  navigationCommand,
-  nextAvailableCommand,
+  isImeComposingKeyEvent,
+  shouldAutoCancelLeaderForSystemModifier,
 } from './shortcut-interaction';
 import { setRuntimeShortcutPreferences } from './shortcut-preferences-runtime';
+import { WhichKeyBar, type LeaderMenuState, type WhichKeyItem } from './which-key-bar';
 import './shortcuts.css';
 
 export function shortcutPlatform(): ShortcutPlatform {
@@ -51,18 +45,39 @@ function scopeBlocked(allowNavigator = false, allowQuickActions = false): boolea
   );
 }
 
+function isComposerTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  return Boolean(
+    target.closest(
+      '[data-composer-input], .composer-input, .composer textarea, .chat-composer textarea',
+    ),
+  );
+}
+
 function consume(event: KeyboardEvent) {
   event.preventDefault();
   event.stopImmediatePropagation();
 }
 
+export interface ShortcutHostProps {
+  commands: ShortcutCommand[];
+  contextKey?: string;
+  railKeyTips?: RailKeyTipMap;
+  leaderWindowActions?: readonly WhichKeyItem[];
+  leaderSessionActions?: readonly WhichKeyItem[];
+  onFocusComposer?: () => void;
+  onOpenGlobalSearch?: () => void;
+}
+
 export function ShortcutHost({
   commands,
   contextKey = '',
-}: {
-  commands: ShortcutCommand[];
-  contextKey?: string;
-}) {
+  railKeyTips,
+  leaderWindowActions = [],
+  leaderSessionActions = [],
+  onFocusComposer,
+  onOpenGlobalSearch,
+}: ShortcutHostProps) {
   const { t } = useUiTranslation('shortcuts');
   const labels = useShortcutCommandLabels();
   const preferences = useShortcutPreferences();
@@ -71,71 +86,190 @@ export function ShortcutHost({
       setRuntimeShortcutPreferences(preferences.data);
     }
   }, [preferences.data]);
-  const [open, setOpen] = useState(false);
-  const [selected, setSelected] = useState<string>();
-  const [nativeFailed, setNativeFailed] = useState(false);
+
+  const [leaderMode, setLeaderMode] = useState<LeaderMenuState>('closed');
+  const open = leaderMode !== 'closed';
   const guard = useRef(createShortcutKeyGuard());
   const origin = useRef<HTMLElement | null>(null);
-  const pending = useRef<{ id: string; context: string } | null>(null);
-  const buttons = useRef(new Map<string, HTMLButtonElement>());
+  const pending = useRef<{ run: () => void; context: string } | null>(null);
   const platform = shortcutPlatform();
-  const entries = commands.filter((command) => command.id !== 'shortcuts.navigator');
 
-  function openNavigator() {
-    if (open) {
-      setOpen(false);
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (leaderMode === 'closed') {
+      document.documentElement.removeAttribute('data-leader-mode');
+    } else {
+      document.documentElement.setAttribute('data-leader-mode', leaderMode);
+    }
+    return () => {
+      document.documentElement.removeAttribute('data-leader-mode');
+    };
+  }, [leaderMode]);
+
+  function restoreOriginFocus() {
+    if (origin.current?.isConnected) {
+      origin.current.focus({ preventScroll: true });
+    }
+    origin.current = null;
+  }
+
+  function closeLeader(restoreFocus = true) {
+    setLeaderMode('closed');
+    if (restoreFocus) {
+      requestAnimationFrame(() => restoreOriginFocus());
+    }
+  }
+
+  function runAfterClose(action: () => void) {
+    pending.current = { run: action, context: latest.current.contextKey };
+    setLeaderMode('closed');
+  }
+
+  function toggleGoOverlay() {
+    if (latest.current.leaderMode !== 'closed') {
+      closeLeader(true);
       return;
     }
     origin.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     pending.current = null;
-    setSelected(entries.find((entry) => entry.available)?.id);
-    setOpen(true);
+    setLeaderMode('go');
   }
+
+  function openRootOverlay() {
+    origin.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    pending.current = null;
+    setLeaderMode('root');
+  }
+
+  const entries = commands.filter(
+    (command) => command.id !== 'shortcuts.navigator' && command.id !== 'rail.quickJump',
+  );
 
   const allCommands: ShortcutCommand[] = [
     {
       id: 'shortcuts.navigator',
       ...labels['shortcuts.navigator'],
       available: true,
-      run: openNavigator,
+      run: toggleGoOverlay,
+    },
+    {
+      id: 'rail.quickJump',
+      ...labels['rail.quickJump'],
+      available: true,
+      run: toggleGoOverlay,
     },
     ...entries,
   ];
+
+  const rootItems = useMemo<WhichKeyItem[]>(
+    () => [
+      { key: 'g', label: t('whichKeyGroupGo'), isGroup: true, onSelect: () => setLeaderMode('go') },
+      {
+        key: 'w',
+        label: t('whichKeyGroupWindow'),
+        isGroup: true,
+        onSelect: () => setLeaderMode('window'),
+      },
+      {
+        key: 's',
+        label: t('whichKeyGroupSession'),
+        isGroup: true,
+        onSelect: () => setLeaderMode('session'),
+      },
+      {
+        key: 'i',
+        label: t('whichKeyFocusComposer'),
+        disabled: !onFocusComposer,
+        onSelect: () => {
+          if (onFocusComposer) runAfterClose(onFocusComposer);
+        },
+      },
+    ],
+    [onFocusComposer, t],
+  );
+
+  const goItems = useMemo<WhichKeyItem[]>(() => {
+    if (!railKeyTips) return [];
+    return railKeyTips.ordered.map((tip) => ({
+      key: tip.key,
+      label: tip.label,
+      disabled: !tip.run,
+      onSelect: () => {
+        if (tip.run) runAfterClose(tip.run);
+      },
+    }));
+  }, [railKeyTips]);
+
+  const activeItems: readonly WhichKeyItem[] =
+    leaderMode === 'root'
+      ? rootItems
+      : leaderMode === 'go'
+        ? goItems
+        : leaderMode === 'window'
+          ? leaderWindowActions
+          : leaderMode === 'session'
+            ? leaderSessionActions
+            : [];
+
   const latest = useRef({
     commands: allCommands,
     entries,
     preferences: preferences.data,
+    leaderMode,
     open,
-    selected,
     contextKey,
+    railKeyTips,
+    leaderWindowActions,
+    leaderSessionActions,
+    onFocusComposer,
+    onOpenGlobalSearch,
   });
   useLayoutEffect(() => {
     latest.current = {
       commands: allCommands,
       entries,
       preferences: preferences.data,
+      leaderMode,
       open,
-      selected,
       contextKey,
+      railKeyTips,
+      leaderWindowActions,
+      leaderSessionActions,
+      onFocusComposer,
+      onOpenGlobalSearch,
     };
   });
 
-  function execute(id: string) {
+  function executeCommand(id: string) {
     const state = latest.current;
     const command = state.commands.find((entry) => entry.id === id && entry.available);
     if (!command || !state.preferences?.enabled) return;
-    if (state.open && id !== 'shortcuts.navigator') {
-      pending.current = { id, context: state.contextKey };
-      setOpen(false);
-    } else command.run();
+    if (state.open && id !== 'shortcuts.navigator' && id !== 'rail.quickJump') {
+      runAfterClose(command.run);
+    } else {
+      command.run();
+    }
   }
-  const executeRef = useRef(execute);
+  const executeRef = useRef(executeCommand);
   useLayoutEffect(() => {
-    executeRef.current = execute;
+    executeRef.current = executeCommand;
   });
 
+  // Drain deferred action after closing Leader overlay so focus & route changes settle cleanly.
   useEffect(() => {
-    if (!preferences.data?.enabled) setOpen(false);
+    if (leaderMode !== 'closed') return;
+    const action = pending.current;
+    if (!action) return;
+    pending.current = null;
+    requestAnimationFrame(() => {
+      const state = latest.current;
+      if (action.context !== state.contextKey || !state.preferences?.enabled) return;
+      action.run();
+    });
+  }, [leaderMode]);
+
+  useEffect(() => {
+    if (!preferences.data?.enabled) setLeaderMode('closed');
   }, [preferences.data?.enabled]);
 
   useEffect(() => {
@@ -148,6 +282,8 @@ export function ShortcutHost({
       }
       const state = latest.current;
       if (!keyGuard.accepts(input, performance.now()) || !state.preferences?.enabled) return;
+
+      // Let switcher / quick-actions own their own Esc/Enter.
       if (
         (input.key === 'Escape' || input.key === 'Enter') &&
         !input.ctrlKey &&
@@ -159,12 +295,14 @@ export function ShortcutHost({
           '[data-shortcut-surface="switcher"], [data-shortcut-surface="quick-actions"]',
         )
       ) {
-        // The switcher owns the first key. Keep its held repeats from reaching the new focus.
         keyGuard.consume(input.code);
         return;
       }
+
       const blockedAll = scopeBlocked(state.open, false);
       if (blockedAll && scopeBlocked(state.open, true)) return;
+
+      // Direct modified shortcuts (including rail.quickJump & shortcuts.navigator).
       const activePreferences = state.preferences;
       const direct = state.commands.find((command) => {
         if (blockedAll && command.id !== 'quickActions.open') return false;
@@ -177,44 +315,115 @@ export function ShortcutHost({
         executeRef.current(direct.id);
         return;
       }
-      if (!state.open) return;
-      if (!input.ctrlKey && !input.metaKey && !input.altKey && !input.shiftKey) {
+
+      // Composer Esc -> blur back to workspace when no dialog/menu/listbox is open.
+      if (
+        !state.open &&
+        !blockedAll &&
+        input.key === 'Escape' &&
+        !input.ctrlKey &&
+        !input.metaKey &&
+        !input.altKey &&
+        !input.shiftKey &&
+        !isImeComposingKeyEvent(input) &&
+        isComposerTarget(event.target) &&
+        event.target instanceof HTMLElement
+      ) {
+        keyGuard.consume(input.code);
+        consume(event);
+        event.target.blur();
+        return;
+      }
+
+      // Leader open state handling.
+      if (state.open) {
+        // System modifier auto-cancel without preventDefault so OS/browser shortcuts work.
+        if (shouldAutoCancelLeaderForSystemModifier(input)) {
+          setLeaderMode('closed');
+          return;
+        }
+        if (input.ctrlKey || input.metaKey || input.altKey) return;
         if (input.key === 'Escape') {
           keyGuard.consume(input.code);
           consume(event);
-          setOpen(false);
+          closeLeader(true);
           return;
         }
-        if (input.key === 'ArrowUp' || input.key === 'ArrowDown') {
-          const next = nextAvailableCommand(
-            state.entries,
-            state.selected,
-            input.key === 'ArrowUp' ? -1 : 1,
+        if (input.key === 'Backspace' && state.leaderMode !== 'root') {
+          keyGuard.consume(input.code);
+          consume(event);
+          setLeaderMode('root');
+          return;
+        }
+        if (input.key.length !== 1) return;
+        const lower = input.key.toLowerCase();
+
+        if (state.leaderMode === 'root') {
+          if (lower === 'g' || lower === 'w' || lower === 's') {
+            keyGuard.consume(input.code);
+            consume(event);
+            setLeaderMode(lower === 'g' ? 'go' : lower === 'w' ? 'window' : 'session');
+            return;
+          }
+          if (lower === 'i' && state.onFocusComposer) {
+            keyGuard.consume(input.code);
+            consume(event);
+            runAfterClose(state.onFocusComposer);
+            return;
+          }
+        } else if (state.leaderMode === 'go' && state.railKeyTips) {
+          const tip = getRailKeyTipByKey(state.railKeyTips, lower);
+          if (tip?.run) {
+            keyGuard.consume(input.code);
+            consume(event);
+            runAfterClose(tip.run);
+            return;
+          }
+        } else if (state.leaderMode === 'window' || state.leaderMode === 'session') {
+          const pool =
+            state.leaderMode === 'window' ? state.leaderWindowActions : state.leaderSessionActions;
+          const match = pool.find(
+            (item) => !item.disabled && item.key !== null && item.key.toLowerCase() === lower,
           );
-          keyGuard.consume(input.code);
-          consume(event);
-          setSelected(next);
-          if (next) buttons.current.get(next)?.focus();
-          return;
+          if (match) {
+            keyGuard.consume(input.code);
+            consume(event);
+            runAfterClose(match.onSelect);
+            return;
+          }
         }
-        if (
-          input.key === 'Enter' &&
-          event.target instanceof Element &&
-          event.target.closest('[data-shortcut-commands]') &&
-          state.selected
-        ) {
-          keyGuard.consume(input.code);
-          consume(event);
-          executeRef.current(state.selected);
-          return;
-        }
+        return;
       }
-      const id = navigationCommand(input, state.preferences, state.entries);
-      if (!id) return;
-      keyGuard.consume(input.code);
-      consume(event);
-      executeRef.current(id);
+
+      // Single-key Leader triggers when closed and unblocked.
+      if (blockedAll) return;
+      const leaderTrigger = canTriggerSingleKeyLeader(input, event.target, activePreferences);
+      if (!leaderTrigger) return;
+      if (leaderTrigger === ' ') {
+        keyGuard.consume(input.code);
+        consume(event);
+        openRootOverlay();
+        return;
+      }
+      if (leaderTrigger === 'g') {
+        keyGuard.consume(input.code);
+        consume(event);
+        toggleGoOverlay();
+        return;
+      }
+      if (leaderTrigger === 'i' && state.onFocusComposer) {
+        keyGuard.consume(input.code);
+        consume(event);
+        state.onFocusComposer();
+        return;
+      }
+      if (leaderTrigger === '/' && state.onOpenGlobalSearch) {
+        keyGuard.consume(input.code);
+        consume(event);
+        state.onOpenGlobalSearch();
+      }
     }
+
     function onKeyUp(event: KeyboardEvent) {
       if (keyGuard.release(event.code)) consume(event);
     }
@@ -224,7 +433,6 @@ export function ShortcutHost({
     const visibility = () => {
       if (document.visibilityState !== 'visible') reset();
     };
-    // Capture must run before xterm's target listener writes data to the PTY.
     document.addEventListener('keydown', onKeyDown, true);
     document.addEventListener('keyup', onKeyUp, true);
     document.addEventListener('compositionstart', start, true);
@@ -272,14 +480,11 @@ export function ShortcutHost({
       const next = { revision: crypto.randomUUID(), bindings };
       registration = next;
       void bridge.update(next).then(
-        () => {
-          if (!disposed && registration === next) setNativeFailed(false);
-        },
+        () => {},
         () => {
           if (!disposed && registration === next) {
             registration = null;
             previous = '';
-            setNativeFailed(true);
           }
         },
       );
@@ -322,70 +527,31 @@ export function ShortcutHost({
     };
   }, []);
 
+  if (leaderMode === 'closed') {
+    return null;
+  }
+
+  const liveMessage = leaderMode === 'go' ? t('whichKeyLiveGo') : t('whichKeyLiveRoot');
+
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent
-        className="shortcut-navigator"
-        data-shortcut-surface="navigator"
-        onOpenAutoFocus={(event) => {
-          event.preventDefault();
-          const first = latest.current.entries.find((entry) => entry.available);
-          if (first) buttons.current.get(first.id)?.focus();
-        }}
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          if (origin.current?.isConnected) origin.current.focus({ preventScroll: true });
-          const action = pending.current;
-          pending.current = null;
-          if (action)
-            requestAnimationFrame(() => {
-              const state = latest.current;
-              if (action.context !== state.contextKey || !state.preferences?.enabled) return;
-              state.commands
-                .find((command) => command.id === action.id && command.available)
-                ?.run();
-            });
-        }}
-      >
-        <DialogHeader>
-          <DialogTitle>{t('navigatorTitle')}</DialogTitle>
-          <DialogDescription>{t('navigatorDescription')}</DialogDescription>
-        </DialogHeader>
-        <div className="shortcut-command-list" data-shortcut-commands>
-          {entries.map(({ id, label, description, icon: Icon, available }) => {
-            const binding = preferences.data && getShortcutBinding(preferences.data, id);
-            const key = preferences.data && getNavigationKey(preferences.data, id);
-            return (
-              <Button
-                key={id}
-                ref={(element) => {
-                  if (element) buttons.current.set(id, element);
-                  else buttons.current.delete(id);
-                }}
-                variant="ghost"
-                className="shortcut-command"
-                disabled={!available}
-                aria-keyshortcuts={key ?? undefined}
-                title={available ? description : t('unavailable')}
-                data-selected={selected === id}
-                onFocus={() => setSelected(id)}
-                onClick={() => execute(id)}
-              >
-                {Icon ? <Icon data-icon="inline-start" aria-hidden="true" /> : null}
-                <span className="shortcut-command-label">{label}</span>
-                {!available ? (
-                  <span className="shortcut-command-status">{t('unavailable')}</span>
-                ) : null}
-                {binding ? <kbd>{formatShortcutBinding(binding, platform)}</kbd> : null}
-                {key ? <kbd className="shortcut-navigation-key">{key}</kbd> : null}
-              </Button>
-            );
-          })}
-        </div>
-        <p className="shortcut-footer">
-          {nativeFailed ? t('nativeUnavailable') : t('navigatorHint')}
-        </p>
-      </DialogContent>
-    </Dialog>
+    <>
+      <div className="which-key-backdrop" aria-hidden="true" onClick={() => closeLeader(true)} />
+      <WhichKeyBar
+        mode={leaderMode}
+        items={activeItems}
+        liveMessage={liveMessage}
+        onBack={() => setLeaderMode('root')}
+        onClose={() => closeLeader(true)}
+      />
+      {railKeyTips ? (
+        <RailKeytipLayer
+          visible={leaderMode === 'go'}
+          tips={railKeyTips.ordered}
+          onSelect={(tip) => {
+            if (tip.run) runAfterClose(tip.run);
+          }}
+        />
+      ) : null}
+    </>
   );
 }
