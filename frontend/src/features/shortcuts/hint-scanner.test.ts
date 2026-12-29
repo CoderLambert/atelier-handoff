@@ -1,7 +1,7 @@
 /**
  * @file 校验智能实时 Hint 扫描器的权重排序、前缀无冲突不变量、过滤与动作分化。
  * @implementation 使用纯数据结构测试单/双键互斥池、前缀无冲突性、侧栏/树降权、黑盒焦点守卫及实时前缀过滤。
- * @updated 2026-12-29T07:50:00-08:00
+ * @updated 2026-12-29T09:07:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -13,6 +13,7 @@ import {
   executeHintTarget,
   filterHintsByPrefix,
   isBlackboxFocusTarget,
+  clipRectWithAncestors,
   scoreHintCandidate,
   type HintCandidate,
   type HintResolvedTarget,
@@ -363,4 +364,53 @@ test('isContainingBlockForFixed identifies CSS containing blocks for position: f
   assert.equal(isContainingBlockForFixed({ contain: 'paint' }), true);
   assert.equal(isContainingBlockForFixed({ contain: 'layout' }), true);
   assert.equal(isContainingBlockForFixed({ contain: 'style' }), false);
+});
+
+test('clipRectWithAncestors ignores collapsed overflow ancestors above a position:fixed overlay (e.g. fullscreen Git panel)', () => {
+  const viewport = { top: 0, left: 0, width: 1440, height: 900 };
+  const buttonRect = { top: 64, left: 220, width: 110, height: 28 };
+  const clipped = clipRectWithAncestors(
+    buttonRect,
+    'static',
+    [
+      // Scrollable list inside Git board
+      {
+        rect: { top: 48, left: 0, width: 1440, height: 852 },
+        style: { position: 'static', overflowY: 'auto' },
+      },
+      // Fullscreen .workspace-right-tool[data-expanded]
+      {
+        rect: { top: 0, left: 0, width: 1440, height: 900 },
+        style: { position: 'fixed', overflow: 'hidden' },
+      },
+      // Collapsed 0px react-resizable-panels <Panel id="inspector">
+      {
+        rect: { top: 0, left: 1440, width: 0, height: 900 },
+        style: { position: 'static', overflow: 'hidden' },
+      },
+    ],
+    viewport,
+  );
+  assert.deepEqual(clipped, buttonRect);
+});
+
+test('clipRectWithAncestors still clips against a transformed containing block above a position:fixed ancestor', () => {
+  const viewport = { top: 0, left: 0, width: 1440, height: 900 };
+  const buttonRect = { top: 500, left: 100, width: 80, height: 28 };
+  const clipped = clipRectWithAncestors(
+    buttonRect,
+    'static',
+    [
+      {
+        rect: { top: 0, left: 0, width: 1440, height: 900 },
+        style: { position: 'fixed', overflow: 'hidden' },
+      },
+      {
+        rect: { top: 0, left: 0, width: 400, height: 300 },
+        style: { position: 'relative', overflow: 'hidden', transform: 'translateZ(0)' },
+      },
+    ],
+    viewport,
+  );
+  assert.equal(clipped, null);
 });

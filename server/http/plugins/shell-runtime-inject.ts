@@ -1,7 +1,7 @@
 /**
  * @file 为外部插件沙箱入口 HTML 注入零侵入的通用 Plugin Shell Runtime 脚本。
  * @implementation 仅在 /plugin-assets 返回插件 manifest.uiEntry 对应的 HTML 时于 </body> 前注入自包含 IIFE：通过独立 MessageChannel 透传 Space/g/i/斜杠/Alt+Shift+G 给宿主，并在 Shadow DOM 内提供与宿主同源算法一致的 f / Space f 实时 Hint 模式。
- * @updated 2026-12-29T08:55:00-08:00
+ * @updated 2026-12-29T09:07:00-08:00
  */
 import { ATELIER_SHELL_RUNTIME_INIT_TYPE } from '#shared/plugins/shell-runtime-protocol.js';
 
@@ -62,16 +62,19 @@ function isDisabledOrHidden(el){
 function clippedRect(el){
   var r=el.getBoundingClientRect();
   var left=Math.max(0,r.left),top=Math.max(0,r.top),right=Math.min(window.innerWidth,r.right),bottom=Math.min(window.innerHeight,r.bottom);
-  var isFixed=window.getComputedStyle(el).position==='fixed';
+  var skipFixed=window.getComputedStyle(el).position==='fixed';
   var cur=el.parentElement;
   while(cur&&cur!==document.body&&cur!==document.documentElement){
     var st=window.getComputedStyle(cur);
-    if(isFixed&&!isContainingBlock(st)){cur=cur.parentElement;continue;}
+    if(skipFixed){
+      if(isContainingBlock(st)){skipFixed=false;}
+      else{cur=cur.parentElement;continue;}
+    }
     if(/auto|scroll|hidden|clip/.test((st.overflow||'')+' '+(st.overflowX||'')+' '+(st.overflowY||''))){
       var ar=cur.getBoundingClientRect();
       left=Math.max(left,ar.left);top=Math.max(top,ar.top);right=Math.min(right,ar.right);bottom=Math.min(bottom,ar.bottom);
     }
-    if(isFixed)break;
+    if(st.position==='fixed'){skipFixed=true;}
     cur=cur.parentElement;
   }
   var w=right-left,h=bottom-top;
