@@ -1,7 +1,7 @@
 /**
  * @file 聊天输入框、模式切换、会话提案与内联引用样式。
  * @implementation 定义组合输入框容器、聚焦边界、模式触发器及内联引用标签样式。
- * @updated 2026-12-27T20:54:00-08:00
+ * @updated 2026-12-29T00:28:00-08:00
  */
 .chat-composer.composer {
   position: relative;
@@ -341,44 +341,71 @@
   opacity: 0.92;
 }
 
-.chat-composer .context-usage-trigger[data-level='warning'] {
-  color: var(--ui-warning);
-  background: var(--ui-warning-soft);
-}
-
-.chat-composer .context-usage-trigger[data-level='danger'] {
-  color: var(--ui-destructive);
-  background: var(--ui-destructive-soft);
-}
-
 .chat-composer .context-usage-trigger {
-  height: 28px;
-  padding-inline: 6px;
-  border-radius: 9px;
-}
-
-.chat-composer .context-usage-trigger .tabular-nums {
-  display: none;
-}
-
-.chat-composer .context-usage-trigger:hover .tabular-nums,
-.chat-composer .context-usage-trigger:focus-visible .tabular-nums,
-.chat-composer .context-usage-trigger[data-level='warning'] .tabular-nums,
-.chat-composer .context-usage-trigger[data-level='danger'] .tabular-nums {
-  display: inline;
-}
-
-.chat-composer .context-usage-trigger:not([data-level='warning'], [data-level='danger']):hover {
-  background: var(--ui-accent);
-  color: var(--ui-foreground);
+  margin-inline-start: auto;
+  height: 22px;
+  padding-inline: 7px;
+  gap: 5px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
+  font-weight: 450;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition:
+    background-color var(--motion-feedback) ease,
+    color var(--motion-feedback) ease,
+    border-color var(--motion-feedback) ease;
 }
 
 .chat-composer .context-usage-trigger:not([data-level='warning'], [data-level='danger']) {
   color: var(--ui-muted-foreground);
 }
 
+.chat-composer .context-usage-trigger:not([data-level='warning'], [data-level='danger']):hover,
+.chat-composer
+  .context-usage-trigger:not([data-level='warning'], [data-level='danger'])[data-state='open'] {
+  background: var(--ui-accent);
+  color: var(--ui-foreground);
+}
+
+.chat-composer .context-usage-trigger[data-level='warning'] {
+  color: var(--ui-warning);
+  background: var(--ui-warning-soft);
+  border-color: var(--ui-warning-border);
+}
+
+.chat-composer .context-usage-trigger[data-level='danger'] {
+  color: var(--ui-destructive);
+  background: var(--ui-destructive-soft);
+  border-color: var(--ui-destructive-border);
+}
+
 .chat-composer .context-usage-trigger[data-stale='true'] svg {
   opacity: 0.72;
+}
+
+.chat-composer .context-quota-readout {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.chat-composer .context-quota-sep {
+  opacity: 0.45;
+}
+
+.context-quota-bar-fill {
+  background: var(--ui-primary);
+}
+
+.context-quota-bar-fill[data-level='warning'] {
+  background: var(--ui-warning);
+}
+
+.context-quota-bar-fill[data-level='danger'] {
+  background: var(--ui-destructive);
 }
 
 .chat-composer .composer-editor[data-empty='true']:not(:focus-within)::before {
@@ -652,7 +679,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .chat-composer .composer-quote {
+  .chat-composer .composer-quote,
+  .chat-composer .context-usage-trigger {
     transition: none;
   }
 }

@@ -1,7 +1,7 @@
 /**
- * @file 组合会话输入编辑器底部工具栏（左侧命令/增强/顾问入口与右侧模式/上下文/模型/语音/发送控件）。
+ * @file 组合会话输入编辑器底部工具栏（左侧命令/增强/顾问入口与右侧模式/模型/语音/发送控件）。
  * @implementation 从 composer.tsx 抽离的纯视图工具栏组件，复用现有 Button、ModelPicker、VoiceInputButton 等控件。
- * @updated 2026-12-27T04:04:00-06:00
+ * @updated 2026-12-29T00:28:00-08:00
  */
 import type { ReactNode, RefObject } from 'react';
 import { ArrowUp, Plus } from 'lucide-react';
@@ -10,8 +10,6 @@ import type { SideChatMode } from '@shared/sessions/side-chat';
 import { useUiTranslation } from '@/i18n';
 import { Button } from '@components/ui/button';
 import { TextEnhanceAction, type useTextEnhancement } from '@features/text-enhancement';
-import type { selectContextUsage } from '../context/usage-model';
-import { ContextUsagePopover } from '../context/usage-popover';
 import { ComposerModeSelector } from '../mode-selector';
 import { ModelPicker } from '../model-picker/model-picker';
 import { canLiveSwitchRunPermissionMode, type ComposerMode } from '../run/mode';
@@ -46,7 +44,6 @@ export interface ComposerToolbarProps {
   planningNext: boolean;
   hasQueuedMessages: boolean;
   onModeChange: (mode: ComposerMode) => void;
-  contextSample?: ReturnType<typeof selectContextUsage>;
   draft: Draft;
   defaultModel: string;
   onModelChange: (model?: string) => void;
@@ -88,7 +85,6 @@ export function ComposerToolbar({
   planningNext,
   hasQueuedMessages,
   onModeChange,
-  contextSample,
   draft,
   defaultModel,
   onModelChange,
@@ -151,13 +147,6 @@ export function ComposerToolbar({
               helpId={scopedId('composer-mode-help')}
               disabled={archived || submitting || planningNext}
               onModeChange={onModeChange}
-            />
-          )}
-          {contextSample && (
-            <ContextUsagePopover
-              sample={contextSample}
-              sessionId={sessionId}
-              compactDisabled={archived || submitting || Boolean(run) || hasQueuedMessages}
             />
           )}
           <ModelPicker

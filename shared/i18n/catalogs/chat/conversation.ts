@@ -1,7 +1,7 @@
 /**
  * @file 定义对话流、消息、回溯与会话窗口双语词条。
  * @implementation 维护 conversation、message、activity、compactRun、progress、transcript、link、plan、session、rewind 与 window 词条。
- * @updated 2026-12-26T02:15:00-06:00
+ * @updated 2026-12-29T00:28:00-08:00
  */
 export const chatConversation = {
   'activity.calls_one': ['工具调用 · {{count}} 次', 'Tool calls · {{count}}'],
@@ -29,6 +29,21 @@ export const chatConversation = {
   'compactRun.toggleSummary': ['展开或收起压缩摘要', 'Toggle compaction summary'],
   'compactRun.viewTrace': ['查看执行轨迹', 'View execution trace'],
   'window.title': ['上下文详情', 'Context details'],
+  'window.quotaTitle': ['上下文额度', 'Context quota'],
+  'window.cacheShort': ['缓存 {{percent}}', '{{percent}} cache'],
+  'window.sessionCost': ['本会话参考费用', 'Session est. cost'],
+  'window.sessionInput': ['累计输入', 'Total input'],
+  'window.sessionOutput': ['累计输出', 'Total output'],
+  'window.sessionUsageTitle': ['本会话累计', 'Session totals'],
+  'window.sessionCostNote': [
+    'SDK 参考估算，未按自定义网关单价校准。',
+    'SDK reference estimate; not calibrated to custom gateway pricing.',
+  ],
+  'window.breakdownToggle': ['构成明细', 'Breakdown'],
+  'window.sessionOnlySummary': [
+    '本会话已用 {{tokens}} tokens',
+    '{{tokens}} tokens used in session',
+  ],
   'window.staleTitle': ['上下文详情（上次采样）', 'Context details (previous measurement)'],
   'window.triggerUsed': ['上下文已用 {{percent}}', '{{percent}} of context used'],
   'window.unavailable': ['暂不可用', 'Unavailable'],

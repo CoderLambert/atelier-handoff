@@ -1,12 +1,14 @@
 /**
- * @file 渲染输入框底部的状态栏、插件扩展工具槽位、快捷键说明、错误提示与隐藏文件选择器。
- * @implementation 聚合输入框下方辅助区域并挂载 composer-toolbar 懒加载插件槽位，控制主组件 Composer 的行数与职责边界。
- * @updated 2026-12-17T13:25:00+08:00
+ * @file 渲染输入框底部的状态栏、右下角对话额度条、插件扩展工具槽位、快捷键说明、错误提示与隐藏文件选择器。
+ * @implementation 聚合输入框下方辅助区域，左侧展示运行状态与插件槽位，右侧挂载 ContextUsagePopover 对话额度条。
+ * @updated 2026-12-29T00:28:00-08:00
  */
 import type { RefObject } from 'react';
 import type { Run } from '@shared/types';
 import { LazyPluginSlotHost } from '@/app/plugins';
 import { useUiTranslation } from '@/i18n';
+import type { SessionUsageSummary } from '../context/session-quota';
+import { ContextUsagePopover, type ContextUsageSample } from '../context/usage-popover';
 import type { ComposerMode } from '../run/mode';
 import { ComposerInputHelp } from './help';
 import { ComposerRunStatus } from './run-status';
@@ -31,6 +33,10 @@ export function ComposerFooter({
   errorText,
   archived,
   projectUnavailable,
+  sessionId,
+  contextSample,
+  sessionUsage,
+  compactDisabled = false,
   fileInput,
   fileAccept,
   onFilesSelected,
@@ -54,6 +60,10 @@ export function ComposerFooter({
   errorText?: string;
   archived: boolean;
   projectUnavailable: boolean;
+  sessionId?: string;
+  contextSample?: ContextUsageSample;
+  sessionUsage?: SessionUsageSummary;
+  compactDisabled?: boolean;
   fileInput: RefObject<HTMLInputElement | null>;
   fileAccept: string;
   onFilesSelected: (files: FileList | null) => void;
@@ -74,15 +84,25 @@ export function ComposerFooter({
   return (
     <>
       <div className="composer-status-dock">
-        <ComposerRunStatus
-          dragging={dragging}
-          dropAllowed={dropAllowed}
-          submitting={submitting}
-          busy={busy}
-          stopping={stopping}
-          status={runStatus}
-        />
-        <LazyPluginSlotHost slotId="composer-toolbar" />
+        <div className="composer-status-dock-left">
+          <ComposerRunStatus
+            dragging={dragging}
+            dropAllowed={dropAllowed}
+            submitting={submitting}
+            busy={busy}
+            stopping={stopping}
+            status={runStatus}
+          />
+          <LazyPluginSlotHost slotId="composer-toolbar" />
+        </div>
+        {contextSample || sessionUsage ? (
+          <ContextUsagePopover
+            sample={contextSample}
+            sessionUsage={sessionUsage}
+            sessionId={sessionId}
+            compactDisabled={compactDisabled}
+          />
+        ) : null}
       </div>
       <ComposerInputHelp
         id={scopedId('input-help')}
