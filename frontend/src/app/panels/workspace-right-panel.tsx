@@ -123,6 +123,7 @@ export function WorkspaceRightPanel({
       <ExternalPluginPanel
         key={ext.id}
         installed={ext}
+        projects={projects}
         projectId={activeProject?.id ?? null}
         sessionId={sessionId ?? null}
         layout={panelActions}

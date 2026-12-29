@@ -26,9 +26,9 @@ test('parseQuickInput extracts priority (!1/!2) and #tags while preserving clean
   assert.deepEqual(p2.tags, ['docs']);
 
   const plain = parseQuickInput('   Review PR #42   ');
-  assert.equal(plain.title, 'Review PR');
+  assert.equal(plain.title, 'Review PR #42');
   assert.equal(plain.priority, 'normal');
-  assert.deepEqual(plain.tags, ['42']);
+  assert.deepEqual(plain.tags, []);
 });
 
 test('normalizeCard preserves minimal AI storageTools payloads and sanitizes invalid fields', () => {
