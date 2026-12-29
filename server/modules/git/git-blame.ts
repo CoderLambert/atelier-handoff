@@ -5,6 +5,7 @@
  */
 import { lstat, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { AppError } from '#shared/errors.js';
 import { resolveProjectPath } from '#server/infra/attachments/files.js';
 import type { LocalGit } from './git-cli.js';
 
@@ -74,7 +75,8 @@ export async function resolveHeadFast(git: LocalGit): Promise<string | null> {
 
   try {
     const loose = (await readFile(join(git.common, refName), 'utf8')).trim();
-    if (OID_PATTERN.test(loose)) return loose;
+    // Loose refs always shadow packed-refs in Git; fail closed to CLI if symbolic or malformed.
+    return OID_PATTERN.test(loose) ? loose : null;
   } catch (error) {
     if (!isMissingErrno(error)) return null;
   }
@@ -207,14 +209,32 @@ export async function readGitLineBlame(
     blameWindowCache.delete(cacheKey);
   }
 
-  const raw = await git.run(
-    ['blame', '--porcelain', '-L', `${windowStart},${windowEnd}`, '--', relativePath],
-    {
-      signal,
-      allowExit: [128],
-      maxBuffer: 256 * 1024,
-    },
-  );
+  let raw: Buffer;
+  try {
+    raw = await git.run(
+      ['blame', '--porcelain', '-L', `${windowStart},${windowEnd}`, '--', relativePath],
+      {
+        signal,
+        allowExit: [128],
+        maxBuffer: 4 * 1024 * 1024,
+      },
+    );
+  } catch (error) {
+    if (!(error instanceof AppError) || error.code !== 'GIT_OUTPUT_LIMIT') throw error;
+    // Fallback to single-line blame (uncached) when a wide/minified 200-line window exceeds 4 MiB.
+    const singleRaw = await git.run(
+      ['blame', '--porcelain', '-L', `${line},${line}`, '--', relativePath],
+      {
+        signal,
+        allowExit: [128],
+        maxBuffer: 2 * 1024 * 1024,
+      },
+    );
+    const singleOutput = new TextDecoder('utf-8', { fatal: false, ignoreBOM: true }).decode(
+      singleRaw,
+    );
+    return parseGitBlamePorcelain(singleOutput);
+  }
   // Use non-fatal UTF-8 decoding so a single non-UTF-8 source line never breaks blame with 409.
   const output = new TextDecoder('utf-8', { fatal: false, ignoreBOM: true }).decode(raw);
   const lines = parseGitBlamePorcelainWindow(output);
@@ -225,8 +245,14 @@ export async function readGitLineBlame(
       statToken(join(git.admin, 'index')),
       statToken(resolvedPath),
     ]);
-    const afterHeadKey = afterHead ?? headKey;
-    if (afterHeadKey === headKey && afterIndexStat === indexStat && afterFileStat === fileStat) {
+    const afterHeadKey =
+      afterHead ?? (fastHead === null ? ((await git.oid('HEAD', signal)) ?? 'unborn') : null);
+    if (
+      afterHeadKey !== null &&
+      afterHeadKey === headKey &&
+      afterIndexStat === indexStat &&
+      afterFileStat === fileStat
+    ) {
       blameWindowCache.delete(cacheKey);
       if (blameWindowCache.size >= BLAME_CACHE_MAX_ENTRIES) {
         const oldest = blameWindowCache.keys().next().value;

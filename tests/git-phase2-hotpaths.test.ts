@@ -185,3 +185,18 @@ test('readMergedLocalBranchInfo falls back to master when neither origin/HEAD no
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('readMergedLocalBranchInfo propagates AbortSignal cancellation instead of swallowing', async () => {
+  const dir = await initRepo('main');
+  try {
+    await writeFile(join(dir, 'a.txt'), 'v1\n', 'utf8');
+    gitExec(dir, ['add', 'a.txt']);
+    gitExec(dir, ['commit', '-m', 'c1']);
+    const git = await LocalGit.open(dir);
+    const controller = new AbortController();
+    controller.abort(new Error('cancelled by test'));
+    await assert.rejects(() => readMergedLocalBranchInfo(git, controller.signal));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

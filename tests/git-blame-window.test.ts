@@ -121,4 +121,72 @@ describe('git-blame 200-line aligned window cache', () => {
       assert.equal(committed?.summary, 'update line 150');
     });
   });
+
+  it('handles wide 200-line windows (> 300 KiB), short files, out-of-range lines, and SHA-256 repos', async () => {
+    await withRepo(async (repo) => {
+      clearGitBlameCache();
+      // 200 lines * 1,600 chars = ~320 KiB porcelain output (exceeded old 256 KiB buffer)
+      const wideLines = Array.from(
+        { length: 200 },
+        (_, i) => `const k${i} = "${'x'.repeat(1600)}";`,
+      );
+      await writeFile(join(repo, 'wide.ts'), wideLines.join('\n') + '\n', 'utf8');
+      await writeFile(join(repo, 'short.ts'), 'const a = 1;\nconst b = 2;\n', 'utf8');
+      git(repo, ['add', '.']);
+      git(repo, ['commit', '-m', 'add wide and short files']);
+
+      const local = await LocalGit.open(repo);
+      const wideResult = await readGitLineBlame(local, 'wide.ts', 120);
+      assert.equal(wideResult?.summary, 'add wide and short files');
+
+      const shortResult = await readGitLineBlame(local, 'short.ts', 2);
+      assert.equal(shortResult?.summary, 'add wide and short files');
+
+      const outOfRange = await readGitLineBlame(local, 'short.ts', 250);
+      assert.equal(outOfRange, null);
+    });
+
+    // SHA-256 repository support
+    const sha256Dir = await mkdtemp(join(tmpdir(), 'atelier-git-blame-sha256-'));
+    try {
+      clearGitBlameCache();
+      git(sha256Dir, ['init', '--object-format=sha256', '-b', 'main']);
+      git(sha256Dir, ['config', 'user.name', 'Test']);
+      git(sha256Dir, ['config', 'user.email', 'test@example.com']);
+      await writeFile(join(sha256Dir, 'sha256.ts'), 'export const ok = true;\n', 'utf8');
+      git(sha256Dir, ['add', 'sha256.ts']);
+      git(sha256Dir, ['commit', '-m', 'sha256 commit']);
+
+      const local = await LocalGit.open(sha256Dir);
+      const head = await resolveHeadFast(local);
+      assert.ok(head && head.length === 64, 'expected 64-char SHA-256 HEAD OID');
+      const blame = await readGitLineBlame(local, 'sha256.ts', 1);
+      assert.equal(blame?.oid, head);
+      assert.equal(blame?.summary, 'sha256 commit');
+    } finally {
+      await rm(sha256Dir, { recursive: true, force: true });
+    }
+  });
+
+  it('resolveHeadFast fails closed when an existing loose ref is symbolic/non-OID even if packed-refs has an entry', async () => {
+    await withRepo(async (repo) => {
+      await writeFile(join(repo, 'a.txt'), 'v1\n', 'utf8');
+      git(repo, ['add', 'a.txt']);
+      git(repo, ['commit', '-m', 'c1']);
+      git(repo, ['pack-refs', '--all']);
+
+      const local = await LocalGit.open(repo);
+      const packedOid = await resolveHeadFast(local);
+      assert.ok(packedOid && packedOid.length === 40);
+
+      // Create a symbolic loose ref shadowing packed-refs
+      await writeFile(
+        join(local.common, 'refs', 'heads', 'main'),
+        'ref: refs/heads/other\n',
+        'utf8',
+      );
+      const shadowed = await resolveHeadFast(local);
+      assert.equal(shadowed, null);
+    });
+  });
 });

@@ -1,7 +1,7 @@
 /**
  * @file 展示 Git 差异详情面板及通用查询加载与错误反馈组件。
  * @implementation 渲染当前选中文件的单层/双层差异对比、分栏切换与打开/定位操作，并导出共用的 GitQueryFeedback。
- * @updated 2026-12-04T06:36:00Z
+ * @updated 2026-12-28T23:52:00-08:00
  */
 import { Badge } from '@components/ui/badge';
 import { Button } from '@components/ui/button';
