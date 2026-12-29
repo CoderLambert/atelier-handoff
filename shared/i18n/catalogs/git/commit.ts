@@ -1,7 +1,7 @@
 /**
  * @file 定义 Git 提交与差异视图双语词条。
  * @implementation 维护 commit 与 diff 词条。
- * @updated 2026-12-28T16:47:00-08:00
+ * @updated 2026-12-29T00:54:00-08:00
  */
 export const gitCommit = {
   'commit.ai': ['AI 提交', 'AI commit'],

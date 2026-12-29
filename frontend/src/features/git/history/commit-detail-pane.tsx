@@ -92,25 +92,41 @@ export function GitCommitDetailPane({
     [activeOverrides, defaultCollapsed],
   );
 
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
   const handleCopyHash = useCallback(() => {
-    void navigator.clipboard.writeText(commitOid).then(() => {
-      setCopied(true);
-      showToast?.(t('diff.hashCopied'), 'success');
-      setTimeout(() => setCopied(false), 2000);
-    });
+    void navigator.clipboard
+      .writeText(commitOid)
+      .then(() => {
+        setCopied(true);
+        showToast?.(t('diff.hashCopied'), 'success');
+        if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = window.setTimeout(() => {
+          copyTimerRef.current = null;
+          setCopied(false);
+        }, 2000);
+      })
+      .catch(() => {});
   }, [commitOid, showToast, t]);
 
   useEffect(() => {
     const node = paneRef.current;
     if (!node) return;
+    const target = node.closest<HTMLElement>('.git-history-detail-pane') ?? node;
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.defaultPrevented) {
+      if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing) {
         event.stopPropagation();
         onClose();
       }
     };
-    node.addEventListener('keydown', onKeyDown);
-    return () => node.removeEventListener('keydown', onKeyDown);
+    target.addEventListener('keydown', onKeyDown);
+    return () => target.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
 
   const toggleCollapse = useCallback(
@@ -187,11 +203,11 @@ export function GitCommitDetailPane({
           </Button>
         </div>
 
-        <div className="git-commit-meta">
+        <div className="git-commit-detail-meta">
           <div className="git-commit-meta-identity">
             <button
               type="button"
-              className="git-commit-hash-btn"
+              className="git-commit-detail-hash-btn"
               onClick={handleCopyHash}
               aria-label={t('diff.copyHash')}
               title={`${t('diff.copyHash')} (${commitOid})`}
@@ -215,7 +231,7 @@ export function GitCommitDetailPane({
             )}
           </div>
 
-          {!summaryQuery.isLoading && (
+          {Boolean(summaryQuery.data) && (
             <div className="git-commit-meta-stats">
               <span>{t('diff.filesCount', { count: files.length })}</span>
               {totalAdded > 0 && (
@@ -301,6 +317,8 @@ export function GitCommitDetailPane({
       {summaryQuery.isLoading ? (
         <div
           className="git-commit-files-list flex-1 min-h-0 overflow-hidden animate-pulse motion-reduce:animate-none"
+          role="status"
+          aria-busy="true"
           aria-label={t('board.loading')}
         >
           {SKELETON_ROWS.map((row) => (
