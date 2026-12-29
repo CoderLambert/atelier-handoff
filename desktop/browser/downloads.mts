@@ -16,6 +16,7 @@ import {
   type DesktopBrowserDownload,
 } from '#shared/desktop/browser.js';
 import { isErrnoException } from '#shared/errors.js';
+import { catchMissingFile } from '#shared/utils/async.js';
 
 const requireFromModule = createRequire(import.meta.url);
 
@@ -307,7 +308,7 @@ export function createBrowserDownloads(
   async function completedFile(projectId: string, id: string) {
     const { entry } = lookup(projectId, id);
     if (entry.status !== 'completed') throw new Error('下载文件尚未保存。');
-    const file = await lstat(entry.path).catch(() => undefined);
+    const file = await lstat(entry.path).catch(catchMissingFile(undefined));
     if (!file?.isFile()) throw new Error('下载文件已移动或删除。');
     return { path: entry.path, file };
   }

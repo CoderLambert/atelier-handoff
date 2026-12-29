@@ -7,6 +7,7 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ChannelId } from '#shared/channels/channels.js';
 import { isErrnoException } from '#shared/errors.js';
+import { settleForQueue } from '#shared/utils/async.js';
 
 export interface StoredChannelConfig {
   enabled: boolean;
@@ -92,7 +93,7 @@ export class ChannelConfigStore {
 
   private serialize<T>(work: () => Promise<T>): Promise<T> {
     const next = this.pending.then(work, work);
-    this.pending = next.catch(() => undefined);
+    this.pending = settleForQueue(next);
     return next;
   }
 }

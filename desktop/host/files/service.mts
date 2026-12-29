@@ -15,6 +15,7 @@ import {
 } from '#shared/desktop/files.js';
 import { desktopPairingHeader } from '#shared/desktop/host.js';
 import { desktopT } from '../i18n.mjs';
+import { cancelQuietly } from '#shared/utils/async.js';
 
 export type NativeFileRuntimeConnection = { origin: string; pairing: string };
 export interface NativeFileActionsOptions {
@@ -28,7 +29,7 @@ async function readBoundedBytes(response: Response, maxBytes: number): Promise<B
   if (rawLength !== null) {
     const declaredLength = Number(rawLength);
     if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
-      await response.body?.cancel().catch(() => {});
+      await cancelQuietly(response.body);
       throw new Error(desktopT('host.files.tooLarge'));
     }
   }
@@ -46,7 +47,7 @@ async function readBoundedBytes(response: Response, maxBytes: number): Promise<B
       if (done) break;
       total += value.byteLength;
       if (total > maxBytes) {
-        await reader.cancel().catch(() => {});
+        await cancelQuietly(reader);
         throw new Error(desktopT('host.files.tooLarge'));
       }
       chunks.push(value);

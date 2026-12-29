@@ -13,6 +13,7 @@ import type {
 } from '#shared/editor-extensions/index.js';
 import { isPathInside } from '#server/infra/platform/path.js';
 import { resolveSystemPathToolchainDirs } from '#server/infra/platform/toolchain-paths.js';
+import { catchMissingFile } from '#shared/utils/async.js';
 
 export interface InstallReceipt {
   readonly version: 1;
@@ -116,7 +117,7 @@ export async function resolveWorkspaceNodePackage(
     const candidate = resolve(pkgDir, relativeEntry);
     if (!(await isReadableFile(candidate))) continue;
 
-    const realCandidate = await realpath(candidate).catch(() => null);
+    const realCandidate = await realpath(candidate).catch(catchMissingFile(null));
     if (!realCandidate || !isPathInside(realProjectRoot, realCandidate)) {
       continue;
     }
@@ -175,7 +176,7 @@ async function isDanglingSymlink(filePath: string): Promise<boolean> {
   try {
     const info = await lstat(filePath);
     if (!info.isSymbolicLink()) return false;
-    const resolved = await realpath(filePath).catch(() => null);
+    const resolved = await realpath(filePath).catch(catchMissingFile(null));
     return resolved === null;
   } catch {
     return false;
@@ -245,7 +246,7 @@ export async function resolveManagedPackage(
     return null;
   }
 
-  const realCandidate = await realpath(candidate).catch(() => null);
+  const realCandidate = await realpath(candidate).catch(catchMissingFile(null));
   if (!realCandidate || !isPathInside(realPkgRoot, realCandidate)) {
     return null;
   }
