@@ -5,60 +5,33 @@
  */
 import './git.css';
 import { useEffect, useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
-import {
-  Check,
-  ChevronDown,
-  FileCode2,
-  FolderGit2,
-  GitBranch,
-  GitCompareArrows,
-  History,
-  Plus,
-  RefreshCw,
-  X,
-} from 'lucide-react';
+import { FolderGit2, GitCompareArrows, History } from 'lucide-react';
 import { Button } from '@components/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@components/ui/dropdown-menu';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@components/ui/dialog';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@components/ui/select';
 import { usePanelActionHandlers } from '@/app/quick-actions/panel-action-runtime';
 import { useUiTranslation } from '@/i18n';
 import { useGitOverview } from '@/use-query/git/use-git-overview';
 import { useGitRepoStatus } from '@/use-query/git/use-git-repo-status';
 import { useGitWorkspaceSync } from '@/use-query/git/use-git-workspace-sync';
 import { ApiError } from '@/api/client';
-import { CreateDevelopmentSession } from './create-development-session';
 import { GitFilesView, GitQueryFeedback } from './views';
 import { GitHistoryView } from './history/history-view';
 import { GitWorktreesView } from './worktrees';
-import { GitSyncButton } from './sync-button';
 import { GitStateBanner } from './state-banner';
 import { useGitToast } from './hooks/use-git-toast';
 import { GitFileReader, type GitReaderScroll } from './files/reader';
 import type { QuoteGitCode } from './code-selection';
 import { gitOpenFileKey, type GitOpenFile } from './open-file';
+import {
+  GitBoardActionsToolbar,
+  GitBoardCreateDialog,
+  GitBoardFileTabs,
+  GitBoardOpenFilesMenu,
+  type OpenFileTab,
+} from './board/board-chrome';
 
 const tabs = ['files', 'history', 'worktrees'] as const;
 const tabIcons = { files: GitCompareArrows, history: History, worktrees: FolderGit2 };
 type GitTab = (typeof tabs)[number];
-type OpenFileTab = GitOpenFile & { key: string };
 
 export function GitBoard({
   projectId,
@@ -349,156 +322,42 @@ export function GitBoard({
               );
             })}
           </div>
-          {fileTabs.items.length > 0 ? (
-            <div className="git-reader-tabs" role="presentation" ref={fileStrip}>
-              {fileTabs.items.map((file) => {
-                const id = fileTabId(file.key);
-                const version = fileVersion(file);
-                const label = t('diff.fileTab', { path: file.target.path, version });
-                const selected = fileTabs.active === file.key;
-                return (
-                  <div
-                    className="git-reader-tab"
-                    role="presentation"
-                    key={file.key}
-                    data-selected={selected || undefined}
-                  >
-                    <Button
-                      role="tab"
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      id={id}
-                      aria-controls={id + '-panel'}
-                      aria-label={label}
-                      title={label}
-                      aria-selected={selected}
-                      aria-keyshortcuts="Delete"
-                      tabIndex={selected ? 0 : -1}
-                      disabled={busy}
-                      onClick={() => selectFile(file.key)}
-                      onKeyDown={(event) => {
-                        if (event.key !== 'Delete') return;
-                        event.preventDefault();
-                        closeFile(file.key);
-                      }}
-                    >
-                      <FileCode2 aria-hidden="true" />
-                      <span className="git-reader-tab-name">
-                        {file.target.path.split('/').at(-1)}
-                      </span>
-                      <small className="git-reader-tab-version">{version}</small>
-                    </Button>
-                    <Button
-                      type="button"
-                      className="git-reader-tab-close"
-                      variant="ghost"
-                      size="icon-xs"
-                      tabIndex={-1}
-                      aria-label={t('diff.closeFileTab', { path: file.target.path, version })}
-                      title={t('diff.closeFileTab', { path: file.target.path, version })}
-                      disabled={busy}
-                      onClick={() => closeFile(file.key)}
-                    >
-                      <X aria-hidden="true" />
-                    </Button>
-                  </div>
-                );
-              })}
-            </div>
-          ) : null}
+          <GitBoardFileTabs
+            items={fileTabs.items}
+            active={fileTabs.active}
+            busy={busy}
+            fileStrip={fileStrip}
+            fileTabId={fileTabId}
+            fileVersion={fileVersion}
+            selectFile={selectFile}
+            closeFile={closeFile}
+          />
         </div>
-        {fileTabs.items.length > 1 ? (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                type="button"
-                size="icon-xs"
-                variant="ghost"
-                className="git-reader-tab-menu"
-                aria-label={t('diff.openFiles')}
-                title={t('diff.openFiles')}
-                disabled={busy}
-              >
-                <ChevronDown aria-hidden="true" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent className="max-h-[min(50vh,360px)] max-w-[min(80vw,540px)] overflow-auto">
-              {fileTabs.items.map((file) => (
-                <DropdownMenuItem
-                  key={file.key}
-                  onSelect={() => {
-                    selectFile(file.key);
-                    requestAnimationFrame(() =>
-                      document.getElementById(fileTabId(file.key))?.focus(),
-                    );
-                  }}
-                >
-                  <FileCode2 size={14} aria-hidden="true" />
-                  <span className="min-w-0 truncate" title={file.target.path}>
-                    {file.target.path}
-                  </span>
-                  <span className="shrink-0 text-muted-foreground">{fileVersion(file)}</span>
-                  {fileTabs.active === file.key ? <Check size={14} aria-hidden="true" /> : null}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        ) : null}
+        <GitBoardOpenFilesMenu
+          items={fileTabs.items}
+          active={fileTabs.active}
+          busy={busy}
+          fileTabId={fileTabId}
+          fileVersion={fileVersion}
+          selectFile={selectFile}
+        />
         {!fileTabs.active && (
-          <div className="git-board-actions">
-            {data && tree && tab !== 'worktrees' ? (
-              <Select value={tree.id} onValueChange={selectTree}>
-                <SelectTrigger
-                  className="git-tree-select"
-                  size="sm"
-                  aria-label={t('worktree.select')}
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent position="popper">
-                  {data.worktrees
-                    .filter((item) => item.scope !== 'external')
-                    .map((item) => (
-                      <SelectItem value={item.id} key={item.id}>
-                        {item.scope === 'project'
-                          ? t('scope.project')
-                          : (item.branch ?? t('worktree.detached'))}
-                      </SelectItem>
-                    ))}
-                </SelectContent>
-              </Select>
-            ) : null}
-            <GitSyncButton
-              projectId={projectId}
-              cwd={tree?.path}
-              status={repoStatus}
-              onRefreshAll={handleRefreshAll}
-              showToast={showToast}
-            />
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              disabled={busy || overview.isFetching}
-              aria-label={t('board.refresh')}
-              title={t('board.refresh')}
-              onClick={() => runBoardAction('refresh')}
-            >
-              <RefreshCw aria-hidden="true" />
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              ref={createTrigger}
-              disabled={!data || Boolean(overview.error) || busy}
-              onClick={() => setCreating(true)}
-            >
-              <Plus data-icon="inline-start" aria-hidden="true" />
-              {t('create.title')}
-            </Button>
-          </div>
+          <GitBoardActionsToolbar
+            projectId={projectId}
+            data={data}
+            tree={tree}
+            tab={tab}
+            repoStatus={repoStatus}
+            busy={busy}
+            isFetching={overview.isFetching}
+            hasOverviewError={Boolean(overview.error)}
+            createTrigger={createTrigger}
+            selectTree={selectTree}
+            onRefreshAll={handleRefreshAll}
+            onTriggerRefresh={() => runBoardAction('refresh')}
+            onOpenCreate={() => setCreating(true)}
+            showToast={showToast}
+          />
         )}
       </div>
       {!fileTabs.active && (
@@ -607,40 +466,17 @@ export function GitBoard({
           </div>
         );
       })}
-      <Dialog
+      <GitBoardCreateDialog
         open={creating}
-        onOpenChange={(open) => {
-          if (!open && !busy) setCreating(false);
-        }}
-      >
-        <DialogContent
-          className="git-create-dialog"
-          showCloseButton={!busy}
-          onCloseAutoFocus={(event) => {
-            if (!createTrigger.current?.isConnected) return;
-            event.preventDefault();
-            createTrigger.current.focus({ preventScroll: true });
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle className="git-board-title">
-              <GitBranch aria-hidden="true" />
-              {t('create.title')}
-            </DialogTitle>
-            <DialogDescription>{t('create.description')}</DialogDescription>
-          </DialogHeader>
-          <CreateDevelopmentSession
-            projectId={projectId}
-            branches={data?.branches ?? []}
-            sourceWorktreeId={
-              tree?.scope === 'managed' && tree.state === 'ready' ? tree.id : undefined
-            }
-            onBack={() => setCreating(false)}
-            onCreated={onCreated}
-            onBusy={onBusy}
-          />
-        </DialogContent>
-      </Dialog>
+        busy={busy}
+        projectId={projectId}
+        data={data}
+        tree={tree}
+        createTrigger={createTrigger}
+        onClose={() => setCreating(false)}
+        onCreated={onCreated}
+        onBusy={onBusy}
+      />
       <ToastRenderer />
     </>
   );
