@@ -14,6 +14,7 @@ import type { Snapshot } from '@/api/types';
 import { useSessionSnapshot } from '@/use-query/sessions/use-session-snapshot';
 import type { TicketActionName } from '@/use-query/tickets/use-ticket-action';
 import { TicketDiffView } from './ticket-diff-view';
+import './ticket-drawer.css';
 
 export interface TicketDrawerProps {
   ticket: TicketDetail | null;

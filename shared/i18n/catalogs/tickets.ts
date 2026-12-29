@@ -1,7 +1,7 @@
 /**
  * @file 定义项目工单看板与工作区切换栏的双语界面文案。
- * @implementation 覆盖最左侧切换栏、五列看板、新建工单弹窗与详情抽屉动作的中英文词条。
- * @updated 2026-12-14T22:52:00-08:00
+ * @implementation 覆盖最左侧切换栏、五列看板、新建工单弹窗、语境化空态与筛选重置词条。
+ * @updated 2026-12-29T07:45:00-08:00
  */
 export const tickets = {
   'rail.ariaLabel': ['工作区切换', 'Workspace switcher'],
@@ -11,11 +11,32 @@ export const tickets = {
   'board.title': ['项目工单', 'Project Tickets'],
   'board.allProjects': ['全部项目', 'All projects'],
   'board.currentProject': ['当前项目：{{name}}', 'Current project: {{name}}'],
-  'board.searchPlaceholder': ['搜索工单号、标题或分支...', 'Search code, title, or branch...'],
+  'board.searchPlaceholder': ['搜索编号、标题或分支…', 'Search code, title, or branch…'],
+  'board.clearSearch': ['清除搜索', 'Clear search'],
+  'board.clearFilters': ['清除筛选', 'Clear filters'],
   'board.onlyAttention': ['仅看待介入 ({{count}})', 'Needs attention ({{count}})'],
   'board.canceled': ['已取消 ({{count}})', 'Canceled ({{count}})'],
   'board.newTicket': ['新建工单', 'New Ticket'],
+  'board.quickAddBacklog': ['新建待办工单', 'Add ticket to Backlog'],
   'board.emptyColumn': ['暂无「{{label}}」工单', 'No {{label}} tickets'],
+  'board.noMatchColumn': ['当前筛选无匹配工单', 'No tickets match filters'],
+  'board.emptyHint.backlog': [
+    '登记需求与验收标准，随时启动执行',
+    'Capture specs and criteria, ready to start',
+  ],
+  'board.emptyHint.inProgress': [
+    '拖拽待办卡片至此处，或点击卡片「启动」',
+    'Drop a Backlog ticket here or click Start',
+  ],
+  'board.emptyHint.needsAttention': [
+    '待确认方案、工具审批与中断任务会汇总于此',
+    'Plan gates, approvals, and errors appear here',
+  ],
+  'board.emptyHint.inReview': [
+    '编码完成待验收的工单将在此排队核查',
+    'Completed runs wait here for review',
+  ],
+  'board.emptyHint.done': ['验收合入的工单归档于此', 'Accepted tickets are archived here'],
   'board.collapseDone': ['收起「已完成」列', 'Collapse Done column'],
   'board.expandDone': ['展开「已完成」列（{{count}}）', 'Expand Done column ({{count}})'],
   'board.loading': ['正在加载项目工单…', 'Loading project tickets…'],

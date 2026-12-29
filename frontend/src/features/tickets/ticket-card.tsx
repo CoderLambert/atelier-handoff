@@ -1,7 +1,7 @@
 /**
- * @file 渲染项目工单看板卡片（两层信息结构、hover 拖拽手柄、三段进度条与相对时间）。
- * @implementation 合并项目/编号眉标与分支/Worktree 紧凑胶囊，保留三段进度与单行快捷操作，移除静态拖拽文案。
- * @updated 2026-12-14T22:52:00-08:00
+ * @file 渲染项目工单看板卡片（两层信息结构、hover 拖拽手柄、拖拽态、三段进度条与紧凑快捷动作）。
+ * @implementation 合并项目/编号眉标与分支/Worktree 紧凑胶囊，强化卡片阴影层级、tabular-nums 时间戳与 xs 快捷按钮。
+ * @updated 2026-12-29T07:45:00-08:00
  */
 import type { DragEvent } from 'react';
 import { GitBranch, GripVertical } from 'lucide-react';
@@ -16,10 +16,12 @@ export interface TicketCardProps {
   projectName: string;
   nowMs: number;
   selected: boolean;
+  dragging?: boolean;
   busy: boolean;
   onSelect: (ticketId: string) => void;
   onQuickAction: (ticketId: string, action: TicketActionName) => void;
   onDragStart: (ticketId: string, event: DragEvent<HTMLDivElement>) => void;
+  onDragEnd?: () => void;
 }
 
 function stageTone(stage: TicketStage): string {
@@ -67,10 +69,12 @@ export function TicketCard({
   projectName,
   nowMs,
   selected,
+  dragging = false,
   busy,
   onSelect,
   onQuickAction,
   onDragStart,
+  onDragEnd,
 }: TicketCardProps) {
   const { t, locale } = useUiTranslation('tickets');
   const coreStages = ticket.stages.slice(0, 3);
@@ -113,6 +117,7 @@ export function TicketCard({
         'ticket-card',
         ticket.status === 'needs_attention' && 'is-attention',
         selected && 'is-selected',
+        dragging && 'is-dragging',
       )}
       onClick={() => onSelect(ticket.id)}
       onKeyDown={(event) => {
@@ -122,6 +127,7 @@ export function TicketCard({
         }
       }}
       onDragStart={(event) => onDragStart(ticket.id, event)}
+      onDragEnd={() => onDragEnd?.()}
     >
       <div className="ticket-card-top">
         <div className="ticket-card-eyebrow-group">
@@ -169,14 +175,14 @@ export function TicketCard({
 
       {updatedLabel || quickAction ? (
         <div className="ticket-card-footer">
-          <span className="ticket-card-time" title={ticket.updatedAt}>
+          <span className="ticket-card-time tabular-nums" title={ticket.updatedAt}>
             {updatedLabel}
           </span>
           {quickAction ? (
             <Button
               type="button"
-              variant="secondary"
-              size="sm"
+              variant={ticket.status === 'needs_attention' ? 'default' : 'secondary'}
+              size="xs"
               disabled={busy}
               onClick={(event) => {
                 event.stopPropagation();
