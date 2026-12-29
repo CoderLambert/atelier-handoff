@@ -1,187 +1,47 @@
-const COLUMNS = ['backlog', 'doing', 'done'];
-const COLLECTION_PREFIX = 'todos:';
+/**
+ * @file Todo Kanban 插件前端交互入口：Operate 模式双视图看板、即时自动保存抽屉与宿主 MessagePort 实时同步。
+ * @implementation 复用 todo-model.mjs、todo-i18n.mjs 与 todo-render.mjs，隔离跨项目写竞态并处理 RPC 失败回滚。
+ * @updated 2026-12-29T09:26:00-08:00
+ */
+import {
+  COLLECTION_PREFIX,
+  COLUMNS,
+  collectPopularTags,
+  cyclePriority,
+  filterCards,
+  normalizeCard,
+  normalizeTags,
+  parseQuickInput,
+} from './todo-model.mjs';
+import { getStrings } from './todo-i18n.mjs';
+import { createCardElement, createListRowElement } from './todo-render.mjs';
 
 let port = null;
 let rpcSeq = 0;
+let refreshSeq = 0;
 const pending = new Map();
 let currentContext = { locale: 'en', projectId: null };
 let cards = [];
+let viewMode = 'board';
+let doneCollapsed = false;
 let searchQuery = '';
+let priorityFilter = 'all';
+let tagFilter = '';
 let editingCardId = null;
 let draggingCardId = null;
+let autoSaveTimer = null;
+let undoTimer = null;
+let undoPayload = null;
+let undoProjectId = null;
+let aiBadgeTimer = null;
 
-function createSvgIcon(paths, size = 13, className = '') {
-  const ns = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(ns, 'svg');
-  svg.setAttribute('width', String(size));
-  svg.setAttribute('height', String(size));
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('fill', 'none');
-  svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-width', '2');
-  svg.setAttribute('stroke-linecap', 'round');
-  svg.setAttribute('stroke-linejoin', 'round');
-  svg.setAttribute('aria-hidden', 'true');
-  if (className) svg.setAttribute('class', className);
-  for (const d of paths) {
-    if (d.startsWith('circle:')) {
-      const [cx, cy, r] = d.slice(7).split(',');
-      const c = document.createElementNS(ns, 'circle');
-      c.setAttribute('cx', cx);
-      c.setAttribute('cy', cy);
-      c.setAttribute('r', r);
-      svg.appendChild(c);
-    } else {
-      const p = document.createElementNS(ns, 'path');
-      p.setAttribute('d', d);
-      svg.appendChild(p);
-    }
-  }
-  return svg;
+const $ = (id) => document.getElementById(id);
+
+function dict() {
+  return getStrings(currentContext.locale);
 }
 
-const ICONS = {
-  grip: () =>
-    createSvgIcon(
-      [
-        'circle:9,12,1',
-        'circle:9,5,1',
-        'circle:9,19,1',
-        'circle:15,12,1',
-        'circle:15,5,1',
-        'circle:15,19,1',
-      ],
-      13,
-      'card-grip',
-    ),
-  plus: () => createSvgIcon(['M5 12h14', 'M12 5v14'], 12),
-  backlog: () =>
-    createSvgIcon(
-      [
-        'M10.1 2.182a10 10 0 0 1 3.8 0',
-        'M13.9 21.818a10 10 0 0 1-3.8 0',
-        'M17.609 3.721a10 10 0 0 1 2.69 2.7',
-        'M2.182 13.9a10 10 0 0 1 0-3.8',
-        'M20.279 17.609a10 10 0 0 1-2.7 2.69',
-        'M21.818 10.1a10 10 0 0 1 0 3.8',
-        'M3.721 6.391a10 10 0 0 1 2.7-2.69',
-        'M6.391 20.279a10 10 0 0 1-2.69-2.7',
-      ],
-      14,
-    ),
-  doing: () => createSvgIcon(['M21 12a9 9 0 1 1-6.219-8.56'], 14),
-  done: () => createSvgIcon(['circle:12,12,10', 'm9 12 2 2 4-4'], 14),
-};
-
-function applyTheme(theme, cssVars) {
-  document.documentElement.dataset.theme = theme || 'light';
-  if (cssVars && typeof cssVars === 'object') {
-    for (const [key, value] of Object.entries(cssVars)) {
-      if (key.startsWith('--') && typeof value === 'string') {
-        document.documentElement.style.setProperty(key, value);
-      }
-    }
-  }
-}
-
-function getLabels(locale) {
-  const zh = locale === 'zh-CN';
-  return zh
-    ? {
-        title: 'Todo 看板',
-        subtitle: currentContext.projectId
-          ? '当前项目任务与 AI 实时同步'
-          : '全局任务与 AI 实时同步',
-        placeholder: '输入待办事项…',
-        add: '添加',
-        searchPlaceholder: '搜索任务或备注…',
-        clearSearch: '清除搜索',
-        clearFilter: '清除筛选',
-        quickAddBacklog: '新建待办任务',
-        backlog: '待办',
-        doing: '进行中',
-        done: '已完成',
-        emptyTitle: {
-          backlog: '暂无「待办」任务',
-          doing: '暂无「进行中」任务',
-          done: '暂无「已完成」任务',
-        },
-        emptyHint: {
-          backlog: '快速登记要做的事，支持点击补充备注',
-          doing: '拖拽卡片至此处，或点击卡片「开始」',
-          done: '完成的任务会归档于此',
-        },
-        noMatchTitle: '无匹配任务',
-        noMatchHint: '当前搜索词未命中该列任务',
-        edit: '编辑',
-        del: '删除',
-        save: '保存',
-        cancel: '取消',
-        notesPlaceholder: '补充任务备注或验收要点（可选）…',
-        start: '开始',
-        back: '退回',
-        complete: '完成',
-        reopen: '重开',
-        progress: (d, t) => `已完成 ${d} / ${t}`,
-      }
-    : {
-        title: 'Todo Kanban',
-        subtitle: currentContext.projectId
-          ? 'Project-scoped tasks synced with AI'
-          : 'Global tasks synced with AI',
-        placeholder: 'Add a task...',
-        add: 'Add',
-        searchPlaceholder: 'Search tasks or notes...',
-        clearSearch: 'Clear search',
-        clearFilter: 'Clear filter',
-        quickAddBacklog: 'Add task to Backlog',
-        backlog: 'Backlog',
-        doing: 'Doing',
-        done: 'Done',
-        emptyTitle: {
-          backlog: 'No Backlog tasks',
-          doing: 'No active tasks',
-          done: 'No completed tasks',
-        },
-        emptyHint: {
-          backlog: 'Add quick tasks here and click to add notes',
-          doing: 'Drop a card here or click Start',
-          done: 'Finished tasks are archived here',
-        },
-        noMatchTitle: 'No matching tasks',
-        noMatchHint: 'Try clearing or adjusting your search',
-        edit: 'Edit',
-        del: 'Delete',
-        save: 'Save',
-        cancel: 'Cancel',
-        notesPlaceholder: 'Optional notes or checklist...',
-        start: 'Start',
-        back: 'Back',
-        complete: 'Done',
-        reopen: 'Reopen',
-        progress: (d, t) => `${d} / ${t} done`,
-      };
-}
-
-function applyLocale(locale) {
-  const labels = getLabels(locale);
-  document.getElementById('board-title').textContent = labels.title;
-  document.getElementById('board-subtitle').textContent = labels.subtitle;
-  document.getElementById('new-card-title').placeholder = labels.placeholder;
-  document.getElementById('add-btn-label').textContent = labels.add;
-  const searchInput = document.getElementById('search-input');
-  searchInput.placeholder = labels.searchPlaceholder;
-  searchInput.setAttribute('aria-label', labels.searchPlaceholder);
-  document.getElementById('search-clear-btn').setAttribute('aria-label', labels.clearSearch);
-  document.getElementById('quick-add-backlog').setAttribute('aria-label', labels.quickAddBacklog);
-  for (const col of COLUMNS) {
-    const el = document.querySelector(`[data-i18n="${col}"]`);
-    if (el) el.textContent = labels[col];
-  }
-  return labels;
-}
-
-function rpc(method, params) {
+function rpc(method, params = {}) {
   if (!port) return Promise.reject(new Error('Bridge not ready'));
   const id = `rpc-${++rpcSeq}`;
   return new Promise((resolve, reject) => {
@@ -190,271 +50,16 @@ function rpc(method, params) {
   });
 }
 
-function normalizeCard(item) {
-  const id = item.key.startsWith(COLLECTION_PREFIX)
-    ? item.key.slice(COLLECTION_PREFIX.length)
-    : item.key;
-  const val = item.value && typeof item.value === 'object' ? item.value : {};
-  const col = COLUMNS.includes(val.column) ? val.column : 'backlog';
-  return {
-    id,
-    title: typeof val.title === 'string' && val.title.trim() ? val.title.trim() : id,
-    notes: typeof val.notes === 'string' ? val.notes : '',
-    column: col,
-  };
-}
-
-function renderEmptyCard(col, labels, hasFilter) {
-  const box = document.createElement('div');
-  box.className = 'empty-card';
-
-  const iconWrap = document.createElement('span');
-  iconWrap.className = 'empty-icon';
-  iconWrap.appendChild(ICONS[col]());
-  box.appendChild(iconWrap);
-
-  const title = document.createElement('span');
-  title.className = 'empty-title';
-  title.textContent = hasFilter ? labels.noMatchTitle : labels.emptyTitle[col];
-  box.appendChild(title);
-
-  const hint = document.createElement('span');
-  hint.className = 'empty-hint';
-  hint.textContent = hasFilter ? labels.noMatchHint : labels.emptyHint[col];
-  box.appendChild(hint);
-
-  if (hasFilter) {
-    const clearBtn = document.createElement('button');
-    clearBtn.type = 'button';
-    clearBtn.className = 'empty-action-btn';
-    clearBtn.textContent = labels.clearFilter;
-    clearBtn.addEventListener('click', () => {
-      searchQuery = '';
-      const input = document.getElementById('search-input');
-      input.value = '';
-      renderBoard();
-    });
-    box.appendChild(clearBtn);
-  } else if (col === 'backlog') {
-    const addBtn = document.createElement('button');
-    addBtn.type = 'button';
-    addBtn.className = 'empty-action-btn';
-    addBtn.appendChild(ICONS.plus());
-    const text = document.createElement('span');
-    text.textContent = labels.quickAddBacklog;
-    addBtn.appendChild(text);
-    addBtn.addEventListener('click', () => document.getElementById('new-card-title').focus());
-    box.appendChild(addBtn);
+function applyTheme(theme, cssVars) {
+  const root = document.documentElement;
+  if (theme === 'dark' || theme === 'light') {
+    root.dataset.theme = theme;
   }
-
-  return box;
-}
-
-function renderCardEditForm(card, labels) {
-  const form = document.createElement('form');
-  form.className = 'card-edit-form';
-
-  const titleInput = document.createElement('input');
-  titleInput.type = 'text';
-  titleInput.className = 'card-edit-title';
-  titleInput.maxLength = 140;
-  titleInput.value = card.title;
-  titleInput.required = true;
-
-  const notesInput = document.createElement('textarea');
-  notesInput.className = 'card-edit-notes';
-  notesInput.placeholder = labels.notesPlaceholder;
-  notesInput.value = card.notes;
-
-  const actions = document.createElement('div');
-  actions.className = 'card-edit-actions';
-
-  const cancelBtn = document.createElement('button');
-  cancelBtn.type = 'button';
-  cancelBtn.className = 'card-btn is-ghost';
-  cancelBtn.textContent = labels.cancel;
-  cancelBtn.addEventListener('click', () => {
-    editingCardId = null;
-    renderBoard();
-  });
-
-  const saveBtn = document.createElement('button');
-  saveBtn.type = 'submit';
-  saveBtn.className = 'card-btn is-primary';
-  saveBtn.textContent = labels.save;
-
-  const handleKeyDown = (ev) => {
-    if (ev.key === 'Escape') {
-      ev.preventDefault();
-      editingCardId = null;
-      renderBoard();
-    } else if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) {
-      ev.preventDefault();
-      form.requestSubmit();
-    }
-  };
-  titleInput.addEventListener('keydown', handleKeyDown);
-  notesInput.addEventListener('keydown', handleKeyDown);
-
-  form.addEventListener('submit', async (ev) => {
-    ev.preventDefault();
-    const nextTitle = titleInput.value.trim();
-    if (!nextTitle) return;
-    const ok = await saveCard({
-      ...card,
-      title: nextTitle,
-      notes: notesInput.value.trim(),
-    });
-    if (ok) {
-      editingCardId = null;
-      renderBoard();
-    }
-  });
-
-  actions.appendChild(cancelBtn);
-  actions.appendChild(saveBtn);
-  form.appendChild(titleInput);
-  form.appendChild(notesInput);
-  form.appendChild(actions);
-
-  queueMicrotask(() => titleInput.focus());
-  return form;
-}
-
-function renderCard(card, labels) {
-  const el = document.createElement('article');
-  const isEditing = editingCardId === card.id;
-  el.className = `card${card.column === 'done' ? ' is-done' : ''}${draggingCardId === card.id ? ' is-dragging' : ''}`;
-  el.draggable = !isEditing;
-  el.dataset.cardId = card.id;
-
-  if (isEditing) {
-    el.appendChild(renderCardEditForm(card, labels));
-    return el;
-  }
-
-  el.addEventListener('dragstart', (ev) => {
-    draggingCardId = card.id;
-    ev.dataTransfer?.setData('text/plain', card.id);
-    if (ev.dataTransfer) ev.dataTransfer.effectAllowed = 'move';
-    requestAnimationFrame(() => el.classList.add('is-dragging'));
-  });
-  el.addEventListener('dragend', () => {
-    draggingCardId = null;
-    el.classList.remove('is-dragging');
-    for (const colEl of document.querySelectorAll('.column')) {
-      colEl.classList.remove('drag-over');
-    }
-  });
-
-  const top = document.createElement('div');
-  top.className = 'card-top';
-  top.appendChild(ICONS.grip());
-
-  const title = document.createElement('div');
-  title.className = 'card-title';
-  title.textContent = card.title;
-  top.appendChild(title);
-  el.appendChild(top);
-
-  if (card.notes) {
-    const notes = document.createElement('div');
-    notes.className = 'card-notes';
-    notes.textContent = card.notes;
-    el.appendChild(notes);
-  }
-
-  const footer = document.createElement('div');
-  footer.className = 'card-footer';
-
-  const moveGroup = document.createElement('div');
-  moveGroup.className = 'card-move-group';
-
-  const addMoveBtn = (text, targetCol) => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'card-btn';
-    btn.textContent = text;
-    btn.addEventListener('click', () => void saveCard({ ...card, column: targetCol }));
-    moveGroup.appendChild(btn);
-  };
-
-  if (card.column === 'backlog') {
-    addMoveBtn(labels.start, 'doing');
-  } else if (card.column === 'doing') {
-    addMoveBtn(labels.back, 'backlog');
-    addMoveBtn(labels.complete, 'done');
-  } else {
-    addMoveBtn(labels.reopen, 'doing');
-  }
-
-  const utilGroup = document.createElement('div');
-  utilGroup.className = 'card-util-group';
-
-  const editBtn = document.createElement('button');
-  editBtn.type = 'button';
-  editBtn.className = 'card-btn is-ghost';
-  editBtn.textContent = labels.edit;
-  editBtn.addEventListener('click', () => {
-    editingCardId = card.id;
-    renderBoard();
-  });
-
-  const delBtn = document.createElement('button');
-  delBtn.type = 'button';
-  delBtn.className = 'card-btn is-ghost is-danger';
-  delBtn.textContent = labels.del;
-  delBtn.addEventListener('click', () => void deleteCard(card.id));
-
-  utilGroup.appendChild(editBtn);
-  utilGroup.appendChild(delBtn);
-
-  footer.appendChild(moveGroup);
-  footer.appendChild(utilGroup);
-  el.appendChild(footer);
-
-  return el;
-}
-
-function renderBoard() {
-  const labels = applyLocale(currentContext.locale);
-  const keyword = searchQuery.trim().toLowerCase();
-  const hasFilter = keyword.length > 0;
-  document.getElementById('search-clear-btn').hidden = !hasFilter;
-
-  if (editingCardId && !cards.some((c) => c.id === editingCardId)) {
-    editingCardId = null;
-  }
-  if (draggingCardId && !cards.some((c) => c.id === draggingCardId)) {
-    draggingCardId = null;
-  }
-
-  const totalCount = cards.length;
-  const doneCount = cards.filter((c) => c.column === 'done').length;
-  const progressPill = document.getElementById('progress-pill');
-  progressPill.textContent = labels.progress(doneCount, totalCount);
-  progressPill.classList.toggle('is-complete', totalCount > 0 && doneCount === totalCount);
-
-  for (const col of COLUMNS) {
-    const listEl = document.querySelector(`[data-list="${col}"]`);
-    const countEl = document.querySelector(`[data-count="${col}"]`);
-    const colCards = cards.filter((c) => {
-      if (c.column !== col) return false;
-      if (!hasFilter) return true;
-      return `${c.title} ${c.notes}`.toLowerCase().includes(keyword);
-    });
-
-    countEl.textContent = String(colCards.length);
-    countEl.className = `column-count tabular-nums${colCards.length > 0 && col !== 'backlog' ? ` is-${col}` : ''}`;
-    listEl.replaceChildren();
-
-    if (colCards.length === 0) {
-      listEl.appendChild(renderEmptyCard(col, labels, hasFilter));
-      continue;
-    }
-
-    for (const card of colCards) {
-      listEl.appendChild(renderCard(card, labels));
+  if (cssVars && typeof cssVars === 'object') {
+    for (const [k, v] of Object.entries(cssVars)) {
+      if (k.startsWith('--') && typeof v === 'string') {
+        root.style.setProperty(k, v);
+      }
     }
   }
 }
@@ -464,24 +69,88 @@ function notifyError(error) {
   void rpc('toast.show', { message, variant: 'error' }).catch(() => {});
 }
 
-async function loadCards() {
-  try {
-    const items = await rpc('storage.list', { scope: 'project', prefix: COLLECTION_PREFIX });
-    cards = Array.isArray(items) ? items.map(normalizeCard) : [];
-    renderBoard();
-  } catch (error) {
-    notifyError(error);
-  }
+function setShortcutsOpen(open) {
+  $('shortcuts-popover').hidden = !open;
+  $('shortcuts-btn').setAttribute('aria-expanded', String(open));
 }
 
-async function saveCard(card) {
+function clearPendingTimersForProjectSwitch() {
+  clearTimeout(autoSaveTimer);
+  autoSaveTimer = null;
+  clearTimeout(undoTimer);
+  undoTimer = null;
+  undoPayload = null;
+  undoProjectId = null;
+  $('undo-toast').hidden = true;
+}
+
+function applyLocale() {
+  const t = dict();
+  $('view-board-btn').textContent = t.board;
+  $('view-list-btn').textContent = t.list;
+  $('search-input').placeholder = t.searchPlaceholder;
+  $('new-card-title').placeholder = t.capturePlaceholder;
+  $('add-btn').textContent = t.add;
+  $('clear-done-btn').textContent = t.clearDone;
+  $('ai-sync-label').textContent = t.aiSynced;
+  $('drawer-heading').textContent = t.details;
+  $('prop-status-label').textContent = t.status;
+  $('prop-priority-label').textContent = t.priority;
+  $('prop-tags-label').textContent = t.tags;
+  $('drawer-tags-input').placeholder = t.tagsPlaceholder;
+  $('drawer-notes-label').textContent = t.notes;
+  $('drawer-notes-input').placeholder = t.notesPlaceholder;
+  $('drawer-checklist-label').textContent = t.checklist;
+  $('checklist-new-input').placeholder = t.checklistPlaceholder;
+  $('checklist-add-btn').textContent = t.add;
+  $('drawer-delete-btn').textContent = t.del;
+  $('undo-toast-btn').textContent = t.undo;
+  $('shortcuts-title').textContent = t.shortcuts;
+  document.querySelectorAll('[data-i18n]').forEach((el) => {
+    const key = el.getAttribute('data-i18n');
+    if (key && typeof t[key] === 'string') el.textContent = t[key];
+  });
+}
+
+function showAiSyncPulse() {
+  const badge = $('ai-sync-badge');
+  badge.hidden = false;
+  clearTimeout(aiBadgeTimer);
+  aiBadgeTimer = setTimeout(() => {
+    badge.hidden = true;
+  }, 3200);
+}
+
+function showUndoToast(message, restoreCards, projectId) {
+  undoPayload = restoreCards;
+  undoProjectId = projectId;
+  $('undo-toast-text').textContent = message;
+  $('undo-toast').hidden = false;
+  clearTimeout(undoTimer);
+  undoTimer = setTimeout(() => {
+    $('undo-toast').hidden = true;
+    undoPayload = null;
+    undoProjectId = null;
+  }, 5000);
+}
+
+async function persistCard(card, expectedProjectId = currentContext.projectId) {
+  if (expectedProjectId !== currentContext.projectId) return false;
   try {
     await rpc('storage.put', {
       scope: 'project',
       key: `${COLLECTION_PREFIX}${card.id}`,
-      value: { title: card.title, notes: card.notes, column: card.column },
+      value: {
+        title: card.title,
+        notes: card.notes,
+        column: card.column,
+        priority: card.priority,
+        tags: card.tags,
+        checklist: card.checklist,
+        source: card.source,
+        ...(card.linkedTicketId ? { linkedTicketId: card.linkedTicketId } : {}),
+      },
     });
-    await loadCards();
     return true;
   } catch (error) {
     notifyError(error);
@@ -489,116 +158,565 @@ async function saveCard(card) {
   }
 }
 
-async function deleteCard(id) {
+async function deleteCardById(cardId, expectedProjectId = currentContext.projectId) {
+  if (expectedProjectId !== currentContext.projectId) return false;
   try {
     await rpc('storage.delete', {
       scope: 'project',
-      key: `${COLLECTION_PREFIX}${id}`,
+      key: `${COLLECTION_PREFIX}${cardId}`,
     });
-    if (editingCardId === id) editingCardId = null;
-    await loadCards();
+    return true;
   } catch (error) {
+    notifyError(error);
+    return false;
+  }
+}
+
+async function refreshCards() {
+  const seq = ++refreshSeq;
+  const targetProjectId = currentContext.projectId;
+  try {
+    const rows = await rpc('storage.list', { scope: 'project', prefix: COLLECTION_PREFIX });
+    if (seq !== refreshSeq || targetProjectId !== currentContext.projectId) return;
+    cards = Array.isArray(rows) ? rows.map(normalizeCard) : [];
+    render();
+    if (editingCardId && !cards.some((c) => c.id === editingCardId)) {
+      closeDrawer();
+    }
+  } catch (error) {
+    if (seq !== refreshSeq || targetProjectId !== currentContext.projectId) return;
     notifyError(error);
   }
 }
 
-async function submitNewCard() {
-  const input = document.getElementById('new-card-title');
-  const title = input.value.trim();
-  if (!title) return;
-  const id = `todo-${Date.now().toString(36)}`;
-  const ok = await saveCard({ id, title, notes: '', column: 'backlog' });
-  if (ok) {
-    input.value = '';
-    input.focus();
+function renderFilters() {
+  const t = dict();
+  const strip = $('filter-strip');
+  strip.innerHTML = '';
+
+  const highBtn = document.createElement('button');
+  highBtn.type = 'button';
+  highBtn.className = `filter-chip${priorityFilter === 'high' ? ' is-active' : ''}`;
+  highBtn.textContent = t.highPriority;
+  highBtn.addEventListener('click', () => {
+    priorityFilter = priorityFilter === 'high' ? 'all' : 'high';
+    render();
+  });
+  strip.appendChild(highBtn);
+
+  for (const tag of collectPopularTags(cards, 5)) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `filter-chip${tagFilter === tag ? ' is-active' : ''}`;
+    btn.textContent = `#${tag}`;
+    btn.addEventListener('click', () => {
+      tagFilter = tagFilter === tag ? '' : tag;
+      render();
+    });
+    strip.appendChild(btn);
   }
 }
 
-document.getElementById('new-card-form').addEventListener('submit', (ev) => {
-  ev.preventDefault();
-  void submitNewCard();
-});
-
-document.getElementById('quick-add-backlog').addEventListener('click', () => {
-  document.getElementById('new-card-title').focus();
-});
-
-const searchInputEl = document.getElementById('search-input');
-searchInputEl.addEventListener('input', () => {
-  searchQuery = searchInputEl.value;
-  renderBoard();
-});
-searchInputEl.addEventListener('keydown', (ev) => {
-  if (ev.key === 'Escape' && searchQuery) {
-    searchQuery = '';
-    searchInputEl.value = '';
-    renderBoard();
-  }
-});
-
-document.getElementById('search-clear-btn').addEventListener('click', () => {
-  searchQuery = '';
-  searchInputEl.value = '';
-  searchInputEl.focus();
-  renderBoard();
-});
-
-for (const colEl of document.querySelectorAll('.column')) {
-  colEl.addEventListener('dragover', (ev) => {
-    ev.preventDefault();
-    colEl.classList.add('drag-over');
-  });
-  colEl.addEventListener('dragleave', (ev) => {
-    if (!colEl.contains(ev.relatedTarget)) {
-      colEl.classList.remove('drag-over');
-    }
-  });
-  colEl.addEventListener('drop', (ev) => {
-    ev.preventDefault();
-    colEl.classList.remove('drag-over');
-    const cardId = draggingCardId || ev.dataTransfer?.getData('text/plain');
+const cardHandlers = {
+  onDragStart: (cardId, el, ev) => {
+    draggingCardId = cardId;
+    el.classList.add('is-dragging');
+    ev.dataTransfer?.setData('text/plain', cardId);
+  },
+  onDragEnd: (el) => {
     draggingCardId = null;
-    const targetCol = colEl.dataset.column;
-    const card = cards.find((c) => c.id === cardId);
-    if (card && targetCol && card.column !== targetCol) {
-      void saveCard({ ...card, column: targetCol });
+    el.classList.remove('is-dragging');
+  },
+  onOpen: (cardId) => openDrawer(cardId),
+  onMove: (cardId, col) => void moveCard(cardId, col),
+  onCyclePriority: async (card) => {
+    const prev = card.priority;
+    card.priority = cyclePriority(prev);
+    render();
+    const ok = await persistCard(card);
+    if (!ok) {
+      card.priority = prev;
+      render();
     }
-  });
+  },
+  onDelete: (card) => void removeCardWithUndo(card),
+};
+
+function renderBoard(visibleCards) {
+  const t = dict();
+  const hasFilter = Boolean(searchQuery.trim() || priorityFilter !== 'all' || tagFilter);
+  $('clear-done-btn').hidden = !cards.some((c) => c.column === 'done');
+
+  for (const col of COLUMNS) {
+    const listEl = document.querySelector(`[data-list="${col}"]`);
+    const countEl = document.querySelector(`[data-count="${col}"]`);
+    const colCards = visibleCards.filter((c) => c.column === col);
+    countEl.textContent = String(colCards.length);
+    listEl.innerHTML = '';
+
+    if (colCards.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'empty-lane';
+      empty.textContent = hasFilter ? t.emptyFiltered : t.emptyLane;
+      listEl.appendChild(empty);
+      continue;
+    }
+
+    for (const card of colCards) {
+      listEl.appendChild(createCardElement(card, t, cardHandlers));
+    }
+  }
 }
 
-renderBoard();
+function renderList(visibleCards) {
+  const t = dict();
+  const container = $('list-view');
+  container.innerHTML = '';
 
-window.addEventListener('message', (event) => {
-  const data = event.data;
-  if (!data || data.type !== 'atelier:plugin-init' || !event.ports || !event.ports[0]) return;
-  port = event.ports[0];
-  currentContext = data.context || currentContext;
-  applyTheme(currentContext.theme, currentContext.cssVars);
-  renderBoard();
+  for (const col of COLUMNS) {
+    const colCards = visibleCards.filter((c) => c.column === col);
+    const group = document.createElement('div');
+    group.className = 'list-group';
 
-  port.onmessage = (msgEvent) => {
-    const msg = msgEvent.data;
-    if (!msg) return;
-    if (msg.kind === 'rpc-response') {
-      const entry = pending.get(msg.id);
-      if (!entry) return;
-      pending.delete(msg.id);
-      if (msg.ok) entry.resolve(msg.result);
-      else entry.reject(new Error(msg.error?.message || 'RPC error'));
-      return;
-    }
-    if (msg.kind === 'host-event') {
-      if (msg.event === 'theme.changed') {
-        applyTheme(msg.payload.theme, msg.payload.cssVars);
-      } else if (msg.event === 'context.changed') {
-        currentContext = msg.payload;
-        applyTheme(currentContext.theme, currentContext.cssVars);
-        void loadCards();
-      } else if (msg.event === 'storage.updated') {
-        void loadCards();
+    const head = document.createElement('div');
+    head.className = 'list-group-head';
+    head.textContent = `${t[col]} · ${colCards.length}`;
+    group.appendChild(head);
+
+    if (colCards.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'empty-lane';
+      empty.textContent = t.emptyLane;
+      group.appendChild(empty);
+    } else {
+      for (const card of colCards) {
+        group.appendChild(createListRowElement(card, t, cardHandlers));
       }
     }
-  };
+    container.appendChild(group);
+  }
+}
+
+function render() {
+  const t = dict();
+  const doneCount = cards.filter((c) => c.column === 'done').length;
+  $('progress-text').textContent = t.progress(doneCount, cards.length);
+  $('search-clear-btn').hidden = !searchQuery;
+  $('search-kbd').hidden = Boolean(searchQuery);
+
+  $('board-view').hidden = viewMode !== 'board';
+  $('list-view').hidden = viewMode !== 'list';
+  $('view-board-btn').classList.toggle('is-active', viewMode === 'board');
+  $('view-list-btn').classList.toggle('is-active', viewMode === 'list');
+  $('view-board-btn').setAttribute('aria-selected', String(viewMode === 'board'));
+  $('view-list-btn').setAttribute('aria-selected', String(viewMode === 'list'));
+
+  $('board-view').classList.toggle('is-done-collapsed', doneCollapsed);
+  $('done-column').classList.toggle('is-collapsed', doneCollapsed);
+  $('collapse-done-btn').textContent = doneCollapsed ? '«' : '»';
+
+  renderFilters();
+  const visible = filterCards(cards, {
+    query: searchQuery,
+    priority: priorityFilter,
+    tag: tagFilter,
+  });
+
+  if (viewMode === 'board') renderBoard(visible);
+  else renderList(visible);
+}
+
+async function moveCard(cardId, targetColumn) {
+  const card = cards.find((c) => c.id === cardId);
+  if (!card || card.column === targetColumn) return;
+  const prevColumn = card.column;
+  const prevUpdatedAt = card.updatedAt;
+  card.column = targetColumn;
+  card.updatedAt = new Date().toISOString();
+  render();
+  if (editingCardId === card.id) renderDrawer(card);
+  const ok = await persistCard(card);
+  if (!ok) {
+    card.column = prevColumn;
+    card.updatedAt = prevUpdatedAt;
+    render();
+    if (editingCardId === card.id) renderDrawer(card);
+  }
+}
+
+async function removeCardWithUndo(card) {
+  const t = dict();
+  const snapshot = structuredClone(card);
+  const projectId = currentContext.projectId;
+  cards = cards.filter((c) => c.id !== card.id);
+  if (editingCardId === card.id) closeDrawer();
+  render();
+  const ok = await deleteCardById(card.id, projectId);
+  if (ok) {
+    showUndoToast(t.deletedToast(card.title), [snapshot], projectId);
+  } else if (projectId === currentContext.projectId) {
+    cards = [snapshot, ...cards];
+    render();
+  }
+}
+
+function scheduleAutoSave(card) {
+  const t = dict();
+  const projectId = currentContext.projectId;
+  $('drawer-save-status').textContent = t.saving;
+  clearTimeout(autoSaveTimer);
+  autoSaveTimer = setTimeout(async () => {
+    if (projectId !== currentContext.projectId) return;
+    card.updatedAt = new Date().toISOString();
+    const ok = await persistCard(card, projectId);
+    if (projectId !== currentContext.projectId) return;
+    $('drawer-save-status').textContent = ok ? dict().autoSaved : dict().saveFailed;
+  }, 240);
+}
+
+function renderDrawer(card) {
+  const t = dict();
+  $('drawer-title-input').value = card.title;
+  $('drawer-tags-input').value = card.tags.join(', ');
+  $('drawer-notes-input').value = card.notes;
+  $('drawer-save-status').textContent = t.autoSaved;
+  $('drawer-updated-at').textContent = card.updatedAt
+    ? new Date(card.updatedAt).toLocaleString()
+    : '';
+
+  const statusGroup = $('drawer-status-group');
+  statusGroup.innerHTML = '';
+  for (const col of COLUMNS) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `prop-seg-btn${card.column === col ? ' is-active' : ''}`;
+    btn.textContent = t[col];
+    btn.addEventListener('click', () => {
+      card.column = col;
+      renderDrawer(card);
+      render();
+      scheduleAutoSave(card);
+    });
+    statusGroup.appendChild(btn);
+  }
+
+  const prioGroup = $('drawer-priority-group');
+  prioGroup.innerHTML = '';
+  for (const [val, label] of [
+    ['normal', t.pNormal],
+    ['p2', t.p2],
+    ['p1', t.p1],
+  ]) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `prop-seg-btn${card.priority === val ? ' is-active' : ''}`;
+    btn.textContent = label;
+    btn.addEventListener('click', () => {
+      card.priority = val;
+      renderDrawer(card);
+      render();
+      scheduleAutoSave(card);
+    });
+    prioGroup.appendChild(btn);
+  }
+
+  const list = $('drawer-checklist');
+  list.innerHTML = '';
+  const doneCount = card.checklist.filter((i) => i.done).length;
+  $('drawer-checklist-count').textContent = `${doneCount}/${card.checklist.length}`;
+
+  for (const item of card.checklist) {
+    const row = document.createElement('div');
+    row.className = `checklist-row${item.done ? ' is-done' : ''}`;
+
+    const check = document.createElement('button');
+    check.type = 'button';
+    check.className = `list-check${item.done ? ' is-done' : ''}`;
+    check.textContent = item.done ? '✓' : '';
+    check.addEventListener('click', () => {
+      item.done = !item.done;
+      renderDrawer(card);
+      render();
+      scheduleAutoSave(card);
+    });
+
+    const text = document.createElement('span');
+    text.className = 'checklist-text';
+    text.textContent = item.text;
+
+    const rm = document.createElement('button');
+    rm.type = 'button';
+    rm.className = 'card-act-btn';
+    rm.textContent = '×';
+    rm.addEventListener('click', () => {
+      card.checklist = card.checklist.filter((x) => x.id !== item.id);
+      renderDrawer(card);
+      render();
+      scheduleAutoSave(card);
+    });
+
+    row.append(check, text, rm);
+    list.appendChild(row);
+  }
+}
+
+function openDrawer(cardId) {
+  const card = cards.find((c) => c.id === cardId);
+  if (!card) return;
+  editingCardId = cardId;
+  renderDrawer(card);
+  $('drawer-backdrop').hidden = false;
+  $('detail-drawer').hidden = false;
+}
+
+function closeDrawer() {
+  clearTimeout(autoSaveTimer);
+  autoSaveTimer = null;
+  editingCardId = null;
+  $('drawer-backdrop').hidden = true;
+  $('detail-drawer').hidden = true;
+}
+
+function wireEvents() {
+  $('view-board-btn').addEventListener('click', () => {
+    viewMode = 'board';
+    render();
+  });
+  $('view-list-btn').addEventListener('click', () => {
+    viewMode = 'list';
+    render();
+  });
+
+  $('search-input').addEventListener('input', (ev) => {
+    searchQuery = ev.target.value;
+    render();
+  });
+  $('search-clear-btn').addEventListener('click', () => {
+    searchQuery = '';
+    $('search-input').value = '';
+    render();
+    $('search-input').focus();
+  });
+
+  $('new-card-form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const parsed = parseQuickInput($('new-card-title').value);
+    if (!parsed.title) return;
+    const projectId = currentContext.projectId;
+    const card = {
+      id: `todo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      title: parsed.title,
+      notes: '',
+      column: 'backlog',
+      priority: parsed.priority,
+      tags: parsed.tags,
+      checklist: [],
+      source: 'user',
+      linkedTicketId: '',
+      updatedAt: new Date().toISOString(),
+    };
+    $('new-card-title').value = '';
+    cards = [card, ...cards];
+    render();
+    const ok = await persistCard(card, projectId);
+    if (!ok && projectId === currentContext.projectId) {
+      cards = cards.filter((c) => c.id !== card.id);
+      render();
+    }
+  });
+
+  $('quick-add-backlog').addEventListener('click', () => $('new-card-title').focus());
+
+  $('collapse-done-btn').addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    doneCollapsed = !doneCollapsed;
+    render();
+  });
+  $('done-column').addEventListener('click', () => {
+    if (doneCollapsed) {
+      doneCollapsed = false;
+      render();
+    }
+  });
+
+  $('clear-done-btn').addEventListener('click', async () => {
+    const t = dict();
+    const projectId = currentContext.projectId;
+    const completed = cards.filter((c) => c.column === 'done');
+    if (completed.length === 0) return;
+    cards = cards.filter((c) => c.column !== 'done');
+    render();
+    const results = await Promise.all(completed.map((c) => deleteCardById(c.id, projectId)));
+    const deleted = completed.filter((_, idx) => results[idx]);
+    const failed = completed.filter((_, idx) => !results[idx]);
+    if (deleted.length > 0 && projectId === currentContext.projectId) {
+      showUndoToast(t.clearedToast(deleted.length), deleted, projectId);
+    }
+    if (failed.length > 0 && projectId === currentContext.projectId) {
+      cards = [...failed, ...cards];
+      render();
+    }
+  });
+
+  document.querySelectorAll('.column').forEach((colEl) => {
+    const col = colEl.dataset.column;
+    colEl.addEventListener('dragover', (ev) => {
+      ev.preventDefault();
+      colEl.classList.add('is-drag-over');
+    });
+    colEl.addEventListener('dragleave', () => colEl.classList.remove('is-drag-over'));
+    colEl.addEventListener('drop', (ev) => {
+      ev.preventDefault();
+      colEl.classList.remove('is-drag-over');
+      const cardId = draggingCardId || ev.dataTransfer?.getData('text/plain');
+      if (cardId && col) void moveCard(cardId, col);
+    });
+  });
+
+  $('drawer-backdrop').addEventListener('click', closeDrawer);
+  $('drawer-close-btn').addEventListener('click', closeDrawer);
+
+  $('drawer-title-input').addEventListener('input', (ev) => {
+    const card = cards.find((c) => c.id === editingCardId);
+    const nextTitle = ev.target.value.trim();
+    if (!card || !nextTitle) return;
+    card.title = nextTitle;
+    render();
+    scheduleAutoSave(card);
+  });
+  $('drawer-tags-input').addEventListener('input', (ev) => {
+    const card = cards.find((c) => c.id === editingCardId);
+    if (!card) return;
+    card.tags = normalizeTags(ev.target.value.split(/[\s,]+/));
+    render();
+    scheduleAutoSave(card);
+  });
+  $('drawer-notes-input').addEventListener('input', (ev) => {
+    const card = cards.find((c) => c.id === editingCardId);
+    if (!card) return;
+    card.notes = ev.target.value;
+    render();
+    scheduleAutoSave(card);
+  });
+
+  $('checklist-add-form').addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const card = cards.find((c) => c.id === editingCardId);
+    const text = $('checklist-new-input').value.trim();
+    if (!card || !text) return;
+    card.checklist = [...card.checklist, { id: `sub-${Date.now()}`, text, done: false }];
+    $('checklist-new-input').value = '';
+    renderDrawer(card);
+    render();
+    scheduleAutoSave(card);
+  });
+
+  $('drawer-delete-btn').addEventListener('click', () => {
+    const card = cards.find((c) => c.id === editingCardId);
+    if (card) void removeCardWithUndo(card);
+  });
+
+  $('undo-toast-btn').addEventListener('click', async () => {
+    if (!undoPayload || undoProjectId !== currentContext.projectId) return;
+    const toRestore = undoPayload;
+    const projectId = undoProjectId;
+    undoPayload = null;
+    undoProjectId = null;
+    $('undo-toast').hidden = true;
+    cards = [...toRestore, ...cards];
+    render();
+    await Promise.all(toRestore.map((c) => persistCard(c, projectId)));
+  });
+
+  $('shortcuts-btn').addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    setShortcutsOpen($('shortcuts-popover').hidden);
+  });
+  document.addEventListener('click', (ev) => {
+    if (!ev.target.closest('.popover-anchor')) {
+      setShortcutsOpen(false);
+    }
+  });
+
+  document.addEventListener('keydown', (ev) => {
+    const inInput = ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName);
+    if (ev.key === 'Escape') {
+      if (editingCardId) {
+        closeDrawer();
+      } else if (!$('shortcuts-popover').hidden) {
+        setShortcutsOpen(false);
+      } else if (searchQuery || priorityFilter !== 'all' || tagFilter) {
+        searchQuery = '';
+        priorityFilter = 'all';
+        tagFilter = '';
+        $('search-input').value = '';
+        render();
+      }
+      return;
+    }
+    if (inInput) return;
+    if (ev.key === 'c' || ev.key === 'C') {
+      ev.preventDefault();
+      $('new-card-title').focus();
+    } else if (ev.key === '/') {
+      ev.preventDefault();
+      $('search-input').focus();
+    } else if (ev.key === 'v' || ev.key === 'V') {
+      ev.preventDefault();
+      viewMode = viewMode === 'board' ? 'list' : 'board';
+      render();
+    } else if (ev.key === '?') {
+      ev.preventDefault();
+      setShortcutsOpen($('shortcuts-popover').hidden);
+    }
+  });
+}
+
+function handleBridgeMessage(ev) {
+  const msg = ev.data;
+  if (!msg || typeof msg !== 'object') return;
+  if (msg.kind === 'rpc-response') {
+    const waiter = pending.get(msg.id);
+    if (!waiter) return;
+    pending.delete(msg.id);
+    if (msg.ok) waiter.resolve(msg.result);
+    else waiter.reject(new Error(msg.error?.message || 'RPC error'));
+    return;
+  }
+  if (msg.kind === 'host-event') {
+    if (msg.event === 'theme.changed') {
+      applyTheme(msg.payload?.theme, msg.payload?.cssVars);
+    } else if (msg.event === 'context.changed') {
+      const prevProject = currentContext.projectId;
+      currentContext = { ...currentContext, ...(msg.payload || {}) };
+      applyTheme(currentContext.theme, currentContext.cssVars);
+      applyLocale();
+      if (prevProject !== currentContext.projectId) {
+        clearPendingTimersForProjectSwitch();
+        closeDrawer();
+        void refreshCards();
+      } else {
+        render();
+      }
+    } else if (msg.event === 'storage.updated') {
+      showAiSyncPulse();
+      void refreshCards();
+    }
+  }
+}
+
+window.addEventListener('message', (ev) => {
+  const data = ev.data;
+  if (!data || data.type !== 'atelier:plugin-init' || !ev.ports || !ev.ports[0]) return;
+  port = ev.ports[0];
+  currentContext = { ...currentContext, ...(data.context || {}) };
+  applyTheme(currentContext.theme, currentContext.cssVars);
+  applyLocale();
+  port.onmessage = handleBridgeMessage;
   port.start();
-  void loadCards();
+  void refreshCards();
 });
+
+wireEvents();
+applyLocale();
+render();

@@ -6,10 +6,15 @@
 import { useCallback, useEffect, useState, useSyncExternalStore, type ComponentType } from 'react';
 import { AlertTriangle, Puzzle } from 'lucide-react';
 import type { InstalledExternalPlugin, PluginSurfaceRenderProps } from '@shared/plugins';
+import type { Project } from '@shared/types';
 import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 import { useUpdatePluginPreference } from '@/use-query/plugins/use-update-plugin-preference';
 import { ExternalPluginSandboxFrame } from './external/sandbox-frame';
+import {
+  resolveWorkspacePluginProjectId,
+  WorkspacePluginProjectBar,
+} from './external/workspace-project-bar';
 import { trustedPluginRegistry } from './host-sdk/slot-registry';
 import { trustedPluginLoader } from './host-sdk/trusted-loader';
 import { PluginErrorBoundary } from './slots/plugin-error-boundary';
@@ -20,6 +25,7 @@ export interface PluginViewHostProps {
   readonly pluginId: string;
   readonly plugin?: ResolvedWorkbenchPlugin;
   readonly installed?: InstalledExternalPlugin;
+  readonly projects?: readonly Project[];
   readonly activeProjectId?: string;
   readonly sessionId?: string | null;
   readonly onOpenPluginSettings: () => void;
@@ -29,6 +35,7 @@ export function PluginViewHost({
   pluginId,
   plugin,
   installed,
+  projects,
   activeProjectId,
   sessionId,
   onOpenPluginSettings,
@@ -38,6 +45,13 @@ export function PluginViewHost({
   const updatePreference = useUpdatePluginPreference();
   const displayName = plugin?.manifest.title ?? installed?.manifest.name ?? pluginId;
   const [settledKey, setSettledKey] = useState<string | null>(null);
+  const scopeKey = `${pluginId}:${activeProjectId ?? ''}`;
+  const [projectOverride, setProjectOverride] = useState<{
+    readonly scopeKey: string;
+    readonly projectId: string;
+  } | null>(null);
+  const overrideProjectId =
+    projectOverride?.scopeKey === scopeKey ? projectOverride.projectId : null;
 
   useSyncExternalStore(
     pluginSurfaceRegistry.subscribeDefinitions,
@@ -184,10 +198,47 @@ export function PluginViewHost({
   }
 
   if (installed && plugin?.enabled) {
+    const isWorkspaceScoped = installed.manifest.contributes.panel?.scope === 'workspace';
+    const availableProjects = projects ?? [];
+    const showProjectBar = isWorkspaceScoped && availableProjects.length > 0;
+    const effectiveProjectId = showProjectBar
+      ? resolveWorkspacePluginProjectId(availableProjects, activeProjectId, overrideProjectId)
+      : (activeProjectId ?? null);
+
+    if (showProjectBar) {
+      return (
+        <div
+          data-plugin-id={pluginId}
+          data-plugin-route-view="true"
+          className="bg-background flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden"
+        >
+          <WorkspacePluginProjectBar
+            pluginName={displayName}
+            projects={availableProjects}
+            selectedProjectId={effectiveProjectId}
+            activeProjectId={activeProjectId}
+            onSelectProject={(nextProjectId) =>
+              setProjectOverride(
+                nextProjectId === activeProjectId ? null : { scopeKey, projectId: nextProjectId },
+              )
+            }
+            onFollowActiveProject={() => setProjectOverride(null)}
+          />
+          <div className="min-h-0 flex-1 overflow-hidden">
+            <ExternalPluginSandboxFrame
+              installed={installed}
+              projectId={effectiveProjectId}
+              sessionId={sessionId ?? null}
+            />
+          </div>
+        </div>
+      );
+    }
+
     return (
       <ExternalPluginSandboxFrame
         installed={installed}
-        projectId={activeProjectId ?? null}
+        projectId={effectiveProjectId}
         sessionId={sessionId ?? null}
       />
     );
