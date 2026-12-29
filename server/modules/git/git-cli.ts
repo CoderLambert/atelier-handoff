@@ -11,7 +11,12 @@ import { gitOid, type GitStartPoint } from '#shared/git/git-workbench.js';
 import { AppError } from '#shared/errors.js';
 import { resolveProjectPath } from '#server/infra/attachments/files.js';
 import { gitNullDevice, pathsEqual } from '#server/infra/platform/path.js';
-import { lookupGitOpenCache, probeGitDirectories, storeGitOpenCache } from './git-open-cache.js';
+import {
+  captureOpenConfigSnapshot,
+  lookupGitOpenCache,
+  probeGitDirectories,
+  storeGitOpenCache,
+} from './git-open-cache.js';
 
 const config = [
   // 受限环境屏蔽了系统/全局 Git 配置，拷贝自其他机器的仓库会因属主 SID 不匹配报 dubious ownership，在此显式信任。
@@ -176,13 +181,18 @@ export class LocalGit {
     const probed = await probeGitDirectories(root, probe);
     if (!pathsEqual(root, probed.top))
       throw gitError('NOT_REPOSITORY', '此项目目录不是 Git 检出根目录。', 404);
-    const [common, admin, filters] = await Promise.all([
-      realpath(probed.common),
-      realpath(probed.admin),
+    const [common, admin] = await Promise.all([realpath(probed.common), realpath(probed.admin)]);
+    const beforeSnapshot = options?.bypassCache
+      ? null
+      : await captureOpenConfigSnapshot(common, admin);
+    const [filters, commonIdentity] = await Promise.all([
       filterOverrides(root, signal),
+      fileIdentity(common),
     ]);
-    const repositoryId = common + '\0' + (await fileIdentity(common));
-    await storeGitOpenCache(root, { common, admin, repositoryId, filters });
+    const repositoryId = common + '\0' + commonIdentity;
+    if (beforeSnapshot) {
+      await storeGitOpenCache(root, { common, admin, repositoryId, filters }, beforeSnapshot);
+    }
     return new LocalGit(root, common, admin, repositoryId, filters);
   }
 

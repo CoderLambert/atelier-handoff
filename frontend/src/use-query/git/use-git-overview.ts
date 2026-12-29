@@ -45,6 +45,10 @@ export function useGitOverview(projectId: string) {
   const overview = useQuery(overviewOptions(projectId));
   return {
     overview,
-    refresh: () => client.invalidateQueries({ queryKey: gitKeys.live(projectId) }),
+    refresh: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: gitKeys.live(projectId) }),
+        client.invalidateQueries({ queryKey: [...gitKeys.project(projectId), 'history'] }),
+      ]),
   };
 }

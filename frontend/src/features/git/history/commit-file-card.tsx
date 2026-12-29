@@ -3,7 +3,7 @@
  * @implementation 折叠态仅渲染摘要元数据零请求；展开后结合 IntersectionObserver 视口懒加载单文件 patch，并复用 PatchFileCard 展示差异表格。
  * @updated 2026-12-28T23:59:00-08:00
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
@@ -24,6 +24,7 @@ export interface CommitFileCardProps {
   isCollapsed: boolean;
   onToggleCollapse: () => void;
   onOpenFile: (file: GitOpenFile) => void;
+  scrollRootRef?: RefObject<HTMLDivElement | null>;
   showToast?: (message: string, type?: 'success' | 'error', stderr?: string) => void;
 }
 
@@ -37,6 +38,7 @@ export function CommitFileCard({
   isCollapsed,
   onToggleCollapse,
   onOpenFile,
+  scrollRootRef,
   showToast,
 }: CommitFileCardProps) {
   const { t, locale } = useUiTranslation('git');
@@ -57,18 +59,18 @@ export function CommitFileCard({
           observer.disconnect();
         }
       },
-      { rootMargin: '400px 0px' },
+      { root: scrollRootRef?.current ?? null, rootMargin: '400px 0px' },
     );
     observer.observe(node);
     return () => observer.disconnect();
-  }, [isCollapsed, inView]);
+  }, [isCollapsed, inView, scrollRootRef]);
 
   const diffQuery = useGitCommitFileDiff(
     projectId,
     commitOid,
     summary.path,
     summary.previousPath,
-    !isCollapsed && inView,
+    !isCollapsed && inView && !summary.binary,
   );
 
   const format = useMemo(() => new Intl.NumberFormat(locale), [locale]);
@@ -181,9 +183,9 @@ export function CommitFileCard({
                   {t('board.retry')}
                 </Button>
               </div>
-            ) : diffQuery.data && !parsedFile ? (
+            ) : summary.binary || (diffQuery.data && !parsedFile) ? (
               <p className="git-diff-note m-0">
-                {t(diffQuery.data.binary || summary.binary ? 'diff.binary' : 'diff.empty')}
+                {t(summary.binary || diffQuery.data?.binary ? 'diff.binary' : 'diff.empty')}
               </p>
             ) : (
               <span className="animate-pulse">{t('board.loading')}</span>

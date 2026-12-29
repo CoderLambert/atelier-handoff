@@ -1,7 +1,7 @@
 /**
  * @file 为 LocalGit.open 提供短时仓库元数据缓存与合并 rev-parse 探测。
- * @implementation 缓存前通过并行 lstat 校验 root/.git/config/config.worktree；若配置含 include/includeIf 则禁止缓存过滤器以守住 RCE 防线。
- * @updated 2026-12-28T23:22:00-08:00
+ * @implementation 缓存前通过并行 lstat 校验 root/.git/config/config.worktree；写入缓存前做前后 stat 对比防 TOCTOU，若配置含 include/includeIf 则禁止缓存过滤器。
+ * @updated 2026-12-28T23:40:00-08:00
  */
 import { lstat, readFile } from 'node:fs/promises';
 import { join, normalize } from 'node:path';
@@ -17,6 +17,12 @@ export interface CachedGitOpenData {
   readonly admin: string;
   readonly repositoryId: string;
   readonly filters: readonly string[];
+}
+
+export interface OpenConfigSnapshot {
+  readonly commonConfigStat: string | null;
+  readonly worktreeConfigStat: string | null;
+  readonly cacheableFilters: boolean;
 }
 
 interface CacheEntry {
@@ -72,6 +78,21 @@ async function inspectConfigFile(
   }
 }
 
+export async function captureOpenConfigSnapshot(
+  common: string,
+  admin: string,
+): Promise<OpenConfigSnapshot> {
+  const [commonConfig, worktreeConfig] = await Promise.all([
+    inspectConfigFile(join(common, 'config')),
+    inspectConfigFile(join(admin, 'config.worktree')),
+  ]);
+  return {
+    commonConfigStat: commonConfig.stat,
+    worktreeConfigStat: worktreeConfig.stat,
+    cacheableFilters: !commonConfig.hasInclude && !worktreeConfig.hasInclude,
+  };
+}
+
 export async function lookupGitOpenCache(
   root: string,
   loadFilters: () => Promise<readonly string[]>,
@@ -102,10 +123,12 @@ export async function lookupGitOpenCache(
     openCache.delete(key);
     return null;
   }
+  const filters = entry.filters ?? (await loadFilters());
+  // Re-check cache identity after awaiting live filters to avoid returning evicted/stale entries.
+  if (openCache.get(key) !== entry) return null;
   // Refresh LRU recency.
   openCache.delete(key);
   openCache.set(key, entry);
-  const filters = entry.filters ?? (await loadFilters());
   return {
     common: entry.common,
     admin: entry.admin,
@@ -114,14 +137,27 @@ export async function lookupGitOpenCache(
   };
 }
 
-export async function storeGitOpenCache(root: string, data: CachedGitOpenData): Promise<void> {
-  const [rootStat, dotGitStat, commonConfig, worktreeConfig] = await Promise.all([
+export async function storeGitOpenCache(
+  root: string,
+  data: CachedGitOpenData,
+  beforeSnapshot: OpenConfigSnapshot,
+): Promise<void> {
+  if (!beforeSnapshot.commonConfigStat || !beforeSnapshot.worktreeConfigStat) return;
+  const [rootStat, dotGitStat, afterCommonStat, afterWorktreeStat] = await Promise.all([
     statToken(root),
     statToken(join(root, '.git')),
-    inspectConfigFile(join(data.common, 'config')),
-    inspectConfigFile(join(data.admin, 'config.worktree')),
+    statToken(join(data.common, 'config')),
+    statToken(join(data.admin, 'config.worktree')),
   ]);
-  if (!rootStat || !dotGitStat || !commonConfig.stat || !worktreeConfig.stat) return;
+  // Fail-closed against TOCTOU: if either config changed while filterOverrides ran, do not cache.
+  if (
+    !rootStat ||
+    !dotGitStat ||
+    afterCommonStat !== beforeSnapshot.commonConfigStat ||
+    afterWorktreeStat !== beforeSnapshot.worktreeConfigStat
+  ) {
+    return;
+  }
   const key = normalize(root);
   openCache.delete(key);
   if (openCache.size >= CACHE_MAX_ENTRIES) {
@@ -135,9 +171,9 @@ export async function storeGitOpenCache(root: string, data: CachedGitOpenData): 
     repositoryId: data.repositoryId,
     rootStat,
     dotGitStat,
-    commonConfigStat: commonConfig.stat,
-    worktreeConfigStat: worktreeConfig.stat,
-    filters: !commonConfig.hasInclude && !worktreeConfig.hasInclude ? data.filters : null,
+    commonConfigStat: beforeSnapshot.commonConfigStat,
+    worktreeConfigStat: beforeSnapshot.worktreeConfigStat,
+    filters: beforeSnapshot.cacheableFilters ? data.filters : null,
   });
 }
 
