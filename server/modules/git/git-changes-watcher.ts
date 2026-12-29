@@ -1,7 +1,7 @@
 /**
  * @file 监听 Git 工作目录和元数据的本地变动。
- * @implementation 封装 chokidar 双通道监听、Git 忽略目录刷新与 ResourceScope 释放逻辑，供 HTTP SSE 路由薄层订阅。
- * @updated 2026-12-27T01:57:00-06:00
+ * @implementation 封装 chokidar 双通道监听、Git 忽略目录刷新、仓库越界路径过滤与 ResourceScope 释放逻辑，供 HTTP SSE 路由薄层订阅。
+ * @updated 2026-12-29T02:03:00-08:00
  */
 import { basename, isAbsolute, relative, sep } from 'node:path';
 import { watch } from 'chokidar';
@@ -30,6 +30,23 @@ function segments(root: string, path: string) {
   const name = relative(root, path);
   const parts = name.split(sep);
   return parts[0] === '..' || isAbsolute(name) ? undefined : parts;
+}
+
+export function isIgnoredWorktreePath(
+  root: string,
+  path: string,
+  ignoredDirs: ReadonlySet<string>,
+): boolean {
+  const parts = segments(root, path);
+  if (!parts) return true;
+  if (parts.includes('.git')) return true;
+  const rel = parts.join(sep);
+  return ignoredDirs.has(rel);
+}
+
+function isInfoExcludePath(commonDir: string, path: string): boolean {
+  const parts = segments(commonDir, path);
+  return Boolean(parts && parts.length === 2 && parts[0] === 'info' && parts[1] === 'exclude');
 }
 
 function metadataPath(git: LocalGit, path: string) {
@@ -76,10 +93,7 @@ export async function watchGitChanges(
   const options = { persistent: false, followSymlinks: false, ignoreInitial: true, atomic: false };
   const files = watch(git.root, {
     ...options,
-    ignored: (path) => {
-      const name = relative(git.root, path);
-      return name.split(sep).includes('.git') || ignored.has(name);
-    },
+    ignored: (path) => isIgnoredWorktreePath(git.root, path, ignored),
   });
   let metadata: ReturnType<typeof watch>;
   try {
@@ -142,7 +156,7 @@ export async function watchGitChanges(
     }
   });
   metadata.on('all', (_event, path) => {
-    if (path === git.common + sep + 'info' + sep + 'exclude') handlers.onRestart(500);
+    if (isInfoExcludePath(git.common, path)) handlers.onRestart(500);
     else changed();
   });
   for (const watcher of [files, metadata]) {
