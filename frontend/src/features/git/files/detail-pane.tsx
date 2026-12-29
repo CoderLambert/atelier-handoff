@@ -1,7 +1,7 @@
 /**
  * @file 展示 Git 差异详情面板及通用查询加载与错误反馈组件。
  * @implementation 渲染当前选中文件的单层/双层差异对比、分栏切换与打开/定位操作，并导出共用的 GitQueryFeedback。
- * @updated 2026-12-28T23:52:00-08:00
+ * @updated 2026-12-29T00:00:00-08:00
  */
 import { Badge } from '@components/ui/badge';
 import { Button } from '@components/ui/button';
@@ -184,7 +184,7 @@ export function GitFileDetailPane({
                     treeId={treeId}
                     path={current.path}
                     layer={layer}
-                    previousPath={activeFile?.previousPath}
+                    previousPath={layer === 'staged' ? activeFile?.previousPath : undefined}
                     split={split}
                   />
                 </section>
@@ -195,7 +195,7 @@ export function GitFileDetailPane({
               key={current.layer + ':' + current.path}
               projectId={projectId}
               treeId={treeId}
-              previousPath={activeFile?.previousPath}
+              previousPath={current.layer === 'staged' ? activeFile?.previousPath : undefined}
               split={split}
               {...current}
             />

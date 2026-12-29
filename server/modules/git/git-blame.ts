@@ -71,7 +71,14 @@ export async function resolveHeadFast(git: LocalGit): Promise<string | null> {
   if (!headRaw.startsWith('ref:')) return null;
 
   const refName = headRaw.slice(4).trim();
-  if (!SAFE_REF_PATTERN.test(refName) || refName.split('/').includes('..')) return null;
+  // Only resolve shared branch refs under refs/heads/; fail closed to CLI for per-worktree refs (refs/bisect/, refs/worktree/, etc.).
+  if (
+    !refName.startsWith('refs/heads/') ||
+    !SAFE_REF_PATTERN.test(refName) ||
+    refName.split('/').includes('..')
+  ) {
+    return null;
+  }
 
   try {
     const loose = (await readFile(join(git.common, refName), 'utf8')).trim();
@@ -135,7 +142,7 @@ export function parseGitBlamePorcelainWindow(output: string): Map<number, GitLin
       } else if (line.startsWith('author-time ')) {
         hasMeta = true;
         const parsed = Number.parseInt(line.slice('author-time '.length).trim(), 10);
-        if (Number.isFinite(parsed) && parsed > 0) {
+        if (Number.isFinite(parsed) && parsed >= 0) {
           authorTimeSec = parsed;
         }
       } else if (line.startsWith('summary ')) {
@@ -239,7 +246,7 @@ export async function readGitLineBlame(
   const output = new TextDecoder('utf-8', { fatal: false, ignoreBOM: true }).decode(raw);
   const lines = parseGitBlamePorcelainWindow(output);
 
-  if (indexStat !== null && fileStat !== null && lines.size > 0) {
+  if (indexStat !== null && fileStat !== null) {
     const [afterHead, afterIndexStat, afterFileStat] = await Promise.all([
       resolveHeadFast(git),
       statToken(join(git.admin, 'index')),

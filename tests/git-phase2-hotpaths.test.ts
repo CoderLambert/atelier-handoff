@@ -200,3 +200,26 @@ test('readMergedLocalBranchInfo propagates AbortSignal cancellation instead of s
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('readFileDiff ignores previousPath on unstaged layer so recreated original path edits never leak', async () => {
+  const dir = await initRepo('main');
+  try {
+    await writeFile(join(dir, 'a.txt'), 'alpha 1\nalpha 2\nalpha 3\n', 'utf8');
+    gitExec(dir, ['add', 'a.txt']);
+    gitExec(dir, ['commit', '-m', 'init']);
+
+    // Stage rename a.txt -> b.txt, edit b.txt in worktree, AND recreate a.txt with distinct content
+    gitExec(dir, ['mv', 'a.txt', 'b.txt']);
+    await writeFile(join(dir, 'b.txt'), 'alpha 1\nalpha 2\nalpha 3\nbeta unstaged\n', 'utf8');
+    await writeFile(join(dir, 'a.txt'), 'recreated original secret\n', 'utf8');
+
+    const git = await LocalGit.open(dir);
+    // Even if a caller passes previousPath on unstaged layer, a.txt must NOT leak into b.txt's diff
+    const unstagedDiff = await readFileDiff(git, 'b.txt', 'unstaged', undefined, 'a.txt');
+    assert.match(unstagedDiff.text, /\+beta unstaged/u);
+    assert.doesNotMatch(unstagedDiff.text, /recreated original secret/u);
+    assert.doesNotMatch(unstagedDiff.text, /a\.txt/u);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

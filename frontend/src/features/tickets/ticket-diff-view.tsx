@@ -1,7 +1,7 @@
 /**
  * @file 渲染项目工单工作区的实时文件变更列表与统一差异视图。
  * @implementation 复用现有 useGitFiles 与 useGitFileDiff 查询工单对应 Worktree（或主目录）的真实改动。
- * @updated 2026-12-28T23:46:00-08:00
+ * @updated 2026-12-29T00:00:00-08:00
  */
 import { useEffect, useMemo, useState } from 'react';
 import type { GitDiffLayer, GitFile } from '@shared/git/git-workbench';
@@ -16,7 +16,9 @@ export interface TicketDiffViewProps {
 }
 
 function defaultLayer(file: GitFile): GitDiffLayer {
-  return file.index !== ' ' && file.index !== '?' ? 'staged' : 'unstaged';
+  if (file.kind === 'untracked') return 'untracked';
+  if (file.kind === 'conflict') return 'conflict';
+  return file.index !== '.' ? 'staged' : 'unstaged';
 }
 
 export function TicketDiffView({ projectId, treeId }: TicketDiffViewProps) {
@@ -37,14 +39,15 @@ export function TicketDiffView({ projectId, treeId }: TicketDiffViewProps) {
   }, [files, selectedPath]);
 
   const activeFile = files.find((file) => file.path === selectedPath);
+  const activeLayer = activeFile ? defaultLayer(activeFile) : undefined;
   const diffQuery = useGitFileDiff(
     projectId,
     treeId,
-    activeFile
+    activeFile && activeLayer
       ? {
           path: activeFile.path,
-          layer: defaultLayer(activeFile),
-          previousPath: activeFile.previousPath,
+          layer: activeLayer,
+          previousPath: activeLayer === 'staged' ? activeFile.previousPath : undefined,
         }
       : undefined,
   );
@@ -76,6 +79,8 @@ export function TicketDiffView({ projectId, treeId }: TicketDiffViewProps) {
       <div className="ticket-diff-pane">
         {diffQuery.isPending ? (
           <div className="tickets-column-empty">{t('drawer.diffLoading')}</div>
+        ) : diffQuery.isError ? (
+          <div className="tickets-column-empty">{t('drawer.diffFailed')}</div>
         ) : diffQuery.data?.binary ? (
           <div className="tickets-column-empty">{t('drawer.diffBinary')}</div>
         ) : (

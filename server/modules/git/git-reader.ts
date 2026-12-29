@@ -1,7 +1,7 @@
 /**
  * @file 读取 Git 工作树、分支、文件变化和提交历史。
  * @implementation 解析 Git 的 NUL 分隔协议，并在工作树实际状态中定位单个差异。
- * @updated 2026-12-28T23:46:00-08:00
+ * @updated 2026-12-29T00:00:00-08:00
  */
 import { createTwoFilesPatch } from 'diff';
 import { normalize } from 'node:path';
@@ -327,6 +327,11 @@ export const readableDiff = (text: string): GitDiff => ({
   binary: /^(?:Binary files |GIT binary patch)/mu.test(text),
 });
 
+/**
+ * 读取单文件指定变动层差异。
+ * 对 staged 重命名，调用方应透传 previousPath 以便窄化状态探测直接识别重命名而不回退全仓扫描；
+ * 非 staged 层始终忽略 previousPath，避免将原路径的独立工作区改动混入当前文件差异。
+ */
 export async function readFileDiff(
   git: LocalGit,
   path: string,
@@ -334,7 +339,9 @@ export async function readFileDiff(
   signal?: AbortSignal,
   previousPath?: string,
 ) {
-  const statusPaths = previousPath && previousPath !== path ? [previousPath, path] : [path];
+  const stagedPreviousPath =
+    layer === 'staged' && previousPath && previousPath !== path ? previousPath : undefined;
+  const statusPaths = stagedPreviousPath ? [stagedPreviousPath, path] : [path];
   const { files } = await readScopedGitStatus(git, statusPaths, signal);
   const file = files.find((entry) => entry.path === path && diffLayer(entry, layer));
   if (!file) throw gitError('FILE_CHANGED', '文件状态已变化，请刷新 Git 看板。', 404);
@@ -356,7 +363,7 @@ export async function readFileDiff(
         ...displayOptions,
         ...(layer === 'staged' ? ['--cached'] : layer === 'conflict' ? ['--cc'] : []),
         '--',
-        ...(file.previousPath ? [file.previousPath] : []),
+        ...(layer === 'staged' && file.previousPath ? [file.previousPath] : []),
         file.path,
       ],
       { signal },
