@@ -1,7 +1,7 @@
 /**
  * @file 验证 ContextUsagePopover 右下角额度条渲染状态与降级逻辑。
  * @implementation 使用 renderToStaticMarkup 校验空会话隐藏、完整指标展示、警告/危险等级及仅累计用量降级态。
- * @updated 2026-12-29T00:29:00-08:00
+ * @updated 2026-12-29T00:45:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -38,6 +38,7 @@ const sessionUsage: SessionUsageSummary = {
   totalTokens: 271_900,
   estimateUsd: 0.08,
   hasUnknownPricing: true,
+  pricingSource: 'sdk',
 };
 
 test('ContextUsagePopover renders nothing when neither sample nor sessionUsage is available', () => {
@@ -86,4 +87,25 @@ test('ContextUsagePopover degrades cleanly to session-only totals without contex
   assert.match(html, /272K/);
   assert.match(html, /&lt;\$0\.01/);
   assert.doesNotMatch(html, /<svg/);
+});
+
+test('ContextUsagePopover renders calibrated models-dev cost without tilde', () => {
+  const html = renderToStaticMarkup(
+    <ContextUsagePopover
+      sample={{ context: makeContext({ usedTokens: 40_000 }), previous: false }}
+      sessionUsage={{
+        runCount: 2,
+        inputTokens: 10_000,
+        outputTokens: 2_000,
+        cacheReadTokens: 100_000,
+        cacheCreationTokens: 0,
+        totalTokens: 112_000,
+        estimateUsd: 0.08,
+        hasUnknownPricing: false,
+        pricingSource: 'models-dev',
+      }}
+    />,
+  );
+  assert.match(html, />\$0\.08</);
+  assert.doesNotMatch(html, /~\$0\.08/);
 });

@@ -1,9 +1,11 @@
 /**
- * @file 聚合当前会话的累计 Token、参考费用并提供紧凑额度格式化。
- * @implementation 纯函数汇总 snapshot.runs 中的 Run.usage，输出可供输入框右下角额度条与速览卡复用的稳定格式。
- * @updated 2026-12-29T00:26:00-08:00
+ * @file 聚合当前会话的累计 Token、费用估算并提供紧凑额度格式化。
+ * @implementation 纯函数汇总 snapshot.runs 中的 Run.usage，优先采用 models.dev 校准费用并在缺失时回退至 SDK 估算，输出可供输入框右下角额度条与速览卡复用的稳定格式。
+ * @updated 2026-12-29T00:44:00-08:00
  */
 import type { Run } from '@shared/types';
+
+export type SessionPricingSource = 'models-dev' | 'sdk' | 'mixed' | 'none';
 
 export interface SessionUsageSummary {
   runCount: number;
@@ -14,11 +16,16 @@ export interface SessionUsageSummary {
   totalTokens: number | null;
   estimateUsd: number | null;
   hasUnknownPricing: boolean;
+  pricingSource: SessionPricingSource;
 }
 
 function addCount(current: number | null, value: number | null): number | null {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return current;
   return (current ?? 0) + value;
+}
+
+function validUsd(value: number | null | undefined): number | null {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
 }
 
 export function aggregateSessionUsage(
@@ -30,7 +37,8 @@ export function aggregateSessionUsage(
   let cacheReadTokens: number | null = null;
   let cacheCreationTokens: number | null = null;
   let estimateUsd: number | null = null;
-  let hasUnknownPricing = false;
+  let calibratedCount = 0;
+  let sdkFallbackCount = 0;
 
   for (const run of runs) {
     const usage = run.usage;
@@ -40,20 +48,23 @@ export function aggregateSessionUsage(
       usage.outputTokens !== null ||
       usage.cacheReadTokens !== null ||
       usage.cacheCreationTokens !== null;
-    const hasCost =
-      typeof usage.sdkEstimateUsd === 'number' &&
-      Number.isFinite(usage.sdkEstimateUsd) &&
-      usage.sdkEstimateUsd >= 0;
-    if (!hasCount && !hasCost) continue;
+    const calibratedCost =
+      usage.pricingBasis === 'models-dev' ? validUsd(usage.costEstimateUsd) : null;
+    const fallbackCost = calibratedCost === null ? validUsd(usage.sdkEstimateUsd) : null;
+    const chosenCost = calibratedCost ?? fallbackCost;
+    if (!hasCount && chosenCost === null) continue;
 
     runCount += 1;
     inputTokens = addCount(inputTokens, usage.inputTokens);
     outputTokens = addCount(outputTokens, usage.outputTokens);
     cacheReadTokens = addCount(cacheReadTokens, usage.cacheReadTokens);
     cacheCreationTokens = addCount(cacheCreationTokens, usage.cacheCreationTokens);
-    if (hasCost && usage.sdkEstimateUsd !== null) {
-      estimateUsd = (estimateUsd ?? 0) + usage.sdkEstimateUsd;
-      if (usage.pricingBasis === 'unknown') hasUnknownPricing = true;
+    if (calibratedCost !== null) {
+      estimateUsd = (estimateUsd ?? 0) + calibratedCost;
+      calibratedCount += 1;
+    } else if (fallbackCost !== null) {
+      estimateUsd = (estimateUsd ?? 0) + fallbackCost;
+      sdkFallbackCount += 1;
     }
   }
 
@@ -67,6 +78,14 @@ export function aggregateSessionUsage(
   const totalTokens = hasAnyToken
     ? (inputTokens ?? 0) + (outputTokens ?? 0) + (cacheReadTokens ?? 0) + (cacheCreationTokens ?? 0)
     : null;
+  const pricingSource: SessionPricingSource =
+    calibratedCount > 0 && sdkFallbackCount > 0
+      ? 'mixed'
+      : calibratedCount > 0
+        ? 'models-dev'
+        : sdkFallbackCount > 0
+          ? 'sdk'
+          : 'none';
 
   return {
     runCount,
@@ -76,7 +95,8 @@ export function aggregateSessionUsage(
     cacheCreationTokens,
     totalTokens,
     estimateUsd,
-    hasUnknownPricing,
+    hasUnknownPricing: sdkFallbackCount > 0,
+    pricingSource,
   };
 }
 
@@ -92,11 +112,12 @@ export function formatCompactTokens(tokens: number): string {
   return `${(safe / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
 }
 
-export function formatEstimateUsd(usd: number): string | null {
+export function formatEstimateUsd(usd: number, options?: { calibrated?: boolean }): string | null {
   if (!Number.isFinite(usd) || usd < 0) return null;
-  if (usd === 0) return '~$0.00';
+  const prefix = options?.calibrated ? '$' : '~$';
+  if (usd === 0) return `${prefix}0.00`;
   if (usd < 0.01) return '<$0.01';
-  return `~$${usd.toFixed(2)}`;
+  return `${prefix}${usd.toFixed(2)}`;
 }
 
 export function formatQuotaPercent(ratio: number): string {

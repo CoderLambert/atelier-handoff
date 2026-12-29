@@ -1,7 +1,7 @@
 /**
  * @file 执行单次智能体运行的 SDK 会话装配、工具钩子与流消费。
  * @implementation 从原 server/infra/agent/agent.ts 拆分；收尾清理委托给 finalize-run.ts。
- * @updated 2026-12-27T02:01:00-06:00
+ * @updated 2026-12-29T00:42:00-08:00
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
@@ -568,6 +568,7 @@ export async function executeAgentRun(
       getAssistantId: () => assistantId,
       setAssistantAnchor: (anchor, owner) => recordTurnAnchor(completedTurns, anchor, owner),
       cleanError: (error, maxChars) => ctx.cleanError(error, maxChars),
+      resolveModelPricing: ctx.resolveModelPricing,
     }));
     turn.onClosing();
     const result = turn.result;

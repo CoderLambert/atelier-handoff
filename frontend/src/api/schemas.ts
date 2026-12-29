@@ -1,7 +1,7 @@
 /**
  * @file 提供前端 API 响应中核心领域记录（Project、Attachment、Run、Page）的结构化校验 Schema。
  * @implementation 面向服务端 JSON 线协议做结构化校验，避免对历史存储记录误施加表单提交态约束。
- * @updated 2026-12-14T06:09:00-08:00
+ * @updated 2026-12-29T00:40:00-08:00
  */
 import { z } from 'zod';
 import { runAdvisorSnapshotSchema } from '@shared/advisors/index';
@@ -81,8 +81,8 @@ export const usageSchema: z.ZodType<Usage> = z.object({
   cacheReadTokens: z.number().nullable(),
   cacheCreationTokens: z.number().nullable(),
   sdkEstimateUsd: z.number().nullable(),
-  costEstimateUsd: z.null(),
-  pricingBasis: z.literal('unknown'),
+  costEstimateUsd: z.number().nullable(),
+  pricingBasis: z.enum(['unknown', 'models-dev']),
   complete: z.boolean(),
 });
 

@@ -1,7 +1,7 @@
 /**
  * @file 定义运行实例、工具调用、审批权限、交付物与运行事件的领域类型与 Schema。
  * @implementation 描述运行生命周期状态、计划步骤、用量统计、工具调用与审批记录，并导出 artifactSchema 与 runEventSchema。
- * @updated 2026-12-26T02:15:00-06:00
+ * @updated 2026-12-29T00:40:00-08:00
  */
 import { z } from 'zod';
 import type { RunAdvisorSnapshot } from '../advisors/index.js';
@@ -48,8 +48,8 @@ export interface Usage {
   cacheReadTokens: number | null;
   cacheCreationTokens: number | null;
   sdkEstimateUsd: number | null;
-  costEstimateUsd: null;
-  pricingBasis: 'unknown';
+  costEstimateUsd: number | null;
+  pricingBasis: 'unknown' | 'models-dev';
   complete: boolean;
 }
 

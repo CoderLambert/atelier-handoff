@@ -1,7 +1,7 @@
 /**
  * @file 定义模型目录发现与全局网关配置契约。
  * @implementation 共享推理强度、网关模型目录 Zod 校验架构、能力画像委托、多 ProviderEndpoint、上下文窗口溯源、模型发现来源标注、独立联网搜索配置及应用运行配置类型。
- * @updated 2026-12-27T04:25:00-08:00
+ * @updated 2026-12-29T00:40:00-08:00
  */
 import { z } from 'zod';
 import {
@@ -140,6 +140,20 @@ export {
   type VoiceTtsVoicePreset,
 } from './voice-tts.js';
 
+export const modelPricingTierSchema = z.object({
+  inputPerMillionUsd: z.number().nonnegative(),
+  outputPerMillionUsd: z.number().nonnegative(),
+  cacheReadPerMillionUsd: z.number().nonnegative().optional(),
+  cacheWritePerMillionUsd: z.number().nonnegative().optional(),
+});
+
+export const modelPricingSchema = modelPricingTierSchema.extend({
+  contextOver200k: modelPricingTierSchema.optional(),
+});
+
+export type ModelPricingTier = z.infer<typeof modelPricingTierSchema>;
+export type ModelPricing = z.infer<typeof modelPricingSchema>;
+
 export const modelCapabilitiesSchema = z.object({
   imageInput: z.boolean().optional(),
   toolCalling: z.boolean().optional(),
@@ -160,6 +174,7 @@ export const modelCapabilitiesSchema = z.object({
     .optional(),
   toolChoiceInThinking: z.enum(['auto-only', 'full']).optional(),
   webSearch: z.enum(['anthropic', 'none']).optional(),
+  pricing: modelPricingSchema.optional(),
 });
 
 export type ModelCapabilities = z.infer<typeof modelCapabilitiesSchema>;

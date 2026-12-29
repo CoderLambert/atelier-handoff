@@ -1,19 +1,19 @@
 /**
  * @file 消费 Claude SDK 运行消息流并推进回合、任务与用量状态。
  * @implementation 处理初始化、压缩边界、任务通知、增量流、助手回复、工具结果与终态汇总，在中断前按唯一消息累计部分用量，将状态变化同步到存储和事件流。
- * @updated 2026-12-05T00:29:00+08:00
+ * @updated 2026-12-29T00:42:00-08:00
  */
 import type { query, SDKResultMessage } from '@anthropic-ai/claude-agent-sdk';
 import { draftTools, exitPlanTool } from '../plan/proposal-sdk.js';
 import type { BashControl } from '#shared/run/bash-execution.js';
-import { AppError, type Run, type ToolCall } from '#shared/types.js';
+import { AppError, type ModelPricing, type Run, type ToolCall } from '#shared/types.js';
 import { sampleContextUsage } from '../context-usage.js';
 import type { BashTaskReceipt, NativeBashTasks } from '#server/infra/agent/native-bash.js';
 import type { RequestTiming } from '#server/infra/agent/request-timing.js';
 import type { RunSkill } from '#server/infra/skills/run-skills.js';
 import type { Store } from '#server/store.js';
 import type { SubagentRun } from '#server/infra/agent/subagent-run.js';
-import { readRunUsage } from '../usage.js';
+import { calculateModelCostUsd, readRunUsage } from '../usage.js';
 import { sdkInputIds, type LiveTurnCoordinator } from './turn-coordinator.js';
 import type { RunTranscriptLedger } from '../run-transcript-ledger.js';
 import type { SdkTaskCoordinator } from './task-coordinator.js';
@@ -62,6 +62,7 @@ export interface SdkStreamConsumerDeps {
   setAssistantAnchor: (anchor: string | undefined, ownerId?: string) => void;
   cleanError: (error: unknown, maxChars?: number) => string;
   noticeGuard?: SdkNoticeGuard;
+  resolveModelPricing?: (modelId: string, config?: Run['config']) => ModelPricing | undefined;
 }
 
 export async function consumeSdkStream(
@@ -91,6 +92,7 @@ export async function consumeSdkStream(
     getAssistantId,
     setAssistantAnchor,
     cleanError,
+    resolveModelPricing,
   } = deps;
   const noticeGuard = deps.noticeGuard ?? new SdkNoticeGuard();
 
@@ -393,7 +395,17 @@ export async function consumeSdkStream(
             ledger.fallback(assistantId, message.result);
           }
         }
-        const { usage, cumulativeCost } = readRunUsage(message, observedModel, previousCost);
+        const pricing =
+          resolveModelPricing?.(observedModel, run.config) ??
+          (observedModel !== run.config.model
+            ? resolveModelPricing?.(run.config.model, run.config)
+            : undefined);
+        const { usage, cumulativeCost } = readRunUsage(
+          message,
+          observedModel,
+          previousCost,
+          pricing,
+        );
         previousCost = cumulativeCost ?? previousCost;
         if (!planHandoff)
           store.update('sessions', sessionId, { sdkCostTotal: cumulativeCost ?? undefined });
@@ -447,6 +459,15 @@ export async function consumeSdkStream(
         cacheReadTokens += item.cacheRead;
         cacheCreationTokens += item.cacheCreation;
       }
+      const partialPricing =
+        resolveModelPricing?.(observedModel, run.config) ??
+        (observedModel !== run.config.model
+          ? resolveModelPricing?.(run.config.model, run.config)
+          : undefined);
+      const partialCostEstimateUsd = calculateModelCostUsd(
+        { inputTokens, outputTokens, cacheReadTokens, cacheCreationTokens },
+        partialPricing,
+      );
       store.update('runs', run.id, {
         usage: {
           model: observedModel,
@@ -455,8 +476,8 @@ export async function consumeSdkStream(
           cacheReadTokens,
           cacheCreationTokens,
           sdkEstimateUsd: null,
-          costEstimateUsd: null,
-          pricingBasis: 'unknown',
+          costEstimateUsd: partialCostEstimateUsd,
+          pricingBasis: partialCostEstimateUsd !== null ? 'models-dev' : 'unknown',
           complete: false,
         },
       });

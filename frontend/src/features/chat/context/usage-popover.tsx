@@ -1,7 +1,7 @@
 /**
  * @file 展示输入框右下角对话额度条、Hover 2×2 速览卡、按需展开明细与一键压缩入口。
  * @implementation 平时单行呈现上下文占比/参考费用/缓存命中率，悬停 150ms 即出极简速览卡，点击锁定并支持展开分类明细或执行 `/compact`。
- * @updated 2026-12-29T00:28:00-08:00
+ * @updated 2026-12-29T00:44:00-08:00
  */
 import { ChevronRight } from 'lucide-react';
 import { Fragment, useCallback, useEffect, useId, useRef, useState, type MouseEvent } from 'react';
@@ -77,8 +77,11 @@ export function ContextUsagePopover({
   const compactMax = sample ? formatCompactTokens(sample.context.windowTokens) : null;
   const hit = sample ? cacheHitRatio(sample.context.requestUsage) : null;
   const cachePercentText = hit !== null ? formatQuotaPercent(hit) : null;
+  const isModelsDevCost = sessionUsage?.pricingSource === 'models-dev';
   const costText =
-    sessionUsage?.estimateUsd != null ? formatEstimateUsd(sessionUsage.estimateUsd) : null;
+    sessionUsage?.estimateUsd != null
+      ? formatEstimateUsd(sessionUsage.estimateUsd, { calibrated: isModelsDevCost })
+      : null;
 
   const segments: { id: 'tokens' | 'cost' | 'cache'; text: string }[] = [];
   if (compactUsed && percentText) {
@@ -247,6 +250,10 @@ export function ContextUsagePopover({
 
         {sessionUsage?.hasUnknownPricing ? (
           <p className="m-0 text-xs text-muted-foreground">{t('window.sessionCostNote')}</p>
+        ) : isModelsDevCost && costText ? (
+          <p className="m-0 text-xs text-muted-foreground">
+            {t('window.sessionCostModelsDevNote')}
+          </p>
         ) : null}
 
         {sample ? (

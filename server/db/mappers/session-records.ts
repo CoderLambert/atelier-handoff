@@ -1,7 +1,7 @@
 /**
  * @file 解码旧版 SQLite 快照记录。
  * @implementation 校验 JSON 字段和记录主键，保留已有可选字段，读取失败返回脱敏错误。
- * @updated 2026-12-05T01:02:00+08:00
+ * @updated 2026-12-29T00:40:00-08:00
  */
 import { workspaceFreeToolPolicySchema } from '#shared/run/tool-policy.js';
 import { runScopeSchema } from '#shared/run/scope.js';
@@ -63,8 +63,8 @@ const usage = obj({
   cacheReadTokens: num.nullable(),
   cacheCreationTokens: num.nullable(),
   sdkEstimateUsd: num.nullable(),
-  costEstimateUsd: z.null(),
-  pricingBasis: z.literal('unknown'),
+  costEstimateUsd: num.nullable(),
+  pricingBasis: z.enum(['unknown', 'models-dev']),
   complete: z.boolean(),
 });
 

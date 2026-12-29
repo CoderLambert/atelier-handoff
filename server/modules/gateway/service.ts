@@ -1,7 +1,7 @@
 /**
  * @file 网关服务薄门面，负责有效配置计算、连通性探测与子能力装配。
  * @implementation 合并持久配置与宿主托管地址，装配配置事务更新、模型目录解析、联网搜索探活、语音代理与托管登录生命周期。
- * @updated 2026-12-28T13:02:00-08:00
+ * @updated 2026-12-29T00:42:00-08:00
  */
 import { AppError, type AppConfig } from '#shared/types.js';
 import { commandsAvailable } from '#server/infra/tools/commands.js';
@@ -148,6 +148,7 @@ export function createGatewayService({
     models: catalog.models,
     resolveModelCapabilities: catalog.resolveModelCapabilities,
     resolveContextWindow: catalog.resolveContextWindow,
+    resolveModelPricing: catalog.resolveModelPricing,
     login: () => gatewayLogin.login(),
     dispose: () => {
       providerSecrets?.dispose();

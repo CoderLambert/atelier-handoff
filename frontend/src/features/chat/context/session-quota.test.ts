@@ -170,3 +170,53 @@ test('aggregateSessionUsage ignores negative, NaN, and Infinity values and suppo
   assert.equal(sanitized.estimateUsd, null);
   assert.equal(sanitized.hasUnknownPricing, false);
 });
+
+test('aggregateSessionUsage prefers models-dev costEstimateUsd over sdkEstimateUsd and tracks pricingSource', () => {
+  const calibrated = aggregateSessionUsage([
+    {
+      usage: makeUsage({
+        sdkEstimateUsd: 0.25,
+        costEstimateUsd: 0.08,
+        pricingBasis: 'models-dev',
+      }),
+    },
+    {
+      usage: makeUsage({
+        sdkEstimateUsd: 0.12,
+        costEstimateUsd: 0.04,
+        pricingBasis: 'models-dev',
+      }),
+    },
+  ]);
+  assert.ok(calibrated);
+  assert.ok(calibrated.estimateUsd !== null && Math.abs(calibrated.estimateUsd - 0.12) < 1e-9);
+  assert.equal(calibrated.hasUnknownPricing, false);
+  assert.equal(calibrated.pricingSource, 'models-dev');
+
+  const mixed = aggregateSessionUsage([
+    {
+      usage: makeUsage({
+        sdkEstimateUsd: 0.25,
+        costEstimateUsd: 0.08,
+        pricingBasis: 'models-dev',
+      }),
+    },
+    {
+      usage: makeUsage({
+        sdkEstimateUsd: 0.05,
+        costEstimateUsd: null,
+        pricingBasis: 'unknown',
+      }),
+    },
+  ]);
+  assert.ok(mixed);
+  assert.ok(mixed.estimateUsd !== null && Math.abs(mixed.estimateUsd - 0.13) < 1e-9);
+  assert.equal(mixed.hasUnknownPricing, true);
+  assert.equal(mixed.pricingSource, 'mixed');
+});
+
+test('formatEstimateUsd omits tilde when calibrated via models-dev', () => {
+  assert.equal(formatEstimateUsd(0.08, { calibrated: true }), '$0.08');
+  assert.equal(formatEstimateUsd(0, { calibrated: true }), '$0.00');
+  assert.equal(formatEstimateUsd(0.004, { calibrated: true }), '<$0.01');
+});

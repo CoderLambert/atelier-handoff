@@ -1,0 +1,108 @@
+/**
+ * @file 验证基于 models.dev 单价的运行费用计算与阶梯计价逻辑。
+ * @implementation 覆盖基础单价、缺失缓存单价回退至输入单价（OpenCode #17121）、超 200K 上下文阶梯定价及错误/缺价降级。
+ * @updated 2026-12-29T00:38:00-08:00
+ */
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { ModelPricing } from '#shared/types.js';
+import { calculateModelCostUsd, readRunUsage } from './usage.js';
+
+const sonnetPricing: ModelPricing = {
+  inputPerMillionUsd: 3,
+  outputPerMillionUsd: 15,
+  cacheReadPerMillionUsd: 0.3,
+  cacheWritePerMillionUsd: 3.75,
+  contextOver200k: {
+    inputPerMillionUsd: 6,
+    outputPerMillionUsd: 22.5,
+    cacheReadPerMillionUsd: 0.6,
+    cacheWritePerMillionUsd: 7.5,
+  },
+};
+
+test('calculateModelCostUsd computes input, output, cache read, and cache write costs', () => {
+  const cost = calculateModelCostUsd(
+    {
+      inputTokens: 10_000,
+      outputTokens: 2_000,
+      cacheReadTokens: 100_000,
+      cacheCreationTokens: 4_000,
+    },
+    sonnetPricing,
+  );
+  // (10k*3 + 2k*15 + 100k*0.3 + 4k*3.75) / 1e6 = (30k + 30k + 30k + 15k) / 1e6 = 0.105
+  assert.ok(cost !== null && Math.abs(cost - 0.105) < 1e-9);
+});
+
+test('calculateModelCostUsd falls back to input rate when cache rates are omitted', () => {
+  const noCacheDiscount: ModelPricing = {
+    inputPerMillionUsd: 0.5,
+    outputPerMillionUsd: 2.8,
+  };
+  const cost = calculateModelCostUsd(
+    {
+      inputTokens: 100_000,
+      outputTokens: 10_000,
+      cacheReadTokens: 500_000,
+      cacheCreationTokens: 0,
+    },
+    noCacheDiscount,
+  );
+  // (600k*0.5 + 10k*2.8) / 1e6 = 0.3 + 0.028 = 0.328
+  assert.ok(cost !== null && Math.abs(cost - 0.328) < 1e-9);
+});
+
+test('calculateModelCostUsd applies contextOver200k tier when total input context exceeds 200k', () => {
+  const over200k = calculateModelCostUsd(
+    {
+      inputTokens: 10_000,
+      outputTokens: 2_000,
+      cacheReadTokens: 200_000,
+      cacheCreationTokens: 0,
+    },
+    sonnetPricing,
+  );
+  // totalInput = 210k > 200k -> (10k*6 + 2k*22.5 + 200k*0.6) / 1e6 = (60k + 45k + 120k) / 1e6 = 0.225
+  assert.ok(over200k !== null && Math.abs(over200k - 0.225) < 1e-9);
+});
+
+test('readRunUsage sets models-dev pricingBasis when pricing is provided and falls back on missing pricing or error', () => {
+  const calibrated = readRunUsage(
+    {
+      usage: {
+        input_tokens: 10_000,
+        output_tokens: 2_000,
+        cache_read_input_tokens: 100_000,
+        cache_creation_input_tokens: 4_000,
+      },
+      total_cost_usd: 0.25,
+      is_error: false,
+    },
+    'claude-sonnet-4-5',
+    0.1,
+    sonnetPricing,
+  );
+  assert.equal(calibrated.usage.pricingBasis, 'models-dev');
+  assert.ok(
+    calibrated.usage.costEstimateUsd !== null &&
+      Math.abs(calibrated.usage.costEstimateUsd - 0.105) < 1e-9,
+  );
+  assert.ok(
+    calibrated.usage.sdkEstimateUsd !== null &&
+      Math.abs(calibrated.usage.sdkEstimateUsd - 0.15) < 1e-9,
+  );
+
+  const fallback = readRunUsage(
+    {
+      usage: { input_tokens: 1000, output_tokens: 500 },
+      total_cost_usd: 0.05,
+      is_error: false,
+    },
+    'custom-unknown-model',
+    0,
+  );
+  assert.equal(fallback.usage.pricingBasis, 'unknown');
+  assert.equal(fallback.usage.costEstimateUsd, null);
+  assert.equal(fallback.usage.sdkEstimateUsd, 0.05);
+});
