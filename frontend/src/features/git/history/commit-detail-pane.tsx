@@ -1,10 +1,10 @@
 /**
  * @file 展示选中提交的差异详情与文件操作。
- * @implementation 先拉取轻量提交文件摘要，采用同步派生折叠状态按需懒加载单文件 Diff，支持文件筛选、全部展开/折叠与行内/分栏对比。
- * @updated 2026-12-28T23:56:00-08:00
+ * @implementation 先拉取轻量提交文件摘要，采用同步派生折叠状态按需懒加载单文件 Diff，支持主题优先的元信息排版、文件筛选、全部展开/折叠、行内/分栏对比与 Esc 快捷关闭。
+ * @updated 2026-12-29T00:34:00-08:00
  */
-import { useCallback, useMemo, useRef, useState } from 'react';
-import { Check, ChevronsDown, ChevronsUp, Copy, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Check, ChevronsDown, ChevronsUp, Copy, FileDiff, X } from 'lucide-react';
 import { Button } from '@components/ui/button';
 import {
   Select,
@@ -27,6 +27,7 @@ import {
 import { CommitFileCard } from './commit-file-card';
 
 const LARGE_EXPAND_ALL_NOTICE_THRESHOLD = 30;
+const SKELETON_ROWS = [0, 1, 2, 3];
 
 export interface GitCommitDetailPaneProps {
   projectId: string;
@@ -59,9 +60,21 @@ export function GitCommitDetailPane({
   }>({ oid: commitOid, map: new Map() });
   const [copied, setCopied] = useState(false);
   const [split, setSplit] = useState(false);
+  const paneRef = useRef<HTMLDivElement | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
 
   const format = useMemo(() => new Intl.NumberFormat(locale), [locale]);
+  const commitDate = commitInfo?.date;
+  const formattedDate = useMemo(() => {
+    if (!commitDate) return '';
+    const parsed = new Date(commitDate);
+    if (Number.isNaN(parsed.getTime())) return commitDate;
+    return new Intl.DateTimeFormat(locale, {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    }).format(parsed);
+  }, [commitDate, locale]);
+
   const selectedPath = selectedState.oid === commitOid ? selectedState.path : null;
   const activeOverrides = collapseOverride.oid === commitOid ? collapseOverride.map : null;
 
@@ -86,6 +99,19 @@ export function GitCommitDetailPane({
       setTimeout(() => setCopied(false), 2000);
     });
   }, [commitOid, showToast, t]);
+
+  useEffect(() => {
+    const node = paneRef.current;
+    if (!node) return;
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) {
+        event.stopPropagation();
+        onClose();
+      }
+    };
+    node.addEventListener('keydown', onKeyDown);
+    return () => node.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
 
   const toggleCollapse = useCallback(
     (key: string) => {
@@ -140,36 +166,19 @@ export function GitCommitDetailPane({
   const uniquePaths = useMemo(() => Array.from(new Set(files.map((file) => file.path))), [files]);
 
   return (
-    <div className="flex flex-col h-full min-h-0 bg-card overflow-hidden">
-      {/* 1. 顶部提交摘要与关闭按钮 */}
+    <div ref={paneRef} className="flex flex-col h-full min-h-0 bg-card overflow-hidden">
+      {/* 1. 顶部提交主题与元信息轨 */}
       <div className="git-commit-detail-header">
         <div className="git-commit-detail-top-row">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="git-commit-hash-pill" title={commitOid}>
-              <code>{commitOid.slice(0, 10)}</code>
-            </span>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              className="h-6 w-6 text-muted-foreground hover:text-foreground"
-              aria-label={t('diff.copyHash')}
-              title={t('diff.copyHash')}
-              onClick={handleCopyHash}
-            >
-              {copied ? (
-                <Check className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
-              ) : (
-                <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-              )}
-            </Button>
-          </div>
+          <h2 className="git-commit-subject m-0" title={commitInfo?.subject ?? commitOid}>
+            {commitInfo?.subject ?? commitOid.slice(0, 10)}
+          </h2>
 
           <Button
             type="button"
             variant="ghost"
             size="icon-xs"
-            className="h-6 w-6 text-muted-foreground hover:text-foreground"
+            className="h-6 w-6 shrink-0 text-muted-foreground hover:text-foreground"
             onClick={onClose}
             aria-label={t('diff.closeDetail')}
             title={t('diff.closeDetail')}
@@ -178,21 +187,49 @@ export function GitCommitDetailPane({
           </Button>
         </div>
 
-        {commitInfo && (
-          <div className="git-commit-subject truncate" title={commitInfo.subject}>
-            {commitInfo.subject}
-          </div>
-        )}
-
         <div className="git-commit-meta">
-          {commitInfo && <span>{commitInfo.author}</span>}
-          {commitInfo && <span>·</span>}
-          <span>{t('diff.filesCount', { count: files.length })}</span>
-          <span className="git-diff-added font-mono text-xs">+{format.format(totalAdded)}</span>
-          <span className="git-diff-removed font-mono text-xs">−{format.format(totalRemoved)}</span>
+          <div className="git-commit-meta-identity">
+            <button
+              type="button"
+              className="git-commit-hash-btn"
+              onClick={handleCopyHash}
+              aria-label={t('diff.copyHash')}
+              title={`${t('diff.copyHash')} (${commitOid})`}
+            >
+              <code>{commitOid.slice(0, 10)}</code>
+              {copied ? (
+                <Check className="w-3 h-3 text-primary" aria-hidden="true" />
+              ) : (
+                <Copy className="w-3 h-3 text-muted-foreground" aria-hidden="true" />
+              )}
+            </button>
+
+            {commitInfo?.author && <span className="truncate">{commitInfo.author}</span>}
+            {formattedDate && (
+              <>
+                <span className="git-commit-meta-sep" aria-hidden="true">
+                  ·
+                </span>
+                <span className="whitespace-nowrap">{formattedDate}</span>
+              </>
+            )}
+          </div>
+
+          {!summaryQuery.isLoading && (
+            <div className="git-commit-meta-stats">
+              <span>{t('diff.filesCount', { count: files.length })}</span>
+              {totalAdded > 0 && (
+                <span className="git-diff-added font-mono">+{format.format(totalAdded)}</span>
+              )}
+              {totalRemoved > 0 && (
+                <span className="git-diff-removed font-mono">−{format.format(totalRemoved)}</span>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
+      {/* 2. 文件筛选与视图操作栏 */}
       {files.length > 0 && (
         <div className="git-commit-file-bar">
           {files.length > 1 && (
@@ -204,7 +241,7 @@ export function GitCommitDetailPane({
             >
               <SelectTrigger
                 size="sm"
-                className="min-w-0 max-w-full"
+                className="min-w-0 max-w-[min(22rem,65%)]"
                 aria-label={t('diff.filePicker')}
               >
                 <SelectValue />
@@ -214,7 +251,7 @@ export function GitCommitDetailPane({
                   <SelectItem value="all">{t('diff.allFiles', { count: files.length })}</SelectItem>
                   {uniquePaths.map((path) => (
                     <SelectItem key={path} value={'file:' + path}>
-                      <span title={path} className="truncate">
+                      <span title={path} className="truncate font-mono text-xs">
                         {path}
                       </span>
                     </SelectItem>
@@ -229,6 +266,9 @@ export function GitCommitDetailPane({
             )}
             {selectedPath === null && files.length > 1 && (
               <>
+                {displayedFiles.some(({ file }) => !file.binary) && (
+                  <span className="git-commit-toolbar-divider" aria-hidden="true" />
+                )}
                 <Button
                   type="button"
                   variant="ghost"
@@ -259,12 +299,23 @@ export function GitCommitDetailPane({
 
       {/* 3. 差异内容滚动渲染区 */}
       {summaryQuery.isLoading ? (
-        <div className="flex-1 min-h-0 p-8 text-center text-xs text-muted-foreground animate-pulse">
-          {t('board.loading')}
+        <div
+          className="git-commit-files-list flex-1 min-h-0 overflow-hidden animate-pulse motion-reduce:animate-none"
+          aria-label={t('board.loading')}
+        >
+          {SKELETON_ROWS.map((row) => (
+            <div key={row} className="git-commit-file-card">
+              <div className="git-commit-file-card-head">
+                <div className="git-commit-skeleton-line w-4 h-4 rounded-sm" />
+                <div className="git-commit-skeleton-line flex-1 max-w-xs" />
+                <div className="git-commit-skeleton-line w-14 ms-auto" />
+              </div>
+            </div>
+          ))}
         </div>
       ) : summaryQuery.error ? (
-        <div className="flex-1 min-h-0 p-6 text-center text-xs text-destructive">
-          <p>
+        <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-3 p-8 text-center text-xs text-destructive">
+          <p className="m-0 max-w-md">
             {summaryQuery.error instanceof Error
               ? summaryQuery.error.message
               : String(summaryQuery.error)}
@@ -273,15 +324,15 @@ export function GitCommitDetailPane({
             type="button"
             variant="outline"
             size="sm"
-            className="mt-3"
             onClick={() => void summaryQuery.refetch()}
           >
             {t('board.retry')}
           </Button>
         </div>
       ) : displayedFiles.length === 0 ? (
-        <div className="flex-1 min-h-0 p-8 text-center text-xs text-muted-foreground">
-          {t('diff.empty')}
+        <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-2 p-8 text-center text-xs text-muted-foreground">
+          <FileDiff className="w-6 h-6 opacity-45" aria-hidden="true" />
+          <p className="m-0">{t('diff.empty')}</p>
         </div>
       ) : (
         <div
@@ -291,26 +342,28 @@ export function GitCommitDetailPane({
           aria-label={t('diff.preview')}
           tabIndex={0}
         >
-          {displayedFiles.map(({ file, key }) => {
-            const isSingle = displayedFiles.length === 1;
-            const isCollapsed = selectedPath === null && !isSingle && isKeyCollapsed(key);
-            return (
-              <CommitFileCard
-                key={`${commitOid}:${key}`}
-                projectId={projectId}
-                worktreeId={worktreeId}
-                commitOid={commitOid}
-                summary={file}
-                split={split}
-                collapsible={!isSingle}
-                isCollapsed={isCollapsed}
-                onToggleCollapse={() => toggleCollapse(key)}
-                onOpenFile={onOpenFile}
-                scrollRootRef={scrollContainerRef}
-                showToast={showToast}
-              />
-            );
-          })}
+          <div className="git-commit-files-list">
+            {displayedFiles.map(({ file, key }) => {
+              const isSingle = displayedFiles.length === 1;
+              const isCollapsed = selectedPath === null && !isSingle && isKeyCollapsed(key);
+              return (
+                <CommitFileCard
+                  key={`${commitOid}:${key}`}
+                  projectId={projectId}
+                  worktreeId={worktreeId}
+                  commitOid={commitOid}
+                  summary={file}
+                  split={split}
+                  collapsible={!isSingle}
+                  isCollapsed={isCollapsed}
+                  onToggleCollapse={() => toggleCollapse(key)}
+                  onOpenFile={onOpenFile}
+                  scrollRootRef={scrollContainerRef}
+                  showToast={showToast}
+                />
+              );
+            })}
+          </div>
         </div>
       )}
     </div>

@@ -1,7 +1,7 @@
 /**
  * @file 展示 Git 文件和提交的差异预览。
  * @implementation 支持行内和左右布局、文件卡片操作及按语言延迟加载高亮，为特殊格式保留原始补丁回退。
- * @updated 2026-12-28T16:47:00-08:00
+ * @updated 2026-12-29T00:32:00-08:00
  */
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { ChevronDown, Columns2, FileCode2, List } from 'lucide-react';
@@ -223,6 +223,7 @@ export interface PatchFileCardProps {
   onToggleCollapse?: () => void;
   split?: boolean;
   actions?: ReactNode;
+  hideHeader?: boolean;
 }
 
 export function PatchFileCard({
@@ -234,6 +235,7 @@ export function PatchFileCard({
   onToggleCollapse,
   split = false,
   actions,
+  hideHeader = false,
 }: PatchFileCardProps) {
   const { t, locale } = useUiTranslation('git');
   const { t: diff } = useUiTranslation('inspector');
@@ -250,7 +252,7 @@ export function PatchFileCard({
 
   return (
     <div className="git-patch">
-      {headerLabel || file.kind === 'text' ? (
+      {!hideHeader && (headerLabel || file.kind === 'text') ? (
         <header className="git-patch-heading">
           {collapsible && headerLabel ? (
             <Button
