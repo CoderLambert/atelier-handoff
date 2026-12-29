@@ -1,7 +1,7 @@
 /**
  * @file 展示 Git 工作树 HEAD 卡片与可筛选的分组分支侧栏。
  * @implementation 按本地和远端分组分支，支持按最近提交时间/名称排序、远端分支检出到本地及双向合并确认。
- * @updated 2026-12-16T18:02:00-08:00
+ * @updated 2026-12-29T04:10:00-08:00
  */
 import { useCallback, useMemo, useState } from 'react';
 import { ArrowDownAZ, Clock, Plus } from 'lucide-react';
@@ -201,16 +201,24 @@ export function GitBranchSidebar({
           try {
             const res = await bridge.checkoutBranch(tree.path, targetName, false, startPoint);
             if (!res.success) {
-              showToast?.(isRemote ? '检出分支失败' : '切换分支失败', 'error', res.stderr);
+              showToast?.(
+                t(isRemote ? 'branch.checkoutFailed' : 'branch.switchFailed'),
+                'error',
+                res.stderr,
+              );
               return;
             }
             showToast?.(
-              isRemote ? `已检出分支 ${targetName}` : `已切换到分支 ${targetName}`,
+              t(isRemote ? 'branch.checkoutDone' : 'branch.switchDone', { name: targetName }),
               'success',
             );
             onRefreshAll?.();
           } catch (err) {
-            showToast?.('切换分支异常', 'error', err instanceof Error ? err.message : String(err));
+            showToast?.(
+              t('branch.switchError'),
+              'error',
+              err instanceof Error ? err.message : String(err),
+            );
           }
         })();
       }
@@ -224,6 +232,7 @@ export function GitBranchSidebar({
       repoStatus?.isDirty,
       showToast,
       onRefreshAll,
+      t,
     ],
   );
 

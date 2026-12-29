@@ -1,7 +1,7 @@
 /**
  * @file 定义 Git 分支操作与错误提示双语词条。
  * @implementation 维护 branch 与 errors 词条。
- * @updated 2026-12-26T10:12:00-06:00
+ * @updated 2026-12-29T04:10:00-08:00
  */
 export const gitBranch = {
   'errors.planStale': [
@@ -180,6 +180,11 @@ export const gitBranch = {
   'branch.deleting': ['删除中…', 'Deleting…'],
   'branch.deleteSubmit': ['确认删除', 'Confirm delete'],
   'branch.switching': ['切换中…', 'Switching…'],
+  'branch.checkoutFailed': ['检出分支失败', 'Could not check out branch'],
+  'branch.switchFailed': ['切换分支失败', 'Could not switch branch'],
+  'branch.checkoutDone': ['已检出分支 {{name}}', 'Checked out branch {{name}}'],
+  'branch.switchDone': ['已切换到分支 {{name}}', 'Switched to branch {{name}}'],
+  'branch.switchError': ['切换分支异常', 'Branch switch failed unexpectedly'],
   'branch.merging': ['合并中…', 'Merging…'],
   'branch.mergeSubmit': ['确认合并', 'Confirm merge'],
   'branch.mergeConfirmTitle': ['确认合并分支', 'Confirm merge branch'],

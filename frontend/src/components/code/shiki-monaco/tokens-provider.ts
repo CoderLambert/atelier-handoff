@@ -1,7 +1,7 @@
 /**
  * @file 提供基于 shiki/core TextMate 语法的原生 Monaco ITokensProvider 与跨行状态封装。
  * @implementation 将 TextMate Scope 归一化至 Monaco vs/vs-dark 基础 Token 表，包装不可变 StateStack 并实施行深度与超长行 O(1) 熔断，防止多行闪烁与主线程卡顿。
- * @updated 2026-12-22T04:22:00-08:00
+ * @updated 2026-12-29T04:10:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import {
@@ -100,9 +100,13 @@ export class ShikiMonacoState implements Monaco.languages.IState {
   }
 }
 
+const SHIKI_COLD_COMPILE_TIME_LIMIT_MS = 500;
+
 export function createShikiTokensProvider(
   grammar: ShikiGrammarLike,
 ): Monaco.languages.TokensProvider {
+  let warmedUp = false;
+
   return {
     getInitialState(): Monaco.languages.IState {
       return new ShikiMonacoState(null, 0, false);
@@ -126,7 +130,11 @@ export function createShikiTokensProvider(
         };
       }
 
-      const result = grammar.tokenizeLine(line, current.ruleStack, SHIKI_TOKENIZE_TIME_LIMIT_MS);
+      const timeLimit = warmedUp
+        ? SHIKI_TOKENIZE_TIME_LIMIT_MS
+        : Math.max(SHIKI_TOKENIZE_TIME_LIMIT_MS, SHIKI_COLD_COMPILE_TIME_LIMIT_MS);
+      warmedUp = true;
+      const result = grammar.tokenizeLine(line, current.ruleStack, timeLimit);
       const tokens: Monaco.languages.IToken[] = [];
 
       for (const raw of result.tokens) {
