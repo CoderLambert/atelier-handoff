@@ -46,7 +46,7 @@ export function extractSseData(block: string): string | undefined {
   const dataLines = block
     .split(/\r?\n/)
     .filter((line) => line.startsWith('data:'))
-    .map((line) => line.slice(5).trim());
+    .map((line) => (line.startsWith('data: ') ? line.slice(6) : line.slice(5)));
   return dataLines.length > 0 ? dataLines.join('\n') : undefined;
 }
 

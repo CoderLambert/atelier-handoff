@@ -40,6 +40,8 @@ test('parseSseBlocks and extractSseData support both LF and CRLF framing with re
   assert.deepEqual(crlf.blocks, ['event: msg\r\ndata: line1\r\ndata: line2']);
   assert.equal(crlf.remainder, 'data: tail');
   assert.equal(extractSseData(crlf.blocks[0]!), 'line1\nline2');
+  assert.equal(extractSseData('data:  indented '), ' indented ');
+  assert.equal(extractSseData('data:no-space'), 'no-space');
 });
 
 test('ignoreAbortError suppresses AbortError/aborted/disposed and logs real failures', () => {

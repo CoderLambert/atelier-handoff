@@ -14,7 +14,11 @@ import {
   evaluateSharedSchemaInterfaceDuplicate,
   evaluateSrpFileName,
 } from './evaluators.mjs';
-import { DECLARATIVE_LINE_LIMIT_EXEMPTIONS } from './rules.mjs';
+import {
+  DECLARATIVE_LINE_LIMIT_EXEMPTIONS,
+  RATCHET_LINE_LIMIT,
+  SOFT_LINE_RATCHET,
+} from './rules.mjs';
 
 function parseTs(source: string, filename = 'shared/demo.ts') {
   return parse(source, {
@@ -36,6 +40,14 @@ export function runImportBoundariesSelfTest(): void {
     false,
     'dead regex shared/types.ts must be removed',
   );
+  // Every SOFT_LINE_RATCHET ceiling must stay <= RATCHET_LINE_LIMIT (600)
+  for (const [file, ceiling] of Object.entries(SOFT_LINE_RATCHET)) {
+    assert.ok(
+      ceiling <= RATCHET_LINE_LIMIT,
+      `SOFT_LINE_RATCHET[${file}] (${ceiling}) must not exceed RATCHET_LINE_LIMIT (${RATCHET_LINE_LIMIT})`,
+    );
+  }
+
   // FILE_LINE_LIMITS governed file should skip soft warnings when within its limit
   const governedOk = evaluateLineLimit('server/modules/git/development-worktrees.ts', 500);
   assert.equal(governedOk.error, undefined);
