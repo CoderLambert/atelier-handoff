@@ -1,7 +1,7 @@
 /**
  * @file 为外部插件沙箱入口 HTML 注入零侵入的通用 Plugin Shell Runtime 脚本。
  * @implementation 仅在 /plugin-assets 返回插件 manifest.uiEntry 对应的 HTML 时于 </body> 前注入自包含 IIFE：通过独立 MessageChannel 透传 Space/g/i/斜杠/Alt+Shift+G 给宿主，并在 Shadow DOM 内提供与宿主同源算法一致的 f / Space f 实时 Hint 模式。
- * @updated 2026-12-29T09:07:00-08:00
+ * @updated 2026-12-29T09:12:00-08:00
  */
 import { ATELIER_SHELL_RUNTIME_INIT_TYPE } from '#shared/plugins/shell-runtime-protocol.js';
 
@@ -205,7 +205,7 @@ function openHint(){
 }
 function flashEl(el){
   var prev=el.style.boxShadow;
-  var ring=cssVal('--ui-ring','#334c36'),bg=cssVal('--ui-background','#ffffff');
+  var ring=themeVars['--ui-ring']||'#334c36',bg=themeVars['--ui-background']||'#ffffff';
   el.style.boxShadow='0 0 0 2px '+bg+', 0 0 0 4px '+ring;
   if(flashTimers){var old=flashTimers.get(el);if(old)clearTimeout(old);}
   var tid=setTimeout(function(){el.style.boxShadow=prev;if(flashTimers)flashTimers.delete(el);},420);

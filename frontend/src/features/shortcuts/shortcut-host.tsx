@@ -1,7 +1,7 @@
 /**
  * @file 提供工作台快捷命令分发、统一 Vim Leader 状态机与 which-key / Rail KeyTips / Hint 导航层。
  * @implementation 捕获阶段处理全局组合键与激活态 Leader/Hint；冒泡阶段先调度 KeyScope 再处理单键 Leader/Hint（Space/g/i/斜杠/f）与 Composer Esc 退焦；桌面端同步委托给 useDesktopShortcutSync，Hint 状态机委托给 useHintMode。
- * @updated 2026-12-29T08:19:00-08:00
+ * @updated 2026-12-29T09:12:00-08:00
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -396,7 +396,7 @@ export function ShortcutHost({
         sessionActions: state.leaderSessionActions,
         onFocusComposer: state.onFocusComposer,
         onFollowHint: () => {
-          if (!tryOpenVisiblePluginHint()) state.hintMode.openHintMode();
+          if (!tryOpenVisiblePluginHint(origin.current)) state.hintMode.openHintMode();
         },
       });
       if (!resolution) return;
