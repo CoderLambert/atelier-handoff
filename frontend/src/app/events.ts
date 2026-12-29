@@ -1,7 +1,7 @@
 /**
  * @file 订阅运行事件并刷新工作台数据，同时安全分发实时 UI 动作意图与通知。
  * @implementation 从游标建立 SSE，基于 TanStack Query meta.refreshOnSseReconnect predicate 执行重连全域刷新，按 hash 维护单次 dirtyAfterInflight 标记消除 180ms 忙等，并以重连水位线与空 lastEventId 边界保护弹窗/TTS 与事件投递。
- * @updated 2026-12-26T12:30:00+08:00
+ * @updated 2026-12-29T04:05:00-08:00
  */
 import { useEffect, useEffectEvent } from 'react';
 import { publishEditorExtensionsUpdatedEvent } from './editor-extensions/events-bus';
@@ -26,6 +26,10 @@ import { sideChatKeys } from '@/use-query/side-chats/keys';
 import { branchWaveKeys } from '@/use-query/branch-orchestration/use-branch-orchestration';
 import { ticketKeys } from '@/use-query/tickets/keys';
 import { keys } from '@/use-query/workspace/keys';
+import {
+  clearLiveScriptOutput,
+  publishLiveScriptOutputEvent,
+} from '@/use-query/schedules/live-output-store';
 import { acceptSessionDeletionEvent } from '@features/session-deletion';
 import { notifyLiveRunFinished } from '@features/voice-tts';
 import { notifyRunFinished, notifyScheduledTaskResult } from '@/notifications';
@@ -287,6 +291,16 @@ export function useRunEvents(client: QueryClient, cursor?: number, viewedSession
     source.addEventListener('branch_orchestration.updated', () => {
       schedule(branchWaveKeys.all);
     });
+    source.addEventListener('schedule.run.output', (event) => {
+      try {
+        const parsed: unknown = JSON.parse((event as MessageEvent).data);
+        if (typeof parsed === 'object' && parsed !== null && 'payload' in parsed) {
+          publishLiveScriptOutputEvent((parsed as { payload?: unknown }).payload);
+        }
+      } catch {
+        // Ignore malformed ephemeral schedule live output frames.
+      }
+    });
     source.addEventListener('log_stream.updated', (event) => {
       try {
         const parsed: unknown = JSON.parse((event as MessageEvent).data);
@@ -385,7 +399,8 @@ export function useRunEvents(client: QueryClient, cursor?: number, viewedSession
         }
         const payload = event.payload as
           | {
-              status?: RunStatus;
+              runRecordId?: string;
+              status?: RunStatus | 'dispatched' | 'skipped';
               notify?: boolean;
               notifyPolicy?: string;
               taskTitle?: string;
@@ -396,15 +411,24 @@ export function useRunEvents(client: QueryClient, cursor?: number, viewedSession
               outputChanged?: boolean | null;
             }
           | undefined;
-        const finished = payload?.status === 'completed' || payload?.status === 'failed';
+        const terminalStatus =
+          payload?.status === 'completed' || payload?.status === 'failed'
+            ? payload.status
+            : undefined;
+        if (
+          typeof payload?.runRecordId === 'string' &&
+          (terminalStatus !== undefined || payload?.status === 'skipped')
+        ) {
+          clearLiveScriptOutput(payload.runRecordId);
+        }
         const shouldPopup =
-          finished &&
+          terminalStatus !== undefined &&
           (payload?.notify === true ||
-            (payload?.status === 'completed' && payload?.notifyPolicy !== 'never'));
+            (terminalStatus === 'completed' && payload?.notifyPolicy !== 'never'));
         if (shouldPopup && isLiveEvent) {
           notifyScheduledTaskResult({
             taskTitle: payload?.taskTitle,
-            status: payload?.status,
+            status: terminalStatus,
             sessionId: event.sessionId,
             summary: payload?.summary,
             error: payload?.error,

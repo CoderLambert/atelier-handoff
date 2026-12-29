@@ -1,7 +1,7 @@
 /**
  * @file 管理定时脚本任务的执行派发、并发追踪、输出哈希变更检测与 Telegram/链式回调联动。
  * @implementation 维护活跃脚本任务集合与停止信号控制器，调用 ScriptRunner 执行宿主脚本并在完成后更新运行记录、连续失败熔断及下游触发。
- * @updated 2026-12-04T15:00:00+08:00
+ * @updated 2026-12-29T03:58:00-08:00
  */
 import { randomUUID } from 'node:crypto';
 import {
@@ -10,6 +10,10 @@ import {
   type ScheduledTaskRun,
   type ScheduleRunTriggerKind,
 } from '#shared/schedules.js';
+import {
+  createScriptLiveOutputTracker,
+  type ActiveScriptLiveOutput,
+} from './live-output-buffer.js';
 import { nextScheduleRevision } from './revision.js';
 import {
   advanceTaskAfterOccurrence,
@@ -46,6 +50,9 @@ export interface ScriptDispatcherDeps {
 export function createScriptTaskDispatcher(deps: ScriptDispatcherDeps) {
   const activeScriptTasks = new Set<string>();
   const pendingScriptRuns = new Set<Promise<void>>();
+  const liveOutputTracker = createScriptLiveOutputTracker((event) => {
+    deps.store.events.emit('ephemeral', event);
+  });
   let scriptStopController = new AbortController();
 
   async function dispatchScriptTask(
@@ -137,6 +144,7 @@ export function createScriptTaskDispatcher(deps: ScriptDispatcherDeps) {
     const nextVisited = Array.from(new Set([...(meta?.visitedTaskIds ?? []), task.id]));
 
     let runPromise!: Promise<void>;
+    const liveHandle = liveOutputTracker.start(task.id, runRecordId);
     runPromise = (async () => {
       try {
         const result = await runScheduledScript({
@@ -147,7 +155,9 @@ export function createScriptTaskDispatcher(deps: ScriptDispatcherDeps) {
           timeoutMs: task.timeoutMs,
           input: meta?.input,
           signal: scriptStopController.signal,
+          onOutputChunk: liveHandle.push,
         });
+        liveHandle.dispose(true);
         const succeeded = result.exitCode === 0 && !result.timedOut && !result.error;
         const outputHash = succeeded ? computeScriptOutputHash(result.stdout) : null;
         const prevHash = succeeded
@@ -270,6 +280,7 @@ export function createScriptTaskDispatcher(deps: ScriptDispatcherDeps) {
         });
         deps.emitTaskEvent(nextTaskState, 'schedule.run.updated');
       } finally {
+        liveHandle.dispose(false);
         activeScriptTasks.delete(task.id);
         pendingScriptRuns.delete(runPromise);
         if (deps.isStarted() && !deps.isShuttingDown()) deps.requestTick();
@@ -293,9 +304,14 @@ export function createScriptTaskDispatcher(deps: ScriptDispatcherDeps) {
     await Promise.allSettled([...pendingScriptRuns]);
   }
 
+  function getLiveRunOutput(taskId: string, runRecordId: string): ActiveScriptLiveOutput | null {
+    return liveOutputTracker.getSnapshot(taskId, runRecordId);
+  }
+
   return {
     activeCount: () => activeScriptTasks.size,
     dispatchScriptTask,
+    getLiveRunOutput,
     resetStopSignal,
     abortScripts,
     drainScripts,

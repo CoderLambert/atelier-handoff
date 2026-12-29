@@ -1,7 +1,7 @@
 /**
  * @file 提供无 AI 介入的本地 Bash 脚本执行器与环境隔离扩展接口。
  * @implementation 支持跨平台 Bash 探测（含 Windows Git Bash）、项目内相对目录校验、跨平台进程树超时强杀、64KB 输出截断与规范化输出哈希计算。
- * @updated 2026-12-04T20:05:00+08:00
+ * @updated 2026-12-29T03:55:00-08:00
  */
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -79,6 +79,13 @@ export function computeScriptOutputHash(stdout: string): string {
   return createHash('sha256').update(normalized, 'utf8').digest('hex');
 }
 
+export interface ScriptOutputChunkEvent {
+  stream: 'stdout' | 'stderr';
+  chunk: string;
+  totalBytes: number;
+  truncated: boolean;
+}
+
 export interface ScriptRunInput {
   script: string;
   projectRoot: string;
@@ -88,6 +95,7 @@ export interface ScriptRunInput {
   maxOutputBytes?: number;
   input?: string;
   signal?: AbortSignal;
+  onOutputChunk?: (event: ScriptOutputChunkEvent) => void;
 }
 
 export interface ScriptRunResult {
@@ -100,22 +108,62 @@ export interface ScriptRunResult {
   error: string | null;
 }
 
+const SCRIPT_NOISE_LINE_PATTERNS: readonly RegExp[] = [
+  /^npm\s+(?:warn|notice)\b/iu,
+  /^\[ensure-markdown-build\]/iu,
+  /^[=\-_~*#─━═·•\s]{3,}$/u,
+];
+
+const SCRIPT_ERROR_MARKER_PATTERN =
+  /(?:\bFAILED\b|\bFAIL\s|\berror:|\bError:|\bERR!|\bENOENT\b|\bEACCES\b|\bAssertionError\b|\bTypeError\b|\bReferenceError\b|\bSyntaxError\b)/u;
+
+function collectMeaningfulLines(text: string): string[] {
+  return text
+    .split(/\r?\n/u)
+    .map((line) => line.trim())
+    .filter(
+      (line) =>
+        line.length > 0 && !SCRIPT_NOISE_LINE_PATTERNS.some((pattern) => pattern.test(line)),
+    );
+}
+
+export function extractScriptFailureSummary(
+  exitCode: number | null,
+  signal: NodeJS.Signals | null,
+  stdout: string,
+  stderr: string,
+): string {
+  const stderrLines = collectMeaningfulLines(stderr);
+  const stdoutLines = collectMeaningfulLines(stdout);
+  const matchedLine =
+    stderrLines.find((line) => SCRIPT_ERROR_MARKER_PATTERN.test(line)) ??
+    stdoutLines.find((line) => SCRIPT_ERROR_MARKER_PATTERN.test(line)) ??
+    stderrLines.at(-1) ??
+    stdoutLines.at(-1);
+  const codeLabel = exitCode ?? signal ?? 'unknown';
+  if (!matchedLine) {
+    return `脚本退出码 ${codeLabel}。`;
+  }
+  return `脚本退出码 ${codeLabel}：${matchedLine.slice(0, 240)}`;
+}
+
 function appendBounded(
   chunks: Buffer[],
   currentBytes: number,
   chunk: Buffer,
   limit: number,
-): { bytes: number; truncated: boolean } {
+): { bytes: number; truncated: boolean; appended: Buffer } {
   if (currentBytes >= limit) {
-    return { bytes: currentBytes, truncated: true };
+    return { bytes: currentBytes, truncated: true, appended: Buffer.alloc(0) };
   }
   const remaining = limit - currentBytes;
   if (chunk.length <= remaining) {
     chunks.push(chunk);
-    return { bytes: currentBytes + chunk.length, truncated: false };
+    return { bytes: currentBytes + chunk.length, truncated: false, appended: chunk };
   }
-  chunks.push(chunk.subarray(0, remaining));
-  return { bytes: limit, truncated: true };
+  const slice = chunk.subarray(0, remaining);
+  chunks.push(slice);
+  return { bytes: limit, truncated: true, appended: slice };
 }
 
 export async function runScheduledScript(options: ScriptRunInput): Promise<ScriptRunResult> {
@@ -191,16 +239,58 @@ export async function runScheduledScript(options: ScriptRunInput): Promise<Scrip
       options.signal?.removeEventListener('abort', onAbort);
     };
 
+    let stdoutTruncatedNotified = false;
+    let stderrTruncatedNotified = false;
+
+    const emitChunk = (
+      stream: 'stdout' | 'stderr',
+      appended: Buffer,
+      totalBytes: number,
+      truncated: boolean,
+      alreadyNotified: boolean,
+    ): boolean => {
+      if (!options.onOutputChunk) return alreadyNotified;
+      const shouldNotifyTruncation = truncated && !alreadyNotified;
+      if (appended.length === 0 && !shouldNotifyTruncation) {
+        return alreadyNotified;
+      }
+      try {
+        options.onOutputChunk({
+          stream,
+          chunk: appended.length > 0 ? appended.toString('utf8') : '',
+          totalBytes,
+          truncated: shouldNotifyTruncation,
+        });
+      } catch {
+        // Ignore live output listener errors so script execution continues cleanly.
+      }
+      return alreadyNotified || shouldNotifyTruncation;
+    };
+
     child.stdout?.on('data', (chunk: Buffer) => {
       const next = appendBounded(stdoutChunks, stdoutBytes, chunk, maxOutputBytes);
       stdoutBytes = next.bytes;
       if (next.truncated) outputTruncated = true;
+      stdoutTruncatedNotified = emitChunk(
+        'stdout',
+        next.appended,
+        next.bytes,
+        next.truncated,
+        stdoutTruncatedNotified,
+      );
     });
 
     child.stderr?.on('data', (chunk: Buffer) => {
       const next = appendBounded(stderrChunks, stderrBytes, chunk, maxOutputBytes);
       stderrBytes = next.bytes;
       if (next.truncated) outputTruncated = true;
+      stderrTruncatedNotified = emitChunk(
+        'stderr',
+        next.appended,
+        next.bytes,
+        next.truncated,
+        stderrTruncatedNotified,
+      );
     });
 
     child.on('error', (err) => {
@@ -230,10 +320,7 @@ export async function runScheduledScript(options: ScriptRunInput): Promise<Scrip
       } else if (options.signal?.aborted) {
         error = '脚本执行因服务关闭或外部中止而被中断。';
       } else if (code !== 0) {
-        const stderrHead = stderr.trim().split(/\r?\n/u)[0]?.slice(0, 240);
-        error = stderrHead
-          ? `脚本退出码 ${code ?? signal ?? 'unknown'}：${stderrHead}`
-          : `脚本退出码 ${code ?? signal ?? 'unknown'}。`;
+        error = extractScriptFailureSummary(code, signal, stdout, stderr);
       }
       resolvePromise({
         exitCode: code,

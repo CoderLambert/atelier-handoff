@@ -1,7 +1,7 @@
 /**
  * @file 提供工作台右侧受控的定时任务详情面板。
  * @implementation 复用 PanelLayoutButtons、Radix Select 任务切换器，按 AI/脚本执行器类型渲染对应表单与运行日志视图。
- * @updated 2026-12-13T23:34:00-08:00
+ * @updated 2026-12-29T04:05:00-08:00
  */
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -42,6 +42,7 @@ import { useUpdateSchedule } from '@/use-query/schedules/use-update-schedule';
 import { useBootstrap } from '@/use-query/workspace/use-bootstrap';
 import { ScheduleForm } from './form';
 import { ScheduleHistory } from './history';
+import { consumeScheduleHistoryFocus, useScheduleHistoryFocus } from './live-output-store';
 import { ScheduleTriggerSection } from './trigger-section';
 import { ScriptScheduleForm } from './script-form';
 import './schedules.css';
@@ -88,6 +89,16 @@ export function ScheduleInspectorPanel({
     () => tasks.find((item) => item.id === selectedId) ?? tasks[0],
     [selectedId, tasks],
   );
+  const historyFocus = useScheduleHistoryFocus();
+  useEffect(() => {
+    if (!historyFocus) return;
+    if (!tasks.some((item) => item.id === historyFocus.taskId)) return;
+    setCreating(false);
+    setSelectedId(historyFocus.taskId);
+    setTab('history');
+    consumeScheduleHistoryFocus(historyFocus.nonce);
+  }, [historyFocus, tasks]);
+
   const runsQuery = useScheduleRuns(activeTask?.id);
 
   const createMutation = useCreateSchedule();
@@ -229,7 +240,10 @@ export function ScheduleInspectorPanel({
                   size="sm"
                   className="shrink-0"
                   disabled={runNowMutation.isPending}
-                  onClick={() => runNowMutation.mutate(activeTask.id)}
+                  onClick={() => {
+                    setTab('history');
+                    runNowMutation.mutate(activeTask.id);
+                  }}
                 >
                   <Zap className="size-3.5" aria-hidden="true" />
                   <span>{t('actions.runNow')}</span>

@@ -1,7 +1,7 @@
 /**
  * @file 聚合静态面板派生项与动态定时任务投影，提供统一动作分发、Redux 意图派发、执行追踪与本地偏好管理。
  * @implementation 复用 useSchedules 与 useRunScheduleNow 原地触发任务，过滤已结束任务并置顶当前项目任务，通过 Redux panelIntent 派发跨面板子动作。
- * @updated 2026-12-18T19:54:00-08:00
+ * @updated 2026-12-29T04:05:00-08:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Bot, Play, Puzzle } from 'lucide-react';
@@ -11,6 +11,7 @@ import {
   type WorkbenchPanelId,
 } from '@shared/actions';
 import { isHighRiskScheduleScript } from '@shared/schedules';
+import { requestScheduleHistoryFocus } from '@/use-query/schedules/live-output-store';
 import type { ExternalPluginUpdateAllLocalResponse } from '@shared/plugins';
 import type { Project, RunStatus } from '@shared/types';
 import { translateError, translateUiMessage, useUiTranslation } from '@/i18n';
@@ -48,6 +49,10 @@ export interface QuickActionHandlers {
 export interface QuickActionFeedback {
   kind: 'running' | 'success' | 'error';
   text: string;
+  action?: {
+    label: string;
+    onClick: () => void;
+  };
 }
 
 interface ScheduleRunEventDetail {
@@ -302,6 +307,18 @@ export function useQuickActions({
     setFeedback(null);
   }, []);
 
+  const openScheduleLogs = useCallback(
+    (taskId: string) => {
+      requestScheduleHistoryFocus(taskId);
+      const opened = handlers.openPanel('atelier.schedule', { preferCurrentProject: true });
+      if (!opened?.projectId) {
+        handlers.openView('schedules');
+      }
+      dismissFeedback();
+    },
+    [dismissFeedback, handlers],
+  );
+
   const showFeedback = useCallback((next: QuickActionFeedback, autoDismissMs?: number) => {
     setFeedback(next);
     if (feedbackTimer.current !== null) {
@@ -336,14 +353,26 @@ export function useQuickActions({
 
       const title = detail.taskTitle || tracked.title;
       const meta = formatScheduleRunMeta(detail, (code) => t('quickActions.exitCode', { code }));
+      const viewLogsAction = {
+        label: t('quickActions.viewScheduleLogs'),
+        onClick: () => openScheduleLogs(taskId),
+      };
       if (detail.status === 'completed') {
         showFeedback(
-          { kind: 'success', text: t('quickActions.scheduleCompleted', { title, meta }) },
+          {
+            kind: 'success',
+            text: t('quickActions.scheduleCompleted', { title, meta }),
+            action: viewLogsAction,
+          },
           5000,
         );
       } else {
         showFeedback(
-          { kind: 'error', text: t('quickActions.scheduleFailedDetail', { title, meta }) },
+          {
+            kind: 'error',
+            text: t('quickActions.scheduleFailedDetail', { title, meta }),
+            action: viewLogsAction,
+          },
           6000,
         );
       }
@@ -353,7 +382,7 @@ export function useQuickActions({
     return () => {
       window.removeEventListener('atelier:schedule-run-updated', onScheduleRunUpdated);
     };
-  }, [showFeedback, t]);
+  }, [openScheduleLogs, showFeedback, t]);
 
   useEffect(() => {
     const tracked = trackedTasksRef.current;
@@ -497,6 +526,10 @@ export function useQuickActions({
         showFeedback({
           kind: 'running',
           text: t('quickActions.scheduleRunning', { title: action.title }),
+          action: {
+            label: t('quickActions.viewScheduleLogs'),
+            onClick: () => openScheduleLogs(taskId),
+          },
         });
 
         const existing = trackedTasksRef.current.get(taskId);
@@ -546,6 +579,7 @@ export function useQuickActions({
       runningTaskIds,
       schedulesQuery.data,
       sessionId,
+      openScheduleLogs,
       showFeedback,
       t,
       tPlugins,

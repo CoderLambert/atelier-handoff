@@ -1,7 +1,7 @@
 /**
  * @file 驱动定时任务到期调度主循环、统一触发漏斗与生命周期管理。
  * @implementation 维护单定时器加 60 秒漂移自检，所有触发入口统一收口到 trigger()，按 executorKind 委托给 Agent/Script 派发器并监听 run.finished 回写。
- * @updated 2026-12-04T15:00:00+08:00
+ * @updated 2026-12-29T03:58:00-08:00
  */
 import { randomUUID } from 'node:crypto';
 import { AppError } from '#shared/errors.js';
@@ -370,6 +370,7 @@ export function createScheduleScheduler({
     stop,
     tick,
     drainScripts: scriptDispatcher.drainScripts,
+    getLiveRunOutput: scriptDispatcher.getLiveRunOutput,
     reschedule: armTimer,
     wakeFromSuspend: () => {
       if (started && !isShuttingDown()) void tick();
