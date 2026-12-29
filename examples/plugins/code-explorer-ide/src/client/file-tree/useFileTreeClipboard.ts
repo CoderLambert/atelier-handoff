@@ -116,7 +116,7 @@ export function useFileTreeClipboard(opts: UseFileTreeClipboardOptions) {
         dirtyPaths: [...dirtySet],
       });
     },
-    [editorTabs],
+    [dirCacheRef, editorTabs, setConfirmError, setContextMenu, setPendingConfirm],
   );
 
   const performBatchDelete = useCallback(
@@ -171,7 +171,21 @@ export function useFileTreeClipboard(opts: UseFileTreeClipboardOptions) {
         }
       }
     },
-    [actions, editorTabs, fetchDir, projectId, refreshGit, sdk, t],
+    [
+      actions,
+      editorTabs,
+      fetchDir,
+      projectId,
+      refreshGenRef,
+      refreshGit,
+      sdk,
+      selectionAnchorRef,
+      setConfirmError,
+      setMutating,
+      setPendingConfirm,
+      setSelectedPaths,
+      t,
+    ],
   );
 
   const handleDropOnDir = useCallback(
@@ -347,7 +361,23 @@ export function useFileTreeClipboard(opts: UseFileTreeClipboardOptions) {
         }
       }
     },
-    [actions, editorTabs, fetchDir, mutating, projectId, refreshGit, sdk, t],
+    [
+      actions,
+      dragPathsRef,
+      editorTabs,
+      fetchDir,
+      mutating,
+      projectId,
+      refreshGenRef,
+      refreshGit,
+      sdk,
+      selectionAnchorRef,
+      setDropTargetDir,
+      setExpanded,
+      setMutating,
+      setSelectedPaths,
+      t,
+    ],
   );
 
   const handleCut = useCallback(
@@ -362,7 +392,7 @@ export function useFileTreeClipboard(opts: UseFileTreeClipboardOptions) {
         durationMs: 1800,
       });
     },
-    [sdk, t],
+    [sdk, setClipboard, setContextMenu, t],
   );
 
   const handleCopy = useCallback(
@@ -377,7 +407,7 @@ export function useFileTreeClipboard(opts: UseFileTreeClipboardOptions) {
         durationMs: 1400,
       });
     },
-    [sdk, t],
+    [sdk, setClipboard, setContextMenu, t],
   );
 
   const resolveUniqueDestPath = useCallback(
@@ -475,11 +505,16 @@ export function useFileTreeClipboard(opts: UseFileTreeClipboardOptions) {
       editorTabs,
       focusTreeRow,
       fetchDir,
+      refreshGenRef,
       refreshGit,
       mutating,
       projectId,
       resolveUniqueDestPath,
       sdk,
+      setClipboard,
+      setContextMenu,
+      setExpanded,
+      setMutating,
       t,
     ],
   );
@@ -534,11 +569,14 @@ export function useFileTreeClipboard(opts: UseFileTreeClipboardOptions) {
       actions,
       focusTreeRow,
       fetchDir,
+      refreshGenRef,
       refreshGit,
       mutating,
       projectId,
       resolveUniqueDestPath,
       sdk,
+      setContextMenu,
+      setMutating,
       t,
     ],
   );

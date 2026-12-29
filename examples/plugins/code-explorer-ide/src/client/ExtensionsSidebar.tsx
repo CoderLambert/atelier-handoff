@@ -333,7 +333,7 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
     [applyUpdatedItem, extApi, projectId, sdk.ui, t, withBusy],
   );
 
-  const items = snapshot?.items ?? [];
+  const items = useMemo(() => snapshot?.items ?? [], [snapshot?.items]);
   const serverInstallingIds = useMemo(() => {
     const ids = new Set<string>();
     for (const item of items) {

@@ -146,7 +146,21 @@ export function useTabSaveLifecycle(opts: UseTabSaveLifecycleOptions) {
         setSaving(false);
       }
     },
-    [editorTabs, filePath, projectId, readOnlyPaths, sdk, statPending, streaming],
+    [
+      editorTabs,
+      editorTabsRef,
+      filePath,
+      loadGenRef,
+      projectId,
+      readOnlyPaths,
+      savedInCurrentLoadRef,
+      savingRef,
+      sdk,
+      setConflictsByPath,
+      setSaving,
+      statPending,
+      streaming,
+    ],
   );
 
   const handleSave = useCallback(
@@ -209,7 +223,18 @@ export function useTabSaveLifecycle(opts: UseTabSaveLifecycleOptions) {
         durationMs: 3200,
       });
     }
-  }, [projectId, readOnlyPaths, saveTabContent, sdk, t]);
+  }, [
+    activeFilePathRef,
+    editorTabsRef,
+    prevProjectIdRef,
+    projectId,
+    readOnlyPaths,
+    saveTabContent,
+    savingAllRef,
+    savingRef,
+    sdk,
+    t,
+  ]);
 
   const handleRequestCloseTab = useCallback(
     (targetPath: string) => {
@@ -224,7 +249,7 @@ export function useTabSaveLifecycle(opts: UseTabSaveLifecycleOptions) {
       if (pendingClosePath === targetPath) setPendingClosePath(null);
       editorTabs.closeTab(targetPath, targetPath === filePath ? cursorRef.current : undefined);
     },
-    [editorTabs, filePath, pendingClosePath],
+    [cursorRef, editorTabs, filePath, pendingClosePath, setPendingClosePath],
   );
 
   const handleSaveAndClose = useCallback(async () => {
@@ -242,7 +267,7 @@ export function useTabSaveLifecycle(opts: UseTabSaveLifecycleOptions) {
       );
       setPendingClosePath(null);
     }
-  }, [editorTabs, filePath, pendingClosePath, saveTabContent]);
+  }, [cursorRef, editorTabs, filePath, pendingClosePath, saveTabContent, setPendingClosePath]);
 
   const handleDiscardAndClose = useCallback(() => {
     if (!pendingClosePath) return;
@@ -251,7 +276,7 @@ export function useTabSaveLifecycle(opts: UseTabSaveLifecycleOptions) {
       pendingClosePath === filePath ? cursorRef.current : undefined,
     );
     setPendingClosePath(null);
-  }, [editorTabs, filePath, pendingClosePath]);
+  }, [cursorRef, editorTabs, filePath, pendingClosePath, setPendingClosePath]);
 
   return {
     saveTabContent,
