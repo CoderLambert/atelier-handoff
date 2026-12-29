@@ -121,7 +121,9 @@ export function CommitFileCard({
             <span className="git-commit-file-rename-arrow" aria-hidden="true">
               →
             </span>
-            <span className="git-commit-file-name">{summary.path}</span>
+            <span className="git-commit-file-name git-commit-file-rename-target">
+              {summary.path}
+            </span>
           </>
         ) : (
           <>
@@ -149,7 +151,7 @@ export function CommitFileCard({
             type="button"
             className="git-commit-file-toggle"
             aria-expanded={!isCollapsed}
-            aria-label={t('diff.fileAction', { action: toggleLabel, path: titleLabel })}
+            aria-label={`${statusLabel} · ${t('diff.fileAction', { action: toggleLabel, path: titleLabel })}`}
             title={toggleLabel}
             onClick={onToggleCollapse}
           >
@@ -245,7 +247,7 @@ export function CommitFileCard({
             </p>
           ) : (
             <div
-              className="flex flex-col gap-2 px-4 py-3 animate-pulse"
+              className="flex flex-col gap-2 px-4 py-3 animate-pulse motion-reduce:animate-none"
               aria-label={t('board.loading')}
             >
               <div className="git-commit-skeleton-line w-3/5" />

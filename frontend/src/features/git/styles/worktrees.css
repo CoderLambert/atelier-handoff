@@ -288,7 +288,14 @@
     color: var(--ui-foreground);
     font-weight: 500;
     white-space: nowrap;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     flex-shrink: 0;
+    max-width: 100%;
+  }
+  .git-commit-file-rename-target {
+    flex-shrink: 1;
   }
   .git-commit-file-rename-arrow {
     color: var(--ui-muted-foreground);

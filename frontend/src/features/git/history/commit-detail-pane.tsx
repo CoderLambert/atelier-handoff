@@ -215,15 +215,17 @@ export function GitCommitDetailPane({
             )}
           </div>
 
-          <div className="git-commit-meta-stats">
-            <span>{t('diff.filesCount', { count: files.length })}</span>
-            {totalAdded > 0 && (
-              <span className="git-diff-added font-mono">+{format.format(totalAdded)}</span>
-            )}
-            {totalRemoved > 0 && (
-              <span className="git-diff-removed font-mono">−{format.format(totalRemoved)}</span>
-            )}
-          </div>
+          {!summaryQuery.isLoading && (
+            <div className="git-commit-meta-stats">
+              <span>{t('diff.filesCount', { count: files.length })}</span>
+              {totalAdded > 0 && (
+                <span className="git-diff-added font-mono">+{format.format(totalAdded)}</span>
+              )}
+              {totalRemoved > 0 && (
+                <span className="git-diff-removed font-mono">−{format.format(totalRemoved)}</span>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -298,7 +300,7 @@ export function GitCommitDetailPane({
       {/* 3. 差异内容滚动渲染区 */}
       {summaryQuery.isLoading ? (
         <div
-          className="git-commit-files-list flex-1 min-h-0 overflow-hidden animate-pulse"
+          className="git-commit-files-list flex-1 min-h-0 overflow-hidden animate-pulse motion-reduce:animate-none"
           aria-label={t('board.loading')}
         >
           {SKELETON_ROWS.map((row) => (
