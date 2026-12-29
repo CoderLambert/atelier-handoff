@@ -181,7 +181,13 @@ export function deriveRailPluginGroups(
   }
 
   const byOrder = (a: ActivityRailPluginEntry, b: ActivityRailPluginEntry) =>
-    a.order !== b.order ? a.order - b.order : a.pluginId.localeCompare(b.pluginId);
+    a.order !== b.order
+      ? a.order - b.order
+      : a.pluginId < b.pluginId
+        ? -1
+        : a.pluginId > b.pluginId
+          ? 1
+          : 0;
 
   workspace.sort(byOrder);
   tools.sort(byOrder);

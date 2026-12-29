@@ -241,7 +241,7 @@ export function ShortcutSettings() {
                 id={`${formId}-single-key-leader`}
                 checked={value.singleKeyLeaderEnabled ?? true}
                 aria-describedby={`${formId}-single-key-leader-desc`}
-                disabled={update.isPending}
+                disabled={update.isPending || !value.enabled}
                 onCheckedChange={(singleKeyLeaderEnabled) =>
                   edit({ ...value, singleKeyLeaderEnabled })
                 }

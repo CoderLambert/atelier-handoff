@@ -9,6 +9,7 @@ import { useUiTranslation } from '@/i18n';
 export type LeaderMenuState = 'closed' | 'root' | 'go' | 'window' | 'session';
 
 export interface WhichKeyItem {
+  readonly id?: string;
   readonly key: string | null;
   readonly label: string;
   readonly disabled?: boolean;
@@ -59,9 +60,9 @@ export function WhichKeyBar({ mode, items, liveMessage, onBack, onClose }: Which
           {items.length === 0 ? (
             <span className="which-key-empty">{t('whichKeyEmptyGroup')}</span>
           ) : (
-            items.map((item) => (
+            items.map((item, index) => (
               <button
-                key={`${mode}:${item.key ?? 'nokey'}:${item.label}`}
+                key={`${mode}:${item.id ?? item.key ?? 'nokey'}:${index}`}
                 type="button"
                 className="which-key-item"
                 data-group={item.isGroup ? 'true' : undefined}

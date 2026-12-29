@@ -370,9 +370,11 @@ export function ActivityRail({
           onClick={onOpenSearch}
         >
           <Search size={18} strokeWidth={1.9} aria-hidden="true" />
-          <kbd className="activity-rail-keytip" aria-hidden="true">
-            {RAIL_KEYTIP_FOOTER_KEYS.search}
-          </kbd>
+          {railKeyTipById.get('footer.search')?.key ? (
+            <kbd className="activity-rail-keytip" aria-hidden="true">
+              {railKeyTipById.get('footer.search')?.key}
+            </kbd>
+          ) : null}
         </button>
         <button
           type="button"
@@ -384,9 +386,11 @@ export function ActivityRail({
           onClick={onOpenSettings}
         >
           <Settings size={18} strokeWidth={1.9} aria-hidden="true" />
-          <kbd className="activity-rail-keytip" aria-hidden="true">
-            {RAIL_KEYTIP_FOOTER_KEYS.settings}
-          </kbd>
+          {railKeyTipById.get('footer.settings')?.key ? (
+            <kbd className="activity-rail-keytip" aria-hidden="true">
+              {railKeyTipById.get('footer.settings')?.key}
+            </kbd>
+          ) : null}
         </button>
       </div>
     </aside>
