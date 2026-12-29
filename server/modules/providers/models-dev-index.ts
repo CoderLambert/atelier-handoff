@@ -295,11 +295,14 @@ function buildModelAliasCandidates(modelId: string): string[] {
     '',
   );
   push(stripped);
-  // Versioned Gemini codename aliases (e.g. gemini-4-helium -> gemini-helium).
+  // Versioned Gemini codename aliases (e.g. gemini-4-helium -> gemini-helium),
+  // excluding generic cross-generation tier names (pro, flash, flash-lite, ultra, nano, thinking, exp).
+  const GENERIC_GEMINI_TIERS = /^(?:pro|flash|flash-lite|ultra|nano|thinking|exp)(?:$|-)/iu;
   for (const base of [modelId, stripped]) {
     const geminiCodename = base.match(/^gemini-\d+(?:\.\d+)?-([a-z][a-z0-9-]*)$/iu);
-    if (geminiCodename?.[1]) {
-      push(`gemini-${geminiCodename[1]}`);
+    const suffix = geminiCodename?.[1];
+    if (suffix && !GENERIC_GEMINI_TIERS.test(suffix)) {
+      push(`gemini-${suffix}`);
     }
   }
   return candidates;
@@ -429,8 +432,9 @@ export function lookupModelsDevIndex(
     if (normalized) return toModelCapabilities(normalized);
   }
   if (index.providers.openrouter && !baseId.includes('/')) {
-    for (const alias of buildModelAliasCandidates(baseId)) {
-      for (const providerKey of candidates) {
+    const aliases = buildModelAliasCandidates(baseId);
+    for (const providerKey of candidates) {
+      for (const alias of aliases) {
         const aliased = findModelInProvider(index.providers.openrouter, `${providerKey}/${alias}`);
         if (aliased) return toModelCapabilities(aliased);
       }

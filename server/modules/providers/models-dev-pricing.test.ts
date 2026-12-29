@@ -205,3 +205,27 @@ test('lookupModelsDevIndex strips dated/preview suffixes when matching canonical
     cacheReadPerMillionUsd: 0.3,
   });
 });
+
+test('lookupModelsDevIndex does not collapse generic versioned Gemini tiers (gemini-2.5-pro -> gemini-pro)', () => {
+  const payload = {
+    google: {
+      api: 'https://generativelanguage.googleapis.com/v1beta',
+      models: {
+        'gemini-pro': {
+          id: 'gemini-pro',
+          limit: { context: 32_768, output: 8_192 },
+          cost: { input: 0.5, output: 1.5 },
+        },
+      },
+    },
+  };
+  const projected = projectModelsDevApiPayload(payload, 1_700_000_000_000);
+  assert.ok(projected);
+  const caps = lookupModelsDevIndex(projected, {
+    modelId: 'gemini-2.5-pro',
+    providerId: 'google-gemini',
+    baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+    protocol: 'google-gemini',
+  });
+  assert.equal(caps, undefined);
+});

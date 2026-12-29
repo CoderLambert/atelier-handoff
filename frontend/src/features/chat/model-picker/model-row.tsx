@@ -23,6 +23,7 @@ export interface ModelRowLabels {
 }
 
 export function ModelRow({
+  optionId,
   entry,
   isSelected,
   isHighlighted,
@@ -33,6 +34,7 @@ export function ModelRow({
   onSelect,
   onHighlight,
 }: {
+  optionId: string;
   entry: CatalogModelEntry;
   isSelected: boolean;
   isHighlighted: boolean;
@@ -50,6 +52,7 @@ export function ModelRow({
 
   return (
     <button
+      id={optionId}
       type="button"
       role="option"
       aria-selected={isSelected}

@@ -189,7 +189,10 @@ export function ModelPicker({
 
   const safeHighlight =
     orderedModels.length > 0 ? Math.min(highlightedIndex, orderedModels.length - 1) : 0;
-  const inspectedEntry = orderedModels[safeHighlight] ?? currentRoute;
+  const trimmedQuery = searchQuery.trim();
+  const inspectedEntry = trimmedQuery
+    ? orderedModels[safeHighlight]
+    : (orderedModels[safeHighlight] ?? currentRoute);
   const inspectedMetrics = inspectedEntry ? deriveModelRowMetrics(inspectedEntry) : undefined;
 
   const manualId = manualInput.trim();
@@ -217,14 +220,20 @@ export function ModelPicker({
     setOpen(false);
   }
 
+  function moveHighlight(nextIndex: number) {
+    setHighlightedIndex(nextIndex);
+    const optEl = document.getElementById(`${id}-opt-${nextIndex}`);
+    optEl?.scrollIntoView({ block: 'nearest' });
+  }
+
   function handlePopoverKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.nativeEvent.isComposing || orderedModels.length === 0) return;
     if (event.key === 'ArrowDown') {
       event.preventDefault();
-      setHighlightedIndex((prev) => (prev + 1) % orderedModels.length);
+      moveHighlight((safeHighlight + 1) % orderedModels.length);
     } else if (event.key === 'ArrowUp') {
       event.preventDefault();
-      setHighlightedIndex((prev) => (prev - 1 + orderedModels.length) % orderedModels.length);
+      moveHighlight((safeHighlight - 1 + orderedModels.length) % orderedModels.length);
     } else if (event.key === 'Enter' && document.activeElement === searchInputRef.current) {
       event.preventDefault();
       const target = orderedModels[safeHighlight];
@@ -268,8 +277,6 @@ export function ModelPicker({
         !modelName.toLowerCase().includes(currentProviderLabel.toLowerCase())
       ? `${modelName} · ${currentProviderLabel}`
       : modelName;
-
-  const trimmedQuery = searchQuery.trim();
 
   return (
     <div className="flex min-w-0 items-center gap-1">
@@ -356,6 +363,10 @@ export function ModelPicker({
                 }}
                 placeholder={t('model.searchPlaceholder')}
                 aria-label={t('model.searchPlaceholder')}
+                aria-controls={`${id}-listbox`}
+                aria-activedescendant={
+                  orderedModels.length > 0 ? `${id}-opt-${safeHighlight}` : undefined
+                }
                 spellCheck={false}
                 className="h-8 border-transparent bg-muted/70 pr-7 pl-8 text-xs focus-visible:border-ring focus-visible:bg-card"
               />
@@ -413,6 +424,7 @@ export function ModelPicker({
               </span>
               <button
                 type="button"
+                aria-pressed={activeProvider === 'all'}
                 onClick={() => {
                   setSelectedProvider('all');
                   setHighlightedIndex(0);
@@ -431,6 +443,7 @@ export function ModelPicker({
                 <button
                   key={group.id}
                   type="button"
+                  aria-pressed={activeProvider === group.id}
                   onClick={() => {
                     setSelectedProvider(group.id);
                     setHighlightedIndex(0);
@@ -455,46 +468,53 @@ export function ModelPicker({
                 <span className="text-right">{t('model.colContext')}</span>
               </div>
 
+              {discoveryMessages.length > 0 || catalog.isError ? (
+                <div className="flex flex-col gap-1 border-b border-border-subtle px-2 py-1.5">
+                  {discoveryMessages.map((message) => (
+                    <p
+                      key={message}
+                      className="rounded-md border border-warning-border bg-warning-soft px-2.5 py-1.5 text-xs text-warning"
+                      role="status"
+                    >
+                      {message}
+                    </p>
+                  ))}
+                  {catalog.isError ? (
+                    <div
+                      className="flex items-center justify-between gap-2 rounded-md border border-destructive-border bg-destructive-soft px-2.5 py-1.5 text-xs text-destructive"
+                      role="alert"
+                    >
+                      <span className="min-w-0 wrap-anywhere">
+                        {t('model.loadFailed', {
+                          message: translateError(catalog.error, t('model.retry')),
+                        })}
+                      </span>
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="outline"
+                        onClick={() => void catalog.refresh()}
+                        className="shrink-0 border-destructive-border text-destructive hover:bg-destructive/10"
+                      >
+                        {t('model.retryAction')}
+                      </Button>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+
               <div
+                id={`${id}-listbox`}
                 key={activeProvider}
                 role="listbox"
                 aria-label={t('model.availableTitle')}
                 className="flex flex-1 flex-col gap-0.5 overflow-y-auto p-1.5"
               >
-                {discoveryMessages.map((message) => (
-                  <p
-                    key={message}
-                    className="rounded-md border border-warning-border bg-warning-soft px-2.5 py-1.5 text-xs text-warning"
-                    role="status"
-                  >
-                    {message}
-                  </p>
-                ))}
-                {catalog.isError ? (
-                  <div
-                    className="flex items-center justify-between gap-2 rounded-md border border-destructive-border bg-destructive-soft px-2.5 py-1.5 text-xs text-destructive"
-                    role="alert"
-                  >
-                    <span className="min-w-0 wrap-anywhere">
-                      {t('model.loadFailed', {
-                        message: translateError(catalog.error, t('model.retry')),
-                      })}
-                    </span>
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant="outline"
-                      onClick={() => void catalog.refresh()}
-                      className="shrink-0 border-destructive-border text-destructive hover:bg-destructive/10"
-                    >
-                      {t('model.retryAction')}
-                    </Button>
-                  </div>
-                ) : null}
-
                 {activeProvider === 'all' && !trimmedQuery ? (
                   <button
                     type="button"
+                    role="option"
+                    aria-selected={model === undefined}
                     disabled={magpieDisabled(workspaceDefault)}
                     onClick={() => select(undefined)}
                     className={cn(
@@ -524,6 +544,8 @@ export function ModelPicker({
                 {model !== undefined && !models.some((entry) => entry.id === model) ? (
                   <button
                     type="button"
+                    role="option"
+                    aria-selected={true}
                     disabled={modelUnavailable}
                     onClick={() => select(model)}
                     className="flex w-full items-center justify-between gap-2 rounded-md bg-selected px-2.5 py-2 text-left text-selected-foreground"
@@ -584,12 +606,16 @@ export function ModelPicker({
 
                 {recentModels.length > 0 ? (
                   <>
-                    <div className="px-2 pt-1.5 pb-0.5 text-2xs font-medium text-muted-foreground">
+                    <div
+                      role="presentation"
+                      className="px-2 pt-1.5 pb-0.5 text-2xs font-medium text-muted-foreground"
+                    >
                       {t('model.sectionRecent')}
                     </div>
                     {recentModels.map((entry, idx) => (
                       <ModelRow
                         key={`${entry.source ?? 'shunt'}:${entry.providerId ?? ''}:${entry.id}`}
+                        optionId={`${id}-opt-${idx}`}
                         entry={entry}
                         isSelected={model === entry.id}
                         isHighlighted={safeHighlight === idx}
@@ -601,7 +627,10 @@ export function ModelPicker({
                         onHighlight={() => setHighlightedIndex(idx)}
                       />
                     ))}
-                    <div className="px-2 pt-2 pb-0.5 text-2xs font-medium text-muted-foreground">
+                    <div
+                      role="presentation"
+                      className="px-2 pt-2 pb-0.5 text-2xs font-medium text-muted-foreground"
+                    >
                       {t('model.sectionAll')}
                     </div>
                     {otherModels.map((entry, idx) => {
@@ -609,6 +638,7 @@ export function ModelPicker({
                       return (
                         <ModelRow
                           key={`${entry.source ?? 'shunt'}:${entry.providerId ?? ''}:${entry.id}`}
+                          optionId={`${id}-opt-${flatIndex}`}
                           entry={entry}
                           isSelected={model === entry.id}
                           isHighlighted={safeHighlight === flatIndex}
@@ -626,6 +656,7 @@ export function ModelPicker({
                   orderedModels.map((entry, idx) => (
                     <ModelRow
                       key={`${entry.source ?? 'shunt'}:${entry.providerId ?? ''}:${entry.id}`}
+                      optionId={`${id}-opt-${idx}`}
                       entry={entry}
                       isSelected={model === entry.id}
                       isHighlighted={safeHighlight === idx}

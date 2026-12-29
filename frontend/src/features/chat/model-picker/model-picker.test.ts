@@ -146,7 +146,7 @@ test(
       await page
         .getByText('补充模型列表暂不可用，仍可选择已显示的模型或手动输入 ID。', { exact: true })
         .waitFor();
-      assert.equal(await page.getByRole('button', { name: /saved-manual-id/ }).count(), 1);
+      assert.equal(await page.getByRole('option', { name: /saved-manual-id/ }).count(), 1);
       assert.equal(await page.locator('#selection').textContent(), 'saved-manual-id:low');
       await page.getByRole('option', { name: /Shared A/ }).click();
       assert.equal(await page.locator('#selection').textContent(), 'shared:low');
@@ -209,7 +209,7 @@ test(
       await page.getByRole('option', { name: /Only B/ }).waitFor();
       heldResponse?.end(JSON.stringify(sourceA));
       assert.equal(await page.getByRole('option', { name: /Only A/ }).count(), 0);
-      assert.equal(await page.getByRole('button', { name: /custom-manual/ }).count(), 1);
+      assert.equal(await page.getByRole('option', { name: /custom-manual/ }).count(), 1);
       assert.equal(await page.locator('#selection').textContent(), 'custom-manual:low');
       assert.deepEqual(errors, []);
     } finally {
