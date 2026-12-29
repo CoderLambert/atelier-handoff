@@ -59,7 +59,7 @@ export function ReleaseStatusSlot({ projectId, sdk, onOpenPilot }: ReleaseStatus
       alive = false;
       unsubEvent?.();
     };
-  }, [projectId]);
+  }, [projectId, sdk.worker]);
 
   return (
     <button

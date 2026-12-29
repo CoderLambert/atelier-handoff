@@ -31,7 +31,9 @@ function normParamKey(loc: EndpointParameterLocation, name: string): string {
  * Detects structural drift between live debug params/headers/cookies and `endpoint.docMeta.parameters`.
  * Only triggers when `docMeta.parameters` already exists so newly created scratch endpoints stay quiet.
  */
-export function detectEndpointSpecDrift(endpoint: ApiEndpoint): EndpointSpecDrift {
+export function detectEndpointSpecDrift(
+  endpoint: Pick<ApiEndpoint, 'params' | 'headers' | 'cookies' | 'docMeta'>,
+): EndpointSpecDrift {
   const docParams = endpoint.docMeta?.parameters;
   if (!docParams || docParams.length === 0) {
     return { hasDrift: false, items: [] };

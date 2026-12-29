@@ -58,17 +58,22 @@ export function OutputViewport({
     };
   }, []);
 
+  const runId = run?.runId;
+  const runStatus = run?.status;
+  const runStartedAt = run?.startedAt;
+  const runDurationMs = run?.durationMs;
+
   useEffect(() => {
-    if (!run || run.status !== 'running') {
-      setLiveElapsed(run?.durationMs || 0);
+    if (!runId || runStatus !== 'running') {
+      setLiveElapsed(runDurationMs || 0);
       return;
     }
-    const startMs = Date.parse(run.startedAt) || Date.now();
+    const startMs = (runStartedAt ? Date.parse(runStartedAt) : NaN) || Date.now();
     const update = () => setLiveElapsed(Math.max(0, Date.now() - startMs));
     update();
     const timer = setInterval(update, 250);
     return () => clearInterval(timer);
-  }, [run?.runId, run?.status, run?.startedAt, run?.durationMs]);
+  }, [runId, runStatus, runStartedAt, runDurationMs]);
 
   useEffect(() => {
     const el = logRef.current;

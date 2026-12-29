@@ -67,16 +67,18 @@ export function ResponseViewer({
   const { Button, CodeViewer } = ui;
   const [subTab, setSubTab] = useState<ResponseSubTab>('body');
   const [diffHistoryId, setDiffHistoryId] = useState<string>('');
+  const hasActiveTab = Boolean(activeTab);
+  const activeEndpointId = activeTab?.endpoint.id;
+  const activeResolvedUrl = activeTab?.response?.resolvedUrl;
   const diffCandidates = useMemo(() => {
-    if (!activeTab) return [];
+    if (!hasActiveTab) return [];
     const history = Array.isArray(store.history) ? store.history : [];
     const epHistory = history.filter(
       (h) =>
-        h.endpointId === activeTab.endpoint.id ||
-        (activeTab.response?.resolvedUrl && h.url === activeTab.response.resolvedUrl),
+        h.endpointId === activeEndpointId || (activeResolvedUrl && h.url === activeResolvedUrl),
     );
     return epHistory.length > 0 ? epHistory : history.slice(0, 20);
-  }, [store.history, activeTab?.endpoint.id, activeTab?.response?.resolvedUrl]);
+  }, [store.history, hasActiveTab, activeEndpointId, activeResolvedUrl]);
 
   const selectedDiffHistory = useMemo(
     () =>
