@@ -1,9 +1,14 @@
 /**
  * @file 渲染无同源特权的外部插件沙箱 iframe 容器（sandbox="allow-scripts allow-forms"）。
  * @implementation 加载 /plugin-assets/:pluginId/:versionKey/:uiEntry，自动建立 MessageChannel Bridge，实时同步工作台主题变量、语言、项目上下文与 PluginStorage SSE 更新。
- * @updated 2026-12-17T23:58:00+08:00
+ * @updated 2026-12-29T08:51:00-08:00
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  dispatchPluginShellShortcut,
+  getLastPluginShellPreferences,
+  registerActivePluginShellTarget,
+} from '@features/shortcuts';
 import { pluginStorageScopeForProject } from '@/use-query/plugins/use-plugin-storage';
 import type { InstalledExternalPlugin, PluginBridgeContext } from '@shared/plugins';
 import { useUiTranslation } from '@/i18n';
@@ -13,6 +18,7 @@ import {
   resolveExternalPluginAssetUrl,
   type PluginBridgeSession,
 } from './bridge-host';
+import { createShellRuntimeSession, type ShellRuntimeSession } from './shell-runtime-host';
 import { subscribePluginStorageUpdates } from './storage-events';
 
 export interface ExternalPluginSandboxFrameProps {
@@ -27,13 +33,23 @@ export function ExternalPluginSandboxFrame({
   sessionId = null,
 }: ExternalPluginSandboxFrameProps) {
   const { locale } = useUiTranslation('plugins');
+  const { t: tShortcuts } = useUiTranslation('shortcuts');
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const bridgeRef = useRef<PluginBridgeSession | null>(null);
+  const shellRuntimeRef = useRef<ShellRuntimeSession | null>(null);
   const projectIdRef = useRef<string | null>(projectId);
   projectIdRef.current = projectId;
   const [toast, setToast] = useState<{ message: string; variant: 'info' | 'success' | 'error' }>();
 
   const assetUrl = useMemo(() => resolveExternalPluginAssetUrl(installed), [installed]);
+  const hintLabels = useMemo(
+    () => ({
+      hudTitle: tShortcuts('hintHudTitle'),
+      hudPlaceholder: tShortcuts('hintHudPlaceholder'),
+      hudNoMatch: tShortcuts('hintHudNoMatch'),
+    }),
+    [tShortcuts],
+  );
 
   const buildContext = (): PluginBridgeContext => {
     const { theme, cssVars } = collectThemeCssVars();
@@ -48,6 +64,7 @@ export function ExternalPluginSandboxFrame({
   };
 
   useEffect(() => {
+    const initialTheme = collectThemeCssVars();
     const session = createPluginBridgeSession({
       initialContext: buildContext(),
       handlers: {
@@ -58,6 +75,33 @@ export function ExternalPluginSandboxFrame({
     });
     bridgeRef.current = session;
 
+    const shellRuntime = createShellRuntimeSession({
+      initialPreferences: getLastPluginShellPreferences(),
+      initialCssVars: initialTheme.cssVars,
+      initialLabels: hintLabels,
+      onShortcutTrigger: (action) => {
+        const iframe = iframeRef.current;
+        if (iframe && typeof document !== 'undefined' && document.activeElement === iframe) {
+          iframe.blur();
+        }
+        if (typeof window !== 'undefined' && typeof window.focus === 'function') {
+          window.focus();
+        }
+        dispatchPluginShellShortcut(action, iframe);
+      },
+    });
+    shellRuntimeRef.current = shellRuntime;
+
+    const unregisterShellTarget = iframeRef.current
+      ? registerActivePluginShellTarget({
+          iframe: iframeRef.current,
+          openHint: () => shellRuntime.post({ kind: 'hint.open' }),
+          closeHint: () => shellRuntime.post({ kind: 'hint.close' }),
+          syncPreferences: (preferences) =>
+            shellRuntime.post({ kind: 'preferences.sync', preferences }),
+        })
+      : undefined;
+
     const observer =
       typeof MutationObserver !== 'undefined' && typeof document !== 'undefined'
         ? new MutationObserver(() => {
@@ -67,6 +111,7 @@ export function ExternalPluginSandboxFrame({
               event: 'theme.changed',
               payload: { theme, cssVars },
             });
+            shellRuntime.post({ kind: 'theme.sync', cssVars });
           })
         : undefined;
     if (observer && typeof document !== 'undefined') {
@@ -88,8 +133,11 @@ export function ExternalPluginSandboxFrame({
     });
 
     return () => {
+      unregisterShellTarget?.();
       unsubscribeStorage();
       observer?.disconnect();
+      shellRuntime.dispose();
+      shellRuntimeRef.current = null;
       session.dispose();
       bridgeRef.current = null;
     };
@@ -101,6 +149,10 @@ export function ExternalPluginSandboxFrame({
     bridgeRef.current?.updateContext(buildContext());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId, sessionId, locale]);
+
+  useEffect(() => {
+    shellRuntimeRef.current?.post({ kind: 'labels.sync', labels: hintLabels });
+  }, [hintLabels]);
 
   useEffect(() => {
     if (!toast) return;
@@ -121,6 +173,7 @@ export function ExternalPluginSandboxFrame({
           const target = iframeRef.current?.contentWindow;
           if (target) {
             bridgeRef.current?.attach(target);
+            shellRuntimeRef.current?.attach(target);
           }
         }}
       />

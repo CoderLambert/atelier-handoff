@@ -84,3 +84,16 @@ export {
 } from './hint-scanner';
 export { HintLayer, type HintLayerProps } from './hint-layer';
 export { useHintMode, type UseHintModeOptions, type UseHintModeResult } from './use-hint-mode';
+export {
+  getLastPluginShellPreferences,
+  registerActivePluginShellTarget,
+  dispatchPluginShellShortcut,
+  subscribePluginShellShortcut,
+  tryOpenVisiblePluginHint,
+  closeAllPluginHints,
+  syncPluginShellPreferences,
+  resetPluginShellBridgeForTests,
+  type PluginShellTarget,
+  type PluginShellShortcutEvent,
+  type PluginShellShortcutListener,
+} from './plugin-shell-bridge';

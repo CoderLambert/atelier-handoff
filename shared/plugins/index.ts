@@ -346,3 +346,15 @@ export {
   toolPluginManifests,
   viewPluginManifests,
 } from './manifests/index.js';
+
+export {
+  ATELIER_SHELL_RUNTIME_INIT_TYPE,
+  ATELIER_SHELL_RUNTIME_PROTOCOL_VERSION,
+  shellRuntimeClientMessageSchema,
+  shellRuntimeShortcutActionSchema,
+  type ShellRuntimeClientMessage,
+  type ShellRuntimeHostMessage,
+  type ShellRuntimeInitMessage,
+  type ShellRuntimePreferences,
+  type ShellRuntimeShortcutAction,
+} from './shell-runtime-protocol.js';
