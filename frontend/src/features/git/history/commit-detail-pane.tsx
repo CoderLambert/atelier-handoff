@@ -1,16 +1,14 @@
 /**
  * @file 展示选中提交的差异详情、压缩文件树与审阅进度。
  * @implementation 采用双栏布局（左侧可折叠压缩文件树 + 右侧按需懒加载 Diff），支持单文件切换/全文件流式双阅读模式持久化、按提交隔离的已审进度及统一守卫下的键盘导航（/、[、J/K、V、Esc）。
- * @updated 2026-12-29T02:32:00-08:00
+ * @updated 2026-12-29T05:11:00-06:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronsDown, ChevronsUp, Copy, FileDiff, PanelLeft, X } from 'lucide-react';
+import { Check, Copy, FileDiff, X } from 'lucide-react';
 import { Button } from '@components/ui/button';
-import { isImeComposingKeyEvent, shouldIgnoreLocalShortcut } from '@features/shortcuts';
 import { useUiTranslation } from '@/i18n';
 import { useGitCommitFiles } from '@/use-query/git/use-git-commit-files';
 import type { GitCommit } from '@shared/git/git-workbench';
-import { GitDiffLayoutButton } from '../diff';
 import type { GitOpenFile } from '../open-file';
 import {
   readCommitDetailReadingMode,
@@ -19,6 +17,7 @@ import {
   type CommitDetailReadingMode,
   type CommitViewedState,
 } from './commit-detail-preferences';
+import { CommitDetailToolbar } from './commit-detail-toolbar';
 import {
   commitFileKey,
   getAllCollapsedSummaryKeys,
@@ -27,6 +26,7 @@ import {
 import { CommitFileCard } from './commit-file-card';
 import { CommitFileTree } from './commit-file-tree';
 import { buildCompactedCommitFileTree, type CommitFileTreeEntry } from './commit-file-tree-model';
+import { useCommitDetailShortcuts } from './use-commit-detail-shortcuts';
 
 const LARGE_EXPAND_ALL_NOTICE_THRESHOLD = 30;
 const NARROW_CONTAINER_BREAKPOINT_PX = 720;
@@ -219,7 +219,14 @@ export function GitCommitDetailPane({
       setKeyCollapsed(entry.key, false);
       if (readingMode === 'stream') {
         const target = cardRefs.current.get(entry.key);
-        target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        const prefersReducedMotion =
+          typeof window !== 'undefined' &&
+          typeof window.matchMedia === 'function' &&
+          window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        target?.scrollIntoView({
+          behavior: prefersReducedMotion ? 'auto' : 'smooth',
+          block: 'start',
+        });
       }
       if (isNarrow) {
         setTreeToggleState({ oid: commitOid, open: false });
@@ -259,85 +266,43 @@ export function GitCommitDetailPane({
     setCollapseOverride({ oid: commitOid, map: nextMap });
   }, [commitOid, files]);
 
-  useEffect(() => {
-    const node = paneRef.current;
-    if (!node) return;
-    const target = node.closest<HTMLElement>('.git-history-detail-pane') ?? node;
-    const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.defaultPrevented && !isImeComposingKeyEvent(event)) {
-        if (event.target === filterInputRef.current) return;
-        event.stopPropagation();
-        onClose();
-        return;
-      }
+  const handleOpenTree = useCallback(() => {
+    setTreeToggleState({ oid: commitOid, open: true });
+  }, [commitOid]);
 
-      if (shouldIgnoreLocalShortcut(event)) return;
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
-
-      if (event.key === '/') {
-        if (files.length === 0) return;
-        event.preventDefault();
-        setTreeToggleState({ oid: commitOid, open: true });
-        window.requestAnimationFrame(() => {
-          filterInputRef.current?.focus();
-        });
-        return;
-      }
-
-      if (event.key === '[') {
-        if (files.length === 0) return;
-        event.preventDefault();
-        handleToggleTree();
-        return;
-      }
-
-      const lowerKey = event.key.toLowerCase();
-      if (lowerKey === 'j' || lowerKey === 'k') {
-        if (orderedFiles.length === 0) return;
-        event.preventDefault();
-        const currentIndex = orderedFiles.findIndex((item) => item.key === activeFileKey);
-        const delta = lowerKey === 'j' ? 1 : -1;
-        const nextIndex =
-          currentIndex < 0
-            ? delta === 1
-              ? 0
-              : orderedFiles.length - 1
-            : (currentIndex + delta + orderedFiles.length) % orderedFiles.length;
-        const nextEntry = orderedFiles[nextIndex];
-        if (nextEntry) handleSelectFile(nextEntry);
-        return;
-      }
-
-      if (lowerKey === 'v' && activeFileKey) {
-        event.preventDefault();
-        handleToggleViewed(activeFileKey);
-      }
-    };
-    target.addEventListener('keydown', onKeyDown);
-    return () => target.removeEventListener('keydown', onKeyDown);
-  }, [
-    activeFileKey,
-    commitOid,
-    files.length,
-    handleSelectFile,
-    handleToggleTree,
-    handleToggleViewed,
-    onClose,
+  useCommitDetailShortcuts({
+    paneRef,
+    filterInputRef,
+    fileCount: files.length,
     orderedFiles,
-  ]);
+    activeFileKey,
+    onClose,
+    onOpenTree: handleOpenTree,
+    onToggleTree: handleToggleTree,
+    onSelectFile: handleSelectFile,
+    onToggleViewed: handleToggleViewed,
+  });
 
   const indexedFiles = useMemo(
     () => files.map((file, index) => ({ file, key: commitFileKey(file, index) })),
     [files],
   );
 
+  const isFiltering = filterQuery.trim().length > 0;
+  const isEmptyFilter = isFiltering && orderedFiles.length === 0;
+
   const displayedFiles = useMemo(() => {
+    if (isEmptyFilter) return [];
     if (readingMode === 'single' && activeFileKey) {
       const matched = indexedFiles.filter((item) => item.key === activeFileKey);
-      return matched.length > 0 ? matched : indexedFiles.slice(0, 1);
+      return matched.length > 0 ? matched : [];
+    }
+    if (isFiltering) {
+      const allowedKeys = new Set(orderedFiles.map((item) => item.key));
+      return indexedFiles.filter((item) => allowedKeys.has(item.key));
     }
     return indexedFiles;
-  }, [activeFileKey, indexedFiles, readingMode]);
+  }, [activeFileKey, indexedFiles, isEmptyFilter, isFiltering, orderedFiles, readingMode]);
 
   const viewedCount = useMemo(
     () => indexedFiles.filter((item) => viewedKeys.has(item.key)).length,
@@ -423,109 +388,22 @@ export function GitCommitDetailPane({
 
       {/* 2. 文件树开关、双阅读模式、已审进度与视图操作栏 */}
       {files.length > 0 && (
-        <div className="git-commit-file-bar">
-          <div className="git-commit-detail-toolbar-left">
-            <Button
-              type="button"
-              variant={showTree ? 'secondary' : 'ghost'}
-              size="icon-xs"
-              aria-pressed={showTree}
-              aria-label={t('diff.toggleFileTree')}
-              title={t('diff.toggleFileTree')}
-              onClick={handleToggleTree}
-            >
-              <PanelLeft className="w-3.5 h-3.5" aria-hidden="true" />
-            </Button>
-
-            {files.length > 1 && (
-              <div
-                className="git-commit-detail-mode-group"
-                role="radiogroup"
-                aria-label={t('diff.readingModeLabel')}
-                onKeyDown={(event) => {
-                  if (
-                    event.key !== 'ArrowLeft' &&
-                    event.key !== 'ArrowRight' &&
-                    event.key !== 'ArrowUp' &&
-                    event.key !== 'ArrowDown'
-                  ) {
-                    return;
-                  }
-                  event.preventDefault();
-                  const nextMode: CommitDetailReadingMode =
-                    readingMode === 'single' ? 'stream' : 'single';
-                  handleChangeReadingMode(nextMode);
-                  const radios =
-                    event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]');
-                  radios[nextMode === 'single' ? 0 : 1]?.focus();
-                }}
-              >
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={readingMode === 'single'}
-                  tabIndex={readingMode === 'single' ? 0 : -1}
-                  className="git-commit-detail-mode-btn"
-                  onClick={() => handleChangeReadingMode('single')}
-                >
-                  {t('diff.readingModeSingle')}
-                </button>
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={readingMode === 'stream'}
-                  tabIndex={readingMode === 'stream' ? 0 : -1}
-                  className="git-commit-detail-mode-btn"
-                  onClick={() => handleChangeReadingMode('stream')}
-                >
-                  {t('diff.readingModeStream')}
-                </button>
-              </div>
-            )}
-
-            <div className="git-commit-viewed-progress">
-              <span className="git-commit-viewed-track" aria-hidden="true">
-                <span className="git-commit-viewed-fill" style={{ width: `${viewedPercent}%` }} />
-              </span>
-              <span>{t('diff.viewedProgress', { viewed: viewedCount, total: files.length })}</span>
-            </div>
-          </div>
-
-          <div className="git-file-actions ms-auto">
-            {displayedFiles.some(({ file }) => !file.binary) && (
-              <GitDiffLayoutButton split={split} onToggle={() => setSplit(!split)} />
-            )}
-            {readingMode === 'stream' && files.length > 1 && (
-              <>
-                {displayedFiles.some(({ file }) => !file.binary) && (
-                  <span className="git-commit-toolbar-divider" aria-hidden="true" />
-                )}
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={t('diff.expandAll')}
-                  title={t('diff.expandAll')}
-                  disabled={!hasCollapsedFiles}
-                  onClick={handleExpandAll}
-                >
-                  <ChevronsDown aria-hidden="true" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={t('diff.collapseAll')}
-                  title={t('diff.collapseAll')}
-                  disabled={!hasExpandedFiles}
-                  onClick={handleCollapseAll}
-                >
-                  <ChevronsUp aria-hidden="true" />
-                </Button>
-              </>
-            )}
-          </div>
-        </div>
+        <CommitDetailToolbar
+          fileCount={files.length}
+          showTree={showTree}
+          onToggleTree={handleToggleTree}
+          readingMode={readingMode}
+          onChangeReadingMode={handleChangeReadingMode}
+          viewedCount={viewedCount}
+          viewedPercent={viewedPercent}
+          hasTextDiff={displayedFiles.some(({ file }) => !file.binary)}
+          split={split}
+          onToggleSplit={() => setSplit(!split)}
+          hasCollapsedFiles={hasCollapsedFiles}
+          hasExpandedFiles={hasExpandedFiles}
+          onExpandAll={handleExpandAll}
+          onCollapseAll={handleCollapseAll}
+        />
       )}
 
       {/* 3. 双栏主体：左侧可折叠文件树 + 右侧差异滚动区 */}
@@ -582,7 +460,17 @@ export function GitCommitDetailPane({
           ) : displayedFiles.length === 0 ? (
             <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-2 p-8 text-center text-xs text-muted-foreground">
               <FileDiff className="w-6 h-6 opacity-45" aria-hidden="true" />
-              <p className="m-0">{t('diff.empty')}</p>
+              <p className="m-0">{isEmptyFilter ? t('diff.noMatchingFiles') : t('diff.empty')}</p>
+              {isEmptyFilter && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setFilterState({ oid: commitOid, query: '' })}
+                >
+                  {t('diff.clearFilter')}
+                </Button>
+              )}
             </div>
           ) : (
             <div
