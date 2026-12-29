@@ -415,9 +415,9 @@ export async function submitDraft(
   const attempt = save.attempt;
   store.dispatch(actions.setSubmitting({ id, pending: true }));
   clearTimeout(save.timer);
+  const startRevision = getDraftRevision(id);
   try {
     await save.write;
-    const startRevision = getDraftRevision(id);
     const result = await send({
       sessionId: id,
       body: {

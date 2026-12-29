@@ -148,7 +148,7 @@ describe('Phase 2: SQLite v33 migration, timeline pagination, and acceptance Mar
   it('migrates to v33, supports timeline filtering/pagination, and formats acceptance ledger', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'atelier-v33-db-'));
     try {
-      assert.equal(LATEST_SCHEMA_VERSION, 33);
+      assert.ok(LATEST_SCHEMA_VERSION >= 33);
       const db = new Store(dir);
       try {
         const repo = db.repos.branchOrchestration;

@@ -52,27 +52,24 @@ export function storageKeyForSideChatTabs(parentId: string): string {
 }
 
 export function readLocalStorageItem(key: string): string | null {
-  if (typeof window === 'undefined') return null;
   try {
-    return window.localStorage.getItem(key);
+    return globalThis.localStorage?.getItem(key) ?? null;
   } catch {
     return null;
   }
 }
 
 export function writeLocalStorageItem(key: string, value: string): void {
-  if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(key, value);
+    globalThis.localStorage?.setItem(key, value);
   } catch {
     // Ignore storage quota or restricted environment errors.
   }
 }
 
 export function removeLocalStorageItem(key: string): void {
-  if (typeof window === 'undefined') return;
   try {
-    window.localStorage.removeItem(key);
+    globalThis.localStorage?.removeItem(key);
   } catch {
     // Ignore storage quota or restricted environment errors.
   }

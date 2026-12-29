@@ -2832,6 +2832,12 @@ ${fence}`),parts.push(isZh?"\n\u8981\u6C42\uFF1A\u8BF7\u6309\u4ED3\u5E93 `.oxlin
   font-size: 11px;
 }
 
+[data-plugin-id='community.code-explorer-ide'] .ce-ast-inline-hint-text {
+  min-width: 0;
+  flex: 1 1 auto;
+  line-height: 1.4;
+}
+
 [data-plugin-id='community.code-explorer-ide'] .ce-search-summary--with-actions {
   display: flex;
   align-items: center;
