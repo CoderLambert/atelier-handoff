@@ -30,6 +30,9 @@ let tagFilter = '';
 let editingCardId = null;
 let draggingCardId = null;
 let autoSaveTimer = null;
+let pendingAutoSaveCard = null;
+let pendingAutoSaveProjectId = null;
+let localWriteEchoes = 0;
 let undoTimer = null;
 let undoPayload = null;
 let undoProjectId = null;
@@ -77,6 +80,8 @@ function setShortcutsOpen(open) {
 function clearPendingTimersForProjectSwitch() {
   clearTimeout(autoSaveTimer);
   autoSaveTimer = null;
+  pendingAutoSaveCard = null;
+  pendingAutoSaveProjectId = null;
   clearTimeout(undoTimer);
   undoTimer = null;
   undoPayload = null;
@@ -136,6 +141,7 @@ function showUndoToast(message, restoreCards, projectId) {
 
 async function persistCard(card, expectedProjectId = currentContext.projectId) {
   if (expectedProjectId !== currentContext.projectId) return false;
+  localWriteEchoes += 1;
   try {
     await rpc('storage.put', {
       scope: 'project',
@@ -153,6 +159,7 @@ async function persistCard(card, expectedProjectId = currentContext.projectId) {
     });
     return true;
   } catch (error) {
+    localWriteEchoes = Math.max(0, localWriteEchoes - 1);
     notifyError(error);
     return false;
   }
@@ -160,6 +167,7 @@ async function persistCard(card, expectedProjectId = currentContext.projectId) {
 
 async function deleteCardById(cardId, expectedProjectId = currentContext.projectId) {
   if (expectedProjectId !== currentContext.projectId) return false;
+  localWriteEchoes += 1;
   try {
     await rpc('storage.delete', {
       scope: 'project',
@@ -167,6 +175,7 @@ async function deleteCardById(cardId, expectedProjectId = currentContext.project
     });
     return true;
   } catch (error) {
+    localWriteEchoes = Math.max(0, localWriteEchoes - 1);
     notifyError(error);
     return false;
   }
@@ -360,12 +369,30 @@ async function removeCardWithUndo(card) {
   }
 }
 
+function flushPendingAutoSave() {
+  if (!autoSaveTimer || !pendingAutoSaveCard) return;
+  clearTimeout(autoSaveTimer);
+  autoSaveTimer = null;
+  const card = pendingAutoSaveCard;
+  const projectId = pendingAutoSaveProjectId;
+  pendingAutoSaveCard = null;
+  pendingAutoSaveProjectId = null;
+  if (projectId !== currentContext.projectId) return;
+  card.updatedAt = new Date().toISOString();
+  void persistCard(card, projectId);
+}
+
 function scheduleAutoSave(card) {
   const t = dict();
   const projectId = currentContext.projectId;
+  pendingAutoSaveCard = card;
+  pendingAutoSaveProjectId = projectId;
   $('drawer-save-status').textContent = t.saving;
   clearTimeout(autoSaveTimer);
   autoSaveTimer = setTimeout(async () => {
+    autoSaveTimer = null;
+    pendingAutoSaveCard = null;
+    pendingAutoSaveProjectId = null;
     if (projectId !== currentContext.projectId) return;
     card.updatedAt = new Date().toISOString();
     const ok = await persistCard(card, projectId);
@@ -389,6 +416,8 @@ function renderDrawer(card) {
   for (const col of COLUMNS) {
     const btn = document.createElement('button');
     btn.type = 'button';
+    btn.setAttribute('role', 'radio');
+    btn.setAttribute('aria-checked', String(card.column === col));
     btn.className = `prop-seg-btn${card.column === col ? ' is-active' : ''}`;
     btn.textContent = t[col];
     btn.addEventListener('click', () => {
@@ -409,6 +438,8 @@ function renderDrawer(card) {
   ]) {
     const btn = document.createElement('button');
     btn.type = 'button';
+    btn.setAttribute('role', 'radio');
+    btn.setAttribute('aria-checked', String(card.priority === val));
     btn.className = `prop-seg-btn${card.priority === val ? ' is-active' : ''}`;
     btn.textContent = label;
     btn.addEventListener('click', () => {
@@ -469,9 +500,15 @@ function openDrawer(cardId) {
   $('detail-drawer').hidden = false;
 }
 
-function closeDrawer() {
-  clearTimeout(autoSaveTimer);
-  autoSaveTimer = null;
+function closeDrawer(options = { flush: true }) {
+  if (options.flush) {
+    flushPendingAutoSave();
+  } else {
+    clearTimeout(autoSaveTimer);
+    autoSaveTimer = null;
+    pendingAutoSaveCard = null;
+    pendingAutoSaveProjectId = null;
+  }
   editingCardId = null;
   $('drawer-backdrop').hidden = true;
   $('detail-drawer').hidden = true;
@@ -544,6 +581,9 @@ function wireEvents() {
     const projectId = currentContext.projectId;
     const completed = cards.filter((c) => c.column === 'done');
     if (completed.length === 0) return;
+    if (editingCardId && completed.some((c) => c.id === editingCardId)) {
+      closeDrawer({ flush: false });
+    }
     cards = cards.filter((c) => c.column !== 'done');
     render();
     const results = await Promise.all(completed.map((c) => deleteCardById(c.id, projectId)));
@@ -604,7 +644,7 @@ function wireEvents() {
     const card = cards.find((c) => c.id === editingCardId);
     const text = $('checklist-new-input').value.trim();
     if (!card || !text) return;
-    card.checklist = [...card.checklist, { id: `sub-${Date.now()}`, text, done: false }];
+    card.checklist = [...card.checklist, { id: `sub-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`, text, done: false }];
     $('checklist-new-input').value = '';
     renderDrawer(card);
     render();
@@ -620,12 +660,17 @@ function wireEvents() {
     if (!undoPayload || undoProjectId !== currentContext.projectId) return;
     const toRestore = undoPayload;
     const projectId = undoProjectId;
-    undoPayload = null;
-    undoProjectId = null;
     $('undo-toast').hidden = true;
     cards = [...toRestore, ...cards];
     render();
-    await Promise.all(toRestore.map((c) => persistCard(c, projectId)));
+    const results = await Promise.all(toRestore.map((c) => persistCard(c, projectId)));
+    const failedIds = new Set(toRestore.filter((_, i) => !results[i]).map((c) => c.id));
+    if (failedIds.size > 0 && projectId === currentContext.projectId) {
+      cards = cards.filter((c) => !failedIds.has(c.id));
+      render();
+    }
+    undoPayload = null;
+    undoProjectId = null;
   });
 
   $('shortcuts-btn').addEventListener('click', (ev) => {
@@ -693,13 +738,17 @@ function handleBridgeMessage(ev) {
       applyLocale();
       if (prevProject !== currentContext.projectId) {
         clearPendingTimersForProjectSwitch();
-        closeDrawer();
+        closeDrawer({ flush: false });
         void refreshCards();
       } else {
         render();
       }
     } else if (msg.event === 'storage.updated') {
-      showAiSyncPulse();
+      if (localWriteEchoes > 0) {
+        localWriteEchoes -= 1;
+      } else {
+        showAiSyncPulse();
+      }
       void refreshCards();
     }
   }

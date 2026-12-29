@@ -27,7 +27,7 @@ export function parseQuickInput(raw) {
       priority = 'p2';
       continue;
     }
-    if (token.startsWith('#') && token.length > 1) {
+    if (token.startsWith('#') && token.length > 1 && !/^#\d+$/.test(token)) {
       const tag = token.slice(1).toLowerCase();
       if (tag && !seen.has(tag)) {
         seen.add(tag);

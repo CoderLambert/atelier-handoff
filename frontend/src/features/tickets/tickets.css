@@ -207,12 +207,12 @@
   grid-template-columns: repeat(5, minmax(228px, 1fr));
   gap: 12px;
   height: 100%;
-  min-width: 1188px;
+  min-width: 1060px;
 }
 
 .tickets-columns.is-done-collapsed {
   grid-template-columns: repeat(4, minmax(228px, 1fr)) 44px;
-  min-width: 992px;
+  min-width: 900px;
 }
 
 .tickets-column {

@@ -1,20 +1,26 @@
 /**
  * @file 渲染挂载在工作台右侧伴随槽位的外部插件沙箱面板。
- * @implementation 复用标准 PanelLayoutButtons（全屏/还原/收起）与 ExternalPluginSandboxFrame，使外部插件可在对话旁侧边栏伴随运行并实时接收项目与会话上下文。
- * @updated 2026-12-28T12:40:00-08:00
+ * @implementation 复用标准 PanelLayoutButtons（全屏/还原/收起）与 ExternalPluginSandboxFrame，并为 workspace 级外部插件提供宿主层项目切换条与跨项目隔离键。
+ * @updated 2026-12-29T09:38:00-08:00
  */
-import { createElement } from 'react';
+import { createElement, useState } from 'react';
 import { X } from 'lucide-react';
 import type { InstalledExternalPlugin } from '@shared/plugins';
+import type { Project } from '@shared/types';
 import { PanelLayoutButtons } from '@components/panel-layout-buttons';
 import { Button } from '@components/ui/button';
 import type { PanelLayoutActions } from '@/panel-sdk';
 import { useUiTranslation } from '@/i18n';
 import { resolvePluginIcon } from '../plugins/icons';
 import { ExternalPluginSandboxFrame } from '../plugins/external/sandbox-frame';
+import {
+  resolveWorkspacePluginProjectId,
+  WorkspacePluginProjectBar,
+} from '../plugins/external/workspace-project-bar';
 
 export interface ExternalPluginPanelProps {
   readonly installed: InstalledExternalPlugin;
+  readonly projects?: readonly Project[];
   readonly projectId?: string | null;
   readonly sessionId?: string | null;
   readonly layout: PanelLayoutActions;
@@ -23,6 +29,7 @@ export interface ExternalPluginPanelProps {
 
 export function ExternalPluginPanel({
   installed,
+  projects = [],
   projectId = null,
   sessionId = null,
   layout,
@@ -30,6 +37,20 @@ export function ExternalPluginPanel({
 }: ExternalPluginPanelProps) {
   const { t } = useUiTranslation('plugins');
   const title = installed.manifest.contributes.rail?.label ?? installed.manifest.name;
+  const activeProjectId = projectId ?? undefined;
+  const scopeKey = `${installed.id}:${activeProjectId ?? ''}`;
+  const [projectOverride, setProjectOverride] = useState<{
+    readonly scopeKey: string;
+    readonly projectId: string;
+  } | null>(null);
+  const overrideProjectId =
+    projectOverride?.scopeKey === scopeKey ? projectOverride.projectId : null;
+
+  const isWorkspaceScoped = installed.manifest.contributes.panel?.scope === 'workspace';
+  const showProjectBar = isWorkspaceScoped && projects.length > 0;
+  const effectiveProjectId = showProjectBar
+    ? resolveWorkspacePluginProjectId(projects, activeProjectId, overrideProjectId)
+    : projectId;
 
   return (
     <section
@@ -64,10 +85,25 @@ export function ExternalPluginPanel({
           </Button>
         </div>
       </header>
+      {showProjectBar ? (
+        <WorkspacePluginProjectBar
+          pluginName={title}
+          projects={projects}
+          selectedProjectId={effectiveProjectId}
+          activeProjectId={activeProjectId}
+          onSelectProject={(nextProjectId) =>
+            setProjectOverride(
+              nextProjectId === activeProjectId ? null : { scopeKey, projectId: nextProjectId },
+            )
+          }
+          onFollowActiveProject={() => setProjectOverride(null)}
+        />
+      ) : null}
       <div className="min-h-0 flex-1 overflow-hidden">
         <ExternalPluginSandboxFrame
+          key={`${installed.id}:${effectiveProjectId ?? 'none'}`}
           installed={installed}
-          projectId={projectId}
+          projectId={effectiveProjectId}
           sessionId={sessionId}
         />
       </div>

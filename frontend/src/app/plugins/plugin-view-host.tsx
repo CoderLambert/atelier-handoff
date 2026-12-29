@@ -226,6 +226,7 @@ export function PluginViewHost({
           />
           <div className="min-h-0 flex-1 overflow-hidden">
             <ExternalPluginSandboxFrame
+              key={`${installed.id}:${effectiveProjectId ?? 'none'}`}
               installed={installed}
               projectId={effectiveProjectId}
               sessionId={sessionId ?? null}

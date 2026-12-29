@@ -148,6 +148,7 @@ export function createListRowElement(card, t, handlers) {
   const check = document.createElement('button');
   check.type = 'button';
   check.className = `list-check${card.column === 'done' ? ' is-done' : ''}`;
+  check.setAttribute('aria-label', card.title);
   check.textContent = card.column === 'done' ? '✓' : '';
   check.addEventListener('click', () =>
     handlers.onMove(card.id, card.column === 'done' ? 'backlog' : 'done'),
