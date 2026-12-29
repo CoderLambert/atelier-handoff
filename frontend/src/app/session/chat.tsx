@@ -256,6 +256,7 @@ export default function SessionChat({
     setModeNotice(undefined);
   }, [activeRunId, id]);
 
+  const messageQueueItems = snapshot.messageQueue?.items;
   const changeMode = useCallback(
     (mode: ComposerMode) => {
       if (store.getState().workspace.submitting[id]) return;
@@ -319,7 +320,7 @@ export default function SessionChat({
         return;
       }
 
-      const hasPendingQueue = Boolean(snapshot.messageQueue?.items.some((item) => !item.delivery));
+      const hasPendingQueue = Boolean(messageQueueItems?.some((item) => !item.delivery));
       if (hasPendingQueue && !sideChatMode && isLiveApprovalMode(mode)) {
         let maxSearchChargeFen: number | undefined;
         if (mode === 'automatic') {
@@ -367,7 +368,7 @@ export default function SessionChat({
       readonlyProfile,
       serverDraft,
       sideChatMode,
-      snapshot.messageQueue?.items,
+      messageQueueItems,
       snapshot.permissions,
       syncQueuePermissionModeAsync,
       t,

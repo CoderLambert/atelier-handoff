@@ -89,10 +89,11 @@ export function ResponseViewer({
     [diffCandidates, diffHistoryId],
   );
 
+  const activeResponse = activeTab?.response;
   const computedDiff = useMemo(() => {
-    if (subTab !== 'diff' || !selectedDiffHistory || !activeTab?.response) return null;
+    if (subTab !== 'diff' || !selectedDiffHistory || !activeResponse) return null;
     const rawBefore = selectedDiffHistory.responseSummary.bodyPreview || '';
-    const rawAfter = activeTab.response.body || '';
+    const rawAfter = activeResponse.body || '';
     let beforeInvalidJson = false;
     if (rawBefore.length >= 1536) {
       const trimmedBefore = rawBefore.trim();
@@ -110,7 +111,7 @@ export function ResponseViewer({
     const rightText = isPreviewTruncated ? rawAfter.slice(0, 1536) : formatBodyForDiff(rawAfter);
     const result = computeLineDiff(leftText, rightText);
     return { ...result, truncated: result.truncated || isPreviewTruncated };
-  }, [subTab, selectedDiffHistory, activeTab?.response]);
+  }, [subTab, selectedDiffHistory, activeResponse]);
   const subTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   /* ── Collection Runner Streaming Summary View ── */

@@ -120,6 +120,7 @@ export function DocView({
     [store.collections, activeTab.collectionId],
   );
 
+  const docTags = docMeta?.tags;
   const breadcrumb = useMemo(() => {
     const folder =
       activeCollection && ep.folderId
@@ -128,9 +129,9 @@ export function DocView({
     const parts: string[] = [];
     if (activeCollection?.name) parts.push(activeCollection.name);
     if (folder?.name) parts.push(folder.name);
-    else if (docMeta?.tags?.[0]) parts.push(docMeta.tags[0]);
+    else if (docTags?.[0]) parts.push(docTags[0]);
     return parts;
-  }, [activeCollection, ep.folderId, docMeta?.tags]);
+  }, [activeCollection, ep.folderId, docTags]);
 
   const collectionServers = activeCollection?.servers ?? EMPTY_SERVERS;
   const activeServerUrl = useMemo(
@@ -138,12 +139,13 @@ export function DocView({
     [ep.url, collectionServers],
   );
 
+  const docParameters = docMeta?.parameters;
   const allParams = useMemo(() => {
-    if (docMeta?.parameters && docMeta.parameters.length > 0) {
-      return docMeta.parameters;
+    if (docParameters && docParameters.length > 0) {
+      return docParameters;
     }
     return buildFallbackParams(ep);
-  }, [docMeta?.parameters, ep]);
+  }, [docParameters, ep]);
 
   const groupedParams = useMemo(() => {
     const groups: Array<{ location: EndpointParameterLocation; items: EndpointParameterDoc[] }> =
@@ -157,16 +159,18 @@ export function DocView({
     return groups;
   }, [allParams]);
 
+  const docSecurity = docMeta?.security;
   const securityDocs = useMemo(() => {
-    if (docMeta?.security && docMeta.security.length > 0) {
-      return docMeta.security;
+    if (docSecurity && docSecurity.length > 0) {
+      return docSecurity;
     }
     return buildFallbackSecurity(ep);
-  }, [docMeta?.security, ep]);
+  }, [docSecurity, ep]);
 
+  const docResponses = docMeta?.responses;
   const responseDocs = useMemo<EndpointResponseDoc[]>(() => {
-    if (docMeta?.responses && docMeta.responses.length > 0) {
-      return docMeta.responses;
+    if (docResponses && docResponses.length > 0) {
+      return docResponses;
     }
     if (ep.responseSchema) {
       return [
@@ -179,7 +183,7 @@ export function DocView({
       ];
     }
     return [];
-  }, [docMeta?.responses, ep.responseSchema]);
+  }, [docResponses, ep.responseSchema]);
 
   const [selectedStatus, setSelectedStatus] = useState<string>(
     responseDocs[0]?.statusCode ?? '200',
