@@ -1,7 +1,7 @@
 /**
- * @file 经由 body Portal 渲染的 Activity Rail KeyTips 纯视觉浮动胶囊层。
+ * @file 经由 body Portal 渲染的 Activity Rail KeyTips 纯名称浮动标签层。
  * @implementation 绕过侧栏 overflow-x 裁剪，使用 ResizeObserver 与 visualViewport 实时对齐 [data-rail-id] 锚点，钳制视口边界并保持 aria-hidden 无障碍合规。
- * @updated 2026-12-29T06:44:00-08:00
+ * @updated 2026-12-29T08:30:00-08:00
  */
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -39,7 +39,7 @@ function measureVisiblePills(tips: readonly ResolvedRailKeyTip[]): PositionedPil
     result.push({
       tip,
       top: Math.min(maxTop, Math.max(VIEWPORT_PADDING, rawTop)),
-      left: rect.right + 8,
+      left: rect.right + 10,
     });
   }
   return result;
@@ -105,8 +105,7 @@ export function RailKeytipLayer({ visible, tips }: RailKeytipLayerProps) {
           className="rail-keytip-pill"
           style={{ top: `${top}px`, left: `${left}px` }}
         >
-          <kbd>{tip.key}</kbd>
-          <span>{tip.label}</span>
+          {tip.label}
         </span>
       ))}
     </div>,
