@@ -50,10 +50,11 @@ function normalizeAssetPath(raw: string): string | undefined {
 }
 
 export function extractEntryAssets(html: string): EntryAssets {
+  const strippedHtml = html.replace(/<!--[\s\S]*?-->/g, '');
   const entryScripts: string[] = [];
   const modulePreloads: string[] = [];
 
-  for (const match of html.matchAll(/<script\b([^>]*)>/gi)) {
+  for (const match of strippedHtml.matchAll(/<script\b([^>]*)>/gi)) {
     const attrs = match[1] ?? '';
     const srcMatch = /\bsrc\s*=\s*["']([^"']+)["']/i.exec(attrs);
     const normalized = srcMatch?.[1] ? normalizeAssetPath(srcMatch[1]) : undefined;
@@ -62,7 +63,7 @@ export function extractEntryAssets(html: string): EntryAssets {
     }
   }
 
-  for (const match of html.matchAll(/<link\b([^>]*)>/gi)) {
+  for (const match of strippedHtml.matchAll(/<link\b([^>]*)>/gi)) {
     const attrs = match[1] ?? '';
     const relMatch = /\brel\s*=\s*["']([^"']+)["']/i.exec(attrs);
     if (!relMatch?.[1] || !/\bmodulepreload\b/i.test(relMatch[1])) continue;

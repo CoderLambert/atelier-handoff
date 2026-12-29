@@ -182,7 +182,11 @@ export function attachModelToBackendLsp(
       if (altVersionId !== null) lastSyncedAltVersionId = altVersionId;
       dirtySynced = true;
       const task = syncDoc(ctx.projectId, { path: ctx.filePath, content, version }, ac.signal)
-        .catch(() => {
+        .catch((error: unknown) => {
+          ignoreAbortError('[monaco-lsp] syncDoc', error, {
+            disposed: entryDisposed,
+            signal: ac.signal,
+          });
           if (inflightSync === task && lastSyncedContent === content) {
             lastSyncedContent = previousSyncedContent;
             lastSyncedAltVersionId = previousAltVersionId;

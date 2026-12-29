@@ -4,7 +4,7 @@
  * @updated 2026-12-29T04:35:00-08:00
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { glob } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,11 +36,18 @@ for (let i = 0; i < extraArgs.length; i += 1) {
     }
     continue;
   }
+  const resolvedArg = resolve(root, arg);
+  const normalizedArg = arg.replaceAll('\\', '/').replace(/^\.\//, '');
+  const isExistingFile = existsSync(resolvedArg) && statSync(resolvedArg).isFile();
+  const isFrontendPath =
+    existsSync(resolvedArg) &&
+    (normalizedArg === 'frontend' || normalizedArg.startsWith('frontend/'));
   if (
     arg.endsWith('.ts') ||
     arg.endsWith('.mts') ||
     arg.endsWith('.tsx') ||
-    existsSync(resolve(root, arg))
+    isExistingFile ||
+    isFrontendPath
   ) {
     explicitTargets.push(arg);
   } else {
@@ -75,7 +82,7 @@ if (explicitTargets.length === 0 || filterTokens.length > 0) {
       const target = file.toLowerCase();
       return lowered.some((token) => target.includes(token));
     });
-    if (matchedFiles.length === 0 && explicitTargets.length === 0) {
+    if (matchedFiles.length === 0) {
       console.error(`No frontend test files matched filters: ${filterTokens.join(', ')}`);
       process.exit(1);
     }

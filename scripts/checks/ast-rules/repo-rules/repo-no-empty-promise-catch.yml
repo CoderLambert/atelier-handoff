@@ -35,6 +35,9 @@ constraints:
               field: body
               kind: unary_expression
               regex: '^void\s+0$'
+          - has:
+              field: body
+              kind: 'null'
 ---
 id: repo-no-empty-promise-catch-tsx
 language: tsx
@@ -70,3 +73,6 @@ constraints:
               field: body
               kind: unary_expression
               regex: '^void\s+0$'
+          - has:
+              field: body
+              kind: 'null'

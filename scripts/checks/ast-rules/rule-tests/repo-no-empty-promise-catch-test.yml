@@ -11,3 +11,4 @@ invalid:
   - 'fetchData().catch(() => {   });'
   - 'fetchData().catch(() => undefined);'
   - 'fetchData().catch(() => void 0);'
+  - 'fetchData().catch(() => null);'

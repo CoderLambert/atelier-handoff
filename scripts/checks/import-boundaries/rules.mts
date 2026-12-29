@@ -52,7 +52,6 @@ export const HARD_LINE_LIMIT = 1200;
  * New files >550 lines are rejected; listed files may stay at or shrink below their ceiling.
  */
 export const SOFT_LINE_RATCHET: Readonly<Record<string, number>> = {
-  'frontend/src/app/quick-actions/use-quick-actions.ts': 603,
   'frontend/src/app/session/chat.tsx': 596,
   'frontend/src/app/workspace/activity-rail.tsx': 591,
   'frontend/src/components/preview/pro-archive-preview.tsx': 560,

@@ -5,7 +5,12 @@
  */
 import type { RunEvent } from '#shared/types.js';
 import { desktopPairingHeader } from '#shared/desktop/host.js';
-import { extractSseData, parseSseBlocks, sleepAbortable } from '#shared/utils/async.js';
+import {
+  extractSseData,
+  ignoreAbortError,
+  parseSseBlocks,
+  sleepAbortable,
+} from '#shared/utils/async.js';
 import type { RuntimeConnectionInfo } from '../server-client-types.mjs';
 
 export function subscribeChannelRunEvents(
@@ -56,7 +61,11 @@ export function subscribeChannelRunEvents(
             }
           }
         }
-      } catch {
+      } catch (error) {
+        ignoreAbortError('[channels] run-events stream', error, {
+          disposed: stopped,
+          signal: controller.signal,
+        });
         if (!stopped && !controller.signal.aborted) {
           await sleepAbortable(1500, controller.signal);
         }
