@@ -1,7 +1,7 @@
 /**
  * @file 展示选中提交的差异详情与文件操作。
- * @implementation 支持文件过滤与折叠、行内或左右对比、完整内容预览和本机定位。
- * @updated 2026-11-25T16:53:09+08:00
+ * @implementation 支持文件过滤与折叠、行内或左右对比、完整内容预览和本机定位，并确保超大或原始补丁卡片可正确折叠。
+ * @updated 2026-12-28T16:47:00-08:00
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, ChevronsDown, ChevronsUp, Copy, X } from 'lucide-react';
@@ -21,6 +21,7 @@ import { describeGitPatch, type PatchFile } from '../diff-model';
 import { GitDiffLayoutButton, PatchFileCard } from '../diff';
 import { GitFileActions } from '../files/actions';
 import type { GitOpenFile } from '../open-file';
+import { getAllCollapsedKeys, getInitialCollapsedKeys, patchFileKey } from './commit-diff-collapse';
 
 export interface GitCommitDetailPaneProps {
   projectId: string;
@@ -56,22 +57,10 @@ export function GitCommitDetailPane({
     return describeGitPatch(patch.data.text, undefined);
   }, [patch.data?.text]);
 
-  // 当切换提交时，重置选中文件；如果文件数 > 4，折叠第 4 个之后的文件或大文件以杜绝卡顿
+  // 当切换提交时，重置选中文件并按策略默认折叠大文件、超大原始补丁及靠后文件以杜绝卡顿
   useEffect(() => {
     setSelectedPath(null);
-    if (files.length > 4) {
-      const initialCollapsed = new Set<string>();
-      files.forEach((f, idx) => {
-        if (!f.path) return;
-        const lineCount = f.kind === 'text' ? f.added + f.removed : 0;
-        if (idx >= 3 || lineCount > 200) {
-          initialCollapsed.add(f.path);
-        }
-      });
-      setCollapsedPaths(initialCollapsed);
-    } else {
-      setCollapsedPaths(new Set());
-    }
+    setCollapsedPaths(getInitialCollapsedKeys(files));
   }, [commitOid, files]);
 
   // 统计总增删行数
@@ -95,14 +84,13 @@ export function GitCommitDetailPane({
     });
   }, [commitOid, showToast, t]);
 
-  const toggleCollapse = useCallback((path: string | undefined) => {
-    if (!path) return;
+  const toggleCollapse = useCallback((key: string) => {
     setCollapsedPaths((prev) => {
       const next = new Set(prev);
-      if (next.has(path)) {
-        next.delete(path);
+      if (next.has(key)) {
+        next.delete(key);
       } else {
-        next.add(path);
+        next.add(key);
       }
       return next;
     });
@@ -113,19 +101,27 @@ export function GitCommitDetailPane({
   }, []);
 
   const handleCollapseAll = useCallback(() => {
-    const all = new Set<string>();
-    files.forEach((f) => {
-      if (f.path) all.add(f.path);
-    });
-    setCollapsedPaths(all);
+    setCollapsedPaths(getAllCollapsedKeys(files));
   }, [files]);
 
-  // 过滤后的显示文件列表
+  // 过滤后的显示文件列表（保留原始索引以确保折叠键稳定一致）
   const displayedFiles = useMemo(() => {
-    if (!selectedPath) return files;
-    const matched = files.filter((f) => f.path === selectedPath);
-    return matched.length > 0 ? matched : files;
+    const indexed = files.map((file, index) => ({ file, key: patchFileKey(file, index) }));
+    if (!selectedPath) return indexed;
+    const matched = indexed.filter(({ file }) => file.path === selectedPath);
+    return matched.length > 0 ? matched : indexed;
   }, [files, selectedPath]);
+
+  const hasExpandedFiles = useMemo(
+    () => files.some((file, index) => !collapsedPaths.has(patchFileKey(file, index))),
+    [files, collapsedPaths],
+  );
+
+  const uniquePaths = useMemo(
+    () =>
+      Array.from(new Set(files.map((file) => file.path).filter((p): p is string => Boolean(p)))),
+    [files],
+  );
 
   return (
     <div className="flex flex-col h-full min-h-0 bg-card overflow-hidden">
@@ -198,24 +194,22 @@ export function GitCommitDetailPane({
               <SelectContent position="popper" className="max-w-[min(34rem,80vw)]">
                 <SelectGroup>
                   <SelectItem value="all">{t('diff.allFiles', { count: files.length })}</SelectItem>
-                  {files.map(({ path }) =>
-                    path ? (
-                      <SelectItem key={path} value={'file:' + path}>
-                        <span title={path} className="truncate">
-                          {path}
-                        </span>
-                      </SelectItem>
-                    ) : null,
-                  )}
+                  {uniquePaths.map((path) => (
+                    <SelectItem key={path} value={'file:' + path}>
+                      <span title={path} className="truncate">
+                        {path}
+                      </span>
+                    </SelectItem>
+                  ))}
                 </SelectGroup>
               </SelectContent>
             </Select>
           )}
           <div className="git-file-actions ms-auto">
-            {displayedFiles.some(({ kind }) => kind === 'text') && (
+            {displayedFiles.some(({ file }) => file.kind === 'text') && (
               <GitDiffLayoutButton split={split} onToggle={() => setSplit(!split)} />
             )}
-            {selectedPath === null && files.filter(({ path }) => path).length > 1 && (
+            {selectedPath === null && files.length > 1 && (
               <>
                 <Button
                   type="button"
@@ -234,7 +228,7 @@ export function GitCommitDetailPane({
                   size="icon-xs"
                   aria-label={t('diff.collapseAll')}
                   title={t('diff.collapseAll')}
-                  disabled={!files.some(({ path }) => path && !collapsedPaths.has(path))}
+                  disabled={!hasExpandedFiles}
                   onClick={handleCollapseAll}
                 >
                   <ChevronsUp aria-hidden="true" />
@@ -269,9 +263,8 @@ export function GitCommitDetailPane({
         </div>
       ) : (
         <div className="git-diff-code" role="region" aria-label={t('diff.preview')} tabIndex={0}>
-          {displayedFiles.map((file, idx) => {
-            const p = file.path ?? `file-${idx}`;
-            const isCollapsed = selectedPath === null && collapsedPaths.has(p);
+          {displayedFiles.map(({ file, key }) => {
+            const isCollapsed = selectedPath === null && collapsedPaths.has(key);
             const isSingle = displayedFiles.length === 1;
             const lineCount = file.kind === 'text' ? file.added + file.removed : 0;
             // 超大文件跳过沉重的 Shiki 逐行分词高亮，采用快速纯文本对比渲染
@@ -279,7 +272,7 @@ export function GitCommitDetailPane({
 
             return (
               <PatchFileCard
-                key={p}
+                key={key}
                 file={file}
                 filename={file.path}
                 highlight={shouldHighlight}
@@ -301,9 +294,9 @@ export function GitCommitDetailPane({
                     />
                   )
                 }
-                collapsible={!isSingle && Boolean(file.path)}
+                collapsible={!isSingle}
                 isCollapsed={isCollapsed}
-                onToggleCollapse={() => toggleCollapse(file.path)}
+                onToggleCollapse={() => toggleCollapse(key)}
               />
             );
           })}

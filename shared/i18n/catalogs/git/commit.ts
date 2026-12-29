@@ -1,7 +1,7 @@
 /**
  * @file 定义 Git 提交与差异视图双语词条。
  * @implementation 维护 commit 与 diff 词条。
- * @updated 2026-12-26T10:12:00-06:00
+ * @updated 2026-12-28T16:47:00-08:00
  */
 export const gitCommit = {
   'commit.ai': ['AI 提交', 'AI commit'],
@@ -178,6 +178,7 @@ export const gitCommit = {
   'diff.expandFile': ['展开文件改动', 'Expand file diff'],
   'diff.collapseFile': ['收起文件改动', 'Collapse file diff'],
   'diff.fileAction': ['{{action}} · {{path}}', '{{action}} · {{path}}'],
+  'diff.rawPatchSection': ['原始补丁片段', 'Raw patch section'],
   'diff.largeDiffNote': [
     '文件改动较长（共 {{count}} 行），已默认折叠以优化性能',
     'Large diff ({{count}} lines), collapsed by default for performance',

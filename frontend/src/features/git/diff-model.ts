@@ -1,7 +1,7 @@
 /**
  * @file 准备用于显示的 Git 补丁、行号和分栏数据。
- * @implementation 复用 jsdiff 解析分块并计算行号，配对前后变更行，保留特殊格式和大补丁的原文。
- * @updated 2026-11-25T16:53:09+08:00
+ * @implementation 复用 jsdiff 解析分块并计算行号，配对前后变更行，为超大/合并原始补丁保留文件路径与删除标记。
+ * @updated 2026-12-28T16:46:00-08:00
  */
 import { parsePatch, type StructuredPatch, type StructuredPatchHunk } from 'diff';
 
@@ -36,10 +36,49 @@ export type PatchFile = { deleted?: boolean } & (
 const maxLinesPerFile = 8000;
 /** 单次 patch 渲染行数总上限，防止超大提交（如数十个大文件）一次性塞入 DOM。 */
 const maxTotalLines = 80_000;
+/** 原始补丁回退时仅解析头部元数据，避免大文件正文触发重型解析。 */
+const maxHeaderBytes = 8192;
 
 function filename(patch: StructuredPatch) {
   const name = patch.newFileName === '/dev/null' ? patch.oldFileName : patch.newFileName;
   return patch.isGit ? name?.replace(/^[ab]\//, '') : name;
+}
+
+function decodePatchPathToken(token: string): string | undefined {
+  try {
+    const [parsed] = parsePatch(`--- ${token}\n+++ ${token}\n`);
+    return parsed?.newFileName || undefined;
+  } catch {
+    return token.trim() || undefined;
+  }
+}
+
+function extractSectionHeaderMeta(text: string): { path?: string; deleted?: boolean } {
+  const hunkIndex = text.search(/^@@/mu);
+  const header = (hunkIndex === -1 ? text : text.slice(0, hunkIndex)).slice(0, maxHeaderBytes);
+  const deleted = /^deleted file mode /mu.test(header) || /^\+\+\+ \/dev\/null$/mu.test(header);
+  const combinedMatch = /^diff --(?:cc|combined) (.+)$/mu.exec(header);
+  if (combinedMatch?.[1]) {
+    const path = decodePatchPathToken(combinedMatch[1].trim());
+    if (path) {
+      return { path, ...(deleted ? { deleted: true } : {}) };
+    }
+  }
+  try {
+    const files = parsePatch(header);
+    if (files.length === 1 && files[0]) {
+      const path = filename(files[0]);
+      if (path) {
+        return {
+          path,
+          ...(deleted || files[0].newFileName === '/dev/null' ? { deleted: true } : {}),
+        };
+      }
+    }
+  } catch {
+    // 头部解析失败时仅保留已识别的删除标记。
+  }
+  return deleted ? { deleted: true } : {};
 }
 
 function numberLines(hunk: StructuredPatchHunk) {
@@ -92,24 +131,28 @@ export function describeGitPatch(patch: string, selectedPath: string | undefined
   let remainingTotalLines = maxTotalLines;
   return sections.map((text) => {
     const binary = /^(?:Binary files |GIT binary patch)/mu.test(text);
-    const fallback: PatchFile = {
-      kind: 'raw',
-      path: sections.length === 1 ? selectedPath : undefined,
-      text,
-      binary,
+    const makeFallback = (): PatchFile => {
+      const headerMeta = extractSectionHeaderMeta(text);
+      return {
+        kind: 'raw',
+        path: (sections.length === 1 ? selectedPath : undefined) ?? headerMeta.path,
+        text,
+        binary,
+        ...(headerMeta.deleted ? { deleted: true } : {}),
+      };
     };
     if (remainingTotalLines <= 0 || text.length > 512_000 || /^diff --(?:cc|combined) /u.test(text))
-      return fallback;
+      return makeFallback();
     let parsed: StructuredPatch | undefined;
     try {
       const files = parsePatch(text);
-      if (files.length !== 1) return fallback;
+      if (files.length !== 1) return makeFallback();
       [parsed] = files;
     } catch {
-      return fallback;
+      return makeFallback();
     }
-    if (!parsed) return fallback;
-    const path = fallback.path ?? filename(parsed);
+    if (!parsed) return makeFallback();
+    const path = (sections.length === 1 ? selectedPath : undefined) ?? filename(parsed);
     const version =
       parsed.newFileName === '/dev/null' || /^deleted file mode /mu.test(text)
         ? { deleted: true }
@@ -118,9 +161,10 @@ export function describeGitPatch(patch: string, selectedPath: string | undefined
     // 单文件超过 maxLinesPerFile 或累计超 maxTotalLines 才降级 raw；
     // 不让大文件吃掉后续文件的渲染配额。
     if (binary || !lines || lines > maxLinesPerFile || lines > remainingTotalLines)
-      return { ...fallback, path, ...version };
+      return { kind: 'raw', path, text, binary, ...version };
     const headers = [...text.matchAll(/^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@.*$/gmu)];
-    if (headers.length !== parsed.hunks.length) return { ...fallback, path };
+    if (headers.length !== parsed.hunks.length)
+      return { kind: 'raw', path, text, binary, ...version };
     const metadata = text
       .slice(0, headers[0]?.index)
       .split('\n')
