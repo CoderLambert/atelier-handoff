@@ -10,6 +10,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { chromium } from 'playwright-core';
+import { routeLocalServerToVirtualOrigin } from '../../../test-helpers/browser-mount';
 import type { ConfigInfo } from '@/api/types';
 
 const browserPath = [
@@ -179,7 +180,8 @@ test(
       page.setDefaultTimeout(4000);
       const errors: string[] = [];
       page.on('pageerror', (error) => errors.push(error.message));
-      await page.goto(`http://127.0.0.1:${address.port}`);
+      const origin = await routeLocalServerToVirtualOrigin(page, address.port);
+      await page.goto(origin);
       await page.getByRole('tab', { name: '播报设置' }).waitFor();
       await page.getByText('自动播报已关闭').waitFor();
       assert.equal(await page.getByRole('button', { name: '保存语音播报设置' }).count(), 0);

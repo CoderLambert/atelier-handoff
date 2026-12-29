@@ -10,6 +10,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { chromium } from 'playwright-core';
+import { routeLocalServerToVirtualOrigin } from '../../../test-helpers/browser-mount';
 import type { ConfigInfo } from '@/api/types';
 import type { GatewayModelCatalog } from '@shared/types';
 
@@ -174,7 +175,8 @@ test(
       page.setDefaultTimeout(3000);
       const errors: string[] = [];
       page.on('pageerror', (error) => errors.push(error.message));
-      await page.goto(`http://127.0.0.1:${address.port}`);
+      const origin = await routeLocalServerToVirtualOrigin(page, address.port);
+      await page.goto(origin);
       await page.getByRole('heading', { name: '设置', exact: true }).waitFor();
       assert.equal(await page.getByRole('dialog').count(), 0);
       const picker = page.getByRole('combobox', { name: '默认模型', exact: true });

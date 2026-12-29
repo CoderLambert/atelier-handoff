@@ -11,6 +11,7 @@ import { test } from 'node:test';
 import { compile } from '@tailwindcss/node';
 import { build } from 'esbuild';
 import { chromium } from 'playwright-core';
+import { routeLocalServerToVirtualOrigin } from '../../../test-helpers/browser-mount';
 import type { ToolCall } from '@shared/types';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -496,7 +497,8 @@ test(
           await route.abort();
         } else await route.continue();
       });
-      await page.goto(`http://127.0.0.1:${address.port}`);
+      const origin = await routeLocalServerToVirtualOrigin(page, address.port);
+      await page.goto(origin);
       const render = async (
         value: ToolCall,
         variant = 'default',
