@@ -54,6 +54,8 @@ import { createLspRoutes } from './lsp/routes.js';
 import { createPermissionRoutes } from './permissions/routes.js';
 import { createExternalPluginAssetRoute } from './plugins/asset-route.js';
 import { createPluginRoutes } from './plugins/routes.js';
+import { listHiddenSessionIds } from '#server/infra/store/scope-providers.js';
+import { createRunQueries } from '#server/modules/runs/index.js';
 import { createRunRoutes } from './runs/routes.js';
 import { AppError } from '#shared/errors.js';
 import { resolveEffectiveModelRoute } from '#server/modules/providers/index.js';
@@ -150,6 +152,9 @@ export function buildRuntimeRoutes(deps: {
       csrfToken: deps.csrfToken,
       sideChatEnabled: desktopNative,
       terminals: deps.terminals,
+      getHiddenSessionIds: () => listHiddenSessionIds(store),
+      countTicketsNeedingAttention: () => store.repos.tickets.countNeedsAttention(),
+      plugins: store.repos.plugins,
     }),
     createExternalPluginAssetRoute(deps.pluginLifecycle),
     createPluginRoutes({
@@ -167,7 +172,13 @@ export function buildRuntimeRoutes(deps: {
       nativeExecution: deps.nativeExecution,
       wakeQueue: deps.wakeQueue,
     }),
-    createTaskPlanningRoutes(store, deps.isShuttingDown),
+    createTaskPlanningRoutes(
+      {
+        preferences: store.repos.taskPlanning,
+        transaction: (fn) => store.transaction(fn),
+      },
+      deps.isShuttingDown,
+    ),
     createSettingsRoutes({
       gateway: deps.gateway,
       isShuttingDown: deps.isShuttingDown,
@@ -329,7 +340,7 @@ export function buildRuntimeRoutes(deps: {
     }),
     ...(deps.channelRoute ? [deps.channelRoute] : []),
     ...(deps.ticketRoute ? [deps.ticketRoute] : []),
-    createRunRoutes(store, deps.runControls),
+    createRunRoutes(store, deps.runControls, createRunQueries(store.repos)),
     createToolOutputRoutes(store, files),
     createPermissionRoutes(store, deps.permissions),
     createArtifactRoutes(store, files),

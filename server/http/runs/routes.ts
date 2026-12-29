@@ -1,22 +1,23 @@
 /**
  * @file 提供运行列表、执行轨迹、诊断和控制接口。
- * @implementation 校验运行子路径的请求格式，返回只读记录或将控制交给领域服务。
- * @updated 2026-12-15T00:55:00-08:00
+ * @implementation 校验运行子路径的请求格式，返回只读记录或将查询与控制交给领域服务。
+ * @updated 2026-12-29T04:56:00-08:00
  */
 import { z } from 'zod';
 import { bashControlSchema } from '#shared/run/bash-execution.js';
 import { runPermissionModeInputSchema } from '#shared/run/permission-tier.js';
 import { AppError, activeStatuses } from '#shared/types.js';
 import { buildRunDiagnostics } from '#server/diagnostics.js';
-import type { RunControls } from '#server/modules/runs/index.js';
+import type { RunControls, RunQueries } from '#server/modules/runs/index.js';
 import type { Store } from '#server/store.js';
 import { body } from '../body.js';
 import { json, page } from '../response.js';
 import type { RouteHandler } from '../types.js';
 
 export function createRunRoutes(
-  store: Pick<Store, 'get' | 'list' | 'history' | 'runHistory' | 'repos' | 'sideChats'>,
+  store: Pick<Store, 'get' | 'list' | 'history' | 'runHistory' | 'sideChats'>,
   controls: RunControls,
+  queries: RunQueries,
 ): RouteHandler {
   return async ({ req, res, url, parts, method }) => {
     if (parts[0] !== 'api' || parts[1] !== 'runs') return false;
@@ -45,15 +46,15 @@ export function createRunRoutes(
     if (parts.length === 3 && method === 'GET')
       return json(res, {
         run,
-        tools: store.repos.tools.listByRun(run.id),
-        permissions: store.repos.permissions.listByRun(run.id),
-        artifacts: store.repos.artifacts.listByRun(run.id),
+        tools: queries.listTools(run.id),
+        permissions: queries.listPermissions(run.id),
+        artifacts: queries.listArtifacts(run.id),
         events: store.history(run.sessionId).filter((e) => e.runId === run.id),
       });
     if (parts.length === 4 && parts[3] === 'trace' && method === 'GET')
       return json(res, store.runHistory(run.id));
     if (parts.length === 4 && parts[3] === 'diagnostics.json' && method === 'GET') {
-      const tools = store.repos.tools.listByRun(run.id);
+      const tools = queries.listTools(run.id);
       const diagnostics = buildRunDiagnostics(run, store.runHistory(run.id), tools);
       const filenameId = /^[a-f0-9-]{36}$/.test(run.id) ? `-${run.id}` : '';
       res.setHeader(

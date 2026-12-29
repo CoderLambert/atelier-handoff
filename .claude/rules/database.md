@@ -28,7 +28,7 @@ paths:
 
 运行时组合入口注入具体实现。HTTP、领域服务、SDK 工具、Electron、renderer 和 shared 对 ORM 客户端、列定义、驱动和 `$client` 均无直接依赖。业务层暴露 `claimNext`、`confirmDelivery` 这样的操作。仓储把授权所需的项目、会话和状态作为必需参数，避免通用 CRUD 或 `query(table, where)` 将数据库细节推回业务层。
 
-- **HTTP 分层增量硬边界（严格分层，存量不动）**：新增或修改的 `server/http/**` 业务路由一律通过 `server/modules/<领域>/` 导出的领域服务访问持久化数据，禁止新增对 `store.repos.*` 的直接引用或对 `#server/db/*` 的直接导入；`bootstrap`、`runs`、`settings/task-planning` 等存量直调路由保持现状，按后续改动顺手迁移。
+- **HTTP 分层硬边界（已全量收口）**：`server/http/**` 业务路由一律通过 `server/modules/<领域>/` 导出的领域服务或窄端口访问持久化数据，禁止直接引用 `store.repos.*` 或导入 `#server/db/*`（仅组合入口 `server/http/runtime-routes.ts` 负责注入仓储实现）。
 
 
 ## 编写与评审
