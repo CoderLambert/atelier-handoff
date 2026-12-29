@@ -8,7 +8,9 @@ import { FileDiff } from 'lucide-react';
 import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 import { useGitCommitFiles } from '@/use-query/git/use-git-commit-files';
+import { useClearGitCommitReviews } from '@/use-query/git/use-clear-git-commit-reviews';
 import { useGitCommitReviews } from '@/use-query/git/use-git-commit-reviews';
+import { useToggleGitCommitReview } from '@/use-query/git/use-toggle-git-commit-review';
 import type { GitCommit } from '@shared/git/git-workbench';
 import type { GitOpenFile } from '../open-file';
 import { CommitDetailHeader } from './commit-detail-header';
@@ -60,6 +62,8 @@ export function GitCommitDetailPane({
   const { t, locale } = useUiTranslation('git');
   const summaryQuery = useGitCommitFiles(projectId, commitOid);
   const commitReviews = useGitCommitReviews(projectId, commitOid);
+  const toggleCommitReview = useToggleGitCommitReview(projectId, commitOid);
+  const clearCommitReviews = useClearGitCommitReviews(projectId, commitOid);
   const [selectedState, setSelectedState] = useState<{ oid: string; key: string | null }>({
     oid: commitOid,
     key: null,
@@ -258,12 +262,12 @@ export function GitCommitDetailPane({
       const filePath = keyToPath.get(key);
       if (!filePath) return;
       const nowViewed = !commitReviews.viewedPaths.has(filePath);
-      commitReviews.toggleFileViewed(filePath, nowViewed);
+      toggleCommitReview.mutate({ filePath, viewed: nowViewed });
       if (nowViewed && readingMode === 'stream') {
         setKeyCollapsed(key, true);
       }
     },
-    [commitReviews, keyToPath, readingMode, setKeyCollapsed],
+    [commitReviews.viewedPaths, keyToPath, readingMode, setKeyCollapsed, toggleCommitReview],
   );
 
   const handleExpandAll = useCallback(() => {
@@ -368,8 +372,8 @@ export function GitCommitDetailPane({
           onChangeReadingMode={handleChangeReadingMode}
           viewedCount={viewedCount}
           viewedPercent={viewedPercent}
-          onResetViewed={commitReviews.clearCommitViewed}
-          isResettingViewed={commitReviews.isClearing}
+          onResetViewed={() => clearCommitReviews.mutate()}
+          isResettingViewed={clearCommitReviews.isPending}
           hasTextDiff={displayedFiles.some(({ file }) => !file.binary)}
           split={split}
           onToggleSplit={() => setSplit(!split)}
