@@ -270,3 +270,28 @@ export type GitCommitDraft = z.infer<typeof gitCommitDraft>;
 export type GitCommitRequest = z.input<typeof gitCommitRequest>;
 export type GitCommitSummary = z.infer<typeof gitCommitSummary>;
 export type GitStagedFile = z.infer<typeof gitStagedFile>;
+
+export const gitCommitFileStatusSchema = z.enum(['A', 'M', 'D', 'R', 'C', 'T', 'U', 'X', 'B']);
+export type GitCommitFileStatus = z.infer<typeof gitCommitFileStatusSchema>;
+
+export const gitCommitFileSummarySchema = z.strictObject({
+  path: gitPath,
+  previousPath: gitPath.optional(),
+  status: gitCommitFileStatusSchema,
+  oldMode: z.string(),
+  newMode: z.string(),
+  added: z.number().int().nonnegative().nullable(),
+  removed: z.number().int().nonnegative().nullable(),
+  binary: z.boolean(),
+  submodule: z.boolean(),
+  blobSize: z.number().int().nonnegative().nullable(),
+});
+export type GitCommitFileSummary = z.infer<typeof gitCommitFileSummarySchema>;
+
+export const gitCommitDetailSummarySchema = z.strictObject({
+  oid: gitOid,
+  files: z.array(gitCommitFileSummarySchema),
+  totalAdded: z.number().int().nonnegative(),
+  totalRemoved: z.number().int().nonnegative(),
+});
+export type GitCommitDetailSummary = z.infer<typeof gitCommitDetailSummarySchema>;

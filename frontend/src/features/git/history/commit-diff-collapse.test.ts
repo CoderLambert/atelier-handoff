@@ -1,12 +1,20 @@
 /**
  * @file 验证提交详情面板的文件折叠键与默认/全部折叠策略。
- * @implementation 覆盖超大原始补丁、多文件默认折叠、单文件豁免以及无路径原始片段的全量折叠。
- * @updated 2026-12-28T16:46:00-08:00
+ * @implementation 覆盖超大原始补丁、多文件默认折叠、单文件豁免、无路径原始片段以及基于摘要 blobSize 的默认折叠规则。
+ * @updated 2026-12-28T23:58:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import type { GitCommitFileSummary } from '@shared/git/git-workbench';
 import type { PatchFile } from '../diff-model';
-import { getAllCollapsedKeys, getInitialCollapsedKeys, patchFileKey } from './commit-diff-collapse';
+import {
+  commitFileKey,
+  getAllCollapsedKeys,
+  getAllCollapsedSummaryKeys,
+  getInitialCollapsedKeys,
+  getInitialCollapsedSummaryKeys,
+  patchFileKey,
+} from './commit-diff-collapse';
 
 function textFile(path: string, added = 5, removed = 2): PatchFile {
   return { kind: 'text', path, hunks: [], metadata: [], added, removed };
@@ -14,6 +22,24 @@ function textFile(path: string, added = 5, removed = 2): PatchFile {
 
 function rawFile(path: string | undefined, size: number, binary = false): PatchFile {
   return { kind: 'raw', path, text: 'x'.repeat(size), binary };
+}
+
+function summaryFile(
+  path: string,
+  overrides: Partial<GitCommitFileSummary> = {},
+): GitCommitFileSummary {
+  return {
+    path,
+    status: 'M',
+    oldMode: '100644',
+    newMode: '100644',
+    added: 5,
+    removed: 2,
+    binary: false,
+    submodule: false,
+    blobSize: 1024,
+    ...overrides,
+  };
 }
 
 test('getInitialCollapsedKeys collapses oversized raw files even at early indices', () => {
@@ -60,4 +86,32 @@ test('getAllCollapsedKeys includes every file including raw and pathless fallbac
   files.forEach((file, idx) => {
     assert.equal(all.has(patchFileKey(file, idx)), true);
   });
+});
+
+test('getInitialCollapsedSummaryKeys expands first 3 eligible files and collapses large blobSize, binary, and trailing files', () => {
+  const s0 = summaryFile('.oxlintrc.json', { added: 10, removed: 6, blobSize: 3200 });
+  const s1 = summaryFile('examples/plugins/api-studio/dist/client/index.mjs', {
+    added: 6,
+    removed: 6,
+    blobSize: 620_000,
+  });
+  const s2 = summaryFile('src/a.ts', { added: 4, removed: 2, blobSize: 1200 });
+  const s3 = summaryFile('logo.png', { added: null, removed: null, binary: true, blobSize: 8192 });
+  const s4 = summaryFile('src/b.ts', { added: 3, removed: 1, blobSize: 900 });
+  const s5 = summaryFile('src/c.ts', { added: 2, removed: 1, blobSize: 800 });
+  const files: GitCommitFileSummary[] = [s0, s1, s2, s3, s4, s5];
+
+  const collapsed = getInitialCollapsedSummaryKeys(files);
+  assert.equal(collapsed.has(commitFileKey(s0, 0)), false);
+  assert.equal(collapsed.has(commitFileKey(s1, 1)), true); // blobSize > 100_000
+  assert.equal(collapsed.has(commitFileKey(s2, 2)), false);
+  assert.equal(collapsed.has(commitFileKey(s3, 3)), true); // binary
+  assert.equal(collapsed.has(commitFileKey(s4, 4)), false); // 3rd eligible file
+  assert.equal(collapsed.has(commitFileKey(s5, 5)), true); // 4th eligible -> collapsed
+});
+
+test('getInitialCollapsedSummaryKeys keeps single-file commit expanded even when large', () => {
+  const files = [summaryFile('dist/bundle.mjs', { added: 6, removed: 6, blobSize: 620_000 })];
+  assert.equal(getInitialCollapsedSummaryKeys(files).size, 0);
+  assert.equal(getAllCollapsedSummaryKeys(files).size, 1);
 });

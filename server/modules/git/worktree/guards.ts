@@ -9,7 +9,7 @@ import type { GitRetentionReason } from '#shared/git/git-workbench.js';
 import type { Project } from '#shared/types.js';
 import { AppError } from '#shared/errors.js';
 import { inside } from '#server/infra/attachments/files.js';
-import { fileIdentity, gitError, LocalGit } from '../git-cli.js';
+import { fileIdentity, gitError, LocalGit, type GitOpenOptions } from '../git-cli.js';
 import { listGitWorktrees } from '../git-reader.js';
 import type { WorktreeRecord } from './repository.js';
 
@@ -152,8 +152,9 @@ export async function checkWorktreeCheckout(
   row: WorktreeRecord,
   path: string,
   signal?: AbortSignal,
+  openOptions?: GitOpenOptions,
 ) {
-  const git = await LocalGit.open(path, signal);
+  const git = await LocalGit.open(path, signal, openOptions);
   if (
     git.repositoryId !== row.repositoryId ||
     (row.mode === 'linked' &&

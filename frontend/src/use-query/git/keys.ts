@@ -27,6 +27,9 @@ export const gitKeys = {
       filters?.since ?? '',
     ] as const,
   commit: (id: string, oid?: string) => [...project(id), 'commit', oid] as const,
+  commitFiles: (id: string, oid?: string) => [...project(id), 'commit-files', oid] as const,
+  commitFileDiff: (id: string, oid?: string, path?: string, previousPath?: string) =>
+    [...project(id), 'commit-file-diff', oid, path, previousPath ?? ''] as const,
   workingFileContent: (id: string, tree: string, source: string, path: string) =>
     [...live(id), 'file-content', tree, source, path] as const,
   commitFileContent: (id: string, oid: string, source: string, path: string) =>

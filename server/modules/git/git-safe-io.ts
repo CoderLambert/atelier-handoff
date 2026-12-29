@@ -130,7 +130,7 @@ export async function verifyCheckoutDirectories(
   },
   signal?: AbortSignal,
 ): Promise<LocalGit | null> {
-  const checkout = await LocalGit.open(git.root, signal);
+  const checkout = await LocalGit.open(git.root, signal, { bypassCache: true });
   const [rootIdentity, adminIdentity, currentAdminInfo] = await Promise.all([
     fileIdentity(git.root),
     fileIdentity(git.admin),

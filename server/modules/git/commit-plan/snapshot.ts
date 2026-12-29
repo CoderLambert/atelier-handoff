@@ -29,6 +29,11 @@ import {
   type GitCommitPlanReason,
   type GitCommitPlanSnapshot,
 } from './snapshot-schema.js';
+import {
+  readBatchedBlobBytes,
+  readBatchedBlobMetadata,
+  readBatchedGitAttributes,
+} from './snapshot-batch.js';
 import { attachUnitDependencies, buildUnitsForFile } from './snapshot-units.js';
 
 export {
@@ -273,46 +278,19 @@ async function capture(git: LocalGit, signal?: AbortSignal) {
   }
   if (candidates.size > MAX_SNAPSHOT_CANDIDATES)
     throw gitError('PLAN_LIMIT', '候选文件超过完整快照读取上限。', 413);
-  let remaining = MAX_SNAPSHOT_CONTENT;
-  const files: GitCommitPlanFile[] = [];
-  const blobs = new Map<string, GitCommitPlanFileState>();
-  const blob = async (
-    entry: { mode: string; oid: string } | undefined,
-    restricted: boolean,
-  ): Promise<GitCommitPlanFileState> => {
-    if (!entry) return { kind: 'missing' };
-    if (restricted) return unavailable('restrictedPath', entry, entry.mode, entry.oid);
-    if (!['100644', '100755'].includes(entry.mode))
-      return unavailable('specialMode', entry, entry.mode, entry.oid);
-    const key = entry.mode + ':' + entry.oid;
-    const cached = blobs.get(key);
-    if (cached) {
-      if (cached.kind === 'file') {
-        if (cached.size > remaining) return unavailable('budget', entry, entry.mode, entry.oid);
-        remaining -= cached.size; // Count every serialized occurrence, including shared blobs.
-      }
-      return cached;
-    }
-    const size = Number((await git.text(['cat-file', '-s', entry.oid], { signal })).trim());
-    if (!Number.isSafeInteger(size) || size < 0)
-      throw gitError('OUTPUT_INVALID', '无法识别 Git 对象大小。');
-    let result: GitCommitPlanFileState;
-    if (size > MAX_TEXT || size > remaining)
-      result = unavailable(size > MAX_TEXT ? 'tooLarge' : 'budget', entry, entry.mode, entry.oid);
-    else {
-      const bytes = await git.run(['cat-file', 'blob', entry.oid], {
-        signal,
-        maxBuffer: MAX_TEXT + 1,
-      });
-      if (bytes.length !== size || objectId(objectFormat, 'blob', bytes) !== entry.oid)
-        throw changed();
-      remaining -= size;
-      result = content(bytes, entry.mode, objectFormat);
-    }
-    blobs.set(key, result);
-    return result;
-  };
-  for (const [path, statuses] of [...candidates].sort(([a], [b]) => compare(a, b))) {
+  const sortedCandidates = [...candidates].sort(([a], [b]) => compare(a, b));
+  const preparedCandidates: {
+    path: string;
+    statuses: z.infer<typeof gitCommitPlanStatusSchema>[];
+    previousPath: string | undefined;
+    restricted: boolean;
+    headEntry: { mode: string; oid: string } | undefined;
+    indexEntry: GitCommitPlanIndexEntry | undefined;
+  }[] = [];
+  const unrestrictedPaths: string[] = [];
+  const candidateBlobOids: string[] = [];
+
+  for (const [path, statuses] of sortedCandidates) {
     signal?.throwIfAborted();
     const previousPath = statuses.find((row) => row.previousPath)?.previousPath;
     let restricted = false;
@@ -328,12 +306,109 @@ async function capture(git: LocalGit, signal?: AbortSignal) {
         restricted = true;
       }
     }
-    const head = await blob(heads.get(previousPath ?? path), restricted);
-    const entry = indexed.get(path);
-    const index =
-      entry?.flags && entry.flags & INDEX_INTENT_TO_ADD
-        ? { kind: 'missing' as const }
-        : await blob(entry, restricted);
+    const headEntry = heads.get(previousPath ?? path);
+    const rawIndexEntry = indexed.get(path);
+    const indexEntry =
+      rawIndexEntry?.flags && rawIndexEntry.flags & INDEX_INTENT_TO_ADD ? undefined : rawIndexEntry;
+    if (!restricted) {
+      unrestrictedPaths.push(path);
+      if (headEntry && ['100644', '100755'].includes(headEntry.mode))
+        candidateBlobOids.push(headEntry.oid);
+      if (indexEntry && ['100644', '100755'].includes(indexEntry.mode))
+        candidateBlobOids.push(indexEntry.oid);
+    }
+    preparedCandidates.push({
+      path,
+      statuses,
+      previousPath,
+      restricted,
+      headEntry,
+      indexEntry,
+    });
+  }
+
+  const [batchedAttributes, blobMetadata] = await Promise.all([
+    readBatchedGitAttributes(git, unrestrictedPaths, signal),
+    readBatchedBlobMetadata(git, candidateBlobOids, signal),
+  ]);
+
+  // Bound cat-file --batch stdout by MAX_SNAPSHOT_CONTENT using the same traversal upper bound.
+  let possibleBudget = MAX_SNAPSHOT_CONTENT;
+  let totalFetchBytes = 0;
+  const oidsToFetch: string[] = [];
+  const expectedSizes = new Map<string, number>();
+  for (const item of preparedCandidates) {
+    if (item.restricted) continue;
+    for (const entry of [item.headEntry, item.indexEntry]) {
+      if (!entry || !['100644', '100755'].includes(entry.mode)) continue;
+      const meta = blobMetadata.get(entry.oid);
+      if (!meta || meta === 'missing' || meta.type !== 'blob') continue;
+      if (meta.size <= MAX_TEXT && meta.size <= possibleBudget) {
+        possibleBudget -= meta.size;
+        if (!expectedSizes.has(entry.oid)) {
+          expectedSizes.set(entry.oid, meta.size);
+          totalFetchBytes += meta.size;
+          oidsToFetch.push(entry.oid);
+        }
+      }
+    }
+  }
+  const batchedBlobBytes = await readBatchedBlobBytes(
+    git,
+    oidsToFetch,
+    expectedSizes,
+    totalFetchBytes,
+    signal,
+  );
+
+  let remaining = MAX_SNAPSHOT_CONTENT;
+  const files: GitCommitPlanFile[] = [];
+  const blobs = new Map<string, GitCommitPlanFileState>();
+  const blob = (
+    entry: { mode: string; oid: string } | undefined,
+    restricted: boolean,
+  ): GitCommitPlanFileState => {
+    if (!entry) return { kind: 'missing' };
+    if (restricted) return unavailable('restrictedPath', entry, entry.mode, entry.oid);
+    if (!['100644', '100755'].includes(entry.mode))
+      return unavailable('specialMode', entry, entry.mode, entry.oid);
+    const key = entry.mode + ':' + entry.oid;
+    const cached = blobs.get(key);
+    if (cached) {
+      if (cached.kind === 'file') {
+        if (cached.size > remaining) return unavailable('budget', entry, entry.mode, entry.oid);
+        remaining -= cached.size; // Count every serialized occurrence, including shared blobs.
+      }
+      return cached;
+    }
+    const meta = blobMetadata.get(entry.oid);
+    if (!meta || meta === 'missing' || meta.type !== 'blob')
+      throw gitError('OUTPUT_INVALID', '无法识别 Git 对象大小。');
+    const { size } = meta;
+    let result: GitCommitPlanFileState;
+    if (size > MAX_TEXT || size > remaining)
+      result = unavailable(size > MAX_TEXT ? 'tooLarge' : 'budget', entry, entry.mode, entry.oid);
+    else {
+      const bytes = batchedBlobBytes.get(entry.oid);
+      if (!bytes || bytes.length !== size || objectId(objectFormat, 'blob', bytes) !== entry.oid)
+        throw changed();
+      remaining -= size;
+      result = content(bytes, entry.mode, objectFormat);
+    }
+    blobs.set(key, result);
+    return result;
+  };
+  for (const {
+    path,
+    statuses,
+    previousPath,
+    restricted,
+    headEntry,
+    indexEntry,
+  } of preparedCandidates) {
+    signal?.throwIfAborted();
+    const head = blob(headEntry, restricted);
+    const index = blob(indexEntry, restricted);
     let worktree: GitCommitPlanFileState;
     // Metadata alone invalidates restricted/unsupported candidates without disclosing their bytes.
     let observation: unknown = 'missing';
@@ -393,36 +468,9 @@ async function capture(git: LocalGit, signal?: AbortSignal) {
         worktree = restricted ? unavailable('restrictedPath', observation) : { kind: 'missing' };
       else worktree = unavailable(restricted ? 'restrictedPath' : 'unreadable', observation);
     }
-    const attributes: GitCommitPlanFile['attributes'] = [];
-    if (!restricted) {
-      for (const source of ['index', 'worktree'] as const) {
-        const values = (
-          await git.text(
-            [
-              'check-attr',
-              ...(source === 'index' ? ['--cached'] : []),
-              '-z',
-              '--stdin',
-              'filter',
-              'text',
-              'eol',
-              'working-tree-encoding',
-              'diff',
-            ],
-            { signal, input: Buffer.from(path + '\0') },
-          )
-        ).split('\0');
-        if (values.pop() !== '' || values.length !== 15)
-          throw gitError('OUTPUT_INVALID', '无法识别 Git 文件属性。');
-        for (let i = 0; i < values.length; i += 3) {
-          const name = values[i + 1];
-          const value = values[i + 2];
-          if (values[i] !== path || name === undefined || value === undefined)
-            throw gitError('OUTPUT_INVALID', '无法识别 Git 文件属性。');
-          attributes.push({ source, name, value });
-        }
-      }
-    }
+    const attributes: GitCommitPlanFile['attributes'] = restricted
+      ? []
+      : (batchedAttributes.get(path) ?? []);
     files.push({
       id: fingerprint(JSON.stringify([git.repositoryId, path, previousPath ?? null])),
       path,
