@@ -4,7 +4,7 @@
  * @updated 2026-12-29T00:34:00-08:00
  */
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { Check, ChevronDown } from 'lucide-react';
 import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 import { useGitCommitFileDiff } from '@/use-query/git/use-git-commit-file-diff';
@@ -25,6 +25,10 @@ export interface CommitFileCardProps {
   onToggleCollapse: () => void;
   onOpenFile: (file: GitOpenFile) => void;
   scrollRootRef?: RefObject<HTMLDivElement | null>;
+  cardRef?: (node: HTMLElement | null) => void;
+  isActive?: boolean;
+  isViewed?: boolean;
+  onToggleViewed?: () => void;
   showToast?: (message: string, type?: 'success' | 'error', stderr?: string) => void;
 }
 
@@ -47,6 +51,10 @@ export function CommitFileCard({
   onToggleCollapse,
   onOpenFile,
   scrollRootRef,
+  cardRef,
+  isActive,
+  isViewed,
+  onToggleViewed,
   showToast,
 }: CommitFileCardProps) {
   const { t, locale } = useUiTranslation('git');
@@ -143,9 +151,14 @@ export function CommitFileCard({
 
   return (
     <article
-      ref={containerRef}
+      ref={(node) => {
+        containerRef.current = node;
+        cardRef?.(node);
+      }}
       className="git-commit-file-card"
       data-collapsed={isCollapsed ? 'true' : 'false'}
+      data-active={isActive ? 'true' : undefined}
+      data-viewed={isViewed ? 'true' : undefined}
     >
       <header className="git-commit-file-card-head">
         {collapsible ? (
@@ -198,6 +211,19 @@ export function CommitFileCard({
               </>
             )}
           </div>
+
+          {onToggleViewed && (
+            <button
+              type="button"
+              className="git-commit-viewed-btn"
+              aria-pressed={Boolean(isViewed)}
+              title={t(isViewed ? 'diff.unmarkViewed' : 'diff.markViewed')}
+              onClick={onToggleViewed}
+            >
+              <Check className="w-3 h-3" aria-hidden="true" />
+              <span>{t('diff.viewed')}</span>
+            </button>
+          )}
 
           <div className="git-commit-file-card-actions">
             <GitFileActions
