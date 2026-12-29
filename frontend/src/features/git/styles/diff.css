@@ -1,17 +1,24 @@
 /**
  * @file Git Patch 统计、原始差异着色与表格行号样式。
  * @implementation 从 diff-and-reader.css 按单一职责拆分，保留 @layer components 与原有级联顺序。
- * @updated 2026-12-26T18:35:00-08:00
+ * @updated 2026-12-29T00:32:00-08:00
  */
 @layer components {
   .git-patch-stats {
     margin-inline-start: auto;
     flex: none;
+    font-variant-numeric: tabular-nums;
   }
-  .git-patch-stats span:first-child {
+  .git-patch-stats .git-diff-added {
     color: var(--ui-success);
   }
-  .git-patch-stats span:last-child {
+  .git-patch-stats .git-diff-removed {
+    color: var(--ui-destructive);
+  }
+  .git-patch-stats > span:not(.git-diff-added):not(.git-diff-removed):first-child:not(:last-child) {
+    color: var(--ui-success);
+  }
+  .git-patch-stats > span:not(.git-diff-added):not(.git-diff-removed):last-child:not(:first-child) {
     color: var(--ui-destructive);
   }
   .git-patch-raw {

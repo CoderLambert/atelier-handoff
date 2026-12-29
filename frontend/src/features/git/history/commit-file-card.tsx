@@ -1,10 +1,10 @@
 /**
  * @file 提交详情中的按需单文件差异卡片。
- * @implementation 折叠态仅渲染摘要元数据零请求；展开后结合 IntersectionObserver 视口懒加载单文件 patch，并复用 PatchFileCard 展示差异表格。
- * @updated 2026-12-28T23:59:00-08:00
+ * @implementation 折叠态与展开态共享统一的 Sticky 单行文件头（状态徽标、目录/文件名主次分层、右对齐等宽行数统计与渐显操作），展开后结合 IntersectionObserver 视口懒加载单文件 patch。
+ * @updated 2026-12-29T00:34:00-08:00
  */
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 import { useGitCommitFileDiff } from '@/use-query/git/use-git-commit-file-diff';
@@ -28,6 +28,14 @@ export interface CommitFileCardProps {
   showToast?: (message: string, type?: 'success' | 'error', stderr?: string) => void;
 }
 
+const KNOWN_STATUS_KEYS = new Set(['A', 'M', 'D', 'R', 'C', 'T']);
+
+function splitPathParts(path: string): { dir: string; name: string } {
+  const slash = path.lastIndexOf('/');
+  if (slash === -1) return { dir: '', name: path };
+  return { dir: path.slice(0, slash + 1), name: path.slice(slash + 1) };
+}
+
 export function CommitFileCard({
   projectId,
   worktreeId,
@@ -42,7 +50,8 @@ export function CommitFileCard({
   showToast,
 }: CommitFileCardProps) {
   const { t, locale } = useUiTranslation('git');
-  const containerRef = useRef<HTMLDivElement | null>(null);
+  const { t: diffT } = useUiTranslation('inspector');
+  const containerRef = useRef<HTMLElement | null>(null);
   const [inView, setInView] = useState(() => typeof IntersectionObserver === 'undefined');
 
   useEffect(() => {
@@ -76,22 +85,6 @@ export function CommitFileCard({
   const format = useMemo(() => new Intl.NumberFormat(locale), [locale]);
   const isDeleted = summary.status === 'D';
 
-  const actions = (
-    <GitFileActions
-      projectId={projectId}
-      worktreeId={worktreeId}
-      target={{
-        kind: 'history',
-        commitOid,
-        path: summary.path,
-        source: isDeleted ? 'parent' : 'commit',
-      }}
-      revealPath={isDeleted ? undefined : summary.path}
-      onRevealFailed={showToast}
-      onOpenFile={onOpenFile}
-    />
-  );
-
   const patchText = diffQuery.data?.text;
   const parsedFile = useMemo(() => {
     if (!patchText) return null;
@@ -102,97 +95,166 @@ export function CommitFileCard({
   const titleLabel = summary.previousPath
     ? `${summary.previousPath} → ${summary.path}`
     : summary.path;
+  const { dir, name } = useMemo(() => splitPathParts(summary.path), [summary.path]);
 
-  if (!isCollapsed && parsedFile) {
-    const lineCount = parsedFile.kind === 'text' ? parsedFile.added + parsedFile.removed : 0;
-    const shouldHighlight = lineCount <= 350;
-    return (
-      <div ref={containerRef}>
-        <PatchFileCard
-          file={parsedFile}
-          filename={summary.path}
-          highlight={shouldHighlight}
-          split={split}
-          actions={actions}
-          collapsible={collapsible}
-          isCollapsed={false}
-          onToggleCollapse={onToggleCollapse}
-        />
-      </div>
-    );
-  }
+  const statusCode = summary.status.charAt(0).toUpperCase();
+  const statusLabel = KNOWN_STATUS_KEYS.has(statusCode)
+    ? t(`diff.fileStatus.${statusCode as 'A' | 'M' | 'D' | 'R' | 'C' | 'T'}`)
+    : statusCode;
+
+  const toggleLabel = t(isCollapsed ? 'diff.expandFile' : 'diff.collapseFile');
+
+  const pathNode = (
+    <>
+      <span
+        className="git-commit-file-status"
+        data-status={statusCode}
+        title={statusLabel}
+        aria-label={statusLabel}
+      >
+        {statusCode}
+      </span>
+      <span className="git-commit-file-path" title={titleLabel}>
+        {summary.previousPath ? (
+          <>
+            <span className="git-commit-file-dir">{summary.previousPath}</span>
+            <span className="git-commit-file-rename-arrow" aria-hidden="true">
+              →
+            </span>
+            <span className="git-commit-file-name">{summary.path}</span>
+          </>
+        ) : (
+          <>
+            {dir && <span className="git-commit-file-dir">{dir}</span>}
+            <span className="git-commit-file-name">{name}</span>
+          </>
+        )}
+      </span>
+    </>
+  );
+
+  const hasAdded = summary.added !== null && summary.added > 0;
+  const hasRemoved = summary.removed !== null && summary.removed > 0;
+  const lineCount = parsedFile?.kind === 'text' ? parsedFile.added + parsedFile.removed : 0;
 
   return (
-    <div ref={containerRef}>
-      <section className="git-patch-file">
-        <div className="git-patch-head">
-          {collapsible ? (
-            <button
-              type="button"
-              className="flex items-center gap-2 min-w-0 flex-1 text-left bg-transparent border-0 p-0 cursor-pointer text-inherit"
-              aria-expanded={!isCollapsed}
-              aria-label={t(isCollapsed ? 'diff.expandFile' : 'diff.collapseFile')}
-              onClick={onToggleCollapse}
+    <article
+      ref={containerRef}
+      className="git-commit-file-card"
+      data-collapsed={isCollapsed ? 'true' : 'false'}
+    >
+      <header className="git-commit-file-card-head">
+        {collapsible ? (
+          <button
+            type="button"
+            className="git-commit-file-toggle"
+            aria-expanded={!isCollapsed}
+            aria-label={t('diff.fileAction', { action: toggleLabel, path: titleLabel })}
+            title={toggleLabel}
+            onClick={onToggleCollapse}
+          >
+            <span
+              className="git-commit-file-chevron"
+              data-collapsed={isCollapsed ? 'true' : 'false'}
+              aria-hidden="true"
             >
-              <span className="git-patch-collapse-btn" aria-hidden="true">
-                {isCollapsed ? (
-                  <ChevronRight className="w-3.5 h-3.5" />
-                ) : (
-                  <ChevronDown className="w-3.5 h-3.5" />
-                )}
-              </span>
-              <span className="git-patch-path" title={titleLabel}>
-                {titleLabel}
-              </span>
-            </button>
-          ) : (
-            <span className="git-patch-path" title={titleLabel}>
-              {titleLabel}
+              <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
             </span>
-          )}
-          {summary.binary ? (
-            <span className="git-patch-stats text-muted-foreground">{t('diff.binary')}</span>
-          ) : (
-            <span className="git-patch-stats">
-              {summary.added !== null && summary.added > 0 && (
-                <span className="git-diff-added">+{format.format(summary.added)}</span>
-              )}
-              {summary.removed !== null && summary.removed > 0 && (
-                <span className="git-diff-removed">−{format.format(summary.removed)}</span>
-              )}
-            </span>
-          )}
-          <div className="git-file-actions">{actions}</div>
-        </div>
+            {pathNode}
+          </button>
+        ) : (
+          <div className="flex items-center gap-2 min-w-0 flex-1 px-1">{pathNode}</div>
+        )}
 
-        {!isCollapsed && (
-          <div className="p-4 text-xs text-muted-foreground">
-            {diffQuery.error ? (
-              <div className="flex items-center justify-between gap-3 text-destructive">
-                <span className="truncate">
-                  {diffQuery.error instanceof Error
-                    ? diffQuery.error.message
-                    : String(diffQuery.error)}
-                </span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => void diffQuery.refetch()}
-                >
-                  {t('board.retry')}
-                </Button>
-              </div>
-            ) : summary.binary || (diffQuery.data && !parsedFile) ? (
-              <p className="git-diff-note m-0">
-                {t(summary.binary || diffQuery.data?.binary ? 'diff.binary' : 'diff.empty')}
-              </p>
+        <div className="git-commit-file-right">
+          <div className="git-commit-file-stats">
+            {summary.submodule ? (
+              <span className="git-commit-file-badge">{t('diff.submoduleBadge')}</span>
+            ) : summary.binary ? (
+              <span className="git-commit-file-badge">{t('diff.binaryBadge')}</span>
             ) : (
-              <span className="animate-pulse">{t('board.loading')}</span>
+              <>
+                {hasAdded && (
+                  <span
+                    className="git-diff-added"
+                    aria-label={diffT('diff.addedLines', { count: summary.added ?? 0 })}
+                  >
+                    +{format.format(summary.added ?? 0)}
+                  </span>
+                )}
+                {hasRemoved && (
+                  <span
+                    className="git-diff-removed"
+                    aria-label={diffT('diff.removedLines', { count: summary.removed ?? 0 })}
+                  >
+                    −{format.format(summary.removed ?? 0)}
+                  </span>
+                )}
+                {!hasAdded && !hasRemoved && <span className="text-muted-foreground">0</span>}
+              </>
             )}
           </div>
-        )}
-      </section>
-    </div>
+
+          <div className="git-commit-file-card-actions">
+            <GitFileActions
+              projectId={projectId}
+              worktreeId={worktreeId}
+              target={{
+                kind: 'history',
+                commitOid,
+                path: summary.path,
+                source: isDeleted ? 'parent' : 'commit',
+              }}
+              revealPath={isDeleted ? undefined : summary.path}
+              onRevealFailed={showToast}
+              onOpenFile={onOpenFile}
+            />
+          </div>
+        </div>
+      </header>
+
+      {!isCollapsed && (
+        <div className="git-commit-file-body">
+          {parsedFile ? (
+            <PatchFileCard
+              file={parsedFile}
+              filename={summary.path}
+              highlight={lineCount <= 350}
+              split={split}
+              hideHeader
+            />
+          ) : diffQuery.error ? (
+            <div className="git-commit-file-body-note flex items-center justify-between gap-3 text-destructive">
+              <span className="truncate">
+                {diffQuery.error instanceof Error
+                  ? diffQuery.error.message
+                  : String(diffQuery.error)}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void diffQuery.refetch()}
+              >
+                {t('board.retry')}
+              </Button>
+            </div>
+          ) : summary.binary || (diffQuery.data && !parsedFile) ? (
+            <p className="git-commit-file-body-note m-0">
+              {t(summary.binary || diffQuery.data?.binary ? 'diff.binary' : 'diff.empty')}
+            </p>
+          ) : (
+            <div
+              className="flex flex-col gap-2 px-4 py-3 animate-pulse"
+              aria-label={t('board.loading')}
+            >
+              <div className="git-commit-skeleton-line w-3/5" />
+              <div className="git-commit-skeleton-line w-4/5" />
+              <div className="git-commit-skeleton-line w-2/5" />
+            </div>
+          )}
+        </div>
+      )}
+    </article>
   );
 }
