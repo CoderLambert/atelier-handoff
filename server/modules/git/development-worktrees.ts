@@ -406,6 +406,8 @@ export class DevelopmentWorktrees {
     const { git, entry, identity, admin } = await checkWorktreeCheckout(
       row,
       this.path(project, row),
+      undefined,
+      { bypassCache: true },
     );
     if (entry.head !== operation.oid || (await readGitStatus(git, undefined, false)).files.length)
       throw gitError('WORKTREE_CHANGED', '新检出与预览基线不一致。');

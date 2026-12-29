@@ -48,7 +48,10 @@ function supportsAttrSource(git: LocalGit): Promise<boolean> {
         const minor = Number(match[2]);
         return major > 2 || (major === 2 && minor >= 40);
       })
-      .catch(() => false);
+      .catch(() => {
+        attrSourceSupportPromise = undefined;
+        return false;
+      });
   }
   return attrSourceSupportPromise;
 }
