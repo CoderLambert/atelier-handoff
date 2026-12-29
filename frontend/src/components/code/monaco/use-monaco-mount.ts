@@ -1,7 +1,7 @@
 /**
  * @file 封装 Monaco 编辑器挂载初始化、事件订阅清理、跨文件文本模型服务与首屏加载性能上报。
  * @implementation 集中管理 handleMount、资源释放、AtelierTextModelService 委托注册以及 editorFileLoadPerf 指标打点。
- * @updated 2026-12-29T02:55:00-08:00
+ * @updated 2026-12-29T04:10:00-08:00
  */
 import {
   useEffect,
@@ -147,7 +147,7 @@ export function useMonacoMountAndServices(params: UseMonacoMountParams) {
       void triggerSaveWithFormat(editor);
     });
 
-    editor.onDidChangeCursorPosition((ev) => {
+    const cursorPosDisposable = editor.onDidChangeCursorPosition((ev) => {
       const nextPos = { line: ev.position.lineNumber, column: ev.position.column };
       const activePath = filePathRef.current;
       const prevCursor = lastCursorRef.current;
@@ -175,10 +175,11 @@ export function useMonacoMountAndServices(params: UseMonacoMountParams) {
       if (activePath && pos) {
         lastCursorRef.current = { path: activePath, line: pos.lineNumber, column: pos.column };
       }
+      setModelVersionId(editor.getModel()?.getVersionId() ?? null);
       flushPendingReveal(editor);
     });
 
-    editor.onDidChangeCursorSelection((ev) => {
+    const cursorSelectionDisposable = editor.onDidChangeCursorSelection((ev) => {
       const cb = onSelectionChangeRef.current;
       if (!cb) return;
       const sel = ev.selection;
@@ -251,7 +252,8 @@ export function useMonacoMountAndServices(params: UseMonacoMountParams) {
     setModelVersionId(editor.getModel()?.getVersionId() ?? null);
     for (const d of focusDisposablesRef.current) d.dispose();
     focusDisposablesRef.current = [
-      editor.onDidChangeModel(() => setModelVersionId(editor.getModel()?.getVersionId() ?? null)),
+      cursorPosDisposable,
+      cursorSelectionDisposable,
       editor.onDidChangeModelContent(() =>
         setModelVersionId(editor.getModel()?.getVersionId() ?? null),
       ),

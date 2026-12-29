@@ -1,7 +1,7 @@
 /**
  * @file 管理 Monaco 编辑器模型与后端 LSP 服务的生命周期绑定及跨文件跳转服务。
  * @implementation 负责按语言注册全套 LSP Provider、注册全局编辑器打开器与 CodeAction 命令执行器，以及模型附着时的同步、诊断订阅与引用计数清理。
- * @updated 2026-12-26T03:22:00-06:00
+ * @updated 2026-12-29T04:10:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import type { PrunedMonaco } from '../monaco/monaco-runtime';
@@ -241,12 +241,18 @@ export function attachModelToBackendLsp(
       );
     };
 
+    const warnNonAbortError = (action: string, error: unknown) => {
+      if (entryDisposed || ac.signal.aborted) return;
+      if (error instanceof Error && error.name === 'AbortError') return;
+      console.warn(`[monaco-lsp] ${action} failed:`, error);
+    };
+
     const refreshTriggerCharacters = () => {
       void fetchStatus(ctx.projectId, ac.signal)
         .then((status) => {
           if (!entryDisposed) syncLspCompletionTriggerCharacters(monaco, status);
         })
-        .catch(() => undefined);
+        .catch((error: unknown) => warnNonAbortError('fetchStatus', error));
     };
     refreshTriggerCharacters();
 
@@ -258,7 +264,7 @@ export function attachModelToBackendLsp(
           // Re-sync after initial diagnostics settle so lazy-started servers (e.g. Tailwind) propagate triggers.
           refreshTriggerCharacters();
         })
-        .catch(() => undefined);
+        .catch((error: unknown) => warnNonAbortError('fetchDiagnostics', error));
 
       unsubscribeSse = subDiagnostics((event) => {
         if (event.path === ctx.filePath) {
@@ -275,7 +281,7 @@ export function attachModelToBackendLsp(
         .then(() => {
           refreshTriggerCharacters();
         })
-        .catch(() => undefined);
+        .catch((error: unknown) => warnNonAbortError('warmupDiagnostics', error));
     }
 
     const createdEntry: SharedModelLspEntry = {
@@ -302,7 +308,11 @@ export function attachModelToBackendLsp(
           monaco.editor.setModelMarkers(model, ATELIER_LSP_MARKER_OWNER, []);
         }
         if (dirtySynced) {
-          void closeDoc(ctx.projectId, { path: ctx.filePath }).catch(() => undefined);
+          void closeDoc(ctx.projectId, { path: ctx.filePath }).catch((error: unknown) => {
+            if (!(error instanceof Error && error.name === 'AbortError')) {
+              console.warn('[monaco-lsp] closeDoc failed:', error);
+            }
+          });
         }
       },
     };
