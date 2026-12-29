@@ -1,7 +1,7 @@
 /**
  * @file 提供 models.dev 目录投影、索引反序列化与按端点/模型 ID 的纯查询逻辑。
  * @implementation 从 models.dev 原始负载裁剪出精简上下文与能力索引，直接消费 shared/providers/catalog 的单一真源主机/别名规则；本地代理端点采用精确 ID 的保守最小值策略，并为静态发现端点提供目录模型枚举。
- * @updated 2026-12-29T00:40:00-08:00
+ * @updated 2026-12-29T01:13:00-08:00
  */
 import {
   isLoopbackHostname,
@@ -368,6 +368,14 @@ export function lookupModelsDevIndex(
   for (const providerKey of candidates) {
     const matched = findModelInProvider(index.providers[providerKey], baseId);
     if (matched) return toModelCapabilities(matched);
+  }
+  // OpenRouter indexes models under "<vendor>/<modelId>" and often lists aliases (e.g. google/gemini-4-helium)
+  // that omit or differ from the upstream provider's canonical key in models.dev.
+  if (index.providers.openrouter && !baseId.includes('/')) {
+    for (const providerKey of candidates) {
+      const aliased = findModelInProvider(index.providers.openrouter, `${providerKey}/${baseId}`);
+      if (aliased) return toModelCapabilities(aliased);
+    }
   }
 
   const slash = baseId.indexOf('/');

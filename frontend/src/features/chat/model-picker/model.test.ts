@@ -8,6 +8,7 @@ import test from 'node:test';
 import {
   buildProviderGroups,
   deriveModelCapabilityBadges,
+  formatModelPricingBadge,
   filterAndSortModels,
   type CatalogModelEntry,
 } from './model';
@@ -148,4 +149,40 @@ test('filterAndSortModels filters by provider and capability keyword and sorts b
     visionOnly.map((item) => item.id),
     ['deepseek:deepseek-flash'],
   );
+});
+
+test('formatModelPricingBadge and deriveModelCapabilityBadges format input/output per 1M rates cleanly', () => {
+  assert.equal(formatModelPricingBadge(undefined), undefined);
+  assert.equal(
+    formatModelPricingBadge({ inputPerMillionUsd: 1.5, outputPerMillionUsd: 7.5 }),
+    '$1.50 / $7.50',
+  );
+  assert.equal(
+    formatModelPricingBadge({ inputPerMillionUsd: 3, outputPerMillionUsd: 15 }),
+    '$3 / $15',
+  );
+  assert.equal(
+    formatModelPricingBadge({ inputPerMillionUsd: 0.075, outputPerMillionUsd: 0.3 }),
+    '$0.075 / $0.30',
+  );
+
+  const badges = deriveModelCapabilityBadges({
+    id: 'google-gemini:gemini-4-helium',
+    displayName: 'Gemini 4 Helium',
+    source: 'provider',
+    providerId: 'google-gemini',
+    capabilities: {
+      reasoning: true,
+      contextWindow: 1_048_576,
+      pricing: {
+        inputPerMillionUsd: 1.5,
+        outputPerMillionUsd: 7.5,
+        cacheReadPerMillionUsd: 0.375,
+      },
+    },
+  });
+  const pricingBadge = badges.find((badge) => badge.kind === 'pricing');
+  assert.ok(pricingBadge);
+  assert.equal(pricingBadge.label, '$1.50 / $7.50');
+  assert.match(pricingBadge.title ?? '', /1M/);
 });

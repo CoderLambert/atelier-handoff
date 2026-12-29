@@ -1,7 +1,7 @@
 /**
  * @file 为会话选择网关模型、思考开关与推理深度。
  * @implementation 采用双栏服务商+模型卡片弹层展示模型能力（推理、可关思考、识图、PDF、音视频、上下文窗口与静态端点模型来源）及本地使用频次排序；紧凑布局把推理深度并入同一弹层，独立布局保留原下拉，并处理目录降级提示与手动 ID 校验。
- * @updated 2026-12-25T15:05:00+08:00
+ * @updated 2026-12-29T01:13:00-08:00
  */
 import { useUiTranslation, translateError } from '@/i18n';
 import { useId, useMemo, useRef, useState } from 'react';
@@ -195,7 +195,7 @@ export function ModelPicker({
   }
 
   function renderBadgeLabel(badge: ModelCapabilityBadge): string {
-    if (badge.kind === 'context') return badge.label ?? '';
+    if (badge.kind === 'context' || badge.kind === 'pricing') return badge.label ?? '';
     if (badge.kind === 'reasoning') return t('model.capReasoning');
     if (badge.kind === 'thinkingToggle') return t('model.capThinkingToggle');
     if (badge.kind === 'image') return t('model.capVision');
@@ -543,7 +543,12 @@ export function ModelPicker({
                       {badges.map((badge) => (
                         <span
                           key={`${badge.kind}:${badge.label ?? ''}`}
-                          className="rounded border border-border/80 bg-muted/60 px-1.5 py-0 text-2xs text-muted-foreground"
+                          title={badge.title}
+                          className={cn(
+                            'rounded border border-border/80 bg-muted/60 px-1.5 py-0 text-2xs text-muted-foreground',
+                            (badge.kind === 'context' || badge.kind === 'pricing') &&
+                              'tabular-nums',
+                          )}
                         >
                           {renderBadgeLabel(badge)}
                         </span>
