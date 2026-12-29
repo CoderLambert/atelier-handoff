@@ -2,7 +2,7 @@
 /**
  * @file 构建 Linux x64 应用发布包。
  * @implementation 构建桌面与运行时，校验钥匙环和其他原生绑定、迁移、内置 ast-rules 资产、依赖许可证与发行工件完整性。
- * @updated 2026-12-28T13:54:00-08:00
+ * @updated 2026-12-29T23:27:00+08:00
  */
 // Linux x64/glibc only: build the production frontend, then run with tsx.
 // Uses installed runtimes; no dependency installs, root, or git.
@@ -143,6 +143,7 @@ const runtimeRoots = [
   'markdown-it',
   'pdfjs-dist',
   'playwright-core',
+  'tar-stream',
   'vscode-jsonrpc',
   'vscode-languageserver-protocol',
   'xlsx',

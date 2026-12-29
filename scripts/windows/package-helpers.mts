@@ -1,7 +1,7 @@
 /**
  * @file 提供 Windows x64 本地打包、PE64 二进制校验、ICO 图标封装与快捷方式脚本纯逻辑。
  * @implementation 统一处理 Windows 运行时依赖与内置 ast-rules 资产清单筛选、完整性校验、PE32+ x64 头校验、PowerShell 单引号与 UTF-16LE 编码脚本及安装路径解析。
- * @updated 2026-12-28T13:54:00-08:00
+ * @updated 2026-12-29T23:27:00+08:00
  */
 import { createHash } from 'node:crypto';
 import { copyFile, lstat, mkdir, readFile, readdir } from 'node:fs/promises';
@@ -45,6 +45,7 @@ export const WINDOWS_RUNTIME_ROOTS: readonly string[] = [
   'markdown-it',
   'pdfjs-dist',
   'playwright-core',
+  'tar-stream',
   'vscode-jsonrpc',
   'vscode-languageserver-protocol',
   'xlsx',

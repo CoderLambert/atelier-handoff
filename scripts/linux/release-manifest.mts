@@ -1,7 +1,7 @@
 /**
  * @file 定义发行打包阶段对 npm package.json 清单的运行时校验与发行元数据。
  * @implementation 收口清单字段、依赖映射、Node imports 条件目标（字符串或可嵌套的条件对象，如 vfile 6.x 的 #minproc/#minurl）与运行时迁移清单，供 Linux 打包与平台候选包复用；未知字段保留但不参与发行决策。
- * @updated 2026-12-18T07:55:00+08:00
+ * @updated 2026-12-29T23:28:00+08:00
  */
 import { z } from 'zod';
 
@@ -78,4 +78,5 @@ export const RUNTIME_MIGRATIONS = [
   'server/db/migrations/0032-branch-orchestration.sql',
   'server/db/migrations/0033-branch-orchestration-timeline-and-coordinator.sql',
   'server/db/migrations/0034-ast-rule-preferences.sql',
+  'server/db/migrations/0035-git-commit-reviews.sql',
 ] as const;
