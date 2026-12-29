@@ -1,7 +1,6 @@
 {
   "largeFiles": {
     "examples/plugins/api-studio/src/client/components/AuthConfigPanel.tsx": 611,
-    "examples/plugins/api-studio/src/client/components/DesignView.tsx": 697,
     "examples/plugins/api-studio/src/client/components/GraphqlSchemaExplorer.tsx": 712,
     "examples/plugins/api-studio/src/client/components/JsonTreeViewer.tsx": 616,
     "examples/plugins/api-studio/src/client/components/SchemaEditorView.tsx": 655,
@@ -74,7 +73,6 @@
     "examples/plugins/project-memory/src/client/studio/MemoryForm.tsx": 1
   },
   "nonNullAssertions": {
-    "examples/plugins/api-studio/src/client/components/DesignView.tsx": 1,
     "examples/plugins/api-studio/src/client/components/GraphqlSchemaExplorer.tsx": 2,
     "examples/plugins/api-studio/src/client/components/JsonTreeViewer.tsx": 1,
     "examples/plugins/api-studio/src/client/components/MarkdownText.tsx": 1,

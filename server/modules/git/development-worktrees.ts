@@ -1,7 +1,7 @@
 /**
  * @file 绑定开发会话与实际 Git 工作目录。
- * @implementation 协调工作树创建、切换、查询与写租约预留，将路径守卫和回收/恢复流程委托给独立子模块。
- * @updated 2026-12-17T23:16:00+08:00
+ * @implementation 协调工作树查询、租约预留与状态读写，并将创建、路径守卫和回收/恢复流程委托给 worktree/ 子模块。
+ * @updated 2026-12-29T01:40:00-08:00
  */
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
@@ -9,16 +9,14 @@ import { join } from 'node:path';
 import type {
   DevelopmentCreate,
   DevelopmentPreview,
-  GitDevelopmentPreview,
   GitOverview,
   GitSessionWorkspace,
   GitRestoreRequest,
   GitRemoveWorktreeRequest,
   GitRetentionReason,
 } from '#shared/git/git-workbench.js';
-import { emptyDraft, type Project, type Run, type Session } from '#shared/types.js';
+import type { Project, Run, Session } from '#shared/types.js';
 import { AppError, now } from '#shared/errors.js';
-import { fingerprint } from '#server/infra/attachments/files.js';
 import type { RunScope } from '#shared/run/scope.js';
 import type { Store } from '#server/store.js';
 import { fileIdentity, gitError, LocalGit, type GitOpenOptions } from './git-cli.js';
@@ -29,14 +27,12 @@ import {
   type TerminalWorkspaceReservation,
 } from './session-workspace.js';
 export type { TerminalWorkspaceReservation } from './session-workspace.js';
-import { sideChatForWorktree } from './side-chat-worktree.js';
 import { WorktreeSnapshots } from './worktree/snapshots.js';
 import { directoriesOverlap, WorktreeLeaseManager } from './worktree/lease-manager.js';
 import type { WorktreeOperation, WorktreeRecord } from './worktree/repository.js';
 import {
   assertIdleGit,
   checkWorktreeCheckout,
-  buildWorktreeRecord,
   previewWorktreePath,
   needsRestoreBranch,
   openWorktreeRepository,
@@ -45,6 +41,12 @@ import {
   scratchPath,
   worktreePath,
 } from './worktree/guards.js';
+import {
+  completeWorktreeCreate,
+  createDevelopmentWorktree,
+  previewDevelopmentWorktree,
+  type WorktreeCreateContext,
+} from './worktree/create.js';
 import {
   createDetachedTicketWorkspace,
   reclaimWorktree,
@@ -91,6 +93,19 @@ export class DevelopmentWorktrees {
   private path(project: Project, row: WorktreeRecord) {
     return worktreePath(this.managed, project, row);
   }
+  private createContext(): WorktreeCreateContext {
+    return {
+      store: this.store,
+      managed: this.managed,
+      dependencies: this.dependencies,
+      checkout: (project, id, signal, openOptions) =>
+        this.checkout(project, id, signal, openOptions),
+      checkManaged: (path) => this.checkManaged(path),
+      target: (session, scope) => this.target(session, scope),
+      fail: (row, operation, error, reason) => this.fail(row, operation, error, reason),
+      runIdempotentWorktreeOp: (options) => this.runIdempotentWorktreeOp(options),
+    };
+  }
   private lifecycleContext(): WorktreeLifecycleContext {
     return {
       store: this.store,
@@ -105,7 +120,8 @@ export class DevelopmentWorktrees {
       state: (project, row) => this.state(project, row),
       finish: (row, operation) => this.finish(row, operation),
       fail: (row, operation, error, reason) => this.fail(row, operation, error, reason),
-      completeCreate: (project, row, operation) => this.completeCreate(project, row, operation),
+      completeCreate: (project, row, operation) =>
+        completeWorktreeCreate(this.createContext(), project, row, operation),
     };
   }
   private target(session: Session, scope?: RunScope) {
@@ -298,33 +314,6 @@ export class DevelopmentWorktrees {
     };
     return this.exclusive(git, git.root, run, project.id, owner);
   }
-  private async previewFor(
-    project: Project,
-    git: LocalGit,
-    input: DevelopmentPreview,
-  ): Promise<GitDevelopmentPreview> {
-    await git.checkNewBranch(input.branch);
-    const source =
-      input.base.kind === 'head' && input.sourceWorktreeId && input.sourceWorktreeId !== project.id
-        ? (await this.checkout(project, input.sourceWorktreeId)).git
-        : git;
-    if (source.repositoryId !== git.repositoryId)
-      throw gitError('WORKTREE_CHANGED', '来源工作树不属于当前仓库。');
-    const oid = await source.startPoint(input.base);
-    const path = previewWorktreePath(this.managed, project, input);
-    if (input.mode === 'linked') {
-      await this.checkManaged(path);
-      if (await pathExists(path)) throw gitError('DESTINATION_EXISTS', '目标工作树目录已存在。');
-    } else {
-      if (this.dependencies.inUse(path))
-        throw gitError('DIRECTORY_BUSY', '原目录有活动运行、审批或待处理消息。');
-      await assertIdleGit(git);
-      if ((await readGitStatus(git, undefined, false)).files.length)
-        throw gitError('DIRECTORY_DIRTY', '原目录必须没有暂存、未暂存或未跟踪的文件。');
-    }
-    return { path, oid, branch: input.branch };
-  }
-
   createTicketWorkspace(
     project: Project,
     input: Parameters<typeof createDetachedTicketWorkspace>[2],
@@ -334,7 +323,12 @@ export class DevelopmentWorktrees {
   async preview(project: Project, input: DevelopmentPreview) {
     const path = previewWorktreePath(this.managed, project, input);
     this.assertUnlocked(path);
-    return this.previewFor(project, await LocalGit.open(project.path), input);
+    return previewDevelopmentWorktree(
+      this.createContext(),
+      project,
+      await LocalGit.open(project.path),
+      input,
+    );
   }
   private result(prior: WorktreeOperation | undefined, requestHash: string) {
     if (!prior) return undefined;
@@ -345,145 +339,8 @@ export class DevelopmentWorktrees {
       throw gitError('OPERATION_FAILED', '先前的 Git 操作未完成。请检查工作树后重新发起。');
     return prior;
   }
-  private finishCreate(
-    project: Project,
-    row: WorktreeRecord,
-    operation: WorktreeOperation,
-    identity: string,
-    admin: string,
-  ) {
-    if (!operation.sessionId) throw gitError('OPERATION_FAILED', '开发会话记录缺少编号。');
-    const sessionId = operation.sessionId;
-    const attach = operation.requestHash.startsWith('side-chat:');
-    return this.store.transaction(() => {
-      const session: Session = attach
-        ? sideChatForWorktree(this.store, project, sessionId, row.mode)
-        : {
-            id: sessionId,
-            projectId: project.id,
-            title: row.branch,
-            status: 'active',
-            sdkSessionId: null,
-            createdAt: operation.createdAt,
-            updatedAt: now(),
-            draft: { ...emptyDraft(), mode: 'edit', executionPreference: 'project-v1' },
-          };
-      this.records.saveWorktree({
-        ...row,
-        retained: null,
-        directoryIdentity: identity,
-        adminIdentity: admin,
-      });
-      if (!attach && this.store.list('sessions').some(({ id }) => id === sessionId))
-        throw gitError('OPERATION_CONFLICT', '会话编号已被占用。');
-      const result = attach
-        ? this.store.update('sessions', sessionId, {
-            sdkSessionId: null,
-            sdkConfigKey: undefined,
-            sdkCostTotal: undefined,
-            updatedAt: now(),
-          })
-        : this.store.put('sessions', session);
-      if (!attach) this.store.projectSessionRefs.attach(project.id, sessionId, session.createdAt);
-      this.records.bind(sessionId, row.id);
-      this.records.saveOperation({ ...operation, state: 'completed', finishedAt: now() });
-      this.store.event(
-        'session-' + sessionId,
-        sessionId,
-        attach ? 'session.worktree_changed' : 'session.created',
-        {
-          worktreeId: row.id,
-        },
-      );
-      return result;
-    });
-  }
-  private async completeCreate(
-    project: Project,
-    row: WorktreeRecord,
-    operation: WorktreeOperation,
-  ) {
-    const { git, entry, identity, admin } = await checkWorktreeCheckout(
-      row,
-      this.path(project, row),
-      undefined,
-      { bypassCache: true },
-    );
-    if (entry.head !== operation.oid || (await readGitStatus(git, undefined, false)).files.length)
-      throw gitError('WORKTREE_CHANGED', '新检出与预览基线不一致。');
-    return this.finishCreate(project, row, operation, identity, admin);
-  }
-  async create(project: Project, input: DevelopmentCreate, sideChatId?: string) {
-    const requestHash = sideChatId
-      ? 'side-chat:' + fingerprint(JSON.stringify([project.id, sideChatId, input]))
-      : fingerprint(JSON.stringify([project.id, 'create', input]));
-    return this.runIdempotentWorktreeOp({
-      projectId: project.id,
-      requestId: input.requestId,
-      requestHash,
-      onReplay: (replay) => {
-        if (!replay.sessionId) throw gitError('OPERATION_FAILED', '开发会话记录缺少编号。');
-        if (sideChatId)
-          this.target(this.store.get('sessions', sideChatId), {
-            kind: 'workspace',
-            projectId: project.id,
-            worktreeId: replay.worktreeId,
-          });
-        return this.store.get('sessions', replay.sessionId);
-      },
-      prepareTarget: async () => {
-        if (sideChatId) sideChatForWorktree(this.store, project, sideChatId, input.mode);
-        return {
-          git: await LocalGit.open(project.path, undefined, { bypassCache: true }),
-          path: previewWorktreePath(this.managed, project, input),
-        };
-      },
-      execute: async ({ git }) => {
-        const preview = await this.previewFor(project, git, input);
-        if (preview.oid !== input.expectedOid)
-          throw gitError('BASE_CHANGED', '基线已变化，请重新预览后创建。');
-        const row = buildWorktreeRecord(project.id, git.repositoryId, input);
-        const operation: WorktreeOperation = {
-          id: row.id,
-          worktreeId: row.id,
-          requestHash,
-          kind: 'create',
-          state: 'pending',
-          sessionId: sideChatId ?? randomUUID(),
-          branch: row.branch,
-          oid: preview.oid,
-          createdAt: now(),
-          finishedAt: null,
-          scratchIdentity: null,
-          error: null,
-        };
-        if (sideChatId) sideChatForWorktree(this.store, project, sideChatId, input.mode);
-        this.store.transaction(() => {
-          this.records.saveWorktree(row);
-          this.records.saveOperation(operation);
-        });
-        try {
-          if (input.mode === 'linked')
-            await git.run(['worktree', 'add', '-b', input.branch, '--', preview.path, preview.oid]);
-          else {
-            await this.dependencies.closeDirectory(preview.path);
-            await git.run([
-              'switch',
-              '--no-guess',
-              '--no-overwrite-ignore',
-              '-c',
-              input.branch,
-              preview.oid,
-            ]);
-          }
-          return await this.completeCreate(project, row, operation);
-        } catch (error) {
-          // Git may already have created part of the checkout. Keep its files and branch.
-          this.fail(row, operation, error);
-          throw error;
-        }
-      },
-    });
+  create(project: Project, input: DevelopmentCreate, sideChatId?: string) {
+    return createDevelopmentWorktree(this.createContext(), project, input, sideChatId);
   }
   private owned(project: Project, id: string) {
     const row = this.records.byId(id);
