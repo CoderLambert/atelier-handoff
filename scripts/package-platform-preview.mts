@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { spawnSync, execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
+import { readPinnedNodeVersion } from './node-version.mjs';
 import {
   chmod,
   copyFile,
@@ -42,7 +43,7 @@ import {
 const root = fileURLToPath(new URL('../', import.meta.url));
 const linux = join(root, 'dist/linux/atelier');
 const electronVersion = '45.4.1';
-const nodeVersion = '26.13.1';
+const nodeVersion = readPinnedNodeVersion(root);
 const packagerVersion = '20.3.0';
 const sqlitePackage = 'node_modules/better-sqlite3';
 const linuxSqliteBinding = `resources/runtime/${sqlitePackage}/prebuilds/linux-x64.node`;

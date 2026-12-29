@@ -24,6 +24,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
+import { readPinnedNodeVersion } from '../node-version.mjs';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { builtinModules } from 'node:module';
@@ -62,7 +63,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const stageOnly = process.argv[2] === '--stage-only';
 const output = join(root, stageOnly ? 'dist/local-linux' : 'dist/linux');
 const ELECTRON_VERSION = '45.4.1';
-const NODE_VERSION = '26.13.1';
+const NODE_VERSION = readPinnedNodeVersion(root);
 const ORM_VERSION = '0.45.4';
 // npm omits the Apache text; upstream tag 0.45.4 resolves to this commit.
 const ORM_LICENSE = {
@@ -774,25 +775,35 @@ async function packageRelease(work: string): Promise<string[]> {
         `/opt/node-v${NODE_VERSION}-linux-x64/bin/node`,
       ];
   let node: string | undefined;
+  const candidateNotes: string[] = [];
   for (const candidate of candidates) {
-    if (!(await exists(candidate))) continue;
-    const identity = nodeIdentitySchema.safeParse(
-      parseJson(
-        run(candidate, [
-          '-p',
-          'JSON.stringify({version:process.versions.node,arch:process.arch,platform:process.platform,glibc:process.report.getReport().header.glibcVersionRuntime})',
-        ]),
-      ),
-    );
+    if (!(await exists(candidate))) {
+      candidateNotes.push(`${candidate} (missing)`);
+      continue;
+    }
+    const rawIdentity = parseJson(
+      run(candidate, [
+        '-p',
+        'JSON.stringify({version:process.versions.node,arch:process.arch,platform:process.platform,glibc:process.report.getReport().header.glibcVersionRuntime})',
+      ]),
+    ) as { version?: unknown; arch?: unknown; platform?: unknown; glibc?: unknown };
+    const identity = nodeIdentitySchema.safeParse(rawIdentity);
     if (identity.success) {
       node = await realpath(candidate);
       break;
     }
-  }
-  if (!node)
-    throw new Error(
-      `Install Node ${NODE_VERSION} Linux x64/glibc or set ATELIER_BUILD_NODE to its exact binary.`,
+    candidateNotes.push(
+      `${candidate} (got version=${String(rawIdentity.version)}, arch=${String(rawIdentity.arch)}, platform=${String(rawIdentity.platform)}, glibc=${String(rawIdentity.glibc ?? 'none')})`,
     );
+  }
+  if (!node) {
+    const sourceHint = explicitNode
+      ? ' (from ATELIER_BUILD_NODE/ATELIER_NODE_BINARY or .local/desktop-update.json buildNode)'
+      : '';
+    throw new Error(
+      `Install Node ${NODE_VERSION} Linux x64/glibc or set ATELIER_BUILD_NODE to its exact binary. Checked${sourceHint}: ${candidateNotes.join('; ')}.`,
+    );
+  }
   const nodeLicense = process.env.ATELIER_NODE_LICENSE
     ? resolve(process.env.ATELIER_NODE_LICENSE)
     : join(dirname(dirname(node)), 'LICENSE');
