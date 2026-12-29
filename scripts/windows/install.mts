@@ -7,6 +7,7 @@
 import { spawn, spawnSync, type StdioOptions } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
+import { readPinnedNodeVersion } from '../node-version.mjs';
 import {
   access,
   copyFile,
@@ -53,7 +54,7 @@ import {
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const ELECTRON_VERSION = '45.4.1';
-const PREFERRED_NODE_VERSION = '26.13.1';
+const PREFERRED_NODE_VERSION = readPinnedNodeVersion(root);
 const SQLITE_DRIVER_VERSION = '13.2.0';
 const ORM_VERSION = '0.45.4';
 const CLIENT_ASSET_EXTENSIONS = new Set([
