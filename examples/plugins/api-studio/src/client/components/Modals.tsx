@@ -123,17 +123,15 @@ export function StudioModals({
     );
   }
 
-  const close = closeModal;
-
   const renderModalShell = (title: string, children: React.ReactNode, wide = false) => (
     <div
       role="presentation"
       className="as-modal-backdrop"
       onClick={(e) => {
-        if (e.target === e.currentTarget) close();
+        if (e.target === e.currentTarget) closeModal();
       }}
       onKeyDown={(e) => {
-        if (e.key === 'Escape') close();
+        if (e.key === 'Escape') closeModal();
       }}
     >
       <div
@@ -146,7 +144,12 @@ export function StudioModals({
       >
         <div className="as-modal-header">
           <span>{title}</span>
-          <button type="button" className="as-icon-btn" onClick={close} aria-label={t('close')}>
+          <button
+            type="button"
+            className="as-icon-btn"
+            onClick={closeModal}
+            aria-label={t('close')}
+          >
             <X size={13} />
           </button>
         </div>
@@ -155,7 +158,7 @@ export function StudioModals({
     </div>
   );
 
-  const shared = { store, actions, sdk, ui, t, close, renderModalShell };
+  const shared = { store, actions, sdk, ui, t, close: closeModal, renderModalShell };
 
   if (store.activeModal === 'env') return <EnvModal {...shared} />;
   if (store.activeModal === 'import-curl' || store.activeModal === 'import-spec') {
