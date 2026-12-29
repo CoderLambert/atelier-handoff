@@ -2,14 +2,13 @@
  * @file 在独立进程中切换已验收的用户级桌面发行目录。
  * @implementation 等宿主预约退出和释放数据锁，再备份、切换、启动并核对；失败时只做安全回退。
  * 交接后立即把串行锁 owner 改写为 worker，结束时统一释放。
- * @updated 2026-12-08T16:09:00+08:00
+ * @updated 2026-12-29T23:31:00+08:00
  */
 import { execFile } from 'node:child_process';
 import { lstat, readlink, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { z } from 'zod';
-import { acquireDataOwner } from '#server/data-owner.js';
 import {
   statIfPresent,
   candidateSchema,
@@ -21,6 +20,7 @@ import {
 } from './files.mjs';
 import { releaseUpdateLock, writeLockOwner } from './lock.mjs';
 import {
+  acquireLocalDataOwner,
   backupDatabase,
   checkPreserved,
   controlDesktop,
@@ -175,7 +175,7 @@ async function main(job: string) {
     if (priorVersion > candidate.schemaVersion)
       throw new Error('Candidate would downgrade the workspace schema.');
     await state('backing-up');
-    const release = acquireDataOwner(data);
+    const release = acquireLocalDataOwner(data);
     try {
       await backupDatabase(database, backup);
       if ((await readlink(current)) !== previous || (await profileOwner(profile)))

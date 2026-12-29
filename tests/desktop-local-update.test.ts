@@ -1,15 +1,18 @@
 /**
  * @file 验证本机更新的候选、正常退出和 SQLite 快照边界。
  * @implementation 用临时目录和真实 Unix socket 测试繁忙、重试、文件变更及历史校验，不操作日用安装。
- * @updated 2026-11-29T18:30:00+08:00
+ * @updated 2026-12-29T23:31:00+08:00
  */
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { once } from 'node:events';
 import { lstat, mkdir, mkdtemp, readlink, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test, { type TestContext } from 'node:test';
+import { promisify } from 'node:util';
+import { build } from 'esbuild';
 import { bindLocalUpdate } from '../desktop/host/lifecycle/local-update.mjs';
 import { localUpdateSocketName } from '../shared/desktop/local-update.js';
 import {
@@ -24,6 +27,7 @@ import {
   writeState,
 } from '../scripts/linux/local-update/files.mjs';
 import {
+  acquireLocalDataOwner,
   backupDatabase,
   checkPreserved,
   controlDesktop,
@@ -161,4 +165,36 @@ test('backup retains project, session and settings identity and detects a missin
   } finally {
     db.close();
   }
+});
+
+test('apply.mts bundles as standalone ESM without dynamic require errors and holds data owner lock', async (t) => {
+  const root = await fixture(t);
+  const worker = join(root, 'apply.mjs');
+  await build({
+    entryPoints: ['scripts/linux/local-update/apply.mts'],
+    outfile: worker,
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    target: 'node24',
+  });
+  const exec = promisify(execFile);
+  await assert.rejects(
+    exec(process.execPath, [worker]),
+    (error: unknown) =>
+      error instanceof Error &&
+      'stderr' in error &&
+      typeof error.stderr === 'string' &&
+      error.stderr.includes('Missing update receipt directory') &&
+      !error.stderr.includes('Dynamic require'),
+  );
+  const data = join(root, 'data');
+  const release = acquireLocalDataOwner(data);
+  try {
+    assert.throws(() => acquireLocalDataOwner(data), /locked/u);
+  } finally {
+    release();
+  }
+  const reacquired = acquireLocalDataOwner(data);
+  reacquired();
 });

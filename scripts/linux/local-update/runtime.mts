@@ -1,14 +1,16 @@
 /**
- * @file 核对用户级桌面更新的进程状态和数据库备份。
- * @implementation 通过 profile 私有 socket 申请正常退出，以只读连接保存和复核一致性快照。
- * @updated 2026-11-29T18:15:00+08:00
+ * @file 核对用户级桌面更新的进程状态、数据目录排他租约和数据库备份。
+ * @implementation 通过 profile 私有 socket 申请正常退出，以 node:sqlite 持有与服务端兼容的跨进程租约锁，并以只读连接保存和复核一致性快照。
+ * @updated 2026-12-29T23:31:00+08:00
  */
+import { chmodSync, lstatSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { chmod, readFile, readlink, realpath } from 'node:fs/promises';
 import { createConnection } from 'node:net';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { backup, DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
+import { isErrnoException } from '#shared/errors.js';
 import {
   localUpdateReply,
   localUpdateSocketName,
@@ -158,5 +160,88 @@ export function checkPreserved(path: string, saved: string, expectedVersion: num
     }
   } finally {
     db.close();
+  }
+}
+
+function isSqliteBusyError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  if ('errcode' in error && error.errcode === 5) return true;
+  if ('code' in error && error.code === 'SQLITE_BUSY') return true;
+  return false;
+}
+
+/**
+ * Standalone node:sqlite counterpart to server/data-owner.ts so the bundled
+ * apply.mjs worker never pulls in native CJS addons like better-sqlite3.
+ * POSIX advisory locks on .atelier-owner.sqlite are mutually exclusive with
+ * the server's better-sqlite3 lease across processes.
+ */
+export function acquireLocalDataOwner(data: string): () => void {
+  const legacy = join(data, 'server.lock');
+  const lease = join(data, '.atelier-owner.sqlite');
+  const uid = process.getuid?.();
+  const safeFile = (path: string) => {
+    try {
+      const info = lstatSync(path);
+      if (!info.isFile() || (uid !== undefined && info.uid !== uid))
+        throw new Error('Data owner lock file must be a regular file owned by the current user.');
+      return true;
+    } catch (error) {
+      if ((isErrnoException(error) ? error.code : undefined) !== 'ENOENT') throw error;
+      return false;
+    }
+  };
+  let db: DatabaseSync | undefined;
+  if (!isAbsolute(data)) throw new Error('Data directory must be an absolute path.');
+  mkdirSync(data, { recursive: true, mode: 0o700 });
+  const info = lstatSync(data);
+  if (!info.isDirectory() || (uid !== undefined && info.uid !== uid))
+    throw new Error('Data directory must be owned by the current user.');
+  if (process.platform !== 'win32' && (info.mode & 0o077) !== 0) chmodSync(data, 0o700);
+  safeFile(lease);
+  try {
+    const owner = new DatabaseSync(lease);
+    db = owner;
+    owner.exec('PRAGMA busy_timeout = 0; BEGIN IMMEDIATE');
+  } catch (error) {
+    db?.close();
+    if (isSqliteBusyError(error))
+      throw new Error('Workspace data is currently locked by another runtime.', { cause: error });
+    throw error;
+  }
+  try {
+    if (safeFile(legacy)) {
+      const text = readFileSync(legacy, 'utf8');
+      const pid = Number(text);
+      if (!/^[1-9]\d{0,9}$/.test(text) || pid > 0x7fffffff)
+        throw new Error('Invalid legacy workspace lock file format.');
+      try {
+        process.kill(pid, 0);
+        throw new Error('Workspace data is currently locked by another runtime.');
+      } catch (error) {
+        if ((isErrnoException(error) ? error.code : undefined) !== 'ESRCH') throw error;
+      }
+      unlinkSync(legacy);
+    }
+    try {
+      writeFileSync(legacy, String(process.pid), { flag: 'wx', mode: 0o600 });
+    } catch (error) {
+      if ((isErrnoException(error) ? error.code : undefined) === 'EEXIST')
+        throw new Error('Workspace data is currently locked by another runtime.', { cause: error });
+      throw error;
+    }
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      try {
+        unlinkSync(legacy);
+      } finally {
+        db?.close();
+      }
+    };
+  } catch (error) {
+    db?.close();
+    throw error;
   }
 }
