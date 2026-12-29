@@ -142,10 +142,12 @@ interface FocusZoneElementLike {
   readonly closest?: (selector: string) => unknown;
 }
 
-const EDITOR_OR_TERMINAL_SELECTOR = '.monaco-editor, .xterm, [data-shortcuts-editor-or-terminal]';
+const EDITOR_OR_TERMINAL_SELECTOR =
+  '.monaco-editor, .xterm, [data-shortcuts-editor-or-terminal], iframe, webview';
 const INTERACTIVE_CONTROL_SELECTOR =
   'button, a[href], summary, [role="tab"], [role="radio"], [role="checkbox"], [role="switch"], [role="menuitem"], [role="option"]';
-const EDITABLE_ANCESTOR_SELECTOR = 'input, textarea, select, [contenteditable="true"]';
+const EDITABLE_ANCESTOR_SELECTOR =
+  'input, textarea, select, [contenteditable="true"], [contenteditable=""], [contenteditable="plaintext-only"], [role="combobox"], [role="slider"], [role="textbox"], [role="searchbox"], [role="spinbutton"]';
 
 export function resolveShortcutFocusZone(
   target: EventTarget | FocusZoneElementLike | null | undefined,
@@ -178,7 +180,7 @@ export function canTriggerSingleKeyLeader(
     | 'altGraph'
     | 'repeat'
     | 'defaultPrevented'
-  >,
+  > & { readonly shiftKey?: boolean },
   target: EventTarget | FocusZoneElementLike | null | undefined,
   preferences: { readonly enabled: boolean; readonly singleKeyLeaderEnabled?: boolean },
 ): SingleKeyLeaderKey | undefined {
@@ -198,13 +200,14 @@ export function canTriggerSingleKeyLeader(
   const zone = resolveShortcutFocusZone(target);
   if (zone === 'editor-or-terminal' || zone === 'input') return undefined;
 
+  if (event.key === '/') return '/';
+  if (event.shiftKey) return undefined;
   if (event.key === ' ') {
     return zone === 'workspace' ? ' ' : undefined;
   }
   const lower = event.key.toLowerCase();
   if (lower === 'g') return 'g';
   if (lower === 'i') return 'i';
-  if (event.key === '/') return '/';
   return undefined;
 }
 

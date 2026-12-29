@@ -1,7 +1,7 @@
 /**
  * @file 验证快捷键匹配、继承规则和独立设置的持久化。
  * @implementation 使用平台键盘事件、真实 HTTP 和临时 SQLite，验证快捷偏好、请求保护、精确路由匹配及重启和损坏恢复。
- * @updated 2026-12-29T05:55:00-08:00
+ * @updated 2026-12-29T08:42:00-06:00
  */
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -583,4 +583,51 @@ test('singleKeyLeaderEnabled defaults to true for legacy payloads and persists e
     navigation: {},
   });
   assert.equal(disabledLeader.singleKeyLeaderEnabled, false);
+});
+
+test('singleKeyLeaderEnabled false persists via HTTP PATCH across restart and rejects partial PATCH', async () => {
+  const data = await mkdtemp(join(tmpdir(), 'atelier-leader-persist-'));
+  let app = await createApp({ root, data });
+  async function connect() {
+    await new Promise<void>((resolve) => app.server.listen(0, '127.0.0.1', resolve));
+    const address = app.server.address();
+    assert.ok(address && typeof address === 'object');
+    const origin = `http://127.0.0.1:${address.port}`;
+    const { csrfToken } = z
+      .object({ csrfToken: z.string() })
+      .parse(await fetch(origin + '/api/bootstrap').then((response) => response.json()));
+    return async (method = 'GET', body?: unknown, expected = 200) => {
+      const response = await fetch(origin + endpoint, {
+        method,
+        headers: { 'content-type': 'application/json', 'x-atelier-token': csrfToken },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+      const value: unknown = await response.json();
+      assert.equal(response.status, expected, JSON.stringify(value));
+      return value;
+    };
+  }
+  try {
+    let request = await connect();
+    const patched = (await request('PATCH', {
+      version: 1,
+      enabled: true,
+      singleKeyLeaderEnabled: false,
+      bindings: {},
+      navigation: {},
+    })) as ShortcutPreferences;
+    assert.equal(patched.singleKeyLeaderEnabled, false);
+
+    // Partial PATCH without required full-document fields must be rejected
+    await request('PATCH', { singleKeyLeaderEnabled: true }, 400);
+
+    await app.close();
+    app = await createApp({ root, data });
+    request = await connect();
+    const loaded = (await request()) as ShortcutPreferences;
+    assert.equal(loaded.singleKeyLeaderEnabled, false);
+  } finally {
+    await app.close();
+    await rm(data, { recursive: true, force: true });
+  }
 });

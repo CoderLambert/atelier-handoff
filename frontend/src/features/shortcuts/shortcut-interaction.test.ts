@@ -182,7 +182,13 @@ test('resolveShortcutFocusZone classifies workspace, interactive-control, input,
     resolveShortcutFocusZone({
       tagName: 'BUTTON',
       isContentEditable: false,
-      closest: (selector) => (selector.includes('button') ? {} : null),
+      closest: (selector) =>
+        selector
+          .split(',')
+          .map((s) => s.trim())
+          .includes('button')
+          ? {}
+          : null,
     }),
     'interactive-control',
   );
@@ -202,6 +208,34 @@ test('resolveShortcutFocusZone classifies workspace, interactive-control, input,
     }),
     'editor-or-terminal',
   );
+  for (const token of ['iframe', 'webview']) {
+    assert.equal(
+      resolveShortcutFocusZone({
+        tagName: token.toUpperCase(),
+        isContentEditable: false,
+        closest: (selector) => (selector.includes(token) ? {} : null),
+      }),
+      'editor-or-terminal',
+    );
+  }
+  for (const token of [
+    '[role="combobox"]',
+    '[role="slider"]',
+    '[role="textbox"]',
+    '[role="searchbox"]',
+    '[role="spinbutton"]',
+    '[contenteditable=""]',
+    '[contenteditable="plaintext-only"]',
+  ]) {
+    assert.equal(
+      resolveShortcutFocusZone({
+        tagName: 'DIV',
+        isContentEditable: false,
+        closest: (selector) => (selector.includes(token) ? {} : null),
+      }),
+      'input',
+    );
+  }
 });
 
 test('canTriggerSingleKeyLeader enforces focus zone, modifiers, IME, and preference toggle', async () => {
@@ -210,7 +244,13 @@ test('canTriggerSingleKeyLeader enforces focus zone, modifiers, IME, and prefere
   const buttonTarget = {
     tagName: 'BUTTON',
     isContentEditable: false,
-    closest: (selector: string) => (selector.includes('button') ? {} : null),
+    closest: (selector: string) =>
+      selector
+        .split(',')
+        .map((s) => s.trim())
+        .includes('button')
+        ? {}
+        : null,
   };
   const inputTarget = {
     tagName: 'TEXTAREA',
@@ -284,6 +324,37 @@ test('canTriggerSingleKeyLeader enforces focus zone, modifiers, IME, and prefere
       singleKeyLeaderEnabled: undefined,
     }),
     ' ',
+  );
+  assert.equal(
+    canTriggerSingleKeyLeader({ ...baseEvent, shiftKey: true }, workspaceTarget, {
+      enabled: true,
+      singleKeyLeaderEnabled: true,
+    }),
+    undefined,
+  );
+  assert.equal(
+    canTriggerSingleKeyLeader(
+      { ...baseEvent, key: 'G', keyCode: 71, shiftKey: true },
+      workspaceTarget,
+      { enabled: true, singleKeyLeaderEnabled: true },
+    ),
+    undefined,
+  );
+  assert.equal(
+    canTriggerSingleKeyLeader(
+      { ...baseEvent, key: 'I', keyCode: 73, shiftKey: true },
+      workspaceTarget,
+      { enabled: true, singleKeyLeaderEnabled: true },
+    ),
+    undefined,
+  );
+  assert.equal(
+    canTriggerSingleKeyLeader(
+      { ...baseEvent, key: '/', keyCode: 191, shiftKey: true },
+      workspaceTarget,
+      { enabled: true, singleKeyLeaderEnabled: true },
+    ),
+    '/',
   );
   assert.equal(
     canTriggerSingleKeyLeader({ ...baseEvent, ctrlKey: true }, workspaceTarget, {

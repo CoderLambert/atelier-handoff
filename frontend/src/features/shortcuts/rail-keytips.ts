@@ -73,11 +73,17 @@ export interface RailKeyTipMap {
   readonly ordered: readonly ResolvedRailKeyTip[];
 }
 
-export function normalizeRailQuickKey(value: string | undefined): string | undefined {
+export function normalizeRailQuickKey(
+  value: string | undefined,
+  allowFooterKeys = false,
+): string | undefined {
   if (!value) return undefined;
   const trimmed = value.trim().toLowerCase();
   if (SINGLE_ALNUM_PATTERN.test(trimmed)) return trimmed;
-  if (trimmed === RAIL_KEYTIP_FOOTER_KEYS.search || trimmed === RAIL_KEYTIP_FOOTER_KEYS.settings) {
+  if (
+    allowFooterKeys &&
+    (trimmed === RAIL_KEYTIP_FOOTER_KEYS.search || trimmed === RAIL_KEYTIP_FOOTER_KEYS.settings)
+  ) {
     return trimmed;
   }
   return undefined;
@@ -94,11 +100,17 @@ function allocateFallbackKey(usedKeys: Set<string>): string | null {
 
 export function resolveRailKeyTips(entries: readonly RailKeyTipEntry[]): RailKeyTipMap {
   const usedKeys = new Set<string>();
+  const seenIds = new Set<string>();
   const resolvedById = new Map<string, ResolvedRailKeyTip>();
   const resolvedByKey = new Map<string, ResolvedRailKeyTip>();
   const ordered: ResolvedRailKeyTip[] = [];
 
-  const enabledEntries = entries.filter((entry) => !entry.disabled);
+  const uniqueEnabledEntries: RailKeyTipEntry[] = [];
+  for (const entry of entries) {
+    if (seenIds.has(entry.id)) continue;
+    seenIds.add(entry.id);
+    if (!entry.disabled) uniqueEnabledEntries.push(entry);
+  }
 
   const register = (entry: RailKeyTipEntry, key: string | null) => {
     const resolved: ResolvedRailKeyTip = {
@@ -117,13 +129,13 @@ export function resolveRailKeyTips(entries: readonly RailKeyTipEntry[]): RailKey
   };
 
   // Pass 1: Builtin entries and fixed footer entries lock their valid quickKey first.
-  const passOneEntries = enabledEntries.filter(
+  const passOneEntries = uniqueEnabledEntries.filter(
     (entry) => entry.source === 'builtin' || entry.source === 'footer',
   );
   const deferredPassOne: RailKeyTipEntry[] = [];
 
   for (const entry of passOneEntries) {
-    const normalized = normalizeRailQuickKey(entry.quickKey);
+    const normalized = normalizeRailQuickKey(entry.quickKey, entry.source === 'footer');
     if (normalized && !usedKeys.has(normalized)) {
       register(entry, normalized);
     } else {
@@ -136,9 +148,9 @@ export function resolveRailKeyTips(entries: readonly RailKeyTipEntry[]): RailKey
   }
 
   // Pass 2: External plugins adopt valid non-conflicting quickKey or fall back to pool.
-  const externalEntries = enabledEntries.filter((entry) => entry.source === 'external');
+  const externalEntries = uniqueEnabledEntries.filter((entry) => entry.source === 'external');
   for (const entry of externalEntries) {
-    const normalized = normalizeRailQuickKey(entry.quickKey);
+    const normalized = normalizeRailQuickKey(entry.quickKey, false);
     if (normalized && !usedKeys.has(normalized)) {
       register(entry, normalized);
       continue;

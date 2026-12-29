@@ -67,8 +67,10 @@ test('allocates unique fallback keys when multiple external plugins collide or o
 test('normalizes valid single characters and rejects multi-char or unsupported symbols', () => {
   assert.equal(normalizeRailQuickKey('A'), 'a');
   assert.equal(normalizeRailQuickKey(' 7 '), '7');
-  assert.equal(normalizeRailQuickKey('/'), '/');
-  assert.equal(normalizeRailQuickKey(','), ',');
+  assert.equal(normalizeRailQuickKey('/'), undefined);
+  assert.equal(normalizeRailQuickKey(','), undefined);
+  assert.equal(normalizeRailQuickKey('/', true), '/');
+  assert.equal(normalizeRailQuickKey(',', true), ',');
   assert.equal(normalizeRailQuickKey('ab'), undefined);
   assert.equal(normalizeRailQuickKey(''), undefined);
   assert.equal(normalizeRailQuickKey('!'), undefined);
@@ -140,4 +142,23 @@ test('exhausting all 36 alphanumeric keys degrades gracefully with key: null and
   assert.equal(new Set(nonNullKeys).size, 36);
   assert.equal(nullEntries.length, 4);
   assert.equal(getRailKeyTipById(map, 'ext.heavy-39')?.key, null);
+});
+
+test('reserves / and , strictly for footer source and ignores duplicate entry ids', () => {
+  const map = resolveRailKeyTips([
+    { id: 'ext.slash', label: 'Slash', source: 'external', quickKey: '/' },
+    { id: 'ext.comma', label: 'Comma', source: 'external', quickKey: ',' },
+    { id: 'atelier.dup', label: 'First Dup', source: 'builtin', quickKey: 'd' },
+    { id: 'atelier.dup', label: 'Second Dup', source: 'builtin', quickKey: 'z' },
+    { id: 'footer.search', label: 'Search', source: 'footer', quickKey: '/' },
+    { id: 'footer.settings', label: 'Settings', source: 'footer', quickKey: ',' },
+  ]);
+
+  assert.equal(getRailKeyTipById(map, 'ext.slash')?.key, '3');
+  assert.equal(getRailKeyTipById(map, 'ext.comma')?.key, '4');
+  assert.equal(getRailKeyTipById(map, 'footer.search')?.key, '/');
+  assert.equal(getRailKeyTipById(map, 'footer.settings')?.key, ',');
+  assert.equal(getRailKeyTipById(map, 'atelier.dup')?.key, 'd');
+  assert.equal(getRailKeyTipByKey(map, 'z'), undefined);
+  assert.equal(map.ordered.length, 5);
 });

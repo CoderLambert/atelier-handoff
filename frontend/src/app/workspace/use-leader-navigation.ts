@@ -62,13 +62,25 @@ export function useLeaderNavigation({
   const inChatWorkspace =
     pathname !== '/tickets' && !pathname.startsWith('/plugins/') && activeView === 'chat';
   const pendingRightPanelRef = useRef<string | null>(null);
+  const pendingRightPanelOriginPathRef = useRef<string | null>(null);
 
   useEffect(() => {
     const pendingPanel = pendingRightPanelRef.current;
-    if (!pendingPanel || !inChatWorkspace) return;
-    pendingRightPanelRef.current = null;
-    onToggleRightPanel(pendingPanel, 'open');
-  }, [inChatWorkspace, onToggleRightPanel]);
+    if (!pendingPanel) return;
+    if (inChatWorkspace) {
+      pendingRightPanelRef.current = null;
+      pendingRightPanelOriginPathRef.current = null;
+      onToggleRightPanel(pendingPanel, 'open');
+      return;
+    }
+    if (
+      pendingRightPanelOriginPathRef.current !== null &&
+      pathname !== pendingRightPanelOriginPathRef.current
+    ) {
+      pendingRightPanelRef.current = null;
+      pendingRightPanelOriginPathRef.current = null;
+    }
+  }, [inChatWorkspace, onToggleRightPanel, pathname]);
 
   const railKeyTips = useMemo(() => {
     const allEntries = [...railGroups.workspace, ...railGroups.tools, ...railGroups.manage];
@@ -124,6 +136,7 @@ export function useLeaderNavigation({
             run: () => {
               if (!inChatWorkspace) {
                 pendingRightPanelRef.current = panelId;
+                pendingRightPanelOriginPathRef.current = pathname;
                 dispatchWorkspaceCommand('view.chat');
                 return;
               }
@@ -187,6 +200,7 @@ export function useLeaderNavigation({
     onSelectPluginView,
     onSelectView,
     onToggleRightPanel,
+    pathname,
     railGroups,
     sc,
   ]);
@@ -196,7 +210,7 @@ export function useLeaderNavigation({
     const pick = (key: string, id: string): WhichKeyItem | null => {
       const cmd = byId.get(id);
       if (!cmd) return null;
-      return { key, label: cmd.label, disabled: !cmd.available, onSelect: cmd.run };
+      return { id, key, label: cmd.label, disabled: !cmd.available, onSelect: cmd.run };
     };
 
     const windowActions = [
@@ -208,10 +222,15 @@ export function useLeaderNavigation({
 
     const sessionActions: WhichKeyItem[] = [
       pick('s', 'sessions.switch'),
-      { key: 'n', label: sc('whichKeyNewSession'), onSelect: onNewSession },
+      { id: 'sessions.new', key: 'n', label: sc('whichKeyNewSession'), onSelect: onNewSession },
       pick('j', 'sessions.next'),
       pick('k', 'sessions.previous'),
-      { key: '/', label: sc('whichKeyGlobalSearch'), onSelect: onOpenSearch },
+      {
+        id: 'sessions.search',
+        key: '/',
+        label: sc('whichKeyGlobalSearch'),
+        onSelect: onOpenSearch,
+      },
     ].filter((item): item is WhichKeyItem => item !== null);
 
     return { leaderWindowActions: windowActions, leaderSessionActions: sessionActions };

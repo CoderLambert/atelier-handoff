@@ -250,8 +250,11 @@
 }
 
 html[data-leader-mode='root'] .activity-rail-btn:not(:disabled) .activity-rail-keytip {
-  opacity: 0.45;
+  opacity: 1;
   transform: scale(1);
+  background: var(--ui-muted);
+  border-color: var(--ui-border);
+  color: var(--ui-muted-foreground);
 }
 
 html[data-leader-mode='go'] .activity-rail-btn:not(:disabled) .activity-rail-keytip {
