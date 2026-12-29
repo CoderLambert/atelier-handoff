@@ -1,9 +1,9 @@
-import type { ReactNode } from 'react';
 /**
  * @file 渲染模型选择器中的单个三列对齐模型行。
  * @implementation 采用「模型名与极简能力图标 / 输入输出单价 / 上下文窗口」三列等宽栅格，选中态使用 bg-selected 与左侧主色细条，避免多行徽章折行噪音。
- * @updated 2026-12-29T01:46:00-08:00
+ * @updated 2026-12-29T01:48:00-08:00
  */
+import type { ReactNode } from 'react';
 import { AudioLines, FileText, Image, Sparkles } from 'lucide-react';
 import { cn } from '@components/ui/utils';
 import {
