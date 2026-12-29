@@ -1,7 +1,7 @@
 /**
  * @file 验证项目扩展和 MCP 的隔离及运行行为。
  * @implementation 使用临时项目与测试服务验证扩展版本、公开命令预览、MCP 工具授权和会话隔离。
- * @updated 2026-11-26T15:53:01+08:00
+ * @updated 2026-12-29T03:37:00-08:00
  */
 import assert from 'node:assert/strict';
 import { seedLegacySkill } from './fixtures/legacy-skill.js';
@@ -86,7 +86,10 @@ test('project extensions resolve isolated, versioned commands and skills through
     assert.match(started[0]!.prompt, /Use a checklist/);
     assert.equal(run.prompt, '/brief src/');
     assert.equal(run.extensions.length, 2);
-    assert.deepEqual(started[0]!.skills, []);
+    assert.deepEqual(
+      started[0]!.skills.filter((item) => item.source !== 'builtin'),
+      [],
+    );
     const saved = (await api(`/api/sessions/${session.id}`)).session.draft;
     assert.equal(saved.text, '');
     assert.deepEqual(saved.extensionSelections, [{ id: skill.id, version: skill.version }]);
@@ -179,7 +182,13 @@ test('project extensions resolve isolated, versioned commands and skills through
       enabled.item.version,
     );
     assert.equal(started[2]!.skills.find((item) => item.id === skill.id)?.text, 'Use a checklist.');
-    assert.deepEqual(started[2]!.skills.map((item) => item.name).sort(), ['design', 'review']);
+    assert.deepEqual(
+      started[2]!.skills
+        .filter((item) => item.source !== 'builtin')
+        .map((item) => item.name)
+        .sort(),
+      ['design', 'review'],
+    );
     assert.doesNotMatch(started[2]!.prompt, /Use a checklist/);
 
     const legacy = seedLegacySkill(app.store, project.id, {
