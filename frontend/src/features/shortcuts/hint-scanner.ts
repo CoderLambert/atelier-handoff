@@ -1,7 +1,7 @@
 /**
  * @file 提供智能实时 Hint 模式（f / Space f）的 DOM 语义扫描、权重排序与无前缀冲突分配器。
  * @implementation 按设计文档第 9 节实现严格互斥的单/双键池、主工作区/顶栏高权与侧栏/树低权分级、黑盒隔离与前缀过滤，绝不触发全局 getComputedStyle(cursor)。
- * @updated 2026-12-29T09:07:00-08:00
+ * @updated 2026-12-29T09:40:00-08:00
  */
 
 export const SINGLE_KEY_PRIORITY = [
@@ -257,18 +257,23 @@ export function clipRectToBounds(
 
 const CLIPPING_OVERFLOW_VALUES = new Set(['auto', 'scroll', 'hidden', 'clip']);
 
+const FIXED_CONTAIN_RE = /\b(paint|layout|strict|content)\b/;
+const FIXED_WILL_CHANGE_RE = /\b(transform|filter|perspective|backdrop-filter)\b/;
+
 export function isContainingBlockForFixed(style: {
   readonly transform?: string;
   readonly filter?: string;
+  readonly backdropFilter?: string;
   readonly perspective?: string;
   readonly contain?: string;
+  readonly willChange?: string;
 }): boolean {
   if (style.transform && style.transform !== 'none') return true;
   if (style.filter && style.filter !== 'none') return true;
+  if (style.backdropFilter && style.backdropFilter !== 'none') return true;
   if (style.perspective && style.perspective !== 'none') return true;
-  if (style.contain && (style.contain.includes('paint') || style.contain.includes('layout'))) {
-    return true;
-  }
+  if (style.contain && FIXED_CONTAIN_RE.test(style.contain)) return true;
+  if (style.willChange && FIXED_WILL_CHANGE_RE.test(style.willChange)) return true;
   return false;
 }
 
@@ -289,8 +294,10 @@ export interface AncestorClipNode {
     readonly overflowY?: string;
     readonly transform?: string;
     readonly filter?: string;
+    readonly backdropFilter?: string;
     readonly perspective?: string;
     readonly contain?: string;
+    readonly willChange?: string;
   };
 }
 

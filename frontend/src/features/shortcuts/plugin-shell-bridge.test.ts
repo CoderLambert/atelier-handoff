@@ -1,7 +1,7 @@
 /**
  * @file 校验插件沙箱 iframe 快捷键与 Hint 协调注册表的注册、同步、可见性发现与清理语义。
  * @implementation 使用纯模拟 iframe 对象验证偏好记忆与广播、可见目标优先打开、关闭所有 Hint、事件订阅/退订及注销后无泄漏。
- * @updated 2026-12-29T08:55:00-08:00
+ * @updated 2026-12-29T09:40:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -196,5 +196,35 @@ test('tryOpenVisiblePluginHint prioritizes preferredIframe when multiple visible
 
   unreg1();
   unreg2();
+  resetPluginShellBridgeForTests();
+});
+
+test('tryOpenVisiblePluginHint does not hijack focus when origin is a non-plugin host element', () => {
+  resetPluginShellBridgeForTests();
+  const pluginFrame = makeFakeIframe({ connected: true, width: 640, height: 480 });
+  const hostButton = { tagName: 'BUTTON' } as unknown as Element;
+  const bodyEl = { tagName: 'BODY' } as unknown as Element;
+  let openCount = 0;
+
+  const unreg = registerActivePluginShellTarget({
+    iframe: pluginFrame.iframe,
+    openHint: () => {
+      openCount += 1;
+    },
+    closeHint: () => {},
+    syncPreferences: () => {},
+  });
+
+  // Specific host element -> must return false so host Hint runs instead.
+  assert.equal(tryOpenVisiblePluginHint(hostButton), false);
+  assert.equal(openCount, 0);
+  assert.equal(pluginFrame.getFocusCalls(), 0);
+
+  // Document body / null -> falls back to visible plugin iframe.
+  assert.equal(tryOpenVisiblePluginHint(bodyEl), true);
+  assert.equal(openCount, 1);
+  assert.equal(pluginFrame.getFocusCalls(), 1);
+
+  unreg();
   resetPluginShellBridgeForTests();
 });

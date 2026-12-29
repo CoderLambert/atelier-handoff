@@ -1,7 +1,7 @@
 /**
  * @file 协调宿主 ShortcutHost 与外部插件沙箱 iframe 的快捷键及 Hint 跨边界桥接注册表。
  * @implementation 无 React 依赖的轻量级注册表，负责可见插件 iframe 发现、hint.open/hint.close 调度、shortcut.trigger 转发与偏好同步记忆。
- * @updated 2026-12-29T08:55:00-08:00
+ * @updated 2026-12-29T09:40:00-08:00
  */
 import type { ShellRuntimePreferences, ShellRuntimeShortcutAction } from '@shared/plugins';
 
@@ -72,13 +72,16 @@ function activateTargetHint(target: PluginShellTarget): boolean {
   return true;
 }
 
-export function tryOpenVisiblePluginHint(preferredIframe?: Element | null): boolean {
-  if (preferredIframe) {
+export function tryOpenVisiblePluginHint(preferredTarget?: Element | null): boolean {
+  const tagName = preferredTarget?.tagName?.toUpperCase();
+  const hasSpecificOrigin = Boolean(preferredTarget && tagName !== 'BODY' && tagName !== 'HTML');
+  if (hasSpecificOrigin) {
     for (const target of targets) {
-      if (target.iframe === preferredIframe && activateTargetHint(target)) {
-        return true;
+      if (target.iframe === preferredTarget) {
+        return activateTargetHint(target);
       }
     }
+    return false;
   }
   for (const target of targets) {
     if (activateTargetHint(target)) return true;

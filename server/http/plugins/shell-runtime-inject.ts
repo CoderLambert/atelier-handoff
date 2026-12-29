@@ -1,7 +1,7 @@
 /**
  * @file 为外部插件沙箱入口 HTML 注入零侵入的通用 Plugin Shell Runtime 脚本。
  * @implementation 仅在 /plugin-assets 返回插件 manifest.uiEntry 对应的 HTML 时于 </body> 前注入自包含 IIFE：通过独立 MessageChannel 透传 Space/g/i/斜杠/Alt+Shift+G 给宿主，并在 Shadow DOM 内提供与宿主同源算法一致的 f / Space f 实时 Hint 模式。
- * @updated 2026-12-29T09:12:00-08:00
+ * @updated 2026-12-29T09:40:00-08:00
  */
 import { ATELIER_SHELL_RUNTIME_INIT_TYPE } from '#shared/plugins/shell-runtime-protocol.js';
 
@@ -13,7 +13,7 @@ window.__ATELIER_SHELL_RUNTIME__=true;
 var INIT_TYPE=${JSON.stringify(ATELIER_SHELL_RUNTIME_INIT_TYPE)};
 var port=null;
 var prefs={enabled:true,singleKeyLeaderEnabled:true};
-var themeVars={};
+var themeVars={},appliedThemeKeys=[];
 var labels={hudTitle:'Hint',hudPlaceholder:'Type key…',hudNoMatch:'No match'};
 var hintActive=false,hintTargets=[],hintPrefix='',hintNoMatch=false,dismissTimer=0;
 var shadowHost=null,shadowRoot=null,styleEl=null,layerEl=null,hudEl=null;
@@ -43,18 +43,20 @@ function isDialogOpen(){
 }
 function isIme(e){return Boolean(e.isComposing||e.keyCode===229||e.key==='Process'||e.key==='Dead');}
 function isContainingBlock(st){
-  var c=st.contain||'';
-  return (st.transform&&st.transform!=='none')||(st.filter&&st.filter!=='none')||(st.perspective&&st.perspective!=='none')||c.indexOf('paint')>=0||c.indexOf('layout')>=0;
+  var c=st.contain||'',wc=st.willChange||'';
+  return (st.transform&&st.transform!=='none')||(st.filter&&st.filter!=='none')||(st.backdropFilter&&st.backdropFilter!=='none')||(st.perspective&&st.perspective!=='none')||/\b(paint|layout|strict|content)\b/.test(c)||/\b(transform|filter|perspective|backdrop-filter)\b/.test(wc);
 }
 function isDisabledOrHidden(el){
-  if(el.hasAttribute('disabled')||el.getAttribute('aria-disabled')==='true')return true;
+  if(el.hidden||el.hasAttribute('disabled')||el.getAttribute('aria-disabled')==='true')return true;
   if(el.closest('[aria-hidden="true"],[inert]'))return true;
   var fs=el.closest('fieldset[disabled]');
   if(fs){var leg=fs.querySelector(':scope > legend');if(!leg||!leg.contains(el))return true;}
-  var cur=el;
+  var selfSt=window.getComputedStyle(el);
+  if(selfSt.display==='none'||selfSt.visibility==='hidden'||selfSt.opacity==='0'||selfSt.pointerEvents==='none')return true;
+  var cur=el.parentElement;
   while(cur&&cur!==document.documentElement){
     var st=window.getComputedStyle(cur);
-    if(st.display==='none'||st.visibility==='hidden'||st.opacity==='0')return true;
+    if(st.display==='none'||st.opacity==='0')return true;
     cur=cur.parentElement;
   }
   return false;
@@ -101,18 +103,25 @@ function scoreEl(el){
 }
 function scanTargets(){
   var nodes=document.querySelectorAll(SELECTOR);
-  var cands=[];
+  var cands=[],seenRects={};
   for(var i=0;i<nodes.length;i++){
     var el=nodes[i];
     if(!(el instanceof HTMLElement)||el===shadowHost)continue;
     if(isDisabledOrHidden(el))continue;
     var rect=clippedRect(el);
     if(!rect)continue;
+    var rk=Math.round(rect.top/4)+':'+Math.round(rect.left/4)+':'+Math.round(rect.width/8)+':'+Math.round(rect.height/8);
+    if(seenRects[rk])continue;
+    seenRects[rk]=true;
     cands.push({el:el,rect:rect,weight:scoreEl(el),idx:i});
   }
   var high=[],low=[];
   for(var j=0;j<cands.length;j++){if(cands[j].weight>=40)high.push(cands[j]);else low.push(cands[j]);}
-  high.sort(function(a,b){return b.weight-a.weight||a.idx-b.idx;});
+  high.sort(function(a,b){
+    if(b.weight!==a.weight)return b.weight-a.weight;
+    if(Math.abs(a.rect.top-b.rect.top)>6)return a.rect.top-b.rect.top;
+    return a.rect.left-b.rect.left;
+  });
   var out=[],sIdx=0,tIdx=0;
   for(var h=0;h<high.length;h++){
     var lbl=sIdx<SINGLE_KEYS.length?SINGLE_KEYS[sIdx++]:(tIdx<TWO_POOL.length?TWO_POOL[tIdx++]:'');
@@ -152,13 +161,18 @@ function ensureShadow(){
 }
 function applyThemeStyle(){
   if(!shadowHost)return;
-  var keys=Object.keys(themeVars);
+  for(var r=0;r<appliedThemeKeys.length;r++){
+    if(!(appliedThemeKeys[r] in themeVars)){shadowHost.style.removeProperty(appliedThemeKeys[r]);}
+  }
+  var nextKeys=[],keys=Object.keys(themeVars);
   for(var i=0;i<keys.length;i++){
     var k=keys[i];
     if(k.indexOf('--')===0&&typeof themeVars[k]==='string'){
       shadowHost.style.setProperty(k,themeVars[k]);
+      nextKeys.push(k);
     }
   }
+  appliedThemeKeys=nextKeys;
 }
 function renderHint(){
   if(!hintActive){if(shadowHost&&shadowHost.isConnected)shadowHost.remove();return;}
@@ -204,12 +218,13 @@ function openHint(){
   post({kind:'hint.state',active:true});
 }
 function flashEl(el){
-  var prev=el.style.boxShadow;
+  var existing=flashTimers?flashTimers.get(el):null;
+  var prev=existing?existing.prev:el.style.boxShadow;
+  if(existing)clearTimeout(existing.tid);
   var ring=themeVars['--ui-ring']||'#334c36',bg=themeVars['--ui-background']||'#ffffff';
   el.style.boxShadow='0 0 0 2px '+bg+', 0 0 0 4px '+ring;
-  if(flashTimers){var old=flashTimers.get(el);if(old)clearTimeout(old);}
   var tid=setTimeout(function(){el.style.boxShadow=prev;if(flashTimers)flashTimers.delete(el);},420);
-  if(flashTimers)flashTimers.set(el,tid);
+  if(flashTimers)flashTimers.set(el,{tid:tid,prev:prev});
 }
 function executeHint(el){
   closeHint();
@@ -223,7 +238,7 @@ function executeHint(el){
 }
 
 window.addEventListener('message',function(e){
-  if(e.source!==window.parent||!e.data||e.data.type!==INIT_TYPE||!e.ports||!e.ports[0])return;
+  if(e.source!==window.parent||!e.data||e.data.type!==INIT_TYPE||e.data.protocolVersion!==1||!e.ports||!e.ports[0])return;
   if(port){try{port.close();}catch(_){}}
   port=e.ports[0];
   if(e.data.preferences)prefs=e.data.preferences;
@@ -233,7 +248,7 @@ window.addEventListener('message',function(e){
     var m=ev.data;if(!m||typeof m!=='object')return;
     if(m.kind==='hint.open'){openHint();}
     else if(m.kind==='hint.close'){closeHint();}
-    else if(m.kind==='preferences.sync'&&m.preferences){prefs=m.preferences;if(!prefs.enabled)closeHint();}
+    else if(m.kind==='preferences.sync'&&m.preferences){prefs=m.preferences;if(!prefs.enabled||prefs.singleKeyLeaderEnabled===false)closeHint();}
     else if(m.kind==='theme.sync'&&m.cssVars){themeVars=m.cssVars;applyThemeStyle();}
     else if(m.kind==='labels.sync'&&m.labels){labels=m.labels;if(hintActive)renderHint();}
   };
@@ -248,6 +263,7 @@ document.addEventListener('keydown',function(e){
   if(e.key==='Escape'){closeHint();return;}
   if(e.key==='Backspace'){
     if(dismissTimer){clearTimeout(dismissTimer);dismissTimer=0;}
+    if(!hintPrefix){closeHint();return;}
     hintNoMatch=false;hintPrefix=hintPrefix.slice(0,-1);renderHint();return;
   }
   if(/^[a-z]$/i.test(e.key)){
