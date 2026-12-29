@@ -116,7 +116,9 @@ export function readProjectGit(
       if (action === 'diff') {
         const path = gitPath.parse(url.searchParams.get('path'));
         const layer = gitDiffLayer.parse(url.searchParams.get('layer'));
-        return json(res, await readFileDiff(git, path, layer, signal));
+        const rawPreviousPath = url.searchParams.get('previousPath');
+        const previousPath = rawPreviousPath ? gitPath.parse(rawPreviousPath) : undefined;
+        return json(res, await readFileDiff(git, path, layer, signal, previousPath));
       }
     }
     if (parts.length === 4) {

@@ -1,7 +1,7 @@
 /**
  * @file 读取 Git 工作树、分支、文件变化和提交历史。
  * @implementation 解析 Git 的 NUL 分隔协议，并在工作树实际状态中定位单个差异。
- * @updated 2026-12-16T17:44:00-08:00
+ * @updated 2026-12-28T23:46:00-08:00
  */
 import { createTwoFilesPatch } from 'diff';
 import { normalize } from 'node:path';
@@ -134,48 +134,65 @@ export async function readMergedLocalBranchInfo(
 ): Promise<MergedLocalBranchInfo> {
   const baseRefs = new Set<string>();
   const defaultBranchNames = new Set<string>();
-  try {
-    const remoteHead = (
-      await git.text(['symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD'], { signal })
-    ).trim();
-    if (remoteHead.startsWith('refs/remotes/')) {
-      baseRefs.add(remoteHead);
-      const shortName = remoteHead.replace(/^refs\/remotes\/[^/]+\//u, '');
-      if (shortName) {
-        baseRefs.add('refs/heads/' + shortName);
-        defaultBranchNames.add(shortName);
-      }
+  const [remoteHeadRaw, localCandidatesRaw] = await Promise.all([
+    git
+      .text(['symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD'], { signal })
+      .catch((error: unknown) => {
+        if (signal?.aborted) throw error;
+        return '';
+      }),
+    git
+      .text(['for-each-ref', '--format=%(refname)', 'refs/heads/main', 'refs/heads/master'], {
+        signal,
+      })
+      .catch((error: unknown) => {
+        if (signal?.aborted) throw error;
+        return '';
+      }),
+  ]);
+  const remoteHead = remoteHeadRaw.trim();
+  if (remoteHead.startsWith('refs/remotes/')) {
+    baseRefs.add(remoteHead);
+    const shortName = remoteHead.replace(/^refs\/remotes\/[^/]+\//u, '');
+    if (shortName) {
+      baseRefs.add('refs/heads/' + shortName);
+      defaultBranchNames.add(shortName);
     }
-  } catch {
-    // 仓库无 origin/HEAD 时回退到本地默认分支探测。
   }
   if (baseRefs.size === 0) {
+    const existingLocalRefs = new Set(
+      localCandidatesRaw
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean),
+    );
     for (const name of ['main', 'master']) {
       const localRef = 'refs/heads/' + name;
-      try {
-        await git.run(['show-ref', '--verify', '--quiet', localRef], { signal });
+      if (existingLocalRefs.has(localRef)) {
         baseRefs.add(localRef);
         baseRefs.add('refs/remotes/origin/' + name);
         defaultBranchNames.add(name);
         break;
-      } catch {
-        // 继续尝试下一个候选默认分支。
       }
     }
   }
   const merged = new Set<string>();
-  for (const ref of baseRefs) {
-    try {
-      const output = await git.text(
-        ['for-each-ref', '--format=%(refname:strip=2)', '--merged=' + ref, 'refs/heads'],
-        { signal },
-      );
-      for (const line of output.split('\n')) {
-        const name = line.trim();
-        if (name) merged.add(name);
-      }
-    } catch {
-      // 忽略不存在的本地同名分支，保留其余有效基准的结果。
+  const mergedOutputs = await Promise.all(
+    Array.from(baseRefs).map((ref) =>
+      git
+        .text(['for-each-ref', '--format=%(refname:strip=2)', '--merged=' + ref, 'refs/heads'], {
+          signal,
+        })
+        .catch((error: unknown) => {
+          if (signal?.aborted) throw error;
+          return '';
+        }),
+    ),
+  );
+  for (const output of mergedOutputs) {
+    for (const line of output.split('\n')) {
+      const name = line.trim();
+      if (name) merged.add(name);
     }
   }
   return { merged, defaultBranchNames, baseRefs };
@@ -212,26 +229,8 @@ export function applyMergedBranchFlags(
   }
 }
 
-export async function readGitStatus(
-  git: LocalGit,
-  signal?: AbortSignal,
-  showIgnored = true,
-  includeBranch = false,
-) {
-  const records = (
-    await git.text(
-      [
-        'status',
-        '--porcelain=v2',
-        '-z',
-        '--untracked-files=all',
-        '--ignore-submodules=none',
-        ...(showIgnored ? ['--ignored=matching'] : []),
-        ...(includeBranch ? ['--branch', '--no-ahead-behind'] : []),
-      ],
-      { signal },
-    )
-  ).split('\0');
+function parseGitStatusPorcelainV2(raw: string, includeBranch: boolean) {
+  const records = raw.split('\0');
   const ignored: string[] = [];
   const files: GitFile[] = [];
   let branch = '';
@@ -274,6 +273,44 @@ export async function readGitStatus(
   return { files, ignored, rebuildable: [] as string[], ...(includeBranch ? { branch } : {}) };
 }
 
+export async function readGitStatus(
+  git: LocalGit,
+  signal?: AbortSignal,
+  showIgnored = true,
+  includeBranch = false,
+) {
+  const raw = await git.text(
+    [
+      'status',
+      '--porcelain=v2',
+      '-z',
+      '--untracked-files=all',
+      '--ignore-submodules=none',
+      ...(showIgnored ? ['--ignored=matching'] : []),
+      ...(includeBranch ? ['--branch', '--no-ahead-behind'] : []),
+    ],
+    { signal },
+  );
+  return parseGitStatusPorcelainV2(raw, includeBranch);
+}
+
+async function readScopedGitStatus(git: LocalGit, paths: readonly string[], signal?: AbortSignal) {
+  const raw = await git.text(
+    [
+      '--literal-pathspecs',
+      'status',
+      '--porcelain=v2',
+      '-z',
+      '--untracked-files=all',
+      '--ignore-submodules=none',
+      '--',
+      ...paths,
+    ],
+    { signal },
+  );
+  return parseGitStatusPorcelainV2(raw, false);
+}
+
 export function diffLayer(file: GitFile, layer: GitDiffLayer) {
   if (file.kind !== 'tracked') return file.kind === layer;
   return layer === 'staged' ? file.index !== '.' : layer === 'unstaged' && file.worktree !== '.';
@@ -295,8 +332,10 @@ export async function readFileDiff(
   path: string,
   layer: GitDiffLayer,
   signal?: AbortSignal,
+  previousPath?: string,
 ) {
-  const { files } = await readGitStatus(git, signal, false);
+  const statusPaths = previousPath && previousPath !== path ? [previousPath, path] : [path];
+  const { files } = await readScopedGitStatus(git, statusPaths, signal);
   const file = files.find((entry) => entry.path === path && diffLayer(entry, layer));
   if (!file) throw gitError('FILE_CHANGED', '文件状态已变化，请刷新 Git 看板。', 404);
   if (layer === 'untracked') {
@@ -312,6 +351,7 @@ export async function readFileDiff(
   return readableDiff(
     await git.text(
       [
+        '--literal-pathspecs',
         'diff',
         ...displayOptions,
         ...(layer === 'staged' ? ['--cached'] : layer === 'conflict' ? ['--cc'] : []),

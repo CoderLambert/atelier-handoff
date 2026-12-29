@@ -1,7 +1,7 @@
 /**
  * @file git 领域模块根出口。
  * @implementation 统一向其他服务端领域模块暴露公共契约与用例入口。
- * @updated 2026-12-26T12:20:00-06:00
+ * @updated 2026-12-28T23:46:00-08:00
  */
 export {
   assertIdleGit,
@@ -63,7 +63,14 @@ export {
 } from './worktree/writes.js';
 export { readWorktreeRootSettings, updateWorktreeRootSettings } from './worktree/managed-root.js';
 export { WorktreeLeaseManager, type ActiveWorktreeLease } from './worktree/lease-manager.js';
-export { parseGitBlamePorcelain, readGitLineBlame, type GitLineBlame } from './git-blame.js';
+export {
+  clearGitBlameCache,
+  parseGitBlamePorcelain,
+  parseGitBlamePorcelainWindow,
+  readGitLineBlame,
+  resolveHeadFast,
+  type GitLineBlame,
+} from './git-blame.js';
 export { createPluginHostGitAdapter } from './plugin-host/git-adapter.js';
 export { watchGitChanges, type GitChangesWatchHandlers } from './git-changes-watcher.js';
 export {
