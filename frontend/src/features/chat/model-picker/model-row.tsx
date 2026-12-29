@@ -1,7 +1,8 @@
+import type { ReactNode } from 'react';
 /**
  * @file 渲染模型选择器中的单个三列对齐模型行。
  * @implementation 采用「模型名与极简能力图标 / 输入输出单价 / 上下文窗口」三列等宽栅格，选中态使用 bg-selected 与左侧主色细条，避免多行徽章折行噪音。
- * @updated 2026-12-29T01:26:00-08:00
+ * @updated 2026-12-29T01:46:00-08:00
  */
 import { AudioLines, FileText, Image, Sparkles } from 'lucide-react';
 import { cn } from '@components/ui/utils';
@@ -31,6 +32,7 @@ export function ModelRow({
   showProviderPrefix,
   usageCount,
   labels,
+  tooltipBelow = false,
   onSelect,
   onHighlight,
 }: {
@@ -42,6 +44,7 @@ export function ModelRow({
   showProviderPrefix: boolean;
   usageCount: number;
   labels: ModelRowLabels;
+  tooltipBelow?: boolean;
   onSelect: () => void;
   onHighlight: () => void;
 }) {
@@ -60,7 +63,6 @@ export function ModelRow({
       onClick={onSelect}
       onMouseEnter={onHighlight}
       onFocus={onHighlight}
-      title={entry.id}
       className={cn(
         'relative grid w-full grid-cols-[minmax(0,1fr)_6.5rem_3.25rem] items-center gap-2 rounded-md px-2 py-2 text-left transition-colors',
         isSelected
@@ -93,16 +95,30 @@ export function ModelRow({
           ) : null}
         </div>
         <div className="flex min-w-0 items-center gap-1.5 text-2xs text-muted-foreground">
-          <span className="truncate font-mono opacity-85">{subtitle}</span>
+          <span className="truncate font-mono opacity-85" title={entry.id}>
+            {subtitle}
+          </span>
           {metrics.reasoning || metrics.image || metrics.pdf || metrics.media ? (
-            <span className="inline-flex shrink-0 items-center gap-1" aria-hidden="true">
+            <span className="inline-flex shrink-0 items-center gap-1">
               {metrics.reasoning ? (
-                <Sparkles className="size-3 text-primary/85" aria-hidden="true" />
+                <CapabilityIconTip label={labels.reasoning} below={tooltipBelow}>
+                  <Sparkles className="size-3 text-primary/85" aria-hidden="true" />
+                </CapabilityIconTip>
               ) : null}
-              {metrics.image ? <Image className="size-3 opacity-75" aria-hidden="true" /> : null}
-              {metrics.pdf ? <FileText className="size-3 opacity-75" aria-hidden="true" /> : null}
+              {metrics.image ? (
+                <CapabilityIconTip label={labels.vision} below={tooltipBelow}>
+                  <Image className="size-3 opacity-75" aria-hidden="true" />
+                </CapabilityIconTip>
+              ) : null}
+              {metrics.pdf ? (
+                <CapabilityIconTip label={labels.pdf} below={tooltipBelow}>
+                  <FileText className="size-3 opacity-75" aria-hidden="true" />
+                </CapabilityIconTip>
+              ) : null}
               {metrics.media ? (
-                <AudioLines className="size-3 opacity-75" aria-hidden="true" />
+                <CapabilityIconTip label={labels.media} below={tooltipBelow}>
+                  <AudioLines className="size-3 opacity-75" aria-hidden="true" />
+                </CapabilityIconTip>
               ) : null}
             </span>
           ) : null}
@@ -127,5 +143,34 @@ export function ModelRow({
         {metrics.contextLabel ?? '—'}
       </span>
     </button>
+  );
+}
+
+function CapabilityIconTip({
+  label,
+  below,
+  children,
+}: {
+  label: string;
+  below: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <span
+      className="group/cap relative inline-flex items-center justify-center rounded-sm p-0.5 hover:bg-muted/80"
+      title={label}
+      aria-label={label}
+    >
+      {children}
+      <span
+        role="tooltip"
+        className={cn(
+          'pointer-events-none invisible absolute left-1/2 z-50 -translate-x-1/2 rounded-md border border-border bg-popover px-2 py-0.5 text-2xs font-medium whitespace-nowrap text-popover-foreground opacity-0 shadow-md transition-opacity duration-100 group-hover/cap:visible group-hover/cap:opacity-100',
+          below ? 'top-full mt-1.5' : 'bottom-full mb-1.5',
+        )}
+      >
+        {label}
+      </span>
+    </span>
   );
 }

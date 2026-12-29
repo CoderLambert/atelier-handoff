@@ -1,7 +1,7 @@
 /**
  * @file 为会话选择网关模型、思考开关与推理深度。
  * @implementation 采用命令面板式合并搜索头部、服务商侧栏、三列对齐模型列表（模型/价格/上下文）、底部渐进披露详情条与单点分段推理深度控件，完整支持骨架屏、错误重试、空搜索手动引导与键盘导航。
- * @updated 2026-12-29T01:27:00-08:00
+ * @updated 2026-12-29T01:46:00-08:00
  */
 import { useUiTranslation, translateError } from '@/i18n';
 import { type KeyboardEvent, useId, useMemo, useRef, useState } from 'react';
@@ -245,10 +245,10 @@ export function ModelPicker({
 
   const rowLabels = useMemo(
     () => ({
-      reasoning: t('model.capReasoning'),
-      vision: t('model.capVision'),
-      pdf: t('model.capPdf'),
-      media: t('model.capMedia'),
+      reasoning: t('model.capTooltipReasoning'),
+      vision: t('model.capTooltipVision'),
+      pdf: t('model.capTooltipPdf'),
+      media: t('model.capTooltipMedia'),
       unpriced: t('model.unpricedHint'),
       pricingTooltip: (rate: string, cacheRead?: string) =>
         cacheRead
@@ -623,6 +623,7 @@ export function ModelPicker({
                         showProviderPrefix={activeProvider === 'all'}
                         usageCount={usageCounts[entry.id] ?? 0}
                         labels={rowLabels}
+                        tooltipBelow={idx === 0}
                         onSelect={() => select(entry.id)}
                         onHighlight={() => setHighlightedIndex(idx)}
                       />
@@ -664,6 +665,7 @@ export function ModelPicker({
                       showProviderPrefix={activeProvider === 'all'}
                       usageCount={usageCounts[entry.id] ?? 0}
                       labels={rowLabels}
+                      tooltipBelow={idx === 0}
                       onSelect={() => select(entry.id)}
                       onHighlight={() => setHighlightedIndex(idx)}
                     />
