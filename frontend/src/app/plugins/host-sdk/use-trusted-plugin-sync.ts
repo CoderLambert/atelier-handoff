@@ -52,19 +52,28 @@ export function useTrustedHostPluginSync({
     trustedPluginLoader.setActiveProjectId(activeProjectId);
   }, [activeProjectId]);
 
+  const { allowTrustedHostPlugins, byProject } = preferences;
+
   useEffect(() => {
     const targets = computeTrustedPluginSyncTargets(
-      preferences,
+      { byProject },
       installed,
       isPluginEnabled,
       activeProjectId,
     );
 
     void trustedPluginLoader.sync({
-      allowTrustedHostPlugins: Boolean(preferences.allowTrustedHostPlugins),
+      allowTrustedHostPlugins: Boolean(allowTrustedHostPlugins),
       targets,
       activeProjectId,
       isStreamingRun,
     });
-  }, [preferences, installed, isPluginEnabled, activeProjectId, isStreamingRun]);
+  }, [
+    allowTrustedHostPlugins,
+    byProject,
+    installed,
+    isPluginEnabled,
+    activeProjectId,
+    isStreamingRun,
+  ]);
 }

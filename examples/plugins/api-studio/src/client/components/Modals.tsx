@@ -3,7 +3,7 @@
  * @implementation 将环境管理、Spec/cURL 导入、API Hub、集合导出、Mock Server、WebSocket/SSE 与设置弹窗委托给 modals/ 下独立 SRP 组件。
  * @updated 2026-12-26T19:52:00-08:00
  */
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
 import { X } from 'lucide-react';
 import type { StudioMessageKey } from '../i18n.js';
@@ -66,6 +66,10 @@ export function StudioModals({
     };
   }, [store.activeModal, actions]);
 
+  const closeModal = useCallback(() => {
+    actions.setActiveModal(null);
+  }, [actions]);
+
   if (!store.activeModal) return null;
 
   if (store.activeModal === 'scope-defaults' && store.scopeDefaultsTarget) {
@@ -88,7 +92,7 @@ export function StudioModals({
         actions={actions}
         ui={ui}
         t={t}
-        onClose={() => actions.setActiveModal(null)}
+        onClose={closeModal}
       />
     );
   }
@@ -102,7 +106,7 @@ export function StudioModals({
         actions={actions}
         ui={ui}
         t={t}
-        onClose={() => actions.setActiveModal(null)}
+        onClose={closeModal}
       />
     );
   }
@@ -114,12 +118,12 @@ export function StudioModals({
         actions={actions}
         ui={ui}
         t={t}
-        onClose={() => actions.setActiveModal(null)}
+        onClose={closeModal}
       />
     );
   }
 
-  const close = () => actions.setActiveModal(null);
+  const close = closeModal;
 
   const renderModalShell = (title: string, children: React.ReactNode, wide = false) => (
     <div
