@@ -1,7 +1,7 @@
 /**
  * @file 提供 models.dev 目录投影、索引反序列化与按端点/模型 ID 的纯查询逻辑。
  * @implementation 从 models.dev 原始负载裁剪出精简上下文与能力索引，直接消费 shared/providers/catalog 的单一真源主机/别名规则；本地代理端点采用精确 ID 的保守最小值策略，并为静态发现端点提供目录模型枚举。
- * @updated 2026-12-29T01:13:00-08:00
+ * @updated 2026-12-29T01:25:00-08:00
  */
 import {
   isLoopbackHostname,
@@ -281,16 +281,62 @@ function toModelCapabilities(entry: ModelsDevModelEntry): ModelCapabilities {
   };
 }
 
-function findModelInProvider(
-  provider: ModelsDevProviderEntry | undefined,
+function buildModelAliasCandidates(modelId: string): string[] {
+  const candidates: string[] = [];
+  const push = (id: string) => {
+    const trimmed = id.trim();
+    if (trimmed && trimmed !== modelId && !candidates.includes(trimmed)) {
+      candidates.push(trimmed);
+    }
+  };
+  // Strip dated / preview / experimental / latest release suffixes (e.g. -20250929, -preview-06-05, -latest).
+  const stripped = modelId.replace(
+    /(?:-(?:preview|exp)(?:-\d{2,4}(?:-\d{2}(?:-\d{2})?)?)?|-latest|-\d{8}|-\d{4}-\d{2}-\d{2})$/iu,
+    '',
+  );
+  push(stripped);
+  // Versioned Gemini codename aliases (e.g. gemini-4-helium -> gemini-helium),
+  // excluding generic cross-generation tier names (pro, flash, flash-lite, ultra, nano, thinking, exp).
+  const GENERIC_GEMINI_TIERS = /^(?:pro|flash|flash-lite|ultra|nano|thinking|exp)(?:$|-)/iu;
+  for (const base of [modelId, stripped]) {
+    const geminiCodename = base.match(/^gemini-\d+(?:\.\d+)?-([a-z][a-z0-9-]*)$/iu);
+    const suffix = geminiCodename?.[1];
+    if (suffix && !GENERIC_GEMINI_TIERS.test(suffix)) {
+      push(`gemini-${suffix}`);
+    }
+  }
+  return candidates;
+}
+
+function findExactModelInProvider(
+  provider: ModelsDevProviderEntry,
   modelId: string,
 ): ModelsDevModelEntry | undefined {
-  if (!provider) return undefined;
   const exact = provider.models[modelId];
   if (exact) return exact;
   const lower = modelId.toLowerCase();
   for (const [id, entry] of Object.entries(provider.models)) {
     if (id.toLowerCase() === lower) return entry;
+  }
+  return undefined;
+}
+
+function findModelInProvider(
+  provider: ModelsDevProviderEntry | undefined,
+  modelId: string,
+): ModelsDevModelEntry | undefined {
+  if (!provider) return undefined;
+  return findExactModelInProvider(provider, modelId);
+}
+
+function findAliasedModelInProvider(
+  provider: ModelsDevProviderEntry | undefined,
+  modelId: string,
+): ModelsDevModelEntry | undefined {
+  if (!provider) return undefined;
+  for (const alias of buildModelAliasCandidates(modelId)) {
+    const matched = findExactModelInProvider(provider, alias);
+    if (matched) return matched;
   }
   return undefined;
 }
@@ -353,7 +399,10 @@ function rankProvidersForQuery(
     else if (query.protocol === 'openai-responses') push('openai');
   }
 
-  return { candidates, allowGlobalProxyScan: isLoopback || candidates.length === 0 };
+  return {
+    candidates,
+    allowGlobalProxyScan: isLoopback || candidates.length === 0,
+  };
 }
 
 export function lookupModelsDevIndex(
@@ -375,6 +424,20 @@ export function lookupModelsDevIndex(
     for (const providerKey of candidates) {
       const aliased = findModelInProvider(index.providers.openrouter, `${providerKey}/${baseId}`);
       if (aliased) return toModelCapabilities(aliased);
+    }
+  }
+  // Normalized alias match (dated/preview suffixes & versioned Gemini codenames) within ranked providers.
+  for (const providerKey of candidates) {
+    const normalized = findAliasedModelInProvider(index.providers[providerKey], baseId);
+    if (normalized) return toModelCapabilities(normalized);
+  }
+  if (index.providers.openrouter && !baseId.includes('/')) {
+    const aliases = buildModelAliasCandidates(baseId);
+    for (const providerKey of candidates) {
+      for (const alias of aliases) {
+        const aliased = findModelInProvider(index.providers.openrouter, `${providerKey}/${alias}`);
+        if (aliased) return toModelCapabilities(aliased);
+      }
     }
   }
 
@@ -407,7 +470,10 @@ export function lookupModelsDevIndex(
  * with different naming schemes (e.g. standard API dated IDs) are not mixed in.
  */
 export function listModelsDevModelIds(index: ModelsDevIndex, query: ModelsDevListQuery): string[] {
-  const { candidates } = rankProvidersForQuery(index, { ...query, modelId: '' });
+  const { candidates } = rankProvidersForQuery(index, {
+    ...query,
+    modelId: '',
+  });
   for (const providerKey of candidates) {
     const provider = index.providers[providerKey];
     if (!provider) continue;

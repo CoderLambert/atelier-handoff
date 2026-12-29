@@ -1,7 +1,7 @@
 /**
  * @file 提供模型选择器的数据分组、能力标签派生、关键词筛选与本地使用频次排序。
  * @implementation 结合 CatalogModel.capabilities 与默认 ModelProfile 画像生成统一能力徽章（推理、可关思考、识图、PDF、音视频、上下文窗口）及静态端点模型来源徽章（models.dev / 静态兜底），按服务商分组并支持按本地使用次数优先排序。
- * @updated 2026-12-29T01:13:00-08:00
+ * @updated 2026-12-29T01:26:00-08:00
  */
 import { STORAGE_KEYS } from '@/app/storage-keys';
 import {
@@ -40,9 +40,9 @@ export interface ModelProviderGroup {
 const USAGE_STORAGE_KEY = STORAGE_KEYS.modelUsageCounts;
 
 export function readModelUsageCounts(): Record<string, number> {
-  if (typeof window === 'undefined' || !window.localStorage) return {};
+  if (typeof window === 'undefined') return {};
   try {
-    const raw = window.localStorage.getItem(USAGE_STORAGE_KEY);
+    const raw = window.localStorage?.getItem(USAGE_STORAGE_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw) as unknown;
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
@@ -61,9 +61,9 @@ export function readModelUsageCounts(): Record<string, number> {
 export function recordModelUsage(modelId: string): Record<string, number> {
   const counts = readModelUsageCounts();
   const next = { ...counts, [modelId]: (counts[modelId] ?? 0) + 1 };
-  if (typeof window !== 'undefined' && window.localStorage) {
+  if (typeof window !== 'undefined') {
     try {
-      window.localStorage.setItem(USAGE_STORAGE_KEY, JSON.stringify(next));
+      window.localStorage?.setItem(USAGE_STORAGE_KEY, JSON.stringify(next));
     } catch {
       // Ignore storage quota or private mode failures.
     }
@@ -239,4 +239,55 @@ export function filterAndSortModels(
     if (usageDiff !== 0) return usageDiff;
     return 0;
   });
+}
+
+export interface ModelRowMetrics {
+  readonly reasoning: boolean;
+  readonly image: boolean;
+  readonly pdf: boolean;
+  readonly media: boolean;
+  readonly contextLabel: string | undefined;
+  readonly pricingLabel: string | undefined;
+  readonly cacheReadLabel: string | undefined;
+  readonly discoveredFrom: CatalogModelEntry['discoveredFrom'];
+}
+
+export function deriveModelRowMetrics(entry: CatalogModelEntry): ModelRowMetrics {
+  const caps = resolveEffectiveCapabilities(entry);
+  const declared = entry.capabilities;
+  const pricing = declared?.pricing;
+  const cacheRead = pricing?.cacheReadPerMillionUsd;
+  return {
+    reasoning: caps.reasoning === true,
+    image: caps.imageInput === true || declared?.inputModalities?.image === true,
+    pdf: declared?.inputModalities?.pdf === true,
+    media: declared?.inputModalities?.audio === true || declared?.inputModalities?.video === true,
+    contextLabel: formatContextWindow(declared?.contextWindow),
+    pricingLabel: formatModelPricingBadge(pricing),
+    cacheReadLabel:
+      cacheRead !== undefined && Number.isFinite(cacheRead) && cacheRead >= 0
+        ? formatRatePerMillion(cacheRead)
+        : undefined,
+    discoveredFrom: entry.discoveredFrom,
+  };
+}
+
+export function splitRecentAndOtherModels(
+  models: readonly CatalogModelEntry[],
+  usageCounts: Readonly<Record<string, number>>,
+  query: string,
+): { recent: CatalogModelEntry[]; rest: CatalogModelEntry[] } {
+  if (query.trim().length > 0) {
+    return { recent: [], rest: [...models] };
+  }
+  const recent: CatalogModelEntry[] = [];
+  const rest: CatalogModelEntry[] = [];
+  for (const entry of models) {
+    if ((usageCounts[entry.id] ?? 0) > 0) recent.push(entry);
+    else rest.push(entry);
+  }
+  if (recent.length === 0 || rest.length === 0) {
+    return { recent: [], rest: [...models] };
+  }
+  return { recent, rest };
 }
