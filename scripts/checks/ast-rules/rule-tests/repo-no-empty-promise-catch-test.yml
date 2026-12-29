@@ -9,3 +9,5 @@ invalid:
   - 'fetchData().catch((_e) => {});'
   - 'fetchData().catch(function (err) {});'
   - 'fetchData().catch(() => {   });'
+  - 'fetchData().catch(() => undefined);'
+  - 'fetchData().catch(() => void 0);'

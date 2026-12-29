@@ -7,3 +7,5 @@ invalid:
   - 'export function Panel() { void load().catch(() => {}); return <div />; }'
   - 'export function Panel() { void load().catch((_err) => {}); return <div />; }'
   - 'export function Panel() { void load().catch(function () {}); return <div />; }'
+  - 'export function Panel() { void load().catch(() => undefined); return <div />; }'
+  - 'export function Panel() { void load().catch(() => void 0); return <div />; }'
