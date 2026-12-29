@@ -11,6 +11,7 @@ import test from 'node:test';
 import {
   computeScriptOutputHash,
   resolveScriptCwd,
+  resolveScriptExecutionProfile,
   runScheduledScript,
 } from '../server/modules/schedules/script-runner.js';
 import {
@@ -25,6 +26,28 @@ import { Store } from '../server/store.js';
 function createTempDir(prefix: string) {
   return mkdtempSync(join(tmpdir(), prefix));
 }
+
+test('resolveScriptExecutionProfile strips inherited npm_config_* env vars while preserving other vars and extra', () => {
+  const profile = resolveScriptExecutionProfile('host_inherit');
+  const env = profile.buildEnv(
+    {
+      PATH: '/usr/bin:/bin',
+      HOME: '/home/person',
+      npm_config_global_ignore_file: '/some/npmignore',
+      NPM_CONFIG_USERCONFIG: '/some/npmrc',
+      npm_config_registry: 'https://registry.example.com',
+      CUSTOM_VAR: 'keep',
+    },
+    { ATELIER_SCHEDULE_INPUT: '--with-tests' },
+  );
+  assert.equal(env.PATH, '/usr/bin:/bin');
+  assert.equal(env.HOME, '/home/person');
+  assert.equal(env.CUSTOM_VAR, 'keep');
+  assert.equal(env.ATELIER_SCHEDULE_INPUT, '--with-tests');
+  assert.equal(env.npm_config_global_ignore_file, undefined);
+  assert.equal(env.NPM_CONFIG_USERCONFIG, undefined);
+  assert.equal(env.npm_config_registry, undefined);
+});
 
 test('resolveScriptCwd allows project root and subdirectories, rejects traversal and absolute paths', () => {
   const root = createTempDir('atelier-script-cwd-');

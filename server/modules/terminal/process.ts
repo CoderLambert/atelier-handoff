@@ -1,13 +1,14 @@
 /**
  * @file 创建人工终端的本机 PTY 进程。
- * @implementation 跨平台探测可用 shell、剔除运行时与宿主终端复用器嵌套环境变量、为插件 PTY 提供严格环境变量白名单、兜底修复 macOS spawn-helper 权限，并封装 node-pty（含 Windows ConPTY）的读写与退出。
- * @updated 2026-12-25T10:02:00-08:00
+ * @implementation 跨平台探测可用 shell、剔除运行时与宿主终端复用器及 npm_config_* 环境变量、为插件 PTY 提供严格环境变量白名单、兜底修复 macOS spawn-helper 权限，并封装 node-pty（含 Windows ConPTY）的读写与退出。
+ * @updated 2026-12-29T12:15:00+08:00
  */
 import { chmodSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AppError } from '#shared/errors.js';
+import { isInheritedNpmConfigEnvKey } from '#shared/security/npm-env.js';
 import { killProcessTree } from '#server/infra/platform/process.js';
 import { resolveInteractiveShell } from '#server/infra/platform/shell.js';
 
@@ -104,6 +105,7 @@ const PLUGIN_ALLOWED_WIN32_ENV_KEYS = new Set([
 
 function isBlockedEnvKey(key: string): boolean {
   if (BLOCKED_ENV_KEYS.has(key)) return true;
+  if (isInheritedNpmConfigEnvKey(key)) return true;
   return BLOCKED_ENV_PREFIXES.some((prefix) => key.startsWith(prefix));
 }
 

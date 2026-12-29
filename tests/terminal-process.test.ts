@@ -27,6 +27,8 @@ test('terminal environment removes internal credentials and only the installed r
       SHUNT_CHATGPT_PLAN_ACCOUNTS_DIR: '/secret',
       NODE_CHANNEL_FD: '3',
       NODE_OPTIONS: '--inspect',
+      npm_config_global_ignore_file: '/some/npmignore',
+      NPM_CONFIG_CACHE: '/some/cache',
       ANTHROPIC_API_KEY: 'user-key',
     },
     '/app/bin',
@@ -38,6 +40,8 @@ test('terminal environment removes internal credentials and only the installed r
   assert.equal(env.SHUNT_CHATGPT_PLAN_ACCOUNTS_DIR, undefined);
   assert.equal(env.NODE_CHANNEL_FD, undefined);
   assert.equal(env.NODE_OPTIONS, undefined);
+  assert.equal(env.npm_config_global_ignore_file, undefined);
+  assert.equal(env.NPM_CONFIG_CACHE, undefined);
   assert.equal(env.TERM, 'xterm-256color');
   assert.equal(
     terminalEnvironment({ PATH: '/usr/bin:/app/bin:/bin' }, '/app/bin').PATH,

@@ -1,7 +1,7 @@
 /**
  * @file 提供无 AI 介入的本地 Bash 脚本执行器与环境隔离扩展接口。
- * @implementation 支持跨平台 Bash 探测（含 Windows Git Bash）、项目内相对目录校验、跨平台进程树超时强杀、64KB 输出截断与规范化输出哈希计算。
- * @updated 2026-12-29T03:55:00-08:00
+ * @implementation 支持跨平台 Bash 探测（含 Windows Git Bash）、项目内相对目录校验、剥离父进程泄漏的 npm_config_* 环境变量、跨平台进程树超时强杀、64KB 输出截断与规范化输出哈希计算。
+ * @updated 2026-12-29T12:15:00+08:00
  */
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -13,6 +13,7 @@ import {
   SCHEDULE_SCRIPT_MAX_OUTPUT_BYTES,
   type ScheduleScriptEnvPolicy,
 } from '#shared/schedules.js';
+import { stripInheritedNpmConfigEnv } from '#shared/security/npm-env.js';
 import { canonicalPath, isPathInside } from '#server/infra/platform/path.js';
 import { killProcessTree, spawnDetachedOption } from '#server/infra/platform/process.js';
 import { resolveBashExecutable } from '#server/infra/platform/shell.js';
@@ -44,8 +45,10 @@ export function resolveScriptExecutionProfile(
     shell,
     shellArgs,
     buildEnv(baseEnv, extra) {
+      const env: NodeJS.ProcessEnv = { ...baseEnv };
+      stripInheritedNpmConfigEnv(env);
       return {
-        ...baseEnv,
+        ...env,
         ...(extra ?? {}),
       };
     },

@@ -1,12 +1,13 @@
 /**
  * @file 监督独立的 Node 工作台运行时。
- * @implementation 校验私有握手，传递内置网关，按连接代次清理子进程并向当前运行时发起开发重启探测。
- * @updated 2026-12-27T05:23:00-08:00
+ * @implementation 校验私有握手，传递内置网关，剥离父进程泄漏的 npm_config_* 环境变量，按连接代次清理子进程并向当前运行时发起开发重启探测。
+ * @updated 2026-12-29T12:15:00+08:00
  */
 import { fork, spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { delimiter, join } from 'node:path';
 import { applyRuntimeProxyEnvironment } from '#shared/providers/proxy-env.js';
+import { stripInheritedNpmConfigEnv } from '#shared/security/npm-env.js';
 import type { ManagedShuntConnection } from './managed-shunt.mjs';
 import {
   desktopHostAuthorizeLocalPluginDirAckSchema,
@@ -191,6 +192,7 @@ export class RuntimeSupervisor {
         : {}),
     };
     applyRuntimeProxyEnvironment(env, systemProxyUrl);
+    stripInheritedNpmConfigEnv(env);
     if (packaged) {
       env.PATH = [nodeBin, process.env.PATH].filter(Boolean).join(delimiter);
       delete env.NODE_PATH;
