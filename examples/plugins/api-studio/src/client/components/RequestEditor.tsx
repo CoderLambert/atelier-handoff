@@ -72,7 +72,13 @@ export function RequestEditor({
   const subTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const ep = activeTab.endpoint;
   const specDrift = useMemo(
-    () => detectEndpointSpecDrift(ep),
+    () =>
+      detectEndpointSpecDrift({
+        params: ep.params,
+        headers: ep.headers,
+        cookies: ep.cookies,
+        docMeta: ep.docMeta,
+      }),
     [ep.params, ep.headers, ep.cookies, ep.docMeta],
   );
 

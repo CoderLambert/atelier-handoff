@@ -3,7 +3,7 @@
  * @implementation 支持编辑接口基础信息（Method/URL/名称/说明/标签/Deprecated）、请求参数定义及多状态码响应 Schema；复用 design-view/SchemaFieldEditor 进行可视化字段树编辑。
  * @updated 2026-12-26T19:52:00-08:00
  */
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
 import { Check, Eye, PenTool, RefreshCw, Plus, Save, Trash2, X } from 'lucide-react';
 import { buildSchemaRootDoc } from '../../shared/data-models.js';
@@ -79,9 +79,12 @@ export function DesignView({
   const [newStatusDraft, setNewStatusDraft] = useState('');
   const [addingStatus, setAddingStatus] = useState(false);
   const [descEditing, setDescEditing] = useState(!ep.description?.trim());
+  const epDescriptionRef = useRef(ep.description);
+  epDescriptionRef.current = ep.description;
 
   useEffect(() => {
-    setDescEditing(!ep.description?.trim());
+    // Only reset description edit mode when switching endpoints, not while typing description.
+    setDescEditing(!epDescriptionRef.current?.trim());
   }, [ep.id]);
 
   useEffect(() => {

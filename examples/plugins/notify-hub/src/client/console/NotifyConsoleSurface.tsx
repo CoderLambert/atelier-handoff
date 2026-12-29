@@ -72,7 +72,7 @@ export function NotifyConsoleSurface({
     } catch {
       setHistory([]);
     }
-  }, []);
+  }, [sdk.worker]);
 
   const refreshAll = useCallback(async () => {
     setLoading(true);
@@ -85,7 +85,7 @@ export function NotifyConsoleSurface({
     } finally {
       setLoading(false);
     }
-  }, [projectId, refreshHistory]);
+  }, [hydrateConfig, projectId, refreshHistory]);
 
   useEffect(() => {
     let alive = true;
@@ -118,7 +118,7 @@ export function NotifyConsoleSurface({
       unsubStore();
       unsubEvent?.();
     };
-  }, [refreshAll, refreshHistory]);
+  }, [broadcastConfig, configClient, refreshAll, refreshHistory, sdk.worker]);
 
   const saveConfigPatch = async (patch: Partial<NotifyConfig>) => {
     setBusy(true);

@@ -61,7 +61,7 @@ export function ReleasePilotSurface({
     const fromParams = parseOpenDiffArgs(params).path;
     if (fromParams) return fromParams;
     return pendingDiffStore.getLatest(projectId)?.path ?? '';
-  }, [params, projectId]);
+  }, [params, pendingDiffStore, projectId]);
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('composer');
   const [branch, setBranch] = useState('HEAD');
@@ -117,7 +117,7 @@ export function ReleasePilotSurface({
       setActiveFilePath(req.path);
       setLocalRefresh((n) => n + 1);
     });
-  }, [projectId]);
+  }, [pendingDiffStore, projectId]);
 
   useEffect(() => {
     const paramPath = parseOpenDiffArgs(params).path;
@@ -134,7 +134,7 @@ export function ReleasePilotSurface({
       setActiveTab('composer');
       setActiveFilePath(pending.path);
     }
-  }, [params, projectId]);
+  }, [params, pendingDiffStore, projectId]);
 
   const loadOverview = useCallback(async () => {
     const gen = ++overviewGenRef.current;
@@ -178,7 +178,7 @@ export function ReleasePilotSurface({
         setLoadingOverview(false);
       }
     }
-  }, []);
+  }, [sdk.worker]);
 
   useEffect(() => {
     overviewGenRef.current += 1;
@@ -232,7 +232,7 @@ export function ReleasePilotSurface({
     return () => {
       alive = false;
     };
-  }, [activeTab, activeFilePath, refreshSeq, localRefresh, projectId]);
+  }, [activeTab, activeFilePath, refreshSeq, localRefresh, projectId, sdk.worker]);
 
   const loadChangelogPreview = useCallback(async () => {
     const gen = ++changelogGenRef.current;
@@ -257,7 +257,7 @@ export function ReleasePilotSurface({
         setLoadingChangelog(false);
       }
     }
-  }, [releaseVersion, commitLimit]);
+  }, [releaseVersion, commitLimit, sdk.worker]);
 
   useEffect(() => {
     if (activeTab !== 'release') return;

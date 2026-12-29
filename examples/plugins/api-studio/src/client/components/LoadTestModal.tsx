@@ -3,7 +3,7 @@
  * @implementation 调用 Worker RPC `http.loadTest`（强制 200 请求 / 20 并发 / 30s 上限与 SSRF 校验，不污染环境与历史），以 KPI 卡片和状态码分布标签直观呈现基准结果。
  * @updated 2026-12-20T00:25:00-08:00
  */
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Gauge, Loader2, Play, Square, X } from 'lucide-react';
 import {
   MAX_LOAD_TEST_CONCURRENCY,
@@ -53,12 +53,12 @@ export function LoadTestModal({
     };
   }, []);
 
-  const handleClose = () => {
+  const handleClose = useCallback(() => {
     if (runningRef.current) {
-      void actions.cancelLoadTest?.();
+      void actionsRef.current.cancelLoadTest?.();
     }
     onClose();
-  };
+  }, [onClose]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -66,7 +66,7 @@ export function LoadTestModal({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
+  }, [handleClose]);
 
   const handleRun = async () => {
     runningRef.current = true;
