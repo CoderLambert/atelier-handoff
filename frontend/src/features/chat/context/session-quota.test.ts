@@ -1,7 +1,7 @@
 /**
  * @file 验证会话额度聚合与紧凑格式化逻辑。
  * @implementation 覆盖空会话、多轮费用与 Token 累加、null 降级、K/M 紧凑格式及极小费用阈值边界。
- * @updated 2026-12-29T00:25:00-08:00
+ * @updated 2026-12-29T00:58:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -246,5 +246,26 @@ test('aggregateSessionUsage supports config pricing override and sums reasoningT
   assert.equal(result.pricingSource, 'config');
   assert.equal(result.hasUnknownPricing, false);
   assert.equal(result.reasoningTokens, 2000);
+  assert.ok(result.estimateUsd !== null && Math.abs(result.estimateUsd - 0.1) < 1e-9);
+});
+
+test('aggregateSessionUsage classifies mixed config and models-dev runs as calibrated-mixed', () => {
+  const result = aggregateSessionUsage([
+    {
+      usage: makeUsage({
+        costEstimateUsd: 0.06,
+        pricingBasis: 'config',
+      }),
+    },
+    {
+      usage: makeUsage({
+        costEstimateUsd: 0.04,
+        pricingBasis: 'models-dev',
+      }),
+    },
+  ]);
+  assert.ok(result);
+  assert.equal(result.pricingSource, 'calibrated-mixed');
+  assert.equal(result.hasUnknownPricing, false);
   assert.ok(result.estimateUsd !== null && Math.abs(result.estimateUsd - 0.1) < 1e-9);
 });

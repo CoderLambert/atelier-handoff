@@ -1,7 +1,7 @@
 /**
  * @file 聚合多源模型目录缓存并解析模型能力与有效上下文窗口。
  * @implementation 合并 Shunt、Magpie、多 ProviderEndpoint 实时发现与 models.dev 元数据缓存，按配置指纹维护能力记忆与动态上下文窗口解析。
- * @updated 2026-12-29T00:52:00-08:00
+ * @updated 2026-12-29T00:58:00-08:00
  */
 import {
   defaultModelCapabilities,
@@ -349,7 +349,9 @@ export function createGatewayCatalogResolver({
     const catalogPricing = modelsDev.lookupSync({
       modelId: direct.upstreamModelId,
       providerId: provider?.id,
-      baseUrl: provider?.baseUrl ?? config.gateway,
+      baseUrl:
+        provider?.baseUrl ??
+        (magpie && magpieModel(modelId) !== undefined ? magpie : config.gateway),
       protocol: provider?.protocol,
     })?.pricing;
     return catalogPricing ? { pricing: catalogPricing, basis: 'models-dev' } : undefined;

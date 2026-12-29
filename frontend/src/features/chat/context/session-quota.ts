@@ -1,11 +1,17 @@
 /**
  * @file 聚合当前会话的累计 Token、思考 Token、费用估算并提供紧凑额度格式化。
  * @implementation 纯函数汇总 snapshot.runs 中的 Run.usage，优先采用自定义配置或 models.dev 校准费用并在缺失时回退至 SDK 估算，输出可供输入框右下角额度条与速览卡复用的稳定格式。
- * @updated 2026-12-29T00:54:00-08:00
+ * @updated 2026-12-29T00:58:00-08:00
  */
 import type { Run } from '@shared/types';
 
-export type SessionPricingSource = 'config' | 'models-dev' | 'sdk' | 'mixed' | 'none';
+export type SessionPricingSource =
+  | 'config'
+  | 'models-dev'
+  | 'calibrated-mixed'
+  | 'sdk'
+  | 'mixed'
+  | 'none';
 
 export interface SessionUsageSummary {
   runCount: number;
@@ -88,13 +94,15 @@ export function aggregateSessionUsage(
   const pricingSource: SessionPricingSource =
     calibratedCount > 0 && sdkFallbackCount > 0
       ? 'mixed'
-      : configCount > 0 && modelsDevCount === 0
-        ? 'config'
-        : calibratedCount > 0
-          ? 'models-dev'
-          : sdkFallbackCount > 0
-            ? 'sdk'
-            : 'none';
+      : configCount > 0 && modelsDevCount > 0
+        ? 'calibrated-mixed'
+        : configCount > 0
+          ? 'config'
+          : modelsDevCount > 0
+            ? 'models-dev'
+            : sdkFallbackCount > 0
+              ? 'sdk'
+              : 'none';
 
   return {
     runCount,

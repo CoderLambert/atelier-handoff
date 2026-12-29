@@ -1,7 +1,7 @@
 /**
  * @file 验证基于 models.dev 单价的运行费用计算与阶梯计价逻辑。
  * @implementation 覆盖基础单价、缺失缓存单价回退至输入单价（OpenCode #17121）、超 200K 上下文阶梯定价及错误/缺价降级。
- * @updated 2026-12-29T00:38:00-08:00
+ * @updated 2026-12-29T00:58:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -185,4 +185,63 @@ test('createLiveUsageTracker accumulates multi-step usage, tracks reasoning toke
   assert.equal(snap.pricingBasis, 'models-dev');
   // (12k*3 + 2k*15 + 100k*0.3 + 4k*3.75) / 1e6 = (36k + 30k + 30k + 15k) / 1e6 = 0.111
   assert.ok(snap.costEstimateUsd !== null && Math.abs(snap.costEstimateUsd - 0.111) < 1e-9);
+});
+
+test('calculateModelCostUsd enforces exact 200k boundary and active-tier cache fallback', () => {
+  const at200k = calculateModelCostUsd(
+    { inputTokens: 200_000, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0 },
+    sonnetPricing,
+  );
+  // 200k * 3 / 1e6 = 0.60 (base tier)
+  assert.ok(at200k !== null && Math.abs(at200k - 0.6) < 1e-9);
+
+  const over200k = calculateModelCostUsd(
+    { inputTokens: 200_001, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0 },
+    sonnetPricing,
+  );
+  // 200_001 * 6 / 1e6 = 1.200006 (over-200k tier)
+  assert.ok(over200k !== null && Math.abs(over200k - 1.200006) < 1e-9);
+
+  const partialTier: ModelPricing = {
+    inputPerMillionUsd: 3,
+    outputPerMillionUsd: 15,
+    cacheReadPerMillionUsd: 0.3,
+    contextOver200k: { inputPerMillionUsd: 6, outputPerMillionUsd: 22.5 },
+  };
+  const partialOver = calculateModelCostUsd(
+    { inputTokens: 10_000, outputTokens: 0, cacheReadTokens: 200_000, cacheCreationTokens: 0 },
+    partialTier,
+  );
+  // over200k omits cacheRead -> falls back to over200k.inputPerMillionUsd (6), not base 0.3
+  assert.ok(partialOver !== null && Math.abs(partialOver - 1.26) < 1e-9);
+});
+
+test('createLiveUsageTracker evaluates contextOver200k per step rather than cumulative run sum', () => {
+  const tracker = createLiveUsageTracker();
+  // 3 steps x 80k input = 240k cumulative, but each step <= 200k -> base tier (3/M)
+  tracker.record('s1', { input_tokens: 80_000, output_tokens: 1_000 });
+  tracker.record('s2', { input_tokens: 80_000, output_tokens: 1_000 });
+  tracker.record('s3', { input_tokens: 80_000, output_tokens: 1_000 });
+  const snap = tracker.snapshot('claude-sonnet-4-5', {
+    pricing: sonnetPricing,
+    basis: 'models-dev',
+  });
+  // (240k*3 + 3k*15) / 1e6 = (720k + 45k) / 1e6 = 0.765 (NOT 240k*6 + 3k*22.5 = 1.5075)
+  assert.ok(snap.costEstimateUsd !== null && Math.abs(snap.costEstimateUsd - 0.765) < 1e-9);
+
+  // Multi-turn aggregate readRunUsage without per-step cost also avoids false >200k penalty
+  const multiTurn = readRunUsage(
+    {
+      usage: { input_tokens: 240_000, output_tokens: 3_000 },
+      num_turns: 3,
+      is_error: false,
+    },
+    'claude-sonnet-4-5',
+    0,
+    { pricing: sonnetPricing, basis: 'models-dev' },
+  );
+  assert.ok(
+    multiTurn.usage.costEstimateUsd !== null &&
+      Math.abs(multiTurn.usage.costEstimateUsd - 0.765) < 1e-9,
+  );
 });

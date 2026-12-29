@@ -1,7 +1,7 @@
 /**
  * @file 验证 models.dev 目录投影、反序列化与查询对模型单价字段的保留。
  * @implementation 覆盖基础单价、cache_read/cache_write、context_over_200k 阶梯定价及旧版本缓存失效。
- * @updated 2026-12-29T00:38:00-08:00
+ * @updated 2026-12-29T00:58:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -67,4 +67,24 @@ test('parseStoredModelsDevIndex invalidates v1 caches that lack pricing fields',
     }),
     undefined,
   );
+});
+
+test('parseStoredModelsDevIndex drops invalid or negative pricing fields safely', () => {
+  const parsed = parseStoredModelsDevIndex({
+    version: MODELS_DEV_INDEX_VERSION,
+    fetchedAt: 1_700_000_000_000,
+    providers: {
+      google: {
+        models: {
+          'gemini-2.5-pro': {
+            contextWindow: 1_000_000,
+            pricing: { inputPerMillionUsd: -1, outputPerMillionUsd: 10 },
+          },
+        },
+      },
+    },
+  });
+  assert.ok(parsed);
+  const caps = lookupModelsDevIndex(parsed, { modelId: 'gemini-2.5-pro', providerId: 'google' });
+  assert.equal(caps?.pricing, undefined);
 });

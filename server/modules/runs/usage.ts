@@ -1,7 +1,7 @@
 /**
  * @file 归一化并累计模型运行的 Token 与费用统计。
- * @implementation 解析 SDK/模型返回的 input/output/cache/reasoning usage 字段，支持自定义单价覆盖与 models.dev 阶梯计价，并提供流式逐 step 实时累加器。
- * @updated 2026-12-29T00:52:00-08:00
+ * @implementation 解析 SDK/模型返回的 input/output/cache/reasoning usage 字段，支持自定义单价覆盖与 models.dev 逐请求阶梯计价，并提供流式逐 step 实时累加器。
+ * @updated 2026-12-29T00:58:00-08:00
  */
 import type { ModelPricing, PricingBasis, ResolvedModelPricing, Usage } from '#shared/types.js';
 
@@ -28,6 +28,7 @@ export interface RawTokenUsage {
 interface ResultUsage {
   usage?: RawTokenUsage;
   total_cost_usd?: number;
+  num_turns?: number;
   is_error: boolean;
 }
 
@@ -63,6 +64,7 @@ export function extractReasoningTokens(raw: RawTokenUsage | undefined): number |
 export function calculateModelCostUsd(
   tokens: TokenCostInput,
   pricing: ModelPricing | undefined,
+  options?: { allowOver200kTier?: boolean },
 ): number | null {
   if (!pricing) return null;
   const input = validTokenCount(tokens.inputTokens);
@@ -77,17 +79,20 @@ export function calculateModelCostUsd(
   const safeCacheRead = cacheRead ?? 0;
   const safeCacheCreation = cacheCreation ?? 0;
   const totalInputContext = safeInput + safeCacheRead + safeCacheCreation;
+  const allowOver200k = options?.allowOver200kTier !== false;
   const over200k =
-    pricing.contextOver200k && totalInputContext > LONG_CONTEXT_TIER_THRESHOLD
+    allowOver200k && pricing.contextOver200k && totalInputContext > LONG_CONTEXT_TIER_THRESHOLD
       ? pricing.contextOver200k
       : undefined;
   const inputRate = over200k?.inputPerMillionUsd ?? pricing.inputPerMillionUsd;
   const outputRate = over200k?.outputPerMillionUsd ?? pricing.outputPerMillionUsd;
-  // OpenCode #17121: providers without a separate cache rate bill cached tokens at the input rate.
-  const cacheReadRate =
-    over200k?.cacheReadPerMillionUsd ?? pricing.cacheReadPerMillionUsd ?? inputRate;
-  const cacheWriteRate =
-    over200k?.cacheWritePerMillionUsd ?? pricing.cacheWritePerMillionUsd ?? inputRate;
+  // OpenCode #17121: providers without a separate cache rate bill cached tokens at the active tier's input rate.
+  const cacheReadRate = over200k
+    ? (over200k.cacheReadPerMillionUsd ?? over200k.inputPerMillionUsd)
+    : (pricing.cacheReadPerMillionUsd ?? inputRate);
+  const cacheWriteRate = over200k
+    ? (over200k.cacheWritePerMillionUsd ?? over200k.inputPerMillionUsd)
+    : (pricing.cacheWritePerMillionUsd ?? inputRate);
   const cost =
     (safeInput * inputRate +
       safeOutput * outputRate +
@@ -102,6 +107,7 @@ export function readRunUsage(
   model: string,
   previousCost: number | null,
   pricingInput?: PricingInput,
+  perStepCostUsd?: number | null,
 ) {
   const raw = result.usage;
   const input = safeIntCount(raw?.input_tokens);
@@ -121,17 +127,24 @@ export function readRunUsage(
       ? cumulativeCost - previousCost
       : null;
   const resolved = normalizePricing(pricingInput);
+  const hasValidPerStepCost =
+    typeof perStepCostUsd === 'number' && Number.isFinite(perStepCostUsd) && perStepCostUsd >= 0;
+  // Multi-turn aggregate result.usage sums tokens across requests; do not trigger per-request >200K tier off the sum.
+  const isSingleTurn = result.num_turns === undefined || result.num_turns <= 1;
   const costEstimateUsd = zeroedError
     ? null
-    : calculateModelCostUsd(
-        {
-          inputTokens: input,
-          outputTokens: output,
-          cacheReadTokens: cacheRead,
-          cacheCreationTokens: cacheCreation,
-        },
-        resolved?.pricing,
-      );
+    : resolved && hasValidPerStepCost
+      ? perStepCostUsd
+      : calculateModelCostUsd(
+          {
+            inputTokens: input,
+            outputTokens: output,
+            cacheReadTokens: cacheRead,
+            cacheCreationTokens: cacheCreation,
+          },
+          resolved?.pricing,
+          { allowOver200kTier: isSingleTurn },
+        );
   const pricingBasis: PricingBasis =
     costEstimateUsd !== null && resolved ? resolved.basis : 'unknown';
   const usage: Usage = {
@@ -193,18 +206,32 @@ export function createLiveUsageTracker() {
     let cacheReadTokens = 0;
     let cacheCreationTokens = 0;
     let reasoningTokens = 0;
+    const resolved = normalizePricing(pricingInput);
+    let stepCostSum = 0;
+    let hasStepCost = false;
     for (const item of entries.values()) {
       inputTokens += item.input;
       outputTokens += item.output;
       cacheReadTokens += item.cacheRead;
       cacheCreationTokens += item.cacheCreation;
       reasoningTokens += item.reasoning;
+      if (resolved) {
+        const stepCost = calculateModelCostUsd(
+          {
+            inputTokens: item.input,
+            outputTokens: item.output,
+            cacheReadTokens: item.cacheRead,
+            cacheCreationTokens: item.cacheCreation,
+          },
+          resolved.pricing,
+        );
+        if (stepCost !== null) {
+          stepCostSum += stepCost;
+          hasStepCost = true;
+        }
+      }
     }
-    const resolved = normalizePricing(pricingInput);
-    const costEstimateUsd = calculateModelCostUsd(
-      { inputTokens, outputTokens, cacheReadTokens, cacheCreationTokens },
-      resolved?.pricing,
-    );
+    const costEstimateUsd = hasStepCost ? stepCostSum : null;
     return {
       model,
       inputTokens,
@@ -219,10 +246,31 @@ export function createLiveUsageTracker() {
     };
   }
 
+  function matchesTotals(raw: RawTokenUsage | undefined): boolean {
+    if (entries.size === 0 || !raw) return false;
+    let input = 0;
+    let output = 0;
+    let cacheRead = 0;
+    let cacheCreation = 0;
+    for (const item of entries.values()) {
+      input += item.input;
+      output += item.output;
+      cacheRead += item.cacheRead;
+      cacheCreation += item.cacheCreation;
+    }
+    return (
+      input === (safeIntCount(raw.input_tokens) ?? 0) &&
+      output === (safeIntCount(raw.output_tokens) ?? 0) &&
+      cacheRead === (safeIntCount(raw.cache_read_input_tokens) ?? 0) &&
+      cacheCreation === (safeIntCount(raw.cache_creation_input_tokens) ?? 0)
+    );
+  }
+
   return {
     record,
     hasSamples: () => entries.size > 0,
     turnCount: () => entries.size,
+    matchesTotals,
     snapshot,
   };
 }

@@ -1,12 +1,19 @@
 /**
  * @file 消费 Claude SDK 运行消息流并推进回合、任务与用量状态。
  * @implementation 处理初始化、压缩边界、任务通知、增量流、助手回复、工具结果与终态汇总，在中断前按唯一消息累计部分用量，将状态变化同步到存储和事件流。
- * @updated 2026-12-29T00:52:00-08:00
+ * @updated 2026-12-29T00:58:00-08:00
  */
 import type { query, SDKResultMessage } from '@anthropic-ai/claude-agent-sdk';
 import { draftTools, exitPlanTool } from '../plan/proposal-sdk.js';
 import type { BashControl } from '#shared/run/bash-execution.js';
-import { AppError, type ResolvedModelPricing, type Run, type ToolCall } from '#shared/types.js';
+import {
+  AppError,
+  parseProviderModelRef,
+  stripModelRoutingPrefix,
+  type ResolvedModelPricing,
+  type Run,
+  type ToolCall,
+} from '#shared/types.js';
 import { sampleContextUsage } from '../context-usage.js';
 import type { BashTaskReceipt, NativeBashTasks } from '#server/infra/agent/native-bash.js';
 import type { RequestTiming } from '#server/infra/agent/request-timing.js';
@@ -112,9 +119,16 @@ export async function consumeSdkStream(
   const liveUsage = createLiveUsageTracker();
   let liveUsageDirty = false;
   let mainStreamMessageId: string | undefined;
+  const isSameConfiguredModel = (observed: string, configured: string): boolean => {
+    if (!observed || observed === configured) return true;
+    const providerIds = new Set((run.config.providers ?? []).map((p) => p.id));
+    const parsed = parseProviderModelRef(configured, providerIds);
+    const upstream = parsed?.upstreamModelId ?? stripModelRoutingPrefix(configured);
+    return observed === upstream || stripModelRoutingPrefix(observed) === upstream;
+  };
   const resolvePricing = () =>
     resolveModelPricing?.(observedModel, run.config) ??
-    (observedModel !== run.config.model
+    (isSameConfiguredModel(observedModel, run.config.model) && observedModel !== run.config.model
       ? resolveModelPricing?.(run.config.model, run.config)
       : undefined);
   const recordMessageUsage = (
@@ -394,11 +408,17 @@ export async function consumeSdkStream(
             ledger.fallback(assistantId, message.result);
           }
         }
+        const resolvedPricing = resolvePricing();
+        const perStepCostUsd =
+          resolvedPricing && liveUsage.matchesTotals(message.usage)
+            ? liveUsage.snapshot(observedModel, resolvedPricing).costEstimateUsd
+            : null;
         const { usage, cumulativeCost } = readRunUsage(
           message,
           observedModel,
           previousCost,
-          resolvePricing(),
+          resolvedPricing,
+          perStepCostUsd,
         );
         previousCost = cumulativeCost ?? previousCost;
         if (!planHandoff)
@@ -443,11 +463,16 @@ export async function consumeSdkStream(
     }
   } finally {
     if (!receivedResult && liveUsage.hasSamples()) {
-      store.update('runs', run.id, { usage: liveUsage.snapshot(observedModel, resolvePricing()) });
+      if (liveUsageDirty) {
+        liveUsageDirty = false;
+        store.update('runs', run.id, {
+          usage: liveUsage.snapshot(observedModel, resolvePricing()),
+        });
+        store.event(run.id, sessionId, 'usage.updated', {});
+      }
       store.event(run.id, sessionId, 'sdk.partial_summary', {
         turns: liveUsage.turnCount(),
       });
-      store.event(run.id, sessionId, 'usage.updated', {});
     }
     const noticeSummary = noticeGuard.summarize();
     if (noticeSummary) store.event(run.id, sessionId, 'sdk.notice', noticeSummary);
