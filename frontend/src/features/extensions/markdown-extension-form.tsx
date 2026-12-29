@@ -72,9 +72,10 @@ export function MarkdownExtensionForm({
 
   useEffect(() => {
     mounted.current = true;
+    const seqRef = fileSequence;
     return () => {
       mounted.current = false;
-      fileSequence.current++;
+      seqRef.current += 1;
     };
   }, []);
 

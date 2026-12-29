@@ -156,6 +156,8 @@ export function shouldAcceptLiveUiActionEvent(
 
 export function useRunEvents(client: QueryClient, cursor?: number, viewedSessionId?: string) {
   const ready = cursor !== undefined;
+  // Intentionally non-reactive: read initial cursor once when SSE connects so cursor refreshes never reconnect EventSource.
+  const readInitialCursor = useEffectEvent(() => cursor ?? 0);
   const markUnseenOutcome = useEffectEvent((event: RunEvent) => {
     const status = event.payload?.status;
     if (
@@ -197,7 +199,7 @@ export function useRunEvents(client: QueryClient, cursor?: number, viewedSession
   }, [viewedSessionId]);
   useEffect(() => {
     if (!ready) return;
-    let latest = cursor ?? 0;
+    let latest = readInitialCursor();
     let minLiveEventId = latest;
     let hasOpenedOnce = false;
     let reconnectWatermarkMs: number | null = null;

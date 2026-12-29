@@ -90,7 +90,10 @@ export default function TerminalPanel(props: TerminalPanelProps) {
   };
   const workspace = useTerminalWorkspace(scope, launch);
   const { selected, activeGroup, capabilities, list } = workspace;
-  const activeRecords = activeGroup?.records ?? (selected ? [selected] : []);
+  const activeRecords = useMemo(
+    () => activeGroup?.records ?? (selected ? [selected] : []),
+    [activeGroup?.records, selected],
+  );
   const activeRecordById = useMemo(
     () => new Map(activeRecords.map((item) => [item.terminalId, item])),
     [activeRecords],

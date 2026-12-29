@@ -114,7 +114,7 @@ export default function SchedulesPage({
   const [tab, setTab] = useState<'rules' | 'history'>('rules');
 
   const schedulesQuery = useSchedules(filterProjectId || undefined);
-  const allTasks = schedulesQuery.data ?? [];
+  const allTasks = useMemo(() => schedulesQuery.data ?? [], [schedulesQuery.data]);
 
   const agentTasks = useMemo(
     () => allTasks.filter((item) => item.executorKind !== 'script'),

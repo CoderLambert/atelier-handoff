@@ -99,7 +99,7 @@ export function ModelPicker({
 
   const catalog = useGatewayModels((open || effortOpen) && !disabled);
   const workspaceDefault = catalog.data?.defaultModel ?? defaultModel;
-  const models = catalog.data?.models ?? [];
+  const models = useMemo(() => catalog.data?.models ?? [], [catalog.data?.models]);
   const currentModel = model ?? workspaceDefault;
   const magpieDisabled = (targetId: string) =>
     !catalog.magpieEnabled && targetId.startsWith(magpieModelPrefix);

@@ -3,7 +3,7 @@
  * @implementation 复用现有 useGitFiles 与 useGitFileDiff 查询工单对应 Worktree（或主目录）的真实改动。
  * @updated 2026-12-07T08:02:00-06:00
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { GitDiffLayer, GitFile } from '@shared/git/git-workbench';
 import { cn } from '@components/ui/utils';
 import { useUiTranslation } from '@/i18n';
@@ -22,7 +22,7 @@ function defaultLayer(file: GitFile): GitDiffLayer {
 export function TicketDiffView({ projectId, treeId }: TicketDiffViewProps) {
   const { t } = useUiTranslation('tickets');
   const filesQuery = useGitFiles(projectId, treeId);
-  const files = filesQuery.data?.files ?? [];
+  const files = useMemo(() => filesQuery.data?.files ?? [], [filesQuery.data?.files]);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
 
   useEffect(() => {

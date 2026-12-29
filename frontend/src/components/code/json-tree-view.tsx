@@ -52,11 +52,20 @@ function JsonNode({
   const [expanded, setExpanded] = useState(depth < defaultExpandedDepth);
   const lastExpandSeqRef = useRef<number | undefined>(expandCommand?.seq);
 
+  const expandSeq = expandCommand?.seq;
+  const shouldExpand = expandCommand?.expand;
+
   useEffect(() => {
-    if (!expandCommand || expandCommand.seq === lastExpandSeqRef.current) return;
-    lastExpandSeqRef.current = expandCommand.seq;
-    setExpanded(expandCommand.expand);
-  }, [expandCommand?.seq, expandCommand?.expand]);
+    if (
+      expandSeq === undefined ||
+      shouldExpand === undefined ||
+      expandSeq === lastExpandSeqRef.current
+    ) {
+      return;
+    }
+    lastExpandSeqRef.current = expandSeq;
+    setExpanded(shouldExpand);
+  }, [expandSeq, shouldExpand]);
 
   const comma = isLast ? null : <span className={CODE_TOKEN_CLASS.punctuation}>,</span>;
 

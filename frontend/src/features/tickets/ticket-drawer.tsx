@@ -58,18 +58,21 @@ export function TicketDrawer({
     : -1;
   const activeStageId = activeStageIndex >= 0 ? ticket?.stages[activeStageIndex]?.id : undefined;
 
+  const ticketId = ticket?.id;
+  const stageCount = ticket?.stages.length ?? 0;
+
   useEffect(() => {
-    if (!ticket) return;
+    if (!ticketId) return;
     setDrawerTab('session');
     setFixOpen(initialFixOpen);
     setFixFeedback('');
     setChatError(null);
-  }, [initialFixOpen, ticket?.id]);
+  }, [initialFixOpen, ticketId]);
 
   useEffect(() => {
-    if (!ticket) return;
-    setStageIdx(activeStageIndex >= 0 ? activeStageIndex : Math.max(0, ticket.stages.length - 1));
-  }, [ticket?.id, activeStageId, activeStageIndex, ticket?.stages.length]);
+    if (!ticketId) return;
+    setStageIdx(activeStageIndex >= 0 ? activeStageIndex : Math.max(0, stageCount - 1));
+  }, [ticketId, activeStageId, activeStageIndex, stageCount]);
 
   const activeStage = ticket ? (ticket.stages[stageIdx] ?? ticket.stages[0]) : undefined;
   const sessionQuery = useSessionSnapshot(activeStage?.sessionId ?? undefined);

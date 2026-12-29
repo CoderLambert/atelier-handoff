@@ -60,7 +60,7 @@ export function useTerminalWorkspace(scope: TerminalScope, launch?: TerminalLaun
   const [storedDefaultProfileId, setStoredDefaultProfileId] = useState<string | null>(() =>
     readStoredDefaultProfileId(),
   );
-  const profiles = capabilities.data?.profiles ?? [];
+  const profiles = useMemo(() => capabilities.data?.profiles ?? [], [capabilities.data?.profiles]);
   const defaultProfileId = useMemo(
     () => resolvePreferredTerminalProfileId(profiles, storedDefaultProfileId),
     [profiles, storedDefaultProfileId],
@@ -92,7 +92,7 @@ export function useTerminalWorkspace(scope: TerminalScope, launch?: TerminalLaun
     );
   }
 
-  const records = list.data?.terminals ?? [];
+  const records = useMemo(() => list.data?.terminals ?? [], [list.data?.terminals]);
   const recordById = useMemo(
     () => new Map(records.map((item) => [item.terminalId, item])),
     [records],

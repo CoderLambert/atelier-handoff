@@ -82,7 +82,7 @@ export function ScheduleInspectorPanel({
   const bootstrap = useBootstrap();
   const nativeExecution = bootstrap.data?.capabilities.nativeExecution === true;
   const schedulesQuery = useSchedules(projectId);
-  const tasks = schedulesQuery.data ?? [];
+  const tasks = useMemo(() => schedulesQuery.data ?? [], [schedulesQuery.data]);
   const aiTasks = useMemo(() => tasks.filter((item) => item.executorKind !== 'script'), [tasks]);
   const activeTask = useMemo(
     () => tasks.find((item) => item.id === selectedId) ?? tasks[0],

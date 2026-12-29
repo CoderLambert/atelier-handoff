@@ -85,6 +85,8 @@ export function useTurnActions(
       canOpenLink,
       canSendUiReply,
       canOpenUiFileAction,
+      canOpenUiPanelAction,
+      canCreateTicketDraftAction,
       chooseWebLink,
       openUiUrl,
       onPermission,
