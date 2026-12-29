@@ -1,13 +1,17 @@
 /**
  * @file 注册项目 Git HTTP 路由。
- * @implementation 按既有方法与路径范围查找项目和工作树标识，再分发查询、开发会话和工作树操作。
- * @updated 2026-12-29T03:45:00-08:00
+ * @implementation 按既有方法与路径范围查找项目和工作树标识，再分发查询、开发会话、提交审阅和工作树操作。
+ * @updated 2026-12-29T04:49:00-08:00
  */
 import type { ServerResponse } from 'node:http';
 import { z } from 'zod';
 import { gitWorktreeIdParam } from '#shared/git/git-workbench.js';
 import type { GatewayService } from '#server/modules/gateway/index.js';
-import type { CommitAnalysisSessions, DevelopmentWorktrees } from '#server/modules/git/index.js';
+import type {
+  CommitAnalysisSessions,
+  DevelopmentWorktrees,
+  GitCommitReviewsService,
+} from '#server/modules/git/index.js';
 import type { Store } from '#server/store.js';
 import type { RouteHandler } from '../types.js';
 import { postCommitPlan } from './commit-plan.js';
@@ -17,9 +21,8 @@ import { handleGitCommitReviews } from './reviews.js';
 import { postWorktreeWrite } from './worktree-writes.js';
 
 export interface GitRouteOptions {
-  store: Pick<Store, 'get' | 'directory' | 'gitCommitOperations'> & {
-    readonly repos?: Pick<Store['repos'], 'gitCommitReviews'>;
-  };
+  store: Pick<Store, 'get' | 'directory' | 'gitCommitOperations'>;
+  commitReviews?: GitCommitReviewsService;
   worktrees: Pick<
     DevelopmentWorktrees,
     | 'preview'
@@ -41,7 +44,7 @@ export interface GitRouteOptions {
 }
 
 export function createGitRoutes(options: GitRouteOptions): RouteHandler {
-  const { store, worktrees } = options;
+  const { store, worktrees, commitReviews } = options;
   return (request) => {
     const { parts, method } = request;
     const [api, projects, projectId, resource, section, worktreeId, action] = parts;
@@ -52,10 +55,10 @@ export function createGitRoutes(options: GitRouteOptions): RouteHandler {
       section === 'commits' &&
       worktreeId &&
       action === 'reviews' &&
-      store.repos?.gitCommitReviews
+      commitReviews
     ) {
       return handleGitCommitReviews(
-        store.repos.gitCommitReviews,
+        commitReviews,
         request,
         store.get('projects', projectId),
         worktreeId,
