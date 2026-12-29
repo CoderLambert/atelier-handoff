@@ -122,6 +122,41 @@ export default defineConfig(({ mode }) => {
               );
             }
           }
+          // Enforce that the initial entry chunk never statically pulls in lazy heavy vendor chunks.
+          const chunksByFile = new Map<string, (typeof bundle)[string] & { type: 'chunk' }>();
+          let entryChunk: ((typeof bundle)[string] & { type: 'chunk' }) | undefined;
+          for (const item of Object.values(bundle)) {
+            if (item.type === 'chunk') {
+              chunksByFile.set(item.fileName, item);
+              if (item.isEntry && item.name === 'index') entryChunk = item;
+            }
+          }
+          if (entryChunk) {
+            const forbiddenInitialChunks = new Set([
+              'vendor-monaco-api',
+              'vendor-monaco-contrib',
+              'vendor-echarts',
+              'vendor-xterm',
+              'vendor-lexical',
+            ]);
+            const visited = new Set<string>();
+            const queue = [entryChunk.fileName];
+            while (queue.length > 0) {
+              const file = queue.shift();
+              if (!file || visited.has(file)) continue;
+              visited.add(file);
+              const chunk = chunksByFile.get(file);
+              if (!chunk) continue;
+              if (forbiddenInitialChunks.has(chunk.name)) {
+                this.error(
+                  `Entry chunk "index" statically imports lazy vendor chunk "${chunk.name}" (${chunk.fileName}). Check codeSplitting groups and preload-helper placement.`,
+                );
+              }
+              for (const dep of chunk.imports) {
+                if (!visited.has(dep)) queue.push(dep);
+              }
+            }
+          }
         },
       },
     ],
@@ -190,6 +225,11 @@ export default defineConfig(({ mode }) => {
         output: {
           codeSplitting: {
             groups: [
+              {
+                name: 'vite-preload',
+                test: /vite[\\/]preload-helper/,
+                priority: 20,
+              },
               {
                 name: 'vendor-react',
                 test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/,
