@@ -1,7 +1,7 @@
 /**
  * @file 验证多提交的分析、对话审查和手动编辑交互。
  * @implementation 在隔离 Chromium 和本机 HTTP 替身中验证双语、模型选择、分析进度与续跑，以及对话修改、撤销、详细编辑和批量分配。
- * @updated 2026-12-02T13:00:00+08:00
+ * @updated 2026-12-29T00:17:00-08:00
  */
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
@@ -151,6 +151,8 @@ test(
               gateway: 'http://127.0.0.1:1',
               model: 'workspace-default',
               magpieEnabled: false,
+              maxTurns: 1,
+              timeoutMs: 1000,
             },
             capabilities: { commands: true },
             connection: { available: true, message: 'fixture' },
