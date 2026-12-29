@@ -1,7 +1,7 @@
 /**
  * @file 校验智能实时 Hint 扫描器的权重排序、前缀无冲突不变量、过滤与动作分化。
  * @implementation 使用纯数据结构测试单/双键互斥池、前缀无冲突性、侧栏/树降权、黑盒焦点守卫及实时前缀过滤。
- * @updated 2026-12-29T09:07:00-08:00
+ * @updated 2026-12-29T09:40:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -13,6 +13,7 @@ import {
   executeHintTarget,
   filterHintsByPrefix,
   isBlackboxFocusTarget,
+  isContainingBlockForFixed,
   clipRectWithAncestors,
   scoreHintCandidate,
   type HintCandidate,
@@ -413,4 +414,13 @@ test('clipRectWithAncestors still clips against a transformed containing block a
     viewport,
   );
   assert.equal(clipped, null);
+});
+
+test('isContainingBlockForFixed recognizes contain strict/content, backdropFilter, and willChange', () => {
+  assert.equal(isContainingBlockForFixed({ contain: 'strict' }), true);
+  assert.equal(isContainingBlockForFixed({ contain: 'content' }), true);
+  assert.equal(isContainingBlockForFixed({ backdropFilter: 'blur(8px)' }), true);
+  assert.equal(isContainingBlockForFixed({ willChange: 'transform' }), true);
+  assert.equal(isContainingBlockForFixed({ willChange: 'opacity' }), false);
+  assert.equal(isContainingBlockForFixed({ contain: 'size' }), false);
 });

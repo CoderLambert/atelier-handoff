@@ -1,7 +1,7 @@
 /**
  * @file 封装智能实时 Hint 模式（f / Space f）的状态机、前缀匹配与环境自愈监听。
  * @implementation 从 ShortcutHost 中拆分出来以保持职责单一，统一管理扫描、输入消费、无匹配定时关闭及 scroll/resize/blur 自愈。
- * @updated 2026-12-29T07:55:00-08:00
+ * @updated 2026-12-29T09:40:00-08:00
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
@@ -80,11 +80,13 @@ export function useHintMode({
 
   const closeHintMode = useCallback(
     (restoreFocus = false) => {
+      const wasActive = stateRef.current.hintActive;
       clearDismissTimer();
       setHintActive(false);
       setHintPrefix('');
       setHintNoMatch(false);
       setHintTargets([]);
+      if (!wasActive) return;
       if (restoreFocus) {
         stateRef.current.onRestoreFocus?.();
       } else {
