@@ -9,7 +9,6 @@ import {
   defaultShortcutPreferences,
   editorShortcutBindingSchema,
   formatShortcutBinding,
-  getEditorShortcutBinding,
   getNavigationKey,
   getShortcutBinding,
   shortcutBindingSchema,
@@ -28,6 +27,7 @@ import { useEditorShortcutCommandLabels, useShortcutCommandLabels } from './comm
 import { setShortcutRecordingActive } from './recording-state';
 import { shortcutPlatform } from './shortcut-host';
 import { createShortcutKeyGuard } from './shortcut-interaction';
+import { EditorShortcutTable } from './editor-shortcut-table';
 import './shortcuts.css';
 import { Input } from '@components/ui/input';
 
@@ -460,134 +460,20 @@ export function ShortcutSettings() {
               <p className="shortcut-help">{t('systemNote')}</p>
             </fieldset>
           ) : (
-            <fieldset className="shortcut-bindings" disabled={update.isPending}>
-              <legend className="sr-only">{t('editorSectionTitle')}</legend>
-              <div className="shortcut-config-scroll">
-                <table className="shortcut-config-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">{t('action')}</th>
-                      <th scope="col">{t('directKey')}</th>
-                      <th scope="col">
-                        <span className="sr-only">{t('reset')}</span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(() => {
-                      const q = searchQuery.trim().toLowerCase();
-                      const editorBindings = value.editorBindings ?? {};
-                      const rows = Object.entries(editorLabels).filter(([id, { label }]) => {
-                        if (!q) return true;
-                        const binding = getEditorShortcutBinding(preview, id, platform);
-                        const formatted = binding ? formatShortcutBinding(binding, platform) : '';
-                        return (
-                          label.toLowerCase().includes(q) || formatted.toLowerCase().includes(q)
-                        );
-                      });
-                      if (rows.length === 0) {
-                        return (
-                          <tr>
-                            <td colSpan={3} className="shortcut-empty-row">
-                              {t('noMatchingShortcuts')}
-                            </td>
-                          </tr>
-                        );
-                      }
-                      return rows.map(([id, { label, icon: Icon }]) => {
-                        const binding = getEditorShortcutBinding(preview, id, platform);
-                        const error = rowError('editor', id);
-                        const errorId = `${formId}-editor-${id}-error`;
-                        const isRecording = recording?.scope === 'editor' && recording.id === id;
-                        return (
-                          <tr key={id}>
-                            <th scope="row">
-                              <span className="shortcut-setting-label">
-                                <Icon aria-hidden="true" />
-                                {label}
-                              </span>
-                            </th>
-                            <td>
-                              <div className="shortcut-binding-controls">
-                                <Button
-                                  variant={isRecording ? 'secondary' : 'outline'}
-                                  size="sm"
-                                  className="shortcut-record"
-                                  aria-label={t('bindingLabel', { action: label })}
-                                  aria-describedby={
-                                    error
-                                      ? errorId
-                                      : isRecording
-                                        ? `${formId}-record-help`
-                                        : undefined
-                                  }
-                                  aria-invalid={Boolean(error)}
-                                  aria-pressed={isRecording}
-                                  onClick={() => {
-                                    setRecording(isRecording ? undefined : { scope: 'editor', id });
-                                    setRecordingError(undefined);
-                                  }}
-                                  onBlur={() => setRecording(undefined)}
-                                >
-                                  <Keyboard data-icon="inline-start" aria-hidden="true" />
-                                  {isRecording
-                                    ? t('recording')
-                                    : binding
-                                      ? formatShortcutBinding(binding, platform)
-                                      : t('notAssigned')}
-                                </Button>
-                                <Button
-                                  variant="ghost"
-                                  size="icon-sm"
-                                  disabled={!binding}
-                                  aria-label={t('disableLabel', { action: label })}
-                                  title={t('disable')}
-                                  onClick={() =>
-                                    edit({
-                                      ...value,
-                                      editorBindings: { ...editorBindings, [id]: null },
-                                    })
-                                  }
-                                >
-                                  <CircleOff aria-hidden="true" />
-                                </Button>
-                              </div>
-                              {error ? (
-                                <p className="shortcut-field-error" id={errorId} role="alert">
-                                  {error}
-                                </p>
-                              ) : null}
-                            </td>
-                            <td>
-                              <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                disabled={!(id in editorBindings)}
-                                aria-label={t('resetLabel', { action: label })}
-                                title={t('reset')}
-                                onClick={() => {
-                                  const nextEditorBindings = { ...editorBindings };
-                                  delete nextEditorBindings[id];
-                                  edit({ ...value, editorBindings: nextEditorBindings });
-                                }}
-                              >
-                                <RotateCcw aria-hidden="true" />
-                              </Button>
-                            </td>
-                          </tr>
-                        );
-                      });
-                    })()}
-                  </tbody>
-                </table>
-              </div>
-              {recording ? (
-                <p className="shortcut-help" id={`${formId}-record-help`} role="status">
-                  {t('recordingHint')}
-                </p>
-              ) : null}
-              <p className="shortcut-help">{t('editorSectionDescription')}</p>
-            </fieldset>
+            <EditorShortcutTable
+              formId={formId}
+              disabled={update.isPending}
+              searchQuery={searchQuery}
+              value={value}
+              preview={preview}
+              platform={platform}
+              editorLabels={editorLabels}
+              recording={recording}
+              rowError={rowError}
+              onEdit={edit}
+              onSetRecording={setRecording}
+              onClearRecordingError={() => setRecordingError(undefined)}
+            />
           )}
 
           <div className="shortcut-settings-actions">
