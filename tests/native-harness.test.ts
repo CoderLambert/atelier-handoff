@@ -1,7 +1,7 @@
 /**
  * @file 验证真实 Agent SDK 在桌面本机执行策略下使用原生工具。
  * @implementation 使用真实 SDK 和回环模型验证项目规则首次注入与续接去重、同轮读取结果交齐后编辑、原生工具回执和停滞提示。
- * @updated 2026-12-09T11:20:00+08:00
+ * @updated 2026-12-29T04:35:00-08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -90,6 +90,8 @@ test('hostEnvironment strips cloud credentials, API keys, and SSH agent sockets'
       SSH_AUTH_SOCK: '/run/user/1000/ssh-agent.socket',
       ATELIER_HOST_SECRET: 'host-secret',
       ATELIER_MAGPIE_TOKEN: 'magpie-token',
+      BASH_ENV: '/tmp/ambient-bash-env.sh',
+      ENV: '/tmp/ambient-sh-env.sh',
     },
     'linux',
   );
@@ -99,6 +101,8 @@ test('hostEnvironment strips cloud credentials, API keys, and SSH agent sockets'
   assert.equal(env.SSH_AUTH_SOCK, undefined);
   assert.equal(env.ATELIER_HOST_SECRET, undefined);
   assert.equal(env.ATELIER_MAGPIE_TOKEN, undefined);
+  assert.equal(env.BASH_ENV, undefined);
+  assert.equal(env.ENV, undefined);
 });
 
 test('native and controlled system prompts enforce exhaustive discovery and error-not-absence discipline', () => {

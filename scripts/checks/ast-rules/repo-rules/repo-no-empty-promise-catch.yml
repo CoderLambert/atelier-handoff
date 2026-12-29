@@ -5,6 +5,9 @@ message: Avoid silent .catch() callbacks; handle/log the rejection or add an exp
 files:
   - 'frontend/src/**/*.ts'
   - 'examples/plugins/*/src/**/*.ts'
+  - 'server/**/*.ts'
+  - 'desktop/**/*.ts'
+  - 'desktop/**/*.mts'
 ignores:
   - '**/*.test.*'
   - '**/*.spec.*'
@@ -16,10 +19,22 @@ constraints:
       - any:
           - kind: arrow_function
           - kind: function_expression
-      - has:
-          field: body
-          kind: statement_block
-          regex: '^\{\s*\}$'
+      - any:
+          - has:
+              field: body
+              kind: statement_block
+              regex: '^\{\s*\}$'
+          - has:
+              field: body
+              kind: undefined
+          - has:
+              field: body
+              kind: identifier
+              regex: '^undefined$'
+          - has:
+              field: body
+              kind: unary_expression
+              regex: '^void\s+0$'
 ---
 id: repo-no-empty-promise-catch-tsx
 language: tsx
@@ -39,7 +54,19 @@ constraints:
       - any:
           - kind: arrow_function
           - kind: function_expression
-      - has:
-          field: body
-          kind: statement_block
-          regex: '^\{\s*\}$'
+      - any:
+          - has:
+              field: body
+              kind: statement_block
+              regex: '^\{\s*\}$'
+          - has:
+              field: body
+              kind: undefined
+          - has:
+              field: body
+              kind: identifier
+              regex: '^undefined$'
+          - has:
+              field: body
+              kind: unary_expression
+              regex: '^void\s+0$'
