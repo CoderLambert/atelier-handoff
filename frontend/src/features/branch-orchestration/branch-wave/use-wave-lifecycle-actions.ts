@@ -153,7 +153,7 @@ export function useWaveLifecycleActions({
       cleanupTimerRef.current = null;
     }
     setPendingCleanup(null);
-  }, []);
+  }, [cleanupTimerRef, setPendingCleanup]);
 
   function scheduleCleanupMerged(waveId: string, taskIds: string[]) {
     if (taskIds.length === 0) return;
@@ -194,16 +194,13 @@ export function useWaveLifecycleActions({
   useEffect(() => {
     cancelPendingCleanup();
     setConfirmCloseTaskId(null);
-  }, [projectId, cancelPendingCleanup]);
+  }, [projectId, cancelPendingCleanup, setConfirmCloseTaskId]);
 
   useEffect(() => {
     return () => {
-      if (cleanupTimerRef.current) {
-        clearTimeout(cleanupTimerRef.current);
-        cleanupTimerRef.current = null;
-      }
+      cancelPendingCleanup();
     };
-  }, []);
+  }, [cancelPendingCleanup]);
 
   async function handleCopyCommand(cmd: string) {
     try {
@@ -270,20 +267,34 @@ export function useWaveLifecycleActions({
         setBatchImporting(false);
       }
     },
-    [createWave, projectId, t],
+    [
+      createWave,
+      projectId,
+      setActionNotice,
+      setBatchImporting,
+      setCreating,
+      setImporting,
+      setLocalError,
+      setSelectedBranchGroup,
+      setSelectedWaveId,
+      t,
+    ],
   );
 
-  const handleCopyBranchName = useCallback(async (taskId: string, branchName: string) => {
-    try {
-      await navigator.clipboard.writeText(branchName);
-      setCopiedBranchTaskId(taskId);
-      window.setTimeout(() => {
-        setCopiedBranchTaskId((prev) => (prev === taskId ? null : prev));
-      }, 1500);
-    } catch {
-      // Clipboard unavailable; ignore silently.
-    }
-  }, []);
+  const handleCopyBranchName = useCallback(
+    async (taskId: string, branchName: string) => {
+      try {
+        await navigator.clipboard.writeText(branchName);
+        setCopiedBranchTaskId(taskId);
+        window.setTimeout(() => {
+          setCopiedBranchTaskId((prev) => (prev === taskId ? null : prev));
+        }, 1500);
+      } catch {
+        // Clipboard unavailable; ignore silently.
+      }
+    },
+    [setCopiedBranchTaskId],
+  );
 
   return {
     updateDraftTask,

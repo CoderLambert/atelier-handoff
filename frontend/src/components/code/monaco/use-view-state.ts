@@ -31,10 +31,7 @@ export function useViewState({
       }
     }
     return () => {
-      const currentEditor = editorRef.current;
-      if (currentEditor) {
-        saveCachedViewState(viewStateKey, currentEditor.saveViewState());
-      }
+      saveCachedViewState(viewStateKey, editor.saveViewState());
     };
   }, [editorMounted, editorRef, pendingRevealRef, viewStateKey]);
 }

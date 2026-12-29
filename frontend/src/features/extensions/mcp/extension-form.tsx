@@ -3,7 +3,7 @@
  * @implementation 复用共享校验契约和 use-query 测试/缓存操作，管理 HTTP 与 stdio 传输参数、跨项目共享开关及工具授权列表。
  * @updated 2026-12-09T01:49:00-06:00
  */
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useEffectEvent, useId, useRef, useState, type FormEvent } from 'react';
 import { OptionsSelect } from '@components/options-select';
 import { Checkbox } from '@components/ui/checkbox';
 import { Switch } from '@components/ui/switch';
@@ -160,13 +160,17 @@ export function McpExtensionForm({
     }
   }
 
+  const runInitialTest = useEffectEvent((target: McpExtension) => {
+    setWorking(true);
+    void performTest(target).finally(() => {
+      if (mounted.current) setWorking(false);
+    });
+  });
+
   useEffect(() => {
     if (!testOnOpen || !initialItem || startedTest.current) return;
     startedTest.current = true;
-    setWorking(true);
-    void performTest(initialItem).finally(() => {
-      if (mounted.current) setWorking(false);
-    });
+    runInitialTest(initialItem);
     // The initial test is intentionally bound to this editor's saved item.
   }, [testOnOpen, initialItem]);
 

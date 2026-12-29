@@ -66,13 +66,5 @@ export function useTrustedHostPluginSync({
       activeProjectId,
       isStreamingRun,
     });
-  }, [
-    preferences.allowTrustedHostPlugins,
-    preferences.global,
-    preferences.byProject,
-    installed,
-    isPluginEnabled,
-    activeProjectId,
-    isStreamingRun,
-  ]);
+  }, [preferences, installed, isPluginEnabled, activeProjectId, isStreamingRun]);
 }

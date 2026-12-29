@@ -127,15 +127,15 @@ export function useBranchWaveState({
     text: string;
   } | null>(null);
 
-  const setLocalError = (text: string | null, waveId: string | null = null) => {
+  const setLocalError = useCallback((text: string | null, waveId: string | null = null) => {
     setLocalErrorState(text ? { waveId, text } : null);
-  };
-  const setActionNotice = (text: string | null, waveId?: string) => {
+  }, []);
+  const setActionNotice = useCallback((text: string | null, waveId?: string) => {
     setActionNoticeState(text && waveId ? { waveId, text } : null);
-  };
+  }, []);
 
   const wavesQuery = useBranchWaves(projectId, open);
-  const waves = wavesQuery.data?.waves ?? [];
+  const waves = useMemo(() => wavesQuery.data?.waves ?? [], [wavesQuery.data?.waves]);
   const activeWaveId = selectedWaveId ?? waves[0]?.id ?? null;
   const detailQuery = useBranchWaveDetail(projectId, activeWaveId, open && !creating);
 

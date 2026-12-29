@@ -211,6 +211,7 @@ export function useQuickActions({
             : item;
         },
       ),
+    // oxlint-disable-next-line react/exhaustive-deps -- translateUiMessage reads module-level locale; keep locale to recompute labels on language switch
     [confirmOverrides, gitAhead, gitBehind, isPluginEnabled, locale],
   );
 

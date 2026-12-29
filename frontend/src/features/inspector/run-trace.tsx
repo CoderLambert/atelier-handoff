@@ -91,7 +91,16 @@ function TraceDetail({
   const trace = useRunTrace(run.id);
 
   const work = useMemo(
-    () => groupRunWork(snapshot, run),
+    () =>
+      groupRunWork(
+        {
+          session: { id: snapshot.session.id },
+          subagents: snapshot.subagents,
+          tools: snapshot.tools,
+          permissions: snapshot.permissions,
+        },
+        run,
+      ),
     [snapshot.session.id, snapshot.subagents, snapshot.tools, snapshot.permissions, run],
   );
   const permissions = useMemo(

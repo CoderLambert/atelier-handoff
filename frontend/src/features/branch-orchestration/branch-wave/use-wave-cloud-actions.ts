@@ -165,7 +165,7 @@ export function useWaveCloudActions({
         payload: { sessionUrl: concreteUrl },
       });
     }
-  }, [detailQuery.data?.wave.id, detailQuery.data?.tasks, state?.tabs]);
+  }, [detailQuery.data?.wave.id, detailQuery.data?.tasks, state?.tabs, syncedSessionKeyRef]);
 
   async function handleOpenCloudSession(task: BranchTaskCard) {
     const sessionUrl = getEffectiveSessionUrl(task);
@@ -347,7 +347,7 @@ export function useWaveCloudActions({
         pollInFlightRef.current = false;
       }
     },
-    [t],
+    [setActionNotice, setLocalError, setPollFeedbackByTask, setThumbnailsByTask, t],
   );
 
   async function handleSendFollowUp(waveId: string, taskId: string, branchName: string) {

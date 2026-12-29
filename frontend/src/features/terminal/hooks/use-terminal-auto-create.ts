@@ -3,7 +3,7 @@
  * @implementation 监听可见性、会话作用域与运行时就绪状态，驱动 terminalAutoCreateReducer 在合法时机自动创建默认终端或聚焦已有终端。
  * @updated 2026-12-26T06:40:00-08:00
  */
-import { useEffect, useRef, type MutableRefObject } from 'react';
+import { useEffect, useEffectEvent, useRef, type MutableRefObject } from 'react';
 import type { TerminalRecord } from '@shared/terminal';
 import {
   selectTerminal,
@@ -77,6 +77,22 @@ export function useTerminalAutoCreate(params: UseTerminalAutoCreateParams): void
   const prevVisible = useRef(visible);
   const prevScopeKey = useRef<string | null>(autoScopeKey);
 
+  const handleLaunchIntent = useEffectEvent((intent: TerminalLaunchIntent) => {
+    if (intent.runtimeId !== runtimeId) {
+      onRuntimeMismatch();
+      return;
+    }
+    if (!isCurrentTarget(intent)) return;
+    if (records.length) {
+      if (selected) selectTerminal(intent.runtimeId, intent.sessionId, selected.terminalId);
+      onRequestFocus();
+    } else void execute(intent);
+  });
+
+  const runAutoCreate = useEffectEvent((intent: TerminalLaunchIntent, scopeKey: string) => {
+    void execute(intent, scopeKey);
+  });
+
   useEffect(() => {
     if (
       !launch ||
@@ -87,15 +103,7 @@ export function useTerminalAutoCreate(params: UseTerminalAutoCreateParams): void
     )
       return;
     consumed.current = launch.terminalId;
-    if (launch.runtimeId !== runtimeId) {
-      onRuntimeMismatch();
-      return;
-    }
-    if (!isCurrentTarget(launch)) return;
-    if (records.length) {
-      if (selected) selectTerminal(launch.runtimeId, launch.sessionId, selected.terminalId);
-      onRequestFocus();
-    } else void execute(launch);
+    handleLaunchIntent(launch);
   }, [launch, list.data, capabilities.data, runtimeId, activeRuntime]);
 
   useEffect(() => {
@@ -138,7 +146,7 @@ export function useTerminalAutoCreate(params: UseTerminalAutoCreateParams): void
       type: 'start',
       scopeKey: autoScopeKey,
     });
-    void execute(
+    runAutoCreate(
       {
         sessionId: scope.sessionId,
         projectId: scope.projectId,
@@ -151,9 +159,12 @@ export function useTerminalAutoCreate(params: UseTerminalAutoCreateParams): void
     );
   }, [
     autoCreateEnabled,
+    autoCreateStateRef,
     visible,
     autoScopeKey,
+    defaultProfileId,
     launch,
+    pendingRef,
     runtimeId,
     activeRuntime,
     capabilities.isPending,

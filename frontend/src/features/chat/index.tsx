@@ -319,9 +319,9 @@ function SessionChat(props: ChatProps) {
   const handleSend = useCallback(
     (insertIntoRunId?: string) => {
       setScrollToBottomRequest((count) => count + 1);
-      return props.onSend(insertIntoRunId);
+      return onSend(insertIntoRunId);
     },
-    [props.onSend],
+    [onSend],
   );
 
   return (

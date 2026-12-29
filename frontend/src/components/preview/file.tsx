@@ -39,6 +39,7 @@ function FrontmatterPreview({
   onError?: (error: PreviewError) => void;
 }) {
   const { t, locale } = useUiTranslation('inspector');
+  // oxlint-disable-next-line react/exhaustive-deps -- previewRegistry reads active i18n locale via getTranslator; keep locale to rebuild on language switch
   const registry = useMemo(() => previewRegistry(), [locale]);
   const { body, fields } = frontmatter;
   const [source, setSource] = useState(false);
@@ -102,6 +103,7 @@ function FrontmatterPreview({
 
 function FilePreviewContent(file: PreviewFile) {
   const { t, locale } = useUiTranslation('inspector');
+  // oxlint-disable-next-line react/exhaustive-deps -- previewRegistry reads active i18n locale via getTranslator; keep locale to rebuild on language switch
   const registry = useMemo(() => previewRegistry(), [locale]);
   const text = 'text' in file ? file.text : undefined;
   const url = 'url' in file ? file.url : undefined;
