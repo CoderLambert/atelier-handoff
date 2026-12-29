@@ -87,6 +87,7 @@ export function RailKeytipLayer({ visible, tips, onSelect }: RailKeytipLayerProp
         <button
           key={tip.id}
           type="button"
+          tabIndex={-1}
           className="rail-keytip-pill"
           style={{ top: `${top}px`, left: `${left}px` }}
           onClick={() => onSelect(tip)}

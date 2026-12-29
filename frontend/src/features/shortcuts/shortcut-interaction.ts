@@ -180,11 +180,11 @@ export function canTriggerSingleKeyLeader(
     | 'defaultPrevented'
   >,
   target: EventTarget | FocusZoneElementLike | null | undefined,
-  preferences: Pick<ShortcutPreferences, 'enabled' | 'singleKeyLeaderEnabled'>,
+  preferences: { readonly enabled: boolean; readonly singleKeyLeaderEnabled?: boolean },
 ): SingleKeyLeaderKey | undefined {
   if (
     !preferences.enabled ||
-    !preferences.singleKeyLeaderEnabled ||
+    preferences.singleKeyLeaderEnabled === false ||
     event.ctrlKey ||
     event.metaKey ||
     event.altKey ||

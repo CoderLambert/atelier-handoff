@@ -33,7 +33,11 @@ import {
   type ResolvedWorkbenchPlugin,
 } from '../plugins';
 import { subscribeWorkspaceCommand } from '@/utils/workspace-commands';
-import { RAIL_KEYTIP_FOOTER_KEYS, resolveRailKeyTips } from '@features/shortcuts';
+import {
+  RAIL_KEYTIP_FOOTER_KEYS,
+  resolveRailKeyTips,
+  type ResolvedRailKeyTip,
+} from '@features/shortcuts';
 import type { View } from '../store';
 import './activity-rail.css';
 
@@ -59,6 +63,7 @@ export interface ActivityRailProps {
   openPanelId?: string;
   hasSessionContext?: boolean;
   railGroups?: ActivityRailPluginGroups;
+  railKeyTipsById?: ReadonlyMap<string, ResolvedRailKeyTip>;
   needsAttentionCount: number;
   onSelectNav: (id: PrimaryNavId) => void;
   onSelectPluginView?: (viewPath: string) => void;
@@ -73,6 +78,7 @@ export function ActivityRail({
   openPanelId,
   hasSessionContext = true,
   railGroups = defaultFallbackGroups,
+  railKeyTipsById: externalRailKeyTipsById,
   needsAttentionCount,
   onSelectNav,
   onSelectPluginView,
@@ -116,7 +122,8 @@ export function ActivityRail({
     return () => observer.disconnect();
   }, [railGroups, syncOverflow]);
 
-  const railKeyTipById = useMemo(() => {
+  const fallbackRailKeyTipById = useMemo(() => {
+    if (externalRailKeyTipsById) return externalRailKeyTipsById;
     const allEntries = [...railGroups.workspace, ...railGroups.tools, ...railGroups.manage];
     return resolveRailKeyTips([
       ...allEntries.map((entry) => {
@@ -150,7 +157,8 @@ export function ActivityRail({
         quickKey: RAIL_KEYTIP_FOOTER_KEYS.settings,
       },
     ]).byId;
-  }, [hasSessionContext, nav, onToggleToolPanel, railGroups]);
+  }, [externalRailKeyTipsById, hasSessionContext, nav, onToggleToolPanel, railGroups]);
+  const railKeyTipById = externalRailKeyTipsById ?? fallbackRailKeyTipById;
 
   const renderEntry = (entry: ActivityRailPluginEntry) => {
     const Icon = entry.Icon;
@@ -396,6 +404,7 @@ export function WorkspaceAreaShell({
   activePanel,
   rightCollapsed,
   railGroups,
+  railKeyTipsById,
   resolvedPlugins,
   isTicketsEnabled = true,
   isGitEnabledForProject,
@@ -422,6 +431,7 @@ export function WorkspaceAreaShell({
   activePanel?: string;
   rightCollapsed?: boolean;
   railGroups?: ActivityRailPluginGroups;
+  railKeyTipsById?: ReadonlyMap<string, ResolvedRailKeyTip>;
   resolvedPlugins?: readonly ResolvedWorkbenchPlugin[];
   isTicketsEnabled?: boolean;
   isGitEnabledForProject?: (projectId: string) => boolean;
@@ -581,6 +591,7 @@ export function WorkspaceAreaShell({
         openPanelId={openPanelId}
         hasSessionContext={hasSessionContext}
         railGroups={railGroups}
+        railKeyTipsById={railKeyTipsById}
         needsAttentionCount={needsAttentionCount}
         onSelectNav={handleSelectNav}
         onSelectPluginView={(viewPath) => void router.navigate({ to: viewPath as '/sessions' })}

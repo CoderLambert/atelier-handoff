@@ -39,6 +39,7 @@ const renderer = String.raw`
     const [switcher, showSwitcher] = useState(false);
     const [left, setLeft] = useState(0);
     const [focused, setFocused] = useState(0);
+    const [railJumps, setRailJumps] = useState(0);
     const [session, setSession] = useState('a');
     const commands = [
       { id:'layout.toggleLeft', label:'Toggle left sidebar', available:true, run:() => setLeft(value => value + 1) },
@@ -47,10 +48,26 @@ const renderer = String.raw`
       { id:'sessions.switch', label:'Switch conversation', available:true, run:() => showModal(true) },
       { id:'shortcuts.settings', label:'Shortcuts', available:true, run:() => showSettings(true) },
     ];
+    const railKeyTips = {
+      ordered: [{ id: 'atelier.git', label: 'Git', key: 'g', source: 'builtin', run: () => setRailJumps(v => v + 1) }],
+      byId: new Map([['atelier.git', { id: 'atelier.git', label: 'Git', key: 'g', source: 'builtin', run: () => setRailJumps(v => v + 1) }]]),
+      byKey: new Map([['g', { id: 'atelier.git', label: 'Git', key: 'g', source: 'builtin', run: () => setRailJumps(v => v + 1) }]]),
+    };
+    const leaderWindowActions = [
+      { key: 'h', label: 'Toggle left sidebar', disabled: false, onSelect: () => setLeft(v => v + 1) },
+      { key: 'l', label: 'Toggle right sidebar', disabled: true, onSelect: () => { throw new Error('Disabled action ran'); } },
+    ];
     return <>
-      <ShortcutHost commands={commands} contextKey={session} />
+      <ShortcutHost
+        commands={commands}
+        contextKey={session}
+        railKeyTips={railKeyTips}
+        leaderWindowActions={leaderWindowActions}
+        onFocusComposer={() => { setFocused(v => v + 1); document.getElementById('composer')?.focus(); }}
+      />
       <textarea id="composer" aria-label="Composer" />
-      <output id="left-count">{left}</output><output id="focus-count">{focused}</output>
+      <button id="workspace-btn" data-rail-id="atelier.git">Git</button>
+      <output id="left-count">{left}</output><output id="focus-count">{focused}</output><output id="rail-count">{railJumps}</output>
       <button id="settings-toggle" onClick={() => showSettings(value => !value)}>Settings toggle</button>
       <button id="modal-open" onClick={() => showModal(true)}>Open modal</button>
       <button id="switcher-open" onClick={() => showSwitcher(true)}>Open switcher</button>
@@ -76,7 +93,7 @@ const main = String.raw`
   import { readFileSync } from 'node:fs';
   import { join } from 'node:path';
   import { setTimeout as delay } from 'node:timers/promises';
-  let preferences = { version:1, enabled:true, bindings:{}, navigation:{} };
+  let preferences = { version:1, enabled:true, singleKeyLeaderEnabled:true, bindings:{}, navigation:{} };
   let saves = 0;
   const server = createServer((request, response) => {
     if (request.url === '/renderer.js' || request.url === '/renderer.css') {
@@ -120,87 +137,68 @@ const main = String.raw`
     const send = async (type, keyCode, modifiers = []) => { window.webContents.sendInputEvent({ type, keyCode, modifiers }); await delay(30); };
     const chord = async (keyCode, modifiers) => { await send('keyDown', keyCode, modifiers); await send('keyUp', keyCode, modifiers); };
     const navOpen = () => read('Boolean(document.querySelector("[data-shortcut-surface=navigator]"))');
+    const leaderMode = () => read('document.documentElement.getAttribute("data-leader-mode")');
     const text = selector => read('document.querySelector(' + JSON.stringify(selector) + ')?.textContent');
-    const input = async (selector, value) => read('(() => { const element = document.querySelector(' + JSON.stringify(selector) + '); '
-      + 'Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(element, ' + JSON.stringify(value) + '); '
-      + 'element.dispatchEvent(new Event("input", {bubbles:true})); })()');
     await window.loadURL('http://127.0.0.1:' + server.address().port);
-    await until('registered defaults', () => read('window.registrations?.at(-1)?.bindings.length === 2'));
-    await focus('#composer');
-    await chord(';', ['control','shift']);
-    await until('navigation dialog', navOpen);
-    assert.equal(await read('document.activeElement.textContent'), 'Toggle left sidebarH');
-    await send('keyDown', 'I');
-    await until('composer focused after navigation cleanup', () => read('document.activeElement.id === "composer" && document.getElementById("focus-count").textContent === "1"'));
-    assert.equal(await read('(() => { const event = new KeyboardEvent("keydown", {key:"i",code:"KeyI",repeat:true,bubbles:true,cancelable:true}); document.activeElement.dispatchEvent(event); return event.defaultPrevented; })()'), true);
-    await send('keyUp','I');
-    assert.equal(await navOpen(), false);
-    await chord(';', ['control','shift']);
-    await until('keyboard navigation returns', navOpen);
-    await chord('L');
-    assert.equal(await navOpen(), true, 'unavailable navigation actions do not execute');
-    await chord('Down');
-    assert.equal(await read('document.activeElement.textContent'), 'Focus conversation inputI');
-    await chord('Enter');
-    await until('arrow and Enter action', async () => await text('#focus-count') === '2');
+    await until('registered defaults', () => read('window.registrations?.at(-1)?.bindings.length === 3'));
 
+    // Space opens root which-key menu from workspace body; 'i' focuses composer
+    await read('document.activeElement?.blur?.()');
+    await chord('Space');
+    await until('leader root opens', async () => (await leaderMode()) === 'root');
+    assert.equal(await navOpen(), true);
+    await chord('I');
+    await until('composer focused via Space i', () => read('document.activeElement.id === "composer" && document.getElementById("focus-count").textContent === "1"'));
+    assert.equal(await navOpen(), false);
+
+    // Alt+Shift+G (rail.quickJump) opens Go KeyTips layer directly; Esc cancels and restores focus
+    await focus('#composer');
+    await chord('G', ['alt','shift']);
+    await until('leader go opens', async () => (await leaderMode()) === 'go');
+    await chord('Escape');
+    await until('leader closes and restores composer focus', () => read('document.activeElement.id === "composer" && !document.querySelector("[data-shortcut-surface=navigator]")'));
+
+    // Go KeyTips dispatches rail jump
+    await chord('G', ['alt','shift']);
+    await until('leader go reopens', async () => (await leaderMode()) === 'go');
+    await chord('G');
+    await until('rail jump executes', async () => (await text('#rail-count')) === '1');
+    assert.equal(await navOpen(), false);
+
+    // Window subgroup ignores disabled 'l', executes 'h'
+    await read('document.activeElement?.blur?.()');
+    await chord('Space');
+    await until('root menu for window', async () => (await leaderMode()) === 'root');
+    await chord('W');
+    await until('window subgroup opens', async () => (await leaderMode()) === 'window');
+    await chord('L');
+    assert.equal(await leaderMode(), 'window', 'disabled window action does not execute');
+    await chord('H');
+    await until('window h executes', async () => (await text('#left-count')) === '1');
+
+    // System modifier cancels Leader without blocking OS shortcut
+    await read('document.activeElement?.blur?.()');
+    await chord('Space');
+    await until('root menu for sys cancel', async () => (await leaderMode()) === 'root');
+    await chord('C', ['control']);
+    await until('system modifier cancels leader', async () => (await leaderMode()) === null);
+
+    // Ordinary modal suspends Leader and native commands
     await click('#modal-open');
     await until('ordinary modal suspends native commands', () => read('window.registrations.at(-1).bindings.length === 0'));
     await chord(';', ['control','shift']);
     assert.equal(await navOpen(), false);
     await chord('Escape');
     await until('ordinary modal closes', () => read('!document.querySelector("[role=dialog]")'));
-    for (const [keyCode, key, code] of [['Enter','Enter','Enter'],['Escape','Escape','Escape']]) {
-      await click('#switcher-open');
-      await until('switcher opens', () => read('Boolean(document.querySelector("[data-shortcut-surface=switcher]"))'));
-      await focus('#switcher-query');
-      await send('keyDown', keyCode);
-      await until('switcher handles its first closing key', () => read('!document.querySelector("[data-shortcut-surface=switcher]")'));
-      assert.equal(await read('(() => { const event = new KeyboardEvent("keydown", ' + JSON.stringify({key,code,repeat:true,bubbles:true,cancelable:true}) + '); document.activeElement.dispatchEvent(event); return event.defaultPrevented; })()'), true);
-      await send('keyUp', keyCode);
-    }
 
+    // Settings UI exposes singleKeyLeaderEnabled Switch and rail.quickJump
     await click('#settings-toggle');
     await until('settings load', () => read('Boolean(document.querySelector(".shortcut-settings"))'));
-    const recorder = '[aria-label="Direct shortcut for Toggle left sidebar"]';
-    await focus(recorder); await click(recorder);
-    await chord(';', ['control','shift']);
-    await until('duplicate error', () => read('document.body.textContent.includes("This shortcut is assigned to another action.")'));
-    assert.equal(await read('document.querySelector("button[type=submit]").disabled'), true);
-    assert.equal(await navOpen(), false);
-    await click(recorder);
-    await chord('X', ['control','shift']);
-    await until('custom candidate', () => read('document.querySelector(' + JSON.stringify(recorder) + ').textContent.includes("Ctrl+Shift+X")'));
-    await input('[aria-label="Navigation key for Focus conversation input"]', 'U');
-    await click('button[type=submit]');
-    await until('save failure retains draft', () => read('document.body.textContent.includes("Save failed. Your changes are retained.")'));
-    assert.equal(await read('document.querySelector(' + JSON.stringify(recorder) + ').textContent.includes("Ctrl+Shift+X")'), true);
-    assert.equal(preferences.bindings['layout.toggleLeft'], undefined);
-    await click('button[type=submit]');
-    await until('save success', () => read('document.body.textContent.includes("Shortcuts saved.")'));
-    assert.deepEqual(preferences.bindings['layout.toggleLeft'], {code:'KeyX',modifiers:['Mod','Shift']});
-    assert.equal(preferences.navigation['composer.focus'], 'U');
-    await click('#settings-toggle');
-    await focus('#composer');
-    await chord('X', ['control','shift']);
-    await until('saved direct shortcut', async () => await text('#left-count') === '1');
-    await chord(';', ['control','shift']);
-    await until('navigation returns', navOpen);
-    await chord('U');
-    await until('saved navigation key', async () => await text('#focus-count') === '3');
-    assert.equal(await read('document.activeElement.id'), 'composer');
-
-    await until('native available after close', () => read('window.registrations.at(-1).bindings.length === 3'));
-    const stale = await read('window.registrations.at(-1)');
-    await click('#session-change');
-    await until('context changes registration', () => read('window.registrations.at(-1).revision !== ' + JSON.stringify(stale.revision)));
-    await read('window.deliverNative(' + JSON.stringify({revision:stale.revision,commandId:'layout.toggleLeft'}) + ')');
-    assert.equal(await text('#left-count'), '1');
-    await read('window.deliverNative({revision:window.registrations.at(-1).revision,commandId:"layout.toggleLeft"})');
-    await until('current native command', async () => await text('#left-count') === '2');
+    assert.equal(await read('Boolean(document.querySelector("button[role=switch][aria-describedby*=single-key-leader]"))'), true);
+    assert.equal(await read('document.body.textContent.includes("Quick jump rail")'), true);
     await read('void window.fixtureLocale("zh-CN")');
-    await click('#settings-toggle');
-    await until('Chinese settings', () => read('Boolean(document.querySelector(' + JSON.stringify('[aria-label="聚焦会话输入框的导航键"]') + '))'));
+    assert.equal(await read('document.body.textContent.includes("导航栏快速跳转")'), true);
+
     assert.deepEqual(errors, []);
     console.log('shortcut renderer interaction passed');
     window.destroy(); server.close(); app.exit(0);

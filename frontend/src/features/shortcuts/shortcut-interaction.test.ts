@@ -279,6 +279,13 @@ test('canTriggerSingleKeyLeader enforces focus zone, modifiers, IME, and prefere
     undefined,
   );
   assert.equal(
+    canTriggerSingleKeyLeader(baseEvent, workspaceTarget, {
+      enabled: true,
+      singleKeyLeaderEnabled: undefined,
+    }),
+    ' ',
+  );
+  assert.equal(
     canTriggerSingleKeyLeader({ ...baseEvent, ctrlKey: true }, workspaceTarget, {
       enabled: true,
       singleKeyLeaderEnabled: true,

@@ -1,9 +1,9 @@
 /**
  * @file 组装工作台 Vim Leader 导航动作与动态 Activity Rail KeyTips 映射。
- * @implementation 从统一插件栏分组与现有快捷键命令派生 go/window/session 三组可执行项，保持与鼠标点击语义一致。
- * @updated 2026-12-29T05:59:00-08:00
+ * @implementation 从统一插件栏分组与现有快捷键命令单源派生 go/window/session 三组可执行项，保持外部插件路由与跨视图面板打开语义一致。
+ * @updated 2026-12-29T06:14:00-08:00
  */
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import {
   RAIL_KEYTIP_FOOTER_KEYS,
   resolveRailKeyTips,
@@ -29,6 +29,7 @@ export interface UseLeaderNavigationInput {
   readonly shortcutCommands: readonly ShortcutCommand[];
   readonly collapseRight: (focus?: boolean) => void;
   readonly onSelectView: (view: View) => void;
+  readonly onSelectPluginView: (viewPath: string) => void;
   readonly onToggleRightPanel: (panelId: string, mode?: 'toggle' | 'open') => void;
   readonly onOpenSearch: () => void;
   readonly onOpenSettings: () => void;
@@ -50,6 +51,7 @@ export function useLeaderNavigation({
   shortcutCommands,
   collapseRight,
   onSelectView,
+  onSelectPluginView,
   onToggleRightPanel,
   onOpenSearch,
   onOpenSettings,
@@ -57,11 +59,19 @@ export function useLeaderNavigation({
 }: UseLeaderNavigationInput): LeaderNavigationResult {
   const { t: sc } = useUiTranslation('shortcuts');
   const { t: nav } = useUiTranslation('navigation');
+  const inChatWorkspace =
+    pathname !== '/tickets' && !pathname.startsWith('/plugins/') && activeView === 'chat';
+  const pendingRightPanelRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const pendingPanel = pendingRightPanelRef.current;
+    if (!pendingPanel || !inChatWorkspace) return;
+    pendingRightPanelRef.current = null;
+    onToggleRightPanel(pendingPanel, 'open');
+  }, [inChatWorkspace, onToggleRightPanel]);
 
   const railKeyTips = useMemo(() => {
     const allEntries = [...railGroups.workspace, ...railGroups.tools, ...railGroups.manage];
-    const inChatWorkspace =
-      pathname !== '/tickets' && !pathname.startsWith('/plugins/') && activeView === 'chat';
 
     return resolveRailKeyTips([
       ...allEntries.map((entry) => {
@@ -113,8 +123,8 @@ export function useLeaderNavigation({
             disabled,
             run: () => {
               if (!inChatWorkspace) {
+                pendingRightPanelRef.current = panelId;
                 dispatchWorkspaceCommand('view.chat');
-                requestAnimationFrame(() => onToggleRightPanel(panelId, 'open'));
                 return;
               }
               onToggleRightPanel(panelId, 'toggle');
@@ -146,7 +156,7 @@ export function useLeaderNavigation({
               return;
             }
             if (entry.viewPath) {
-              onSelectView('chat');
+              onSelectPluginView(entry.viewPath);
             }
           },
         };
@@ -167,16 +177,16 @@ export function useLeaderNavigation({
       },
     ]);
   }, [
-    activeView,
     collapseRight,
     fullWindow,
     hasSessionContext,
+    inChatWorkspace,
     nav,
     onOpenSearch,
     onOpenSettings,
+    onSelectPluginView,
     onSelectView,
     onToggleRightPanel,
-    pathname,
     railGroups,
     sc,
   ]);
