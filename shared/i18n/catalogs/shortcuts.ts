@@ -69,13 +69,20 @@ export const shortcuts = {
   whichKeyGroupWindow: ['面板与布局', 'Window & layout'],
   whichKeyGroupSession: ['会话与检索', 'Session & search'],
   whichKeyFocusComposer: ['聚焦输入框', 'Focus composer'],
+  whichKeyFollowHint: ['元素跳转（Hint）', 'Follow · Live Hint'],
+  hintHudTitle: ['元素跳转', 'Hint mode'],
+  hintHudPlaceholder: [
+    '输入字母跳转 · ⌫ 回删 · Esc 取消',
+    'Type key to jump · ⌫ delete · Esc cancel',
+  ],
+  hintHudNoMatch: ['未找到匹配目标', 'No matching hint'],
   whichKeyNewSession: ['新建会话', 'New conversation'],
   whichKeyGlobalSearch: ['全局搜索', 'Global search'],
   whichKeyBack: ['返回上级', 'Back'],
   whichKeyEmptyGroup: ['当前无可用操作', 'No available actions'],
   whichKeyLiveRoot: [
-    '快捷引导已打开，按 g 导航、w 布局、s 会话、i 聚焦输入框，Esc 取消',
-    'Leader menu open. Press g for rail, w for window, s for session, i for composer, or Esc to cancel.',
+    '快捷引导已打开，按 g 导航、w 布局、s 会话、i 聚焦输入框、f 元素跳转，Esc 取消',
+    'Leader menu open. Press g for rail, w for window, s for session, i for composer, f for hints, or Esc to cancel.',
   ],
   whichKeyLiveGo: [
     '导航栏快速跳转已打开，按提示键直达，Esc 取消',

@@ -443,11 +443,103 @@
   line-height: 1;
 }
 
+/* Smart Live Hint mode (f / Space f) */
+.hint-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 76;
+  pointer-events: none;
+}
+.hint-badge {
+  position: fixed;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding-inline: 4px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-sm, 4px);
+  background: var(--ui-primary);
+  color: var(--ui-primary-foreground);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  box-shadow: var(--ui-shadow-overlay);
+  transition: opacity 80ms ease;
+}
+.hint-badge[data-dimmed='true'] {
+  opacity: 0.14;
+}
+.hint-badge-matched {
+  opacity: 0.85;
+  text-decoration: underline;
+}
+.hint-hud {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 77;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-lg, 10px);
+  background: color-mix(in srgb, var(--ui-card, var(--ui-background)) 97%, transparent);
+  color: var(--ui-foreground);
+  font-size: var(--text-xs);
+  box-shadow: var(--ui-shadow-overlay);
+  backdrop-filter: blur(8px);
+}
+.hint-hud[data-no-match='true'] {
+  border-color: var(--ui-destructive);
+  color: var(--ui-destructive);
+}
+.hint-hud[data-no-match='true'] .hint-hud-meta {
+  color: var(--ui-destructive);
+}
+.hint-hud-title {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.hint-hud-prefix {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding-inline: 5px;
+  border-radius: var(--radius-sm, 4px);
+  background: var(--ui-primary);
+  color: var(--ui-primary-foreground);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.hint-hud-meta {
+  color: var(--ui-muted-foreground);
+  white-space: nowrap;
+}
+[data-hint-flash='true'] {
+  box-shadow:
+    0 0 0 2px var(--ui-background),
+    0 0 0 4px var(--ui-ring);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .shortcut-tab-btn,
   .which-key-bar,
   .which-key-item,
-  .rail-keytip-pill {
+  .rail-keytip-pill,
+  .hint-badge {
     animation: none;
     transition: none;
   }
