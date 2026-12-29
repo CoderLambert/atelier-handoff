@@ -1,26 +1,12 @@
 /**
  * @file 管理桌面端通道模块到本地 Atelier Server 的 SSE 运行事件流订阅。
- * @implementation 负责可中断退避重连、兼容 LF/CRLF 的 SSE 帧切分、RunEvent 解析及 AbortController 清理。
- * @updated 2026-12-29T04:10:00-08:00
+ * @implementation 复用 shared/utils/async 的可中断退避重连与 LF/CRLF SSE 帧切分原语，负责 RunEvent 解析及 AbortController 清理。
+ * @updated 2026-12-29T04:53:00-08:00
  */
 import type { RunEvent } from '#shared/types.js';
 import { desktopPairingHeader } from '#shared/desktop/host.js';
+import { extractSseData, parseSseBlocks, sleepAbortable } from '#shared/utils/async.js';
 import type { RuntimeConnectionInfo } from '../server-client-types.mjs';
-
-function sleepAbortable(ms: number, signal: AbortSignal): Promise<void> {
-  if (signal.aborted) return Promise.resolve();
-  return new Promise<void>((resolve) => {
-    const onAbort = () => {
-      clearTimeout(timer);
-      resolve();
-    };
-    const timer = setTimeout(() => {
-      signal.removeEventListener('abort', onAbort);
-      resolve();
-    }, ms);
-    signal.addEventListener('abort', onAbort, { once: true });
-  });
-}
 
 export function subscribeChannelRunEvents(
   getConnection: () => RuntimeConnectionInfo | null | undefined,
@@ -55,19 +41,15 @@ export function subscribeChannelRunEvents(
           const { value, done } = await reader.read();
           if (done) break;
           buffer += decoder.decode(value, { stream: true });
-          const blocks = buffer.split(/\r?\n\r?\n/);
-          buffer = blocks.pop() ?? '';
-          for (const block of blocks) {
-            const dataLines = block
-              .split(/\r?\n/)
-              .filter((line) => line.startsWith('data:'))
-              .map((line) => line.slice(5).trim());
-            if (!dataLines.length) continue;
-            const raw = dataLines.join('\n');
+          const parsed = parseSseBlocks(buffer);
+          buffer = parsed.remainder;
+          for (const block of parsed.blocks) {
+            const raw = extractSseData(block);
+            if (!raw) continue;
             try {
-              const parsed = JSON.parse(raw) as Partial<RunEvent>;
-              if (typeof parsed.type === 'string' && typeof parsed.runId === 'string') {
-                onEvent(parsed as RunEvent);
+              const event = JSON.parse(raw) as Partial<RunEvent>;
+              if (typeof event.type === 'string' && typeof event.runId === 'string') {
+                onEvent(event as RunEvent);
               }
             } catch {
               // Ignore non-RunEvent payloads like cursor-reset
