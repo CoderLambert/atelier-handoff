@@ -1,7 +1,7 @@
 /**
  * @file 展示 Git 文件和提交的差异预览。
  * @implementation 支持行内和左右布局、文件卡片操作及按语言延迟加载高亮，为特殊格式保留原始补丁回退。
- * @updated 2026-12-28T12:40:00-08:00
+ * @updated 2026-12-28T16:47:00-08:00
  */
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { ChevronDown, Columns2, FileCode2, List } from 'lucide-react';
@@ -239,19 +239,20 @@ export function PatchFileCard({
   const { t: diff } = useUiTranslation('inspector');
   const format = new Intl.NumberFormat(locale);
   const toggleLabel = t(isCollapsed ? 'diff.expandFile' : 'diff.collapseFile');
-  const name = filename ? (
-    <span className="git-patch-name" title={filename}>
+  const headerLabel = filename ?? (collapsible ? t('diff.rawPatchSection') : undefined);
+  const name = headerLabel ? (
+    <span className="git-patch-name" title={headerLabel}>
       <FileCode2 aria-hidden="true" />
-      <span className="truncate">{filename}</span>
+      <span className="truncate">{headerLabel}</span>
     </span>
   ) : null;
   const Hunk = split ? SplitPatchHunk : PatchHunk;
 
   return (
     <div className="git-patch">
-      {filename || file.kind === 'text' ? (
+      {headerLabel || file.kind === 'text' ? (
         <header className="git-patch-heading">
-          {collapsible && filename ? (
+          {collapsible && headerLabel ? (
             <Button
               type="button"
               size="sm"
@@ -259,7 +260,7 @@ export function PatchFileCard({
               className="git-patch-toggle"
               title={toggleLabel}
               aria-expanded={!isCollapsed}
-              aria-label={t('diff.fileAction', { action: toggleLabel, path: filename })}
+              aria-label={t('diff.fileAction', { action: toggleLabel, path: headerLabel })}
               onClick={onToggleCollapse}
             >
               <ChevronDown aria-hidden="true" data-collapsed={isCollapsed} />
@@ -377,7 +378,7 @@ export function GitPatch({ text, path, split }: { text: string; path?: string; s
         const filename = !path || files.length > 1 ? file.path : undefined;
         return (
           <PatchFileCard
-            key={file.path ?? index}
+            key={file.path ? `${index}:${file.path}` : index}
             file={file}
             filename={filename}
             highlight={highlight}

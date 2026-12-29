@@ -1,7 +1,7 @@
 /**
  * @file 验证 Git 补丁展示数据。
- * @implementation 核对多文件、带引号路径、换行标记、大补丁回退和分栏差异行的对齐。
- * @updated 2026-11-25T16:53:09+08:00
+ * @implementation 核对多文件、带引号路径、换行标记、大补丁与合并补丁路径保留及分栏差异行对齐。
+ * @updated 2026-12-28T16:45:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -43,7 +43,51 @@ test('preserves raw sections alongside a structured file when the commit mixes f
   const [text, image, conflict] = describeGitPatch(patch + binary + merged, undefined);
   assert.equal(text?.kind, 'text');
   assert.deepEqual(image, { kind: 'raw', path: 'logo.png', text: binary, binary: true });
-  assert.deepEqual(conflict, { kind: 'raw', path: undefined, text: merged, binary: false });
+  assert.deepEqual(conflict, { kind: 'raw', path: 'conflict.ts', text: merged, binary: false });
+});
+
+test('preserves file path and deleted flag for oversized raw sections in multi-file commits', () => {
+  const oversizedMinified = [
+    'diff --git a/examples/plugins/api-studio/dist/client/index.mjs b/examples/plugins/api-studio/dist/client/index.mjs',
+    'index e6f432b5..08e78b08 100644',
+    '--- a/examples/plugins/api-studio/dist/client/index.mjs',
+    '+++ b/examples/plugins/api-studio/dist/client/index.mjs',
+    '@@ -1,1 +1,1 @@',
+    '-' + 'a'.repeat(300_000),
+    '+' + 'b'.repeat(300_000),
+    '',
+  ].join('\n');
+  const oversizedDeleted = [
+    'diff --git "a/\\344\\270\\255\\346\\226\\207/bundle.js" "b/\\344\\270\\255\\346\\226\\207/bundle.js"',
+    'deleted file mode 100644',
+    'index 1111111..0000000',
+    '--- "a/\\344\\270\\255\\346\\226\\207/bundle.js"',
+    '+++ /dev/null',
+    '@@ -1,1 +0,0 @@',
+    '-' + 'c'.repeat(520_000),
+    '',
+  ].join('\n');
+  const combinedQuoted = [
+    'diff --combined "dir/\\344\\270\\255\\346\\226\\207.ts"',
+    '@@@ -1,1 -1,1 +1,1 @@@',
+    '++export const ok = true;',
+    '',
+  ].join('\n');
+
+  const files = describeGitPatch(
+    patch + oversizedMinified + oversizedDeleted + combinedQuoted,
+    undefined,
+  );
+  assert.equal(files.length, 4);
+  assert.equal(files[0]?.kind, 'text');
+  assert.equal(files[1]?.kind, 'raw');
+  assert.equal(files[1]?.path, 'examples/plugins/api-studio/dist/client/index.mjs');
+  assert.equal(files[1]?.deleted, undefined);
+  assert.equal(files[2]?.kind, 'raw');
+  assert.equal(files[2]?.path, '中文/bundle.js');
+  assert.equal(files[2]?.deleted, true);
+  assert.equal(files[3]?.kind, 'raw');
+  assert.equal(files[3]?.path, 'dir/中文.ts');
 });
 
 test('keeps the requested path and source text for untracked and oversized patches', () => {
@@ -55,6 +99,7 @@ test('keeps the requested path and source text for untracked and oversized patch
     { kind: 'raw', path: 'bulk.ts', text: large, binary: false },
   ]);
 });
+
 test('split diff aligns context and pairs changed lines with room for extra additions', () => {
   const [file] = describeGitPatch(
     '--- a.txt\n+++ a.txt\n@@ -1,2 +1,3 @@\n same\n-old\n+new\n+extra\n',
@@ -74,4 +119,31 @@ test('split diff aligns context and pairs changed lines with room for extra addi
       [null, null, 3, 'extra'],
     ],
   );
+});
+
+test('extracts clean path without a/ or b/ prefix for diff --cc with ---/+++ headers', () => {
+  const conflictWithHeaders = [
+    'diff --cc src/conflict.ts',
+    'index 1111111,2222222..3333333',
+    '--- a/src/conflict.ts',
+    '+++ b/src/conflict.ts',
+    '@@@ -1,1 -1,1 +1,1 @@@',
+    '++export {};',
+    '',
+  ].join('\n');
+  const deletedConflict = [
+    'diff --cc src/removed.ts',
+    'deleted file mode 100644,100644',
+    '--- a/src/removed.ts',
+    '+++ /dev/null',
+    '@@@ -1,1 -1,1 +0,0 @@@',
+    '--export {};',
+    '',
+  ].join('\n');
+  const files = describeGitPatch(conflictWithHeaders + deletedConflict, undefined);
+  assert.equal(files.length, 2);
+  assert.equal(files[0]?.path, 'src/conflict.ts');
+  assert.equal(files[0]?.deleted, undefined);
+  assert.equal(files[1]?.path, 'src/removed.ts');
+  assert.equal(files[1]?.deleted, true);
 });
