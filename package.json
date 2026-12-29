@@ -118,6 +118,7 @@
     "monaco-vim": "^0.4.4",
     "motion": "14.14.0",
     "node-pty": "1.1.0",
+    "p-catch-if": "^3.0.0",
     "pdfjs-dist": "4.10.38",
     "playwright-core": "1.66.0-alpha-2026-11-18",
     "react": "19.3.1",

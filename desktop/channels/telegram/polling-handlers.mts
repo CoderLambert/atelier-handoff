@@ -19,6 +19,7 @@ import {
   sanitizeTelegramError,
 } from './callback-codec.mjs';
 import { TELEGRAM_COMMANDS as commands, type TelegramClientOptions } from './types.mjs';
+import { cancelQuietly } from '#shared/utils/async.js';
 
 export interface TelegramHandlerContext {
   bot: Bot;
@@ -148,7 +149,7 @@ export function registerTelegramHandlers({
     if (contentLengthHeader) {
       const contentLength = Number(contentLengthHeader);
       if (Number.isFinite(contentLength) && contentLength > maxBytes) {
-        await res.body?.cancel().catch(() => {});
+        await cancelQuietly(res.body);
         throw new Error(sizeLimitMessage);
       }
     }
@@ -167,7 +168,7 @@ export function registerTelegramHandlers({
         if (!value) continue;
         totalBytes += value.byteLength;
         if (totalBytes > maxBytes) {
-          await reader.cancel().catch(() => {});
+          await cancelQuietly(reader);
           throw new Error(sizeLimitMessage);
         }
         chunks.push(value);

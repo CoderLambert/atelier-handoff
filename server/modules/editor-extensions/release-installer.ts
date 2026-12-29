@@ -25,6 +25,7 @@ import {
 } from './archive-stream.js';
 import { safeDownloadStream } from './network-guard.js';
 import { managedPackageDir, type InstallReceipt } from './resolver.js';
+import { catchMissingFile } from '#shared/utils/async.js';
 
 const RELEASE_TIMEOUT_MS = 120_000;
 const STALE_LOCK_MS = 5 * 60_000;
@@ -94,7 +95,7 @@ export async function acquireExtensionInstallLock(
           continue;
         }
       } catch {
-        const info = await stat(lockPath).catch(() => null);
+        const info = await stat(lockPath).catch(catchMissingFile(null));
         if (info && Date.now() - info.mtimeMs > STALE_LOCK_MS && attempt === 0) {
           await unlink(lockPath).catch(() => undefined);
           continue;
@@ -147,7 +148,7 @@ export async function installNativeReleaseArtifact(
     if (!isPathInside(stagingDir, entryAbsPath)) {
       throw new AppError('INVALID_INPUT', '原生二进制入口路径越界。', 400);
     }
-    const entryInfo = await stat(entryAbsPath).catch(() => null);
+    const entryInfo = await stat(entryAbsPath).catch(catchMissingFile(null));
     if (!entryInfo || !entryInfo.isFile()) {
       throw new AppError(
         'INVALID_INPUT',

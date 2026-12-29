@@ -1,8 +1,11 @@
 /**
- * @file 提供跨端复用的可中断异步睡眠、SSE 帧切分与非 AbortError 告警原语。
- * @implementation 纯 Web/ES 标准实现（零 Node 内置依赖），支持前端与桌面/服务端共享，消除重连循环不可中断定时、仅 LF 切分及静默吞错回归。
- * @updated 2026-12-29T04:53:00-08:00
+ * @file 提供跨端复用的可中断异步睡眠、SSE 帧切分、条件异常捕获与资源释放原语。
+ * @implementation 基于 p-catch-if 封装纯 Web/ES 标准原语（零 Node 内置依赖），支持前端与桌面/服务端共享，消除重连循环不可中断定时、仅 LF 切分与裸空 catch 吞错回归。
+ * @updated 2026-12-29T07:37:00-08:00
  */
+import pCatchIf from 'p-catch-if';
+
+export { pCatchIf };
 
 /**
  * Sleeps for `ms` milliseconds, resolving immediately if `signal` aborts.
@@ -39,7 +42,8 @@ export function parseSseBlocks(buffer: string): ParsedSseBlocks {
 }
 
 /**
- * Extracts and joins `data:` lines from a single SSE event block.
+ * Extracts and joins `data:` lines from a single SSE event block per WHATWG SSE rules
+ * (stripping only a single leading space after `data:`).
  * Returns `undefined` when the block contains no `data:` lines (e.g. comments or heartbeats).
  */
 export function extractSseData(block: string): string | undefined {
@@ -59,6 +63,70 @@ export function isAbortError(error: unknown): boolean {
     return error.name === 'AbortError';
   }
   return false;
+}
+
+/**
+ * Returns true when `error` carries a matching `code` property (e.g. `ENOENT`, `ENOTDIR`).
+ */
+export function hasErrorCode(
+  error: unknown,
+  ...codes: string[]
+): error is Error & { code: string } {
+  if (error === null || typeof error !== 'object' || !('code' in error)) return false;
+  const code = (error as { code?: unknown }).code;
+  return typeof code === 'string' && codes.includes(code);
+}
+
+/**
+ * Returns true for expected missing-path filesystem errors (`ENOENT`, `ENOTDIR`).
+ */
+export function isMissingFileError(error: unknown): error is Error & { code: string } {
+  return hasErrorCode(error, 'ENOENT', 'ENOTDIR');
+}
+
+/**
+ * Wraps `p-catch-if` to handle only rejections matching the given error code(s),
+ * rethrowing all unexpected errors (e.g. `EACCES`, `TypeError`).
+ */
+export function catchIfErrorCode<T>(
+  codes: string | readonly string[],
+  fallback: T | ((error: Error) => T),
+): (error: Error) => T {
+  const list = typeof codes === 'string' ? [codes] : codes;
+  const handler =
+    typeof fallback === 'function' ? (fallback as (error: Error) => T) : () => fallback;
+  return pCatchIf((error) => hasErrorCode(error, ...list), handler);
+}
+
+/**
+ * Wraps `p-catch-if` to handle only `ENOENT` / `ENOTDIR` rejections,
+ * rethrowing permission, I/O, and programmer errors.
+ */
+export function catchMissingFile<T>(fallback: T | ((error: Error) => T)): (error: Error) => T {
+  return catchIfErrorCode(['ENOENT', 'ENOTDIR'], fallback);
+}
+
+/**
+ * Cancels a Web ReadableStream or reader best-effort without leaking unhandled rejections.
+ */
+export function cancelQuietly(
+  stream: { cancel(): Promise<unknown> } | null | undefined,
+): Promise<void> {
+  if (!stream) return Promise.resolve();
+  return stream.cancel().then(
+    () => undefined,
+    () => undefined,
+  );
+}
+
+/**
+ * Keeps a serialized promise queue tail settled while callers still await the original promise.
+ */
+export function settleForQueue(promise: Promise<unknown>): Promise<void> {
+  return promise.then(
+    () => undefined,
+    () => undefined,
+  );
 }
 
 export interface IgnoreAbortErrorOptions {

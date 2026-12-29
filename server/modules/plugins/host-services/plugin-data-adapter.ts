@@ -16,6 +16,7 @@ import {
   resolvePluginDataRoot,
 } from '../external/plugin-data-paths.js';
 import type { PluginDataDirEntry, PluginDataInfo, PluginHostPluginDataPort } from './types.js';
+import { catchMissingFile } from '#shared/utils/async.js';
 
 const MAX_PLUGIN_DATA_SINGLE_FILE_BYTES = 64 * 1024 * 1024;
 const MAX_WALK_ENTRIES = 10_000;
@@ -106,7 +107,7 @@ async function computeDirectoryUsageBytes(rootDir: string): Promise<number> {
       if (entry.isDirectory()) {
         queue.push(fullPath);
       } else if (entry.isFile()) {
-        const st = await stat(fullPath).catch(() => null);
+        const st = await stat(fullPath).catch(catchMissingFile(null));
         if (st) total += st.size;
       }
     }
@@ -292,7 +293,7 @@ export function createPluginHostPluginDataAdapter(options: {
       for (const entry of entries) {
         if (entry.isSymbolicLink()) continue;
         const fullPath = join(target, entry.name);
-        const st = await stat(fullPath).catch(() => null);
+        const st = await stat(fullPath).catch(catchMissingFile(null));
         results.push({
           name: entry.name,
           isFile: entry.isFile(),

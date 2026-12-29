@@ -41,6 +41,7 @@ import {
 } from './callback-codec.mjs';
 import { registerTelegramHandlers } from './polling-handlers.mjs';
 import { TELEGRAM_COMMANDS as commands, type TelegramClientOptions } from './types.mjs';
+import { settleForQueue } from '#shared/utils/async.js';
 
 export class TelegramAdapter implements ChannelAdapter {
   readonly id = 'telegram' as const;
@@ -57,7 +58,7 @@ export class TelegramAdapter implements ChannelAdapter {
 
   private serialize(operation: () => Promise<void>) {
     const result = this.transition.then(operation);
-    this.transition = result.catch(() => {});
+    this.transition = settleForQueue(result);
     return result;
   }
 

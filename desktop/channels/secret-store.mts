@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import type { ChannelId } from '#shared/channels/channels.js';
 import type { CredentialStore } from '../credential-types.mjs';
+import { settleForQueue } from '#shared/utils/async.js';
 
 const legacyFile = z.object({
   formatVersion: z.literal(1),
@@ -55,7 +56,7 @@ export class ChannelSecretStore {
 
   private serialize<T>(work: () => Promise<T>): Promise<T> {
     const next = this.pending.then(work, work);
-    this.pending = next.catch(() => undefined);
+    this.pending = settleForQueue(next);
     return next;
   }
 
