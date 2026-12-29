@@ -64,7 +64,8 @@
     "test:genui:e2e": "npm run build-storybook && node --import tsx --test scripts/test-genui-storybook.mts",
     "check:lint": "oxlint server shared desktop frontend/src examples/plugins packages/markdown/src packages/markdown/scripts scripts tests",
     "check:lint:fix": "oxlint --fix server shared desktop frontend/src examples/plugins packages/markdown/src packages/markdown/scripts scripts tests",
-    "check:lint:type-aware": "oxlint --type-aware -c .oxlintrc.type-aware.json server shared desktop"
+    "check:lint:type-aware": "oxlint --type-aware -c .oxlintrc.type-aware.json server shared desktop",
+    "hooks:install": "git config core.hooksPath .githooks"
   },
   "dependencies": {
     "@ai-sdk/deepseek": "^3.0.93",
