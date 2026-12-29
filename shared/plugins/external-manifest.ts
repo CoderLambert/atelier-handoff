@@ -1,7 +1,7 @@
 /**
  * @file 定义外部独立安装插件包（atelier-plugin.json）、已安装记录及通用 PluginStorage 接口的共享校验契约。
  * @implementation 锁定外部插件命名空间（禁止抢占 atelier.* 官方前缀）、Tier 1/Tier 2 信任级别与权限隔离校验、声明式工具及存储键值边界。
- * @updated 2026-12-22T07:18:00-08:00
+ * @updated 2026-12-29T05:55:00-08:00
  */
 import { z } from 'zod';
 import {
@@ -219,6 +219,12 @@ export const externalPluginManifestSchema = z
             order: z.number().int().min(1).max(999).default(100),
             icon: z.enum(pluginIconNames).optional(),
             label: z.string().trim().min(1).max(60).optional(),
+            quickKey: z
+              .string()
+              .trim()
+              .regex(/^[a-z0-9]$/iu)
+              .transform((key) => key.toLowerCase())
+              .optional(),
           })
           .optional(),
         panel: z
@@ -411,6 +417,9 @@ export function toRuntimePluginManifest(installed: InstalledExternalPlugin): Plu
             order: manifest.contributes.rail.order,
             icon: manifest.contributes.rail.icon ?? manifest.icon,
             label: manifest.contributes.rail.label ?? manifest.name,
+            ...(manifest.contributes.rail.quickKey
+              ? { quickKey: manifest.contributes.rail.quickKey }
+              : {}),
           }
         : undefined,
       views:

@@ -1,7 +1,7 @@
 /**
  * @file 校验快捷键绑定、系统保留组合及跨平台冲突检测。
  * @implementation 定义全局与编辑器快捷键 Schema、系统/终端/编辑保留键表以及继承后重复项与跨作用域对称冲突检测。
- * @updated 2026-12-26T02:15:00-06:00
+ * @updated 2026-12-29T05:55:00-08:00
  */
 import { z } from 'zod';
 import {
@@ -284,6 +284,7 @@ export const shortcutPreferencesSchema = z
   .strictObject({
     version: z.literal(1),
     enabled: z.boolean(),
+    singleKeyLeaderEnabled: z.boolean().optional().default(true),
     bindings: z.record(shortcutCommandIdSchema, shortcutBindingSchema.nullable()),
     navigation: z.record(shortcutCommandIdSchema, navigationKey.nullable()),
     editorBindings: z
@@ -370,6 +371,7 @@ export type ShortcutPreferences = z.infer<typeof shortcutPreferencesSchema>;
 export const defaultShortcutPreferences: ShortcutPreferences = Object.freeze({
   version: 1,
   enabled: true,
+  singleKeyLeaderEnabled: true,
   bindings: Object.freeze({}),
   navigation: Object.freeze({}),
   editorBindings: Object.freeze({}),

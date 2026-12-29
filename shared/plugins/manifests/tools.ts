@@ -1,7 +1,7 @@
 /**
  * @file 声明可按需启停的工作台右侧工具与上下文面板插件清单（Git、Terminal、Browser、SideChat）。
  * @implementation 标注每个工具的进程宿主拓扑、必需底层能力与降级条件，单源驱动 ActivityRail tools 组及面板门控。
- * @updated 2026-12-17T11:25:00+08:00
+ * @updated 2026-12-29T05:55:00-08:00
  */
 import type { PluginManifest } from '../types.js';
 
@@ -24,6 +24,7 @@ export const toolPluginManifests = [
         order: 10,
         icon: 'folder-git-2',
         labelKey: 'navigation:links.git',
+        quickKey: 'g',
       },
       panels: [{ panelId: 'atelier.git', scope: 'workspace' }],
       mcpToolGroups: ['ui-actions'],
@@ -47,6 +48,7 @@ export const toolPluginManifests = [
         order: 20,
         icon: 'terminal-square',
         labelKey: 'navigation:links.terminal',
+        quickKey: 't',
       },
       panels: [{ panelId: 'atelier.terminal', scope: 'session', routeSection: 'terminal' }],
       mcpToolGroups: ['terminal', 'ui-actions'],
@@ -70,6 +72,7 @@ export const toolPluginManifests = [
         order: 30,
         icon: 'globe',
         labelKey: 'navigation:links.browser',
+        quickKey: 'b',
       },
       panels: [{ panelId: 'atelier.browser', scope: 'session', routeSection: 'browser' }],
       mcpToolGroups: ['browser', 'ui-actions'],
