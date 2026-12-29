@@ -17,6 +17,8 @@ export const defaultBindings: Record<string, ShortcutBinding> = {
   'view.chat': { code: 'Digit1', modifiers: ['Mod', 'Shift'] },
   'view.tickets': { code: 'Digit2', modifiers: ['Mod', 'Shift'] },
   'terminal.fullscreen': { code: 'Backquote', modifiers: ['Mod', 'Shift'] },
+  'panel.toggleFullscreen': { code: 'KeyM', modifiers: ['Mod', 'Shift'] },
+  'panel.close': { code: 'KeyX', modifiers: ['Mod', 'Shift'] },
 };
 
 export const defaultNavigation: Record<string, string> = {
@@ -35,6 +37,8 @@ export const defaultNavigation: Record<string, string> = {
   'panels.git': 'G',
   'panels.terminal': 'T',
   'panels.browser': 'B',
+  'panel.toggleFullscreen': 'Z',
+  'panel.close': 'X',
 };
 
 export const defaultEditorVimOptions: Readonly<EditorVimOptions> = Object.freeze({

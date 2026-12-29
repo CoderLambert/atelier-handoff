@@ -16,3 +16,8 @@ export {
   setRuntimeShortcutPreferences,
   subscribeRuntimeShortcutPreferences,
 } from './shortcut-preferences-runtime';
+export {
+  shouldIgnoreLocalShortcut,
+  type LocalShortcutGuardEvent,
+  type LocalShortcutGuardTarget,
+} from './shortcut-interaction';

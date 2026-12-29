@@ -10,6 +10,7 @@ import {
   createShortcutKeyGuard,
   navigationCommand,
   nextAvailableCommand,
+  shouldIgnoreLocalShortcut,
 } from './shortcut-interaction';
 
 function input(code: string, key: string, extra: Partial<ShortcutKeyInput> = {}): ShortcutKeyInput {
@@ -108,4 +109,53 @@ test('navigation uses saved overrides and follows only available commands', () =
   assert.equal(nextAvailableCommand(commands, 'composer.focus', 1), 'layout.toggleLeft');
   assert.equal(nextAvailableCommand(commands, undefined, -1), 'composer.focus');
   assert.equal(nextAvailableCommand([], undefined, 1), undefined);
+});
+
+test('shouldIgnoreLocalShortcut ignores composing, defaultPrevented, and editable targets', () => {
+  assert.equal(
+    shouldIgnoreLocalShortcut({ isComposing: false, defaultPrevented: false, target: null }),
+    false,
+  );
+  assert.equal(
+    shouldIgnoreLocalShortcut({
+      isComposing: true,
+      defaultPrevented: false,
+      target: { tagName: 'DIV', isContentEditable: false },
+    }),
+    true,
+  );
+  assert.equal(
+    shouldIgnoreLocalShortcut({
+      isComposing: false,
+      defaultPrevented: true,
+      target: { tagName: 'DIV', isContentEditable: false },
+    }),
+    true,
+  );
+  for (const tagName of ['INPUT', 'TEXTAREA', 'SELECT', 'input', 'textarea', 'select']) {
+    assert.equal(
+      shouldIgnoreLocalShortcut({
+        isComposing: false,
+        defaultPrevented: false,
+        target: { tagName, isContentEditable: false },
+      }),
+      true,
+    );
+  }
+  assert.equal(
+    shouldIgnoreLocalShortcut({
+      isComposing: false,
+      defaultPrevented: false,
+      target: { tagName: 'DIV', isContentEditable: true },
+    }),
+    true,
+  );
+  assert.equal(
+    shouldIgnoreLocalShortcut({
+      isComposing: false,
+      defaultPrevented: false,
+      target: { tagName: 'BUTTON', isContentEditable: false },
+    }),
+    false,
+  );
 });

@@ -67,6 +67,8 @@ export function useShortcutCommandLabels() {
     'panels.git': { label: t('command.git'), icon: GitBranch },
     'panels.terminal': { label: t('command.terminal'), icon: Terminal },
     'terminal.fullscreen': { label: t('command.terminalFullscreen'), icon: Maximize2 },
+    'panel.toggleFullscreen': { label: t('command.panelToggleFullscreen'), icon: Maximize2 },
+    'panel.close': { label: t('command.panelClose'), icon: X },
     'panels.browser': { label: t('command.browser'), icon: Globe },
     'composer.focus': { label: t('command.focus'), icon: TextCursorInput },
     'shortcuts.settings': { label: t('settingsTitle'), icon: Settings2 },

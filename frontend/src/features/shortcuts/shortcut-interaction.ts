@@ -86,6 +86,30 @@ export function navigationCommand(
   )?.id;
 }
 
+export interface LocalShortcutGuardTarget {
+  readonly tagName?: string;
+  readonly isContentEditable?: boolean;
+}
+
+export interface LocalShortcutGuardEvent {
+  readonly isComposing?: boolean;
+  readonly defaultPrevented?: boolean;
+  readonly target: EventTarget | LocalShortcutGuardTarget | null;
+}
+
+const EDITABLE_TAG_NAMES = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
+
+export function shouldIgnoreLocalShortcut(event: LocalShortcutGuardEvent): boolean {
+  if (event.isComposing || event.defaultPrevented) return true;
+  const target = event.target;
+  if (!target || typeof target !== 'object') return false;
+  if ('isContentEditable' in target && target.isContentEditable) return true;
+  if ('tagName' in target && typeof target.tagName === 'string') {
+    return EDITABLE_TAG_NAMES.has(target.tagName.toUpperCase());
+  }
+  return false;
+}
+
 export function nextAvailableCommand(
   commands: readonly AvailableCommand[],
   selected: string | undefined,
