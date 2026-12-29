@@ -1,7 +1,7 @@
 /**
  * @file 测试外部插件沙箱入口 HTML 的 Plugin Shell Runtime 注入器与通信协议校验。
  * @implementation 验证注入幂等性、标签定位、Zod 消息校验严格性以及对非法负载的拒绝行为。
- * @updated 2026-12-29T08:45:00-08:00
+ * @updated 2026-12-29T09:12:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -59,4 +59,13 @@ test('shellRuntimeClientMessageSchema validates allowed shortcut and hint messag
     extra: 1,
   });
   assert.equal(extraField.success, false);
+});
+
+test('injected shell runtime script is valid JavaScript with no stale cssVal references', () => {
+  const html = injectPluginShellRuntimeHtml('<html><body></body></html>');
+  const scriptBody = html.match(/<script[^>]*>([\s\S]*?)<\/script>/)?.[1];
+  assert.ok(scriptBody, 'expected injected script body');
+  assert.equal(scriptBody.includes('cssVal('), false, 'must not call removed cssVal helper');
+  // Verify the IIFE compiles cleanly as valid JS syntax.
+  assert.doesNotThrow(() => new Function(scriptBody));
 });
