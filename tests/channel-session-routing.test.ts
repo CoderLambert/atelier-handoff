@@ -1,7 +1,7 @@
 /**
  * @file 验证 Telegram 配对、独立助手和项目会话关联。
  * @implementation 在隔离运行时验证四种执行模式、项目扩展、私聊和智能体边界、旧库升级及路由撤销。
- * @updated 2026-12-05T23:05:00+08:00
+ * @updated 2026-12-29T03:37:00-08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -36,6 +36,17 @@ test('Telegram defaults to isolated chat, and only the current explicit route ca
   const root = await mkdtemp(join(tmpdir(), 'atelier-channel-routing-'));
   const workspace = join(root, 'project');
   await mkdir(workspace);
+  // Isolate POSIX HOME so host ~/.bashrc (e.g. VM/container shell rc with `cd ...`) cannot hijack SDK Bash cwd.
+  const previousHome = process.env.HOME;
+  if (process.platform !== 'win32') {
+    const isolatedHome = join(root, 'home');
+    await mkdir(isolatedHome);
+    process.env.HOME = isolatedHome;
+    t.after(() => {
+      if (previousHome === undefined) delete process.env.HOME;
+      else process.env.HOME = previousHome;
+    });
+  }
   execFileSync('git', ['init', '--quiet'], { cwd: workspace });
   const pairing = randomUUID();
   const model = 'telegram-loopback-fixture';
