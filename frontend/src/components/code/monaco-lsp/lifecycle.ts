@@ -5,27 +5,19 @@
  */
 import type * as Monaco from 'monaco-editor';
 import type { PrunedMonaco } from '../monaco/monaco-runtime';
-import { buildAtelierModelUri } from '../monaco-uri';
 import {
   MONACO_BACKEND_LSP_LANGUAGES,
   MONACO_FORMATTABLE_LANGUAGES,
   type LspDiagnostic,
-  type LspWorkspaceFileEdit,
 } from '@shared/lsp';
 import {
-  applyLspWorkspaceEdit,
   closeLspDocument,
-  executeLspCommand,
   getLspCodeActions,
   getLspDiagnostics,
   getLspStatus,
   syncLspDocument,
 } from '@/api/lsp';
 import { subscribeLspDiagnostics } from '@/app/lsp/events-bus';
-import { workbenchPluginBridge } from '@/app/plugins';
-import { uiI18n } from '@/i18n';
-import { hostToastStore } from '@components/ui/toast-store';
-import { buildDiagnosticAiFixPrompt } from './ai-fix-prompt';
 import {
   ATELIER_LSP_MARKER_OWNER,
   baseServicesRegistered,
@@ -35,7 +27,6 @@ import {
   registeredLspProviderLanguages,
   sharedModelLspEntries,
   type HostEditorLspBinding,
-  resolveModelProjectAndPath,
   type MonacoModelLspContext,
   type SharedModelLspEntry,
 } from './state';
@@ -43,13 +34,9 @@ import {
   registerCompletionAndHoverProviders,
   syncLspCompletionTriggerCharacters,
 } from './completion-hover';
-import {
-  collectOverlappingMarkerDiagnostics,
-  mapLspDiagnosticsToMarkers,
-  registerCodeActionProvider,
-  SEND_DIAGNOSTIC_TO_AI_COMMAND_ID,
-  type SendDiagnosticToAiPayload,
-} from './diagnostics';
+import { mapLspDiagnosticsToMarkers, registerCodeActionProvider } from './diagnostics';
+import { registerMonacoLspCommands } from './commands';
+import { registerMonacoLspEditorOpener } from './editor-opener';
 import {
   ensureMonacoFormattingProviderForLanguage,
   registerNavigationAndRenameProviders,
@@ -83,298 +70,8 @@ export function ensureMonacoLspProviders(monaco: PrunedMonaco): void {
     ensureMonacoFormattingProviderForLanguage(monaco, lang);
   }
 
-  const runCodeActionCommandPayload = async (payload: unknown): Promise<void> => {
-    if (!payload || typeof payload !== 'object') return;
-    const req = payload as {
-      readonly projectId?: string;
-      readonly filePath?: string;
-      readonly serverId?: string;
-      readonly command?: string;
-      readonly arguments?: unknown[];
-    };
-    if (!req.projectId || !req.filePath || !req.command) return;
-    const res = await executeLspCommand(req.projectId, {
-      path: req.filePath,
-      ...(req.serverId ? { serverId: req.serverId } : {}),
-      command: req.command,
-      ...(Array.isArray(req.arguments) ? { arguments: req.arguments } : {}),
-    });
-    if (!res.edit || res.edit.changes.length === 0) return;
-
-    const openModels =
-      typeof monaco.editor.getModels === 'function' ? monaco.editor.getModels() : [];
-    const modelByUri = new Map(openModels.map((m) => [m.uri.toString(), m]));
-    const openChanges: Array<{ model: Monaco.editor.ITextModel; fileEdit: LspWorkspaceFileEdit }> =
-      [];
-    const closedChanges: LspWorkspaceFileEdit[] = [];
-
-    for (const fileEdit of res.edit.changes) {
-      const uriStr = buildAtelierModelUri(monaco, req.projectId, fileEdit.path).toString();
-      const targetModel = modelByUri.get(uriStr);
-      if (targetModel && !targetModel.isDisposed()) {
-        openChanges.push({ model: targetModel, fileEdit });
-      } else {
-        closedChanges.push(fileEdit);
-      }
-    }
-
-    if (closedChanges.length > 0) {
-      await applyLspWorkspaceEdit(req.projectId, { changes: closedChanges });
-    }
-    for (const { model: targetModel, fileEdit } of openChanges) {
-      if (targetModel.isDisposed()) continue;
-      targetModel.pushStackElement();
-      targetModel.pushEditOperations(
-        [],
-        fileEdit.edits.map((te) => ({
-          range: {
-            startLineNumber: te.range.line,
-            startColumn: te.range.column,
-            endLineNumber: te.range.endLine,
-            endColumn: te.range.endColumn,
-          },
-          text: te.newText,
-        })),
-        () => null,
-      );
-      targetModel.pushStackElement();
-    }
-  };
-
-  if (typeof monaco.editor.registerCommand === 'function') {
-    monaco.editor.registerCommand(
-      'atelier.lsp.applyClosedWorkspaceEdit',
-      async (
-        _accessor,
-        projectIdArg: unknown,
-        closedChangesArg: unknown,
-        followUpCommandArg?: unknown,
-      ) => {
-        if (typeof projectIdArg !== 'string' || !Array.isArray(closedChangesArg)) return;
-        try {
-          await applyLspWorkspaceEdit(projectIdArg, {
-            changes: closedChangesArg as LspWorkspaceFileEdit[],
-          });
-          if (followUpCommandArg) {
-            await runCodeActionCommandPayload(followUpCommandArg);
-          }
-        } catch (error) {
-          console.warn('[LSP] Failed to apply closed workspace edit:', error);
-        }
-      },
-    );
-
-    monaco.editor.registerCommand(
-      SEND_DIAGNOSTIC_TO_AI_COMMAND_ID,
-      async (_accessor, payloadArg: unknown) => {
-        if (!payloadArg || typeof payloadArg !== 'object') return;
-        const payload = payloadArg as Partial<SendDiagnosticToAiPayload>;
-        if (!payload.filePath) return;
-        const openModels =
-          typeof monaco.editor.getModels === 'function' ? monaco.editor.getModels() : [];
-        const targetModel = payload.modelUri
-          ? openModels.find((m) => !m.isDisposed() && m.uri.toString() === payload.modelUri)
-          : undefined;
-        let diagnostics =
-          Array.isArray(payload.diagnostics) && payload.diagnostics.length > 0
-            ? payload.diagnostics
-            : [];
-        if (
-          diagnostics.length === 0 &&
-          targetModel &&
-          !targetModel.isDisposed() &&
-          typeof payload.line === 'number' &&
-          typeof payload.column === 'number'
-        ) {
-          diagnostics = collectOverlappingMarkerDiagnostics(
-            monaco,
-            targetModel,
-            {
-              startLineNumber: payload.line,
-              startColumn: payload.column,
-              endLineNumber: payload.line,
-              endColumn: payload.column,
-            },
-            payload.filePath,
-          );
-        }
-        if (diagnostics.length === 0) return;
-        const fileContentByPath = new Map<string, string>();
-        if (targetModel && !targetModel.isDisposed()) {
-          fileContentByPath.set(payload.filePath, targetModel.getValue());
-        }
-        const isZh = uiI18n.resolvedLanguage?.toLowerCase().startsWith('zh') ?? false;
-        const prompt = buildDiagnosticAiFixPrompt({
-          diagnostics,
-          fileContentByPath,
-          locale: isZh ? 'zh' : 'en',
-        });
-        if (!prompt.trim()) return;
-        const result = await workbenchPluginBridge.insertToComposer({
-          text: prompt,
-          contextPaths: [payload.filePath],
-          mode: 'replace',
-          focus: true,
-          submit: true,
-        });
-        if (!result.ok) {
-          hostToastStore.show({
-            message:
-              result.message ||
-              (isZh ? '发送给 AI 失败，请确认已打开会话。' : 'Failed to send diagnostic to AI.'),
-            tone: 'warning',
-          });
-        }
-      },
-    );
-
-    monaco.editor.registerCommand(
-      'atelier.lsp.executeCodeActionCommand',
-      async (_accessor, payload: unknown) => {
-        try {
-          await runCodeActionCommandPayload(payload);
-        } catch (error) {
-          console.warn('[LSP] Failed to execute code action command:', error);
-        }
-      },
-    );
-  }
-
-  const closePeekWidgetIfOpen = (editor: Monaco.editor.ICodeEditor | undefined): void => {
-    if (!editor) return;
-    try {
-      const contrib: unknown =
-        typeof editor.getContribution === 'function'
-          ? editor.getContribution('editor.contrib.referencesController')
-          : null;
-      if (contrib && typeof contrib === 'object') {
-        const closeWidget = Reflect.get(contrib, 'closeWidget');
-        if (typeof closeWidget === 'function') {
-          Reflect.apply(closeWidget, contrib, []);
-        }
-      }
-      if (typeof editor.trigger === 'function') {
-        editor.trigger('atelier.lsp', 'closeReferenceSearch', null);
-      }
-    } catch {
-      // Ignore if Peek widget is not mounted on this editor instance.
-    }
-  };
-
-  const isCodeEditorInstance = (value: unknown): value is Monaco.editor.ICodeEditor =>
-    Boolean(
-      value && typeof value === 'object' && typeof Reflect.get(value, 'getModel') === 'function',
-    );
-
-  const resolveParentEditor = (
-    source: Monaco.editor.ICodeEditor | null | undefined,
-  ): Monaco.editor.ICodeEditor | undefined => {
-    if (!source || typeof source !== 'object') return undefined;
-    const getParentEditor = Reflect.get(source, 'getParentEditor');
-    if (typeof getParentEditor === 'function') {
-      const parent: unknown = Reflect.apply(getParentEditor, source, []);
-      if (isCodeEditorInstance(parent)) return parent;
-    }
-    const parentProp: unknown = Reflect.get(source, '_parentEditor');
-    if (isCodeEditorInstance(parentProp)) return parentProp;
-    return undefined;
-  };
-
-  monaco.editor.registerEditorOpener({
-    openCodeEditor(source, resource, selectionOrPosition) {
-      if (resource.scheme !== 'atelier') return false;
-      const projectId = decodeURIComponent(resource.authority);
-      const filePath = resource.path.replace(/^\/+/u, '');
-      if (!filePath) return false;
-
-      const sourceModel = source?.getModel();
-      const directModelCtx = sourceModel ? modelContexts.get(sourceModel) : undefined;
-      const directEditorBinding = source ? hostBindingByEditor.get(source) : undefined;
-      const parentEditor = resolveParentEditor(source);
-      const parentEditorBinding = parentEditor ? hostBindingByEditor.get(parentEditor) : undefined;
-      const parentModel = parentEditor?.getModel();
-      const parentModelCtx = parentModel ? modelContexts.get(parentModel) : undefined;
-
-      const projectBindings = hostBindingsByProject.get(projectId);
-      const fallbackBinding = projectBindings
-        ? [...projectBindings][projectBindings.size - 1]
-        : undefined;
-
-      const resolvedBinding = directEditorBinding ?? parentEditorBinding ?? fallbackBinding;
-      const handler =
-        directEditorBinding?.onOpenLocation ??
-        parentEditorBinding?.onOpenLocation ??
-        directModelCtx?.onOpenLocation ??
-        parentModelCtx?.onOpenLocation ??
-        fallbackBinding?.onOpenLocation;
-      if (!handler) return false;
-
-      const hostEditor =
-        directEditorBinding?.editor ??
-        parentEditorBinding?.editor ??
-        parentEditor ??
-        directModelCtx?.editor ??
-        parentModelCtx?.editor ??
-        fallbackBinding?.editor;
-      const isFromPeek = Boolean(
-        parentEditor ||
-        (source && hostEditor && source !== hostEditor) ||
-        (sourceModel && !directModelCtx && resolvedBinding),
-      );
-
-      const originEditor = isFromPeek ? hostEditor : (source ?? hostEditor);
-      const originModel = originEditor?.getModel();
-      const originModelCtx = originModel ? modelContexts.get(originModel) : undefined;
-      const originPath =
-        originModelCtx?.filePath ??
-        resolvedBinding?.filePath ??
-        (originModel ? resolveModelProjectAndPath(originModel)?.filePath : undefined);
-      const originPos = originEditor?.getPosition?.();
-      const origin =
-        originPath && originPos
-          ? {
-              path: originPath,
-              line: Math.max(1, originPos.lineNumber),
-              column: Math.max(1, originPos.column),
-            }
-          : undefined;
-
-      const line = Math.max(
-        1,
-        selectionOrPosition && 'startLineNumber' in selectionOrPosition
-          ? selectionOrPosition.startLineNumber
-          : (selectionOrPosition?.lineNumber ?? 1),
-      );
-      const column = Math.max(
-        1,
-        selectionOrPosition && 'startColumn' in selectionOrPosition
-          ? selectionOrPosition.startColumn
-          : (selectionOrPosition?.column ?? 1),
-      );
-      const endLine = Math.max(
-        line,
-        selectionOrPosition && 'endLineNumber' in selectionOrPosition
-          ? selectionOrPosition.endLineNumber
-          : line,
-      );
-      const endColumn =
-        selectionOrPosition && 'endColumn' in selectionOrPosition
-          ? endLine === line
-            ? Math.max(column, selectionOrPosition.endColumn)
-            : Math.max(1, selectionOrPosition.endColumn)
-          : column;
-
-      if (isFromPeek) {
-        closePeekWidgetIfOpen(hostEditor);
-      }
-
-      handler(
-        { path: filePath, line, column, endLine, endColumn },
-        { ...(origin ? { origin } : {}), fromPeek: isFromPeek },
-      );
-      return true;
-    },
-  });
+  registerMonacoLspCommands(monaco);
+  registerMonacoLspEditorOpener(monaco);
 }
 
 export interface AttachedModelLspHandle {

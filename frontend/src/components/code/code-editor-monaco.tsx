@@ -3,11 +3,8 @@
  * @implementation 离线加载本地 Monaco，同步宿主主题与扩展宿主，并将模型/LSP 同步、保存格式化动作、Vim 与导航快捷键委托至 ./monaco/* 子模块。
  * @updated 2026-12-28T14:34:00-08:00
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import {
-  DirectMonacoEditor,
-  type DirectMonacoOnMount as OnMount,
-} from './monaco/direct-monaco-editor';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { DirectMonacoEditor } from './monaco/direct-monaco-editor';
 import type * as Monaco from 'monaco-editor';
 import type { PrunedMonaco } from './monaco/monaco-runtime';
 import type { AtelierEditorRevealTarget, AtelierHostCodeEditorProps } from '@shared/plugins';
@@ -17,20 +14,17 @@ import {
   subscribeRuntimeShortcutPreferences,
 } from '@features/shortcuts/shortcut-preferences-runtime';
 import { useUiTranslation } from '@/i18n';
-import { getSharedMonacoExtensionHost } from '@/app/editor-extensions/monaco-extension-host';
 import type { EditorExtensionsSnapshot } from '@shared/editor-extensions';
 import { resolveShebangLanguageId } from '@shared/lsp';
+import { getSharedMonacoExtensionHost } from '@/app/editor-extensions/monaco-extension-host';
 import {
   ensureDynamicMonacoLanguagesRegistered,
   extractDynamicLspRulesFromSnapshot,
 } from './monaco-dynamic-languages';
+import { ensureShikiLanguageHighlighter, isShikiFallbackLanguage } from './shiki-monaco';
 import { ensureMonacoConfigured } from './monaco-setup';
 import { ATELIER_MONACO_THEME_NAME, observeAtelierMonacoTheme } from './monaco-theme-sync';
-import { buildAtelierModelUri, isExternalVirtualPath } from './monaco-uri';
-import { ensureShikiLanguageHighlighter, isShikiFallbackLanguage } from './shiki-monaco';
-import { readProjectFileContent } from '@/api/lsp';
-import { registerAtelierTextModelServiceDelegate } from './monaco-peek-layout';
-import { createAtelierTextModelService, parseAtelierModelUri } from './monaco-text-model-service';
+import { buildAtelierModelUri } from './monaco-uri';
 import './monaco-vim-mode.css';
 import './monaco-peek-view.css';
 import {
@@ -42,24 +36,14 @@ import {
   resolvePreloadedModelValue,
   tryApplyPendingReveal,
 } from './monaco-reveal';
-import {
-  ATELIER_LSP_MARKER_OWNER,
-  attachModelToBackendLsp,
-  ensureMonacoLspProviders,
-  getModelLspContext,
-  isBackendLspFile,
-  mapFilePathToMonacoLanguage,
-  mapLspDiagnosticsToMarkers,
-  mapMonacoMarkersToLspDiagnostics,
-  type AttachedModelLspHandle,
-} from './monaco-lsp-bridge';
-import { buildMonacoEditorOptions, getCachedViewState } from './monaco/view-state-cache';
+import { mapFilePathToMonacoLanguage, type AttachedModelLspHandle } from './monaco-lsp-bridge';
+import { buildMonacoEditorOptions } from './monaco/view-state-cache';
 import { useMonacoActions } from './monaco/use-monaco-actions';
 import { useMonacoModelSync } from './monaco/use-monaco-model-sync';
 import { useNavigationActions } from './monaco/use-navigation-actions';
 import { useViewState } from './monaco/use-view-state';
 import { applyInlineDiffEdits, MonacoInlineDiffOverlay } from './monaco-inline-diff';
-import { editorFileLoadPerf } from './monaco/file-load-perf';
+import { useMonacoMountAndServices } from './monaco/use-monaco-mount';
 import { useVimMode } from './monaco/use-vim-mode';
 
 export default function CodeEditorMonaco({
@@ -365,206 +349,54 @@ export default function CodeEditorMonaco({
     pendingRevealRef,
   });
 
-  const handleMount: OnMount = (editor, monaco) => {
-    setEditorMounted(true);
-    editorRef.current = editor;
-    monacoRef.current = monaco;
-
-    ensureMonacoLspProviders(monaco);
-    extEditorHandleRef.current?.dispose();
-    extEditorHandleRef.current = getSharedMonacoExtensionHost().registerEditor(editor);
-
-    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
-      void triggerSaveWithFormat(editor);
-    });
-
-    editor.onDidChangeCursorPosition((ev) => {
-      const nextPos = { line: ev.position.lineNumber, column: ev.position.column };
-      const activePath = filePathRef.current;
-      const prevCursor = lastCursorRef.current;
-      if (
-        activePath &&
-        prevCursor &&
-        prevCursor.path === activePath &&
-        !applyingRevealRef.current &&
-        contentReadyRef.current &&
-        ev.reason === monaco.editor.CursorChangeReason.Explicit &&
-        Math.abs(nextPos.line - prevCursor.line) > 3
-      ) {
-        onNavigationJumpRef.current?.(prevCursor, { path: activePath, ...nextPos });
-      }
-      if (activePath) {
-        lastCursorRef.current = { path: activePath, ...nextPos };
-      }
-      onCursorChangeRef.current?.(nextPos);
-    });
-
-    modelChangeSubRef.current?.dispose();
-    modelChangeSubRef.current = editor.onDidChangeModel(() => {
-      const activePath = filePathRef.current;
-      const pos = editor.getPosition();
-      if (activePath && pos) {
-        lastCursorRef.current = { path: activePath, line: pos.lineNumber, column: pos.column };
-      }
-      flushPendingReveal(editor);
-    });
-
-    editor.onDidChangeCursorSelection((ev) => {
-      const cb = onSelectionChangeRef.current;
-      if (!cb) return;
-      const sel = ev.selection;
-      if (!sel || sel.isEmpty()) {
-        cb(null);
-        return;
-      }
-      const model = editor.getModel();
-      const rawText = model && !model.isDisposed() ? model.getValueInRange(sel) : '';
-      const capped = rawText.length > 4000 ? rawText.slice(0, 4000) : rawText;
-      cb({ startLine: sel.startLineNumber, endLine: sel.endLineNumber, text: capped });
-    });
-
-    const mountedModel = editor.getModel();
-    if (mountedModel && !mountedModel.isDisposed() && isShikiFallbackLanguage(resolvedLanguage)) {
-      void ensureShikiLanguageHighlighter(monaco, resolvedLanguage, mountedModel);
-    }
-    if (mountedModel && !mountedModel.isDisposed() && contentReady) {
-      hydratedModelsRef.current.add(mountedModel);
-    }
-
-    ensureDynamicMonacoLanguagesRegistered(monaco, dynamicLspRules);
-    if (
-      contentReady &&
-      projectId &&
-      filePath &&
-      !isExternalVirtualPath(filePath) &&
-      isBackendLspFile(filePath, resolvedLanguage, dynamicLspRules) &&
-      mountedModel &&
-      !mountedModel.isDisposed()
-    ) {
-      lspHandleRef.current?.dispose();
-      lspHandleRef.current = attachModelToBackendLsp(monaco, mountedModel, {
-        projectId,
-        filePath,
-        editor,
-        manageDiagnostics: !hasControlledDiagnostics,
-        onOpenLocation: (loc, meta) => onOpenLocationRef.current?.(loc, meta),
-      });
-    }
-
-    if (diagnostics && mountedModel && !mountedModel.isDisposed()) {
-      monaco.editor.setModelMarkers(
-        mountedModel,
-        ATELIER_LSP_MARKER_OWNER,
-        mapLspDiagnosticsToMarkers(monaco, diagnostics),
-      );
-    }
-
-    if (
-      filePath &&
-      modelPath &&
-      onMarkersChangeRef.current &&
-      mountedModel &&
-      !mountedModel.isDisposed() &&
-      mountedModel.uri.toString() === (modelUri ? modelUri.toString() : '')
-    ) {
-      const markers = monaco.editor.getModelMarkers({ resource: mountedModel.uri });
-      onMarkersChangeRef.current(mapMonacoMarkersToLspDiagnostics(monaco, filePath, markers));
-    }
-
-    runEditorActionIfPending(editor, editorActionRequest);
-
-    if (
-      effectiveRevealTarget &&
-      effectiveRevealTarget.requestId !== lastAppliedRevealIdRef.current
-    ) {
-      pendingRevealRef.current = effectiveRevealTarget;
-    }
-    setModelVersionId(editor.getModel()?.getVersionId() ?? null);
-    for (const d of focusDisposablesRef.current) d.dispose();
-    focusDisposablesRef.current = [
-      editor.onDidChangeModel(() => setModelVersionId(editor.getModel()?.getVersionId() ?? null)),
-      editor.onDidChangeModelContent(() =>
-        setModelVersionId(editor.getModel()?.getVersionId() ?? null),
-      ),
-      editor.onDidFocusEditorText(() => onFocusRef.current?.()),
-      editor.onDidFocusEditorWidget(() => onFocusRef.current?.()),
-    ];
-
-    const initialViewKey = viewStateKeyRef.current;
-    if (initialViewKey && !pendingRevealRef.current) {
-      const saved = getCachedViewState(initialViewKey);
-      if (saved) editor.restoreViewState(saved);
-    }
-
-    flushPendingReveal(editor);
-  };
-
-  useEffect(() => {
-    return () => {
-      modelChangeSubRef.current?.dispose();
-      modelChangeSubRef.current = null;
-      for (const disposable of navActionDisposablesRef.current) disposable.dispose();
-      navActionDisposablesRef.current = [];
-      for (const disposable of focusDisposablesRef.current) disposable.dispose();
-      focusDisposablesRef.current = [];
-      extEditorHandleRef.current?.dispose();
-      extEditorHandleRef.current = null;
-      lspHandleRef.current?.dispose();
-      lspHandleRef.current = null;
-    };
-  }, []);
+  const { handleMount, editorOverrideServices } = useMonacoMountAndServices({
+    monacoInstance,
+    monacoRef,
+    editorRef,
+    lspHandleRef,
+    extEditorHandleRef,
+    navActionDisposablesRef,
+    focusDisposablesRef,
+    modelChangeSubRef,
+    hydratedModelsRef,
+    pendingRevealRef,
+    lastAppliedRevealIdRef,
+    applyingRevealRef,
+    lastCursorRef,
+    filePathRef,
+    contentReadyRef,
+    viewStateKeyRef,
+    dynamicLspRulesRef,
+    fileAssociationsRef,
+    onOpenLocationRef,
+    onNavigationJumpRef,
+    onCursorChangeRef,
+    onSelectionChangeRef,
+    onMarkersChangeRef,
+    onFocusRef,
+    setEditorMounted,
+    setModelVersionId,
+    editorMounted,
+    contentReady,
+    projectId,
+    filePath,
+    modelPath,
+    modelUri,
+    resolvedLanguage,
+    dynamicLspRules,
+    diagnostics,
+    hasControlledDiagnostics,
+    editorActionRequest,
+    effectiveRevealTarget,
+    triggerSaveWithFormat,
+    runEditorActionIfPending,
+    flushPendingReveal,
+  });
 
   const editorOptions = useMemo(
     () => buildMonacoEditorOptions({ readOnly, wrapLines, minimap }),
     [minimap, readOnly, wrapLines],
   );
-
-  const editorOverrideServices = useMemo(() => {
-    const monaco = monacoRef.current ?? monacoInstance;
-    return {
-      textModelService: createAtelierTextModelService<Monaco.Uri, Monaco.editor.ITextModel>({
-        getModel: (uri) => monaco.editor.getModel(uri) ?? null,
-        createModel: (text, lang, uri) => monaco.editor.createModel(text, lang, uri),
-        readProjectFile: (projId, relPath) => readProjectFileContent(projId, { path: relPath }),
-        resolveLanguageId: (relPath) =>
-          mapFilePathToMonacoLanguage(relPath, undefined, {
-            dynamicRules: dynamicLspRulesRef.current,
-            fileAssociations: fileAssociationsRef.current,
-          }),
-        parseAtelierUri: parseAtelierModelUri,
-        isModelInUse: (model) =>
-          editorRef.current?.getModel() === model || Boolean(getModelLspContext(model)),
-      }),
-    };
-  }, [monacoInstance]);
-
-  useEffect(
-    () => registerAtelierTextModelServiceDelegate(editorOverrideServices.textModelService),
-    [editorOverrideServices],
-  );
-
-  const perfInstanceId = useId();
-  const perfLoadKey = filePath ? `${perfInstanceId} ${projectId ?? ''} ${filePath}` : '';
-
-  useEffect(() => {
-    if (!filePath || !perfLoadKey) return;
-    editorFileLoadPerf.beginLoad(filePath, perfLoadKey);
-  }, [filePath, perfLoadKey]);
-
-  useEffect(() => {
-    if (!filePath || !perfLoadKey || !editorMounted || !contentReady) return;
-    editorFileLoadPerf.markContentReady(perfLoadKey);
-    if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
-      editorFileLoadPerf.markFirstPaint(perfLoadKey);
-      return;
-    }
-    const rafId = window.requestAnimationFrame(() => {
-      editorFileLoadPerf.markFirstPaint(perfLoadKey);
-    });
-    return () => {
-      window.cancelAnimationFrame(rafId);
-    };
-  }, [contentReady, editorMounted, filePath, perfLoadKey]);
 
   return (
     <div
