@@ -55,6 +55,7 @@ export function LoadTestModal({
 
   const handleClose = useCallback(() => {
     if (runningRef.current) {
+      runningRef.current = false;
       void actionsRef.current.cancelLoadTest?.();
     }
     onClose();

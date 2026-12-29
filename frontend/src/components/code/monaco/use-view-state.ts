@@ -31,7 +31,9 @@ export function useViewState({
       }
     }
     return () => {
-      saveCachedViewState(viewStateKey, editor.saveViewState());
+      if (editor.getModel() !== null) {
+        saveCachedViewState(viewStateKey, editor.saveViewState());
+      }
     };
   }, [editorMounted, editorRef, pendingRevealRef, viewStateKey]);
 }
