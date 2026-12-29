@@ -110,7 +110,9 @@ export function CommitFileCard({
         className="git-commit-file-status"
         data-status={statusCode}
         title={statusLabel}
-        aria-label={statusLabel}
+        role={collapsible ? undefined : 'img'}
+        aria-label={collapsible ? undefined : statusLabel}
+        aria-hidden={collapsible ? true : undefined}
       >
         {statusCode}
       </span>
@@ -248,6 +250,8 @@ export function CommitFileCard({
           ) : (
             <div
               className="flex flex-col gap-2 px-4 py-3 animate-pulse motion-reduce:animate-none"
+              role="status"
+              aria-busy="true"
               aria-label={t('board.loading')}
             >
               <div className="git-commit-skeleton-line w-3/5" />
