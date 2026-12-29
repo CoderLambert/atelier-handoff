@@ -158,6 +158,13 @@ export const plugins = {
     '检测到受控 local: 开发源且权限与信任等级未变更，可直接执行开发态摘要热重载（无需重复高危确认）。',
     'Controlled local: development source detected with unchanged permissions and trust level; fast development hot-reload is enabled.',
   ],
+  'external.projectSwitcherLabel': ['切换插件项目', 'Switch plugin project'],
+  'external.projectPlaceholder': ['选择项目', 'Select project'],
+  'external.projectSyncMismatch': [
+    '当前 AI 对话仍同步至「{{project}}」',
+    'Active AI chat still syncs with “{{project}}”',
+  ],
+  'external.projectFollowActive': ['回到当前项目', 'Follow active'],
   'external.empty': [
     '尚未安装外部独立插件。后续可通过 GitHub 仓库链接或本机开发目录一键安装定制看板与工具。',
     'No external plugins installed yet. Install custom boards and tools from a GitHub repository URL or local folder.',

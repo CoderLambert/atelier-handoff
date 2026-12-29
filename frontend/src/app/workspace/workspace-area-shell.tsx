@@ -255,6 +255,7 @@ export function WorkspaceAreaShell({
               pluginId={dynamicPluginId}
               plugin={activeDynamicPlugin}
               installed={activeDynamicPlugin?.installed}
+              projects={projects}
               activeProjectId={activeProjectId}
               onOpenPluginSettings={() => {
                 if (onOpenPluginSettings) onOpenPluginSettings();
