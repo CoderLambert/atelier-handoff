@@ -1,10 +1,9 @@
 /**
  * @file 编排工作区外壳、布局面板与功能视图组合。
- * @implementation 组合导航、查询缓存、表驱动工作区面板与统一快捷键宿主，将中心区视图、对话主体、输入框焦点和面板插槽委托给独立子模块。
- * @updated 2026-12-27T02:40:00-06:00
+ * @implementation 组合导航、查询缓存、表驱动工作区面板与统一快捷键宿主，将中心区视图、对话主体、快捷键组装、输入框焦点和面板插槽委托给独立子模块。
+ * @updated 2026-12-29T23:14:00+08:00
  */
 import { channelAssistantProjectId } from '@shared/channels/channels';
-import { useRouter } from '@tanstack/react-router';
 import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '@components/ui/utils';
 import { ShortcutHost } from '@features/shortcuts';
@@ -24,10 +23,9 @@ import { useSessionManagement } from '../session/use-management';
 import { useWorkspaceLayoutSync } from './use-layout-sync';
 import { useWorkspaceNavigation } from './use-navigation';
 import { usePluginFallbackGuard } from './use-plugin-fallback-guard';
-import { useWorkspaceShortcuts } from './use-shortcuts';
-import { useLeaderNavigation } from './use-leader-navigation';
 import { useSoftCollapse } from './use-soft-collapse';
-import { WorkspaceAreaShell } from './activity-rail';
+import { useWorkspaceShortcutHost } from './use-workspace-shortcut-host';
+import { WorkspaceAreaShell } from './workspace-area-shell';
 import { WorkspaceOverlays } from './overlays';
 import { WorkspacePanels, useWorkspaceViewport } from './panels';
 import { WorkspaceCenterContent } from './workspace-center-content';
@@ -40,7 +38,6 @@ import { useWorkspaceShellActions } from './use-workspace-shell-actions';
 
 export default function Workspace() {
   const { t, locale } = useUiTranslation('workbench');
-  const router = useRouter();
   const sessionContentId = useId();
   const numberFormat = new Intl.NumberFormat(locale);
   const loading = (
@@ -231,40 +228,6 @@ export default function Workspace() {
     rightDockedOpen,
     changeLayout,
   });
-  const shortcutCommands = useWorkspaceShortcuts({
-    sessions: ready.data?.sessions ?? [],
-    sessionId,
-    project,
-    hasSnapshot: Boolean(snapshot),
-    showLeft,
-    canToggleLeft: view === 'chat',
-    drawer,
-    activePanel: panel.activePanel,
-    isTicketsMode: pathname === '/tickets',
-    hasProjects: Boolean(ready.data?.projects.length),
-    fullWindow: panel.fullWindow,
-    canDock: panel.canDock,
-    gitBusy,
-    terminalLoading: panel.terminalLoading,
-    canFocusComposer,
-    toggleLeft,
-    closeDrawer: () => dispatch(actions.setDrawer(undefined)),
-    openDrawer,
-    toggleRight: panel.toggleRight,
-    toggleExpanded: panel.toggleExpanded,
-    closePanel: () => panel.collapseRight(),
-    collapseRight: panel.collapseRight,
-    toggleQuickActions: panel.toggleQuickActions,
-    openSwitcher: () => setSwitcherOpen(true),
-    openShortcutSession,
-    showGit: () => panel.showGit(project, ready.data?.projects),
-    openTerminal: panel.openTerminal,
-    openBrowser,
-    focusComposer: () => void focusComposer(),
-    openShortcutSettings: () => nav.openSettingsSection('shortcuts'),
-    isPluginEnabled,
-  });
-
   const installedPluginIds = useMemo(
     () => workbenchPlugins.installed.map((item) => item.id),
     [workbenchPlugins.installed],
@@ -285,25 +248,49 @@ export default function Workspace() {
     toggleExternalPlugin: panel.toggleExternalPlugin,
   });
 
-  const leaderNav = useLeaderNavigation({
-    railGroups: workbenchPlugins.railGroups,
-    activeView: view,
+  const { shortcutHostProps, railKeyTipsById } = useWorkspaceShortcutHost({
+    sessions: ready.data?.sessions ?? [],
+    projects: ready.data?.projects ?? [],
+    sessionId,
+    workspaceLastSession: ready.data?.workspaceLastSession,
+    project,
+    hasSnapshot: Boolean(snapshot),
+    showLeft,
+    view,
     pathname,
-    hasSessionContext: Boolean(
-      sessionId || ready.data?.workspaceLastSession || ready.data?.sessions[0]?.id,
-    ),
+    drawer,
+    activePanel: panel.activePanel,
+    rightCollapsed: panel.rightCollapsed,
     fullWindow: panel.fullWindow,
-    shortcutCommands,
+    canDock: panel.canDock,
+    gitBusy,
+    terminalLoading: panel.terminalLoading,
+    canFocusComposer,
+    railGroups: workbenchPlugins.railGroups,
+    contextInstanceKey:
+      gitBoard?.instance.instanceId ??
+      schedulePanel?.instance.instanceId ??
+      panel.planPanel?.instance.instanceId ??
+      panel.externalPluginPanel?.instanceId ??
+      routePanel,
+    toggleLeft,
+    closeDrawer: () => dispatch(actions.setDrawer(undefined)),
+    openDrawer,
+    toggleRight: panel.toggleRight,
+    toggleExpanded: panel.toggleExpanded,
     collapseRight: panel.collapseRight,
-    onSelectView: nav.openView,
-    onSelectPluginView: (viewPath) => void router.navigate({ to: viewPath as '/sessions' }),
-    onToggleRightPanel: handleToggleRailRightPanel,
-    onOpenSearch: () => setSwitcherOpen(true),
-    onOpenSettings: () => nav.openView('settings'),
-    onNewSession: () => {
-      const targetId = project?.id ?? ready.data?.projects[0]?.id;
-      if (targetId) void nav.openDraft(targetId);
-    },
+    toggleQuickActions: panel.toggleQuickActions,
+    openSwitcher: () => setSwitcherOpen(true),
+    openShortcutSession,
+    showGit: () => panel.showGit(project, ready.data?.projects),
+    openTerminal: panel.openTerminal,
+    openBrowser,
+    focusComposer: () => void focusComposer(),
+    openView: nav.openView,
+    openSettingsSection: nav.openSettingsSection,
+    openDraft: nav.openDraft,
+    onToggleRailRightPanel: handleToggleRailRightPanel,
+    isPluginEnabled,
   });
 
   useWorkbenchPluginBridge({
@@ -380,7 +367,7 @@ export default function Workspace() {
         activePanel={panel.activePanel}
         rightCollapsed={panel.rightCollapsed}
         railGroups={workbenchPlugins.railGroups}
-        railKeyTipsById={leaderNav.railKeyTips.byId}
+        railKeyTipsById={railKeyTipsById}
         resolvedPlugins={workbenchPlugins.plugins}
         isTicketsEnabled={isPluginEnabled(HOST_PLUGIN_IDS.tickets)}
         isGitEnabledForProject={gitEnabledForProject}
@@ -402,15 +389,7 @@ export default function Workspace() {
         loading={loading}
       >
         <div className={cn('app react-workspace', desktop && 'desktop-workspace')}>
-          <ShortcutHost
-            commands={shortcutCommands}
-            contextKey={`${pathname}:${project?.id ?? ''}:${gitBoard?.instance.instanceId ?? schedulePanel?.instance.instanceId ?? panel.planPanel?.instance.instanceId ?? panel.externalPluginPanel?.instanceId ?? routePanel ?? ''}:${panel.rightCollapsed}`}
-            railKeyTips={leaderNav.railKeyTips}
-            leaderWindowActions={leaderNav.leaderWindowActions}
-            leaderSessionActions={leaderNav.leaderSessionActions}
-            onFocusComposer={canFocusComposer ? () => void focusComposer() : undefined}
-            onOpenGlobalSearch={() => setSwitcherOpen(true)}
-          />
+          <ShortcutHost {...shortcutHostProps} />
           <WorkspacePanels
             layout={layout}
             width={width}

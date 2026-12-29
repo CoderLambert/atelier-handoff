@@ -236,7 +236,7 @@
   background: var(--ui-background);
   color: var(--ui-foreground);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--text-2xs);
   font-weight: 700;
   line-height: 1;
   pointer-events: none;

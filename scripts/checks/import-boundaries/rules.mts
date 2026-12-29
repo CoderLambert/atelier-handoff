@@ -1,7 +1,7 @@
 /**
  * @file 存放导入边界检查器的静态配置常量、目录白名单与路径归属判定函数。
  * @implementation 集中定义受管源目录、三级行数阈值、FILE_LINE_LIMITS、ROOT_FILE_ALLOWLIST 与层级归属纯函数，供入口与评估器复用。
- * @updated 2026-12-29T04:35:00-08:00
+ * @updated 2026-12-29T23:12:00+08:00
  */
 import { isBuiltin } from 'node:module';
 
@@ -53,7 +53,6 @@ export const HARD_LINE_LIMIT = 1200;
  */
 export const SOFT_LINE_RATCHET: Readonly<Record<string, number>> = {
   'frontend/src/app/session/chat.tsx': 596,
-  'frontend/src/app/workspace/activity-rail.tsx': 591,
   'frontend/src/components/preview/pro-archive-preview.tsx': 560,
   'frontend/src/features/branch-orchestration/branch-wave/wave-task-list-section.tsx': 576,
   'frontend/src/features/extensions/public-import.tsx': 571,

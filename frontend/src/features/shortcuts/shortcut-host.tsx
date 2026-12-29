@@ -1,14 +1,12 @@
 /**
  * @file 提供工作台快捷命令分发、统一 Vim Leader 状态机与 which-key / Rail KeyTips 导航层。
- * @implementation 捕获阶段处理全局组合键与激活态 Leader；冒泡阶段处理单键 Leader（Space/g/i/斜杠）与 Composer Esc 退焦，避免抢占局部面板按键；同步桌面端受限原生命令注册。
- * @updated 2026-12-29T06:45:00-08:00
+ * @implementation 捕获阶段处理全局组合键与激活态 Leader；冒泡阶段处理单键 Leader（Space/g/i/斜杠）与 Composer Esc 退焦，避免抢占局部面板按键；桌面端原生命令同步委托给 useDesktopShortcutSync。
+ * @updated 2026-12-29T23:14:00+08:00
  */
-import { resolveDesktopShortcutsBridge } from '@/desktop-rpc/shortcuts';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   getShortcutBinding,
   matchShortcut,
-  resolveShortcutBindings,
   shortcutInputFromKeyboardEvent,
   type ShortcutPlatform,
 } from '@shared/shortcuts';
@@ -24,6 +22,7 @@ import {
   shouldAutoCancelLeaderForSystemModifier,
 } from './shortcut-interaction';
 import { setRuntimeShortcutPreferences } from './shortcut-preferences-runtime';
+import { useDesktopShortcutSync } from './use-desktop-shortcut-sync';
 import { WhichKeyBar, type LeaderMenuState, type WhichKeyItem } from './which-key-bar';
 import './shortcuts.css';
 
@@ -488,81 +487,16 @@ export function ShortcutHost({
   }, [platform]);
 
   const availability = JSON.stringify(allCommands.map(({ id, available }) => [id, available]));
-  const nativeSync = useRef<() => void>(() => {});
-  useLayoutEffect(() => nativeSync.current(), [preferences.data, availability, contextKey, open]);
-  useEffect(() => {
-    const bridge = resolveDesktopShortcutsBridge();
-    if (!bridge) return;
-    let registration: {
-      revision: string;
-      bindings: ReturnType<typeof resolveShortcutBindings>;
-    } | null = null;
-    let previous = '';
-    let disposed = false;
-    function synchronize() {
-      if (disposed || !bridge) return;
-      const state = latest.current;
-      const allowed = new Set(
-        state.commands.filter((command) => command.available).map(({ id }) => id),
-      );
-      const bindings =
-        state.preferences?.enabled && !state.open && !scopeBlocked()
-          ? resolveShortcutBindings(state.preferences).filter(({ commandId }) =>
-              allowed.has(commandId),
-            )
-          : [];
-      const signature = JSON.stringify([state.contextKey, bindings]);
-      if (signature === previous) return;
-      previous = signature;
-      const next = { revision: crypto.randomUUID(), bindings };
-      registration = next;
-      void bridge.update(next).then(
-        () => {},
-        () => {
-          if (!disposed && registration === next) {
-            registration = null;
-            previous = '';
-          }
-        },
-      );
-    }
-    nativeSync.current = synchronize;
-    const unsubscribe = bridge.onCommand((event) => {
-      const state = latest.current;
-      const binding = registration?.bindings.find(({ commandId }) => commandId === event.commandId);
-      if (
-        !registration ||
-        event.revision !== registration.revision ||
-        !binding ||
-        !state.preferences?.enabled ||
-        state.open ||
-        scopeBlocked()
-      )
-        return;
-      guard.current.consume(binding.binding.code);
-      executeRef.current(event.commandId);
-    });
-    const observer = new MutationObserver(synchronize);
-    observer.observe(document.body, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['data-state', 'data-shortcuts-recording', 'hidden', 'inert'],
-    });
-    document.addEventListener('focusin', synchronize);
-    document.addEventListener('focusout', synchronize);
-    synchronize();
-    return () => {
-      disposed = true;
-      registration = null;
-      nativeSync.current = () => {};
-      observer.disconnect();
-      unsubscribe();
-      document.removeEventListener('focusin', synchronize);
-      document.removeEventListener('focusout', synchronize);
-      void bridge.update({ revision: crypto.randomUUID(), bindings: [] }).catch(() => {});
-    };
-  }, []);
+  useDesktopShortcutSync({
+    latestRef: latest,
+    guardRef: guard,
+    executeRef,
+    isScopeBlocked: () => scopeBlocked(),
+    preferences: preferences.data,
+    availability,
+    contextKey,
+    open,
+  });
 
   if (leaderMode === 'closed') {
     return null;

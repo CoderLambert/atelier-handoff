@@ -1,48 +1,27 @@
 /**
- * @file 渲染工作台最左侧的三段式统一插件栏（Activity Rail）与主视图/动态插件保活容器。
- * @implementation 单源消费插件注册表派生的 workspace / tools / manage 三组入口，实施主视图（3px 左竖条 + aria-current）与右侧面板开关（胶囊底色 + aria-pressed）双语义隔离、竖向溢出渐变遮罩及跨视图会话上下文衔接。
- * @updated 2026-12-19T21:42:00+08:00
+ * @file 渲染工作台最左侧的三段式统一插件栏（Activity Rail）。
+ * @implementation 单源消费插件注册表派生的 workspace / tools / manage 三组入口，实施主视图（3px 左竖条 + aria-current）与右侧面板开关（胶囊底色 + aria-pressed）双语义隔离、竖向溢出渐变遮罩及原地 KeyTips 角标。
+ * @updated 2026-12-29T23:12:00+08:00
  */
-import {
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-} from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Search, Settings } from 'lucide-react';
-import type { Project } from '@shared/types';
 import { cn } from '@components/ui/utils';
 import { translateUiMessage, useUiTranslation } from '@/i18n';
-import { useRouter } from '@tanstack/react-router';
-import type { Snapshot } from '@/api/types';
 import type { PrimaryNavId } from '../types';
-import { resolveBuiltinPanelId } from '../panels/registry';
 import {
   deriveRailPluginGroups,
   pluginSurfaceRegistry,
   trustedPluginLoader,
-  PluginViewHost,
   resolveWorkbenchPlugins,
   type ActivityRailPluginEntry,
   type ActivityRailPluginGroups,
-  type ResolvedWorkbenchPlugin,
 } from '../plugins';
-import { subscribeWorkspaceCommand } from '@/utils/workspace-commands';
 import {
   RAIL_KEYTIP_FOOTER_KEYS,
   resolveRailKeyTips,
   type ResolvedRailKeyTip,
 } from '@features/shortcuts';
-import type { View } from '../store';
 import './activity-rail.css';
-
-const TicketsWorkspace = lazy(() => import('@features/tickets'));
-const SessionChat = lazy(() => import('../session/chat'));
 
 const defaultFallbackGroups: ActivityRailPluginGroups = deriveRailPluginGroups(
   resolveWorkbenchPlugins({
@@ -394,277 +373,5 @@ export function ActivityRail({
         </button>
       </div>
     </aside>
-  );
-}
-
-const normalizeActivePanelId = resolveBuiltinPanelId;
-
-export function WorkspaceAreaShell({
-  pathname,
-  activeView,
-  lastSessionId,
-  activeProjectId,
-  hasSessionContext = true,
-  activePanel,
-  rightCollapsed,
-  railGroups,
-  railKeyTipsById,
-  resolvedPlugins,
-  isTicketsEnabled = true,
-  isGitEnabledForProject,
-  projects,
-  needsAttentionCount,
-  defaultModel,
-  nativeExecution,
-  onSelectView,
-  onToggleRightPanel,
-  onRegisterRailToolTrigger,
-  onOpenPluginSettings,
-  onOpenSearch,
-  onSentSession,
-  onOpenLink,
-  onOpenGitWorktrees,
-  loading,
-  children,
-}: {
-  pathname: string;
-  activeView: View;
-  lastSessionId?: string | null;
-  activeProjectId?: string;
-  hasSessionContext?: boolean;
-  activePanel?: string;
-  rightCollapsed?: boolean;
-  railGroups?: ActivityRailPluginGroups;
-  railKeyTipsById?: ReadonlyMap<string, ResolvedRailKeyTip>;
-  resolvedPlugins?: readonly ResolvedWorkbenchPlugin[];
-  isTicketsEnabled?: boolean;
-  isGitEnabledForProject?: (projectId: string) => boolean;
-  projects: readonly Project[];
-  needsAttentionCount: number;
-  defaultModel: string;
-  nativeExecution: boolean;
-  onSelectView: (view: View) => void;
-  onToggleRightPanel?: (panelId: string, mode?: 'toggle' | 'open') => void;
-  onRegisterRailToolTrigger?: (panelId: string, element: HTMLButtonElement | null) => void;
-  onOpenPluginSettings?: () => void;
-  onOpenSearch: () => void;
-  onSentSession: (id: string) => Promise<void>;
-  onOpenLink?: (url: string, destination: 'internal' | 'external') => Promise<void>;
-  onOpenGitWorktrees?: (projectId: string) => void;
-  loading: ReactNode;
-  children: ReactNode;
-}) {
-  const router = useRouter();
-  const isTicketsMode = isTicketsEnabled && pathname === '/tickets';
-  const dynamicPluginMatch = /^\/plugins\/([^/]+)$/u.exec(pathname);
-  const dynamicPluginId = dynamicPluginMatch?.[1]
-    ? decodeURIComponent(dynamicPluginMatch[1])
-    : undefined;
-  const isPluginViewMode = Boolean(dynamicPluginId);
-
-  const lastSessionsPathRef = useRef<string>(
-    lastSessionId ? `/sessions/${lastSessionId}` : '/sessions',
-  );
-  const [ticketsMounted, setTicketsMounted] = useState(isTicketsMode);
-
-  useEffect(() => {
-    if (!isTicketsEnabled) {
-      setTicketsMounted(false);
-      return;
-    }
-    if (isTicketsMode) {
-      setTicketsMounted(true);
-    }
-  }, [isTicketsEnabled, isTicketsMode]);
-
-  useEffect(() => {
-    if (
-      !isTicketsMode &&
-      !isPluginViewMode &&
-      (pathname.startsWith('/sessions') || pathname.startsWith('/drafts'))
-    ) {
-      lastSessionsPathRef.current = pathname;
-    } else if (lastSessionsPathRef.current === '/sessions' && lastSessionId) {
-      lastSessionsPathRef.current = `/sessions/${lastSessionId}`;
-    }
-  }, [isPluginViewMode, isTicketsMode, lastSessionId, pathname]);
-
-  const navigateToSessions = useCallback(() => {
-    void router.navigate({
-      to: (lastSessionsPathRef.current || '/sessions') as '/sessions',
-    });
-  }, [router]);
-
-  const pendingToolPanelRef = useRef<string | null>(null);
-  const inSessionWorkspace = !isTicketsMode && !isPluginViewMode && activeView === 'chat';
-
-  useEffect(() => {
-    const pendingPanel = pendingToolPanelRef.current;
-    if (!pendingPanel || !inSessionWorkspace) return;
-    pendingToolPanelRef.current = null;
-    onToggleRightPanel?.(pendingPanel, 'open');
-  }, [inSessionWorkspace, onToggleRightPanel, pathname]);
-
-  const handleSelectNav = (id: PrimaryNavId) => {
-    pendingToolPanelRef.current = null;
-    if (id === 'tickets') {
-      if (!isTicketsEnabled) return;
-      if (!isTicketsMode) void router.navigate({ to: '/tickets' });
-      return;
-    }
-    if (id === 'chat') {
-      if (isTicketsMode || isPluginViewMode || activeView !== 'chat') {
-        const target = lastSessionsPathRef.current;
-        if (isTicketsMode || isPluginViewMode || (target && target !== '/sessions')) {
-          navigateToSessions();
-        } else {
-          onSelectView('chat');
-        }
-      }
-      return;
-    }
-    onSelectView(id);
-  };
-
-  const handleToggleToolPanel = (panelId: string, button: HTMLButtonElement) => {
-    onRegisterRailToolTrigger?.(panelId, button);
-    if (!inSessionWorkspace) {
-      pendingToolPanelRef.current = panelId;
-      navigateToSessions();
-      return;
-    }
-    onToggleRightPanel?.(panelId, 'toggle');
-  };
-
-  const handleOpenSearch = () => {
-    if (isTicketsMode || isPluginViewMode) {
-      navigateToSessions();
-    }
-    onOpenSearch();
-  };
-
-  const handleOpenSettings = () => {
-    pendingToolPanelRef.current = null;
-    onSelectView('settings');
-  };
-
-  useEffect(
-    () =>
-      pluginSurfaceRegistry.onOpenRouteSurface((pluginId) => {
-        void router.navigate({ to: `/plugins/${pluginId}` as '/sessions' });
-      }),
-    [router],
-  );
-
-  useEffect(
-    () =>
-      subscribeWorkspaceCommand((command) => {
-        if (command === 'view.chat') {
-          if (isTicketsMode || isPluginViewMode || activeView !== 'chat') {
-            const targetPath = lastSessionsPathRef.current;
-            if (isTicketsMode || isPluginViewMode || (targetPath && targetPath !== '/sessions')) {
-              void router.navigate({ to: (targetPath || '/sessions') as '/sessions' });
-            } else {
-              onSelectView('chat');
-            }
-          }
-        } else if (command === 'view.tickets' && isTicketsEnabled && !isTicketsMode) {
-          void router.navigate({ to: '/tickets' });
-        }
-      }),
-    [activeView, isPluginViewMode, isTicketsEnabled, isTicketsMode, onSelectView, router],
-  );
-
-  const openPanelId = useMemo(() => {
-    if (isTicketsMode || isPluginViewMode || activeView !== 'chat' || rightCollapsed) {
-      return undefined;
-    }
-    return normalizeActivePanelId(activePanel);
-  }, [activePanel, activeView, isPluginViewMode, isTicketsMode, rightCollapsed]);
-
-  const activeNavKey = isTicketsMode ? 'tickets' : dynamicPluginId ? dynamicPluginId : activeView;
-
-  const activeDynamicPlugin = dynamicPluginId
-    ? resolvedPlugins?.find((item) => item.manifest.id === dynamicPluginId)
-    : undefined;
-
-  return (
-    <div className="workspace-root-grid">
-      <ActivityRail
-        activeNav={activeNavKey}
-        openPanelId={openPanelId}
-        hasSessionContext={hasSessionContext}
-        railGroups={railGroups}
-        railKeyTipsById={railKeyTipsById}
-        needsAttentionCount={needsAttentionCount}
-        onSelectNav={handleSelectNav}
-        onSelectPluginView={(viewPath) => void router.navigate({ to: viewPath as '/sessions' })}
-        onToggleToolPanel={onToggleRightPanel ? handleToggleToolPanel : undefined}
-        onToolButtonRef={onRegisterRailToolTrigger}
-        onOpenSearch={handleOpenSearch}
-        onOpenSettings={handleOpenSettings}
-      />
-      <div className="workspace-area-host">
-        <div
-          className={cn('workspace-area-pane', (isTicketsMode || isPluginViewMode) && 'is-hidden')}
-          inert={isTicketsMode || isPluginViewMode ? true : undefined}
-        >
-          {children}
-        </div>
-        {isPluginViewMode && dynamicPluginId ? (
-          <div className="workspace-area-pane">
-            <PluginViewHost
-              pluginId={dynamicPluginId}
-              plugin={activeDynamicPlugin}
-              installed={activeDynamicPlugin?.installed}
-              activeProjectId={activeProjectId}
-              onOpenPluginSettings={() => {
-                if (onOpenPluginSettings) onOpenPluginSettings();
-                else void router.navigate({ to: '/settings/plugins' as '/settings/models' });
-              }}
-            />
-          </div>
-        ) : null}
-        {ticketsMounted && isTicketsEnabled ? (
-          <div
-            className={cn('workspace-area-pane', !isTicketsMode && 'is-hidden')}
-            inert={!isTicketsMode ? true : undefined}
-          >
-            <Suspense fallback={loading}>
-              <TicketsWorkspace
-                projects={projects}
-                activeProjectId={activeProjectId}
-                active={isTicketsMode}
-                onOpenWorktreeSettings={() => void router.navigate({ to: '/settings/layout' })}
-                isGitEnabledForProject={isGitEnabledForProject}
-                onOpenGitWorktrees={
-                  onOpenGitWorktrees
-                    ? (projectId) => {
-                        if (isGitEnabledForProject && !isGitEnabledForProject(projectId)) return;
-                        navigateToSessions();
-                        onOpenGitWorktrees(projectId);
-                      }
-                    : undefined
-                }
-                renderSessionChat={(snapshot: Snapshot, onError: (message: string) => void) => (
-                  <Suspense fallback={loading}>
-                    <SessionChat
-                      key={snapshot.session.id}
-                      snapshot={snapshot}
-                      defaultModel={defaultModel}
-                      nativeExecution={nativeExecution}
-                      planCapability={false}
-                      onOpenLink={onOpenLink}
-                      onSent={onSentSession}
-                      onError={onError}
-                    />
-                  </Suspense>
-                )}
-              />
-            </Suspense>
-          </div>
-        ) : null}
-      </div>
-    </div>
   );
 }
