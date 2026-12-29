@@ -1,7 +1,7 @@
 /**
  * @file 提供模型选择器的数据分组、能力标签派生、关键词筛选与本地使用频次排序。
  * @implementation 结合 CatalogModel.capabilities 与默认 ModelProfile 画像生成统一能力徽章（推理、可关思考、识图、PDF、音视频、上下文窗口）及静态端点模型来源徽章（models.dev / 静态兜底），按服务商分组并支持按本地使用次数优先排序。
- * @updated 2026-12-26T02:18:00-06:00
+ * @updated 2026-12-29T01:13:00-08:00
  */
 import { STORAGE_KEYS } from '@/app/storage-keys';
 import {
@@ -9,6 +9,7 @@ import {
   parseProviderModelRef,
   type GatewayModelCatalog,
   type ModelCapabilities,
+  type ModelPricing,
 } from '@shared/types';
 
 export type CatalogModelEntry = GatewayModelCatalog['models'][number];
@@ -20,12 +21,14 @@ export type ModelCapabilityBadgeKind =
   | 'pdf'
   | 'media'
   | 'context'
+  | 'pricing'
   | 'modelsDev'
   | 'staticFallback';
 
 export interface ModelCapabilityBadge {
   readonly kind: ModelCapabilityBadgeKind;
   readonly label?: string;
+  readonly title?: string;
 }
 
 export interface ModelProviderGroup {
@@ -128,6 +131,22 @@ export function formatContextWindow(tokens: number | undefined): string | undefi
   return `${Math.round(tokens / 1000)}K`;
 }
 
+function formatRatePerMillion(rate: number): string {
+  if (Number.isInteger(rate)) return `$${rate}`;
+  const rounded2 = Number(rate.toFixed(2));
+  if (Math.abs(rate - rounded2) < 1e-6) return `$${rate.toFixed(2)}`;
+  return `$${Number(rate.toFixed(4))}`;
+}
+
+export function formatModelPricingBadge(pricing: ModelPricing | undefined): string | undefined {
+  if (!pricing) return undefined;
+  const { inputPerMillionUsd: input, outputPerMillionUsd: output } = pricing;
+  if (!Number.isFinite(input) || !Number.isFinite(output) || input < 0 || output < 0) {
+    return undefined;
+  }
+  return `${formatRatePerMillion(input)} / ${formatRatePerMillion(output)}`;
+}
+
 export function deriveModelCapabilityBadges(entry: CatalogModelEntry): ModelCapabilityBadge[] {
   const caps = resolveEffectiveCapabilities(entry);
   const declared = entry.capabilities;
@@ -147,6 +166,19 @@ export function deriveModelCapabilityBadges(entry: CatalogModelEntry): ModelCapa
   const ctxLabel = formatContextWindow(declared?.contextWindow);
   if (ctxLabel) {
     badges.push({ kind: 'context', label: ctxLabel });
+  }
+  const pricing = declared?.pricing;
+  const pricingLabel = formatModelPricingBadge(pricing);
+  if (pricingLabel && pricing) {
+    const cachePart =
+      pricing.cacheReadPerMillionUsd !== undefined
+        ? ` · cache ${formatRatePerMillion(pricing.cacheReadPerMillionUsd)}`
+        : '';
+    badges.push({
+      kind: 'pricing',
+      label: pricingLabel,
+      title: `${pricingLabel}${cachePart} / 1M tokens`,
+    });
   }
   if (entry.discoveredFrom === 'models-dev') {
     badges.push({ kind: 'modelsDev' });

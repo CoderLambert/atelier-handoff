@@ -1,7 +1,7 @@
 /**
  * @file 聚合多源模型目录缓存并解析模型能力与有效上下文窗口。
  * @implementation 合并 Shunt、Magpie、多 ProviderEndpoint 实时发现与 models.dev 元数据缓存，按配置指纹维护能力记忆与动态上下文窗口解析。
- * @updated 2026-12-29T00:58:00-08:00
+ * @updated 2026-12-29T01:13:00-08:00
  */
 import {
   defaultModelCapabilities,
@@ -81,7 +81,9 @@ export function createGatewayCatalogResolver({
       : undefined;
 
   const hydrateEntrySync = (entry: CatalogEntry, baseUrl?: string): CatalogEntry => {
-    if (entry.capabilities?.contextWindow !== undefined) return entry;
+    const needsContext = entry.capabilities?.contextWindow === undefined;
+    const needsPricing = entry.capabilities?.pricing === undefined;
+    if (!needsContext && !needsPricing) return entry;
     const hydrated = modelsDev.lookupSync({ modelId: entry.id, baseUrl });
     if (!hydrated) return entry;
     return {
@@ -89,8 +91,10 @@ export function createGatewayCatalogResolver({
       capabilities: {
         ...hydrated,
         ...entry.capabilities,
-        contextWindow: hydrated.contextWindow,
-        contextWindowSource: 'models-dev',
+        ...(needsContext && hydrated.contextWindow !== undefined
+          ? { contextWindow: hydrated.contextWindow, contextWindowSource: 'models-dev' as const }
+          : {}),
+        ...(needsPricing && hydrated.pricing !== undefined ? { pricing: hydrated.pricing } : {}),
       },
     };
   };

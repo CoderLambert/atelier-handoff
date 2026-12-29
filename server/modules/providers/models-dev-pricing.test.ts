@@ -88,3 +88,41 @@ test('parseStoredModelsDevIndex drops invalid or negative pricing fields safely'
   const caps = lookupModelsDevIndex(parsed, { modelId: 'gemini-2.5-pro', providerId: 'google' });
   assert.equal(caps?.pricing, undefined);
 });
+
+test('lookupModelsDevIndex falls back to openrouter vendor/model alias when primary provider misses exact ID', () => {
+  const payload = {
+    google: {
+      api: 'https://generativelanguage.googleapis.com/v1beta',
+      models: {
+        'gemini-helium': {
+          id: 'gemini-helium',
+          limit: { context: 1_048_576, output: 65_536 },
+          cost: { input: 1.5, output: 7.5 },
+        },
+      },
+    },
+    openrouter: {
+      api: 'https://openrouter.ai/api/v1',
+      models: {
+        'google/gemini-4-helium': {
+          id: 'google/gemini-4-helium',
+          limit: { context: 1_048_576, output: 65_536 },
+          cost: { input: 1.5, output: 7.5, cache_read: 0.375 },
+        },
+      },
+    },
+  };
+  const projected = projectModelsDevApiPayload(payload, 1_700_000_000_000);
+  assert.ok(projected);
+  const caps = lookupModelsDevIndex(projected, {
+    modelId: 'gemini-4-helium',
+    providerId: 'google-gemini',
+    baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+    protocol: 'google-gemini',
+  });
+  assert.deepEqual(caps?.pricing, {
+    inputPerMillionUsd: 1.5,
+    outputPerMillionUsd: 7.5,
+    cacheReadPerMillionUsd: 0.375,
+  });
+});
