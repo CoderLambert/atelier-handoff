@@ -189,4 +189,42 @@ describe('git-blame 200-line aligned window cache', () => {
       assert.equal(shadowed, null);
     });
   });
+
+  it('resolveHeadFast fails closed on per-worktree refs and readGitLineBlame caches negative untracked results', async () => {
+    await withRepo(async (repo) => {
+      clearGitBlameCache();
+      await writeFile(join(repo, 'tracked.txt'), 'v1\n', 'utf8');
+      git(repo, ['add', 'tracked.txt']);
+      git(repo, ['commit', '-m', 'c1']);
+      await writeFile(join(repo, 'untracked.txt'), 'line1\nline2\n', 'utf8');
+
+      const local = await LocalGit.open(repo);
+
+      // Spy on local.run to verify negative untracked blame is cached within the 200-line window
+      let blameSpawns = 0;
+      const origRun = local.run.bind(local);
+      local.run = (args, options) => {
+        if (args[0] === 'blame') blameSpawns += 1;
+        return origRun(args, options);
+      };
+
+      assert.equal(await readGitLineBlame(local, 'untracked.txt', 1), null);
+      assert.equal(await readGitLineBlame(local, 'untracked.txt', 2), null);
+      assert.equal(
+        blameSpawns,
+        1,
+        'second lookup on untracked file should hit negative window cache',
+      );
+
+      // Staging the file changes indexStat and invalidates the negative cache immediately
+      git(repo, ['add', 'untracked.txt']);
+      const stagedBlame = await readGitLineBlame(local, 'untracked.txt', 1);
+      assert.equal(stagedBlame?.uncommitted, true);
+      assert.equal(blameSpawns, 2);
+
+      // Per-worktree ref in HEAD (e.g. refs/worktree/custom) must fail closed to null
+      await writeFile(join(local.admin, 'HEAD'), 'ref: refs/worktree/custom\n', 'utf8');
+      assert.equal(await resolveHeadFast(local), null);
+    });
+  });
 });
