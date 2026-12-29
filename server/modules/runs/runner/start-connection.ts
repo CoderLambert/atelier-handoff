@@ -1,0 +1,317 @@
+/**
+ * @file 构造单次运行所需的运行时工具权限、系统提示词与 SDK 连接启动参数，并入队首轮提示词。
+ * @implementation 从 execute-run.ts 抽离 runtimeAdapter.start 与 initialPrompt 组装逻辑，保持行为与错误处理完全一致。
+ * @updated 2026-12-29T03:18:00-08:00
+ */
+import { randomUUID } from 'node:crypto';
+import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
+import { workspaceFreeToolPolicy } from '#shared/run/tool-policy.js';
+import { now, type Run } from '#shared/types.js';
+import { nativeSdkOptions, projectInstructionContext } from '#server/infra/agent/native-harness.js';
+import type { createPluginRunHooks } from '#server/modules/plugins/index.js';
+import type { assembleRunTools } from '../plan/live-sdk.js';
+import type { createRunPlanning } from '../plan/planning.js';
+import type { PlanProposalSdk } from '../plan/proposal-sdk.js';
+import { buildInitialPrompt, type RunEnvironment } from '../run-environment.js';
+import { systemPromptForRun } from '../run-execution-scope.js';
+import { createStoredTranscriptLedger } from '../run-transcript-ledger.js';
+import type { AgentRuntimeAdapter, AgentRuntimeConnection } from '../sdk/runtime-adapter.js';
+import type { SdkTaskCoordinator } from '../sdk/task-coordinator.js';
+import { buildRunSdkToolOptions } from '../sdk/tool-options.js';
+import { LiveTurnCoordinator, type AttachmentImages } from '../sdk/turn-coordinator.js';
+import { withSideChatSeed, verifiedSideChatInput } from '../side-chat/policy.js';
+import type { CompletedTurnAnchor } from './compact-resume.js';
+import type { AgentRunContext, LiveRun } from './types.js';
+
+type RunToolsAssembly = ReturnType<typeof assembleRunTools>;
+type RunPlanning = ReturnType<typeof createRunPlanning>;
+type PluginRunHooks = ReturnType<typeof createPluginRunHooks>;
+
+export async function startRunRuntimeSession(params: {
+  runtimeAdapter: AgentRuntimeAdapter;
+  run: Run;
+  sessionId: string;
+  sdkSessionId: string;
+  workingDirectory: string;
+  modelId: string;
+  native: boolean;
+  workspaceFree: boolean;
+  delegate: boolean;
+  resumeExisting: boolean;
+  allowed: (cap: 'read' | 'search' | 'write' | 'command' | 'attachments') => boolean;
+  documentPathsSize: number;
+  exploreTools: string[];
+  workerTools: string[];
+  skillCandidates: string[];
+  plugins: Parameters<typeof buildRunSdkToolOptions>[0]['plugins'];
+  mcpServers: Parameters<typeof buildRunSdkToolOptions>[0]['mcpServers'];
+  planning: RunPlanning;
+  controlledCanUseTool?: Parameters<typeof buildRunSdkToolOptions>[0]['canUseTool'];
+  proposal?: PlanProposalSdk;
+  mcpInputs: RunToolsAssembly['mcpInputs'];
+  matchesToolGate: (
+    ticket: unknown,
+    name: string,
+    args: Record<string, unknown>,
+    useId: string,
+  ) => boolean;
+  verifyCurrent: () => void;
+  verifyDispatch: () => Promise<void>;
+  livePlan?: RunToolsAssembly['livePlan'];
+  liveCancellation: AbortController;
+  env: Record<string, string | undefined>;
+  assistant: Parameters<typeof systemPromptForRun>[0]['assistant'];
+  hooks: Record<string, unknown>;
+  acceptanceHooks: { UserPromptSubmit?: unknown } & Record<string, unknown>;
+  spawnClaudeCodeProcess: Parameters<AgentRuntimeAdapter['start']>[0]['spawnClaudeCodeProcess'];
+  turn: LiveTurnCoordinator;
+  onTimeout: () => void;
+  pluginHooks?: PluginRunHooks;
+  signal: AbortSignal;
+  inputText: string;
+  hasSelectedSkill: boolean;
+  checkpoint: Parameters<typeof buildInitialPrompt>[0]['checkpoint'];
+  recovery?: { runs?: Parameters<PlanProposalSdk['withPreviousDraft']>[1] };
+  sideChatSeed?: Parameters<typeof withSideChatSeed>[0];
+  historyContext: string;
+  packageNames: string[];
+  nativePackagePaths: ReturnType<RunEnvironment['nativePackagePaths']>;
+  weatherEnabled: boolean;
+  bindingGuidance: Parameters<typeof buildInitialPrompt>[0]['bindingGuidance'];
+  attachmentGuidance: Parameters<typeof buildInitialPrompt>[0]['attachmentGuidance'];
+  images?: AttachmentImages;
+  promptMessageId?: NonNullable<SDKUserMessage['uuid']>;
+}): Promise<{ connection: AgentRuntimeConnection; timer?: ReturnType<typeof setTimeout> }> {
+  const {
+    runtimeAdapter,
+    run,
+    sdkSessionId,
+    workingDirectory,
+    modelId,
+    native,
+    workspaceFree,
+    delegate,
+    resumeExisting,
+    allowed,
+    documentPathsSize,
+    exploreTools,
+    workerTools,
+    skillCandidates,
+    plugins,
+    mcpServers,
+    planning,
+    controlledCanUseTool,
+    proposal,
+    mcpInputs,
+    matchesToolGate,
+    verifyCurrent,
+    verifyDispatch,
+    livePlan,
+    liveCancellation,
+    env,
+    assistant,
+    hooks,
+    acceptanceHooks,
+    spawnClaudeCodeProcess,
+    turn,
+    onTimeout,
+    pluginHooks,
+    signal,
+    inputText,
+    hasSelectedSkill,
+    checkpoint,
+    recovery,
+    sideChatSeed,
+    historyContext,
+    packageNames,
+    nativePackagePaths,
+    weatherEnabled,
+    bindingGuidance,
+    attachmentGuidance,
+    images,
+    promptMessageId,
+  } = params;
+
+  const connection = runtimeAdapter.start({
+    prompt: run.sideChat ? verifiedSideChatInput(turn.input, verifyCurrent) : turn.input,
+    cwd: workingDirectory,
+    model: modelId,
+    effort: run.config.effort,
+    toolOptions: buildRunSdkToolOptions({
+      native,
+      read: !workspaceFree && (allowed('read') || documentPathsSize > 0),
+      glob: !workspaceFree && allowed('read'),
+      search: !workspaceFree && allowed('search'),
+      write: !workspaceFree && run.mode === 'edit' && allowed('write'),
+      command: !workspaceFree && run.mode === 'edit' && allowed('command'),
+      workspaceFree,
+      delegate,
+      exploreTools,
+      workerTools,
+      skills: skillCandidates,
+      plugins,
+      mcpServers,
+      planning,
+      canUseTool: controlledCanUseTool,
+      proposalPermission: proposal?.canUseTool({
+        mcpInputs,
+        matches: matchesToolGate,
+        verifyDispatch,
+        onSaved: () => turn.onClosing(),
+        review: livePlan?.review,
+        onLiveEdit:
+          livePlan && controlledCanUseTool
+            ? {
+                isEditing: () => livePlan.isEditing,
+                verifyEditing: livePlan.verifyEditing,
+                canUseTool: controlledCanUseTool,
+              }
+            : undefined,
+      }),
+    }),
+    ...(run.config.limitExecution ? { maxTurns: run.config.maxTurns } : {}),
+    ...(resumeExisting ? { resumeSessionId: sdkSessionId } : { sessionId: sdkSessionId }),
+    env: { ...env, CLAUDE_CODE_ENABLE_TASKS: planning.enableTasksEnv },
+    abortController: livePlan?.sdkCancellation ?? liveCancellation,
+    systemPrompt: proposal
+      ? undefined
+      : systemPromptForRun({
+          workspaceFree,
+          workspaceFreeToolPolicy: workspaceFreeToolPolicy(run),
+          approvalMode: run.approvalMode,
+          delegate,
+          planGuidance: planning.planGuidance,
+          assistant,
+        }),
+    ...(native ? { nativeOptions: nativeSdkOptions(planning.planGuidance) } : {}),
+    hooks: (proposal
+      ? {
+          ...hooks,
+          PostToolBatch: livePlan?.postBatch,
+          UserPromptSubmit: acceptanceHooks.UserPromptSubmit,
+        }
+      : { ...hooks, ...acceptanceHooks }) as Parameters<AgentRuntimeAdapter['start']>[0]['hooks'],
+    spawnClaudeCodeProcess,
+  });
+
+  const timer = run.config.limitExecution ? setTimeout(onTimeout, run.config.timeoutMs) : undefined;
+  const loadRules = !resumeExisting && !workspaceFree && !proposal && !run.sideChat;
+  turn.enqueueInitialPrompt(
+    buildInitialPrompt({
+      pluginPromptContext: await pluginHooks?.beforePromptAssemble(
+        { inputText, resumeExisting },
+        signal,
+      ),
+      native,
+      mode: run.mode,
+      purpose: run.purpose,
+      selectedSkill: !proposal && hasSelectedSkill,
+      projectInstructions: loadRules ? projectInstructionContext(workingDirectory) : '',
+      checkpoint,
+      historyContext:
+        recovery && run.sideChat
+          ? withSideChatSeed(sideChatSeed, historyContext)
+          : proposal
+            ? proposal.withPreviousDraft(historyContext, recovery?.runs)
+            : historyContext,
+      packageNames,
+      nativePackagePaths,
+      weatherEnabled,
+      bindingGuidance,
+      attachmentGuidance,
+      inputText,
+    }),
+    images,
+    promptMessageId,
+    run.literalInitialPrompt,
+  );
+
+  return { connection, timer };
+}
+
+export function createRunTurnState(params: {
+  store: AgentRunContext['store'];
+  run: Run;
+  sessionId: string;
+  sdkSessionId: string;
+  promptMessageId?: NonNullable<SDKUserMessage['uuid']>;
+  native: boolean;
+  proposal: boolean;
+  signal: AbortSignal;
+  live: LiveRun;
+  tasks: SdkTaskCoordinator;
+  subagents: { active: boolean };
+  toolWork: Map<Promise<unknown>, string | undefined>;
+  onInputCheckpoint?: (sessionId: string) => void;
+  replaceAcceptanceInput: (text: string, messageId: string) => void;
+}) {
+  const {
+    store,
+    run,
+    sessionId,
+    sdkSessionId,
+    promptMessageId,
+    native,
+    proposal,
+    signal,
+    live,
+    tasks,
+    subagents,
+    toolWork,
+    onInputCheckpoint,
+    replaceAcceptanceInput,
+  } = params;
+
+  const createAssistant = () =>
+    store.put('messages', {
+      id: randomUUID(),
+      runId: run.id,
+      sessionId: run.sessionId,
+      role: 'assistant',
+      text: '',
+      createdAt: now(),
+    }).id;
+  const ledger = createStoredTranscriptLedger(store, run);
+  const presentQuestion = (question: string) => ledger.recordQuestion(createAssistant(), question);
+  let assistantId = ledger.initialize(promptMessageId, createAssistant);
+  const completedTurns: CompletedTurnAnchor[] = [{ promptMessageId, assistantId }];
+  const turn = new LiveTurnCoordinator({
+    native,
+    sdkSessionId,
+    signal,
+    liveInput: proposal ? {} : live,
+    tasks,
+    blockedByLocalWork: () =>
+      (!native && subagents.active) ||
+      [...toolWork.values()].some((subagentId) => !native || !subagentId) ||
+      store.get('runs', run.id).status === 'awaiting_permission',
+    onInputCheckpoint: () => onInputCheckpoint?.(sessionId),
+    persistInput: (message) => {
+      assistantId = ledger.recordUserInput(message.id, (transcriptOrder) => {
+        store.put('messages', {
+          id: message.id,
+          runId: run.id,
+          sessionId,
+          role: 'user',
+          text: message.text,
+          createdAt: now(),
+          transcriptOrder,
+        });
+        return createAssistant();
+      });
+      completedTurns.push({ promptMessageId: message.id, assistantId });
+      replaceAcceptanceInput(message.text, message.id);
+    },
+    publishInput: (messageId) => store.event(run.id, sessionId, 'message.delta', { messageId }),
+    acknowledgeTranscriptInput: (messageId) => ledger.acknowledgeInput(messageId),
+    event: (type, payload) => store.event(run.id, run.sessionId, type, payload),
+  });
+  live.hasLiveInputSlot = () => turn.hasLiveInputSlot();
+  return {
+    ledger,
+    presentQuestion,
+    completedTurns,
+    turn,
+    getAssistantId: () => assistantId,
+  };
+}
