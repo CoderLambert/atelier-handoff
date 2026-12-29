@@ -14,6 +14,12 @@ import { createApp } from '../server/app.js';
 import { desktopPairingHeader } from '../shared/desktop/host.js';
 import { desktopShortcutRegistrationSchema } from '../shared/desktop/shortcuts.js';
 import {
+  defaultBindings,
+  defaultEditorBindingsMac,
+  defaultEditorBindingsOther,
+} from '../shared/shortcuts/defaults.js';
+import { bindingMask, shortcutPlatforms } from '../shared/shortcuts/types.js';
+import {
   formatShortcutBinding,
   getNavigationKey,
   getShortcutBinding,
@@ -85,7 +91,7 @@ test('inherits omitted bindings, supports explicit unbinding, and disables all e
   const overrides = shortcutPreferencesSchema.parse({
     ...defaults,
     bindings: { 'sessions.switch': null },
-    navigation: { 'shortcuts.settings': null, 'future.action': 'x' },
+    navigation: { 'shortcuts.settings': null, 'future.action': 'w' },
   });
   assert.deepEqual(getShortcutBinding(overrides, 'shortcuts.navigator'), {
     code: 'Semicolon',
@@ -95,7 +101,7 @@ test('inherits omitted bindings, supports explicit unbinding, and disables all e
   assert.equal(getShortcutBinding(overrides, 'panels.git'), null);
   assert.equal(getNavigationKey(overrides, 'sessions.switch'), 'S');
   assert.equal(getNavigationKey(overrides, 'shortcuts.settings'), null);
-  assert.equal(getNavigationKey(overrides, 'future.action'), 'X');
+  assert.equal(getNavigationKey(overrides, 'future.action'), 'W');
   assert.equal(getNavigationKey(overrides, 'tickets.create'), 'N');
   assert.equal(getNavigationKey(overrides, 'tickets.search'), 'F');
   assert.deepEqual(
@@ -106,12 +112,39 @@ test('inherits omitted bindings, supports explicit unbinding, and disables all e
       'view.chat',
       'view.tickets',
       'terminal.fullscreen',
+      'panel.toggleFullscreen',
+      'panel.close',
     ],
   );
   const disabled = { ...overrides, enabled: false };
   assert.equal(getShortcutBinding(disabled, 'shortcuts.navigator'), null);
   assert.equal(getNavigationKey(disabled, 'sessions.switch'), null);
   assert.deepEqual(resolveShortcutBindings(disabled), []);
+});
+
+test('panel default shortcuts are valid and have zero conflicts with global or editor defaults', () => {
+  for (const id of ['panel.toggleFullscreen', 'panel.close'] as const) {
+    const binding = defaultBindings[id];
+    assert.ok(binding, `Missing default binding for ${id}`);
+    assert.equal(
+      shortcutBindingSchema.safeParse(binding).success,
+      true,
+      `${id} failed schema validation`,
+    );
+    for (const platform of shortcutPlatforms) {
+      const sig = `${binding.code}:${bindingMask(binding.modifiers, platform)}`;
+      const editorDefaults =
+        platform === 'mac' ? defaultEditorBindingsMac : defaultEditorBindingsOther;
+      for (const [otherId, otherBinding] of Object.entries({
+        ...defaultBindings,
+        ...editorDefaults,
+      })) {
+        if (otherId === id) continue;
+        const otherSig = `${otherBinding.code}:${bindingMask(otherBinding.modifiers, platform)}`;
+        assert.notEqual(sig, otherSig, `${id} conflicts with ${otherId} on ${platform}`);
+      }
+    }
+  }
 });
 
 test('rejects duplicate effective shortcuts and protects existing keyboard commands', () => {
@@ -318,7 +351,7 @@ test('saves shortcuts independently across runtime restarts and recovers corrupt
         'sessions.switch': null,
         'future.action': { code: 'KeyY', modifiers: ['Alt', 'Shift'] },
       },
-      navigation: { 'panels.git': 'X', 'composer.focus': null },
+      navigation: { 'panels.git': 'W', 'composer.focus': null },
     };
     assert.deepEqual(await request('PATCH', saved), saved);
     await request('PATCH', { ...saved, navigation: { 'future.action': 'J' } }, 400);
@@ -408,7 +441,7 @@ test('validates editorBindings and editorKeymapMode with backward compatibility 
     navigation: {},
     editorKeymapMode: 'vim',
     editorBindings: {
-      'editor.toggleWordWrap': { code: 'KeyW', modifiers: ['Alt', 'Shift'] },
+      'editor.toggleWordWrap': { code: 'KeyU', modifiers: ['Alt', 'Shift'] },
       'editor.copyRelativePath': null,
     },
   });
@@ -418,7 +451,7 @@ test('validates editorBindings and editorKeymapMode with backward compatibility 
     platform: 'mac' | 'other',
   ) => { code: string; modifiers: string[] } | null;
   assert.deepEqual(getEditorShortcutBinding(validCustom, 'editor.toggleWordWrap', 'mac'), {
-    code: 'KeyW',
+    code: 'KeyU',
     modifiers: ['Alt', 'Shift'],
   });
   assert.equal(getEditorShortcutBinding(validCustom, 'editor.copyRelativePath', 'mac'), null);

@@ -86,6 +86,41 @@ export function navigationCommand(
   )?.id;
 }
 
+export interface LocalShortcutGuardTarget {
+  readonly tagName?: string;
+  readonly isContentEditable?: boolean;
+}
+
+export interface LocalShortcutGuardEvent {
+  readonly isComposing?: boolean;
+  readonly keyCode?: number;
+  readonly key?: string;
+  readonly repeat?: boolean;
+  readonly defaultPrevented?: boolean;
+  readonly target: EventTarget | LocalShortcutGuardTarget | null;
+}
+
+const EDITABLE_TAG_NAMES = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
+
+export function isImeComposingKeyEvent(
+  event: Pick<LocalShortcutGuardEvent, 'isComposing' | 'keyCode' | 'key'>,
+): boolean {
+  return Boolean(
+    event.isComposing || event.keyCode === 229 || event.key === 'Process' || event.key === 'Dead',
+  );
+}
+
+export function shouldIgnoreLocalShortcut(event: LocalShortcutGuardEvent): boolean {
+  if (isImeComposingKeyEvent(event) || event.repeat || event.defaultPrevented) return true;
+  const target = event.target;
+  if (!target || typeof target !== 'object') return false;
+  if ('isContentEditable' in target && target.isContentEditable) return true;
+  if ('tagName' in target && typeof target.tagName === 'string') {
+    return EDITABLE_TAG_NAMES.has(target.tagName.toUpperCase());
+  }
+  return false;
+}
+
 export function nextAvailableCommand(
   commands: readonly AvailableCommand[],
   selected: string | undefined,

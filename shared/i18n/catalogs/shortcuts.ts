@@ -44,6 +44,8 @@ export const shortcuts = {
   'command.git': ['打开 Git 面板', 'Open Git panel'],
   'command.terminal': ['打开终端面板', 'Open terminal panel'],
   'command.terminalFullscreen': ['切换终端全屏', 'Toggle terminal fullscreen'],
+  'command.panelToggleFullscreen': ['切换右侧面板全屏', 'Toggle right panel fullscreen'],
+  'command.panelClose': ['关闭右侧面板', 'Close right panel'],
   'command.browser': ['打开浏览器面板', 'Open browser panel'],
   'command.focus': ['聚焦会话输入框', 'Focus conversation input'],
   'command.quickActions': ['打开快捷入口', 'Open quick actions'],

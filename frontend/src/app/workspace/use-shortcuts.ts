@@ -26,6 +26,7 @@ export interface WorkspaceShortcutsInput {
   isTicketsMode?: boolean;
   hasProjects?: boolean;
   fullWindow: boolean;
+  canDock: boolean;
   gitBusy: boolean;
   terminalLoading: boolean;
   canFocusComposer: boolean;
@@ -33,6 +34,8 @@ export interface WorkspaceShortcutsInput {
   closeDrawer: () => void;
   openDrawer: (next: 'navigation' | 'details') => void;
   toggleRight: () => void;
+  toggleExpanded: () => void;
+  closePanel: () => void;
   collapseRight: (focus?: boolean) => void;
   toggleQuickActions: () => void;
   openSwitcher: () => void;
@@ -118,6 +121,16 @@ export function useWorkspaceShortcuts(input: WorkspaceShortcutsInput): ShortcutC
       id: 'layout.toggleRight',
       available: inChatWorkspace && Boolean(input.activePanel) && !input.gitBusy,
       run: input.toggleRight,
+    },
+    {
+      id: 'panel.toggleFullscreen',
+      available: inChatWorkspace && Boolean(input.activePanel) && input.canDock && !input.gitBusy,
+      run: input.toggleExpanded,
+    },
+    {
+      id: 'panel.close',
+      available: inChatWorkspace && Boolean(input.activePanel) && !input.gitBusy,
+      run: input.closePanel,
     },
     {
       id: 'sessions.switch',
