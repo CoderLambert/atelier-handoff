@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { build } from 'esbuild';
 import { chromium } from 'playwright-core';
+import { routeLocalServerToVirtualOrigin } from '../../../test-helpers/browser-mount';
 import type { Run, Message, ToolCall } from '@shared/types';
 import type { Snapshot } from '@/api/types';
 import { orderedTranscriptRows } from './ordered-model';
@@ -313,7 +314,8 @@ test(
       const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
       const errors: string[] = [];
       page.on('pageerror', (error) => errors.push(error.message));
-      await page.goto(`http://127.0.0.1:${address.port}`);
+      const origin = await routeLocalServerToVirtualOrigin(page, address.port);
+      await page.goto(origin);
       await page.locator('[data-run-live-status]').waitFor();
       assert.deepEqual(
         await page

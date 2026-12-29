@@ -10,6 +10,7 @@ import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { chromium } from 'playwright-core';
+import { routeLocalServerToVirtualOrigin } from '../../test-helpers/browser-mount';
 import type { Draft, Run, SendSessionMessageResult } from '@shared/types';
 import { actions, store } from '@/app/store';
 import {
@@ -539,7 +540,8 @@ test(
       page.setDefaultTimeout(3000);
       const errors: string[] = [];
       page.on('pageerror', (error) => errors.push(error.message));
-      await page.goto(`http://127.0.0.1:${address.port}`);
+      const origin = await routeLocalServerToVirtualOrigin(page, address.port);
+      await page.goto(origin);
       const selector = page.getByRole('combobox', { name: '运行模式', exact: true });
       await selector.waitFor();
       assert.match(await selector.innerText(), /本机信任/);

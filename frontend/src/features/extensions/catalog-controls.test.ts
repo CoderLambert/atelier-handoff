@@ -12,6 +12,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { chromium } from 'playwright-core';
+import { routeLocalServerToVirtualOrigin } from '../../test-helpers/browser-mount';
 
 const browserPath = [
   process.env.ATELIER_TEST_CHROMIUM,
@@ -124,7 +125,8 @@ test(
       page.setDefaultTimeout(3000);
       const errors: string[] = [];
       page.on('pageerror', (error) => errors.push(error.message));
-      await page.goto(`http://127.0.0.1:${address.port}`);
+      const origin = await routeLocalServerToVirtualOrigin(page, address.port);
+      await page.goto(origin);
       const toggle = page.getByRole('switch', { name: 'Enable feature', exact: true });
       await toggle.waitFor();
       assert.deepEqual(

@@ -11,6 +11,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { chromium } from 'playwright-core';
+import { routeLocalServerToVirtualOrigin } from '../../test-helpers/browser-mount';
 
 interface TtsTestHarness {
   player: {
@@ -239,12 +240,12 @@ test(
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const address = server.address();
     assert.ok(address && typeof address === 'object');
-    const url = `http://127.0.0.1:${address.port}/`;
 
     const browser = await chromium.launch({ executablePath: browserPath, headless: true });
     try {
       const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-      await page.goto(url, { waitUntil: 'networkidle' });
+      const origin = await routeLocalServerToVirtualOrigin(page, address.port);
+      await page.goto(`${origin}/`, { waitUntil: 'networkidle' });
       await page.waitForFunction(() => Boolean(window.__ttsHarness));
 
       // 1. Idle: region bar is not rendered

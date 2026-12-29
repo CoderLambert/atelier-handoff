@@ -11,6 +11,7 @@ import { test } from 'node:test';
 import { compile } from '@tailwindcss/node';
 import { build } from 'esbuild';
 import { chromium } from 'playwright-core';
+import { routeLocalServerToVirtualOrigin } from '../../test-helpers/browser-mount';
 import type { Snapshot } from '@/api/types';
 import type { Permission, Run } from '@shared/types';
 import { createElement } from 'react';
@@ -231,7 +232,8 @@ test(
       const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
       const errors: string[] = [];
       page.on('pageerror', (error) => errors.push(error.message));
-      await page.goto(`http://127.0.0.1:${address.port}`);
+      const origin = await routeLocalServerToVirtualOrigin(page, address.port);
+      await page.goto(origin);
       async function render(value: Snapshot | undefined, runId?: string, view = 'inspector') {
         current = value ?? snapshot();
         await page.evaluate(
