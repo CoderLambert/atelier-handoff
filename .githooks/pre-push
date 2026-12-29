@@ -1,0 +1,20 @@
+#!/usr/bin/env sh
+set -eu
+
+# Read-only pre-push gate replacing automatic GitHub CI checks.
+# Run `npm run hooks:install` once to enable this hook via core.hooksPath.
+if ! command -v npm >/dev/null 2>&1; then
+  echo "[pre-push] npm not found in PATH" >&2
+  exit 1
+fi
+
+echo "[pre-push] Running full local verification (npm run check + check:headers)..."
+npm run check
+
+if git rev-parse --verify origin/main >/dev/null 2>&1; then
+  npm run check:headers -- --base origin/main
+elif git rev-parse --verify main >/dev/null 2>&1; then
+  npm run check:headers -- --base main
+else
+  npm run check:headers
+fi
