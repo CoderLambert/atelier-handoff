@@ -11,6 +11,7 @@ import {
   parseStoredModelsDevIndex,
   projectModelsDevApiPayload,
 } from './models-dev-index.js';
+import { isChatCapableModelId } from './discovery.js';
 
 test('projectModelsDevApiPayload and parseStoredModelsDevIndex preserve model pricing fields', () => {
   const payload = {
@@ -228,4 +229,33 @@ test('lookupModelsDevIndex does not collapse generic versioned Gemini tiers (gem
     protocol: 'google-gemini',
   });
   assert.equal(caps, undefined);
+});
+
+test('isChatCapableModelId excludes non-LLM models like nano-banana, transcribe, imagen, tts, whisper, embedding', () => {
+  for (const nonChat of [
+    'gemini-nano-banana-2.1',
+    'gemini-nano-banana-3',
+    'gemini-transcribe-1',
+    'imagen-3.0-generate-002',
+    'veo-2.0-generate-001',
+    'tts-1-hd',
+    'whisper-1',
+    'dall-e-3',
+    'gpt-image-1',
+    'text-embedding-3-large',
+    'omni-moderation-latest',
+  ]) {
+    assert.equal(isChatCapableModelId(nonChat), false, `expected ${nonChat} to be excluded`);
+  }
+  for (const chat of [
+    'gemini-4-helium',
+    'gemini-3.5-flash',
+    'gemini-3.1-flash-lite',
+    'deepseek-reasoner',
+    'claude-opus-4-6',
+    'gpt-4o',
+    'qwen3-coder-32b',
+  ]) {
+    assert.equal(isChatCapableModelId(chat), true, `expected ${chat} to be kept`);
+  }
 });

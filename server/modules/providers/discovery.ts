@@ -1,7 +1,7 @@
 /**
  * @file 为多 ProviderEndpoint 提供通用模型目录发现（openai-models / google-models / shunt-routes / static）。
  * @implementation 支持多协议厂商的实时模型分页发现与全字段上下文窗口解析，静态发现端点合并 catalog 当前兜底清单与 models.dev 主匹配目录并标注 discoveredFrom 来源，未返回窗口时按需用 Provider 覆写或 models.dev 目录水合，绝不凭静态正则硬编码猜测窗口。
- * @updated 2026-12-29T01:25:00-08:00
+ * @updated 2026-12-29T01:46:00-08:00
  */
 import { z } from 'zod';
 import {
@@ -58,12 +58,18 @@ const googleModelsPayload = z.object({
   nextPageToken: z.string().max(1024).optional(),
 });
 
-const NON_CHAT_GOOGLE_MODEL_PATTERN =
-  /(?:^|[-_/])(?:tts|image|audio|native-audio|live|transcribe|robotics|computer-use|deep-research|embedding|aqa|bison|gecko|learnlm)(?:$|[-_/])/iu;
+const NON_CHAT_MODEL_PATTERN =
+  /(?:^|[-_/])(?:nano-banana|imagen|veo|lyria|dall-e|gpt-image|sora|whisper|tts|stt|transcribe|speech|chirp|music|audio|native-audio|realtime|robotics|computer-use|deep-research|embedding|embed|rerank|moderation|aqa|bison|gecko|learnlm)(?:$|[-_/])/iu;
+
+const NON_CHAT_GOOGLE_ONLY_PATTERN = /(?:^|[-_/])(?:live|image)(?:$|[-_/])/iu;
+
+export function isChatCapableModelId(rawId: string): boolean {
+  return !NON_CHAT_MODEL_PATTERN.test(rawId);
+}
 
 function isChatCapableGoogleModelId(rawId: string): boolean {
   if (!/^gemini-/iu.test(rawId)) return false;
-  return !NON_CHAT_GOOGLE_MODEL_PATTERN.test(rawId);
+  return isChatCapableModelId(rawId) && !NON_CHAT_GOOGLE_ONLY_PATTERN.test(rawId);
 }
 
 const googleModelEntry = z.object({
@@ -203,12 +209,13 @@ export async function discoverSingleProvider(
       host,
       pathname,
     });
-    const directoryIds =
+    const directoryIds = (
       modelsDev?.listModelIds({
         providerId: endpoint.id,
         baseUrl: endpoint.baseUrl,
         protocol: endpoint.protocol,
-      }) ?? [];
+      }) ?? []
+    ).filter(isChatCapableModelId);
     const directorySet = new Set(directoryIds);
     const seen = new Set<string>();
     const entries: { id: string; discoveredFrom: 'static' | 'models-dev' }[] = [];
@@ -449,7 +456,8 @@ export async function discoverSingleProvider(
         }
         if (
           (entry.data.object && entry.data.object !== 'model') ||
-          entry.data.tool_call === false
+          entry.data.tool_call === false ||
+          !isChatCapableModelId(entry.data.id)
         ) {
           continue;
         }
