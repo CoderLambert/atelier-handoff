@@ -1,7 +1,7 @@
 /**
  * @file 管理 Monaco 编辑器模型与后端 LSP 服务的生命周期绑定及跨文件跳转服务。
  * @implementation 负责按语言注册全套 LSP Provider、注册全局编辑器打开器与 CodeAction 命令执行器，以及模型附着时的同步、诊断订阅与引用计数清理。
- * @updated 2026-12-29T04:10:00-08:00
+ * @updated 2026-12-29T04:53:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import type { PrunedMonaco } from '../monaco/monaco-runtime';
@@ -18,6 +18,7 @@ import {
   syncLspDocument,
 } from '@/api/lsp';
 import { subscribeLspDiagnostics } from '@/app/lsp/events-bus';
+import { ignoreAbortError } from '@shared/utils/async';
 import {
   ATELIER_LSP_MARKER_OWNER,
   baseServicesRegistered,
@@ -242,9 +243,10 @@ export function attachModelToBackendLsp(
     };
 
     const warnNonAbortError = (action: string, error: unknown) => {
-      if (entryDisposed || ac.signal.aborted) return;
-      if (error instanceof Error && error.name === 'AbortError') return;
-      console.warn(`[monaco-lsp] ${action} failed:`, error);
+      ignoreAbortError(`[monaco-lsp] ${action}`, error, {
+        disposed: entryDisposed,
+        signal: ac.signal,
+      });
     };
 
     const refreshTriggerCharacters = () => {
@@ -309,9 +311,7 @@ export function attachModelToBackendLsp(
         }
         if (dirtySynced) {
           void closeDoc(ctx.projectId, { path: ctx.filePath }).catch((error: unknown) => {
-            if (!(error instanceof Error && error.name === 'AbortError')) {
-              console.warn('[monaco-lsp] closeDoc failed:', error);
-            }
+            ignoreAbortError('[monaco-lsp] closeDoc', error);
           });
         }
       },
