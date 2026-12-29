@@ -36,3 +36,51 @@ export {
   type RailKeyTipMap,
 } from './rail-keytips';
 export type { LeaderMenuState, WhichKeyItem } from './which-key-bar';
+export {
+  matchKeyEvent,
+  registerKeyScope,
+  registerKeyScopeWithHandle,
+  updateKeyScope,
+  getActiveKeyScopes,
+  dispatchKeyScopes,
+  clearKeyScopes,
+  type KeyScopeEventLike,
+  type KeyScopeHandler,
+  type KeyScopeDefinition,
+  type KeyScopeMatch,
+} from './key-scope';
+export {
+  KeyContext,
+  KeyScope,
+  useKeyContext,
+  useKeyScope,
+  type KeyScopeContextValue,
+  type KeyScopeProps,
+} from './use-key-scope';
+export {
+  SINGLE_KEY_PRIORITY,
+  TREE_PREFIX_KEYS,
+  HOME_KEYS,
+  HINT_TARGET_SELECTOR,
+  HINT_EXCLUDE_CONTAINER_SELECTOR,
+  HINT_BLACKBOX_SELECTOR,
+  scoreHintCandidate,
+  assignHintLabels,
+  filterHintsByPrefix,
+  isBlackboxFocusTarget,
+  intersectHintRects,
+  clipRectToBounds,
+  isContainingBlockForFixed,
+  isHintTargetOccluded,
+  scanHintTargets,
+  executeHintTarget,
+  type HintZone,
+  type HintRect,
+  type HintElementLike,
+  type HintCandidate,
+  type HintResolvedTarget,
+  type HintScoreInput,
+  type HintPrefixFilterResult,
+} from './hint-scanner';
+export { HintLayer, type HintLayerProps } from './hint-layer';
+export { useHintMode, type UseHintModeOptions, type UseHintModeResult } from './use-hint-mode';

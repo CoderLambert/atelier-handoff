@@ -3,8 +3,13 @@
  * @implementation 导出纯函数 dispatchCommitDetailShortcut（便于无 DOM 单元测试）与 useCommitDetailShortcuts hook，统一复用 IME 与可编辑元素守卫，支持 /、 [、J/K、V、Esc。
  * @updated 2026-12-29T05:10:00-06:00
  */
-import { useEffect, type RefObject } from 'react';
-import { isImeComposingKeyEvent, shouldIgnoreLocalShortcut } from '@features/shortcuts';
+import { useMemo, type RefObject } from 'react';
+import {
+  isImeComposingKeyEvent,
+  shouldIgnoreLocalShortcut,
+  useKeyScope,
+  type KeyScopeEventLike,
+} from '@features/shortcuts';
 import type { CommitFileTreeEntry } from './commit-file-tree-model';
 
 export interface CommitDetailShortcutEvent {
@@ -131,6 +136,8 @@ export interface UseCommitDetailShortcutsOptions {
   readonly onToggleViewed: (key: string) => void;
 }
 
+const COMMIT_DETAIL_SCOPE_PRIORITY = 40;
+
 export function useCommitDetailShortcuts({
   paneRef,
   filterInputRef,
@@ -146,11 +153,8 @@ export function useCommitDetailShortcuts({
   onSelectFile,
   onToggleViewed,
 }: UseCommitDetailShortcutsOptions): void {
-  useEffect(() => {
-    const node = paneRef.current;
-    if (!node) return;
-    const target = node.closest<HTMLElement>('.git-history-detail-pane') ?? node;
-    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+  const bindings = useMemo(() => {
+    const dispatch = (event: KeyScopeEventLike): boolean =>
       dispatchCommitDetailShortcut(event, {
         fileCount,
         orderedFiles,
@@ -169,10 +173,21 @@ export function useCommitDetailShortcuts({
         onToggleTree,
         onSelectFile,
         onToggleViewed,
-      });
+      }) !== 'none';
+
+    return {
+      Escape: dispatch,
+      '/': dispatch,
+      '[': dispatch,
+      f: dispatch,
+      F: dispatch,
+      j: dispatch,
+      J: dispatch,
+      k: dispatch,
+      K: dispatch,
+      v: dispatch,
+      V: dispatch,
     };
-    target.addEventListener('keydown', onKeyDown);
-    return () => target.removeEventListener('keydown', onKeyDown);
   }, [
     activeFileKey,
     fileCount,
@@ -186,6 +201,17 @@ export function useCommitDetailShortcuts({
     onToggleTree,
     onToggleViewed,
     orderedFiles,
-    paneRef,
   ]);
+
+  useKeyScope({
+    id: 'git.commit-detail',
+    priority: COMMIT_DETAIL_SCOPE_PRIORITY,
+    when: (event) => {
+      const node = paneRef.current;
+      if (!node) return false;
+      const scopeRoot = node.closest<HTMLElement>('.git-history-detail-pane') ?? node;
+      return event.target instanceof Node && scopeRoot.contains(event.target);
+    },
+    bindings,
+  });
 }

@@ -1,6 +1,6 @@
 # Atelier 统一 Vim Leader + `which-key` + Activity Rail 原地 KeyTips 设计方案
 
-> **状态**：设计评审定稿（待实现）  
+> **状态**：L1/L2 已实现合并（PR #167、#168）；L3 智能实时 Hint 规范定稿（待实现）  
 > **日期**：2026-12-29  
 > **关联模块**：`shared/plugins`、`shared/shortcuts`、`frontend/src/features/shortcuts`、`frontend/src/app/workspace/activity-rail.tsx`、`frontend/src/app/workspace/use-shortcuts.ts`
 
@@ -75,7 +75,8 @@ Space (Leader 根菜单)
 │   ├── j  下一个会话
 │   ├── k  上一个会话
 │   └── /  全局搜索
-└── i  Insert · 直达聊天输入框（非输入态亦可直接按 i）
+├── i  Insert · 直达聊天输入框（非输入态亦可直接按 i）
+└── f  Follow · 智能实时 Hint 模式（非输入态冒泡触发 f，或任意视图 Space f 强制唤起）
 ```
 
 ---
@@ -188,3 +189,76 @@ export interface PluginRailContribution {
 2. **代码门禁**：`npm run format:check`、`npx tsc --noEmit -p frontend/tsconfig.json`、`npm run check:lint`（0 warnings / 0 errors）、`npm run check:i18n`、`npm run check:headers -- --base origin/main`。
 3. **真实 DOM 视觉验收**：无头 Chromium 截取 Light（`classic`）与 Dark（`midnight`）双主题下「`Space` 根菜单」「`g` 导航 KeyTips 展开」「Rail 滚动时胶囊不溢出裁剪」实机截图自查。
 4. **独立复审**：合入前由独立 `independent-code-review` 子代理全文件复审通过。
+
+---
+
+## 9. 智能实时 Hint 模式（`f` / `Space f`，L3 扩展规范）
+
+> **定位**：补齐「插件内部长尾控件」的键盘可达性。与 PR #167/#168 的跨插件导航互补，形成 **L1 全局调度 + L2 插件高频修饰键 + L3 实时 Hint** 的三层体系。
+
+### 9.1 三层分工（80/20 法则）
+
+| 层级 | 触发方式 | 负责范围 | 维护成本 |
+| --- | --- | --- | --- |
+| **L1 全局调度（已合并）** | `Space` Leader / `g` Rail KeyTips / `⌥⇧G` | 跨插件切换、面板显隐、会话与窗口操作 | 极低（壳层统一维护） |
+| **L2 插件高频动作** | 显式修饰键（如 `Ctrl/Cmd+Enter`、`Ctrl/Cmd+S`、`Ctrl/Cmd+K`） | 每个插件最核心的 2–4 个闭眼操作 | 低（天然不冲突） |
+| **L3 实时 Hint（本节）** | `f`（冒泡兜底）或 `Space f`（强制唤起） | 同源 DOM 插件内所有 Tab、按钮、开关、输入框、树节点 | **零**（运行时扫描，改 UI 无需改绑定） |
+
+### 9.2 触发入口与事件阶段兼容
+
+- **冒泡阶段 `f`**：沿用 PR #168 的双阶段事件模型，`f`（要求 `!event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey` 且焦点不在输入/编辑器/终端域、非 IME 组合态、非 `repeat`）挂载在**冒泡阶段**并检查 `!event.defaultPrevented`。在 Git Commit Detail 等已消费 `f`（Diff 全屏）的局部视图中，局部快捷键永远优先；在 API Studio、Chat、Tickets 等未消费 `f` 的视图里自动拉起 Hint。
+- **Leader 强制入口 `Space f`**：在 `Space` 根菜单中注册 `f`，任意未处于模态/录制屏蔽态的视图均可显式唤起。
+- **开关联动**：受现有 `singleKeyLeaderEnabled`（以及全局 `preferences.enabled`）统一控制，关闭后自动静默。
+
+### 9.3 目标扫描规则与物理边界
+
+1. **标准语义选择器 + 显式逃生舱**（禁止全屏跑 `getComputedStyle(el).cursor === 'pointer'`，避免强制样式重算卡顿与父容器重叠）：
+   - `button`、`a[href]`、`input`、`textarea`、`[role="button"]`、`[role="tab"]`、`[role="switch"]`、`[role="menuitem"]`、`[role="treeitem"]`、`[role="combobox"]`、`[tabindex]:not([tabindex="-1"])`、`[data-hint-target]`。
+2. **剔除与跳过条件**：
+   - 默认跳过 `.activity-rail`（已由 `g` Rail KeyTips 覆盖）以及 Hint / Leader 自身浮层；
+   - 跳过 `disabled` / `aria-disabled="true"` / 不可见（`display: none`、`visibility: hidden`、`opacity: 0`） / 视口外元素；
+   - 跳过宽高 `< 14px` 的微小图标或完全被遮挡重叠的目标；
+   - **跨边界黑盒静默放行**：焦点位于 `<iframe>`、`<webview>`、`.xterm` 或 `.monaco-editor` 内时不强行侵入。
+
+### 9.4 语义与区域权重排序（防「密集列表吃光黄金键」）
+
+以 API Studio 等「侧栏 25+ 树节点 + 主工作区高价值表单/Tab」界面为基准，纯函数按权重降序分配键位：
+
+- **高权重（优先分配 1 键黄金位）**：
+  - 主工作区（`main` / 主内容面板）的输入框（URL 栏等）、核心主按钮（如 `发送` / `保存`）、模式与请求子 Tab（`[role="tab"]`）、核心开关（`[role="switch"]`）与主操作按钮（如 `复制 cURL`）；
+  - 顶栏高频入口（全局搜索、导入、环境切换）。
+- **低权重（统一降权至 2 键扩展池）**：
+  - 侧边栏密集目录与接口树节点（`[role="treeitem"]`、树列表按钮）及低频次级状态栏按钮。
+- **可选显式微调**：支持可选的 `data-hint-zone` / `data-hint-weight` 属性作为插件作者的微调提示，但不做强要求。
+
+### 9.5 前缀无冲突键池分配算法
+
+- **单键黄金池（`SINGLE_KEY_PRIORITY`）**：home-row 优先顺序（如 `a s d j k l e w r u i o c v n m q g h p`），专供高权重目标使用。
+- **双键扩展前缀池（`TREE_PREFIX_KEYS`）**：预留独立前缀字符（如 `t z x b y`），**与单键池严格互斥**，与 `HOME_KEYS` 组合生成 `ts`、`ta`、`zd` 等双字母标签。
+- **前缀无冲突不变量**：任何已分配标签都不会成为另一标签的前缀，确保用户输入完整标签的瞬间即可精确命中，无需再按 `Enter`。
+- **实时前缀过滤**：每输入 1 个字母立即刷新——未匹配徽章淡出（如 `opacity: 0.14`），匹配徽章高亮剩余字符与已输入字符；支持 `Backspace` 回删前缀、`Esc` 退出；无匹配时轻提示并关闭。
+
+### 9.6 命中动作分化与状态自愈
+
+- **动作分化**：
+  - 命中 `INPUT` / `TEXTAREA` / `contentEditable` → 调用 `.focus()`（文本输入框按需 `.select()`）；
+  - 命中按钮、Tab、开关、树节点或 Radix 触发器 → 调用 `.click()`；
+  - 命中后对目标元素施加短暂视觉高亮反馈，并立即销毁 Hint 层。
+- **状态自愈**：Hint 激活期间一旦发生任意 `scroll`、`resize`、`blur` 或按下 `Meta` / `Control` / `Alt` 组合键，立刻关闭徽章层并放行事件，避免标签漂浮错位或吞掉系统快捷键。
+
+### 9.7 Portal 渲染、Z-Index 与无障碍
+
+- **Portal 防裁剪**：使用 `createPortal(..., document.body)` 渲染非交互 `<span>` 徽章（`pointer-events: none`、`aria-hidden="true"`），坐标基于 `getBoundingClientRect()`。
+- **层级**：Hint 徽章层与顶部前缀 HUD 位于 `.which-key-bar-anchor`（`74`）/ `.rail-keytip-layer`（`75`）之上，确保全屏终端/覆盖层场景下不遮挡。
+- **主题与动效**：严格使用 `--ui-*` 语义令牌（兼容 Light / Dark 双主题并保证高对比度），遵守 `@media (prefers-reduced-motion: reduce)`。
+
+### 9.8 模块拆分与验收标准
+
+| 层级 | 建议路径 | 职责 |
+| --- | --- | --- |
+| Pure Logic | `frontend/src/features/shortcuts/hint-scanner.ts` + `.test.ts` | DOM 语义扫描、权重评分、无前缀冲突单/双键分配、前缀过滤 |
+| Portal UI | `frontend/src/features/shortcuts/hint-layer.tsx` | 非交互 Portal 徽章层、前缀 HUD、高对比度 `--ui-*` 样式 |
+| Host Integration | `frontend/src/features/shortcuts/shortcut-host.tsx` | 冒泡 `f` 与 `Space f` 接入、状态自愈（scroll/resize/blur/修饰键） |
+| i18n | `shared/i18n/catalogs/shortcuts.ts` | 中英双语 `Space f` 条目与 Hint HUD 文案 |
+
+验收要求：覆盖权重优先级、前缀无冲突不变量、`.activity-rail`/微图标/黑盒过滤与 Git `f` 冒泡让权的 TDD 单测；通过 `format:check`、`tsc`（root + frontend）、`check:lint`（0 warnings / 0 errors）、`check:i18n`、`check:headers` 与独立代码复审后合入。
