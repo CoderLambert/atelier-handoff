@@ -1,7 +1,7 @@
 /**
  * @file 为多 ProviderEndpoint 提供通用模型目录发现（openai-models / google-models / shunt-routes / static）。
  * @implementation 支持多协议厂商的实时模型分页发现与全字段上下文窗口解析，静态发现端点合并 catalog 当前兜底清单与 models.dev 主匹配目录并标注 discoveredFrom 来源，未返回窗口时按需用 Provider 覆写或 models.dev 目录水合，绝不凭静态正则硬编码猜测窗口。
- * @updated 2026-12-29T01:13:00-08:00
+ * @updated 2026-12-29T01:25:00-08:00
  */
 import { z } from 'zod';
 import {
@@ -59,7 +59,7 @@ const googleModelsPayload = z.object({
 });
 
 const NON_CHAT_GOOGLE_MODEL_PATTERN =
-  /(?:^|[-_/])(?:tts|image|audio|native-audio|live|robotics|computer-use|deep-research|embedding|aqa|bison|gecko|learnlm)(?:$|[-_/])/iu;
+  /(?:^|[-_/])(?:tts|image|audio|native-audio|live|transcribe|robotics|computer-use|deep-research|embedding|aqa|bison|gecko|learnlm)(?:$|[-_/])/iu;
 
 function isChatCapableGoogleModelId(rawId: string): boolean {
   if (!/^gemini-/iu.test(rawId)) return false;
@@ -134,7 +134,10 @@ function buildProviderModel(
             ? { maxOutputTokens: hydrated.maxOutputTokens }
             : {}),
           ...(needsContextHydration && hydrated.contextWindow !== undefined
-            ? { contextWindow: hydrated.contextWindow, contextWindowSource: 'models-dev' as const }
+            ? {
+                contextWindow: hydrated.contextWindow,
+                contextWindowSource: 'models-dev' as const,
+              }
             : {}),
           ...(hydrated.pricing !== undefined ? { pricing: hydrated.pricing } : {}),
         }
@@ -142,10 +145,16 @@ function buildProviderModel(
     ...extra.capabilities,
     ...(configuredPricing !== undefined ? { pricing: configuredPricing } : {}),
     ...(configuredWindow !== undefined && defaults.contextWindow === undefined
-      ? { contextWindow: configuredWindow, contextWindowSource: 'config' as const }
+      ? {
+          contextWindow: configuredWindow,
+          contextWindowSource: 'config' as const,
+        }
       : {}),
     ...(defaults.contextWindow !== undefined
-      ? { contextWindow: defaults.contextWindow, contextWindowSource: 'suffix' as const }
+      ? {
+          contextWindow: defaults.contextWindow,
+          contextWindowSource: 'suffix' as const,
+        }
       : {}),
   };
   const supportedEfforts =
@@ -206,7 +215,10 @@ export async function discoverSingleProvider(
     for (const id of [...(endpoint.models ?? []), ...catalogIds, ...directoryIds]) {
       if (seen.has(id) || id.length + endpoint.id.length + 1 > 200) continue;
       seen.add(id);
-      entries.push({ id, discoveredFrom: directorySet.has(id) ? 'models-dev' : 'static' });
+      entries.push({
+        id,
+        discoveredFrom: directorySet.has(id) ? 'models-dev' : 'static',
+      });
     }
     const models = entries.map(({ id, discoveredFrom }) =>
       buildProviderModel(endpoint, id, { discoveredFrom }, modelsDev),
@@ -234,15 +246,26 @@ export async function discoverSingleProvider(
     const models = new Map<string, CatalogModel>();
     let rejectedCount = 0;
     try {
-      const response = await fetch(targetUrl, { signal, redirect: 'error', headers });
+      const response = await fetch(targetUrl, {
+        signal,
+        redirect: 'error',
+        headers,
+      });
       if (!response.ok) {
-        return { models: [], discovery: { status: 'unavailable', reason: 'http', modelCount: 0 } };
+        return {
+          models: [],
+          discovery: { status: 'unavailable', reason: 'http', modelCount: 0 },
+        };
       }
       const parsed = shuntRoutesPayload.safeParse(await response.json());
       if (!parsed.success) {
         return {
           models: [],
-          discovery: { status: 'unavailable', reason: 'protocol', modelCount: 0 },
+          discovery: {
+            status: 'unavailable',
+            reason: 'protocol',
+            modelCount: 0,
+          },
         };
       }
       for (const raw of [...parsed.data.routers, ...parsed.data.data]) {
@@ -288,7 +311,10 @@ export async function discoverSingleProvider(
         : error instanceof SyntaxError
           ? 'protocol'
           : 'http';
-      return { models: [], discovery: { status: 'unavailable', reason, modelCount: 0 } };
+      return {
+        models: [],
+        discovery: { status: 'unavailable', reason, modelCount: 0 },
+      };
     }
   }
 
@@ -401,7 +427,11 @@ export async function discoverSingleProvider(
     for (let page = 0; page < 8; page++) {
       const pageUrl = new URL(targetUrl.href);
       if (after) pageUrl.searchParams.set('after_id', after);
-      const response = await fetch(pageUrl, { signal, redirect: 'error', headers });
+      const response = await fetch(pageUrl, {
+        signal,
+        redirect: 'error',
+        headers,
+      });
       if (!response.ok) {
         reason = 'http';
         break;
@@ -531,7 +561,10 @@ export async function discoverProviderModels(
   providers: readonly ProviderEndpoint[],
   cancellation?: AbortSignal,
   modelsDev?: ModelsDevCatalog,
-): Promise<{ models: CatalogModel[]; discovery: Record<string, DiscoverySource> }> {
+): Promise<{
+  models: CatalogModel[];
+  discovery: Record<string, DiscoverySource>;
+}> {
   if (modelsDev) {
     await modelsDev.warm();
   }

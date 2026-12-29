@@ -63,7 +63,9 @@ test('parseStoredModelsDevIndex invalidates v1 caches that lack pricing fields',
     parseStoredModelsDevIndex({
       version: 1,
       fetchedAt: 1_700_000_000_000,
-      providers: { google: { models: { 'gemini-2.5-pro': { contextWindow: 1_000_000 } } } },
+      providers: {
+        google: { models: { 'gemini-2.5-pro': { contextWindow: 1_000_000 } } },
+      },
     }),
     undefined,
   );
@@ -85,7 +87,10 @@ test('parseStoredModelsDevIndex drops invalid or negative pricing fields safely'
     },
   });
   assert.ok(parsed);
-  const caps = lookupModelsDevIndex(parsed, { modelId: 'gemini-2.5-pro', providerId: 'google' });
+  const caps = lookupModelsDevIndex(parsed, {
+    modelId: 'gemini-2.5-pro',
+    providerId: 'google',
+  });
   assert.equal(caps?.pricing, undefined);
 });
 
@@ -124,5 +129,79 @@ test('lookupModelsDevIndex falls back to openrouter vendor/model alias when prim
     inputPerMillionUsd: 1.5,
     outputPerMillionUsd: 7.5,
     cacheReadPerMillionUsd: 0.375,
+  });
+});
+
+test('lookupModelsDevIndex resolves versioned Gemini codename aliases (gemini-4-helium -> gemini-helium) in same provider', () => {
+  const payload = {
+    google: {
+      api: 'https://generativelanguage.googleapis.com/v1beta',
+      models: {
+        'gemini-helium': {
+          id: 'gemini-helium',
+          limit: { context: 1_048_576, output: 65_536 },
+          reasoning: true,
+          modalities: { input: ['text', 'image', 'pdf', 'audio', 'video'] },
+          cost: { input: 1.5, output: 7.5, cache_read: 0.075 },
+        },
+      },
+    },
+    openrouter: {
+      api: 'https://openrouter.ai/api/v1',
+      models: {
+        'google/gemini-helium': {
+          id: 'google/gemini-helium',
+          limit: { context: 1_048_576, output: 65_536 },
+          cost: { input: 1.5, output: 7.5, cache_read: 0.075 },
+        },
+      },
+    },
+  };
+  const projected = projectModelsDevApiPayload(payload, 1_700_000_000_000);
+  assert.ok(projected);
+  const caps = lookupModelsDevIndex(projected, {
+    modelId: 'gemini-4-helium',
+    providerId: 'google-gemini',
+    baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+    protocol: 'google-gemini',
+  });
+  assert.deepEqual(caps?.pricing, {
+    inputPerMillionUsd: 1.5,
+    outputPerMillionUsd: 7.5,
+    cacheReadPerMillionUsd: 0.075,
+  });
+  assert.equal(caps?.imageInput, true);
+  assert.deepEqual(caps?.inputModalities, {
+    image: true,
+    pdf: true,
+    audio: true,
+    video: true,
+  });
+});
+
+test('lookupModelsDevIndex strips dated/preview suffixes when matching canonical provider model', () => {
+  const payload = {
+    anthropic: {
+      api: 'https://api.anthropic.com/v1',
+      models: {
+        'claude-sonnet-4-5': {
+          id: 'claude-sonnet-4-5',
+          limit: { context: 200_000, output: 16_384 },
+          cost: { input: 3, output: 15, cache_read: 0.3 },
+        },
+      },
+    },
+  };
+  const projected = projectModelsDevApiPayload(payload, 1_700_000_000_000);
+  assert.ok(projected);
+  const caps = lookupModelsDevIndex(projected, {
+    modelId: 'claude-sonnet-4-5-20250929',
+    providerId: 'anthropic',
+    baseUrl: 'https://api.anthropic.com/v1',
+  });
+  assert.deepEqual(caps?.pricing, {
+    inputPerMillionUsd: 3,
+    outputPerMillionUsd: 15,
+    cacheReadPerMillionUsd: 0.3,
   });
 });

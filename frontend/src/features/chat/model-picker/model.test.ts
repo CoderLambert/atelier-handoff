@@ -8,8 +8,10 @@ import test from 'node:test';
 import {
   buildProviderGroups,
   deriveModelCapabilityBadges,
+  deriveModelRowMetrics,
   formatModelPricingBadge,
   filterAndSortModels,
+  splitRecentAndOtherModels,
   type CatalogModelEntry,
 } from './model';
 
@@ -154,7 +156,10 @@ test('filterAndSortModels filters by provider and capability keyword and sorts b
 test('formatModelPricingBadge and deriveModelCapabilityBadges format input/output per 1M rates cleanly', () => {
   assert.equal(formatModelPricingBadge(undefined), undefined);
   assert.equal(
-    formatModelPricingBadge({ inputPerMillionUsd: 1.5, outputPerMillionUsd: 7.5 }),
+    formatModelPricingBadge({
+      inputPerMillionUsd: 1.5,
+      outputPerMillionUsd: 7.5,
+    }),
     '$1.50 / $7.50',
   );
   assert.equal(
@@ -162,7 +167,10 @@ test('formatModelPricingBadge and deriveModelCapabilityBadges format input/outpu
     '$3 / $15',
   );
   assert.equal(
-    formatModelPricingBadge({ inputPerMillionUsd: 0.075, outputPerMillionUsd: 0.3 }),
+    formatModelPricingBadge({
+      inputPerMillionUsd: 0.075,
+      outputPerMillionUsd: 0.3,
+    }),
     '$0.075 / $0.30',
   );
 
@@ -185,4 +193,51 @@ test('formatModelPricingBadge and deriveModelCapabilityBadges format input/outpu
   assert.ok(pricingBadge);
   assert.equal(pricingBadge.label, '$1.50 / $7.50');
   assert.match(pricingBadge.title ?? '', /1M/);
+});
+
+test('deriveModelRowMetrics extracts structured capability icons, pricing, cache read rate, and context', () => {
+  const metrics = deriveModelRowMetrics({
+    id: 'google-gemini:gemini-4-helium',
+    displayName: 'Gemini 4 Helium',
+    source: 'provider',
+    providerId: 'google-gemini',
+    capabilities: {
+      reasoning: true,
+      imageInput: true,
+      inputModalities: { image: true, pdf: true, audio: true, video: true },
+      contextWindow: 1_048_576,
+      pricing: {
+        inputPerMillionUsd: 1.5,
+        outputPerMillionUsd: 7.5,
+        cacheReadPerMillionUsd: 0.075,
+      },
+    },
+  });
+  assert.deepEqual(metrics, {
+    reasoning: true,
+    image: true,
+    pdf: true,
+    media: true,
+    contextLabel: '1.0M',
+    pricingLabel: '$1.50 / $7.50',
+    cacheReadLabel: '$0.075',
+    discoveredFrom: undefined,
+  });
+
+  const unpriced = deriveModelRowMetrics(sampleModels[3]!);
+  assert.equal(unpriced.pricingLabel, undefined);
+  assert.equal(unpriced.cacheReadLabel, undefined);
+  assert.equal(unpriced.contextLabel, '131K');
+});
+
+test('splitRecentAndOtherModels separates recently used models only when browsing without search query', () => {
+  const counts = { 'gemini:gemini-3.8-flash': 3 };
+  const browsed = splitRecentAndOtherModels(sampleModels, counts, '');
+  assert.equal(browsed.recent.length, 1);
+  assert.equal(browsed.recent[0]?.id, 'gemini:gemini-3.8-flash');
+  assert.equal(browsed.rest.length, sampleModels.length - 1);
+
+  const searched = splitRecentAndOtherModels(sampleModels, counts, 'gemini');
+  assert.equal(searched.recent.length, 0);
+  assert.equal(searched.rest.length, sampleModels.length);
 });
