@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "commands": [
+    {
+      "id": "project:sync-local-remote",
+      "label": "同步本地与远程分支",
+      "description": "拉取远程更新、快进落后分支、推送领先分支，并清理远端已删除与 ticket/* 分支",
+      "scope": "project",
+      "kind": "command",
+      "command": "npm run sync:local-remote",
+      "defaultMode": "run",
+      "aiCallable": false,
+      "confirmBeforeRun": true
+    }
+  ]
+}
