@@ -318,7 +318,7 @@ function QuotaKpi({ label, value, sub }: { label: string; value: string; sub?: s
     <div className="rounded-md bg-muted/60 px-2.5 py-1.5">
       <dt className="truncate text-xs text-muted-foreground">{label}</dt>
       <dd className="mt-0.5 text-sm font-semibold tabular-nums text-foreground">{value}</dd>
-      {sub ? <p className="m-0 mt-0.5 truncate text-[11px] text-muted-foreground">{sub}</p> : null}
+      {sub ? <p className="m-0 mt-0.5 truncate text-xs text-muted-foreground">{sub}</p> : null}
     </div>
   );
 }
