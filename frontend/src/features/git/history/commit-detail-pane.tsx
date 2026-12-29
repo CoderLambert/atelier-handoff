@@ -3,7 +3,7 @@
  * @implementation 先拉取轻量提交文件摘要，采用同步派生折叠状态按需懒加载单文件 Diff，支持文件筛选、全部展开/折叠与行内/分栏对比。
  * @updated 2026-12-28T23:56:00-08:00
  */
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { Check, ChevronsDown, ChevronsUp, Copy, X } from 'lucide-react';
 import { Button } from '@components/ui/button';
 import {
@@ -59,6 +59,7 @@ export function GitCommitDetailPane({
   }>({ oid: commitOid, map: new Map() });
   const [copied, setCopied] = useState(false);
   const [split, setSplit] = useState(false);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
 
   const format = useMemo(() => new Intl.NumberFormat(locale), [locale]);
   const selectedPath = selectedState.oid === commitOid ? selectedState.path : null;
@@ -283,7 +284,13 @@ export function GitCommitDetailPane({
           {t('diff.empty')}
         </div>
       ) : (
-        <div className="git-diff-code" role="region" aria-label={t('diff.preview')} tabIndex={0}>
+        <div
+          ref={scrollContainerRef}
+          className="git-diff-code"
+          role="region"
+          aria-label={t('diff.preview')}
+          tabIndex={0}
+        >
           {displayedFiles.map(({ file, key }) => {
             const isSingle = displayedFiles.length === 1;
             const isCollapsed = selectedPath === null && !isSingle && isKeyCollapsed(key);
@@ -299,6 +306,7 @@ export function GitCommitDetailPane({
                 isCollapsed={isCollapsed}
                 onToggleCollapse={() => toggleCollapse(key)}
                 onOpenFile={onOpenFile}
+                scrollRootRef={scrollContainerRef}
                 showToast={showToast}
               />
             );

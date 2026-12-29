@@ -216,6 +216,7 @@ async function readBlobSizes(
   const raw = await git.text(['cat-file', '--batch-check'], {
     signal,
     input: Buffer.from(unique.join('\n') + '\n'),
+    maxBuffer: 8 * 1024 * 1024,
   });
   for (const line of raw.split('\n')) {
     if (!line) continue;
@@ -251,7 +252,7 @@ export async function readCommitDetailSummary(
       oid,
       '--',
     ],
-    { signal },
+    { signal, maxBuffer: 16 * 1024 * 1024 },
   );
   const parsed = parseRawNumstatZ(raw);
   const blobOids: string[] = [];

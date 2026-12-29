@@ -115,3 +115,11 @@ test('getInitialCollapsedSummaryKeys keeps single-file commit expanded even when
   assert.equal(getInitialCollapsedSummaryKeys(files).size, 0);
   assert.equal(getAllCollapsedSummaryKeys(files).size, 1);
 });
+
+test('getInitialCollapsedSummaryKeys collapses files with unknown (null) blobSize in multi-file commits', () => {
+  const s0 = summaryFile('src/known.ts', { added: 3, removed: 1, blobSize: 512 });
+  const s1 = summaryFile('src/unknown-size.ts', { added: 2, removed: 0, blobSize: null });
+  const collapsed = getInitialCollapsedSummaryKeys([s0, s1]);
+  assert.equal(collapsed.has(commitFileKey(s0, 0)), false);
+  assert.equal(collapsed.has(commitFileKey(s1, 1)), true);
+});

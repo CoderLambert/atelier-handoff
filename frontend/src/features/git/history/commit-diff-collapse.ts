@@ -58,12 +58,12 @@ export function getInitialCollapsedSummaryKeys(
   let expandedCount = 0;
   files.forEach((file, index) => {
     const totalLines = (file.added ?? 0) + (file.removed ?? 0);
-    const blobSize = file.blobSize ?? 0;
     const eligible =
       !file.binary &&
       !file.submodule &&
       totalLines <= LARGE_TEXT_LINE_THRESHOLD &&
-      blobSize <= LARGE_BLOB_SIZE_THRESHOLD;
+      file.blobSize !== null &&
+      file.blobSize <= LARGE_BLOB_SIZE_THRESHOLD;
     if (eligible && expandedCount < AUTO_EXPAND_FIRST_FILES) {
       expandedCount += 1;
     } else {
