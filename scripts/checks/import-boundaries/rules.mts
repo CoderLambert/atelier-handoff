@@ -1,7 +1,7 @@
 /**
  * @file 存放导入边界检查器的静态配置常量、目录白名单与路径归属判定函数。
  * @implementation 集中定义受管源目录、三级行数阈值、FILE_LINE_LIMITS、ROOT_FILE_ALLOWLIST 与层级归属纯函数，供入口与评估器复用。
- * @updated 2026-12-28T04:24:00-06:00
+ * @updated 2026-12-29T04:35:00-08:00
  */
 import { isBuiltin } from 'node:module';
 
@@ -35,14 +35,43 @@ export const serverModuleOwner = (file: string): string | undefined =>
 export const isServerModuleIndex = (file: string): boolean =>
   /^server\/modules\/[^/]+\/index\.ts$/.test(file);
 
-/** Tier 1 (info): soft line-count warning threshold for general source files. */
+/** Tier 1 (soft ratchet): general source files must stay <= 550 lines unless baselined below. */
 export const SOFT_LINE_LIMIT = 550;
 
-/** Tier 2 (ratchet): baseline ceiling for general source files; no new >800-line files allowed. */
-export const RATCHET_LINE_LIMIT = 800;
+/** Tier 2 (ratchet): baseline ceiling for general source files; no new >600-line files allowed. */
+export const RATCHET_LINE_LIMIT = 600;
+
+/** Dedicated soft warning threshold for scripts/checks/*.mts check scripts. */
+export const SCRIPTS_CHECKS_SOFT_LIMIT = 800;
 
 /** Tier 3 (hard cap): strict upper bound for unbaselined source files. */
 export const HARD_LINE_LIMIT = 1200;
+
+/**
+ * Only-down-never-up ratchet ceiling for existing >550-line business files.
+ * New files >550 lines are rejected; listed files may stay at or shrink below their ceiling.
+ */
+export const SOFT_LINE_RATCHET: Readonly<Record<string, number>> = {
+  'frontend/src/app/quick-actions/use-quick-actions.ts': 603,
+  'frontend/src/app/session/chat.tsx': 596,
+  'frontend/src/app/workspace/activity-rail.tsx': 591,
+  'frontend/src/components/preview/pro-archive-preview.tsx': 560,
+  'frontend/src/features/branch-orchestration/branch-wave/wave-task-list-section.tsx': 576,
+  'frontend/src/features/extensions/public-import.tsx': 571,
+  'frontend/src/features/inspector/channel-settings.tsx': 552,
+  'frontend/src/features/inspector/settings/web-search-card.tsx': 571,
+  'server/db/repositories/schedules.ts': 596,
+  'server/infra/agent/harness-progress.ts': 565,
+  'server/infra/archives/archive-tar.ts': 567,
+  'server/infra/attachments/artifacts.ts': 565,
+  'server/modules/ast-rules/search.ts': 587,
+  'server/modules/editor-extensions/tarball-installer.ts': 576,
+  'server/modules/git/git-reader.ts': 582,
+  'server/modules/plugins/external/installer-service.ts': 572,
+  'server/modules/providers/discovery.ts': 592,
+  'server/modules/terminal/agent/input-driver.ts': 594,
+  'server/modules/tickets/service.ts': 568,
+};
 
 /** Explicit exemptions for pure declarative files (catalogs, migrations, protocol maps). */
 export const DECLARATIVE_LINE_LIMIT_EXEMPTIONS: readonly RegExp[] = [

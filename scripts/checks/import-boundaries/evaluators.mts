@@ -1,7 +1,7 @@
 /**
  * @file 提供导入边界检查器的 AST 提取与单项静态规则评估纯函数。
  * @implementation 使用 Babel 解析或复用共享 AST 提取模块引用（含模板字面量动态 import）、类型逃逸与 export * 通配重导出，并实现行数分级、SRP 复合命名、插件导入隔离、自穿透与基于 Babel tree.program.body 的 shared Schema 重复定义检查。
- * @updated 2026-12-28T12:37:00-08:00
+ * @updated 2026-12-29T04:35:00-08:00
  */
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { parse } from '@babel/parser';
@@ -11,7 +11,9 @@ import {
   FILE_LINE_LIMITS,
   HARD_LINE_LIMIT,
   RATCHET_LINE_LIMIT,
+  SCRIPTS_CHECKS_SOFT_LIMIT,
   SOFT_LINE_LIMIT,
+  SOFT_LINE_RATCHET,
   featureOwner,
   inDirectory,
   isServerModuleIndex,
@@ -126,10 +128,10 @@ export function evaluateLineLimit(file: string, lines: number): LineLimitEvaluat
   }
 
   if (!isTest(file) && /^scripts\/checks\/[^/]+\.mts$/.test(file)) {
-    if (lines > RATCHET_LINE_LIMIT) {
+    if (lines > SCRIPTS_CHECKS_SOFT_LIMIT) {
       return {
         tier: 'info',
-        softWarning: `${file}: ${lines} lines (scripts/checks soft threshold ${RATCHET_LINE_LIMIT}; consider splitting)`,
+        softWarning: `${file}: ${lines} lines (scripts/checks soft threshold ${SCRIPTS_CHECKS_SOFT_LIMIT}; consider splitting)`,
       };
     }
     return {};
@@ -146,6 +148,22 @@ export function evaluateLineLimit(file: string, lines: number): LineLimitEvaluat
       tier: 'hard',
     };
   }
+  if (Object.hasOwn(SOFT_LINE_RATCHET, file)) {
+    const ceiling = SOFT_LINE_RATCHET[file];
+    if (ceiling !== undefined && lines > ceiling) {
+      return {
+        error: `${file}: ${lines} lines exceeds its soft ratchet ceiling (${ceiling}); shrink or split by responsibility instead of growing.`,
+        tier: 'ratchet',
+      };
+    }
+    if (lines > SOFT_LINE_LIMIT) {
+      return {
+        tier: 'info',
+        softWarning: `${file}: ${lines} lines (soft ratchet ceiling ${ceiling}; consider splitting by responsibility)`,
+      };
+    }
+    return {};
+  }
   if (lines > RATCHET_LINE_LIMIT) {
     return {
       error: `${file}: ${lines} lines exceeds the ${RATCHET_LINE_LIMIT}-line baseline ratchet; split by responsibility instead of adding new >${RATCHET_LINE_LIMIT}-line files.`,
@@ -154,8 +172,8 @@ export function evaluateLineLimit(file: string, lines: number): LineLimitEvaluat
   }
   if (lines > SOFT_LINE_LIMIT) {
     return {
-      tier: 'info',
-      softWarning: `${file}: ${lines} lines (soft threshold ${SOFT_LINE_LIMIT}; consider splitting by responsibility)`,
+      error: `${file}: ${lines} lines exceeds the ${SOFT_LINE_LIMIT}-line soft ratchet; split by responsibility instead of adding new >${SOFT_LINE_LIMIT}-line files.`,
+      tier: 'ratchet',
     };
   }
   return {};

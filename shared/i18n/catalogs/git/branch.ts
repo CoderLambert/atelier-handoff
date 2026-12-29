@@ -325,4 +325,10 @@ export const gitBranch = {
     '操作失败。请检查系统 Git 和工作树后重试。',
     'The operation failed. Check Git and the worktree, then try again.',
   ],
+  'branch.createFailed': ['创建分支失败', 'Could not create branch'],
+  'branch.createDone': ['已创建分支 {{name}}', 'Created branch {{name}}'],
+  'branch.createError': ['创建分支异常', 'Branch creation failed unexpectedly'],
+  'branch.renameFailed': ['重命名分支失败', 'Could not rename branch'],
+  'branch.renameDone': ['已将分支重命名为 {{name}}', 'Renamed branch to {{name}}'],
+  'branch.renameError': ['重命名分支异常', 'Branch rename failed unexpectedly'],
 } as const;

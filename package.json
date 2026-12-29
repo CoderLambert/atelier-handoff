@@ -37,6 +37,7 @@
     "desktop:update-local": "node --import tsx scripts/linux/update-local.mts",
     "desktop:build": "npm run check:desktop && npm run build:desktop && npm run build",
     "check:architecture": "tsx scripts/checks/architecture.mts --self-test && tsx scripts/checks/import-boundaries.mts --self-test && tsx scripts/checks/architecture.mts",
+    "check:bundle": "tsx scripts/checks/bundle-budget.mts --self-test && tsx scripts/checks/bundle-budget.mts",
     "check:desktop": "tsc -p tsconfig.desktop.json",
     "check:tools": "tsc -p tsconfig.tools.json",
     "build:desktop": "tsx scripts/build-desktop.mts",

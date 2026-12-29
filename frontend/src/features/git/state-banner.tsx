@@ -44,13 +44,17 @@ export function GitStateBanner({
     try {
       const res = await bridge.continueOp(cwd);
       if (res.success) {
-        showToast('已成功继续操作', 'success');
+        showToast(t('banner.continueDone'), 'success');
         onRefreshAll();
       } else {
-        showToast('继续操作未完成', 'error', res.stderr);
+        showToast(t('banner.continueIncomplete'), 'error', res.stderr);
       }
     } catch (err) {
-      showToast('继续操作异常', 'error', err instanceof Error ? err.message : String(err));
+      showToast(
+        t('banner.continueError'),
+        'error',
+        err instanceof Error ? err.message : String(err),
+      );
     } finally {
       setLoadingAction(null);
     }
@@ -62,13 +66,13 @@ export function GitStateBanner({
     try {
       const res = await bridge.abortOp(cwd);
       if (res.success) {
-        showToast('已中止操作，仓库状态已恢复正常', 'success');
+        showToast(t('banner.abortDone'), 'success');
         onRefreshAll();
       } else {
-        showToast('中止操作失败', 'error', res.stderr);
+        showToast(t('banner.abortFailed'), 'error', res.stderr);
       }
     } catch (err) {
-      showToast('中止操作异常', 'error', err instanceof Error ? err.message : String(err));
+      showToast(t('banner.abortError'), 'error', err instanceof Error ? err.message : String(err));
     } finally {
       setLoadingAction(null);
     }

@@ -1,7 +1,7 @@
 /**
  * @file 提供导入边界检查器的自测套件。
  * @implementation 断言行数分级棘轮、死正则清理、SRP 复合命名、插件导入隔离（含模板字面量动态 import 回归）、feature 自穿透及基于 Babel AST 的大小写不敏感 shared Schema 重复定义守卫。
- * @updated 2026-12-28T12:37:00-08:00
+ * @updated 2026-12-29T04:35:00-08:00
  */
 import assert from 'node:assert/strict';
 import { parse } from '@babel/parser';
@@ -48,10 +48,20 @@ export function runImportBoundariesSelfTest(): void {
   assert.equal(belowSoftEval.softWarning, undefined);
   assert.equal(belowSoftEval.tier, undefined);
 
-  const infoEval = evaluateLineLimit('server/modules/demo/service.ts', 600);
-  assert.equal(infoEval.error, undefined);
-  assert.ok(infoEval.softWarning?.includes('600'));
-  assert.equal(infoEval.tier, 'info');
+  // Unbaselined >550 lines is rejected by the 550-line soft ratchet
+  const softRatchetEval = evaluateLineLimit('server/modules/demo/service.ts', 575);
+  assert.ok(softRatchetEval.error?.includes('550-line soft ratchet'));
+  assert.equal(softRatchetEval.tier, 'ratchet');
+
+  // Baselined SOFT_LINE_RATCHET file stays info at/below ceiling and errors above ceiling
+  const baselinedOk = evaluateLineLimit('server/modules/git/git-reader.ts', 582);
+  assert.equal(baselinedOk.error, undefined);
+  assert.ok(baselinedOk.softWarning?.includes('582'));
+  assert.equal(baselinedOk.tier, 'info');
+
+  const baselinedOver = evaluateLineLimit('server/modules/git/git-reader.ts', 583);
+  assert.ok(baselinedOver.error?.includes('soft ratchet ceiling (582)'));
+  assert.equal(baselinedOver.tier, 'ratchet');
 
   // scripts/checks/*.mts (>800 soft warning only, never fails CI)
   const checkScriptSoft = evaluateLineLimit('scripts/checks/demo.mts', 850);
@@ -59,9 +69,9 @@ export function runImportBoundariesSelfTest(): void {
   assert.ok(checkScriptSoft.softWarning?.includes('850'));
   assert.equal(checkScriptSoft.tier, 'info');
 
-  // Tier 2 (>800 unbaselined error)
-  const ratchetEval = evaluateLineLimit('server/modules/demo/service.ts', 850);
-  assert.ok(ratchetEval.error?.includes('800-line baseline ratchet'));
+  // Tier 2 (>600 unbaselined error)
+  const ratchetEval = evaluateLineLimit('server/modules/demo/service.ts', 650);
+  assert.ok(ratchetEval.error?.includes('600-line baseline ratchet'));
   assert.equal(ratchetEval.tier, 'ratchet');
 
   // Tier 3 (>1200 unbaselined hard cap error)

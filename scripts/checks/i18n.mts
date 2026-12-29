@@ -1,7 +1,7 @@
 /**
  * @file 检查界面文案入口与双语词条。
  * @implementation 复用共享只读 Babel AST 定位可显示字面量，校验语义键、插值和复数分支，并在单文件语法错误时显式报路径不阻断其余检查。
- * @updated 2026-12-28T03:27:00+08:00
+ * @updated 2026-12-29T04:35:00-08:00
  */
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -32,6 +32,7 @@ const presentationCalls = new Set([
   'setNotice',
   'setManagementError',
   'setToast',
+  'showToast',
 ]);
 const nativeFields = new Set(['title', 'message', 'detail', 'buttonLabel', 'buttons', 'label']);
 const nativeCalls = new Set([

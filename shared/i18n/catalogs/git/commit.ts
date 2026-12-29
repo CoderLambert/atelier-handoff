@@ -267,4 +267,13 @@ export const gitCommit = {
   ],
   'commit.cherryPicking': ['摘取中…', 'Cherry-picking…'],
   'commit.cherryPickSubmit': ['确认摘取', 'Confirm cherry-pick'],
+  'commit.resetFailed': ['回退失败', 'Reset failed'],
+  'commit.resetDone': ['已执行 git reset --{{mode}} {{oid}}', 'Ran git reset --{{mode}} {{oid}}'],
+  'commit.resetError': ['回退异常', 'Reset failed unexpectedly'],
+  'commit.revertFailed': ['撤销提交失败', 'Could not revert commit'],
+  'commit.revertDone': ['已成功撤销提交 {{oid}}', 'Reverted commit {{oid}}'],
+  'commit.revertError': ['撤销提交异常', 'Commit revert failed unexpectedly'],
+  'commit.cherryPickFailed': ['摘取提交失败', 'Could not cherry-pick commit'],
+  'commit.cherryPickDone': ['已成功摘取提交 {{oid}}', 'Cherry-picked commit {{oid}}'],
+  'commit.cherryPickError': ['摘取提交异常', 'Cherry-pick failed unexpectedly'],
 } as const;
