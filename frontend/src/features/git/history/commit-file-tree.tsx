@@ -7,6 +7,7 @@ import { useMemo, useState, type KeyboardEvent, type RefObject } from 'react';
 import { Check, ChevronDown, ChevronRight, Folder, Search, X } from 'lucide-react';
 import { Button } from '@components/ui/button';
 import { Input } from '@components/ui/input';
+import { isImeComposingKeyEvent } from '@features/shortcuts';
 import { useUiTranslation } from '@/i18n';
 import type { CommitFileTreeEntry, CommitFileTreeNode } from './commit-file-tree-model';
 
@@ -50,7 +51,7 @@ export function CommitFileTree({
   };
 
   const handleFilterKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
+    if (event.key !== 'Escape' || isImeComposingKeyEvent(event.nativeEvent)) return;
     event.preventDefault();
     event.stopPropagation();
     if (filterQuery.length > 0) {
@@ -64,7 +65,7 @@ export function CommitFileTree({
     if (node.kind === 'folder') {
       const isCollapsed = !isFiltering && collapsedFolders.has(node.path);
       return (
-        <div key={`folder:${node.path}`} className="git-commit-tree-group" role="group">
+        <div key={`folder:${node.path}`} className="git-commit-tree-group">
           <button
             type="button"
             className="git-commit-tree-folder"

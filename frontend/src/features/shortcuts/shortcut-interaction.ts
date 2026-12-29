@@ -93,14 +93,25 @@ export interface LocalShortcutGuardTarget {
 
 export interface LocalShortcutGuardEvent {
   readonly isComposing?: boolean;
+  readonly keyCode?: number;
+  readonly key?: string;
+  readonly repeat?: boolean;
   readonly defaultPrevented?: boolean;
   readonly target: EventTarget | LocalShortcutGuardTarget | null;
 }
 
 const EDITABLE_TAG_NAMES = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
 
+export function isImeComposingKeyEvent(
+  event: Pick<LocalShortcutGuardEvent, 'isComposing' | 'keyCode' | 'key'>,
+): boolean {
+  return Boolean(
+    event.isComposing || event.keyCode === 229 || event.key === 'Process' || event.key === 'Dead',
+  );
+}
+
 export function shouldIgnoreLocalShortcut(event: LocalShortcutGuardEvent): boolean {
-  if (event.isComposing || event.defaultPrevented) return true;
+  if (isImeComposingKeyEvent(event) || event.repeat || event.defaultPrevented) return true;
   const target = event.target;
   if (!target || typeof target !== 'object') return false;
   if ('isContentEditable' in target && target.isContentEditable) return true;

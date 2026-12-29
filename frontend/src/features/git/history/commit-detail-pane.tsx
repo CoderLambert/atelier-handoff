@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronsDown, ChevronsUp, Copy, FileDiff, PanelLeft, X } from 'lucide-react';
 import { Button } from '@components/ui/button';
-import { shouldIgnoreLocalShortcut } from '@features/shortcuts';
+import { isImeComposingKeyEvent, shouldIgnoreLocalShortcut } from '@features/shortcuts';
 import { useUiTranslation } from '@/i18n';
 import { useGitCommitFiles } from '@/use-query/git/use-git-commit-files';
 import type { GitCommit } from '@shared/git/git-workbench';
@@ -117,11 +117,11 @@ export function GitCommitDetailPane({
   const firstOrderedKey = orderedFiles[0]?.key ?? null;
   const rawSelectedKey = selectedState.oid === commitOid ? selectedState.key : null;
   const activeFileKey = useMemo(() => {
-    if (rawSelectedKey && files.some((file, idx) => commitFileKey(file, idx) === rawSelectedKey)) {
+    if (rawSelectedKey && orderedFiles.some((item) => item.key === rawSelectedKey)) {
       return rawSelectedKey;
     }
     return firstOrderedKey;
-  }, [files, firstOrderedKey, rawSelectedKey]);
+  }, [firstOrderedKey, orderedFiles, rawSelectedKey]);
 
   const isTreeOpen = useMemo(() => {
     if (treeToggleState && treeToggleState.oid === commitOid) {
@@ -230,16 +230,14 @@ export function GitCommitDetailPane({
 
   const handleToggleViewed = useCallback(
     (key: string) => {
-      setViewedState((prev) => {
-        const next = toggleCommitFileViewed(prev, commitOid, key);
-        const nowViewed = next.viewed.has(key);
-        if (nowViewed && readingMode === 'stream') {
-          setKeyCollapsed(key, true);
-        }
-        return next;
-      });
+      const nextViewed = toggleCommitFileViewed(viewedState, commitOid, key);
+      const nowViewed = nextViewed.viewed.has(key);
+      setViewedState(nextViewed);
+      if (nowViewed && readingMode === 'stream') {
+        setKeyCollapsed(key, true);
+      }
     },
-    [commitOid, readingMode, setKeyCollapsed],
+    [commitOid, readingMode, setKeyCollapsed, viewedState],
   );
 
   const handleExpandAll = useCallback(() => {
@@ -266,7 +264,7 @@ export function GitCommitDetailPane({
     if (!node) return;
     const target = node.closest<HTMLElement>('.git-history-detail-pane') ?? node;
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing) {
+      if (event.key === 'Escape' && !event.defaultPrevented && !isImeComposingKeyEvent(event)) {
         if (event.target === filterInputRef.current) return;
         event.stopPropagation();
         onClose();
@@ -444,11 +442,29 @@ export function GitCommitDetailPane({
                 className="git-commit-detail-mode-group"
                 role="radiogroup"
                 aria-label={t('diff.readingModeLabel')}
+                onKeyDown={(event) => {
+                  if (
+                    event.key !== 'ArrowLeft' &&
+                    event.key !== 'ArrowRight' &&
+                    event.key !== 'ArrowUp' &&
+                    event.key !== 'ArrowDown'
+                  ) {
+                    return;
+                  }
+                  event.preventDefault();
+                  const nextMode: CommitDetailReadingMode =
+                    readingMode === 'single' ? 'stream' : 'single';
+                  handleChangeReadingMode(nextMode);
+                  const radios =
+                    event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+                  radios[nextMode === 'single' ? 0 : 1]?.focus();
+                }}
               >
                 <button
                   type="button"
                   role="radio"
                   aria-checked={readingMode === 'single'}
+                  tabIndex={readingMode === 'single' ? 0 : -1}
                   className="git-commit-detail-mode-btn"
                   onClick={() => handleChangeReadingMode('single')}
                 >
@@ -458,6 +474,7 @@ export function GitCommitDetailPane({
                   type="button"
                   role="radio"
                   aria-checked={readingMode === 'stream'}
+                  tabIndex={readingMode === 'stream' ? 0 : -1}
                   className="git-commit-detail-mode-btn"
                   onClick={() => handleChangeReadingMode('stream')}
                 >
@@ -515,6 +532,7 @@ export function GitCommitDetailPane({
       <div className="git-commit-detail-body" data-narrow={isNarrow ? 'true' : undefined}>
         {showTree && (
           <CommitFileTree
+            key={commitOid}
             roots={treeModel.roots}
             totalFiles={files.length}
             totalMatched={treeModel.totalMatched}

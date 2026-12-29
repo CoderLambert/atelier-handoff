@@ -6,20 +6,13 @@
 import { useSyncExternalStore } from 'react';
 import { Maximize2, Minimize2, PanelRightClose } from 'lucide-react';
 import { Button } from '@components/ui/button';
-import {
-  formatShortcutBinding,
-  getShortcutBinding,
-  type ShortcutPlatform,
-} from '@shared/shortcuts';
+import { formatShortcutBinding, getShortcutBinding } from '@shared/shortcuts';
 import {
   getRuntimeShortcutPreferences,
+  shortcutPlatform,
   subscribeRuntimeShortcutPreferences,
 } from '@features/shortcuts';
 import type { PanelLayoutActions } from '@/panel-sdk';
-
-function currentShortcutPlatform(): ShortcutPlatform {
-  return typeof navigator !== 'undefined' && /mac/i.test(navigator.platform) ? 'mac' : 'other';
-}
 
 function formatTooltip(label: string, shortcut: string | null): string {
   return shortcut ? `${label} (${shortcut})` : label;
@@ -43,7 +36,7 @@ export function PanelLayoutButtons({
     getRuntimeShortcutPreferences,
     getRuntimeShortcutPreferences,
   );
-  const platform = currentShortcutPlatform();
+  const platform = shortcutPlatform();
   const expandBinding = shortcutPrefs.enabled
     ? getShortcutBinding(shortcutPrefs, 'panel.toggleFullscreen')
     : null;

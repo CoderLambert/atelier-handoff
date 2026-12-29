@@ -17,8 +17,8 @@ export const defaultBindings: Record<string, ShortcutBinding> = {
   'view.chat': { code: 'Digit1', modifiers: ['Mod', 'Shift'] },
   'view.tickets': { code: 'Digit2', modifiers: ['Mod', 'Shift'] },
   'terminal.fullscreen': { code: 'Backquote', modifiers: ['Mod', 'Shift'] },
-  'panel.toggleFullscreen': { code: 'KeyM', modifiers: ['Mod', 'Shift'] },
-  'panel.close': { code: 'KeyX', modifiers: ['Mod', 'Shift'] },
+  'panel.toggleFullscreen': { code: 'Backslash', modifiers: ['Mod', 'Shift'] },
+  'panel.close': { code: 'KeyW', modifiers: ['Alt', 'Shift'] },
 };
 
 export const defaultNavigation: Record<string, string> = {

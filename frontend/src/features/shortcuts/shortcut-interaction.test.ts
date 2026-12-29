@@ -158,4 +158,15 @@ test('shouldIgnoreLocalShortcut ignores composing, defaultPrevented, and editabl
     }),
     false,
   );
+  for (const extra of [{ keyCode: 229 }, { key: 'Process' }, { key: 'Dead' }, { repeat: true }]) {
+    assert.equal(
+      shouldIgnoreLocalShortcut({
+        isComposing: false,
+        defaultPrevented: false,
+        target: { tagName: 'DIV', isContentEditable: false },
+        ...extra,
+      }),
+      true,
+    );
+  }
 });
