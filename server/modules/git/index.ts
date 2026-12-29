@@ -79,3 +79,8 @@ export {
   readCommitFileDiff,
   type ParsedCommitFileRecord,
 } from './git-commit-summary.js';
+export {
+  createGitCommitReviewsService,
+  type GitCommitReviewsService,
+  type GitCommitReviewsStore,
+} from './commit-reviews.js';

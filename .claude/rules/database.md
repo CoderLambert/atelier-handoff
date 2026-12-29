@@ -20,12 +20,16 @@ paths:
 |---|---|
 | `shared/`、`server/http/` | 定义外部 DTO、运行时校验、HTTP 状态及响应。数据库行经 mapper 或显式投影转成 DTO。 |
 | `server/modules/<领域>/` | 领域类型、状态机、业务错误、仓储接口及用例。用例协调授权、版本判定和事务。 |
+
 | `server/db/schema/` | Drizzle 表、列、外键、唯一约束、索引和存储层推导类型，按领域拆文件。 |
 | `server/db/repositories/`、`server/db/mappers/` | 用类型化查询实现仓储接口，校验 JSON，映射精度、空值和领域对象。 |
 | `server/db/connection.ts`、`unit-of-work.ts` | 初始化和关闭唯一业务连接，提供事务绑定的仓储。 |
 | `server/db/migrations/`、`maintenance/` | 不可变迁移、数据回填、备份、租约、完整性检查与修复。 |
 
 运行时组合入口注入具体实现。HTTP、领域服务、SDK 工具、Electron、renderer 和 shared 对 ORM 客户端、列定义、驱动和 `$client` 均无直接依赖。业务层暴露 `claimNext`、`confirmDelivery` 这样的操作。仓储把授权所需的项目、会话和状态作为必需参数，避免通用 CRUD 或 `query(table, where)` 将数据库细节推回业务层。
+
+- **HTTP 分层增量硬边界（严格分层，存量不动）**：新增或修改的 `server/http/**` 业务路由一律通过 `server/modules/<领域>/` 导出的领域服务访问持久化数据，禁止新增对 `store.repos.*` 的直接引用或对 `#server/db/*` 的直接导入；`bootstrap`、`runs`、`settings/task-planning` 等存量直调路由保持现状，按后续改动顺手迁移。
+
 
 ## 编写与评审
 

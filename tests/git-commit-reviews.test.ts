@@ -16,6 +16,7 @@ import {
 import { LATEST_SCHEMA_VERSION } from '#server/db/connection.js';
 import { applyGitCommitReviews } from '#server/db/migrations/apply-git-commit-reviews.js';
 import { createGitRoutes } from '#server/http/git/routes.js';
+import { createGitCommitReviewsService } from '#server/modules/git/index.js';
 import { Store } from '#server/store.js';
 
 const OID_A = 'a'.repeat(40);
@@ -128,6 +129,7 @@ test('Git HTTP commit reviews routes support GET, PUT, DELETE and reject invalid
       .run(project.id, JSON.stringify(project));
     const handler = createGitRoutes({
       store,
+      commitReviews: createGitCommitReviewsService(store.repos.gitCommitReviews),
       worktrees: {} as never,
       commitAnalyses: {} as never,
       gateway: {} as never,
