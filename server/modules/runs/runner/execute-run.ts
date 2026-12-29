@@ -4,7 +4,6 @@
  * @updated 2026-12-29T00:42:00-08:00
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import {
@@ -12,7 +11,6 @@ import {
   isPluginEnabled,
   toRuntimePluginManifest,
 } from '#shared/plugins/index.js';
-import { workspaceFreeToolPolicy } from '#shared/run/tool-policy.js';
 import { AppError, isErrnoException, now, type Run } from '#shared/types.js';
 import {
   createRunHarnessProgress,
@@ -20,7 +18,6 @@ import {
   type ProgressSignal,
 } from '#server/infra/agent/harness-progress.js';
 import { NativeBashTasks } from '#server/infra/agent/native-bash.js';
-import { nativeSdkOptions, projectInstructionContext } from '#server/infra/agent/native-harness.js';
 import { RequestTiming } from '#server/infra/agent/request-timing.js';
 import { SubagentRun } from '#server/infra/agent/subagent-run.js';
 import { resolveProjectPath } from '#server/infra/attachments/files.js';
@@ -39,25 +36,20 @@ import { RunAcceptanceStop } from '../acceptance/stop.js';
 import { assembleRunTools } from '../plan/live-sdk.js';
 import { createRunPlanning } from '../plan/planning.js';
 import { PlanProposalSdk } from '../plan/proposal-sdk.js';
-import { buildInitialPrompt, RunEnvironment } from '../run-environment.js';
-import { resolveRunExecutionContext, systemPromptForRun } from '../run-execution-scope.js';
+import { RunEnvironment } from '../run-environment.js';
+import { resolveRunExecutionContext } from '../run-execution-scope.js';
 import { createRunProcessOwner } from '../run-process-owner.js';
-import { createStoredTranscriptLedger } from '../run-transcript-ledger.js';
 import { createControlledCanUseTool } from '../sdk/controlled-approval.js';
 import type { AgentRuntimeConnection } from '../sdk/runtime-adapter.js';
 import { SdkTaskCoordinator } from '../sdk/task-coordinator.js';
-import { buildRunSdkToolOptions, buildSubagentToolLists } from '../sdk/tool-options.js';
-import { LiveTurnCoordinator, type AttachmentImages } from '../sdk/turn-coordinator.js';
-import { withSideChatSeed, verifiedSideChatInput } from '../side-chat/policy.js';
+import { buildSubagentToolLists } from '../sdk/tool-options.js';
+import type { AttachmentImages } from '../sdk/turn-coordinator.js';
 import { createToolCallRecorder } from '../tools/call-recorder.js';
 import { createRunToolHooks } from '../tools/hooks.js';
 import { ToolInvocationGate } from '../tools/invocation-gate.js';
-import {
-  recordTurnAnchor,
-  resolveRunSdkResume,
-  type CompletedTurnAnchor,
-} from './compact-resume.js';
+import { recordTurnAnchor, resolveRunSdkResume } from './compact-resume.js';
 import { finalizeAgentRun } from './finalize-run.js';
+import { createRunTurnState, startRunRuntimeSession } from './start-connection.js';
 import type { AgentRunContext, LiveRun } from './types.js';
 
 export async function executeAgentRun(
@@ -181,52 +173,22 @@ export async function executeAgentRun(
         })
       : undefined;
   const tasks = new SdkTaskCoordinator(subagents, bash);
-  const createAssistant = () =>
-    ctx.store.put('messages', {
-      id: randomUUID(),
-      runId: run.id,
-      sessionId: run.sessionId,
-      role: 'assistant',
-      text: '',
-      createdAt: now(),
-    }).id;
-  const ledger = createStoredTranscriptLedger(ctx.store, run);
-  const presentQuestion = (question: string) => ledger.recordQuestion(createAssistant(), question);
-  let assistantId = ledger.initialize(promptMessageId, createAssistant);
-  const completedTurns: CompletedTurnAnchor[] = [{ promptMessageId, assistantId }];
-  const turn = new LiveTurnCoordinator({
-    native,
+  const { ledger, presentQuestion, completedTurns, turn, getAssistantId } = createRunTurnState({
+    store: ctx.store,
+    run,
+    sessionId: session.id,
     sdkSessionId,
+    promptMessageId,
+    native,
+    proposal: Boolean(proposal),
     signal,
-    liveInput: proposal ? {} : live,
+    live,
     tasks,
-    blockedByLocalWork: () =>
-      (!native && subagents.active) ||
-      [...toolWork.values()].some((subagentId) => !native || !subagentId) ||
-      ctx.store.get('runs', run.id).status === 'awaiting_permission',
-    onInputCheckpoint: () => ctx.onInputCheckpoint?.(session.id),
-    persistInput: (message) => {
-      assistantId = ledger.recordUserInput(message.id, (transcriptOrder) => {
-        ctx.store.put('messages', {
-          id: message.id,
-          runId: run.id,
-          sessionId: session.id,
-          role: 'user',
-          text: message.text,
-          createdAt: now(),
-          transcriptOrder,
-        });
-        return createAssistant();
-      });
-      completedTurns.push({ promptMessageId: message.id, assistantId });
-      acceptance.replaceInput(message.text, message.id);
-    },
-    publishInput: (messageId) =>
-      ctx.store.event(run.id, session.id, 'message.delta', { messageId }),
-    acknowledgeTranscriptInput: (messageId) => ledger.acknowledgeInput(messageId),
-    event: (type, payload) => ctx.store.event(run.id, run.sessionId, type, payload),
+    subagents,
+    toolWork,
+    onInputCheckpoint: ctx.onInputCheckpoint,
+    replaceAcceptanceInput: (text, messageId) => acceptance.replaceInput(text, messageId),
   });
-  live.hasLiveInputSlot = () => turn.hasLiveInputSlot();
   const {
     appToolId,
     createTool,
@@ -446,100 +408,57 @@ export async function executeAgentRun(
             verifyDispatch,
           })
         : undefined;
-    connection = ctx.runtimeAdapter.start({
-      prompt: run.sideChat ? verifiedSideChatInput(turn.input, verifyCurrent) : turn.input,
-      cwd: workingDirectory,
-      model: modelId,
-      effort: run.config.effort,
-      toolOptions: buildRunSdkToolOptions({
-        native,
-        read: !workspaceFree && (allowed('read') || documentPaths.size > 0),
-        glob: !workspaceFree && allowed('read'),
-        search: !workspaceFree && allowed('search'),
-        write: !workspaceFree && run.mode === 'edit' && allowed('write'),
-        command: !workspaceFree && run.mode === 'edit' && allowed('command'),
-        workspaceFree,
-        delegate,
-        exploreTools,
-        workerTools,
-        skills: [...candidates.keys()],
-        plugins: environment.plugins,
-        mcpServers,
-        planning,
-        canUseTool: controlledCanUseTool,
-        proposalPermission: proposal?.canUseTool({
-          mcpInputs,
-          matches: (ticket, name, args, useId) =>
-            toolGate.matches(ticket, name, args, appToolId(useId)),
-          verifyDispatch,
-          onSaved: () => turn.onClosing(),
-          review: livePlan?.review,
-          onLiveEdit:
-            livePlan && controlledCanUseTool
-              ? {
-                  isEditing: () => livePlan.isEditing,
-                  verifyEditing: livePlan.verifyEditing,
-                  canUseTool: controlledCanUseTool,
-                }
-              : undefined,
-        }),
-      }),
-      ...(run.config.limitExecution ? { maxTurns: run.config.maxTurns } : {}),
-      ...(resumeExisting ? { resumeSessionId: sdkSessionId } : { sessionId: sdkSessionId }),
-      env: { ...env, CLAUDE_CODE_ENABLE_TASKS: planning.enableTasksEnv },
-      abortController: livePlan?.sdkCancellation ?? live.cancellation,
-      systemPrompt: proposal
-        ? undefined
-        : systemPromptForRun({
-            workspaceFree,
-            workspaceFreeToolPolicy: workspaceFreeToolPolicy(run),
-            approvalMode: run.approvalMode,
-            delegate,
-            planGuidance: planning.planGuidance,
-            assistant,
-          }),
-      ...(native ? { nativeOptions: nativeSdkOptions(planning.planGuidance) } : {}),
-      hooks: proposal
-        ? {
-            ...hooks,
-            PostToolBatch: livePlan?.postBatch,
-            UserPromptSubmit: acceptance.hooks.UserPromptSubmit,
-          }
-        : { ...hooks, ...acceptance.hooks },
+    ({ connection, timer } = await startRunRuntimeSession({
+      runtimeAdapter: ctx.runtimeAdapter,
+      run,
+      sessionId: session.id,
+      sdkSessionId,
+      workingDirectory,
+      modelId,
+      native,
+      workspaceFree,
+      delegate,
+      resumeExisting,
+      allowed,
+      documentPathsSize: documentPaths.size,
+      exploreTools,
+      workerTools,
+      skillCandidates: [...candidates.keys()],
+      plugins: environment.plugins,
+      mcpServers,
+      planning,
+      controlledCanUseTool,
+      proposal,
+      mcpInputs,
+      matchesToolGate: (ticket, name, args, useId) =>
+        toolGate.matches(ticket, name, args, appToolId(useId)),
+      verifyCurrent,
+      verifyDispatch,
+      livePlan,
+      liveCancellation: live.cancellation,
+      env,
+      assistant,
+      hooks,
+      acceptanceHooks: acceptance.hooks,
       spawnClaudeCodeProcess: processOwner.spawnClaudeCodeProcess,
-    });
-    if (run.config.limitExecution)
-      timer = setTimeout(() => ctx.cancel(run.id, 'timeout'), run.config.timeoutMs);
-    const loadRules = !resumeExisting && !workspaceFree && !proposal && !run.sideChat;
-    turn.enqueueInitialPrompt(
-      buildInitialPrompt({
-        pluginPromptContext: await pluginHooks?.beforePromptAssemble(
-          { inputText, resumeExisting },
-          signal,
-        ),
-        native,
-        mode: run.mode,
-        purpose: run.purpose,
-        selectedSkill: !proposal && execCtx.hasSelectedSkill,
-        projectInstructions: loadRules ? projectInstructionContext(workingDirectory) : '',
-        checkpoint,
-        historyContext:
-          recovery && run.sideChat
-            ? withSideChatSeed(ctx.store.sideChats.get(session.id), historyContext)
-            : proposal
-              ? proposal.withPreviousDraft(historyContext, recovery?.runs)
-              : historyContext,
-        packageNames: [...packages.keys()],
-        nativePackagePaths: environment.nativePackagePaths(skills),
-        weatherEnabled,
-        bindingGuidance,
-        attachmentGuidance,
-        inputText,
-      }),
+      turn,
+      onTimeout: () => ctx.cancel(run.id, 'timeout'),
+      pluginHooks,
+      signal,
+      inputText,
+      hasSelectedSkill: execCtx.hasSelectedSkill,
+      checkpoint,
+      recovery,
+      sideChatSeed: ctx.store.sideChats.get(session.id),
+      historyContext,
+      packageNames: [...packages.keys()],
+      nativePackagePaths: environment.nativePackagePaths(skills),
+      weatherEnabled,
+      bindingGuidance,
+      attachmentGuidance,
       images,
       promptMessageId,
-      run.literalInitialPrompt,
-    );
+    }));
     ({ failure } = await ctx.runtimeAdapter.consume({
       connection,
       run,
@@ -565,7 +484,7 @@ export async function executeAgentRun(
       appToolId,
       finishTool,
       finishBashTask: finishBashTaskForRun,
-      getAssistantId: () => assistantId,
+      getAssistantId,
       setAssistantAnchor: (anchor, owner) => recordTurnAnchor(completedTurns, anchor, owner),
       cleanError: (error, maxChars) => ctx.cleanError(error, maxChars),
       resolveModelPricing: ctx.resolveModelPricing,
