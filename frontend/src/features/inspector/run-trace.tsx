@@ -13,27 +13,26 @@ import { Button } from '@components/ui/button';
 import { useRunTrace } from '@/use-query/runs/use-run-trace';
 import { runModeLabel } from '@/utils/run-mode';
 import { SubagentProgress, groupRunWork } from './subagent-progress';
-import { ToolDetail, ToolDetailBody, toolCallSummary } from './tools/detail';
+import { ToolDetail } from './tools/detail';
 import { RunInspectorDialogs } from './run-inspector-dialogs';
 import { RequestTimings } from './request-timings';
+import { TRACE_EVENT_CATEGORIES, TraceEvent } from './trace/trace-event-row';
 import {
   mergeRunTraceEvents,
   scanRunTraceEvents,
   summarizeAutomaticApprovals,
 } from './run-trace-facts';
 import type { Snapshot } from '@/api/types';
-import type { Run, RunEvent, ToolCall } from '@shared/types';
+import type { Run, ToolCall } from '@shared/types';
 import {
   EmptyState,
   ErrorNotice,
   DetailField,
   Loading,
   StatusBadge,
-  eventName,
   formatDate,
   formatDuration,
   errorMessage,
-  preClass,
 } from './shared';
 
 const EVENT_PAGE_SIZE = 50;
@@ -446,22 +445,10 @@ function TraceDetail({
                 setEventOffset(0);
               }}
               className="w-36"
-              options={[
-                { value: '', label: t('trace.allEvents') },
-                { value: 'run', label: t('common.run') },
-                { value: 'sdk', label: t('trace.sdkCategory') },
-                { value: 'harness', label: t('trace.progress') },
-                { value: 'tool', label: t('trace.tool') },
-                { value: 'subagent', label: t('trace.subtask') },
-                { value: 'permission', label: t('trace.approval') },
-                { value: 'mcp', label: t('trace.mcpCategory') },
-                { value: 'skill', label: t('trace.skillCategory') },
-                { value: 'artifact', label: t('common.artifacts') },
-                { value: 'process', label: t('trace.process') },
-                { value: 'usage', label: t('trace.usage') },
-                { value: 'plan', label: t('trace.plan') },
-                { value: 'extensions', label: t('trace.extension') },
-              ]}
+              options={TRACE_EVENT_CATEGORIES.map((item) => ({
+                value: item.value,
+                label: t(item.labelKey),
+              }))}
             />
             <Button
               type="button"
@@ -539,90 +526,5 @@ function TraceDetail({
         onCloseOutput={() => setOutputTool(undefined)}
       />
     </section>
-  );
-}
-
-function TraceEvent({
-  event,
-  stopSequence,
-  tool,
-  automaticallyApproved,
-  onOutput,
-}: {
-  event: RunEvent;
-  stopSequence?: number;
-  tool?: ToolCall;
-  automaticallyApproved: boolean;
-  onOutput: (tool: ToolCall) => void;
-}) {
-  const { t } = useUiTranslation('inspector');
-  const [open, setOpen] = useState(false);
-  const name = eventName(event.type);
-  let label = name;
-  if (event.type === 'sdk.api_retry') {
-    if (
-      event.payload.afterStopRequested === true ||
-      (stopSequence !== undefined && event.seq > stopSequence)
-    )
-      label = `${name} · ${t('trace.retryAfterStop')}`;
-    else if (stopSequence !== undefined) label = `${name} · ${t('trace.retryBeforeStop')}`;
-  } else if (tool) label = `${name} · ${toolCallSummary(tool)}`;
-  else if (event.type === 'permission.resolved' && event.payload.decisionSource === 'automatic')
-    label = t('trace.approvedOperation');
-  else if (event.type.startsWith('harness.') && typeof event.payload.summary === 'string')
-    label = `${event.payload.kind === 'stalled' || event.type === 'harness.stalled' ? t('trace.stalled') : t('trace.progress')} · ${event.payload.summary}`;
-  else if (event.type === 'sdk.initialized' && typeof event.payload.model === 'string')
-    label = `${name} · ${event.payload.model}`;
-  else if (event.type === 'skills.discovered' && typeof event.payload.count === 'number')
-    label = `${name} · ${t('trace.skillAvailable', { count: event.payload.count })}`;
-  else if (event.type === 'tool.blocked' && typeof event.payload.tool === 'string')
-    label = `${name} · ${event.payload.tool}`;
-  else if (event.type === 'run.finished' && typeof event.payload.reason === 'string')
-    label = `${name} · ${event.payload.reason}`;
-  else if (event.type === 'run.acceptance_checked' && event.payload.correctionRequested === true)
-    label = t('event.acceptanceCorrection');
-  else if (event.type === 'run.acceptance_checked' && event.payload.phase === 'recheck')
-    label = t('event.acceptanceRecheck');
-  return (
-    <details
-      className="group"
-      data-event-type={event.type}
-      onToggle={(e) => {
-        if (e.target === e.currentTarget) setOpen(e.currentTarget.open);
-      }}
-    >
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-4 py-3 text-xs hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
-        <span className="min-w-0 truncate" title={label}>
-          {label}
-        </span>
-        <time dateTime={event.at} className="shrink-0 text-2xs text-muted-foreground">
-          {formatDate(event.at)}
-        </time>
-      </summary>
-      {open ? (
-        <div className="min-w-0 px-4 pb-4">
-          {tool ? (
-            <ToolDetailBody
-              tool={tool}
-              automaticallyApproved={automaticallyApproved}
-              onOutput={() => onOutput(tool)}
-            />
-          ) : (
-            <pre className={preClass}>
-              {JSON.stringify(
-                {
-                  type: event.type,
-                  sequence: event.seq,
-                  timestamp: event.at,
-                  payload: event.payload,
-                },
-                null,
-                2,
-              )}
-            </pre>
-          )}
-        </div>
-      ) : null}
-    </details>
   );
 }
