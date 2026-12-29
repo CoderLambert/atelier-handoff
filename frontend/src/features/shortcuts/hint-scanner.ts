@@ -1,7 +1,7 @@
 /**
  * @file 提供智能实时 Hint 模式（f / Space f）的 DOM 语义扫描、权重排序与无前缀冲突分配器。
  * @implementation 按设计文档第 9 节实现严格互斥的单/双键池、主工作区/顶栏高权与侧栏/树低权分级、黑盒隔离与前缀过滤，绝不触发全局 getComputedStyle(cursor)。
- * @updated 2026-12-29T07:50:00-08:00
+ * @updated 2026-12-29T09:07:00-08:00
  */
 
 export const SINGLE_KEY_PRIORITY = [
@@ -280,48 +280,88 @@ function isInDisabledFieldset(element: HTMLElement): boolean {
   return true;
 }
 
+export interface AncestorClipNode {
+  readonly rect: HintRect;
+  readonly style: {
+    readonly position?: string;
+    readonly overflow?: string;
+    readonly overflowX?: string;
+    readonly overflowY?: string;
+    readonly transform?: string;
+    readonly filter?: string;
+    readonly perspective?: string;
+    readonly contain?: string;
+  };
+}
+
+export function clipRectWithAncestors(
+  rawRect: HintRect,
+  elementPosition: string,
+  ancestors: readonly AncestorClipNode[],
+  viewportBounds: HintRect,
+  minSizePx = MIN_HINT_SIZE_PX,
+): HintRect | null {
+  const boundsList: HintRect[] = [viewportBounds];
+  let skipUntilContainingBlock = elementPosition === 'fixed';
+  for (const ancestor of ancestors) {
+    const { style } = ancestor;
+    if (skipUntilContainingBlock) {
+      if (isContainingBlockForFixed(style)) {
+        skipUntilContainingBlock = false;
+      } else {
+        continue;
+      }
+    }
+    if (
+      (style.overflow && CLIPPING_OVERFLOW_VALUES.has(style.overflow)) ||
+      (style.overflowX && CLIPPING_OVERFLOW_VALUES.has(style.overflowX)) ||
+      (style.overflowY && CLIPPING_OVERFLOW_VALUES.has(style.overflowY))
+    ) {
+      boundsList.push(ancestor.rect);
+    }
+    // A position: fixed ancestor escapes intermediate overflow ancestors up to its
+    // containing block (usually viewport), so any collapsed parent (e.g. a 0px resizable
+    // panel wrapping an expanded fullscreen tool) must not clip its descendants.
+    if (style.position === 'fixed') {
+      skipUntilContainingBlock = true;
+    }
+  }
+  return clipRectToBounds(rawRect, boundsList, minSizePx);
+}
+
 function clipElementRectToAncestors(
   element: HTMLElement,
   rawRect: DOMRect,
   viewportBounds: HintRect,
 ): HintRect | null {
-  const boundsList: HintRect[] = [viewportBounds];
   const elStyle = window.getComputedStyle(element);
-  let skipUntilContainingBlock = elStyle.position === 'fixed';
+  const ancestors: AncestorClipNode[] = [];
   let parent = element.parentElement;
   while (parent && parent !== document.documentElement && parent !== document.body) {
     const style = window.getComputedStyle(parent);
-    if (skipUntilContainingBlock) {
-      if (isContainingBlockForFixed(style)) {
-        skipUntilContainingBlock = false;
-      } else {
-        parent = parent.parentElement;
-        continue;
-      }
-    }
-    if (
+    const clips =
       CLIPPING_OVERFLOW_VALUES.has(style.overflow) ||
       CLIPPING_OVERFLOW_VALUES.has(style.overflowX) ||
-      CLIPPING_OVERFLOW_VALUES.has(style.overflowY)
-    ) {
-      const pRect = parent.getBoundingClientRect();
-      boundsList.push({
-        top: pRect.top,
-        left: pRect.left,
-        width: pRect.width,
-        height: pRect.height,
-      });
-    }
+      CLIPPING_OVERFLOW_VALUES.has(style.overflowY);
+    const pRect = clips ? parent.getBoundingClientRect() : null;
+    ancestors.push({
+      rect: pRect
+        ? { top: pRect.top, left: pRect.left, width: pRect.width, height: pRect.height }
+        : { top: 0, left: 0, width: 0, height: 0 },
+      style,
+    });
     parent = parent.parentElement;
   }
-  return clipRectToBounds(
+  return clipRectWithAncestors(
     {
       top: rawRect.top,
       left: rawRect.left,
       width: rawRect.width,
       height: rawRect.height,
     },
-    boundsList,
+    elStyle.position,
+    ancestors,
+    viewportBounds,
   );
 }
 
