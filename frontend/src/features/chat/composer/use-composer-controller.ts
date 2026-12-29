@@ -59,7 +59,7 @@ export function useComposerController(props: ComposerProps) {
   const commandLauncher = useRef<HTMLButtonElement>(null);
   const commandMenuId = useId();
   const [commandMenuOpen, setCommandMenuOpen] = useState(false);
-  const closeCommandMenu = useCallback(() => setCommandMenuOpen(false), []);
+  const closeCommandMenu = useCallback(() => setCommandMenuOpen(false), [setCommandMenuOpen]);
   const sendLock = useRef(false);
   const [contextOpen, setContextOpen] = useState(false);
   const [error, setError] = useState<ComposerError>();

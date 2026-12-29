@@ -167,6 +167,7 @@ export function SplitLeafPane({
     };
   }, [activePath, editorTabs, isLoaded, projectId, sdk]);
 
+  const activeBufferMtimeMs = activeBuffer?.mtimeMs;
   const handleSave = useCallback(
     async (nextContent: string) => {
       if (!activePath || isReadOnly || saving) return;
@@ -184,9 +185,7 @@ export function SplitLeafPane({
           {
             path: activePath,
             content: nextContent,
-            ...(activeBuffer?.mtimeMs !== undefined
-              ? { expectedMtimeMs: activeBuffer.mtimeMs }
-              : {}),
+            ...(activeBufferMtimeMs !== undefined ? { expectedMtimeMs: activeBufferMtimeMs } : {}),
           },
           { projectId },
         );
@@ -207,7 +206,7 @@ export function SplitLeafPane({
         setSaving(false);
       }
     },
-    [activeBuffer?.mtimeMs, activePath, editorTabs, isReadOnly, onSaveTab, projectId, saving, sdk],
+    [activeBufferMtimeMs, activePath, editorTabs, isReadOnly, onSaveTab, projectId, saving, sdk],
   );
 
   const handleFocusPane = useCallback(() => {

@@ -52,10 +52,11 @@ export function GitCommitDetailPane({
   const format = useMemo(() => new Intl.NumberFormat(locale), [locale]);
 
   // 解析并缓存当前提交的所有文件改动
+  const patchText = patch.data?.text;
   const files: PatchFile[] = useMemo(() => {
-    if (!patch.data?.text) return [];
-    return describeGitPatch(patch.data.text, undefined);
-  }, [patch.data?.text]);
+    if (!patchText) return [];
+    return describeGitPatch(patchText, undefined);
+  }, [patchText]);
 
   // 当切换提交时，重置选中文件并按策略默认折叠大文件、超大原始补丁及靠后文件以杜绝卡顿
   useEffect(() => {

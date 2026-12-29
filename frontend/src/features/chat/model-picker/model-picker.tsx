@@ -112,18 +112,15 @@ export function ModelPicker({
   const selectedEffort =
     fixedEffort === undefined ? effort : reasoningEfforts.find((level) => level === fixedEffort);
 
-  const supportedEfforts = useMemo(() => {
-    const base = reasoningEfforts.filter(
-      (level) => !currentRoute?.supportedEfforts || currentRoute.supportedEfforts.includes(level),
-    );
-    if (currentCaps.thinkingControl === 'always-on') {
-      return base.filter((level) => level !== 'off');
-    }
-    if (currentCaps.thinkingControl === 'unsupported') {
-      return [];
-    }
-    return base;
-  }, [currentRoute?.supportedEfforts, currentCaps.thinkingControl]);
+  const baseEfforts = reasoningEfforts.filter(
+    (level) => !currentRoute?.supportedEfforts || currentRoute.supportedEfforts.includes(level),
+  );
+  const supportedEfforts =
+    currentCaps.thinkingControl === 'always-on'
+      ? baseEfforts.filter((level) => level !== 'off')
+      : currentCaps.thinkingControl === 'unsupported'
+        ? []
+        : baseEfforts;
 
   const effortDisabled = disabled || fixedEffort !== undefined || supportedEfforts.length === 0;
   const unsupportedEffort =

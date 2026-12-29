@@ -67,9 +67,10 @@ export function AstRuleBuilderTab({
     () => splitExamples(draft.validExamplesText).length,
     [draft.validExamplesText],
   );
+  const previewTestOutput = previewResult?.testOutput;
   const testOutputLines = useMemo(
-    () => (previewResult?.testOutput ? previewResult.testOutput.split('\n') : []),
-    [previewResult?.testOutput],
+    () => (previewTestOutput ? previewTestOutput.split('\n') : []),
+    [previewTestOutput],
   );
   const exampleResults = previewResult?.exampleResults ?? [];
 
