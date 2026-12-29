@@ -53,15 +53,17 @@ function FileDiff({
   treeId,
   path,
   layer,
+  previousPath,
   split,
 }: {
   projectId: string;
   treeId: string;
   path: string;
   layer: GitDiffLayer;
+  previousPath?: string;
   split: boolean;
 }) {
-  const patch = useGitFileDiff(projectId, treeId, { path, layer });
+  const patch = useGitFileDiff(projectId, treeId, { path, layer, previousPath });
   return (
     <DiffContent
       path={path}
@@ -182,6 +184,7 @@ export function GitFileDetailPane({
                     treeId={treeId}
                     path={current.path}
                     layer={layer}
+                    previousPath={activeFile?.previousPath}
                     split={split}
                   />
                 </section>
@@ -192,6 +195,7 @@ export function GitFileDetailPane({
               key={current.layer + ':' + current.path}
               projectId={projectId}
               treeId={treeId}
+              previousPath={activeFile?.previousPath}
               split={split}
               {...current}
             />

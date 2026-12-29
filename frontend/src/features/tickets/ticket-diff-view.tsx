@@ -1,7 +1,7 @@
 /**
  * @file 渲染项目工单工作区的实时文件变更列表与统一差异视图。
  * @implementation 复用现有 useGitFiles 与 useGitFileDiff 查询工单对应 Worktree（或主目录）的真实改动。
- * @updated 2026-12-07T08:02:00-06:00
+ * @updated 2026-12-28T23:46:00-08:00
  */
 import { useEffect, useMemo, useState } from 'react';
 import type { GitDiffLayer, GitFile } from '@shared/git/git-workbench';
@@ -40,7 +40,13 @@ export function TicketDiffView({ projectId, treeId }: TicketDiffViewProps) {
   const diffQuery = useGitFileDiff(
     projectId,
     treeId,
-    activeFile ? { path: activeFile.path, layer: defaultLayer(activeFile) } : undefined,
+    activeFile
+      ? {
+          path: activeFile.path,
+          layer: defaultLayer(activeFile),
+          previousPath: activeFile.previousPath,
+        }
+      : undefined,
   );
 
   if (filesQuery.isPending) {
