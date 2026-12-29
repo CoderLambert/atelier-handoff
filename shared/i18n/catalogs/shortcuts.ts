@@ -1,7 +1,7 @@
 /**
  * @file 提供工作台快捷导航、会话切换与配置的双语文案。
  * @implementation 覆盖按键提示、统一快捷入口、录制、冲突、保存反馈及键盘可访问名称。
- * @updated 2026-12-29T05:55:00-08:00
+ * @updated 2026-12-29T08:42:00-06:00
  */
 export const shortcuts = {
   settingsTitle: ['快捷操作', 'Shortcuts'],
@@ -71,7 +71,6 @@ export const shortcuts = {
   whichKeyFocusComposer: ['聚焦输入框', 'Focus composer'],
   whichKeyNewSession: ['新建会话', 'New conversation'],
   whichKeyGlobalSearch: ['全局搜索', 'Global search'],
-  whichKeySettings: ['工作台设置', 'Settings'],
   whichKeyBack: ['返回上级', 'Back'],
   whichKeyEmptyGroup: ['当前无可用操作', 'No available actions'],
   whichKeyLiveRoot: [
@@ -81,6 +80,14 @@ export const shortcuts = {
   whichKeyLiveGo: [
     '导航栏快速跳转已打开，按提示键直达，Esc 取消',
     'Rail quick jump open. Press a shown key to jump, or Esc to cancel.',
+  ],
+  whichKeyLiveWindow: [
+    '面板与布局引导已打开，按提示键执行，Backspace 返回，Esc 取消',
+    'Window and layout menu open. Press a key, Backspace to go back, or Esc to cancel.',
+  ],
+  whichKeyLiveSession: [
+    '会话与检索引导已打开，按提示键执行，Backspace 返回，Esc 取消',
+    'Session and search menu open. Press a key, Backspace to go back, or Esc to cancel.',
   ],
   enabled: ['启用快捷操作', 'Enable shortcuts'],
   enabledDescription: [
