@@ -1,16 +1,17 @@
 /**
  * @file 调用系统 Git 并识别已授权的仓库和检出目录。
- * @implementation 使用参数数组与受限环境。提交时按需读取本机 Git 身份和签名偏好，限制外部程序和访网。
- * @updated 2026-12-05T15:55:00+08:00
+ * @implementation 使用参数数组与受限环境。提交时按需读取本机 Git 身份和签名偏好，限制外部程序和访网；高频只读入口复用带 stat 与 include 防线的短时缓存。
+ * @updated 2026-12-28T23:25:00-08:00
  */
 import { execFile } from 'node:child_process';
 import { lstat, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join, normalize } from 'node:path';
+import { join } from 'node:path';
 import { gitOid, type GitStartPoint } from '#shared/git/git-workbench.js';
 import { AppError } from '#shared/errors.js';
 import { resolveProjectPath } from '#server/infra/attachments/files.js';
 import { gitNullDevice, pathsEqual } from '#server/infra/platform/path.js';
+import { lookupGitOpenCache, probeGitDirectories, storeGitOpenCache } from './git-open-cache.js';
 
 const config = [
   // 受限环境屏蔽了系统/全局 Git 配置，拷贝自其他机器的仓库会因属主 SID 不匹配报 dubious ownership，在此显式信任。
@@ -49,6 +50,11 @@ interface GitOptions {
   indexFile?: string;
   userCommitConfig?: boolean;
 }
+
+export interface GitOpenOptions {
+  readonly bypassCache?: boolean;
+}
+
 function processCode(error: unknown) {
   if (typeof error === 'object' && error !== null && 'code' in error) return error.code;
 }
@@ -151,8 +157,14 @@ export class LocalGit {
     private readonly filters: readonly string[],
   ) {}
 
-  static async open(root: string, signal?: AbortSignal) {
+  static async open(root: string, signal?: AbortSignal, options?: GitOpenOptions) {
     await resolveProjectPath(root, '', { directory: true });
+    if (!options?.bypassCache) {
+      const cached = await lookupGitOpenCache(root, () => filterOverrides(root, signal));
+      if (cached) {
+        return new LocalGit(root, cached.common, cached.admin, cached.repositoryId, cached.filters);
+      }
+    }
     const metadata = await lstat(join(root, '.git')).catch(() => undefined);
     if (!metadata || (!metadata.isDirectory() && !metadata.isFile()))
       throw gitError('NOT_REPOSITORY', '此项目目录不是 Git 检出根目录。', 404);
@@ -161,13 +173,17 @@ export class LocalGit {
         /\r?\n$/u,
         '',
       );
-    const top = normalize(await probe('--show-toplevel'));
-    if (!pathsEqual(root, top))
+    const probed = await probeGitDirectories(root, probe);
+    if (!pathsEqual(root, probed.top))
       throw gitError('NOT_REPOSITORY', '此项目目录不是 Git 检出根目录。', 404);
-    const common = await realpath(await probe('--path-format=absolute', '--git-common-dir'));
-    const admin = await realpath(await probe('--absolute-git-dir'));
+    const [common, admin, filters] = await Promise.all([
+      realpath(probed.common),
+      realpath(probed.admin),
+      filterOverrides(root, signal),
+    ]);
     const repositoryId = common + '\0' + (await fileIdentity(common));
-    return new LocalGit(root, common, admin, repositoryId, await filterOverrides(root, signal));
+    await storeGitOpenCache(root, { common, admin, repositoryId, filters });
+    return new LocalGit(root, common, admin, repositoryId, filters);
   }
 
   run(args: readonly string[], options: GitOptions = {}) {

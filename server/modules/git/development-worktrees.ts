@@ -21,7 +21,7 @@ import { AppError, now } from '#shared/errors.js';
 import { fingerprint } from '#server/infra/attachments/files.js';
 import type { RunScope } from '#shared/run/scope.js';
 import type { Store } from '#server/store.js';
-import { fileIdentity, gitError, LocalGit } from './git-cli.js';
+import { fileIdentity, gitError, LocalGit, type GitOpenOptions } from './git-cli.js';
 import { readGitStatus } from './git-reader.js';
 import {
   resolveWorkspaceTarget,
@@ -274,9 +274,9 @@ export class DevelopmentWorktrees {
   overview(project: Project, git: LocalGit, signal?: AbortSignal): Promise<GitOverview> {
     return readManagedGitOverview(this.lifecycleContext(), project, git, signal);
   }
-  async checkout(project: Project, id: string, signal?: AbortSignal) {
+  async checkout(project: Project, id: string, signal?: AbortSignal, openOptions?: GitOpenOptions) {
     if (id === project.id)
-      return { git: await LocalGit.open(project.path, signal), rebuildable: [] };
+      return { git: await LocalGit.open(project.path, signal, openOptions), rebuildable: [] };
     const row = this.records.byId(id);
     if (row?.projectId !== project.id || row.mode !== 'linked')
       throw gitError('WORKTREE_MISSING', '所选工作树不属于此项目。', 404);
@@ -285,12 +285,12 @@ export class DevelopmentWorktrees {
     if (!row.directoryIdentity || !(await pathExists(path)))
       throw gitError('WORKTREE_MISSING', '此工作树当前不可用。', 404);
     return {
-      git: (await checkWorktreeCheckout(row, path, signal)).git,
+      git: (await checkWorktreeCheckout(row, path, signal, openOptions)).git,
       rebuildable: row.rebuildable,
     };
   }
   async writeCheckout<T>(project: Project, id: string, write: GitWrite<T>, owner?: string) {
-    const { git } = await this.checkout(project, id);
+    const { git } = await this.checkout(project, id, undefined, { bypassCache: true });
     const run = async () => {
       if (this.dependencies.inUse(git.root))
         throw gitError('DIRECTORY_BUSY', '此工作目录有活动运行、审批或待处理消息。');
@@ -406,6 +406,8 @@ export class DevelopmentWorktrees {
     const { git, entry, identity, admin } = await checkWorktreeCheckout(
       row,
       this.path(project, row),
+      undefined,
+      { bypassCache: true },
     );
     if (entry.head !== operation.oid || (await readGitStatus(git, undefined, false)).files.length)
       throw gitError('WORKTREE_CHANGED', '新检出与预览基线不一致。');
@@ -432,7 +434,7 @@ export class DevelopmentWorktrees {
       prepareTarget: async () => {
         if (sideChatId) sideChatForWorktree(this.store, project, sideChatId, input.mode);
         return {
-          git: await LocalGit.open(project.path),
+          git: await LocalGit.open(project.path, undefined, { bypassCache: true }),
           path: previewWorktreePath(this.managed, project, input),
         };
       },

@@ -67,13 +67,10 @@ export function createPluginHostGitAdapter(options: {
         }
         throw error;
       }
-      const [status, branch] = await Promise.all([
-        readGitStatus(git),
-        git.text(['branch', '--show-current'], { allowExit: [1] }).then((v) => v.trim()),
-      ]);
+      const status = await readGitStatus(git, undefined, true, true);
       return {
         isRepository: true,
-        branch,
+        branch: status.branch ?? '',
         files: status.files.map((file) => ({
           path: file.path,
           indexStatus: file.index,

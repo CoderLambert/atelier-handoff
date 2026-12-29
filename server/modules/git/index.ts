@@ -66,3 +66,9 @@ export { WorktreeLeaseManager, type ActiveWorktreeLease } from './worktree/lease
 export { parseGitBlamePorcelain, readGitLineBlame, type GitLineBlame } from './git-blame.js';
 export { createPluginHostGitAdapter } from './plugin-host/git-adapter.js';
 export { watchGitChanges, type GitChangesWatchHandlers } from './git-changes-watcher.js';
+export {
+  parseRawNumstatZ,
+  readCommitDetailSummary,
+  readCommitFileDiff,
+  type ParsedCommitFileRecord,
+} from './git-commit-summary.js';

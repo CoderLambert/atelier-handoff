@@ -24,7 +24,9 @@ import {
   gitError,
   LocalGit,
   readGitFileContent,
+  readCommitDetailSummary,
   readCommitDiff,
+  readCommitFileDiff,
   readFileDiff,
   readGitHistory,
   readGitStatus,
@@ -155,6 +157,17 @@ export function readProjectGit(
       const author = url.searchParams.get('author')?.trim() || undefined;
       const since = url.searchParams.get('since')?.trim() || undefined;
       return json(res, await readGitHistory(git, oid, offset, { query, author, since }, signal));
+    }
+    if (parts.length === 7 && section === 'commits' && action === 'summary') {
+      const oid = gitOid.parse(id);
+      return json(res, await readCommitDetailSummary(git, oid, signal));
+    }
+    if (parts.length === 8 && section === 'commits' && action === 'files' && parts[7] === 'diff') {
+      const oid = gitOid.parse(id);
+      const filePath = gitPath.parse(url.searchParams.get('path'));
+      const rawPrev = url.searchParams.get('previousPath');
+      const previousPath = rawPrev ? gitPath.parse(rawPrev) : undefined;
+      return json(res, await readCommitFileDiff(git, oid, filePath, previousPath, signal));
     }
     if (parts.length === 7 && section === 'commits' && action === 'file-content') {
       const oid = gitOid.parse(id);

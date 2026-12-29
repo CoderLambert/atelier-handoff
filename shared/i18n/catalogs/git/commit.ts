@@ -171,6 +171,10 @@ export const gitCommit = {
   'diff.source.head': ['工作树 HEAD', 'Worktree HEAD'],
   'diff.source.worktree': ['工作区', 'Working tree'],
   'diff.collapseAll': ['全部折叠', 'Collapse all'],
+  'diff.expandAllLargeNotice': [
+    '已展开 {{count}} 个文件，差异内容将随滚动按需加载',
+    'Expanded {{count}} files; diffs will load lazily as you scroll',
+  ],
   'diff.filesCount': ['共 {{count}} 个文件变动', '{{count}} files changed'],
   'diff.closeDetail': ['关闭详情', 'Close detail'],
   'diff.copyHash': ['复制 Hash', 'Copy hash'],

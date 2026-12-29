@@ -212,7 +212,12 @@ export function applyMergedBranchFlags(
   }
 }
 
-export async function readGitStatus(git: LocalGit, signal?: AbortSignal, showIgnored = true) {
+export async function readGitStatus(
+  git: LocalGit,
+  signal?: AbortSignal,
+  showIgnored = true,
+  includeBranch = false,
+) {
   const records = (
     await git.text(
       [
@@ -222,15 +227,24 @@ export async function readGitStatus(git: LocalGit, signal?: AbortSignal, showIgn
         '--untracked-files=all',
         '--ignore-submodules=none',
         ...(showIgnored ? ['--ignored=matching'] : []),
+        ...(includeBranch ? ['--branch', '--no-ahead-behind'] : []),
       ],
       { signal },
     )
   ).split('\0');
   const ignored: string[] = [];
   const files: GitFile[] = [];
+  let branch = '';
   for (let i = 0; i < records.length; i++) {
     const record = records[i];
     if (!record) continue;
+    if (includeBranch && record.startsWith('# ')) {
+      if (record.startsWith('# branch.head ')) {
+        const rawHead = record.slice('# branch.head '.length);
+        branch = rawHead === '(detached)' ? '' : rawHead;
+      }
+      continue;
+    }
     if (record.startsWith('! ')) {
       ignored.push(gitPath.parse(record.slice(2).replace(/\/$/u, '')));
       continue;
@@ -257,7 +271,7 @@ export async function readGitStatus(git: LocalGit, signal?: AbortSignal, showIgn
       ...(previousPath ? { previousPath } : {}),
     });
   }
-  return { files, ignored, rebuildable: [] as string[] };
+  return { files, ignored, rebuildable: [] as string[], ...(includeBranch ? { branch } : {}) };
 }
 
 export function diffLayer(file: GitFile, layer: GitDiffLayer) {

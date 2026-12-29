@@ -1,9 +1,9 @@
 /**
  * @file 展示选中提交的差异详情与文件操作。
- * @implementation 支持文件过滤与折叠、行内或左右对比、完整内容预览和本机定位，并确保超大或原始补丁卡片可正确折叠。
- * @updated 2026-12-28T16:47:00-08:00
+ * @implementation 先拉取轻量提交文件摘要，采用同步派生折叠状态按需懒加载单文件 Diff，支持文件筛选、全部展开/折叠与行内/分栏对比。
+ * @updated 2026-12-28T23:56:00-08:00
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Check, ChevronsDown, ChevronsUp, Copy, X } from 'lucide-react';
 import { Button } from '@components/ui/button';
 import {
@@ -15,13 +15,18 @@ import {
   SelectValue,
 } from '@components/ui/select';
 import { useUiTranslation } from '@/i18n';
-import { useGitCommitDiff } from '@/use-query/git/use-git-commit-diff';
+import { useGitCommitFiles } from '@/use-query/git/use-git-commit-files';
 import type { GitCommit } from '@shared/git/git-workbench';
-import { describeGitPatch, type PatchFile } from '../diff-model';
-import { GitDiffLayoutButton, PatchFileCard } from '../diff';
-import { GitFileActions } from '../files/actions';
+import { GitDiffLayoutButton } from '../diff';
 import type { GitOpenFile } from '../open-file';
-import { getAllCollapsedKeys, getInitialCollapsedKeys, patchFileKey } from './commit-diff-collapse';
+import {
+  commitFileKey,
+  getAllCollapsedSummaryKeys,
+  getInitialCollapsedSummaryKeys,
+} from './commit-diff-collapse';
+import { CommitFileCard } from './commit-file-card';
+
+const LARGE_EXPAND_ALL_NOTICE_THRESHOLD = 30;
 
 export interface GitCommitDetailPaneProps {
   projectId: string;
@@ -43,39 +48,35 @@ export function GitCommitDetailPane({
   showToast,
 }: GitCommitDetailPaneProps) {
   const { t, locale } = useUiTranslation('git');
-  const patch = useGitCommitDiff(projectId, commitOid);
-  const [selectedPath, setSelectedPath] = useState<string | null>(null);
-  const [collapsedPaths, setCollapsedPaths] = useState<Set<string>>(new Set());
+  const summaryQuery = useGitCommitFiles(projectId, commitOid);
+  const [selectedState, setSelectedState] = useState<{ oid: string; path: string | null }>({
+    oid: commitOid,
+    path: null,
+  });
+  const [collapseOverride, setCollapseOverride] = useState<{
+    oid: string;
+    map: Map<string, boolean>;
+  }>({ oid: commitOid, map: new Map() });
   const [copied, setCopied] = useState(false);
   const [split, setSplit] = useState(false);
 
   const format = useMemo(() => new Intl.NumberFormat(locale), [locale]);
+  const selectedPath = selectedState.oid === commitOid ? selectedState.path : null;
+  const activeOverrides = collapseOverride.oid === commitOid ? collapseOverride.map : null;
 
-  // 解析并缓存当前提交的所有文件改动
-  const patchText = patch.data?.text;
-  const files: PatchFile[] = useMemo(() => {
-    if (!patchText) return [];
-    return describeGitPatch(patchText, undefined);
-  }, [patchText]);
+  const files = useMemo(() => summaryQuery.data?.files ?? [], [summaryQuery.data]);
+  const totalAdded = summaryQuery.data?.totalAdded ?? 0;
+  const totalRemoved = summaryQuery.data?.totalRemoved ?? 0;
 
-  // 当切换提交时，重置选中文件并按策略默认折叠大文件、超大原始补丁及靠后文件以杜绝卡顿
-  useEffect(() => {
-    setSelectedPath(null);
-    setCollapsedPaths(getInitialCollapsedKeys(files));
-  }, [commitOid, files]);
+  const defaultCollapsed = useMemo(() => getInitialCollapsedSummaryKeys(files), [files]);
 
-  // 统计总增删行数
-  const { totalAdded, totalRemoved } = useMemo(() => {
-    let added = 0;
-    let removed = 0;
-    for (const f of files) {
-      if (f.kind === 'text') {
-        added += f.added;
-        removed += f.removed;
-      }
-    }
-    return { totalAdded: added, totalRemoved: removed };
-  }, [files]);
+  const isKeyCollapsed = useCallback(
+    (key: string) => {
+      if (activeOverrides?.has(key)) return Boolean(activeOverrides.get(key));
+      return defaultCollapsed.has(key);
+    },
+    [activeOverrides, defaultCollapsed],
+  );
 
   const handleCopyHash = useCallback(() => {
     void navigator.clipboard.writeText(commitOid).then(() => {
@@ -85,44 +86,57 @@ export function GitCommitDetailPane({
     });
   }, [commitOid, showToast, t]);
 
-  const toggleCollapse = useCallback((key: string) => {
-    setCollapsedPaths((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) {
-        next.delete(key);
-      } else {
-        next.add(key);
-      }
-      return next;
-    });
-  }, []);
+  const toggleCollapse = useCallback(
+    (key: string) => {
+      setCollapseOverride((prev) => {
+        const nextMap = prev.oid === commitOid ? new Map(prev.map) : new Map<string, boolean>();
+        const currentlyCollapsed = nextMap.has(key)
+          ? Boolean(nextMap.get(key))
+          : defaultCollapsed.has(key);
+        nextMap.set(key, !currentlyCollapsed);
+        return { oid: commitOid, map: nextMap };
+      });
+    },
+    [commitOid, defaultCollapsed],
+  );
 
   const handleExpandAll = useCallback(() => {
-    setCollapsedPaths(new Set());
-  }, []);
+    const nextMap = new Map<string, boolean>();
+    files.forEach((file, index) => {
+      nextMap.set(commitFileKey(file, index), false);
+    });
+    setCollapseOverride({ oid: commitOid, map: nextMap });
+    if (files.length > LARGE_EXPAND_ALL_NOTICE_THRESHOLD) {
+      showToast?.(t('diff.expandAllLargeNotice', { count: files.length }), 'success');
+    }
+  }, [commitOid, files, showToast, t]);
 
   const handleCollapseAll = useCallback(() => {
-    setCollapsedPaths(getAllCollapsedKeys(files));
-  }, [files]);
+    const nextMap = new Map<string, boolean>();
+    for (const key of getAllCollapsedSummaryKeys(files)) {
+      nextMap.set(key, true);
+    }
+    setCollapseOverride({ oid: commitOid, map: nextMap });
+  }, [commitOid, files]);
 
-  // 过滤后的显示文件列表（保留原始索引以确保折叠键稳定一致）
   const displayedFiles = useMemo(() => {
-    const indexed = files.map((file, index) => ({ file, key: patchFileKey(file, index) }));
+    const indexed = files.map((file, index) => ({ file, key: commitFileKey(file, index) }));
     if (!selectedPath) return indexed;
     const matched = indexed.filter(({ file }) => file.path === selectedPath);
     return matched.length > 0 ? matched : indexed;
   }, [files, selectedPath]);
 
   const hasExpandedFiles = useMemo(
-    () => files.some((file, index) => !collapsedPaths.has(patchFileKey(file, index))),
-    [files, collapsedPaths],
+    () => files.some((file, index) => !isKeyCollapsed(commitFileKey(file, index))),
+    [files, isKeyCollapsed],
   );
 
-  const uniquePaths = useMemo(
-    () =>
-      Array.from(new Set(files.map((file) => file.path).filter((p): p is string => Boolean(p)))),
-    [files],
+  const hasCollapsedFiles = useMemo(
+    () => files.some((file, index) => isKeyCollapsed(commitFileKey(file, index))),
+    [files, isKeyCollapsed],
   );
+
+  const uniquePaths = useMemo(() => Array.from(new Set(files.map((file) => file.path))), [files]);
 
   return (
     <div className="flex flex-col h-full min-h-0 bg-card overflow-hidden">
@@ -183,7 +197,9 @@ export function GitCommitDetailPane({
           {files.length > 1 && (
             <Select
               value={selectedPath ? 'file:' + selectedPath : 'all'}
-              onValueChange={(value) => setSelectedPath(value === 'all' ? null : value.slice(5))}
+              onValueChange={(value) =>
+                setSelectedState({ oid: commitOid, path: value === 'all' ? null : value.slice(5) })
+              }
             >
               <SelectTrigger
                 size="sm"
@@ -207,7 +223,7 @@ export function GitCommitDetailPane({
             </Select>
           )}
           <div className="git-file-actions ms-auto">
-            {displayedFiles.some(({ file }) => file.kind === 'text') && (
+            {displayedFiles.some(({ file }) => !file.binary) && (
               <GitDiffLayoutButton split={split} onToggle={() => setSplit(!split)} />
             )}
             {selectedPath === null && files.length > 1 && (
@@ -218,7 +234,7 @@ export function GitCommitDetailPane({
                   size="icon-xs"
                   aria-label={t('diff.expandAll')}
                   title={t('diff.expandAll')}
-                  disabled={collapsedPaths.size === 0}
+                  disabled={!hasCollapsedFiles}
                   onClick={handleExpandAll}
                 >
                   <ChevronsDown aria-hidden="true" />
@@ -241,63 +257,49 @@ export function GitCommitDetailPane({
       )}
 
       {/* 3. 差异内容滚动渲染区 */}
-      {patch.isLoading ? (
+      {summaryQuery.isLoading ? (
         <div className="flex-1 min-h-0 p-8 text-center text-xs text-muted-foreground animate-pulse">
           {t('board.loading')}
         </div>
-      ) : patch.error ? (
+      ) : summaryQuery.error ? (
         <div className="flex-1 min-h-0 p-6 text-center text-xs text-destructive">
-          <p>{patch.error instanceof Error ? patch.error.message : String(patch.error)}</p>
+          <p>
+            {summaryQuery.error instanceof Error
+              ? summaryQuery.error.message
+              : String(summaryQuery.error)}
+          </p>
           <Button
             type="button"
             variant="outline"
             size="sm"
             className="mt-3"
-            onClick={() => void patch.refetch()}
+            onClick={() => void summaryQuery.refetch()}
           >
             {t('board.retry')}
           </Button>
         </div>
       ) : displayedFiles.length === 0 ? (
         <div className="flex-1 min-h-0 p-8 text-center text-xs text-muted-foreground">
-          {t(patch.data?.binary ? 'diff.binary' : 'diff.empty')}
+          {t('diff.empty')}
         </div>
       ) : (
         <div className="git-diff-code" role="region" aria-label={t('diff.preview')} tabIndex={0}>
           {displayedFiles.map(({ file, key }) => {
-            const isCollapsed = selectedPath === null && collapsedPaths.has(key);
             const isSingle = displayedFiles.length === 1;
-            const lineCount = file.kind === 'text' ? file.added + file.removed : 0;
-            // 超大文件跳过沉重的 Shiki 逐行分词高亮，采用快速纯文本对比渲染
-            const shouldHighlight = lineCount <= 350;
-
+            const isCollapsed = selectedPath === null && !isSingle && isKeyCollapsed(key);
             return (
-              <PatchFileCard
-                key={key}
-                file={file}
-                filename={file.path}
-                highlight={shouldHighlight}
+              <CommitFileCard
+                key={`${commitOid}:${key}`}
+                projectId={projectId}
+                worktreeId={worktreeId}
+                commitOid={commitOid}
+                summary={file}
                 split={split}
-                actions={
-                  file.path && (
-                    <GitFileActions
-                      projectId={projectId}
-                      worktreeId={worktreeId}
-                      target={{
-                        kind: 'history',
-                        commitOid,
-                        path: file.path,
-                        source: file.deleted ? 'parent' : 'commit',
-                      }}
-                      revealPath={file.deleted ? undefined : file.path}
-                      onRevealFailed={showToast}
-                      onOpenFile={onOpenFile}
-                    />
-                  )
-                }
                 collapsible={!isSingle}
                 isCollapsed={isCollapsed}
                 onToggleCollapse={() => toggleCollapse(key)}
+                onOpenFile={onOpenFile}
+                showToast={showToast}
               />
             );
           })}
