@@ -1,7 +1,7 @@
 /**
  * @file 定义定时任务界面的中英文词条目录。
  * @implementation 覆盖导航入口、AI/脚本双 Tab 分类、任务列表、规则表单、脚本编辑器与 AI 生成、回调联动、执行记录与状态标签。
- * @updated 2026-12-13T23:31:00-08:00
+ * @updated 2026-12-29T04:05:00-08:00
  */
 export const schedules = {
   title: ['自动化任务', 'Scheduled tasks'],
@@ -208,6 +208,9 @@ export const schedules = {
   'history.tabScript': ['本次执行脚本', 'Executed script'],
   'history.tabPrompt': ['本次任务提示词', 'Task prompt'],
   'history.copyFullLog': ['复制完整日志', 'Copy full log'],
+  'history.runningLive': ['正在执行', 'Running'],
+  'history.scrollToBottom': ['回到底部', 'Jump to bottom'],
+  'history.liveWaitingOutput': ['已启动，等待脚本输出…', 'Started, waiting for output…'],
   'meta.cadenceLabel': ['调度节奏', 'Cadence'],
   'meta.nextRunLabel': ['下次运行', 'Next run'],
   'meta.lastResultLabel': ['最近结果', 'Last result'],

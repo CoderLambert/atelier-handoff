@@ -142,6 +142,7 @@ export const workbench = {
   'quickActions.scheduleRunning': ['正在执行：{{title}}…', 'Running: {{title}}…'],
   'quickActions.scheduleCompleted': ['已完成：{{title}}{{meta}}', 'Completed: {{title}}{{meta}}'],
   'quickActions.scheduleFailedDetail': ['执行失败：{{title}}{{meta}}', 'Failed: {{title}}{{meta}}'],
+  'quickActions.viewScheduleLogs': ['查看日志', 'View logs'],
   'quickActions.dismissFeedback': ['关闭提示', 'Dismiss notification'],
   'quickActions.scheduleTriggered': ['已触发：{{title}}', 'Triggered: {{title}}'],
   'quickActions.scheduleFailed': [

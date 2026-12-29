@@ -440,6 +440,17 @@ export function QuickActionLauncher({
             <AlertCircle className="size-4 shrink-0 text-destructive" aria-hidden="true" />
           )}
           <span className="min-w-0 flex-1 break-words">{feedback.text}</span>
+          {feedback.action ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              className="shrink-0 text-primary hover:text-primary"
+              onClick={feedback.action.onClick}
+            >
+              {feedback.action.label}
+            </Button>
+          ) : null}
           <Button
             type="button"
             variant="ghost"

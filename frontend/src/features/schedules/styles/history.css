@@ -1,7 +1,7 @@
 /**
  * @file 定时任务可折叠运行历史时间线与筛选条样式。
  * @implementation 从 history-and-runs.css 按单一职责拆分，保持原有级联顺序。
- * @updated 2026-12-26T18:35:00-08:00
+ * @updated 2026-12-29T04:05:00-08:00
  */
 /* Collapsible run history timeline */
 .schedules-history-wrap {
@@ -164,6 +164,7 @@
 
 .schedules-run-duration {
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-variant-numeric: tabular-nums;
   font-size: var(--text-xs);
   color: var(--ui-muted-foreground);
 }
@@ -242,4 +243,36 @@
 .schedules-checkbox-row input[type='checkbox']:focus-visible {
   outline: 1.5px solid color-mix(in srgb, var(--ui-ring) 55%, transparent);
   outline-offset: 2px;
+}
+
+.schedules-run-status-live {
+  background: color-mix(in srgb, var(--ui-primary) 16%, transparent);
+  color: var(--ui-primary);
+}
+
+.schedules-run-spinner {
+  animation: schedules-spin 1s linear infinite;
+}
+
+.schedules-run-summary-live {
+  color: var(--ui-foreground);
+}
+
+.schedules-run-pill-live {
+  background: color-mix(in srgb, var(--ui-primary) 14%, transparent);
+  color: var(--ui-primary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+@keyframes schedules-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .schedules-run-spinner {
+    animation: none;
+  }
 }

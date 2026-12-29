@@ -1,9 +1,9 @@
 /**
  * @file 提供工作台自动化定时任务的全局管理页面。
  * @implementation 采用 AI/脚本双 Tab 分类、左侧健康度双行紧凑卡片（含悬停快跑）、右侧四格核心状态摘要条与可折叠运行时间线。
- * @updated 2026-12-26T12:20:00-06:00
+ * @updated 2026-12-29T04:05:00-08:00
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowUpRight,
   Bot,
@@ -43,6 +43,7 @@ import { useUpdateSchedule } from '@/use-query/schedules/use-update-schedule';
 import { useBootstrap } from '@/use-query/workspace/use-bootstrap';
 import { ScheduleForm } from './form';
 import { ScheduleHistory } from './history';
+import { consumeScheduleHistoryFocus, useScheduleHistoryFocus } from './live-output-store';
 import { ScheduleTriggerSection } from './trigger-section';
 import { ScriptScheduleForm } from './script-form';
 import { statusBadgeVariant } from './schedule-helpers';
@@ -84,6 +85,18 @@ export default function SchedulesPage({
     [allTasks],
   );
   const tasks = activeKind === 'script' ? scriptTasks : agentTasks;
+
+  const historyFocus = useScheduleHistoryFocus();
+  useEffect(() => {
+    if (!historyFocus) return;
+    const matched = allTasks.find((item) => item.id === historyFocus.taskId);
+    if (!matched) return;
+    setActiveKind(matched.executorKind === 'script' ? 'script' : 'agent');
+    setCreating(false);
+    setSelectedId(matched.id);
+    setTab('history');
+    consumeScheduleHistoryFocus(historyFocus.nonce);
+  }, [allTasks, historyFocus]);
 
   const activeTask = useMemo(
     () => (creating ? undefined : (tasks.find((item) => item.id === selectedId) ?? tasks[0])),
@@ -480,3 +493,8 @@ export {
   formatScheduleSummary,
 } from './card';
 export { ScheduleInspectorPanel } from './panel';
+export {
+  clearLiveScriptOutput,
+  publishLiveScriptOutputEvent,
+  requestScheduleHistoryFocus,
+} from './live-output-store';

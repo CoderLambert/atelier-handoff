@@ -1,7 +1,7 @@
 /**
  * @file 定义定时任务与运行历史的共享 Schema 与类型契约。
  * @implementation 用 Zod 统一前后端、HTTP 接口、MCP 工具与 SQLite 持久层的调度规则、AI/脚本双执行器字段、变更检测、回调联动、状态校验及高危脚本识别。
- * @updated 2026-12-03T21:17:00+08:00
+ * @updated 2026-12-29T03:55:00-08:00
  */
 import { z } from 'zod';
 import { reasoningEfforts } from './providers/models.js';
@@ -148,6 +148,36 @@ export const SCHEDULE_SCRIPT_MIN_TIMEOUT_MS = 5_000;
 export const SCHEDULE_SCRIPT_MAX_TIMEOUT_MS = 1_800_000;
 export const SCHEDULE_SCRIPT_MAX_OUTPUT_BYTES = 64 * 1024;
 export const SCHEDULE_SCRIPT_CONCURRENCY_CAP = 4;
+export const SCHEDULE_SCRIPT_LIVE_FLUSH_INTERVAL_MS = 200;
+export const SCHEDULE_SCRIPT_LIVE_CHUNK_MAX_BYTES = 16 * 1024;
+
+export const scheduleRunOutputEventSchema = z.looseObject({
+  taskId: z.string().min(1),
+  runRecordId: z.string().min(1),
+  stream: z.enum(['stdout', 'stderr']),
+  seq: z.number().int().min(1),
+  chunk: z.string(),
+  truncated: z.boolean(),
+  elapsedMs: z.number().int().min(0),
+});
+export type ScheduleRunOutputEvent = z.infer<typeof scheduleRunOutputEventSchema>;
+
+export const scheduleRunLiveOutputResponseSchema = z.discriminatedUnion('active', [
+  z.looseObject({
+    active: z.literal(false),
+  }),
+  z.looseObject({
+    active: z.literal(true),
+    taskId: z.string().min(1),
+    runRecordId: z.string().min(1),
+    stdout: z.string(),
+    stderr: z.string(),
+    truncated: z.boolean(),
+    seq: z.number().int().min(0),
+    elapsedMs: z.number().int().min(0),
+  }),
+]);
+export type ScheduleRunLiveOutputResponse = z.infer<typeof scheduleRunLiveOutputResponseSchema>;
 
 export const scheduledTaskSchema = z
   .object({

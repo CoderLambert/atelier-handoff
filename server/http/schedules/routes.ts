@@ -1,7 +1,7 @@
 /**
  * @file 提供定时任务的 REST HTTP 路由。
  * @implementation 支持按执行类型与项目筛选列表、创建、查看、乐观锁更新、删除、立即触发、AI 脚本草稿生成、远程令牌管理及历史记录读取。
- * @updated 2026-12-02T07:20:00-06:00
+ * @updated 2026-12-29T03:58:00-08:00
  */
 import { AppError } from '#shared/errors.js';
 import {
@@ -29,7 +29,8 @@ export function createScheduleRoutes(
     | 'issueTriggerToken'
     | 'revokeTriggerToken'
   >,
-  scheduler: Pick<ScheduleScheduler, 'trigger'>,
+  scheduler: Pick<ScheduleScheduler, 'trigger'> &
+    Partial<Pick<ScheduleScheduler, 'getLiveRunOutput'>>,
   options?: {
     generateScriptDraft?: (
       input: GenerateScriptDraftInput,
@@ -109,6 +110,19 @@ export function createScheduleRoutes(
         throw new AppError('INVALID_INPUT', 'limit 需为 1 到 200 的整数。', 400);
       }
       return json(res, { items: service.listRuns(id, limit) });
+    }
+
+    if (
+      parts.length === 6 &&
+      id &&
+      action === 'runs' &&
+      parts[4] &&
+      parts[5] === 'live' &&
+      method === 'GET'
+    ) {
+      const task = service.get(id);
+      const live = scheduler.getLiveRunOutput?.(task.id, parts[4]) ?? null;
+      return json(res, live ? { active: true, ...live } : { active: false });
     }
 
     throw new AppError('NOT_FOUND', '接口不存在。', 404);
