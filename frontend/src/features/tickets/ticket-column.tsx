@@ -1,10 +1,20 @@
 /**
- * @file 渲染项目工单看板的单个状态列，支持「已完成」列一键折叠为 44px 窄竖条。
- * @implementation 封装列头计数、拖拽投放高亮、轻量化空态与待办列快捷新建入口，保持折叠态仍可接收拖拽流转。
- * @updated 2026-12-14T23:06:00-08:00
+ * @file 渲染项目工单看板的单个状态列，支持语境化空态卡片、列头快捷新建、筛选无匹配重置与「已完成」列折叠。
+ * @implementation 按状态渲染语义图标与 tabular-nums 计数胶囊，区分真无数据与筛选无匹配态，保持折叠竖条可接收拖拽。
+ * @updated 2026-12-29T07:45:00-08:00
  */
 import type { DragEvent } from 'react';
-import { ChevronLeft, ChevronsRight, Plus } from 'lucide-react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronsRight,
+  CircleDashed,
+  Eye,
+  LoaderCircle,
+  Plus,
+  RotateCcw,
+} from 'lucide-react';
 import type { TicketDetail, TicketStatus } from '@shared/tickets/types';
 import { Button } from '@components/ui/button';
 import { cn } from '@components/ui/utils';
@@ -20,18 +30,43 @@ export interface TicketColumnProps {
   projectNames: ReadonlyMap<string, string>;
   nowMs: number;
   selectedTicketId: string | null;
+  draggingTicketId?: string | null;
   busy: boolean;
   dragOver: boolean;
   collapsible?: boolean;
   collapsed?: boolean;
+  emptyHint?: string;
+  hasActiveFilter?: boolean;
+  onClearFilters?: () => void;
   onToggleCollapse?: () => void;
   onNewTicket?: () => void;
   onSelect: (ticketId: string) => void;
   onQuickAction: (ticketId: string, action: TicketActionName) => void;
   onDragStart: (ticketId: string, event: DragEvent<HTMLDivElement>) => void;
+  onDragEnd?: () => void;
   onDragOver: (event: DragEvent<HTMLElement>) => void;
   onDragLeave: () => void;
   onDrop: (event: DragEvent<HTMLElement>) => void;
+}
+
+function ColumnStatusIcon({ status }: { status: Exclude<TicketStatus, 'canceled'> }) {
+  if (status === 'in_progress') {
+    return (
+      <LoaderCircle className="tickets-column-icon is-progress" size={14} aria-hidden="true" />
+    );
+  }
+  if (status === 'needs_attention') {
+    return (
+      <AlertCircle className="tickets-column-icon is-attention" size={14} aria-hidden="true" />
+    );
+  }
+  if (status === 'in_review') {
+    return <Eye className="tickets-column-icon is-review" size={14} aria-hidden="true" />;
+  }
+  if (status === 'done') {
+    return <CheckCircle2 className="tickets-column-icon is-done" size={14} aria-hidden="true" />;
+  }
+  return <CircleDashed className="tickets-column-icon is-backlog" size={14} aria-hidden="true" />;
 }
 
 export function TicketColumn({
@@ -42,20 +77,35 @@ export function TicketColumn({
   projectNames,
   nowMs,
   selectedTicketId,
+  draggingTicketId,
   busy,
   dragOver,
   collapsible,
   collapsed,
+  emptyHint,
+  hasActiveFilter = false,
+  onClearFilters,
   onToggleCollapse,
   onNewTicket,
   onSelect,
   onQuickAction,
   onDragStart,
+  onDragEnd,
   onDragOver,
   onDragLeave,
   onDrop,
 }: TicketColumnProps) {
   const { t } = useUiTranslation('tickets');
+  const countToneClass =
+    items.length > 0 && status === 'needs_attention'
+      ? 'is-attention'
+      : items.length > 0 && status === 'in_progress'
+        ? 'is-progress'
+        : items.length > 0 && status === 'in_review'
+          ? 'is-review'
+          : items.length > 0 && status === 'done'
+            ? 'is-done'
+            : '';
 
   if (collapsible && collapsed) {
     return (
@@ -75,8 +125,8 @@ export function TicketColumn({
           onClick={onToggleCollapse}
         >
           <ChevronLeft size={14} aria-hidden="true" />
-          <span className={cn('tickets-column-dot', dotClass)} />
-          <span className="tickets-column-rail-label">{`${label} · ${items.length}`}</span>
+          <span className={cn('tickets-column-dot', dotClass)} aria-hidden="true" />
+          <span className="tickets-column-rail-label tabular-nums">{`${label} · ${items.length}`}</span>
         </button>
       </div>
     );
@@ -84,18 +134,31 @@ export function TicketColumn({
 
   return (
     <div
-      className={cn('tickets-column', dragOver && 'is-drag-over')}
+      className={cn('tickets-column', items.length === 0 && 'is-empty', dragOver && 'is-drag-over')}
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
       onDrop={onDrop}
     >
       <div className="tickets-column-header">
         <div className="tickets-column-title">
-          <span className={cn('tickets-column-dot', dotClass)} />
+          <ColumnStatusIcon status={status} />
           <span>{label}</span>
+          <span className={cn('tickets-column-count tabular-nums', countToneClass)}>
+            {items.length}
+          </span>
         </div>
         <div className="tickets-column-header-actions">
-          <span className="tickets-column-count">{items.length}</span>
+          {status === 'backlog' && onNewTicket ? (
+            <button
+              type="button"
+              className="tickets-column-add-btn"
+              aria-label={t('board.quickAddBacklog')}
+              title={t('board.quickAddBacklog')}
+              onClick={onNewTicket}
+            >
+              <Plus size={14} aria-hidden="true" />
+            </button>
+          ) : null}
           {collapsible && onToggleCollapse ? (
             <button
               type="button"
@@ -119,21 +182,44 @@ export function TicketColumn({
               projectName={projectNames.get(ticket.projectId) ?? ''}
               nowMs={nowMs}
               selected={selectedTicketId === ticket.id}
+              dragging={draggingTicketId === ticket.id}
               busy={busy}
               onSelect={onSelect}
               onQuickAction={onQuickAction}
               onDragStart={onDragStart}
+              onDragEnd={onDragEnd}
             />
           ))
         ) : (
-          <div className="tickets-column-empty">
-            <span>{t('board.emptyColumn', { label })}</span>
-            {status === 'backlog' && onNewTicket ? (
-              <Button type="button" variant="outline" size="xs" onClick={onNewTicket}>
-                <Plus size={13} aria-hidden="true" />
-                {t('board.newTicket')}
+          <div className={cn('tickets-column-empty-card', hasActiveFilter && 'is-filtered')}>
+            <span className="tickets-column-empty-icon" aria-hidden="true">
+              <ColumnStatusIcon status={status} />
+            </span>
+            <span className="tickets-column-empty-title">
+              {hasActiveFilter ? t('board.noMatchColumn') : t('board.emptyColumn', { label })}
+            </span>
+            {hasActiveFilter && onClearFilters ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                className="tickets-column-reset-btn"
+                onClick={onClearFilters}
+              >
+                <RotateCcw size={12} aria-hidden="true" />
+                {t('board.clearFilters')}
               </Button>
-            ) : null}
+            ) : (
+              <>
+                {emptyHint ? <span className="tickets-column-empty-hint">{emptyHint}</span> : null}
+                {status === 'backlog' && onNewTicket ? (
+                  <Button type="button" variant="outline" size="xs" onClick={onNewTicket}>
+                    <Plus size={13} aria-hidden="true" />
+                    {t('board.newTicket')}
+                  </Button>
+                ) : null}
+              </>
+            )}
           </div>
         )}
       </div>

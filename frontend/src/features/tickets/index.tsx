@@ -1,24 +1,15 @@
 /**
  * @file 实现项目工单 5 列看板、筛选、拖拽流转、快捷键与弹窗编排。
- * @implementation 支持按项目/关键词/待介入筛选、卡片跨列拖拽（拦截待审批防绕过）、单行快捷动作与新建/已取消弹窗。
- * @updated 2026-12-26T02:18:00-06:00
+ * @implementation 支持带清除按钮的关键词搜索、语义状态列图标、拖拽源反馈、语境化空态与一键清除筛选。
+ * @updated 2026-12-29T07:45:00-08:00
  */
 import { STORAGE_KEYS } from '@/app/storage-keys';
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
-import { Plus } from 'lucide-react';
 import type { TicketDetail, TicketStatus } from '@shared/tickets/types';
 import type { Snapshot } from '@/api/types';
 import type { Project } from '@shared/types';
 import { Button } from '@components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@components/ui/dialog';
-import { Input } from '@components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@components/ui/select';
 import { cn } from '@components/ui/utils';
 import { subscribeWorkspaceCommand } from '@/utils/workspace-commands';
 import { useUiTranslation } from '@/i18n';
@@ -28,6 +19,7 @@ import { useTickets } from '@/use-query/tickets/use-tickets';
 import { CreateTicketDialog } from './create-ticket-dialog';
 import { TicketColumn } from './ticket-column';
 import { TicketDrawer } from './ticket-drawer';
+import { TicketsTopbar } from './tickets-topbar';
 import './tickets.css';
 
 export interface TicketsWorkspaceProps {
@@ -48,13 +40,44 @@ const BOARD_COLUMNS: ReadonlyArray<{
     | 'status.needsAttention'
     | 'status.inReview'
     | 'status.done';
+  emptyHintKey:
+    | 'board.emptyHint.backlog'
+    | 'board.emptyHint.inProgress'
+    | 'board.emptyHint.needsAttention'
+    | 'board.emptyHint.inReview'
+    | 'board.emptyHint.done';
   dotClass: string;
 }> = [
-  { status: 'backlog', labelKey: 'status.backlog', dotClass: '' },
-  { status: 'in_progress', labelKey: 'status.inProgress', dotClass: 'is-progress' },
-  { status: 'needs_attention', labelKey: 'status.needsAttention', dotClass: 'is-attention' },
-  { status: 'in_review', labelKey: 'status.inReview', dotClass: '' },
-  { status: 'done', labelKey: 'status.done', dotClass: 'is-done' },
+  {
+    status: 'backlog',
+    labelKey: 'status.backlog',
+    emptyHintKey: 'board.emptyHint.backlog',
+    dotClass: 'is-backlog',
+  },
+  {
+    status: 'in_progress',
+    labelKey: 'status.inProgress',
+    emptyHintKey: 'board.emptyHint.inProgress',
+    dotClass: 'is-progress',
+  },
+  {
+    status: 'needs_attention',
+    labelKey: 'status.needsAttention',
+    emptyHintKey: 'board.emptyHint.needsAttention',
+    dotClass: 'is-attention',
+  },
+  {
+    status: 'in_review',
+    labelKey: 'status.inReview',
+    emptyHintKey: 'board.emptyHint.inReview',
+    dotClass: 'is-review',
+  },
+  {
+    status: 'done',
+    labelKey: 'status.done',
+    emptyHintKey: 'board.emptyHint.done',
+    dotClass: 'is-done',
+  },
 ];
 
 export default function TicketsWorkspace({
@@ -145,6 +168,13 @@ export default function TicketsWorkspace({
     [allTickets],
   );
 
+  const hasActiveFilter = search.trim().length > 0 || onlyAttention;
+
+  const clearFilters = () => {
+    setSearch('');
+    setOnlyAttention(false);
+  };
+
   const filteredTickets = useMemo(() => {
     const keyword = search.trim().toLowerCase();
     return allTickets.filter((ticket) => {
@@ -223,6 +253,11 @@ export default function TicketsWorkspace({
     event.dataTransfer.setData('text/plain', ticketId);
   };
 
+  const handleDragEnd = () => {
+    setDraggingId(null);
+    setDragOverCol(null);
+  };
+
   const handleDropOnColumn = async (targetStatus: TicketStatus, event: DragEvent<HTMLElement>) => {
     event.preventDefault();
     setDragOverCol(null);
@@ -260,73 +295,25 @@ export default function TicketsWorkspace({
 
   return (
     <section className="tickets-workspace" aria-label={t('board.title')}>
-      <header className="tickets-topbar">
-        <div className="tickets-topbar-group">
-          <h1 className="tickets-topbar-title">{t('board.title')}</h1>
-          <Select
-            value={projectFilter}
-            onValueChange={(value) => {
-              setManualProjectFilter(value !== activeProjectId);
-              setProjectFilter(value);
-            }}
-          >
-            <SelectTrigger size="sm" aria-label={t('board.allProjects')}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">{t('board.allProjects')}</SelectItem>
-              {activeProject ? (
-                <SelectItem key={activeProject.id} value={activeProject.id}>
-                  {t('board.currentProject', { name: activeProject.name })}
-                </SelectItem>
-              ) : null}
-              {projects
-                .filter((project) => project.id !== activeProject?.id)
-                .map((project) => (
-                  <SelectItem key={project.id} value={project.id}>
-                    {project.name}
-                  </SelectItem>
-                ))}
-            </SelectContent>
-          </Select>
-          <Input
-            ref={searchInputRef}
-            className="tickets-search"
-            type="search"
-            value={search}
-            placeholder={t('board.searchPlaceholder')}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-          {attentionCount > 0 ? (
-            <button
-              type="button"
-              className={cn('tickets-attention-toggle', onlyAttention && 'is-active')}
-              aria-pressed={onlyAttention}
-              onClick={() => setOnlyAttention((prev) => !prev)}
-            >
-              {t('board.onlyAttention', { count: attentionCount })}
-            </button>
-          ) : null}
-        </div>
-
-        <div className="tickets-topbar-group">
-          <span className={cn('tickets-pill-chip', runningCount > 0 && 'is-live')}>
-            {t('board.runningCount', { count: runningCount })}
-          </span>
-          <Button type="button" variant="secondary" size="sm" onClick={() => setCanceledOpen(true)}>
-            {t('board.canceled', { count: canceledTickets.length })}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            disabled={projects.length === 0}
-            onClick={() => setCreateOpen(true)}
-          >
-            <Plus size={15} aria-hidden="true" />
-            {t('board.newTicket')}
-          </Button>
-        </div>
-      </header>
+      <TicketsTopbar
+        projects={projects}
+        activeProject={activeProject}
+        projectFilter={projectFilter}
+        onProjectFilterChange={(value) => {
+          setManualProjectFilter(value !== activeProjectId);
+          setProjectFilter(value);
+        }}
+        search={search}
+        onSearchChange={setSearch}
+        searchInputRef={searchInputRef}
+        attentionCount={attentionCount}
+        onlyAttention={onlyAttention}
+        onToggleOnlyAttention={() => setOnlyAttention((prev) => !prev)}
+        runningCount={runningCount}
+        canceledCount={canceledTickets.length}
+        onOpenCanceled={() => setCanceledOpen(true)}
+        onOpenCreate={() => setCreateOpen(true)}
+      />
 
       {notice ? (
         <div className="tickets-notice-bar" role="alert">
@@ -349,7 +336,7 @@ export default function TicketsWorkspace({
           {t('board.emptyProjects')}
         </div>
       ) : (
-        <div className="tickets-board-scroll">
+        <div className={cn('tickets-board-scroll', draggingId && 'is-dragging-active')}>
           <div className={cn('tickets-columns', doneCollapsed && 'is-done-collapsed')}>
             {BOARD_COLUMNS.map((col) => {
               const items = filteredTickets.filter((ticket) => ticket.status === col.status);
@@ -364,10 +351,14 @@ export default function TicketsWorkspace({
                   projectNames={projectNames}
                   nowMs={nowMs}
                   selectedTicketId={selectedTicketId}
+                  draggingTicketId={draggingId}
                   busy={ticketAction.isPending}
                   dragOver={dragOverCol === col.status}
                   collapsible={isDone}
                   collapsed={isDone && doneCollapsed}
+                  emptyHint={t(col.emptyHintKey)}
+                  hasActiveFilter={hasActiveFilter}
+                  onClearFilters={clearFilters}
                   onToggleCollapse={
                     isDone
                       ? () => {
@@ -391,6 +382,7 @@ export default function TicketsWorkspace({
                   }}
                   onQuickAction={(id, action) => void runAction(id, action)}
                   onDragStart={handleDragStart}
+                  onDragEnd={handleDragEnd}
                   onDragOver={(event) => {
                     if (!draggingId) return;
                     event.preventDefault();
