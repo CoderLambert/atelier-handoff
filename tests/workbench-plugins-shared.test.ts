@@ -1,7 +1,7 @@
 /**
  * @file 验证共享工作台插件清单、偏好优先级裁决、外部清单转换与禁用路由回退规则。
  * @implementation 覆盖 !toggleable > byProject > global > defaultEnabled 优先级、双表面归属（atelier.schedules）与外部命名空间防护。
- * @updated 2026-12-17T11:30:00+08:00
+ * @updated 2026-12-29T05:55:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -194,4 +194,57 @@ test('resolvePluginAvailability distinguishes available, degraded, and unavailab
     availability: 'unavailable',
     missingCapability: 'pty-terminal',
   });
+});
+
+test('rail quickKey is normalized to lowercase single alphanumeric char and builtin rail keys are unique', () => {
+  const builtinKeys = allBuiltinPluginManifests
+    .map((m) => ('rail' in m.contributes ? m.contributes.rail?.quickKey : undefined))
+    .filter((k) => k !== undefined);
+  assert.equal(builtinKeys.length, 8);
+  assert.equal(new Set(builtinKeys).size, builtinKeys.length);
+
+  const parsed = externalPluginManifestSchema.parse({
+    id: 'community.quick-notes',
+    name: 'Quick Notes',
+    description: 'Notes plugin with custom rail quickKey',
+    version: '1.0.0',
+    apiVersion: 1,
+    contributes: {
+      rail: { group: 'tools', order: 60, quickKey: ' Q ' },
+    },
+  });
+  assert.equal(parsed.contributes.rail?.quickKey, 'q');
+
+  const runtime = toRuntimePluginManifest({
+    id: parsed.id,
+    manifest: parsed,
+    source: {
+      kind: 'github',
+      owner: 'demo',
+      repo: 'quick-notes',
+      ref: 'main',
+      subdir: '',
+      commitSha: '0123456789abcdef0123456789abcdef01234567',
+    },
+    grantedPermissions: [],
+    packageDigest: '',
+    trustLevel: 'sandboxed',
+    installedAt: '2026-12-29T00:00:00.000Z',
+    updatedAt: '2026-12-29T00:00:00.000Z',
+  });
+  assert.equal(runtime.contributes.rail?.quickKey, 'q');
+
+  for (const invalidKey of ['', 'ab', '/', '!', ' ']) {
+    const res = externalPluginManifestSchema.safeParse({
+      id: 'community.bad-key',
+      name: 'Bad Key',
+      description: 'Invalid rail quickKey',
+      version: '1.0.0',
+      apiVersion: 1,
+      contributes: {
+        rail: { group: 'tools', order: 60, quickKey: invalidKey },
+      },
+    });
+    assert.equal(res.success, false, `Expected "${invalidKey}" to be rejected`);
+  }
 });

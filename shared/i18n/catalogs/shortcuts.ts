@@ -1,7 +1,7 @@
 /**
  * @file 提供工作台快捷导航、会话切换与配置的双语文案。
  * @implementation 覆盖按键提示、统一快捷入口、录制、冲突、保存反馈及键盘可访问名称。
- * @updated 2026-12-23T03:46:00-08:00
+ * @updated 2026-12-29T05:55:00-08:00
  */
 export const shortcuts = {
   settingsTitle: ['快捷操作', 'Shortcuts'],
@@ -53,6 +53,35 @@ export const shortcuts = {
   'command.viewTickets': ['切换到项目工单', 'Switch to Project Tickets'],
   'command.ticketsCreate': ['新建工单', 'Create ticket'],
   'command.ticketsSearch': ['搜索工单', 'Search tickets'],
+  'command.railQuickJump': ['导航栏快速跳转（KeyTips）', 'Quick jump Activity Rail (KeyTips)'],
+  singleKeyLeaderEnabled: [
+    '非输入态启用单键 Space / g 引导',
+    'Enable single-key Space / g leader outside inputs',
+  ],
+  singleKeyLeaderEnabledDescription: [
+    '在普通工作区按 Space 打开 Leader 引导条、按 g 直接高亮左侧导航 KeyTips；焦点在输入框、编辑器或终端内自动让位。',
+    'Press Space for the Leader bar or g for Activity Rail KeyTips in workspace focus; inputs, editors, and terminals stay untouched.',
+  ],
+  whichKeyTitle: ['快捷引导', 'Which-key leader'],
+  whichKeyRootHint: ['按提示键执行 · Esc 取消', 'Press a key · Esc to cancel'],
+  whichKeyGoHint: ['按导航键跳转 · Esc 返回', 'Press a rail key to jump · Esc to cancel'],
+  whichKeyGroupGo: ['导航跳转', 'Go to rail'],
+  whichKeyGroupWindow: ['面板与布局', 'Window & layout'],
+  whichKeyGroupSession: ['会话与检索', 'Session & search'],
+  whichKeyFocusComposer: ['聚焦输入框', 'Focus composer'],
+  whichKeyNewSession: ['新建会话', 'New conversation'],
+  whichKeyGlobalSearch: ['全局搜索', 'Global search'],
+  whichKeySettings: ['工作台设置', 'Settings'],
+  whichKeyBack: ['返回上级', 'Back'],
+  whichKeyEmptyGroup: ['当前无可用操作', 'No available actions'],
+  whichKeyLiveRoot: [
+    '快捷引导已打开，按 g 导航、w 布局、s 会话、i 聚焦输入框，Esc 取消',
+    'Leader menu open. Press g for rail, w for window, s for session, i for composer, or Esc to cancel.',
+  ],
+  whichKeyLiveGo: [
+    '导航栏快速跳转已打开，按提示键直达，Esc 取消',
+    'Rail quick jump open. Press a shown key to jump, or Esc to cancel.',
+  ],
   enabled: ['启用快捷操作', 'Enable shortcuts'],
   enabledDescription: [
     '关闭后停止所有自定义快捷键；原有操作按键保持可用。',

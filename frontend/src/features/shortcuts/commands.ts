@@ -54,6 +54,7 @@ export function useShortcutCommandLabels() {
   const { t } = useUiTranslation('shortcuts');
   return {
     'shortcuts.navigator': { label: t('navigatorTitle'), icon: Keyboard },
+    'rail.quickJump': { label: t('command.railQuickJump'), icon: Keyboard },
     'quickActions.open': { label: t('command.quickActions'), icon: Zap },
     'view.chat': { label: t('command.viewChat'), icon: MessageSquare },
     'view.tickets': { label: t('command.viewTickets'), icon: Kanban },

@@ -1,7 +1,7 @@
 /**
  * @file 定义工作台全局、导航与编辑器的默认快捷键映射表。
  * @implementation 维护默认绑定、导航单键、编辑器跨平台默认绑定以及 Vim 默认配置解析。
- * @updated 2026-12-26T02:15:00-06:00
+ * @updated 2026-12-29T05:55:00-08:00
  */
 import {
   ownValue,
@@ -12,6 +12,7 @@ import {
 
 export const defaultBindings: Record<string, ShortcutBinding> = {
   'shortcuts.navigator': { code: 'Semicolon', modifiers: ['Mod', 'Shift'] },
+  'rail.quickJump': { code: 'KeyG', modifiers: ['Alt', 'Shift'] },
   'sessions.switch': { code: 'Semicolon', modifiers: ['Mod'] },
   'quickActions.open': { code: 'KeyK', modifiers: ['Mod', 'Shift'] },
   'view.chat': { code: 'Digit1', modifiers: ['Mod', 'Shift'] },

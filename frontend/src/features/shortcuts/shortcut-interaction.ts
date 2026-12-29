@@ -129,3 +129,88 @@ export function nextAvailableCommand(
   const next = index < 0 ? (direction === 1 ? 0 : available.length - 1) : index + direction;
   return available[(next + available.length) % available.length]?.id;
 }
+
+export type ShortcutFocusZone =
+  | 'workspace'
+  | 'interactive-control'
+  | 'input'
+  | 'editor-or-terminal';
+
+interface FocusZoneElementLike {
+  readonly tagName?: string;
+  readonly isContentEditable?: boolean;
+  readonly closest?: (selector: string) => unknown;
+}
+
+const EDITOR_OR_TERMINAL_SELECTOR = '.monaco-editor, .xterm, [data-shortcuts-editor-or-terminal]';
+const INTERACTIVE_CONTROL_SELECTOR =
+  'button, a[href], summary, [role="tab"], [role="radio"], [role="checkbox"], [role="switch"], [role="menuitem"], [role="option"]';
+const EDITABLE_ANCESTOR_SELECTOR = 'input, textarea, select, [contenteditable="true"]';
+
+export function resolveShortcutFocusZone(
+  target: EventTarget | FocusZoneElementLike | null | undefined,
+): ShortcutFocusZone {
+  if (!target || typeof target !== 'object') return 'workspace';
+  const node = target as FocusZoneElementLike;
+  if (typeof node.closest === 'function') {
+    if (node.closest(EDITOR_OR_TERMINAL_SELECTOR)) return 'editor-or-terminal';
+    if (node.isContentEditable || node.closest(EDITABLE_ANCESTOR_SELECTOR)) return 'input';
+    if (node.closest(INTERACTIVE_CONTROL_SELECTOR)) return 'interactive-control';
+  }
+  if (node.isContentEditable) return 'input';
+  if (typeof node.tagName === 'string' && EDITABLE_TAG_NAMES.has(node.tagName.toUpperCase())) {
+    return 'input';
+  }
+  return 'workspace';
+}
+
+export type SingleKeyLeaderKey = ' ' | 'g' | 'i' | '/';
+
+export function canTriggerSingleKeyLeader(
+  event: Pick<
+    ShortcutKeyInput,
+    | 'key'
+    | 'ctrlKey'
+    | 'metaKey'
+    | 'altKey'
+    | 'isComposing'
+    | 'keyCode'
+    | 'altGraph'
+    | 'repeat'
+    | 'defaultPrevented'
+  >,
+  target: EventTarget | FocusZoneElementLike | null | undefined,
+  preferences: { readonly enabled: boolean; readonly singleKeyLeaderEnabled?: boolean },
+): SingleKeyLeaderKey | undefined {
+  if (
+    !preferences.enabled ||
+    preferences.singleKeyLeaderEnabled === false ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.altKey ||
+    event.altGraph ||
+    event.repeat ||
+    event.defaultPrevented ||
+    isImeComposingKeyEvent(event)
+  ) {
+    return undefined;
+  }
+  const zone = resolveShortcutFocusZone(target);
+  if (zone === 'editor-or-terminal' || zone === 'input') return undefined;
+
+  if (event.key === ' ') {
+    return zone === 'workspace' ? ' ' : undefined;
+  }
+  const lower = event.key.toLowerCase();
+  if (lower === 'g') return 'g';
+  if (lower === 'i') return 'i';
+  if (event.key === '/') return '/';
+  return undefined;
+}
+
+export function shouldAutoCancelLeaderForSystemModifier(
+  event: Pick<ShortcutKeyInput, 'ctrlKey' | 'metaKey' | 'altKey' | 'key'>,
+): boolean {
+  if (!event.ctrlKey && !event.metaKey && !event.altKey) return false;
+  return !['Control', 'Meta', 'Alt', 'Shift'].includes(event.key);
+}

@@ -1,7 +1,7 @@
 /**
  * @file 验证快捷键匹配、继承规则和独立设置的持久化。
  * @implementation 使用平台键盘事件、真实 HTTP 和临时 SQLite，验证快捷偏好、请求保护、精确路由匹配及重启和损坏恢复。
- * @updated 2026-12-14T23:07:00-08:00
+ * @updated 2026-12-29T05:55:00-08:00
  */
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -36,6 +36,7 @@ import {
 const defaults = {
   version: 1,
   enabled: true,
+  singleKeyLeaderEnabled: true,
   bindings: {},
   navigation: {},
   editorBindings: {},
@@ -108,6 +109,7 @@ test('inherits omitted bindings, supports explicit unbinding, and disables all e
     resolveShortcutBindings(overrides).map(({ commandId }) => commandId),
     [
       'shortcuts.navigator',
+      'rail.quickJump',
       'quickActions.open',
       'view.chat',
       'view.tickets',
@@ -122,8 +124,8 @@ test('inherits omitted bindings, supports explicit unbinding, and disables all e
   assert.deepEqual(resolveShortcutBindings(disabled), []);
 });
 
-test('panel default shortcuts are valid and have zero conflicts with global or editor defaults', () => {
-  for (const id of ['panel.toggleFullscreen', 'panel.close'] as const) {
+test('panel and rail quick-jump default shortcuts are valid and have zero conflicts with global or editor defaults', () => {
+  for (const id of ['rail.quickJump', 'panel.toggleFullscreen', 'panel.close'] as const) {
     const binding = defaultBindings[id];
     assert.ok(binding, `Missing default binding for ${id}`);
     assert.equal(
@@ -562,4 +564,23 @@ test('validates editorVimOptions with backward-compatible defaults and partial o
     }).success,
     false,
   );
+});
+
+test('singleKeyLeaderEnabled defaults to true for legacy payloads and persists explicit false', () => {
+  const legacyParsed = shortcutPreferencesSchema.parse({
+    version: 1,
+    enabled: true,
+    bindings: {},
+    navigation: {},
+  });
+  assert.equal(legacyParsed.singleKeyLeaderEnabled, true);
+
+  const disabledLeader = shortcutPreferencesSchema.parse({
+    version: 1,
+    enabled: true,
+    singleKeyLeaderEnabled: false,
+    bindings: {},
+    navigation: {},
+  });
+  assert.equal(disabledLeader.singleKeyLeaderEnabled, false);
 });

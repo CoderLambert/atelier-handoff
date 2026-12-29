@@ -19,6 +19,20 @@ export {
 export {
   isImeComposingKeyEvent,
   shouldIgnoreLocalShortcut,
+  resolveShortcutFocusZone,
+  canTriggerSingleKeyLeader,
+  shouldAutoCancelLeaderForSystemModifier,
   type LocalShortcutGuardEvent,
   type LocalShortcutGuardTarget,
+  type ShortcutFocusZone,
 } from './shortcut-interaction';
+export {
+  resolveRailKeyTips,
+  getRailKeyTipById,
+  getRailKeyTipByKey,
+  RAIL_KEYTIP_FOOTER_KEYS,
+  type RailKeyTipEntry,
+  type ResolvedRailKeyTip,
+  type RailKeyTipMap,
+} from './rail-keytips';
+export type { LeaderMenuState, WhichKeyItem } from './which-key-bar';

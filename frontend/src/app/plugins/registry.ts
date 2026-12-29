@@ -170,6 +170,7 @@ export function deriveRailPluginGroups(
       surfaceId: primarySurface?.id,
       surfaceTitle: primarySurface?.title,
       badgeKind: rail.badgeKind,
+      quickKey: rail.quickKey,
       availability: item.availability,
       missingCapability: item.missingCapability,
     };
