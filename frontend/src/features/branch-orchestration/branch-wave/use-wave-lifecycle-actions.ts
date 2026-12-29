@@ -198,9 +198,12 @@ export function useWaveLifecycleActions({
 
   useEffect(() => {
     return () => {
-      cancelPendingCleanup();
+      if (cleanupTimerRef.current) {
+        clearTimeout(cleanupTimerRef.current);
+        cleanupTimerRef.current = null;
+      }
     };
-  }, [cancelPendingCleanup]);
+  }, [cleanupTimerRef]);
 
   async function handleCopyCommand(cmd: string) {
     try {

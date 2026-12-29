@@ -3,7 +3,7 @@
  * @implementation 承接波次选择、聚焦目标滚动高亮、视图切换、确认态与全部变更 mutation 实例，供动作钩子与子面板消费。
  * @updated 2026-12-26T02:45:00-06:00
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import type { BranchTaskStatus, PlanDesignDocDiffResponse } from '@shared/branch-orchestration';
 import { BRANCH_TASK_STATUS_I18N_KEY } from '@/app/browser/multi-slot-control-bar';
