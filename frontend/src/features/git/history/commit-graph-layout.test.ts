@@ -1,7 +1,7 @@
 /**
- * @file 测试提交图泳道布局算法（线性链、分支合并、章鱼合并与空输入）。
- * @implementation 验证 O(n) 泳道分配的 lane 索引、透传竖线、分支连线与 maxLanes 统计。
- * @updated 2026-12-29T21:35:00-06:00
+ * @file 测试提交图泳道布局算法（线性链、分支合并、章鱼合并、空输入与 --first-parent 截断）。
+ * @implementation 验证 O(n) 泳道分配的 lane 索引、透传竖线、分支连线与 maxLanes 统计，确保缺失父提交不会产生悬空泳道。
+ * @updated 2026-12-30T04:22:00-08:00
  */
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -33,8 +33,6 @@ describe('computeCommitGraphLayout', () => {
   });
 
   it('lays out a feature branch and 2-parent merge commit', () => {
-    // History order (newest first):
-    // m merges cMain and cFeat; both branch off cBase.
     const layout = computeCommitGraphLayout([
       { oid: 'm', parents: ['cMain', 'cFeat'] },
       { oid: 'cMain', parents: ['cBase'] },
@@ -43,20 +41,15 @@ describe('computeCommitGraphLayout', () => {
     ]);
 
     assert.equal(layout.maxLanes, 2);
-    assert.equal(layout.rows[0]?.lane, 0); // m
+    assert.equal(layout.rows[0]?.lane, 0);
     assert.equal(layout.rows[0]?.isMerge, true);
-    assert.equal(layout.rows[1]?.lane, 0); // cMain
-    assert.equal(layout.rows[2]?.lane, 1); // cFeat
-    assert.equal(layout.rows[3]?.lane, 0); // cBase
+    assert.equal(layout.rows[1]?.lane, 0);
+    assert.equal(layout.rows[2]?.lane, 1);
+    assert.equal(layout.rows[3]?.lane, 0);
 
-    // Merge row connects lane 0 -> 0 (cMain) and lane 0 -> 1 (cFeat)
     const mergeTargets = layout.rows[0]?.edgesToNext.map((e) => e.toLane).sort();
     assert.deepEqual(mergeTargets, [0, 1]);
-
-    // cMain row passes through lane 1 (cFeat)
     assert.ok(layout.rows[1]?.passThroughLanes.includes(1));
-
-    // cFeat converges back to cBase on lane 0
     assert.ok(layout.rows[2]?.edgesToNext.some((e) => e.fromLane === 1 && e.toLane === 0));
   });
 
@@ -77,5 +70,23 @@ describe('computeCommitGraphLayout', () => {
     assert.equal(layout.rows[2]?.lane, 1);
     assert.equal(layout.rows[3]?.lane, 2);
     assert.equal(layout.rows[4]?.lane, 0);
+  });
+
+  it('keeps a clean single lane in --first-parent mode when secondary parents are absent', () => {
+    const layout = computeCommitGraphLayout([
+      { oid: 'm3', parents: ['m2', 'pr3'] },
+      { oid: 'm2', parents: ['m1', 'pr2'] },
+      { oid: 'm1', parents: ['base', 'pr1'] },
+      { oid: 'base', parents: ['missing-older-parent'] },
+    ]);
+
+    assert.equal(layout.maxLanes, 1);
+    for (const row of layout.rows) {
+      assert.equal(row.lane, 0);
+      assert.deepEqual(row.passThroughLanes, []);
+    }
+    assert.equal(layout.rows[0]?.isMerge, true);
+    assert.equal(layout.rows[0]?.edgesToNext.length, 1);
+    assert.equal(layout.rows[3]?.edgesToNext.length, 0);
   });
 });
