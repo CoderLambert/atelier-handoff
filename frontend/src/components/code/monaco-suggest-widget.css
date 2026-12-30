@@ -1,7 +1,7 @@
 /**
  * @file 美化 Monaco 代码补全浮层（Suggest Widget）、文档详情卡片（Suggest Details）与 Monaco 全局细圆角滚动条样式。
  * @implementation 使用语义化 --ui-* 主题变量与主工作区 scrollbars.css 同款细圆角滑块变量；补全预览代码块启用 pre-wrap 自动换行以完整展示脚本内容，防止长行裁切与头部/底部贴边，适配全部明暗宿主主题。
- * @updated 2026-12-30T04:28:00-08:00
+ * @updated 2026-12-30T04:35:00-08:00
  */
 
 /* Align Monaco custom DOM scrollbars with main workspace scrollbars.css tokens. */
@@ -61,6 +61,7 @@
 }
 
 .monaco-editor .suggest-details-container .suggest-details {
+  box-sizing: border-box;
   min-width: min(440px, calc(100vw - 40px)) !important;
   max-width: min(620px, calc(100vw - 40px)) !important;
   width: 100% !important;
@@ -98,8 +99,10 @@
   padding: 3px;
 }
 
-.monaco-editor .suggest-details > .monaco-scrollable-element > .body > .docs {
-  padding: 12px 14px 16px;
+.monaco-editor .suggest-details > .monaco-scrollable-element > .body > .docs,
+.monaco-editor .suggest-details > .monaco-scrollable-element > .body > .docs.markdown-docs {
+  box-sizing: border-box;
+  padding: 12px 14px 18px !important;
   font-size: var(--text-xs);
   line-height: 1.6;
   color: var(--ui-foreground);
