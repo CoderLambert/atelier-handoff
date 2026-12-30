@@ -281,6 +281,9 @@ jobs:
           USE_AFFECTED: ${{ steps.plan.outputs.l4_use_affected }}
           BASE_REF: ${{ steps.plan.outputs.base_ref }}
         run: |
+          # Electron 45 ships an idempotent install.js binary instead of postinstall;
+          # ensure the pinned binary is present inside the runner's warm node_modules.
+          node node_modules/electron/install.js
           if [[ "${USE_AFFECTED}" == "true" ]]; then
             npx tsx scripts/e2e/select-affected-tests.mts \
               --ci \
