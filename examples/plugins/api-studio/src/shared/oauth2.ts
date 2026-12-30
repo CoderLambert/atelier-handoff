@@ -12,7 +12,8 @@ export function base64UrlEncode(bytes: Uint8Array): string {
   } else {
     let bin = '';
     for (let i = 0; i < bytes.length; i += 1) {
-      bin += String.fromCharCode(bytes[i]!);
+      const byte = bytes[i];
+      if (byte !== undefined) bin += String.fromCharCode(byte);
     }
     base64 = btoa(bin);
   }

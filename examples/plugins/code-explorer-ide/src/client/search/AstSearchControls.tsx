@@ -181,9 +181,14 @@ export function AstLanguagePicker({ language, isAuto, onChange }: AstLanguagePic
     };
   }, [open, onChange, setFocused, updatePosition]);
 
-  const activeOption =
-    AST_SEARCH_LANGUAGE_OPTIONS.find((opt) => opt.value === language) ??
-    AST_SEARCH_LANGUAGE_OPTIONS[0]!;
+  const activeOption = AST_SEARCH_LANGUAGE_OPTIONS.find((opt) => opt.value === language) ??
+    AST_SEARCH_LANGUAGE_OPTIONS[0] ?? {
+      value: language,
+      label: language,
+      shortLabel: language,
+      extHint: '',
+      group: 'single' as const,
+    };
   const bundleOptions = AST_SEARCH_LANGUAGE_OPTIONS.filter((o) => o.group === 'bundle');
   const singleOptions = AST_SEARCH_LANGUAGE_OPTIONS.filter((o) => o.group === 'single');
   const portalContainer = open ? resolvePortalContainer(rootRef.current) : null;

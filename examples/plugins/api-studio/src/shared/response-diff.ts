@@ -77,7 +77,9 @@ export function computeLineDiff(
   let unchangedCount = 0;
 
   for (let i = 0; i < prefix; i += 1) {
-    lines.push({ type: 'equal', leftLine: i + 1, rightLine: i + 1, text: left[i]! });
+    const text = left[i];
+    if (text === undefined) continue;
+    lines.push({ type: 'equal', leftLine: i + 1, rightLine: i + 1, text });
     unchangedCount += 1;
   }
 
@@ -89,11 +91,15 @@ export function computeLineDiff(
   // Guard DP matrix size (max 400k cells ~ < 5ms); fall back to simple remove+add block if huge
   if (n * m > 400_000) {
     for (let i = 0; i < n; i += 1) {
-      lines.push({ type: 'remove', leftLine: prefix + i + 1, rightLine: null, text: midLeft[i]! });
+      const text = midLeft[i];
+      if (text === undefined) continue;
+      lines.push({ type: 'remove', leftLine: prefix + i + 1, rightLine: null, text });
       removedCount += 1;
     }
     for (let j = 0; j < m; j += 1) {
-      lines.push({ type: 'add', leftLine: null, rightLine: prefix + j + 1, text: midRight[j]! });
+      const text = midRight[j];
+      if (text === undefined) continue;
+      lines.push({ type: 'add', leftLine: null, rightLine: prefix + j + 1, text });
       addedCount += 1;
     }
   } else if (n > 0 || m > 0) {
@@ -102,10 +108,10 @@ export function computeLineDiff(
     for (let i = n - 1; i >= 0; i -= 1) {
       for (let j = m - 1; j >= 0; j -= 1) {
         if (midLeft[i] === midRight[j]) {
-          dp[i * cols + j] = dp[(i + 1) * cols + (j + 1)]! + 1;
+          dp[i * cols + j] = (dp[(i + 1) * cols + (j + 1)] ?? 0) + 1;
         } else {
-          const down = dp[(i + 1) * cols + j]!;
-          const across = dp[i * cols + (j + 1)]!;
+          const down = dp[(i + 1) * cols + j] ?? 0;
+          const across = dp[i * cols + (j + 1)] ?? 0;
           dp[i * cols + j] = down >= across ? down : across;
         }
       }
@@ -113,39 +119,56 @@ export function computeLineDiff(
     let i = 0;
     let j = 0;
     while (i < n && j < m) {
-      if (midLeft[i] === midRight[j]) {
+      const leftText = midLeft[i];
+      const rightText = midRight[j];
+      if (leftText === rightText && leftText !== undefined) {
         lines.push({
           type: 'equal',
           leftLine: prefix + i + 1,
           rightLine: prefix + j + 1,
-          text: midLeft[i]!,
+          text: leftText,
         });
         unchangedCount += 1;
         i += 1;
         j += 1;
-      } else if (dp[(i + 1) * cols + j]! >= dp[i * cols + (j + 1)]!) {
-        lines.push({
-          type: 'remove',
-          leftLine: prefix + i + 1,
-          rightLine: null,
-          text: midLeft[i]!,
-        });
-        removedCount += 1;
+      } else if ((dp[(i + 1) * cols + j] ?? 0) >= (dp[i * cols + (j + 1)] ?? 0)) {
+        if (leftText !== undefined) {
+          lines.push({
+            type: 'remove',
+            leftLine: prefix + i + 1,
+            rightLine: null,
+            text: leftText,
+          });
+          removedCount += 1;
+        }
         i += 1;
       } else {
-        lines.push({ type: 'add', leftLine: null, rightLine: prefix + j + 1, text: midRight[j]! });
-        addedCount += 1;
+        if (rightText !== undefined) {
+          lines.push({
+            type: 'add',
+            leftLine: null,
+            rightLine: prefix + j + 1,
+            text: rightText,
+          });
+          addedCount += 1;
+        }
         j += 1;
       }
     }
     while (i < n) {
-      lines.push({ type: 'remove', leftLine: prefix + i + 1, rightLine: null, text: midLeft[i]! });
-      removedCount += 1;
+      const text = midLeft[i];
+      if (text !== undefined) {
+        lines.push({ type: 'remove', leftLine: prefix + i + 1, rightLine: null, text });
+        removedCount += 1;
+      }
       i += 1;
     }
     while (j < m) {
-      lines.push({ type: 'add', leftLine: null, rightLine: prefix + j + 1, text: midRight[j]! });
-      addedCount += 1;
+      const text = midRight[j];
+      if (text !== undefined) {
+        lines.push({ type: 'add', leftLine: null, rightLine: prefix + j + 1, text });
+        addedCount += 1;
+      }
       j += 1;
     }
   }
@@ -153,7 +176,9 @@ export function computeLineDiff(
   for (let k = 0; k < suffix; k += 1) {
     const lIdx = left.length - suffix + k;
     const rIdx = right.length - suffix + k;
-    lines.push({ type: 'equal', leftLine: lIdx + 1, rightLine: rIdx + 1, text: left[lIdx]! });
+    const text = left[lIdx];
+    if (text === undefined) continue;
+    lines.push({ type: 'equal', leftLine: lIdx + 1, rightLine: rIdx + 1, text });
     unchangedCount += 1;
   }
 

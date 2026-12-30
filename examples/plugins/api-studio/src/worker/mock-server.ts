@@ -264,7 +264,7 @@ export function createLocalMockServer(
         return;
       }
     }
-    if (needsBodyForSchema) {
+    if (needsBodyForSchema && ep.requestSchema) {
       if (bodyJsonInvalid) {
         sendJson(res, 400, {
           error: 'MOCK_INVALID_JSON',
@@ -273,7 +273,7 @@ export function createLocalMockServer(
         return;
       }
       const resolvedReqSchema =
-        resolveSchemaRef(ep.requestSchema!, matched.schemaRootDoc) ?? ep.requestSchema!;
+        resolveSchemaRef(ep.requestSchema, matched.schemaRootDoc) ?? ep.requestSchema;
       const requiredFields = Array.isArray(resolvedReqSchema.required)
         ? resolvedReqSchema.required.filter((f): f is string => typeof f === 'string')
         : [];

@@ -67,7 +67,7 @@ export function computePercentile(sortedAsc: readonly number[], p: number): numb
     sortedAsc.length - 1,
     Math.max(0, Math.ceil((p / 100) * sortedAsc.length) - 1),
   );
-  return Math.round(sortedAsc[idx]!);
+  return Math.round(sortedAsc[idx] ?? 0);
 }
 
 export function computeLatencyStats(params: {
@@ -88,6 +88,8 @@ export function computeLatencyStats(params: {
   const sum = sorted.reduce((acc, v) => acc + v, 0);
   const safeDuration = Math.max(1, Math.round(params.totalDurationMs));
   const rps = Math.round((completed / (safeDuration / 1000)) * 10) / 10;
+  const firstMs = sorted[0];
+  const lastMs = sorted[completed - 1];
 
   return {
     url: params.url,
@@ -100,13 +102,13 @@ export function computeLatencyStats(params: {
     cancelled: params.cancelled,
     totalDurationMs: safeDuration,
     rps,
-    minMs: completed > 0 ? Math.round(sorted[0]!) : 0,
+    minMs: firstMs !== undefined ? Math.round(firstMs) : 0,
     avgMs: completed > 0 ? Math.round(sum / completed) : 0,
     p50Ms: computePercentile(sorted, 50),
     p90Ms: computePercentile(sorted, 90),
     p95Ms: computePercentile(sorted, 95),
     p99Ms: computePercentile(sorted, 99),
-    maxMs: completed > 0 ? Math.round(sorted[completed - 1]!) : 0,
+    maxMs: lastMs !== undefined ? Math.round(lastMs) : 0,
     statusCounts: { ...params.statusCounts },
     sampleErrors: params.sampleErrors.slice(0, 5),
   };

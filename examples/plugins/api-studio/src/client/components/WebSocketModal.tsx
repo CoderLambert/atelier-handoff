@@ -102,12 +102,13 @@ export function WebSocketModalContent({
   }, [ws.messages.length, searchQuery]);
 
   useEffect(() => {
-    if (store.collections.length === 0) {
+    const firstCol = store.collections[0];
+    if (!firstCol) {
       if (saveCollectionId) setSaveCollectionId('');
       return;
     }
     if (!saveCollectionId || !store.collections.some((c) => c.id === saveCollectionId)) {
-      setSaveCollectionId(store.collections[0]!.id);
+      setSaveCollectionId(firstCol.id);
     }
   }, [store.collections, saveCollectionId]);
 
@@ -360,8 +361,10 @@ export function WebSocketModalContent({
       nextIdx = DIRECTION_FILTERS.length - 1;
     }
     if (nextIdx !== null) {
+      const nextFilter = DIRECTION_FILTERS[nextIdx];
+      if (!nextFilter) return;
       e.preventDefault();
-      setFilter(DIRECTION_FILTERS[nextIdx]!);
+      setFilter(nextFilter);
       focusSiblingTab(e, nextIdx);
     }
   };
@@ -376,8 +379,10 @@ export function WebSocketModalContent({
       nextIdx = PAYLOAD_MODES.length - 1;
     }
     if (nextIdx !== null) {
+      const nextMode = PAYLOAD_MODES[nextIdx];
+      if (!nextMode) return;
       e.preventDefault();
-      setPayloadMode(PAYLOAD_MODES[nextIdx]!);
+      setPayloadMode(nextMode);
       setJsonError(null);
       focusSiblingTab(e, nextIdx);
     }

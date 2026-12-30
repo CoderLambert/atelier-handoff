@@ -753,7 +753,18 @@ process.on("disconnect", () => {
 process.on("message", async (msg) => {
   if (!isRecord(msg)) return;
   if (msg.kind === "host-result" && typeof msg.id === "string") {
-    bridge.handleHostResult(msg);
+    const rawError = isRecord(msg.error) ? msg.error : void 0;
+    const error = rawError ? {
+      ...typeof rawError.code === "string" ? { code: rawError.code } : {},
+      ...typeof rawError.message === "string" ? { message: rawError.message } : {}
+    } : void 0;
+    const hostResult = {
+      id: msg.id,
+      ok: Boolean(msg.ok),
+      result: msg.result,
+      ...error ? { error } : {}
+    };
+    bridge.handleHostResult(hostResult);
     return;
   }
   if (msg.kind === "host-stream.chunk" && msg.source === "terminal") {

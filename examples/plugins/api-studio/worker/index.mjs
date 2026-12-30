@@ -11705,8 +11705,9 @@ function resolveSchemaRef(schema, rootDoc, visited = /* @__PURE__ */ new Set()) 
         break;
       }
     }
-    if (cursor === void 0 && parts.length === 3 && parts[0] === "components" && parts[1] === "schemas" && rootDoc.definitions && typeof rootDoc.definitions === "object" && !Array.isArray(rootDoc.definitions) && Object.prototype.hasOwnProperty.call(rootDoc.definitions, parts[2])) {
-      cursor = rootDoc.definitions[parts[2]];
+    const defName = parts.length === 3 ? parts[2] : void 0;
+    if (cursor === void 0 && defName !== void 0 && parts[0] === "components" && parts[1] === "schemas" && rootDoc.definitions && typeof rootDoc.definitions === "object" && !Array.isArray(rootDoc.definitions) && Object.prototype.hasOwnProperty.call(rootDoc.definitions, defName)) {
+      cursor = rootDoc.definitions[defName];
     }
     const resolved = resolveSchemaRef(cursor, rootDoc, nextVisited);
     if (!resolved) return null;
@@ -11900,6 +11901,7 @@ function isSafeRegexPattern(pattern) {
   let unboundedCount = 0;
   for (let i = 0; i < pattern.length; i++) {
     const ch = pattern[i];
+    if (ch === void 0) continue;
     if (ch === "\\") {
       i += 1;
       continue;
@@ -11917,7 +11919,8 @@ function isSafeRegexPattern(pattern) {
       continue;
     }
     if (ch === "|") {
-      if (stack.length > 0) stack[stack.length - 1].hasAlternation = true;
+      const top = stack[stack.length - 1];
+      if (top) top.hasAlternation = true;
       continue;
     }
     if (ch === ")") {
@@ -11928,9 +11931,10 @@ function isSafeRegexPattern(pattern) {
       if (groupQuantified && (frame.hasQuantifier || frame.hasAlternation)) {
         return false;
       }
-      if (stack.length > 0) {
-        if (frame.hasQuantifier || groupQuantified) stack[stack.length - 1].hasQuantifier = true;
-        if (frame.hasAlternation) stack[stack.length - 1].hasAlternation = true;
+      const top = stack[stack.length - 1];
+      if (top) {
+        if (frame.hasQuantifier || groupQuantified) top.hasQuantifier = true;
+        if (frame.hasAlternation) top.hasAlternation = true;
       }
       continue;
     }
@@ -11943,8 +11947,9 @@ function isSafeRegexPattern(pattern) {
         unboundedCount += 1;
         if (unboundedCount >= 4) return false;
       }
-      if (stack.length > 0) {
-        stack[stack.length - 1].hasQuantifier = true;
+      const top = stack[stack.length - 1];
+      if (top) {
+        top.hasQuantifier = true;
       }
     }
   }
@@ -12544,7 +12549,7 @@ function createUniqueIdentifierResolver() {
 function sanitizeTsIdentifier(raw) {
   const cleaned = raw.replace(/[^a-zA-Z0-9_$]+/gu, "_").replace(/^_+|_+$/gu, "");
   if (!cleaned) return "Model";
-  const pascal = cleaned.split("_").filter(Boolean).map((part) => part[0].toUpperCase() + part.slice(1)).join("");
+  const pascal = cleaned.split("_").filter(Boolean).map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join("");
   return /^[0-9]/u.test(pascal) ? `M_${pascal}` : pascal;
 }
 function formatTsKey(key) {
@@ -12639,6 +12644,7 @@ ${indent}}`;
   }
   while (queue.length > 0) {
     const current = queue.shift();
+    if (!current) continue;
     if (emitted.has(current.name)) continue;
     emitted.add(current.name);
     const tsName = resolveId(current.name);
@@ -12680,9 +12686,12 @@ function generateZodFromSchema(modelName, schema, rootDoc) {
         cyclicModels.add(refName);
         continue;
       }
-      if (schemaMap && Object.prototype.hasOwnProperty.call(schemaMap, refName) && schemaMap[refName] && typeof schemaMap[refName] === "object") {
-        modelSchemas.set(refName, schemaMap[refName]);
-        collectDeps(refName, schemaMap[refName]);
+      if (schemaMap && Object.prototype.hasOwnProperty.call(schemaMap, refName)) {
+        const targetSchema = schemaMap[refName];
+        if (targetSchema && typeof targetSchema === "object") {
+          modelSchemas.set(refName, targetSchema);
+          collectDeps(refName, targetSchema);
+        }
       }
     }
     visitingSet.delete(name);
@@ -13124,6 +13133,7 @@ function tokenizeShellArgs(command) {
   let hasToken = false;
   for (let i = 0; i < normalized.length; i++) {
     const ch = normalized[i];
+    if (ch === void 0) continue;
     if (quote === "'") {
       if (ch === "'") {
         quote = null;
@@ -13154,10 +13164,13 @@ function tokenizeShellArgs(command) {
       continue;
     }
     if (ch === "\\" && i + 1 < normalized.length) {
-      current += normalized[i + 1];
-      hasToken = true;
-      i += 1;
-      continue;
+      const next = normalized[i + 1];
+      if (next !== void 0) {
+        current += next;
+        hasToken = true;
+        i += 1;
+        continue;
+      }
     }
     if (/\s/u.test(ch)) {
       if (hasToken || current.length > 0) {
@@ -13189,6 +13202,10 @@ function parseCurlCommand(rawCurl) {
   let auth = { type: "none" };
   while (idx < tokens.length) {
     const token = tokens[idx];
+    if (token === void 0) {
+      idx += 1;
+      continue;
+    }
     if (token === "-X" || token === "--request") {
       method = normalizeMethod(tokens[idx + 1], "GET");
       idx += 2;
@@ -13841,17 +13858,19 @@ function importOpenApiDocument(rawOrDoc, origin = "openapi", sourceKind = "opena
       const operation = op;
       const tags = Array.isArray(operation.tags) ? operation.tags.filter((t) => typeof t === "string" && t.trim().length > 0) : [];
       let folderId = null;
-      if (tags.length > 0) {
-        const tagName = tags[0];
-        if (!folderMap.has(tagName)) {
-          folderMap.set(tagName, {
+      const tagName = tags[0];
+      if (tagName !== void 0) {
+        let folder = folderMap.get(tagName);
+        if (!folder) {
+          folder = {
             id: makeId("fld", `${origin}:${tagName}`),
             name: tagName,
             parentId: null,
             source: { kind: sourceKind, origin, externalId: `tag:${tagName}`, syncedAt: now }
-          });
+          };
+          folderMap.set(tagName, folder);
         }
-        folderId = folderMap.get(tagName).id;
+        folderId = folder.id;
       }
       const dedupedParamsMap = /* @__PURE__ */ new Map();
       const rawBodyParams = [];
@@ -15053,7 +15072,8 @@ function mergeImportedCollection(existingCollections, incoming, options) {
   const matchIdx = existingCollections.findIndex(
     (c) => c.id === incoming.id || incoming.source?.externalId && c.source?.externalId && c.source.externalId === incoming.source.externalId && c.source.kind === incoming.source.kind
   );
-  if (matchIdx === -1) {
+  const current = matchIdx === -1 ? void 0 : existingCollections[matchIdx];
+  if (!current) {
     return {
       collections: [...existingCollections, incoming],
       added: incoming.endpoints.length,
@@ -15061,7 +15081,6 @@ function mergeImportedCollection(existingCollections, incoming, options) {
       collectionId: incoming.id
     };
   }
-  const current = existingCollections[matchIdx];
   const existingByExternal = /* @__PURE__ */ new Map();
   for (const ep of current.endpoints) {
     existingByExternal.set(getEndpointMergeKey(ep), ep);
@@ -15351,7 +15370,8 @@ function base64UrlEncode(bytes) {
   } else {
     let bin = "";
     for (let i = 0; i < bytes.length; i += 1) {
-      bin += String.fromCharCode(bytes[i]);
+      const byte = bytes[i];
+      if (byte !== void 0) bin += String.fromCharCode(byte);
     }
     base64 = btoa(bin);
   }
@@ -15812,7 +15832,7 @@ function createPkceSessionManager() {
       let server;
       let listeningLocalhost = false;
       if (!redirectUri || redirectUri.toLowerCase() === "auto") {
-        server = http2.createServer((req, res) => {
+        const localServer = http2.createServer((req, res) => {
           const parsed = new URL(req.url || "/", "http://127.0.0.1");
           if (parsed.pathname !== "/oauth2/callback") {
             res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
@@ -15843,14 +15863,15 @@ function createPkceSessionManager() {
           );
           closeSession(sess);
         });
+        server = localServer;
         await new Promise((resolve, reject) => {
-          server.once("error", reject);
-          server.listen(0, "127.0.0.1", () => {
-            server.off("error", reject);
+          localServer.once("error", reject);
+          localServer.listen(0, "127.0.0.1", () => {
+            localServer.off("error", reject);
             resolve();
           });
         });
-        const addr = server.address();
+        const addr = localServer.address();
         redirectUri = `http://127.0.0.1:${addr.port}/oauth2/callback`;
         listeningLocalhost = true;
       }
@@ -16069,13 +16090,16 @@ function resolveInheritedRows(collection, endpoint, kind) {
       });
     }
   }
-  return mergedOrder.map((norm) => {
+  return mergedOrder.flatMap((norm) => {
     const entry = mergedMap.get(norm);
-    return {
-      ...entry,
-      overriddenByEndpoint: ownEnabledKeys.has(norm),
-      disabledByEndpoint: disabledSet.has(norm)
-    };
+    if (!entry) return [];
+    return [
+      {
+        ...entry,
+        overriddenByEndpoint: ownEnabledKeys.has(norm),
+        disabledByEndpoint: disabledSet.has(norm)
+      }
+    ];
   });
 }
 function mergeEffectiveKeyValueRows(collection, endpoint, kind) {
@@ -17790,7 +17814,11 @@ var CITIES = [
 ];
 var DOMAINS = ["example.com", "acme.test", "demo.invalid", "sample.org"];
 function pickOne(arr) {
-  return arr[Math.floor(Math.random() * arr.length)];
+  const item = arr[Math.floor(Math.random() * arr.length)];
+  if (item === void 0) {
+    throw new Error("Cannot pick from an empty array.");
+  }
+  return item;
 }
 function makeUuidV4() {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -18099,7 +18127,7 @@ function createLocalMockServer(onStatusChange) {
         return;
       }
     }
-    if (needsBodyForSchema) {
+    if (needsBodyForSchema && ep.requestSchema) {
       if (bodyJsonInvalid) {
         sendJson(res, 400, {
           error: "MOCK_INVALID_JSON",
@@ -18525,7 +18553,14 @@ function buildSafeLookup2(blockCloudMetadata, customDnsLookup) {
       if (opts.all) {
         cb(null, filtered);
       } else {
-        cb(null, filtered[0].address, filtered[0].family);
+        const first = filtered[0];
+        if (!first) {
+          const err = new Error(`ENOTFOUND ${hostname}`);
+          err.code = "ENOTFOUND";
+          cb(err);
+          return;
+        }
+        cb(null, first.address, first.family);
       }
     }).catch((err) => {
       cb(err);
@@ -19511,7 +19546,14 @@ function buildSafeLookup3(blockCloudMetadata, customDnsLookup) {
       if (opts.all) {
         cb(null, filtered);
       } else {
-        cb(null, filtered[0].address, filtered[0].family);
+        const first = filtered[0];
+        if (!first) {
+          const err = new Error(`ENOTFOUND ${hostname}`);
+          err.code = "ENOTFOUND";
+          cb(err);
+          return;
+        }
+        cb(null, first.address, first.family);
       }
     }).catch((err) => {
       cb(err);
@@ -22043,16 +22085,18 @@ async function executeCollectionRun(params) {
   if (workerState.collections.length === 0) {
     await runWorkspaceScan();
   }
-  const col = params.collectionId ? workerState.collections.find(
-    (c) => c.id === params.collectionId || c.name.toLowerCase() === params.collectionId.toLowerCase()
+  const requestedCollectionId = params.collectionId;
+  const col = requestedCollectionId ? workerState.collections.find(
+    (c) => c.id === requestedCollectionId || c.name.toLowerCase() === requestedCollectionId.toLowerCase()
   ) : workerState.collections[0];
   if (!col) {
     throw new Error(
-      params.collectionId ? `Collection "${params.collectionId}" not found.` : "No collections available. Import an OpenAPI/Postman spec or run /api-scan first."
+      requestedCollectionId ? `Collection "${requestedCollectionId}" not found.` : "No collections available. Import an OpenAPI/Postman spec or run /api-scan first."
     );
   }
-  const folder = params.folderId ? col.folders.find(
-    (f) => f.id === params.folderId || f.name.toLowerCase() === params.folderId.toLowerCase()
+  const requestedFolderId = params.folderId;
+  const folder = requestedFolderId ? col.folders.find(
+    (f) => f.id === requestedFolderId || f.name.toLowerCase() === requestedFolderId.toLowerCase()
   ) : null;
   const baseEndpoints = params.folderId ? col.endpoints.filter((ep) => ep.folderId === (folder?.id ?? params.folderId)) : col.endpoints;
   const endpointFilter = params.endpointIds && params.endpointIds.length > 0 ? new Set(params.endpointIds) : null;
@@ -22102,6 +22146,7 @@ async function executeCollectionRun(params) {
   let stopped = false;
   for (let iterIdx = 0; iterIdx < iterations.length && !stopped; iterIdx++) {
     const iter = iterations[iterIdx];
+    if (!iter) continue;
     const iterEnv = iter.row ? mergeEnvWithDatasetRow(env, iter.row) : env;
     const iterSecrets = iter.row ? extractDatasetRowSecretValues(iter.row, env) : void 0;
     const iterSecretKeys = iter.row ? extractDatasetRowSecretKeys(iter.row, env) : void 0;
@@ -22123,6 +22168,7 @@ async function executeCollectionRun(params) {
         remainingTimeoutMs = remaining;
       }
       const target = runTargets[i];
+      if (!target) continue;
       const ep = target.endpoint;
       const execRes = await executeHttpRequest({
         endpoint: ep,
@@ -22205,6 +22251,7 @@ function drainStream(state) {
   if (state.cancelled) return;
   while (state.queue.length > 0 && state.sentBytes - state.ackedBytes < STREAM_WINDOW_BYTES) {
     const chunk = state.queue.shift();
+    if (chunk === void 0) break;
     const bytes = Math.max(1, Buffer.byteLength(JSON.stringify(chunk), "utf8"));
     state.sentBytes += bytes;
     process.send?.({ kind: "stream.chunk", streamId: state.streamId, data: chunk });
@@ -22581,7 +22628,8 @@ async function handleCollectionsRpc(method, input) {
       if (!collectionId) throw new Error("collectionId is required.");
       const col = workerState.collections.find((c) => c.id === collectionId);
       if (!col) throw new Error(`Collection "${collectionId}" not found.`);
-      const patch = { updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
+      const updatedAt = (/* @__PURE__ */ new Date()).toISOString();
+      const patch = { updatedAt };
       if (typeof input.name === "string" && input.name.trim()) {
         col.name = input.name.trim();
         patch.name = col.name;
@@ -22614,7 +22662,7 @@ async function handleCollectionsRpc(method, input) {
         col.source = input.source;
         patch.source = col.source;
       }
-      col.updatedAt = patch.updatedAt;
+      col.updatedAt = updatedAt;
       workerState.studioDb?.updateCollectionMeta(collectionId, patch);
       return {
         ok: true,
@@ -22940,7 +22988,7 @@ function computePercentile(sortedAsc, p) {
     sortedAsc.length - 1,
     Math.max(0, Math.ceil(p / 100 * sortedAsc.length) - 1)
   );
-  return Math.round(sortedAsc[idx]);
+  return Math.round(sortedAsc[idx] ?? 0);
 }
 function computeLatencyStats(params) {
   const sorted = [...params.latenciesMs].sort((a, b) => a - b);
@@ -22948,6 +22996,8 @@ function computeLatencyStats(params) {
   const sum = sorted.reduce((acc, v) => acc + v, 0);
   const safeDuration = Math.max(1, Math.round(params.totalDurationMs));
   const rps = Math.round(completed / (safeDuration / 1e3) * 10) / 10;
+  const firstMs = sorted[0];
+  const lastMs = sorted[completed - 1];
   return {
     url: params.url,
     method: params.method,
@@ -22959,13 +23009,13 @@ function computeLatencyStats(params) {
     cancelled: params.cancelled,
     totalDurationMs: safeDuration,
     rps,
-    minMs: completed > 0 ? Math.round(sorted[0]) : 0,
+    minMs: firstMs !== void 0 ? Math.round(firstMs) : 0,
     avgMs: completed > 0 ? Math.round(sum / completed) : 0,
     p50Ms: computePercentile(sorted, 50),
     p90Ms: computePercentile(sorted, 90),
     p95Ms: computePercentile(sorted, 95),
     p99Ms: computePercentile(sorted, 99),
-    maxMs: completed > 0 ? Math.round(sorted[completed - 1]) : 0,
+    maxMs: lastMs !== void 0 ? Math.round(lastMs) : 0,
     statusCounts: { ...params.statusCounts },
     sampleErrors: params.sampleErrors.slice(0, 5)
   };
@@ -25127,9 +25177,11 @@ async function handleToolsRpc(method, input) {
       }
       const rootDoc = resolveSchemaRootDocForCollection(found.collectionId);
       const effectiveSchema = resolveRefs ? resolveSchemaDeep(found.schema.schema, rootDoc, 6) : found.schema.schema;
-      const usages = workerState.studioDb ? workerState.studioDb.getSchemaUsages(found.collectionId, found.schema.name) : (() => {
-        const c = workerState.collections.find((col) => col.id === found.collectionId);
-        return c ? findSchemaUsages(found.schema.name, c.endpoints, c.schemas ?? []) : [];
+      const foundCollectionId = found.collectionId;
+      const foundSchemaName = found.schema.name;
+      const usages = workerState.studioDb ? workerState.studioDb.getSchemaUsages(foundCollectionId, foundSchemaName) : (() => {
+        const c = workerState.collections.find((col) => col.id === foundCollectionId);
+        return c ? findSchemaUsages(foundSchemaName, c.endpoints, c.schemas ?? []) : [];
       })();
       return {
         collectionId: found.collectionId,
@@ -25367,8 +25419,7 @@ process.on("message", async (msg) => {
 process.on("disconnect", () => {
   bridge.dispose("Worker IPC channel disconnected.");
 });
-var workerHostGlobal = globalThis;
-workerHostGlobal.__ATELIER_WORKER_HOST__?.onShutdown?.(() => shutdownWorkerResources());
+globalThis.__ATELIER_WORKER_HOST__?.onShutdown?.(() => shutdownWorkerResources());
 process.on("beforeExit", () => {
   void shutdownWorkerResources();
 });

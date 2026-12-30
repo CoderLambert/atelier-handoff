@@ -213,7 +213,8 @@ export function exportWsTranscriptAsMarkdown(
   }
 
   for (let i = 0; i < frames.length; i += 1) {
-    const f = frames[i]!;
+    const f = frames[i];
+    if (!f) continue;
     const safePayload = redactWsPayloadText(f.payload);
     const trimmed = safePayload.trim();
     const lang = trimmed.startsWith('{') || trimmed.startsWith('[') ? 'json' : 'text';

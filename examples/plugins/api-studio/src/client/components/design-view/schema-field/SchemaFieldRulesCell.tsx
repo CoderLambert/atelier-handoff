@@ -51,7 +51,9 @@ export function SchemaFieldRulesCell({
                 type="button"
                 className="as-icon-btn"
                 aria-label={t('schemaJumpToModel')}
-                onClick={() => onJumpToSchema(node.refName!)}
+                onClick={() => {
+                  if (node.refName) onJumpToSchema(node.refName);
+                }}
               >
                 <ExternalLink size={11} aria-hidden="true" />
               </button>
@@ -64,9 +66,10 @@ export function SchemaFieldRulesCell({
                 className="as-icon-btn"
                 aria-label={t('schemaUnlinkRef')}
                 onClick={() => {
+                  if (!node.refName) return;
                   const unlinked = dereferenceSchemaOnce(
                     {
-                      $ref: makeSchemaRef(node.refName!),
+                      $ref: makeSchemaRef(node.refName),
                       ...(node.nullable ? { nullable: true } : {}),
                       ...(node.description ? { description: node.description } : {}),
                     },

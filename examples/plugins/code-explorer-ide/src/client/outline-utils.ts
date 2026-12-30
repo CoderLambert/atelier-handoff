@@ -414,13 +414,14 @@ export function buildOutlineTree(symbols: readonly OutlineSymbol[]): readonly Ou
   const roots: MutableOutlineTreeNode[] = [];
   const stack: Array<{ depth: number; node: MutableOutlineTreeNode }> = [];
 
-  for (let i = 0; i < symbols.length; i += 1) {
-    const sym = symbols[i]!;
+  for (const sym of symbols) {
     const depth = Math.max(0, sym.depth);
-    while (stack.length > 0 && stack[stack.length - 1]!.depth >= depth) {
+    while (stack.length > 0) {
+      const top = stack[stack.length - 1];
+      if (!top || top.depth < depth) break;
       stack.pop();
     }
-    const parent = stack.length > 0 ? stack[stack.length - 1]!.node : null;
+    const parent = stack[stack.length - 1]?.node ?? null;
     const siblingIndex = parent ? parent.children.length : roots.length;
     const prefix = parent ? `${parent.id}/` : '';
     const node: MutableOutlineTreeNode = {

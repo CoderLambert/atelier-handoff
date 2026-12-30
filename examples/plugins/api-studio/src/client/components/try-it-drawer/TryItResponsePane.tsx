@@ -76,27 +76,35 @@ export function TryItResponsePane({
             const curIdx = availableRespTabs.indexOf(respTab);
             if (e.key === 'ArrowRight') {
               e.preventDefault();
-              const next = availableRespTabs[(curIdx + 1) % availableRespTabs.length]!;
-              setRespTab(next);
-              localTabRefs.current[next]?.focus();
+              const next = availableRespTabs[(curIdx + 1) % availableRespTabs.length];
+              if (next) {
+                setRespTab(next);
+                localTabRefs.current[next]?.focus();
+              }
             } else if (e.key === 'ArrowLeft') {
               e.preventDefault();
               const prev =
                 availableRespTabs[
                   (curIdx - 1 + availableRespTabs.length) % availableRespTabs.length
-                ]!;
-              setRespTab(prev);
-              localTabRefs.current[prev]?.focus();
+                ];
+              if (prev) {
+                setRespTab(prev);
+                localTabRefs.current[prev]?.focus();
+              }
             } else if (e.key === 'Home') {
               e.preventDefault();
-              const first = availableRespTabs[0]!;
-              setRespTab(first);
-              localTabRefs.current[first]?.focus();
+              const first = availableRespTabs[0];
+              if (first) {
+                setRespTab(first);
+                localTabRefs.current[first]?.focus();
+              }
             } else if (e.key === 'End') {
               e.preventDefault();
-              const last = availableRespTabs[availableRespTabs.length - 1]!;
-              setRespTab(last);
-              localTabRefs.current[last]?.focus();
+              const last = availableRespTabs[availableRespTabs.length - 1];
+              if (last) {
+                setRespTab(last);
+                localTabRefs.current[last]?.focus();
+              }
             }
           }}
         >

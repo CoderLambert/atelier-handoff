@@ -65,7 +65,8 @@ export function parseSetCookieHeaders(headers: Record<string, string>): ParsedCo
       .map((p) => p.trim())
       .filter(Boolean);
     if (parts.length === 0) continue;
-    const first = parts[0]!;
+    const first = parts[0];
+    if (first === undefined) continue;
     const eqIdx = first.indexOf('=');
     if (eqIdx <= 0) continue;
 
@@ -77,7 +78,8 @@ export function parseSetCookieHeaders(headers: Record<string, string>): ParsedCo
     };
 
     for (let i = 1; i < parts.length; i++) {
-      const attr = parts[i]!;
+      const attr = parts[i];
+      if (attr === undefined) continue;
       const attrEq = attr.indexOf('=');
       const attrName = (attrEq >= 0 ? attr.slice(0, attrEq) : attr).trim().toLowerCase();
       const attrVal = attrEq >= 0 ? attr.slice(attrEq + 1).trim() : '';

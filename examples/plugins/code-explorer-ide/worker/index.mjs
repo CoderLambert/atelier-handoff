@@ -1697,7 +1697,18 @@ process.on("message", async (rawMsg) => {
     return;
   }
   if (msg.kind === "host-result" && typeof msg.id === "string") {
-    bridge.handleHostResult(msg);
+    const rawError = msg.error && typeof msg.error === "object" ? msg.error : null;
+    const error = rawError ? {
+      ...typeof rawError.code === "string" ? { code: rawError.code } : {},
+      ...typeof rawError.message === "string" ? { message: rawError.message } : {}
+    } : void 0;
+    const hostResult = {
+      id: msg.id,
+      ok: Boolean(msg.ok),
+      result: msg.result,
+      ...error ? { error } : {}
+    };
+    bridge.handleHostResult(hostResult);
     return;
   }
   if (msg.kind === "stream.open" && typeof msg.streamId === "string" && typeof msg.method === "string") {

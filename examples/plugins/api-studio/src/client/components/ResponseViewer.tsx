@@ -348,24 +348,32 @@ export function ResponseViewer({
             const idx = order.indexOf(subTab);
             if (e.key === 'ArrowRight') {
               e.preventDefault();
-              const next = order[(idx + 1) % order.length]!;
-              setSubTab(next);
-              subTabRefs.current[next]?.focus();
+              const next = order[(idx + 1) % order.length];
+              if (next) {
+                setSubTab(next);
+                subTabRefs.current[next]?.focus();
+              }
             } else if (e.key === 'ArrowLeft') {
               e.preventDefault();
-              const prev = order[(idx - 1 + order.length) % order.length]!;
-              setSubTab(prev);
-              subTabRefs.current[prev]?.focus();
+              const prev = order[(idx - 1 + order.length) % order.length];
+              if (prev) {
+                setSubTab(prev);
+                subTabRefs.current[prev]?.focus();
+              }
             } else if (e.key === 'Home') {
               e.preventDefault();
-              const first = order[0]!;
-              setSubTab(first);
-              subTabRefs.current[first]?.focus();
+              const first = order[0];
+              if (first) {
+                setSubTab(first);
+                subTabRefs.current[first]?.focus();
+              }
             } else if (e.key === 'End') {
               e.preventDefault();
-              const last = order[order.length - 1]!;
-              setSubTab(last);
-              subTabRefs.current[last]?.focus();
+              const last = order[order.length - 1];
+              if (last) {
+                setSubTab(last);
+                subTabRefs.current[last]?.focus();
+              }
             }
           }}
         >

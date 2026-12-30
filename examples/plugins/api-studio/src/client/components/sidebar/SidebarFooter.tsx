@@ -47,7 +47,9 @@ export function SidebarFooter({
                   : e.key === 'ArrowRight'
                     ? (curIdx + 1) % SIDEBAR_MODES.length
                     : (curIdx - 1 + SIDEBAR_MODES.length) % SIDEBAR_MODES.length;
-            onSelectMode(SIDEBAR_MODES[nextIdx]!);
+            const nextMode = SIDEBAR_MODES[nextIdx];
+            if (!nextMode) return;
+            onSelectMode(nextMode);
             const tabs = e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]');
             tabs[nextIdx]?.focus();
           }

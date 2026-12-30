@@ -203,13 +203,16 @@ export function resolveInheritedRows(
     }
   }
 
-  return mergedOrder.map((norm) => {
-    const entry = mergedMap.get(norm)!;
-    return {
-      ...entry,
-      overriddenByEndpoint: ownEnabledKeys.has(norm),
-      disabledByEndpoint: disabledSet.has(norm),
-    };
+  return mergedOrder.flatMap((norm) => {
+    const entry = mergedMap.get(norm);
+    if (!entry) return [];
+    return [
+      {
+        ...entry,
+        overriddenByEndpoint: ownEnabledKeys.has(norm),
+        disabledByEndpoint: disabledSet.has(norm),
+      },
+    ];
   });
 }
 
