@@ -58,7 +58,7 @@ description: 指导基于并行分支编排工作台的任务拆分、分支建�
 
 - **隔离 Worktree 验收**：任务进入 **待验收** 后，先在独立临时 Worktree 拉取 `origin/<branchName>`，校验无越界改动并运行 `verificationCommands`。
 - **有限轮次失败回传**：验收失败时直接回传结构化报错日志给云端继续修复（受 `maxTurns` 上限保护），避免人工在半成品分支上直接手改导致状态分叉。
-- **合并前必跑 Dry-Run 合并矩阵与 `origin/main` 漂移预检**：先 `git fetch origin <parentBranch>` 并执行 `git merge-tree --write-tree` 模拟合入，确认零冲突与无并发基线漂移（特别是 `shared/`、公共注册表、`index.ts` 与锁文件）；若 `origin/<parentBranch>` 在共享区已前进，先同步基线并重跑门禁再合并。
+- **合并前必跑 Dry-Run 合并矩阵与 `origin/main` 漂移预检**：先 `git fetch origin <parentBranch>` 并执行 `git merge-tree --write-tree` 模拟合入，确认零冲突与无并发基线漂移（特别是 `shared/`、公共注册表、`index.ts`、棘轮基线 `*-ratchet.json` 与锁文件）；若 `origin/<parentBranch>` 在共享区已前进，先同步基线并重跑门禁再合并。
 - **带检查点合并与回滚**：确认本地已切回 `parentBranch` 且工作区干净后执行合并（自动记录 `checkpointCommit`）。若合入后发现回归：
   - 已推送或共享分支默认使用 `revert`（`git revert -m 1`）保留安全历史；
   - 仅在未推送的本地分支且经明确确认时才使用 `reset`。
@@ -93,3 +93,4 @@ description: 指导基于并行分支编排工作台的任务拆分、分支建�
 - **`exclusivePaths` 过宽**：把 `src/**` 或 `server/**` 整目录划给单个任务会锁死所有兄弟分支，应精确到具体业务子目录。
 - **漏配 `sharedAppendPaths`**：路由表、词条表未列入共享追加路径会导致验收误报越界改动。
 - **跳过 Dry-Run 直接合并**：单个分支测试通过不代表多分支组合无冲突，务必先跑 Dry-Run 合并矩阵。
+- **共享棘轮与跨边界入口漏同步**：`*-ratchet.json` 只在最终集成提交统一更新，避免子分支交叉漂移；凡向 `knip` 忽略目录（如 `examples/**`）暴露的公共 SDK 入口，须同步登记到 `knip.json` `entry`。

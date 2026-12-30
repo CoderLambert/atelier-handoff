@@ -36,6 +36,7 @@ Do not rely on manual code reading to catch wiring drift. Add or update automate
 - **CSS Class and Token Check**: Parse all component class names matching the module prefix (for example `.as-*`) and assert every class is defined in the stylesheet; parse all `var(--*)` references and assert every non-host token is defined locally or belongs to the verified host token set.
 - **Boundary Checks**: Run existing repository lint, architecture, type-safety, UI semantics, and build-freshness checks after each increment.
 - **Mechanize & Prune Rules**: Whenever a recurring bug class can be enforced mechanically in `scripts/checks/`, `oxlint`, or `ast-rules`, add the automated check and prune duplicate prose rules so written guidelines stay concise and high-signal.
+- **Hard-Zero vs. Boy-Scout Debt Triage**: Zero and lock small, high-leverage debt that blocks whole bug classes (e.g., `< ~60` type-aware/type-safety sites or 0-hit lint rules); for large semantic backlogs (`100+` sites such as disabled React Compiler rules or dead-export ratchets), lock a ratchet against regressions and clean opportunistically only in touched files instead of launching unsolicited repo-wide sweeps.
 
 ### 3. Write Behavioral Tests for Lifecycles, Not Just Happy Paths
 
