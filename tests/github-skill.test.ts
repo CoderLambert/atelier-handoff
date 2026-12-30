@@ -1,7 +1,7 @@
 /**
  * @file 验证公开 GitHub Skill 的发现、安装与更新。
  * @implementation 通过可控 GitHub 响应和隔离项目覆盖固定版本、安全校验、失败保留旧包及公开仓库认证。
- * @updated 2026-11-26T15:53:01+08:00
+ * @updated 2026-12-29T19:45:00-08:00
  */
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
@@ -458,14 +458,19 @@ test('HTTP import and update preserve project, pinned package bytes and old vers
       status,
     );
   await send(ordinary.session, 'unselected');
-  assert.equal(requests.at(-1)?.skills.length, 0);
+  assert.equal(
+    requests.at(-1)?.skills.filter((skill) => skill.local?.source !== 'builtin').length,
+    0,
+  );
   await send(ordinary.session, '/sample review', synced);
   await send(linked.session, 'read notes', synced);
   assert.equal(requests.at(-1)?.path, linked.workspace.path);
   for (const run of requests.slice(-2)) {
     assert.match(run.prompt, /Use \[notes\]/);
-    assert.equal(run.skills[0]?.version, synced.version);
-    assert.equal(readSkillResource(run.skills[0]!, 'references/notes.md'), 'changed reference');
+    const mounted = run.skills.find((skill) => skill.id === synced.id);
+    assert.ok(mounted);
+    assert.equal(mounted.version, synced.version);
+    assert.equal(readSkillResource(mounted, 'references/notes.md'), 'changed reference');
   }
   await send(otherSession.session, 'cross-project', synced);
   assert.match(requests.at(-1)?.prompt ?? '', /Use \[notes\]/);

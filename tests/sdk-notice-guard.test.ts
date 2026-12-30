@@ -1,7 +1,7 @@
 /**
  * @file 验证 SdkNoticeGuard 的噪声过滤、内存态限频与终态汇总行为。
  * @implementation 覆盖纯单元测试及 consumeSdkStream 正常/异常结束路径，确保超限事件不写库且仅在终态输出一条汇总。
- * @updated 2026-12-28T12:42:00-08:00
+ * @updated 2026-12-29T19:45:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -22,6 +22,12 @@ function createConsumerDeps(
     run: {
       id: 'run-1',
       mode: 'readonly',
+      config: {
+        model: 'claude-sonnet-4-5',
+        gateway: 'http://127.0.0.1:1',
+        maxTurns: 1,
+        timeoutMs: 30_000,
+      },
       createdAt: new Date().toISOString(),
     } as SdkStreamConsumerDeps['run'],
     sessionId: 'sess-1',

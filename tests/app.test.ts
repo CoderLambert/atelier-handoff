@@ -1,7 +1,7 @@
 /**
  * @file 验证工作台服务、持久化与权限行为。
  * @implementation 利用隔离临时目录、HTTP、SQLite 和运行器替身验证会话、运行、文件、审批和恢复。
- * @updated 2026-12-19T00:20:00+08:00
+ * @updated 2026-12-29T19:45:00-08:00
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtemp, mkdir, writeFile, readFile, symlink, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { createApp } from '../server/app.js';
 import { Store } from '../server/store.js';
@@ -102,7 +102,7 @@ async function appClient(app: Awaited<ReturnType<typeof createApp>>, pairing?: s
 }
 
 test(
-  'project directory Skills are not discovered or runnable in any execution mode',
+  'project directory Skills are discovered via inheritance, reject stale versions, and mount without prompt inlining',
   { skip: process.platform !== 'linux' },
   async () =>
     fixture(async (base, project) => {
@@ -153,21 +153,20 @@ test(
               items: import('../shared/extensions/skill-inheritance.js').SkillInheritanceItem[];
             }>(scope + suffix)
           ).items.find(({ source }) => source === 'workspace');
-        for (const suffix of ['', '&automatic=1', '&native=1'])
-          assert.equal(await read(suffix), undefined);
+        let workspaceSkillId = '';
+        let workspaceSkillVersion = 0;
+        for (const suffix of ['', '&automatic=1', '&native=1']) {
+          const item = await read(suffix);
+          assert.ok(item, `Expected workspace skill for suffix "${suffix}"`);
+          assert.equal(item.name, 'fixture-notes');
+          workspaceSkillId = item.id;
+          workspaceSkillVersion = item.version;
+        }
         await request(scope + '&automatic=1&native=1', 'GET', undefined, 400);
-        // A draft persisted before the discovery change may still contain the old ID/version.
-        const path = join(directory, 'SKILL.md');
-        const digest = createHash('sha256')
-          .update(JSON.stringify(['workspace', project, 'fixture-notes', path]))
-          .digest('hex');
+        // A stale draft selection with an outdated version must be rejected with 409.
         const stale = {
-          id: `${digest.slice(0, 8)}-${digest.slice(8, 12)}-8${digest.slice(13, 16)}-a${digest.slice(17, 20)}-${digest.slice(20, 32)}`,
-          version:
-            createHash('sha256')
-              .update(await readFile(path))
-              .digest()
-              .readUIntBE(0, 6) + 1,
+          id: workspaceSkillId,
+          version: workspaceSkillVersion + 1,
         };
         const requestMessage = (policy: object, selected: boolean) =>
           request(
@@ -197,7 +196,8 @@ test(
         assert.ok(
           captured.every(
             ({ input, skillIds }) =>
-              !input.includes('PROJECT_FIXTURE_INSTRUCTIONS') && skillIds.length === 0,
+              !input.includes('PROJECT_FIXTURE_INSTRUCTIONS') &&
+              skillIds.includes(workspaceSkillId),
           ),
         );
       } finally {

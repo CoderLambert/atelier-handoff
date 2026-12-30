@@ -1,7 +1,7 @@
 /**
  * @file 验证项目目录 Skill 不再发现，旧安装的 Skill 仍按范围挂载。
  * @implementation 使用隔离文件系统、SQLite 和真实 SDK 的回环模型替身验证安全边界。
- * @updated 2026-11-27T02:25:28+08:00
+ * @updated 2026-12-29T19:45:00-08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -83,7 +83,10 @@ test(
     const { directory, project, session, store, inheritance, context, bundle } = await fixture(t);
     await install(directory, 'notes');
     await install(directory, 'unlisted', '---\ndescription: UNLISTED_MARKER\n---\nUnlisted body');
-    assert.deepEqual(inheritance.snapshot(context).view.items, []);
+    assert.deepEqual(
+      inheritance.snapshot(context).view.items.filter((item) => item.source !== 'builtin'),
+      [],
+    );
     const notes = seedLegacySkill(store, project.id, {
       name: 'legacy-notes',
       description,

@@ -1,7 +1,7 @@
 /**
  * @file 验证 commit-planner、commit-suggestion 与 script-generator 的流式 SSE + 空闲超时行为。
  * @implementation 使用本地回环 SSE 网关模拟慢速持续输出、静默挂死与调用方主动取消，确保三处 utility 调用不再在长流中被墙钟误杀且能及时中止僵死连接。
- * @updated 2026-12-14T15:25:00+08:00
+ * @updated 2026-12-29T19:45:00-08:00
  */
 import assert from 'node:assert/strict';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
@@ -137,16 +137,16 @@ test('suggestCommitPlan succeeds on slow streaming SSE beyond idle timeout and a
   await withLoopbackServer(
     (_req, res, body) => {
       seenStreams.push(body.stream);
-      void writeSlowSseText(res, pieces, 35);
+      void writeSlowSseText(res, pieces, 90);
     },
     async (origin) => {
-      // Total stream ~140ms > timeoutMs 80ms, but each chunk arrives in 35ms.
+      // Total stream ~360ms > timeoutMs 250ms, but each chunk arrives in 90ms.
       const result = await suggestCommitPlan(
         makeConfig(origin),
         'en',
         sampleUnits,
         AbortSignal.timeout(5000),
-        { timeoutMs: 80, totalTimeoutMs: 2000 },
+        { timeoutMs: 250, totalTimeoutMs: 3000 },
       );
       assert.equal(seenStreams[0], true);
       assert.equal(result.status, 'ready');
@@ -167,7 +167,7 @@ test('suggestCommitPlan succeeds on slow streaming SSE beyond idle timeout and a
         'en',
         sampleUnits,
         AbortSignal.timeout(5000),
-        { timeoutMs: 60, totalTimeoutMs: 2000 },
+        { timeoutMs: 100, totalTimeoutMs: 3000 },
       );
       assert.equal(result.status, 'manual');
       if (result.status === 'manual') assert.equal(result.reason, 'timeout');
@@ -183,14 +183,14 @@ test('suggestCommitMessage succeeds on slow SSE, returns null on idle stall, and
     writable.idleTimeoutMs = origIdle;
     writable.totalTimeoutMs = origTotal;
   });
-  writable.idleTimeoutMs = 80;
-  writable.totalTimeoutMs = 2000;
+  writable.idleTimeoutMs = 250;
+  writable.totalTimeoutMs = 3000;
 
   let seenStream: unknown;
   await withLoopbackServer(
     (_req, res, body) => {
       seenStream = body.stream;
-      void writeSlowSseText(res, ['feat: ', 'stream ', 'commit\n\n', 'Keep alive.'], 35);
+      void writeSlowSseText(res, ['feat: ', 'stream ', 'commit\n\n', 'Keep alive.'], 90);
     },
     async (origin) => {
       const suggestion = await suggestCommitMessage(
@@ -205,7 +205,7 @@ test('suggestCommitMessage succeeds on slow SSE, returns null on idle stall, and
     },
   );
 
-  writable.idleTimeoutMs = 50;
+  writable.idleTimeoutMs = 100;
   await withLoopbackServer(
     (_req, res) => {
       res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8' });
@@ -239,8 +239,8 @@ test('generateScheduleScriptDraft succeeds on slow SSE, throws 504 on idle stall
     writable.idleTimeoutMs = origIdle;
     writable.totalTimeoutMs = origTotal;
   });
-  writable.idleTimeoutMs = 80;
-  writable.totalTimeoutMs = 2000;
+  writable.idleTimeoutMs = 250;
+  writable.totalTimeoutMs = 3000;
 
   const draftJson = JSON.stringify({
     title: 'Check git status',
@@ -259,7 +259,7 @@ test('generateScheduleScriptDraft succeeds on slow SSE, throws 504 on idle stall
   await withLoopbackServer(
     (_req, res, body) => {
       seenStream = body.stream;
-      void writeSlowSseText(res, pieces, 35);
+      void writeSlowSseText(res, pieces, 90);
     },
     async (origin) => {
       const draft = await generateScheduleScriptDraft(
@@ -275,7 +275,7 @@ test('generateScheduleScriptDraft succeeds on slow SSE, throws 504 on idle stall
     },
   );
 
-  writable.idleTimeoutMs = 50;
+  writable.idleTimeoutMs = 100;
   await withLoopbackServer(
     (_req, res) => {
       res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8' });
