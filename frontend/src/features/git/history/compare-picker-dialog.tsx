@@ -1,7 +1,7 @@
 /**
- * @file 提供选择对比基线与目标引用的分支对比弹窗。
- * @implementation 复用 Dialog、OptionsSelect 与 Button 原语（零原生 select），默认选中 main/origin/main 与当前分支，支持一键交换 Base 与 Head。
- * @updated 2026-12-29T20:41:00-06:00
+ * @file 提供选择对比基线与目标引用的分支/标签对比弹窗。
+ * @implementation 复用 Dialog、OptionsSelect 与 Button 原语（零原生 select），默认选中 main/origin/main 与当前分支，支持本地/远端分支及标签互相对比与一键交换 Base 与 Head。
+ * @updated 2026-12-29T20:52:00-08:00
  */
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeftRight, GitCompareArrows } from 'lucide-react';
@@ -16,16 +16,44 @@ import {
   DialogTitle,
 } from '@components/ui/dialog';
 import { useUiTranslation } from '@/i18n';
-import type { GitBranch } from '@shared/git/git-workbench';
+import type { GitBranch, GitTag } from '@shared/git/git-workbench';
 
 export interface ComparePickerDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   branches: readonly GitBranch[];
+  tags?: readonly GitTag[];
   currentBranch?: string | null;
   initialBaseRef?: string;
   initialHeadRef?: string;
   onConfirm: (pair: { baseRef: string; headRef: string }) => void;
+}
+
+export function buildCompareRefOptions(
+  branches: readonly GitBranch[],
+  tags: readonly GitTag[],
+  currentBranch: string | null | undefined,
+  labels: { remote: string; tag: string },
+): Array<{ value: string; label: string }> {
+  const seen = new Set<string>();
+  const items: Array<{ value: string; label: string }> = [];
+  const add = (value: string, label: string) => {
+    if (!value || seen.has(value)) return;
+    seen.add(value);
+    items.push({ value, label });
+  };
+  if (currentBranch) {
+    add(currentBranch, currentBranch);
+  } else {
+    add('HEAD', 'HEAD');
+  }
+  for (const branch of branches) {
+    add(branch.name, branch.kind === 'remote' ? `${branch.name} (${labels.remote})` : branch.name);
+  }
+  for (const tag of tags) {
+    add(tag.name, `${tag.name} (${labels.tag})`);
+  }
+  return items;
 }
 
 function resolveDefaultBaseRef(
@@ -54,6 +82,7 @@ export function ComparePickerDialog({
   open,
   onOpenChange,
   branches,
+  tags = [],
   currentBranch,
   initialBaseRef,
   initialHeadRef,
@@ -61,27 +90,14 @@ export function ComparePickerDialog({
 }: ComparePickerDialogProps) {
   const { t } = useUiTranslation('git');
 
-  const options = useMemo(() => {
-    const seen = new Set<string>();
-    const items: Array<{ value: string; label: string }> = [];
-    const add = (value: string, label: string) => {
-      if (!value || seen.has(value)) return;
-      seen.add(value);
-      items.push({ value, label });
-    };
-    if (currentBranch) {
-      add(currentBranch, currentBranch);
-    } else {
-      add('HEAD', 'HEAD');
-    }
-    for (const branch of branches) {
-      add(
-        branch.name,
-        branch.kind === 'remote' ? `${branch.name} (${t('branch.remote')})` : branch.name,
-      );
-    }
-    return items;
-  }, [branches, currentBranch, t]);
+  const options = useMemo(
+    () =>
+      buildCompareRefOptions(branches, tags, currentBranch, {
+        remote: t('branch.remote'),
+        tag: t('tags.title'),
+      }),
+    [branches, tags, currentBranch, t],
+  );
 
   const [baseRef, setBaseRef] = useState<string>(
     () => initialBaseRef ?? resolveDefaultBaseRef(branches, currentBranch),
