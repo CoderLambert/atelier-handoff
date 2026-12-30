@@ -56,6 +56,7 @@ function HostPluginFilePreview(props: AtelierHostFilePreviewProps) {
     fileType,
     className,
     hideViewModeToggle,
+    sourceLineMap,
     onError,
   } = props;
   const handleError = onError
@@ -74,6 +75,7 @@ function HostPluginFilePreview(props: AtelierHostFilePreviewProps) {
       ...(fileType ? { fileType } : {}),
       ...(className ? { className } : {}),
       ...(hideViewModeToggle ? { hideViewModeToggle } : {}),
+      ...(sourceLineMap ? { sourceLineMap } : {}),
       ...(handleError ? { onError: handleError } : {}),
     };
   } else if (bytes !== undefined) {
@@ -85,6 +87,7 @@ function HostPluginFilePreview(props: AtelierHostFilePreviewProps) {
       ...(fileType ? { fileType } : {}),
       ...(className ? { className } : {}),
       ...(hideViewModeToggle ? { hideViewModeToggle } : {}),
+      ...(sourceLineMap ? { sourceLineMap } : {}),
       ...(handleError ? { onError: handleError } : {}),
     };
   } else {
@@ -95,6 +98,7 @@ function HostPluginFilePreview(props: AtelierHostFilePreviewProps) {
       ...(fileType ? { fileType } : {}),
       ...(className ? { className } : {}),
       ...(hideViewModeToggle ? { hideViewModeToggle } : {}),
+      ...(sourceLineMap ? { sourceLineMap } : {}),
       ...(handleError ? { onError: handleError } : {}),
     };
   }
