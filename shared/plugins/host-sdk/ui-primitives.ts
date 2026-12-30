@@ -1,7 +1,7 @@
 /**
  * @file 定义宿主暴露给插件的共享 UI 原语、代码编辑器与文件查看器注册契约。
  * @implementation 描述 DiffBlock、CodeViewer、CodeEditor、SchemaViewer、FilePreview、LogStreamViewer 及基础控件的 Props 契约。
- * @updated 2026-12-29T22:45:00-08:00
+ * @updated 2026-12-30T08:22:00-08:00
  */
 import type { AstFixStep } from '#shared/code-actions/ast-fix.js';
 import type { LspDiagnostic, LspLocation, LspRange, LspTextEdit } from '#shared/lsp/index.js';
@@ -260,6 +260,8 @@ export interface AtelierHostFilePreviewProps {
     | 'code'
     | 'text';
   readonly className?: string;
+  /** Hide built-in Preview/Source toggle bar (e.g. when embedded inside Code Explorer IDE). */
+  readonly hideViewModeToggle?: boolean;
   readonly onError?: (error: { readonly code?: string; readonly message: string }) => void;
 }
 

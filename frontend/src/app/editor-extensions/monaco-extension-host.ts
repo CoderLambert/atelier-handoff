@@ -1,7 +1,7 @@
 /**
  * @file 提供宿主 MonacoExtensionHost 单例生命周期管理器。
  * @implementation 统一编排全部内置前端扩展的热启停与设置变更派发，监听 EditorExtensionsClientStore 快照变化并在停用时完整 dispose 释放监听。
- * @updated 2026-12-21T07:26:00-08:00
+ * @updated 2026-12-30T08:12:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import type { PrunedMonaco } from '@components/code/monaco/monaco-runtime';
@@ -21,6 +21,7 @@ import { tailwindCssExtension } from '@components/code/extensions/tailwindcss';
 import { todoHighlightExtension } from '@components/code/extensions/todo-highlight';
 import { jsonSchemasExtension } from '@components/code/extensions/json-schemas';
 import { inlineGitBlameExtension } from '@components/code/extensions/inline-git-blame';
+import { markdownEditingExtension } from '@components/code/extensions/markdown-editing';
 import { materializeContributedEditorExtension } from '@components/code/extensions/contributed-extensions';
 import { syncMonacoBuiltinFormattingCoordination } from '@components/code/monaco-mode-coordinator';
 import { subscribeEditorExtensionsSnapshot } from './store';
@@ -51,6 +52,7 @@ const DEFAULT_CLIENT_EXTENSIONS: readonly MonacoClientExtension[] = [
   todoHighlightExtension,
   jsonSchemasExtension,
   inlineGitBlameExtension,
+  markdownEditingExtension,
 ];
 
 function serializeSettings(settings: Readonly<Record<string, unknown>>): string {

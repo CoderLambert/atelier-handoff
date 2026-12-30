@@ -1,7 +1,7 @@
 /**
  * @file 提供 Code Explorer IDE 媒体/二进制文件类型分流、通用多查看器解析（Open With）与原始流 URL 构造工具。
  * @implementation 按扩展名精确识别图片、SVG、视频、音频、PDF 与 Markdown 文件，结合宿主 FileViewerRegistry 动态解析可用查看器与默认偏好。
- * @updated 2026-12-22T19:12:00-08:00
+ * @updated 2026-12-30T08:25:00-08:00
  */
 import type { AtelierHostFilePreviewProps, AtelierRegisteredFileViewer } from '@atelier/plugin-sdk';
 
@@ -22,6 +22,7 @@ export type SvgViewMode = 'preview' | 'source';
 
 export const BUILTIN_VIEWER_MEDIA = 'builtin.media-preview';
 export const BUILTIN_VIEWER_MARKDOWN = 'builtin.markdown-preview';
+export const BUILTIN_VIEWER_MARKDOWN_SPLIT = 'builtin.markdown-split';
 export const BUILTIN_VIEWER_CODE = 'builtin.code-editor';
 
 export const MAX_INLINE_MEDIA_PREVIEW_BYTES = 500 * 1024 * 1024;
@@ -315,7 +316,7 @@ export interface ClassifiedEditorFile {
 
 export interface EditorViewerOption {
   readonly id: string;
-  readonly kind: 'media' | 'markdown' | 'code' | 'custom';
+  readonly kind: 'media' | 'markdown' | 'markdown-split' | 'code' | 'custom';
   readonly customLabel?: string;
   readonly customViewer?: AtelierRegisteredFileViewer;
 }
@@ -346,7 +347,7 @@ export function classifyEditorFile(filePath: string): ClassifiedEditorFile {
         label: ext.toUpperCase(),
       };
     }
-    const isMarkdown = ext === 'md' || ext === 'markdown';
+    const isMarkdown = ext === 'md' || ext === 'markdown' || ext === 'mdx';
     return {
       kind: 'code',
       isMedia: false,
@@ -394,6 +395,7 @@ export function resolveAvailableViewers(
   if (info.isMarkdown) {
     return [
       { id: BUILTIN_VIEWER_CODE, kind: 'code' },
+      { id: BUILTIN_VIEWER_MARKDOWN_SPLIT, kind: 'markdown-split' },
       { id: BUILTIN_VIEWER_MARKDOWN, kind: 'markdown' },
       ...customOptions,
     ];

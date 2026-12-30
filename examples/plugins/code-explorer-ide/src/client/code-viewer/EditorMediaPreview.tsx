@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 媒体与 Markdown 预览子组件（图片/音视频/PDF/二进制降级与 Markdown 渲染）。
  * @implementation 从 CodeViewerSurface 抽离的预览宿主组件，统一处理大文件限制、加载错误与源码切换降级。
- * @updated 2026-12-26T01:42:00-08:00
+ * @updated 2026-12-30T08:25:00-08:00
  */
 import type { ComponentType } from 'react';
 import type { AtelierHostFilePreviewProps } from '@atelier/plugin-sdk';
@@ -77,7 +77,8 @@ export function EditorMediaPreview({
           name={basename(filePath)}
           text={content}
           fileType="markdown"
-          className="ce-media-preview-host"
+          hideViewModeToggle={true}
+          className="ce-media-preview-host ce-md-reading-host"
         />
       </div>
     );

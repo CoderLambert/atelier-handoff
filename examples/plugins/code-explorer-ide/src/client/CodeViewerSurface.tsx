@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 单实例多标签源码编辑器 Surface：集成 Monaco CodeEditor、多标签草稿保护、409 冲突恢复与宿主底部面板联动。
  * @implementation 通过 singleton surface + SinglePaneEditorShell / SplitEditorLayout 消除层级重叠，统一通过 sdk.ui.focusSlot 聚焦宿主 ide-bottom-panel。
- * @updated 2026-12-27T02:40:00-06:00
+ * @updated 2026-12-30T08:16:00-08:00
  */
 import type { ComponentType } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -73,12 +73,10 @@ export function CodeViewerSurface({
   );
   const paramHighlightLine = Number(params?.highlightLine) || 0;
   const paramHighlightColumn = Number(params?.highlightColumn) || 1;
-
   const editorTabs = actions.useEditorTabs(projectId);
   const navHistory = actions.useNavigationHistory(projectId);
   const { diagnostics, lspDiagnostics } = actions.useProjectDiagnostics(projectId);
   const [pinned, togglePin] = actions.usePinnedFiles(projectId);
-
   const [streaming, setStreaming] = useState(false);
   const [statPending, setStatPending] = useState(false);
   const [readOnlyPaths, setReadOnlyPaths] = useState<ReadonlySet<string>>(() => new Set());
@@ -106,7 +104,6 @@ export function CodeViewerSurface({
     },
     [],
   );
-
   const ext = useEditorExtensions({
     sdk,
     projectId,
@@ -115,7 +112,6 @@ export function CodeViewerSurface({
     t,
     triggerEditorAction,
   });
-
   const [reloadNonce, setReloadNonce] = useState(0);
   const [error, setError] = useState('');
   const [mediaLoading, setMediaLoading] = useState(false);
@@ -129,11 +125,9 @@ export function CodeViewerSurface({
   cursorRef.current = cursor;
   const activeFilePathRef = useRef('');
   const pendingHistoryNavRef = useRef<PendingHistoryNav | null>(null);
-
   const referencesPanel = actions.useReferencesPanel(projectId);
   const setDrawerTab = referencesPanel.setActiveTab;
   const referencesState = referencesPanel.referencesState;
-
   const closeConfirmRef = useRef<HTMLDivElement | null>(null);
   const loadGenRef = useRef(0);
   const refQueryGenRef = useRef(0);
@@ -148,7 +142,6 @@ export function CodeViewerSurface({
   const editorTabsRef = useRef(editorTabs);
   editorTabsRef.current = editorTabs;
   const handleDeletedHistoryTargetRef = useRef<((pending: PendingHistoryNav) => void) | null>(null);
-
   const focusBottomPanel = useCallback(
     (targetTab: BottomDrawerTab) => {
       setDrawerTab(targetTab);
@@ -156,11 +149,9 @@ export function CodeViewerSurface({
     },
     [sdk, setDrawerTab],
   );
-
   const activeTab = getEditorTab(editorTabs.state, editorTabs.state.activePath);
   const filePath = activeTab?.path ?? '';
   activeFilePathRef.current = filePath;
-
   const viewer = useEditorViewerState({ sdk, projectId, filePath, reloadNonce, t });
   const { copiedPath, handleCopyPath, handleQuoteToChat } = useEditorClipboardActions({
     sdk,
@@ -204,7 +195,6 @@ export function CodeViewerSurface({
   useEffect(() => {
     setSelection(null);
   }, [filePath]);
-
   const content = activeTab?.draftContent ?? '';
   const isDirty = activeTab?.isDirty ?? false;
   const mtimeMs = activeTab?.mtimeMs;
@@ -503,6 +493,7 @@ export function CodeViewerSurface({
         isCodeEditorActive: viewer.isCodeEditorActive,
         isMediaPreviewActive: viewer.isMediaPreviewActive,
         isMarkdownPreviewActive: viewer.isMarkdownPreviewActive,
+        isMarkdownSplitActive: viewer.isMarkdownSplitActive,
         availableViewers: viewer.availableViewers,
         activeViewerId: viewer.activeViewerId,
         preferredViewerId: viewer.preferredViewerId,
@@ -540,6 +531,7 @@ export function CodeViewerSurface({
         reloadNonce,
         isMediaPreviewActive: viewer.isMediaPreviewActive,
         isMarkdownPreviewActive: viewer.isMarkdownPreviewActive,
+        isMarkdownSplitActive: viewer.isMarkdownSplitActive,
         isCustomViewerActive: viewer.isCustomViewerActive,
         activeViewer: viewer.activeViewer,
         mediaOversized,
@@ -558,6 +550,7 @@ export function CodeViewerSurface({
         CodeEditor,
         CodeViewer,
         FilePreview,
+        SplitPane,
         setReloadNonce,
         setMediaError,
         setConflictsByPath,

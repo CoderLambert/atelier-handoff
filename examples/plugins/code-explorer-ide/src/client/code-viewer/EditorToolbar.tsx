@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 编辑器工具栏子组件（面包屑、视图切换、Open With、保存/格式化/查找/引用与快捷操作）。
  * @implementation 从 CodeViewerSurface 抽离的受控工具栏组件，保留宿主快捷键提示与无障碍 aria 状态。
- * @updated 2026-12-29T22:45:00-08:00
+ * @updated 2026-12-30T08:25:00-08:00
  */
 import type { RefObject } from 'react';
 import { Fragment } from 'react';
@@ -11,6 +11,7 @@ import {
   ChevronDown,
   ChevronRight,
   Code2,
+  Columns2,
   Copy,
   Crosshair,
   ExternalLink,
@@ -32,6 +33,7 @@ import { detectMacPlatform, formatEditorShortcutHint } from '../keyboard-navigat
 import {
   BUILTIN_VIEWER_CODE,
   BUILTIN_VIEWER_MARKDOWN,
+  BUILTIN_VIEWER_MARKDOWN_SPLIT,
   BUILTIN_VIEWER_MEDIA,
   type ClassifiedEditorFile,
   type EditorViewerOption,
@@ -64,6 +66,7 @@ export interface EditorToolbarProps {
   readonly isCodeEditorActive: boolean;
   readonly isMediaPreviewActive: boolean;
   readonly isMarkdownPreviewActive: boolean;
+  readonly isMarkdownSplitActive: boolean;
   readonly availableViewers: readonly EditorViewerOption[];
   readonly activeViewerId: string;
   readonly preferredViewerId: string | null;
@@ -118,6 +121,7 @@ export function EditorToolbar({
   isCodeEditorActive,
   isMediaPreviewActive,
   isMarkdownPreviewActive,
+  isMarkdownSplitActive,
   availableViewers,
   activeViewerId,
   preferredViewerId,
@@ -171,7 +175,48 @@ export function EditorToolbar({
       </div>
 
       <div className="ce-toolbar-actions">
-        {(fileMeta.supportsSourceToggle || fileMeta.isMarkdown) && (
+        {fileMeta.isMarkdown && (
+          <>
+            <div
+              className="ce-segmented-toggle"
+              role="group"
+              aria-label={t('editor.markdownViewModeAria')}
+            >
+              <button
+                type="button"
+                className="ce-segmented-btn"
+                data-active={isCodeEditorActive && !isMarkdownSplitActive}
+                aria-pressed={isCodeEditorActive && !isMarkdownSplitActive}
+                onClick={() => onSelectViewer(BUILTIN_VIEWER_CODE)}
+              >
+                <Code2 size={11} aria-hidden="true" />
+                <span>{t('editor.svgSourceMode')}</span>
+              </button>
+              <button
+                type="button"
+                className="ce-segmented-btn"
+                data-active={isMarkdownSplitActive}
+                aria-pressed={isMarkdownSplitActive}
+                onClick={() => onSelectViewer(BUILTIN_VIEWER_MARKDOWN_SPLIT)}
+              >
+                <Columns2 size={11} aria-hidden="true" />
+                <span>{t('editor.markdownSplitMode')}</span>
+              </button>
+              <button
+                type="button"
+                className="ce-segmented-btn"
+                data-active={isMarkdownPreviewActive}
+                aria-pressed={isMarkdownPreviewActive}
+                onClick={() => onSelectViewer(BUILTIN_VIEWER_MARKDOWN)}
+              >
+                <Eye size={11} aria-hidden="true" />
+                <span>{t('editor.svgPreviewMode')}</span>
+              </button>
+            </div>
+            <span className="ce-toolbar-divider" aria-hidden="true" />
+          </>
+        )}
+        {fileMeta.supportsSourceToggle && !fileMeta.isMarkdown && (
           <>
             <div
               className="ce-segmented-toggle"
@@ -181,13 +226,9 @@ export function EditorToolbar({
               <button
                 type="button"
                 className="ce-segmented-btn"
-                data-active={fileMeta.isMarkdown ? isMarkdownPreviewActive : isMediaPreviewActive}
-                aria-pressed={fileMeta.isMarkdown ? isMarkdownPreviewActive : isMediaPreviewActive}
-                onClick={() =>
-                  onSelectViewer(
-                    fileMeta.isMarkdown ? BUILTIN_VIEWER_MARKDOWN : BUILTIN_VIEWER_MEDIA,
-                  )
-                }
+                data-active={isMediaPreviewActive}
+                aria-pressed={isMediaPreviewActive}
+                onClick={() => onSelectViewer(BUILTIN_VIEWER_MEDIA)}
               >
                 <Eye size={11} aria-hidden="true" />
                 <span>{t('editor.svgPreviewMode')}</span>

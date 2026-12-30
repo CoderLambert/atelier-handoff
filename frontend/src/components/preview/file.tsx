@@ -1,7 +1,7 @@
 /**
  * @file 复用 FileVista 渲染聊天附件、交付物、本地下载与 IDE 媒体标签页预览。
  * @implementation 按来源及可选文件 ID/MIME/fileType 构造预览数据，注册全量媒体插件，支持可选失败回调，并在 Markdown 中单独展示结构化元数据。
- * @updated 2026-12-22T18:18:00-08:00
+ * @updated 2026-12-30T08:22:00-08:00
  */
 import { useUiTranslation } from '@/i18n';
 import { useMemo, useRef, useState, type PointerEvent } from 'react';
@@ -32,10 +32,12 @@ export type { PreviewFile } from './file-utils';
 function FrontmatterPreview({
   file,
   frontmatter,
+  hideViewModeToggle = false,
   onError,
 }: {
   file: FileInfo;
   frontmatter: NonNullable<ReturnType<typeof readMarkdownFrontmatter>>;
+  hideViewModeToggle?: boolean;
   onError?: (error: PreviewError) => void;
 }) {
   const { t, locale } = useUiTranslation('inspector');
@@ -46,27 +48,29 @@ function FrontmatterPreview({
 
   return (
     <div className="fv-markdown">
-      <div className="fv-view-mode-bar">
-        <div className="fv-view-mode-group" role="group" aria-label={t('preview.fileViews')}>
-          <Button
-            size="xs"
-            variant={source ? 'ghost' : 'secondary'}
-            aria-pressed={!source}
-            onClick={() => setSource(false)}
-          >
-            {t('common.preview')}
-          </Button>
-          <Button
-            size="xs"
-            variant={source ? 'secondary' : 'ghost'}
-            aria-pressed={source}
-            onClick={() => setSource(true)}
-          >
-            {t('common.source')}
-          </Button>
+      {!hideViewModeToggle ? (
+        <div className="fv-view-mode-bar">
+          <div className="fv-view-mode-group" role="group" aria-label={t('preview.fileViews')}>
+            <Button
+              size="xs"
+              variant={source ? 'ghost' : 'secondary'}
+              aria-pressed={!source}
+              onClick={() => setSource(false)}
+            >
+              {t('common.preview')}
+            </Button>
+            <Button
+              size="xs"
+              variant={source ? 'secondary' : 'ghost'}
+              aria-pressed={source}
+              onClick={() => setSource(true)}
+            >
+              {t('common.source')}
+            </Button>
+          </div>
         </div>
-      </div>
-      {source ? (
+      ) : null}
+      {!hideViewModeToggle && source ? (
         <PluginPreviewRenderer
           file={{ ...file, fileType: 'code' }}
           registry={registry}
@@ -111,7 +115,7 @@ function FilePreviewContent(file: PreviewFile) {
   const bytes = 'bytes' in file ? file.bytes : undefined;
   const mimeType = 'mimeType' in file ? file.mimeType : undefined;
   const fileType = 'fileType' in file ? file.fileType : undefined;
-  const { id, name, onError } = file;
+  const { id, name, hideViewModeToggle = false, onError } = file;
   const decodeAsText =
     bytes !== undefined &&
     fileType !== 'xlsx' &&
@@ -141,8 +145,28 @@ function FilePreviewContent(file: PreviewFile) {
     return <p className="p-4">{t('common.emptyFile')}</p>;
   if (frontmatter)
     return (
-      <FrontmatterPreview key={info.id} file={info} frontmatter={frontmatter} onError={onError} />
+      <FrontmatterPreview
+        key={info.id}
+        file={info}
+        frontmatter={frontmatter}
+        hideViewModeToggle={hideViewModeToggle}
+        onError={onError}
+      />
     );
+  if (info.fileType === 'markdown' && content !== undefined && hideViewModeToggle) {
+    return (
+      <div className="fv-markdown">
+        <div className="fv-markdown__preview">
+          <Markdown
+            text={content}
+            locale={locale}
+            onCopyText={writeClipboardText}
+            className="fv-prose"
+          />
+        </div>
+      </div>
+    );
+  }
   return (
     <PluginPreviewRenderer
       key={info.id}

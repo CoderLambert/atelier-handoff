@@ -1,8 +1,10 @@
 /**
  * @file Code Explorer IDE 轻量多语言代码大纲（Outline）符号提取纯函数。
  * @implementation 零外部依赖，支持 TypeScript/JavaScript/TSX/JSX、Python、Go、Rust、Markdown、CSS/SCSS 与 JSON 顶层符号提取，按行号升序输出供侧栏 Outline 列表快速跳转。
- * @updated 2026-12-21T01:40:00-08:00
+ * @updated 2026-12-30T08:15:00-08:00
  */
+
+import { extractMarkdownHeadingSymbols } from './outline-markdown.js';
 
 export type OutlineSymbolKind =
   | 'function'
@@ -83,21 +85,7 @@ export function extractDocumentSymbols(
   };
 
   if (lang === 'markdown') {
-    let inFence = false;
-    for (let i = 0; i < lines.length; i += 1) {
-      const line = lines[i] ?? '';
-      if (/^\s*```/u.test(line)) {
-        inFence = !inFence;
-        continue;
-      }
-      if (inFence) continue;
-      const m = /^(#{1,4})\s+(.+?)\s*#*$/u.exec(line);
-      if (m) {
-        const level = (m[1]?.length ?? 1) - 1;
-        push((m[2] ?? '').trim(), 'heading', i, line, level);
-      }
-    }
-    return symbols;
+    return extractMarkdownHeadingSymbols(lines, MAX_OUTLINE_SYMBOLS);
   }
 
   if (lang === 'json') {

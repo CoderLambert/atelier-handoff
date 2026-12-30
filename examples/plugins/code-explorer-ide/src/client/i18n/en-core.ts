@@ -167,6 +167,12 @@ export const EN_CORE_MESSAGES = {
   'editor.openWithAria': 'Switch file viewer or set default viewer',
   'editor.viewerMediaPreview': 'Media Preview',
   'editor.viewerMarkdownPreview': 'Markdown Preview',
+  'editor.viewerMarkdownSplit': 'Markdown Split Preview',
+  'editor.markdownSplitMode': 'Split',
+  'editor.markdownViewModeAria': 'Markdown view mode',
+  'editor.markdownLargeManualHint':
+    'Document exceeds 512 KiB — manual preview refresh enabled for smooth typing',
+  'editor.markdownRefreshPreview': 'Refresh Preview',
   'editor.viewerCodeEditor': 'Code Editor',
   'editor.viewerDefaultBadge': 'Default',
   'editor.setDefaultForExt': 'Set as default for .{ext}',

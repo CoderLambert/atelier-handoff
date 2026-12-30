@@ -9,6 +9,7 @@ import {
   buildRawProjectFileUrl,
   BUILTIN_VIEWER_CODE,
   BUILTIN_VIEWER_MARKDOWN,
+  BUILTIN_VIEWER_MARKDOWN_SPLIT,
   BUILTIN_VIEWER_MEDIA,
   classifyEditorFile,
   extractFileExtension,
@@ -103,10 +104,11 @@ test('resolveAvailableViewers and resolveActiveViewerId handle SVG, Markdown, bi
     [BUILTIN_VIEWER_MEDIA, BUILTIN_VIEWER_CODE],
   );
 
+  assert.equal(classifyEditorFile('docs/guide.mdx').isMarkdown, true);
   const mdViewers = resolveAvailableViewers('docs/guide.md', []);
   assert.deepEqual(
     mdViewers.map((v) => v.id),
-    [BUILTIN_VIEWER_CODE, BUILTIN_VIEWER_MARKDOWN],
+    [BUILTIN_VIEWER_CODE, BUILTIN_VIEWER_MARKDOWN_SPLIT, BUILTIN_VIEWER_MARKDOWN],
   );
 
   const customJsonViewers = resolveAvailableViewers('diagram.excalidraw', [customViewer]);
