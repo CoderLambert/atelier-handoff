@@ -27,6 +27,7 @@ import { ATELIER_MONACO_THEME_NAME, observeAtelierMonacoTheme } from './monaco-t
 import { buildAtelierModelUri } from './monaco-uri';
 import './monaco-vim-mode.css';
 import './monaco-peek-view.css';
+import './monaco-suggest-widget.css';
 import {
   getCachedEditorExtensionsSnapshot,
   subscribeEditorExtensionsSnapshot,

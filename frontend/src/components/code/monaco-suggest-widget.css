@@ -1,0 +1,149 @@
+/**
+ * @file 美化 Monaco 代码补全浮层（Suggest Widget）与右侧文档详情卡片（Suggest Details）的视觉层级与代码预览排版。
+ * @implementation 使用语义化 --ui-* 主题变量与 DESIGN.md Operate 模式阴影/圆角规范，给代码块提供独立浅底卡片、圆角、内边距与横向滚动，防止长行裁切与底部链接贴边，适配全部明暗宿主主题。
+ * @updated 2026-12-30T03:08:00-08:00
+ */
+
+.monaco-editor .suggest-widget {
+  border: 1px solid var(--ui-border) !important;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow:
+    0 18px 40px -16px color-mix(in srgb, var(--ui-foreground) 20%, transparent),
+    0 4px 12px -4px color-mix(in srgb, var(--ui-foreground) 10%, transparent);
+}
+
+.monaco-editor .suggest-widget .suggest-status-bar {
+  padding: 0 10px;
+  border-top: 1px solid var(--ui-border);
+  font-size: 0.6875rem;
+  color: var(--ui-muted-foreground);
+}
+
+.monaco-editor .suggest-details-container .suggest-details {
+  border: 1px solid var(--ui-border) !important;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow:
+    0 18px 40px -16px color-mix(in srgb, var(--ui-foreground) 20%, transparent),
+    0 4px 12px -4px color-mix(in srgb, var(--ui-foreground) 10%, transparent);
+}
+
+.monaco-editor .suggest-details > .monaco-scrollable-element > .body {
+  font-family: var(--font-sans, inherit);
+}
+
+.monaco-editor .suggest-details > .monaco-scrollable-element > .body > .header {
+  padding: 10px 32px 10px 14px;
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-border) 85%, transparent);
+}
+
+.monaco-editor .suggest-details > .monaco-scrollable-element > .body > .header > .type {
+  font-family: var(--font-sans, inherit);
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+  color: var(--ui-foreground);
+}
+
+.monaco-editor .suggest-details > .monaco-scrollable-element > .body > .header > .close {
+  top: 8px;
+  right: 8px;
+  border-radius: 6px;
+  padding: 3px;
+}
+
+.monaco-editor .suggest-details > .monaco-scrollable-element > .body > .docs {
+  padding: 12px 14px 16px;
+  font-size: var(--text-xs);
+  line-height: 1.6;
+  color: var(--ui-foreground);
+}
+
+.monaco-editor
+  .suggest-details
+  > .monaco-scrollable-element
+  > .body
+  > .docs
+  > .monaco-tokenized-source,
+.monaco-editor .suggest-details > .monaco-scrollable-element > .body > .docs > div {
+  margin-bottom: 10px;
+}
+
+.monaco-editor .suggest-details > .monaco-scrollable-element > .body > .docs p {
+  margin: 0 0 10px;
+}
+
+.monaco-editor .suggest-details > .monaco-scrollable-element > .body > .docs p:last-child {
+  margin-bottom: 0;
+}
+
+.monaco-editor .suggest-details > .monaco-scrollable-element > .body > .docs ul,
+.monaco-editor .suggest-details > .monaco-scrollable-element > .body > .docs ol {
+  margin: 6px 0 12px;
+  padding-left: 18px;
+}
+
+.monaco-editor .suggest-details > .monaco-scrollable-element > .body > .docs li {
+  margin-bottom: 4px;
+  color: color-mix(in srgb, var(--ui-foreground) 88%, var(--ui-muted-foreground));
+}
+
+.monaco-editor .suggest-details > .monaco-scrollable-element > .body > .docs li:last-child {
+  margin-bottom: 0;
+}
+
+.monaco-editor .suggest-details > .monaco-scrollable-element > .body > .docs code {
+  padding: 1px 5px;
+  border: 1px solid color-mix(in srgb, var(--ui-border) 75%, transparent);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--ui-muted) 65%, transparent);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 0.6875rem;
+}
+
+.monaco-editor .suggest-details > .monaco-scrollable-element > .body > .docs div.code,
+.monaco-editor .suggest-details > .monaco-scrollable-element > .body > .docs pre {
+  margin: 8px 0 12px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--ui-border) 85%, transparent);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--ui-muted) 58%, var(--ui-background));
+  overflow-x: auto;
+  max-width: 100%;
+  box-sizing: border-box;
+  line-height: 1.5;
+  font-size: 0.72rem;
+}
+
+.monaco-editor .suggest-details > .monaco-scrollable-element > .body > .docs div.code code,
+.monaco-editor .suggest-details > .monaco-scrollable-element > .body > .docs pre code {
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  font-size: inherit;
+}
+
+.monaco-editor .suggest-details > .monaco-scrollable-element > .body > .docs a {
+  color: var(--ui-primary);
+  text-decoration: none;
+}
+
+.monaco-editor .suggest-details > .monaco-scrollable-element > .body > .docs a:hover {
+  text-decoration: underline;
+}
+
+.monaco-editor .suggest-details > .monaco-scrollable-element > .body > .docs a:focus-visible {
+  outline: 1.5px solid var(--ui-primary);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .monaco-editor .suggest-widget,
+  .monaco-editor .suggest-details-container .suggest-details {
+    transition: none;
+  }
+}
