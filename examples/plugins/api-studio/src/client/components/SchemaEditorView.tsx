@@ -1,36 +1,20 @@
 /**
  * @file 渲染独立数据模型（Data Model / OpenAPI components.schemas）可视化编辑器标签页（P5-03 / P5-04）。
  * @implementation 支持可视化字段树编辑（含 $ref 引用与跳转/解除关联）、JSON Schema 源码双模、实时 Mock 预览、JSONC 注释提取+智能合并生成、TypeScript/Zod/JSON Schema 代码生成，以及 Where-Used 引用追踪与一键跳转。
- * @updated 2026-12-29T22:28:00-08:00
+ * @updated 2026-12-29T23:35:00-08:00
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
-import {
-  Box,
-  Braces,
-  Check,
-  Code2,
-  Copy,
-  Eye,
-  Link2,
-  PenTool,
-  RefreshCw,
-  Save,
-  Sparkles,
-  X,
-} from 'lucide-react';
-import {
-  buildSchemaRootDoc,
-  generateTypeScriptFromSchema,
-  generateZodFromSchema,
-  inferSchemaFromJsonc,
-  smartMergeSchemas,
-} from '../../shared/data-models.js';
+import { Box, Braces, Code2, Copy, Eye, PenTool, RefreshCw, Save, Sparkles } from 'lucide-react';
+import { buildSchemaRootDoc } from '../../shared/data-models.js';
 import { generateExampleFromSchema } from '../../shared/schema-engine.js';
 import type { SchemaUsageRef } from '../../shared/types.js';
 import type { StudioMessageKey } from '../i18n.js';
 import type { ApiStudioStoreController, ApiStudioStoreState, SchemaTabState } from '../store.js';
 import { SchemaFieldEditor } from './DesignView.js';
+import { SchemaCodegenModal } from './schema-editor/SchemaCodegenModal.js';
+import { SchemaGenerateModal } from './schema-editor/SchemaGenerateModal.js';
+import { SchemaUsagePopover } from './schema-editor/SchemaUsagePopover.js';
 import type { HostUiKit } from './ui-types.js';
 
 interface SchemaEditorViewProps {
@@ -43,7 +27,6 @@ interface SchemaEditorViewProps {
 }
 
 type SchemaEditorMode = 'visual' | 'source' | 'mock';
-type CodegenLang = 'typescript' | 'zod' | 'json-schema';
 
 export function SchemaEditorView({
   store,
@@ -60,12 +43,7 @@ export function SchemaEditorView({
   const [usages, setUsages] = useState<SchemaUsageRef[]>([]);
   const [usagesOpen, setUsagesOpen] = useState(false);
   const [genOpen, setGenOpen] = useState(false);
-  const [genText, setGenText] = useState('');
-  const [genSmartMerge, setGenSmartMerge] = useState(true);
-  const [genError, setGenError] = useState<string | null>(null);
   const [codegenOpen, setCodegenOpen] = useState(false);
-  const [codegenLang, setCodegenLang] = useState<CodegenLang>('typescript');
-  const [copiedCode, setCopiedCode] = useState(false);
   const [mockNonce, setMockNonce] = useState(0);
   const usagesWrapRef = useRef<HTMLDivElement | null>(null);
 
@@ -149,69 +127,6 @@ export function SchemaEditorView({
     }
   }, [model.schema, schemaRootDoc, mockNonce]);
 
-  const generatedCode = useMemo(() => {
-    const cleanName = model.name.trim() || 'Model';
-    if (codegenLang === 'typescript') {
-      return generateTypeScriptFromSchema(cleanName, model.schema, schemaRootDoc);
-    }
-    if (codegenLang === 'zod') {
-      return generateZodFromSchema(cleanName, model.schema, schemaRootDoc);
-    }
-    return JSON.stringify(model.schema, null, 2);
-  }, [codegenLang, model.name, model.schema, schemaRootDoc]);
-
-  const handleApplyGenerate = () => {
-    const trimmed = genText.trim();
-    if (!trimmed) {
-      setGenError(t('schemaInvalidJson'));
-      return;
-    }
-    try {
-      let incoming: Record<string, unknown>;
-      // Detect if user pasted a JSON Schema directly (has `$schema`, `properties`, or `type` string + schema keywords)
-      let parsedDirect: unknown = null;
-      try {
-        parsedDirect = JSON.parse(trimmed);
-      } catch {
-        parsedDirect = null;
-      }
-      const isDirectSchema =
-        parsedDirect &&
-        typeof parsedDirect === 'object' &&
-        !Array.isArray(parsedDirect) &&
-        (typeof (parsedDirect as Record<string, unknown>).$schema === 'string' ||
-          (typeof (parsedDirect as Record<string, unknown>).properties === 'object' &&
-            (parsedDirect as Record<string, unknown>).type === 'object') ||
-          Array.isArray((parsedDirect as Record<string, unknown>).allOf) ||
-          Array.isArray((parsedDirect as Record<string, unknown>).oneOf) ||
-          Array.isArray((parsedDirect as Record<string, unknown>).anyOf));
-
-      if (isDirectSchema) {
-        incoming = parsedDirect as Record<string, unknown>;
-      } else {
-        incoming = inferSchemaFromJsonc(trimmed);
-      }
-
-      const nextSchema = genSmartMerge ? smartMergeSchemas(model.schema, incoming) : incoming;
-      actions.updateActiveSchema((cur) => ({ ...cur, schema: nextSchema }));
-      setGenError(null);
-      setGenOpen(false);
-      setGenText('');
-    } catch {
-      setGenError(t('schemaInvalidJson'));
-    }
-  };
-
-  const handleCopyCode = async () => {
-    try {
-      await navigator.clipboard.writeText(generatedCode);
-      setCopiedCode(true);
-      setTimeout(() => setCopiedCode(false), 1500);
-    } catch {
-      sdk.ui.toast({ message: 'Copy failed', tone: 'error' });
-    }
-  };
-
   const handleUsageClick = (usage: SchemaUsageRef) => {
     setUsagesOpen(false);
     if (usage.kind === 'schema') {
@@ -260,51 +175,17 @@ export function SchemaEditorView({
         </div>
 
         <div className="as-schema-editor-actions">
-          {/* Where-Used Reference Counter */}
-          <div className="as-schema-usage-anchor" ref={usagesWrapRef}>
-            <button
-              type="button"
-              className="as-schema-usage-pill"
-              aria-expanded={usagesOpen}
-              onClick={() => {
-                setUsagesOpen((o) => !o);
-                void refreshUsages();
-              }}
-            >
-              <Link2 size={12} aria-hidden="true" />
-              <span>
-                {t('schemaUsagesLabel')} ({usages.length})
-              </span>
-            </button>
-            {usagesOpen && (
-              <div
-                className="as-schema-usage-popover"
-                role="dialog"
-                aria-label={t('schemaUsagesLabel')}
-              >
-                {usages.length === 0 ? (
-                  <div className="as-muted-note" style={{ padding: '8px 10px', fontSize: 12 }}>
-                    {t('schemaNoUsages')}
-                  </div>
-                ) : (
-                  usages.map((u) => (
-                    <button
-                      key={`${u.kind}-${u.id}`}
-                      type="button"
-                      className="as-schema-usage-item"
-                      onClick={() => handleUsageClick(u)}
-                    >
-                      <span className="as-schema-usage-badge font-mono">
-                        {u.kind === 'endpoint' ? (u.method ?? 'API') : 'MODEL'}
-                      </span>
-                      <span className="as-schema-usage-name">{u.name}</span>
-                      {u.location && <span className="as-schema-usage-loc">{u.location}</span>}
-                    </button>
-                  ))
-                )}
-              </div>
-            )}
-          </div>
+          <SchemaUsagePopover
+            usages={usages}
+            open={usagesOpen}
+            wrapRef={usagesWrapRef}
+            onToggle={() => {
+              setUsagesOpen((o) => !o);
+              void refreshUsages();
+            }}
+            onSelectUsage={handleUsageClick}
+            t={t}
+          />
 
           <Button
             type="button"
@@ -403,27 +284,11 @@ export function SchemaEditorView({
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            onClick={() => {
-              setGenError(null);
-              setGenOpen(true);
-            }}
-          >
+          <Button type="button" variant="outline" size="xs" onClick={() => setGenOpen(true)}>
             <Sparkles size={12} aria-hidden="true" />
             <span>{t('schemaGenerateBtn')}</span>
           </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            onClick={() => {
-              setCopiedCode(false);
-              setCodegenOpen(true);
-            }}
-          >
+          <Button type="button" variant="outline" size="xs" onClick={() => setCodegenOpen(true)}>
             <Code2 size={12} aria-hidden="true" />
             <span>{t('schemaCodegenBtn')}</span>
           </Button>
@@ -470,184 +335,28 @@ export function SchemaEditorView({
         )}
       </div>
 
-      {/* Generate from JSON / JSON Schema Modal */}
       {genOpen && (
-        <div
-          className="as-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label={t('schemaGenerateTitle')}
-        >
-          <div className="as-modal" style={{ width: 'min(640px, 92vw)' }}>
-            <div className="as-modal-header">
-              <h3 className="as-schema-modal-title">{t('schemaGenerateTitle')}</h3>
-              <button
-                type="button"
-                className="as-icon-btn"
-                aria-label={t('cancel')}
-                onClick={() => setGenOpen(false)}
-              >
-                <X size={14} />
-              </button>
-            </div>
-            <div
-              className="as-modal-body"
-              style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
-            >
-              <p className="as-muted-note" style={{ margin: 0, fontSize: 12 }}>
-                {t('schemaGenerateHint')}
-              </p>
-              <ui.Textarea
-                className="as-textarea font-mono"
-                rows={12}
-                value={genText}
-                spellCheck={false}
-                placeholder={
-                  '{\n  // 用户唯一 ID\n  "id": 1001,\n  "email": "dev@example.com",\n  "roles": ["admin"]\n}'
-                }
-                onChange={(e) => {
-                  setGenText(e.target.value);
-                  setGenError(null);
-                }}
-              />
-              <label className="as-cookie-flag-chk">
-                <ui.Checkbox
-                  checked={genSmartMerge}
-                  onCheckedChange={(checked) => setGenSmartMerge(checked)}
-                />
-                <span>{t('schemaSmartMergeLabel')}</span>
-              </label>
-              {genError && (
-                <div className="as-diag-banner" role="alert">
-                  {genError}
-                </div>
-              )}
-            </div>
-            <div className="as-schema-modal-footer">
-              <Button type="button" variant="outline" size="sm" onClick={() => setGenOpen(false)}>
-                {t('cancel')}
-              </Button>
-              <Button type="button" variant="default" size="sm" onClick={handleApplyGenerate}>
-                <Sparkles size={12} aria-hidden="true" />
-                <span>{t('schemaGenerateApply')}</span>
-              </Button>
-            </div>
-          </div>
-        </div>
+        <SchemaGenerateModal
+          currentSchema={model.schema}
+          onApply={(nextSchema) =>
+            actions.updateActiveSchema((cur) => ({ ...cur, schema: nextSchema }))
+          }
+          onClose={() => setGenOpen(false)}
+          ui={ui}
+          t={t}
+        />
       )}
 
-      {/* Codegen Modal */}
       {codegenOpen && (
-        <div
-          className="as-modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label={t('schemaCodegenTitle')}
-        >
-          <div className="as-modal" style={{ width: 'min(720px, 94vw)' }}>
-            <div className="as-modal-header">
-              <h3 className="as-schema-modal-title">
-                {t('schemaCodegenTitle')} — <span className="font-mono">{model.name}</span>
-              </h3>
-              <button
-                type="button"
-                className="as-icon-btn"
-                aria-label={t('cancel')}
-                onClick={() => setCodegenOpen(false)}
-              >
-                <X size={14} />
-              </button>
-            </div>
-            <div
-              className="as-modal-body"
-              style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
-            >
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 8,
-                }}
-              >
-                <div
-                  className="as-jtv-mode-group"
-                  role="tablist"
-                  aria-label={t('schemaCodegenTitle')}
-                  onKeyDown={(e) => {
-                    const order = ['typescript', 'zod', 'json-schema'] as const;
-                    const idx = order.indexOf(codegenLang);
-                    let nextIdx = -1;
-                    if (e.key === 'ArrowRight') nextIdx = (idx + 1) % order.length;
-                    else if (e.key === 'ArrowLeft')
-                      nextIdx = (idx - 1 + order.length) % order.length;
-                    else if (e.key === 'Home') nextIdx = 0;
-                    else if (e.key === 'End') nextIdx = order.length - 1;
-                    if (nextIdx >= 0) {
-                      e.preventDefault();
-                      setCodegenLang(order[nextIdx]!);
-                      setCopiedCode(false);
-                      e.currentTarget
-                        .querySelectorAll<HTMLButtonElement>('[role="tab"]')
-                        [nextIdx]?.focus();
-                    }
-                  }}
-                >
-                  {(['typescript', 'zod', 'json-schema'] as const).map((lang) => (
-                    <button
-                      key={lang}
-                      type="button"
-                      role="tab"
-                      aria-selected={codegenLang === lang}
-                      tabIndex={codegenLang === lang ? 0 : -1}
-                      className="as-jtv-btn"
-                      data-active={codegenLang === lang}
-                      onClick={() => {
-                        setCodegenLang(lang);
-                        setCopiedCode(false);
-                      }}
-                    >
-                      {lang === 'typescript'
-                        ? 'TypeScript'
-                        : lang === 'zod'
-                          ? 'Zod'
-                          : 'JSON Schema'}
-                    </button>
-                  ))}
-                </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  onClick={() => void handleCopyCode()}
-                >
-                  {copiedCode ? (
-                    <Check size={12} aria-hidden="true" />
-                  ) : (
-                    <Copy size={12} aria-hidden="true" />
-                  )}
-                  <span>{copiedCode ? 'Copied' : t('schemaCopyCode')}</span>
-                </Button>
-              </div>
-              <div style={{ maxHeight: '420px', overflow: 'auto' }}>
-                <CodeViewer
-                  code={generatedCode}
-                  language={codegenLang === 'json-schema' ? 'json' : 'typescript'}
-                />
-              </div>
-            </div>
-            <div className="as-schema-modal-footer">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setCodegenOpen(false)}
-              >
-                {t('cancel')}
-              </Button>
-            </div>
-          </div>
-        </div>
+        <SchemaCodegenModal
+          modelName={model.name}
+          schema={model.schema}
+          schemaRootDoc={schemaRootDoc}
+          onClose={() => setCodegenOpen(false)}
+          sdk={sdk}
+          ui={ui}
+          t={t}
+        />
       )}
     </div>
   );
