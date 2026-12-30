@@ -41,6 +41,8 @@ import {
 } from './toc.js';
 
 export { markdownMessages } from './messages.js';
+export { extractMarkdownHeadings, normalizeAnchorId, slugifyHeading } from './toc.js';
+export type { MarkdownHeadingItem } from './toc.js';
 export type { MarkdownLocale, MarkdownMessages } from './messages.js';
 export type { CustomRenderer, CustomRendererProps } from 'streamdown';
 export type { HighlightResult } from '@streamdown/code';
@@ -181,14 +183,17 @@ function flashAnchorTarget(target: HTMLElement): void {
   }, 1400);
 }
 
-function scrollToMarkdownAnchor(anchorEl: HTMLAnchorElement, rawHash: string): void {
+export function scrollToMarkdownAnchor(anchorEl: HTMLElement, rawHash: string): void {
   const rawId = rawHash.slice(1);
   if (!rawId) return;
   const normalizedId = normalizeAnchorId(rawHash);
   const lowerId = normalizedId.toLowerCase();
   const sluggedId = slugifyHeading(normalizedId);
 
-  const scope = anchorEl.closest('.atelier-markdown');
+  const scope =
+    anchorEl.closest('.atelier-markdown') ??
+    anchorEl.closest('.fv-markdown__preview')?.querySelector('.atelier-markdown') ??
+    null;
   let target: HTMLElement | null = null;
   if (scope) {
     const candidates = Array.from(scope.querySelectorAll<HTMLElement>('[id]'));

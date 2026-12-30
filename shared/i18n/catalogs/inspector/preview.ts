@@ -161,5 +161,8 @@ export const inspectorPreview = {
   'preview.noChapters': ['未找到章节', 'No chapters found'],
   'preview.ebookLoadFailed': ['电子书加载失败', 'Failed to load e-book'],
   'preview.tableOfContents': ['目录', 'Table of contents'],
+  'preview.tocFilterPlaceholder': ['筛选章节...', 'Filter headings...'],
+  'preview.tocNoMatch': ['无匹配章节', 'No matching headings'],
+  'preview.tocClose': ['关闭目录', 'Close contents'],
   'preview.foundInChapters': ['在 {{chapters}} 个章节中找到', 'Found in {{chapters}} chapter(s)'],
 } as const;

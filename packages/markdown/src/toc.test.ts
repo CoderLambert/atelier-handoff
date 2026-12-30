@@ -56,12 +56,16 @@ test('rehypeTocAndHeadingIds assigns unique Unicode/ASCII heading ids and expand
   assert.equal(tocNode?.properties?.['data-source-line'], '3');
   assert.equal(tocNode?.properties?.['data-toc-source'], 'directive');
 
-  const headerNode = tocNode?.children?.[0];
+  const detailsNode = tocNode?.children?.[0];
+  assert.equal(detailsNode?.tagName, 'details');
+  assert.equal(detailsNode?.properties?.['open'], true);
+  const headerNode = detailsNode?.children?.[0];
+  assert.equal(headerNode?.tagName, 'summary');
   assert.deepEqual(headerNode?.properties?.['className'], ['atelier-md-toc-header']);
   assert.equal(headerNode?.children?.[0]?.children?.[0]?.value, '目录');
   assert.equal(headerNode?.children?.[1]?.children?.[0]?.value, '4');
 
-  const listItems = tocNode?.children?.[1]?.children ?? [];
+  const listItems = detailsNode?.children?.[1]?.children ?? [];
   assert.equal(listItems.length, 4);
   assert.equal(listItems[0]?.properties?.['data-level'], '0');
   assert.equal(listItems[1]?.properties?.['data-level'], '1');
@@ -90,7 +94,9 @@ test('rehypeTocAndHeadingIds supports [[toc]] directive case-insensitively', () 
   rehypeTocAndHeadingIds(undefined, 'Contents')(tree);
   assert.equal(tree.children?.[0]?.tagName, 'nav');
   assert.equal(
-    tree.children?.[0]?.children?.[1]?.children?.[0]?.children?.[0]?.properties?.['href'],
+    tree.children?.[0]?.children?.[0]?.children?.[1]?.children?.[0]?.children?.[0]?.properties?.[
+      'href'
+    ],
     '#quick-start',
   );
 });
@@ -174,7 +180,7 @@ test('rehypeTocAndHeadingIds strips user-content- prefix and upgrades pure-ancho
   const upgraded = tree.children?.[0];
   assert.equal(upgraded?.tagName, 'nav');
   assert.equal(upgraded?.properties?.['data-toc-source'], 'list');
-  const items = upgraded?.children?.[1]?.children ?? [];
+  const items = upgraded?.children?.[0]?.children?.[1]?.children ?? [];
   assert.equal(items.length, 3);
   assert.equal(items[0]?.properties?.['data-level'], '0');
   assert.equal(items[0]?.children?.[0]?.properties?.['href'], '#atelier');
