@@ -6,6 +6,7 @@
 import type { ComponentType } from 'react';
 import {
   ArrowLeft,
+  Braces,
   ChevronDown,
   FolderOpen,
   PanelBottom,
@@ -14,6 +15,7 @@ import {
 } from 'lucide-react';
 import type { PluginSlotRenderProps } from '@shared/plugins';
 import { Button } from '@components/ui/button';
+import { AppTooltip } from '@components/ui/tooltip';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -23,6 +25,7 @@ import {
 } from '@components/ui/dropdown-menu';
 import { useUiTranslation } from '@/i18n';
 import type { RegisteredPluginSlotItem } from '@/app/plugins/host-sdk/slot-registry';
+import { openSnippetStudio } from '@/app/editor-extensions/snippet-studio-store';
 import { PluginErrorBoundary } from '@/app/plugins/slots/plugin-error-boundary';
 import {
   buildSlotItemKey,
@@ -64,6 +67,7 @@ export function WorkbenchHeader({
   onDisablePlugin,
 }: WorkbenchHeaderProps) {
   const { t } = useUiTranslation('plugins');
+  const { t: tWorkbench } = useUiTranslation('workbench');
 
   return (
     <header className="wb-header">
@@ -179,6 +183,17 @@ export function WorkbenchHeader({
             })}
           </div>
         ) : null}
+        <AppTooltip content={tWorkbench('snippetStudio.openAction')}>
+          <Button
+            type="button"
+            size="icon-xs"
+            variant="ghost"
+            aria-label={tWorkbench('snippetStudio.openAction')}
+            onClick={() => openSnippetStudio({ projectId })}
+          >
+            <Braces className="size-3.5" aria-hidden="true" />
+          </Button>
+        </AppTooltip>
         <Button
           type="button"
           size="icon-xs"

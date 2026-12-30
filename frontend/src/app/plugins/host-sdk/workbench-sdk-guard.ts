@@ -115,6 +115,15 @@ export function wrapGuardedEditorExtensionsApi(
       const fn = raw.setFileAssociation;
       return runOpt('workbench.editorExtensions.write', r.projectId, fn ? () => fn(r) : undefined);
     },
+    openSnippetStudio: (options) => {
+      if (
+        runner.isDisposed() ||
+        !runner.guardCapability('workbench.editorExtensions.read', undefined).allowed
+      ) {
+        return;
+      }
+      raw.openSnippetStudio?.(options);
+    },
     onDidChange: (listener, options) => {
       if (
         runner.isDisposed() ||

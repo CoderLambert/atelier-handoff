@@ -24,6 +24,7 @@ import {
 } from '@/api/editor-extensions';
 import { getLspLogs } from '@/api/lsp';
 import { subscribeEditorExtensionsUpdated } from '@/app/editor-extensions/events-bus';
+import { openSnippetStudio } from '@/app/editor-extensions/snippet-studio-store';
 import {
   publishEditorExtensionsSnapshot,
   refreshEditorExtensionsSnapshot,
@@ -225,6 +226,15 @@ export function createWorkbenchEditorExtensionsBridge(
         );
         refreshTargetAndActiveProject(projectId);
         return updated;
+      });
+    },
+
+    openSnippetStudio(options) {
+      if (deps.isDisposed() || deps.signal.aborted) return;
+      openSnippetStudio({
+        projectId: resolveProjectId(undefined),
+        ...(options?.packId ? { initialPackId: options.packId } : {}),
+        ...(options?.language ? { initialLanguage: options.language } : {}),
       });
     },
 

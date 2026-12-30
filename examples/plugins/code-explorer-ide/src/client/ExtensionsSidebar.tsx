@@ -15,6 +15,7 @@ import type {
 import { CustomLspModal } from './CustomLspModal';
 import { LspLogsModal } from './LspLogsModal';
 import { ExtensionCard } from './extensions/ExtensionCard';
+import { ExtensionsHeader } from './extensions/ExtensionsHeader';
 import {
   FILTER_TABS,
   filterExtensionItems,
@@ -405,38 +406,19 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
 
   return (
     <div className="ce-ext-sidebar" data-plugin-id={PLUGIN_ID}>
-      <div className="ce-ext-header">
-        <div className="ce-ext-title-row">
-          <span className="ce-ext-title">{t('extensions.title')}</span>
-          <span className="ce-ext-count">
-            {t('extensions.enabledCount', { enabled: enabledCount, total: items.length })}
-          </span>
-        </div>
-        <div className="ce-ext-header-actions">
-          {extApi.upsertCustomLsp && (
-            <button
-              type="button"
-              className="ce-btn ce-btn-outline ce-ext-add-btn"
-              title={t('extensions.addCustomLsp')}
-              onClick={() => {
-                setEditingCustomServer(null);
-                setCustomModalOpen(true);
-              }}
-            >
-              + LSP
-            </button>
-          )}
-          <button
-            type="button"
-            className="ce-icon-btn"
-            title={t('extensions.refresh')}
-            aria-label={t('extensions.refresh')}
-            onClick={() => void loadSnapshot()}
-          >
-            ↻
-          </button>
-        </div>
-      </div>
+      <ExtensionsHeader
+        enabledCount={enabledCount}
+        totalCount={items.length}
+        canOpenSnippetStudio={Boolean(extApi.openSnippetStudio)}
+        canAddCustomLsp={Boolean(extApi.upsertCustomLsp)}
+        onOpenSnippetStudio={() => extApi.openSnippetStudio?.()}
+        onAddCustomLsp={() => {
+          setEditingCustomServer(null);
+          setCustomModalOpen(true);
+        }}
+        onRefresh={() => void loadSnapshot()}
+        t={t}
+      />
 
       <div className="ce-ext-controls">
         <div className="ce-ext-scope-bar" role="radiogroup" aria-label={t('extensions.scopeLabel')}>
@@ -595,6 +577,11 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
                   void extApi.deleteCustomLsp?.({ id: extId }).then(() => void loadSnapshot());
                 }}
                 onOpenLogs={setLogsTarget}
+                onOpenSnippetStudio={
+                  extApi.openSnippetStudio
+                    ? (packId) => extApi.openSnippetStudio?.(packId ? { packId } : undefined)
+                    : undefined
+                }
                 onRestart={handleRestart}
                 onRedetect={(extId, isLsp) => {
                   if (isLsp && projectId) {

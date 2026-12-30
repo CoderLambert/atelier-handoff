@@ -201,7 +201,7 @@
     "examples/plugins/api-studio/src/client/index.tsx": 8,
     "examples/plugins/code-explorer-ide/src/client/BranchStatusBar.tsx": 4,
     "examples/plugins/code-explorer-ide/src/client/EditorTabBar.tsx": 11,
-    "examples/plugins/code-explorer-ide/src/client/ExtensionsSidebar.tsx": 3,
+    "examples/plugins/code-explorer-ide/src/client/ExtensionsSidebar.tsx": 1,
     "examples/plugins/code-explorer-ide/src/client/LanguagePickerPopover.tsx": 1,
     "examples/plugins/code-explorer-ide/src/client/LspProgressIndicator.tsx": 1,
     "examples/plugins/code-explorer-ide/src/client/OutlinePanel.tsx": 7,
