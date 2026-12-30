@@ -20,6 +20,7 @@
 
 - 先找已有归属子目录再建文件；新业务域达到 **2 个不同逻辑类型文件**（如 `service` + `ipc`、组件 + Hook/helper）或任意目录出现 **≥ 3 个同前缀文件**时，直接建子目录。
 - 新增外部消息渠道必须独立建 `desktop/channels/<channel>/`。
+- **前端测试目录硬门禁**：`frontend/src/` 下所有单测（`*.test.{ts,tsx}`）与组件浏览器测试（`*.browser.test.{ts,tsx}`）必须放在所属源码目录的直接子目录 `__tests__/` 内（如 `frontend/src/features/git/files/__tests__/quick-commit.browser.test.ts`），严禁平铺在源码同级目录、严禁嵌套 `__tests__/__tests__/`，且严禁移出所属业务域（保证 `scripts/e2e/affected-selector/planner.mts` 同桶保底持续生效）；该规则由 `scripts/checks/architecture.mts`（`checkFrontendTestPlacement`）机械拦截。
 
 ## 二、4 层逻辑拆分与量化红线
 

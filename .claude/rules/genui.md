@@ -35,8 +35,8 @@ paths:
    - 新增 UI 文案与错误提示须同步补齐中英文词条；插值占位符严格使用双大括号 `{{var}}`（禁止单大括号 `{var}`）。
 5. **补齐三层测试与 Storybook**
    - **校验单测（`tests/ui-catalog-and-tool.test.ts`）**：覆盖新组件的合法/非法 props、事件别名归一化与非法事件拒绝。
-   - **全量渲染矩阵（`frontend/src/features/chat/genui/render-matrix.test.ts`）**：补齐新组件的端到端 SSR 渲染用例（测试自动断言 100% 覆盖 `ALLOWED_UI_COMPONENTS`，漏补会直接失败）。
-   - **真实 DOM 交互测试（`frontend/src/features/chat/genui/interactions.test.ts`）**：凡在 `COMPONENT_SUPPORTED_EVENTS` 声明了事件的组件，必须补齐 `happy-dom` + React 19 `createRoot` 的真实点击/输入事件测试（测试自动断言 100% 覆盖全部声明事件的组件，漏补会直接失败）。
+   - **全量渲染矩阵（`frontend/src/features/chat/genui/__tests__/render-matrix.test.ts`）**：补齐新组件的端到端 SSR 渲染用例（测试自动断言 100% 覆盖 `ALLOWED_UI_COMPONENTS`，漏补会直接失败）。
+   - **真实 DOM 交互测试（`frontend/src/features/chat/genui/__tests__/interactions.test.ts`）**：凡在 `COMPONENT_SUPPORTED_EVENTS` 声明了事件的组件，必须补齐 `happy-dom` + React 19 `createRoot` 的真实点击/输入事件测试（测试自动断言 100% 覆盖全部声明事件的组件，漏补会直接失败）。
    - **Storybook（`frontend/src/features/chat/genui/genui.stories.tsx`）**：为新组件添加独立 Story，供视觉验收与 `npm run test:genui:e2e` 复用。
 6. **运行门禁验收**
    - 必跑：`npm run test:genui`、`npm run check`、`npm run check:headers -- --base <基线提交>`、`npm run build`、`npm run build-storybook`。

@@ -61,7 +61,7 @@
 | 层级                                  | 文件位置与命名                                                 | 运行器                                     | 职责边界                                                                                                                              | 执行命令                   |
 | ------------------------------------- | -------------------------------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
 | **L1：纯逻辑 / SSR / 后端集成**       | `**/*.test.{ts,tsx,mts}`（排除 `*.browser.test.*`）            | `node --test` + `tsx`                      | 状态机、Zod 契约、`createApp()` API 集成、插件 Worker 单测、`happy-dom` 轻量事件                                                      | `npm test`                 |
-| **L2：高保真组件浏览器层（阶段 3）**  | `frontend/src/**/*.browser.test.tsx`                           | `@playwright/test`（`project: component`） | 编程式调用 `vite.createServer({ configFile: 'frontend/vite.config.ts' })`，验证真实 Tailwind v4 + React Compiler + `UiTheme` 组件交互 | `npm run test:browser`     |
+| **L2：高保真组件浏览器层（阶段 3）**  | `frontend/src/**/__tests__/*.browser.test.{ts,tsx}`            | `@playwright/test`（`project: component`） | 编程式调用 `vite.createServer({ configFile: 'frontend/vite.config.ts' })`，验证真实 Tailwind v4 + React Compiler + `UiTheme` 组件交互 | `npm run test:browser`     |
 | **L3：方式 A — 全栈 Web E2E（默认）** | `tests/e2e/specs/**/*.e2e.ts`（`grepInvert: /@desktop-only/`） | `@playwright/test`（`project: web`）       | 真 `server/main.ts` + 真 `dist/client` + 真本地插件安装与 Worker 子进程 + Headless Chromium；沙盒/CI/开发机 100% 直跑出双报告         | `npm run test:e2e`         |
 | **L4：方式 B — 真 Electron 壳 E2E**   | `tests/e2e/specs/**/*.e2e.ts`（全量，含 `@desktop-only`）      | `@playwright/test`（`project: desktop`）   | 真 `dist/desktop/main.mjs` + `preload.cjs` + Electron 45 Ozone 无头壳；覆盖桌面配对 IPC、原生桥接与窗口恢复                           | `npm run test:e2e:desktop` |
 
@@ -259,12 +259,12 @@ test('项目记忆条目新建后跨页面重载保持真实 Worker 落盘持久
 
 ### 9.2 L2 公共封装套件（所有新增 `.browser.test.ts` 默认使用）
 
-| 模块 | 路径 | 职责与核心 API |
-| :--- | :--- | :--- |
-| **Fixture 与错误守卫** | `#e2e/component-fixtures.js` | 注入 `mountBundle`、`apiRouter`、`allowPageErrors(pattern?)`；teardown 阶段默认断言 `pageErrors.length === 0` |
-| **声明式 HTTP/SSE 路由** | `#e2e/component/mock-api-router.js` | `apiRouter.get/post/patch/delete/all()`、`apiRouter.defer(method, path, { predicate })`（可控挂起/释放/取消检测）、`apiRouter.sse(path)`（多窗口实时推流）、`apiRouter.requests(filter)` |
-| **浏览器环境替身** | `#e2e/component/browser-stubs.js` | `installClipboardStub` / `readClipboardWrites`、`installDesktopRpcStub` / `setDesktopRpcRejectMethods` / `readDesktopRpcCalls`（均经 `page.addInitScript` 注入） |
-| **浏览器侧标准挂载壳** | `@/test-helpers/component-runtime-shell` | `renderAtelierComponent(element, { locale, theme, queryClient, tooltipProvider, reduxStore })`，默认包裹 `QueryClientProvider`（`retry: false`）与 `TooltipProvider` |
+| 模块                     | 路径                                     | 职责与核心 API                                                                                                                                                                           |
+| :----------------------- | :--------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Fixture 与错误守卫**   | `#e2e/component-fixtures.js`             | 注入 `mountBundle`、`apiRouter`、`allowPageErrors(pattern?)`；teardown 阶段默认断言 `pageErrors.length === 0`                                                                            |
+| **声明式 HTTP/SSE 路由** | `#e2e/component/mock-api-router.js`      | `apiRouter.get/post/patch/delete/all()`、`apiRouter.defer(method, path, { predicate })`（可控挂起/释放/取消检测）、`apiRouter.sse(path)`（多窗口实时推流）、`apiRouter.requests(filter)` |
+| **浏览器环境替身**       | `#e2e/component/browser-stubs.js`        | `installClipboardStub` / `readClipboardWrites`、`installDesktopRpcStub` / `setDesktopRpcRejectMethods` / `readDesktopRpcCalls`（均经 `page.addInitScript` 注入）                         |
+| **浏览器侧标准挂载壳**   | `@/test-helpers/component-runtime-shell` | `renderAtelierComponent(element, { locale, theme, queryClient, tooltipProvider, reduxStore })`，默认包裹 `QueryClientProvider`（`retry: false`）与 `TooltipProvider`                     |
 
 ### 9.3 L3 Surfaces 封装规范（`tests/e2e/surfaces/`）
 
@@ -275,8 +275,8 @@ test('项目记忆条目新建后跨页面重载保持真实 Worker 落盘持久
 
 ### 9.4 L1 / L2 / L3 分层选型与最小模板
 
-- **L1（纯 Node，`frontend/src/**/*.test.ts`）**：纯函数、Reducer、Schema 校验、排序过滤、无 DOM 几何依赖的协议解析——毫秒级执行，禁止引入浏览器。
-- **L2（组件浏览器，`frontend/src/**/*.browser.test.ts`）**：真实 DOM 几何与遮挡、焦点管理与 `Escape` 栈、Radix Portal/Popover/Dialog 交互、IME 组合输入、SSE/WS 实时流与前端竞态取消。
+- **L1（纯 Node，`frontend/src/**/__tests__/*.test.{ts,tsx}`）**：纯函数、Reducer、Schema 校验、排序过滤、无 DOM 几何依赖的协议解析——毫秒级执行，禁止引入浏览器。
+- **L2（组件浏览器，`frontend/src/**/__tests__/*.browser.test.{ts,tsx}`；由 `scripts/checks/architecture.mts` 强制收拢在所属域内直接子目录 `__tests__/`，禁止平铺或跨域迁移）**：真实 DOM 几何与遮挡、焦点管理与 `Escape` 栈、Radix Portal/Popover/Dialog 交互、IME 组合输入、SSE/WS 实时流与前端竞态取消。
 - **L3（全栈端到端，`tests/e2e/specs/**/*.e2e.ts`）**：跨前后端持久化、真实插件安装与 Worker 子进程通信、双主题视觉取证、`@desktop-only` Electron 原生能力。
 
 ```ts
@@ -289,7 +289,11 @@ const ENTRY_CODE = `
   await renderAtelierComponent(<MyFeaturePanel projectId="p1" />, { locale: 'zh-CN' });
 `;
 
-test('my feature handles async submit and keyboard escape', async ({ page, mountBundle, apiRouter }) => {
+test('my feature handles async submit and keyboard escape', async ({
+  page,
+  mountBundle,
+  apiRouter,
+}) => {
   apiRouter.get('/api/bootstrap', { csrfToken: 'fixture' });
   const pendingSubmit = apiRouter.defer('POST', '/api/my-feature/submit', {
     defaultPayload: { ok: true },

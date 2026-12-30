@@ -1,7 +1,7 @@
 /**
  * @file 检查项目架构规则、共享动作注册完整性与源码边界。
  * @implementation 全量扫描 .claude/rules/*.md 校验规则引用、路径范围与源码扩展名，校验 shared/actions 与 shared/plugins 聚合，并复用共享 SourceSnapshot 执行导入与数据库边界检查（原成熟平台正则守卫已迁至 scripts/checks/ast-rules/repo-rules/）。
- * @updated 2026-12-28T03:36:00-08:00
+ * @updated 2026-12-30T20:05:00Z
  */
 import assert from 'node:assert/strict';
 import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -375,6 +375,28 @@ export async function checkRuleFiles(
   return { checkedCount: entries.length, errors };
 }
 
+const FRONTEND_TEST_FILE_RE = /\.(?:test|spec)\.[cm]?tsx?$/;
+const FRONTEND_COLOCATED_TEST_DIR_RE = /^frontend\/src\/(?:.+\/)?__tests__\/[^/]+$/;
+
+export function checkFrontendTestPlacement(
+  entries: readonly { readonly relPath: string; readonly name: string }[],
+): string[] {
+  const errors: string[] = [];
+  for (const entry of entries) {
+    if (!entry.relPath.startsWith('frontend/src/') || !FRONTEND_TEST_FILE_RE.test(entry.name)) {
+      continue;
+    }
+    const isNestedTestsDir = entry.relPath.includes('/__tests__/__tests__/');
+    if (isNestedTestsDir || !FRONTEND_COLOCATED_TEST_DIR_RE.test(entry.relPath)) {
+      const parentDir = dirname(entry.relPath).replaceAll('\\', '/');
+      errors.push(
+        `${entry.relPath}: frontend test files must live directly inside a colocated __tests__/ directory (e.g. ${parentDir}/__tests__/${entry.name}).`,
+      );
+    }
+  }
+  return errors;
+}
+
 export async function runArchitectureSelfTest(): Promise<void> {
   const tempRoot = await mkdtemp(join(tmpdir(), 'atelier-arch-selftest-'));
   try {
@@ -404,6 +426,50 @@ export async function runArchitectureSelfTest(): Promise<void> {
       ruleRes.errors.some((e) => e.includes('.claude/rules/unlinked.md')),
       `expected unlinked rule error, got ${JSON.stringify(ruleRes.errors)}`,
     );
+
+    const placementErrors = checkFrontendTestPlacement([
+      {
+        relPath: 'frontend/src/features/demo/__tests__/good.test.ts',
+        name: 'good.test.ts',
+      },
+      {
+        relPath: 'frontend/src/features/demo/__tests__/good.browser.test.tsx',
+        name: 'good.browser.test.tsx',
+      },
+      {
+        relPath: 'frontend/src/__tests__/root.test.ts',
+        name: 'root.test.ts',
+      },
+      {
+        relPath: 'frontend/src/features/demo/flat.test.ts',
+        name: 'flat.test.ts',
+      },
+      {
+        relPath: 'frontend/src/features/demo/flat.browser.test.ts',
+        name: 'flat.browser.test.ts',
+      },
+      {
+        relPath: 'frontend/src/features/demo/__tests__/nested/deep.test.ts',
+        name: 'deep.test.ts',
+      },
+      {
+        relPath: 'frontend/src/features/demo/__tests__/__tests__/dup.test.ts',
+        name: 'dup.test.ts',
+      },
+      {
+        relPath: 'frontend/src/features/demo/runtime.ts',
+        name: 'runtime.ts',
+      },
+    ]);
+    assert.equal(
+      placementErrors.length,
+      4,
+      `expected 4 frontend test placement errors, got ${JSON.stringify(placementErrors)}`,
+    );
+    assert.ok(placementErrors.some((e) => e.includes('flat.test.ts')));
+    assert.ok(placementErrors.some((e) => e.includes('flat.browser.test.ts')));
+    assert.ok(placementErrors.some((e) => e.includes('deep.test.ts')));
+    assert.ok(placementErrors.some((e) => e.includes('dup.test.ts')));
 
     console.log('Architecture self-test passed.');
   } finally {
@@ -435,6 +501,8 @@ export async function runArchitectureCheck(
     'packages/markdown/scripts',
   ];
   const dirLists = await Promise.all(sourceDirs.map((dir) => snapshot.walkDir(dir)));
+  const frontendEntries = dirLists[sourceDirs.indexOf('frontend/src')] ?? [];
+  errors.push(...checkFrontendTestPlacement(frontendEntries));
   for (const entries of dirLists) {
     for (const entry of entries) {
       if (
