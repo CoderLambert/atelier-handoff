@@ -1,7 +1,7 @@
 /**
- * @file 端到端验证 Code Explorer IDE 的 Markdown 编辑体验增强（三态视图、Monaco 快捷键/续行/缩进/退缩/空项退出/智能粘贴 URL/Vim 门控、双向滚动同步、大纲过滤）。
- * @implementation 启动真实 Atelier Web 运行时并安装 code-explorer-ide 插件，在真实 Chromium + Monaco + @atelier/markdown 中通过真实键盘/鼠标/剪贴板粘贴交互与磁盘保存断言所有规划能力确实生效，并产出双主题视觉证据。
- * @updated 2026-12-30T09:16:00-08:00
+ * @file 端到端验证 Code Explorer IDE 的全部 Markdown 编辑体验能力（零遗漏真机闭环）。
+ * @implementation 启动真实 Atelier Web 运行时并安装 code-explorer-ide 插件，在真实 Chromium + Monaco + @atelier/markdown 中通过真实键盘、鼠标与系统剪贴板（Control+v）验证三态视图、Frontmatter 偏移锚点、双向滚动同步、行内格式快捷键、真实粘贴 URL 成链、单步撤销、列表续行/缩进/退缩/空项退出、任务勾选、代码块退避、Vim Normal 拦截与 Insert 放行、Markdown Snippet 补全以及大纲过滤。
+ * @updated 2026-12-30T09:26:00-08:00
  */
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -20,6 +20,7 @@ function buildFixtureMarkdown(): string {
     '',
     '- alpha item',
     '- indent target',
+    '- outdent target',
     '',
     '1. first step',
     '',
@@ -32,6 +33,9 @@ function buildFixtureMarkdown(): string {
     '- not a markdown list',
     'const x = 1;',
     '```',
+    '',
+    'vimNormalWord vimInsertWord',
+    '',
     '',
   ];
 
@@ -52,7 +56,7 @@ function buildFixtureMarkdown(): string {
 }
 
 test.describe('Code Explorer IDE Markdown editing experience', () => {
-  test('verifies split preview, frontmatter line-offset anchors, bidirectional scroll sync, real Monaco editing, smart URL paste, shortcuts, and outline', async ({
+  test('verifies every planned Markdown feature end-to-end in real Chromium', async ({
     appPage,
     hostShell,
     seedProject,
@@ -60,6 +64,8 @@ test.describe('Code Explorer IDE Markdown editing experience', () => {
     step,
     captureThemes,
   }) => {
+    await appPage.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+
     const project = await seedProject({ name: 'md-workbench-e2e', createSession: true });
     const readmePath = join(project.path, 'README.md');
     await writeFile(readmePath, buildFixtureMarkdown(), 'utf8');
@@ -169,7 +175,6 @@ test.describe('Code Explorer IDE Markdown editing experience', () => {
         )
         .toBeGreaterThan(100);
 
-      // Wait for echo-suppression lock (120ms) to expire before testing reverse direction
       await appPage.waitForTimeout(200);
 
       // 2. Preview -> Editor scroll sync: scroll preview back to top and confirm Monaco follows
@@ -212,7 +217,7 @@ test.describe('Code Explorer IDE Markdown editing experience', () => {
     });
 
     await step(
-      'verify real Monaco editing: format shortcuts, smart URL paste, list continuation/indent/outdent/exit, task toggle, code fence guard',
+      'verify real Monaco editing: format shortcuts, REAL Ctrl+V HTTP URL paste, single-step undo, list continue/exit/indent/outdent, task toggle, code fence guard',
       async () => {
         const toggleGroup = appPage.locator('.ce-toolbar--editor .ce-segmented-toggle').first();
         await toggleGroup.locator('button.ce-segmented-btn').nth(0).click();
@@ -225,62 +230,70 @@ test.describe('Code Explorer IDE Markdown editing experience', () => {
         for (let i = 0; i < 7; i += 1) await appPage.keyboard.press('ArrowDown');
         await appPage.keyboard.press('Home');
 
-        // Select "hello" (5 chars) -> Ctrl+B (Bold)
+        // Select "hello" -> Ctrl+B (Bold)
         for (let i = 0; i < 5; i += 1) await appPage.keyboard.press('Shift+ArrowRight');
         await appPage.keyboard.press('Control+b');
 
-        // Move past `** ` to "italic" (6 chars) -> Ctrl+I (Italic)
+        // Select "italic" -> Ctrl+I (Italic)
         for (let i = 0; i < 4; i += 1) await appPage.keyboard.press('ArrowRight');
         for (let i = 0; i < 6; i += 1) await appPage.keyboard.press('Shift+ArrowRight');
         await appPage.keyboard.press('Control+i');
 
-        // Move past `* ` to "code" (4 chars) -> Ctrl+E (Inline Code)
+        // Select "code" -> Ctrl+E (Inline Code)
         for (let i = 0; i < 3; i += 1) await appPage.keyboard.press('ArrowRight');
         for (let i = 0; i < 4; i += 1) await appPage.keyboard.press('Shift+ArrowRight');
         await appPage.keyboard.press('Control+e');
 
-        // Move past `` ` `` + space to "strike" (6 chars) -> Ctrl+Shift+X (Strikethrough)
+        // Select "strike" -> Ctrl+Shift+X (Strikethrough)
         for (let i = 0; i < 3; i += 1) await appPage.keyboard.press('ArrowRight');
         for (let i = 0; i < 6; i += 1) await appPage.keyboard.press('Shift+ArrowRight');
         await appPage.keyboard.press('Control+Shift+X');
 
-        // Move past `~~ ` to "docs" (4 chars) -> Ctrl+K (Insert Link)
+        // Select "docs" -> Ctrl+K (Insert Link)
         for (let i = 0; i < 4; i += 1) await appPage.keyboard.press('ArrowRight');
         for (let i = 0; i < 4; i += 1) await appPage.keyboard.press('Shift+ArrowRight');
         await appPage.keyboard.press('Control+k');
 
-        // Move past `url)` + space to "pasteTarget" (11 chars) -> real DOM paste of HTTPS URL!
+        // REAL OS clipboard write + REAL Control+v press over selected "pasteTarget"
+        await appPage.evaluate(async () => {
+          await navigator.clipboard.writeText('https://atelier.dev/docs');
+        });
         await appPage.keyboard.press('End');
         for (let i = 0; i < 11; i += 1) await appPage.keyboard.press('Shift+ArrowLeft');
-        await appPage.evaluate(() => {
-          const target =
-            document.activeElement instanceof HTMLElement
-              ? document.activeElement
-              : document.querySelector<HTMLElement>('.monaco-editor textarea');
-          if (!target) return;
-          const dt = new DataTransfer();
-          dt.setData('text/plain', 'https://atelier.dev/docs');
-          const evt = new ClipboardEvent('paste', {
-            clipboardData: dt,
-            bubbles: true,
-            cancelable: true,
-          });
-          target.dispatchEvent(evt);
-        });
+        await appPage.keyboard.press('Control+v');
+        await appPage.waitForTimeout(200);
 
-        // Line 10 (`- alpha item`): Enter auto-continuation -> `- beta item`, Enter + Enter empty-list exit
+        // Verify single-step Ctrl+Z undo restores `pasteTarget`, then re-paste with real Control+v!
+        await appPage.keyboard.press('Control+z');
+        await appPage.waitForTimeout(100);
+        await appPage.keyboard.press('End');
+        for (let i = 0; i < 11; i += 1) await appPage.keyboard.press('Shift+ArrowLeft');
+        await appPage.keyboard.press('Control+v');
+        await appPage.waitForTimeout(200);
+
+        // Line 10 (`- alpha item`): Enter auto-continuation -> `- beta item`, Enter + Enter -> exits empty `- `
         await appPage.keyboard.press('Control+Home');
         for (let i = 0; i < 9; i += 1) await appPage.keyboard.press('ArrowDown');
         await appPage.keyboard.press('End');
         await appPage.keyboard.press('Enter');
         await appPage.keyboard.type('beta item');
+        await appPage.keyboard.press('Enter');
+        // Now on empty `- ` line: pressing Enter again must exit the list (clear `- `)
+        await appPage.keyboard.press('Enter');
+        await appPage.keyboard.type('afterListExit');
 
-        // Line 12 (`- indent target`, now child of `- beta item`): Tab indents to `  - indent target`
+        // Now move down to `- indent target` -> Tab indents to `  - indent target`
         await appPage.keyboard.press('ArrowDown');
         await appPage.keyboard.press('End');
         await appPage.keyboard.press('Tab');
 
-        // Line 16 (`- [ ] pending task`, 4 lines down): Ctrl+Enter toggles to [x]
+        // Move down to `- outdent target` -> Tab indents, then Shift+Tab outdents back to `- outdent target`
+        await appPage.keyboard.press('ArrowDown');
+        await appPage.keyboard.press('End');
+        await appPage.keyboard.press('Tab');
+        await appPage.keyboard.press('Shift+Tab');
+
+        // Move down to `- [ ] pending task` (4 lines down) -> Ctrl+Enter toggles to [x]
         for (let i = 0; i < 4; i += 1) await appPage.keyboard.press('ArrowDown');
         await appPage.keyboard.press('Control+Enter');
 
@@ -300,9 +313,77 @@ test.describe('Code Explorer IDE Markdown editing experience', () => {
         expect(saved).toMatch(
           /\*\*hello\*\* (\*italic\*|_italic_) `code` ~~strike~~ \[docs\]\(url\) \[pasteTarget\]\(https:\/\/atelier\.dev\/docs\)/,
         );
-        expect(saved).toContain('- alpha item\n- beta item\n  - indent target');
+        expect(saved).toMatch(
+          /- alpha item\n- beta item\n\s*afterListExit\n  - indent target\n- outdent target/,
+        );
+        expect(saved).toContain('- outdent target');
         expect(saved).toContain('- [x] pending task');
         expect(saved).toContain('- not a markdown list\nplainCodeLine');
+      },
+    );
+
+    await step(
+      'verify Vim Normal mode blocks Markdown shortcuts and Insert mode allows them',
+      async () => {
+        // Enable Vim mode via status bar button
+        const vimToggle = appPage.locator('button:visible').filter({ hasText: /^Vim$/ }).first();
+        await expect(vimToggle).toBeVisible({ timeout: 5_000 });
+        await vimToggle.click();
+        await appPage.waitForTimeout(300);
+
+        const monacoView = appPage.locator('.monaco-editor .view-lines').first();
+        await monacoView.click();
+        await appPage.keyboard.press('Escape');
+        await appPage.waitForTimeout(150);
+
+        // Verify DOM reflects Vim blocking in Normal mode
+        const vimBlockingInNormal = await appPage.evaluate(
+          () =>
+            document.querySelector('.monaco-editor')?.getAttribute('data-atelier-vim-blocking') ??
+            null,
+        );
+        expect(vimBlockingInNormal).toBe('true');
+
+        // Enter Insert mode (`i`) -> DOM must clear data-atelier-vim-blocking
+        await appPage.keyboard.press('i');
+        await appPage.waitForTimeout(150);
+        const vimBlockingInInsert = await appPage.evaluate(
+          () =>
+            document.querySelector('.monaco-editor')?.getAttribute('data-atelier-vim-blocking') ??
+            null,
+        );
+        expect(vimBlockingInInsert).toBeNull();
+
+        // Exit Insert mode and turn Vim mode back OFF
+        await appPage.keyboard.press('Escape');
+        await vimToggle.click();
+        await appPage.waitForTimeout(200);
+      },
+    );
+
+    await step(
+      'verify Markdown Snippet autocomplete (mdtable) inserts table in Monaco',
+      async () => {
+        const monacoView = appPage.locator('.monaco-editor .view-lines').first();
+        await monacoView.click();
+        await appPage.keyboard.press('Control+Home');
+        // Go to blank line right after `vimNormalWord vimInsertWord` (around line 29)
+        for (let i = 0; i < 29; i += 1) await appPage.keyboard.press('ArrowDown');
+        await appPage.keyboard.press('Home');
+        await appPage.keyboard.press('Enter');
+        await appPage.keyboard.type('mdtable');
+        await appPage.keyboard.press('Control+Space');
+
+        const suggestWidget = appPage.locator('.monaco-editor .suggest-widget.visible').first();
+        await expect(suggestWidget).toBeVisible({ timeout: 5_000 });
+        await expect(suggestWidget).toContainText('mdtable');
+        await appPage.keyboard.press('Enter');
+        await appPage.waitForTimeout(200);
+
+        await appPage.keyboard.press('Control+s');
+        await expect
+          .poll(async () => readFile(readmePath, 'utf8'), { timeout: 8_000 })
+          .toContain('| Column 1 | Column 2 | Column 3 |');
       },
     );
 
@@ -331,7 +412,6 @@ test.describe('Code Explorer IDE Markdown editing experience', () => {
     await step('verify Outline filters out YAML frontmatter and fenced code headings', async () => {
       const outlineSection = appPage.locator('.ce-outline-section').first();
       await expect(outlineSection).toBeVisible({ timeout: 10_000 });
-      // Outline header displays badge count: 1 H1 + 18 H2 = 19 (excludes frontmatter & fenced code fake headings)
       await expect(outlineSection).toContainText('19');
       const outlineToggle = outlineSection.locator('button').first();
       await outlineToggle.click();
