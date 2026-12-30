@@ -271,6 +271,8 @@ export async function runLspAutoFixAll(
 
   const internalAc = hasTimeout ? new AbortController() : null;
   let timedOut = false;
+  let appliedCurrentFile = false;
+  let appliedActionCount = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
   const onExternalAbort = (): void => {
     internalAc?.abort();
@@ -381,36 +383,63 @@ export async function runLspAutoFixAll(
       return { status: 'noop', appliedCount: 0 };
     }
 
+    appliedActionCount = collected.appliedActionCount;
+
     if (collected.currentFileEdits.length > 0) {
       editor.pushUndoStop();
       editor.executeEdits(editSource, collected.currentFileEdits);
       editor.pushUndoStop();
+      appliedCurrentFile = true;
     }
 
-    if (collected.closedChanges.length > 0) {
-      await deps.applyClosedEdits(projectId, collected.closedChanges);
+    if (collected.closedChanges.length > 0 && !effectiveSignal?.aborted) {
+      const closedResult = await raceWithSignal(
+        deps.applyClosedEdits(projectId, collected.closedChanges),
+        effectiveSignal,
+      );
+      if (closedResult === ABORTED_SENTINEL) {
+        return appliedCurrentFile
+          ? { status: 'applied', appliedCount: appliedActionCount }
+          : abortResult();
+      }
     }
 
     for (const cmd of collected.commands) {
-      await deps.executeCommand(
-        projectId,
-        {
-          path: filePath,
-          ...(cmd.serverId ? { serverId: cmd.serverId } : {}),
-          command: cmd.command,
-          ...(cmd.arguments ? { arguments: [...cmd.arguments] } : {}),
-        },
+      if (effectiveSignal?.aborted) {
+        return appliedCurrentFile
+          ? { status: 'applied', appliedCount: appliedActionCount }
+          : abortResult();
+      }
+      const cmdResult = await raceWithSignal(
+        deps.executeCommand(
+          projectId,
+          {
+            path: filePath,
+            ...(cmd.serverId ? { serverId: cmd.serverId } : {}),
+            command: cmd.command,
+            ...(cmd.arguments ? { arguments: [...cmd.arguments] } : {}),
+          },
+          effectiveSignal,
+        ),
         effectiveSignal,
       );
+      if (cmdResult === ABORTED_SENTINEL) {
+        return appliedCurrentFile
+          ? { status: 'applied', appliedCount: appliedActionCount }
+          : abortResult();
+      }
     }
 
     return {
       status: 'applied',
-      appliedCount: collected.appliedActionCount,
+      appliedCount: appliedActionCount,
     };
   } catch (error) {
-    if (timedOut) {
-      return { status: 'timeout', appliedCount: 0 };
+    if (timedOut || effectiveSignal?.aborted) {
+      if (appliedCurrentFile) {
+        return { status: 'applied', appliedCount: appliedActionCount };
+      }
+      return abortResult();
     }
     throw error;
   } finally {

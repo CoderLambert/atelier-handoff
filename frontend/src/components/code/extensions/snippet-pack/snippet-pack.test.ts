@@ -721,3 +721,23 @@ test('provider generates synchronous additionalTextEdits and LSP-style auto-impo
 
   disposable.dispose();
 });
+
+test('buildSnippetDocumentation renders underscored module paths cleanly inside backticks without backslash escaping', () => {
+  const pack: PluginSnippetPackContribution = {
+    id: 'custom-hooks',
+    kind: 'snippet-pack',
+    name: 'Custom Hooks',
+    languages: ['typescript'],
+    snippets: [{ prefix: 'myhook', body: 'useMyHook()' }],
+  };
+  const snippet = pack.snippets![0]!;
+  const doc = buildSnippetDocumentation(snippet, pack, 'typescript', undefined, [
+    {
+      module: './my_hook_utils',
+      symbols: ['useMyHook'],
+      statement: "import { useMyHook } from './my_hook_utils';",
+    },
+  ]);
+  assert.match(doc.value, /Auto import from `\.\/my_hook_utils`:/);
+  assert.doesNotMatch(doc.value, /my\\_hook/);
+});

@@ -78,7 +78,7 @@ export function buildSnippetDocumentation(
   // LSP-style auto-import notice at top of suggest details card (only missing items)
   if (missingImports && missingImports.length > 0) {
     const importLines = missingImports.map((item) => {
-      const safeModule = escapeInlineMarkdown(item.module);
+      const safeModule = item.module.replace(/[`\r\n]+/gu, '').trim();
       const safeStmt = item.statement.replace(/[`\r\n]+/gu, ' ').trim();
       return `Auto import from \`${safeModule}\`: \`${safeStmt}\``;
     });

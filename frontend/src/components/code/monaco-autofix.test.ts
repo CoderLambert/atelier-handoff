@@ -417,3 +417,69 @@ test('runLspAutoFixAll degrades silently to timeout without mutating editor when
   assert.equal(result.appliedCount, 0);
   assert.equal(executed.length, 0);
 });
+
+test('runLspAutoFixAll returns applied (not timeout) if timeout fires during executeCommand after editor.executeEdits', async () => {
+  const model = createMockModel('const x = useState(0);\n');
+  const { editor, executed } = createMockEditor(model);
+  let commandCalls = 0;
+
+  const deps: AutoFixAllDependencies = {
+    flushSyncNow: async () => undefined,
+    getModelMarkers: () => [],
+    getCodeActions: async () => [
+      {
+        title: 'Add import and run slow post-command',
+        kind: 'source.addMissingImports',
+        edit: {
+          changes: [
+            {
+              path: 'src/demo.ts',
+              edits: [
+                {
+                  range: { line: 1, column: 1, endLine: 1, endColumn: 1 },
+                  newText: "import { useState } from 'react';\n",
+                },
+              ],
+            },
+          ],
+        },
+        command: {
+          title: 'Slow follow-up',
+          command: 'ts.slowPostCommand',
+        },
+      },
+    ],
+    applyClosedEdits: async () => undefined,
+    executeCommand: (_pid, _req, signal) => {
+      commandCalls++;
+      return new Promise((resolve) => {
+        const t = setTimeout(resolve, 500);
+        signal?.addEventListener(
+          'abort',
+          () => {
+            clearTimeout(t);
+            resolve(undefined);
+          },
+          { once: true },
+        );
+      });
+    },
+  };
+
+  const result = await runLspAutoFixAll(
+    {
+      projectId: 'p1',
+      filePath: 'src/demo.ts',
+      editor,
+      model,
+      kinds: ['source.addMissingImports', 'source.fixAll'],
+      timeoutMs: 25,
+    },
+    deps,
+  );
+
+  assert.equal(result.status, 'applied');
+  assert.equal(result.appliedCount, 1);
+  assert.equal(executed.length, 1);
+  assert.equal(commandCalls, 1);
+});

@@ -52,7 +52,18 @@ function findPythonHeaderEndLine(lines: readonly string[]): number {
       continue;
     }
     if (/^from\s+__future__\s+import\b/u.test(trimmed)) {
-      i++;
+      if (trimmed.includes('(') && !trimmed.includes(')')) {
+        i++;
+        while (i < lines.length && !(lines[i] ?? '').includes(')')) {
+          i++;
+        }
+        if (i < lines.length) i++;
+      } else {
+        while (i < lines.length && (lines[i] ?? '').trimEnd().endsWith('\\')) {
+          i++;
+        }
+        i++;
+      }
       continue;
     }
     break;

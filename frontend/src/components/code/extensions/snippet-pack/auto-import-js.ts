@@ -106,8 +106,9 @@ function parseJsImportClause(
 export function parseJsImports(lines: readonly string[]): ParsedJsImport[] {
   const results: ParsedJsImport[] = [];
   let inBlockComment = false;
+  const startLine = findJsHeaderEndLine(lines);
 
-  for (let i = 0; i < lines.length; i++) {
+  for (let i = startLine; i < lines.length; i++) {
     const line = lines[i] ?? '';
     const trimmed = line.trim();
     if (inBlockComment) {
@@ -120,9 +121,10 @@ export function parseJsImports(lines: readonly string[]): ParsedJsImport[] {
     }
     if (trimmed.startsWith('//') || trimmed === '') continue;
 
-    if (!/^import(?:\s|['"{*])/u.test(trimmed)) continue;
-    // Skip dynamic import(...) calls or import.meta
-    if (/^import\s*(?:\(|\.)/u.test(trimmed)) continue;
+    // Stop scanning at the first non-import statement (avoids matching fake `import` lines inside template literals or functions)
+    if (!/^import(?:\s|['"{*])/u.test(trimmed) || /^import\s*(?:\(|\.)/u.test(trimmed)) {
+      break;
+    }
 
     const indent = /^(\s*)/u.exec(line)?.[1] ?? '';
     let endIdx = i;
@@ -233,8 +235,9 @@ export function planJsAutoImports(
   sourceText: string,
   specs: readonly SnippetImportSpec[],
   baseIndent = '',
+  eolOverride?: '\r\n' | '\n',
 ): AutoImportPlan {
-  const eol = detectEol(sourceText);
+  const eol = eolOverride ?? detectEol(sourceText);
   const lines = splitLines(sourceText);
   const parsedImports = parseJsImports(lines);
   const { quote, semi } = detectJsStyle(parsedImports);
@@ -470,7 +473,7 @@ export function planVueAutoImports(
 ): AutoImportPlan {
   const block = findVueScriptBlock(sourceText);
   if (!block) return { edits: [], missing: [] };
-  const innerPlan = planJsAutoImports(block.content, specs);
+  const innerPlan = planJsAutoImports(block.content, specs, '', detectEol(sourceText));
   return {
     missing: innerPlan.missing,
     edits: innerPlan.edits.map((edit) => ({

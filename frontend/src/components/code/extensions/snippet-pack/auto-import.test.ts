@@ -327,4 +327,51 @@ describe('extractImportsForSelection', () => {
       'from contextlib import asynccontextmanager',
     );
   });
+
+  it('stops scanning JS imports at first non-import statement and ignores fake imports inside template literals', () => {
+    const src = [
+      "import { useEffect } from 'react';",
+      '',
+      'const docExample = `',
+      "import { useState } from 'react';",
+      '`;',
+      'export function Demo() {}',
+    ].join('\n');
+    const plan = planSnippetAutoImports(src, 'typescriptreact', [
+      { module: 'react', named: ['useState'] },
+    ]);
+    assert.equal(plan.edits.length, 1);
+    const merged = applyTextEdits(src, plan.edits);
+    assert.ok(merged.startsWith("import { useEffect, useState } from 'react';"));
+    assert.ok(merged.includes('const docExample = `\nimport { useState }'));
+  });
+
+  it('skips multi-line parenthesized from __future__ import blocks in Python', () => {
+    const src = [
+      '"""Module doc."""',
+      'from __future__ import (',
+      '    annotations,',
+      '    division,',
+      ')',
+      '',
+      'x: int = 1',
+    ].join('\n');
+    const plan = planSnippetAutoImports(src, 'python', [{ module: 'typing', named: ['Optional'] }]);
+    const result = applyTextEdits(src, plan.edits);
+    const lines = result.split('\n');
+    assert.equal(lines[4], ')');
+    assert.equal(lines[6], 'from typing import Optional');
+  });
+
+  it('preserves CRLF EOL in Vue SFC even when <script setup> has a single line', () => {
+    const src = [
+      '<template><div /></template>',
+      '<script setup lang="ts">',
+      'const count = 0;',
+      '</script>',
+    ].join('\r\n');
+    const plan = planSnippetAutoImports(src, 'vue', [{ module: 'vue', named: ['ref'] }]);
+    assert.equal(plan.edits.length, 1);
+    assert.ok(plan.edits[0]?.text.endsWith('\r\n'));
+  });
 });

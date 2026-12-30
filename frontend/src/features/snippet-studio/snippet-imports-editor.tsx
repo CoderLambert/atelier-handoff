@@ -1,8 +1,9 @@
 /**
  * @file 渲染代码片段声明式自动导入（Auto Imports）的结构化编辑列表与只读预览卡片。
- * @implementation 严格复用设计系统 Input / Button / Badge / Switch / AppTooltip 控件（零原生 select/checkbox/title），支持模块路径、具名导入、默认导入、命名空间导入、type-only 与 side-effect 切换，并自动约束 sideEffect / namespace 互斥规则。
- * @updated 2026-12-30T05:22:00-08:00
+ * @implementation 严格复用设计系统 Input / Button / Badge / Switch / AppTooltip 控件（零原生 select/checkbox/title），支持模块路径、具名导入、默认导入、命名空间导入、type-only 与 side-effect 切换，并保留具名导入输入草稿态避免逗号被实时吞掉。
+ * @updated 2026-12-30T05:42:00-08:00
  */
+import { useState } from 'react';
 import { PackagePlus, Plus, Trash2 } from 'lucide-react';
 import { MAX_SNIPPET_IMPORTS, type SnippetImportSpec } from '@shared/editor-extensions';
 import { formatImportSpecPreview } from '@components/code/extensions/snippet-pack';
@@ -24,6 +25,197 @@ function normalizeNextImports(
   list: readonly SnippetImportSpec[],
 ): readonly SnippetImportSpec[] | undefined {
   return list.length > 0 ? list : undefined;
+}
+
+function parseNamedList(raw: string): string[] {
+  return raw
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+interface SnippetImportRowProps {
+  readonly spec: SnippetImportSpec;
+  readonly language: string;
+  readonly onUpdate: (nextItem: SnippetImportSpec) => void;
+  readonly onRemove: () => void;
+}
+
+function SnippetImportRow({ spec, language, onUpdate, onRemove }: SnippetImportRowProps) {
+  const { t } = useUiTranslation('workbench');
+  const isSideEffect = Boolean(spec.sideEffect);
+  const hasNamespace = Boolean(spec.namespace?.trim());
+  const canonicalNamed = spec.named?.join(', ') ?? '';
+
+  const [draftNamed, setDraftNamed] = useState(canonicalNamed);
+  const [prevCanonicalNamed, setPrevCanonicalNamed] = useState(canonicalNamed);
+
+  if (canonicalNamed !== prevCanonicalNamed) {
+    setPrevCanonicalNamed(canonicalNamed);
+    if (parseNamedList(draftNamed).join(', ') !== canonicalNamed) {
+      setDraftNamed(canonicalNamed);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-2 rounded-md border border-border bg-background p-2.5">
+      <div className="flex items-end gap-2">
+        <label className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className="text-xs text-muted-foreground">{t('snippetStudio.imports.module')}</span>
+          <Input
+            value={spec.module}
+            spellCheck={false}
+            placeholder={t('snippetStudio.imports.modulePlaceholder')}
+            className="h-7 font-mono text-xs"
+            onChange={(e) =>
+              onUpdate({
+                ...spec,
+                module: e.target.value,
+              })
+            }
+          />
+        </label>
+
+        <label className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className="text-xs text-muted-foreground">{t('snippetStudio.imports.named')}</span>
+          <Input
+            value={draftNamed}
+            disabled={isSideEffect || hasNamespace}
+            spellCheck={false}
+            placeholder={t('snippetStudio.imports.namedPlaceholder')}
+            className="h-7 font-mono text-xs"
+            onChange={(e) => {
+              const raw = e.target.value;
+              setDraftNamed(raw);
+              const parts = parseNamedList(raw);
+              const next: SnippetImportSpec = {
+                ...spec,
+                ...(parts.length > 0 ? { named: parts } : {}),
+              };
+              if (parts.length === 0) {
+                delete (next as { named?: string[] }).named;
+              }
+              onUpdate(next);
+            }}
+            onBlur={() => {
+              setDraftNamed(canonicalNamed);
+            }}
+          />
+        </label>
+
+        <AppTooltip content={t('snippetStudio.imports.remove')}>
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            aria-label={t('snippetStudio.imports.remove')}
+            className="h-7 w-7 shrink-0 text-muted-foreground hover:text-destructive"
+            onClick={onRemove}
+          >
+            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+          </Button>
+        </AppTooltip>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2">
+        <label className="flex min-w-0 flex-col gap-1">
+          <span className="text-xs text-muted-foreground">
+            {t('snippetStudio.imports.default')}
+          </span>
+          <Input
+            value={spec.default ?? ''}
+            disabled={isSideEffect}
+            spellCheck={false}
+            placeholder={t('snippetStudio.imports.defaultPlaceholder')}
+            className="h-7 font-mono text-xs"
+            onChange={(e) => {
+              const val = e.target.value.trim();
+              const next: SnippetImportSpec = {
+                ...spec,
+                ...(val ? { default: val } : {}),
+              };
+              if (!val) {
+                delete (next as { default?: string }).default;
+              }
+              onUpdate(next);
+            }}
+          />
+        </label>
+
+        <label className="flex min-w-0 flex-col gap-1">
+          <span className="text-xs text-muted-foreground">
+            {t('snippetStudio.imports.namespace')}
+          </span>
+          <Input
+            value={spec.namespace ?? ''}
+            disabled={isSideEffect}
+            spellCheck={false}
+            placeholder={t('snippetStudio.imports.namespacePlaceholder')}
+            className="h-7 font-mono text-xs"
+            onChange={(e) => {
+              const val = e.target.value.trim();
+              const next: SnippetImportSpec = {
+                ...spec,
+                ...(val ? { namespace: val } : {}),
+              };
+              if (val) {
+                delete (next as { named?: string[] }).named;
+              } else {
+                delete (next as { namespace?: string }).namespace;
+              }
+              onUpdate(next);
+            }}
+          />
+        </label>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-0.5">
+        <div className="flex flex-wrap items-center gap-4">
+          <label className="flex items-center gap-1.5 text-xs text-foreground">
+            <Switch
+              checked={Boolean(spec.isTypeOnly)}
+              disabled={isSideEffect}
+              onCheckedChange={(checked) => {
+                const next: SnippetImportSpec = {
+                  ...spec,
+                  ...(checked ? { isTypeOnly: true } : {}),
+                };
+                if (!checked) {
+                  delete (next as { isTypeOnly?: boolean }).isTypeOnly;
+                }
+                onUpdate(next);
+              }}
+            />
+            <span>{t('snippetStudio.imports.isTypeOnly')}</span>
+          </label>
+
+          <label className="flex items-center gap-1.5 text-xs text-foreground">
+            <Switch
+              checked={isSideEffect}
+              onCheckedChange={(checked) => {
+                if (checked) {
+                  onUpdate({
+                    module: spec.module,
+                    sideEffect: true,
+                  });
+                } else {
+                  onUpdate({
+                    module: spec.module,
+                    named: ['symbol'],
+                  });
+                }
+              }}
+            />
+            <span>{t('snippetStudio.imports.sideEffect')}</span>
+          </label>
+        </div>
+
+        <span className="max-w-full truncate font-mono text-xs text-muted-foreground">
+          {formatImportSpecPreview(spec, language)}
+        </span>
+      </div>
+    </div>
+  );
 }
 
 export function SnippetImportsEditor({
@@ -109,176 +301,15 @@ export function SnippetImportsEditor({
         </ul>
       ) : (
         <div className="flex flex-col gap-2">
-          {imports.map((spec, idx) => {
-            const isSideEffect = Boolean(spec.sideEffect);
-            const hasNamespace = Boolean(spec.namespace?.trim());
-            const namedText = spec.named?.join(', ') ?? '';
-
-            return (
-              <div
-                key={idx}
-                className="flex flex-col gap-2 rounded-md border border-border bg-background p-2.5"
-              >
-                <div className="flex items-end gap-2">
-                  <label className="flex min-w-0 flex-1 flex-col gap-1">
-                    <span className="text-xs text-muted-foreground">
-                      {t('snippetStudio.imports.module')}
-                    </span>
-                    <Input
-                      value={spec.module}
-                      spellCheck={false}
-                      placeholder={t('snippetStudio.imports.modulePlaceholder')}
-                      className="h-7 font-mono text-xs"
-                      onChange={(e) =>
-                        handleUpdate(idx, {
-                          ...spec,
-                          module: e.target.value,
-                        })
-                      }
-                    />
-                  </label>
-
-                  <label className="flex min-w-0 flex-1 flex-col gap-1">
-                    <span className="text-xs text-muted-foreground">
-                      {t('snippetStudio.imports.named')}
-                    </span>
-                    <Input
-                      value={namedText}
-                      disabled={isSideEffect || hasNamespace}
-                      spellCheck={false}
-                      placeholder={t('snippetStudio.imports.namedPlaceholder')}
-                      className="h-7 font-mono text-xs"
-                      onChange={(e) => {
-                        const parts = e.target.value
-                          .split(',')
-                          .map((s) => s.trim())
-                          .filter(Boolean);
-                        const next: SnippetImportSpec = {
-                          ...spec,
-                          ...(parts.length > 0 ? { named: parts } : {}),
-                        };
-                        if (parts.length === 0) {
-                          delete (next as { named?: string[] }).named;
-                        }
-                        handleUpdate(idx, next);
-                      }}
-                    />
-                  </label>
-
-                  <AppTooltip content={t('snippetStudio.imports.remove')}>
-                    <Button
-                      type="button"
-                      size="icon"
-                      variant="ghost"
-                      aria-label={t('snippetStudio.imports.remove')}
-                      className="h-7 w-7 shrink-0 text-muted-foreground hover:text-destructive"
-                      onClick={() => handleRemove(idx)}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    </Button>
-                  </AppTooltip>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <label className="flex min-w-0 flex-col gap-1">
-                    <span className="text-xs text-muted-foreground">
-                      {t('snippetStudio.imports.default')}
-                    </span>
-                    <Input
-                      value={spec.default ?? ''}
-                      disabled={isSideEffect}
-                      spellCheck={false}
-                      placeholder={t('snippetStudio.imports.defaultPlaceholder')}
-                      className="h-7 font-mono text-xs"
-                      onChange={(e) => {
-                        const val = e.target.value.trim();
-                        const next: SnippetImportSpec = {
-                          ...spec,
-                          ...(val ? { default: val } : {}),
-                        };
-                        if (!val) {
-                          delete (next as { default?: string }).default;
-                        }
-                        handleUpdate(idx, next);
-                      }}
-                    />
-                  </label>
-
-                  <label className="flex min-w-0 flex-col gap-1">
-                    <span className="text-xs text-muted-foreground">
-                      {t('snippetStudio.imports.namespace')}
-                    </span>
-                    <Input
-                      value={spec.namespace ?? ''}
-                      disabled={isSideEffect}
-                      spellCheck={false}
-                      placeholder={t('snippetStudio.imports.namespacePlaceholder')}
-                      className="h-7 font-mono text-xs"
-                      onChange={(e) => {
-                        const val = e.target.value.trim();
-                        const next: SnippetImportSpec = {
-                          ...spec,
-                          ...(val ? { namespace: val } : {}),
-                        };
-                        if (val) {
-                          delete (next as { named?: string[] }).named;
-                        } else {
-                          delete (next as { namespace?: string }).namespace;
-                        }
-                        handleUpdate(idx, next);
-                      }}
-                    />
-                  </label>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-0.5">
-                  <div className="flex flex-wrap items-center gap-4">
-                    <label className="flex items-center gap-1.5 text-xs text-foreground">
-                      <Switch
-                        checked={Boolean(spec.isTypeOnly)}
-                        disabled={isSideEffect}
-                        onCheckedChange={(checked) => {
-                          const next: SnippetImportSpec = {
-                            ...spec,
-                            ...(checked ? { isTypeOnly: true } : {}),
-                          };
-                          if (!checked) {
-                            delete (next as { isTypeOnly?: boolean }).isTypeOnly;
-                          }
-                          handleUpdate(idx, next);
-                        }}
-                      />
-                      <span>{t('snippetStudio.imports.isTypeOnly')}</span>
-                    </label>
-
-                    <label className="flex items-center gap-1.5 text-xs text-foreground">
-                      <Switch
-                        checked={isSideEffect}
-                        onCheckedChange={(checked) => {
-                          if (checked) {
-                            handleUpdate(idx, {
-                              module: spec.module,
-                              sideEffect: true,
-                            });
-                          } else {
-                            handleUpdate(idx, {
-                              module: spec.module,
-                              named: ['symbol'],
-                            });
-                          }
-                        }}
-                      />
-                      <span>{t('snippetStudio.imports.sideEffect')}</span>
-                    </label>
-                  </div>
-
-                  <span className="max-w-full truncate font-mono text-xs text-muted-foreground">
-                    {formatImportSpecPreview(spec, language)}
-                  </span>
-                </div>
-              </div>
-            );
-          })}
+          {imports.map((spec, idx) => (
+            <SnippetImportRow
+              key={idx}
+              spec={spec}
+              language={language}
+              onUpdate={(nextItem) => handleUpdate(idx, nextItem)}
+              onRemove={() => handleRemove(idx)}
+            />
+          ))}
         </div>
       )}
     </div>
