@@ -10,6 +10,7 @@ import { isIP } from 'node:net';
 import { Readable } from 'node:stream';
 import type { ReadableStream as NodeWebReadableStream } from 'node:stream/web';
 import { AppError } from '#shared/errors.js';
+import { cancelQuietly } from '#shared/utils/async.js';
 
 export const MAX_REDIRECT_HOPS = 5;
 
@@ -302,7 +303,7 @@ async function performFetchHop(
   const contentLength = Number.isFinite(parsedLen) && parsedLen >= 0 ? parsedLen : null;
 
   if (REDIRECT_STATUSES.has(response.status)) {
-    await response.body?.cancel().catch(() => undefined);
+    await cancelQuietly(response.body);
     return {
       status: response.status,
       location,

@@ -652,6 +652,17 @@ import { lookup as dnsLookupDefault } from "node:dns/promises";
 import http from "node:http";
 import https from "node:https";
 import { Readable } from "node:stream";
+
+// shared/utils/async.ts
+function cancelQuietly(stream) {
+  if (!stream) return Promise.resolve();
+  return stream.cancel().then(
+    () => void 0,
+    () => void 0
+  );
+}
+
+// server/infra/net/safe-http.ts
 var NULL_BODY_STATUSES = /* @__PURE__ */ new Set([101, 204, 205, 304]);
 var REDIRECT_STATUSES = /* @__PURE__ */ new Set([301, 302, 303, 307, 308]);
 var MAX_WEBHOOK_RESPONSE_BODY_BYTES = 8 * 1024;
@@ -866,8 +877,7 @@ async function readCappedResponseText(res, maxBytes) {
       totalBytes += Math.min(value.byteLength, remaining);
     }
   } finally {
-    await reader.cancel().catch(() => {
-    });
+    await cancelQuietly(reader);
   }
   return Buffer.concat(chunks).toString("utf8");
 }
@@ -905,8 +915,7 @@ async function safeWebhookPost(options) {
     );
     const location = res.headers.get("location");
     if (REDIRECT_STATUSES.has(res.status) && location) {
-      await res.body?.cancel().catch(() => {
-      });
+      await cancelQuietly(res.body);
       if (hop >= maxRedirects) {
         throw new Error(`Too many redirects (exceeded ${maxRedirects}).`);
       }

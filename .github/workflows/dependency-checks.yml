@@ -48,6 +48,9 @@ jobs:
       - name: Check type-aware Promise rules (server, shared, desktop)
         run: npm run check:lint:type-aware
 
+      - name: Build frontend and check initial bundle budget
+        run: npm run build:frontend && npm run check:bundle
+
       - name: Check file maintenance headers
         if: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
         env:

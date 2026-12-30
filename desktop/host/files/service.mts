@@ -15,7 +15,7 @@ import {
 } from '#shared/desktop/files.js';
 import { desktopPairingHeader } from '#shared/desktop/host.js';
 import { desktopT } from '../i18n.mjs';
-import { cancelQuietly } from '#shared/utils/async.js';
+import { cancelQuietly, catchMissingFile } from '#shared/utils/async.js';
 
 export type NativeFileRuntimeConnection = { origin: string; pairing: string };
 export interface NativeFileActionsOptions {
@@ -187,7 +187,7 @@ export function createNativeFileActionsService(options?: NativeFileActionsOption
     const value: unknown = await response.json();
     const { location } = desktopGitFileLocationSchema.parse(value);
     if (!isAbsolute(location)) return false;
-    const info = await stat(location).catch(() => undefined);
+    const info = await stat(location).catch(catchMissingFile(undefined));
     if (!info?.isDirectory()) return false;
     assertCurrentConnection();
     const openError = await shell.openPath(location);

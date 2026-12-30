@@ -17,6 +17,7 @@ import type { ProviderAuthScheme } from '#shared/types.js';
 import { resolveMessagesEndpoint } from '#server/modules/providers/index.js';
 import type { AttachmentImages } from '../sdk/turn-coordinator.js';
 import { formatLocalDate } from '../run-environment.js';
+import { cancelQuietly } from '#shared/utils/async.js';
 
 const unavailable = () => new AppError('SIDE_CHAT_UNAVAILABLE', '无法启动隔离的讨论。', 503);
 const buildSystemPrompt = () =>
@@ -80,7 +81,7 @@ async function* parseSseStream(
       }
     }
   } finally {
-    await reader.cancel().catch(() => undefined);
+    await cancelQuietly(reader);
   }
 }
 

@@ -16,6 +16,7 @@ import {
   type FileHandle,
 } from 'node:fs/promises';
 import { isAbsolute, normalize } from 'node:path';
+import { catchMissingFile } from '#shared/utils/async.js';
 import {
   errnoIs as errorIs,
   OPEN_DIRECTORY_FLAGS,
@@ -323,7 +324,7 @@ export class CommitJournal {
     } finally {
       await folder.close();
       if (!published) {
-        const current = await lstat(path, { bigint: true }).catch(() => undefined);
+        const current = await lstat(path, { bigint: true }).catch(catchMissingFile(undefined));
         if (current && sameInode(current, folderInfo)) {
           for (const name of ['entry.json', 'original.index', 'target.index']) {
             await unlink(descriptorPath(directory, temporary + '/' + name)).catch(

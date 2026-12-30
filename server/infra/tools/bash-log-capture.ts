@@ -9,6 +9,7 @@ import { lstat, mkdir, open, realpath, rename, unlink, type FileHandle } from 'n
 import { basename, dirname, isAbsolute, join, normalize } from 'node:path';
 import { z } from 'zod';
 import type { ToolCall } from '#shared/types.js';
+import { catchMissingFile } from '#shared/utils/async.js';
 
 export const MAX_BASH_LOG_BYTES = 8 * 1024 * 1024;
 type BashLog = NonNullable<ToolCall['bashLog']>;
@@ -288,7 +289,7 @@ export async function publishBashLog(
     } catch (error) {
       if (published) {
         const path = descriptorPath(directory, target);
-        const current = await lstat(path, { bigint: true }).catch(() => undefined);
+        const current = await lstat(path, { bigint: true }).catch(catchMissingFile(undefined));
         if (current && sameInode(identity, current)) await unlink(path);
       }
       throw error;
