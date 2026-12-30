@@ -8,8 +8,8 @@ if ! command -v npm >/dev/null 2>&1; then
   exit 1
 fi
 
-echo "[pre-push] Running full local verification (npm run check + check:headers)..."
-npm run check
+echo "[pre-push] Running full local verification (npm run check -- --fail-fast + check:headers)..."
+npm run check -- --fail-fast
 
 if git rev-parse --verify origin/main >/dev/null 2>&1; then
   npm run check:headers -- --base origin/main

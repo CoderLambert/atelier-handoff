@@ -3,7 +3,8 @@ set -eu
 
 # Lightweight check-only pre-commit hook (never modifies files).
 # Run `npm run hooks:install` once to enable this hook via core.hooksPath.
-echo "[pre-commit] Running check:headers (staged files), check:ui, check:architecture..."
+echo "[pre-commit] Running check:headers (staged files), check:ui, check:i18n, check:architecture..."
 npm run check:headers
 npm run check:ui
+npm run check:i18n
 npm run check:architecture
