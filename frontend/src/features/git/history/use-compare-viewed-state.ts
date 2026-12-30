@@ -3,7 +3,7 @@
  * @implementation 使用 localStorage 按 projectId 与对比引用对隔离存储已审路径集合，并提供切换、查询与重置方法。
  * @updated 2026-12-29T21:50:00-06:00
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useGitCompareAiReview } from '@/use-query/git/use-git-compare-ai-review';
 
 function buildStorageKey(projectId: string, baseRef: string, headRef: string): string {
@@ -56,6 +56,8 @@ export function useCompareViewedState(
     key: storageKey,
     paths: enabled && projectId && baseRef && headRef ? readViewedPaths(storageKey) : new Set(),
   }));
+  const stateRef = useRef(state);
+  stateRef.current = state;
 
   useEffect(() => {
     if (!enabled || !projectId || !baseRef || !headRef) return;
@@ -67,7 +69,8 @@ export function useCompareViewedState(
   const toggleViewed = useCallback(
     (filePath: string): boolean => {
       if (!enabled || !filePath) return false;
-      const base = state.key === storageKey ? state.paths : readViewedPaths(storageKey);
+      const current = stateRef.current;
+      const base = current.key === storageKey ? current.paths : readViewedPaths(storageKey);
       const next = new Set(base);
       let nowViewed = false;
       if (next.has(filePath)) {
@@ -77,11 +80,13 @@ export function useCompareViewedState(
         next.add(filePath);
         nowViewed = true;
       }
+      const nextState = { key: storageKey, paths: next };
+      stateRef.current = nextState;
       writeViewedPaths(storageKey, next);
-      setState({ key: storageKey, paths: next });
+      setState(nextState);
       return nowViewed;
     },
-    [enabled, state.key, state.paths, storageKey],
+    [enabled, storageKey],
   );
 
   const isViewed = useCallback(

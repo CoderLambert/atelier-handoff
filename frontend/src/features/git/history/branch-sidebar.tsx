@@ -160,12 +160,10 @@ export function GitBranchSidebar({
   );
 
   const toggleSortMode = useCallback(() => {
-    setSortMode((prev) => {
-      const next: BranchSortMode = prev === 'time' ? 'name' : 'time';
-      writeBranchSortMode(next);
-      return next;
-    });
-  }, []);
+    const next: BranchSortMode = sortMode === 'time' ? 'name' : 'time';
+    setSortMode(next);
+    writeBranchSortMode(next);
+  }, [sortMode]);
 
   const isLocalCollapsed = bq ? false : collapsedGroups.local;
   const isRemoteCollapsed = bq ? false : collapsedGroups.remote;
