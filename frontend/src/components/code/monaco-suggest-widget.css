@@ -1,7 +1,7 @@
 /**
  * @file 美化 Monaco 代码补全浮层（Suggest Widget）、文档详情卡片（Suggest Details）与 Monaco 全局细圆角滚动条样式。
  * @implementation 使用语义化 --ui-* 主题变量与主工作区 scrollbars.css 同款细圆角滑块变量；补全预览代码块启用 pre-wrap 自动换行以完整展示脚本内容，防止长行裁切与头部/底部贴边，适配全部明暗宿主主题。
- * @updated 2026-12-30T04:35:00-08:00
+ * @updated 2026-12-30T04:46:00-08:00
  */
 
 /* Align Monaco custom DOM scrollbars with main workspace scrollbars.css tokens. */
@@ -56,15 +56,17 @@
 }
 
 .monaco-editor .suggest-details-container {
+  box-sizing: border-box;
   min-width: min(440px, calc(100vw - 40px)) !important;
   max-width: min(620px, calc(100vw - 40px)) !important;
 }
 
+/* Keep content-box (Monaco default) so SuggestDetailsWidget.layout() height matches type+docs without losing 2px to borders. */
 .monaco-editor .suggest-details-container .suggest-details {
-  box-sizing: border-box;
-  min-width: min(440px, calc(100vw - 40px)) !important;
-  max-width: min(620px, calc(100vw - 40px)) !important;
-  width: 100% !important;
+  box-sizing: content-box;
+  min-width: min(438px, calc(100vw - 42px)) !important;
+  max-width: min(618px, calc(100vw - 42px)) !important;
+  width: calc(100% - 2px) !important;
   border: 1px solid var(--ui-border) !important;
   border-radius: 10px;
   overflow: hidden;
@@ -77,19 +79,41 @@
   font-family: var(--font-sans, inherit);
 }
 
+/* Put all header padding/divider on .type (not .header) because Monaco measures this._type.clientHeight + this._docs.clientHeight. */
 .monaco-editor .suggest-details > .monaco-scrollable-element > .body > .header {
-  padding: 10px 32px 10px 14px;
-  border-bottom: 1px solid color-mix(in srgb, var(--ui-border) 85%, transparent);
+  padding: 0;
+  border-bottom: none;
 }
 
 .monaco-editor .suggest-details > .monaco-scrollable-element > .body > .header > .type {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 10px 36px 10px 14px;
   font-family: var(--font-sans, inherit);
   font-size: 0.78rem;
   font-weight: 600;
-  line-height: 1.4;
+  line-height: 1.45;
   letter-spacing: -0.01em;
   color: var(--ui-foreground);
-  overflow-wrap: anywhere;
+  opacity: 1;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.monaco-editor .suggest-details > .monaco-scrollable-element > .body > .header > .type.auto-wrap {
+  white-space: normal;
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
+.monaco-editor
+  .suggest-details.detail-and-doc
+  > .monaco-scrollable-element
+  > .body
+  > .header
+  > .type {
+  padding-bottom: 10px;
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-border) 85%, transparent);
 }
 
 .monaco-editor .suggest-details > .monaco-scrollable-element > .body > .header > .close {
@@ -107,6 +131,29 @@
   line-height: 1.6;
   color: var(--ui-foreground);
   overflow-wrap: anywhere;
+}
+
+.monaco-editor .suggest-details > .monaco-scrollable-element > .body > .docs:empty {
+  display: none !important;
+  padding: 0 !important;
+  min-height: 0 !important;
+}
+
+/* Detail-only LSP items (no documentation) can be measured at 0px on first mount or wrap after width clamping; auto-fit height so the last signature line is never clipped. */
+.monaco-editor .suggest-details-container:has(> .suggest-details:not(.detail-and-doc)) {
+  height: auto !important;
+}
+
+.monaco-editor .suggest-details-container .suggest-details:not(.detail-and-doc) {
+  height: auto !important;
+  max-height: min(260px, 45vh) !important;
+}
+
+.monaco-editor
+  .suggest-details-container
+  .suggest-details:not(.detail-and-doc)
+  > .monaco-scrollable-element {
+  height: auto !important;
 }
 
 .monaco-editor
