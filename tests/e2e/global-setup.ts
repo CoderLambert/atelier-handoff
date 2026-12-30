@@ -1,7 +1,7 @@
 /**
  * @file Playwright E2E 全局前置构建与产物新鲜度检查。
- * @implementation 识别仅运行 --project=component 时跳过 dist/client 与插件全量构建，改为预热共享 Vendor 缓存；运行 web/desktop 时按需构建 dist/client 与示例插件产物并校验新鲜度，支持 ATELIER_E2E_SKIP_BUILD=1 跳过构建。
- * @updated 2026-12-30T23:59:00+08:00
+ * @implementation 识别仅运行 --project=component 时跳过 dist/client 与插件全量构建，改为预热共享 Vendor 缓存；运行 web/desktop 时按需构建 dist/client、dist/desktop（desktop 项目）与示例插件产物并校验新鲜度，支持 ATELIER_E2E_SKIP_BUILD=1 跳过构建。
+ * @updated 2026-12-31T03:15:00+08:00
  */
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -81,6 +81,12 @@ export default async function globalSetup(): Promise<void> {
 
   if (process.env.ATELIER_E2E_SKIP_BUILD === '1') {
     return;
+  }
+
+  const includesDesktop =
+    selectedProjects.length === 0 || selectedProjects.some((project) => project === 'desktop');
+  if (includesDesktop) {
+    await runNpmScript('build:desktop');
   }
 
   if (!existsSync(REQUIRED_CLIENT_ARTIFACT)) {

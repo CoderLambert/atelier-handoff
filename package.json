@@ -72,6 +72,9 @@
     "test:e2e": "playwright test --config tests/e2e/playwright.config.ts --project=web",
     "test:e2e:desktop": "playwright test --config tests/e2e/playwright.config.ts --project=desktop",
     "test:browser": "playwright test --config tests/e2e/playwright.config.ts --project=component --workers=2",
+    "test:browser:affected": "tsx scripts/e2e/select-affected-tests.mts --run component -- --workers=4",
+    "test:e2e:affected": "tsx scripts/e2e/select-affected-tests.mts --run web -- --workers=2",
+    "test:e2e:desktop:affected": "tsx scripts/e2e/select-affected-tests.mts --run desktop",
     "test:e2e:report": "playwright show-report playwright-report"
   },
   "dependencies": {

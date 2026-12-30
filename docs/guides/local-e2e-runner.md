@@ -53,15 +53,19 @@ mkdir -p ~/actions-runner-atelier && cd ~/actions-runner-atelier
 
 ## 3. 日常云端 ↔ 本机协作闭环
 
-### 方式 A：PR 标签自动触发（推荐）
+### 方式 A：PR 双标签 + 主干自动全量兜底（推荐）
 
-1. 云端完成代码、`npm run check` 与受影响的 1–2 条单测后，推送分支、创建 PR 并打上 `run-local-e2e` 标签：
+1. **常规 PR（受影响子集，15–30 秒）**：打上 `run-local-e2e` 标签，本机 Runner 自动通过 `scripts/e2e/select-affected-tests.mts` 仅跑本次变更波及的 L2 / L3 子集（L2 默认 12 workers、L3 默认 4 workers）：
    ```bash
    gh pr edit <PR_NUMBER> --add-label run-local-e2e
    ```
-2. 本机 Runner 自动拉取代码，以热缓存 + 多 worker（默认 8 workers）跑完 L2 全量与 L3 Web E2E，并把摘要写入 GitHub Step Summary；失败时自动上传截图与 trace（保留 3 天）。
-3. 后续对该 PR 的每次新 `push` 会自动取消旧的未完成任务（`cancel-in-progress: true`）并重跑最新提交。
-4. 云端直接读取本机测试结果，无需手动复制粘贴：
+2. **波次收尾 / 强制全量**：打上 `run-local-e2e-full` 标签强制跑全量 L2 + L3：
+   ```bash
+   gh pr edit <PR_NUMBER> --add-label run-local-e2e-full
+   ```
+3. **主干合入后兜底**：合入 `main` 时由 `push: branches: [main]` 自动触发——纯文档改动 1 秒跳过，含运行时代码则在后台自动跑一次全量 `all` 兜底，并把独立摘要（`e2e-summary-{l2,l3,desktop}.md`）与筛选决策表写入 GitHub Step Summary。
+4. 后续对该 PR 的每次新 `push` 会自动取消旧的未完成任务（`cancel-in-progress: true`）并重跑最新提交。
+5. 云端直接读取本机测试结果，无需手动复制粘贴：
    ```bash
    gh pr checks <PR_NUMBER>
    gh run view <RUN_ID> --log-failed
@@ -73,7 +77,7 @@ mkdir -p ~/actions-runner-atelier && cd ~/actions-runner-atelier
 # 仅跑 L2 组件浏览器全量（10 workers）
 gh workflow run local-e2e.yml --ref <branch> -f suite=component -f workers=10
 
-# 仅跑 L3 Desktop（Electron）套件
+# 仅跑 L4 Desktop（Electron）套件
 gh workflow run local-e2e.yml --ref <branch> -f suite=desktop
 ```
 

@@ -3,21 +3,24 @@ name: Local E2E (Self-Hosted)
 on:
   pull_request:
     types: [labeled, synchronize, reopened]
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       suite:
-        description: E2E suite to execute on the local self-hosted runner
+        description: E2E suite mode to execute on the local self-hosted runner
         type: choice
-        default: all
+        default: affected
         options:
+          - affected
           - all
           - component
           - web
           - desktop
       workers:
-        description: Playwright worker count for L2 component tests (1-12)
+        description: Playwright worker count for L2 component tests (1-16)
         type: string
-        default: '8'
+        default: '12'
 
 permissions: {}
 
@@ -27,16 +30,21 @@ concurrency:
 
 jobs:
   local-e2e:
-    name: Local E2E (${{ inputs.suite || 'all' }})
+    name: Local E2E (${{ inputs.suite || (github.event_name == 'push' && 'main-post-merge') || (contains(github.event.pull_request.labels.*.name, 'run-local-e2e-full') && 'all') || 'affected' }})
     # Defense-in-depth for a public repository:
     # 1. Never use pull_request_target; only repository owner can trigger.
-    # 2. For PR triggers, require the explicit `run-local-e2e` label and same-repo head branch (blocks all forks).
+    # 2. For PR triggers, require `run-local-e2e` or `run-local-e2e-full` label and same-repo head branch (blocks all forks).
+    # 3. For push to main, run post-merge background safety sweep (skips docs-only commits in ~1s).
     if: >-
       github.actor == github.repository_owner &&
       (
         github.event_name == 'workflow_dispatch' ||
+        github.event_name == 'push' ||
         (
-          contains(github.event.pull_request.labels.*.name, 'run-local-e2e') &&
+          (
+            contains(github.event.pull_request.labels.*.name, 'run-local-e2e') ||
+            contains(github.event.pull_request.labels.*.name, 'run-local-e2e-full')
+          ) &&
           github.event.pull_request.head.repo.full_name == github.repository
         )
       )
@@ -52,7 +60,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 1
+          fetch-depth: 0
           clean: false
 
       - name: Clean stale workspace files while keeping warm caches
@@ -60,6 +68,7 @@ jobs:
           git clean -fdx \
             -e node_modules \
             -e test-results/.component-vendor-cache
+          rm -f test-results/e2e-summary*.md
 
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -82,71 +91,212 @@ jobs:
             printf '%s' "${LOCK_HASH}" > "${MARKER}"
           fi
 
-      - name: Resolve suite and worker settings
+      - name: Resolve suite, baseline ref, and worker settings
         id: plan
         env:
+          EVENT_NAME: ${{ github.event_name }}
           INPUT_SUITE: ${{ inputs.suite }}
           INPUT_WORKERS: ${{ inputs.workers }}
+          BASE_BRANCH: ${{ github.base_ref }}
+          PR_HAS_FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'run-local-e2e-full') }}
+          BEFORE_SHA: ${{ github.event.before }}
         run: |
-          SUITE="${INPUT_SUITE:-all}"
-          RAW_WORKERS="${INPUT_WORKERS:-8}"
-          if [[ ! "${RAW_WORKERS}" =~ ^([1-9]|1[0-2])$ ]]; then
-            RAW_WORKERS="8"
+          if [[ "${EVENT_NAME}" == "workflow_dispatch" ]]; then
+            SUITE="${INPUT_SUITE:-affected}"
+          elif [[ "${EVENT_NAME}" == "push" ]]; then
+            SUITE="main-post-merge"
+          elif [[ "${PR_HAS_FULL_LABEL}" == "true" ]]; then
+            SUITE="all"
+          else
+            SUITE="affected"
           fi
+
+          RAW_WORKERS="${INPUT_WORKERS:-12}"
+          if [[ ! "${RAW_WORKERS}" =~ ^([1-9]|1[0-6])$ ]]; then
+            RAW_WORKERS="12"
+          fi
+
+          BASE_REF="origin/${BASE_BRANCH:-main}"
+          if [[ "${SUITE}" == "affected" ]]; then
+            TARGET_BRANCH="${BASE_BRANCH:-main}"
+            git fetch --no-tags --prune origin "${TARGET_BRANCH}" || true
+            BASE_REF="origin/${TARGET_BRANCH}"
+          elif [[ "${SUITE}" == "main-post-merge" ]]; then
+            if [[ -n "${BEFORE_SHA}" && "${BEFORE_SHA}" != "0000000000000000000000000000000000000000" ]] && git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
+              BASE_REF="${BEFORE_SHA}"
+            else
+              BASE_REF="HEAD~1"
+            fi
+          fi
+
+          mkdir -p test-results
+          PLAN_JSON="$(npx tsx scripts/e2e/select-affected-tests.mts --ci --base "${BASE_REF}" --json)"
+          printf '%s\n' "${PLAN_JSON}" > test-results/affected-plan.json
+
+          RUN_L2="false"
+          RUN_L3="false"
+          RUN_L4="false"
+          L2_USE_AFFECTED="false"
+          L3_USE_AFFECTED="false"
+          L4_USE_AFFECTED="false"
+
+          L2_MODE="$(node -e 'const p = JSON.parse(require("node:fs").readFileSync("test-results/affected-plan.json","utf8")); process.stdout.write(p.l2.mode);')"
+          L3_MODE="$(node -e 'const p = JSON.parse(require("node:fs").readFileSync("test-results/affected-plan.json","utf8")); process.stdout.write(p.l3.mode);')"
+          L4_MODE="$(node -e 'const p = JSON.parse(require("node:fs").readFileSync("test-results/affected-plan.json","utf8")); process.stdout.write(p.l4.mode);')"
+
+          if [[ "${SUITE}" == "all" ]]; then
+            RUN_L2="true"
+            RUN_L3="true"
+          elif [[ "${SUITE}" == "component" ]]; then
+            RUN_L2="true"
+          elif [[ "${SUITE}" == "web" ]]; then
+            RUN_L3="true"
+          elif [[ "${SUITE}" == "desktop" ]]; then
+            RUN_L4="true"
+          elif [[ "${SUITE}" == "main-post-merge" ]]; then
+            if [[ "${L2_MODE}" != "none" || "${L3_MODE}" != "none" ]]; then
+              RUN_L2="true"
+              RUN_L3="true"
+            fi
+            if [[ "${L4_MODE}" != "none" ]]; then
+              RUN_L4="true"
+              L4_USE_AFFECTED="true"
+            fi
+          elif [[ "${SUITE}" == "affected" ]]; then
+            if [[ "${L2_MODE}" != "none" ]]; then
+              RUN_L2="true"
+              L2_USE_AFFECTED="true"
+            fi
+            if [[ "${L3_MODE}" != "none" ]]; then
+              RUN_L3="true"
+              L3_USE_AFFECTED="true"
+            fi
+            if [[ "${L4_MODE}" != "none" ]]; then
+              RUN_L4="true"
+              L4_USE_AFFECTED="true"
+            fi
+          fi
+
+          SUITE="${SUITE}" node -e '
+            const fs = require("node:fs");
+            const p = JSON.parse(fs.readFileSync("test-results/affected-plan.json", "utf8"));
+            const lines = [
+              "## Affected E2E Selection Plan",
+              "",
+              "| Field | Value |",
+              "| :--- | :--- |",
+              `| Suite Mode | \`${process.env.SUITE}\` |`,
+              `| Base Ref | \`${p.base}\` (changed files: ${p.changedFilesCount}, degradedToAll: ${p.degradedToAll}) |`,
+              `| L2 Component | \`${p.l2.mode}\` (${p.l2.files.length} files) — ${p.l2.reasons.join("; ")} |`,
+              `| L3 Web E2E | \`${p.l3.mode}\` (${p.l3.files.length} files) — ${p.l3.reasons.join("; ")} |`,
+              `| L4 Desktop | \`${p.l4.mode}\` (${p.l4.files.length} files) — ${p.l4.reasons.join("; ")} |`,
+              "",
+            ];
+            if (process.env.GITHUB_STEP_SUMMARY) {
+              fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n"));
+            }
+          '
+
           {
             echo "suite=${SUITE}"
+            echo "base_ref=${BASE_REF}"
             echo "workers=${RAW_WORKERS}"
+            echo "run_l2=${RUN_L2}"
+            echo "run_l3=${RUN_L3}"
+            echo "run_l4=${RUN_L4}"
+            echo "l2_use_affected=${L2_USE_AFFECTED}"
+            echo "l3_use_affected=${L3_USE_AFFECTED}"
+            echo "l4_use_affected=${L4_USE_AFFECTED}"
           } >> "${GITHUB_OUTPUT}"
-          echo "Planned suite=${SUITE}, component workers=${RAW_WORKERS}"
 
       - name: Run L2 component browser suite
-        if: ${{ steps.plan.outputs.suite == 'all' || steps.plan.outputs.suite == 'component' }}
+        if: ${{ steps.plan.outputs.run_l2 == 'true' }}
         env:
           ATELIER_E2E_WORKERS: ${{ steps.plan.outputs.workers }}
+          ATELIER_E2E_SUMMARY_FILE: test-results/e2e-summary-l2.md
+          USE_AFFECTED: ${{ steps.plan.outputs.l2_use_affected }}
+          BASE_REF: ${{ steps.plan.outputs.base_ref }}
         run: |
           npm run build:markdown
-          npx playwright test \
-            --config tests/e2e/playwright.config.ts \
-            --project=component \
-            --workers="${ATELIER_E2E_WORKERS}"
+          if [[ "${USE_AFFECTED}" == "true" ]]; then
+            npx tsx scripts/e2e/select-affected-tests.mts \
+              --ci \
+              --base "${BASE_REF}" \
+              --run component \
+              -- --workers="${ATELIER_E2E_WORKERS}"
+          else
+            npx playwright test \
+              --config tests/e2e/playwright.config.ts \
+              --project=component \
+              --workers="${ATELIER_E2E_WORKERS}"
+          fi
 
       - name: Append L2 summary to step summary
-        if: ${{ always() && (steps.plan.outputs.suite == 'all' || steps.plan.outputs.suite == 'component') }}
+        if: ${{ always() && steps.plan.outputs.run_l2 == 'true' }}
         run: |
-          if [[ -f test-results/e2e-summary.md ]]; then
+          if [[ -n "${GITHUB_STEP_SUMMARY:-}" && -f test-results/e2e-summary-l2.md ]]; then
             {
               echo "## L2 Component Browser Suite"
-              cat test-results/e2e-summary.md
+              cat test-results/e2e-summary-l2.md
               echo ""
             } >> "${GITHUB_STEP_SUMMARY}"
           fi
 
       - name: Run L3 web E2E suite
-        if: ${{ steps.plan.outputs.suite == 'all' || steps.plan.outputs.suite == 'web' }}
-        run: npm run test:e2e
+        if: ${{ steps.plan.outputs.run_l3 == 'true' }}
+        env:
+          ATELIER_E2E_WORKERS: '4'
+          ATELIER_E2E_SUMMARY_FILE: test-results/e2e-summary-l3.md
+          USE_AFFECTED: ${{ steps.plan.outputs.l3_use_affected }}
+          BASE_REF: ${{ steps.plan.outputs.base_ref }}
+        run: |
+          if [[ "${USE_AFFECTED}" == "true" ]]; then
+            npx tsx scripts/e2e/select-affected-tests.mts \
+              --ci \
+              --base "${BASE_REF}" \
+              --run web \
+              -- --workers="${ATELIER_E2E_WORKERS}"
+          else
+            npx playwright test \
+              --config tests/e2e/playwright.config.ts \
+              --project=web \
+              --workers="${ATELIER_E2E_WORKERS}"
+          fi
 
       - name: Append L3 web summary to step summary
-        if: ${{ always() && (steps.plan.outputs.suite == 'all' || steps.plan.outputs.suite == 'web') }}
+        if: ${{ always() && steps.plan.outputs.run_l3 == 'true' }}
         run: |
-          if [[ -f test-results/e2e-summary.md ]]; then
+          if [[ -n "${GITHUB_STEP_SUMMARY:-}" && -f test-results/e2e-summary-l3.md ]]; then
             {
               echo "## L3 Web E2E Suite"
-              cat test-results/e2e-summary.md
+              cat test-results/e2e-summary-l3.md
               echo ""
             } >> "${GITHUB_STEP_SUMMARY}"
           fi
 
-      - name: Run L3 desktop E2E suite
-        if: ${{ steps.plan.outputs.suite == 'desktop' }}
-        run: npm run test:e2e:desktop
-
-      - name: Append L3 desktop summary to step summary
-        if: ${{ always() && steps.plan.outputs.suite == 'desktop' }}
+      - name: Run L4 desktop E2E suite
+        if: ${{ steps.plan.outputs.run_l4 == 'true' }}
+        env:
+          ATELIER_E2E_SUMMARY_FILE: test-results/e2e-summary-desktop.md
+          USE_AFFECTED: ${{ steps.plan.outputs.l4_use_affected }}
+          BASE_REF: ${{ steps.plan.outputs.base_ref }}
         run: |
-          if [[ -f test-results/e2e-summary.md ]]; then
+          if [[ "${USE_AFFECTED}" == "true" ]]; then
+            npx tsx scripts/e2e/select-affected-tests.mts \
+              --ci \
+              --base "${BASE_REF}" \
+              --run desktop
+          else
+            npm run test:e2e:desktop
+          fi
+
+      - name: Append L4 desktop summary to step summary
+        if: ${{ always() && steps.plan.outputs.run_l4 == 'true' }}
+        run: |
+          if [[ -n "${GITHUB_STEP_SUMMARY:-}" && -f test-results/e2e-summary-desktop.md ]]; then
             {
-              echo "## L3 Desktop E2E Suite"
-              cat test-results/e2e-summary.md
+              echo "## L4 Desktop E2E Suite"
+              cat test-results/e2e-summary-desktop.md
               echo ""
             } >> "${GITHUB_STEP_SUMMARY}"
           fi
@@ -157,7 +307,8 @@ jobs:
         with:
           name: local-e2e-artifacts-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
-            test-results/e2e-summary.md
+            test-results/affected-plan.json
+            test-results/e2e-summary*.md
             test-results/playwright-artifacts
             playwright-report
           if-no-files-found: ignore
@@ -165,4 +316,4 @@ jobs:
 
       - name: Clean transient test artifacts on runner
         if: ${{ always() }}
-        run: rm -rf test-results/playwright-artifacts playwright-report
+        run: rm -rf test-results/playwright-artifacts playwright-report test-results/e2e-summary*.md test-results/affected-plan.json
