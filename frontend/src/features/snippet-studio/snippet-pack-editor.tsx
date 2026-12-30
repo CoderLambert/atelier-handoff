@@ -4,12 +4,13 @@
  * @updated 2026-12-30T17:05:00+08:00
  */
 import { lazy, Suspense } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Copy, Plus, Trash2 } from 'lucide-react';
 import {
   normalizeSnippetBody,
   normalizeSnippetPrefixes,
   type PluginSnippetItem,
   type SnippetPackFile,
+  type WritableSnippetLayer,
 } from '@shared/editor-extensions';
 import { Badge } from '@components/ui/badge';
 import { Button } from '@components/ui/button';
@@ -25,6 +26,10 @@ export interface SnippetPackEditorProps {
   readonly draftPack: SnippetPackFile;
   readonly isReadOnly: boolean;
   readonly isNewDraft: boolean;
+  readonly projectId: string | null;
+  readonly draftScope: WritableSnippetLayer;
+  readonly onDraftScopeChange: (scope: WritableSnippetLayer) => void;
+  readonly onCloneToLayer: (scope: WritableSnippetLayer) => void;
   readonly editorMode: 'visual' | 'json';
   readonly rawJsonText: string;
   readonly selectedSnippetIdx: number;
@@ -41,6 +46,10 @@ export function SnippetPackEditor({
   draftPack,
   isReadOnly,
   isNewDraft,
+  projectId,
+  draftScope,
+  onDraftScopeChange,
+  onCloneToLayer,
   editorMode,
   rawJsonText,
   selectedSnippetIdx,
@@ -58,6 +67,51 @@ export function SnippetPackEditor({
 
   return (
     <div className="flex flex-col gap-3">
+      {isReadOnly ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs">
+          <span className="text-muted-foreground">{t('snippetStudio.readonlyNotice')}</span>
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              onClick={() => onCloneToLayer('user')}
+            >
+              <Copy className="mr-1 h-3 w-3" aria-hidden="true" />
+              {t('snippetStudio.cloneToUser')}
+            </Button>
+            {projectId ? (
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                onClick={() => onCloneToLayer('project')}
+              >
+                <Copy className="mr-1 h-3 w-3" aria-hidden="true" />
+                {t('snippetStudio.cloneToProject')}
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      ) : isNewDraft ? (
+        <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-muted/20 px-3 py-2">
+          <span className="text-xs font-medium text-muted-foreground">
+            {t('snippetStudio.scopeLabel')}
+          </span>
+          <SegmentedRadioGroup
+            ariaLabel={t('snippetStudio.scopeLabel')}
+            size="xs"
+            value={draftScope}
+            options={[
+              { value: 'user', label: t('snippetStudio.layer.user') },
+              ...(projectId
+                ? [{ value: 'project' as const, label: t('snippetStudio.layer.project') }]
+                : []),
+            ]}
+            onChange={onDraftScopeChange}
+          />
+        </div>
+      ) : null}
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div className="grid flex-1 grid-cols-1 gap-2 sm:grid-cols-3">
           <label className="flex flex-col gap-1">

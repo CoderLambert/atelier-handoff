@@ -4,12 +4,14 @@
  * @updated 2026-12-30T15:38:00+08:00
  */
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import fs, { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import os, { tmpdir } from 'node:os';
+import path, { join } from 'node:path';
 import { test } from 'node:test';
+import { snippetsUpdatedEventSchema } from '#shared/editor-extensions/index.js';
 import {
   createSnippetService,
+  loadInstalledPluginSnippetPacks,
   type SnippetUpdatedEvent,
 } from '#server/modules/editor-extensions/index.js';
 import {
@@ -76,7 +78,8 @@ test('SnippetService merges Project > User > Plugin > Builtin layers with overri
     });
     assert.equal(userSaved.layer, 'user');
     assert.equal(events.length, 1);
-    assert.equal(events[0]?.type, 'editor-extensions.snippets-updated');
+    assert.equal(events[0]?.layer, 'user');
+    assert.equal(events[0]?.packId, 'user-react');
 
     // Project layer overrides user.usestate again (Project > User)
     await service.upsertPack({
@@ -352,4 +355,76 @@ test('External plugin install-time validator verifies ./snippets/*.json existenc
       'code' in err &&
       (err as { code: string }).code === 'PLUGIN_SNIPPET_PACK_INVALID',
   );
+});
+
+test('SnippetService broadcast payload strictly matches snippetsUpdatedEventSchema and loads plugin layer packs', async () => {
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'atelier-snippet-sse-'));
+  try {
+    const pluginDir = path.join(tmpDir, 'plugins', 'external', 'demo-plugin');
+    await fs.mkdir(path.join(pluginDir, 'snippets'), { recursive: true });
+    await fs.writeFile(
+      path.join(pluginDir, 'atelier-plugin.json'),
+      JSON.stringify({
+        id: 'demo.snippets',
+        editorExtensions: [
+          {
+            kind: 'snippet-pack',
+            id: 'demo-pack',
+            name: 'Demo Plugin Pack',
+            languages: ['python'],
+            path: './snippets/demo.json',
+          },
+        ],
+      }),
+      'utf8',
+    );
+    await fs.writeFile(
+      path.join(pluginDir, 'snippets', 'demo.json'),
+      JSON.stringify({
+        schemaVersion: 2,
+        id: 'demo-pack',
+        name: 'Demo Plugin Pack',
+        languages: ['python'],
+        enabled: true,
+        snippets: [
+          {
+            id: 'demo.hello',
+            prefix: 'dhello',
+            detail: 'Demo hello',
+            body: ['print("hello")'],
+          },
+        ],
+      }),
+      'utf8',
+    );
+
+    const events: unknown[] = [];
+    const service = createSnippetService({
+      dataDir: tmpDir,
+      resolveProjectRoot: () => null,
+      listPluginSnippetPacks: () => loadInstalledPluginSnippetPacks(tmpDir),
+      broadcast: (ev) => events.push(ev),
+    });
+
+    const listed = await service.listPacks(null);
+    assert.ok(listed.packs.some((p) => p.layer === 'plugin' && p.id === 'demo-pack'));
+
+    await service.upsertPack({
+      scope: 'user',
+      expectedSha256: null,
+      pack: {
+        schemaVersion: 2,
+        id: 'sse-test',
+        name: 'SSE Test',
+        languages: ['python'],
+        enabled: true,
+        snippets: [{ id: 'sse.one', prefix: 's1', detail: 's1', body: ['pass'] }],
+      },
+    });
+    assert.equal(events.length, 1);
+    const parsed = snippetsUpdatedEventSchema.safeParse(events[0]);
+    assert.equal(parsed.success, true, `SSE payload mismatch: ${JSON.stringify(events[0])}`);
+  } finally {
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  }
 });

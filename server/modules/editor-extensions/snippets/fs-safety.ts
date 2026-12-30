@@ -7,13 +7,16 @@ import { createHash } from 'node:crypto';
 import { chmod, lstat, mkdir, readdir, realpath, unlink } from 'node:fs/promises';
 import { join, relative, resolve, sep } from 'node:path';
 import { AppError, isErrnoException } from '#shared/errors.js';
-import { SAFE_PACK_ID_REGEX } from '#shared/editor-extensions/index.js';
+import {
+  MAX_SNIPPET_PACK_FILE_BYTES,
+  SAFE_PACK_ID_REGEX,
+} from '#shared/editor-extensions/index.js';
 import {
   atomicWriteRegularFileNoFollow,
   readRegularFileNoFollow,
 } from '#server/infra/platform/fs-safe.js';
 
-export const SNIPPET_PACK_MAX_FILE_BYTES = 256 * 1024;
+export const SNIPPET_PACK_MAX_FILE_BYTES = MAX_SNIPPET_PACK_FILE_BYTES;
 export const SNIPPET_PACK_FILE_EXT = '.json';
 
 const writeLockQueues = new Map<string, Promise<unknown>>();

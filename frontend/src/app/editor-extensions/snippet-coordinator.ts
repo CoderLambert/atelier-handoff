@@ -69,7 +69,10 @@ export function createSnippetCoordinator(
       slot.disposables = nextDisposables;
       slot.revision = resolved.revision;
     } catch {
-      // Fail quietly on offline/aborted fetch; builtin fallback providers remain intact.
+      // Evict uninitialized slot on failed initial load so subsequent editor opens can retry.
+      if (!slot.revision) {
+        slots.delete(`${slot.projectId ?? 'global'}::${slot.language}`);
+      }
     }
   }
 

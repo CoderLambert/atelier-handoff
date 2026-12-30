@@ -94,7 +94,7 @@ test('snippet MCP tools enforce requireManual approval, writeProject lease, diag
     let verifyCount = 0;
 
     const host: SnippetToolHost = {
-      run: { prompt: 'Create a TypeScript snippet pack' } as SnippetToolHost['run'],
+      run: { prompt: 'Create a TypeScript snippet pack', mode: 'edit' } as SnippetToolHost['run'],
       projectId: 'p1',
       allowed: () => true,
       verifyCurrent: () => {

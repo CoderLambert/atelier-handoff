@@ -63,11 +63,11 @@ export function registerSnippetSurroundCodeActions(
           if (isEmpty) return { actions: [], dispose() {} };
 
           const actions: Monaco.languages.CodeAction[] = entries.map((entry) => ({
-            title: `Surround with: ${entry.label}`,
+            title: entry.label,
             kind: 'refactor.surround',
             command: {
               id: commandId,
-              title: `Surround with: ${entry.label}`,
+              title: entry.label,
               arguments: [entry.insertText],
             },
           }));

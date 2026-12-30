@@ -3,10 +3,11 @@
  * @implementation 复用 Dialog、CodeEditorMonaco、PackSidebar、SnippetMetadataForm、SnippetBodyEditor、SnippetPreviewPane 与 hostToastStore，严格遵守乐观并发锁（expectedSha256）与无原生控件门禁。
  * @updated 2026-12-30T16:46:00+08:00
  */
-import { useEffect, useMemo, useState } from 'react';
-import { Copy, Download, Save, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Download, Save, Trash2 } from 'lucide-react';
 import {
   diagnoseSnippetItem,
+  snippetPackFileSchema,
   type PluginSnippetItem,
   type SnippetPackFile,
   type SnippetPackSourceLayer,
@@ -21,7 +22,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@components/ui/dialog';
-import { SegmentedRadioGroup } from '@components/ui/segmented-radio-group';
 import { hostToastStore } from '@components/ui/toast-store';
 import { AppTooltip } from '@components/ui/tooltip';
 import { translateError, useUiTranslation } from '@/i18n';
@@ -41,25 +41,34 @@ import {
 } from '@/app/editor-extensions/snippet-studio-store';
 import { VscodeImportDialog } from './vscode-import-dialog';
 
-function createBlankSnippet(language: string, initialBody?: string): PluginSnippetItem {
+function createBlankSnippet(
+  language: string,
+  defaultDetail: string,
+  initialBody?: string,
+): PluginSnippetItem {
   const suffix = Math.random().toString(36).slice(2, 6);
   return {
     id: `custom.${suffix}`,
     prefix: `snip${suffix}`,
-    detail: 'New Snippet',
+    detail: defaultDetail,
     body: initialBody ?? `// ${language} snippet\n$0`,
   };
 }
 
-function createBlankPack(language: string, initialBody?: string): SnippetPackFile {
+function createBlankPack(
+  language: string,
+  defaultPackName: string,
+  defaultDetail: string,
+  initialBody?: string,
+): SnippetPackFile {
   const slug = `custom-${Date.now().toString(36).slice(-4)}`;
   return {
     schemaVersion: 2,
     id: slug,
-    name: 'Custom Snippets',
+    name: defaultPackName,
     languages: [language || 'typescript'],
     enabled: true,
-    snippets: [createBlankSnippet(language || 'typescript', initialBody)],
+    snippets: [createBlankSnippet(language || 'typescript', defaultDetail, initialBody)],
   };
 }
 
@@ -98,12 +107,30 @@ export function SnippetStudioDialog({ activeProjectId = null }: SnippetStudioDia
 
   const packs = useMemo(() => packsQuery.data?.packs ?? [], [packsQuery.data?.packs]);
 
-  // Initialize from seed or default first pack when opened
+  const appliedSeedRef = useRef<typeof seed | null>(null);
+  const defaultPackName = t('snippetStudio.defaultPackName');
+  const defaultSnippetDetail = t('snippetStudio.defaultSnippetDetail');
+
+  // Reset one-shot seed tracker when dialog closes
+  useEffect(() => {
+    if (!open) {
+      appliedSeedRef.current = null;
+    }
+  }, [open]);
+
+  // One-shot initialization from seed (never overrides subsequent saves or user pack selection)
   useEffect(() => {
     if (!open) return;
-    if (seed?.selectionBody) {
+    const seedUnapplied = appliedSeedRef.current !== seed;
+    if (seedUnapplied && seed?.selectionBody) {
+      appliedSeedRef.current = seed;
       const lang = seed.initialLanguage || 'typescript';
-      const blank = createBlankPack(lang, seed.selectionBody);
+      const blank = createBlankPack(
+        lang,
+        defaultPackName,
+        defaultSnippetDetail,
+        seed.selectionBody,
+      );
       setIsNewDraft(true);
       setDraftScope(projectId ? 'project' : 'user');
       setDraftPack(blank);
@@ -114,11 +141,12 @@ export function SnippetStudioDialog({ activeProjectId = null }: SnippetStudioDia
       setRawJsonText(JSON.stringify(blank, null, 2));
       return;
     }
-    if (seed?.initialPackId && packs.length > 0) {
+    if (seedUnapplied && seed?.initialPackId && packs.length > 0) {
       const match = packs.find(
         (p) => p.id === seed.initialPackId && (!seed.initialLayer || p.layer === seed.initialLayer),
       );
       if (match) {
+        appliedSeedRef.current = seed;
         setIsNewDraft(false);
         setSelectedLayer(match.layer);
         setSelectedPackId(match.id);
@@ -132,7 +160,16 @@ export function SnippetStudioDialog({ activeProjectId = null }: SnippetStudioDia
         setSelectedPackId(first.id);
       }
     }
-  }, [open, seed, packs, selectedPackId, isNewDraft, projectId]);
+  }, [
+    open,
+    seed,
+    packs,
+    selectedPackId,
+    isNewDraft,
+    projectId,
+    defaultPackName,
+    defaultSnippetDetail,
+  ]);
 
   // Sync loaded pack detail into editable draft
   useEffect(() => {
@@ -163,7 +200,7 @@ export function SnippetStudioDialog({ activeProjectId = null }: SnippetStudioDia
 
   const handleCreateNewPack = () => {
     const lang = seed?.initialLanguage || 'typescript';
-    const blank = createBlankPack(lang);
+    const blank = createBlankPack(lang, defaultPackName, defaultSnippetDetail);
     setIsNewDraft(true);
     setDraftScope(projectId ? 'project' : 'user');
     setDraftPack(blank);
@@ -210,7 +247,10 @@ export function SnippetStudioDialog({ activeProjectId = null }: SnippetStudioDia
 
   const handleAddSnippet = () => {
     if (!draftPack || isReadOnly) return;
-    const nextSnippets = [...draftPack.snippets, createBlankSnippet(activeLanguage)];
+    const nextSnippets = [
+      ...draftPack.snippets,
+      createBlankSnippet(activeLanguage, defaultSnippetDetail),
+    ];
     const nextPack: SnippetPackFile = { ...draftPack, snippets: nextSnippets };
     setDraftPack(nextPack);
     setSelectedSnippetIdx(nextSnippets.length - 1);
@@ -226,6 +266,33 @@ export function SnippetStudioDialog({ activeProjectId = null }: SnippetStudioDia
     setRawJsonText(JSON.stringify(nextPack, null, 2));
   };
 
+  const handleEditorModeChange = (nextMode: 'visual' | 'json') => {
+    if (nextMode === editorMode) return;
+    if (editorMode === 'json' && nextMode === 'visual' && !isReadOnly) {
+      try {
+        const parsed = snippetPackFileSchema.safeParse(JSON.parse(rawJsonText));
+        if (!parsed.success) {
+          hostToastStore.show({
+            message: t('snippetStudio.toast.invalidJson'),
+            tone: 'error',
+          });
+          return;
+        }
+        setDraftPack(parsed.data);
+        setSelectedSnippetIdx((prev) =>
+          Math.min(prev, Math.max(0, parsed.data.snippets.length - 1)),
+        );
+      } catch (err) {
+        hostToastStore.show({
+          message: translateError(err, t('snippetStudio.toast.invalidJson')),
+          tone: 'error',
+        });
+        return;
+      }
+    }
+    setEditorMode(nextMode);
+  };
+
   const handleSave = async () => {
     if (!draftPack || isReadOnly) return;
     let packToSave = draftPack;
@@ -234,7 +301,7 @@ export function SnippetStudioDialog({ activeProjectId = null }: SnippetStudioDia
         packToSave = JSON.parse(rawJsonText) as SnippetPackFile;
       } catch (err) {
         hostToastStore.show({
-          message: translateError(err, 'Invalid JSON'),
+          message: translateError(err, t('snippetStudio.toast.invalidJson')),
           tone: 'error',
         });
         return;
@@ -266,7 +333,7 @@ export function SnippetStudioDialog({ activeProjectId = null }: SnippetStudioDia
       hostToastStore.show({
         message: isConflict
           ? t('snippetStudio.toast.conflict')
-          : translateError(err, 'Save failed'),
+          : translateError(err, t('snippetStudio.toast.saveFailed')),
         tone: 'error',
       });
     }
@@ -290,7 +357,7 @@ export function SnippetStudioDialog({ activeProjectId = null }: SnippetStudioDia
       });
     } catch (err) {
       hostToastStore.show({
-        message: translateError(err, 'Delete failed'),
+        message: translateError(err, t('snippetStudio.toast.deleteFailed')),
         tone: 'error',
       });
     }
@@ -313,7 +380,7 @@ export function SnippetStudioDialog({ activeProjectId = null }: SnippetStudioDia
       });
     } catch (err) {
       hostToastStore.show({
-        message: translateError(err, 'Export failed'),
+        message: translateError(err, t('snippetStudio.toast.exportFailed')),
         tone: 'error',
       });
     }
@@ -407,75 +474,25 @@ export function SnippetStudioDialog({ activeProjectId = null }: SnippetStudioDia
                   {t('loading')}
                 </div>
               ) : (
-                <div className="flex flex-col gap-3">
-                  {isReadOnly ? (
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs">
-                      <span className="text-muted-foreground">
-                        {t('snippetStudio.readonlyNotice')}
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        <Button
-                          type="button"
-                          size="xs"
-                          variant="outline"
-                          onClick={() => handleCloneToLayer('user')}
-                        >
-                          <Copy className="mr-1 h-3 w-3" aria-hidden="true" />
-                          {t('snippetStudio.cloneToUser')}
-                        </Button>
-                        {projectId ? (
-                          <Button
-                            type="button"
-                            size="xs"
-                            variant="outline"
-                            onClick={() => handleCloneToLayer('project')}
-                          >
-                            <Copy className="mr-1 h-3 w-3" aria-hidden="true" />
-                            {t('snippetStudio.cloneToProject')}
-                          </Button>
-                        ) : null}
-                      </div>
-                    </div>
-                  ) : isNewDraft ? (
-                    <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-muted/20 px-3 py-2">
-                      <span className="text-xs font-medium text-muted-foreground">
-                        {t('snippetStudio.scopeLabel')}
-                      </span>
-                      <SegmentedRadioGroup
-                        ariaLabel={t('snippetStudio.scopeLabel')}
-                        size="xs"
-                        value={draftScope}
-                        options={[
-                          { value: 'user', label: t('snippetStudio.layer.user') },
-                          ...(projectId
-                            ? [
-                                {
-                                  value: 'project' as const,
-                                  label: t('snippetStudio.layer.project'),
-                                },
-                              ]
-                            : []),
-                        ]}
-                        onChange={setDraftScope}
-                      />
-                    </div>
-                  ) : null}
-                  <SnippetPackEditor
-                    draftPack={draftPack}
-                    isReadOnly={isReadOnly}
-                    isNewDraft={isNewDraft}
-                    editorMode={editorMode}
-                    rawJsonText={rawJsonText}
-                    selectedSnippetIdx={selectedSnippetIdx}
-                    onEditorModeChange={setEditorMode}
-                    onRawJsonChange={setRawJsonText}
-                    onUpdatePackMeta={handleUpdatePackMeta}
-                    onSelectSnippet={setSelectedSnippetIdx}
-                    onUpdateSnippet={handleUpdateSnippet}
-                    onAddSnippet={handleAddSnippet}
-                    onRemoveSnippet={handleRemoveSnippet}
-                  />
-                </div>
+                <SnippetPackEditor
+                  projectId={projectId}
+                  draftScope={draftScope}
+                  onDraftScopeChange={setDraftScope}
+                  onCloneToLayer={handleCloneToLayer}
+                  draftPack={draftPack}
+                  isReadOnly={isReadOnly}
+                  isNewDraft={isNewDraft}
+                  editorMode={editorMode}
+                  rawJsonText={rawJsonText}
+                  selectedSnippetIdx={selectedSnippetIdx}
+                  onEditorModeChange={handleEditorModeChange}
+                  onRawJsonChange={setRawJsonText}
+                  onUpdatePackMeta={handleUpdatePackMeta}
+                  onSelectSnippet={setSelectedSnippetIdx}
+                  onUpdateSnippet={handleUpdateSnippet}
+                  onAddSnippet={handleAddSnippet}
+                  onRemoveSnippet={handleRemoveSnippet}
+                />
               )}
             </main>
 

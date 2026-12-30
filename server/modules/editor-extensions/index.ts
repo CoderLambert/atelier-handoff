@@ -69,6 +69,7 @@ export {
   deleteSnippetPackFileSafe,
   ensureSafeSnippetsDir,
   listSafeSnippetFiles,
+  loadInstalledPluginSnippetPacks,
   mergeSnippetPacksForLanguage,
   readSnippetPackFileSafe,
   resolveProjectSnippetsDir,

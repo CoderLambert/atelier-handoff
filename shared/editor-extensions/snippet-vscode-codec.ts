@@ -7,6 +7,7 @@ import {
   MAX_SNIPPETS_PER_PACK,
   normalizeSnippetBody,
   normalizeSnippetPrefixes,
+  SAFE_SNIPPET_PREFIX_REGEX,
   snippetPackFileSchema,
   type PluginSnippetItem,
   type SnippetPackFile,
@@ -148,6 +149,7 @@ export function importVsCodeSnippets(
   }
 
   const snippets: PluginSnippetItem[] = [];
+  const usedIds = new Set<string>();
   const discoveredLanguages = new Set<string>(
     options.defaultLanguages.map((l) => normalizeLanguageAlias(l)).filter(Boolean),
   );
@@ -176,7 +178,7 @@ export function importVsCodeSnippets(
 
     const prefixes = normalizeSnippetPrefixes(
       Array.isArray(rawPrefix) ? rawPrefix.map(String) : String(rawPrefix),
-    );
+    ).filter((pref) => SAFE_SNIPPET_PREFIX_REGEX.test(pref));
     if (prefixes.length === 0) {
       skippedCount++;
       continue;
@@ -197,8 +199,12 @@ export function importVsCodeSnippets(
         : undefined;
     const isFileTemplate = rec.isFileTemplate === true ? true : undefined;
 
+    const baseId = `${options.packId}.${slugifyKey(entryName, index)}`;
+    const uniqueId = usedIds.has(baseId) ? `${baseId}-${index}` : baseId;
+    usedIds.add(uniqueId);
+
     snippets.push({
-      id: `${options.packId}.${slugifyKey(entryName, index)}`,
+      id: uniqueId,
       prefix: prefixes.length === 1 ? (prefixes[0] ?? 'snippet') : [...prefixes],
       body: bodyLines,
       detail: entryName.trim().slice(0, 120) || prefixes[0],

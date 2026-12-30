@@ -13,6 +13,7 @@ import {
   EXTERNAL_PLUGIN_MANIFEST_FILE,
   gitBlobSha1,
   parseAndValidatePluginManifest,
+  validatePluginSnippetPackFiles,
   type ExternalPackageFileContent,
   type ExternalPackageFileEntry,
 } from './package-validator.js';
@@ -375,7 +376,7 @@ export async function downloadGithubPluginFiles(
   ]);
 
   try {
-    return await runParallel(preview.files, async (file) => {
+    const downloaded = await runParallel(preview.files, async (file) => {
       if (file.path === EXTERNAL_PLUGIN_MANIFEST_FILE) {
         return { path: file.path, bytes: preview.manifestBytes };
       }
@@ -399,6 +400,8 @@ export async function downloadGithubPluginFiles(
       }
       return { path: file.path, bytes };
     });
+    validatePluginSnippetPackFiles(preview.manifest, downloaded);
+    return downloaded;
   } finally {
     controller.abort();
   }

@@ -25,3 +25,4 @@ export {
   type SnippetServiceOptions,
   type SnippetUpdatedEvent,
 } from './service.js';
+export { loadInstalledPluginSnippetPacks } from './plugin-loader.js';

@@ -16,7 +16,6 @@ import type {
 } from '@components/code/extensions/types';
 import { emmetExtension } from '@components/code/extensions/emmet';
 import { jsxAutoCloseExtension } from '@components/code/extensions/jsx-auto-close';
-import { reactSnippetsExtension } from '@components/code/extensions/react-snippets';
 import { pathIntellisenseExtension } from '@components/code/extensions/path-intellisense';
 import { tailwindCssExtension } from '@components/code/extensions/tailwindcss';
 import { todoHighlightExtension } from '@components/code/extensions/todo-highlight';
@@ -47,7 +46,6 @@ interface ActiveExtensionRecord {
 const DEFAULT_CLIENT_EXTENSIONS: readonly MonacoClientExtension[] = [
   emmetExtension,
   jsxAutoCloseExtension,
-  reactSnippetsExtension,
   pathIntellisenseExtension,
   tailwindCssExtension,
   todoHighlightExtension,
@@ -282,13 +280,28 @@ export class MonacoExtensionHost {
         };
       },
       onDidMountEditor: (cb) => {
-        mountCallbacks.add(cb);
+        const owned = new Map<Monaco.editor.IStandaloneCodeEditor, Monaco.IDisposable>();
+        const wrapped: EditorMountCallback = (editor) => {
+          const d = cb(editor);
+          owned.set(editor, d);
+          return d;
+        };
+        mountCallbacks.add(wrapped);
         for (const editor of this.mountedEditors) {
-          this.attachEditorCallback(record, editor, cb);
+          this.attachEditorCallback(record, editor, wrapped);
         }
         return {
           dispose() {
-            mountCallbacks.delete(cb);
+            mountCallbacks.delete(wrapped);
+            for (const [editor, d] of owned.entries()) {
+              record.editorDisposables.get(editor)?.delete(d);
+              try {
+                d.dispose();
+              } catch {
+                // Ignore per-editor cleanup errors.
+              }
+            }
+            owned.clear();
           },
         };
       },

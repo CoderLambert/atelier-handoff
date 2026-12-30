@@ -9,7 +9,10 @@ import { isCloudMetadataIpOrHost, isLoopbackOrLocalhostHost } from '#shared/secu
 import { chmod, mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, posix } from 'node:path';
 import { AppError } from '#shared/errors.js';
-import { snippetPackFileSchema } from '#shared/editor-extensions/index.js';
+import {
+  MAX_SNIPPET_PACK_FILE_BYTES,
+  snippetPackFileSchema,
+} from '#shared/editor-extensions/index.js';
 import {
   ATELIER_HOST_VERSION,
   checkAtelierEngineCompatibility,
@@ -424,7 +427,7 @@ export async function writePluginPackageAtomically(
   }
 }
 
-const MAX_PLUGIN_SNIPPET_PACK_BYTES = 256 * 1024;
+const MAX_PLUGIN_SNIPPET_PACK_BYTES = MAX_SNIPPET_PACK_FILE_BYTES;
 
 export function validatePluginSnippetPackFiles(
   manifest: ExternalPluginManifestFile,

@@ -223,6 +223,19 @@ export function registerSnippetTools(host: SnippetToolHost, registration: ToolRe
           );
         }
 
+        // Pre-approval optimistic lock snapshot to eliminate TOCTOU across manual approval wait
+        const existingBeforeApproval = await service
+          .getPack(scope, pack.id, projectId)
+          .catch(() => null);
+        const baseSha256 = existingBeforeApproval?.sha256 ?? null;
+        if (expectedSha256 !== undefined && expectedSha256 !== baseSha256) {
+          throw new AppError(
+            'SNIPPET_CONFLICT',
+            '代码片段文件已被其他操作修改，请重新读取后再保存。',
+            409,
+          );
+        }
+
         const targetPath =
           scope === 'project'
             ? `.atelier/snippets/${pack.id}.json`
@@ -242,15 +255,19 @@ export function registerSnippetTools(host: SnippetToolHost, registration: ToolRe
           toolSignal(),
         );
 
-        // Post-approval TOCTOU re-verification + serialized project write lease
+        // Post-approval TOCTOU re-verification (run identity + edit mode + baseSha256 lock)
         verifyCurrent();
+        const activeRun = host.run;
+        if (activeRun && activeRun.mode !== 'edit') {
+          throw new AppError('CAPABILITY_DENIED', '当前运行已切换出编辑模式，已取消写入。', 403);
+        }
         const saved = await writeProject(async () => {
           verifyCurrent();
           return service.upsertPack({
             scope,
             ...(projectId ? { projectId } : {}),
             pack,
-            ...(expectedSha256 !== undefined ? { expectedSha256 } : {}),
+            expectedSha256: baseSha256,
           });
         });
 

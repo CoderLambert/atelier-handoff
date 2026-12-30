@@ -41,11 +41,10 @@ import {
 import { mergeSnippetPacksForLanguage, type LoadedSnippetPackRecord } from './merge.js';
 
 export interface SnippetUpdatedEvent {
-  readonly type: 'editor-extensions.snippets-updated';
-  readonly scope: WritableSnippetLayer;
+  readonly projectId: string | null;
+  readonly layer: WritableSnippetLayer;
   readonly packId: string;
-  readonly projectId?: string | null;
-  readonly revision: string;
+  readonly languages: readonly string[];
 }
 
 export interface SnippetServiceOptions {
@@ -270,13 +269,11 @@ export function createSnippetService(options: SnippetServiceOptions): SnippetSer
     });
 
     const records = await loadAllPacks(input.projectId);
-    const revision = computeRevision(records);
     options.broadcast?.({
-      type: 'editor-extensions.snippets-updated',
-      scope: input.scope,
-      packId: written.pack.id,
       projectId: input.projectId ?? null,
-      revision,
+      layer: input.scope,
+      packId: written.pack.id,
+      languages: written.pack.languages,
     });
 
     const peers = toPeerDiagnostics(records, input.scope, written.pack.id);
@@ -294,7 +291,7 @@ export function createSnippetService(options: SnippetServiceOptions): SnippetSer
     const filename = assertValidPackFilename(input.packId);
     const filePath = join(snippetsDir, filename);
 
-    const deleted = await withPackWriteLock(filePath, async () => {
+    const deleteResult = await withPackWriteLock(filePath, async () => {
       const existing = await readSnippetPackFileSafe(baseRoot, filePath);
       if (input.expectedSha256 !== undefined) {
         const currentSha = existing?.sha256 ?? null;
@@ -306,22 +303,30 @@ export function createSnippetService(options: SnippetServiceOptions): SnippetSer
           );
         }
       }
-      return deleteSnippetPackFileSafe(baseRoot, filePath);
+      let existingLanguages: readonly string[] = [];
+      if (existing) {
+        try {
+          const parsed = snippetPackFileSchema.safeParse(JSON.parse(existing.raw));
+          if (parsed.success) existingLanguages = parsed.data.languages;
+        } catch {
+          // Ignore malformed JSON on deletion.
+        }
+      }
+      const removed = await deleteSnippetPackFileSafe(baseRoot, filePath);
+      return { removed, languages: existingLanguages };
     });
 
-    if (deleted) {
-      const records = await loadAllPacks(input.projectId);
+    if (deleteResult.removed) {
       options.broadcast?.({
-        type: 'editor-extensions.snippets-updated',
-        scope: input.scope,
-        packId: input.packId,
         projectId: input.projectId ?? null,
-        revision: computeRevision(records),
+        layer: input.scope,
+        packId: input.packId,
+        languages: deleteResult.languages,
       });
     }
 
     return {
-      deleted,
+      deleted: deleteResult.removed,
       packId: input.packId,
       scope: input.scope,
     };

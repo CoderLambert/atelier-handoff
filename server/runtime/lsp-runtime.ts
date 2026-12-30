@@ -11,6 +11,7 @@ import {
 import {
   createEditorExtensionService,
   createSnippetService,
+  loadInstalledPluginSnippetPacks,
   type EditorExtensionService,
   type SnippetService,
 } from '../modules/editor-extensions/index.js';
@@ -149,10 +150,11 @@ export function createLspRuntime(
   const snippets = createSnippetService({
     dataDir: resolvedDataDir,
     resolveProjectRoot,
+    listPluginSnippetPacks: () => loadInstalledPluginSnippetPacks(resolvedDataDir),
     broadcast: (event) => {
       try {
         store.events.emit('ephemeral', {
-          type: event.type,
+          type: 'editor-extensions.snippets-updated',
           payload: event,
         });
       } catch {
