@@ -189,6 +189,15 @@ export async function runEngineReplace(
   if (input.engine === 'ast' && projectId) {
     const effectiveRewrite = input.astDeleteMatch ? '' : input.replaceQuery;
     const firstLivePath = livePaths[0];
+    if (input.singleMatch && firstLivePath === undefined) {
+      const refreshed = await runEngineSearch({ ...input, showReplace: true });
+      return {
+        summaryMessage: t('search.astReplaceConflict'),
+        toastTone: 'warning',
+        toastDurationMs: 3200,
+        refreshed,
+      };
+    }
     const astRes = await replaceAstWorkspace(projectId, {
       pattern: input.query,
       rewrite: effectiveRewrite,
