@@ -1,7 +1,7 @@
 /**
  * @file 提供 Emmet 的 Tab 快捷键展开（单光标 Snippet 插入与多光标原子展开）动作注册。
- * @implementation 按当前光标语义解析缩写，单光标优先复用 Monaco snippetController2，多光标以单次 executeEdits 原子写入。
- * @updated 2026-12-26T09:46:00-06:00
+ * @implementation 按当前光标语义解析缩写，单光标优先复用 Monaco snippetController2，多光标以单次 executeEdits 原子写入；未命中 Emmet 且处于词尾与 tabCompletion='on' 时委托 insertBestCompletion（兜底回退 tab）以兼容代码片段 Tab 展开。
+ * @updated 2026-12-30T02:26:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import type { PrunedMonaco } from '@components/code/monaco/monaco-runtime';
@@ -21,6 +21,9 @@ import {
 import { isLikelyJsxTextContext } from './jsx-context';
 import { isHtmlOrSfcModel, isJsxCapableModel } from './jsx-normalize';
 
+const SNIPPET_PREFIX_TRAILING_CHAR = /[a-zA-Z0-9_@./!-]$/u;
+const SNIPPET_PREFIX_TOKEN_CHAR = /[a-zA-Z0-9_@./!-]/u;
+
 interface SnippetControllerLike {
   insert?: (template: string, opts?: { overwriteBefore?: number; overwriteAfter?: number }) => void;
 }
@@ -29,6 +32,39 @@ function getSnippetController(editor: Monaco.editor.ICodeEditor): SnippetControl
   const contrib = editor.getContribution('snippetController2');
   if (!contrib || typeof contrib !== 'object') return null;
   return contrib as SnippetControllerLike;
+}
+
+function shouldDelegateToTabCompletion(
+  ed: Monaco.editor.ICodeEditor,
+  monaco: PrunedMonaco,
+  model: Monaco.editor.ITextModel | null,
+  position: Monaco.Position | null,
+): boolean {
+  if (!model || !position || position.column <= 1) return false;
+  const tabCompletionOption = monaco.editor?.EditorOption?.tabCompletion;
+  if (typeof ed.getOption === 'function' && tabCompletionOption !== undefined) {
+    const mode = ed.getOption(tabCompletionOption);
+    if (mode !== 'on') return false;
+  }
+  const lineText = model.getLineContent(position.lineNumber);
+  const beforeCursor = lineText.slice(0, position.column - 1);
+  if (!SNIPPET_PREFIX_TRAILING_CHAR.test(beforeCursor)) return false;
+  const afterChar = lineText[position.column - 1];
+  if (afterChar && SNIPPET_PREFIX_TOKEN_CHAR.test(afterChar)) return false;
+  return true;
+}
+
+function triggerTabFallback(
+  ed: Monaco.editor.ICodeEditor,
+  monaco: PrunedMonaco,
+  model: Monaco.editor.ITextModel | null,
+  position: Monaco.Position | null,
+): void {
+  if (shouldDelegateToTabCompletion(ed, monaco, model, position)) {
+    ed.trigger('emmet', 'insertBestCompletion', { fallback: 'tab' });
+    return;
+  }
+  ed.trigger('emmet', 'tab', null);
 }
 
 interface ResolvedTabExpansion {
@@ -123,13 +159,17 @@ export function registerEmmetTabAction(params: {
       const model = ed.getModel();
       const selections = ed.getSelections() ?? (ed.getSelection() ? [ed.getSelection()] : []);
       const validSelections = selections.filter((s): s is Monaco.Selection => Boolean(s));
+      const singlePosition =
+        validSelections.length === 1 && validSelections[0]?.isEmpty()
+          ? validSelections[0].getPosition()
+          : null;
       if (
         !settings.triggerExpansionOnTab ||
         !model ||
         validSelections.length === 0 ||
         validSelections.some((s) => !s.isEmpty())
       ) {
-        ed.trigger('emmet', 'tab', null);
+        triggerTabFallback(ed, monaco, model, singlePosition);
         return;
       }
 
@@ -190,7 +230,7 @@ export function registerEmmetTabAction(params: {
       }
       const resolved = resolveTabExpansionAtPosition(model, position, settings);
       if (!resolved) {
-        ed.trigger('emmet', 'tab', null);
+        triggerTabFallback(ed, monaco, model, position);
         return;
       }
 

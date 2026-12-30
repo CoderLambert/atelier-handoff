@@ -326,6 +326,8 @@ export function SnippetPackEditor({
                   key={`${draftPack.id}-${selectedSnippetIdx}`}
                   snippet={activeSnippet}
                   readOnly={isReadOnly}
+                  projectId={projectId}
+                  onCloneToLayer={onCloneToLayer}
                   onChange={onUpdateSnippet}
                 />
               </div>

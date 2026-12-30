@@ -1,12 +1,12 @@
 /**
  * @file 定义 Extensions 扩展侧边栏的筛选模型、状态映射、配置解析与自定义 LSP 表单转换纯函数。
- * @implementation 集中管理 FILTER_TABS、filterExtensionItems、状态文案/色调映射及 settingsSchema 默认值解析。
- * @updated 2026-12-26T19:12:00-08:00
+ * @implementation 集中管理 FILTER_TABS（含独立代码片段分类）、filterExtensionItems、状态文案/色调映射及 settingsSchema 默认值解析。
+ * @updated 2026-12-30T02:18:00-08:00
  */
 import type { CustomLspServerConfig, EditorExtensionRuntimeItem } from '@atelier/plugin-sdk';
 import type { PluginMessageKey } from '../i18n';
 
-export type ExtensionFilterTab = 'all' | 'recommended' | 'lsp' | 'editor' | 'vim';
+export type ExtensionFilterTab = 'all' | 'recommended' | 'lsp' | 'snippets' | 'editor' | 'vim';
 
 export const FILTER_TABS: readonly {
   readonly id: ExtensionFilterTab;
@@ -15,6 +15,7 @@ export const FILTER_TABS: readonly {
   { id: 'all', labelKey: 'extensions.filterAll' },
   { id: 'recommended', labelKey: 'extensions.filterRecommended' },
   { id: 'lsp', labelKey: 'extensions.filterLsp' },
+  { id: 'snippets', labelKey: 'extensions.filterSnippets' },
   { id: 'editor', labelKey: 'extensions.filterEditor' },
   { id: 'vim', labelKey: 'extensions.filterVim' },
 ];
@@ -113,10 +114,13 @@ export function filterExtensionItems(
   return items.filter((item) => {
     if (tab === 'recommended' && !item.recommended) return false;
     if (tab === 'lsp' && item.manifest.kind !== 'lsp-server') return false;
+    if (tab === 'snippets' && item.manifest.kind !== 'snippet-pack') return false;
     if (tab === 'vim' && item.manifest.kind !== 'vim-extension') return false;
     if (
       tab === 'editor' &&
-      (item.manifest.kind === 'lsp-server' || item.manifest.kind === 'vim-extension')
+      (item.manifest.kind === 'lsp-server' ||
+        item.manifest.kind === 'vim-extension' ||
+        item.manifest.kind === 'snippet-pack')
     )
       return false;
     if (!normalizedQuery) return true;

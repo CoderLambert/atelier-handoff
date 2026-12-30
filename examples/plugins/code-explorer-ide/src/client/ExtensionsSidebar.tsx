@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 左侧 Extensions 扩展管理面板组件。
- * @implementation 协调扩展快照与操作 hooks（extensions-sidebar/）、筛选控制栏、扩展卡片（extensions/）与自定义 LSP/日志弹窗。
- * @updated 2026-12-29T23:44:00-08:00
+ * @implementation 协调扩展快照与操作 hooks（extensions-sidebar/）、筛选控制栏、按分类呈现的上下文操作条（LSP/代码片段/Vim）、扩展卡片（含片段包直达管理入口）与自定义 LSP/日志弹窗。
+ * @updated 2026-12-30T02:18:00-08:00
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
@@ -115,6 +115,10 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
     );
   }
 
+  const openSnippetStudio = extApi.openSnippetStudio
+    ? (packId?: string) => extApi.openSnippetStudio?.(packId ? { packId } : undefined)
+    : undefined;
+
   return (
     <div className="ce-ext-sidebar" data-plugin-id={PLUGIN_ID}>
       <ExtensionsControls
@@ -124,9 +128,9 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
         scope={scope}
         query={query}
         filterTab={filterTab}
-        canOpenSnippetStudio={Boolean(extApi.openSnippetStudio)}
+        canOpenSnippetStudio={Boolean(openSnippetStudio)}
         canAddCustomLsp={Boolean(extApi.upsertCustomLsp)}
-        onOpenSnippetStudio={() => extApi.openSnippetStudio?.()}
+        onOpenSnippetStudio={() => openSnippetStudio?.()}
         onAddCustomLsp={() => {
           setEditingCustomServer(null);
           setCustomModalOpen(true);
@@ -139,6 +143,41 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
       />
 
       <div className="ce-ext-list">
+        {filterTab === 'lsp' && extApi.upsertCustomLsp && (
+          <div
+            className="ce-ext-context-bar"
+            role="region"
+            aria-label={t('extensions.addCustomLsp')}
+          >
+            <span className="ce-ext-context-text">{t('extensions.lspContextHint')}</span>
+            <button
+              type="button"
+              className="ce-btn ce-btn-outline ce-ext-context-btn"
+              onClick={() => {
+                setEditingCustomServer(null);
+                setCustomModalOpen(true);
+              }}
+            >
+              {t('extensions.addLspShort')}
+            </button>
+          </div>
+        )}
+        {filterTab === 'snippets' && openSnippetStudio && (
+          <div
+            className="ce-ext-context-bar"
+            role="region"
+            aria-label={t('extensions.openSnippetStudio')}
+          >
+            <span className="ce-ext-context-text">{t('extensions.snippetsContextHint')}</span>
+            <button
+              type="button"
+              className="ce-btn ce-btn-outline ce-ext-context-btn"
+              onClick={() => openSnippetStudio()}
+            >
+              {t('extensions.openStudioShort')}
+            </button>
+          </div>
+        )}
         {filterTab === 'vim' && !vimModeEnabled && (
           <div className="ce-vim-banner" role="status">
             <span>{t('extensions.vimInactiveNotice')}</span>
@@ -226,6 +265,7 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
                   void extApi.deleteCustomLsp?.({ id: extId }).then(() => void loadSnapshot());
                 }}
                 onOpenLogs={setLogsTarget}
+                onOpenSnippetStudio={openSnippetStudio}
                 onRestart={handleRestart}
                 onRedetect={(extId, isLsp) => {
                   if (isLsp && projectId) {
