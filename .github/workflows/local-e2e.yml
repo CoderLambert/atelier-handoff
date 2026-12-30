@@ -15,9 +15,9 @@ on:
           - web
           - desktop
       workers:
-        description: Playwright worker count for L2 component tests (1-8)
+        description: Playwright worker count for L2 component tests (1-12)
         type: string
-        default: '4'
+        default: '8'
 
 permissions: {}
 
@@ -89,9 +89,9 @@ jobs:
           INPUT_WORKERS: ${{ inputs.workers }}
         run: |
           SUITE="${INPUT_SUITE:-all}"
-          RAW_WORKERS="${INPUT_WORKERS:-4}"
-          if [[ ! "${RAW_WORKERS}" =~ ^[1-8]$ ]]; then
-            RAW_WORKERS="4"
+          RAW_WORKERS="${INPUT_WORKERS:-8}"
+          if [[ ! "${RAW_WORKERS}" =~ ^([1-9]|1[0-2])$ ]]; then
+            RAW_WORKERS="8"
           fi
           {
             echo "suite=${SUITE}"
