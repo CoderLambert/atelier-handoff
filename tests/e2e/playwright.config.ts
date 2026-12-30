@@ -1,6 +1,6 @@
 /**
  * @file Atelier 双模式（Web / Desktop / Component）Playwright 测试总配置。
- * @implementation 声明 web、desktop 与 component（frontend/src 下 .browser.test.ts/.tsx）三个项目，统一启用 reducedMotion 减少浮层过渡抖动，接入官方 HTML 与自定义 Markdown 摘要双报告器，并自动解析本机或沙盒 Chromium 路径。
+ * @implementation 声明 web、desktop 与 component（frontend/src 下 .browser.test.ts/.tsx）三个项目，支持 ATELIER_E2E_WORKERS 并发覆盖，统一启用 reducedMotion 减少浮层过渡抖动，接入官方 HTML 与自定义 Markdown 摘要双报告器，并自动解析本机或沙盒 Chromium 路径。
  * @updated 2026-12-30T23:59:00+08:00
  */
 import path from 'node:path';
@@ -13,11 +13,23 @@ const E2E_DIR = fileURLToPath(new URL('.', import.meta.url));
 const REPO_ROOT = path.resolve(E2E_DIR, '..', '..');
 const chromiumExecutable = resolveChromiumExecutable();
 
+function resolvePlaywrightWorkers(): number {
+  const raw = process.env.ATELIER_E2E_WORKERS?.trim();
+  if (!raw) {
+    return 1;
+  }
+  const parsed = Number.parseInt(raw, 10);
+  if (!Number.isFinite(parsed) || parsed < 1) {
+    return 1;
+  }
+  return Math.min(parsed, 16);
+}
+
 export default defineConfig<Record<string, never>, { e2eMode: E2EMode }>({
   testDir: path.join(E2E_DIR, 'specs'),
   testMatch: '**/*.e2e.ts',
   fullyParallel: false,
-  workers: 1,
+  workers: resolvePlaywrightWorkers(),
   retries: process.env.CI ? 1 : 0,
   timeout: 60_000,
   expect: {
