@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/git-release-pilot/src/client/surface/CommitComposerTab.tsx
  * @implementation Git Release Pilot 变更文件列表、Diff 预览与 Conventional Commit 编写面板。
- * @updated 2026-12-26
+ * @updated 2026-12-29T22:26:00-08:00
  */
 
 import type { ComponentType, FormEvent } from 'react';
@@ -9,6 +9,7 @@ import { CheckCircle2, FileDiff, Rocket } from 'lucide-react';
 import type {
   AtelierHostButtonProps,
   AtelierHostDiffBlockProps,
+  AtelierHostCheckboxProps,
   AtelierHostInputProps,
 } from '@atelier/plugin-sdk';
 import { COMMIT_TYPES, gitStatusBadge } from '../format';
@@ -17,6 +18,7 @@ import type { CommitTypeKey, GitFileStatus } from '../types';
 export interface CommitComposerTabProps {
   readonly Button: ComponentType<AtelierHostButtonProps>;
   readonly Input: ComponentType<AtelierHostInputProps>;
+  readonly Checkbox: ComponentType<AtelierHostCheckboxProps>;
   readonly DiffBlock: ComponentType<AtelierHostDiffBlockProps>;
   readonly files: readonly GitFileStatus[];
   readonly selectedPaths: ReadonlySet<string>;
@@ -42,6 +44,7 @@ export interface CommitComposerTabProps {
 export function CommitComposerTab({
   Button,
   Input,
+  Checkbox,
   DiffBlock,
   files,
   selectedPaths,
@@ -123,11 +126,10 @@ export function CommitComposerTab({
                     className="grp-row grp-sidebar-row"
                     data-active={activeFilePath === file.path}
                   >
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       className="grp-checkbox"
                       checked={checked}
-                      onChange={() => toggleFileSelection(file.path)}
+                      onCheckedChange={() => toggleFileSelection(file.path)}
                       aria-label={`Select ${file.path} for commit`}
                     />
                     <button

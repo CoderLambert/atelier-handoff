@@ -1,7 +1,7 @@
 /**
  * @file 渲染 cURL / OpenAPI / Swagger / Postman 导入与差异选择性合并弹窗。
  * @implementation 支持粘贴文本、远程 URL 拉取（经 SSRF 校验）、合并预览 diff 过滤与按项勾选导入。
- * @updated 2026-12-26T19:52:00-08:00
+ * @updated 2026-12-29T22:28:00-08:00
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, CloudDownload, Globe, Library, Upload } from 'lucide-react';
@@ -288,11 +288,7 @@ export function ImportSpecModal({
                   data-status={item.status}
                   data-checked={checked ? 'true' : 'false'}
                 >
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() => toggleDiffKey(item.key)}
-                  />
+                  <ui.Checkbox checked={checked} onCheckedChange={() => toggleDiffKey(item.key)} />
                   <div className="as-diff-row-body">
                     <div className="as-diff-row-top">
                       <span className="as-method" data-method={item.method}>
@@ -441,7 +437,7 @@ export function ImportSpecModal({
           </div>
         </>
       )}
-      <textarea
+      <ui.Textarea
         className="as-textarea"
         style={{ minHeight: 190 }}
         value={importText}

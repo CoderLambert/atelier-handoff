@@ -1,7 +1,7 @@
 /**
  * @file 渲染数据驱动批量测试（CSV / JSON 数据集）配置与预览弹窗。
  * @implementation 支持本地上传 .csv/.json 文件或直接粘贴测试数据，实时解析预览列与行数上限（100 行 / 512 KB），并触发 stream.runCollection 按行迭代运行集合。
- * @updated 2026-12-20T00:08:00-08:00
+ * @updated 2026-12-29T22:28:00-08:00
  */
 import React, { useMemo, useRef, useState } from 'react';
 import { Play, ShieldCheck, Upload, X } from 'lucide-react';
@@ -142,7 +142,7 @@ export function DatasetRunModal({
             </Button>
           </div>
 
-          <textarea
+          <ui.Textarea
             className="as-textarea font-mono"
             rows={8}
             value={rawText}

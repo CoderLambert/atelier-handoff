@@ -1,9 +1,9 @@
 /**
  * @file 为 Tier 2 受信宿主扩展提供类型安全的原生 Atelier UI 原语适配器集合。
  * @implementation 将宿主共享的 DiffBlock、CodeViewer、CodeEditor、SchemaViewer、FilePreview、Button、Badge、Input、Switch 包装为满足 AtelierHostUiPrimitives 契约的冻结对象，避免双重类型断言并保持 shared 层零 React 依赖。
- * @updated 2026-12-26T12:30:00+08:00
+ * @updated 2026-12-29T22:25:00-08:00
  */
-import { Fragment, lazy, Suspense, type ReactNode } from 'react';
+import { Fragment, lazy, Suspense, type CSSProperties, type ReactNode, type Ref } from 'react';
 import { Group, Panel, Separator } from 'react-resizable-panels';
 import type {
   AtelierHostBadgeProps,
@@ -11,7 +11,9 @@ import type {
   AtelierHostFilePreviewProps,
   AtelierHostInputProps,
   AtelierHostSplitPaneProps,
+  AtelierHostCheckboxProps,
   AtelierHostSwitchProps,
+  AtelierHostTextareaProps,
   AtelierHostUiPrimitives,
 } from '@shared/plugins';
 import { CodeEditor } from '@components/code/code-editor';
@@ -23,7 +25,9 @@ import type { PreviewFile } from '@components/preview/file-utils';
 import { Badge } from '@components/ui/badge';
 import { Button } from '@components/ui/button';
 import { Input } from '@components/ui/input';
+import { Checkbox } from '@components/ui/checkbox';
 import { Switch } from '@components/ui/switch';
+import { Textarea } from '@components/ui/textarea';
 import { useUiTranslation } from '@/i18n';
 
 const LazyFilePreview = lazy(() => import('@components/preview/file'));
@@ -159,6 +163,72 @@ function HostPluginSwitch({
   );
 }
 
+function HostPluginCheckbox({
+  checked = false,
+  indeterminate,
+  disabled,
+  className,
+  title,
+  'aria-label': ariaLabel,
+  onCheckedChange,
+}: AtelierHostCheckboxProps) {
+  return (
+    <Checkbox
+      checked={checked}
+      indeterminate={indeterminate}
+      disabled={disabled}
+      className={className}
+      title={title}
+      aria-label={ariaLabel}
+      onCheckedChange={onCheckedChange ?? NOOP_CHECKED_CHANGE}
+    />
+  );
+}
+
+function HostPluginTextarea({
+  ref,
+  value,
+  defaultValue,
+  placeholder,
+  rows,
+  disabled,
+  readOnly,
+  spellCheck,
+  autoComplete,
+  autoCorrect,
+  autoCapitalize,
+  className,
+  style,
+  'aria-label': ariaLabel,
+  'aria-activedescendant': ariaActiveDescendant,
+  onChange,
+  onKeyDown,
+  onScroll,
+}: AtelierHostTextareaProps) {
+  return (
+    <Textarea
+      ref={ref as Ref<HTMLTextAreaElement> | undefined}
+      value={value}
+      defaultValue={defaultValue}
+      placeholder={placeholder}
+      rows={rows}
+      disabled={disabled}
+      readOnly={readOnly}
+      spellCheck={spellCheck}
+      autoComplete={autoComplete}
+      autoCorrect={autoCorrect}
+      autoCapitalize={autoCapitalize}
+      className={className}
+      style={style as CSSProperties | undefined}
+      aria-label={ariaLabel}
+      aria-activedescendant={ariaActiveDescendant}
+      onChange={onChange ? (event) => onChange(event) : undefined}
+      onKeyDown={onKeyDown ? (event) => onKeyDown(event) : undefined}
+      onScroll={onScroll ? (event) => onScroll(event) : undefined}
+    />
+  );
+}
+
 function HostPluginSplitPane({
   orientation,
   panes,
@@ -229,5 +299,7 @@ export const HOST_UI_COMPONENTS: Readonly<AtelierHostUiPrimitives> = Object.free
   Badge: HostPluginBadge,
   Input: HostPluginInput,
   Switch: HostPluginSwitch,
+  Checkbox: HostPluginCheckbox,
+  Textarea: HostPluginTextarea,
   SplitPane: HostPluginSplitPane,
 });

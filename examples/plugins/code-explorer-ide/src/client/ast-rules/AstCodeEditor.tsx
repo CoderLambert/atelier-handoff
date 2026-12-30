@@ -1,9 +1,10 @@
 /**
  * @file 零依赖实时语法高亮代码输入框组件（透明 textarea 叠加高亮 pre 层）。
  * @implementation 供 AST 造规则器 Before / After 与合法/非法测试用例输入使用，禁用拼写检查波浪线，保持光标与高亮层像素级同步，并支持 Ctrl/Cmd+Enter 快捷触发测试预览。
- * @updated 2026-12-27T12:55:00-08:00
+ * @updated 2026-12-29T22:27:00-08:00
  */
-import { useMemo, useRef, type KeyboardEvent } from 'react';
+import { useMemo, useRef } from 'react';
+import { HostTextarea } from '../host-ui-registry';
 import { tokenizeAstSnippet, type SyntaxLanguage } from './ast-syntax-highlight';
 
 export interface AstCodeEditorProps {
@@ -30,7 +31,12 @@ export function AstCodeEditor({
   const preRef = useRef<HTMLPreElement | null>(null);
   const tokens = useMemo(() => tokenizeAstSnippet(value, language), [value, language]);
 
-  const handleKeyDown = (ev: KeyboardEvent<HTMLTextAreaElement>) => {
+  const handleKeyDown = (ev: {
+    key: string;
+    metaKey: boolean;
+    ctrlKey: boolean;
+    preventDefault(): void;
+  }) => {
     if ((ev.metaKey || ev.ctrlKey) && ev.key === 'Enter' && onSubmitShortcut) {
       ev.preventDefault();
       onSubmitShortcut();
@@ -61,7 +67,7 @@ export function AstCodeEditor({
           <span className="ce-ast-editor-placeholder">{placeholder ?? ''}</span>
         )}
       </pre>
-      <textarea
+      <HostTextarea
         className="ce-ast-editor-input"
         value={value}
         aria-label={ariaLabel}

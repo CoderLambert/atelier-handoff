@@ -1,7 +1,7 @@
 /**
  * @file 可复用的认证配置面板（支持 Inherit / None / Bearer / Basic / API Key / OAuth 2.0）。
  * @implementation 同时服务于单接口 Auth 标签页与集合/目录默认继承弹窗，完整支持 OAuth 2.0 Client Credentials 与 Authorization Code + PKCE 本地回调/手动换码流程。
- * @updated 2026-12-19T22:35:00-08:00
+ * @updated 2026-12-29T22:28:00-08:00
  */
 import React, { useEffect, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
@@ -520,10 +520,9 @@ export function AuthConfigPanel({
             ) : (
               <>
                 <label className="as-check-inline">
-                  <input
-                    type="checkbox"
+                  <ui.Checkbox
                     checked={auth.usePkce !== false}
-                    onChange={(e) => onChange({ ...auth, usePkce: e.target.checked })}
+                    onCheckedChange={(checked) => onChange({ ...auth, usePkce: checked })}
                   />
                   <span>{t('oauth2UsePkce')}</span>
                 </label>

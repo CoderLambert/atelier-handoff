@@ -1,7 +1,7 @@
 /**
  * @file 渲染单接口「设计」（Design View）可视化契约与 JSON Schema 编辑器（P3-01）。
  * @implementation 支持编辑接口基础信息（Method/URL/名称/说明/标签/Deprecated）、请求参数定义及多状态码响应 Schema；复用 design-view/ 子组件完成字段树与响应契约编辑。
- * @updated 2026-12-29T01:40:00-08:00
+ * @updated 2026-12-29T22:28:00-08:00
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
@@ -275,7 +275,7 @@ export function DesignView({
               </div>
             </div>
             {descEditing ? (
-              <textarea
+              <ui.Textarea
                 className="as-design-desc-input"
                 rows={5}
                 value={ep.description ?? ''}
@@ -412,13 +412,12 @@ export function DesignView({
                     }
                   />
                   <label className="as-design-chk-cell" title={t('designFieldReq')}>
-                    <input
-                      type="checkbox"
+                    <ui.Checkbox
                       checked={param.required}
-                      onChange={(e) =>
+                      onCheckedChange={(checked) =>
                         updateDocMeta({
                           parameters: parameters.map((p, i) =>
-                            i === idx ? { ...p, required: e.target.checked } : p,
+                            i === idx ? { ...p, required: checked } : p,
                           ),
                         })
                       }

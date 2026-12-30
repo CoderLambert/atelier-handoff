@@ -1,7 +1,7 @@
 /**
  * @file 渲染独立数据模型（Data Model / OpenAPI components.schemas）可视化编辑器标签页（P5-03 / P5-04）。
  * @implementation 支持可视化字段树编辑（含 $ref 引用与跳转/解除关联）、JSON Schema 源码双模、实时 Mock 预览、JSONC 注释提取+智能合并生成、TypeScript/Zod/JSON Schema 代码生成，以及 Where-Used 引用追踪与一键跳转。
- * @updated 2026-12-19T21:26:00-08:00
+ * @updated 2026-12-29T22:28:00-08:00
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
@@ -497,7 +497,7 @@ export function SchemaEditorView({
               <p className="as-muted-note" style={{ margin: 0, fontSize: 12 }}>
                 {t('schemaGenerateHint')}
               </p>
-              <textarea
+              <ui.Textarea
                 className="as-textarea font-mono"
                 rows={12}
                 value={genText}
@@ -511,10 +511,9 @@ export function SchemaEditorView({
                 }}
               />
               <label className="as-cookie-flag-chk">
-                <input
-                  type="checkbox"
+                <ui.Checkbox
                   checked={genSmartMerge}
-                  onChange={(e) => setGenSmartMerge(e.target.checked)}
+                  onCheckedChange={(checked) => setGenSmartMerge(checked)}
                 />
                 <span>{t('schemaSmartMergeLabel')}</span>
               </label>

@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/project-memory/src/client/studio/MemoryForm.tsx
  * @implementation Project Memory 内联新增与编辑表单组件。
- * @updated 2026-12-26
+ * @updated 2026-12-29T22:26:00-08:00
  */
 
 import type { FormEvent } from 'react';
@@ -16,7 +16,7 @@ export interface MemoryFormProps {
   readonly tagsInput: string;
   readonly pinned: boolean;
   readonly saving: boolean;
-  readonly ui: Pick<HostUiComponents, 'Button' | 'Input'>;
+  readonly ui: Pick<HostUiComponents, 'Button' | 'Input' | 'Checkbox' | 'Textarea'>;
   readonly setTitle: (value: string) => void;
   readonly setCategory: (value: MemoryCategory) => void;
   readonly setContent: (value: string) => void;
@@ -43,7 +43,7 @@ export function MemoryForm({
   onClose,
   onSubmit,
 }: MemoryFormProps) {
-  const { Button, Input } = ui;
+  const { Button, Input, Checkbox, Textarea } = ui;
   const handleSubmit = onSubmit;
   const setFormOpen = (_open: boolean) => onClose();
   const resetForm = () => {};
@@ -91,7 +91,7 @@ export function MemoryForm({
         </div>
       </div>
 
-      <textarea
+      <Textarea
         className="pm-textarea"
         value={content}
         aria-label="Memory content"
@@ -114,7 +114,7 @@ export function MemoryForm({
             placeholder="Tags (comma-separated)"
           />
           <label className="pm-checkbox-label">
-            <input type="checkbox" checked={pinned} onChange={(e) => setPinned(e.target.checked)} />
+            <Checkbox checked={pinned} onCheckedChange={setPinned} />
             <span>Pin for auto-inject</span>
           </label>
         </div>

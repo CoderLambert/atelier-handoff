@@ -1,7 +1,7 @@
 /**
  * @file 渲染 API Studio 可视化 JSON Schema 嵌套字段树与原始 JSON 双模式编辑器。
  * @implementation 支持字段增删改、$ref 模型引用/解引用、约束校验规则配置与双向 JSON 同步，供 DesignView 与 SchemaEditorView 复用。
- * @updated 2026-12-26T19:52:00-08:00
+ * @updated 2026-12-29T22:28:00-08:00
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Braces, Check, ExternalLink, Plus, Trash2, Unlink } from 'lucide-react';
@@ -196,28 +196,26 @@ export function SchemaFieldEditor({
             }
           />
           <label className="as-design-chk-cell" title={t('designFieldReq')}>
-            <input
-              type="checkbox"
+            <ui.Checkbox
               checked={node.required}
-              onChange={(e) =>
+              onCheckedChange={(checked) =>
                 commitNodes(
                   updateNodeByPath(nodes, node.id, (cur) => ({
                     ...cur,
-                    required: e.target.checked,
+                    required: checked,
                   })),
                 )
               }
             />
           </label>
           <label className="as-design-chk-cell" title={t('designFieldNull')}>
-            <input
-              type="checkbox"
+            <ui.Checkbox
               checked={node.nullable}
-              onChange={(e) =>
+              onCheckedChange={(checked) =>
                 commitNodes(
                   updateNodeByPath(nodes, node.id, (cur) => ({
                     ...cur,
-                    nullable: e.target.checked,
+                    nullable: checked,
                   })),
                 )
               }
@@ -526,12 +524,11 @@ export function SchemaFieldEditor({
           {mode === 'visual' && (
             <>
               <label className="as-cookie-flag-chk">
-                <input
-                  type="checkbox"
+                <ui.Checkbox
                   checked={disallowAdditional}
-                  onChange={(e) => {
-                    setDisallowAdditional(e.target.checked);
-                    commitNodes(nodes, e.target.checked);
+                  onCheckedChange={(checked) => {
+                    setDisallowAdditional(checked);
+                    commitNodes(nodes, checked);
                   }}
                 />
                 <span>{t('designStrictProps')}</span>
@@ -718,7 +715,7 @@ export function SchemaFieldEditor({
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <textarea
+          <ui.Textarea
             className="as-design-raw-textarea font-mono"
             aria-label={t('designRawJsonMode')}
             rows={10}

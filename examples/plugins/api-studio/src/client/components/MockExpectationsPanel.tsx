@@ -1,7 +1,7 @@
 /**
  * @file 渲染接口级 Mock 高级期望规则面板（条件匹配、自定义状态码/延迟/响应头与 Faker 动态数据）。
  * @implementation 支持为当前接口添加、启停、编辑与删除 MockExpectationRule，匹配 query/header/body 条件并支持 {{$uuid}} / {{$randomEmail}} 等 Faker 表达式，保存后自动同步到本地 Mock Server。
- * @updated 2026-12-20T00:05:00-08:00
+ * @updated 2026-12-29T22:28:00-08:00
  */
 import React from 'react';
 import { Plus, Save, Trash2 } from 'lucide-react';
@@ -368,7 +368,7 @@ export function MockExpectationsPanel({
                 <div className="as-mock-section-head">
                   <span>{t('mockRuleBodyLabel')}</span>
                 </div>
-                <textarea
+                <ui.Textarea
                   className="as-textarea font-mono"
                   rows={4}
                   value={rule.body}

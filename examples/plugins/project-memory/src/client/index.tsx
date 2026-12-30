@@ -13,7 +13,9 @@ import type {
   AtelierHostButtonProps,
   AtelierHostInputProps,
   AtelierHostSDK,
+  AtelierHostCheckboxProps,
   AtelierHostSwitchProps,
+  AtelierHostTextareaProps,
   PluginSlotRenderProps,
   PluginSurfaceRenderProps,
 } from '@atelier/plugin-sdk';
@@ -60,6 +62,8 @@ export function activate(sdk: AtelierHostSDK): () => void {
     Badge: sdk.ui.components.Badge as ComponentType<AtelierHostBadgeProps>,
     Input: sdk.ui.components.Input as ComponentType<AtelierHostInputProps>,
     Switch: sdk.ui.components.Switch as ComponentType<AtelierHostSwitchProps>,
+    Checkbox: sdk.ui.components.Checkbox as ComponentType<AtelierHostCheckboxProps>,
+    Textarea: sdk.ui.components.Textarea as ComponentType<AtelierHostTextareaProps>,
   };
 
   /* ── Shared Reactive Store (synchronized across slots, surface & worker events) ── */

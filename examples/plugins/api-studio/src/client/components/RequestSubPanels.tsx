@@ -1,7 +1,7 @@
 /**
  * @file 渲染请求编辑器的新增子面板：Cookies（P2-02）、前置操作（P2-03）与单接口设置（P2-04）。
  * @implementation 复用 ParamGrid 编辑单接口 Cookies 并展示当前 URL 命中的 Cookie Jar；提供声明式无 eval 的前置操作编排（setVar / wait / runEndpoint）；提供超时、重定向、路径编码与 Cookie Jar 开关配置。
- * @updated 2026-12-19T07:35:00-08:00
+ * @updated 2026-12-29T22:28:00-08:00
  */
 import { StudioSelect } from './StudioSelect.js';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -77,6 +77,7 @@ export function CookiesTabPanel({
           </span>
         </div>
         <ParamGrid
+          ui={ui}
           mode="query"
           rows={ep.cookies ?? []}
           activeEnv={activeEnv}
@@ -233,10 +234,9 @@ export function PreRequestTabPanel({
             <div key={step.id} className="as-prereq-card" data-enabled={step.enabled}>
               <div className="as-prereq-card-head">
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <input
-                    type="checkbox"
+                  <ui.Checkbox
                     checked={step.enabled}
-                    onChange={() =>
+                    onCheckedChange={() =>
                       updateSteps((cur) =>
                         cur.map((s) => (s.id === step.id ? { ...s, enabled: !s.enabled } : s)),
                       )
@@ -314,14 +314,13 @@ export function PreRequestTabPanel({
                       spellCheck={false}
                     />
                     <label className="as-cookie-flag-chk">
-                      <input
-                        type="checkbox"
+                      <ui.Checkbox
                         checked={Boolean(step.secret)}
-                        onChange={(e) =>
+                        onCheckedChange={(checked) =>
                           updateSteps((cur) =>
                             cur.map((s) =>
                               s.id === step.id && s.type === 'setVar'
-                                ? { ...s, secret: e.target.checked }
+                                ? { ...s, secret: checked }
                                 : s,
                             ),
                           )
