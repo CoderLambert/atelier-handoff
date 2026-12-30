@@ -104,6 +104,7 @@ jobs:
         env:
           ATELIER_E2E_WORKERS: ${{ steps.plan.outputs.workers }}
         run: |
+          npm run build:markdown
           npx playwright test \
             --config tests/e2e/playwright.config.ts \
             --project=component \
