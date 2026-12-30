@@ -238,6 +238,11 @@ export function EditorMainContent({
           { path: target.workspacePath, contentBase64: file.dataBase64 },
           { projectId },
         );
+        sdkRef.current.ui.toast({
+          message: target.workspacePath,
+          tone: 'success',
+          durationMs: 2200,
+        });
         return { markdownPath: target.markdownPath, alt: target.alt };
       } catch (err) {
         sdkRef.current.ui.toast({

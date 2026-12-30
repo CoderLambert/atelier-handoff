@@ -74,10 +74,12 @@ export interface MarkdownProps {
   onCopyText?: (text: string) => Promise<unknown>;
 }
 
-// 过滤掉 raw（禁止原始 HTML）与 harden（其空 defaultOrigin 会把 AGENTS.md 等相对链接与中文 #锚点误标为 [blocked]）；
-// 安全性由 skipHtml + rehype-sanitize + safeUrlTransform + ImageFallback 共同保障。
+// 仅过滤 harden（其空 defaultOrigin 会把 AGENTS.md 等相对链接与中文 #锚点误标为 [blocked]）；
+// 保留 raw + rehype-sanitize + undoubleClobberPrefix，安全渲染 GitHub 风格布局 HTML
+// （如 <div align="center">、<p align="center"><sub>...</sub></p>、<kbd>、<details>），
+// 同时由 rehype-sanitize + safeUrlTransform + ImageFallback 严格拦截 <script>、<iframe>、on* 与危险协议。
 const sanitizedPlugins = Object.entries(defaultRehypePlugins)
-  .filter(([name]) => name !== 'raw' && name !== 'harden')
+  .filter(([name]) => name !== 'harden')
   .map(([, plugin]) => plugin);
 const safePlugins = sanitizedPlugins;
 
@@ -238,15 +240,41 @@ function isSafeResolvedImageUrl(url: string): boolean {
   if (!url) return false;
   if (url.startsWith('/') && !url.startsWith('//')) return true;
   if (url.startsWith('blob:') || url.startsWith('data:image/')) return true;
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      if (
+        parsed.hostname === '127.0.0.1' ||
+        parsed.hostname === 'localhost' ||
+        parsed.hostname === '[::1]'
+      ) {
+        return true;
+      }
+      if (typeof window !== 'undefined' && parsed.origin === window.location.origin) {
+        return true;
+      }
+    }
+  } catch {
+    return false;
+  }
   return false;
 }
 
 function createImageComponent(resolveImageSrc?: (src: string) => string | undefined) {
-  return function MarkdownImage({ src, alt }: ComponentProps<'img'> & ExtraProps) {
+  return function MarkdownImage({ src, alt, width, height }: ComponentProps<'img'> & ExtraProps) {
     if (typeof src === 'string' && resolveImageSrc) {
       const resolved = resolveImageSrc(src);
       if (resolved && isSafeResolvedImageUrl(resolved)) {
-        return <img src={resolved} alt={alt ?? ''} loading="lazy" className="atelier-md-image" />;
+        return (
+          <img
+            src={resolved}
+            alt={alt ?? ''}
+            width={width}
+            height={height}
+            loading="lazy"
+            className="atelier-md-image"
+          />
+        );
       }
     }
     return <ImageFallback alt={alt} />;
@@ -417,7 +445,6 @@ export const Markdown = memo(function Markdown({
           prefix="am"
           mode={streaming ? 'streaming' : 'static'}
           isAnimating={streaming}
-          skipHtml
           rehypePlugins={rehypePlugins}
           components={linkComponents}
           urlTransform={safeUrlTransform}
