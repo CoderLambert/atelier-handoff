@@ -1,24 +1,29 @@
 /**
  * @file 组合 Git 分支侧栏、提交筛选工具栏、提交历史列表与差异详情。
  * @implementation 协调分支选择、提交列表右键菜单、新建分支与 Reset/Revert/Cherry-pick 对话框。
- * @updated 2026-12-29T21:50:00-06:00
+ * @updated 2026-12-29T20:52:00-08:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Copy, GitBranch as BranchIcon, RotateCcw } from 'lucide-react';
+import { GitBranch as BranchIcon } from 'lucide-react';
 import { OptionsSelect } from '@components/options-select';
 import { useUiTranslation } from '@/i18n';
 import { useGitHistory } from '@/use-query/git/use-git-history';
-import type { GitBranch, GitCommit, GitOverview, GitWorktree } from '@shared/git/git-workbench';
+import { useGitTags } from '@/use-query/git/use-git-tags';
+import type {
+  GitBranch,
+  GitCommit,
+  GitOverview,
+  GitTag,
+  GitWorktree,
+} from '@shared/git/git-workbench';
 import type { GitRepoStatus } from '@shared/desktop/git';
-import { GitContextMenu, type GitContextMenuItem } from '../context-menu';
-import { GitCreateBranchModal } from '../branch-dialogs';
-import { GitCherryPickModal, GitResetModal, GitRevertModal } from '../commit-dialogs';
+import type { GitContextMenuItem } from '../context-menu';
 import { GitBranchSidebar } from './branch-sidebar';
 import type { WorktreeJumpTab } from './branch-worktree-actions';
 import { GitCommitList } from './commit-list';
 import { GitCommitToolbar } from './commit-toolbar';
 import { GitCommitDetailPane, type GitCommitDetailCompareTarget } from './commit-detail-pane';
-import { ComparePickerDialog } from './compare-picker-dialog';
+import { buildCommitContextMenuItems, GitHistoryViewOverlays } from './history-view-overlays';
 import { useGitCommitFilters } from './use-commit-filters';
 import type { GitOpenFile } from '../open-file';
 import { GitQueryFeedback } from '../views';
@@ -84,6 +89,13 @@ export function GitHistoryView({
   const [compareTarget, setCompareTarget] = useState<GitCommitDetailCompareTarget | null>(null);
   const [comparePickerOpen, setComparePickerOpen] = useState(false);
   const [firstParent, setFirstParent] = useState(false);
+  const [selectedTagName, setSelectedTagName] = useState<string | undefined>(undefined);
+  const [createTagState, setCreateTagState] = useState<{
+    open: boolean;
+    targetRef?: string;
+    targetSubject?: string;
+  }>({ open: false });
+  const tagsQuery = useGitTags(projectId, tree.id);
 
   // 快捷操作菜单与弹窗状态
   const [contextMenu, setContextMenu] = useState<{
@@ -208,12 +220,14 @@ export function GitHistoryView({
   const handleSelectHead = useCallback(() => {
     selectRef(undefined);
     selectCommit(undefined);
+    setSelectedTagName(undefined);
     setRequestedCommitOid(undefined);
   }, []);
 
   const handleSelectBranch = useCallback((b: GitBranch) => {
     selectRef(b);
     selectCommit(undefined);
+    setSelectedTagName(undefined);
     setRequestedCommitOid(undefined);
   }, []);
 
@@ -250,6 +264,7 @@ export function GitHistoryView({
       detailTrigger.current =
         document.activeElement instanceof HTMLElement ? document.activeElement : null;
       setCompareTarget(null);
+      setSelectedTagName(undefined);
       setRequestedCommitOid(undefined);
       selectCommit(item);
     },
@@ -258,6 +273,7 @@ export function GitHistoryView({
   const handleCloseDetail = () => {
     setIsDetailFullscreen(false);
     setCompareTarget(null);
+    setSelectedTagName(undefined);
     selectCommit(undefined);
     setRequestedCommitOid(undefined);
     window.requestAnimationFrame(() => detailTrigger.current?.focus({ preventScroll: true }));
@@ -289,9 +305,40 @@ export function GitHistoryView({
     detailTrigger.current =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
     selectCommit(undefined);
+    setSelectedTagName(undefined);
     setRequestedCommitOid(undefined);
     setCompareTarget(pair);
   }, []);
+  const handleSelectTag = useCallback(
+    (tag: GitTag) => {
+      const targetOid = tag.targetOid ?? tag.oid;
+      detailTrigger.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      setCompareTarget(null);
+      setSelectedTagName(tag.name);
+      const matched = allCommits.find((entry) => entry.oid === targetOid);
+      if (matched) {
+        setRequestedCommitOid(undefined);
+        selectCommit(matched);
+      } else {
+        selectCommit(undefined);
+        setRequestedCommitOid(targetOid);
+      }
+    },
+    [allCommits],
+  );
+  const handleCompareTag = useCallback(
+    (tag: GitTag) => {
+      const headRef = tree.branch ?? 'HEAD';
+      detailTrigger.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      selectCommit(undefined);
+      setSelectedTagName(undefined);
+      setRequestedCommitOid(undefined);
+      setCompareTarget({ baseRef: tag.name, headRef });
+    },
+    [tree.branch],
+  );
 
   const handleFetchNextPage = useCallback(() => {
     void history.fetchNextPage();
@@ -300,52 +347,34 @@ export function GitHistoryView({
   // 提交行右键快捷菜单
   const handleContextMenuCommit = useCallback(
     (commitItem: GitCommit, e: React.MouseEvent) => {
-      const items: GitContextMenuItem[] = [
+      const toModal = (c: GitCommit) => ({
+        open: true,
+        commitHash: c.oid,
+        commitSubject: c.subject,
+      });
+      const items = buildCommitContextMenuItems(
+        commitItem,
         {
-          label: t('commit.menuCreateBranch'),
-          icon: BranchIcon,
-          onClick: () => setCreateBranchState({ open: true, startPoint: commitItem.oid }),
+          createBranch: t('commit.menuCreateBranch'),
+          createTag: t('tags.menuCreateAtCommit'),
+          reset: t('commit.menuReset'),
+          revert: t('commit.menuRevert'),
+          cherryPick: t('commit.menuCherryPick'),
+          copyHash: t('commit.menuCopyHash'),
         },
         {
-          label: t('commit.menuReset'),
-          icon: RotateCcw,
-          onClick: () =>
-            setResetState({
-              open: true,
-              commitHash: commitItem.oid,
-              commitSubject: commitItem.subject,
-            }),
-        },
-        {
-          label: t('commit.menuRevert'),
-          icon: RotateCcw,
-          onClick: () =>
-            setRevertState({
-              open: true,
-              commitHash: commitItem.oid,
-              commitSubject: commitItem.subject,
-            }),
-        },
-        {
-          label: t('commit.menuCherryPick'),
-          icon: Copy,
-          onClick: () =>
-            setCherryPickState({
-              open: true,
-              commitHash: commitItem.oid,
-              commitSubject: commitItem.subject,
-            }),
-        },
-        { divider: true, label: '' },
-        {
-          label: t('commit.menuCopyHash'),
-          icon: Copy,
-          onClick: () => {
-            void navigator.clipboard.writeText(commitItem.oid);
+          onCreateBranch: (c) => setCreateBranchState({ open: true, startPoint: c.oid }),
+          onCreateTag: (c) =>
+            setCreateTagState({ open: true, targetRef: c.oid, targetSubject: c.subject }),
+          onReset: (c) => setResetState(toModal(c)),
+          onRevert: (c) => setRevertState(toModal(c)),
+          onCherryPick: (c) => setCherryPickState(toModal(c)),
+          onCopyHash: (c) => {
+            void navigator.clipboard.writeText(c.oid);
             showToast?.(t('history.hashCopied'), 'success');
           },
         },
-      ];
+      );
       setContextMenu({ x: e.clientX, y: e.clientY, items });
     },
     [t, showToast],
@@ -364,11 +393,15 @@ export function GitHistoryView({
         overview={overview}
         tree={tree}
         selectedBranch={branch}
+        selectedTagName={selectedTagName}
         repoStatus={repoStatus}
         onSelectHead={handleSelectHead}
         onSelectBranch={handleSelectBranch}
         onCompareBranch={handleCompareBranch}
         onCompareWithDefault={handleCompareWithDefault}
+        onSelectTag={handleSelectTag}
+        onCompareTag={handleCompareTag}
+        onOpenCreateTag={(targetRef) => setCreateTagState({ open: true, targetRef })}
         onRefreshAll={onRefreshAll}
         onBusy={onBusy}
         showToast={showToast}
@@ -474,74 +507,29 @@ export function GitHistoryView({
         </div>
       </div>
 
-      {/* 提交行右键菜单 */}
-      {contextMenu && (
-        <GitContextMenu
-          x={contextMenu.x}
-          y={contextMenu.y}
-          items={contextMenu.items}
-          onClose={() => setContextMenu(null)}
-        />
-      )}
-
-      {/* 从提交/HEAD 新建分支弹窗 */}
-      <GitCreateBranchModal
-        open={createBranchState.open}
-        onOpenChange={(open) => setCreateBranchState((prev) => ({ ...prev, open }))}
-        cwd={tree.path}
-        startPoint={createBranchState.startPoint}
-        onSuccess={() => onRefreshAll?.()}
-        showToast={showToast ?? (() => {})}
-      />
-
-      {/* Reset 历史回退弹窗 */}
-      {resetState && (
-        <GitResetModal
-          open={resetState.open}
-          onOpenChange={(open) => !open && setResetState(null)}
-          cwd={tree.path}
-          commitHash={resetState.commitHash}
-          commitSubject={resetState.commitSubject}
-          onSuccess={() => onRefreshAll?.()}
-          showToast={showToast ?? (() => {})}
-        />
-      )}
-
-      {/* Revert 撤销提交弹窗 */}
-      {revertState && (
-        <GitRevertModal
-          open={revertState.open}
-          onOpenChange={(open) => !open && setRevertState(null)}
-          cwd={tree.path}
-          commitHash={revertState.commitHash}
-          commitSubject={revertState.commitSubject}
-          onSuccess={() => onRefreshAll?.()}
-          showToast={showToast ?? (() => {})}
-        />
-      )}
-
-      {/* Cherry-pick 摘取提交弹窗 */}
-      {cherryPickState && (
-        <GitCherryPickModal
-          open={cherryPickState.open}
-          onOpenChange={(open) => !open && setCherryPickState(null)}
-          cwd={tree.path}
-          commitHash={cherryPickState.commitHash}
-          commitSubject={cherryPickState.commitSubject}
-          onSuccess={() => onRefreshAll?.()}
-          showToast={showToast ?? (() => {})}
-        />
-      )}
-
-      {/* 分支对比选择弹窗 */}
-      <ComparePickerDialog
-        open={comparePickerOpen}
-        onOpenChange={setComparePickerOpen}
+      <GitHistoryViewOverlays
+        projectId={projectId}
+        tree={tree}
         branches={overview.branches}
-        currentBranch={tree.branch}
-        initialBaseRef={compareTarget?.baseRef}
-        initialHeadRef={compareTarget?.headRef}
-        onConfirm={handleConfirmCompare}
+        tags={tagsQuery.data ?? []}
+        contextMenu={contextMenu}
+        onCloseContextMenu={() => setContextMenu(null)}
+        createBranchState={createBranchState}
+        onCreateBranchOpenChange={(open) => setCreateBranchState((prev) => ({ ...prev, open }))}
+        resetState={resetState}
+        onCloseReset={() => setResetState(null)}
+        revertState={revertState}
+        onCloseRevert={() => setRevertState(null)}
+        cherryPickState={cherryPickState}
+        onCloseCherryPick={() => setCherryPickState(null)}
+        comparePickerOpen={comparePickerOpen}
+        onComparePickerOpenChange={setComparePickerOpen}
+        compareTarget={compareTarget}
+        onConfirmCompare={handleConfirmCompare}
+        createTagState={createTagState}
+        onCreateTagOpenChange={(open) => setCreateTagState((prev) => ({ ...prev, open }))}
+        onRefreshAll={onRefreshAll}
+        showToast={showToast}
       />
     </div>
   );

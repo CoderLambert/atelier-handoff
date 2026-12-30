@@ -1,7 +1,7 @@
 /**
  * @file 定义 Git 提交历史、对比、标签、AI 预审与工作区 Monaco 扩展双语词条。
  * @implementation 维护 history、compare、fileHistory、pr、tags、aiReview 与 workbench 词条。
- * @updated 2026-12-29T21:55:00-06:00
+ * @updated 2026-12-29T20:52:00-08:00
  */
 export const gitHistory = {
   'history.selectBranch': ['选择分支', 'Select branch'],
@@ -105,6 +105,41 @@ export const gitHistory = {
   'tags.deleteAria': ['删除标签 {{name}}', 'Delete tag {{name}}'],
   'tags.deleted': ['已删除标签 {{name}}', 'Deleted tag {{name}}'],
   'tags.deleteFailed': ['删除标签失败', 'Failed to delete tag'],
+  'tags.create': ['新建标签', 'Create tag'],
+  'tags.compareWithHead': ['与当前 HEAD 对比', 'Compare with HEAD'],
+  'tags.compareWithHeadAria': [
+    '将标签 {{name}} 与当前 HEAD 对比',
+    'Compare tag {{name}} with HEAD',
+  ],
+  'tags.menuCreateAtCommit': ['在此提交创建标签', 'Create tag at commit'],
+  'tags.created': ['已创建标签 {{name}}', 'Created tag {{name}}'],
+  'tags.createFailed': ['创建标签失败', 'Failed to create tag'],
+  'tags.dialog.title': ['新建标签', 'Create tag'],
+  'tags.dialog.description': [
+    '在当前 HEAD 或指定提交上创建本地标签，填写说明将创建附注标签。',
+    'Create a local tag at HEAD or a target ref. Add a message to create an annotated tag.',
+  ],
+  'tags.dialog.descriptionWithCommit': [
+    '将在提交 {{oid}}（{{subject}}）上创建本地标签。',
+    'Create a local tag at commit {{oid}} ({{subject}}).',
+  ],
+  'tags.dialog.fieldName': ['标签名', 'Tag name'],
+  'tags.dialog.namePlaceholder': [
+    '例如 v0.2.1 或 release-2026-12',
+    'e.g. v0.2.1 or release-2026-12',
+  ],
+  'tags.dialog.fieldTarget': ['目标引用（留空默认为 HEAD）', 'Target ref (defaults to HEAD)'],
+  'tags.dialog.targetPlaceholder': ['HEAD、分支名或提交哈希', 'HEAD, branch name, or commit SHA'],
+  'tags.dialog.fieldMessage': [
+    '附注说明（可选，填写即创建附注标签）',
+    'Annotation message (optional)',
+  ],
+  'tags.dialog.messagePlaceholder': [
+    '描述这个里程碑或发版节点的关键变化…',
+    'Describe key changes in this milestone or release…',
+  ],
+  'tags.dialog.submit': ['创建标签', 'Create tag'],
+  'tags.dialog.submitting': ['正在创建…', 'Creating…'],
   'aiReview.panelTitle': ['变更预审清单', 'Pre-review checklist'],
   'aiReview.summaryStats': [
     '{{baseRef}}…{{headRef}} · {{files}} 个文件 (+{{added}} / -{{removed}})',
