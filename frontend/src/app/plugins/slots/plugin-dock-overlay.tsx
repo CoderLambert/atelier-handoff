@@ -36,7 +36,7 @@ export function PluginDockDropOverlay() {
     <div
       data-plugin-dock-overlay="true"
       aria-hidden="true"
-      className="bg-background/35 pointer-events-none absolute inset-0 z-40 backdrop-blur-[1px]"
+      className="bg-background/35 pointer-events-none absolute inset-0 z-(--z-fullscreen) backdrop-blur-[1px]"
     >
       {!isCompactViewport ? (
         <>
@@ -94,7 +94,7 @@ export function PluginDockDropOverlay() {
           left: `${drag.clientX + 14}px`,
           top: `${drag.clientY + 14}px`,
         }}
-        className="border-primary/45 bg-card/95 text-foreground fixed z-50 flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium shadow-lg"
+        className="border-primary/45 bg-card/95 text-foreground fixed z-(--z-command) flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium shadow-lg"
       >
         <GripVertical className="text-muted-foreground size-3.5 shrink-0" />
         <span className="max-w-44 truncate">{drag.label}</span>

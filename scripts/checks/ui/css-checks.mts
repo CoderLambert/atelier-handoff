@@ -167,6 +167,16 @@ export function checkCss(source: string, file: string): Violation[] {
         });
       }
     }
+    if (!isTokenAndScrollbarFile && declaration.prop === 'z-index') {
+      const numericMatch = /^(\d+)$/.exec(declaration.value.trim());
+      if (numericMatch && Number(numericMatch[1]) >= 40) {
+        violations.push({
+          rule: 'hardcoded-z-index',
+          detail: `${declaration.prop}:${declaration.value.trim()} (overlay z-index >= 40 must use var(--z-*) from tokens.css)`,
+          line: declaration.source?.start?.line ?? 1,
+        });
+      }
+    }
     if (!isTokenAndScrollbarFile) {
       for (const match of declaration.value.matchAll(legacyTokenPattern)) {
         violations.push({

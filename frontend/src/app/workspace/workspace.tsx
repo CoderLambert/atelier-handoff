@@ -119,7 +119,7 @@ export default function Workspace() {
   });
 
   const { mainRef, openSessionAction, sessionManagement } = useSessionManagement(nav);
-  const { notice, setNotice, drawerTrigger, showSessionError, openDrawer, sideProps } =
+  const { setNotice, drawerTrigger, showSessionError, openDrawer, sideProps } =
     useWorkspaceShellActions({
       project,
       projects: ready.data?.projects,
@@ -539,7 +539,6 @@ export default function Workspace() {
             isGitEnabledForProject={gitEnabledForProject}
             onOpenSession={nav.openSession}
             {...sessionManagement}
-            notice={notice}
           />
         </div>
       </WorkspaceAreaShell>
