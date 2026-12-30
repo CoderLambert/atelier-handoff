@@ -1,7 +1,7 @@
 /**
  * @file git 领域模块根出口。
  * @implementation 统一向其他服务端领域模块暴露公共契约与用例入口。
- * @updated 2026-12-29T21:35:00-06:00
+ * @updated 2026-12-30T04:40:00-08:00
  */
 export {
   assertIdleGit,
@@ -96,13 +96,8 @@ export {
 export { writeGitConflictResolution } from './git-conflict-write.js';
 export { readGitFileHistory } from './git-file-history.js';
 export { createGitPr, readGitPrStatus, summarizePrChecks, type GhCliRunner } from './github-pr.js';
-export {
-  createGitTag,
-  deleteGitTag,
-  listGitTags,
-  parseCommitDecorations,
-  readGitGraphHistory,
-} from './git-tags.js';
+export { createGitTag, deleteGitTag, listGitTags, readGitGraphHistory } from './git-tags.js';
+export { parseCommitDecorations } from './git-log-graph-format.js';
 export {
   buildComparePreReview,
   compareAiReviewChecklistCategory,

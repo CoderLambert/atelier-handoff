@@ -1,16 +1,17 @@
 /**
  * @file 呈现 Git 提交时间线列表中的单个提交行。
- * @implementation 渲染时间线节点、高亮匹配信息、右键菜单与一键复制短 Hash 按钮及反馈状态。
- * @updated 2026-12-29T21:50:00-06:00
+ * @implementation 渲染无缝衔接的泳道图、行内分支/标签胶囊、高亮匹配信息、右键菜单与一键复制短 Hash 按钮。
+ * @updated 2026-12-30T04:40:00-08:00
  */
 import { memo } from 'react';
 import { Check } from 'lucide-react';
+import { AppTooltip } from '@components/ui/tooltip';
 import { useUiTranslation } from '@/i18n';
 import type { GitCommit } from '@shared/git/git-workbench';
 import type { CommitGraphRowLayout } from './commit-graph-layout';
 import { CommitGraphCell } from './commit-graph-svg';
+import { CommitRefBadges } from './commit-ref-badges';
 import { highlightMatch } from './highlight-match';
-import { AppTooltip } from '@components/ui/tooltip';
 
 export interface GitCommitRowProps {
   commit: GitCommit;
@@ -71,11 +72,14 @@ export const GitCommitRow = memo(function GitCommitRow({
             <span className="git-commit-dot" aria-hidden="true" />
           )}
           <div className="git-commit-info">
-            <AppTooltip content={commit.subject} side="top">
-              <div className="git-commit-title">
-                {highlightMatch(commit.subject || t('history.untitled'), searchHighlightQuery)}
-              </div>
-            </AppTooltip>
+            <div className="git-commit-title-row">
+              <CommitRefBadges refs={commit.refs} />
+              <AppTooltip content={commit.subject || t('history.untitled')} side="top">
+                <div className="git-commit-title">
+                  {highlightMatch(commit.subject || t('history.untitled'), searchHighlightQuery)}
+                </div>
+              </AppTooltip>
+            </div>
             <div className="git-commit-meta">
               <span>{highlightMatch(commit.author, searchHighlightQuery)}</span>
               <span>·</span>
@@ -88,7 +92,6 @@ export const GitCommitRow = memo(function GitCommitRow({
           <button
             type="button"
             className={`git-commit-hash-btn ${isCopied ? 'copied' : ''}`}
-
             onClick={(e) => onCopyHash(e, commit.oid)}
           >
             {isCopied ? (

@@ -1,7 +1,7 @@
 /**
  * @file 定义 Git 提交历史、对比、标签、AI 预审与工作区 Monaco 扩展双语词条。
  * @implementation 维护 history、compare、fileHistory、pr、tags、aiReview 与 workbench 词条。
- * @updated 2026-12-29T20:52:00-08:00
+ * @updated 2026-12-30T04:38:00-08:00
  */
 export const gitHistory = {
   'history.selectBranch': ['选择分支', 'Select branch'],
@@ -30,8 +30,6 @@ export const gitHistory = {
     '尝试调整关键词、作者或时间范围筛选条件',
     'Try adjusting keywords, author, or date range filters',
   ],
-  'history.firstParent': ['仅显示第一父提交', 'First parent only'],
-  'history.firstParentLabel': ['--first-parent', '--first-parent'],
   'compare.openButton': ['对比', 'Compare'],
   'compare.title': ['分支对比', 'Compare branches'],
   'compare.description': [

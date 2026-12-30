@@ -1,9 +1,10 @@
 /**
  * @file 读取 Git 工作树、分支、文件变化和提交历史。
  * @implementation 解析 Git 的 NUL 分隔协议，并在工作树实际状态中定位单个差异。
- * @updated 2026-12-29T00:00:00-08:00
+ * @updated 2026-12-30T04:38:00-08:00
  */
 import { createTwoFilesPatch } from 'diff';
+import { gitGraphLogRecordFormat, parseGitGraphLogRecords } from './git-log-graph-format.js';
 import { normalize } from 'node:path';
 import {
   gitOid,
@@ -371,9 +372,6 @@ export async function readFileDiff(
   );
 }
 
-/**
- * 解析 NUL 分隔的 Git 日志条目为结构化提交记录。
- */
 export function parseGitLogRecords(raw: string): GitCommit[] {
   const fields = raw.split('\0');
   const items: GitCommit[] = [];
@@ -388,17 +386,17 @@ export function parseGitLogRecords(raw: string): GitCommit[] {
 
 export const gitLogRecordFormat = '--format=%H%x00%an%x00%aI%x00%s';
 
-/**
- * 封装结构化 Git 日志查询与记录解析，复用参数构建与容错逻辑。
- */
 async function queryGitLogCommits(
   git: LocalGit,
   args: string[],
   options?: { signal?: AbortSignal; allowExit?: number[] },
 ): Promise<GitCommit[]> {
   try {
-    const raw = await git.text(['log', gitLogRecordFormat, '-z', ...args], options);
-    return parseGitLogRecords(raw);
+    const raw = await git.text(
+      ['log', '--decorate=full', gitGraphLogRecordFormat, '-z', ...args],
+      options,
+    );
+    return parseGitGraphLogRecords(raw);
   } catch {
     return [];
   }

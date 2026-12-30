@@ -402,10 +402,11 @@
   .git-commit-row {
     position: relative;
     display: flex;
-    align-items: center;
+    align-items: stretch;
     justify-content: space-between;
-    gap: 12px;
-    padding: 7px 12px;
+    gap: 10px;
+    height: 44px;
+    padding: 0 10px 0 6px;
     border-radius: 6px;
     transition:
       background-color 0.15s,
@@ -421,8 +422,8 @@
   }
   .git-commit-main {
     display: flex;
-    align-items: center;
-    gap: 10px;
+    align-items: stretch;
+    gap: 8px;
     min-width: 0;
     flex: 1;
   }
@@ -445,8 +446,72 @@
     background: var(--ui-selected);
   }
   .git-commit-info {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
     min-width: 0;
     flex: 1;
+  }
+  .git-commit-title-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .git-commit-ref-badges {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+    max-width: 48%;
+  }
+  .git-commit-ref-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    height: 18px;
+    max-width: 136px;
+    padding: 0 6px;
+    border-radius: 4px;
+    font-size: var(--text-2xs);
+    font-weight: 500;
+    line-height: 1;
+    border: 1px solid transparent;
+    white-space: nowrap;
+  }
+  .git-commit-ref-badge--head {
+    background: color-mix(in srgb, var(--ui-primary) 16%, transparent);
+    border-color: color-mix(in srgb, var(--ui-primary) 35%, transparent);
+    color: var(--ui-primary);
+  }
+  .git-commit-ref-badge--local {
+    background: color-mix(in srgb, var(--ui-success) 14%, transparent);
+    border-color: color-mix(in srgb, var(--ui-success) 32%, transparent);
+    color: var(--ui-success);
+  }
+  .git-commit-ref-badge--remote {
+    background: var(--ui-muted);
+    border-color: var(--ui-border);
+    color: var(--ui-muted-foreground);
+  }
+  .git-commit-ref-badge--tag {
+    background: color-mix(in srgb, var(--ui-warning) 16%, transparent);
+    border-color: color-mix(in srgb, var(--ui-warning) 35%, transparent);
+    color: var(--ui-warning);
+  }
+  .git-commit-ref-badge--overflow {
+    background: var(--ui-muted);
+    color: var(--ui-muted-foreground);
+    padding: 0 5px;
+  }
+  .git-commit-ref-icon {
+    width: 10px;
+    height: 10px;
+    flex-shrink: 0;
+  }
+  .git-commit-ref-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .git-commit-title {
     font-size: var(--text-sm);
@@ -472,6 +537,7 @@
     white-space: nowrap;
   }
   .git-commit-hash-btn {
+    align-self: center;
     display: inline-flex;
     align-items: center;
     gap: 4px;
