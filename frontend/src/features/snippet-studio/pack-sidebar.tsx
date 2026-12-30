@@ -1,9 +1,9 @@
 /**
  * @file 渲染代码片段工作台左侧片段包导航栏（关键词检索、四源分层筛选、骨架/错误/空态引导及底部新建与导入操作栏）。
- * @implementation 采用固定 248px Operate 侧栏骨架，支持 tablist 键盘方向键导航、搜索一键清除与无原生表单控件约束。
+ * @implementation 采用固定 264px Operate 侧栏骨架，支持 tablist 键盘方向键导航、搜索一键清除与无原生表单控件约束。
  * @updated 2026-12-30T19:15:00+08:00
  */
-import type { KeyboardEvent } from 'react';
+import { useRef, type KeyboardEvent } from 'react';
 import { AlertCircle, FileUp, Plus, RotateCw, Search, X } from 'lucide-react';
 import type { SnippetPackSourceLayer, SnippetPackSummary } from '@shared/editor-extensions';
 import { Badge } from '@components/ui/badge';
@@ -50,6 +50,7 @@ export function PackSidebar({
   onOpenImportDialog,
 }: PackSidebarProps) {
   const { t } = useUiTranslation('workbench');
+  const layerTabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const q = searchQuery.trim().toLowerCase();
 
   const filtered = packs.filter((pack) => {
@@ -73,7 +74,10 @@ export function PackSidebar({
     else return;
     event.preventDefault();
     const target = LAYER_OPTIONS[nextIdx];
-    if (target) onLayerFilterChange(target);
+    if (target) {
+      onLayerFilterChange(target);
+      layerTabRefs.current[nextIdx]?.focus();
+    }
   };
 
   const hasActiveFilter = layerFilter !== 'all' || q.length > 0;
@@ -115,6 +119,9 @@ export function PackSidebar({
             return (
               <button
                 key={layer}
+                ref={(el) => {
+                  layerTabRefs.current[idx] = el;
+                }}
                 type="button"
                 role="tab"
                 aria-selected={active}
@@ -210,7 +217,7 @@ export function PackSidebar({
                     </div>
                     <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
                       <span className="truncate font-mono">{pack.languages.join(', ')}</span>
-                      <span className="shrink-0 rounded bg-muted/70 px-1.5 py-0.2 font-mono tabular-nums">
+                      <span className="shrink-0 rounded bg-muted/70 px-1.5 py-0.5 font-mono tabular-nums">
                         {pack.snippetCount}
                       </span>
                     </div>

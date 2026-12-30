@@ -1,31 +1,49 @@
 /**
  * @file 代码片段工作台（Snippet Studio）懒加载布局样式，避免将特性专用网格与弹窗尺寸注入主样式包。
- * @implementation 定义 1320px 宽三栏 CSS Grid、主次双列输入轨与 Monaco 编辑器高度，按需随弹窗懒加载块打包。
- * @updated 2026-12-30T19:45:00+08:00
+ * @implementation 定义 1320px 宽三栏 CSS Grid、窄屏响应回退、主次双列输入轨与 Monaco 编辑器高度，按需随弹窗懒加载块打包。
+ * @updated 2026-12-30T20:15:00+08:00
  */
 
-.snippet-studio-dialog {
-  width: min(1320px, calc(100vw - 2rem));
-  max-width: none;
-  height: min(860px, 88vh);
-}
+@layer components {
+  .react-dialog.snippet-studio-dialog {
+    width: min(1320px, calc(100vw - 2rem));
+    max-width: none;
+    height: min(860px, 88vh);
+  }
 
-.snippet-studio-layout {
-  display: grid;
-  grid-template-columns: 264px minmax(0, 1fr) 336px;
-}
+  .snippet-studio-layout {
+    display: grid;
+    grid-template-columns: 264px minmax(0, 1fr) 336px;
+  }
 
-.snippet-studio-primary-fields {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
-}
+  @media (max-width: 1080px) {
+    .snippet-studio-layout {
+      grid-template-columns: 224px minmax(0, 1fr) 268px;
+    }
+  }
 
-.snippet-studio-monaco-box {
-  height: 300px;
-}
+  @media (max-width: 860px) {
+    .snippet-studio-layout {
+      grid-template-columns: 210px minmax(0, 1fr);
+    }
 
-.snippet-studio-pack-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+    .snippet-studio-layout > aside:last-child {
+      display: none;
+    }
+  }
+
+  .snippet-studio-primary-fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  }
+
+  .snippet-studio-monaco-box {
+    height: 300px;
+  }
+
+  .snippet-studio-pack-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
 }

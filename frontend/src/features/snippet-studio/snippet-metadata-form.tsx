@@ -65,10 +65,14 @@ export function SnippetMetadataForm({ snippet, readOnly, onChange }: SnippetMeta
   const { t } = useUiTranslation('workbench');
   const [expanded, setExpanded] = useState(false);
 
-  const summaryTags: string[] = [];
-  if (snippet.category) summaryTags.push(snippet.category);
-  if (snippet.isFileTemplate) summaryTags.push(t('snippetStudio.field.isFileTemplate'));
-  if (snippet.supportsSurround) summaryTags.push(t('snippetStudio.field.supportsSurround'));
+  const summaryTags: Array<{ id: string; label: string }> = [];
+  if (snippet.category) summaryTags.push({ id: 'category', label: snippet.category });
+  if (snippet.isFileTemplate) {
+    summaryTags.push({ id: 'fileTemplate', label: t('snippetStudio.field.isFileTemplate') });
+  }
+  if (snippet.supportsSurround) {
+    summaryTags.push({ id: 'surround', label: t('snippetStudio.field.supportsSurround') });
+  }
 
   return (
     <div className="rounded-lg border border-border bg-muted/20">
@@ -90,11 +94,11 @@ export function SnippetMetadataForm({ snippet, readOnly, onChange }: SnippetMeta
           <span className="flex min-w-0 items-center gap-1 overflow-hidden">
             {summaryTags.map((tag) => (
               <Badge
-                key={tag}
+                key={tag.id}
                 variant="outline"
                 className="max-w-36 truncate whitespace-nowrap px-1.5 py-0 text-xs font-normal"
               >
-                {tag}
+                {tag.label}
               </Badge>
             ))}
           </span>

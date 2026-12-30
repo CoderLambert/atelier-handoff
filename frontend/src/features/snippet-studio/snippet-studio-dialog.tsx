@@ -1,6 +1,6 @@
 /**
  * @file 装配代码片段工作台（Snippet Studio）主弹窗，支持四源片段浏览、可视化编辑、真实 Monaco 语法高亮、实时诊断预览与 VS Code 双向导入导出。
- * @implementation 采用 1320px 宽三栏 CSS Grid（248px / minmax(0,1fr) / 320px）Operate 工作台骨架，覆盖 .react-dialog 默认宽度与顶栏间距，严格遵守乐观并发锁与无原生控件门禁。
+ * @implementation 采用 1320px 宽三栏 CSS Grid（264px / minmax(0,1fr) / 336px）Operate 工作台骨架，覆盖 .react-dialog 默认宽度与顶栏间距，严格遵守乐观并发锁与无原生控件门禁。
  * @updated 2026-12-30T19:20:00+08:00
  */
 import { useEffect, useMemo, useRef, useState } from 'react';

@@ -3,7 +3,7 @@
  * @implementation 复用 CodeEditorMonaco、SegmentedRadioGroup、SnippetPrimaryFields、SnippetBodyEditor 与 SnippetMetadataForm，消除多行标签堆砌与表单挤压。
  * @updated 2026-12-30T19:19:00+08:00
  */
-import { lazy, Suspense, type KeyboardEvent } from 'react';
+import { lazy, Suspense, useRef, type KeyboardEvent } from 'react';
 import { Copy, Lock, Plus, Trash2 } from 'lucide-react';
 import {
   normalizeSnippetBody,
@@ -63,6 +63,7 @@ export function SnippetPackEditor({
   onRemoveSnippet,
 }: SnippetPackEditorProps) {
   const { t } = useUiTranslation('workbench');
+  const snippetTabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const activeSnippet = draftPack.snippets[selectedSnippetIdx] ?? null;
   const activeLanguage = draftPack.languages[0] ?? 'typescript';
 
@@ -77,6 +78,7 @@ export function SnippetPackEditor({
     else return;
     event.preventDefault();
     onSelectSnippet(nextIdx);
+    snippetTabRefs.current[nextIdx]?.focus();
   };
 
   return (
@@ -243,6 +245,9 @@ export function SnippetPackEditor({
                 return (
                   <div key={item.id ?? `${primary}-${idx}`} className="flex shrink-0 items-center">
                     <button
+                      ref={(el) => {
+                        snippetTabRefs.current[idx] = el;
+                      }}
                       type="button"
                       role="tab"
                       aria-selected={active}
@@ -318,6 +323,7 @@ export function SnippetPackEditor({
                   }
                 />
                 <SnippetMetadataForm
+                  key={`${draftPack.id}-${selectedSnippetIdx}`}
                   snippet={activeSnippet}
                   readOnly={isReadOnly}
                   onChange={onUpdateSnippet}
