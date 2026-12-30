@@ -1,10 +1,24 @@
 /**
  * @file 美化 Monaco 代码补全浮层（Suggest Widget）、文档详情卡片（Suggest Details）与 Monaco 全局细圆角滚动条样式。
  * @implementation 使用语义化 --ui-* 主题变量与主工作区 scrollbars.css 同款细圆角滑块变量；补全预览代码块启用 pre-wrap 自动换行以完整展示脚本内容，防止长行裁切与头部/底部贴边，适配全部明暗宿主主题。
- * @updated 2026-12-30T03:32:00-08:00
+ * @updated 2026-12-30T03:40:00-08:00
  */
 
 /* Align Monaco custom DOM scrollbars with main workspace scrollbars.css tokens. */
+.monaco-editor .scrollbar.vertical > .slider,
+.monaco-editor .suggest-widget .monaco-scrollable-element > .scrollbar.vertical > .slider,
+.monaco-editor .suggest-details .monaco-scrollable-element > .scrollbar.vertical > .slider {
+  width: 4px !important;
+  left: 3px !important;
+}
+
+.monaco-editor .scrollbar.horizontal > .slider,
+.monaco-editor .suggest-widget .monaco-scrollable-element > .scrollbar.horizontal > .slider,
+.monaco-editor .suggest-details .monaco-scrollable-element > .scrollbar.horizontal > .slider {
+  height: 4px !important;
+  top: 3px !important;
+}
+
 .monaco-editor .scrollbar .slider,
 .monaco-editor .suggest-widget .monaco-scrollable-element > .scrollbar > .slider,
 .monaco-editor .suggest-details .monaco-scrollable-element > .scrollbar > .slider {
@@ -127,6 +141,31 @@
   background: color-mix(in srgb, var(--ui-muted) 65%, transparent);
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: 0.6875rem;
+}
+
+.monaco-editor
+  .suggest-details
+  > .monaco-scrollable-element
+  > .body
+  > .docs.markdown-docs
+  .monaco-tokenized-source,
+.monaco-editor
+  .suggest-details
+  > .monaco-scrollable-element
+  > .body
+  > .docs.markdown-docs
+  .monaco-tokenized-source
+  > div,
+.monaco-editor
+  .suggest-details
+  > .monaco-scrollable-element
+  > .body
+  > .docs.markdown-docs
+  .monaco-tokenized-source
+  span {
+  white-space: pre-wrap !important;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .monaco-editor .suggest-details > .monaco-scrollable-element > .body > .docs div.code,
