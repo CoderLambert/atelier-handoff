@@ -1,13 +1,21 @@
 /**
- * @file Code Explorer IDE Markdown 左右分屏实时预览容器（左源码 Monaco + 右去抖实时预览）。
- * @implementation 复用宿主 SplitPane 与统一 FilePreview（隐藏双层切换条），180ms 去抖防输入卡顿，超 512 KiB 自动切换为手动刷新保护。
- * @updated 2026-12-30T08:25:00-08:00
+ * @file Code Explorer IDE Markdown 左右分屏实时预览容器（左源码 Monaco + 右去抖实时预览与双向滚动同步）。
+ * @implementation 复用宿主 SplitPane 与统一 FilePreview（启用 sourceLineMap 源行号锚点并隐藏双层切换条），180ms 去抖防输入卡顿，超 512 KiB 自动切换为手动刷新保护，双向滚动通过 120ms 来源锁抑制回声震荡。
+ * @updated 2026-12-30T08:26:00-08:00
  */
-import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import type { AtelierHostFilePreviewProps, AtelierHostSplitPaneProps } from '@atelier/plugin-sdk';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 import type { PluginMessageKey } from '../i18n';
 import { basename } from '../types';
+import {
+  collectSourceLineAnchors,
+  interpolateEditorTopLine,
+  interpolatePreviewScrollTop,
+  SCROLL_SYNC_LOCK_MS,
+  shouldIgnoreScrollEcho,
+  type ScrollSyncLock,
+} from './markdown-scroll-sync';
 import { MARKDOWN_SPLIT_DEBOUNCE_MS, shouldUseManualMarkdownPreview } from './markdown-split-utils';
 
 export interface MarkdownSplitViewProps {
@@ -15,6 +23,8 @@ export interface MarkdownSplitViewProps {
   readonly filePath: string;
   readonly content: string;
   readonly reloadNonce: number;
+  readonly editorTopLine?: number;
+  readonly onPreviewScrollLine?: (line: number) => void;
   readonly editorNode: ReactNode;
   readonly FilePreview: ComponentType<AtelierHostFilePreviewProps> | undefined;
   readonly SplitPane: ComponentType<AtelierHostSplitPaneProps> | undefined;
@@ -26,6 +36,8 @@ export function MarkdownSplitView({
   filePath,
   content,
   reloadNonce,
+  editorTopLine,
+  onPreviewScrollLine,
   editorNode,
   FilePreview,
   SplitPane,
@@ -34,6 +46,8 @@ export function MarkdownSplitView({
   const isManualMode = shouldUseManualMarkdownPreview(content);
   const [renderedContent, setRenderedContent] = useState(content);
   const [manualRefreshSeq, setManualRefreshSeq] = useState(0);
+  const previewScrollRef = useRef<HTMLDivElement | null>(null);
+  const syncLockRef = useRef<ScrollSyncLock | null>(null);
 
   useEffect(() => {
     if (isManualMode) return;
@@ -44,6 +58,35 @@ export function MarkdownSplitView({
       clearTimeout(timer);
     };
   }, [content, isManualMode]);
+
+  useEffect(() => {
+    if (typeof editorTopLine !== 'number' || editorTopLine < 1) return;
+    const container = previewScrollRef.current;
+    if (!container) return;
+    const now = Date.now();
+    if (shouldIgnoreScrollEcho(syncLockRef.current, 'editor', now)) return;
+    const anchors = collectSourceLineAnchors(container);
+    const maxScrollTop = container.scrollHeight - container.clientHeight;
+    const nextScrollTop = interpolatePreviewScrollTop(editorTopLine, anchors, maxScrollTop);
+    if (nextScrollTop === null) return;
+    if (Math.abs(container.scrollTop - nextScrollTop) < 2) return;
+    syncLockRef.current = { source: 'editor', until: now + SCROLL_SYNC_LOCK_MS };
+    container.scrollTop = nextScrollTop;
+  }, [editorTopLine]);
+
+  const handlePreviewScroll = () => {
+    if (!onPreviewScrollLine) return;
+    const container = previewScrollRef.current;
+    if (!container) return;
+    const now = Date.now();
+    if (shouldIgnoreScrollEcho(syncLockRef.current, 'preview', now)) return;
+    const anchors = collectSourceLineAnchors(container);
+    const totalLines = renderedContent.split(/\r?\n/u).length;
+    const nextLine = interpolateEditorTopLine(container.scrollTop, anchors, totalLines);
+    if (nextLine === null) return;
+    syncLockRef.current = { source: 'preview', until: now + SCROLL_SYNC_LOCK_MS };
+    onPreviewScrollLine(nextLine);
+  };
 
   const isPreviewStale = isManualMode && renderedContent !== content;
 
@@ -70,7 +113,11 @@ export function MarkdownSplitView({
         </div>
       ) : null}
       {FilePreview ? (
-        <div className="ce-md-split-preview-scroll">
+        <div
+          ref={previewScrollRef}
+          className="ce-md-split-preview-scroll"
+          onScroll={handlePreviewScroll}
+        >
           <FilePreview
             key={`md-split:${projectId ?? 'none'}:${filePath}:${reloadNonce}:${manualRefreshSeq}`}
             id={`md-split:${projectId ?? 'none'}:${filePath}:${reloadNonce}:${manualRefreshSeq}`}
@@ -78,6 +125,7 @@ export function MarkdownSplitView({
             text={renderedContent}
             fileType="markdown"
             hideViewModeToggle={true}
+            sourceLineMap={true}
             className="ce-media-preview-host ce-md-reading-host"
           />
         </div>

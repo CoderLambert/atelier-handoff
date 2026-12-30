@@ -35,6 +35,7 @@ export type PreviewFile = (
   id?: string;
   className?: string;
   hideViewModeToggle?: boolean;
+  sourceLineMap?: boolean;
   onError?: (error: PreviewError) => void;
 };
 

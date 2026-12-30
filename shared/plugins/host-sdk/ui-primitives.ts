@@ -117,6 +117,10 @@ export interface AtelierHostCodeEditorProps {
   readonly viewStateKey?: string;
   /** Invoked when this editor pane receives text or widget focus. */
   readonly onFocus?: () => void;
+  /** Emits the topmost visible 1-based line number when the editor scrolls vertically. */
+  readonly onScrollLineChange?: (topLine: number) => void;
+  /** Optional imperative vertical scroll request to align a source line at the top of the viewport. */
+  readonly scrollToLineRequest?: { readonly line: number; readonly seq: number };
   /** Controlled inline AI fix diff preview overlay rendered inside the host editor. */
   readonly inlineDiffPreview?: AtelierInlineDiffPreview | null;
   readonly onAcceptInlineDiff?: () => void;
@@ -262,6 +266,8 @@ export interface AtelierHostFilePreviewProps {
   readonly className?: string;
   /** Hide built-in Preview/Source toggle bar (e.g. when embedded inside Code Explorer IDE). */
   readonly hideViewModeToggle?: boolean;
+  /** Annotate rendered Markdown block elements with data-source-line for split scroll sync. */
+  readonly sourceLineMap?: boolean;
   readonly onError?: (error: { readonly code?: string; readonly message: string }) => void;
 }
 

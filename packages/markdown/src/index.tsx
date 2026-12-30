@@ -31,6 +31,7 @@ import {
 
 import { MarkdownCodeBlock } from './code-block-controls.js';
 import { markdownMessages, type MarkdownLocale, type MarkdownMessages } from './messages.js';
+import { rehypeSourceLine } from './source-line.js';
 
 export { markdownMessages } from './messages.js';
 export type { MarkdownLocale, MarkdownMessages } from './messages.js';
@@ -63,6 +64,7 @@ export interface MarkdownProps {
   locale?: MarkdownLocale;
   messages?: Partial<MarkdownMessages>;
   streaming?: boolean;
+  sourceLineMap?: boolean;
   className?: string;
   renderers?: CustomRenderer[];
   onLinkClick?: (url: string, event: MouseEvent<HTMLAnchorElement>) => void;
@@ -72,6 +74,7 @@ export interface MarkdownProps {
 const safePlugins = Object.entries(defaultRehypePlugins)
   .filter(([name]) => name !== 'raw')
   .map(([, plugin]) => plugin);
+const safePluginsWithSourceLine = [...safePlugins, rehypeSourceLine];
 
 const DefaultCode = defaultComponents.code;
 const languagePattern = /language-([^\s]+)/;
@@ -230,6 +233,7 @@ function standaloneMindmap(text: string) {
 export const Markdown = memo(function Markdown({
   text,
   streaming = false,
+  sourceLineMap = false,
   locale = 'zh-CN',
   messages,
   className,
@@ -325,7 +329,7 @@ export const Markdown = memo(function Markdown({
           mode={streaming ? 'streaming' : 'static'}
           isAnimating={streaming}
           skipHtml
-          rehypePlugins={safePlugins}
+          rehypePlugins={sourceLineMap ? safePluginsWithSourceLine : safePlugins}
           components={linkComponents}
           urlTransform={urlTransform}
           controls={controls}

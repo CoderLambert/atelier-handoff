@@ -69,6 +69,8 @@ export default function CodeEditorMonaco({
   onNavigationJump,
   onCursorChange,
   onSelectionChange,
+  onScrollLineChange,
+  scrollToLineRequest,
   onFindReferences: _onFindReferences,
   onMarkersChange,
   editorActionRequest,
@@ -114,6 +116,7 @@ export default function CodeEditorMonaco({
     readonly column: number;
   } | null>(null);
   const onSelectionChangeRef = useRef(onSelectionChange);
+  const onScrollLineChangeRef = useRef(onScrollLineChange);
   const onMarkersChangeRef = useRef(onMarkersChange);
   const onVimCommandRef = useRef(onVimCommand);
   const onFocusRef = useRef(onFocus);
@@ -131,6 +134,7 @@ export default function CodeEditorMonaco({
   onCursorChangeRef.current = onCursorChange;
   contentReadyRef.current = contentReady;
   onSelectionChangeRef.current = onSelectionChange;
+  onScrollLineChangeRef.current = onScrollLineChange;
   onMarkersChangeRef.current = onMarkersChange;
   onVimCommandRef.current = onVimCommand;
   onFocusRef.current = onFocus;
@@ -373,6 +377,7 @@ export default function CodeEditorMonaco({
     onNavigationJumpRef,
     onCursorChangeRef,
     onSelectionChangeRef,
+    onScrollLineChangeRef,
     onMarkersChangeRef,
     onFocusRef,
     setEditorMounted,
@@ -393,6 +398,18 @@ export default function CodeEditorMonaco({
     runEditorActionIfPending,
     flushPendingReveal,
   });
+
+  const lastScrollToSeqRef = useRef(0);
+  useEffect(() => {
+    if (!scrollToLineRequest || scrollToLineRequest.seq === lastScrollToSeqRef.current) return;
+    const editor = editorRef.current;
+    if (!editor) return;
+    lastScrollToSeqRef.current = scrollToLineRequest.seq;
+    const model = editor.getModel();
+    const maxLine = model && !model.isDisposed() ? model.getLineCount() : scrollToLineRequest.line;
+    const targetLine = Math.max(1, Math.min(maxLine, Math.round(scrollToLineRequest.line)));
+    editor.revealLineNearTop(targetLine);
+  }, [editorMounted, scrollToLineRequest]);
 
   const editorOptions = useMemo(
     () => buildMonacoEditorOptions({ readOnly, wrapLines, minimap }),

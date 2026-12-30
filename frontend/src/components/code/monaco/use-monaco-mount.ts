@@ -65,6 +65,7 @@ export interface UseMonacoMountParams {
   onNavigationJumpRef: RefObject<AtelierHostCodeEditorProps['onNavigationJump']>;
   onCursorChangeRef: RefObject<AtelierHostCodeEditorProps['onCursorChange']>;
   onSelectionChangeRef: RefObject<AtelierHostCodeEditorProps['onSelectionChange']>;
+  onScrollLineChangeRef?: RefObject<AtelierHostCodeEditorProps['onScrollLineChange']>;
   onMarkersChangeRef: RefObject<AtelierHostCodeEditorProps['onMarkersChange']>;
   onFocusRef: RefObject<AtelierHostCodeEditorProps['onFocus']>;
   setEditorMounted: Dispatch<SetStateAction<boolean>>;
@@ -113,6 +114,7 @@ export function useMonacoMountAndServices(params: UseMonacoMountParams) {
     onNavigationJumpRef,
     onCursorChangeRef,
     onSelectionChangeRef,
+    onScrollLineChangeRef,
     onMarkersChangeRef,
     onFocusRef,
     setEditorMounted,
@@ -177,6 +179,17 @@ export function useMonacoMountAndServices(params: UseMonacoMountParams) {
       }
       setModelVersionId(editor.getModel()?.getVersionId() ?? null);
       flushPendingReveal(editor);
+    });
+
+    const scrollDisposable = editor.onDidScrollChange((ev) => {
+      if (!ev.scrollTopChanged) return;
+      const cb = onScrollLineChangeRef?.current;
+      if (!cb) return;
+      const visible = editor.getVisibleRanges();
+      const topLine = visible[0]?.startLineNumber;
+      if (typeof topLine === 'number' && topLine >= 1) {
+        cb(topLine);
+      }
     });
 
     const cursorSelectionDisposable = editor.onDidChangeCursorSelection((ev) => {
@@ -254,6 +267,7 @@ export function useMonacoMountAndServices(params: UseMonacoMountParams) {
     focusDisposablesRef.current = [
       cursorPosDisposable,
       cursorSelectionDisposable,
+      scrollDisposable,
       editor.onDidChangeModelContent(() =>
         setModelVersionId(editor.getModel()?.getVersionId() ?? null),
       ),

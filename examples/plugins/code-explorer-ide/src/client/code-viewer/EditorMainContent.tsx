@@ -3,7 +3,15 @@
  * @implementation 根据当前激活查看器类型在媒体/Markdown 预览、自定义查看器、错误态与 Monaco CodeEditor/CodeViewer 之间切换。
  * @updated 2026-12-30T08:25:00-08:00
  */
-import type { ComponentType, Dispatch, MutableRefObject, ReactNode, SetStateAction } from 'react';
+import {
+  useCallback,
+  useState,
+  type ComponentType,
+  type Dispatch,
+  type MutableRefObject,
+  type ReactNode,
+  type SetStateAction,
+} from 'react';
 import type {
   AtelierEditorRevealTarget,
   AtelierHostCodeEditorProps,
@@ -173,6 +181,14 @@ export function EditorMainContent({
   onEscalateInlineDiff,
   t,
 }: EditorMainContentProps) {
+  const [mdScrollTopLine, setMdScrollTopLine] = useState(1);
+  const [mdScrollToLineReq, setMdScrollToLineReq] = useState<
+    { readonly line: number; readonly seq: number } | undefined
+  >(undefined);
+  const handlePreviewScrollLine = useCallback((line: number) => {
+    setMdScrollToLineReq((prev) => ({ line, seq: (prev?.seq ?? 0) + 1 }));
+  }, []);
+
   if (isMediaPreviewActive || isMarkdownPreviewActive) {
     return (
       <EditorMediaPreview
@@ -264,6 +280,8 @@ export function EditorMainContent({
           onNavigationJump={handleNavigationJump}
           onCursorChange={setCursor}
           onSelectionChange={setSelection}
+          onScrollLineChange={isMarkdownSplitActive ? setMdScrollTopLine : undefined}
+          scrollToLineRequest={isMarkdownSplitActive ? mdScrollToLineReq : undefined}
           onFindReferences={(req) => void handleFindReferences(req)}
           onMarkersChange={handleEditorMarkersChange}
           inlineDiffPreview={inlineDiffPreview}
@@ -319,6 +337,8 @@ export function EditorMainContent({
         filePath={filePath}
         content={content}
         reloadNonce={reloadNonce}
+        editorTopLine={mdScrollTopLine}
+        onPreviewScrollLine={handlePreviewScrollLine}
         editorNode={editorShell}
         FilePreview={FilePreview}
         SplitPane={SplitPane}

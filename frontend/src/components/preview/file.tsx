@@ -115,7 +115,7 @@ function FilePreviewContent(file: PreviewFile) {
   const bytes = 'bytes' in file ? file.bytes : undefined;
   const mimeType = 'mimeType' in file ? file.mimeType : undefined;
   const fileType = 'fileType' in file ? file.fileType : undefined;
-  const { id, name, hideViewModeToggle = false, onError } = file;
+  const { id, name, hideViewModeToggle = false, sourceLineMap = false, onError } = file;
   const decodeAsText =
     bytes !== undefined &&
     fileType !== 'xlsx' &&
@@ -160,6 +160,7 @@ function FilePreviewContent(file: PreviewFile) {
           <Markdown
             text={content}
             locale={locale}
+            sourceLineMap={sourceLineMap}
             onCopyText={writeClipboardText}
             className="fv-prose"
           />
