@@ -1,10 +1,11 @@
 /**
  * @file 将代码片段元信息格式化为 Monaco Suggest 详情面板可读的结构化 Markdown 文档。
- * @implementation 展示分类/包名、转义后的官方说明、展开后的实际代码预览、使用注意项、调用示例与严格编码的安全官方文档链接；严禁设置 isTrusted，杜绝外部插件注入 Markdown 链接、图片或 command URI。
- * @updated 2026-12-30T04:09:00-08:00
+ * @implementation 顶部按需展示 LSP 风格的自动导入提示（仅列当前文件缺失项），随后展示分类/包名、转义后的官方说明、展开后的实际代码预览、使用注意项、调用示例与严格编码的安全官方文档链接；严禁设置 isTrusted，杜绝外部插件注入 Markdown 链接、图片或 command URI。
+ * @updated 2026-12-30T05:20:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import type { PluginSnippetItem, PluginSnippetPackContribution } from '@shared/editor-extensions';
+import type { AutoImportMissingSummary } from './auto-import';
 import { buildSafeCodeFence, renderSnippetPreview } from './preview';
 
 // Monaco's built-in typescript/javascript definitions do not register `tsx`/`jsx` aliases.
@@ -70,8 +71,19 @@ export function buildSnippetDocumentation(
   pack: PluginSnippetPackContribution,
   activeLanguage: string,
   precomputedPreview?: string,
+  missingImports?: readonly AutoImportMissingSummary[],
 ): Monaco.IMarkdownString {
   const sections: string[] = [];
+
+  // LSP-style auto-import notice at top of suggest details card (only missing items)
+  if (missingImports && missingImports.length > 0) {
+    const importLines = missingImports.map((item) => {
+      const safeModule = item.module.replace(/[`\r\n]+/gu, '').trim();
+      const safeStmt = item.statement.replace(/[`\r\n]+/gu, ' ').trim();
+      return `Auto import from \`${safeModule}\`: \`${safeStmt}\``;
+    });
+    sections.push(importLines.join('  \n'));
+  }
 
   // Header line: category / pack provenance + aliases
   const headerParts: string[] = [];

@@ -1,7 +1,7 @@
 /**
  * @file 代码片段 O(N) 线性确定性诊断引擎（共享于前端 Studio、服务端校验与 AI snippet_validate）。
  * @implementation 使用无回溯线性扫描检测预算超限、非法 docsUrl、未知 ${expr} 漏转义 error、裸 $var 告警、Transform ReDoS 防护、Surround 缺失与跨层前缀冲突，并提供一键 autoFixBody。
- * @updated 2026-12-30T14:20:00+08:00
+ * @updated 2026-12-30T05:17:00-08:00
  */
 import {
   isSafeHttpDocsUrl,
@@ -15,6 +15,7 @@ import {
   type SnippetLayer,
   type SnippetPackFile,
 } from './snippet-schema.js';
+import { diagnoseSnippetImports } from './snippet-import-diagnostics.js';
 import { TEXTMATE_STANDARD_VARIABLES } from './snippet-variables.js';
 
 export const SNIPPET_DIAGNOSTIC_CODES = [
@@ -27,6 +28,7 @@ export const SNIPPET_DIAGNOSTIC_CODES = [
   'UNSAFE_TRANSFORM_REGEX',
   'MISSING_SURROUND_VAR',
   'EMPTY_EFFECTIVE_SCOPE',
+  'INVALID_IMPORT_SPEC',
 ] as const;
 
 export type SnippetDiagnosticCode = (typeof SNIPPET_DIAGNOSTIC_CODES)[number];
@@ -253,6 +255,8 @@ export function diagnoseSnippetItem(
       suggestion: 'Use an http:// or https:// documentation URL without control characters.',
     });
   }
+
+  diagnostics.push(...diagnoseSnippetImports(snippet.imports, snippetId));
 
   if (snippet.scope && snippet.scope.length > 0 && packLanguages.length > 0) {
     const packSet = new Set(packLanguages);

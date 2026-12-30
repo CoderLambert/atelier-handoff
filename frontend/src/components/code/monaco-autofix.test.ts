@@ -1,7 +1,7 @@
 /**
  * @file 验证当前文件全部自动修复（Auto Fix All）引擎与快捷操作注册。
  * @implementation 覆盖标准 LSP source.fixAll、preferred quickfix 兜底、重叠编辑去重、文档版本过期保护、空修复与默认快捷键绑定。
- * @updated 2026-12-23T17:15:00-08:00
+ * @updated 2026-12-30T05:30:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -323,4 +323,163 @@ test('runLspAutoFixAll returns noop when no fixes are available', async () => {
   assert.equal(result.status, 'noop');
   assert.equal(result.appliedCount, 0);
   assert.equal(executed.length, 0);
+});
+
+test('runLspAutoFixAll requests custom kinds (source.addMissingImports + source.fixAll) with custom editSource', async () => {
+  const model = createMockModel('const x = useState(0);\n');
+  const { editor, executed, getUndoStops } = createMockEditor(model);
+  const seenOnly: Array<readonly string[] | undefined> = [];
+
+  const deps: AutoFixAllDependencies = {
+    flushSyncNow: async () => undefined,
+    getModelMarkers: () => [],
+    getCodeActions: async (_pid, req) => {
+      seenOnly.push(req.only);
+      return [
+        {
+          title: 'Add all missing imports',
+          kind: 'source.addMissingImports',
+          edit: {
+            changes: [
+              {
+                path: 'src/demo.ts',
+                edits: [
+                  {
+                    range: { line: 1, column: 1, endLine: 1, endColumn: 1 },
+                    newText: "import { useState } from 'react';\n",
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      ];
+    },
+    applyClosedEdits: async () => undefined,
+    executeCommand: async () => undefined,
+  };
+
+  const result = await runLspAutoFixAll(
+    {
+      projectId: 'p1',
+      filePath: 'src/demo.ts',
+      editor,
+      model,
+      kinds: ['source.addMissingImports', 'source.fixAll'],
+      editSource: 'atelier.autoFixOnSave',
+    },
+    deps,
+  );
+
+  assert.equal(result.status, 'applied');
+  assert.equal(result.appliedCount, 1);
+  assert.deepEqual(seenOnly, [['source.addMissingImports', 'source.fixAll']]);
+  assert.equal(executed[0]?.source, 'atelier.autoFixOnSave');
+  assert.equal(getUndoStops(), 2);
+});
+
+test('runLspAutoFixAll degrades silently to timeout without mutating editor when timeoutMs elapses', async () => {
+  const model = createMockModel('const x = 1;\n');
+  const { editor, executed } = createMockEditor(model);
+
+  const deps: AutoFixAllDependencies = {
+    flushSyncNow: async () => undefined,
+    getModelMarkers: () => [],
+    getCodeActions: (_pid, _req, signal) =>
+      new Promise((resolve) => {
+        const t = setTimeout(() => resolve([]), 500);
+        signal?.addEventListener(
+          'abort',
+          () => {
+            clearTimeout(t);
+            resolve([]);
+          },
+          { once: true },
+        );
+      }),
+    applyClosedEdits: async () => undefined,
+    executeCommand: async () => undefined,
+  };
+
+  const result = await runLspAutoFixAll(
+    {
+      projectId: 'p1',
+      filePath: 'src/demo.ts',
+      editor,
+      model,
+      kinds: ['source.addMissingImports', 'source.fixAll'],
+      timeoutMs: 25,
+    },
+    deps,
+  );
+
+  assert.equal(result.status, 'timeout');
+  assert.equal(result.appliedCount, 0);
+  assert.equal(executed.length, 0);
+});
+
+test('runLspAutoFixAll returns applied (not timeout) if timeout fires during executeCommand after editor.executeEdits', async () => {
+  const model = createMockModel('const x = useState(0);\n');
+  const { editor, executed } = createMockEditor(model);
+  let commandCalls = 0;
+
+  const deps: AutoFixAllDependencies = {
+    flushSyncNow: async () => undefined,
+    getModelMarkers: () => [],
+    getCodeActions: async () => [
+      {
+        title: 'Add import and run slow post-command',
+        kind: 'source.addMissingImports',
+        edit: {
+          changes: [
+            {
+              path: 'src/demo.ts',
+              edits: [
+                {
+                  range: { line: 1, column: 1, endLine: 1, endColumn: 1 },
+                  newText: "import { useState } from 'react';\n",
+                },
+              ],
+            },
+          ],
+        },
+        command: {
+          title: 'Slow follow-up',
+          command: 'ts.slowPostCommand',
+        },
+      },
+    ],
+    applyClosedEdits: async () => undefined,
+    executeCommand: (_pid, _req, signal) => {
+      commandCalls++;
+      return new Promise((resolve) => {
+        const t = setTimeout(resolve, 500);
+        signal?.addEventListener(
+          'abort',
+          () => {
+            clearTimeout(t);
+            resolve(undefined);
+          },
+          { once: true },
+        );
+      });
+    },
+  };
+
+  const result = await runLspAutoFixAll(
+    {
+      projectId: 'p1',
+      filePath: 'src/demo.ts',
+      editor,
+      model,
+      kinds: ['source.addMissingImports', 'source.fixAll'],
+      timeoutMs: 25,
+    },
+    deps,
+  );
+
+  assert.equal(result.status, 'applied');
+  assert.equal(result.appliedCount, 1);
+  assert.equal(executed.length, 1);
+  assert.equal(commandCalls, 1);
 });

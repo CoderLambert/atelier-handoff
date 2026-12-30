@@ -1,7 +1,7 @@
 /**
  * @file 注册代码片段工作台的 5 个按需 MCP 工具（snippet_list_packs / snippet_get_pack / snippet_validate / snippet_upsert / snippet_delete）。
  * @implementation 仅当用户提示词显式提及代码片段/补全模板或同会话延续调用时按需挂载；所有写入/删除均强制 requireManual 零信任人工审批、host.writeProject 写租约与审批前后 verifyCurrent + expectedSha256 防 TOCTOU，并对输出执行 redactSecrets 脱敏。
- * @updated 2026-12-30T15:32:00+08:00
+ * @updated 2026-12-30T05:17:00-08:00
  */
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
@@ -214,6 +214,7 @@ export function registerSnippetTools(host: SnippetToolHost, registration: ToolRe
               detail: item.detail,
               ...(item.scope ? { scope: item.scope } : {}),
               ...(item.supportsSurround ? { supportsSurround: true } : {}),
+              ...(item.imports && item.imports.length > 0 ? { imports: item.imports } : {}),
             }));
         return {
           layer: detail.layer,
@@ -235,7 +236,7 @@ export function registerSnippetTools(host: SnippetToolHost, registration: ToolRe
 
     custom(
       'snippet_validate',
-      'Validate a candidate Schema v2 snippet pack JSON and run O(N) body diagnostics (unescaped JS templates, Nginx $vars, ReDoS transforms, scope mismatches, prefix conflicts) without writing to disk.',
+      'Validate a candidate Schema v2 snippet pack JSON (including declarative auto-imports) and run O(N) body diagnostics (unescaped JS templates, Nginx $vars, ReDoS transforms, scope mismatches, prefix conflicts) without writing to disk.',
       {
         pack: z
           .record(z.string(), z.unknown())

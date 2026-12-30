@@ -1,7 +1,7 @@
 /**
  * @file 渲染代码片段的实时展开预览、派生占位符变量表与 O(N) 实时诊断结果。
  * @implementation 复用 renderSnippetPreview、extractSnippetVariables 与 diagnoseSnippetItem，采用静默工具感右栏检查器布局，确保长代码可独立滚动且零截断。
- * @updated 2026-12-30T04:09:00-08:00
+ * @updated 2026-12-30T05:22:00-08:00
  */
 import { AlertCircle, AlertTriangle, CheckCircle2, Info } from 'lucide-react';
 import {
@@ -12,7 +12,10 @@ import {
   type SnippetDiagnostic,
 } from '@shared/editor-extensions';
 import { CODE_TOKEN_CLASS, tokenizeLine } from '@components/code/code-highlighter';
-import { renderSnippetPreview } from '@components/code/extensions/snippet-pack';
+import {
+  formatImportSpecPreview,
+  renderSnippetPreview,
+} from '@components/code/extensions/snippet-pack';
 import { Badge } from '@components/ui/badge';
 import { useUiTranslation } from '@/i18n';
 
@@ -83,6 +86,39 @@ export function SnippetPreviewPane({ snippet, language, diagnostics }: SnippetPr
           </code>
         </pre>
       </section>
+
+      {snippet.imports && snippet.imports.length > 0 ? (
+        <section className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-xs font-medium text-foreground">
+              {t('snippetStudio.preview.imports')}
+            </h3>
+            <Badge variant="outline" className="px-1.5 py-0 text-xs tabular-nums">
+              {snippet.imports.length}
+            </Badge>
+          </div>
+          <pre className="max-h-36 overflow-auto rounded-md border border-border bg-background p-2.5 font-mono text-xs leading-relaxed text-foreground">
+            <code>
+              {snippet.imports.map((spec, idx, arr) => {
+                const line = formatImportSpecPreview(spec, language ?? 'typescript');
+                const tokens = tokenizeLine(line, (language ?? 'typescript').trim().toLowerCase());
+                return (
+                  <span key={`${spec.module}-${idx}`}>
+                    {tokens.length > 0
+                      ? tokens.map((tok, tokIdx) => (
+                          <span key={tokIdx} className={CODE_TOKEN_CLASS[tok.kind]}>
+                            {tok.text}
+                          </span>
+                        ))
+                      : line}
+                    {idx < arr.length - 1 ? '\n' : null}
+                  </span>
+                );
+              })}
+            </code>
+          </pre>
+        </section>
+      ) : null}
 
       <section className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">

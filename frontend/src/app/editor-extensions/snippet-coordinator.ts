@@ -1,13 +1,16 @@
 /**
  * @file 协调 Monaco 编辑器按语言两阶段懒加载服务端四源合并代码片段、SSE 热刷新与编辑器右键「将选区沉淀为代码片段」动作。
  * @implementation 仅在编辑器打开对应语言时拉取 /api/editor-extensions/snippets/resolved 并注册 Provider；收到 editor-extensions.snippets-updated 后仅重载已激活语言并释放旧 Disposable，非取消类加载失败输出告警便于排障。
- * @updated 2026-12-30T02:40:00-08:00
+ * @updated 2026-12-30T05:20:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import { escapeSelectionForSnippetBody } from '@shared/editor-extensions';
 import { resolveSnippetsForLanguage } from '@/api/snippets';
 import { getTranslator } from '@/i18n';
-import { createSnippetPackExtension } from '@components/code/extensions/snippet-pack';
+import {
+  createSnippetPackExtension,
+  extractImportsForSelection,
+} from '@components/code/extensions/snippet-pack';
 import type {
   MonacoClientExtension,
   MonacoExtensionActivationContext,
@@ -177,10 +180,18 @@ export function createDynamicSnippetsExtension(): MonacoClientExtension {
                   const selectedText = model.getValueInRange(selection);
                   if (!selectedText.trim()) return;
                   const modelCtx = ctx.getActiveModelContext(model);
+                  const lang = model.getLanguageId();
+                  const sourceText = typeof model.getValue === 'function' ? model.getValue() : '';
+                  const selectionImports = extractImportsForSelection(
+                    sourceText,
+                    selectedText,
+                    lang,
+                  );
                   openSnippetStudio({
                     projectId: modelCtx?.projectId ?? null,
-                    initialLanguage: model.getLanguageId(),
+                    initialLanguage: lang,
                     selectionBody: escapeSelectionForSnippetBody(selectedText),
+                    ...(selectionImports.length > 0 ? { selectionImports } : {}),
                   });
                 },
               }),

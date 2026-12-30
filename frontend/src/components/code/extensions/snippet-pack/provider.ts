@@ -1,11 +1,12 @@
 /**
  * @file 通用可复用代码片段包扩展工厂（内置片段包、外部插件与服务端四源合并快照共享同一引擎）。
- * @implementation 预编译代码片段展开预览与文档缓存，采用非词字符前缀扫描修复连字符/符号前缀截断，显式设置 filterText 与精确前缀 preselect，支持 isFileTemplate 空文件置顶降噪与 supportsSurround 选区包裹。
- * @updated 2026-12-30T02:15:00-08:00
+ * @implementation 预编译代码片段展开预览与文档缓存，采用非词字符前缀扫描修复连字符/符号前缀截断，为含 imports 的片段同步计算原子 additionalTextEdits 与缺失导入文档提示，显式设置 filterText 与精确前缀 preselect，支持 isFileTemplate 空文件置顶降噪与 supportsSurround 选区包裹。
+ * @updated 2026-12-30T05:20:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import type { PluginSnippetItem, PluginSnippetPackContribution } from '@shared/editor-extensions';
 import type { MonacoClientExtension, MonacoExtensionActivationContext } from '../types';
+import { planSnippetAutoImports } from './auto-import';
 import { buildSnippetDocumentation } from './documentation';
 import { renderSnippetPreview } from './preview';
 import { registerSnippetSurroundCodeActions, type SurroundSnippetEntry } from './surround-action';
@@ -197,6 +198,11 @@ export function createSnippetPackExtension(
 
               const activeLanguage =
                 typeof model.getLanguageId === 'function' ? model.getLanguageId() : language;
+              const needsSourceText = matched.some(
+                (entry) => entry.snippet.imports && entry.snippet.imports.length > 0,
+              );
+              const sourceText =
+                needsSourceText && typeof model.getValue === 'function' ? model.getValue() : '';
 
               const suggestions: Monaco.languages.CompletionItem[] = matched.map((entry) => {
                 const primaryRank = entry.isPrimaryPrefix ? '0' : '1';
@@ -208,13 +214,37 @@ export function createSnippetPackExtension(
                       ? '2_snip'
                       : '4_snip_tpl'
                   : '2_snip';
+
+                const autoImportPlan =
+                  entry.snippet.imports && entry.snippet.imports.length > 0
+                    ? planSnippetAutoImports(sourceText, activeLanguage, entry.snippet.imports)
+                    : null;
+                const additionalTextEdits =
+                  autoImportPlan && autoImportPlan.edits.length > 0
+                    ? autoImportPlan.edits.map((edit) => ({
+                        range: { ...edit.range },
+                        text: edit.text,
+                      }))
+                    : undefined;
+                const documentation =
+                  autoImportPlan && autoImportPlan.missing.length > 0
+                    ? buildSnippetDocumentation(
+                        entry.snippet,
+                        pack,
+                        activeLanguage,
+                        entry.previewCode,
+                        autoImportPlan.missing,
+                      )
+                    : getCachedDocumentation(entry, pack, activeLanguage);
+
                 return {
                   label: entry.prefix,
                   kind: snippetKind,
                   detail: entry.detail,
-                  documentation: getCachedDocumentation(entry, pack, activeLanguage),
+                  documentation,
                   filterText: entry.prefix,
                   ...(exactMatch ? { preselect: true } : {}),
+                  ...(additionalTextEdits ? { additionalTextEdits } : {}),
                   insertText: entry.insertText,
                   insertTextRules: insertAsSnippetRule,
                   sortText: `${sortPrefix}_${primaryRank}_${entry.prefixLower}`,

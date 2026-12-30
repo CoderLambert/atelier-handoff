@@ -1,7 +1,7 @@
 /**
  * @file 渲染单个代码片段的主属性行（触发前缀与简短标题）及可折叠的高级元数据抽屉（分类、官方文档、说明与模板/选区包裹开关）。
  * @implementation 编辑态以 Textarea 替代单行说明输入并保留只读适用场景/注意事项预览；只读态以高对比度阅读卡片呈现说明文档、适用场景、注意事项与安全官方文档链接，并在抽屉内联展示只读锁原因与一键复制解锁入口。
- * @updated 2026-12-30T02:26:00-08:00
+ * @updated 2026-12-30T05:22:00-08:00
  */
 import { useState } from 'react';
 import { ChevronDown, ChevronRight, Copy, ExternalLink, Lock } from 'lucide-react';
@@ -17,6 +17,7 @@ import { Switch } from '@components/ui/switch';
 import { Textarea } from '@components/ui/textarea';
 import { AppTooltip } from '@components/ui/tooltip';
 import { useUiTranslation } from '@/i18n';
+import { SnippetImportsEditor } from './snippet-imports-editor';
 
 function resolveSafeHttpUrl(raw?: string): string | null {
   if (!raw) return null;
@@ -37,6 +38,7 @@ export interface SnippetMetadataFormProps {
   readonly snippet: PluginSnippetItem;
   readonly readOnly: boolean;
   readonly onChange: (next: PluginSnippetItem) => void;
+  readonly language?: string;
   readonly projectId?: string | null;
   readonly onCloneToLayer?: (scope: WritableSnippetLayer) => void;
 }
@@ -88,6 +90,7 @@ export function SnippetMetadataForm({
   snippet,
   readOnly,
   onChange,
+  language,
   projectId,
   onCloneToLayer,
 }: SnippetMetadataFormProps) {
@@ -96,7 +99,8 @@ export function SnippetMetadataForm({
     snippet.description?.trim() ||
     snippet.docsUrl?.trim() ||
     snippet.whenToUse?.trim() ||
-    (snippet.notes && snippet.notes.length > 0),
+    (snippet.notes && snippet.notes.length > 0) ||
+    (snippet.imports && snippet.imports.length > 0),
   );
   const [expanded, setExpanded] = useState(hasDocumentation);
 
@@ -113,6 +117,12 @@ export function SnippetMetadataForm({
   }
   if (snippet.supportsSurround) {
     summaryTags.push({ id: 'surround', label: t('snippetStudio.field.supportsSurround') });
+  }
+  if (snippet.imports && snippet.imports.length > 0) {
+    summaryTags.push({
+      id: 'imports',
+      label: t('snippetStudio.imports.badge', { count: snippet.imports.length }),
+    });
   }
 
   return (
@@ -360,6 +370,18 @@ export function SnippetMetadataForm({
               </>
             )}
           </div>
+
+          <SnippetImportsEditor
+            imports={snippet.imports ?? []}
+            {...(language ? { language } : {})}
+            readOnly={readOnly}
+            onChange={(nextImports) =>
+              onChange({
+                ...snippet,
+                ...(nextImports ? { imports: [...nextImports] } : { imports: undefined }),
+              })
+            }
+          />
 
           <div className="flex flex-wrap items-center gap-6 pt-0.5">
             {readOnly ? (

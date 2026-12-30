@@ -229,6 +229,9 @@ export const EN_PANELS_MESSAGES = {
   'editorExtensions.settings.formatOnSave.label': 'Format on Save',
   'editorExtensions.settings.formatOnSave.description':
     'Automatically run the active formatter before saving a file (2.5s timeout fallback).',
+  'editorExtensions.settings.fixOnSave.label': 'Auto-Fix on Save',
+  'editorExtensions.settings.fixOnSave.description':
+    'Automatically add missing imports and apply LSP source.fixAll fixes before formatting and saving (1.5s timeout fallback).',
   'editorExtensions.settings.emmetDefaultLang.label': 'HTML Document Language (lang)',
   'editorExtensions.settings.emmetDefaultLang.description':
     'Default lang attribute injected when expanding HTML boilerplate (!), e.g. en or zh-CN.',

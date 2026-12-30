@@ -325,6 +325,7 @@ export function SnippetPackEditor({
                 <SnippetMetadataForm
                   key={`${draftPack.id}-${selectedSnippetIdx}`}
                   snippet={activeSnippet}
+                  language={activeLanguage}
                   readOnly={isReadOnly}
                   projectId={projectId}
                   onCloneToLayer={onCloneToLayer}

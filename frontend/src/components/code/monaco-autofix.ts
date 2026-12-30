@@ -1,7 +1,7 @@
 /**
- * @file 当前文件全部自动修复（Auto Fix All）纯逻辑引擎。
- * @implementation 优先向后端 LSP 请求整文件 `source.fixAll`；若服务端未提供，则回退遍历当前文件诊断标记并收集非重叠的 preferred `quickfix` 编辑，单次 undo stop 原子应用并支持版本过期保护。
- * @updated 2026-12-23T17:16:00-08:00
+ * @file 当前文件全部自动修复（Auto Fix All）与保存时自动修复纯逻辑引擎。
+ * @implementation 支持按需请求 `source.addMissingImports` / `source.fixAll`，并保留非重叠 preferred `quickfix` 兜底、可配置超时静默降级、版本过期保护与单次 undo stop 原子应用。
+ * @updated 2026-12-30T05:25:00-08:00
  */
 import type {
   LspCodeAction,
@@ -58,6 +58,7 @@ export interface AutoFixAllDependencies {
   readonly executeCommand: (
     projectId: string,
     request: LspExecuteCommandRequest,
+    signal?: AbortSignal,
   ) => Promise<unknown>;
 }
 
@@ -67,14 +68,24 @@ export interface AutoFixAllTarget {
   readonly editor: AutoFixEditorLike;
   readonly model: AutoFixModelLike;
   readonly signal?: AbortSignal;
+  /** CodeAction kinds to request (default: `['source.fixAll']`). */
+  readonly kinds?: readonly string[];
+  /** Whether to fall back to non-overlapping preferred `quickfix` actions when source actions return none (default: `true`). */
+  readonly includeQuickFixFallback?: boolean;
+  /** Optional hard timeout budget in ms; degrades silently to `{ status: 'timeout', appliedCount: 0 }`. */
+  readonly timeoutMs?: number;
+  /** Edit source identifier passed to `editor.executeEdits` (default: `'atelier.autoFixAll'`). */
+  readonly editSource?: string;
 }
 
 export interface AutoFixAllResult {
-  readonly status: 'applied' | 'noop' | 'stale';
+  readonly status: 'applied' | 'noop' | 'stale' | 'timeout';
   readonly appliedCount: number;
 }
 
+const DEFAULT_SOURCE_ACTION_KINDS: readonly string[] = ['source.fixAll'];
 const MAX_FALLBACK_DIAGNOSTIC_RANGES = 20;
+const ABORTED_SENTINEL = Symbol('autoFixAborted');
 
 function normalizeRelPath(path: string): string {
   return path.replace(/\\/gu, '/').replace(/^\/+/u, '');
@@ -200,102 +211,241 @@ function dedupeMarkerRanges(markers: readonly AutoFixMarkerRange[]): AutoFixMark
   return unique;
 }
 
+function raceWithSignal<T>(
+  promise: Promise<T>,
+  signal?: AbortSignal,
+): Promise<T | typeof ABORTED_SENTINEL> {
+  if (!signal) return promise;
+  if (signal.aborted) {
+    // Prevent unhandled rejection if the underlying promise later rejects after abort.
+    void promise.catch(() => undefined);
+    return Promise.resolve(ABORTED_SENTINEL);
+  }
+  return new Promise<T | typeof ABORTED_SENTINEL>((resolve, reject) => {
+    let settled = false;
+    const onAbort = (): void => {
+      if (settled) return;
+      settled = true;
+      resolve(ABORTED_SENTINEL);
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (value) => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      (err: unknown) => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener('abort', onAbort);
+        reject(err);
+      },
+    );
+  });
+}
+
 export async function runLspAutoFixAll(
   target: AutoFixAllTarget,
   deps: AutoFixAllDependencies,
 ): Promise<AutoFixAllResult> {
-  const { projectId, filePath, editor, model, signal } = target;
+  const {
+    projectId,
+    filePath,
+    editor,
+    model,
+    signal: externalSignal,
+    kinds,
+    includeQuickFixFallback = true,
+    timeoutMs,
+    editSource = 'atelier.autoFixAll',
+  } = target;
+
   if (model.isDisposed() || editor.getModel() !== model) {
     return { status: 'stale', appliedCount: 0 };
   }
 
-  const versionBefore = model.getVersionId();
-  await deps.flushSyncNow();
-  if (signal?.aborted || model.isDisposed() || editor.getModel() !== model) {
-    return { status: 'stale', appliedCount: 0 };
-  }
+  const effectiveKinds = kinds && kinds.length > 0 ? [...kinds] : [...DEFAULT_SOURCE_ACTION_KINDS];
+  const hasTimeout = typeof timeoutMs === 'number' && Number.isFinite(timeoutMs) && timeoutMs > 0;
 
-  const lineCount = Math.max(1, model.getLineCount());
-  const fullDocRange = {
-    line: 1,
-    column: 1,
-    endLine: lineCount,
-    endColumn: Math.max(1, model.getLineMaxColumn(lineCount)),
+  const internalAc = hasTimeout ? new AbortController() : null;
+  let timedOut = false;
+  let appliedCurrentFile = false;
+  let appliedActionCount = 0;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const onExternalAbort = (): void => {
+    internalAc?.abort();
   };
 
-  const normalizedTargetPath = normalizeRelPath(filePath);
-  const fixAllActions = await deps.getCodeActions(
-    projectId,
-    { path: filePath, range: fullDocRange, only: ['source.fixAll'] },
-    signal,
-  );
+  if (internalAc) {
+    if (externalSignal?.aborted) {
+      internalAc.abort();
+    } else if (externalSignal) {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+    timer = setTimeout(() => {
+      timedOut = true;
+      internalAc.abort();
+    }, timeoutMs);
+  }
 
-  let collected = collectActionPayload(fixAllActions, normalizedTargetPath, true);
+  const effectiveSignal = internalAc ? internalAc.signal : externalSignal;
 
-  if (collected.appliedActionCount === 0) {
-    const markers = dedupeMarkerRanges(deps.getModelMarkers());
-    if (markers.length > 0) {
-      const quickFixBatches = await Promise.all(
-        markers.map((marker) =>
-          deps
-            .getCodeActions(
-              projectId,
-              {
-                path: filePath,
-                range: {
-                  line: Math.max(1, marker.startLineNumber),
-                  column: Math.max(1, marker.startColumn),
-                  endLine: Math.max(marker.startLineNumber, marker.endLineNumber),
-                  endColumn: Math.max(1, marker.endColumn),
-                },
-                only: ['quickfix'],
-              },
-              signal,
-            )
-            .catch(() => [] as readonly LspCodeAction[]),
-        ),
+  const abortResult = (): AutoFixAllResult => ({
+    status: timedOut ? 'timeout' : 'stale',
+    appliedCount: 0,
+  });
+
+  try {
+    const versionBefore = model.getVersionId();
+    const flushed = await raceWithSignal(Promise.resolve(deps.flushSyncNow()), effectiveSignal);
+    if (flushed === ABORTED_SENTINEL || effectiveSignal?.aborted) {
+      return abortResult();
+    }
+    if (model.isDisposed() || editor.getModel() !== model) {
+      return { status: 'stale', appliedCount: 0 };
+    }
+
+    const lineCount = Math.max(1, model.getLineCount());
+    const fullDocRange = {
+      line: 1,
+      column: 1,
+      endLine: lineCount,
+      endColumn: Math.max(1, model.getLineMaxColumn(lineCount)),
+    };
+
+    const normalizedTargetPath = normalizeRelPath(filePath);
+    const fixAllActions = await raceWithSignal(
+      deps.getCodeActions(
+        projectId,
+        { path: filePath, range: fullDocRange, only: effectiveKinds },
+        effectiveSignal,
+      ),
+      effectiveSignal,
+    );
+    if (fixAllActions === ABORTED_SENTINEL || effectiveSignal?.aborted) {
+      return abortResult();
+    }
+
+    let collected = collectActionPayload(fixAllActions, normalizedTargetPath, true);
+
+    if (collected.appliedActionCount === 0 && includeQuickFixFallback) {
+      const markers = dedupeMarkerRanges(deps.getModelMarkers());
+      if (markers.length > 0) {
+        const quickFixBatches = await raceWithSignal(
+          Promise.all(
+            markers.map((marker) =>
+              deps
+                .getCodeActions(
+                  projectId,
+                  {
+                    path: filePath,
+                    range: {
+                      line: Math.max(1, marker.startLineNumber),
+                      column: Math.max(1, marker.startColumn),
+                      endLine: Math.max(marker.startLineNumber, marker.endLineNumber),
+                      endColumn: Math.max(1, marker.endColumn),
+                    },
+                    only: ['quickfix'],
+                  },
+                  effectiveSignal,
+                )
+                .catch(() => [] as readonly LspCodeAction[]),
+            ),
+          ),
+          effectiveSignal,
+        );
+        if (quickFixBatches === ABORTED_SENTINEL || effectiveSignal?.aborted) {
+          return abortResult();
+        }
+        const preferredActions = quickFixBatches
+          .flat()
+          .filter((act) => act.isPreferred === true && Boolean(act.edit));
+        collected = collectActionPayload(preferredActions, normalizedTargetPath, false);
+      }
+    }
+
+    if (timedOut) {
+      return { status: 'timeout', appliedCount: 0 };
+    }
+
+    if (
+      effectiveSignal?.aborted ||
+      model.isDisposed() ||
+      editor.getModel() !== model ||
+      model.getVersionId() !== versionBefore
+    ) {
+      return { status: 'stale', appliedCount: 0 };
+    }
+
+    if (collected.appliedActionCount === 0) {
+      return { status: 'noop', appliedCount: 0 };
+    }
+
+    appliedActionCount = collected.appliedActionCount;
+
+    if (collected.currentFileEdits.length > 0) {
+      editor.pushUndoStop();
+      editor.executeEdits(editSource, collected.currentFileEdits);
+      editor.pushUndoStop();
+      appliedCurrentFile = true;
+    }
+
+    if (collected.closedChanges.length > 0 && !effectiveSignal?.aborted) {
+      const closedResult = await raceWithSignal(
+        deps.applyClosedEdits(projectId, collected.closedChanges),
+        effectiveSignal,
       );
-      const preferredActions = quickFixBatches
-        .flat()
-        .filter((act) => act.isPreferred === true && Boolean(act.edit));
-      collected = collectActionPayload(preferredActions, normalizedTargetPath, false);
+      if (closedResult === ABORTED_SENTINEL) {
+        return appliedCurrentFile
+          ? { status: 'applied', appliedCount: appliedActionCount }
+          : abortResult();
+      }
+    }
+
+    for (const cmd of collected.commands) {
+      if (effectiveSignal?.aborted) {
+        return appliedCurrentFile
+          ? { status: 'applied', appliedCount: appliedActionCount }
+          : abortResult();
+      }
+      const cmdResult = await raceWithSignal(
+        deps.executeCommand(
+          projectId,
+          {
+            path: filePath,
+            ...(cmd.serverId ? { serverId: cmd.serverId } : {}),
+            command: cmd.command,
+            ...(cmd.arguments ? { arguments: [...cmd.arguments] } : {}),
+          },
+          effectiveSignal,
+        ),
+        effectiveSignal,
+      );
+      if (cmdResult === ABORTED_SENTINEL) {
+        return appliedCurrentFile
+          ? { status: 'applied', appliedCount: appliedActionCount }
+          : abortResult();
+      }
+    }
+
+    return {
+      status: 'applied',
+      appliedCount: appliedActionCount,
+    };
+  } catch (error) {
+    if (timedOut || effectiveSignal?.aborted) {
+      if (appliedCurrentFile) {
+        return { status: 'applied', appliedCount: appliedActionCount };
+      }
+      return abortResult();
+    }
+    throw error;
+  } finally {
+    if (timer !== null) clearTimeout(timer);
+    if (externalSignal) {
+      externalSignal.removeEventListener('abort', onExternalAbort);
     }
   }
-
-  if (
-    signal?.aborted ||
-    model.isDisposed() ||
-    editor.getModel() !== model ||
-    model.getVersionId() !== versionBefore
-  ) {
-    return { status: 'stale', appliedCount: 0 };
-  }
-
-  if (collected.appliedActionCount === 0) {
-    return { status: 'noop', appliedCount: 0 };
-  }
-
-  if (collected.currentFileEdits.length > 0) {
-    editor.pushUndoStop();
-    editor.executeEdits('atelier.autoFixAll', collected.currentFileEdits);
-    editor.pushUndoStop();
-  }
-
-  if (collected.closedChanges.length > 0) {
-    await deps.applyClosedEdits(projectId, collected.closedChanges);
-  }
-
-  for (const cmd of collected.commands) {
-    await deps.executeCommand(projectId, {
-      path: filePath,
-      ...(cmd.serverId ? { serverId: cmd.serverId } : {}),
-      command: cmd.command,
-      ...(cmd.arguments ? { arguments: [...cmd.arguments] } : {}),
-    });
-  }
-
-  return {
-    status: 'applied',
-    appliedCount: collected.appliedActionCount,
-  };
 }

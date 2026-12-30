@@ -1,10 +1,13 @@
 /**
  * @file 提供零依赖 JSONC 剥离、VS Code .code-snippets 双向转换与选区源码安全转义工具。
  * @implementation 线性状态机剥离单行/块注释与尾随逗号，归一 scope 语言别名，并区分“.code-snippets 导入保留占位符”与“源码选区全量转义”。
- * @updated 2026-12-30T14:20:00+08:00
+ * @updated 2026-12-30T05:17:00-08:00
  */
+import { z } from 'zod';
 import {
+  MAX_SNIPPET_IMPORTS,
   MAX_SNIPPETS_PER_PACK,
+  snippetImportSpecSchema,
   normalizeSnippetBody,
   normalizeSnippetPrefixes,
   SAFE_SNIPPET_PREFIX_REGEX,
@@ -198,6 +201,11 @@ export function importVsCodeSnippets(
         ? rec.description.trim().slice(0, 600)
         : undefined;
     const isFileTemplate = rec.isFileTemplate === true ? true : undefined;
+    const parsedImports = Array.isArray(rec.imports)
+      ? z.array(snippetImportSpecSchema).max(MAX_SNIPPET_IMPORTS).safeParse(rec.imports)
+      : null;
+    const imports =
+      parsedImports?.success && parsedImports.data.length > 0 ? parsedImports.data : undefined;
 
     const baseId = `${options.packId}.${slugifyKey(entryName, index)}`;
     const uniqueId = usedIds.has(baseId) ? `${baseId}-${index}` : baseId;
@@ -211,6 +219,7 @@ export function importVsCodeSnippets(
       ...(description ? { description } : {}),
       ...(scope && scope.length > 0 ? { scope } : {}),
       ...(isFileTemplate ? { isFileTemplate } : {}),
+      ...(imports ? { imports } : {}),
       source: {
         origin: 'vscode-import',
         updatedAt: new Date().toISOString(),
@@ -250,6 +259,7 @@ export function exportToVsCodeSnippets(
       body,
       ...(snippet.description ? { description: snippet.description } : {}),
       ...(snippet.isFileTemplate ? { isFileTemplate: true } : {}),
+      ...(snippet.imports && snippet.imports.length > 0 ? { imports: snippet.imports } : {}),
     };
   }
   return JSON.stringify(out, null, 2);

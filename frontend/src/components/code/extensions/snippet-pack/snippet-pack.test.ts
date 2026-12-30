@@ -1,7 +1,7 @@
 /**
  * @file 验证可复用代码片段引擎（snippet-pack）的占位符预览渲染、Markdown 文档生成、多语言/模块复用与 React 片段补全。
  * @implementation 覆盖 VS Code 片段占位符与 transform 预览解析、反引号围栏安全转义、结构化官方文档 Markdown（零 isTrusted）、多前缀别名/scope 过滤以及 Nginx/Vue/Python/API 请求模块复用。
- * @updated 2026-12-29T21:18:00-08:00
+ * @updated 2026-12-30T05:30:00-08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -646,4 +646,98 @@ test('supportsSurround registers refactor.surround CodeAction and delegates to s
   );
 
   sub.dispose();
+});
+
+test('provider generates synchronous additionalTextEdits and LSP-style auto-import documentation for missing imports only', () => {
+  const { monaco, providers } = createMockMonaco();
+  const disposable = reactSnippetsExtension.activate({
+    monaco,
+    getSettings: () => ({}),
+    onDidChangeSettings: () => ({ dispose() {} }),
+    onDidMountEditor: () => ({ dispose() {} }),
+    getActiveModelContext: () => undefined,
+  });
+
+  const tsxProvider = providers.find((p) => p.language === 'typescriptreact');
+  assert.ok(tsxProvider);
+
+  const makeFullModel = (sourceText: string, lineNumber: number) => {
+    const lines = sourceText.split('\n');
+    const targetLine = lines[lineNumber - 1] ?? '';
+    return {
+      getLanguageId: () => 'typescriptreact',
+      getValue: () => sourceText,
+      getLineCount: () => lines.length,
+      getLineContent: (ln: number) => lines[ln - 1] ?? '',
+      getWordUntilPosition: (pos: { column: number }) => {
+        const before = targetLine.slice(0, Math.max(0, pos.column - 1));
+        const match = /([A-Za-z0-9_$-]+)$/u.exec(before);
+        const word = match?.[1] ?? '';
+        return { word, startColumn: pos.column - word.length, endColumn: pos.column };
+      },
+    } as unknown as Monaco.editor.ITextModel;
+  };
+
+  // Case 1: Existing import { useEffect } from 'react' -> merges useState via additionalTextEdits
+  const partialModel = makeFullModel("import { useEffect } from 'react';\n\nuse", 3);
+  const partialList = tsxProvider.provider.provideCompletionItems(
+    partialModel,
+    { lineNumber: 3, column: 4 } as Monaco.Position,
+    {} as Monaco.languages.CompletionContext,
+    {} as Monaco.CancellationToken,
+  ) as Monaco.languages.CompletionList | null;
+  assert.ok(partialList);
+  const useStateItem = partialList.suggestions.find((s) => s.label === 'usestate');
+  assert.ok(useStateItem);
+  assert.equal(useStateItem.additionalTextEdits?.length, 1);
+  assert.equal(
+    useStateItem.additionalTextEdits?.[0]?.text,
+    "import { useEffect, useState } from 'react';",
+  );
+  const useStateDoc =
+    typeof useStateItem.documentation === 'string'
+      ? useStateItem.documentation
+      : (useStateItem.documentation?.value ?? '');
+  assert.match(useStateDoc, /Auto import from `react`:/);
+  assert.match(useStateDoc, /import \{ useState \} from 'react';/);
+
+  // Case 2: useState already imported -> no additionalTextEdits and no auto-import banner
+  const importedModel = makeFullModel("import { useState } from 'react';\n\nuse", 3);
+  const importedList = tsxProvider.provider.provideCompletionItems(
+    importedModel,
+    { lineNumber: 3, column: 4 } as Monaco.Position,
+    {} as Monaco.languages.CompletionContext,
+    {} as Monaco.CancellationToken,
+  ) as Monaco.languages.CompletionList | null;
+  assert.ok(importedList);
+  const alreadyItem = importedList.suggestions.find((s) => s.label === 'usestate');
+  assert.ok(alreadyItem);
+  assert.equal(alreadyItem.additionalTextEdits, undefined);
+  const alreadyDoc =
+    typeof alreadyItem.documentation === 'string'
+      ? alreadyItem.documentation
+      : (alreadyItem.documentation?.value ?? '');
+  assert.doesNotMatch(alreadyDoc, /Auto import from/);
+
+  disposable.dispose();
+});
+
+test('buildSnippetDocumentation renders underscored module paths cleanly inside backticks without backslash escaping', () => {
+  const pack: PluginSnippetPackContribution = {
+    id: 'custom-hooks',
+    kind: 'snippet-pack',
+    name: 'Custom Hooks',
+    languages: ['typescript'],
+    snippets: [{ prefix: 'myhook', body: 'useMyHook()' }],
+  };
+  const snippet = pack.snippets![0]!;
+  const doc = buildSnippetDocumentation(snippet, pack, 'typescript', undefined, [
+    {
+      module: './my_hook_utils',
+      symbols: ['useMyHook'],
+      statement: "import { useMyHook } from './my_hook_utils';",
+    },
+  ]);
+  assert.match(doc.value, /Auto import from `\.\/my_hook_utils`:/);
+  assert.doesNotMatch(doc.value, /my\\_hook/);
 });

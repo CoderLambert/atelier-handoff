@@ -1,7 +1,7 @@
 /**
  * @file 内置 Python & FastAPI 只读基线片段包。
- * @implementation 提供 FastAPI 异步路由、Pydantic 模型与 @asynccontextmanager 异步资源管理模板，全量带稳定语义 ID。
- * @updated 2026-12-30T14:25:00+08:00
+ * @implementation 提供 FastAPI 异步路由、Pydantic 模型与 @asynccontextmanager 异步资源管理模板，全量带稳定语义 ID 与声明式自动导入。
+ * @updated 2026-12-30T05:17:00-08:00
  */
 import type { SnippetPackFile } from '../snippet-schema.js';
 
@@ -43,10 +43,11 @@ export const BUILTIN_PYTHON_SNIPPET_PACK: SnippetPackFile = {
       description: '基于标准库 contextlib 管理异步客户端生命周期，确保异常路径下资源必定关闭。',
       notes: ['finally 块中的关闭逻辑应保持幂等且可安全取消。'],
       docsUrl: 'https://docs.python.org/3/library/contextlib.html#contextlib.asynccontextmanager',
+      imports: [
+        { module: 'collections.abc', named: ['AsyncIterator'] },
+        { module: 'contextlib', named: ['asynccontextmanager'] },
+      ],
       body: [
-        'from collections.abc import AsyncIterator',
-        'from contextlib import asynccontextmanager',
-        '',
         '@asynccontextmanager',
         'async def ${1:managed_client}() -> AsyncIterator[${2:Client}]:',
         '    client = ${2:Client}()',
