@@ -8586,8 +8586,8 @@ userId,role
 }
 `;var form_controls_default=`/**
  * @file examples/plugins/api-studio/src/client/styles/form-controls.css
- * @implementation API Studio \u590D\u9009\u6846\u3001\u6570\u503C\u6846\u3001\u5206\u6BB5\u5355\u9009\u3001\u6587\u4EF6\u9009\u62E9\u3001\u65AD\u8A00\u914D\u8272\u4E0E\u6EDA\u52A8\u6761\u6837\u5F0F\u3002
- * @updated 2026-12-27T05:25:00-06:00
+ * @implementation API Studio \u590D\u9009\u6846\u3001\u6570\u503C\u6846\u3001\u5206\u6BB5\u5355\u9009\u3001\u6587\u4EF6\u9009\u62E9\u4E0E\u65AD\u8A00\u914D\u8272\u6837\u5F0F\uFF08\u6EDA\u52A8\u6761\u7EDF\u4E00\u590D\u7528\u5BBF\u4E3B\u5168\u5C40\u6D6E\u5C42\u6EDA\u52A8\u6761\uFF09\u3002
+ * @updated 2026-12-29T20:48:00-08:00
  */
 
 /* ==========================================================================
@@ -8786,30 +8786,6 @@ userId,role
 :is(.dark, [data-theme='dark']) [data-plugin-id='community.api-studio'] .as-assert-icon-fail,
 :is(.dark, [data-theme='dark']) [data-plugin-id='community.api-studio'] .as-schema-violation-item {
   color: var(--ui-destructive);
-}
-
-/* Subtle Thin Scrollbars (Linux/Windows Electron polish) */
-[data-plugin-id='community.api-studio'] * {
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--ui-foreground) 18%, transparent) transparent;
-}
-
-[data-plugin-id='community.api-studio'] *::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-
-[data-plugin-id='community.api-studio'] *::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-[data-plugin-id='community.api-studio'] *::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--ui-foreground) 18%, transparent);
-  border-radius: 999px;
-}
-
-[data-plugin-id='community.api-studio'] *::-webkit-scrollbar-thumb:hover {
-  background: color-mix(in srgb, var(--ui-foreground) 32%, transparent);
 }
 
 @media (prefers-reduced-motion: reduce) {

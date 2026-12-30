@@ -504,7 +504,7 @@ ${fence}`),parts.push(isZh?"\n\u8981\u6C42\uFF1A\u8BF7\u6309\u4ED3\u5E93 `.oxlin
 `;var surfaces_search_default=`/**
  * @file examples/plugins/code-explorer-ide/src/client/styles/surfaces-search.css
  * @implementation Code Explorer IDE \u5DE5\u4F5C\u533A\u4E3B\u9762\u677F\u3001\u57FA\u7840\u641C\u7D22\u4E0E\u72B6\u6001\u680F\u6837\u5F0F\u3002
- * @updated 2026-12-26
+ * @updated 2026-12-29T20:48:00-08:00
  */
 
 /* \u2500\u2500 Surfaces (CodeViewer, Search) \u2500\u2500 */
@@ -600,28 +600,8 @@ ${fence}`),parts.push(isZh?"\n\u8981\u6C42\uFF1A\u8BF7\u6309\u4ED3\u5E93 `.oxlin
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--ce-muted-fg) 42%, transparent) transparent;
   padding-right: 2px;
   padding-bottom: 12px;
-}
-
-[data-plugin-id='community.code-explorer-ide'] .ce-search-results::-webkit-scrollbar {
-  width: 6px;
-}
-
-[data-plugin-id='community.code-explorer-ide'] .ce-search-results::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-[data-plugin-id='community.code-explorer-ide'] .ce-search-results::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--ce-muted-fg) 38%, transparent);
-  border-radius: 999px;
-}
-
-[data-plugin-id='community.code-explorer-ide'] .ce-search-results::-webkit-scrollbar-thumb:hover {
-  background: color-mix(in srgb, var(--ce-muted-fg) 62%, transparent);
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-search-group-path {
@@ -2912,7 +2892,7 @@ ${fence}`),parts.push(isZh?"\n\u8981\u6C42\uFF1A\u8BF7\u6309\u4ED3\u5E93 `.oxlin
 `;var quick_open_default=`/**
  * @file examples/plugins/code-explorer-ide/src/client/styles/quick-open.css
  * @implementation Code Explorer IDE \u5FEB\u901F\u6253\u5F00\uFF08Quick Open\uFF09\u547D\u4EE4\u9762\u677F\u6837\u5F0F\u3002
- * @updated 2026-12-26
+ * @updated 2026-12-29T20:48:00-08:00
  */
 
 /* \u2500\u2500 P0-3 Quick Open Palette (ide-header-actions trigger & Portal modal) \u2500\u2500 */
@@ -3028,18 +3008,8 @@ ${fence}`),parts.push(isZh?"\n\u8981\u6C42\uFF1A\u8BF7\u6309\u4ED3\u5E93 `.oxlin
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  overscroll-behavior: contain;
   padding: 6px;
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--ce-muted-fg) 42%, transparent) transparent;
-}
-
-[data-plugin-id='community.code-explorer-ide'] .ce-qo-list::-webkit-scrollbar {
-  width: 6px;
-}
-
-[data-plugin-id='community.code-explorer-ide'] .ce-qo-list::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--ce-muted-fg) 40%, transparent);
-  border-radius: 3px;
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-qo-item {
@@ -3423,7 +3393,7 @@ ${fence}`),parts.push(isZh?"\n\u8981\u6C42\uFF1A\u8BF7\u6309\u4ED3\u5E93 `.oxlin
 `;var ai_quote_actions_default=`/**
  * @file examples/plugins/code-explorer-ide/src/client/styles/ai-quote-actions.css
  * @implementation Code Explorer IDE \u5F15\u7528\u81F3\u5BF9\u8BDD\u6309\u94AE\u4E0E P1 \u7EC6\u8282\u4EA4\u4E92\u6837\u5F0F\u3002
- * @updated 2026-12-26
+ * @updated 2026-12-29T20:48:00-08:00
  */
 
 [data-plugin-id='community.code-explorer-ide'] .ce-outline-structure-thumb {
@@ -3449,18 +3419,8 @@ ${fence}`),parts.push(isZh?"\n\u8981\u6C42\uFF1A\u8BF7\u6309\u4ED3\u5E93 `.oxlin
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  overscroll-behavior: contain;
   padding: 4px 4px 6px;
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--ce-muted-fg) 42%, transparent) transparent;
-}
-
-[data-plugin-id='community.code-explorer-ide'] .ce-outline-list::-webkit-scrollbar {
-  width: 6px;
-}
-
-[data-plugin-id='community.code-explorer-ide'] .ce-outline-list::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--ce-muted-fg) 40%, transparent);
-  border-radius: 3px;
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-outline-item {
