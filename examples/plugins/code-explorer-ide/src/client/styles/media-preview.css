@@ -256,6 +256,13 @@
   overflow: auto;
 }
 
+[data-plugin-id='community.code-explorer-ide'] .ce-md-split-preview-scroll .fv-markdown,
+[data-plugin-id='community.code-explorer-ide'] .ce-md-split-preview-scroll .fv-markdown__preview {
+  height: auto;
+  min-height: 0;
+  overflow: visible;
+}
+
 [data-plugin-id='community.code-explorer-ide'] .ce-md-reading-host .fv-markdown__preview {
   width: 100%;
   max-width: 80ch;

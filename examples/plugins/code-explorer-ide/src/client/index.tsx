@@ -260,6 +260,15 @@ export function activate(sdk: AtelierHostSDK): void {
     const onGlobalKeyDown = (event: KeyboardEvent) => {
       const action = matchIdeShortcut(event, undefined, sdk.workbench.getShortcutPreferences?.());
       if (!action || !isWorkbenchVisibleInDom() || isModalDialogOpenInDom()) return;
+      if (action === 'focus-extensions') {
+        const mdSelector =
+          '[data-atelier-markdown-editing="true"]:not([data-atelier-vim-blocking="true"])';
+        const inMarkdownEditor =
+          (event.target instanceof Element && event.target.closest(mdSelector) !== null) ||
+          (document.activeElement instanceof Element &&
+            document.activeElement.closest(mdSelector) !== null);
+        if (inMarkdownEditor) return;
+      }
       event.preventDefault();
       event.stopPropagation();
       if (action === 'focus-search') {
